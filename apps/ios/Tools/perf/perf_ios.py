@@ -9,6 +9,8 @@ import perf_common
 
 LOG_LINE = re.compile(r"^(\d{4}-\d\d-\d\d \d\d:\d\d:\d\d\.\d{3}) \S+\s+Pal\[(\d+):[0-9a-f]+\] \[dev\.tsnanh\.hermes\.bot:(\w+)\] (.*)$")
 MARK = re.compile(r"^(.*?) \+(\d+)ms$")
+OPEN_COUNTERS = re.compile(r"open cache=(\w+) rowsAtFirstPublish=(\d+) zeroRowsMs=(\d+)$")
+LAYOUT_SETTLE = re.compile(r"settled \d+ in (\d+) ms")
 CONNECT = re.compile(r"^gateway connect (\w+) ticket=(\d+)ms dial=(\d+)ms negotiate=(\d+)ms at \+(\d+)ms$")
 LAUNCH_MARKS = {
     "roster hydrated from cache": "roster_from_cache_ms",
@@ -84,6 +86,62 @@ def rss_window(samples, pid, start, end):
     return values
 
 
+OPEN_MARKS = (
+    ("live", "launch", "chat {bot} live"),
+    ("first_rows", "launch", "chat {bot} first rows"),
+    ("layout", "launch", "chat {bot} layout first"),
+    ("shown", "launch", "chat {bot} shown from cache"),
+    ("attached", "chat", "attached;"),
+    ("counters", "chat", "model {bot} open cache="),
+)
+
+
+def open_marks(log, pid, bot, tap, left):
+    return {name: first_after(log, pid, category, lambda m, prefix=prefix.format(bot=bot): m.startswith(prefix), tap, left) for name, category, prefix in OPEN_MARKS}
+
+
+def missing_marks(marks, counters):
+    missing = [name for name in ("live", "first_rows", "counters") if not marks[name]]
+    if counters and counters[1] != "model" and not marks["attached"]:
+        missing.append("attached")
+    return missing
+
+
+def connect_timings(log, pid, marks, tap):
+    attached = marks["attached"]
+    connect = last_connect_before(log, pid, attached["t"], tap) if attached else None
+    if not connect:
+        return {}
+    line, total = connect
+    begin = line["t"] - total / 1000
+    timings = {
+        "connect_ms": total, "tap_to_connect_begin_ms": (begin - tap) * 1000, "attach_ms": (attached["t"] - line["t"]) * 1000,
+        "connect_begin_to_live_ms": (marks["live"]["t"] - begin) * 1000}
+    if marks["shown"]:
+        timings["cache_shown_to_connect_begin_ms"] = (begin - marks["shown"]["t"]) * 1000
+    return timings
+
+
+def mark_timings(marks, counters, tap):
+    timings = {
+        "open_source": counters[1], "rows_at_first_publish": int(counters[2]), "zero_rows_ms": int(counters[3]),
+        "tap_to_live_ms": (marks["live"]["t"] - tap) * 1000, "tap_to_first_rows_ms": (marks["first_rows"]["t"] - tap) * 1000}
+    if marks["layout"] and marks["layout"]["t"] >= marks["first_rows"]["t"]:
+        timings["tap_to_layout_settled_ms"] = (marks["layout"]["t"] - tap) * 1000
+        timings["layout_settle_ms"] = int(LAYOUT_SETTLE.search(marks["layout"]["message"])[1])
+    if marks["shown"]:
+        timings["tap_to_cache_shown_ms"] = (marks["shown"]["t"] - tap) * 1000
+        timings["cached_items"] = int(re.search(r"\((\d+) rows\)", marks["shown"]["message"])[1])
+    return timings
+
+
+def rss_timings(samples, pid, tap, left):
+    window, before = rss_window(samples, pid, tap, left), rss_window(samples, pid, tap - 3, tap)
+    if not window or not before:
+        return {}
+    return {"rss_before_mb": before[-1] / 1024, "rss_peak_mb": max(window) / 1024, "rss_delta_mb": (max(window) - before[-1]) / 1024}
+
+
 def open_records(events, log, samples):
     launch_list = launches(log)
     records = []
@@ -96,39 +154,17 @@ def open_records(events, log, samples):
         if launch is None:
             continue
         pid = launch["pid"]
+        record = {"iteration": event["iteration"], "scenario": event["scenario"], "bot": bot, "launch_pid": pid}
         left = next((e["t"] for e in ordered[index:] if e["event"] == "left-chat" and e["bot"] == bot), None)
         if left is None:
-            records.append({"iteration": event["iteration"], "scenario": event["scenario"], "bot": bot, "error": "chat-never-left"})
+            records.append({**record, "error": "chat-never-left"})
             continue
-        live = first_after(log, pid, "launch", lambda m: m.startswith(f"chat {bot} live"), tap, left)
-        attached = first_after(log, pid, "chat", lambda m: m.startswith("attached;"), tap, left)
-        shown = first_after(log, pid, "launch", lambda m: m.startswith(f"chat {bot} shown from cache"), tap, left)
-        record = {"iteration": event["iteration"], "scenario": event["scenario"], "bot": bot, "launch_pid": pid}
-        if live is None or attached is None:
-            record["error"] = "missing-live-or-attached-mark"
-            records.append(record)
+        marks = open_marks(log, pid, bot, tap, left)
+        counters = marks["counters"] and OPEN_COUNTERS.search(marks["counters"]["message"])
+        if missing := missing_marks(marks, counters):
+            records.append({**record, "error": "missing-marks: " + ",".join(missing)})
             continue
-        connect = last_connect_before(log, pid, attached["t"], tap)
-        record["tap_to_live_ms"] = (live["t"] - tap) * 1000
-        record["attached_items"] = int(re.search(r"(\d+) items", attached["message"])[1])
-        if connect:
-            line, total = connect
-            record["connect_ms"] = total
-            record["tap_to_connect_begin_ms"] = (line["t"] - total / 1000 - tap) * 1000
-            record["attach_ms"] = (attached["t"] - line["t"]) * 1000
-            record["connect_begin_to_live_ms"] = (live["t"] - (line["t"] - total / 1000)) * 1000
-            if shown:
-                record["cache_shown_to_connect_begin_ms"] = (line["t"] - total / 1000 - shown["t"]) * 1000
-        if shown:
-            record["tap_to_cache_shown_ms"] = (shown["t"] - tap) * 1000
-            record["cached_items"] = int(re.search(r"\((\d+) items\)", shown["message"])[1])
-        window = rss_window(samples, pid, tap, left)
-        before = rss_window(samples, pid, tap - 3, tap)
-        if window and before:
-            record["rss_before_mb"] = before[-1] / 1024
-            record["rss_peak_mb"] = max(window) / 1024
-            record["rss_delta_mb"] = (max(window) - before[-1]) / 1024
-        records.append(record)
+        records.append({**record, **mark_timings(marks, counters, tap), **connect_timings(log, pid, marks, tap), **rss_timings(samples, pid, tap, left)})
     return records
 
 
@@ -153,6 +189,8 @@ def group(records, keys, metrics):
     result = {}
     for key, rows in sorted(grouped.items()):
         entry = {"n": len(rows)}
+        if sources := sorted({row["open_source"] for row in rows if "open_source" in row}):
+            entry["open_sources"] = sources
         for metric in metrics:
             values = [row[metric] for row in rows if metric in row]
             if values:
@@ -162,8 +200,9 @@ def group(records, keys, metrics):
 
 
 OPEN_METRICS = (
-    "tap_to_live_ms", "tap_to_cache_shown_ms", "tap_to_connect_begin_ms", "cache_shown_to_connect_begin_ms", "connect_ms",
-    "attach_ms", "connect_begin_to_live_ms", "attached_items", "cached_items", "rss_before_mb", "rss_peak_mb", "rss_delta_mb",
+    "tap_to_live_ms", "tap_to_first_rows_ms", "tap_to_layout_settled_ms", "layout_settle_ms", "tap_to_cache_shown_ms",
+    "tap_to_connect_begin_ms", "cache_shown_to_connect_begin_ms", "connect_ms", "attach_ms", "connect_begin_to_live_ms",
+    "rows_at_first_publish", "zero_rows_ms", "cached_items", "rss_before_mb", "rss_peak_mb", "rss_delta_mb",
 )
 LAUNCH_METRICS = ("roster_from_cache_ms", "restore_begin_ms", "connected_ms", "roster_live_ms")
 
