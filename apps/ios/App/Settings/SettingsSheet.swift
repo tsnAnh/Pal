@@ -191,8 +191,8 @@ struct SettingsRootView: View {
         if hub.timeZoneIsAutomatic {
             SettingsRow.value("Time Zone", value: TimeZoneNames.display(hub.timeZoneDisplay), accessibilityIdentifier: "settingsTimeZoneRow")
         } else {
-            SettingsRow(
-                title: "Time Zone", value: TimeZoneNames.display(hub.timeZoneDisplay), trailing: .none,
+            SettingsRow.navigate(
+                "Time Zone", value: TimeZoneNames.display(hub.timeZoneDisplay),
                 accessibilityIdentifier: "settingsTimeZoneRow", action: { open(.timeZone) }
             )
         }

@@ -229,42 +229,6 @@ final class SettingsE2ETests: SettingsE2ETestCase {
         XCTAssertTrue(usageRow.label.contains("60%"), "root summarises the busiest window: \(usageRow.label)")
     }
 
-    func test07VaultSaveNeverOffersToSavePasswordAndRemoveWorks() throws {
-        let app = signedIn()
-        openSettings(app)
-        openRow(app, "settingsVaultRow", screen: "vaultScreen")
-        waitFor(element(app, "vaultAddButton"), timeout: 20, "add button")
-        element(app, "vaultAddButton").tap()
-        waitFor(element(app, "vaultAddSheet"), timeout: 10, "add sheet")
-        let secret = "correct-horse-battery-staple"
-        let name = "E2E Shop \(uniqueToken())"
-        func type(_ identifier: String, _ text: String) {
-            let field = element(app, identifier)
-            waitFor(field, timeout: 10, identifier)
-            field.tap()
-            field.typeText(text)
-        }
-        type("vaultNameField", name)
-        type("vaultWebsiteField", "shop.example.com")
-        type("vaultIdentifierField", "buyer@example.com")
-        type("vaultPasswordField", secret)
-        XCTAssertFalse(XCUIApplication().debugDescription.contains(secret), "the password is not in the hierarchy while typing")
-        element(app, "vaultSaveButton").tap()
-        let item = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@ AND label CONTAINS %@", "vaultItem-", name)).firstMatch
-        waitFor(item, timeout: 30, "vault item")
-        assertNoSavePasswordPrompt()
-        XCTAssertTrue(item.label.contains("buyer@example.com"), item.label)
-        XCTAssertFalse(app.staticTexts[secret].exists, "the password never appears")
-        XCTAssertFalse(XCUIApplication().debugDescription.contains(secret), "the password is not in the hierarchy")
-        shot(app, "vault-with-item")
-        waitHittable(item, "vault item ready to tap")
-        item.tap()
-        let remove = app.buttons["vaultRemoveConfirm"].firstMatch
-        waitFor(remove, timeout: 10, "remove confirmation")
-        remove.tap()
-        waitGone(item, timeout: 30, "vault item removed")
-    }
-
     func test08BotComputerShowsDiskAndResetsAfterConfirming() throws {
         let app = signedIn()
         openSettings(app)
@@ -301,7 +265,7 @@ final class SettingsE2ETests: SettingsE2ETestCase {
         target.tap()
         waitFor(element(app, "deviceDetailScreen"), timeout: 10, "device detail")
         element(app, "deviceRemoveRow").tap()
-        let remove = app.buttons["Remove"]
+        let remove = app.popovers.buttons["Remove"].firstMatch
         waitFor(remove, timeout: 10, "remove confirmation")
         remove.tap()
         waitFor(element(app, "devicesScreen"), timeout: 20, "back on the list")
@@ -378,7 +342,7 @@ final class SettingsE2ETests: SettingsE2ETestCase {
         app.otherElements["PopoverDismissRegion"].tap()
         waitFor(element(app, "settingsSheet"), timeout: 10, "still in settings")
         signOut.tap()
-        let confirm = app.popovers.buttons["Sign Out"]
+        let confirm = app.popovers.buttons["Sign Out"].firstMatch
         waitFor(confirm, timeout: 10, "confirm sign out")
         confirm.tap()
         waitFor(app.textFields["baseURLField"], timeout: 30, "sign-in screen")

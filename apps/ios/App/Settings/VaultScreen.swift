@@ -155,14 +155,14 @@ struct VaultScreen: View {
 
 private struct VaultEntryRow: View {
     let entry: VaultEntry
-    let remove: () -> Void
+    let open: () -> Void
 
     @Environment(\.hermesTheme) private var theme
 
     var body: some View {
         LeadingSettingsRow(
-            title: entry.title, subtitle: entry.subtitle, leadingSpacing: 14,
-            accessibilityIdentifier: "vaultItem-\(entry.id)", action: entry.isRemovable ? remove : nil
+            title: entry.title, subtitle: entry.subtitle, trailing: entry.isRemovable ? .chevron : .none, leadingSpacing: 14,
+            accessibilityIdentifier: "vaultItem-\(entry.id)", action: entry.isRemovable ? open : nil
         ) {
             PalIcon(entry.kind.symbolName, ink: .secondary)
                 .font(.system(size: 17))
