@@ -1,7 +1,3 @@
-"""``message_agent`` on a scheduled job run: the same rules as a chat turn, and a reply runner that
-outlives the run. The reply's way into the sender's Bot Chat is
-``tests/gateway/test_cron_reply_wake.py``."""
-
 import json
 import shlex
 from types import SimpleNamespace
@@ -28,7 +24,6 @@ def _fresh_chains():
 
 
 def _cron_agent(home, monkeypatch, job=JOB):
-    """The agent the scheduler builds for ``job``; nothing here reaches a model."""
     from run_agent import AIAgent
 
     monkeypatch.setenv("HERMES_HOME", str(home))

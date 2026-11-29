@@ -1,7 +1,3 @@
-"""A scheduled job's ``message_agent`` reply wakes the sender in its Bot Chat as a later turn,
-through the real Bot Chat door; only the loopback authority dial and the inner delivery runner
-are replaced."""
-
 import asyncio
 import json
 import shlex
@@ -35,7 +31,6 @@ def _fresh_chains():
 
 @pytest.fixture
 def world(bot, tmp_path, monkeypatch):
-    """The sender is the fixture's own profile (real authority); the teammate's authority is faked."""
     for home in (bot.home, bot.home / "profiles" / "researcher"):
         home.mkdir(parents=True, exist_ok=True)
         (home / "profile.yaml").write_text("ui_meta:\n  hermes-bots:\n    shape: cloud\n", encoding="utf-8")
@@ -82,7 +77,6 @@ def world(bot, tmp_path, monkeypatch):
 
 
 async def _send_from_the_run(world):
-    """The scheduled run's own call; returns the argv of the runner it left behind."""
     world.loop = asyncio.get_running_loop()
     agent = bot_mode_dm_coordination.mark_scheduled_run(_FakeAgent(world.sender, title=""), JOB)
     ack = json.loads(await asyncio.to_thread(
