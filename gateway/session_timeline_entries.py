@@ -189,15 +189,16 @@ def _turn(opener, rows):
 
 
 def _turn_marks(rows):
-    openers, members, turn_of = [Opener.OPENING], [[]], {}
-    for row in rows:
+    openers, members, turn_of, starts = [Opener.OPENING], [[]], {}, [0]
+    for index, row in enumerate(rows):
         if row.get('role') == 'user':
             openers.append(opener_of(row))
             members.append([])
+            starts.append(index)
         members[-1].append(row)
         if row.get('_row_id') is not None:
             turn_of[row['_row_id']] = len(members) - 1
-    return tuple(map(_turn, openers, members)), turn_of
+    return tuple(map(_turn, openers, members)), turn_of, starts
 
 
 def _reply(entry, source_row, rows_by_id, turns, turn_of):
@@ -255,29 +256,60 @@ def _spaced_parts(row):
     return {**row, 'content': '\n\n'.join(words for part in content if (words := part['text'].strip('\n')))}
 
 
+@dataclass(frozen=True, slots=True)
+class _Projection:
+    painted: list
+    raw_ids: tuple
+    messages: list
+
+
 def _projected(rows, live_ids, profile_home):
     from gateway.session_controls import visible_projection
     units = _Units(rows, live_ids)
-    for message in visible_projection(rows, profile_home):
+    messages = visible_projection(rows, profile_home)
+    for message in messages:
         getattr(units, message['role'])(message)
     painted = [(units.source_row_id(unit), _finished(unit)) for unit in units.units if _paints(unit)]
+    raw_ids = tuple(entry['id'] for _, entry in painted)
     _unique([entry for _, entry in painted])
-    return painted
+    return _Projection(painted, raw_ids, messages)
 
 
 def reply_entries(rows, live_ids, profile_home):
-    return [entry for _, entry in _projected(rows, live_ids, profile_home)]
+    return [entry for _, entry in _projected(rows, live_ids, profile_home).painted]
 
 
-def timeline_entries(rows, live_ids, profile_home):
-    rows = [_spaced_parts(row) for row in rows]
-    turns, turn_of = _turn_marks(rows)
-    rows_by_id = {row['_row_id']: row for row in rows if row.get('_row_id') is not None}
-    items = [_reply(entry, source, rows_by_id, turns, turn_of) if entry['role'] == 'assistant' else entry
-             for source, entry in _projected(rows, live_ids, profile_home)]
-    painted = Counter(item.turn for item in items if isinstance(item, _Reply))
-    entries, head = [], None
+@dataclass(frozen=True, slots=True)
+class Restart:
+    row_id: int
+    uid: str | None
+    position: int
+    painted: int
+    after_reply: bool | None
+
+
+@dataclass(frozen=True, slots=True)
+class Built:
+    entries: tuple
+    raw_ids: tuple
+    paths: int
+    restart: Restart | None
+
+
+def _ends_reply(row):
+    return row.get('role') == 'assistant' and bool(row.get('content') or row.get('tool_calls'))
+
+
+def _restart_turn(turns, starts, rows, shown):
+    return next((n for n in range(len(turns) - 1, 0, -1)
+                 if turns[n].opener is not Opener.NOTICE and rows[starts[n]].get('_row_id') is not None
+                 and rows[starts[n]]['_row_id'] in shown), None)
+
+
+def _join(items, turns, painted):
+    entries, head, marks = [], None, []
     for item in items:
+        marks.append(len(entries))
         if not isinstance(item, _Reply):
             entries.append(item)
         elif head is not None and _continues(head.reply, item, turns, painted):
@@ -286,4 +318,60 @@ def timeline_entries(rows, live_ids, profile_home):
         else:
             head = _Head(len(entries), item)
             entries.append(item.entry)
-    return entries
+    return entries, [*marks, len(entries)]
+
+
+def build_timeline(rows, live_ids, profile_home):
+    from tui_gateway.workspace_files import file_ref_candidates
+    originals = rows
+    rows = [_spaced_parts(row) for row in rows]
+    turns, turn_of, starts = _turn_marks(rows)
+    rows_by_id = {row['_row_id']: row for row in rows if row.get('_row_id') is not None}
+    projection = _projected(rows, live_ids, profile_home)
+    items, item_turns, turn = [], [], 0
+    for source, entry in projection.painted:
+        turn = turn_of.get(source, turn)
+        item_turns.append(turn)
+        items.append(_reply(entry, source, rows_by_id, turns, turn_of) if entry['role'] == 'assistant' else entry)
+    painted = Counter(item.turn for item in items if isinstance(item, _Reply))
+    entries, marks = _join(items, turns, painted)
+    restart = None
+    users = {source for source, entry in projection.painted if entry['role'] == 'user'}
+    if (root := _restart_turn(turns, starts, rows, users)) is not None:
+        first = next((n for n, at in enumerate(item_turns) if at >= root), len(items))
+        restart = Restart(rows[starts[root]]['_row_id'], rows[starts[root]].get('message_uid'), marks[first], first,
+                          _ends_reply(originals[starts[root] - 1]) if starts[root] else None)
+    return Built(tuple(entries), projection.raw_ids, file_ref_candidates(projection.messages, profile_home), restart)
+
+
+def extend_timeline(held, rows, live_ids, profile_home):
+    from tui_gateway.workspace_files import PATH_CHECK_BUDGET
+    mark = held.restart
+    if (mark is None or mark.after_reply is False or not mark.uid or not rows
+            or (rows[0].get('_row_id'), rows[0].get('message_uid')) != (mark.row_id, mark.uid)):
+        return None
+    if not _pairs_inside(rows):
+        return None
+    tail = build_timeline(rows, live_ids, profile_home)
+    if (tail.restart is None or held.paths + tail.paths > PATH_CHECK_BUDGET
+            or not set(held.raw_ids[:mark.painted]).isdisjoint(tail.raw_ids)):
+        return None
+    again = tail.restart
+    restart = Restart(again.row_id, again.uid, mark.position + again.position, mark.painted + again.painted,
+                      mark.after_reply if again.row_id == mark.row_id else again.after_reply)
+    return Built(held.entries[:mark.position] + tail.entries, held.raw_ids[:mark.painted] + tail.raw_ids,
+                 held.paths + tail.paths, restart)
+
+
+def _pairs_inside(rows):
+    called = set()
+    for row in rows:
+        if row.get('role') == 'assistant':
+            called.update(call['id'] for call in row.get('tool_calls') or () if isinstance(call, dict) and call.get('id'))
+        elif row.get('role') == 'tool' and row.get('tool_call_id') and row['tool_call_id'] not in called:
+            return False
+    return True
+
+
+def timeline_entries(rows, live_ids, profile_home):
+    return list(build_timeline(rows, live_ids, profile_home).entries)

@@ -191,6 +191,50 @@ class SessionStoredReadsMixin:
                     conn.execute("ROLLBACK")
         return self._read_retrying_ioerr(read)
 
+    def display_tail(self, session_id: str, from_row_id: int) -> Optional[tuple[list[dict[str, Any]], set[int]]]:
+        """The display read from row *from_row_id* on, as ``(messages, live ids)``, or None when the suffix
+        cannot be proven equal to the full read's: the dedupes fold rows by timestamp and message uid across
+        the lineage, so a row from *from_row_id* on that shares either with an earlier row, a compaction
+        carrier, or a uid shared with a removed row sends the caller to the whole read.
+
+        Storage interface: port as ``display_tail``."""
+        from hermes_state_identity import _uid_list
+        ids = self._resume_lineage_ids(session_id)
+        marks, first = _placeholders(ids), int(from_row_id)
+        tail = f" FROM messages WHERE session_id IN ({marks}) AND (active = 1 OR compacted = 1) AND id >= {first}"
+        shares_with_earlier = (
+            f"SELECT 1 FROM messages AS w WHERE w.session_id IN ({marks}) AND (w.active = 1 OR w.compacted = 1)"
+            f" AND w.id >= {first} AND (w.timestamp IS NULL OR w._compressed_summary = 1 OR EXISTS ("
+            f"SELECT 1 FROM messages AS o WHERE o.session_id IN ({marks}) AND o.timestamp = w.timestamp"
+            f" AND o.id < {first})) LIMIT 1")
+
+        def read(conn):
+            began = not conn.in_transaction
+            if began:
+                conn.execute("BEGIN")
+            try:
+                if conn.execute(shares_with_earlier, (*ids, *ids)).fetchone() is not None:
+                    return None
+                shown = conn.execute(
+                    f"SELECT session_id, compacted, display_order, {self._CONVERSATION_ROW_COLUMNS}{tail} ORDER BY id",
+                    tuple(ids)).fetchall()
+                return self._with_removed_identities(shown, ids, conn)
+            finally:
+                if began and conn.in_transaction:
+                    conn.execute("ROLLBACK")
+        rows = self._read_retrying_ioerr(read)
+        if rows is None:
+            return None
+        def copies(row):
+            return {uid for uid in (row["message_uid"], *_uid_list(row["absorbed_message_uids"])) if uid}
+        gone = set().union(*(copies(row) for row in rows if not row["active"] and not row["compacted"]))
+        if any(copies(row) & gone for row in rows if row["active"] or row["compacted"]):
+            return None
+        shown = self._dedupe_display_generations(rows, drop_removed=True)
+        messages = self._rows_to_conversation(
+            shown, session_id=session_id, include_ancestors=True, repair_alternation=False, include_row_ids=True)
+        return messages, {row["id"] for row in shown if row["session_id"] == session_id and row["active"]}
+
     # -- session.transcript --------------------------------------------------------------------------
 
     def transcript_lineage_ids(self, session_id: str) -> list[str]:
