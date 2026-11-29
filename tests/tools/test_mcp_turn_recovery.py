@@ -1,7 +1,3 @@
-"""An enabled, reachable MCP server has its tools in every new turn of every profile, with no
-``/reload-mcp`` and no restart: after a failed first connect, after a drop, and for a profile that
-borrows another profile's connection."""
-
 from __future__ import annotations
 
 import asyncio
@@ -215,6 +211,22 @@ def test_one_profiles_failing_server_does_not_shadow_the_others_healthy_one(worl
 
     assert _new_turn(world, "titox")
     assert not _new_turn(world, "chief")
+
+
+def test_revival_with_changed_credentials_does_not_serve_the_borrower_the_owners_account(world):
+    import tools.mcp_tool as core
+
+    world.server.start()
+    _discover(world, "chief")
+    _discover(world, "titox")
+    _drop(world, "chief")
+    world.configure("chief", headers={"Authorization": "Bearer rotated"})
+
+    world.server.start()
+    wait_until(lambda: _new_turn(world, "chief"), interval=0.1, what="owner's tools back")
+    wait_until(lambda: _new_turn(world, "titox"), interval=0.1, what="borrower's tools back")
+
+    assert len(core._servers) == 2
 
 
 def test_turn_does_not_connect_disabled_or_unselected_servers_or_nudge_parked_oauth(world):
