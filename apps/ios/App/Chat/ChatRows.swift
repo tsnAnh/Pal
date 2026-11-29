@@ -44,7 +44,7 @@ struct ChatRowView: View {
     }
 
     private func timeSeparator(_ date: Date) -> some View {
-        ChatTimeSeparator(text: ChatTimestampCache.shared.label(for: date))
+        ChatTimeSeparator(text: ChatTimestampCache.shared.label(for: date), followsUnreadDivider: row.showsUnreadDivider)
     }
 
     @ViewBuilder
@@ -192,7 +192,7 @@ struct NoticeRow: View {
     let isCurrentMatch: Bool
 
     @Environment(\.hermesTheme) private var theme
-    @Environment(\.chatInk) private var chatInk
+    @Environment(\.chatAccent) private var chatAccent
 
     private var title: String {
         switch notice {
@@ -205,21 +205,21 @@ struct NoticeRow: View {
             PalIcon("arrow.down.left.circle", ink: .secondary).font(.system(size: 12))
             Text(title).hermesText(.chip)
         }
-        .foregroundStyle(Color(theme.palette.textSecondary))
+        .foregroundStyle(highlightMark?.ink ?? Color(theme.palette.textSecondary))
         .padding(.vertical, 2)
         .padding(.horizontal, 10)
-        .background(highlightFill, in: Capsule())
+        .background(highlightMark?.fill ?? .clear, in: Capsule())
         .chatRowFrame(for: .system)
         .accessibilityElement(children: .combine)
         .accessibilityLabel(Text(title))
         .accessibilityIdentifier("inboundNotice")
     }
 
-    private var highlightFill: Color {
+    private var highlightMark: FindMark? {
         guard !highlight.isEmpty, case .botMessage(let name, let body) = notice,
               (name + " " + body).range(of: highlight, options: [.caseInsensitive, .diacriticInsensitive]) != nil
-        else { return .clear }
-        return FindMark(ink: chatInk, surfaceText: nil, isCurrent: isCurrentMatch).fill
+        else { return nil }
+        return FindMark(surface: .agent, accent: chatAccent, isCurrent: isCurrentMatch)
     }
 }
 

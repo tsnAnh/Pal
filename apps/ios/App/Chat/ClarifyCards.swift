@@ -268,18 +268,20 @@ struct ClarifyInputRow: View {
 }
 
 extension View {
-    func clarifySurface() -> some View {
-        modifier(ClarifySurface())
+    func clarifySurface(padding: CGFloat = 16) -> some View {
+        modifier(ClarifySurface(padding: padding))
     }
 }
 
 private struct ClarifySurface: ViewModifier {
+    let padding: CGFloat
+
     @Environment(\.hermesTheme) private var theme
 
     func body(content: Content) -> some View {
         let shape = RoundedRectangle(cornerRadius: ChatMetrics.bubbleRadius, style: .continuous)
         content
-            .padding(16)
+            .padding(padding)
             .frame(maxWidth: .infinity, alignment: .leading)
             .background(Color(theme.palette.groupedCard), in: shape)
             .overlay(shape.strokeBorder(Color(theme.palette.cardStroke), lineWidth: 1))

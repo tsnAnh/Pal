@@ -154,7 +154,7 @@ struct BotProfileView: View {
                 ) { router.push(.telegram(botName: model.botName)) }
                 SettingsRow.navigate(
                     String(localized: "Messaging"),
-                    icon: .symbol("bubble.left.and.bubble.right"),
+                    icon: .symbol("text.bubble"),
                     accessibilityIdentifier: "profileMessagingRow"
                 ) { router.push(.messagingSettings(botName: model.botName)) }
                 SettingsRow.navigate(
