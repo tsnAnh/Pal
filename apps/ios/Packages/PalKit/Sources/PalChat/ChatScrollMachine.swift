@@ -39,7 +39,7 @@ public struct ChatScrollGeometry: Sendable, Equatable {
 
     // containerHeight is ScrollGeometry.containerSize, which already excludes the insets, so the bottom inset never enters the distance.
     public var distanceFromBottom: Double { max(0, contentHeight - (offsetY + insetTop + containerHeight)) }
-    public var overshoot: Double { max(0, offsetY + insetTop + containerHeight - contentHeight) }
+    public var overshoot: Double { max(0, offsetY + insetTop + containerHeight - max(contentHeight, containerHeight)) }
     public var distanceFromTop: Double { max(0, offsetY + insetTop) }
     public var wantsOlder: Bool { distanceFromTop < containerHeight * 2 || contentHeight < containerHeight * 1.5 }
 
@@ -202,8 +202,7 @@ public struct ChatScrollMachine: Sendable, Equatable {
             return nil
         }
         let shrank = previous.map { geometry.contentHeight < $0.contentHeight - Self.atBottomTolerance } ?? false
-        let tall = state == .pinnedToBottom && geometry.contentHeight > geometry.containerHeight + geometry.insetTop
-        guard shrank || clampPending || tall else { return nil }
+        guard shrank || clampPending || state == .pinnedToBottom else { return nil }
         clampPending = true
         return .clampToContent
     }

@@ -35,7 +35,7 @@ struct ChatTranscriptList: View {
         .task(id: model.bot.name) { await desk.run() }
         .overlay { ChatOpeningOverlay(model: model, hidesIntro: !desk.desk.cards.isEmpty) }
         .scrollDismissesKeyboard(.interactively)
-        .palHiddenScrollEdge(for: .all)
+        .palSoftScrollEdge(for: .vertical)
         .safeAreaInset(edge: .top, spacing: 0) { TeachBanner(model: teach, surface: .chat) }
         .safeAreaInset(edge: .top, spacing: 0) { ChatAutoApproveBanner(model: model) }
         .teachPresentations(teach, surface: .chat)
