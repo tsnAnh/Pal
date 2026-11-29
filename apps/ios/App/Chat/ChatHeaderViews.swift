@@ -13,7 +13,7 @@ struct ChatBotScope: ViewModifier {
     func body(content: Content) -> some View {
         content
             .attachmentIntake(botName: model.bot.displayName, accent: model.chatAccent, intake: intake)
-            .environment(\.chatInk, BubblePalette.ink(accent: model.chatAccent))
+            .environment(\.chatAccent, model.chatAccent)
             .task(id: model.bot.conversationID) { await autoApprove.load(sessionID: model.bot.conversationID) }
     }
 }

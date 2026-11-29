@@ -224,7 +224,7 @@ struct InlineText: View {
     var foreground: Color?
 
     @Environment(\.hermesTheme) private var theme
-    @Environment(\.chatInk) private var chatInk
+    @Environment(\.chatAccent) private var chatAccent
     @Environment(\.faviconCache) private var faviconCache
     @Environment(\.displayScale) private var displayScale
     @ScaledMetric(relativeTo: .body) private var iconSize: CGFloat = 17
@@ -242,8 +242,8 @@ struct InlineText: View {
     private var defaultInk: Color { PalTokens.textPrimary }
 
     private var composed: Text {
-        let mark = FindMark(ink: chatInk, surfaceText: foreground, isCurrent: isCurrentMatch)
-        let highlighted = InlineTextComposer.highlight(text, query: highlight, fill: mark.fill, ink: mark.text)
+        let mark = FindMark(surface: foreground == nil ? .agent : .user, accent: chatAccent, isCurrent: isCurrentMatch)
+        let highlighted = InlineTextComposer.highlight(text, query: highlight, fill: mark.fill, ink: mark.ink)
         let line = ChatLineBox(fontSize: style.size * textScale)
         let iconOffset = InlineIconMetrics.baselineOffset(iconHeight: iconSize, line: line)
         return InlineTextComposer.compose(highlighted) { link in
