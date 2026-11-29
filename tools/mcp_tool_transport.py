@@ -733,3 +733,5 @@ class MCPServerTransportMixin:
             for key in owned:
                 if _core._servers.get(key) is self:
                     _core._server_connect_errors.pop(key, None)
+                    _core._server_connect_error_classes.pop(key, None)
+                    _lifecycle._clear_connect_cooldowns([key])

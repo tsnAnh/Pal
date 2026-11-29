@@ -199,6 +199,7 @@ def shutdown_mcp_servers(*, scope: Optional[str] = None, names: Optional[set] = 
         _core._server_connecting.difference_update(selected_status)
         for key in selected_status:
             _core._server_connect_errors.pop(key, None)
+            _core._server_connect_error_classes.pop(key, None)
             _core._server_scope_keys.pop(key, None)
             _core._server_tool_scopes.pop(key, None)
 

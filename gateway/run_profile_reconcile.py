@@ -22,6 +22,7 @@ from __future__ import annotations
 
 import asyncio
 import logging
+import os
 from functools import partial
 from pathlib import Path
 from typing import Any, Dict, Optional
@@ -639,11 +640,11 @@ def _mcp_config_reconciler(runner=None):
     config EDIT is what brings back a server whose FIRST connect failed (#112445): it never reached
     ``_servers``, so the parked self-probe — a property of a task that connected once — cannot revive
     it, and its config never changes. The reconcile is a cached config read plus set compares when
-    nothing moved; a server dropped from config is torn down (a parked one otherwise self-probes
-    every ``_PARKED_RETRY_INTERVAL`` for the life of the process) and a missing one is reconnected
-    only once its per-server connect cooldown (30s→600s backoff) has lapsed, so a chronically failing
-    server is retried on that schedule, not every tick. Interactive OAuth is suppressed — this runs
-    on a housekeeping thread nobody is watching."""
+    nothing moved; a server dropped from config is torn down (a parked one otherwise self-probes for
+    the life of the process) and a missing one is reconnected only once its per-server connect
+    cooldown (30s→60s backoff) has lapsed, so a chronically failing server is retried on that
+    schedule, not every tick. Interactive OAuth is suppressed — this runs on a housekeeping thread
+    nobody is watching."""
     primed: set = set()
 
     def _reconcile_current(label: str) -> None:
@@ -659,6 +660,26 @@ def _mcp_config_reconciler(runner=None):
                         label, result["removed"], result["added"])
 
     return lambda: _for_each_served_profile(runner, _reconcile_current)
+
+
+def mcp_state_verb(runner):
+    def _handler(params: dict) -> dict:
+        from gateway.run import _profile_runtime_scope
+        from gateway.run_platform_reload import resolve_served_home
+        from gateway.run_turn import GatewayTurnMixin
+        from hermes_constants import get_hermes_home
+        from tools.mcp_tool_discovery import mcp_server_state
+        requested = Path(str(params.get("home") or get_hermes_home())).expanduser()
+        _name, error = resolve_served_home(runner, requested)
+        if error:
+            return {"error": error}
+        multiplex = bool(getattr(runner.config, "multiplex_profiles", False))
+        scope = (_profile_runtime_scope(requested, hydrate_secrets=False) if multiplex
+                 else GatewayTurnMixin._standalone_launch_scope())
+        with scope:
+            return {"gateway_pid": os.getpid(), **mcp_server_state()}
+
+    return _handler
 
 
 def _for_each_served_profile(runner, body) -> None:

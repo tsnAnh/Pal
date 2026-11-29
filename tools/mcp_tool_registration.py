@@ -11,6 +11,7 @@ from dataclasses import dataclass
 from types import SimpleNamespace
 from typing import TYPE_CHECKING, Any, Callable, Dict, Iterable, List, Optional
 from tools.mcp_accounts import is_account_server, registration_name, split
+from hermes_constants import normalize_scope
 from tools.mcp_tool_common import _parse_boolish, _core, _resolve_tool_timeout, mcp_field, mcp_server_enabled
 from tools import mcp_tool_config as _config
 from tools import mcp_tool_events as _events
@@ -99,10 +100,11 @@ def _warn_unknown_cost_keys(server_name: str, key, tool_names: list[str]) -> Non
                        "'mcp_%s_' prefix).", server_name, unknown, server_name)
 
 
-def _record_scope_policies(server_name: str, config: dict, scope: str) -> None:
-    """The cost and action policies are the CONSUMING profile's, never the connection's."""
+def _record_borrower(server_name: str, config: dict, scope: str, identity: Optional[str]) -> None:
+    """The tool filter and the cost and action policies are the CONSUMING profile's, never the connection's."""
     with _core._lock:
         key = _server_key(server_name, scope, current=False)
+        _core._server_borrowers[key] = (dict(config), identity)
         _record_cost_policy(server_name, config, key)
         _record_action_policy(config, key)
 
@@ -209,6 +211,7 @@ def _remove_server_scope(key, scope: str) -> None:
             _core._server_tool_scopes.pop(key, None)
         _core._server_cost_policies.pop(_server_key(server_name, scope, current=False), None)
         _core._server_action_policies.pop(_server_key(server_name, scope, current=False), None)
+        _core._server_borrowers.pop(_server_key(server_name, scope, current=False), None)
     _restore_server_toolset_alias(key)
 
 
@@ -400,8 +403,14 @@ def _register_candidates(name: str, candidates: list[_Candidate], *, check_fn: C
     scope_value = scope()
     if key is None:
         key = _server_key(name, scope_value, current=False)
+    # The registering scope's view, not the caller's: a borrower is published from the owner's task.
+    view = normalize_scope(scope_value)
+
+    def owning_toolset(tool_name: str) -> Optional[str]:
+        return getattr(registry.get_entry(tool_name, scope=view), "toolset", None)
+
     for c in candidates:
-        existing_toolset = registry.get_toolset_for_tool(c.registry_name)
+        existing_toolset = owning_toolset(c.registry_name)
         if existing_toolset and existing_toolset != toolset_name:  # foreign owner: skip, preserve it
             if lazy:
                 if not c.is_utility:
@@ -418,7 +427,7 @@ def _register_candidates(name: str, candidates: list[_Candidate], *, check_fn: C
             name=c.registry_name, toolset=toolset_name, schema=c.schema, handler=c.handler, check_fn=check_fn,
             is_async=False, description=c.schema.get("description") or "", scope=scope_value,
             execution_timeout=execution_timeout)
-        if registry.get_toolset_for_tool(c.registry_name) == toolset_name:
+        if owning_toolset(c.registry_name) == toolset_name:
             _track_mcp_tool_server(c.registry_name, name)
             if scope_value is not None:
                 with _core._lock:
@@ -488,7 +497,31 @@ def _register_server_tools(name: str, server: "MCPServerTask", config: dict) -> 
         execution_timeout=config.get("timeout"))
     if registered and not (_core._server_registry_scope(key) or '').startswith('editor-session:'):
         _write_schema_cache(name, server, config, should_register)
+    for scope, borrower_config, identity in _borrowers(name, key):
+        # A revival can reconnect with new credentials: a borrower they no longer match is detached.
+        if not _same_server_route(server, borrower_config, cross_profile=True, resolved_identity=identity):
+            _remove_server_scope(key, scope)
+            continue
+        borrowed = _register_borrowed_tools(name, borrower_config, server, key, scope)
+        registered += [tool_name for tool_name in borrowed if tool_name not in registered]
     return registered
+
+
+def _borrowers(name: str, key) -> list[tuple[str, dict, Optional[str]]]:
+    owner = _core._server_registry_scope(key)
+    with _core._lock:
+        return [(scope, *borrower) for scope in _core._server_tool_scopes.get(key, ())
+                if scope != owner
+                and (borrower := _core._server_borrowers.get(_server_key(name, scope, current=False))) is not None]
+
+
+def _register_borrowed_tools(name: str, config: dict, server: "MCPServerTask", key, scope: str) -> list[str]:
+    candidates = _tool_candidates(name, server._tools, _make_tool_filter(name, config), server.tool_timeout)
+    candidates += _utility_candidates(name, _select_utility_schemas(name, server, config), server.tool_timeout)
+    return _register_candidates(
+        name, _resolve_name_collisions(name, candidates),
+        check_fn=_make_check_fn(name), scope=lambda: scope, lazy=False, key=key,
+        execution_timeout=config.get("timeout"))
 
 
 def _connection_identity(config: dict) -> tuple:
@@ -650,16 +683,10 @@ def _register_connected_into_current_scope(servers: dict) -> int:
         # Visibility for this profile: the owner keeps teardown, this scope sees the connection.
         with _core._lock:
             _core._server_tool_scopes.setdefault(key, set()).add(scope)
-        _record_scope_policies(name, config, scope)
+        _record_borrower(name, config, scope, resolved_ids.get(name))
         if registry.get_tool_names_for_toolset(f"mcp-{registration_name(name)}"):
             continue
-        candidates = _tool_candidates(name, server._tools, _make_tool_filter(name, config), server.tool_timeout)
-        candidates += _utility_candidates(
-            name, _select_utility_schemas(name, server, config), server.tool_timeout)
-        names = _register_candidates(
-            name, _resolve_name_collisions(name, candidates),
-            check_fn=_make_check_fn(name), scope=lambda: scope, lazy=False, key=key,
-            execution_timeout=config.get("timeout"))
+        names = _register_borrowed_tools(name, config, server, key, scope)
         if names:
             registered_servers += 1
             with _core._lock:

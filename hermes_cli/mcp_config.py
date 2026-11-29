@@ -2,6 +2,7 @@
 
 import asyncio
 import contextlib
+import json
 import logging
 import os
 import re
@@ -1094,6 +1095,20 @@ def _reauth_oauth_server(name: str, server_config: dict, *, flow: str | None = N
         return False
 
 
+def cmd_mcp_state(args=None) -> int:
+    from gateway.control_socket import query_gateway_control
+    from hermes_cli.gateway_runtime_multiplex import multiplexer_serves_home
+    home = get_hermes_home()
+    state = query_gateway_control(
+        multiplexer_serves_home(home) or home, "mcp-state", params={"home": str(home)}, timeout=10.0)
+    if state is None:
+        _error("No running gateway answered. It is stopped, or it started before this command existed: "
+               "restart it, then run this again.")
+        return 1
+    print(json.dumps(state, indent=2))
+    return 1 if "error" in state else 0
+
+
 def cmd_mcp_login(args):
     """Run an explicit browser or device authorization for an OAuth-based MCP server."""
     if (target := _lookup_connection(args.name, _get_mcp_servers())) is not None:
@@ -1254,6 +1269,7 @@ _MCP_USAGE = (
     "hermes mcp remove <name>                      Remove a server",
     "hermes mcp list                               List configured servers",
     "hermes mcp test <name>                        Test connection",
+    "hermes mcp state                              What the running gateway holds (read-only)",
     "hermes mcp configure <name>                   Toggle tools",
     "hermes mcp login <name>                       Re-authenticate OAuth",
     "hermes mcp reauth <name> | --all              Re-auth one or all OAuth servers",
@@ -1327,7 +1343,7 @@ def mcp_command(args):
         return
     handler = {
         "add": cmd_mcp_add, "remove": cmd_mcp_remove, "rm": cmd_mcp_remove, "list": cmd_mcp_list,
-        "ls": cmd_mcp_list, "test": cmd_mcp_test, "configure": cmd_mcp_configure,
+        "ls": cmd_mcp_list, "test": cmd_mcp_test, "state": cmd_mcp_state, "configure": cmd_mcp_configure,
         "config": cmd_mcp_configure, "login": cmd_mcp_login, "reauth": cmd_mcp_reauth,
     }.get(action)
     if handler:

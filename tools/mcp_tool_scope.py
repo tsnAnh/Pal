@@ -65,7 +65,8 @@ def _resolve_server_key(name: str, scope: Optional[str] = None, *, current: bool
 
 # Ledgers keyed by connection key (``tools.mcp_tool``).
 _KEYED_LEDGERS = (
-    "_servers", "_server_scope_keys", "_server_tool_scopes", "_server_connect_errors",
+    "_servers", "_server_scope_keys", "_server_tool_scopes", "_server_borrowers", "_server_connect_errors",
+    "_server_connect_error_classes",
     "_lazy_server_configs", "_lazy_server_fingerprints", "_lazy_server_tool_names",
     "_server_connect_retry_after", "_server_connect_failures", "_server_error_counts",
     "_server_breaker_opened_at", "_server_errors_all_application",

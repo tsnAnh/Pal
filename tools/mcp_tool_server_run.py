@@ -189,17 +189,20 @@ class MCPServerRunMixin:
         """Drop this server's tools and wait for a reconnect request; True when shutdown came instead.
         The run task must NOT exit (it is the only ``_reconnect_event`` listener, so returning
         leaves the server unrevivable). With tools deregistered no call can reach the breaker
-        probe, so the wait is TIMED (one self-probe per ``_PARKED_RETRY_INTERVAL``); an explicit
+        probe, so the wait is TIMED (one self-probe per ``_parked_probe_interval``); an explicit
         ``_reconnect_event.set()`` wakes it immediately."""
         # Do NOT return — exiting the task orphans the server: nothing would ever listen for
         # _reconnect_event again and the server would be permanently wedged for the life of the process
         # (#16788). Instead, drop the phantom tools from the registry and park. Because parking deregisters
         # the tools, no tool call can reach the circuit-breaker half-open probe or _signal_reconnect — so
-        # the park is a TIMED wait: every _PARKED_RETRY_INTERVAL we wake and attempt one reconnect ourselves
+        # the park is a TIMED wait: every _parked_probe_interval we wake and attempt one reconnect ourselves
         # (#57129). An explicit _reconnect_event.set() (OAuth recovery, manual /mcp refresh) still wakes us
         # immediately.
         self._was_parked = True
         self._park_reason = revival_reason
+        # A park reached from a clean transport return still holds the dead session, which reads as
+        # connected to status, check_fn and the turn-start retry.
+        self.session = None
         # A dead sign-in keeps its tools listed: the model's next call then gets the typed sign-in-again error
         # instead of a vanished tool, and the cached tool list of a running chat is not rewritten.
         if not (self._auth_park is not None and self._auth_park[0].reauth_required()):
@@ -208,7 +211,7 @@ class MCPServerRunMixin:
         paused = False
         while True:
             outcome = await self._wait_for_reconnect_or_shutdown(
-                timeout=_core._PARKED_RETRY_INTERVAL)
+                timeout=self._parked_probe_interval())
             if outcome == "shutdown":
                 return True
             # A disabled or deleted config entry must stop the self-probe here: the probe
@@ -241,6 +244,12 @@ class MCPServerRunMixin:
                 outcome,
             )
             return False
+
+    def _parked_probe_interval(self) -> float:
+        # An OAuth server keeps the long cadence: every probe can reach its authorization server.
+        if self._auth_type == "oauth":
+            return _core._PARKED_RETRY_INTERVAL
+        return min(_core._PARKED_RETRY_INTERVAL, _core._CONNECT_RETRY_MAX_BACKOFF_SEC)
 
     def _still_configured_enabled(self) -> bool:
         """Whether ``mcp_servers`` on disk still wants this server connected: entry present
@@ -410,7 +419,7 @@ class MCPServerRunMixin:
                 self._log_park(
                     "MCP server '%s': %d consecutive reconnects without a healthy session (rapid-drop budget "
                     "exhausted), parking; will self-probe every %ds until it recovers (state: degraded → parked)",
-                    self.name, _core._MAX_RECONNECT_RETRIES, _core._PARKED_RETRY_INTERVAL)
+                    self.name, _core._MAX_RECONNECT_RETRIES, self._parked_probe_interval())
                 if not await self._park_and_rearm("from parked state", budget):
                     return False
         # Clear readiness too: a stale _ready lets handler recovery mistake old for fresh.
@@ -445,6 +454,7 @@ class MCPServerRunMixin:
         """Transport raised: classify, then run the initial-connect or reconnect ladder. False = exit."""
         # Unwrap anyio TaskGroup wrappers: the group's str() hides the root cause.
         root = _errors._unwrap_exception_group(exc)
+        self._last_error_class = type(root).__name__
         failure_class = _errors._classify_mcp_failure(root)
         if self._is_recycled_stdio():
             logger.warning("MCP server '%s': lazy reconnect after stdio recycle failed, marking unavailable "
@@ -471,7 +481,7 @@ class MCPServerRunMixin:
             self._log_park(
                 "MCP server '%s' failed after %d reconnection attempts, parking; will self-probe every %ds "
                 "until it recovers (state: degraded → parked): %s: %s",
-                self.name, _core._MAX_RECONNECT_RETRIES, _core._PARKED_RETRY_INTERVAL, type(root).__name__, root)
+                self.name, _core._MAX_RECONNECT_RETRIES, self._parked_probe_interval(), type(root).__name__, root)
             return await self._park_and_rearm("from parked state", budget)
         logger.debug("MCP server '%s' connection lost (attempt %d/%d), reconnecting in %.0fs: %s: %s",
                      self.name, self._reconnect_retries, _core._MAX_RECONNECT_RETRIES, budget.backoff,
@@ -523,7 +533,7 @@ class MCPServerRunMixin:
         # Deterministic failure on a working server: park now.
         self._log_park(
             "MCP server '%s' hit a permanent error, parking without retries; will self-probe every %ds "
-            "(state: connected → parked): %s: %s", self.name, _core._PARKED_RETRY_INTERVAL, type(root).__name__, root)
+            "(state: connected → parked): %s: %s", self.name, self._parked_probe_interval(), type(root).__name__, root)
         self._arm_auth_park(root)
         return await self._park_and_rearm("from parked state (permanent error)", budget)
 

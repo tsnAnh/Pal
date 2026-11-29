@@ -322,7 +322,8 @@ _MAX_RECONNECT_RETRIES = 5
 _MAX_INITIAL_CONNECT_RETRIES = 3 # retries for the very first connection attempt
 _MAX_BACKOFF_SECONDS = 60
 _RECYCLED_RECONNECT_TIMEOUT = 15.0
-# Parked servers (tools deregistered) self-probe on this cadence: nothing else can revive them.
+# Self-probe cadence of a parked (tools deregistered) OAuth server; any other probes at most
+# _CONNECT_RETRY_MAX_BACKOFF_SEC apart.
 _PARKED_RETRY_INTERVAL = 300
 # Bounded wait for a respawned stdio child when a call finds it dead (gateway restarts kill
 # every MCP child); bounded so a broken server still parks via run()'s rapid-drop budget.
@@ -436,6 +437,7 @@ class MCPServerTask(MCPServerRunMixin, MCPServerTransportMixin, MCPServerHealthM
         # (revoked credentials, dead endpoint) that must not run the job tool-less forever.
         self._park_reason: Optional[str] = None
         self._last_park_line: Optional[str] = None  # last park WARNING text; identical re-parks log at DEBUG
+        self._last_error_class: Optional[str] = None
         # (token storage, credential stamp) while parked on an OAuth failure; see _arm_auth_park.
         self._auth_park: Optional[tuple] = None
         # Digest of the resolved inputs the transport last connected with; a cross-profile adopter
@@ -504,6 +506,7 @@ _server_scope_keys: dict[Any, Optional[str]] = {}
 # Registry scopes that have adopted a live server connection. The owning scope above remains
 # authoritative for connection teardown; this set preserves visibility for shared connections.
 _server_tool_scopes: dict[Any, set] = {}
+_server_borrowers: dict[Any, tuple[dict, Optional[str]]] = {}
 _server_connecting: set = set()
 _server_connect_errors: dict[Any, str] = {}
 # adopter scope -> server names whose shared connection an owner's scoped shutdown tore down;
@@ -537,7 +540,8 @@ _connect_server_claim: contextvars.ContextVar[Optional[Callable[[MCPServerTask],
 # worker session -- isolating it from the rest of the bridge. A successful connection clears the state.
 _server_connect_retry_after: dict[Any, float] = {}   # connection key -> monotonic deadline
 _server_connect_failures: dict[Any, int] = {}        # connection key -> consecutive failures
-_CONNECT_RETRY_BASE_BACKOFF_SEC, _CONNECT_RETRY_MAX_BACKOFF_SEC = 30.0, 600.0
+_CONNECT_RETRY_BASE_BACKOFF_SEC, _CONNECT_RETRY_MAX_BACKOFF_SEC = 30.0, 60.0
+_server_connect_error_classes: dict[Any, str] = {}
 
 # Per-server circuit breaker: closed -> open (calls short-circuit until the cooldown) ->
 # half-open (next call probes). Mutate only via _bump_server_error / _reset_server_error.

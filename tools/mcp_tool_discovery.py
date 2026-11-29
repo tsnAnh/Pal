@@ -10,6 +10,7 @@ import logging
 import threading
 import time
 from contextlib import contextmanager
+from contextvars import copy_context
 from pathlib import Path
 from typing import Dict, List, Optional, Set, Tuple
 from tools.mcp_accounts import is_account_server, registration_name, split
@@ -47,7 +48,10 @@ def _discovery_connect_concurrency() -> int:
 
 def _record_connect_failure(server_name: str) -> None:
     """Stamp a geometric, capped retry cooldown after a failed connect (under ``_lock``)."""
-    key = _server_key(server_name)
+    _stamp_cooldown(_server_key(server_name))
+
+
+def _stamp_cooldown(key) -> None:
     n = _core._server_connect_failures.get(key, 0) + 1
     _core._server_connect_failures[key] = n
     backoff = min(_core._CONNECT_RETRY_BASE_BACKOFF_SEC * (2 ** (n - 1)), _core._CONNECT_RETRY_MAX_BACKOFF_SEC)
@@ -64,7 +68,11 @@ def _clear_connect_failure(server_name: str) -> None:
 def _connect_cooldown_active(server_name: str) -> bool:
     """True if ``server_name`` is still within its retry cooldown (this scope's connection: one
     profile's failing ``x`` must not shadow another profile's healthy ``x``)."""
-    deadline = _core._server_connect_retry_after.get(_server_key(server_name))
+    return _cooling_down(_server_key(server_name))
+
+
+def _cooling_down(key) -> bool:
+    deadline = _core._server_connect_retry_after.get(key)
     return deadline is not None and time.monotonic() < deadline
 
 
@@ -229,6 +237,7 @@ def _note_connect_failure(name: str, exc: BaseException) -> str:
         key = _server_key(name)
         _core._server_connecting.discard(key)
         _core._server_connect_errors[key] = message
+        _core._server_connect_error_classes[key] = type(_errors._unwrap_exception_group(exc)).__name__
         _record_connect_failure(name)
     return message
 
@@ -253,6 +262,7 @@ def _note_connect_success(name: str) -> None:
         key = _server_key(name)
         _core._server_connecting.discard(key)
         _core._server_connect_errors.pop(key, None)
+        _core._server_connect_error_classes.pop(key, None)
         _clear_connect_failure(name)
 
 
@@ -769,6 +779,113 @@ def mcp_servers_awaiting_connect() -> list[str]:
     run, or one whose earlier connect failed. Read-only — what the next :func:`discover_mcp_tools`
     would connect."""
     return _awaiting_connect(_enabled_config_names(), _core._mcp_registry_scope())
+
+
+_TURN_RETRY_WAIT_SEC = 2.0
+_turn_discoveries: dict[Optional[str], threading.Thread] = {}
+
+
+def retry_unserved_mcp_servers(toolsets: Optional[list[str]] = None) -> None:
+    # The uninterpolated read: a turn must not load dotenv into the process environment.
+    configured = _config._load_mcp_config(interpolate=False)
+    wanted = _selected_servers({name for name, cfg in configured.items() if mcp_server_enabled(cfg)}, toolsets)
+    if not wanted:
+        return
+    scope = _core._mcp_registry_scope()
+    deadline = time.monotonic() + _TURN_RETRY_WAIT_SEC
+    parked = _claim_parked_retries(wanted, scope)
+    discovery = _start_turn_discovery(scope, _awaiting_connect(wanted, scope))
+    for name, server in parked:
+        _loop._signal_reconnect_and_wait(
+            name, server, op_description="new turn", timeout=max(0.0, deadline - time.monotonic()))
+    if discovery is not None:
+        discovery.join(max(0.0, deadline - time.monotonic()))
+
+
+def _selected_servers(names: set[str], toolsets: Optional[list[str]]) -> set[str]:
+    if toolsets is None or {"all", "*"} & set(toolsets):
+        return names
+    chosen = set(toolsets)
+    return {name for name in names
+            if chosen & {name, registration_name(name), f"mcp-{registration_name(name)}"}}
+
+
+def _claim_parked_retries(wanted: set[str], scope) -> list[tuple[str, _core.MCPServerTask]]:
+    claimed = []
+    with _core._lock:
+        for name in sorted(wanted):
+            key = _resolve_server_key(name, scope, current=False)
+            server = _core._servers.get(key)
+            if (server is None or server.session is not None or server._park_reason is None
+                    or server._auth_type == "oauth" or _cooling_down(key)):
+                continue
+            _stamp_cooldown(key)
+            claimed.append((name, server))
+    return claimed
+
+
+def _start_turn_discovery(scope, names: list[str]) -> Optional[threading.Thread]:
+    if not names:
+        return None
+    with _core._lock:
+        running = _turn_discoveries.get(scope)
+        if running is not None and running.is_alive():
+            return running
+        thread = _turn_discoveries[scope] = threading.Thread(
+            target=copy_context().run, args=(_discover_unattended, names), name="mcp-turn-retry", daemon=True)
+        thread.start()
+    return thread
+
+
+def _discover_unattended(names: list[str]) -> None:
+    from tools.mcp_oauth import suppress_interactive_oauth
+    try:
+        with suppress_interactive_oauth():
+            discover_mcp_tools(allowed_mcp_names=names)
+    except Exception:
+        logger.warning("MCP retry at turn start failed for %s", ", ".join(names), exc_info=True)
+
+
+def mcp_server_state() -> dict:
+    from tools.registry import registry
+    configured = _config._load_mcp_config(interpolate=False)
+    scope = _core._mcp_registry_scope()
+    rows = []
+    for name, cfg in sorted(configured.items()):
+        enabled = mcp_server_enabled(cfg)
+        profile_tools = len(registry.get_tool_names_for_toolset(f"mcp-{registration_name(name)}"))
+        with _core._lock:
+            key = _resolve_server_key(name, scope, current=False)
+            server = _core._servers.get(key)
+            connecting, lazy = key in _core._server_connecting, key in _core._lazy_server_configs
+            retry_after = _core._server_connect_retry_after.get(key)
+            rows.append({
+                "name": name, "enabled": enabled,
+                "state": _runtime_state(enabled, server, connecting, lazy, key in _core._server_connect_errors),
+                "live_session": server is not None and server.session is not None,
+                "tools_in_profile": profile_tools,
+                "connection_tools": len(server._registered_tool_names) if server else 0,
+                "connection_scope": _key_scope(key) if server or connecting or lazy else None,
+                "connect_failures": _core._server_connect_failures.get(key, 0),
+                "retry_in_seconds": None if retry_after is None else max(0, round(retry_after - time.monotonic())),
+                "last_error_class": (getattr(server, "_last_error_class", None)
+                                     or _core._server_connect_error_classes.get(key)),
+            })
+    return {"scope": scope, "servers": rows}
+
+
+def _runtime_state(enabled: bool, server, connecting: bool, lazy: bool, failed: bool) -> str:
+    if not enabled:
+        return "disabled"
+    if server is not None and server.session is not None:
+        return "connected"
+    if connecting:
+        return "connecting"
+    if server is not None:
+        return "parked" if server._park_reason else "reconnecting"
+    if lazy:
+        return "lazy"
+    return "failed" if failed else "not_started"
 
 
 # One settings-driven reconnect at a time (see restart_mcp_servers_with_new_inputs).
