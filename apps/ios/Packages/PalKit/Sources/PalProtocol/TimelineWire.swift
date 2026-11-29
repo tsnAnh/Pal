@@ -4,6 +4,8 @@ public enum TimelineWire {
     public static let capability = "session-timeline-v1"
     public static let pageMethod = "session.timeline"
     public static let resumeLimitParam = "timeline_limit"
+    public static let omitInfoCapability = "session-resume-omit-info-v1"
+    public static let omitInfoParam = "omit_info"
     public static let beforeParam = "before"
     public static let limitParam = "limit"
     public static let cursorStaleReason = "cursor_stale"

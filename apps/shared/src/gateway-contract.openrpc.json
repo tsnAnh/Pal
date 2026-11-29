@@ -14923,6 +14923,11 @@
             "title": "Omit Messages",
             "type": "boolean"
           },
+          "omit_info": {
+            "default": false,
+            "title": "Omit Info",
+            "type": "boolean"
+          },
           "cols": {
             "anyOf": [
               {

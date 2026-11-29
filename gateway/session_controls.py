@@ -613,7 +613,7 @@ class AuthorityConnection:
                 'authority_epoch': self.authority.epoch,
                 'capabilities': ['durable-admission-v1', 'event-replay-v1', 'local-cli-create-v1', 'acp-editor-policy-v1',
                                  'acp-session-mcp-v1', 'clarify-batch-v1', 'plugin-rpc-v1', 'session-client-v1', 'session-transcript-v1', 'session-timeline-v1', 'session-list-picker-v1',
-                                 'session-list-cursor-v1', 'reach-v1', 'connectors-account-source-v1'],
+                                 'session-list-cursor-v1', 'reach-v1', 'connectors-account-source-v1', 'session-resume-omit-info-v1'],
                 'session_create': {'sources': sorted(SURFACES),
                                    'parameters': sorted(CREATE_FIELDS | {'title'})},
                 # Main's ``gateway.ready.skin``: the canonical client's own ready carries it.
@@ -755,6 +755,7 @@ class AuthorityConnection:
         # ``omit_messages``: the client pages the transcript itself (Desktop over REST), so the attach reads no
         # compression lineage (a whole-lineage read here made every open of a long chat cost seconds).
         omit = params.get('omit_messages') is True
+        omit_info = params.get('omit_info') is True
         replay_from = replay_from if ref.session_id == requested else None
         # A client opening the session (not a poll on its attachment, not a reconnect): the open is queued
         # before the attach yields, so no turn another viewer submits meanwhile runs ahead of it.
@@ -777,7 +778,8 @@ class AuthorityConnection:
                 await asyncio.to_thread(refresh_profile_hooks, policy)
                 if opening is not None:
                     opening.fire(policy, live.route)
-                info = await snapshot_info(self.authority, snapshot.handle.ref)
+                if not omit_info:
+                    info = await snapshot_info(self.authority, snapshot.handle.ref)
         finally:
             if opening is not None:  # not fired (a refusal, a messaging lane, a history mount): nothing waits
                 opening.release()

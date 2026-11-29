@@ -248,6 +248,21 @@ struct TimelinePagingTests {
         await session.close()
     }
 
+    @Test func resumeAsksTheGatewayToSkipItsInventoryOnlyWhenItAdvertisesThat() async throws {
+        let capable = TimelineScript(entries: entries(1...4))
+        let (capableGateway, capableSession) = try await open(capable)
+        defer { capableGateway.stop() }
+        #expect(capable.calls("session.resume").first?[TimelineWire.omitInfoParam]?.boolValue == true)
+        await capableSession.close()
+
+        let older = TimelineScript(omitsInfo: false, entries: entries(1...4))
+        let (olderGateway, olderSession) = try await open(older)
+        defer { olderGateway.stop() }
+        #expect(older.calls("session.resume").first?[TimelineWire.omitInfoParam] == nil)
+        #expect(rowTexts(await olderSession.timelineSnapshot) == (1...4).map { "m\($0)" })
+        await olderSession.close()
+    }
+
     @Test func revealPagesUntilTheMatchIsLoadedOrHistoryStarts() async throws {
         let script = TimelineScript(entries: entries(1...200))
         let (gateway, session) = try await open(script)

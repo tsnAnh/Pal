@@ -122,7 +122,7 @@ public struct SessionAPI: Sendable {
     }
 
     public func resume(sessionID: String, omitMessages: Bool = false) async throws -> SessionSnapshot {
-        var params: [String: JSONValue] = ["session_id": .string(sessionID)]
+        var params = resumeParams(sessionID: sessionID)
         if omitMessages, supportsTimeline { params["omit_messages"] = .bool(true) }
         let result = try await call("session.resume", params)
         let snapshot = try decode(SessionSnapshot.self, result, "session.resume")
