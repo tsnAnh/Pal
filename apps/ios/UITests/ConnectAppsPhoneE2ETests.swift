@@ -27,6 +27,24 @@ final class ConnectAppsPhoneE2ETests: ConnectAppsTestCase {
         #endif
     }
 
+    func test8ListEndsAboveTheFloatingSearch() throws {
+        #if os(macOS)
+        throw XCTSkip("Mac has its own panel layout")
+        #else
+        let app = launchConnectApps()
+        waitForCatalog(app)
+        let search = element(app, id: "connectAppsSearch")
+        waitFor(search, timeout: 10, "floating search")
+        let last = app.buttons["addCustomConnectorButton"]
+        for _ in 0..<20 where !last.exists || last.frame.maxY > search.frame.minY {
+            app.scrollViews.firstMatch.swipeUp()
+        }
+        waitFor(last, timeout: 10, "the last row of the list")
+        XCTAssertLessThanOrEqual(last.frame.maxY, search.frame.minY + 1, "the last row ends above the search field")
+        XCTAssertTrue(last.isHittable, "the last row is tappable, not under the search field")
+        #endif
+    }
+
     private func assertPhoneChrome(_ app: XCUIApplication) {
         waitFor(element(app, id: "connectAppsChips"), timeout: 20, "chip row")
         waitFor(app.buttons["connectApps-close"], timeout: 10, "close button")

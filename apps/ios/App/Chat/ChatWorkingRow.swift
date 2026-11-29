@@ -53,7 +53,8 @@ private struct WorkingDots: View {
 
     private static let period = 1.2
     private static let stagger = 0.16
-    private static let diameter: CGFloat = 4
+    private static let diameter: CGFloat = 5
+    private static let restingOpacity = 0.55
 
     var body: some View {
         TimelineView(.animation(minimumInterval: 1.0 / 30, paused: !animated)) { context in
@@ -64,7 +65,7 @@ private struct WorkingDots: View {
                     Circle()
                         .fill(ink)
                         .frame(width: Self.diameter, height: Self.diameter)
-                        .opacity(0.3 + 0.7 * lift)
+                        .opacity(Self.restingOpacity + (1 - Self.restingOpacity) * lift)
                         .offset(y: -2 * lift)
                 }
             }

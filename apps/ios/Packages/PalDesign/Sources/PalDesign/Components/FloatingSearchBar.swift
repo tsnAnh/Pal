@@ -41,7 +41,7 @@ public struct FloatingSearchBar: View {
         self.autoFocus = autoFocus
     }
 
-    private var isSearching: Bool { isFocused || !text.isEmpty }
+    private var hasText: Bool { !text.isEmpty }
 
     public var body: some View {
         PalGlassContainer(spacing: PalMetrics.searchBarLeadingButtonGap) {
@@ -55,7 +55,7 @@ public struct FloatingSearchBar: View {
                     )
                 }
                 field
-                if isSearching {
+                if hasText {
                     glassCircle(
                         systemName: "xmark",
                         label: "Clear search",
@@ -70,7 +70,7 @@ public struct FloatingSearchBar: View {
         .padding(.horizontal, PalMetrics.searchBarHorizontalMargin)
         .padding(.top, 8)
         .padding(.bottom, PalMetrics.searchBarBottomPadding)
-        .animation(.snappy(duration: 0.2), value: isSearching)
+        .animation(.snappy(duration: 0.2), value: hasText)
         .task {
             guard autoFocus else { return }
             try? await Task.sleep(for: .milliseconds(150))

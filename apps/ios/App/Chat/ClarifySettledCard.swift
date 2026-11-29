@@ -31,9 +31,7 @@ struct ClarifySettledCard: View {
                 }
             }
         }
-        .padding(ClarifySettledMetrics.surfacePadding)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .palClearGlass(RoundedRectangle(cornerRadius: ChatMetrics.bubbleRadius, style: .continuous), interactive: false)
+        .clarifySurface(padding: ClarifySettledMetrics.surfacePadding)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(Text(verbatim: Self.spoken(settled)))
         .accessibilityIdentifier(settled.isSingle ? "clarifyAnswered" : "clarifyAnsweredForm")

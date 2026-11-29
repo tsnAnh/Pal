@@ -70,6 +70,11 @@ public struct BotLookPicker: View {
         return Button { colorHex = option.hex } label: {
             ZStack {
                 Circle().fill(color).frame(width: PalMetrics.swatchDiameter, height: PalMetrics.swatchDiameter)
+                    .overlay {
+                        if AvatarColor(css: option.hex)?.isWhite == true {
+                            Circle().strokeBorder(Color(theme.palette.separator), lineWidth: PalMetrics.separatorThickness)
+                        }
+                    }
                 if isSelected {
                     Circle()
                         .strokeBorder(Color(theme.palette.selectionRing), lineWidth: 2.4)
