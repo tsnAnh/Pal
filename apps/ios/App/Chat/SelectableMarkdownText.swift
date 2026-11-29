@@ -11,7 +11,7 @@ struct SelectableMarkdownText: View {
     let isCurrentMatch: Bool
 
     @Environment(\.colorScheme) private var colorScheme
-    @Environment(\.chatInk) private var chatInk
+    @Environment(\.chatAccent) private var chatAccent
     @Environment(\.hermesTheme) private var theme
     @Environment(\.openURL) private var openURL
 
@@ -20,7 +20,7 @@ struct SelectableMarkdownText: View {
     }
 
     private var spec: SelectableTextSpec {
-        let mark = FindMark(ink: chatInk, surfaceText: nil, isCurrent: isCurrentMatch)
+        let mark = FindMark(surface: .agent, accent: chatAccent, isCurrent: isCurrentMatch)
         return SelectableTextSpec(
             text: text,
             style: SelectableTextStyle(
@@ -30,7 +30,7 @@ struct SelectableMarkdownText: View {
                 ink: PalTokens.textPrimary,
                 secondaryInk: Color(theme.palette.textSecondary),
                 highlightFill: mark.fill,
-                highlightInk: mark.text
+                highlightInk: mark.ink
             )
         )
     }

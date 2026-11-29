@@ -121,4 +121,20 @@ final class HomeE2ETests: E2ETestCase {
         waitFor(app.descendants(matching: .any)["connectApps"], timeout: 20, "connect apps sheet")
         shot(app, "connect-apps-from-home")
     }
+
+    func test7SearchOffersClearOnlyWhileThereIsText() throws {
+        let app = launch()
+        signInIfNeeded(app)
+        waitFor(app.buttons["rosterSearchField"], timeout: 30, "roster")
+        app.buttons["rosterSearchField"].tap()
+        let field = app.descendants(matching: .any)["searchField"]
+        waitFor(field, timeout: 10, "search field")
+        waitFor(app.keyboards.firstMatch, timeout: 10, "keyboard for the search field")
+        let clear = app.buttons["searchField-clear"]
+        XCTAssertFalse(clear.exists, "an empty focused search has no clear button next to the sheet's close")
+        field.typeText("Pal")
+        waitFor(clear, timeout: 5, "clear button once there is text")
+        clear.tap()
+        waitGone(clear, timeout: 5, "clear button leaves with the text")
+    }
 }

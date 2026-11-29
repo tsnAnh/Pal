@@ -24,7 +24,7 @@ struct ConnectAppsChips: View {
         }
         .contentMargins(.horizontal, PalMetrics.screenMargin, for: .scrollContent)
         .scrollIndicators(.hidden)
-        .scrollClipDisabled()
+        .palHorizontalEdgeFade()
         .padding(.top, 8)
         .padding(.bottom, 10)
         .accessibilityElement(children: .contain)

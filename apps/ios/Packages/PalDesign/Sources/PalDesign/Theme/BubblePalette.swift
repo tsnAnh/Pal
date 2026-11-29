@@ -31,7 +31,7 @@ public enum BubblePalette {
         inkHue(accent) == nil ? PalTokens.inverseText : userText
     }
 
-    private static func inkHue(_ accent: BotAccent?) -> Double? {
+    static func inkHue(_ accent: BotAccent?) -> Double? {
         guard let accent, let hsl = hueAndSaturation(of: accent.accentHex), hsl.saturation >= minimumSaturation else { return nil }
         return hsl.hue
     }
@@ -45,7 +45,7 @@ public enum BubblePalette {
 
     public static let userText = Color.white
 
-    private static func blended(hue: Double, isDark: Bool) -> UInt32 {
+    static func blended(hue: Double, isDark: Bool) -> UInt32 {
         let wrapped = anchors + [Anchor(hue: anchors[0].hue + 360, light: anchors[0].light, dark: anchors[0].dark)]
         let lead = Anchor(hue: anchors[anchors.count - 1].hue - 360, light: anchors[anchors.count - 1].light, dark: anchors[anchors.count - 1].dark)
         let ring = [lead] + wrapped

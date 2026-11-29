@@ -304,7 +304,9 @@ struct HomeRow: View {
                             .accessibilityHidden(true)
                     }
                 }
-                PreviewLine(bot: bot, activity: activity)
+                if PreviewLine.hasContent(bot: bot, activity: activity) {
+                    PreviewLine(bot: bot, activity: activity)
+                }
             }
         }
         .padding(.horizontal, PalMetrics.homeRowInset - 8)
@@ -358,6 +360,12 @@ struct PreviewLine: View {
     let activity: BotActivity
 
     @Environment(\.hermesTheme) private var theme
+
+    static func hasContent(bot: BotRow, activity: BotActivity) -> Bool {
+        if activity.glyph != nil || !bot.preview.text.isEmpty { return true }
+        if case .fromBot = bot.preview.kind { return true }
+        return false
+    }
 
     private var glyph: (name: String, color: Color, label: LocalizedStringKey)? {
         if let glyph = activity.glyph { return (glyph.systemName, glyph.color, glyph.label) }

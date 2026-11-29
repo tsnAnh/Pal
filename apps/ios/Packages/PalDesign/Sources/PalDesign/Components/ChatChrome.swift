@@ -32,9 +32,11 @@ public struct ChatBubbleShape: Shape {
 
 public struct ChatTimeSeparator: View {
     public let text: String
+    public let followsUnreadDivider: Bool
 
-    public init(text: String) {
+    public init(text: String, followsUnreadDivider: Bool = false) {
         self.text = text
+        self.followsUnreadDivider = followsUnreadDivider
     }
 
     public var body: some View {
@@ -42,7 +44,7 @@ public struct ChatTimeSeparator: View {
             .hermesText(.timestamp)
             .foregroundStyle(PalTokens.textTertiary)
             .chatRowFrame(for: .system)
-            .padding(.top, ChatMetrics.separatorTopPadding)
+            .padding(.top, followsUnreadDivider ? 0 : ChatMetrics.separatorTopPadding)
             .padding(.bottom, ChatMetrics.separatorBottomPadding)
             .accessibilityAddTraits(.isHeader)
     }

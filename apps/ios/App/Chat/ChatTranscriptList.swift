@@ -35,7 +35,7 @@ struct ChatTranscriptList: View {
         .task(id: model.bot.name) { await desk.run() }
         .overlay { ChatOpeningOverlay(model: model, hidesIntro: !desk.desk.cards.isEmpty) }
         .scrollDismissesKeyboard(.interactively)
-        .palHiddenScrollEdge(for: .all)
+        .palSoftScrollEdge(for: .vertical)
         .safeAreaInset(edge: .top, spacing: 0) { TeachBanner(model: teach, surface: .chat) }
         .safeAreaInset(edge: .top, spacing: 0) { ChatAutoApproveBanner(model: model) }
         .teachPresentations(teach, surface: .chat)
@@ -87,7 +87,6 @@ private struct ChatTranscriptRows: View {
     let router: AppRouter
     let desk: ChatDeskModel
     let connectionIsSlow: Bool
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     #if os(macOS)
     @Environment(MacShell.self) private var shell
@@ -123,7 +122,6 @@ private struct ChatTranscriptRows: View {
                         .modifier(ChatRowHeightFloor(floor: scroll.minHeight(for: row), streaming: row.isStreaming) { scroll.rowLaidOut(row.id, frame: $0) })
                 }
                 VStack(spacing: 0) { footer(ink: ink) }
-                    .animation(PalMotion.Pop(reduceMotion: reduceMotion).animation, value: showsWorkingRow)
                     .chatListRow()
                 ForEach(desk.cards) { card in
                     ChatDeskCardView(card: card, botName: model.bot.displayName) { choice in
@@ -163,10 +161,9 @@ private struct ChatTranscriptRows: View {
             connectionStatus
                 .padding(.top, 12)
         }
-        if showsWorkingRow {
+        ChatWorkingSlot(isShown: showsWorkingRow) {
             ChatWorkingRow(status: model.workingStatus, ink: ink, avatar: model.bot.spec)
                 .padding(.top, ChatMetrics.senderSwitchGap)
-                .transition(PalMotion.Pop(reduceMotion: reduceMotion).transition)
         }
     }
 

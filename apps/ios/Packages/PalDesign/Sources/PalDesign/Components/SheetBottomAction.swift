@@ -32,7 +32,7 @@ public struct SheetBottomButton: View {
 
 public extension View {
     func sheetBottomAction<Action: View>(keyboardUp: Bool, @ViewBuilder _ action: () -> Action) -> some View {
-        safeAreaInset(edge: .bottom) {
+        palSafeAreaBar(edge: .bottom) {
             action()
                 .padding(.horizontal, PalMetrics.screenMargin)
                 .padding(.bottom, keyboardUp ? PalMetrics.screenMargin : 0)

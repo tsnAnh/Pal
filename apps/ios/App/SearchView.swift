@@ -36,23 +36,24 @@ struct SearchView: View {
     }
 
     var body: some View {
-        VStack(spacing: 0) {
-            FilterChipBar(items: chips, selection: $model.scope, accessibilityIdentifier: "searchChips")
-                .padding(.top, 4)
-                .padding(.bottom, 6)
-            results
-        }
-        .background(Color(theme.palette.canvas).ignoresSafeArea())
-        .palSafeAreaBar(edge: .bottom) {
-            FloatingSearchBar(
-                text: $model.query,
-                accessibilityLabel: String(localized: "Search"),
-                accessibilityIdentifier: "searchField",
-                autoFocus: true
-            )
-        }
-        .task { model.start() }
-        .onDisappear { model.stop() }
+        results
+            .palSoftScrollEdge(for: [.top, .bottom])
+            .palSafeAreaBar(edge: .top, spacing: 0) {
+                FilterChipBar(items: chips, selection: $model.scope, accessibilityIdentifier: "searchChips")
+                    .padding(.top, 4)
+                    .padding(.bottom, 6)
+            }
+            .palSafeAreaBar(edge: .bottom) {
+                FloatingSearchBar(
+                    text: $model.query,
+                    accessibilityLabel: String(localized: "Search"),
+                    accessibilityIdentifier: "searchField",
+                    autoFocus: true
+                )
+            }
+            .background(Color(theme.palette.canvas).ignoresSafeArea())
+            .task { model.start() }
+            .onDisappear { model.stop() }
     }
 
     @ViewBuilder

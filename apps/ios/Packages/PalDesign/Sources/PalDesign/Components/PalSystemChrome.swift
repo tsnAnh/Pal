@@ -126,4 +126,43 @@ public extension View {
         scrollEdgeEffectHidden(true, for: edges)
         #endif
     }
+
+    func palHorizontalEdgeFade(width: CGFloat = 32) -> some View {
+        modifier(HorizontalEdgeFade(width: width))
+    }
+}
+
+private struct ScrollOverflow: Hashable {
+    var leading: CGFloat
+    var trailing: CGFloat
+}
+
+private struct HorizontalEdgeFade: ViewModifier {
+    let width: CGFloat
+    @State private var overflow = ScrollOverflow(leading: 0, trailing: 0)
+
+    func body(content: Content) -> some View {
+        content
+            .onScrollGeometryChange(for: ScrollOverflow.self) { geometry in
+                let leading = geometry.contentOffset.x + geometry.contentInsets.leading
+                let trailing = geometry.contentSize.width + geometry.contentInsets.trailing
+                    - geometry.containerSize.width - geometry.contentOffset.x
+                return ScrollOverflow(leading: min(max(leading, 0), width), trailing: min(max(trailing, 0), width))
+            } action: { _, new in
+                overflow = new
+            }
+            .mask {
+                HStack(spacing: 0) {
+                    LinearGradient(
+                        colors: [.black.opacity(1 - overflow.leading / width), .black], startPoint: .leading, endPoint: .trailing
+                    )
+                    .frame(width: width)
+                    Rectangle()
+                    LinearGradient(
+                        colors: [.black, .black.opacity(1 - overflow.trailing / width)], startPoint: .leading, endPoint: .trailing
+                    )
+                    .frame(width: width)
+                }
+            }
+    }
 }
