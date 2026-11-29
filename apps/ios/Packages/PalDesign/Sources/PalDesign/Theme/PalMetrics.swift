@@ -293,7 +293,7 @@ public enum ChatMetrics {
     public static let bubbleCapsuleRadius: CGFloat = bodyLineHeight / 2 + bubbleVerticalPadding
     public static let separatorTopPadding: CGFloat = 20
     public static let separatorBottomPadding: CGFloat = 12
-    public static let unreadTopPadding: CGFloat = 4
+    public static let unreadTopPadding: CGFloat = 24
     public static let unreadBottomPadding: CGFloat = 8
     public static let unreadLabelGap: CGFloat = 12
     public static let unreadLineThickness: CGFloat = 1
