@@ -47,6 +47,12 @@ def build_mcp_parser(subparsers, *, cmd_mcp: Callable) -> None:
     mcp_test_p = mcp_sub.add_parser("test", help="Test MCP server connection")
     mcp_test_p.add_argument("name", help="Server name to test")
 
+    mcp_sub.add_parser(
+        "state", help="Show what the running gateway holds for this profile's MCP servers (read-only)",
+        description="Ask the running gateway, as JSON, which of this profile's MCP servers it has connected, "
+            "how many of their tools the profile sees, and when it retries. Connects nothing.\n"
+            "Example: hermes -p mybot mcp state")
+
     mcp_cfg_p = mcp_sub.add_parser("configure", aliases=["config"], help="Toggle tool selection")
     mcp_cfg_p.add_argument("name", help="Server name to configure")
 

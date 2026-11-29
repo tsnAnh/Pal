@@ -287,7 +287,7 @@ async def _start_gateway_start_control_socket(runner):
         from gateway.control_socket import GatewayControlServer, build_identify_payload
         from gateway.run_profile_reconcile import (
             migrate_profile_identity_verb, purge_profile_identity_verb,
-            unserve_profile_verb, serve_profile_verb,
+            unserve_profile_verb, serve_profile_verb, mcp_state_verb,
         )
         from gateway.run_plugin_rewire import reload_plugins_verb
         from gateway.run_platform_reload import reload_platform_verb, reload_routes_verb
@@ -373,6 +373,7 @@ async def _start_gateway_start_control_socket(runner):
                            "purge-profile-identity": purge_profile_identity_verb(runner),
                            # `hermes gateway stop/restart` refuse while this names live work.
                            "active-work": active_work_verb(runner, _main_loop),
+                           "mcp-state": mcp_state_verb(runner),
                            # A plugin installed/enabled by another process loads now and re-wires the
                            # live adapters' handlers (#87770); tools/prompt still wait for the next session.
                            "reload-plugins": reload_plugins_verb(runner, _main_loop),
