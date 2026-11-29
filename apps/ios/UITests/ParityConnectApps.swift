@@ -1,3 +1,4 @@
+import PalDesign
 import XCTest
 
 @MainActor
@@ -9,8 +10,8 @@ final class ParityConnectApps: ConnectAppsTestCase {
         screenShot("parity-\(referenceName)")
     }
 
-    private func readyCatalog() -> XCUIApplication {
-        let app = launchConnectApps()
+    private func readyCatalog(appearance: AppearanceMode = .dark) -> XCUIApplication {
+        let app = launchConnectApps(appearance: appearance)
         waitForCatalog(app)
         return app
     }
@@ -31,5 +32,12 @@ final class ParityConnectApps: ConnectAppsTestCase {
         let app = readyCatalog()
         for _ in 0..<5 { app.scrollViews.firstMatch.swipeUp(velocity: .slow) }
         parityShot("05-connect-apps-scroll2")
+    }
+
+    func test06Scroll1Light() throws {
+        let app = readyCatalog(appearance: .light)
+        app.scrollViews.firstMatch.swipeUp(velocity: .slow)
+        app.scrollViews.firstMatch.swipeUp(velocity: .slow)
+        parityShot("06-connect-apps-scroll1-light")
     }
 }
