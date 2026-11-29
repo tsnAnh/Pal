@@ -13,8 +13,11 @@ _BLOCKER = re.compile(r"\b(blocked|blockers?|i need you|waiting (on|for) you|(da
 
 
 def fold(text: str) -> str:
-    stripped = unicodedata.normalize("NFD", text.lower().replace("đ", "d"))
-    return "".join(ch for ch in stripped if not unicodedata.combining(ch))
+    lowered = text.lower()
+    if lowered.isascii():
+        return lowered
+    stripped = unicodedata.normalize("NFD", lowered.replace("đ", "d"))
+    return stripped.translate({ord(ch): None for ch in set(stripped) if unicodedata.combining(ch)})
 
 
 def _compile(*patterns: str) -> tuple[re.Pattern, ...]:
@@ -145,9 +148,11 @@ def matched_criteria(text: str) -> frozenset[Criterion]:
 
 def asks_owner(text: str) -> bool:
     prose = _CODE_FENCE.sub("", text or "")
-    return (any(question_text(line) is not None for line in prose.splitlines())
-            or Criterion.APPROVAL_GATE in matched_criteria(prose)
-            or _BLOCKER.search(fold(prose)) is not None)
+    if any(question_text(line) is not None for line in prose.splitlines()):
+        return True
+    folded = fold(prose)
+    return (any(pattern.search(folded) for pattern in CRITERIA_PATTERNS[Criterion.APPROVAL_GATE])
+            or _BLOCKER.search(folded) is not None)
 
 
 def correction_classes(text: str) -> frozenset[str]:
