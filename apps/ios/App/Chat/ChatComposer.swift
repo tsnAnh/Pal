@@ -92,18 +92,6 @@ struct ChatComposer: View {
         !draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || !attachments.isEmpty
     }
 
-    private var buttonDiameter: CGFloat {
-        PlatformVariant.pick(mac: 27, iOS: ChatMetrics.composerButtonDiameter)
-    }
-
-    private var surfaceHeight: CGFloat {
-        ChatMetrics.composerHeight
-    }
-
-    private var bottomMargin: CGFloat {
-        ChatMetrics.edgeMargin
-    }
-
     private var promptText: Text { prompt.map { Text($0) } ?? (answersQuestion ? Text("Or type your own answer") : Text("Message \(botName)")) }
 
     private var actionFill: Color { BubblePalette.ink(accent: accent) }
@@ -137,7 +125,7 @@ struct ChatComposer: View {
         }
         .padding(.horizontal, ChatMetrics.edgeMargin)
         .padding(.top, 8)
-        .padding(.bottom, bottomMargin)
+        .padding(.bottom, ChatMetrics.edgeMargin)
         .reportsComposerDraft(draft)
         .onChange(of: draft) { _, text in
             if fileRefIndex != 0 { fileRefIndex = 0 }
@@ -214,14 +202,49 @@ struct ChatComposer: View {
         }
         .padding(.leading, PlatformVariant.pick(mac: 6, iOS: ChatMetrics.composerInset))
         .padding(.trailing, PlatformVariant.pick(mac: 7, iOS: ChatMetrics.composerInset))
-        .padding(.vertical, PlatformVariant.pick(mac: 7, iOS: ChatMetrics.composerInset))
-        .frame(minHeight: surfaceHeight)
-        .modifier(ComposerSurface(cornerRadius: surfaceHeight / 2, clear: clearGlass))
+        .padding(.vertical, ComposerGeometry.verticalInset)
+        .frame(minHeight: ChatMetrics.composerHeight)
+        .modifier(ComposerSurface(cornerRadius: ComposerGeometry.singleLineHeight / 2, clear: clearGlass))
         .macOnly { $0.onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { surfaceFrame = $0 } }
 
     }
 
 
+    private var field: some View {
+        PalTextField(
+            "", text: $draft, prompt: promptText, axis: .vertical
+        )
+            .hermesText(.composerField)
+            .foregroundStyle(PalTokens.textPrimary)
+            .lineLimit(1...5)
+            .focused(focused)
+            .submitLabel(.send)
+            .onSubmit { if hasContent, canSend { send(draft) } }
+            .macOnly { field in
+                field
+                    .onKeyPress(.escape, phases: .down) { _ in
+                        guard !slashMatches.isEmpty || isFileRefOpen, !isComposingText else { return .ignored }
+                        dismissedDraft = draft
+                        return .handled
+                    }
+                    .onKeyPress(.upArrow, phases: .down) { _ in moveFileRefSelection(by: -1) }
+                    .onKeyPress(.downArrow, phases: .down) { _ in moveFileRefSelection(by: 1) }
+                    .onKeyPress(.tab, phases: .down) { press in
+                        guard let item = selectedFileRef, press.modifiers.isEmpty, !isComposingText else { return .ignored }
+                        pickFileRef(item, descend: true)
+                        return .handled
+                    }
+            }
+
+            .onKeyPress(.return, phases: .down, action: handleReturn)
+            .padding(.horizontal, 6)
+            .frame(minHeight: ComposerGeometry.buttonDiameter)
+            .accessibilityLabel(prompt.map { Text($0) } ?? Text("Message \(botName)"))
+            .accessibilityIdentifier("composerField")
+    }
+}
+
+extension ChatComposer {
     @ViewBuilder
     private var attachMenu: some View {
         #if os(macOS)
@@ -260,39 +283,6 @@ struct ChatComposer: View {
         .accessibilityLabel(Text("Add attachment"))
         .accessibilityIdentifier("attachButton")
         #endif
-    }
-
-    private var field: some View {
-        PalTextField(
-            "", text: $draft, prompt: promptText, axis: .vertical
-        )
-            .hermesText(.composerField)
-            .foregroundStyle(PalTokens.textPrimary)
-            .lineLimit(1...5)
-            .focused(focused)
-            .submitLabel(.send)
-            .onSubmit { if hasContent, canSend { send(draft) } }
-            .macOnly { field in
-                field
-                    .onKeyPress(.escape, phases: .down) { _ in
-                        guard !slashMatches.isEmpty || isFileRefOpen, !isComposingText else { return .ignored }
-                        dismissedDraft = draft
-                        return .handled
-                    }
-                    .onKeyPress(.upArrow, phases: .down) { _ in moveFileRefSelection(by: -1) }
-                    .onKeyPress(.downArrow, phases: .down) { _ in moveFileRefSelection(by: 1) }
-                    .onKeyPress(.tab, phases: .down) { press in
-                        guard let item = selectedFileRef, press.modifiers.isEmpty, !isComposingText else { return .ignored }
-                        pickFileRef(item, descend: true)
-                        return .handled
-                    }
-            }
-
-            .onKeyPress(.return, phases: .down, action: handleReturn)
-            .padding(.horizontal, 6)
-            .frame(minHeight: buttonDiameter)
-            .accessibilityLabel(prompt.map { Text($0) } ?? Text("Message \(botName)"))
-            .accessibilityIdentifier("composerField")
     }
 
     @ViewBuilder
@@ -335,16 +325,30 @@ struct ChatComposer: View {
     private func plainIcon(_ systemName: String) -> some View {
         PalIcon(systemName, ink: .secondary)
             .font(.system(size: PlatformVariant.pick(mac: 14, iOS: 17), weight: .regular))
-            .frame(width: PlatformVariant.pick(mac: 28, iOS: buttonDiameter), height: buttonDiameter)
-            .minimumHitTarget(visual: buttonDiameter)
+            .frame(width: PlatformVariant.pick(mac: 28, iOS: ComposerGeometry.buttonDiameter), height: ComposerGeometry.buttonDiameter)
+            .minimumHitTarget(visual: ComposerGeometry.buttonDiameter)
     }
 
     private func actionCircle(systemName: String, weight: Font.Weight) -> some View {
         PalIcon(systemName, ink: .custom(actionInk))
-            .font(.system(size: buttonDiameter * PlatformVariant.pick(mac: 0.48, iOS: 0.5), weight: weight))
-            .frame(width: buttonDiameter, height: buttonDiameter)
+            .font(.system(size: ComposerGeometry.buttonDiameter * PlatformVariant.pick(mac: 0.48, iOS: 0.5), weight: weight))
+            .frame(width: ComposerGeometry.buttonDiameter, height: ComposerGeometry.buttonDiameter)
             .background(actionFill, in: Circle())
-            .minimumHitTarget(visual: buttonDiameter)
+            .minimumHitTarget(visual: ComposerGeometry.buttonDiameter)
+    }
+}
+
+private enum ComposerGeometry {
+    static var buttonDiameter: CGFloat {
+        PlatformVariant.pick(mac: 27, iOS: ChatMetrics.composerButtonDiameter)
+    }
+
+    static var verticalInset: CGFloat {
+        PlatformVariant.pick(mac: 7, iOS: ChatMetrics.composerInset)
+    }
+
+    static var singleLineHeight: CGFloat {
+        max(ChatMetrics.composerHeight, buttonDiameter + verticalInset * 2)
     }
 }
 
