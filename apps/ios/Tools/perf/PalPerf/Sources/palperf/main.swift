@@ -1,6 +1,6 @@
 import Darwin
 import Foundation
-import PalChat
+@testable import PalChat
 import PalProtocol
 
 struct StageStats: Encodable {
@@ -22,14 +22,18 @@ struct Report: Encodable {
     var label: String
     var iterations: Int
     var frameBytes: Int
-    var wireMessages: Int
+    var timelineEntries: Int
     var transcriptItems: Int
     var timelineRows: Int
     var inlineImages: Int
+    var olderFrameBytes: Int
+    var olderEntries: Int
+    var olderRows: Int
     var peakResidentMB: Double
     var stages: [String: StageStats]
     var stageOrder: [String]
     var openPathMs: StageStats
+    var olderPathMs: StageStats
 }
 
 func elapsedMs(_ duration: Duration) -> Double {
@@ -89,62 +93,95 @@ func fail(_ message: String) -> Never {
 }
 
 let arguments = CommandLine.arguments
-guard arguments.count >= 4, let iterations = Int(arguments[3]), iterations > 0 else {
-    fail("usage: palperf <label> <frame-file> <iterations>")
+guard arguments.count >= 5, let iterations = Int(arguments[4]), iterations > 0 else {
+    fail("usage: palperf <label> <resume-frame-file> <older-page-frame-file> <iterations>")
 }
 let label = arguments[1]
-guard let text = try? String(contentsOfFile: arguments[2], encoding: .utf8) else { fail("cannot read \(arguments[2])") }
-let frameBytes = text.utf8.count
+guard let resumeText = try? String(contentsOfFile: arguments[2], encoding: .utf8) else { fail("cannot read \(arguments[2])") }
+guard let olderText = try? String(contentsOfFile: arguments[3], encoding: .utf8) else { fail("cannot read \(arguments[3])") }
 
-let order = ["utf8Data", "rpcFrameDecode", "snapshotDecode", "transcriptLoad", "rebuildLive"]
-var samples: [String: [Double]] = [:]
+func response(_ data: Data) throws -> JSONValue {
+    guard case .response(let reply) = try RPCCodec.decode(data), let result = reply.result else { fail("frame is not a response") }
+    return result
+}
+
+let resumeOrder = ["utf8Data", "rpcFrameDecode", "resumeDecode", "timelineAdopt", "timelineRows", "rebuildLive"]
+let olderOrder = ["olderUtf8Data", "olderRpcFrameDecode", "olderPageDecode", "olderPrepend", "olderRows", "olderRebuild"]
+let order = resumeOrder + olderOrder
+var samples: [String: [Double]] = Dictionary(uniqueKeysWithValues: order.map { ($0, []) })
 var openPath: [Double] = []
-var wireMessages = 0
+var olderPath: [Double] = []
+var timelineEntries = 0
 var transcriptItems = 0
 var timelineRows = 0
 var inlineImages = 0
+var olderEntries = 0
+var olderRows = 0
 
-for _ in 0..<(iterations + 1) {
+for iteration in 0...iterations {
     var record: [String: Double] = [:]
-    let (data, utf8Ms) = timed { Data(text.utf8) }
+    let (data, utf8Ms) = timed { Data(resumeText.utf8) }
     record["utf8Data"] = utf8Ms
-    let (message, frameMs) = try timed { try RPCCodec.decode(data) }
+    let (result, frameMs) = try timed { try response(data) }
     record["rpcFrameDecode"] = frameMs
-    guard case .response(let response) = message, let result = response.result else { fail("frame is not a response") }
-    let (snapshot, snapshotMs) = try timed { try result.decoded(as: SessionSnapshot.self) }
-    record["snapshotDecode"] = snapshotMs
-    var transcript = Transcript()
-    let (_, loadMs) = timed { transcript.reconcile(with: snapshot) }
-    record["transcriptLoad"] = loadMs
-    let (built, rebuildMs) = timed { rebuild(transcript.items) }
+    let (resumed, resumeMs) = try timed { try result.decoded(as: TimelineResume.self) }
+    record["resumeDecode"] = resumeMs
+    guard let page = resumed.timeline else { fail("resume frame carries no timeline page; the gateway did not take the timeline path") }
+    var timeline = Timeline()
+    let (_, adoptMs) = timed {
+        timeline.adoptLive(resumed.snapshot)
+        _ = timeline.mergeNewest(page)
+    }
+    record["timelineAdopt"] = adoptMs
+    let (rows, rowsMs) = timed { timeline.rows(links: []) }
+    record["timelineRows"] = rowsMs
+    let (built, rebuildMs) = timed { rebuild(rows.map(\.item)) }
     record["rebuildLive"] = rebuildMs
 
-    wireMessages = snapshot.messages.count
-    transcriptItems = transcript.items.count
+    let (olderData, olderUtf8Ms) = timed { Data(olderText.utf8) }
+    record["olderUtf8Data"] = olderUtf8Ms
+    let (olderResult, olderFrameMs) = try timed { try response(olderData) }
+    record["olderRpcFrameDecode"] = olderFrameMs
+    let (olderPage, olderDecodeMs) = try timed { try olderResult.decoded(as: TimelinePageWire.self) }
+    record["olderPageDecode"] = olderDecodeMs
+    guard let cursor = timeline.beginLoadingOlder(now: Date()) else { fail("the first page has no older cursor") }
+    let (prepended, prependMs) = timed { timeline.prepend(olderPage, requested: cursor) }
+    guard prepended else { fail("the older page did not prepend; its cursor does not follow the first page") }
+    record["olderPrepend"] = prependMs
+    let (olderAllRows, olderRowsMs) = timed { timeline.rows(links: []) }
+    record["olderRows"] = olderRowsMs
+    let (olderBuilt, olderRebuildMs) = timed { rebuild(olderAllRows.map(\.item)) }
+    record["olderRebuild"] = olderRebuildMs
+
+    timelineEntries = page.entries.count
+    transcriptItems = rows.count
     timelineRows = built.rows
     inlineImages = built.images
+    olderEntries = olderPage.entries.count
+    olderRows = olderBuilt.rows
 
-    let isWarmup = samples["utf8Data"] == nil
-    if isWarmup {
-        for key in order { samples[key] = [] }
-        continue
-    }
+    if iteration == 0 { continue }
     for key in order { samples[key]?.append(record[key] ?? 0) }
-    openPath.append(["utf8Data", "rpcFrameDecode", "snapshotDecode", "transcriptLoad", "rebuildLive"].reduce(0) { $0 + (record[$1] ?? 0) })
+    openPath.append(resumeOrder.reduce(0) { $0 + (record[$1] ?? 0) })
+    olderPath.append(olderOrder.reduce(0) { $0 + (record[$1] ?? 0) })
 }
 
 let report = Report(
     label: label,
     iterations: iterations,
-    frameBytes: frameBytes,
-    wireMessages: wireMessages,
+    frameBytes: resumeText.utf8.count,
+    timelineEntries: timelineEntries,
     transcriptItems: transcriptItems,
     timelineRows: timelineRows,
     inlineImages: inlineImages,
+    olderFrameBytes: olderText.utf8.count,
+    olderEntries: olderEntries,
+    olderRows: olderRows,
     peakResidentMB: peakResidentMB(),
     stages: samples.mapValues { StageStats($0) },
     stageOrder: order,
-    openPathMs: StageStats(openPath)
+    openPathMs: StageStats(openPath),
+    olderPathMs: StageStats(olderPath)
 )
 let encoder = JSONEncoder()
 encoder.outputFormatting = [.prettyPrinted, .sortedKeys]

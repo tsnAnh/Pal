@@ -15,17 +15,19 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import perf_backend
 import perf_chat_open
 import perf_common
+import perf_delay_proxy
 import perf_hitch
 import perf_host
 import perf_ios
 import perf_report
-import perf_signpost
 import perf_sample
+import perf_send
+import perf_signpost
 import perf_tour
 from perf_common import IOS_DIR, PROFILE_SIZES, REPO
 
 SCRIPTS = REPO / ".claude" / "skills" / "verify-ios" / "scripts"
-PHASES = ("seed", "backend", "server", "host", "ios")
+PHASES = ("seed", "backend", "send", "host", "ios")
 LAUNCH_TIMEOUT_SECONDS = 2400
 CLEANUP_TIMEOUT_SECONDS = 600
 IOS_TIMEOUT_SECONDS = 1800
@@ -76,11 +78,12 @@ class Run:
         self.results = {
             "run_id": self.run_id, "commit": git("rev-parse", "--short", "HEAD"), "dirty": bool(git("status", "--porcelain", "--", "apps/ios", "tui_gateway", "gateway", "hermes_state.py")),
             "load": {"before": machine_load()}, "errors": {}, "notes": [], "parameters": {
-                "backend_rounds": args.backend_rounds, "host_iterations": args.host_iterations, "ios_iterations": args.ios_iterations,
-                "profile_sizes": PROFILE_SIZES},
+                "backend_rounds": args.backend_rounds, "send_rounds": args.send_rounds, "host_iterations": args.host_iterations,
+                "ios_iterations": args.ios_iterations, "rtt_ms": args.rtt_ms, "profile_sizes": PROFILE_SIZES},
         }
         self.started_run = False
         self.target = {}
+        self.proxy = None
 
     def phase(self, name, body):
         if name not in self.args.phases:
@@ -110,6 +113,13 @@ class Run:
         self.target = read_exports(state_root() / "backend.env")
         os.environ.update(self.target)
 
+    def delay_gateway(self):
+        self.proxy = perf_delay_proxy.DelayProxy(self.target["HERMES_IOS_TEST_BASE_URL"], self.args.rtt_ms)
+        self.proxy.__enter__()
+        os.environ["HERMES_IOS_TEST_BASE_URL"] = self.proxy.url
+        os.environ["VERIFY_IOS_BASE_URL"] = self.proxy.url
+        self.results["gateway_url_for_clients"] = self.proxy.url
+
     def cleanup(self):
         completed = verify_ios("cleanup", timeout=CLEANUP_TIMEOUT_SECONDS)
         (self.out / "cleanup.log").write_text(completed.stdout + completed.stderr)
@@ -135,21 +145,15 @@ class Run:
         self.results["backend"] = perf_backend.run(self.args.backend_rounds, 3, fixtures)
         self.settle()
 
-    def server(self):
-        profiles = {}
-        for profile, row in self.results["seed"].items():
-            completed = subprocess.run(
-                [sys.executable, "-I", str(perf_common.PERF_DIR / "perf_server_cli.py"), str(REPO),
-                 str(perf_common.profile_directory(Path(self.target["HERMES_IOS_E2E_HOME"]), profile)), row["session_id"], "9"],
-                capture_output=True, text=True, check=False, cwd=REPO, timeout=LAUNCH_TIMEOUT_SECONDS)
-            if completed.returncode != 0:
-                raise RuntimeError(f"server profile failed: {completed.stderr[-400:]}")
-            profiles[f"{profile}({row['rows']} rows)"] = json.loads(completed.stdout)
-        self.results["server"] = profiles
+    def send(self):
+        self.results["send"] = perf_send.run(self.args.send_rounds)
+        self.settle()
 
     def host(self):
-        fixtures = {f"{profile}-{rows}": self.out / "fixtures" / f"resume-{profile}-{rows}.frame.json" for profile, rows in PROFILE_SIZES.items()}
-        missing = [str(path) for path in fixtures.values() if not path.exists()]
+        fixtures = {
+            f"{profile}-{rows}": (self.out / "fixtures" / f"resume-{profile}-{rows}.frame.json", self.out / "fixtures" / f"older-{profile}-{rows}.frame.json")
+            for profile, rows in PROFILE_SIZES.items()}
+        missing = [str(path) for pair in fixtures.values() for path in pair if not path.exists()]
         if missing:
             raise RuntimeError(f"no captured resume frames (run the backend phase first): {missing}")
         self.results["host"] = perf_host.run(fixtures, self.args.host_iterations, self.out)
@@ -171,21 +175,30 @@ class Run:
         self.results["ios"] = {key: analysis[key] for key in ("open_summary", "launch_summary", "errors")}
         if not verdict.startswith("verdict=PASS"):
             raise RuntimeError(f"drive verdict: {verdict}")
+        if analysis["errors"]:
+            raise RuntimeError(f"{len(analysis['errors'])} opens could not be matched to app marks: {analysis['errors'][:3]}")
 
     def execute(self):
-        needs_backend = any(name in self.args.phases for name in ("seed", "backend", "server", "ios"))
+        needs_backend = any(name in self.args.phases for name in ("seed", "backend", "send", "ios"))
         try:
             if needs_backend:
                 self.launch()
+                if self.args.rtt_ms:
+                    self.delay_gateway()
             self.phase("seed", self.seed)
             self.phase("backend", self.backend)
-            self.phase("server", self.server)
+            self.phase("send", self.send)
             self.phase("host", self.host)
             self.phase("ios", self.ios)
         finally:
+            if self.proxy:
+                self.proxy.__exit__()
             if self.started_run and not self.args.keep_run:
                 self.cleanup()
             self.results["load"]["after"] = machine_load()
+            if self.args.rtt_ms:
+                self.results["notes"].append(
+                    f"All gateway traffic of the Python phases and the simulator app crossed a local TCP proxy adding {self.args.rtt_ms} ms round trip ({self.args.rtt_ms / 2:g} ms each way per chunk, no loss, no bandwidth cap); the stub LLM and the host phase are not delayed.")
             self.results["notes"] += [
                 "Mac app end to end skipped: the Mac UI tests sign in through the real login Keychain, so a run would overwrite the owner's saved Pal credentials; the host PalKit stage stands in for the shared Mac code path.",
                 "iOS numbers come from the Debug build verify-ios builds (unoptimised app modules); host stages run a release and a debug build of PalKit for comparison.",
@@ -207,6 +220,8 @@ def main():
     run.add_argument("--run-id")
     run.add_argument("--phases", default=",".join(PHASES))
     run.add_argument("--backend-rounds", type=int, default=6)
+    run.add_argument("--send-rounds", type=int, default=5)
+    run.add_argument("--rtt-ms", type=int, default=0, help="delay every chunk between the clients (Python phases and the simulator app) and the sandbox gateway by half of this each way")
     run.add_argument("--host-iterations", type=int, default=15)
     run.add_argument("--ios-iterations", type=int, default=5)
     run.add_argument("--reuse-run", action="store_true", help="measure the verify-ios run already active for this checkout and leave it up")
@@ -272,6 +287,8 @@ def main():
             print(f"error: {error}", file=sys.stderr)
             return 2
         return 0
+    if args.rtt_ms < 0:
+        parser.error("--rtt-ms must not be negative")
     args.phases = [name for name in args.phases.split(",") if name]
     unknown = set(args.phases) - set(PHASES)
     if unknown:
