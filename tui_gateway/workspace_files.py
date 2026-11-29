@@ -401,6 +401,16 @@ def _offer(roots: WorkspaceRoots, raw: str) -> tuple[str, dict] | None:
         "ref": _issue_ref(vetted), "name": os.path.basename(vetted.path), "mime": mime, "size": vetted.size}
 
 
+def file_ref_candidates(messages: list[dict], profile_home: str | os.PathLike | None) -> int:
+    mentioning = [m for m in messages if m.get("role") == "assistant" and "/" in (m.get("text") or "")]
+    if not mentioning:
+        return 0
+    roots = workspace_roots(profile_home or get_hermes_home())
+    if not roots.real:
+        return 0
+    return len({raw for m in mentioning for raw in mentioned_paths(m["text"]) if roots.anchor(raw) is not None})
+
+
 def annotate_file_refs(messages: list[dict], profile_home: str | os.PathLike | None) -> list[dict]:
     mentioning = [m for m in messages if m.get("role") == "assistant" and "/" in (m.get("text") or "")]
     if not mentioning:

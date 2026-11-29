@@ -5,7 +5,7 @@ import hashlib
 import json
 import threading
 from collections import OrderedDict
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from functools import partial
 
 from gateway.session_busy_controls import authorize
@@ -22,12 +22,21 @@ _CACHE_BYTES = 32 * 1024 * 1024
 
 
 @dataclass(frozen=True)
+class Base:
+    mark: tuple
+    state: tuple
+    built: object
+    limit: int
+
+
+@dataclass(frozen=True)
 class Timeline:
     revision: str
     entries: tuple
     index: dict
     sizes: tuple
     size: int
+    base: Base | None = None
 
 
 class _TimelineCache:
@@ -43,6 +52,10 @@ class _TimelineCache:
                 return None
             self._items.move_to_end(key)
             return timeline
+
+    def latest(self, key):
+        with self._lock:
+            return self._items.get(key)
 
     def put(self, key, timeline):
         with self._lock:
@@ -61,33 +74,87 @@ def handlers(connection):
     return {'session.timeline': partial(timeline, connection)}
 
 
-def _revision(db, target):
-    mark = db.conversation_revision(target, include_ancestors=True)
+def _mark(db, target):
+    return db.conversation_revision(target, include_ancestors=True)
+
+
+def _digest(mark):
     return hashlib.sha256(repr(mark).encode()).hexdigest()[:24]
 
 
-def _display_rows(db, target):
+def _within_resume_limit(db, target, limit):
     from hermes_state import SessionResumeTooLargeError
+    try:
+        db.assert_resume_safe(target, limit)
+    except SessionResumeTooLargeError:
+        return False
+    return True
+
+
+def _read_display(db, target, limit):
     live = db.get_messages_as_conversation(target, include_row_ids=True)
     live_ids = {row['_row_id'] for row in live}
-    try:
-        db.assert_resume_safe(target)
-    except SessionResumeTooLargeError:
-        return live, live_ids
+    if not _within_resume_limit(db, target, limit):
+        return live, live_ids, False
     return db.get_messages_as_conversation(
-        target, include_ancestors=True, include_compacted=True, include_row_ids=True), live_ids
+        target, include_ancestors=True, include_compacted=True, include_row_ids=True), live_ids, True
+
+
+def _display_rows(db, target):
+    from hermes_state import resolved_max_resume_messages
+    return _read_display(db, target, resolved_max_resume_messages())[:2]
+
+
+def _state(db, target, mark):
+    return db.transcript_cursor_state(target, mark[2], list(mark[0]))
+
+
+def _timeline(db, target, mark, state, built, limit, kept=None):
+    fresh = tuple(len(json.dumps(entry, default=str)) + 2 for entry in built.entries[len(kept or ()):])
+    sizes = (kept or ()) + fresh
+    steady = _mark(db, target) == mark and _state(db, target, mark) == state
+    return Timeline(_digest(mark), built.entries, {entry['id']: n for n, entry in enumerate(built.entries)}, sizes,
+                    sum(sizes), Base(mark, state, built, limit) if steady else None)
+
+
+def _build_full(db, target, profile_home, mark):
+    from gateway.session_timeline_entries import build_timeline
+    from hermes_state import resolved_max_resume_messages
+    limit = resolved_max_resume_messages()
+    state = _state(db, target, mark)
+    rows, live_ids, whole = _read_display(db, target, limit)
+    built = build_timeline(rows, live_ids, profile_home)
+    timeline = _timeline(db, target, mark, state, built, limit)
+    return timeline if whole else replace(timeline, base=None)
+
+
+def _appended(base, mark):
+    return base[0] == mark[0] and base[3] == mark[3] and mark[1] > base[1] and mark[2] > base[2]
+
+
+def _extend(db, target, profile_home, prior, mark):
+    from gateway.session_timeline_entries import extend_timeline
+    base = prior.base if prior is not None else None
+    restart = base.built.restart if base is not None else None
+    if restart is None or not _appended(base.mark, mark) or not _within_resume_limit(db, target, base.limit):
+        return None
+    if db.transcript_cursor_state(target, base.mark[2], list(mark[0])) != base.state:
+        return None
+    state = _state(db, target, mark)
+    tail = db.display_tail(target, restart.row_id)
+    built = None if tail is None else extend_timeline(base.built, *tail, profile_home)
+    if built is None:
+        return None
+    return _timeline(db, target, mark, state, built, base.limit, kept=prior.sizes[:restart.position])
 
 
 def load_timeline(profile_id, db, target, profile_home):
-    revision = _revision(db, target)
+    mark = _mark(db, target)
     key = (str(profile_id), target)
-    cached = _CACHE.get(key, revision)
+    cached = _CACHE.get(key, _digest(mark))
     if cached is not None:
         return cached
-    from gateway.session_timeline_entries import timeline_entries
-    entries = tuple(timeline_entries(*_display_rows(db, target), profile_home))
-    sizes = tuple(len(json.dumps(entry, default=str)) + 2 for entry in entries)
-    built = Timeline(revision, entries, {entry['id']: n for n, entry in enumerate(entries)}, sizes, sum(sizes))
+    built = _extend(db, target, profile_home, _CACHE.latest(key), mark) or _build_full(db, target, profile_home, mark)
     _CACHE.put(key, built)
     return built
 
