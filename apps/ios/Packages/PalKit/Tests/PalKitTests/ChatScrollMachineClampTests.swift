@@ -16,6 +16,14 @@ private func settled(content: Double, distance: Double = 0) -> ChatScrollGeometr
     geo(offset: content - container - insetTop - distance, content: content)
 }
 
+private func anchored(content: Double, scrolledPast: Double = 0) -> ChatScrollGeometry {
+    let padding = container - content
+    return ChatScrollGeometry(
+        offsetY: -(insetTop + padding) + scrolledPast, contentHeight: content, containerHeight: container, containerWidth: 900,
+        insetTop: insetTop + padding, insetBottom: 92
+    )
+}
+
 @Suite("Chat scroll machine clamp")
 struct ChatScrollMachineClampTests {
     @Test func overshootIsTheViewportPastTheContentEnd() {
@@ -69,5 +77,20 @@ struct ChatScrollMachineClampTests {
         let content = 33_189.0
         _ = machine.handle(.userScrollBegan)
         #expect(machine.handle(.geometry(geo(offset: content - container - insetTop + 92, content: content))) == .none)
+    }
+
+    @Test func aShortListAlignedToItsBottomAnchorIsNeverClampedAfterShrinking() {
+        var machine = ChatScrollMachine()
+        _ = machine.handle(.geometry(anchored(content: 400)))
+        #expect(machine.handle(.geometry(anchored(content: 300))) == .none)
+        #expect(machine.handle(.geometry(anchored(content: 300))) == .none)
+        #expect(machine.state == .pinnedToBottom)
+    }
+
+    @Test func aShortPinnedListThatDriftedOffItsBottomAnchorIsClampedUntilItIsAligned() {
+        var machine = ChatScrollMachine()
+        _ = machine.handle(.geometry(anchored(content: 300)))
+        #expect(machine.handle(.geometry(anchored(content: 300, scrolledPast: 52))) == .clampToContent)
+        #expect(machine.handle(.geometry(anchored(content: 300))) == .none)
     }
 }

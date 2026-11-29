@@ -10,20 +10,19 @@ extension ConnectAppsList {
     var phoneBody: some View {
         let _ = PalPerf.event("connect.body.main") // swiftlint:disable:this redundant_discardable_let
         let state = model.macState
-        return VStack(spacing: 0) {
-            ConnectAppsChips(model: model, bar: state.chips)
-            ScrollView {
-                LazyVStack(alignment: .leading, spacing: 0) {
-                    resumeBanner
-                    content { phoneLoaded(state) }
-                    AddCustomConnectorButton { model.addCustomConnector() }
-                }
-                .padding(.bottom, PalMetrics.cardGap)
+        return ScrollView {
+            LazyVStack(alignment: .leading, spacing: 0) {
+                resumeBanner
+                content { phoneLoaded(state) }
+                AddCustomConnectorButton { model.addCustomConnector() }
             }
-            .scrollIndicators(.automatic)
-            .scrollDismissesKeyboard(.interactively)
-            .safeAreaInset(edge: .bottom, spacing: 0) { phoneSearch }
+            .padding(.bottom, PalMetrics.cardGap)
         }
+        .scrollIndicators(.automatic)
+        .scrollDismissesKeyboard(.interactively)
+        .palSoftScrollEdge(for: [.top, .bottom])
+        .palSafeAreaBar(edge: .top, spacing: 0) { ConnectAppsChips(model: model, bar: state.chips) }
+        .palSafeAreaBar(edge: .bottom, spacing: 0) { phoneSearch }
     }
 
     private var phoneSearch: some View {

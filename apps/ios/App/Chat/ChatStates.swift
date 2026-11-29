@@ -66,14 +66,5 @@ struct ComposerNotice: View {
 }
 
 extension EnvironmentValues {
-    @Entry var chatInk: Color = PalTokens.inverseFill
-}
-
-struct FindMark {
-    let ink: Color
-    let surfaceText: Color?
-    let isCurrent: Bool
-
-    var fill: Color { (surfaceText ?? ink).opacity(isCurrent ? 0.5 : 0.22) }
-    var text: Color? { isCurrent && surfaceText == nil ? PalTokens.textPrimary : nil }
+    @Entry var chatAccent: BotAccent?
 }

@@ -32,6 +32,7 @@ public struct FilterChipBar<ID: Hashable & Sendable>: View {
             }
         }
         .contentMargins(.horizontal, 22, for: .scrollContent)
+        .palHorizontalEdgeFade()
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier(accessibilityIdentifier)
     }
