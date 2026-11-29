@@ -18,6 +18,9 @@ _RELAY_FAILURE_RE = re.compile(r"^Delivery to (?P<label>.+?) failed(?: \[reason:
 _TARGET_LABEL_RE = re.compile(rf"^@(?P<handle>{_HANDLE})(?: on peer '(?P<peer>[a-z0-9][a-z0-9_-]{{0,63}})'| on (?P<conn>.+))?$",
                               re.DOTALL)
 EMPTY_RELAY_REPLY = "(empty reply)"
+_REPLY_WAKE_AUTHOR_PREFIX = "cron-reply:"
+# A scheduled run sends at hop 1 (it starts the chain), so the turn its answer wakes runs at hop 2.
+_REPLY_WAKE_HOP = 2
 BOT_REPLY_RULE = (
     "Replying to a bot: write English only, a few terse factual lines: result, evidence (link or id), "
     "blocker. No greeting, no owner name, no honorific, no emoji, no chat tone. The one line you write to "
@@ -72,6 +75,15 @@ class RelayOutcome:
     replied: bool
     reply: str
     reason: str
+
+
+def reply_wake_author(job_id: str, title: str) -> dict:
+    return {"id": f"{_REPLY_WAKE_AUTHOR_PREFIX}{job_id}", "name": f"scheduled job {title}", "is_bot": True,
+            "hops": _REPLY_WAKE_HOP}
+
+
+def is_reply_wake(author: object) -> bool:
+    return isinstance(author, dict) and str(author.get("id") or "").startswith(_REPLY_WAKE_AUTHOR_PREFIX)
 
 
 def format_sender_stamp(display_name: str, handle: str, body: str) -> str:

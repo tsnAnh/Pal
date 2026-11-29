@@ -1,4 +1,5 @@
-"""``message_agent`` coordination: a fan-out to several teammates and cancelling one's own request.
+"""``message_agent`` coordination: a fan-out to several teammates, cancelling one's own request, and
+the way a reply reaches a scheduled job's sender.
 
 Fan-out: each target is resolved and admitted exactly like a single ``message_agent`` call, but its
 reply runner is not started on its own. One combined runner (``bot_mode_dm.py --fan-out <spec>``)
@@ -9,13 +10,19 @@ Cancel: the sender withdraws its own queued request, or stops the turn that requ
 teammate's owner through the same ``prompt.cancel`` a viewer's Stop uses. Only the request's author
 may: the receipt records who sent it.
 
+Scheduled run: the scheduler marks the agent it builds for a job (``mark_scheduled_run``). Its
+reply runner is wrapped (``bot_mode_dm.py --reply-wake <spec> <runner argv…>``): the run has ended by
+then, so the wrapper delivers the outcome into the sender's own Bot Chat, which runs it as a later turn.
+
 The runner half (``run_fan_out``) is stdlib only: it runs as a background process whose stdout is
-the sender's completion notification, and each sub-runner boots Hermes itself.
+the sender's completion notification, and each sub-runner boots Hermes itself. ``run_reply_wake``
+runs after ``bot_mode_dm.py`` has booted Hermes.
 """
 
 from __future__ import annotations
 
 import contextlib
+import hashlib
 import json
 import logging
 import os
@@ -24,14 +31,114 @@ import shlex
 import subprocess
 import sys
 import tempfile
+import time
+from dataclasses import dataclass
 from pathlib import Path
-from typing import Any
+from typing import Any, Optional
 
 # Every sub-runner bounds its own wait (the live lane at 30 min, the relay waiter by its budget);
 # this only reaps one that outlives that, reported as pending rather than lost.
 FAN_OUT_WAIT_SECONDS = 32 * 60
 _HEX_ID_RE = re.compile(r"[0-9a-f]{32,64}")
+# How long a reply waits for the sender's own gateway to take it (a restart or an update).
+WAKE_RETRY_SECONDS = 15 * 60
+_WAKE_MAX_DELAY_SECONDS = 30
 logger = logging.getLogger(__name__)
+
+
+@dataclass(frozen=True, slots=True)
+class ScheduledRun:
+    job_id: str
+    title: str
+
+
+def mark_scheduled_run(agent: Any, job: dict) -> Any:
+    if job.get("enabled_toolsets") != []:  # an explicitly empty list is a zero-tool job
+        from agent.redact import redact_sensitive_text
+        from cron.job_title import job_title
+
+        title = " ".join(redact_sensitive_text(job_title(job), force=True).split())
+        agent._scheduled_run = ScheduledRun(str(job["id"]), title)
+    return agent
+
+
+def scheduled_run(agent: Any) -> Optional[ScheduledRun]:
+    run = getattr(agent, "_scheduled_run", None)
+    return run if isinstance(run, ScheduledRun) else None
+
+
+def reply_wake_command(command: str, run: ScheduledRun, *, home: str, label: str, delivery_id: str,
+                       limit: int) -> str:
+    from tools.bot_mode_dm import _dm_dir
+
+    fd, spec = tempfile.mkstemp(prefix="wake-", suffix=".json", dir=_dm_dir(), text=True)
+    with os.fdopen(fd, "w", encoding="utf-8") as stream:
+        json.dump({"home": home, "job_id": run.job_id, "title": run.title, "label": label,
+                   "delivery_id": delivery_id, "limit": limit}, stream)
+    argv = [sys.executable, str(Path(__file__).resolve().parent / "bot_mode_dm.py"), "--reply-wake", spec]
+    if sys.platform == "win32":
+        argv = [part.replace("\\", "/") for part in argv]  # Git Bash runs the tracked command (see _delivery_command)
+    # The wrapped argv stays on the command line, where the command guard reads it; the spec is data only.
+    return shlex.join([*argv, *shlex.split(command)])
+
+
+def run_reply_wake(spec_path: str, runner: list[str]) -> int:
+    from tools.bot_mode_dm import _runner_budget_seconds
+
+    with open(spec_path, encoding="utf-8-sig") as stream:
+        spec = json.load(stream)
+    with contextlib.suppress(OSError):
+        os.unlink(spec_path)
+    try:
+        output = subprocess.run(runner, stdin=subprocess.DEVNULL, capture_output=True, text=True, encoding="utf-8",
+                                errors="replace", timeout=_runner_budget_seconds(), check=False).stdout
+    except subprocess.TimeoutExpired:
+        output = "No outcome within the delivery bound. Do not resend."
+    except OSError as exc:
+        output = f"The delivery runner could not start: {exc}. Whether the message was sent is unknown; do not resend."
+    return _wake_bot_chat(spec, _reply_wake_message(spec, shlex.join(runner), output))
+
+
+def _reply_wake_message(spec: dict, command: str, output: str) -> str:
+    from agent.redact import redact_terminal_output
+    from gateway.bot_reply import delivery_wake_text
+    from tools.ansi_strip import strip_ansi
+    from tools.process_registry_notifications import _empty_output_note
+
+    clean = redact_terminal_output(strip_ansi(output), command)
+    body = (delivery_wake_text(command, clean) or clean).strip() or _empty_output_note(command)
+    if len(body) > spec["limit"]:
+        body = f"[… output truncated — showing last {spec['limit']} chars]\n{body[-spec['limit']:]}"
+    return (f'[message_agent outcome from the scheduled job "{spec["title"]}", not your user. That run sent a '
+            f"request to {spec['label']} and has ended. Relay what matters to your user, attributed to the "
+            f"teammate.]\n\n{body}")
+
+
+def _wake_bot_chat(spec: dict, message: str) -> int:
+    from tools.bot_dm_wire import reply_wake_author
+    from tools.bot_live_delivery import deliver_to_live_owner, find_canonical_live_owner
+
+    # One id per request: a retry after an unanswered attempt reads that admission, never adds a turn.
+    wake_id = hashlib.sha256(f"cron-reply:{spec['delivery_id']}".encode()).hexdigest()
+    author = reply_wake_author(spec["job_id"], spec["title"])
+    deadline, delay = time.monotonic() + WAKE_RETRY_SECONDS, 1.0
+    while True:
+        try:
+            owner = find_canonical_live_owner(spec["home"])
+            if owner is None:
+                raise ValueError("the sender's profile has no session store")
+            record = deliver_to_live_owner(spec["home"], owner, message, delivery_id=wake_id, author=author)
+            break
+        except Exception as exc:
+            if time.monotonic() >= deadline:
+                print(f"The reply could not be delivered to the sender's Bot Chat: {exc}\n\n{message}")
+                return 1
+            logger.debug("reply wake not admitted yet", exc_info=True)
+            time.sleep(delay)
+            delay = min(delay * 2, _WAKE_MAX_DELAY_SECONDS)
+    print(json.dumps({"status": record.get("status"), "delivery_id": spec["delivery_id"],
+                      "wake_delivery_id": wake_id}))
+    return 1 if record.get("refused") else 0
 
 
 def split_targets(target: str, sender: Any) -> list[str]:
@@ -98,7 +205,7 @@ def fan_out(targets: list[str], content: str, sender: Any, *, expects_reply: boo
                            "detail": "The replies will NOT wake you. Do not resend to entries without an error."})
     detail = (f"One combined completion carries every reply (or why not) once all {len(collected)} settle "
               "or hit their bound — do NOT wait, poll or resend; finish your turn.")
-    if started.get("reply_delivery") == "poll":
+    if started.get("reply_delivery") in ("poll", "bot_chat"):
         detail = started["detail"]
     return json.dumps({"status": "queued", "fan_out": acks, "process_id": started.get("process_id"),
                        "reply_delivery": started.get("reply_delivery"), "detail": detail})

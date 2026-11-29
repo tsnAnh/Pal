@@ -57,6 +57,7 @@ from agent.memory_provider import ctx_bound
 from agent.session_activity import AwakeIdleMeter
 from agent.turn_failure_copy import is_max_iteration_handoff
 from hermes_cli._startup_fast import project_root_str
+from tools.bot_mode_dm_coordination import mark_scheduled_run
 
 logger = logging.getLogger(__name__)
 
@@ -2447,7 +2448,7 @@ def _resolve_cron_agent_setup(job: dict, job_id: str, job_name: str, jc) -> _Cro
 def _construct_cron_agent(AIAgent, job: dict, _cfg: dict, setup: _CronAgentSetup, *, workdir, session_id, session_db, persistence=None):
     runtime = setup.runtime
     pr = _cfg.get("provider_routing") or {}
-    return AIAgent(
+    return mark_scheduled_run(AIAgent(
         model=setup.model,
         api_key=runtime.get("api_key"),
         base_url=runtime.get("base_url"),
@@ -2476,9 +2477,8 @@ def _construct_cron_agent(AIAgent, job: dict, _cfg: dict, setup: _CronAgentSetup
         skip_memory=False,
         skip_background_review=True,  # Cron has no human-in-the-loop need for skill/memory review forks (~30K tok/event)
         platform="cron",
-        session_id=session_id,
-        session_db=session_db, persistence=persistence,
-    )
+        session_id=session_id, session_db=session_db, persistence=persistence,
+    ), job)
 
 
 class _FireAudit:

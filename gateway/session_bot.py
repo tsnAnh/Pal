@@ -494,7 +494,9 @@ def _result(authority, record):
         status, reply = _admission_outcome(authority, record['admission_id'], record)
         if status == 'failed' and (record.get('retry') or {}).get('refused') == 'cancelled':
             status = 'cancelled'  # its sender withdrew it (``session_bot_cancel``); its retry never ran
-    if status == 'settled' and reply and (record.get('author') or {}).get('is_bot'):
+    from tools.bot_dm_wire import is_reply_wake
+    if (status == 'settled' and reply and (record.get('author') or {}).get('is_bot')
+            and not is_reply_wake(record['author'])):
         from gateway.session_authorities import served_profile_name
         from gateway.session_bot_outcome import sender_reply
         from tools.bot_dm_language import screen_reply
@@ -828,7 +830,9 @@ def _delivery_params(authority, actor, params):
     # Main capped only a relayed bot DM (MESSAGE_MAX_CHARS + attribution headroom), at the relay
     # edge; a trusted producer's report (cron bot-chat, its deferred drain) carries no author and
     # was admitted whole, so it gets a resource bound only.
-    limit = _BOT_DM_MAX_CHARS if params.get('author') is not None else _PRODUCER_MAX_CHARS
+    from tools.bot_dm_wire import is_reply_wake
+    relayed = params.get('author') is not None and not is_reply_wake(params['author'])
+    limit = _BOT_DM_MAX_CHARS if relayed else _PRODUCER_MAX_CHARS
     if not isinstance(message, str) or not message.strip() or len(message) > limit:
         raise AuthorityRefusal('invalid_params')
     author = parse_turn_author(params.get('author'))

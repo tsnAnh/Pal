@@ -10,6 +10,8 @@ this turn is a reply: unless ``bot_replies_expect_reply`` is true it goes notify
 ``[no reply needed]`` marker and ``wake="none"``), and a turn started by such a message cannot message
 that bot back. Each side also counts the bot turns it runs, so a lane that carries no envelope (the
 Desktop relay) is still capped. ``gateway.bot_loop_guard.enabled: false`` turns all of it off (#137027).
+A scheduled job run starts a chain like a person's turn; nobody watches it, so a repeated ask in one
+run is a duplicate too.
 
 Recipients are compared by the identity the receiving turn's author id carries (``bot:<profile>``,
 ``bot:<connection>/<profile>``), resolved by the caller with the same resolver delivery uses.
@@ -80,6 +82,7 @@ def on_turn_start(agent: Any, turn_author: Optional[dict], display_kind: Optiona
     if not settings.enabled:
         return
     from gateway.response_filters import is_machinery_display_kind
+    from tools.bot_dm_wire import is_reply_wake
     from tools.bot_mode_probe import NO_REPLY_MARKER
     now = time.monotonic()
     with _LOCK:
@@ -87,7 +90,13 @@ def on_turn_start(agent: Any, turn_author: Optional[dict], display_kind: Optiona
         for stale in [k for k, v in _CHAINS.items() if now - v["updated"] > settings.cooldown_seconds]:
             del _CHAINS[stale]
         state = _CHAINS.get(key)
-        if isinstance(turn_author, dict) and turn_author.get("is_bot"):
+        if is_reply_wake(turn_author):
+            # The answer to a send made by this bot's own scheduled run, in another session: it brings
+            # that send's hop with it, and several answers do not each spend one.
+            state = _CHAINS.setdefault(key, _new_state(now))
+            state["hops"] = state["sent"] = max(state["sent"], _hops(turn_author))
+            state["no_reply_from"] = None
+        elif isinstance(turn_author, dict) and turn_author.get("is_bot"):
             state = _CHAINS.setdefault(key, _new_state(now))
             state["hops"] = max(state["hops"] + 1, _hops(turn_author))
             state["sent"] = max(state["sent"], state["hops"])
@@ -139,11 +148,14 @@ class Admission:
 def admit_send(agent: Any, recipients: list[str], body: str) -> Admission:
     """Check one ``message_agent`` call to ``recipients`` (resolved identities, see the module doc).
     Admitted recipients reserve their ask and the call's hop until ``Admission.release``."""
+    from tools.bot_mode_dm_coordination import scheduled_run
+
     settings = _settings()
     if not settings.enabled:
         return Admission()
     author = getattr(agent, "_turn_author", None) or {}
     author_id = str(author.get("id") or "") if author.get("is_bot") else ""
+    unattended = scheduled_run(agent) is not None
     digest = hashlib.sha256(" ".join(str(body).split()).encode()).hexdigest()
     with _LOCK:
         key = _bound_key(agent)
@@ -163,7 +175,7 @@ def admit_send(agent: Any, recipients: list[str], body: str) -> Admission:
                 admission.refused[recipient] = (
                     "That bot sent you a reply that needs no answer, so this exchange is over. Do not "
                     "message them again in this turn; tell your user what you learned instead.")
-            elif bot_turn and ask in state["asks"]:
+            elif (bot_turn or unattended) and ask in state["asks"]:
                 admission.refused[recipient] = (
                     "You already sent this exact message to that bot in this exchange, so it was not "
                     "sent again. Wait for their answer or say something new.")

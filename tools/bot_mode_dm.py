@@ -5,9 +5,11 @@ a registered peer gateway, or one on another Desktop-connected machine): the
 target is validated against the live roster, the attribution prefix is applied
 server-side, and the reply arrives later via the background-process completion
 notification (fire-and-forget). Containment: the schema is injected ONLY into a
-bot's canonical "Bot Chat" session on a Bot-Mode-managed install (same gate as
-``tools/bot_mode_probe.py``; never in the registry or any toolset), and dispatch
-re-checks that gate so a forged call returns a structured error. Transports:
+bot's canonical "Bot Chat" session or its scheduled job run on a Bot-Mode-managed
+install (``tools/bot_mode_probe.py``; never in the registry or any toolset), and
+dispatch re-checks that gate so a forged call returns a structured error. A
+scheduled run has ended by the time a reply comes, so its reply wakes the bot's
+Bot Chat instead (``tools/bot_mode_dm_coordination.py``). Transports:
 local → ``hermes -p <name> chat --in ~ -c "Bot Chat" --create-if-missing -Q
 --query-file <tmp>``; peer → ``hermes peer dm <peer>[/<name>] < <tmp>``; both via
 ``terminal_tool(background=True, notify_on_complete=True)``.
@@ -134,25 +136,32 @@ def message_agent_tool_schema() -> dict:
     }
 
 
+def _may_send(agent: Any) -> bool:
+    from tools.bot_mode_dm_coordination import scheduled_run
+    from tools.bot_mode_probe import BOT_CHAT_TITLE
+
+    return scheduled_run(agent) is not None or _session_title(agent) == BOT_CHAT_TITLE
+
+
 def message_agent_authorized(agent: Any) -> bool:
-    """The ``message_agent`` gate: a protocol-enabled agent whose session is a managed
-    Bot-Mode canonical Bot Chat. Session-stable, so it is prompt-cache safe to re-evaluate
-    on every tool-snapshot rebuild. Never raises."""
+    """The ``message_agent`` gate: a protocol-enabled agent that is a Bot Chat or a scheduled
+    job run on a managed Bot-Mode install. Session-stable, so it is prompt-cache safe to
+    re-evaluate on every tool-snapshot rebuild. Never raises."""
     try:
         if not getattr(agent, "_bot_mode_protocol", True):
             return False
-        from tools.bot_mode_probe import BOT_CHAT_TITLE, is_bot_mode_managed
+        from tools.bot_mode_probe import is_bot_mode_managed
 
         # Managed-install check, NOT section non-emptiness: a SOUL.md carrying the
         # legacy protocol text gets an empty section but must still get the tool.
-        return _session_title(agent) == BOT_CHAT_TITLE and is_bot_mode_managed(_agent_home(agent))
+        return _may_send(agent) and is_bot_mode_managed(_agent_home(agent))
     except Exception:  # pragma: no cover — must never break a turn
         logger.debug("message_agent_authorized failed", exc_info=True)
         return False
 
 
 def ensure_message_agent_tool(agent: Any) -> bool:
-    """Inject the ``message_agent`` schema into a Bot Chat agent's tool list (once per turn).
+    """Inject the ``message_agent`` schema into an authorized agent's tool list (once per turn).
     Idempotent and deterministic for the session's life (the gate is stable from the
     first turn), so the tool list is byte-identical across turns — prompt-cache safe. Never raises."""
     try:
@@ -265,17 +274,17 @@ def message_agent_tool(target: str = "", message: str = "", task_id: Optional[st
                        expects_reply: Any = True, cancel: str = "", constraints: str = "", expecting: str = "") -> str:
     """Deliver ``message`` to ``target``'s Bot Chat (several comma-separated targets fan out),
     or withdraw the caller's own request ``cancel``. Returns a JSON ack/error.
-    ``agent`` is the calling AIAgent — used for the Bot Chat gate and sender identity."""
+    ``agent`` is the calling AIAgent — used for the gate and sender identity."""
     home = _agent_home(agent)
     try:
         from tools.bot_mode_probe import (
-            BOT_CHAT_TITLE, NO_REPLY_MARKER, _display_name, _handle, _hermes_root, _peers,
+            NO_REPLY_MARKER, _display_name, _handle, _hermes_root, _peers,
             _profile_name as _self_profile_name, _roster, is_bot_mode_managed,
         )
 
-        if _session_title(agent) != BOT_CHAT_TITLE:
-            return _err("message_agent is only available in a Bot Mode 'Bot Chat' session. "
-                        "This session is not one; do not retry.")
+        if not _may_send(agent):
+            return _err("message_agent is only available in a Bot Mode 'Bot Chat' session or a bot's "
+                        "scheduled job run. This session is neither; do not retry.")
         if not is_bot_mode_managed(home):
             return _err("This install is not Bot-Mode-managed (no bot roster); "
                         "message_agent is unavailable. Do not retry.")
@@ -513,6 +522,7 @@ def cleanup_bot_dm_cache(max_age_hours: float = _DM_STALE_SECONDS / 3600, *, now
         # orphans of runners that never settled are swept here too.
         locations.append((dm_dir, "*.live.json"))
         locations.append((dm_dir, "fanout-*.json"))
+        locations.append((dm_dir, "wake-*.json"))
     from utils import unlink_files_older_than
 
     return sum(unlink_files_older_than(d, pattern, max_age_hours * 3600, now=now) for d, pattern in locations)
@@ -884,9 +894,9 @@ def _start_delivery(argv: list[str], content: str, label: str, *, stdin_file: bo
             elif notification.get("process_id"):
                 result["process_id"] = notification["process_id"]
                 result["reply_delivery"] = notification.get("reply_delivery", "notification")
-                if result["reply_delivery"] == "poll":
+                if result["reply_delivery"] != "notification":
                     # Same runner, same stdout-borne reply (#101142): a non-push sender must get
-                    # the poll instruction here too, not 'finish your turn'.
+                    # its own return path here too, not 'finish your turn'.
                     result["detail"] = f"Durably queued for the live Bot Chat owner. Do NOT resend. {notification['detail']}"
             return json.dumps(_with_target_state(result, record, label))
     try:
@@ -911,14 +921,19 @@ def _record_sent(handoff: Any, delivery_id: str, status: str) -> Path | None:
     return handoff.home
 
 
-def _runner_policy(label: str) -> Any:
+def _runner_budget_seconds() -> float:
+    from tools.bot_relay import REPLY_WAIT_SECONDS
+
+    return max(_LIVE_WAIT_MAX_SECONDS, REPLY_WAIT_SECONDS) + _RUNNER_LIFETIME_MARGIN_SECONDS
+
+
+def _runner_policy(label: str, extra_seconds: float = 0) -> Any:
     """Delivery runners are plumbing: invisible to the process tray and reaped, as a failed delivery, once
     past the longest wait budget any lane gives them (live owner wait or relay reply waiter)."""
     from tools.bot_failure_reasons import DELIVERY_TIMEOUT
-    from tools.bot_relay import REPLY_WAIT_SECONDS
     from tools.process_registry import InternalProcessPolicy
 
-    lifetime = max(_LIVE_WAIT_MAX_SECONDS, REPLY_WAIT_SECONDS) + _RUNNER_LIFETIME_MARGIN_SECONDS
+    lifetime = _runner_budget_seconds() + extra_seconds
     failure = json.dumps({"error": f"Delivery to {label} did not finish within {lifetime}s and was stopped. "
                                    "The message may still be delivered; do not resend blindly.",
                           "reason": DELIVERY_TIMEOUT})
@@ -960,12 +975,20 @@ def _spawn_delivery(command: str, label: str, *, dm_file: Optional[str] = None, 
         return json.dumps({"status": "queued", "delivery_id": delivery_id, "to": label})
     transferred = False
     try:
+        from tools.bot_mode_dm_coordination import WAKE_RETRY_SECONDS, reply_wake_command, scheduled_run
         from tools.terminal_tool import terminal_tool
 
         from hermes_cli._startup_fast import project_root_str
-        raw = terminal_tool(command, background=True, notify_on_complete=wake != "none", task_id=task_id,
-                            workdir=project_root_str(), _host_local=True,
-                            _completion_output_chars=completion_chars, _internal=_runner_policy(label))
+        run = scheduled_run(agent)
+        wakes_bot_chat = run is not None and wake != "none"
+        if wakes_bot_chat:
+            command = reply_wake_command(
+                command, run, home=_agent_home(agent), label=label, limit=completion_chars,
+                delivery_id=delivery_id or (_dm_delivery_id(dm_file) if dm_file else ""))
+        raw = terminal_tool(command, background=True, notify_on_complete=wake != "none" and run is None,
+                            task_id=task_id, workdir=project_root_str(), _host_local=True,
+                            persist_on_release=run is not None, _completion_output_chars=completion_chars,
+                            _internal=_runner_policy(label, WAKE_RETRY_SECONDS if wakes_bot_chat else 0))
         try:
             parsed = json.loads(raw)
         except (ValueError, TypeError):
@@ -980,7 +1003,14 @@ def _spawn_delivery(command: str, label: str, *, dm_file: Optional[str] = None, 
         if wake == "none":
             return json.dumps({"status": "queued", "delivery_id": delivery_id or (_dm_delivery_id(dm_file) if dm_file
                                else ""), "to": label, "expects_reply": False, "detail": _NOTIFY_ONLY_DETAIL})
-        if parsed.get("notify_on_complete") is False:
+        reply_delivery = "notification"
+        if wakes_bot_chat:
+            reply_delivery = "bot_chat"
+            detail = (f"Message queued for {label}. This scheduled run ends without the reply: it arrives later "
+                      "in your Bot Chat, as a new turn attributed to this job. Do NOT wait, poll or resend; "
+                      "finish the run.")
+        elif parsed.get("notify_on_complete") is False:
+            reply_delivery = "poll"
             # terminal_tool refused the completion promise: this session (api_server, one-shot
             # runner) cannot receive an async completion, so the recipient's reply would never
             # be injected here (#101142). Say so and name the return path the surface supports.
@@ -1003,7 +1033,7 @@ def _spawn_delivery(command: str, label: str, *, dm_file: Optional[str] = None, 
             "status": "queued",
             "delivery_id": delivery_id or (_dm_delivery_id(dm_file) if dm_file else ""),
             "to": label,
-            "reply_delivery": "poll" if parsed.get("notify_on_complete") is False else "notification",
+            "reply_delivery": reply_delivery,
             "detail": detail,
             "process_id": proc_id,
             "queued_at": int(time.time()),
@@ -1088,6 +1118,10 @@ def _delivery_main(args: list[str]) -> int:
         from tools.bot_mode_dm_coordination import run_fan_out
 
         return run_fan_out(args[1]) if len(args) == 2 else 2
+    if args[:1] == ["--reply-wake"]:
+        from tools.bot_mode_dm_coordination import run_reply_wake
+
+        return run_reply_wake(args[1], args[2:]) if len(args) > 2 else 2
     parsed = _runner_argv(args)
     if parsed is None:
         print(json.dumps({"status": "failed", "delivery_id": "",
@@ -1189,9 +1223,9 @@ if __name__ == "__main__":  # pragma: no cover - exercised as a background proce
     if Path(sys.path[0]).resolve() == _script_dir:
         del sys.path[0]
     sys.path.insert(0, str(_script_dir.parent))
-    # Only the delivery lane boots: the reply waiter is stdlib only and its stdout is the
-    # sender's wake-up, and any other argv exits 2 before a Hermes import.
-    if sys.argv[1:2] == ["--run-delivery"]:
+    # Only the delivery and Bot Chat wake lanes boot: the reply waiter is stdlib only and its stdout
+    # is the sender's wake-up, and any other argv exits 2 before a Hermes import.
+    if sys.argv[1:2] in (["--run-delivery"], ["--reply-wake"]):
         try:
             import hermes_bootstrap
         except (Exception, SystemExit) as exc:
