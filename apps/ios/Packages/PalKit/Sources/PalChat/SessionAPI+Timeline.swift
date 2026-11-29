@@ -8,8 +8,18 @@ extension SessionAPI {
         RuntimeDescription.supports(TimelineWire.capability, advertised: connection.negotiatedRuntime)
     }
 
-    public func resumeTimeline(sessionID: String, timelineLimit: Int) async throws -> TimelineResume {
+    var supportsOmitInfo: Bool {
+        RuntimeDescription.supports(TimelineWire.omitInfoCapability, advertised: connection.negotiatedRuntime)
+    }
+
+    func resumeParams(sessionID: String) -> [String: JSONValue] {
         var params: [String: JSONValue] = ["session_id": .string(sessionID)]
+        if supportsOmitInfo { params[TimelineWire.omitInfoParam] = .bool(true) }
+        return params
+    }
+
+    public func resumeTimeline(sessionID: String, timelineLimit: Int) async throws -> TimelineResume {
+        var params = resumeParams(sessionID: sessionID)
         if supportsTimeline {
             params[TimelineWire.resumeLimitParam] = .int(timelineLimit)
             params["omit_messages"] = .bool(true)

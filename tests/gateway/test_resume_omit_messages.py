@@ -148,3 +148,34 @@ async def test_omitted_resume_racing_a_delete_answers_not_found(tmp_path, monkey
     reply = await conn.dispatch({'jsonrpc': '2.0', 'id': 1, 'method': 'session.resume',
                                  'params': {'session_id': ref.session_id, 'omit_messages': True}})
     assert reply['error']['data']['reason'] == 'not_found', reply
+
+
+@pytest.mark.asyncio
+async def test_omit_info_resume_builds_no_inventory_while_a_default_resume_still_does(tmp_path, monkeypatch):
+    from gateway.session_controls import AuthorityConnection
+    from gateway import session_local
+    from tui_gateway import git_probe
+    authority, actor, ref, _ = await _local_session(tmp_path, monkeypatch)
+    monkeypatch.setattr(session_local, 'local_session_info',
+                        lambda *a: {'desktop_protocol': 'hermes-gateway-v1', 'cwd': str(tmp_path)})
+    spawned = []
+    monkeypatch.setattr(git_probe, 'bounded_git_probe', lambda argv, **_: spawned.append(argv) or 'main')
+
+    async def resume(**params):
+        conn = AuthorityConnection(authority, object(), {'user_id': 'owner'})
+        conn.actor = actor
+        authority.events[actor.transport_id] = object()
+        reply = await conn.dispatch({'jsonrpc': '2.0', 'id': 1, 'method': 'session.resume',
+                                     'params': {'session_id': ref.session_id, **params}})
+        assert 'error' not in reply, reply
+        return reply['result']
+
+    default = await resume(omit_messages=True)
+    assert spawned and default['info']['branch'] == 'main' and 'tools' in default['info']
+    spawned.clear()
+    lean = await resume(omit_messages=True, omit_info=True)
+    assert spawned == []
+    assert lean['info'] == {'desktop_protocol': 'hermes-gateway-v1'}
+    assert {key: value for key, value in lean.items() if key != 'info'}.keys() == default.keys() - {'info'}
+    assert lean['session_id'] == default['session_id'] and lean['message_count'] == default['message_count']
+    assert lean['subscription_id'] and lean['pending_connection'] == default['pending_connection']

@@ -10,6 +10,7 @@ final class TimelineScript: Sendable {
     static let epoch = "e1"
 
     let capable: Bool
+    let omitsInfo: Bool
     let entries: Mutex<[TimelineEntryWire]>
     let lastSequence = Mutex(1)
     let overlappingPages = Mutex(false)
@@ -17,8 +18,9 @@ final class TimelineScript: Sendable {
     private let received = Mutex<[String: [JSONValue]]>([:])
     private let overrides = Mutex<[String: BotScript.Override]>([:])
 
-    init(capable: Bool = true, entries: [TimelineEntryWire]) {
+    init(capable: Bool = true, omitsInfo: Bool = true, entries: [TimelineEntryWire]) {
         self.capable = capable
+        self.omitsInfo = omitsInfo
         self.entries = Mutex(entries)
     }
 
@@ -26,7 +28,9 @@ final class TimelineScript: Sendable {
         guard capable else { return nil }
         return [
             "instance_id": "i", "profile_id": "bot", "authority_epoch": 1,
-            "capabilities": [.string(TimelineWire.capability)],
+            "capabilities": omitsInfo
+                ? [.string(TimelineWire.capability), .string(TimelineWire.omitInfoCapability)]
+                : [.string(TimelineWire.capability)],
         ]
     }
 
