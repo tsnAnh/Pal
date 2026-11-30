@@ -990,6 +990,12 @@ platform:
     denied: "❌ Geweier."
     approval_expired: "⌛ Goedkeuring het verval — die opdrag is nie uitgevoer nie (reeds uitgetel of elders afgehandel)."
   shared:
+    clarify:
+      answer_title: "Jou antwoord"
+      submit: "Dien in"
+      empty_answer: "Tik eers 'n antwoord."
+      skip: "⏭️ Slaan oor"
+      skipped: "⏭️ {user} het oorgeslaan"
     vault_code:
       title: "🔐 Verifikasiekode vir {site}"
       body: "{site} vra 'n eenmalige kode (SMS of e-pos). Druk die knoppie en tik dit in die vorm wat oopmaak: dit gaan reguit na die bladsy en word nooit hier geplaas nie."
@@ -1347,6 +1353,7 @@ platform:
       switched_header: "⚙ Model verander"
     clarify:
       option_n: "Opsie {n}"
+      select_placeholder: "Kies 'n opsie"
       choice_n: "keuse {n}"
       other: "✏️ Ander…"
       expired: "⏳ Hierdie prompt het verval — stuur asseblief 'n nuwe versoek. (deur {user})"

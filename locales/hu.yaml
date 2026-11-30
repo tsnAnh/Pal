@@ -1004,6 +1004,12 @@ platform:
     denied: "❌ Elutasítva."
     approval_expired: "⌛ A jóváhagyás lejárt — a parancs nem futott le (időtúllépés, vagy máshol már eldőlt)."
   shared:
+    clarify:
+      answer_title: "A válaszod"
+      submit: "Küldés"
+      empty_answer: "Előbb írj be egy választ."
+      skip: "⏭️ Kihagyás"
+      skipped: "⏭️ {user} kihagyta a kérdést"
     vault_code:
       title: "🔐 Ellenőrző kód: {site}"
       body: "A(z) {site} egyszer használatos kódot kér (SMS vagy e-mail). Nyomd meg a gombot, és írd be a megnyíló űrlapba: a kód közvetlenül az oldalra kerül, és soha nem jelenik meg itt."
@@ -1364,6 +1370,7 @@ platform:
       switched_header: "⚙ Modell átváltva"
     clarify:
       option_n: "{n}. lehetőség"
+      select_placeholder: "Válassz egy lehetőséget"
       choice_n: "{n}. választás"
       other: "✏️ Egyéb…"
       expired: "⏳ Ez a kérdés lejárt — küldj új kérést. ({user})"

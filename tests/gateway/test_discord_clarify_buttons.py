@@ -6,8 +6,7 @@ button callbacks (closures) rather than a string-prefixed callback_query
 dispatcher like Telegram — the auth + resolution path is the same:
 
   · numeric choice → resolve_gateway_clarify(clarify_id, choice_text)
-  · "Other" button → mark_awaiting_text(clarify_id) so the text-intercept
-    captures the next user message in this session
+  · "Other" button → answer modal (``test_discord_clarify_modal.py``)
   · already-resolved or unauthorized → ephemeral "this prompt..." reply
 """
 
@@ -168,7 +167,7 @@ class TestClarifyChoiceResolve:
 # ===========================================================================
 
 class TestClarifyOtherButton:
-    """Clicking Other should flip the entry into text-capture mode."""
+    """A refused Other click changes nothing."""
 
     def setup_method(self):
         _clear_clarify_state()
@@ -199,7 +198,7 @@ class TestClarifyOtherButton:
 # ===========================================================================
 
 class TestDiscordSendClarify:
-    """Verify send_clarify renders an embed and (optionally) attaches the view."""
+    """Verify send_clarify renders an embed and attaches the view."""
 
     def setup_method(self):
         _clear_clarify_state()
@@ -229,33 +228,8 @@ class TestDiscordSendClarify:
         assert "embed" in kwargs
         assert "view" in kwargs
         assert isinstance(kwargs["view"], ClarifyChoiceView)
-        # 3 choice buttons + 1 Other
-        assert len(kwargs["view"].children) == 4
-
-    @pytest.mark.asyncio
-    async def test_open_ended_omits_view(self):
-        adapter = _make_adapter()
-        channel = MagicMock()
-        sent_msg = MagicMock()
-        sent_msg.id = 222
-        channel.send = AsyncMock(return_value=sent_msg)
-        adapter._client.get_channel = MagicMock(return_value=channel)
-
-        result = await adapter.send_clarify(
-            chat_id="9001",
-            question="What is your name?",
-            choices=None,
-            clarify_id="cidOE",
-            session_key="sk-OE",
-        )
-
-        assert result.success is True
-        channel.send.assert_called_once()
-        kwargs = channel.send.call_args.kwargs
-        # Open-ended path renders embed but no view (text-capture handles reply)
-        assert "embed" in kwargs
-        assert "view" not in kwargs
-
+        # 3 choice buttons + Other + Skip
+        assert len(kwargs["view"].children) == 5
 
     @pytest.mark.asyncio
     async def test_unwrap_does_not_pick_value_or_name_alone(self):
@@ -284,7 +258,7 @@ class TestDiscordSendClarify:
         )
         kwargs = channel.send.call_args.kwargs
         view = kwargs["view"]
-        choice_labels = [b.label for b in view.children[:-1]]  # exclude Other
+        choice_labels = [b.label for b in view.children[:-2]]  # exclude Other and Skip
         # Only the well-formed dict survives.
         assert len(choice_labels) == 1, (
             f"Expected 1 choice, got {len(choice_labels)}: {choice_labels!r}"

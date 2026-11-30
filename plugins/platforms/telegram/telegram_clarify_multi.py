@@ -23,13 +23,19 @@ def pending_multi_entry(clarify_id: str) -> Optional[Any]:
     return entry if entry is not None and entry.multi_select and entry.choices else None
 
 
+def answer_rows(clarify_id: str) -> list:
+    from plugins.platforms.telegram import adapter as tg
+    return [[tg.InlineKeyboardButton(tg.t(key), callback_data=f"cl:{clarify_id}:{token}")]
+            for key, token in (("platform.telegram.prompt.other", "other"), ("platform.shared.clarify.skip", "skip"))]
+
+
 def multi_keyboard(adapter: Any, clarify_id: str, count: int, selected: set[int]) -> Any:
-    """One toggle row per choice, then Other and Send; callback data stays under Telegram's 64 bytes."""
+    """One toggle row per choice, then Other, Skip and Send; callback data stays under Telegram's 64 bytes."""
     from plugins.platforms.telegram import adapter as tg
     button, t = tg.InlineKeyboardButton, tg.t
     rows = [[button(f"{'☑' if idx in selected else '☐'} {idx + 1}", callback_data=f"cl:{clarify_id}:t{idx}")]
             for idx in range(count)]
-    rows.append([button(t("platform.telegram.prompt.other"), callback_data=f"cl:{clarify_id}:other")])
+    rows.extend(answer_rows(clarify_id))
     rows.append([button(t("platform.telegram.prompt.send"), callback_data=f"cl:{clarify_id}:go")])
     return tg.InlineKeyboardMarkup(rows)
 

@@ -990,6 +990,12 @@ platform:
     denied: "❌ 已拒絕。"
     approval_expired: "⌛ 批准已逾期 — 指令未執行（已逾時或已在其他地方處理）。"
   shared:
+    clarify:
+      answer_title: "你的回答"
+      submit: "送出"
+      empty_answer: "請先輸入回答。"
+      skip: "⏭️ 略過"
+      skipped: "⏭️ {user} 已略過"
     vault_code:
       title: "🔐 {site} 的驗證碼"
       body: "{site} 要求輸入一次性驗證碼（簡訊或電子郵件）。按下按鈕，在彈出的表單裡輸入：驗證碼會直接填進網頁，不會發到這裡。"
@@ -1347,6 +1353,7 @@ platform:
       switched_header: "⚙ 模型已切換"
     clarify:
       option_n: "選項 {n}"
+      select_placeholder: "選擇一個選項"
       choice_n: "選項 {n}"
       other: "✏️ 其他…"
       expired: "⏳ 此提示已逾期 — 請重新送出請求。（由 {user}）"

@@ -990,6 +990,12 @@ platform:
     denied: "❌ Abgelehnt."
     approval_expired: "⌛ Genehmigung abgelaufen — Befehl wurde nicht ausgeführt (Zeitüberschreitung oder bereits anderswo entschieden)."
   shared:
+    clarify:
+      answer_title: "Deine Antwort"
+      submit: "Absenden"
+      empty_answer: "Gib zuerst eine Antwort ein."
+      skip: "⏭️ Überspringen"
+      skipped: "⏭️ {user} hat übersprungen"
     vault_code:
       title: "🔐 Bestätigungscode für {site}"
       body: "{site} verlangt einen Einmalcode (SMS oder E-Mail). Drücke die Schaltfläche und gib ihn im geöffneten Formular ein: Er wird direkt in die Seite eingetragen und nie hier gepostet."
@@ -1347,6 +1353,7 @@ platform:
       switched_header: "⚙ Modell gewechselt"
     clarify:
       option_n: "Option {n}"
+      select_placeholder: "Option wählen"
       choice_n: "Auswahl {n}"
       other: "✏️ Sonstiges…"
       expired: "⏳ Diese Abfrage ist abgelaufen — bitte senden Sie eine neue Anfrage. (von {user})"

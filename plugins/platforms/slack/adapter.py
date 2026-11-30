@@ -42,14 +42,14 @@ from agent.i18n import t
 from agent.retry_utils import parse_retry_after_seconds
 from agent.secret_scope import get_secret
 from gateway.config import Platform, PlatformConfig
-from gateway.approval_actor import clarify_refusal, refusal_text, slash_confirm_refusal
+from gateway.approval_actor import refusal_text, slash_confirm_refusal
 from gateway.platforms._shared import (
     apply_yaml_bridge as _apply_yaml_bridge, env_is_connected as _env_is_connected,
     extra_or_secret as _extra_or_secret, get_scoped_secret as _get_scoped_secret,
     platform_gate_env as _scoped_gate_env, request_never_left, send_error
 )
 from gateway.platforms.base_log_safety import safe_url_for_log
-from gateway.platforms.helpers import MessageDeduplicator, clarify_text_with_choices
+from gateway.platforms.helpers import MessageDeduplicator
 from plugins.platforms.slack.adapter_install_events import (
     event_handlers as install_event_handlers, schedule_identity_retry, schedule_install_welcomes)
 from plugins.platforms.slack.owner_cards import SlackOwnerDeskMixin
@@ -70,6 +70,7 @@ try:  # sibling modules; support both package and flat plugin-dir import
     from .adapter_reactions_context import slack_reactions_marker
     from .adapter_socket_lifecycle import SlackSocketLifecycleMixin
     from .adapter_vault_code import SlackVaultCodeMixin
+    from .adapter_clarify import SlackClarifyMixin
     from .adapter_image_batch import collect_image_uploads
     from . import inbound_files
     from .adapter_audience import (
@@ -88,6 +89,7 @@ except ImportError:  # pragma: no cover - plugin loaded outside package context
     from adapter_reactions_context import slack_reactions_marker  # type: ignore
     from adapter_socket_lifecycle import SlackSocketLifecycleMixin  # type: ignore
     from adapter_vault_code import SlackVaultCodeMixin  # type: ignore
+    from adapter_clarify import SlackClarifyMixin  # type: ignore
     from adapter_image_batch import collect_image_uploads  # type: ignore
     import inbound_files  # type: ignore
     from adapter_audience import (  # type: ignore
@@ -932,7 +934,8 @@ def _is_transient_transport_error(e: BaseException) -> bool:
         and not is_permanent_tls_error)
 
 
-class SlackAdapter(SlackSocketLifecycleMixin, SlackVaultCodeMixin, SlackOwnerDeskMixin, BasePlatformAdapter):
+class SlackAdapter(
+        SlackSocketLifecycleMixin, SlackVaultCodeMixin, SlackClarifyMixin, SlackOwnerDeskMixin, BasePlatformAdapter):
     """Slack bot adapter (Socket Mode).
     Needs SLACK_BOT_TOKEN (xoxb-, API calls) and SLACK_APP_TOKEN (xapp-, Socket Mode). DMs +
     mention-gated channels, threads, attachments, slash commands, status text."""
@@ -1570,10 +1573,7 @@ class SlackAdapter(SlackSocketLifecycleMixin, SlackVaultCodeMixin, SlackOwnerDes
         for _action_id in self._CONFIRM_CHOICES:
             self._app.action(_action_id)(self._handle_slash_confirm_action)
         self._app.action("hermes_feedback")(self._handle_feedback_action)
-        # Clarify buttons (tools/clarify_gateway.py); indexed action IDs because
-        # Block Kit requires unique IDs within an actions block.
-        self._app.action(re.compile(r"^hermes_clarify_choice_\d+$"))(self._handle_clarify_action)
-        self._app.action("hermes_clarify_other")(self._handle_clarify_action)
+        self._register_clarify_handlers(self._app)
         # Register Block Kit action handlers for the model picker
         # (provider/model static_select + Back/Cancel buttons).
         for _action_id in _MODEL_PICKER_ACTION_IDS:
@@ -5198,58 +5198,6 @@ class SlackAdapter(SlackSocketLifecycleMixin, SlackVaultCodeMixin, SlackOwnerDes
             )
             return
 
-    async def send_clarify(
-        self, chat_id: str, question: str, choices: Optional[list], clarify_id: str,
-        session_key: str, metadata: Optional[dict[str, Any]] = None) -> SendResult:
-        """Clarify prompt as Block Kit buttons: one ``hermes_clarify_choice_<idx>`` per option
-        (value ``clarify_id|idx``) plus "✏️ Other…" (``hermes_clarify_other``), which flips the
-        entry into text-capture mode for the gateway's text-intercept. No choices → base impl."""
-        if not choices:
-            return await super().send_clarify(
-                chat_id=chat_id, question=question, choices=choices, clarify_id=clarify_id,
-                session_key=session_key, metadata=metadata)
-
-        def _build() -> tuple[str, list]:
-            # Escape mrkdwn control chars so the question renders literally;
-            # budget against the 3000-char section cap.
-            def _esc(text: str) -> str:
-                return text.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
-            # Slack clips button labels well under its 75-char API cap (narrower still on
-            # mobile) with no tooltip, so a long option is unreadable as a label (#78115):
-            # render the full numbered list in the body and label the buttons positionally.
-            body, numbered = clarify_text_with_choices(
-                f"❓ {_esc(question or '')}", choices, limit=3000, max_label_cols=48, escape=_esc)
-            # Slack caps an actions block at 5 elements; clarify caps choices at 4 (+ Other) but
-            # chunk anyway so larger lists degrade gracefully instead of 400ing.
-            elements = []
-            for idx, choice in enumerate(choices):
-                label = str(idx + 1) if numbered else (str(choice).strip() or t("platform.slack.clarify.option_n", n=str(idx + 1)))
-                elements.append(
-                    self._button(
-                        label[:75], f"hermes_clarify_choice_{idx}",
-                        f"{clarify_id}|{idx}", emoji=True))
-            elements.append(
-                self._button(t("platform.slack.clarify.other")[:75], "hermes_clarify_other",
-                             f"{clarify_id}|other", emoji=True)
-            )
-            blocks: list = [{"type": "section", "text": {"type": "mrkdwn", "text": body}}]
-            for start in range(0, len(elements), 5):
-                blocks.append({"type": "actions", "elements": elements[start : start + 5]})
-            return body, blocks
-
-        # Bare-ts key (not workspace-scoped) so the action handler's atomic-pop guard
-        # can reject double-clicks (mirrors _clarify_resolved).
-        result = await self._send_interactive_prompt(
-            chat_id, metadata, _build, "send_clarify",
-            resolved=self._clarify_resolved, resolved_max=self._CLARIFY_RESOLVED_MAX,
-            team_scoped_key=False, sanitize=False)
-        if result.success and result.message_id:
-            question_text, _blocks = _build()
-            response_channel = str((result.raw_response or {}).get("channel") or chat_id)
-            self._clarify_messages[clarify_id] = (response_channel, result.message_id, question_text)
-            self._trim_oldest_dict_entries(self._clarify_messages, self._CLARIFY_MESSAGE_MAX)
-        return result
-
     def _is_interactive_user_authorized(
         self, user_id: str, *, channel_id: str = "", user_name: Optional[str] = None,
         team_id: str = "") -> bool:
@@ -5328,7 +5276,7 @@ class SlackAdapter(SlackSocketLifecycleMixin, SlackVaultCodeMixin, SlackOwnerDes
         return team_id, action_id, value, message, msg_ts, channel_id, user_name, user_id
 
     @staticmethod
-    def _section_text(message: dict, limit: Optional[int] = 3000) -> str:
+    def _section_text(message: dict) -> str:
         """First ``section`` block text, truncated: Slack re-escapes HTML entities in
         interaction payloads, which can push it past the 3000-char cap."""
         original_text = ""
@@ -5336,7 +5284,7 @@ class SlackAdapter(SlackSocketLifecycleMixin, SlackVaultCodeMixin, SlackOwnerDes
             if block.get("type") == "section":
                 original_text = (block.get("text") or {}).get("text", "")
                 break
-        return original_text[:limit] if limit is not None else original_text
+        return original_text[:3000]
 
     async def _finalize_interactive_message(
         self, channel_id: str, msg_ts: str, original_text: str, decision_text: str,
@@ -5412,94 +5360,6 @@ class SlackAdapter(SlackSocketLifecycleMixin, SlackVaultCodeMixin, SlackOwnerDes
             await self._get_client(channel_id, team_id=self._event_team_id({}, body) or None).chat_postEphemeral(
                 channel=channel_id, user=user_id, text=refusal_text(requester), thread_ts=(body.get("message") or {}).get("thread_ts"))
         return bool(requester)
-
-    async def _update_clarify_message(
-        self, channel_id: str, msg_ts: str, question_text: str, decision_text: str) -> None:
-        """Rewrite a clarify message to show the outcome and drop the buttons."""
-        await self._finalize_interactive_message(
-            channel_id, msg_ts, question_text, decision_text, "Clarification", "clarify", sanitize=False
-        )
-
-    async def retire_clarify_card(self, clarify_id: str, notice: str) -> None:
-        """Rewrite a still-live clarify card into a terminal, button-less state.
-
-        The gateway calls this whenever it ends a clarify without a button click — the wait
-        timed out, the session was reset, or unmatched free prose superseded the prompt — so
-        the card stops advertising an answer path the released clarify can no longer accept.
-        Keyed by clarify_id, so a late call cannot touch a newer prompt; no-op once resolved.
-        """
-        target = self._clarify_messages.pop(clarify_id, None)
-        if target is None:
-            return
-        channel_id, msg_ts, question_text = target
-        # A late action handler must be a no-op while the best-effort chat.update is in flight.
-        self._clarify_resolved[msg_ts] = True
-        await self._update_clarify_message(channel_id, msg_ts, question_text, notice)
-
-    async def _handle_clarify_action(self, ack, body, action) -> None:
-        """Handle a clarify button click (a choice or "Other") from Block Kit."""
-        started = await self._begin_interaction(ack, body, action, "clarify", team_scoped=False)
-        if started is None:
-            return
-        _team_id, action_id, value, message, msg_ts, channel_id, user_name, user_id = started
-        if "|" not in value:  # value packs ``clarify_id|<idx|other>``
-            logger.warning("[Slack] Malformed clarify value: %s", value)
-            return
-        clarify_id, token = value.split("|", 1)
-        if await self._refuse_other_requester(clarify_refusal(clarify_id, user_id, extra=self.config.extra), body):
-            return
-        # Double-click guard — atomic pop (mirrors approval).
-        if self._clarify_resolved.pop(msg_ts, True):
-            return
-        original_text = self._section_text(message, limit=None)
-        from tools import clarify_gateway as _clarify_mod
-        # "Other" → text-capture mode: mark_awaiting_text flips the entry and the
-        # gateway's text-intercept resolves it from the user's next message.
-        expired_text = t("platform.slack.clarify.expired", user=user_name)
-        if action_id == "hermes_clarify_other" or token == "other":
-            if not _clarify_mod.mark_awaiting_text(clarify_id):
-                # Entry evicted/gateway restarted — a typed answer would go nowhere.
-                self._clarify_messages.pop(clarify_id, None)
-                await self._update_clarify_message(channel_id, msg_ts, original_text, expired_text)
-                return
-            # Not terminal: the clarify stays pending for typed text, so keep the card entry —
-            # the gateway still has to retire it on timeout / reset / typed answer.
-            await self._update_clarify_message(
-                channel_id, msg_ts, original_text, t("platform.slack.clarify.awaiting", user=user_name))
-            return
-        try:
-            idx = int(token)
-        except (ValueError, TypeError):
-            logger.warning("[Slack] Invalid clarify choice token: %s", token)
-            return
-        # A choice click is terminal either way (✅ or expired): the card no longer needs retiring.
-        self._clarify_messages.pop(clarify_id, None)
-        # Canonical choice text from the entry; positional fallback on timeout/reset race.
-        resolved_text: Optional[str] = None
-        try:
-            entry = _clarify_mod._entries.get(clarify_id)  # type: ignore[attr-defined]
-            if entry and entry.choices and 0 <= idx < len(entry.choices):
-                resolved_text = str(entry.choices[idx])
-        except Exception:
-            resolved_text = None
-        display_text = resolved_text
-        if resolved_text is None:
-            resolved_text = f"choice {idx + 1}"  # model-facing fallback; stays English
-            display_text = t("platform.slack.clarify.choice_n", n=str(idx + 1))
-        if _clarify_mod.resolve_gateway_clarify(clarify_id, resolved_text):
-            await self._update_clarify_message(
-                channel_id, msg_ts, original_text,
-                t("platform.slack.clarify.resolved", user=user_name, choice=display_text))
-            # Privacy: choice text may carry user context — INFO gets metadata only.
-            logger.info(
-                "Slack button resolved clarify (id=%s, choice_index=%d, user=%s)", clarify_id, idx,
-                user_id)
-            logger.debug("Slack clarify choice text (id=%s): %.100r", clarify_id, resolved_text)
-        else:
-            # Entry evicted/gateway restarted — show expiry, not a misleading ✓.
-            await self._update_clarify_message(channel_id, msg_ts, original_text, expired_text)
-            logger.warning(
-                "[Slack] clarify resolve returned False (id=%s) — expired/reset", clarify_id)
 
     # ----- Thread context fetching -----
 

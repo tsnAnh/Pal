@@ -990,6 +990,12 @@ platform:
     denied: "❌ 已拒绝。"
     approval_expired: "⌛ 审批已过期——命令未执行（已超时或已在别处处理）。"
   shared:
+    clarify:
+      answer_title: "你的回答"
+      submit: "提交"
+      empty_answer: "请先输入回答。"
+      skip: "⏭️ 跳过"
+      skipped: "⏭️ {user} 已跳过"
     vault_code:
       title: "🔐 {site} 的验证码"
       body: "{site} 要求输入一次性验证码（短信或邮件）。点击按钮，在弹出的表单里输入：验证码会直接填进网页，不会发到这里。"
@@ -1347,6 +1353,7 @@ platform:
       switched_header: "⚙ 模型已切换"
     clarify:
       option_n: "选项 {n}"
+      select_placeholder: "请选择一项"
       choice_n: "选项 {n}"
       other: "✏️ 其他…"
       expired: "⏳ 此提示已过期——请发送新的请求。（由 {user}）"

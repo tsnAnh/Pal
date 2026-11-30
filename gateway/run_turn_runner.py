@@ -590,8 +590,11 @@ class TurnRunner(GatewayTurnProgressMixin, GatewaySessionAgentMixin):
         agent.memory_notifications = str(mem_notif).lower() if mem_notif else "on"
         agent.clarify_callback = self._clarify_callback_sync
         agent.clarify_queue = self._queue_clarify
-        from gateway.run_turn_runner_clarify_delivery import clarify_context_sink
+        from gateway.run_turn_runner_clarify_delivery import clarify_context_sink, split_hand_typed_ask
         agent.clarify_context_callback = None if want_interim_messages else clarify_context_sink(self)
+        agent.clarify_split_item = partial(split_hand_typed_ask, self)
+        from gateway.run_turn_question_guard import question_guard_for
+        agent.plain_question_guard = question_guard_for(self)
         # Thinking between tool calls is independent of tool_progress mode (Mattermost opts in
         # per platform so global scratch-text doesn't leak into threads).
         agent.thinking_progress = ctx._thinking_enabled
@@ -674,7 +677,8 @@ class TurnRunner(GatewayTurnProgressMixin, GatewaySessionAgentMixin):
         """Answer the clarify tool's questions (clarify_tool's synchronous contract): one card per
         question, stop at the first the user never answers. The stream/typing re-arm waits for the
         last question — between two cards it only opens a bubble the next boundary closes."""
-        from gateway.run_turn_runner_clarify_delivery import UNDELIVERED, UNDELIVERED_DECLINED, UNDELIVERED_NO_SURFACE
+        from gateway.run_turn_runner_clarify_delivery import (
+            UNDELIVERED, UNDELIVERED_DECLINED, UNDELIVERED_NO_SURFACE, card_content)
         from tools.clarify_gateway import CANCELLED, SKIPPED
         if _finite_viewer_turn():
             # `chat -q` / `-z`: the viewer detaches on the first prompt, so nobody can answer.
@@ -695,9 +699,9 @@ class TurnRunner(GatewayTurnProgressMixin, GatewaySessionAgentMixin):
         platform = getattr(getattr(self._ctx, "source", None), "platform", None)
         hint = "" if platform == Platform.LOCAL else f"\n{t('gateway.clarify.skip_hint')}"
         for index, entry in enumerate(questions):
-            question = f"{entry['question']}{hint}"
+            question, choices = card_content(self, entry)
             raw, answered = self._ask_clarify_question(
-                question, entry["choices"], bool(entry["multi_select"]), rearm=index == last)
+                question, choices, bool(entry["multi_select"]), rearm=index == last, skip_hint=hint)
             if raw == CANCELLED:
                 reply["outcome"] = "cancelled"
                 break
@@ -711,11 +715,12 @@ class TurnRunner(GatewayTurnProgressMixin, GatewaySessionAgentMixin):
             answers[entry["qid"]] = None if raw == SKIPPED else raw
         return reply
 
-    def _ask_clarify_question(self, question, choices, multi_select, rearm: bool = True) -> tuple[str, bool]:
+    def _ask_clarify_question(self, question, choices, multi_select, rearm: bool = True,
+                              skip_hint: str = "") -> tuple[str, bool]:
         """One card: register, send, wait, then retire it (no answer) or re-arm (answer).
         Returns ``(response, answered)``; the caller decides what "no answer" means."""
         from gateway.run_turn_runner_clarify_delivery import (
-            UNDELIVERED_NO_SURFACE, _clarify_send_then_wait, text_fallback_coro)
+            UNDELIVERED_NO_SURFACE, _clarify_send_then_wait, card_and_typed_prompts, text_fallback_coro)
         from tools import clarify_gateway as clarify_mod
         import uuid
         ctx = self._ctx
@@ -726,17 +731,18 @@ class TurnRunner(GatewayTurnProgressMixin, GatewaySessionAgentMixin):
         session_key = ctx.session_key or ""
         clarify_id = uuid.uuid4().hex[:10]
         choices = list(choices) if choices else None
+        card, typed = card_and_typed_prompts(ctx._status_adapter, question, skip_hint)
         send_kwargs = dict(
-            chat_id=ctx._status_chat_id, question=question, choices=choices, clarify_id=clarify_id,
+            chat_id=ctx._status_chat_id, question=card, choices=choices, clarify_id=clarify_id,
             session_key=session_key, metadata=ctx._status_thread_metadata,
         )
 
         def _text_fallback():
             """Schedule the plain-text prompt when the native card cannot render; None = no such path."""
-            coro = text_fallback_coro(ctx._status_adapter, **send_kwargs)
+            coro = text_fallback_coro(ctx._status_adapter, **{**send_kwargs, "question": typed})
             return None if coro is None else self._schedule(coro, "Clarify text fallback failed to schedule")
         entry = clarify_mod.register(
-            clarify_id=clarify_id, session_key=session_key, question=question, choices=choices,
+            clarify_id=clarify_id, session_key=session_key, question=card, choices=choices,
             multi_select=bool(multi_select),
         )
         # Unlike approval, clarify passes reopen=True so the continuation re-opens a native stream
