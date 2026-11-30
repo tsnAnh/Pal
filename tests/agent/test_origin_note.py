@@ -226,3 +226,11 @@ def test_the_origin_is_consumed_so_a_reused_agent_never_replays_it():
     assert agent._client_origin is None
     consume_origin_note(agent)
     assert stage_origin_note(agent, STORED_PROMPT, []) is False
+
+
+@pytest.mark.parametrize("origin", [IPHONE, MAC_APP], ids=["iphone", "mac"])
+def test_pal_turns_deliver_files_as_download_cards_not_pasted_text(db, origin):
+    sent = _drive(db, [DESKTOP, origin], warm=False)
+    note = sent[1][1]
+    assert "MEDIA:/absolute/path" in note and "never paste its full text" in note
+    assert "file paths as plain text" not in note
