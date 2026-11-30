@@ -1,7 +1,3 @@
-"""A file an approved person shares in a chat reaches the bot readably, or the bot is told why in
-one plain line. Each case drives the real adapter and the real inbound preparation; only the
-platform's network is faked."""
-
 import io
 import json
 import socket
@@ -280,7 +276,7 @@ async def test_a_missing_file_scope_shows_on_the_connection(slack, monkeypatch):
     monkeypatch.setattr("gateway.status.publish_runtime_status", lambda **kw: published.append(kw))
 
     await _granted(slack, "chat:write")
-    slack._mark_connected()
+    _runner(Platform.SLACK)._record_platform_connected("slack", slack)
 
     final = {key: value for update in published for key, value in update.items()}
     assert final["platform_state"] == "connected"
@@ -294,7 +290,7 @@ async def test_a_granted_file_scope_leaves_the_connection_clean(slack, monkeypat
     monkeypatch.setattr("gateway.status.publish_runtime_status", lambda **kw: published.append(kw))
 
     await _granted(slack, "chat:write,files:read")
-    slack._mark_connected()
+    _runner(Platform.SLACK)._record_platform_connected("slack", slack)
 
     final = {key: value for update in published for key, value in update.items()}
     assert final["error_code"] is None
@@ -409,7 +405,7 @@ async def test_a_telegram_download_failure_never_shows_the_raw_error():
     source = SessionSource(platform=Platform.TELEGRAM, chat_id="1", chat_type="dm", user_id="1")
     event = MessageEvent(text="", source=source)
 
-    await adapter._surface_media_cache_failure(message, event, "attachment", RuntimeError("boom"), "orders.xlsx")
+    await adapter._surface_media_cache_failure(message, event, "attachment", "orders.xlsx")
 
     shown = message.reply_text.await_args.args[0]
     assert "orders.xlsx" in shown and "RuntimeError" not in shown

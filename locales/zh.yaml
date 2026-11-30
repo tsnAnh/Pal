@@ -1287,7 +1287,7 @@ platform:
       affirm_word: "是"
       negate_word: "否"
     media:
-      download_failed: "⚠️ 无法下载你的{kind}{name}（{error}）。请重新发送一次。"
+      download_failed: "⚠️ 无法下载你的{kind}{name}。请重新发送一次。"
       named_suffix: " （{name}）"
       kind_attachment: "附件"
       kind_photo: "照片"

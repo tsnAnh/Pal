@@ -2003,14 +2003,14 @@ class TestSlackAudioExtResolution:
     def test_slack_voice_message_mp4_keeps_real_extension(self):
         """The core bug: audio/mp4 voice message must NOT become .ogg."""
         f = {"name": "audio_message.mp4", "mimetype": "audio/mp4"}
-        ext = _slack_mod._resolve_slack_audio_ext(f, f["mimetype"])
+        ext = _slack_mod.inbound_files.resolve_audio_ext(f, f["mimetype"])
         assert ext != ".ogg", "regression: MP4 voice message mislabeled as .ogg"
         assert ext in {".mp4", ".m4a"}
-        assert ext in _slack_mod._SLACK_STT_SUPPORTED_EXTS
+        assert ext in _slack_mod.inbound_files.STT_SUPPORTED_EXTS
 
     def test_whatsapp_ogg_preserved(self):
         f = {"name": "voice.ogg", "mimetype": "audio/ogg"}
-        assert _slack_mod._resolve_slack_audio_ext(f, f["mimetype"]) == ".ogg"
+        assert _slack_mod.inbound_files.resolve_audio_ext(f, f["mimetype"]) == ".ogg"
 
 
 class TestSlackVoiceClipDetection:
@@ -2019,7 +2019,7 @@ class TestSlackVoiceClipDetection:
 
     def test_slack_video_clip_not_detected(self):
         """slack_video clips carry a real video track — leave them as video."""
-        assert not _slack_mod._is_slack_voice_clip(
+        assert not _slack_mod.inbound_files.is_voice_clip(
             {"name": "screen_recording.mp4", "subtype": "slack_video"}
         )
 

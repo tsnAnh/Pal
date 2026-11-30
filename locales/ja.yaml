@@ -1287,7 +1287,7 @@ platform:
       affirm_word: "はい"
       negate_word: "いいえ"
     media:
-      download_failed: "⚠️ {kind}{name} をダウンロードできませんでした（{error}）。もう一度送信してください。"
+      download_failed: "⚠️ {kind}{name} をダウンロードできませんでした。もう一度送信してください。"
       named_suffix: " ({name})"
       kind_attachment: "添付ファイル"
       kind_photo: "写真"

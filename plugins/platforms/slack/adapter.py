@@ -49,7 +49,7 @@ from gateway.platforms._shared import (
     platform_gate_env as _scoped_gate_env, request_never_left, send_error
 )
 from gateway.platforms.base_log_safety import safe_url_for_log
-from gateway.platforms.helpers import MessageDeduplicator, clarify_text_with_choices, inline_document_text
+from gateway.platforms.helpers import MessageDeduplicator, clarify_text_with_choices
 from plugins.platforms.slack.adapter_install_events import (
     event_handlers as install_event_handlers, schedule_identity_retry, schedule_install_welcomes)
 from plugins.platforms.slack.owner_cards import SlackOwnerDeskMixin
@@ -57,9 +57,8 @@ from plugins.platforms.slack.adapter_config_readers import (
     _extra_or_env_channel_set_getter, _extra_or_env_flag_getter)
 from gateway.platforms.base import (
     gateway_trust_env, BasePlatformAdapter,
-    SendResult, SUPPORTED_DOCUMENT_TYPES, SUPPORTED_VIDEO_TYPES, _TEXT_INJECT_EXTENSIONS,
+    SendResult,
     is_host_excluded_by_no_proxy, resolve_proxy_url, safe_proxy_url_for_log, ssrf_redirect_guard, describe_proxy_error,
-    cache_document_from_bytes_async, cache_video_from_bytes_async,
 )
 from gateway.audience import Admission, AdmissionKind
 from gateway.platforms.event import MessageEvent, MessageType, ProcessingOutcome
@@ -72,15 +71,16 @@ try:  # sibling modules; support both package and flat plugin-dir import
     from .adapter_socket_lifecycle import SlackSocketLifecycleMixin
     from .adapter_vault_code import SlackVaultCodeMixin
     from .adapter_image_batch import collect_image_uploads
+    from . import inbound_files
     from .adapter_audience import (
         admit_sender, context_trust_tag, event_audience_fields, legacy_rejects, runner_auth_fn,
         thread_context_header)
     from .adapter_forwarded import (
-        append_forwards, files_with_forwarded, is_forward, own_bot_ids, shared_message_sections,
+        append_forwards, is_forward, own_bot_ids, shared_message_sections,
         slack_file_marker as _slack_file_marker)
 except ImportError:  # pragma: no cover - plugin loaded outside package context
     from adapter_forwarded import (  # type: ignore
-        append_forwards, files_with_forwarded, is_forward, own_bot_ids, shared_message_sections,
+        append_forwards, is_forward, own_bot_ids, shared_message_sections,
         slack_file_marker as _slack_file_marker)
     from block_kit import render_blocks, sanitize_blocks  # type: ignore
     from adapter_slash_lane import SlashHandoffLanes  # type: ignore
@@ -89,6 +89,7 @@ except ImportError:  # pragma: no cover - plugin loaded outside package context
     from adapter_socket_lifecycle import SlackSocketLifecycleMixin  # type: ignore
     from adapter_vault_code import SlackVaultCodeMixin  # type: ignore
     from adapter_image_batch import collect_image_uploads  # type: ignore
+    import inbound_files  # type: ignore
     from adapter_audience import (  # type: ignore
         admit_sender, context_trust_tag, event_audience_fields, legacy_rejects, runner_auth_fn,
         thread_context_header)
@@ -175,10 +176,6 @@ def _slack_response_payload(response: Any) -> dict[str, Any]:
 
 
 _SLACK_SPECIAL_MENTION_RE = re.compile(r"<!(?:everyone|channel|here)(?:\|[^>\n]*)?>", re.IGNORECASE)
-
-# Thread-root images delivered on a mid-thread cold start; other messages' files
-# are text markers only (the root is usually the artifact the mention is about).
-_THREAD_ROOT_IMAGE_MAX = 4
 
 
 # GFM tables: Slack mrkdwn shows pipe tables as literal pipes, so they are wrapped in ```
@@ -911,75 +908,9 @@ def _slack_dedup_ttl_seconds() -> float:
     return 3600.0  # 1 hour — covers Slack reconnect redelivery windows
 
 
-# Audio mimetype → extension matching the container bytes: Slack voice clips are MP4/AAC, and
-# OpenAI STT sniffs the container from the extension, so MP4 bytes cached as ``.ogg`` fail.
-_SLACK_AUDIO_MIME_TO_EXT = {
-    "audio/ogg": ".ogg", "audio/opus": ".ogg", "audio/mpeg": ".mp3", "audio/mp3": ".mp3",
-    "audio/wav": ".wav", "audio/x-wav": ".wav", "audio/webm": ".webm", "audio/mp4": ".m4a",
-    "audio/x-m4a": ".m4a", "audio/m4a": ".m4a", "audio/aac": ".m4a", "audio/flac": ".flac",
-    "audio/x-flac": ".flac"}
-
-# Extensions Whisper-family STT accepts (in sync with tools/transcription_tools.SUPPORTED_FORMATS).
-_SLACK_STT_SUPPORTED_EXTS = frozenset(
-    {".mp3", ".mp4", ".mpeg", ".mpga", ".m4a", ".wav", ".webm", ".ogg", ".aac", ".flac"})
-
-# Cached extension → ``audio/*`` mimetype for ``video/mp4``-mislabeled voice clips (the STT gate
-# keys on the ``audio/`` prefix). Unmapped → ``audio/mp4``.
-_SLACK_EXT_TO_AUDIO_MIME = {
-    ".mp4": "audio/mp4", ".m4a": "audio/mp4", ".mp3": "audio/mpeg", ".mpeg": "audio/mpeg",
-    ".mpga": "audio/mpeg", ".wav": "audio/wav", ".webm": "audio/webm", ".ogg": "audio/ogg",
-    ".aac": "audio/aac", ".flac": "audio/flac"}
-
-
-def _resolve_slack_audio_ext(file_obj: dict[str, Any], mimetype: str) -> str:
-    """Pick a cache extension matching an inbound audio file's bytes.
-    Order: STT-accepted filename ext → mimetype lookup → ``.m4a``. Never ``.ogg``: OpenAI rejects
-    MP4/AAC bytes whose extension claims Ogg."""
-    name_ext = os.path.splitext((file_obj.get("name") or "").strip())[1].lower()
-    if name_ext in _SLACK_STT_SUPPORTED_EXTS:
-        return name_ext
-    mime_key = (mimetype or "").split(";", 1)[0].strip().lower()
-    return _SLACK_AUDIO_MIME_TO_EXT.get(mime_key, ".m4a")
-
-
-def _is_slack_voice_clip(file_obj: dict[str, Any]) -> bool:
-    """True for audio-only voice clips (``slack_audio`` subtype or ``audio_message*`` name).
-    Slack sometimes reports them as ``video/mp4``, which would misroute them to video understanding
-    instead of STT."""
-    # slack_video clips carry a real video track — deliberately NOT matched.
-    return (file_obj.get("subtype") or "").strip().lower() == "slack_audio" or (
-        file_obj.get("name") or "").strip().lower().startswith("audio_message")
-
-
 _TRANSIENT_UPLOAD_MARKERS = (
     "rate_limited", "ratelimited", "429", "connection reset", "service unavailable",
     "temporarily unavailable")
-
-
-_SLACK_PERMISSION_ERRORS = frozenset(
-    {"access_denied", "file_access_denied", "no_permission", "not_allowed_token_type", "restricted_action"}
-)
-_SLACK_HTTP_STATUS_TEMPLATES = {
-    401: "Slack attachment access failed for {file_label} with HTTP 401. The bot token is not "
-         "authorized for this file.",
-    403: "Slack attachment access failed for {file_label} with HTTP 403. The bot likely lacks "
-         "permission or scope to read this file.",
-    404: "Slack attachment {file_label} returned HTTP 404 and is no longer reachable."}
-# (error codes, user-facing template) for ``_describe_slack_api_error``; first match wins.
-_SLACK_API_ERROR_TEMPLATES = (
-    ({"not_authed", "invalid_auth", "account_inactive", "token_revoked"},
-     "Slack attachment access failed for {file_label} because the bot token is not authorized "
-     "({error}). Refresh the token/reinstall the app."),
-    ({"file_not_found", "file_deleted"},
-     "Slack attachment {file_label} is no longer available ({error})."),
-    (_SLACK_PERMISSION_ERRORS,
-     "Slack attachment access failed for {file_label} because the bot does not have permission "
-     "({error}). Check workspace permissions/scopes and reinstall if needed."))
-
-
-def _attachment_label(file_obj: Optional[dict[str, Any]]) -> str:
-    """Human label for a Slack file object in user-facing diagnostics."""
-    return str((file_obj or {}).get("name") or (file_obj or {}).get("id") or "this attachment")
 
 
 def _is_transient_transport_error(e: BaseException) -> bool:
@@ -1049,6 +980,7 @@ class SlackAdapter(SlackSocketLifecycleMixin, SlackVaultCodeMixin, SlackOwnerDes
         self._team_clients: dict[str, Any] = {}
         self._team_bot_user_ids: dict[str, str] = {}
         self._team_bot_names: dict[str, str] = {}
+        self._teams_without_file_scope: set[str] = set()
         # User/channel IDs are workspace-local: name/is_bot caches key by (team_id, id) so
         # multi-workspace processes never reuse another tenant's names (is_bot catches peer-agent
         # posts lacking bot_id/bot_message markers; DM channel IDs are per-user, hence bounded).
@@ -1408,51 +1340,6 @@ class SlackAdapter(SlackSocketLifecycleMixin, SlackVaultCodeMixin, SlackOwnerDes
             needed_scope=str(response.get("needed") or "").strip() or None,
             provided_scope=str(response.get("provided") or "").strip() or None)
 
-    def _describe_slack_api_error(
-        self, response: Any, *, file_obj: Optional[dict[str, Any]] = None) -> Optional[str]:
-        """Convert Slack API auth/permission failures into actionable user-facing text."""
-        if response is None or not hasattr(response, "get"):
-            return None
-        error = str(response.get("error", "") or "").strip()
-        if not error:
-            return None
-        file_label = _attachment_label(file_obj)
-        if error == "missing_scope":
-            needed = str(response.get("needed", "") or "").strip()
-            provided = str(response.get("provided", "") or "").strip()
-            needed_hint = f"Missing scope: {needed}." if needed else "Missing required Slack scope."
-            provided_hint = f" Current bot scopes: {provided}." if provided else ""
-            return (
-                f"Slack attachment access failed for {file_label}. {needed_hint}{provided_hint}"
-                " Update the Slack app scopes/settings and reinstall the app to the workspace.")
-        for codes, template in _SLACK_API_ERROR_TEMPLATES:
-            if error in codes:
-                return template.format(file_label=file_label, error=error)
-        return None
-
-    def _describe_slack_download_failure(
-        self, exc: Exception, *, file_obj: Optional[dict[str, Any]] = None) -> Optional[str]:
-        """Translate Slack download exceptions into user-facing attachment diagnostics."""
-        file_label = _attachment_label(file_obj)
-        response = getattr(exc, "response", None)
-        api_detail = self._describe_slack_api_error(response, file_obj=file_obj)
-        if api_detail:
-            return api_detail
-        try:
-            import httpx
-        except Exception:  # pragma: no cover
-            httpx = None
-        if httpx is not None and isinstance(exc, httpx.HTTPStatusError):
-            template = _SLACK_HTTP_STATUS_TEMPLATES.get(exc.response.status_code)
-            if template:
-                return template.format(file_label=file_label)
-        message = str(exc)
-        if "Slack returned HTML instead of media" in message or "non-image data" in message:
-            return (
-                f"Slack attachment access failed for {file_label}: Slack returned an HTML/login or non-media response. "
-                "This usually means a scope, auth, or file-permission problem.")
-        return None
-
     # Slash-command ephemeral helpers. response_url is valid 30 min; the much shorter TTL avoids
     # routing unrelated messages as ephemeral after a slow/dropped handler. Hard cap because TTL
     # cleanup only runs on lookup, so never-replied contexts would accumulate.
@@ -1548,6 +1435,24 @@ class SlackAdapter(SlackSocketLifecycleMixin, SlackVaultCodeMixin, SlackOwnerDes
         except Exception as e:
             return SendResult(success=False, error=str(e))
 
+    def _note_file_scope(self, auth_response: Any, team_id: str) -> None:
+        granted = inbound_files.granted_scopes(auth_response)
+        if granted and inbound_files.FILE_SCOPE not in granted:
+            self._teams_without_file_scope.add(team_id)
+            logger.warning("[Slack] Workspace %s: %s", team_id, inbound_files.FILE_SCOPE_STATUS)
+        else:
+            self._teams_without_file_scope.discard(team_id)
+
+    def _lacks_file_scope(self, team_id: str) -> bool:
+        missing = self._teams_without_file_scope
+        return team_id in missing if team_id else bool(missing)
+
+    def publish_connected_notice(self) -> None:
+        if self._teams_without_file_scope:
+            self._write_runtime_status_safe(
+                "missing_file_scope", error_code="missing_scope", needed_scope=inbound_files.FILE_SCOPE,
+                error_message=inbound_files.FILE_SCOPE_STATUS)
+
     def _warn_if_missing_group_dm_scopes(self, auth_response, team_name: str) -> None:
         """Nudge a reinstall when group-DM scopes are absent: a missing ``message.mpim`` event
         delivers *nothing* (no runtime error), so ``auth.test``'s ``x-oauth-scopes`` header at
@@ -1555,11 +1460,9 @@ class SlackAdapter(SlackSocketLifecycleMixin, SlackVaultCodeMixin, SlackOwnerDes
         try:
             # Warn once per team per process, not on every reconnect.
             warned = self._lazy_attr("_group_dm_scope_warned", set)
-            headers = getattr(auth_response, "headers", None) or {}
-            raw = headers.get("x-oauth-scopes") or headers.get("X-OAuth-Scopes") or ""
-            if not raw:
+            granted = inbound_files.granted_scopes(auth_response)
+            if not granted:
                 return  # Header absent (e.g. some proxies) — don't guess.
-            granted = {s.strip() for s in raw.split(",") if s.strip()}
             team_key = team_name or ""
             # im:history without mpim:history == stale DM-capable manifest.
             if team_key not in warned and "im:history" in granted and "mpim:history" not in granted:
@@ -1758,6 +1661,7 @@ class SlackAdapter(SlackSocketLifecycleMixin, SlackVaultCodeMixin, SlackOwnerDes
             self._bot_display_name = bot_name
         logger.info(
             "[Slack] Authenticated as @%s in workspace %s (team: %s)", bot_name, team_name, team_id)
+        self._note_file_scope(auth_response, team_id)
         self._warn_if_missing_group_dm_scopes(auth_response, team_name)
         self._warn_if_not_bot_token(auth_response, team_name)
         self._warn_if_inchannel_without_flat_reply(team_name)
@@ -1800,6 +1704,7 @@ class SlackAdapter(SlackSocketLifecycleMixin, SlackVaultCodeMixin, SlackOwnerDes
             # Reset so a reconnect with dropped/rotated tokens carries no stale identities.
             self._bot_user_id = self._bot_display_name = None
             self._team_clients, self._team_bot_user_ids, self._team_bot_names = {}, {}, {}
+            self._teams_without_file_scope = set()
             self._app = AsyncApp(
                 token=bot_tokens[0], client=self._new_web_client(bot_tokens[0], proxy_url),
                 before_authorize=_slack_per_request_proxy_middleware(proxy_url))
@@ -4045,15 +3950,12 @@ class SlackAdapter(SlackSocketLifecycleMixin, SlackVaultCodeMixin, SlackOwnerDes
             client = self._team_clients.get(team_id) if team_id else None
             info_resp = await (client or self._get_client(channel_id)).files_info(file=file_id)
         except Exception as exc:
-            detail = self._describe_slack_api_error(
-                getattr(exc, "response", None), file_obj={"id": file_id})
-            logger.warning("[Slack] files.info error for file_shared %s: %s", file_id, detail or exc)
+            logger.warning(
+                "[Slack] files.info error for file_shared %s: %s", file_id,
+                inbound_files.error_code(exc) or type(exc).__name__)
             return
         if not info_resp.get("ok"):
-            detail = self._describe_slack_api_error(info_resp, file_obj={"id": file_id})
-            logger.warning(
-                "[Slack] files.info failed for file_shared %s: %s", file_id,
-                detail or info_resp.get("error"))
+            logger.warning("[Slack] files.info failed for file_shared %s: %s", file_id, info_resp.get("error"))
             return
         file_obj = info_resp.get("file") or {}
         if not str(file_obj.get("mimetype", "")).startswith("video/"):
@@ -4364,9 +4266,9 @@ class SlackAdapter(SlackSocketLifecycleMixin, SlackVaultCodeMixin, SlackOwnerDes
     async def _hydrate_thread_context(
         self, *, channel_id: str, event_thread_ts, ts: str, user_id: str, team_id: str,
         is_thread_reply: bool, is_mentioned: bool, is_dm: bool,
-    ) -> tuple[Optional[str], list[str], list[str]]:
-        """``(channel_context, root_media_urls, root_media_types)`` for a thread reply. No session:
-        full thread + root images once, set watermark. Session + @mention: delta past watermark
+    ) -> tuple[Optional[str], inbound_files.ThreadRoot]:
+        """``(channel_context, thread_root)`` for a thread reply. No session:
+        full thread + the root's files once, set watermark. Session + @mention: delta past watermark
         (cache bypassed). Session, first plain reply this process: restart rehydration; later
         replies only advance the watermark. Context goes into the NEW turn only (prompt caching)."""
         # - Active thread + explicit @mention: refresh with only the delta since the last hydrate/refresh
@@ -4376,15 +4278,14 @@ class SlackAdapter(SlackSocketLifecycleMixin, SlackVaultCodeMixin, SlackOwnerDes
         #   command away from character zero, so downstream command routing can misclassify it as
         #   conversational text. ``channel_context`` is prepended only after command dispatch.
         channel_context = None
-        # Thread-root images recovered on the cold-start hydrate: when the bot is mentioned mid-thread for
+        # Thread-root files recovered on the cold-start hydrate: when the bot is mentioned mid-thread for
         # the first time, the thread root is very often the artifact the mention is about ("@bot what's in
-        # this chart?" replying under an image post) — deliver its images with this first turn. One-time by
+        # this chart?" replying under an image post) — deliver its files with this first turn. One-time by
         # construction: the cold-start path is guarded by _has_active_session_for_thread, so subsequent
         # turns in the same session never re-deliver (adapted from #69185).
-        thread_root_media_urls: list[str] = []
-        thread_root_media_types: list[str] = []
+        root = inbound_files.ThreadRoot()
         if not is_thread_reply:
-            return channel_context, thread_root_media_urls, thread_root_media_types
+            return channel_context, root
         has_active_thread_session = self._has_active_session_for_thread(
             channel_id=channel_id, thread_ts=event_thread_ts, user_id=user_id, team_id=team_id,
             chat_type="dm" if is_dm else "group")
@@ -4401,10 +4302,9 @@ class SlackAdapter(SlackSocketLifecycleMixin, SlackVaultCodeMixin, SlackOwnerDes
             channel_id=channel_id, thread_ts=event_thread_ts, user_id=user_id, team_id=team_id)
         if not has_active_thread_session:
             await _fetch()
-            (
-                thread_root_media_urls, thread_root_media_types,
-            ) = await self._collect_thread_root_images(
-                channel_id=channel_id, thread_ts=event_thread_ts, team_id=team_id)
+            root = await inbound_files.thread_root(
+                self, channel_id=channel_id, thread_ts=event_thread_ts, team_id=team_id, requester_id=user_id,
+                chat_type="dm" if is_dm else "group")
         elif is_mentioned:
             await _fetch(after_ts=await self._get_thread_watermark(**watermark_args), force_refresh=True)
         else:
@@ -4418,13 +4318,13 @@ class SlackAdapter(SlackSocketLifecycleMixin, SlackVaultCodeMixin, SlackOwnerDes
                 channel_id, event_thread_ts, user_id, team_id)
             if rehydration_key in self._thread_rehydration_checked:
                 await self._set_thread_watermark(watermark_ts=ts, **watermark_args)
-                return channel_context, thread_root_media_urls, thread_root_media_types
+                return channel_context, root
             watermark_ts = await self._get_thread_watermark(**watermark_args)
             if watermark_ts:
                 await _fetch(after_ts=watermark_ts, force_refresh=True)
         await self._set_thread_watermark(watermark_ts=ts, **watermark_args)
         self._mark_thread_rehydration_checked(channel_id, event_thread_ts, user_id, team_id)
-        return channel_context, thread_root_media_urls, thread_root_media_types
+        return channel_context, root
 
     @staticmethod
     def _media_message_type(media_types: list[str]) -> MessageType:
@@ -4734,20 +4634,17 @@ class SlackAdapter(SlackSocketLifecycleMixin, SlackVaultCodeMixin, SlackOwnerDes
                 text, original_text, command_probe_text, is_command_text, bot_uid, thread_ts,
                 team_id, event, channel_id)
         # Thread history stays out of ``text``: prepending would push a command off char zero.
-        (
-            channel_context, thread_root_media_urls, thread_root_media_types,
-        ) = await self._hydrate_thread_context(
+        channel_context, root = await self._hydrate_thread_context(
             channel_id=channel_id, event_thread_ts=event_thread_ts, ts=ts, user_id=user_id,
             team_id=team_id, is_thread_reply=is_thread_reply, is_mentioned=is_mentioned,
             is_dm=is_dm)
         # Thread-root media is delivered ahead of the trigger message's own files.
-        media_urls, media_types, media_text_inlined, text = await self._collect_inbound_media(
-            event, channel_id, team_id, text, thread_root_media_urls, thread_root_media_types)
+        media = await inbound_files.collect_inbound_media(
+            self, event, channel_id=channel_id, team_id=team_id, text=text, root=root)
         msg_event = await self._build_message_event(
-            event, text=text, original_text=original_text, command_probe_text=command_probe_text,
+            event, media=media, original_text=original_text, command_probe_text=command_probe_text,
             is_command_text=is_command_text, channel_id=channel_id, team_id=team_id, ts=ts,
-            user_id=user_id, thread_ts=thread_ts, is_dm=is_dm, media_urls=media_urls,
-            media_types=media_types, media_text_inlined=media_text_inlined, channel_context=channel_context,
+            user_id=user_id, thread_ts=thread_ts, is_dm=is_dm, channel_context=channel_context,
             admission=admission, reply_expected=self._slack_reply_expected(
                 routing_text, bot_uid, channel_id=channel_id, opens_own_session=thread_ts == ts,
                 channel_thread_followup=is_thread_reply and not is_dm,
@@ -4768,17 +4665,17 @@ class SlackAdapter(SlackSocketLifecycleMixin, SlackVaultCodeMixin, SlackOwnerDes
         await self.handle_message(msg_event)
 
     async def _build_message_event(
-        self, event: dict, *, text: str, original_text: str, command_probe_text: str,
+        self, event: dict, *, media: inbound_files.InboundMedia, original_text: str, command_probe_text: str,
         is_command_text: bool, channel_id: str, team_id: str, ts: str, user_id: str,
-        thread_ts: Optional[str], is_dm: bool, media_urls: list[str], media_types: list[str],
-        media_text_inlined: list[bool], channel_context: Optional[str], admission: Admission,
+        thread_ts: Optional[str], is_dm: bool, channel_context: Optional[str], admission: Admission,
         reply_expected: Optional[bool] = None) -> MessageEvent:
         """Resolve names, title the DM thread, and build the ``MessageEvent``. Commands are restored
         from canonical input: the parser needs the token at char zero and enrichment (blocks,
         unfurls, file text, history) must never mutate arguments."""
+        text, inlined = media.text, media.inlined
         if is_command_text:
-            text = command_probe_text
-        msg_type = MessageType.COMMAND if is_command_text else self._media_message_type(media_types)
+            text, inlined = command_probe_text, [False] * len(inlined)
+        msg_type = MessageType.COMMAND if is_command_text else self._media_message_type(media.types)
         user_name = await self._resolve_user_name(user_id, chat_id=channel_id, team_id=team_id)
         channel_name = await self._resolve_channel_name(channel_id, team_id=team_id)
         if is_dm and thread_ts and msg_type != MessageType.COMMAND:  # titles the AI Agent Messages tab
@@ -4813,9 +4710,11 @@ class SlackAdapter(SlackSocketLifecycleMixin, SlackVaultCodeMixin, SlackOwnerDes
             source=source,
             raw_message=event,
             message_id=ts,
-            media_urls=media_urls,
-            media_types=media_types,
-            media_text_inlined=media_text_inlined,
+            media_urls=media.urls,
+            media_types=media.types,
+            media_text_inlined=inlined,
+            attachment_notices=media.notices,
+            shares_files=media.shares_files,
             reply_to_message_id=thread_ts if thread_ts != ts else None,
             channel_prompt=self._channel_prompt_with_identity(channel_id, team_id),
             channel_context=channel_context,
@@ -4824,154 +4723,6 @@ class SlackAdapter(SlackSocketLifecycleMixin, SlackVaultCodeMixin, SlackOwnerDes
             # thread_ts is the thread root, not an explicit reply (root is in channel_context).
             reply_to_text=None,
             auto_skill=resolve_channel_skills(self.config.extra, channel_id, None))
-
-    def _note_attachment_failure(
-        self, notices: list[str], detail: Optional[str], fallback_msg: str, *fallback_args: Any,
-        exc_info: bool = False) -> None:
-        """Record a user-facing attachment diagnostic, else log the raw failure."""
-        if detail:
-            notices.append(detail)
-            logger.warning("[Slack] %s", detail)
-        else:
-            logger.warning(fallback_msg, *fallback_args, exc_info=exc_info)
-
-    async def _resolve_file_stub(
-        self, f: dict[str, Any], channel_id: str, team_id: str, notices: Optional[list[str]]
-    ) -> Optional[dict[str, Any]]:
-        """Resolve a Slack Connect ``file_access="check_file_info"`` stub (no URL
-        fields) via ``files.info``; None when unresolvable. ``notices=None`` fails silently."""
-        file_id = f.get("id")
-        if not file_id:
-            return None
-        try:
-            info_resp = await self._get_client(channel_id, team_id=team_id).files_info(file=file_id)
-        except Exception as e:
-            if notices is not None:
-                detail = self._describe_slack_api_error(getattr(e, "response", None), file_obj=f)
-                self._note_attachment_failure(
-                    notices, detail, "[Slack] files.info error for %s: %s", file_id, e, exc_info=True
-                )
-            return None
-        if info_resp.get("ok"):
-            return info_resp["file"]
-        if notices is not None:
-            detail = self._describe_slack_api_error(info_resp, file_obj=f)
-            self._note_attachment_failure(
-                notices, detail, "[Slack] files.info failed for %s: %s", file_id,
-                info_resp.get("error"))
-        return None
-
-    @staticmethod
-    def _slack_file_kind(f: dict[str, Any], mimetype: str) -> str:
-        """image / audio / voice clip / video / document, from mimetype (+ voice-clip heuristics)."""
-        for prefix in ("image", "audio"):
-            if mimetype.startswith(prefix + "/"):
-                return prefix
-        if mimetype.startswith("video/"):
-            return "voice clip" if _is_slack_voice_clip(f) else "video"
-        return "document"
-
-    async def _cache_slack_file(
-        self, kind: str, f: dict[str, Any], url: str, mimetype: str, team_id: str
-    ) -> Optional[tuple[str, str, str]]:
-        """Download+cache one inbound file; ``(cached_path, media_type, text_injection)``
-        or None when skipped (oversized/unknown-size document)."""
-        if kind == "image":
-            ext = "." + mimetype.split("/")[-1].split(";")[0]
-            if ext not in {".jpg", ".jpeg", ".png", ".gif", ".webp"}:
-                ext = ".jpg"
-            return await self._download_slack_file(url, ext, team_id=team_id), mimetype, ""
-        if kind in ("audio", "voice clip"):
-            ext = _resolve_slack_audio_ext(f, mimetype)
-            cached = await self._download_slack_file(url, ext, audio=True, team_id=team_id)
-            if kind == "audio":
-                return cached, mimetype, ""
-            # Voice clips are audio-only MP4 Slack may label video/mp4; cache
-            # as audio/* so the gateway routes to STT, not video understanding.
-            logger.debug("[Slack] Cached voice clip (mislabeled %s) as audio: %s", mimetype, cached)
-            return cached, _SLACK_EXT_TO_AUDIO_MIME.get(ext, "audio/mp4"), ""
-        if kind == "video":
-            ext = os.path.splitext(f.get("name", ""))[1].lower()
-            if ext not in SUPPORTED_VIDEO_TYPES:
-                mime_to_ext = {v: k for k, v in SUPPORTED_VIDEO_TYPES.items()}
-                ext = mime_to_ext.get(mimetype.split(";", 1)[0].lower(), ".mp4")
-            raw_bytes = await self._download_slack_file_bytes(url, team_id=team_id)
-            cached_path = await cache_video_from_bytes_async(raw_bytes, ext=ext)
-            logger.debug("[Slack] Cached user video: %s", cached_path)
-            return cached_path, SUPPORTED_VIDEO_TYPES.get(ext, mimetype or "video/mp4"), ""
-        return await self._cache_slack_document(f, url, mimetype, team_id)
-
-    async def _cache_slack_document(
-        self, f: dict[str, Any], url: str, mimetype: str, team_id: str
-    ) -> Optional[tuple[str, str, str]]:
-        """Document branch of :meth:`_cache_slack_file`: any extension is accepted (authorization
-        is the gate); Slack's bot upload cap is 20 MB; small text-like files are injected."""
-        original_filename = f.get("name", "")
-        ext = os.path.splitext(original_filename)[1].lower() if original_filename else ""
-        if not ext and mimetype:
-            mime_to_ext = {v: k for k, v in SUPPORTED_DOCUMENT_TYPES.items()}
-            ext = mime_to_ext.get(mimetype, "")
-        # Any extension accepted (authorization is the gate); Slack bot upload cap is 20 MB.
-        file_size = f.get("size", 0)
-        if not file_size or file_size > 20 * 1024 * 1024:
-            logger.warning("[Slack] Document too large or unknown size: %s", file_size)
-            return None
-        raw_bytes = await self._download_slack_file_bytes(url, team_id=team_id)
-        cached_path = await cache_document_from_bytes_async(
-            raw_bytes, original_filename or f"document{ext or '.bin'}")
-        doc_mime = SUPPORTED_DOCUMENT_TYPES.get(ext, mimetype or "application/octet-stream")
-        logger.debug("[Slack] Cached user document: %s (%s)", cached_path, doc_mime)
-        injection = ""
-        _is_text = ext in _TEXT_INJECT_EXTENSIONS or (mimetype or "").startswith("text/")
-        if _is_text and len(raw_bytes) <= 100 * 1024:
-            try:
-                text_content = raw_bytes.decode("utf-8")
-                display_name = original_filename or f"document{ext or '.txt'}"
-                display_name = re.sub(r"[^\w.\- ]", "_", display_name)
-                injection = f"[Content of {display_name}]:\n{text_content}"
-            except UnicodeDecodeError:
-                pass  # Binary content, skip injection
-        return cached_path, doc_mime, injection
-
-    async def _collect_inbound_media(
-        self, event: dict, channel_id: str, team_id: str, text: str,
-        thread_root_media_urls: list[str], thread_root_media_types: list[str],
-    ) -> tuple[list[str], list[str], list[bool], str]:
-        """Download/cache ``event["files"]`` → ``(media_urls, media_types, media_text_inlined, text)``;
-        root images lead. Small text-like docs are injected into ``text`` (gated on ext/MIME, not blind
-        UTF-8 decode — PDF/zip headers decode) and flagged True in ``media_text_inlined``. Failures are
-        prepended as an attachment notice."""
-        media_urls = list(thread_root_media_urls)
-        media_types = list(thread_root_media_types)
-        media_text_inlined: list[bool] = [False] * len(media_urls)
-        notices: list[str] = []
-        for f in files_with_forwarded(event.get("files"), event.get("attachments")):
-            if f.get("file_access") == "check_file_info":
-                f = await self._resolve_file_stub(f, channel_id, team_id, notices)
-                if f is None:
-                    continue
-            mimetype = f.get("mimetype", "unknown")
-            url = f.get("url_private_download") or f.get("url_private", "")
-            if not url:
-                continue
-            kind = self._slack_file_kind(f, mimetype)
-            try:
-                cached = await self._cache_slack_file(kind, f, url, mimetype, team_id)
-                if cached is None:
-                    continue
-                cached_path, media_type, injection = cached
-                media_urls.append(cached_path)
-                media_types.append(media_type)
-                text, (inlined,) = inline_document_text(text, injection, [bool(injection)])
-                media_text_inlined.append(inlined)
-            except Exception as e:  # pragma: no cover - defensive logging
-                self._note_attachment_failure(
-                    notices, self._describe_slack_download_failure(e, file_obj=f),
-                    f"[Slack] Failed to cache {kind} from %s: %s", url, e, exc_info=True)
-        if notices:
-            notice_block = "[Slack attachment notice]\n" + "\n".join(f"- {n}" for n in notices)
-            text = f"{notice_block}\n\n{text}" if text else notice_block
-        return media_urls, media_types, media_text_inlined, text
 
     # ----- Approval button support (Block Kit) -----
 
@@ -5795,7 +5546,7 @@ class SlackAdapter(SlackSocketLifecycleMixin, SlackVaultCodeMixin, SlackOwnerDes
             if new_urls:
                 extras.append("URLs: " + ", ".join(new_urls))
         # File markers: thread context is text-only, so otherwise "the chart above" refers to
-        # nothing (thread-root images are delivered separately, _collect_thread_root_images).
+        # nothing (thread-root files are delivered separately, inbound_files.thread_root).
         files = msg.get("files") if isinstance(msg.get("files"), list) else []
         markers = [_slack_file_marker(f) for f in files if isinstance(f, dict)]
         if markers:
@@ -6013,47 +5764,6 @@ class SlackAdapter(SlackSocketLifecycleMixin, SlackVaultCodeMixin, SlackOwnerDes
         except Exception as exc:  # pragma: no cover - defensive
             logger.debug("[Slack] Failed to fetch thread parent text: %s", exc)
             return ""
-
-    async def _collect_thread_root_images(
-        self, channel_id: str, thread_ts: str, team_id: str = "") -> tuple[list[str], list[str]]:
-        """Thread-root ``image/*`` files → (paths, mimetypes); cold-start only (once per session),
-        read from the cache filled by :meth:`_fetch_thread_context`. Best-effort: text markers
-        already announce the image, so failures never produce an error turn."""
-        media_urls: list[str] = []
-        media_types: list[str] = []
-        try:
-            cached = self._thread_context_cache.get(
-                self._thread_cache_key(channel_id, thread_ts, team_id))
-            root = self._thread_root_message(cached.messages, thread_ts) if cached else None
-            files = files_with_forwarded(root.get("files"), root.get("attachments")) if root else []
-            if not files:
-                return media_urls, media_types
-            for f in files:
-                if len(media_urls) >= _THREAD_ROOT_IMAGE_MAX:
-                    break
-                if not isinstance(f, dict):
-                    continue
-                # Slack Connect stubs carry no URL fields until files.info (quiet: no notices).
-                if f.get("file_access") == "check_file_info":
-                    f = await self._resolve_file_stub(f, channel_id, team_id, None)
-                    if f is None:
-                        continue
-                mimetype = str(f.get("mimetype") or "")
-                url = f.get("url_private_download") or f.get("url_private", "")
-                if not mimetype.startswith("image/") or not url:
-                    continue
-                try:
-                    cached_path, media_type, _ = await self._cache_slack_file(
-                        "image", f, url, mimetype, team_id)
-                    media_urls.append(cached_path)
-                    media_types.append(media_type)
-                except Exception as exc:
-                    logger.warning(
-                        "[Slack] Failed to cache thread-root image %s: %s",
-                        f.get("id") or f.get("name") or "unknown", exc)
-        except Exception as exc:  # pragma: no cover - defensive
-            logger.debug("[Slack] Thread-root image recovery failed: %s", exc)
-        return media_urls, media_types
 
     def _slash_channel_gated(self, channel_id: str) -> bool:
         """The message path's channel gates (_prefilter_inbound, _channel_gate_allows) for a slash
@@ -6350,7 +6060,7 @@ class SlackAdapter(SlackSocketLifecycleMixin, SlackVaultCodeMixin, SlackOwnerDes
                     response.raise_for_status()
                     ct = response.headers.get("content-type", "")
                     if "text/html" in ct:
-                        raise ValueError(
+                        raise inbound_files.SlackSignInPage(
                             f"Slack returned HTML instead of {html_label} (content-type: {ct}); "
                             "check bot token scopes and file permissions, or a cross-origin "
                             "redirect dropped the token (Enterprise Grid files-origin)")

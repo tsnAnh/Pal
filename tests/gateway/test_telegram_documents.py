@@ -241,7 +241,7 @@ class TestDocumentDownloadBlock:
         msg.reply_text.assert_awaited_once()
         reply = msg.reply_text.await_args.args[0]
         assert "notes.md" in reply
-        assert "RuntimeError" in reply
+        assert "RuntimeError" not in reply
 
         # 2. The agent still gets a turn, but event.text now carries a notice so
         #    it knows an attachment was attempted and failed (not a silent empty turn).

@@ -1287,7 +1287,7 @@ platform:
       affirm_word: "예"
       negate_word: "아니요"
     media:
-      download_failed: "⚠️ {kind}{name}을(를) 다운로드할 수 없었어요 ({error}). 다시 보내 주세요."
+      download_failed: "⚠️ {kind}{name}을(를) 다운로드할 수 없었어요. 다시 보내 주세요."
       named_suffix: " ({name})"
       kind_attachment: "첨부 파일"
       kind_photo: "사진"

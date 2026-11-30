@@ -1346,7 +1346,7 @@ platform:
       affirm_word: "Yes"
       negate_word: "No"
     media:
-      download_failed: "⚠️ Couldn't download your {kind}{name} ({error}). Please try sending it again."
+      download_failed: "⚠️ Couldn't download your {kind}{name}. Please try sending it again."
       named_suffix: " ({name})"
       kind_attachment: "attachment"
       kind_photo: "photo"

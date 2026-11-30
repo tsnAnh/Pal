@@ -1304,7 +1304,7 @@ platform:
       affirm_word: "Igen"
       negate_word: "Nem"
     media:
-      download_failed: "⚠️ Nem sikerült letölteni a következőt: {kind}{name} ({error}). Próbáld meg újra elküldeni."
+      download_failed: "⚠️ Nem sikerült letölteni a következőt: {kind}{name}. Próbáld meg újra elküldeni."
       named_suffix: " ({name})"
       kind_attachment: "melléklet"
       kind_photo: "fotó"

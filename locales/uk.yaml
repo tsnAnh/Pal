@@ -1287,7 +1287,7 @@ platform:
       affirm_word: "Так"
       negate_word: "Ні"
     media:
-      download_failed: "⚠️ Не вдалося завантажити {kind}{name} ({error}). Спробуйте надіслати ще раз."
+      download_failed: "⚠️ Не вдалося завантажити {kind}{name}. Спробуйте надіслати ще раз."
       named_suffix: " ({name})"
       kind_attachment: "вкладення"
       kind_photo: "фото"

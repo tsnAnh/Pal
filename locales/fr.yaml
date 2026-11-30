@@ -1491,7 +1491,7 @@ platform:
       affirm_word: "Oui"
       negate_word: "Non"
     media:
-      download_failed: "⚠️ Impossible de télécharger votre {kind}{name} ({error}). Veuillez réessayer de l'envoyer."
+      download_failed: "⚠️ Impossible de télécharger votre {kind}{name}. Veuillez réessayer de l'envoyer."
       named_suffix: " ({name})"
       kind_attachment: "pièce jointe"
       kind_photo: "photo"
