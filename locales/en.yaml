@@ -1037,6 +1037,12 @@ platform:
     denied: "❌ Denied."
     approval_expired: "⌛ Approval expired — command was not run (already timed out or resolved elsewhere)."
   shared:
+    clarify:
+      answer_title: "Your answer"
+      submit: "Submit"
+      empty_answer: "Type an answer first."
+      skip: "⏭️ Skip"
+      skipped: "⏭️ {user} skipped"
     # browser_vault one-time-code card (Discord, Slack): modal title / input label ≤ 45 chars (Slack modal title ≤ 24), button ≤ 75.
     vault_code:
       title: "🔐 Verification code for {site}"
@@ -1409,6 +1415,7 @@ platform:
       switched_header: "⚙ Model Switched"
     clarify:
       option_n: "Option {n}"
+      select_placeholder: "Choose an option"
       choice_n: "choice {n}"
       other: "✏️ Other…"
       expired: "⏳ This prompt expired — please send a new request. (by {user})"

@@ -239,7 +239,7 @@ def run_tool_round(
     return _verdict("continue")
 
 
-def _split_clarify_details(assistant_message: Any, assistant_msg: dict[str, Any]) -> None:
+def _split_clarify_details(assistant_message: Any, assistant_msg: dict[str, Any], split_item: Any = None) -> None:
     """Two bubbles for every ask: a clarify question that carries content is cut into its short line
     (the card) and the details, which join the row's own text so they persist and reach every client as
     the bot's normal message ahead of the card (``tools/clarify_split.py``)."""
@@ -249,7 +249,7 @@ def _split_clarify_details(assistant_message: Any, assistant_msg: dict[str, Any]
     for call, stored in zip(assistant_message.tool_calls or (), assistant_msg.get("tool_calls") or ()):
         if call.function.name != "clarify":
             continue
-        arguments, detail = split_clarify_arguments(call.function.arguments)
+        arguments, detail = split_clarify_arguments(call.function.arguments, split_item)
         if detail:
             call.function.arguments = arguments
             stored["function"]["arguments"] = arguments
@@ -272,7 +272,7 @@ def stage_tool_call_message(
     from agent.conversation_loop import _STALE_MARKER_RE
 
     assistant_msg = agent._build_assistant_message(assistant_message, finish_reason)
-    _split_clarify_details(assistant_message, assistant_msg)
+    _split_clarify_details(assistant_message, assistant_msg, getattr(agent, "clarify_split_item", None))
 
     turn_content = assistant_message.content or ""
 

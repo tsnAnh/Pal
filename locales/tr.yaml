@@ -990,6 +990,12 @@ platform:
     denied: "❌ Reddedildi."
     approval_expired: "⌛ Onay süresi doldu — komut çalıştırılmadı (zaten zaman aşımına uğradı veya başka bir yerde sonuçlandı)."
   shared:
+    clarify:
+      answer_title: "Yanıtın"
+      submit: "Gönder"
+      empty_answer: "Önce bir yanıt yaz."
+      skip: "⏭️ Atla"
+      skipped: "⏭️ {user} soruyu atladı"
     vault_code:
       title: "🔐 {site} doğrulama kodu"
       body: "{site} tek kullanımlık bir kod istiyor (SMS veya e-posta). Düğmeye bas ve açılan forma yaz: kod doğrudan sayfaya girilir, buraya asla gönderilmez."
@@ -1347,6 +1353,7 @@ platform:
       switched_header: "⚙ Model Değiştirildi"
     clarify:
       option_n: "Seçenek {n}"
+      select_placeholder: "Bir seçenek belirleyin"
       choice_n: "seçim {n}"
       other: "✏️ Diğer…"
       expired: "⏳ Bu istemin süresi doldu — lütfen yeni bir istek gönderin. ({user} tarafından)"

@@ -664,6 +664,11 @@ def _mirror_turn_to_memory(
             )
 
 
+def _open_question_field(agent) -> dict:
+    question = getattr(agent, "_turn_open_question", None)
+    return {"open_question": question} if question else {}
+
+
 def finalize_turn(
     agent, *, final_response, api_call_count, interrupted, failed, messages, conversation_history,
     effective_task_id, turn_id, user_message, original_user_message, _should_review_memory,
@@ -855,6 +860,7 @@ def finalize_turn(
         "model": agent.model,
         # requested_model / served_model: proxy-reported deployment or Hermes' own fallback route.
         **result_model_fields(agent),
+        **_open_question_field(agent),
         "provider": agent.provider,
         "base_url": agent.base_url,
         **{key: getattr(agent, f"session_{key}") for key in _SESSION_TOKEN_KEYS},

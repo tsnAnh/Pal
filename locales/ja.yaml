@@ -990,6 +990,12 @@ platform:
     denied: "❌ 拒否しました。"
     approval_expired: "⌛ 承認の有効期限が切れました — コマンドは実行されませんでした（すでにタイムアウトしたか、別の場所で処理済みです）。"
   shared:
+    clarify:
+      answer_title: "あなたの回答"
+      submit: "送信"
+      empty_answer: "先に回答を入力してください。"
+      skip: "⏭️ スキップ"
+      skipped: "⏭️ {user} がスキップしました"
     vault_code:
       title: "🔐 {site} の確認コード"
       body: "{site} がワンタイムコード（SMS またはメール）を求めています。ボタンを押して、開いたフォームに入力してください。コードはページに直接入力され、ここには投稿されません。"
@@ -1347,6 +1353,7 @@ platform:
       switched_header: "⚙ モデルを切り替えました"
     clarify:
       option_n: "選択肢 {n}"
+      select_placeholder: "オプションを選択"
       choice_n: "選択肢 {n}"
       other: "✏️ その他…"
       expired: "⏳ このプロンプトの有効期限が切れました — 新しいリクエストを送信してください。（{user} による）"

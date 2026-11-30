@@ -57,6 +57,20 @@ def clean_answer(raw, multi: bool):
     return [strip_recommended(item) for item in raw if str(item).strip()]
 
 
+def display_copies(texts: Optional[list[str]]) -> Optional[list[str]]:
+    if not texts:
+        return texts
+    from agent.redact import redact_approval_display
+    out: list[str] = []
+    for text in (redact_approval_display(t, prose=True) for t in texts):
+        label, n = text, 1
+        while label in out:  # choices that redact alike (two `***` secrets) stay distinct, so a pick maps back to its own raw
+            n += 1
+            label = f"{text} ({n})"
+        out.append(label)
+    return out
+
+
 def _default_of(item: dict, index: int) -> tuple:
     raw = item.get("default")
     if raw is None:
@@ -244,27 +258,15 @@ def clarify_tool(questions, callback: Optional[Callable] = None, queue: Optional
     bare = sum(1 for q in normalized if not q["choices_offered"] and not q["default"])
     if bare:
         logger.info("clarify.bare_question count=%d of=%d", bare, len(normalized))
-    from agent.redact import redact_approval_display
     from tools.human_input_hooks import human_input_request
 
-    def prose(texts):
-        if not texts:
-            return texts
-        out: list[str] = []
-        for text in (redact_approval_display(t, prose=True) for t in texts):
-            label, n = text, 1
-            while label in out:  # choices that redact alike (two `***` secrets) stay distinct, so a pick maps back to its own raw
-                n += 1
-                label = f"{text} ({n})"
-            out.append(label)
-        return out
     # Every surface renders the prose display copy of the question and choices; the result echoes the raw text.
     shown = []
     for q in normalized:
-        offered = prose(q["choices_offered"])
-        default = prose([q["default"]])[0] if q["default"] else None
+        offered = display_copies(q["choices_offered"])
+        default = display_copies([q["default"]])[0] if q["default"] else None
         shown.append({**{k: v for k, v in q.items() if k != "send"},
-                      "question": _with_default(prose([q["question"]])[0], default), "default": default,
+                      "question": _with_default(display_copies([q["question"]])[0], default), "default": default,
                       "choices_offered": offered,
                       "choices": display_choices(offered, q["recommend"])})
     # Observers see the questions only; the answers stay in the tool result.
