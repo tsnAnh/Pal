@@ -129,6 +129,7 @@ def a2a_key(author: Optional[dict[str, Any]]) -> Optional[str]:
 
 
 _OWNER_TURN: ContextVar[bool] = ContextVar("hermes_owner_turn", default=False)
+_OWNER_WORDS: ContextVar[Optional[str]] = ContextVar("hermes_owner_words", default=None)
 
 
 def owner_authored(author: Any, *, synthetic: bool, platform: Any, unattended: bool) -> bool:
@@ -139,15 +140,24 @@ def owner_authored(author: Any, *, synthetic: bool, platform: Any, unattended: b
 
 
 @contextmanager
-def owner_turn(author: Any, *, synthetic: bool, platform: Any, unattended: bool) -> Iterator[None]:
-    """Bind, for the tools one turn runs, whether the gateway knows its author was the owner. Unbound reads
-    False, so a tool call outside any turn never holds the owner's authority."""
-    token = _OWNER_TURN.set(owner_authored(author, synthetic=synthetic, platform=platform, unattended=unattended))
+def owner_turn(author: Any, *, synthetic: bool, platform: Any, unattended: bool,
+               words: Optional[str] = None) -> Iterator[None]:
+    """Bind, for the tools one turn runs, whether the gateway knows its author was the owner, and the words
+    the owner typed to open it. Unbound reads False and None, so a tool call outside any turn never holds
+    the owner's authority."""
+    owned = owner_authored(author, synthetic=synthetic, platform=platform, unattended=unattended)
+    token = _OWNER_TURN.set(owned)
+    words_token = _OWNER_WORDS.set(words if owned else None)
     try:
         yield
     finally:
+        _OWNER_WORDS.reset(words_token)
         _OWNER_TURN.reset(token)
 
 
 def is_owner_turn() -> bool:
     return _OWNER_TURN.get()
+
+
+def owner_words() -> Optional[str]:
+    return _OWNER_WORDS.get()

@@ -1819,7 +1819,8 @@ def run_conversation(
     # Images attached natively to this user turn stay visible to vision_analyze for the turn, so
     # it does not embed the same pixels a second time into the same request (#76411).
     with owner_turn(turn_author, synthetic=synthetic_turn or bool(persist_user_display_kind),
-                    platform=getattr(agent, "platform", None), unattended=is_unattended_turn(agent)), \
+                    platform=getattr(agent, "platform", None), unattended=is_unattended_turn(agent),
+                    words=typed_message), \
             native_turn_images(user_message):
         try:
             result = _run_conversation_turn(

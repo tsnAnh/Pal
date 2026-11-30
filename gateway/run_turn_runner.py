@@ -692,6 +692,7 @@ class TurnRunner(GatewayTurnProgressMixin, GatewaySessionAgentMixin):
             # No viewer, or an attached client that cannot answer it: the per-question cards, which wait and push.
             return ask_clarify_batch(self, questions)
         answers: dict[str, Any] = {}
+        answered_by: dict[str, set[str]] = {}
         reply: dict[str, Any] = {"answers": answers, "outcome": "submitted"}
         last = len(questions) - 1
         # The typed-"skip" hint is for messaging adapters, where a chat reply answers the card. A local
@@ -701,7 +702,8 @@ class TurnRunner(GatewayTurnProgressMixin, GatewaySessionAgentMixin):
         for index, entry in enumerate(questions):
             question, choices = card_content(self, entry)
             raw, answered = self._ask_clarify_question(
-                question, choices, bool(entry["multi_select"]), rearm=index == last, skip_hint=hint)
+                question, choices, bool(entry["multi_select"]), rearm=index == last, skip_hint=hint,
+                responders=answered_by.setdefault(entry["qid"], set()))
             if raw == CANCELLED:
                 reply["outcome"] = "cancelled"
                 break
@@ -713,10 +715,12 @@ class TurnRunner(GatewayTurnProgressMixin, GatewaySessionAgentMixin):
                 reply.update(outcome="undelivered" if undelivered else "timed_out", notice=raw)
                 break
             answers[entry["qid"]] = None if raw == SKIPPED else raw
+        if any(answered_by.values()):
+            reply["answered_by"] = answered_by
         return reply
 
     def _ask_clarify_question(self, question, choices, multi_select, rearm: bool = True,
-                              skip_hint: str = "") -> tuple[str, bool]:
+                              skip_hint: str = "", responders: set[str] | None = None) -> tuple[str, bool]:
         """One card: register, send, wait, then retire it (no answer) or re-arm (answer).
         Returns ``(response, answered)``; the caller decides what "no answer" means."""
         from gateway.run_turn_runner_clarify_delivery import (
@@ -775,6 +779,8 @@ class TurnRunner(GatewayTurnProgressMixin, GatewaySessionAgentMixin):
         if self._approval_owner is not None:
             authority, session_id, generation = self._approval_owner
             authority.sessions[session_id].controls.snapshot(session_id, generation)
+        if responders is not None:
+            responders.update(entry.responders)
         # Branch on the explicit flag, never on the text: a real answer can start with '[' (a
         # "[A] staging" label, "[urgent] ..." free text) and must not be mistaken for a sentinel.
         if not answered:

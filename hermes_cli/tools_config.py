@@ -89,6 +89,7 @@ CONFIGURABLE_TOOLSETS = [
     ("slack",           "💬 Slack (this bot's workspace)", "read joined channels and DMs, approved posts"),
     ("clarify",         "❓ Clarifying Questions",      "clarify"),
     ("commitment",      "🤝 Promises",                  "record and track promises that outlive a turn"),
+    ("decisions",       "🧾 Owner Decisions",         "save what the owner decided so no session asks again"),
     ("delegation",      "👥 Task Delegation",           "delegate_task"),
     ("cronjob",         "⏰ Cron Jobs",                 "create/list/update/pause/resume/run, with optional attached skills"),
     ("discord",         "💬 Discord (read/participate)", "fetch messages, search members, create thread"),
@@ -433,7 +434,7 @@ def enabled_mcp_server_names(config: dict) -> set[str]:
 #: toolset on a checklist, an unchecking user's config is byte-identical to one saved before it existed and this
 #: rule would turn the opt-out back on (stuck checkbox). ``check_fn``-gated toolsets cost nothing here; never
 #: probe a remote service from this path — it runs on every CLI start, gateway session and cron tick.
-_RECENTLY_SHIPPED_TOOLSETS: frozenset = frozenset({"commitment"})
+_RECENTLY_SHIPPED_TOOLSETS: frozenset = frozenset({"commitment", "decisions"})
 
 
 def _enable_recently_shipped_toolsets(enabled_toolsets: set[str], config: dict, platform: str) -> None:

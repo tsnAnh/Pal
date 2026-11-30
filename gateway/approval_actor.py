@@ -107,12 +107,15 @@ def slash_confirm_refusal(session_key: str, confirm_id: str, actor_id: Any, *, a
 def clarify_refusal(clarify_id: str, actor_id: Any, *, admin_ids: Any = (),
                     extra: Any = None, admitted: bool = True) -> Optional[str]:
     """:func:`_refusal` as a refusal for the agent's clarify question a tap (choice or "Other") answers."""
-    from tools.clarify_gateway import get_pending
+    from tools.clarify_gateway import get_pending, note_responder
 
     pending = get_pending(clarify_id)
     if pending is None:
         return None
-    return _authority_refusal(getattr(pending, "authority", None), actor_id, admin_ids, extra, (), admitted)
+    refused = _authority_refusal(getattr(pending, "authority", None), actor_id, admin_ids, extra, (), admitted)
+    if refused is None:
+        note_responder(clarify_id, str(actor_id or ""))
+    return refused
 
 
 def refusal_text(requester: str) -> str:

@@ -6,6 +6,7 @@ import json
 import logging
 from typing import Callable, Dict, List, Optional
 
+from tools import owner_decisions
 from tools.clarify_split import OPTION_MAX_CHARS
 
 MAX_CHOICES = 4  # the UI always appends an "Other (type your answer)" row
@@ -236,18 +237,28 @@ def _issue_send_grants(normalized: list[dict], responses: list[dict]) -> None:
             outbound_send_grant.issue(entry["send"]["tool"], entry["send"]["arguments"])
 
 
-def _asked(shown: list[dict], callback: Optional[Callable], queue: Optional[Callable]) -> dict:
+def _asked(shown: list[dict], callback: Optional[Callable], queue: Optional[Callable],
+           unsavable: frozenset[str]) -> dict:
     reply = callback(shown) if callback else {"answers": {}, "outcome": "undelivered", "notice": _NOBODY_TO_ASK}
     if queue is None or reply.get("outcome") != "undelivered":
         return reply
     answers = reply.get("answers") or {}
-    queued = queue([question for question in shown if question["qid"] not in answers])
+    queued = queue([{**question, "savable": False} if question["qid"] in unsavable else question
+                    for question in shown if question["qid"] not in answers])
     return reply if queued is None else {**queued, "answers": answers}
 
 
-def clarify_tool(questions, callback: Optional[Callable] = None, queue: Optional[Callable] = None) -> str:
-    """Ask 1-5 questions in one call. ``callback(questions) -> {"answers", "outcome", "notice"?}``
-    is platform injected (cli.py / gateway / tui_gateway) and receives the normalized list."""
+def _in_question_order(normalized: list[dict], asked: list[dict], responses: list[dict],
+                       decided: dict[str, dict]) -> list[dict]:
+    by_qid = {**decided, **{entry["qid"]: response for entry, response in zip(asked, responses)}}
+    return [by_qid[entry["qid"]] for entry in normalized]
+
+
+def clarify_tool(questions, callback: Optional[Callable] = None, queue: Optional[Callable] = None,
+                 confirm_change: bool = False, call_id: Optional[str] = None) -> str:
+    """Ask 1-5 questions in one call. ``callback(questions) -> {"answers", "outcome", "notice"?, "answered_by"?}``
+    is platform injected (cli.py / gateway / tui_gateway) and receives the normalized list of questions no
+    owner decision already settles."""
     normalized, error = _normalize_questions(questions)
     if error:
         return tool_error(error)
@@ -255,14 +266,19 @@ def clarify_tool(questions, callback: Optional[Callable] = None, queue: Optional
         return tool_error(_UNAVAILABLE)
     if len(normalized) == 1 and _needs_no_form(normalized[0]):
         return json.dumps({"responses": [], "outcome": "not_asked", "notice": ALREADY_ORDERED}, ensure_ascii=False)
-    bare = sum(1 for q in normalized if not q["choices_offered"] and not q["default"])
+    decided = {} if confirm_change else owner_decisions.answers_for(normalized)
+    asked = [q for q in normalized if q["qid"] not in decided]
+    if not asked:
+        return _result(list(decided.values()),
+                       {"outcome": owner_decisions.ANSWERED, "notice": owner_decisions.ALREADY_DECIDED})
+    bare = sum(1 for q in asked if not q["choices_offered"] and not q["default"])
     if bare:
         logger.info("clarify.bare_question count=%d of=%d", bare, len(normalized))
     from tools.human_input_hooks import human_input_request
 
     # Every surface renders the prose display copy of the question and choices; the result echoes the raw text.
     shown = []
-    for q in normalized:
+    for q in asked:
         offered = display_copies(q["choices_offered"])
         default = display_copies([q["default"]])[0] if q["default"] else None
         shown.append({**{k: v for k, v in q.items() if k != "send"},
@@ -272,11 +288,15 @@ def clarify_tool(questions, callback: Optional[Callable] = None, queue: Optional
     # Observers see the questions only; the answers stay in the tool result.
     with human_input_request("clarify", prompt="\n".join(q["question"] for q in shown)) as human:
         try:
-            reply = _asked(shown, callback, queue)
+            reply = _asked(shown, callback, queue, owner_decisions.unsavable(asked))
             human.outcome = str(reply.get("outcome") or "")
-            responses = _responses(normalized, reply, shown)
-            _issue_send_grants(normalized, responses)
-            return _result(responses, reply)
+            responses = _responses(asked, reply, shown)
+            _issue_send_grants(asked, responses)
+            owner_decisions.record_clarify(asked, responses, reply, call_id)
+            if decided:
+                reply = {**reply, "notice": " ".join(
+                    filter(None, (reply.get("notice"), owner_decisions.ALREADY_DECIDED)))}
+            return _result(_in_question_order(normalized, asked, responses, decided), reply)
         except Exception as exc:
             human.outcome = "error"
             return tool_error(f"Failed to get user input: {exc}")
@@ -317,7 +337,9 @@ CLARIFY_SCHEMA = {
         "(user_response is null unless answered); outcome is submitted, "
         "cancelled, timed_out, undelivered or queued (the owner answers later, "
         "in a new message: do not ask again), with a notice saying why "
-        "when the wait ended without a submit. Prefer deciding "
+        "when the wait ended without a submit. A question your owner "
+        "already decided is not shown: it comes back answered_from_decisions "
+        "with the decision. Prefer deciding "
         "low-stakes questions yourself; don't use this for dangerous-command "
         "confirmation (the terminal tool handles that)."
     ),
@@ -359,6 +381,11 @@ CLARIFY_SCHEMA = {
                     "required": ["question"],
                 },
             },
+            "confirm_change": {
+                "type": "boolean",
+                "description": ("true only when your owner is changing a decision they already gave: ask "
+                                "even though a saved decision settles the question."),
+            },
         },
         "required": ["questions"],
     },
@@ -371,7 +398,8 @@ registry.register(
     name="clarify",
     toolset="clarify",
     schema=CLARIFY_SCHEMA,
-    handler=lambda args, **kw: clarify_tool(args.get("questions"), callback=kw.get("callback")),
+    handler=lambda args, **kw: clarify_tool(args.get("questions"), callback=kw.get("callback"),
+                                            confirm_change=args.get("confirm_change") is True),
     check_fn=check_clarify_requirements,
     emoji="❓",
     self_checked_args=("questions",),

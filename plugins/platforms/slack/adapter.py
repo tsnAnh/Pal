@@ -4718,6 +4718,7 @@ class SlackAdapter(
             reply_to_message_id=thread_ts if thread_ts != ts else None,
             channel_prompt=self._channel_prompt_with_identity(channel_id, team_id),
             channel_context=channel_context,
+            typed_text=None if is_command_text else original_text,
             **audience_fields,
             reply_expected=reply_expected,
             # thread_ts is the thread root, not an explicit reply (root is in channel_context).

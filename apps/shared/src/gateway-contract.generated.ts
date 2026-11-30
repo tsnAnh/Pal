@@ -2206,6 +2206,31 @@ export interface ConnectorPolicySetResult {
   revision: string
   effective: ConnectorPolicyEffectiveUnrestricted | ConnectorPolicyEffectiveDenyAll | ConnectorPolicyEffectiveAllow | ConnectorPolicyEffectiveDeny
 }
+export interface DecisionsListParams {
+  profile?: string | null
+}
+export interface DecisionsListResult {
+  decisions: OwnerDecision[]
+}
+export interface OwnerDecision {
+  id: string
+  text: string
+  topic: string
+  scope: DecisionScope
+  source: string
+  said_at: number
+  supersedes?: string | null
+  status: DecisionStatus
+}
+export type DecisionScope = 'bot' | 'project' | 'global'
+export type DecisionStatus = 'active' | 'superseded'
+export interface DecisionsRevokeParams {
+  profile?: string | null
+  id: string
+}
+export interface DecisionsRevokeResult {
+  ok: boolean
+}
 export interface DiagRecentParams {
   minutes?: number
   limit?: number
@@ -8907,6 +8932,10 @@ export interface RpcMethods {
   'connectors.tools': { params: ConnectorToolsParams; result: ConnectorToolsResult }
   /** List/add/remove/pause/resume/run cron jobs, read run history, preview a schedule and manage a routine's webhook trigger in the (optionally profile-scoped) cron store. */
   'cron.manage': { params: CronManageParams; result: CronManageResult }
+  /** The owner decisions this profile's bot saved, newest first, superseded ones included. */
+  'decisions.list': { params: DecisionsListParams; result: DecisionsListResult }
+  /** Delete one saved decision, so the bot asks again. No verb creates or edits a decision. */
+  'decisions.revoke': { params: DecisionsRevokeParams; result: DecisionsRevokeResult }
   /** Block/unblock NEW spawns globally (active children keep running); returns the new state. */
   'delegation.pause': { params: DelegationPauseParams; result: DelegationPauseResult }
   /** Running subagent tree plus the spawn pause flag and limits. */
@@ -9586,6 +9615,8 @@ export const RPC_METHODS = [
   'connectors.setup.progress.set',
   'connectors.tools',
   'cron.manage',
+  'decisions.list',
+  'decisions.revoke',
   'delegation.pause',
   'delegation.status',
   'diag.recent',
@@ -10002,6 +10033,10 @@ export interface CanonicalRpcMethods {
   'cron.status': { params: CronAdmissionParams; result: CronStatusResult }
   /** Admit one cron firing into the owning profile's durable FIFO. */
   'cron.submit': { params: CronRunParams; result: CronSubmitResult }
+  /** The owner decisions this profile's bot saved, newest first, superseded ones included. */
+  'decisions.list': { params: DecisionsListParams; result: DecisionsListResult }
+  /** Delete one saved decision, so the bot asks again. No verb creates or edits a decision. */
+  'decisions.revoke': { params: DecisionsRevokeParams; result: DecisionsRevokeResult }
   /** Answer a device.tool.request from the connection that received it: ok true carries result (an object shaped for the action), ok false carries error. recorded is false for an unknown, expired, already answered or foreign request. */
   'device.tool.respond': { params: DeviceToolRespondParams; result: DeviceToolRespondResult }
   /** The device connectors of one declared device (default: the calling connection's own, set by client.hello). state is the user's choice and defaults to ask; os_permission is what the phone last reported. */
@@ -10279,6 +10314,8 @@ export const CANONICAL_RPC_METHODS = [
   'cron.recover',
   'cron.status',
   'cron.submit',
+  'decisions.list',
+  'decisions.revoke',
   'device.tool.respond',
   'device_connectors.list',
   'device_connectors.set',
