@@ -22,6 +22,7 @@ from pathlib import Path
 from agent.i18n import t
 from gateway.audience.model import Audience
 from gateway.config import Platform
+from gateway.display_config import busy_ack_enabled
 from gateway.inbound_reply_context import reply_pointer
 from gateway.platforms.base import EphemeralReply
 from gateway.platforms.event import MessageEvent, MessageType, clean_attachment_filename
@@ -853,7 +854,7 @@ class GatewayInboundMixin(
     ) -> Optional[str]:
         """Fast-path while this session's agent is running: interrupt by default (minimal latency);
         busy_input_mode queue/steer, subagent and compression protection demote to queue."""
-        from gateway.run import _AGENT_PENDING_SENTINEL
+        from gateway.run import _AGENT_PENDING_SENTINEL, _load_gateway_config
         if getattr(event, "internal", False) and not event.get_command():
             # Main's rule (run_busy's busy handler, which the shared runtime's busy dispatch skips):
             # an internal synthetic event never interrupts or steers the running turn.
@@ -881,14 +882,12 @@ class GatewayInboundMixin(
             self._hm_merge_pending_for_source(source, _quick_key, event, merge_text=True)  # picked up after start
             return pending_setup_busy_notice(self, _quick_key, source)
         if self._draining:
-            queue_during_drain = self._queue_during_drain_enabled(effective_busy_input_mode)
-            if queue_during_drain:
-                self._queue_or_replace_pending_event(_quick_key, event)
-            return (
-                t("gateway.busy.drain_queued", action=self._status_action_gerund())
-                if queue_during_drain
-                else t("gateway.busy.drain_rejected", action=self._status_action_gerund())
-            )
+            if not self._queue_during_drain_enabled(effective_busy_input_mode):
+                return t("gateway.busy.drain_rejected", action=self._status_action_gerund())
+            self._queue_or_replace_pending_event(_quick_key, event)
+            if not busy_ack_enabled(_load_gateway_config(), source.platform):
+                return None
+            return t("gateway.busy.drain_queued", action=self._status_action_gerund())
         if effective_busy_input_mode == "queue":
             logger.debug("PRIORITY queue follow-up for session %s", _quick_key)
             self._queue_or_replace_pending_event(_quick_key, event)

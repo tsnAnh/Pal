@@ -12,7 +12,10 @@ from gateway.session import SessionSource, SessionStore
 def _runner(tmp_path, monkeypatch, extra):
     monkeypatch.setattr("gateway.run._hermes_home", tmp_path)
     monkeypatch.delenv("WHATSAPP_HOME_CHANNEL", raising=False)
-    (tmp_path / "config.yaml").write_text("model: test\n", encoding="utf-8")
+    (tmp_path / "config.yaml").write_text(
+        "model: test\ndisplay:\n  platforms:\n    whatsapp:\n      long_running_notifications: true\n",
+        encoding="utf-8",
+    )
     runner = GatewayRunner.__new__(GatewayRunner)
     runner.config = GatewayConfig(platforms={Platform.WHATSAPP: PlatformConfig(enabled=True, extra=extra)})
     runner.session_store = SessionStore(sessions_dir=tmp_path / "sessions", config=runner.config)

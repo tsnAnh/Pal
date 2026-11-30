@@ -20,6 +20,7 @@ from agent.i18n import DEFAULT_LANGUAGE, t
 from agent.session_activity import format_iteration_progress
 from gateway.audience.model import Audience
 from gateway.config import Platform
+from gateway.display_config import busy_ack_enabled, is_external_chat
 from gateway.platforms.base import EphemeralReply
 from gateway.platforms.event import MessageEvent, MessageType
 from gateway.session import SessionSource
@@ -639,11 +640,14 @@ class GatewayBusySessionMixin:
 
     async def _send_busy_drain_notice(self, event: MessageEvent, session_key: str, effective_mode: str) -> None:
         """Busy path while the gateway is restarting/stopping: queue (if allowed) and tell the user."""
+        from gateway.run import _load_gateway_config
         adapter = self._delivery_adapter_for(event.source)
         if not adapter:
             return
         if self._queue_during_drain_enabled(effective_mode):
             self._queue_or_replace_pending_event(session_key, event)
+            if not busy_ack_enabled(_load_gateway_config(), event.source.platform):
+                return
             message = t("gateway.busy.drain_queued", action=self._status_action_gerund())
         else:
             message = t("gateway.busy.drain_rejected", action=self._status_action_gerund())
@@ -853,7 +857,7 @@ class GatewayBusySessionMixin:
         # One-time onboarding hint about the queue/interrupt knob (flag persisted to config.yaml).
         try:
             from agent.onboarding import (BUSY_INPUT_FLAG, busy_input_hint_gateway, is_seen, mark_seen)
-            if not is_seen(_load_gateway_config(), BUSY_INPUT_FLAG):
+            if not is_external_chat(event.source.platform) and not is_seen(_load_gateway_config(), BUSY_INPUT_FLAG):
                 _hint_mode = (
                     "steer" if is_steer_mode
                     else "queue" if is_queue_mode
@@ -953,7 +957,7 @@ class GatewayBusySessionMixin:
     async def _busy_interrupt_and_ack(self, event, session_key, adapter, _busy_state, running_agent, _steer) -> None:
         """Interrupt-mode abort (voice transcribed) and the busy ack, after the steer/redirect resolution.
         Shared by the in-process busy handler and the session authority's busy preempt."""
-        from gateway.run import _AGENT_PENDING_SENTINEL
+        from gateway.run import _AGENT_PENDING_SENTINEL, _load_gateway_config
         effective_mode, redirected = _steer.effective_mode, _steer.redirected
         is_queue_mode = effective_mode == "queue"
         is_steer_mode = effective_mode == "steer"
@@ -966,7 +970,7 @@ class GatewayBusySessionMixin:
 
         # Disabled ack: still process input. Checked before debounce so an undelivered ack never
         # stamps the "last ack" timestamp.
-        if os.environ.get("HERMES_GATEWAY_BUSY_ACK_ENABLED", "true").lower() != "true":
+        if not busy_ack_enabled(_load_gateway_config(), event.source.platform):
             logger.debug("Busy ack suppressed for session %s", session_key)
             return  # input still processed, just no ack sent
 

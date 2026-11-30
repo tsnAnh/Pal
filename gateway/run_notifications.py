@@ -21,6 +21,8 @@ from agent.i18n import t
 from agent.retry_utils import jittered_backoff
 from gateway.chat_bot_identity import installed_bot_name
 from gateway.config import Platform, _BUILTIN_PLATFORM_VALUES
+from gateway.display_config import status_notices_enabled
+from gateway.restart_notice import restart_notice_enabled
 from gateway.platforms.base import BasePlatformAdapter, _mark_notify_metadata
 from gateway.platforms.event import MessageEvent, MessageType
 from gateway.session import SessionEntry, SessionSource, SessionStore
@@ -45,6 +47,15 @@ def _served_notice_target_key(profile: Optional[str], platform_value: str, chat_
     """
     return _notice_target_key(
         platform_value if profile is None else f"{profile}:{platform_value}", chat_id, thread_id)
+
+
+def _busy_turn_receipt_due(platform_name: str, notify_mode: str, exit_code: Optional[int]) -> bool:
+    from gateway.run import _load_gateway_config
+
+    failed = exit_code not in {0, None}
+    if notify_mode == "concise" and not failed:
+        return status_notices_enabled(_load_gateway_config(), platform_name)
+    return notify_mode in {"concise", "all", "result"} or (notify_mode == "error" and failed)
 
 
 def _startup_online_message(profile: Optional[str]) -> str:
@@ -517,13 +528,13 @@ class GatewayNotificationsMixin(GatewayUpdateNotificationsMixin, GatewayNotifica
             try:
                 data = json.loads(path.read_text(encoding="utf-8-sig"))
                 delivered = {tuple(target) for target in data.get("delivered_targets", [])}
-                # Owed targets come from config, not live transports: a removed home or an opt-out
-                # (gateway_restart_notification=false) must not keep the marker alive forever.
+                # Owed targets come from config, not live transports: a removed home or one with pings off
+                # (gateway_restart_notification) must not keep the marker alive forever.
                 owed = {
                     _served_notice_target_key(
                         profile, platform.value, cfg.home_channel.chat_id, cfg.home_channel.thread_id)
                     for profile, platform, cfg in self._served_home_channel_configs()
-                    if cfg.home_channel and cfg.home_channel.chat_id and cfg.gateway_restart_notification
+                    if cfg.home_channel and cfg.home_channel.chat_id and restart_notice_enabled(platform, cfg)
                 }
                 delivered |= await self._send_home_channel_startup_notifications(skip_targets=delivered)
                 if owed <= delivered:
@@ -555,9 +566,9 @@ class GatewayNotificationsMixin(GatewayUpdateNotificationsMixin, GatewayNotifica
             if _served_notice_target_key(profile, platform.value, home.chat_id, home.thread_id) in skipped
         }
         for profile, platform, platform_cfg, home, transport in targets:
-            if not platform_cfg.gateway_restart_notification:
+            if not restart_notice_enabled(platform, platform_cfg):
                 logger.info(
-                    "Home-channel startup notification suppressed: %s has gateway_restart_notification=false",
+                    "Home-channel startup notification suppressed: restart pings are off for %s",
                     platform.value,
                 )
                 continue
@@ -1926,9 +1937,7 @@ class GatewayNotificationsMixin(GatewayUpdateNotificationsMixin, GatewayNotifica
                         # receipt. While the launching turn is still running the injection only queues a
                         # follow-up, and the chat would stay mute for as long as that turn lasts
                         # (#112033): send the concise receipt now.
-                        if turn_busy and (notify_mode in {"concise", "all", "result"} or (
-                            notify_mode == "error" and session.exit_code not in {0, None}
-                        )):
+                        if turn_busy and _busy_turn_receipt_due(platform_name, notify_mode, session.exit_code):
                             message_text = self._format_process_final_message(session_id, session, "concise")
                             await self._send_watcher_message(platform_name, chat_id, thread_id, message_text, watcher)
                         break

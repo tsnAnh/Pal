@@ -23,6 +23,7 @@ from typing import Any, Callable, Dict, Optional
 
 from agent.i18n import t
 from gateway.config import Platform
+from gateway.restart_notice import restart_notice_enabled
 from gateway.restart import (
     DEFAULT_GATEWAY_CRON_DRAIN_TIMEOUT, GATEWAY_SERVICE_RESTART_EXIT_CODE,
     effective_stop_drain_timeout, effective_stop_watchdog_delay, resolve_cron_drain_budget
@@ -906,21 +907,13 @@ class GatewayShutdownMixin(GatewaySessionEndMixin, GatewayHomeShutdownNoticeMixi
                 marked.append(_sk)
         return marked
 
-    def _restart_notification_allowed(self, platform: Platform) -> bool:
-        """False when the platform config sets ``gateway_restart_notification=false``."""
-        platform_cfg = self.config.platforms.get(platform)
-        return platform_cfg is None or bool(platform_cfg.gateway_restart_notification)
-
-    def _notice_allowed(self, platform: Platform, what: str, platform_cfg=None) -> bool:
-        """``_restart_notification_allowed`` with the INFO suppression line for shutdown notices.
+    def _notice_allowed(self, platform: Platform, what: str, platform_cfg=None, *, requested: bool = False) -> bool:
+        """``restart_notice_enabled`` with the INFO suppression line for shutdown notices.
         ``platform_cfg`` is a SERVED profile's own platform entry; ``self.config`` is the launch profile's."""
-        allowed = (self._restart_notification_allowed(platform) if platform_cfg is None
-                   else bool(platform_cfg.gateway_restart_notification))
-        if allowed:
+        cfg = self.config.platforms.get(platform) if platform_cfg is None else platform_cfg
+        if restart_notice_enabled(platform, cfg, requested=requested):
             return True
-        logger.info(
-            "Shutdown notification suppressed for %s: %s has gateway_restart_notification=false", what, platform.value,
-        )
+        logger.info("Shutdown notification suppressed for %s: restart pings are off for %s", what, platform.value)
         return False
 
     async def _notify_interrupted_cron_jobs(self, job_ids) -> int:
@@ -968,7 +961,8 @@ class GatewayShutdownMixin(GatewaySessionEndMixin, GatewayHomeShutdownNoticeMixi
                 except Exception:
                     continue
                 adapter = self.adapters.get(platform)
-                if adapter is None or not self._restart_notification_allowed(platform):
+                if adapter is None or not restart_notice_enabled(
+                        platform, self.config.platforms.get(platform), requested=True):
                     continue
                 chat_id = str(target.get("chat_id"))
                 thread_id = target.get("thread_id")
@@ -1088,7 +1082,7 @@ class GatewayShutdownMixin(GatewaySessionEndMixin, GatewayHomeShutdownNoticeMixi
                     adapter = self._authorization_adapter(platform, profile)
                 if not adapter:
                     continue
-                if not self._notice_allowed(platform, "active session"):
+                if not self._notice_allowed(platform, "active session", requested=restart_key == dedup_key):
                     continue
                 reply_to_message_id = getattr(source, "message_id", None)
                 if reply_to_message_id is None and restart_key == dedup_key:

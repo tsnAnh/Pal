@@ -25,6 +25,7 @@ from typing import Optional
 
 from agent.i18n import t
 from gateway.config import Platform
+from gateway.restart_notice import restart_notice_enabled
 from gateway.run_shutdown import _send_error, _send_failed
 
 logger = logging.getLogger("gateway.run")
@@ -104,7 +105,7 @@ class GatewayRestartNoticeMixin:
             return None, False
         platform = Platform(platform_str)
         platform_cfg = self.config.platforms.get(platform)
-        if platform_cfg is not None and not platform_cfg.gateway_restart_notification:
+        if not restart_notice_enabled(platform, platform_cfg, requested=True):
             logger.info("Restart notification suppressed: %s has gateway_restart_notification=false", platform_str)
             return None, False
         # Relay-aware transport over the REQUESTER'S profile adapter map; ``self.adapters`` is the

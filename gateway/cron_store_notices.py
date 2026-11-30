@@ -14,6 +14,7 @@ import logging
 from pathlib import Path
 
 from agent.i18n import t
+from gateway.display_config import status_notices_enabled
 
 logger = logging.getLogger(__name__)
 
@@ -90,7 +91,7 @@ def _log_notice_failure(done, event: str, store: str) -> None:
 async def send_cron_store_notice(runner, event: str, record) -> None:
     """Post one ``unwritable``/``recovered`` notice to the home channels of the store's profile."""
     from gateway.run import _async_profile_runtime_scope
-    from gateway.warning_notifications import present_notification
+    from gateway.warning_notifications import effective_user_config, present_notification
     from cron.store_health import store_key
     from hermes_constants import get_routing_process_hermes_home
 
@@ -106,6 +107,8 @@ async def send_cron_store_notice(runner, event: str, record) -> None:
         # The opt-out is the owning profile's; the launch profile needs no extra scope.
         scope = _async_profile_runtime_scope(Path(served_home)) if served_home else contextlib.nullcontext()
         async with scope:
+            if event == "recovered" and not status_notices_enabled(effective_user_config(), platform):
+                continue
             message = t(key, **fields)  # inside the owning profile's scope: its display.language
             await present_notification(
                 lambda: runner._send_home_channel_message(

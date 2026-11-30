@@ -54,6 +54,7 @@ def test_title_cased_served_profile_still_resolves(homes):
 @pytest.mark.asyncio
 async def test_shutdown_notice_skips_only_the_unserved_profile_chat(homes):
     runner, adapter = make_restart_runner()
+    runner.config.platforms[Platform.TELEGRAM].gateway_restart_notification = True
     runner.config.multiplex_profiles = True
     runner._primary_profile_name = "default"
     ghost = make_restart_source(chat_id="ghost-chat")

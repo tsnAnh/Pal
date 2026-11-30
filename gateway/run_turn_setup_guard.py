@@ -17,6 +17,7 @@ from contextlib import asynccontextmanager
 from typing import Any, Optional
 
 from agent.i18n import t
+from gateway.display_config import busy_ack_enabled
 
 logger = logging.getLogger("gateway.run")
 
@@ -174,12 +175,11 @@ def pending_setup_busy_notice(runner, session_key: str, source) -> Optional[str]
     path and the durable FIFO's admission alike). Fresh setup stays silent (the historical
     race-avoidance); past ``session_stall_timeout`` (0 disables) the user gets the same class of
     notice as a stalled running turn, debounced to one per 30 s. Never to a known bot peer."""
-    import os
     import time
     from gateway.bot_peer_notices import automatic_notices_allowed
-    from gateway.run import _AGENT_PENDING_SENTINEL, _float_env
-    if (os.environ.get("HERMES_GATEWAY_BUSY_ACK_ENABLED", "true").lower() != "true"
-            or not automatic_notices_allowed(source)):
+    from gateway.run import _AGENT_PENDING_SENTINEL, _float_env, _load_gateway_config
+    if (not automatic_notices_allowed(source)
+            or not busy_ack_enabled(_load_gateway_config(), source.platform)):
         return None
     timeout = _float_env("HERMES_SESSION_STALL_TIMEOUT", 300)
     state = runner._peek_session_state(session_key)

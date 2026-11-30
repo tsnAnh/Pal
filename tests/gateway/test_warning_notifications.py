@@ -55,6 +55,7 @@ def test_warning_opt_out_preserves_other_delivery(tmp_path, monkeypatch, platfor
 
     (tmp_path / "config.yaml").write_text(configured)
     monkeypatch.setattr(run, "_hermes_home", tmp_path)
+    monkeypatch.setattr("gateway.run_turn_progress.status_notices_enabled", lambda *_: True)
     config = _load_gateway_config()
     if "platforms: {slack" in configured and platform != Platform.SLACK:
         enabled = False

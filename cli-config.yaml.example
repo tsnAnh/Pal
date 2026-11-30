@@ -1979,7 +1979,8 @@ display:
   # Tool progress display level (CLI, gateway, and the TUI/Desktop tool feed)
   #   off:     Silent — no tool activity shown, just the final response
   #   new:     Show a tool indicator only when the tool changes (skip repeats)
-  #   all:     Show every tool call with a short preview (default)
+  #   all:     Show every tool call with a short preview (default; external chat
+  #            platforms default to off)
   #   verbose: Full args, results, and debug logs (same as /verbose)
   #   log:     Silent in chat; append every tool call to ~/.hermes/logs/tool_calls.log (gateway only)
   # Toggle at runtime with /verbose in the CLI
@@ -1994,14 +1995,12 @@ display:
   # built-in default. To change one platform, set it under
   # display.platforms.<platform> instead.
   #
-  # Per-platform defaults can be quieter than the CLI. Telegram
-  # tunes for mobile: tool_progress and busy_ack_detail default off (no
-  # per-tool breadcrumb stream, no "iteration 21/60" debug detail in busy
-  # acks or heartbeats), but interim_assistant_messages and
-  # long_running_notifications STAY ON so the user has real signal between
-  # turn start and final answer (mid-turn assistant commentary + a single
-  # edit-in-place "⏳ Working — N min" heartbeat). Override under
-  # display.platforms.telegram.
+  # External chat platforms (Telegram, Slack, Discord, plugin platforms and the
+  # relay) are quiet by default: tool_progress, long_running_notifications,
+  # busy acknowledgments (busy_ack_enabled, busy_steer_ack_enabled) and
+  # busy_ack_detail default off, so the chat gets replies, errors to act on,
+  # prompts and command answers. interim_assistant_messages keeps its platform
+  # default. Override under display.platforms.<platform>.
 
   # Auto-cleanup of temporary progress bubbles after the final response lands.
   # On platforms that support message deletion (currently Telegram), this
@@ -2046,15 +2045,16 @@ display:
   # notifications even if agent.gateway_notify_interval is non-zero. The
   # heartbeat edits a single message in place (where the adapter supports
   # editing) instead of posting a new bubble each interval.
-  # Default: true, including Telegram (silent agents are worse than a single
-  # edit-in-place heartbeat); false on Slack and on platforms that cannot edit.
+  # Default: false on external chat platforms and on platforms that cannot edit;
+  # true on local surfaces and the API server. Turning it on for a chat platform
+  # also restores that chat's status notices.
   # long_running_notifications: true
 
   # Include detailed iteration/tool/status context in busy acknowledgments
   # and long-running heartbeats. When true, busy acks show "iteration 21/60,
   # terminal, 10 min" and the heartbeat shows "⏳ Working — 12 min,
-  # iteration 21/60, terminal". When false (Telegram, Slack and no-edit
-  # platform default), both stay terse: "Interrupting current task" and
+  # iteration 21/60, terminal". When false (external chat and no-edit platform
+  # default), both stay terse: "Interrupting current task" and
   # "⏳ Working — 12 min, terminal".
   # busy_ack_detail: true
 

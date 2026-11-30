@@ -16,6 +16,7 @@ from agent.i18n import t
 from agent.interrupt_compat import _accepts_keyword
 from agent.replay_cleanup import strip_stale_dangerous_confirmations
 from gateway.config import Platform
+from gateway.display_config import is_external_chat, status_notices_enabled
 from gateway.media_repair import repair_explicit_computer_use_media_paths
 from gateway.platforms.base import BasePlatformAdapter
 from gateway.platforms.helpers import typing_metadata_for_turn
@@ -266,7 +267,8 @@ class GatewayTurnProgressMixin:
         status = kwargs.get("status")
         try:
             from tools.delegate_tool import SUBAGENT_FAILURE_STATUSES, format_subagent_failure_line
-            if status in SUBAGENT_FAILURE_STATUSES and ctx._run_still_current():
+            if status in SUBAGENT_FAILURE_STATUSES and ctx._run_still_current() and (
+                    local_viewer_turn(self) or status_notices_enabled(ctx.user_config, ctx.source.platform)):
                 line = format_subagent_failure_line(
                     kwargs.get("goal"), status, error=kwargs.get("summary") or preview,
                     duration_seconds=kwargs.get("duration_seconds"), failure_reason=kwargs.get("failure_reason"),
@@ -299,6 +301,8 @@ class GatewayTurnProgressMixin:
         streaming every tool (progress_mode == "all"), append a one-time /verbose hint."""
         from gateway.run import _hermes_home, _load_gateway_config
         ctx = self._ctx
+        if is_external_chat(ctx.source.platform):
+            return
         try:
             if (kwargs.get("duration") or 0) >= ctx._LONG_TOOL_THRESHOLD_S and ctx.progress_mode == "all":
                 from agent.onboarding import TOOL_PROGRESS_FLAG, is_seen, mark_seen, tool_progress_hint_gateway
@@ -1187,7 +1191,9 @@ class GatewayTurnProgressMixin:
             logger.debug("Failed to attach session title callback", exc_info=True)
 
     def _status_callback_sync(self, event_type: str, message: str) -> None:
-        from gateway.run import _prepare_gateway_status_message, _redact_gateway_user_facing_secrets, _send_or_update_status_coro
+        from gateway.run import (
+            _COMPRESSION_PROGRESS_STATUS_RE, _gateway_compression_progress_notices_enabled,
+            _prepare_gateway_status_message, _redact_gateway_user_facing_secrets, _send_or_update_status_coro)
         from gateway.run_status_filter import status_chat_type
         from gateway.warning_notifications import is_warning_status, render_notification
         ctx = self._ctx
@@ -1200,7 +1206,11 @@ class GatewayTurnProgressMixin:
             logger.debug("status_callback suppressed for bot-authored message: %s", event_type)
             return
         prepared = _prepare_gateway_status_message(ctx.source.platform, event_type, message, status_chat_type(ctx.source))
-        if prepared is None:
+        if prepared is None or not (
+            event_type == "warn" or local_viewer_turn(self)
+            or status_notices_enabled(ctx.user_config, ctx.source.platform)
+            or (_gateway_compression_progress_notices_enabled() and _COMPRESSION_PROGRESS_STATUS_RE.search(prepared))
+        ):
             logger.debug(
                 "status_callback suppressed for %s/%s: %s",
                 ctx.source.platform.value if ctx.source.platform else "unknown", event_type,

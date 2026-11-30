@@ -218,7 +218,7 @@ class GatewayInboundTranscriptionMixin:
         # Echo each successful transcript back immediately when configured so users can verify STT
         # quality in real time. On transcription failure do NOT send a hardcoded notice: that
         # bypassed the LLM and produced two replies; enrichment leaves one neutral marker instead.
-        if _successful_transcripts and self._should_echo_stt_transcripts():
+        if _successful_transcripts and self._should_echo_stt_transcripts(source.platform):
             _echo_adapter = self._delivery_adapter_for(source)
             if _echo_adapter:
                 _echo_meta = self._thread_metadata_for_source(source, self._reply_anchor_for_event(event))
@@ -284,7 +284,7 @@ class GatewayInboundTranscriptionMixin:
         set — identical transcripts are distinct deliveries): ``merge_pending_message_event`` can
         append a second voice note and invalidate the cache; the re-run returns earlier transcripts
         as a prefix, so only the unsent tail is echoed."""
-        if not transcripts or not self._should_echo_stt_transcripts() or adapter is None:
+        if not transcripts or not self._should_echo_stt_transcripts(source.platform) or adapter is None:
             return
         already_echoed = int(getattr(event, "_gateway_pending_stt_echoed", 0) or 0)
         tail = transcripts[already_echoed:]

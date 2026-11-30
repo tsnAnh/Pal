@@ -20,6 +20,7 @@ from typing import Dict, List, Optional
 
 from agent.i18n import t
 from gateway.config import Platform
+from gateway.display_config import is_external_chat
 from gateway.platforms.base import build_auto_tts_output_path
 from gateway.platforms.event import MessageEvent, MessageType
 from gateway.session import SessionSource
@@ -402,7 +403,8 @@ class GatewayVoiceMixin:
             return
         # Echo the transcript into the text channel (after auth, with mention sanitization).
         with suppress(Exception):
-            channel = adapter._client.get_channel(text_ch_id)
+            echo = self._should_echo_stt_transcripts(source.platform)
+            channel = adapter._client.get_channel(text_ch_id) if echo else None
             if channel:
                 safe_text = transcript[:2000].replace("@everyone", "@\u200beveryone")
                 safe_text = safe_text.replace("@here", "@\u200bhere")
@@ -475,8 +477,9 @@ class GatewayVoiceMixin:
         # connected) — unless streaming consumed the text (already_sent): then the runner must.
         return not (is_voice_input and not already_sent)
 
-    def _should_echo_stt_transcripts(self) -> bool:
-        return bool(getattr(self.config, "stt_echo_transcripts", True))
+    def _should_echo_stt_transcripts(self, platform: Platform) -> bool:
+        explicit = getattr(self.config, "stt_echo_transcripts", None)
+        return not is_external_chat(platform) if explicit is None else bool(explicit)
 
     async def _send_voice_reply(self, event: MessageEvent, text: str) -> None:
         """Generate TTS audio and send as a voice message before the text reply. The TTS tool

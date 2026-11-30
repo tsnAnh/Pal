@@ -25,6 +25,7 @@ def runner(tmp_path, monkeypatch):
     runner, adapter = make_restart_runner()
     runner.config.platforms[Platform.TELEGRAM].home_channel = HomeChannel(
         platform=Platform.TELEGRAM, chat_id=HOME_CHAT, name="Family")
+    runner.config.platforms[Platform.TELEGRAM].gateway_restart_notification = True
     runner._home_shutdown_notice = None
     runner._planned_takeover_shutdown = False
     return runner, adapter

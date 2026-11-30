@@ -33,7 +33,7 @@ def _bool_token(value: Any) -> Optional[bool]:
     return True if token in _TRUTHY_STRINGS else False if token in _FALSY_STRINGS else None
 
 
-def _coerce_bool(value: Any, default: bool = True) -> bool:
+def _coerce_bool(value: Any, default: Optional[bool] = True) -> Optional[bool]:
     """Coerce bool-ish config values, preserving a caller-provided default."""
     if value is None:
         return default
@@ -435,7 +435,7 @@ class PlatformConfig:
     api_key: Optional[str] = None  # API key if different from token
     home_channel: Optional[HomeChannel] = None
     reply_to_mode: str = "first"  # "off" never threads, "first" only the first chunk, "all" every chunk
-    gateway_restart_notification: bool = True  # "♻️ Gateway online/restarted" pings; noise on end-user platforms
+    gateway_restart_notification: Optional[bool] = None  # "♻️ Gateway online/restarted" pings; noise on end-user platforms
     typing_indicator: bool = True  # drives _keep_typing; False where unwanted (Slack setStatus blocks compose)
     # Working-state text for text-rendering indicators (Slack status, Google Chat marker); None = platform default.
     typing_status_text: Optional[str] = None
@@ -451,8 +451,9 @@ class PlatformConfig:
     def to_dict(self) -> dict[str, Any]:
         result = {
             "enabled": self.enabled, "extra": self.extra, "reply_to_mode": self.reply_to_mode,
-            "gateway_restart_notification": self.gateway_restart_notification,
             "typing_indicator": self.typing_indicator,
+            **({"gateway_restart_notification": self.gateway_restart_notification}
+               if self.gateway_restart_notification is not None else {}),
             **({"typing_status_text": self.typing_status_text} if self.typing_status_text is not None else {}),
             **{k: v for k in ("token", "api_key") if (v := getattr(self, k))},
         }
@@ -496,7 +497,7 @@ class PlatformConfig:
             api_key=data.get("api_key"),
             home_channel=HomeChannel.from_dict(home) if isinstance(home, dict) else None,
             reply_to_mode=_reply_to_mode_choice(data.get("reply_to_mode")),
-            gateway_restart_notification=_coerce_bool(toplevel_or_extra("gateway_restart_notification"), True),
+            gateway_restart_notification=_coerce_bool(toplevel_or_extra("gateway_restart_notification"), None),
             typing_indicator=_coerce_bool(toplevel_or_extra("typing_indicator"), True),
             typing_status_text=toplevel_or_extra("typing_status_text"),  # string passthrough, no coercion
             channel_overrides=channel_overrides,
@@ -633,7 +634,7 @@ class GatewayConfig:
     # channels; a substrate guard that survives prompt drift.
     filter_silence_narration: bool = True
     stt_enabled: bool = True  # Auto-transcribe inbound voice messages
-    stt_echo_transcripts: bool = True  # Echo raw STT transcripts back to the user
+    stt_echo_transcripts: Optional[bool] = None  # Echo raw STT transcripts back to the user
     group_sessions_per_user: bool = True  # Isolate group sessions per participant when user IDs exist
     thread_sessions_per_user: bool = False  # False = threads shared across participants
     max_concurrent_sessions: Optional[int] = None  # Positive int caps simultaneous active sessions
@@ -812,7 +813,7 @@ class GatewayConfig:
             sessions_dir=Path(data["sessions_dir"]) if "sessions_dir" in data else get_hermes_home() / "sessions",
             **{name: _coerce_bool(data.get(name), default) for name, default in _TOPLEVEL_BOOL_DEFAULTS.items()},
             stt_enabled=_coerce_bool(stt_setting("stt_enabled", "enabled"), True),
-            stt_echo_transcripts=_coerce_bool(stt_setting("stt_echo_transcripts", "echo_transcripts"), True),
+            stt_echo_transcripts=_coerce_bool(stt_setting("stt_echo_transcripts", "echo_transcripts"), None),
             multiplex_profiles=None if multiplex_profiles is None else _coerce_bool(multiplex_profiles, True),
             room_link_url=room_link_url if isinstance(room_link_url, str) else None,
             systemd_watchdog_seconds=systemd_watchdog_seconds,

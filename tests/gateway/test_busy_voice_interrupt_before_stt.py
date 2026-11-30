@@ -57,7 +57,7 @@ async def test_busy_voice_note_interrupts_before_its_transcription_finishes(rout
     key = runner._session_key_for_source(source)
     adapter, agent = _Adapter(), _Agent()
     monkeypatch.setattr(runner, "_delivery_adapter_for", lambda _source: adapter)
-    monkeypatch.setattr(runner, "_should_echo_stt_transcripts", lambda: False)
+    monkeypatch.setattr(runner, "_should_echo_stt_transcripts", lambda platform: False)
     runner._session_state(key).turn.agent = agent
     voice = tmp_path / "note.ogg"
     voice.write_bytes(b"OggS")

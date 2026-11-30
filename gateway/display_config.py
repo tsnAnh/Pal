@@ -2,7 +2,8 @@
 
 Resolution order, first non-None wins: ``display.platforms.<platform>.<key>`` →
 ``display.<key>`` → ``_PLATFORM_DEFAULTS[platform][key]`` (a plugin platform: its registered
-``display_tier`` + ``display_overrides``) → ``_GLOBAL_DEFAULTS[key]``.
+``display_tier`` + ``display_overrides``), with ``_EXTERNAL_CHAT_DEFAULTS`` on top for an
+external chat platform → ``_GLOBAL_DEFAULTS[key]``.
 Exception: ``display.streaming`` is CLI-only; gateway streaming follows the top-level
 ``streaming`` config unless a per-platform override sets it. Legacy
 ``display.tool_progress_overrides`` is still read as a ``tool_progress`` fallback.
@@ -11,6 +12,7 @@ Exception: ``display.streaming`` is CLI-only; gateway streaming follows the top-
 from __future__ import annotations
 
 import logging
+import os
 from typing import Any
 
 logger = logging.getLogger(__name__)
@@ -29,6 +31,7 @@ _GLOBAL_DEFAULTS: dict[str, Any] = {
     "suppress_warning_notifications": False,
     "long_running_notifications": True,
     "busy_ack_detail": True,
+    "busy_ack_enabled": True,
     "busy_steer_ack_enabled": True,  # busy_input_mode=steer echo; the text still lands in the run
     # Delete tool-progress / "⏳ Working" bubbles after a SUCCESSFUL final response where deletion is
     # supported (Telegram); failed runs keep them as breadcrumbs.
@@ -61,6 +64,51 @@ _PLATFORM_DEFAULTS: dict[str, dict[str, Any]] = {
 
 _TIERS = {"high": _TIER_HIGH, "medium": _TIER_MEDIUM, "low": _TIER_LOW, "minimal": _TIER_MINIMAL}
 
+_EXTERNAL_CHAT_DEFAULTS: dict[str, Any] = {
+    "tool_progress": "off", "long_running_notifications": False, "busy_ack_detail": False,
+    "busy_ack_enabled": False, "busy_steer_ack_enabled": False,
+}
+_LOCAL_AND_PROGRAMMATIC_PLATFORMS = frozenset({"local", "api_server", "webhook", "msgraph_webhook"})
+
+
+def is_external_chat(platform: Any) -> bool:
+    """Display keys that name no ``Platform`` (``cli``, ``tui``, ``desktop``) are local surfaces."""
+    from gateway.config import Platform
+
+    try:
+        value = Platform(getattr(platform, "value", platform)).value
+    except ValueError:
+        return False
+    return value not in _LOCAL_AND_PROGRAMMATIC_PLATFORMS
+
+
+def _config_key(platform: Any) -> str:
+    value = str(getattr(platform, "value", platform))
+    return LOCAL_DISPLAY_KEY if value == "local" else value
+
+
+def status_notices_enabled(user_config: dict, platform: Any) -> bool:
+    return not is_external_chat(platform) or bool(
+        resolve_display_setting(user_config, _config_key(platform), "long_running_notifications"))
+
+
+def busy_ack_enabled(user_config: dict, platform: Any) -> bool:
+    """The platform's own key outranks the env var because the gateway bridges the global key into
+    it: otherwise a global value would silently beat a per-platform one."""
+    key = _config_key(platform)
+    platform_value = _platform_display_value(user_config, key, "busy_ack_enabled")
+    if platform_value is not None:
+        return _norm_bool(platform_value)
+    env = os.environ.get("HERMES_GATEWAY_BUSY_ACK_ENABLED")
+    if env is not None:
+        return env.lower() == "true"
+    return bool(resolve_display_setting(user_config, key, "busy_ack_enabled"))
+
+
+def _effective_defaults(platform_key: str) -> dict[str, Any]:
+    defaults = _platform_defaults(platform_key)
+    return {**defaults, **_EXTERNAL_CHAT_DEFAULTS} if is_external_chat(platform_key) else defaults
+
 
 def _platform_defaults(platform_key: str) -> dict[str, Any]:
     """Built-in defaults for *platform_key*: the table above, else the ``display_tier`` a plugin
@@ -92,7 +140,7 @@ def resolve_display_setting(user_config: dict, platform_key: str, setting: str, 
         if value is not None:
             return value
         _warn_unsupported_value(platform_key, setting, configured)
-    val = _platform_defaults(platform_key).get(setting)
+    val = _effective_defaults(platform_key).get(setting)
     if val is None:
         val = _GLOBAL_DEFAULTS.get(setting)
     return fallback if val is None else val
@@ -108,10 +156,9 @@ def _configured_display_values(user_config: dict, platform_key: str, setting: st
     if not isinstance(display_cfg, dict):
         return []
     values: list[Any] = []
-    platforms = display_cfg.get("platforms")
-    plat_overrides = platforms.get(platform_key) if isinstance(platforms, dict) else None
-    if isinstance(plat_overrides, dict) and plat_overrides.get(setting) is not None:
-        values.append(plat_overrides[setting])
+    platform_value = _platform_display_value(user_config, platform_key, setting)
+    if platform_value is not None:
+        values.append(platform_value)
     if setting == "tool_progress":
         legacy = display_cfg.get("tool_progress_overrides")
         if isinstance(legacy, dict) and legacy.get(platform_key) is not None:
@@ -119,6 +166,13 @@ def _configured_display_values(user_config: dict, platform_key: str, setting: st
     if setting != "streaming" and display_cfg.get(setting) is not None:  # display.streaming is CLI-only
         values.append(display_cfg[setting])
     return values
+
+
+def _platform_display_value(user_config: dict, platform_key: str, setting: str) -> Any:
+    display_cfg = user_config.get("display")
+    platforms = display_cfg.get("platforms") if isinstance(display_cfg, dict) else None
+    plat_overrides = platforms.get(platform_key) if isinstance(platforms, dict) else None
+    return plat_overrides.get(setting) if isinstance(plat_overrides, dict) else None
 
 
 def resolve_tool_progress(user_config: dict, platform_key: str, env_mode: str | None = None) -> tuple[str, bool]:
@@ -207,6 +261,7 @@ _NORMALISERS: dict[str, Any] = {
     "suppress_warning_notifications": _norm_suppress_warning_notifications,
     "long_running_notifications": _norm_long_running,
     "busy_ack_detail": _norm_bool,
+    "busy_ack_enabled": _norm_bool,
     "busy_steer_ack_enabled": _norm_bool,
     "thinking_progress": _norm_bool,
     "cleanup_progress": _norm_cleanup_progress,

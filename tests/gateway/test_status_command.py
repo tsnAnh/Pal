@@ -445,9 +445,12 @@ async def test_tasks_alias_routes_to_agents_command(monkeypatch):
 
 
 @pytest.mark.asyncio
-async def test_first_run_slack_home_channel_onboarding_uses_parent_command(monkeypatch):
+async def test_first_run_slack_home_channel_onboarding_uses_parent_command(monkeypatch, tmp_path):
     import gateway.run as gateway_run
 
+    (tmp_path / "config.yaml").write_text(
+        "display:\n  platforms:\n    slack:\n      long_running_notifications: true\n", encoding="utf-8")
+    monkeypatch.setattr(gateway_run, "_hermes_home", tmp_path)
     session_entry = SessionEntry(
         session_key=build_session_key(_make_source(Platform.SLACK)),
         session_id="sess-1",

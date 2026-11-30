@@ -32,6 +32,7 @@ MODES = (None, False, True)
 async def test_shutdown_notice_to_active_chats_and_home_channel_honors_policy(tmp_path, monkeypatch, setting):
     _configure(tmp_path, monkeypatch, setting)
     runner, adapter = make_restart_runner()
+    runner.config.platforms[Platform.TELEGRAM].gateway_restart_notification = True
     source = make_restart_source(thread_id="42")
     session_key = build_session_key(source)
     runner._running_agents = {session_key: MagicMock()}

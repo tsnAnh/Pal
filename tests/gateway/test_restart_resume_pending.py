@@ -983,6 +983,7 @@ async def test_warmup_disabled_by_nonpositive_timeout(monkeypatch):
 @pytest.mark.asyncio
 async def test_restart_notifies_home_channel_even_without_active_sessions():
     runner, adapter = make_restart_runner()
+    runner.config.platforms[Platform.TELEGRAM].gateway_restart_notification = True
     runner._restart_requested = True
     runner.config.platforms[Platform.TELEGRAM].home_channel = HomeChannel(
         platform=Platform.TELEGRAM,
@@ -999,6 +1000,7 @@ async def test_restart_notifies_home_channel_even_without_active_sessions():
 @pytest.mark.asyncio
 async def test_restart_home_channel_notification_not_deduped_across_threads():
     runner, adapter = make_restart_runner()
+    runner.config.platforms[Platform.TELEGRAM].gateway_restart_notification = True
     runner._restart_requested = True
     session_key = "agent:main:telegram:group:999"
     runner.session_store._entries[session_key] = MagicMock(

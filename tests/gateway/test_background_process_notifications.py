@@ -177,6 +177,11 @@ async def test_agent_notify_receipt_only_while_launching_turn_is_busy(
     monkeypatch.setattr(asyncio, "sleep", _instant_sleep)
 
     runner = _build_runner(monkeypatch, tmp_path, "concise")
+    (tmp_path / "config.yaml").write_text(
+        "display:\n  background_process_notifications: concise\n"
+        "  platforms:\n    telegram:\n      long_running_notifications: true\n",
+        encoding="utf-8",
+    )
     runner._enqueue_process_completion_notification = AsyncMock(return_value=True)
     adapter = runner.adapters[Platform.TELEGRAM]
     watcher = {**_watcher_dict(), "session_key": "agent:main:telegram:dm:123", "notify_on_complete": True}

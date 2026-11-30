@@ -9,6 +9,7 @@ import pytest
 
 import gateway.run as gateway_run
 from agent.i18n import t
+from gateway.config import PlatformConfig
 from gateway.platforms.event import MessageEvent, MessageType
 from gateway.restart import (
     DEFAULT_GATEWAY_SIGNAL_INTERRUPT_GRACE_TIMEOUT,
@@ -512,6 +513,8 @@ async def test_shutdown_notification_uses_persisted_origin_for_colon_ids():
         )
     }
     runner.adapters = {gateway_run.Platform.MATRIX: adapter}
+    runner.config.platforms[gateway_run.Platform.MATRIX] = PlatformConfig(
+        enabled=True, gateway_restart_notification=True)
 
     await runner._notify_active_sessions_of_shutdown()
 
@@ -532,6 +535,7 @@ async def test_drain_suppress_skips_home_channel_keeps_session_ping(tmp_path, mo
     monkeypatch.setenv("HERMES_HOME", str(tmp_path))
 
     runner, adapter = make_restart_runner()
+    runner.config.platforms[Platform.TELEGRAM].gateway_restart_notification = True
     # A home channel distinct from the active session's chat.
     runner.config.platforms[Platform.TELEGRAM].home_channel = HomeChannel(
         platform=Platform.TELEGRAM,

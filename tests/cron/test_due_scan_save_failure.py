@@ -387,6 +387,8 @@ def test_unwritable_store_is_shown_in_cron_status_and_announced_once(cron_store,
     profile = cron_store / "profile"  # its cron/ is a symlink to the store on another disk
     profile.mkdir()
     (profile / "cron").symlink_to(cron_dir, target_is_directory=True)
+    (profile / "config.yaml").write_text(
+        "display:\n  platforms:\n    telegram:\n      long_running_notifications: true\n", encoding="utf-8")
     runner = SimpleNamespace(_send_home_channel_message=send, _served_profile_homes={"p": profile},
                              _served_home_channel_transports=lambda: iter([("p", "telegram", None, home, object())]))
     monkeypatch.setattr("hermes_constants.get_routing_process_hermes_home", lambda: cron_store / "launch")
