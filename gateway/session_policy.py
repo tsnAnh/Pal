@@ -666,6 +666,7 @@ def _resolve_toolsets(params, config, source, safe_mode, coding_posture=False, b
     """Validate explicit toolsets and return the session's enabled toolset set. Without a pick, a
     *coding_posture* session runs ``focus_toolsets`` instead of the profile default while the profile
     stays on ``focus``; the gateway decides it, never the client."""
+    from gateway.audience.approved import without_bot_cli_pin
     from hermes_cli.tools_config import _get_platform_tools, enabled_mcp_server_names
     from hermes_cli.toolset_validation import saved_toolset_resolver
     from toolsets import validate_toolset
@@ -698,7 +699,7 @@ def _resolve_toolsets(params, config, source, safe_mode, coding_posture=False, b
     tools_config = config
     if explicit is None and (source == 'ios' or (bot and source == 'cli')):
         # Pins the retired Bot Tools picker stored in `platform_toolsets.cli` stay on disk but no longer narrow a bot.
-        tools_config = {**config, 'platform_toolsets': {k: v for k, v in (config.get('platform_toolsets') or {}).items() if k != 'cli'}}
+        tools_config = without_bot_cli_pin(config)
     enabled = set(posture) if posture is not None else _get_platform_tools(tools_config, 'acp' if source == 'acp' else 'cli')
     if explicit is not None:
         from toolsets import TOOLSETS, resolve_toolset

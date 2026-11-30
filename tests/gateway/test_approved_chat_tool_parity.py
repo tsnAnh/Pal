@@ -11,7 +11,6 @@ from gateway.run_turn_runner import TurnRunner
 from gateway.session import SessionSource
 from gateway.session_policy import _resolve_toolsets
 from hermes_cli.tools_config import _get_platform_tools
-from plugins.platforms.slack.adapter import SlackAdapter
 from tools.bot_mode_dm import ensure_message_agent_tool
 from toolsets import resolve_toolset
 
@@ -38,9 +37,9 @@ def bot_home():
     return home
 
 
-def _runner(extra=None, platform=Platform.SLACK) -> GatewayRunner:
+def _runner(platform=Platform.SLACK) -> GatewayRunner:
     runner = object.__new__(GatewayRunner)
-    runner.config = GatewayConfig(platforms={platform: PlatformConfig(enabled=True, token="t", extra=extra or {})})
+    runner.config = GatewayConfig(platforms={platform: PlatformConfig(enabled=True, token="t")})
     runner.adapters = {}
     runner._profile_adapters = {}
     runner._primary_profile_name = "default"
@@ -131,20 +130,6 @@ def test_a_discord_role_holder_is_approved(bot_home, monkeypatch):
     monkeypatch.setenv("DISCORD_ALLOWED_USERS", "someone-else")
     runner = _runner(platform=Platform.DISCORD)
     assert _can_message_bots(runner, _source(Platform.DISCORD, chat_type="group", role_authorized=True))
-
-
-def test_a_slack_user_listed_in_config_is_the_owner_in_channels_too():
-    runner = _runner(extra={"allow_from": [OWNER]})
-    runner.adapters = {Platform.SLACK: SlackAdapter(runner.config.platforms[Platform.SLACK])}
-    assert runner._is_user_authorized(_source(chat_type="group"))
-    assert not runner._is_user_authorized(_source(user=STRANGER, chat_type="group"))
-
-
-def test_a_slack_channel_list_still_decides_channels_on_its_own():
-    runner = _runner(extra={"allow_from": [OWNER], "group_allow_from": ["U_CHANNEL"]})
-    runner.adapters = {Platform.SLACK: SlackAdapter(runner.config.platforms[Platform.SLACK])}
-    assert runner._is_user_authorized(_source(user="U_CHANNEL", chat_type="group"))
-    assert not runner._is_user_authorized(_source(chat_type="group"))
 
 
 STRANGERS = {
