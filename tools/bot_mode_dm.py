@@ -18,6 +18,7 @@ local → ``hermes -p <name> chat --in ~ -c "Bot Chat" --create-if-missing -Q
 from __future__ import annotations
 
 import contextlib
+import functools
 import hashlib
 import json
 import logging
@@ -309,11 +310,6 @@ def message_agent_tool(target: str = "", message: str = "", task_id: Optional[st
     if len(body) > MESSAGE_MAX_CHARS:
         return _err(f"message too long ({len(body)} chars > {MESSAGE_MAX_CHARS}). "
                     "Send the essentials; share large content as a file path instead.")
-    from tools.bot_dm_language import screen_send
-
-    if (not_english := screen_send(body, home=home, sender=me, target=str(target or ""))):
-        return _err(not_english)
-
     from tools.bot_mode_dm_coordination import split_targets
 
     targets = split_targets(target, sender)
@@ -332,10 +328,15 @@ def message_agent_tool(target: str = "", message: str = "", task_id: Optional[st
 
     # The runtime's chain rules run before any transport (hop cap, repeated ask, reply to a bot: #137027).
     from tools.bot_dm_wire import BOT_REPLY_RULE
+    from tools.bot_dm_language import note_translation, to_english
 
-    return send_gated(targets, reply, body,
-                      lambda wants: signature + (f"{body}\n\n{BOT_REPLY_RULE}" if wants else f"{NO_REPLY_MARKER} {body}"),
-                      sender)
+    translate = functools.cache(functools.partial(
+        to_english, body, kind="send", home=home, sender=me, recipient=str(target or ""), limit=MESSAGE_MAX_CHARS))
+    ack = send_gated(targets, reply, body,
+                     lambda wants: signature + (f"{translate().text}\n\n{BOT_REPLY_RULE}" if wants
+                                                else f"{NO_REPLY_MARKER} {translate().text}"),
+                     sender)
+    return note_translation(ack, translate()) if translate.cache_info().currsize else ack
 
 
 def _dispatch(raw_target: str, content: str, sender: Sender, *, wake: Any) -> str:

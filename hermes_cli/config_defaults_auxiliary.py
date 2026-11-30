@@ -12,3 +12,7 @@ def _aux(timeout, *, reasoning_effort=True, **extra):
         d["reasoning_effort"] = ""
     d.update(extra)
     return d
+
+
+def _chat_aux():
+    return {"group_router": _aux(20), "bot_dm_translate": {**_aux(20), "reasoning_effort": "none"}}

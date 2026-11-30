@@ -181,8 +181,12 @@ async def await_peer_receipt(authority, record, timeout, *, should_stop=None):
     the owner admits ONE retry, whose id is the only future that fires again; the original's interim
     ``failed`` (retry still eligible) reads as pending, never as the answer."""
     from gateway.session_bot import peer_wait_admission
+    from gateway.session_bot_outcome import pending_publication
+    from tools.bot_live_delivery import read_delivery_result
     if record['status'] not in _PENDING:
         return record
+    saved = await asyncio.to_thread(read_delivery_result, record['profile_home'], record['delivery_id'])
+    author = (saved or record).get('author')  # ``deliver``'s answer omits it; the bot reply rules need it
     loop = asyncio.get_running_loop()
     deadline = None if timeout is None else loop.time() + timeout
     while True:
@@ -190,15 +194,16 @@ async def await_peer_receipt(authority, record, timeout, *, should_stop=None):
         # Register the waiter BEFORE re-reading: a settle between the two either shows in the read
         # or resolves this future; a settle before both would otherwise leave a future nobody pops.
         waiter = None if live is None or interim else authority.waiters.setdefault(live, loop.create_future())
-        current = _receipt(authority, record)
-        if live is None and current['status'] in _PENDING:
+        current = _receipt(authority, record, author)
+        translating = pending_publication(authority, record['delivery_id'])
+        if live is None and translating is None and current['status'] in _PENDING:
             continue  # The derived retry committed while the receipt was being read.
         if live == record['admission_id'] and not interim and current['status'] == 'failed' \
                 and not current.get('retry_admission_id'):
             continue  # The original settled failed after the live read: re-derive (its retry may be owed).
         if interim:
             current['status'] = 'claimed'  # the retry is being admitted
-        if live is None or current['status'] not in _PENDING:
+        if current['status'] not in _PENDING or (live is None and translating is None):
             await _owner_published(authority, record, deadline)
             return current
         if should_stop is not None and should_stop():
@@ -207,6 +212,7 @@ async def await_peer_receipt(authority, record, timeout, *, should_stop=None):
         if remaining is not None and remaining <= 0:
             return current
         tick = 0.05 if interim else (0.5 if should_stop is not None else remaining)
+        waiter = translating or waiter  # a translating reply settled already: its admission future is spent
         if waiter is None:
             await asyncio.sleep(tick if remaining is None else min(tick, remaining))
         else:
@@ -217,12 +223,19 @@ async def _owner_published(authority, record, deadline):
     """Answer only once the owner's reply watcher published the outcome this waiter read from the
     FIFO: its receipt write runs off-loop, and a re-read of the delivery must not say ``queued``
     after the sender already holds the reply."""
+    from gateway.session_bot_outcome import pending_publication
     watcher = getattr(authority, '_bot_reply_watchers', {}).get(record['delivery_id'])
-    if watcher is not None and not watcher[1].done():
-        remaining = None if deadline is None else max(0.0, deadline - asyncio.get_running_loop().time())
-        await asyncio.wait([watcher[1]], timeout=remaining)
+    if watcher is not None:
+        await _wait_until_deadline(watcher[1], deadline)
+    if (publication := pending_publication(authority, record['delivery_id'])) is not None:
+        await _wait_until_deadline(publication, deadline)
 
 
-def _receipt(authority, record):
+async def _wait_until_deadline(task, deadline):
+    remaining = None if deadline is None else max(0.0, deadline - asyncio.get_running_loop().time())
+    await asyncio.wait([task], timeout=remaining)
+
+
+def _receipt(authority, record, author):
     from gateway.session_bot import _result
-    return {**record, **_result(authority, record)}
+    return {**record, **_result(authority, {**record, 'author': author})}
