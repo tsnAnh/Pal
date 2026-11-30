@@ -1293,7 +1293,7 @@ platform:
       affirm_word: "Sí"
       negate_word: "No"
     media:
-      download_failed: "⚠️ No se pudo descargar tu {kind}{name} ({error}). Intenta enviarlo de nuevo."
+      download_failed: "⚠️ No se pudo descargar tu {kind}{name}. Intenta enviarlo de nuevo."
       named_suffix: " ({name})"
       kind_attachment: "archivo adjunto"
       kind_photo: "foto"

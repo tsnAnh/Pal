@@ -138,16 +138,16 @@ def message_agent_tool_schema() -> dict:
 
 
 def _may_send(agent: Any) -> bool:
-    from tools.bot_mode_dm_coordination import scheduled_run
+    from tools.bot_mode_dm_coordination import approved_chat, scheduled_run
     from tools.bot_mode_probe import BOT_CHAT_TITLE
 
-    return scheduled_run(agent) is not None or _session_title(agent) == BOT_CHAT_TITLE
+    return scheduled_run(agent) is not None or approved_chat(agent) or _session_title(agent) == BOT_CHAT_TITLE
 
 
 def message_agent_authorized(agent: Any) -> bool:
-    """The ``message_agent`` gate: a protocol-enabled agent that is a Bot Chat or a scheduled
-    job run on a managed Bot-Mode install. Session-stable, so it is prompt-cache safe to
-    re-evaluate on every tool-snapshot rebuild. Never raises."""
+    """The ``message_agent`` gate: a protocol-enabled agent that is a Bot Chat, an approved user's
+    chat turn or a scheduled job run on a managed Bot-Mode install. Stable for the cached agent, so
+    it is prompt-cache safe to re-evaluate on every tool-snapshot rebuild. Never raises."""
     try:
         if not getattr(agent, "_bot_mode_protocol", True):
             return False
@@ -284,8 +284,8 @@ def message_agent_tool(target: str = "", message: str = "", task_id: Optional[st
         )
 
         if not _may_send(agent):
-            return _err("message_agent is only available in a Bot Mode 'Bot Chat' session or a bot's "
-                        "scheduled job run. This session is neither; do not retry.")
+            return _err("message_agent is only available in a Bot Mode 'Bot Chat' session, an approved user's "
+                        "chat or a bot's scheduled job run. This session is none of these; do not retry.")
         if not is_bot_mode_managed(home):
             return _err("This install is not Bot-Mode-managed (no bot roster); "
                         "message_agent is unavailable. Do not retry.")

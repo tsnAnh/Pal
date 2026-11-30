@@ -1293,7 +1293,7 @@ platform:
       affirm_word: "Tá"
       negate_word: "Níl"
     media:
-      download_failed: "⚠️ Níorbh fhéidir do {kind}{name} a íoslódáil ({error}). Bain triail as é a sheoladh arís le do thoil."
+      download_failed: "⚠️ Níorbh fhéidir do {kind}{name} a íoslódáil. Bain triail as é a sheoladh arís le do thoil."
       named_suffix: " ({name})"
       kind_attachment: "ceangaltán"
       kind_photo: "grianghraf"

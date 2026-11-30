@@ -329,6 +329,9 @@ class GatewaySecondaryReconnectMixin:
             error_message=adapter.DEGRADED_STATUS_MESSAGE if degraded else None,
             needs_attention=False, retrying_since=None,
         )
+        publish_notice = getattr(adapter, "publish_connected_notice", None)
+        if publish_notice and not degraded:
+            publish_notice()
 
     async def _run_secondary_profile_reconnect(
         self, profile_name: str, platform: Platform, predecessor=None

@@ -1293,7 +1293,7 @@ platform:
       affirm_word: "是"
       negate_word: "否"
     media:
-      download_failed: "⚠️ 無法下載你的{kind}{name}（{error}）。請再傳送一次。"
+      download_failed: "⚠️ 無法下載你的{kind}{name}。請再傳送一次。"
       named_suffix: " ({name})"
       kind_attachment: "附件"
       kind_photo: "照片"

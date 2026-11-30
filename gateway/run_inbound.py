@@ -16,12 +16,14 @@ import json
 import os
 import re
 import time
+from collections.abc import Container, Iterator
 from contextlib import suppress
 from pathlib import Path
 
 from agent.i18n import t
 from gateway.audience.model import Audience
 from gateway.config import Platform
+from gateway.inbound_documents import SharedDocument, preview_documents
 from gateway.inbound_reply_context import reply_pointer
 from gateway.platforms.base import EphemeralReply
 from gateway.platforms.event import MessageEvent, MessageType, clean_attachment_filename
@@ -407,6 +409,9 @@ class GatewayInboundMixin(
 
         if _clarify_has_audio and not _raw_clarify_reply:
             return _retain("voice transcription produced no usable text")
+        if event.shares_files and not _raw_clarify_reply.startswith("/"):
+            await self._supersede_pending_clarify(event, _pending_clarify, source, _quick_key)
+            return None
         # Slash commands: the user wanted a command, not to answer the clarify. Leave it pending so
         # they can retry; on timeout the agent unblocks with an empty response.
         if not _raw_clarify_reply or _raw_clarify_reply.startswith("/"):
@@ -445,16 +450,20 @@ class GatewayInboundMixin(
             return _retain("invalid selection attempt")
         if _text_outcome == _clarify_mod.TEXT_REJECTED_PROSE:
             # Native-choice prompts reject unmatched prose so it continues through normal busy
-            # routing. Release this clarify first: redirect() degrades to steer() while tools
-            # execute, and that steer cannot drain until the clarify tool returns.
-            # Read before the release awaits the card update: the turn may end meanwhile.
-            _generation = self._current_session_run_generation(_quick_key)
-            if await self._release_pending_clarify(_pending_clarify, source):
-                # The user moved on: their message takes over the turn whatever busy_input_mode
-                # says (queue or steer would leave the agent carrying on without the answer).
-                # Bound to this turn's run generation: once it ends, the normal policy applies.
-                event._clarify_superseded = _generation
+            # routing.
+            await self._supersede_pending_clarify(event, _pending_clarify, source, _quick_key)
         return None
+
+    async def _supersede_pending_clarify(self, event, pending, source: SessionSource, quick_key: str) -> None:
+        """Release a question the user moved past, before routing their message: redirect() degrades to
+        steer() while tools execute, and that steer cannot drain until the clarify tool returns."""
+        # Read before the release awaits the card update: the turn may end meanwhile.
+        generation = self._current_session_run_generation(quick_key)
+        if await self._release_pending_clarify(pending, source):
+            # Their message takes over the turn whatever busy_input_mode says (queue or steer would leave
+            # the agent carrying on without the answer). Bound to this run generation: once it ends,
+            # the normal policy applies.
+            event._clarify_superseded = generation
 
     def _refused_clarify(self, event: MessageEvent, clarify_id: str) -> Optional[str]:
         """The localized refusal when *event*'s sender may not answer clarify *clarify_id* (not its
@@ -782,7 +791,7 @@ class GatewayInboundMixin(
 
     @staticmethod
     def _hm_text_only(event: MessageEvent) -> bool:
-        return event.message_type == MessageType.TEXT and not event.media_urls and not event.media_types
+        return event.message_type == MessageType.TEXT and not event.has_attachments and not event.media_types
 
     def _hm_busy_steer(self, event: MessageEvent, running_agent: Any, _quick_key: str) -> None:
         """Steer mode: inject text mid-run via ``agent.steer()``, else fall back to queue semantics."""
@@ -1076,7 +1085,7 @@ class GatewayInboundMixin(
     @staticmethod
     def _hm_send_payload_as_turn(event, usage: str) -> tuple[bool, Optional[str]]:
         payload = event.get_command_args().strip()
-        if not payload and not event.media_urls:  # a bare caption on media is valid, as when busy
+        if not payload and not event.has_attachments:  # a bare caption on media is valid, as when busy
             return True, usage
         with suppress(Exception):
             event.text = payload
@@ -1648,20 +1657,15 @@ class GatewayInboundMixin(
         return message_text
 
     @classmethod
-    def _prepend_inbound_document_notes(cls, event: MessageEvent, message_text: str) -> str:
-        """Prepend a context note per non-media attachment (anything not routed as image/audio/video)."""
-        from gateway.run import (
-            _build_document_context_note, _event_media_is_audio, _event_media_is_image,
-            _event_media_is_video,
-        )
-        if not event.media_urls:
-            return message_text
+    def _inbound_documents(cls, event: MessageEvent) -> Iterator[SharedDocument]:
+        """Every attachment not routed as image/audio/video."""
+        from gateway.run import _event_media_is_audio, _event_media_is_image, _event_media_is_video
         import mimetypes as _mimetypes
 
         _TEXT_EXTENSIONS = {".txt", ".md", ".csv", ".log", ".json", ".xml", ".yaml", ".yml", ".toml", ".ini", ".cfg"}
         inline_flags = getattr(event, "media_text_inlined", None) or []
         names = getattr(event, "media_filenames", None) or []
-        for i, path in enumerate(event.media_urls):
+        for i, path in enumerate(event.media_urls or []):
             # A document mixed into a PHOTO/VOICE message (message-level type != DOCUMENT) still
             # reaches the agent; only genuine non-media files get a note.
             if any(f(event, i) for f in (_event_media_is_image, _event_media_is_audio, _event_media_is_video)):
@@ -1676,9 +1680,17 @@ class GatewayInboundMixin(
                 path, names[i] if i < len(names) else "")
             # Only an adapter that injected the text says so; an unflagged file (LINE, Signal, ...) is not inlined.
             inline_flag = inline_flags[i] if i < len(inline_flags) else None
+            yield SharedDocument(i, path, display_name, agent_path, mtype, inline_flag is True)
+
+    @classmethod
+    def _prepend_inbound_document_notes(
+        cls, event: MessageEvent, message_text: str, previewed: Container[int] = ()) -> str:
+        """Prepend a context note per document; ``previewed`` indexes have their text appended to the turn."""
+        from gateway.run import _build_document_context_note
+        for document in cls._inbound_documents(event):
             context_note = _build_document_context_note(
-                display_name, agent_path, mtype, content_inlined=inline_flag is True,
-            )
+                document.name, document.agent_path, document.mime_type,
+                content_inlined=document.inlined or document.index in previewed)
             message_text = f"{context_note}\n\n{message_text}"
         return message_text
 
@@ -1809,14 +1821,15 @@ class GatewayInboundMixin(
             message_text = await self._enrich_inbound_voice(event, source, message_text, audio_paths)
         message_text = self._prepend_inbound_media_file_notes(
             message_text, audio_file_paths, video_paths, self._inbound_original_names(event))
-        message_text = self._prepend_inbound_document_notes(event, message_text)
+        previews = await preview_documents(self._inbound_documents(event))
+        message_text = self._prepend_inbound_document_notes(event, message_text, previews.blocks)
         from gateway.session_context_refs import turn_references
         message_text = await turn_references(self, event, source, session_key, message_text)
         if message_text is None:
             return None
-        # After expansion: the quoted reply is someone else's text and stays literal — an
-        # ``@file:`` inside it must never read a local file on the replier's behalf.
-        return self._prepend_inbound_reply_context(event, source, message_text)
+        # After expansion: file contents and the quoted reply are someone else's text and stay literal —
+        # an ``@file:`` inside them must never read a local file on the sender's behalf.
+        return self._prepend_inbound_reply_context(event, source, previews.frame(event, message_text))
 
     async def _prepare_profile_scoped_inbound_message_text(
         self, *, event: MessageEvent, source: SessionSource, history: list[dict[str, Any]],

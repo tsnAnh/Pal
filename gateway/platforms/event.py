@@ -142,6 +142,8 @@ class MessageEvent:
     named_user_ids: tuple[str, ...] = ()
     named_conversation_ids: tuple[str, ...] = ()
     desk_ask_id: Optional[str] = field(default=None, repr=False, compare=False)
+    attachment_notices: list[str] = field(default_factory=list)
+    shares_files: bool = False
 
     # Process-local admission receipt, never routing metadata or execution acknowledgement.
     _gateway_accepted: bool = field(default=False, init=False, repr=False, compare=False)
@@ -151,6 +153,10 @@ class MessageEvent:
     _admitted_before_drain: bool = field(default=False, init=False, repr=False, compare=False)
     # Run-owned final presentation snapshot; never deserialized from ingress metadata.
     _notification_reply_muted: Optional[bool] = field(default=None, init=False, repr=False, compare=False)
+
+    @property
+    def has_attachments(self) -> bool:
+        return bool(self.media_urls or self.attachment_notices)
 
     def stamp_typed_text(self) -> None:
         if self.typed_text is None and isinstance(self.text, str):
@@ -179,6 +185,8 @@ class MessageEvent:
         actor: ``user_id`` "" exports none, so a narrowed approval binds to approvers and admins only
         instead of to the first sender while it carries the second sender's text."""
         self.absorb_reply_expected(other)
+        self.attachment_notices = [*self.attachment_notices, *other.attachment_notices]
+        self.shares_files = self.shares_files or other.shares_files
         self.carries_member_content = self.carries_member_content or other.carries_member_content
         self.named_user_ids = tuple(dict.fromkeys((*self.named_user_ids, *other.named_user_ids)))
         self.named_conversation_ids = tuple(dict.fromkeys((*self.named_conversation_ids, *other.named_conversation_ids)))

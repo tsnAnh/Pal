@@ -111,12 +111,12 @@ def _temp_copy(data: bytes, suffix: str) -> Iterator[str]:
             os.unlink(fh.name)
 
 
-def extract_document_text(path: str) -> str:
+def extract_document_text(path: str, *, hosted_ocr: bool = True) -> str:
     ext = _extension(path)
     if ext in _STDLIB_EXTRACTORS:
         return _STDLIB_EXTRACTORS[ext](path)
     if ext in ANYDOC_EXTENSIONS:
-        return _extract_anydoc(path)
+        return _extract_anydoc(path, hosted_ocr=hosted_ocr)
     raise ExtractionError(f"Unsupported document type: {path!r}")
 
 
@@ -194,10 +194,10 @@ def _finalize_anydoc_text(text: Any, path: str, pdf_note: Callable[[], str]) -> 
     return (pdf_note() if Path(path).suffix.lower() == ".pdf" else "") + text.rstrip("\n") + "\n"
 
 
-def _ocr_scanned_pdf(mod: Any, path: str, exc: BaseException) -> str:
-    """anydoc >= 0.2 scanned-pages signal: hosted OCR when a route exists, else teach recovery."""
+def _ocr_scanned_pdf(mod: Any, path: str, exc: BaseException, *, hosted_ocr: bool) -> str:
+    """anydoc >= 0.2 scanned-pages signal: hosted OCR when allowed and a route exists, else teach recovery."""
     pages = list(getattr(exc, "pages", []) or [])
-    enabled, api_key, api_url = _hosted_ocr_config()
+    enabled, api_key, api_url = _hosted_ocr_config() if hosted_ocr else (False, None, None)
     hosted_error = ""
     if enabled:
         try:
@@ -208,7 +208,7 @@ def _ocr_scanned_pdf(mod: Any, path: str, exc: BaseException) -> str:
     return _needs_ocr_warning(path, pages, hosted_error)  # whole doc is scans: the warning IS it
 
 
-def _extract_anydoc(path: str) -> str:
+def _extract_anydoc(path: str, *, hosted_ocr: bool = True) -> str:
     mod = _anydoc()
     if mod is None:
         raise ExtractionError(_anydoc_missing_error(path))
@@ -222,7 +222,7 @@ def _extract_anydoc(path: str) -> str:
     except Exception as exc:
         needs_ocr = getattr(mod, "NeedsOcrError", None)
         if needs_ocr is not None and isinstance(exc, needs_ocr):
-            return _ocr_scanned_pdf(mod, path, exc)
+            return _ocr_scanned_pdf(mod, path, exc, hosted_ocr=hosted_ocr)
         # Any ConvertError subclass (Unsupported/Malformed/Encrypted/...) = "no meaningful text".
         raise ExtractionError(f"{type(exc).__name__}: {exc}") from exc
     return _finalize_anydoc_text(text, path, lambda: _pdf_coverage_note(path))

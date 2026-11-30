@@ -2451,7 +2451,7 @@ def _event_media_is_video(event, index: int) -> bool:
 def _build_media_placeholder(event) -> str:
     """Text placeholder for media-only events (later replaced by vision enrichment).
     Queued media is dequeued via .text only, so a caption-less event would otherwise be lost."""
-    parts = []
+    parts = list(getattr(event, "attachment_notices", None) or [])
     media_urls = getattr(event, "media_urls", None) or []
     for i, url in enumerate(media_urls):
         if _event_media_is_image(event, i):
@@ -2466,13 +2466,14 @@ def _build_media_placeholder(event) -> str:
 
 
 def _build_document_context_note(
-    display_name: str, agent_path: str, mtype: str, *, content_inlined: bool = True) -> str:
+    display_name: str, agent_path: str, mtype: str, *, content_inlined: bool = False) -> str:
     """Context note prepended to a user turn when they attach a document.
     ``content_inlined=False`` = cached without content, so tell the agent to read it. Binary docs must
     say *extract* the text; "ask the user" made it punt."""
-    if mtype.startswith("text/") and content_inlined:
+    if content_inlined:
+        kind = "text document" if mtype.startswith("text/") else "document"
         return (
-            f"[The user sent a text document: '{display_name}'. Its content has been included below. "
+            f"[The user sent a {kind}: '{display_name}'. Its content has been included below. "
             f"The file is also saved at: {agent_path}]")
     if mtype.startswith("text/"):
         return (
@@ -2480,11 +2481,10 @@ def _build_document_context_note(
             f"Its content is not inlined here. Read the cached file yourself before answering "
             f"when the user's request involves its contents.]")
     return (
-        f"[The user sent a document: '{display_name}'. It is saved at: {agent_path}. "
-        f"Its text is not inlined here (it's a binary format such as PDF or DOCX). "
-        f"To read it, extract the document's text yourself — for example with the "
-        f"terminal tool or the ocr-and-documents skill — before answering, instead "
-        f"of asking the user to paste the contents.]")
+        f"[The user sent a document: '{display_name}'. It is saved at: {agent_path}. Its type is {mtype}. "
+        f"Its text is not inlined here. Extract it with read_file (Office, PDF and spreadsheet files) or "
+        f"another of your tools before answering, instead of asking the user to paste the contents. "
+        f"If none of your tools can open this type, say so in one plain line.]")
 
 
 def _format_duration(seconds: float) -> str:
