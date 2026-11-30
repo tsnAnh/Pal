@@ -18,6 +18,8 @@ from dataclasses import dataclass
 from typing import Any, Dict, List, Optional
 
 from agent.message_metadata import append_message
+from gateway.plain_question import parse_plain_question
+from tools.environments.base import set_activity_callback
 
 logger = logging.getLogger("agent.conversation_loop")
 
@@ -131,6 +133,46 @@ def _append_interim_answer(agent, final_msg, messages, conversation_history, flu
         logger.debug(flush_fail_msg, exc_info=True)
 
 
+_MAX_QUESTION_CARDS = 3
+
+
+def _question_card_note(agent, final_response) -> Optional[str]:
+    try:
+        guard = getattr(agent, "plain_question_guard", None)
+        if (not callable(guard) or getattr(agent, "_hold_stream", False)
+                or getattr(agent, "_turn_question_cards", 0) >= _MAX_QUESTION_CARDS):
+            return None
+        set_activity_callback(agent._touch_activity)
+        note = guard(final_response, agent._interim_content_was_streamed(final_response or ""))
+    except Exception:
+        logger.warning("plain-text question guard failed; delivering the reply as text", exc_info=True)
+        return None
+    return note if isinstance(note, str) else None
+
+
+def _question_card_gate(agent, final_msg, final_response, messages, conversation_history) -> Optional[StopGateVerdict]:
+    if getattr(agent, "_interrupt_requested", False) or final_msg.get("display_kind") == "hidden":
+        return None
+    note = _question_card_note(agent, final_response)
+    if note is None:
+        question = parse_plain_question(final_response or "")
+        if question:
+            agent._turn_open_question = question.head
+        return None
+    agent._turn_question_cards = getattr(agent, "_turn_question_cards", 0) + 1
+    append_message(messages, final_msg)
+    append_message(messages, {"role": "user", "content": note})
+    agent._session_messages = messages
+    try:
+        agent._flush_messages_to_session_db(messages, conversation_history)
+    except Exception:
+        logger.debug("question-card flush failed", exc_info=True)
+    return StopGateVerdict(
+        continue_turn=True, final_response=None,
+        pending_verification_response=None, pending_verification_response_previewed=False,
+    )
+
+
 def apply_stop_gates(
     agent: Any, final_msg: dict[str, Any], *, final_response: Any, messages: list[dict[str, Any]],
     conversation_history: Any, pending_verification_response: Any,
@@ -216,6 +258,8 @@ def apply_stop_gates(
             "(kanban_complete/kanban_request_review/kanban_block) — nudging to finish"
         )
         return verdict
+    if asked := _question_card_gate(agent, final_msg, final_response, messages, conversation_history):
+        return asked
     return StopGateVerdict(
         continue_turn=False, final_response=final_response,
         pending_verification_response=pending_verification_response,

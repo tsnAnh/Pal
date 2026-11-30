@@ -990,6 +990,12 @@ platform:
     denied: "❌ Denegado."
     approval_expired: "⌛ Aprobación expirada — el comando no se ejecutó (ya se agotó el tiempo o se resolvió en otro lugar)."
   shared:
+    clarify:
+      answer_title: "Tu respuesta"
+      submit: "Enviar"
+      empty_answer: "Escribe primero una respuesta."
+      skip: "⏭️ Omitir"
+      skipped: "⏭️ {user} omitió la pregunta"
     vault_code:
       title: "🔐 Código de verificación de {site}"
       body: "{site} pide un código de un solo uso (SMS o correo). Pulsa el botón y escríbelo en el formulario que se abre: va directo a la página y nunca se publica aquí."
@@ -1347,6 +1353,7 @@ platform:
       switched_header: "⚙ Modelo cambiado"
     clarify:
       option_n: "Opción {n}"
+      select_placeholder: "Elige una opción"
       choice_n: "opción {n}"
       other: "✏️ Otra…"
       expired: "⏳ Este prompt expiró — envía una nueva solicitud. (por {user})"

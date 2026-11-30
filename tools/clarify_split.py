@@ -8,7 +8,7 @@ from __future__ import annotations
 
 import json
 import re
-from typing import Any
+from typing import Any, Callable
 
 # One line a phone card shows without wrapping past a thumb's reach; longer text is content.
 QUESTION_MAX_CHARS = 160
@@ -60,7 +60,9 @@ def split_question(text: str) -> tuple[str, str]:
     return text, NEUTRAL_QUESTION
 
 
-def split_clarify_arguments(arguments: Any) -> tuple[Any, str]:
+def split_clarify_arguments(
+    arguments: Any, split_item: Callable[[dict], tuple[str, str]] | None = None,
+) -> tuple[Any, str]:
     """``(arguments, details)`` for a clarify tool call's raw arguments (JSON text or dict): each
     long question is replaced by its short line and the details of every question, in order, are
     joined into one message. Arguments that do not parse or carry no long question come back as given."""
@@ -75,7 +77,7 @@ def split_clarify_arguments(arguments: Any) -> tuple[Any, str]:
         if not isinstance(text, str) or not text.strip():
             rewritten.append(item)
             continue
-        detail, short = split_question(text)
+        detail, short = split_item(item) if split_item else split_question(text)
         if detail:
             details.append(detail)
         if preview := _send_preview_text(item):

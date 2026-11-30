@@ -392,6 +392,7 @@ class GoogleChatAdapter(BasePlatformAdapter):
     GOOGLE_CHAT_SERVICE_ACCOUNT_JSON + optional allowlist/home-channel/flow-control keys)."""
 
     MAX_MESSAGE_LENGTH = _MAX_TEXT_LENGTH
+    renders_clarify_buttons = True
     # Pub/Sub supervisor configuration.
     _MAX_RECONNECT_ATTEMPTS = 10
     _RECONNECT_BASE_DELAY = 2.0

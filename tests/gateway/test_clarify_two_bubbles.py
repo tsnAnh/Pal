@@ -94,6 +94,7 @@ def test_the_turn_loop_stage_applies_the_split_before_the_row_is_persisted():
     provider_message, row = _turn("", PROPOSAL)
     agent = MagicMock()
     agent._build_assistant_message.return_value = row
+    agent.clarify_split_item = None
     messages: list = []
 
     staged, _ = stage_tool_call_message(agent, assistant_message=provider_message, finish_reason="tool_calls",

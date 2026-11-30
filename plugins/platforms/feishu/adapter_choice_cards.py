@@ -24,6 +24,8 @@ _BUTTON_LABEL_MAX = 40
 class FeishuChoiceCardsMixin:
     """Clarify and choice-picker cards for ``FeishuAdapter`` (needs its card/state helpers)."""
 
+    renders_clarify_buttons = True
+
     # Card-action value key -> handler; the first key a click's value carries routes it.
     _CARD_ACTION_ROUTES = (
         ("hermes_update_prompt_action", "_handle_update_prompt_card_action"),

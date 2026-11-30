@@ -1,6 +1,6 @@
 """Tests for the configurable Discord interactive-view timeout.
 
-SlashConfirmView, UpdatePromptView, and ClarifyChoiceView read
+SlashConfirmView and UpdatePromptView read
 ``approvals.discord_prompt_timeout`` with the same 300s default, clamped to
 ``[_DISCORD_PROMPT_TIMEOUT_MIN, _DISCORD_PROMPT_TIMEOUT_MAX]`` so a typo
 can't make prompts disappear or exceed the shared platform-safe timeout cap.
@@ -90,9 +90,7 @@ def test_hour_long_timeout_and_safe_upper_bound(monkeypatch):
 @pytest.mark.asyncio
 async def test_all_prompt_types_use_owning_profile_discord_timeout(tmp_path):
     from hermes_constants import set_hermes_home_override, reset_hermes_home_override
-    from plugins.platforms.discord.adapter import (
-        SlashConfirmView, UpdatePromptView, ClarifyChoiceView,
-    )
+    from plugins.platforms.discord.adapter import SlashConfirmView, UpdatePromptView
 
     for name, expected in (("default", 300), ("other", 3600)):
         home = tmp_path / name
@@ -106,9 +104,8 @@ async def test_all_prompt_types_use_owning_profile_discord_timeout(tmp_path):
             views = [
                 SlashConfirmView("session", "confirm", set()),
                 UpdatePromptView("session", set()),
-                ClarifyChoiceView(["yes"], "clarify", set()),
             ]
-            assert [view.timeout for view in views] == [expected] * 3
+            assert [view.timeout for view in views] == [expected] * 2
             for view in views:
                 view.stop()
         finally:

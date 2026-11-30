@@ -117,16 +117,17 @@ class TestSlackSendClarify:
         assert "Which environment?" in blocks[0]["text"]["text"]
         assert blocks[1]["type"] == "actions"
         elements = blocks[1]["elements"]
-        # 2 choices + Other
-        assert len(elements) == 3
+        # 2 choices + Other + Skip
+        assert len(elements) == 4
         assert elements[0]["action_id"] == "hermes_clarify_choice_0"
         assert elements[0]["value"] == "cid1|0"
         assert elements[1]["action_id"] == "hermes_clarify_choice_1"
         assert elements[1]["value"] == "cid1|1"
         assert elements[0]["text"]["text"] == "staging"
-        # Final button is the free-text "Other"
         assert elements[2]["action_id"] == "hermes_clarify_other"
         assert elements[2]["value"] == "cid1|other"
+        assert elements[3]["action_id"] == "hermes_clarify_skip"
+        assert elements[3]["value"] == "cid1|skip"
         for block in blocks:
             if block["type"] == "actions":
                 action_ids = [element["action_id"] for element in block["elements"]]
@@ -151,7 +152,7 @@ class TestSlackSendClarify:
         assert "1. Build a REST API with auth, rate limits &amp; &lt;pagination&gt;" in body
         assert "2. MVP only" in body
         labels = [e["text"]["text"] for e in blocks[1]["elements"]]
-        assert labels == ["1", "2", "✏️ Other…"]
+        assert labels == ["1", "2", "✏️ Other…", "⏭️ Skip"]
         assert blocks[1]["elements"][0]["value"] == "cid3|0"
 
         await adapter.send_clarify(

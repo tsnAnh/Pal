@@ -990,6 +990,12 @@ platform:
     denied: "❌ Diúltaithe."
     approval_expired: "⌛ Tá an cead imithe in éag — níor ritheadh an t-ordú (chuaigh sé thar am cheana nó réitíodh é in áit eile)."
   shared:
+    clarify:
+      answer_title: "Do fhreagra"
+      submit: "Seol"
+      empty_answer: "Clóscríobh freagra ar dtús."
+      skip: "⏭️ Léim thar"
+      skipped: "⏭️ Léim {user} thar an gceist"
     vault_code:
       title: "🔐 Cód fíoraithe do {site}"
       body: "Tá cód aonúsáide (téacs nó ríomhphost) á iarraidh ag {site}. Brúigh an cnaipe agus clóscríobh é san fhoirm a osclaíonn: téann sé díreach isteach sa leathanach agus ní phostáiltear anseo é choíche."
@@ -1347,6 +1353,7 @@ platform:
       switched_header: "⚙ Samhail Athraithe"
     clarify:
       option_n: "Rogha {n}"
+      select_placeholder: "Roghnaigh rogha"
       choice_n: "rogha {n}"
       other: "✏️ Eile…"
       expired: "⏳ Tá an leid seo imithe in éag — seol iarratas nua le do thoil. (ag {user})"

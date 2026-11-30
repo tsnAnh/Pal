@@ -19,11 +19,12 @@ if __package__ in (None, ""):
     sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 
 from evals.intent.heuristics import (
-    STEM_CAP, AskKey, Change, Signal, change_of, correction_shapes, failed, listed_options, own_words,
-    question_signals, question_stem, redacted_shape, restates, says_again,
+    STEM_CAP, AskKey, Change, change_of, correction_shapes, failed, listed_options, question_stem, redacted_shape,
+    restates, says_again,
 )
 from evals.intent.transcripts import Author, Call, Turn, read_transcripts
 from gateway.host_rendezvous import served_profiles
+from gateway.plain_question import Signal, own_words, question_signals
 from gateway.proactive_scorecard.patterns import correction_classes, is_bare_yes_no, states_recommendation
 from hermes_cli.profiles import get_profile_dir, profile_exists
 from hermes_constants import reset_hermes_home_override, set_hermes_home_override

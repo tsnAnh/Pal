@@ -990,6 +990,12 @@ platform:
     denied: "❌ Negato."
     approval_expired: "⌛ Approvazione scaduta — il comando non è stato eseguito (timeout già scattato o risolto altrove)."
   shared:
+    clarify:
+      answer_title: "La tua risposta"
+      submit: "Invia"
+      empty_answer: "Scrivi prima una risposta."
+      skip: "⏭️ Salta"
+      skipped: "⏭️ {user} ha saltato la domanda"
     vault_code:
       title: "🔐 Codice di verifica per {site}"
       body: "{site} chiede un codice monouso (SMS o email). Premi il pulsante e inseriscilo nel modulo che si apre: va direttamente nella pagina e non viene mai pubblicato qui."
@@ -1347,6 +1353,7 @@ platform:
       switched_header: "⚙ Modello cambiato"
     clarify:
       option_n: "Opzione {n}"
+      select_placeholder: "Scegli un'opzione"
       choice_n: "scelta {n}"
       other: "✏️ Altro…"
       expired: "⏳ Questa richiesta è scaduta — invia una nuova richiesta. (da {user})"

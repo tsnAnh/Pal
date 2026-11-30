@@ -16,6 +16,12 @@ import logging
 import time
 from typing import Any, Callable, Optional
 
+from gateway.config import Platform
+from gateway.plain_question import listed_options
+from gateway.relay.adapter import RelayAdapter
+from tools.clarify_split import split_question
+from tools.clarify_tool import SUGGESTED_LABEL, display_choices
+
 logger = logging.getLogger(__name__)
 
 UNDELIVERED = "[clarify prompt could not be delivered]"
@@ -30,6 +36,55 @@ SEND_ACK_WINDOW = 15
 # ``raw_response`` marker of a card that was not posted because its question was withdrawn
 # (cancelled, answered elsewhere, session reset) while it waited for its explanation.
 WITHDRAWN = "clarify_withdrawn"
+
+
+def draws_buttons(adapter) -> bool:
+    if getattr(type(adapter), "renders_clarify_buttons", False) is True:
+        return True
+    return isinstance(adapter, RelayAdapter) and adapter.descriptor.supports_op("prompt")
+
+
+def _reads_hand_typed_options(runner) -> bool:
+    from gateway.run_turn_progress import local_viewer_turn
+    platform = getattr(getattr(runner._ctx, "source", None), "platform", None)
+    return (draws_buttons(getattr(runner._ctx, "_status_adapter", None))
+            and platform != Platform.LOCAL and not local_viewer_turn(runner))
+
+
+def split_hand_typed_ask(runner, item: dict) -> tuple[str, str]:
+    text = item["question"].strip()
+    listed = None if item.get("choices") or not _reads_hand_typed_options(runner) else listed_options(text)
+    if listed is None:
+        return split_question(text)
+    details, short = split_question(listed.head)
+    if not details:
+        return "", text
+    typed = [f"{number}. {label}" for number, label in enumerate(listed.options, 1)]
+    if listed.recommended:
+        typed[0] += " (recommended)"
+    return details, "\n".join((short, *typed))
+
+
+def card_content(runner, entry: dict) -> tuple[str, Optional[list]]:
+    question, choices = entry["question"], entry["choices"]
+    if choices or entry.get("options_read") or not _reads_hand_typed_options(runner):
+        return question, choices
+    default = entry.get("default")
+    suffix = f" ({SUGGESTED_LABEL} {default})" if default else ""
+    listed = listed_options(question.removesuffix(suffix))
+    if listed is None:
+        return question, choices
+    options = list(listed.options)
+    suggested = next((option for option in options if default and option.casefold() == default.casefold()), None)
+    if suggested is None:
+        return f"{listed.head}{suffix}", display_choices(options, listed.recommended)
+    options.remove(suggested)
+    return listed.head, display_choices([suggested, *options], True)
+
+
+def card_and_typed_prompts(adapter, question: str, skip_hint: str) -> tuple[str, str]:
+    typed = f"{question}{skip_hint}"
+    return (question if getattr(type(adapter), "renders_clarify_skip", False) is True else typed), typed
 
 
 def text_fallback_coro(adapter, **send_kwargs):

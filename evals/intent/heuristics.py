@@ -8,19 +8,12 @@ from dataclasses import dataclass
 from enum import Enum
 
 from agent.tool_result_classification import FILE_MUTATING_TOOL_NAMES, NO_EFFECT_TOOL_NAMES, has_failure_marker
+from gateway.plain_question import ASK_PHRASES, NUMBERED_OPTION, Signal, any_match, compile_patterns
 from gateway.proactive_scorecard.patterns import fold, is_bare_yes_no, option_labels, question_text
 from tools.bot_mode_drafts import classify_outbound
 
 STEM_CAP = 60
 CORRECTION_SCAN_CHARS = 300
-_TAIL_LINES = 8
-_PHRASE_LINES = 3
-
-
-class Signal(Enum):
-    TRAILING_QUESTION = "trailing_question"
-    ASK_PHRASE = "ask_phrase"
-    OPTION_LIST = "option_list"
 
 
 class Change(Enum):
@@ -31,23 +24,7 @@ class Change(Enum):
     UNCLASSIFIED = "unclassified"
 
 
-def _compile(*patterns: str) -> tuple[re.Pattern, ...]:
-    return tuple(re.compile(pattern) for pattern in patterns)
-
-
-def _any(patterns: tuple[re.Pattern, ...], folded: str) -> bool:
-    return any(pattern.search(folded) for pattern in patterns)
-
-
-_ASK_PHRASES = _compile(
-    r"\bwhich (one|option|would you|do you)\b",
-    r"\b(do|would) you (want|like|prefer)\b",
-    r"(?<!neu )\b(ban|anh|chi|sep) (co )?muon\b",
-    r"\bchon (cai|phuong an|option) nao\b",
-)
-_CHOICE_CUES = _compile(r"\?", r"\b(option|choose|pick|select|reply with|chon|phuong an|lua chon)\b")
-_NUMBERED_OPTION = re.compile(r"^\s*(?:\d{1,2}|[A-Da-d])[.)]\s+\S")
-_RESTATEMENTS = _compile(
+_RESTATEMENTS = compile_patterns(
     r"\bso you (want|need|mean)\b",
     r"(?<!do )(?<!would )\byou (want|need) me to\b",
     r"\bto confirm\b",
@@ -61,14 +38,15 @@ _RESTATEMENTS = _compile(
 )
 
 CORRECTION_SHAPES: Mapping[str, tuple[re.Pattern, ...]] = {
-    "not_what_i_meant": _compile(r"\bi meant\b", r"\bnot what i (mean|meant|ask|asked|said|want|wanted)\b", r"\bthat'?s not it\b"),
-    "i_said": _compile(r"\bi (already |just )?(said|told you)\b",
-                       r"\b(toi|minh|anh|em|chi|tao) (da )?(noi|bao|dan) (la|roi)\b"),
-    "khong_phai": _compile(r"^\W*(khong,? )?khong phai\b",
-                           r"\bkhong phai (vay|the|cai (do|nay|kia)|nhu (vay|the)|y (toi|minh|anh|em|chi))\b"),
-    "y_toi_la": _compile(r"\by (toi|minh|anh|em|chi|tao) (la|muon noi)\b"),
-    "wrong": _compile(r"\bsai (roi|bet)\b", r"\b(hieu|lam) sai\b", r"\bmisunderst(ood|and)\b",
-                      r"\b(that'?s|this is|you'?re|you got (it|that)) wrong\b", r"\bwrong again\b"),
+    "not_what_i_meant": compile_patterns(
+        r"\bi meant\b", r"\bnot what i (mean|meant|ask|asked|said|want|wanted)\b", r"\bthat'?s not it\b"),
+    "i_said": compile_patterns(r"\bi (already |just )?(said|told you)\b",
+                               r"\b(toi|minh|anh|em|chi|tao) (da )?(noi|bao|dan) (la|roi)\b"),
+    "khong_phai": compile_patterns(r"^\W*(khong,? )?khong phai\b",
+                                   r"\bkhong phai (vay|the|cai (do|nay|kia)|nhu (vay|the)|y (toi|minh|anh|em|chi))\b"),
+    "y_toi_la": compile_patterns(r"\by (toi|minh|anh|em|chi|tao) (la|muon noi)\b"),
+    "wrong": compile_patterns(r"\bsai (roi|bet)\b", r"\b(hieu|lam) sai\b", r"\bmisunderst(ood|and)\b",
+                              r"\b(that'?s|this is|you'?re|you got (it|that)) wrong\b", r"\bwrong again\b"),
 }
 _AGAIN = re.compile(r"\bagain\b")
 
@@ -117,38 +95,13 @@ def failed(result: str) -> bool:
     return has_failure_marker(result) or (isinstance(payload, dict) and payload.get("success") is False)
 
 
-_FENCED_BLOCK = re.compile(r"```.*?(?:```|\Z)", re.DOTALL)
-_QUOTED_LINE = re.compile(r"^\s*>.*$", re.MULTILINE)
-
-
-def own_words(text: str) -> str:
-    return _QUOTED_LINE.sub("", _FENCED_BLOCK.sub("", text)).strip()
-
-
-def question_signals(text: str) -> frozenset[Signal]:
-    lines = [line for line in text.splitlines() if line.strip()]
-    if not lines:
-        return frozenset()
-    tail = lines[-_TAIL_LINES:]
-    folded_tail = fold("\n".join(tail))
-    found = set()
-    if question_text(lines[-1]) is not None:
-        found.add(Signal.TRAILING_QUESTION)
-    if _any(_ASK_PHRASES, fold("\n".join(lines[-_PHRASE_LINES:]))):
-        found.add(Signal.ASK_PHRASE)
-    if sum(1 for line in tail if _NUMBERED_OPTION.match(line)) >= 2 and (
-            _any(_CHOICE_CUES, folded_tail) or _any(_ASK_PHRASES, folded_tail)):
-        found.add(Signal.OPTION_LIST)
-    return frozenset(found)
-
-
 def restates(text: str) -> bool:
-    return _any(_RESTATEMENTS, fold(text))
+    return any_match(_RESTATEMENTS, fold(text))
 
 
 def correction_shapes(text: str) -> frozenset[str]:
     folded = fold(text[:CORRECTION_SCAN_CHARS])
-    return frozenset(name for name, patterns in CORRECTION_SHAPES.items() if _any(patterns, folded))
+    return frozenset(name for name, patterns in CORRECTION_SHAPES.items() if any_match(patterns, folded))
 
 
 def says_again(text: str) -> bool:
@@ -158,12 +111,12 @@ def says_again(text: str) -> bool:
 def question_stem(text: str) -> str:
     sentences = [part.strip(" *_#>-") for part in re.split(r"(?<=[.?!…])\s+|\n+", text.strip())]
     sentences = [part for part in sentences if part]
-    for matches in (lambda part: "?" in part, lambda part: _any(_ASK_PHRASES, fold(part))):
+    for matches in (lambda part: "?" in part, lambda part: any_match(ASK_PHRASES, fold(part))):
         for sentence in reversed(sentences):
             if matches(sentence):
                 return sentence
     rows = text.strip().splitlines()
-    first_option = next((index for index, row in enumerate(rows) if _NUMBERED_OPTION.match(row)), len(rows))
+    first_option = next((index for index, row in enumerate(rows) if NUMBERED_OPTION.match(row)), len(rows))
     lead = [row.strip() for row in rows[:first_option] if row.strip()]
     return lead[-1] if lead else (sentences[-1] if sentences else "")
 
