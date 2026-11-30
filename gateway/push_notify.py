@@ -116,7 +116,7 @@ def notifications_enabled(authority) -> bool:
         return notifications_flag(load_user_config_effective(home / "config.yaml"))
 
 
-def _bot_identity(authority) -> tuple[str, str]:
+def bot_identity(authority) -> tuple[str, str]:
     from hermes_cli.profiles import read_profile_meta
     from hermes_constants import profile_name_for_home
     home = Path(str(authority.profile_id))
@@ -173,7 +173,7 @@ def deliver(authority, notice: Notice, now: float) -> int:
         return 0
     if not device_registry.claim_push(root, f"{authority.profile_id}:{notice.claim_key}", now):
         return 0
-    profile, name = _bot_identity(authority)
+    profile, name = bot_identity(authority)
     payload = _payload(notice, profile, name)
     payload["aps"]["badge"] = device_registry.next_badge(root)
     return _send_all(root, client, targets, payload)

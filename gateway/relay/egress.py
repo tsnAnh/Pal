@@ -28,7 +28,10 @@ security event laundered into an apparent success.
 from __future__ import annotations
 
 import logging
-from typing import Any, Dict, Optional, Set
+from typing import TYPE_CHECKING, Any, Dict, Optional, Set
+
+if TYPE_CHECKING:
+    from gateway.platforms.base import SendResult
 
 logger = logging.getLogger(__name__)
 
@@ -67,6 +70,15 @@ def is_egress_decline(result: Any) -> bool:
     if str(result.get("code") or "") == EGRESS_DECLINE_CODE:
         return True
     return EGRESS_DECLINE_MARKER in str(result.get("error") or "").lower()
+
+
+def unanswerable_send(error: str) -> SendResult:
+    """A structured decline for a prompt nobody can answer: it releases the wait at once and skips the
+    plain-text re-ask (an ordinary failure would fall back to a send() that ACKs, and the turn would
+    wait the whole clarify timeout)."""
+    from gateway.platforms.base import SendResult
+    return SendResult(success=False, error=error, error_kind='forbidden',
+                      raw_response={'success': False, 'code': EGRESS_DECLINE_CODE, 'error': error})
 
 
 def declined_send(result: Any) -> bool:

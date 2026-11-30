@@ -23,11 +23,13 @@ from agent.error_surface import NO_PROVIDER_CONFIGURED, no_provider_configured_s
 from agent.i18n import t
 from agent.interrupt_compat import _accepts_keyword
 from agent.replay_cleanup import canonicalize_replay_history
+from gateway import clarify_queue
 from gateway.config import Platform
 from gateway.media_repair import repair_explicit_computer_use_media_paths
 from gateway.turn_context import TurnContext
 from hermes_cli.config import cfg_get
 from hermes_cli.plugins_dispatch import stream_held
+from hermes_constants import get_hermes_home
 from utils import is_truthy_value
 
 if TYPE_CHECKING:  # string annotations only; never imported at runtime (cycle)
@@ -587,6 +589,7 @@ class TurnRunner(GatewayTurnProgressMixin, GatewaySessionAgentMixin):
             mem_notif = "on" if mem_notif else "off"
         agent.memory_notifications = str(mem_notif).lower() if mem_notif else "on"
         agent.clarify_callback = self._clarify_callback_sync
+        agent.clarify_queue = self._queue_clarify
         from gateway.run_turn_runner_clarify_delivery import clarify_context_sink
         agent.clarify_context_callback = None if want_interim_messages else clarify_context_sink(self)
         # Thinking between tool calls is independent of tool_progress mode (Mattermost opts in
@@ -657,6 +660,15 @@ class TurnRunner(GatewayTurnProgressMixin, GatewaySessionAgentMixin):
             authority.register_clarify(session_id, generation, entry,
                                        timeout_s=local_viewer_events.prompt_timeout_s(self, "clarify"))
         return result
+
+    def _queue_clarify(self, questions) -> dict | None:
+        """Keep questions this turn could not ask for the owner. A finite viewer (`chat -q` / `-z`) is the
+        owner's own headless run, and a forwarded peer has no prompt surface by policy: both stay unasked."""
+        adapter, source = self._ctx._status_adapter, self._ctx.source
+        forwarded = getattr(adapter, "forwards_peer", None)
+        if _finite_viewer_turn() or (forwarded is not None and forwarded(self._ctx._status_chat_id)):
+            return None
+        return clarify_queue.enqueue(get_hermes_home(), clarify_queue.turn_origin(source), questions)
 
     def _clarify_callback_sync(self, questions) -> dict:
         """Answer the clarify tool's questions (clarify_tool's synchronous contract): one card per

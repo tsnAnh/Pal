@@ -104,15 +104,15 @@ def wait_for_response(clarify_id: str, timeout: float) -> Optional[str]:
     return entry.response
 
 
-def _indices_to_labels(entry: _ClarifyEntry, text: str) -> str:
+def labelled_answer(choices: Optional[list], multi_select: bool, text: str) -> str:
     """Pal's multi-select Confirm (and older builds) send picked indices as "1,2"; hand the agent
     the choice labels as a JSON array. Anything else (typed text, out-of-range) passes through."""
-    if not entry.multi_select:
+    if not multi_select:
         return text
     tokens = [token.strip() for token in text.split(",")]
-    if not all(token.isascii() and token.isdigit() and 0 < int(token) <= len(entry.choices or []) for token in tokens):
+    if not all(token.isascii() and token.isdigit() and 0 < int(token) <= len(choices or []) for token in tokens):
         return text
-    labels = list(dict.fromkeys(str(entry.choices[int(token) - 1]).strip() for token in tokens))
+    labels = list(dict.fromkeys(str(choices[int(token) - 1]).strip() for token in tokens))
     return json.dumps(labels, ensure_ascii=False)
 
 
@@ -122,7 +122,8 @@ def resolve_gateway_clarify(clarify_id: str, response: str) -> bool:
         entry = _entries.get(clarify_id)
         if entry is None or entry.event.is_set():
             return False
-        entry.response = _indices_to_labels(entry, str(response)) if response is not None else ""
+        entry.response = (labelled_answer(entry.choices, entry.multi_select, str(response))
+                          if response is not None else "")
         entry.event.set()
         return True
 

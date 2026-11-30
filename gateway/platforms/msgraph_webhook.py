@@ -160,6 +160,10 @@ class MSGraphWebhookAdapter(BasePlatformAdapter):
             self._runner = None
         self._mark_disconnected()
 
+    async def send_clarify(self, chat_id, question, choices, clarify_id, session_key, metadata=None):
+        from gateway.relay.egress import unanswerable_send
+        return unanswerable_send("Clarification is unavailable: a webhook caller cannot answer")
+
     async def send(self, chat_id: str, content: str, reply_to: Optional[str] = None,
                    metadata: Optional[dict[str, Any]] = None) -> SendResult:
         logger.info("[msgraph_webhook] Response for %s (%d chars)", chat_id, len(content))

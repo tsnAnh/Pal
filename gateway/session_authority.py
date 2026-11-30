@@ -15,6 +15,7 @@ import threading
 from types import SimpleNamespace
 import uuid
 
+from gateway import clarify_queue
 from gateway.session_contract import (
     CANONICAL_GATEWAY_PROTOCOL, AdmissionReceipt, PendingAdmission, SessionActor, SessionHandle, SessionRef, Submission,
     SubscriptionSnapshot,
@@ -414,7 +415,8 @@ class SessionAuthority:
                 live.event_stream.fanout.attach(transport)
                 live.event_stream.on_overflow = partial(self._retire_overflowed, ref.session_id)
             active_generation = handle.execution_generation if handle.execution_state == "running" else None
-            prompts = live.controls.snapshot(ref.session_id, active_generation)
+            prompts = (*live.controls.snapshot(ref.session_id, active_generation),
+                       *clarify_queue.cards(self, ref.session_id, handle.execution_generation))
             epoch, sequence = live.event_stream.watermark()
             if history:
                 history, target = self.unless_deleted(ref, lambda: tuple(local_history(self, ref, prepared))), None
@@ -1145,13 +1147,17 @@ class SessionAuthority:
         with live.event_stream.lock:
             if actor not in live.subscribers.values():
                 raise AuthorityRefusal("permission_denied")
-            if type(generation) is not int:
-                raise AuthorityRefusal("stale_generation")
-            self.check_approval_generation(ref.session_id, generation)
-            if not isinstance(prompt_id, str) or not prompt_id:
-                raise AuthorityRefusal("invalid_params")
+            queued = kind == "clarify" and clarify_queue.owns(prompt_id)  # no turn waits: no generation
+            if not queued:
+                if type(generation) is not int:
+                    raise AuthorityRefusal("stale_generation")
+                self.check_approval_generation(ref.session_id, generation)
+                if not isinstance(prompt_id, str) or not prompt_id:
+                    raise AuthorityRefusal("invalid_params")
             from tools.send_rules import turn_order
             turn_order.void(live)
+            if queued:
+                return clarify_queue.answer(self, ref.session_id, prompt_id, response)
             return live.controls.respond(ref.session_id, generation, prompt_id, response, kind=kind)
 
     async def _claim_next(self, ref, live):

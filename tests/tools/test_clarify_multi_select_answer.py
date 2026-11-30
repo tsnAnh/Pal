@@ -9,7 +9,7 @@ import json
 import pytest
 
 from tools import clarify_gateway as cm
-from tools.clarify_tool import _clean_answer
+from tools.clarify_tool import clean_answer
 
 CHOICES = ["staging", "prod", "canary"]
 
@@ -18,7 +18,7 @@ def _agent_receives(response, *, multi, choices=CHOICES):
     entry = cm.register("cid", "sess", "where?", choices, multi_select=multi)
     try:
         assert cm.resolve_gateway_clarify("cid", response)
-        return _clean_answer(entry.response, entry.multi_select)
+        return clean_answer(entry.response, entry.multi_select)
     finally:
         cm._entries.pop("cid", None)
         cm._session_index.pop("sess", None)

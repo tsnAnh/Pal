@@ -530,6 +530,7 @@
     "plugins/platforms/slack/adapter_install_events.py gateway.chat_install_store.ChatInstallStore": 1,
     "plugins/platforms/slack/adapter_install_events.py hermes_cli.profiles.get_profile_dir": 1,
     "plugins/platforms/slack/adapter_install_events.py hermes_cli.profiles.read_profile_meta": 1,
+    "plugins/platforms/slack/adapter_slash_payload.py agent.i18n.t": 1,
     "plugins/platforms/slack/adapter_slash_payload.py hermes_cli.commands_platforms.slack_subcommand_map": 1,
     "plugins/platforms/slack/gateway_env.py gateway.platform_env.EnvCred": 1,
     "plugins/platforms/slack/gateway_env.py gateway.platform_env.getenv": 1,

@@ -98,14 +98,15 @@ class LocalSessionAdapter(BasePlatformAdapter):
         error = self._unanswerable_clarify(chat_id)
         if error is not None:
             # Acknowledging this question would park the turn on an answer nobody can submit.
-            # A structured decline releases the wait at once and skips the plain-text re-ask
-            # (an ordinary failure would fall back to a send() that ACKs, and the turn would
-            # wait the whole clarify timeout).
-            from gateway.relay.egress import EGRESS_DECLINE_CODE
-            return SendResult(success=False, error=error, error_kind='forbidden',
-                              raw_response={'success': False, 'code': EGRESS_DECLINE_CODE, 'error': error})
+            from gateway.relay.egress import unanswerable_send
+            return unanswerable_send(error)
         # Local sessions keep the base prompt: a choice question also captures typed text.
         return await super().send_clarify(chat_id, question, choices, clarify_id, session_key, metadata)
+
+    def forwards_peer(self, chat_id) -> bool:
+        from gateway.session_a2a import is_forward_policy
+        policy = self.policies.get(chat_id)
+        return policy is not None and is_forward_policy(policy)
 
     def _unanswerable_clarify(self, chat_id):
         """Why no one can answer a question asked in this chat now, or None to ask it.

@@ -120,8 +120,8 @@ class TestMultiSelectCallbacks:
             entry = cm._entries["cidM"]
         # The tool decodes a JSON array into one answer per pick; "red, blue" would read as one
         # typed answer (#154195).
-        from tools.clarify_tool import _clean_answer
-        assert _clean_answer(entry.response, True) == ["red", "blue"]
+        from tools.clarify_tool import clean_answer
+        assert clean_answer(entry.response, True) == ["red", "blue"]
         assert entry.event.is_set()
         assert "cidM" not in adapter._clarify_state
         assert "cidM" not in adapter._clarify_multi
@@ -129,7 +129,7 @@ class TestMultiSelectCallbacks:
     @pytest.mark.asyncio
     async def test_send_strips_the_recommended_label(self):
         from tools import clarify_gateway as cm
-        from tools.clarify_tool import _clean_answer, mark_recommended
+        from tools.clarify_tool import clean_answer, mark_recommended
         adapter = _make_adapter()
         msg = _prompt(adapter, "cidR")
         cm.register("cidR", "sk-multi", "Pick", mark_recommended(["red", "green"]), multi_select=True)
@@ -139,7 +139,7 @@ class TestMultiSelectCallbacks:
         await _tap(adapter, msg, "cl:cidR:go")
 
         with cm._lock:
-            assert _clean_answer(cm._entries["cidR"].response, True) == ["red", "green"]
+            assert clean_answer(cm._entries["cidR"].response, True) == ["red", "green"]
 
     @pytest.mark.asyncio
     async def test_refused_toggle_edit_keeps_the_visible_selection(self):
@@ -162,9 +162,9 @@ class TestMultiSelectCallbacks:
         query.answer.assert_called_once()
         await _tap(adapter, msg, "cl:cidF:go")
 
-        from tools.clarify_tool import _clean_answer
+        from tools.clarify_tool import clean_answer
         with cm._lock:
-            assert _clean_answer(cm._entries["cidF"].response, True) == ["red"]
+            assert clean_answer(cm._entries["cidF"].response, True) == ["red"]
 
     @pytest.mark.asyncio
     async def test_tap_on_an_expired_card_retires_it(self):
@@ -297,7 +297,7 @@ async def _retap_after_lost_edit(pre_ticked, expected):
     assert "Selected" in query.answer.call_args.kwargs["text"]
     await _tap(adapter, msg, "cl:cidLost:go")
 
-    from tools.clarify_tool import _clean_answer
+    from tools.clarify_tool import clean_answer
     with cm._lock:
         response = cm._entries["cidLost"].response
-    assert (None if response is None else _clean_answer(response, True)) == expected
+    assert (None if response is None else clean_answer(response, True)) == expected
