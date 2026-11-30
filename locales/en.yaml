@@ -729,6 +729,7 @@ gateway:
     disabled_for_platform: "The **{name}** skill is disabled for {platform}.\nEnable it with: `hermes skills config`"
     stacked_disabled: "The **{names}** skill(s) in this stacked invocation are disabled for {platform}.\nEnable them with: `hermes skills config`"
     stacked_load_failed: "Failed to load stacked skills for /{command}."
+    command_denied: "The **{name}** skill changes settings or deletes things, so it can't be run as a command."
     gate_off: "Skill write approval is off (skills.write_approval). Enable it with /skills approval on, then review staged writes here with /skills pending."
     unknown_subcommand: "Unknown /skills subcommand on this platform. Use: pending, approve <id>, reject <id>, diff <id>, approval <on|off>. (Search/install are CLI-only.)"
     diff_truncated: "\n… (truncated — full diff in ~/.hermes/pending/skills/{pending_id}.json)"
@@ -1426,6 +1427,7 @@ platform:
     slash:
       reply_truncated: "\n\n_[Reply truncated: {count} more part(s) exceeded Slack's ephemeral reply limit.]_"
       running: "Running `/{command}`…"
+      skill_thread_hint: "Slack does not allow slash commands in threads, so to run this skill in a thread, mention me there and type `!{name}`."
     handoff:
       seed: ":thread: Hermes handoff — *{name}*"
 
@@ -1617,6 +1619,8 @@ slash:
     plugin_command_desc: "Plugin command"
   hermes:
     description: "Talk to Hermes or run a subcommand"
+  skill:
+    description: "Run one of this bot's skills"
   start:
     description: "Acknowledge platform start pings without a reply"
   new:

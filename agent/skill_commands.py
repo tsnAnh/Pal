@@ -53,6 +53,16 @@ _publish_lock = threading.Lock()
 _SKILL_INVALID_CHARS = re.compile(r"[^\w-]")
 _SKILL_MULTI_HYPHEN = re.compile(r"-{2,}")
 
+SKILL_COMMAND_DENY: frozenset[str] = frozenset({
+    "actual-setup", "antigravity-cli", "claude-code", "godmode", "hermes-agent", "hermes-agent-skill-authoring",
+    "hermes-s6-container-supervision", "kanban-video-orchestrator", "mcp-oauth-remote-gateway", "mcporter",
+    "stripe-link-cli", "teams-meeting-pipeline", "telephony", "unreal-mcp", "web-pentest",
+    "apple-notes", "apple-reminders", "blogwatcher", "box", "chroma", "comfyui", "docker-management",
+    "email-inbox-triage", "github", "gitnexus-explorer", "google-workspace", "here-now", "himalaya",
+    "lambda-labs", "llm-wiki", "memento-flashcards", "minecraft-modpack-server", "parallel-cli", "siyuan",
+    "stripe-projects", "unbroker", "xurl",
+})
+
 
 # SQL LIKE pattern for listing queries that recognize scaffolding before the row
 # reaches Python (no LIKE wildcards in the prefix, so no ESCAPE clause needed).
@@ -802,6 +812,45 @@ def split_stacked_skill_commands(rest: str, *, interactive: bool = False) -> tup
     return keys, remaining.strip()
 
 
+def _unloaded_skill_name(identifier: str) -> Optional[str]:
+    try:
+        from agent.skill_utils import normalize_skill_lookup_name
+        from tools.skills_tool import (
+            _parse_frontmatter, locate_skill, skill_lookup_path_error, skill_matches_platform, skill_search_dirs)
+        lookup = normalize_skill_lookup_name(identifier.strip())
+        local = lookup.replace(":", "/", 1) if ":" in lookup else None
+        if skill_lookup_path_error(lookup):
+            return None
+        error, _skill_dir, skill_md = locate_skill(lookup, local, skill_search_dirs()[0])
+        if error is not None:
+            return None
+        frontmatter = _parse_frontmatter(skill_md.read_text(encoding="utf-8-sig"))[0]
+    except Exception:
+        logger.debug("Could not resolve skill %r", identifier, exc_info=True)
+        return None
+    return str(frontmatter.get("name", skill_md.parent.name)) if skill_matches_platform(frontmatter) else None
+
+
+def refused_chat_skill(command: str, args: str, platform: str | None = None) -> Optional[str]:
+    from agent.skill_bundles import get_skill_bundles, resolve_bundle_command_key
+    bundle_key = resolve_bundle_command_key(command)
+    if bundle_key is not None:
+        disabled = _disabled_skill_names(platform)
+        members = [
+            name for identifier in get_skill_bundles().get(bundle_key, {}).get("skills", ())
+            if (name := _unloaded_skill_name(identifier)) and not _is_disabled_skill(name, identifier, disabled)
+        ]
+        if members:
+            return next((name for name in members if name in SKILL_COMMAND_DENY), None)
+    cmd_key = resolve_skill_command_key(command)
+    if cmd_key is None:
+        return None
+    keys = [cmd_key, *split_stacked_skill_commands(args)[0]]
+    commands = get_skill_commands()
+    names = (commands.get(key, {}).get("name") for key in keys)
+    return next((name for name in names if name in SKILL_COMMAND_DENY), None)
+
+
 def build_stacked_skill_invocation_message(
     cmd_keys: list[str], user_instruction: str = "", task_id: str | None = None,
 ) -> Optional[tuple[str, list[str], list[str]]]:
@@ -832,6 +881,11 @@ def _disabled_skill_names(platform: str | None = None) -> set:
         return set()
 
 
+def _is_disabled_skill(skill_name: str, identifier: str, disabled_names: set | None) -> bool:
+    return bool(disabled_names) and (skill_name in disabled_names or identifier in disabled_names
+                                     or (":" in skill_name and skill_name.split(":", 1)[1] in disabled_names))
+
+
 def _load_skill_blocks(
     identifiers: list[str], load, activation_note, task_id: str | None, *,
     missing_label=lambda ident: ident, disabled_names: set | None = None, disabled_as_missing: bool = False,
@@ -857,8 +911,7 @@ def _load_skill_blocks(
             missing.append(missing_label(identifier))
             continue
         skill_name = loaded[2]
-        if disabled_names and (skill_name in disabled_names or identifier in disabled_names
-                               or (":" in skill_name and skill_name.split(":", 1)[1] in disabled_names)):
+        if _is_disabled_skill(skill_name, identifier, disabled_names):
             if disabled_as_missing:
                 missing.append(identifier)
             else:

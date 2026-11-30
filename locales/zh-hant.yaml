@@ -718,6 +718,7 @@ gateway:
     disabled_for_platform: "**{name}** 技能在 {platform} 上已停用。\n啟用方式：`hermes skills config`"
     stacked_disabled: "此堆疊呼叫中的 **{names}** 技能在 {platform} 上已停用。\n啟用方式：`hermes skills config`"
     stacked_load_failed: "無法載入 /{command} 的堆疊技能。"
+    command_denied: "**{name}** 技能會變更設定或刪除內容，因此無法以指令執行。"
     gate_off: "技能寫入批准已關閉（skills.write_approval）。請用 /skills approval on 啟用，再用 /skills pending 在此檢視暫存的寫入。"
     unknown_subcommand: "此平台不支援這個 /skills 子指令。可用：pending、approve <id>、reject <id>、diff <id>、approval <on|off>。（搜尋／安裝僅限 CLI。）"
     diff_truncated: "\n…（已截斷 — 完整差異見 ~/.hermes/pending/skills/{pending_id}.json）"
@@ -1364,6 +1365,7 @@ platform:
     slash:
       reply_truncated: "\n\n_[回覆已截斷：還有 {count} 個部分超過 Slack 的臨時回覆長度限制。]_"
       running: "正在執行 `/{command}`…"
+      skill_thread_hint: "Slack 不支援在討論串中使用斜線指令。若要在討論串中執行此技能，請在該處提及我並輸入 `!{name}`。"
     handoff:
       seed: ":thread: Hermes 交接 — *{name}*"
   matrix:
@@ -1542,6 +1544,8 @@ slash:
     plugin_command_desc: "外掛指令"
   hermes:
     description: "與 Hermes 對話或執行子指令"
+  skill:
+    description: "執行此機器人的某項技能"
   start:
     description: "靜默處理平台的啟動 ping，不回覆"
   new:

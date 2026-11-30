@@ -718,6 +718,7 @@ gateway:
     disabled_for_platform: "Tá an scil **{name}** díchumasaithe do {platform}.\nCumasaigh í le: `hermes skills config`"
     stacked_disabled: "Tá an scil/na scileanna **{names}** sa ghlao cruachta seo díchumasaithe do {platform}.\nCumasaigh iad le: `hermes skills config`"
     stacked_load_failed: "Theip ar scileanna cruachta a lódáil do /{command}."
+    command_denied: "Athraíonn an scil **{name}** socruithe nó scriosann sí rudaí, mar sin ní féidir í a rith mar ordú."
     gate_off: "Tá cead scríofa scileanna as (skills.write_approval). Cumasaigh é le /skills approval on, ansin déan athbhreithniú ar scríobhanna stáitsithe anseo le /skills pending."
     unknown_subcommand: "Fo-ordú /skills anaithnid ar an ardán seo. Úsáid: pending, approve <id>, reject <id>, diff <id>, approval <on|off>. (Tá cuardach/suiteáil ar fáil ón CLI amháin.)"
     diff_truncated: "\n… (giorraithe — an diff iomlán i ~/.hermes/pending/skills/{pending_id}.json)"
@@ -1364,6 +1365,7 @@ platform:
     slash:
       reply_truncated: "\n\n_[Freagra giorraithe: sháraigh {count} chuid eile teorainn freagra ghearrshaolaigh Slack.]_"
       running: "Ag rith `/{command}`…"
+      skill_thread_hint: "Ní cheadaíonn Slack orduithe slaise i snáitheanna. Chun an scil seo a rith i snáithe, luaigh mé ansin agus clóscríobh `!{name}`."
     handoff:
       seed: ":thread: Aistriú Hermes — *{name}*"
   matrix:
@@ -1542,6 +1544,8 @@ slash:
     plugin_command_desc: "Ordú breiseáin"
   hermes:
     description: "Labhair le Hermes nó rith fo-ordú"
+  skill:
+    description: "Rith ceann de scileanna an bhota seo"
   start:
     description: "Admhaigh pingeanna tosaithe an ardáin gan freagra"
   new:

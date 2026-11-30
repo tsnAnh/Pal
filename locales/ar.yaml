@@ -718,6 +718,7 @@ gateway:
     disabled_for_platform: "مهارة **{name}** معطّلة على {platform}.\nفعّلها بـ: `hermes skills config`"
     stacked_disabled: "المهارة/المهارات **{names}** في هذا الاستدعاء المتراكب معطّلة على {platform}.\nفعّلها بـ: `hermes skills config`"
     stacked_load_failed: "فشل تحميل المهارات المتراكبة لـ /{command}."
+    command_denied: "مهارة **{name}** تغيّر الإعدادات أو تحذف أشياء، لذا لا يمكن تشغيلها كأمر."
     gate_off: "الموافقة على كتابة المهارات معطّلة (skills.write_approval). فعّلها بـ /skills approval on، ثم راجع الكتابات المُجهَّزة هنا بـ /skills pending."
     unknown_subcommand: "أمر فرعي غير معروف لـ /skills على هذه المنصة. استخدم: pending، approve <id>، reject <id>، diff <id>، approval <on|off>. (البحث والتثبيت متاحان في سطر الأوامر فقط.)"
     diff_truncated: "\n… (مقتطع — الفرق الكامل في ~/.hermes/pending/skills/{pending_id}.json)"
@@ -1364,6 +1365,7 @@ platform:
     slash:
       reply_truncated: "\n\n_[اقتُطع الرد: {count} جزء إضافي تجاوز حد الردود المؤقتة في Slack.]_"
       running: "جارٍ تشغيل `/{command}`…"
+      skill_thread_hint: "لا يسمح Slack بأوامر الشرطة المائلة داخل سلاسل الرسائل، لذا لتشغيل هذه المهارة في سلسلة، أشِر إليّ هناك واكتب `!{name}`."
     handoff:
       seed: ":thread: تسليم Hermes — *{name}*"
   matrix:
@@ -1542,6 +1544,8 @@ slash:
     plugin_command_desc: "أمر إضافة"
   hermes:
     description: "التحدث مع Hermes أو تشغيل أمر فرعي"
+  skill:
+    description: "تشغيل إحدى مهارات هذا البوت"
   start:
     description: "استقبال إشارات بدء المنصة دون ردّ"
   new:

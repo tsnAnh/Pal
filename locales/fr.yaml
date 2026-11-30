@@ -834,6 +834,7 @@ gateway:
       La ou les skills **{names}** de cet appel empilé sont désactivées pour {platform}.
       Activez-les avec : `hermes skills config`
     stacked_load_failed: "Échec du chargement des skills empilées pour /{command}."
+    command_denied: "La skill **{name}** modifie des réglages ou supprime des éléments, elle ne peut donc pas être lancée comme commande."
     gate_off: "L'approbation des écritures de skills est désactivée (skills.write_approval). Activez-la avec /skills approval on, puis examinez ici les écritures en attente avec /skills pending."
     unknown_subcommand: "Sous-commande /skills inconnue sur cette plateforme. Utilisez : pending, approve <id>, reject <id>, diff <id>, approval <on|off>. (Recherche et installation : CLI uniquement.)"
     diff_truncated: |2-
@@ -1582,6 +1583,7 @@ platform:
 
         _[Réponse tronquée : {count} partie(s) supplémentaire(s) dépassaient la limite des réponses éphémères de Slack.]_
       running: "Exécution de `/{command}`…"
+      skill_thread_hint: "Slack n'autorise pas les commandes slash dans les fils. Pour lancer cette skill dans un fil, mentionnez-moi dans ce fil et saisissez `!{name}`."
     handoff:
       seed: ":thread: Passation Hermes — *{name}*"
   matrix:
@@ -1791,6 +1793,8 @@ slash:
     plugin_command_desc: "Commande de plugin"
   hermes:
     description: "Parler à Hermes ou exécuter une sous-commande"
+  skill:
+    description: "Lancer l'une des skills de ce bot"
   start:
     description: "Accuser réception des pings de démarrage de la plateforme sans répondre"
   new:

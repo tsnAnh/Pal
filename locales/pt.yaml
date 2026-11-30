@@ -718,6 +718,7 @@ gateway:
     disabled_for_platform: "A skill **{name}** está desativada para {platform}.\nAtive-a com: `hermes skills config`"
     stacked_disabled: "A(s) skill(s) **{names}** desta invocação empilhada está(ão) desativada(s) para {platform}.\nAtive-as com: `hermes skills config`"
     stacked_load_failed: "Falha ao carregar skills empilhadas para /{command}."
+    command_denied: "A skill **{name}** altera configurações ou exclui coisas, por isso não pode ser executada como comando."
     gate_off: "A aprovação de gravação de skills está desativada (skills.write_approval). Ative-a com /skills approval on e depois revise as gravações pendentes aqui com /skills pending."
     unknown_subcommand: "Subcomando /skills desconhecido nesta plataforma. Use: pending, approve <id>, reject <id>, diff <id>, approval <on|off>. (Busca/instalação são somente pela CLI.)"
     diff_truncated: "\n… (truncado — diff completo em ~/.hermes/pending/skills/{pending_id}.json)"
@@ -1364,6 +1365,7 @@ platform:
     slash:
       reply_truncated: "\n\n_[Resposta truncada: {count} parte(s) a mais excederam o limite de resposta efêmera do Slack.]_"
       running: "Executando `/{command}`…"
+      skill_thread_hint: "O Slack não permite comandos de barra em tópicos. Para executar esta skill em um tópico, mencione-me nele e digite `!{name}`."
     handoff:
       seed: ":thread: Transferência do Hermes — *{name}*"
   matrix:
@@ -1542,6 +1544,8 @@ slash:
     plugin_command_desc: "Comando de plugin"
   hermes:
     description: "Falar com o Hermes ou executar um subcomando"
+  skill:
+    description: "Executar uma das skills deste bot"
   start:
     description: "Reconhecer pings de início da plataforma sem responder"
   new:

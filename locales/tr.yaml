@@ -718,6 +718,7 @@ gateway:
     disabled_for_platform: "**{name}** skill'i {platform} için devre dışı.\nEtkinleştirmek için: `hermes skills config`"
     stacked_disabled: "Bu yığınlı çağrıdaki **{names}** skill'leri {platform} için devre dışı.\nEtkinleştirmek için: `hermes skills config`"
     stacked_load_failed: "/{command} için yığınlı skill'ler yüklenemedi."
+    command_denied: "**{name}** skill'i ayarları değiştirdiği veya bir şeyleri sildiği için komut olarak çalıştırılamaz."
     gate_off: "Skill yazma onayı kapalı (skills.write_approval). /skills approval on ile etkinleştirin, ardından hazırlanan yazımları burada /skills pending ile inceleyin."
     unknown_subcommand: "Bu platformda bilinmeyen /skills alt komutu. Kullanım: pending, approve <id>, reject <id>, diff <id>, approval <on|off>. (Arama/kurma yalnızca CLI'dan yapılır.)"
     diff_truncated: "\n… (kısaltıldı — tam diff: ~/.hermes/pending/skills/{pending_id}.json)"
@@ -1364,6 +1365,7 @@ platform:
     slash:
       reply_truncated: "\n\n_[Yanıt kısaltıldı: {count} parça daha Slack'in geçici yanıt sınırını aştı.]_"
       running: "`/{command}` çalıştırılıyor…"
+      skill_thread_hint: "Slack, konularda eğik çizgi komutlarına izin vermiyor. Bu skill'i bir konuda çalıştırmak için orada benden bahset ve `!{name}` yaz."
     handoff:
       seed: ":thread: Hermes devri — *{name}*"
   matrix:
@@ -1542,6 +1544,8 @@ slash:
     plugin_command_desc: "Eklenti komutu"
   hermes:
     description: "Hermes ile konuş veya bir alt komut çalıştır"
+  skill:
+    description: "Bu botun skill'lerinden birini çalıştır"
   start:
     description: "Platform başlangıç ping'lerini yanıt vermeden kabul et"
   new:

@@ -718,6 +718,7 @@ gateway:
     disabled_for_platform: "**{name}** スキルは {platform} では無効です。\n有効化するには: `hermes skills config`"
     stacked_disabled: "このスタック呼び出しに含まれる **{names}** スキルは {platform} では無効です。\n有効化するには: `hermes skills config`"
     stacked_load_failed: "/{command} のスタックスキルの読み込みに失敗しました。"
+    command_denied: "**{name}** スキルは設定の変更や削除を行うため、コマンドとして実行できません。"
     gate_off: "スキル書き込みの承認はオフです (skills.write_approval)。/skills approval on で有効化し、ステージされた書き込みを /skills pending でここからレビューしてください。"
     unknown_subcommand: "このプラットフォームでは不明な /skills サブコマンドです。使用可能: pending、approve <id>、reject <id>、diff <id>、approval <on|off>。(検索/インストールは CLI 専用です。)"
     diff_truncated: "\n… (省略 — 完全な diff は ~/.hermes/pending/skills/{pending_id}.json にあります)"
@@ -1364,6 +1365,7 @@ platform:
     slash:
       reply_truncated: "\n\n_[返信を省略: 残り {count} 件のパートが Slack のエフェメラル返信の上限を超えました。]_"
       running: "`/{command}` を実行中…"
+      skill_thread_hint: "Slack ではスレッド内でスラッシュコマンドを使えません。スレッドでこのスキルを実行するには、そのスレッドで私をメンションして `!{name}` と入力してください。"
     handoff:
       seed: ":thread: Hermes ハンドオフ — *{name}*"
   matrix:
@@ -1542,6 +1544,8 @@ slash:
     plugin_command_desc: "プラグインコマンド"
   hermes:
     description: "Hermes と会話するか、サブコマンドを実行"
+  skill:
+    description: "このボットのスキルを実行"
   start:
     description: "プラットフォームの start ping を返信なしで受け付ける"
   new:

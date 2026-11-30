@@ -67,7 +67,7 @@ from gateway.platforms.event import MessageEvent, MessageType, ProcessingOutcome
 try:  # sibling modules; support both package and flat plugin-dir import
     from .block_kit import render_blocks, sanitize_blocks
     from .adapter_slash_lane import SlashHandoffLanes
-    from .adapter_slash_payload import slash_command_text, slash_thread_id
+    from .adapter_slash_payload import publish_slash_skill, skill_bang_command, slash_command_text, slash_thread_id
     from .adapter_reactions_context import slack_reactions_marker
     from .adapter_socket_lifecycle import SlackSocketLifecycleMixin
     from .adapter_vault_code import SlackVaultCodeMixin
@@ -84,7 +84,7 @@ except ImportError:  # pragma: no cover - plugin loaded outside package context
         slack_file_marker as _slack_file_marker)
     from block_kit import render_blocks, sanitize_blocks  # type: ignore
     from adapter_slash_lane import SlashHandoffLanes  # type: ignore
-    from adapter_slash_payload import slash_command_text, slash_thread_id  # type: ignore
+    from adapter_slash_payload import publish_slash_skill, skill_bang_command, slash_command_text, slash_thread_id  # type: ignore
     from adapter_reactions_context import slack_reactions_marker  # type: ignore
     from adapter_socket_lifecycle import SlackSocketLifecycleMixin  # type: ignore
     from adapter_vault_code import SlackVaultCodeMixin  # type: ignore
@@ -4604,9 +4604,10 @@ class SlackAdapter(SlackSocketLifecycleMixin, SlackVaultCodeMixin, SlackOwnerDes
         allow_bots = self._slack_allow_bots()
         return allow_bots == "none" or (allow_bots == "mentions" and not is_mentioned)
 
-    def _apply_bot_mention(
+    async def _apply_bot_mention(
         self, text: str, original_text: str, command_probe_text: str, is_command_text: bool,
-        bot_uid: str, thread_ts: Optional[str], team_id: str) -> tuple[str, str, str, bool]:
+        bot_uid: str, thread_ts: Optional[str], team_id: str, event: dict, channel_id: str,
+    ) -> tuple[str, str, str, bool]:
         """Strip our mention, re-probe for a command hidden behind it, remember the thread.
         Returns updated ``(text, original_text, command_probe_text, is_command_text)``."""
         text = text.replace(f"<@{bot_uid}>", "").strip()
@@ -4616,7 +4617,8 @@ class SlackAdapter(SlackSocketLifecycleMixin, SlackVaultCodeMixin, SlackOwnerDes
         command_text = (
             mention_stripped
             if mention_stripped.startswith("/")
-            else _rewrite_known_bang_command(mention_stripped))
+            else await skill_bang_command(
+                self, _rewrite_known_bang_command(mention_stripped), event, channel_id, team_id))
         if command_text.startswith("/"):
             original_text = text = command_probe_text = command_text
             is_command_text = True
@@ -4637,8 +4639,9 @@ class SlackAdapter(SlackSocketLifecycleMixin, SlackVaultCodeMixin, SlackOwnerDes
         event, dedup_team_id, channel_id = accepted
         original_text = event.get("text", "")
         # Slack rejects slash commands inside threads, so a leading ``!`` is rewritten to ``/``
-        # — only for known gateway commands, so "!nice work" passes through.
-        command_probe_text = _rewrite_known_bang_command(original_text.lstrip())
+        # — only for known gateway commands and skills, so "!nice work" passes through.
+        command_probe_text = await skill_bang_command(
+            self, _rewrite_known_bang_command(original_text.lstrip()), event, channel_id, dedup_team_id)
         if command_probe_text != original_text.lstrip():
             original_text = command_probe_text
         is_command_text = command_probe_text.startswith("/")
@@ -4727,9 +4730,9 @@ class SlackAdapter(SlackSocketLifecycleMixin, SlackVaultCodeMixin, SlackOwnerDes
         if _claim_ts:
             self._remember_processed_message_ts(_claim_ts)
         if is_mentioned:
-            text, original_text, command_probe_text, is_command_text = self._apply_bot_mention(
+            text, original_text, command_probe_text, is_command_text = await self._apply_bot_mention(
                 text, original_text, command_probe_text, is_command_text, bot_uid, thread_ts,
-                team_id)
+                team_id, event, channel_id)
         # Thread history stays out of ``text``: prepending would push a command off char zero.
         (
             channel_context, thread_root_media_urls, thread_root_media_types,
@@ -6130,7 +6133,9 @@ class SlackAdapter(SlackSocketLifecycleMixin, SlackVaultCodeMixin, SlackOwnerDes
             # Stash response_url so the first reply for this channel+user goes ephemeral. COMMAND
             # events only: free-form "/hermes <question>" replies must stay public.
             response_url = command.get("response_url", "")
-            if response_url and user_id and channel_id and text.startswith("/"):
+            if not rejected and await publish_slash_skill(self, command, event):
+                _slash_user_id.set(None)
+            elif response_url and user_id and channel_id and event.text.startswith("/"):
                 self._stash_slash_context(team_id, channel_id, user_id, response_url)
             # The slot opens once handle_message returns: the gateway may suspend before queueing.
             await self.handle_message(event)

@@ -16,6 +16,7 @@ import secrets
 import threading
 import time
 import unicodedata
+from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Iterator, MutableMapping, Optional
 from urllib.parse import urljoin, urlsplit
@@ -642,6 +643,30 @@ def _sender_may_use_bot(adapter: Any, source: Any) -> bool:
         return True
     adapter._canonicalize(source)
     return bool(authorize(source))
+
+
+@dataclass(frozen=True)
+class ChatSkill:
+    key: str
+    refused: bool
+
+
+def _find_chat_skill(name: str, args: str, platform: str) -> Optional[ChatSkill]:
+    from agent.skill_commands import refused_chat_skill, resolve_skill_command_key
+    key = resolve_skill_command_key(name)
+    return None if key is None else ChatSkill(key, refused_chat_skill(name, args, platform) is not None)
+
+
+async def resolve_chat_skill(adapter: Any, name: str, source: Any, args: str = "") -> Optional[ChatSkill]:
+    runner = getattr(adapter, "gateway_runner", None)
+    scope = contextlib.nullcontext()
+    if runner is not None:
+        adapter._canonicalize(source)
+        if source.profile_route_rejected is True:
+            return None
+        scope = runner._async_profile_scope_for_source(source)
+    async with scope:
+        return await asyncio.to_thread(_find_chat_skill, name, args, source.platform.value)
 
 
 def bypasses_chat_order(text: Any) -> bool:
