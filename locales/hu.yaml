@@ -728,6 +728,7 @@ gateway:
     disabled_for_platform: "A(z) **{name}** skill ki van kapcsolva ezen a platformon: {platform}.\nBekapcsolás: `hermes skills config`"
     stacked_disabled: "Az összefűzött hívásban szereplő **{names}** skill(ek) ki vannak kapcsolva ezen a platformon: {platform}.\nBekapcsolás: `hermes skills config`"
     stacked_load_failed: "Nem sikerült betölteni az összefűzött skilleket a /{command} parancshoz."
+    command_denied: "A(z) **{name}** skill beállításokat módosít vagy törléseket végez, ezért parancsként nem futtatható."
     gate_off: "A skillírások jóváhagyása ki van kapcsolva (skills.write_approval). Kapcsold be a /skills approval on paranccsal, majd nézd át itt a várakozó írásokat a /skills pending paranccsal."
     unknown_subcommand: "Ismeretlen /skills alparancs ezen a platformon. Használható: pending, approve <id>, reject <id>, diff <id>, approval <on|off>. (A keresés/telepítés csak CLI-ből érhető el.)"
     diff_truncated: "\n… (levágva — a teljes diff itt: ~/.hermes/pending/skills/{pending_id}.json)"
@@ -1381,6 +1382,7 @@ platform:
     slash:
       reply_truncated: "\n\n_[A válasz csonkolva: még {count} rész túllépte a Slack ideiglenes válaszainak korlátját.]_"
       running: "`/{command}` futtatása…"
+      skill_thread_hint: "A Slack nem engedi a perjeles parancsokat a szálakban. Ha egy szálban szeretnéd futtatni ezt a skillt, említs meg ott, és írd be: `!{name}`."
     handoff:
       seed: ":thread: Hermes átadás — *{name}*"
   matrix:
@@ -1559,6 +1561,8 @@ slash:
     plugin_command_desc: "Plugin-parancs"
   hermes:
     description: "Beszélgetés Hermesszel vagy alparancs futtatása"
+  skill:
+    description: "A bot egyik skilljének futtatása"
   start:
     description: "Platform indító pingjeinek nyugtázása válasz nélkül"
   new:

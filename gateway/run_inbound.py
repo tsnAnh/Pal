@@ -1162,7 +1162,14 @@ class GatewayInboundMixin(
         """Rewrite ``/<bundle>`` / ``/<skill>`` invocations into the skill prompt on ``event.text``;
         returns a reply string when the command is disabled/unknown/failed, else None.
         resolve_skill_command_key() handles the Telegram underscore/hyphen round-trip (/claude_code)."""
-        if not command or self._hm_bundle_slash_rewrite(event, source, _quick_key, command):
+        if not command:
+            return None
+        from agent.skill_commands import refused_chat_skill
+        _plat = source.platform.value if source.platform else None
+        if source.platform not in (Platform.LOCAL, Platform.API_SERVER, Platform.WEBHOOK, Platform.MSGRAPH_WEBHOOK):
+            if refused := refused_chat_skill(command, event.get_command_args().strip(), _plat):
+                return t("gateway.skills.command_denied", name=refused)
+        if self._hm_bundle_slash_rewrite(event, source, _quick_key, command):
             return None
         try:
             from agent.skill_commands import (
@@ -1172,7 +1179,6 @@ class GatewayInboundMixin(
             cmd_key = resolve_skill_command_key(command)
             if cmd_key is None:
                 return self._hm_unknown_slash_reply(command, source)
-            _plat = source.platform.value if source.platform else None
             user_instruction = event.get_command_args().strip()
             # Stacked slash-skill invocations: `/skill-a /skill-b do XYZ` loads every leading skill
             # (up to 5), not just the first. Mirrors CLI. Native split: plugin skills are interactive-only.
