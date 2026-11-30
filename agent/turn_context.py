@@ -39,6 +39,7 @@ from agent.model_metadata import (
 from agent.image_token_cost import bind_image_token_cost
 from agent.usage_anchor import anchored_context_tokens, restore_usage_anchor
 from agent.turn_author import is_synthetic_turn, parse_turn_author, parse_turn_origin
+from tools.owner_decisions import turn_note as owner_decision_note
 
 logger = logging.getLogger(__name__)
 
@@ -180,6 +181,20 @@ def consume_skills_index_note(agent: Any) -> str:
 
 def consume_origin_note(agent: Any) -> str:
     return _pop_turn_note(agent, "_origin_note")
+
+
+def consume_owner_decisions_note(agent: Any) -> str:
+    return _pop_turn_note(agent, "_owner_decisions_note")
+
+
+def stage_owner_decisions_note(agent: Any, original_user_message: Any, plugin_block_message: str) -> None:
+    """Read the decision store every turn, so a session opened before a decision still sees it. A vetoed
+    prompt, a persistence-detached fork and a delegated child read and save nothing."""
+    skipped = (plugin_block_message or getattr(agent, "_persist_disabled", False)
+               or getattr(agent, "_delegate_depth", 0) > 0)
+    agent._owner_decisions_note = "" if skipped else owner_decision_note(
+        _memory_query_text(original_user_message), getattr(agent, "_turn_author", None),
+        getattr(agent, "_persist_user_message_platform_id", None))
 
 
 def _stamp_typed_ask_once(agent: Any, turn_user_msg: dict) -> None:
@@ -995,7 +1010,8 @@ def _merge_gateway_notes(
         part for part in (consume_gateway_turn_context_notes(agent), pop_plugin_notices(agent),
                           consume_surface_switch_note(agent),
                           consume_skills_index_note(agent),
-                          consume_origin_note(agent)) if part
+                          consume_origin_note(agent),
+                          consume_owner_decisions_note(agent)) if part
     )
     if not _turn_notes:
         return plugin_user_context
@@ -1396,6 +1412,7 @@ def build_turn_context(
     # prompt in memory for the whole conversation and would never re-check its skills index.
     stage_skills_index_note(agent, active_system_prompt, messages)
     stage_origin_note(agent, active_system_prompt, messages)
+    stage_owner_decisions_note(agent, original_user_message, plugin_block_message)
     plugin_user_context = _merge_gateway_notes(
         agent, messages, current_turn_user_idx, plugin_user_context
     )

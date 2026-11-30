@@ -82,10 +82,12 @@ class PendingControls:
                                     event_type=kind + '.settled')
                 return {'status': 'resolved', 'prompt_id': prompt_id}
             if kind == 'clarify':
-                from tools.clarify_gateway import SKIPPED, resolve_gateway_clarify
+                from tools.clarify_gateway import SKIPPED, note_responder, resolve_gateway_clarify
+                from tools.owner_decisions import LOCAL_VIEWER
                 if (not isinstance(response, dict) or set(response) != {'answer'}
                         or not isinstance(response['answer'], str)):
                     raise AuthorityRefusal('invalid_params')
+                note_responder(prompt_id, LOCAL_VIEWER)
                 # An empty answer is the documented skip; the waiter reads a bare "" as a timeout.
                 resolved = resolve_gateway_clarify(prompt_id, response['answer'] if response['answer'].strip() else SKIPPED)
                 self.snapshot(session_id, generation)

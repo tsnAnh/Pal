@@ -1699,6 +1699,42 @@
       }
     },
     {
+      "name": "decisions.list",
+      "summary": "The owner decisions this profile's bot saved, newest first, superseded ones included.",
+      "params": [
+        {
+          "name": "params",
+          "schema": {
+            "$ref": "#/components/schemas/DecisionsListParams"
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "$ref": "#/components/schemas/DecisionsListResult"
+        }
+      }
+    },
+    {
+      "name": "decisions.revoke",
+      "summary": "Delete one saved decision, so the bot asks again. No verb creates or edits a decision.",
+      "params": [
+        {
+          "name": "params",
+          "schema": {
+            "$ref": "#/components/schemas/DecisionsRevokeParams"
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "$ref": "#/components/schemas/DecisionsRevokeResult"
+        }
+      }
+    },
+    {
       "name": "delegation.pause",
       "summary": "Block/unblock NEW spawns globally (active children keep running); returns the new state.",
       "params": [
@@ -24381,6 +24417,99 @@
         "title": "CurrentSubscription",
         "type": "object"
       },
+      "DecisionScope": {
+        "enum": [
+          "bot",
+          "project",
+          "global"
+        ],
+        "title": "DecisionScope",
+        "type": "string"
+      },
+      "DecisionStatus": {
+        "enum": [
+          "active",
+          "superseded"
+        ],
+        "title": "DecisionStatus",
+        "type": "string"
+      },
+      "DecisionsListParams": {
+        "additionalProperties": false,
+        "properties": {
+          "profile": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Profile"
+          }
+        },
+        "title": "DecisionsListParams",
+        "type": "object"
+      },
+      "DecisionsListResult": {
+        "additionalProperties": false,
+        "properties": {
+          "decisions": {
+            "items": {
+              "$ref": "#/components/schemas/OwnerDecision"
+            },
+            "title": "Decisions",
+            "type": "array"
+          }
+        },
+        "required": [
+          "decisions"
+        ],
+        "title": "DecisionsListResult",
+        "type": "object"
+      },
+      "DecisionsRevokeParams": {
+        "additionalProperties": false,
+        "properties": {
+          "profile": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Profile"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id"
+        ],
+        "title": "DecisionsRevokeParams",
+        "type": "object"
+      },
+      "DecisionsRevokeResult": {
+        "additionalProperties": false,
+        "properties": {
+          "ok": {
+            "title": "Ok",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "ok"
+        ],
+        "title": "DecisionsRevokeResult",
+        "type": "object"
+      },
       "DelegationPauseParams": {
         "additionalProperties": false,
         "properties": {
@@ -41683,6 +41812,60 @@
           }
         },
         "title": "OptionalProjectResult",
+        "type": "object"
+      },
+      "OwnerDecision": {
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "text": {
+            "title": "Text",
+            "type": "string"
+          },
+          "topic": {
+            "title": "Topic",
+            "type": "string"
+          },
+          "scope": {
+            "$ref": "#/components/schemas/DecisionScope"
+          },
+          "source": {
+            "title": "Source",
+            "type": "string"
+          },
+          "said_at": {
+            "title": "Said At",
+            "type": "number"
+          },
+          "supersedes": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Supersedes"
+          },
+          "status": {
+            "$ref": "#/components/schemas/DecisionStatus"
+          }
+        },
+        "required": [
+          "id",
+          "text",
+          "topic",
+          "scope",
+          "source",
+          "said_at",
+          "status"
+        ],
+        "title": "OwnerDecision",
         "type": "object"
       },
       "PaneRevealPayload": {
@@ -70060,6 +70243,42 @@
         "name": "result",
         "schema": {
           "$ref": "#/components/schemas/CronSubmitResult"
+        }
+      }
+    },
+    {
+      "name": "decisions.list",
+      "summary": "The owner decisions this profile's bot saved, newest first, superseded ones included.",
+      "params": [
+        {
+          "name": "params",
+          "schema": {
+            "$ref": "#/components/schemas/DecisionsListParams"
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "$ref": "#/components/schemas/DecisionsListResult"
+        }
+      }
+    },
+    {
+      "name": "decisions.revoke",
+      "summary": "Delete one saved decision, so the bot asks again. No verb creates or edits a decision.",
+      "params": [
+        {
+          "name": "params",
+          "schema": {
+            "$ref": "#/components/schemas/DecisionsRevokeParams"
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "$ref": "#/components/schemas/DecisionsRevokeResult"
         }
       }
     },

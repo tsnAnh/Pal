@@ -10,6 +10,7 @@ from gateway.plain_question import parse_plain_question
 from gateway.run_turn_progress import local_viewer_turn
 from gateway.run_turn_runner import _finite_viewer_turn
 from gateway.run_turn_runner_clarify_delivery import clarify_context_sink, draws_buttons
+from tools import owner_decisions
 from tools.clarify_split import split_question
 from tools.clarify_tool import display_choices, display_copies, strip_recommended
 from tools.human_input_hooks import human_input_request
@@ -18,6 +19,8 @@ _CARD = "[Your question was shown to the user as a clarify card. "
 _ANSWERED = _CARD + "Their answer: {answer}]"
 _UNANSWERED = _CARD + "{ending}, so there is no answer.]"
 _ENDINGS = {"submitted": "They skipped it", "timed_out": "It timed out", "cancelled": "It was cancelled"}
+_DECIDED = ("[Your question was not shown: your owner already decided it. Act on this decision: {text} ({date}). "
+            "Only when your owner is changing their mind, ask it with the clarify tool and confirm_change=true.]")
 
 
 def question_guard_for(turn) -> Callable[[str, bool], str | None] | None:
@@ -39,7 +42,14 @@ def _someone_can_answer(turn) -> bool:
 
 def _ask_as_card(turn, text: str, already_streamed: bool) -> str | None:
     question = parse_plain_question(fence_recalled_context(text))
-    if question is None or not draws_buttons(turn._ctx._status_adapter):
+    if question is None:
+        return None
+    asked = {"qid": "q0", "question": split_question(question.head)[1],
+             "choices_offered": list(question.options) or None, "send": None}
+    if settled := owner_decisions.answers_for([asked]):
+        decision = settled["q0"]["decision"]
+        return _DECIDED.format(text=decision["text"], date=decision["decided_on"])
+    if not draws_buttons(turn._ctx._status_adapter):
         return None
     details, head = split_question(display_copies([question.head])[0])
     options = display_copies(list(question.options))
@@ -55,7 +65,9 @@ def _ask_as_card(turn, text: str, already_streamed: bool) -> str | None:
     if not answer:
         return _UNANSWERED.format(ending=_ENDINGS[reply["outcome"]])
     picked = strip_recommended(answer)
-    return _ANSWERED.format(answer=dict(zip(options, question.options)).get(picked, picked))
+    chosen = dict(zip(options, question.options)).get(picked, picked)
+    owner_decisions.record_clarify([asked], [{"status": "answered", "user_response": chosen}], reply)
+    return _ANSWERED.format(answer=chosen)
 
 
 def _show_explanation(turn, context: str, details: str, already_streamed: bool) -> None:

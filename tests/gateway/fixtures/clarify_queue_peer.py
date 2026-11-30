@@ -126,6 +126,10 @@ def probe(base):
     def idle():
         return all(row['status'] == 'terminal' for row in query('SELECT status FROM session_admissions'))
 
+    def decisions():
+        path = home / 'bot_mode' / 'owner_decisions.json'
+        return sorted(row['text'] for row in json.loads(path.read_text())['decisions']) if path.exists() else []
+
     def bot_chat():
         return query("SELECT id FROM sessions WHERE title = 'Bot Chat'")[0]['id']
 
@@ -229,6 +233,7 @@ def probe(base):
             assert first_reply['result']['status'] == 'resolved', first_reply
             assert again['result']['status'] == 'already_resolved', again
             await answered(color['prompt_id'], 'Which color?', 'green')
+            assert decisions() == ['green (asked: Which color?)'], decisions()
             assert sorted(await cards(desc)) == ['Chief: Anything else?', 'Chief: Which days?']
 
             await deliver(relay, 'ASK_SEND')
@@ -238,6 +243,7 @@ def probe(base):
             approval = await card(desc, 'Send the report?')
             await respond(desc, approval, 'Send')
             await answered(approval['prompt_id'], 'Send the report?', 'not an approval')
+            assert decisions() == ['green (asked: Which color?)'], decisions()
 
             async with viewer(desc) as (watching, _shown):
                 await asyncio.to_thread(lambda: urllib.request.urlopen(urllib.request.Request(
@@ -287,6 +293,8 @@ def probe(base):
         extra = restored['Chief: Anything else?']
         await respond(desc, extra, '')
         await answered(extra['prompt_id'], 'Anything else?', 'skipped')
+        saved = [text for text in decisions() if 'ASK_' not in text]
+        assert saved == ['green (asked: Which color?)', 'mon, tue (asked: Which days?)'], decisions()
         return await cards(desc)
 
     try:

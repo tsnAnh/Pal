@@ -318,7 +318,8 @@ _RAW_INLINE_TOOL_EXECUTORS: dict[str, InlineToolExecutor] = {
     "memory": _memory,
     "clarify": _tool(
         "tools.clarify_tool", "clarify_tool", ("questions", "questions"),
-        callback=lambda agent, ctx: agent.clarify_callback,
+        ("confirm_change", "confirm_change", False),
+        callback=lambda agent, ctx: agent.clarify_callback, call_id=lambda agent, ctx: ctx.tool_call_id,
         queue=lambda agent, ctx: getattr(agent, "clarify_queue", None),
     ),
     "read_terminal": _callback_tool(
