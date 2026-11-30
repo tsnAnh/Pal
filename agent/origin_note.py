@@ -26,11 +26,13 @@ _APP_NAMES = {
     "web": "Hermes web dashboard",
 }
 _BASELINE_PLATFORMS = {"desktop": "desktop", "ios": "ios", "tui": "tui", "cli": "cli"}
+_PAL_FILES = ("Send a file or a long document as MEDIA:/absolute/path on its own line, which shows a download "
+              "card; never paste its full text into the reply.")
 _CAVEATS = {
     "desktop": "Markdown renders in full on this device and files can be delivered as MEDIA: cards.",
-    "ios": "This is a phone: only inline Markdown renders, so keep replies compact, skip tables, "
-           "headings and code fences, and give file paths as plain text.",
-    "mac": "Markdown renders in full on this device; give file paths as plain text.",
+    "ios": "This is a phone: only inline Markdown renders, so keep replies compact and skip tables, "
+           "headings and code fences. " + _PAL_FILES,
+    "mac": "Markdown renders in full on this device. " + _PAL_FILES,
     "tui": "This is a terminal: Markdown does not render and files are given as plain paths.",
     "cli": "This is a terminal: Markdown does not render and files are given as plain paths.",
     "web": "Assume plain Markdown; no desktop-app-only widgets or panes.",
