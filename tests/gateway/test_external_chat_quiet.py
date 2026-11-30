@@ -1,6 +1,8 @@
 import asyncio
 import json
+import threading
 import time
+from dataclasses import dataclass
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, MagicMock
 
@@ -80,7 +82,7 @@ def _runner_for(platform, mode="interrupt"):
 
 class _RunningAgent:
     def __init__(self):
-        self.interrupts, self.steers = [], []
+        self.interrupts, self.steers, self.redirects = [], [], []
         self.release = asyncio.Event()
         self._active_children = []
 
@@ -90,6 +92,10 @@ class _RunningAgent:
 
     def steer(self, text):
         self.steers.append(text)
+        return True
+
+    def redirect(self, text):
+        self.redirects.append(text)
         return True
 
     def get_activity_summary(self):
@@ -149,24 +155,119 @@ async def test_busy_followup_reaches_the_agent_and_only_replies_reach_the_chat(h
     assert "onboarding" not in _read_config(home)
 
 
+class _RedirectingAgent(_RunningAgent):
+    _supports_active_turn_redirect = True
+
+
+class _DelegatingAgent(_RunningAgent):
+    def __init__(self):
+        super().__init__()
+        self._active_children = [object()]
+
+
+@dataclass(frozen=True)
+class _BusyNotice:
+    mode: str
+    keys: tuple[str, ...]
+    effects: frozenset[str]
+    agent: type = _RunningAgent
+    compressing: bool = False
+    draining: bool = False
+    starting: bool = False
+    inline: bool = False
+
+    def text(self, runner):
+        values = {"action": runner._status_action_gerund(), "minutes": 15}
+        return "".join(t(f"gateway.busy.{key}", **values) for key in self.keys)
+
+
+def _notice(mode, *keys, effects, **setup):
+    return _BusyNotice(mode, keys, frozenset(effects.split()), **setup)
+
+
+BUSY_NOTICES = {
+    "interrupt": _notice("interrupt", "interrupting_head", "interrupting_tail", effects="interrupt queue"),
+    "redirect": _notice(
+        "interrupt", "redirected_head", "redirected_tail", effects="redirect", agent=_RedirectingAgent),
+    "steer": _notice("steer", "steered_head", "steered_tail", effects="steer"),
+    "steer-with-subagents": _notice(
+        "steer", "steered_subagents_head", "steered_subagents_tail", effects="steer", agent=_DelegatingAgent),
+    "queue": _notice("queue", "queued_head", "queued_tail", effects="queue"),
+    "demoted-for-subagents": _notice(
+        "interrupt", "subagent_working_head", "demoted_tail", effects="queue", agent=_DelegatingAgent),
+    "demoted-for-compression": _notice(
+        "interrupt", "compressing_head", "demoted_tail", effects="queue", compressing=True),
+    "drain-queued": _notice("queue", "drain_queued", effects="queue", draining=True),
+    "drain-queued-inline": _notice("queue", "drain_queued", effects="queue", draining=True, inline=True),
+    "setup-waiting": _notice("interrupt", "setup_waiting", effects="queue", starting=True, inline=True),
+}
+
+
+async def _follow_up_while_busy(platform, case):
+    from gateway.run import _AGENT_PENDING_SENTINEL
+
+    runner, adapter = _runner_for(platform, case.mode)
+    event = _event(platform, "second")
+    key, agent = _occupy(runner, event, _AGENT_PENDING_SENTINEL if case.starting else case.agent())
+    if case.starting:
+        runner._session_state(key).turn.started_ts = time.time() - 900
+    if case.draining:
+        runner._draining = runner._restart_requested = True
+    if case.compressing:
+        runner.session_store = SimpleNamespace(
+            _lock=threading.Lock(), _ensure_loaded_locked=lambda: None,
+            _entries={key: SimpleNamespace(session_id="s1")},
+            persistence=SimpleNamespace(coordination=SimpleNamespace(
+                get_compression_lock_holder=lambda session_id: "compressing")))
+    queued = []
+
+    async def running_session_message(incoming):
+        reply = await runner._hm_handle_running_session_message(incoming, incoming.source, key)
+        queued.append(adapter._pending_messages.pop(key, None))
+        return reply
+
+    if case.inline:
+        adapter.set_message_handler(running_session_message)
+    else:
+        adapter.set_busy_session_handler(runner._handle_active_session_busy_message)
+        adapter._active_sessions[key] = asyncio.Event()
+    await adapter.handle_message(event)
+    if case.inline:
+        await async_wait_until(lambda: queued and not adapter._active_sessions, timeout=60, what="the lane idle")
+    else:
+        queued.append(adapter._pending_messages.pop(key, None))
+
+    taken = {name for name, calls in (
+        ("interrupt", getattr(agent, "interrupts", [])), ("redirect", getattr(agent, "redirects", [])),
+        ("steer", getattr(agent, "steers", [])), ("queue", [item for item in queued if item is event]),
+    ) if calls}
+    return runner, adapter, taken
+
+
 @pytest.mark.asyncio
 @pytest.mark.parametrize("platform", EXTERNAL)
-@pytest.mark.parametrize("config", [
-    lambda platform: _platform_display(platform, busy_ack_enabled=True),
-    lambda platform: {"display": {"busy_ack_enabled": True}},
-], ids=["platform", "global"])
-async def test_explicit_busy_ack_returns_without_the_first_time_tip(home, platform, config):
-    _configure(home, config(platform))
-    runner, adapter = _runner_for(platform)
-    event = _event(platform, "second")
-    key, agent = _occupy(runner, event)
+@pytest.mark.parametrize("case", BUSY_NOTICES.values(), ids=BUSY_NOTICES)
+async def test_busy_notice_is_silent_by_default_and_the_action_still_happens(home, platform, case):
+    _, adapter, taken = await _follow_up_while_busy(platform, case)
 
-    assert await runner._handle_active_session_busy_message(event, key)
+    assert taken == case.effects
+    assert _sent(adapter) == []
+    assert adapter.edits == []
+    assert "onboarding" not in _read_config(home)
 
-    assert agent.interrupts == ["second"]
-    (ack,) = _sent(adapter)
-    assert t("gateway.busy.interrupting_head") in ack
-    assert "/busy" not in ack
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("platform", EXTERNAL)
+@pytest.mark.parametrize("scope", ["platform", "global"])
+@pytest.mark.parametrize("case", BUSY_NOTICES.values(), ids=BUSY_NOTICES)
+async def test_busy_notice_returns_when_turned_on_without_the_first_time_tip(home, platform, scope, case):
+    settings = {"busy_ack_enabled": True, **({"busy_steer_ack_enabled": True} if case.mode == "steer" else {})}
+    _configure(home, _platform_display(platform, **settings) if scope == "platform" else {"display": settings})
+
+    runner, adapter, taken = await _follow_up_while_busy(platform, case)
+
+    assert taken == case.effects
+    assert _sent(adapter) == [case.text(runner)]
     assert "onboarding" not in _read_config(home)
 
 
@@ -230,19 +331,25 @@ def test_api_server_display_defaults_are_unchanged():
 @pytest.mark.parametrize("platform", [*(p.value for p in EXTERNAL), "signal", "whatsapp", "matrix", "relay", "irc"])
 def test_external_chat_defaults_are_quiet_and_operator_values_still_win(platform):
     quiet = {"tool_progress": "off", "long_running_notifications": False, "busy_ack_detail": False,
-             "busy_ack_enabled": False, "busy_steer_ack_enabled": False}
+             "busy_ack_enabled": False, "busy_steer_ack_enabled": False, "interim_assistant_messages": False}
     assert {key: resolve_display_setting({}, platform, key) for key in quiet} == quiet
     loud = {"tool_progress": "all", "long_running_notifications": True, "busy_ack_detail": True,
-            "busy_ack_enabled": True, "busy_steer_ack_enabled": True}
+            "busy_ack_enabled": True, "busy_steer_ack_enabled": True, "interim_assistant_messages": True}
     for config in ({"display": loud}, {"display": {"platforms": {platform: loud}}}):
         assert {key: resolve_display_setting(config, platform, key) for key in loud} == loud
 
 
 @pytest.mark.asyncio
 @pytest.mark.parametrize("platform", EXTERNAL)
-async def test_typed_busy_status_still_answers_during_a_turn(home, platform):
+@pytest.mark.parametrize(("argument", "key", "mode", "behavior"), [
+    ("status", "status", "steer", "behavior_steer_short"),
+    ("queue", "set", "queue", "behavior_queue_long"),
+    ("steer", "set", "steer", "behavior_steer_long"),
+    ("interrupt", "set", "interrupt", "behavior_interrupt_long"),
+])
+async def test_typed_busy_command_still_answers_during_a_turn(home, platform, argument, key, mode, behavior):
     runner, adapter = _runner_for(platform, "steer")
-    event = _event(platform, "/busy status")
+    event = _event(platform, f"/busy {argument}")
     _occupy(runner, event)
     adapter.set_message_handler(runner._handle_message)
     adapter.set_busy_session_handler(runner._handle_active_session_busy_message)
@@ -251,14 +358,13 @@ async def test_typed_busy_status_still_answers_during_a_turn(home, platform):
     await adapter.handle_message(event)
     await async_wait_until(lambda: adapter.sent, timeout=60)
 
-    (reply,) = _sent(adapter)
-    assert "steer" in reply.lower()
+    assert _sent(adapter) == [t(f"gateway.busy.{key}", mode=mode, behavior=t(f"gateway.busy.{behavior}"))]
 
 
 @pytest.mark.asyncio
 @pytest.mark.parametrize("platform", EXTERNAL)
-@pytest.mark.parametrize(("mode", "restarting", "queued"), [("queue", True, True), ("interrupt", False, False)])
-async def test_drain_sends_only_the_rejection(home, platform, mode, restarting, queued):
+@pytest.mark.parametrize(("mode", "restarting"), [("interrupt", False), ("interrupt", True), ("queue", False)])
+async def test_drain_rejection_is_still_sent(home, platform, mode, restarting):
     runner, adapter = _runner_for(platform, mode)
     runner._draining, runner._restart_requested = True, restarting
     event = _event(platform, "second")
@@ -267,29 +373,23 @@ async def test_drain_sends_only_the_rejection(home, platform, mode, restarting, 
     await runner._handle_active_session_busy_message(event, key)
 
     rejected = t("gateway.busy.drain_rejected", action=runner._status_action_gerund())
-    assert _sent(adapter) == ([] if queued else [rejected])
-    assert (adapter._pending_messages.get(key) is event) is queued
-    adapter._pending_messages.clear()
-
-    inline = await runner._hm_handle_running_session_message(event, event.source, key)
-
-    assert inline == (None if queued else rejected)
-    assert (adapter._pending_messages.get(key) is event) is queued
+    assert _sent(adapter) == [rejected]
+    assert await runner._hm_handle_running_session_message(event, event.source, key) == rejected
+    assert key not in adapter._pending_messages
 
 
 @pytest.mark.asyncio
-@pytest.mark.parametrize("platform", [*EXTERNAL, Platform.LOCAL])
-async def test_stalled_setup_notice_follows_the_busy_ack_setting(home, platform):
+async def test_local_chat_keeps_the_stalled_setup_notice(home):
     from gateway.run import _AGENT_PENDING_SENTINEL
 
-    runner, _ = _runner_for(platform)
-    event = _event(platform, "second")
+    runner, _ = _runner_for(Platform.LOCAL)
+    event = _event(Platform.LOCAL, "second")
     key, _ = _occupy(runner, event, _AGENT_PENDING_SENTINEL)
     runner._session_state(key).turn.started_ts = time.time() - 900
 
     notice = await runner._hm_handle_running_session_message(event, event.source, key)
 
-    assert bool(notice) is (platform is Platform.LOCAL)
+    assert notice == t("gateway.busy.setup_waiting", minutes=15)
 
 
 def _paused_authority(platform):
@@ -390,6 +490,83 @@ async def test_clarify_prompt_still_arrives(monkeypatch, home, platform):
     (card,) = adapter.cards
     assert card.startswith("Which branch?")
     assert adapter.sent == []
+
+
+INTERIM = "Let me check the build log first."
+FINAL = "The build failed because the disk is full."
+
+
+class _NarratingAgent:
+    def __init__(self, **kwargs):
+        self.tools = []
+        self.stream_delta_callback = self.interim_assistant_callback = self.tool_progress_callback = None
+
+    def _stream(self, delta):
+        if self.stream_delta_callback is None:
+            return False
+        self.stream_delta_callback(delta)
+        return True
+
+    def run_conversation(self, message, conversation_history=None, task_id=None):
+        streamed = self._stream(INTERIM)
+        if self.interim_assistant_callback:
+            self.interim_assistant_callback(INTERIM, already_streamed=streamed)
+        self._stream(None)
+        for tool in ("terminal", "read_file"):
+            if self.tool_progress_callback:
+                self.tool_progress_callback("tool.started", tool, tool, {})
+                self.tool_progress_callback("tool.completed", tool, None, None, duration=0.1, is_error=False)
+        self._stream(FINAL)
+        return {"final_response": FINAL, "messages": [], "api_calls": 3}
+
+
+async def _narrated_turn(monkeypatch, home, platform, config):
+    adapter = ProgressCaptureAdapter(platform=platform)
+
+    async def turn(event):
+        _, result = await _run_with_agent(
+            monkeypatch, home, _NarratingAgent, session_id="sess-narrated", config_data=config, platform=platform,
+            chat_id="C100", chat_type="dm", thread_id=None, adapter_cls=lambda platform: adapter)
+        return None if result.get("already_sent") else result["final_response"]
+
+    adapter.set_message_handler(turn)
+    await adapter._process_message_background(_event(platform, "hello"), f"agent:main:{platform.value}:dm:C100")
+    return adapter
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("platform", EXTERNAL)
+async def test_a_turn_with_tool_calls_posts_only_the_final_answer_by_default(monkeypatch, home, platform):
+    adapter = await _narrated_turn(monkeypatch, home, platform, None)
+
+    assert _sent(adapter) == [FINAL]
+    assert adapter.edits == []
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("platform", EXTERNAL)
+@pytest.mark.parametrize("config", [
+    lambda platform: _platform_display(platform, interim_assistant_messages=True),
+    lambda platform: {"display": {"interim_assistant_messages": True}},
+], ids=["platform", "global"])
+async def test_explicit_interim_messages_restore_the_sentence_between_tools(monkeypatch, home, platform, config):
+    adapter = await _narrated_turn(monkeypatch, home, platform, config(platform))
+
+    assert _sent(adapter) == [INTERIM, FINAL]
+
+
+@pytest.mark.asyncio
+async def test_local_chat_keeps_the_sentence_between_tools(monkeypatch, home):
+    from gateway.run_turn_runner import TurnRunner
+
+    published = []
+    monkeypatch.setattr(
+        TurnRunner, "_publish_execution", lambda self, kind, payload: published.append((kind, payload)) or True)
+
+    adapter = await _narrated_turn(monkeypatch, home, Platform.LOCAL, None)
+
+    assert ("message.interim", {"text": INTERIM, "already_streamed": False}) in published
+    assert _sent(adapter) == [INTERIM, FINAL]
 
 
 LIFECYCLE = "Recalling memories"
