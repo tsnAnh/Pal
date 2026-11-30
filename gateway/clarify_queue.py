@@ -153,7 +153,10 @@ def _records(root: Path) -> list[Question]:
 
 
 def _write(root: Path, record: Question) -> None:
-    atomic_json_write(root / f"{record.prompt_id}.json", asdict(record), mode=0o600)
+    fields = asdict(record)
+    if record.savable:  # a rolled-back build refuses unknown fields, so only the rare False is written
+        del fields["savable"]
+    atomic_json_write(root / f"{record.prompt_id}.json", fields, mode=0o600)
 
 
 def _pending(home: Path) -> list[Question]:
