@@ -16859,6 +16859,21 @@
             "default": null,
             "title": "Row Id"
           },
+          "row_ids": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "integer"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Row Ids"
+          },
           "archived": {
             "anyOf": [
               {

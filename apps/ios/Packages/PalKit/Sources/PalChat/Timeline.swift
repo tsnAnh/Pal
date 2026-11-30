@@ -340,7 +340,7 @@ struct Timeline: Sendable {
             var parts: [Part] = []
             var matched = false
             for (item, refs) in Self.project(wire) {
-                let spoken = item.isAssistant ? receipted[wire.id] : nil
+                let spoken = item.isAssistant ? receipted[wire.id] ?? [] : []
                 var key = refs.lazy.compactMap { previous[$0] }.first { !used.contains($0) }
                 if key == nil, fresh.contains(wire.id),
                    let match = liveMatch(item, refs: refs, rowID: wire.rowID, receipted: spoken, textMatch: textMatch, excluding: bound)
@@ -352,7 +352,7 @@ struct Timeline: Sendable {
                 let resolved = key ?? mint()
                 used.insert(resolved)
                 for ref in refs { alias[ref] = resolved }
-                if let spoken, !bound.contains(spoken) { late[spoken] = resolved }
+                for id in spoken where !bound.contains(id) { late[id] = resolved }
                 parts.append(Part(key: resolved, item: item))
             }
             built.append(Settled(wire: wire, parts: parts))
@@ -370,8 +370,9 @@ struct Timeline: Sendable {
     private mutating func settleOverlay(_ late: [String: RowKey] = [:]) {
         var settledKeys = late
         if live.items.contains(where: { $0.receipt != nil }) {
-            for (wireID, liveID) in receiptMatches(settledWires) where settledKeys[liveID] == nil {
-                settledKeys[liveID] = positions[wireID].flatMap { settled[$0].parts.first(where: \.item.isAssistant)?.key }
+            for (wireID, liveIDs) in receiptMatches(settledWires) {
+                let key = positions[wireID].flatMap { settled[$0].parts.first(where: \.item.isAssistant)?.key }
+                for id in liveIDs where settledKeys[id] == nil { settledKeys[id] = key }
             }
         }
         let aliases = alias
@@ -409,31 +410,30 @@ struct Timeline: Sendable {
         liveBirth = liveBirth.filter { liveKeys[$0.key] != nil }
     }
 
-    private func receiptMatches(_ wires: [TimelineEntryWire]) -> [String: String] {
+    private func receiptMatches(_ wires: [TimelineEntryWire]) -> [String: [String]] {
         var spokenByTurn: [Set<Int>: (count: Int, ids: [Int: String])] = [:]
         for item in live.items where !Self.isStreaming(item) {
             guard let receipt = item.receipt else { continue }
             spokenByTurn[receipt.rowIDs, default: (receipt.count, [:])].ids[receipt.ordinal] = item.id
         }
-        var matches: [String: String] = [:]
+        var matches: [String: [String]] = [:]
         for (rows, spoken) in spokenByTurn {
-            let stored = wires.filter { wire in
-                wire.role == .assistant && wire.rowID.map(rows.contains) == true && !Transcript.isBlank(wire.text)
-            }
+            let stored = wires.flatMap { wire in wire.replyRowIDs.filter(rows.contains).map { _ in wire } }
+                .filter { $0.role == .assistant && !Transcript.isBlank($0.text) }
             guard stored.count == spoken.count else { continue }
             for (ordinal, wire) in stored.enumerated() {
-                if let id = spoken.ids[ordinal] { matches[wire.id] = id }
+                if let id = spoken.ids[ordinal] { matches[wire.id, default: []].append(id) }
             }
         }
         return matches
     }
 
     private func liveMatch(
-        _ item: TranscriptItem, refs: [TimelineRef], rowID: Int?, receipted: String?, textMatch: Bool, excluding bound: Set<String>
+        _ item: TranscriptItem, refs: [TimelineRef], rowID: Int?, receipted: [String], textMatch: Bool, excluding bound: Set<String>
     ) -> String? {
         let candidates = live.items.filter { !bound.contains($0.id) && !Self.isStreaming($0) }
         if let byRef = candidates.first(where: { !Set(liveRefs($0)).isDisjoint(with: refs) }) { return byRef.id }
-        if let receipted, candidates.contains(where: { $0.id == receipted }) { return receipted }
+        if let spoken = candidates.first(where: { receipted.contains($0.id) }) { return spoken.id }
         guard textMatch else { return nil }
         return candidates.first { candidate in
             candidate.uid == nil && Self.sameText(candidate, item)

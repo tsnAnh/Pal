@@ -243,6 +243,29 @@ def test_chained_notices_append_into_the_opening_reply(db, tmp_path):
     assert (reply['text'], reply['row_id']) == ('Resuming.\n\nBuild passed.\n\nReview done.', last)
 
 
+def test_a_joined_reply_names_every_stored_reply_it_holds_and_no_other_entry_does(db, tmp_path):
+    from gateway.session_timeline import load_timeline, page
+    from tui_gateway.contracts.canonical_sessions import CanonicalTimelinePage
+    _ask(db)
+    first = _say(db, 'Build started.')
+    _notice(db)
+    _tool(db, 'terminal', '{"output": "ok", "exit_code": 0}', 'c1', 'Reading the log.')
+    second = _say(db, 'Build passed.')
+    _notice(db)
+    _say(db, '[SILENT]')
+    _notice(db)
+    third = _say(db, 'A new thread is open.')
+    _ask(db, 'thanks')
+    alone = _say(db, 'Welcome.')
+    result = page(load_timeline(str(tmp_path), db, 's1', str(tmp_path)), None, 40)
+    CanonicalTimelinePage.model_validate(result)
+    held = {entry['row_id']: entry.get('row_ids') for entry in result['entries'] if entry['role'] == 'assistant'}
+    assert list(held) == [third, alone]
+    reading = held[third][1]
+    assert held == {third: [first, reading, second, third], alone: None}
+    assert first < reading < second
+
+
 @pytest.mark.parametrize('text', [_PROCESS, _WATCH, _DELEGATION,
                                   '[Background process proc_a heartbeat #2 — still running]'])
 def test_an_internal_notification_process_notice_appends(db, tmp_path, text):

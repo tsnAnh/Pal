@@ -7012,6 +7012,7 @@ export interface CanonicalTimelineEntry {
   text: string
   timestamp?: number | null
   row_id?: number | null
+  row_ids?: number[] | null
   archived?: boolean | null
   display_kind?: string | null
   display_metadata?: unknown
