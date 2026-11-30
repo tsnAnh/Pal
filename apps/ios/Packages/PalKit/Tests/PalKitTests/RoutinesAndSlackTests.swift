@@ -174,12 +174,11 @@ struct SlackTests {
         #expect(try connection("fatal", errorCode: "invalid_auth").isSettled)
     }
 
-    @Test("token update is offered only for failed and connected")
+    @Test("token update is offered once a bot has Slack, whatever the live state")
     func updateRule() {
-        let offered: [SlackConnection] = [.failed, .connected]
-        let hidden: [SlackConnection] = [.notConnected, .starting]
+        let offered: [SlackConnection] = [.failed, .connected, .starting]
         for connection in offered { #expect(connection.allowsTokenUpdate) }
-        for connection in hidden { #expect(!connection.allowsTokenUpdate) }
+        #expect(!SlackConnection.notConnected.allowsTokenUpdate)
     }
 
     @Test("a failed status carries its plain reason, other states carry none")

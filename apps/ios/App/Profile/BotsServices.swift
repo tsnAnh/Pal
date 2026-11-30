@@ -31,7 +31,10 @@ struct BotsServices: Sendable {
         profiles = BotProfileService(gateway: gateway, diagnostics: .osLog())
         library = LibraryService(gateway: gateway)
         routines = RoutineService(gateway: gateway)
-        slack = SlackService(gateway: gateway)
+        slack = SlackService(gateway: BotsGateway { method, params in
+            if let scripted = await ScriptedSlackGateway.shared?.answer(method) { return scripted }
+            return try await connection.rpc(method, params)
+        })
         telegram = TelegramService(gateway: gateway)
         messagingSettings = MessagingSettingsService(gateway: gateway)
         gatewayService = GatewayServiceClient(gateway: gateway)
