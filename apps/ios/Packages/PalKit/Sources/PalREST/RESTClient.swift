@@ -56,13 +56,24 @@ public struct RESTClient: Sendable {
         body: (any Encodable & Sendable)? = nil,
         as type: Response.Type = Response.self
     ) async throws -> Response {
-        let encoded: Data?
+        try await perform("POST", path, query: query, body: try encode(body), as: type)
+    }
+
+    public func put<Response: Decodable & Sendable>(
+        _ path: String,
+        query: [URLQueryItem] = [],
+        body: any Encodable & Sendable,
+        as type: Response.Type = Response.self
+    ) async throws -> Response {
+        try await perform("PUT", path, query: query, body: try encode(body), as: type)
+    }
+
+    private func encode(_ body: (any Encodable & Sendable)?) throws -> Data? {
         do {
-            encoded = try body.map { try JSONEncoder().encode($0) }
+            return try body.map { try JSONEncoder().encode($0) }
         } catch {
             throw RESTError.encoding
         }
-        return try await perform("POST", path, query: query, body: encoded, as: type)
     }
 
     private func perform<Response: Decodable & Sendable>(

@@ -11,12 +11,21 @@ struct StepFlowSegments: View {
             HStack(spacing: 4) {
                 ForEach(engine.checklist) { row in segment(row) }
             }
-            .accessibilityHidden(true)
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel(Text([engine.positionLabel, engine.automaticStepsNote].compactMap { $0 }.joined(separator: ". ")))
+            .accessibilityIdentifier("stepFlowSegments")
             if layout == .stacked {
                 Text(engine.positionLabel)
                     .hermesText(.rowSubtitle)
                     .foregroundStyle(PalTokens.textTertiary)
                     .accessibilityIdentifier("stepFlowPosition")
+            }
+            if let note = engine.automaticStepsNote {
+                Text(note)
+                    .hermesText(.rowSubtitle)
+                    .foregroundStyle(PalTokens.textTertiary)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .accessibilityHidden(true)
             }
         }
         .padding(.horizontal, layout == .stepper ? StepperMetrics.barMargin : PalMetrics.screenMargin)

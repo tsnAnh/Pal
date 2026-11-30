@@ -1,6 +1,14 @@
 import PalBotProfile
+import PalConnect
 import PalDesign
 import SwiftUI
+
+private enum SlackRoute: Equatable {
+    case checking
+    case unreachable
+    case connected
+    case setup
+}
 
 struct SlackEntryView: View {
     let botName: String
@@ -10,39 +18,65 @@ struct SlackEntryView: View {
     let source: ChatInstallSource
     var closeSheet: (() -> Void)?
 
-    @State private var tokensConnected: Bool?
+    @State private var route = SlackRoute.checking
+    @State private var visit = 0
     @Environment(\.dismiss) private var dismiss
 
     private var close: () -> Void { closeSheet ?? { dismiss() } }
 
     var body: some View {
         Group {
-            switch tokensConnected {
-            case .none:
+            switch route {
+            case .checking:
                 DelayedReveal { ProgressView() }
-            case .some(true):
-                tokenLink
-            case .some(false):
+            case .unreachable:
+                SetupChrome(title: String(localized: "Slack"), accessibilityIdentifier: "slackUnreachable", close: close) {
+                    StatusBlock(status: SetupStatus(code: SetupStatusClass.offline.rawValue), identifierPrefix: "slackUnreachableStatus") {
+                        route = .checking
+                    }
+                }
+            case .connected:
+                tokenLink {}
+            case .setup:
                 ModelHost {
                     SlackSetupModel(botName: botName, displayName: displayName, spec: spec, client: source.client, members: source.members)
                 } content: {
-                    SlackSetupScreen(model: $0, spec: spec, events: source.events, close: close, advanced: { tokenLink })
+                    SlackSetupScreen(model: $0, spec: spec, events: source.events, close: close) { leave in
+                        tokenLink {
+                            leave()
+                            show(.connected)
+                        }
+                    }
                 }
+                .id(visit)
             }
         }
         .environment(\.sheetChromeHostedInNavigation, closeSheet == nil)
-        .task {
-            guard tokensConnected == nil else { return }
-            let status = try? await services.slack.status(profile: botName)
-            tokensConnected = status.map { $0.connection != .notConnected } ?? false
+        .task(id: route) { await check() }
+    }
+
+    private func check() async {
+        guard route == .checking else { return }
+        do {
+            let status = try await services.slack.status(profile: botName)
+            route = status.connection == .notConnected ? .setup : .connected
+        } catch is CancellationError {
+        } catch {
+            route = .unreachable
         }
     }
 
-    private var tokenLink: some View {
+    private func show(_ next: SlackRoute) {
+        visit += 1
+        route = next
+    }
+
+    private func tokenLink(linked: @escaping () -> Void) -> some View {
         ModelHost {
-            SlackModel(botName: botName, displayName: displayName, services: services)
+            SlackModel(botName: botName, displayName: displayName, services: services, installs: source.client)
         } content: {
-            SlackLinkView(model: $0, spec: spec, closeSheet: closeSheet, close: close)
+            SlackLinkView(model: $0, closeSheet: closeSheet, close: close, linked: linked) { show(.setup) }
         }
+        .id(visit)
     }
 }

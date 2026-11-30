@@ -174,12 +174,11 @@ struct SlackTests {
         #expect(try connection("fatal", errorCode: "invalid_auth").isSettled)
     }
 
-    @Test("token update is offered only for failed and connected")
+    @Test("token update is offered once a bot has Slack, whatever the live state")
     func updateRule() {
-        let offered: [SlackConnection] = [.failed, .connected]
-        let hidden: [SlackConnection] = [.notConnected, .starting]
+        let offered: [SlackConnection] = [.failed, .connected, .starting]
         for connection in offered { #expect(connection.allowsTokenUpdate) }
-        for connection in hidden { #expect(!connection.allowsTokenUpdate) }
+        #expect(!SlackConnection.notConnected.allowsTokenUpdate)
     }
 
     @Test("a failed status carries its plain reason, other states carry none")
@@ -233,6 +232,34 @@ struct SlackTests {
         ReasonCase(
             code: "not_authed", needed: nil, provided: nil,
             expected: "Slack didn't receive a token. Update the tokens and try again."
+        ),
+        ReasonCase(
+            code: "adapter_unavailable", needed: nil, provided: nil,
+            expected: "Pal couldn't start Slack on your computer. Check Slack's setup there, then reconnect."
+        ),
+        ReasonCase(
+            code: "missing_dependency", needed: nil, provided: nil,
+            expected: "Pal couldn't start Slack on your computer. Check Slack's setup there, then reconnect."
+        ),
+        ReasonCase(
+            code: "slack-app-token_lock", needed: nil, provided: nil,
+            expected: "Another bot is already using these Slack tokens. Use different tokens, or stop the other bot."
+        ),
+        ReasonCase(
+            code: "token_in_use_elsewhere", needed: nil, provided: nil,
+            expected: "Another bot is already using these Slack tokens. Use different tokens, or stop the other bot."
+        ),
+        ReasonCase(
+            code: "missing_slack_bot_token", needed: nil, provided: nil,
+            expected: "Slack didn't receive a token. Update the tokens and try again."
+        ),
+        ReasonCase(
+            code: "missing_slack_app_token", needed: nil, provided: nil,
+            expected: "Slack didn't receive a token. Update the tokens and try again."
+        ),
+        ReasonCase(
+            code: "installation_revoked", needed: nil, provided: nil,
+            expected: "The Slack app was removed from the workspace. Disconnect, then add it again."
         ),
         ReasonCase(code: "ratelimited", needed: nil, provided: nil, expected: "Slack said: ratelimited"),
         ReasonCase(code: "xoxb-1234 leak", needed: nil, provided: nil, expected: "Slack turned down the connection."),

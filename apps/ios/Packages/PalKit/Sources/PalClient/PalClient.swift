@@ -58,6 +58,14 @@ public struct SocketTicket: Sendable, Decodable {
     }
 }
 
+private struct PlatformReload: Decodable, Sendable {
+    var hotServed: Bool
+
+    enum CodingKeys: String, CodingKey {
+        case hotServed = "hot_served"
+    }
+}
+
 public enum PalClientError: Error, Sendable, Equatable {
     case notSignedIn
     case deviceToolsUnavailable
@@ -89,6 +97,16 @@ public struct PalClient: Sendable {
         var query = [URLQueryItem(name: "socket", value: "gateway")]
         if let profile { query.append(URLQueryItem(name: "profile", value: profile)) }
         return try await rest.post("/api/webapp/socket-ticket", query: query, as: SocketTicket.self)
+    }
+
+    public func reloadMessagingPlatform(_ platform: String, profile: String, limit: Duration = SetupLimits().call) async throws -> Bool {
+        let rest = try await restClient()
+        return try await Deadline.run(limit) {
+            try await rest.put(
+                "/api/messaging/platforms/\(platform)", query: [URLQueryItem(name: "profile", value: profile)],
+                body: [String: String](), as: PlatformReload.self
+            ).hotServed
+        }
     }
 
     public func connect(profile: String? = nil, reach role: ReachRole = .passive) async throws -> GatewayConnection {

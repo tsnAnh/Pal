@@ -38,8 +38,8 @@ public enum SlackConnection: Sendable, Equatable, Codable {
 
     public var allowsTokenUpdate: Bool {
         switch self {
-        case .failed, .connected: true
-        case .notConnected, .starting: false
+        case .failed, .connected, .starting: true
+        case .notConnected: false
         }
     }
 }
@@ -51,27 +51,33 @@ public struct SlackFailureReason: Sendable, Equatable, Codable {
     public init?(errorCode: String?, neededScope: String?, providedScope: String?) {
         guard let code = errorCode?.trimmingCharacters(in: .whitespacesAndNewlines), !code.isEmpty else { return nil }
         self.code = code
-        let needed = Self.plainList(neededScope)
-        switch code {
-        case "missing_scope":
-            if let needed {
-                let token = needed.split(separator: ",").contains("connections:write") ? "app" : "bot"
-                let has = Self.plainList(providedScope).map { " It has: \($0)." } ?? ""
-                message = "The \(token) token is missing the \(needed) scope.\(has) Add it to your Slack app, then update the token."
-            } else {
-                message = "A Slack scope is missing. Add it to your Slack app, then update the token."
-            }
-        case "invalid_auth":
-            message = "Slack didn't accept a token. Check the bot token and the app token, then update them."
-        case "token_revoked":
-            message = "A Slack token was revoked. Create a new token in your Slack app and update it."
-        case "account_inactive":
-            message = "The Slack account behind these tokens is inactive. Use tokens from an active account."
-        case "not_authed":
-            message = "Slack didn't receive a token. Update the tokens and try again."
-        default:
-            message = Self.plainList(code).map { "Slack said: \($0)" } ?? "Slack turned down the connection."
-        }
+        message = code == "missing_scope"
+            ? Self.missingScope(needed: Self.plainList(neededScope), provided: Self.plainList(providedScope))
+            : Self.messages[code] ?? Self.plainList(code).map { "Slack said: \($0)" } ?? "Slack turned down the connection."
+    }
+
+    private static let noToken = "Slack didn't receive a token. Update the tokens and try again."
+    private static let cannotStart = "Pal couldn't start Slack on your computer. Check Slack's setup there, then reconnect."
+    private static let tokensInUse = "Another bot is already using these Slack tokens. Use different tokens, or stop the other bot."
+    private static let messages = [
+        "invalid_auth": "Slack didn't accept a token. Check the bot token and the app token, then update them.",
+        "token_revoked": "A Slack token was revoked. Create a new token in your Slack app and update it.",
+        "account_inactive": "The Slack account behind these tokens is inactive. Use tokens from an active account.",
+        "not_authed": noToken,
+        "missing_slack_bot_token": noToken,
+        "missing_slack_app_token": noToken,
+        "adapter_unavailable": cannotStart,
+        "missing_dependency": cannotStart,
+        "slack-app-token_lock": tokensInUse,
+        "token_in_use_elsewhere": tokensInUse,
+        "installation_revoked": "The Slack app was removed from the workspace. Disconnect, then add it again.",
+    ]
+
+    private static func missingScope(needed: String?, provided: String?) -> String {
+        guard let needed else { return "A Slack scope is missing. Add it to your Slack app, then update the token." }
+        let token = needed.split(separator: ",").contains("connections:write") ? "app" : "bot"
+        let has = provided.map { " It has: \($0)." } ?? ""
+        return "The \(token) token is missing the \(needed) scope.\(has) Add it to your Slack app, then update the token."
     }
 
     init(code: String, message: String) {
@@ -117,6 +123,17 @@ public struct SlackStatus: Sendable, Equatable, Codable {
         state = wire.state
         detail = connection == .failed ? failure?.message ?? Self.failedDetail(wire) : nil
     }
+
+    public var live: ChatAdapterState? {
+        switch connection {
+        case .connected: .online
+        case .failed: .failed
+        case .starting: Self.notStartedStates.contains(state ?? "") ? .notStarted : .connecting
+        case .notConnected: nil
+        }
+    }
+
+    private static let notStartedStates: Set = ["gateway_stopped", "pending_restart"]
 
     public static func stalled(last: SlackStatus, botName: String) -> SlackStatus {
         SlackStatus(
@@ -185,6 +202,7 @@ public struct SlackManifest: Sendable, Equatable {
 
 public struct SlackService: Sendable {
     public static let invalidTokensReason = "invalid_tokens"
+    static let provider = "slack"
     static let invalidTokensCode = 4101
 
     private let gateway: BotsGateway
@@ -234,6 +252,18 @@ public struct SlackService: Sendable {
         } catch {
             throw BotsError.surface(error)
         }
+    }
+
+    public func remove(profile: String, installs: any ChatInstallClient) async throws -> SlackStatus {
+        let installs = TimeLimitedChatInstallClient(base: installs, limit: callLimit)
+        do {
+            let current = try await installs.status(ChatInstallScope(provider: Self.provider, workspace: ""))
+            if current.installation != nil {
+                try await installs.revoke(ChatInstallScope(provider: Self.provider, workspace: current.state.workspace))
+                return SlackStatus(connection: .notConnected)
+            }
+        } catch ChatInstallClientError.unsupported {}
+        return try await disconnect(profile: profile)
     }
 
     public func disconnect(profile: String) async throws -> SlackStatus {

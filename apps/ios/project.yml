@@ -210,6 +210,8 @@ targets:
           - GlassInputE2ETests.swift
           - ConnectorDetailsE2ETests.swift
           - SlackMemberShots.swift
+          - SlackPageE2ETests.swift
+          - SlackLinkE2ETests.swift
           - DiscordOwnerE2ETests.swift
           - MacPerfTourSupport.swift
           - MacPerfTourTests.swift
@@ -236,6 +238,8 @@ targets:
           - GlassInputE2ETests.swift
           - ConnectorDetailsE2ETests.swift
           - SlackMemberShots.swift
+          - SlackPageE2ETests.swift
+          - SlackLinkE2ETests.swift
           - DiscordOwnerE2ETests.swift
           - MacPerfTourSupport.swift
           - MacPerfTourTests.swift
