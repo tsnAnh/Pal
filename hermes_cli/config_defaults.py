@@ -4,7 +4,7 @@ Pure-data leaf module — must not import from hermes_cli.config. Comments are t
 docs of config.yaml.
 """
 
-from hermes_cli.config_defaults_auxiliary import _aux
+from hermes_cli.config_defaults_auxiliary import _aux, _chat_aux
 from hermes_cli.config_defaults_cron import CHRONOS_DEFAULTS
 from hermes_cli.config_defaults_bot_mode import BOT_MODE_DEFAULTS
 from hermes_cli.config_defaults_push import PUSH_DEFAULTS, PUSH_ENV_VARS
@@ -781,7 +781,7 @@ DEFAULT_CONFIG = {
         "kanban_decomposer": _aux(180),
         "profile_describer": _aux(60),   # 1-2 sentence profile blurb; short, cheap
         "goal_judge": _aux(60),          # /goal satisfaction + contract drafting; JSON calls
-        "group_router": _aux(20),        # Group Chat routing "auto": who answers; fast/cheap model OK
+        **_chat_aux(),                   # Group Chat routing "auto": who answers; fast/cheap model OK
         # Curator skill-usage review can take minutes on reasoning models (umbrellas over hundreds
         # of skills); route cheaper via `hermes model` → auxiliary → Curator.
         "curator": _aux(600),

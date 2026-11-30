@@ -10,7 +10,6 @@ from gateway.session_bot import _result
 from gateway.session_results import retain_result
 from persistence_assembly import open_persistence, profile_scope
 from tools import bot_mode_dm, bot_mode_dm_outcome
-from tools.bot_dm_language import WITHHELD_NOTICE
 from tests.fixtures.storage_seed import seed_session
 
 from tests.tools.test_bot_mode_dm import _FakeAgent, _canonical_target, _capture_spawn, _fresh_probe_cache, _managed_home
@@ -128,10 +127,11 @@ def test_owner_line_before_a_tool_call_is_an_earlier_message_and_the_reply_is_un
         db.close()
 
 
-def test_a_lone_owner_addressed_line_is_withheld_not_delivered(tmp_path):
-    db, record = _settled(tmp_path, [{"role": "assistant", "content": OWNER_LINE}], OWNER_LINE)
+def test_a_lone_english_owner_addressed_line_is_withheld_not_delivered(tmp_path):
+    line = "Anh Ben, the report is ready."
+    db, record = _settled(tmp_path, [{"role": "assistant", "content": line}], line)
     try:
-        assert _result(SimpleNamespace(persistence=db, db=db), record)["reply"] == WITHHELD_NOTICE
+        assert _result(SimpleNamespace(persistence=db, db=db), record)["reply"] == ""
     finally:
         db.close()
 

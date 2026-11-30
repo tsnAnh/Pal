@@ -13,6 +13,8 @@ from tools import bot_mode_dm
 from tools.approval import check_all_command_guards
 from tools.bot_mode_dm import ensure_message_agent_tool
 
+pytest_plugins = ["tests.fixtures.bot_dm_translator"]
+
 JOB = {"id": "9526dbf9cf7c", "name": "Friction sweep"}
 
 
@@ -81,7 +83,7 @@ def test_no_message_agent_where_a_scheduled_run_does_not_allow_it(tmp_path, monk
     assert calls == []
 
 
-def test_a_scheduled_send_follows_the_chat_rules(tmp_path, monkeypatch):
+def test_a_scheduled_send_follows_the_chat_rules(tmp_path, monkeypatch, translator):
     home = _managed_home(tmp_path)
     authority = _canonical_target(monkeypatch, home / "profiles" / "researcher")
     monkeypatch.setattr(bot_mode_dm, "_dm_dir", lambda: tmp_path)
@@ -89,13 +91,17 @@ def test_a_scheduled_send_follows_the_chat_rules(tmp_path, monkeypatch):
     agent = _cron_agent(home, monkeypatch)
 
     assert "No teammate named 'mallory'" in _send(agent, target="mallory")["error"]
-    assert "must be English" in _send(agent, message="Anh ơi, báo cáo giúp em kết quả kiểm thử.")["error"]
     assert authority.calls == []
 
     assert _send(agent)["status"] == "queued"
     assert "already sent this exact message" in _send(agent)["error"]
     assert len(authority.calls) == 1
     assert authority.calls[0][1]["author"] == {"id": "bot:default", "name": "hermes", "is_bot": True}
+
+    translator.answer = lambda _document: "<translation>Please report the test results.</translation>"
+    ack = _send(agent, message="Anh ơi, báo cáo giúp em kết quả kiểm thử.")
+    assert ack["status"] == "queued" and "translated" in ack["translation"], ack
+    assert "Please report the test results." in authority.calls[1][1]["message"]
 
 
 def test_the_reply_runner_outlives_the_run_and_never_notifies_it(tmp_path, monkeypatch):

@@ -494,19 +494,9 @@ def _result(authority, record):
         status, reply = _admission_outcome(authority, record['admission_id'], record)
         if status == 'failed' and (record.get('retry') or {}).get('refused') == 'cancelled':
             status = 'cancelled'  # its sender withdrew it (``session_bot_cancel``); its retry never ran
-    from tools.bot_dm_wire import is_reply_wake
-    if (status == 'settled' and reply and (record.get('author') or {}).get('is_bot')
-            and not is_reply_wake(record['author'])):
-        from gateway.session_authorities import served_profile_name
-        from gateway.session_bot_outcome import sender_reply
-        from tools.bot_dm_language import screen_reply
-        author = record['author']
-        reply = screen_reply(sender_reply(authority, current, reply), original=reply, home=record['profile_home'],
-                             replier=served_profile_name(record['profile_home']), sender=str(author.get('name') or ''),
-                             key=record['delivery_id'])
-    if status == 'settled' and not reply:
-        from gateway.session_bot_outcome import forgotten_reply
-        reply = forgotten_reply(authority, current, record) or ''
+    if status == 'settled':
+        from gateway.session_bot_outcome import settled_outcome
+        status, reply = settled_outcome(authority, current, record, reply)
     error = reason = None
     if status == 'failed':
         try:
@@ -778,6 +768,9 @@ async def recover_bot_deliveries(authority):
 
 
 def _watch_reply(authority, home, key, admission_id):
+    from gateway.session_bot_outcome import pending_publication
+    if pending_publication(authority, key) is not None:
+        return  # settled already: the translation's publication task owns this receipt
     watchers = getattr(authority, '_bot_reply_watchers', None)
     if watchers is None:
         watchers = authority._bot_reply_watchers = {}
