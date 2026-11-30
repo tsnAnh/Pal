@@ -190,6 +190,13 @@ public struct StepFlowEngine: Sendable, Equatable {
         }
     }
 
+    public var automaticStepsNote: String? {
+        let numbers = checklist.filter(\.isAutomatic).map { String($0.number) }
+        guard let first = numbers.first else { return nil }
+        guard numbers.count > 1 else { return String(localized: "Dashed: Pal does step \(first) for you.") }
+        return String(localized: "Dashed: Pal does steps \(numbers.formatted(.list(type: .and))) for you.")
+    }
+
     public var primaryAction: PrimaryAction {
         switch current.kind {
         case .intro, .instruction, .copyCard, .confirm: .advance

@@ -28,6 +28,11 @@ actor ScriptedSlackGateway {
         }
     }
 
+    func reload() -> Bool {
+        state = "connected"
+        return true
+    }
+
     private var status: JSONValue {
         .object([
             "enabled": .bool(state != nil), "configured": .bool(state != nil), "gateway_running": .bool(true),

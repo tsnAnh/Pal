@@ -39,6 +39,7 @@ struct SlackTokensView: View {
         .background(PalTokens.content)
         .navigationTitle(Text("Slack"))
         .toolbarTitleDisplayMode(.inline)
+        .accessibilityElement(children: .contain)
         .accessibilityIdentifier("slackScreen")
     }
 

@@ -9,13 +9,13 @@ struct SlackSetupScreen<Advanced: View>: View {
     let spec: BotAvatarSpec?
     let events: @Sendable () -> AsyncStream<ChatInstallChangedPayload>
     let close: () -> Void
-    @ViewBuilder let advanced: () -> Advanced
+    let advanced: (_ leave: @escaping () -> Void) -> Advanced
 
     @Environment(\.scenePhase) private var scenePhase
 
     init(
         model: SlackSetupModel, spec: BotAvatarSpec?, events: @escaping @Sendable () -> AsyncStream<ChatInstallChangedPayload>,
-        close: @escaping () -> Void, @ViewBuilder advanced: @escaping () -> Advanced
+        close: @escaping () -> Void, @ViewBuilder advanced: @escaping (_ leave: @escaping () -> Void) -> Advanced
     ) {
         _model = State(initialValue: model)
         self.spec = spec
@@ -59,7 +59,7 @@ struct SlackSetupScreen<Advanced: View>: View {
         case .settings:
             SlackSettingsView(model: model, close: close)
         case .linked:
-            advanced()
+            advanced {}
         case .status(let status):
             statusScreen(status)
         }
@@ -73,7 +73,7 @@ struct SlackSetupScreen<Advanced: View>: View {
                     if status.kind == .forbidden { close() } else { Task { await model.load() } }
                 }
                 if status.kind == .gatewayOutdated {
-                    NavigationLink { advanced() } label: {
+                    NavigationLink { PushedPage(content: advanced) } label: {
                         Text("Advanced: paste tokens").foregroundStyle(PalTokens.textSecondary)
                     }
                     .buttonStyle(.plain)
@@ -90,7 +90,7 @@ struct SlackSetupScreen<Advanced: View>: View {
         switch step.id {
         case SlackSetupPlan.introID:
             SlackIntroCard(name: model.displayName)
-            NavigationLink { advanced() } label: {
+            NavigationLink { PushedPage(content: advanced) } label: {
                 Text("Advanced: paste tokens").foregroundStyle(PalTokens.textSecondary)
             }
             .buttonStyle(.plain)
@@ -113,6 +113,17 @@ struct SlackSetupScreen<Advanced: View>: View {
         default:
             EmptyView()
         }
+    }
+}
+
+private struct PushedPage<Content: View>: View {
+    let content: (_ leave: @escaping () -> Void) -> Content
+
+    @Environment(\.dismiss) private var dismiss
+
+    var body: some View {
+        content { dismiss() }
+            .environment(\.sheetChromeHostedInNavigation, true)
     }
 }
 

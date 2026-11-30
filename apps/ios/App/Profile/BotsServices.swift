@@ -1,5 +1,6 @@
 import PalBotProfile
 import PalChat
+import PalClient
 import PalConnect
 import PalDiagnostics
 import PalProtocol
@@ -10,6 +11,7 @@ struct BotsServices: Sendable {
     let library: LibraryService
     let routines: RoutineService
     let slack: SlackService
+    let reloadSlack: @Sendable (String) async throws -> Bool
     let telegram: TelegramService
     let messagingSettings: MessagingSettingsService
     let gatewayService: GatewayServiceClient
@@ -35,6 +37,11 @@ struct BotsServices: Sendable {
             if let scripted = await ScriptedSlackGateway.shared?.answer(method) { return scripted }
             return try await connection.rpc(method, params)
         })
+        reloadSlack = { profile in
+            if let scripted = await ScriptedSlackGateway.shared?.reload() { return scripted }
+            guard let client = await connection.client else { throw PalClientError.notSignedIn }
+            return try await client.reloadMessagingPlatform("slack", profile: profile)
+        }
         telegram = TelegramService(gateway: gateway)
         messagingSettings = MessagingSettingsService(gateway: gateway)
         gatewayService = GatewayServiceClient(gateway: gateway)

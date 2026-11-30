@@ -18,7 +18,20 @@ final class SlackPageE2ETests: BotProfileTestCase {
     private func assertNoWizardChrome(_ app: XCUIApplication) {
         XCTAssertFalse(element(app, "stepFlowPosition").exists, "no step counter")
         XCTAssertFalse(element(app, "stepFlowSegments").exists, "no progress bar")
+        XCTAssertFalse(element(app, "stepFlowChecklist").exists, "no step list")
         XCTAssertFalse(element(app, "stepFlow").exists, "no wizard")
+    }
+
+    private func assertWizardProgress(_ app: XCUIApplication) {
+        let segments = element(app, "stepFlowSegments")
+        let checklist = element(app, "stepFlowChecklist")
+        waitUntil(10, "the wizard shows its progress") { segments.exists || checklist.exists }
+        if segments.exists {
+            XCTAssertTrue(segments.label.contains("Pal does step"), "the dashed step is explained: \(segments.label)")
+        } else {
+            let automatic = element(app, "stepFlowRow-creating")
+            XCTAssertTrue(text(of: automatic).contains("Pal does this"), "Pal's step is explained: \(text(of: automatic))")
+        }
     }
 
     func testAConnectedBotOpensTheConnectedPageAndDisconnectReturnsToSetup() throws {
@@ -33,11 +46,11 @@ final class SlackPageE2ETests: BotProfileTestCase {
         shot(app, "slack-page-connected")
 
         element(app, "slackDisconnectButton").hit()
-        let confirm = element(app, "slackDisconnectConfirm")
+        let confirm = app.buttons.matching(identifier: "slackDisconnectConfirm").firstMatch
         waitFor(confirm, timeout: 10, "disconnect confirmation")
         confirm.hit()
         waitFor(element(app, "slackIntroCard"), timeout: 30, "first setup after Disconnect")
-        waitFor(element(app, "stepFlowPosition"), timeout: 10, "the wizard counts its steps")
+        assertWizardProgress(app)
         XCTAssertFalse(element(app, "slackConnectedPage").exists)
         shot(app, "slack-page-after-disconnect")
     }
@@ -65,10 +78,7 @@ final class SlackPageE2ETests: BotProfileTestCase {
     func testABotWithoutSlackOpensFirstSetup() throws {
         let app = openSlack(Self.firstSetup)
         waitFor(element(app, "slackIntroCard"), timeout: 30, "first setup")
-        waitFor(element(app, "stepFlowPosition"), timeout: 10, "the wizard counts its steps")
-        let segments = element(app, "stepFlowSegments")
-        waitFor(segments, timeout: 10, "the progress bar")
-        XCTAssertTrue(segments.label.contains("Pal does step"), "the dashed step is explained: \(segments.label)")
+        assertWizardProgress(app)
         XCTAssertFalse(element(app, "slackConnectedPage").exists)
         shot(app, "slack-page-first-setup")
     }

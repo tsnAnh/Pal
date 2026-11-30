@@ -211,6 +211,7 @@ targets:
           - ConnectorDetailsE2ETests.swift
           - SlackMemberShots.swift
           - SlackPageE2ETests.swift
+          - SlackLinkE2ETests.swift
           - DiscordOwnerE2ETests.swift
           - MacPerfTourSupport.swift
           - MacPerfTourTests.swift
@@ -238,6 +239,7 @@ targets:
           - ConnectorDetailsE2ETests.swift
           - SlackMemberShots.swift
           - SlackPageE2ETests.swift
+          - SlackLinkE2ETests.swift
           - DiscordOwnerE2ETests.swift
           - MacPerfTourSupport.swift
           - MacPerfTourTests.swift

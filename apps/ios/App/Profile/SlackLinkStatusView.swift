@@ -4,104 +4,42 @@ import SwiftUI
 
 struct SlackLinkStatusView: View {
     let model: SlackModel
-    let link: SlackLinkProgress
-    let spec: BotAvatarSpec?
+    let page: SlackConnectedPage
     let close: () -> Void
 
-    @Environment(\.hermesTheme) private var theme
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+    #if os(iOS)
+    @Environment(\.horizontalSizeClass) private var sizeClass
+    #endif
 
-    private var layout: StepFlowLayout {
+    private var footerLayout: StepFlowLayout {
         #if os(macOS)
-        .stepper
+        StepFlowLayout.stepper.footerLayout(at: dynamicTypeSize)
         #else
-        .stacked
+        StepFlowLayout(sizeClass: sizeClass).footerLayout(at: dynamicTypeSize)
         #endif
     }
 
     var body: some View {
-        SetupChrome(
-            title: String(localized: "Slack"), progress: link.engine, accessibilityIdentifier: "slackSetupFrame", close: close
-        ) {
+        SetupChrome(title: String(localized: "\(model.displayName) in Slack"), accessibilityIdentifier: "slackConnectedPage", close: close) {
             VStack(spacing: 0) {
-                StepFlowSegments(engine: link.engine, layout: layout)
-                ScrollView {
-                    VStack(spacing: PalMetrics.screenMargin) {
-                        header
-                        statusArea
-                    }
-                    .frame(maxWidth: 560)
-                    .frame(maxWidth: .infinity)
-                    .padding(PalMetrics.screenMargin)
-                }
-                .scrollBounceBehavior(.basedOnSize)
+                Spacer(minLength: 0)
+                liveState
+                notice
+                Spacer(minLength: 0)
                 footer
             }
         }
     }
 
-    private var header: some View {
-        let finished = link.phase == .connected
-        return SlackHeader(
-            spec: spec, title: SlackHeader.title(name: model.displayName, finished: finished),
-            value: SlackHeader.value(name: model.displayName, finished: finished)
-        )
-    }
-
     @ViewBuilder
-    private var statusArea: some View {
-        if let status = link.status {
-            VStack(alignment: .leading, spacing: 4) {
-                HStack(spacing: 8) {
-                    PalIcon(status.symbol, ink: .destructive).accessibilityHidden(true)
-                    Text(status.title)
-                        .hermesText(.rowTitle)
-                        .fontWeight(.semibold)
-                        .foregroundStyle(Color(theme.palette.destructive))
-                        .accessibilityIdentifier(link.phase == .stalled ? "slackStatusStalled" : "slackStatusFailed")
-                }
-                Text(status.reason)
-                    .hermesText(.rowSubtitle)
-                    .foregroundStyle(PalTokens.textSecondary)
-                    .fixedSize(horizontal: false, vertical: true)
-                    .accessibilityIdentifier("slackFailureReason")
-                notice
-            }
-            .padding(PalMetrics.screenMargin)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .background(PalTokens.chipFill, in: RoundedRectangle(cornerRadius: PalMetrics.cardRadius, style: .continuous))
-            .overlay {
-                RoundedRectangle(cornerRadius: PalMetrics.cardRadius, style: .continuous)
-                    .strokeBorder(Color(theme.palette.destructive), lineWidth: PalMetrics.separatorThickness)
-            }
-            .accessibilityElement(children: .combine)
-        } else if link.phase == .connected {
-            VStack(alignment: .leading, spacing: 4) {
-                HStack(spacing: 8) {
-                    PalIcon("checkmark", ink: .success).accessibilityHidden(true)
-                    Text("Connected")
-                        .hermesText(.rowTitle)
-                        .fontWeight(.semibold)
-                        .foregroundStyle(PalTokens.textPrimary)
-                        .accessibilityIdentifier("slackStatusConnected")
-                }
-                notice
-            }
-            .padding(PalMetrics.screenMargin)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .background(PalTokens.chipFill, in: RoundedRectangle(cornerRadius: PalMetrics.cardRadius, style: .continuous))
-            .accessibilityElement(children: .combine)
+    private var liveState: some View {
+        if let problem = page.problem {
+            StatusBlock(status: problem, isBusy: model.isReconnecting, identifierPrefix: "slackOffline", perform: reconnect)
         } else {
-            HStack(spacing: 10) {
-                ProgressView().controlSize(.small)
-                Text("Starting Slack for \(model.displayName)…")
-                    .hermesText(.rowSubtitle)
-                    .foregroundStyle(PalTokens.textSecondary)
-                    .accessibilityIdentifier("slackStatusStarting")
-            }
-            .padding(PalMetrics.screenMargin)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .background(PalTokens.chipFill, in: RoundedRectangle(cornerRadius: PalMetrics.cardRadius, style: .continuous))
-            .accessibilityElement(children: .combine)
+            StepFlowCalmView(copy: StepFlowCalmCopy(
+                mark: page.state == .online ? .success : .spinner, title: page.title, body: page.sentence
+            ))
         }
     }
 
@@ -111,40 +49,86 @@ struct SlackLinkStatusView: View {
             Text(notice)
                 .hermesText(.rowSubtitle)
                 .foregroundStyle(PalTokens.textSecondary)
+                .multilineTextAlignment(.center)
                 .fixedSize(horizontal: false, vertical: true)
+                .padding(.horizontal, PalMetrics.screenMargin)
                 .accessibilityIdentifier("slackNotice")
         }
     }
 
     private var footer: some View {
-        VStack(spacing: SetupFooterMetrics.phone.buttonSpacing) {
-            if link.phase == .connected {
-                SetupButton(title: String(localized: "Done"), kind: .primary, fillsWidth: true, identifier: "slackDoneButton") { close() }
-                    .keyboardShortcut(.defaultAction)
-                if model.checkFailed {
-                    SetupButton(title: String(localized: "Retry"), fillsWidth: true, identifier: "slackRetryButton") {
-                        Task { await model.recheck() }
-                    }
-                }
-                SetupButton(title: String(localized: "Update tokens"), fillsWidth: true, identifier: "slackUpdateTokensButton") {
-                    model.beginUpdateTokens()
-                }
-                SetupButton(title: String(localized: "Disconnect"), fillsWidth: true, identifier: "slackDisconnectButton") {
-                    model.confirmsDisconnect = true
-                }
-            } else if link.status == nil {
-                SetupButton(title: String(localized: "Working…"), kind: .primary, isBusy: true, fillsWidth: true, identifier: "slackBusy") {}
+        Group {
+            if footerLayout == .stacked {
+                column
             } else {
-                SetupButton(title: String(localized: "Retry"), kind: .primary, fillsWidth: true, identifier: "slackRetryButton") {
-                    Task { await model.recheck() }
-                }
-                if model.showsUpdateTokens {
-                    SetupButton(title: String(localized: "Use tokens instead"), fillsWidth: true, identifier: "slackUpdateTokensButton") {
-                        model.beginUpdateTokens()
-                    }
+                ViewThatFits(in: .horizontal) {
+                    row
+                    column
                 }
             }
         }
-        .setupFooter(fillsWidth: true)
+        .setupFooter(fillsWidth: footerLayout.fillsWidth)
+    }
+
+    private var row: some View {
+        HStack(spacing: SetupFooterMetrics.mac.buttonSpacing) {
+            disconnect
+            Spacer(minLength: 0)
+            retry
+            updateTokens
+            primary
+        }
+    }
+
+    private var column: some View {
+        VStack(spacing: SetupFooterMetrics.buttons(fillsWidth: footerLayout.fillsWidth).buttonSpacing) {
+            primary
+            retry
+            updateTokens
+            disconnect
+        }
+    }
+
+    @ViewBuilder
+    private var primary: some View {
+        if !page.offersReconnect {
+            SetupButton(
+                title: String(localized: "Done"), kind: .primary, fillsWidth: footerLayout.fillsWidth, identifier: "slackDoneButton",
+                action: close
+            )
+            .keyboardShortcut(.defaultAction)
+        } else if page.problem == nil {
+            SetupButton(
+                title: String(localized: "Reconnect"), kind: .primary, isBusy: model.isReconnecting,
+                fillsWidth: footerLayout.fillsWidth, identifier: "slackOfflineAction", action: reconnect
+            )
+        }
+    }
+
+    @ViewBuilder
+    private var retry: some View {
+        if model.checkFailed {
+            SetupButton(title: String(localized: "Retry"), fillsWidth: footerLayout.fillsWidth, identifier: "slackRetryButton") {
+                Task { await model.recheck() }
+            }
+        }
+    }
+
+    private var updateTokens: some View {
+        SetupButton(title: String(localized: "Update tokens"), fillsWidth: footerLayout.fillsWidth, identifier: "slackUpdateTokensButton") {
+            model.beginUpdateTokens()
+        }
+        .disabled(model.isReconnecting)
+    }
+
+    private var disconnect: some View {
+        SetupButton(title: String(localized: "Disconnect"), fillsWidth: footerLayout.fillsWidth, identifier: "slackDisconnectButton") {
+            model.confirmsDisconnect = true
+        }
+        .disabled(model.isReconnecting)
+    }
+
+    private func reconnect() {
+        Task { await model.reconnect() }
     }
 }

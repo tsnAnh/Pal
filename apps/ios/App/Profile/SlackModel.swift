@@ -28,11 +28,10 @@ final class SlackModel {
 
     private(set) var phase: Phase = .loading
     private(set) var notice: String?
-    private(set) var failure: SlackFailureReason?
-    private(set) var detail: String?
+    private(set) var latest: SlackStatus?
+    private var hasLiveStatus = false
     private(set) var checkFailed = false
-    private var stalled = false
-    private(set) var isRechecking = false
+    private(set) var isReconnecting = false
     private(set) var tokenEntry = TokenEntry.connect
     var isEnteringTokens = false
     var confirmsDisconnect = false
@@ -42,12 +41,14 @@ final class SlackModel {
     let botName: String
     let displayName: String
     private let services: BotsServices
+    private let installs: any ChatInstallClient
     private var polling: Task<Void, Never>?
 
-    init(botName: String, displayName: String, services: BotsServices) {
+    init(botName: String, displayName: String, services: BotsServices, installs: any ChatInstallClient) {
         self.botName = botName
         self.displayName = displayName
         self.services = services
+        self.installs = installs
     }
 
     var connection: SlackConnection? {
@@ -74,9 +75,7 @@ final class SlackModel {
             return
         }
         if let cached = await services.surfaces.value(SlackStatus.self, surfaceKey), case .loading = phase {
-            failure = cached.failure
-            detail = cached.detail
-            phase = .ready(cached.connection)
+            settle(cached)
         }
         await refresh()
     }
@@ -93,18 +92,12 @@ final class SlackModel {
         }
     }
 
-    var link: SlackLinkProgress? {
-        switch phase {
-        case .ready(.starting):
-            SlackLinkProgress(displayName: displayName, phase: .connecting, reason: nil)
-        case .ready(.connected):
-            SlackLinkProgress(displayName: displayName, phase: .connected, reason: nil)
-        case .ready(.failed):
-            SlackLinkProgress(displayName: displayName, phase: isRechecking ? .connecting : (stalled ? .stalled : .failed), reason: detail)
-        case .loading, .ready(.notConnected), .busy, .unavailable:
-            nil
-        }
+    var page: SlackConnectedPage? {
+        guard case .ready = phase, let latest, let live = latest.live else { return nil }
+        return SlackConnectedPage(displayName: displayName, state: live, detail: latest.detail)
     }
+
+    var isLinked: Bool { hasLiveStatus && page != nil }
 
     private func failToCheck() {
         switch phase {
@@ -121,9 +114,25 @@ final class SlackModel {
     func recheck() async {
         notice = nil
         checkFailed = false
-        if case .ready = phase { isRechecking = true } else { phase = .busy(.checking) }
+        if connection == nil { phase = .busy(.checking) }
         await refresh()
-        isRechecking = false
+    }
+
+    func reconnect() async {
+        guard connection != nil, !isReconnecting else { return }
+        isReconnecting = true
+        defer { isReconnecting = false }
+        stop()
+        notice = nil
+        do {
+            let reloaded = try await services.reloadSlack(botName)
+            await refresh()
+            if !reloaded { notice = String(localized: "Restart Pal on your computer, then reconnect.") }
+        } catch is CancellationError {
+        } catch {
+            await refresh()
+            notice = String(localized: "Couldn't reconnect Slack. Try again.")
+        }
     }
 
     func beginConnect() async {
@@ -161,18 +170,18 @@ final class SlackModel {
 
     func submitTokens() async {
         guard let tokens = SlackTokenUpdate(bot: botToken, app: appToken), tokens.isComplete else { return }
-        await send(tokens, fallback: .notConnected)
+        await send(tokens, previous: SlackStatus(connection: .notConnected))
     }
 
     func submitTokenUpdate() async {
-        guard let tokens = SlackTokenUpdate(bot: botToken, app: appToken), let fallback = connection else { return }
-        await send(tokens, fallback: fallback)
+        guard let tokens = SlackTokenUpdate(bot: botToken, app: appToken), connection != nil, let latest else { return }
+        await send(tokens, previous: latest)
     }
 
-    private func send(_ tokens: SlackTokenUpdate, fallback: SlackConnection) async {
+    private func send(_ tokens: SlackTokenUpdate, previous: SlackStatus) async {
         isEnteringTokens = false
         clearTokens()
-        let previous = Snapshot(connection: fallback, failure: failure, detail: detail)
+        stop()
         phase = .busy(.connecting)
         notice = nil
         do {
@@ -189,31 +198,28 @@ final class SlackModel {
         }
     }
 
-    private struct Snapshot {
-        let connection: SlackConnection
-        let failure: SlackFailureReason?
-        let detail: String?
+    private func restore(_ previous: SlackStatus) {
+        settle(previous)
+        if !previous.connection.isSettled { startPolling() }
     }
 
-    private func restore(_ previous: Snapshot) {
-        failure = previous.failure
-        detail = previous.detail
-        phase = .ready(previous.connection)
-    }
-
-    func disconnect() async {
+    func disconnect() async -> Bool {
         confirmsDisconnect = false
+        guard connection != nil, let previous = latest else { return false }
+        stop()
         phase = .busy(.disconnecting)
         notice = nil
         do {
-            let status = try await services.slack.disconnect(profile: botName)
+            let status = try await services.slack.remove(profile: botName, installs: installs)
             show(status)
             apply(status)
+            return status.connection == .notConnected
         } catch is CancellationError {
         } catch {
-            phase = .ready(.connected)
+            restore(previous)
             notice = String(localized: "Couldn't disconnect Slack. Try again.")
         }
+        return false
     }
 
     func stop() {
@@ -222,17 +228,13 @@ final class SlackModel {
     }
 
     private func show(_ status: SlackStatus) {
-        failure = status.failure
-        detail = status.detail
-        stalled = false
-        phase = .ready(status.connection)
+        hasLiveStatus = true
+        settle(status)
         if status.connection.isSettled { services.surfaces.persist(status, surfaceKey) }
     }
 
-    private func settle(_ status: SlackStatus, stalled: Bool = false) {
-        failure = status.failure
-        detail = status.detail
-        self.stalled = stalled
+    private func settle(_ status: SlackStatus) {
+        latest = status
         phase = .ready(status.connection)
     }
 
@@ -262,7 +264,7 @@ final class SlackModel {
     private func finish(_ outcome: SlackWatchOutcome) {
         switch outcome {
         case .settled(let status): apply(status)
-        case .timedOut(let last): settle(.stalled(last: last, botName: displayName), stalled: true)
+        case .timedOut(let last): settle(.stalled(last: last, botName: displayName))
         case .unreachable: settle(.unreachable)
         case .cancelled: return
         }
