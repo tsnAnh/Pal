@@ -105,6 +105,7 @@ class CanonicalTimelineEntry(Result):
     text: str
     timestamp: float | None = None
     row_id: int | None = None
+    row_ids: list[int] | None = None
     archived: bool | None = None
     display_kind: str | None = None
     display_metadata: JsonValue = None

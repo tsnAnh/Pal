@@ -234,8 +234,16 @@ def _continues(head, reply, turns, painted):
             and _settled(reply, turns, painted))
 
 
+def _reply_rows(entry):
+    if 'row_ids' in entry:
+        return entry['row_ids']
+    return [entry['row_id']] if entry.get('row_id') is not None and entry['text'].strip() else []
+
+
 def _absorb(into, entry):
     joined = dict(into)
+    if rows := [*_reply_rows(into), *_reply_rows(entry)]:
+        joined['row_ids'] = rows
     for key in ('text', 'reasoning'):
         if parts := [part for part in (into.get(key), entry.get(key)) if part]:
             joined[key] = '\n\n'.join(parts)

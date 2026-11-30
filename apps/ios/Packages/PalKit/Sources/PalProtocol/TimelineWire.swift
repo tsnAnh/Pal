@@ -61,6 +61,8 @@ public struct TimelineEntryWire: Codable, Sendable, Hashable, InboundRowWire {
     public var turnID: String?
     public var segment: Int?
     public var tools: [TimelineToolWire]
+    public var joinedRowIDs: [Int]
+    public var replyRowIDs: [Int] { joinedRowIDs.isEmpty ? [rowID].compactMap { $0 } : joinedRowIDs }
 
     public init(
         id: String,
@@ -73,7 +75,8 @@ public struct TimelineEntryWire: Codable, Sendable, Hashable, InboundRowWire {
         rowID: Int? = nil,
         turnID: String? = nil,
         segment: Int? = nil,
-        tools: [TimelineToolWire] = []
+        tools: [TimelineToolWire] = [],
+        joinedRowIDs: [Int] = []
     ) {
         self.id = id
         self.role = role
@@ -86,6 +89,7 @@ public struct TimelineEntryWire: Codable, Sendable, Hashable, InboundRowWire {
         self.turnID = turnID
         self.segment = segment
         self.tools = tools
+        self.joinedRowIDs = joinedRowIDs
     }
 
     public init(from decoder: any Decoder) throws {
@@ -101,6 +105,7 @@ public struct TimelineEntryWire: Codable, Sendable, Hashable, InboundRowWire {
         turnID = try? container.decodeIfPresent(String.self, forKey: .turnID)
         segment = try? container.decodeIfPresent(Int.self, forKey: .segment)
         tools = try container.decodeIfPresent([TimelineToolWire].self, forKey: .tools) ?? []
+        joinedRowIDs = (try? container.decodeIfPresent([Int].self, forKey: .joinedRowIDs)) ?? []
     }
 
     enum CodingKeys: String, CodingKey {
@@ -115,6 +120,7 @@ public struct TimelineEntryWire: Codable, Sendable, Hashable, InboundRowWire {
         case turnID = "turn_id"
         case segment
         case tools
+        case joinedRowIDs = "row_ids"
     }
 }
 

@@ -252,10 +252,7 @@ public struct Transcript: Sendable, Equatable {
 
     public var pendingPrompts: [PendingPrompt] {
         items.compactMap { item in
-            switch item.content {
-            case .clarify(let card): card.prompt
-            default: nil
-            }
+            if case .clarify(let card) = item.content { card.prompt } else { nil }
         }
     }
 
@@ -602,6 +599,7 @@ public struct Transcript: Sendable, Equatable {
 
     private mutating func appendDelta(_ delta: MessageDelta) {
         guard let text = delta.text, !text.isEmpty else { return }
+        openTurnID = openTurnID ?? delta.turnID
         let segment = delta.segment ?? currentSegment ?? 0
         if currentSegment != segment {
             sealStreaming()
@@ -671,10 +669,10 @@ public struct Transcript: Sendable, Equatable {
     }
 
     private mutating func stampReceipt(turnID: String?, rowIDs: [Int], finalID: String?) {
-        guard let turnID, !rowIDs.isEmpty else { return }
+        guard !rowIDs.isEmpty else { return }
         let spoken = items.indices.filter { index in
             let item = items[index]
-            guard item.liveSegment?.turnID == turnID || item.id == finalID,
+            guard item.id == finalID || (turnID != nil && item.liveSegment?.turnID == turnID),
                   case .assistant(let text, _, false) = item.content else { return false }
             return !Self.isBlank(text) && !TranscriptVisibility.isHidden(item)
         }
@@ -697,6 +695,7 @@ public struct Transcript: Sendable, Equatable {
     }
 
     private mutating func sealInterim(_ interim: MessageInterim, sealed: String?) {
+        openTurnID = openTurnID ?? interim.turnID
         let segment = interim.turnID.flatMap { turnID in interim.segment.map { LiveSegment(turnID: turnID, segment: $0) } }
         let owner = segment.flatMap { segment in items.lastIndex { $0.liveSegment == segment && $0.isAssistant } }
             ?? sealed.flatMap { id in items.firstIndex { $0.id == id } }
