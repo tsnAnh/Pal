@@ -1,4 +1,3 @@
-"""A clarify nobody can answer live waits in the owner's Bot Chat; the answer returns as a later turn."""
 import os
 from pathlib import Path
 import subprocess

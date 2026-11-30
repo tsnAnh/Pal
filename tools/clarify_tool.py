@@ -15,6 +15,7 @@ RECOMMENDED_LABEL = "(Recommended)"
 SUGGESTED_LABEL = "Suggested:"
 BARE_QUESTION_NOTICE = "Next time give this question choices (recommended first) or a suggested default."
 _UNAVAILABLE = "Clarify tool is not available in this execution context."
+_NOBODY_TO_ASK = "[Nobody can be asked from this run, and no Bot Chat is open to hold the question for the owner.]"
 _SHAPE = "Pass questions=[{question, choices?, default?, multi_select?}]; a single question is a one-entry array."
 logger = logging.getLogger(__name__)
 
@@ -42,7 +43,7 @@ def strip_recommended(text: str) -> str:
     return stripped
 
 
-def _clean_answer(raw, multi: bool):
+def clean_answer(raw, multi: bool):
     """Strip presentation (the label, multi-select JSON) from a locked answer: a multi-select
     answer is a list, a JSON array string, or one typed ("Other") answer."""
     if not multi:
@@ -143,7 +144,7 @@ def _normalize_questions(questions) -> tuple:
 
 def _response_status(qid: str, answers: dict, multi: bool) -> tuple:
     raw = answers.get(qid)
-    cleaned = _clean_answer(raw, multi) if raw not in (None, "") else None
+    cleaned = clean_answer(raw, multi) if raw not in (None, "") else None
     if cleaned:
         return "answered", cleaned
     return ("skipped" if qid in answers else "unanswered"), None
@@ -221,13 +222,22 @@ def _issue_send_grants(normalized: list[dict], responses: list[dict]) -> None:
             outbound_send_grant.issue(entry["send"]["tool"], entry["send"]["arguments"])
 
 
-def clarify_tool(questions, callback: Optional[Callable] = None) -> str:
+def _asked(shown: list[dict], callback: Optional[Callable], queue: Optional[Callable]) -> dict:
+    reply = callback(shown) if callback else {"answers": {}, "outcome": "undelivered", "notice": _NOBODY_TO_ASK}
+    if queue is None or reply.get("outcome") != "undelivered":
+        return reply
+    answers = reply.get("answers") or {}
+    queued = queue([question for question in shown if question["qid"] not in answers])
+    return reply if queued is None else {**queued, "answers": answers}
+
+
+def clarify_tool(questions, callback: Optional[Callable] = None, queue: Optional[Callable] = None) -> str:
     """Ask 1-5 questions in one call. ``callback(questions) -> {"answers", "outcome", "notice"?}``
     is platform injected (cli.py / gateway / tui_gateway) and receives the normalized list."""
     normalized, error = _normalize_questions(questions)
     if error:
         return tool_error(error)
-    if callback is None:
+    if callback is None and queue is None:
         return tool_error(_UNAVAILABLE)
     if len(normalized) == 1 and _needs_no_form(normalized[0]):
         return json.dumps({"responses": [], "outcome": "not_asked", "notice": ALREADY_ORDERED}, ensure_ascii=False)
@@ -260,7 +270,7 @@ def clarify_tool(questions, callback: Optional[Callable] = None) -> str:
     # Observers see the questions only; the answers stay in the tool result.
     with human_input_request("clarify", prompt="\n".join(q["question"] for q in shown)) as human:
         try:
-            reply = callback(shown)
+            reply = _asked(shown, callback, queue)
             human.outcome = str(reply.get("outcome") or "")
             responses = _responses(normalized, reply, shown)
             _issue_send_grants(normalized, responses)
@@ -303,7 +313,8 @@ CLARIFY_SCHEMA = {
         "can't click). Result: {responses: [...], outcome} in question order. "
         "Each response has status answered, skipped or unanswered "
         "(user_response is null unless answered); outcome is submitted, "
-        "cancelled, timed_out or undelivered, with a notice saying why "
+        "cancelled, timed_out, undelivered or queued (the owner answers later, "
+        "in a new message: do not ask again), with a notice saying why "
         "when the wait ended without a submit. Prefer deciding "
         "low-stakes questions yourself; don't use this for dangerous-command "
         "confirmation (the terminal tool handles that)."

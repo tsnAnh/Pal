@@ -679,6 +679,12 @@ def hud_surface_note(valid_tool_names: set[str] | None = None,
 # swapped at the API boundary in _build_api_kwargs().
 DEVELOPER_ROLE_MODELS = ("gpt-5", "codex")
 
+CRON_QUEUED_CLARIFY_HINT = (
+    "The one exception is the clarify tool: it leaves the question in the owner's chat and returns at once "
+    "with outcome queued, and the answer arrives there later as a new message. Never wait for it; finish "
+    "what you can without the answer."
+)
+
 # Hints for core surfaces only. A messaging platform's hint ships with its plugin
 # (``PlatformEntry.platform_hint``, read by agent/system_prompt._default_platform_hint).
 PLATFORM_HINTS = {

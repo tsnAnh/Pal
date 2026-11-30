@@ -1,4 +1,3 @@
-"""Ordinary daemon, loopback model: clarify from bot, cron, webhook, delegated and owner-typed turns."""
 import asyncio
 from contextlib import asynccontextmanager
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer

@@ -5,7 +5,7 @@
       "stable": 2339,
       "volatile": 1310
     },
-    "tool_tokens": 5645,
+    "tool_tokens": 5662,
     "tools": [
       "clarify",
       "execute_code",
@@ -30,7 +30,7 @@
       "stable": 1734,
       "volatile": 1310
     },
-    "tool_tokens": 5645,
+    "tool_tokens": 5662,
     "tools": [
       "clarify",
       "execute_code",
@@ -55,7 +55,7 @@
       "stable": 2156,
       "volatile": 1309
     },
-    "tool_tokens": 5645,
+    "tool_tokens": 5662,
     "tools": [
       "clarify",
       "execute_code",
@@ -80,7 +80,7 @@
       "stable": 2929,
       "volatile": 1306
     },
-    "tool_tokens": 5800,
+    "tool_tokens": 5818,
     "tools": [
       "clarify",
       "execute_code",
@@ -105,7 +105,7 @@
       "stable": 1734,
       "volatile": 1310
     },
-    "tool_tokens": 5645,
+    "tool_tokens": 5662,
     "tools": [
       "clarify",
       "execute_code",
@@ -127,10 +127,10 @@
   "cron.claude": {
     "prompt_tokens": {
       "context": 0,
-      "stable": 1721,
+      "stable": 1780,
       "volatile": 1310
     },
-    "tool_tokens": 5645,
+    "tool_tokens": 5662,
     "tools": [
       "clarify",
       "execute_code",
@@ -155,7 +155,7 @@
       "stable": 2004,
       "volatile": 1311
     },
-    "tool_tokens": 5705,
+    "tool_tokens": 5722,
     "tools": [
       "clarify",
       "execute_code",
@@ -180,7 +180,7 @@
       "stable": 1754,
       "volatile": 1311
     },
-    "tool_tokens": 5645,
+    "tool_tokens": 5662,
     "tools": [
       "clarify",
       "execute_code",
@@ -205,7 +205,7 @@
       "stable": 1840,
       "volatile": 1311
     },
-    "tool_tokens": 5645,
+    "tool_tokens": 5662,
     "tools": [
       "clarify",
       "execute_code",

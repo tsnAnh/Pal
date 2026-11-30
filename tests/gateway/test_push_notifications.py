@@ -471,7 +471,7 @@ def test_the_alert_title_is_the_name_the_app_shows_never_the_profile_id(tmp_path
     home = tmp_path / "profiles" / "hermes-bot_mobile"
     home.mkdir(parents=True)
     (home / "profile.yaml").write_text(profile_yaml, encoding="utf-8")
-    profile, name = push_notify._bot_identity(SimpleNamespace(profile_id=str(home)))
+    profile, name = push_notify.bot_identity(SimpleNamespace(profile_id=str(home)))
     assert profile == "hermes-bot_mobile"
     assert name == expected
     notice = push_notify.Notice(push_notify.Kind.FINISHED, "s", "k", "Done.\nMore")
@@ -489,7 +489,7 @@ def test_the_alert_title_is_the_name_the_app_shows_never_the_profile_id(tmp_path
 def test_the_default_bots_alert_title_is_the_brand_unless_it_has_a_name(tmp_path, monkeypatch, profile_yaml, expected):
     monkeypatch.setenv("HERMES_HOME", str(tmp_path))
     (tmp_path / "profile.yaml").write_text(profile_yaml, encoding="utf-8")
-    profile, name = push_notify._bot_identity(SimpleNamespace(profile_id=str(tmp_path)))
+    profile, name = push_notify.bot_identity(SimpleNamespace(profile_id=str(tmp_path)))
     assert profile == "default"
     notice = push_notify.Notice(push_notify.Kind.FINISHED, "s", "k", "Done.")
     assert push_notify._payload(notice, profile, name)["aps"]["alert"]["title"] == expected

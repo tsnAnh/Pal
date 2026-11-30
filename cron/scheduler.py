@@ -58,6 +58,7 @@ from agent.session_activity import AwakeIdleMeter
 from agent.turn_failure_copy import is_max_iteration_handoff
 from hermes_cli._startup_fast import project_root_str
 from tools.bot_mode_dm_coordination import mark_scheduled_run
+from gateway import clarify_queue
 
 logger = logging.getLogger(__name__)
 
@@ -419,18 +420,17 @@ class CronPromptInjectionBlocked(Exception):
 
 
 def _resolve_cron_disabled_toolsets(cfg: dict) -> list[str]:
-    """Toolsets a cron-spawned agent must never receive: ``messaging``/``clarify`` always
-    (interactive); ``cronjob`` by default (loop prevention, not a security boundary —
-    ``cron.allow_agent_scheduling: true`` lifts only that); ``agent.disabled_toolsets`` layered on
-    top so per-job ``enabled_toolsets`` cannot widen past config.yaml's denylist.
+    """Toolsets a cron-spawned agent must never receive: ``messaging`` always (interactive),
+    ``clarify`` unless the Bot Chat can hold the question for later, ``cronjob`` by default (loop
+    prevention, not a security boundary — ``cron.allow_agent_scheduling: true`` lifts only that);
+    ``agent.disabled_toolsets`` layered on top so per-job ``enabled_toolsets`` cannot widen past
+    config.yaml's denylist.
 
     See #25752.
     """
     cron_cfg = (cfg or {}).get("cron") or {}
-    if cron_cfg.get("allow_agent_scheduling"):
-        disabled = ["messaging", "clarify"]
-    else:
-        disabled = ["cronjob", "messaging", "clarify"]
+    disabled = [] if cron_cfg.get("allow_agent_scheduling") else ["cronjob"]
+    disabled += ["messaging"] if clarify_queue.available(_get_hermes_home()) else ["messaging", "clarify"]
     agent_cfg = (cfg or {}).get("agent") or {}
     from agent.skill_utils import parse_config_string_list
 
@@ -2448,7 +2448,7 @@ def _resolve_cron_agent_setup(job: dict, job_id: str, job_name: str, jc) -> _Cro
 def _construct_cron_agent(AIAgent, job: dict, _cfg: dict, setup: _CronAgentSetup, *, workdir, session_id, session_db, persistence=None):
     runtime = setup.runtime
     pr = _cfg.get("provider_routing") or {}
-    return mark_scheduled_run(AIAgent(
+    return clarify_queue.attach(mark_scheduled_run(AIAgent(
         model=setup.model,
         api_key=runtime.get("api_key"),
         base_url=runtime.get("base_url"),
@@ -2478,7 +2478,7 @@ def _construct_cron_agent(AIAgent, job: dict, _cfg: dict, setup: _CronAgentSetup
         skip_background_review=True,  # Cron has no human-in-the-loop need for skill/memory review forks (~30K tok/event)
         platform="cron",
         session_id=session_id, session_db=session_db, persistence=persistence,
-    ), job)
+    ), job), _get_hermes_home(), clarify_queue.Origin.CRON)
 
 
 class _FireAudit:
