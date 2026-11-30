@@ -1996,11 +1996,11 @@ display:
   # display.platforms.<platform> instead.
   #
   # External chat platforms (Telegram, Slack, Discord, plugin platforms and the
-  # relay) are quiet by default: tool_progress, long_running_notifications,
-  # busy acknowledgments (busy_ack_enabled, busy_steer_ack_enabled) and
-  # busy_ack_detail default off, so the chat gets replies, errors to act on,
-  # prompts and command answers. interim_assistant_messages keeps its platform
-  # default. Override under display.platforms.<platform>.
+  # relay) are quiet by default: tool_progress, interim_assistant_messages,
+  # long_running_notifications, busy acknowledgments (busy_ack_enabled,
+  # busy_steer_ack_enabled) and busy_ack_detail default off, so the chat gets
+  # replies, errors to act on, prompts and command answers. Override under
+  # display.platforms.<platform>.
 
   # Auto-cleanup of temporary progress bubbles after the final response lands.
   # On platforms that support message deletion (currently Telegram), this
@@ -2024,9 +2024,10 @@ display:
   # assistant narration streamed between tool calls is kept in the transcript
   # instead of the bubble collapsing to only the final message on completion.
   # Independent of tool_progress and gateway streaming.
-  #   true:  Keep/send mid-turn assistant updates (default; off on platforms
-  #          that cannot edit messages)
-  #   false: Only keep/send the final response
+  #   true:  Keep/send mid-turn assistant updates (default on local surfaces
+  #          and the API server)
+  #   false: Only keep/send the final response (default on external chat
+  #          platforms)
   # interim_assistant_messages: true
 
   # Opt-in: hide automatic warning/diagnostic notifications (compression, retry

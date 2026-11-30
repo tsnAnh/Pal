@@ -66,7 +66,7 @@ _TIERS = {"high": _TIER_HIGH, "medium": _TIER_MEDIUM, "low": _TIER_LOW, "minimal
 
 _EXTERNAL_CHAT_DEFAULTS: dict[str, Any] = {
     "tool_progress": "off", "long_running_notifications": False, "busy_ack_detail": False,
-    "busy_ack_enabled": False, "busy_steer_ack_enabled": False,
+    "busy_ack_enabled": False, "busy_steer_ack_enabled": False, "interim_assistant_messages": False,
 }
 _LOCAL_AND_PROGRAMMATIC_PLATFORMS = frozenset({"local", "api_server", "webhook", "msgraph_webhook"})
 
