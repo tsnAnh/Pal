@@ -165,7 +165,6 @@ struct MacChatFirstLayoutTests {
             let context = Comment(rawValue: "open \(number): \(open.line)")
             #expect(open.rowsAfterData > 0, context)
             #expect(open.maxContent <= open.report.settledContent * Self.overshootLimit, context)
-            #expect(open.sustainedPastEnd <= FirstLayoutRecorder.pastEndLimit, context)
             #expect(open.report.rowsHitZero == 0, context)
         }
         let cache = stage.roster.connection.cache
@@ -181,12 +180,14 @@ struct MacChatFirstLayoutTimingTests {
     static let opens = 10
     static let settleLimitMilliseconds = 1000
 
-    @Test("opening a 160 row chat ten times settles in a second")
+    @Test("opening a 160 row chat ten times settles in a second and never holds a blank past the end")
     func openSettlesInASecond() async throws {
         let stage = try FirstLayoutStage()
         for number in 1...Self.opens {
             let open = try await stage.open()
-            #expect(open.report.settleMilliseconds < Self.settleLimitMilliseconds, Comment(rawValue: "open \(number): \(open.line)"))
+            let context = Comment(rawValue: "open \(number): \(open.line)")
+            #expect(open.report.settleMilliseconds < Self.settleLimitMilliseconds, context)
+            #expect(open.sustainedPastEnd <= FirstLayoutRecorder.pastEndLimit, context)
         }
     }
 }
