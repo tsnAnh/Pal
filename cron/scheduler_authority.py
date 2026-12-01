@@ -130,9 +130,16 @@ def _notify_overdue_hold(job, runs):
         atomic_json_write(journal, dict(record, notice_sent=stamp), mode=0o600, fsync_dir=True)
 
 
+def _any_unknown_hold():
+    from cron.jobs import _normalize_job_record, load_jobs
+    return any(_is_unknown_hold(_normalize_job_record(job)) for job in load_jobs())
+
+
 def settle_unknown_holds(*, allow_notice=True):
     from cron.jobs import list_jobs, resume_job
     log = logging.getLogger(__name__)
+    if not _any_unknown_hold():
+        return
     holds, unreadable = _open_holds()
     for job in list_jobs(include_disabled=True):
         if not _is_unknown_hold(job):

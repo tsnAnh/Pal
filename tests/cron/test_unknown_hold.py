@@ -95,6 +95,21 @@ def test_hold_with_nothing_left_to_settle_resumes_but_an_operator_pause_stays(tm
         assert jobs.get_job(operator['id'])['paused_reason'] == 'operator hold'
 
 
+def test_a_tick_with_no_held_job_reads_no_execution_ledger(tmp_path, monkeypatch):
+    with jobs.use_cron_store(tmp_path / 'cron'):
+        jobs.create_job(prompt='report', schedule='every 1h', deliver='local')
+        operator = jobs.create_job(prompt='report', schedule='every 1h', deliver='local')
+        jobs.pause_job(operator['id'], reason='operator hold')
+        ledger_reads = []
+        monkeypatch.setattr(executions, 'latest_executions', lambda ids: ledger_reads.append(ids) or {})
+        monkeypatch.setattr(executions, 'live_executions', lambda ids: ledger_reads.append(ids) or {})
+
+        scheduler_authority.settle_unknown_holds()
+
+        assert ledger_reads == []
+        assert jobs.get_job(operator['id'])['paused_reason'] == 'operator hold'
+
+
 def test_fire_the_owner_never_admitted_resumes_without_a_second_fire(tmp_path, monkeypatch):
     with jobs.use_cron_store(tmp_path / 'cron'):
         job = jobs.create_job(prompt='report', schedule='every 1h', deliver='local')
