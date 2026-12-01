@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import contextlib
 import os
+import socket
 import sqlite3
 import subprocess
 import sys
@@ -64,6 +65,8 @@ def browse(copy: Path, *, cookies=None, bookmarks=None, local_storage=None) -> N
 @contextlib.contextmanager
 def chrome_on(udd: Path):
     proc = subprocess.Popen([*_SLEEPER, f"--user-data-dir={udd}"])
+    udd.mkdir(parents=True, exist_ok=True)
+    (udd / "SingletonLock").symlink_to(f"{socket.gethostname()}-{proc.pid}")
     try:
         yield proc
     finally:

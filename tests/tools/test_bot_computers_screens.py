@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import contextlib
 import os
+import socket
 import sqlite3
 import subprocess
 import sys
@@ -47,6 +48,12 @@ def spawn(tmp_path):
                 else [_PY, "-c", _SLEEP, f"--user-data-dir={target}"])
         proc = subprocess.Popen(argv)
         procs.append(proc)
+        if kind == "xvnc":
+            target.parent.mkdir(parents=True, exist_ok=True)
+            target.touch()
+        else:
+            target.mkdir(parents=True, exist_ok=True)
+            (target / "SingletonLock").symlink_to(f"{socket.gethostname()}-{proc.pid}")
         deadline = time.monotonic() + 5
         while time.monotonic() < deadline:
             with contextlib.suppress(Exception):

@@ -100,9 +100,13 @@ def ensure_shared_files_dir() -> Path:
     return path
 
 
+def browser_may_hold(udd: Path) -> bool:
+    return os.path.lexists(udd / "SingletonLock")
+
+
 def chrome_running(udd: Path) -> bool:
     from tools.browser_launcher import chromium_running_on, foreign_holder
-    return foreign_holder(str(udd)) is not None or chromium_running_on(str(udd))
+    return foreign_holder(str(udd)) is not None or (browser_may_hold(udd) and chromium_running_on(str(udd)))
 
 
 def clear_singletons(udd: Path) -> None:
@@ -390,7 +394,7 @@ def stop_chrome(copy: Optional[Path] = None) -> bool:
     import psutil
     from tools.browser_launcher import chromium_pid_on
     copy = copy or copy_dir()
-    pid = chromium_pid_on(str(copy))
+    pid = chromium_pid_on(str(copy)) if browser_may_hold(copy) else None
     if pid is None:
         return False
     try:
