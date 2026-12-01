@@ -38,6 +38,47 @@ def owner_turn_destination(tool_name: str, args: Mapping,
     return destination_of(tool_name, args, identity) if _owner_typed_this_turn() else None
 
 
+def _owner_lane() -> bool:
+    """A turn the owner's own bot runs for them (a routine, a webhook wake, a Slack chat), as opposed to one
+    steered by a member's words, a peer agent, a review agent or a delegated child."""
+    from agent.delegation_context import is_delegated_child_context
+    from gateway.audience import Audience, audience_of_key
+    from gateway.session_context import bound_session_key
+    from gateway.session_ingress import admission_author
+    if is_background_review() or is_delegated_child_context() or (admission_author.get() or {}).get("is_bot"):
+        return False
+    return (not getattr(current_turn_event(), "carries_member_content", False)
+            and audience_of_key(bound_session_key()) is not Audience.MEMBER)
+
+
+def stored_rule_destination(tool_name: str, args: Mapping, identity: Optional[Mapping] = None) -> Optional[Destination]:
+    return destination_of(tool_name, args, identity) if _owner_lane() else None
+
+
+def covered_by_stored_rule(tool_name: str, destination: Optional[Destination]) -> bool:
+    """Whether a saved rule already names this exact send; nothing is spent or counted."""
+    try:
+        return destination is not None and store.find(tool_name, destination.signature) is not None
+    except (OSError, ValueError):
+        return False
+
+
+def cleared_unattended(tool_name: str, args: Mapping, identity: Optional[Mapping] = None, *, gate: str) -> bool:
+    """A saved rule is the owner's standing answer, so it holds where no one can be asked. An order or a card
+    needs the owner in the chat; only the rule is read here."""
+    destination = stored_rule_destination(tool_name, args, identity)
+    if destination is None:
+        return False
+    key = _pass_key(tool_name, destination)
+    if gate == outbound_send_grant.MCP_GATE and _take_pass(key):
+        return True
+    if not allows(tool_name, destination.signature):
+        return False
+    if gate == outbound_send_grant.DRAFT_GATE:
+        _leave_pass(key)
+    return True
+
+
 def offer(tool_name: str, destination: Optional[Destination], recipient: str,
           channel: str) -> Optional[store.SendRuleCandidate]:
     label = " ".join(recipient.split())[:_MAX_LABEL_CHARS]

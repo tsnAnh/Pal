@@ -51,8 +51,9 @@ def _send(args=ARGS, tool=POST, choice="deny", **owner):
     return SimpleNamespace(block=block, edited=edited, cards=chat.cards)
 
 
-def _action(args=MCP_ARGS, server="telegram", tool="send_message", choice="deny", policy=ASK_EVERYTHING, **kwargs):
-    with Owner(choice=choice) as chat:
+def _action(args=MCP_ARGS, server="telegram", tool="send_message", choice="deny", policy=ASK_EVERYTHING,
+            viewer=True, **kwargs):
+    with Owner(choice=choice, viewer=viewer) as chat:
         _fresh_turn()
         error, grant = mcp_action_gate.gate(policy, server, tool, dict(args), **kwargs)
     return SimpleNamespace(error=error, grant=grant, cards=chat.cards)
@@ -177,11 +178,23 @@ def _cron(monkeypatch, send):
     return send()
 
 
-def test_an_unattended_run_is_refused_whatever_rule_exists(bot_home, monkeypatch):
+def test_an_unattended_run_sends_what_a_rule_names_and_refuses_the_rest(bot_home, monkeypatch):
     _allow()
-    refused = _cron(monkeypatch, _send)
-    assert (refused.block, refused.cards) == (NOT_SENT_NOBODY_TO_ASK, [])
-    assert _send(viewer=False).block == NOT_SENT_NOBODY_TO_ASK
+    sent = _cron(monkeypatch, _send)
+    assert (sent.block, sent.cards) == (None, [])
+    assert _send(viewer=False).block is None
+    assert send_rules.list_rules()[0].uses == 2
+    other = _cron(monkeypatch, lambda: _send({**ARGS, "channel": "#random"}))
+    assert (other.block, other.cards) == (NOT_SENT_NOBODY_TO_ASK, [])
+
+
+def test_the_action_gate_honours_a_rule_with_nobody_attached_and_refuses_the_rest(bot_home):
+    _action(choice="always")
+    again = _action({**MCP_ARGS, "message": "later"}, viewer=False)
+    assert again.error is None and again.cards == []
+    assert again.grant.consume("telegram", "send_message", {**MCP_ARGS, "message": "later"}) is None
+    elsewhere = _action({**MCP_ARGS, "to": "@bob"}, viewer=False)
+    assert json.loads(elsewhere.error)["code"] == mcp_action_gate.APPROVAL_UNAVAILABLE
 
 
 def test_a_turn_no_owner_typed_asks_and_offers_no_rule(bot_home):

@@ -198,6 +198,13 @@ def _approved_once(tool: str, shown: dict, send: Callable[[], dict], identity: d
     return send()
 
 
+def _stored_rule_covers(tool: str, shown: dict, identity: dict) -> bool:
+    from tools import send_rules
+    from tools.mcp_tool_schema import mcp_prefixed_tool_name
+    prefixed = mcp_prefixed_tool_name(SERVER, tool)
+    return send_rules.covered_by_stored_rule(prefixed, send_rules.stored_rule_destination(prefixed, shown, identity))
+
+
 def _checked_text(args: dict) -> str | None:
     text = str(args.get("text") or "")
     if not text.strip():
@@ -230,12 +237,12 @@ def _post_message(call: Callable[..., dict], args: dict, install: SlackInstall) 
     def post() -> dict:
         return {"ts": call("chat.postMessage", data).get("ts")}
     to = Recipient("slack", install.team_id, reply_from or None, channel, data.get("thread_ts"), False)
+    identity = {"team_id": install.team_id, "channel_id": str(info.get("id") or channel)}
     return slack_outbound.deliver(POST_TOOL, args, to=to, text=text, label=shown["channel"],
                                   shown={"channel": shown["channel"]}, wait=wait, post=post,
-                                  legacy=lambda: _approved_once(
-                                      POST_TOOL, shown, send,
-                                      {"team_id": install.team_id, "channel_id": str(info.get("id") or channel)}),
-                                  spellings=(channel, str(info.get("id") or ""), hashed))
+                                  legacy=lambda: _approved_once(POST_TOOL, shown, send, identity),
+                                  spellings=(channel, str(info.get("id") or ""), hashed),
+                                  stored_rule=lambda: _stored_rule_covers(POST_TOOL, shown, identity))
 
 
 def _recipient_refusal(user: dict, team_id: str) -> str | None:
@@ -296,11 +303,12 @@ def _send_dm(call: Callable[..., dict], args: dict, install: SlackInstall) -> di
         channel = to.conversation_id or open_channel()
         return {"channel": channel, "ts": call("chat.postMessage", {"channel": channel, "text": text}).get("ts")}
     to = Recipient("slack", install.team_id, user["id"], open_channel() if wait.requested else None, None, True)
+    identity = {"team_id": install.team_id, "user_id": user["id"]}
     return slack_outbound.deliver(DM_TOOL, args, to=to, text=text, label=name or user["id"],
                                   shown={"recipient": shown["recipient"]}, wait=wait, post=post,
-                                  legacy=lambda: _approved_once(
-                                      DM_TOOL, shown, send, {"team_id": install.team_id, "user_id": user["id"]}),
-                                  spellings=(user["id"], f"@{user['name']}" if user.get("name") else ""))
+                                  legacy=lambda: _approved_once(DM_TOOL, shown, send, identity),
+                                  spellings=(user["id"], f"@{user['name']}" if user.get("name") else ""),
+                                  stored_rule=lambda: _stored_rule_covers(DM_TOOL, shown, identity))
 
 
 @dataclass(frozen=True)

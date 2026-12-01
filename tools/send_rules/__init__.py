@@ -11,8 +11,11 @@ from tools.send_rules.gate import (
     already_allowed,
     answered_on_card,
     cleared,
+    cleared_unattended,
+    covered_by_stored_rule,
     offer,
     owner_turn_destination,
+    stored_rule_destination,
 )
 from tools.send_rules.store import SendRule, SendRuleCandidate, list_rules, remember, revoke
 
@@ -24,10 +27,13 @@ __all__ = [
     "already_allowed",
     "answered_on_card",
     "cleared",
+    "cleared_unattended",
+    "covered_by_stored_rule",
     "destination_of",
     "list_rules",
     "offer",
     "owner_turn_destination",
     "remember",
     "revoke",
+    "stored_rule_destination",
 ]
