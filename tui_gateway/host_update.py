@@ -66,7 +66,7 @@ def active_runs() -> int:
 def release_notes_url(root: Path) -> str | None:
     try:
         done = subprocess.run(["git", "remote", "get-url", "origin"], cwd=root, capture_output=True, text=True,
-                              timeout=10, check=False, env=update_env())
+                              stdin=subprocess.DEVNULL, timeout=10, check=False, env=update_env())
     except (OSError, subprocess.SubprocessError):
         return None
     match = _GITHUB_REMOTE.search(done.stdout.strip())
@@ -90,7 +90,7 @@ def parse_check(output: str, returncode: int) -> dict:
 def run_check() -> dict:
     try:
         done = subprocess.run(CHECK_ARGV, capture_output=True, text=True, timeout=CHECK_TIMEOUT_SECONDS,
-                              check=False, env=update_env(), cwd=install_root())
+                              stdin=subprocess.DEVNULL, check=False, env=update_env(), cwd=install_root())
         verdict = parse_check(f"{done.stdout}\n{done.stderr}", done.returncode)
     except subprocess.TimeoutExpired:
         verdict = {"status": "unknown", "commits_behind": None, "error": "no_network"}
