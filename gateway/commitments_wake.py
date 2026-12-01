@@ -17,6 +17,7 @@ from gateway.commitments_capture import settle_cron_runs
 from gateway.proactive_scorecard import weekly
 from gateway.reach_policy import Messaging
 from gateway.reach_routes import NON_MESSAGING_SOURCES
+from gateway.store_idle_gate import StoreIdleGate
 from hermes_constants import get_hermes_home
 from hermes_time import now as local_now
 
@@ -28,6 +29,7 @@ JOB_NAME = "Promise follow-through"
 SCHEDULE = "every 15m"
 REPORT_WINDOW_SECONDS = 7 * 24 * 60 * 60
 _PROMISE_REV = 1
+_follow_up_gate = StoreIdleGate()
 WAKE_PROMPT = (
     "The promises listed above are past due. Work on each one now. Then record what happened with the "
     "`commitment` tool: update it with your progress, mark it blocked with what blocks it, who can unblock it "
@@ -119,6 +121,10 @@ def offers_due(home, now: float) -> list[reach.Offer]:
     return [report.offer() for report in pending_reports(home, now)]
 
 
+def _has_follow_up_rows(home) -> bool:
+    return bool(ledger.list_for_follow_up(home, closed_since=time.time() - REPORT_WINDOW_SECONDS))
+
+
 def report_due(home) -> int:
     home = Path(home)
     script = home / "scripts" / SCRIPT_NAME
@@ -128,8 +134,10 @@ def report_due(home) -> int:
     if not script.is_file():
         return 0
     write_gate_script(home)
-    settle_cron_runs(home, time.time())
-    due = offers_due(home, time.time())
+    due = []
+    if _follow_up_gate.has_work(home, _has_follow_up_rows):
+        settle_cron_runs(home, time.time())
+        due = offers_due(home, time.time())
     if scorecard and (weekly_offer := weekly.offer_due(home, local_now())) is not None:
         due.append(weekly_offer)
     for item in due:

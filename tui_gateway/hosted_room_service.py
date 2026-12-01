@@ -170,6 +170,13 @@ _live_services: weakref.WeakSet = weakref.WeakSet()
 _live_services_lock = threading.Lock()
 
 
+def _stat_or_none(path: Path) -> os.stat_result | None:
+    try:
+        return path.stat()
+    except OSError:
+        return None
+
+
 def live_room_services() -> list:
     # A WeakSet changes size when a service is built (another thread hot-serving a profile) or collected;
     # copying under the lock that guards add() is safe against the first, and WeakSet defers removals
@@ -245,12 +252,19 @@ class HostedRoomService:
             pending_action=self._set_pending_action, task_progress=record_task_progress,
             retire_task_progress=forget_task_progress,
             remote_member=self._member_is_peer, confirm_deferred_stop=self._stop_deferred_peer,
-            maintain=self.retry_owed_revokes,
+            maintain=self.retry_owed_revokes, idle_signature=self.idle_signature,
             poll_interval_seconds=_HOSTED_ROOM_IDLE_FALLBACK_SECONDS,
             active_poll_interval_seconds=_HOSTED_ROOM_ACTIVE_POLL_SECONDS,
             turn_timeout_seconds=_hosted_room_turn_timeout_seconds())
         with _live_services_lock:
             _live_services.add(self)
+
+    def idle_signature(self) -> tuple | None:
+        if self._may_owe_revokes or self.peer_routes or self.db_path is None:
+            return None
+        return tuple(
+            (stat.st_mtime_ns, stat.st_size, stat.st_ino) if stat else None
+            for stat in map(_stat_or_none, (self.db_path, self.db_path.with_name(self.db_path.name + "-wal"))))
 
     def _make_rpc(self, server):
         return HostedRoomServerRPC(server, db_path=self.db_path, root=self._root, placement=self.placement)

@@ -29,6 +29,10 @@ def completed_occurrence(job, instant):
         return False
     # A skewed early fire (see claim_job_for_fire) legitimately completes just before its slot.
     earliest_real = datetime.fromisoformat(instant) - timedelta(seconds=FIRE_CLAIM_SKEW_SECONDS)
+    from cron.jobs import _hermes_now
+
+    if earliest_real - _hermes_now() > timedelta(seconds=FIRE_CLAIM_SKEW_SECONDS):
+        return False
     try:
         with _transaction() as conn:
             rows = conn.execute(

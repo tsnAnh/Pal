@@ -13,7 +13,7 @@ import logging
 import threading
 import time
 import uuid
-from collections.abc import Callable, Iterable, Mapping, Sequence
+from collections.abc import Callable, Hashable, Iterable, Mapping, Sequence
 from contextlib import suppress
 from dataclasses import asdict, dataclass
 from typing import TYPE_CHECKING, Any, ContextManager, Protocol, cast
@@ -124,8 +124,10 @@ class HostedRoomRuntime:
         remote_member: Callable[[str, str], bool] | None = None,
         confirm_deferred_stop: Callable[[str, Mapping[str, Any]], bool] | None = None,
         maintain: Callable[[], Any] | None = None,
+        idle_signature: Callable[[], Hashable | None] | None = None,
         clock: Callable[[], float] = time.time,
         lease_ttl_seconds: float = 30.0, poll_interval_seconds: float = 5.0,
+        idle_poll_interval_seconds: float = 30.0, idle_revalidate_seconds: float = 300.0,
         active_poll_interval_seconds: float = 0.25, turn_timeout_seconds: float = 1830.0,
         indeterminate_defer_seconds: float = 60.0, max_concurrent_rooms: int = 4,
         unavailable_retry_min_seconds: float = 1.0, unavailable_retry_max_seconds: float = 30.0,
@@ -134,7 +136,9 @@ class HostedRoomRuntime:
             lease_ttl_seconds=lease_ttl_seconds, poll_interval_seconds=poll_interval_seconds,
             active_poll_interval_seconds=active_poll_interval_seconds,
             turn_timeout_seconds=turn_timeout_seconds,
-            indeterminate_defer_seconds=indeterminate_defer_seconds)
+            indeterminate_defer_seconds=indeterminate_defer_seconds,
+            idle_poll_interval_seconds=idle_poll_interval_seconds,
+            idle_revalidate_seconds=idle_revalidate_seconds)
         for name, value in positive.items():
             if value <= 0:
                 raise ValueError(f"{name} must be positive")
@@ -152,6 +156,7 @@ class HostedRoomRuntime:
         self.retire_task_progress = retire_task_progress
         self.remote_member, self.confirm_deferred_stop = remote_member, confirm_deferred_stop
         self.maintain = maintain  # once per worker cycle, outside any room (owed grant revokes)
+        self.idle_signature = idle_signature
         for name, value in positive.items():
             setattr(self, name, float(value))
         self.max_concurrent_rooms = max_concurrent_rooms
@@ -173,6 +178,8 @@ class HostedRoomRuntime:
         self._blocked_rooms: set[str] = set()
         self._status_lock, self._current_tasks = threading.Lock(), {}
         self._room_schedule_cursor, self._cycles = 0, 0
+        self._wake_generation, self._idle_cycle = 0, False
+        self._idle_baseline: tuple[Hashable, int, float] | None = None
 
     # ------------------------------------------------------------------ lifecycle
     def start(self) -> None:
@@ -208,6 +215,7 @@ class HostedRoomRuntime:
             # Rooms still owning a worker slot are revisited once that thread exits, closing
             # the terminal-publication/route-repair race without busy-looping idle rooms.
             self._rooms_needing_reschedule.update(self._room_threads)
+            self._wake_generation += 1
         self._wake.set()
 
     def status(self) -> dict[str, Any]:
@@ -626,18 +634,12 @@ class HostedRoomRuntime:
             while not self._stop.is_set():
                 # Clear before work so a write racing the cycle forces a follow-up pass.
                 self._wake.clear()
-                try:
-                    self._run_cycle()
-                except Exception as exc:  # keep independent rooms serviceable
-                    self._record_error(f"worker cycle failed: {exc}")
-                if self.maintain is not None:
-                    try:
-                        self.maintain()
-                    except Exception as exc:  # health: allow BLE001 -- recorded; the next cycle retries
-                        self._record_error(f"worker maintenance failed: {exc}")
+                self._worker_pass()
                 with self._status_lock:
                     self._cycles += 1
-                self._wake.wait(self.poll_interval_seconds)
+                self._wake.wait(
+                    self.idle_poll_interval_seconds if self._idle_baseline is not None
+                    else self.poll_interval_seconds)
         finally:
             while True:
                 with self._status_lock:
@@ -647,6 +649,37 @@ class HostedRoomRuntime:
                 for room_thread in room_threads:
                     room_thread.join(self.active_poll_interval_seconds)
             self._release_idle_leases()
+
+    def _worker_pass(self) -> None:
+        probe = self._idle_probe()
+        if probe is not None and self._idle_baseline is not None:
+            known, generation, at = self._idle_baseline
+            if (probe == (known, generation)
+                    and time.monotonic() - at < self.idle_revalidate_seconds):
+                return
+        self._idle_cycle = False
+        try:
+            self._run_cycle()
+        except Exception as exc:  # health: allow BLE001 -- keep independent rooms serviceable
+            self._record_error(f"worker cycle failed: {exc}")
+        if self.maintain is not None:
+            try:
+                self.maintain()
+            except Exception as exc:  # health: allow BLE001 -- recorded; the next cycle retries
+                self._record_error(f"worker maintenance failed: {exc}")
+        self._idle_baseline = (*probe, time.monotonic()) if probe is not None and self._idle_cycle else None
+
+    def _idle_probe(self) -> tuple[Hashable, int] | None:
+        if self.idle_signature is None:
+            return None
+        try:
+            signature = self.idle_signature()
+        except Exception:  # health: allow BLE001 -- an unreadable signature is "cannot prove idle"
+            return None
+        if signature is None:
+            return None
+        with self._status_lock:
+            return signature, self._wake_generation
 
     def _run_cycle(self) -> None:
         with self._status_lock:
@@ -666,6 +699,7 @@ class HostedRoomRuntime:
             return
         bindings = tuple(self._rooms_provider())
         if not bindings:
+            self._idle_cycle = not self._room_threads
             return
         start = self._room_schedule_cursor % len(bindings)
         self._room_schedule_cursor = (start + 1) % len(bindings)
