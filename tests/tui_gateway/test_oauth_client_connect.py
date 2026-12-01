@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import asyncio
 import json
 import logging
 from urllib.parse import parse_qs, urlsplit
@@ -8,6 +9,7 @@ import pytest
 
 import hermes_yaml as yaml
 from gateway import oauth_client_setup as setup_mod
+from tools.mcp_oauth import HermesTokenStorage
 from tui_gateway import server
 
 OWNER_SECRET = "fake-token-do-not-use"
@@ -55,6 +57,11 @@ def _vault_item(profile, value):
 def _save(slug, client_id, profile="work"):
     return _ok("connectors.oauth_client.save", profile, slug=slug, client_id_item=_vault_item(profile, client_id),
                client_secret_item=_vault_item(profile, OWNER_SECRET))
+
+
+def _finish_sign_in(name):
+    from mcp.shared.auth import OAuthToken
+    asyncio.run(HermesTokenStorage(name).set_tokens(OAuthToken(access_token="fake-token-do-not-use-access", token_type="Bearer", expires_in=3600)))
 
 
 def _wire_and_logs(caplog, *results):
@@ -250,6 +257,8 @@ def test_figma_connects_through_the_mcp_path_with_the_owner_client(root, public_
     config = (root / "config.yaml").read_text()
     assert OWNER_SECRET not in config
     assert yaml.safe_load(config)["mcp_servers"]["figma"]["oauth"]["client_id"] == FIGMA_CLIENT_ID
+    assert _status("figma") == "not_connected"
+    _finish_sign_in("figma")
     assert _status("figma") == "connected"
     assert OWNER_SECRET not in _wire_and_logs(caplog, result)
 
