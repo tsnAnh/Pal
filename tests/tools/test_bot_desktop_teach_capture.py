@@ -14,7 +14,7 @@ import pytest
 
 from hermes_constants import get_hermes_home
 from tests.bot_desktop_lease import reset_lease
-from tests.waiting import wait_until
+from tests.waiting import async_wait_until, wait_until
 from tools.bot_desktop import browser, lease, teach, teach_capture, teach_log
 from tools.bot_desktop.teach_capture import TeachRecorder
 
@@ -230,6 +230,9 @@ def test_a_real_demonstration_is_recorded_without_secrets(demo_browser):
     wait_until(lambda: teach.status()["capture"] == "attached", timeout=30, what="capture attached")
 
     async def steps(click, type_into, press, evaluate):
+        await async_wait_until(
+            lambda: evaluate("document.readyState === 'complete' && !!document.getElementById('fake')"),
+            what="demo page loaded")
         leaked = await evaluate("Object.keys(window).filter(k => /hermesTeach/i.test(k))")
         assert leaked == [], "the page can see the recorder"
         await evaluate("(document.getElementById('fake').click(), true)")
