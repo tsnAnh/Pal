@@ -28,9 +28,18 @@ def _parsed(rid, model, params: dict):
 def _audience_body(answer) -> dict:
     settings, names = answer
     policy = settings.policy
-    return {"policy": policy.kind.value, "include_restricted": policy.include_restricted,
+    body = {"policy": policy.kind.value, "include_restricted": policy.include_restricted,
             "member_turns_per_hour": policy.member_turns_per_hour, "revision": settings.revision,
             "members": [{"id": member, "name": names.get(member, "")} for member in sorted(policy.members)]}
+    access = settings.access
+    if access is None:
+        return body
+    owner_first = sorted(policy.members, key=lambda member: (member != access.owner_id, member))
+    return {**body, "members": [{"id": member, "name": ""} for member in owner_first], "owner_id": access.owner_id,
+            "role_ids": list(access.role_ids), "channel_ids": list(access.channel_ids),
+            "require_mention": access.require_mention, "adapter": access.adapter.model_dump(mode="json"),
+            "pending": [{"user_id": p.user_id, "display_name": p.display_name, "first_seen_at": p.first_seen_at,
+                         "channel_id": p.channel_id} for p in access.pending]}
 
 
 @method("chat.install.set_icon")
@@ -65,9 +74,36 @@ def _(rid, params: dict) -> dict:
     if invalid is not None:
         return invalid
     from gateway.audience import AudiencePolicyKind
+    from gateway.chat_audience import AccessChange
+    access = AccessChange(
+        role_ids=None if parsed.role_ids is None else tuple(parsed.role_ids),
+        channel_ids=None if parsed.channel_ids is None else tuple(parsed.channel_ids),
+        require_mention=parsed.require_mention)
     return _chat_run(rid, params, lambda service, bot: _audience_body(service.set_audience(
         bot, parsed.provider_id, parsed.workspace, AudiencePolicyKind(parsed.policy.value), parsed.members,
-        parsed.include_restricted, parsed.member_turns_per_hour, parsed.expected_revision)))
+        parsed.include_restricted, parsed.member_turns_per_hour, parsed.expected_revision, access)))
+
+
+@method("chat.audience.approve")
+@_profile_scoped
+def _(rid, params: dict) -> dict:
+    from tui_gateway.contracts.chat_provider import ChatAudienceApproveParams
+    parsed, invalid = _parsed(rid, ChatAudienceApproveParams, params)
+    if invalid is not None:
+        return invalid
+    return _chat_run(rid, params, lambda service, bot: _audience_body(service.approve_access(
+        bot, parsed.provider_id, parsed.workspace, parsed.user_id, parsed.expected_revision)))
+
+
+@method("chat.audience.dismiss")
+@_profile_scoped
+def _(rid, params: dict) -> dict:
+    from tui_gateway.contracts.chat_provider import ChatAudienceDismissParams
+    parsed, invalid = _parsed(rid, ChatAudienceDismissParams, params)
+    if invalid is not None:
+        return invalid
+    return _chat_run(rid, params, lambda service, bot: _audience_body(service.dismiss_access(
+        bot, parsed.provider_id, parsed.workspace, parsed.user_id)))
 
 
 @method("chat.people.list")

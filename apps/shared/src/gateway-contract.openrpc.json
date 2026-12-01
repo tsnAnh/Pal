@@ -637,6 +637,42 @@
       }
     },
     {
+      "name": "chat.audience.approve",
+      "summary": "Discord: allow one waiting person and drop them from the pending list. not_found when they are not waiting; stale_revision, apply_failed (the old settings are kept) as in chat.audience.set. Owner connections only.",
+      "params": [
+        {
+          "name": "params",
+          "schema": {
+            "$ref": "#/components/schemas/ChatAudienceApproveParams"
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "$ref": "#/components/schemas/ChatAudienceResult"
+        }
+      }
+    },
+    {
+      "name": "chat.audience.dismiss",
+      "summary": "Discord: drop one waiting person; they are not listed again for 24 hours. not_found when they are not waiting. Owner connections only.",
+      "params": [
+        {
+          "name": "params",
+          "schema": {
+            "$ref": "#/components/schemas/ChatAudienceDismissParams"
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "$ref": "#/components/schemas/ChatAudienceResult"
+        }
+      }
+    },
+    {
       "name": "chat.audience.get",
       "summary": "Who may talk to the bot besides its owner, with the revision to send back on a change. Owner connections only.",
       "params": [
@@ -656,7 +692,7 @@
     },
     {
       "name": "chat.audience.set",
-      "summary": "Change who may talk to the bot. Takes effect on the next message. stale_revision when another device changed it first. Owner connections only.",
+      "summary": "Change who may talk to the bot. Takes effect on the next message. stale_revision when another device changed it first. Discord also answers invalid_input (an id that is not numeric, or policy workspace) and apply_failed (the running adapter could not take the change; the previous settings stay and the revision does not move). Owner connections only.",
       "params": [
         {
           "name": "params",
@@ -17546,8 +17582,93 @@
         "title": "ChangeSignalPayload",
         "type": "object"
       },
+      "ChatAudienceApproveParams": {
+        "additionalProperties": false,
+        "properties": {
+          "profile": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Profile"
+          },
+          "provider_id": {
+            "minLength": 1,
+            "title": "Provider Id",
+            "type": "string"
+          },
+          "workspace": {
+            "default": "",
+            "title": "Workspace",
+            "type": "string"
+          },
+          "user_id": {
+            "maxLength": 20,
+            "minLength": 1,
+            "title": "User Id",
+            "type": "string"
+          },
+          "expected_revision": {
+            "minimum": 0,
+            "title": "Expected Revision",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "provider_id",
+          "user_id",
+          "expected_revision"
+        ],
+        "title": "ChatAudienceApproveParams",
+        "type": "object"
+      },
+      "ChatAudienceDismissParams": {
+        "additionalProperties": false,
+        "properties": {
+          "profile": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Profile"
+          },
+          "provider_id": {
+            "minLength": 1,
+            "title": "Provider Id",
+            "type": "string"
+          },
+          "workspace": {
+            "default": "",
+            "title": "Workspace",
+            "type": "string"
+          },
+          "user_id": {
+            "maxLength": 20,
+            "minLength": 1,
+            "title": "User Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "provider_id",
+          "user_id"
+        ],
+        "title": "ChatAudienceDismissParams",
+        "type": "object"
+      },
       "ChatAudienceResult": {
         "additionalProperties": false,
+        "description": "Discord also fills ``owner_id``, ``role_ids``, ``channel_ids``, ``require_mention``, ``pending`` (newest last, at\nmost 20) and ``adapter`` (the live state of the shared connection); ``members`` are the allowed user ids, the owner\nfirst. They are ``None`` for Slack.",
         "properties": {
           "policy": {
             "$ref": "#/components/schemas/AudiencePolicyKind"
@@ -17571,6 +17692,86 @@
             "minimum": 0,
             "title": "Revision",
             "type": "integer"
+          },
+          "owner_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Owner Id"
+          },
+          "role_ids": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Role Ids"
+          },
+          "channel_ids": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Channel Ids"
+          },
+          "require_mention": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Require Mention"
+          },
+          "pending": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/PendingAccessEntry"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Pending"
+          },
+          "adapter": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/AdapterStatus"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null
           }
         },
         "required": [
@@ -17585,6 +17786,7 @@
       },
       "ChatAudienceSetParams": {
         "additionalProperties": false,
+        "description": "Discord reads ``policy`` as ``owner_only`` (the owner alone: users, roles and channels cleared) or ``listed``\n(``members`` replaces the allowed users, the owner always stays); ``workspace`` is refused. ``role_ids``,\n``channel_ids`` (numeric ids, replacing the lists) and ``require_mention`` are Discord only; left out they stay.\n``include_restricted`` and ``member_turns_per_hour`` are Slack only.",
         "properties": {
           "profile": {
             "anyOf": [
@@ -17652,6 +17854,50 @@
             ],
             "default": null,
             "title": "Member Turns Per Hour"
+          },
+          "role_ids": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "maxItems": 100,
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Role Ids"
+          },
+          "channel_ids": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "maxItems": 100,
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Channel Ids"
+          },
+          "require_mention": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Require Mention"
           },
           "expected_revision": {
             "minimum": 0,
@@ -42172,6 +42418,36 @@
           "status"
         ],
         "title": "PeerRouteStatus",
+        "type": "object"
+      },
+      "PendingAccessEntry": {
+        "additionalProperties": false,
+        "description": "One person who addressed the bot and is not allowed yet: never what they said.",
+        "properties": {
+          "user_id": {
+            "title": "User Id",
+            "type": "string"
+          },
+          "display_name": {
+            "title": "Display Name",
+            "type": "string"
+          },
+          "first_seen_at": {
+            "title": "First Seen At",
+            "type": "number"
+          },
+          "channel_id": {
+            "title": "Channel Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "user_id",
+          "display_name",
+          "first_seen_at",
+          "channel_id"
+        ],
+        "title": "PendingAccessEntry",
         "type": "object"
       },
       "PendingApproval": {
@@ -69527,6 +69803,42 @@
       }
     },
     {
+      "name": "chat.audience.approve",
+      "summary": "Discord: allow one waiting person and drop them from the pending list. not_found when they are not waiting; stale_revision, apply_failed (the old settings are kept) as in chat.audience.set. Owner connections only.",
+      "params": [
+        {
+          "name": "params",
+          "schema": {
+            "$ref": "#/components/schemas/ChatAudienceApproveParams"
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "$ref": "#/components/schemas/ChatAudienceResult"
+        }
+      }
+    },
+    {
+      "name": "chat.audience.dismiss",
+      "summary": "Discord: drop one waiting person; they are not listed again for 24 hours. not_found when they are not waiting. Owner connections only.",
+      "params": [
+        {
+          "name": "params",
+          "schema": {
+            "$ref": "#/components/schemas/ChatAudienceDismissParams"
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "$ref": "#/components/schemas/ChatAudienceResult"
+        }
+      }
+    },
+    {
       "name": "chat.audience.get",
       "summary": "Who may talk to the bot besides its owner, with the revision to send back on a change. Owner connections only.",
       "params": [
@@ -69546,7 +69858,7 @@
     },
     {
       "name": "chat.audience.set",
-      "summary": "Change who may talk to the bot. Takes effect on the next message. stale_revision when another device changed it first. Owner connections only.",
+      "summary": "Change who may talk to the bot. Takes effect on the next message. stale_revision when another device changed it first. Discord also answers invalid_input (an id that is not numeric, or policy workspace) and apply_failed (the running adapter could not take the change; the previous settings stay and the revision does not move). Owner connections only.",
       "params": [
         {
           "name": "params",

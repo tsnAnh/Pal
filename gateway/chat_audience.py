@@ -4,18 +4,61 @@ import copy
 import threading
 from collections.abc import Iterator
 from dataclasses import dataclass
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from gateway.audience import AudiencePolicy
 from tui_gateway.chat_install import StaleRevision
 
+if TYPE_CHECKING:
+    from tui_gateway.contracts.chat_provider import AdapterStatus
+
 _LOCK = threading.Lock()
+
+
+class InvalidAccess(Exception):
+    pass
+
+
+class ApplyFailed(Exception):
+    pass
+
+
+class NotPending(Exception):
+    pass
+
+
+@dataclass(frozen=True)
+class PendingPerson:
+    user_id: str
+    display_name: str
+    first_seen_at: float
+    channel_id: str
+
+
+@dataclass(frozen=True)
+class AccessView:
+    owner_id: str | None
+    role_ids: tuple[str, ...]
+    channel_ids: tuple[str, ...]
+    require_mention: bool
+    pending: tuple[PendingPerson, ...]
+    adapter: AdapterStatus
+
+
+@dataclass(frozen=True)
+class AccessChange:
+    reset: bool = False
+    user_ids: tuple[str, ...] | None = None
+    role_ids: tuple[str, ...] | None = None
+    channel_ids: tuple[str, ...] | None = None
+    require_mention: bool | None = None
 
 
 @dataclass(frozen=True)
 class AudienceSettings:
     policy: AudiencePolicy
     revision: int
+    access: AccessView | None = None
 
 
 def _platform_block(config: dict[str, Any], platform_id: str) -> dict[str, Any]:
@@ -54,6 +97,24 @@ def write_audience(platform_id: str, policy: AudiencePolicy, expected_revision: 
         platform["audience"] = _audience_block(policy, current + 1)
         save_config(config)
         return AudienceSettings(policy, current + 1)
+
+
+def read_revision(platform_id: str) -> int:
+    from hermes_cli.config import read_raw_config_readonly
+    return _revision_of(_platform_block(read_raw_config_readonly(), platform_id).get("audience"))
+
+
+def bump_revision(platform_id: str, expected_revision: int) -> int:
+    from hermes_cli.config import load_config, save_config
+    with _LOCK:
+        config = load_config()
+        platform = config.setdefault("platforms", {}).setdefault(platform_id, {})
+        audience = platform.get("audience") if isinstance(platform.get("audience"), dict) else {}
+        if _revision_of(audience) != expected_revision:
+            raise StaleRevision(platform_id)
+        platform["audience"] = {**audience, "revision": expected_revision + 1}
+        save_config(config)
+        return expected_revision + 1
 
 
 def read_home(platform_id: str):

@@ -15,6 +15,7 @@ from gateway.chat_install_store import ChatInstallStore
 from gateway.chat_discord.api import DiscordApi
 from gateway.chat_discord.default_profile import OwnerAllowlist, ProfileRoutes
 from gateway.chat_discord.provider import DiscordProvider, profile_has_home_channel
+from gateway.chat_discord.pending import PendingAccess
 from gateway.chat_discord.records import DiscordRecords
 from gateway.chat_discord.shared_adapter import Reading, SharedAdapter
 from tests.gateway.chat_install_harness import RecordingControl
@@ -85,6 +86,8 @@ class Kit:
         self.records_path = tmp_path / "records.json"
         self.route_reloads: list[Path] = []
         self.runtime = FakeGatewayRuntime()
+        self.now = 1_700_000_000.0
+        self.pending = PendingAccess(tmp_path / "pending-access.json", clock=lambda: self.now)
         adapter = SharedAdapter(scope=contextlib.nullcontext, read=self.runtime.read, reload=self.runtime.reload,
                                 clock=self.runtime.clock, pause=self.runtime.pause)
         self.provider = DiscordProvider(
@@ -92,7 +95,7 @@ class Kit:
             records=DiscordRecords(self.records_path), routes=ProfileRoutes(scope=contextlib.nullcontext),
             allowlist=OwnerAllowlist(scope=contextlib.nullcontext), identity=self.identity,
             token_source=lambda: self.token, clock=lambda: 1_700_000_000.0,
-            has_home_channel=functools.partial(profile_has_home_channel, scope=lambda _bot: contextlib.nullcontext()))
+            pending=self.pending, has_home_channel=functools.partial(profile_has_home_channel, scope=lambda _bot: contextlib.nullcontext()))
         self.restarts: list[str] = []
         self.control = SeedingControl()
         self._patch_live(monkeypatch)

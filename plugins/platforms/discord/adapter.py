@@ -1169,6 +1169,7 @@ from plugins.platforms.discord.adapter_slash_auth import DiscordSlashAuthMixin
 from plugins.platforms.discord.adapter_pal_command import DiscordPalCommandMixin
 from plugins.platforms.discord.adapter_personas import DiscordPersonaMixin
 from plugins.platforms.discord.adapter_live_gates import DiscordLiveGatesMixin
+from plugins.platforms.discord.adapter_pending_access import DiscordPendingAccessMixin
 from plugins.platforms.discord.adapter_thread_titles import DiscordThreadTitlesMixin, SemanticThreadRenames
 from plugins.platforms.discord.adapter_voice_info import DiscordVoiceInfoMixin
 from plugins.platforms.discord.adapter_reactions import DiscordReactionsMixin
@@ -1176,7 +1177,7 @@ from plugins.platforms.discord.adapter_vault_code import DiscordVaultCodeMixin, 
 from plugins.platforms.discord.adapter_clarify import DiscordClarifyMixin, build_clarify_choice_view
 
 
-class DiscordAdapter(DiscordLiveGatesMixin, DiscordAuthorizationMixin, DiscordMediaMixin, DiscordThreadTitlesMixin, DiscordVoiceInfoMixin,
+class DiscordAdapter(DiscordLiveGatesMixin, DiscordPendingAccessMixin, DiscordAuthorizationMixin, DiscordMediaMixin, DiscordThreadTitlesMixin, DiscordVoiceInfoMixin,
                      DiscordSlashAuthMixin, DiscordReactionsMixin, DiscordVaultCodeMixin, DiscordPersonaMixin,
                      DiscordClarifyMixin, DiscordPalCommandMixin, BasePlatformAdapter):
     """Discord bot adapter: guild/DM messages, threads, slash commands, button approvals, reactions."""
@@ -1667,6 +1668,7 @@ class DiscordAdapter(DiscordLiveGatesMixin, DiscordAuthorizationMixin, DiscordMe
                 channel_ids=msg_channel_ids,
             ):
                 self._warn_if_fail_closed_default()
+                self._note_stranger(message, is_dm=is_dm)
                 return False, False
             role_authorized = bool(getattr(self, "_allowed_role_ids", set()))
         raw_self_mention = self._self_is_explicitly_mentioned(message)
