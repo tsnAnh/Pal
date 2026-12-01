@@ -8,6 +8,7 @@ import textwrap
 import pytest
 
 from hermes_cli.config import load_config
+from tests.bot_desktop_lease import reset_lease
 from tools.bot_desktop import lease, teach, teach_capture, teach_log
 from tools.skill_manager_tool import skill_manage
 from tools.skills_tool import find_all_skills
@@ -32,7 +33,7 @@ def rpc(monkeypatch, tmp_path):
     from tools.bot_desktop import runtime
     from tui_gateway import server
 
-    lease._reset_for_tests()
+    reset_lease()
     monkeypatch.setattr(teach, "unavailable_reason", lambda: None)
     monkeypatch.setattr(runtime, "rfb_socket_path", lambda: tmp_path / "rfb.sock")
 
@@ -43,7 +44,7 @@ def rpc(monkeypatch, tmp_path):
     for recorder in list(teach_capture._recorders.values()):
         recorder.stop()
     teach_capture._recorders.clear()
-    lease._reset_for_tests()
+    reset_lease()
 
 
 def _viewer(rpc, *, holding=True):

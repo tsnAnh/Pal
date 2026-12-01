@@ -28,9 +28,9 @@ def connect_calls(monkeypatch):
 
     monkeypatch.setattr("tools.connectors.portal.client.PortalConnectorClient.require_authentication", lambda self: None)
     monkeypatch.setattr("tools.connectors.gateway.client.ConnectorClient", Client)
-    live.reset_for_tests()
+    live._open.clear()
     yield calls
-    live.reset_for_tests()
+    live._open.clear()
 
 
 def _connect(owner):

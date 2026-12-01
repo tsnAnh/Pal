@@ -10,6 +10,7 @@ import pytest
 from hermes_cli import webapp_sign_in
 from hermes_cli.dashboard_auth import clear_providers, register_provider
 from hermes_cli.profiles import create_profile, get_profile_dir
+from tests.bot_desktop_lease import reset_lease
 from tests.hermes_cli.conftest_dashboard_auth import StubAuthProvider
 from tools.bot_desktop import disk, lease
 from tui_gateway import server
@@ -27,9 +28,9 @@ def two_bots(tmp_path, monkeypatch) -> Path:
     monkeypatch.setattr(server, "_hermes_home", home)
     create_profile("scout", no_alias=True, no_skills=True)
     create_profile("pilot", no_alias=True, no_skills=True)
-    lease._reset_for_tests()
+    reset_lease()
     yield home
-    lease._reset_for_tests()
+    reset_lease()
 
 
 def _rpc(method: str, params: dict) -> dict:
