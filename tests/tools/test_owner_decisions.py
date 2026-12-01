@@ -308,3 +308,42 @@ def test_a_topic_the_model_chose_hides_a_card_only_when_the_owners_sentence_name
                      callback=lambda questions: asked.extend(questions) or {"answers": {}, "outcome": "submitted"})
 
     assert (asked == []) is answered
+
+
+def _remember(user: str = "", memory: str = ""):
+    from tools.memory_tool import get_memory_dir
+    folder = get_memory_dir()
+    folder.mkdir(parents=True, exist_ok=True)
+    (folder / "USER.md").write_text(user, encoding="utf-8")
+    (folder / "MEMORY.md").write_text(memory, encoding="utf-8")
+
+
+@pytest.mark.parametrize("target", ["user", "memory"])
+def test_a_question_the_profile_or_memory_already_answers_is_not_asked(target):
+    _remember(**{target: "AI provider: OpenRouter"})
+    asked = []
+
+    with session():
+        result = json.loads(clarify_tool(
+            [{"question": PROVIDER}],
+            callback=lambda questions: asked.extend(questions) or {"answers": {}, "outcome": "submitted"}))
+
+    assert asked == []
+    assert result["responses"][0]["status"] == "answered_from_decisions"
+    assert "OpenRouter" in result["responses"][0]["decision"]["text"]
+
+
+@pytest.mark.parametrize("question", [
+    "Deploy to production now?",
+    "Which AI provider and platform?",
+    "Should I buy the annual plan?",
+])
+def test_an_irreversible_or_unrelated_question_is_still_asked_despite_the_profile(question):
+    _remember(user="AI provider: OpenRouter\nProduction deploy: Friday")
+    asked = []
+
+    with session():
+        clarify_tool([{"question": question}],
+                     callback=lambda questions: asked.extend(questions) or {"answers": {}, "outcome": "submitted"})
+
+    assert len(asked) == 1

@@ -1,11 +1,13 @@
 from __future__ import annotations
 
+import hashlib
 import logging
 from collections.abc import Mapping, Sequence
 from typing import Optional
 
 from tools.owner_decisions.capture import member_session, record_handoff
-from tools.owner_decisions.matching import settles
+from tools.owner_decisions.matching import MAX_TOPIC_WORDS, PROFILE_SOURCE, settles
+from tools.owner_decisions.model import Decision, Scope, Status
 from tools.owner_decisions.store import DecisionStore
 
 logger = logging.getLogger(__name__)
@@ -45,11 +47,30 @@ def turn_note(message: str, author: Optional[Mapping], message_id: Optional[str]
         return ""
 
 
+def profile_decisions() -> list[Decision]:
+    """Memory and user-profile entries written as ``topic: answer``, read as decisions the owner already gave."""
+    from tools.memory_tool import get_memory_dir, load_on_disk_store
+
+    store = load_on_disk_store()
+    found = []
+    for target, entries, filename in (("user", store.user_entries, "USER.md"),
+                                      ("memory", store.memory_entries, "MEMORY.md")):
+        written = (get_memory_dir() / filename).stat().st_mtime if entries else 0.0
+        for entry in entries:
+            head, colon, tail = entry.partition(":")
+            if colon and tail.strip() and 0 < len(head.split()) <= MAX_TOPIC_WORDS:
+                digest = hashlib.sha256(entry.encode("utf-8", "replace")).hexdigest()[:12]
+                found.append(Decision(id=f"{target}:{digest}", text=entry.strip(), topic=head.strip(),
+                                      scope=Scope.BOT, source=f"{PROFILE_SOURCE}{target}", said_at=written,
+                                      supersedes=None, status=Status.ACTIVE))
+    return found
+
+
 def answers_for(questions: Sequence[dict]) -> dict[str, dict]:
     if member_session():
         return {}
     try:
-        active = DecisionStore().list()
+        active = [*DecisionStore().list(), *profile_decisions()]
     except _STORE_ERRORS:
         logger.warning("owner decisions not read", exc_info=True)
         return {}

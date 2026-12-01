@@ -245,6 +245,14 @@ SESSION_SEARCH_GUIDANCE = (
     "context exists, use session_search to recall it before asking them to repeat themselves."
 )
 
+ASK_ONLY_WHEN_NEEDED_GUIDANCE = (
+    "Before you call clarify, look for the answer in this conversation, your memory and user profile, and the "
+    "task's requirements packet; use a decision already given there and do not ask the owner to repeat it, "
+    "re-send a request, or relay a message to another bot. When the owner states a decision, save it with "
+    "decision_record. Ask only when the answer is not there and a wrong guess is irreversible, spends money, or "
+    "only the owner knows it; decide anything else yourself. Direct each question to whoever assigned the task."
+)
+
 # The opening sentence is worded deliberately: Anthropic's server-side filter rejected the previous phrasing
 # ("After completing a complex task (5+ tool calls)... save the approach as a skill...") on subscription OAuth
 # credentials, surfacing as a billing-shaped HTTP 400. If you rewrite it, re-verify with a subscription OAuth
