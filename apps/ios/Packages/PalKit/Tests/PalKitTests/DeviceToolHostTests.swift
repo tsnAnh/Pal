@@ -271,7 +271,9 @@ struct SharedDeviceToolHostTests {
         let rig = try await sharedRig()
         let script = rig.script
         #expect(await eventuallyHolds {
-            callProfiles(script, "device_connectors.list").count == 3 && callProfiles(script, "device_connectors.set").contains("beta")
+            let written = callProfiles(script, "device_connectors.set")
+            return callProfiles(script, "device_connectors.list").count == 3
+                && Set(written.compactMap { $0 }) == ["alpha", "beta"] && written.contains { $0 == nil }
         })
         let listed = callProfiles(script, "device_connectors.list")
         #expect(Set(listed.compactMap { $0 }) == ["alpha", "beta"] && listed.filter { $0 == nil }.count == 1)
