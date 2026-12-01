@@ -282,8 +282,8 @@ def _read_admission(store, admission_id, with_result):
     row = admission_row(store.admissions.get(admission_id=admission_id))
     if not with_result or row is None or row['status'] != 'terminal':
         return row, None
-    from gateway.session_results import admission_result
-    return row, admission_result(store, admission_id)
+    from gateway.session_results import admission_result_or_expired
+    return row, admission_result_or_expired(store, admission_id, row['outcome'])
 
 
 def _cancellations(authority):

@@ -168,7 +168,7 @@ def requeue_transfer(authority: dict[str, Any], admission_id: Any, epoch: int, g
     row = authority["admissions"].get(_bound_id(admission_id))
     if row is None or not (row["status"] == "terminal" and row["outcome"] == STEERING and row["owner_epoch"] == epoch and row["generation"] == generation):
         return False
-    row.update(status="queued", outcome=None, generation=None)
+    row.update(status="queued", outcome=None, generation=None, settled_at=None)
     return True
 
 

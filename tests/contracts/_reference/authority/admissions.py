@@ -43,6 +43,10 @@ class InMemoryAdmissionRepository(AdmitMixin, AdmissionWritesMixin, AdmissionRea
     def _tables(self) -> dict[str, Any]:
         return self._backend.scope_store(self._backend.scope)
 
+    def seed_unstamped(self, admission_id: str) -> None:
+        with self._state().transaction() as staged:
+            staged.authority["admissions"][rows._bound_id(admission_id)]["settled_at"] = None
+
     @staticmethod
     def _admission(authority: dict[str, Any], admission_id: Any) -> dict[str, Any]:
         """The live row or its tombstone for the worker reference's receipt steps, which refuse an absent one as ``NotFound``."""

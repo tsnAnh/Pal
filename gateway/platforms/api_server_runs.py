@@ -558,7 +558,12 @@ def _replay_or_conflict(self, request, outcome, record, gateway_session_key, _op
             _openai_error, "Idempotency-Key was already used with a different request payload",
             code="idempotency_key_conflict", status=409)
     original_id = str(record["run_id"])
-    status = self._durable_run_status(request, original_id) or record["status"]
+    try:
+        status = self._durable_run_status(request, original_id) or record["status"]
+    except AuthorityRefusal as exc:
+        if exc.reason != "result_expired":
+            raise
+        status = record["status"]
     return _accepted_response(original_id, status.get("status", "queued"), gateway_session_key, replayed=True)
 
 
@@ -1200,7 +1205,11 @@ def _load_owned_run(self, request, *, _api_server, permission: Optional[str], ac
         return run_id, None, None, None, _run_not_found(_openai_error, run_id)
     agent = self._active_run_agents.get(run_id)
     task = self._active_run_tasks.get(run_id)
-    status = self._durable_run_status(request, run_id)
+    try:
+        status = self._durable_run_status(request, run_id)
+    except AuthorityRefusal as exc:
+        from gateway.platforms.api_server_authority_runs import store_error_response
+        return run_id, None, agent, task, store_error_response(_openai_error, exc)
     if status is None and active_fallback and (agent is not None or task is not None):
         status = self._set_run_status(run_id, "running")
     if status is None:

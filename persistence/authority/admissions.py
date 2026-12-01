@@ -20,6 +20,8 @@ if TYPE_CHECKING:
 
 __all__ = [
     "ANY_HEAD",
+    "SETTLED_RESULT_PRUNE_BATCH",
+    "SETTLED_RESULT_PRUNE_BUDGET_S",
     "ActiveReplace",
     "AdmissionGate",
     "AdmissionId",
@@ -38,6 +40,7 @@ __all__ = [
     "QueuedFold",
     "QueuedReplacement",
     "RetryRewriteRefused",
+    "SettledResultPrune",
     "TranscriptRewrite",
     "TurnBoundary",
     "UnheldMedia",
@@ -216,6 +219,18 @@ class ActiveReplace:
 TranscriptRewrite = CarrierRewind | ActiveReplace
 
 
+SETTLED_RESULT_PRUNE_BATCH = 200
+
+SETTLED_RESULT_PRUNE_BUDGET_S = 0.05
+
+
+@dataclass(frozen=True, slots=True)
+class SettledResultPrune:
+    stamped: int
+    pruned: int
+    more: bool
+
+
 @dataclass(frozen=True, slots=True)
 class UnheldMedia:
     """``unheld_media``'s answer: the given references nothing holds (``candidates``) and every held path (``held``)."""
@@ -311,6 +326,10 @@ class AdmissionRepository(Protocol):
         """
         ...
 
+    def prune_settled_results(self, *, batch: int = SETTLED_RESULT_PRUNE_BATCH, now: float | None = None,
+                              budget_s: float = SETTLED_RESULT_PRUNE_BUDGET_S) -> SettledResultPrune:
+        ...
+
     def compact_api_payloads(self, *, admission_ids: Sequence[str]) -> int:
         """One write: each given row re-read under the candidate predicate and, when ``session_rules.api_payloads.compacted_api_payload`` changes its payload, rewritten with it; ``payload_digest`` is untouched. Returns the rows written."""
         ...
@@ -351,6 +370,9 @@ class AdmissionRepository(Protocol):
 
     def settled_result(self, *, admission_id: str, epoch: int | None = None, generation: int | None = None) -> AdmissionResult | None:
         """The row and its stored result. Without ``epoch``: the row (``not_found``), ``None`` unless it is terminal with a stored result. With ``epoch`` and ``generation``: epoch, the row (``not_found``), its owner (``stale_generation``); a row not terminal answers with result ``None``; a terminal row without a stored result refuses ``storage_unavailable``."""
+        ...
+
+    def result_expired(self, *, admission_id: str, now: float | None = None) -> bool:
         ...
 
     def retired_replay(self, *, epoch: int, principal_id: str, session_id: str, request_id: str, payload: Mapping[str, Any], intent: Literal['queue', 'steer', 'redirect'] = 'queue') -> AdmissionRecord | None:
