@@ -228,10 +228,12 @@ class TestMcpArgsOverlayFlag:
 
 class TestEmbeddedDaemonOverlayFlag:
     @pytest.mark.platforms("not macos")
-    def test_serve_process_disables_overlay_when_policy_requires_it(self):
+    def test_serve_process_disables_overlay_when_policy_requires_it(self, tmp_path):
         from tools.computer_use import cua_backend_daemon
 
-        daemon = cua_backend._EmbeddedCuaDaemon("/usr/bin/cua-driver", "unrestricted")
+        manifest = tmp_path / "capabilities.yaml"
+        manifest.write_text("version: 3\n", encoding="utf-8")
+        daemon = cua_backend._EmbeddedCuaDaemon("/usr/bin/cua-driver", "bounded", str(manifest))
         process = MagicMock()
         process.poll.return_value = None
         status = MagicMock(returncode=0)
