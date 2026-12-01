@@ -5,10 +5,7 @@ _FAKE = os.environ.get("PAL_TEST_FAKE_DISCORD")
 if _FAKE:
     import socket
 
-    import discord.gateway
-    import discord.http
     import httpx
-    import yarl
 
     _send = httpx.Client.send
     _async_send = httpx.AsyncClient.send
@@ -35,5 +32,13 @@ if _FAKE:
     httpx.Client.send = _redirected
     httpx.AsyncClient.send = _async_redirected
     socket.getaddrinfo = _loopback_discord
-    discord.http.Route.BASE = _FAKE + "/api/v10"
-    discord.gateway.DiscordWebSocket.DEFAULT_GATEWAY = yarl.URL(_FAKE.replace("http", "ws", 1) + "/gateway")
+
+    try:
+        import discord.gateway
+        import discord.http
+        import yarl
+    except ImportError:
+        pass
+    else:
+        discord.http.Route.BASE = _FAKE + "/api/v10"
+        discord.gateway.DiscordWebSocket.DEFAULT_GATEWAY = yarl.URL(_FAKE.replace("http", "ws", 1) + "/gateway")
