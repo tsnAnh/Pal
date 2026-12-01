@@ -15,7 +15,7 @@ def _authority(adapter):
 # Malformed input is 400 and a retryable refusal 503; every other reason (ownership, generation,
 # identity) keeps the documented 409, as /v1/runs clients already branch on it. ``chain_moved``: a
 # chain's lookup went stale before its bind (``bind_api_steps``); a retry looks it up again.
-_STORE_ERROR_STATUS = {'invalid_params': 400, 'runtime_draining': 503, 'storage_unavailable': 503,
+_STORE_ERROR_STATUS = {'invalid_params': 400, 'result_expired': 410, 'runtime_draining': 503, 'storage_unavailable': 503,
                        'chain_moved': 503}
 
 
@@ -73,7 +73,10 @@ def run_projection(adapter, run_id):
     # ``interrupted`` is in TERMINAL_STATUSES, so a poller would stop at a paused head.
     status = {'queued': 'queued', 'started': 'running', 'unknown': 'unknown', 'terminal': row['outcome']}.get(row['status'])
     from gateway.platforms.api_server_store import authority_store
-    saved = admission_result(authority_store(authority), row['admission_id'])
+    store = authority_store(authority)
+    saved = admission_result(store, row['admission_id'])
+    if saved is None and store.admissions.result_expired(admission_id=row['admission_id']):
+        raise AuthorityRefusal('result_expired')
     result = saved.get('result', {}) if saved else {}
     if row['status'] == 'terminal':
         if result.get('interrupted') or row['outcome'] == 'interrupted':

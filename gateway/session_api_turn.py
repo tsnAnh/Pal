@@ -359,6 +359,8 @@ def _settled_api_result(authority, admission_id):
         current = store.admissions.get(admission_id=admission_id)
         if current.outcome == 'cancelled':
             return {'final_response': '', 'interrupted': True, 'completed': False}, {}
+        if store.admissions.result_expired(admission_id=admission_id):
+            raise AuthorityRefusal('result_expired')
         raise AuthorityRefusal('unknown_execution')
     return saved['result'], saved['usage']
 

@@ -40,7 +40,7 @@ _READS = frozenset({
 _GATEWAY_OWNED = frozenset({
     "create_session", "reopen_session", "append_messages_batch", "flush_token_counts",
     "update_session_model", "patch_session_model_config", "maybe_auto_archive",
-    "maybe_auto_prune_and_vacuum", "set_meta", "update_token_counts", "close",
+    "maybe_auto_prune_and_vacuum", "maybe_prune_settled_admissions", "set_meta", "update_token_counts", "close",
 })
 # Mutations the owner refuses without the execution generation they were read at.
 _GENERATION_FENCED = frozenset({"delete", "rewind", "reset", "branch", "model", "compress", "workspace"})

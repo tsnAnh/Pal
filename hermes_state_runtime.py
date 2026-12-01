@@ -93,6 +93,7 @@ def _row(row):
     result.pop('payload_digest')
     result.pop('lineage_json')
     result.pop('retired_at', None)  # tombstone retention stamp, not admission state
+    result.pop('settled_at', None)
     return result
 
 

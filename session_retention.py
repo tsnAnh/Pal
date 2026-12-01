@@ -11,9 +11,10 @@ import os
 import time
 from dataclasses import replace
 from pathlib import Path
-from typing import Any, Optional, Sequence
+from typing import Any, Callable, Optional, Sequence
 
 from hermes_startup_watchdog import report_startup_progress
+from persistence.authority.admissions import SETTLED_RESULT_PRUNE_BATCH, SettledResultPrune
 from persistence.core.admin import AdminUnsupported, StoreAdmin
 from persistence.housekeeping.maintenance import AUTO_PRUNE_STALE_OPEN_SOURCES, PruneCriteria
 
@@ -22,6 +23,12 @@ logger = logging.getLogger("hermes_state")
 
 #: The automatic VACUUM runs only when more than this fraction of the store's pages is free.
 AUTO_VACUUM_MIN_FREELIST_RATIO = 0.25
+
+SETTLED_RESULT_PRUNE_PAUSE_S = 0.05
+
+SETTLED_RESULT_PRUNE_MAX_BATCHES = 500
+
+SETTLED_RESULT_PRUNE_KEY = "last_settled_result_prune"
 
 
 def emit_session_deleted(store_home, deleted_ids, *, reason, primary=None, sessions_dir=None):
@@ -165,6 +172,45 @@ def _seconds_since(now: float, raw) -> Optional[float]:
         return now - float(raw) if raw else None
     except (TypeError, ValueError):
         return None
+
+
+def settled_result_retention_pass(
+    prune: Callable[..., SettledResultPrune], *, get_meta: Callable[[str], Optional[str]], set_meta: Callable[[str, str], Any],
+    min_interval_hours: int = 24, batch: int = SETTLED_RESULT_PRUNE_BATCH, pause_s: float = SETTLED_RESULT_PRUNE_PAUSE_S,
+    max_batches: int = SETTLED_RESULT_PRUNE_MAX_BATCHES, clock: Callable[[], float] = time.time,
+    sleep: Callable[[float], Any] = time.sleep,
+) -> dict[str, Any]:
+    result: dict[str, Any] = {"skipped": False, "stamped": 0, "pruned": 0, "batches": 0, "complete": False}
+    try:
+        now = clock()
+        since = _seconds_since(now, get_meta(SETTLED_RESULT_PRUNE_KEY))
+        if since is not None and since < min_interval_hours * 3600:
+            result["skipped"] = True
+            return result
+        while result["batches"] < max_batches:
+            report_startup_progress(900.0, phase="state_db_settled_results")
+            step = prune(batch=batch, now=now)
+            result["batches"] += 1
+            result["stamped"] += step.stamped
+            result["pruned"] += step.pruned
+            if not step.more:
+                result["complete"] = True
+                break
+            sleep(pause_s)
+        if result["complete"]:
+            set_meta(SETTLED_RESULT_PRUNE_KEY, str(now))
+        if result["stamped"] or result["pruned"]:
+            logger.info("state.db settled results: stamped %d, removed %d past the retry horizon in %d batch(es)%s",
+                        result["stamped"], result["pruned"], result["batches"], "" if result["complete"] else " (more next pass)")
+    except Exception as exc:  # health: allow BLE001 -- retention never blocks the gateway; the error rides in the result
+        logger.warning("state.db settled-result retention failed: %s", exc)
+        result["error"] = str(exc)
+    return result
+
+
+def run_settled_admission_retention(store, **options: Any) -> dict[str, Any]:
+    return settled_result_retention_pass(
+        store.admissions.prune_settled_results, get_meta=store.state_meta.get, set_meta=store.state_meta.set, **options)
 
 
 def run_auto_prune_and_vacuum(

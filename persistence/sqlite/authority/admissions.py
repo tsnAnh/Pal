@@ -19,6 +19,8 @@ from persistence.authority.admissions import (
     ClaimedAdmission,
     QueuedFold,
     QueuedReplacement,
+    SETTLED_RESULT_PRUNE_BATCH,
+    SettledResultPrune,
     TranscriptRewrite,
     TurnBoundary,
     UnheldMedia,
@@ -28,6 +30,7 @@ from persistence.core.errors import PermanentStoreError
 from .._backend import SQLiteStore, register_repository
 from . import _admission_media as media
 from . import _admission_owner as owner
+from . import _admission_retention as retention
 from . import _admission_store as store
 from ._runtime import refused, retry_terminal_admission
 
@@ -136,6 +139,10 @@ class SQLiteAdmissionRepository:
                 self._store.holder(), epoch=epoch, admission_id=admission_id, generation=generation, notice=notice,
                 _captured=None if captured is None else (captured.outcome, dict(captured.result))))
 
+    def prune_settled_results(self, *, batch: int = SETTLED_RESULT_PRUNE_BATCH, now: float | None = None) -> SettledResultPrune:
+        with refused():
+            return retention.prune_settled_results(self._store.holder(), batch=batch, now=now)
+
     def compact_api_payloads(self, *, admission_ids: Sequence[str]) -> int:
         with refused():
             return owner.compact_api_payloads(self._store.holder(), list(admission_ids))
@@ -197,6 +204,10 @@ class SQLiteAdmissionRepository:
                 found = owner.finish_result_precheck(self._store.holder(), epoch=epoch, admission_id=admission_id,
                                                      generation=generation)
         return None if found is None else AdmissionResult(record=_record(found[0]), result=found[1])
+
+    def result_expired(self, *, admission_id: str, now: float | None = None) -> bool:
+        with refused():
+            return retention.result_expired(self._store.holder(), admission_id=admission_id, now=now)
 
     def retired_replay(self, *, epoch: int, principal_id: str, session_id: str, request_id: str,
                        payload: Mapping[str, Any],

@@ -108,7 +108,7 @@ class AdmitMixin:
             row = authority["admissions"][admission_id] = {
                 "admission_id": admission_id, "request_id": request_id, "principal_id": principal_id, "target_session_id": session_id,
                 "lineage": [session_id], "payload": canonical, "digest": digest, "intent": intent, "status": "queued", "outcome": None,
-                "owner_epoch": epoch, "generation": None, "seq": meta["admissions_seq"],
+                "owner_epoch": epoch, "generation": None, "seq": meta["admissions_seq"], "settled_at": None,
             }
             return rows.record(row), True
 
@@ -118,14 +118,14 @@ class AdmitMixin:
             replaced = rows.admission(authority, replaces.admission_id)
             if replaced["status"] != "queued":
                 raise AuthorityRefusal("admission_started")
-            replaced.update(status="terminal", outcome="cancelled")
+            replaced.update(status="terminal", outcome="cancelled", settled_at=rows.now())
             authority["meta"][_replacement_binding(principal_id, session_id, request_id)] = json.dumps(replaces.admission_id)
         if supersedes is not None:
             # The replaced tick must still be queued on this target.
             row = authority["admissions"].get(supersedes)
             if row is None or row["target_session_id"] != session_id or row["status"] != "queued":
                 raise rows.stale("admission", supersedes)
-            row.update(status="terminal", outcome="cancelled")
+            row.update(status="terminal", outcome="cancelled", settled_at=rows.now())
         if api_target is not None:
             self._claim_api_target(authority, session_id, request_id, api_target)
         if rewrite is not None:
@@ -139,7 +139,7 @@ class AdmitMixin:
                     or any(other["admission_id"] not in fold.skip_ids for other in rows.session_rows(authority, session_id)
                            if other["status"] == "queued" and other["seq"] > row["seq"])):
                 raise rows.stale("admission", fold.admission_id)
-            row.update(status="terminal", outcome="cancelled", payload=folded_payload(copy.deepcopy(row["payload"])))
+            row.update(status="terminal", outcome="cancelled", settled_at=rows.now(), payload=folded_payload(copy.deepcopy(row["payload"])))
 
     def _claim_api_target(self, authority: dict[str, Any], session_id: str, request_id: str, claim: ApiTargetClaim) -> None:
         """Claim an API request for one target: an API admission of the request on another target, or with a client key its tombstone there, refuses ``admission_conflict``; the settings are stored."""

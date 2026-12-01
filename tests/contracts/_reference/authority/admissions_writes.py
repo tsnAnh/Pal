@@ -7,8 +7,10 @@ from __future__ import annotations
 
 from typing import Any, Iterable, Literal, Mapping
 
-from persistence.authority.admissions import ANY_HEAD, AdmissionRecord, CapturedResult, AdmissionGate, ClaimedAdmission, TurnBoundary, raise_gate, steer_replayed
-from persistence.authority.vocabulary import STEERING
+from persistence.authority.admissions import (
+    ANY_HEAD, SETTLED_RESULT_PRUNE_BATCH, AdmissionGate, AdmissionRecord, CapturedResult, ClaimedAdmission, SettledResultPrune, TurnBoundary, raise_gate, steer_replayed,
+)
+from persistence.authority.vocabulary import RETRY_HORIZON_S, STEERING
 from persistence.core.errors import AuthorityRefusal
 
 from .._authority import session_runtime
@@ -93,7 +95,7 @@ class AdmissionWritesMixin:
                                      replace_after=boundary.replace_after, display_metadata=boundary.display_metadata)
             if result is not None:
                 self._store_result(authority, row, result)
-            row.update(status="terminal", outcome=str(outcome))
+            row.update(status="terminal", outcome=str(outcome), settled_at=rows.now())
             rows.settle_transfers(authority, epoch=epoch, generation=generation, transfers=transfers, outcome=outcome)
             rows.bump_revision(authority, target)
             return rows.record(row)
@@ -114,7 +116,7 @@ class AdmissionWritesMixin:
             if row["status"] == "started" or row["outcome"] == STEERING:
                 raise rows.stale("admission", admission_id)
             if row["status"] == "queued":
-                row.update(status="terminal", outcome="cancelled")
+                row.update(status="terminal", outcome="cancelled", settled_at=rows.now())
             return rows.record(row)
 
     def steer(self, *, epoch: int, admission_id: str, generation: int) -> tuple[AdmissionRecord, bool]:
@@ -131,7 +133,7 @@ class AdmissionWritesMixin:
                     other["target_session_id"] == row["target_session_id"] and other["status"] == "started" and other["owner_epoch"] == epoch
                     and other["generation"] == generation for other in authority["admissions"].values()):
                 raise AuthorityRefusal("session_idle")
-            row.update(status="terminal", outcome=STEERING, owner_epoch=epoch, generation=generation)
+            row.update(status="terminal", outcome=STEERING, owner_epoch=epoch, generation=generation, settled_at=rows.now())
             return rows.record(row), True
 
     def revert_steer(self, *, epoch: int, admission_id: str, generation: int) -> bool:
@@ -251,9 +253,27 @@ class AdmissionWritesMixin:
             close_discarded_turn(staged.scope, self._turn_target(authority, staged.scope, target), None if committed else notice)
             rows.retire_workers(authority, row, row["owner_epoch"])
             state.failpoints.hit(SETTLE_FAILPOINT)
-            row.update(status="terminal", outcome=outcome)
+            row.update(status="terminal", outcome=outcome, settled_at=rows.now())
             rows.bump_revision(authority, target)
             return rows.record(row)
+
+    def prune_settled_results(self, *, batch: int = SETTLED_RESULT_PRUNE_BATCH, now: float | None = None) -> SettledResultPrune:
+        if type(batch) is not int or batch < 1:
+            raise AuthorityRefusal("invalid_params")
+        stamp = rows.now() if now is None else float(now)
+        state = self._state()
+        with state.transaction() as staged:
+            authority = staged.authority
+            ordered = rows.rows_by_seq(authority)
+            unstamped = [row for row in ordered if row["status"] == "terminal" and row.get("settled_at") is None][:batch]
+            for row in unstamped:
+                row["settled_at"] = stamp
+            expired = sorted((row for row in ordered if row["status"] == "terminal" and row["outcome"] != STEERING and row.get("settled_at") is not None
+                              and row["settled_at"] < stamp - RETRY_HORIZON_S and rows._result_key(row["admission_id"]) in authority["meta"]),
+                             key=lambda row: (row["settled_at"], row["seq"]))[:batch]
+            for row in expired:
+                del authority["meta"][rows._result_key(row["admission_id"])]
+            return SettledResultPrune(stamped=len(unstamped), pruned=len(expired), more=batch in (len(unstamped), len(expired)))
 
     # Shared lookups
 
