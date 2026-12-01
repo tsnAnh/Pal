@@ -28,7 +28,7 @@ from pathlib import Path
 from typing import Any, Callable, Iterator, Optional, TypeVar, cast
 
 from hermes_constants import mkdir_under_hermes_home
-from hermes_state_common import escape_like as _escape_like, stat_db_file_identity as _stat_db_file_identity
+from hermes_state_common import state_meta_prefix_query, stat_db_file_identity as _stat_db_file_identity
 from hermes_state_holders import read_only_db_uri
 from hermes_state_health import (
     STORAGE_CORRUPT, mark_storage_corrupt, note_storage_error, storage_corrupt_reason, storage_state,
@@ -1427,13 +1427,11 @@ class StoreHolder:
             self._write_sql(sql, (key, value))
 
     def list_meta_prefix(self, prefix: str) -> list[tuple[str, str]]:
-        """``[(key, value), ...]`` for state_meta keys starting with the literal
-        ``prefix`` (LIKE wildcards escaped) — e.g. ``loop:<session_id>`` rows."""
+        """``[(key, value), ...]`` for state_meta keys starting with the literal, case-sensitive
+        ``prefix``, in the order the keys were first stored — e.g. ``loop:<session_id>`` rows."""
         if not prefix:
             return []
-        rows = self._read_all(
-            "SELECT key, value FROM state_meta WHERE key LIKE ? ESCAPE '\\'", (_escape_like(prefix) + "%",),
-        )
+        rows = self._read_all(*state_meta_prefix_query(prefix))
         return [(row[0], row[1]) for row in rows]
 
     def queue_token_counts(self, session_id: str, **kwargs) -> None:

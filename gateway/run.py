@@ -1695,18 +1695,18 @@ def _handoff_watch_scopes(runner: object) -> list:
     return scopes
 
 
-async def _resolve_handoff_watch_scopes(runner: object) -> list:
+async def _resolve_handoff_watch_scopes(runner: object, *, has_work: Optional[Callable[[Path], bool]] = None) -> list:
     """``_handoff_watch_scopes`` for an on-loop watcher tick. Multiplex resolution walks the filesystem
-    (``profiles_to_serve``), so it hops to the executor; single-profile mode does no I/O and returns the
-    root poll directly — no per-tick thread spawn on the unbounded executor. A config-less stand-in
-    (tests) and a runner without the executor hop fall through to the plain resolver."""
+    (``profiles_to_serve``), so it hops to the executor, where ``has_work`` (an idle gate) also drops the
+    idle named profiles: one hop per tick. Single-profile mode returns the root poll without I/O."""
     config = getattr(runner, "config", None)
     if config is not None and not getattr(config, "multiplex_profiles", False):
         return [(None, None)]
     offload = getattr(runner, "_run_in_executor_with_context", None)
-    if callable(offload):
-        return await offload(_handoff_watch_scopes, runner)
-    return _handoff_watch_scopes(runner)
+    if not callable(offload):
+        return _handoff_watch_scopes(runner)
+    resolve = _handoff_watch_scopes if has_work is None else lambda r: [s for s in _handoff_watch_scopes(r) if s[1] is None or has_work(s[1])]
+    return await offload(resolve, runner)
 
 
 async def _reclaim_stale(runner: object) -> None:
