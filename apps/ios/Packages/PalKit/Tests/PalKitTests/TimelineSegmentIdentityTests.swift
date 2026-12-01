@@ -234,7 +234,7 @@ struct TimelineSegmentIdentityTests {
         expectSteady(chat)
     }
 
-    @Test func aMachineNoticeArrivingMidTurnSettlesInPlace() {
+    @Test func aHiddenMachineNoticeArrivingMidTurnLeavesTheReplySegmentsInPlace() {
         let notice = "[IMPORTANT: Background process proc_1 exited with code 0]"
         var chat = Chat()
         chat.echo("build it", submission: "s-1")
@@ -251,7 +251,7 @@ struct TimelineSegmentIdentityTests {
             TimelineEntryWire(id: "u3", role: .notice, text: notice, displayKind: "process_complete", rowID: 3),
             assistant("u5", Self.final, row: 5),
         ])
-        #expect(chat.labels == ["U:build it", "A:" + Self.commentary, "U:" + notice, "A:" + Self.final])
+        #expect(chat.labels == ["U:build it", "A:" + Self.commentary, "A:" + Self.final])
         expectSteady(chat)
     }
 
