@@ -29,6 +29,7 @@ from gateway.platforms.session_model import _SessionModelSettingsMixin
 from utils import normalize_proxy_url, unlink_files_older_than
 from agent.file_safety import is_project_env_basename
 from agent.i18n import t
+from gateway.outbound.reply_filter import through_outbound_filter
 from agent.retry_utils import jittered_backoff
 from agent.proxy_bypass import first_proxy_env_value, should_bypass_proxy as _should_bypass_proxy
 
@@ -1753,6 +1754,11 @@ _strip_media_directives = _strip_media_tag_directives
 class BasePlatformAdapter(_SessionModelSettingsMixin, SenderAdmissionMixin, ABC):
     """Base class for platform adapters: connect/auth, receive, send, handle media."""
 
+    def __init_subclass__(cls, **kwargs):
+        super().__init_subclass__(**kwargs)
+        if inspect.iscoroutinefunction(cls.__dict__.get("send")):
+            cls.send = through_outbound_filter(cls.send)
+
     # ``format_message`` renders ``` fences as real code blocks (tool-progress then sends a bare
     # fenced terminal command; plain-text platforms get the preview).
     supports_code_blocks: bool = False
@@ -1783,12 +1789,8 @@ class BasePlatformAdapter(_SessionModelSettingsMixin, SenderAdmissionMixin, ABC)
     supports_inchannel_continuable: bool = False
     # A human can answer "session restored — what next?"; webhook-style platforms set False so
     # auto-resume finishes the work instead of asking nobody.
-    # The startup auto-resume turn (``_schedule_resume_pending_sessions`` → the ``_is_resume_pending``
-    # branch in ``_handle_message_with_agent``) reads this to pick its guidance: interactive platforms
-    # (Telegram, Slack, Discord DMs, …) get "report the restore and ask what the user wants next";
-    # non-interactive event platforms (webhook) get "finish the interrupted work" because nobody is there to
-    # answer, and an acknowledgement would silently abandon the task (#57056). Read generically via
-    # ``getattr(adapter, "interactive_resume", True)`` — no per-platform branching at the call site.
+    # Read by the startup auto-resume turn: interactive platforms report the restore and ask what next;
+    # event platforms (webhook) finish the interrupted work, as nobody answers (#57056).
     interactive_resume: bool = True
     # Port-binding adapter that answers ``/p/<profile>/...`` for every served profile on the default
     # listener under ``gateway.multiplex_profiles``. Declared per adapter (not in a central list) so
@@ -2859,10 +2861,7 @@ class BasePlatformAdapter(_SessionModelSettingsMixin, SenderAdmissionMixin, ABC)
         """Play auto-TTS audio; override for invisible playback (Web UI). Default: send_voice."""
         return await self.send_voice(chat_id=chat_id, audio_path=audio_path, **kwargs)
 
-    # ------------------------------------------------------------------ Streaming TTS adapter contract (#60671)
-    # Voice-capable adapters (LiveKit, Discord voice, …) override these to accept PCM audio chunks while
-    # the LLM is still generating. The default implementations report "unsupported" so existing adapters
-    # are source-compatible and keep the whole-file auto-TTS fallback.
+    # Streaming TTS contract (#60671): voice adapters override these; the defaults say "unsupported" (whole-file fallback).
     def supports_streaming_tts(self, chat_id: str, audio_format: AudioFormat) -> bool:
         """Return True when this adapter can accept streaming PCM for *chat_id*."""
         return False
