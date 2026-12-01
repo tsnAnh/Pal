@@ -44,6 +44,23 @@ def current_provider_catalog_match(model_name: str, current_provider: str) -> Op
         (mid for mid in catalog if "/" in mid and mid.split("/", 1)[1].lower() == wanted), None)
 
 
+def _single_native_vendor(provider: str) -> Optional[str]:
+    """The one vendor a first-party provider's catalog serves, or ``None`` for aggregators, custom
+    endpoints, multi-vendor resellers and providers without a catalog. An id the classifier cannot
+    place (Bedrock ``us.anthropic.claude-…``) is evidence the provider is NOT single-vendor."""
+    from hermes_cli.model_normalize import detect_vendor
+    from hermes_cli.models import _AGGREGATOR_PROVIDERS, _PROVIDER_MODELS, normalize_provider
+
+    provider = (provider or "").strip().lower()
+    if provider in _SKIP or provider.startswith("custom:"):
+        return None
+    normalized = normalize_provider(provider)
+    if normalized in _SKIP or normalized in _AGGREGATOR_PROVIDERS:
+        return None
+    native = {detect_vendor(mid) for mid in _PROVIDER_MODELS.get(normalized, ())}
+    return native.pop() if len(native) == 1 else None
+
+
 def current_provider_owns_vendor(model_name: str, current_provider: str) -> bool:
     """True when *model_name* belongs to the vendor a single-vendor first-party provider natively
     serves (``gpt-6-astra`` on ``openai-codex``, ``grok-4.6`` on ``xai-oauth``).
@@ -54,21 +71,67 @@ def current_provider_owns_vendor(model_name: str, current_provider: str) -> bool
     switch there". Aggregators, custom endpoints and multi-vendor resellers (nvidia, alibaba, ...)
     have no single native vendor and are skipped."""
     from hermes_cli.model_normalize import detect_vendor
-    from hermes_cli.models import _AGGREGATOR_PROVIDERS, _PROVIDER_MODELS, normalize_provider
 
-    provider = (current_provider or "").strip().lower()
-    if provider in _SKIP or provider.startswith("custom:"):
-        return False
-    normalized = normalize_provider(provider)
-    if normalized in _SKIP or normalized in _AGGREGATOR_PROVIDERS:
-        return False
     vendor = detect_vendor(model_name or "")
-    if not vendor:
+    return bool(vendor) and _single_native_vendor(current_provider) == vendor
+
+
+def provider_can_serve_model(provider: str, model_name: str) -> bool:
+    """False only when *provider* is a single-vendor first-party provider whose vendor differs from
+    the one *model_name* belongs to (``gpt-*`` on ``anthropic``, ``claude-*`` on ``openai-codex``).
+    Unknown vendors, aggregators and multi-vendor providers are never excluded."""
+    from hermes_cli.model_normalize import detect_vendor
+
+    vendor = detect_vendor(model_name or "")
+    native = _single_native_vendor(provider)
+    return not (vendor and native and native != vendor)
+
+
+class ModelFamilyGate:
+    """Keeps ``provider: auto`` from landing on a provider that cannot serve the configured model.
+
+    Callable as ``gate(provider_id)``; every provider it refuses is remembered so a resolution that
+    ends with nothing left can name them. An empty model disables the gate."""
+
+    def __init__(self, model_name: str) -> None:
+        self.model = (model_name or "").strip()
+        self.refused: list[str] = []
+
+    @classmethod
+    def for_config(cls, explicit_model: Optional[str], model_cfg: object) -> ModelFamilyGate:
+        from hermes_cli.config import split_model_config_default
+
+        if (explicit_model or "").strip():
+            return cls(explicit_model or "")
+        raw = model_cfg if isinstance(model_cfg, str) else (
+            (model_cfg.get("default") or model_cfg.get("model")) if isinstance(model_cfg, dict) else "")
+        return cls(split_model_config_default(raw)[0])
+
+    def __call__(self, provider: str) -> bool:
+        if not self.model or provider_can_serve_model(provider, self.model):
+            return True
+        if provider not in self.refused:
+            self.refused.append(provider)
         return False
-    # An id the classifier cannot place (Bedrock ``us.anthropic.claude-…``) is evidence the
-    # provider is NOT single-vendor; only a fully classified, single-vendor catalog owns the name.
-    native = {detect_vendor(mid) for mid in _PROVIDER_MODELS.get(normalized, ())}
-    return native == {vendor}
+
+    def base_url_provider(self, model_cfg: object) -> Optional[str]:
+        """The registry provider owning ``model.base_url``'s host, when the user holds credentials for
+        it and it can serve the model: the URL is a deliberate signal that breaks ties between several
+        exported keys."""
+        from agent.model_metadata import _infer_provider_from_url
+        from hermes_cli.auth import PROVIDER_REGISTRY
+
+        base_url = str(model_cfg.get("base_url") or "").strip() if isinstance(model_cfg, dict) else ""
+        owner = _infer_provider_from_url(base_url) if base_url else None
+        if owner not in PROVIDER_REGISTRY or not self(owner):
+            return None
+        return owner if provider_has_credentials(owner) else None
+
+    def refusal_message(self) -> str:
+        return (
+            f"No configured provider can serve model '{self.model}': the credentials found belong to "
+            f"{', '.join(self.refused)}, which do not serve that model family. Run `hermes model` to pick "
+            "a matching provider or model, or set `model.provider` explicitly.")
 
 
 def provider_has_credentials(provider: str) -> bool:
