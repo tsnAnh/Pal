@@ -197,14 +197,14 @@ jobs:
           OPENAI_API_KEY: ""
           NOUS_API_KEY: ""
 
-  swift-build:
-    name: swift-build (${{ matrix.name }})
+  ios-test-suite:
+    name: ios-test-suite (${{ matrix.name }})
     needs: [changes]
     if: needs.changes.outputs.swift == 'true'
     runs-on: xcode-27
     timeout-minutes: 60
     strategy:
-      fail-fast: true
+      fail-fast: false
       matrix:
         include:
           - name: ios-simulator
@@ -213,8 +213,15 @@ jobs:
           - name: macos
             kind: app
             destination: generic/platform=macOS
-          - name: hermeskit
+            test_destination: platform=macOS
+          - name: palkit
             kind: package
+            package_dir: Packages/PalKit
+            scheme: PalKit-Package
+          - name: paldesign
+            kind: package
+            package_dir: Packages/PalDesign
+            scheme: PalDesign
     defaults:
       run:
         working-directory: apps/ios
@@ -263,15 +270,59 @@ jobs:
           ARCHS=arm64 ONLY_ACTIVE_ARCH=NO COMPILER_INDEX_STORE_ENABLE=NO DEBUG_INFORMATION_FORMAT=dwarf
           COMPILATION_CACHE_ENABLE_CACHING=YES COMPILATION_CACHE_CAS_PATH=${{ runner.temp }}/swift-cas
 
-      - name: Build HermesKit and its tests
+      - name: Build ${{ matrix.scheme }} and its tests
         if: matrix.kind == 'package'
-        working-directory: apps/ios/Packages/PalKit
+        working-directory: apps/ios/${{ matrix.package_dir }}
         run: >-
-          xcodebuild build-for-testing -scheme PalKit-Package
+          xcodebuild build-for-testing -scheme ${{ matrix.scheme }}
           -derivedDataPath ../../build/DerivedData -destination 'generic/platform=macOS'
           -skipPackagePluginValidation -skipMacroValidation
           ARCHS=arm64 ONLY_ACTIVE_ARCH=NO COMPILER_INDEX_STORE_ENABLE=NO DEBUG_INFORMATION_FORMAT=dwarf
           COMPILATION_CACHE_ENABLE_CACHING=YES COMPILATION_CACHE_CAS_PATH=${{ runner.temp }}/swift-cas
+
+      - name: Boot one iPhone simulator
+        if: matrix.name == 'ios-simulator'
+        id: simulator
+        working-directory: .
+        run: echo "udid=$(python3 scripts/ci/swift_test.py simulator)" >> "$GITHUB_OUTPUT"
+
+      # PalTests only: PalUITests drive a launched app against a gateway and belong to verify-ios.
+      - name: Test PalTests (app unit tests)
+        if: matrix.kind == 'app'
+        id: test
+        timeout-minutes: 30
+        run: >-
+          xcodebuild test-without-building -project Pal.xcodeproj -scheme Pal -only-testing:PalTests
+          -derivedDataPath build/DerivedData
+          -destination '${{ matrix.name == 'ios-simulator' && format('platform=iOS Simulator,id={0}', steps.simulator.outputs.udid) || matrix.test_destination }}'
+          -parallel-testing-enabled NO
+          -test-timeouts-enabled YES -default-test-execution-time-allowance 120 -maximum-test-execution-time-allowance 600
+          -resultBundlePath build/results/${{ matrix.name }}.xcresult
+
+      - name: Test ${{ matrix.scheme }}
+        if: matrix.kind == 'package'
+        id: test_package
+        timeout-minutes: 30
+        working-directory: apps/ios/${{ matrix.package_dir }}
+        run: >-
+          xcodebuild test-without-building -scheme ${{ matrix.scheme }}
+          -derivedDataPath ../../build/DerivedData -destination 'platform=macOS'
+          -test-timeouts-enabled YES -default-test-execution-time-allowance 120 -maximum-test-execution-time-allowance 600
+          -resultBundlePath ../../build/results/${{ matrix.name }}.xcresult
+
+      - name: Summarise the test results
+        if: ${{ !cancelled() && (steps.test.outcome != 'skipped' || steps.test_package.outcome != 'skipped') }}
+        working-directory: .
+        run: python3 scripts/ci/swift_test.py report apps/ios/build/results/${{ matrix.name }}.xcresult
+
+      - name: Keep the result bundle of a failed run
+        if: ${{ failure() && (steps.test.outcome != 'skipped' || steps.test_package.outcome != 'skipped') }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: xcresult-${{ matrix.name }}
+          path: apps/ios/build/results/${{ matrix.name }}.xcresult
+          retention-days: 7
+          if-no-files-found: ignore
 
       - name: Save the compile cache
         if: github.event_name == 'push'
@@ -280,29 +331,29 @@ jobs:
           path: ${{ runner.temp }}/swift-cas
           key: swift-cas-v1-${{ matrix.name }}-${{ steps.cas.outputs.week }}-${{ github.sha }}
 
-  swift:
-    name: swift
-    needs: [changes, ios-guards, swift-build]
+  ios-test:
+    name: ios-test
+    needs: [changes, ios-guards, ios-test-suite]
     if: always()
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
-      - name: Fail when a selected Swift job failed, was cancelled, or was skipped without a failed guard
+      - name: Fail when a selected iOS job failed, was cancelled, or was skipped without a failed guard
         env:
           RESULTS: ${{ join(needs.*.result, ' ') }}
           SELECTED: ${{ needs.changes.outputs.swift }}
           GUARDS: ${{ needs.ios-guards.result }}
-          BUILD: ${{ needs.swift-build.result }}
+          SUITES: ${{ needs.ios-test-suite.result }}
         run: |
           echo "needed jobs: $RESULTS"
           case " $RESULTS " in *" failure "*|*" cancelled "*) exit 1 ;; esac
           [ "$GUARDS" = success ] || exit 0
           [ "$SELECTED" = true ] || exit 0
-          [ "$BUILD" = success ] || exit 1
+          [ "$SUITES" = success ] || exit 1
 
   ci:
     name: ci
-    needs: [changes, ios-guards, python, tests, gateway-harness, swift-build, swift]
+    needs: [changes, ios-guards, python, tests, gateway-harness, ios-test-suite, ios-test]
     if: always()
     runs-on: ubuntu-latest
     timeout-minutes: 5
