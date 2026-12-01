@@ -910,6 +910,12 @@ gateway:
     recovered: "✅ Cron store {store} is writable again; {skipped} skipped run(s), catching up once per job."
   push_health:
     config_error: "⚠️ {problem} {fix}"
+    problem_environment_key: "APNs key is {other}-only; {environment} devices can't receive push."
+    problem_topic: "APNs key may not push to topic {topic}; {environment} devices can't receive push."
+    problem_credentials: "APNs rejected the key ({reason}); no device can receive push."
+    fix_environment_key: "Create an APNs key with Sandbox & Production access in the Apple Developer portal, point APNS_AUTH_KEY_PATH at it and set push.apns.key_id to match."
+    fix_topic: "Edit the key in the Apple Developer portal to include that topic, or set push.apns.topic in config.yaml to a topic the key allows."
+    fix_credentials: "Check that push.apns.key_id and push.apns.team_id in config.yaml match the .p8 key named by APNS_AUTH_KEY_PATH and that the key is still active."
 
   whoami:
     scope_dm: "DM"

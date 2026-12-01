@@ -2,6 +2,7 @@
 
 import json
 import os
+import sqlite3
 import sys
 import time
 import importlib.util
@@ -245,6 +246,28 @@ def _render_gateway(ctx):
         _kv("Manager:", manager)
 
 
+def _held_push_routes() -> list:
+    from hermes_cli.push_routes import held_routes
+    try:
+        return held_routes() or []
+    except (sqlite3.Error, OSError):
+        return []
+
+
+def _render_push(ctx):
+    routes = _held_push_routes()
+    if not routes:
+        return
+    _section("Push Notifications")
+    for route in routes:
+        _row(route.environment, False, route.problem, width=12)
+        _detail("Topic:", route.topic)
+        _detail("Reason:", route.reason)
+        _detail("Since:", route.since)
+        _detail("Rejected:", f"{route.rejections}x")
+        _detail("Fix:", route.fix)
+
+
 def _load_json(path: Path, encoding: str = "utf-8"):
     with open(path, encoding=encoding) as f:
         return json.load(f)
@@ -402,6 +425,8 @@ def _render_summary(ctx):
         _kv("Gateway:", "unknown")
     _summary_row("Platforms:", _connected_platform_labels, "none configured")
     _kv("Jobs:", _cron_summary())
+    if routes := _held_push_routes():
+        _kv_flag("Push:", False, "", f"held, {routes[0].problem} (see 'hermes status --full')")
     _banner(("  Run 'hermes status --full' for every section",), Colors.DIM)
     print()
 
@@ -409,7 +434,7 @@ def _render_summary(ctx):
 # Print order of `hermes status`; each renderer takes the shared _StatusContext.
 _SECTIONS = (
     _render_header, _render_environment, _render_api_keys, _render_auth_providers, _render_nous_gateway,
-    _render_apikey_providers, _render_terminal, _render_platforms, _render_gateway, _render_cron,
+    _render_apikey_providers, _render_terminal, _render_platforms, _render_gateway, _render_push, _render_cron,
     _render_sessions, _render_deep, _render_footer)
 
 
