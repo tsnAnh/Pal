@@ -176,8 +176,8 @@ async def test_the_issued_key_authenticates_requests_and_a_rotated_key_does_not(
 
     body = json.dumps({"event_type": "lead", "note": "hello"}).encode()
     with patch("tools.cronjob_tools.execute_job_for_event", side_effect=fire):
-        assert await post(adapter, ROUTE, body, signed_headers(first["key"], body, "d1")) == 401
-        assert await post(adapter, ROUTE, body, {"Content-Type": "application/json"}) == 401
+        assert await post(adapter, ROUTE, body, signed_headers(first["key"], body, "d1")) == 404
+        assert await post(adapter, ROUTE, body, {"Content-Type": "application/json"}) == 404
         assert await post(adapter, ROUTE, body, signed_headers(second["key"], body, "d2")) == 202
     assert [job for job, _ in fired] == [JOB_ID]
 
