@@ -225,6 +225,23 @@ def test_member_progress_is_signed_once_for_the_process(room_watch):
         activity.forget_task_progress("room-1", "t9", 1)
 
 
+def test_a_post_still_wakes_its_driver_with_no_client_connected(room_watch, monkeypatch):
+    db, _tick, services, _events = room_watch
+    monkeypatch.setattr(server, "_live_transports", set())
+    service = _Service(*db)
+    services.append(service)
+
+    def pass_():
+        server._change_checked_at.clear()
+        server._run_watch_pass()
+
+    pass_()
+    _post(db, 1)
+    pass_()
+
+    assert service.wakes == 1
+
+
 def test_a_failing_driver_wake_does_not_end_the_watcher_thread(monkeypatch):
     """Every push (skin, sessions, groups, ...) runs on one daemon thread; a wake that raises (a service
     registry changing size mid-copy) must cost one wake, not the thread."""
