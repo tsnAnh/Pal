@@ -4,8 +4,8 @@
 provider, which vouches for that token as a bearer and as a socket's ``?token=``. The Webapp's
 listener takes it there too, while a wrong token, a browser login's tokens and the refresh route keep
 main's rules, and with the provider turned off (``dashboard.session_token_auth.enabled: false``) the
-token is refused as on main. The token counts as the one the provider read at startup: a credential
-change takes effect on restart.
+token is refused as on main. A file-provisioned token is re-read when the file changes: a rotation takes
+effect at once and the replaced token stops working.
 """
 from types import SimpleNamespace
 
@@ -99,11 +99,13 @@ def test_the_refresh_route_still_goes_through_token_works_alone(gated, monkeypat
     _refused(_renew(gated, refresh))
 
 
-def test_a_rewritten_token_file_takes_effect_on_restart(gated, monkeypatch, tmp_path):
-    """The Webapp takes the token the provider read at startup, not what the file holds now."""
+def test_a_rewritten_token_file_takes_effect_at_once_and_the_replaced_token_stops_working(gated, monkeypatch, tmp_path):
+    """A file-provisioned token is re-read when the file changes: a rotation applies without a restart."""
     _provision(monkeypatch, tmp_path, form="file")
     rotated = "rotated-deployment-session-token-" + "r" * 32
     (tmp_path / "session-token").write_text(rotated + "\n")
-    assert gated.browser().get("/api/auth/me", headers=_bearer(DEPLOYMENT_TOKEN)).status_code == 200
-    _refused(gated.browser().get("/api/auth/me", headers=_bearer(rotated)))
-    assert _gateway_socket_with(gated, rotated) == 4401
+    me = gated.browser().get("/api/auth/me", headers=_bearer(rotated))
+    assert me.status_code == 200, me.text
+    assert _gateway_socket_with(gated, rotated) is None
+    _refused(gated.browser().get("/api/auth/me", headers=_bearer(DEPLOYMENT_TOKEN)))
+    assert _gateway_socket_with(gated, DEPLOYMENT_TOKEN) == 4401
