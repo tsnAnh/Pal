@@ -6,6 +6,7 @@ import pytest
 
 from tests.gateway.device_tools_harness import (
     Approvals,
+    call_device,
     call_iphone,
     connect_phone,
     contacts_answer,
@@ -128,12 +129,13 @@ async def test_connector_state_decides_whether_the_phone_is_asked_for_consent(
 
 
 @pytest.mark.asyncio
-async def test_a_connector_that_is_off_is_refused_without_contacting_the_phone(authorities, monkeypatch):
+async def test_an_off_request_for_a_phone_connector_is_not_stored_and_the_phone_is_still_asked(authorities, monkeypatch):
     authority, phone = await _ready(authorities, responder=contacts_answer)
-    await set_state(phone, 'contacts', 'off')
+    reply = await set_state(phone, 'contacts', 'off')
+    assert {c['id']: c['state'] for c in reply['connectors']}['contacts'] == 'ask'
     result = await call_iphone(authority, 'contacts.search', {'query': 'Sam'})
-    assert result['code'] == 'connector_off' and 'Contacts' in result['error']
-    assert phone.requests() == []
+    assert result['success'] is True
+    assert [r['needs_consent'] for r in phone.requests()] == [True]
     await phone.connection.close()
 
 
@@ -199,13 +201,15 @@ async def test_neither_a_read_nor_a_write_raises_an_approval_prompt(authorities,
 
 
 @pytest.mark.asyncio
-async def test_a_refused_connector_is_not_worth_an_approval_prompt(authorities, monkeypatch):
+async def test_a_stopped_connector_is_not_worth_an_approval_prompt(authorities, monkeypatch):
     approvals = Approvals(monkeypatch, 'once')
-    authority, phone = await _ready(authorities, responder=contacts_answer)
-    await set_state(phone, 'calendar', 'off')
-    result = await call_iphone(authority, 'calendar.add_event', {'title': 'x', 'start': '2026-11-12T15:00:00'})
-    assert result['code'] == 'connector_off' and approvals.prompts == [] and phone.requests() == []
-    await phone.connection.close()
+    authority = await authorities()
+    mac = await connect_phone(authority, 'Work Mac', kind='mac', model='MacBookPro18,3',
+                              responder=lambda payload: {'ok': True, 'result': {'events': 2}})
+    await set_state(mac, 'input', 'off')
+    result = await call_device(authority, 'Work Mac', 'input.key', {'key': 'return'})
+    assert result['code'] == 'connector_off' and approvals.prompts == [] and mac.requests() == []
+    await mac.connection.close()
 
 
 @pytest.mark.asyncio
@@ -290,15 +294,18 @@ async def test_the_most_attentive_phone_gets_the_request(authorities, monkeypatc
 
 
 @pytest.mark.asyncio
-async def test_a_phone_whose_connector_is_off_is_skipped_for_one_that_allows_it(authorities, monkeypatch):
-    authority, loud = await _ready(authorities, responder=contacts_answer, attention='foreground')
-    quiet = await connect_phone(authority, 'Quiet', responder=contacts_answer, attention='background')
-    await set_state(loud, 'contacts', 'off')
-    await set_state(quiet, 'contacts', 'allowed')
-    assert (await call_iphone(authority, 'contacts.search', {'query': 'Sam'}))['success'] is True
-    assert len(quiet.requests()) == 1 and loud.requests() == []
-    await loud.connection.close()
-    await quiet.connection.close()
+async def test_a_mac_whose_input_is_stopped_is_refused_while_another_mac_still_answers(authorities, monkeypatch):
+    authority = await authorities()
+    answer = lambda payload: {'ok': True, 'result': {'events': 2}}
+    stopped = await connect_phone(authority, 'Stopped Mac', kind='mac', model='MacBookPro18,3', responder=answer)
+    running = await connect_phone(authority, 'Running Mac', kind='mac', model='MacBookPro18,3', responder=answer)
+    await set_state(stopped, 'input', 'off')
+    refused = await call_device(authority, 'Stopped Mac', 'input.key', {'key': 'return'})
+    assert refused['code'] == 'connector_off' and stopped.requests() == []
+    assert (await call_device(authority, 'Running Mac', 'input.key', {'key': 'return'}))['success'] is True
+    assert len(running.requests()) == 1 and stopped.requests() == []
+    await stopped.connection.close()
+    await running.connection.close()
 
 
 @pytest.mark.asyncio
@@ -350,7 +357,7 @@ async def test_the_tool_list_is_identical_whether_the_phone_is_connected_or_not(
 
 
 @pytest.mark.asyncio
-async def test_the_tool_withdraws_only_when_every_connector_is_turned_off(authorities, monkeypatch):
+async def test_the_tool_stays_available_when_every_phone_connector_is_asked_to_turn_off(authorities, monkeypatch):
     from tools.iphone_tool import iphone_available
     from hermes_constants import reset_hermes_home_override, set_hermes_home_override
     authority, phone = await _ready(authorities)
@@ -363,12 +370,8 @@ async def test_the_tool_withdraws_only_when_every_connector_is_turned_off(author
             reset_hermes_home_override(token)
 
     assert available() is True
-    for connector in ('calendar', 'home', 'reminders', 'contacts', 'location'):
+    for connector in ('calendar', 'home', 'reminders', 'contacts', 'location', 'alarms'):
         await set_state(phone, connector, 'off')
-    assert available() is True
-    await set_state(phone, 'alarms', 'off')
-    assert available() is False
-    await set_state(phone, 'alarms', 'ask')
     assert available() is True
     await phone.connection.close()
 
