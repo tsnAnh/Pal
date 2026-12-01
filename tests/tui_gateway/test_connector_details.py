@@ -19,7 +19,7 @@ from tools.registry import registry
 from tui_gateway import server
 
 ENTRIES = {entry.id: entry for entry in load_pal_connectors()}
-READ_TOOLS = ("search_jobs", "get_job", "list_proposals")
+READ_TOOLS = ("upwork__find_jobs", "upwork__get_profile", "upwork__list_offers")
 WRITE_TOOLS = ("submit_proposal", "send_message")
 NEVER_TOOLS = ("fund_escrow",)
 LINEAR = {"url": "https://mcp.linear.app/mcp", "auth": "oauth", "enabled": True}
@@ -120,10 +120,10 @@ def test_a_policy_server_lists_its_discovered_tools_in_read_write_and_never_grou
 
     assert (result["slug"], result["grouped"], result["tools_known"]) == ("upwork", True, True)
     assert {name: row["group"] for name, row in tool_rows(result).items()} == {
-        "search_jobs": "read", "get_job": "read", "list_proposals": "read",
+        "upwork__find_jobs": "read", "upwork__get_profile": "read", "upwork__list_offers": "read",
         "submit_proposal": "write", "send_message": "write", "fund_escrow": "never"}
-    assert tool_rows(result)["search_jobs"]["title"] == "Search jobs"
-    assert tool_rows(result)["search_jobs"]["description"] == "search_jobs description"
+    assert tool_rows(result)["upwork__find_jobs"]["title"] == "Find jobs"
+    assert tool_rows(result)["upwork__find_jobs"]["description"] == "upwork__find_jobs description"
     assert result["policy"] == {"read": "auto", "write": "ask"}
     assert result["skills"] == []
 
@@ -249,7 +249,7 @@ def test_turning_a_group_back_on_removes_only_the_exclusions_this_feature_added(
     set_mode("write", "off")
     assert excluded() == ["owner_hidden", "send_message", "submit_proposal"]
     set_mode("read", "off")
-    assert {"search_jobs", "owner_hidden"} <= set(excluded())
+    assert {"upwork__find_jobs", "owner_hidden"} <= set(excluded())
 
     ok(set_mode("write", "ask"))
     ok(set_mode("read", "auto"))
@@ -309,19 +309,19 @@ def policy_server(monkeypatch):
 
 def test_a_read_set_to_ask_waits_for_the_owner_with_the_exact_arguments_and_runs_once(monkeypatch, policy_server):
     approvals = Approvals(monkeypatch)
-    assert gate_call("search_jobs", {"q": "python"}) == (None, None) and approvals.cards == []
+    assert gate_call("upwork__find_jobs", {"q": "python"}) == (None, None) and approvals.cards == []
 
     upwork_tools(monkeypatch)
     ok(set_mode("read", "ask"))
-    error, grant = gate_call("search_jobs", {"q": "python"})
+    error, grant = gate_call("upwork__find_jobs", {"q": "python"})
 
     assert error is None and grant is not None
-    assert approvals.cards == [("upwork@default", "search_jobs", {"q": "python"})]
-    assert grant.consume("upwork@default", "search_jobs", {"q": "python"}) is None
-    assert grant.consume("upwork@default", "search_jobs", {"q": "python"}) is not None
+    assert approvals.cards == [("upwork@default", "upwork__find_jobs", {"q": "python"})]
+    assert grant.consume("upwork@default", "upwork__find_jobs", {"q": "python"}) is None
+    assert grant.consume("upwork@default", "upwork__find_jobs", {"q": "python"}) is not None
 
     ok(set_mode("read", "auto"))
-    assert gate_call("search_jobs", {"q": "python"}) == (None, None) and len(approvals.cards) == 1
+    assert gate_call("upwork__find_jobs", {"q": "python"}) == (None, None) and len(approvals.cards) == 1
 
 
 def test_a_read_set_to_ask_is_blocked_when_the_owner_denies_or_nobody_can_answer(monkeypatch, policy_server):
@@ -329,9 +329,9 @@ def test_a_read_set_to_ask_is_blocked_when_the_owner_denies_or_nobody_can_answer
     ok(set_mode("read", "ask"))
 
     denied = Approvals(monkeypatch, answer="denied")
-    assert gate_call("get_job") == ("denied", None) and len(denied.cards) == 1
+    assert gate_call("upwork__get_profile") == ("denied", None) and len(denied.cards) == 1
     Approvals(monkeypatch, present=False)
-    error, grant = gate_call("get_job")
+    error, grant = gate_call("upwork__get_profile")
     assert grant is None and "NOT run" in error
 
 
@@ -358,7 +358,7 @@ def test_the_chat_auto_approve_switch_still_skips_only_the_card(monkeypatch, pol
     token = set_current_session_key("chat-a")
     try:
         mcp_action_gate.set_auto_approve("chat-a", "upwork@default", True)
-        error, grant = gate_call("search_jobs")
+        error, grant = gate_call("upwork__find_jobs")
         assert error is None and grant is not None and approvals.cards == []
         assert "money" in gate_call("fund_escrow")[0]
     finally:
@@ -396,7 +396,7 @@ def _two_homes(tmp_path, monkeypatch, slug, tools):
 
 
 def test_a_root_owned_connector_reads_and_writes_the_root_config_from_any_profile(tmp_path, monkeypatch):
-    root, work = _two_homes(tmp_path, monkeypatch, "upwork", ("search_jobs", "send_message"))
+    root, work = _two_homes(tmp_path, monkeypatch, "upwork", ("upwork__find_jobs", "send_message"))
     write_config({"upwork": upwork_template()}, home=root)
     write_config({"upwork": upwork_template(connector_policy={"read": "ask"})}, home=work)
 
@@ -407,7 +407,7 @@ def test_a_root_owned_connector_reads_and_writes_the_root_config_from_any_profil
 
 
 def test_a_bot_only_connector_reads_and_writes_only_its_own_config(tmp_path, monkeypatch):
-    root, work = _two_homes(tmp_path, monkeypatch, "upwork", ("search_jobs", "send_message"))
+    root, work = _two_homes(tmp_path, monkeypatch, "upwork", ("upwork__find_jobs", "send_message"))
     write_config({"linear": linear_template()}, home=root)
     write_config({"upwork": upwork_template(connector_policy={"read": "ask"})}, home=work)
 
