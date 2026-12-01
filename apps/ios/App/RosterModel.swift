@@ -210,7 +210,7 @@ final class RosterModel {
         let presence = client.presence
         let sink = gatewayEventSink
         let feed = RosterLiveFeed(
-            connect: { try await client.connect(reach: .offerTarget) },
+            connect: { try await client.shared(reach: .offerTarget) },
             onEvent: {
                 presence?.receive($0)
                 sink?($0)

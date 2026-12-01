@@ -36,7 +36,7 @@ struct ChatInstallSource: Sendable {
         AsyncStream { continuation in
             let task = Task {
                 while !Task.isCancelled {
-                    if let connect, let gateway = try? await connect.connect(profile: botName) {
+                    if let connect, let gateway = try? await connect.shared(profile: botName, reach: .passive) {
                         for await event in gateway.events where event.type == eventType {
                             if let payload = try? event.payload?.decoded(as: Payload.self) { continuation.yield(payload) }
                         }

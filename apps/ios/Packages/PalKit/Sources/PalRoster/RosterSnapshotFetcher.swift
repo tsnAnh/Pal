@@ -8,7 +8,7 @@ public enum RosterSnapshotFetcher {
     public static func fetch(call: @escaping GatewayCall, now: Date = Date()) async throws -> RosterSnapshot {
         let result = try await call("profiles.list", ["include_sessions": true])
         let rows = result["profiles"]?.arrayValue ?? []
-        let live = await liveStates(for: rows, call: call)
+        let live = try await liveStates(for: rows, call: call)
         try Task.checkCancellation()
         return RosterSnapshot(
             profiles: rows, live: live, receivedAt: now, capabilities: RosterCapabilities(listResult: result)
@@ -19,26 +19,35 @@ public enum RosterSnapshotFetcher {
         try await fetch(call: { method, params in try await connection.call(method, params: params) }, now: now)
     }
 
-    private static func liveStates(for rows: [JSONValue], call: @escaping GatewayCall) async -> [String: BotLiveState] {
-        await withTaskGroup(of: (String, BotLiveState).self) { group in
+    private static func liveStates(for rows: [JSONValue], call: @escaping GatewayCall) async throws -> [String: BotLiveState] {
+        try await withThrowingTaskGroup(of: (String, BotLiveState).self) { group in
             for row in rows {
                 guard let name = row["name"]?.stringValue else { continue }
                 let worker = row["worker_session"]?["last_active"]?.timeIntervalValue
                 group.addTask {
-                    let sessions = await activeSessions(of: name, call: call)
+                    let sessions = try await activeSessions(of: name, call: call)
                     return (name, BotLiveState(sessions: sessions, workerLastActive: worker))
                 }
             }
             var states: [String: BotLiveState] = [:]
-            for await (name, state) in group { states[name] = state }
+            for try await (name, state) in group { states[name] = state }
             return states
         }
     }
 
-    private static func activeSessions(of profile: String, call: GatewayCall) async -> [LiveSessionStatus] {
-        guard let result = try? await call("session.active_list", ["profile": .string(profile)]),
-              let rows = result["sessions"]?.arrayValue
-        else { return [] }
+    private static func activeSessions(of profile: String, call: GatewayCall) async throws -> [LiveSessionStatus] {
+        let result: JSONValue
+        do {
+            result = try await call("session.active_list", ["profile": .string(profile)])
+        } catch let error as GatewayTransportError {
+            if case .closed = error { throw error }
+            return []
+        } catch is CancellationError {
+            throw CancellationError()
+        } catch {
+            return []
+        }
+        guard let rows = result["sessions"]?.arrayValue else { return [] }
         return rows.map { row in
             row["status"]?.stringValue.flatMap(LiveSessionStatus.init(rawValue:)) ?? .unknown
         }

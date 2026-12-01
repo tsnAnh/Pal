@@ -73,7 +73,7 @@ struct GatewaySharingTests {
 
     @Test func closingOneLeaseKeepsTheSocketForTheOthersAndTheLastOneClosesIt() async throws {
         let fake = try await startGateway()
-        let client = try palClient(for: fake)
+        let client = try palClient(for: fake, options: GatewayDialOptions(idleGrace: .milliseconds(100)))
         let first = try await client.shared()
         let second = try await client.shared()
         #expect(fake.connectionCount == 1)
@@ -198,6 +198,7 @@ struct DialGateTests {
 
     @Test func onlyOneProbeDialsWhileTheGatewayIsFailing() async throws {
         let gate = DialGate(policy: DialPolicy(base: .milliseconds(20), ceiling: .milliseconds(60)), jitter: { 1.0 })
+        _ = try? await gate.run { throw GatewayTransportError.timedOut }
         let inFlight = Mutex(0)
         let widest = Mutex(0)
         await withTaskGroup(of: Void.self) { group in

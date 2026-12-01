@@ -19,7 +19,7 @@ public enum ReachOutcome: String, Sendable, Equatable {
     var isTerminal: Bool { self != .shown }
 }
 
-public enum ReachRole: Sendable, Equatable {
+public enum ReachRole: Sendable, Hashable {
     case passive
     case offerTarget
     case deviceHost
