@@ -17,8 +17,7 @@ class DiscordPendingAccessMixin:
         author = message.author
         try:
             if self._pending_access is None:
-                from gateway.chat_discord.pending import PendingAccess
-                self._pending_access = PendingAccess()
+                self._pending_access = self._bots().pending_access
             self._pending_access.record(
                 str(author.id), getattr(author, "display_name", None) or getattr(author, "name", "") or "",
                 str(message.channel.id))
