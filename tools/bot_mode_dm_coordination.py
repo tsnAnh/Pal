@@ -75,6 +75,14 @@ def approved_chat(agent: Any) -> bool:
     return getattr(agent, "_approved_bot_chat", False) is True
 
 
+def mark_owner_surface(agent: Any) -> None:
+    agent._owner_surface = True
+
+
+def owner_surface(agent: Any) -> bool:
+    return getattr(agent, "_owner_surface", False) is True
+
+
 def reply_wake_command(command: str, run: ScheduledRun, *, home: str, label: str, delivery_id: str,
                        limit: int) -> str:
     from tools.bot_mode_dm import _dm_dir

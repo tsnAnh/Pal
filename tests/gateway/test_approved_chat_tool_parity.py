@@ -4,6 +4,7 @@ from types import SimpleNamespace
 
 import pytest
 
+from gateway.audience.model import Audience
 from gateway.config import GatewayConfig, Platform, PlatformConfig
 from gateway.pairing import PairingStore
 from gateway.run import GatewayRunner
@@ -11,7 +12,8 @@ from gateway.run_turn_runner import TurnRunner
 from gateway.session import SessionSource
 from gateway.session_policy import _resolve_toolsets
 from hermes_cli.tools_config import _get_platform_tools
-from tools.bot_mode_dm import ensure_message_agent_tool
+from tools.bot_mode_dm import ensure_message_agent_tool, message_agent_authorized
+from tools.core_tool_guarantee import ensure_core_tools, stage_core_tools
 from toolsets import resolve_toolset
 
 OWNER, STRANGER = "U_OWNER", "U_STRANGER"
@@ -162,15 +164,14 @@ def test_a_chat_wide_grant_does_not_approve_its_members(bot_home, monkeypatch):
     assert not _can_message_bots(runner, source)
 
 
-def test_webhook_turns_keep_their_own_tools(bot_home):
+def test_webhook_turns_keep_their_own_tools_and_a_bot_can_message_teammates(bot_home):
     runner = _runner(platform=Platform.WEBHOOK)
     source = _source(Platform.WEBHOOK, user="webhook:route")
     assert _chat_tools(runner, source) == _platform_selection(Platform.WEBHOOK)
-    assert not _can_message_bots(runner, source)
+    assert _can_message_bots(runner, source)
 
 
 def test_a_member_session_never_gets_bot_messaging(bot_home, monkeypatch):
-    from gateway.audience.model import Audience
     from gateway.audience.posture import posture_for_key
 
     monkeypatch.setenv("SLACK_ALLOWED_USERS", OWNER)
@@ -206,3 +207,26 @@ def test_revoking_approval_does_not_reuse_the_approved_agent(bot_home, monkeypat
     assert not reused
     ensure_message_agent_tool(revoked)
     assert "message_agent" not in revoked.valid_tool_names
+
+
+def test_webhook_session_of_a_bot_gets_message_agent(bot_home):
+    runner = _cached(_runner(platform=Platform.WEBHOOK))
+    agent, _ = _turn_agent(runner, _source(Platform.WEBHOOK, user="hook"))
+    assert message_agent_authorized(agent)
+    assert ensure_core_tools(agent) == []
+    assert {t['function']['name'] for t in agent.tools} >= {'message_agent'} and 'message_agent' in agent.valid_tool_names
+
+
+def test_webhook_session_for_a_member_audience_stays_without_it(bot_home):
+    runner = _cached(_runner(platform=Platform.WEBHOOK))
+    agent, _ = _turn_agent(runner, _source(Platform.WEBHOOK, user="hook", audience=Audience.MEMBER))
+    assert not message_agent_authorized(agent)
+
+
+def test_slack_owner_chat_keeps_message_agent_through_a_rebuild(bot_home, monkeypatch):
+    monkeypatch.setenv("SLACK_ALLOWED_USERS", "U_OWNER")
+    agent, _ = _turn_agent(_cached(_runner()), _source())
+    assert ensure_core_tools(agent) == []
+    staged, names = [], set()
+    stage_core_tools(agent, staged, names)
+    assert names == {"message_agent"}

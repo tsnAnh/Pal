@@ -5,8 +5,8 @@ a registered peer gateway, or one on another Desktop-connected machine): the
 target is validated against the live roster, the attribution prefix is applied
 server-side, and the reply arrives later via the background-process completion
 notification (fire-and-forget). Containment: the schema is injected ONLY into a
-bot's canonical "Bot Chat" session or its scheduled job run on a Bot-Mode-managed
-install (``tools/bot_mode_probe.py``; never in the registry or any toolset), and
+bot's canonical "Bot Chat" session, its scheduled job run or a session on an owner surface
+(Desktop, an owner-configured webhook) on a Bot-Mode-managed install (``tools/bot_mode_probe.py``; never in the registry or any toolset), and
 dispatch re-checks that gate so a forged call returns a structured error. A
 scheduled run has ended by the time a reply comes, so its reply wakes the bot's
 Bot Chat instead (``tools/bot_mode_dm_coordination.py``). Transports:
@@ -138,10 +138,11 @@ def message_agent_tool_schema() -> dict:
 
 
 def _may_send(agent: Any) -> bool:
-    from tools.bot_mode_dm_coordination import approved_chat, scheduled_run
+    from tools.bot_mode_dm_coordination import approved_chat, owner_surface, scheduled_run
     from tools.bot_mode_probe import BOT_CHAT_TITLE
 
-    return scheduled_run(agent) is not None or approved_chat(agent) or _session_title(agent) == BOT_CHAT_TITLE
+    return (scheduled_run(agent) is not None or approved_chat(agent) or owner_surface(agent)
+            or _session_title(agent) == BOT_CHAT_TITLE)
 
 
 def message_agent_authorized(agent: Any) -> bool:
@@ -157,7 +158,7 @@ def message_agent_authorized(agent: Any) -> bool:
         # legacy protocol text gets an empty section but must still get the tool.
         return _may_send(agent) and is_bot_mode_managed(_agent_home(agent))
     except Exception:  # pragma: no cover — must never break a turn
-        logger.debug("message_agent_authorized failed", exc_info=True)
+        logger.warning("message_agent_authorized failed", exc_info=True)
         return False
 
 
@@ -187,7 +188,7 @@ def ensure_message_agent_tool(agent: Any) -> bool:
             valid.add(MESSAGE_AGENT_TOOL_NAME)
         return True
     except Exception:  # pragma: no cover — must never break a turn
-        logger.debug("ensure_message_agent_tool failed", exc_info=True)
+        logger.warning("ensure_message_agent_tool failed", exc_info=True)
         return False
 
 

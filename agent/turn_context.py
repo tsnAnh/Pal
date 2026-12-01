@@ -1364,14 +1364,11 @@ def build_turn_context(
     from agent.delegation_backends import apply_requested_tool_rebuild
     apply_requested_tool_rebuild(agent)
 
-    # Bot Mode DM tool — injected ONLY into a bot's canonical "Bot Chat" session (same
-    # gate as the protocol section); gate is session-stable, so cache-safe.
-    try:
-        from tools.bot_mode_dm import ensure_message_agent_tool
+    # Core tools (message_agent, device): repaired when an authorized session lacks one, else the owner is
+    # told; gates are session-stable, so cache-safe.
+    from tools.core_tool_guarantee import ensure_core_tools
 
-        ensure_message_agent_tool(agent)
-    except Exception:
-        logger.debug("message_agent injection skipped", exc_info=True)
+    ensure_core_tools(agent)
 
     _ensure_session_row(agent, pending_cli_message)
 
