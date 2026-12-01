@@ -879,6 +879,8 @@ gateway:
   cron_store:
     unwritable: "⚠️ مخزن cron ‏{store} غير قابل للكتابة ({error}) منذ {since}. يتم تخطي المهام المجدولة حتى يقبل الكتابة مجددًا. الحل: {fix}."
     recovered: "✅ مخزن cron ‏{store} قابل للكتابة مجددًا؛ {skipped} تشغيل/تشغيلات متخطاة، وستُعوَّض كل مهمة مرة واحدة."
+  push_health:
+    config_error: "⚠️ {problem} {fix}"
   whoami:
     scope_dm: "رسالة خاصة"
     scope_group: "مجموعة/قناة"

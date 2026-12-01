@@ -879,6 +879,8 @@ gateway:
   cron_store:
     unwritable: "⚠️ Níl stór cron {store} inscríofa ({error}) ó {since}. Táthar ag scipeáil jabanna sceidealaithe go dtí go nglacann sé le scríobh arís. Réiteach: {fix}."
     recovered: "✅ Tá stór cron {store} inscríofa arís; {skipped} rith scipeáilte, gach jab ag teacht suas uair amháin."
+  push_health:
+    config_error: "⚠️ {problem} {fix}"
   whoami:
     scope_dm: "DM"
     scope_group: "grúpa/cainéal"

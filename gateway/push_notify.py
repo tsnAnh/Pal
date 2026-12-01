@@ -10,7 +10,7 @@ from dataclasses import dataclass
 from enum import StrEnum
 from pathlib import Path
 
-from gateway import device_registry, push_apns
+from gateway import device_registry, push_apns, push_health
 from gateway.device_presence import anyone_attentive, served_authorities
 from gateway.response_filters import is_intentional_silence_response
 from hermes_state_keys import CRON_PRINCIPAL_ID
@@ -46,6 +46,12 @@ class Notice:
 _executor_lock = threading.Lock()
 _executor: ThreadPoolExecutor | None = None
 _noted_unconfigured = False
+_health_listener: Callable[[object, device_registry.PushConfigError], None] | None = None
+
+
+def set_health_listener(listener: Callable[[object, device_registry.PushConfigError], None] | None) -> None:
+    global _health_listener
+    _health_listener = listener
 
 
 def _submit(job: Callable[[], object], label: str) -> None:
@@ -176,7 +182,7 @@ def deliver(authority, notice: Notice, now: float) -> int:
     profile, name = bot_identity(authority)
     payload = _payload(notice, profile, name)
     payload["aps"]["badge"] = device_registry.next_badge(root)
-    return _send_all(root, client, targets, payload)
+    return _send_all(authority, root, client, targets, payload, now)
 
 
 def clear_badge(authority) -> int:
@@ -193,17 +199,66 @@ def clear_badge(authority) -> int:
         client = push_apns.shared_client(config)
     except push_apns.ApnsUnavailable:
         return 0
-    return _send_all(root, client, targets, {"aps": {"badge": 0}})
+    return _send_all(authority, root, client, targets, {"aps": {"badge": 0}}, time.time())
 
 
-def _send_all(root, client, targets, payload: dict) -> int:
+Route = tuple[str, str]
+
+
+def _known_config_errors(root, fingerprint: str) -> dict[Route, device_registry.PushConfigError]:
+    try:
+        errors = device_registry.push_config_errors(root)
+        if any(error.fingerprint != fingerprint for error in errors):
+            device_registry.discard_push_config_errors_except(root, fingerprint)
+    except (sqlite3.Error, OSError):
+        logger.warning("Could not read the recorded push configuration errors")
+        return {}
+    return {(error.environment, error.topic): error for error in errors if error.fingerprint == fingerprint}
+
+
+def _record_config_error(authority, root, route: Route, reason: str, fingerprint: str,
+                         now: float) -> device_registry.PushConfigError | None:
+    try:
+        first = device_registry.record_push_config_error(
+            root, environment=route[0], topic=route[1], reason=reason, fingerprint=fingerprint, now=now)
+        error = _known_config_errors(root, fingerprint).get(route)
+    except (sqlite3.Error, OSError):
+        logger.warning("Could not record the push configuration error for %s devices", route[0])
+        return None
+    if first and error is not None and _health_listener is not None:
+        _health_listener(authority, error)
+    return error
+
+
+def _clear_config_error(root, route: Route) -> None:
+    try:
+        device_registry.clear_push_config_error(root, environment=route[0], topic=route[1])
+    except (sqlite3.Error, OSError):
+        logger.warning("Could not clear the recorded push configuration error for %s devices", route[0])
+        return
+    logger.info("Push to %s devices works again", route[0])
+
+
+def _send_all(authority, root, client, targets, payload: dict, now: float) -> int:
+    known = _known_config_errors(root, client.fingerprint)
     delivered = 0
     for target in targets:
-        outcome = client.send(target, payload)
-        if outcome is push_apns.Outcome.TOKEN_DEAD:
+        route = (target.environment, client.topic_for(target))
+        recorded = known.get(route)
+        if recorded is not None and push_health.is_held(recorded, now):
+            continue
+        result = client.send(target, payload)
+        if result.outcome is push_apns.Outcome.DELIVERED:
+            delivered += 1
+            if known.pop(route, None) is not None:
+                _clear_config_error(root, route)
+        elif result.outcome is push_apns.Outcome.TOKEN_DEAD:
             try:
                 device_registry.drop_push_token(root, target.token)
             except (sqlite3.Error, OSError):
                 logger.warning("Could not drop the dead push token of device %s", target.device_id)
-        delivered += outcome is push_apns.Outcome.DELIVERED
+        elif result.outcome is push_apns.Outcome.CONFIG_ERROR:
+            error = _record_config_error(authority, root, route, result.reason, client.fingerprint, now)
+            if error is not None:
+                known[route] = error
     return delivered

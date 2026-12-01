@@ -879,6 +879,8 @@ gateway:
   cron_store:
     unwritable: "⚠️ Cron-Speicher {store} ist seit {since} nicht beschreibbar ({error}). Geplante Jobs werden übersprungen, bis er wieder Schreibzugriffe annimmt. Lösung: {fix}."
     recovered: "✅ Cron-Speicher {store} ist wieder beschreibbar; {skipped} übersprungene Ausführung(en), jeder Job wird einmal nachgeholt."
+  push_health:
+    config_error: "⚠️ {problem} {fix}"
   whoami:
     scope_dm: "Direktnachricht"
     scope_group: "Gruppe/Kanal"

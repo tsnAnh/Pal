@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import hashlib
 import json
 import logging
 import os
@@ -27,7 +28,6 @@ REQUEST_TIMEOUT = httpx.Timeout(10.0, connect=5.0)
 MAX_ATTEMPTS = 3
 BACKOFF_SECONDS = (0.5, 2.0)
 REASON_LIMIT = 64
-DEAD_TOKEN_REASONS = frozenset({"Unregistered", "BadDeviceToken"})
 
 
 class _WithholdDeviceTokens(logging.Filter):
@@ -48,7 +48,23 @@ class ApnsUnavailable(RuntimeError):
 class Outcome(StrEnum):
     DELIVERED = "delivered"
     TOKEN_DEAD = "token_dead"
+    CONFIG_ERROR = "config_error"
     FAILED = "failed"
+
+
+REASON_OUTCOMES = {
+    **dict.fromkeys(("Unregistered", "BadDeviceToken"), Outcome.TOKEN_DEAD),
+    **dict.fromkeys((
+        "BadCertificate", "BadCertificateEnvironment", "BadEnvironmentKeyInToken", "BadTopic", "Forbidden",
+        "InvalidProviderToken", "MissingProviderToken", "MissingTopic", "TopicDisallowed",
+    ), Outcome.CONFIG_ERROR),
+}
+
+
+@dataclass(frozen=True, slots=True)
+class SendResult:
+    outcome: Outcome
+    reason: str = ""
 
 
 @dataclass(frozen=True, slots=True)
@@ -57,6 +73,9 @@ class ApnsConfig:
     team_id: str
     topic: str
     private_key: str = ""
+
+    def fingerprint(self) -> str:
+        return hashlib.sha256("\0".join((self.key_id, self.team_id, self.topic, self.private_key)).encode()).hexdigest()
 
 
 def _text(value) -> str:
@@ -146,8 +165,15 @@ class ApnsClient:
                 self._provider_token_at = now
             return self._provider_token
 
+    @property
+    def fingerprint(self) -> str:
+        return self._config.fingerprint()
+
+    def topic_for(self, target: PushTarget) -> str:
+        return self._config.topic or target.bundle_id
+
     def _post(self, target: PushTarget, body: bytes, *, renew: bool) -> httpx.Response:
-        topic = self._config.topic or target.bundle_id
+        topic = self.topic_for(target)
         return self._client(target.environment).post(
             f"/3/device/{target.token}", content=body,
             headers={"authorization": f"bearer {self._bearer(renew=renew)}", "apns-topic": topic,
@@ -155,7 +181,7 @@ class ApnsClient:
                      "apns-expiration": str(int(self._clock()) + EXPIRATION_SECONDS),
                      "content-type": "application/json"})
 
-    def send(self, target: PushTarget, payload: dict) -> Outcome:
+    def send(self, target: PushTarget, payload: dict) -> SendResult:
         body = json.dumps(payload, ensure_ascii=False, separators=(",", ":")).encode()
         renew = False
         for attempt in range(MAX_ATTEMPTS):
@@ -165,15 +191,19 @@ class ApnsClient:
             except httpx.HTTPError as exc:
                 logger.warning("APNs request for device %s failed: %s", target.device_id, type(exc).__name__)
                 if last:
-                    return Outcome.FAILED
+                    return SendResult(Outcome.FAILED)
                 self._pause(attempt)
                 continue
             renew = False
             status, reason = response.status_code, _reason(response)
             if status == 200:
-                return Outcome.DELIVERED
-            if status == 410 or reason in DEAD_TOKEN_REASONS:
-                return Outcome.TOKEN_DEAD
+                return SendResult(Outcome.DELIVERED)
+            classified = Outcome.TOKEN_DEAD if status == 410 else REASON_OUTCOMES.get(reason)
+            if classified is not None:
+                if classified is Outcome.CONFIG_ERROR:
+                    logger.warning("APNs rejected the push for device %s: HTTP %s %s", target.device_id, status,
+                                   reason)
+                return SendResult(classified, reason)
             if status == 403 and reason == "ExpiredProviderToken" and not last:
                 renew = True
                 continue
@@ -182,8 +212,8 @@ class ApnsClient:
                 continue
             logger.warning("APNs rejected the push for device %s: HTTP %s %s", target.device_id, status,
                            reason or "no reason")
-            return Outcome.FAILED
-        return Outcome.FAILED
+            return SendResult(Outcome.FAILED, reason)
+        return SendResult(Outcome.FAILED)
 
     def _pause(self, attempt: int) -> None:
         base = BACKOFF_SECONDS[min(attempt, len(BACKOFF_SECONDS) - 1)]
