@@ -294,7 +294,7 @@ def test_a_failed_import_leaves_nothing_that_blocks_a_retry_with_the_same_name(s
         elif failing_step == "overlay":
             broken.setattr(bot_template, "_write_config", boom)
         else:
-            broken.setattr(server, "_mirror_launch_credentials", boom)
+            broken.setattr("hermes_cli.profile_provision.mirror_launch_credentials", boom)
         response = _call("profiles.template.import", params)
 
     assert response["error"]["code"] == 5071
