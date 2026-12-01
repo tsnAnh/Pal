@@ -56,17 +56,20 @@ public typealias FrameTap = @Sendable (FrameDirection, String) -> Void
 
 public struct GatewayDialOptions: Sendable {
     public var readyTimeout: Duration
+    public var readyCeiling: Duration
     public var requestTimeout: Duration
     public var frameTap: FrameTap?
     public var faults: FaultStore?
 
     public init(
         readyTimeout: Duration = .seconds(15),
+        readyCeiling: Duration = .seconds(60),
         requestTimeout: Duration = .seconds(30),
         frameTap: FrameTap? = nil,
         faults: FaultStore? = nil
     ) {
         self.readyTimeout = readyTimeout
+        self.readyCeiling = max(readyCeiling, readyTimeout)
         self.requestTimeout = requestTimeout
         self.frameTap = frameTap
         self.faults = faults

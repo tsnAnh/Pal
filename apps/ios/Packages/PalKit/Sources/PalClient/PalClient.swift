@@ -83,7 +83,8 @@ public struct PalClient: Sendable {
         transport: any HTTPTransport,
         diagnostics: Diagnostics = .silent,
         dialOptions: GatewayDialOptions = GatewayDialOptions(),
-        presence: ReachPresence? = nil
+        presence: ReachPresence? = nil,
+        dialPolicy: DialPolicy = .standard
     ) {
         self.auth = auth
         self.transport = transport
@@ -108,6 +109,18 @@ public struct PalClient: Sendable {
             ).hotServed
         }
     }
+
+    public func shared(profile: String? = nil, reach role: ReachRole = .offerTarget) async throws -> GatewayConnection {
+        try await connect(profile: profile, reach: role)
+    }
+
+    public func call(_ method: String, params: JSONValue? = nil, timeout: Duration? = nil) async throws -> JSONValue {
+        let connection = try await connect(reach: .offerTarget)
+        defer { Task { await connection.close() } }
+        return try await connection.call(method, params: params, timeout: timeout)
+    }
+
+    public func shutdown() async {}
 
     public func connect(profile: String? = nil, reach role: ReachRole = .passive) async throws -> GatewayConnection {
         guard let baseURL = await auth.baseURL else { throw PalClientError.notSignedIn }
