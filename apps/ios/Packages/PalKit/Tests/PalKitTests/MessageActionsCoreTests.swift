@@ -62,7 +62,7 @@ struct MessageActionsCoreTests {
         | Run | Score | Note |
         | --- | ---: | :---: |
         | A | 6.5 | a\\|b |
-        | B | 9.0 | two lines x |
+        | B | 9.0 | two lines\tx |
         """)
     }
 
