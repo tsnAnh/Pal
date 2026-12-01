@@ -158,13 +158,12 @@ def test_read_only_backend_reads_refuses_writes_and_never_creates(backend, scope
         reader.close()
 
 
-def test_list_prefix_answers_the_store_like_rows_in_table_order(backend, scope_a):
-    # The store's LIKE matches 'LOOP:x' for 'loop:' too, and the rows come back in the order they were stored.
+def test_list_prefix_answers_the_exact_prefix_rows_in_stored_order(backend, scope_a):
     repository = backend.open(scope_a).state_meta
     for key in ("loop:b", "LOOP:x", "loop:a", "loopy"):
         repository.set(key, key.upper())
     repository.set("loop:b", "again")
-    assert [entry.key for entry in repository.list_prefix("loop:")] == ["loop:b", "LOOP:x", "loop:a"]
+    assert [entry.key for entry in repository.list_prefix("loop:")] == ["loop:b", "loop:a"]
 
 
 @pytest.mark.parametrize(("raised", "expected"), [

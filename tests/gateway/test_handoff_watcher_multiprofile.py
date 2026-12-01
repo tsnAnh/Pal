@@ -182,6 +182,61 @@ async def test_watcher_gates_profile_scope_on_pending_handoffs(monkeypatch):
 
 
 @pytest.mark.asyncio
+async def test_idle_tick_costs_one_executor_hop_however_many_profiles_are_served(monkeypatch):
+    scopes = [(None, None)] + [(f"p{i}", Path(f"/h/profiles/p{i}")) for i in range(25)]
+    monkeypatch.setattr(run, "_handoff_watch_scopes", lambda _r: scopes)
+
+    from hermes_cli import goals
+
+    monkeypatch.setattr(goals, "_DB_CACHE", {str(home): _ProbeDB(False) for _n, home in scopes[1:]})
+
+    entered = []
+
+    class _SpyScope:
+        def __init__(self, home):
+            self.home = home
+
+        async def __aenter__(self):
+            entered.append(self.home)
+            return self
+
+        async def __aexit__(self, *exc):
+            return False
+
+    monkeypatch.setattr(run, "_async_profile_runtime_scope", _SpyScope)
+
+    async def _no_sleep(_seconds):
+        return None
+
+    monkeypatch.setattr(run.asyncio, "sleep", _no_sleep)
+
+    hops = []
+
+    async def _counted_hop(fn, *args):
+        hops.append(fn)
+        return await asyncio.to_thread(fn, *args)
+
+    states = iter([True, False])
+
+    class _Running:
+        def __bool__(_self):
+            return next(states, False)
+
+    db = _RecordingDB()
+    fake = types.SimpleNamespace(persistence=_store(db), _running=_Running(), _run_in_executor_with_context=_counted_hop)
+
+    async def _process_handoff(row, profile_name=None):
+        return None
+
+    fake._process_handoff = _process_handoff
+    await asyncio.wait_for(run.GatewayRunner._handoff_watcher(fake, interval=0.0), timeout=5)
+
+    startup_reclaim_and_one_idle_tick = 2
+    assert len(hops) == startup_reclaim_and_one_idle_tick, f"{len(hops)} executor hops"
+    assert db.polls == 1, "only the root store is polled while every profile is idle"
+
+
+@pytest.mark.asyncio
 async def test_watcher_enters_profile_scope_for_each_home(monkeypatch):
     """Each non-root home is polled INSIDE ``_profile_runtime_scope``.
 

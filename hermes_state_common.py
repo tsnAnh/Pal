@@ -54,10 +54,29 @@ def routed_sessions_setting(key: str, env_var: str) -> Any:
     return os.environ.get(env_var)
 
 
+_MAX_CODE_POINT = 0x10FFFF
+_SURROGATE_FIRST, _SURROGATE_LAST = 0xD800, 0xDFFF
+
+
 def escape_like(text: str) -> str:
     """Escape LIKE wildcards (``%``, ``_``) so derived text matches literally; pair with ``ESCAPE '\\'``.
     ``_`` is common in branch names/titles/paths and a substring match must not silently widen."""
     return text.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
+
+
+def state_meta_prefix_query(prefix: str) -> tuple[str, tuple[str, ...]]:
+    stem = prefix
+    while stem and ord(stem[-1]) == _MAX_CODE_POINT:
+        stem = stem[:-1]
+    if not stem:
+        return "SELECT key, value FROM state_meta WHERE key >= ? ORDER BY rowid", (prefix,)
+    successor = ord(stem[-1]) + 1
+    if successor == _SURROGATE_FIRST:
+        successor = _SURROGATE_LAST + 1
+    return (
+        "SELECT key, value FROM state_meta WHERE key >= ? AND key < ? ORDER BY rowid",
+        (prefix, stem[:-1] + chr(successor)),
+    )
 
 
 _PREVIEW_CONTENT_SQL = "REPLACE(REPLACE(m.content, X'0A', ' '), X'0D', ' ')"

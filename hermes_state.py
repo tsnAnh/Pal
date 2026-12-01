@@ -25,7 +25,7 @@ from typing import Any, Optional
 from hermes_state_common import (
     TITLE_SOURCE_DERIVED as _TITLE_SOURCE_DERIVED, TITLE_SOURCE_LLM as _TITLE_SOURCE_LLM,
     TITLE_SOURCE_USER as _TITLE_SOURCE_USER,
-    escape_like as _escape_like, _placeholders,
+    escape_like as _escape_like, _placeholders, state_meta_prefix_query,
 )
 from hermes_state_pidns import holder_pid_checkable
 from hermes_state_dbfile import (
@@ -582,13 +582,11 @@ class SessionDB(
         return bool(rows)
 
     def list_meta_prefix(self, prefix: str) -> list[tuple[str, str]]:
-        """``[(key, value), ...]`` for state_meta keys starting with the literal
-        ``prefix`` (LIKE wildcards escaped) — e.g. ``loop:<session_id>`` rows."""
+        """``[(key, value), ...]`` for state_meta keys starting with the literal, case-sensitive
+        ``prefix``, in the order the keys were first stored — e.g. ``loop:<session_id>`` rows."""
         if not prefix:
             return []
-        rows = self._read_all(
-            "SELECT key, value FROM state_meta WHERE key LIKE ? ESCAPE '\\'", (_escape_like(prefix) + "%",),
-        )
+        rows = self._read_all(*state_meta_prefix_query(prefix))
         return [(row[0], row[1]) for row in rows]
 
 
