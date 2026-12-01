@@ -1021,3 +1021,25 @@ class TestSessionReadsThroughTheStorageInterface:
             assert agent._session_db.method_calls == []
         finally:
             handle.close()
+
+
+_STEER_PRIORITY_RULE = "Judge the steer by the task in progress."
+
+
+def test_steer_priority_rule_reaches_default_and_custom_soul_prompts_once():
+    from unittest.mock import patch
+
+    from agent.system_prompt import build_system_prompt
+
+    for soul in ("", "You are Mochi, a custom persona."):
+        agent = _make_agent(
+            load_soul_identity=True,
+            skip_context_files=True,
+            valid_tool_names={"terminal"},
+            _task_completion_guidance=False,
+            _parallel_tool_call_guidance=False,
+        )
+        with patch("agent.prompt_builder.load_soul_md", return_value=soul):
+            prompt = build_system_prompt(agent)
+        assert prompt.count(_STEER_PRIORITY_RULE) == 1
+        assert ("Mochi" in prompt) == bool(soul)
