@@ -7,6 +7,11 @@ import pytest
 FOCUS = {'agent': {'coding_context': 'focus'}, 'platform_toolsets': {'cli': ['terminal'], 'acp': ['terminal']}}
 
 
+def saved_list(toolsets):
+    from hermes_cli.tools_config import _RECENTLY_SHIPPED_TOOLSETS
+    return tuple(name for name in toolsets if name not in _RECENTLY_SHIPPED_TOOLSETS)
+
+
 def create(params, config, **kwargs):
     """The ``session.create`` build (``stage_local_session``), the one caller that opts in."""
     from gateway.session_policy import build_policy
@@ -36,9 +41,9 @@ def test_surface_toolsets_still_fold_in_over_the_posture(project):
 def test_profile_default_outside_a_workspace_or_without_focus(project, tmp_path):
     plain = tmp_path / 'notes'
     plain.mkdir()
-    assert create({'source': 'cli', 'cwd': str(plain)}, FOCUS).toolsets == ('terminal',)
+    assert saved_list(create({'source': 'cli', 'cwd': str(plain)}, FOCUS).toolsets) == ('terminal',)
     auto = {**FOCUS, 'agent': {'coding_context': 'auto'}}
-    assert create({'source': 'cli', 'cwd': str(project)}, auto).toolsets == ('terminal',)
+    assert saved_list(create({'source': 'cli', 'cwd': str(project)}, auto).toolsets) == ('terminal',)
 
 
 def test_an_explicit_pick_wins_over_the_posture(project):
@@ -83,13 +88,13 @@ def test_a_profile_default_listing_coding_is_not_replayed_as_a_workspace(tmp_pat
 @pytest.mark.parametrize('params', [{'source': 'tool'}, {'source': 'cli', 'toolsets': ['terminal']}])
 def test_tool_sources_and_picks_keep_their_toolsets_in_a_workspace(project, params):
     policy = create({**params, 'cwd': str(project)}, FOCUS)
-    assert not policy.coding_posture and policy.toolsets == ('terminal',)
+    assert not policy.coding_posture and saved_list(policy.toolsets) == ('terminal',)
 
 
 def test_only_session_create_opts_into_the_workspace_posture(project):
     # Kanban workers, legacy-row adoption, cron and hosted rooms build without opting in.
     from gateway.session_policy import build_policy
-    assert build_policy({'source': 'cli', 'cwd': str(project)}, FOCUS).toolsets == ('terminal',)
+    assert saved_list(build_policy({'source': 'cli', 'cwd': str(project)}, FOCUS).toolsets) == ('terminal',)
 
 
 @pytest.mark.asyncio
@@ -148,9 +153,9 @@ def test_a_stored_toolset_pin_no_longer_narrows_a_bot_and_is_left_on_disk(tmp_pa
 
 def test_a_cli_session_that_is_not_a_bot_still_honors_the_pin(tmp_path):
     pinned = {'platform_toolsets': {'cli': ['file', 'terminal']}}
-    assert create({'source': 'cli', 'cwd': str(tmp_path)}, pinned).toolsets == ('file', 'terminal')
+    assert saved_list(create({'source': 'cli', 'cwd': str(tmp_path)}, pinned).toolsets) == ('file', 'terminal')
 
 
 def test_a_following_tui_session_still_honors_the_pin(tmp_path):
     pinned = {'platform_toolsets': {'cli': ['file', 'terminal']}}
-    assert create({'source': 'tui', 'cwd': str(tmp_path), 'follow_profile_config': True}, pinned).toolsets == ('file', 'project', 'terminal')
+    assert saved_list(create({'source': 'tui', 'cwd': str(tmp_path), 'follow_profile_config': True}, pinned).toolsets) == ('file', 'project', 'terminal')

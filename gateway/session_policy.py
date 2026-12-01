@@ -736,17 +736,19 @@ def _resolve_toolsets(params, config, source, safe_mode, coding_posture=False, b
 
 
 def _unnamed_extension_toolsets(explicit, requested, config):
-    """Plugin toolsets and MCP servers an explicit pick did not name. ``_get_platform_tools`` adds every plugin
-    toolset not in ``known_plugin_toolsets`` and every enabled MCP server, so without this ``-t session_search``
-    also got a plugin's terminal/file tools (#147832). ``all``/``*`` names everything."""
+    """Plugin toolsets, MCP servers and first-release toolsets an explicit pick did not name.
+    ``_get_platform_tools`` adds every plugin toolset not in ``known_plugin_toolsets``, every enabled MCP
+    server and every ``_RECENTLY_SHIPPED_TOOLSETS`` entry a saved list never offered, so without this
+    ``-t session_search`` also got a plugin's terminal/file tools (#147832) and the commitment ledger.
+    ``all``/``*`` names everything."""
     if {'all', '*'} & set(explicit):
         return set()
-    from hermes_cli.tools_config import _get_plugin_toolset_keys, enabled_mcp_server_names
+    from hermes_cli.tools_config import _RECENTLY_SHIPPED_TOOLSETS, _get_plugin_toolset_keys, enabled_mcp_server_names
     from hermes_cli.shared_catalog import with_root_connectors
     from toolsets import TOOLSETS, resolve_toolset
     configured = with_root_connectors(config.get('mcp_servers') if isinstance(config.get('mcp_servers'), dict) else {})
     named = set(explicit) | {n[4:] for n in explicit if n.startswith('mcp-') and n not in configured}
-    plugin_keys = _get_plugin_toolset_keys()
+    plugin_keys = _get_plugin_toolset_keys() | _RECENTLY_SHIPPED_TOOLSETS
     # A plugin key may share a built-in name (``coding``); a composite pick like ``hermes-cli`` covers it only
     # when every tool it resolves to is already in the pick, otherwise the name alone would smuggle tools in.
     covered = {k for k in plugin_keys & set(TOOLSETS) if set(resolve_toolset(k)) <= requested}
