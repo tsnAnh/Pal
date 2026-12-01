@@ -1,4 +1,4 @@
-"""The ledger's prompt rule has one home: gateway.commitments.PROMPT_RULE, imported into the owner guidance, and
+"""The ledger's prompt rule has one home: agent.prompt_builder.PROMPT_RULE, part of the owner guidance, and
 each of its sentences appears exactly once in every rendered stock prompt."""
 
 import re
@@ -6,8 +6,7 @@ from pathlib import Path
 
 import pytest
 
-from agent.prompt_builder import OWNER_PROACTIVE_GUIDANCE
-from gateway.commitments import PROMPT_RULE
+from agent.prompt_builder import OWNER_PROACTIVE_GUIDANCE, PROMPT_RULE
 
 PROMPTS = sorted((Path(__file__).resolve().parents[1] / "fixtures" / "prompt_surface" / "prompts").glob("*.txt"))
 

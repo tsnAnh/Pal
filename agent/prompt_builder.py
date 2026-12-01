@@ -30,7 +30,6 @@ from agent.skill_utils import (
 )
 from agent.skill_connector_gate import (
     connected_among, connector_state_key, refs_from_labels, unmet_connectors, warm_hosted_connectors)
-from gateway.commitments import PROMPT_RULE
 from session_rules.turns import STEER_DISPLAY_KIND, STEER_MARKER_CLOSE, STEER_MARKER_OPEN
 from tools.threat_patterns import scan_for_threats as _scan_for_threats
 from utils import atomic_json_write, file_cache_version
@@ -401,6 +400,13 @@ TASK_COMPLETION_GUIDANCE = (
     "(different package manager, different approach, ask the user). NEVER substitute plausible-looking fabricated "
     "output (made-up data, invented file contents, synthesised API responses) for results you couldn't actually "
     "produce. Reporting a blocker honestly is always better than inventing a result."
+)
+
+PROMPT_RULE = (
+    "Work that outlives this turn is a promise: record it with the `commitment` tool when you accept it, update it "
+    "when it is blocked with what blocks it, who unblocks it and your prepared next step, and close it with "
+    "evidence, or with a reason if you drop it. Your owner hears only when a promise is done, blocked, overdue, "
+    "stuck or abandoned; healthy progress stays silent."
 )
 
 OWNER_PROACTIVE_GUIDANCE = (
