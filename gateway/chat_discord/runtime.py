@@ -12,6 +12,7 @@ from agent.vault_store import VaultError, VaultStore
 from hermes_constants import get_default_hermes_root
 
 from .default_profile import ProfileRoutes
+from .pending import PendingAccess
 from .records import DiscordRecords
 
 logger = logging.getLogger(__name__)
@@ -52,6 +53,7 @@ class DiscordBots:
                  clock: Callable[[], float] = time.monotonic):
         self._records, self._vault, self._routes = records, vault, routes
         self._home, self._repair, self._display_name, self._clock = home, repair, display_name, clock
+        self._pending_access: PendingAccess | None = None
         self._lock = threading.Lock()
         self._repair_at: dict[str, float] = {}
 
@@ -60,6 +62,12 @@ class DiscordBots:
         if self._records is None:
             self._records = DiscordRecords()
         return self._records
+
+    @property
+    def pending_access(self) -> PendingAccess:
+        if self._pending_access is None:
+            self._pending_access = PendingAccess()
+        return self._pending_access
 
     @property
     def routes(self) -> ProfileRoutes:
