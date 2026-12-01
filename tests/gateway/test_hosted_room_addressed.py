@@ -173,7 +173,7 @@ def test_everyone_wakes_each_member_once_and_triggers_no_continuation(room_db):
 
 def _append_reply(db, *, text, member_id, quote="the earlier answer", event_id="user-r"):
     return hosted_rooms.append_event(
-        db, room_id=ROOM_ID, event_id=event_id, kind="message.user",
+        db, placement="profile", room_id=ROOM_ID, event_id=event_id, kind="message.user",
         actor={"kind": "user", "id": "local-user"}, authority_gateway_id=GATEWAY_ID, authority_epoch=1,
         payload={"text": text, "thread_id": "thread-1",
                  "reply_to": {"event_id": "dmessage:abc", "member_id": member_id, "quote": quote}})
