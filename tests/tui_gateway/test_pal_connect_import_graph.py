@@ -17,7 +17,8 @@ PROBE = """
 import json, sys
 for name in sys.argv[1:]:
     __import__(name)
-print(json.dumps(sorted(m for m in sys.modules if m.startswith(("tools.connectors.portal", "tools.connectors.gateway")))))
+heavy = ("tools.connectors.portal", "tools.connectors.gateway")
+print(json.dumps(sorted(m for m in sys.modules if m in heavy or m.startswith(tuple(h + "." for h in heavy)))))
 """
 
 
