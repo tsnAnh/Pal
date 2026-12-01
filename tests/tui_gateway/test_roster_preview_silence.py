@@ -3,6 +3,8 @@ from __future__ import annotations
 
 import pytest
 
+from tests.fixtures.storage_holder import raw_holder
+from tests.fixtures.storage_seed import seed_messages
 from tests.tui_gateway.test_profiles_list_canonical_session import _add_session, _db, _profiles, _row
 
 
@@ -14,10 +16,19 @@ def home(tmp_path, monkeypatch):
     return h
 
 
+def _append(db, sid, role, content, timestamp, **fields):
+    seed_messages(db, sid, {"role": role, "content": content, "timestamp": timestamp, **fields})
+
+
+def _own_by_owner(db, sid, *, unhide=False):
+    sets = "chat_id = 'local-chat', user_id = 'owner'" + (", hidden = 0" if unhide else "")
+    raw_holder(db)._execute_write(lambda conn: conn.execute(f"UPDATE sessions SET {sets} WHERE id = ?", (sid,)))
+
+
 def _chat(db, sid, *replies):
     _add_session(db, sid, title="Bot Chat", ts=1000, text="question", hidden=True)
     for offset, reply in enumerate(replies, start=1):
-        db.append_message(sid, "assistant", reply, timestamp=1000 + offset)
+        _append(db, sid, "assistant", reply, 1000 + offset)
 
 
 @pytest.mark.parametrize("silent", ["[SILENT]", "  [SILENT]\n", "NO_REPLY"])
@@ -49,8 +60,7 @@ def test_the_authority_roster_preview_skips_a_silent_reply(home):
     from gateway.session_group_controls import _read_bot_sessions
     db = _db(home)
     _chat(db, "chat", "Real answer.", "[SILENT]")
-    with db._lock:
-        db._conn.execute("UPDATE sessions SET chat_id = 'local-chat', user_id = 'owner' WHERE id = 'chat'")
+    _own_by_owner(db, "chat")
     try:
         fields = _read_bot_sessions(db, "owner", True)
     finally:
@@ -64,8 +74,7 @@ PROCESS_TURN = "[IMPORTANT: Background process proc_1 exited (exit code 0).\nOut
 
 def _authority_fields(db, sid):
     from gateway.session_group_controls import _read_bot_sessions
-    with db._lock:
-        db._conn.execute("UPDATE sessions SET chat_id = 'local-chat', user_id = 'owner', hidden = 0 WHERE id = ?", (sid,))
+    _own_by_owner(db, sid, unhide=True)
     try:
         return _read_bot_sessions(db, "owner", True)
     finally:
@@ -74,14 +83,14 @@ def _authority_fields(db, sid):
 
 def _cron_chat(db, sid):
     _add_session(db, sid, title="Bot Chat", ts=1000, text=CRON_TURN, hidden=True)
-    db.append_message(sid, "assistant", "[SILENT]", timestamp=1001)
+    _append(db, sid, "assistant", "[SILENT]", 1001)
     return sid
 
 
 def _answered_then_cron(db, sid):
     _chat(db, sid, "Real answer.")
-    db.append_message(sid, "user", CRON_TURN, timestamp=1500)
-    db.append_message(sid, "assistant", "[SILENT]", timestamp=1501)
+    _append(db, sid, "user", CRON_TURN, 1500)
+    _append(db, sid, "assistant", "[SILENT]", 1501)
 
 
 def test_profiles_list_previews_the_message_before_a_cron_turn_and_its_silent_reply(home):
@@ -102,7 +111,7 @@ def test_authority_roster_previews_the_message_before_a_cron_turn_and_its_silent
 def test_a_process_completion_turn_is_never_the_preview(home, turn, kind):
     db = _db(home)
     _chat(db, "chat", "Real answer.")
-    db.append_message("chat", "user", turn, timestamp=1500, display_kind=kind)
+    _append(db, "chat", "user", turn, 1500, display_kind=kind)
     db.close()
     assert _row(_profiles({}), "default")["canonical_session"]["preview"] == "Real answer."
 
@@ -111,7 +120,7 @@ def test_a_session_of_only_cron_turns_has_no_preview_on_every_roster_path(home):
     db = _db(home)
     _cron_chat(db, "chat")
     _add_session(db, "scratch", title="Scratch", ts=2000, text=CRON_TURN)
-    db.append_message("scratch", "assistant", "[SILENT]", timestamp=2001)
+    _append(db, "scratch", "assistant", "[SILENT]", 2001)
     db.close()
     row = _row(_profiles({}), "default")
     assert row["canonical_session"]["preview"] == ""
@@ -129,7 +138,7 @@ def test_authority_roster_of_only_cron_turns_has_no_preview(home):
 def test_a_user_message_that_quotes_the_cron_prefix_mid_text_still_previews(home):
     db = _db(home)
     _chat(db, "chat", "Real answer.")
-    db.append_message("chat", "user", 'why did [Cronjob "x" output] appear?', timestamp=1500)
+    _append(db, "chat", "user", 'why did [Cronjob "x" output] appear?', 1500)
     db.close()
     assert _row(_profiles({}), "default")["canonical_session"]["preview"].startswith("why did [Cronjob")
 
