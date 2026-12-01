@@ -279,7 +279,8 @@ def _gate(policy: ActionPolicy, server_name: str, tool_name: str, args: Optional
         return None, ActionGrant(call_digest(server_name, tool_name, dict(args or {})))
     if not approver_present():
         from tools import outbound_send_grant, send_rules
-        if send_rules.cleared_unattended(prefixed, args or {}, identity, gate=outbound_send_grant.MCP_GATE):
+        if send_rules.cleared_unattended(prefixed, args or {}, identity, gate=outbound_send_grant.MCP_GATE,
+                                         channel=display_name(server_name)):
             return None, ActionGrant(call_digest(server_name, tool_name, dict(args or {})))
         return tool_error(f"'{tool_name}' changes things on {display_name(server_name)}, so it needs the owner's approval in "
                           f"their app, and nobody can approve in this chat. It was NOT run.",

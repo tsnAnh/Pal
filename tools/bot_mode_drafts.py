@@ -480,7 +480,8 @@ def _review(outbound: Outbound, args: dict) -> tuple[str | None, dict | None]:
     unattended = (approval_context._no_user_can_answer() or (policy.ask and (
         not outbound.viewable or not _inline_capable(approval))))
     if unattended:
-        stored = send_rules.cleared_unattended(outbound.tool, args, gate=outbound_send_grant.DRAFT_GATE)
+        stored = send_rules.cleared_unattended(outbound.tool, args, gate=outbound_send_grant.DRAFT_GATE,
+                                               channel=outbound.channel)
         return (None if stored else NOT_SENT_NOBODY_TO_ASK), None
     if not policy.ask:
         return None, None

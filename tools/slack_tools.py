@@ -202,7 +202,7 @@ def _stored_rule_covers(tool: str, shown: dict, identity: dict) -> bool:
     from tools import send_rules
     from tools.mcp_tool_schema import mcp_prefixed_tool_name
     prefixed = mcp_prefixed_tool_name(SERVER, tool)
-    return send_rules.covered_by_stored_rule(prefixed, send_rules.stored_rule_destination(prefixed, shown, identity))
+    return send_rules.covered_unattended(prefixed, shown, identity)
 
 
 def _checked_text(args: dict) -> str | None:

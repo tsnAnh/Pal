@@ -8,7 +8,7 @@ from typing import Optional
 
 from gateway.session_context import current_turn_event
 from hermes_constants import get_hermes_home
-from tools import outbound_send_grant
+from tools import approval_context, outbound_send_grant
 from tools.approval_card_text import owner_language, rule_line
 from tools.approval_context import get_current_session_key
 from tools.details_bubble import post_line
@@ -55,28 +55,51 @@ def stored_rule_destination(tool_name: str, args: Mapping, identity: Optional[Ma
     return destination_of(tool_name, args, identity) if _owner_lane() else None
 
 
-def covered_by_stored_rule(tool_name: str, destination: Optional[Destination]) -> bool:
-    """Whether a saved rule already names this exact send; nothing is spent or counted."""
+def _owner_can_still_answer() -> bool:
+    """A routine or batch run has nobody in a chat to have picked or ordered anything; only its stored rules count."""
+    return not approval_context._no_user_can_answer()
+
+
+def covered_unattended(tool_name: str, args: Mapping, identity: Optional[Mapping] = None) -> bool:
+    """Whether ``cleared_unattended`` would let this send through; nothing is spent or counted."""
+    destination = stored_rule_destination(tool_name, args, identity)
+    if destination is None:
+        return False
+    if _owner_can_still_answer() and outbound_send_grant.holds(tool_name, args):
+        return True
+    return covered_by_order_or_rule(tool_name, destination)
+
+
+def covered_by_order_or_rule(tool_name: str, destination: Destination) -> bool:
+    candidate = offer(tool_name, destination, destination.shown, "")
+    if _owner_can_still_answer():
+        return already_allowed(destination, candidate)
     try:
-        return destination is not None and store.find(tool_name, destination.signature) is not None
+        return store.find(tool_name, destination.signature) is not None
     except (OSError, ValueError):
         return False
 
 
-def cleared_unattended(tool_name: str, args: Mapping, identity: Optional[Mapping] = None, *, gate: str) -> bool:
-    """A saved rule is the owner's standing answer, so it holds where no one can be asked. An order or a card
-    needs the owner in the chat; only the rule is read here."""
+def cleared_unattended(tool_name: str, args: Mapping, identity: Optional[Mapping] = None, *, gate: str,
+                       channel: str = "") -> bool:
+    """Where no app can answer, the owner's earlier answers still hold: the pick on a clarify form, a saved rule
+    and the order in the message that opened this turn, all read through the one ``cleared`` path the attended
+    gates use, and only on a turn the owner's own bot runs. A routine reads its stored rule alone."""
     destination = stored_rule_destination(tool_name, args, identity)
     if destination is None:
         return False
-    key = _pass_key(tool_name, destination)
-    if gate == outbound_send_grant.MCP_GATE and _take_pass(key):
+    if not _owner_can_still_answer():
+        key = _pass_key(tool_name, destination)
+        if gate == outbound_send_grant.MCP_GATE and _take_pass(key):
+            return True
+        if not allows(tool_name, destination.signature):
+            return False
+        if gate == outbound_send_grant.DRAFT_GATE:
+            _leave_pass(key)
         return True
-    if not allows(tool_name, destination.signature):
-        return False
-    if gate == outbound_send_grant.DRAFT_GATE:
-        _leave_pass(key)
-    return True
+    if outbound_send_grant.redeem(tool_name, args, gate=gate):
+        return True
+    return cleared(tool_name, destination, destination.shown, channel, gate=gate)
 
 
 def offer(tool_name: str, destination: Optional[Destination], recipient: str,

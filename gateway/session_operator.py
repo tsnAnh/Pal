@@ -50,3 +50,13 @@ def check_local_input(authority, ref, row, *, source=None):
             raise AuthorityRefusal('permission_denied')
     if not {'text'} <= set(payload) <= allowed:
         raise AuthorityRefusal('permission_denied')
+
+
+def native_typed_words(row, event):
+    """The words an owner typed on a messaging platform (Slack, Telegram, ...). Like ``typed_words`` they can only
+    order a send on a turn the owner's own bot runs: ``tools.send_rules`` checks that where the order is spent."""
+    envelope = row['payload'].get('native_text_v1')
+    if envelope is None or envelope.get('automation') or event.carries_member_content:
+        return None
+    event.stamp_typed_text()
+    return event.typed_message()
