@@ -54,13 +54,25 @@ public actor ReachPresence {
         return true
     }
 
-    private func hello(on connection: GatewayConnection, acceptsOffers: Bool, deviceTools: Bool, attention: ReachAttention) async -> Bool {
+    public func enrollDeviceHost(profile: String, on connection: GatewayConnection) async -> Bool {
+        await hello(on: connection, acceptsOffers: false, deviceTools: true, attention: attention, profile: profile)
+    }
+
+    private func hello(
+        on connection: GatewayConnection,
+        acceptsOffers: Bool,
+        deviceTools: Bool,
+        attention: ReachAttention,
+        profile: String? = nil
+    ) async -> Bool {
         let kinds = identity.kind == DeviceIdentity.legacyKind ? [identity.kind] : [identity.kind, DeviceIdentity.legacyKind]
         for kind in kinds {
             do {
                 let result = try await connection.call(
                     "client.hello",
-                    params: ReachWire.helloParams(identity: identity, acceptsOffers: acceptsOffers, attention: attention, deviceTools: deviceTools, kind: kind),
+                    params: ReachWire.helloParams(
+                        identity: identity, acceptsOffers: acceptsOffers, attention: attention, deviceTools: deviceTools, kind: kind, profile: profile
+                    ),
                     timeout: Self.callTimeout
                 )
                 guard result["recorded"]?.boolValue == true else {

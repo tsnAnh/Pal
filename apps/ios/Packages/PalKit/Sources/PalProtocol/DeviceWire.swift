@@ -246,17 +246,20 @@ public enum DeviceToolOutcome: Sendable, Hashable {
     case success(JSONValue)
     case failure(DeviceToolErrorCode, String)
 
-    public func respondParams(requestID: String) -> JSONValue {
+    public func respondParams(requestID: String, profile: String? = nil) -> JSONValue {
+        var params: [String: JSONValue]
         switch self {
         case .success(let result):
-            ["request_id": .string(requestID), "ok": true, "result": result]
+            params = ["request_id": .string(requestID), "ok": true, "result": result]
         case .failure(let code, let message):
-            [
+            params = [
                 "request_id": .string(requestID),
                 "ok": false,
                 "error": ["code": .string(code.rawValue), "message": .string(String(message.prefix(DeviceToolRequest.maximumErrorMessage)))],
             ]
         }
+        if let profile { params["profile"] = .string(profile) }
+        return .object(params)
     }
 }
 
@@ -267,9 +270,11 @@ public enum DeviceWire {
         _ id: DeviceConnectorID,
         state: DeviceConnectorState? = nil,
         osPermission: DeviceOSPermission? = nil,
-        deviceID: String? = nil
+        deviceID: String? = nil,
+        profile: String? = nil
     ) -> JSONValue {
         var object: [String: JSONValue] = ["id": .string(id.rawValue)]
+        if let profile { object["profile"] = .string(profile) }
         if let state { object["state"] = .string(state.rawValue) }
         if let osPermission { object["os_permission"] = .string(osPermission.rawValue) }
         if let deviceID { object["device_id"] = .string(deviceID) }

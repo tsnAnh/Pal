@@ -8,14 +8,24 @@ import Testing
 private final class DeviceGateway: Sendable {
     private let calls = Mutex<[(method: String, params: JSONValue?)]>([])
     private let states: Mutex<[String: String]>
+    private let refusedProfiles = Mutex<Set<String>>([])
 
     init(states: [String: String]) {
         self.states = Mutex(states)
     }
 
+    func refuse(_ profile: String, _ refused: Bool) {
+        refusedProfiles.withLock { if refused { $0.insert(profile) } else { $0.remove(profile) } }
+    }
+
     func handle(_ method: String, _ params: JSONValue?, _ connection: Int) -> FakeGateway.Reply {
         calls.withLock { $0.append((method, params)) }
         switch method {
+        case "client.hello":
+            if let profile = params?["profile"]?.stringValue, refusedProfiles.withLock({ $0.contains(profile) }) {
+                return .failure(RPCError(code: 4001, message: "profile_mismatch", data: ["reason": "profile_mismatch"]))
+            }
+            return .result(["recorded": true, "same_host": false])
         case "device_connectors.list":
             return .result(statuses())
         case "device_connectors.set":
@@ -43,14 +53,22 @@ private final class DeviceGateway: Sendable {
     func responses() -> [JSONValue] {
         calls.withLock { $0.filter { $0.method == "device.tool.respond" }.compactMap(\.params) }
     }
+
+    func enrollments() -> [String] {
+        calls.withLock { $0.filter { $0.method == "client.hello" }.compactMap { $0.params?["profile"]?.stringValue } }
+    }
+
+    func connectorCalls(_ method: String) -> [JSONValue?] {
+        calls.withLock { $0.filter { $0.method == method }.map(\.params) }
+    }
 }
 
-private func requestEvent(_ id: String, action: String, connector: String, args: JSONValue = [:]) -> JSONValue {
+private func requestEvent(_ id: String, action: String, connector: String, args: JSONValue = [:], profile: String = "default") -> JSONValue {
     [
         "type": "device.tool.request",
         "payload": [
             "request_id": .string(id), "action": .string(action), "connector": .string(connector), "args": args,
-            "needs_consent": false, "profile": "default", "deadline_seconds": 20,
+            "needs_consent": false, "profile": .string(profile), "deadline_seconds": 20,
         ],
     ]
 }
@@ -68,30 +86,48 @@ private struct HostRig {
     let gateway: FakeGateway
     let script: DeviceGateway
     let device: FakeDevice
+    let host: DeviceToolHost
     let stack: DeviceToolStack
 
     func stop() async {
-        await stack.host.stop()
+        await host.stop()
         gateway.stop()
     }
+}
+
+private func makeStack(_ host: DeviceToolHost, profile: String?, device: FakeDevice) -> DeviceToolStack {
+    let providers = DeviceProviders(calendar: device, reminders: device, contacts: device, location: device, alarms: device, home: device)
+    return DeviceToolStack.make(
+        host: host,
+        profile: profile,
+        providers: providers,
+        permissions: FakePermissions(),
+        consent: FakeConsent(),
+        environment: DeviceToolEnvironment(deadlineMargin: .zero)
+    )
+}
+
+private func makeHost(_ gateway: FakeGateway) -> DeviceToolHost {
+    let url = gateway.url
+    return DeviceToolHost(
+        connect: { try await GatewayConnection.dial(url: url, ticket: "device-test") },
+        enroll: { connection, profile in
+            let reply = try? await connection.call("client.hello", params: ["profile": .string(profile)], timeout: .seconds(5))
+            return reply?["recorded"]?.boolValue == true
+        },
+        timing: DeviceToolHostTiming(backoff: [.milliseconds(50)], pingInterval: .seconds(60), callTimeout: .seconds(5), connectWait: .seconds(5))
+    )
 }
 
 private func hostRig(states: [String: String], device: FakeDevice = FakeDevice()) async throws -> HostRig {
     let script = DeviceGateway(states: states)
     let gateway = try await FakeGateway.start { method, params, connection in script.handle(method, params, connection) }
-    let url = gateway.url
-    let providers = DeviceProviders(calendar: device, reminders: device, contacts: device, location: device, alarms: device, home: device)
-    let stack = DeviceToolStack.make(
-        connect: { try await GatewayConnection.dial(url: url, ticket: "device-test") },
-        providers: providers,
-        permissions: FakePermissions(),
-        consent: FakeConsent(),
-        environment: DeviceToolEnvironment(deadlineMargin: .zero),
-        timing: DeviceToolHostTiming(backoff: [.milliseconds(50)], pingInterval: .seconds(60), callTimeout: .seconds(5), connectWait: .seconds(5))
-    )
-    await stack.host.start()
+    let host = makeHost(gateway)
+    let stack = makeStack(host, profile: nil, device: device)
+    await host.attach(stack)
+    await host.start()
     #expect(await eventually { gateway.liveConnectionCount == 1 })
-    return HostRig(gateway: gateway, script: script, device: device, stack: stack)
+    return HostRig(gateway: gateway, script: script, device: device, host: host, stack: stack)
 }
 
 @Suite("Device tool host")
@@ -158,6 +194,129 @@ struct DeviceToolHostTests {
         try await rig.stack.ledger.set(.calendar, state: .off)
         #expect(await rig.stack.ledger.state(for: .calendar) == .off)
         await rig.stop()
+    }
+}
+
+private struct SharedRig {
+    let gateway: FakeGateway
+    let script: DeviceGateway
+    let host: DeviceToolHost
+    let launch: FakeDevice
+    let alpha: FakeDevice
+    let beta: FakeDevice
+
+    func stop() async {
+        await host.stop()
+        gateway.stop()
+    }
+}
+
+private func sharedRig(attachBeta: Bool = true) async throws -> SharedRig {
+    let script = DeviceGateway(states: ["contacts": "allowed"])
+    let gateway = try await FakeGateway.start { method, params, connection in script.handle(method, params, connection) }
+    let host = makeHost(gateway)
+    let launch = FakeDevice(), alpha = FakeDevice(), beta = FakeDevice()
+    await host.attach(makeStack(host, profile: nil, device: launch))
+    await host.attach(makeStack(host, profile: "alpha", device: alpha))
+    if attachBeta { await host.attach(makeStack(host, profile: "beta", device: beta)) }
+    await host.start()
+    #expect(await eventually { gateway.liveConnectionCount == 1 && script.enrollments().count == (attachBeta ? 2 : 1) })
+    return SharedRig(gateway: gateway, script: script, host: host, launch: launch, alpha: alpha, beta: beta)
+}
+
+private func callProfiles(_ script: DeviceGateway, _ method: String) -> [String?] {
+    script.connectorCalls(method).map { $0?["profile"]?.stringValue }
+}
+
+private func response(_ rig: SharedRig, _ id: String) -> JSONValue? {
+    rig.script.responses().first { $0["request_id"]?.stringValue == id }
+}
+
+@Suite("Device tool host shared by every bot")
+struct SharedDeviceToolHostTests {
+    @Test func oneSocketCarriesEveryBotAndEachRequestRunsInItsOwnProfile() async throws {
+        let rig = try await sharedRig()
+        #expect(rig.gateway.connectionCount == 1)
+        #expect(Set(rig.script.enrollments()) == ["alpha", "beta"])
+        rig.gateway.push(requestEvent("req-alpha-01", action: "contacts.search", connector: "contacts", args: ["query": "Sam"], profile: "alpha"))
+        rig.gateway.push(requestEvent("req-beta-001", action: "contacts.search", connector: "contacts", args: ["query": "Sam"], profile: "beta"))
+        rig.gateway.push(requestEvent("req-launch-1", action: "contacts.search", connector: "contacts", args: ["query": "Sam"], profile: "default"))
+        #expect(await eventually { rig.script.responses().count == 3 })
+        #expect(response(rig, "req-alpha-01")?["profile"]?.stringValue == "alpha")
+        #expect(response(rig, "req-beta-001")?["profile"]?.stringValue == "beta")
+        #expect(response(rig, "req-launch-1")?["profile"] == nil)
+        #expect(rig.alpha.callNames.count == 1 && rig.beta.callNames.count == 1 && rig.launch.callNames.count == 1)
+        #expect(rig.gateway.connectionCount == 1)
+        await rig.stop()
+    }
+
+    @Test func eachBotReadsAndWritesItsOwnConnectorsOverTheSharedSocket() async throws {
+        let rig = try await sharedRig()
+        let script = rig.script
+        #expect(await eventually {
+            callProfiles(script, "device_connectors.list").count == 3 && callProfiles(script, "device_connectors.set").contains("beta")
+        })
+        let listed = callProfiles(script, "device_connectors.list")
+        #expect(Set(listed.compactMap { $0 }) == ["alpha", "beta"] && listed.filter { $0 == nil }.count == 1)
+        let written = callProfiles(script, "device_connectors.set")
+        #expect(Set(written.compactMap { $0 }) == ["alpha", "beta"] && written.contains { $0 == nil })
+        await rig.stop()
+    }
+
+    @Test func aBotAddedWhileConnectedEnrollsWithoutANewSocket() async throws {
+        let rig = try await sharedRig(attachBeta: false)
+        #expect(rig.script.enrollments() == ["alpha"])
+        await rig.host.attach(makeStack(rig.host, profile: "beta", device: rig.beta))
+        #expect(await eventually { rig.script.enrollments().contains("beta") })
+        rig.gateway.push(requestEvent("req-beta-002", action: "contacts.search", connector: "contacts", args: ["query": "Sam"], profile: "beta"))
+        #expect(await eventually { rig.script.responses().count == 1 })
+        #expect(response(rig, "req-beta-002")?["profile"]?.stringValue == "beta")
+        #expect(rig.gateway.connectionCount == 1)
+        await rig.stop()
+    }
+
+    @Test func aBotTheGatewayRefusesIsEnrolledAgainWhenTheHostIsAskedToServeItAgain() async throws {
+        let script = DeviceGateway(states: ["contacts": "allowed"])
+        script.refuse("beta", true)
+        let gateway = try await FakeGateway.start { method, params, connection in script.handle(method, params, connection) }
+        let host = makeHost(gateway)
+        let beta = makeStack(host, profile: "beta", device: FakeDevice())
+        await host.attach(beta)
+        await host.start()
+        #expect(await eventually { gateway.liveConnectionCount == 1 && script.enrollments() == ["beta"] })
+        script.refuse("beta", false)
+        await host.attach(beta)
+        #expect(await eventually { script.enrollments() == ["beta", "beta"] })
+        await host.attach(beta)
+        try await Task.sleep(for: .milliseconds(200))
+        #expect(script.enrollments().count == 2)
+        await host.stop()
+        gateway.stop()
+    }
+
+    @Test func everyBotEnrollsAgainWhenTheSocketComesBack() async throws {
+        let rig = try await sharedRig()
+        rig.gateway.dropAll()
+        #expect(await eventually { rig.gateway.connectionCount >= 2 && rig.gateway.liveConnectionCount == 1 && rig.script.enrollments().count == 4 })
+        rig.gateway.push(requestEvent("req-alpha-03", action: "contacts.search", connector: "contacts", args: ["query": "Sam"], profile: "alpha"))
+        #expect(await eventually { rig.script.responses().count == 1 })
+        #expect(response(rig, "req-alpha-03")?["profile"]?.stringValue == "alpha")
+        await rig.stop()
+    }
+
+    @Test func aRequestForABotThisDeviceDoesNotServeAnswersWithAFailureInsteadOfGuessing() async throws {
+        let script = DeviceGateway(states: [:])
+        let gateway = try await FakeGateway.start { method, params, connection in script.handle(method, params, connection) }
+        let host = makeHost(gateway)
+        await host.attach(makeStack(host, profile: "alpha", device: FakeDevice()))
+        await host.start()
+        #expect(await eventually { gateway.liveConnectionCount == 1 && script.enrollments() == ["alpha"] })
+        gateway.push(requestEvent("req-stray-01", action: "contacts.search", connector: "contacts", args: ["query": "Sam"], profile: "gamma"))
+        #expect(await eventually { script.responses().count == 1 })
+        let answer = try #require(script.responses().first)
+        #expect(answer["ok"]?.boolValue == false && answer["profile"] == nil)
+        await host.stop()
+        gateway.stop()
     }
 }
 

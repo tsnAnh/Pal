@@ -60,6 +60,40 @@ struct DeviceHelloTests {
         fake.stop()
     }
 
+    @Test func theDeviceHostEnrollsAnotherBotOverItsOwnSocketWithoutBecomingAnOfferTarget() async throws {
+        let hellos = Mutex<[JSONValue]>([])
+        let fake = try await gateway(capabilities: ["reach-v1"]) { params in
+            if let params { hellos.withLock { $0.append(params) } }
+            return .result(["recorded": true, "same_host": false])
+        }
+        let client = try client(for: fake)
+        let host = try await client.connect(reach: .deviceHost)
+        let presence = try #require(client.presence)
+        #expect(await presence.enrollDeviceHost(profile: "bot-beta", on: host))
+        let sent = hellos.withLock { $0 }
+        #expect(sent.count == 2)
+        #expect(sent[0]["profile"] == nil)
+        #expect(sent[1]["profile"]?.stringValue == "bot-beta")
+        #expect(sent[1]["device_tools"]?.boolValue == true && sent[1]["accepts_offers"]?.boolValue == false)
+        #expect(sent[1]["device_id"] == sent[0]["device_id"])
+        await host.close()
+        fake.stop()
+    }
+
+    @Test func aBotTheGatewayRefusesIsNotEnrolled() async throws {
+        let fake = try await gateway(capabilities: ["reach-v1"]) { params in
+            params?["profile"] == nil
+                ? .result(["recorded": true, "same_host": false])
+                : .failure(RPCError(code: 4001, message: "profile_mismatch", data: ["reason": "profile_mismatch"]))
+        }
+        let client = try client(for: fake)
+        let host = try await client.connect(reach: .deviceHost)
+        let presence = try #require(client.presence)
+        #expect(await presence.enrollDeviceHost(profile: "bot-beta", on: host) == false)
+        await host.close()
+        fake.stop()
+    }
+
     @Test func aGatewayWithoutReachCannotHostDeviceTools() async throws {
         let fake = try await gateway(capabilities: []) { _ in .result(["recorded": true, "same_host": false]) }
         await #expect(throws: PalClientError.deviceToolsUnavailable) { try await client(for: fake).connect(reach: .deviceHost) }

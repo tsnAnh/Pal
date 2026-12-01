@@ -114,11 +114,13 @@ extension ConsentAsk {
 final class DeviceHostPool {
     private let connection: ConnectionModel
     private let consent: DevicePermissionPresenter
+    private var host: DeviceToolHost?
     private var stacks: [String: DeviceToolStack] = [:]
     #if os(macOS)
     private var inputSafety: InputSafety?
     #endif
     let screenIndicator = ScreenCaptureIndicator()
+    private lazy var providers = DeviceProviders.system(screenActivity: { [screenIndicator] active in screenIndicator.report(active) })
 
     init(connection: ConnectionModel, consent: DevicePermissionPresenter) {
         self.connection = connection
@@ -127,14 +129,18 @@ final class DeviceHostPool {
 
     func stack(for profile: String?) async -> DeviceToolStack? {
         let key = profile ?? ""
-        if let existing = stacks[key] { return existing }
+        if let existing = stacks[key] {
+            await existing.host.attach(existing)
+            return existing
+        }
         guard let client = connection.client else { return nil }
+        let host = sharedHost(for: client)
         let stack = DeviceToolStack.make(
-            connect: { try await client.shared(profile: profile, reach: .deviceHost) },
-            providers: .system(screenActivity: { [screenIndicator] active in screenIndicator.report(active) }),
+            host: host,
+            profile: profile,
+            providers: providers,
             permissions: SystemPermissions(),
-            consent: consent,
-            diagnostics: .osLog()
+            consent: consent
         )
         stacks[key] = stack
         #if os(macOS)
@@ -144,7 +150,8 @@ final class DeviceHostPool {
             inputSafety = safety
         }
         #endif
-        await stack.host.start()
+        await host.attach(stack)
+        await host.start()
         return stack
     }
 
@@ -155,9 +162,21 @@ final class DeviceHostPool {
     }
 
     func reset() async {
-        let running = Array(stacks.values)
+        let running = host
+        host = nil
         stacks.removeAll()
-        for stack in running { await stack.host.stop() }
+        await running?.stop()
+    }
+
+    private func sharedHost(for client: PalClient) -> DeviceToolHost {
+        if let host { return host }
+        let created = DeviceToolHost(
+            connect: { try await client.shared(reach: .deviceHost) },
+            enroll: { connection, profile in await client.presence?.enrollDeviceHost(profile: profile, on: connection) ?? false },
+            diagnostics: .osLog()
+        )
+        host = created
+        return created
     }
 }
 
