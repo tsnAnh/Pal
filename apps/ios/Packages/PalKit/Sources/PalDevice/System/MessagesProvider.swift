@@ -3,7 +3,7 @@ import Foundation
 public enum MessagesAccessProbe {
     public static func current() -> MessagesAccess {
         #if os(macOS)
-        SQLiteChatDatabase.access(path: SQLiteChatDatabase.defaultPath)
+        SQLiteChatDatabase(path: SQLiteChatDatabase.defaultPath).access()
         #else
         .unavailable
         #endif
@@ -57,13 +57,10 @@ protocol ChatDatabase: Sendable {
 
 extension ChatDatabase {
     func access() -> MessagesAccess {
-        do {
-            _ = try read { _ in true }
-            return .ready
-        } catch ChatDatabaseError.permissionNeeded {
-            return .permissionNeeded
-        } catch {
-            return .unavailable
+        switch Result(catching: { try read { _ in true } }) {
+        case .success: .ready
+        case .failure(let error):
+            (error as? ChatDatabaseError) == .permissionNeeded ? .permissionNeeded : .unavailable
         }
     }
 }
@@ -139,10 +136,6 @@ struct SQLiteChatDatabase: ChatDatabase {
 
     func read<T>(_ body: (any ChatReading) throws -> T) throws -> T {
         try body(try SQLiteChatSession(path: path))
-    }
-
-    static func access(path: String) -> MessagesAccess {
-        SQLiteChatDatabase(path: path).access()
     }
 
     static func classify(code: Int32, statErrno: Int32?) -> ChatDatabaseError {
