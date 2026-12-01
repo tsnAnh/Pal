@@ -17,7 +17,7 @@ _profile_scoped = _registry.profile_scoped
 _CHAT_CODES = {
     "owner_only": 4403, "provider_unknown": 4404, "no_installation": 4404, "invalid_event": 4101,
     "stale_revision": 4409, "needs_public_url": 4412, "not_implemented": 4501, "provider_failed": 5104,
-    "invalid_input": 4102, "invalid_image": 4413, "not_joined": 4405, "not_found": 4406,
+    "invalid_input": 4102, "invalid_image": 4413, "not_joined": 4405, "not_found": 4406, "apply_failed": 5105,
 }
 _CHAT_MESSAGES = {
     "owner_only": "Only the owner can set up chat apps",
@@ -32,6 +32,7 @@ _CHAT_MESSAGES = {
     "invalid_image": "That picture can't be used. Try a different one",
     "not_joined": "The bot is not in that channel yet",
     "not_found": "That item is no longer there",
+    "apply_failed": "The change could not be applied, so the previous settings are kept. Try again",
 }
 
 

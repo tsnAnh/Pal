@@ -972,18 +972,33 @@ export interface ChatSpaceLeaveResult {
   outcome: SpaceLeaveOutcome
 }
 export type SpaceLeaveOutcome = 'left' | 'not_member'
+/** Discord also fills ``owner_id``, ``role_ids``, ``channel_ids``, ``require_mention``, ``pending`` (newest last, at most 20) and ``adapter`` (the live state of the shared connection); ``members`` are the allowed user ids, the owner first. They are ``None`` for Slack. */
 export interface ChatAudienceResult {
   policy: AudiencePolicyKind
   members: AudienceMember[]
   include_restricted: boolean
   member_turns_per_hour: number
   revision: number
+  owner_id?: string | null
+  role_ids?: string[] | null
+  channel_ids?: string[] | null
+  require_mention?: boolean | null
+  pending?: PendingAccessEntry[] | null
+  adapter?: AdapterStatus | null
 }
 export type AudiencePolicyKind = 'owner_only' | 'workspace' | 'listed'
 export interface AudienceMember {
   id: string
   name?: string
 }
+/** One person who addressed the bot and is not allowed yet: never what they said. */
+export interface PendingAccessEntry {
+  user_id: string
+  display_name: string
+  first_seen_at: number
+  channel_id: string
+}
+/** Discord reads ``policy`` as ``owner_only`` (the owner alone: users, roles and channels cleared) or ``listed`` (``members`` replaces the allowed users, the owner always stays); ``workspace`` is refused. ``role_ids``, ``channel_ids`` (numeric ids, replacing the lists) and ``require_mention`` are Discord only; left out they stay. ``include_restricted`` and ``member_turns_per_hour`` are Slack only. */
 export interface ChatAudienceSetParams {
   profile?: string | null
   provider_id: string
@@ -992,7 +1007,23 @@ export interface ChatAudienceSetParams {
   members?: string[] | null
   include_restricted?: boolean | null
   member_turns_per_hour?: number | null
+  role_ids?: string[] | null
+  channel_ids?: string[] | null
+  require_mention?: boolean | null
   expected_revision: number
+}
+export interface ChatAudienceApproveParams {
+  profile?: string | null
+  provider_id: string
+  workspace?: string
+  user_id: string
+  expected_revision: number
+}
+export interface ChatAudienceDismissParams {
+  profile?: string | null
+  provider_id: string
+  workspace?: string
+  user_id: string
 }
 export interface ChatPeopleListParams {
   profile?: string | null
@@ -8814,9 +8845,13 @@ export interface RpcMethods {
   'capabilities.set_key': { params: CapabilitySetKeyParams; result: CapabilitySetKeyResult }
   /** Which of the five bot capabilities (web, deep search, YouTube, maps, the bot's own browser) are usable for one bot, with the reason and the key name or setting when not. Read-only; never carries a key value. */
   'capabilities.status': { params: ProfileParams; result: CapabilitiesStatusResult }
+  /** Discord: allow one waiting person and drop them from the pending list. not_found when they are not waiting; stale_revision, apply_failed (the old settings are kept) as in chat.audience.set. Owner connections only. */
+  'chat.audience.approve': { params: ChatAudienceApproveParams; result: ChatAudienceResult }
+  /** Discord: drop one waiting person; they are not listed again for 24 hours. not_found when they are not waiting. Owner connections only. */
+  'chat.audience.dismiss': { params: ChatAudienceDismissParams; result: ChatAudienceResult }
   /** Who may talk to the bot besides its owner, with the revision to send back on a change. Owner connections only. */
   'chat.audience.get': { params: ChatInstallParams; result: ChatAudienceResult }
-  /** Change who may talk to the bot. Takes effect on the next message. stale_revision when another device changed it first. Owner connections only. */
+  /** Change who may talk to the bot. Takes effect on the next message. stale_revision when another device changed it first. Discord also answers invalid_input (an id that is not numeric, or policy workspace) and apply_failed (the running adapter could not take the change; the previous settings stay and the revision does not move). Owner connections only. */
   'chat.audience.set': { params: ChatAudienceSetParams; result: ChatAudienceResult }
   /** Channels this bot is bound to and whether it is live in each. */
   'chat.binding.list': { params: ChatInstallParams; result: ChatBindingListResult }
@@ -9556,6 +9591,8 @@ export const RPC_METHODS = [
   'browser.manage',
   'capabilities.set_key',
   'capabilities.status',
+  'chat.audience.approve',
+  'chat.audience.dismiss',
   'chat.audience.get',
   'chat.audience.set',
   'chat.binding.list',
@@ -9955,9 +9992,13 @@ export interface CanonicalRpcMethods {
   'bot_relay.stop': { params: CanonicalBotStopParams; result: CanonicalBotStopResult }
   /** Which of the five bot capabilities (web, deep search, YouTube, maps, the bot's own browser) are usable for one bot, with the reason and the key name or setting when not. Read-only; never carries a key value. */
   'capabilities.status': { params: ProfileParams; result: CapabilitiesStatusResult }
+  /** Discord: allow one waiting person and drop them from the pending list. not_found when they are not waiting; stale_revision, apply_failed (the old settings are kept) as in chat.audience.set. Owner connections only. */
+  'chat.audience.approve': { params: ChatAudienceApproveParams; result: ChatAudienceResult }
+  /** Discord: drop one waiting person; they are not listed again for 24 hours. not_found when they are not waiting. Owner connections only. */
+  'chat.audience.dismiss': { params: ChatAudienceDismissParams; result: ChatAudienceResult }
   /** Who may talk to the bot besides its owner, with the revision to send back on a change. Owner connections only. */
   'chat.audience.get': { params: ChatInstallParams; result: ChatAudienceResult }
-  /** Change who may talk to the bot. Takes effect on the next message. stale_revision when another device changed it first. Owner connections only. */
+  /** Change who may talk to the bot. Takes effect on the next message. stale_revision when another device changed it first. Discord also answers invalid_input (an id that is not numeric, or policy workspace) and apply_failed (the running adapter could not take the change; the previous settings stay and the revision does not move). Owner connections only. */
   'chat.audience.set': { params: ChatAudienceSetParams; result: ChatAudienceResult }
   /** Channels this bot is bound to and whether it is live in each. */
   'chat.binding.list': { params: ChatInstallParams; result: ChatBindingListResult }
@@ -10274,6 +10315,8 @@ export const CANONICAL_RPC_METHODS = [
   'bot_relay.settle',
   'bot_relay.stop',
   'capabilities.status',
+  'chat.audience.approve',
+  'chat.audience.dismiss',
   'chat.audience.get',
   'chat.audience.set',
   'chat.binding.list',

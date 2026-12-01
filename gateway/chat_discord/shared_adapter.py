@@ -8,7 +8,7 @@ from datetime import UTC, datetime
 from hermes_constants import get_default_hermes_root
 from tui_gateway.contracts.chat_provider import AdapterFailure, AdapterState, AdapterStatus
 
-from .default_profile import ALLOWED_USERS_ENV, PLATFORM, ScopeFactory, default_profile_scope
+from .default_profile import GATE_ENV_KEYS, PLATFORM, ScopeFactory, default_profile_scope
 
 BOT_TOKEN_ENV = "DISCORD_BOT_TOKEN"
 CONNECT_WAIT_S = 45.0
@@ -59,7 +59,7 @@ def gateway_reading() -> Reading:
 
 def reload_in_gateway() -> bool:
     from hermes_cli.gateway_multiplex_served import reload_platform_live
-    return reload_platform_live(get_default_hermes_root(), PLATFORM, [BOT_TOKEN_ENV, ALLOWED_USERS_ENV])
+    return reload_platform_live(get_default_hermes_root(), PLATFORM, [BOT_TOKEN_ENV, *GATE_ENV_KEYS])
 
 
 def _written_since(reading: Reading, moment: datetime) -> bool:

@@ -1,0 +1,167 @@
+from __future__ import annotations
+
+import logging
+import re
+import threading
+from dataclasses import dataclass
+
+from gateway.audience import AudiencePolicy, AudiencePolicyKind
+from gateway.chat_audience import (
+    AccessChange, AccessView, ApplyFailed, AudienceSettings, InvalidAccess, NotPending, bump_revision, read_revision,
+)
+from tui_gateway.chat_install import StaleRevision
+from tui_gateway.contracts.chat_provider import AdapterState, AdapterStatus
+
+from .default_profile import ALLOWED_USERS_ENV, CHANNELS_ENV, GATE_ENV_KEYS, MENTION_ENV, ROLES_ENV, ScopeFactory
+from .pending import PendingAccess
+from .shared_adapter import SharedAdapter
+
+logger = logging.getLogger(__name__)
+
+PLATFORM = "discord"
+SNOWFLAKE = re.compile(r"\d{1,20}")
+_YAML_KEYS = {ALLOWED_USERS_ENV: "allow_from", ROLES_ENV: "allowed_roles", CHANNELS_ENV: "allowed_channels"}
+_APPLY_LOCK = threading.Lock()
+
+
+@dataclass(frozen=True)
+class Gate:
+    users: tuple[str, ...]
+    roles: tuple[str, ...]
+    channels: tuple[str, ...]
+    require_mention: bool
+
+    def env(self) -> dict[str, str]:
+        return {ALLOWED_USERS_ENV: ",".join(self.users), ROLES_ENV: ",".join(self.roles),
+                CHANNELS_ENV: ",".join(self.channels), MENTION_ENV: "true" if self.require_mention else "false"}
+
+
+def _split(raw: object) -> tuple[str, ...]:
+    if isinstance(raw, (list, tuple)):
+        parts = [str(part) for part in raw]
+    else:
+        parts = str(raw or "").split(",")
+    return tuple(dict.fromkeys(part.strip() for part in parts if part.strip()))
+
+
+def checked_ids(ids: tuple[str, ...]) -> tuple[str, ...]:
+    if not all(SNOWFLAKE.fullmatch(item) for item in ids):
+        raise InvalidAccess
+    return tuple(dict.fromkeys(ids))
+
+
+class DiscordAccess:
+    """Who may talk to the shared Discord bot: the adapter's own allowlists, read and written where it reads them.
+
+    Users, roles, channels and require-mention live in the default profile's ``.env`` (the adapter's first
+    source) and the audience revision beside them in its config.yaml. A change is written, applied by
+    rebuilding the running adapter, and only counted (revision bump) once the adapter is back online;
+    otherwise the previous values are put back.
+    """
+
+    def __init__(self, scope: ScopeFactory, pending: PendingAccess, adapter: SharedAdapter):
+        self._scope, self.pending, self._adapter = scope, pending, adapter
+
+    def _gate(self) -> Gate:
+        from hermes_cli.config import get_env_value, read_raw_config_readonly
+        discord = read_raw_config_readonly().get("discord")
+        yaml = discord if isinstance(discord, dict) else {}
+
+        def values(env_key: str) -> tuple[str, ...]:
+            return _split(get_env_value(env_key) or yaml.get(_YAML_KEYS[env_key]))
+
+        mention = get_env_value(MENTION_ENV) or yaml.get("require_mention")
+        return Gate(values(ALLOWED_USERS_ENV), values(ROLES_ENV), values(CHANNELS_ENV),
+                    str(True if mention is None else mention).strip().lower() not in {"false", "0", "no", "off"})
+
+    def read(self, owner: str | None) -> AudienceSettings:
+        with self._scope():
+            gate, revision = self._gate(), read_revision(PLATFORM)
+        others = [user for user in gate.users if user != owner]
+        kind = AudiencePolicyKind.LISTED if others or gate.roles or gate.channels else AudiencePolicyKind.OWNER_ONLY
+        base = AudiencePolicy.owner_only()
+        policy = AudiencePolicy(kind, frozenset(gate.users), base.include_restricted, base.member_turns_per_hour)
+        view = AccessView(owner, gate.roles, gate.channels, gate.require_mention, tuple(self.pending.entries()),
+                          self._adapter.status())
+        return AudienceSettings(policy, revision, view)
+
+    def _next(self, owner: str, change: AccessChange) -> Gate:
+        with self._scope():
+            current = self._gate()
+        if change.reset:
+            current = Gate((), (), (), current.require_mention)
+        users = checked_ids(change.user_ids) if change.user_ids is not None else current.users
+        return Gate(
+            tuple(dict.fromkeys([owner, *users])),
+            checked_ids(change.role_ids) if change.role_ids is not None else current.roles,
+            checked_ids(change.channel_ids) if change.channel_ids is not None else current.channels,
+            current.require_mention if change.require_mention is None else change.require_mention)
+
+    def write(self, owner: str, change: AccessChange, expected_revision: int) -> AudienceSettings:
+        wanted = self._next(owner, change)
+        with _APPLY_LOCK:
+            with self._scope():
+                if read_revision(PLATFORM) != expected_revision:
+                    raise StaleRevision(PLATFORM)
+                held, previous = self._raw_env(), self._gate()
+            if wanted != previous:
+                self._apply(wanted, previous, held)
+            try:
+                with self._scope():
+                    bump_revision(PLATFORM, expected_revision)
+            except Exception as exc:
+                if wanted != previous:
+                    self._put_back(held, reloaded=True)
+                if isinstance(exc, StaleRevision):
+                    raise
+                raise ApplyFailed from None
+        return self.read(owner)
+
+    def _apply(self, wanted: Gate, previous: Gate, held: dict[str, str | None]) -> None:
+        reloaded = False
+        before = previous.env()
+        try:
+            with self._scope():
+                self._write_env({key: value for key, value in wanted.env().items() if value != before[key]})
+                if self._gate() != wanted:
+                    raise ApplyFailed
+            reloaded = True
+            if self._adapter.connect(changed=True).state is not AdapterState.online:
+                raise ApplyFailed
+        except Exception as exc:  # health: allow BLE001 -- gateway and adapter errors carry provider text; any failure restores the previous allowlist and is reported as apply_failed, with only the exception type logged
+            logger.warning("discord access change not applied (%s)", type(exc).__name__)
+            self._put_back(held, reloaded)
+            raise ApplyFailed from None
+
+    def _raw_env(self) -> dict[str, str | None]:
+        from hermes_cli.config import get_env_value
+        return {key: get_env_value(key) for key in GATE_ENV_KEYS}
+
+    @staticmethod
+    def _write_env(values: dict[str, str]) -> None:
+        from hermes_cli.config import remove_env_value, save_env_value
+        for key, value in values.items():
+            save_env_value(key, value) if value else remove_env_value(key)
+
+    def _put_back(self, held: dict[str, str | None], reloaded: bool) -> None:
+        with self._scope():
+            self._write_env({key: value or "" for key, value in held.items()})
+        if reloaded:
+            try:
+                self._adapter.connect(changed=True)
+            except Exception as exc:  # health: allow BLE001 -- the failed change is already reported; only the exception type is logged
+                logger.warning("discord access: previous allowlist not re-applied (%s)", type(exc).__name__)
+
+    def approve(self, owner: str, user_id: str, expected_revision: int) -> AudienceSettings:
+        if not any(entry.user_id == user_id for entry in self.pending.entries()):
+            raise NotPending
+        with self._scope():
+            users = self._gate().users
+        self.write(owner, AccessChange(user_ids=(*users, user_id)), expected_revision)
+        self.pending.remove(user_id, quiet=False)
+        return self.read(owner)
+
+    def dismiss(self, owner: str, user_id: str) -> AudienceSettings:
+        if not self.pending.remove(user_id, quiet=True):
+            raise NotPending
+        return self.read(owner)

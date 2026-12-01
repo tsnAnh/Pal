@@ -10,6 +10,10 @@ from hermes_constants import get_default_hermes_root
 logger = logging.getLogger(__name__)
 
 ALLOWED_USERS_ENV = "DISCORD_ALLOWED_USERS"
+ROLES_ENV = "DISCORD_ALLOWED_ROLES"
+CHANNELS_ENV = "DISCORD_ALLOWED_CHANNELS"
+MENTION_ENV = "DISCORD_REQUIRE_MENTION"
+GATE_ENV_KEYS = (ALLOWED_USERS_ENV, ROLES_ENV, CHANNELS_ENV, MENTION_ENV)
 PROFILE_ROUTES_KEY = "profile_routes"
 PLATFORM = "discord"
 ScopeFactory = Callable[[], AbstractContextManager[object]]
@@ -123,11 +127,11 @@ class ProfileRoutes:
 
 class OwnerAllowlist:
     def __init__(self, scope: ScopeFactory = default_profile_scope):
-        self._scope = scope
+        self.scope = scope
 
     def users(self) -> list[str]:
         from hermes_cli.config import get_env_value
-        with self._scope():
+        with self.scope():
             raw = get_env_value(ALLOWED_USERS_ENV) or ""
         return [user for user in (part.strip() for part in raw.split(",")) if user]
 
@@ -136,6 +140,6 @@ class OwnerAllowlist:
         users = self.users()
         if owner in users:
             return False
-        with self._scope():
+        with self.scope():
             save_env_value(ALLOWED_USERS_ENV, ",".join([*users, owner]))
         return True

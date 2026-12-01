@@ -283,6 +283,7 @@ class DeskChoice(WireEnum):
 
 
 MAX_AUDIENCE_MEMBERS = 500
+MAX_ACCESS_IDS = 100
 MAX_TURNS_PER_HOUR = 1000
 
 
@@ -350,11 +351,28 @@ class ChatInstallSetIconParams(ChatInstallParams):
 
 
 class ChatAudienceSetParams(ChatInstallParams):
+    """Discord reads ``policy`` as ``owner_only`` (the owner alone: users, roles and channels cleared) or ``listed``
+    (``members`` replaces the allowed users, the owner always stays); ``workspace`` is refused. ``role_ids``,
+    ``channel_ids`` (numeric ids, replacing the lists) and ``require_mention`` are Discord only; left out they stay.
+    ``include_restricted`` and ``member_turns_per_hour`` are Slack only."""
+
     policy: AudiencePolicyKind
     members: list[str] | None = Field(default=None, max_length=MAX_AUDIENCE_MEMBERS)
     include_restricted: bool | None = None
     member_turns_per_hour: int | None = Field(default=None, ge=1, le=MAX_TURNS_PER_HOUR)
+    role_ids: list[str] | None = Field(default=None, max_length=MAX_ACCESS_IDS)
+    channel_ids: list[str] | None = Field(default=None, max_length=MAX_ACCESS_IDS)
+    require_mention: bool | None = None
     expected_revision: int = Field(ge=0)
+
+
+class ChatAudienceApproveParams(ChatInstallParams):
+    user_id: str = Field(min_length=1, max_length=20)
+    expected_revision: int = Field(ge=0)
+
+
+class ChatAudienceDismissParams(ChatInstallParams):
+    user_id: str = Field(min_length=1, max_length=20)
 
 
 class ChatPeopleListParams(ChatInstallParams):
@@ -385,12 +403,31 @@ class ChatInstallSetIconResult(Result):
     ok: bool
 
 
+class PendingAccessEntry(Result):
+    """One person who addressed the bot and is not allowed yet: never what they said."""
+
+    user_id: str
+    display_name: str
+    first_seen_at: float
+    channel_id: str
+
+
 class ChatAudienceResult(Result):
+    """Discord also fills ``owner_id``, ``role_ids``, ``channel_ids``, ``require_mention``, ``pending`` (newest last, at
+    most 20) and ``adapter`` (the live state of the shared connection); ``members`` are the allowed user ids, the owner
+    first. They are ``None`` for Slack."""
+
     policy: AudiencePolicyKind
     members: list[AudienceMember]
     include_restricted: bool
     member_turns_per_hour: int
     revision: int = Field(ge=0)
+    owner_id: str | None = None
+    role_ids: list[str] | None = None
+    channel_ids: list[str] | None = None
+    require_mention: bool | None = None
+    pending: list[PendingAccessEntry] | None = None
+    adapter: AdapterStatus | None = None
 
 
 class ChatPeopleListResult(Result):
@@ -494,6 +531,14 @@ method("chat.audience.get", params=ChatInstallParams, result=ChatAudienceResult,
        doc="Who may talk to the bot besides its owner, with the revision to send back on a change. Owner connections only.")
 method("chat.audience.set", params=ChatAudienceSetParams, result=ChatAudienceResult,
        doc="Change who may talk to the bot. Takes effect on the next message. stale_revision when another device changed it first. "
+           "Discord also answers invalid_input (an id that is not numeric, or policy workspace) and apply_failed (the running "
+           "adapter could not take the change; the previous settings stay and the revision does not move). "
+           "Owner connections only.")
+method("chat.audience.approve", params=ChatAudienceApproveParams, result=ChatAudienceResult,
+       doc="Discord: allow one waiting person and drop them from the pending list. not_found when they are not waiting; "
+           "stale_revision, apply_failed (the old settings are kept) as in chat.audience.set. Owner connections only.")
+method("chat.audience.dismiss", params=ChatAudienceDismissParams, result=ChatAudienceResult,
+       doc="Discord: drop one waiting person; they are not listed again for 24 hours. not_found when they are not waiting. "
            "Owner connections only.")
 method("chat.people.list", params=ChatPeopleListParams, result=ChatPeopleListResult,
        doc="People in the bot's workspace who can be allowed to talk to it, with an optional name filter and a cursor. "
@@ -517,7 +562,8 @@ WIRE_MODELS: tuple[type[Params | Result | Payload], ...] = (
     ChatProviderParams, ChatInstallParams, ChatInstallAdvanceParams, ChatSpaceJoinParams,
     ChatProviderListResult, ChatInstallStatusResult, ChatSpacesListResult, ChatSpaceJoinResult,
     ChatBindingListResult, ChatInstallChangedPayload, ChatIdentityUpdateResult, IdentityProjection,
-    ChatSpaceLeaveParams, ChatInstallSetIconParams, ChatAudienceSetParams, ChatPeopleListParams, ChatReportSetParams,
+    ChatSpaceLeaveParams, ChatInstallSetIconParams, ChatAudienceSetParams, ChatAudienceApproveParams,
+    ChatAudienceDismissParams, PendingAccessEntry, ChatPeopleListParams, ChatReportSetParams,
     ChatDeskListParams, ChatDeskDecideParams, ChatSpaceLeaveResult, ChatInstallSetIconResult, ChatAudienceResult,
     ChatPeopleListResult, ChatReportResult, ChatDeskListResult, ChatDeskDecideResult, ChatDeskChangedPayload,
     Person, AudienceMember, ReportDestination, DeskPerson, DeskPlace, DeskRecipient, DeskItemWire,

@@ -42,8 +42,10 @@ from .api import (
     BOT_NOT_IN_SERVER, MISSING_ACCESS, MISSING_INTENT, MISSING_PERMISSION, MISSING_PERMISSIONS, NO_TOKEN, DiscordApi,
     DiscordGone, DiscordSetupError,
 )
+from .access import SNOWFLAKE, DiscordAccess
 from .default_profile import OwnerAllowlist, ProfileRoutes, RouteConflict
 from .naming import CATEGORY_NAME, avatar_data_uri, unique_channel_name, webhook_name
+from .pending import PendingAccess
 from .records import DiscordRecords
 from .rest import GUILD_CATEGORY, GUILD_TEXT, DiscordRest, webhook_avatar_url, webhook_url
 from .shared_adapter import SharedAdapter, failed
@@ -51,7 +53,6 @@ from .shared_adapter import SharedAdapter, failed
 logger = logging.getLogger(__name__)
 
 PLATFORM_KEY = "discord"
-SNOWFLAKE = re.compile(r"\d{1,20}")
 MENTION = re.compile(r"<@!?(\d{1,20})>")
 _NO_ACTION = NextAction(kind=NextActionKind.none, action_id="none")
 _NEEDS_ACCESS = NextAction(kind=NextActionKind.button, action_id="grant_channel_access")
@@ -95,6 +96,7 @@ class DiscordProvider(ChatProvider):
     def __init__(self, *, vault: VaultStore | None = None, api: DiscordApi | None = None,
                  records: DiscordRecords | None = None, routes: ProfileRoutes | None = None,
                  allowlist: OwnerAllowlist | None = None, adapter: SharedAdapter | None = None,
+                 pending: PendingAccess | None = None,
                  identity: Callable[[str], BotIdentitySource] = profile_identity,
                  token_source: Callable[[], str | None] = saved_app_token,
                  has_home_channel: Callable[[str], bool] = profile_has_home_channel,
@@ -105,6 +107,7 @@ class DiscordProvider(ChatProvider):
         self.routes = routes or ProfileRoutes()
         self.allowlist = allowlist or OwnerAllowlist()
         self.adapter = adapter or SharedAdapter()
+        self.access = DiscordAccess(self.allowlist.scope, pending or PendingAccess(), self.adapter)
         self._identity, self._token_source, self._clock = identity, token_source, clock
         self._has_home_channel = has_home_channel
 
@@ -152,6 +155,9 @@ class DiscordProvider(ChatProvider):
 
     def adapter_status(self, installation: Installation) -> AdapterStatus:
         return self.adapter.status()
+
+    def audience_access(self) -> DiscordAccess:
+        return self.access
 
     def reconnect_adapter(self, installation: Installation) -> AdapterStatus:
         if not (token := self._token_source()):

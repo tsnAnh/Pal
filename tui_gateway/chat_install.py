@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import abc
 from dataclasses import dataclass
-from typing import Any, Protocol
+from typing import TYPE_CHECKING, Any, Protocol
 
 from tui_gateway.contracts.chat_provider import (
     AdapterStatus,
@@ -38,6 +38,9 @@ class ChatProviderError(Exception):
 
 class ProviderNotImplemented(ChatProviderError):
     pass
+
+if TYPE_CHECKING:
+    from gateway.chat_audience import AccessChange, AudienceSettings
 
 
 class StaleRevision(Exception):
@@ -81,6 +84,16 @@ OWNER_DM_HOME_NAME = "Direct messages"
 OWNER_FIELD_ID = "owner_member_id"
 
 
+class AudienceAccess(Protocol):
+    def read(self, owner: str | None) -> AudienceSettings: ...
+
+    def write(self, owner: str, change: AccessChange, expected_revision: int) -> AudienceSettings: ...
+
+    def approve(self, owner: str, user_id: str, expected_revision: int) -> AudienceSettings: ...
+
+    def dismiss(self, owner: str, user_id: str) -> AudienceSettings: ...
+
+
 class ChatProvider(abc.ABC):
     provider_id: str
     allowed_users_env: str | None = None
@@ -106,6 +119,9 @@ class ChatProvider(abc.ABC):
         return None
 
     def adapter_status(self, installation: Installation) -> AdapterStatus | None:
+        return None
+
+    def audience_access(self) -> AudienceAccess | None:
         return None
 
     def reconnect_adapter(self, installation: Installation) -> AdapterStatus:
