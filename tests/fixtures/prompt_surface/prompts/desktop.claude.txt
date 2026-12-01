@@ -106,7 +106,7 @@ Platform: desktop
 # Hermes runtime environment
 
 Host: <HOST_OS>
-Machine: Linux amd64, CPU Intel(R) Xeon(R) Processor @ 2.30GHz, 4 cores, 16 GB RAM
+Machine: Linux amd64, 4 cores, 16 GB RAM
 User home directory: <HOME>
 Current working directory: <HOME>/plain
 Scratch directory: <HERMES_HOME>/cache/scratch (TMPDIR points here; write temporary files and probes there, never under the system temp dir; entries idle for 24h are pruned)
