@@ -5,7 +5,7 @@ it probed. The probe itself is ``check_compression_model_feasibility`` in ``agen
 from __future__ import annotations
 
 import logging
-from typing import Any
+from typing import Any, Optional
 
 logger = logging.getLogger("agent.conversation_compression")
 
@@ -125,3 +125,22 @@ def lazy_compression_feasibility_check(agent: Any) -> None:
         _drop_stale_ceiling(agent)
     _probe(agent)
     _mark_checked(agent, route)
+
+
+def no_summariser_notice(provider: str, model: Optional[str]) -> str:
+    """The warning for a compression route that resolved to no client: what the user loses and the config
+    line that fixes it. An ``auto`` route with a pinned model no configured provider serves falls back to
+    the main model, so it is not reported as lost summaries."""
+    if provider == "auto" and model:
+        return (
+            f"⚠ No configured provider can serve the compression model '{model}', so long chats are "
+            "summarised by your main model instead. Pick a matching provider in auxiliary.compression, "
+            "or change the model.")
+    if provider and provider != "auto":
+        return (
+            f"⚠ Configured auxiliary compression provider '{provider}' is unavailable, so older messages "
+            "in long chats will be cut without a summary. Sign in to that provider again, or change "
+            "auxiliary.compression in your config.")
+    return (
+        "⚠ No auxiliary LLM provider configured: Hermes has no helper model for summarising long chats, "
+        "so older messages will be cut without a summary. Run `hermes setup` to add one.")

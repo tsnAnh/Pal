@@ -301,6 +301,18 @@ def canonical_registry_rows() -> list[tuple[str, Any]]:
     return [(pid, pconfig) for pid, pconfig in PROVIDER_REGISTRY.items() if pid == pconfig.id]
 
 
+def registry_providers_for_base_url(base_url: str) -> list[str]:
+    from agent.model_metadata import is_local_endpoint
+    from utils import base_url_host_matches, base_url_hostname
+
+    if not base_url_hostname(base_url):
+        return []
+    return [
+        pid for pid, pconfig in canonical_registry_rows()
+        if pconfig.inference_base_url and not is_local_endpoint(pconfig.inference_base_url)
+        and base_url_host_matches(base_url, base_url_hostname(pconfig.inference_base_url))]
+
+
 def registry_lookup(provider_id: str) -> Optional[Any]:
     """``PROVIDER_REGISTRY.get`` that re-syncs plugin profiles on a miss."""
     from hermes_cli.auth import PROVIDER_REGISTRY

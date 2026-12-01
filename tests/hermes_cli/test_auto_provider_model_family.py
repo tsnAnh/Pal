@@ -69,3 +69,17 @@ def test_auto_fails_at_resolution_when_no_credentialed_provider_serves_the_model
     assert excinfo.value.code == "model_provider_mismatch"
     assert "gpt-6.1-sol" in str(excinfo.value)
     assert "anthropic" in str(excinfo.value)
+
+
+@pytest.mark.parametrize(
+    ("base_url", "login"),
+    [
+        pytest.param("https://api.openai.com/v1", "openai-api", id="openai-api-host"),
+        pytest.param("https://chatgpt.com/backend-api/codex", "openai-codex", id="codex-host"),
+    ],
+)
+def test_first_party_base_url_owner_breaks_the_tie(home, monkeypatch, base_url, login):
+    _configure(home, "my-model", base_url)
+    monkeypatch.setenv("DEEPSEEK_API_KEY", "sk-test-key")
+    _login(monkeypatch, login)
+    assert resolve_provider("auto") == login
