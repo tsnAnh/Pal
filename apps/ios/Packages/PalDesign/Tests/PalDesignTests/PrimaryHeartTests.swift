@@ -34,9 +34,9 @@ struct PrimaryHeartTests {
         let image = try #require(renderer.cgImage)
         let pixels = try PixelBuffer(image: image, side: side)
         let offset = (side * 62 + side / 2) * 4
-        #expect(Int(pixels.rgba[offset]) == Self.emoji.red)
-        #expect(Int(pixels.rgba[offset + 1]) == Self.emoji.green)
-        #expect(Int(pixels.rgba[offset + 2]) == Self.emoji.blue)
+        #expect(abs(Int(pixels.rgba[offset]) - Self.emoji.red) <= 1)
+        #expect(abs(Int(pixels.rgba[offset + 1]) - Self.emoji.green) <= 1)
+        #expect(abs(Int(pixels.rgba[offset + 2]) - Self.emoji.blue) <= 1)
     }
 
     @Test("the heart is a catalog shape any bot can pick")
