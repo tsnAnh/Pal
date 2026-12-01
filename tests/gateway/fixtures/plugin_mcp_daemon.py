@@ -10,7 +10,7 @@ import runpy
 from types import SimpleNamespace
 
 from tools import mcp_tool
-from tools.mcp_tool_rpc_gate import RpcGate
+from tools.mcp_tool_rpc_gate import InFlightCalls, RpcGate
 from tools.mcp_tool_loop import _ensure_mcp_loop
 
 
@@ -25,9 +25,9 @@ class _Server:
     def __init__(self):
         self.session = _Session()
         self._rpc_lock = RpcGate()
+        self._inflight_calls = InFlightCalls()
 
 
 _ensure_mcp_loop()
 mcp_tool._servers['probe-mcp'] = _Server()
-mcp_tool._server_trust_levels['probe-mcp'] = 'full'  # registration records one for every server
 runpy.run_module('gateway.run', run_name='__main__')

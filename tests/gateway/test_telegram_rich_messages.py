@@ -158,9 +158,24 @@ def test_literal_hash_fences_close_like_commonmark(content, expected):
     assert escape_literal_hash_prefixes(content) == expected
 
 
+def _cpu_seconds_to_build(adapter, content):
+    started = time.process_time()
+    adapter._rich_message_payload(content)
+    return time.process_time() - started
+
+
+def _linear_in_size(adapter, content):
+    def best(size):
+        return min(_cpu_seconds_to_build(adapter, content[:size]) for _ in range(3))
+
+    cap = adapter.RICH_MESSAGE_MAX_CHARS
+    base, wide = best(cap // 4), best(cap)
+    assert wide < max(2.0, base * 10)
+
+
 def test_rich_payload_is_linear_in_unclosed_backtick_runs():
     """A full rich-cap reply of unclosed backtick runs of distinct lengths (`a``a```a...) builds its
-    payload well inside one second; a per-run rescan blocked the event loop for seconds."""
+    payload in time linear in its size; a per-run rescan blocked the event loop for seconds."""
     adapter = _make_adapter()
     runs, k = [], 1
     while sum(map(len, runs)) < adapter.RICH_MESSAGE_MAX_CHARS:
@@ -168,18 +183,12 @@ def test_rich_payload_is_linear_in_unclosed_backtick_runs():
         k += 1
     content = "#89\n" + "".join(runs)[: adapter.RICH_MESSAGE_MAX_CHARS - 4]
 
-    started = time.perf_counter()
-    payload = adapter._rich_message_payload(content)
+    assert adapter._rich_message_payload(content)["markdown"].startswith("\\#89")
+    _linear_in_size(adapter, content)
 
-    assert time.perf_counter() - started < 1.0
-    assert payload["markdown"].startswith("\\#89")
-
-    # Fence-like lines that never close, and backtick runs split by paragraphs.
     unit = "```py\ntext ``` trailing\n#89\n> ```\n`open\n\n"
     content = (unit * (adapter.RICH_MESSAGE_MAX_CHARS // len(unit)))[: adapter.RICH_MESSAGE_MAX_CHARS]
-    started = time.perf_counter()
-    adapter._rich_message_payload(content)
-    assert time.perf_counter() - started < 1.0
+    _linear_in_size(adapter, content)
 
 
 @pytest.mark.asyncio

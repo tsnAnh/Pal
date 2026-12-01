@@ -75,6 +75,7 @@ def _gateway(root, url, **overrides):
         'agent': {'api_max_retries': 0},
         'auxiliary': {'title_generation': {'enabled': False}},
         'compression': {'enabled': False},
+        'display': {'memory_notifications': 'on'},
         'memory': {'memory_enabled': True, 'user_profile_enabled': False},
         'updates': {'check': False},
         'plugins': {'enabled': ['chaos-fake']},

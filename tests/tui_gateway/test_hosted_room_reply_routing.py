@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import time
 from pathlib import Path
 
 import pytest
@@ -11,6 +10,7 @@ from gateway import hosted_room_discussion as discussion
 from tui_gateway.hosted_room_service import HostedRoomService
 from tests.gateway.fixtures.storage_handles import close_storage_handles, storage_handle
 from tests.tui_gateway.test_hosted_room_service import _FakeRPC, _server
+from tests.waiting import wait_until
 
 MEMBERS = [
     {"member_id": "default", "profile": "default", "handle": "hermes"},
@@ -42,14 +42,14 @@ def service(tmp_path: Path):
 
 
 def _settled(service, expected_members: int) -> None:
-    deadline = time.monotonic() + 5
-    while time.monotonic() < deadline:
+    def closed() -> bool:
         events = service._events("room-1")
-        if sum(e["kind"] == "message.member" for e in events) >= expected_members and not service.status(
-                "room-1")["working"]:
-            return
-        time.sleep(0.02)
-    raise AssertionError("room did not settle")
+        answered = sum(e["kind"] == "message.member" for e in events)
+        users = sum(e["kind"] == "message.user" for e in events)
+        activities = sum(e["kind"] == "room.activity" for e in events)
+        return answered >= expected_members and activities >= users and not service.status("room-1")["working"]
+
+    wait_until(closed, what="room settled")
 
 
 def test_everyone_is_answered_by_each_member_exactly_once(service):
