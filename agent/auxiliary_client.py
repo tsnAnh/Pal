@@ -2108,16 +2108,14 @@ def _read_codex_singleton_token() -> Optional[str]:
         return None
 
 
-def _resolve_api_key_provider() -> tuple[Optional[OpenAI], Optional[str]]:
+def _resolve_api_key_provider(requested_model: Optional[str] = None) -> tuple[Optional[OpenAI], Optional[str]]:
     """Try each API-key provider in PROVIDER_REGISTRY order; (client, model) or (None, None)."""
-    try:
-        from hermes_cli.auth import PROVIDER_REGISTRY, resolve_api_key_provider_credentials
-    except ImportError:
-        logger.debug("Could not import PROVIDER_REGISTRY for API-key fallback")
-        return None, None
+    from hermes_cli.auth import resolve_api_key_provider_credentials
     from hermes_cli.auth_plugin_providers import canonical_registry_rows
+    from hermes_cli.models_detect import ModelFamilyGate
+    serves_model = ModelFamilyGate(requested_model or "")
     for provider_id, pconfig in canonical_registry_rows():
-        if pconfig.auth_type != "api_key":
+        if pconfig.auth_type != "api_key" or not serves_model(provider_id):
             continue
         if _is_provider_unhealthy(provider_id):
             logger.debug("Auxiliary api-key chain: %s is unhealthy, skipping", provider_id)
@@ -3089,14 +3087,14 @@ def _normalize_main_runtime(main_runtime: Optional[dict[str, Any]]) -> dict[str,
     return normalized
 
 
-def _get_provider_chain() -> list[tuple]:
+def _get_provider_chain(requested_model: Optional[str] = None) -> list[tuple]:
     """Ordered provider detection chain, built at call time so ``_try_*`` patches are picked up.
 
     ``openai-codex`` is deliberately absent (shifting allow-list breaks guessed-model fallback).
     """
     return [
         ("openrouter", _try_openrouter), ("nous", _try_nous),
-        ("local/custom", _try_custom_endpoint), ("api-key", _resolve_api_key_provider),
+        ("local/custom", _try_custom_endpoint), ("api-key", lambda: _resolve_api_key_provider(requested_model)),
     ]
 
 
@@ -4432,10 +4430,10 @@ def _discovery_chain_allowed(main_provider: str, task: Optional[str] = None) -> 
     return False
 
 
-def _try_discovery_chain() -> tuple[Optional[OpenAI], Optional[str], str]:
+def _try_discovery_chain(requested_model: Optional[str] = None) -> tuple[Optional[OpenAI], Optional[str], str]:
     """Step 3: hardcoded aggregator/fallback chain, skipping unhealthy providers."""
     tried = []
-    for label, try_fn in _get_provider_chain():
+    for label, try_fn in _get_provider_chain(requested_model):
         candidate_base_url = _custom_health_base_url(label)
         if _is_provider_unhealthy(label, candidate_base_url):
             _log_skip_unhealthy(label, base_url=candidate_base_url)
@@ -4457,7 +4455,7 @@ def _try_discovery_chain() -> tuple[Optional[OpenAI], Optional[str], str]:
 
 
 def _resolve_auto_route(
-    main_runtime: Optional[dict[str, Any]] = None, task: Optional[str] = None
+    main_runtime: Optional[dict[str, Any]] = None, task: Optional[str] = None, requested_model: Optional[str] = None,
 ) -> tuple[Optional[OpenAI], Optional[str], str]:
     """Full auto-detection chain, including the selected provider identity. Priority: (1) main provider +
     main model, regardless of provider type ("auto" means "my main model for side tasks too"; explicit
@@ -4481,7 +4479,7 @@ def _resolve_auto_route(
         return fb_client, fb_model, fb_label
     if not _discovery_chain_allowed(main_provider, task):
         return None, None, ""
-    return _try_discovery_chain()
+    return _try_discovery_chain(requested_model)
 
 
 def _effective_provider_for_client(client: Any, fallback: str) -> str:
@@ -4783,7 +4781,8 @@ def _route_or_warn(req: _ResolveRequest, client: Any, default: Optional[str], un
 
 def _resolve_auto_branch(req: _ResolveRequest) -> _ResolveResult:
     """Auto: try all providers in priority order; tag the client with the effective provider (survives cache reuse)."""
-    client, resolved, effective_provider = _resolve_auto_route(main_runtime=req.main_runtime, task=req.task)
+    client, resolved, effective_provider = _resolve_auto_route(
+        main_runtime=req.main_runtime, task=req.task, requested_model=req.model)
     if client is None:
         return None, None
     model = req.model
@@ -4928,7 +4927,7 @@ def _resolve_custom_branch(req: _ResolveRequest) -> _ResolveResult:
         return _route_client(req, client, final_model)
     # Try custom first, then API-key providers (Codex excluded here:
     # falling through to Codex with no model is a stale-constant trap).
-    for try_fn in (_try_custom_endpoint, _resolve_api_key_provider):
+    for try_fn in (_try_custom_endpoint, lambda: _resolve_api_key_provider(model)):
         client, default = try_fn()
         if client is not None:
             final_model = _normalize_resolved_model(model or default, provider)

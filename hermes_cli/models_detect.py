@@ -120,12 +120,15 @@ class ModelFamilyGate:
         exported keys."""
         from agent.model_metadata import _infer_provider_from_url
         from hermes_cli.auth import PROVIDER_REGISTRY
+        from hermes_cli.auth_plugin_providers import registry_providers_for_base_url
 
         base_url = str(model_cfg.get("base_url") or "").strip() if isinstance(model_cfg, dict) else ""
-        owner = _infer_provider_from_url(base_url) if base_url else None
-        if owner not in PROVIDER_REGISTRY or not self(owner):
+        if not base_url:
             return None
-        return owner if provider_has_credentials(owner) else None
+        owners = dict.fromkeys((_infer_provider_from_url(base_url), *registry_providers_for_base_url(base_url)))
+        return next(
+            (owner for owner in owners
+             if owner in PROVIDER_REGISTRY and provider_has_credentials(owner) and self(owner)), None)
 
     def refusal_message(self) -> str:
         return (
