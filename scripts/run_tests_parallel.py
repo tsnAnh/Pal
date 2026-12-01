@@ -63,6 +63,7 @@ from typing import Callable, Dict, List, Optional, Tuple
 # "skipped on this host" note and the lanes can never disagree.
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 from scripts.ci.list_os_marked_tests import gated_specs, spec_hosts
+from scripts.run_tests_known_failures import FileFailure, judge, load_known_failures, render
 from scripts.run_tests_launch import start_pytest
 
 
@@ -1224,6 +1225,29 @@ def _print_failure_report(
             print(f"  {_format_file(file, repo_root)}  {detail(output, summary)}".rstrip())
 
 
+def _print_time_distribution(
+    file_times: list[tuple[Path, float]], elapsed: float, workers: int, repo_root: Path,
+) -> None:
+    if not file_times:
+        return
+    times = sorted(t for _, t in file_times)
+    total_subproc = sum(times)
+    fast = sum(1 for t in times if t < 1.0)
+    fast_2s = sum(1 for t in times if t < 2.0)
+    p90 = times[int(len(times) * 0.90)]
+    p95 = times[int(len(times) * 0.95)]
+    p99 = times[min(int(len(times) * 0.99), len(times) - 1)]
+    print()
+    print("=== Per-file subprocess time distribution ===")
+    print(f"  Files:   {len(times)}")
+    print(f"  Total subprocess CPU-wall: {total_subproc:.1f}s  (runner wall: {elapsed:.1f}s, parallelism: {workers}x)")
+    print(f"  P50: {times[len(times) // 2]:.2f}s  P90: {p90:.2f}s  P95: {p95:.2f}s  P99: {p99:.2f}s  Max: {times[-1]:.2f}s")
+    print(f"  <1s: {fast} files ({fast/len(times)*100:.0f}%)  <2s: {fast_2s} files ({fast_2s/len(times)*100:.0f}%)")
+    print("  Top 10 slowest:")
+    for f, t in sorted(file_times, key=lambda x: x[1], reverse=True)[:10]:
+        print(f"    {t:>6.2f}s  {_format_file(f, repo_root)}")
+
+
 def _summary_notes(
     failures: list[tuple[Path, str, dict[str, int]]],
     total_files: int,
@@ -1348,6 +1372,15 @@ def main() -> int:
     )
     parser.add_argument("--require-paths", action="store_true", help="Refuse to run with no test path (`just test`).")
     parser.add_argument(
+        "--known-failures",
+        metavar="PATH",
+        help=(
+            "JSON object of test id -> root cause. A failure listed there does not fail the run; "
+            "a failure not listed does, and so does a listed test of a file in this run that now "
+            "passes (delete its entry)."
+        ),
+    )
+    parser.add_argument(
         "--fail-on-skip",
         action="store_true",
         help=(
@@ -1385,7 +1418,7 @@ def main() -> int:
     OUR_FLAGS = {
         "-h", "--help", "-j", "--jobs", "--paths", "--include-integration",
         "--file-timeout", "--file-retries", "--slice", "--generate-slices", "--files",
-        "--files-from", "--fail-on-skip", "--require-paths",
+        "--files-from", "--fail-on-skip", "--require-paths", "--known-failures",
     }
     # pytest short flags that consume the NEXT token as their value.
     PYTEST_VALUE_FLAGS = {"-k", "-m", "-p", "-o", "-c", "-r", "-W"}
@@ -1720,39 +1753,25 @@ def main() -> int:
         _save_durations(clean_times, repo_root)
         print(f"  Durations cached to {_DURATIONS_FILE} ({len(clean_times)} files)")
 
-    # Per-file time distribution (throwaway diagnostic — shows how
-    # subprocess time is distributed so we can see if startup dominates).
-    if file_times:
-        times = sorted([t for _, t in file_times])
-        total_subproc = sum(times)
-        median_t = times[len(times) // 2]
-        p50 = median_t
-        p90 = times[int(len(times) * 0.90)]
-        p95 = times[int(len(times) * 0.95)]
-        p99 = times[min(int(len(times) * 0.99), len(times) - 1)]
-        max_t = times[-1]
-        # How many files finish in <1s? That's roughly "just startup".
-        fast = sum(1 for t in times if t < 1.0)
-        fast_2s = sum(1 for t in times if t < 2.0)
-        print()
-        print("=== Per-file subprocess time distribution ===")
-        print(f"  Files:   {len(times)}")
-        print(f"  Total subprocess CPU-wall: {total_subproc:.1f}s  (runner wall: {elapsed:.1f}s, parallelism: {args.jobs}x)")
-        print(f"  P50: {p50:.2f}s  P90: {p90:.2f}s  P95: {p95:.2f}s  P99: {p99:.2f}s  Max: {max_t:.2f}s")
-        print(f"  <1s: {fast} files ({fast/len(times)*100:.0f}%)  <2s: {fast_2s} files ({fast_2s/len(times)*100:.0f}%)")
-        # Top 10 slowest files — likely the ones dragging the run.
-        slowest = sorted(file_times, key=lambda x: x[1], reverse=True)[:10]
-        print("  Top 10 slowest:")
-        for f, t in slowest:
-            print(f"    {t:>6.2f}s  {_format_file(f, repo_root)}")
+    _print_time_distribution(file_times, elapsed, args.jobs, repo_root)
 
     skips_fail_the_run = bool(args.fail_on_skip) and _report_skips(skipped_files, repo_root)
 
     if failures:
         _print_failure_report(failures, repo_root)
-        return 1
 
-    if no_tests_ran_at_all or skips_fail_the_run:
+    if args.known_failures:
+        known = load_known_failures(repo_root / args.known_failures)
+        verdict = judge(
+            known,
+            [FileFailure(_format_file(f, repo_root), out) for f, out, _s in failures],
+            [_format_file(f, repo_root) for f in files],
+        )
+        print()
+        print(render(verdict, known))
+        return 0 if verdict.ok and not (no_tests_ran_at_all or skips_fail_the_run) else 1
+
+    if failures or no_tests_ran_at_all or skips_fail_the_run:
         return 1
 
     return 0
