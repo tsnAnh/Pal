@@ -68,7 +68,7 @@ async def probe(mode):
                 responses = [await rpc(ws, 'session.control.read', session_id=sid) for _ in range(2)]
                 assert 'result' in responses[0], responses
                 snap = responses[0]['result']['control']
-                assert responses[0] == responses[1]
+                assert responses[0]['result'] == responses[1]['result']
                 assert snap['goal']['title'] == 'OWNER_GOAL' and snap['loop']['prompt'] == 'OWNER_LOOP'
                 assert snap['heartbeat']['prompt'] == 'OWNER_HEARTBEAT' and snap['updated_at'] == 30
                 assert snap['goal']['wait_barrier']['target'] == 99999999
