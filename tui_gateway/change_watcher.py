@@ -64,6 +64,19 @@ def _newest_mtime_ns(paths) -> int | None:
     return max((m for m in map(_watcher_mtime_ns, paths) if m is not None), default=None)
 
 
+_pass_db_mtimes: dict[Path, int | None] | None = None
+
+
+def _db_mtime_ns(db_path: Path) -> int | None:
+    memo = _pass_db_mtimes
+    if memo is not None and db_path in memo:
+        return memo[db_path]
+    mtime = _newest_mtime_ns((db_path, db_path.with_name(f"{db_path.name}-wal")))
+    if memo is not None:
+        memo[db_path] = mtime
+    return mtime
+
+
 def _files_sig(paths) -> tuple:
     """Sorted ``(path, mtime_ns, size)`` per stat-able file in ``paths``.
 
@@ -202,7 +215,7 @@ def _db_content_sig(db_path: Path, cache: dict, read, *, fallback=lambda mtime: 
     process commits. ``read`` returns ``(signature, is_fallback)``. A failed read after a good answer keeps it and
     leaves the cached mtime stale so the next pass re-reads (answer -> fallback -> answer would broadcast twice);
     otherwise the answer is ``fallback(mtime)``."""
-    mtime = _newest_mtime_ns((db_path, db_path.with_name(f"{db_path.name}-wal")))
+    mtime = _db_mtime_ns(db_path)
     cache_key = str(db_path)
     cached = cache.get(cache_key)
     if cached is not None and cached[0] == mtime:
@@ -261,6 +274,29 @@ def _settled_mtime(mtime):
     return mtime
 
 
+_RESOLVE_TTL_S = 30.0
+_resolve_memo: dict[tuple[str, Path], tuple[float, Any]] = {}
+
+
+def _resolved_once(kind: str, path: Path, compute):
+    now, key = time.monotonic(), (kind, path)
+    hit = _resolve_memo.get(key)
+    if hit is not None and now - hit[0] < _RESOLVE_TTL_S:
+        return hit[1]
+    value = compute(path)
+    _resolve_memo[key] = (now, value)
+    return value
+
+
+def _store_location_of(root: Path) -> Path | None:
+    from persistence_assembly import profile_scope, store_location
+    return _resolved_once("store", root, lambda home: store_location(profile_scope(home=home)))
+
+
+def _realpath_of(path) -> Path:
+    return _resolved_once("real", Path(path), lambda target: target.resolve())
+
+
 def _served_sibling_homes() -> tuple[Path, ...]:
     """Every served profile home besides the launch one: legacy per-RPC hosting plus the canonical runner's."""
     from tui_gateway import served_homes  # function-local: bodies are rebound onto server.py's globals
@@ -284,8 +320,7 @@ def _sessions_sig():
     change signal. Hashing only those rows avoids false Desktop refreshes from
     unrelated state.db writes such as gateway heartbeats.
     """
-    from persistence_assembly import profile_scope, store_location
-    locations = (store_location(profile_scope(home=root)) for root in _watched_homes())
+    locations = (_store_location_of(root) for root in _watched_homes())
     return tuple(None if location is None else _session_db_content_sig(location) for location in locations)
 
 
@@ -366,12 +401,12 @@ _bot_threads_sig_cache: dict[str, tuple[object, int | None]] = {}
 
 def _bot_thread_revision(db_path: Path) -> int | None:
     from tools.bot_thread_ledger import revision_readonly  # function-local: bodies are rebound onto server.py's globals
-    mtime = _newest_mtime_ns((db_path, db_path.with_name(f"{db_path.name}-wal")))
+    mtime = _db_mtime_ns(db_path)
     cached = _bot_threads_sig_cache.get(str(db_path))
     if cached is not None and cached[0] == mtime:
         return cached[1]
     revision = revision_readonly(db_path)
-    if revision is None and cached is not None:
+    if revision is None and cached is not None and cached[1] is not None:
         return cached[1]
     _bot_threads_sig_cache[str(db_path)] = (_settled_mtime(mtime), revision)
     return revision
@@ -407,15 +442,14 @@ def _groups_sig() -> dict:
     from functools import partial
 
     from gateway.hosted_rooms import default_db_path
-    from persistence_assembly import profile_scope, store_location
     from tui_gateway.hosted_room_service import live_room_services
     services = live_room_services()
     # Each file with how it is read: a served home's own store, the install's shared room store through the
     # active home, and each room service's store through its own handle; a store with no file is skipped.
-    stores = {Path(path).resolve(): reader for path, reader in (
+    stores = {_realpath_of(path): reader for path, reader in (
         *((location, (location, "profile"))
-          for location in (store_location(profile_scope(home=root)) for root in _watched_homes())),
-        (default_db_path(), (store_location(profile_scope()), "shared")),
+          for location in (_store_location_of(root) for root in _watched_homes())),
+        (default_db_path(), (_store_location_of(get_hermes_home()), "shared")),
         *((service.db_path, (service.store, service.placement)) for service in services)) if reader[0] is not None}
     rooms: dict[str, list] = {}
     for store, (target, placement) in stores.items():
@@ -452,7 +486,7 @@ def _wake_room_drivers() -> None:
     _groups_woken_heads.update(heads)
     for service in live_room_services():
         with contextlib.suppress(Exception):  # health: allow BLE001 -- a stopped service must not stop the watcher
-            if str(Path(service.db_path).resolve()) in moved:
+            if str(_realpath_of(service.db_path)) in moved:
                 service.wakeup()
 
 
@@ -514,11 +548,13 @@ _change_checked_at: dict[str, float] = {}
 _change_broadcast_at: dict[str, float] = {}
 
 
-def _broadcast_watched_changes(now: float | None = None) -> None:
+def _broadcast_watched_changes(now: float | None = None, events: tuple[str, ...] | None = None) -> None:
     """One pass: recompute due signatures, broadcast events whose signature moved.
     First sighting seeds silently so a gateway boot never fires a refresh storm."""
     now = time.monotonic() if now is None else now
     for event, (interval, sig_fn, payload_fn, *diff_fn) in _CHANGE_WATCHES.items():
+        if events is not None and event not in events:
+            continue
         if now - _change_checked_at.get(event, -interval) < interval:
             continue
         _change_checked_at[event] = now
@@ -586,6 +622,36 @@ def _broadcast_desk_changes() -> None:
                                  profile_name_for_home(home) or "default")
 
 
+def _change_listeners_present() -> bool:
+    with _live_transports_lock:
+        return bool(_live_transports) or _stdio_is_rpc_channel
+
+
+_ROOM_WAKE_EVENTS = ("groups.changed",)
+
+
+def _run_watch_pass() -> None:
+    global _pass_db_mtimes
+    _pass_db_mtimes = {}
+    try:
+        if _change_listeners_present() or not _change_sigs:
+            _broadcast_skin_if_changed()
+            _broadcast_watched_changes()
+        else:
+            from tui_gateway.hosted_room_service import live_room_services  # function-local: bodies are rebound onto server.py's globals
+            if live_room_services():
+                _broadcast_watched_changes(events=_ROOM_WAKE_EVENTS)
+    finally:
+        _pass_db_mtimes = None
+    with contextlib.suppress(Exception):
+        _broadcast_chat_install_changes()
+    with contextlib.suppress(Exception):
+        _broadcast_desk_changes()
+    # A failed wake must never end this thread: every push (skin, sessions, groups...) runs on it.
+    with contextlib.suppress(Exception):  # health: allow BLE001 -- the driver's own idle poll still runs
+        _wake_room_drivers()
+
+
 _skin_watcher_started = False
 
 
@@ -601,15 +667,7 @@ def _ensure_skin_watcher() -> None:
     def _loop() -> None:
         while True:
             time.sleep(0.5)
-            _broadcast_skin_if_changed()
-            _broadcast_watched_changes()
-            with contextlib.suppress(Exception):
-                _broadcast_chat_install_changes()
-            with contextlib.suppress(Exception):
-                _broadcast_desk_changes()
-            # A failed wake must never end this thread: every push (skin, sessions, groups...) runs on it.
-            with contextlib.suppress(Exception):  # health: allow BLE001 -- the driver's own idle poll still runs
-                _wake_room_drivers()
+            _run_watch_pass()
     threading.Thread(target=_loop, name="hermes-change-watcher", daemon=True).start()
 
 
