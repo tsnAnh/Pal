@@ -27,6 +27,7 @@ BOT_REPLY_RULE = (
     "your owner at the start of this turn stays in the owner's language; nothing else does. A message you "
     "compose for another bot follows the same rule."
 )
+BOT_REPLY_RULE_SUFFIX = "\n\n" + BOT_REPLY_RULE
 
 
 @dataclass(frozen=True, slots=True)
@@ -100,7 +101,8 @@ def restamp_sender(message: str, handle_form: str) -> Optional[str]:
 def split_sender_stamp(text: object) -> Optional[SenderStamp]:
     raw = str(text or "")
     if (match := _STAMP_RE.match(raw)) is not None:
-        return SenderStamp(match["name"], match["handle"], match["conn"], match["body"], "stamp")
+        return SenderStamp(match["name"], match["handle"], match["conn"],
+                           match["body"].removesuffix(BOT_REPLY_RULE_SUFFIX), "stamp")
     if (match := _LEGACY_RE.match(raw)) is not None:
         return SenderStamp(match["name"], match["name"], None, match["body"], "legacy")
     return None
