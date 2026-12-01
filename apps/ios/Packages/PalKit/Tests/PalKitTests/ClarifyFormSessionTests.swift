@@ -54,7 +54,7 @@ struct ClarifyFormSessionTests {
         let gateway = try await FakeGateway.start(script.handle)
         let hub = SessionHub(profile: "bot", connector: ScriptedConnector(url: gateway.url))
         let session = await hub.acquire()
-        _ = await session.awaitState { if case .live = $0.phase { true } else { false } }
+        try await session.start()
         return Rig(script: script, gateway: gateway, hub: hub, session: session)
     }
 
