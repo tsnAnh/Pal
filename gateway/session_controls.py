@@ -51,6 +51,12 @@ def _profile_label(profile_id) -> str:
     return profile_name_for_home(text) or 'default'
 
 
+_EXPECTED_REFUSALS = frozenset({
+    ('request_id', 'admission_conflict'),
+    ('gateway_id', 'gateway_mismatch'),
+})
+
+
 def _log_refusal(profile, method, exc: AuthorityRefusal) -> None:
     """One line per refusal, at the level its audience deserves.
 
@@ -69,7 +75,7 @@ def _log_refusal(profile, method, exc: AuthorityRefusal) -> None:
     field = getattr(exc, 'field', None)
     if exc.reason == 'session_busy' or not (field or getattr(exc, 'detail', None)):
         logger.debug(line, *args)
-    elif field == 'request_id' and exc.reason == 'admission_conflict':
+    elif (field, exc.reason) in _EXPECTED_REFUSALS:
         logger.info(line, *args)
     else:
         logger.warning(line, *args)
