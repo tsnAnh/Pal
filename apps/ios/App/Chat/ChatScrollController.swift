@@ -56,6 +56,11 @@ final class ChatScrollController {
 
     var isPinnedToBottom: Bool { machine.state == .pinnedToBottom }
 
+    private var isProgrammatic: Bool {
+        if case .programmatic = machine.state { return true }
+        return false
+    }
+
     private var isRecording: Bool { ChatScrollTrace.isOn || sampleSink != nil }
 
     func observe(_ geometry: ScrollGeometry) {
@@ -119,7 +124,7 @@ final class ChatScrollController {
             send(.userScrollBegan)
         } else {
             send(.userScrollEnded)
-            releaseHeldRow()
+            if !isProgrammatic { releaseHeldRow() }
         }
     }
 
