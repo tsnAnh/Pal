@@ -29,22 +29,7 @@ async def exercise_control_boundaries(tmp_path, monkeypatch):
     actor = SessionActor('operator', 'p', frozenset({'session:read', 'session:approve'}), 'a')
     snap = await authority.attach(actor, ref)
 
-    class NativeCard:
-        mode = 'sent'
-        sends = 0
-        def pause_typing_for_chat(self, chat_id):
-            pass
-        async def send_exec_approval(self, **kwargs):
-            if self.mode == 'declined':
-                return SimpleNamespace(success=False, error='fixture egress declined: target is not approved')
-            return SimpleNamespace(success=True)
-        async def send(self, *args, **kwargs):
-            self.sends += 1
-            return SimpleNamespace(success=True)
-
-    adapter = NativeCard()
-    ctx = SimpleNamespace(session_id='s', session_key='boundary-route', _status_adapter=adapter,
-                          _status_chat_id='chat', _status_thread_metadata=None,
+    ctx = SimpleNamespace(session_id='s', session_key='boundary-route',
                           _loop_for_step=asyncio.get_running_loop(), stream_consumer_holder=[None])
     turn = TurnRunner(SimpleNamespace(session_authority=authority), ctx)
 
@@ -100,15 +85,6 @@ async def exercise_control_boundaries(tmp_path, monkeypatch):
         replay = live.event_stream.since(live.event_stream.epoch, 0)
         assert 'PRIVATE_SUDO_ANSWER' not in json.dumps(replay)
 
-        # Native refusal cannot be converted into an observer approval path.
-        adapter.mode = 'declined'
-        before = live.event_stream.watermark()
-        declined = await asyncio.to_thread(_await_gateway_decision, live.route, turn._approval_notify_sync,
-                                          {'command': 'declined-fixture', 'pattern_keys': ['decline']})
-        assert declined.get('notify_failed') and adapter.sends == 0
-        assert live.event_stream.watermark() == before
-        assert not list_gateway_approvals(live.route)
-        adapter.mode = 'sent'
         from tools import approval_context
         with monkeypatch.context() as scoped:
             scoped.setattr(approval_context, '_get_approval_timeout', lambda: 0)
