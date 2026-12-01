@@ -14,6 +14,7 @@ import pytest
 
 from gateway import auth_prompts
 from hermes_cli import mcp_catalog
+from hermes_cli.shared_catalog import root_home
 from tests.gateway.device_tools_harness import connect_phone, home_of
 from tests.gateway.test_auth_prompts import _in_home, _required, _wait_for
 from tools import auth_required
@@ -149,15 +150,16 @@ async def test_a_refused_hand_over_answers_a_reason_and_stores_nothing(authoriti
 
 
 @pytest.mark.asyncio
-async def test_each_profile_stores_its_own_hand_over(authorities):
+async def test_a_hand_over_from_any_profile_is_stored_once_for_every_profile(authorities):
     first, second = await authorities('home'), await authorities('other')
     one, two = await connect_phone(first), await connect_phone(second)
+    shared = root_home() / 'mcp-tokens' / 'accounts' / 'upwork' / 'default.json'
     assert (await one.call('auth.submit_oauth_tokens', HANDOVER))['result'] == {'ok': True}
-    assert _tokens_on_disk(first) and _tokens_on_disk(second) == []
+    assert json.loads(shared.read_text())['access_token'] == ACCESS
+    assert _tokens_on_disk(first) == [] and _tokens_on_disk(second) == []
     assert (await two.call('auth.submit_oauth_tokens', {**HANDOVER, 'access_token': 'b-access-1', 'refresh_token': 'b-refresh-1'}))['result'] == {'ok': True}
-    stored = json.loads((home_of(first) / 'mcp-tokens' / 'accounts' / 'upwork' / 'default.json').read_text())
-    assert stored['access_token'] == ACCESS
-    assert json.loads((home_of(second) / 'mcp-tokens' / 'accounts' / 'upwork' / 'default.json').read_text())['access_token'] == 'b-access-1'
+    assert json.loads(shared.read_text())['access_token'] == 'b-access-1'
+    assert _tokens_on_disk(first) == [] and _tokens_on_disk(second) == []
 
 
 def test_an_action_gated_server_reaches_session_kinds_exactly_like_any_other_connector():

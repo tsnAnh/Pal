@@ -7,6 +7,7 @@ import pytest
 
 from gateway import auth_flows, auth_prompts
 from hermes_cli.config import get_env_value
+from hermes_cli.shared_catalog import root_home
 from tests.gateway.device_tools_harness import connect_phone, home_of
 from tests.gateway.test_auth_prompts import _in_home, _required, _wait_for
 from tests.gateway.test_mcp_owner_signin import HANDOVER
@@ -27,12 +28,12 @@ def clean_registry():
 
 
 def _accounts(authority):
-    config = yaml.safe_load((home_of(authority) / 'config.yaml').read_text())
+    config = yaml.safe_load((root_home() / 'config.yaml').read_text())
     return list(config['mcp_servers']['upwork']['accounts'])
 
 
 def _files(authority, account):
-    folder = home_of(authority) / 'mcp-tokens' / 'accounts' / 'upwork'
+    folder = root_home() / 'mcp-tokens' / 'accounts' / 'upwork'
     return sorted(p.name for p in folder.glob(f'{account}.*')) if folder.exists() else []
 
 
@@ -61,9 +62,9 @@ async def test_a_hand_over_for_one_account_lands_under_it_and_ends_only_its_own_
     assert json.loads(await work_wait) == {'ok': True} and not default_wait.done()
     assert _accounts(authority) == ['default', 'work']
     assert _files(authority, 'work') == ['work.client.json', 'work.json', 'work.meta.json']
-    stored = json.loads((home_of(authority) / 'mcp-tokens' / 'accounts' / 'upwork' / 'work.json').read_text())
+    stored = json.loads((root_home() / 'mcp-tokens' / 'accounts' / 'upwork' / 'work.json').read_text())
     assert stored['access_token'] == 'at-work-2'
-    default_stored = json.loads((home_of(authority) / 'mcp-tokens' / 'accounts' / 'upwork' / 'default.json').read_text())
+    default_stored = json.loads((root_home() / 'mcp-tokens' / 'accounts' / 'upwork' / 'default.json').read_text())
     assert default_stored['access_token'] == HANDOVER['access_token']
     await phone.call('auth.decline', {'request_id': next(
         e['request_id'] for e in _required(phone) if e['service'] == 'mcp:upwork:default')})
@@ -91,12 +92,12 @@ async def test_a_hand_over_that_names_no_account_is_refused_while_several_exist_
     phone = await connect_phone(authority)
     for alias in ('default', 'work'):
         await phone.call('auth.submit_oauth_tokens', {**HANDOVER, 'service': f'mcp:upwork:{alias}'})
-    before = (home_of(authority) / 'mcp-tokens' / 'accounts' / 'upwork' / 'work.json').read_bytes()
+    before = (root_home() / 'mcp-tokens' / 'accounts' / 'upwork' / 'work.json').read_bytes()
 
     reply = await phone.call('auth.submit_oauth_tokens', {**HANDOVER, 'access_token': 'at-nobody'})
 
     assert reply['result'] == {'ok': False, 'reason': 'account_required'}
-    assert (home_of(authority) / 'mcp-tokens' / 'accounts' / 'upwork' / 'work.json').read_bytes() == before
+    assert (root_home() / 'mcp-tokens' / 'accounts' / 'upwork' / 'work.json').read_bytes() == before
     assert _accounts(authority) == ['default', 'work']
 
 
@@ -109,7 +110,7 @@ async def test_a_service_with_an_invalid_account_name_is_refused_before_anything
     reply = await phone.call('auth.submit_oauth_tokens', {**HANDOVER, 'service': service})
 
     assert 'error' in reply and 'result' not in reply
-    assert not (home_of(authority) / 'mcp-tokens').exists() or _files(authority, 'work') == []
+    assert not (root_home() / 'mcp-tokens').exists() or _files(authority, 'work') == []
 
 
 @pytest.mark.asyncio

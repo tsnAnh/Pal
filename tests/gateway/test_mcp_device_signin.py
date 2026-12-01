@@ -23,6 +23,7 @@ from starlette.routing import Route
 
 from gateway import auth_prompts
 from hermes_cli import mcp_catalog
+from hermes_cli.shared_catalog import root_home
 from tests.gateway.device_tools_harness import connect_phone, home_of
 from tests.gateway.test_auth_prompts import _in_home, _required, _wait_for
 from tests.waiting import wait_until
@@ -63,7 +64,7 @@ def call_rpc(home, method, params=None):
 
 
 def token_dir(authority, slug):
-    return home_of(authority) / 'mcp-tokens' / 'accounts' / slug
+    return root_home() / 'mcp-tokens' / 'accounts' / slug
 
 
 def expire_access_token(home, connection):
