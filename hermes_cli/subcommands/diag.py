@@ -103,6 +103,28 @@ def cmd_send_stats(args: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_push(args: argparse.Namespace) -> int:
+    from hermes_cli.push_routes import held_routes
+    try:
+        routes = held_routes()
+    except sqlite3.Error as exc:
+        print(f"could not read the push registry ({type(exc).__name__}: {exc})", file=sys.stderr)
+        return 1
+    if args.json:
+        print(json.dumps([route.as_dict() for route in routes or []], indent=2))
+    elif routes is None:
+        print("APNs push is not configured on this host.")
+    elif not routes:
+        print("No held push route: APNs has rejected no configuration.")
+    else:
+        for route in routes:
+            print(f"HELD  {route.environment}  topic {route.topic}  {route.reason}  "
+                  f"rejected {route.rejections}x since {route.since}")
+            print(f"  {route.problem}")
+            print(f"  Fix: {route.fix}")
+    return 0
+
+
 def build_diag_parser(subparsers) -> None:
     parser = subparsers.add_parser(
         "diag", help="Read the gateway's local fault ledger (read-only).",
@@ -124,3 +146,9 @@ def build_diag_parser(subparsers) -> None:
     send_stats.add_argument("--hours", type=int, default=24, help="Look back N hours (1..168, default 24).")
     send_stats.add_argument("--json", action="store_true", help="Print the counters as JSON.")
     send_stats.set_defaults(func=cmd_send_stats)
+    push = sub.add_parser(
+        "push", help="Show APNs push routes held after Apple rejected the configuration (read-only).",
+        description="Show each held push route: environment, topic, Apple's reason, since when, how many "
+        "rejections, and how to fix it. Local registry only; no network, no token.")
+    push.add_argument("--json", action="store_true", help="Print the held routes as a JSON array.")
+    push.set_defaults(func=cmd_push)

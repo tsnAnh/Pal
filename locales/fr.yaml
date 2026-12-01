@@ -797,6 +797,8 @@ gateway:
     provider_kept_failing: "⚠️ Le service de modèle IA a échoué à répétition. Utilisez /retry pour réessayer, ou /model pour changer de modèle. Les détails sont dans le journal du gateway (`hermes logs`)."
     session_storage_unavailable_disk: "⚠️ Le stockage des sessions était temporairement indisponible ; ce tour a donc été arrêté pour protéger l'historique de votre conversation. Vérifiez l'espace disque disponible, puis renvoyez votre message."
     session_storage_unavailable: "⚠️ Le stockage des sessions était temporairement indisponible ; ce tour a donc été arrêté pour protéger l'historique de votre conversation. Votre message devrait déjà être enregistré — renvoyez-le dans un instant."
+    member_failed: "Je ne peux pas répondre pour le moment."
+    pal_model_login: "Je ne parviens pas à joindre mon modèle pour le moment. Reconnectez-vous au modèle dans Pal."
     generic_failed: "⚠️ Une erreur s'est produite et je n'ai pas pu terminer cette réponse. Utilisez /retry pour réessayer, ou /new pour démarrer une nouvelle conversation. Les détails techniques sont dans le journal du gateway (`hermes logs`)."
     interrupted_before_start: "⚠️ Votre message a été interrompu avant le début du traitement (probablement par un /stop récent). Veuillez le renvoyer."
     processing_incomplete: "traitement incomplet"
@@ -1025,6 +1027,7 @@ gateway:
     handoff_thread_title: "Hermes — {title}"
     restarted: "♻ Gateway redémarré avec succès. Votre session continue."
     online: "♻️ Gateway en ligne — Hermes est de retour et prêt."
+    online_named: "♻️ {name} est de nouveau en ligne et prêt."
     db_corrupt: |-
       ⚠️ Corruption détectée dans la base de données des sessions. Les messages risquent de ne pas être persistés. Options de récupération :
       1. Exécutez `hermes {profile_arg}doctor --fix`
@@ -1042,6 +1045,12 @@ gateway:
     recovered: "✅ Le stockage cron {store} est de nouveau accessible en écriture ; {skipped} exécution(s) ignorée(s), chaque tâche est rattrapée une fois."
   push_health:
     config_error: "⚠️ {problem} {fix}"
+    problem_environment_key: "La clé APNs est réservée à {other} ; les appareils {environment} ne peuvent pas recevoir de notifications push."
+    problem_topic: "La clé APNs n'est peut-être pas autorisée à envoyer vers le topic {topic} ; les appareils {environment} ne peuvent pas recevoir de notifications push."
+    problem_credentials: "APNs a rejeté la clé ({reason}) ; aucun appareil ne peut recevoir de notifications push."
+    fix_environment_key: "Créez dans le portail Apple Developer une clé APNs avec accès Sandbox et Production, faites pointer APNS_AUTH_KEY_PATH vers elle et définissez push.apns.key_id en conséquence."
+    fix_topic: "Modifiez la clé dans le portail Apple Developer pour inclure ce topic, ou définissez push.apns.topic dans config.yaml sur un topic autorisé par la clé."
+    fix_credentials: "Vérifiez que push.apns.key_id et push.apns.team_id dans config.yaml correspondent à la clé .p8 désignée par APNS_AUTH_KEY_PATH et que la clé est toujours active."
   whoami:
     scope_dm: "MP"
     scope_group: "groupe/canal"
