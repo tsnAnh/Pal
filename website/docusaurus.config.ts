@@ -80,10 +80,6 @@ const config: Config = {
             to: '/user-guide/skills/optional/software-development/software-development-hermes-agent-skill-authoring',
           },
           {
-            from: '/user-guide/skills/bundled/software-development/software-development-inspecting-hermes-desktop-dom',
-            to: '/user-guide/skills/optional/software-development/software-development-inspecting-hermes-desktop-dom',
-          },
-          {
             from: '/user-guide/skills/bundled/software-development/software-development-node-inspect-debugger',
             to: '/user-guide/skills/optional/software-development/software-development-node-inspect-debugger',
           },

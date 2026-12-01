@@ -355,6 +355,7 @@ bot_desktop:
   auto_start: true          # start on the first computer_use call or headed browser use (false = by hand only)
   min_free_memory_mb: 1536  # refuse to start below this much free memory (0 = never check)
   idle_stop_minutes: 30     # stop a screen nobody used for this long (0 = keep it up)
+  max_screens: 4            # most screens running at once on this host; a start past it is refused
   placement: auto           # auto | terminal | gateway — see "Where the screen runs"
 ```
 
