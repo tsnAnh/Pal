@@ -1,4 +1,5 @@
 import asyncio
+import contextvars
 import time
 from dataclasses import dataclass
 from functools import partial
@@ -94,7 +95,8 @@ async def absorb_owner_input(authority, ref, admission_id, payload) -> Optional[
     started = time.monotonic()
     status, why = await _absorb_owner_input(authority, ref, admission_id, payload)
     asyncio.get_running_loop().run_in_executor(
-        None, send_stats.admitted, admission_id, status, why, (time.monotonic() - started) * 1000)
+        None, contextvars.copy_context().run, send_stats.admitted, admission_id, status, why,
+        (time.monotonic() - started) * 1000)
     return status
 
 
