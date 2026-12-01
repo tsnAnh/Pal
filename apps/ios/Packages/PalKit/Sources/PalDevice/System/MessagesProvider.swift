@@ -55,6 +55,19 @@ protocol ChatDatabase: Sendable {
     func read<T>(_ body: (any ChatReading) throws -> T) throws -> T
 }
 
+extension ChatDatabase {
+    func access() -> MessagesAccess {
+        do {
+            _ = try read { _ in true }
+            return .ready
+        } catch ChatDatabaseError.permissionNeeded {
+            return .permissionNeeded
+        } catch {
+            return .unavailable
+        }
+    }
+}
+
 protocol MessageNameResolving: Sendable {
     func names(for handles: [String]) -> [String: String]
 }
@@ -129,14 +142,7 @@ struct SQLiteChatDatabase: ChatDatabase {
     }
 
     static func access(path: String) -> MessagesAccess {
-        do {
-            _ = try SQLiteChatDatabase(path: path).read { _ in true }
-            return .ready
-        } catch ChatDatabaseError.permissionNeeded {
-            return .permissionNeeded
-        } catch {
-            return .unavailable
-        }
+        SQLiteChatDatabase(path: path).access()
     }
 
     static func classify(code: Int32, statErrno: Int32?) -> ChatDatabaseError {
@@ -421,7 +427,8 @@ public struct MessagesProvider: MessagesProviding {
     }
 
     public func access() async -> MessagesAccess {
-        (try? await blocking { SQLiteChatDatabase.access(path: SQLiteChatDatabase.defaultPath) }) ?? .unavailable
+        let database = database
+        return (try? await blocking { database.access() }) ?? .unavailable
     }
 
     public func recent(limit: Int, messagesPerChat: Int) async throws -> MessagesRecentRecord {
