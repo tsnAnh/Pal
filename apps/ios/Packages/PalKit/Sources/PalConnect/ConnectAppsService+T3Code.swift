@@ -51,15 +51,21 @@ extension ConnectAppsService {
         case .faulted, .failed:
             return error
         case .signInFailed(let reason):
-            if reason == McpSignInFailure.redirectRefused.reason {
-                return T3CodeFailure(status: SetupStatus(code: "invalid_redirect_uri", method: method, subject: T3CodeConnector.name))
-            }
-            var status = SetupStatus(code: SetupStatusClass.needsReauth.rawValue, method: method, subject: T3CodeConnector.name)
-            status.title = String(localized: "Sign-in did not finish")
-            status.reason = reason
-            return T3CodeFailure(status: status)
-        case .unavailable, .credentialsRequired, .oauthClient, .signInRefused, .adminApprovalPending, .accountName:
+            return t3SignInStatus(reason: reason, redirectRefused: reason == McpSignInFailure.redirectRefused.reason, method: method)
+        case .signInRefused(let failure, _):
+            return t3SignInStatus(reason: failure.reason, redirectRefused: failure == .redirectRefused, method: method)
+        case .unavailable, .credentialsRequired, .oauthClient, .adminApprovalPending, .accountName:
             return T3CodeFailure(status: SetupStatus(code: SetupStatusClass.internalFault.rawValue, method: method, subject: T3CodeConnector.name))
         }
+    }
+
+    private static func t3SignInStatus(reason: String, redirectRefused: Bool, method: String) -> T3CodeFailure {
+        if redirectRefused {
+            return T3CodeFailure(status: SetupStatus(code: "invalid_redirect_uri", method: method, subject: T3CodeConnector.name))
+        }
+        var status = SetupStatus(code: SetupStatusClass.needsReauth.rawValue, method: method, subject: T3CodeConnector.name)
+        status.title = String(localized: "Sign-in did not finish")
+        status.reason = reason
+        return T3CodeFailure(status: status)
     }
 }
