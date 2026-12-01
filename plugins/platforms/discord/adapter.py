@@ -3868,7 +3868,7 @@ class DiscordAdapter(DiscordLiveGatesMixin, DiscordAuthorizationMixin, DiscordMe
                 self._on_voice_disconnect(str(text_ch_id))
             except Exception:
                 pass
-        if text_ch_id and self._client:
+        if text_ch_id and self._client and self.status_notices_enabled():
             ch = self._client.get_channel(text_ch_id)
             if ch:
                 try:

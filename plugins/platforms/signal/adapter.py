@@ -866,6 +866,8 @@ class SignalAdapter(BasePlatformAdapter):
 
     async def _notify_batch_pacing(self, chat_id: str, next_batch_idx: int, total_batches: int, wait_s: float) -> None:
         """Tell the user about an inter-batch pacing wait over the notice threshold (best-effort)."""
+        if not self.status_notices_enabled():
+            return
         try:
             await self.emit_warning(chat_id, t(
                 "platform.signal.batch_pacing_notice",

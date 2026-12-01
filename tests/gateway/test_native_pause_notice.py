@@ -55,6 +55,7 @@ async def test_paused_fifo_releases_the_messaging_waiter_with_one_notice_per_epi
         # not tell the user to /reset (that would discard the very message that is about to run).
         from gateway.session_ingress import pause_notice
         authority.sessions['s'].pause_notified = False
+        monkeypatch.setenv('HERMES_GATEWAY_BUSY_ACK_ENABLED', 'true')
         draining = pause_notice(authority, ref, 'runtime_draining')
         assert 'restarting' in draining and '/reset' not in draining, draining
         authority.sessions['s'].pause_notified = False

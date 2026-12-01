@@ -14,6 +14,8 @@ import contextlib
 import logging
 from pathlib import Path
 
+from gateway.display_config import status_notices_enabled
+
 logger = logging.getLogger(__name__)
 
 
@@ -52,11 +54,10 @@ def maybe_post_auto_prune_prompt(runner, loop) -> None:
     from hermes_cli import prune_advisor
     from hermes_constants import get_routing_process_hermes_home
 
-    reachable = {profile for profile, *_rest in runner._served_home_channel_transports()}
     homes: dict = {None: get_routing_process_hermes_home()}
     homes.update(getattr(runner, "_served_profile_homes", None) or {})
     for profile, home in homes.items():
-        if profile not in reachable or prune_advisor.should_ask(Path(home)) is None:
+        if prune_advisor.should_ask(Path(home)) is None or not _prompt_targets(runner, profile, home):
             continue
         advice = prune_advisor.advise(Path(home))
         if advice is None:
@@ -121,6 +122,14 @@ def clear_local_auto_prune_notice(runner, source) -> None:
         live.event_stream.publish(source.chat_id, {"key": NOTICE_KEY}, event_type="notification.clear")
 
 
+def _prompt_targets(runner, profile, home) -> list:
+    from gateway.run import _load_gateway_config
+
+    config = _load_gateway_config(Path(home) / "config.yaml")
+    return [row for row in runner._served_home_channel_transports()
+            if row[0] == profile and status_notices_enabled(config, row[1])]
+
+
 async def _post(runner, profile, home, advice) -> bool:
     """Send to the profile's home channels; True when at least one send was delivered."""
     from gateway.run import _async_profile_runtime_scope
@@ -130,9 +139,7 @@ async def _post(runner, profile, home, advice) -> bool:
     delivered = False
     scope = _async_profile_runtime_scope(Path(home)) if profile is not None else contextlib.nullcontext()
     async with scope:
-        for target_profile, platform, _cfg, home_ch, transport in list(runner._served_home_channel_transports()):
-            if target_profile != profile:
-                continue
+        for _profile, platform, _cfg, home_ch, transport in _prompt_targets(runner, profile, home):
             prefix = getattr(transport.adapter, "typed_command_prefix", "/") if transport.adapter else "/"
             message = "⚠ " + "\n".join(advice_lines(advice, command_prefix=prefix))
             sent: list[bool] = []

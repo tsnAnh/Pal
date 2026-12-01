@@ -172,6 +172,7 @@ async def test_send_home_channel_startup_notification_preserves_thread_metadata(
     monkeypatch.setattr(gateway_run, "_hermes_home", tmp_path)
 
     runner, adapter = make_restart_runner()
+    runner.config.platforms[Platform.TELEGRAM].gateway_restart_notification = True
     runner.config.platforms[Platform.TELEGRAM].home_channel = HomeChannel(
         platform=Platform.TELEGRAM,
         chat_id="parent-42",
@@ -217,6 +218,7 @@ async def test_relay_fronted_logical_home_gets_startup_notification(tmp_path, mo
         Platform.RELAY: PlatformConfig(enabled=True),
         Platform.SLACK: PlatformConfig(
             enabled=False,
+            gateway_restart_notification=True,
             home_channel=HomeChannel(
                 platform=Platform.SLACK,
                 chat_id="D123",
@@ -323,6 +325,7 @@ async def test_send_restart_notification_logs_warning_on_sendresult_failure(
 @pytest.mark.asyncio
 async def test_shutdown_notifications_use_cached_live_thread_source_when_origin_missing():
     runner, adapter = make_restart_runner()
+    runner.config.platforms[Platform.TELEGRAM].gateway_restart_notification = True
     source = make_restart_source(chat_id="parent-42", chat_type="group", thread_id="topic-7")
     session_key = build_session_key(source)
 
@@ -346,6 +349,7 @@ async def test_shutdown_home_channel_broadcast_carries_interim_marker():
     stream-is-the-message adapter must not seal an in-flight answer with the advisory,
     including when the home channel has no thread routing metadata."""
     runner, adapter = make_restart_runner()
+    runner.config.platforms[Platform.TELEGRAM].gateway_restart_notification = True
     source = make_restart_source(chat_id="active-42", chat_type="dm")
     session_key = build_session_key(source)
 

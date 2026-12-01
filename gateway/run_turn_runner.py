@@ -25,6 +25,7 @@ from agent.interrupt_compat import _accepts_keyword
 from agent.replay_cleanup import canonicalize_replay_history
 from gateway import clarify_queue
 from gateway.config import Platform
+from gateway.display_config import is_external_chat, status_notices_enabled
 from gateway.media_repair import repair_explicit_computer_use_media_paths
 from gateway.turn_context import TurnContext
 from hermes_cli.config import cfg_get
@@ -428,6 +429,9 @@ class TurnRunner(GatewayTurnProgressMixin, GatewaySessionAgentMixin):
         key = str(getattr(notice, "key", "") or "")
         if key == "credits.window_limit" or key.startswith("credits.window."):
             return
+        if notice.level not in {"warn", "error"} and not status_notices_enabled(
+                self._ctx.user_config, self._ctx.source.platform):
+            return
         diagnostic = is_diagnostic_notice(notice)
         def present():
             try:
@@ -581,13 +585,15 @@ class TurnRunner(GatewayTurnProgressMixin, GatewaySessionAgentMixin):
                 pdc = getattr(ctx._status_adapter, "_post_delivery_callbacks", None)
                 if pdc is not None:
                     pdc[ctx.session_key] = bg_release
-        # display.memory_notifications: off | on (generic "💾 Memory updated", default) | verbose.
+        # display.memory_notifications: off (external chat default) | on (generic "💾 Memory updated",
+        # default elsewhere) | verbose.
         # `display:` present-but-null yields None, not the {} default (same `or {}` guard as
         # display_config.py / runtime_footer.py).
         mem_notif = (ctx.user_config.get("display") or {}).get("memory_notifications")
         if isinstance(mem_notif, bool):
             mem_notif = "on" if mem_notif else "off"
-        agent.memory_notifications = str(mem_notif).lower() if mem_notif else "on"
+        quiet = not local_viewer_turn(self) and is_external_chat(ctx.source.platform)
+        agent.memory_notifications = str(mem_notif).lower() if mem_notif else ("off" if quiet else "on")
         agent.clarify_callback = self._clarify_callback_sync
         agent.clarify_queue = self._queue_clarify
         from gateway.run_turn_runner_clarify_delivery import clarify_context_sink, split_hand_typed_ask

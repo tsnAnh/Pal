@@ -47,7 +47,9 @@ class Agent(StatusOutputMixin):
 def test_real_retry_producers_keep_final_failure_and_persistence(tmp_path, monkeypatch, caplog, enabled):
     from gateway import run
 
-    (tmp_path / "config.yaml").write_text(f"display: {{suppress_warning_notifications: {str(not enabled).lower()}}}")
+    (tmp_path / "config.yaml").write_text(
+        f"display: {{suppress_warning_notifications: {str(not enabled).lower()}, "
+        "platforms: {slack: {long_running_notifications: true}}}")
     monkeypatch.setattr(run, "_hermes_home", tmp_path)
     sent = []
     async def send(chat_id, text, **kwargs):

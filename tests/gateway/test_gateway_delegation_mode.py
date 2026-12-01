@@ -180,12 +180,22 @@ async def test_interim_off_joins_the_children_and_the_chat_gets_one_completed_an
 
 
 @pytest.mark.asyncio
+@pytest.mark.parametrize("platform", [Platform.SLACK, Platform.DISCORD, Platform.TELEGRAM])
+async def test_a_default_external_chat_gets_one_completed_answer(monkeypatch, dispatches, platform):
+    chat, requests = await _turn(monkeypatch, {}, platform=platform)
+
+    assert chat.sent == [ANSWER]
+    assert END_TURN not in _delegate_def(requests[0])["description"]
+    assert dispatches == []
+
+
+@pytest.mark.asyncio
 async def test_interim_on_keeps_the_background_path_and_its_schema_byte_identical(monkeypatch, dispatches):
     import model_tools
 
-    chat, requests = await _turn(monkeypatch, {})
+    chat, requests = await _turn(monkeypatch, _interim(True))
 
-    assert chat.sent == [PAUSE]  # today's behaviour: the status is the turn's answer
+    assert chat.sent == [PAUSE]  # the status is the turn's answer, the result follows later
     assert len(dispatches) == 1
     delegate = _delegate_def(requests[0])
     assert END_TURN in delegate["description"]
@@ -312,7 +322,7 @@ def test_each_profile_resolves_its_own_mode_under_the_multiplexer(monkeypatch, t
     assert seen == [True, False, True]
 
 
-async def _two_turns(monkeypatch, config: dict, *, first_heartbeat: bool, restart_between=False):
+async def _two_turns(monkeypatch, config: dict, *, first_heartbeat: bool, restart_between=False, later_config=None):
     """Two turns on one Telegram chat through a runner WITH an agent cache (the second turn reuses the first turn's
     agent) and a real store in the temp HERMES_HOME (the tools[] pin is persisted). ``restart_between`` drops
     the cache between the turns, so the second turn builds a fresh agent that restores the session's pin.
@@ -329,11 +339,16 @@ async def _two_turns(monkeypatch, config: dict, *, first_heartbeat: bool, restar
     source = SessionSource(platform=platform, chat_id="c1", chat_type="dm", user_id="u1")
     session_key = f"agent:main:{platform.value}:dm:c1"
     respond, aux = _model(Text(f"Audit finished: {FINDING}"))
-    merged = {"tools": {"tool_search": {"enabled": "off"}}, "platform_toolsets": {platform.value: ["delegation", "todo"]},
-              **config, "display": {"tool_progress": "off", **config.get("display", {})}}
     with FakeLLMServer(respond, aux=aux) as srv:
-        write_hermes_home(home, srv.base_url, extra_config=OFFLINE_CONFIG + NO_BACKGROUND_REVIEW
-                          + yaml.safe_dump(merged))
+
+        def configure(settings):
+            merged = {"tools": {"tool_search": {"enabled": "off"}},
+                      "platform_toolsets": {platform.value: ["delegation", "todo"]},
+                      **settings, "display": {"tool_progress": "off", **settings.get("display", {})}}
+            write_hermes_home(home, srv.base_url, extra_config=OFFLINE_CONFIG + NO_BACKGROUND_REVIEW
+                              + yaml.safe_dump(merged))
+
+        configure(config)
         monkeypatch.setattr(gateway_run, "_hermes_home", home)
         monkeypatch.setattr(gateway_run, "_resolve_runtime_agent_kwargs", lambda: {
             "api_key": "sk-fake-e2e", "base_url": srv.base_url, "provider": "custom", "api_mode": "chat_completions"})
@@ -358,6 +373,8 @@ async def _two_turns(monkeypatch, config: dict, *, first_heartbeat: bool, restar
         for i in range(2):
             if i and restart_between:
                 runner._agent_cache.clear()
+                if later_config is not None:
+                    configure(later_config)
             event = MessageEvent(text=f"How is billing doing? ({i})", source=source, message_type=MessageType.TEXT)
             await asyncio.wait_for(chat._process_message_background(event, session_key), timeout=60)
             await asyncio.to_thread(wait_until, lambda: async_delegation.active_count() == 0, 30, 0.02, "async units")
@@ -369,8 +386,8 @@ async def _two_turns(monkeypatch, config: dict, *, first_heartbeat: bool, restar
 
 @pytest.mark.asyncio
 @pytest.mark.parametrize(("config", "first_heartbeat", "inline"), [
-    ({}, True, False),
-    ({}, False, False),
+    (_interim(True), True, False),
+    (_interim(True), False, False),
     (_interim(False), True, True),
 ], ids=["interim-on-heartbeat-first", "interim-on-control", "interim-off-heartbeat-first"])
 async def test_a_heartbeat_turn_does_not_decide_the_chats_mode(monkeypatch, dispatches, config, first_heartbeat, inline):
@@ -390,12 +407,23 @@ async def test_a_heartbeat_built_agent_pins_the_configured_mode_across_a_restart
     """Composed: agent cache + persisted tools[] pin + heartbeat. The heartbeat builds the session's agent on a cold
     cache, the gateway restarts, the user's next turn builds a fresh agent that restores the pin: it is the
     background schema an interim-on chat configured."""
-    chat, schemas, pin = await _two_turns(monkeypatch, {}, first_heartbeat=True, restart_between=True)
+    chat, schemas, pin = await _two_turns(monkeypatch, _interim(True), first_heartbeat=True, restart_between=True)
 
     assert pin is not None
     delegate = next(t["function"] for t in pin["tools"] if t["function"]["name"] == "delegate_task")
     assert END_TURN in delegate["description"]
     assert all(END_TURN in schema["description"] for schema in schemas)
+    assert len(dispatches) == 2 and chat.sent[-1] == PAUSE
+
+
+@pytest.mark.asyncio
+async def test_a_restored_session_keeps_its_pinned_delegate_schema_under_a_new_default(monkeypatch, dispatches):
+    chat, schemas, pin = await _two_turns(
+        monkeypatch, _interim(True), first_heartbeat=False, restart_between=True, later_config={})
+
+    assert pin is not None
+    assert len(schemas) >= 4 and all(schema == schemas[0] for schema in schemas)
+    assert END_TURN in schemas[0]["description"]
     assert len(dispatches) == 2 and chat.sent[-1] == PAUSE
 
 

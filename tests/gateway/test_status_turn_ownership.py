@@ -44,7 +44,8 @@ async def test_gateway_status_belongs_to_turn_lane_and_event(
             source=SimpleNamespace(platform=Platform.TELEGRAM),
             session_key=lane, run_generation=generation, _run_still_current=lambda: True,
             _status_adapter_pinned=status_adapter, _status_chat_id="-100123",
-            _status_thread_metadata={"thread_id": thread_id}, user_config={},
+            _status_thread_metadata={"thread_id": thread_id},
+            user_config={"display": {"platforms": {"telegram": {"long_running_notifications": True}}}},
         )
         TurnRunner(MagicMock(), ctx)._status_callback_sync(event, "Recalling memories")
         assert len(pending) == 1

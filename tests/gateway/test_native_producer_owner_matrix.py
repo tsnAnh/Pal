@@ -82,6 +82,12 @@ async def test_slack_upload_failure_owner_scope_keeps_caption_and_result(owners,
 async def test_signal_pacing_owner_scope_keeps_acquisition_and_upload(owners, tmp_path, monkeypatch):
     import plugins.platforms.signal.adapter as module
     root, suppressed = owners
+    for name in ("a", "b"):
+        config_path = root / "profiles" / name / "config.yaml"
+        config = json.loads(config_path.read_text())
+        platforms = config.setdefault("display", {}).setdefault("platforms", {})
+        platforms.setdefault("signal", {})["long_running_notifications"] = True
+        config_path.write_text(json.dumps(config))
     adapter = module.SignalAdapter(PlatformConfig())
     adapter.gateway_runner = GatewayRunner(GatewayConfig(multiplex_profiles=True))
     scheduler = SimpleNamespace(state=dict, estimate_wait=lambda n: 120,

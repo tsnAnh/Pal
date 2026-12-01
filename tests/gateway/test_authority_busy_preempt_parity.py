@@ -30,6 +30,8 @@ class _RunningAgent:
 async def _setup(tmp_path, monkeypatch, mode):
     from plugins.platforms.whatsapp.adapter import WhatsAppAdapter
     monkeypatch.setenv('WHATSAPP_ALLOWED_USERS', '15551234567')
+    monkeypatch.setenv('HERMES_GATEWAY_BUSY_ACK_ENABLED', 'true')
+    monkeypatch.setenv('HERMES_GATEWAY_BUSY_STEER_ACK_ENABLED', 'true')
     monkeypatch.setattr(SessionAuthority, '_schedule', lambda self, ref: None)
     runner = GatewayRunner(GatewayConfig(sessions_dir=tmp_path / 'sessions'))
     adapter = WhatsAppAdapter(PlatformConfig(enabled=True, extra={'session_path': str(tmp_path / 'wa')}))

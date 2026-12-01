@@ -22,6 +22,11 @@ def policy(request, monkeypatch, tmp_path):
 @pytest.mark.asyncio
 async def test_signal_pacing_producer_keeps_actual_image_delivery(policy, monkeypatch, tmp_path):
     import plugins.platforms.signal.adapter as module
+    config_path = tmp_path / "config.yaml"
+    config = json.loads(config_path.read_text())
+    platforms = config.setdefault("display", {}).setdefault("platforms", {})
+    platforms.setdefault("signal", {})["long_running_notifications"] = True
+    config_path.write_text(json.dumps(config))
     adapter = module.SignalAdapter(PlatformConfig())
     scheduler = SimpleNamespace(state=dict, estimate_wait=lambda n: 120,
         acquire=AsyncMock(), report_rpc_duration=AsyncMock())

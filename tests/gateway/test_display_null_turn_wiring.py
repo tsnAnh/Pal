@@ -15,7 +15,7 @@ import pytest
 from gateway.run_turn_runner import TurnRunner
 
 
-def _wire(user_config, **runner_attrs):
+def _wire(user_config, platform="telegram", **runner_attrs):
     """Run `_wire_turn_agent_callbacks` over minimal fakes; return the agent."""
     agent = types.SimpleNamespace()
     ctx = types.SimpleNamespace(
@@ -33,7 +33,7 @@ def _wire(user_config, **runner_attrs):
         _status_adapter=None,
         session_key="",
         user_config=user_config,
-        source=types.SimpleNamespace(platform="telegram"),
+        source=types.SimpleNamespace(platform=platform),
         mute_notification_reply=False,
         persist_user_display_kind=None,
         scheduled_heartbeat=False,
@@ -64,9 +64,10 @@ def _wire(user_config, **runner_attrs):
 
 
 @pytest.mark.parametrize("user_config", [{"display": None}, {}])
-def test_null_or_missing_display_falls_back_to_on(user_config):
-    agent = _wire(user_config)
-    assert agent.memory_notifications == "on"
+@pytest.mark.parametrize("platform, default", [("telegram", "off"), ("local", "on")])
+def test_null_or_missing_display_falls_back_to_the_surface_default(user_config, platform, default):
+    agent = _wire(user_config, platform)
+    assert agent.memory_notifications == default
 
 
 def test_memory_notifications_setting_still_applies():

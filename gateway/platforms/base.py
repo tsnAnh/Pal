@@ -2839,6 +2839,10 @@ class BasePlatformAdapter(_SessionModelSettingsMixin, SenderAdmissionMixin, ABC)
         from gateway.warning_notifications import warning_notifications_enabled
         return warning_notifications_enabled(logical_platform or self.platform)
 
+    def status_notices_enabled(self) -> bool:
+        from gateway.warning_notifications import status_notices_visible
+        return status_notices_visible(self.platform)
+
     def prepare_tts_text(self, text: str) -> str:
         """Chat Markdown -> transcript-like spoken script (reasoning blocks removed,
         headings/bullets flattened, units expanded). Chunking and delivery limits are the TTS tool's
@@ -2855,14 +2859,10 @@ class BasePlatformAdapter(_SessionModelSettingsMixin, SenderAdmissionMixin, ABC)
         """Play auto-TTS audio; override for invisible playback (Web UI). Default: send_voice."""
         return await self.send_voice(chat_id=chat_id, audio_path=audio_path, **kwargs)
 
-    # ── Streaming TTS contract: voice adapters accept PCM chunks while the LLM generates.
-    # Defaults report "unsupported" (whole-file fallback).
-
-    # ------------------------------------------------------------------ Streaming TTS adapter contract
-    # (#60671) ------------------------------------------------------------------ Voice-capable adapters
-    # (LiveKit, Discord voice, …) override these to accept PCM audio chunks while the LLM is still
-    # generating. The default implementations report "unsupported" so existing adapters are
-    # source-compatible and keep the whole-file auto-TTS fallback.
+    # ------------------------------------------------------------------ Streaming TTS adapter contract (#60671)
+    # Voice-capable adapters (LiveKit, Discord voice, …) override these to accept PCM audio chunks while
+    # the LLM is still generating. The default implementations report "unsupported" so existing adapters
+    # are source-compatible and keep the whole-file auto-TTS fallback.
     def supports_streaming_tts(self, chat_id: str, audio_format: AudioFormat) -> bool:
         """Return True when this adapter can accept streaming PCM for *chat_id*."""
         return False

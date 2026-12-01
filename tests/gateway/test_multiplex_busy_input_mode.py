@@ -277,6 +277,7 @@ async def test_secondary_profile_busy_mode_controls_priority_restart_drain(
     monkeypatch,
 ):
     monkeypatch.setenv("HERMES_TELEGRAM_FOLLOWUP_GRACE_SECONDS", "0")
+    monkeypatch.setenv("HERMES_GATEWAY_BUSY_ACK_ENABLED", "true")
     runner = _runner(default_mode="interrupt")
     adapter = await _load_profile_snapshot(
         runner,

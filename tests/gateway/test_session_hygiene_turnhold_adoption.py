@@ -75,6 +75,10 @@ def _write_turnhold_config(tmp_path):
         "  hygiene_total_ceiling_seconds: 600\n"
         "  hygiene_max_turn_hold_seconds: 0.3\n"
         "  hygiene_failure_cooldown_seconds: 120\n"
+        "display:\n"
+        "  platforms:\n"
+        "    telegram:\n"
+        "      long_running_notifications: true\n"
     )
 
 

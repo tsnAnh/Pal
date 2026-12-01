@@ -95,6 +95,10 @@ def _make_adapter(platform_val="telegram"):
 class TestBusySessionAck:
     """User sends a message while agent is running — should get acknowledgment."""
 
+    @pytest.fixture(autouse=True)
+    def _busy_acks_on(self, monkeypatch):
+        monkeypatch.setenv("HERMES_GATEWAY_BUSY_ACK_ENABLED", "true")
+
     @pytest.mark.asyncio
     async def test_busy_ack_is_not_sent_to_a_bot_peer(self):
         """Regression for #137027: runtime acknowledgements must not restart bot loops."""
@@ -204,7 +208,7 @@ class TestBusySessionAck:
         """busy_input_mode='steer' injects via agent.steer() and skips queueing."""
         import gateway.run as _gr
 
-        monkeypatch.delenv("HERMES_GATEWAY_BUSY_STEER_ACK_ENABLED", raising=False)
+        monkeypatch.setenv("HERMES_GATEWAY_BUSY_STEER_ACK_ENABLED", "true")
         monkeypatch.setattr(_gr, "_load_gateway_config", dict)
         runner, _sentinel = _make_runner()
         runner._busy_input_mode = "steer"
@@ -243,7 +247,7 @@ class TestBusySessionAck:
         """A busy voice follow-up is transcribed and steered, never queued."""
         import gateway.run as _gr
 
-        monkeypatch.delenv("HERMES_GATEWAY_BUSY_STEER_ACK_ENABLED", raising=False)
+        monkeypatch.setenv("HERMES_GATEWAY_BUSY_STEER_ACK_ENABLED", "true")
         monkeypatch.setattr(_gr, "_load_gateway_config", dict)
         runner, _sentinel = _make_runner()
         runner._busy_input_mode = "steer"
@@ -439,9 +443,9 @@ class TestBusySessionOnboardingHint:
 
         runner, _sentinel = _make_runner()
         runner._busy_input_mode = "interrupt"
-        adapter = _make_adapter()
+        adapter = _make_adapter("local")
 
-        event = _make_event(text="ping")
+        event = _make_event(text="ping", platform_val="local")
         sk = build_session_key(event.source)
 
         agent = MagicMock()

@@ -4,7 +4,9 @@ import logging
 from contextvars import ContextVar
 from contextlib import asynccontextmanager, nullcontext
 from dataclasses import replace
+from pathlib import Path
 
+from gateway.display_config import busy_ack_enabled
 from gateway.platforms.event import MessageEvent, ProcessingOutcome
 from gateway.session_envelope import restore_native
 from gateway.session_producer_lifecycle import (
@@ -37,6 +39,7 @@ _CONTENT_CLAUSES = frozenset({
 # Nothing was committed (main's busy-queue cap); /retry answers it before rewriting (#139257).
 QUEUE_FULL_REPLY = ('⏳ Too many messages are already waiting in this conversation; '
                     'send this again after the current reply.')
+_TRANSIENT_PAUSE_REASONS = ('runtime_draining', 'session_busy')
 # Nothing new was committed: the message id is already admitted with other content.
 ALREADY_ADMITTED_REPLY = ('⚠️ Hermes already received a different message under this message id, so this '
                           'version was not saved. Send it again as a new message to continue.')
@@ -256,12 +259,23 @@ async def _release_turn_marker(authority, event):
         await authority.runner._clear_durable_active_turn(event)
 
 
+def _busy_notice_wanted(authority, live) -> bool:
+    from gateway.run import _load_gateway_config
+    platform = getattr(live.source, 'platform', None)
+    if platform is None:
+        return True
+    owner = Path(str(getattr(authority, 'profile_id', '')))
+    path = owner / 'config.yaml' if owner.is_absolute() and owner.is_dir() else None
+    return busy_ack_enabled(_load_gateway_config(path), platform)
+
+
 def pause_notice(authority, ref, reason):
     """The committed input stays queued behind a paused FIFO (a turn lost across an owner
     restart, or a head the preflight refused). Tell the platform user once per pause episode
-    through the ordinary reply path; later messages onto the same pause are admitted silently."""
+    through the ordinary reply path; later messages onto the same pause are admitted silently.
+    A transient pause muted for this chat leaves the episode's one notice unspent."""
     live = authority.sessions[ref.session_id]
-    if live.pause_notified:
+    if live.pause_notified or (reason in _TRANSIENT_PAUSE_REASONS and not _busy_notice_wanted(authority, live)):
         return None
     live.pause_notified = True
     if reason == 'runtime_draining':

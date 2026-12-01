@@ -62,8 +62,10 @@ def test_display_tier_supplies_builtin_defaults_below_user_overrides(plugin_plat
     # The user's per-platform override still wins over the registered tier.
     user = {"display": {"platforms": {"seamminimal": {"tool_progress": "all"}}}}
     assert resolve_display_setting(user, "seamminimal", "tool_progress") == "all"
-    # No tier: the global defaults, as before.
-    assert resolve_display_setting({}, "seamnotier", "tool_progress") == resolve_display_setting({}, "nosuchplatform", "tool_progress")
+    # No tier: the global defaults, except where an external chat surface starts quiet.
+    for setting in ("tool_preview_length", "streaming", "show_reasoning"):
+        assert resolve_display_setting({}, "seamnotier", setting) == resolve_display_setting({}, "nosuchplatform", setting)
+    assert resolve_display_setting({}, "seamnotier", "tool_progress") == "off"
 
 
 def test_platform_entry_seam_defaults_are_inert():

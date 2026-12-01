@@ -15,12 +15,22 @@ import logging
 import time
 from pathlib import Path
 
+from gateway.display_config import is_external_chat
 from hermes_constants import get_process_hermes_home
 from utils import atomic_json_write
 
 logger = logging.getLogger(__name__)
 
 PLANNED_RESTART_MARKER_FILENAME = ".restart_pending.json"
+
+
+def restart_notice_enabled(platform, platform_cfg, *, requested: bool = False) -> bool:
+    """Unset, ``requested`` messages (somebody is waiting on that outcome) still go out; only
+    unsolicited pings stay off external chat."""
+    explicit = getattr(platform_cfg, "gateway_restart_notification", None)
+    if explicit is not None:
+        return bool(explicit)
+    return requested or not is_external_chat(platform)
 
 
 def planned_restart_marker_path(home: Path | None = None) -> Path:

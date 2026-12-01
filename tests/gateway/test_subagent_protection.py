@@ -188,9 +188,10 @@ class TestBusyHandlerDemotesInterruptForSubagents:
         parent.interrupt.assert_called_once_with("please stop")
 
     @pytest.mark.asyncio
-    async def test_queue_mode_unchanged_with_subagents(self) -> None:
+    async def test_queue_mode_unchanged_with_subagents(self, monkeypatch) -> None:
         """Configured ``queue`` mode is already subagent-safe; the new
         guard must not change its behaviour or its ack text."""
+        monkeypatch.setenv("HERMES_GATEWAY_BUSY_ACK_ENABLED", "true")
         runner = _make_runner()
         runner._busy_input_mode = "queue"
         adapter = _make_adapter()
