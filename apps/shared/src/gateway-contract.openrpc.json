@@ -19058,6 +19058,18 @@
             ],
             "title": "Attention",
             "type": "string"
+          },
+          "profile": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Profile"
           }
         },
         "required": [
@@ -25104,6 +25116,18 @@
             ],
             "default": null,
             "title": "Device Id"
+          },
+          "profile": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Profile"
           }
         },
         "title": "DeviceConnectorsListParams",
@@ -25171,6 +25195,18 @@
             ],
             "default": null,
             "title": "Device Id"
+          },
+          "profile": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Profile"
           }
         },
         "required": [
@@ -25447,6 +25483,18 @@
               }
             ],
             "default": null
+          },
+          "profile": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Profile"
           }
         },
         "required": [
@@ -70236,7 +70284,7 @@
     },
     {
       "name": "client.hello",
-      "summary": "Declare this connection's client device; resent on every reconnect, replaces the previous declaration. same_host is derived by the server, never claimed.",
+      "summary": "Declare this connection's client device; resent on every reconnect, replaces the previous declaration. same_host is derived by the server, never claimed. With device_tools, profile enrolls this one connection as the device host of that served profile too, under the same grant rule as every profile-scoped call: a connection bound to its own profile is refused with profile_mismatch.",
       "params": [
         {
           "name": "params",
@@ -70596,7 +70644,7 @@
     },
     {
       "name": "device.tool.respond",
-      "summary": "Answer a device.tool.request from the connection that received it: ok true carries result (an object shaped for the action), ok false carries error. recorded is false for an unknown, expired, already answered or foreign request.",
+      "summary": "Answer a device.tool.request from the connection that received it: ok true carries result (an object shaped for the action), ok false carries error. recorded is false for an unknown, expired, already answered or foreign request. profile names the served profile the request was for, as the request's own profile field does, when one connection hosts several.",
       "params": [
         {
           "name": "params",
@@ -70614,7 +70662,7 @@
     },
     {
       "name": "device_connectors.list",
-      "summary": "The device connectors of one declared device (default: the calling connection's own, set by client.hello). state is the user's choice and defaults to ask; os_permission is what the phone last reported.",
+      "summary": "The device connectors of one declared device (default: the calling connection's own, set by client.hello). state is the user's choice and defaults to ask; os_permission is what the phone last reported. profile selects the served profile whose store is read.",
       "params": [
         {
           "name": "params",
@@ -70632,7 +70680,7 @@
     },
     {
       "name": "device_connectors.set",
-      "summary": "Persist one connector's state and/or the OS permission the phone observed. At least one of state or os_permission is required; os_permission may only be reported for the calling connection's own device.",
+      "summary": "Persist one connector's state and/or the OS permission the phone observed. At least one of state or os_permission is required; os_permission may only be reported for the calling connection's own device. profile selects the served profile whose store is written.",
       "params": [
         {
           "name": "params",

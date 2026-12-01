@@ -7664,6 +7664,7 @@ export interface AuthSubmitOauthTokensResult {
 }
 export interface DeviceConnectorsListParams {
   device_id?: string | null
+  profile?: string | null
 }
 export interface DeviceConnectorsResult {
   device_id: string
@@ -7685,12 +7686,14 @@ export interface DeviceConnectorsSetParams {
   state?: DeviceConnectorState | null
   os_permission?: DeviceOsPermission | null
   device_id?: string | null
+  profile?: string | null
 }
 export interface DeviceToolRespondParams {
   request_id: string
   ok: boolean
   result?: unknown
   error?: DeviceToolError | null
+  profile?: string | null
 }
 export interface DeviceToolError {
   code: DeviceToolErrorCode
@@ -7710,6 +7713,7 @@ export interface ClientHelloParams {
   accepts_offers?: boolean
   device_tools?: boolean
   attention?: 'foreground' | 'background' | 'idle'
+  profile?: string | null
 }
 export interface ClientHelloResult {
   recorded: boolean
@@ -10040,7 +10044,7 @@ export interface CanonicalRpcMethods {
   'clarify.respond': { params: ClarifyRespondParams; result: PromptResponseResult }
   /** Report a foreground/background/idle change; recorded is false before client.hello. */
   'client.attention': { params: ClientAttentionParams; result: RecordedResult }
-  /** Declare this connection's client device; resent on every reconnect, replaces the previous declaration. same_host is derived by the server, never claimed. */
+  /** Declare this connection's client device; resent on every reconnect, replaces the previous declaration. same_host is derived by the server, never claimed. With device_tools, profile enrolls this one connection as the device host of that served profile too, under the same grant rule as every profile-scoped call: a connection bound to its own profile is refused with profile_mismatch. */
   'client.hello': { params: ClientHelloParams; result: ClientHelloResult }
   /** Fire-only: a recognized command the classic CLI or the TUI runs itself; the gateway fires `pre_command` for it in the session's profile after replying (`queued` false: not fired). */
   'command.observe': { params: CommandObserveParams; result: CommandObserveResult }
@@ -10078,11 +10082,11 @@ export interface CanonicalRpcMethods {
   'decisions.list': { params: DecisionsListParams; result: DecisionsListResult }
   /** Delete one saved decision, so the bot asks again. No verb creates or edits a decision. */
   'decisions.revoke': { params: DecisionsRevokeParams; result: DecisionsRevokeResult }
-  /** Answer a device.tool.request from the connection that received it: ok true carries result (an object shaped for the action), ok false carries error. recorded is false for an unknown, expired, already answered or foreign request. */
+  /** Answer a device.tool.request from the connection that received it: ok true carries result (an object shaped for the action), ok false carries error. recorded is false for an unknown, expired, already answered or foreign request. profile names the served profile the request was for, as the request's own profile field does, when one connection hosts several. */
   'device.tool.respond': { params: DeviceToolRespondParams; result: DeviceToolRespondResult }
-  /** The device connectors of one declared device (default: the calling connection's own, set by client.hello). state is the user's choice and defaults to ask; os_permission is what the phone last reported. */
+  /** The device connectors of one declared device (default: the calling connection's own, set by client.hello). state is the user's choice and defaults to ask; os_permission is what the phone last reported. profile selects the served profile whose store is read. */
   'device_connectors.list': { params: DeviceConnectorsListParams; result: DeviceConnectorsResult }
-  /** Persist one connector's state and/or the OS permission the phone observed. At least one of state or os_permission is required; os_permission may only be reported for the calling connection's own device. */
+  /** Persist one connector's state and/or the OS permission the phone observed. At least one of state or os_permission is required; os_permission may only be reported for the calling connection's own device. profile selects the served profile whose store is written. */
   'device_connectors.set': { params: DeviceConnectorsSetParams; result: DeviceConnectorsResult }
   /** Revoke the device's sign-in grants and push token, drop its row and close its live connections. Forgetting the calling device answers confirm_required unless confirm_self is true. */
   'devices.forget': { params: DevicesForgetParams; result: DevicesForgetResult }
