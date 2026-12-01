@@ -265,6 +265,7 @@ public enum DeviceToolOutcome: Sendable, Hashable {
 
 public enum DeviceWire {
     public static let helloCapability = "device_tools"
+    public static let profileScopedHostCapability = "device-host-profile-v1"
 
     public static func setConnectorParams(
         _ id: DeviceConnectorID,

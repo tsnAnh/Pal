@@ -114,7 +114,7 @@ extension ConsentAsk {
 final class DeviceHostPool {
     private let connection: ConnectionModel
     private let consent: DevicePermissionPresenter
-    private var host: DeviceToolHost?
+    private var fleet: DeviceHostFleet?
     private var stacks: [String: DeviceToolStack] = [:]
     #if os(macOS)
     private var inputSafety: InputSafety?
@@ -134,7 +134,8 @@ final class DeviceHostPool {
             return existing
         }
         guard let client = connection.client else { return nil }
-        let host = sharedHost(for: client)
+        guard let host = await hostFleet(for: client).host(for: profile) else { return nil }
+        if let raced = stacks[key] { return raced }
         let stack = DeviceToolStack.make(
             host: host,
             profile: profile,
@@ -162,20 +163,21 @@ final class DeviceHostPool {
     }
 
     func reset() async {
-        let running = host
-        host = nil
+        let running = fleet
+        fleet = nil
         stacks.removeAll()
         await running?.stop()
     }
 
-    private func sharedHost(for client: PalClient) -> DeviceToolHost {
-        if let host { return host }
-        let created = DeviceToolHost(
-            connect: { try await client.shared(reach: .deviceHost) },
+    private func hostFleet(for client: PalClient) -> DeviceHostFleet {
+        if let fleet { return fleet }
+        let created = DeviceHostFleet(
+            dial: { profile in try await client.shared(profile: profile, reach: .deviceHost) },
             enroll: { connection, profile in await client.presence?.enrollDeviceHost(profile: profile, on: connection) ?? false },
+            supportsProfileScope: { await client.supportsProfileScopedDeviceHost() },
             diagnostics: .osLog()
         )
-        host = created
+        fleet = created
         return created
     }
 }

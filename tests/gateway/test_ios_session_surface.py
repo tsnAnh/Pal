@@ -30,7 +30,7 @@ async def test_ios_source_creates_an_ios_platform_session_without_desktop_surfac
         assert set(desktop.toolsets) & CLIENT_SURFACE_TOOLSETS
         assert await _create(owner, authority, 'ui', tmp_path, source='ios', toolsets=['desktop_ui']) == 'invalid_params'
         described = (await owner.dispatch({'id': 'd', 'method': 'runtime.describe', 'params': {}}))['result']
-        assert 'ios' in described['session_create']['sources'] and 'reach-v1' in described['capabilities']
+        assert 'ios' in described['session_create']['sources'] and {'reach-v1', 'device-host-profile-v1'} <= set(described['capabilities'])
     finally:
         await owner.close()
         store.close_all_db_handles()

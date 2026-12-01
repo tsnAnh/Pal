@@ -5,7 +5,7 @@ import PalTransport
 import Synchronization
 import Testing
 
-private final class DeviceGateway: Sendable {
+final class DeviceGateway: Sendable {
     private let calls = Mutex<[(method: String, params: JSONValue?)]>([])
     private let states: Mutex<[String: String]>
     private let refusedProfiles = Mutex<Set<String>>([])
@@ -63,7 +63,7 @@ private final class DeviceGateway: Sendable {
     }
 }
 
-private func requestEvent(_ id: String, action: String, connector: String, args: JSONValue = [:], profile: String = "default") -> JSONValue {
+func requestEvent(_ id: String, action: String, connector: String, args: JSONValue = [:], profile: String = "default") -> JSONValue {
     [
         "type": "device.tool.request",
         "payload": [
@@ -73,7 +73,7 @@ private func requestEvent(_ id: String, action: String, connector: String, args:
     ]
 }
 
-private func eventually(_ timeout: Duration = .seconds(10), _ condition: @Sendable () -> Bool) async -> Bool {
+func eventuallyHolds(_ timeout: Duration = .seconds(10), _ condition: @Sendable () -> Bool) async -> Bool {
     let deadline = ContinuousClock.now + timeout
     while ContinuousClock.now < deadline {
         if condition() { return true }
@@ -95,7 +95,7 @@ private struct HostRig {
     }
 }
 
-private func makeStack(_ host: DeviceToolHost, profile: String?, device: FakeDevice) -> DeviceToolStack {
+func makeStack(_ host: DeviceToolHost, profile: String?, device: FakeDevice) -> DeviceToolStack {
     let providers = DeviceProviders(calendar: device, reminders: device, contacts: device, location: device, alarms: device, home: device)
     return DeviceToolStack.make(
         host: host,
@@ -126,7 +126,7 @@ private func hostRig(states: [String: String], device: FakeDevice = FakeDevice()
     let stack = makeStack(host, profile: nil, device: device)
     await host.attach(stack)
     await host.start()
-    #expect(await eventually { gateway.liveConnectionCount == 1 })
+    #expect(await eventuallyHolds { gateway.liveConnectionCount == 1 })
     return HostRig(gateway: gateway, script: script, device: device, host: host, stack: stack)
 }
 
@@ -135,7 +135,7 @@ struct DeviceToolHostTests {
     @Test func answersARequestOnceWithTheContactsItFound() async throws {
         let rig = try await hostRig(states: ["contacts": "allowed"])
         rig.gateway.push(requestEvent("req-00000001", action: "contacts.search", connector: "contacts", args: ["query": "Sam"]))
-        #expect(await eventually { rig.script.responses().count == 1 })
+        #expect(await eventuallyHolds { rig.script.responses().count == 1 })
         let response = try #require(rig.script.responses().first)
         #expect(response["request_id"]?.stringValue == "req-00000001")
         #expect(response["ok"]?.boolValue == true)
@@ -148,7 +148,7 @@ struct DeviceToolHostTests {
         let event = requestEvent("req-00000002", action: "contacts.search", connector: "contacts", args: ["query": "Sam"])
         rig.gateway.push(event)
         rig.gateway.push(event)
-        #expect(await eventually { rig.script.responses().count >= 1 })
+        #expect(await eventuallyHolds { rig.script.responses().count >= 1 })
         try await Task.sleep(for: .milliseconds(300))
         rig.gateway.push(event)
         try await Task.sleep(for: .milliseconds(300))
@@ -160,7 +160,7 @@ struct DeviceToolHostTests {
     @Test func aConnectorWithNoStoredStateIsAnsweredAnyway() async throws {
         let rig = try await hostRig(states: ["contacts": "allowed"])
         rig.gateway.push(requestEvent("req-00000003", action: "calendar.list_events", connector: "calendar", args: ["start": "2026-11-08T00:00:00Z", "end": "2026-11-09T00:00:00Z"]))
-        #expect(await eventually { rig.script.responses().count == 1 })
+        #expect(await eventuallyHolds { rig.script.responses().count == 1 })
         let response = try #require(rig.script.responses().first)
         #expect(response["ok"]?.boolValue == true)
         #expect(!rig.device.callNames.isEmpty)
@@ -170,7 +170,7 @@ struct DeviceToolHostTests {
     @Test func aCancelledRequestIsNeverAnswered() async throws {
         let rig = try await hostRig(states: ["reminders": "allowed"], device: FakeDevice(hang: true))
         rig.gateway.push(requestEvent("req-00000004", action: "reminders.list", connector: "reminders"))
-        #expect(await eventually { rig.device.callNames.count == 1 })
+        #expect(await eventuallyHolds { rig.device.callNames.count == 1 })
         rig.gateway.push(["type": "device.tool.cancel", "payload": ["request_id": "req-00000004", "reason": "timeout"]])
         try await Task.sleep(for: .milliseconds(400))
         #expect(rig.script.responses().isEmpty)
@@ -180,9 +180,9 @@ struct DeviceToolHostTests {
     @Test func servesAgainAfterTheSocketDrops() async throws {
         let rig = try await hostRig(states: ["contacts": "allowed"])
         rig.gateway.dropAll()
-        #expect(await eventually { rig.gateway.connectionCount >= 2 && rig.gateway.liveConnectionCount == 1 })
+        #expect(await eventuallyHolds { rig.gateway.connectionCount >= 2 && rig.gateway.liveConnectionCount == 1 })
         rig.gateway.push(requestEvent("req-00000005", action: "contacts.search", connector: "contacts", args: ["query": "Sam"]))
-        #expect(await eventually { rig.script.responses().count == 1 })
+        #expect(await eventuallyHolds { rig.script.responses().count == 1 })
         await rig.stop()
     }
 
@@ -220,11 +220,11 @@ private func sharedRig(attachBeta: Bool = true) async throws -> SharedRig {
     await host.attach(makeStack(host, profile: "alpha", device: alpha))
     if attachBeta { await host.attach(makeStack(host, profile: "beta", device: beta)) }
     await host.start()
-    #expect(await eventually { gateway.liveConnectionCount == 1 && script.enrollments().count == (attachBeta ? 2 : 1) })
+    #expect(await eventuallyHolds { gateway.liveConnectionCount == 1 && script.enrollments().count == (attachBeta ? 2 : 1) })
     return SharedRig(gateway: gateway, script: script, host: host, launch: launch, alpha: alpha, beta: beta)
 }
 
-private func callProfiles(_ script: DeviceGateway, _ method: String) -> [String?] {
+func callProfiles(_ script: DeviceGateway, _ method: String) -> [String?] {
     script.connectorCalls(method).map { $0?["profile"]?.stringValue }
 }
 
@@ -241,7 +241,7 @@ struct SharedDeviceToolHostTests {
         rig.gateway.push(requestEvent("req-alpha-01", action: "contacts.search", connector: "contacts", args: ["query": "Sam"], profile: "alpha"))
         rig.gateway.push(requestEvent("req-beta-001", action: "contacts.search", connector: "contacts", args: ["query": "Sam"], profile: "beta"))
         rig.gateway.push(requestEvent("req-launch-1", action: "contacts.search", connector: "contacts", args: ["query": "Sam"], profile: "default"))
-        #expect(await eventually { rig.script.responses().count == 3 })
+        #expect(await eventuallyHolds { rig.script.responses().count == 3 })
         #expect(response(rig, "req-alpha-01")?["profile"]?.stringValue == "alpha")
         #expect(response(rig, "req-beta-001")?["profile"]?.stringValue == "beta")
         #expect(response(rig, "req-launch-1")?["profile"] == nil)
@@ -253,7 +253,7 @@ struct SharedDeviceToolHostTests {
     @Test func eachBotReadsAndWritesItsOwnConnectorsOverTheSharedSocket() async throws {
         let rig = try await sharedRig()
         let script = rig.script
-        #expect(await eventually {
+        #expect(await eventuallyHolds {
             callProfiles(script, "device_connectors.list").count == 3 && callProfiles(script, "device_connectors.set").contains("beta")
         })
         let listed = callProfiles(script, "device_connectors.list")
@@ -267,9 +267,9 @@ struct SharedDeviceToolHostTests {
         let rig = try await sharedRig(attachBeta: false)
         #expect(rig.script.enrollments() == ["alpha"])
         await rig.host.attach(makeStack(rig.host, profile: "beta", device: rig.beta))
-        #expect(await eventually { rig.script.enrollments().contains("beta") })
+        #expect(await eventuallyHolds { rig.script.enrollments().contains("beta") })
         rig.gateway.push(requestEvent("req-beta-002", action: "contacts.search", connector: "contacts", args: ["query": "Sam"], profile: "beta"))
-        #expect(await eventually { rig.script.responses().count == 1 })
+        #expect(await eventuallyHolds { rig.script.responses().count == 1 })
         #expect(response(rig, "req-beta-002")?["profile"]?.stringValue == "beta")
         #expect(rig.gateway.connectionCount == 1)
         await rig.stop()
@@ -283,10 +283,10 @@ struct SharedDeviceToolHostTests {
         let beta = makeStack(host, profile: "beta", device: FakeDevice())
         await host.attach(beta)
         await host.start()
-        #expect(await eventually { gateway.liveConnectionCount == 1 && script.enrollments() == ["beta"] })
+        #expect(await eventuallyHolds { gateway.liveConnectionCount == 1 && script.enrollments() == ["beta"] })
         script.refuse("beta", false)
         await host.attach(beta)
-        #expect(await eventually { script.enrollments() == ["beta", "beta"] })
+        #expect(await eventuallyHolds { script.enrollments() == ["beta", "beta"] })
         await host.attach(beta)
         try await Task.sleep(for: .milliseconds(200))
         #expect(script.enrollments().count == 2)
@@ -297,9 +297,9 @@ struct SharedDeviceToolHostTests {
     @Test func everyBotEnrollsAgainWhenTheSocketComesBack() async throws {
         let rig = try await sharedRig()
         rig.gateway.dropAll()
-        #expect(await eventually { rig.gateway.connectionCount >= 2 && rig.gateway.liveConnectionCount == 1 && rig.script.enrollments().count == 4 })
+        #expect(await eventuallyHolds { rig.gateway.connectionCount >= 2 && rig.gateway.liveConnectionCount == 1 && rig.script.enrollments().count == 4 })
         rig.gateway.push(requestEvent("req-alpha-03", action: "contacts.search", connector: "contacts", args: ["query": "Sam"], profile: "alpha"))
-        #expect(await eventually { rig.script.responses().count == 1 })
+        #expect(await eventuallyHolds { rig.script.responses().count == 1 })
         #expect(response(rig, "req-alpha-03")?["profile"]?.stringValue == "alpha")
         await rig.stop()
     }
@@ -310,9 +310,9 @@ struct SharedDeviceToolHostTests {
         let host = makeHost(gateway)
         await host.attach(makeStack(host, profile: "alpha", device: FakeDevice()))
         await host.start()
-        #expect(await eventually { gateway.liveConnectionCount == 1 && script.enrollments() == ["alpha"] })
+        #expect(await eventuallyHolds { gateway.liveConnectionCount == 1 && script.enrollments() == ["alpha"] })
         gateway.push(requestEvent("req-stray-01", action: "contacts.search", connector: "contacts", args: ["query": "Sam"], profile: "gamma"))
-        #expect(await eventually { script.responses().count == 1 })
+        #expect(await eventuallyHolds { script.responses().count == 1 })
         let answer = try #require(script.responses().first)
         #expect(answer["ok"]?.boolValue == false && answer["profile"] == nil)
         await host.stop()

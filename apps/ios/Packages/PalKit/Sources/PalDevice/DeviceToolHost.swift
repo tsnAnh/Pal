@@ -37,6 +37,7 @@ public actor DeviceToolHost {
 
     private let connect: Connect
     private let enroll: Enroll
+    public nonisolated let sendsProfile: Bool
     private let timing: DeviceToolHostTiming
     private let diagnostics: Diagnostics
     private var runTask: Task<Void, Never>?
@@ -49,11 +50,13 @@ public actor DeviceToolHost {
     public init(
         connect: @escaping Connect,
         enroll: @escaping Enroll,
+        sendsProfile: Bool = true,
         timing: DeviceToolHostTiming = .standard,
         diagnostics: Diagnostics = .silent
     ) {
         self.connect = connect
         self.enroll = enroll
+        self.sendsProfile = sendsProfile
         self.timing = timing
         self.diagnostics = diagnostics
     }
@@ -118,7 +121,7 @@ public actor DeviceToolHost {
 
     private func prepare(_ stack: DeviceToolStack, on live: GatewayConnection) async {
         guard connection === live, prepared.insert(stack.profile).inserted else { return }
-        if let profile = stack.profile, !(await enroll(live, profile)) {
+        if sendsProfile, let profile = stack.profile, !(await enroll(live, profile)) {
             prepared.remove(stack.profile)
             diagnostics.info("device", "host enrollment refused for \(profile)")
             return
@@ -162,7 +165,8 @@ public actor DeviceToolHost {
     private func accept(_ request: DeviceToolRequest, on live: GatewayConnection) {
         guard inFlight[request.requestID] == nil, !answered.contains(request.requestID) else { return }
         diagnostics.info("device", "device.tool.request \(request.action) profile=\(request.profile) consent=\(request.needsConsent)")
-        let stack = stacks[request.profile] ?? stacks[nil]
+        let stack = sendsProfile ? stacks[request.profile] ?? stacks[nil] : stacks.values.first
+        let answerProfile = sendsProfile ? stack?.profile : nil
         let task = Task { [weak self] in
             let outcome: DeviceToolOutcome
             if let stack {
@@ -171,7 +175,7 @@ public actor DeviceToolHost {
                 outcome = .failure(.failed, "This device is not serving that bot.")
             }
             guard !Task.isCancelled else { return }
-            await self?.respond(outcome, to: request, profile: stack?.profile, on: live)
+            await self?.respond(outcome, to: request, profile: answerProfile, on: live)
         }
         inFlight[request.requestID] = task
     }
@@ -206,12 +210,14 @@ struct HostConnectorsAPI: DeviceConnectorsAPI {
     let host: DeviceToolHost
     let profile: String?
 
+    private var sentProfile: String? { host.sendsProfile ? profile : nil }
+
     func list() async throws -> DeviceConnectorsResult {
-        try Self.decode(try await host.call("device_connectors.list", Self.scoped([:], to: profile)))
+        try Self.decode(try await host.call("device_connectors.list", Self.scoped([:], to: sentProfile)))
     }
 
     func set(_ id: DeviceConnectorID, state: DeviceConnectorState?, osPermission: DeviceOSPermission?) async throws -> DeviceConnectorsResult {
-        let params = DeviceWire.setConnectorParams(id, state: state, osPermission: osPermission, profile: profile)
+        let params = DeviceWire.setConnectorParams(id, state: state, osPermission: osPermission, profile: sentProfile)
         return try Self.decode(try await host.call("device_connectors.set", params))
     }
 

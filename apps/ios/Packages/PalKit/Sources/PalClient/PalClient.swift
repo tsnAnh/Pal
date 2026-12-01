@@ -128,6 +128,13 @@ public struct PalClient: Sendable {
         )
     }
 
+    public func supportsProfileScopedDeviceHost() async -> Bool? {
+        guard let connection = try? await shared() else { return nil }
+        let description = try? await describeRuntime(on: connection)
+        await connection.close()
+        return description?.capabilities.contains(DeviceWire.profileScopedHostCapability) ?? false
+    }
+
     public func shutdown() async {
         await hub.shutdown()
     }
