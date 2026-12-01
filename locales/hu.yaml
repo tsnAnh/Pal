@@ -891,6 +891,8 @@ gateway:
   cron_store:
     unwritable: "⚠️ A(z) {store} cron tároló {since} óta nem írható ({error}). Az ütemezett feladatok kimaradnak, amíg újra el nem fogadja az írást. Javítás: {fix}."
     recovered: "✅ A(z) {store} cron tároló újra írható; {skipped} kihagyott futás, minden feladat egyszer pótlódik."
+  push_health:
+    config_error: "⚠️ {problem} {fix}"
   whoami:
     scope_dm: "DM"
     scope_group: "csoport/csatorna"

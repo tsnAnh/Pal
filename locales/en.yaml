@@ -908,6 +908,8 @@ gateway:
   cron_store:
     unwritable: "⚠️ Cron store {store} is not writable ({error}) since {since}. Scheduled jobs are being skipped until it accepts writes again. Fix: {fix}."
     recovered: "✅ Cron store {store} is writable again; {skipped} skipped run(s), catching up once per job."
+  push_health:
+    config_error: "⚠️ {problem} {fix}"
 
   whoami:
     scope_dm: "DM"

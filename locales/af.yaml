@@ -879,6 +879,8 @@ gateway:
   cron_store:
     unwritable: "⚠️ Cron-winkel {store} is nie skryfbaar nie ({error}) sedert {since}. Geskeduleerde take word oorgeslaan totdat dit weer skryfwerk aanvaar. Regstelling: {fix}."
     recovered: "✅ Cron-winkel {store} is weer skryfbaar; {skipped} oorgeslane lopie(s), elke taak haal een keer in."
+  push_health:
+    config_error: "⚠️ {problem} {fix}"
   whoami:
     scope_dm: "privaatgesprek"
     scope_group: "groep/kanaal"

@@ -48,6 +48,16 @@ CREATE TABLE IF NOT EXISTS push_claims (
     claim_key TEXT PRIMARY KEY,
     claimed_at REAL NOT NULL
 );
+CREATE TABLE IF NOT EXISTS push_config_errors (
+    environment TEXT NOT NULL,
+    topic TEXT NOT NULL,
+    reason TEXT NOT NULL,
+    config_fingerprint TEXT NOT NULL,
+    first_at REAL NOT NULL,
+    last_at REAL NOT NULL,
+    rejections INTEGER NOT NULL,
+    PRIMARY KEY (environment, topic)
+);
 CREATE TABLE IF NOT EXISTS push_badge (
     id INTEGER PRIMARY KEY CHECK (id = 1),
     count INTEGER NOT NULL
@@ -73,6 +83,17 @@ class PushTarget:
     token: str
     environment: str
     bundle_id: str
+
+
+@dataclass(frozen=True, slots=True)
+class PushConfigError:
+    environment: str
+    topic: str
+    reason: str
+    fingerprint: str
+    first_at: float
+    last_at: float
+    rejections: int
 
 
 @dataclass(frozen=True, slots=True)
@@ -280,3 +301,38 @@ def next_badge(root) -> int:
 def clear_badge(root) -> bool:
     with _write(root) as conn:
         return conn.execute("UPDATE push_badge SET count = 0 WHERE id = 1 AND count > 0").rowcount == 1
+
+
+def push_config_errors(root) -> list[PushConfigError]:
+    if not _db_path(root).exists():
+        return []
+    with _read(root) as conn:
+        rows = conn.execute("SELECT * FROM push_config_errors ORDER BY environment, topic").fetchall()
+    return [PushConfigError(row["environment"], row["topic"], row["reason"], row["config_fingerprint"],
+                            row["first_at"], row["last_at"], row["rejections"]) for row in rows]
+
+
+def record_push_config_error(root, *, environment: str, topic: str, reason: str, fingerprint: str,
+                             now: float) -> bool:
+    with _write(root) as conn:
+        row = conn.execute("SELECT config_fingerprint FROM push_config_errors WHERE environment = ? AND topic = ?",
+                           (environment, topic)).fetchone()
+        if row is not None and row["config_fingerprint"] == fingerprint:
+            conn.execute("UPDATE push_config_errors SET reason = ?, last_at = ?, rejections = rejections + 1 "
+                         "WHERE environment = ? AND topic = ?", (reason, now, environment, topic))
+            return False
+        conn.execute("INSERT OR REPLACE INTO push_config_errors "
+                     "(environment, topic, reason, config_fingerprint, first_at, last_at, rejections) "
+                     "VALUES (?, ?, ?, ?, ?, ?, 1)", (environment, topic, reason, fingerprint, now, now))
+        return True
+
+
+def clear_push_config_error(root, *, environment: str, topic: str) -> bool:
+    with _write(root) as conn:
+        return conn.execute("DELETE FROM push_config_errors WHERE environment = ? AND topic = ?",
+                            (environment, topic)).rowcount == 1
+
+
+def discard_push_config_errors_except(root, fingerprint: str) -> int:
+    with _write(root) as conn:
+        return conn.execute("DELETE FROM push_config_errors WHERE config_fingerprint != ?", (fingerprint,)).rowcount

@@ -879,6 +879,8 @@ gateway:
   cron_store:
     unwritable: "⚠️ cron ストア {store} は {since} から書き込みできません（{error}）。書き込みが可能になるまで、スケジュール済みジョブはスキップされます。対処: {fix}。"
     recovered: "✅ cron ストア {store} は再び書き込み可能になりました。スキップされた実行 {skipped} 件、各ジョブは 1 回だけ追いつき実行されます。"
+  push_health:
+    config_error: "⚠️ {problem} {fix}"
   whoami:
     scope_dm: "DM"
     scope_group: "グループ/チャンネル"
