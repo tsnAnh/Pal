@@ -151,7 +151,7 @@ struct DeviceToolHostTests {
     }
 
     @Test func theLedgerReadsAndChangesConnectorsOverTheSameSocket() async throws {
-        let rig = try await hostRig(states: [:])
+        let rig = try await hostRig(states: ["calendar": "allowed"])
         let snapshot = try await rig.stack.ledger.refresh()
         #expect(snapshot.count == DeviceConnectorID.allCases.count)
         #expect(await rig.stack.ledger.state(for: .calendar) == .allowed)
