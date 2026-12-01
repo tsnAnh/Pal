@@ -19,7 +19,9 @@ jobs:
     timeout-minutes: 10
     outputs:
       python: ${{ steps.paths.outputs.python }}
-      tooling_tests: ${{ steps.paths.outputs.tooling_tests }}
+      python_tests: ${{ steps.paths.outputs.python_tests }}
+      python_test_slices: ${{ steps.paths.outputs.python_test_slices }}
+      python_test_slice_count: ${{ steps.paths.outputs.python_test_slice_count }}
       ios_guards: ${{ steps.paths.outputs.ios_guards }}
       swift: ${{ steps.paths.outputs.swift }}
     steps:
@@ -113,15 +115,15 @@ jobs:
           python scripts/check "${base_args[@]}"
 
   tests:
-    name: tests (${{ matrix.slice }}/12)
+    name: tests (${{ matrix.slice }}/${{ needs.changes.outputs.python_test_slice_count }})
     needs: changes
-    if: needs.changes.outputs.tooling_tests == 'true'
+    if: needs.changes.outputs.python_tests == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 45
     strategy:
-      fail-fast: true
+      fail-fast: false
       matrix:
-        slice: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]
+        slice: ${{ fromJSON(needs.changes.outputs.python_test_slices) }}
     steps:
       - uses: actions/checkout@f548e57e544e1ff5a4c46bf1e1b8685f8e4a348a # v7.0.1
         with:
@@ -138,60 +140,11 @@ jobs:
         with:
           command: python -m scripts.ci.python_packages "$(python -m scripts.code_health --print-pins)"
 
-      # Subset, not the full suite: the full suite is sized for three 32-vCPU runners and does not
-      # finish on a hosted 4-vCPU one. tests/ci and tests/scripts cover the repo's own guards and
-      # tooling (about 8 min on 4 vCPU). Excluded: two tests red on main today, test_docs_drift
-      # (undocumented config keys, /reach) and test_prompt_surface (stale snapshot), and
-      # test_code_health_identity, which exceeded its 300 s file timeout on a 4-vCPU sandbox.
-      - name: Tests (tests/ci, tests/scripts, slice ${{ matrix.slice }} of 12)
+      - name: Tests (all of tests/, slice ${{ matrix.slice }} of ${{ needs.changes.outputs.python_test_slice_count }})
         run: >-
-          scripts/run_tests.sh tests/ci tests/scripts --slice ${{ matrix.slice }}/12 --
-          --deselect=tests/ci/test_docs_drift.py::test_no_new_undocumented_config_keys_or_slash_commands
-          --deselect=tests/ci/test_prompt_surface.py::test_committed_prompt_surface_is_current
-          --ignore=tests/scripts/test_code_health_identity.py
-        env:
-          OPENROUTER_API_KEY: ""
-          OPENAI_API_KEY: ""
-          NOUS_API_KEY: ""
-
-  gateway-harness:
-    name: gateway-harness
-    needs: changes
-    if: needs.changes.outputs.tooling_tests == 'true'
-    runs-on: ubuntu-latest
-    timeout-minutes: 45
-    steps:
-      - uses: actions/checkout@f548e57e544e1ff5a4c46bf1e1b8685f8e4a348a # v7.0.1
-        with:
-          fetch-depth: 1
-
-      - name: Set up locked Python and test dependencies
-        uses: ./.github/actions/setup-pm
-        with:
-          test-environment: 'true'
-          prune-python-cache: true
-
-      - name: Install pinned ruff
-        uses: ./.github/actions/retry
-        with:
-          command: python -m scripts.ci.python_packages "$(python -m scripts.code_health --print-pins)"
-
-      # The gateway files that drive the devices/bots harness (tests/gateway/devices_harness.py,
-      # bots_harness.py), where a stale initialize_session_authority call went unseen. Two
-      # test_canonical_bridge tests are red on main (library.list, account-owned connector calls).
-      - name: Tests (gateway device and bot harness)
-        run: >-
-          scripts/run_tests.sh
-          tests/gateway/test_push_notifications.py
-          tests/gateway/test_push_silence.py
-          tests/gateway/test_diag_trace_ledger.py
-          tests/gateway/test_chat_native_owner.py
-          tests/gateway/test_device_kind_stays_mac.py
-          tests/gateway/test_kanban_boards_unopenable.py
-          tests/gateway/test_canonical_bridge.py
-          tests/hermes_cli/test_native_device_grants.py --
-          --deselect=tests/gateway/test_canonical_bridge.py::test_a_read_grant_gets_the_sidecar_answer_for_every_read_verb[library.list-params1-keys1]
-          --deselect=tests/gateway/test_canonical_bridge.py::test_account_owned_connector_calls_are_served_not_unknown
+          scripts/run_tests.sh tests
+          --slice ${{ matrix.slice }}/${{ needs.changes.outputs.python_test_slice_count }}
+          --known-failures tests/ci/known_failures.json
         env:
           OPENROUTER_API_KEY: ""
           OPENAI_API_KEY: ""
@@ -366,7 +319,7 @@ jobs:
 
   ci:
     name: ci
-    needs: [changes, ios-guards, python, tests, gateway-harness, ios-test-suite, ios-test]
+    needs: [changes, ios-guards, python, tests, ios-test-suite, ios-test]
     if: always()
     runs-on: ubuntu-latest
     timeout-minutes: 5
