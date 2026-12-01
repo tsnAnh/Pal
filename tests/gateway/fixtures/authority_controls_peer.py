@@ -26,9 +26,11 @@ class ModelPeer(BaseHTTPRequestHandler):
         tool = bool(messages) and not any(m['role'] == 'tool' for m in messages)
         message = {'role': 'assistant', 'content': 'APPROVAL_FINISHED'}
         if tool:
+            command = getattr(self.server, 'command', None)
+            name, arguments = ('terminal', {'command': command}) if command else ('owned_removal', {})
             message = {'role': 'assistant', 'content': None, 'tool_calls': [{
                 'id': 'owned-removal', 'type': 'function', 'function': {
-                    'name': 'owned_removal', 'arguments': '{}'}}]}
+                    'name': name, 'arguments': json.dumps(arguments)}}]}
         self.send_response(200)
         self.send_header('Content-Type', 'text/event-stream' if request.get('stream') else 'application/json')
         self.end_headers()
