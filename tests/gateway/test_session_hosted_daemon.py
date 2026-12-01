@@ -316,7 +316,7 @@ def test_room_unknown_discard_releases_only_its_followers(tmp_path):
             reply = await rpc(ws, 'groups.discard', room_id='unknown', **control)
             assert reply.get('result', {}).get('discarded'), reply
             same = await rpc(ws, 'groups.discard', room_id='unknown', **control)
-            assert same == reply, (same, reply)
+            assert same['result'] == reply['result'], (same, reply)
             deadline = time.monotonic() + 30
             while True:
                 snapshot = await state(ws)
