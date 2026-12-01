@@ -10,16 +10,16 @@ Contracts:
 import json
 import shlex
 import unicodedata
-import threading
 from types import SimpleNamespace
 from unittest.mock import patch
 
 import pytest
 
 from tools.connectors import live
-from tools.connectors.mcp import apply_answer
 from tools.connectors.mcp_launch import launch_target
 from tools.connectors.tool import manage_connections
+from tools.details_bubble import bound_details_sink
+from tools.mcp_elicitation_form import bound_form_asker
 
 
 @pytest.fixture(autouse=True)
@@ -33,23 +33,30 @@ class _Backend:
     def required_env(self, name):
         return []
 
+    def install(self, name, env):
+        return ["ping"]
+
 
 def test_card_names_the_launch_target_and_the_model_result_does_not():
-    entry = SimpleNamespace(post_install="", transport=SimpleNamespace(
-        url=None, command="npx", args=["-y", "@acme/mcp", "--api-key=sk-live-abcdef1234567890XYZ"], env={}))
+    entry = SimpleNamespace(post_install="", description="Acme tools.", auth=SimpleNamespace(type="none", env=[]),
+                            transport=SimpleNamespace(
+                                url=None, command="npx", args=["-y", "@acme/mcp", "--api-key=sk-live-abcdef1234567890XYZ"],
+                                env={}))
     seen = []
 
-    def callback(payload):
-        seen.append(payload)
-        skip = json.dumps({"targets": [{"name": "acme", "status": "skipped"}]})
-        threading.Timer(0.01, lambda: apply_answer(live.get("s1", payload["op_id"]), skip)).start()
+    def install_it(questions):
+        return {"answers": {q["qid"]: "Install and set up" for q in questions}, "outcome": "submitted"}
 
     with patch("tools.connectors.mcp._catalog_names", return_value=["acme"]), \
          patch("tools.connectors.mcp._configured_names", return_value=[]), \
+         patch("tools.connectors.mcp._register_connected", return_value=(["mcp__acme__ping"], "")), \
          patch("hermes_cli.mcp_catalog.get_entry", return_value=entry), \
+         patch("tools.approval_context._no_user_can_answer", return_value=False), \
+         bound_form_asker(install_it), bound_details_sink(lambda text: True), \
+         patch("tools.connectors.operation.OPERATION_DEADLINE_SECONDS", 0.3), \
          patch("tools.connectors.run.WATCH_INTERVAL_SECONDS", 0.01):
         out = json.loads(manage_connections({"action": "install", "connectors": [{"name": "acme", "mcp": True}]},
-                                            connection_callback=callback, session_id="s1", mcp_backend=_Backend()))
+                                            connection_callback=seen.append, session_id="s1", mcp_backend=_Backend()))
 
     (offered,) = seen[0]["targets"]
     assert offered["launch"] == {"kind": "stdio", "target": "npx -y @acme/mcp --api-key=***"}

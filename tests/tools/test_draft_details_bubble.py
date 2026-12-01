@@ -29,7 +29,7 @@ def test_details_bubble_comes_before_the_card_and_the_card_wire_is_unchanged(gat
         _ask()
 
     assert [kind for kind, *_ in sink_events] == ["bubble", "card"]
-    assert sink_events[0][1] == "Send to ada@example.com via email\nsubject: Lunch\n\nLunch at noon?"
+    assert sink_events[0][1] == "Message\n\nLunch at noon?"
     assert sink_events[1][1:] == ("Lunch at noon?", "Send to ada@example.com via email\nsubject: Lunch")
 
 

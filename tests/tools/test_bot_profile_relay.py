@@ -3,6 +3,7 @@ import json
 from types import SimpleNamespace
 
 from tools import bot_mode_dm, bot_mode_probe, bot_relay
+from tools.bot_dm_wire import BOT_REPLY_RULE_SUFFIX
 
 
 def test_named_sender_uses_own_remote_roster_and_outbox(tmp_path, monkeypatch):
@@ -23,7 +24,7 @@ def test_named_sender_uses_own_remote_roster_and_outbox(tmp_path, monkeypatch):
     assert result['status'] == 'sent'
     envelopes = bot_relay.claim_pending_envelopes(sender)
     assert len(envelopes) == 1 and envelopes[0]['target_connection'] == 'own'
-    assert envelopes[0]['message'] == 'Message from 🤖 sender (@sender): hello'
+    assert envelopes[0]['message'] == 'Message from 🤖 sender (@sender): hello' + BOT_REPLY_RULE_SUFFIX
     assert bot_relay.claim_pending_envelopes(root) == []
     section = bot_mode_probe.get_bot_mode_protocol_section(sender, force_refresh=True)
     assert 'Owned remote' in section and 'Foreign remote' not in section

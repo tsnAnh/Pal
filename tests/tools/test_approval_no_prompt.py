@@ -226,7 +226,7 @@ def test_an_outbound_draft_card_carries_the_short_question_the_draft_and_once_or
     assert card["draft"] == {"kind": "outbound_message"}
     assert card["details"] == [{"label": "To", "value": "ada@example.com"}]
     assert card["choices"] == ["once", "deny"]
-    assert owner.bubbles == ["Send to ada@example.com\n\nLunch at noon?"]
+    assert owner.bubbles == ["Message\n\nLunch at noon?"]
 
 
 def test_an_elicitation_consent_card_carries_its_own_question_after_a_details_bubble(owner):

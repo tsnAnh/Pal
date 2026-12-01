@@ -33,7 +33,6 @@ def services(monkeypatch):
     for entry in list(registry._tools.values()):
         if entry.toolset != "iphone":
             monkeypatch.setattr(entry, "check_fn", None)
-    monkeypatch.setattr(registry, "_toolset_checks", {})
     monkeypatch.setattr(device_connectors, "any_enabled", lambda _home: state["registered"])
     model_tools._clear_tool_defs_cache()
     yield state

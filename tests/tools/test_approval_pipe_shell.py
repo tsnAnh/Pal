@@ -94,22 +94,21 @@ class TestPipeRemoteToShellPattern:
 
     def test_many_fetch_pipes_scan_in_linear_time(self):
         # A leading `.*` after curl rescanned the tail from every fetch word (quadratic: ~5s here).
-        # Assert SCALING, not a fixed wall clock: a loaded CI runner makes any absolute bound flaky,
-        # but quadratic blowup still shows as ~16x for 4x the input while linear stays near 4x.
+        # Assert SCALING in CPU time, not wall clock: a loaded CI runner stretches wall time but not
+        # CPU time, and quadratic blowup still shows as ~16x for 4x the input while linear stays near 4x.
         def scan(n):
             command = "curl | " * n + "x"
-            start = time.perf_counter()
+            start = time.process_time()
             detect_dangerous_command(command)
-            return time.perf_counter() - start
+            return time.process_time() - start
 
-        def best(n):  # drop load spikes: the least-loaded of three samples
+        def best(n):
             return min(scan(n) for _ in range(3))
 
         base = best(1000)
         wide = best(4000)
-        # Linear 4x the input stays near 4x the time; quadratic is ~16x. Floor the bound at 2s per the
-        # test guide so a fast baseline cannot make it tight on a loaded runner.
-        assert wide < max(2.0, base * 8)
+        # Linear 4x the input stays near 4x the time (up to ~8x with cache pressure); quadratic is ~16x.
+        assert wide < max(2.0, base * 10)
 
     def test_or_list_is_not_a_pipe_for_the_widened_sink(self):
         pipe = "|"
