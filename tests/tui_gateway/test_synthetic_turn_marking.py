@@ -15,6 +15,7 @@ from unittest.mock import MagicMock, patch
 
 import pytest
 
+from hermes_state import SessionDB
 from tui_gateway import server as srv
 from tui_gateway.compute_host import ComputeHost
 
@@ -215,8 +216,6 @@ def test_the_shared_gateway_preview_restart_agent_runs_a_synthetic_turn(monkeypa
 
 
 def test_a_hidden_prompt_queued_before_a_backend_restart_is_retired_and_never_replayed_as_typed_text(monkeypatch, tmp_path):
-    from hermes_state import SessionDB
-
     db = SessionDB(db_path=tmp_path / "state.db")
     monkeypatch.setattr(srv, "_get_db", lambda: db)
     monkeypatch.setattr(srv, "_schedule_agent_build", lambda _sid: None)
