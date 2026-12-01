@@ -9,6 +9,7 @@ from tools.owner_decisions.model import Decision, Scope
 MAX_TOPIC_WORDS = 4
 _MIN_SHARED_TEXT_WORDS = 2
 _MODEL_TOPIC_SOURCE = "message:"
+PROFILE_SOURCE = "profile:"
 _WORD = re.compile(r"[^\W_]+")
 _STOPWORDS = frozenset("""
 a about an and any are as at be build but by can choose could did do does for from get go has have how i if in into
@@ -76,7 +77,8 @@ def settles(decision: Decision, question: str, choices: Sequence[str] = ()) -> b
     topic = topic_key(decision.topic)
     if not asked or topic != asked or asks_permission(question, choices):
         return False
-    return not decision.source.startswith(_MODEL_TOPIC_SOURCE) or topic <= set(content_words(decision.text))
+    return (not decision.source.startswith((_MODEL_TOPIC_SOURCE, PROFILE_SOURCE))
+            or topic <= set(content_words(decision.text)))
 
 
 def relevant(decision: Decision, message: str) -> bool:
