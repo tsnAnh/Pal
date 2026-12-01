@@ -106,7 +106,9 @@ struct PalCatalogConnectTests {
         let rpc = oauthGateway()
         let notion = catalogEntry("notion", "Notion", "Files and docs", method: .mcpOAuth, url: "https://mcp.notion.com/mcp")
         let session = try await pasteSession(customService(rpc), app(notion))
-        #expect(await session.submit("http://127.0.0.1:50123/callback?code=abc&state=st-1") == .signedIn)
+        let query = URLComponents(url: session.authorizeURL, resolvingAgainstBaseURL: false)?.queryItems ?? []
+        let redirect = try #require(query.first { $0.name == "redirect_uri" }?.value)
+        #expect(await session.submit("\(redirect)?code=abc&state=st-1") == .signedIn)
         #expect(rpc.methods() == ["mcp.servers.add", "mcp.servers.oauth.start", "mcp.servers.oauth.callback", "mcp.servers.oauth.poll"])
     }
 
