@@ -79,7 +79,7 @@ struct PushAvatarCacheTests {
     func pathSafety() throws {
         let cache = cache()
         let url = try #require(cache.url(for: "../../outside"))
-        #expect(url.deletingLastPathComponent() == cache.directory)
+        #expect(url.deletingLastPathComponent().path == cache.directory.path)
         #expect(cache.url(for: "") == nil)
     }
 
