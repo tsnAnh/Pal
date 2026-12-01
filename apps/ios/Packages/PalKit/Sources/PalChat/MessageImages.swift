@@ -144,11 +144,11 @@ public enum MessageImages {
             if let reference = reference(forPath: unquote(token)) ?? remoteImageReference(in: token) {
                 images.append(reference)
                 body.removeSubrange(tag.lowerBound..<cursor)
-                search = tag.lowerBound..<body.endIndex
+                search = dropBlankLine(in: &body, at: tag.lowerBound)..<body.endIndex
             } else if let video {
                 videos.append(video)
                 body.removeSubrange(tag.lowerBound..<cursor)
-                search = tag.lowerBound..<body.endIndex
+                search = dropBlankLine(in: &body, at: tag.lowerBound)..<body.endIndex
             } else {
                 search = cursor..<body.endIndex
             }
@@ -166,6 +166,15 @@ public enum MessageImages {
         let remaining = tidy(kept.joined(separator: "\n"))
         let joined = [remaining, videoLines].filter { !$0.isEmpty }.joined(separator: "\n\n")
         return MessageContent(text: joined, images: unique(images), files: split.files)
+    }
+
+    private static func dropBlankLine(in body: inout String, at position: String.Index) -> String.Index {
+        let lineStart = body[..<position].lastIndex(of: "\n").map { body.index(after: $0) } ?? body.startIndex
+        let lineEnd = body[position...].firstIndex(of: "\n") ?? body.endIndex
+        guard body[lineStart..<lineEnd].allSatisfy(\.isWhitespace) else { return position }
+        let upper = lineEnd < body.endIndex ? body.index(after: lineEnd) : lineEnd
+        body.removeSubrange(lineStart..<upper)
+        return lineStart
     }
 
     static func remoteVideoURL(in token: String) -> URL? {
