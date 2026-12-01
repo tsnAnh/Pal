@@ -1,5 +1,6 @@
 #if os(macOS)
 import AppKit
+import PalChat
 import Testing
 
 @testable import Pal
@@ -24,6 +25,24 @@ struct BubbleCopyTests {
         #expect(view.writeSelection(to: pasteboard, types: view.writablePasteboardTypes))
         #expect(pasteboard.string(forType: .string) == "updated main")
         #expect(!(pasteboard.types ?? []).contains(.rtf))
+    }
+
+    @Test func copyingAMessageWithALinkLeavesOutTheSiteIcon() throws {
+        let source = "Read the [docs](https://example.com) today"
+        let segments = MarkdownDocument(parsing: source).messageSegments
+        guard case .text(let segment) = try #require(segments.first) else { return }
+        let text = try #require(SelectableTextPrefetcher.selectableTexts(in: [.text(segment)]).first)
+        let attributed = SelectableTextLayout.attributed(for: text)
+        #expect(attributed.string.contains("\u{FFFC}"))
+        let view = PassiveTextView(usingTextLayoutManager: false)
+        view.isSelectable = true
+        view.textStorage?.setAttributedString(attributed)
+        view.selectAll(nil)
+        let pasteboard = NSPasteboard.withUniqueName()
+        defer { pasteboard.releaseGlobally() }
+
+        #expect(view.writeSelection(to: pasteboard, types: view.writablePasteboardTypes))
+        #expect(pasteboard.string(forType: .string) == "Read the docs today")
     }
 
     @Test func anEmptySelectionWritesNothing() {

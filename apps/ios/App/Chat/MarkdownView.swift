@@ -227,7 +227,7 @@ struct InlineText: View {
     @Environment(\.chatAccent) private var chatAccent
     @Environment(\.faviconCache) private var faviconCache
     @Environment(\.displayScale) private var displayScale
-    @ScaledMetric(relativeTo: .body) private var iconSize: CGFloat = 17
+    @ScaledMetric(relativeTo: .body) private var iconSize: CGFloat = InlineIconMetrics.pointSize
     @ScaledMetric(relativeTo: .body) private var textScale: CGFloat = 1
     @ScaledMetric(relativeTo: .footnote) private var codeSize: CGFloat = PalTextStyle.chatCode.size
 

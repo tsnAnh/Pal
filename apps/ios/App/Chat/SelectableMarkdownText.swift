@@ -14,9 +14,20 @@ struct SelectableMarkdownText: View {
     @Environment(\.chatAccent) private var chatAccent
     @Environment(\.hermesTheme) private var theme
     @Environment(\.openURL) private var openURL
+    @Environment(\.faviconCache) private var faviconCache
+    @Environment(\.displayScale) private var displayScale
 
     var body: some View {
-        SelectableTextRepresentable(spec: spec, openURL: openURL)
+        SelectableTextRepresentable(spec: spec, icons: linkIcons, openURL: openURL)
+    }
+
+    private var linkIcons: [URL: NSImage] {
+        let cache = faviconCache ?? .shared
+        var icons: [URL: NSImage] = [:]
+        for url in text.linkURLs {
+            if let icon = cache.image(for: url, pointSize: InlineIconMetrics.pointSize, scale: displayScale) { icons[url] = icon }
+        }
+        return icons
     }
 
     private var spec: SelectableTextSpec {
@@ -104,7 +115,15 @@ enum SelectableAttributedBuilder {
             result.append(NSAttributedString(string: paragraph.marker + "\t", attributes: markerAttributes))
         }
         let start = result.length
+        var previousLink: URL?
         for run in paragraph.text.runs {
+            if let link = run.link, link != previousLink {
+                let leading: [NSAttributedString.Key: Any] = [
+                    .font: baseFont, .foregroundColor: inks.ink, .paragraphStyle: style, .baselineOffset: line.baselineOffset,
+                ]
+                appendLinkIcon(for: link, line: line, attributes: leading, secondaryInk: inks.secondaryInk, to: result)
+            }
+            previousLink = run.link
             let piece = String(paragraph.text[run.range].characters)
             var runAttributes = attributes(for: run, metrics: sizing, style: style, inks: inks)
             runAttributes[.baselineOffset] = line.baselineOffset
@@ -178,23 +197,6 @@ enum SelectableAttributedBuilder {
         style.tabStops = [NSTextTab(textAlignment: .left, location: textIndent)]
         return style
     }
-
-    private static func applyHighlight(_ query: String, fill: NSColor, ink: NSColor?, in textRanges: [NSRange], of result: NSMutableAttributedString) {
-        let needle = query.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !needle.isEmpty else { return }
-        let whole = NSString(string: result.string)
-        for range in textRanges {
-            var cursor = range.location
-            let end = NSMaxRange(range)
-            while cursor < end {
-                let found = whole.range(of: needle, options: [.caseInsensitive, .diacriticInsensitive], range: NSRange(location: cursor, length: end - cursor))
-                guard found.location != NSNotFound, found.length > 0 else { break }
-                result.addAttribute(.backgroundColor, value: fill, range: found)
-                if let ink { result.addAttribute(.foregroundColor, value: ink, range: found) }
-                cursor = NSMaxRange(found)
-            }
-        }
-    }
 }
 
 private extension NSAppearance {
@@ -207,6 +209,7 @@ private extension NSAppearance {
 
 private struct SelectableTextRepresentable: NSViewRepresentable {
     let spec: SelectableTextSpec
+    let icons: [URL: NSImage]
     let openURL: OpenURLAction
 
     func makeCoordinator() -> SelectableTextCoordinator { SelectableTextCoordinator() }
@@ -237,6 +240,7 @@ private struct SelectableTextRepresentable: NSViewRepresentable {
     func updateNSView(_ view: PassiveTextView, context: Context) {
         context.coordinator.openURL = openURL
         context.coordinator.apply(spec, to: view)
+        context.coordinator.apply(icons, to: view)
     }
 
     func sizeThatFits(_ proposal: ProposedViewSize, nsView: PassiveTextView, context: Context) -> CGSize? {
@@ -250,6 +254,7 @@ private final class SelectableTextCoordinator: NSObject, NSTextViewDelegate {
 
     private var appliedSpec: SelectableTextSpec?
     private var appliedAttributed: NSAttributedString?
+    private var appliedIcons: [URL: NSImage]?
 
     func apply(_ spec: SelectableTextSpec, to view: PassiveTextView) {
         guard spec != appliedSpec else { return }
@@ -279,8 +284,19 @@ private final class SelectableTextCoordinator: NSObject, NSTextViewDelegate {
             .cursor: NSCursor.pointingHand,
         ]
         appliedAttributed = attributed
+        appliedIcons = nil
         replaceText(in: view, with: attributed)
         view.setAccessibilityValue(spec.text.plainText)
+    }
+
+    func apply(_ icons: [URL: NSImage], to view: PassiveTextView) {
+        guard icons != appliedIcons, let storage = view.textStorage else { return }
+        appliedIcons = icons
+        storage.enumerateAttribute(.attachment, in: NSRange(location: 0, length: storage.length)) { value, range, _ in
+            guard let attachment = value as? LinkIconAttachment, let icon = icons[attachment.url], attachment.image !== icon else { return }
+            attachment.image = icon
+            view.layoutManager?.invalidateDisplay(forCharacterRange: range)
+        }
     }
 
     private func replaceText(in view: PassiveTextView, with attributed: NSAttributedString) {
@@ -312,9 +328,17 @@ final class PassiveTextView: NSTextView {
     override var writablePasteboardTypes: [NSPasteboard.PasteboardType] { [.string] }
 
     var selectedPlainText: String? {
-        let whole = string as NSString
-        let pieces = selectedRanges.map(\.rangeValue).filter { $0.length > 0 }.map(whole.substring(with:))
+        let pieces = selectedRanges.map(\.rangeValue).filter { $0.length > 0 }.map(undecoratedText)
         return pieces.isEmpty ? nil : pieces.joined(separator: "\n")
+    }
+
+    private func undecoratedText(in range: NSRange) -> String {
+        guard let storage = textStorage else { return "" }
+        var text = ""
+        storage.enumerateAttribute(SelectableAttributedBuilder.decorationKey, in: range) { value, run, _ in
+            if value == nil { text += storage.attributedSubstring(from: run).string }
+        }
+        return text
     }
 
     override func writeSelection(to pboard: NSPasteboard, type: NSPasteboard.PasteboardType) -> Bool {
