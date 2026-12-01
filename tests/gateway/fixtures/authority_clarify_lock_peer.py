@@ -88,6 +88,9 @@ async def probe(peer):
     sid = None
     try:
         a, b = await websockets.connect(url), await websockets.connect(url)
+        for ws in (a, b):
+            advertised = await rpc(ws, 100, 'client.capabilities', server_requests=True)
+            assert 'result' in advertised, advertised
         created = await rpc(a, 1, 'session.create', source='cli', request_id='create-1', cwd=os.getcwd())
         assert 'result' in created, created
         sid = created['result']['session_id']
