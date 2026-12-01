@@ -1,4 +1,4 @@
-"""Under the session authority a busy bare "yes" still answers a blocking approval (#46866)."""
+"""A busy bare "yes" is ordinary busy input: a blocking approval is answered only through its owner decision."""
 import asyncio
 
 import pytest
@@ -8,6 +8,7 @@ from gateway.platforms.base import SendResult
 from gateway.platforms.event import MessageEvent
 from gateway.run import GatewayRunner
 from gateway.session_authority import SessionAuthority, initialize_session_authority
+from tests.waiting import async_wait_until
 
 CHAT = '15551234567@s.whatsapp.net'
 
@@ -21,13 +22,14 @@ class _RunningAgent:
 
 
 @pytest.mark.asyncio
-@pytest.mark.parametrize('mode', ['interrupt', 'queue'])
-async def test_busy_plaintext_yes_resolves_blocking_approval_not_interrupt_or_queue(tmp_path, monkeypatch, mode):
+@pytest.mark.parametrize('mode,interrupts', [('interrupt', [('yes',)]), ('queue', [])])
+async def test_busy_plaintext_yes_follows_the_busy_mode_and_never_answers_a_blocking_approval(
+        tmp_path, monkeypatch, mode, interrupts):
     from plugins.platforms.whatsapp.adapter import WhatsAppAdapter
     from tools.approval import _gateway_queues
     from tools.approval_gateway_wait import _ApprovalEntry
     monkeypatch.setenv('WHATSAPP_ALLOWED_USERS', '15551234567')
-    # No drain: an admitted "yes" would then wait on a turn, which is exactly the regression.
+    # No drain: the admitted "yes" stays queued so the assertions see it.
     monkeypatch.setattr(SessionAuthority, '_schedule', lambda self, ref: None)
     runner = GatewayRunner(GatewayConfig(sessions_dir=tmp_path / 'sessions'))
     adapter = WhatsAppAdapter(PlatformConfig(enabled=True, extra={'session_path': str(tmp_path / 'wa')}))
@@ -48,16 +50,17 @@ async def test_busy_plaintext_yes_resolves_blocking_approval_not_interrupt_or_qu
     runner._session_state(key).turn.agent = agent
     entry = _ApprovalEntry({'command': 'rm -rf build'})
     _gateway_queues.setdefault(key, []).append(entry)
+    def admitted():
+        return [row for sid in authority.sessions
+                for row in authority.persistence.admissions.list(session_id=sid, pending_only=False)]
+
     try:
         handled = asyncio.ensure_future(runner._handle_message(MessageEvent(text='yes', source=source, message_id='y1')))
-        done, _ = await asyncio.wait({handled}, timeout=10)
+        rows = await async_wait_until(admitted, what='the bare "yes" admitted as busy input')
         handled.cancel()
-        assert done, '"yes" was admitted as a turn behind the blocked approval'
-        assert entry.event.is_set() and entry.result == 'once'
-        assert agent.interrupts == []
-        admitted = [row for sid in authority.sessions
-                    for row in authority.persistence.admissions.list(session_id=sid, pending_only=False)]
-        assert admitted == [], admitted
+        assert [row.payload['text'] for row in rows] == ['yes']
+        assert not entry.event.is_set() and entry.result is None
+        assert agent.interrupts == interrupts
     finally:
         _gateway_queues.pop(key, None)
         runner.session_store.close_all_db_handles()

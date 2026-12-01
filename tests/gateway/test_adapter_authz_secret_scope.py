@@ -3,13 +3,12 @@ secret scope (#77548 cluster; #72348 / #86905 precedent).
 
 Under ``gateway.multiplex_profiles`` ``os.environ`` holds the DEFAULT profile's values. A raw
 ``os.getenv`` in an adapter's own gate let the default's ``GATEWAY_ALLOW_ALL_USERS=true`` open every
-secondary email/QQ/WhatsApp/Matrix/Teams/Slack/LINE/DingTalk bot, and the default's allowlist decide
+secondary email/QQ/WhatsApp/Matrix/Slack/LINE/DingTalk bot, and the default's allowlist decide
 who may approve on a secondary bot. Two invariants per adapter: the default env never answers a
 scoped gate; the scope's own opt-in/allowlist does.
 """
 
 import contextlib
-from types import SimpleNamespace
 
 import pytest
 
@@ -18,7 +17,6 @@ from gateway.config import PlatformConfig
 
 _DEFAULT_ENV = {
     "GATEWAY_ALLOW_ALL_USERS": "true", "GATEWAY_ALLOWED_USERS": "default-admin",
-    "TEAMS_ALLOW_ALL_USERS": "true", "TEAMS_ALLOWED_USERS": "default-admin",
     "MATRIX_ALLOWED_USERS": "@default-admin:example.org", "MATRIX_IGNORE_USER_PATTERNS": r"^@spam:.*",
     "WHATSAPP_ALLOWED_USERS": "+15550001111", "SLACK_ALLOW_BOTS": "all", "SLACK_API_HUMAN_USERS": "U0DEFAULT",
     "LINE_ALLOW_ALL_USERS": "true", "LINE_ALLOWED_USERS": "Udefault", "DINGTALK_ALLOWED_USERS": "default-admin",
@@ -106,10 +104,6 @@ _GATES = [
     ("whatsapp.live_allow_from", {"WHATSAPP_ALLOWED_USERS": "+15559998888"},
      lambda: __import__("gateway.platforms.whatsapp_common", fromlist=["WhatsAppBehaviorMixin"]).WhatsAppBehaviorMixin._live_dm_allow_from(_whatsapp()),
      set(), {"+15559998888"}),
-    ("teams.card_action", {"TEAMS_ALLOWED_USERS": "clicker"},
-     lambda: __import__("plugins.platforms.teams.adapter", fromlist=["TeamsAdapter"]).TeamsAdapter._card_action_denied(
-         SimpleNamespace(aad_object_id="clicker")) is None,
-     False, True),
     ("matrix.authorized_user", {"MATRIX_ALLOWED_USERS": "@bot2-admin:example.org"},
      lambda: _matrix()._is_authorized_user("@bot2-admin:example.org"),
      False, True),

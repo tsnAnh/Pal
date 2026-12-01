@@ -1,4 +1,4 @@
-"""A lent bot's real terminal approval travels through both canonical gateways."""
+"""A lent bot has no approver on the room: its dangerous terminal command is refused, never run or parked."""
 import asyncio
 import json
 import shlex
@@ -39,15 +39,17 @@ class _ApprovalModel(Model):
 
 
 @pytest.mark.platforms('posix')
-def test_lent_bot_approval_survives_reregistration_and_runs_each_command_once(gateways):
+def test_lent_bot_dangerous_command_is_refused_without_a_prompt_and_never_runs(gateways):
     g = gateways(handler=_ApprovalModel)
     config = json.loads((g.target / 'config.yaml').read_text())
     config['platform_toolsets']['api_server'] = ['terminal']
     config['approvals'] = {'mode': 'manual'}
     (g.target / 'config.yaml').write_text(json.dumps(config))
     effects = g.target / 'effects'
+    disposable = g.target / 'disposable'
+    disposable.mkdir()
     g.target_model.command = (
-        f'rm -rf {shlex.quote(str(g.target / "disposable"))}; '
+        f'rm -rf {shlex.quote(str(disposable))}; '
         f'echo ran >> {shlex.quote(str(effects))}')
 
     async def exercise(home_desc, target_desc):
@@ -56,33 +58,19 @@ def test_lent_bot_approval_survives_reregistration_and_runs_each_command_once(ga
             room = await _create(home_ws, catalog)
             grant = (await _invite(target_ws, room))['grant']
             assert (await _register(home_ws, catalog, grant))['result']['registered']
-            previous = None
             for turn in range(1, 3):
-                await _send(home_ws, f'ask-{turn}', '@reviewer run the command')
-                actions = await _wait_rpc(home_ws, 'groups.state',
-                    lambda state: state['driver_status']['pending_actions'], timeout=30, room_id='linked')
-                action, = actions
-                assert action['approval']['command'] == g.target_model.command
-                assert action['approval']['choices'] == ['once', 'deny']
-                assert action['execution_generation'] == 1  # Each hosted task is a first attempt.
-                assert (effects.read_text().splitlines() if effects.exists() else []) == ['ran'] * (turn - 1)
-                params = {key: action[key] for key in (
-                    'member_id', 'task_id', 'execution_generation', 'request_id')}
                 fresh = (await _invite(target_ws, room))['grant']
                 assert fresh != grant
                 assert (await _register(home_ws, catalog, fresh))['result']['registered']
                 grant = fresh
-                if previous is not None:
-                    stale = await rpc(home_ws, 'groups.approve', room_id='linked', choice='once', **previous)
-                    assert stale['error']['code'] == 4001
-                    assert stale['error']['message'] == 'room approval is no longer pending'
-                answered = await rpc(home_ws, 'groups.approve', room_id='linked', choice='once', **params)
-                assert answered.get('result', {}).get('approved'), answered
-                previous = params
+                await _send(home_ws, f'ask-{turn}', '@reviewer run the command')
                 replies = await _events(home_ws, 'message.member', count=turn)
                 assert [r['payload']['text'] for r in replies] == ['PEER_REPLY'] * turn
-                assert effects.read_text().splitlines() == ['ran'] * turn
-                assert (await rpc(home_ws, 'groups.state', room_id='linked'))['result']['driver_status']['pending_actions'] == []
+                driver = (await rpc(home_ws, 'groups.state', room_id='linked'))['result']['driver_status']
+                assert driver['pending_actions'] == []
+                assert driver['counts'] == {'settled': turn}
+                assert not effects.exists()
+                assert disposable.is_dir()
 
     with daemon(g.root, g.target, g.target_env, barrier=False) as (_, target_desc):
         with daemon(g.root, g.home, g.home_env, barrier=False) as (_, home_desc):

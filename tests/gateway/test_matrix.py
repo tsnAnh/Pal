@@ -1832,31 +1832,18 @@ class TestMatrixReactions:
 
 
     @pytest.mark.asyncio
-    async def test_approval_reaction_cleanup_is_delayed(self):
-        """Bot approval reaction redactions should not run inline."""
-
-        self.adapter._reaction_redaction_delay_seconds = 0.01
-        self.adapter._redact_reaction = AsyncMock(return_value=True)
+    async def test_model_picker_reaction_cleanup_redacts_every_bot_reaction_even_if_one_fails(self):
+        self.adapter.redact_message = AsyncMock(side_effect=[RuntimeError("gone"), True])
         prompt = MagicMock()
         prompt.bot_reaction_events = {
-            "\u2705": "$allow_reaction",
-            "\u274e": "$deny_reaction",
+            "1\ufe0f\u20e3": "$first_reaction",
+            "2\ufe0f\u20e3": "$second_reaction",
         }
 
-        await self.adapter._redact_bot_approval_reactions("!room:ex", prompt)
+        await self.adapter._redact_bot_model_picker_reactions("!room:ex", prompt)
 
-        self.adapter._redact_reaction.assert_not_awaited()
-        await asyncio.sleep(0.03)
-        self.adapter._redact_reaction.assert_any_await(
-            "!room:ex",
-            "$allow_reaction",
-            "approval resolved",
-        )
-        self.adapter._redact_reaction.assert_any_await(
-            "!room:ex",
-            "$deny_reaction",
-            "approval resolved",
-        )
+        redacted = [call.args[1] for call in self.adapter.redact_message.await_args_list]
+        assert redacted == ["$first_reaction", "$second_reaction"]
 
 
 # ---------------------------------------------------------------------------
