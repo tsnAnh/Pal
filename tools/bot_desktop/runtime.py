@@ -237,6 +237,9 @@ def _display_in_use(num: int) -> bool:
     return (pid is not None and _pid_alive(pid)) or _x_socket_bound(num)
 
 
+_SCREEN_FILES = ("launcher.pid", "env", "rfb.sock")
+
+
 def _reap_orphaned_server(sd: Path) -> bool:
     """Caller holds ``start.lock`` and has established that no live launcher exists. The launcher runs Xvnc in
     its own session, so a SIGKILLed launcher leaves the X server alive, holding the display and ``rfb.sock``;
@@ -270,7 +273,7 @@ def _reap_orphaned_server(sd: Path) -> bool:
     _kill_group_then_wait(pgid if pgid == launcher else None, pid)
     if recorded:
         (_X_LOCK_DIR / f".X{recorded}-lock").unlink(missing_ok=True)
-    for name in ("launcher.pid", "env", "rfb.sock"):
+    for name in _SCREEN_FILES:
         (sd / name).unlink(missing_ok=True)
     return True
 
@@ -919,7 +922,7 @@ def _spawn_and_wait(sd: Path, wait_seconds: float) -> DesktopStatus:
         # session leader, so its group is exactly this launch (Xvnc, dbus, Xfce) and nothing else.
         _kill_group_then_wait(proc.pid, proc.pid)
         proc.wait()
-        for name in ("launcher.pid", "env", "rfb.sock"):
+        for name in _SCREEN_FILES:
             (sd / name).unlink(missing_ok=True)
         raise RuntimeError(f"Bot Desktop did not publish its display within {wait_seconds:.0f}s (see {sd / 'launcher.log'})")
 
@@ -1027,7 +1030,8 @@ def reconcile() -> None:
         return
     with _flocked(sd / "start.lock"):
         if _launcher_pid() is None:
-            _reap_orphaned_server(sd)
+            if any((sd / name).exists() for name in _SCREEN_FILES):
+                _reap_orphaned_server(sd)
             chrome_profile.shutdown()
         else:
             chrome_profile.write_back_if_idle()

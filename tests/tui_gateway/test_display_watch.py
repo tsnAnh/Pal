@@ -24,7 +24,7 @@ def _other_process(home: Path, stmt: str) -> None:
         cwd=str(REPO), env=env, check=True, timeout=60, stdin=subprocess.DEVNULL)
 
 
-def _wait_for(pred, timeout: float = 3.0) -> bool:
+def _wait_for(pred, timeout: float = 10.0) -> bool:
     deadline = time.monotonic() + timeout
     while time.monotonic() < deadline:
         if pred():
@@ -194,6 +194,69 @@ def test_screen_start_and_stop_reach_the_models_turn_notes(tmp_path, monkeypatch
         with server._sessions_lock:
             server._sessions.pop("ws-a", None)
             server._sessions.pop("ws-b", None)
+        if launcher.poll() is None:
+            launcher.kill()
+            launcher.wait(5)
+
+
+def _launcher_files(home: Path, pid: int) -> None:
+    import psutil
+    born = psutil.Process(pid).create_time()
+    (home / "bot-desktop" / "launcher.pid").write_text(f"{pid} {born!r}", encoding="utf-8")
+    (home / "bot-desktop" / "env").write_text("DISPLAY=:77\n", encoding="utf-8")
+
+
+def test_watcher_backs_off_while_nothing_is_held_or_running(tmp_path, monkeypatch):
+    from tools.bot_desktop import lease
+    from tui_gateway import server
+
+    home = tmp_path / "home"
+    (home / "bot-desktop").mkdir(parents=True)
+    monkeypatch.setattr(server, "_hermes_home", str(home))
+    monkeypatch.setattr(server, "_broadcast_global_event", lambda ev, payload=None: None)
+
+    def interval() -> float:
+        server._poll_lease_files()
+        server._poll_runtime_files()
+        return server._poll_interval()
+
+    assert interval() > server._LEASE_POLL_S, "an idle profile is polled at the fast cadence"
+
+    lease.acquire("viewer-1", profile_key=str(home))
+    assert interval() == server._LEASE_POLL_S, "a held lease must be polled at the fast cadence"
+    lease.release("viewer-1", profile_key=str(home))
+    assert interval() > server._LEASE_POLL_S
+
+    launcher = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(30)"], stdin=subprocess.DEVNULL)
+    try:
+        _launcher_files(home, launcher.pid)
+        assert interval() == server._LEASE_POLL_S, "a live launcher must be polled at the fast cadence"
+        launcher.kill()
+        launcher.wait(5)
+        assert interval() > server._LEASE_POLL_S, "a dead launcher must not keep the watcher at the fast cadence"
+    finally:
+        if launcher.poll() is None:
+            launcher.kill()
+            launcher.wait(5)
+
+
+def test_watcher_thread_broadcasts_a_launcher_that_dies_while_the_screen_is_up(tmp_path, monkeypatch):
+    from tui_gateway import server
+
+    home = tmp_path / "home"
+    (home / "bot-desktop").mkdir(parents=True)
+    launcher = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(30)"], stdin=subprocess.DEVNULL)
+    try:
+        _launcher_files(home, launcher.pid)
+        events = _watching(server, home, monkeypatch)
+        server._poll_runtime_files()
+        assert not [e for e in events if e[0] == "display.status"]
+
+        launcher.kill()
+        launcher.wait(5)
+
+        assert _wait_for(lambda: [p for e, p in events if e == "display.status" and p["running"] is False]), events
+    finally:
         if launcher.poll() is None:
             launcher.kill()
             launcher.wait(5)
