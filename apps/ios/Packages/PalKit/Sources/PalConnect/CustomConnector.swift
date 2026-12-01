@@ -61,7 +61,7 @@ public struct ConnectorHeader: Sendable, Equatable, Identifiable, CustomStringCo
     public var customMirror: Mirror { Mirror(self, children: ["key": key, "stored": isStored]) }
 
     public static func withTrailingBlank(_ rows: [ConnectorHeader]) -> [ConnectorHeader] {
-        guard let last = rows.last, !last.isBlank else { return rows + [ConnectorHeader()] }
+        guard let last = rows.last, last.isBlank else { return rows + [ConnectorHeader()] }
         return rows
     }
 
