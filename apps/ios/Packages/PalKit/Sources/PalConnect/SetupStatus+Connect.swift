@@ -63,8 +63,10 @@ extension SetupStatus {
             return SetupStatus(fault: fault, subject: subject, valueName: valueName, device: device)
         case GatewayTransportError.rpc(let rpc):
             return SetupStatus(fault: GatewayFault(rpc, method: method ?? "gateway"), subject: subject, valueName: valueName, device: device)
-        default:
+        case is GatewayTransportError, is URLError:
             return SetupStatus(code: SetupStatusClass.offline.rawValue, method: method, subject: subject, valueName: valueName, device: device)
+        default:
+            return SetupStatus(code: SetupStatusClass.internalFault.rawValue, method: method, subject: subject, valueName: valueName, device: device)
         }
     }
 
