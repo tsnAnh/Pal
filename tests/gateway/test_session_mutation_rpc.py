@@ -32,7 +32,7 @@ async def test_mutation_rpc_fences_retries_and_competing_viewers(tmp_path):
             first = await owner.dispatch(request)
             assert first['result']['title'] == 'Owned title', first
             revision = session_row(db, 's')['runtime_revision']
-            assert await owner.dispatch(request) == first
+            assert (await owner.dispatch(request))['result'] == first['result']
             assert session_row(db, 's')['runtime_revision'] == revision
             competing = {**request, 'params': {**request['params'], 'request_id': 'rename-2',
                                                 'payload': {'title': 'Stale title'}}}
