@@ -1,10 +1,3 @@
-"""A job held because a fire's outcome is unknown converges on its own.
-
-Regression for faker-kit babysit jobs left paused ("Cron execution unverified ... Gateway
-connection failed") during a webhook burst. A run that provably never reached the owner is a
-failed run, never a hold; a hold lifts once every fire that caused it is verified settled; one
-still unknown past its bound stays held and tells the owner once.
-"""
 from contextlib import asynccontextmanager
 import json
 
@@ -47,37 +40,29 @@ def _terminal(job):
 
 
 def test_run_that_never_reached_the_owner_fails_instead_of_pausing(tmp_path, monkeypatch):
-    """The journal could not be written, so nothing was ever sent: there is no unknown outcome."""
-    calls = _owner_answers(monkeypatch, lambda method, request: {'session_id': 's', 'admission_id': 'a'})
+    def refuse_submit(method, request):
+        if method == 'cron.submit':
+            raise gateway_client.GatewayNotSent(gateway_client.NOT_SENT)
+        return {'status': 'missing', 'result': None}
+    _owner_answers(monkeypatch, refuse_submit)
     with jobs.use_cron_store(tmp_path / 'cron'):
         job = jobs.create_job(prompt='report', schedule='every 1h', deliver='local')
         fire = executions.create_execution(job['id'], source='test')['id']
-        (get_hermes_home() / 'cron').mkdir(parents=True, exist_ok=True)
-        (get_hermes_home() / 'cron' / 'admissions').write_text('not a directory')
         scheduler._run_one_job_body(dict(jobs.get_job(job['id']), execution_id=fire))
         saved = jobs.get_job(job['id'])
         assert saved['state'] != 'paused' and saved['enabled'] is True
-        assert calls == []
-        assert executions.get_execution(fire)['status'] == 'failed'
+        journal = scheduler_authority.journal_path(job['id'], fire)
+        assert json.loads(journal.read_text())['deferred']['reason'] == scheduler_authority.CONNECTION_LOST_REASON
 
-
-def test_gateway_unreachable_before_any_send_fails_instead_of_pausing(tmp_path, monkeypatch):
-    @asynccontextmanager
-    async def refused():
-        raise gateway_client.GatewayClientError('Gateway connection failed; no local fallback')
-        yield
-    monkeypatch.setattr(gateway_client, 'connect_gateway', refused)
-    with jobs.use_cron_store(tmp_path / 'cron'):
-        job = jobs.create_job(prompt='report', schedule='every 1h', deliver='local')
-        fire = executions.create_execution(job['id'], source='test')['id']
-        scheduler._run_one_job_body(dict(jobs.get_job(job['id']), execution_id=fire))
+        calls = _owner_answers(monkeypatch, lambda method, request: {'status': 'missing', 'result': None}
+                               if method == 'cron.recover' else {'session_id': 's', 'admission_id': 'a'})
+        scheduler_authority.reconcile_pending()
+        assert calls == [('cron.recover', fire), ('cron.submit', fire)]
+        assert json.loads(journal.read_text())['receipt'] == {'session_id': 's', 'admission_id': 'a'}
         assert jobs.get_job(job['id'])['state'] != 'paused'
-        assert executions.get_execution(fire)['status'] == 'failed'
 
 
 def test_hold_lifts_only_when_every_unknown_fire_is_settled(tmp_path, monkeypatch):
-    """Two fires of one job lost their observer. The first verified settlement must not resume a
-    schedule whose other fire may still be running."""
     with jobs.use_cron_store(tmp_path / 'cron'):
         job = jobs.create_job(prompt='report', schedule='every 1h', deliver='local')
         first = executions.create_execution(job['id'], source='test')['id']

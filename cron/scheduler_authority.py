@@ -10,6 +10,11 @@ from hermes_time import now as _now
 
 DEFER_BOUND_SECONDS = 1800
 DRAIN_REASON = 'runtime_draining'
+CONNECTION_LOST_REASON = 'gateway_connection_lost'
+DEFER_CAUSES = {DRAIN_REASON: 'gateway was draining',
+                CONNECTION_LOST_REASON: 'the gateway connection was lost before the fire was sent'}
+UNKNOWN_PAUSE_PREFIX = 'Cron execution unverified'
+UNKNOWN_NOTICE_SECONDS = 3600
 
 
 class CronExecutionUnknown(RuntimeError):
@@ -36,8 +41,7 @@ def settle_unverified_fire(job, execution_id, exc):
         logging.getLogger('cron.scheduler').warning('Cron %s run %s deferred: %s', job['id'], execution_id, exc)
         return False
     from cron.jobs_error_text import sanitize_persisted_error
-    # One sanitized string for both stores: _lift_pause matches the pause by its reason.
-    reason = sanitize_persisted_error(str(exc)) or 'unverified admission'
+    reason = unknown_pause_reason(sanitize_persisted_error(str(exc)) or 'unverified admission')
     pause_for_unknown(job['id'], execution_id, reason)
     give_up_execution(execution_id, reason=reason)
     logging.getLogger('cron.scheduler').error('Cron %s paused with unverified admission: %s', job['id'], exc)
@@ -50,9 +54,9 @@ def journal_path(job_id, request_id):
     return get_hermes_home() / 'cron' / 'admissions' / (key + '.json')
 
 
-def _pause_identity(paused):
-    """The exact pause this recovery uncertainty caused, so only that pause is ever lifted."""
-    return {'paused_at': paused.get('paused_at'), 'reason': paused.get('paused_reason')} if paused else True
+def unknown_pause_reason(detail):
+    detail = str(detail)
+    return detail if detail.startswith(UNKNOWN_PAUSE_PREFIX) else f'{UNKNOWN_PAUSE_PREFIX}; {detail}'
 
 
 def replayable_completions(job_id, completions):
@@ -62,29 +66,87 @@ def replayable_completions(job_id, completions):
 
 
 def pause_for_unknown(job_id, execution_id, reason):
-    """The firer pauses the job for this fire's unverified admission and records that exact pause
-    on the fire's journal, so the receipt that later proves the run terminal can lift it."""
-    from cron.jobs import pause_job
+    from cron.jobs import get_job, pause_job
     from utils import atomic_json_write
-    paused = pause_job(job_id, reason=reason)
     journal = journal_path(job_id, execution_id)
-    if paused and journal.exists():
-        record = json.loads(journal.read_text(encoding='utf-8-sig'))
-        record['pause_recorded'] = _pause_identity(paused)
+    if not journal.exists():
+        logging.getLogger('cron.scheduler').warning(
+            'Cron %s run %s left no admission journal; nothing reached the owner, so the job is not paused',
+            job_id, execution_id)
+        return
+    record = json.loads(journal.read_text(encoding='utf-8-sig'))
+    if not record.get('pause_recorded'):
+        record['pause_recorded'] = {'since': _now().isoformat()}
         atomic_json_write(journal, record, mode=0o600, fsync_dir=True)
+    held = get_job(job_id)
+    if held is not None and held.get('state') != 'paused':
+        pause_job(job_id, reason=unknown_pause_reason(reason))
 
 
-def _lift_pause(job_id, pause):
-    """A verified terminal receipt resolved the uncertainty that paused the schedule: resume it iff
-    the job is still held by exactly that pause (an operator's own pause/resume is never touched)."""
-    from cron.jobs import get_job, resume_job
-    job = get_job(job_id) if isinstance(pause, dict) else None
-    if (job is not None and job.get('state') == 'paused'
-            and (job.get('paused_at'), job.get('paused_reason')) == (pause['paused_at'], pause['reason'])):
+def _is_unknown_hold(job):
+    return job.get('state') == 'paused' and str(job.get('paused_reason') or '').startswith(UNKNOWN_PAUSE_PREFIX)
+
+
+def _hold_since(journal, record):
+    held = record['pause_recorded']
+    stamp = (held.get('since') or held.get('paused_at')) if isinstance(held, dict) else None
+    return datetime.fromisoformat(stamp) if stamp else datetime.fromtimestamp(journal.stat().st_mtime).astimezone()
+
+
+def _open_holds():
+    from hermes_constants import get_hermes_home
+    holds = {}
+    for journal in sorted((get_hermes_home() / 'cron' / 'admissions').glob('*.json')):
         try:
-            resume_job(job_id)
-        except ValueError:  # a one-shot whose instant has passed stays paused for the operator
-            pass
+            record = json.loads(journal.read_text(encoding='utf-8-sig'))
+            if record.get('pause_recorded'):
+                holds.setdefault(record['params']['job_id'], []).append((journal, record))
+        except (OSError, ValueError, KeyError, TypeError):
+            logging.getLogger(__name__).warning('Cron admission journal unreadable: %s', journal, exc_info=True)
+    return holds
+
+
+def _notify_overdue_hold(job, runs):
+    from cron import scheduler
+    from cron.job_title import job_title
+    from utils import atomic_json_write
+    if any(record.get('notice_sent') for _, record in runs):
+        return
+    waited = _now() - min(_hold_since(journal, record) for journal, record in runs)
+    if waited.total_seconds() < UNKNOWN_NOTICE_SECONDS:
+        return
+    minutes = max(1, round(waited.total_seconds() / 60))
+    text = (f'{job_title(job)} is paused. A run of it was lost from view and its outcome is still unknown '
+            f'after {minutes} min. It will not run again until the gateway reports how that run ended, '
+            f'and then resumes by itself.')
+    delivery_error, _ = scheduler._deliver_crash_failure(job, text, adapters=None, loop=None)
+    if delivery_error:
+        logging.getLogger(__name__).warning('Cron %s unknown-outcome notice not delivered: %s', job['id'], delivery_error)
+        return
+    stamp = _now().isoformat()
+    for journal, record in runs:
+        atomic_json_write(journal, dict(record, notice_sent=stamp), mode=0o600, fsync_dir=True)
+
+
+def settle_unknown_holds(*, allow_notice=True):
+    from cron.jobs import list_jobs, resume_job
+    log = logging.getLogger(__name__)
+    holds = _open_holds()
+    for job in list_jobs(include_disabled=True):
+        if not _is_unknown_hold(job):
+            continue
+        try:
+            runs = holds.get(job['id'])
+            if runs:
+                if allow_notice:
+                    _notify_overdue_hold(job, runs)
+                continue
+            resume_job(job['id'])
+            log.info('Cron %s resumed: no run with an unknown outcome is left', job['id'])
+        except ValueError:
+            log.warning('Cron %s stays paused: a one-shot whose instant has passed needs its operator', job['id'])
+        except Exception:
+            log.warning('Cron %s unknown-outcome hold not settled', job['id'], exc_info=True)
 
 
 def run_canonical_job(job, *, extra_prompt=None, cancel_event=None, execution_id=None):
@@ -118,21 +180,23 @@ def run_canonical_job(job, *, extra_prompt=None, cancel_event=None, execution_id
         # write (file and directory) waits in a worker, and still completes before the next step.
         await asyncio.to_thread(write_journal)
 
-    async def defer():
+    async def defer(reason=DRAIN_REASON):
         held = record.get('deferred') or {}
-        record['deferred'] = dict(held, reason=DRAIN_REASON, since=held.get('since') or _now().isoformat())
+        record['deferred'] = dict(held, reason=reason, since=held.get('since') or _now().isoformat())
         record['job'] = dict(job)
         await save()
-        raise CronDeferred('gateway was draining; fire stays pending under its run id')
+        raise CronDeferred(f'{DEFER_CAUSES[reason]}; fire stays pending under its run id')
 
     async def observe(call):
         nonlocal attempted, reached_owner
-        attempted = reached_owner = True
         await save()
+        attempted = reached_owner = True
         try:
             receipt = await call('submit', params)
         except Exception as exc:
-            from hermes_cli.gateway_client import GatewayRPCError
+            from hermes_cli.gateway_client import GatewayNotSent, GatewayRPCError
+            if isinstance(exc, GatewayNotSent):
+                await defer(CONNECTION_LOST_REASON)
             # A returned owner exception is definite; a transport disconnect is not. Even an
             # owner error after commit must retain the admitted identity, so verify its absence.
             if owner is not None or isinstance(exc, GatewayRPCError):
@@ -237,7 +301,7 @@ def _resubmit_or_settle(journal, record, params, row, job, owner, allow_connect)
 
     now = _now()
     since, deadline = _defer_deadline(record, row, journal, job)
-    cause = 'gateway was draining' if (record.get('deferred') or {}).get('reason') == DRAIN_REASON else 'the owner never admitted this fire'
+    cause = DEFER_CAUSES.get((record.get('deferred') or {}).get('reason'), 'the owner never admitted this fire')
     scheduled = (row or {}).get('scheduled_instant') or (row or {}).get('claimed_at')
 
     def terminal(outcome, detail):
@@ -275,7 +339,7 @@ def reconcile_pending(*, allow_connect=True):
     from hermes_constants import get_hermes_home
     from hermes_cli.gateway_client import connect_gateway
     from cron.executions import FIRER_FINISHED_STATES, execution_owner_live, get_execution
-    from cron.jobs import get_job, pause_job
+    from cron.jobs import get_job
     from cron.scheduler import (_RunDelivery, _FireOwnership, _apply_agent_failure_marker,
                                 _save_compose_deliver)
     from cron.scheduler_bookkeeping import fail_empty_response, finish_completed_run
@@ -324,9 +388,8 @@ def reconcile_pending(*, allow_connect=True):
                     continue
             if state['status'] != 'terminal':
                 if state['status'] == 'unknown' and not record.get('pause_recorded'):
-                    reason = 'Canonical cron unknown; no automatic re-execution'
-                    record['pause_recorded'] = _pause_identity(pause_job(params['job_id'], reason=reason))
-                    atomic_json_write(journal, record, mode=0o600, fsync_dir=True)
+                    pause_for_unknown(params['job_id'], params['request_id'],
+                                      'Canonical cron unknown; no automatic re-execution')
                 continue
             success, output, answer, error = state['result']
             job = dict(state['job'], **(state.get('job_flags') or {}))
@@ -341,7 +404,7 @@ def reconcile_pending(*, allow_connect=True):
             _save_compose_deliver(delivery, fence, answer, output, adapters=None, loop=None,
                                  verbose=False, execution_token=None)
             fail_empty_response(delivery, answer)
-            if finish_completed_run(delivery, None, params['request_id'], recovered=True):
-                _lift_pause(params['job_id'], record.get('pause_recorded'))
+            finish_completed_run(delivery, None, params['request_id'], recovered=True)
         except Exception:
             logging.getLogger(__name__).warning('Cron receipt recovery deferred: %s', journal, exc_info=True)
+    settle_unknown_holds(allow_notice=allow_connect)
