@@ -246,19 +246,22 @@ def _render_gateway(ctx):
         _kv("Manager:", manager)
 
 
-def _held_push_routes() -> list:
+def _held_push_routes() -> list | None:
     from hermes_cli.push_routes import held_routes
     try:
         return held_routes() or []
     except (sqlite3.Error, OSError):
-        return []
+        return None
 
 
 def _render_push(ctx):
     routes = _held_push_routes()
-    if not routes:
+    if routes == []:
         return
     _section("Push Notifications")
+    if routes is None:
+        _row("state", False, "could not read the push route records; run hermes diag push", width=12)
+        return
     for route in routes:
         _row(route.environment, False, route.problem, width=12)
         _detail("Topic:", route.topic)
@@ -425,7 +428,10 @@ def _render_summary(ctx):
         _kv("Gateway:", "unknown")
     _summary_row("Platforms:", _connected_platform_labels, "none configured")
     _kv("Jobs:", _cron_summary())
-    if routes := _held_push_routes():
+    routes = _held_push_routes()
+    if routes is None:
+        _kv("Push:", "unknown (see 'hermes diag push')")
+    elif routes:
         _kv_flag("Push:", False, "", f"held, {routes[0].problem} (see 'hermes status --full')")
     _banner(("  Run 'hermes status --full' for every section",), Colors.DIM)
     print()
