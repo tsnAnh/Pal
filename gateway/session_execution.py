@@ -16,13 +16,14 @@ from typing import TYPE_CHECKING, Any, Dict, List, Optional
 from agent.interrupt_compat import _accepts_keyword
 from agent.replay_cleanup import strip_stale_dangerous_confirmations
 from gateway.audience.approved import approved_bot_chat
+from gateway.audience.model import Audience
 from gateway.config import Platform
 from gateway.media_repair import repair_explicit_computer_use_media_paths
 from gateway.platforms.base import BasePlatformAdapter
 from gateway.session_api_turn import api_runtime_locked
 from gateway.turn_context import TurnContext
 from hermes_cli.config import cfg_get
-from tools.bot_mode_dm_coordination import mark_approved_chat
+from tools.bot_mode_dm_coordination import mark_approved_chat, mark_owner_surface
 from utils import is_truthy_value
 
 if TYPE_CHECKING:  # string annotations only; never imported at runtime (cycle)
@@ -251,4 +252,6 @@ class GatewaySessionAgentMixin:
                     runner._enforce_agent_cache_cap()
             logger.debug("Created new agent for session %s (sig=%s)", ctx.session_key, sig)
         mark_approved_chat(agent, approved)
+        if ctx.posture is None and ctx.source.platform is Platform.WEBHOOK and ctx.source.audience is Audience.OWNER:
+            mark_owner_surface(agent)
         return agent, found.reused
