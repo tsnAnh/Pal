@@ -1,12 +1,12 @@
 from __future__ import annotations
 
 import logging
-import sqlite3
 import uuid
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Optional
 
+from persistence import PersistenceError
 from tools.bot_thread_ledger import ExchangeKey
 
 logger = logging.getLogger(__name__)
@@ -35,21 +35,25 @@ class DirectPeerExchange:
         record_outcome(self.home, self.key, Outcome.answered(reply))
 
 
-def open_direct_peer_exchange(db: Any, session_id: str, message: str, author: Any) -> Optional[DirectPeerExchange]:
+async def open_direct_peer_exchange(
+    store: Any, session_id: str, message: str, author: Any,
+) -> Optional[DirectPeerExchange]:
     from tools.bot_dm_wire import split_sender_stamp
     from tools.bot_relay import read_remote_roster
     from tools.bot_thread_identity import inbound
     from tools.bot_thread_ledger import Direction, Status, record_message
-    if db is None:
+    if store is None:
         return None
     try:
-        bot_chat = db.get_session_by_title("Bot Chat")
-        if bot_chat is None or db.get_compression_tip(bot_chat["id"]) != db.get_compression_tip(session_id):
+        bot_chat = await store.aio.sessions.get_by_title("Bot Chat")
+        if bot_chat is None:
             return None
-    except sqlite3.Error:
+        if await store.aio.lineage.tip(bot_chat.session_id) != await store.aio.lineage.tip(session_id):
+            return None
+    except PersistenceError:
         logger.warning("bot thread ledger could not resolve the Bot Chat for a peer turn", exc_info=True)
         return None
-    home = Path(db.db_path).parent
+    home = Path(store.scope.profile_dir)
     stamp = split_sender_stamp(message)
     counterpart = inbound(author, stamp, read_remote_roster(home))
     key = ExchangeKey.of(Direction.inbound, uuid.uuid4().hex)
@@ -62,8 +66,9 @@ def open_direct_peer_exchange(db: Any, session_id: str, message: str, author: An
 async def run_session_chat_turn(adapter: Any, ctx: dict) -> tuple[Any, Any]:
     from tools.bot_failure_reasons import RETRY_NONE, result_retry_action
     session_id = ctx["session_id"]
-    exchange = open_direct_peer_exchange(await adapter._ensure_session_db_async(), session_id, ctx["user_message"],
-                                         ctx["run_kwargs"].get("turn_author"))
+    store = adapter._store_beside(await adapter._ensure_store_async())
+    exchange = await open_direct_peer_exchange(store, session_id, ctx["user_message"],
+                                               ctx["run_kwargs"].get("turn_author"))
     history = await adapter._conversation_history_for_session(session_id)
     result, usage = await adapter._run_agent(conversation_history=history, **ctx["run_kwargs"])
     # One policy-gated re-run of a transiently failed turn — the peer-DM transport's half of the
