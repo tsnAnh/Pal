@@ -59,24 +59,23 @@ extension GatewaySocket {
         }
     }
 
-    func awaitReady(window: Duration, ceiling: Duration) async throws -> GatewayEvent {
+    func awaitReady(window: Duration, ceiling: Duration, clock: any Clock<Duration>) async throws -> GatewayEvent {
         if let readyEvent {
             guard readyEvent.type == "gateway.ready" else { throw GatewayTransportError.unexpectedFirstFrame }
             return readyEvent
         }
         return try await withCheckedThrowingContinuation { continuation in
             readyWaiter = continuation
-            Task { await self.watchReady(window: window, ceiling: ceiling) }
+            Task { await self.watchReady(window: window, ceiling: ceiling, clock: clock) }
         }
     }
 
-    func watchReady(window: Duration, ceiling: Duration) async {
-        let clock = ContinuousClock()
+    func watchReady<C: Clock>(window: Duration, ceiling: Duration, clock: C) async where C.Duration == Duration {
         let started = clock.now
         while true {
-            try? await Task.sleep(for: window)
+            try? await clock.sleep(for: window)
             guard readyWaiter != nil else { return }
-            let withinCeiling = clock.now - started + window <= ceiling
+            let withinCeiling = started.duration(to: clock.now) + window <= ceiling
             guard withinCeiling, observer.state.withLock({ $0.opened }), await answersPing(within: min(window, .seconds(5))) else {
                 expireReady()
                 return
