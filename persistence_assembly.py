@@ -303,8 +303,9 @@ def storage_health(scope: ProfileScope) -> StorageHealth:
 
 
 def store_exists(scope: ProfileScope) -> bool:
-    """Whether ``scope`` has a store yet, answered by its readiness probe without opening, creating or migrating it."""
-    return storage_health(scope).probe().detail != "not initialized"
+    """Whether ``scope`` has a store yet: its file exists. Never opens, creates, migrates or probes it, so a gate
+    polled every few seconds across many profiles costs a stat, not a database connection."""
+    return _state_db(scope).exists()
 
 
 @contextmanager

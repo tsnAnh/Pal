@@ -430,7 +430,9 @@ async def test_loop_wakeup_watcher_gates_profile_scope_on_active_loops(loop_env,
         await _run_one_tick()
         assert entered == [], f"cleared loop row must not open the gate; got {entered}"
 
-        # Fail OPEN: a store the probe cannot open is "unknown", never "idle" — the scan runs.
+        # Fail OPEN: a store the probe cannot open, and that was never proven idle, is "unknown" — the scan runs.
+        from gateway.store_idle_gate import StoreIdleGate
+        monkeypatch.setattr("gateway.run_idle_gates._loop_gate", StoreIdleGate())
         monkeypatch.setattr("gateway.run_idle_gates._profile_session_db_probe", lambda _home: None)
         await _run_one_tick()
         assert entered == [work_home], (

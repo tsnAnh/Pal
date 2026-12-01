@@ -5,6 +5,7 @@ rebound onto server.py's globals at install time (method_ctx.bind_module)."""
 from __future__ import annotations
 
 import itertools
+import os
 from pathlib import Path
 
 from .method_ctx import HandlerRegistry, bind_module
@@ -47,10 +48,10 @@ def _watcher_home() -> Path:
     return Path(override if isinstance(override, str) and override else _hermes_home)
 
 
-def _watcher_mtime_ns(path: Path):
-    """``st_mtime_ns`` of ``path``, or None when it cannot be stat'ed."""
+def _watcher_mtime_ns(path):
+    """``st_mtime_ns`` of ``path`` (a string or a Path), or None when it cannot be stat'ed."""
     try:
-        return path.stat().st_mtime_ns
+        return os.stat(path).st_mtime_ns
     except OSError:
         return None
 
@@ -64,30 +65,33 @@ def _newest_mtime_ns(paths) -> int | None:
     return max((m for m in map(_watcher_mtime_ns, paths) if m is not None), default=None)
 
 
-_pass_db_mtimes: dict[Path, int | None] | None = None
+_pass_db_mtimes: dict[str, int | None] | None = None
 
 
-def _db_mtime_ns(db_path: Path) -> int | None:
+def _db_mtime_ns(db_path) -> int | None:
+    key = str(db_path)
     memo = _pass_db_mtimes
-    if memo is not None and db_path in memo:
-        return memo[db_path]
-    mtime = _newest_mtime_ns((db_path, db_path.with_name(f"{db_path.name}-wal")))
+    if memo is not None and key in memo:
+        return memo[key]
+    mtime = _newest_mtime_ns((key, f"{key}-wal"))
     if memo is not None:
-        memo[db_path] = mtime
+        memo[key] = mtime
     return mtime
 
 
 def _files_sig(paths) -> tuple:
-    """Sorted ``(path, mtime_ns, size)`` per stat-able file in ``paths``.
+    """Sorted ``(path, mtime_ns, size)`` per stat-able file in ``paths`` (strings or Paths).
 
     For multi-file signatures, unlike a newest-mtime max: a file added, removed or rewritten in
     the same timestamp tick as the current newest one (coarse-mtime filesystems) still moves it.
     """
     entries = []
     for path in paths:
-        with contextlib.suppress(OSError):
-            st = path.stat()
-            entries.append((str(path), st.st_mtime_ns, st.st_size))
+        try:
+            st = os.stat(path)
+        except OSError:
+            continue
+        entries.append((str(path), st.st_mtime_ns, st.st_size))
     return tuple(sorted(entries))
 
 
@@ -275,11 +279,11 @@ def _settled_mtime(mtime):
 
 
 _RESOLVE_TTL_S = 30.0
-_resolve_memo: dict[tuple[str, Path], tuple[float, Any]] = {}
+_resolve_memo: dict[tuple[str, str], tuple[float, Any]] = {}
 
 
 def _resolved_once(kind: str, path: Path, compute):
-    now, key = time.monotonic(), (kind, path)
+    now, key = time.monotonic(), (kind, str(path))
     hit = _resolve_memo.get(key)
     if hit is not None and now - hit[0] < _RESOLVE_TTL_S:
         return hit[1]
@@ -307,9 +311,34 @@ def _watched_roots(launch_home: Path) -> tuple[Path, ...]:
     return tuple(dict.fromkeys((launch_home, *_served_sibling_homes())))
 
 
+_pass_homes: tuple[Path, ...] | None = None
+
+
 def _watched_homes() -> tuple[Path, ...]:
-    """The watcher home and every sibling profile home this gateway serves."""
-    return _watched_roots(_watcher_home())
+    """The watcher home and every sibling profile home this gateway serves, listed once per watch pass."""
+    global _pass_homes
+    if _pass_db_mtimes is None:
+        return _watched_roots(_watcher_home())
+    if _pass_homes is None:
+        _pass_homes = _watched_roots(_watcher_home())
+    return _pass_homes
+
+
+_homes_view_cache: tuple[tuple[Path, ...], float, dict] | None = None
+
+
+def _homes_view(kind, build):
+    """``build(watched homes)``, kept while the served set is unchanged and for at most the resolve TTL, so a pass
+    over many profiles reuses their store paths, sidecar names and ledger roots instead of rebuilding them."""
+    global _homes_view_cache
+    homes, now = _watched_homes(), time.monotonic()
+    cached = _homes_view_cache
+    if cached is None or now - cached[1] >= _RESOLVE_TTL_S or (cached[0] is not homes and cached[0] != homes):
+        cached = _homes_view_cache = (homes, now, {})
+    views = cached[2]
+    if kind not in views:
+        views[kind] = build(homes)
+    return views[kind]
 
 
 def _sessions_sig():
@@ -320,7 +349,7 @@ def _sessions_sig():
     change signal. Hashing only those rows avoids false Desktop refreshes from
     unrelated state.db writes such as gateway heartbeats.
     """
-    locations = (_store_location_of(root) for root in _watched_homes())
+    locations = _homes_view("stores", lambda homes: tuple(map(_store_location_of, homes)))
     return tuple(None if location is None else _session_db_content_sig(location) for location in locations)
 
 
@@ -329,10 +358,11 @@ def _projects_sig():
     sibling profile. The CLI and other windows write projects.db directly — nothing in
     their process touches this gateway's transports — so the file is the only shared
     signal, exactly like state.db (#53046, #56757)."""
-    return _files_sig(
-        root / name
-        for root in _watched_homes()
-        for name in ("projects.db", "projects.db-wal"))
+    return _files_sig(_homes_view("projects", lambda homes: tuple(
+        str(root / name) for root in homes for name in ("projects.db", "projects.db-wal"))))
+
+
+_PAIRING_LEDGER_SUFFIXES = ("-pending.json", "-approved.json")
 
 
 def _pairing_sig():
@@ -341,14 +371,16 @@ def _pairing_sig():
     shared signal (a pairing request moves nothing in gateway_state.json)."""
     entries = []
     for root in _pairing_roots(_watcher_home()):
-        with contextlib.suppress(OSError):
-            # Only the ledgers: _rate_limits.json moves on every unauthorized DM.
-            entries += [
-                e for e in root.iterdir() if e.name.endswith(("-pending.json", "-approved.json"))]
+        try:
+            with os.scandir(root) as listing:
+                # Only the ledgers: _rate_limits.json moves on every unauthorized DM.
+                entries += [entry.path for entry in listing if entry.name.endswith(_PAIRING_LEDGER_SUFFIXES)]
+        except OSError:
+            continue
     return _files_sig(entries)
 
 
-# Live-profile pairing roots, cached on (home, ``profiles/`` dir mtime) with a TTL. The liveness
+# Live-profile pairing roots (strings), cached on (home, ``profiles/`` dir mtime) with a TTL. The liveness
 # probe costs ~14 stats per profile; on the 2 s tick that was the watcher's share of the idle
 # profile-tree burn (#114041 §2/§3). The profile SET only moves when a dir is added or removed —
 # which bumps the parent's mtime — while a marker/tombstone landing inside one is caught by the TTL.
@@ -369,6 +401,7 @@ def _pairing_roots(home: Path) -> list:
         for profile_dir in profiles_dir.iterdir():
             if named_profile_is_live(profile_dir):
                 roots += [profile_dir / "pairing", profile_dir / "platforms" / "pairing"]
+    roots = [str(root) for root in roots]
     _pairing_roots_cache = (home, dir_mtime, now, roots)
     return roots
 
@@ -414,7 +447,8 @@ def _bot_thread_revision(db_path: Path) -> int | None:
 
 def _bot_threads_sig():
     """Thread-ledger revision per watched profile store; runners and the peer door write it from other processes."""
-    return tuple(_bot_thread_revision(root / "state.db") for root in _watched_roots(_watcher_home()))
+    ledgers = _homes_view("ledgers", lambda homes: tuple(root / "state.db" for root in homes))
+    return tuple(map(_bot_thread_revision, ledgers))
 
 
 def _room_rows_sig(target, placement, _path, _mtime) -> dict:
@@ -432,6 +466,21 @@ def _room_rows_sig(target, placement, _path, _mtime) -> dict:
 _room_store_sig_cache: dict[str, tuple[object, dict | None, bool]] = {}
 
 
+def _room_store_readers(homes, services) -> tuple:
+    """``(store file, str(store file), how it is read)`` per distinct room store this process serves: a served
+    home's own store, the install's shared room store through the active home, and each room service's store
+    through its own handle; a store with no file is skipped."""
+    from functools import partial
+
+    from gateway.hosted_rooms import default_db_path
+    stores = {_realpath_of(path): reader for path, reader in (
+        *((location, (location, "profile")) for location in map(_store_location_of, homes)),
+        (default_db_path(), (_store_location_of(get_hermes_home()), "shared")),
+        *((service.db_path, (service.store, service.placement)) for service in services)) if reader[0] is not None}
+    return tuple((store, str(store), partial(_room_rows_sig, target, placement))
+                 for store, (target, placement) in stores.items())
+
+
 def _groups_sig() -> dict:
     """``{room_id: signature}`` across every room store this process serves (each room service's store,
     each served home's session store, the install's shared room store) plus the status only this
@@ -439,23 +488,14 @@ def _groups_sig() -> dict:
     member progress (``live_progress``: tool, live confirmation, progress), signed once. Key ``""`` is
     process-wide (a worker started or stopped). Cron, the CLI and other gateways append to
     these stores from their own processes, so the files are the shared signal."""
-    from functools import partial
-
-    from gateway.hosted_rooms import default_db_path
     from tui_gateway.hosted_room_service import live_room_services
-    services = live_room_services()
-    # Each file with how it is read: a served home's own store, the install's shared room store through the
-    # active home, and each room service's store through its own handle; a store with no file is skipped.
-    stores = {_realpath_of(path): reader for path, reader in (
-        *((location, (location, "profile"))
-          for location in (_store_location_of(root) for root in _watched_homes())),
-        (default_db_path(), (_store_location_of(get_hermes_home()), "shared")),
-        *((service.db_path, (service.store, service.placement)) for service in services)) if reader[0] is not None}
+    services = tuple(live_room_services())
+    _pinned, readers = _homes_view(
+        ("room-stores", tuple(map(id, services))), lambda homes: (services, _room_store_readers(homes, services)))
     rooms: dict[str, list] = {}
-    for store, (target, placement) in stores.items():
-        read = partial(_room_rows_sig, target, placement)
+    for store, label, read in readers:
         for room_id, part in (_db_content_sig(store, _room_store_sig_cache, read) or {}).items():
-            rooms.setdefault(room_id, []).append((str(store), part))
+            rooms.setdefault(room_id, []).append((label, part))
     for service in services:
         with contextlib.suppress(Exception):  # health: allow BLE001 -- one broken service must not blind the rest
             for room_id, part in service.live_status_sig().items():
@@ -478,12 +518,14 @@ def _wake_room_drivers() -> None:
     counts: task and status moves are the driver's own. Its own appends wake it once more (one empty
     pass, at most one per watch tick); ``wakeup`` only sets an event. Reads the store signatures the
     groups watch already cached: no store access of its own."""
-    from tui_gateway.hosted_room_service import live_room_services
     heads = {store: {room_id: part.next_seq for room_id, part in rows.items()}
              for store, (_mtime, rows, _fallback) in _room_store_sig_cache.items() if rows}
     moved = {store for store, rooms in heads.items() if _groups_woken_heads.get(store, rooms) != rooms}
     _groups_woken_heads.clear()
     _groups_woken_heads.update(heads)
+    if not moved:
+        return
+    from tui_gateway.hosted_room_service import live_room_services
     for service in live_room_services():
         with contextlib.suppress(Exception):  # health: allow BLE001 -- a stopped service must not stop the watcher
             if str(_realpath_of(service.db_path)) in moved:
@@ -631,7 +673,7 @@ _ROOM_WAKE_EVENTS = ("groups.changed",)
 
 
 def _run_watch_pass() -> None:
-    global _pass_db_mtimes
+    global _pass_db_mtimes, _pass_homes
     _pass_db_mtimes = {}
     try:
         if _change_listeners_present() or not _change_sigs:
@@ -641,15 +683,15 @@ def _run_watch_pass() -> None:
             from tui_gateway.hosted_room_service import live_room_services  # function-local: bodies are rebound onto server.py's globals
             if live_room_services():
                 _broadcast_watched_changes(events=_ROOM_WAKE_EVENTS)
+        with contextlib.suppress(Exception):
+            _broadcast_chat_install_changes()
+        with contextlib.suppress(Exception):
+            _broadcast_desk_changes()
+        # A failed wake must never end this thread: every push (skin, sessions, groups...) runs on it.
+        with contextlib.suppress(Exception):  # health: allow BLE001 -- the driver's own idle poll still runs
+            _wake_room_drivers()
     finally:
-        _pass_db_mtimes = None
-    with contextlib.suppress(Exception):
-        _broadcast_chat_install_changes()
-    with contextlib.suppress(Exception):
-        _broadcast_desk_changes()
-    # A failed wake must never end this thread: every push (skin, sessions, groups...) runs on it.
-    with contextlib.suppress(Exception):  # health: allow BLE001 -- the driver's own idle poll still runs
-        _wake_room_drivers()
+        _pass_db_mtimes = _pass_homes = None
 
 
 _skin_watcher_started = False

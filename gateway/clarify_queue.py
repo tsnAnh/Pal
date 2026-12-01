@@ -366,6 +366,8 @@ async def run_watcher(runner) -> None:
     while runner._running:
         for authority in serving_authorities(runner):
             try:
+                if not _root(_home(authority)).is_dir():
+                    continue
                 with owner_scope(authority):
                     await sweep(authority, time.time())
             except Exception:
