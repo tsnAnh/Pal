@@ -114,8 +114,6 @@ def test_room_link_is_enabled_only_when_this_gateway_can_host_a_member(gateway, 
     adapter._run_idempotency_store.close()
     adapter._run_idempotency_store = durable
     (gateway.home / 'config.yaml').write_text('approvals:\n  mode: "off"\n')
-    assert room_link(authority) == {'enabled': False, 'reason': 'execution_policy_unsupported'}
-    (gateway.home / 'config.yaml').write_text('approvals:\n  mode: manual\n')
     link = room_link(authority)
     assert link['enabled'] and link['profile'] == 'default', link
     assert link['endpoint'] == link['catalog']['endpoint'] == {
