@@ -51,6 +51,12 @@ def _profile_label(profile_id) -> str:
     return profile_name_for_home(text) or 'default'
 
 
+_EXPECTED_REFUSALS = frozenset({
+    ('request_id', 'admission_conflict'),
+    ('gateway_id', 'gateway_mismatch'),
+})
+
+
 def _log_refusal(profile, method, exc: AuthorityRefusal) -> None:
     """One line per refusal, at the level its audience deserves.
 
@@ -58,7 +64,8 @@ def _log_refusal(profile, method, exc: AuthorityRefusal) -> None:
     the client's own state: ``permission_denied`` on a submit, ``not_found``, ``session_busy`` are
     routine, and a retrying client must not be able to flood the gateway log, so those stay at debug
     where they were silent before. ``admission_conflict field=request_id`` is a client's explicit retry of
-    a send already admitted (the dedupe working), so it is info: expected, never in errors.log. Any other
+    a send already admitted (the dedupe working), and ``gateway_mismatch field=gateway_id`` is a client
+re-syncing its cached gateway id after a restart; both are info: expected, never in errors.log. Any other
     reason tagged ``field=request_id`` (session.create's ``invalid_params``) is a real refusal: warning. The shape follows the
     gateway's own refusal log lines (``gateway/run_notifications.py``): what was refused, for which
     profile, and why."""
@@ -69,7 +76,7 @@ def _log_refusal(profile, method, exc: AuthorityRefusal) -> None:
     field = getattr(exc, 'field', None)
     if exc.reason == 'session_busy' or not (field or getattr(exc, 'detail', None)):
         logger.debug(line, *args)
-    elif field == 'request_id' and exc.reason == 'admission_conflict':
+    elif (field, exc.reason) in _EXPECTED_REFUSALS:
         logger.info(line, *args)
     else:
         logger.warning(line, *args)

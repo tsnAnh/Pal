@@ -235,6 +235,7 @@ def _manual_run_delivery_note(deliver: str, refreshed: dict[str, Any]) -> str:
 _ALREADY_RUNNING_ERROR = (
     "Job is already running (a scheduler tick or another "
     "manual run is executing it); not started again.")
+ALREADY_FIRING_ERROR = "Job is already being fired by the scheduler; not run again."
 
 
 def _claim_for_manual_run(job_id: str, log_label: str, *, event: bool = False):
@@ -251,7 +252,7 @@ def _claim_for_manual_run(job_id: str, log_label: str, *, event: bool = False):
         elif not is_job_runnable(refreshed):
             reason = "Job is paused/disabled; resume it before running."
         else:
-            reason = "Job is already being fired by the scheduler; not run again."
+            reason = ALREADY_FIRING_ERROR
         return None, {"claimed": False, "success": False, "error": reason}
     except Exception as e:
         logger.error("Failed to claim cron job %s for %s: %s", job_id, log_label, e)
