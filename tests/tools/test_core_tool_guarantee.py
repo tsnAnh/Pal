@@ -140,3 +140,33 @@ def test_device_tool_is_never_added_where_it_is_not_expected(tmp_path, monkeypat
     ensure_core_tools(agent)
     assert not {"device", "devices_list"} & _names(agent)
     assert agent.warnings == []
+
+
+def _surface_agent(home: Path, surface: str):
+    from tools.bot_mode_dm_coordination import ScheduledRun, mark_approved_chat, mark_owner_surface
+
+    agent = types.SimpleNamespace(
+        persistence=types.SimpleNamespace(scope=types.SimpleNamespace(profile_dir=home),
+                                          sessions=types.SimpleNamespace(get_title=lambda _s: "Untitled")),
+        session_id="s1", platform=surface, _session_title_hint=None, _bot_mode_protocol=True,
+        _configured_disabled_toolsets=None, tools=[{"type": "function", "function": {"name": "read_file"}}],
+        valid_tool_names={"read_file"}, warnings=[])
+    agent._emit_warning = agent.warnings.append
+    if surface == "slack":
+        mark_approved_chat(agent, True)
+    elif surface == "webhook":
+        mark_owner_surface(agent)
+    elif surface == "cron":
+        agent._scheduled_run = ScheduledRun("job-1", "Nightly report")
+    return agent
+
+
+@pytest.mark.parametrize("surface", ["slack", "webhook", "cron"])
+def test_message_agent_is_present_and_survives_a_rebuild_on_every_gateway_surface(tmp_path, surface):
+    agent = _surface_agent(_managed(tmp_path), surface)
+    assert ensure_core_tools(agent) == []
+    assert _holds_message_agent(agent)
+    staged, names = [{"type": "function", "function": {"name": "read_file"}}], {"read_file"}
+    stage_core_tools(agent, staged, names)
+    assert "message_agent" in names and "message_agent" in {t["function"]["name"] for t in staged}
+    assert agent.warnings == []
