@@ -590,14 +590,20 @@ _change_checked_at: dict[str, float] = {}
 _change_broadcast_at: dict[str, float] = {}
 
 
-def _broadcast_watched_changes(now: float | None = None, events: tuple[str, ...] | None = None) -> None:
+def _broadcast_watched_changes(now: float | None = None, events: tuple[str, ...] | None = None,
+                               interval_cap: float | None = None) -> dict[str, float]:
     """One pass: recompute due signatures, broadcast events whose signature moved.
-    First sighting seeds silently so a gateway boot never fires a refresh storm."""
+    First sighting seeds silently so a gateway boot never fires a refresh storm. Returns, per event, when it
+    must be looked at again: a signature the interval deferred, or a change the broadcast floor held back."""
     now = time.monotonic() if now is None else now
+    retry: dict[str, float] = {}
     for event, (interval, sig_fn, payload_fn, *diff_fn) in _CHANGE_WATCHES.items():
         if events is not None and event not in events:
             continue
-        if now - _change_checked_at.get(event, -interval) < interval:
+        spacing = interval if interval_cap is None else min(interval, interval_cap)
+        checked_at = _change_checked_at.get(event, -spacing)
+        if now - checked_at < spacing:
+            retry[event] = checked_at + spacing
             continue
         _change_checked_at[event] = now
         try:
@@ -611,11 +617,13 @@ def _broadcast_watched_changes(now: float | None = None, events: tuple[str, ...]
         if sig == _change_sigs[event]:
             continue
         if floor and now - _change_broadcast_at.get(event, -floor) < floor:
+            retry[event] = _change_broadcast_at[event] + floor
             continue  # floored: old signature stays so it re-fires when the window opens
         before, _change_sigs[event] = _change_sigs[event], sig
         _change_broadcast_at[event] = now
         with contextlib.suppress(Exception):
             _broadcast_global_event(event, diff_fn[0](before, sig) if diff_fn else payload_fn())
+    return retry
 
 
 def _broadcast_profile_event(event: str, payload: dict, profile: str) -> None:
@@ -670,26 +678,88 @@ def _change_listeners_present() -> bool:
 
 
 _ROOM_WAKE_EVENTS = ("groups.changed",)
+_EVENT_MIN_SPACING_S = 0.5
 
 
-def _run_watch_pass() -> None:
+def _skill_watch_dirs() -> list[str]:
+    """The directories the last skills signature walked (``tools.skills_tool._dir_tree_signature`` entries)."""
+    rows = _change_sigs.get("skills.changed") or ()
+    return [entry[0] for row in rows if len(row) > 2 and row[2] for entry in row[2][0]]
+
+
+def _room_store_paths(homes, services) -> list[str]:
+    return [store_path for _store, store_path, _read in _room_store_readers(homes, services)]
+
+
+def _home_watch_inputs(homes) -> tuple[str, ...]:
+    from gateway.desk.store import DB_NAME as desk_db
+    paths: list[str] = []
+    for root in homes:
+        base = str(root)
+        paths += [os.path.join(base, name) for name in ("state.db", "projects.db", desk_db, "config.yaml", "skins")]
+        if (location := _store_location_of(root)) is not None:
+            paths.append(str(location))
+    return tuple(paths)
+
+
+def _watch_inputs() -> tuple[str, ...]:
+    """Every file or directory whose move can change a signature this pass computes; ``utils.file_events``
+    watches the directories they live in, so a move wakes the watcher instead of a timer."""
+    from gateway.chat_install_store import DB_NAME as chat_install_db
+    from gateway.device_registry import install_root
+    from tui_gateway.hosted_room_service import live_room_services
+    homes = _watched_homes()
+    home = _watcher_home()
+    outbox_root = home.parent.parent if home.parent.name == "profiles" else home
+    pet_slug = (_change_sigs.get("pet.changed") or ("off",))[0]
+    services = tuple(live_room_services())
+    stores = _homes_view(("room-store-paths", tuple(map(id, services))), lambda watched: _room_store_paths(watched, services))
+    paths = [
+        *_home_watch_inputs(homes),
+        *stores,
+        os.path.join(str(home), "cron", "jobs.json"),
+        os.path.join(str(home), "gateway_state.json"),
+        os.path.join(str(home), "pets"),
+        os.path.join(str(home), "pets", pet_slug),
+        os.path.join(str(outbox_root), "bot_relay", "outbox"),
+        os.path.join(str(install_root(_hermes_home)), chat_install_db),
+        *_pairing_roots(home),
+        *_skill_watch_dirs()]
+    return tuple(dict.fromkeys(paths))
+
+
+def _run_watch_pass(due: frozenset[str] | None = None, event_driven: bool = False):
+    """One watcher pass. ``due`` names the deferred events a timer woke it for (None: look at everything).
+    ``event_driven`` passes (a file moved) keep the watch set current and space repeat looks at 0.5 s."""
     global _pass_db_mtimes, _pass_homes
+    from tui_gateway.change_watch_loop import PassResult
+    from tui_gateway.hosted_room_service import live_room_services
     _pass_db_mtimes = {}
+    cap = _EVENT_MIN_SPACING_S if event_driven else None
     try:
-        if _change_listeners_present() or not _change_sigs:
+        rooms_live = bool(live_room_services())
+        if due is not None:
+            retry = _broadcast_watched_changes(events=tuple(due), interval_cap=cap) if due else {}
+        elif _change_listeners_present() or not _change_sigs:
             _broadcast_skin_if_changed()
-            _broadcast_watched_changes()
+            retry = _broadcast_watched_changes(interval_cap=cap)
+        elif rooms_live:
+            retry = _broadcast_watched_changes(events=_ROOM_WAKE_EVENTS, interval_cap=cap)
         else:
-            from tui_gateway.hosted_room_service import live_room_services  # function-local: bodies are rebound onto server.py's globals
-            if live_room_services():
-                _broadcast_watched_changes(events=_ROOM_WAKE_EVENTS)
-        with contextlib.suppress(Exception):
-            _broadcast_chat_install_changes()
-        with contextlib.suppress(Exception):
-            _broadcast_desk_changes()
+            retry = {}
+        if due is None:
+            with contextlib.suppress(Exception):
+                _broadcast_chat_install_changes()
+            with contextlib.suppress(Exception):
+                _broadcast_desk_changes()
         # A failed wake must never end this thread: every push (skin, sessions, groups...) runs on it.
         with contextlib.suppress(Exception):  # health: allow BLE001 -- the driver's own idle poll still runs
             _wake_room_drivers()
+        inputs = None
+        if due is None:
+            with contextlib.suppress(Exception):
+                inputs = _watch_inputs()
+        return PassResult(retry, inputs)
     finally:
         _pass_db_mtimes = _pass_homes = None
 
@@ -705,12 +775,13 @@ def _ensure_skin_watcher() -> None:
         return
     _skin_watcher_started = True
     _note_skin_broadcast()  # seed the baseline so only a real change repaints
+    from tui_gateway import change_watch_loop
+    threading.Thread(target=change_watch_loop.install(_run_watch_pass).run, name="hermes-change-watcher", daemon=True).start()
 
-    def _loop() -> None:
-        while True:
-            time.sleep(0.5)
-            _run_watch_pass()
-    threading.Thread(target=_loop, name="hermes-change-watcher", daemon=True).start()
+
+def _poke_change_watcher() -> None:
+    from tui_gateway import change_watch_loop
+    change_watch_loop.poke()
 
 
 def register(server) -> None:
