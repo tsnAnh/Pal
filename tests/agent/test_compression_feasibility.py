@@ -543,6 +543,23 @@ def test_warns_when_no_auxiliary_provider(mock_get_client):
     assert agent._compression_warning is not None
 
 
+def test_a_pinned_model_no_provider_serves_warns_that_the_main_model_summarises():
+    agent = _make_agent()
+    messages = []
+    agent._emit_warning = messages.append
+    with patch("agent.auxiliary_client._resolve_task_provider_model",
+               return_value=("auto", "gpt-5-mini", None, None, None)), \
+         patch("agent.auxiliary_client.get_text_auxiliary_client", return_value=(None, None)), \
+         patch("agent.auxiliary_client._try_configured_fallback_for_unavailable_client",
+               return_value=(None, None, "")):
+        agent._check_compression_model_feasibility()
+
+    assert len(messages) == 1
+    assert "gpt-5-mini" in messages[0]
+    assert "main model" in messages[0]
+    assert "without a summary" not in messages[0]
+
+
 def test_unavailable_provider_notice_is_a_warning_and_never_compaction_progress():
     """A summariser without credentials is a warning, and neither it nor its first-turn replay is
     compaction progress: a client shown one as such draws a "Compacting context" line for a

@@ -1313,7 +1313,7 @@ def run_compress_context_with_progress_timeout(
 
 
 from agent.conversation_compression_checkpoint import _checkpoint_blocked, _checkpoint_incapable
-from agent.conversation_compression_feasibility import lazy_compression_feasibility_check
+from agent.conversation_compression_feasibility import lazy_compression_feasibility_check, no_summariser_notice
 
 
 def _refresh_persisted_compression_guards(compressor: Any, *, include_cooldown: bool = True) -> None:
@@ -1990,9 +1990,9 @@ def check_compression_model_feasibility(agent: Any) -> None:
         # Provider may be "auto"; fall back to the client's base_url hostname so the
         # user can tell where the compression model is actually called.
         try:
-            _aux_cfg_provider, _, _, _, _ = _resolve_task_provider_model("compression")
+            _aux_cfg_provider, _aux_cfg_model, _, _, _ = _resolve_task_provider_model("compression")
         except Exception:
-            _aux_cfg_provider = ""
+            _aux_cfg_provider, _aux_cfg_model = "", None
         client, aux_model = get_text_auxiliary_client("compression", main_runtime=agent._current_main_runtime())
         if client is None or not aux_model:
             fb_client, fb_model, fb_label = _try_configured_fallback_for_unavailable_client(
@@ -2003,17 +2003,7 @@ def check_compression_model_feasibility(agent: Any) -> None:
                 if "(" in fb_label and fb_label.endswith(")"):
                     _aux_cfg_provider = fb_label.rsplit("(", 1)[1][:-1]
         if client is None or not aux_model:
-            if _aux_cfg_provider and _aux_cfg_provider != "auto":
-                msg = (
-                    f"⚠ Configured auxiliary compression provider '{_aux_cfg_provider}' is unavailable, "
-                    "so older messages in long chats will be cut without a summary. Sign in to that "
-                    "provider again, or change auxiliary.compression in your config."
-                )
-            else:
-                msg = (
-                    "⚠ No auxiliary LLM provider configured: Hermes has no helper model for summarising "
-                    "long chats, so older messages will be cut without a summary. Run `hermes setup` to add one."
-                )
+            msg = no_summariser_notice(_aux_cfg_provider, _aux_cfg_model)
             _emit_feasibility_notice(agent, msg)
             logger.warning("No auxiliary LLM provider for compression — summaries will be unavailable.")
             return

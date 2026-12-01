@@ -134,6 +134,7 @@ from agent.message_metadata import data_use_requirement
 from agent.model_metadata import MINIMUM_CONTEXT_LENGTH, get_model_context_length
 from hermes_cli.config import get_hermes_home
 from hermes_cli.config_providers import _canonical_api_mode
+from hermes_cli.models_detect import provider_can_serve_model
 from agent.auxiliary_health import (
     _custom_health_base_url, _unhealthy_cache_key, fallback_candidate_quarantine_ttl,
 )
@@ -2112,10 +2113,8 @@ def _resolve_api_key_provider(requested_model: Optional[str] = None) -> tuple[Op
     """Try each API-key provider in PROVIDER_REGISTRY order; (client, model) or (None, None)."""
     from hermes_cli.auth import resolve_api_key_provider_credentials
     from hermes_cli.auth_plugin_providers import canonical_registry_rows
-    from hermes_cli.models_detect import ModelFamilyGate
-    serves_model = ModelFamilyGate(requested_model or "")
     for provider_id, pconfig in canonical_registry_rows():
-        if pconfig.auth_type != "api_key" or not serves_model(provider_id):
+        if pconfig.auth_type != "api_key" or not provider_can_serve_model(provider_id, requested_model or ""):
             continue
         if _is_provider_unhealthy(provider_id):
             logger.debug("Auxiliary api-key chain: %s is unhealthy, skipping", provider_id)
@@ -4465,7 +4464,8 @@ def _resolve_auto_route(
     runtime = _normalize_main_runtime(main_runtime)
     _warn_stale_openai_base_url(runtime.get("provider", ""))
     main_provider, main_model, base_url, api_key, api_mode = _main_route_target(runtime, task)
-    routed = _try_main_provider_route(main_provider, main_model, base_url, api_key, api_mode)
+    main_serves = provider_can_serve_model(main_provider, requested_model or "")
+    routed = _try_main_provider_route(main_provider, main_model, base_url, api_key, api_mode) if main_serves else None
     if routed is not None:
         return routed
     if task:
