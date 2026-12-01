@@ -13,16 +13,16 @@ Three workflows, all on GitHub-hosted runners. `python.yml` (named CI) holds one
   (`test_code_health_identity.py`) are excluded in the workflow.
 - `ios-test-suite`: one `xcode-27` job per suite, each `xcodebuild build-for-testing` then `test-without-building` so a PR
   pays for one build. `ios-simulator` and `macos` run the app's `PalTests` unit bundle (`-only-testing:PalTests`,
-  parallel testing off, one simulator booted by `scripts/ci/swift_test.py simulator`); `paldesign` runs through xcodebuild on macOS; `palkit` runs `swift test --no-parallel` (the parallel run starves the 4-core runner: tests that take 50 ms elsewhere took 13 s and five timing tests failed; six `ClarifyFormSessionTests` hang under
+  parallel testing off, one simulator booted by `scripts/ci/swift_test.py simulator`); `paldesign` runs through xcodebuild on macOS; `palkit` runs `swift test` with `SWT_EXPERIMENTAL_MAXIMUM_PARALLELIZATION_WIDTH=4` (unbounded parallelism starves the runner: tests that take 50 ms elsewhere took 13 s and five timing tests failed, and `--no-parallel` stalls on one test; six `ClarifyFormSessionTests` hang under
   xcodebuild's test host and pass under `swift test`, reproduced locally) and is read from its log and exit code. `PalUITests` stay out: they need a launched gateway and belong to `verify-ios`. The xcodebuild runs
-  have a per-test time allowance (120 s default, 600 s cap), `swift test` is bounded by its 30-minute step; nothing retries. Every xcodebuild build reads and writes Xcode's
+  have a per-test time allowance (120 s default, 600 s cap), `swift test` is bounded by its 25-minute step; nothing retries. Every xcodebuild build reads and writes Xcode's
   content-addressed compile cache (`COMPILATION_CACHE_CAS_PATH`, restored from the latest cache of the week, saved on
   pushes to `main`), which needs the fixed `-derivedDataPath` the jobs pass.
 - `ios-test`: the check to require for `apps/ios` changes. It is green when no iOS path changed (nothing ran), and
   otherwise when `ios-guards` and the `ios-simulator`, `palkit` and `paldesign` suites passed. The `macos` suite is
   advisory (`continue-on-error`): its Mac window, scroll and frame-budget tests are wall-clock sensitive on a shared VM
   (one failed in one run and passed in the other), so it reports in the job summary without gating. `scripts/ci/swift_test.py report` reads each
-  `.xcresult`, prints the per-suite table in the job summary and fails on any new failure, a run with zero tests, or a
+  `.xcresult`, prints the per-suite table in the job summary and fails on any new failure (the xcodebuild step itself never gates: a known-red test makes it exit non-zero, so the report is the verdict), a run with zero tests, or a
   failure without a named test. A failed run uploads its result files as the `test-results-<suite>` artifact for 7 days.
 - `apps/ios/.swift-test-baseline.json`: tests already red on `main`, per suite, each with its cause. They run and
   show in the summary as known red but do not fail the check. Never add to it; delete an entry when its test is fixed

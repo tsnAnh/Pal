@@ -289,6 +289,7 @@ jobs:
       - name: Test PalTests (app unit tests, not PalUITests)
         if: matrix.kind == 'app'
         id: test
+        continue-on-error: true
         timeout-minutes: 30
         run: >-
           xcodebuild test-without-building -project Pal.xcodeproj -scheme Pal -only-testing:PalTests
@@ -301,6 +302,7 @@ jobs:
       - name: Test the package
         if: matrix.kind == 'package'
         id: test_package
+        continue-on-error: true
         timeout-minutes: 30
         working-directory: apps/ios/${{ matrix.package_dir }}
         run: >-
@@ -309,14 +311,16 @@ jobs:
           -test-timeouts-enabled YES -default-test-execution-time-allowance 120 -maximum-test-execution-time-allowance 600
           -resultBundlePath ../../build/results/${{ matrix.name }}.xcresult
 
-      - name: Test PalKit (swift test, serial)
+      - name: Test PalKit (swift test, 4 tests at a time)
         if: matrix.kind == 'swiftpm'
         id: test_swiftpm
-        timeout-minutes: 30
+        timeout-minutes: 25
         working-directory: apps/ios/Packages/PalKit
+        env:
+          SWT_EXPERIMENTAL_MAXIMUM_PARALLELIZATION_WIDTH: 4
         run: |
           mkdir -p ../../build/results
-          swift test --no-parallel 2>&1 | tee ../../build/results/palkit.log
+          swift test 2>&1 | tee ../../build/results/palkit.log
           echo "${PIPESTATUS[0]}" > ../../build/results/palkit.exit
 
       - name: Summarise the test results
