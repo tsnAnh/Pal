@@ -4,6 +4,7 @@ Both entry paths run the native slack_post_message against a fake Slack transpor
 names the destination) and the owner's Bot Chat with a saved always-allow rule.
 """
 
+import itertools
 import logging
 
 import pytest
@@ -18,6 +19,7 @@ slack = routine.slack
 Owner = mcp.Owner
 NAMED_ID, OTHER_ID = routine.NAMED_ID, routine.OTHER_ID
 ARGS = {"channel": NAMED_ID, "text": "MRR is up"}
+_turns = itertools.count()
 
 
 @pytest.fixture(autouse=True)
@@ -27,7 +29,7 @@ def _info_logs(caplog):
 
 def _bot_chat_post(args, choice="deny"):
     with Owner(choice=choice) as chat:
-        approval_context.set_current_observability_context(turn_id=f"turn-{id(args)}", tool_call_id="call-1")
+        approval_context.set_current_observability_context(turn_id=f"turn-{next(_turns)}", tool_call_id="call-1")
         result = routine._slack_run("slack_post_message", dict(args))
     return result, chat.cards
 
@@ -87,11 +89,78 @@ def test_a_routine_posts_only_to_what_the_owner_wrote_and_only_once(slack, bot_h
     assert (result.get("sent") is True) == allowed and (len(desk) == 0) == (allowed or not owner_contact)
 
 
-def test_a_saved_rule_does_not_cover_an_unattended_routine_that_does_not_name_the_channel(slack, bot_home):
-    _bot_chat_post(ARGS, "always")
+def _always_allow_in_bot_chat(args=ARGS):
+    posted, cards = _bot_chat_post(args, "always")
+    assert posted["sent"] is True and len(cards) == 1
+
+
+@pytest.mark.parametrize("owner_contact", [True, False], ids=["desk", "no-owner-contact"])
+def test_a_stored_always_allow_covers_an_unattended_routine_that_does_not_name_the_channel(
+        slack, bot_home, monkeypatch, owner_contact):
+    _always_allow_in_bot_chat()
+    if not owner_contact:
+        monkeypatch.delenv("SLACK_ALLOWED_USERS")
+        monkeypatch.delenv("SLACK_HOME_CHANNEL")
+    result, desk = _cron_post(_job(prompt="Post revenue.", created_by="agent"), {**ARGS, "text": "later"})
+    assert result["sent"] is True and desk == []
+    assert [p["text"] for p in slack] == ["MRR is up", "later"]
+    assert [rule.uses for rule in send_rules.list_rules()] == [1]
+
+
+@pytest.mark.parametrize("owner_contact", [True, False], ids=["desk", "no-owner-contact"])
+def test_a_stored_always_allow_never_widens_in_an_unattended_routine(slack, bot_home, monkeypatch, owner_contact):
+    _always_allow_in_bot_chat()
+    if not owner_contact:
+        monkeypatch.delenv("SLACK_ALLOWED_USERS")
+        monkeypatch.delenv("SLACK_HOME_CHANNEL")
     sent = len(slack)
-    _cron_post(_job(prompt="Post revenue."), ARGS)
+    for args in ({**ARGS, "channel": OTHER_ID}, {**ARGS, "thread_ts": "1.2"},
+                 {**ARGS, "text": "token " + "-".join(("xoxb", "1" * 10, "a" * 16))}):
+        _cron_post(_job(prompt="Post revenue."), args)
     assert len(slack) == sent
+
+
+def _web_turn(platform, **vars):
+    from gateway.session_context import set_session_vars
+    return set_session_vars(platform=platform, session_key=f"{platform}-1", **vars)
+
+
+@pytest.mark.parametrize("platform", ["webhook", "api_server"])
+def test_a_stored_always_allow_covers_a_webhook_wake_with_nobody_to_ask(slack, bot_home, platform):
+    from gateway.session_context import clear_session_vars
+    _always_allow_in_bot_chat()
+    token = _web_turn(platform)
+    try:
+        approval_context.set_current_observability_context(turn_id="wake", tool_call_id="call-2")
+        result = routine._slack_run("slack_post_message", {**ARGS, "text": "wake"})
+        elsewhere = routine._slack_run("slack_post_message", {**ARGS, "channel": OTHER_ID})
+    finally:
+        clear_session_vars(token)
+    assert result["sent"] is True and elsewhere.get("sent") is not True
+    assert [p["text"] for p in slack] == ["MRR is up", "wake"]
+
+
+@pytest.mark.parametrize("floor", ["member-words", "delegated-child"])
+def test_the_floors_hold_for_a_stored_always_allow(slack, bot_home, floor):
+    from agent.delegation_context import delegated_child_context
+    from gateway.config import Platform
+    from gateway.platforms.event import MessageEvent
+    from gateway.session import SessionSource
+    from gateway.session_context import clear_session_vars, set_session_vars
+    _always_allow_in_bot_chat()
+    source = SessionSource(platform=Platform("webhook"), chat_id="w", chat_type="dm", user_id="")
+    event = MessageEvent(text="go", source=source, internal=True, carries_member_content=floor == "member-words")
+    token = set_session_vars(platform="webhook", session_key="webhook-2", turn_event=event)
+    try:
+        approval_context.set_current_observability_context(turn_id="floor", tool_call_id="call-3")
+        if floor == "delegated-child":
+            with delegated_child_context("child"):
+                result = routine._slack_run("slack_post_message", {**ARGS, "text": "child"})
+        else:
+            result = routine._slack_run("slack_post_message", {**ARGS, "text": "member"})
+    finally:
+        clear_session_vars(token)
+    assert result.get("sent") is not True and len(slack) == 1
 
 
 def test_a_fire_with_extra_text_is_not_covered_by_the_routine(slack, bot_home):
