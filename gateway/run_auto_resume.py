@@ -136,10 +136,14 @@ def tick_profiles(runner: Any) -> list[str]:
     """One scheduler pass over every served profile, each under its own scope (blocking: run off the loop)."""
     from gateway.run import _profile_runtime_scope
     from persistence_assembly import profile_scope, store_exists
+    from gateway.delegation_idle_gates import profile_has_auto_resume_work
     from tools.delegate_tool_auto_resume import tick
+    from tools.delegate_tool_resumable import has_pending_hand_backs
     resumed: list[str] = []
     for name, home in _profile_homes(runner):
         if not store_exists(profile_scope(home=home)):
+            continue
+        if not (has_pending_hand_backs() or profile_has_auto_resume_work(home)):
             continue
         try:
             with _profile_runtime_scope(home, None):

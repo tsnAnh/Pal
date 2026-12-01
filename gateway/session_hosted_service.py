@@ -148,6 +148,8 @@ class CanonicalHostedRoomService(HostedControls, HostedRoomService):
 
     def bindings(self):
         owned = authority_persistence(self.authority).hosted_rooms.owned_rooms()
+        if not owned:
+            return ()
         return tuple(b for b in super().bindings() if b.room_id in owned)
 
     def _turn_lock(self, profile):
@@ -310,6 +312,9 @@ async def ensure_hosted_service(runner):
 
 
 async def _ensure_hosted_service(runner, authority):
+    service = getattr(authority, 'hosted_room_service', None)
+    if service is not None and getattr(service, '_transport_installed', False):
+        return
     with owner_scope(authority):
         service = getattr(authority, 'hosted_room_service', None)
         if service is None:

@@ -627,13 +627,29 @@ def _ensure_cron_dir(cron_dir: Path) -> None:
     cron_dir.mkdir(parents=True, exist_ok=True)
 
 
+_secured_dir_stamps: dict[tuple[str, str], tuple] = {}
+
+
+def _dir_stamp(path: Path) -> Optional[tuple[int, int, int]]:
+    try:
+        st = path.stat()
+    except OSError:
+        return None
+    return st.st_dev, st.st_ino, st.st_mode
+
+
 def ensure_dirs():
     """Ensure cron directories exist with secure permissions."""
     store = _current_cron_store()
+    key = (str(store.cron_dir), str(store.output_dir))
+    stamps = (_dir_stamp(store.cron_dir), _dir_stamp(store.output_dir))
+    if None not in stamps and _secured_dir_stamps.get(key) == stamps:
+        return
     _ensure_cron_dir(store.cron_dir)
     _ensure_cron_dir(store.output_dir)
     _secure_dir(store.cron_dir)
     _secure_dir(store.output_dir)
+    _secured_dir_stamps[key] = (_dir_stamp(store.cron_dir), _dir_stamp(store.output_dir))
 
 
 # --- Schedule Parsing ---
@@ -1259,9 +1275,11 @@ def compute_next_run(
 def _write_marker(name: str, text: str, tmp_prefix: str) -> None:
     """Atomic (never torn) best-effort marker write; failures swallowed so markers never break the
     tick."""
+    cron_dir = _current_cron_store().cron_dir
     try:
-        ensure_dirs()
-        atomic_write_text(_current_cron_store().cron_dir / name, text, tmp_prefix=tmp_prefix, mode=0o600)
+        if not cron_dir.is_dir():
+            ensure_dirs()
+        atomic_write_text(cron_dir / name, text, tmp_prefix=tmp_prefix, mode=0o600, fsync=False)
     except Exception:
         pass
 
@@ -2791,6 +2809,13 @@ def _completed_oneshot_retention_days() -> float:
     return _cron_config_number("completed_retention_days", COMPLETED_ONESHOT_RETENTION_DAYS, float)
 
 
+def _is_completed_oneshot_record(rj: Any) -> bool:
+    if not isinstance(rj, dict) or rj.get("state") != "completed":
+        return False
+    schedule = rj.get("schedule")
+    return (schedule.get("kind") if isinstance(schedule, dict) else None) == "once"
+
+
 def _sweep_completed_oneshots(
     raw_jobs: list[dict[str, Any]], now: datetime, *, removed_ids: Optional[set[str]] = None,
 ) -> bool:
@@ -2798,6 +2823,8 @@ def _sweep_completed_oneshots(
     Removed ids go into *removed_ids* so save_jobs's shrink-merge guard allows the delete. Age is
     measured from ``last_run_at``; a record without a parseable one is kept (never guess into
     deletion)."""
+    if not any(_is_completed_oneshot_record(rj) for rj in raw_jobs):
+        return False
     retention_days = _completed_oneshot_retention_days()
     if retention_days <= 0:
         return False
@@ -2805,10 +2832,7 @@ def _sweep_completed_oneshots(
     removed = False
     for rj in list(raw_jobs):
         try:
-            if rj.get("state") != "completed":
-                continue
-            schedule = rj.get("schedule")
-            if (schedule.get("kind") if isinstance(schedule, dict) else None) != "once":
+            if not _is_completed_oneshot_record(rj):
                 continue
             last_run = rj.get("last_run_at")
             last_run_dt = _parse_aware(last_run) if isinstance(last_run, str) else None

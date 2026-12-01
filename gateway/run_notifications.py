@@ -1634,15 +1634,18 @@ class GatewayNotificationsMixin(GatewayUpdateNotificationsMixin, GatewayNotifica
         with _log_suppressed(logging.DEBUG, "Orphaned async completion sweep failed: %s"):
             if count := sweep():
                 logger.info("Re-offered %d orphaned async completion(s)", count)
+        from gateway.delegation_idle_gates import profile_has_orphan_sweep_work
         self._each_secondary_ledger((getattr(self, "_served_profile_homes", None) or {}).items(), sweep,
-                                    "Re-offered orphaned")
+                                    "Re-offered orphaned", has_work=profile_has_orphan_sweep_work)
 
-    def _each_secondary_ledger(self, profile_homes, fn, verb: str) -> None:
+    def _each_secondary_ledger(self, profile_homes, fn, verb: str, *, has_work=None) -> None:
         """Run ``fn`` (returns a completion count) once per SECONDARY profile, bound to that profile."""
         from gateway.run import _profile_runtime_scope
         primary = getattr(self, "_primary_profile_name", None)
         for profile_name, profile_home in profile_homes:
             if profile_name == primary:
+                continue
+            if has_work is not None and not has_work(Path(profile_home)):
                 continue
             try:
                 with _profile_runtime_scope(Path(profile_home), {}):

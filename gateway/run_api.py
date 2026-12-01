@@ -210,6 +210,16 @@ def _listener_public_url(webapp) -> str | None:
     return None if webapp is None else webapp.public_url
 
 
+_API_TICK_SECONDS = 1.0
+
+
+async def _idle_main_loop(server) -> None:
+    counter = 0
+    while not await server.on_tick(counter):
+        counter = (counter + 10) % 864000
+        await asyncio.sleep(_API_TICK_SECONDS)
+
+
 async def start_gateway_api(runner, *, host: str = "127.0.0.1", port: int = 0, webapp=None) -> GatewayAPIHandle:
     global _ACTIVE_RUNNER
     from gateway.webapp_listener import dial_origin
@@ -278,7 +288,7 @@ async def start_gateway_api(runner, *, host: str = "127.0.0.1", port: int = 0, w
     async def serve():
         global _ACTIVE_RUNNER
         try:
-            await server.main_loop()
+            await _idle_main_loop(server)
         finally:
             try:
                 await server.shutdown(sockets=[listener])
