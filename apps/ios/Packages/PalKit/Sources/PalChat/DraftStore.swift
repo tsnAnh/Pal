@@ -20,12 +20,19 @@ public final class DraftStore: Sendable {
 
     private let directory: URL
     private let debounce: Duration
+    private let clock: any Clock<Duration>
     private let diagnostics: Diagnostics
     private let state = Mutex(State())
 
-    public init(directory: URL, debounce: Duration = .milliseconds(400), diagnostics: Diagnostics = .silent) {
+    public init(
+        directory: URL,
+        debounce: Duration = .milliseconds(400),
+        clock: any Clock<Duration> = ContinuousClock(),
+        diagnostics: Diagnostics = .silent
+    ) {
         self.directory = directory
         self.debounce = debounce
+        self.clock = clock
         self.diagnostics = diagnostics
     }
 
@@ -34,6 +41,10 @@ public final class DraftStore: Sendable {
     }
 
     internal var writeCount: Int { state.withLock { $0.writeCount } }
+
+    internal func settle() async {
+        await state.withLock { $0.timer }?.value
+    }
 
     public func load(botID: String) -> ComposerDraft {
         state.withLock { draft(for: botID, in: &$0) }
@@ -154,8 +165,8 @@ public final class DraftStore: Sendable {
 
     private func armTimer(in state: inout State) {
         state.timer?.cancel()
-        state.timer = Task { [self, debounce] in
-            do { try await Task.sleep(for: debounce) } catch { return }
+        state.timer = Task { [self, debounce, clock] in
+            do { try await clock.sleep(for: debounce) } catch { return }
             self.state.withLock { locked in
                 locked.timer = nil
                 persistPending(in: &locked)
