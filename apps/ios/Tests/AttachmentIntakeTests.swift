@@ -189,8 +189,19 @@ struct DropOverlayTests {
         let accent = BotAccent(name: "ada", meta: nil)
         #expect(DropOverlayTint.resolve(accent: accent).isNeutral == false)
         #expect(DropOverlayTint.resolve(accent: nil).isNeutral)
-        #expect(DropOverlayTint.resolve(accent: nil).glyph == PalTokens.textSecondary)
-        #expect(DropOverlayTint.resolve(accent: accent).glyph == BubblePalette.ink(accent: accent))
+        #expect(Self.resolved(DropOverlayTint.resolve(accent: nil).glyph) == Self.resolved(PalTokens.textSecondary))
+        #expect(Self.resolved(DropOverlayTint.resolve(accent: accent).glyph) == Self.resolved(BubblePalette.ink(accent: accent)))
+    }
+
+    private static func resolved(_ color: Color) -> [[CGFloat]] {
+        [NSAppearance.Name.aqua, .darkAqua].map { name in
+            var components: [CGFloat] = []
+            NSAppearance(named: name)?.performAsCurrentDrawingAppearance {
+                let rgb = NSColor(color).usingColorSpace(.sRGB)
+                components = [rgb?.redComponent, rgb?.greenComponent, rgb?.blueComponent, rgb?.alphaComponent].map { $0 ?? -1 }
+            }
+            return components
+        }
     }
 
     @Test("a failed attachment notice goes away on its own after four seconds")
