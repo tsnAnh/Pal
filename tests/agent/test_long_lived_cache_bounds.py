@@ -96,7 +96,7 @@ def test_skill_command_scopes_are_lru_bounded_and_recent_scope_stays_warm(monkey
     monkeypatch.setattr(sc, "_skill_dirs_signature", lambda: ("sig",))
     monkeypatch.setattr(sc, "get_plugin_skill_commands", dict)
     scans = []
-    monkeypatch.setattr(st, "_skill_catalog", lambda: scans.append(project["value"]) or [])
+    monkeypatch.setattr(st, "_skill_catalog", lambda **_: scans.append(project["value"]) or [])
 
     for i in range(200):
         project["value"] = "/repo/0"  # the scope a live session keeps using

@@ -126,6 +126,12 @@ class _FakeAgent:
     def _emit_status(self, _msg):
         pass
 
+    def _emit_notice(self, _notice):
+        pass
+
+    def _emit_notice_clear(self, _key):
+        pass
+
     def _replay_compression_warning(self):
         pass
 

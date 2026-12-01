@@ -1,6 +1,7 @@
 import json
 from unittest.mock import patch
 
+from persistence.conversation.messages import ConversationRequest
 from tests.agent import test_api_content_sidecar as sidecar
 
 wire_env = sidecar.wire_env
@@ -17,11 +18,11 @@ def test_text_turn_sends_the_note_stores_the_typed_row_and_replays_the_sent_byte
     sent = _user_messages(_chat_requests(handler)[0])[0]
     assert sent["content"].startswith(f"{TYPED}\n\n{NOTE}")
 
-    [row] = [r for r in db.get_messages(sid) if r["role"] == "user"]
+    [row] = [r.as_wire_row() for r in db.messages.read_transcript(sid) if r.role == "user"]
     assert row["content"] == TYPED
     assert row["api_content"] == sent["content"]
 
-    history = db.get_messages_as_conversation(sid)
+    history = [m.as_openai_message() for m in db.messages.read_conversation(sid, ConversationRequest())]
     handler.captured_requests = []
     make_agent().run_conversation("second question", conversation_history=history, task_id="t2")
     replayed = _user_messages(_chat_requests(handler)[0])[0]
@@ -38,5 +39,5 @@ def test_image_turn_sends_the_note_part_and_stores_the_typed_row(wire_env):
             task_id="t1", persist_user_message=[{"type": "text", "text": TYPED}, image])
     sent = _user_messages(_chat_requests(handler)[0])[0]["content"]
     assert {"type": "text", "text": NOTE} in sent
-    [row] = [r for r in db.get_messages(sid) if r["role"] == "user"]
+    [row] = [r.as_wire_row() for r in db.messages.read_transcript(sid) if r.role == "user"]
     assert NOTE not in row["content"]
