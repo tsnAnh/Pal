@@ -3,7 +3,7 @@ import Foundation
 public enum MessagesAccessProbe {
     public static func current() -> MessagesAccess {
         #if os(macOS)
-        SQLiteChatDatabase.access(path: SQLiteChatDatabase.defaultPath)
+        SQLiteChatDatabase(path: SQLiteChatDatabase.defaultPath).access()
         #else
         .unavailable
         #endif
@@ -53,6 +53,16 @@ protocol ChatReading {
 
 protocol ChatDatabase: Sendable {
     func read<T>(_ body: (any ChatReading) throws -> T) throws -> T
+}
+
+extension ChatDatabase {
+    func access() -> MessagesAccess {
+        switch Result(catching: { try read { _ in true } }) {
+        case .success: .ready
+        case .failure(let error):
+            (error as? ChatDatabaseError) == .permissionNeeded ? .permissionNeeded : .unavailable
+        }
+    }
 }
 
 protocol MessageNameResolving: Sendable {
@@ -126,17 +136,6 @@ struct SQLiteChatDatabase: ChatDatabase {
 
     func read<T>(_ body: (any ChatReading) throws -> T) throws -> T {
         try body(try SQLiteChatSession(path: path))
-    }
-
-    static func access(path: String) -> MessagesAccess {
-        do {
-            _ = try SQLiteChatDatabase(path: path).read { _ in true }
-            return .ready
-        } catch ChatDatabaseError.permissionNeeded {
-            return .permissionNeeded
-        } catch {
-            return .unavailable
-        }
     }
 
     static func classify(code: Int32, statErrno: Int32?) -> ChatDatabaseError {
@@ -421,7 +420,8 @@ public struct MessagesProvider: MessagesProviding {
     }
 
     public func access() async -> MessagesAccess {
-        (try? await blocking { SQLiteChatDatabase.access(path: SQLiteChatDatabase.defaultPath) }) ?? .unavailable
+        let database = database
+        return (try? await blocking { database.access() }) ?? .unavailable
     }
 
     public func recent(limit: Int, messagesPerChat: Int) async throws -> MessagesRecentRecord {

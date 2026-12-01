@@ -155,7 +155,7 @@ struct ServiceSignInWireTests {
 
     @Test func flowRawValuesDoNotDrift() {
         let known = ServiceSignInFlow.allCases.filter { $0 != .unknown }.map(\.rawValue)
-        #expect(known == ["device_code", "oauth", "api_key", "header", "manual"])
+        #expect(known == ["device_code", "oauth", "oauth_paste", "api_key", "header", "manual"])
         #expect(ServiceSignInFlow.allCases.count == known.count + 1)
         #expect(ServiceSignInFlow(wire: "passkey") == .unknown)
         #expect(ServiceSignInFlow(wire: nil) == .unknown)

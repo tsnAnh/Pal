@@ -296,7 +296,8 @@ struct SkillKeySavingTests {
             let (error, transcript) = await failure(code, canary: canary)
             #expect(!transcript.contains(canary))
             #expect(!String(describing: error as Any).contains(canary))
-            #expect(!(error?.userMessage ?? "").contains(canary))
+            let message = error?.userMessage ?? ""
+            #expect(!message.contains(canary))
         }
     }
 

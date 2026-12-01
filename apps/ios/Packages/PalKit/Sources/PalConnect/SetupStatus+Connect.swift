@@ -1,9 +1,10 @@
 import Foundation
 import PalProtocol
+import PalTransport
 
 extension SetupStatus {
-    public init(error: any Error, subject: String?, valueName: String = "token", device: String = "device") {
-        self = Self.status(for: error, subject: subject, valueName: valueName, device: device)
+    public init(error: any Error, method: String? = nil, subject: String?, valueName: String = "token", device: String = "device") {
+        self = Self.status(for: error, method: method, subject: subject, valueName: valueName, device: device)
     }
 
     public static func checkFailed(_ failure: SetupCheckFailure, subject: String, valueName: String) -> SetupStatus {
@@ -48,16 +49,24 @@ extension SetupStatus {
         return status
     }
 
-    private static func status(for error: any Error, subject: String?, valueName: String, device: String) -> SetupStatus {
+    private static func status(
+        for error: any Error, method: String?, subject: String?, valueName: String, device: String
+    ) -> SetupStatus {
         switch error {
+        case let carried as SetupStatusError:
+            return carried.status
         case let error as ConnectAppsError:
             return connectStatus(error, subject: subject, valueName: valueName, device: device)
         case let error as PublicAddressError:
             return addressStatus(error, subject: subject, valueName: valueName, device: device)
         case let fault as GatewayFault:
             return SetupStatus(fault: fault, subject: subject, valueName: valueName, device: device)
+        case GatewayTransportError.rpc(let rpc):
+            return SetupStatus(fault: GatewayFault(rpc, method: method ?? "gateway"), subject: subject, valueName: valueName, device: device)
+        case is GatewayTransportError, is URLError:
+            return SetupStatus(code: SetupStatusClass.offline.rawValue, method: method, subject: subject, valueName: valueName, device: device)
         default:
-            return SetupStatus(code: "offline", subject: subject, valueName: valueName, device: device)
+            return SetupStatus(code: SetupStatusClass.internalFault.rawValue, method: method, subject: subject, valueName: valueName, device: device)
         }
     }
 

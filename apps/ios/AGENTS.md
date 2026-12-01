@@ -90,7 +90,7 @@ A Mac perf mistake becomes a type, lint rule or test, never a note. Run `python 
 
 ## Tests
 
-- `swift test` in `apps/ios/Packages/PalKit` covers `ConnectedServices` and the source scan.
+- CI `ios-test` runs unit tests; known-red ones: `.swift-test-baseline.json` (delete on fix).
 - UI tests pass `-hermes-record-external-links` (links are recorded, not opened; read `externalLinkProbe`) and `-hermes-test-connected-services slack` (see `BotProfileSupport.signedInApp`).
 
 ## Learned

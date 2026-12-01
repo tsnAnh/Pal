@@ -57,10 +57,10 @@ def test_python_workflow_gates_each_job_on_its_table_output():
     assert jobs["python"]["if"] == "needs.changes.outputs.python == 'true'"
     assert jobs["ios-guards"]["if"] == "needs.changes.outputs.ios_guards == 'true'"
     assert jobs["tests"]["if"] == "needs.changes.outputs.tooling_tests == 'true'"
-    assert set(jobs["swift-build"]["needs"]) == {"changes"}
-    assert jobs["swift-build"]["if"] == "needs.changes.outputs.swift == 'true'"
-    assert jobs["swift"]["if"] == "always()"
-    assert set(jobs["swift"]["needs"]) == {"changes", "ios-guards", "swift-build"}
+    assert set(jobs["ios-test-suite"]["needs"]) == {"changes"}
+    assert jobs["ios-test-suite"]["if"] == "needs.changes.outputs.swift == 'true'"
+    assert jobs["ios-test"]["if"] == "always()"
+    assert set(jobs["ios-test"]["needs"]) == {"changes", "ios-guards", "ios-test-suite"}
     assert jobs["ci"]["if"] == "always()"
     assert set(jobs["ci"]["needs"]) == set(jobs) - {"ci"}
 

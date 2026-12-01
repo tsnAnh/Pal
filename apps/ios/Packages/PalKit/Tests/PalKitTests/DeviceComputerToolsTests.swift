@@ -206,9 +206,9 @@ struct DeviceComputerExecutorTests {
         let payload: JSONValue = [
             "device_id": "device-1234",
             "connectors": [
-                ["id": "shell", "title": "Run commands", "subtitle": "x", "state": "allowed", "always_on": true],
-                ["id": "files", "title": "Files", "subtitle": "x", "state": "allowed", "always_on": true, "future": 1],
-                ["id": "clipboard", "title": "Clipboard", "subtitle": "x", "state": "off"],
+                ["id": "shell", "title": "Run commands", "subtitle": "x", "state": "allowed", "os_permission": "unsupported", "always_on": true],
+                ["id": "files", "title": "Files", "subtitle": "x", "state": "allowed", "os_permission": "unsupported", "always_on": true, "future": 1],
+                ["id": "clipboard", "title": "Clipboard", "subtitle": "x", "state": "off", "os_permission": "granted"],
             ],
         ]
         let result = try payload.decoded(as: DeviceConnectorsResult.self)

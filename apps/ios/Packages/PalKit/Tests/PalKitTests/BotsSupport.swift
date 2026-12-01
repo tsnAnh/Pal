@@ -11,13 +11,26 @@ final class ScriptedBots: Sendable {
 
     typealias Handler = @Sendable ([String: JSONValue]) throws -> JSONValue
 
-    private let handlers = Mutex<[String: [Handler]]>([:])
+    private struct Script {
+        var queue: [Handler] = []
+        var lastServed = false
+    }
+
+    private let handlers = Mutex<[String: Script]>([:])
     private let log = Mutex<[Call]>([])
 
     var calls: [Call] { log.withLock { $0 } }
 
     func script(_ method: String, _ handler: @escaping Handler) {
-        handlers.withLock { $0[method, default: []].append(handler) }
+        handlers.withLock { table in
+            var script = table[method] ?? Script()
+            if script.lastServed {
+                script.queue = []
+                script.lastServed = false
+            }
+            script.queue.append(handler)
+            table[method] = script
+        }
     }
 
     func script(_ method: String, _ result: JSONValue) {
@@ -33,9 +46,15 @@ final class ScriptedBots: Sendable {
             let object = params?.objectValue ?? [:]
             log.withLock { $0.append(Call(method: method, params: object)) }
             let next: Handler? = handlers.withLock { table in
-                guard var queue = table[method], !queue.isEmpty else { return nil }
-                let first = queue.count > 1 ? queue.removeFirst() : queue[0]
-                table[method] = queue
+                guard var script = table[method], !script.queue.isEmpty else { return nil }
+                let first: Handler
+                if script.queue.count > 1 {
+                    first = script.queue.removeFirst()
+                } else {
+                    first = script.queue[0]
+                    script.lastServed = true
+                }
+                table[method] = script
                 return first
             }
             guard let next else { throw ScriptError.unscripted(method) }

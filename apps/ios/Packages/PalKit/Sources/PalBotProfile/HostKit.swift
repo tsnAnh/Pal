@@ -270,7 +270,9 @@ public final class KitModel {
         defer { running = nil }
         do {
             let started = try await client.start(operation, target: target)
-            outcome = try await finish(operation, started)
+            let finished = try await finish(operation, started)
+            outcome = finished
+            if case .failed(_, .requestRefused) = finished { return }
             await refreshStatus()
         } catch is CancellationError {
             return

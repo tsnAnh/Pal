@@ -109,8 +109,9 @@ struct KanbanBoardTests {
 
     @Test("age reads as a short label and never goes negative")
     func age() {
-        let now = Date(timeIntervalSince1970: 1_000_000)
-        func label(_ ago: Int) -> String? { KanbanPresentation.age(since: 1_000_000 - ago, now: now) }
+        let epoch = 100_000_000
+        let now = Date(timeIntervalSince1970: TimeInterval(epoch))
+        func label(_ ago: Int) -> String? { KanbanPresentation.age(since: epoch - ago, now: now) }
         #expect(label(5) == "now")
         #expect(label(59) == "now")
         #expect(label(60) == "1m")
