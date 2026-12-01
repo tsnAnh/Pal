@@ -140,6 +140,7 @@ struct MacChatOpenJumpTests {
         try await Task.sleep(for: .milliseconds(20))
         let opened = Opened(model: environment.model, host: host, probe: OpenJumpProbe(host: host))
         opened.probe.phase = "cached"
+        opened.model.applyPhase(Self.live)
         opened.model.apply(OpenJumpFixture.world(100..<160).snapshot(version: 10))
         try await opened.probe.step(60)
         return opened
@@ -209,6 +210,7 @@ struct MacChatOpenJumpTests {
         defer { opened.host.close() }
         try await readHistory(opened)
         opened.probe.phase = "catch-up-line-appears"
+        opened.model.applyPhase(.resyncing)
         try await opened.probe.step(6 * 120)
         opened.probe.phase = "catch-up-line-goes"
         opened.model.applyPhase(Self.live)
