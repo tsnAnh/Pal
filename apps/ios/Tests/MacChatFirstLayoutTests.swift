@@ -154,10 +154,9 @@ private final class FirstLayoutStage {
 struct MacChatFirstLayoutTests {
     static let opens = 10
     static let overshootLimit = 1.3
-    static let settleLimitMilliseconds = 1000
     static let pastEndLimit = 8.0
 
-    @Test("opening a 160 row chat ten times keeps the content within 1.3x of its settled height, settles in a second, leaves no blank space")
+    @Test("opening a 160 row chat ten times keeps the content within 1.3x of its settled height and leaves no blank space")
     func openKeepsTheContentNearItsSettledHeight() async throws {
         let stage = try FirstLayoutStage()
         for number in 1...Self.opens {
@@ -166,7 +165,6 @@ struct MacChatFirstLayoutTests {
             let context = Comment(rawValue: "open \(number): \(open.line)")
             #expect(open.rowsAfterData > 0, context)
             #expect(open.maxContent <= open.report.settledContent * Self.overshootLimit, context)
-            #expect(open.report.settleMilliseconds < Self.settleLimitMilliseconds, context)
             #expect(open.sustainedPastEnd <= FirstLayoutRecorder.pastEndLimit, context)
             #expect(open.report.rowsHitZero == 0, context)
         }
@@ -174,6 +172,22 @@ struct MacChatFirstLayoutTests {
         cache.drain()
         let file = cache.fileURL(name: ChatRowHeightFile.cacheName(forBot: rebuildBotName), account: stage.roster.connection.accountKey)
         #expect(FileManager.default.fileExists(atPath: file.path), "the measured row heights were never written to disk")
+    }
+}
+
+@MainActor
+@Suite("Mac chat first layout timing", .serialized, .enabled(if: MacChatBench.output != nil))
+struct MacChatFirstLayoutTimingTests {
+    static let opens = 10
+    static let settleLimitMilliseconds = 1000
+
+    @Test("opening a 160 row chat ten times settles in a second")
+    func openSettlesInASecond() async throws {
+        let stage = try FirstLayoutStage()
+        for number in 1...Self.opens {
+            let open = try await stage.open()
+            #expect(open.report.settleMilliseconds < Self.settleLimitMilliseconds, Comment(rawValue: "open \(number): \(open.line)"))
+        }
     }
 }
 #endif
