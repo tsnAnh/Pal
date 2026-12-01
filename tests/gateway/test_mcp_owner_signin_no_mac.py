@@ -107,7 +107,7 @@ async def test_with_only_an_iphone_chat_attached_the_read_the_refresh_and_the_ap
         token_requests, bearers = through_the_provider(server, refresh_grant)
         _expire(home)
         with IphoneChat(live) as chat:
-            assert await asyncio.to_thread(_call, 'search_jobs', {'q': 'python'}) == {'result': 'ok'}
+            assert await asyncio.to_thread(_call, 'upwork__find_jobs', {'q': 'python'}) == {'result': 'ok'}
             assert await asyncio.to_thread(_call, 'submit_proposal', {'job_id': '~1', 'cover_letter': 'Hi'}) == {'result': 'ok'}
         assert len(token_requests) == 1 and bearers == ['Bearer at-after-refresh'] * 2
         assert len(chat.cards) == 1 and chat.cards[0]['draft']['subject'] == 'submit_proposal'
@@ -135,8 +135,8 @@ async def test_a_dead_sign_in_raises_the_mac_prompt_on_the_attached_apps_without
 
     def bot_turn():
         from tools import mcp_tool_handlers as handlers
-        handler = handlers._make_tool_handler(CONNECTION, 'search_jobs', 30.0)
-        return [json.loads(auth_required.resolve('mcp_upwork_search_jobs', {}, handler({}), lambda: '{}'))
+        handler = handlers._make_tool_handler(CONNECTION, 'upwork__find_jobs', 30.0)
+        return [json.loads(auth_required.resolve('mcp_upwork_upwork__find_jobs', {}, handler({}), lambda: '{}'))
                 for _ in range(3)]
 
     started = time.monotonic()
