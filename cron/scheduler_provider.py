@@ -63,6 +63,21 @@ def _guarded_store_write(action, description, *args, **kwargs):
         action(*args, **kwargs)
     except BaseException as e:
         logger.warning("Cron %s write failed: %s", description, e, exc_info=True)
+        return False
+    return True
+
+
+def _write_beat(beats, home, ok: bool, error, record_heartbeat, record_error, clear_error) -> None:
+    if not beats.due(home, ok, error):
+        return
+    with _profile_cron_scope(home):
+        written = _guarded_store_write(record_heartbeat, "heartbeat", success=ok)
+        if not ok:
+            written &= _guarded_store_write(record_error, "tick error", error)
+        elif beats.may_hold_error_marker(home):
+            written &= _guarded_store_write(clear_error, "error clear")
+    if written:
+        beats.stamp(home, ok, error)
 
 
 def _profile_entry(entry) -> tuple:
@@ -552,6 +567,7 @@ class InProcessCronScheduler(CronScheduler):
         from cron.jobs import clear_ticker_error, record_ticker_error, record_ticker_heartbeat
         from cron.scheduler_ownership import register_ticked_homes
         from cron.dispatch_hold import note_dispatching, note_held_profiles
+        from cron.ticker_beats import TickerBeats
 
         initial_homes = _existing_profile_homes(profile_homes)
         register_ticked_homes([_profile_entry(entry)[1] for entry in initial_homes])
@@ -594,6 +610,7 @@ class InProcessCronScheduler(CronScheduler):
                 )
 
         consecutive_failures = 0
+        beats = TickerBeats()
         next_tick = time.monotonic()
         while not stop_event.is_set():
             ok = False
@@ -654,24 +671,12 @@ class InProcessCronScheduler(CronScheduler):
                 # EMFILE: reclaim fds + exponential backoff (#87644).
                 consecutive_failures = _note_tick_failure(e, consecutive_failures)
             # Completed cycle: each profile's own outcome; aborted cycle: all beats unsuccessful.
+            beats.retain(home for _, home in cycle_homes)
             for _, home in cycle_homes:
-                with _profile_cron_scope(home):
-                    _home_ok = _tick_error is None and str(home) not in _profile_errors
-                    _guarded_store_write(
-                        record_ticker_heartbeat, "heartbeat", success=_home_ok
-                    )
-                    if _home_ok:
-                        _guarded_store_write(clear_ticker_error, "error clear")
-                    elif str(home) in _profile_errors:
-                        _guarded_store_write(
-                            record_ticker_error,
-                            "tick error",
-                            _profile_errors[str(home)],
-                        )
-                    elif _tick_error:
-                        _guarded_store_write(
-                            record_ticker_error, "tick error", _tick_error
-                        )
+                _home_ok = _tick_error is None and str(home) not in _profile_errors
+                _write_beat(
+                    beats, home, _home_ok, None if _home_ok else _profile_errors.get(str(home), _tick_error),
+                    record_ticker_heartbeat, record_ticker_error, clear_ticker_error)
             if ok:
                 consecutive_failures = 0
             wait_for = _backoff_wait_seconds(interval, consecutive_failures)
