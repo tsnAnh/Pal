@@ -112,12 +112,13 @@ class DeviceConnectorsResult(Result):
 
 class DeviceConnectorsListParams(Params):
     device_id: str | None = Field(default=None, pattern=DEVICE_ID_PATTERN)
+    profile: str | None = None
 
 
 canonical_method("device_connectors.list", params=DeviceConnectorsListParams, result=DeviceConnectorsResult,
                  doc="The device connectors of one declared device (default: the calling connection's own, set "
                      "by client.hello). state is the user's choice and defaults to ask; os_permission is what the "
-                     "phone last reported.")
+                     "phone last reported. profile selects the served profile whose store is read.")
 
 
 class DeviceConnectorsSetParams(Params):
@@ -125,12 +126,13 @@ class DeviceConnectorsSetParams(Params):
     state: DeviceConnectorState | None = None
     os_permission: DeviceOsPermission | None = None
     device_id: str | None = Field(default=None, pattern=DEVICE_ID_PATTERN)
+    profile: str | None = None
 
 
 canonical_method("device_connectors.set", params=DeviceConnectorsSetParams, result=DeviceConnectorsResult,
                  doc="Persist one connector's state and/or the OS permission the phone observed. At least one of "
                      "state or os_permission is required; os_permission may only be reported for the calling "
-                     "connection's own device.")
+                     "connection's own device. profile selects the served profile whose store is written.")
 
 
 class DeviceToolError(Params):
@@ -143,6 +145,7 @@ class DeviceToolRespondParams(Params):
     ok: bool
     result: JsonValue = None
     error: DeviceToolError | None = None
+    profile: str | None = None
 
 
 class DeviceToolRespondResult(Result):
@@ -152,7 +155,8 @@ class DeviceToolRespondResult(Result):
 canonical_method("device.tool.respond", params=DeviceToolRespondParams, result=DeviceToolRespondResult,
                  doc="Answer a device.tool.request from the connection that received it: ok true carries result "
                      "(an object shaped for the action), ok false carries error. recorded is false for an unknown, "
-                     "expired, already answered or foreign request.")
+                     "expired, already answered or foreign request. profile names the served profile the request was "
+                     "for, as the request's own profile field does, when one connection hosts several.")
 
 
 class DeviceToolRequestPayload(Payload):
