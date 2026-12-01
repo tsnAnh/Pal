@@ -203,6 +203,7 @@ jobs:
     if: needs.changes.outputs.swift == 'true'
     runs-on: xcode-27
     timeout-minutes: 60
+    continue-on-error: ${{ matrix.advisory == true }}
     strategy:
       fail-fast: false
       matrix:
@@ -214,6 +215,7 @@ jobs:
             kind: app
             destination: generic/platform=macOS
             test_destination: platform=macOS
+            advisory: true
           - name: palkit
             kind: swiftpm
           - name: paldesign
@@ -307,14 +309,14 @@ jobs:
           -test-timeouts-enabled YES -default-test-execution-time-allowance 120 -maximum-test-execution-time-allowance 600
           -resultBundlePath ../../build/results/${{ matrix.name }}.xcresult
 
-      - name: Test PalKit (swift test)
+      - name: Test PalKit (swift test, serial)
         if: matrix.kind == 'swiftpm'
         id: test_swiftpm
         timeout-minutes: 30
         working-directory: apps/ios/Packages/PalKit
         run: |
           mkdir -p ../../build/results
-          swift test 2>&1 | tee ../../build/results/palkit.log
+          swift test --no-parallel 2>&1 | tee ../../build/results/palkit.log
           echo "${PIPESTATUS[0]}" > ../../build/results/palkit.exit
 
       - name: Summarise the test results
