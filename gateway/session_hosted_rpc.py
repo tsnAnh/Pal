@@ -17,7 +17,6 @@ from gateway.session_persistence import authority_persistence
 from persistence.core.errors import AuthorityRefusal
 from persistence.gateway.hosted_rooms import HostedTaskIdentity
 
-_RESULTLESS_OUTCOMES = frozenset({'interrupted', 'cancelled'})
 # Encoded receipts per ``results`` read; under the 512 KiB private-socket response line.
 _RESULTS_BUDGET_BYTES = 384 * 1024
 
@@ -134,11 +133,20 @@ class HostedRoomAuthorityRPC:
             result.append((row, identity, generation))
         return result
 
-    def _terminal(self, row, task, generation, *, notify=True):
-        from gateway.session_results import admission_result
-        saved = admission_result(authority_persistence(self.authority), row['admission_id'])
+    def _terminal(self, row, task, generation, *, notify=True, skip_expired=False):
+        from gateway.session_results import RESULTLESS_OUTCOMES, admission_result_or_expired
+        store = authority_persistence(self.authority)
+        try:
+            saved = admission_result_or_expired(store, row['admission_id'], row['outcome'])
+        except AuthorityRefusal as exc:
+            if exc.reason != 'result_expired':
+                raise
+            self.callbacks.pop(row['admission_id'], None)
+            if skip_expired:
+                return None
+            raise
         # Unknown discard and queued cancellation never ran: no result exists to recover.
-        if saved is None and row['outcome'] not in _RESULTLESS_OUTCOMES:
+        if saved is None and row['outcome'] not in RESULTLESS_OUTCOMES:
             raise AuthorityRefusal('storage_unavailable')
         value = saved['result'] if saved is not None else {}
         status = {'completed': 'settled', 'interrupted': 'cancelled', 'cancelled': 'cancelled'}.get(row['outcome'], 'failed')
@@ -193,7 +201,7 @@ class HostedRoomAuthorityRPC:
             return
         for row, task, generation in self._rows():
             if row['admission_id'] == admission_id and row['status'] == 'terminal':
-                self._terminal(row, task, generation)
+                self._terminal(row, task, generation, skip_expired=True)
 
     async def _history(self, params):
         from gateway.session_local_recovery import local_history, prepare_history
@@ -205,8 +213,8 @@ class HostedRoomAuthorityRPC:
         history = self.authority.unless_deleted(
             self.ref, lambda: list(local_history(self.authority, self.ref, prepared)))
         for row, task, generation in rows:
-            if row['status'] == 'terminal':
-                receipt = self._terminal(row, task, generation)
+            receipt = self._terminal(row, task, generation, skip_expired=True) if row['status'] == 'terminal' else None
+            if receipt is not None:
                 history.append({**receipt, 'role': 'assistant', 'content': receipt['text']})
         return history
 
@@ -226,7 +234,9 @@ class HostedRoomAuthorityRPC:
         for row, task, generation in reversed(self._rows()):
             if row['status'] != 'terminal' or (wanted is not None and row['admission_id'] not in wanted):
                 continue
-            receipt = self._terminal(row, task, generation)
+            receipt = self._terminal(row, task, generation, skip_expired=wanted is None)
+            if receipt is None:
+                continue
             raw = receipt['text'].encode('utf-8')
             if len(raw) > MAX_TERMINAL_TEXT_BYTES:
                 receipt['text'] = raw[:MAX_TERMINAL_TEXT_BYTES + 4].decode('utf-8', 'ignore')
@@ -240,7 +250,7 @@ class HostedRoomAuthorityRPC:
         rows = self._rows()
         for row, task, generation in rows:
             if row['status'] == 'terminal':
-                self._terminal(row, task, generation)
+                self._terminal(row, task, generation, skip_expired=True)
         current = next(((row, task, generation) for row, task, generation in rows if row['status'] in {'started', 'unknown', 'queued'}), None)
         result = {'active': current is not None and current[0]['status'] != 'unknown',
                   'task_id': current[1].task_id if current else None,

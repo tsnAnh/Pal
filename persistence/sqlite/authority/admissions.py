@@ -20,6 +20,7 @@ from persistence.authority.admissions import (
     QueuedFold,
     QueuedReplacement,
     SETTLED_RESULT_PRUNE_BATCH,
+    SETTLED_RESULT_PRUNE_BUDGET_S,
     SettledResultPrune,
     TranscriptRewrite,
     TurnBoundary,
@@ -139,9 +140,10 @@ class SQLiteAdmissionRepository:
                 self._store.holder(), epoch=epoch, admission_id=admission_id, generation=generation, notice=notice,
                 _captured=None if captured is None else (captured.outcome, dict(captured.result))))
 
-    def prune_settled_results(self, *, batch: int = SETTLED_RESULT_PRUNE_BATCH, now: float | None = None) -> SettledResultPrune:
+    def prune_settled_results(self, *, batch: int = SETTLED_RESULT_PRUNE_BATCH, now: float | None = None,
+                              budget_s: float = SETTLED_RESULT_PRUNE_BUDGET_S) -> SettledResultPrune:
         with refused():
-            return retention.prune_settled_results(self._store.holder(), batch=batch, now=now)
+            return retention.prune_settled_results(self._store.holder(), batch=batch, now=now, budget_s=budget_s)
 
     def compact_api_payloads(self, *, admission_ids: Sequence[str]) -> int:
         with refused():

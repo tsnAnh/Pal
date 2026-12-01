@@ -108,3 +108,29 @@ async def test_a_run_poll_after_the_horizon_is_gone_while_its_replay_is_still_ac
         assert replay.status == 202
         assert (await replay.json())['run_id'] == run_id
     assert len(owner.persistence.admissions.list(session_id=queued['session_id'], pending_only=False)) == 1
+
+
+def test_a_late_reader_of_the_result_is_refused_as_expired_but_a_cancelled_row_is_just_resultless(owner, after_the_horizon):
+    from gateway.session_results import admission_result_or_expired
+    seed_session(owner.persistence, 'live', 'api_server')
+    admission_id = _settle(owner, 'live', 'r1')
+    assert admission_result_or_expired(owner.persistence, admission_id, 'completed')['result'] == ANSWER['result']
+    cancelled, _ = owner.persistence.admissions.admit(epoch=owner.epoch, principal_id='api', session_id='live',
+                                                      request_id='r2', payload={'text': 'r2'})
+    owner.persistence.admissions.cancel(epoch=owner.epoch, admission_id=cancelled.admission_id)
+    after_the_horizon(owner)
+    with pytest.raises(AuthorityRefusal) as refused:
+        admission_result_or_expired(owner.persistence, admission_id, 'completed')
+    assert refused.value.reason == 'result_expired'
+    assert admission_result_or_expired(owner.persistence, cancelled.admission_id, 'cancelled') is None
+
+
+def test_a_cron_status_poll_after_the_horizon_is_refused_as_expired_not_reported_as_a_failed_run(owner, after_the_horizon):
+    from gateway.session_cron import _read_admission
+    seed_session(owner.persistence, 'live', 'api_server')
+    admission_id = _settle(owner, 'live', 'r1')
+    assert _read_admission(owner.persistence, admission_id, True)[1]['result'] == ANSWER['result']
+    after_the_horizon(owner)
+    with pytest.raises(AuthorityRefusal) as refused:
+        _read_admission(owner.persistence, admission_id, True)
+    assert refused.value.reason == 'result_expired'

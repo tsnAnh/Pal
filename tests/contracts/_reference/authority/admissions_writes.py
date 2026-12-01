@@ -5,10 +5,11 @@ Each verb is one ``AuthorityState.transaction``: the authority state and the sib
 
 from __future__ import annotations
 
+import time
 from typing import Any, Iterable, Literal, Mapping
 
 from persistence.authority.admissions import (
-    ANY_HEAD, SETTLED_RESULT_PRUNE_BATCH, AdmissionGate, AdmissionRecord, CapturedResult, ClaimedAdmission, SettledResultPrune, TurnBoundary, raise_gate, steer_replayed,
+    ANY_HEAD, SETTLED_RESULT_PRUNE_BATCH, SETTLED_RESULT_PRUNE_BUDGET_S, AdmissionGate, AdmissionRecord, CapturedResult, ClaimedAdmission, SettledResultPrune, TurnBoundary, raise_gate, steer_replayed,
 )
 from persistence.authority.vocabulary import RETRY_HORIZON_S, STEERING
 from persistence.core.errors import AuthorityRefusal
@@ -257,8 +258,9 @@ class AdmissionWritesMixin:
             rows.bump_revision(authority, target)
             return rows.record(row)
 
-    def prune_settled_results(self, *, batch: int = SETTLED_RESULT_PRUNE_BATCH, now: float | None = None) -> SettledResultPrune:
-        if type(batch) is not int or batch < 1:
+    def prune_settled_results(self, *, batch: int = SETTLED_RESULT_PRUNE_BATCH, now: float | None = None,
+                              budget_s: float = SETTLED_RESULT_PRUNE_BUDGET_S) -> SettledResultPrune:
+        if type(batch) is not int or batch < 1 or not isinstance(budget_s, (int, float)) or isinstance(budget_s, bool) or not 0 <= budget_s < 60:
             raise AuthorityRefusal("invalid_params")
         stamp = rows.now() if now is None else float(now)
         state = self._state()
@@ -271,9 +273,14 @@ class AdmissionWritesMixin:
             expired = sorted((row for row in ordered if row["status"] == "terminal" and row["outcome"] != STEERING and row.get("settled_at") is not None
                               and row["settled_at"] < stamp - RETRY_HORIZON_S and rows._result_key(row["admission_id"]) in authority["meta"]),
                              key=lambda row: (row["settled_at"], row["seq"]))[:batch]
+            deadline = time.monotonic() + budget_s
+            pruned = 0
             for row in expired:
                 del authority["meta"][rows._result_key(row["admission_id"])]
-            return SettledResultPrune(stamped=len(unstamped), pruned=len(expired), more=batch in (len(unstamped), len(expired)))
+                pruned += 1
+                if time.monotonic() >= deadline:
+                    break
+            return SettledResultPrune(stamped=len(unstamped), pruned=pruned, more=batch in (len(unstamped), len(expired)) or pruned < len(expired))
 
     # Shared lookups
 

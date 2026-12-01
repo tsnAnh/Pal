@@ -112,3 +112,16 @@ def admission_result(store, admission_id, *, persistence=None):
         raise StoreUnavailable('no storage interface handle for the admission result')
     saved = store.admissions.settled_result(admission_id=admission_id)
     return None if saved is None else saved.result
+
+
+RESULTLESS_OUTCOMES = frozenset({'interrupted', 'cancelled'})
+
+
+def admission_result_or_expired(store, admission_id, outcome):
+    """``admission_result``, except a terminal row whose result the retry horizon pruned refuses ``result_expired``.
+    An interrupted or cancelled row may never have run to a result, so its absence is not expiry."""
+    saved = admission_result(store, admission_id)
+    if saved is None and outcome not in RESULTLESS_OUTCOMES and store.admissions.result_expired(admission_id=admission_id):
+        from persistence.core.errors import AuthorityRefusal
+        raise AuthorityRefusal('result_expired')
+    return saved

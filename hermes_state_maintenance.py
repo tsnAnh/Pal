@@ -12,7 +12,7 @@ from hermes_state_common import (
     escape_like as _escape_like, emit_session_deleted,
 )
 from hermes_startup_watchdog import report_startup_progress
-from persistence.authority.admissions import SETTLED_RESULT_PRUNE_BATCH, SettledResultPrune
+from persistence.authority.admissions import SETTLED_RESULT_PRUNE_BATCH, SETTLED_RESULT_PRUNE_BUDGET_S, SettledResultPrune
 
 # caplog tests pin the "hermes_state" logger name.
 logger = logging.getLogger("hermes_state")
@@ -481,9 +481,10 @@ class SessionMaintenanceMixin:
             self._record_db_file_identity()
         return optimized
 
-    def prune_settled_results(self, batch: int = SETTLED_RESULT_PRUNE_BATCH, now: Optional[float] = None) -> SettledResultPrune:
+    def prune_settled_results(self, batch: int = SETTLED_RESULT_PRUNE_BATCH, now: Optional[float] = None,
+                              budget_s: float = SETTLED_RESULT_PRUNE_BUDGET_S) -> SettledResultPrune:
         from hermes_state_settled_results import prune_settled_results
-        return prune_settled_results(self, batch=batch, now=now)
+        return prune_settled_results(self, batch=batch, now=now, budget_s=budget_s)
 
     def maybe_prune_settled_admissions(self, **options: Any) -> dict[str, Any]:
         from session_retention import settled_result_retention_pass

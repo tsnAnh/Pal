@@ -8,6 +8,7 @@ import pytest
 
 from persistence.authority.admissions import SETTLED_RESULT_PRUNE_BATCH
 from persistence.authority.vocabulary import RETRY_HORIZON_S
+from persistence.core.errors import AuthorityRefusal
 from persistence.sqlite.conversation._store.terminal import RESULT_PREFIX
 from session_retention import SETTLED_RESULT_PRUNE_KEY, run_settled_admission_retention, settled_result_retention_pass
 from tests.fixtures.storage_seed import seed_session
@@ -69,8 +70,12 @@ def _recording(store):
     return prune, steps
 
 
+UNBOUNDED_BUDGET_S = 30.0
+
+
 def _pass(store, now, *, sleeps=None, **options):
     sleeps = [] if sleeps is None else sleeps
+    options.setdefault("budget_s", UNBOUNDED_BUDGET_S)
     return run_settled_admission_retention(store, clock=lambda: now, sleep=sleeps.append, **options), sleeps
 
 
@@ -97,17 +102,18 @@ def test_the_backlog_is_stamped_on_the_first_pass_and_removed_a_horizon_later_in
 
 def test_no_write_transaction_touches_more_than_a_batch(backlog):
     store = backlog
-    run_settled_admission_retention(store, clock=lambda: T0, sleep=lambda _s: None)
+    run_settled_admission_retention(store, clock=lambda: T0, sleep=lambda _s: None, budget_s=UNBOUNDED_BUDGET_S)
     prune, steps = _recording(store)
     after = T0 + RETRY_HORIZON_S + 2 * DAY
-    settled_result_retention_pass(prune, get_meta=store.state_meta.get, set_meta=store.state_meta.set, clock=lambda: after, sleep=lambda _s: None)
+    settled_result_retention_pass(prune, get_meta=store.state_meta.get, set_meta=store.state_meta.set, clock=lambda: after, sleep=lambda _s: None,
+                                  budget_s=UNBOUNDED_BUDGET_S)
     assert steps and max(max(step.stamped, step.pruned) for step in steps) <= SETTLED_RESULT_PRUNE_BATCH
     assert sum(step.pruned for step in steps) == BACKLOG and _results(store) == 0
 
 
 def test_a_failure_inside_a_batch_rolls_that_batch_back_whole_and_the_next_pass_finishes(backlog):
     store = backlog
-    run_settled_admission_retention(store, clock=lambda: T0, sleep=lambda _s: None)
+    run_settled_admission_retention(store, clock=lambda: T0, sleep=lambda _s: None, budget_s=UNBOUNDED_BUDGET_S)
     after = T0 + RETRY_HORIZON_S + 2 * DAY
     holder = store.holder()
     real = holder._execute_write
@@ -167,3 +173,22 @@ def test_the_gateway_state_db_maintenance_chore_stamps_without_any_retention_set
     with sqlite3.connect(store_location(scope)) as conn:
         assert conn.execute("SELECT COUNT(*) FROM session_admissions WHERE settled_at IS NULL").fetchone()[0] == 0
         assert conn.execute("SELECT value FROM state_meta WHERE key=?", (SETTLED_RESULT_PRUNE_KEY,)).fetchone() is not None
+
+
+def test_a_batch_stops_at_its_time_budget_and_a_later_pass_still_converges(backlog):
+    store = backlog
+    run_settled_admission_retention(store, clock=lambda: T0, sleep=lambda _s: None, budget_s=UNBOUNDED_BUDGET_S)
+    after = T0 + RETRY_HORIZON_S + 2 * DAY
+    prune, steps = _recording(store)
+    cut = settled_result_retention_pass(prune, get_meta=store.state_meta.get, set_meta=store.state_meta.set, clock=lambda: after,
+                                        sleep=lambda _s: None, budget_s=0.0, max_batches=5)
+    assert [(step.pruned, step.more) for step in steps] == [(1, True)] * 5
+    assert (cut["complete"], _results(store)) == (False, BACKLOG - 5)
+    finished, _ = _pass(store, after + 1)
+    assert (finished["pruned"], finished["complete"], _results(store)) == (BACKLOG - 5, True, 0)
+
+
+@pytest.mark.parametrize("budget", [-1.0, 60.0, True, None, "0.05"])
+def test_a_budget_outside_zero_to_a_minute_is_invalid(backlog, budget):
+    with pytest.raises(AuthorityRefusal):
+        backlog.admissions.prune_settled_results(budget_s=budget)

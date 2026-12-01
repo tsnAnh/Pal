@@ -132,8 +132,8 @@ async def forward(connection, params):
     if ref.session_id not in connection.subscriptions:
         await connection.resume(ref, {})
     receipt = await authority.submit(actor, Submission(params['input_id'], ref, {'text': params['text']}, 'queue'))
-    from gateway.session_results import admission_result
-    saved = admission_result(store, receipt.admission_id)
+    from gateway.session_results import admission_result_or_expired
+    saved = admission_result_or_expired(store, receipt.admission_id, receipt.outcome)
     return dict(asdict(receipt), session_id=ref.session_id,
                 result=saved['result'] if saved is not None else None)
 

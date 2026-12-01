@@ -979,8 +979,8 @@ class AuthorityConnection:
             # The exact structured result the turn committed with settlement (`finish_result`):
             # a finite viewer reads its ledger (tokens, cost, model, exit reason) from here, the same
             # dict the in-process one-shot wrote from `run_conversation`.
-            from gateway.session_results import admission_result
-            saved = admission_result(authority_persistence(self.authority), receipt.admission_id)
+            from gateway.session_results import admission_result_or_expired
+            saved = admission_result_or_expired(authority_persistence(self.authority), receipt.admission_id, receipt.outcome)
             if saved is not None:
                 out['result'] = saved['result']
                 out['usage'] = saved.get('usage') or {}

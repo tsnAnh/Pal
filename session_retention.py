@@ -14,7 +14,7 @@ from pathlib import Path
 from typing import Any, Callable, Optional, Sequence
 
 from hermes_startup_watchdog import report_startup_progress
-from persistence.authority.admissions import SETTLED_RESULT_PRUNE_BATCH, SettledResultPrune
+from persistence.authority.admissions import SETTLED_RESULT_PRUNE_BATCH, SETTLED_RESULT_PRUNE_BUDGET_S, SettledResultPrune
 from persistence.core.admin import AdminUnsupported, StoreAdmin
 from persistence.housekeeping.maintenance import AUTO_PRUNE_STALE_OPEN_SOURCES, PruneCriteria
 
@@ -176,7 +176,8 @@ def _seconds_since(now: float, raw) -> Optional[float]:
 
 def settled_result_retention_pass(
     prune: Callable[..., SettledResultPrune], *, get_meta: Callable[[str], Optional[str]], set_meta: Callable[[str, str], Any],
-    min_interval_hours: int = 24, batch: int = SETTLED_RESULT_PRUNE_BATCH, pause_s: float = SETTLED_RESULT_PRUNE_PAUSE_S,
+    min_interval_hours: int = 24, batch: int = SETTLED_RESULT_PRUNE_BATCH, budget_s: float = SETTLED_RESULT_PRUNE_BUDGET_S,
+    pause_s: float = SETTLED_RESULT_PRUNE_PAUSE_S,
     max_batches: int = SETTLED_RESULT_PRUNE_MAX_BATCHES, clock: Callable[[], float] = time.time,
     sleep: Callable[[float], Any] = time.sleep,
 ) -> dict[str, Any]:
@@ -189,7 +190,7 @@ def settled_result_retention_pass(
             return result
         while result["batches"] < max_batches:
             report_startup_progress(900.0, phase="state_db_settled_results")
-            step = prune(batch=batch, now=now)
+            step = prune(batch=batch, now=now, budget_s=budget_s)
             result["batches"] += 1
             result["stamped"] += step.stamped
             result["pruned"] += step.pruned

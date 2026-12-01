@@ -21,6 +21,7 @@ if TYPE_CHECKING:
 __all__ = [
     "ANY_HEAD",
     "SETTLED_RESULT_PRUNE_BATCH",
+    "SETTLED_RESULT_PRUNE_BUDGET_S",
     "ActiveReplace",
     "AdmissionGate",
     "AdmissionId",
@@ -220,6 +221,8 @@ TranscriptRewrite = CarrierRewind | ActiveReplace
 
 SETTLED_RESULT_PRUNE_BATCH = 200
 
+SETTLED_RESULT_PRUNE_BUDGET_S = 0.05
+
 
 @dataclass(frozen=True, slots=True)
 class SettledResultPrune:
@@ -323,7 +326,8 @@ class AdmissionRepository(Protocol):
         """
         ...
 
-    def prune_settled_results(self, *, batch: int = SETTLED_RESULT_PRUNE_BATCH, now: float | None = None) -> SettledResultPrune:
+    def prune_settled_results(self, *, batch: int = SETTLED_RESULT_PRUNE_BATCH, now: float | None = None,
+                              budget_s: float = SETTLED_RESULT_PRUNE_BUDGET_S) -> SettledResultPrune:
         ...
 
     def compact_api_payloads(self, *, admission_ids: Sequence[str]) -> int:
