@@ -55,6 +55,10 @@ DISCONNECTED = ("Gateway disconnected; turn outcome is unknown. "
 NOT_SENT = "Gateway disconnected before the request was sent; nothing was sent."
 
 
+class GatewayNotSent(GatewayClientError):
+    pass
+
+
 class GatewayRPCError(GatewayClientError):
     """A received owner refusal, distinct from an ambiguous transport failure.
 
@@ -232,7 +236,7 @@ class GatewayClient:
             # A closing socket (a keepalive timeout fails it, then waits up to close_timeout for the
             # peer) is never written to, and a reader that ended (closed socket, bad frame, stalled
             # consumer) could not read the answer: refuse before writing, so the caller knows nothing left.
-            raise GatewayClientError(NOT_SENT)
+            raise GatewayNotSent(NOT_SENT)
         self.sequence += 1
         rid = self.sequence
         future = asyncio.get_running_loop().create_future()
