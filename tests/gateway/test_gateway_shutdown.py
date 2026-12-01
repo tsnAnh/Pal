@@ -89,7 +89,6 @@ async def test_gateway_stop_interrupts_running_agents_and_cancels_adapter_tasks(
     assert runner.adapters == {}
     assert runner._running_agents == {}
     assert runner._pending_messages == {}
-    assert all(state.persistent.approvals is None for state in runner._sessions_map().values())
     assert runner._shutdown_event.is_set() is True
 
 

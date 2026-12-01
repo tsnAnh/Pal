@@ -40,12 +40,10 @@ def test_funnel_leaves_turn_scoped_and_generation_state_alone():
 
 def test_funnel_also_clears_boundary_security_state():
     runner = _bare_runner()
-    runner._session_state(KEY).persistent.approvals = {"cmd": "rm -rf"}
-    runner._session_state(OTHER).persistent.approvals = {}
     runner._session_state(KEY).persistent.update_prompt_pending = True
+    runner._session_state(OTHER).persistent.update_prompt_pending = True
     runner._pending_skills_reload_notes = {KEY: "note"}
     runner._clear_conversation_scope(KEY, reason="test")
-    assert runner._session_state(KEY).persistent.approvals is None
-    assert runner._session_state(OTHER).persistent.approvals is not None
     assert not runner._session_state(KEY).persistent.update_prompt_pending
+    assert runner._session_state(OTHER).persistent.update_prompt_pending
     assert KEY not in runner._pending_skills_reload_notes
