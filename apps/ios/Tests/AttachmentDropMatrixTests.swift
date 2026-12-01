@@ -221,10 +221,11 @@ private final class MatrixDelivery {
 }
 
 @MainActor
-private func deliver(_ pasteboard: NSPasteboard, attaches: Bool) async throws -> String {
+private func deliver(_ pasteboard: NSPasteboard, source: MatrixSource) async throws -> String {
     let delivery = MatrixDelivery()
-    let taken = AttachmentIntake.receive(payloads: AttachmentDropView.payloads(from: pasteboard)) { delivery.batch = $0 }
-    #expect(taken == attaches, "receive returned \(taken)")
+    let payloads = AttachmentDropView.payloads(from: pasteboard, receivingPromises: false)
+    let taken = AttachmentIntake.receive(payloads: payloads) { delivery.batch = $0 }
+    #expect(taken == source.attaches, "receive returned \(taken)")
     guard taken else { return "not taken" }
     for _ in 0..<40 where delivery.batch == nil { try await Task.sleep(for: .milliseconds(100)) }
     guard let batch = delivery.batch else {
@@ -232,7 +233,11 @@ private func deliver(_ pasteboard: NSPasteboard, attaches: Bool) async throws ->
         return "NEVER DELIVERED"
     }
     defer { batch.temporaryDirectories.forEach { try? FileManager.default.removeItem(at: $0) } }
-    #expect(batch.failures.isEmpty && batch.files.count + batch.images.count >= 1, "batch \(batch.failures.map(\.label))")
+    if source.receivesOnlyDuringADrag {
+        #expect(batch.files.isEmpty && batch.images.isEmpty && batch.failures.count == 1, "a promise read outside a drag is reported unreadable")
+    } else {
+        #expect(batch.failures.isEmpty && batch.files.count + batch.images.count >= 1, "batch \(batch.failures.map(\.label))")
+    }
     return "files=\(batch.files.count) images=\(batch.images.count) failures=\(batch.failures.map(\.label))"
 }
 
@@ -286,7 +291,7 @@ struct AttachmentDropMatrixTests {
         var deliveryRows: [String] = []
         for source in fixtures.sources {
             source.write(fixtures.pasteboard)
-            let outcome = try await deliver(fixtures.pasteboard, attaches: source.attaches)
+            let outcome = try await deliver(fixtures.pasteboard, source: source)
             deliveryRows.append("\(source.name) | \(outcome)")
         }
         let header = "source | " + MatrixPaneState.allCases.map(\.rawValue).joined(separator: " | ")

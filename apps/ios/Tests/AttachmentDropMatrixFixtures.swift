@@ -32,6 +32,7 @@ final class MatrixPromiseDelegate: NSObject, @preconcurrency NSFilePromiseProvid
 struct MatrixSource {
     let name: String
     let attaches: Bool
+    var receivesOnlyDuringADrag = false
     let write: @MainActor (NSPasteboard) -> Void
 }
 
@@ -107,7 +108,7 @@ final class MatrixFixtures {
             MatrixSource(name: "TIFF data", attaches: true) { pasteboard in
                 self.single(pasteboard) { $0.setData(self.bitmap.tiffRepresentation ?? self.png, forType: .tiff) }
             },
-            MatrixSource(name: "screenshot thumbnail (promise)", attaches: true) { pasteboard in
+            MatrixSource(name: "screenshot thumbnail (promise)", attaches: true, receivesOnlyDuringADrag: true) { pasteboard in
                 self.promise(pasteboard, type: .png, name: "Screenshot.png", data: self.png)
             },
             MatrixSource(name: "Safari/Chrome image (url+html+image)", attaches: true) { pasteboard in
@@ -118,7 +119,7 @@ final class MatrixFixtures {
                     $0.setData(self.png, forType: .png)
                 }
             },
-            MatrixSource(name: "Photos (promise)", attaches: true) { pasteboard in
+            MatrixSource(name: "Photos (promise)", attaches: true, receivesOnlyDuringADrag: true) { pasteboard in
                 self.promise(pasteboard, type: .jpeg, name: "IMG_0001.jpeg", data: self.encoded(.jpeg))
             },
             MatrixSource(name: "PDF Finder file", attaches: true) { pasteboard in
