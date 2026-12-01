@@ -2,6 +2,10 @@ name: Release Pal for Mac
 
 on:
   push:
+    branches: [main]
+    paths:
+      - 'apps/ios/**'
+      - '.github/workflows/release-mac.yml'
     tags: ['mac-v*']
 
 permissions:
@@ -28,6 +32,7 @@ jobs:
 
       - name: Read the version from the tag
         id: version
+        if: github.ref_type == 'tag'
         run: |
           version="${GITHUB_REF_NAME#mac-v}"
           if [[ ! "$version" =~ ^[0-9]+(\.[0-9]+){0,2}$ ]]; then
@@ -98,6 +103,7 @@ jobs:
           } >> "$GITHUB_ENV"
 
       - name: Write release notes from the tag message
+        if: github.ref_type == 'tag'
         run: |
           git fetch --force --no-tags origin "refs/tags/$GITHUB_REF_NAME:refs/tags/$GITHUB_REF_NAME"
           if [[ "$(git for-each-ref "refs/tags/$GITHUB_REF_NAME" --format='%(objecttype)')" == tag ]]; then
@@ -110,12 +116,11 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           VERSION: ${{ steps.version.outputs.value }}
+          REF_TYPE: ${{ github.ref_type }}
           ASC_API_KEY_ID: ${{ secrets.ASC_API_KEY_ID }}
           ASC_API_ISSUER_ID: ${{ secrets.ASC_API_ISSUER_ID }}
         run: |
           args=(
-            --version "$VERSION"
-            --tag "$GITHUB_REF_NAME"
             --asc-key-file "$ASC_KEY_FILE"
             --asc-key-id "$ASC_API_KEY_ID"
             --asc-issuer-id "$ASC_API_ISSUER_ID"
@@ -123,6 +128,9 @@ jobs:
             --profile "$MAC_APP_PROFILE_FILE"
             --profile "$MAC_NSE_PROFILE_FILE"
           )
+          if [[ "$REF_TYPE" == tag ]]; then
+            args+=(--version "$VERSION" --tag "$GITHUB_REF_NAME")
+          fi
           if [[ -n "${NOTES_FILE:-}" ]]; then
             args+=(--notes "$NOTES_FILE")
           fi
