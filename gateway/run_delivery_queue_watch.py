@@ -31,26 +31,33 @@ class DeliveryQueueWatch:
     def __init__(self, homes: Callable[[], Iterable[Optional[Path]]], drain: Callable[[], None]) -> None:
         self._homes = homes
         self.drain = drain
-        self._served: list = list(homes())
+        self._files = self._queue_files(homes())
         self._seen = self._stamp()
 
     def refresh_homes(self) -> None:
         """Re-resolve the served profiles once per tick (a directory read under multiplex),
-        not on every poll; a profile that appears mid-interval is drained by the tick itself."""
-        self._served = list(self._homes())
+        not on every poll; a profile that appears mid-interval is drained by the tick itself. The queue
+        paths are resolved here too: a poll is then one stat per file, not a path canonicalization per home."""
+        self._files = self._queue_files(self._homes())
 
-    def _stamp(self) -> tuple:
+    @staticmethod
+    def _queue_files(homes: Iterable[Optional[Path]]) -> tuple[str, ...]:
         from cron.delivery_queue import queue_path
 
-        stamps = []
-        for home in self._served:
+        files = []
+        for home in homes:
             path = queue_path(home)
-            for candidate in (path, path.with_name(path.name + "-wal")):
-                try:
-                    info = os.stat(candidate)
-                except OSError:
-                    continue
-                stamps.append((str(candidate), info.st_mtime_ns, info.st_size))
+            files += [str(path), str(path.with_name(path.name + "-wal"))]
+        return tuple(files)
+
+    def _stamp(self) -> tuple:
+        stamps = []
+        for candidate in self._files:
+            try:
+                info = os.stat(candidate)
+            except OSError:
+                continue
+            stamps.append((candidate, info.st_mtime_ns, info.st_size))
         return tuple(stamps)
 
     def changed(self) -> bool:

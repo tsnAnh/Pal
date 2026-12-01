@@ -292,3 +292,26 @@ def test_the_watch_settles_after_the_drain_wrote_its_outcome(tmp_path, monkeypat
     # Hosts whose SQLite runs the queue in WAL mode write to the -wal file first.
     (tmp_path / "deliveries.db-wal").write_bytes(b"frame")
     assert watch.changed() is True
+
+
+def test_a_poll_between_ticks_resolves_no_paths_and_still_sees_a_new_queue(tmp_path, monkeypatch):
+    """The 1 s poll over every served profile is a stat per queue file: paths are resolved once
+    per tick, and a queue file created after that is still seen."""
+    from cron import delivery_queue
+    from gateway.run_delivery_queue_watch import DeliveryQueueWatch
+
+    homes = [tmp_path / name for name in ("default", "work", "play")]
+    for home in homes:
+        (home / "cron").mkdir(parents=True)
+    resolved = []
+    real_queue_path = delivery_queue.queue_path
+    monkeypatch.setattr(delivery_queue, "queue_path", lambda home=None: resolved.append(home) or real_queue_path(home))
+
+    watch = DeliveryQueueWatch(lambda: homes, lambda: None)
+    resolved.clear()
+    assert [watch.changed() for _ in range(5)] == [False] * 5
+    assert resolved == []
+
+    (homes[1] / "cron" / "deliveries.db").write_bytes(b"queued")
+    assert watch.changed() is True
+    assert watch.changed() is False
