@@ -1500,11 +1500,8 @@ def _openrouter_auto_detected(scoped_key_env: Callable[[str], str]) -> bool:
     if has_usable_secret(legacy_key) and looks_like_openrouter_key(legacy_key):
         return True
     try:
-        # Auto-detect an OpenRouter credential added via `hermes auth add openrouter` (manual pool entry, no
-        # env var). Without this, a key that only lives in the credential pool is invisible to
-        # auto-detection — the user sees `hermes auth list` showing the credential while requests go out
-        # with no Authorization header ("HTTP 401: Missing Authentication header"). The env-var check above
-        # only covers OPENROUTER_API_KEY and an sk-or- key in OPENAI_API_KEY. See issue #42130.
+        # A pool-only key (`hermes auth add openrouter`, no env var) would otherwise go out with no
+        # Authorization header ("HTTP 401: Missing Authentication header"). See issue #42130.
         from agent.credential_pool import load_pool as _load_pool
         return bool(_load_pool("openrouter").has_credentials())
     except Exception as e:
@@ -1583,9 +1580,11 @@ def _credential_profile(provider_id: str) -> Any:
 
 
 def _env_key_auto_detected(
-    scoped_key_env: Callable[[str], str], oauth_active: Optional[str]) -> Optional[str]:
-    """First registry api_key provider (registry order) with a usable env key, warning when it
-    preempts a logged-in OAuth provider so a stale key in ~/.hermes/.env never switches silently."""
+    scoped_key_env: Callable[[str], str], oauth_active: Optional[str],
+    serves_model: Callable[[str], bool] = lambda _pid: True) -> Optional[str]:
+    """First registry api_key provider (registry order) with a usable env key that can serve the
+    configured model, warning when it preempts a logged-in OAuth provider so a stale key in
+    ~/.hermes/.env never switches silently."""
     from providers import list_providers
 
     ambient = {p.name for p in list_providers() if p.ambient_credentials}  # never per-pid lookups: a miss walks the ladder
@@ -1593,12 +1592,9 @@ def _env_key_auto_detected(
         if pconfig.auth_type != "api_key" or pid in _NO_AUTO_DETECT_PROVIDERS or pid in ambient:
             continue
         for env_var in pconfig.api_key_env_vars:
-            if has_usable_secret(scoped_key_env(env_var)):
+            if has_usable_secret(scoped_key_env(env_var)) and serves_model(pid):
                 if oauth_active and oauth_active != pid:
                     logger.warning(
-                        # An exported API key now wins over a logged-in OAuth provider (the #29285 fix).
-                        # Surface that so a user who deliberately uses OAuth but has a stale key in
-                        # ~/.hermes/.env isn't silently switched without knowing why.
                         "Provider resolved to %r via %s, preempting your "
                         "logged-in OAuth provider %r. If you meant to use the "
                         "OAuth login, unset %s or set `model.provider` "
@@ -1613,22 +1609,23 @@ def resolve_provider(
     *,
     explicit_api_key: Optional[str] = None,
     explicit_base_url: Optional[str] = None,
-    skip_free_tier: bool = False) -> str:
+    skip_free_tier: bool = False,
+    model: Optional[str] = None) -> str:
     """Determine which inference provider to use.
 
-    "auto" priority (explicit intent beats a stale OAuth login): 1. CLI api_key/base_url ->
+    "auto" priority (explicit intent beats a stale OAuth login; #29285): 1. CLI api_key/base_url ->
     "openrouter"; 2. config.yaml ``model.provider``; 3. OPENROUTER_API_KEY (or an sk-or- key in
-    OPENAI_API_KEY) -> "openrouter"; 4. OpenRouter pool; 5. provider env keys; 6. auth.json ``active_provider``;
-    7. Nous free tier when a claimed guest exists on the desktop's local backend (never created here);
-    8. AWS Bedrock chain; 9. AuthError(no_provider_configured).
+    OPENAI_API_KEY) -> "openrouter"; 4. OpenRouter pool; 5. the ``model.base_url`` owner, then env keys;
+    6. auth.json ``active_provider``; 7. Nous free tier when a claimed guest exists on the desktop's local
+    backend (never created here); 8. AWS Bedrock chain; 9. AuthError(no_provider_configured).
+
+    Rungs 5-6 skip a single-vendor provider that cannot serve ``model`` (default: the configured one),
+    so ANTHROPIC_API_KEY never takes a ``gpt-*`` model; when only such providers hold credentials the
+    AuthError(model_provider_mismatch) names them.
 
     ``skip_free_tier`` hides rungs 6-for-a-free-tier-identity and 7: the boot bootstrap asks
     "what would carry inference if the free tier did not exist?" to decide whether a fresh identity
-    may become ``active_provider``.
-
-    1. 3. 4. 5. Provider-specific API keys (GLM, Kimi, MiniMax, ...) -> that provider 7. 8. Error (no
-    provider configured) See #29285.
-    """
+    may become ``active_provider``."""
     normalized = (requested or "auto").strip().lower()
     normalized = _plugin_aliases().get(normalized, normalized)
 
@@ -1653,18 +1650,19 @@ def resolve_provider(
         _refuse_env_adoption_if_config_corrupt()
         return "openrouter"
 
-    # Determined up front so the env-key tier can warn when an exported key preempts it; the actual
-    # OAuth fallback still happens after the env-key tier.
+    from hermes_cli.models_detect import ModelFamilyGate
+    serves_model = ModelFamilyGate.for_config(model, _model_cfg)
+    if url_pid := serves_model.base_url_provider(_model_cfg):
+        return url_pid
+
+    # Read before the env-key tier so it can warn when an exported key preempts the login.
     _oauth_active = _logged_in_oauth_active_provider(skip_free_tier=skip_free_tier)
-    env_pid = _env_key_auto_detected(_scoped_key_env, _oauth_active)
+    env_pid = _env_key_auto_detected(_scoped_key_env, _oauth_active, serves_model)
     if env_pid:
         return env_pid
 
-    # Logged-in OAuth provider is a LAST-RESORT fallback (it used to sit above the env/config
-    # checks, so a stale login silently overrode explicit intent).
-    # Logged-in OAuth provider (auth.json `active_provider`) — a LAST-RESORT fallback, chosen only when the
-    # user expressed no other preference above. Demoted here so explicit intent always wins. See #29285.
-    if _oauth_active:
+    # Logged-in OAuth provider (auth.json `active_provider`): a last resort, so explicit intent above wins (#29285).
+    if _oauth_active and serves_model(_oauth_active):
         if isinstance(_model_cfg, dict) and _model_cfg and not _model_cfg.get("provider"):
             logger.warning(
                 "Provider resolved to logged-in OAuth provider %r because "
@@ -1695,6 +1693,8 @@ def resolve_provider(
             return "bedrock"
     except ImportError:
         pass  # boto3 not installed
+    if serves_model.refused:
+        raise AuthError(serves_model.refusal_message(), code="model_provider_mismatch")
     from hermes_constants import display_hermes_home
     raise AuthError(
         "Hermes is not connected to any AI provider yet. Run `hermes model` to pick one, type `/login` in chat, "
