@@ -14,6 +14,7 @@ from agent.origin_note import _NOTE_PREFIX
 from agent.prompt_builder import STEER_MARKER_OPEN, STEER_MARKER_CLOSE
 from agent.steer_absorb import deliver_steer_row
 from run_agent import AIAgent
+from tests.fixtures.storage_seed import seed_messages, seed_session
 
 SESSION = "authored-text"
 IPHONE = {"kind": "ios", "label": "iPhone", "same_host": False}
@@ -32,13 +33,13 @@ async def _native(tmp_path, monkeypatch):
     monkeypatch.setenv('HERMES_HOME', str(tmp_path))
     monkeypatch.setattr(run, '_load_gateway_config', lambda: {'platform_toolsets': {'cli': []}})
     store = SessionStore(tmp_path / 'sessions', GatewayConfig())
-    runner = SimpleNamespace(session_store=store, _session_db=store._db, adapters={}, _draining=False,
+    runner = SimpleNamespace(session_store=store, _session_db=store.persistence, adapters={}, _draining=False,
                              _cached_agent_for=lambda route: None)
     runner._adapter_for_source = lambda source: runner.adapters.get(source.platform)
     authority = await initialize_session_authority(runner, profile_id=str(tmp_path), instance_id='owner')
     native = AuthorityConnection(authority, object(), {'provider': 'local', 'user_id': 'native',
         'profile_id': str(tmp_path), 'instance_id': 'owner'})
-    return store._db, native
+    return store.persistence, native
 
 
 def _agent(db):
@@ -49,7 +50,7 @@ def _agent(db):
           patch("model_tools.check_toolset_requirements", return_value={}),
           patch("agent.process_bootstrap.OpenAI")):
         agent = AIAgent(api_key="test-key-1234567890", base_url="https://openrouter.ai/api/v1", quiet_mode=True,
-                        skip_context_files=True, skip_memory=True, session_db=db, session_id=SESSION,
+                        skip_context_files=True, skip_memory=True, session_db=db, persistence=db, session_id=SESSION,
                         platform="tui")
     agent.client = MagicMock()
     agent.client.chat.completions.create.side_effect = lambda **_kw: response
@@ -73,7 +74,7 @@ def _wire_user_content(agent):
 @pytest.mark.asyncio
 async def test_photo_turn_with_origin_and_skill_notes_shows_only_what_the_user_sent(tmp_path, monkeypatch):
     db, native = await _native(tmp_path, monkeypatch)
-    db.create_session(SESSION, source='tui', model='fake-model')
+    seed_session(db, SESSION, 'tui', model='fake-model')
     image = tmp_path / "images" / "photo.png"
     image.parent.mkdir()
     image.write_bytes(PNG)
@@ -96,7 +97,7 @@ async def test_photo_turn_with_origin_and_skill_notes_shows_only_what_the_user_s
 @pytest.mark.asyncio
 async def test_mid_turn_steer_shows_the_users_words_not_the_envelope(tmp_path, monkeypatch):
     db, native = await _native(tmp_path, monkeypatch)
-    db.create_session(SESSION, source='tui', model='fake-model')
+    seed_session(db, SESSION, 'tui', model='fake-model')
     agent = _agent(db)
     agent._ensure_db_session()
     agent._steer_last_drain = ("also check the totals", [("adm-1", "also check the totals")])
@@ -113,7 +114,7 @@ async def test_mid_turn_steer_shows_the_users_words_not_the_envelope(tmp_path, m
 @pytest.mark.asyncio
 async def test_literal_marker_text_without_provenance_is_kept_verbatim(tmp_path, monkeypatch):
     db, native = await _native(tmp_path, monkeypatch)
-    db.create_session(SESSION, source='tui', model='fake-model')
+    seed_session(db, SESSION, 'tui', model='fake-model')
     quotes = [
         "[System: The user is reading on iPhone (Hermes iOS app). Tasks run on whichever of the user's devices is "
         "online and fits, whatever device the message came from.]",
@@ -121,8 +122,7 @@ async def test_literal_marker_text_without_provenance_is_kept_verbatim(tmp_path,
         SKILLS_NOTE,
         "System: the build is red",
     ]
-    for quote in quotes:
-        db.append_message(SESSION, 'user', quote)
+    seed_messages(db, SESSION, *({'role': 'user', 'content': quote} for quote in quotes))
     rows = [row for row in await _resume(native) if row['role'] == 'user']
     assert [_shown(row) for row in rows] == quotes
 
@@ -130,7 +130,7 @@ async def test_literal_marker_text_without_provenance_is_kept_verbatim(tmp_path,
 @pytest.mark.asyncio
 async def test_a_user_quoting_the_note_inside_a_photo_ask_keeps_the_quote(tmp_path, monkeypatch):
     db, native = await _native(tmp_path, monkeypatch)
-    db.create_session(SESSION, source='tui', model='fake-model')
+    seed_session(db, SESSION, 'tui', model='fake-model')
     image = tmp_path / "images" / "photo.png"
     image.parent.mkdir()
     image.write_bytes(PNG)

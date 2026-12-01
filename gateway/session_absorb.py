@@ -1,4 +1,5 @@
 import asyncio
+import contextvars
 import time
 from dataclasses import dataclass
 from functools import partial
@@ -93,7 +94,9 @@ def _awaiting_agent(authority, ref, generation) -> bool:
 async def absorb_owner_input(authority, ref, admission_id, payload) -> Optional[str]:
     started = time.monotonic()
     status, why = await _absorb_owner_input(authority, ref, admission_id, payload)
-    await asyncio.to_thread(send_stats.admitted, admission_id, status, why, (time.monotonic() - started) * 1000)
+    asyncio.get_running_loop().run_in_executor(
+        None, contextvars.copy_context().run, send_stats.admitted, admission_id, status, why,
+        (time.monotonic() - started) * 1000)
     return status
 
 

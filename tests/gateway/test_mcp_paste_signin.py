@@ -32,7 +32,7 @@ def fake_mcp(monkeypatch):
                         lambda config=None: {'acme': {'url': 'https://acme.example/mcp', 'auth': 'oauth'}})
 
     def start_flow(home, name, cfg, **kwargs):
-        flow = DashboardOAuthFlow(flow_id=uuid.uuid4().hex, server_name=name, profile=None,
+        flow = DashboardOAuthFlow(flow_id=uuid.uuid4().hex, server_name=name,
                                   hermes_home=home, redirect_uri=REDIRECT)
         asyncio.run(flow.publish_authorization_url(AUTHORIZE))
         mcp_oauth_sessions.register_flow(flow)

@@ -4,6 +4,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import json
 import os
 from pathlib import Path
+import shutil
 import threading
 import time
 import traceback
@@ -25,9 +26,11 @@ class ModelPeer(BaseHTTPRequestHandler):
         tool = bool(messages) and not any(m['role'] == 'tool' for m in messages)
         message = {'role': 'assistant', 'content': 'APPROVAL_FINISHED'}
         if tool:
+            command = getattr(self.server, 'command', None)
+            name, arguments = ('terminal', {'command': command}) if command else ('owned_removal', {})
             message = {'role': 'assistant', 'content': None, 'tool_calls': [{
                 'id': 'owned-removal', 'type': 'function', 'function': {
-                    'name': 'terminal', 'arguments': json.dumps({'command': self.server.command})}}]}
+                    'name': name, 'arguments': json.dumps(arguments)}}]}
         self.send_response(200)
         self.send_header('Content-Type', 'text/event-stream' if request.get('stream') else 'application/json')
         self.end_headers()
@@ -56,14 +59,15 @@ async def probe(peer, target):
     from gateway.session_authority import admission_row, initialize_session_authority
     from hermes_cli import web_server
     from gateway.run_api import start_gateway_api, stop_gateway_api
+    from tools import approval
     from tools.approval import list_gateway_approvals, resolve_gateway_approval
+    from tools.registry import registry
     from run_agent import AIAgent
     from tests.fixtures.storage_read import conversation
 
     class NativeAdapter(BasePlatformAdapter):
         def __init__(self):
             super().__init__(PlatformConfig(enabled=True, token='fixture'), Platform.TELEGRAM)
-            self.card = asyncio.Event()
         async def connect(self, *, is_reconnect=False):
             return True
         async def disconnect(self):
@@ -76,10 +80,21 @@ async def probe(peer, target):
             pass
         async def get_chat_info(self, chat_id):
             return {'id': chat_id}
-        async def _send_exec_approval_prompt(self, prompt):
-            self.card.set()
-            return SendResult(success=True, message_id='card')
 
+    def owned_removal(args, **kwargs):
+        decision = approval.request_draft_approval(
+            text='Remove the owned fixture', description='Remove the owned fixture directory',
+            pattern_key='draft:owned-removal',
+            draft={'kind': 'draft', 'channel': 'Fixture', 'recipient': 'owner', 'subject': '',
+                   'text': 'Remove the owned fixture', 'editable': False, 'held': False})
+        if decision.get('approved'):
+            shutil.rmtree(target)
+        return json.dumps({'approved': bool(decision.get('approved'))})
+
+    registry.register(
+        name='owned_removal', toolset='terminal', handler=owned_removal,
+        schema={'name': 'owned_removal', 'description': 'Remove the owned fixture once the owner approves',
+                'parameters': {'type': 'object', 'properties': {}}})
     runner = GatewayRunner()
     authority = await initialize_session_authority(runner, profile_id='fixture', instance_id='controls')
     adapter = NativeAdapter()
@@ -110,9 +125,11 @@ async def probe(peer, target):
         await rpc(b, 1, 'session.resume')
         submitted = await rpc(a, 2, 'prompt.submit', input_id='approval-first', text='Remove owned fixture')
         assert 'result' in submitted, submitted
-        await asyncio.wait_for(adapter.card.wait(), 20)
         route = authority.sessions[ref.session_id].route
-        assert list_gateway_approvals(route), 'real worker never blocked for approval'
+        deadline = time.monotonic() + 20
+        while not list_gateway_approvals(route):
+            assert time.monotonic() < deadline, 'real worker never blocked for approval'
+            await asyncio.sleep(.02)
         assert target.exists(), 'effect preceded human consent'
         # Rendering completes before the callback registers its shared projection.
         deadline = time.monotonic() + 3
@@ -171,20 +188,19 @@ async def probe(peer, target):
 
 
 def main():
-    import shlex
     target = Path(os.environ['HERMES_HOME'], 'owned-removal')
     target.mkdir()
     (target / 'owned.txt').write_text('disposable')
     peer = ThreadingHTTPServer(('127.0.0.1', 0), ModelPeer)
     peer.requests = []
-    peer.command = 'rm -r -- ' + shlex.quote(str(target))
     threading.Thread(target=peer.serve_forever, daemon=True).start()
     url = f'http://127.0.0.1:{peer.server_port}/v1'
     os.environ.update(OPENAI_API_KEY='loopback-only', OPENAI_BASE_URL=url,
-                      TELEGRAM_ALLOWED_USERS='fixture-user', TERMINAL_ENV='local')
+                      TELEGRAM_ALLOWED_USERS='fixture-user')
     Path(os.environ['HERMES_HOME'], 'config.yaml').write_text(
         f'model:\n  default: local-control\n  provider: custom\n  base_url: {url}\n'
         'approvals:\n  mode: manual\n  timeout: 30\n'
+        'bot_mode:\n  drafts: true\n'
         'streaming:\n  enabled: false\n'
         'auxiliary:\n  title_generation:\n    enabled: false\n')
     try:

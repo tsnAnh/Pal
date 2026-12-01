@@ -1,11 +1,16 @@
 from __future__ import annotations
 
+import importlib.machinery
+
 import pytest
 
 from tests.gateway.chat_discord.fake_discord import GUILD_ID
 from tests.gateway.chat_discord.live_discord import BOT_TOKEN, LiveDiscord
 from tests.gateway.chat_discord.live_gateway import BOT, Multiplexer
 from tests.waiting import wait_until
+
+if importlib.machinery.PathFinder.find_spec("discord") is None:
+    pytest.skip("discord.py not installed (messaging extra): the shared adapter cannot go online", allow_module_level=True)
 
 pytestmark = [pytest.mark.platforms("posix"), pytest.mark.spawns_gateway_lookalike]
 

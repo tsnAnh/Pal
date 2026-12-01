@@ -8,7 +8,7 @@ import sys
 import pytest
 
 
-@pytest.mark.parametrize('kind', ['approval', 'clarify'])
+@pytest.mark.parametrize('kind', ['terminal', 'clarify'])
 def test_fresh_local_session_owns_execution_across_viewers(tmp_path, kind):
     repo = Path(__file__).resolve().parents[2]
     home, state = tmp_path / 'home', tmp_path / 'state'
@@ -21,8 +21,7 @@ def test_fresh_local_session_owns_execution_across_viewers(tmp_path, kind):
         cwd=tmp_path, env=env, stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=100, check=False)
     assert result.returncode == 0, result.stdout + '\n' + result.stderr
     receipt = json.loads((state / 'receipt.json').read_text())
-    assert receipt['human_response'] and receipt['same_agent'] and receipt['detached_pending']
-    if kind == 'approval':
-        assert receipt['terminal_effect']
-    assert receipt['negative_controls'] and receipt['reconnected_identity']
+    assert receipt['same_agent'] and receipt['negative_controls'] and receipt['reconnected_identity']
+    assert receipt['terminal_effect'] is (kind == 'terminal')
+    assert receipt['human_response'] is receipt['detached_pending'] is (kind == 'clarify')
     print(json.dumps(receipt))

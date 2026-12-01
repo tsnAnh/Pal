@@ -288,7 +288,7 @@ def test_accepted_cron_commands_fire_once_and_refused_ones_fire_nothing(tmp_path
 def test_commands_that_still_run_during_a_turn_fire_except_the_escape_hatches(tmp_path):
     """Main's CLI fired ``pre_command`` for every command it ran during a turn. Kept: ``/footer`` and
     ``/busy`` (``busy_policy='dispatch'``) and a CLI-local command fire; only messaging's escape
-    hatches (``/stop``, ``/approve``, ``/deny``) stay outside plugin reach while the turn runs."""
+    hatch (``/stop``) stays outside plugin reach while the turn runs."""
     with _gateway(tmp_path) as (_proc, desc, home, work, _env, log, peer):
         wire = _Wire(home, desc)
         try:
@@ -299,8 +299,6 @@ def test_commands_that_still_run_during_a_turn_fire_except_the_escape_hatches(tm
             wire.call('slash.exec', session_id=sid, command='/busy queue')
             assert wire.call('command.observe', session_id=sid, name='history', arg='') == {'queued': True}
             assert wire.call('command.observe', session_id=sid, name='stop', arg='') == {'queued': False}
-            assert wire.call('command.observe', session_id=sid, name='approve', arg='') == {'queued': False}
-            wire.call('slash.exec', session_id=sid, command='/deny')
             # The barrier: one session's deliveries land in arrival order, so once this last one has,
             # every earlier one has too (and an escape hatch's, had it fired, would be in the log).
             assert wire.call('command.observe', session_id=sid, name='version', arg='') == {'queued': True}
@@ -467,7 +465,7 @@ def _authority(state):
 
 @pytest.mark.parametrize('state, command, expected', [
     ('idle', 'status', 1), ('running', 'status', 1), ('idle', 'stop', 1),
-    ('running', 'stop', 0), ('running', 'approve', 0), ('running', 'deny', 0)])
+    ('running', 'stop', 0), ('running', 'approve', 1), ('running', 'deny', 1)])
 def test_only_the_escape_hatches_skip_pre_command_during_a_turn(monkeypatch, state, command, expected):
     import asyncio
     from contextlib import nullcontext

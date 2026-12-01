@@ -232,8 +232,8 @@ async def test_a_served_profiles_reconnect_replays_the_owed_notice(multiplex_run
     runner._secondary_reconnect_attempt = AsyncMock(return_value=(coder, True))
 
     await runner._run_secondary_profile_reconnect("coder", Platform.TELEGRAM)
-    for _ in range(50):
-        await asyncio.sleep(0)
+    assert runner._background_tasks, "the reconnect schedules the owed-notice replay"
+    await asyncio.gather(*runner._background_tasks)
 
     assert runner._profile_adapters["coder"][Platform.TELEGRAM] is coder
     coder.send.assert_awaited_once()

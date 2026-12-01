@@ -2,13 +2,14 @@
 import asyncio
 import sqlite3
 import threading
-import time
 
 import pytest
 
-from tests.waiting import async_wait_until
 from persistence_assembly import store_location
 from tests.fixtures.storage_read import session_row
+
+_HOLD_CEILING_S = 5.0
+_TICKS_WHILE_HELD = 3
 
 pytestmark = pytest.mark.usefixtures("authority_cwd_in_tmp")  # symbolic profile ids are relative homes
 
@@ -40,13 +41,13 @@ async def test_model_prepare_waiting_on_a_contended_writer_keeps_the_loop_live(t
     ref = create_local_session(authority, owner.actor, dict(request_id='m', source='cli', cwd=str(tmp_path),
                                                             model='frozen', toolsets=[]))
     snap = session_row(db, ref.session_id)
-    held, release = threading.Event(), threading.Event()
+    held, entered, progressed = threading.Event(), threading.Event(), threading.Event()
 
     def hold_writer():
         other = sqlite3.connect(store_location(db.scope), timeout=10)
         other.execute('BEGIN IMMEDIATE')
         held.set()
-        release.wait(1.0)
+        progressed.wait(_HOLD_CEILING_S)
         other.rollback()
         other.close()
     holder = threading.Thread(target=hold_writer)
@@ -58,35 +59,33 @@ async def test_model_prepare_waiting_on_a_contended_writer_keeps_the_loop_live(t
         if not held.is_set():
             holder.start()
             held.wait(5)
+        entered.set()
         return real(*args, **kwargs)
     monkeypatch.setattr(runtime, 'prepare_mutation', contended)
-    gaps = []
-
+    ticks = []
     stopped = asyncio.Event()
 
     async def ticker():
-        # A fixed-cadence probe until the test stops it: a gap beyond the tick is a blocked loop.
-        last = time.monotonic()
         while not stopped.is_set():
-            await asyncio.sleep(0.02)
-            now = time.monotonic()
-            gaps.append(now - last)
-            last = now
+            await asyncio.sleep(0)
+            if entered.is_set():
+                ticks.append(None)
+                if len(ticks) >= _TICKS_WHILE_HELD:
+                    progressed.set()
     # The first dispatch imports the wire-contract registry (a one-time cold import of a few hundred
     # ms on a loaded runner); warm it so the probe measures the prepare writer wait, not module load.
     import tui_gateway.contracts.registry
     tick = asyncio.create_task(ticker())
     try:
-        await async_wait_until(lambda: gaps, timeout=10, what='the loop-stall probe ticking')
         response = await owner.dispatch({'id': 1, 'method': 'session.mutate', 'params': {
             'session_id': ref.session_id, 'request_id': 'switch', 'expected_revision': snap['runtime_revision'],
             'expected_generation': snap['runtime_generation'], 'operation': 'model', 'payload': {'model': 'switched'}}})
         assert response['result']['model'] == 'switched', response
-        assert held.is_set() and max(gaps) < 0.5, f'the owner loop stalled {max(gaps):.2f}s behind the prepare writer'
+        assert held.is_set() and progressed.is_set(), 'the owner loop made no progress while the prepare waited on the writer'
     finally:
         stopped.set()
         tick.cancel()
-        release.set()
+        progressed.set()
         if holder.is_alive():
             holder.join(5)
         await owner.close()

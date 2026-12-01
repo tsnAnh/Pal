@@ -6,14 +6,10 @@ from http.server import ThreadingHTTPServer
 from pathlib import Path
 
 from tests.gateway.fixtures.local_recovery_probe import child_env, daemon, websocket
-from tests.gateway.test_iphone_device_tools_e2e import IphoneModel, Phone, tool_messages, tools_of
+from tests.gateway.test_iphone_device_tools_e2e import IphoneModel, Phone, reaches_tool, tool_messages, tools_of
 
 ROOT = Path(__file__).resolve().parents[2]
 DEVICE_ID = 'bot-chat-iphone-' + uuid.uuid4().hex[:8]
-
-
-def tool_names(request):
-    return [tool['function']['name'] for tool in request.get('tools') or []]
 
 
 def test_desktop_chats_carry_the_iphone_tool_once_a_phone_is_registered(tmp_path):
@@ -76,8 +72,8 @@ def test_desktop_chats_carry_the_iphone_tool_once_a_phone_is_registered(tmp_path
     requests = [request for request in model.requests if request.get('tools') or request.get('messages')]
     plain_turn = requests[:seen['plain_requests']]
     chat_turns = requests[seen['plain_requests']:]
-    assert plain_turn and all('iphone' in tool_names(request) for request in plain_turn if request.get('tools'))
-    assert chat_turns and all('iphone' in tool_names(request) for request in chat_turns if request.get('tools'))
+    assert plain_turn and all(reaches_tool(request, 'iphone') for request in plain_turn if request.get('tools'))
+    assert chat_turns and all(reaches_tool(request, 'iphone') for request in chat_turns if request.get('tools'))
     assert len({tools_of(request) for request in chat_turns if request.get('tools')}) == 1, (
         'the tool list never changed across the phone disconnecting, connecting and disconnecting')
     assert seen['phone_asked'] == ['contacts.search']

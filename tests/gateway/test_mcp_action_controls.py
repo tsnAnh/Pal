@@ -13,6 +13,8 @@ from tests.gateway.test_ios_session_surface import _create
 from tests.gateway.test_session_create_tier_cwd import _owner
 from tools import approval, mcp_action_gate
 
+pytestmark = pytest.mark.usefixtures('authority_cwd_in_tmp')
+
 
 def _config():
     return {'model': {'default': 'm'}, 'mcp_servers': {

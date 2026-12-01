@@ -31,8 +31,13 @@ def receipt(tmp_path_factory):
     return json.loads((home / 'receipt.json').read_text())
 
 
+def _tool_name(row):
+    labels = row.get('labels') or []
+    return labels[0]['name'] if labels else row.get('name')
+
+
 def _shown(reply):
-    return [(m['role'], m.get('name') or m.get('text')) for m in reply['rows'] if m['row_kind'] == 'message']
+    return [(m['role'], _tool_name(m) or m.get('text')) for m in reply['rows'] if m['row_kind'] == 'message']
 
 
 def test_a_running_child_shows_its_rows_so_far(receipt):

@@ -310,10 +310,13 @@ async def _connection_card(authority, ws, reader, sid, marker, receipt):
                         **({'result': result} if result is not None else {}))
         assert bad['error']['code'] == 4002 and bad['error']['data']['reason'] == 'INVALID_ANSWER', bad
 
-    answered = await rpc(ws, 'connection.respond', owner=owner, op_id=operation.op_id,
-                         result={'targets': [{'name': 'linear', 'status': 'skipped'}]})
+    skipped = await rpc(ws, 'connection.respond', owner=owner, op_id=operation.op_id,
+                        result={'targets': [{'name': 'linear', 'status': 'skipped'}]})
+    assert skipped['error']['code'] == 4002 and skipped['error']['data']['reason'] == 'INVALID_ANSWER', skipped
+    assert not operation.settled and operation.target('linear').state.value == 'initiated'
+    answered = await rpc(ws, 'connection.respond', owner=owner, op_id=operation.op_id, result={'targets': [], 'settled_by': 'continue'})
     assert answered.get('result') == {'status': 'ok', 'settled': True}, answered
-    assert operation.settled and operation.target('linear').state.value == 'skipped'
+    assert operation.settled and operation.target('linear').state.value == 'not_connected'
     closed = await rpc(ws, 'connectors.connect', owner=owner, connectors=['linear'], reconnect=True)
     assert closed['error']['code'] == 4004 and closed['error']['data']['reason'] == 'UNKNOWN_OPERATION', closed
     assert (await rpc(ws, 'session.resume', session_id=sid))['result'].get('pending_connection') is None

@@ -61,8 +61,10 @@ def test_turn_runner_result_carries_the_committed_turn_receipt(tmp_path):
     agent, history, messages, row_ids = _tool_turn(db, 's')
     result = {'final_response': 'finished while away', 'messages': messages}
 
+    from gateway.session_legacy_db import authority_session_db
     from gateway.session_timeline import load_timeline
-    ids = {entry['text']: entry['id'] for entry in load_timeline('owned', db, 's', None).entries}
+    timeline_db = authority_session_db(SimpleNamespace(persistence=db))
+    ids = {entry['text']: entry['id'] for entry in load_timeline('owned', timeline_db, 's', None).entries}
     assert _persisted_turn(agent, history, result, 0) == {
         'row_ids': row_ids, 'complete': True, 'user_row_id': row_ids[0], 'final_assistant_row_id': row_ids[-1],
         'user_row_ids': [row_ids[0]], 'user_message_uid': ids['b'],

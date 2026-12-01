@@ -10,6 +10,7 @@ import pytest
 from tools import bot_handoff_ledger
 from tools.process_registry import process_registry
 from tui_gateway.hosted_room_service import HostedRoomService
+from tests.gateway.fixtures.storage_handles import close_storage_handles, storage_handle
 from tests.tui_gateway.test_hosted_room_service import _FakeRPC, _server
 
 MEMBERS = [
@@ -29,7 +30,7 @@ def _clean_ledger():
 @pytest.fixture
 def room_service(tmp_path: Path):
     server = _server()
-    service = HostedRoomService(server, db_path=tmp_path / "state.db")
+    service = HostedRoomService(server, store=storage_handle(tmp_path), placement="profile")
     service.rpc = _FakeRPC()
     service.local_profiles = lambda: ("default", "ops", "docs")
     service.create_room(room_id="room-1", name="Release room", members=MEMBERS)

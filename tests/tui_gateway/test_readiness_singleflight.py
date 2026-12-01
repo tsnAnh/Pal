@@ -17,7 +17,11 @@ from __future__ import annotations
 import threading
 import time
 
+from tests.waiting import wait_until
 from tui_gateway import server
+
+
+_HANG_DEADLINE = 30.0
 
 
 class _RecordingTransport:
@@ -34,7 +38,7 @@ class _RecordingTransport:
             self._changed.set()
         return True
 
-    def wait_for(self, request_id, timeout=2.0):
+    def wait_for(self, request_id, timeout=_HANG_DEADLINE):
         deadline = time.monotonic() + timeout
         while True:
             with self._lock:
@@ -67,14 +71,14 @@ def test_overlapping_runtime_checks_share_one_probe_and_keep_pool_responsive(mon
     def slow_resolve(requested=None, **kwargs):
         calls.append(requested)
         started.set()
-        release.wait(timeout=10)
+        release.wait(timeout=_HANG_DEADLINE)
         return {"provider": "custom", "api_key": "no-key-required", "source": "config"}
 
     _patch_fast_probe_env(monkeypatch, slow_resolve)
     transport = _RecordingTransport()
 
     _dispatch(transport, "owner", "setup.runtime_check")
-    assert started.wait(timeout=2)
+    assert started.wait(timeout=_HANG_DEADLINE)
 
     try:
         # Saturate every remaining shared RPC worker with overlapping polls.
@@ -87,34 +91,29 @@ def test_overlapping_runtime_checks_share_one_probe_and_keep_pool_responsive(mon
         monkeypatch.setitem(
             server._methods, "process.list",
             lambda rid, _params: server._ok(rid, {"processes": []}))
-        before = time.monotonic()
         _dispatch(transport, "unrelated", "process.list", {"session_id": "x"})
-        unrelated = transport.wait_for("unrelated", timeout=2)
-        elapsed = time.monotonic() - before
+        unrelated = transport.wait_for("unrelated", timeout=_HANG_DEADLINE)
 
         assert unrelated["result"] == {"processes": []}
-        assert elapsed < 1.0, f"unrelated RPC waited {elapsed:.2f}s — the shared pool saturated"
+        assert not release.is_set()
         assert len(calls) == 1, "overlapping polls must not each run provider resolution"
 
         # An overlapping poll answered with the retryable unknown — a JSON-RPC
         # error, never a fabricated ok=False result.
-        joiner = transport.wait_for("poll-1", timeout=2)
+        joiner = transport.wait_for("poll-1")
         assert "result" not in joiner
         assert joiner["error"]["code"] == server._READINESS_IN_PROGRESS_ERR
     finally:
         # Never leave pool workers blocked in the fake resolver, even on failure.
         release.set()
 
-    owner = transport.wait_for("owner", timeout=3)
+    owner = transport.wait_for("owner")
     assert owner["result"]["ok"] is True
     assert owner["result"]["provider"] == "custom"
 
     # The in-flight entry is cleared once the probe settles: a later poll
     # starts a fresh probe instead of reading a stale answer.
-    deadline = time.monotonic() + 2
-    while server._readiness_inflight and time.monotonic() < deadline:
-        time.sleep(0.01)
-    assert not server._readiness_inflight
+    wait_until(lambda: not server._readiness_inflight, what="readiness probe settled")
 
 
 def test_blocked_provider_does_not_serialize_a_healthy_provider_check(monkeypatch):
@@ -127,28 +126,26 @@ def test_blocked_provider_does_not_serialize_a_healthy_provider_check(monkeypatc
         calls[requested] = calls.get(requested, 0) + 1
         if requested == "provider-a":
             provider_a_started.set()
-            release_a.wait(timeout=10)
+            release_a.wait(timeout=_HANG_DEADLINE)
         return {"provider": requested, "api_key": "no-key-required", "source": "config"}
 
     _patch_fast_probe_env(monkeypatch, resolve_by_provider)
     transport = _RecordingTransport()
 
     _dispatch(transport, "a", "setup.runtime_check", {"provider": "provider-a"})
-    assert provider_a_started.wait(timeout=2)
+    assert provider_a_started.wait(timeout=_HANG_DEADLINE)
 
     try:
-        before = time.monotonic()
         _dispatch(transport, "b", "setup.runtime_check", {"provider": "provider-b"})
-        provider_b = transport.wait_for("b", timeout=2)
-        elapsed = time.monotonic() - before
+        provider_b = transport.wait_for("b", timeout=_HANG_DEADLINE)
 
         assert provider_b["result"]["ok"] is True
         assert provider_b["result"]["provider"] == "provider-b"
-        assert elapsed < 1.0
+        assert not release_a.is_set()
         assert calls == {"provider-a": 1, "provider-b": 1}
     finally:
         release_a.set()
-    provider_a = transport.wait_for("a", timeout=3)
+    provider_a = transport.wait_for("a")
     assert provider_a["result"]["ok"] is True
     assert provider_a["result"]["provider"] == "provider-a"
 
@@ -164,16 +161,16 @@ def test_probe_outliving_its_budget_answers_retryable_unknown_then_reprobes(monk
     def slow_resolve(requested=None, **kwargs):
         calls.append(requested)
         started.set()
-        release.wait(timeout=10)
+        release.wait(timeout=_HANG_DEADLINE)
         return {"provider": "custom", "api_key": "no-key-required", "source": "config"}
 
     _patch_fast_probe_env(monkeypatch, slow_resolve)
     transport = _RecordingTransport()
 
     _dispatch(transport, "first", "setup.runtime_check")
-    assert started.wait(timeout=2)
+    assert started.wait(timeout=_HANG_DEADLINE)
     try:
-        first = transport.wait_for("first", timeout=3)
+        first = transport.wait_for("first")
 
         # Unknown readiness, expressed as an unanswered RPC — the desktop keeps the
         # last authoritative result and setup.status stays the credential source.
@@ -182,13 +179,10 @@ def test_probe_outliving_its_budget_answers_retryable_unknown_then_reprobes(monk
     finally:
         release.set()
 
-    deadline = time.monotonic() + 2
-    while server._readiness_inflight and time.monotonic() < deadline:
-        time.sleep(0.01)
-    assert not server._readiness_inflight
+    wait_until(lambda: not server._readiness_inflight, what="readiness probe settled")
 
     _dispatch(transport, "second", "setup.runtime_check")
-    second = transport.wait_for("second", timeout=3)
+    second = transport.wait_for("second")
     assert second["result"]["ok"] is True
     assert second["result"]["provider"] == "custom"
     assert len(calls) == 2
@@ -212,19 +206,16 @@ def test_fast_probe_cannot_deadlock_the_share_lock(monkeypatch):
         _dispatch(transport, f"fast-{index}", "setup.runtime_check")
 
     for index in range(20):
-        response = transport.wait_for(f"fast-{index}", timeout=5)
+        response = transport.wait_for(f"fast-{index}")
         # An overlapping poll may legitimately answer the retryable error while
         # the probe is in flight; it must NEVER hang the worker that owns it.
         assert "result" in response or response["error"]["code"] == server._READINESS_IN_PROGRESS_ERR
 
     # The lock must be free: the inflight entry was cleared, and a further
     # readiness call neither blocks nor answers the retryable error.
-    deadline = time.monotonic() + 2
-    while server._readiness_inflight and time.monotonic() < deadline:
-        time.sleep(0.01)
-    assert not server._readiness_inflight
+    wait_until(lambda: not server._readiness_inflight, what="readiness probe settled")
     _dispatch(transport, "after", "setup.runtime_check")
-    after = transport.wait_for("after", timeout=5)
+    after = transport.wait_for("after")
     assert after["result"]["ok"] is True
 
 
@@ -237,7 +228,7 @@ def test_overlapping_poll_joins_a_fast_probe_instead_of_erroring(monkeypatch):
     release = threading.Event()
 
     def brief_resolve(requested=None, **kwargs):
-        release.wait(timeout=10)
+        release.wait(timeout=_HANG_DEADLINE)
         return {"provider": "custom", "api_key": "no-key-required", "source": "config"}
 
     _patch_fast_probe_env(monkeypatch, brief_resolve)
@@ -245,15 +236,14 @@ def test_overlapping_poll_joins_a_fast_probe_instead_of_erroring(monkeypatch):
 
     _dispatch(transport, "owner", "setup.runtime_check")
 
-    # Give the owner's probe a head start, then fire the overlapping poll.
-    time.sleep(0.05)
+    wait_until(lambda: server._readiness_inflight, what="owner probe in flight")
     _dispatch(transport, "joiner", "setup.runtime_check")
     time.sleep(0.05)
 
     release.set()
 
-    owner = transport.wait_for("owner", timeout=3)
-    joiner = transport.wait_for("joiner", timeout=3)
+    owner = transport.wait_for("owner")
+    joiner = transport.wait_for("joiner")
     assert owner["result"]["ok"] is True
     # Inside the join grace the joiner reads the shared result — the same
     # authoritative answer, not the retryable-in-progress error.

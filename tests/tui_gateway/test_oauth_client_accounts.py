@@ -27,13 +27,13 @@ def started(monkeypatch):
 
 
 def _config(root):
-    return yaml.safe_load((root / "profiles" / "work" / "config.yaml").read_text()).get("mcp_servers") or {}
+    return yaml.safe_load((root / "config.yaml").read_text()).get("mcp_servers") or {}
 
 
 def _write_accounts(root, *aliases):
     template = {"url": "https://mcp.figma.com/mcp", "transport": "http", "auth": "oauth", "enabled": True,
                 "accounts": {alias: {} for alias in aliases}}
-    (root / "profiles" / "work" / "config.yaml").write_text(yaml.safe_dump({"mcp_servers": {"figma": template}}))
+    (root / "config.yaml").write_text(yaml.safe_dump({"mcp_servers": {"figma": template}}))
 
 
 def test_the_first_connect_signs_in_to_the_default_account_with_no_secret_in_the_flow(root, public_url, started):
@@ -55,7 +55,7 @@ def test_a_second_account_signs_in_under_its_own_name_with_the_account_prompt(ro
 
     assert started[0]["name"] == "figma@work"
     assert started[0]["cfg"]["oauth"]["prompt"] == "select_account login"
-    assert OWNER_SECRET not in (root / "profiles" / "work" / "config.yaml").read_text()
+    assert OWNER_SECRET not in (root / "config.yaml").read_text()
     assert FIGMA_CLIENT_ID in str(_config(root)["figma"]["oauth"])
 
 
@@ -73,7 +73,7 @@ def test_removing_one_account_keeps_the_client_secret_and_the_last_removal_forge
     _save("figma", FIGMA_CLIENT_ID)
     _ok("connectors.oauth_client.connect", slug="figma")
     _write_accounts(root, "default", "work")
-    env_file = root / "profiles" / "work" / ".env"
+    env_file = root / ".env"
     assert "FIGMA_CLIENT_SECRET" in env_file.read_text()
 
     assert _ok("connectors.oauth_client.remove", slug="figma", account="work")["removed"] is True

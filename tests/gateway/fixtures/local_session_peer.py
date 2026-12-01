@@ -14,6 +14,9 @@ from authority_controls_peer import ModelPeer
 from tests.fixtures.storage_read import session_row
 
 
+FINISHED = {'terminal': 'APPROVAL_FINISHED', 'clarify': 'CLARIFY_FINISHED'}
+
+
 async def probe(peer, target, kind):
     import websockets
     from gateway.run import GatewayRunner
@@ -103,39 +106,45 @@ async def probe(peer, target, kind):
         assert resumed['result']['session_id'] == sid, resumed
         submitted = await rpc(a, 'prompt.submit', session_id=sid, input_id='first', text='Remove owned fixture')
         assert submitted.get('result', {}).get('status') == 'queued', submitted
-        deadline = time.monotonic() + 25
-        while True:
-            snapshot = await rpc(b, 'session.resume', session_id=sid)
-            if snapshot['result'].get('prompts'):
-                break
-            assert time.monotonic() < deadline, f'no prompt reached the shared attach: {snapshot}'
-            await asyncio.sleep(.03)
-        assert target.exists(), 'effect preceded consent'
         ref = SessionRef(authority.profile_id, sid)
-        agent = authority.agent(ref)
-        assert isinstance(agent, AIAgent)
-        prompt = snapshot['result']['prompts'][0]
-        assert prompt['kind'] == kind, prompt
-        await a.close()
-        await b.close()
-        assert target.exists()
-        c = await connect()
-        snapshot = await rpc(c, 'session.resume', session_id=sid)
-        assert snapshot['result']['prompts'][0]['prompt_id'] == prompt['prompt_id']
-        assert authority.agent(ref) is agent
-        response = {'choice': 'once'} if kind == 'approval' else {'answer': 'green'}
-        answer = await rpc(c, kind + '.respond', session_id=sid,
-                           prompt_id=prompt['prompt_id'], execution_generation=prompt['execution_generation'], **response)
-        assert answer.get('result', {}).get('status') == 'resolved', answer
-        await asyncio.wait_for(authority.sessions[sid].task, 25)
-        if kind == 'approval':
-            assert not target.exists(), 'real owned terminal effect missing'
+        if kind == 'terminal':
+            await asyncio.wait_for(authority.sessions[sid].task, 25)
+            assert not target.exists(), 'the owner turn did not run its terminal command'
+            assert not (await rpc(b, 'session.resume', session_id=sid))['result'].get('prompts'), 'a terminal command asked'
+            agent = authority.agent(ref)
+            assert isinstance(agent, AIAgent)
+            await a.close()
+            await b.close()
+            c = await connect()
         else:
+            deadline = time.monotonic() + 25
+            while True:
+                snapshot = await rpc(b, 'session.resume', session_id=sid)
+                if snapshot['result'].get('prompts'):
+                    break
+                assert time.monotonic() < deadline, f'no prompt reached the shared attach: {snapshot}'
+                await asyncio.sleep(.03)
+            assert target.exists(), 'effect preceded consent'
+            agent = authority.agent(ref)
+            assert isinstance(agent, AIAgent)
+            prompt = snapshot['result']['prompts'][0]
+            assert prompt['kind'] == kind, prompt
+            await a.close()
+            await b.close()
+            assert target.exists()
+            c = await connect()
+            snapshot = await rpc(c, 'session.resume', session_id=sid)
+            assert snapshot['result']['prompts'][0]['prompt_id'] == prompt['prompt_id']
+            assert authority.agent(ref) is agent
+            answer = await rpc(c, 'clarify.respond', session_id=sid, prompt_id=prompt['prompt_id'],
+                               execution_generation=prompt['execution_generation'], answer='green')
+            assert answer.get('result', {}).get('status') == 'resolved', answer
+            await asyncio.wait_for(authority.sessions[sid].task, 25)
             assert any('green' in json.dumps(m) for messages in peer.requests
                        for m in messages if m['role'] == 'tool'), peer.requests
         final = await rpc(c, 'session.resume', session_id=sid)
         assert final['result']['session_id'] == sid
-        assert any(m.get('content') == kind.upper() + '_FINISHED' for m in final['result']['messages']), final
+        assert any(m.get('content') == FINISHED[kind] for m in final['result']['messages']), final
         assert authority.agent(ref) is agent
         pong = await rpc(c, 'ping')
         assert pong.get('result', {}).get('pong') is True, pong
@@ -151,8 +160,8 @@ async def probe(peer, target, kind):
         else:
             raise AssertionError('unauthenticated socket accepted')
         Path(os.environ['HERMES_HOME'], 'receipt.json').write_text(json.dumps({
-            'terminal_effect': not target.exists(), 'human_response': True,
-            'same_agent': True, 'detached_pending': True,
+            'terminal_effect': not target.exists(), 'human_response': kind == 'clarify',
+            'same_agent': True, 'detached_pending': kind == 'clarify',
             'negative_controls': True, 'reconnected_identity': sid, 'model_requests': len(peer.requests)}))
     finally:
         if sid is not None:
@@ -171,9 +180,9 @@ def main():
     target = Path(os.environ['HERMES_HOME'], 'owned-removal')
     target.mkdir()
     (target / 'owned.txt').write_text('disposable')
-    kind = sys.argv[1] if len(sys.argv) > 1 else 'approval'
+    kind = sys.argv[1] if len(sys.argv) > 1 else 'terminal'
     from authority_clarify_peer import ModelPeer as ClarifyPeer
-    peer = ThreadingHTTPServer(('127.0.0.1', 0), ModelPeer if kind == 'approval' else ClarifyPeer)
+    peer = ThreadingHTTPServer(('127.0.0.1', 0), ModelPeer if kind == 'terminal' else ClarifyPeer)
     peer.requests = []
     peer.command = 'rm -r -- ' + shlex.quote(str(target))
     threading.Thread(target=peer.serve_forever, daemon=True).start()

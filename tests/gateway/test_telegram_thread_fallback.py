@@ -16,6 +16,7 @@ from unittest.mock import AsyncMock
 
 import pytest
 
+from gateway.audience.model import Audience
 from gateway.config import PlatformConfig, Platform
 from gateway.platforms.base import (
     SendResult,
@@ -307,6 +308,10 @@ async def test_gateway_runner_busy_ack_replies_to_triggering_message_for_telegra
     from gateway import run as gateway_run
 
     monkeypatch.setattr(gateway_run, "_hermes_home", tmp_path)
+    monkeypatch.setattr(
+        gateway_run, "_load_gateway_config",
+        lambda *_a, **_k: {"display": {"platforms": {"telegram": {"busy_ack_enabled": True}}}},
+    )
     GatewayRunner = gateway_run.GatewayRunner
 
     class BusyAdapter:
@@ -331,6 +336,7 @@ async def test_gateway_runner_busy_ack_replies_to_triggering_message_for_telegra
         chat_type="dm",
         thread_id="20197",
         user_id="user-1",
+        audience=Audience.OWNER,
     )
     event = MessageEvent(
         text="busy follow-up",

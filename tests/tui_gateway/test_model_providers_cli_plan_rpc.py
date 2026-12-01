@@ -60,7 +60,10 @@ def cli(monkeypatch, tmp_path):
 @pytest.fixture
 def no_cli(monkeypatch, tmp_path):
     (tmp_path / "empty").mkdir()
+    (tmp_path / "user-home").mkdir()
     monkeypatch.setenv("PATH", str(tmp_path / "empty"))
+    monkeypatch.setenv("HOME", str(tmp_path / "user-home"))
+    monkeypatch.setenv("USERPROFILE", str(tmp_path / "user-home"))
     monkeypatch.setattr("agent.anthropic_adapter.find_claude_code_cli", lambda command: None)
 
 

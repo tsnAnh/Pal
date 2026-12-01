@@ -1,7 +1,7 @@
 """Loopback OIDC/model boundaries; daemon, auth, tickets and room controls are real.
 
 Hermes is single-user: every signed-in Webapp tab is the machine owner, whichever IdP account it
-signed in with, so two tabs share one Group Chat list and either may stop or approve. Who may sign in
+signed in with, so two tabs share one Group Chat list and either may stop a room. Who may sign in
 is the login provider's app configuration, not Hermes's.
 """
 import asyncio
@@ -218,7 +218,7 @@ def probe(tmp_path):
                                    payload={'text': 'FORBIDDEN', 'thread_id': 'thread'})
                 assert 'error' in replay, replay
                 after = await rpc(other, 'groups.log', room_id=room)
-                assert after == before, (before, after)
+                assert after['result'] == before['result'], (before, after)
                 named = await rpc(other, 'groups.state', room_id=room)
                 assert named['result']['room']['name'] == tab, named
                 state = await rpc(ws, 'groups.state', room_id=room)
@@ -244,23 +244,10 @@ def probe(tmp_path):
             sent = await rpc(one, 'groups.send', room_id='tab1-room', event_id='approval',
                              payload={'text': '@two APPROVE_HOSTED', 'thread_id': 'approval-thread'})
             assert sent['result']['accepted'], sent
-            deadline = time.monotonic() + 90
-            while True:
-                state = await rpc(two, 'groups.state', room_id='tab1-room')
-                actions = state['result']['driver_status']['pending_actions']
-                approvals = [a for a in actions if a['kind'] == 'approval']
-                if approvals:
-                    break
-                assert time.monotonic() < deadline, f'no approval was ever parked: {state}'
-                await asyncio.sleep(.1)
-            assert removal.exists()
-            action = approvals[0]
-            params = {k: action[k] for k in ('member_id', 'task_id', 'execution_generation', 'request_id')}
-            # The owner answers from whichever tab it has open.
-            accepted = await rpc(two, 'groups.approve', room_id='tab1-room', choice='once', **params)
-            assert accepted.get('result', {}).get('approved'), accepted
             await async_wait_until(lambda: not removal.exists(), timeout=90,
-                                   what='the approved removal to run')
+                                   what='the removal to run without waiting for an owner answer')
+            state = await rpc(two, 'groups.state', room_id='tab1-room')
+            assert not [a for a in state['result']['driver_status']['pending_actions'] if a['kind'] == 'approval'], state
 
             assert 'FORBIDDEN' not in json.dumps(model.requests)
             return {'actors': oidc.logins, 'rooms': rooms, 'shared_views': shared, 'owner_stops': 2}

@@ -2,14 +2,15 @@ import json
 
 import pytest
 
+from tests.bot_desktop_lease import reset_lease
 from tools.bot_desktop import lease
 
 
 @pytest.fixture
 def fresh_lease():
-    lease._reset_for_tests()
+    reset_lease()
     yield lease
-    lease._reset_for_tests()
+    reset_lease()
 
 
 @pytest.fixture

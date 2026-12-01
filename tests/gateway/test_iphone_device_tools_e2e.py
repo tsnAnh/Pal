@@ -1,5 +1,6 @@
 import asyncio
 import json
+import re
 import threading
 import uuid
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -23,6 +24,18 @@ PHONE_ANSWERS = {
 }
 
 
+def direct_tool(body, name):
+    return any(tool['function']['name'] == name for tool in body.get('tools') or [])
+
+
+def reaches_tool(body, name):
+    if direct_tool(body, name):
+        return True
+    description = next((tool['function']['description'] for tool in body.get('tools') or []
+                        if tool['function']['name'] == 'tool_search'), '')
+    return re.search(rf'(?<![\w.]){re.escape(name)}(?=[,;:\s)]|$)', description) is not None
+
+
 class IphoneModel(BaseHTTPRequestHandler):
     def log_message(self, *args):
         pass
@@ -42,14 +55,15 @@ class IphoneModel(BaseHTTPRequestHandler):
         text = next((m.get('content') for m in reversed(messages) if m.get('role') == 'user'), '')
         text = text if isinstance(text, str) else ''.join(p.get('text', '') for p in text)
         marker = next((m for m in TOOL_CALLS if m in text), None)
-        names = [t['function']['name'] for t in body.get('tools') or []]
         if last.get('role') == 'tool':
             message['content'] = 'RESULT ' + str(last.get('content'))
-        elif marker and 'iphone' in names:
+        elif marker and reaches_tool(body, 'iphone'):
             call_id, arguments = TOOL_CALLS[marker]
+            name, arguments = ('iphone', arguments) if direct_tool(body, 'iphone') else (
+                'tool_call', {'calls': [{'name': 'iphone', 'arguments': arguments}]})
             message = {'role': 'assistant', 'content': None, 'tool_calls': [{
                 'id': call_id + '_' + uuid.uuid4().hex[:6], 'type': 'function',
-                'function': {'name': 'iphone', 'arguments': json.dumps(arguments)}}]}
+                'function': {'name': name, 'arguments': json.dumps(arguments)}}]}
             finish = 'tool_calls'
         elif marker:
             message['content'] = 'NO_IPHONE_TOOL'
@@ -83,7 +97,6 @@ class IphoneModel(BaseHTTPRequestHandler):
 class Phone:
     def __init__(self, ws, *, answers=True):
         self.ws, self.answers = ws, answers
-        self.approval_choices: list[str] = []
         self.approvals: list[dict] = []
         self.frames: list[dict] = []
         self.requests: list[dict] = []
@@ -105,7 +118,7 @@ class Phone:
                 asyncio.create_task(self.call(
                     'approval.respond', session_id=params['session_id'],
                     execution_generation=prompt['execution_generation'], prompt_id=prompt['prompt_id'],
-                    choice=self.approval_choices.pop(0) if self.approval_choices else 'deny'))
+                    choice='deny'))
             if params.get('type') == 'device.tool.request':
                 self.requests.append(params['payload'])
                 if self.answers:
@@ -181,11 +194,8 @@ def test_model_calls_the_iphone_through_a_real_daemon_and_a_websocket_phone(tmp_
 
             await phone.turn(session_id, 'CONTACTS_PLEASE')
             report['contacts_request'] = phone.requests[0]
-            phone.approval_choices = ['deny', 'once']
             await phone.turn(session_id, 'ADD_EVENT_PLEASE')
-            report['after_denied_requests'] = [r['action'] for r in phone.requests]
-            await phone.turn(session_id, 'ADD_EVENT_PLEASE')
-            report['after_approved_requests'] = [r['action'] for r in phone.requests]
+            report['write_requests'] = [r['action'] for r in phone.requests]
             report['event_request'] = phone.requests[1]
             report['approvals'] = phone.approvals
             await phone.close()
@@ -211,20 +221,17 @@ def test_model_calls_the_iphone_through_a_real_daemon_and_a_websocket_phone(tmp_
     requests = model.requests
     with_tools = [r for r in requests if r.get('tools')]
     contacts_result = next(m for r in requests for m in tool_messages(r) if 'contacts.search' in m)
-    denied = {m for r in requests for m in tool_messages(r) if 'approval_denied' in m}
     offline = {m for r in requests for m in tool_messages(r) if 'phone_offline' in m}
     report['contacts_result'] = json.loads(contacts_result)
 
-    assert 'iphone' in [t['function']['name'] for t in requests[0]['tools']]
+    assert reaches_tool(requests[0], 'iphone')
     assert len({tools_of(r) for r in with_tools}) == 1, 'the tool list never changed across connect, disconnect and reconnect'
     assert report['contacts_request']['action'] == 'contacts.search'
     assert report['contacts_request']['args'] == {'query': 'Sam', 'limit': 10}
     assert report['contacts_request']['needs_consent'] is False and report['contacts_request']['session_id']
     assert report['contacts_result']['untrusted_content'] is True
     assert report['contacts_result']['data']['contacts'][0]['name'] == 'Sam Rivera'
-    assert report['after_denied_requests'] == ['contacts.search'], 'a denied write is never dispatched'
-    assert len(denied) == 1
-    assert report['after_approved_requests'] == ['contacts.search', 'calendar.add_event']
+    assert report['write_requests'] == ['contacts.search', 'calendar.add_event']
     assert report['event_request']['needs_consent'] is True
-    assert len(report['approvals']) == 2 and all('Dentist' in json.dumps(a) for a in report['approvals'])
+    assert report['approvals'] == [], 'the phone, not a gateway prompt, asks the owner to consent to a write'
     assert report['offline_requests'] == 0 and len(offline) == 1

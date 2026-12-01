@@ -70,7 +70,7 @@ async def test_cron_session_without_a_scheduler_claim_here_is_still_awaited_and_
     runner = _gateway_runner(monkeypatch, tmp_path, authority)
     assert runner._awaitable_work_count() == 1
     unit = next(u for u in runner._describe_active_work() if u.get("session") == "sid")
-    assert unit["cron_job_id"] == "babysit" and unit["kind"] == "managed"
+    assert unit["cron_job_id"] == "babysit" and unit["kind"] == "session"
 
 
 @pytest.mark.asyncio

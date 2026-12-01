@@ -5,6 +5,7 @@ import pytest
 import pytest_asyncio
 
 from tests.fakes.fake_llm_provider import FakeLLMServer, Text, ToolCall
+from tests.gateway.test_iphone_device_tools_e2e import reaches_tool
 from tests.waiting import async_wait_until
 
 DEVICE_TOOLS = {'device', 'devices_list'}
@@ -128,8 +129,12 @@ async def bridge(tmp_path, monkeypatch):
     holder.llm.stop()
 
 
-def names(request):
-    return {tool['function']['name'] for tool in request.get('tools') or []}
+def reachable(request):
+    return {name for name in DEVICE_TOOLS if reaches_tool(request, name)}
+
+
+def list_devices():
+    return ToolCall('tool_call', {'calls': [{'name': 'devices_list', 'arguments': {}}]})
 
 
 async def chats(bridge, owner):
@@ -152,17 +157,17 @@ async def test_tools_survive_disconnect_and_reconnect(bridge):
     sessions = await chats(bridge, owner)
     for kind, sid in sessions.items():
         (request,) = await bridge.turn(owner, sid, [Text('ok')])
-        assert DEVICE_TOOLS <= names(request), (kind, sorted(names(request)))
+        assert DEVICE_TOOLS <= reachable(request), (kind, sorted(reachable(request)))
     await phone.close()
     for kind, sid in sessions.items():
-        requests = await bridge.turn(owner, sid, [ToolCall('devices_list', {}), Text('ok')])
-        assert DEVICE_TOOLS <= names(requests[0]), ('after close', kind, sorted(names(requests[0])))
+        requests = await bridge.turn(owner, sid, [list_devices(), Text('ok')])
+        assert DEVICE_TOOLS <= reachable(requests[0]), ('after close', kind, sorted(reachable(requests[0])))
         assert listed_status(requests) == 'offline', kind
     again = await bridge.dial()
     await again.hello()
     for kind, sid in sessions.items():
-        requests = await bridge.turn(owner, sid, [ToolCall('devices_list', {}), Text('ok')])
-        assert DEVICE_TOOLS <= names(requests[0]), ('after reconnect', kind, sorted(names(requests[0])))
+        requests = await bridge.turn(owner, sid, [list_devices(), Text('ok')])
+        assert DEVICE_TOOLS <= reachable(requests[0]), ('after reconnect', kind, sorted(reachable(requests[0])))
         assert listed_status(requests) == 'online', kind
 
 
@@ -175,7 +180,7 @@ async def test_tools_present_after_gateway_restart_and_first_hello(bridge):
     sessions = await chats(bridge, owner)
     for kind, sid in sessions.items():
         (request,) = await bridge.turn(owner, sid, [Text('ok')])
-        assert DEVICE_TOOLS <= names(request), ('persisted registration, no hello yet', kind, sorted(names(request)))
+        assert DEVICE_TOOLS <= reachable(request), ('persisted registration, no hello yet', kind, sorted(reachable(request)))
 
 
 @pytest.mark.asyncio
@@ -186,8 +191,8 @@ async def test_a_store_that_cannot_be_read_does_not_unlist_the_tools(bridge):
     await phone.hello()
     owner = await bridge.dial()
     (request,) = await bridge.turn(owner, (await chats(bridge, owner))['chat'], [Text('ok')])
-    assert DEVICE_TOOLS <= names(request)
+    assert DEVICE_TOOLS <= reachable(request)
     (get_hermes_home() / device_connectors.FILE_NAME).write_text('{')
     fresh = await owner.rpc('session.create', request_id='after-unreadable', source='gui')
     (request,) = await bridge.turn(owner, fresh['result']['session_id'], [Text('ok')])
-    assert DEVICE_TOOLS <= names(request), sorted(names(request))
+    assert DEVICE_TOOLS <= reachable(request), sorted(reachable(request))

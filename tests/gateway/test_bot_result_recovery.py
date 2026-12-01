@@ -210,7 +210,7 @@ def test_gateway_startup_skips_bot_recovery_when_the_mailbox_dir_is_unusable(tmp
     db = open_persistence(profile_scope(home=tmp_path))
     try:
         runner = SimpleNamespace(session_authority=SimpleNamespace(
-            db=db, persistence=db, waiters={}),
+            db=db, persistence=db, waiters={}, profile_id=str(tmp_path)),
                                  session_runtime_descriptor={})
 
         async def api(_runner):

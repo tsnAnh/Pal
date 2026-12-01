@@ -127,23 +127,23 @@ def _create_on_profile(home: Path, user: Path, profile: str, *argv, env=None):
 
 
 @pytest.mark.platforms("linux", "macos")
-def test_a_terminal_on_a_served_profile_creates_from_that_profile(tmp_path):
-    """The multiplexer serves ``work``; ``hermes -p work profile create`` reaches it, and the new
-    profile copies work's keys and model (``--clone``: its SOUL.md), never the launch profile's."""
+def test_a_terminal_on_a_served_profile_cannot_create_without_the_owners_turn_grant(tmp_path):
+    """The multiplexer serves ``work``; a terminal on it that holds no grant minted for a turn the owner typed
+    in the app (``HERMES_SESSION_CREATE_GRANT``) reaches the gateway and is refused, plain or ``--clone``, and
+    nothing is made. The granted create is ``test_owner_turn_bot_creation_gateway``."""
     from tests.gateway.test_multiplex_cold_profile_sidebar_mutation import multiplex_daemon
     with multiplex_daemon(tmp_path, profiles=("work",)) as (home, _descriptor, _env):
         user = tmp_path / "user"
         work = home / "profiles" / "work"
         (work / ".env").write_text("OPENROUTER_API_KEY=sk-or-work\n")
         (work / "SOUL.md").write_text("work's soul\n")
-        fresh = _create_on_profile(home, user, "work", "fresh")
-        assert fresh.returncode == 0, fresh.stdout + fresh.stderr
-        assert "sk-or-work" in (home / "profiles" / "fresh" / ".env").read_text()
-        assert "work-model" in (home / "profiles" / "fresh" / "config.yaml").read_text()
-        clone = _create_on_profile(home, user, "work", "copy", "--clone")
-        assert clone.returncode == 0, clone.stdout + clone.stderr
-        assert "Cloned config, .env, SOUL.md, and skills from work." in clone.stdout
-        assert (home / "profiles" / "copy" / "SOUL.md").read_text() == "work's soul\n"
+        for name, flags in (("fresh", ()), ("copy", ("--clone",))):
+            refused = _create_on_profile(home, user, "work", name, *flags)
+            out = refused.stdout + refused.stderr
+            assert refused.returncode == 1, out
+            assert "does not let this terminal's profile create profiles; nothing was created" in out, out
+            assert "sk-or-work" not in out
+            assert not (home / "profiles" / name).exists()
 
 
 @pytest.mark.platforms("linux", "macos")

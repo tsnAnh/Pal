@@ -78,17 +78,28 @@ def _commit_template(rid, params: dict, data: bytes):
         return None, _err(rid, 5071, _IMPORT_FAILED)
 
 
+def _mirror_owner_credentials(path, params: dict) -> dict:
+    from hermes_cli.profile_provision import mirror_launch_credentials
+    share_auth = is_truthy_value(params.get("share_auth", False))
+    mirrored = {"env": False, "auth": "shared" if share_auth else False, "model_inherited": False, "voice": False}
+    if is_truthy_value(params.get("mirror_credentials", True)):
+        mirror_launch_credentials(path, mirrored, share_auth=share_auth,
+                                  clone_channels=is_truthy_value(params.get("clone_channels", False)))
+    return mirrored
+
+
 def _finish_import(created: dict, params: dict, profiles_mod) -> dict:
+    from hermes_cli.profile_provision import inherit_launch_model
     path = Path(created["path"])
     if not is_truthy_value(params.get("no_alias", False)):
         _best_effort(lambda: profiles_mod.check_alias_collision(created["name"])
                      or profiles_mod.create_wrapper_script(created["name"]))
-    mirrored = _mirror_launch_credentials(path, params)
+    mirrored = _mirror_owner_credentials(path, params)
     pin = created.pop("model_pin") or {}
     model_set = bool(pin.get("provider") and pin.get("default")) and _best_effort(
         lambda: _pin_profile_model(path, pin["provider"], pin["default"]))
     if not model_set and is_truthy_value(params.get("mirror_credentials", True)):
-        mirrored["model_inherited"] = _try(lambda: _inherit_launch_model(path), False)
+        mirrored["model_inherited"] = _try(lambda: inherit_launch_model(path), False)
     return {"dry_run": False, "review": None, **created, "model_set": model_set, "mirrored": mirrored}
 
 

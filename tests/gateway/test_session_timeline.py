@@ -32,6 +32,15 @@ import pytest
 from tests.gateway.test_session_mutation_model_busy import _owner
 
 
+class _SeedThroughHandle:
+    def __init__(self, handle):
+        self._handle = handle
+
+    def append_message(self, session_id, role, content=None, **fields):
+        from tests.fixtures.storage_seed import seed_messages
+        seed_messages(self._handle, session_id, dict(role=role, content=content, **fields))
+
+
 def _call_ids(prefix, count):
     return [f'{prefix}{n}' for n in range(count)]
 
@@ -422,6 +431,7 @@ def test_profiles_with_the_same_session_id_never_share_a_projection(tmp_path):
 
 
 @pytest.mark.asyncio
+@pytest.mark.usefixtures('authority_cwd_in_tmp')
 async def test_rpc_pages_resume_carries_the_newest_page_and_capability_is_advertised(tmp_path, monkeypatch):
     from gateway.session_controls import AuthorityConnection
     from gateway.session_local_recovery import transcript_target
@@ -434,7 +444,7 @@ async def test_rpc_pages_resume_carries_the_newest_page_and_capability_is_advert
         return await connection.dispatch({'jsonrpc': '2.0', 'id': 1, 'method': method, 'params': params})
     try:
         target = transcript_target(authority, ref)
-        expected = _rich(db, target)
+        expected = _rich(_SeedThroughHandle(db), target)
         described = await call(owner, 'runtime.describe')
         assert 'session-timeline-v1' in described['result']['capabilities']
         assert 'session-history-page-v1' not in described['result']['capabilities']

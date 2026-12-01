@@ -26,6 +26,7 @@ FAMILIES = {
     'notifications': ('notify.post', {'title': 'Hi', 'body': 'There'}, {'identifier': 'n1'}),
     'clipboard': ('clipboard.read', {}, {'types': ['text'], 'text': 'copied'}),
     'apps': ('apps.list', {}, {'apps': []}),
+    'messages': ('messages.recent', {}, {'conversations': []}),
 }
 
 
@@ -169,7 +170,7 @@ def test_a_scheduled_run_is_never_offered_the_device_tools_even_when_its_profile
 
 def test_every_connector_of_the_catalog_has_a_family_under_test():
     from gateway.device_actions import CONNECTOR_CATALOG
-    assert {info.connector.value for info in CONNECTOR_CATALOG if not info.opt_in} == set(FAMILIES)
+    assert {info.connector.value for info in CONNECTOR_CATALOG} == set(FAMILIES)
 
 
 @pytest.mark.asyncio

@@ -124,4 +124,4 @@ def test_a_ledger_write_from_another_process_moves_the_change_signal(tmp_path):
     subprocess.run([sys.executable, "-c", script, str(tmp_path)], check=True, cwd=REPO)
     from tests.waiting import wait_until
     wait_until(lambda: _bot_thread_revision(tmp_path / "state.db") == 1, timeout=5, what="the watcher to see the write")
-    assert before == 0
+    assert before is None

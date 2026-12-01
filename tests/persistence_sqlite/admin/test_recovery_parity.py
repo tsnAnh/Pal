@@ -19,6 +19,7 @@ from tests.hermes_cli.test_session_recovery import (
 from tests.hermes_cli.test_session_recovery_lost_and_found import _make_schema_unreadable_source
 
 _FREE_SPACE = ("work_dir_free_bytes", "output_dir_free_bytes")
+_MINTED_STORE_IDENTITY = {"db_file_generation", "store_created_at_utc", "store_instance_id"}
 
 
 def _normalized(report, output: Path):
@@ -32,12 +33,14 @@ def _normalized(report, output: Path):
     return report
 
 
-def _database(path: Path) -> dict:
+def _database(path: Path, *, minted_store_identity: bool = False) -> dict:
     """Schema and every row of every table, in a stable order."""
     with closing(sqlite3.connect(f"file:{path}?mode=ro", uri=True)) as conn:
         schema = sorted(conn.execute("SELECT type, name, tbl_name, sql FROM sqlite_master").fetchall(), key=repr)
         tables = [row[1] for row in schema if row[0] == "table" and not row[1].startswith("sqlite_")]
         rows = {table: sorted(conn.execute(f'SELECT * FROM "{table}"').fetchall(), key=repr) for table in tables}
+        if minted_store_identity:
+            rows["state_meta"] = [row for row in rows["state_meta"] if row[0] not in _MINTED_STORE_IDENTITY]
         return {"schema": schema, "rows": rows}
 
 
@@ -45,7 +48,7 @@ def _source_state(source: Path) -> tuple:
     return tuple((p.name, _sha256(p), p.stat().st_mtime_ns) for p in sorted(source.parent.glob(source.name + "*")))
 
 
-def _assert_same_recovery(tmp_path: Path, source: Path, **kwargs) -> dict:
+def _assert_same_recovery(tmp_path: Path, source: Path, *, minted_store_identity: bool = False, **kwargs) -> dict:
     """Recover ``source`` through both paths; return the admin report after asserting it matches."""
     before = _source_state(source)
     legacy_out, admin_out = tmp_path / "out" / "legacy.db", tmp_path / "out" / "admin.db"
@@ -53,7 +56,8 @@ def _assert_same_recovery(tmp_path: Path, source: Path, **kwargs) -> dict:
     legacy = recover_session_database(source, legacy_out, **kwargs)
     admin = SQLiteStoreAdmin.recover_transcripts(source, admin_out, **kwargs)
     assert _normalized(admin, admin_out) == _normalized(legacy, legacy_out)
-    assert _database(admin_out) == _database(legacy_out)
+    assert _database(admin_out, minted_store_identity=minted_store_identity) == _database(
+        legacy_out, minted_store_identity=minted_store_identity)
     assert _source_state(source) == before
     return admin
 
@@ -136,7 +140,7 @@ def test_schema_unreadable_source_without_a_salvage_shell_refuses_the_same(tmp_p
 def test_lost_and_found_salvage_matches(tmp_path):
     source = tmp_path / "state.db"
     _make_schema_unreadable_source(source)
-    report = _assert_same_recovery(tmp_path, source, allow_partial=True)
+    report = _assert_same_recovery(tmp_path, source, allow_partial=True, minted_store_identity=True)
     assert report["mode"] == "lost_and_found_salvage"
 
 

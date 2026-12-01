@@ -4,7 +4,6 @@ import subprocess
 
 import pytest
 
-from hermes_state import SessionDB
 from tests.tools.test_bot_mode_dm import _capture_spawn, _FakeAgent, _managed_home, _runner_parts
 from tools import bot_mode_dm, bot_mode_probe, bot_relay
 from tools import bot_thread_identity as identity
@@ -112,19 +111,22 @@ def test_peer_dm_unreachable_writes_a_failed_result(tmp_path, monkeypatch):
     assert json.loads(result_file.read_text(encoding="utf-8"))["status"] == "failed"
 
 
-def test_api_server_direct_peer_turn_records_the_inbound_exchange_without_a_chat_link(tmp_path):
+@pytest.mark.asyncio
+async def test_api_server_direct_peer_turn_records_the_inbound_exchange_without_a_chat_link(tmp_path):
     from gateway.platforms.api_server_peer_threads import open_direct_peer_exchange
-    db = SessionDB(db_path=tmp_path / "state.db")
+    from persistence_assembly import open_persistence, profile_scope
+    from tests.fixtures.storage_seed import seed_session
+    store = open_persistence(profile_scope(home=tmp_path), eager=True)
     try:
-        db.create_session("chat-1", source="api_server")
-        db.set_session_title("chat-1", "Bot Chat")
+        seed_session(store, "chat-1", "api_server", title="Bot Chat")
         author = {"id": "bot:laptop/default", "name": "hermes", "is_bot": True}
-        assert open_direct_peer_exchange(db, "chat-1", "plain human text", None) is None
-        exchange = open_direct_peer_exchange(db, "chat-1", "Message from 🤖 Maia (@hermes): status?", author)
+        assert await open_direct_peer_exchange(store, "chat-1", "plain human text", None) is None
+        exchange = await open_direct_peer_exchange(
+            store, "chat-1", "Message from 🤖 Maia (@hermes): status?", author)
         exchange.settle({"final_response": "green", "messages": []})
         counterpart = identity.inbound(author, None, [])
         assert _messages(tmp_path, counterpart.thread_id) == [("message", "status?", "answered"),
                                                               ("reply", "green", "answered")]
         assert ledger.anchored_exchanges(tmp_path, ["chat-1"]) == []
     finally:
-        db.close()
+        store.close()

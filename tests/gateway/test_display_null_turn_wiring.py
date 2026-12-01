@@ -56,6 +56,7 @@ def _wire(user_config, platform="telegram", **runner_attrs):
         _make_bg_review_callbacks=lambda: (lambda message: None, lambda: None),
         _merge_turn_request_overrides=TurnRunner._merge_turn_request_overrides,
         _clarify_callback_sync=lambda *a, **k: None,
+        _queue_clarify=lambda questions: None,
         _notice_callback_sync=lambda *a, **k: None,
         _attach_session_title_callback=lambda agent, ctx: None,
     )

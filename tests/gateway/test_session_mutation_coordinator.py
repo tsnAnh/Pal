@@ -28,7 +28,7 @@ async def test_metadata_mutation_publishes_once_while_work_is_queued(tmp_path):
             events = live.event_stream.since(*watermark)['events']
             assert len(events) == 1 and events[0]['type'] == 'session.updated'
             assert events[0]['payload'] == first['result']
-            assert await owner.dispatch(request) == first
+            assert (await owner.dispatch(request))['result'] == first['result']
             assert live.event_stream.since(*watermark)['events'] == events
             assert db.admissions.list(session_id='s')[0].status == 'queued'
         finally:

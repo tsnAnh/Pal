@@ -9,6 +9,7 @@ import pytest
 
 from gateway import hosted_room_discussion as discussion
 from tui_gateway.hosted_room_service import HostedRoomService
+from tests.gateway.fixtures.storage_handles import close_storage_handles, storage_handle
 from tests.tui_gateway.test_hosted_room_service import _FakeRPC, _server
 
 MEMBERS = [
@@ -30,7 +31,7 @@ class _PromptRPC(_FakeRPC):
 
 @pytest.fixture
 def service(tmp_path: Path):
-    svc = HostedRoomService(_server(), db_path=tmp_path / "state.db")
+    svc = HostedRoomService(_server(), store=storage_handle(tmp_path), placement="profile")
     svc.rpc = _PromptRPC()
     svc.runtime.rpc = svc.rpc
     svc.local_profiles = lambda: ("default", "ops", "docs")

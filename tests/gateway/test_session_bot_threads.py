@@ -8,6 +8,7 @@ import pytest
 import pytest_asyncio
 
 from tools import bot_mode_probe
+from tools.bot_dm_wire import BOT_REPLY_RULE_SUFFIX
 
 def _profile(root: Path, name: str, display_name: str) -> Path:
     home = root / "profiles" / name
@@ -23,7 +24,9 @@ def _profile(root: Path, name: str, display_name: str) -> Path:
 
 class _Agent:
     def __init__(self, home: Path, session_id: str):
-        self._session_db = SimpleNamespace(db_path=str(home / "state.db"), get_session_title=lambda _sid: "Bot Chat")
+        self._session_db = SimpleNamespace(db_path=str(home / "state.db"))
+        self.persistence = SimpleNamespace(scope=SimpleNamespace(profile_dir=home),
+                                           sessions=SimpleNamespace(get_title=lambda _sid: "Bot Chat"))
         self.session_id = session_id
         self._session_title_hint = None
         self._bot_mode_protocol = True
@@ -144,7 +147,7 @@ async def test_both_directions_read_whole_from_each_side_with_links_that_survive
     alpha, beta = pair.alpha, pair.beta
     beta.replies.append("Revenue is up 4%.")
     ack, delivered, completion = await _send(alpha, beta, "How did Q3 go?", monkeypatch, process_id="proc_a1")
-    assert delivered["message"] == "Message from 🤖 Alpha (@alpha): How did Q3 go?"
+    assert delivered["message"] == "Message from 🤖 Alpha (@alpha): How did Q3 go?" + BOT_REPLY_RULE_SUFFIX
     assert set(ack) == {"status", "delivery_id", "to", "detail", "process_id", "reply_delivery", "target_state"}
     assert json.loads(completion) == {"reply": "Revenue is up 4%.", "status": "settled", "delivery_id": ack["delivery_id"],
                                         "outcome": "@beta answered."}

@@ -18,6 +18,7 @@ import json
 import pytest
 
 from agent import estop
+from gateway.audience.model import Audience
 
 
 @pytest.fixture
@@ -151,10 +152,12 @@ class _FakeSource:
     user_name = "user"
     chat_type = "dm"
     profile = None
+    audience = Audience.OWNER
 
 
 class _FakeEvent:
     internal = False
+    desk_ask_id = None
     text = "hello"
 
     def __init__(self):
@@ -172,7 +175,7 @@ async def test_gateway_new_turn_gets_paused_reply(hermes_home):
     from gateway.run import GatewayRunner
 
     runner = object.__new__(GatewayRunner)
-    runner._is_user_authorized = lambda source: True  # bare-instance stub
+    runner._is_user_authorized_for_source = lambda source: True  # bare-instance stub
     estop.engage(reason="maintenance")
     reply = await runner._handle_message(_FakeEvent())
     assert reply is not None
