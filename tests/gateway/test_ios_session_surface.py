@@ -18,6 +18,7 @@ async def _create(owner, authority, request_id, cwd, **extra):
 
 
 @pytest.mark.asyncio
+@pytest.mark.usefixtures('authority_cwd_in_tmp')
 async def test_ios_source_creates_an_ios_platform_session_without_desktop_surface_toolsets(tmp_path, monkeypatch):
     from toolsets import CLIENT_SURFACE_TOOLSETS
     store, _runner, authority, owner = _owner(tmp_path / 'home', monkeypatch, {'model': {'default': 'm'}})

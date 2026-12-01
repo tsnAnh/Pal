@@ -5,6 +5,7 @@ from tests.gateway.test_session_create_tier_cwd import _owner
 
 
 @pytest.mark.asyncio
+@pytest.mark.usefixtures('authority_cwd_in_tmp')
 async def test_only_iphone_app_sessions_carry_the_iphone_toolset(tmp_path, monkeypatch):
     store, _runner, authority, owner = _owner(tmp_path / 'home', monkeypatch, {'model': {'default': 'm'}})
     try:
