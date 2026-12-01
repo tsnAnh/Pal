@@ -9,6 +9,7 @@ import pytest
 from gateway.config import GatewayConfig, Platform
 from gateway.run import GatewayRunner, _profile_runtime_scope
 from gateway.session import SessionStore, SessionSource
+from gateway.store_idle_gate import StoreIdleGate
 from hermes_cli import goals
 from hermes_cli.heartbeat import HeartbeatManager, HeartbeatState
 from persistence_assembly import open_persistence, profile_scope
@@ -139,7 +140,8 @@ async def test_restore_skips_session_sweep_when_no_heartbeats_exist(tmp_path, mo
         dbs[str(home)].state_meta.set('heartbeat:root', HeartbeatState(
             prompt='p', interval_seconds=60, status='cleared').to_json())
 
-        # Fail OPEN: a store the probe cannot open must not suppress the sweep.
+        # Fail OPEN: a store the probe cannot open, and that was never proven idle, must not suppress the sweep.
+        monkeypatch.setattr('gateway.run_idle_gates._heartbeat_gate', StoreIdleGate())
         monkeypatch.setattr('gateway.run_idle_gates._profile_session_db_probe', lambda _home: None)
         await restore_heartbeat_watches(runner)
         assert sweeps == [1, 1, 1]

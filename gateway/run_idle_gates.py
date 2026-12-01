@@ -4,13 +4,17 @@ Entering ``_profile_runtime_scope`` costs a config.yaml load, a ``.env`` parse, 
 terminal-policy build; on a multiplex gateway the pollers paid that per profile per tick with nothing
 to do. Each gate answers "does this profile's store hold work?" from the goals-cached store handle with
 ONLY the HERMES_HOME contextvar installed. Every gate fails OPEN: an unavailable store, a failing
-read or a corrupt row is "cannot prove emptiness", never "idle".
+read or a corrupt row is "cannot prove emptiness", never "idle". An idle answer is kept while the
+store's files are unchanged (``StoreIdleGate``), so a poller that asks every 2 s costs a stat per
+profile, not a database read.
 """
 from __future__ import annotations
 
 import logging
 from pathlib import Path
 from typing import Any, Callable, Optional
+
+from gateway.store_idle_gate import StoreIdleGate
 
 logger = logging.getLogger("gateway.run")
 
@@ -41,17 +45,23 @@ def _gate(profile_home: Path, store_has_work: Callable[[Any], bool]) -> bool:
         return True
 
 
+_heartbeat_gate = StoreIdleGate()
+_loop_gate = StoreIdleGate()
+_handoff_gate = StoreIdleGate()
+
+
 def profile_has_active_heartbeat(profile_home: Path) -> bool:
     from hermes_cli.heartbeat import store_has_active_heartbeat
 
-    return _gate(profile_home, store_has_active_heartbeat)
+    return _heartbeat_gate.has_work(Path(profile_home), lambda home: _gate(home, store_has_active_heartbeat))
 
 
 def profile_has_active_loop(profile_home: Path) -> bool:
     from hermes_cli.loops import store_has_active_loop
 
-    return _gate(profile_home, store_has_active_loop)
+    return _loop_gate.has_work(Path(profile_home), lambda home: _gate(home, store_has_active_loop))
 
 
 def profile_has_pending_handoff(profile_home: Path) -> bool:
-    return _gate(profile_home, lambda store: store.coordination.has_pending_handoffs())
+    return _handoff_gate.has_work(
+        Path(profile_home), lambda home: _gate(home, lambda store: store.coordination.has_pending_handoffs()))
