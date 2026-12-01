@@ -80,7 +80,7 @@ public struct InputKeyChord: Sendable, Equatable {
 public enum InputKeyMap {
     public static func parse(_ text: String) -> InputKeyChord? {
         let parts = text.lowercased().split(separator: "+", omittingEmptySubsequences: false).map(String.init)
-        guard let last = parts.last, let code = codes[last == "" ? "plus" : last] else { return nil }
+        guard let last = parts.last, last != "" || parts.count > 1, let code = codes[last == "" ? "plus" : last] else { return nil }
         var modifiers: InputModifiers = []
         for name in parts.dropLast() {
             guard let modifier = modifierNames[name] else { return nil }
