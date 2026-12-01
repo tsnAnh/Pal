@@ -2,8 +2,6 @@
   "macos": {
     "MacChatOpenJumpTests/readingKeepsStillForCatchUpLine()": "fails 3 of 3 locally in the catch-up-line-goes phase (+28 pt): after the tail window extends while reading, SwiftUI's HostingScrollView.updateContext itself sets the clip origin to the bottom (call stack captured), so the list is pinned again and the footer line moves the newest rows; the stay-still contract is unchanged",
     "MacChatOpenJumpTests/readingKeepsStillForPagesAndTail()": "fails 3 of 3 locally in the tail-rows phase (-393 pt, document -611): same pin back to the bottom after the tail window extends while reading as the catch-up pair; it passed once in a larger run, so it is order dependent",
-    "MacChatScrollStressTests/composerGrowsWhileReading()": "fails 3 of 3 locally: the composer growing shrinks the scroll container, the bottom-anchored list moves rows 19 pt up (clip +19, document 0) and 60 pt back down when it shrinks; separate from the pin-back cause",
-    "AttachmentDropMatrixTests/matrix()": "the test host crashes in the YouTube embed web view didFinish callback on macOS 27",
-    "MarkdownHeightParityTests/theTextAndTheTextViewPathsReportTheSameHeight()": "the SwiftUI text path prefixes link favicons the text view path lacks, so the sample wraps differently (79 vs 56 pt)"
+    "MacChatScrollStressTests/composerGrowsWhileReading()": "fails 3 of 3 locally: the composer growing shrinks the scroll container, the bottom-anchored list moves rows 19 pt up (clip +19, document 0) and 60 pt back down when it shrinks; separate from the pin-back cause"
   }
 }
