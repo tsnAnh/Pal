@@ -91,3 +91,29 @@ def test_call_llm_route_falls_back_to_the_main_model_when_the_pinned_model_has_n
         resolved_model=model, resolved_base_url=base_url, resolved_api_key=api_key, resolved_api_mode=api_mode,
         main_runtime=None, async_mode=False)
     assert route.final_model == "claude-sonnet-4-5"
+
+
+def _configure_fallbacks(home, aux_model: str, fallbacks: list[tuple[str, str]]) -> None:
+    entries = [line for provider, model in fallbacks for line in (f'  - provider: "{provider}"', f'    model: "{model}"')]
+    (home / "config.yaml").write_text(
+        "\n".join([
+            "model:", '  default: "deepseek-chat"', '  provider: "deepseek"', "fallback_providers:", *entries,
+            "auxiliary:", "  compression:", '    provider: "auto"', f'    model: "{aux_model}"',
+        ]) + "\n",
+        encoding="utf-8",
+    )
+
+
+def test_pinned_aux_model_skips_a_fallback_rung_of_another_vendor(home, monkeypatch):
+    _configure_fallbacks(home, "claude-haiku-4-5", [("gemini", "gemini-2.5-flash")])
+    monkeypatch.setenv("GEMINI_API_KEY", "test-gemini-key")
+    assert aux.get_text_auxiliary_client("compression") == (None, None)
+
+
+def test_pinned_aux_model_lands_on_the_fallback_rung_whose_vendor_serves_it(home, monkeypatch):
+    _configure_fallbacks(home, "claude-haiku-4-5", [("gemini", "gemini-2.5-flash"), ("anthropic", "claude-sonnet-4-5")])
+    monkeypatch.setenv("GEMINI_API_KEY", "test-gemini-key")
+    monkeypatch.setenv("ANTHROPIC_API_KEY", "sk-ant-test-key")
+    client, model = aux.get_text_auxiliary_client("compression")
+    assert client is not None
+    assert model == "claude-haiku-4-5"
