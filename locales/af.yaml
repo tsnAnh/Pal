@@ -1293,7 +1293,7 @@ platform:
       affirm_word: "Ja"
       negate_word: "Nee"
     media:
-      download_failed: "⚠️ Kon nie jou {kind}{name} aflaai nie ({error}). Probeer asseblief om dit weer te stuur."
+      download_failed: "⚠️ Kon nie jou {kind}{name} aflaai nie. Probeer asseblief om dit weer te stuur."
       named_suffix: " ({name})"
       kind_attachment: "aanhegsel"
       kind_photo: "foto"

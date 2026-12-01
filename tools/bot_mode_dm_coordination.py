@@ -67,6 +67,14 @@ def scheduled_run(agent: Any) -> Optional[ScheduledRun]:
     return run if isinstance(run, ScheduledRun) else None
 
 
+def mark_approved_chat(agent: Any, approved: bool) -> None:
+    agent._approved_bot_chat = approved
+
+
+def approved_chat(agent: Any) -> bool:
+    return getattr(agent, "_approved_bot_chat", False) is True
+
+
 def reply_wake_command(command: str, run: ScheduledRun, *, home: str, label: str, delivery_id: str,
                        limit: int) -> str:
     from tools.bot_mode_dm import _dm_dir

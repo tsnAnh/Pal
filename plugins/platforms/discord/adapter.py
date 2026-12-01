@@ -287,8 +287,10 @@ def _is_discord_transport_error(exc: BaseException) -> bool:
 
 
 try:
+    from . import inbound_files
     from .ffmpeg_utils import resolve_ffmpeg_executable
 except ImportError:
+    import inbound_files
     from ffmpeg_utils import resolve_ffmpeg_executable
 
 from gateway.config import Platform, PlatformConfig, discord_channel_id_from_link
@@ -303,7 +305,6 @@ from utils import atomic_json_write, env_float
 from gateway.platforms.base import (
     BasePlatformAdapter, SendResult, unauthorized_action_notice,
     cache_image_from_url, cache_image_from_bytes_async, cache_audio_from_url, cache_audio_from_bytes_async,
-    cache_document_from_bytes_async, SUPPORTED_DOCUMENT_TYPES, _TEXT_INJECT_EXTENSIONS,
     _prefix_within_utf16_limit, validate_inbound_media_size,
 )
 from gateway.platforms.event import MessageEvent, MessageType, ProcessingOutcome
@@ -5738,81 +5739,6 @@ class DiscordAdapter(DiscordLiveGatesMixin, DiscordAuthorizationMixin, DiscordMe
             print(f"[Discord] Failed to cache {kind} attachment: {e}", flush=True)
             return att.url
 
-    async def _collect_attachment_media(self, all_attachments: list) -> tuple:
-        """Cache every attachment and return ``(media_urls, media_types, media_text_inlined,
-        pending_text_injection)``; ``media_text_inlined[i]`` is True only when attachment ``i``'s
-        text was injected."""
-        media_urls = []
-        media_types = []
-        media_text_inlined: list = []
-        pending_text_injection: Optional[str] = None
-        for att in all_attachments:
-            content_type = att.content_type or "unknown"
-            if content_type.startswith("image/"):
-                media_urls.append(await self._cache_simple_media(
-                    att, content_type, "image", {".jpg", ".jpeg", ".png", ".gif", ".webp"}, ".jpg"))
-                media_types.append(content_type)
-                media_text_inlined.append(False)
-            elif content_type.startswith("audio/"):
-                media_urls.append(await self._cache_simple_media(
-                    att, content_type, "audio", {".ogg", ".mp3", ".wav", ".webm", ".m4a"}, ".ogg"))
-                media_types.append(content_type)
-                media_text_inlined.append(False)
-            else:
-                ext = ""
-                if att.filename:
-                    _, ext = os.path.splitext(att.filename)
-                    ext = ext.lower()
-                if not ext and content_type:
-                    mime_to_ext = {v: k for k, v in SUPPORTED_DOCUMENT_TYPES.items()}
-                    ext = mime_to_ext.get(content_type, "")
-                in_allowlist = ext in SUPPORTED_DOCUMENT_TYPES
-                # Any file type accepted (authorization is the gate); unknown types fall back to octet-stream.
-                max_doc_bytes = self._discord_max_attachment_bytes()
-                if max_doc_bytes and att.size and att.size > max_doc_bytes:
-                    logger.warning(
-                        "[Discord] Document too large (%s bytes > cap %s), skipping: %s",
-                        att.size, max_doc_bytes, att.filename,
-                    )
-                    continue
-                try:
-                    raw_bytes = await self._cache_discord_document(att, ext)
-                    cached_path = await cache_document_from_bytes_async(raw_bytes, att.filename or f"document{ext or '.bin'}")
-                    if in_allowlist:
-                        doc_mime = SUPPORTED_DOCUMENT_TYPES[ext]
-                    else:
-                        # Untyped: source content_type, else octet-stream (agent knows it's binary).
-                        doc_mime = (
-                            content_type if content_type and content_type != "unknown" else "application/octet-stream"
-                        )
-                    media_urls.append(cached_path)
-                    media_types.append(doc_mime)
-                    media_text_inlined.append(False)
-                    logger.info(
-                        "[Discord] Cached user %s: %s", "document" if in_allowlist else "attachment", cached_path,
-                    )
-                    # Inject text for text-readable documents (capped at 100 KB). Gate on text-like
-                    # extension/MIME, NOT a blind UTF-8 decode (PDF/zip/docx have ASCII headers); other
-                    # types rely on ``gateway/run.py`` emitting a (sandbox-translated) path note.
-                    MAX_TEXT_INJECT_BYTES = 100 * 1024
-                    _is_text = ext in _TEXT_INJECT_EXTENSIONS or (content_type or "").startswith("text/")
-                    if _is_text and len(raw_bytes) <= MAX_TEXT_INJECT_BYTES:
-                        try:
-                            text_content = raw_bytes.decode("utf-8")
-                            display_name = att.filename or f"document{ext or '.txt'}"
-                            display_name = re.sub(r'[^\w.\- ]', '_', display_name)
-                            injection = f"[Content of {display_name}]:\n{text_content}"
-                            if pending_text_injection:
-                                pending_text_injection = f"{pending_text_injection}\n\n{injection}"
-                            else:
-                                pending_text_injection = injection
-                            media_text_inlined[-1] = True
-                        except UnicodeDecodeError:
-                            pass
-                except Exception as e:
-                    logger.warning("[Discord] Failed to cache document %s: %s", att.filename, e, exc_info=True)
-        return media_urls, media_types, media_text_inlined, pending_text_injection
-
     def _attachment_message_type(self, att: Any) -> MessageType:
         """MessageType from the first attachment's MIME. Any non-media (or untyped) attachment
         is a DOCUMENT regardless of extension — authorization is the gate, not the file type."""
@@ -5999,9 +5925,8 @@ class DiscordAdapter(DiscordLiveGatesMixin, DiscordAuthorizationMixin, DiscordMe
                 or self._derive_auto_thread_name(message.content or "")
             ) if auto_threaded_channel is not None else None,
         )
-        media_urls, media_types, media_text_inlined, pending_text_injection = await self._collect_attachment_media(
-            all_attachments)
-        event_text, media_text_inlined = inline_document_text(normalized_content, pending_text_injection, media_text_inlined)
+        media = await inbound_files.collect_attachment_media(self, all_attachments)
+        event_text, media_text_inlined = inline_document_text(normalized_content, media.injection, media.inlined)
         # ── History backfill ─────────────────────────────────────────
         # With require_mention, messages between bot turns never reach the transcript; fetch
         # history after the bot's last message (cold start: last N, stop at first self-message)
@@ -6023,7 +5948,7 @@ class DiscordAdapter(DiscordLiveGatesMixin, DiscordAuthorizationMixin, DiscordMe
         # Keep empty user messages out of the session; with channel_context a bare mention = "catch me up".
         if (not event_text or not event_text.strip()) and not _channel_context:
             # Bare mention-only ping with no media/text/backfill: drop rather than spawn an empty turn.
-            if (mention_prefix and not media_urls and not pending_text_injection):
+            if mention_prefix and not (media.urls or media.notices or media.injection):
                 logger.info(
                     "[%s] Ignoring mention-only message from %s in %s", self.name,
                     getattr(message.author, "id", "unknown"),
@@ -6044,8 +5969,10 @@ class DiscordAdapter(DiscordLiveGatesMixin, DiscordAuthorizationMixin, DiscordMe
                 reply_to_text = getattr(message.reference.resolved, "content", None) or None
         event = MessageEvent(
             text=event_text, message_type=msg_type, source=source, raw_message=message,
-            message_id=str(message.id), media_urls=media_urls, media_types=media_types,
-            media_text_inlined=media_text_inlined,
+            message_id=str(message.id), media_urls=media.urls, media_types=media.types,
+            media_text_inlined=media_text_inlined, attachment_notices=media.notices,
+            shares_files=any(not (att.content_type or "").startswith("audio/")
+                             for att in [*message.attachments, *snapshot_attachments]),
             reply_to_message_id=reply_to_id, reply_to_text=reply_to_text,
             timestamp=message.created_at, auto_skill=_skills, channel_prompt=_channel_prompt,
             channel_context=_channel_context,

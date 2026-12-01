@@ -1293,7 +1293,7 @@ platform:
       affirm_word: "Ja"
       negate_word: "Nein"
     media:
-      download_failed: "⚠️ {kind}{name} konnte nicht heruntergeladen werden ({error}). Bitte senden Sie die Datei erneut."
+      download_failed: "⚠️ {kind}{name} konnte nicht heruntergeladen werden. Bitte senden Sie die Datei erneut."
       named_suffix: " ({name})"
       kind_attachment: "Anhang"
       kind_photo: "Foto"

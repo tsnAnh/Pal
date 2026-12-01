@@ -1651,7 +1651,7 @@ def merge_pending_message_event(pending_messages: dict[str, MessageEvent], sessi
         existing_is_photo = existing_type == MessageType.PHOTO
         incoming_is_photo = event.message_type == MessageType.PHOTO
         both_photo = existing_is_photo and incoming_is_photo
-        incoming_has_media = bool(event.media_urls)
+        incoming_has_media = event.has_attachments
 
         incoming_inline_flags: list[Optional[bool]] = []
         if incoming_has_media:
@@ -1659,7 +1659,7 @@ def merge_pending_message_event(pending_messages: dict[str, MessageEvent], sessi
             incoming_inline_flags = pad_inline_flags(event)
         # A photo burst always absorbs; otherwise merge only when media is involved on either
         # side. Captions merge in every absorbing case.
-        if both_photo or existing.media_urls or incoming_has_media:
+        if both_photo or existing.has_attachments or incoming_has_media:
             if both_photo or incoming_has_media:
                 existing.extend_media(event)
                 existing.media_text_inlined.extend(incoming_inline_flags)

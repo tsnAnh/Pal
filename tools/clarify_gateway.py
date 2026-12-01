@@ -29,6 +29,8 @@ class _ClarifyEntry:
     awaiting_text: bool = False  # set when user picked "Other" or clarify is open-ended
     # Who may answer it from a chat (``gateway.approval_actor.clarify_refusal``).
     authority: Optional[dict] = None
+    # Everyone a surface let answer it: an owner decision is saved only when all of them are the owner.
+    responders: set[str] = field(default_factory=set)
 
 
 _lock = threading.RLock()
@@ -126,6 +128,12 @@ def resolve_gateway_clarify(clarify_id: str, response: str) -> bool:
                           if response is not None else "")
         entry.event.set()
         return True
+
+
+def note_responder(clarify_id: str, actor_id: str) -> None:
+    with _lock:
+        if (entry := _entries.get(clarify_id)) is not None and not entry.event.is_set():
+            entry.responders.add(actor_id)
 
 
 def get_pending(clarify_id: str) -> Optional[_ClarifyEntry]:

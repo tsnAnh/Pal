@@ -5557,7 +5557,7 @@ class TelegramAdapter(TelegramContactMixin, TelegramHeldInboundMixin, TelegramRe
         return f"{existing}\n\n{note}" if existing else note
 
     async def _surface_media_cache_failure(
-        self, msg: Message, event: MessageEvent, kind: str, exc: Exception, display_name: Optional[str] = None) -> None:
+        self, msg: Message, event: MessageEvent, kind: str, display_name: Optional[str] = None) -> None:
         """Surface a failed media download to BOTH the user (reply asking to retry) and the agent (observed
         note) — otherwise the turn dispatches silently with empty media_urls.
 
@@ -5573,7 +5573,7 @@ class TelegramAdapter(TelegramContactMixin, TelegramHeldInboundMixin, TelegramRe
             notice = self.warning_text(t(
                 "platform.telegram.media.download_failed",
                 kind=t(_MEDIA_KIND_KEYS[kind]) if kind in _MEDIA_KIND_KEYS else kind,
-                name=named, error=exc.__class__.__name__))
+                name=named))
             if notice:
                 try:
                     self._accept_update()
@@ -5581,11 +5581,9 @@ class TelegramAdapter(TelegramContactMixin, TelegramHeldInboundMixin, TelegramRe
                 except Exception as reply_err:
                     logger.warning("[Telegram] Failed to notify user about %s cache failure: %s", kind, reply_err, exc_info=True)
             # The agent-visible note is execution evidence, not a channel diagnostic; it stays in both modes.
+            asked = "; they have been asked to retry" if notice else ""
             event.text = self._append_observed_note(
-                event.text,
-                f"[The user attempted to send a {kind}{named} but it could not be downloaded ({exc.__class__.__name__}); they have been asked to retry.]"
-                if notice else f"[The user attempted to send a {kind}{named} but it could not be downloaded.]",
-            )
+                event.text, f"[The user attempted to send a {kind}{named} but it could not be downloaded{asked}.]")
 
     def _observe_unmentioned_group_message(
         self, message: Message, msg_type: MessageType, update_id: Optional[int] = None, event: Optional[MessageEvent] = None) -> None:
@@ -5948,7 +5946,7 @@ class TelegramAdapter(TelegramContactMixin, TelegramHeldInboundMixin, TelegramRe
             logger.info("[Telegram] Cached user %s at %s", kind, cached_path)
         except Exception as e:
             logger.warning("[Telegram] Failed to cache %s: %s", kind, _redact_telegram_error_text(e), exc_info=True)
-            await self._surface_media_cache_failure(msg, event, label, e)
+            await self._surface_media_cache_failure(msg, event, label)
 
     @staticmethod
     def _note_instead_of_media(event: MessageEvent, text: str) -> bool:
@@ -6037,7 +6035,7 @@ class TelegramAdapter(TelegramContactMixin, TelegramHeldInboundMixin, TelegramRe
                     pass  # binary — agent has the cached path
         except Exception as e:
             logger.warning("[Telegram] Failed to cache document: %s", _redact_telegram_error_text(e), exc_info=True)
-            await self._surface_media_cache_failure(msg, event, "attachment", e, display_name=getattr(doc, "file_name", None) or None)
+            await self._surface_media_cache_failure(msg, event, "attachment", display_name=getattr(doc, "file_name", None) or None)
         return False
 
     @tracking_media_items
@@ -6067,6 +6065,7 @@ class TelegramAdapter(TelegramContactMixin, TelegramHeldInboundMixin, TelegramRe
             await self.handle_message(self._apply_telegram_group_observe_attribution(event))
             return
         event = self._apply_telegram_group_observe_attribution(event)
+        event.shares_files = not (msg.voice or msg.audio)
         claim_pending_text(self, msg, event)  # before the first await: the comment typed just before waits for us
         # Cache photo locally: Telegram's file URLs expire (~1 hour) before vision may run.
         if msg.photo:
@@ -6080,7 +6079,7 @@ class TelegramAdapter(TelegramContactMixin, TelegramHeldInboundMixin, TelegramRe
                 return
             except Exception as e:
                 logger.warning("[Telegram] Failed to cache photo: %s", _redact_telegram_error_text(e), exc_info=True)
-                await self._surface_media_cache_failure(msg, event, "photo", e)
+                await self._surface_media_cache_failure(msg, event, "photo")
         if msg.voice:  # voice/audio cached for STT transcription; video for vision
             await cache_inbound_voice(self, msg, event, clips)
         elif msg.audio:

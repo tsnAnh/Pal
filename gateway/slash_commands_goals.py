@@ -93,7 +93,7 @@ class GatewayGoalCommandsMixin:
             adapter, quick_key = self._adapter_and_key_for(event)
             if text and adapter and quick_key:
                 # A kickoff keeps the files the /goal was sent with (a photo caption), as /queue does.
-                media = kickoff and bool(event.media_urls)
+                media = kickoff and event.has_attachments
                 turn = MessageEvent(
                     text=text,
                     message_type=event.message_type if media else MessageType.TEXT,
@@ -107,6 +107,7 @@ class GatewayGoalCommandsMixin:
                     media_types=list(event.media_types) if media else [],
                     media_text_inlined=list(event.media_text_inlined) if media else [],
                     media_filenames=list(event.media_filenames) if media else [],
+                    attachment_notices=list(event.attachment_notices) if media else [],
                 )
                 self._enqueue_fifo(quick_key, turn, adapter)
         except Exception as exc:

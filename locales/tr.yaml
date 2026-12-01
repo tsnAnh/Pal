@@ -1293,7 +1293,7 @@ platform:
       affirm_word: "Evet"
       negate_word: "Hayır"
     media:
-      download_failed: "⚠️ {kind}{name} indirilemedi ({error}). Lütfen yeniden göndermeyi deneyin."
+      download_failed: "⚠️ {kind}{name} indirilemedi. Lütfen yeniden göndermeyi deneyin."
       named_suffix: " ({name})"
       kind_attachment: "ek"
       kind_photo: "fotoğraf"

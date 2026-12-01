@@ -259,11 +259,15 @@ def _snapshot_native(runner, event, provenance, fresh_roles=False, encoded_sourc
     # its fingerprint. Explicit context (including an empty skill list) is exact.
     envelope['event'].update({name: deepcopy(getattr(event, name)) for name in _CONTEXT_FIELDS
                               if getattr(event, name) is not None})
+    # Execution would otherwise re-stamp it from augmented text, and forwards would read as typed.
+    if event.typed_text is not None and event.typed_text != event.text:
+        envelope['event']['typed_text'] = event.typed_text
     if event.inherit_channel_pin is True:  # synthetic goal/resume turn reuses the session's pins (#126109)
         envelope['event']['inherit_channel_pin'] = True
-    if event.carries_member_content is True:
-        envelope['event']['carries_member_content'] = True
-    for named in ('named_user_ids', 'named_conversation_ids'):
+    for flag in ('carries_member_content', 'shares_files'):
+        if getattr(event, flag) is True:
+            envelope['event'][flag] = True
+    for named in ('named_user_ids', 'named_conversation_ids', 'attachment_notices'):
         if getattr(event, named):
             envelope['event'][named] = list(getattr(event, named))
     if metadata := _native_metadata(event):

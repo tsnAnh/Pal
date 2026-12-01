@@ -674,7 +674,7 @@ class GatewayBusySessionMixin:
         steered = redirected = False
         agent_live = running_agent is not None and running_agent is not _AGENT_PENDING_SENTINEL
         plain_text = (
-            event.message_type == MessageType.TEXT and not event.media_urls and not event.media_types
+            event.message_type == MessageType.TEXT and not event.has_attachments and not event.media_types
         )
         if effective_mode == "steer":
             steer_text = await self._prepare_busy_steer_text(event)
@@ -1148,7 +1148,7 @@ class GatewayBusySessionMixin:
         # Each /queue is its own full agent turn, run FIFO after the current run; never merged.
         queued_text = event.get_command_args().strip()
         # A /queue carrying media or reply context is valid with no prompt text (image caption).
-        has_media = bool(getattr(event, "media_urls", None))
+        has_media = event.has_attachments
         if not queued_text and not has_media:
             return t("gateway.queue.usage")
         await _busy_accepted()
@@ -1170,6 +1170,7 @@ class GatewayBusySessionMixin:
             media_types=list(getattr(event, "media_types", []) or []),
             media_text_inlined=list(getattr(event, "media_text_inlined", []) or []),
             media_filenames=list(getattr(event, "media_filenames", []) or []),
+            attachment_notices=list(event.attachment_notices), shares_files=event.shares_files,
             reply_to_message_id=event.reply_to_message_id, reply_to_text=event.reply_to_text,
             reply_to_author_id=event.reply_to_author_id,
             reply_to_author_name=event.reply_to_author_name,
@@ -1191,7 +1192,7 @@ class GatewayBusySessionMixin:
         # A steer carries text only; media cannot ride one. The plain-message busy gate already
         # demotes non-text input to queue for exactly this reason (#70253) — a /steer caption must
         # not be the one path that still drops the photo: queue the whole event instead (#132371).
-        if getattr(event, "media_urls", None) or getattr(event, "media_types", None):
+        if event.has_attachments or event.media_types:
             return await self._busy_queue_command(event, quick_key, source)
         steer_text = event.get_command_args().strip()
         if not steer_text:

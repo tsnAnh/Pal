@@ -20,7 +20,7 @@ _HERMES_CORE_TOOLS = [
     "text_to_speech",
     "todo_list", "memory",
     "session_search",
-    "clarify",
+    "clarify", "decision_record",
     "commitment",
     "execute_code", "delegate_task",
     "cronjob_manage",
@@ -165,6 +165,7 @@ TOOLSETS = {
         platforms=frozenset({"ios"}),
     ),
     "clarify": _ts("Ask the user clarifying questions (multiple-choice or open-ended)", ["clarify"]),
+    "decisions": _ts("Save what the owner decided, for every later session", ["decision_record"]),
     "commitment": _ts("Record and track promises to the owner that outlive a turn", ["commitment"]),
     "code_execution": _ts("Run Python scripts that call tools programmatically (reduces LLM round trips)", ["execute_code"]),
     "delegation": _ts("Spawn subagents with isolated context for complex subtasks", ["delegate_task"]),
@@ -204,12 +205,12 @@ TOOLSETS = {
     "hermes-acp": _ts(
         "Editor integration (VS Code, Zed, JetBrains) — coding-focused tools without "
         "messaging, audio, or clarify UI",
-        [t for t in _CODING_TOOLS if t != "clarify"],
+        [t for t in _CODING_TOOLS if t not in ("clarify", "decision_record")],
     ),
     "hermes-api-server": _ts(
         "OpenAI-compatible API server — full agent tools accessible via HTTP (no "
         "interactive UI tools like clarify or send_message)",
-        _core_without("text_to_speech", "clarify", "computer_use", kanban=False),
+        _core_without("text_to_speech", "clarify", "decision_record", "computer_use", kanban=False),
     ),
     "hermes-cli": _bundle("Full interactive CLI toolset - all default tools plus cronjob management"),
 

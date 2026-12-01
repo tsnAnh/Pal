@@ -1293,7 +1293,7 @@ platform:
       affirm_word: "نعم"
       negate_word: "لا"
     media:
-      download_failed: "⚠️ تعذّر تنزيل {kind}{name} ({error}). حاول إرساله مرة أخرى."
+      download_failed: "⚠️ تعذّر تنزيل {kind}{name}. حاول إرساله مرة أخرى."
       named_suffix: " ({name})"
       kind_attachment: "المرفق"
       kind_photo: "الصورة"

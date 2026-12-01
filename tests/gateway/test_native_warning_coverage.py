@@ -311,7 +311,7 @@ async def test_telegram_cache_warning_does_not_hide_inbound_context(policy):
 
     from gateway.platforms.event import MessageEvent
     event = MessageEvent(text="Requested content", source=adapter.build_source(chat_id="42", user_id="42"))
-    await adapter._surface_media_cache_failure(SimpleNamespace(reply_text=reply_text), event, "photo", RuntimeError("fixture"))
+    await adapter._surface_media_cache_failure(SimpleNamespace(reply_text=reply_text), event, "photo")
     assert bool(frames) is (not policy)
     assert event.text.startswith("Requested content")
     assert "could not be downloaded" in event.text

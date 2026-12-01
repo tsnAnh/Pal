@@ -27,6 +27,7 @@ from hermes_cli.active_sessions import _FileLock
 from hermes_cli.config_effective import load_user_config_effective
 from hermes_dir_acl import make_user_dir
 from persistence.core.errors import AuthorityRefusal
+from tools import owner_decisions
 from tools.bot_mode_probe import BOT_CHAT_TITLE
 from tools.clarify_gateway import labelled_answer, resolve_clarify_timeout
 from tools.clarify_tool import clean_answer
@@ -72,6 +73,7 @@ class Question:
     expires_at: float | None
     remind_at: float | None
     message: str | None = None
+    savable: bool = True
 
     @classmethod
     def parse(cls, raw: dict) -> Question:
@@ -151,7 +153,10 @@ def _records(root: Path) -> list[Question]:
 
 
 def _write(root: Path, record: Question) -> None:
-    atomic_json_write(root / f"{record.prompt_id}.json", asdict(record), mode=0o600)
+    fields = asdict(record)
+    if record.savable:  # a rolled-back build refuses unknown fields, so only the rare False is written
+        del fields["savable"]
+    atomic_json_write(root / f"{record.prompt_id}.json", fields, mode=0o600)
 
 
 def _pending(home: Path) -> list[Question]:
@@ -173,6 +178,7 @@ def enqueue(home, origin: Origin, questions: list[dict]) -> dict | None:
         prompt_id=f"cq-{secrets.token_hex(8)}", batch_id=batch_id, position=position, origin=origin,
         question=entry["question"], choices=tuple(entry["choices"] or ()), multi_select=bool(entry["multi_select"]),
         created_at=now, expires_at=now + timeout if timeout > 0 else None, remind_at=now + STUCK_AFTER_SECONDS,
+        savable=entry.get("savable", True),
     ) for position, entry in enumerate(questions)]
     with _locked(home) as root:
         if len(_pending(home)) + len(records) > PENDING_LIMIT:
@@ -233,11 +239,22 @@ def _withdraw(authority, record: Question) -> None:
              lambda generation: {"prompt_id": record.prompt_id, "execution_generation": generation})
 
 
+def _value(record: Question, answer: str):
+    return clean_answer(labelled_answer(list(record.choices), record.multi_select, answer), record.multi_select)
+
+
 def _answer_line(record: Question, answer: str) -> str:
     if not answer.strip():
         return "none. The owner skipped this question."
-    value = clean_answer(labelled_answer(list(record.choices), record.multi_select, answer), record.multi_select)
+    value = _value(record, answer)
     return "; ".join(value) if isinstance(value, list) else value
+
+
+def _remember(home: Path, record: Question, answer: str) -> None:
+    if not record.savable or record.origin is Origin.WEBHOOK or not answer.strip():
+        return
+    owner_decisions.record_answer(home, record.question, record.choices, _value(record, answer),
+                                  f"clarify:{record.prompt_id}")
 
 
 def _message(record: Question, answer_line: str, still_waiting: int) -> str:
@@ -279,6 +296,8 @@ def answer(authority, session_id: str, prompt_id: str, response) -> dict:
     if settled is None:
         return {"status": "already_resolved", "prompt_id": prompt_id}
     record, expired = settled
+    if not expired:
+        _remember(_home(authority), record, response["answer"])
     _withdraw(authority, record)
     from gateway.session_runtime_workers import track_mutation
     track_mutation(authority, deliver_resolved(authority))

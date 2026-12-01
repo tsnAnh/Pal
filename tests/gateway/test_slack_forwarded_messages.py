@@ -17,6 +17,7 @@ import pytest
 
 from gateway.config import PlatformConfig
 from gateway.platforms.event import MessageType
+from plugins.platforms.slack import inbound_files
 from plugins.platforms.slack.adapter import SlackAdapter
 
 PERMALINK = "https://acme.slack.com/archives/G0PRIV/p1793830020123456"
@@ -351,9 +352,12 @@ async def test_thread_root_forwarded_image_is_recovered(adapter):
     adapter._download_slack_file = AsyncMock(return_value="/tmp/hermes-cached.png")
     await adapter._fetch_thread_context(
         channel_id="C_CHAN", thread_ts="1793899999.000001", current_ts="1793899999.000009")
-    urls, _types = await adapter._collect_thread_root_images(
-        channel_id="C_CHAN", thread_ts="1793899999.000001", team_id="")
-    assert urls == ["/tmp/hermes-cached.png"]
+    root = await inbound_files.thread_root(
+        adapter, channel_id="C_CHAN", thread_ts="1793899999.000001", team_id="", requester_id="U_ASKER",
+        chat_type="group")
+    media = await inbound_files.collect_inbound_media(
+        adapter, {}, channel_id="C_CHAN", team_id="", text="", root=root)
+    assert media.urls == ["/tmp/hermes-cached.png"]
 
 
 # -- review follow-ups: shared budget, block order, quoted source, echo across workspaces --------
