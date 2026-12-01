@@ -64,7 +64,8 @@ def _log_refusal(profile, method, exc: AuthorityRefusal) -> None:
     the client's own state: ``permission_denied`` on a submit, ``not_found``, ``session_busy`` are
     routine, and a retrying client must not be able to flood the gateway log, so those stay at debug
     where they were silent before. ``admission_conflict field=request_id`` is a client's explicit retry of
-    a send already admitted (the dedupe working), so it is info: expected, never in errors.log. Any other
+    a send already admitted (the dedupe working), and ``gateway_mismatch field=gateway_id`` is a client
+re-syncing its cached gateway id after a restart; both are info: expected, never in errors.log. Any other
     reason tagged ``field=request_id`` (session.create's ``invalid_params``) is a real refusal: warning. The shape follows the
     gateway's own refusal log lines (``gateway/run_notifications.py``): what was refused, for which
     profile, and why."""
