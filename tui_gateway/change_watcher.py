@@ -518,12 +518,14 @@ def _wake_room_drivers() -> None:
     counts: task and status moves are the driver's own. Its own appends wake it once more (one empty
     pass, at most one per watch tick); ``wakeup`` only sets an event. Reads the store signatures the
     groups watch already cached: no store access of its own."""
-    from tui_gateway.hosted_room_service import live_room_services
     heads = {store: {room_id: part.next_seq for room_id, part in rows.items()}
              for store, (_mtime, rows, _fallback) in _room_store_sig_cache.items() if rows}
     moved = {store for store, rooms in heads.items() if _groups_woken_heads.get(store, rooms) != rooms}
     _groups_woken_heads.clear()
     _groups_woken_heads.update(heads)
+    if not moved:
+        return
+    from tui_gateway.hosted_room_service import live_room_services
     for service in live_room_services():
         with contextlib.suppress(Exception):  # health: allow BLE001 -- a stopped service must not stop the watcher
             if str(_realpath_of(service.db_path)) in moved:

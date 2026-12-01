@@ -200,3 +200,33 @@ def test_a_profile_served_between_passes_is_watched_from_the_next_pass(watched, 
         server.unregister_live_transport(client)
 
     assert "sessions.changed" in events
+
+
+def test_room_drivers_are_looked_up_only_when_a_room_log_moved(watched, tmp_path, monkeypatch):
+    from types import SimpleNamespace
+
+    from tui_gateway import hosted_room_service
+
+    store = tmp_path / "rooms" / "state.db"
+    woken, listings = [], []
+    service = SimpleNamespace(db_path=store, wakeup=lambda: woken.append(store))
+    other = SimpleNamespace(db_path=tmp_path / "elsewhere" / "state.db", wakeup=lambda: woken.append("other"))
+    monkeypatch.setattr(hosted_room_service, "live_room_services", lambda: listings.append(1) or [service, other])
+    monkeypatch.setattr(server, "_groups_woken_heads", {})
+    monkeypatch.setattr(server, "_realpath_of", lambda path: Path(path))
+
+    def log_at(seq):
+        server._room_store_sig_cache[str(store)] = (0, {"room": SimpleNamespace(next_seq=seq)}, False)
+
+    log_at(1)
+    server._wake_room_drivers()
+    listings.clear()
+    woken.clear()
+
+    for _ in range(PASSES):
+        server._wake_room_drivers()
+    assert (listings, woken) == ([], [])
+
+    log_at(2)
+    server._wake_room_drivers()
+    assert woken == [store]
