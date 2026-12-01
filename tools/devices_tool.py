@@ -49,7 +49,7 @@ STATIC_DEVICE_SCHEMA = {
 
 def _list_overrides() -> dict:
     return {"description": (
-        "List the user's logged-in devices (Mac, iPhone, other) with name, type, online or offline, when it was "
+        "List the user's logged-in devices and what each can do. Each has a name, a type (Mac, iPhone, other), online or offline, when it was "
         "last seen, and `capabilities`: the capabilities of that device and their state "
         "(allowed runs without asking; ask means the device asks its user first). Offline devices are listed too. "
         "Read-only. Use it to see which devices exist; `device` does not need it first. " + CHOOSING_RULES)}
@@ -59,7 +59,7 @@ def _device_overrides() -> dict:
     from gateway.device_actions import ACTIONS, action_catalog_text
     return {
         "description": (
-            "Run one action on one of the user's devices, through the Hermes app on that device: shell commands, "
+            "Run one action on one of the user's devices, through the Hermes app on it. Actions are shell commands, "
             "files, the clipboard, apps, windows, notifications, screen capture and the mouse and keyboard on a Mac; Messages on a Mac; Calendar, Reminders, Contacts, Location, Alarms and Home on a Mac or iPhone. "
             + CHOOSING_RULES + " With no device online and able to do the action, the call fails, lists each "
             "device and why, and starts nothing. A passed `device` is the device's name or its device_id from "
