@@ -3,8 +3,8 @@
 The default pre-swap pause (``update_cmd_posix_pause._stop_gateways``) asks each gateway to finish
 its in-flight work first and waits up to the restart budget (30 min by default). ``--force`` is the
 explicit "stop everything now" the user asked for: it names what each gateway was running, stops it
-immediately, kills anything still alive after a short bound, then lets the update and the normal
-restart run.
+immediately, kills what is still alive once the gateway's own shutdown watchdog has had its turn,
+then lets the update and the normal restart run.
 
 A supervised gateway (systemd unit, launchd job) is stopped through its supervisor from the start:
 that stop is what keeps ``Restart=``/``KeepAlive`` from bringing it back on the old tree, and it is
@@ -33,8 +33,10 @@ from concurrent.futures import ThreadPoolExecutor
 from contextlib import suppress
 from pathlib import Path
 
+from gateway.shutdown_watchdog import SUPERVISOR_KILL_AFTER_S
+
 #: How long a gateway gets to run its own immediate stop before it is killed.
-FORCE_KILL_AFTER_S = 12.0
+FORCE_KILL_AFTER_S = SUPERVISOR_KILL_AFTER_S
 #: After the kill: how long to wait for the process (and its supervisor's stop job) to settle.
 _SETTLE_S = 5.0
 #: After the kill: how long the supervisor's stop job gets to settle once its unit is empty.

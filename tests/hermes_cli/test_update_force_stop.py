@@ -80,6 +80,35 @@ def test_force_kills_the_unit_when_its_stop_job_outlives_the_gateway(monkeypatch
     assert kills == ["hermes-gateway.service"]
 
 
+class _FakeClock:
+    def __init__(self):
+        self.now = 0.0
+
+    def monotonic(self) -> float:
+        return self.now
+
+    def sleep(self, seconds: float) -> None:
+        self.now += seconds
+
+
+def test_force_does_not_kill_a_gateway_that_is_finishing_its_own_stop(monkeypatch, tmp_path, no_record):
+    """A gateway on a loaded host takes ~15s to tear down its adapters and close its session store
+    (12:27 clean stop: 14.79s). A force kill before that leaves no exit record and an unclosed store."""
+    clock, kills = _FakeClock(), []
+    exits_at = 14.8
+    monkeypatch.setattr(force_stop, "time", clock)
+    monkeypatch.setattr(posix_pause, "time", clock)
+    monkeypatch.setattr(posix_pause, "_alive", lambda pid, ct: clock.now < exits_at)
+    monkeypatch.setattr(posix_pause, "_stop_at_once", lambda entry: None)
+    monkeypatch.setattr(force_stop, "_live_work", lambda entry: [])
+    monkeypatch.setattr(force_stop, "_checkpoint_homes", lambda entry: [])
+    monkeypatch.setattr(force_stop, "_kill", lambda entry: kills.append(entry["unit"]))
+    unit = {"pid": 2 ** 22 + 7, "home": str(tmp_path), "ct": None, "kind": "systemd", "scope": "user",
+            "unit": "hermes-gateway.service"}
+    force_stop.force_stop_gateways({}, [unit])
+    assert kills == []
+
+
 def _sleeper() -> subprocess.Popen:
     """A background tool process the gateway left behind: its own session, as a scope would be."""
     return subprocess.Popen([sys.executable, "-c", "import time; time.sleep(600)"],

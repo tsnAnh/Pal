@@ -32,6 +32,7 @@ if os.name == "posix":
 PROJECT_ROOT = Path(_startup_fast.project_root_str())
 
 from gateway.config import coerce_systemd_watchdog_seconds, load_gateway_config
+from gateway.shutdown_watchdog import SUPERVISOR_KILL_AFTER_S as KILL_AFTER_S
 from gateway.status import terminate_pid
 from agent.deadline import poll_until
 from gateway.restart import (
@@ -3874,9 +3875,8 @@ from datetime import UTC
 _resolved_launchd_domain: str | None = None
 
 
-def _wait_for_gateway_exit(timeout: float = 10.0, force_after: float | None = 5.0) -> bool:
-    """Wait up to ``timeout`` s for the gateway (by gateway.pid, not launchd labels, so multiple
-    HERMES_HOMEs work) to exit; SIGKILL it after ``force_after`` s of graceful waiting."""
+def _wait_for_gateway_exit(timeout: float = KILL_AFTER_S + 5.0, force_after: float | None = KILL_AFTER_S) -> bool:
+    """Wait up to ``timeout`` s for this home's gateway (by gateway.pid) to exit; SIGKILL after ``force_after`` s."""
     from gateway.status import get_process_start_time, get_running_pid
     deadline = time.monotonic() + timeout
     force_deadline = (time.monotonic() + force_after) if force_after is not None else None
@@ -5211,7 +5211,7 @@ def _cmd_start(args):
             killed = kill_gateway_processes(all_profiles=True)
             if killed:
                 print(f"✓ Killed {killed} stale gateway process(es) across all profiles")
-                _wait_for_gateway_exit(timeout=10.0, force_after=5.0)
+                _wait_for_gateway_exit()
                 _wait_for_api_server_port_free()
         if _service_mgmt_blocked():
             _no_backend_exit("start", "termux")
@@ -5318,7 +5318,7 @@ def _restart_all_as_host(owner, system: bool, detach: bool = False, owe_online_n
         total = kill_gateway_processes(all_profiles=True) + (1 if service_stopped else 0)
         if total:
             print(f"✓ Stopped {total} gateway process(es) across all profiles")
-    _wait_for_gateway_exit(timeout=10.0, force_after=5.0)
+    _wait_for_gateway_exit()
     _wait_for_api_server_port_free()
     # Retract the stopped owner's rendezvous record. Leaving it made this very function a silent
     # no-op: the re-entered `gateway run` below read the corpse's record and ATTACHED to it.
@@ -5430,7 +5430,7 @@ def _cmd_restart(args):
 
     if stop_profile_gateway():
         print("✓ Stopped gateway for this profile")
-    _wait_for_gateway_exit(timeout=10.0, force_after=5.0)
+    _wait_for_gateway_exit()
     _wait_for_api_server_port_free()
     _forget_host_gateway_probe()
     print("Starting gateway...")

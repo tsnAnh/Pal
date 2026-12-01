@@ -472,6 +472,25 @@ class TestWaitForGatewayExit:
         assert (42, True) in kills
 
 
+    def test_default_wait_lets_a_slow_clean_stop_finish(self, monkeypatch):
+        """``gateway stop`` / ``restart`` of a gateway that needs ~15s to tear down (adapters, session
+        store) must not SIGKILL it mid-teardown: the default wait outlasts a normal stop."""
+        now = 0.0
+
+        def sleep(seconds):
+            nonlocal now
+            now += seconds
+
+        kills = []
+        monkeypatch.setattr("time.monotonic", lambda: now)
+        monkeypatch.setattr("time.sleep", sleep)
+        monkeypatch.setattr("gateway.status.get_running_pid", lambda: 42 if now < 14.8 else None)
+        monkeypatch.setattr("gateway.status.get_process_start_time", lambda pid: None)
+        monkeypatch.setattr(gateway, "terminate_pid", lambda pid, force=False, **kw: kills.append((pid, force)))
+
+        assert gateway._wait_for_gateway_exit() is True
+        assert kills == []
+
     def test_kill_gateway_processes_force_uses_helper(self, monkeypatch):
         calls = []
 
