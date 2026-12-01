@@ -16,7 +16,7 @@ public enum JSONPretty {
 
     public static func present(_ source: String) -> JSONPresentation? {
         let bytes = Array(source.utf8)
-        guard !bytes.isEmpty, bytes.count <= presentLimit,
+        guard !bytes.isEmpty, bytes.count <= presentLimit, !hasTrailingComma(bytes),
               let object = try? JSONSerialization.jsonObject(with: Data(bytes), options: [.fragmentsAllowed])
         else { return nil }
         return JSONPresentation(pretty: String(decoding: indent(bytes), as: UTF8.self), summary: summary(of: object))
@@ -27,7 +27,31 @@ public enum JSONPretty {
         guard trimmed.utf8.count >= 2, trimmed.utf8.count <= classifyLimit,
               let first = trimmed.utf8.first, first == UInt8(ascii: "{") || first == UInt8(ascii: "[")
         else { return false }
-        return (try? JSONSerialization.jsonObject(with: Data(trimmed.utf8), options: [.fragmentsAllowed])) != nil
+        return !hasTrailingComma(Array(trimmed.utf8))
+            && (try? JSONSerialization.jsonObject(with: Data(trimmed.utf8), options: [.fragmentsAllowed])) != nil
+    }
+
+    private static func hasTrailingComma(_ bytes: [UInt8]) -> Bool {
+        var inString = false
+        var escaped = false
+        var pendingComma = false
+        for byte in bytes {
+            if inString {
+                if escaped {
+                    escaped = false
+                } else if byte == 0x5C {
+                    escaped = true
+                } else if byte == 0x22 {
+                    inString = false
+                }
+                continue
+            }
+            if isSpace(byte) { continue }
+            if pendingComma, byte == 0x7D || byte == 0x5D { return true }
+            pendingComma = byte == 0x2C
+            if byte == 0x22 { inString = true }
+        }
+        return false
     }
 
     private static func summary(of object: Any) -> String {
