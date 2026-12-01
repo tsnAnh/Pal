@@ -42,6 +42,7 @@ final class RosterModel {
     private(set) var isLoaded = false
     private(set) var link: GatewayLink = .reconnecting
     private(set) var live: [String: BotLiveState] = [:]
+    private(set) var activityEpoch = 0
     private(set) var celebrating: Set<String> = []
     private(set) var capabilities = RosterCapabilities()
     private(set) var adminError: BotAdminError?
@@ -178,7 +179,8 @@ final class RosterModel {
     }
 
     func activity(for name: String) -> BotActivity {
-        BotActivity.derive(link: link, live: live[name], hasLocalPrompt: false, now: Date())
+        _ = activityEpoch
+        return BotActivity.derive(link: link, live: live[name], hasLocalPrompt: false, now: Date())
     }
 
     func avatarMood(for name: String) -> AvatarMood {
@@ -394,7 +396,8 @@ final class RosterModel {
         photoChecked.formUnion(fetched.keys)
         photos.merge(fetched) { _, fresh in fresh }
         if change.profiles { photos = photos.filter { avatarNames.contains($0.key) } }
-        assignIfChanged(\.live, snapshot.live, force: activityShifted)
+        assignIfChanged(\.live, snapshot.live)
+        if activityShifted { activityEpoch += 1 }
         assignIfChanged(\.capabilities, snapshot.capabilities)
         celebrateFinishedWork(previous: previous)
         let rebuild = change.profiles || !fetched.isEmpty

@@ -67,14 +67,6 @@ struct RosterApplyGuardTests {
         #expect(probe.flag == false)
     }
 
-    @Test func forceWritesAnEqualValue() {
-        let probe = Probe()
-        let hits = Hits()
-        withObservationTracking({ _ = probe.flag }, onChange: { hits.bump() })
-        #expect(probe.assignIfChanged(\.flag, false, force: true) == true)
-        #expect(hits.value == 1)
-    }
-
     @Test func applyingTheSameSnapshotTwiceCausesZeroNotificationsAndOneRebuild() {
         let model = MirrorModel()
         let working = ["a": BotLiveState(sessions: [.working])]

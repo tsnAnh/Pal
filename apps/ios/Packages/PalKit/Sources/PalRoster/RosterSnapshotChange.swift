@@ -19,10 +19,9 @@ extension Observable where Self: AnyObject {
     @discardableResult
     public func assignIfChanged<Value: Equatable>(
         _ keyPath: ReferenceWritableKeyPath<Self, Value>,
-        _ value: Value,
-        force: Bool = false
+        _ value: Value
     ) -> Bool {
-        guard force || self[keyPath: keyPath] != value else { return false }
+        guard self[keyPath: keyPath] != value else { return false }
         self[keyPath: keyPath] = value
         return true
     }

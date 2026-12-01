@@ -11,7 +11,6 @@
     "MacChatOpenJumpTests/readingKeepsStillForWorkingRow()": "the working row shifts rows 4 to 7 pt in a bottom-anchored list; it passed in one of five runner runs"
   },
   "palkit": {
-    "forceWritesAnEqualValue()": "Observation skips equal-value writes, so assignIfChanged(force:) never notifies and RosterModel activity does not refresh when liveness expires; the fix touches RosterModel.swift and ChatModel.swift, whose swiftlint baseline entries no longer match",
     "aSocketThatNeverGetsReadyIsStillAbandonedAtTheCeiling()": "timing bounds fail intermittently on the runner (4.7 s against a 3 s bound in one run, 0.8 s against an 850 ms floor in another); passes on a dev Mac"
   }
 }
