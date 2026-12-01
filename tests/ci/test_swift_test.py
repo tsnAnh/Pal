@@ -69,3 +69,28 @@ def test_a_baselined_failure_is_reported_but_does_not_fail_and_a_new_one_does():
 def test_a_failure_without_a_named_test_fails_even_when_every_named_one_is_baselined():
     red = {"testIdentifierString": "Old/red()", "failureText": "x"}
     assert not swift_test.parse_summary("macos", _summary(5, 2, [red]), {"Old/red()": "tracked"}).ok
+
+
+def test_a_swift_test_log_yields_failed_and_passed_tests_without_a_run_summary():
+    log = "\n".join([
+        "\u2718  Test forceWritesAnEqualValue() recorded an issue at RosterApplyGuardTests.swift:75:9: Expectation failed: hits == 1",
+        "\u2718  Test forceWritesAnEqualValue() failed after 0.5 seconds with 1 issue.",
+        "\u2714  Test other() passed after 0.1 seconds.",
+        "\u2714  Test case passing 1 argument x to param(x:) passed after 0.1 seconds.",
+        "\u2718  Test param(x:) with 3 test cases failed after 0.2 seconds with 1 issue.",
+        "\u2714  Test fine(x:) with 2 test cases passed after 0.2 seconds.",
+        "\u2714  Suite \"S\" passed after 1 seconds.",
+    ])
+    outcome = swift_test.parse_swift_testing_log("palkit", log, {"forceWritesAnEqualValue()": "tracked"})
+    assert (outcome.passed, outcome.failed) == (2, 2)
+    assert [f.test_id for f in outcome.new_failures] == ["param(x:)"]
+    assert outcome.known_failures[0].text.startswith("RosterApplyGuardTests.swift:75:9")
+    assert not outcome.ok
+    assert swift_test.parse_swift_testing_log("palkit", "\u2714  Test a() passed after 1 seconds.").ok
+
+
+def test_a_nonzero_swift_test_exit_without_a_named_failure_fails():
+    log = "\u2714  Test a() passed after 1 seconds."
+    assert not swift_test.parse_swift_testing_log("palkit", log, exit_code=1).ok
+    red = "\u2718  Test a() failed after 1 seconds with 1 issue."
+    assert swift_test.parse_swift_testing_log("palkit", red, {"a()": "tracked"}, exit_code=1).ok

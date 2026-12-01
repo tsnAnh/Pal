@@ -76,17 +76,48 @@ def parse_summary(name: str, summary: dict, known: dict[str, str] | None = None)
 def load_baseline(path: Path) -> dict[str, dict[str, str]]:
     if not path.exists():
         return {}
-    return json.loads(path.read_text(encoding="utf-8"))
+    return json.loads(path.read_text(encoding="utf-8-sig"))
 
 
-def read_bundle(path: Path, baseline: dict[str, dict[str, str]]) -> Outcome:
+FINISHED_TEST = re.compile(
+    r"^\S+\s+Test (?P<name>(?!case passing ).+?)(?: with \d+ test cases?)? (?P<verdict>passed|failed) after "
+)
+ISSUE = re.compile(r"^\S+\s+Test (?P<name>.+?) recorded an issue(?: .*?)? at (?P<where>\S+?): (?P<text>.*)$")
+SKIPPED_TEST = re.compile(r"^\S+\s+Test .+? skipped")
+
+
+def parse_swift_testing_log(
+    name: str, log: str, known: dict[str, str] | None = None, exit_code: int = 0
+) -> Outcome:
+    verdicts: dict[str, str] = {}
+    first_issue: dict[str, str] = {}
+    skipped = 0
+    for line in log.splitlines():
+        if match := ISSUE.match(line):
+            first_issue.setdefault(match["name"], f"{match['where']}: {match['text']}".strip())
+        elif match := FINISHED_TEST.match(line):
+            verdicts[match["name"]] = "failed" if match["verdict"] == "failed" or verdicts.get(match["name"]) == "failed" else "passed"
+        elif SKIPPED_TEST.match(line):
+            skipped += 1
+    failures = tuple(Failure(test, first_issue.get(test, "")) for test, verdict in verdicts.items() if verdict == "failed")
+    unexplained = 1 if exit_code != 0 and not failures else 0
+    return Outcome(name, len(verdicts) - len(failures), len(failures) + unexplained, skipped, failures, known or {})
+
+
+def read_result(path: Path, baseline: dict[str, dict[str, str]]) -> Outcome:
+    name = path.stem
+    known = baseline.get(name)
+    if path.suffix == ".log":
+        exit_file = path.with_suffix(".exit")
+        exit_code = int(exit_file.read_text(encoding="utf-8-sig").strip() or 0) if exit_file.exists() else 0
+        return parse_swift_testing_log(name, path.read_text(encoding="utf-8-sig", errors="replace"), known, exit_code)
     proc = subprocess.run(
         ["xcrun", "xcresulttool", "get", "test-results", "summary", "--path", str(path), "--compact"],
         capture_output=True, text=True, timeout=300, check=False,
     )
     if proc.returncode != 0:
         raise SystemExit(f"swift_test: xcresulttool failed on {path}: {proc.stderr.strip()}")
-    return parse_summary(path.stem, json.loads(proc.stdout), baseline.get(path.stem))
+    return parse_summary(name, json.loads(proc.stdout), known)
 
 
 def render(outcomes: list[Outcome]) -> str:
@@ -116,7 +147,7 @@ def render(outcomes: list[Outcome]) -> str:
 
 def report(bundles: list[Path], baseline_path: Path) -> int:
     baseline = load_baseline(baseline_path)
-    outcomes = [read_bundle(path, baseline) for path in bundles]
+    outcomes = [read_result(path, baseline) for path in bundles if path.suffix != ".exit"]
     text = render(outcomes)
     print(text)
     summary_file = os.environ.get("GITHUB_STEP_SUMMARY")
@@ -160,7 +191,7 @@ def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="swift_test")
     commands = parser.add_subparsers(dest="command", required=True)
     commands.add_parser("simulator", help="boot the newest available iPhone simulator and print its UDID")
-    rep = commands.add_parser("report", help="summarise .xcresult bundles; fail on a new failure or an absent run")
+    rep = commands.add_parser("report", help="summarise .xcresult bundles and swift test logs; fail on a new failure or an absent run")
     rep.add_argument("bundles", nargs="+", type=Path)
     rep.add_argument("--baseline", type=Path, default=DEFAULT_BASELINE)
     args = parser.parse_args(argv)
