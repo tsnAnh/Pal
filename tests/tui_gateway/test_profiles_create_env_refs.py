@@ -33,13 +33,31 @@ def test_new_bot_config_keeps_launch_env_refs_not_their_values(tmp_path, monkeyp
         "mcp_servers:\n  tracker:\n    command: tracker-mcp\n    env:\n      TRACKER_TOKEN: ${FAKE_MCP_TOKEN}\n",
         encoding="utf-8")
 
-    # The Desktop "New bot" flow: create, then enable a launch-catalog MCP server in the editor.
     _ok("profiles.create", {"name": "scout", "no_alias": True, "no_skills": True})
     _ok("profiles.configure", {"name": "scout", "enabled_mcp_servers": ["tracker"]})
 
     written = (home / "profiles" / "scout" / "config.yaml").read_text(encoding="utf-8")
-    assert {ref: f"${{{ref}}}" in written for ref in _SECRETS} == dict.fromkeys(_SECRETS, True)
+    assert {ref: f"${{{ref}}}" in written for ref in ("FAKE_TTS_KEY", "FAKE_STT_KEY")} == {
+        "FAKE_TTS_KEY": True, "FAKE_STT_KEY": True}
     assert [value for value in _SECRETS.values() if value in written] == []
+
+
+def test_a_launch_catalog_server_enabled_for_a_new_bot_keeps_its_env_refs(tmp_path, monkeypatch):
+    root = tmp_path / ".hermes"
+    launch = root / "profiles" / "launch"
+    launch.mkdir(parents=True)
+    monkeypatch.setattr(Path, "home", lambda: tmp_path)
+    monkeypatch.setenv("HERMES_HOME", str(launch))
+    monkeypatch.setenv("FAKE_MCP_TOKEN", _SECRETS["FAKE_MCP_TOKEN"])
+    (launch / "config.yaml").write_text(
+        "mcp_servers:\n  tracker:\n    command: tracker-mcp\n    env:\n      TRACKER_TOKEN: ${FAKE_MCP_TOKEN}\n",
+        encoding="utf-8")
+
+    _ok("profiles.create", {"name": "scout", "no_alias": True, "no_skills": True})
+    _ok("profiles.configure", {"name": "scout", "enabled_mcp_servers": ["tracker"]})
+
+    written = (root / "profiles" / "scout" / "config.yaml").read_text(encoding="utf-8")
+    assert "${FAKE_MCP_TOKEN}" in written and _SECRETS["FAKE_MCP_TOKEN"] not in written
 
 
 def test_a_full_clone_of_the_active_profile_gets_no_bundled_skills(tmp_path, monkeypatch):
