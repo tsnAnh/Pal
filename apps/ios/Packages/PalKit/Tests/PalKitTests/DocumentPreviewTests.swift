@@ -6,15 +6,25 @@ private final class FakeDocumentGenerator: DocumentThumbnailGenerating, @uncheck
     private let lock = NSLock()
     private let outcome: Result<GeneratedThumbnail?, any Error>
     private let delay: Duration
+    private let gated: Bool
+    private let startedEvents: AsyncStream<Void>.Continuation
+    private let releaseEvents: AsyncStream<Void>.Continuation
+    private let releases: AsyncStream<Void>
+    let starts: AsyncStream<Void>
     private var started = 0
     private var running = 0
     private var peak = 0
     private var kinds: [ChatDocumentKind?] = []
 
-    init(outcome: Result<GeneratedThumbnail?, any Error>, delay: Duration = .zero) {
+    init(outcome: Result<GeneratedThumbnail?, any Error>, delay: Duration = .zero, gated: Bool = false) {
         self.outcome = outcome
         self.delay = delay
+        self.gated = gated
+        (starts, startedEvents) = AsyncStream.makeStream()
+        (releases, releaseEvents) = AsyncStream.makeStream()
     }
+
+    func release() { releaseEvents.yield() }
 
     var calls: Int { lock.withLock { started } }
     var peakConcurrency: Int { lock.withLock { peak } }
@@ -28,6 +38,8 @@ private final class FakeDocumentGenerator: DocumentThumbnailGenerating, @uncheck
             kinds.append(kind)
         }
         defer { lock.withLock { running -= 1 } }
+        startedEvents.yield()
+        if gated { for await _ in releases { break } }
         if delay > .zero { try await Task.sleep(for: delay) }
         return try outcome.get()
     }
@@ -269,15 +281,16 @@ struct DocumentPreviewResolverTests {
 
     @Test("a document that scrolls off while waiting is cancelled and never generated")
     func cancelWhileQueued() async throws {
-        let generator = FakeDocumentGenerator(outcome: .success(thumbnail), delay: .milliseconds(200))
+        let generator = FakeDocumentGenerator(outcome: .success(thumbnail), gated: true)
         let rig = DocumentRig(source: FakeMediaAssetSource(answer: emptyAnswer(), payload: MediaFixtures.payload(count: 16)), generator: generator)
         defer { rig.cleanUp() }
         let running = Task { try await rig.resolver.resolve(MediaFixtures.reference("first.pdf", kind: .pdf), kind: .pdf) }
-        try await Task.sleep(for: .milliseconds(50))
+        var starts = generator.starts.makeAsyncIterator()
+        await starts.next()
         let waiting = Task { try await rig.resolver.resolve(MediaFixtures.reference("second.pdf", kind: .pdf), kind: .pdf) }
-        try await Task.sleep(for: .milliseconds(30))
         waiting.cancel()
         await #expect(throws: CancellationError.self) { try await waiting.value }
+        generator.release()
         _ = try await running.value
         #expect(generator.calls == 1)
 

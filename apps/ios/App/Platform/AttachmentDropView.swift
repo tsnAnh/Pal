@@ -31,13 +31,13 @@ final class AttachmentDropView: NSView {
         pasteboard.pasteboardItems?.map { $0.types.map(\.rawValue) } ?? []
     }
 
-    static func payloads(from pasteboard: NSPasteboard) -> [any DropPayload] {
+    static func payloads(from pasteboard: NSPasteboard, receivingPromises: Bool) -> [any DropPayload] {
         let items = pasteboard.pasteboardItems ?? []
         var payloads: [any DropPayload] = items
             .filter { !DropSource.isFilePromise(typeIdentifiers: $0.types.map(\.rawValue)) }
             .map { PasteboardItemPayload(item: $0) as any DropPayload }
         let receivers = pasteboard.readObjects(forClasses: [NSFilePromiseReceiver.self], options: nil) as? [NSFilePromiseReceiver] ?? []
-        payloads += receivers.map { PromisePayload(receiver: $0) as any DropPayload }
+        payloads += receivers.map { PromisePayload(receiver: $0, delivery: receivingPromises ? PromiseDelivery.begin($0) : nil) as any DropPayload }
         return payloads
     }
 
@@ -65,7 +65,7 @@ final class AttachmentDropView: NSView {
             DropTrace.note("perform", items: Self.items(of: pasteboard), destination: destination, verdict: "refuse", refusal: "no-intake")
             return false
         }
-        return AttachmentIntake.receive(payloads: Self.payloads(from: pasteboard), intake: intake)
+        return AttachmentIntake.receive(payloads: Self.payloads(from: pasteboard, receivingPromises: true), intake: intake)
     }
 
     override func draggingEntered(_ sender: NSDraggingInfo) -> NSDragOperation {

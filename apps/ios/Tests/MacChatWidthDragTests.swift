@@ -27,7 +27,7 @@ struct MacChatWidthDragTests {
         var distanceFromNewest: Double
     }
 
-    private func drag(_ stage: VisibleRowsStage, from startWidth: Double) async throws -> [Step] {
+    private static func drag(_ stage: VisibleRowsStage, from startWidth: Double) async throws -> [Step] {
         ChatOpenMetrics.isOn = true
         let probe = MainStallProbe()
         probe.start()
@@ -53,11 +53,22 @@ struct MacChatWidthDragTests {
         return steps
     }
 
-    @Test(
-        "dragging the sidebar edge across a 200 row chat keeps every frame under 16 ms, content steady and the newest row anchored",
-        arguments: [1000.0, 560.0]
-    )
-    func liveDragOfALongChat(startWidth: Double) async throws {
+    struct Drag {
+        var steps: [Step]
+        var summary: String
+        var settledDistance: Double
+        var longestBlankStreak: Int
+
+        var rest: ArraySlice<Step> { steps.dropFirst() }
+        var first: Step { steps[0] }
+        var worstStall: Double { rest.map(\.stallMilliseconds).max() ?? 0 }
+        var ninetyFifthStall: Double {
+            let stalls = rest.map(\.stallMilliseconds).sorted()
+            return stalls.isEmpty ? 0 : stalls[min(stalls.count - 1, Int(Double(stalls.count) * 0.95))]
+        }
+    }
+
+    static func measure(startWidth: Double) async throws -> Drag {
         let stage = try await VisibleRowsStage(opening: VisibleRowsStage.tallTailWorld(count: 200))
         defer { stage.host.close() }
         stage.host.resize(to: CGSize(width: startWidth, height: 830))
@@ -87,16 +98,37 @@ struct MacChatWidthDragTests {
                 step.width, step.stallMilliseconds, step.contentHeight, step.contentChange * 100, step.rowBodies, step.distanceFromNewest
             ))
         }
-        let context = Comment(rawValue: summary)
-        #expect(first.stallMilliseconds <= Self.firstStepBudgetMilliseconds, context)
-        let firstStepReason = "the first step swaps LazyVStack's estimate for the realized rows once, measured 2.6 to 3.3 percent: \(summary)"
-        #expect(first.contentChange <= Self.firstStepContentChangeLimit, Comment(rawValue: firstStepReason))
-        #expect(ninetyFifth <= Self.frameBudgetMilliseconds, context)
-        #expect(worstStall <= Self.singleStallBudgetMilliseconds, context)
+        return Drag(steps: steps, summary: summary, settledDistance: stage.distanceFromNewest, longestBlankStreak: stage.longestBlankStreak)
+    }
+
+    @Test(
+        "dragging the sidebar edge across a 200 row chat keeps the content steady, the newest row anchored and no pane blank",
+        arguments: [1000.0, 560.0]
+    )
+    func liveDragOfALongChat(startWidth: Double) async throws {
+        let drag = try await Self.measure(startWidth: startWidth)
+        let context = Comment(rawValue: drag.summary)
+        let worstChange = drag.rest.map(\.contentChange).max() ?? 0
+        let worstDrift = drag.steps.map(\.distanceFromNewest).max() ?? 0
+        let firstStepReason = "the first step swaps LazyVStack's estimate for the realized rows once, measured 2.6 to 3.3 percent: \(drag.summary)"
+        #expect(drag.first.contentChange <= Self.firstStepContentChangeLimit, Comment(rawValue: firstStepReason))
         #expect(worstChange <= Self.contentChangeLimit, context)
         #expect(worstDrift <= Self.linesOfDrift, context)
-        #expect(stage.distanceFromNewest <= ChatScrollMachine.atBottomTolerance, context)
-        #expect(stage.longestBlankStreak <= VisibleRowsStage.framesAllowed, context)
+        #expect(drag.settledDistance <= ChatScrollMachine.atBottomTolerance, context)
+        #expect(drag.longestBlankStreak <= VisibleRowsStage.framesAllowed, context)
+    }
+}
+
+@MainActor
+@Suite("Mac chat live width drag timing", .serialized, .enabled(if: MacChatBench.output != nil))
+struct MacChatWidthDragTimingTests {
+    @Test("dragging the sidebar edge across a 200 row chat keeps every frame under 16 ms", arguments: [1000.0, 560.0])
+    func liveDragStaysUnderTheFrameBudget(startWidth: Double) async throws {
+        let drag = try await MacChatWidthDragTests.measure(startWidth: startWidth)
+        let context = Comment(rawValue: drag.summary)
+        #expect(drag.first.stallMilliseconds <= MacChatWidthDragTests.firstStepBudgetMilliseconds, context)
+        #expect(drag.ninetyFifthStall <= MacChatWidthDragTests.frameBudgetMilliseconds, context)
+        #expect(drag.worstStall <= MacChatWidthDragTests.singleStallBudgetMilliseconds, context)
     }
 }
 #endif
