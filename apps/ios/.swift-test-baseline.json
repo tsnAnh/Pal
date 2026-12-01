@@ -7,8 +7,7 @@
     "MarkdownHeightParityTests/theTextAndTheTextViewPathsReportTheSameHeight()": "the SwiftUI text path prefixes link favicons the text view path lacks, so the sample wraps differently (79 vs 56 pt)",
     "MacChatWidthDragTests/liveDragOfALongChat(startWidth:)": "wall-clock budget: 95th percentile frame stall 25.8 ms against 16 ms on the runner VM; passes on dev hardware",
     "MacChatFirstLayoutTests/openKeepsTheContentNearItsSettledHeight()": "wall-clock budget: open settles in 1640 ms against 1000 ms on the runner VM; passes on dev hardware",
-    "MacChatOpenBudgetTests/opensWithinBudget(messages:)": "wall-clock budget: longest stall 519 ms against 250 ms on the runner VM; passes on dev hardware",
-    "MacChatOpenJumpTests/readingKeepsStillForWorkingRow()": "the working row shifts rows 4 to 7 pt in a bottom-anchored list; it passed in one of five runner runs"
+    "MacChatOpenBudgetTests/opensWithinBudget(messages:)": "wall-clock budget: longest stall 519 ms against 250 ms on the runner VM; passes on dev hardware"
   },
   "palkit": {
     "aSocketThatNeverGetsReadyIsStillAbandonedAtTheCeiling()": "timing bounds fail intermittently on the runner (4.7 s against a 3 s bound in one run, 0.8 s against an 850 ms floor in another); passes on a dev Mac"
