@@ -16,8 +16,8 @@ struct CatchUpNoticeTests {
 
     @Test("a fresh page landing inside the window cancels the wait and shows no notice")
     func freshPageShowsNoNotice() async {
-        let wait = Task { await LoadingPolicy.waited(LoadingPolicy.catchUpNoticeWindow) }
-        try? await Task.sleep(for: .milliseconds(20))
+        let wait = Task { await LoadingPolicy.waited(.seconds(60)) }
+        await Task.yield()
         wait.cancel()
         #expect(await wait.value == false)
     }
