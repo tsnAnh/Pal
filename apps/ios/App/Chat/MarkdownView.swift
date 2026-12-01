@@ -229,6 +229,7 @@ struct InlineText: View {
     @Environment(\.displayScale) private var displayScale
     @ScaledMetric(relativeTo: .body) private var iconSize: CGFloat = 17
     @ScaledMetric(relativeTo: .body) private var textScale: CGFloat = 1
+    @ScaledMetric(relativeTo: .footnote) private var codeSize: CGFloat = PalTextStyle.chatCode.size
 
     var body: some View {
         composed
@@ -241,9 +242,18 @@ struct InlineText: View {
 
     private var defaultInk: Color { PalTokens.textPrimary }
 
+    private func codeStyled(_ text: AttributedString) -> AttributedString {
+        var styled = text
+        let code = Font.system(size: codeSize, weight: weight ?? .regular, design: .monospaced)
+        for run in text.runs where run.inlinePresentationIntent?.contains(.code) == true {
+            styled[run.range].font = code
+        }
+        return styled
+    }
+
     private var composed: Text {
         let mark = FindMark(surface: foreground == nil ? .agent : .user, accent: chatAccent, isCurrent: isCurrentMatch)
-        let highlighted = InlineTextComposer.highlight(text, query: highlight, fill: mark.fill, ink: mark.ink)
+        let highlighted = codeStyled(InlineTextComposer.highlight(text, query: highlight, fill: mark.fill, ink: mark.ink))
         let line = ChatLineBox(fontSize: style.size * textScale)
         let iconOffset = InlineIconMetrics.baselineOffset(iconHeight: iconSize, line: line)
         return InlineTextComposer.compose(highlighted) { link in
