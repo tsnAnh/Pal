@@ -74,15 +74,11 @@ def uncounted_runtime_work_units(runner):
     unit: a managed worker's session and process, an executing session's id and route, a tracked
     mutation task, a side agent (/bg, /btw) thread."""
     import os
-    running = getattr(runner, '_running_agents', {})
+    from gateway.session_cron import cron_session_job_id
     units = []
     for authority in all_authorities(runner):
         units.extend(managed_worker_units(authority))
-        workers = getattr(authority, '_managed_workers', {})
-        from gateway.session_cron import cron_session_job_id
-        for sid, live, _ in executing_sessions(authority):
-            if live.route in running or sid in workers:
-                continue
+        for sid, live in unmapped_executing_sessions(runner, authority):
             unit = {'kind': 'session', 'session': sid, 'route': live.route, 'pid': os.getpid()}
             if (job_id := cron_session_job_id(authority, sid)) is not None:
                 unit['cron_job_id'] = job_id  # a cron fire names the job it runs
