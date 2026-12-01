@@ -131,3 +131,14 @@ def test_fire_still_unknown_past_its_bound_stays_held_and_notifies_once(tmp_path
         assert jobs.get_job(job['id'])['state'] == 'paused'
         assert [job_id for job_id, _ in notices] == [job['id']]
         assert 'unknown' in notices[0][1]
+
+
+def test_hold_stays_while_any_admission_journal_is_unreadable(tmp_path, monkeypatch):
+    with jobs.use_cron_store(tmp_path / 'cron'):
+        job = jobs.create_job(prompt='report', schedule='every 1h', deliver='local')
+        fire = executions.create_execution(job['id'], source='test')['id']
+        journal = _unknown_fire(monkeypatch, job, fire)
+        journal.write_text('{"params": {"job_id"')
+        _owner_answers(monkeypatch, lambda method, request: {'status': 'started', 'result': None})
+        scheduler_authority.reconcile_pending()
+        assert jobs.get_job(job['id'])['state'] == 'paused'

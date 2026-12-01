@@ -96,14 +96,16 @@ def _hold_since(journal, record):
 def _open_holds():
     from hermes_constants import get_hermes_home
     holds = {}
+    unreadable = False
     for journal in sorted((get_hermes_home() / 'cron' / 'admissions').glob('*.json')):
         try:
             record = json.loads(journal.read_text(encoding='utf-8-sig'))
             if record.get('pause_recorded'):
                 holds.setdefault(record['params']['job_id'], []).append((journal, record))
         except (OSError, ValueError, KeyError, TypeError):
+            unreadable = True
             logging.getLogger(__name__).warning('Cron admission journal unreadable: %s', journal, exc_info=True)
-    return holds
+    return holds, unreadable
 
 
 def _notify_overdue_hold(job, runs):
@@ -131,7 +133,7 @@ def _notify_overdue_hold(job, runs):
 def settle_unknown_holds(*, allow_notice=True):
     from cron.jobs import list_jobs, resume_job
     log = logging.getLogger(__name__)
-    holds = _open_holds()
+    holds, unreadable = _open_holds()
     for job in list_jobs(include_disabled=True):
         if not _is_unknown_hold(job):
             continue
@@ -140,6 +142,9 @@ def settle_unknown_holds(*, allow_notice=True):
             if runs:
                 if allow_notice:
                     _notify_overdue_hold(job, runs)
+                continue
+            if unreadable:
+                log.warning('Cron %s stays paused: an admission journal is unreadable, so its run may still be unsettled', job['id'])
                 continue
             resume_job(job['id'])
             log.info('Cron %s resumed: no run with an unknown outcome is left', job['id'])
