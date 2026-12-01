@@ -25,6 +25,7 @@ final class FakeGateway: @unchecked Sendable {
     private let queue = DispatchQueue(label: "fake-gateway")
     private let state = Mutex(State())
     private let handler: Handler
+    private let readyDelay = Mutex<@Sendable (Int) -> Duration?>({ _ in .zero })
 
     private init(handler: @escaping Handler) throws {
         self.handler = handler
@@ -63,6 +64,10 @@ final class FakeGateway: @unchecked Sendable {
 
     var url: URL {
         URL(string: "ws://127.0.0.1:\(listener.port?.rawValue ?? 0)/api/ws")!
+    }
+
+    func setReadyDelay(_ delay: @escaping @Sendable (_ connection: Int) -> Duration?) {
+        readyDelay.withLock { $0 = delay }
     }
 
     var connectionCount: Int { state.withLock { $0.nextIndex } }
@@ -107,7 +112,7 @@ final class FakeGateway: @unchecked Sendable {
             switch newState {
             case .ready:
                 state.withLock { _ = $0.live.insert(index) }
-                send(["jsonrpc": "2.0", "method": "event", "params": ["type": "gateway.ready", "payload": [:]]], over: connection)
+                sendReady(over: connection, index: index)
                 receive(connection, index)
             case .failed, .cancelled:
                 state.withLock { _ = $0.live.remove(index) }
@@ -116,6 +121,20 @@ final class FakeGateway: @unchecked Sendable {
             }
         }
         connection.start(queue: queue)
+    }
+
+    private func sendReady(over connection: NWConnection, index: Int) {
+        let ready: JSONValue = ["jsonrpc": "2.0", "method": "event", "params": ["type": "gateway.ready", "payload": [:]]]
+        guard let delay = readyDelay.withLock({ $0 })(index) else { return }
+        if delay == .zero {
+            send(ready, over: connection)
+            return
+        }
+        let milliseconds = Int(delay.components.seconds * 1000 + delay.components.attoseconds / 1_000_000_000_000_000)
+        queue.asyncAfter(deadline: .now() + .milliseconds(milliseconds)) { [self] in
+            guard state.withLock({ $0.live.contains(index) }) else { return }
+            send(ready, over: connection)
+        }
     }
 
     private func receive(_ connection: NWConnection, _ index: Int) {

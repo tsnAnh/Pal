@@ -51,7 +51,7 @@ final class BotThreadModel {
     var counterpart: BotThreadParticipant? { timeline.participants.first { !$0.isSelf } }
 
     func start() {
-        guard runner == nil, let connector = connectionModel.chatConnector else { return }
+        guard runner == nil, let connector = connectionModel.sharedConnector else { return }
         runner = Task { await self.run(connector) }
     }
 
@@ -85,7 +85,7 @@ final class BotThreadModel {
         }
     }
 
-    private func run(_ connector: PalClientConnector) async {
+    private func run(_ connector: SharedClientConnector) async {
         var delay = Duration.milliseconds(500)
         while !Task.isCancelled {
             do {

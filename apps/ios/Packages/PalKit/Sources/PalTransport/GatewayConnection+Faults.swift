@@ -1,12 +1,19 @@
 import PalProtocol
 
 extension GatewayConnection {
-    public func call(_ method: String, params: JSONValue? = nil, timeout: Duration? = nil) async throws -> JSONValue {
+    public func call(
+        _ method: String,
+        params: JSONValue? = nil,
+        timeout: Duration? = nil,
+        retryingOnLoss: Bool = false
+    ) async throws -> JSONValue {
         let trace = TraceID.random()
+        let wasClosed = isClosed
         do {
             return try await send(method, params: params, timeout: timeout, trace: trace)
         } catch let error as GatewayTransportError {
-            if let faults, method != Self.reportMethod, let fault = Self.fault(error, method: method, trace: trace) {
+            if case .closed = error, retryingOnLoss { throw error }
+            if let faults, !wasClosed, method != Self.reportMethod, let fault = Self.fault(error, method: method, trace: trace) {
                 await faults.record(fault)
             }
             throw error

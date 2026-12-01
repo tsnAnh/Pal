@@ -53,7 +53,6 @@ final class ConnectionModel {
     private let diagnostics: Diagnostics
     let presence: ReachPresence
     private var connection: GatewayConnection?
-    private var reopening: Task<GatewayConnection, any Error>?
     private var attentionChain: Task<Void, Never>?
     private var methodProbe: Task<Void, Never>?
     private var pendingRestore = false
@@ -138,7 +137,7 @@ final class ConnectionModel {
 
     func retryConnection() async {
         guard case .failed = phase else { return }
-        await connect()
+        await connect(reusingClient: true)
     }
 
     var negotiatedRuntime: JSONValue? { connection?.negotiatedRuntime }
@@ -147,31 +146,13 @@ final class ConnectionModel {
         client.map(PalClientConnector.init(client:))
     }
 
-    func rpc(_ method: String, _ params: JSONValue? = nil, timeout: Duration? = nil) async throws -> JSONValue {
-        if let connection {
-            do {
-                return try await connection.call(method, params: params, timeout: timeout)
-            } catch let error as GatewayTransportError {
-                if case .rpc = error { throw error }
-            } catch is CancellationError {
-                throw CancellationError()
-            } catch {}
-        }
-        let fresh = try await reopen()
-        return try await fresh.call(method, params: params, timeout: timeout)
+    var sharedConnector: SharedClientConnector? {
+        client.map(SharedClientConnector.init(client:))
     }
 
-    private func reopen() async throws -> GatewayConnection {
-        if let reopening { return try await reopening.value }
+    func rpc(_ method: String, _ params: JSONValue? = nil, timeout: Duration? = nil) async throws -> JSONValue {
         guard let client else { throw PalClientError.notSignedIn }
-        let previous = connection
-        let task = Task { try await client.connect() }
-        reopening = task
-        defer { reopening = nil }
-        let fresh = try await task.value
-        connection = fresh
-        await previous?.close()
-        return fresh
+        return try await client.call(method, params: params, timeout: timeout)
     }
 
     static let displayStreamPath = "/api/display/ws"
@@ -187,6 +168,7 @@ final class ConnectionModel {
         await presence.unregisterPush()
         await connection?.close()
         connection = nil
+        await client?.shutdown()
         client = nil
         try? await auth.signOut()
         cache.removeAll()
@@ -231,6 +213,7 @@ final class ConnectionModel {
 
     private func connect(reusingClient: Bool = false) async {
         phase = .connecting
+        if !reusingClient { await client?.shutdown() }
         let client = reusingClient ? (self.client ?? makeClient()) : makeClient()
         self.client = client
         do {
@@ -240,7 +223,7 @@ final class ConnectionModel {
             if isLocalEngine { await localEngine.startIfStopped() }
             #endif
             await connection?.close()
-            let connection = try await client.connect()
+            let connection = try await client.shared()
             self.connection = connection
             let description = try await client.describeRuntime(on: connection)
             adopt(userName: await auth.userID)

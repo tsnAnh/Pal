@@ -77,19 +77,23 @@ public struct PalClient: Sendable {
     private let diagnostics: Diagnostics
     private let dialOptions: GatewayDialOptions
     public let presence: ReachPresence?
+    private let gate: DialGate
+    private let hub = GatewayHub()
 
     public init(
         auth: AuthSession,
         transport: any HTTPTransport,
         diagnostics: Diagnostics = .silent,
         dialOptions: GatewayDialOptions = GatewayDialOptions(),
-        presence: ReachPresence? = nil
+        presence: ReachPresence? = nil,
+        dialPolicy: DialPolicy = .standard
     ) {
         self.auth = auth
         self.transport = transport
         self.diagnostics = diagnostics
         self.dialOptions = dialOptions
         self.presence = presence
+        gate = DialGate(policy: dialPolicy)
     }
 
     public func mintSocketTicket(profile: String? = nil) async throws -> SocketTicket {
@@ -109,7 +113,30 @@ public struct PalClient: Sendable {
         }
     }
 
+    public func shared(profile: String? = nil, reach role: ReachRole = .offerTarget) async throws -> GatewayConnection {
+        try await hub.lease(GatewayLinkKey(profile: profile, role: role)) { try await self.connect(profile: profile, reach: role) }
+    }
+
+    public func call(_ method: String, params: JSONValue? = nil, timeout: Duration? = nil) async throws -> JSONValue {
+        let key = GatewayLinkKey(profile: nil, role: .offerTarget)
+        return try await hub.call(
+            key,
+            dial: { try await self.connect(reach: .offerTarget) },
+            method: method,
+            params: params,
+            timeout: timeout ?? dialOptions.requestTimeout
+        )
+    }
+
+    public func shutdown() async {
+        await hub.shutdown()
+    }
+
     public func connect(profile: String? = nil, reach role: ReachRole = .passive) async throws -> GatewayConnection {
+        try await gate.run { try await self.dialAndNegotiate(profile: profile, reach: role) }
+    }
+
+    private func dialAndNegotiate(profile: String?, reach role: ReachRole) async throws -> GatewayConnection {
         guard let baseURL = await auth.baseURL else { throw PalClientError.notSignedIn }
         let clock = ContinuousClock()
         let begin = clock.now

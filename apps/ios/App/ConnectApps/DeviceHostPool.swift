@@ -130,7 +130,7 @@ final class DeviceHostPool {
         if let existing = stacks[key] { return existing }
         guard let client = connection.client else { return nil }
         let stack = DeviceToolStack.make(
-            connect: { try await client.connect(profile: profile, reach: .deviceHost) },
+            connect: { try await client.shared(profile: profile, reach: .deviceHost) },
             providers: .system(screenActivity: { [screenIndicator] active in screenIndicator.report(active) }),
             permissions: SystemPermissions(),
             consent: consent,

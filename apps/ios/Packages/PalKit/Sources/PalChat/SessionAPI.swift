@@ -76,6 +76,18 @@ public struct PalClientConnector: ChatConnector {
     }
 }
 
+public struct SharedClientConnector: ChatConnector {
+    public let client: PalClient
+
+    public init(client: PalClient) {
+        self.client = client
+    }
+
+    public func connect() async throws -> GatewayConnection {
+        try await client.shared()
+    }
+}
+
 public enum ReactionTarget: Sendable, Hashable {
     case row(Int)
     case newest(role: String)
