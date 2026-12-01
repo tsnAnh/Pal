@@ -13,6 +13,7 @@ from gateway.session import SessionSource
 from gateway.session_policy import _resolve_toolsets
 from hermes_cli.tools_config import _get_platform_tools
 from tools.bot_mode_dm import ensure_message_agent_tool, message_agent_authorized
+from tools.bot_mode_dm_coordination import approved_chat
 from tools.core_tool_guarantee import ensure_core_tools, stage_core_tools
 from toolsets import resolve_toolset
 
@@ -229,4 +230,24 @@ def test_slack_owner_chat_keeps_message_agent_through_a_rebuild(bot_home, monkey
     assert ensure_core_tools(agent) == []
     staged, names = [], set()
     stage_core_tools(agent, staged, names)
-    assert names == {"message_agent"}
+    assert names == {"message_agent", "skills_list", "skill_view", "read_file"}
+
+
+@pytest.mark.asyncio
+async def test_a_slack_background_task_of_an_approved_user_can_message_bots(bot_home, monkeypatch):
+    from unittest.mock import AsyncMock, MagicMock, patch
+
+    monkeypatch.setenv("SLACK_ALLOWED_USERS", OWNER)
+    runner = _runner()
+    runner.adapters[Platform.SLACK] = adapter = AsyncMock(spec=["send", "extract_media", "extract_images"])
+    adapter.extract_media = lambda text: ([], text)
+    adapter.extract_images = lambda text: ([], text)
+    runner.session_store = MagicMock(get_model_override=MagicMock(return_value=None))
+    runner._voice_mode, runner._session_db, runner._reasoning_config = {}, None, None
+    runner._provider_routing, runner._fallback_model, runner._background_tasks = {}, None, set()
+    agent = MagicMock(run_conversation=MagicMock(return_value={"final_response": "done", "messages": []}))
+    with patch("gateway.run._resolve_runtime_agent_kwargs", return_value={"api_key": "k"}), \
+         patch("gateway.run._load_gateway_config", return_value={}), \
+         patch("run_agent.AIAgent", return_value=agent):
+        await runner._run_background_task("hi", _source(), "bg_slack")
+    assert agent._approved_bot_chat is True

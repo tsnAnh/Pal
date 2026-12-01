@@ -170,3 +170,49 @@ def test_message_agent_is_present_and_survives_a_rebuild_on_every_gateway_surfac
     stage_core_tools(agent, staged, names)
     assert "message_agent" in names and "message_agent" in {t["function"]["name"] for t in staged}
     assert agent.warnings == []
+
+
+def _slack_chat_agent(home: Path, *, tools=(), approved=True, asks=True, disabled=None):
+    agent = types.SimpleNamespace(
+        tools=[{"type": "function", "function": {"name": name}} for name in tools], valid_tool_names=set(tools),
+        persistence=types.SimpleNamespace(scope=types.SimpleNamespace(profile_dir=home)),
+        session_id="slack-1", platform="slack", _session_title_hint=None, _bot_mode_protocol=True,
+        _configured_disabled_toolsets=disabled, _approved_bot_chat=approved, warnings=[],
+        clarify_callback=(lambda questions: {}) if asks else None)
+    agent._emit_warning = agent.warnings.append
+    return agent
+
+
+SLACK_CAPABILITIES = {
+    "skills": {"skills_list", "skill_view"},
+    "file reader": {"read_file"},
+    "question card": {"clarify"},
+}
+
+
+@pytest.mark.parametrize("capability", SLACK_CAPABILITIES)
+def test_a_slack_chat_that_lost_a_capability_gets_it_back(tmp_path, capability):
+    carried = set().union(*SLACK_CAPABILITIES.values()) - SLACK_CAPABILITIES[capability]
+    agent = _slack_chat_agent(_managed(tmp_path), tools=carried | {"message_agent"})
+    assert ensure_core_tools(agent) == []
+    assert SLACK_CAPABILITIES[capability] <= _names(agent) and SLACK_CAPABILITIES[capability] <= agent.valid_tool_names
+    assert agent.warnings == []
+
+
+@pytest.mark.parametrize("capability", SLACK_CAPABILITIES)
+def test_a_slack_capability_that_cannot_be_restored_is_named_once(tmp_path, monkeypatch, capability):
+    monkeypatch.setattr("model_tools.get_tool_definitions", lambda **_: [])
+    agent = _slack_chat_agent(_managed(tmp_path), tools={"message_agent"})
+    assert capability in ensure_core_tools(agent)
+    ensure_core_tools(agent)
+    named = [line for line in agent.warnings if f"The {capability} tool" in line]
+    assert len(named) == 1 and "missing" in named[0]
+
+
+def test_capabilities_stay_off_where_the_chat_is_not_approved_or_the_owner_turned_them_off(tmp_path):
+    home = _managed(tmp_path)
+    stranger = _slack_chat_agent(home, approved=False)
+    assert ensure_core_tools(stranger) == [] and not stranger.tools and not stranger.warnings
+    quiet = _slack_chat_agent(home, asks=False, disabled=["skills"])
+    ensure_core_tools(quiet)
+    assert not _names(quiet) & {"skills_list", "skill_view", "clarify"} and "read_file" in _names(quiet)
