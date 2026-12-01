@@ -84,6 +84,9 @@ async def hello(connection, ref, params):
                                     device.device_id, device.label, kind=device.kind.value)
         except device_connectors.StoreUnreadable as exc:
             raise RuntimeStoreError('storage_unavailable', detail=str(exc)) from exc
+        from gateway.session_authorities import served_profile_name
+        logger.info('Device host enrolled profile=%s device=%s peer=%s', served_profile_name(connection.authority.profile_id),
+                    device.device_id[:8], getattr(connection.transport, '_peer', 'unknown'))
     return {'recorded': True, 'same_host': slot.same_host}
 
 
