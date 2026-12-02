@@ -179,3 +179,23 @@ async def test_queued_event_with_a_non_discord_id_skips_reactions(adapter):
     await adapter.on_processing_complete(event, ProcessingOutcome.FAILURE)
 
     assert channel.partials == {}
+
+
+@pytest.mark.asyncio
+async def test_a_silent_turn_reacts_with_its_emoji_and_the_success_swap_adds_no_checkmark(adapter):
+    raw_message = SimpleNamespace(add_reaction=AsyncMock(), remove_reaction=AsyncMock())
+    event = _make_event("m-silent", raw_message)
+
+    assert await adapter.react_to_message(event, "👍") is True
+    raw_message.add_reaction.assert_awaited_once_with("👍")
+
+    raw_message.add_reaction.reset_mock()
+    event._answered_with_reaction = True
+    await adapter.on_processing_complete(event, ProcessingOutcome.SUCCESS)
+    raw_message.remove_reaction.assert_awaited_once()
+    raw_message.add_reaction.assert_not_awaited()
+
+
+@pytest.mark.asyncio
+async def test_a_silent_turn_with_no_message_to_react_to_sends_nothing(adapter):
+    assert await adapter.react_to_message(_make_event("m-gone", None), "👍") is False

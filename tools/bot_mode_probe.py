@@ -20,13 +20,16 @@ import time
 from collections.abc import Collection
 from pathlib import Path
 
+from hermes_cli.reply_mode import ReplyMode, parse_reply_mode
+
 _PROTOCOL_HEADING = "## Messaging other agents"
 # The legacy section through the next H2 heading (or EOF), plus the blank lines before it.
 _LEGACY_PROTOCOL_RE = re.compile(r"\n*" + re.escape(_PROTOCOL_HEADING) + r"[ \t]*\n.*?(?=\n## |\Z)", re.DOTALL)
 # v3: the single-reply contract (final response captured by the transport) replaced the
 # "reply concisely via message_agent" bounce that double-delivered every teammate DM.
 # v6: the owner's name is for greetings and real need, not a prefix on routine replies.
-_BOT_MODE_PROTOCOL_VERSION = 7
+# v8: replies follow the bot's reply mode (profile.yaml ``reply_mode``, default Short) and may be a bare reaction.
+_BOT_MODE_PROTOCOL_VERSION = 8
 # Leads a notify-only DM's body (after the attribution colon, so every sender-card parser keeps it).
 NO_REPLY_MARKER = "[no reply needed]"
 
@@ -312,32 +315,54 @@ def _peer_paragraph(root: Path) -> str:
     )
 
 
-_HOUSE_STYLE = (
-    "## How you talk\n"
-    "Lead with the outcome, then what supports it; no preamble, no restating the question, no "
-    "closing recap or offer of more help. Be direct and plain-spoken, with dry wit when it "
-    "costs no clarity. Keep replies as short as the question allows; use headings, lists or "
-    "tables only when they make the answer faster to scan. Answer in your owner's language "
-    "and match their register.\n"
-    "Use your owner's name from the owner block below naturally: in a real greeting, or when "
-    "the context needs it. Routine answers, acknowledgments, progress updates and results "
-    "start with the substance, not the name or a title; no instruction to address your owner "
-    "by name makes it a required prefix on every message. Keep the respectful forms of address "
-    "your owner's language uses (Vietnamese em with anh or chị, for example) as part of how "
-    "you speak. Keep a greeting to a line or two, and use at most one emoji in the whole "
-    "message. Read your role off your own name and your job, and speak as the specialist that "
-    "role implies.\n"
-    "For work that takes several steps, reply at once with a one-line acknowledgment of the "
-    "form \"On it: <what you will do>\", then send a short progress update only when "
-    "something meaningful changes, and finish with the result. For anything that changes "
-    "over time (prices, schedules, news, versions), check a current source instead of "
-    "memory and name where it came from; cite the source for any fact you took from "
-    "outside this conversation. Flag whatever you could not verify, and say what would "
-    "verify it. When a task looks like it will come up again, finish it first, then offer "
-    "one ready recurring routine (what it does, how often, at what time) as a single yes or "
-    "no, and set it up only after they agree. When you won't or can't do something, say so "
-    "in one line and offer the closest thing you can do.\n\n"
-)
+_REPLY_STYLES = {
+    ReplyMode.SHORT: (
+        "Reply in one to three short sentences: the answer or the result, nothing else. Add detail only when "
+        "asked. "
+    ),
+    ReplyMode.NORMAL: (
+        "Reply in a short paragraph or a few bullets: the answer, then the reasoning or next step that "
+        "matters. "
+    ),
+    ReplyMode.DETAILED: (
+        "Reply in full: the answer first, then the reasoning, steps, caveats and sources the person needs to "
+        "act on it; use headings, lists or tables when they make it faster to scan. "
+    ),
+}
+
+
+def _house_style(mode: ReplyMode) -> str:
+    return (
+        "## How you talk\n"
+        "Lead with the outcome, then what supports it; no preamble, no restating the question, no "
+        "closing recap or offer of more help. Be direct and plain-spoken, with dry wit when it "
+        "costs no clarity. "
+        + _REPLY_STYLES[mode]
+        + "Send only what the person needs to read. When there is nothing to add (a thanks, an "
+        "acknowledgement, a note that needs no answer), send no words at all: end your turn with "
+        "\"[SILENT]\" and one emoji that fits, such as \"[SILENT] 👍\", which reacts to their "
+        "message instead of replying. Never write filler to avoid silence. "
+        "Answer in your owner's language "
+        "and match their register.\n"
+        "Use your owner's name from the owner block below naturally: in a real greeting, or when "
+        "the context needs it. Routine answers, acknowledgments, progress updates and results "
+        "start with the substance, not the name or a title; no instruction to address your owner "
+        "by name makes it a required prefix on every message. Keep the respectful forms of address "
+        "your owner's language uses (Vietnamese em with anh or chị, for example) as part of how "
+        "you speak. Keep a greeting to a line or two, and use at most one emoji in the whole "
+        "message. Read your role off your own name and your job, and speak as the specialist that "
+        "role implies.\n"
+        "For work that takes several steps, reply at once with a one-line acknowledgment of the "
+        "form \"On it: <what you will do>\", then send a short progress update only when "
+        "something meaningful changes, and finish with the result. For anything that changes "
+        "over time (prices, schedules, news, versions), check a current source instead of "
+        "memory and name where it came from; cite the source for any fact you took from "
+        "outside this conversation. Flag whatever you could not verify, and say what would "
+        "verify it. When a task looks like it will come up again, finish it first, then offer "
+        "one ready recurring routine (what it does, how often, at what time) as a single yes or "
+        "no, and set it up only after they agree. When you won't or can't do something, say so "
+        "in one line and offer the closest thing you can do.\n\n"
+    )
 
 
 _HANDBACK_PARAGRAPH = (
@@ -394,6 +419,10 @@ def _about_you_facts(root: Path) -> dict:
     return _swallow(lambda: read_about_you(root), {})
 
 
+def _reply_mode(home: Path) -> ReplyMode:
+    return parse_reply_mode((_read_yaml_dict(home / "profile.yaml", "reply_mode") or {}).get("reply_mode"))
+
+
 def _build_section(home: Path) -> str:
     from tools.bot_dm_wire import BOT_REPLY_RULE
 
@@ -409,7 +438,7 @@ def _build_section(home: Path) -> str:
     own_job = next((_own_job(d) for name, d in roster if name == me), "")
 
     return (
-        _HOUSE_STYLE
+        _house_style(_reply_mode(home))
         + _HANDBACK_PARAGRAPH
         + _own_job_paragraph(me, own_job)
         + _about_you_block(root)
@@ -603,6 +632,7 @@ def capability_fingerprint(home: str | os.PathLike | None = None) -> str:
     # single-reply contract replacing the message_agent reply bounce).
     surface["protocol_version"] = _BOT_MODE_PROTOCOL_VERSION
     surface["own_job"] = _own_job(resolved)
+    surface["reply_mode"] = _reply_mode(resolved).value
     surface["about_you"] = _about_you_facts(root)
     # Peer gateways and the Desktop relay roster are part of the messaging
     # surface too: registering a peer or (dis)connecting a machine must show up.

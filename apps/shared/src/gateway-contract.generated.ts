@@ -3524,7 +3524,7 @@ export interface ProfilesListResult {
   bot_opening?: boolean
   install_id?: string
 }
-/** One roster row; the session fields are present only with ``include_sessions``. */
+/** One roster row; the session fields are present only with ``include_sessions``. ``reply_mode`` is how long the bot's replies are (``short``, ``normal``, ``detailed``); a bot that never set one, or whose saved value is unknown, reads ``short``. ``profiles.configure`` writes it. */
 export interface ProfileRow {
   name: string
   path: string
@@ -3534,6 +3534,7 @@ export interface ProfileRow {
   provider?: string | null
   description?: string
   display_name?: string
+  reply_mode?: ReplyMode
   skill_count?: number
   previous_names?: string[]
   last_session?: ProfileSessionPreview | null
@@ -3545,6 +3546,7 @@ export interface ProfileRow {
   onboarding_pending?: boolean
   routines_enabled?: number | null
 }
+export type ReplyMode = 'short' | 'normal' | 'detailed'
 /** Newest human-facing session of a profile (``_latest_profile_session_rows``). */
 export interface ProfileSessionPreview {
   id: string
@@ -3701,7 +3703,7 @@ export interface McpServerEntry {
   enabled?: boolean
   transport?: string
 }
-/** Sections are independent; ``ui_meta_expected_revisions`` is a per-key compare-and-swap. */
+/** Sections are independent; ``ui_meta_expected_revisions`` is a per-key compare-and-swap. ``reply_mode`` (``short``, ``normal``, ``detailed``) sets the bot's reply length; its Bot Chat adopts it on the next turn. */
 export interface ProfilesConfigureParams {
   profile?: string | null
   name?: string | null
@@ -3709,6 +3711,7 @@ export interface ProfilesConfigureParams {
   ui_meta_expected_revisions?: Record<string, number> | null
   soul?: string | null
   description?: string | null
+  reply_mode?: ReplyMode | null
   model?: string | null
   provider?: string | null
   confirm_expensive_model?: boolean | string | null
@@ -3735,6 +3738,7 @@ export interface ProfilesConfigureApplied {
   ui_meta_conflicts?: Record<string, UiMetaConflict> | null
   soul?: boolean | null
   description?: boolean | null
+  reply_mode?: boolean | null
   model?: boolean | null
   fallback_providers?: boolean | null
   skills?: boolean | null
@@ -7423,6 +7427,7 @@ export interface CanonicalProfileRow {
   provider?: string | null
   description?: string
   display_name?: string
+  reply_mode?: ReplyMode
   skill_count?: number
   previous_names?: string[]
   last_session?: ProfileCanonicalSession | null
