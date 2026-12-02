@@ -59,13 +59,19 @@ def through_outbound_filter(send):
         return send
 
     @functools.wraps(send)
-    async def filtered(self, chat_id, content, *args, **kwargs):
-        if isinstance(content, str):
-            content = clean_outbound_text(content, self.platform)
-            if content is None:
-                from gateway.platforms.base import SendResult
-                return SendResult(success=True)
-        return await send(self, chat_id, content, *args, **kwargs)
+    async def filtered(self, *args, **kwargs):
+        platform = getattr(self, "platform", None)
+        if len(args) > 1 and isinstance(args[1], str):
+            content = clean_outbound_text(args[1], platform)
+            args = (args[0], content, *args[2:])
+        elif isinstance(kwargs.get("content"), str):
+            content = kwargs["content"] = clean_outbound_text(kwargs["content"], platform)
+        else:
+            return await send(self, *args, **kwargs)
+        if content is None:
+            from gateway.platforms.base import SendResult
+            return SendResult(success=True)
+        return await send(self, *args, **kwargs)
 
     filtered._outbound_filtered = True
     return filtered

@@ -89,3 +89,25 @@ async def test_standalone_deliveries_use_the_same_filter(monkeypatch):
     seen.clear()
     await _send_to_platform(Platform.TELEGRAM, PlatformConfig(enabled=True, token="***"), "C1", notice)
     assert seen == []
+
+
+class KeywordOnlyAdapter(CaptureAdapter):
+    async def send(self, *, chat_id, content, reply_to=None, metadata=None) -> SendResult:
+        self.sent.append(content)
+        return SendResult(success=True, message_id="m1")
+
+
+@pytest.mark.asyncio
+async def test_filtering_keeps_the_way_the_adapter_was_called():
+    adapter = KeywordOnlyAdapter(Platform.SLACK)
+    reply = f"Done.\n{STEER_MARKER_OPEN}\nuse the blue one\n{STEER_MARKER_CLOSE}"
+    await adapter.send(chat_id="C1", content=reply)
+    assert adapter.sent == ["Done.\nuse the blue one"]
+
+
+@pytest.mark.asyncio
+async def test_an_adapter_that_never_set_its_platform_still_sends():
+    adapter = CaptureAdapter.__new__(CaptureAdapter)
+    adapter.sent = []
+    await adapter.send("C1", "hello")
+    assert adapter.sent == ["hello"]
