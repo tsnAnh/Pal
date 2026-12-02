@@ -29,14 +29,16 @@ _TERMINAL = frozenset({"settled", "failed", "cancelled", "ambiguous"})
 
 
 def _bot_chat_tip(home: Path) -> str | None:
-    """Current Bot Chat tip id, or None when the profile has no store or no Bot Chat yet."""
+    """The Bot Chat's current physical segment, or None when the profile has no store or no Bot Chat yet.
+    The title stays on the conversation's first row: a ``/new`` or compression advances only the segment
+    its local receipt names, which is the one the door's FIFO entry carries (``session_bot._deliver``)."""
     from persistence_assembly import open_persistence_reader, profile_scope, store_exists
 
     if not store_exists(profile_scope(home=home)):
         return None
     with open_persistence_reader(home) as store:
         row = store.sessions.get_by_title('Bot Chat')
-        return store.lineage.tip(row.session_id) if row else None
+        return store.lineage.current_segments([row.session_id]).get(row.session_id) if row else None
 
 
 def find_canonical_live_owner(profile_home: Path | str) -> dict[str, Any] | None:
