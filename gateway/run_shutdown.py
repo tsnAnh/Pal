@@ -2099,8 +2099,8 @@ class GatewayShutdownMixin(GatewaySessionEndMixin, GatewayHomeShutdownNoticeMixi
         )
         if not os.environ.get("PYTEST_CURRENT_TEST"):
             arm_shutdown_watchdog(
-                _effective_watchdog_leash(self), done_event=_watchdog_done,
-                snapshot_fn=lambda: GatewayRunner._shutdown_watchdog_snapshot(self, ctx), exit_code=1,
+                _effective_watchdog_leash(self), done_event=_watchdog_done, exit_code=1, loop=asyncio.get_running_loop(),
+                snapshot_fn=lambda: GatewayRunner._shutdown_watchdog_snapshot(self, ctx),
             )
         try:
             await GatewayRunner._stop_begin_teardown(self, ctx)

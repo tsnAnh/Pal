@@ -319,7 +319,7 @@ def _authority_tasks(authority):
 TURN_SETTLE_SECONDS = 45.0
 # What a stop keeps of its watchdog leash for the phases after the settle (adapter teardown, executor
 # quiesce, SessionDB close, exit-state writes): the settle never spends it.
-STOP_TAIL_RESERVE_SECONDS = 10.0
+STOP_TAIL_RESERVE_SECONDS = 20.0
 
 
 def managed_turn_count(runner):
@@ -802,6 +802,12 @@ async def drain_gateway_runtime(runner):
             adapter.set_message_handler(None)
 
 
+def settle_wait_seconds(budget):
+    if budget is None:
+        return TURN_SETTLE_SECONDS
+    return max(0.0, min(TURN_SETTLE_SECONDS, budget - STOP_TAIL_RESERVE_SECONDS))
+
+
 async def settle_gateway_runtime(runner, budget=None, reason=None):
     """Keep authority tasks alive until their last durable settlement write, within a bound.
 
@@ -817,8 +823,7 @@ async def settle_gateway_runtime(runner, budget=None, reason=None):
     for authority in authorities:
         stop_oneshots(authority)  # an answer is no durable settlement: never waited for
     tasks = [task for authority in authorities for task in _authority_tasks(authority)]
-    wait = TURN_SETTLE_SECONDS if budget is None else max(0.0, min(TURN_SETTLE_SECONDS,
-                                                                   budget - STOP_TAIL_RESERVE_SECONDS))
+    wait = settle_wait_seconds(budget)
     deadline = asyncio.get_running_loop().time() + wait
     if tasks:
         done, pending = await asyncio.wait(tasks, timeout=wait) if wait > 0 else (set(), set(tasks))

@@ -75,6 +75,35 @@ def test_arm_shutdown_watchdog_fires_with_dump_and_exit(tmp_path):
 
 
 
+@pytest.mark.asyncio
+async def test_shutdown_watchdog_dump_names_the_await_a_crowded_process_is_parked_on(tmp_path):
+    release = threading.Event()
+    crowd = [threading.Thread(target=release.wait, daemon=True) for _ in range(110)]
+    for thread in crowd:
+        thread.start()
+
+    async def settle_authority_turn():
+        await asyncio.Event().wait()
+
+    parked = asyncio.ensure_future(settle_authority_turn())
+    await asyncio.sleep(0)
+    fired = threading.Event()
+    dump = tmp_path / "logs" / "watchdog.log"
+    try:
+        with patch("gateway.shutdown_watchdog.os._exit", side_effect=lambda code: fired.set()):
+            arm_shutdown_watchdog(0.15, dump_path=dump, loop=asyncio.get_running_loop())
+            assert await asyncio.to_thread(fired.wait, 5.0), "watchdog did not fire"
+    finally:
+        release.set()
+        parked.cancel()
+        await asyncio.gather(parked, return_exceptions=True)
+    text = dump.read_text(encoding="utf-8")
+    header = json.loads(text.splitlines()[0])
+    assert header["monitored_loop_thread_id"] == threading.get_ident()
+    assert "--- monitored gateway loop thread stack ---" in text
+    assert "settle_authority_turn" in text
+
+
 async def _run_heartbeat_until_payload(tmp_path, timeout_s=10.0):
     """Run loop_heartbeat_forever as a task until a heartbeat payload exists.
 

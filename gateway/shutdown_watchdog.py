@@ -12,6 +12,7 @@ from __future__ import annotations
 import asyncio
 import contextlib
 import faulthandler
+import io
 import json
 import logging
 import os
@@ -99,9 +100,7 @@ def start_loop_liveness_watchdog(
     # The thread a post-mortem has to read first is the loop's own. ``BaseEventLoop`` records it
     # while the loop runs, and this starter runs on the loop thread, so its own ident covers the
     # mock and not-yet-running cases.
-    loop_thread_id = getattr(loop, "_thread_id", None)
-    if not isinstance(loop_thread_id, int):
-        loop_thread_id = threading.get_ident()
+    loop_thread_id = _loop_thread_id(loop)
 
     def _watchdog() -> None:
         strikes = 0
@@ -253,7 +252,8 @@ def resolve_shutdown_watchdog_delay(
 
 def _write_watchdog_dump(dump_path: Path, *, delay_s: float, snapshot: Optional[dict[str, Any]],
                          event: str = "shutdown_watchdog_fired",
-                         loop_thread_id: Optional[int] = None) -> None:
+                         loop_thread_id: Optional[int] = None,
+                         loop: Optional[asyncio.AbstractEventLoop] = None) -> None:
     """Best-effort faulthandler + metadata dump before hard-exit (file, then stderr).
 
     ``loop_thread_id`` names the monitored event loop's thread, whose own stack is written before
@@ -267,6 +267,8 @@ def _write_watchdog_dump(dump_path: Path, *, delay_s: float, snapshot: Optional[
         header["monitored_loop_thread_id"] = loop_thread_id
         header["monitored_loop_thread_name"] = _thread_name(loop_thread_id)
         loop_section = _format_loop_thread_section(loop_thread_id)
+    if loop is not None:
+        loop_section += _format_pending_tasks_section(loop)
     with contextlib.suppress(OSError):  # unwritable dir: skip only the file copy, stderr still runs
         dump_path.parent.mkdir(parents=True, exist_ok=True)
     with contextlib.suppress(Exception), open(dump_path, "a", encoding="utf-8") as fh:
@@ -289,6 +291,33 @@ def _write_watchdog_dump(dump_path: Path, *, delay_s: float, snapshot: Optional[
         faulthandler.dump_traceback(all_threads=True)
 
 
+def _loop_thread_id(loop: asyncio.AbstractEventLoop) -> int:
+    thread_id = getattr(loop, "_thread_id", None)
+    return thread_id if isinstance(thread_id, int) else threading.get_ident()
+
+
+_PENDING_TASK_DUMP_LIMIT = 80
+_PENDING_TASK_STACK_FRAMES = 6
+
+
+def _format_pending_tasks_section(loop: asyncio.AbstractEventLoop) -> str:
+    tasks: list[asyncio.Task] = []
+    for _ in range(3):
+        with contextlib.suppress(RuntimeError):
+            tasks = [task for task in asyncio.all_tasks(loop) if not task.done()]
+            break
+    shown = tasks[:_PENDING_TASK_DUMP_LIMIT]
+    sections = [f"--- pending asyncio tasks ({len(shown)} of {len(tasks)}) ---\n"]
+    for task in shown:
+        buffer = io.StringIO()
+        try:
+            task.print_stack(limit=_PENDING_TASK_STACK_FRAMES, file=buffer)
+        except Exception as exc:  # health: allow BLE001 -- a hard-exit diagnostic path must never raise
+            buffer.write(f"(task stack unavailable: {type(exc).__name__})\n")
+        sections.append(buffer.getvalue())
+    return "".join(sections)
+
+
 def _format_loop_thread_section(loop_thread_id: int) -> str:
     """The monitored loop thread's stack, formatted once for both dump copies. Built from
     ``sys._current_frames()`` + ``traceback.format_stack``: file, line, function and source line
@@ -307,7 +336,8 @@ def _format_loop_thread_section(loop_thread_id: int) -> str:
 def arm_shutdown_watchdog(
     delay_s: float, *, done_event: Optional[threading.Event] = None,
     snapshot_fn: Optional[Callable[[], dict[str, Any]]] = None, exit_code: int = 1,
-    dump_path: Optional[Path] = None, name: str = "gateway-shutdown-watchdog") -> threading.Event:
+    dump_path: Optional[Path] = None, name: str = "gateway-shutdown-watchdog",
+    loop: Optional[asyncio.AbstractEventLoop] = None) -> threading.Event:
     """Arm a daemon-thread hard-exit backstop for a wedged shutdown path: exits quietly if
     ``done_event`` is set within ``delay_s``, else dumps diagnostics and ``os._exit(exit_code)``.
     Never raises; returns ``done_event`` for disarming."""
@@ -315,6 +345,7 @@ def arm_shutdown_watchdog(
     delay = _coerce_float(delay_s, DEFAULT_SHUTDOWN_WATCHDOG_GRACE_S)
     if delay <= 0:
         return done
+    loop_thread_id = None if loop is None else _loop_thread_id(loop)
 
     def _watchdog() -> None:
         deadline = time.monotonic() + delay  # chunked wait so a late disarm is observed within ~1s
@@ -328,7 +359,7 @@ def arm_shutdown_watchdog(
         except Exception as exc:
             snapshot = {"snapshot_error": repr(exc)}
         target = dump_path if dump_path is not None else get_shutdown_watchdog_dump_path()
-        _write_watchdog_dump(target, delay_s=delay, snapshot=snapshot)
+        _write_watchdog_dump(target, delay_s=delay, snapshot=snapshot, loop_thread_id=loop_thread_id, loop=loop)
         with contextlib.suppress(Exception):
             logger.critical("Shutdown watchdog fired after %.0fs — forcing process exit "
                             "(asyncio drain path appears wedged; see %s)", delay, target)
