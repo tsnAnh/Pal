@@ -9,8 +9,8 @@ from utils.wakeable_event import WakeableEvent
 
 logger = logging.getLogger(__name__)
 
-STEP_MS = 10
-DEBOUNCE_MS = 25
+STEP_MS = 30
+DEBOUNCE_MS = 80
 RESYNC_S = 30.0
 RETRY_S = 30.0
 RETRY_VANISHED_S = 0.2
