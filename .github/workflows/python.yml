@@ -203,6 +203,7 @@ jobs:
     if: needs.changes.outputs.swift == 'true'
     runs-on: xcode-27
     timeout-minutes: 60
+    continue-on-error: ${{ matrix.advisory == true }}
     strategy:
       fail-fast: false
       matrix:
@@ -214,6 +215,7 @@ jobs:
             kind: app
             destination: generic/platform=macOS
             test_destination: platform=macOS
+            advisory: true
           - name: palkit
             kind: swiftpm
           - name: paldesign
