@@ -3,6 +3,8 @@ import PalDiagnostics
 import SwiftUI
 
 extension ChatScrollController {
+    static let aboveHoldInterval = Duration.milliseconds(250)
+
     var isResizing: Bool { resizeSettleTask != nil }
 
     func widthMoved() {
@@ -55,7 +57,10 @@ extension ChatScrollController {
         let geometry = lastGeometry
         let settled = planner.resolve(
             rows: rows,
-            context: .init(persisted: persisted, viewport: geometry.map(\.containerHeight), width: geometry.map(\.containerWidth)),
+            context: .init(
+                persisted: persisted, viewport: geometry.map(\.containerHeight), width: geometry.map(\.containerWidth),
+                holdsHidden: !machine.followsBottom
+            ),
             measured: { [rowHeights] id, width in rowHeights.height(of: id, width: width) },
             seed: { [rowHeights] row, height, width in rowHeights.adopt(row.id, height: height, width: width, layout: row.layoutKey) }
         )
@@ -111,8 +116,29 @@ extension ChatScrollController {
 
     func tailMoved() {
         armDocumentHold()
+        holdAboveReader()
         planTick &+= 1
-        send(.rowsChanged(noteRendered(planner.renderedIDs)))
+        send(.tailMoved(noteRendered(planner.renderedIDs)))
+    }
+
+    func holdAboveReader() {
+        aboveHold?.cancel()
+        aboveHold = Task { @MainActor [weak self] in
+            while !Task.isCancelled {
+                try? await Task.sleep(for: Self.aboveHoldInterval)
+                guard let self, !Task.isCancelled else { return }
+                if olderIsLoading { continue }
+                aboveHold = nil
+                publish()
+                return
+            }
+        }
+        publish()
+    }
+
+    func olderLoadingChanged(_ loading: Bool) {
+        olderIsLoading = loading
+        if loading { holdAboveReader() }
     }
 
     private func touch() {
