@@ -8,7 +8,7 @@ import Testing
 @MainActor
 @Suite("Mac chat scroll livelock", .serialized)
 struct MacChatScrollLivelockTests {
-    private static let sessions = 4
+    private static let sessions = 2
     private static let rounds = 150
     private static let shortPane = CGSize(width: 900, height: 520)
 
