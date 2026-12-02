@@ -27,13 +27,16 @@ struct ChatOlderPaging: ViewModifier {
     private static let interval = Duration.milliseconds(250)
 
     func body(content: Content) -> some View {
-        content.task(id: Demand(wants: scroll.wantsOlder, state: model.olderHistoryShown)) {
-            guard scroll.wantsOlder, model.canLoadOlder else { return }
-            while !Task.isCancelled {
-                model.wantOlder()
-                try? await Task.sleep(for: Self.interval)
+        content
+            .task(id: Demand(wants: scroll.wantsOlder, state: model.olderHistoryShown)) {
+                guard scroll.wantsOlder, model.canLoadOlder else { return }
+                while !Task.isCancelled {
+                    scroll.holdAboveReader()
+                    model.wantOlder()
+                    try? await Task.sleep(for: Self.interval)
+                }
             }
-        }
+            .onChange(of: model.olderHistoryShown == .loading) { _, loading in scroll.olderLoadingChanged(loading) }
     }
 }
 

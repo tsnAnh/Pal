@@ -29,9 +29,11 @@ private final class ScrollStressStage {
         probe = OpenJumpProbe(host: host)
         try await Task.sleep(for: .milliseconds(20))
         probe.phase = "open"
+        probe.muted = true
         model.applyPhase(.live(lastSequence: 1, replayEpoch: "e"))
         model.apply(world.snapshot(version: version))
         try await probe.step(60)
+        probe.muted = false
     }
 
     func push() {
