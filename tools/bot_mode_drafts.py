@@ -476,13 +476,15 @@ def _review(outbound: Outbound, args: dict) -> tuple[str | None, dict | None]:
     if reason := routine_send.reason_for_tool(outbound.tool, args):
         logger.info(reason)
         return None, None
-    if approval_context._no_user_can_answer():
-        return NOT_SENT_NOBODY_TO_ASK, None
+    from tools import outbound_send_grant, send_rules
+    unattended = (approval_context._no_user_can_answer() or (policy.ask and (
+        not outbound.viewable or not _inline_capable(approval))))
+    if unattended:
+        stored = send_rules.cleared_unattended(outbound.tool, args, gate=outbound_send_grant.DRAFT_GATE,
+                                               channel=outbound.channel)
+        return (None if stored else NOT_SENT_NOBODY_TO_ASK), None
     if not policy.ask:
         return None, None
-    if not outbound.viewable or not _inline_capable(approval):
-        return NOT_SENT_NOBODY_TO_ASK, None
-    from tools import outbound_send_grant, send_rules
     if outbound_send_grant.redeem(outbound.tool, args, gate=outbound_send_grant.DRAFT_GATE):
         return None, None
     destination = send_rules.owner_turn_destination(outbound.tool, args)

@@ -163,9 +163,9 @@ def test_an_order_never_covers_a_send_without_one_shown_destination(bot_home, ar
     assert len(asked.cards) == 1 and asked.cards[0]["choices"] == PLAIN
 
 
-@pytest.mark.parametrize("policy_args", [{"viewer": False}, {"turn_event": SimpleNamespace(
+@pytest.mark.parametrize("policy_args", [{"turn_event": SimpleNamespace(
     internal=True, carries_member_content=True, text="send it", named_user_ids=(), named_conversation_ids=())}],
-    ids=["no-viewer", "member-content"])
+    ids=["member-content"])
 def test_an_order_outside_the_owner_own_turn_counts_for_nothing(bot_home, policy_args):
     with _turn("send it"):
         asked = _send(**policy_args)

@@ -169,6 +169,18 @@ def _miss_reason(session_key: str, tool: str, flat: dict, now: float) -> str:
     return "digest_mismatch" if any(e.expires > now for e in mine) else "no_grant"
 
 
+def holds(tool_name: str, args: Mapping) -> bool:
+    """Whether ``redeem`` would find a grant for this call; nothing is spent."""
+    session_key, _ = _identity()
+    now = time.monotonic()
+    tool, flat = normalise(tool_name, args)
+    signature = _signature(tool, flat)
+    with _lock:
+        return any(e.expires > now and ((e.tool == tool and e.args == flat)
+                                        or (signature is not None and e.signature == signature))
+                   for e in _entries.get(session_key, []))
+
+
 def redeem(tool_name: str, args: Mapping, *, gate: str = DRAFT_GATE) -> bool:
     session_key, _ = _identity()
     now = time.monotonic()

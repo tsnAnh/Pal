@@ -93,6 +93,7 @@ def _send_tracked(desk: Any, contact: Any, to: Any, text: str, wait: WaitRequest
 def deliver(
     tool: str, args: dict, *, to: Any, text: str, label: str, shown: dict, wait: WaitRequest,
     post: Callable[[], dict], legacy: Callable[[], dict | str], spellings: tuple[str, ...],
+    stored_rule: Callable[[], bool],
 ) -> dict | str:
     from gateway.desk import Outbound, outbound_decision
     from gateway.desk.service import Desk
@@ -121,6 +122,8 @@ def deliver(
     judged = to if to.direct else replace(to, user_id=None)
     if (not _spent_grant(tool, args) and outbound_decision(facts, judged) is Outbound.ASK_OWNER
             and not routine_approves()):
+        if not wait.requested and stored_rule():
+            return legacy()
         return _request_owner(desk, contact, to, text, label, wait)
     if wait.requested:
         return _send_tracked(desk, contact, to, text, wait, post, shown)

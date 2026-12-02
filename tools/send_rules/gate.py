@@ -6,13 +6,14 @@ import time
 from collections.abc import Mapping
 from typing import Optional
 
-from gateway.session_context import current_turn_event
+from gateway.session_context import current_turn_event, get_session_env
 from hermes_constants import get_hermes_home
-from tools import outbound_send_grant
+from tools import approval_context, outbound_send_grant
 from tools.approval_card_text import owner_language, rule_line
 from tools.approval_context import get_current_session_key
 from tools.details_bubble import post_line
 from tools.mcp_action_gate import approver_present
+from tools.owner_decisions.capture import is_owner_actor
 from tools.send_rules import store, turn_order
 from tools.send_rules.destination import Destination, destination_of
 from tools.skill_provenance import is_background_review
@@ -36,6 +37,79 @@ def _owner_typed_this_turn() -> bool:
 def owner_turn_destination(tool_name: str, args: Mapping,
                            identity: Optional[Mapping] = None) -> Optional[Destination]:
     return destination_of(tool_name, args, identity) if _owner_typed_this_turn() else None
+
+
+def _typed_by_someone_else(event: object) -> bool:
+    if event is None or getattr(event, "internal", False):
+        return False
+    return (bool(get_session_env("HERMES_SESSION_PLATFORM"))
+            and not approval_context._is_unattended_platform_approval_context()
+            and not is_owner_actor(get_session_env("HERMES_SESSION_ACTOR_ID")))
+
+
+def _owner_lane() -> bool:
+    """A turn the owner's own bot runs for them (a routine, a webhook wake, a Slack chat), as opposed to one
+    steered by a member's words, another person allowed in the chat, a peer agent, a review agent or a delegated child."""
+    from agent.delegation_context import is_delegated_child_context
+    from gateway.audience import Audience, audience_of_key
+    from gateway.session_context import bound_session_key
+    from gateway.session_ingress import admission_author
+    if is_background_review() or is_delegated_child_context() or (admission_author.get() or {}).get("is_bot"):
+        return False
+    event = current_turn_event()
+    return (not getattr(event, "carries_member_content", False) and not _typed_by_someone_else(event)
+            and audience_of_key(bound_session_key()) is not Audience.MEMBER)
+
+
+def stored_rule_destination(tool_name: str, args: Mapping, identity: Optional[Mapping] = None) -> Optional[Destination]:
+    return destination_of(tool_name, args, identity) if _owner_lane() else None
+
+
+def _owner_can_still_answer() -> bool:
+    """A routine or batch run has nobody in a chat to have picked or ordered anything; only its stored rules count."""
+    return not approval_context._no_user_can_answer()
+
+
+def covered_unattended(tool_name: str, args: Mapping, identity: Optional[Mapping] = None) -> bool:
+    """Whether ``cleared_unattended`` would let this send through; nothing is spent or counted."""
+    destination = stored_rule_destination(tool_name, args, identity)
+    if destination is None:
+        return False
+    if _owner_can_still_answer() and outbound_send_grant.holds(tool_name, args):
+        return True
+    return covered_by_order_or_rule(tool_name, destination)
+
+
+def covered_by_order_or_rule(tool_name: str, destination: Destination) -> bool:
+    candidate = offer(tool_name, destination, destination.shown, "")
+    if _owner_can_still_answer():
+        return already_allowed(destination, candidate)
+    try:
+        return store.find(tool_name, destination.signature) is not None
+    except (OSError, ValueError):
+        return False
+
+
+def cleared_unattended(tool_name: str, args: Mapping, identity: Optional[Mapping] = None, *, gate: str,
+                       channel: str = "") -> bool:
+    """Where no app can answer, the owner's earlier answers still hold: the pick on a clarify form, a saved rule
+    and the order in the message that opened this turn, all read through the one ``cleared`` path the attended
+    gates use, and only on a turn the owner's own bot runs. A routine reads its stored rule alone."""
+    destination = stored_rule_destination(tool_name, args, identity)
+    if destination is None:
+        return False
+    if not _owner_can_still_answer():
+        key = _pass_key(tool_name, destination)
+        if gate == outbound_send_grant.MCP_GATE and _take_pass(key):
+            return True
+        if not allows(tool_name, destination.signature):
+            return False
+        if gate == outbound_send_grant.DRAFT_GATE:
+            _leave_pass(key)
+        return True
+    if outbound_send_grant.redeem(tool_name, args, gate=gate):
+        return True
+    return cleared(tool_name, destination, destination.shown, channel, gate=gate)
 
 
 def offer(tool_name: str, destination: Optional[Destination], recipient: str,

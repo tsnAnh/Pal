@@ -185,7 +185,8 @@ def _responses(normalized: list[dict], reply: dict, shown: list[dict] | None = N
             response["notice"] = BARE_QUESTION_NOTICE
         if entry.get("send"):
             response["send_approved"] = (reply.get("outcome") == "submitted" and status == "answered"
-                                         and value == entry["send"]["choice"])
+                                         and value == entry["send"]["choice"]
+                                         and owner_decisions.answered_by_owner(reply, entry["qid"]))
         responses.append(response)
     return responses
 

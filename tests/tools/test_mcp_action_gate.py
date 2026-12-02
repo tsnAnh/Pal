@@ -84,7 +84,7 @@ class Owner:
         live = SimpleNamespace(event_stream=SimpleNamespace(lock=threading.RLock()), route=self.key,
                                subscribers={"app": SimpleNamespace(capabilities=caps)})
         self._viewer = viewer_turn.set(live if self.viewer else None)
-        self._vars = set_session_vars(platform="telegram", session_key=self.key, **self.extra)
+        self._vars = set_session_vars(**{"platform": "telegram", "session_key": self.key, **self.extra})
         self._key = set_current_session_key(self.key)
         approval.register_gateway_notify(self.key, self._answer)
         return self
