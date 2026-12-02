@@ -7,7 +7,7 @@ import SwiftUI
 
 struct ChatTranscriptList: View {
     let model: ChatModel
-    @Bindable var scroll: ChatScrollController
+    let scroll: ChatScrollController
     let teach: TeachModel
     let router: AppRouter
 
@@ -29,7 +29,7 @@ struct ChatTranscriptList: View {
         ScrollView {
             ChatTranscriptRows(model: model, scroll: scroll, router: router, desk: desk.desk, connectionIsSlow: connectionIsSlow)
         }
-        .scrollPosition($scroll.position)
+        .scrollPosition(scroll.slot.binding)
         .modifier(ChatSystemAnchors(scroll: scroll))
         .safeAreaPadding(.bottom, ChatMetrics.composerClearance)
         .task(id: model.bot.name) { await desk.run() }
