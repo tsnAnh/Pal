@@ -459,8 +459,13 @@ class PluginContext(PluginCapabilityCtxMixin, PluginIdleTaskCtxMixin):
 
     def dispatch_tool(self, tool_name: str, args: dict, **kwargs) -> str:
         """Dispatch a tool call through the registry with the parent agent (when available)
-        resolved automatically; returns the handler's JSON string. ``kwargs`` forward to dispatch."""
+        resolved automatically; returns the handler's JSON string. ``kwargs`` forward to dispatch.
+        Connector (``mcp__*``) tools run on the active turn under its full policy, or are refused."""
         from tools.registry import registry
+        from tools.mcp_tool_schema import MCP_TOOL_NAME_PREFIX
+        if tool_name.startswith(MCP_TOOL_NAME_PREFIX):
+            from hermes_cli.plugin_connector_dispatch import dispatch_connector_tool
+            return dispatch_connector_tool(self._manager, self.manifest.name, tool_name, args, kwargs)
         # In gateway mode _cli_ref is None — tools degrade gracefully (no spinner, TERMINAL_CWD).
         if "parent_agent" not in kwargs:
             agent = getattr(self._manager._cli_ref, "agent", None)

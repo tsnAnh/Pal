@@ -774,6 +774,10 @@ def _make_connection_tool_handler(server_name: str, tool_name: str, tool_timeout
             server, error = _acquire_call_server(server_name, tool_timeout)
         if error is None:
             error = _consume_grants(booked, server_name, tool_name, args)
+        if error is None:
+            from agent.running_tool_turn import call_admission_refusal
+            if (refusal := call_admission_refusal()) is not None:
+                error = tool_error(refusal)
         if server is None or error is not None:
             for charge in booked:
                 charge.refund()
