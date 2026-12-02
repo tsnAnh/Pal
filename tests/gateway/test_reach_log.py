@@ -178,3 +178,22 @@ def test_attempts_are_append_only_and_a_deferred_row_claims_once(home):
     reach_log.append_attempt(home, offer_id, {"result": "no_ack"})
     reach_log.append_attempt(home, offer_id, {"result": "ack"})
     assert [a["result"] for a in json.loads(reach_log.get(home, offer_id)["attempts_json"])] == ["no_ack", "ack"]
+
+
+def test_a_store_with_no_deferred_offers_is_not_opened_again_until_it_changes(home, monkeypatch):
+    opened = []
+    real_connect = reach_log._connect
+    monkeypatch.setattr(reach_log, "_connect", lambda target: opened.append(target) or real_connect(target))
+    now = time.time()
+
+    for _ in range(2):
+        assert reach_log.due_deferred(home, now) == []
+    opened_while_settling = len(opened)
+    for _ in range(5):
+        assert reach_log.due_deferred(home, now) == []
+    assert len(opened) == opened_while_settling
+
+    deferred = reach_log.claim(
+        home, producer_key="late", domain="cron", kind="notify", consent="requested", title="t",
+        judge=lambda view: Verdict(True, False, now + 10, "quiet_hours"), now=now)
+    assert [r["offer_id"] for r in reach_log.due_deferred(home, now + 11)] == [deferred.row["offer_id"]]

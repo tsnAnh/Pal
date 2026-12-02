@@ -10,6 +10,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from gateway.reach_policy import BUDGET_WINDOW_SECONDS, LogView, Verdict
+from gateway.store_idle_gate import StoreIdleGate
 
 RETENTION_SECONDS = 90 * 24 * 60 * 60
 EXPIRY_SECONDS = 24 * 60 * 60
@@ -20,6 +21,7 @@ PENDING_ALERT_STATUSES = ("routing", "deferred")
 _recovered: set[tuple[int, str]] = set()
 _recovered_lock = threading.Lock()
 _last_maintenance: dict[str, float] = {}
+_deferred_gate = StoreIdleGate()
 
 
 @dataclass(frozen=True, slots=True)
@@ -172,7 +174,17 @@ def known_producer_keys(home, producer_keys: list[str]) -> frozenset[str]:
         conn.close()
 
 
+def _has_deferred(home) -> bool:
+    conn = _connect(home)
+    try:
+        return conn.execute("SELECT 1 FROM reach_offers WHERE status = 'deferred' AND outcome IS NULL LIMIT 1").fetchone() is not None
+    finally:
+        conn.close()
+
+
 def due_deferred(home, now: float, limit: int = 20) -> list[dict]:
+    if not _deferred_gate.has_work(Path(home), _has_deferred):
+        return []
     conn = _connect(home)
     try:
         found = conn.execute(
