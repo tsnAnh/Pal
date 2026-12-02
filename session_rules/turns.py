@@ -115,6 +115,12 @@ def unwrap_steer_text(content: str) -> str:
     return "\n".join(block.group(1).strip() for block in _STEER_BLOCK_RE.finditer(content))
 
 
+def strip_steer_wrappers(text: str) -> str:
+    """*text* with every steer wrapper reduced to the owner's words, for text about to leave the process."""
+    unwrapped = _STEER_BLOCK_RE.sub(lambda block: block.group(1).strip(), text)
+    return strip_steer_markers(unwrapped)
+
+
 def strip_steer_markers(text: str) -> str:
     """*text* without whole marker strings, for search snippets that cut a window out of a stored steer row."""
     return text.replace(STEER_MARKER_OPEN, "").replace(STEER_MARKER_CLOSE, "")
