@@ -8,7 +8,6 @@ final class ChatScrollController {
     static let contentSpace = "chatContent"
     static let revealAnchor = UnitPoint(x: 0, y: 0.5)
     static let revealRetryInterval = Duration.milliseconds(250)
-    static let glideViewports = 2.0
     static let restoreTolerance = 0.5
     static let measureBatchSize = 4
     static let measureTimeout = Duration.milliseconds(400)
@@ -224,10 +223,8 @@ final class ChatScrollController {
             case .pinnedToBottom where distanceFromBottom > ChatScrollMachine.atBottomTolerance: break
             default: return
             }
-            let height = lastGeometry?.containerHeight ?? 0
-            let glides = animated && distanceFromBottom <= height * Self.glideViewports
-            var transaction = Transaction(animation: glides ? .spring(duration: 0.35, bounce: 0) : nil)
-            transaction.disablesAnimations = !glides
+            var transaction = Transaction(animation: animated ? .spring(duration: 0.35, bounce: 0) : nil)
+            transaction.disablesAnimations = !animated
             notePositionWrite(command)
             edgeIsArmed = true
             withTransaction(transaction) { position.scrollTo(edge: .bottom) }
