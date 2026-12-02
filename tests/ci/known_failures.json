@@ -1,8 +1,4 @@
 {
-  "tests/agent/test_turn_id_tool_env.py::test_a_background_process_keeps_the_id_of_the_turn_that_started_it": "4a433e12aa dropped the HERMES_TURN_ID export from the terminal, execute_code and session env together with the profile-admin grant",
-  "tests/agent/test_turn_id_tool_env.py::test_a_later_turns_execute_code_cell_sees_that_turns_id_not_the_one_the_kernel_started_in": "same HERMES_TURN_ID export removal",
-  "tests/agent/test_turn_id_tool_env.py::test_a_terminal_command_sees_the_turn_id_the_plugin_hooks_saw": "same HERMES_TURN_ID export removal",
-  "tests/agent/test_turn_id_tool_env.py::test_each_turn_exports_its_own_id_and_none_outlives_the_turn": "same HERMES_TURN_ID export removal",
   "tests/hermes_cli/test_desktop_build_reuse.py::test_a_stamp_a_build_would_bake_differently_still_rebuilds": "copies apps/desktop/scripts/*.mjs, and this repo ships no apps/desktop",
   "tests/hermes_cli/test_desktop_build_reuse.py::test_update_reuses_the_packaged_app_until_a_desktop_input_changes": "copies apps/desktop/scripts/*.mjs, and this repo ships no apps/desktop",
   "tests/hermes_cli/test_gateway_command_parity.py::test_committed_parity_table_matches_every_client_verdict": "scripts/gen_gateway_command_parity.py reads apps/desktop/src/lib/desktop-slash-commands.ts, and this repo ships no apps/desktop"
