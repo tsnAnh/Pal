@@ -32,7 +32,7 @@ class Model(BaseHTTPRequestHandler):
         name = None
         if users and users[0] in ('DELEGATE', 'DELEGATE_BLOCK') and messages[-1]['role'] == 'user':
             goal = 'CHILD_GOAL_BLOCK' if users[0] == 'DELEGATE_BLOCK' else 'CHILD_GOAL'
-            name, args = 'delegate_task', {'goal': goal}
+            name, args = 'tool_call', {'calls': [{'name': 'delegate_task', 'arguments': {'goal': goal}}]}
         elif 'CHILD_GOAL' in text and not any(u in ('DELEGATE', 'DELEGATE_BLOCK') for u in users):
             if 'CHILD_GOAL_BLOCK' in text:
                 self.server.blocked.set()
@@ -112,7 +112,7 @@ def test_managed_worker_delegates_through_an_owner_reserved_child(tmp_path):
         peer.release.set()
         peer.shutdown()
         peer.server_close()
-    assert any('delegate_task' in tools for _, _, tools in peer.seen), peer.seen
+    assert any('tool_call' in tools for _, _, tools in peer.seen), peer.seen
     tool = [m['content'] for m in messages if m['role'] == 'tool'][-1]
     assert 'CHILD_RESULT_42' in tool, tool
     assert messages[-1]['content'] == 'PARENT_DONE', messages

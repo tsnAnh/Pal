@@ -201,7 +201,7 @@ def _ledger_with_a_promise_and_a_duty(home):
     cm.accept(home, accepted.commitment_id, event_key=f"k{next(keys)}", expected_rev=1, actor=cm.Actor.OWNER, now=now)
     cm.propose_mandate(home, event_key=f"k{next(keys)}", profile="main", text="Restart the gateway when idle",
                        trigger=cm.Trigger.GATEWAY_RESTART, action_class=ActionClass.RUN_TOOLS,
-                       done_when="send-stats is green", owner_requested=False, route=route, now=now)
+                       done_when="send-stats is green", owner_requested=False, route=route, now=now + 1)
 
 
 def test_the_ledger_lists_standing_duties_and_proposals_in_their_own_section_on_the_primary_bot(home, monkeypatch):

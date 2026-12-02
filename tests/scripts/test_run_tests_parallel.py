@@ -46,6 +46,7 @@ def _probe_root(tmp_path):
     real = Path(__file__).resolve().parents[2] / "scripts"
     shutil.copy2(real / "run_tests_parallel.py", scripts)
     shutil.copy2(real / "run_tests_launch.py", scripts)
+    shutil.copy2(real / "run_tests_known_failures.py", scripts)
     shutil.copy2(real / "run_tests_fork_child.py", scripts)
     # The runner shares the platforms() spec resolver with the CI lane selector.
     shutil.copy2(real / "ci" / "list_os_marked_tests.py", scripts / "ci")

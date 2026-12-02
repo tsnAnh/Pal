@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import importlib.machinery
 import importlib.util
+import json
 import subprocess
 import sys
 from pathlib import Path
@@ -53,10 +54,11 @@ def test_every_tracked_file_a_check_reads_selects_a_job_that_runs_it():
 def test_python_workflow_gates_each_job_on_its_table_output():
     jobs = _workflow("python.yml")["jobs"]
     outputs = set(jobs["changes"]["outputs"])
-    assert outputs == {"python", "tooling_tests", "ios_guards", "swift"}
+    assert outputs == {"python", "python_tests", "python_test_slices", "python_test_slice_count",
+                       "ios_guards", "swift"}
     assert jobs["python"]["if"] == "needs.changes.outputs.python == 'true'"
     assert jobs["ios-guards"]["if"] == "needs.changes.outputs.ios_guards == 'true'"
-    assert jobs["tests"]["if"] == "needs.changes.outputs.tooling_tests == 'true'"
+    assert jobs["tests"]["if"] == "needs.changes.outputs.python_tests == 'true'"
     assert set(jobs["ios-test-suite"]["needs"]) == {"changes"}
     assert jobs["ios-test-suite"]["if"] == "needs.changes.outputs.swift == 'true'"
     assert jobs["ios-test"]["if"] == "always()"
@@ -98,19 +100,19 @@ def _run(cwd: Path, base: str) -> dict[str, str]:
 
 @pytest.mark.parametrize(("changed", "expected"), [
     ("apps/ios/App/View.swift",
-     {"python": "false", "tooling_tests": "false", "ios_guards": "true", "swift": "true"}),
+     {"python": "false", "python_tests": "true", "ios_guards": "true", "swift": "true"}),
     ("apps/ios/Tools/probe.py",
-     {"python": "true", "tooling_tests": "false", "ios_guards": "true", "swift": "true"}),
+     {"python": "true", "python_tests": "true", "ios_guards": "true", "swift": "true"}),
     ("apps/ios/project.yml", {"swift": "true", "ios_guards": "true"}),
     ("apps/ios/NotificationService/NotificationService.entitlements",
      {"swift": "true", "ios_guards": "true"}),
     (".github/workflows/python.yml", {"swift": "true"}),
     ("gateway/run.py",
-     {"python": "true", "tooling_tests": "true", "ios_guards": "false", "swift": "false"}),
+     {"python": "true", "python_tests": "true", "ios_guards": "false", "swift": "false"}),
     (".github/workflows/python.yml",
-     {"python": "true", "tooling_tests": "true", "ios_guards": "true", "faker_kit": "true"}),
+     {"python": "true", "python_tests": "true", "ios_guards": "true", "faker_kit": "true"}),
     ("scripts/check",
-     {"python": "true", "tooling_tests": "true", "ios_guards": "true", "faker_kit": "true"}),
+     {"python": "true", "python_tests": "true", "ios_guards": "true", "faker_kit": "true"}),
 ])
 def test_changed_paths_select_jobs(tmp_path, changed, expected):
     repo, base = _repo_with_change(tmp_path, changed)
@@ -121,4 +123,13 @@ def test_changed_paths_select_jobs(tmp_path, changed, expected):
 @pytest.mark.parametrize("base", ["", "0" * 40, "not-a-revision"])
 def test_unknown_change_set_runs_everything(tmp_path, base):
     repo, _ = _repo_with_change(tmp_path, "apps/ios/App/View.swift")
-    assert set(_run(repo, base).values()) == {"true"}
+    selected = _run(repo, base)
+    jobs = {key: value for key, value in selected.items() if not key.startswith("python_test_slice")}
+    assert set(jobs.values()) == {"true"}
+
+
+def test_the_slice_matrix_the_workflow_reads_is_one_through_the_slice_count(tmp_path):
+    repo, base = _repo_with_change(tmp_path, "gateway/run.py")
+    selected = _run(repo, base)
+    count = int(selected["python_test_slice_count"])
+    assert json.loads(selected["python_test_slices"]) == list(range(1, count + 1))

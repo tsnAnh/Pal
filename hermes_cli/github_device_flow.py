@@ -106,7 +106,8 @@ def store_token_with_gh(token: str, *, run: Optional[Callable[..., Any]] = None)
     from hermes_cli._subprocess_compat import windows_hide_flags
     try:
         result = run(["gh", "auth", "login", "--hostname", "github.com", "--with-token"], input=token,
-                     capture_output=True, text=True, timeout=GH_STORE_TIMEOUT_SECONDS, check=False,
+                     capture_output=True, text=True, encoding="utf-8", errors="replace",
+                     timeout=GH_STORE_TIMEOUT_SECONDS, check=False,
                      creationflags=windows_hide_flags())
     except (OSError, subprocess.SubprocessError) as exc:
         raise GithubSigninError(f"could not run gh to store the login ({type(exc).__name__})") from exc

@@ -165,6 +165,14 @@ def reconnect_mcp_server(server_name: str) -> bool:
     return server is not None and _signal_reconnect(server)
 
 
+def reconnect_mcp_server_and_wait(server_name: str, timeout: float = 15.0) -> bool:
+    from tools.mcp_tool_scope import _resolve_server_key
+    with _core._lock:
+        server = _core._servers.get(_resolve_server_key(server_name))
+    return server is not None and _signal_reconnect_and_wait(
+        server_name, server, op_description="reconnect after new credentials", timeout=timeout)
+
+
 def _wait_for_server_session_ready(srv: Any, *, old_session: Any = None, timeout: float = 15.0) -> bool:
     """Poll until the server exposes a usable, ready session (during a reconnect ``srv.session`` is
     briefly None or stale; retrying blindly burns breaker strikes). With ``old_session`` the observed

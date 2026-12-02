@@ -109,7 +109,7 @@ def test_no_computer_attached_a_read_a_refresh_and_an_approved_action_run_from_s
     token_requests, bearers = through_the_provider(signed_in, refresh_grant)
     expire_access_token()
     with Owner() as chat:
-        assert _call("search_jobs", {"q": "python"}) == {"result": "ok"}
+        assert _call("upwork__find_jobs", {"q": "python"}) == {"result": "ok"}
         assert _call("submit_proposal", {"job_id": "~1", "cover_letter": "Hi"}) == {"result": "ok"}
     assert len(token_requests) == 1 and token_requests[0]["refresh_token"] == [REFRESH]
     assert bearers == ["Bearer at-after-refresh"] * 2
@@ -121,7 +121,7 @@ def test_no_computer_attached_a_read_a_refresh_and_an_approved_action_run_from_s
 def test_a_rejected_refresh_token_is_presented_once_and_every_call_then_gets_the_typed_error(signed_in):
     token_requests, _ = through_the_provider(signed_in, invalid_grant)
     expire_access_token()
-    results = [_call("search_jobs") for _ in range(3)]
+    results = [_call("upwork__find_jobs") for _ in range(3)]
     assert [r["code"] for r in results] == ["reauth_required"] * 3 == [auth_required.REAUTH_REQUIRED] * 3
     assert all(ACCOUNT_REASON in r["error"] and r["server"] == CONNECTION for r in results), results
     assert len(token_requests) == 1, "the dead refresh token must reach the token endpoint exactly once"
@@ -132,7 +132,7 @@ def test_a_rejected_refresh_token_is_presented_once_and_every_call_then_gets_the
 def test_a_gated_action_is_refused_before_a_card_is_shown_while_sign_in_is_dead(signed_in):
     through_the_provider(signed_in, invalid_grant)
     expire_access_token()
-    _call("search_jobs")
+    _call("upwork__find_jobs")
     with Owner() as chat:
         result = _call("submit_proposal", {"job_id": "~1"})
     assert result["code"] == "reauth_required" and chat.cards == []
@@ -142,9 +142,9 @@ def test_the_refusal_survives_a_restart_and_a_reconnect(signed_in):
     from tools.mcp_oauth_manager import get_manager
     token_requests, _ = through_the_provider(signed_in, invalid_grant)
     expire_access_token()
-    _call("search_jobs")
+    _call("upwork__find_jobs")
     get_manager().evict(CONNECTION)
-    assert _call("search_jobs")["code"] == "reauth_required"
+    assert _call("upwork__find_jobs")["code"] == "reauth_required"
     assert len(token_requests) == 1
 
 
@@ -156,7 +156,7 @@ def test_the_provider_stops_before_the_network_and_opens_no_browser_flow(signed_
     httpx = sdk_httpx()
     through_the_provider(signed_in, invalid_grant)
     expire_access_token()
-    _call("search_jobs")
+    _call("upwork__find_jobs")
 
     async def first_request():
         provider = get_manager().get_or_build_provider(CONNECTION, URL, {})
@@ -171,10 +171,10 @@ def test_a_server_error_from_the_token_endpoint_is_not_a_dead_sign_in(signed_in)
         return httpx.Response(503, request=request, text="try later")
     first, _ = through_the_provider(signed_in, unavailable)
     expire_access_token()
-    _call("search_jobs")
+    _call("upwork__find_jobs")
     assert len(first) == 1 and not HermesTokenStorage(CONNECTION).reauth_required()
     second, _ = through_the_provider(signed_in, refresh_grant)
-    assert _call("search_jobs") == {"result": "ok"} and len(second) == 1, "the saved refresh token is still tried"
+    assert _call("upwork__find_jobs") == {"result": "ok"} and len(second) == 1, "the saved refresh token is still tried"
 
 
 def _rows():
@@ -195,7 +195,7 @@ def test_every_app_reads_the_reason_from_the_catalog_and_the_status_until_a_new_
     catalog, status = _rows()
     assert catalog["needs_auth_reason"] is None and not status["needs_auth"]
     expire_access_token()
-    _call("search_jobs")
+    _call("upwork__find_jobs")
     catalog, status = _rows()
     assert catalog["needs_auth_reason"] == ACCOUNT_REASON and catalog["signin_on"] == "owner_app"
     assert status["needs_auth"] is True and status["needs_auth_reason"] == ACCOUNT_REASON
@@ -204,7 +204,7 @@ def test_every_app_reads_the_reason_from_the_catalog_and_the_status_until_a_new_
     assert catalog["needs_auth_reason"] is None and not status["needs_auth"]
     assert not HermesTokenStorage(CONNECTION).reauth_required()
     token_requests, bearers = through_the_provider(signed_in, refresh_grant)
-    assert _call("search_jobs") == {"result": "ok"} and token_requests == [] and bearers == [f"Bearer {ACCESS}"]
+    assert _call("upwork__find_jobs") == {"result": "ok"} and token_requests == [] and bearers == [f"Bearer {ACCESS}"]
 
 
 def test_the_typed_error_raises_the_mac_prompt_without_holding_the_turn(monkeypatch):
@@ -235,14 +235,14 @@ def test_a_crash_before_the_rename_leaves_the_previous_tokens_intact_and_loadabl
     import asyncio
 
     from mcp.shared.auth import OAuthToken
-    import utils
+    from utils import files as utils_files
     assert asyncio.run(imp.import_owner_tokens(home, "upwork", _tokens())) is None
     storage = HermesTokenStorage(CONNECTION, hermes_home=home)
     before = storage._tokens_path().read_bytes()
 
     def crash(tmp_path, destination):
         raise OSError("power cut before the rename")
-    monkeypatch.setattr(utils, "atomic_replace", crash)
+    monkeypatch.setattr(utils_files, "atomic_replace", crash)
     rotated = OAuthToken(access_token="at-rotated", token_type="Bearer", expires_in=3600, refresh_token=ROTATED)
     with pytest.raises(OSError):
         asyncio.run(storage.set_tokens(rotated))

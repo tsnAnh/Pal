@@ -296,7 +296,7 @@ def test_every_slack_tool_is_registered_in_the_slack_toolset_behind_the_install_
 def test_the_provisioned_app_asks_for_exactly_these_bot_scopes():
     manifest = bot_manifest(IdentityProjection(app_name="Pal", display_name="Pal", username="pal"), None, "d")
     assert set(manifest["oauth_config"]["scopes"]["bot"]) == {
-        "app_mentions:read", "assistant:write", "channels:history", "channels:join", "channels:read", "chat:write", "commands",
+        "app_mentions:read", "channels:history", "channels:join", "channels:read", "chat:write", "commands",
         "files:read", "files:write", "groups:history", "groups:read", "im:history", "im:read", "im:write",
         "mpim:history", "mpim:read", "reactions:read", "reactions:write", "users:read"}
 

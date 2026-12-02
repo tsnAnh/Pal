@@ -176,14 +176,18 @@ def test_browser_and_cua_driver_envs_carry_none_of_the_backend_values(sandbox_sc
     assert "DISPLAY" not in cua_env
 
 
-def test_a_host_cua_driver_never_gets_this_machines_seat_for_a_sandbox_hosted_screen(sandbox_screen, monkeypatch):
-    """bounded / unrestricted computer_use runs its embedded daemon on THIS machine even under terminal placement:
+def test_a_host_cua_driver_never_gets_this_machines_seat_for_a_sandbox_hosted_screen(
+        sandbox_screen, monkeypatch, tmp_path):
+    """bounded computer_use runs its embedded daemon on THIS machine even under terminal placement:
     with no display it fails, where the seat would put an approval-bypassed driver on the human's own desktop."""
     for key, value in {"DISPLAY": ":0", "XAUTHORITY": "/home/u/.Xauthority",
                        "DBUS_SESSION_BUS_ADDRESS": "unix:path=/run/u/bus"}.items():
         monkeypatch.setenv(key, value)
-    from tools.computer_use.cua_backend import CuaDriverBackend
-    env = CuaDriverBackend("unrestricted")._embedded_daemon.child_env()
+    from tools.computer_use import cua_backend
+    manifest = tmp_path / "manifest.json"
+    manifest.write_text("{}", encoding="utf-8")
+    monkeypatch.setattr(cua_backend, "_computer_use_cfg", lambda: {"capability_manifest": str(manifest)})
+    env = cua_backend.CuaDriverBackend("bounded")._embedded_daemon.child_env()
     assert not {"DISPLAY", "XAUTHORITY", "DBUS_SESSION_BUS_ADDRESS"} & set(env)
 
 

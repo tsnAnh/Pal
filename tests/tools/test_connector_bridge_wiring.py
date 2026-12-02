@@ -326,7 +326,10 @@ def test_search_keeps_only_the_twin_a_colliding_name_reaches(order, caplog):
     assert "GMAIL_FETCH_PROFILE" in warnings[0] and "FETCH_PROFILE" in warnings[0]
 
 
-def test_search_limit_caps_the_group_across_both_legs_and_counts_total():
+def test_search_limit_caps_the_group_across_both_legs_and_counts_total(monkeypatch):
+    monkeypatch.setattr(
+        "tools.tool_search._registry_toolset", lambda name: "connections" if name == "manage_connections" else None)
+
     def many_hits(queries):
         slugs = [f"CUSTOM_X_TOOL_{i}" for i in range(9)]
         return ConnectorLeg(payload={

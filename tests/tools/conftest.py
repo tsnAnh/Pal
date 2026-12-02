@@ -12,6 +12,9 @@ from unittest.mock import patch
 
 import pytest
 
+from tests.tools.approval_scan_fixtures import SESSION
+from tools import approval_context
+
 
 @pytest.fixture(autouse=True)
 def _no_host_browser_use_cli():
@@ -172,3 +175,14 @@ def disable_lazy_stt_install():
     """
     with patch("tools.transcription_tools._try_lazy_install_stt", return_value=False):
         yield
+
+
+@pytest.fixture
+def scan_gate(monkeypatch):
+    monkeypatch.setenv("HERMES_INTERACTIVE", "1")
+    monkeypatch.setenv("HERMES_SESSION_KEY", SESSION)
+    for name in ("HERMES_GATEWAY_SESSION", "HERMES_EXEC_ASK", "HERMES_CRON_SESSION"):
+        monkeypatch.delenv(name, raising=False)
+    token = approval_context.set_current_session_key(SESSION)
+    yield
+    approval_context.reset_current_session_key(token)

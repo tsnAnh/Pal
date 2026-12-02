@@ -60,6 +60,7 @@ _EXEMPT_DIRS = (
     "skills",
     "optional-skills",
     "scripts",
+    ".agents",
     "evals",
     "website",
     "node_modules",

@@ -431,10 +431,10 @@ def _schema(name: str, description: str, properties: dict, required: list[str]) 
 _TOOLS: dict[str, tuple[Callable, dict]] = {
     "slack_list_channels": (_list_channels, _schema(
         "slack_list_channels",
-        f"List Slack channels and the bot's direct-message conversations, with whether the bot is a member. {_LIMITS}",
+        f"List Slack channels and the bot's direct messages. Each says whether the bot is a member. {_LIMITS}",
         {"limit": {"type": "integer", "description": f"Channels per page, up to {MAX_PAGE}."}, **_PAGING}, [])),
     "slack_list_users": (_list_users, _schema(
-        "slack_list_users", "List people and bots in this bot's Slack workspace: id, name, display name, is_bot.",
+        "slack_list_users", "List people and bots in this bot's Slack workspace. Each has id, name, display name, is_bot.",
         {"limit": {"type": "integer", "description": f"Users per page, up to {MAX_PAGE}."}, **_PAGING}, [])),
     "slack_read_channel": (_read_channel, _schema(
         "slack_read_channel", f"Read recent messages in a Slack channel or direct message, newest first. {_LIMITS}",

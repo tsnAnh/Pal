@@ -736,7 +736,7 @@ def _confirm_payment_fill(label: str, origin: str) -> bool:
 BROWSER_VAULT_SCHEMA = {
     "name": "browser_vault",
     "description": (
-        "Fill saved logins, 2FA codes, cards, addresses and API keys on the CURRENT browser page. Secrets never "
+        "Fill saved logins, codes, cards, addresses and keys on the CURRENT browser page. Secrets never "
         "enter the conversation. "
         "Actions: list (call first: saved logins/cards/addresses as handles; logins carry the identifier you type "
         "yourself with the browser's input tool; locked password managers appear under `locked`); fill (handle: "

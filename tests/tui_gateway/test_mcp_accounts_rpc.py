@@ -37,6 +37,8 @@ def _fresh_state(monkeypatch):
     from hermes_cli import mcp_accounts
     monkeypatch.setattr(mcp_accounts, "_reconcile_live_servers", lambda: None)
     yield
+    for record in list(sessions._sessions.values()):
+        assert record["flow"].wait_worker_done(30), "a sign-in worker outlived its test"
     reset_manager_for_tests()
 
 

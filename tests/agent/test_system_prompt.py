@@ -1004,7 +1004,7 @@ class TestSessionReadsThroughTheStorageInterface:
         with patch("tools.bot_mode_probe.get_bot_mode_protocol_section", return_value="BOT PROTOCOL") as section, \
                 patch("tools.bot_mode_probe.epoch_line", return_value="EPOCH"):
             assert _bot_mode_parts(agent) == ["BOT PROTOCOL", "EPOCH"]
-        section.assert_called_once_with(tmp_path)
+        section.assert_called_once_with(tmp_path, force_refresh=True)
         handle.sessions.get_title.assert_called_once_with("sess-1")
         assert agent._session_db.method_calls == []
 

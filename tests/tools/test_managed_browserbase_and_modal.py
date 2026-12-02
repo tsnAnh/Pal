@@ -1,7 +1,7 @@
 import os
 import sys
-import threading
 import types
+from contextlib import nullcontext
 from importlib.util import module_from_spec, spec_from_file_location
 from pathlib import Path
 from unittest.mock import patch
@@ -160,17 +160,13 @@ def _install_fake_tools_package():
         "managed_tool_gateway.py",
     )
 
-    interrupt_event = threading.Event()
-    sys.modules["tools.interrupt"] = types.SimpleNamespace(
-        set_interrupt=lambda value=True: interrupt_event.set() if value else interrupt_event.clear(),
-        is_interrupted=lambda: interrupt_event.is_set(),
-        _interrupt_event=interrupt_event,
-    )
+    sys.modules["tools.interrupt"] = _load_tool_module("tools.interrupt", "interrupt.py")
     sys.modules["tools.approval"] = types.SimpleNamespace(
         detect_dangerous_command=lambda *args, **kwargs: None,
         check_dangerous_command=lambda *args, **kwargs: {"approved": True},
         check_all_command_guards=lambda *args, **kwargs: {"approved": True},
         load_permanent_allowlist=lambda *args, **kwargs: [],
+        owner_create_grant=lambda *args, **kwargs: nullcontext(lambda: None),
         DANGEROUS_PATTERNS=[],
     )
 

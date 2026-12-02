@@ -1130,7 +1130,9 @@ def _notify_multiplexer_hot_serve(profile: Optional[str], platform_id: str) -> b
     name = (profile or "").strip() or _current_profile_name()
     if not name:
         return False
-    if reload_platform_live(get_profile_dir(name), platform_id, list(_require_platform(platform_id)["env_vars"])):
+    with _profile_scope(profile):
+        env_vars = list(_require_platform(platform_id)["env_vars"])
+    if reload_platform_live(get_profile_dir(name), platform_id, env_vars):
         return True
     if name == "default" or not named_profile_served_by_running_multiplexer(name):
         return False

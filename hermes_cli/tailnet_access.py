@@ -66,7 +66,8 @@ def _tailscale(run: Callable[..., subprocess.CompletedProcess], *args: str,
     if not command:
         raise _CliMissing(MSG_MISSING)
     try:
-        return run([*command, *args], capture_output=True, text=True, timeout=timeout, check=False)
+        return run([*command, *args], capture_output=True, text=True, encoding="utf-8", errors="replace",
+                   timeout=timeout, check=False)
     except subprocess.TimeoutExpired as exc:
         raise _Timeout(_text(exc.stderr) + _text(exc.stdout)) from exc
     except (OSError, subprocess.SubprocessError) as exc:

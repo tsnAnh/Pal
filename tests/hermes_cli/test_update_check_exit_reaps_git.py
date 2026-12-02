@@ -51,6 +51,11 @@ _CHILD = textwrap.dedent('''
     deadline = time.monotonic() + 30
     while time.monotonic() < deadline and len(pathlib.Path(marker).read_text().split()) < 2:
         time.sleep(0.05)
+    from hermes_cli import process_identity
+    while time.monotonic() < deadline and not process_identity._supervised_pgids:
+        time.sleep(0.05)
+    with process_identity._supervisor_lock:
+        pass
 ''').replace("@SHA@", SHA)
 
 

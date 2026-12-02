@@ -30,6 +30,11 @@ required_environment_variables:
     help: "Create one at https://platform.comfy.org"
     required_for: "Comfy Cloud runs; local ComfyUI needs no key"
     optional: true
+  - name: CIVITAI_API_TOKEN
+    prompt: CivitAI API token
+    help: "Create one at https://civitai.com/user/account"
+    required_for: "downloading gated CivitAI models; public models need no token"
+    optional: true
 ---
 
 # ComfyUI

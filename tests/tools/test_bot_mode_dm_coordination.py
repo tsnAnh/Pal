@@ -118,7 +118,7 @@ def test_ack_reports_a_teammate_parked_on_its_user(tmp_path, monkeypatch):
     ack = json.loads(bot_mode_dm.message_agent_tool("researcher", "deploy?", agent=_FakeAgent(home)))
 
     assert ack["target_state"] == "waiting_approval"
-    assert "waiting for its user to approve" in ack["detail"]
+    assert "waiting for its user to answer a pending request" in ack["detail"]
 
 
 def _run_children(tmp_path, monkeypatch, capsys, body: str) -> dict:
