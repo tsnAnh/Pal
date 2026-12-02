@@ -1,5 +1,1 @@
-{
-  "tests/hermes_cli/test_desktop_build_reuse.py::test_a_stamp_a_build_would_bake_differently_still_rebuilds": "copies apps/desktop/scripts/*.mjs, and this repo ships no apps/desktop",
-  "tests/hermes_cli/test_desktop_build_reuse.py::test_update_reuses_the_packaged_app_until_a_desktop_input_changes": "copies apps/desktop/scripts/*.mjs, and this repo ships no apps/desktop",
-  "tests/hermes_cli/test_gateway_command_parity.py::test_committed_parity_table_matches_every_client_verdict": "scripts/gen_gateway_command_parity.py reads apps/desktop/src/lib/desktop-slash-commands.ts, and this repo ships no apps/desktop"
-}
+{}
