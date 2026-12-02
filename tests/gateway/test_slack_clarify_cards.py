@@ -445,3 +445,79 @@ async def test_question_text_never_posts_a_live_mention(mention):
     posted = client.chat_postMessage.call_args.kwargs
     parsed = [posted["text"], *_sections(posted["blocks"])]
     assert parsed and not any("<!" in text or "<@" in text for text in parsed)
+
+
+REQUESTER, OUTSIDER = "U0REQ0001", "U0OUT0001"
+CHANNEL_ASKER = {"requester_id": REQUESTER, "requester_name": "olive", "chat_type": "group", "approvers": ["*"]}
+
+
+def _tags(client):
+    posted = client.chat_postMessage.call_args.kwargs
+    return sorted(set(re.findall(r"<[@!][^>]*>", " ".join([posted["text"], *_sections(posted["blocks"])]))))
+
+
+async def _ask_in(adapter, client, authority, chat_id="C1", question="Which one?", metadata=None):
+    cm.register("cid", "sk", question, ["A", "B"], authority=authority)
+    result = await adapter.send_clarify(chat_id=chat_id, question=question, choices=["A", "B"], clarify_id="cid",
+                                        session_key="sk", metadata=metadata)
+    assert result.success
+
+
+@pytest.mark.asyncio
+async def test_a_channel_card_tags_only_the_requester_and_stays_in_their_thread():
+    adapter, client = _adapter()
+
+    await _ask_in(adapter, client, CHANNEL_ASKER, metadata={"thread_id": "9.9"})
+
+    assert _tags(client) == [f"<@{REQUESTER}>"]
+    assert client.chat_postMessage.call_args.kwargs["thread_ts"] == "9.9"
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("mention", ["<!channel>", "<!here>", "<!everyone>", "<!subteam^S1>", f"<@{OUTSIDER}>"])
+async def test_question_text_adds_no_tag_beside_the_requesters(mention):
+    adapter, client = _adapter()
+
+    await _ask_in(adapter, client, CHANNEL_ASKER, question=f"Ping {mention}?")
+
+    assert _tags(client) == [f"<@{REQUESTER}>"]
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("authority, chat_id", [
+    ({}, "C1"),
+    ({**CHANNEL_ASKER, "requester_id": ""}, "C1"),
+    ({**CHANNEL_ASKER, "requester_id": "<!channel>"}, "C1"),
+    ({**CHANNEL_ASKER, "requester_id": f"{REQUESTER}> <!here"}, "C1"),
+    ({**CHANNEL_ASKER, "requester_id": OUTSIDER}, "C1"),
+    ({**CHANNEL_ASKER, "chat_type": "dm"}, "C1"),
+], ids=["no-authority", "no-requester", "broadcast-id", "injected-id", "not-admitted", "dm"])
+async def test_a_card_that_cannot_name_an_admitted_requester_posts_untagged(authority, chat_id):
+    adapter, client = _adapter()
+    _attach_auth_runner(adapter, auth_fn=lambda source: source.user_id != OUTSIDER)
+
+    await _ask_in(adapter, client, authority, chat_id=chat_id)
+
+    assert _tags(client) == []
+
+
+def test_a_direct_message_channel_is_never_tagged():
+    adapter, _ = _adapter()
+    cm.register("cid", "sk", "Which one?", ["A", "B"], authority=CHANNEL_ASKER)
+
+    assert adapter._requester_tag("cid", "D1", None) == ""
+
+
+@pytest.mark.asyncio
+async def test_the_turns_own_sender_is_the_one_tagged_when_the_clarify_records_no_authority():
+    from gateway.session_context import clear_session_vars, set_session_vars
+    adapter, client = _adapter()
+    tokens = set_session_vars(platform="slack", chat_id="C1", chat_type="group", user_id=REQUESTER, user_name="olive")
+    try:
+        cm.register("cid", "sk", "Which one?", ["A", "B"])
+        await adapter.send_clarify(chat_id="C1", question="Which one?", choices=["A", "B"], clarify_id="cid",
+                                   session_key="sk")
+    finally:
+        clear_session_vars(tokens)
+
+    assert _tags(client) == [f"<@{REQUESTER}>"]
