@@ -10,6 +10,7 @@ final class ChatTailPlanner {
     private var tail = ChatTail()
     private var estimator = ChatRowHeightEstimator()
     private var planned: [String: Double] = [:]
+    private var hiddenHeights: [String: Double] = [:]
     private var shapes: [String: ChatRowShape] = [:]
     private var observed: Set<String> = []
     private var estimated: Set<String> = []
@@ -40,6 +41,7 @@ final class ChatTailPlanner {
         var persisted: ChatRowHeightFile?
         var viewport: Double?
         var width: Double?
+        var holdsHidden = false
     }
 
     func resolve(
@@ -71,7 +73,7 @@ final class ChatTailPlanner {
         }
         let height = { [planned] (id: String) in planned[id] ?? 0 }
         plan = tail.plan(ids: ids, viewport: context.viewport ?? persisted?.viewport, height: height)
-        plan.hiddenHeight = anchored(plan)
+        plan.hiddenHeight = anchored(plan, holdsHidden: context.holdsHidden)
         return plan
     }
 
@@ -143,11 +145,23 @@ final class ChatTailPlanner {
     private func replan() {
         let height = { [planned] (id: String) in planned[id] ?? 0 }
         plan = tail.plan(ids: ids, viewport: nil, height: height)
-        plan.hiddenHeight = anchored(plan)
+        plan.hiddenHeight = anchored(plan, holdsHidden: false)
     }
 
-    private func anchored(_ plan: ChatTailPlan) -> Double {
+    private func anchored(_ plan: ChatTailPlan, holdsHidden: Bool) -> Double {
         if plan.start == 0 { drift = 0 }
-        return max(plan.hiddenHeight + drift, 0)
+        return max(hidden(before: plan.start, holdsHidden: holdsHidden) + drift, 0)
+    }
+
+    private func hidden(before start: Int, holdsHidden: Bool) -> Double {
+        var settled: [String: Double] = [:]
+        var total = 0.0
+        for id in ids[..<min(start, ids.count)] {
+            let height = (holdsHidden ? hiddenHeights[id] : nil) ?? planned[id] ?? 0
+            settled[id] = height
+            total += height
+        }
+        hiddenHeights = settled
+        return total
     }
 }

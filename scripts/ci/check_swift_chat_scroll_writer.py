@@ -14,7 +14,9 @@ else in ``App/Chat/**/*.swift``, ``App/ChatView*.swift`` and ``App/Platform/Chat
   writer next to the machine (it left the list 61 pt short of the bottom and flashed 92 pt past it): allowed only on the
   ``ARMED_EDGE_ALLOWED`` lines of ``ChatScrollController.swift``, and only while that file keeps the ``edgeIsArmed`` release
   that hands the position back once the machine is at the bottom;
-* any ``.defaultScrollAnchor(`` outside ``SYSTEM_ANCHORS`` (the one system anchor that keeps the bottom while rows grow);
+* any ``.defaultScrollAnchor(`` outside ``SYSTEM_ANCHORS`` (iOS: the one system anchor that keeps the bottom while rows grow;
+  Mac: the bottom alignment and the size-change anchor ``ChatScrollController.sizeAnchor`` publishes, bottom while the list
+  follows the newest row, a scroll is in motion or rows are changing above the reader, top while the reader holds still);
 * ``ChatScrollController.swift`` must reference ``ChatScrollMachine``;
 * ``observe(_ geometry:)`` and ``rowLaidOut`` run inside the scroll view's layout commit: they hand their command to
   ``performNextTurn(`` (one write on the next run-loop turn), never to ``perform(`` (a write inside the commit
@@ -75,7 +77,13 @@ HIDDEN_SPACER = re.compile(r"\bstruct ChatHiddenRowsSpacer\b")
 STRING = re.compile(r'"(?:\\.|[^"\\])*"')
 OFFSET_READ = re.compile(r"\bcontentOffset\b")
 SCROLL_POSITION = ".scrollPosition("
-SYSTEM_ANCHORS = {LIST_VIEW: (".defaultScrollAnchor(.bottom)",)}
+SYSTEM_ANCHORS = {
+    LIST_VIEW: (
+        ".defaultScrollAnchor(.bottom)",
+        ".defaultScrollAnchor(.bottom, for: .alignment)",
+        ".defaultScrollAnchor(scroll.sizeAnchor, for: .sizeChanges)",
+    )
+}
 ARMED_EDGE = re.compile(r"\bScrollPosition\([^)]*\bedge:\s*\.bottom|\bscrollTo\(\s*edge:\s*\.bottom")
 DEFAULT_ANCHOR = re.compile(r"\.defaultScrollAnchor\(")
 ARMED_EDGE_ALLOWED = {

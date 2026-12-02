@@ -18,6 +18,7 @@ final class ChatScrollController {
 
     var position = ScrollPosition(idType: String.self, edge: .bottom)
     private(set) var showsJumpButton = false
+    private(set) var sizeAnchor = UnitPoint.bottom
     private(set) var unseen = 0
     private(set) var wantsOlder = false
     var measureTick = 0
@@ -42,6 +43,8 @@ final class ChatScrollController {
     @ObservationIgnored var pinnedShort = ChatPinnedShortWatch()
     @ObservationIgnored var pinnedShortCheck: Task<Void, Never>?
     @ObservationIgnored var newestAnchor: ChatNewestAnchor?
+    @ObservationIgnored var aboveHold: Task<Void, Never>?
+    @ObservationIgnored var olderIsLoading = false
     @ObservationIgnored var holdsUntil = ContinuousClock.now
     @ObservationIgnored private var wasRunning: Bool?
     @ObservationIgnored private var contentLedger = ChatContentLedger()
@@ -266,9 +269,11 @@ final class ChatScrollController {
         perform(command)
     }
 
-    private func publish() {
+    func publish() {
         if showsJumpButton != machine.showsJumpButton { showsJumpButton = machine.showsJumpButton }
         if unseen != machine.unseen { unseen = machine.unseen }
+        let anchor = machine.followsBottom || isMoving || aboveHold != nil ? UnitPoint.bottom : UnitPoint.top
+        if sizeAnchor != anchor { sizeAnchor = anchor }
     }
 }
 
