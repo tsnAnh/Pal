@@ -26,14 +26,13 @@ _PLACEHOLDER_RE = re.compile(r"\{[a-zA-Z0-9_.]+\}")
 
 def validate_coalesce_config(route_name: str, route: dict) -> None:
     """Startup validation of a route's ``coalesce`` block; raises ValueError so a typo'd route fails
-    fast instead of silently dispatching every event. Agent-mode routes only."""
+    fast instead of silently dispatching every event. Agent and cron_job routes."""
     coalesce = route.get("coalesce")
     if coalesce is None:
         return
-    for exclusive in ("deliver_only", "cron_job"):
-        if route.get(exclusive):
-            raise ValueError(f"[webhook] Route '{route_name}' combines {exclusive} with coalesce. Coalescing only "
-                             f"applies to agent-mode routes.")
+    if route.get("deliver_only"):
+        raise ValueError(f"[webhook] Route '{route_name}' combines deliver_only with coalesce. Coalescing only "
+                         f"applies to routes that start a run.")
     key = coalesce.get("key") if isinstance(coalesce, dict) else None
     if not isinstance(key, str) or not key.strip():
         raise ValueError(f"[webhook] Route '{route_name}' has a coalesce block without a non-empty string 'key'. "

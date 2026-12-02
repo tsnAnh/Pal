@@ -236,6 +236,8 @@ _ALREADY_RUNNING_ERROR = (
     "Job is already running (a scheduler tick or another "
     "manual run is executing it); not started again.")
 ALREADY_FIRING_ERROR = "Job is already being fired by the scheduler; not run again."
+ALREADY_WAITING_ERROR = "A run of this job is already waiting for the gateway; this event joins it."
+EVENT_ALREADY_COVERED = frozenset({ALREADY_FIRING_ERROR, ALREADY_WAITING_ERROR})
 
 
 def _claim_for_manual_run(job_id: str, log_label: str, *, event: bool = False):
@@ -447,6 +449,9 @@ def execute_job_for_event(
             "success": False,
             "error": f"Cron job '{job_ref}' not found.",
         }
+    from cron.scheduler_authority import has_waiting_fire
+    if has_waiting_fire(job["id"]):
+        return {"claimed": False, "success": False, "error": ALREADY_WAITING_ERROR}
     return _execute_job_now(job, extra_prompt=extra_prompt, event=True)
 
 

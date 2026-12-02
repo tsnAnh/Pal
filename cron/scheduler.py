@@ -3938,7 +3938,7 @@ class CronSchedulerRegistrationError(RuntimeError):
 
     def user_message(self) -> str:
         """Human-facing variant for chat/CLI surfaces (no exception class name)."""
-        label = self.job.get("name") or self.job["id"]
+        label = job_title(self.job) or self.job["id"]
         return (
             f"Saved cron job '{label}', but couldn't register it with the "
             "external scheduler yet. The job is kept — don't re-create it; "

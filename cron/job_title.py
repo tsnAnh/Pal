@@ -56,14 +56,21 @@ def _from_slug(slug: str) -> str:
     return _sentence(_clip(" ".join(word for word in words if word and not _HEX_TOKEN.fullmatch(word))))
 
 
-def readable_job_name(name: str, prompt: str = "", labels: Sequence[str] = (), *, creating: bool = False) -> str:
+def readable_job_name(name: str, prompt: str = "", labels: Sequence[str] = ()) -> str:
     if name and not is_raw_name(name.strip()):
         return name
     name = name.strip()
     slug = "" if _HEX_ID.fullmatch(name) else _from_slug(name)
-    derived = _from_prompt(prompt)
-    candidates = (derived, slug) if creating else (slug, derived)
-    return next(filter(None, (*candidates, *map(_from_slug, labels))), FALLBACK_TITLE)
+    return next(filter(None, (slug, _from_prompt(prompt), *map(_from_slug, labels))), FALLBACK_TITLE)
+
+
+def stored_job_name(name: str, prompt: str = "", labels: Sequence[str] = ()) -> str:
+    """A given name is the handle webhook routes, ``cron run`` and re-installs find the job by, so it is
+    stored as given and only displayed readable; an id-shaped or missing one is derived."""
+    name = name.strip()
+    if name and not any(pattern.fullmatch(name) for pattern in (_UUID, _HEX_ID)):
+        return name
+    return readable_job_name(name, prompt, labels)
 
 
 def job_labels(skills: Sequence[str], script: str | None) -> list[str]:

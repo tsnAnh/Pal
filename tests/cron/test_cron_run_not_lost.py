@@ -276,3 +276,27 @@ def test_update_pause_before_the_connection_defers_the_run_and_a_ready_owner_tak
         scheduler_authority.reconcile_pending()
         assert calls.count('cron.submit') == 1
         assert json.loads(journal.read_text())['receipt'] == {'session_id': 's', 'admission_id': 'a'}
+
+
+def test_events_during_a_drain_leave_one_waiting_run_not_one_each(tmp_path, monkeypatch):
+    from tools.cronjob_tools import execute_job_for_event
+    with jobs.use_cron_store(tmp_path / 'cron'):
+        job = jobs.create_job(prompt='report', schedule='every 1h', deliver='local')
+        authority, db, runner = _owner(tmp_path, monkeypatch)
+
+        async def probe():
+            session_cron.bind_owner(authority)
+            try:
+                runner._draining = True
+                for number in range(3):
+                    await asyncio.to_thread(execute_job_for_event, job['id'], f'event {number}')
+                    # An earlier run of the job ending mid-drain clears the claim the next event would lose to.
+                    jobs.mark_job_run(job['id'], True)
+                waiting = list((tmp_path / 'cron' / 'admissions').glob('*.json'))
+                assert len(waiting) == 1 and 'event 0' in waiting[0].read_text()
+            finally:
+                session_cron.unbind_owner(authority)
+        try:
+            asyncio.run(probe())
+        finally:
+            db.close()
