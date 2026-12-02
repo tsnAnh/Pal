@@ -83,6 +83,7 @@ struct SettingsRootView: View {
     @State private var notifications = SystemNotifications()
     @State private var confirmingSignOut = false
     @State private var sharingFeedback = false
+    @State private var codemode = CodemodeModel()
 
     var body: some View {
         SheetChrome(accessibilityIdentifier: "settingsSheet", onLeading: onClose) {
@@ -104,6 +105,7 @@ struct SettingsRootView: View {
             .accessibilityIdentifier("settingsScroll")
         }
         .task { await notifications.refresh() }
+        .task { await codemode.load(api: hub.api) }
         .shareSheet(isPresented: $sharingFeedback) { [FeedbackReport.text(connection: connection)] }
         .macConfirm(isPresented: $confirmingSignOut) {
             MacDialogContent(
@@ -182,7 +184,11 @@ struct SettingsRootView: View {
                 SettingsRow.navigate("Update", accessibilityIdentifier: "settingsHostUpdateRow", action: { open(.hostUpdate) })
                 SettingsRow.navigate("Manage your devices", accessibilityIdentifier: "settingsDevicesRow", action: { open(.devices) })
                 SettingsRow.navigate("Import Memory", accessibilityIdentifier: "settingsImportMemoryRow", action: { open(.importMemory) })
+                if codemode.phase != .hidden {
+                    CodemodeRow(model: codemode, api: hub.api)
+                }
             }
+            CodemodeFailureFootnote(model: codemode)
         }
     }
 

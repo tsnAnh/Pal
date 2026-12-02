@@ -7,6 +7,7 @@ public enum SettingsFailure: Error, Sendable, Equatable {
     case unavailable
     case notFound
     case offline
+    case unsupported
     case rejected(code: String)
     case unexpected
 
@@ -28,6 +29,7 @@ public enum SettingsFailure: Error, Sendable, Equatable {
     }
 
     private static func classify(_ rpc: RPCError) -> SettingsFailure {
+        if rpc.code == methodNotFoundCode { return .unsupported }
         if let rejection = photoRejections[rpc.code] { return .rejected(code: rejection) }
         if rpc.code == photoStorageFailureCode { return .unavailable }
         let code = rpc.data?["code"]?.stringValue ?? rpc.reasonCode ?? ""
@@ -46,6 +48,7 @@ public enum SettingsFailure: Error, Sendable, Equatable {
         case .unavailable: "Pal could not save that right now. Try again in a moment."
         case .notFound: "That item no longer exists."
         case .offline: "Could not reach Pal. Check your connection and try again."
+        case .unsupported: "This Pal server does not support that yet."
         case .rejected(let code): Self.rejectionMessages[code] ?? "Pal could not complete that."
         case .unexpected: "Something went wrong. Try again."
         }
@@ -62,6 +65,8 @@ public enum SettingsFailure: Error, Sendable, Equatable {
         "photo_too_large": "That picture couldn't be used. Try a JPEG or PNG under 10 MB.",
         "photo_format": "That picture couldn't be used. Try a JPEG or PNG under 10 MB.",
     ]
+
+    private static let methodNotFoundCode = -32601
 
     private static let photoStorageFailureCode = 5067
 
@@ -216,6 +221,14 @@ public struct SettingsAPI: Sendable {
         try await perform(SettingsWire.SharedMetrics.self, "shared_metrics.set", [
             "enabled": .bool(enabled), "send": .bool(enabled && send),
         ])
+    }
+
+    public func codemodeStatus() async throws -> SettingsWire.Codemode {
+        try await perform(SettingsWire.Codemode.self, "codemode.status", scoped: false)
+    }
+
+    public func setCodemode(_ enabled: Bool) async throws -> SettingsWire.Codemode {
+        try await perform(SettingsWire.Codemode.self, "codemode.set", ["enabled": .bool(enabled)], scoped: false)
     }
 
     public func importMemory(_ text: String) async throws -> SettingsWire.MemoryImport {
