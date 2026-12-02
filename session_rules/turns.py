@@ -123,7 +123,7 @@ def strip_steer_wrappers(text: str) -> str:
     A wrapper still arriving (an opener line without its close, or a half-typed marker at the very end) is
     dropped too, so a streamed frame never shows marker text and a later frame only extends it."""
     unwrapped = _STEER_BLOCK_RE.sub(lambda block: block.group(1).strip(), text)
-    unwrapped = _STEER_OPENER_RE.sub("", strip_steer_markers(unwrapped))
+    unwrapped = strip_steer_markers(_STEER_OPENER_RE.sub("", unwrapped))
     for length in range(len(STEER_MARKER_PREFIX), _MIN_PARTIAL_MARKER - 1, -1):
         if unwrapped.endswith(STEER_MARKER_PREFIX[:length]):
             return unwrapped[:-length]
