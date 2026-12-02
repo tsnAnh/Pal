@@ -1,0 +1,225 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Pal · Codemode</title>
+<style>
+  * { box-sizing: border-box; }
+  body { margin: 0; padding: 16px; background: #888; font: 13px/1.4 -apple-system, BlinkMacSystemFont, system-ui, sans-serif; }
+  .controls { display: flex; flex-wrap: wrap; gap: 8px 16px; margin: 0 auto 16px; max-width: 760px; color: #fff; }
+  select { font: inherit; }
+
+  .pal {
+    --canvas: #fcfcfc; --sidebar: #f5f5f5; --elevated: #fff; --control: #f0f0f0;
+    --ink: #1c1c1c; --ink2: rgb(28 28 28 / .68); --ink3: rgb(28 28 28 / .56);
+    --chip: rgb(28 28 28 / .05); --divider: rgb(28 28 28 / .08); --stroke: rgb(28 28 28 / .12);
+    --agent: #f1f1f2; --user: #1c1c1c; --user-ink: #f5f5f5;
+    --on: #326ccb; --off: rgb(28 28 28 / .14); --inverse: #1c1c1c; --inverse-ink: #f5f5f5;
+    --success: #3fa75c; --danger: #d70015; --glass: rgb(255 255 255 / .72);
+    background: var(--canvas); color: var(--ink); margin: 0 auto; overflow: hidden;
+    border: 1px solid #0003; display: grid; grid-template-columns: 220px minmax(0, 1fr); max-width: 760px; min-height: 640px;
+    border-radius: 14px; font-size: 15px;
+  }
+  .pal[data-theme="dark"] {
+    --canvas: #121212; --sidebar: #0e0e0e; --elevated: #1f1f1f; --control: #272727;
+    --ink: #f5f5f5; --ink2: rgb(245 245 245 / .66); --ink3: rgb(245 245 245 / .54);
+    --chip: rgb(245 245 245 / .042); --divider: rgb(245 245 245 / .06); --stroke: #252525;
+    --agent: #212121; --user: rgb(245 245 245 / .18); --off: rgb(245 245 245 / .14);
+    --inverse: #f5f5f5; --inverse-ink: #1c1c1c; --danger: #e88b96; --glass: rgb(60 60 60 / .6);
+  }
+  .pal[data-size="phone"] { max-width: 390px; grid-template-columns: 1fr; min-height: 760px; border-radius: 40px; }
+  .pal[data-size="phone"] aside { display: none; }
+  .pal[data-size="phone"] { border-width: 6px; border-color: #111; }
+
+  aside { background: var(--sidebar); padding: 16px 8px; border-inline-end: 1px solid var(--divider); }
+  aside .brand { font-weight: 600; padding: 4px 10px 12px; }
+  .bot { display: flex; align-items: center; gap: 10px; padding: 8px 10px; border-radius: 10px; font-size: 14px; }
+  .bot.sel { background: var(--chip); }
+  .bot span:last-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+  .avatar { flex: none; width: 36px; height: 36px; border-radius: 50%; background: #e6b85c; position: relative; }
+  .avatar::before, .avatar::after { content: ""; position: absolute; top: 14px; width: 4px; height: 6px; border-radius: 3px; background: #1c1c1c; }
+  .avatar::before { left: 11px; } .avatar::after { right: 11px; }
+  .avatar.s { width: 24px; height: 24px; }
+  .avatar.s::before, .avatar.s::after { top: 9px; width: 3px; height: 4px; }
+  .avatar.s::before { left: 7px; } .avatar.s::after { right: 7px; }
+
+  main { min-width: 0; display: flex; flex-direction: column; }
+  .nav { display: grid; grid-template-columns: 44px 1fr 44px; align-items: center; padding: 14px 10px 10px; }
+  .nav .back { width: 36px; height: 36px; border-radius: 50%; background: var(--glass); display: grid; place-items: center; backdrop-filter: blur(8px); border: .7px solid var(--stroke); }
+  .nav h1 { margin: 0; font-size: 15px; font-weight: 600; text-align: center; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+  svg { display: block; }
+  .ic { width: 17px; height: 17px; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
+
+  .profile { padding: 8px 0 24px; }
+  .hero { display: grid; justify-items: center; gap: 10px; padding: 20px 0 8px; }
+  .hero .avatar { width: 88px; height: 88px; }
+  .hero .avatar::before, .hero .avatar::after { top: 34px; width: 9px; height: 14px; border-radius: 6px; }
+  .hero .avatar::before { left: 27px; } .hero .avatar::after { right: 27px; }
+  .hero b { font-weight: 600; font-size: 20px; max-width: 80%; text-align: center; overflow-wrap: anywhere; }
+
+  .card { margin: 29px 16px 0; background: var(--elevated); border: 1px solid var(--stroke); border-radius: 12px; padding: 6px 0; overflow: hidden; }
+  .row { display: flex; align-items: center; gap: 12px; padding: 14px 19px; min-height: 48px; }
+  .row + .row { border-top: 1px solid var(--divider); margin-inline: 19px; padding-inline: 0; }
+  .row .text { flex: 1; min-width: 0; }
+  .row .title { font-size: 15px; overflow-wrap: anywhere; }
+  .row .sub { font-size: 11px; color: var(--ink2); margin-top: 4px; }
+  .row .value { color: var(--ink2); font-size: 15px; }
+  .row .chev { color: var(--ink3); }
+  .foot { font-size: 10.5px; color: var(--ink2); padding: 8px 35px 0; }
+  .foot.error { color: var(--danger); }
+  .caption { font-size: 10.5px; color: var(--ink2); padding: 0 35px 8px; margin-top: 29px; text-transform: none; }
+  .caption + .card { margin-top: 0; }
+
+  .switch { appearance: none; flex: none; width: 51px; height: 31px; border-radius: 99px; background: var(--off); margin: 0; padding: 2px; transition: background .15s; }
+  .switch::before { content: ""; display: block; width: 27px; height: 27px; border-radius: 50%; background: #fff; box-shadow: 0 1px 3px #0004; transition: margin .15s; }
+  .switch:checked { background: var(--on); } .switch:checked::before { margin-left: 20px; }
+  .switch:disabled { opacity: .5; }
+  .spin { width: 16px; height: 16px; border-radius: 50%; border: 2px solid var(--ink3); border-top-color: transparent; animation: s .8s linear infinite; flex: none; }
+  @keyframes s { to { transform: rotate(360deg); } }
+
+  .chat { flex: 1; display: flex; flex-direction: column; justify-content: flex-end; gap: 10px; padding: 12px 16px 16px; }
+  .user { align-self: flex-end; max-width: 78%; background: var(--user); color: var(--user-ink); padding: 9px 14px; border-radius: 18px; }
+  .assistant { align-self: flex-start; max-width: 85%; background: var(--agent); padding: 9px 14px; border-radius: 18px; margin-top: 14px; }
+  .working { display: flex; align-items: center; gap: 8px; color: var(--ink2); margin-top: 14px; }
+  .dots { display: inline-flex; gap: 3px; margin-left: 2px; }
+  .dots i { width: 5px; height: 5px; border-radius: 50%; background: var(--ink2); opacity: .55; animation: d 1.2s infinite; }
+  .dots i:nth-child(2) { animation-delay: .16s; } .dots i:nth-child(3) { animation-delay: .32s; }
+  @keyframes d { 0%, 50%, 100% { transform: none; opacity: .55; } 25% { transform: translateY(-2px); opacity: 1; } }
+
+  .step { display: flex; align-items: center; gap: 8px; color: var(--ink2); font-size: 13px; padding-left: 32px; margin-top: -4px; }
+  .step .ic { width: 14px; height: 14px; }
+
+  .req { background: var(--elevated); border: 1px solid var(--stroke); border-radius: 12px; padding: 16px; display: grid; gap: 12px; max-width: 520px; margin-top: 4px; }
+  .req .head { display: flex; align-items: center; gap: 6px; font-size: 10.5px; color: var(--ink3); }
+  .req .head .spacer { flex: 1; }
+  .req .ask { display: flex; gap: 10px; align-items: flex-start; }
+  .req .ask small { display: block; font-size: 11px; color: var(--ink2); margin-bottom: 2px; }
+  .req .ask b { font-weight: 600; overflow-wrap: anywhere; }
+  .details { background: var(--chip); border-radius: 10px; padding: 0 12px; font-size: 11px; }
+  .details div { display: flex; gap: 12px; padding: 8px 0; }
+  .details div + div { border-top: 1px solid var(--divider); }
+  .details dt { color: var(--ink3); width: 72px; flex: none; } .details dd { margin: 0; flex: 1; min-width: 0; overflow-wrap: anywhere; }
+  .decide { display: flex; align-items: center; gap: 8px; }
+  .decide .note { flex: 1; font-size: 10.5px; color: var(--ink3); }
+  .resolved { display: flex; align-items: center; gap: 8px; font-size: 10.5px; color: var(--ink2); }
+  .resolved.error { color: var(--danger); }
+  button { font: inherit; font-size: 13px; color: var(--ink); background: var(--glass); border: .7px solid var(--stroke); border-radius: 99px; height: 32px; padding: 0 13px; cursor: pointer; backdrop-filter: blur(8px); }
+  button.prominent { background: var(--inverse); color: var(--inverse-ink); border-color: transparent; }
+  button:disabled { opacity: .6; }
+  .stop { align-self: flex-start; margin-left: 32px; }
+  .hint { font-size: 11px; color: var(--ink2); padding-left: 32px; margin-top: -4px; }
+
+  .composer { margin: 0 12px 12px; height: 48px; border-radius: 24px; background: var(--glass); border: .7px solid var(--stroke); display: flex; align-items: center; padding: 0 18px; color: var(--ink3); }
+</style>
+
+<div class="controls">
+  <label>Device <select id="size"><option value="phone">iPhone</option><option value="mac">Mac</option></select></label>
+  <label>Appearance <select id="theme"><option value="light">Light</option><option value="dark">Dark</option></select></label>
+  <label>State <select id="state">
+    <optgroup label="Settings (one switch, all bots)">
+      <option value="off">Off</option><option value="on">On</option><option value="saving">Saving</option>
+      <option value="error">Couldn't change</option><option value="blocked">No apps connected</option>
+    </optgroup>
+    <optgroup label="Chat">
+      <option value="running">Working</option><option value="approval">Waiting for approval</option>
+      <option value="sending">Sending answer</option><option value="sendfail">Answer failed</option>
+      <option value="done">Allowed, finished</option><option value="declined">Declined</option>
+      <option value="stopped">Stopped</option><option value="unknown">Outcome unconfirmed</option>
+      <option value="revoked">Turned off mid-chat</option>
+    </optgroup>
+  </select></label>
+</div>
+
+<div id="pal" class="pal" data-theme="light" data-size="phone">
+  <aside>
+    <div class="brand">Pal</div>
+    <div class="bot sel"><span class="avatar s"></span><span id="sideName">Atlas</span></div>
+    <div class="bot"><span class="avatar s" style="background:#7fb4e8"></span><span>Scout</span></div>
+  </aside>
+  <main id="screen"></main>
+</div>
+
+<script>
+  const $ = id => document.getElementById(id);
+  const icon = d => `<svg class="ic" viewBox="0 0 24 24" aria-hidden="true">${d}</svg>`;
+  const I = {
+    back: icon('<path d="m15 5-7 7 7 7"/>'),
+    chev: icon('<path d="m9 5 7 7-7 7"/>'),
+    ok: icon('<circle cx="12" cy="12" r="9"/><path d="m8 12.5 3 3 5-6"/>'),
+    no: icon('<circle cx="12" cy="12" r="9"/><path d="m9 9 6 6m0-6-6 6"/>'),
+    clock: icon('<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>'),
+    warn: icon('<path d="M12 4 3 20h18L12 4Z"/><path d="M12 10v4m0 3v.01"/>'),
+    stop: icon('<rect x="6" y="6" width="12" height="12" rx="2"/>'),
+    cal: icon('<rect x="4" y="5" width="16" height="15" rx="3"/><path d="M4 10h16M9 3v4m6-4v4"/>'),
+  };
+  const BOT = () => 'Atlas';
+  const nav = (title) => `<div class="nav"><span class="back">${I.back}</span><h1>${title}</h1><span></span></div>`;
+
+  function settings(state) {
+    const on = state === 'on' || state === 'saving';
+    const blocked = state === 'blocked';
+    const control = state === 'saving'
+      ? `<span class="spin" role="status" aria-label="Saving"></span>`
+      : `<input class="switch" type="checkbox" role="switch" aria-label="Codemode" ${on ? 'checked' : ''} ${blocked ? 'disabled' : ''}>`;
+    const subtitle = blocked
+      ? 'Connect an app first. Codemode works across your connected apps.'
+      : 'Let your bots use connected apps together for one request. Applies to every bot. App approvals still apply.';
+    const foot = state === 'error' ? '<div class="foot error" role="alert">Couldn’t change this. Try again.</div>' : '';
+    const nav2 = (t, v = '') => `<div class="row"><div class="text"><div class="title">${t}</div></div>${v ? `<span class="value">${v}</span>` : ''}<span class="chev">${I.chev}</span></div>`;
+    return `${nav('Settings')}<div class="profile">
+      <div class="caption" style="margin-top:8px">Bot</div>
+      <div class="card" style="margin-top:0">
+                ${nav2('Bot Computer')}${nav2('Model providers')}${nav2('Bot models')}${nav2('Voice and memory')}${nav2('Server')}
+        <div class="row"><div class="text"><div class="title">Codemode</div><div class="sub">${subtitle}</div></div>${control}</div>
+      </div>${foot}
+      <div class="caption">General</div>
+      <div class="card" style="margin-top:0">${nav2('Appearance', 'System')}${nav2('Haptics', 'On')}${nav2('Data sharing')}</div></div>`;
+  }
+
+  function chat(state) {
+    const A = BOT();
+    const bubble = `<div class="user">Check my calendar against my reminders and add anything I missed.</div>`;
+    const working = (t) => `<div class="working"><span class="avatar s"></span><span>${t}</span><span class="dots"><i></i><i></i><i></i></span></div>`;
+    const card = (footer, details = true) => `<div class="req">
+      <div class="head"><span>Reminders</span><span class="spacer"></span><span>9:41</span></div>
+      <div class="ask"><span class="avatar s"></span><div><small>${A.length > 20 ? 'Atlas' : A} wants to add:</small><b>Renew parking permit</b></div></div>
+      ${details ? `<dl class="details" style="margin:0"><div><dt>List</dt><dd>Personal</dd></div><div><dt>Due</dt><dd>Friday, 5 PM</dd></div><div><dt>Changes</dt><dd>Adds one reminder</dd></div></dl>` : ''}
+      ${footer}</div>`;
+    const decide = (extra = '') => `<div class="decide"><span class="note">${extra}</span><button data-s="declined">Deny</button><button class="prominent" data-s="sending">Allow once</button></div>`;
+    const done = (ic, t, cls = '') => `<div class="resolved ${cls}">${ic}<span>${t}</span></div>`;
+    const read = `<div class="step">${I.cal}<span>Checked 6 events and 4 reminders</span></div>`;
+    const parts = {
+      running: [working('Using your apps'), `<button class="stop" data-s="stopped">${'Stop'}</button>`],
+      approval: [read, card(decide('Nothing is added until you allow it'))],
+      sending: [read, card(`<div class="decide"><span class="note"></span><button disabled>Deny</button><button class="prominent" disabled><span class="spin" style="border-color:currentColor;border-top-color:transparent;width:14px;height:14px"></span></button></div>`)],
+      sendfail: [read, card(`<div class="resolved error">${I.warn}<span>Couldn’t send your answer. Try again.</span></div>${decide()}`)],
+      done: [read, card(done(I.ok, 'You allowed this once. Atlas added it.')), `<div class="assistant">Added “Renew parking permit” for Friday at 5 PM. Everything else was already on your list.</div>`],
+      declined: [read, card(done(I.no, 'You said no. Nothing was added.')), `<div class="assistant">Okay, I left your reminders as they were.</div>`],
+      stopped: [read, `<div class="step">${I.stop}<span>Stopped. Nothing was added.</span></div>`],
+      unknown: [read, card(done(I.warn, 'Atlas couldn’t confirm this was added.', 'error'), false), `<div class="hint">Check Reminders before trying again. Pal didn’t retry it.</div>`],
+      revoked: [read, `<div class="step">${I.warn}<span>Codemode was turned off. Atlas stopped before changing anything.</span></div>`],
+    }[state];
+    return `${nav(A)}<div class="chat">${bubble}${parts.join('')}</div><div class="composer">Message</div>`;
+  }
+
+  function render() {
+    const state = $('state').value;
+    $('pal').dataset.size = $('size').value;
+    $('pal').dataset.theme = $('theme').value;
+    $('sideName').textContent = BOT();
+    $('screen').innerHTML = ['off', 'on', 'saving', 'error', 'blocked'].includes(state) ? settings(state) : chat(state);
+  }
+  document.querySelectorAll('select').forEach(s => s.addEventListener('change', render));
+  $('screen').addEventListener('change', e => { if (e.target.matches('.switch')) { $('state').value = e.target.checked ? 'on' : 'off'; render(); } });
+  $('screen').addEventListener('click', e => {
+    const next = e.target.closest('[data-s]')?.dataset.s;
+    if (!next) return;
+    $('state').value = next;
+    render();
+    if (next === 'sending') setTimeout(() => { if ($('state').value === 'sending') { $('state').value = 'done'; render(); } }, 900);
+  });
+  render();
+</script>
+</html>

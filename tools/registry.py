@@ -20,7 +20,7 @@ from contextvars import ContextVar, copy_context
 from pathlib import Path
 from typing import Callable, Dict, Iterable, List, Optional, Set
 
-from hermes_constants import hermes_home_key, normalize_scope
+from hermes_constants import get_hermes_home, hermes_home_key, normalize_scope
 
 logger = logging.getLogger(__name__)
 
@@ -689,6 +689,13 @@ class ToolRegistry:
     def get_all_entries(self) -> list[ToolEntry]:
         return self._snapshot_entries()
 
+    def exposable_names_for_scope(self, scope: str, *, prefix: str = "") -> list[str]:
+        """Names under *prefix* that one profile's tool list would expose (its ``check_fn`` passes)."""
+        with self._lock:
+            entries = [e for e in self._merged_tools(scope).values() if e.name.startswith(prefix)]
+        memo: dict[Callable, bool] = {}
+        return sorted(e.name for e in entries if not e.check_fn or _memo_check(e.check_fn, memo))
+
     def get_tool_names_for_toolset(self, toolset: str) -> list[str]:
         return sorted(e.name for e in self._grouped(self._snapshot_entries()).get(toolset, []))
 
@@ -866,6 +873,8 @@ class ToolRegistry:
         if scope is None and owner is not None:
             scope = self._plugin_scope_of(owner)
         scope = normalize_scope(scope)
+        from tools.codemode_gate import gated_check_fn
+        check_fn = gated_check_fn(name, check_fn, plugin_owned=owner is not None)
         with self._lock:
             target = self._slot(scope, create=True)
             existing = self._lookup(name, scope)
@@ -1075,6 +1084,9 @@ class ToolRegistry:
         results normalized, every exception returned as ``{"error": ...}``."""
         from tools.hosted_tool_policy import hosted_tool_refusal
         if refusal := hosted_tool_refusal(name):  # deny-by-default in a hosted scope, before any handler
+            return tool_error(refusal)
+        from tools.codemode_gate import codemode_refusal
+        if refusal := codemode_refusal(name, scope or get_hermes_home()):
             return tool_error(refusal)
         entry = self.get_entry(name, scope=scope)
         if not entry:

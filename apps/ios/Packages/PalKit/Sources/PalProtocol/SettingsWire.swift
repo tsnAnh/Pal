@@ -197,6 +197,16 @@ public enum SettingsWire {
         public var decided: Bool
     }
 
+    public struct Codemode: Decodable, Sendable, Equatable {
+        public var enabled: Bool
+        public var available: Bool
+
+        public init(enabled: Bool, available: Bool) {
+            self.enabled = enabled
+            self.available = available
+        }
+    }
+
     public struct MemoryImport: Decodable, Sendable, Equatable {
         public var candidates: Int
         public var added: Int

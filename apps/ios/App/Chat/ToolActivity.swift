@@ -24,6 +24,7 @@ enum ToolActivity {
         "cronjob_manage": String(localized: "Setting up a routine"),
         "computer_use": String(localized: "Using the computer"),
         "message_agent": String(localized: "Asking another Bot"),
+        "codemode": String(localized: "Using your apps"),
         "iphone": String(localized: "Checking your iPhone"),
     ]
 

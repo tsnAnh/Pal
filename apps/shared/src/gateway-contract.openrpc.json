@@ -1177,6 +1177,42 @@
       }
     },
     {
+      "name": "codemode.set",
+      "summary": "Set the owner-level Codemode switch (idempotent); turning it on with no connected connector is 4090.",
+      "params": [
+        {
+          "name": "params",
+          "schema": {
+            "$ref": "#/components/schemas/CodemodeSetParams"
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "$ref": "#/components/schemas/CodemodeState"
+        }
+      }
+    },
+    {
+      "name": "codemode.status",
+      "summary": "Owner-level Codemode switch and whether any connected connector makes it usable.",
+      "params": [
+        {
+          "name": "params",
+          "schema": {
+            "$ref": "#/components/schemas/CodemodeStatusParams"
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "$ref": "#/components/schemas/CodemodeState"
+        }
+      }
+    },
+    {
       "name": "command.dispatch",
       "summary": "Run a quick/plugin/bundle/skill/built-in slash command and answer a structured directive.",
       "params": [
@@ -19421,6 +19457,47 @@
           "session_id"
         ],
         "title": "ClipboardPasteParams",
+        "type": "object"
+      },
+      "CodemodeSetParams": {
+        "additionalProperties": false,
+        "properties": {
+          "enabled": {
+            "title": "Enabled",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "enabled"
+        ],
+        "title": "CodemodeSetParams",
+        "type": "object"
+      },
+      "CodemodeState": {
+        "additionalProperties": false,
+        "description": "``enabled`` is the stored owner switch; ``available`` is false while the owner has no connected\nconnector Codemode could call (the app shows the switch disabled).",
+        "properties": {
+          "enabled": {
+            "title": "Enabled",
+            "type": "boolean"
+          },
+          "available": {
+            "title": "Available",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "enabled",
+          "available"
+        ],
+        "title": "CodemodeState",
+        "type": "object"
+      },
+      "CodemodeStatusParams": {
+        "additionalProperties": false,
+        "description": "No params: the switch is the owner profile's, whichever profile asks.",
+        "properties": {},
+        "title": "CodemodeStatusParams",
         "type": "object"
       },
       "CommandCatalogMeta": {
@@ -70631,6 +70708,42 @@
         "name": "result",
         "schema": {
           "$ref": "#/components/schemas/ClientHelloResult"
+        }
+      }
+    },
+    {
+      "name": "codemode.set",
+      "summary": "Set the owner-level Codemode switch (idempotent); turning it on with no connected connector is 4090.",
+      "params": [
+        {
+          "name": "params",
+          "schema": {
+            "$ref": "#/components/schemas/CodemodeSetParams"
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "$ref": "#/components/schemas/CodemodeState"
+        }
+      }
+    },
+    {
+      "name": "codemode.status",
+      "summary": "Owner-level Codemode switch and whether any connected connector makes it usable.",
+      "params": [
+        {
+          "name": "params",
+          "schema": {
+            "$ref": "#/components/schemas/CodemodeStatusParams"
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "$ref": "#/components/schemas/CodemodeState"
         }
       }
     },

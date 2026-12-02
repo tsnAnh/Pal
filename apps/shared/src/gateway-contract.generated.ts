@@ -1384,6 +1384,16 @@ export interface SharedMetricsSetParams {
   send?: boolean
   first_run?: boolean
 }
+/** No params: the switch is the owner profile's, whichever profile asks. */
+export type CodemodeStatusParams = Record<string, never>
+/** ``enabled`` is the stored owner switch; ``available`` is false while the owner has no connected connector Codemode could call (the app shows the switch disabled). */
+export interface CodemodeState {
+  enabled: boolean
+  available: boolean
+}
+export interface CodemodeSetParams {
+  enabled: boolean
+}
 /** ``command`` is the raw typed name (no leading ``/``, no args); the backend canonicalizes it against the published registry. ``session_id`` scopes the count to that session's profile. */
 export interface SharedMetricsSlashCommandParams {
   profile?: string | null
@@ -8948,6 +8958,10 @@ export interface RpcMethods {
   'client.capabilities': { params: ClientCapabilitiesParams; result: ClientCapabilitiesResult }
   /** Save the host clipboard image into the session and queue it for the next turn. */
   'clipboard.paste': { params: ClipboardPasteParams; result: AttachedImageResult }
+  /** Set the owner-level Codemode switch (idempotent); turning it on with no connected connector is 4090. */
+  'codemode.set': { params: CodemodeSetParams; result: CodemodeState }
+  /** Owner-level Codemode switch and whether any connected connector makes it usable. */
+  'codemode.status': { params: CodemodeStatusParams; result: CodemodeState }
   /** Run a quick/plugin/bundle/skill/built-in slash command and answer a structured directive. */
   'command.dispatch': { params: CommandDispatchParams; result: CommandDispatchResult }
   /** Canonical registry command for a name or alias. */
@@ -9674,6 +9688,8 @@ export const RPC_METHODS = [
   'cli.exec',
   'client.capabilities',
   'clipboard.paste',
+  'codemode.set',
+  'codemode.status',
   'command.dispatch',
   'command.resolve',
   'commands.catalog',
@@ -10100,6 +10116,10 @@ export interface CanonicalRpcMethods {
   'client.attention': { params: ClientAttentionParams; result: RecordedResult }
   /** Declare this connection's client device; resent on every reconnect, replaces the previous declaration. same_host is derived by the server, never claimed. With device_tools, profile enrolls this one connection as the device host of that served profile too, under the same grant rule as every profile-scoped call: a connection bound to its own profile is refused with profile_mismatch. */
   'client.hello': { params: ClientHelloParams; result: ClientHelloResult }
+  /** Set the owner-level Codemode switch (idempotent); turning it on with no connected connector is 4090. */
+  'codemode.set': { params: CodemodeSetParams; result: CodemodeState }
+  /** Owner-level Codemode switch and whether any connected connector makes it usable. */
+  'codemode.status': { params: CodemodeStatusParams; result: CodemodeState }
   /** Fire-only: a recognized command the classic CLI or the TUI runs itself; the gateway fires `pre_command` for it in the session's profile after replying (`queued` false: not fired). */
   'command.observe': { params: CommandObserveParams; result: CommandObserveResult }
   'config.get': { params: ConfigGetParams; result: CanonicalConfigGetResult }
@@ -10398,6 +10418,8 @@ export const CANONICAL_RPC_METHODS = [
   'clarify.respond',
   'client.attention',
   'client.hello',
+  'codemode.set',
+  'codemode.status',
   'command.observe',
   'config.get',
   'config.set',

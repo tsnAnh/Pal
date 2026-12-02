@@ -687,6 +687,7 @@ def _dispatch_authorized_once(
     display_index: int | None,
     begin_execution,
     authorization_gate: _ConcurrentToolAuthorizationGate | None,
+    admission_check: Callable[[], str | None] | None = None,
 ) -> Any:
     """Hermes policy (scope → plugin pre-hooks → pruned-arg check → guardrails) then the one real dispatch.
 
@@ -707,6 +708,8 @@ def _dispatch_authorized_once(
     block_message, block_error_type = hosted_tool_refusal(ref.name), "hosted_tool_refused"
     if block_message is None:
         block_message, block_error_type = scope_block, "tool_scope_block"
+    if block_message is None and admission_check is not None:
+        block_message, block_error_type = admission_check(), "tool_scope_block"
     if block_message is None:
         block_error_type = "plugin_block"
         resolve = lambda: _pre_tool_block(agent, ref)
@@ -741,6 +744,10 @@ def _dispatch_authorized_once(
         if guardrail_decision.allows_execution:
             guardrail_decision = None
 
+    if block_body is None and guardrail_decision is None and admission_check is not None:
+        if (refusal := admission_check()) is not None:
+            block_body, block_error_type = {"error": refusal}, "tool_scope_block"
+
     if block_body is not None or guardrail_decision is not None:
         _advance_start_order()
         state.blocked = True
@@ -759,9 +766,11 @@ def _dispatch_authorized_once(
     from tools.connectors.data_use import collect_data_use
     from tools.mcp_elicitation_form import bound_form_asker  # MCP elicitation asks on this turn's clarify surface
     from tools.details_bubble import bound_details_sink
+    from agent.running_tool_turn import bound_running_tool_turn
     with bound_tool_progress(agent.tool_progress_callback, ref.name, ref.call_id), collect_data_use() as data_use, \
             bound_form_asker(getattr(agent, "clarify_callback", None)), bound_call_grant(call_grant), \
-            bound_details_sink(getattr(agent, "_deliver_details_bubble", None)):
+            bound_details_sink(getattr(agent, "_deliver_details_bubble", None)), \
+            bound_running_tool_turn(agent, ref.task_id):
         try:
             return _run_with_activity_heartbeat(agent, ref.name, lambda: execute(ref.args))
         finally:
@@ -781,6 +790,7 @@ def _run_agent_tool_execution_middleware(
     middleware_trace: list[dict[str, Any]] | None = None,
     begin_execution=None,
     authorization_gate: _ConcurrentToolAuthorizationGate | None = None,
+    admission_check: Callable[[], str | None] | None = None,
 ) -> _ManagedToolResult:
     """Run Relay rewrites before Hermes policy and dispatch exactly once."""
     from agent import relay_tools
@@ -819,6 +829,7 @@ def _run_agent_tool_execution_middleware(
             display_index=display_index,
             begin_execution=begin_execution,
             authorization_gate=authorization_gate,
+            admission_check=admission_check,
         )
 
     def _hermes_pipeline(relay_args: dict[str, Any]) -> Any:
@@ -1719,31 +1730,8 @@ def _resolve_sequential_dispatch(agent, ref: _ToolCallRef, messages: list) -> _S
             error_log="memory_manager.handle_tool_call raised for %s: %s",
         )
 
-    # Registry tools: post hook is owned by this executor (inner observer suppressed).
-    def _execute(next_args: dict) -> Any:
-        import model_tools
-
-        with model_tools.suppress_post_tool_call_hook():
-            return model_tools.handle_function_call(
-                function_name,
-                next_args,
-                effective_task_id,
-                tool_call_id=tool_call_id,
-                session_id=agent.session_id or "",
-                conversation_id=conversation_id(agent),
-                turn_id=getattr(agent, "_current_turn_id", "") or "",
-                api_request_id=getattr(agent, "_current_api_request_id", "") or "",
-                enabled_tools=list(agent.valid_tool_names) if agent.valid_tool_names else None,
-                skip_pre_tool_call_hook=True,
-                skip_tool_request_middleware=True,
-                skip_tool_execution_middleware=True,
-                tool_request_middleware_trace=list(middleware_trace),
-                enabled_toolsets=getattr(agent, "enabled_toolsets", None),
-                disabled_toolsets=getattr(agent, "disabled_toolsets", None),
-            )
-
     return _SequentialDispatch(
-        execute=_execute,
+        execute=lambda next_args: _dispatch_managed_registry_tool(agent, ref, next_args),
         spinner=_start_quiet_tool_spinner(agent, function_name, function_args) if agent.quiet_mode else None,
         middleware_trace_arg=middleware_trace,
         error_result=lambda e: f"Error executing tool '{function_name}': {e}",
@@ -1752,6 +1740,23 @@ def _resolve_sequential_dispatch(agent, ref: _ToolCallRef, messages: list) -> _S
         finish_spinner=bool(agent.quiet_mode),
         transform_applied=True,  # handle_function_call fires transform_tool_result itself
     )
+
+
+def _dispatch_managed_registry_tool(agent, ref: _ToolCallRef, args: dict) -> Any:
+    import model_tools
+
+    with model_tools.suppress_post_tool_call_hook():
+        return model_tools.handle_function_call(
+            ref.name, args, ref.task_id,
+            tool_call_id=ref.call_id, session_id=agent.session_id or "",
+            conversation_id=conversation_id(agent), turn_id=getattr(agent, "_current_turn_id", "") or "",
+            api_request_id=getattr(agent, "_current_api_request_id", "") or "",
+            enabled_tools=list(agent.valid_tool_names) if agent.valid_tool_names else None,
+            skip_pre_tool_call_hook=True, skip_tool_request_middleware=True, skip_tool_execution_middleware=True,
+            tool_request_middleware_trace=list(ref.trace),
+            enabled_toolsets=getattr(agent, "enabled_toolsets", None),
+            disabled_toolsets=getattr(agent, "disabled_toolsets", None),
+        )
 
 
 def _skip_remaining_sequential(agent, messages: list, remaining, effective_task_id: str, *, notice: str, **skip_kwargs) -> bool:

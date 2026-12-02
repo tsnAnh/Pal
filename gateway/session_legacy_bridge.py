@@ -13,6 +13,7 @@ SIBLINGS = (
     'gateway.session_cron_controls', 'gateway.session_bot_settings_controls', 'gateway.session_bot_admin_controls',
     'gateway.session_display_controls', 'gateway.session_metrics_controls', 'gateway.session_connectors_controls',
     'gateway.session_mcp_controls', 'gateway.session_vault_controls', 'gateway.session_skills_controls',
+    'gateway.session_codemode_controls',
 )
 
 

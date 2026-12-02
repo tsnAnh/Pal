@@ -78,8 +78,9 @@ class ChatGpt:
 
 
 @pytest.fixture
-def chatgpt(monkeypatch):
+def chatgpt(monkeypatch, tmp_path):
     fake = ChatGpt()
+    monkeypatch.setenv("CODEX_HOME", str(tmp_path / "no-codex-cli"))
     monkeypatch.setattr(auth_codex, "_codex_http_client", lambda **kw: httpx.Client(transport=httpx.MockTransport(fake.handle), **kw))
     monkeypatch.setattr(auth_codex.time, "sleep", lambda s: None)
     return fake

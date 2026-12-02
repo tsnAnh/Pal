@@ -2,7 +2,7 @@
 image generation and structured session control.
 
 Handlers: ``tui_gateway/methods_config.py`` (``config.get``, ``setup.*``, ``diagnostics.share_nous``),
-``methods_config_set.py`` (``config.set``), ``methods_free_tier.py``, ``methods_shared_metrics.py``,
+``methods_config_set.py`` (``config.set``), ``methods_free_tier.py``, ``methods_shared_metrics.py``, ``methods_codemode.py``,
 ``methods_complete.py``
 (``model.options``), ``methods_connectors.py``, ``methods_images.py``, ``methods_session_control.py``
 and ``methods_session.py`` (``verification.status``).
@@ -293,6 +293,30 @@ class SharedMetricsSetParams(ProfileParams):
 
 method("shared_metrics.set", params=SharedMetricsSetParams, result=SharedMetricsConsentResult,
        doc="Write both shared-metrics opt-ins at once (send requires collection) and reconcile consent windows.")
+
+
+class CodemodeStatusParams(Params):
+    """No params: the switch is the owner profile's, whichever profile asks."""
+
+
+class CodemodeState(Result):
+    """``enabled`` is the stored owner switch; ``available`` is false while the owner has no connected
+    connector Codemode could call (the app shows the switch disabled)."""
+
+    enabled: bool
+    available: bool
+
+
+method("codemode.status", params=CodemodeStatusParams, result=CodemodeState,
+       doc="Owner-level Codemode switch and whether any connected connector makes it usable.")
+
+
+class CodemodeSetParams(Params):
+    enabled: bool
+
+
+method("codemode.set", params=CodemodeSetParams, result=CodemodeState,
+       doc="Set the owner-level Codemode switch (idempotent); turning it on with no connected connector is 4090.")
 
 
 class SharedMetricsSlashCommandParams(ProfileParams):
