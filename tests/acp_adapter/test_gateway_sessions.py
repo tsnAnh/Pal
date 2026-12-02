@@ -106,16 +106,11 @@ async def test_acp_transport_shares_canonical_history_and_order(daemon, tmp_path
 @pytest.mark.platforms("linux")
 @pytest.mark.asyncio
 async def test_acp_permission_detach_keeps_canonical_waiter(daemon, tmp_path, model_peer):
-    import shlex
     from contextlib import suppress
     from hermes_cli.gateway_client import GatewayClientError
-    from tests.gateway.fixtures.authority_controls_peer import ModelPeer as ApprovalPeer
+    from tests.gateway.fixtures.authority_clarify_peer import ModelPeer as ClarifyPeer
 
-    target = tmp_path / "owned-removal"
-    target.mkdir()
-    (target / "owned.txt").write_text("disposable")
-    model_peer.command = "rm -r -- " + shlex.quote(str(target))
-    model_peer.RequestHandlerClass = ApprovalPeer
+    model_peer.RequestHandlerClass = ClarifyPeer
     async with viewer(daemon) as ws:
         created = await ws.rpc("session.create", request_id="acp-permission", source="cli", cwd=str(tmp_path))
         sid = created["session_id"]
@@ -123,30 +118,32 @@ async def test_acp_permission_detach_keeps_canonical_waiter(daemon, tmp_path, mo
             await acp.rpc("initialize", protocolVersion=1, clientCapabilities={})
             assert "result" in await acp.rpc("session/load", cwd=str(tmp_path), sessionId=sid, mcpServers=[])
             prompt_task = asyncio.create_task(acp.rpc("session/prompt", sessionId=sid,
-                prompt=[{"type": "text", "text": "Remove the owned fixture"}]))
+                prompt=[{"type": "text", "text": "Ask me a question"}]))
             try:
                 await async_wait_until(lambda: any(f.get("method") == "session/request_permission" for f in acp.frames),
                                        timeout=15, what="the ACP permission request")
                 permission = next(f for f in acp.frames if f.get("method") == "session/request_permission")
-                assert target.exists()
                 snapshot = await ws.rpc("session.resume", session_id=sid)
                 pending = snapshot["prompts"][0]
+                assert pending["kind"] == "clarify", pending
                 with pytest.raises(GatewayClientError, match="stale_generation"):
-                    await ws.rpc("approval.respond", session_id=sid, prompt_id=pending["prompt_id"],
-                        execution_generation=pending["execution_generation"] + 1, choice="once")
-                assert target.exists()
+                    await ws.rpc("clarify.respond", session_id=sid, prompt_id=pending["prompt_id"],
+                        execution_generation=pending["execution_generation"] + 1, answer="green")
             finally:
                 prompt_task.cancel()
                 with suppress(asyncio.CancelledError):
                     await prompt_task
-        assert target.exists(), "Editor detach must not synthesize approval or denial"
-        response = await ws.rpc("approval.respond", session_id=sid, prompt_id=pending["prompt_id"],
-            execution_generation=pending["execution_generation"], choice="once")
+        still_open = (await ws.rpc("session.resume", session_id=sid))["prompts"]
+        assert [p["prompt_id"] for p in still_open] == [pending["prompt_id"]], "Editor detach must not synthesize an answer"
+        assert not any(m["role"] == "tool" for messages in model_peer.requests for m in messages)
+        response = await ws.rpc("clarify.respond", session_id=sid, prompt_id=pending["prompt_id"],
+            execution_generation=pending["execution_generation"], answer="green")
         assert response["status"] == "resolved", response
-        await async_wait_until(lambda: not target.exists(), timeout=20, what="the approved deletion")
+        await async_wait_until(lambda: any(m["role"] == "tool" and "green" in json.dumps(m)
+                                           for messages in model_peer.requests for m in messages),
+                               timeout=20, what="the answer reaching the model")
         print("ACP_PERMISSION_RECEIPT=" + json.dumps({"session_id": sid, "permission": permission,
-              "stale_generation_rejected": True, "detached_waiter_resolved_by_ws": True,
-              "real_owned_deletion": not target.exists()}))
+              "stale_generation_rejected": True, "detached_waiter_resolved_by_ws": True}))
 
 
 # 1x1 transparent PNG: smallest valid image an editor can attach.

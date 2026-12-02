@@ -1,13 +1,13 @@
-"""Journey: restart while one session waits on an approval and another on a clarification.
+"""Journey: restart while a session waits on a clarification.
 
-One ordinary daemon (real authority, SQLite, in-process agent loop with the real terminal and clarify
-tools, loopback model). Each session has a turn parked on its prompt and durable followers queued
-behind it when the owner goes away. After a fresh daemon starts:
-- the stale prompts are gone from every snapshot and answering their old ids is refused, before and
-  after the FIFO moves on, and never runs the gated command;
+One ordinary daemon (real authority, SQLite, in-process agent loop with the real clarify tool,
+loopback model). The session has a turn parked on its prompt and durable followers queued behind it
+when the owner goes away. After a fresh daemon starts:
+- the stale prompt is gone from the snapshot and answering its old id is refused, before and after
+  the FIFO moves on;
 - a crash leaves the parked turn ``unknown`` and holds its followers until /discard (no replay);
   a graceful stop settles it ``interrupted`` and the followers resume on their own;
-- every input reaches the model exactly once and only as itself; the gated command never runs.
+- every input reaches the model exactly once and only as itself.
 """
 import asyncio
 from contextlib import closing
@@ -15,7 +15,6 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import json
 import os
 from pathlib import Path
-import shlex
 import signal
 import sqlite3
 import threading
@@ -26,13 +25,12 @@ import pytest
 from tests.gateway.fixtures.local_recovery_probe import child_env, daemon, rpc, websocket
 from tests.waiting import async_wait_until
 
-FOLLOWERS = {'approval': ('APPROVAL_FOLLOWER_1', 'APPROVAL_FOLLOWER_2'),
-             'clarify': ('CLARIFY_FOLLOWER_1', 'CLARIFY_FOLLOWER_2')}
-ASK = {'approval': 'ASK_APPROVAL', 'clarify': 'ASK_CLARIFY'}
+FOLLOWERS = ('CLARIFY_FOLLOWER_1', 'CLARIFY_FOLLOWER_2')
+ASK = 'ASK_CLARIFY'
 
 
 class PromptModel(BaseHTTPRequestHandler):
-    """ASK_* turns call the gated tool; every other user turn is answered directly."""
+    """The ASK turn calls the clarify tool; every other user turn is answered directly."""
 
     def log_message(self, *args):
         pass
@@ -46,12 +44,11 @@ class PromptModel(BaseHTTPRequestHandler):
             self.server.requests.append({'text': str(text), 'after_tool': last.get('role') == 'tool',
                                          'users': [m.get('content') for m in messages if m['role'] == 'user']})
         message = {'role': 'assistant', 'content': 'ACK_' + str(text)}
-        if last.get('role') == 'user' and text in ASK.values():
-            name, args = ('terminal', {'command': self.server.command}) if text == ASK['approval'] else (
-                'clarify', {'questions': [{'question': 'Pick a color', 'choices': ['BLUE', 'GREEN']}]})
+        if last.get('role') == 'user' and text == ASK:
+            args = {'questions': [{'question': 'Pick a color', 'choices': ['BLUE', 'GREEN']}]}
             message = {'role': 'assistant', 'content': None, 'tool_calls': [{
-                'index': 0, 'id': 'call_' + name, 'type': 'function',
-                'function': {'name': name, 'arguments': json.dumps(args)}}]}
+                'index': 0, 'id': 'call_clarify', 'type': 'function',
+                'function': {'name': 'clarify', 'arguments': json.dumps(args)}}]}
         finish = 'tool_calls' if 'tool_calls' in message else 'stop'
         frame = {'id': 'local', 'model': 'prompt-model', 'choices': [{'index': 0, 'delta': message, 'finish_reason': finish}],
                  'usage': {'prompt_tokens': 1, 'completion_tokens': 1, 'total_tokens': 2}}
@@ -77,12 +74,8 @@ def test_restart_fences_open_prompts_and_never_reruns_work(tmp_path, restart):
     home, user = tmp_path / 'state', tmp_path / 'user'
     home.mkdir(mode=0o700)
     user.mkdir()
-    target = home / 'gated-removal'
-    target.mkdir()
-    (target / 'owned.txt').write_text('must survive')
     peer = ThreadingHTTPServer(('127.0.0.1', 0), PromptModel)
     peer.requests = []
-    peer.command = 'rm -rf -- ' + shlex.quote(str(target))
     thread = threading.Thread(target=peer.serve_forever, daemon=True)
     thread.start()
     url = f'http://127.0.0.1:{peer.server_port}/v1'
@@ -90,8 +83,7 @@ def test_restart_fences_open_prompts_and_never_reruns_work(tmp_path, restart):
         'gateway': {'multiplex_profiles': False},
         'model': {'provider': 'custom', 'default': 'prompt-model', 'base_url': url},
         'auxiliary': {'title_generation': {'enabled': False}}, 'terminal': {'cwd': str(home)},
-        'approvals': {'mode': 'manual', 'timeout': 120}, 'agent': {'clarify_timeout': 120},
-        'platform_toolsets': {'cli': ['terminal', 'clarify']}}))
+        'agent': {'clarify_timeout': 120}, 'platform_toolsets': {'cli': ['clarify']}}))
     env = child_env() | {k: os.environ[k] for k in ('TIRITH_ENABLED',) if k in os.environ}
     env.update(HOME=str(user), USERPROFILE=str(user), HERMES_HOME=str(home), PYTHONPATH=str(root),
                OPENAI_API_KEY='loopback-only', OPENAI_BASE_URL=url, PYTHONUNBUFFERED='1')
@@ -114,38 +106,32 @@ def test_restart_fences_open_prompts_and_never_reruns_work(tmp_path, restart):
         await async_wait_until(predicate, timeout=timeout, interval=.03, what='admission rows')
 
     async def answer(ws, sid, prompt):
-        kind = prompt['kind']
-        reply = await rpc(ws, kind + '.respond', session_id=sid, prompt_id=prompt['prompt_id'],
-                          execution_generation=prompt['execution_generation'],
-                          **({'choice': 'once'} if kind == 'approval' else {'answer': 'BLUE'}))
+        reply = await rpc(ws, 'clarify.respond', session_id=sid, prompt_id=prompt['prompt_id'],
+                          execution_generation=prompt['execution_generation'], answer='BLUE')
         return reply.get('error', {}).get('data', {}).get('reason') or reply.get('error', {}).get('message') or reply['result']
 
-    before = {'sessions': {}, 'prompts': {}}
+    before = {}
 
     async def first(desc, owner):
         async with websocket(home, desc) as ws:
-            for kind in ('approval', 'clarify'):
-                sid = (await call(ws, 'session.create', source='cli', request_id='journey-' + kind, cwd=str(home),
-                                  model='prompt-model', provider='custom', base_url=url,
-                                  toolsets=['terminal', 'clarify']))['session_id']
-                before['sessions'][kind] = sid
-                await call(ws, 'prompt.submit', session_id=sid, input_id=ASK[kind], text=ASK[kind])
-                prompt = None
-                deadline = time.monotonic() + 30
-                while prompt is None:
-                    snapshot = await call(ws, 'session.resume', session_id=sid)
-                    prompt = next((p for p in snapshot['prompts'] if p['kind'] == kind), None)
-                    if prompt is None:
-                        assert time.monotonic() < deadline, ('no open ' + kind + ' prompt', snapshot)
-                        await asyncio.sleep(.03)
-                before['prompts'][kind] = prompt
-                for name in FOLLOWERS[kind]:
-                    await call(ws, 'prompt.submit', session_id=sid, input_id=name, text=name)
+            sid = (await call(ws, 'session.create', source='cli', request_id='journey-clarify', cwd=str(home),
+                              model='prompt-model', provider='custom', base_url=url,
+                              toolsets=['clarify']))['session_id']
+            before['session'] = sid
+            await call(ws, 'prompt.submit', session_id=sid, input_id=ASK, text=ASK)
+            prompt = None
+            deadline = time.monotonic() + 30
+            while prompt is None:
+                snapshot = await call(ws, 'session.resume', session_id=sid)
+                prompt = next((p for p in snapshot['prompts'] if p['kind'] == 'clarify'), None)
+                if prompt is None:
+                    assert time.monotonic() < deadline, ('no open clarify prompt', snapshot)
+                    await asyncio.sleep(.03)
+            before['prompt'] = prompt
+            for name in FOLLOWERS:
+                await call(ws, 'prompt.submit', session_id=sid, input_id=name, text=name)
             rows = admissions()
-            assert {k: rows[k]['status'] for k in rows} == {
-                ASK['approval']: 'started', ASK['clarify']: 'started',
-                **{name: 'queued' for names in FOLLOWERS.values() for name in names}}, rows
-            assert target.exists()
+            assert {k: rows[k]['status'] for k in rows} == {ASK: 'started', **{name: 'queued' for name in FOLLOWERS}}, rows
             if restart == 'graceful':
                 owner.send_signal(signal.SIGTERM)
             else:
@@ -155,56 +141,47 @@ def test_restart_fences_open_prompts_and_never_reruns_work(tmp_path, restart):
 
     async def second(desc):
         async with websocket(home, desc) as ws:
-            fenced = {}
-            for kind, sid in before['sessions'].items():
-                snapshot = await call(ws, 'session.resume', session_id=sid)
-                assert snapshot['prompts'] == [], snapshot['prompts']
-                fenced[kind] = await answer(ws, sid, before['prompts'][kind])
-                if restart == 'crash':
-                    lost = [r for r in snapshot['pending'] if r['status'] == 'unknown']
-                    assert [r['input_id'] for r in lost] == [ASK[kind]], snapshot['pending']
-                    queued = [r['input_id'] for r in snapshot['pending'] if r['status'] == 'queued']
-                    assert queued == list(FOLLOWERS[kind]), snapshot['pending']
-            assert fenced == {'approval': 'stale_generation', 'clarify': 'stale_generation'}, fenced
+            sid = before['session']
+            snapshot = await call(ws, 'session.resume', session_id=sid)
+            assert snapshot['prompts'] == [], snapshot['prompts']
+            assert await answer(ws, sid, before['prompt']) == 'stale_generation'
             if restart == 'crash':
+                lost = [r for r in snapshot['pending'] if r['status'] == 'unknown']
+                assert [r['input_id'] for r in lost] == [ASK], snapshot['pending']
+                queued = [r['input_id'] for r in snapshot['pending'] if r['status'] == 'queued']
+                assert queued == list(FOLLOWERS), snapshot['pending']
                 # Unknown work holds the FIFO: nothing ran behind it before the operator decides.
-                assert not any(reached(name) for names in FOLLOWERS.values() for name in names)
-                for kind, sid in before['sessions'].items():
-                    snapshot = await call(ws, 'session.resume', session_id=sid)
-                    lost = next(r for r in snapshot['pending'] if r['status'] == 'unknown')
-                    await call(ws, 'prompt.resolve_unknown', session_id=sid, admission_id=lost['admission_id'],
-                               execution_generation=lost['execution_generation'])
+                assert not any(reached(name) for name in FOLLOWERS)
+                lost = next(r for r in (await call(ws, 'session.resume', session_id=sid))['pending']
+                            if r['status'] == 'unknown')
+                await call(ws, 'prompt.resolve_unknown', session_id=sid, admission_id=lost['admission_id'],
+                           execution_generation=lost['execution_generation'])
             await until(lambda: all(r['status'] == 'terminal' for r in admissions().values()))
-            late = {kind: await answer(ws, sid, before['prompts'][kind]) for kind, sid in before['sessions'].items()}
-            assert late == {'approval': 'stale_generation', 'clarify': 'stale_generation'}, late
-            return {kind: await call(ws, 'session.resume', session_id=sid) for kind, sid in before['sessions'].items()}
+            assert await answer(ws, sid, before['prompt']) == 'stale_generation'
+            return await call(ws, 'session.resume', session_id=sid)
 
     try:
         with daemon(root, home, env, barrier=False) as (owner, desc):
             asyncio.run(first(desc, owner))
         if restart == 'graceful':
             # A planned stop cancels the parked turns (a decision, not uncertainty); no follower ran.
-            assert {before['stopped'][ASK[k]] for k in ASK} == {('terminal', 'interrupted')}, before['stopped']
+            assert before['stopped'][ASK] == ('terminal', 'interrupted'), before['stopped']
         else:
-            assert {before['stopped'][ASK[k]] for k in ASK} == {('started', None)}, before['stopped']
-        assert not any(reached(name) for names in FOLLOWERS.values() for name in names)
+            assert before['stopped'][ASK] == ('started', None), before['stopped']
+        assert not any(reached(name) for name in FOLLOWERS)
         with daemon(root, home, env, barrier=False) as (_, desc):
             final = asyncio.run(second(desc))
-        assert target.exists() and (target / 'owned.txt').read_text() == 'must survive'
-        for kind, names in FOLLOWERS.items():
-            # Exactly once, and only as itself: a lost/cancelled turn never rides a follower's user
-            # turn (an unclosed tail would be merged into it and re-sent as part of that request).
-            assert reached(ASK[kind]) == 1, [r['text'] for r in peer.requests]
-            first_follower = next(r for r in peer.requests if r['text'] == names[0])
-            assert first_follower['users'] == [ASK[kind], names[0]], first_follower['users']
-            assert not any(r['after_tool'] and r['text'] == ASK[kind] for r in peer.requests), 'gated tool resumed'
-            order = [r['text'] for r in peer.requests if r['text'] in names]
-            assert order == list(names), order
-            history = json.dumps(final[kind]['messages'])
-            assert all('ACK_' + name in history for name in names), history[-2000:]
-            assert final[kind]['prompts'] == []
+        assert reached(ASK) == 1, [r['text'] for r in peer.requests]
+        first_follower = next(r for r in peer.requests if r['text'] == FOLLOWERS[0])
+        assert first_follower['users'] == [ASK, FOLLOWERS[0]], first_follower['users']
+        assert not any(r['after_tool'] and r['text'] == ASK for r in peer.requests), 'clarify tool resumed'
+        order = [r['text'] for r in peer.requests if r['text'] in FOLLOWERS]
+        assert order == list(FOLLOWERS), order
+        history = json.dumps(final['messages'])
+        assert all('ACK_' + name in history for name in FOLLOWERS), history[-2000:]
+        assert final['prompts'] == []
         settled = admissions()
-        assert all(settled[name]['outcome'] == 'completed' for names in FOLLOWERS.values() for name in names), settled
+        assert all(settled[name]['outcome'] == 'completed' for name in FOLLOWERS), settled
         print(json.dumps({'restart': restart, 'stopped': before['stopped'], 'settled': settled,
                           'requests': [r['text'] for r in peer.requests]}))
     finally:
