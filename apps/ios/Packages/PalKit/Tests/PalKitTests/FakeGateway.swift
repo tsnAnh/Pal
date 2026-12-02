@@ -44,7 +44,10 @@ final class FakeGateway: @unchecked Sendable {
 
     static func start(_ handler: @escaping Handler) async throws -> FakeGateway {
         let gateway = try FakeGateway(handler: handler)
-        gateway.listener.newConnectionHandler = { [unowned gateway] connection in gateway.accept(connection) }
+        gateway.listener.newConnectionHandler = { [weak gateway] connection in
+            guard let gateway else { return connection.cancel() }
+            gateway.accept(connection)
+        }
         try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, any Error>) in
             let resumed = Mutex(false)
             gateway.listener.stateUpdateHandler = { newState in
