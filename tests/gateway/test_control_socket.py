@@ -574,3 +574,25 @@ def test_windows_pipe_query_is_bounded_when_the_peer_never_answers(home: Path, m
         assert time.monotonic() - start < 2.0
     finally:
         released.set()
+
+
+def test_a_gateway_asked_about_itself_on_its_own_loop_answers_without_waiting(short_home):
+    """The owner desk asks "who serves this home" on the loop that also answers the control socket."""
+    import time
+
+    from gateway import host_attach
+
+    async def ask():
+        server = GatewayControlServer(short_home, verb_handlers={"identify": lambda: {"pid": 11}})
+        assert await server.start()
+        try:
+            began = time.monotonic()
+            answer = host_attach._identify(short_home)
+            return answer, time.monotonic() - began
+        finally:
+            await server.stop()
+
+    answer, took = asyncio.run(ask())
+    assert answer == {"pid": 11}
+    assert took < 0.5
+    assert host_attach._identify(short_home) is None

@@ -3,7 +3,7 @@
 from contextlib import contextmanager
 from types import SimpleNamespace
 
-from cron import scheduler
+from cron import delivery_queue, scheduler
 from cron import scheduler_preflight as sched_preflight
 import gateway.run as gateway_run
 
@@ -56,6 +56,12 @@ def test_gateway_housekeeping_drains_cron_delivery_without_connected_adapters(mo
     assert calls == [(adapters, loop)]
 
 
+def _queue_in(*homes):
+    for home in homes:
+        (home / "cron").mkdir(parents=True)
+        (home / "cron" / "deliveries.db").touch()
+
+
 def test_multiplex_housekeeping_scopes_primary_and_drains_each_profile(
     tmp_path, monkeypatch
 ):
@@ -68,9 +74,11 @@ def test_multiplex_housekeeping_scopes_primary_and_drains_each_profile(
     )
     root_home = tmp_path / "root"
     secondary_home = tmp_path / "secondary"
+    _queue_in(root_home, secondary_home)
     calls = []
 
     monkeypatch.setattr(gateway_run, "get_hermes_home", lambda: root_home)
+    monkeypatch.setattr(delivery_queue, "get_hermes_home", lambda: root_home)
 
     monkeypatch.setattr(
         gateway_run,
@@ -115,7 +123,10 @@ def test_multiplex_housekeeping_uses_primary_routes_for_credentialless_satellite
     tmp_path, monkeypatch
 ):
     root_adapters = {"slack": object()}
+    root_home = tmp_path / "root"
     secondary_home = tmp_path / "secondary"
+    _queue_in(root_home, secondary_home)
+    monkeypatch.setattr(delivery_queue, "get_hermes_home", lambda: root_home)
     runner = SimpleNamespace(
         config=SimpleNamespace(multiplex_profiles=True),
         adapters=root_adapters,

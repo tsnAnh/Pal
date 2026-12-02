@@ -134,9 +134,9 @@ def launched_by_other_tenant(owner_home: Path | str, our_home: Path | str) -> bo
 
 def _identify(home: Path) -> Optional[dict]:
     try:
-        from gateway.control_socket import identify_gateway
+        from gateway.control_socket import identify_gateway, own_identity
 
-        return identify_gateway(home)
+        return own_identity(home) or identify_gateway(home)
     except Exception:
         logger.debug("host gateway identify failed for %s", home, exc_info=True)
         return None

@@ -4297,8 +4297,7 @@ def _housekeeping_checkpoint_prune() -> None:
 def _drain_restart_safe_cron_deliveries(adapters, loop, runner=None) -> None:
     """Drain each profile's worker queue through its matching live adapters. A credential-less satellite
     profile (no bot of its own) drains through the primary's adapters routed by its own profile routes."""
-    from cron import scheduler as cron_scheduler
-    from cron import scheduler_preflight as sched_preflight
+    from cron import delivery_queue, scheduler as cron_scheduler, scheduler_preflight as sched_preflight
 
     if runner is None:
         if adapters is not None:
@@ -4307,7 +4306,7 @@ def _drain_restart_safe_cron_deliveries(adapters, loop, runner=None) -> None:
     for profile_name, profile_home in _handoff_watch_scopes(runner):
         profile_adapters = (adapters if profile_name is None
                             else getattr(runner, "_profile_adapters", {}).get(profile_name))
-        if profile_adapters is None:
+        if profile_adapters is None or not delivery_queue.queue_path(profile_home).exists():
             continue
         with _profile_runtime_scope(profile_home or get_hermes_home()):
             owned = (getattr(runner, "_profile_bot_platforms", None) or {}).get(profile_name)
