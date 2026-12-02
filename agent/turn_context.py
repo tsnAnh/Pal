@@ -19,12 +19,14 @@ from typing import Any, Dict, List, Mapping, Optional, Tuple
 
 from agent.conversation_compression import recover_rotated_compression_session
 from agent.iteration_budget import IterationBudget
-from agent.memory_context import build_memory_context_block, sanitize_context
+from agent.memory_context import build_memory_context_block
 from agent.memory_provider import is_trivial_prompt
 from session_rules.turns import flatten_message_text
 from agent.lsp.deferred import forward_to_agent as forward_lsp_verdicts
 from agent.plugin_live_notes import pop_plugin_notices
 from agent.origin_note import stage_origin_note
+from agent.owner_language_note import stage_owner_language_note
+from agent.user_turn_text import typed_user_texts
 from agent.skills_index_delta import stage_skills_index_note
 from agent.prompt_refresh import refresh_warm_prompt
 from agent.message_metadata import (
@@ -181,6 +183,10 @@ def consume_skills_index_note(agent: Any) -> str:
 
 def consume_origin_note(agent: Any) -> str:
     return _pop_turn_note(agent, "_origin_note")
+
+
+def consume_owner_language_note(agent: Any) -> str:
+    return _pop_turn_note(agent, "_owner_language_note")
 
 
 def consume_owner_decisions_note(agent: Any) -> str:
@@ -1011,6 +1017,7 @@ def _merge_gateway_notes(
                           consume_surface_switch_note(agent),
                           consume_skills_index_note(agent),
                           consume_origin_note(agent),
+                          consume_owner_language_note(agent),
                           consume_owner_decisions_note(agent)) if part
     )
     if not _turn_notes:
@@ -1060,33 +1067,8 @@ def _previous_user_message_text(conversation_history: Optional[list[Any]]) -> st
 
     Read before the turn appends its own message or turn-start compaction rebinds the history: in-place
     compaction hands back a list that already ends in this turn's message, and rotation hands back none.
-    Flagged scaffolding is skipped first (the canonical view cannot see flags), then the gateway timestamp
-    comes off (replay renders one on every user row, scaffolding included) and a /steer row is matched by
-    its marker (replay drops its type). A compaction carrier yields the ask it wraps; an image-only turn ends
-    the search with ``""``. A multimodal turn's injected context sits in its parts, so its ask is read from
-    the ``TYPED_ASK`` stamp; an older row without one has only the memory fence stripped."""
-    from agent.context_compressor import user_originated_turn_view
-    from agent.conversation_compression_scaffolding import has_scaffolding_flag, is_user_role_scaffolding
-    from agent.prompt_builder import STEER_MARKER_OPEN
-    from gateway.message_timestamps import strip_leading_message_timestamps
-
-    for message in reversed(conversation_history or []):
-        if not isinstance(message, dict) or message.get("role") != "user":
-            continue
-        if has_scaffolding_flag(message):
-            continue
-        content = message.get("content")
-        if isinstance(content, str) and (clean := strip_leading_message_timestamps(content)[0]) != content:
-            message = {**message, "content": clean}
-        if flatten_message_text(message.get("content")).lstrip().startswith(STEER_MARKER_OPEN):
-            continue
-        if not is_user_role_scaffolding(message) and (live_view := user_originated_turn_view(message)) is not None:
-            ask = typed_ask_text(message)
-            if ask is None:
-                ask = _memory_query_text(live_view.get("content"))
-            # A gateway renders the timestamp into the live text, so a carrier's ask or the stamp can carry one.
-            return sanitize_context(strip_leading_message_timestamps(ask)[0]).strip()
-    return ""
+    An image-only turn ends the search with ``""``; the row rules are ``typed_user_texts``."""
+    return next(typed_user_texts(conversation_history), "")
 
 
 def _memory_turn_start_and_prefetch(
@@ -1409,6 +1391,7 @@ def build_turn_context(
     # prompt in memory for the whole conversation and would never re-check its skills index.
     stage_skills_index_note(agent, active_system_prompt, messages)
     stage_origin_note(agent, active_system_prompt, messages)
+    stage_owner_language_note(agent, messages, current_turn_user_idx)
     stage_owner_decisions_note(agent, original_user_message, plugin_block_message)
     plugin_user_context = _merge_gateway_notes(
         agent, messages, current_turn_user_idx, plugin_user_context

@@ -49,6 +49,11 @@ def member_session() -> bool:
     return audience_of_key(bound_session_key()) is Audience.MEMBER
 
 
+def on_owner_surface() -> bool:
+    platform = get_session_env("HERMES_SESSION_PLATFORM")
+    return not member_session() and (not platform or is_owner_actor(get_session_env("HERMES_SESSION_ACTOR_ID")))
+
+
 def is_owner_actor(actor: str) -> bool:
     platform = get_session_env("HERMES_SESSION_PLATFORM")
     if actor == LOCAL_VIEWER or platform in _LOCAL_PLATFORMS:
@@ -219,8 +224,7 @@ def _quotes_whole_sentences(message: str, quote: str) -> bool:
 
 
 def record_stated(topic: str, text: str) -> Decision:
-    stranger = get_session_env("HERMES_SESSION_PLATFORM") and not is_owner_actor(get_session_env("HERMES_SESSION_ACTOR_ID"))
-    if member_session() or not is_owner_turn() or stranger:
+    if not on_owner_surface() or not is_owner_turn():
         raise DecisionRefused(NOT_THE_OWNER)
     words = owner_words()
     if not words or names_action(topic) or not _quotes_whole_sentences(words, text):
