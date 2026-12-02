@@ -44,6 +44,7 @@ public actor DeviceToolHost {
     private var connection: GatewayConnection?
     private var stacks: [String?: DeviceToolStack] = [:]
     private var prepared: Set<String?> = []
+    private var askedAgain: Set<String?> = []
     private var inFlight: [String: Task<Void, Never>] = [:]
     private var answered: [String] = []
 
@@ -101,6 +102,7 @@ public actor DeviceToolHost {
                 let fresh = try await connect()
                 connection = fresh
                 prepared = []
+                askedAgain = []
                 attempt = 0
                 await serve(fresh)
                 connection = nil
@@ -120,11 +122,20 @@ public actor DeviceToolHost {
     }
 
     private func prepare(_ stack: DeviceToolStack, on live: GatewayConnection) async {
-        guard connection === live, prepared.insert(stack.profile).inserted else { return }
-        if sendsProfile, let profile = stack.profile, !(await enroll(live, profile)) {
-            prepared.remove(stack.profile)
-            diagnostics.info("device", "host enrollment refused for \(profile)")
+        guard connection === live else { return }
+        guard prepared.insert(stack.profile).inserted else {
+            askedAgain.insert(stack.profile)
             return
+        }
+        if sendsProfile, let profile = stack.profile {
+            while !(await enroll(live, profile)) {
+                diagnostics.info("device", "host enrollment refused for \(profile)")
+                guard connection === live else { return }
+                guard askedAgain.remove(profile) != nil else {
+                    prepared.remove(profile)
+                    return
+                }
+            }
         }
         _ = try? await stack.ledger.refresh()
         for id in stack.alwaysOn where await stack.ledger.state(for: id) != .allowed { _ = try? await stack.ledger.set(id, state: .allowed) }
