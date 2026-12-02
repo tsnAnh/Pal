@@ -1,10 +1,8 @@
-"""Where the running BUNDLED desktop app lives, and how to start it.
+"""Where the running BUNDLED desktop app lives.
 
 A bundled artifact runs its agent out of ``<app>/resources/agent-payload``,
 so a Python process inside that payload sits at a known offset from the app
-the user double-clicks. This module turns that offset into the launcher path
-and starts it — the two things every in-bundle caller needs and each one
-used to work out for itself.
+the user double-clicks. This module turns that offset into the launcher path.
 
 The shape authority is the build stamp (``payload: bundled``, read through
 :func:`hermes_cli.steward.is_bundled_payload`), never a filesystem probe: a
@@ -12,15 +10,11 @@ probe answers "is this artifact intact?", not "which shape am I?". Callers
 gate on the stamp, then ask here WHERE the app is. A stamp that says bundled
 over a tree that is not one is damage, and :func:`resolve_bundle_layout`
 says so instead of degrading to a checkout.
-
-Two consumers today: ``hermes desktop`` (start the app this CLI ships
-inside) and the sealed self-updater (stop the app, then relaunch it).
 """
 
 from __future__ import annotations
 
 import os
-import subprocess
 import sys
 from dataclasses import dataclass
 from pathlib import Path
@@ -29,7 +23,6 @@ __all__ = [
     "PAYLOAD_DIR_NAME",
     "BundleLayout",
     "NotBundledApp",
-    "launch_detached",
     "resolve_bundle_layout",
 ]
 
@@ -151,30 +144,3 @@ def _files(directory: Path) -> list[Path]:
 
 def _only(candidates: list[Path]) -> Path | None:
     return candidates[0] if len(candidates) == 1 else None
-
-
-def launch_detached(
-    argv: list[str], *, env: dict[str, str] | None = None, cwd: Path | str | None = None
-) -> int:
-    """Start *argv* as its own process and return its pid.
-
-    The child outlives this process: it leads a new session on POSIX, and
-    on Windows it gets the detach creation flags (new process group, own
-    hidden console, breakaway from any job object). Its stdio goes to the
-    null device, because the terminal that ran ``hermes desktop`` is free
-    to close the moment this call returns.
-    """
-    from hermes_cli._subprocess_compat import windows_detach_popen_kwargs
-
-    child = subprocess.Popen(
-        argv,
-        cwd=str(cwd) if cwd is not None else None,
-        env=env,
-        stdin=subprocess.DEVNULL,
-        stdout=subprocess.DEVNULL,
-        stderr=subprocess.DEVNULL,
-        close_fds=True,
-        # detached-spawn: ok — the desktop app launch, meant to outlive the CLI that opens it
-        **windows_detach_popen_kwargs(),
-    )
-    return child.pid

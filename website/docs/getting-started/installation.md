@@ -61,11 +61,6 @@ Run in powershell:
 iex (irm https://hermes-agent.nousresearch.com/install.ps1) 
 ```
 
-If you want to install & run Hermes Desktop after a command-line only install, simply run
-```bash
-hermes desktop
-```
-
 ### Android / Termux
 
 Use the [Termux APT package](./termux.md) on aarch64 Android devices.

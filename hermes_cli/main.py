@@ -592,7 +592,7 @@ try:
         mode=(
             "gui"
             if next((arg for arg in sys.argv[1:] if not arg.startswith("-")), "")
-            in {"dashboard", "serve", "gui", "desktop"}
+            in {"dashboard", "serve"}
             else "cli"
         )
     )
@@ -724,9 +724,6 @@ from hermes_cli.main_install_repair import (  # frozen updater surface: update_c
     _resolve_update_branch,
     _update_marker_path,
     _venv_scripts_dir,
-)
-from hermes_cli.main_desktop import (  # kept as hermes_cli.main.cmd_gui for callers and tests
-    cmd_gui,
 )
 from hermes_cli.main_desktop import (  # frozen updater surface: update_cmd*.py resolve these via _m()
     _desktop_build_needed,

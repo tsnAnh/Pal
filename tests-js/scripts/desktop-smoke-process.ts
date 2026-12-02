@@ -70,7 +70,7 @@ const SYNTHETIC_NEXT_MARKER = '.hermes-e2e-next'
 /** The commit a reused packaged app may still report for an installed source checkout.
  *
  * `hermes update` keeps the packaged app when no desktop build input changed, and that app keeps
- * naming the commit it was built from (hermes_cli/desktop_build_reuse.py). The harness can prove
+ * naming the commit it was built from. The harness can prove
  * that case only for the synthetic NEXT commit, whose sole change is one marker file: there the
  * parent is the commit the app may report. Any other installed commit, and any bundled install,
  * returns undefined. */

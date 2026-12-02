@@ -1570,7 +1570,7 @@ class TestMacOSTCCGrants:
         doctor_platform.check_macos_tcc_grants()
         out = capsys.readouterr().out
         assert "TCC signing identity is stable" in out
-        assert "--setup-tcc-identity" in out
+        assert "desktop.macos_signing_identity" in out
         assert "tccutil reset ScreenCapture com.nousresearch.hermes" in out
 
     def test_certificate_anchored_dr_is_stable_without_upgrade_hint(self, monkeypatch, capsys, tmp_path):
@@ -1581,7 +1581,7 @@ class TestMacOSTCCGrants:
         doctor_platform.check_macos_tcc_grants()
         out = capsys.readouterr().out
         assert "TCC signing identity is stable" in out
-        assert "--setup-tcc-identity" not in out
+        assert "desktop.macos_signing_identity" not in out
         assert "tccutil reset ScreenCapture com.nousresearch.hermes" in out
 
     @pytest.mark.parametrize("failure", ["none", "empty", "timeout", "no_codesign"])
