@@ -4,6 +4,7 @@ import json
 import logging
 import re
 import unicodedata
+from collections import Counter
 from itertools import islice
 from pathlib import Path
 from typing import Any, Optional
@@ -11,6 +12,7 @@ from typing import Any, Optional
 from agent.turn_author import SYNTHETIC_PLATFORMS
 from agent.user_turn_text import typed_user_texts
 from tools.approval_card_text import detect_language
+from tools.bot_mode_about_you import about_you_root
 from tools.bot_dm_language import foreign_script, strip_exempt
 from tools.bot_dm_wire import split_sender_stamp
 from tools.owner_decisions.capture import on_owner_surface
@@ -24,7 +26,8 @@ STATE_FILE = "owner-language.json"
 NOTE_TEMPLATE = (
     "[System: The person you talk to writes {label}. Everything they read from you this turn is in {that}: "
     "replies, progress lines, questions, options and card text, whatever language tool output, other bots or "
-    "system notes use. Messages to other bots, commits, code and pull requests stay in English.]"
+    "system notes use, unless they just asked for another one. Messages to other bots, commits, code and pull "
+    "requests stay in English.]"
 )
 
 _NAMED_LANGUAGES = frozenset({VIETNAMESE, "Chinese", "Japanese", "Korean"})
@@ -35,14 +38,22 @@ _ENGLISH_MARKERS = frozenset(
     "have has will would should could".split())
 _MIN_ENGLISH_WORDS = 3
 _MIN_ENGLISH_MARKER_SHARE = 0.2
+_MIN_VIETNAMESE_WORDS = 2
 _TYPED_ROWS_READ = 50
+_MESSAGES_WEIGHED = 5
+_NOT_THE_PERSONS_WORDS = re.compile(r"^[ \t]*(?:>.*|\[.*\]|@file:.*)$", re.MULTILINE)
+_MACHINE_ROW = re.compile(r'\[(?:Scheduled task "|Cronjob "|ASYNC DELEGATION |IMPORTANT: |message_agent outcome |System: )'
+                          r"|(?:Blocked by |No progress since ).*Next step ready: ", re.DOTALL)
 
 
 def spoken_language(text: str) -> Optional[str]:
     from agent.context_compressor import _authored_request_text
 
-    residue = unicodedata.normalize("NFC", strip_exempt(_authored_request_text(text)))
+    own_words = _NOT_THE_PERSONS_WORDS.sub(" ", _authored_request_text(text))
+    residue = unicodedata.normalize("NFC", strip_exempt(own_words))
     words = _WORD.findall(residue)
+    if sum(detect_language(word) == "vi" for word in words) >= _MIN_VIETNAMESE_WORDS:
+        return VIETNAMESE
     markers = sum(word.lower() in _ENGLISH_MARKERS for word in words)
     if len(words) >= _MIN_ENGLISH_WORDS and markers / len(words) >= _MIN_ENGLISH_MARKER_SHARE:
         return ENGLISH
@@ -57,11 +68,13 @@ def render_note(language: str) -> str:
                                 that=language if named else "that language")
 
 
-def _latest_typed_language(rows: list[Any]) -> Optional[str]:
-    for text in islice(typed_user_texts(rows), _TYPED_ROWS_READ):
-        if split_sender_stamp(text) is None and (language := spoken_language(text)) is not None:
-            return language
-    return None
+def _typed_language(rows: list[Any]) -> Optional[str]:
+    """The language of most of the person's recent messages (the newest one on a tie), so a short English
+    request such as "merge #12 in the app" does not switch a Vietnamese chat."""
+    typed = (spoken_language(text) for text in islice(typed_user_texts(rows), _TYPED_ROWS_READ)
+             if split_sender_stamp(text) is None and not _MACHINE_ROW.match(text))
+    recent = list(islice((language for language in typed if language is not None), _MESSAGES_WEIGHED))
+    return Counter(recent).most_common(1)[0][0] if recent else None
 
 
 def _stored_language(path: Path) -> Optional[str]:
@@ -85,7 +98,7 @@ def _state_path(agent: Any) -> Path:
     from agent.system_prompt import _agent_home
     from hermes_constants import get_hermes_home
 
-    return (_agent_home(agent) or get_hermes_home()) / STATE_FILE
+    return about_you_root(_agent_home(agent) or get_hermes_home()) / STATE_FILE
 
 
 def _typed_this_turn_by_a_machine(agent: Any) -> bool:
@@ -100,7 +113,7 @@ def _resolve(agent: Any, messages: list[Any], current_turn_user_idx: int) -> Opt
     if getattr(agent, "platform", None) not in SYNTHETIC_PLATFORMS:
         earlier = messages[:current_turn_user_idx] if (
             _typed_this_turn_by_a_machine(agent) and 0 <= current_turn_user_idx < len(messages)) else messages
-        typed = _latest_typed_language(earlier)
+        typed = _typed_language(earlier)
     if typed is not None:
         if owner_surface:
             _remember(path, typed)

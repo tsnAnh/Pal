@@ -87,6 +87,31 @@ def test_an_english_message_switches_the_note_off_and_it_stays_off_for_machine_t
     assert _note([*history, _human("sao lại andon, stop for real chớ"), _assistant()], _human(BACKGROUND_NOTICE)) == VIETNAMESE
 
 
+@pytest.mark.parametrize("request_text", ["merge #320 and #321 in the app for me", "error at the last step of this",
+                                          "cái này nữa\n\n[Image attached at: /home/me/the/file for you.png]",
+                                          "> I moved every task for you and the tests are green\n\nok"])
+def test_a_short_english_request_or_quoted_text_does_not_switch_a_vietnamese_chat(home, request_text):
+    history = [_human(OWNER_ASK), _assistant(), _human("sao lại andon, stop for real chớ"), _assistant()]
+    assert _note(history, _human(request_text)) == VIETNAMESE
+
+
+def test_a_bot_the_owner_rarely_writes_to_knows_the_language_from_the_other_bots(tmp_path, monkeypatch):
+    root = tmp_path / ".hermes"
+    chief, project = root / "profiles" / "chief", root / "profiles" / "project"
+    for home in (chief, project):
+        home.mkdir(parents=True)
+    monkeypatch.setenv("HERMES_HOME", str(root))
+    seen = []
+    for home, text in ((chief, OWNER_ASK), (project, BACKGROUND_NOTICE)):
+        token = set_hermes_home_override(home)
+        try:
+            seen.append(_note([], _human(text)))
+        finally:
+            reset_hermes_home_override(token)
+    assert seen == [VIETNAMESE, VIETNAMESE]
+    assert (root / STATE_FILE).exists()
+
+
 def test_vietnamese_among_english_technical_terms_is_vietnamese(home):
     assert _note([], _human("sao lại andon, stop for real chớ")) == VIETNAMESE
 
@@ -104,7 +129,7 @@ def test_history_that_is_only_a_compaction_summary_falls_back_to_the_last_known_
     assert _note([summary, _assistant()], _human(BACKGROUND_NOTICE)) == ""
 
 
-def test_a_fresh_session_and_a_scheduled_run_use_the_language_last_known_for_the_profile(home):
+def test_a_fresh_session_and_a_scheduled_run_use_the_language_last_known(home):
     _note([], _human(OWNER_ASK))
     assert _note([], _human(BACKGROUND_NOTICE)) == VIETNAMESE
     cron_prompt = _human("Summarize the open pull requests and report the result to the owner")
@@ -138,7 +163,7 @@ def test_a_stranger_in_a_shared_chat_does_not_move_the_owners_language(home):
     assert _note([], _human(BACKGROUND_NOTICE)) == ""
 
 
-def test_two_profiles_in_one_process_keep_their_own_language(tmp_path):
+def test_two_installs_in_one_process_keep_their_own_language(tmp_path):
     vietnamese_home, english_home = tmp_path / "vi", tmp_path / "en"
     vietnamese_home.mkdir()
     english_home.mkdir()
