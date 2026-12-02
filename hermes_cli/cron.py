@@ -877,25 +877,24 @@ def cron_edit(args):
     return 0
 
 
-def _job_action(action: str, job_id: str, success_verb: str) -> int:
+def _cron_api_sync_run(job_id: str) -> dict[str, Any]:
     _stateless_token = None
-    if action == "run":
-        # One-shot CLI: a background-dispatched run (daemon thread, triggered when the CLI
-        # inherits HERMES_SESSION_KEY) would be orphaned mid-LLM-call, leaving the execution row
-        # stuck 'claimed'. Declaring the channel stateless forces a synchronous run; scoped to
-        # this call so in-process callers (tests, embedding apps) are not tainted.
-        with contextlib.suppress(Exception):
-            # The background path in ``_try_dispatch_background_run`` triggers when the CLI inherits a
-            # gateway/desktop session env (HERMES_SESSION_KEY); declare the channel stateless so
-            # ``async_delivery_supported()`` gates it off and the run executes synchronously to completion
-            # instead. See #86721.
-            from gateway.session_context import _SESSION_ASYNC_DELIVERY
-            _stateless_token = _SESSION_ASYNC_DELIVERY.set(False)
+    # One-shot CLI: a background-dispatched run (daemon thread, triggered when the CLI
+    # inherits HERMES_SESSION_KEY) would be orphaned mid-LLM-call, leaving the execution row
+    # stuck 'claimed'. Declaring the channel stateless forces a synchronous run; scoped to
+    # this call so in-process callers (tests, embedding apps) are not tainted. See #86721.
+    with contextlib.suppress(Exception):
+        from gateway.session_context import _SESSION_ASYNC_DELIVERY
+        _stateless_token = _SESSION_ASYNC_DELIVERY.set(False)
     try:
-        result = _cron_api(action=action, job_id=job_id)
+        return _cron_api(action="run", job_id=job_id)
     finally:
         if _stateless_token is not None:
             _SESSION_ASYNC_DELIVERY.reset(_stateless_token)
+
+
+def _job_action(action: str, job_id: str, success_verb: str) -> int:
+    result = _cron_api_sync_run(job_id) if action == "run" else _cron_api(action=action, job_id=job_id)
     if not result.get("success"):
         print(color(f"Failed to {action} job: {result.get('error', 'unknown error')}", Colors.RED))
         return 1
@@ -910,6 +909,45 @@ def _job_action(action: str, job_id: str, success_verb: str) -> int:
                 and not job.get('delegation_id') and job.get('execution_mode') != 'background'):
             return 1
     return 0
+
+
+RUN_EXIT_SKIPPED = 75
+
+
+def _run_verdict(job: dict[str, Any]) -> tuple[str, str]:
+    from tools.cronjob_tools import _ALREADY_RUNNING_ERROR
+    if job.get("delegation_id") or job.get("execution_mode") == "background":
+        return "background", ""
+    if job.get("executed"):
+        if job.get("execution_success"):
+            return "succeeded", ""
+        if job.get("last_status") == "cancelled":
+            return "cancelled", ""
+        error = str(job.get("execution_error") or job.get("last_error") or "")
+        return ("skipped" if error == _ALREADY_RUNNING_ERROR else "failed"), error
+    if job.get("execution_skipped"):
+        return "skipped", str(job["execution_skipped"])
+    return "background", ""
+
+
+def cron_run_job(args) -> int:
+    if not getattr(args, "json", False):
+        return _job_action("run", args.job_id, "Triggered")
+    job_id, name = args.job_id, ""
+    try:
+        with contextlib.redirect_stdout(sys.stderr):
+            result = _cron_api_sync_run(args.job_id)
+        if result.get("success"):
+            job = result.get("job") or {}
+            job_id, name = job.get("job_id") or job_id, job.get("name") or ""
+            outcome, reason = _run_verdict(job)
+        else:
+            outcome, reason = "failed", str(result.get("error") or "unknown error")
+    except Exception as exc:  # health: allow BLE001 -- --json promises one parseable line for any failure
+        outcome, reason = "failed", str(exc)
+    print(json.dumps({"job_id": job_id, "name": name, "outcome": outcome, "reason": reason},
+                     ensure_ascii=False))
+    return RUN_EXIT_SKIPPED if outcome == "skipped" else 1 if outcome == "failed" else 0
 
 
 def _run_outcome(job: dict[str, Any]) -> str:
@@ -1029,7 +1067,7 @@ _CRON_SUBCOMMANDS = {
     "edit": lambda a: cron_edit(a),
     "pause": lambda a: _job_action("pause", a.job_id, "Paused"),
     "resume": lambda a: cron_resume(a),
-    "run": lambda a: _job_action("run", a.job_id, "Triggered"),
+    "run": lambda a: cron_run_job(a),
     "cancel": lambda a: cron_cancel(a),
     "remove": lambda a: _job_action("remove", a.job_id, "Removed"),
 }

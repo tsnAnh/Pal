@@ -213,6 +213,9 @@ def build_cron_parser(subparsers, *, cmd_cron: Callable) -> None:
 
     cron_run = cron_subparsers.add_parser("run", help="Run a job on the next scheduler tick")
     cron_run.add_argument("job_id", help="Job ID to trigger")
+    cron_run.add_argument(
+        "--json", action="store_true",
+        help="Print one JSON line {job_id, name, outcome, reason}; exit 75 when skipped, 1 when failed")
     add_accept_hooks_flag(cron_run)
 
     cron_cancel = cron_subparsers.add_parser(
