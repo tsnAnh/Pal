@@ -433,3 +433,15 @@ async def test_skip_button_and_outcome_are_translated(language, monkeypatch):
     label, outcome = shown[language]
     assert label != shown["en"][0] and "platform." not in label
     assert outcome != shown["en"][1] and "u_member" in outcome and "{user}" not in outcome
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("mention", ["<!channel>", "<!here>", "<!everyone>", "<!subteam^S1>", "<@U_STRANGER>"])
+async def test_question_text_never_posts_a_live_mention(mention):
+    adapter, client = _adapter()
+
+    await _ask(adapter, client, [f"Yes {mention}", "No"], question=f"Ping {mention}?")
+
+    posted = client.chat_postMessage.call_args.kwargs
+    parsed = [posted["text"], *_sections(posted["blocks"])]
+    assert parsed and not any("<!" in text or "<@" in text for text in parsed)
