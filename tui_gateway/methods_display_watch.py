@@ -7,8 +7,9 @@ listener never sees those; the Desktop's hero tone and pane state stayed stale u
 pane was reopened. One daemon thread stats every served home's ``bot-desktop/lease.json`` (launch
 home + every served home) and broadcasts the SAME ``display.lease`` payload when the epoch moves:
 every 0.5s while a human holds a lease or a screen's launcher is alive (a launcher that dies leaves
-its files untouched, so only polling sees it), every 2s while nothing is held or running. Bodies are
-rebound onto server.py's globals (method_ctx.bind_module).
+its files untouched, so only polling sees it); while nothing is held or running it blocks on file events
+for the state files (at most 30 s, the idle-screen check). Bodies are rebound onto server.py's globals
+(method_ctx.bind_module).
 """
 
 from __future__ import annotations
@@ -23,6 +24,7 @@ from .method_ctx import bind_module
 _LEASE_POLL_S = 0.5
 _IDLE_POLL_S = 2.0
 _lease_watcher_started = threading.Event()
+_lease_subscriptions: list = []
 # profile key → last epoch broadcast or seen (in-process transitions record theirs too, so a change
 # made by THIS process is not re-broadcast when its file write is noticed a tick later).
 _lease_epochs: dict[str, int] = {}
@@ -191,7 +193,10 @@ def _ensure_lease_watcher() -> None:
     """Once per process, from the first display.* call: start the lease-file poll thread and mark
     in-process transitions as seen so they broadcast exactly once (via the in-process listener)."""
     if _lease_watcher_started.is_set():
+        _lease_subscriptions[0].event.set()
         return
+    from utils.file_events import shared_hub
+    _lease_subscriptions.append(shared_hub().subscribe())
     _lease_watcher_started.set()
     from tools.bot_desktop import lease as _bd_lease
 
@@ -203,14 +208,20 @@ def _ensure_lease_watcher() -> None:
     _bd_lease.on_change(_seen_locally)
 
     def _loop() -> None:
+        subscription = _lease_subscriptions[0]
         while True:
             try:
                 _poll_lease_files()
                 _poll_idle_screens()
                 _poll_runtime_files()
+                subscription.watch(path for home in _watched_lease_homes() for path in _state_files(home))
             except Exception:
                 logger.debug("lease watcher poll failed", exc_info=True)
-            time.sleep(_poll_interval())
+            if _lease_held_homes or _live_screen_homes or not subscription.live:
+                time.sleep(_poll_interval())
+            else:
+                subscription.event.wait(_IDLE_CHECK_S)
+                subscription.event.clear()
     threading.Thread(target=_loop, name="hermes-lease-watcher", daemon=True).start()
 
 
