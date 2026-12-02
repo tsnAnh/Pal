@@ -140,10 +140,11 @@ def tick_profiles(runner: Any) -> list[str]:
     from tools.delegate_tool_auto_resume import tick
     from tools.delegate_tool_resumable import has_pending_hand_backs
     resumed: list[str] = []
+    hand_backs_pending = has_pending_hand_backs()
     for name, home in _profile_homes(runner):
-        if not store_exists(profile_scope(home=home)):
+        if not (hand_backs_pending or profile_has_auto_resume_work(home)):
             continue
-        if not (has_pending_hand_backs() or profile_has_auto_resume_work(home)):
+        if not store_exists(profile_scope(home=home)):
             continue
         try:
             with _profile_runtime_scope(home, None):

@@ -6,6 +6,11 @@ queue only on its housekeeping tick, so a turn that ended in 8 s reached the use
 a minute later. Between ticks the housekeeping thread now stats the queue file
 (and its WAL) and drains as soon as either changed. The tick's own drain stays
 as the fallback for anything the stat cannot see.
+
+While the file-event hub is live the thread blocks until the hub reports a write
+under a served profile's ``cron/`` directory (or the stop event fires) and stats
+only then, so an idle gateway does no per-second work; without the hub, or with a
+stop event that cannot wake it, the 1 s stat poll stays.
 """
 
 from __future__ import annotations
@@ -14,6 +19,8 @@ import os
 import time
 from pathlib import Path
 from typing import Callable, Iterable, Optional
+
+from utils.file_events import FileEventHub, shared_hub
 
 # How often the housekeeping thread looks at the queue file between its ticks.
 DELIVERY_QUEUE_WATCH_SECONDS = 1.0
@@ -28,9 +35,13 @@ class DeliveryQueueWatch:
     stable, while a worker that enqueued during the drain still moves it again.
     """
 
-    def __init__(self, homes: Callable[[], Iterable[Optional[Path]]], drain: Callable[[], None]) -> None:
+    def __init__(
+        self, homes: Callable[[], Iterable[Optional[Path]]], drain: Callable[[], None], *,
+        hub: Optional[FileEventHub] = None,
+    ) -> None:
         self._homes = homes
         self.drain = drain
+        self._subscription = (hub or shared_hub()).subscribe()
         self._files = self._queue_files(homes())
         self._seen = self._stamp()
 
@@ -39,6 +50,13 @@ class DeliveryQueueWatch:
         not on every poll; a profile that appears mid-interval is drained by the tick itself. The queue
         paths are resolved here too: a poll is then one stat per file, not a path canonicalization per home."""
         self._files = self._queue_files(self._homes())
+        self._subscription.watch(self._files)
+
+    def close(self) -> None:
+        self._subscription.close()
+
+    def wait(self, stop_event, poll_s: float, idle_s: float) -> bool:
+        return self._subscription.wait(stop_event, poll_s, idle_s)
 
     @staticmethod
     def _queue_files(homes: Iterable[Optional[Path]]) -> tuple[str, ...]:
@@ -77,7 +95,7 @@ def wait_for_next_tick(stop_event, interval: float, watch: Optional[DeliveryQueu
     deadline = time.monotonic() + interval
     while True:
         remaining = max(0.0, deadline - time.monotonic())
-        if stop_event.wait(timeout=min(remaining, DELIVERY_QUEUE_WATCH_SECONDS)):
+        if watch.wait(stop_event, min(remaining, DELIVERY_QUEUE_WATCH_SECONDS), remaining):
             return
         if watch.changed():
             chore(DRAIN_LABEL, watch.drain)

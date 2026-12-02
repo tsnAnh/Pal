@@ -315,3 +315,46 @@ def test_a_poll_between_ticks_resolves_no_paths_and_still_sees_a_new_queue(tmp_p
     (homes[1] / "cron" / "deliveries.db").write_bytes(b"queued")
     assert watch.changed() is True
     assert watch.changed() is False
+
+
+def test_an_idle_housekeeping_wait_stats_nothing_and_a_queue_write_still_drains(tmp_path):
+    """While the file-event hub is live the thread blocks instead of statting the queue every second; a
+    worker's enqueue wakes it, and the stop event ends the wait at once."""
+    import threading
+
+    from gateway.run_delivery_queue_watch import DeliveryQueueWatch, wait_for_next_tick
+    from tests.waiting import wait_until
+    from utils.file_events import FileEventHub
+    from utils.wakeable_event import WakeableEvent
+
+    hub = FileEventHub(step_ms=20, debounce_ms=40, resync_s=3600.0, retry_s=0.2)
+    home = tmp_path / "home"
+    (home / "cron").mkdir(parents=True)
+    drained = threading.Event()
+    looked = threading.Event()
+    watch = DeliveryQueueWatch(lambda: [home], drained.set, hub=hub)
+    real_changed = watch.changed
+    watch.changed = lambda: looked.set() or real_changed()
+    stop = WakeableEvent()
+    finished = threading.Event()
+
+    def housekeeping_wait() -> None:
+        wait_for_next_tick(stop, 3600.0, watch, lambda _label, drain: drain())
+        finished.set()
+
+    thread = threading.Thread(target=housekeeping_wait, daemon=True)
+    thread.start()
+    try:
+        wait_until(lambda: watch._subscription.live, what="the OS watcher to start")
+        while looked.wait(1.5):
+            looked.clear()
+        assert not looked.wait(1.6), "an idle wait must not stat the queue"
+
+        (home / "cron" / "deliveries.db").write_bytes(b"queued")
+        assert drained.wait(10.0)
+    finally:
+        stop.set()
+        assert finished.wait(10.0)
+        thread.join(timeout=10.0)
+        watch.close()
+        hub.close()

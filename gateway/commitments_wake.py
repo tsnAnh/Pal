@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import functools
 import json
 import logging
 import time
@@ -167,6 +168,7 @@ def gate_main() -> int:
     return 0
 
 
+@functools.cache
 def _gate_script() -> str:
     from hermes_cli._startup_fast import project_root_str
     return (f"import sys\n\nsys.path.insert(0, {project_root_str()!r})\n\n"

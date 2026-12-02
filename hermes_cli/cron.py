@@ -483,7 +483,7 @@ def _print_ticker_health(pids: list, restart_command: str = "hermes gateway rest
               f"  If heartbeat never appears, restart: {restart_command}")
     elif not _ticker_age_is_fresh(hb_age):  # ticker thread is gone
         _warn("⚠ Gateway is running but the cron ticker looks STALLED — "
-              f"no heartbeat for {int(hb_age)}s (expected every ~60s).")
+              f"no heartbeat for {int(hb_age)}s (expected at least every ~2 minutes).")
         print(f"  Cron jobs may NOT be firing. Restart: {restart_command}")
     elif (skew := stale_code_yield_labels(last_error)) is not None:
         # `hermes update` moved the checkout under a running gateway: its ticker yields every

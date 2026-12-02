@@ -617,7 +617,7 @@ class GatewayAdapterLifecycleMixin(GatewaySecondaryReconnectMixin):
             while self._running:
                 try:
                     # Idle gate (run_idle_gates): a profile whose store holds no pending handoff is dropped
-                    # from the tick, so it never pays the scope entry. The root poll (None) is unscoped.
+                    # from the tick, so it never pays the scope entry; the root poll is judged by the launch store.
                     for profile_name, profile_home in await _resolve_handoff_watch_scopes(
                             self, has_work=profile_has_pending_handoff):
                         async with _scope(profile_home):

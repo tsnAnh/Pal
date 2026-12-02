@@ -19,6 +19,8 @@ import math
 from collections.abc import Mapping
 from typing import Any
 
+from tui_gateway import change_watch_loop
+
 HOOK_NAME = "on_room_member_activity"
 
 # Per running task: the tool it is in right now and when it last did anything, fed by this process's own
@@ -48,6 +50,7 @@ def _store(key: tuple[str, str], generation: int, update: Mapping[str, Any]) -> 
     _progress[key] = entry
     while len(_progress) > _PROGRESS_LIMIT:
         _progress.popitem(last=False)
+    change_watch_loop.poke()
 
 
 def _note_progress(key: tuple[str, str], generation: int, kind: str, payload: Mapping[str, Any] | None) -> None:

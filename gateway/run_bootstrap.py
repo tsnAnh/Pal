@@ -9,6 +9,8 @@ from pathlib import Path
 from typing import Any, Optional
 
 from gateway.config import GatewayConfig
+from gateway.run_planned_stop import run_planned_stop_watcher
+from utils.wakeable_event import WakeableEvent
 
 
 def _start_deferred_state_db_integrity_check(evidence: dict) -> None:
@@ -409,7 +411,7 @@ def _start_gateway_start_cron_and_housekeeping(runner):
     # The event loop is passed so cron delivery can use live adapters (E2EE support).
     from cron.scheduler_provider import (
         InProcessCronScheduler, resolve_cron_scheduler, scheduler_for_profile_mode)
-    cron_stop = threading.Event()
+    cron_stop = WakeableEvent()
     # ONE gateway process per host multiplexes every profile, so its cron ticker owns EVERY
     # profile's store — `gateway.multiplex_profiles` gates adapters, not cron. Gating the tick set
     # on that flag left every non-launch profile's jobs in a store no ticker visited: they
@@ -782,7 +784,6 @@ async def _start_gateway_runtime(config: Optional[GatewayConfig] = None, replace
         _log_standalone_profiles_at_boot,
         _multiplex_profile_homes,
         _refresh_host_gateway_record,
-        _run_planned_stop_watcher,
         _start_gateway_make_restart_signal_handler,
         asyncio,
         load_gateway_config_for_runner,
@@ -900,9 +901,9 @@ async def _start_gateway_runtime(config: Optional[GatewayConfig] = None, replace
         # same shutdown path the signal handler would have. Runs on every platform (cheap, defensive) so
         # non-signal-bearing environments (Windows native, sandboxed CI runners that mask SIGTERM) still get a
         # clean drain.
-        _planned_stop_watcher_stop = threading.Event()
+        _planned_stop_watcher_stop = WakeableEvent()
         _planned_stop_watcher_thread = threading.Thread(
-            target=_run_planned_stop_watcher,
+            target=run_planned_stop_watcher,
             args=(_planned_stop_watcher_stop, runner, loop, shutdown_signal_handler), daemon=True,
             name="planned-stop-watcher")
         _planned_stop_watcher_thread.start()

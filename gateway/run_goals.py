@@ -586,7 +586,7 @@ class GatewayGoalsMixin:
                 # Multiplex resolution walks the filesystem off-loop; a stalled walk on the loop
                 # trips the loop-liveness watchdog (exit 75).
                 # Idle gate (run_idle_gates): a profile whose store holds no active loop is dropped from
-                # the scan, so it never pays the scope entry. The root scan (None) is unscoped.
+                # the scan, so it never pays the scope entry; the root scan is judged by the launch store.
                 for profile_name, profile_home in await _resolve_handoff_watch_scopes(
                         self, has_work=profile_has_active_loop):
                     async with _scope(profile_home):

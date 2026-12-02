@@ -464,6 +464,7 @@ def _profile_home(profile: str | None) -> Path | None:
         from tui_gateway.launch_profile_policy import activate_multi_profile_hosting
         activate_multi_profile_hosting()
     _served_profile_homes.add(home)  # the change watcher must stat every served sibling store too
+    _poke_change_watcher()
     return home
 
 
@@ -610,6 +611,7 @@ def register_live_transport(transport: Transport | None) -> None:
     if transport is not None:
         with _live_transports_lock:
             _live_transports.add(transport)
+        _poke_change_watcher()
 
 
 def unregister_live_transport(transport: Transport | None) -> None:

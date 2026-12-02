@@ -19,6 +19,7 @@ from dataclasses import asdict, dataclass
 from typing import TYPE_CHECKING, Any, ContextManager, Protocol, cast
 
 from gateway import hosted_room_driver as state
+from tui_gateway import change_watch_loop
 from tui_gateway.hosted_room_lease_keeper import LeaseKeeper
 from persistence.gateway.hosted_rooms import (
     TERMINAL_STATUSES, DriverLease, DriverStateError, HostedPlacement, HostedTaskIdentity, InvalidTaskTransitionError,
@@ -192,11 +193,13 @@ class HostedRoomRuntime:
             self._thread = threading.Thread(
                 target=self._worker_loop, name="hosted-room-driver-supervisor", daemon=True)
             self._thread.start()
+        change_watch_loop.poke()
 
     def stop(self, *, timeout: float = 5.0) -> bool:
         """Request a bounded clean stop without interrupting accepted turns."""
         self._stop.set()
         self._wake.set()
+        change_watch_loop.poke()
         with self._status_lock:
             thread = self._thread
         if thread is None:
@@ -403,6 +406,7 @@ class HostedRoomRuntime:
     def _set_blocked(self, room_id: str, blocked: bool) -> None:
         with self._status_lock:
             (self._blocked_rooms.add if blocked else self._blocked_rooms.discard)(room_id)
+        change_watch_loop.poke()
 
     def _fenced(
         self, op: Callable[..., dict[str, Any]], binding: HostedRoomBinding | None,
