@@ -138,6 +138,55 @@ def _nothing():
     return contextlib.nullcontext()
 
 
+@pytest.fixture
+def discord_owner(monkeypatch):
+    monkeypatch.setenv("DISCORD_ALLOWED_USERS", "owner-1,guest-2")
+    return SimpleNamespace(internal=False, carries_member_content=False, text="send it",
+                           named_user_ids=(), named_conversation_ids=())
+
+
+def _typed_on_discord(event, actor):
+    return Owner(choice="deny", approver=False, turn_event=event, actor_id=actor, platform="discord")
+
+
+@pytest.mark.parametrize("actor, goes", [("owner-1", True), ("guest-2", False), ("", False)])
+def test_only_the_owners_own_message_orders_a_send_in_a_shared_chat(bot_home, discord_owner, actor, goes):
+    with _order("đừng hỏi nữa, gửi luôn"), _typed_on_discord(discord_owner, actor):
+        _fresh_turn()
+        block, _ = review_outbound(POST, dict(ARGS))
+    assert (block is None) is goes
+    assert bool(send_rules.list_rules()) is False
+
+
+@pytest.mark.parametrize("actor, goes", [("owner-1", True), ("guest-2", False)])
+def test_a_guest_never_spends_the_owners_always_allow_or_pick(bot_home, discord_owner, actor, goes):
+    destination = send_rules.stored_rule_destination(POST, ARGS)
+    send_rules.remember(send_rules.offer(POST, destination, destination.shown, "Slack"))
+    with _typed_on_discord(discord_owner, actor):
+        _fresh_turn()
+        assert (review_outbound(POST, dict(ARGS))[0] is None) is goes
+        outbound_send_grant.issue(POST, {**ARGS, "channel": "#random"})
+        assert (review_outbound(POST, {**ARGS, "channel": "#random"})[0] is None) is goes
+
+
+@pytest.mark.parametrize("responders, approves", [(None, True), ({"owner-1"}, True), ({"guest-2"}, False),
+                                                  ({"owner-1", "guest-2"}, False), (set(), False)])
+def test_a_form_answered_by_someone_else_approves_no_send(bot_home, discord_owner, responders, approves):
+    from tools.clarify_tool import clarify_tool
+
+    def answer(shown):
+        reply = {"answers": {shown[0]["qid"]: "Send"}, "outcome": "submitted"}
+        return reply if responders is None else {**reply, "answered_by": {shown[0]["qid"]: responders}}
+
+    question = {"question": "Send it?", "choices": ["Send", "Cancel"],
+                "send": {"tool": POST, "arguments": ARGS, "choice": "Send"}}
+    with _typed_on_discord(discord_owner, "owner-1"):
+        _fresh_turn()
+        answered = json.loads(clarify_tool([question], callback=answer))
+        assert bool(answered["responses"][0].get("send_approved")) is approves
+        assert outbound_send_grant.holds(POST, ARGS) is approves
+
+
 def _row(**payload):
     return {"payload": {"text": "gửi luôn", **payload}, "request_id": "r1"}
 

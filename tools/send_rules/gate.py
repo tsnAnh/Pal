@@ -6,13 +6,14 @@ import time
 from collections.abc import Mapping
 from typing import Optional
 
-from gateway.session_context import current_turn_event
+from gateway.session_context import current_turn_event, get_session_env
 from hermes_constants import get_hermes_home
 from tools import approval_context, outbound_send_grant
 from tools.approval_card_text import owner_language, rule_line
 from tools.approval_context import get_current_session_key
 from tools.details_bubble import post_line
 from tools.mcp_action_gate import approver_present
+from tools.owner_decisions.capture import is_owner_actor
 from tools.send_rules import store, turn_order
 from tools.send_rules.destination import Destination, destination_of
 from tools.skill_provenance import is_background_review
@@ -38,16 +39,25 @@ def owner_turn_destination(tool_name: str, args: Mapping,
     return destination_of(tool_name, args, identity) if _owner_typed_this_turn() else None
 
 
+def _typed_by_someone_else(event: object) -> bool:
+    if event is None or getattr(event, "internal", False):
+        return False
+    return (bool(get_session_env("HERMES_SESSION_PLATFORM"))
+            and not approval_context._is_unattended_platform_approval_context()
+            and not is_owner_actor(get_session_env("HERMES_SESSION_ACTOR_ID")))
+
+
 def _owner_lane() -> bool:
     """A turn the owner's own bot runs for them (a routine, a webhook wake, a Slack chat), as opposed to one
-    steered by a member's words, a peer agent, a review agent or a delegated child."""
+    steered by a member's words, another person allowed in the chat, a peer agent, a review agent or a delegated child."""
     from agent.delegation_context import is_delegated_child_context
     from gateway.audience import Audience, audience_of_key
     from gateway.session_context import bound_session_key
     from gateway.session_ingress import admission_author
     if is_background_review() or is_delegated_child_context() or (admission_author.get() or {}).get("is_bot"):
         return False
-    return (not getattr(current_turn_event(), "carries_member_content", False)
+    event = current_turn_event()
+    return (not getattr(event, "carries_member_content", False) and not _typed_by_someone_else(event)
             and audience_of_key(bound_session_key()) is not Audience.MEMBER)
 
 

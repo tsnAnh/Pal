@@ -49,7 +49,7 @@ def member_session() -> bool:
     return audience_of_key(bound_session_key()) is Audience.MEMBER
 
 
-def _is_owner(actor: str) -> bool:
+def is_owner_actor(actor: str) -> bool:
     platform = get_session_env("HERMES_SESSION_PLATFORM")
     if actor == LOCAL_VIEWER or platform in _LOCAL_PLATFORMS:
         return True
@@ -63,7 +63,13 @@ def owner_answered(responders: Optional[Collection[str]]) -> bool:
     if responders is None:
         platform = get_session_env("HERMES_SESSION_PLATFORM")
         return not platform or platform in _LOCAL_PLATFORMS
-    return bool(responders) and all(_is_owner(actor) for actor in responders)
+    return bool(responders) and all(is_owner_actor(actor) for actor in responders)
+
+
+def answered_by_owner(reply: Mapping, qid: str) -> bool:
+    """A surface that names who answered must name the owner; one that names nobody is a local viewer."""
+    answered_by = reply.get("answered_by")
+    return answered_by is None or owner_answered(answered_by.get(qid, ()))
 
 
 def _unquoted_lines(text: str) -> list[str]:
@@ -213,7 +219,7 @@ def _quotes_whole_sentences(message: str, quote: str) -> bool:
 
 
 def record_stated(topic: str, text: str) -> Decision:
-    stranger = get_session_env("HERMES_SESSION_PLATFORM") and not _is_owner(get_session_env("HERMES_SESSION_ACTOR_ID"))
+    stranger = get_session_env("HERMES_SESSION_PLATFORM") and not is_owner_actor(get_session_env("HERMES_SESSION_ACTOR_ID"))
     if member_session() or not is_owner_turn() or stranger:
         raise DecisionRefused(NOT_THE_OWNER)
     words = owner_words()
