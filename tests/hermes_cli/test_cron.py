@@ -1,6 +1,7 @@
 """Tests for hermes_cli.cron command handling."""
 
 import argparse
+import json
 import time
 from argparse import Namespace
 from datetime import datetime, timedelta, timezone, UTC
@@ -560,6 +561,121 @@ class TestCronRunBackgroundDispatch:
         assert rc == 0
         assert "Running in background (delegation del-xyz)." in out
         assert "failed" not in out.lower()
+
+
+class TestCronRunJson:
+    """`hermes cron run <job> --json` prints one {job_id, name, outcome, reason} line."""
+
+    def _run(self, capsys, *argv, job_ref="job-1"):
+        parser = argparse.ArgumentParser(prog="hermes")
+        subparsers = parser.add_subparsers(dest="command")
+        build_cron_parser(subparsers, cmd_cron=cron_command)
+        rc = cron_command(parser.parse_args(["cron", "run", job_ref, *argv]))
+        captured = capsys.readouterr()
+        return rc, captured.out, captured.err
+
+    def _api_returns(self, monkeypatch, job):
+        monkeypatch.setattr(
+            cron_cli, "_cron_api", lambda **kwargs: {"success": True, "job": {"job_id": "job-1", "name": "Watchdog", **job}}
+        )
+
+    def _assert_line(self, out, outcome, reason=""):
+        lines = out.splitlines()
+        assert len(lines) == 1
+        assert json.loads(lines[0]) == {
+            "job_id": "job-1", "name": "Watchdog", "outcome": outcome, "reason": reason,
+        }
+
+    def test_succeeded(self, monkeypatch, capsys):
+        self._api_returns(monkeypatch, {"executed": True, "execution_success": True})
+        rc, out, _ = self._run(capsys, "--json")
+        assert rc == 0
+        self._assert_line(out, "succeeded")
+
+    def test_failed_carries_error_text_and_exits_1(self, monkeypatch, capsys):
+        self._api_returns(
+            monkeypatch,
+            {"executed": True, "execution_success": False, "execution_error": "provider exploded"},
+        )
+        rc, out, _ = self._run(capsys, "--json")
+        assert rc == 1
+        self._assert_line(out, "failed", "provider exploded")
+
+    def test_cancelled_exits_0(self, monkeypatch, capsys):
+        self._api_returns(
+            monkeypatch, {"executed": True, "execution_success": False, "last_status": "cancelled"}
+        )
+        rc, out, _ = self._run(capsys, "--json")
+        assert rc == 0
+        self._assert_line(out, "cancelled")
+
+    def test_background_dispatch_exits_0(self, monkeypatch, capsys):
+        self._api_returns(
+            monkeypatch,
+            {"executed": True, "execution_mode": "background", "delegation_id": "del-1"},
+        )
+        rc, out, _ = self._run(capsys, "--json")
+        assert rc == 0
+        self._assert_line(out, "background")
+
+    def test_next_scheduler_tick_fallback_is_background(self, monkeypatch, capsys):
+        self._api_returns(monkeypatch, {})
+        rc, out, _ = self._run(capsys, "--json")
+        assert rc == 0
+        self._assert_line(out, "background")
+
+    def test_paused_job_is_skipped_with_exit_75(self, tmp_cron_dir, capsys):
+        job = create_job(prompt="Daily report", schedule="every 1h", name="Watchdog")
+        pause_job(job["id"])
+        rc, out, _ = self._run(capsys, "--json", job_ref=job["id"])
+        assert rc == 75
+        payload = json.loads(out)
+        assert out.count("\n") == 1
+        assert (payload["job_id"], payload["outcome"]) == (job["id"], "skipped")
+        assert payload["reason"] == "Job is paused/disabled; resume it before running."
+
+    def test_job_running_elsewhere_is_skipped_with_exit_75(self, monkeypatch, capsys):
+        from tools.cronjob_tools import _ALREADY_RUNNING_ERROR
+
+        self._api_returns(
+            monkeypatch,
+            {"executed": True, "execution_success": False, "execution_error": _ALREADY_RUNNING_ERROR},
+        )
+        rc, out, _ = self._run(capsys, "--json")
+        assert rc == 75
+        self._assert_line(out, "skipped", _ALREADY_RUNNING_ERROR)
+
+    def test_unknown_job_prints_one_failed_line(self, tmp_cron_dir, capsys):
+        rc, out, _ = self._run(capsys, "--json", job_ref="no-such-job")
+        assert rc == 1
+        assert out.count("\n") == 1
+        payload = json.loads(out)
+        assert payload["job_id"] == "no-such-job"
+        assert payload["outcome"] == "failed"
+        assert "not found" in payload["reason"]
+
+    def test_raised_error_and_stray_prints_never_reach_stdout(self, monkeypatch, capsys):
+        def boom(**kwargs):
+            print("noise from the run")
+            raise RuntimeError("store unreadable")
+
+        monkeypatch.setattr(cron_cli, "_cron_api", boom)
+        rc, out, err = self._run(capsys, "--json")
+        assert rc == 1
+        assert json.loads(out)["reason"] == "store unreadable"
+        assert out.count("\n") == 1
+        assert "noise from the run" in err
+
+    def test_without_flag_output_and_exit_codes_are_unchanged(self, monkeypatch, capsys):
+        self._api_returns(monkeypatch, {"executed": True, "execution_success": False})
+        parser = argparse.ArgumentParser(prog="hermes")
+        build_cron_parser(parser.add_subparsers(dest="command"), cmd_cron=cron_command)
+        assert parser.parse_args(["cron", "run", "job-1"]).json is False
+        rc, out, _ = self._run(capsys)
+        assert rc == 1
+        assert "Triggered job: Watchdog (job-1)" in out
+        assert "Ran now: failed." in out
+        assert "{" not in out
 
 
 class TestSlashCronListLastStatus:
