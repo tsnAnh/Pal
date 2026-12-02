@@ -7,6 +7,7 @@ import uuid
 import weakref
 
 from gateway.session_persistence import authority_persistence, owner_rule
+from hermes_cli.reply_mode import parse_reply_mode
 from persistence.core.errors import AuthorityRefusal, StoreUnavailable
 
 logger = logging.getLogger(__name__)
@@ -452,6 +453,7 @@ def _profiles(authority, actor, home, params, siblings=()):
     path = home / 'profile.yaml'
     meta = yaml.safe_load(path.read_text(encoding='utf-8-sig')) if path.is_file() else {}
     meta = meta if isinstance(meta, dict) else {}
+    row['reply_mode'] = parse_reply_mode(meta.get('reply_mode')).value
     row['ui_meta_revisions'] = _ui_meta_revisions(meta)
     if isinstance(meta.get('ui_meta'), dict):
         row['ui_meta'] = meta['ui_meta']
@@ -480,6 +482,7 @@ def _profiles(authority, actor, home, params, siblings=()):
             # from these fields and skips the avatar push when ``has_avatar`` is set.
             entry['description'] = str(meta.get('description') or '').strip()
             entry['display_name'] = str(meta.get('display_name') or '')
+            entry['reply_mode'] = parse_reply_mode(meta.get('reply_mode')).value
             entry['ui_meta_revisions'] = _ui_meta_revisions(meta)
             if isinstance(meta.get('ui_meta'), dict):
                 entry['ui_meta'] = meta['ui_meta']

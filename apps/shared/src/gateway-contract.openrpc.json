@@ -14564,6 +14564,10 @@
             "title": "Display Name",
             "type": "string"
           },
+          "reply_mode": {
+            "$ref": "#/components/schemas/ReplyMode",
+            "default": "short"
+          },
           "skill_count": {
             "default": 0,
             "title": "Skill Count",
@@ -46882,7 +46886,7 @@
       },
       "ProfileRow": {
         "additionalProperties": false,
-        "description": "One roster row; the session fields are present only with ``include_sessions``.",
+        "description": "One roster row; the session fields are present only with ``include_sessions``. ``reply_mode`` is how long the\nbot's replies are (``short``, ``normal``, ``detailed``); a bot that never set one, or whose saved value is unknown,\nreads ``short``. ``profiles.configure`` writes it.",
         "properties": {
           "name": {
             "title": "Name",
@@ -46935,6 +46939,10 @@
             "default": "",
             "title": "Display Name",
             "type": "string"
+          },
+          "reply_mode": {
+            "$ref": "#/components/schemas/ReplyMode",
+            "default": "short"
           },
           "skill_count": {
             "default": 0,
@@ -47204,6 +47212,18 @@
             "default": null,
             "title": "Description"
           },
+          "reply_mode": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Reply Mode"
+          },
           "model": {
             "anyOf": [
               {
@@ -47270,7 +47290,7 @@
       },
       "ProfilesConfigureParams": {
         "additionalProperties": false,
-        "description": "Sections are independent; ``ui_meta_expected_revisions`` is a per-key compare-and-swap.",
+        "description": "Sections are independent; ``ui_meta_expected_revisions`` is a per-key compare-and-swap. ``reply_mode`` (``short``,\n``normal``, ``detailed``) sets the bot's reply length; its Bot Chat adopts it on the next turn.",
         "properties": {
           "profile": {
             "anyOf": [
@@ -47347,6 +47367,17 @@
             ],
             "default": null,
             "title": "Description"
+          },
+          "reply_mode": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ReplyMode"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null
           },
           "model": {
             "anyOf": [
@@ -51903,6 +51934,15 @@
           "reloaded"
         ],
         "title": "ReloadMcpStatus",
+        "type": "string"
+      },
+      "ReplyMode": {
+        "enum": [
+          "short",
+          "normal",
+          "detailed"
+        ],
+        "title": "ReplyMode",
         "type": "string"
       },
       "RepoDiscoveryPolicy": {

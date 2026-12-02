@@ -14,6 +14,7 @@ from typing import Literal
 from pydantic import Field
 
 from hermes_cli.profile_provision import ProfileCreateReceipt
+from hermes_cli.reply_mode import ReplyMode
 
 from .base import JsonValue, Params, Result, WireEnum
 from .common import OpenModel, ProfileParams, SessionParams, SubagentStatus
@@ -151,7 +152,9 @@ class ProfileCanonicalSession(Result):
 
 
 class ProfileRow(Result):
-    """One roster row; the session fields are present only with ``include_sessions``."""
+    """One roster row; the session fields are present only with ``include_sessions``. ``reply_mode`` is how long the
+    bot's replies are (``short``, ``normal``, ``detailed``); a bot that never set one, or whose saved value is unknown,
+    reads ``short``. ``profiles.configure`` writes it."""
 
     name: str
     path: str
@@ -161,6 +164,7 @@ class ProfileRow(Result):
     provider: str | None = None
     description: str = ""
     display_name: str = ""
+    reply_mode: ReplyMode = ReplyMode.SHORT
     skill_count: int = 0
     previous_names: list[str] = Field(default_factory=list)
     last_session: ProfileSessionPreview | None = None
@@ -353,13 +357,15 @@ method("profiles.describe", params=ProfileNameParams, result=ProfilesDescribeRes
 
 
 class ProfilesConfigureParams(ProfileParams):
-    """Sections are independent; ``ui_meta_expected_revisions`` is a per-key compare-and-swap."""
+    """Sections are independent; ``ui_meta_expected_revisions`` is a per-key compare-and-swap. ``reply_mode`` (``short``,
+    ``normal``, ``detailed``) sets the bot's reply length; its Bot Chat adopts it on the next turn."""
 
     name: str | None = None
     ui_meta: dict[str, JsonValue] | None = None
     ui_meta_expected_revisions: dict[str, int] | None = None
     soul: str | None = None
     description: str | None = None
+    reply_mode: ReplyMode | None = None
     model: str | None = None
     provider: str | None = None
     confirm_expensive_model: bool | str | None = None
@@ -382,6 +388,7 @@ class ProfilesConfigureApplied(Result):
     ui_meta_conflicts: dict[str, UiMetaConflict] | None = None
     soul: bool | None = None
     description: bool | None = None
+    reply_mode: bool | None = None
     model: bool | None = None
     fallback_providers: bool | None = None
     skills: bool | None = None

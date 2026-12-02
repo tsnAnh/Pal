@@ -6353,6 +6353,11 @@ class TelegramAdapter(TelegramContactMixin, TelegramHeldInboundMixin, TelegramRe
                 logger.debug("[%s] set_message_reaction failed (%s): %s", self.name, emoji, _redact_telegram_error_text(e))
             return False
 
+    async def react_to_message(self, event: MessageEvent, emoji: str) -> bool:
+        chat_id, message_id = event.source.chat_id, event.message_id
+        return bool(self._reactions_enabled() and chat_id and message_id
+                    and await self._set_reaction(chat_id, message_id, emoji))
+
     async def _clear_reactions(self, chat_id: str, message_id: str) -> bool:
         """Clear all bot-set reactions."""
         return await self._set_reaction(chat_id, message_id, None)
@@ -6373,7 +6378,7 @@ class TelegramAdapter(TelegramContactMixin, TelegramHeldInboundMixin, TelegramRe
             return
         chat_id = getattr(event.source, "chat_id", None)
         message_id = getattr(event, "message_id", None)
-        if not (chat_id and message_id):
+        if not (chat_id and message_id) or getattr(event, "_answered_with_reaction", False):
             return
         if outcome == ProcessingOutcome.CANCELLED:
             await self._clear_reactions(chat_id, message_id)

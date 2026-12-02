@@ -277,6 +277,7 @@ def _(rid, params: dict) -> dict:
     from hermes_cli.isolated_scope import scope_to_launch_profile
     from hermes_cli.primary_profile import primary_profile_name
     from hermes_cli.profiles import list_profiles
+    from hermes_cli.reply_mode import read_reply_mode
     primary = primary_profile_name()
     include_sessions = is_truthy_value(params.get("include_sessions", True))
     include_routines = is_truthy_value(params.get("include_routines", False))
@@ -285,8 +286,8 @@ def _(rid, params: dict) -> dict:
     for p in scope_to_launch_profile(list_profiles(lazy_skill_count=True), lambda info: info.name):
         row = {"name": p.name, "path": str(p.path), "is_default": bool(p.is_default), "is_primary": p.name == primary, "model": p.model,
                "provider": p.provider, "description": p.description or "",
-               "display_name": p.display_name or "", "skill_count": p.skill_count or 0,
-               "previous_names": list(p.previous_names or [])}
+               "display_name": p.display_name or "", "reply_mode": read_reply_mode(p.path).value,
+               "skill_count": p.skill_count or 0, "previous_names": list(p.previous_names or [])}
         if include_sessions:
             _profile_session_fields(row, p.path)
         _profile_ui_meta_fields(row, Path(str(p.path)))
@@ -465,7 +466,7 @@ def _write_soul_locked(profile_dir, soul: str) -> None:
 @_profile_handler("profiles.configure", 5064)
 def _(rid, params: dict) -> dict:
     """Editor Save: ``name`` plus any of ``ui_meta`` (+ ``ui_meta_expected_revisions``), ``soul``,
-    ``description``, ``model`` + ``provider`` (+ ``confirm_expensive_model``), ``disabled_skills``,
+    ``description``, ``reply_mode`` (``short`` / ``normal`` / ``detailed``), ``model`` + ``provider`` (+ ``confirm_expensive_model``), ``disabled_skills``,
     ``enabled_mcp_servers`` (a legacy ``enabled_toolsets`` is accepted and ignored); sections are independent, ``applied`` reports each."""
     _name, profile_dir, err = _resolve_profile(rid, params)
     if err is not None:
@@ -479,6 +480,10 @@ def _(rid, params: dict) -> dict:
         write_meta = _lazy("hermes_cli.profiles", "write_profile_meta")
         applied["description"] = _best_effort(lambda: write_meta(
             profile_dir, description=params["description"].strip(), description_auto=False))
+    if isinstance(params.get("reply_mode"), str):
+        reply_mode = _lazy("hermes_cli.reply_mode", "ReplyMode")
+        write_reply_mode = _lazy("hermes_cli.reply_mode", "write_reply_mode")
+        applied["reply_mode"] = _best_effort(lambda: write_reply_mode(profile_dir, reply_mode(params["reply_mode"])))
     if applied.get("ui_meta"):
         _lazy("gateway.chat_identity_sync", "schedule_identity_sync")(_name, profile_dir)
     confirm_message = _configure_model(profile_dir, params, applied)

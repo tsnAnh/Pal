@@ -77,13 +77,38 @@ def _canonical_silence_candidates(text: Any) -> tuple[str, ...]:
     return tuple(_canonical_silence_candidate(f) for f in forms)
 
 
+_REACTION_CATEGORIES = frozenset({"So", "Sk", "Cf", "Mn", "Me"})
+_REACTION_LENGTH_CAP = 16
+
+
+def _is_reaction_emoji(token: str) -> bool:
+    return (0 < len(token) <= _REACTION_LENGTH_CAP
+            and all(unicodedata.category(ch) in _REACTION_CATEGORIES for ch in token))
+
+
+def _split_silence_reaction(response: Any) -> tuple[Any, Optional[str]]:
+    stripped = response.strip() if isinstance(response, str) else ""
+    parts = stripped.rsplit(None, 1)
+    if len(parts) == 2 and _is_reaction_emoji(parts[1]) and _is_bare_silence_marker(parts[0]):
+        return parts[0], parts[1]
+    return response, None
+
+
+def _is_bare_silence_marker(response: Any) -> bool:
+    return any(c in LIVE_GATEWAY_SILENT_MARKERS for c in _canonical_silence_candidates(response))
+
+
+def silence_reaction(response: Any) -> Optional[str]:
+    return _split_silence_reaction(response)[1]
+
+
 def is_intentional_silence_response(response: Any) -> bool:
-    """True only when ``response`` is exactly a silence marker.
+    """True only when ``response`` is exactly a silence marker, optionally followed by one reaction emoji.
 
     Prose that merely mentions ``NO_REPLY`` must be delivered normally. A blank
     response is not silence either — that is the empty-response failure path.
     """
-    return any(c in LIVE_GATEWAY_SILENT_MARKERS for c in _canonical_silence_candidates(response))
+    return _is_bare_silence_marker(_split_silence_reaction(response)[0])
 
 
 def _split_trailing_line(text: str) -> tuple[str, str]:
@@ -275,5 +300,5 @@ def is_partial_silence_marker(text: Any) -> bool:
     """
     return any(
         c and any(marker.startswith(c) for marker in LIVE_GATEWAY_SILENT_MARKERS)
-        for c in _canonical_silence_candidates(text)
+        for c in _canonical_silence_candidates(_split_silence_reaction(text)[0])
     )
