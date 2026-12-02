@@ -1,8 +1,3 @@
 {
-  "macos": {
-    "MacChatOpenJumpTests/readingKeepsStillForWorkingRow()": "passes 8 of 8 locally after the stale ScrollPosition view id is released at scroll end, but on the runner it still moves rows 6 to 9 pt (clip +6 to +9, document +6 to +9) in the working-row phases: the same pin back to the bottom by HostingScrollView.updateContext happens there for another trigger",
-    "MacChatOpenJumpTests/readingKeepsStillForCatchUpLine()": "fails 3 of 3 locally in the catch-up-line-goes phase (+28 pt): after the tail window extends while reading, SwiftUI's HostingScrollView.updateContext itself sets the clip origin to the bottom (call stack captured), so the list is pinned again and the footer line moves the newest rows; the stay-still contract is unchanged",
-    "MacChatOpenJumpTests/readingKeepsStillForPagesAndTail()": "fails 3 of 3 locally in the tail-rows phase (-393 pt, document -611): same pin back to the bottom after the tail window extends while reading as the catch-up pair; it passed once in a larger run, so it is order dependent",
-    "MacChatScrollStressTests/composerGrowsWhileReading()": "fails 3 of 3 locally: the composer growing shrinks the scroll container, the bottom-anchored list moves rows 19 pt up (clip +19, document 0) and 60 pt back down when it shrinks; separate from the pin-back cause"
-  }
+  "macos": {}
 }

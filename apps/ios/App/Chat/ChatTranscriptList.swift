@@ -30,7 +30,7 @@ struct ChatTranscriptList: View {
             ChatTranscriptRows(model: model, scroll: scroll, router: router, desk: desk.desk, connectionIsSlow: connectionIsSlow)
         }
         .scrollPosition($scroll.position)
-        .defaultScrollAnchor(.bottom)
+        .modifier(ChatSystemAnchors(scroll: scroll))
         .safeAreaPadding(.bottom, ChatMetrics.composerClearance)
         .task(id: model.bot.name) { await desk.run() }
         .overlay { ChatOpeningOverlay(model: model, hidesIntro: !desk.desk.cards.isEmpty) }
@@ -72,6 +72,20 @@ struct ChatTranscriptList: View {
 
     private var showsJumpButton: Bool {
         ChatJumpButtonPolicy.shows(scrollWants: scroll.showsJumpButton, finding: model.isFinding, newestIsQuestion: model.newestRowIsQuestion)
+    }
+}
+
+private struct ChatSystemAnchors: ViewModifier {
+    let scroll: ChatScrollController
+
+    func body(content: Content) -> some View {
+        #if os(macOS)
+        content
+            .defaultScrollAnchor(.bottom, for: .alignment)
+            .defaultScrollAnchor(scroll.sizeAnchor, for: .sizeChanges)
+        #else
+        content.defaultScrollAnchor(.bottom)
+        #endif
     }
 }
 

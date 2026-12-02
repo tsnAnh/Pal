@@ -77,6 +77,7 @@ public struct ChatScrollMachine: Sendable, Equatable {
         case userScrollBegan
         case userScrollEnded
         case rowsChanged([String])
+        case tailMoved([String])
         case visibleRowsChanged([String])
         case jumpToNewest(animated: Bool)
         case send(animated: Bool)
@@ -90,6 +91,7 @@ public struct ChatScrollMachine: Sendable, Equatable {
             case .userScrollBegan: "userScrollBegan"
             case .userScrollEnded: "userScrollEnded"
             case .rowsChanged: "rowsChanged"
+            case .tailMoved: "tailMoved"
             case .visibleRowsChanged: "visibleRowsChanged"
             case .jumpToNewest: "jumpToNewest"
             case .send: "send"
@@ -144,6 +146,13 @@ public struct ChatScrollMachine: Sendable, Equatable {
 
     public var distanceFromBottom: Double? { last?.distanceFromBottom }
 
+    public var followsBottom: Bool {
+        switch state {
+        case .pinnedToBottom, .programmatic(.bottom): true
+        case .readingHistory, .programmatic(.row): false
+        }
+    }
+
     public var showsJumpButton: Bool {
         switch state {
         case .readingHistory: (distanceFromBottom ?? .infinity) > Self.hideDistance
@@ -158,6 +167,7 @@ public struct ChatScrollMachine: Sendable, Equatable {
         case .userScrollBegan: userScrollBegan(); return .none
         case .userScrollEnded: userScrollEnded(); return .none
         case .rowsChanged(let ids): return rowsChanged(ids)
+        case .tailMoved(let ids): knownIDs = ids; return .none
         case .visibleRowsChanged(let ids): visibleRowsChanged(ids); return .none
         case .jumpToNewest(let animated), .send(let animated): return jump(animated: animated)
         case .revealRow(let id): return revealRow(id)
