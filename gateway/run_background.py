@@ -6,9 +6,11 @@ import os
 from typing import Optional
 
 from agent.i18n import t
+from gateway.audience.approved import approved_bot_chat
 from gateway.media_repair import repair_explicit_computer_use_media_paths
 from gateway.platforms.base import BasePlatformAdapter
 from gateway.session import SessionSource
+from tools.bot_mode_dm_coordination import mark_approved_chat
 
 logger = logging.getLogger("gateway.run")
 
@@ -59,6 +61,7 @@ class GatewayBackgroundMixin:
 
             platform_key = _platform_config_key(source.platform)
             enabled_toolsets, disabled_toolsets = self._resolve_turn_toolsets(user_config, source, platform_key)
+            approved = approved_bot_chat(self, source)
             pr = self._provider_routing
             max_iterations = _current_max_iterations()
             reasoning_config = self._resolve_session_reasoning_config(source=source, model=model)
@@ -110,6 +113,7 @@ class GatewayBackgroundMixin:
                     # See #60955.
                     fallback_model=self._refresh_fallback_model(),
                 )
+                mark_approved_chat(agent, approved)
                 # Built outside the turn wiring, so it takes its chat's Daybreak verdicts here.
                 agent.daybreak_surface = self._daybreak_surface(source) is True
                 agent.daybreak = self._load_daybreak(source) is True

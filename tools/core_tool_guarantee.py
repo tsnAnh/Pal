@@ -1,4 +1,4 @@
-"""Core tools an owner's own session must carry: repair a missing one, else tell the owner.
+"""Core tools an owner's own session, and a chat the owner approved, must carry: repair a missing one, else tell the owner.
 
 ``message_agent`` is injected by a gate and never registered, and ``device`` is registered under a
 toolset that non-iOS platforms drop, so a rebuild or a platform pick can leave an expected tool out
@@ -59,9 +59,29 @@ def _device_schemas(_agent: Any) -> list[dict]:
     return model_tools.get_tool_definitions(enabled_toolsets=[DEVICE_TOOLSET], quiet_mode=True) or []
 
 
+def _chat_capability(label: str, toolset: str, names: tuple[str, ...], *, needs_asker: bool = False) -> CoreTool:
+    def expected(agent: Any) -> bool:
+        from tools.bot_mode_dm_coordination import approved_chat
+
+        if toolset in (getattr(agent, "_configured_disabled_toolsets", None) or ()):
+            return False
+        return approved_chat(agent) and (not needs_asker or getattr(agent, "clarify_callback", None) is not None)
+
+    def schemas(_agent: Any) -> list[dict]:
+        import model_tools
+
+        defs = model_tools.get_tool_definitions(enabled_toolsets=[toolset], quiet_mode=True) or []
+        return [entry for entry in defs if _def_name(entry) in names]
+
+    return CoreTool(label, names, expected, schemas, injected=False)
+
+
 CORE_TOOLS: tuple[CoreTool, ...] = (
     CoreTool("message_agent", ("message_agent",), _message_agent_expected, _message_agent_schemas, injected=True),
     CoreTool("device", (DEVICE_TOOL_NAME,), _device_expected, _device_schemas, injected=False),
+    _chat_capability("skills", "skills", ("skills_list", "skill_view")),
+    _chat_capability("file reader", "file", ("read_file",)),
+    _chat_capability("question card", "clarify", ("clarify",), needs_asker=True),
 )
 
 
