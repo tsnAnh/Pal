@@ -167,7 +167,7 @@ enum SelectableAttributedBuilder {
             .foregroundColor: inks.ink,
             .paragraphStyle: style,
         ]
-        if isCode { attributes[.backgroundColor] = inks.codeBackground }
+        if isCode { attributes[InlineCodeLayoutManager.fillKey] = inks.codeBackground }
         if intent.contains(.strikethrough) { attributes[.strikethroughStyle] = NSUnderlineStyle.single.rawValue }
         if let link = run.link {
             attributes[.link] = link
@@ -215,7 +215,7 @@ private struct SelectableTextRepresentable: NSViewRepresentable {
     func makeCoordinator() -> SelectableTextCoordinator { SelectableTextCoordinator() }
 
     func makeNSView(context: Context) -> PassiveTextView {
-        let view = PassiveTextView(usingTextLayoutManager: false)
+        let view = PassiveTextView.withInlineCodeBackgrounds()
         view.isEditable = false
         view.isSelectable = true
         view.isRichText = true
