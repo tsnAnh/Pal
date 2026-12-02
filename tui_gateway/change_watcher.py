@@ -98,7 +98,11 @@ def _files_sig(paths) -> tuple:
 def _skin_sig() -> tuple[str, float | None]:
     """(active skin name, its user-file mtime). Built-ins have no file, so only
     their name moves; a user skin's mtime lets an in-place color edit repaint too."""
-    name = str((_load_cfg().get("display") or {}).get("skin") or "default")
+    from hermes_cli.config_effective import load_user_config_effective
+    cfg: dict = {}
+    with contextlib.suppress(Exception):
+        cfg = load_user_config_effective(_active_config_path(), shared=True)
+    name = str((cfg.get("display") or {}).get("skin") or "default")
     try:
         return name, (_watcher_home() / "skins" / f"{name}.yaml").stat().st_mtime
     except OSError:
@@ -585,6 +589,9 @@ _CHANGE_WATCHES: dict[str, tuple[float, Any, Any] | tuple[float, Any, Any, Any]]
 # trailing edge included (a floored change keeps its old signature, re-fires later).
 _CHANGE_BROADCAST_FLOOR_S = {"sessions.changed": 2.0, "platforms.changed": 5.0, "groups.changed": 1.0}
 
+# Hashing every session row is wasted work while the floor holds the broadcast anyway.
+_READ_WHEN_WINDOW_OPENS = frozenset({"sessions.changed"})
+
 _change_sigs: dict[str, Any] = {}
 _change_checked_at: dict[str, float] = {}
 _change_broadcast_at: dict[str, float] = {}
@@ -605,6 +612,11 @@ def _broadcast_watched_changes(now: float | None = None, events: tuple[str, ...]
         if now - checked_at < spacing:
             retry[event] = checked_at + spacing
             continue
+        floor = _CHANGE_BROADCAST_FLOOR_S.get(event, 0.0)
+        held = bool(floor) and now - _change_broadcast_at.get(event, -floor) < floor
+        if held and event in _READ_WHEN_WINDOW_OPENS:
+            retry[event] = _change_broadcast_at[event] + floor
+            continue
         _change_checked_at[event] = now
         try:
             sig = sig_fn()
@@ -613,10 +625,9 @@ def _broadcast_watched_changes(now: float | None = None, events: tuple[str, ...]
         if event not in _change_sigs:
             _change_sigs[event] = sig
             continue
-        floor = _CHANGE_BROADCAST_FLOOR_S.get(event, 0.0)
         if sig == _change_sigs[event]:
             continue
-        if floor and now - _change_broadcast_at.get(event, -floor) < floor:
+        if held:
             retry[event] = _change_broadcast_at[event] + floor
             continue  # floored: old signature stays so it re-fires when the window opens
         before, _change_sigs[event] = _change_sigs[event], sig

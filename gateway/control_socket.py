@@ -201,6 +201,19 @@ def build_status_payload() -> dict[str, Any]:
             "answered_at": time.time(), "answering_pid": os.getpid()}
 
 
+_serving: dict[Path, GatewayControlServer] = {}
+
+
+def own_identity(home: Path) -> Optional[dict[str, Any]]:
+    """The ``identify`` answer of the control server THIS process runs for ``home``, None while it runs none.
+    Dialing the socket instead from the event loop that serves it can only end in the client timeout."""
+    server = _serving.get(Path(home).resolve())
+    if server is None:
+        return None
+    response = json.loads(server.handle_request_line(b'{"verb": "identify"}'))
+    return response["result"] if response.get("ok") is True else None
+
+
 class GatewayControlServer:
     """Gateway-owned control socket server (identify/status, v1): ``start()`` after the PID-file claim,
     ``stop()`` on shutdown. ``start()`` reports a bind failure as False and the gateway bootstrap
@@ -231,7 +244,10 @@ class GatewayControlServer:
     async def start(self) -> bool:
         """Bind and start serving. Returns True on success, False otherwise."""
         try:
-            return await (self._start_windows() if _IS_WINDOWS else self._start_posix())
+            started = await (self._start_windows() if _IS_WINDOWS else self._start_posix())
+            if started:
+                _serving[self._home] = self
+            return started
         except Exception as exc:
             await self.stop()
             logger.warning("Gateway control socket failed to start: %s", exc)
@@ -301,6 +317,8 @@ class GatewayControlServer:
         return True
     async def stop(self) -> None:
         """Stop serving and remove the socket/pointer files."""
+        if _serving.get(self._home) is self:
+            del _serving[self._home]
         if self.ticket_store is not None:
             self.ticket_store.revoke()
         if self._server is not None:

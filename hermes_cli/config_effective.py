@@ -50,11 +50,13 @@ def _recover_user_raw(config_path: Path, path_key: str, exc: Exception) -> dict[
     return copy.deepcopy(raw) if raw is not None else {}
 
 
-def load_user_config_effective(config_path: Optional[Path] = None, *, fail_closed: bool = False) -> dict[str, Any]:
+def load_user_config_effective(config_path: Optional[Path] = None, *, fail_closed: bool = False,
+                               shared: bool = False) -> dict[str, Any]:
     """User ``config.yaml`` → ``${VAR}`` expansion → managed overlay → model-key canonicalization.
     NO ``DEFAULT_CONFIG`` merge: a key absent from the file (and from the managed layer) is absent
     here, so ``{}`` sentinels and presence-sensitive bridges keep working. An absent file is an
-    empty user layer (the managed layer still applies). Returns a fresh deepcopy.
+    empty user layer (the managed layer still applies). Returns a fresh deepcopy;
+    ``shared=True`` may return the cached object itself, for polled reads that never mutate it.
 
     Broken YAML: ``fail_closed=True`` raises the parse error, including a non-mapping YAML root
     (for callers that keep their own last-good state); otherwise the last successfully parsed
@@ -84,7 +86,7 @@ def load_user_config_effective(config_path: Optional[Path] = None, *, fail_close
                     if loaded is not None and not isinstance(loaded, dict):
                         raise TypeError("config.yaml root is not a mapping")
                     _EFFECTIVE_CACHE[path_key] = (*cached[:n + 2], True)
-                return copy.deepcopy(cached[n])
+                return cached[n] if shared else copy.deepcopy(cached[n])
 
         raw: dict[str, Any] = {}
         recovered = False

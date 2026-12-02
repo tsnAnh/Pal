@@ -501,18 +501,19 @@ def read_yaml_layers(home: Path) -> dict:
     (``gateway.relay.relay_explicitly_disabled``) reads through here so it cannot disagree with
     ``load_gateway_config()`` on which files count.
     """
-    from hermes_cli.config_backend import config_exists, read_config_doc
+    from hermes_cli.config_backend import config_exists, read_config_doc_readonly
 
     config_path = Path(home) / "config.yaml"
     yaml_cfg: dict = {}
     if config_exists(config_path):
-        yaml_cfg = read_config_doc(config_path) or {}
+        yaml_cfg = read_config_doc_readonly(config_path) or {}
 
     from hermes_cli.config import _expand_env_vars
 
     # ${VAR} / ${env:VAR} expansion — the same primitive the CLI loader applies, so platform
     # adapter settings (webhook secret, api_server key, teams credentials) arrive resolved
-    # instead of as literal refs. User layer first: the managed overlay is expanded by
+    # instead of as literal refs. The expansion also rebuilds every container, so the shared
+    # read-only document above is never mutated by the overlay below. User layer first: the managed overlay is expanded by
     # apply_managed_overlay itself and must not be re-resolved (config_effective._effective order).
     yaml_cfg = _expand_env_vars(yaml_cfg)
 
