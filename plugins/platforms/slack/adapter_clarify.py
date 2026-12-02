@@ -28,6 +28,8 @@ _LABEL_LIMIT = 75
 _PLACEHOLDER_LIMIT = 150
 _MODAL_TITLE_LIMIT = 24
 _INPUT_LABEL_LIMIT = 2000
+_SLACK_USER_ID = re.compile(r"[UW][A-Z0-9]{2,}")
+_CHANNEL_PREFIXES = ("C", "G")
 
 
 def t(key: str, **kwargs: Any) -> str:
@@ -130,11 +132,25 @@ class SlackClarifyMixin:
                 style="primary" if idx == 0 and strip_recommended(label) != label else "")
             for idx, label in enumerate(labels)]
 
+    def _requester_tag(self, clarify_id: str, chat_id: str, metadata: Optional[dict[str, Any]]) -> str:
+        """``<@id> `` for the member whose message started the turn, in a channel or thread only and only when
+        they may answer there; empty when nobody can be named. The id comes from the entry's recorded authority,
+        never from the question text, so a model-written mention cannot ping anyone."""
+        entry = get_pending(clarify_id)
+        authority = getattr(entry, "authority", None) or {}
+        requester = str(authority.get("requester_id") or "")
+        if (not _SLACK_USER_ID.fullmatch(requester) or authority.get("chat_type") == "dm"
+                or not str(chat_id).startswith(_CHANNEL_PREFIXES)):
+            return ""
+        admitted = self._is_interactive_user_authorized(
+            requester, channel_id=chat_id, team_id=self._metadata_team_id(metadata))
+        return f"<@{requester}> " if admitted else ""
+
     async def send_clarify(
         self, chat_id: str, question: str, choices: Optional[list], clarify_id: str,
         session_key: str, metadata: Optional[dict[str, Any]] = None) -> SendResult:
         choices = list(choices or [])
-        head = f"❓ {html.escape(question or '', quote=False)}"
+        head = f"{self._requester_tag(clarify_id, chat_id, metadata)}❓ {html.escape(question or '', quote=False)}"
         if choices:
             # Slack clips button labels with no tooltip (#78115), so long options are listed in the body.
             body, numbered = clarify_text_with_choices(
