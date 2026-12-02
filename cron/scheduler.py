@@ -4064,7 +4064,7 @@ def _acquire_tick_lock(lock_file):
         # EMFILE/ENFILE from fd exhaustion — must NOT be swallowed as "another instance holds the lock":
         # that previously made the scheduler appear healthy (tick returned 0, heartbeat recorded success)
         # while no job ever ran again (#87644).
-        lock_fd = open(lock_file, "w", encoding="utf-8")
+        lock_fd = open(lock_file, "a", encoding="utf-8")
         if fcntl:
             fcntl.flock(lock_fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
         elif msvcrt:
