@@ -22,9 +22,9 @@ Three workflows, all on GitHub-hosted runners. `python.yml` (named CI) holds one
   pushes to `main`), which needs the fixed `-derivedDataPath` the jobs pass.
 - `ios-test`: the check to require for `apps/ios` changes. It is green when no iOS path changed (nothing ran), and
   otherwise when `ios-guards` and the `ios-simulator`, `palkit` and `paldesign` suites passed. The `macos` suite is
-  advisory (`continue-on-error`): its Mac window, scroll and frame-budget tests are wall-clock sensitive on a shared VM
-  (`MacChatScrollLivelockTests/growingComposerWhileChasingTheNewestEdge` failed `settleAtNewest` in one run and passed in
-  the next, also on a pull request that does not touch the chat list), so it reports in the job summary without gating. `scripts/ci/swift_test.py report` reads each
+  advisory (`continue-on-error`) and reports in the job summary without gating: `MacChatScrollLivelockTests/growingComposerWhileChasingTheNewestEdge`
+  still ends away from the newest row in about one session in ten when the pinned chat's `LazyVStack` content height flips by a few hundred points
+  and the bottom anchor and the repair write fight over the offset (a layout fault in the app, not wall-clock timing). `scripts/ci/swift_test.py report` reads each
   `.xcresult`, prints the per-suite table in the job summary and fails on any new failure (the xcodebuild step itself never gates: a known-red test makes it exit non-zero, so the report is the verdict), a run with zero tests, or a
   failure without a named test. A failed run uploads its result files as the `test-results-<suite>` artifact for 7 days.
 - `apps/ios/.swift-test-baseline.json`: tests already red on `main`, per suite, each with its cause. They run and
