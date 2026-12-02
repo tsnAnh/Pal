@@ -294,6 +294,34 @@ struct SharedDeviceToolHostTests {
         await rig.stop()
     }
 
+    @Test func aBotAskedForAgainWhileItsEnrollmentIsBeingRefusedIsEnrolledAgain() async throws {
+        let script = DeviceGateway(states: ["contacts": "allowed"])
+        let gateway = try await FakeGateway.start { method, params, connection in script.handle(method, params, connection) }
+        let url = gateway.url
+        let attempts = Mutex(0)
+        let refuseFirst = AsyncStream<Void>.makeStream()
+        let host = DeviceToolHost(
+            connect: { try await GatewayConnection.dial(url: url, ticket: "device-test") },
+            enroll: { _, _ in
+                let attempt = attempts.withLock { $0 += 1; return $0 }
+                guard attempt == 1 else { return true }
+                for await _ in refuseFirst.stream { break }
+                return false
+            },
+            timing: DeviceToolHostTiming(backoff: [.milliseconds(50)], pingInterval: .seconds(60), callTimeout: .seconds(5), connectWait: .seconds(5))
+        )
+        let beta = makeStack(host, profile: "beta", device: FakeDevice())
+        await host.attach(beta)
+        await host.start()
+        #expect(await eventuallyHolds { attempts.withLock { $0 } == 1 })
+        await host.attach(beta)
+        refuseFirst.continuation.yield()
+        #expect(await eventuallyHolds { attempts.withLock { $0 } == 2 })
+        #expect(await eventuallyHolds { callProfiles(script, "device_connectors.list").contains("beta") })
+        await host.stop()
+        gateway.stop()
+    }
+
     @Test func aBotTheGatewayRefusesIsEnrolledAgainWhenTheHostIsAskedToServeItAgain() async throws {
         let script = DeviceGateway(states: ["contacts": "allowed"])
         script.refuse("beta", true)
