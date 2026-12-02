@@ -7,6 +7,40 @@
 export interface ProfileParams {
   profile?: string | null
 }
+export interface AsrStatus {
+  signed_in: boolean
+  max_audio_bytes: number
+  max_audio_seconds: number
+}
+export interface AsrSignInStartResult {
+  session_id: string
+  user_code: string
+  verification_uri: string
+  expires_in: number
+  interval: number
+}
+export interface AsrSignInPollParams {
+  profile?: string | null
+  session_id: string
+}
+export interface AsrSignInPollResult {
+  state: 'pending' | 'signed_in' | 'expired' | 'failed'
+  message?: string | null
+}
+export interface AsrSignOutResult {
+  signed_in: boolean
+}
+/** ``content_type`` is one of audio/wav, webm, mpeg, mp4 (m4a), ogg, flac. ``duration_ms`` is the clip length the app measured; WAV length is read from the file itself. */
+export interface AsrTranscribeParams {
+  profile?: string | null
+  audio_base64: string
+  content_type: string
+  language?: string | null
+  duration_ms?: number | null
+}
+export interface AsrTranscribeResult {
+  text: string
+}
 /** ``_serialize_usage_model`` — also embedded as ``usage`` in the billing / subscription states, where the fail-open form is a bare ``{available: false}`` (no ``ok``). */
 export interface UsageModel {
   ok?: boolean | null
@@ -8793,6 +8827,16 @@ export interface RpcMethods {
   'approval.rules.list': { params: ApprovalRulesListParams; result: ApprovalRulesListResult }
   /** Delete one saved send rule, so that send asks again. Rules are only created by answering a card. */
   'approval.rules.revoke': { params: ApprovalRulesRevokeParams; result: ApprovalRulesRevokeResult }
+  /** Check the sign-in, at most once per interval. signed_in: the login is saved for this bot and shared by its devices. */
+  'asr.signin.poll': { params: AsrSignInPollParams; result: AsrSignInPollResult }
+  /** Start the ChatGPT device-code sign-in (open verification_uri, enter user_code); a pending sign-in is returned again. Error 5330 data.code asr_failed when ChatGPT can't be reached. */
+  'asr.signin.start': { params: ProfileParams; result: AsrSignInStartResult }
+  /** Remove this bot's ChatGPT sign-in. signed_in stays true only if the bot still borrows another grant. */
+  'asr.signout': { params: ProfileParams; result: AsrSignOutResult }
+  /** Whether this bot is signed in to ChatGPT for speech-to-text, and the clip limits. */
+  'asr.status': { params: ProfileParams; result: AsrStatus }
+  /** Transcribe one audio clip (base64) with the bot's ChatGPT sign-in. Error 5330 with data {code, retryable}: asr_sign_in_required (not signed in, or the sign-in no longer works after one refresh), asr_failed (upstream error or timeout; retryable says whether to try again), asr_audio_too_large, asr_audio_too_long, asr_invalid_audio. Never falls back to another engine; audio is not stored. */
+  'asr.transcribe': { params: AsrTranscribeParams; result: AsrTranscribeResult }
   /** Sign this device out on the gateway: revoke its refresh token with the sign-in providers and drop it from the native sign-in record. */
   'auth.revoke_self': { params: AuthRevokeSelfParams; result: AuthRevokeSelfResult }
   /** Enable/disable auto top-up with its threshold and reload amount (billing:manage). */
@@ -9567,6 +9611,11 @@ export const RPC_METHODS = [
   'approval.respond',
   'approval.rules.list',
   'approval.rules.revoke',
+  'asr.signin.poll',
+  'asr.signin.start',
+  'asr.signout',
+  'asr.status',
+  'asr.transcribe',
   'auth.revoke_self',
   'billing.auto_reload',
   'billing.charge',
