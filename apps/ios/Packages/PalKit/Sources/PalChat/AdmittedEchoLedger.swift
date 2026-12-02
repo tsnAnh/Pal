@@ -61,9 +61,7 @@ public struct AdmittedEchoLedger: Sendable, Equatable {
             guard body.images.isEmpty != carriesImage else { continue }
             let typed = carriesImage ? entry.text : text
             let shown = carriesImage ? body.text : itemText
-            let combined = item.id.hasPrefix(Transcript.absorbedPrefix) && shown != typed && !typed.isEmpty && shown.contains(typed)
-            let exact = Transcript.sameBody(shown, typed) && claims[item.id] == nil
-            guard exact || combined else { continue }
+            guard Transcript.sameBody(shown, typed), claims[item.id] == nil else { continue }
             claims[item.id, default: []].insert(entry.submissionID)
             return .confirmed(item.id)
         }

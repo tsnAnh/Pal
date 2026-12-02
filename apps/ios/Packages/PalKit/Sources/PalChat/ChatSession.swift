@@ -90,6 +90,7 @@ public actor ChatSession: OutboxSubmitter {
 
     private static let botThreadsChangedEvent = "bot_threads.changed"
     private static let messageCompleteEvent = "message.complete"
+    private static let inputAbsorbedEvent = "input.absorbed"
 
     private nonisolated let updateHub = StreamHub<ChatUpdate>(capacity: 64)
     private nonisolated let failureHub = StreamHub<ChatTerminalFailure>(capacity: 4)
@@ -549,10 +550,8 @@ public actor ChatSession: OutboxSubmitter {
         switch outcome {
         case .applied:
             publishLive()
-            if event.type == Self.messageCompleteEvent {
-                refreshBotThreadLinks()
-                refreshNewest()
-            }
+            if event.type == Self.messageCompleteEvent { refreshBotThreadLinks() }
+            if event.type == Self.messageCompleteEvent || event.type == Self.inputAbsorbedEvent { refreshNewest() }
         case .resyncRequired(let reason):
             diagnostics.info("chat", "resync required (\(reason))")
             return await resync()

@@ -506,7 +506,7 @@ public struct Transcript: Sendable, Equatable {
             items.append(item)
             absorbedItemIDs.insert(item.id)
         }
-        if !Self.isBlank(remainder) {
+        if !Self.isBlank(remainder), event.admissionIDs.isEmpty || fresh.count - echoes.count <= 1 {
             let text = placed.isEmpty ? event.text : remainder.trimmingCharacters(in: .whitespacesAndNewlines)
             let id = "\(Self.absorbedPrefix)\(fresh.first ?? event.messageUID ?? String(items.count))"
             items.append(TranscriptItem(

@@ -143,12 +143,12 @@ struct VisibleOutboxTests {
         #expect(result.echoes == ["s1": "submission:s1", "s2": "row:4"])
     }
 
-    @Test func aSteeredEchoThatMergedSeveralMessagesCoversEachOfThem() {
+    @Test func oneRowNeverStandsInForTwoSeparateMessages() {
         var ledger = AdmittedEchoLedger()
-        let merged = TranscriptItem(id: "absorbed:a-s1", content: .user(text: "one\n\ntwo", delivery: .sent))
-        let result = rows(for: [admitted("s1", "one"), admitted("s2", "two", after: 1)], in: &ledger, timeline: [merged])
-        #expect(result.echoes == ["s1": "absorbed:a-s1", "s2": "absorbed:a-s1"])
-        #expect(result.unechoed.isEmpty)
+        let combined = TranscriptItem(id: "absorbed:a-s1", content: .user(text: "one\n\ntwo", delivery: .sent))
+        let result = rows(for: [admitted("s1", "one"), admitted("s2", "two", after: 1)], in: &ledger, timeline: [combined])
+        #expect(result.echoes.isEmpty)
+        #expect(result.unechoed.map(\.submissionID) == ["s1", "s2"])
     }
 
     @Test func aDuplicateReceiptNeverSubmitsTwice() async throws {
