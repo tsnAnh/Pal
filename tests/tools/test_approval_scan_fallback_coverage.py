@@ -11,10 +11,7 @@ from tests.tools import test_hardline_blocklist as blocklist
 from tools.approval import check_all_command_guards
 from tools.approval_detection import (
     _MALFORMED_EXEC_DESCRIPTION, _PARSER_LIMIT_DESCRIPTION, _hardline_fallback, detect_hardline_command)
-from tests.tools.test_approval_scan_incomplete_human_only import GREP, GREP_500
-from tests.tools.test_approval_scan_incomplete_human_only import gate as _gate_fixture
-
-gate = _gate_fixture  # the shared interactive, isolated-session fixture
+from tests.tools.approval_scan_fixtures import GREP, GREP_500
 
 GLUED_SPELLINGS = [
     pytest.param("true; rm -rf ${HOME}", id="semicolon-rm-home-brace"),
@@ -70,7 +67,7 @@ def test_the_fallback_refuses_every_corpus_command_the_full_scan_refuses():
     assert missed == []
 
 
-def test_a_fallback_refusal_says_where_it_came_from_and_how_to_recover(gate):
+def test_a_fallback_refusal_says_where_it_came_from_and_how_to_recover(scan_gate):
     # The fallback reads quoted text as code, so a benign `echo "shutdown complete"` behind padding
     # refuses; the block must say so and point at splitting, not claim the operation was seen.
     result = check_all_command_guards(GREP_500 + '\necho "shutdown complete"', "local")

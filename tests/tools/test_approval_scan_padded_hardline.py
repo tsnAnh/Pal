@@ -2,7 +2,7 @@ import pytest
 
 from tools.approval import check_all_command_guards
 from tools.approval_detection import detect_hardline_command, hardline_scan_incomplete
-from tests.tools.approval_scan_fixtures import FORK_BOMB, gate, padded
+from tests.tools.approval_scan_fixtures import FORK_BOMB, padded
 
 # The reviewer's matrix: verbs at a `;` / `(` / `{` / `sudo` / `sh -c` / compound-keyword position
 # that the budgeted scan never reached.
@@ -19,7 +19,7 @@ PADDED_HARDLINE = [
 
 
 @pytest.mark.parametrize("lines,tail", PADDED_HARDLINE)
-def test_a_hardline_verb_after_budget_tripping_padding_still_hard_refuses(lines, tail, gate):
+def test_a_hardline_verb_after_budget_tripping_padding_still_hard_refuses(lines, tail, scan_gate):
     command = padded(lines, tail)
     assert hardline_scan_incomplete(command)
     assert detect_hardline_command(command)[0] is True
