@@ -27,7 +27,8 @@ logger = logging.getLogger(__name__)
 DOMAIN = "commitments"
 SCRIPT_NAME = "commitments_wake.py"
 JOB_NAME = "Promise follow-through"
-SCHEDULE = "every 15m"
+SCHEDULE = "every 1h"
+_EARLIER_SCHEDULE_MINUTES = 15
 REPORT_WINDOW_SECONDS = 7 * 24 * 60 * 60
 _PROMISE_REV = 1
 _follow_up_gate = StoreIdleGate()
@@ -190,11 +191,15 @@ def register_job() -> tuple[Registration, str | None]:
     if refusal := host_feature_refusal("cron_scripts", "Promise follow-through"):
         return Registration.REFUSED, refusal
     from cron.job_provenance import CREATED_BY_AGENT
-    from cron.jobs import _jobs_lock, create_job, load_jobs
+    from cron.jobs import _jobs_lock, create_job, load_jobs, update_job
     try:
         write_gate_script(get_hermes_home())
         with _jobs_lock():
-            if any(job.get("script") == SCRIPT_NAME for job in load_jobs()):
+            present = [job for job in load_jobs() if job.get("script") == SCRIPT_NAME]
+            for job in present:
+                if (job.get("schedule") or {}).get("minutes") == _EARLIER_SCHEDULE_MINUTES:
+                    update_job(job["id"], {"schedule": SCHEDULE})
+            if present:
                 return Registration.PRESENT, None
             create_job(prompt=WAKE_PROMPT, schedule=SCHEDULE, name=JOB_NAME, script=SCRIPT_NAME,
                        deliver="local", created_by=CREATED_BY_AGENT)

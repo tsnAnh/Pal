@@ -2917,7 +2917,8 @@ def _compose_run_delivery(
         incident_acked, failure_incident_id = _upsert_incident_for_failure(
             job, error or "", output_file=output_file
         )
-        if incident_acked:
+        from cron.scheduler_worker_failure import restart_took_the_run
+        if incident_acked or (not agent_declared and restart_took_the_run(job, err)):
             deliver_content = ""
         elif agent_declared:
             # The agent already diagnosed the failure in prose; the summarizer's substring
@@ -3133,6 +3134,9 @@ def _deliver_crash_failure(
     incident_acked, failure_incident_id = _upsert_incident_for_failure(job, err_text)
     if incident_acked:
         return None, "suppressed_acked"
+    from cron.scheduler_worker_failure import restart_took_the_run
+    if restart_took_the_run(job, err_text):
+        return None, "suppressed"
     delivery_error = None
     try:
         delivery_error = _deliver_result(

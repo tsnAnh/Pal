@@ -277,6 +277,21 @@ def test_gateway_start_puts_one_wake_job_on_every_profile_and_a_restart_adds_non
         "Promise follow-through job for profile chief: already present"]
 
 
+def test_a_check_made_at_the_earlier_faster_pace_slows_down_and_an_owner_set_one_is_left_alone(two_profiles):
+    from cron.jobs import load_jobs, update_job
+    from gateway.run import _profile_runtime_scope
+    wake.register_for_profiles(two_profiles)
+    paces = {}
+    for (name, home), pace in zip(two_profiles, ("every 15m", "every 2h"), strict=True):
+        with _profile_runtime_scope(home, hydrate_secrets=False):
+            update_job(load_jobs()[0]["id"], {"schedule": pace})
+    wake.register_for_profiles(two_profiles)
+    for name, home in two_profiles:
+        with _profile_runtime_scope(home, hydrate_secrets=False):
+            paces[name] = [job["schedule"]["minutes"] for job in load_jobs()]
+    assert list(paces.values()) == [[60], [120]]
+
+
 def test_one_profile_failing_to_register_is_logged_and_does_not_stop_the_others(two_profiles, monkeypatch, caplog):
     real = wake.register_job
     monkeypatch.setattr(wake, "register_job", lambda: (_ for _ in ()).throw(OSError("disk")) if "chief" in str(

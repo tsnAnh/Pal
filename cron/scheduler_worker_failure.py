@@ -1,5 +1,7 @@
 """Job-level visibility for a recovered, acknowledged worker death."""
 
+from cron.scheduler_authority import DEFER_CAUSES
+
 
 def record_unknown_worker_outcome(
     job: dict, *, error=None, adapters=None, loop=None
@@ -43,6 +45,21 @@ def record_unknown_worker_outcome(
                 **({"ladder_rung": True} if is_retry_run(job) else {}),
             )
     return True
+
+
+_RESTART_CAUSES = (*DEFER_CAUSES.values(), "Gateway connection failed", "Gateway connection timed out")
+QUIET_RESTART_FAILURES = 2
+
+
+def restart_took_the_run(job: dict, error: str) -> bool:
+    """Whether a recurring job lost this run to a gateway restart or a dropped connection, not to its own
+    fault: its next slot runs anyway, so the chat hears of it only once it keeps happening. A worker that
+    died mid-run is not one of these: what it already did is unknown, so it is told at once."""
+    if (job.get("schedule") or {}).get("kind") not in {"cron", "interval"}:
+        return False
+    if int(job.get("failure_streak") or 0) >= QUIET_RESTART_FAILURES:
+        return False
+    return any(cause in str(error or "") for cause in _RESTART_CAUSES)
 
 
 def external_worker_exited_reason(returncode: int | None) -> str:
