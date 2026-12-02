@@ -113,9 +113,6 @@ If you change the home after preparing PM state, run the bootstrap for that
 home before relying on its selected dependencies. Do not assume that changing
 the environment variable moves data or copies runtime state.
 
-To build a source desktop, run `hermes desktop` from the prepared
-checkout. Opening the old packaged app still starts its packaged backend.
-
 ## Docker users
 
 `/opt/data` is a container path, not necessarily a usable host path. For a bind

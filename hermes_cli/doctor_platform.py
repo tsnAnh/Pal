@@ -301,7 +301,7 @@ _TCC_CDHASH_DETAIL = (
     "then re-grant permissions once.")
 _TCC_STABLE_DETAIL = {
     True: "(certificate-anchored DR; grants survive rebuilds)",
-    False: "(identifier-pinned DR; grants survive rebuilds — for the strongest anchor, see `hermes desktop --setup-tcc-identity`)",
+    False: "(identifier-pinned DR; grants survive rebuilds — for the strongest anchor, set desktop.macos_signing_identity)",
 }
 
 
@@ -323,7 +323,7 @@ def check_macos_tcc_grants() -> None:
         return check_warn("macOS TCC grant check", "(could not read code-signing requirement of the desktop bundle)")
     if "cdhash" in dr.lower():
         return check_warn("macOS TCC grants will reset after every update", _TCC_CDHASH_DETAIL)
-    # --setup-tcc-identity or notarized build (certificate-anchored) is the strongest anchor.
+    # a configured signing identity or notarized build (certificate-anchored) is the strongest anchor.
     check_ok("macOS TCC signing identity is stable", _TCC_STABLE_DETAIL["certificate" in dr.lower()])
     check_info("If macOS still re-prompts for permissions (toggle shows ON): the stored grant is stale — run "
                "`tccutil reset ScreenCapture com.nousresearch.hermes` (repeat per affected service), toggle it ON in "
