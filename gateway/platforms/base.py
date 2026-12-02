@@ -29,7 +29,7 @@ from gateway.platforms.session_model import _SessionModelSettingsMixin
 from utils import normalize_proxy_url, unlink_files_older_than
 from agent.file_safety import is_project_env_basename
 from agent.i18n import t
-from gateway.outbound.reply_filter import through_outbound_filter
+from gateway.outbound.reply_filter import filter_outbound_methods
 from agent.retry_utils import jittered_backoff
 from agent.proxy_bypass import first_proxy_env_value, should_bypass_proxy as _should_bypass_proxy
 
@@ -1756,8 +1756,7 @@ class BasePlatformAdapter(_SessionModelSettingsMixin, SenderAdmissionMixin, ABC)
 
     def __init_subclass__(cls, **kwargs):
         super().__init_subclass__(**kwargs)
-        if inspect.iscoroutinefunction(cls.__dict__.get("send")):
-            cls.send = through_outbound_filter(cls.send)
+        filter_outbound_methods(cls)
 
     # ``format_message`` renders ``` fences as real code blocks (tool-progress then sends a bare
     # fenced terminal command; plain-text platforms get the preview).

@@ -2,13 +2,15 @@
 
 Steer wrappers a model replays are reduced to the owner's words, and on an external chat the internal
 notices nobody asked for (busy acks, the ``/new`` tip) are dropped, so a turn reads as one short reply.
-``BasePlatformAdapter`` applies it to every adapter ``send``; the standalone sender applies it to cron,
-``hermes send`` and kanban deliveries.
+``BasePlatformAdapter`` applies it to every text-carrying egress method of every adapter (send, edits,
+draft frames, relay sends, media captions); the standalone sender applies it to cron, ``hermes send`` and
+kanban deliveries.
 """
 
 from __future__ import annotations
 
 import functools
+import inspect
 import re
 from typing import Any
 
@@ -53,25 +55,49 @@ def clean_outbound_text(text: str, platform: Any) -> str | None:
     return _without_tip(cleaned)
 
 
-def through_outbound_filter(send):
-    """``send`` with every outbound text first run through :func:`clean_outbound_text`."""
-    if getattr(send, "_outbound_filtered", False):
-        return send
+def _bound_text(signature: inspect.Signature, owner: Any, args: tuple, kwargs: dict, param: str):
+    try:
+        bound = signature.bind(owner, *args, **kwargs)
+    except TypeError:
+        return None
+    return bound if isinstance(bound.arguments.get(param), str) else None
 
-    @functools.wraps(send)
+
+def through_outbound_filter(method, param: str = "content"):
+    """*method* with its text parameter *param* first run through :func:`clean_outbound_text`.
+
+    A dropped notice makes a ``content`` call a successful no-op and blanks a ``caption``."""
+    if getattr(method, "_outbound_filtered", False):
+        return method
+    signature = inspect.signature(method)
+
+    @functools.wraps(method)
     async def filtered(self, *args, **kwargs):
-        platform = getattr(self, "platform", None)
-        if len(args) > 1 and isinstance(args[1], str):
-            content = clean_outbound_text(args[1], platform)
-            args = (args[0], content, *args[2:])
-        elif isinstance(kwargs.get("content"), str):
-            content = kwargs["content"] = clean_outbound_text(kwargs["content"], platform)
-        else:
-            return await send(self, *args, **kwargs)
-        if content is None:
+        bound = _bound_text(signature, self, args, kwargs, param)
+        if bound is None:
+            return await method(self, *args, **kwargs)
+        platform = bound.arguments.get("logical_platform") or getattr(self, "platform", None)
+        cleaned = clean_outbound_text(bound.arguments[param], platform)
+        if cleaned is None and param == "content":
             from gateway.platforms.base import SendResult
             return SendResult(success=True)
-        return await send(self, *args, **kwargs)
+        bound.arguments[param] = cleaned
+        return await method(*bound.args, **bound.kwargs)
 
     filtered._outbound_filtered = True
     return filtered
+
+
+OUTBOUND_TEXT_PARAMS = {
+    "send": "content", "edit_message": "content", "send_draft": "content", "send_for_platform": "content",
+    "send_image": "caption", "send_image_file": "caption", "send_animation": "caption",
+    "send_voice": "caption", "send_video": "caption", "send_document": "caption",
+}
+
+
+def filter_outbound_methods(cls: type) -> None:
+    """Wrap every text-carrying egress method *cls* itself defines, so no delivery door skips the filter."""
+    for name, param in OUTBOUND_TEXT_PARAMS.items():
+        method = cls.__dict__.get(name)
+        if inspect.iscoroutinefunction(method):
+            setattr(cls, name, through_outbound_filter(method, param))
