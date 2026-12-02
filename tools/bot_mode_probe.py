@@ -39,6 +39,14 @@ def strip_legacy_protocol(text: str) -> str:
 # desktop plugin's createCanonicalChat title and the `-c "Bot Chat"` resume target.
 BOT_CHAT_TITLE = "Bot Chat"
 
+def is_bot_chat_conversation(persistence, session_id) -> bool:
+    """Whether the session is a later segment of the Bot Chat: a ``/new`` keeps the title on the conversation's
+    first row and the new segment gets a title of its own."""
+    return persistence is not None and any(
+        persistence.sessions.get_title(segment) == BOT_CHAT_TITLE
+        for segment in persistence.bindings.conversation_ids(session_id) if segment != session_id)
+
+
 def is_bot_chat_agent(agent) -> bool:
     title = str(getattr(agent, "_session_title_hint", "") or "").strip()
     if not title:
@@ -50,6 +58,8 @@ def is_bot_chat_agent(agent) -> bool:
         else:
             stored = None
         title = str(stored or "").strip()
+        if title != BOT_CHAT_TITLE and session_id:
+            return is_bot_chat_conversation(getattr(agent, "persistence", None), session_id)
     return title == BOT_CHAT_TITLE
 
 

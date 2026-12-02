@@ -74,7 +74,8 @@ def test_desktop_message_agent_survives_a_tool_surface_rebuild(tmp_path):
 def test_a_forged_call_from_an_unauthorized_session_still_gets_the_structured_error(tmp_path):
     agent = types.SimpleNamespace(
         persistence=types.SimpleNamespace(scope=types.SimpleNamespace(profile_dir=_managed(tmp_path)),
-                                          sessions=types.SimpleNamespace(get_title=lambda _s: "Group: room-1")),
+                                          sessions=types.SimpleNamespace(get_title=lambda _s: "Group: room-1"),
+                                          bindings=types.SimpleNamespace(conversation_ids=lambda sid: [sid])),
         session_id="s1", _session_title_hint=None, _bot_mode_protocol=True, tools=[], valid_tool_names=set())
     assert not message_agent_authorized(agent)
     assert ensure_core_tools(agent) == []

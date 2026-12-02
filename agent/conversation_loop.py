@@ -718,7 +718,7 @@ def _bot_chat_prompt_stale(agent, stored_prompt: str | None) -> bool:
         return False
     try:
         from tools.bot_mode_probe import (
-            BOT_CHAT_TITLE,
+            is_bot_chat_agent,
             stored_bot_chat_prompt_needs_upgrade,
             stored_prompt_capability_stale,
         )
@@ -732,16 +732,7 @@ def _bot_chat_prompt_stale(agent, stored_prompt: str | None) -> bool:
             return True
         if not getattr(agent, "_bot_mode_protocol", True):
             return False
-        title = str(getattr(agent, "_session_title_hint", "") or "").strip()
-        if not title and agent._session_db and agent.session_id:
-            try:
-                from agent.agent_init_session import agent_interface
-                store = agent_interface(agent)
-                title = str((store.sessions.get_title(agent.session_id) if store is not None
-                             else agent._session_db.get_session_title(agent.session_id)) or "").strip()
-            except Exception:
-                title = ""
-        return title == BOT_CHAT_TITLE and bool(stored_bot_chat_prompt_needs_upgrade(stored_prompt, home))
+        return is_bot_chat_agent(agent) and bool(stored_bot_chat_prompt_needs_upgrade(stored_prompt, home))
     except Exception:
         return False
 

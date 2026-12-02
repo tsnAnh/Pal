@@ -142,7 +142,7 @@ def _may_send(agent: Any) -> bool:
     from tools.bot_mode_probe import BOT_CHAT_TITLE
 
     return (scheduled_run(agent) is not None or approved_chat(agent) or owner_surface(agent)
-            or _session_title(agent) == BOT_CHAT_TITLE)
+            or _session_title(agent) == BOT_CHAT_TITLE or _reset_bot_chat(agent))
 
 
 def message_agent_authorized(agent: Any) -> bool:
@@ -1197,6 +1197,14 @@ def _agent_home(agent: Any) -> str:
         if persistence is not None:
             return str(persistence.scope.profile_dir)
     return _default_home()
+
+
+def _reset_bot_chat(agent: Any) -> bool:
+    from tools.bot_mode_probe import is_bot_chat_conversation
+
+    if str(getattr(agent, "_session_title_hint", "") or "").strip() or not getattr(agent, "session_id", None):
+        return False
+    return is_bot_chat_conversation(getattr(agent, "persistence", None), agent.session_id)
 
 
 def _session_title(agent: Any) -> str:

@@ -67,6 +67,7 @@ class _FakePersistence:
     def __init__(self, home: Path, title: str):
         self.scope = SimpleNamespace(profile_dir=home)
         self.sessions = _FakeSessions(title)
+        self.bindings = SimpleNamespace(conversation_ids=lambda sid: [sid])
 
 
 class _FakeAgent:

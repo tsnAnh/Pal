@@ -224,6 +224,20 @@ def test_webhook_session_for_a_member_audience_stays_without_it(bot_home):
     assert not message_agent_authorized(agent)
 
 
+@pytest.mark.parametrize("label, audience, allowed", [
+    ("gui", Audience.OWNER, True), ("ios", Audience.OWNER, True), ("bot_room", Audience.OWNER, False),
+    ("kanban", Audience.OWNER, False), ("a2a", Audience.OWNER, False), ("gui", Audience.MEMBER, False)])
+def test_a_chat_in_the_owners_own_app_can_message_bots_whatever_its_title(bot_home, label, audience, allowed):
+    from gateway.session_policy import _ACTIVE_POLICY
+
+    token = _ACTIVE_POLICY.set(SimpleNamespace(source=label))
+    try:
+        agent, _ = _turn_agent(_cached(_runner(platform=Platform.LOCAL)), _source(Platform.LOCAL, user="owner", audience=audience))
+    finally:
+        _ACTIVE_POLICY.reset(token)
+    assert message_agent_authorized(agent) is allowed
+
+
 def test_slack_owner_chat_keeps_message_agent_through_a_rebuild(bot_home, monkeypatch):
     monkeypatch.setenv("SLACK_ALLOWED_USERS", "U_OWNER")
     agent, _ = _turn_agent(_cached(_runner()), _source())
