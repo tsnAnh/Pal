@@ -21,6 +21,7 @@ from gateway.config import Platform
 from gateway.media_repair import repair_explicit_computer_use_media_paths
 from gateway.platforms.base import BasePlatformAdapter
 from gateway.session_api_turn import api_runtime_locked
+from gateway.session_policy import active_policy
 from gateway.turn_context import TurnContext
 from hermes_cli.config import cfg_get
 from tools.bot_mode_dm_coordination import mark_approved_chat, mark_owner_surface
@@ -31,6 +32,17 @@ if TYPE_CHECKING:  # string annotations only; never imported at runtime (cycle)
 
 # Log-record parity with the origin module.
 logger = logging.getLogger("gateway.run")
+
+_OWNER_APP_SOURCES = frozenset({"gui", "ios", "tui"})
+
+
+def _owner_turn(platform: Platform) -> bool:
+    """A webhook the owner configured, or a chat in one of the owner's own apps: not a hosted room, a kanban
+    worker, a peer or a scheduled run, which also execute as local sessions."""
+    if platform is Platform.LOCAL:
+        policy = active_policy()
+        return policy is not None and policy.source in _OWNER_APP_SOURCES
+    return platform is Platform.WEBHOOK
 
 
 class GatewaySessionAgentMixin:
@@ -252,6 +264,6 @@ class GatewaySessionAgentMixin:
                     runner._enforce_agent_cache_cap()
             logger.debug("Created new agent for session %s (sig=%s)", ctx.session_key, sig)
         mark_approved_chat(agent, approved)
-        if ctx.posture is None and ctx.source.platform is Platform.WEBHOOK and ctx.source.audience is Audience.OWNER:
+        if ctx.posture is None and ctx.source.audience is Audience.OWNER and _owner_turn(ctx.source.platform):
             mark_owner_surface(agent)
         return agent, found.reused

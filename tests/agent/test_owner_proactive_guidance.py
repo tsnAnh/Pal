@@ -12,6 +12,7 @@ from agent.prompt_builder import (
     TASK_COMPLETION_GUIDANCE,
 )
 from agent.system_prompt import build_system_prompt_parts
+from hermes_cli.reply_mode import ReplyMode
 from tools import bot_mode_probe
 
 HEADING = "# Working for your owner"
@@ -167,7 +168,8 @@ def test_a_bot_mode_bot_gets_the_block_exactly_once_across_the_assembled_prompt(
     assert prompt.count(HEADING) == 1
     assert GATED_SOUL.strip() in prompt
     assert PRECEDENCE in prompt
-    assert not _sentences(bot_mode_probe._HOUSE_STYLE) & _sentences(OWNER_PROACTIVE_GUIDANCE)
+    for mode in ReplyMode:
+        assert not _sentences(bot_mode_probe._house_style(mode)) & _sentences(OWNER_PROACTIVE_GUIDANCE)
 
 
 def test_house_style_no_longer_tells_the_bot_to_leave_every_choice_to_the_owner(bot_mode_home):

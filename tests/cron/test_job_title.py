@@ -27,14 +27,14 @@ def test_a_hex_name_with_nothing_to_derive_from_never_shows_the_id():
 
 
 @pytest.mark.parametrize(('name', 'prompt', 'stored'), [
-    ('daily_report_job', ENGLISH_PROMPT, ENGLISH_TITLE),
-    ('weekly-news-digest', VIETNAMESE_PROMPT, VIETNAMESE_TITLE),
+    ('daily_report_job', ENGLISH_PROMPT, 'daily_report_job'),
+    ('weekly-news-digest', VIETNAMESE_PROMPT, 'weekly-news-digest'),
     ('3f9a2c1d4e5b6a7f', ENGLISH_PROMPT, ENGLISH_TITLE),
     (None, VIETNAMESE_PROMPT, VIETNAMESE_TITLE),
     ('Báo cáo buổi sáng', ENGLISH_PROMPT, 'Báo cáo buổi sáng'),
     ('Morning digest', VIETNAMESE_PROMPT, 'Morning digest'),
 ])
-def test_a_new_routine_is_stored_with_a_readable_name(name, prompt, stored):
+def test_a_new_routine_keeps_a_given_name_and_derives_one_from_an_id_or_nothing(name, prompt, stored):
     from cron.jobs import create_job, resolve_job_ref
     job = create_job(prompt, 'every 1h', name=name, deliver='local')
     assert job['name'] == stored
@@ -43,7 +43,7 @@ def test_a_new_routine_is_stored_with_a_readable_name(name, prompt, stored):
 
 def test_a_derived_title_is_bounded_and_keeps_whole_words():
     from cron.job_title import TITLE_LIMIT, readable_job_name
-    title = readable_job_name('', 'summarize ' + 'every important change ' * 10, creating=True)
+    title = readable_job_name('', 'summarize ' + 'every important change ' * 10)
     assert len(title) <= TITLE_LIMIT and title.startswith('Summarize every') and title.split()[-1] in {
         'every', 'important', 'change'}
 

@@ -127,6 +127,11 @@ def generic_failure_notice(job_name: str, job_id: str, cleaned_error: str) -> st
     )
 
 
+def agent_failure_notice(job_name: str, evidence: str) -> str:
+    """The run's own account of why it could not finish: the reader needs the reason, not the CLI."""
+    return f"⚠️ '{job_name}' could not finish: {evidence}"
+
+
 def script_timeout_notice(job_name: str, job_id: str) -> str:
     return (
         f"⚠️ Cron '{job_name}' failed: its script timed out. No model was invoked. "

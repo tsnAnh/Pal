@@ -103,6 +103,8 @@ STEER_MARKER_CLOSE = "[/OUT-OF-BAND USER MESSAGE]"
 _STEER_BLOCK = rf"{re.escape(STEER_MARKER_PREFIX)}[^\n]*\n(.*?)\n?{re.escape(STEER_MARKER_CLOSE)}"
 _STEER_WRAPPED_ROW = re.compile(rf"\s*(?:{_STEER_BLOCK}\s*)+", re.DOTALL)
 _STEER_BLOCK_RE = re.compile(_STEER_BLOCK, re.DOTALL)
+_STEER_OPENER_RE = re.compile(rf"{re.escape(STEER_MARKER_PREFIX)}[^\n]*\n?")
+_MIN_PARTIAL_MARKER = 5
 
 
 def unwrap_steer_text(content: str) -> str:
@@ -116,9 +118,16 @@ def unwrap_steer_text(content: str) -> str:
 
 
 def strip_steer_wrappers(text: str) -> str:
-    """*text* with every steer wrapper reduced to the owner's words, for text about to leave the process."""
+    """*text* with every steer wrapper reduced to the owner's words, for text about to leave the process.
+
+    A wrapper still arriving (an opener line without its close, or a half-typed marker at the very end) is
+    dropped too, so a streamed frame never shows marker text and a later frame only extends it."""
     unwrapped = _STEER_BLOCK_RE.sub(lambda block: block.group(1).strip(), text)
-    return strip_steer_markers(unwrapped)
+    unwrapped = strip_steer_markers(_STEER_OPENER_RE.sub("", unwrapped))
+    for length in range(len(STEER_MARKER_PREFIX), _MIN_PARTIAL_MARKER - 1, -1):
+        if unwrapped.endswith(STEER_MARKER_PREFIX[:length]):
+            return unwrapped[:-length]
+    return unwrapped
 
 
 def strip_steer_markers(text: str) -> str:

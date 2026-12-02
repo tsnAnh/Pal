@@ -239,7 +239,7 @@ class WebhookAdapter(BasePlatformAdapter):
         self._script_timeout_seconds: int = int(extra.get("script_timeout_seconds", DEFAULT_SCRIPT_TIMEOUT_SECONDS))
         self._route_processor = WebhookRouteProcessor(script_timeout_seconds=self._script_timeout_seconds)
         # Opt-in per-route debounce of rapid same-entity events (route ``coalesce`` block). #92066
-        self._coalescer = WebhookCoalescer(dispatch=self._spawn_agent_run, render=self._render_prompt)
+        self._coalescer = WebhookCoalescer(dispatch=self._dispatch_coalesced, render=self._render_prompt)
 
     @property
     def token(self):
@@ -617,20 +617,27 @@ class WebhookAdapter(BasePlatformAdapter):
         the job's own prompt, skills, model and delivery apply. Same auth/rate-limit/filter/script/idempotency
         pipeline as agent routes; 202 immediately, the run happens on a worker thread."""
         job_ref = str(route_config["cron_job"])
+        self._spawn_cron_fire(prompt, route_name=route_name, event_type=event_type, delivery_id=delivery_id,
+                              job_ref=job_ref, profile=profile)
+        return web.json_response({"status": "accepted", "route": route_name, "cron_job": job_ref, "event": event_type,
+                                  "delivery_id": delivery_id}, status=202)
+
+    def _spawn_cron_fire(self, prompt: str, *, route_name: str, event_type: str, delivery_id: str, job_ref: str,
+                         profile: Optional[str]) -> asyncio.Task:
         event_context = cron_event_context(event_type, route_name, prompt)
         logger.info("[webhook] cron-trigger event=%s route=%s job=%s delivery=%s", event_type, route_name, job_ref,
                     delivery_id)
 
         async def _fire_cron_job() -> None:
             try:
-                from tools.cronjob_tools import ALREADY_FIRING_ERROR, execute_job_for_event
+                from tools.cronjob_tools import EVENT_ALREADY_COVERED, execute_job_for_event
                 # The job store (cron/jobs.json) and the run belong to the ROUTED profile, not the gateway's
                 # default home; to_thread copies contextvars so the scope follows. A cron job is a full agent
                 # run (minutes) — keep it off the gateway event loop.
                 with self._profile_scope(profile):
                     result = await asyncio.to_thread(execute_job_for_event, job_ref, event_context)
                 if not result.get("success"):
-                    level = logging.INFO if result.get("error") == ALREADY_FIRING_ERROR else logging.WARNING
+                    level = logging.INFO if result.get("error") in EVENT_ALREADY_COVERED else logging.WARNING
                     logger.log(level, "[webhook] cron-trigger job=%s route=%s did not complete cleanly: %s", job_ref,
                                route_name, result.get("error"))
             except Exception:
@@ -639,8 +646,7 @@ class WebhookAdapter(BasePlatformAdapter):
         task = asyncio.create_task(_fire_cron_job())
         self._background_tasks.add(task)
         task.add_done_callback(self._background_tasks.discard)
-        return web.json_response({"status": "accepted", "route": route_name, "cron_job": job_ref, "event": event_type,
-                                  "delivery_id": delivery_id}, status=202)
+        return task
 
     def _resolve_route(self, request: web.Request) -> tuple[str, Optional[dict], Any, Optional[web.Response]]:
         """Route + profile lookup for a POST; ``(route_name, route_config, profile, error_response)``."""
@@ -748,8 +754,6 @@ class WebhookAdapter(BasePlatformAdapter):
         if non_durable and not self._record_delivery_id(delivery_identity, now):
             logger.info("[webhook] Skipping duplicate delivery %s on route %s", delivery_id, route_name)
             return web.json_response({"status": "duplicate", "delivery_id": delivery_id}, status=200)
-        if route_config.get("cron_job"):
-            return self._handle_cron_trigger(prompt, route_config, route_name, event_type, delivery_id, profile)
         if route_config.get("deliver_only"):
             return await self._handle_deliver_only(prompt, payload, route_config, route_name, event_type, delivery_id,
                                                    profile)
@@ -758,6 +762,8 @@ class WebhookAdapter(BasePlatformAdapter):
                 delivery_id=delivery_id, now=now, route_config=route_config, profile=profile):
             return web.json_response({"status": "coalesced", "route": route_name, "event": event_type,
                                       "delivery_id": delivery_id}, status=202)
+        if route_config.get("cron_job"):
+            return self._handle_cron_trigger(prompt, route_config, route_name, event_type, delivery_id, profile)
         return await self._dispatch_agent_run(request, route_config, route_name, profile, payload, prompt, event_type,
                                         delivery_id, now)
 
@@ -774,6 +780,17 @@ class WebhookAdapter(BasePlatformAdapter):
             return web.json_response({"status": "duplicate", "delivery_id": delivery_id}, status=200)
         return web.json_response({"status": "accepted", "route": route_name, "event": event_type,
                                   "delivery_id": delivery_id}, status=202)
+
+    def _dispatch_coalesced(self, payload: Any, prompt: str, delivery_id: str, now: float, *, route_config: dict,
+                            route_name: str, profile, event_type: str, superseded=()) -> Optional[asyncio.Task]:
+        if not route_config.get("cron_job"):
+            return self._spawn_agent_run(payload, prompt, delivery_id, now, route_config=route_config,
+                                         route_name=route_name, profile=profile, event_type=event_type,
+                                         superseded=superseded)
+        # None: ``flush`` awaits what it gets back, and a whole cron run must not hold a disconnect.
+        self._spawn_cron_fire(prompt, route_name=route_name, event_type=event_type, delivery_id=delivery_id,
+                              job_ref=str(route_config["cron_job"]), profile=profile)
+        return None
 
     def _spawn_agent_run(self, payload: Any, prompt: str, delivery_id: str, now: float, *, route_config: dict,
                          route_name: str, profile, event_type: str, superseded=()) -> asyncio.Task:

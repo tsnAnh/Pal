@@ -31,6 +31,7 @@ from gateway.session import (
 )
 from gateway.session_detached import detached_route_of
 from gateway.session_transcript import TranscriptReadError
+from gateway.silent_reaction import react_to_silent_turn
 from gateway.turn_context import TurnContext
 from gateway.warning_notifications import diagnostic_wake_muted
 from gateway.turn_lease import DEFAULT_LEASE_WAIT, TurnLeaseTimeoutError
@@ -65,6 +66,10 @@ class GatewayTurnPersistenceMixin:
             return is_intentional_silence_agent_result(agent_result, response)
         except Exception:
             return False
+
+    async def _hmwa_react_to_silent_turn(self, event, source, agent_result, silent) -> None:
+        if silent:
+            await react_to_silent_turn(self._delivery_adapter_for(source), event, source, agent_result)
 
     async def _record_room_silence_decision(
         self, session_key, agent_result, silent, *, display_kind=None, reply_expected=None,

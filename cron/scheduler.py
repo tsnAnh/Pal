@@ -2917,15 +2917,15 @@ def _compose_run_delivery(
         incident_acked, failure_incident_id = _upsert_incident_for_failure(
             job, error or "", output_file=output_file
         )
-        if incident_acked:
+        from cron.scheduler_worker_failure import restart_took_the_run
+        if incident_acked or (not agent_declared and restart_took_the_run(job, err)):
             deliver_content = ""
         elif agent_declared:
             # The agent already diagnosed the failure in prose; the summarizer's substring
             # heuristics would re-diagnose it ("timed out" -> blame the model service, "401" ->
             # "sign in again") and attach the wrong remediation. Deliver the evidence as-is.
-            from cron.scheduler_failure_copy import generic_failure_notice
-            deliver_content = (generic_failure_notice(job_title(job), job["id"], err.strip().rstrip("."))
-                               + _failure_streak_nudge(job))
+            from cron.scheduler_failure_copy import agent_failure_notice
+            deliver_content = agent_failure_notice(job_title(job), err.strip()) + _failure_streak_nudge(job)
         else:
             from cron.quota_hold import hold_notice
             deliver_content = (
@@ -3133,6 +3133,9 @@ def _deliver_crash_failure(
     incident_acked, failure_incident_id = _upsert_incident_for_failure(job, err_text)
     if incident_acked:
         return None, "suppressed_acked"
+    from cron.scheduler_worker_failure import restart_took_the_run
+    if restart_took_the_run(job, err_text):
+        return None, "suppressed"
     delivery_error = None
     try:
         delivery_error = _deliver_result(
@@ -3938,7 +3941,7 @@ class CronSchedulerRegistrationError(RuntimeError):
 
     def user_message(self) -> str:
         """Human-facing variant for chat/CLI surfaces (no exception class name)."""
-        label = self.job.get("name") or self.job["id"]
+        label = job_title(self.job) or self.job["id"]
         return (
             f"Saved cron job '{label}', but couldn't register it with the "
             "external scheduler yet. The job is kept — don't re-create it; "

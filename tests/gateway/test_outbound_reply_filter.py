@@ -25,6 +25,19 @@ class CaptureAdapter(BasePlatformAdapter):
         self.sent.append(content)
         return SendResult(success=True, message_id="m1")
 
+    async def edit_message(self, chat_id, message_id, content, *, finalize=False) -> SendResult:
+        self.sent.append(content)
+        return SendResult(success=True, message_id=message_id)
+
+    async def send_draft(self, chat_id, draft_id, content, metadata=None) -> SendResult:
+        self.sent.append(content)
+        return SendResult(success=True)
+
+    async def send_document(self, chat_id, file_path, caption=None, file_name=None, reply_to=None,
+                            metadata=None) -> SendResult:
+        self.sent.append(caption)
+        return SendResult(success=True, message_id="m1")
+
 
 @pytest.fixture(autouse=True)
 def isolated_home(monkeypatch, tmp_path):
@@ -111,3 +124,79 @@ async def test_an_adapter_that_never_set_its_platform_still_sends():
     adapter.sent = []
     await adapter.send("C1", "hello")
     assert adapter.sent == ["hello"]
+
+
+WRAPPED = f"Done.\n\n{STEER_MARKER_OPEN}\nuse the blue one\n{STEER_MARKER_CLOSE}"
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("platform", [Platform.SLACK, Platform.DISCORD])
+async def test_a_streamed_edit_carries_no_wrapper(platform):
+    adapter = CaptureAdapter(platform)
+    await adapter.edit_message("C1", "m1", WRAPPED, finalize=True)
+    assert adapter.sent == ["Done.\n\nuse the blue one"]
+
+
+@pytest.mark.asyncio
+async def test_a_busy_notice_is_not_edited_into_a_slack_bubble():
+    adapter = CaptureAdapter(Platform.SLACK)
+    notice = t("gateway.busy.ack", head=t("gateway.busy.queued_head"), detail="", tail=".")
+    await adapter.edit_message("C1", "m1", notice)
+    assert adapter.sent == []
+
+
+@pytest.mark.asyncio
+async def test_a_draft_frame_carries_no_wrapper():
+    adapter = CaptureAdapter(Platform.TELEGRAM)
+    await adapter.send_draft("C1", 7, WRAPPED)
+    assert adapter.sent == ["Done.\n\nuse the blue one"]
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("arriving, shown", [
+    ("Done.\n\n[OUT-OF-BAND USER", "Done.\n\n"),
+    ("Done.\n\n[OUT-", "Done.\n\n"),
+    (f"Done.\n\n{STEER_MARKER_OPEN}\nuse the bl", "Done.\n\nuse the bl"),
+])
+async def test_a_wrapper_still_arriving_never_shows_in_a_frame(arriving, shown):
+    adapter = CaptureAdapter(Platform.SLACK)
+    await adapter.edit_message("C1", "m1", arriving)
+    assert adapter.sent == [shown]
+
+
+@pytest.mark.asyncio
+async def test_a_media_caption_carries_no_wrapper_or_notice():
+    adapter = CaptureAdapter(Platform.DISCORD)
+    await adapter.send_document("C1", "/tmp/report.pdf", caption=WRAPPED)
+    notice = t("gateway.busy.ack", head=t("gateway.busy.steered_head"), detail="", tail=".")
+    await adapter.send_document("C1", "/tmp/report.pdf", caption=notice)
+    assert adapter.sent == ["Done.\n\nuse the blue one", None]
+
+
+class _RelayTransport:
+    def __init__(self):
+        self.actions = []
+        self._identities = [("slack", "T1"), ("discord", "G1")]
+
+    def set_inbound_handler(self, handler):
+        return None
+
+    async def send_outbound(self, action, *, platform=None):
+        self.actions.append(action)
+        return {"success": True, "message_id": "m1"}
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("logical", [Platform.SLACK, Platform.DISCORD])
+async def test_a_routine_result_through_the_relay_carries_no_wrapper_or_notice(logical):
+    from gateway.delivery import DeliveryTransport
+    from gateway.relay.adapter import RelayAdapter
+    from tests.gateway.relay.test_relay_adapter import make_desc
+
+    transport = _RelayTransport()
+    relay = RelayAdapter(PlatformConfig(), make_desc(platform=logical.value), transport=transport)
+    delivery = DeliveryTransport(relay, None, Platform.RELAY)
+    notice = t("gateway.busy.ack", head=t("gateway.busy.interrupting_head"), detail="", tail=".")
+    await delivery.send(logical, "C1", WRAPPED, None)
+    await delivery.send(logical, "C1", notice, None)
+    assert [action["content"] for action in transport.actions] == ["Done.\n\nuse the blue one"]

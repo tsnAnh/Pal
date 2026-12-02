@@ -40,6 +40,9 @@ class DiscordReactionsMixin:
             logger.debug("[%s] remove_reaction failed (%s): %s", self.name, emoji, e)
             return False
 
+    async def react_to_message(self, event: MessageEvent, emoji: str) -> bool:
+        return self._reactions_enabled() and await self._add_reaction(await self._reaction_target(event), emoji)
+
     def _reactions_enabled(self) -> bool:
         """Reactions enabled via ``extra.reactions`` (YAML, per profile) or ``DISCORD_REACTIONS``."""
         return self._extra_or_env_flag("reactions", "DISCORD_REACTIONS", "true", truthy=False)
@@ -77,6 +80,8 @@ class DiscordReactionsMixin:
         message = await self._reaction_target(event)
         if hasattr(message, "add_reaction"):
             await self._remove_reaction(message, "👀")
+            if getattr(event, "_answered_with_reaction", False):
+                return
             if outcome == ProcessingOutcome.SUCCESS:
                 await self._add_reaction(message, "✅")
             elif outcome == ProcessingOutcome.FAILURE:

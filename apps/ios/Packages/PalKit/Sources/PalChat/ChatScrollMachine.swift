@@ -52,6 +52,12 @@ public struct ChatScrollGeometry: Sendable, Equatable {
     }
 }
 
+private enum ChatBottomChase: Sendable {
+    case none
+    case moving
+    case stalled
+}
+
 public struct ChatScrollMachine: Sendable, Equatable {
     public enum Target: Sendable, Equatable {
         case bottom
@@ -124,12 +130,13 @@ public struct ChatScrollMachine: Sendable, Equatable {
     public static let showDistance = 80.0
     public static let hideDistance = 24.0
     public static let revealAttempts = 12
+    public static let glideViewports = 2.0
 
     public private(set) var state: State = .pinnedToBottom
     public private(set) var unseen = 0
 
     private var userScrolling = false
-    private var repairInFlight = false
+    private var chase = ChatBottomChase.none
     private var layoutIsMoving = false
     private var clampPending = false
     private var attempts = 0
@@ -182,6 +189,10 @@ public struct ChatScrollMachine: Sendable, Equatable {
 
     private var lastIsAtBottom: Bool { last.map(isAtBottom) ?? false }
 
+    private var isWithinGlide: Bool {
+        last.map { $0.distanceFromBottom <= $0.containerHeight * Self.glideViewports } ?? true
+    }
+
     private func isHome(_ geometry: ChatScrollGeometry) -> Bool {
         geometry.distanceFromBottom <= Self.hideDistance
     }
@@ -196,11 +207,12 @@ public struct ChatScrollMachine: Sendable, Equatable {
         last = geometry
         if unseen > 0, isAtBottom(geometry) { unseen = 0 }
         if userScrolling { return userScrollingGeometry(geometry) }
+        if state == .programmatic(.bottom), isAtBottom(geometry) { pin() }
         if let clamp = clampIfPastTheEnd(geometry) { return clamp }
         switch state {
         case .pinnedToBottom: return pinnedGeometry(geometry, sizeChanged: sizeChanged)
         case .readingHistory: readingGeometry(geometry)
-        case .programmatic(.bottom): return programmaticBottomGeometry(geometry, sizeChanged: sizeChanged)
+        case .programmatic(.bottom): return sizeChanged || chase != .none ? repair() : .none
         case .programmatic(.row): break
         }
         return .none
@@ -214,6 +226,7 @@ public struct ChatScrollMachine: Sendable, Equatable {
         let shrank = previous.map { geometry.contentHeight < $0.contentHeight - Self.atBottomTolerance } ?? false
         guard shrank || clampPending || state == .pinnedToBottom else { return nil }
         clampPending = true
+        if state == .pinnedToBottom { chase = .moving }
         return .clampToContent
     }
 
@@ -225,50 +238,44 @@ public struct ChatScrollMachine: Sendable, Equatable {
 
     private mutating func pinnedGeometry(_ geometry: ChatScrollGeometry, sizeChanged: Bool) -> Command {
         if isAtBottom(geometry) {
-            repairInFlight = false
+            chase = .none
             return .none
         }
-        if sizeChanged || layoutIsMoving { return repair() }
-        guard isAway(geometry) else { return repair() }
-        if repairInFlight {
-            repairInFlight = false
-            return .none
+        if sizeChanged || layoutIsMoving || !isAway(geometry) { return repair() }
+        if chase != .none {
+            guard geometry == previous else { return repair() }
+            if chase == .moving {
+                chase = .stalled
+                return .none
+            }
         }
+        chase = .none
         state = .readingHistory
         readingAnchor = geometry.topAnchor ?? readingAnchor
         return .none
     }
 
     private mutating func repair() -> Command {
-        repairInFlight = true
+        chase = .moving
         return .scrollToBottom(animated: false)
     }
 
+    private mutating func pin() {
+        state = .pinnedToBottom
+        unseen = 0
+        chase = .none
+    }
+
     private mutating func readingGeometry(_ geometry: ChatScrollGeometry) {
-        if isHome(geometry) {
-            state = .pinnedToBottom
-            unseen = 0
-            repairInFlight = false
-            return
-        }
+        if isHome(geometry) { return pin() }
         if let pending = pendingRestore, geometry.topAnchor?.rowID != pending.rowID { return }
         pendingRestore = nil
         readingAnchor = geometry.topAnchor ?? readingAnchor
     }
 
-    private mutating func programmaticBottomGeometry(_ geometry: ChatScrollGeometry, sizeChanged: Bool) -> Command {
-        if isAtBottom(geometry) {
-            state = .pinnedToBottom
-            unseen = 0
-            repairInFlight = false
-            return .none
-        }
-        return sizeChanged ? repair() : .none
-    }
-
     private mutating func userScrollBegan() {
         userScrolling = true
-        repairInFlight = false
+        chase = .none
         pendingRestore = nil
         if case .programmatic = state { state = .readingHistory }
     }
@@ -276,9 +283,7 @@ public struct ChatScrollMachine: Sendable, Equatable {
     private mutating func userScrollEnded() {
         userScrolling = false
         if let last, isHome(last) || (state == .pinnedToBottom && !isAway(last)) {
-            state = .pinnedToBottom
-            unseen = 0
-            repairInFlight = false
+            pin()
         } else {
             state = .readingHistory
             readingAnchor = last?.topAnchor ?? readingAnchor
@@ -315,11 +320,12 @@ public struct ChatScrollMachine: Sendable, Equatable {
 
     private mutating func jump(animated: Bool) -> Command {
         unseen = 0
-        repairInFlight = false
         pendingRestore = nil
         if state == .pinnedToBottom, lastIsAtBottom { return .none }
+        let glides = animated && isWithinGlide
+        chase = glides ? .none : .moving
         state = .programmatic(.bottom)
-        return .scrollToBottom(animated: animated)
+        return .scrollToBottom(animated: glides)
     }
 
     private mutating func revealRow(_ id: String) -> Command {

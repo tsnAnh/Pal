@@ -38,6 +38,12 @@ async def test_claim_pending_read_keeps_the_owner_loop_ticking(tmp_path, monkeyp
             time.sleep(SLOW_S)  # health: allow HX013 -- the slow storage read IS the stall under test
         return real(*args, **kwargs)
     monkeypatch.setattr(SQLiteAdmissionRepository, 'list', slow_list)
+    real_claim = SQLiteAdmissionRepository.claim
+
+    def claim(*args, **kwargs):
+        slow.clear()  # the pending list published after the claim is not the claim's read
+        return real_claim(*args, **kwargs)
+    monkeypatch.setattr(SQLiteAdmissionRepository, 'claim', claim)
     gaps = []
 
     async def tick():
@@ -52,6 +58,7 @@ async def test_claim_pending_read_keeps_the_owner_loop_ticking(tmp_path, monkeyp
     slow.set()
     try:
         claimed, first = await asyncio.wait_for(authority._claim_next(SessionRef('p', 's'), live), 30)
+        await asyncio.sleep(0.05)  # health: allow HX013 -- the ticker records a stall that ended with the claim
     finally:
         slow.clear()
         ticker.cancel()

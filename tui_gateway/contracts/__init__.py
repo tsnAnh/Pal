@@ -2,6 +2,7 @@
 module is listed here so the generator and the runtime see the same catalog."""
 
 from . import (
+    asr,
     billing_delegation_pets,
     bot_keys,
     bot_settings,

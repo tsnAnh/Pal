@@ -133,6 +133,96 @@
       }
     },
     {
+      "name": "asr.signin.poll",
+      "summary": "Check the sign-in, at most once per interval. signed_in: the login is saved for this bot and shared by its devices.",
+      "params": [
+        {
+          "name": "params",
+          "schema": {
+            "$ref": "#/components/schemas/AsrSignInPollParams"
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "$ref": "#/components/schemas/AsrSignInPollResult"
+        }
+      }
+    },
+    {
+      "name": "asr.signin.start",
+      "summary": "Start the ChatGPT device-code sign-in (open verification_uri, enter user_code); a pending sign-in is returned again. Error 5330 data.code asr_failed when ChatGPT can't be reached.",
+      "params": [
+        {
+          "name": "params",
+          "schema": {
+            "$ref": "#/components/schemas/ProfileParams"
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "$ref": "#/components/schemas/AsrSignInStartResult"
+        }
+      }
+    },
+    {
+      "name": "asr.signout",
+      "summary": "Remove this bot's ChatGPT sign-in. signed_in stays true only if the bot still borrows another grant.",
+      "params": [
+        {
+          "name": "params",
+          "schema": {
+            "$ref": "#/components/schemas/ProfileParams"
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "$ref": "#/components/schemas/AsrSignOutResult"
+        }
+      }
+    },
+    {
+      "name": "asr.status",
+      "summary": "Whether this bot is signed in to ChatGPT for speech-to-text, and the clip limits.",
+      "params": [
+        {
+          "name": "params",
+          "schema": {
+            "$ref": "#/components/schemas/ProfileParams"
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "$ref": "#/components/schemas/AsrStatus"
+        }
+      }
+    },
+    {
+      "name": "asr.transcribe",
+      "summary": "Transcribe one audio clip (base64) with the bot's ChatGPT sign-in. Error 5330 with data {code, retryable}: asr_sign_in_required (not signed in, or the sign-in no longer works after one refresh), asr_failed (upstream error or timeout; retryable says whether to try again), asr_audio_too_large, asr_audio_too_long, asr_invalid_audio. Never falls back to another engine; audio is not stored.",
+      "params": [
+        {
+          "name": "params",
+          "schema": {
+            "$ref": "#/components/schemas/AsrTranscribeParams"
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "$ref": "#/components/schemas/AsrTranscribeResult"
+        }
+      }
+    },
+    {
       "name": "auth.revoke_self",
       "summary": "Sign this device out on the gateway: revoke its refresh token with the sign-in providers and drop it from the native sign-in record.",
       "params": [
@@ -8471,6 +8561,210 @@
         "title": "ArgumentMode",
         "type": "string"
       },
+      "AsrSignInPollParams": {
+        "additionalProperties": false,
+        "properties": {
+          "profile": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Profile"
+          },
+          "session_id": {
+            "title": "Session Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "session_id"
+        ],
+        "title": "AsrSignInPollParams",
+        "type": "object"
+      },
+      "AsrSignInPollResult": {
+        "additionalProperties": false,
+        "properties": {
+          "state": {
+            "enum": [
+              "pending",
+              "signed_in",
+              "expired",
+              "failed"
+            ],
+            "title": "State",
+            "type": "string"
+          },
+          "message": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Message"
+          }
+        },
+        "required": [
+          "state"
+        ],
+        "title": "AsrSignInPollResult",
+        "type": "object"
+      },
+      "AsrSignInStartResult": {
+        "additionalProperties": false,
+        "properties": {
+          "session_id": {
+            "title": "Session Id",
+            "type": "string"
+          },
+          "user_code": {
+            "title": "User Code",
+            "type": "string"
+          },
+          "verification_uri": {
+            "title": "Verification Uri",
+            "type": "string"
+          },
+          "expires_in": {
+            "title": "Expires In",
+            "type": "integer"
+          },
+          "interval": {
+            "title": "Interval",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "session_id",
+          "user_code",
+          "verification_uri",
+          "expires_in",
+          "interval"
+        ],
+        "title": "AsrSignInStartResult",
+        "type": "object"
+      },
+      "AsrSignOutResult": {
+        "additionalProperties": false,
+        "properties": {
+          "signed_in": {
+            "title": "Signed In",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "signed_in"
+        ],
+        "title": "AsrSignOutResult",
+        "type": "object"
+      },
+      "AsrStatus": {
+        "additionalProperties": false,
+        "properties": {
+          "signed_in": {
+            "title": "Signed In",
+            "type": "boolean"
+          },
+          "max_audio_bytes": {
+            "title": "Max Audio Bytes",
+            "type": "integer"
+          },
+          "max_audio_seconds": {
+            "title": "Max Audio Seconds",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "signed_in",
+          "max_audio_bytes",
+          "max_audio_seconds"
+        ],
+        "title": "AsrStatus",
+        "type": "object"
+      },
+      "AsrTranscribeParams": {
+        "additionalProperties": false,
+        "description": "``content_type`` is one of audio/wav, webm, mpeg, mp4 (m4a), ogg, flac. ``duration_ms`` is the clip length the\napp measured; WAV length is read from the file itself.",
+        "properties": {
+          "profile": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Profile"
+          },
+          "audio_base64": {
+            "title": "Audio Base64",
+            "type": "string"
+          },
+          "content_type": {
+            "maxLength": 100,
+            "title": "Content Type",
+            "type": "string"
+          },
+          "language": {
+            "anyOf": [
+              {
+                "maxLength": 35,
+                "pattern": "^[A-Za-z]{2,3}(-[A-Za-z0-9]{2,8})*$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Language"
+          },
+          "duration_ms": {
+            "anyOf": [
+              {
+                "minimum": 0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Duration Ms"
+          }
+        },
+        "required": [
+          "audio_base64",
+          "content_type"
+        ],
+        "title": "AsrTranscribeParams",
+        "type": "object"
+      },
+      "AsrTranscribeResult": {
+        "additionalProperties": false,
+        "properties": {
+          "text": {
+            "title": "Text",
+            "type": "string"
+          }
+        },
+        "required": [
+          "text"
+        ],
+        "title": "AsrTranscribeResult",
+        "type": "object"
+      },
       "AttachedImageResult": {
         "additionalProperties": false,
         "description": "``methods_prompt.py::_attached_image_result``: the image is queued for the next turn.",
@@ -14599,6 +14893,10 @@
             "default": "",
             "title": "Display Name",
             "type": "string"
+          },
+          "reply_mode": {
+            "$ref": "#/components/schemas/ReplyMode",
+            "default": "short"
           },
           "skill_count": {
             "default": 0,
@@ -46959,7 +47257,7 @@
       },
       "ProfileRow": {
         "additionalProperties": false,
-        "description": "One roster row; the session fields are present only with ``include_sessions``.",
+        "description": "One roster row; the session fields are present only with ``include_sessions``. ``reply_mode`` is how long the\nbot's replies are (``short``, ``normal``, ``detailed``); a bot that never set one, or whose saved value is unknown,\nreads ``short``. ``profiles.configure`` writes it.",
         "properties": {
           "name": {
             "title": "Name",
@@ -47012,6 +47310,10 @@
             "default": "",
             "title": "Display Name",
             "type": "string"
+          },
+          "reply_mode": {
+            "$ref": "#/components/schemas/ReplyMode",
+            "default": "short"
           },
           "skill_count": {
             "default": 0,
@@ -47281,6 +47583,18 @@
             "default": null,
             "title": "Description"
           },
+          "reply_mode": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Reply Mode"
+          },
           "model": {
             "anyOf": [
               {
@@ -47347,7 +47661,7 @@
       },
       "ProfilesConfigureParams": {
         "additionalProperties": false,
-        "description": "Sections are independent; ``ui_meta_expected_revisions`` is a per-key compare-and-swap.",
+        "description": "Sections are independent; ``ui_meta_expected_revisions`` is a per-key compare-and-swap. ``reply_mode`` (``short``,\n``normal``, ``detailed``) sets the bot's reply length; its Bot Chat adopts it on the next turn.",
         "properties": {
           "profile": {
             "anyOf": [
@@ -47424,6 +47738,17 @@
             ],
             "default": null,
             "title": "Description"
+          },
+          "reply_mode": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ReplyMode"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null
           },
           "model": {
             "anyOf": [
@@ -51980,6 +52305,15 @@
           "reloaded"
         ],
         "title": "ReloadMcpStatus",
+        "type": "string"
+      },
+      "ReplyMode": {
+        "enum": [
+          "short",
+          "normal",
+          "detailed"
+        ],
+        "title": "ReplyMode",
         "type": "string"
       },
       "RepoDiscoveryPolicy": {

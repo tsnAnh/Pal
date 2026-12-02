@@ -91,7 +91,7 @@ def _is_path(token: str) -> bool:
     return "/" in core or "\\" in core or bool(_FILE_EXTENSION.match(core))
 
 
-def _strip_exempt(text: str) -> str:
+def strip_exempt(text: str) -> str:
     text = _FENCE.sub(" ", text)
     text = _INLINE_CODE.sub(" ", text)
     text = _VERBATIM_QUOTE.sub(lambda m: m.group("lead") + " ", text)
@@ -122,7 +122,7 @@ def _fail(rule: str, what: str, samples: tuple[str, ...]) -> Verdict:
 
 
 def is_english(text: str) -> Verdict:
-    residue = unicodedata.normalize("NFC", _strip_exempt(str(text or "")))
+    residue = unicodedata.normalize("NFC", strip_exempt(str(text or "")))
     words = _WORD.findall(residue)
     vietnamese = [w for w in words if any(c in VIETNAMESE_LETTERS or "Ạ" <= c <= "ỹ" for c in w)]
     if len(vietnamese) >= MIN_VIETNAMESE_WORDS:
@@ -188,16 +188,22 @@ def needs_translation(text: str) -> bool:
     return not _is_handled(text) and not is_english(_mask(text)[0]).ok
 
 
+def foreign_script(text: str) -> str | None:
+    names = [unicodedata.name(c, "") for c in unicodedata.normalize("NFC", text) if _is_foreign_letter(c)]
+    if len(names) < MIN_FOREIGN_LETTERS:
+        return None
+    for script, language in SCRIPT_LANGUAGES:
+        if any(script in name for name in names):
+            return language
+    return f"{names[0].split()[0].title()} script"
+
+
 def _language(rule: str, masked: str) -> str:
     if rule == "a":
         return "Vietnamese"
     if rule != "b":
         return "another language"
-    names = [unicodedata.name(c, "") for c in unicodedata.normalize("NFC", masked) if _is_foreign_letter(c)]
-    for script, language in SCRIPT_LANGUAGES:
-        if any(script in name for name in names):
-            return language
-    return f"{names[0].split()[0].title()} script"
+    return foreign_script(masked) or "another language"
 
 
 def _ask(document: str):

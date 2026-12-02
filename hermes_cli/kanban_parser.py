@@ -445,7 +445,13 @@ _SPECS = [
         _TASK_ID,
         _arg("--note", help="Optional short note attached to the heartbeat event"),
         _arg("--run-id", type=int, help="Coordinator run id returned by claim (external boards)"),
+        _arg("--ttl", type=int, help="Claim TTL in seconds from now (external boards; default: "
+                                     "$HERMES_KANBAN_CLAIM_TTL_SECONDS, else 900)"),
     ], help="Emit a heartbeat event for a running task (worker liveness signal)"),
+    _cmd("batch", [],
+         help="Answer many kanban requests in one process: one JSON request per stdin line "
+              '({"args": [...], "stdin": null}), one JSON reply per stdout line '
+              '({"code", "stdout", "stderr"}), until EOF'),
     _cmd("assignees", [_json_flag()],
          help="List known profiles + per-profile task counts (union of ~/.hermes/profiles/ and current assignees on the board)"),
     _cmd("context", [_TASK_ID],
