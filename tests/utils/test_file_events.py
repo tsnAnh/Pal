@@ -102,3 +102,36 @@ def test_a_missing_watcher_library_leaves_the_subscription_not_live(monkeypatch,
     assert not threading.Event().wait(0.3)  # health: allow HX013 -- no event can arrive: the absence is the behaviour under test
     assert not sub.live
     watcher.close()
+
+
+def test_a_wait_ends_on_a_write_and_on_stop_without_a_timer(hub, tmp_path):
+    from utils.wakeable_event import WakeableEvent
+
+    sub = hub.subscribe()
+    sub.watch([str(tmp_path / "state.db")])
+    _settle(sub)
+    stop = WakeableEvent()
+    results = []
+
+    def waiter() -> None:
+        results.append(sub.wait(stop, 0.05, 3600.0))
+
+    thread = threading.Thread(target=waiter, daemon=True)
+    thread.start()
+    (tmp_path / "state.db").write_bytes(b"x")
+    thread.join(timeout=10.0)
+    assert results == [False]
+
+    thread = threading.Thread(target=waiter, daemon=True)
+    thread.start()
+    stop.set()
+    thread.join(timeout=10.0)
+    assert not thread.is_alive()
+    assert results == [False, True]
+
+
+def test_a_wait_keeps_the_callers_own_timer_when_the_stop_event_cannot_wake_it(hub, tmp_path):
+    sub = hub.subscribe()
+    sub.watch([str(tmp_path / "state.db")])
+    _settle(sub)
+    assert sub.wait(threading.Event(), 0.05, 3600.0) is False

@@ -58,7 +58,7 @@ def run_planned_stop_watcher(
                     loop.call_soon_threadsafe(shutdown_handler, None)
                     break
             except Exception as _e:
-                logger.debug("Planned-stop watcher tick error: %s", _e)
+                logger.debug("Planned-stop watcher tick error: %s", _e, exc_info=True)
             subscription.wait(stop_event, poll_interval, poll_interval if marker_present else PLANNED_STOP_IDLE_SECONDS)
     finally:
         subscription.close()

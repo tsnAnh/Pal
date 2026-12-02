@@ -5,6 +5,8 @@ import os
 import threading
 from collections.abc import Callable, Iterable
 
+from utils.wakeable_event import WakeableEvent
+
 logger = logging.getLogger(__name__)
 
 STEP_MS = 100
@@ -50,6 +52,18 @@ class Subscription:
         self.event.set()
         if self._on_wake is not None:
             self._on_wake()
+
+    def wait(self, stop: threading.Event, poll_s: float, idle_s: float) -> bool:
+        """Block until ``stop`` is set (returns True) or there may be something to look at (returns False).
+
+        While the hub is live and ``stop`` can wake this subscription, that is a write in a watched
+        directory, the hub's resync, or ``idle_s``; otherwise the caller keeps its own ``poll_s`` timer."""
+        if not (self.live and isinstance(stop, WakeableEvent)):
+            return stop.wait(poll_s)
+        stop.add_waker(self.wake)
+        self.event.wait(idle_s)
+        self.event.clear()
+        return stop.is_set()
 
 
 class FileEventHub:
