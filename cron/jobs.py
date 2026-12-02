@@ -36,7 +36,7 @@ from cron.constants import CLAIM_TTL_INACTIVITY_HEADROOM, FIRE_CLAIM_SKEW_SECOND
 from cron.env_settings import cron_env_setting
 from cron.jobs_invariants import _validate_job_mode_invariants, validate_schedule_knobs
 from cron.job_provenance import AGENT_EDITED_FIELDS, merged_update, normalize_created_by
-from cron.job_title import job_labels, job_title, readable_job_name
+from cron.job_title import job_labels, job_title, stored_job_name
 from cron.jobs_tristate import normalize_catch_up as _normalize_catch_up, normalize_wrap_response
 from cron.jobs_model_pin import _main_model_pin
 from cron.jobs_normalize import (
@@ -1859,8 +1859,7 @@ def create_job(
     from cron.lifecycle_guard import check_gateway_lifecycle
     check_gateway_lifecycle(prompt_text, f["script"])
 
-    name = readable_job_name(
-        str(name or ""), prompt_text, job_labels(normalized_skills, f["script"]), creating=True)
+    name = stored_job_name(str(name or ""), prompt_text, job_labels(normalized_skills, f["script"]))
     if pinned and not f["model"]:
         f["provider"], f["model"] = _main_model_pin()
     next_run_at = _next_run_or_reject_past_oneshot(

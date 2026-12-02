@@ -54,6 +54,20 @@ def journal_path(job_id, request_id):
     return get_hermes_home() / 'cron' / 'admissions' / (key + '.json')
 
 
+def has_waiting_fire(job_id):
+    """Whether a deferred fire of *job_id* (drain, lost connection) is unsettled. Each one is replayed
+    outside the fire claim, so an event burst during a restart must not leave one per event."""
+    from hermes_constants import get_hermes_home
+    for journal in (get_hermes_home() / 'cron' / 'admissions').glob('*.json'):
+        try:
+            record = json.loads(journal.read_text(encoding='utf-8-sig'))
+        except (OSError, ValueError):
+            continue
+        if record.get('deferred') and record['params']['job_id'] == job_id:
+            return True
+    return False
+
+
 def unknown_pause_reason(detail):
     detail = str(detail)
     return detail if detail.startswith(UNKNOWN_PAUSE_PREFIX) else f'{UNKNOWN_PAUSE_PREFIX}; {detail}'

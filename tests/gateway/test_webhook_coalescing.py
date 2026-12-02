@@ -11,6 +11,7 @@ import pytest
 from gateway.config import PlatformConfig
 from gateway.platforms import webhook_ingress
 from gateway.platforms.webhook import WebhookAdapter, _INSECURE_NO_AUTH
+from tests.waiting import async_wait_until
 
 
 def _make_adapter(routes=None):
@@ -71,7 +72,6 @@ def _payload(pr_number=None, action: str = "synchronize") -> bytes:
     (_coalesce_route(key="pull_request.number", window_seconds=0), "window_seconds"),
     (_coalesce_route(key="pull_request.number", max_wait_seconds=True), "max_wait_seconds"),
     ({**_coalesce_route(), "deliver_only": True, "deliver": "telegram"}, "deliver_only"),
-    ({**_coalesce_route(), "cron_job": "sweeper"}, "cron_job"),
 ])
 async def test_invalid_coalesce_config_rejected_at_connect(route, match, tmp_path, monkeypatch):
     with pytest.raises(ValueError, match=match):
@@ -145,3 +145,23 @@ async def test_disconnect_flushes_pending_groups(monkeypatch):
     assert len(admitted) == 1
     assert admitted[0].message_id == "pend"
     assert adapter._coalescer.pending == {}
+
+
+@pytest.mark.asyncio
+async def test_a_burst_on_a_cron_job_route_fires_the_job_once_with_the_latest_event(monkeypatch):
+    adapter = _make_adapter(routes={"pr": {**_coalesce_route(key="pull_request.number", window_seconds=0.05),
+                                           "cron_job": "sweeper"}})
+    fired = []
+
+    def fire(job_ref, extra_prompt=None):
+        fired.append((job_ref, extra_prompt))
+        return {"claimed": True, "success": True, "error": None}
+
+    monkeypatch.setattr("tools.cronjob_tools.execute_job_for_event", fire)
+    for i, action in enumerate(["opened", "synchronize", "closed"]):
+        resp = await adapter._handle_webhook(_mock_request(_payload(7, action), delivery_id=f"d{i}"))
+        assert json.loads(resp.text)["status"] == "coalesced"
+    assert fired == []
+    await async_wait_until(lambda: fired, timeout=5)
+    assert [ref for ref, _ in fired] == ["sweeper"]
+    assert "PR 7: closed" in fired[0][1]
