@@ -130,6 +130,23 @@ final class MacChatBenchHost {
         return maxFrames
     }
 
+    func drawFrame() async throws {
+        try await Task.sleep(for: .seconds(MacChatBench.framePeriod))
+    }
+
+    func framesToRestAtNewest(stableFrames: Int = 10, maxFrames: Int) async throws -> Int {
+        var stable = 0
+        var previous: [CGFloat] = []
+        for frame in 1...maxFrames {
+            try await drawFrame()
+            let current = scrollSignature
+            stable = isAtNewest && current == previous ? stable + 1 : 0
+            previous = current
+            if stable >= stableFrames { return frame }
+        }
+        return maxFrames
+    }
+
     func liveScroll(_ name: Notification.Name) {
         guard let scrollView = transcriptScrollView else { return }
         NotificationCenter.default.post(name: name, object: scrollView)
