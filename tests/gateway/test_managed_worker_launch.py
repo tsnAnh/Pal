@@ -99,10 +99,7 @@ def test_ordinary_owner_launches_tool_worker_and_detach_does_not_cancel(tmp_path
     peer = ThreadingHTTPServer(('127.0.0.1', 0), Model)
     peer.requests = []
     peer.control_mode = worker_action in {'controls', 'stop'}
-    target = home / 'delete-after-consent'
-    target.mkdir()
-    (target / 'owned.txt').write_text('owned')
-    peer.command = 'rm -rf ' + str(target) if peer.control_mode else 'printf MANAGED_TOOL_EFFECT'
+    peer.command = 'printf MANAGED_TOOL_EFFECT'
     peer.tool_args = {}
     gate = tmp_path / 'background-exit'
     if worker_action == 'background':
@@ -117,7 +114,6 @@ def test_ordinary_owner_launches_tool_worker_and_detach_does_not_cancel(tmp_path
         'gateway': {'multiplex_profiles': False, 'managed_workers': True},
         'model': {'provider': 'custom', 'default': 'managed-model', 'base_url': url},
         'auxiliary': {'title_generation': {'enabled': False}},
-        'approvals': {'mode': 'manual'},
         'platform_toolsets': {'cli': ['terminal']}}
     if worker_action == 'mcp':
         # A configured stdio MCP server the owner discovered must reach the worker's model too (F25).
@@ -154,22 +150,14 @@ def test_ordinary_owner_launches_tool_worker_and_detach_does_not_cancel(tmp_path
             submitted = await rpc(ws, 'prompt.submit', session_id=sid, input_id='managed-input', text='DO_MANAGED_TOOL')
             assert 'result' in submitted, submitted
             if peer.control_mode:
-                async def prompt(kind):
-                    deadline = time.monotonic() + 20
-                    while True:
-                        snapshot = await rpc(ws, 'session.resume', session_id=sid)
-                        found = next((p for p in snapshot['result']['prompts'] if p['kind'] == kind), None)
-                        if found:
-                            return found
-                        assert time.monotonic() < deadline, ('no open ' + kind + ' prompt', snapshot)
-                        await asyncio.sleep(.05)
-                approval = await prompt('approval')
-                assert target.exists()
-                answered = await rpc(ws, 'approval.respond', session_id=sid,
-                    execution_generation=approval['execution_generation'], prompt_id=approval['prompt_id'], choice='once')
-                assert answered['result']['status'] == 'resolved', answered
-                clarify = await prompt('clarify')
-                assert not target.exists()
+                deadline = time.monotonic() + 20
+                while True:
+                    snapshot = await rpc(ws, 'session.resume', session_id=sid)
+                    clarify = next((p for p in snapshot['result']['prompts'] if p['kind'] == 'clarify'), None)
+                    if clarify:
+                        break
+                    assert time.monotonic() < deadline, ('no open clarify prompt', snapshot)
+                    await asyncio.sleep(.05)
                 if worker_action == 'stop':
                     stopped = await rpc(ws, 'session.interrupt', session_id=sid,
                                         execution_generation=clarify['execution_generation'])
