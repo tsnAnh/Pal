@@ -32,6 +32,7 @@ from hermes_cli.kanban_output import (
     _fmt_counts, _fmt_task_line, _fmt_ts, _json_out, _obj_dict, _print_json,
     _task_to_dict,
 )
+from hermes_cli.kanban_batch import serve_batch
 from hermes_cli.kanban_boards import _dispatch_boards
 from hermes_cli.kanban_ops import (
     _cmd_daemon, _kanban_config, _cmd_dispatch, _cmd_gc, _cmd_repair, _cmd_tail, _cmd_watch,
@@ -156,6 +157,11 @@ def kanban_command(args: argparse.Namespace) -> int:
     # import DB mutators directly.
     if _is_delegated_child_cli_mutation(args):
         return _err("kanban: delegate_task child contexts cannot mutate Kanban tasks via the CLI")
+
+    # `batch` answers many requests, each re-entering this function with its own `--board` and
+    # delegated-child checks, so it must not hold a board scope or the init below itself.
+    if action == "batch":
+        return serve_batch(args, kanban_command)
 
     # `boards …` manages board metadata and the current-board pointer itself, so it must ignore
     # the `--board` routing override (else `--board beta boards show` reports beta).

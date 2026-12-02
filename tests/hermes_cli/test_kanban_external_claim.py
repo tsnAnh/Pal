@@ -185,3 +185,14 @@ def test_ttl_reclaim_returns_external_run_to_ready_and_crash_sweep_ignores_it(co
     assert conn.execute("SELECT outcome FROM task_runs WHERE id=?", (run_id,)).fetchone()[0] == "reclaimed"
     assert "crashed" not in event_kinds(conn, task_id)
     assert not heartbeat_external(conn, task_id, run_id, PROFILE)
+
+
+def test_heartbeat_ttl_flag_sets_the_claim_window_without_the_env_knob(conn, monkeypatch):
+    monkeypatch.delenv("HERMES_KANBAN_CLAIM_TTL_SECONDS", raising=False)
+    task_id = governed(conn, CONTRACT)
+    run_id = claim(conn, task_id)
+    before = int(time.time())
+    out = kanban_cli.run_slash(f"heartbeat {task_id} --run-id {run_id} --ttl 7200")
+    assert out.startswith("Heartbeat recorded")
+    expires = conn.execute("SELECT claim_expires FROM tasks WHERE id=?", (task_id,)).fetchone()[0]
+    assert before + 7200 <= expires <= int(time.time()) + 7200

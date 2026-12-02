@@ -55,7 +55,8 @@ def claim(args: argparse.Namespace) -> int:
 
 def heartbeat(args: argparse.Namespace) -> int:
     with kbc.connect_closing() as conn:
-        ok = heartbeat_external(conn, args.task_id, args.run_id, bound_profile(), note=getattr(args, "note", None))
+        ok = heartbeat_external(conn, args.task_id, args.run_id, bound_profile(), note=getattr(args, "note", None),
+                                ttl_seconds=getattr(args, "ttl", None))
     if not ok:
         return _err(f"cannot heartbeat {args.task_id}: run {args.run_id} is not your live coordinator run")
     print(f"Heartbeat recorded for {args.task_id}")
