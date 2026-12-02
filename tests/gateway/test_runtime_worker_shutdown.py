@@ -313,3 +313,11 @@ def test_shutdown_interrupt_reaches_counted_side_agents():
                              _interrupt_deferred_agent_workers=lambda reason: 0)
     GatewayShutdownMixin._interrupt_running_agents(runner, 'Gateway shutting down')
     assert interrupts == ['Gateway shutting down']
+
+
+def test_a_settle_that_runs_to_its_bound_leaves_the_stop_inside_its_leash():
+    leash, spent_before_settle, measured_tail = 60.0, 7.0, 15.3
+    wait = run_runtime.settle_wait_seconds(leash - spent_before_settle)
+    assert spent_before_settle + wait + measured_tail <= leash
+    assert run_runtime.settle_wait_seconds(run_runtime.STOP_TAIL_RESERVE_SECONDS - 1) == 0.0
+    assert run_runtime.settle_wait_seconds(None) == run_runtime.TURN_SETTLE_SECONDS
