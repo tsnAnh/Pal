@@ -16,7 +16,7 @@ final class ChatScrollController {
     static let tailLeadViewports = 2.0
     static let holdWindow = Duration.milliseconds(400)
 
-    var position = ScrollPosition(idType: String.self, edge: .bottom)
+    let slot = ChatPositionSlot(ScrollPosition(idType: String.self, edge: .bottom))
     private(set) var showsJumpButton = false
     private(set) var sizeAnchor = UnitPoint.bottom
     private(set) var unseen = 0
