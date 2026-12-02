@@ -245,7 +245,7 @@ def test_the_first_promise_creates_one_wake_job_and_later_promises_reuse_it(boun
         assert "id" in made and "follow_up_error" not in made
     jobs = wake_jobs()
     assert len(jobs) == 1
-    assert jobs[0]["schedule"]["kind"] == "interval" and jobs[0]["schedule"]["minutes"] == 15
+    assert jobs[0]["schedule"]["kind"] == "interval" and jobs[0]["schedule"]["minutes"] == 60
     assert jobs[0]["deliver"] == "local" and jobs[0]["no_agent"] is False
     assert (bound / "scripts" / wake.SCRIPT_NAME).is_file()
 
