@@ -8,6 +8,7 @@ provider's, as for any other server. Nothing here logs, returns or stores a toke
 
 from __future__ import annotations
 
+import asyncio
 import logging
 from dataclasses import dataclass
 from pathlib import Path
@@ -134,9 +135,9 @@ async def _write_state(storage: Any, tokens: OwnerTokens) -> None:
 
 def _wake_connection(server_name: str, home: Path) -> None:
     from tools.mcp_oauth_manager import get_manager
-    from tools.mcp_tool_loop import reconnect_mcp_server
+    from tools.mcp_tool_loop import reconnect_mcp_server_and_wait
     get_manager().evict(server_name, hermes_home=home)
-    reconnect_mcp_server(server_name)
+    reconnect_mcp_server_and_wait(server_name)
 
 
 def _target_account(slug: str, account: Optional[str]) -> tuple[Optional[str], Optional[str]]:
@@ -188,7 +189,7 @@ async def import_owner_tokens(home: Path, server_name: str, tokens: OwnerTokens,
             storage.restore(before)
             logger.warning("OAuth hand-over for MCP server '%s' was not saved (%s)", connection, type(exc).__name__)
             return SAVE_FAILED
-        _wake_connection(connection, home)
+        await asyncio.to_thread(_wake_connection, connection, home)
     finally:
         reset_hermes_home_override(scope)
     return None
