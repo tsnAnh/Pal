@@ -84,7 +84,8 @@ def test_two_absorbs_before_a_drain_become_one_user_row_that_names_both_admissio
     assert [m["role"] for m in messages] == ["assistant", "tool", "user"]
     assert json.dumps(messages[:2], sort_keys=True) == prefix, "the cached prefix must not change"
     row = messages[2]
-    assert row["display_kind"] == "steer" and row["display_metadata"] == {"admission_ids": ["adm_1", "adm_2"]}
+    assert row["display_kind"] == "steer" and row["display_metadata"] == {
+        "admission_ids": ["adm_1", "adm_2"], "part_lengths": [len("first"), len("second")]}
     assert "first\nsecond" in row["content"] and row["message_uid"]
     assert agent.absorbed == [{"admission_ids": ["adm_1", "adm_2"], "message_uid": row["message_uid"],
                                "text": "first\nsecond", "display_kind": "steer"}]

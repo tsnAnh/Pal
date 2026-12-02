@@ -144,4 +144,5 @@ def test_delivery_main_reports_every_failure_as_typed_json(tmp_path, monkeypatch
 
     assert rc == 1
     payload = json.loads(capsys.readouterr().out.strip())
-    assert payload == {"error": str(failure), "reason": reason}
+    assert payload == {"status": "failed", "delivery_id": bot_mode_dm._dm_delivery_id(str(dm)),
+                       "error": str(failure), "reason": reason}

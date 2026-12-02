@@ -260,3 +260,15 @@ def test_watcher_thread_broadcasts_a_launcher_that_dies_while_the_screen_is_up(t
         if launcher.poll() is None:
             launcher.kill()
             launcher.wait(5)
+
+
+def test_an_idle_watcher_sees_another_process_without_a_poll_timer(tmp_path, monkeypatch):
+    from tui_gateway import server
+    monkeypatch.setattr(server, "_IDLE_POLL_S", 3600.0)
+    home = tmp_path / "home"
+    home.mkdir()
+    events = _watching(server, home, monkeypatch)
+
+    _other_process(home, 'lease.acquire("cli-viewer", reason="no-timer")')
+
+    assert _wait_for(lambda: _lease_events(events, reason="no-timer")), events

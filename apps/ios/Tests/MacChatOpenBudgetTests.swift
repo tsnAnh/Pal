@@ -79,15 +79,24 @@ struct MacChatOpenBudgetTests {
     static let stallBudgetMs = 250.0
     static let positionWriteBudget = 6
 
-    @Test("opening a long chat lays out a bounded window, never stalls the main thread and barely writes the scroll position", arguments: [5_000, 15_000])
+    @Test("opening a long chat lays out a bounded window and barely writes the scroll position", arguments: [5_000, 15_000])
     func opensWithinBudget(messages: Int) throws {
         let report = try MacChatOpenHarness.open(messages: messages)
         let context = Comment(rawValue: report.line)
         #expect(report.settledFrames < MacChatBench.settleFrames, context)
         #expect(report.windowRows <= ChatRowWindow.ceiling, context)
         #expect(report.metrics.rowsLaidOut <= ChatRowWindow.size + Self.rowMargin, context)
-        #expect(report.longestStall.ms <= Self.stallBudgetMs, context)
         #expect(report.metrics.positionWrites <= Self.positionWriteBudget, context)
+    }
+}
+
+@MainActor
+@Suite("Mac chat open stall", .serialized, .enabled(if: MacChatBench.output != nil))
+struct MacChatOpenStallTests {
+    @Test("opening a long chat never stalls the main thread", arguments: [5_000, 15_000])
+    func opensWithoutAStall(messages: Int) throws {
+        let report = try MacChatOpenHarness.open(messages: messages)
+        #expect(report.longestStall.ms <= MacChatOpenBudgetTests.stallBudgetMs, Comment(rawValue: report.line))
     }
 }
 #endif

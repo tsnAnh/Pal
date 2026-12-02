@@ -27,6 +27,11 @@ def options_backend(monkeypatch):
     from hermes_cli import plugins as plugins_mod
     from hermes_cli.plugins import PluginManager
 
+    from tools import tool_search
+
+    off = tool_search.ToolSearchConfig.from_raw({"enabled": "off"})
+    monkeypatch.setattr(tool_search, "load_config", lambda: off)
+    monkeypatch.setattr(tool_search, "load_config_readonly", lambda: off)
     home = Path(os.environ["HERMES_HOME"])
     plugin_dir = home / "plugins" / "probe-options"
     plugin_dir.mkdir(parents=True)

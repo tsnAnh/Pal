@@ -24,6 +24,7 @@ from gateway.hosted_room_policy_checkpoint import HostedRoomPolicyCheckpoint
 from gateway.hosted_room_peer import (
     GatewayRoomCatalog, HostedMemberDispatch, PROTOCOL_VERSION, room_grant_hard_expiry,
     room_grant_needs_dispatch_refresh)
+from tui_gateway import change_watch_loop
 from tui_gateway import hosted_room_prepare_stall as prepare_stall
 from tui_gateway import hosted_room_router_call as router_call
 from tui_gateway.hosted_room_driver import HostedRoomBinding, HostedRoomRuntime
@@ -208,7 +209,7 @@ class HostedRoomService:
         # A service-wide override of the per-room locks (``None`` here): set, it orders every room's
         # Stop and approvals under that one lock, as before rooms had their own.
         self._approval_stop_lock: Any = None
-        self._pending_actions: dict[tuple[str, str], dict[str, Any]] = {}
+        self._pending_actions: dict[tuple[str, str], dict[str, Any]] = change_watch_loop.LiveState()
         # Guards the two maps a status read projects (pending actions, peer-route status). A leaf
         # lock: nothing is called while holding it, so Desktop's room status never waits behind a
         # room's preparation, which holds ``_policy_lock`` across its log and checkpoint work.
@@ -220,7 +221,7 @@ class HostedRoomService:
             * (router.MAX_DISCUSSION_CONTINUES + 1))
         self.rpc = self._make_rpc(server)
         self._link_load_error = None
-        self._peer_route_status: dict[tuple[str, str], str] = {}
+        self._peer_route_status: dict[tuple[str, str], str] = change_watch_loop.LiveState()
         self.peer_routes: dict[tuple[str, str], PeerMemberRoute] = {}
         self.peer_clients: dict[tuple[str, str], Any] = {}
         # Duck-typed transports of dropped routes, by grant digest, for this process's owed revokes;

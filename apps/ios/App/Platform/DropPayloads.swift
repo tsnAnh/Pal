@@ -109,9 +109,28 @@ private final class FirstDelivery: Sendable {
     }
 }
 
+struct PromiseDelivery {
+    let directory: URL
+    let results: AsyncStream<URL?>
+
+    @MainActor
+    static func begin(_ receiver: NSFilePromiseReceiver) -> PromiseDelivery? {
+        guard let directory = try? makeDropDirectory() else { return nil }
+        let first = FirstDelivery()
+        let (results, continuation) = AsyncStream.makeStream(of: URL?.self, bufferingPolicy: .bufferingNewest(1))
+        receiver.receivePromisedFiles(atDestination: directory, options: [:], operationQueue: .main) { url, error in
+            guard first.claim() else { return }
+            continuation.yield(error == nil ? url : nil)
+            continuation.finish()
+        }
+        return PromiseDelivery(directory: directory, results: results)
+    }
+}
+
 @MainActor
 struct PromisePayload: DropPayload {
     let receiver: NSFilePromiseReceiver
+    let delivery: PromiseDelivery?
 
     var typeIdentifiers: [String] {
         let types = receiver.fileTypes
@@ -129,19 +148,14 @@ struct PromisePayload: DropPayload {
     }
 
     func copiedFile(identifier: String) async -> (file: URL, directory: URL)? {
-        guard let directory = try? makeDropDirectory() else { return nil }
-        let first = FirstDelivery()
-        let received: URL? = await withCheckedContinuation { continuation in
-            receiver.receivePromisedFiles(atDestination: directory, options: [:], operationQueue: .main) { url, error in
-                guard first.claim() else { return }
-                continuation.resume(returning: error == nil ? url : nil)
-            }
-        }
+        guard let delivery else { return nil }
+        var received: URL?
+        for await url in delivery.results { received = url }
         guard let received else {
-            try? FileManager.default.removeItem(at: directory)
+            try? FileManager.default.removeItem(at: delivery.directory)
             return nil
         }
-        return (received, directory)
+        return (received, delivery.directory)
     }
 }
 #endif

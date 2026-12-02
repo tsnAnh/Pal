@@ -10,9 +10,12 @@ matching rule wins; a path no rule matches does not select the job.
 from __future__ import annotations
 
 import argparse
+import json
 import subprocess
 import sys
 from fnmatch import fnmatchcase
+
+import python_test_slices
 
 Rule = tuple[str, bool]
 
@@ -27,7 +30,7 @@ _CONNECTOR_LOGOS: tuple[Rule, ...] = (("apps/ios/Design/ConnectorLogos/*", True)
 
 JOB_RULES: dict[str, tuple[Rule, ...]] = {
     "python": (*_OUTSIDE_IOS, ("apps/ios/*.py", True), *_PROVIDER_LOGOS, *_CONNECTOR_LOGOS, *_RUN_EVERYTHING),
-    "tooling-tests": (*_OUTSIDE_IOS, *_RUN_EVERYTHING),
+    "python-tests": (("*", True),),
     "ios-guards": (("apps/ios/*", True), *_RUN_EVERYTHING),
     "swift": (("apps/ios/*", True), (".github/workflows/python.yml", True), ("scripts/ci/swift_test.py", True)),
     "faker-kit": ((".claude/skills/*", True), (".agents/skills/*", True),
@@ -88,13 +91,13 @@ CHECK_READS: dict[str, tuple[Rule, ...]] = {
     "pal-nous-boundary": (*((g, True) for g in _PY), ("apps/ios/*.swift", True)),
     "connector-names": (("hermes_cli/data/pal_connectors.yaml", True), ("scripts/ci/connector_names_allowlist.txt", True),
                         ("scripts/ci/check_connector_names.py", True)),
-    "tooling-tests": _OUTSIDE_IOS,
+    "python-tests": (("*", True),),
 }
 
-ALL_CHECKS = tuple(name for name in CHECK_READS if name != "tooling-tests")
+ALL_CHECKS = tuple(name for name in CHECK_READS if name != "python-tests")
 JOB_CHECKS: dict[str, tuple[str, ...]] = {
     "python": ALL_CHECKS,
-    "tooling-tests": ("tooling-tests",),
+    "python-tests": ("python-tests",),
     "ios-guards": ("shebangs", "no-tmp", "agents-md", "case-collisions", "profile-archives", "line-endings",
                    "blob-size", "swift-brand", "swift-nav-chrome", "swift-bot-tint", "swift-chat-drop", "swift-chat-scroll", "chat-scroll-single-writer", "swift-scroll-gesture", "swift-chat-row-alignment", "swift-mac-layout", "swift-modal-size", "swift-esc-dismiss", "swift-glass",
                    "swift-icon-tint", "swift-connect-palette", "swift-glass-input", "swift-input-writes", "swift-image-viewer", "swift-media-preview", "swift-force-binding", "swift-web-surface", "swift-connection-card", "swift-clarify-settled", "swift-bot-settings", "swift-perf", "swift-fault-details", "swift-entitlements", "swift-lint",
@@ -144,6 +147,8 @@ def main(argv: list[str] | None = None) -> int:
         return 0
     for job, run in selected_jobs(changed_paths(args.base, args.head)).items():
         print(f"{job.replace('-', '_')}={str(run).lower()}")
+    print(f"python_test_slices={json.dumps(python_test_slices.slice_numbers())}")
+    print(f"python_test_slice_count={python_test_slices.SLICE_COUNT}")
     return 0
 
 

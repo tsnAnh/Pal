@@ -107,13 +107,6 @@ STUCK_AFTER_SECONDS = 24 * 60 * 60
 STUCK_AFTER_CHECKS = 3
 STALE_STATES = frozenset({State.IN_PROGRESS, State.BLOCKED})
 
-PROMPT_RULE = (
-    "Work that outlives this turn is a promise: record it with the `commitment` tool when you accept it, update it "
-    "when it is blocked with what blocks it, who unblocks it and your prepared next step, and close it with "
-    "evidence, or with a reason if you drop it. Your owner hears only when a promise is done, blocked, overdue, "
-    "stuck or abandoned; healthy progress stays silent."
-)
-
 
 @dataclass(frozen=True, slots=True)
 class Route:

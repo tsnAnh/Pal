@@ -16,8 +16,8 @@ from tools.registry import registry
 KANBAN_CLAIM_SCHEMA = _schema(
     "kanban_claim",
     (
-        "Claim a ready card on a coordinator-owned (external) board as your own profile and get the run_id "
-        "that fences every later heartbeat, evidence and completion call. Nothing is spawned. Refused for "
+        "Claim a ready card on an external board as your own profile and get the run_id. "
+        "That run_id fences every later heartbeat, evidence and completion call. Nothing is spawned. Refused for "
         "other profiles, the default profile, ordinary boards, unassigned cards and unmet parents."
     ),
     {

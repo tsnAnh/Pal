@@ -18,6 +18,7 @@ from dataclasses import dataclass
 from typing import Any
 
 from gateway import hosted_rooms
+from tui_gateway import change_watch_loop
 from persistence.core.errors import PermanentStoreError, TransientStoreError
 from persistence.gateway.hosted_rooms import (
     AuthorityConflictError, EventCursorConflictError, HostedPlacement, LeaseHeldError, RoomNotFoundError,
@@ -78,7 +79,9 @@ class PrepareStallTracker:
 
     def clear(self, room_id: str) -> None:
         with self._lock:
-            self._rooms.pop(room_id, None)
+            known = self._rooms.pop(room_id, None) is not None
+        if known:
+            change_watch_loop.poke()
 
     def failed(self, room_id: str, exc: BaseException) -> bool:
         """Record one failure; True exactly once, when this failure stalls the room."""
@@ -89,12 +92,14 @@ class PrepareStallTracker:
                 return False
             streak.failures += 1
             streak.stalled = streak.failures >= STALL_ATTEMPTS
-            return streak.stalled
+        change_watch_loop.poke()
+        return streak.stalled
 
     def stall(self, room_id: str, exc: BaseException) -> None:
         """A failed explicit Retry: stalled again at once, without a second room event."""
         with self._lock:
             self._rooms[room_id] = _Streak(failures=STALL_ATTEMPTS, error=_describe(exc), stalled=True)
+        change_watch_loop.poke()
 
 
 

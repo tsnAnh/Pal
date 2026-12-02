@@ -56,7 +56,7 @@ def test_git_branch_segment_is_opt_in(monkeypatch, tmp_path):
     assert snapshot["git_branch"] == ""
     text = "".join(
         t for seg in cli_obj._status_bar_segments(
-            snapshot, 120, None, False, styled=False) for _, t in seg)
+            snapshot, 120, None, styled=False) for _, t in seg)
     assert "⎇" not in text
 
     cli_obj2 = _make_cli()
@@ -66,5 +66,5 @@ def test_git_branch_segment_is_opt_in(monkeypatch, tmp_path):
     assert snapshot2["git_branch"] == "main"
     text2 = "".join(
         t for seg in cli_obj2._status_bar_segments(
-            snapshot2, 120, fields, False, styled=False) for _, t in seg)
+            snapshot2, 120, fields, styled=False) for _, t in seg)
     assert "⎇ main" in text2

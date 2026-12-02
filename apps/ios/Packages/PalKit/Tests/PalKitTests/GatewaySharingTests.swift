@@ -102,15 +102,36 @@ struct GatewaySharingTests {
     @Test func aSocketThatNeverGetsReadyIsStillAbandonedAtTheCeiling() async throws {
         let fake = try await startGateway()
         fake.setReadyDelay { _ in nil }
-        let options = GatewayDialOptions(readyTimeout: .milliseconds(300), readyCeiling: .seconds(1))
-        let clock = ContinuousClock()
+        let clock = ManualClock()
+        let window = Duration.milliseconds(300)
+        let ceiling = Duration.seconds(1)
+        let options = GatewayDialOptions(readyTimeout: window, readyCeiling: ceiling, clock: clock)
         let started = clock.now
-        await #expect(throws: GatewayTransportError.timedOut) {
-            _ = try await GatewayConnection.dial(url: fake.url, ticket: "t", options: options)
+        let failure = await withTaskGroup(of: (any Error)?.self) { group in
+            group.addTask {
+                do { _ = try await GatewayConnection.dial(url: fake.url, ticket: "t", options: options) } catch { return error }
+                return nil
+            }
+            group.addTask {
+                #expect(await eventually { fake.liveConnectionCount == 1 })
+                await fake.awaitPong(from: 0)
+                var wake: UInt64 = 1
+                while !Task.isCancelled {
+                    await clock.untilSleeperNumber(wake)
+                    if Task.isCancelled { break }
+                    clock.advance(by: window)
+                    wake += 1
+                }
+                return nil
+            }
+            let dialed = await group.next() ?? nil
+            group.cancelAll()
+            return dialed
         }
-        let elapsed = clock.now - started
-        #expect(elapsed >= .milliseconds(850))
-        #expect(elapsed < .seconds(3))
+        #expect(failure as? GatewayTransportError == .timedOut)
+        let elapsed = started.duration(to: clock.now)
+        #expect(elapsed > ceiling - window)
+        #expect(elapsed <= ceiling)
         fake.stop()
     }
 

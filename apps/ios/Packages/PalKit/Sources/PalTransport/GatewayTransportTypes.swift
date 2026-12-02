@@ -61,6 +61,7 @@ public struct GatewayDialOptions: Sendable {
     public var idleGrace: Duration
     public var frameTap: FrameTap?
     public var faults: FaultStore?
+    public var clock: any Clock<Duration>
 
     public init(
         readyTimeout: Duration = .seconds(15),
@@ -68,7 +69,8 @@ public struct GatewayDialOptions: Sendable {
         requestTimeout: Duration = .seconds(30),
         idleGrace: Duration = .seconds(30),
         frameTap: FrameTap? = nil,
-        faults: FaultStore? = nil
+        faults: FaultStore? = nil,
+        clock: any Clock<Duration> = ContinuousClock()
     ) {
         self.readyTimeout = readyTimeout
         self.readyCeiling = max(readyCeiling, readyTimeout)
@@ -76,6 +78,7 @@ public struct GatewayDialOptions: Sendable {
         self.idleGrace = idleGrace
         self.frameTap = frameTap
         self.faults = faults
+        self.clock = clock
     }
 }
 

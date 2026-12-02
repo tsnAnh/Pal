@@ -3273,7 +3273,73 @@ agent:
   clarify_timeout: 0           # Seconds to wait for user clarification response (0 or less = unlimited)
 ```
 
+On messaging platforms, a reply that ends with a plain question to the user (a trailing question, an "which do you prefer" phrase, or a short option list) is turned into a clarify card so the user can tap an answer. Switch that off for every platform, or for one, with `display.clarify_guard`:
+
+```yaml
+display:
+  clarify_guard: true          # false: send the agent's plain-text question as written
+  platforms:
+    slack:
+      clarify_guard: false     # per-platform override
+```
+
 When the timeout expires, the agent unblocks with `"outcome": "timed_out"` (answers the user already locked are kept) and continues on its own. On a messaging platform, sending any other message instead of an answer cancels the question at once, and the agent carries on with that message. A clarify prompt is never cut by the generic per-tool deadline (`timeouts.tools.sequential_call`); only `agent.clarify_timeout` bounds the wait.
+
+## Proactive Alerts
+
+Alerts Hermes starts on its own (a cron result, a suggestion, a promise coming due) are off until you allow them. Alerts you asked for, such as a job created with `--deliver active`, always work. Control them from chat with [`/reach`](../reference/slash-commands.md) or from a shell with `hermes proactive`.
+
+```yaml
+proactive:
+  enabled: false             # true allows Hermes-initiated alerts
+  daily_budget: 3            # most alerts in any 24 hours
+  min_gap_minutes: 60        # minimum time between two alerts
+  messaging_window_minutes: 30  # how long after you last wrote on a messaging platform an alert may go there
+  quiet_hours:
+    start: "22:00"           # alerts wait until the window ends; null turns quiet hours off
+    end: "08:00"
+  domain_tiers:
+    cron: notify             # off | suggest | notify
+    suggestions: suggest
+  muted_domains: []          # domains silenced entirely, e.g. [cron]
+  autonomy:
+    reversible_edits: act    # act | act_and_tell | ask
+    run_tools: act
+    create_files: act
+    schedule_jobs: act_and_tell
+    spend_money: ask
+    message_people: ask
+```
+
+- `enabled` — the master switch for alerts Hermes initiates.
+- `daily_budget` and `min_gap_minutes` — caps on how often Hermes may alert you. An alert over either cap is held back.
+- `messaging_window_minutes` — an alert goes to a messaging chat only while you wrote there within this many minutes (minimum 1).
+- `quiet_hours.start` and `quiet_hours.end` — a local `HH:MM` window. An alert that lands inside it is deferred to the end of the window. Equal values, or `quiet_hours: null`, turn it off.
+- `domain_tiers` — per domain (`cron`, `suggestions`, `commitments`, `scorecard`): `off` sends nothing, `suggest` allows low-key suggestions, `notify` allows alerts.
+- `muted_domains` — domains to silence completely; `/reach mute <domain>` edits this list.
+- `autonomy.reversible_edits`, `autonomy.run_tools`, `autonomy.create_files`, `autonomy.schedule_jobs`, `autonomy.spend_money`, `autonomy.message_people` — how freely the agent may take each kind of action: `act` does it without asking, `act_and_tell` does it and then tells you, `ask` asks you first. `spend_money` and `message_people` can never be looser than `ask`.
+
+## Owner Desk
+
+Questions a bot sends to its owner and decisions it queues for them (a message to approve, a handoff) are kept until the owner answers. These two limits bound how long they stay open.
+
+```yaml
+desk:
+  ask_timeout_minutes: 1440      # how long a question waits for the owner's reply (default 1 day)
+  decision_timeout_minutes: 4320 # how long a queued decision stays open before it expires (default 3 days)
+```
+
+- `desk.ask_timeout_minutes` — the longest a bot's question waits for your reply. A bot may ask for a shorter wait, never a longer one, and never under 5 minutes.
+- `desk.decision_timeout_minutes` — after this long an unanswered decision expires and the bot is told. Both values must be positive whole numbers; anything else uses the default.
+
+## Hosted Connectors
+
+```yaml
+connectors:
+  hosted: true               # false turns off connectors served through the hosted tool gateway
+```
+
+`connectors.hosted` is the off switch for connector discovery and use through the hosted tool gateway. It is on by default, and a config file Hermes cannot read leaves it off.
 
 ## Context Files (SOUL.md, AGENTS.md)
 

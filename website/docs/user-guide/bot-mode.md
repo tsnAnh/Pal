@@ -533,6 +533,30 @@ The gateway's lifetime is independent of Desktop windows. Closing a window or qu
 
 Remote gateways, SSH hosts, and Hermes Cloud instances in **Settings → Connections** are separate hosts with their own processes; their Bots run on that machine (see *Bots across machines* above), not on this host's gateway.
 
+## Settings
+
+Bot Mode reads these keys from `config.yaml`. Each bot reads its own profile's file, except `primary_profile`, which lives in the default profile's file.
+
+```yaml
+bot_mode:
+  primary_profile: default       # the bot that is your primary one; it cannot be deleted
+  notifications: true            # push a notification when a bot waits on you
+  background_after_seconds: 20   # how long a Bot Chat turn blocks on tools before they move to the background
+  envelope_ttl_seconds: 900      # 0 = no drain-time expiry
+  turn_wait_seconds: 120
+push:
+  apns:
+    key_id: ""                   # Apple Push Notification service key ID
+    team_id: ""                  # Apple developer team ID
+    topic: ""                    # app bundle ID; empty uses the bundle ID each device registered with
+```
+
+- `bot_mode.primary_profile` — the profile name of your primary bot. A name that is blank, invalid or no longer exists falls back to `default`. Deleting the primary bot is refused until you make another bot primary, and renaming it keeps the setting pointing at the new name.
+- `bot_mode.notifications` — on by default. When a bot asks you a question or waits for an approval and you are not looking at the chat, the gateway sends a push notification to your registered phones. Set it to `false` (or `off`) to stop them. Nothing is sent until `push.apns` is configured.
+- `bot_mode.background_after_seconds` — in a Bot Chat, a batch of blocking tool calls is asked to yield after this many seconds so the bot can answer you and keep the work running in the background. `0` turns the limit off. A value that is not a number of seconds falls back to `20`.
+- `bot_mode.envelope_ttl_seconds` and `bot_mode.turn_wait_seconds` — the relay limits described under [Messaging across connected machines](#messaging-across-connected-machines-the-desktop-relay).
+- `push.apns.key_id`, `push.apns.team_id`, `push.apns.topic` — the Apple Push Notification service credentials the gateway signs pushes with. The `.p8` signing key itself is a secret, so it goes in `.env` as `APNS_AUTH_KEY` (the key contents) or `APNS_AUTH_KEY_PATH` (a file path), never in `config.yaml`. Without a key ID, a team ID and a key the gateway logs that pushes are off and sends none.
+
 ## Turning it off
 
 Bot Mode is a bundled desktop plugin. Flip its **Desktop** switch off in **Capabilities → Plugins → Bots** — the roster, the Routines pane, and the composer middleware unregister live, no restart needed. Your profiles, sessions, and cron jobs are untouched either way; Bot Mode never owns your data, it only renders it.

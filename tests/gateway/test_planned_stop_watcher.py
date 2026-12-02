@@ -19,7 +19,7 @@ import time
 from unittest.mock import MagicMock
 
 
-from gateway.run import _run_planned_stop_watcher
+from gateway.run_planned_stop import run_planned_stop_watcher
 from gateway import status as status_mod
 
 
@@ -77,7 +77,7 @@ def test_watcher_fires_shutdown_when_marker_appears(tmp_path, monkeypatch):
     _write_self_marker(marker)
 
     watcher = threading.Thread(
-        target=_run_planned_stop_watcher,
+        target=run_planned_stop_watcher,
         args=(stop_event, runner, loop, shutdown_handler),
         kwargs={"poll_interval": 0.05},
         daemon=True,
@@ -115,7 +115,7 @@ def test_watcher_tolerates_marker_path_resolution_errors(tmp_path, monkeypatch, 
     stop_event = threading.Event()
 
     watcher = threading.Thread(
-        target=_run_planned_stop_watcher,
+        target=run_planned_stop_watcher,
         args=(stop_event, runner, loop, MagicMock()),
         kwargs={"poll_interval": 0.05},
         daemon=True,
@@ -165,7 +165,7 @@ def test_watcher_does_not_fire_for_foreign_pid_marker(tmp_path, monkeypatch):
     stop_event = threading.Event()
 
     watcher = threading.Thread(
-        target=_run_planned_stop_watcher,
+        target=run_planned_stop_watcher,
         args=(stop_event, runner, loop, shutdown_handler),
         kwargs={"poll_interval": 0.05},
         daemon=True,
@@ -233,3 +233,59 @@ def test_cli_sigterm_after_watcher_consumed_the_marker_stays_planned(tmp_path, m
     bare, bare_flag = _handler()
     bare(signal.SIGTERM)
     assert bare_flag[0] is True
+
+
+def test_a_marker_written_later_fires_the_shutdown_without_a_poll_timer(tmp_path, monkeypatch):
+    """With the file-event hub live the watcher waits for the marker's directory to change; a poll
+    interval of an hour proves the marker was noticed by the event, and ``stop`` still ends the wait."""
+    from tests.waiting import wait_until
+    from utils.file_events import FileEventHub
+    from utils.wakeable_event import WakeableEvent
+
+    marker = tmp_path / ".gateway-planned-stop.json"
+    monkeypatch.setattr(status_mod, "_get_planned_stop_marker_path", lambda: marker)
+    hub = FileEventHub(step_ms=20, debounce_ms=40, resync_s=3600.0, retry_s=0.2)
+    runner = _FakeRunner(running=True, draining=False)
+    loop = _make_loop_capturing_calls()
+    shutdown_handler = MagicMock(name="shutdown_signal_handler")
+    stop_event = WakeableEvent()
+    started = hub.subscribe()
+    started.watch([str(marker)])
+    wait_until(lambda: started.live, what="the OS watcher to start")
+    watcher = threading.Thread(
+        target=run_planned_stop_watcher, args=(stop_event, runner, loop, shutdown_handler),
+        kwargs={"poll_interval": 3600.0, "hub": hub}, daemon=True)
+    watcher.start()
+    try:
+        _write_self_marker(marker)
+        watcher.join(timeout=10.0)
+        assert not watcher.is_alive(), "the marker write did not wake the watcher"
+        assert [fn for fn, _args in loop._captured] == [shutdown_handler]
+    finally:
+        stop_event.set()
+        hub.close()
+
+
+def test_stop_ends_an_idle_watcher_at_once(tmp_path, monkeypatch):
+    from tests.waiting import wait_until
+    from utils.file_events import FileEventHub
+    from utils.wakeable_event import WakeableEvent
+
+    monkeypatch.setattr(status_mod, "_get_planned_stop_marker_path", lambda: tmp_path / ".gateway-planned-stop.json")
+    hub = FileEventHub(step_ms=20, debounce_ms=40, resync_s=3600.0, retry_s=0.2)
+    stop_event = WakeableEvent()
+    started = hub.subscribe()
+    started.watch([str(tmp_path / ".gateway-planned-stop.json")])
+    wait_until(lambda: started.live, what="the OS watcher to start")
+    watcher = threading.Thread(
+        target=run_planned_stop_watcher,
+        args=(stop_event, _FakeRunner(running=True, draining=False), _make_loop_capturing_calls(), MagicMock()),
+        kwargs={"poll_interval": 3600.0, "hub": hub}, daemon=True)
+    watcher.start()
+    try:
+        stop_event.set()
+        watcher.join(timeout=10.0)
+        assert not watcher.is_alive()
+    finally:
+        stop_event.set()
+        hub.close()

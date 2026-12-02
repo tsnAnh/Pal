@@ -1,16 +1,8 @@
 {
   "macos": {
-    "MacChatOpenJumpTests/readingKeepsStillForCatchUpLine()": "the catch-up line shifts rows 28 pt in a bottom-anchored list; the stay-still contract predates it",
-    "MacChatOpenJumpTests/readingKeepsStillForPagesAndTail()": "fails in the tail-rows phase on the runner (rows moved 519 pt) and in the cached phase on a dev Mac; the bottom-anchored list moves rows when the working row or footer appears",
-    "MacChatScrollStressTests/composerGrowsWhileReading()": "a growing composer shifts rows 8 pt in a bottom-anchored list; same cause as the OpenJump pair",
-    "AttachmentDropMatrixTests/matrix()": "the test host crashes in the YouTube embed web view didFinish callback on macOS 27",
-    "MacChatWidthDragTests/liveDragOfALongChat(startWidth:)": "wall-clock budget: 95th percentile frame stall 25.8 ms against 16 ms on the runner VM; passes on dev hardware",
-    "MacChatFirstLayoutTests/openKeepsTheContentNearItsSettledHeight()": "wall-clock budget: open settles in 1640 ms against 1000 ms on the runner VM; passes on dev hardware",
-    "MacChatOpenBudgetTests/opensWithinBudget(messages:)": "wall-clock budget: longest stall 519 ms against 250 ms on the runner VM; passes on dev hardware",
-    "MacChatOpenJumpTests/readingKeepsStillForWorkingRow()": "the working row shifts rows 4 to 7 pt in a bottom-anchored list; it passed in one of five runner runs"
-  },
-  "palkit": {
-    "forceWritesAnEqualValue()": "Observation skips equal-value writes, so assignIfChanged(force:) never notifies and RosterModel activity does not refresh when liveness expires; the fix touches RosterModel.swift and ChatModel.swift, whose swiftlint baseline entries no longer match",
-    "aSocketThatNeverGetsReadyIsStillAbandonedAtTheCeiling()": "timing bounds fail intermittently on the runner (4.7 s against a 3 s bound in one run, 0.8 s against an 850 ms floor in another); passes on a dev Mac"
+    "MacChatOpenJumpTests/readingKeepsStillForWorkingRow()": "passes 8 of 8 locally after the stale ScrollPosition view id is released at scroll end, but on the runner it still moves rows 6 to 9 pt (clip +6 to +9, document +6 to +9) in the working-row phases: the same pin back to the bottom by HostingScrollView.updateContext happens there for another trigger",
+    "MacChatOpenJumpTests/readingKeepsStillForCatchUpLine()": "fails 3 of 3 locally in the catch-up-line-goes phase (+28 pt): after the tail window extends while reading, SwiftUI's HostingScrollView.updateContext itself sets the clip origin to the bottom (call stack captured), so the list is pinned again and the footer line moves the newest rows; the stay-still contract is unchanged",
+    "MacChatOpenJumpTests/readingKeepsStillForPagesAndTail()": "fails 3 of 3 locally in the tail-rows phase (-393 pt, document -611): same pin back to the bottom after the tail window extends while reading as the catch-up pair; it passed once in a larger run, so it is order dependent",
+    "MacChatScrollStressTests/composerGrowsWhileReading()": "fails 3 of 3 locally: the composer growing shrinks the scroll container, the bottom-anchored list moves rows 19 pt up (clip +19, document 0) and 60 pt back down when it shrinks; separate from the pin-back cause"
   }
 }

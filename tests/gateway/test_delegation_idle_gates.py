@@ -7,6 +7,7 @@ import pytest
 from gateway import delegation_idle_gates as gates
 from gateway import run
 from gateway.run_auto_resume import tick_profiles
+from hermes_state import SessionDB
 from persistence.authority.coordination import OwnerStamp
 from persistence_assembly import open_persistence, profile_scope
 
@@ -57,3 +58,19 @@ def test_the_auto_resume_pass_does_not_enter_a_profile_with_nothing_to_resume(tm
 
     assert [tick_profiles(runner) for _ in range(3)] == [[], [], []]
     assert entered == []
+
+
+def test_an_idle_auto_resume_pass_resolves_no_store_location(tmp_path, monkeypatch):
+    import persistence_assembly
+
+    SessionDB(db_path=tmp_path / "state.db").close()
+
+    monkeypatch.setenv("HERMES_HOME", str(tmp_path))
+    runner = SimpleNamespace(_served_profile_homes={"default": tmp_path}, _primary_profile_name="default")
+    assert [tick_profiles(runner) for _ in range(3)] == [[]] * 3
+    resolved = []
+    real_scope = persistence_assembly.profile_scope
+    monkeypatch.setattr(persistence_assembly, "profile_scope", lambda **kwargs: resolved.append(kwargs) or real_scope(**kwargs))
+
+    assert tick_profiles(runner) == []
+    assert resolved == []

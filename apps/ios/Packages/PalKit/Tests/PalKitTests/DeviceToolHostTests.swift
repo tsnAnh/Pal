@@ -95,16 +95,31 @@ private struct HostRig {
     }
 }
 
+private func fakeProviders(_ device: FakeDevice) -> DeviceProviders {
+    DeviceProviders(calendar: device, reminders: device, contacts: device, location: device, alarms: device, home: device)
+}
+
 func makeStack(_ host: DeviceToolHost, profile: String?, device: FakeDevice) -> DeviceToolStack {
-    let providers = DeviceProviders(calendar: device, reminders: device, contacts: device, location: device, alarms: device, home: device)
-    return DeviceToolStack.make(
+    DeviceToolStack.make(
         host: host,
         profile: profile,
-        providers: providers,
+        providers: fakeProviders(device),
         permissions: FakePermissions(),
         consent: FakeConsent(),
         environment: DeviceToolEnvironment(deadlineMargin: .zero)
     )
+}
+
+private func untilTheHostHasEnabledEveryConnector(_ ledger: ConnectorLedger, of device: FakeDevice) async {
+    let served = fakeProviders(device).availableConnectors
+    let (settled, sink) = AsyncStream<Void>.makeStream(bufferingPolicy: .bufferingNewest(1))
+    let token = await ledger.observe { statuses in
+        let allowed = Set(statuses.filter { $0.state == .allowed }.map(\.id))
+        if served.allSatisfy(allowed.contains) { sink.yield() }
+    }
+    var iterator = settled.makeAsyncIterator()
+    await iterator.next()
+    await ledger.stopObserving(token)
 }
 
 private func makeHost(_ gateway: FakeGateway) -> DeviceToolHost {
@@ -186,8 +201,10 @@ struct DeviceToolHostTests {
         await rig.stop()
     }
 
-    @Test func theLedgerReadsAndChangesConnectorsOverTheSameSocket() async throws {
+    @Test(.timeLimit(.minutes(1)))
+    func theLedgerReadsAndChangesConnectorsOverTheSameSocket() async throws {
         let rig = try await hostRig(states: ["calendar": "allowed"])
+        await untilTheHostHasEnabledEveryConnector(rig.stack.ledger, of: rig.device)
         let snapshot = try await rig.stack.ledger.refresh()
         #expect(snapshot.count == DeviceConnectorID.allCases.count)
         #expect(await rig.stack.ledger.state(for: .calendar) == .allowed)
@@ -254,7 +271,9 @@ struct SharedDeviceToolHostTests {
         let rig = try await sharedRig()
         let script = rig.script
         #expect(await eventuallyHolds {
-            callProfiles(script, "device_connectors.list").count == 3 && callProfiles(script, "device_connectors.set").contains("beta")
+            let written = callProfiles(script, "device_connectors.set")
+            return callProfiles(script, "device_connectors.list").count == 3
+                && Set(written.compactMap { $0 }) == ["alpha", "beta"] && written.contains { $0 == nil }
         })
         let listed = callProfiles(script, "device_connectors.list")
         #expect(Set(listed.compactMap { $0 }) == ["alpha", "beta"] && listed.filter { $0 == nil }.count == 1)

@@ -15,16 +15,23 @@ _lock = threading.Lock()
 _homes: dict[str, Path] = {}
 
 
+def _watch_set_moved() -> None:
+    from tui_gateway import change_watch_loop
+    change_watch_loop.poke()
+
+
 def replace(homes: Mapping[str, Path]) -> None:
     global _homes
     with _lock:
         _homes = {str(name): Path(home) for name, home in homes.items()}
+    _watch_set_moved()
 
 
 def forget(name: str) -> None:
     global _homes
     with _lock:
         _homes = {n: h for n, h in _homes.items() if n != name}
+    _watch_set_moved()
 
 
 def snapshot() -> tuple[Path, ...]:

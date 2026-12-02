@@ -20,6 +20,7 @@ final class VisibleRowsStage {
     private(set) var blankStreak = 0
     private(set) var longestBlankStreak = 0
     private(set) var worstGap = 0.0
+    private var blankLayout: [Double]?
     private var version: UInt64 = 10
 
     static func text(_ index: Int, grown: Bool = false) -> String {
@@ -59,7 +60,7 @@ final class VisibleRowsStage {
         scroll.sampleSink = { [unowned self] in lastGeometry = $0.geometry }
         try await Task.sleep(for: .milliseconds(20))
         push()
-        try await step(90)
+        try await settle()
         if opening == nil { resetStreaks() }
     }
 
@@ -85,12 +86,31 @@ final class VisibleRowsStage {
         resetStreaks()
     }
 
+    func settle(minimumFrames: Int = 90, stableFrames: Int = 20, limitFrames: Int = 1200) async throws {
+        var stable = 0
+        var previous: [Double] = []
+        var frames = 0
+        while frames < limitFrames, frames < minimumFrames || stable < stableFrames {
+            try await step()
+            frames += 1
+            let layout = viewportCoverage().layout
+            stable = layout == previous ? stable + 1 : 0
+            previous = layout
+        }
+    }
+
     func step(_ frames: Int = 1) async throws {
         for _ in 0..<frames {
             try await Task.sleep(for: .seconds(MacChatBench.framePeriod))
-            let gap = viewportGap()
+            let (gap, layout) = viewportCoverage()
             worstGap = max(worstGap, gap)
-            blankStreak = gap > Self.blankLimit ? blankStreak + 1 : 0
+            if gap > Self.blankLimit {
+                if layout != blankLayout { blankStreak += 1 }
+                blankLayout = layout
+            } else {
+                blankStreak = 0
+                blankLayout = nil
+            }
             longestBlankStreak = max(longestBlankStreak, blankStreak)
         }
     }
@@ -114,7 +134,9 @@ final class VisibleRowsStage {
         return tops
     }
 
-    private func viewportGap() -> Double {
+    var currentGap: Double { viewportCoverage().gap }
+
+    private func viewportCoverage() -> (gap: Double, layout: [Double]) {
         var spans: [(Double, Double)] = []
         func walk(_ view: NSView) {
             if let text = view as? NSTextView, OpenJumpProbe.tag(of: text.string) != nil {
@@ -132,7 +154,7 @@ final class VisibleRowsStage {
             gap = max(gap, low - cursor)
             cursor = max(cursor, high)
         }
-        return max(gap, bottom - cursor)
+        return (max(gap, bottom - cursor), spans.flatMap { [$0.0, $0.1] })
     }
 
     var summary: String {
@@ -146,6 +168,7 @@ struct MacChatVisibleRowsTests {
     private func expectCovered(_ stage: VisibleRowsStage, _ name: String = #function) {
         print("VISIBLE \(name): \(stage.summary)")
         #expect(stage.longestBlankStreak <= VisibleRowsStage.framesAllowed, Comment(rawValue: stage.summary))
+        #expect(stage.currentGap <= VisibleRowsStage.blankLimit, Comment(rawValue: stage.summary))
     }
 
     @Test("opening a chat whose newest rows are tall never shows a blank pane")
@@ -161,7 +184,7 @@ struct MacChatVisibleRowsTests {
         defer { stage.host.close() }
         stage.world = VisibleRowsStage.world(shrinkTail: true)
         stage.push()
-        try await stage.step(90)
+        try await stage.settle()
         expectCovered(stage)
     }
 
@@ -172,7 +195,7 @@ struct MacChatVisibleRowsTests {
         try await stage.readHistory(points: 300)
         stage.world = VisibleRowsStage.world(shrinkTail: true)
         stage.push()
-        try await stage.step(90)
+        try await stage.settle()
         expectCovered(stage)
     }
 
@@ -186,7 +209,7 @@ struct MacChatVisibleRowsTests {
             stage.world.rows[index].item = rebuildAssistant("a\(index)", grown, at: rebuildAt(Double(index) * 90))
         }
         stage.push()
-        try await stage.step(90)
+        try await stage.settle()
         expectCovered(stage)
     }
 }

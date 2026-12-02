@@ -99,7 +99,7 @@ actor GatewaySocket {
         task.resume()
         await socket.startReceiving()
         do {
-            let ready = try await socket.awaitReady(window: options.readyTimeout, ceiling: options.readyCeiling)
+            let ready = try await socket.awaitReady(window: options.readyTimeout, ceiling: options.readyCeiling, clock: options.clock)
             guard await observer.negotiatedProtocol(for: task) == GatewayConnection.subprotocol else {
                 throw GatewayTransportError.subprotocolNotNegotiated
             }

@@ -26,6 +26,7 @@ final class FakeGateway: @unchecked Sendable {
     private let state = Mutex(State())
     private let handler: Handler
     private let readyDelay = Mutex<@Sendable (Int) -> Duration?>({ _ in .zero })
+    private let pongs = Mutex<[Int: CheckedContinuation<Void, Never>]>([:])
 
     private init(handler: @escaping Handler) throws {
         self.handler = handler
@@ -72,6 +73,16 @@ final class FakeGateway: @unchecked Sendable {
 
     var connectionCount: Int { state.withLock { $0.nextIndex } }
     var liveConnectionCount: Int { state.withLock { $0.live.count } }
+
+    func awaitPong(from index: Int) async {
+        guard let target = state.withLock({ $0.connections[index] }) else { return }
+        await withCheckedContinuation { continuation in
+            pongs.withLock { $0[index] = continuation }
+            let metadata = NWProtocolWebSocket.Metadata(opcode: .ping)
+            let context = NWConnection.ContentContext(identifier: "ping", metadata: [metadata])
+            target.send(content: Data(), contentContext: context, isComplete: true, completion: .contentProcessed { _ in })
+        }
+    }
 
     func push(_ params: JSONValue, to connection: Int? = nil) {
         let targets = state.withLock { state in
@@ -145,6 +156,7 @@ final class FakeGateway: @unchecked Sendable {
                 return
             }
             let metadata = context?.protocolMetadata(definition: NWProtocolWebSocket.definition) as? NWProtocolWebSocket.Metadata
+            if metadata?.opcode == .pong { pongs.withLock { $0.removeValue(forKey: index) }?.resume() }
             if metadata?.opcode == .close {
                 state.withLock { _ = $0.live.remove(index) }
                 return

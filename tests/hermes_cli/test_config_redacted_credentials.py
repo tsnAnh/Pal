@@ -262,7 +262,7 @@ def _private_key_marker():
     """What the agent sees for a private key read through read_file: ``[REDACTED PRIVATE KEY]``."""
     from agent.redact import redact_sensitive_text
     age = "AGE-SECRET-KEY-1" + "QQPZRY9X8GF2TVDW0S3JN54KHCE6MUA7L" + "QQPZRY9X8GF2TVDW0S3JN54KH"
-    shown = redact_sensitive_text(f"private_key: {age}", force=True, file_read=True).split(": ", 1)[1]
+    shown = redact_sensitive_text(age, force=True, file_read=True)
     assert age not in shown and " " in shown
     return shown
 

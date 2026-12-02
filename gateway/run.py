@@ -1695,18 +1695,27 @@ def _handoff_watch_scopes(runner: object) -> list:
     return scopes
 
 
+def _scopes_with_work(runner: object, has_work: Callable[[Path], bool]) -> list:
+    """The ``_handoff_watch_scopes`` whose store ``has_work`` says is busy; the root poll is judged by the
+    launch home it reads, so an idle launch store skips the launch profile's scope entry too."""
+    from hermes_constants import get_process_hermes_home
+    return [scope for scope in _handoff_watch_scopes(runner)
+            if has_work(get_process_hermes_home() if scope[1] is None else scope[1])]
+
+
 async def _resolve_handoff_watch_scopes(runner: object, *, has_work: Optional[Callable[[Path], bool]] = None) -> list:
     """``_handoff_watch_scopes`` for an on-loop watcher tick. Multiplex resolution walks the filesystem
     (``profiles_to_serve``), so it hops to the executor, where ``has_work`` (an idle gate) also drops the
-    idle named profiles: one hop per tick. Single-profile mode returns the root poll without I/O."""
+    idle profiles: one hop per tick. Single-profile mode returns the root poll without I/O."""
     config = getattr(runner, "config", None)
     if config is not None and not getattr(config, "multiplex_profiles", False):
         return [(None, None)]
     offload = getattr(runner, "_run_in_executor_with_context", None)
     if not callable(offload):
         return _handoff_watch_scopes(runner)
-    resolve = _handoff_watch_scopes if has_work is None else lambda r: [s for s in _handoff_watch_scopes(r) if s[1] is None or has_work(s[1])]
-    return await offload(resolve, runner)
+    if has_work is None:
+        return await offload(_handoff_watch_scopes, runner)
+    return await offload(_scopes_with_work, runner, has_work)
 
 
 async def _reclaim_stale(runner: object) -> None:
@@ -4140,51 +4149,6 @@ class GatewayRunner(
         is_current: Any = None
 
 
-def _run_planned_stop_watcher(
-    stop_event: threading.Event, runner, loop: asyncio.AbstractEventLoop, shutdown_handler, *,
-    poll_interval: float = 0.5) -> None:
-    """Poll for the planned-stop marker and trigger graceful shutdown (Windows lacks
-    ``add_signal_handler``, so ``hermes gateway stop`` would never drain). Runs everywhere; on POSIX
-    the signal handler consumes the marker first and ``_running``/``_draining`` guard re-triggers.
-
-    On Windows, ``asyncio.add_signal_handler`` raises NotImplementedError for SIGTERM/SIGINT, so the
-    standard signal-driven shutdown path never runs when ``hermes gateway stop`` signals the gateway. The
-    consequence is that the drain loop is skipped — in-flight agent sessions are killed mid-turn and
-    ``resume_pending`` is never set, so the next gateway boot has no idea those sessions need to be
-    auto-resumed (issue #33778, v0.13.0 session-resume feature broken on native Windows).
-    """
-    from gateway.status import (
-        _get_planned_stop_marker_path, planned_stop_marker_targets_self)
-    marker_path = _get_planned_stop_marker_path()
-    while not stop_event.is_set():
-        try:
-            if (
-                marker_path.exists()
-                and not getattr(runner, "_draining", False)
-                and getattr(runner, "_running", False)):
-                # A marker may target a PREVIOUS instance that exited before stop() cleaned up;
-                # firing on it means an "UNKNOWN" exit and a watchdog crash-loop; probe unlinks stale.
-                # A marker existing is NOT sufficient — it may have been written for a PREVIOUS gateway
-                # instance (different PID) and left behind because that process exited before the CLI's
-                # stop() could clean it up. Firing the handler on a stale/foreign marker drives the gateway
-                # into shutdown, then consume_planned_stop_marker_for_self() correctly reports a PID
-                # mismatch — but by then we're already stopping, so it's logged as an unexpected "UNKNOWN"
-                # exit and the watchdog crash-loops the gateway (issue #34597, a regression from PR #33798
-                # which added this watcher without the PID check). Only fire when the marker actually
-                # targets us. The probe is non-destructive on a match (the handler does the authoritative
-                # consume on the loop thread) and self-heals by unlinking stale/malformed markers so they
-                # cannot wedge a freshly booted gateway.
-                if not planned_stop_marker_targets_self():
-                    stop_event.wait(poll_interval)
-                    continue
-                # Same path as a real signal; the handler consumes the marker (validates pid + start_time).
-                loop.call_soon_threadsafe(shutdown_handler, None)
-                break
-        except Exception as _e:
-            logger.debug("Planned-stop watcher tick error: %s", _e)
-        stop_event.wait(poll_interval)
-
-
 def _housekeeping_chore(label: str, fn, *args, **kwargs) -> None:
     """Run one housekeeping chore; failures log at debug (a persistent failure such as a broken
     import after a partial update would otherwise warn every tick forever) and never stop the loop."""
@@ -4424,6 +4388,8 @@ def _start_gateway_housekeeping(
             if tick_count % every == 0:
                 _housekeeping_chore(label, fn)
         wait_for_next_tick(stop_event, interval, queue_watch, _housekeeping_chore)
+    if queue_watch is not None:
+        queue_watch.close()
     logger.info("Gateway housekeeping stopped (idle-task runs settled: %s)", idle_fence.close())
 
 

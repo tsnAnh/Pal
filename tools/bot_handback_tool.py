@@ -32,7 +32,7 @@ def check_request_handback() -> bool:
 REQUEST_HANDBACK_SCHEMA = {
     "name": "request_handback",
     "description": (
-        "Hand your computer to the person for a step only a human can do: signing in (password, SSO, "
+        "Hand your computer to the person for a step only a human can do. Such steps are signing in (password, SSO, "
         "passkey), a CAPTCHA or bot check, a code sent to another device, or a site that blocks "
         "automation. Never try to bypass, solve or work around such a step. Call this instead, then end "
         "your turn with one short line. The chat shows the person an Open computer button; while they "

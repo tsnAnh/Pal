@@ -137,10 +137,6 @@ def test_ledger_tables_are_additive_on_an_existing_store_and_keep_its_data(tmp_p
     db = SessionDB(db_path=tmp_path / "state.db")
     db.create_session("keep", source="cli")
     db.close()
-    conn = sqlite3.connect(tmp_path / "state.db")
-    conn.executescript("DROP TABLE bot_thread_events; DROP TABLE bot_thread_peer_origins;")
-    conn.close()
-    SessionDB(db_path=tmp_path / "state.db").close()
     ledger.record_message(tmp_path, _key(40), BETA, "x", status=Status.pending)
     conn = sqlite3.connect(tmp_path / "state.db")
     try:

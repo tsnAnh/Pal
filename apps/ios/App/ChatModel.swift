@@ -734,7 +734,7 @@ final class ChatModel {
     private func publish(_ next: [ChatRow]) {
         noteRows(next.count)
         if assignIfChanged(\.rows, next) {
-            assignIfChanged(\.rowsNewestFirst, Array(next.reversed()), force: true)
+            assignIfChanged(\.rowsNewestFirst, Array(next.reversed()))
             assignIfChanged(\.rowIDs, next.map(\.id))
             assignIfChanged(\.newestRowIsQuestion, next.last?.kind.isQuestionCard ?? false)
         }

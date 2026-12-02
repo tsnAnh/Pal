@@ -18,6 +18,7 @@ import pytest
 import hermes_yaml as yaml
 
 from model_tools import get_tool_definitions
+from tools.memory_tool_identity import IDENTITY_TARGET
 
 
 @pytest.fixture(autouse=True)
@@ -73,14 +74,14 @@ class TestBuiltinMemoryToolAvailability:
             hermes_home, memory_enabled=False, user_profile_enabled=True
         )
         definition = _memory_tool_definition()
-        assert definition["parameters"]["properties"]["target"]["enum"] == ["user"]
+        assert definition["parameters"]["properties"]["target"]["enum"] == ["user", IDENTITY_TARGET]
 
     def test_tool_present_when_only_memory_enabled(self, hermes_home):
         _write_memory_config(
             hermes_home, memory_enabled=True, user_profile_enabled=False
         )
         definition = _memory_tool_definition()
-        assert definition["parameters"]["properties"]["target"]["enum"] == ["memory"]
+        assert definition["parameters"]["properties"]["target"]["enum"] == ["memory", IDENTITY_TARGET]
 
     def test_tool_present_by_default(self, hermes_home):
         """No config file at all must not strip a working tool."""
@@ -114,7 +115,7 @@ class TestBuiltinMemoryToolAvailability:
         definition = _memory_tool_definition()
 
         assert calls == 1
-        assert definition["parameters"]["properties"]["target"]["enum"] == ["user"]
+        assert definition["parameters"]["properties"]["target"]["enum"] == ["user", IDENTITY_TARGET]
 
     def test_unavailable_snapshot_cannot_survive_failed_recheck(self, monkeypatch):
         from tools import memory_tool as memory_tool_module

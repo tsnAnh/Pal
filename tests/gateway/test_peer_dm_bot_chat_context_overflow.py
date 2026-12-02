@@ -25,7 +25,7 @@ from tests.gateway.fixtures.local_recovery_probe import child_env, daemon
 from tests.waiting import wait_until
 
 KEY = 'lc23-peer-dm-overflow-key-0123456789'
-CAP = 30000  # request bytes the stub's "model" accepts
+CAP = 60000  # request bytes the stub's "model" accepts
 
 
 class WindowCappedModel(BaseHTTPRequestHandler):

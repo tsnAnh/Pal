@@ -115,7 +115,7 @@ class FakeDockerHost:
 
     def exec(self, a: list[str]) -> tuple[str, int]:
         while a and a[0].startswith("-"):
-            a = a[2:] if a[0] == "-u" else a[1:]
+            a = a[2:] if a[0] in ("-u", "-w") else a[1:]
         c = self.containers.get(a[0])
         if c is None or not c.running:
             return "", 1
