@@ -1,5 +1,3 @@
 {
-  "macos": {
-    "MarkdownHeightParityTests/theTextAndTheTextViewPathsReportTheSameHeight()": "the SwiftUI text path and the text view path render different text: inline code is 15 pt in SwiftUI against 12 pt in the text view, and SwiftUI prefixes each link with a favicon the text view lacks, so the same sample wraps to different heights (79 vs 56 pt); the fix changes what the owner sees and waits on an approved mockup (ui/markdown-path-parity)"
-  }
+  "macos": {}
 }

@@ -17,6 +17,7 @@ public enum PalMetrics {
     public static let captionToCardGap: CGFloat = 8
     public static let separatorThickness: CGFloat = 1
 
+    public static let smallRadius: CGFloat = 6
     public static let cardRadius: CGFloat = 12
     public static let tileRadius: CGFloat = 15
 

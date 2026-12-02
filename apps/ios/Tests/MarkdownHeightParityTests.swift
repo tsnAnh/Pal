@@ -18,6 +18,7 @@ struct MarkdownHeightParityTests {
         "# Heading\n\nBody under the heading.\n\n## Second heading\n\nMore body text.",
         "- one\n- two\n- three",
         "1. first\n2. second\n   - nested a\n   - nested b\n3. third",
+        "Read the docs on the Anthropic website for [details](https://example.com).",
         "Intro:\n\n- item one\n- item two\n\nOutro paragraph that wraps across more than one line in this narrow column for sure.",
     ]
 
