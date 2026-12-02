@@ -95,8 +95,9 @@ def test_run_one_job_agent_declared_failure_is_delivered_verbatim(monkeypatch):
     s.run_one_job({"id": "verbatim", "name": "nightly export", "deliver": "telegram"})
 
     assert len(delivered) == 1
-    assert evidence.rstrip(".") in delivered[0]
+    assert evidence in delivered[0]
     assert "model service" not in delivered[0]
+    assert "hermes cron" not in delivered[0]
 
 
 def test_run_one_job_marker_mentioned_in_report_stays_successful(monkeypatch):
