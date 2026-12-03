@@ -14,9 +14,17 @@ import cron.executions as executions
 args = sys.argv
 payload = Path(args[args.index("--external-worker-file") + 1])
 ack = Path(args[args.index("--ack-file") + 1])
-eid = json.loads(payload.read_text())["job"]["execution_id"]
+job = json.loads(payload.read_text())["job"]
+eid = job["execution_id"]
 assert executions.adopt_claimed_execution(eid)
 ack.write_text(json.dumps({"pid": os.getpid(), "execution_id": eid}))
+if reason := os.environ.get("GIVE_UP_REASON"):
+    from cron.scheduler_authority import journal_path
+    if os.environ.get("KEEP_JOURNAL"):
+        journal = journal_path(job["id"], eid)
+        journal.parent.mkdir(parents=True, exist_ok=True)
+        journal.write_text("{}")
+    executions.give_up_execution(eid, reason=reason)
 time.sleep(1)
 os._exit(1)
 """
@@ -90,6 +98,19 @@ def test_a_worker_lost_with_no_stop_in_progress_or_a_one_shot_is_told_at_once(fi
         "in 2h" if case == "one_shot" else "every 1h",
         stopping_home={"no_stop": None, "another_profile_stopping": other, "one_shot": home}[case])
     assert told == 1
+
+
+@pytest.mark.parametrize("reason", [
+    "gateway was draining; fire stays pending under its run id",
+    "Cron execution unverified; Gateway disconnected; turn outcome is unknown."])
+@pytest.mark.parametrize(("journal", "told"), [("1", 0), ("", 1)])
+def test_a_fire_its_worker_left_to_the_journal_is_not_told_as_a_dead_worker(fire, monkeypatch, reason, journal, told):
+    _, _, run = fire
+    monkeypatch.setenv("GIVE_UP_REASON", reason)
+    monkeypatch.setenv("KEEP_JOURNAL", journal)
+    _, row, heard = run("in 2h")
+    assert row["error"] == reason
+    assert heard == told
 
 
 def test_a_run_the_gateway_restart_interrupted_is_a_restart_failure():
