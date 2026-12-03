@@ -3513,9 +3513,10 @@ def _wait_for_external_cron_worker_body(
         # execution, refusing the next manual fire with "Job is already being
         # fired" (#128509). Raising routes the existing post-handoff bookkeeping
         # instead: retire the claim and report the uncertain run, not a pre-dispatch failure.
-        from cron.scheduler_worker_failure import external_worker_exited_reason
+        from cron.scheduler_worker_failure import external_worker_exited_reason, gateway_stopping
 
-        reason = external_worker_exited_reason(returncode)
+        reason = external_worker_exited_reason(
+            returncode, stopping=gateway_stopping(_get_hermes_home()))
         if not terminalize_dead_owner(execution_id, reason=reason):
             recover_interrupted_executions()
             # A concurrent sweep may have won the unknown transition. Still
