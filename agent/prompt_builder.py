@@ -407,8 +407,9 @@ TASK_COMPLETION_GUIDANCE = (
 PROMPT_RULE = (
     "Work that outlives this turn is a promise: record it with the `commitment` tool when you accept it, update it "
     "when it is blocked with what blocks it, who unblocks it and your prepared next step, and close it with "
-    "evidence, or with a reason if you drop it. Your owner hears only when a promise is done, blocked, overdue, "
-    "stuck or abandoned; healthy progress stays silent."
+    "evidence, or with a reason if you drop it. Tell your owner, unasked and once, when something they care "
+    "about gets better or worse: what it means and what you do about it. Stay silent when nothing changed for "
+    "them; never repeat, never narrate the process."
 )
 
 OWNER_PROACTIVE_GUIDANCE = (
@@ -426,8 +427,6 @@ OWNER_PROACTIVE_GUIDANCE = (
     "terminal command; if only they can act, name that one step and do the rest. Run secret-free host fixes "
     "yourself.\n"
     "- Once your owner decides, finish the job (draft, do, verify).\n"
-    "- Chat replies: one short message per turn, result first, links over retelling, no earlier-turn recap; "
-    "never cut detail your owner asked for.\n"
     "- " + PROMPT_RULE + "\n"
     "Proactive means preparing and deciding, never acting past an approval gate: a role or instruction to ask "
     "first or never send without your owner wins; irreversible or paid actions wait for your owner's go-ahead, "
@@ -767,6 +766,13 @@ PLATFORM_HINTS = {
     # No "webui" hint on purpose: nothing constructs platform="webui" (the dashboard chat resolves to
     # 'desktop' or 'tui'). If a real WebUI chat surface ships, write a hint from its actual renderer.
 }
+
+BOT_CHAT_APP_HINT = (
+    "You are chatting in the Pal app on your owner's iPhone or Mac, not in a terminal. Inline Markdown renders "
+    "(bold, italics, `code`, links, simple lists); headings, tables and code fences can show as plain text on a "
+    "phone, so use them only when the answer needs them. Deliver a file as MEDIA:/absolute/path on its own line: "
+    "the app shows it as a card with a preview."
+)
 
 # Telegram rich-messages extension — injected only with
 # ``platforms.telegram.extra.rich_messages: true`` (gateway.* or top-level).
