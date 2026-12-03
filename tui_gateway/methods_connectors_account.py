@@ -10,23 +10,26 @@ _profile_scoped = _registry.profile_scoped
 @method("connectors.catalog")
 @_profile_scoped
 def _(rid, _params):
+    from hermes_cli.mcp_catalog import installed_servers
     from hermes_cli.pal_connectors import load_pal_connectors
     from tui_gateway.contracts.connectors import ConnectorsCatalogResult
 
-    rows = [_catalog_row(entry) for entry in load_pal_connectors()]
+    servers = installed_servers()
+    rows = [_catalog_row(entry, servers) for entry in load_pal_connectors()]
     return _ok(rid, ConnectorsCatalogResult(connectors=rows).model_dump(mode="json"))
 
 
-def _catalog_row(entry):
+def _catalog_row(entry, servers):
     from hermes_cli.pal_connectors import FEATURED_CONNECTOR_IDS
     from tools.connectors.gateway_client_id import UNAVAILABLE_MESSAGE
     from tui_gateway.contracts.connectors import ConnectorCatalogRow, ConnectorCatalogStatus
 
     from tui_gateway.connector_setup_guide import build_guide, derive_progress
+    from tui_gateway.connector_status import catalog_status
     from tui_gateway.mcp_account_rpc import account_rows
 
-    accounts = account_rows(entry.id) if entry.multi_account else []
-    status = _catalog_status(entry, accounts)
+    accounts = account_rows(entry.id, servers) if entry.multi_account else []
+    status = catalog_status(entry, accounts, servers)
     return ConnectorCatalogRow(
         slug=entry.id, name=entry.name, description=entry.description, category=entry.category, icon=entry.icon,
         method=entry.method.value, verified=entry.verified, mcp_url=entry.mcp_url, source=entry.source, status=status,
@@ -34,31 +37,6 @@ def _catalog_row(entry):
         featured=entry.id in FEATURED_CONNECTOR_IDS, multi_account=entry.multi_account, accounts=accounts,
         sign_in=entry.sign_in.value,
     )
-
-
-def _catalog_status(entry, accounts):
-    from hermes_cli import mcp_catalog
-    from hermes_cli.mcp_accounts import template_state
-    from hermes_cli.pal_connectors import ConnectionMethod
-    from tui_gateway.contracts.connectors import ConnectorCatalogStatus
-    from tui_gateway.mcp_account_rpc import aggregate_status
-
-    if entry.method is ConnectionMethod.OAUTH_CLIENT:
-        from tui_gateway.oauth_client_rpc import oauth_client_status
-        status = oauth_client_status(entry)
-        aggregate = aggregate_status(accounts) if status is not ConnectorCatalogStatus.needs_setup else None
-        return ConnectorCatalogStatus(aggregate) if aggregate else status
-    if aggregate := aggregate_status(accounts):
-        return ConnectorCatalogStatus(aggregate)
-    if not mcp_catalog.is_enabled(entry.id):
-        return ConnectorCatalogStatus.needs_setup if _needs_public_address(entry) else ConnectorCatalogStatus.not_connected
-    return ConnectorCatalogStatus(template_state(entry.id))
-
-
-def _needs_public_address(entry):
-    from hermes_constants import get_hermes_home
-    from tools.connectors.gateway_client_id import public_base
-    return entry.cimd and public_base(get_hermes_home()) is None
 
 
 def _details_call(params_model, action):

@@ -462,9 +462,8 @@ def _build_section(home: Path) -> str:
         "reply wakes you). expects_reply=false sends an FYI that nothing answers. "
         "Put limits in constraints and what you need back in expecting.\n"
         f'When YOU receive a "Message from 🤖 <name> (@<handle>):" message, a '
-        "teammate agent is talking to you (not the user): your first output is ONE "
-        "short line to your owner saying what you received and what you will do; "
-        "then return your concise, substantive reply as this turn's final "
+        "teammate agent is talking to you (not the user): "
+        "return your concise, substantive reply as this turn's final "
         "response, which is the reply to the sender. Do not call "
         "message_agent merely to reply; the transport already captures your final "
         "response and delivers it to the sender, and each message_agent call spends "

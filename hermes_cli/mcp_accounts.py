@@ -275,12 +275,12 @@ def connection_state(connection: str, cfg: Mapping | None) -> tuple[str, str | N
     return (NOT_CONNECTED, None) if _missing_credential(connection, cfg) else (CONNECTED, None)
 
 
-def template_state(slug: str) -> str:
-    return connection_state(slug, mc._get_mcp_servers().get(slug))[0]
+def template_state(slug: str, servers: Mapping | None = None) -> str:
+    return connection_state(slug, (mc._get_mcp_servers() if servers is None else servers).get(slug))[0]
 
 
-def account_statuses(slug: str) -> list[AccountStatus]:
-    template = mc._get_mcp_servers().get(slug)
+def account_statuses(slug: str, servers: Mapping | None = None) -> list[AccountStatus]:
+    template = (mc._get_mcp_servers() if servers is None else servers).get(slug)
     return [AccountStatus(alias, *connection_state(server_name(slug, alias), account_config(template, alias, attrs)))
             for alias, attrs in template_accounts(template).items()]
 

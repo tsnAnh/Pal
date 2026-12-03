@@ -25,6 +25,7 @@ from session_rules.turns import flatten_message_text
 from agent.lsp.deferred import forward_to_agent as forward_lsp_verdicts
 from agent.plugin_live_notes import pop_plugin_notices
 from agent.origin_note import stage_origin_note
+from agent.connected_services_note import stage_connected_services_note
 from agent.owner_language_note import stage_owner_language_note
 from agent.user_turn_text import typed_user_texts
 from agent.skills_index_delta import stage_skills_index_note
@@ -187,6 +188,10 @@ def consume_origin_note(agent: Any) -> str:
 
 def consume_owner_language_note(agent: Any) -> str:
     return _pop_turn_note(agent, "_owner_language_note")
+
+
+def consume_connected_services_note(agent: Any) -> str:
+    return _pop_turn_note(agent, "_connected_services_note")
 
 
 def consume_owner_decisions_note(agent: Any) -> str:
@@ -1016,9 +1021,10 @@ def _merge_gateway_notes(
         part for part in (consume_gateway_turn_context_notes(agent), pop_plugin_notices(agent),
                           consume_surface_switch_note(agent),
                           consume_skills_index_note(agent),
+                          consume_connected_services_note(agent),
                           consume_origin_note(agent),
-                          consume_owner_language_note(agent),
-                          consume_owner_decisions_note(agent)) if part
+                          consume_owner_decisions_note(agent),
+                          consume_owner_language_note(agent)) if part
     )
     if not _turn_notes:
         return plugin_user_context
@@ -1390,6 +1396,7 @@ def build_turn_context(
     # Every turn, not only on a prompt restore: a long-lived agent (CLI, TUI, Desktop) keeps its
     # prompt in memory for the whole conversation and would never re-check its skills index.
     stage_skills_index_note(agent, active_system_prompt, messages)
+    stage_connected_services_note(agent, messages)
     stage_origin_note(agent, active_system_prompt, messages)
     stage_owner_language_note(agent, messages, current_turn_user_idx)
     stage_owner_decisions_note(agent, original_user_message, plugin_block_message)

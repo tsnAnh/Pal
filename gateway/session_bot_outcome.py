@@ -97,10 +97,10 @@ def _drop_first_line(text):
 
 
 def sender_reply(authority, admission_id, reply):
-    """What the sender bot receives of ``reply`` (the turn's final response). The first text of a
-    bot-origin turn is a line for the owner; with a tool call after it that line is an earlier
-    message and the final response is clean, but a turn with no tool call is one message and its
-    first line is that owner line. It stays in the owner's transcript and leaves the payload.
+    """What the sender bot receives of ``reply`` (the turn's final response). A bot
+    that still opens its answer with a line for the owner gets that line dropped: with a tool call
+    after it the line is an earlier message and the final response is clean, but a turn with no tool
+    call is one message. It stays in the owner's transcript and leaves the payload.
     Text further down is never rewritten."""
     from gateway.session_persistence import authority_persistence
     from gateway.session_results import admission_result

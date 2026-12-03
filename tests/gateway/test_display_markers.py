@@ -13,7 +13,7 @@ import pytest
 
 from tests.fixtures.storage_seed import seed_messages, seed_session
 from tests.gateway.fixtures.storage_handles import close_storage_handles, storage_handle
-from tools.bot_dm_wire import BOT_REPLY_RULE
+from tools.bot_dm_wire import _EARLIER_REPLY_RULE_SUFFIX, BOT_REPLY_RULE
 
 STAMP = 'Message from 🤖 Scout (@scout): '
 MENTION = 'Reply NO_REPLY when there is nothing to add.'
@@ -31,6 +31,7 @@ CASES = [
              'hello there', 'hello there'),
     ('user', f'{STAMP}[no reply needed] build is green', f'{STAMP}build is green'),
     ('user', f'{STAMP}is the build green?\n\n{BOT_REPLY_RULE}', f'{STAMP}is the build green?'),
+    ('user', f'{STAMP}is the build green?{_EARLIER_REPLY_RULE_SUFFIX}', f'{STAMP}is the build green?'),
     ('user', 'What does [no reply needed] mean in a DM?', 'What does [no reply needed] mean in a DM?'),
     ('user', 'Should a [System: note] ever show?', 'Should a [System: note] ever show?'),
 ]

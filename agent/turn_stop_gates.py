@@ -1,9 +1,10 @@
 """Text-response stop gates for the conversation turn loop.
 
-When the model stops with a text answer, four gates may instead append the answer as an
+When the model stops with a text answer, five gates may instead append the answer as an
 interim row plus a user-role nudge and continue the turn: late language-server verdicts on this
 turn's edits (a durable row, see ``_late_lsp_verdicts``), verify-on-stop (#65919),
-the ``pre_verify`` plugin hook after code edits, and the kanban worker terminal-tool guard.
+the ``pre_verify`` plugin hook after code edits, the kanban worker terminal-tool guard, and a reply
+in the wrong language for its reader (``agent.owner_language_note``).
 Each keeps the candidate answer as a budget-exhaustion fallback
 (``pending_verification_response``) and clears ``final_response`` so the finalizer can tell
 this gate from error exits (#61631). Nothing here imports ``agent.conversation_loop`` at
@@ -18,6 +19,7 @@ from dataclasses import dataclass
 from typing import Any, Dict, List, Optional
 
 from agent.message_metadata import append_message
+from agent.owner_language_note import REWRITE_FLAG, take_rewrite_request
 from gateway.plain_question import parse_plain_question
 from tools.environments.base import set_activity_callback
 
@@ -134,6 +136,8 @@ def _append_interim_answer(agent, final_msg, messages, conversation_history, flu
 
 
 _MAX_QUESTION_CARDS = 3
+# Apps whose final message replaces the draft they streamed; a chat platform has already posted it.
+_REPLACES_DRAFTS = frozenset({"local", "desktop", "gui", "ios", "tui"})
 
 
 def _question_card_note(agent, final_response) -> Optional[str]:
@@ -258,6 +262,14 @@ def apply_stop_gates(
             "(kanban_complete/kanban_request_review/kanban_block) — nudging to finish"
         )
         return verdict
+    _shown = agent._interim_content_was_streamed(final_response or "") and agent.platform not in _REPLACES_DRAFTS
+    if not _shown and not getattr(agent, "_interrupt_requested", False) and (
+            _rewrite := take_rewrite_request(agent, final_response)):
+        final_msg[REWRITE_FLAG] = True
+        append_message(messages, final_msg)
+        logger.info("reply was in the wrong language for its reader; asking for it again (session=%s)",
+                    getattr(agent, "session_id", None) or "none")
+        return _continue(_rewrite, REWRITE_FLAG)
     if asked := _question_card_gate(agent, final_msg, final_response, messages, conversation_history):
         return asked
     return StopGateVerdict(

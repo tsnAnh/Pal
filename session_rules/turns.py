@@ -1005,6 +1005,7 @@ _EPHEMERAL_SCAFFOLDING_FLAGS = (
     "_verification_stop_synthetic",  # verify-on-stop nudge; the assistant candidate itself is NOT synthetic
     "_pre_verify_synthetic",
     "_kanban_stop_synthetic",  # kanban worker stop-guard
+    "_reply_language_synthetic",  # reply in the wrong language and the request to send it again
     "_dropped_toolcall_nudge",  # internal retry instruction; must not replay as user context
 )
 

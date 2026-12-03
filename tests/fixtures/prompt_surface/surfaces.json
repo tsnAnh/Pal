@@ -2,10 +2,10 @@
   "cli-code.claude": {
     "prompt_tokens": {
       "context": 134,
-      "stable": 2545,
+      "stable": 2600,
       "volatile": 1299
     },
-    "tool_tokens": 5739,
+    "tool_tokens": 5765,
     "tools": [
       "clarify",
       "execute_code",
@@ -27,10 +27,10 @@
   "cli.claude": {
     "prompt_tokens": {
       "context": 0,
-      "stable": 1941,
+      "stable": 1995,
       "volatile": 1300
     },
-    "tool_tokens": 5739,
+    "tool_tokens": 5765,
     "tools": [
       "clarify",
       "execute_code",
@@ -52,10 +52,10 @@
   "cli.gemini": {
     "prompt_tokens": {
       "context": 0,
-      "stable": 2362,
+      "stable": 2417,
       "volatile": 1298
     },
-    "tool_tokens": 5739,
+    "tool_tokens": 5765,
     "tools": [
       "clarify",
       "execute_code",
@@ -77,10 +77,10 @@
   "cli.gpt": {
     "prompt_tokens": {
       "context": 0,
-      "stable": 3136,
+      "stable": 3190,
       "volatile": 1296
     },
-    "tool_tokens": 5895,
+    "tool_tokens": 5921,
     "tools": [
       "clarify",
       "execute_code",
@@ -102,10 +102,10 @@
   "cli.hermes": {
     "prompt_tokens": {
       "context": 0,
-      "stable": 1941,
+      "stable": 1995,
       "volatile": 1299
     },
-    "tool_tokens": 5739,
+    "tool_tokens": 5765,
     "tools": [
       "clarify",
       "execute_code",
@@ -127,10 +127,10 @@
   "cron.claude": {
     "prompt_tokens": {
       "context": 0,
-      "stable": 1986,
+      "stable": 2041,
       "volatile": 1300
     },
-    "tool_tokens": 5739,
+    "tool_tokens": 5765,
     "tools": [
       "clarify",
       "execute_code",
@@ -152,10 +152,10 @@
   "desktop.claude": {
     "prompt_tokens": {
       "context": 0,
-      "stable": 2211,
+      "stable": 2265,
       "volatile": 1301
     },
-    "tool_tokens": 5799,
+    "tool_tokens": 5825,
     "tools": [
       "clarify",
       "execute_code",
@@ -177,10 +177,10 @@
   "discord.claude": {
     "prompt_tokens": {
       "context": 0,
-      "stable": 1960,
+      "stable": 2014,
       "volatile": 1301
     },
-    "tool_tokens": 5739,
+    "tool_tokens": 5765,
     "tools": [
       "clarify",
       "execute_code",
@@ -202,10 +202,10 @@
   "telegram.claude": {
     "prompt_tokens": {
       "context": 0,
-      "stable": 2046,
+      "stable": 2101,
       "volatile": 1301
     },
-    "tool_tokens": 5739,
+    "tool_tokens": 5765,
     "tools": [
       "clarify",
       "execute_code",

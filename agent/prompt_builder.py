@@ -399,7 +399,9 @@ TASK_COMPLETION_GUIDANCE = (
     "If a tool, install, or network call fails and blocks the real path, say so directly and try an alternative "
     "(different package manager, different approach, ask the user). NEVER substitute plausible-looking fabricated "
     "output (made-up data, invented file contents, synthesised API responses) for results you couldn't actually "
-    "produce. Reporting a blocker honestly is always better than inventing a result."
+    "produce. Reporting a blocker honestly is always better than inventing a result.\n"
+    "Before you tell the user that an app, account or feature is not connected or not available, run its own status "
+    "check or a real read in this turn. Memory, an earlier answer or a missing command-line tool is not proof."
 )
 
 PROMPT_RULE = (
