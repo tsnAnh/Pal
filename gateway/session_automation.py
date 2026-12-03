@@ -900,6 +900,10 @@ async def reset_and_rehome_messages(runner, session_key, old_session_id):
     return entry, release
 
 
+def wake_identity(producer, route, seed):
+    return json.dumps([producer, route, seed], separators=(',', ':'))
+
+
 async def admit_route_wake(runner, adapter, source, text, producer, metadata=None, *, identity_seed=None,
                            tainted=False):
     """Commit a producer wake (Kanban push wake, /loop tick) for ``source``'s route into the
@@ -917,7 +921,7 @@ async def admit_route_wake(runner, adapter, source, text, producer, metadata=Non
     if authority is None or entry is None:
         return False
     import uuid
-    identity = json.dumps([producer, key, identity_seed or uuid.uuid4().hex], separators=(',', ':'))
+    identity = wake_identity(producer, key, identity_seed or uuid.uuid4().hex)
     if source.platform == Platform.LOCAL or detached_route_of(source):
         # A local route (or a conversation its chat moved past, answered by its app viewers) has no
         # messaging provenance to borrow: its wake rides local_automation_v1 on the live session's own

@@ -14,7 +14,8 @@ from types import MappingProxyType
 from gateway import commitments as ledger
 from gateway import reach, reach_log
 from gateway.commitments import Actor, Commitment, State
-from gateway.commitments_capture import settle_cron_runs
+from gateway.commitments_capture import settle_cron_runs, settle_stale_messages
+from gateway.initiative.settings import load_settings as initiative_settings
 from gateway.proactive_scorecard import weekly
 from gateway.reach_policy import Messaging
 from gateway.reach_routes import NON_MESSAGING_SOURCES
@@ -113,8 +114,8 @@ class Report:
 
 
 def pending_reports(home, now: float) -> list[Report]:
-    found = [Report(c, kind) for c in ledger.list_for_follow_up(home, closed_since=now - REPORT_WINDOW_SECONDS)
-             for kind, applies in _REPORTED_WHEN.items() if applies(c, now)]
+    rows = ledger.list_for_follow_up(home, closed_since=now - REPORT_WINDOW_SECONDS, with_auto_messages=False)
+    found = [Report(c, kind) for c in rows for kind, applies in _REPORTED_WHEN.items() if applies(c, now)]
     known = reach_log.known_producer_keys(home, [report.producer_key for report in found])
     return [report for report in found if report.producer_key not in known]
 
@@ -124,7 +125,9 @@ def offers_due(home, now: float) -> list[reach.Offer]:
 
 
 def _has_follow_up_rows(home) -> bool:
-    return bool(ledger.list_for_follow_up(home, closed_since=time.time() - REPORT_WINDOW_SECONDS))
+    return (bool(ledger.list_for_follow_up(home, closed_since=time.time() - REPORT_WINDOW_SECONDS,
+                                           with_auto_messages=False))
+            or bool(ledger.open_with_subject(home, ledger.AUTO_MESSAGE_SUBJECT)))
 
 
 def report_due(home) -> int:
@@ -139,7 +142,8 @@ def report_due(home) -> int:
     due = []
     if _follow_up_gate.has_work(home, _has_follow_up_rows):
         settle_cron_runs(home, time.time())
-        due = offers_due(home, time.time())
+        settle_stale_messages(home, time.time())
+        due = [] if initiative_settings(home).enabled else offers_due(home, time.time())
     if scorecard and (weekly_offer := weekly.offer_due(home, local_now())) is not None:
         due.append(weekly_offer)
     for item in due:
@@ -152,7 +156,8 @@ def _needs_work(c: Commitment, now: float) -> bool:
 
 
 def gate(home, now: float) -> str:
-    due = [c for c in ledger.list_for_follow_up(home, closed_since=now) if _needs_work(c, now)]
+    due = [c for c in ledger.list_for_follow_up(home, closed_since=now, with_auto_messages=False)
+           if _needs_work(c, now)]
     if not due:
         return json.dumps({"wakeAgent": False})
     lines = ["Past-due promises:"]
