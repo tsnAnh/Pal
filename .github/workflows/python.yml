@@ -135,11 +135,6 @@ jobs:
           test-environment: 'true'
           prune-python-cache: true
 
-      - name: Install pinned ruff
-        uses: ./.github/actions/retry
-        with:
-          command: python -m scripts.ci.python_packages "$(python -m scripts.code_health --print-pins)"
-
       - name: Tests (all of tests/, slice ${{ matrix.slice }} of ${{ needs.changes.outputs.python_test_slice_count }})
         run: >-
           scripts/run_tests.sh tests
