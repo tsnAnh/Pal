@@ -9,7 +9,6 @@ from dataclasses import asdict, replace
 import json
 import os
 from pathlib import Path
-import threading
 
 from gateway.session_contract import SessionActor, SessionRef
 from gateway.session_persistence import authority_persistence
@@ -253,7 +252,8 @@ async def operation(authority, name, params, actor=None):
         if row['status'] == 'started':
             # The claim commits before execute() registers its event; latching the
             # cancellation on the admission here means that window cannot lose it.
-            _cancellations(authority).setdefault(row['admission_id'], threading.Event()).set()
+            from cron.cancellation import CronCancel
+            _cancellations(authority).setdefault(row['admission_id'], CronCancel()).cancel()
         return {'ok': True}
     result, flags = None, {}
     if row['status'] == 'terminal':
@@ -335,15 +335,14 @@ async def execute(authority, ref, row, policy):
             'error': text, 'error_surface': dict(CRON_SESSION_READ_ONLY_SURFACE)},
             'usage': {}}
         return text
+    from cron.cancellation import CancelRequest, CronCancel, _CombinedCancelEvent
     cancellations = _cancellations(authority)
-    cancel = cancellations.setdefault(row['admission_id'], threading.Event())
+    cancel = cancellations.setdefault(row['admission_id'], CronCancel())
     execution_id = scheduler_execution_id(data['cron_job']['id'], row['request_id'])
     # The frozen snapshot predates the fire's ledger row; the run's progress stamps need its id.
     job = dict(data['cron_job'], execution_id=execution_id)
     token = bind_execution(authority, ref.session_id, job['id'], execution_id)
     try:
-        from cron.cancellation import CancelRequest, _CombinedCancelEvent
-
         from agent.runtime_scope import bind_turn, claim_fence
         with (_profile_runtime_scope(authority_persistence(authority).scope.profile_dir),
               bind_turn(ref.session_id, row['admission_id'], claim_fence(row))):

@@ -46,3 +46,18 @@ def test_a_jobs_own_failure_and_a_lost_one_shot_are_told_at_once(sent, fail):
     assert 'failed' in fail(died, external_worker_exited_reason(1))
     once = jobs.create_job('remind me', 'in 2h', name='reminder', deliver='telegram')
     assert 'failed' in fail(once, DRAINED)
+
+
+@pytest.mark.parametrize('fail', [_raised, _returned])
+def test_a_run_the_stopping_gateway_cancelled_is_a_restart_failure(sent, fail):
+    from types import SimpleNamespace
+    from cron.cancellation import CronCancel
+    from gateway.session_runtime_workers import stop_authority_work
+    admitted = CronCancel()
+    stop_authority_work(SimpleNamespace(
+        runner=SimpleNamespace(), sessions={}, pending_stops={}, _cron_cancellations={'admission': admitted}))
+    assert admitted.is_set()
+    error = f"RuntimeError: Cron job 'digest' was stopped: {scheduler.cancel_reason(admitted)}"
+    job = jobs.create_job('report', 'every 1h', name='digest', deliver='telegram')
+    assert [fail(job, error), fail(job, error)] == ['', '']
+    assert 'failed' in fail(job, error)
