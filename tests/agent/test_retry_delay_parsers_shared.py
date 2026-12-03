@@ -72,3 +72,64 @@ class TestResetDelayOneTable:
 
         assert reset_delay_from_message("resets in the future, maybe") is None
         assert "reset_at" not in _normalize_error_context({"message": "resets in the future, maybe"})
+
+
+class TestWallClockReset:
+    """Claude plan limits say when they reopen as a wall-clock time in the account's zone."""
+
+    NOW = datetime(2026, 12, 3, 10, 0, tzinfo=UTC)  # 17:00 in Asia/Ho_Chi_Minh
+    ICT = "(Asia/Ho_Chi_Minh)"
+
+    @pytest.mark.parametrize("message, seconds", [
+        (f"You've hit your weekly limit · resets 6pm {ICT}", 3600),
+        (f"You've hit your weekly limit · resets 6:30pm {ICT}", 5400),
+        (f"You've hit your session limit · resets 6PM {ICT}", 3600),
+        ("You've hit your session limit · resets 3pm (Asia/Saigon)", 22 * 3600),
+        (f"resets 4pm {ICT}", 23 * 3600),
+        (f"resets 5pm {ICT}", 24 * 3600),
+        (f"resets Dec 7, 6pm {ICT}", 4 * 86400 + 3600),
+        (f"resets Dec 7 at 6pm {ICT}", 4 * 86400 + 3600),
+        (f"resets December 7 at 6:30pm {ICT}", 4 * 86400 + 5400),
+        (f"resets Jan 2, 6pm {ICT}", 30 * 86400 + 3600),
+        ("resets 12am (UTC)", 14 * 3600),
+        ("resets 12pm (UTC)", 2 * 3600),
+        (f"retry after 30s; resets 6pm {ICT}", 30),
+    ])
+    def test_reads_the_next_such_time_in_the_named_zone(self, message, seconds):
+        assert reset_delay_from_message(message, now=self.NOW) == pytest.approx(seconds)
+
+    def test_a_day_with_a_clock_change_is_not_twenty_four_hours(self):
+        before_spring_forward = datetime(2026, 3, 8, 2, 0, tzinfo=UTC)  # 21:00 EST on Mar 7
+        assert reset_delay_from_message(
+            "resets 9am (America/New_York)", now=before_spring_forward) == pytest.approx(11 * 3600)
+        before_fall_back = datetime(2026, 11, 1, 4, 0, tzinfo=UTC)  # 00:00 EDT on Nov 1
+        assert reset_delay_from_message(
+            "resets 9am (America/New_York)", now=before_fall_back) == pytest.approx(10 * 3600)
+
+    @pytest.mark.parametrize("message", [
+        "resets 6pm",
+        "resets 6pm (Mars/Olympus)",
+        "resets 6pm (../../etc/passwd)",
+        "resets 6pm ()",
+        "resets 13pm (UTC)",
+        "resets 0pm (UTC)",
+        "resets 6:75pm (UTC)",
+        "resets Feb 30, 6pm (UTC)",
+        "resets Smarch 7, 6pm (UTC)",
+        "resets Nov 29, 6pm (Asia/Ho_Chi_Minh)",
+        "resets soon (UTC)",
+    ])
+    def test_unknown_zone_unparsable_time_or_a_reset_months_away_is_no_reset(self, message):
+        assert reset_delay_from_message(message, now=self.NOW) is None
+
+    def test_error_context_carries_the_instant_for_the_claude_subscription_shape(self, monkeypatch):
+        import time
+        from agent.agent_runtime_helpers import extract_api_error_context
+
+        monkeypatch.setattr(time, "time", lambda: self.NOW.timestamp())
+        error = RuntimeError(
+            "Incomplete upstream response (first upstream attempt: status 429, capture incomplete, "
+            "native retries denied: 0, upstream said: " + "x" * 480 + "): You've hit your weekly "
+            f"limit · resets 6pm {self.ICT} (request_id=req_abc)")
+        error.status_code = 429
+        assert extract_api_error_context(error)["reset_at"] == pytest.approx(self.NOW.timestamp() + 3600)

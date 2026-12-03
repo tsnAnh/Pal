@@ -8,6 +8,8 @@ model clears the marker. The hint is read only from the AuthError in the cause c
 arbitrary failure text.
 """
 
+import contextlib
+import time
 from datetime import datetime, timedelta, timezone, UTC
 from unittest.mock import MagicMock, patch
 
@@ -114,21 +116,26 @@ def _raise_quota(**_kw):
     raise _quota_error()
 
 
-def _tick(job, home, deliveries, resolve):
+def _tick(job, home, deliveries, resolve, turn=None):
     """One real scheduler tick (preflight ON) with the provider resolver replaced by *resolve*; returns the
     stand-in for the run's store opener."""
+    store_patch = (patch("persistence_assembly.open_persistence", return_value=MagicMock())
+                   if turn is None else contextlib.nullcontext(MagicMock()))
     with patch("cron.scheduler._hermes_home", home), \
          patch("cron.scheduler_delivery._resolve_origin", return_value=None), \
          patch("hermes_cli.env_loader.load_hermes_dotenv"), \
          patch("hermes_cli.env_loader.reset_secret_source_cache"), \
-         patch("persistence_assembly.open_persistence", return_value=MagicMock()) as open_store, \
+         store_patch as open_store, \
          patch("tools.mcp_tool_discovery.discover_mcp_tools", return_value=[]), \
          patch("hermes_cli.runtime_provider.resolve_runtime_provider", side_effect=resolve), \
          patch("cron.delivery_queue.enqueue",
                side_effect=lambda execution_id, jb, content, **kw: (
                    deliveries.append(content), {"status": "pending"})[1]), \
          patch("run_agent.AIAgent") as agent_cls:
-        agent_cls.return_value.run_conversation.side_effect = RuntimeError("model said no")
+        if turn is None:
+            agent_cls.return_value.run_conversation.side_effect = RuntimeError("model said no")
+        else:
+            agent_cls.return_value.run_conversation.return_value = turn
         sched.run_one_job(dict(job))
     return open_store
 
@@ -179,3 +186,113 @@ def test_quota_hold_parks_past_window_survives_stale_rearm_and_clears_on_model_r
     j = update_job(job_id, {"schedule": "every 15m"})
     assert qh.STATE_KEY not in j
     assert datetime.fromisoformat(j["next_run_at"]) - now < timedelta(hours=1)
+
+
+WEEKLY_MSG = (
+    "HTTP 429: Incomplete upstream response (first upstream attempt: status 429, capture incomplete, "
+    "native retries denied: 0, upstream said: This request would exceed your account's rate limit. "
+    "Please try again later.): You've hit your weekly limit · resets 6pm (Asia/Ho_Chi_Minh) "
+    "(request_id=req_011)"
+)
+
+
+def _failed_turn(resets_in, *, reason="rate_limit", error=WEEKLY_MSG):
+    result = {"failed": True, "completed": False, "error": error, "final_response": error,
+              "failure_reason": reason}
+    if resets_in is not None:
+        result["failure_resets_at"] = time.time() + resets_in
+    return result
+
+
+def _raised_by(result):
+    with pytest.raises(RuntimeError) as caught:
+        sched._final_response_from_result(result, "j1", "weekly digest", MagicMock())
+    return caught.value
+
+
+def test_a_turn_that_failed_on_a_closed_plan_window_carries_the_reopen_time_to_the_hold():
+    """The provider's own reset, stamped on the failed turn where the answer entered the agent, is
+    what parks the job; the failure text stays what it was."""
+    held = _raised_by(_failed_turn(5 * 3600))
+    assert isinstance(held, qh.ProviderWindowClosed)
+    assert str(held) == WEEKLY_MSG
+    assert qh.hold_seconds_from_failure(held) == pytest.approx(5 * 3600, abs=5)
+    try:
+        raise RuntimeError("wrapped") from held
+    except RuntimeError as wrapped:
+        assert qh.hold_seconds_from_failure(wrapped) == pytest.approx(5 * 3600, abs=5)
+
+
+@pytest.mark.parametrize("result", [
+    _failed_turn(None),
+    _failed_turn(45),
+    _failed_turn(400 * 86400),
+    _failed_turn(5 * 3600, reason="upstream_rate_limit"),
+    _failed_turn(5 * 3600, reason="auth"),
+    {**_failed_turn(None), "failure_resets_at": True},
+    {**_failed_turn(None), "failure_resets_at": float("nan")},
+    {**_failed_turn(None), "failure_resets_at": "tomorrow"},
+])
+def test_a_plain_429_or_an_implausible_reset_keeps_failing_without_a_hold(result):
+    failure = _raised_by(result)
+    assert not isinstance(failure, qh.ProviderWindowClosed)
+    assert qh.hold_seconds_from_failure(failure) is None
+
+
+def test_reset_wording_in_an_agents_own_output_never_parks_a_job():
+    """Only a failed turn's stamped reset parks; the agent can quote the provider's sentence at will."""
+    quoted = f"The report says: {WEEKLY_MSG}"
+    assert qh.hold_seconds_from_failure(RuntimeError(quoted)) is None
+    assert qh.hold_seconds_from_failure(RuntimeError(WEEKLY_MSG)) is None
+    ok = {"final_response": quoted, "completed": True}
+    assert sched._final_response_from_result(ok, "j1", "weekly digest", MagicMock()).startswith("The report says")
+    failed_by_the_job_itself = {**_failed_turn(None), "failure_reason": "unknown", "error": quoted}
+    assert qh.hold_seconds_from_failure(_raised_by(failed_by_the_job_itself)) is None
+
+
+def test_the_alert_that_enters_a_hold_is_the_only_one_for_the_closed_window(tmp_cron_home):
+    """A job held through a window gets one notice, without the provider's wording; its next scheduled
+    fire that fails into the same closed window (the reset text named only a time of day) is silent."""
+    job = create_job("weekly digest", "0 12 * * 5", name="digest", deliver="slack:alerts")
+    job["_quota_hold_seconds"] = 5 * 3600
+
+    def compose(j):
+        return sched._compose_run_delivery(
+            j, success=False, error=f"RuntimeError: {WEEKLY_MSG}", final_response="", output_file=None)[0]
+
+    with patch("cron.scheduler._upsert_incident_for_failure", return_value=(False, None)):
+        first = compose(dict(job))
+        again = compose({**job, qh.STATE_KEY: "2026-12-03T18:00:00+07:00", "_scheduled_instant": "2026-12-03T11:00:00+00:00"})
+        manual = compose({**job, qh.STATE_KEY: "2026-12-03T18:00:00+07:00"})
+    assert "held through" in first
+    assert "weekly limit" not in first and "req_011" not in first
+    assert again == ""
+    assert "held through" in manual
+
+
+def test_a_weekly_limit_parks_the_job_once_and_a_refire_into_it_stays_quiet(tmp_cron_home, cron_owner):
+    """The real scheduler path for a failed turn stamped with the provider's reset: the job is parked
+    past it, the one alert says so without the provider's wording, and the scheduled fire that fails
+    into the same window parks the job again and sends nothing."""
+    (tmp_cron_home / "config.yaml").write_text(
+        "platforms:\n  slack:\n    enabled: true\n    token: xoxb-test\n", encoding="utf-8")
+    job = create_job("weekly digest", "every 30m", deliver="slack:alerts")
+    job_id = job["id"]
+    deliveries: list = []
+    resolved = lambda **_kw: {"provider": "openrouter", "api_key": "k", "base_url": "https://x.test/v1",
+                              "api_mode": "chat_completions"}
+
+    _tick(get_job(job_id), tmp_cron_home, deliveries, resolved, turn=_failed_turn(5 * 3600))
+    held = get_job(job_id)
+    assert held["last_status"] == "error"
+    assert datetime.fromisoformat(held["next_run_at"]) - datetime.now(UTC) >= timedelta(hours=5)
+    assert held[qh.STATE_KEY] == held["next_run_at"]
+    assert len(deliveries) == 1 and "held through" in deliveries[0]
+    assert "weekly limit" not in deliveries[0] and "req_011" not in deliveries[0]
+
+    refire = dict(held, _scheduled_instant=held["next_run_at"])
+    _tick(refire, tmp_cron_home, deliveries, resolved, turn=_failed_turn(5 * 3600))
+    assert len(deliveries) == 1, deliveries
+    reparked = get_job(job_id)
+    assert datetime.fromisoformat(reparked["next_run_at"]) - datetime.now(UTC) >= timedelta(hours=5)
+    assert reparked[qh.STATE_KEY] == reparked["next_run_at"]
