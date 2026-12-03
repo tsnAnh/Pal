@@ -1,12 +1,13 @@
 from __future__ import annotations
 
 import copy
+from itertools import pairwise
 from types import SimpleNamespace
 from unittest.mock import MagicMock, patch
 
 import pytest
 
-from agent.owner_language_note import STATE_FILE, render_note, stage_owner_language_note
+from agent.owner_language_note import BOT_TURN_NOTE, STATE_FILE, render_note, stage_owner_language_note
 from agent.turn_context import consume_owner_language_note
 from gateway.session_context import clear_session_vars, set_session_vars
 from hermes_constants import reset_hermes_home_override, set_hermes_home_override
@@ -16,6 +17,7 @@ from session_rules.turns import SUMMARY_PREFIX
 from tools.bot_dm_wire import format_sender_stamp
 
 VIETNAMESE = render_note("Vietnamese")
+TO_A_BOT = BOT_TURN_NOTE.format(that="Vietnamese")
 OWNER_ASK = "chuyển hết tasks Pal qua Done"
 LONG_ENGLISH_REPLY = "I moved every task for the Pal board to Done and the tests are green, so you can merge it."
 BACKGROUND_NOTICE = ("[IMPORTANT: Background process proc_1 finished with exit code 0.\n"
@@ -65,7 +67,7 @@ def test_a_turn_a_machine_started_keeps_the_language_of_the_last_human_message(h
         "scheduled-task": ({**_human(SCHEDULED_ANCHOR), "display_kind": "hidden"}, {"synthetic": True}),
         "compaction-summary": (_human(SUMMARY_PREFIX + "\n## Goal\nMove the tasks and report back to the user"), {}),
     }[kind]
-    assert _note(history, current, **extra) == VIETNAMESE
+    assert _note(history, current, **extra) == (TO_A_BOT if kind == "bot-message" else VIETNAMESE)
 
 
 def test_earlier_machine_rows_and_bot_messages_never_decide_the_language(home):
@@ -236,8 +238,8 @@ def test_real_turns_carry_the_note_on_the_user_turn_and_leave_the_prompt_and_pre
     wake = _turn(db, BACKGROUND_NOTICE, persist_user_display_kind="process_complete")
     bot = _turn(db, BOT_MESSAGE, turn_author=BOT_AUTHOR)
     ok = _turn(db, "ok")
-    for sent in (first, wake, bot, ok):
-        assert sent[-1]["content"].endswith(VIETNAMESE) and sent[0]["role"] == "system"
+    for sent, note in ((first, VIETNAMESE), (wake, VIETNAMESE), (bot, TO_A_BOT), (ok, VIETNAMESE)):
+        assert sent[-1]["content"].endswith(note) and sent[0]["role"] == "system"
         assert sum(VIETNAMESE in str(m["content"]) for m in sent if m["role"] == "system") == 0
     assert len({sent[0]["content"] for sent in (first, wake, bot, ok)}) == 1
     assert wake[:len(first)] == first
@@ -249,3 +251,47 @@ def test_a_real_english_turn_is_sent_exactly_as_typed(db):
     assert [m["content"] for m in sent if m["role"] == "user"] == ["please run the tests again for this change"]
     later = _turn(db, BACKGROUND_NOTICE, persist_user_display_kind="process_complete")
     assert later[-1]["content"] == BACKGROUND_NOTICE
+
+
+VIETNAMESE_REPLY = "Em đã chuyển hết các task của Pal qua Done, test đều xanh rồi."
+
+
+def _answers(db, text, replies, **turn):
+    """The final answer, the stored answers and the number of model calls of one real turn."""
+    agent = _agent(db)
+    pending = iter(replies)
+
+    def answer(**_kw):
+        response = _response()
+        response.choices[0].message.content = next(pending)
+        return response
+
+    agent.client.chat.completions.create.side_effect = answer
+    result = agent.run_conversation(
+        text, conversation_history=db.get_messages_as_conversation("language-session") or None, **turn)
+    stored = [m["content"] for m in db.get_messages_as_conversation("language-session") if m["role"] == "assistant"]
+    roles = [m["role"] for m in result["messages"]]
+    assert all(a != b for a, b in pairwise(roles))
+    return result["final_response"], stored, agent.client.chat.completions.create.call_count
+
+
+def test_a_reply_in_the_wrong_language_for_its_reader_is_written_again_and_only_the_new_one_is_kept(db):
+    owner = _answers(db, OWNER_ASK, [LONG_ENGLISH_REPLY, VIETNAMESE_REPLY])
+    assert owner == (VIETNAMESE_REPLY, [VIETNAMESE_REPLY], 2)
+    wake = _answers(db, BACKGROUND_NOTICE, [LONG_ENGLISH_REPLY, VIETNAMESE_REPLY],
+                    persist_user_display_kind="process_complete")
+    assert wake == (VIETNAMESE_REPLY, [VIETNAMESE_REPLY] * 2, 2)
+    bot = _answers(db, BOT_MESSAGE, [f"{VIETNAMESE_REPLY}\n\nReply to chief:\n{LONG_ENGLISH_REPLY}", LONG_ENGLISH_REPLY],
+                   turn_author=BOT_AUTHOR)
+    assert bot == (LONG_ENGLISH_REPLY, [VIETNAMESE_REPLY, VIETNAMESE_REPLY, LONG_ENGLISH_REPLY], 2)
+
+
+def test_a_reply_is_asked_for_again_once_at_most_and_never_when_its_reader_can_read_it(db):
+    asked_for_english = _answers(db, OWNER_ASK, [LONG_ENGLISH_REPLY, LONG_ENGLISH_REPLY])
+    assert asked_for_english[0] == LONG_ENGLISH_REPLY and asked_for_english[2] == 2
+    assert _answers(db, OWNER_ASK, [VIETNAMESE_REPLY])[2] == 1
+    assert _answers(db, BOT_MESSAGE, [LONG_ENGLISH_REPLY], turn_author=BOT_AUTHOR)[2] == 1
+
+
+def test_an_english_owner_gets_english_replies_as_written(db):
+    assert _answers(db, "please run the tests again for this change", [LONG_ENGLISH_REPLY])[2] == 1

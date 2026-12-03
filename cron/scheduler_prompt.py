@@ -105,6 +105,10 @@ def _archive_answer(archive: str) -> str | None:
     delivery lane itself suppresses) — so the caller falls through to an older
     archive instead of injecting prompt noise the job already has.
     """
+    title, _, document = archive.partition("\n")
+    if title.startswith("# Cron Job:") and title.endswith("(FAILED)") and _PROMPT_HEADING in document:
+        # The prompt half quotes that run's own data blocks, which read as this run's.
+        return "This run failed before it answered.\n" + document.rpartition("\n## Error\n")[2].replace("```", "").strip()
     # New writers stamp the prompt length outside user-owned text. Jump past
     # that prompt instead of searching its quoted markers for a response frame.
     prompt_frame = _PROMPT_FRAME_RE.search(archive)

@@ -3204,8 +3204,8 @@ def extract_api_error_context(error: Exception) -> dict[str, Any]:
             _set_reset_from_vendor_headers(context, headers)
     if "message" not in context and str(error).strip():
         context["message"] = str(error).strip()[:500]
-    if "reset_at" not in context and isinstance(context.get("message") or "", str):
-        delay = reset_delay_from_message(context.get("message") or "")
+    if "reset_at" not in context:
+        delay = reset_delay_from_message(f"{context.get('message') or ''}\n{str(error)[:4000]}")
         if delay is not None:
             context["reset_at"] = time.time() + delay
     return context

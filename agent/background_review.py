@@ -462,6 +462,9 @@ _MEMORY_ROUTING_BLOCK = (
     "unless the user marked it general ('always', 'from now on', 'remember') or stated a standing "
     "like/dislike ('I hate X', 'stop doing Y'). If unsure, leave it "
     "out — a wrong fact misleads every future session.\n\n"
+    "Never save that an app or account is or is not connected, or that a tool or feature is missing, "
+    "broken or unavailable: the user changes these at any time and they are checked live. Your own "
+    "reply is not evidence. When this conversation proved a saved entry wrong, replace or remove it.\n\n"
 )
 
 _MEMORY_REVIEW_PROMPT = (

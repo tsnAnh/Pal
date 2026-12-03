@@ -6,7 +6,8 @@ for example right after the computer wakes behind a VPN."
 
 The class is deliberately narrow: the run must have FAILED with a transient network /
 DNS error (``cron.scheduler_preflight._is_transient_provider_resolve_error``) AND the
-agent must have completed zero API calls. Nothing was executed and nothing was spent, so
+agent must have completed zero API calls, or the fire never reached the gateway before it
+was handed over (``never_reached_gateway``). Nothing was executed and nothing was spent, so
 re-running cannot double a side effect — unlike a generic failure retry (see PR #16512),
 which has to answer for one-shot dispatch accounting and mid-run side effects. Recurring
 jobs only: finite one-shots are pre-claimed by ``claim_dispatch`` (at-most-times, #38758)
@@ -63,6 +64,16 @@ def is_model_unreachable_failure(exc: BaseException, agent: Any = None) -> bool:
     from cron.scheduler_preflight import _is_transient_provider_resolve_error
 
     return _is_transient_provider_resolve_error(exc)
+
+
+def never_reached_gateway(exc: BaseException) -> bool:
+    """True when *exc* is a transient failure to reach the gateway. The caller only asks it for a
+    fire that was never journaled as sent (``attempted`` false in ``run_canonical_job``), so the
+    gateway never admitted the run: nothing executed and nothing was spent, as for a model that
+    could not be reached. A bad gateway address or a protocol mismatch is not transient."""
+    from hermes_cli.gateway_owner_restart import transport_lost
+
+    return transport_lost(exc)
 
 
 def _ladder_applies(job: dict[str, Any]) -> bool:

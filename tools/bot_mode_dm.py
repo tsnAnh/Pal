@@ -93,8 +93,7 @@ def message_agent_tool_schema() -> dict:
                 "a peer gateway, '<handle>@<connection>' when a handle exists on several machines. "
                 "target_state in the ack is a snapshot taken at hand-off: 'idle' can mean the turn has not "
                 "started yet, so rely on `status` and the later `outcome` line, never on it alone. "
-                "When YOU receive such a message: your first output is ONE short line to your owner saying "
-                "what you received and what you will do; your final text is the reply to the sender; do NOT "
+                "When YOU receive such a message: your final text is the reply to the sender; do NOT "
                 "call message_agent to answer it (that spends a hop of the max_hops limit). "
                 + BOT_REPLY_RULE
             ),

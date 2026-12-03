@@ -67,10 +67,10 @@ def flow_connection(params: Mapping[str, Any]) -> tuple[str | None, Failure | No
         return None, failure_of(exc)
 
 
-def account_rows(slug: str) -> list[dict]:
+def account_rows(slug: str, servers: Mapping[str, Any] | None = None) -> list[dict]:
     from hermes_cli.mcp_accounts import account_statuses
 
-    return [{"name": s.name, "status": s.status, "reason": s.reason} for s in account_statuses(slug)]
+    return [{"name": s.name, "status": s.status, "reason": s.reason} for s in account_statuses(slug, servers)]
 
 
 def aggregate_status(rows: list[dict]) -> str | None:

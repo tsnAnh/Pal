@@ -8,9 +8,10 @@ import random
 import re
 import threading
 import time
-from datetime import datetime, timezone, UTC
+from datetime import date, datetime, time as dt_time, timedelta, timezone, UTC
 from email.utils import parsedate_to_datetime
 from typing import Any, Optional
+from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 # Monotonic counter for jitter-seed uniqueness within a process; locked
 # because concurrent gateway sessions retry simultaneously.
@@ -107,7 +108,62 @@ def format_reset_window(seconds: float) -> str:
     return f"~{-(-seconds // 3600)}h" if seconds >= 3600 else f"~{-(-seconds // 60)} min"
 
 
-def reset_delay_from_message(message: str) -> Optional[float]:
+MAX_RESET_WINDOW_SECONDS = 35 * 86400
+
+# Claude plan limits: "resets 6pm (Asia/Ho_Chi_Minh)", "resets 6:30pm (Zone)", "resets Nov 29, 6pm (Zone)".
+# The zone is the account's; without one the wall-clock time names no instant.
+_WALL_CLOCK_RESET_RE = re.compile(
+    r"resets?\s+(?:(?P<month>[A-Za-z]{3,9})\.?\s+(?P<day>\d{1,2})(?:\s*,\s*|\s+))?(?:at\s+)?"
+    r"(?P<hour>\d{1,2})(?::(?P<minute>\d{2}))?\s*(?P<meridiem>[ap]m)\b\s*\((?P<zone>[A-Za-z0-9_+\-/]+)\)",
+    re.IGNORECASE,
+)
+_MONTHS = {
+    name: number
+    for number, names in enumerate(
+        ("jan january", "feb february", "mar march", "apr april", "may", "jun june", "jul july",
+         "aug august", "sep sept september", "oct october", "nov november", "dec december"), start=1)
+    for name in names.split()
+}
+
+
+def _wall_clock_reset_delay(message: str, now: datetime) -> Optional[float]:
+    """Seconds until the next ``resets [Mon D,] H[:MM]am|pm (Zone)`` time, or None for an unknown
+    zone, an impossible time or date, or a reset further away than any plan window (a date
+    already past this year reads as next year, so a misread date lands here, not on a hold)."""
+    m = _WALL_CLOCK_RESET_RE.search(message)
+    if m is None:
+        return None
+    try:
+        zone = ZoneInfo(m["zone"])
+    except (ZoneInfoNotFoundError, ValueError, OSError):
+        return None
+    hour, minute = int(m["hour"]), int(m["minute"] or 0)
+    if not 1 <= hour <= 12 or minute > 59:
+        return None
+    at = dt_time(hour % 12 + (12 if m["meridiem"].lower() == "pm" else 0), minute)
+    local_today = now.astimezone(zone).date()
+    if m["month"]:
+        month = _MONTHS.get(m["month"].lower())
+        if month is None:
+            return None
+        for year in (local_today.year, local_today.year + 1):
+            try:
+                when = datetime.combine(date(year, month, int(m["day"])), at, zone)
+            except ValueError:
+                return None
+            if when > now:
+                break
+        else:
+            return None
+    else:
+        when = datetime.combine(local_today, at, zone)
+        if when <= now:
+            when = datetime.combine(local_today + timedelta(days=1), at, zone)
+    delay = (when - now).total_seconds()
+    return delay if 0 < delay <= MAX_RESET_WINDOW_SECONDS else None
+
+
+def reset_delay_from_message(message: str, *, now: Optional[datetime] = None) -> Optional[float]:
     """Seconds-until-reset parsed from free-text provider error messages, or None."""
     if not message:
         return None
@@ -115,7 +171,7 @@ def reset_delay_from_message(message: str) -> Optional[float]:
         m = pattern.search(message)
         if m and (seconds := to_seconds(m)) is not None:
             return seconds
-    return None
+    return _wall_clock_reset_delay(message, now or datetime.fromtimestamp(time.time(), UTC))
 
 
 def jittered_backoff(attempt: int, *, base_delay: float = 5.0, max_delay: float = 120.0, jitter_ratio: float = 0.5) -> float:

@@ -1,5 +1,6 @@
 """Job-level visibility for a recovered, acknowledged worker death."""
 
+from cron.cancellation import RUNTIME_STOPPING
 from cron.scheduler_authority import DEFER_CAUSES
 
 
@@ -47,7 +48,7 @@ def record_unknown_worker_outcome(
     return True
 
 
-_RESTART_CAUSES = (*DEFER_CAUSES.values(), "Gateway connection failed", "Gateway connection timed out")
+_RESTART_CAUSES = (*DEFER_CAUSES.values(), RUNTIME_STOPPING, "Gateway connection failed", "Gateway connection timed out")
 QUIET_RESTART_FAILURES = 2
 
 
