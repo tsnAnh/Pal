@@ -326,7 +326,7 @@ struct DiscordSetupWizardTests {
     @Test func resumeFollowsWhatTheGatewayAlreadyHolds() async throws {
         let done = discordWizard(FakeDiscord(app: true, lists: [[studio]], existing: wizardInstalled))
         await done.load()
-        #expect(done.flow.engine.isFinished && done.installed == wizardInstalled)
+        #expect(done.stage == .connected(wizardInstalled) && done.installed == wizardInstalled)
 
         let many = discordWizard(FakeDiscord(app: true, lists: [[studio, garage]]))
         await many.load()
