@@ -75,6 +75,16 @@
     "kind": "bare_which"
   },
   {
+    "path": "gateway/initiative/collectors/github_client.py",
+    "symbol": "gh_ready",
+    "kind": "bare_which"
+  },
+  {
+    "path": "gateway/initiative/collectors/mail_imap.py",
+    "symbol": "himalaya_ready",
+    "kind": "bare_which"
+  },
+  {
     "path": "gateway/platforms/base.py",
     "symbol": "transcode_to_ogg_opus",
     "kind": "bare_which"
