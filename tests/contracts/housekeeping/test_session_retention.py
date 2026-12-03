@@ -335,6 +335,99 @@ def test_run_auto_prune_without_a_physical_admin_skips_lock_and_vacuum(backend, 
     assert store.state_meta.get("last_auto_prune") is not None
 
 
+# ── scheduled-run retention ──────────────────────────────────────────────────
+
+
+@pytest.fixture
+def fresh_cron_warnings(monkeypatch):
+    monkeypatch.setattr(session_retention, "_warned_cron_retention", set())
+
+
+def _seed_fleet(store):
+    old = NOW - 20 * DAY
+    _seed(store,
+          _payload("cron-old", old, old, "cron_complete", source="cron"),
+          _payload("cron-recent", NOW - 2 * DAY, NOW - 2 * DAY, "cron_complete", source="cron"),
+          _payload("cron-pinned", old, old, "cron_complete", source="cron"),
+          _payload("cron-hung", old, source="cron"),
+          _payload("cron-running", NOW - 60, source="cron"),
+          _payload("desktop-old", old, old, "done", source="desktop"),
+          _payload("slack-old", old, old, "done", source="slack"),
+          _payload("discord-old", old, old, "done", source="discord"),
+          _payload("cli-old", old, old, "done", source="cli"))
+    store.sessions.set_pinned(SessionId("cron-pinned"), True)
+
+
+def _present(store):
+    return sorted(sid for sid in ("cron-old", "cron-recent", "cron-pinned", "cron-hung", "cron-running",
+                                  "desktop-old", "slack-old", "discord-old", "cli-old") if store.sessions.get(SessionId(sid)))
+
+
+def test_cron_retention_deletes_only_old_ended_scheduled_runs_without_auto_prune(backend, scope_a):
+    store = backend.open(scope_a)
+    _seed_fleet(store)
+    result = _prune(store, scope_a, _Admin(), auto_prune=False, cron_retention_days=7, min_vacuum_freelist_ratio=-1.0)
+    assert (result["skipped"], result["pruned"], result["closed"], result["vacuumed"]) == (False, 1, 1, True)
+    assert _present(store) == ["cli-old", "cron-hung", "cron-pinned", "cron-recent", "cron-running", "desktop-old", "discord-old", "slack-old"]
+    assert store.sessions.get(SessionId("cron-hung")).ended_at is not None
+    assert store.sessions.get(SessionId("cron-running")).ended_at is None
+    assert store.state_meta.get("last_auto_prune") is None and store.state_meta.get("last_cron_run_prune") is not None
+
+
+@pytest.mark.parametrize("value", [None, 0, -1, "7", True, 7.5])
+def test_a_missing_or_wrong_cron_retention_deletes_nothing_and_warns_once(backend, scope_a, caplog, fresh_cron_warnings, value):
+    store = backend.open(scope_a)
+    _seed_fleet(store)
+    admin = _Admin()
+    caplog.set_level(logging.WARNING, logger="hermes_state")
+    days = [session_retention.parse_cron_retention_days(value) for _ in range(2)]
+    assert days == [0, 0]
+    assert _prune(store, scope_a, admin, auto_prune=False, cron_retention_days=days[0])["skipped"] is True
+    assert len(_present(store)) == 9 and admin.calls == []
+    assert len([m for _level, m in _messages(caplog) if "cron_retention_days" in m]) == (0 if value in (None, 0) else 1)
+
+
+def _seed_ancient_slack(store):
+    _seed(store, _payload("slack-ancient", NOW - 100 * DAY, NOW - 100 * DAY, "done", source="slack"))
+
+
+def test_a_shorter_cron_bound_governs_scheduled_runs_beside_a_longer_auto_prune(backend, scope_a):
+    store = backend.open(scope_a)
+    _seed_fleet(store)
+    _prune(store, scope_a, _Admin(), retention_days=60, cron_retention_days=7)
+    assert _present(store) == ["cli-old", "cron-hung", "cron-pinned", "cron-recent", "cron-running", "desktop-old", "discord-old", "slack-old"]
+
+
+def test_a_shorter_auto_prune_bound_governs_scheduled_runs_and_needs_no_second_pass(backend, scope_a):
+    store = backend.open(scope_a)
+    _seed(store, _payload("cron-mid", NOW - 10 * DAY, NOW - 10 * DAY, "cron_complete", source="cron"),
+          _payload("slack-mid", NOW - 10 * DAY, NOW - 10 * DAY, "done", source="slack"))
+    _prune(store, scope_a, _Admin(), retention_days=5, cron_retention_days=30)
+    assert [store.sessions.get(SessionId(sid)) is None for sid in ("cron-mid", "slack-mid")] == [True, True]
+    assert store.state_meta.get("last_cron_run_prune") is None
+
+
+def test_both_passes_hold_the_lock_once_and_vacuum_once(backend, scope_a):
+    store = backend.open(scope_a)
+    _seed_fleet(store)
+    _seed_ancient_slack(store)
+    admin = _Admin(ratio=0.5)
+    result = _prune(store, scope_a, admin, retention_days=60, cron_retention_days=7, min_vacuum_interval_days=0)
+    assert (result["pruned"], result["vacuumed"]) == (2, True)
+    assert admin.calls == ["acquire", "freelist_ratio", "vacuum_blockers", "vacuum", ("release", "lock-1")]
+    assert all(store.state_meta.get(key) is not None for key in ("last_auto_prune", "last_cron_run_prune"))
+
+
+def test_the_scheduled_run_pass_has_its_own_interval_gate(backend, scope_a):
+    store = backend.open(scope_a)
+    _seed_fleet(store)
+    _seed_ancient_slack(store)
+    assert _prune(store, scope_a, None, retention_days=60)["pruned"] == 1
+    first = _prune(store, scope_a, None, retention_days=60, cron_retention_days=7)
+    assert (first["skipped"], first["pruned"]) == (False, 1) and "cron-old" not in _present(store)
+    assert _prune(store, scope_a, None, retention_days=60, cron_retention_days=7)["skipped"] is True
+
+
 # ── collect_retired_media and collect_retired_spillover ──────────────────────
 
 
