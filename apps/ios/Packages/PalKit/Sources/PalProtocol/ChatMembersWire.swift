@@ -10,26 +10,61 @@ public struct ChatAudienceMemberWire: Decodable, Sendable, Hashable, Identifiabl
     }
 }
 
+public struct ChatPendingAccessWire: Decodable, Sendable, Hashable, Identifiable {
+    public var userId: String
+    public var displayName: String
+    public var firstSeenAt: Double
+    public var channelId: String
+
+    public var id: String { userId }
+
+    public init(userId: String, displayName: String, firstSeenAt: Double = 0, channelId: String = "") {
+        self.userId = userId
+        self.displayName = displayName
+        self.firstSeenAt = firstSeenAt
+        self.channelId = channelId
+    }
+
+    enum CodingKeys: String, CodingKey {
+        case userId = "user_id", displayName = "display_name", firstSeenAt = "first_seen_at", channelId = "channel_id"
+    }
+}
+
 public struct ChatAudienceWire: Decodable, Sendable, Hashable {
     public var policy: ChatAudiencePolicy
     public var members: [ChatAudienceMemberWire]
     public var includeRestricted: Bool
     public var memberTurnsPerHour: Int
     public var revision: Int
+    public var ownerId: String?
+    public var roleIds: [String]?
+    public var channelIds: [String]?
+    public var requireMention: Bool?
+    public var pending: [ChatPendingAccessWire]?
+    public var adapter: ChatAdapterStatusWire?
 
     public init(
-        policy: ChatAudiencePolicy, members: [ChatAudienceMemberWire], includeRestricted: Bool, memberTurnsPerHour: Int, revision: Int
+        policy: ChatAudiencePolicy, members: [ChatAudienceMemberWire], includeRestricted: Bool, memberTurnsPerHour: Int, revision: Int,
+        ownerId: String? = nil, roleIds: [String]? = nil, channelIds: [String]? = nil, requireMention: Bool? = nil,
+        pending: [ChatPendingAccessWire]? = nil, adapter: ChatAdapterStatusWire? = nil
     ) {
         self.policy = policy
         self.members = members
         self.includeRestricted = includeRestricted
         self.memberTurnsPerHour = memberTurnsPerHour
         self.revision = revision
+        self.ownerId = ownerId
+        self.roleIds = roleIds
+        self.channelIds = channelIds
+        self.requireMention = requireMention
+        self.pending = pending
+        self.adapter = adapter
     }
 
     enum CodingKeys: String, CodingKey {
-        case policy, members, revision
+        case policy, members, revision, pending, adapter
         case includeRestricted = "include_restricted", memberTurnsPerHour = "member_turns_per_hour"
+        case ownerId = "owner_id", roleIds = "role_ids", channelIds = "channel_ids", requireMention = "require_mention"
     }
 }
 

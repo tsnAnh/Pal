@@ -26,6 +26,10 @@ private actor FakeMemberClient: ChatMemberClient {
         return stored
     }
 
+    func approve(_ scope: ChatInstallScope, userId: String, expectedRevision: Int) async throws -> ChatAudienceWire { stored }
+
+    func dismiss(_ scope: ChatInstallScope, userId: String) async throws -> ChatAudienceWire { stored }
+
     func people(_ scope: ChatInstallScope, query: String, cursor: String?) async throws -> ChatPeoplePageWire {
         ChatPeoplePageWire(people: [], nextCursor: nil)
     }

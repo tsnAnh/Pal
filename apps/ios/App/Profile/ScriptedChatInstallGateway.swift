@@ -236,6 +236,14 @@ extension ScriptedChatInstallGateway {
         return audienceWire()
     }
 
+    func approve(_ scope: ChatInstallScope, userId: String, expectedRevision: Int) async throws -> ChatAudienceWire {
+        throw ChatInstallClientError.unsupported
+    }
+
+    func dismiss(_ scope: ChatInstallScope, userId: String) async throws -> ChatAudienceWire {
+        throw ChatInstallClientError.unsupported
+    }
+
     func people(_ scope: ChatInstallScope, query: String, cursor: String?) async throws -> ChatPeoplePageWire {
         let wanted = query.trimmingCharacters(in: .whitespaces)
         let matches = Self.people.filter { wanted.isEmpty || $0.name.localizedCaseInsensitiveContains(wanted) }
