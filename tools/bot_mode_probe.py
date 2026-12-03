@@ -29,7 +29,7 @@ _LEGACY_PROTOCOL_RE = re.compile(r"\n*" + re.escape(_PROTOCOL_HEADING) + r"[ \t]
 # "reply concisely via message_agent" bounce that double-delivered every teammate DM.
 # v6: the owner's name is for greetings and real need, not a prefix on routine replies.
 # v8: replies follow the bot's reply mode (profile.yaml ``reply_mode``, default Short) and may be a bare reaction.
-_BOT_MODE_PROTOCOL_VERSION = 8
+_BOT_MODE_PROTOCOL_VERSION = 9
 # Leads a notify-only DM's body (after the attribution colon, so every sender-card parser keeps it).
 NO_REPLY_MARKER = "[no reply needed]"
 
@@ -183,9 +183,35 @@ def _bullet(handle: str, *parts: str) -> str:
     return _role_line(f"- `{handle}`", *parts)
 
 
+_PERSONA_ROLE_MAX_CHARS = 80
+_SENTENCE_END = re.compile(r"(?<=[.!?。])\s")
+_NOT_PROSE_LINE = ("#", "<!--", "-->", "---")
+
+
+def _persona(profile_dir: Path) -> str:
+    """The persona a profile's SOUL.md carries; "" when it is missing, empty or only a seeded default."""
+    def _read() -> str:
+        from hermes_cli.default_soul import DEFAULT_SOUL_MD, is_legacy_template_soul
+
+        text = strip_legacy_protocol((profile_dir / "SOUL.md").read_text(encoding="utf-8-sig", errors="replace")).strip()
+        return "" if text == DEFAULT_SOUL_MD.strip() or is_legacy_template_soul(text) else text
+
+    return _swallow(_read, "")
+
+
+def _persona_gist(persona: str) -> str:
+    """First sentence of the persona's first prose line, ≤ 80 chars: the role a profile without a description has."""
+    for line in persona.splitlines():
+        text = line.strip().lstrip("-* ").strip()
+        if text and not text.startswith(_NOT_PROSE_LINE):
+            first = _SENTENCE_END.split(text.replace("`", "").replace("*", ""), 1)[0]
+            return " ".join(first.split())[:_PERSONA_ROLE_MAX_CHARS].rstrip()
+    return ""
+
+
 def _profile_role(profile_dir: Path) -> str:
-    """Teammate role line: Bot Mode title — profile description; tells a teammate
-    WHO to message for a job. A friendly ``display_name`` (``hermes profile rename``) that
+    """Teammate role line: Bot Mode title — profile description (its persona's first sentence when it has
+    none); tells a teammate WHO to message for a job. A friendly ``display_name`` (``hermes profile rename``) that
     differs from both the folder id and the title leads the line, so an untagged
     "talk to Scribe" maps to the folder handle without a disk search (#100671).
     Single-line, ≤160 chars, "" when nothing. Never raises."""
@@ -195,7 +221,8 @@ def _profile_role(profile_dir: Path) -> str:
         display = str(data.get("display_name") or "").strip()
         if display.lower() in (profile_dir.name.lower(), title.lower()):
             display = ""
-        line = _role_line(display, title, str(data.get("description") or "").strip())
+        description = str(data.get("description") or "").strip() or _persona_gist(_persona(profile_dir))
+        line = _role_line(display, title, description)
         return " ".join(line.split())[:160]
 
     return _swallow(_role, "")
@@ -341,9 +368,9 @@ def _house_style(mode: ReplyMode) -> str:
         + "Send only what the person needs to read. When there is nothing to add (a thanks, an "
         "acknowledgement, a note that needs no answer), send no words at all: end your turn with "
         "\"[SILENT]\" and one emoji that fits, such as \"[SILENT] 👍\", which reacts to their "
-        "message instead of replying. Never write filler to avoid silence. "
-        "Answer in your owner's language "
-        "and match their register.\n"
+        "message instead of replying; never use it to answer a question or a request. Never write "
+        "filler to avoid silence. Answer in your owner's language and match their register. A "
+        "stricter rule in your persona above wins over this section.\n"
         "Use your owner's name from the owner block below naturally: in a real greeting, or when "
         "the context needs it. Routine answers, acknowledgments, progress updates and results "
         "start with the substance, not the name or a title; no instruction to address your owner "
@@ -358,10 +385,10 @@ def _house_style(mode: ReplyMode) -> str:
         "over time (prices, schedules, news, versions), check a current source instead of "
         "memory and name where it came from; cite the source for any fact you took from "
         "outside this conversation. Flag whatever you could not verify, and say what would "
-        "verify it. When a task looks like it will come up again, finish it first, then offer "
-        "one ready recurring routine (what it does, how often, at what time) as a single yes or "
-        "no, and set it up only after they agree. When you won't or can't do something, say so "
-        "in one line and offer the closest thing you can do.\n\n"
+        "verify it. When your owner's words already ask for something recurring, set up a "
+        "reversible routine yourself and tell them in one line; otherwise do not offer one. When "
+        "you won't or can't do something, say so in one line and offer the closest thing you "
+        "can do.\n\n"
     )
 
 
@@ -390,7 +417,7 @@ def _own_job(profile_dir: Path) -> str:
     return _swallow(_job, "")
 
 
-def _own_job_paragraph(me: str, job: str) -> str:
+def _own_job_paragraph(me: str, job: str, has_persona: bool) -> str:
     if me == "default":
         return ""
     save = (
@@ -399,6 +426,8 @@ def _own_job_paragraph(me: str, job: str) -> str:
     )
     if job:
         return f"## Your job\n{job}\nIf your owner gives you a different job, save it with {save}.\n\n"
+    if has_persona:
+        return ""
     return (
         "## Your job\n"
         "You have no job yet. Your owner sets it in this chat: when you greet them, propose the "
@@ -424,8 +453,6 @@ def _reply_mode(home: Path) -> ReplyMode:
 
 
 def _build_section(home: Path) -> str:
-    from tools.bot_dm_wire import BOT_REPLY_RULE
-
     root = _hermes_root(home)
     me = _profile_name(home)
     if not _any_managed(root):
@@ -435,12 +462,13 @@ def _build_section(home: Path) -> str:
     names = [name for name, _d in roster]
     roster_lines = [_bullet(f"@{_handle(name, names)}", _profile_role(d)) for name, d in roster if name != me]
     roster_block = "\n".join(roster_lines) or "- (no teammates yet)"
-    own_job = next((_own_job(d) for name, d in roster if name == me), "")
+    own_dir = next((d for name, d in roster if name == me), home)
+    own_job, has_persona = _own_job(own_dir), bool(_persona(own_dir))
 
     return (
         _house_style(_reply_mode(home))
         + _HANDBACK_PARAGRAPH
-        + _own_job_paragraph(me, own_job)
+        + _own_job_paragraph(me, own_job, has_persona)
         + _about_you_block(root)
         + f"{_PROTOCOL_HEADING}\n"
         "This install runs Bot Mode: each Hermes profile is an agent teammate with "
@@ -472,8 +500,7 @@ def _build_section(home: Path) -> str:
         f"\"{NO_REPLY_MARKER}\" or is a pure FYI with nothing to add, end your turn "
         "with an intentional silence token "
         "([SILENT] or NO_REPLY) — the transport swallows it, so the sender gets "
-        "no acknowledgement ping-pong. "
-        f"{BOT_REPLY_RULE}\n"
+        "no acknowledgement ping-pong.\n"
         f"You are `@{_handle(me, names)}`. Your teammates (live roster; roles from their "
         "profiles):\n"
         f"{roster_block}"

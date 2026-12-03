@@ -1043,3 +1043,30 @@ def test_steer_priority_rule_reaches_default_and_custom_soul_prompts_once():
             prompt = build_system_prompt(agent)
         assert prompt.count(_STEER_PRIORITY_RULE) == 1
         assert ("Mochi" in prompt) == bool(soul)
+
+
+class TestBotChatSurfaceHint:
+    """Bot Chats run as platform ``cli`` but the owner reads them in the Pal app, not a terminal."""
+
+    @staticmethod
+    def _hint(**fields):
+        from agent.system_prompt import platform_hint
+
+        return platform_hint(SimpleNamespace(platform="cli", _platform_hint_overrides=None, **fields))
+
+    def test_a_bot_chat_is_told_it_is_in_the_app_and_may_attach_files(self):
+        hint = self._hint(_bot_chat_timeless_prompt=True)
+
+        assert "plain terminal" not in hint and "NOT intercepted" not in hint
+        assert "Pal app" in hint and "MEDIA:/absolute/path" in hint
+
+    def test_a_terminal_session_keeps_the_terminal_hint(self):
+        assert "plain terminal" in self._hint(_bot_chat_timeless_prompt=False)
+
+    def test_the_cli_override_still_applies_to_a_bot_chat(self):
+        from agent.system_prompt import platform_hint
+
+        agent = SimpleNamespace(platform="cli", _bot_chat_timeless_prompt=True,
+                                _platform_hint_overrides={"cli": {"append": "EXTRA"}})
+
+        assert platform_hint(agent).endswith("EXTRA")

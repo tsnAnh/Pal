@@ -46,5 +46,5 @@ def test_message_agent_description_carries_the_rule():
 
 
 @pytest.mark.usefixtures("_fresh_probe_cache")
-def test_protocol_paragraph_carries_the_rule(tmp_path):
-    _assert_rule(bot_mode_probe.get_bot_mode_protocol_section(_managed_home(tmp_path)))
+def test_protocol_paragraph_leaves_the_rule_to_the_schema_and_the_delivered_message(tmp_path):
+    assert "Replying to a bot" not in bot_mode_probe.get_bot_mode_protocol_section(_managed_home(tmp_path))

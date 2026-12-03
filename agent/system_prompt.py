@@ -18,11 +18,12 @@ from pathlib import Path
 from typing import Any, Dict, List, Optional, Tuple
 
 from agent.delegation_context import owned_kanban_task
+from agent.oneshot_footprint import agent_is_oneshot, agent_is_wake, wake_skills_line
 from agent.prompt_cache_scope import conversation_id
 from agent.prompt_builder import (
     CRON_QUEUED_CLARIFY_HINT, DEFAULT_AGENT_IDENTITY, EXECUTION_GUIDANCE_MODELS, GOOGLE_MODEL_OPERATIONAL_GUIDANCE,
     HERMES_AGENT_HELP_GUIDANCE, HERMES_AGENT_HELP_GUIDANCE_NO_SKILLS, KANBAN_GUIDANCE,
-    ASK_ONLY_WHEN_NEEDED_GUIDANCE, PARALLEL_TOOL_CALL_GUIDANCE, PLATFORM_HINTS, SESSION_SEARCH_GUIDANCE,
+    ASK_ONLY_WHEN_NEEDED_GUIDANCE, BOT_CHAT_APP_HINT, PARALLEL_TOOL_CALL_GUIDANCE, PLATFORM_HINTS, SESSION_SEARCH_GUIDANCE,
     OWNER_PROACTIVE_GUIDANCE, SKILLS_GUIDANCE, STEER_CHANNEL_NOTE, TASK_COMPLETION_GUIDANCE, TELEGRAM_RICH_MESSAGES_HINT,
     TOOL_USE_ENFORCEMENT_GUIDANCE, TOOL_USE_ENFORCEMENT_MODELS, drain_truncation_warnings,
 )
@@ -320,6 +321,9 @@ def _skills_prompt(agent: Any) -> str:
     categories to names-only — never hidden, every name stays visible."""
     if not any(name in agent.valid_tool_names for name in ['skills_list', 'skill_view', 'skill_manage']):
         return ""
+    carried = tuple(getattr(agent, "_carried_skills", ()))
+    if carried and agent_is_wake(agent):
+        return wake_skills_line(carried, agent.valid_tool_names)
     import model_tools
     avail_toolsets = {model_tools.get_toolset_for_tool(tool_name) for tool_name in agent.valid_tool_names} - {None, ""}
     try:
@@ -470,8 +474,9 @@ def platform_hint(agent: Any) -> str:
     """Built-in/plugin platform hint + Telegram rich-messages opt-in + config
     override + desktop TUI clarifier; cron agents also carry their delivery channel's hint."""
     platform_key = (agent.platform or "").lower().strip()
-    _effective_hint = _resolve_platform_hint(
-        agent, platform_key, _default_platform_hint(platform_key, getattr(agent, "valid_tool_names", ())))
+    default_hint = (BOT_CHAT_APP_HINT if platform_key == "cli" and getattr(agent, "_bot_chat_timeless_prompt", False)
+                    else _default_platform_hint(platform_key, getattr(agent, "valid_tool_names", ())))
+    _effective_hint = _resolve_platform_hint(agent, platform_key, default_hint)
     if platform_key == "tui" and _effective_hint:
         _effective_hint = _tui_embedded_pane_clarifier(_effective_hint)
     if platform_key == "cron":
@@ -592,8 +597,7 @@ def _guidance_parts(agent: Any) -> list[str]:
     if not agent.valid_tool_names:
         return parts
     # Steering only lands inside tool results, so only reachable with tools; a one-shot has nobody to steer it.
-    from agent.oneshot_footprint import agent_is_oneshot
-    if not agent_is_oneshot(agent):
+    if not (agent_is_oneshot(agent) or agent_is_wake(agent)):
         parts.append(STEER_CHANNEL_NOTE)
     # agent.tool_use_enforcement / agent.execution_guidance: "auto" (default)
     # matches the hardcoded model lists; true/false force; a list gives custom
