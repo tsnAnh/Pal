@@ -107,10 +107,13 @@ def test_keys_are_stable_across_a_restart_and_the_cursor_never_replays_mail(tmp_
     ("precedence-bulk", {"extra": {"Precedence": "bulk"}}),
     ("auto-submitted", {"extra": {"Auto-Submitted": "auto-generated"}}),
     ("noreply", {"sender": "Shop <noreply@shop.example>", "subject": "Your order shipped"}),
+    ("noreply-suffix", {"sender": "Store <testflight_no_reply@store.example>", "subject": "Build 12 is ready to test"}),
     ("promotions", {"labels": ("INBOX", "CATEGORY_PROMOTIONS")}),
     ("social", {"labels": ("INBOX", "CATEGORY_SOCIAL")}),
     ("forums", {"labels": ("INBOX", "CATEGORY_FORUMS")}),
     ("github", {"sender": "Bot <notifications@github.com>", "extra": {"X-GitHub-Reason": "mention"}}),
+    ("own-sign-in-link", {"sender": "Svc <no-reply-8jqnh5@mail.svc.example>", "subject": "Your secure link to Svc is here"}),
+    ("own-sign-in-code", {"sender": "Svc <noreply@svc.example>", "subject": "Mã xác minh của bạn", "snippet": "Đăng nhập"}),
     ("own-mail", {"sender": f"Me <{OWNER}>"}),
     ("not-addressed-to-owner", {"to": "team@corp.example"}),
 ])
@@ -123,6 +126,8 @@ def test_noise_never_becomes_a_signal(tmp_path, name, kwargs):
     ("Payment failed for your subscription", False),
     ("New sign-in to your account", True),
     ("Your domain expires in 3 days", False),
+    ("There was an issue with your submission of Notes", False),
+    ("[Action required] Restore nameservers for shop.example", False),
     ("Invitation: planning @ Tue 10am", False),
 ])
 def test_noreply_alerts_are_kept(tmp_path, subject, urgent):

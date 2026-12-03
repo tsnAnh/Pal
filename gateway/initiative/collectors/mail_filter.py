@@ -10,17 +10,22 @@ from gateway.initiative.collectors._support import safe_text, signal_text
 from gateway.initiative.signals import Signal
 
 _AUTOMATED_LOCAL = re.compile(
-    r"(?i)^(?:no[-_.]?reply|do[-_.]?not[-_.]?reply|mailer[-_.]?daemon|postmaster|bounces?(?:[-+_.].*)?|"
+    r"(?i)^(?:(?:[^@]*[-_.+])?(?:no|do[-_.]?not)[-_.]?reply|mailer[-_.]?daemon|postmaster|bounces?(?:[-+_.].*)?|"
     r"notifications?|alerts?|automated|system)(?:[-+_.].*)?$")
 _SECURITY = re.compile(
     r"(?i)sign[- ]?in|log[- ]?in|new device|security alert|suspicious|unusual activity|"
     r"password (?:was )?(?:reset|changed)|2-step|two-factor|verify (?:it'?s )?you|account (?:locked|compromised)|"
     r"đăng nhập|bảo mật")
+_OWN_LOGIN_STEP = re.compile(
+    r"(?i)\b(?:verification|security|confirmation|authentication|access|one[- ]time|sign[- ]?in|log[- ]?in) (?:pass)?code\b|\b(?:otp|passcode)\b|"
+    r"\b(?:secure|magic|sign[- ]?in|log[- ]?in) link\b|mã (?:xác (?:nhận|minh|thực)|đăng nhập|bảo mật|otp)")
 _PAYMENT_OR_EXPIRY = re.compile(
     r"(?i)payment (?:failed|declined|unsuccessful|issue|problem|overdue|past due)|(?:failed|declined|unsuccessful) payment|"
-    r"card (?:declined|expired|expiring|was declined)|billing (?:problem|issue)|invoice (?:overdue|past due)|"
+    r"(?:payments?|account|payout) (?:is |are |was )?on hold|card (?:declined|expired|expiring|was declined)|billing (?:problem|issue)|invoice (?:overdue|past due)|"
     r"expir(?:es|ing|ed|ation)|subscription (?:ends|ending|cancell?ed|renew)|renewal|certificate|domain|"
-    r"thanh toán|hết hạn")
+    r"action (?:required|needed)|will be (?:deleted|suspended|closed|removed)|\b(?:suspended|rejected)\b|"
+    r"issues? with your (?:submission|app|build|order|account)|ready for (?:sale|distribution)|review (?:is )?complete|"
+    r"thanh toán|hết hạn|cần (?:xử lý|hành động)")
 _CALENDAR_CHANGE = re.compile(
     r"(?i)^(?:updated )?invitation\b|\binvitation (?:updated|canceled|cancelled)\b|\b(?:event )?(?:canceled|cancelled|rescheduled|moved)\b")
 _REPLY_TAIL = re.compile(r"(?s)\bOn [^\n]{5,120}? wrote:.*")
@@ -82,6 +87,9 @@ def triage(item: MailItem, thread: Callable[[], ThreadState]) -> Triage | None:
         return None
     alert, security = _alert(item)
     automated = bool(_AUTOMATED_LOCAL.match(item.sender_addr.partition("@")[0]))
+    # the code or link of a sign-in the owner is doing right now is of no use to them minutes later
+    if automated and _OWN_LOGIN_STEP.search(item.subject):
+        return None
     if (item.bulk or item.list_unsubscribe or automated) and not alert:
         return None
     state = thread()
