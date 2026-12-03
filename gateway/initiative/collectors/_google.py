@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import functools
 import importlib.util
 import json
 from collections.abc import Callable, Mapping
@@ -44,7 +45,7 @@ def authorized_session(home: Path) -> Any:
     try:
         creds = Credentials.from_authorized_user_file(str(Path(home) / TOKEN_FILE))
         if creds.refresh_token and (creds.expired or not creds.token):
-            creds.refresh(Request(timeout=CLI_TIMEOUT_SECONDS))
+            creds.refresh(functools.partial(Request(), timeout=CLI_TIMEOUT_SECONDS))
     except (OSError, ValueError, GoogleAuthError):
         raise CollectorUnavailable("google sign-in is no longer valid") from None
     return AuthorizedSession(creds)
