@@ -19,9 +19,10 @@ def test_a_log_yields_the_seconds_of_every_file_the_runner_printed():
     assert refresh.file_seconds(LOG) == {"tests/scripts/test_probe.py": 97.4, "tests/tools/test_red.py": 12.0}
 
 
-def test_a_weight_is_the_mean_over_runs_and_files_below_the_minimum_are_left_to_the_default():
+def test_a_weight_is_the_median_over_runs_and_files_below_the_minimum_are_left_to_the_default():
     runs = [
         {"tests/a.py": 10.0, "tests/b.py": 3.0, "tests/c.py": 5.0},
-        {"tests/a.py": 20.0, "tests/b.py": 4.0},
+        {"tests/a.py": 90.0, "tests/b.py": 4.0},
+        {"tests/a.py": 12.0, "tests/b.py": 3.0},
     ]
-    assert refresh.mean_weights(runs) == {"tests/a.py": 15.0, "tests/c.py": 5.0}
+    assert refresh.median_weights(runs) == {"tests/a.py": 12.0, "tests/c.py": 5.0}
