@@ -71,7 +71,8 @@ def test_a_summarized_chat_must_have_grown_again():
     assert policy.worth([summary, *grown, *grown])
 
 
-def test_an_idle_bot_chat_is_compacted_without_a_message(tmp_path):
+@pytest.mark.parametrize("reset_first", [False, True])
+def test_an_idle_bot_chat_is_compacted_without_a_message(tmp_path, reset_first):
     root = Path(__file__).resolve().parents[2]
     home, user = tmp_path / "state", tmp_path / "user"
     home.mkdir(mode=0o700)
@@ -116,6 +117,7 @@ def test_an_idle_bot_chat_is_compacted_without_a_message(tmp_path):
             async def call(method, **params):
                 reply = await rpc(ws, method, **params)
                 assert "result" in reply, reply
+                return reply["result"]
 
             async def turn(text, count):
                 await call("prompt.submit", session_id=chat, input_id=text[:10], text=text)
@@ -124,7 +126,10 @@ def test_an_idle_bot_chat_is_compacted_without_a_message(tmp_path):
                        author={"id": "bot:peer/sender", "name": "Sender", "is_bot": True})
             await async_wait_until(lambda: settled(1), timeout=30, what="first turn")
             chat = query("SELECT id FROM sessions WHERE title='Bot Chat'")[0][0]
-            await call("session.resume", session_id=chat)
+            opened = await call("session.resume", session_id=chat)
+            if reset_first:
+                await call("session.mutate", session_id=chat, request_id="reset", operation="reset", payload={},
+                           expected_revision=opened["revision"], expected_generation=opened["execution_generation"])
             for index in range(8):
                 await turn(f"HISTORY_{index} " + "older words " * 4000, index + 2)
             assert archived() == 0

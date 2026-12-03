@@ -83,7 +83,8 @@ def find_candidate(authority: Any, now: float) -> Optional[Candidate]:
     chat = store.sessions.get_by_title(BOT_CHAT_TITLE)
     if chat is None:
         return None
-    tip = store.lineage.tip(chat.session_id) or chat.session_id
+    # The receipt names the live segment: the root of a chat that was reset is a closed, older transcript.
+    tip = store.lineage.tip(store.bindings.receipt(chat.session_id).current_target)
     touched = last_request_at(store.usage.prompt_cache_clock(tip))
     if touched is None or not policy.due(now - touched):
         return None
