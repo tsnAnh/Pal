@@ -146,6 +146,7 @@ jobs:
           --slice ${{ matrix.slice }}/${{ needs.changes.outputs.python_test_slice_count }}
           --known-failures tests/ci/known_failures.json
         env:
+          HERMES_TEST_FORKSERVER: "1"
           OPENROUTER_API_KEY: ""
           OPENAI_API_KEY: ""
           NOUS_API_KEY: ""
