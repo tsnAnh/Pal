@@ -351,7 +351,7 @@ def test_the_notice_carries_the_rules_and_the_autonomy_classes(engine, home, col
     offer(collector, engine, home, clock, signal("a", link="https://example.com/x"))
     settle(engine, home, clock)
     notice = turns.last_text
-    for needle in ("act, tell, or stay silent", "[SILENT]", "At most four short sentences", "`commitment` tool",
+    for needle in ("Look before you judge", "act, tell, or stay silent", "[SILENT]", "At most four short sentences", "`commitment` tool",
                    "ask your owner before spending money and messaging people", "https://example.com/x",
                    "memory tool", "INTERNAL NOTIFICATION"):
         assert needle in notice

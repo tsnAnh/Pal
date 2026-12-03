@@ -14,6 +14,7 @@ _BULK_CATEGORIES = frozenset({"CATEGORY_PROMOTIONS", "CATEGORY_SOCIAL", "CATEGOR
 _HEADERS = ("From", "To", "Cc", "Subject", "Message-ID", "List-Id", "List-Unsubscribe", "Precedence",
             "Auto-Submitted", "X-GitHub-Reason")
 MAX_FETCH = 30
+THREAD_RESERVE_SECONDS = 6.0  # every mail read here may need one more request for its thread in the same pass
 MAX_PENDING = 100
 _HISTORY_PAGES = 5
 
@@ -38,6 +39,8 @@ class GmailSource:
         items: list[MailItem] = []
         done = 0
         for message_id in queue[:MAX_FETCH]:
+            if done and self._api.remaining() < THREAD_RESERVE_SECONDS:
+                break
             try:
                 item = self._item(message_id, owner)
             except CollectorError:
