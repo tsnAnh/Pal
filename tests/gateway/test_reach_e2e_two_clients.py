@@ -324,6 +324,16 @@ def route_of(row: dict) -> dict:
     return json.loads(row["route_json"]) if row.get("route_json") else {}
 
 
+async def answered_turn(stack: ReachStack, peer: Peer, session_id: str, marker: str) -> None:
+    """A client also hears the other client's completion, possibly late, so only the stored answer proves this turn ended."""
+    await peer.turn(PROFILE, session_id, marker)
+    await async_wait_until(
+        lambda: stack.query(PROFILE, "SELECT 1 FROM messages a JOIN messages u ON u.session_id = a.session_id AND u.id < a.id "
+                                     "WHERE a.session_id = ? AND a.role = 'assistant' AND u.role = 'user' AND u.content = ?",
+                            (session_id, marker)),
+        timeout=120, what=f"the stored answer to {marker}")
+
+
 async def scenario(stack: ReachStack, report: Report, nonce: str) -> None:
     gateway = gateway_client.Gateway(stack.base_url, USERNAME, stack.password)
     desktop_id, ios_id = "desktop-" + uuid.uuid4().hex[:12], "ios-" + uuid.uuid4().hex[:12]
@@ -340,13 +350,13 @@ async def scenario(stack: ReachStack, report: Report, nonce: str) -> None:
                      desktop.hello_result["recorded"] and ios.hello_result["recorded"],
                      desktop=desktop.hello_result, ios=ios.hello_result)
         session_id = await desktop.create_session(PROFILE, "gui", bot_chat=True)
-        await desktop.turn(PROFILE, session_id, marks[1])
+        await answered_turn(stack, desktop, session_id, marks[1])
         hash_after_first_turn = stored_prompt_hash(stack, session_id)
         await ios.resume(PROFILE, session_id)
-        await ios.turn(PROFILE, session_id, marks[2])
-        await ios.turn(PROFILE, session_id, marks[3])
-        await desktop.turn(PROFILE, session_id, marks[4])
-        await ios.turn(PROFILE, session_id, marks[5])
+        await answered_turn(stack, ios, session_id, marks[2])
+        await answered_turn(stack, ios, session_id, marks[3])
+        await answered_turn(stack, desktop, session_id, marks[4])
+        await answered_turn(stack, ios, session_id, marks[5])
         check_origin_notes(stack, report, marks, session_id, hash_after_first_turn)
 
         job_one = f"Reach one {nonce}"
