@@ -3291,6 +3291,8 @@ Alerts Hermes starts on its own (a cron result, a suggestion, a promise coming d
 ```yaml
 proactive:
   enabled: false             # true allows Hermes-initiated alerts
+  initiative: false          # true lets the bot look for news itself and message you first
+  # sources: [mail, calendar, github, promises, routines]   # unset: every source that is set up
   daily_budget: 3            # most alerts in any 24 hours
   min_gap_minutes: 60        # minimum time between two alerts
   messaging_window_minutes: 30  # how long after you last wrote on a messaging platform an alert may go there
@@ -3313,6 +3315,8 @@ proactive:
 ```
 
 - `enabled` — the master switch for alerts Hermes initiates.
+- `initiative` — with `enabled`, the bot checks its sources in the background and, when something matters to you, writes first in its Bot Chat. Looking costs no model call; a turn runs only for news that has not been raised yet. `/reach initiative` lists what it noticed, what it is waiting to tell you, and what it told you.
+- `sources` — which sources that bot checks. Set `mail` and `calendar` on one bot only, so the same news does not come twice.
 - `daily_budget` and `min_gap_minutes` — caps on how often Hermes may alert you. An alert over either cap is held back.
 - `messaging_window_minutes` — an alert goes to a messaging chat only while you wrote there within this many minutes (minimum 1).
 - `quiet_hours.start` and `quiet_hours.end` — a local `HH:MM` window. An alert that lands inside it is deferred to the end of the window. Equal values, or `quiet_hours: null`, turn it off.
