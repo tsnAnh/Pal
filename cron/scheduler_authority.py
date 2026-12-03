@@ -14,6 +14,7 @@ CONNECTION_LOST_REASON = 'gateway_connection_lost'
 DEFER_CAUSES = {DRAIN_REASON: 'gateway was draining',
                 CONNECTION_LOST_REASON: 'the gateway connection was lost before the fire was sent'}
 UNKNOWN_PAUSE_PREFIX = 'Cron execution unverified'
+INTERRUPTED_BY_RESTART = 'gateway restart; not run again'
 UNKNOWN_NOTICE_SECONDS = 3600
 
 
