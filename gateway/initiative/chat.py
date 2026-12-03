@@ -4,7 +4,6 @@ import sqlite3
 from pathlib import Path
 
 BOT_CHAT_TITLE = "Bot Chat"
-_LOCAL_PREFIX = "local-"
 
 
 def _read(home, sql: str, args: tuple):
@@ -22,8 +21,8 @@ def _read(home, sql: str, args: tuple):
 
 
 def bot_chat_id(home) -> str | None:
-    row = _read(home, "SELECT chat_id FROM sessions WHERE title = ? AND chat_id LIKE ? "
-                      "ORDER BY started_at DESC LIMIT 1", (BOT_CHAT_TITLE, _LOCAL_PREFIX + "%"))
+    row = _read(home, "SELECT chat_id FROM sessions WHERE title = ? AND chat_id <> '' "
+                      "ORDER BY started_at DESC LIMIT 1", (BOT_CHAT_TITLE,))
     return row["chat_id"] if row is not None else None
 
 

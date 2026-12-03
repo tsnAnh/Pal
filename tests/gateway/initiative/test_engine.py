@@ -420,12 +420,13 @@ def test_a_muted_initiative_domain_drops_what_it_collected(engine, home, collect
     assert Store(home).counts() == {"dropped": 1}
 
 
-def test_the_chat_lookup_finds_the_local_bot_chat(home):
+@pytest.mark.parametrize("chat_id", ["local-abc", "20261102_234858_06dbba"])
+def test_the_chat_lookup_finds_the_bot_chat_whatever_its_id_looks_like(home, chat_id):
     conn = sqlite3.connect(home / "state.db")
-    conn.execute("INSERT INTO sessions (id, source, chat_id, title, started_at) VALUES ('r', 'local', 'local-abc', "
-                 "'Bot Chat', 1)")
+    conn.execute("INSERT INTO sessions (id, source, chat_id, title, started_at) VALUES ('r', 'local', ?, 'Bot Chat', 1)",
+                 (chat_id,))
     conn.execute("INSERT INTO sessions (id, source, chat_id, title, started_at) VALUES ('x', 'api_server', 'api-1', "
                  "'Bot Chat (API 1)', 2)")
     conn.commit()
     conn.close()
-    assert chat.bot_chat_id(home) == "local-abc"
+    assert chat.bot_chat_id(home) == chat_id
