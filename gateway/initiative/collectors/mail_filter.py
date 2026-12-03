@@ -101,6 +101,9 @@ def triage(item: MailItem, thread: Callable[[], ThreadState]) -> Triage | None:
     return Triage(urgent=security, thread=state)
 
 
+_ID_LINE = {"gmail": "Gmail API message id (google-workspace, not himalaya): {}", "imap": "himalaya message id: {}"}
+
+
 def mail_signal(item: MailItem, verdict: Triage) -> Signal:
     where = "directly to you" if item.to_owner else "copying you" if item.cc_owner else "not addressed to you"
     sender = f"{safe_text(item.sender_name, 60)} <{safe_text(item.sender_addr, 80)}>" if item.sender_name else safe_text(item.sender_addr, 80)
@@ -112,6 +115,7 @@ def mail_signal(item: MailItem, verdict: Triage) -> Signal:
         f"Subject: {safe_text(item.subject, 120)}",
         f"Snippet: {safe_text(strip_quoted(item.snippet), 200)}" if item.snippet else "",
         thread_line,
+        _ID_LINE[item.source].format(item.ref),
     ))
     return Signal(
         key=f"mail:{item.source}:{item.ref}:{_digest(item.message_id or item.ref)}",

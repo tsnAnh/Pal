@@ -134,6 +134,7 @@ def test_noreply_alerts_are_kept(tmp_path, subject, urgent):
     box = Mailbox(tmp_path, gmail_routes([gmail_message("m1", sender="Service <no-reply@service.example>", subject=subject)]))
     [signal] = collect(box, box.first_look()).signals
     assert signal.urgent is urgent
+    assert signal.text.endswith("message id (google-workspace, not himalaya): m1")
 
 
 def test_cc_and_threads_the_owner_wrote_in_are_kept_and_answered_ones_are_not(tmp_path):
@@ -155,7 +156,7 @@ def test_codes_links_and_hostile_text_are_neutralised(tmp_path):
     box = Mailbox(tmp_path, gmail_routes([hostile]))
     [signal] = collect(box, box.first_look()).signals
     lines = signal.text.split("\n")
-    assert len(lines) <= 6 and all(line.startswith(("From:", "Subject:", "Snippet:", "You ")) for line in lines)
+    assert len(lines) <= 6 and all(line.startswith(("From:", "Subject:", "Snippet:", "You ", "Gmail API message id")) for line in lines)
     assert "483920" not in signal.text and "x.example" not in signal.text and "\x00" not in signal.text
     assert len(next(line for line in lines if line.startswith("Snippet:"))) <= len("Snippet: ") + 200
 
