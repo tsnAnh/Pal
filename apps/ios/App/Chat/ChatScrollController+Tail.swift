@@ -4,6 +4,7 @@ import SwiftUI
 
 extension ChatScrollController {
     static let aboveHoldInterval = Duration.milliseconds(250)
+    static let tailHoldInterval = Duration.milliseconds(100)
 
     var isResizing: Bool { resizeSettleTask != nil }
 
@@ -116,16 +117,16 @@ extension ChatScrollController {
 
     func tailMoved() {
         armDocumentHold()
-        holdAboveReader()
+        holdAboveReader(for: Self.tailHoldInterval)
         planTick &+= 1
         send(.tailMoved(noteRendered(planner.renderedIDs)))
     }
 
-    func holdAboveReader() {
+    func holdAboveReader(for interval: Duration = ChatScrollController.aboveHoldInterval) {
         aboveHold?.cancel()
         aboveHold = Task { @MainActor [weak self] in
             while !Task.isCancelled {
-                try? await Task.sleep(for: Self.aboveHoldInterval)
+                try? await Task.sleep(for: interval)
                 guard let self, !Task.isCancelled else { return }
                 if olderIsLoading { continue }
                 aboveHold = nil
