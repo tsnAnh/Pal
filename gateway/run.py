@@ -4229,7 +4229,7 @@ def _profile_sessions_dir(launch: Optional[tuple[Path, Path]]) -> Path:
 
 
 def _housekeeping_state_db_maintenance(launch: Optional[tuple[Path, Path]] = None) -> None:
-    """Settled-result retention, stale-session auto-archive and auto-prune/VACUUM for ONE profile's state.db; all are gated
+    """Settled-result retention, stale-session auto-archive, auto-prune and scheduled-run retention (one VACUUM) for ONE profile's state.db; all are gated
     by sessions.min_interval_hours (VACUUM additionally by its own throttles). Opens its own handle
     on the profile's store and closes it when done.
 
@@ -4243,7 +4243,7 @@ def _housekeeping_state_db_maintenance(launch: Optional[tuple[Path, Path]] = Non
     _sess_cfg = (_load_full_config().get("sessions") or {})
     from gateway.session_ingress_media import native_inputs_root
     from persistence_assembly import open_persistence, open_store_admin, profile_scope
-    from session_retention import run_auto_archive, run_auto_prune_and_vacuum, run_settled_admission_retention
+    from session_retention import parse_cron_retention_days, run_auto_archive, run_auto_prune_and_vacuum, run_settled_admission_retention
     scope = profile_scope()
     store = open_persistence(scope, eager=True)
     try:
@@ -4252,14 +4252,14 @@ def _housekeeping_state_db_maintenance(launch: Optional[tuple[Path, Path]] = Non
             run_auto_archive(
                 store, idle_days=float(_sess_cfg.get("auto_archive_days", 3)),
                 min_interval_hours=int(_sess_cfg.get("min_interval_hours", 24)))
-        if _sess_cfg.get("auto_prune", False):
+        cron_days = parse_cron_retention_days(_sess_cfg.get("cron_retention_days"))
+        if _sess_cfg.get("auto_prune", False) or cron_days:
             run_auto_prune_and_vacuum(
-                store, open_store_admin(scope, read_only=False), store_home=scope.profile_dir,
-                media_root=str(native_inputs_root()),
+                store, open_store_admin(scope, read_only=False), store_home=scope.profile_dir, media_root=str(native_inputs_root()),
+                auto_prune=bool(_sess_cfg.get("auto_prune", False)), cron_retention_days=cron_days,
                 retention_days=int(_sess_cfg.get("retention_days", 90)),
                 min_interval_hours=int(_sess_cfg.get("min_interval_hours", 24)),
-                min_vacuum_interval_days=int(_sess_cfg.get("min_vacuum_interval_days", 30)),
-                vacuum=bool(_sess_cfg.get("vacuum_after_prune", True)),
+                min_vacuum_interval_days=int(_sess_cfg.get("min_vacuum_interval_days", 30)), vacuum=bool(_sess_cfg.get("vacuum_after_prune", True)),
                 sessions_dir=_profile_sessions_dir(launch))
     finally:
         store.close()
