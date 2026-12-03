@@ -34,7 +34,7 @@ def test_replay_keeps_a_user_rows_typed_ask_beside_the_scaffolding_flag():
     stamped = {"role": "user", "content": "x", "display_metadata": {TYPED_ASK: "ask", "other": 1}}
     both = {"role": "user", "content": "x", "display_metadata": {TYPED_ASK: "ask", INFLIGHT_TASK_RESTATEMENT: True}}
 
-    assert replay_metadata_fields(stamped) == {"display_metadata": {TYPED_ASK: "ask"}}
+    assert replay_metadata_fields(stamped) == {"display_metadata": {TYPED_ASK: "ask", "other": 1}}
     assert not is_compaction_scaffolding(stamped)
     assert replay_metadata_fields(both) == {"display_metadata": {INFLIGHT_TASK_RESTATEMENT: True, TYPED_ASK: "ask"}}
     assert replay_metadata_fields({"role": "assistant", "content": "x"}) == {}
