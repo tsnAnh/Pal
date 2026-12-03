@@ -1,13 +1,19 @@
 """Hold a job's fires while a provider's usage window is known to be closed (#89376).
 
-A quota-exhausted provider answers with an explicit ``retry after <N>s`` (Codex 429: the
-``AuthError`` from ``hermes_cli.auth_codex._codex_quota_exhausted_error``). When the whole
-fallback chain is unavailable, re-firing on cadence is guaranteed to fail identically until
-the window reopens — every fire is a usage probe plus a delivered failure alert. The failing
+A quota-exhausted provider says when it reopens in one of two typed ways: an explicit
+``retry after <N>s`` (Codex 429: the ``AuthError`` from
+``hermes_cli.auth_codex._codex_quota_exhausted_error``), or the reset the agent stamped on a
+failed turn (``failure_resets_at``, read from the provider's answer where it entered the agent:
+a Claude plan limit's "resets 6pm (Zone)", a ``Retry-After`` header), which ``window_failure``
+turns into ``ProviderWindowClosed``. When the whole fallback chain is unavailable, re-firing on
+cadence is guaranteed to fail identically until the window reopens — every fire is a usage probe
+plus a delivered failure alert. The failing
 run's alert says the job is held; ``mark_job_run`` then parks ``next_run_at`` at the recovery
 boundary (or the first legal occurrence after it, when several fall inside the window) and
 stamps ``quota_hold_until`` so the stale-error re-arm
-(``cron.jobs._job_is_stale_error_recurring``) does not pull the job back early.
+(``cron.jobs._job_is_stale_error_recurring``) does not pull the job back early. A reset that
+named only a time of day can be earlier than the real reopening; that fire fails into the
+window again, is parked again, and sends no second alert (``hold_repeats_notified``).
 
 Complement to ``cron/unreachable_retry.py``: this one moves ``next_run_at`` out of a known
 closed provider window. Any run that reaches the model clears the marker.
@@ -16,7 +22,9 @@ closed provider window. Any run that reaches the model clears the marker.
 from __future__ import annotations
 
 import logging
+import math
 import re
+import time
 from datetime import datetime
 from typing import Any, Dict, Optional
 
@@ -35,18 +43,51 @@ HOLD_SLACK_SECONDS = 60
 
 _RETRY_AFTER_RE = re.compile(r"retry after (\d+)s", re.IGNORECASE)
 
+# Below this a reset is a throttle's Retry-After, not a usage window: those keep failing and retrying
+# on their own schedule.
+USAGE_WINDOW_FLOOR_SECONDS = 600
+_WINDOW_FAILURE_REASONS = frozenset({"rate_limit", "billing"})
+
+
+class ProviderWindowClosed(RuntimeError):
+    """A failed turn whose provider said when its usage window reopens (epoch ``resets_at``)."""
+
+    def __init__(self, message: str, *, resets_at: float) -> None:
+        super().__init__(message)
+        self.resets_at = resets_at
+
+
+def window_failure(result: dict[str, Any], message: str) -> Optional[ProviderWindowClosed]:
+    """The error for a failed turn *result* stamped with a plausible usage-window reset, else None.
+
+    Reads only the structured stamp (``failure_reason`` + ``failure_resets_at``) the turn recorded
+    from the provider's answer, never the agent's text."""
+    from agent.retry_utils import MAX_RESET_WINDOW_SECONDS
+
+    resets_at = result.get("failure_resets_at")
+    if (result.get("failure_reason") not in _WINDOW_FAILURE_REASONS
+            or isinstance(resets_at, bool) or not isinstance(resets_at, (int, float))
+            or not math.isfinite(resets_at)):
+        return None
+    if not USAGE_WINDOW_FLOOR_SECONDS <= resets_at - time.time() <= MAX_RESET_WINDOW_SECONDS:
+        return None
+    return ProviderWindowClosed(message, resets_at=float(resets_at))
+
 
 def hold_seconds_from_failure(exc: BaseException) -> Optional[float]:
     """Seconds the provider said it will stay closed, or None when *exc* (or anything in its
-    cause chain) is not a rate-limited ``AuthError`` carrying a wait hint. Anchored on the
-    AuthError itself, never on arbitrary text, so an unrelated "retry after" in an agent's
-    output cannot park a job."""
+    cause chain) is neither a ``ProviderWindowClosed`` nor a rate-limited ``AuthError`` carrying a
+    wait hint. Anchored on those typed errors, never on arbitrary text, so an unrelated "retry
+    after" or "resets 6pm" in an agent's output cannot park a job."""
     from hermes_cli.auth import AuthError, is_rate_limited_auth_error
 
     seen: set[int] = set()
     cur: Optional[BaseException] = exc
     while cur is not None and id(cur) not in seen:
         seen.add(id(cur))
+        if isinstance(cur, ProviderWindowClosed):
+            remaining = cur.resets_at - time.time()
+            return remaining if remaining > 0 else None
         if isinstance(cur, AuthError) and is_rate_limited_auth_error(cur):
             hint = getattr(cur, "retry_after", None)
             if hint is None:
@@ -152,6 +193,13 @@ def plan_hold(
         "failing on every cadence tick",
         job.get("name", job.get("id", "?")), float(hold_seconds), parked)
     return True
+
+
+def hold_repeats_notified(job: dict[str, Any]) -> bool:
+    """True for a scheduled fire that failed into a window its job was already parked for: the
+    alert on entering the hold was the one notice for that closed window (a manual run is asked
+    for, so it still answers)."""
+    return bool(job.get(STATE_KEY) and job.get("_quota_hold_seconds") and job.get("_scheduled_instant"))
 
 
 def hold_notice(job: dict[str, Any], hold_seconds: Optional[float]) -> str:

@@ -17,6 +17,7 @@ from __future__ import annotations
 import contextlib
 import os
 import tempfile
+import threading
 import time
 from pathlib import Path
 from typing import Any, Dict, Optional, Protocol
@@ -30,6 +31,10 @@ from cron.executions import cancellable_execution
 _MARKER_TTL_SECONDS = 24 * 3600
 
 _DEFAULT_REASON = "cancelled on request (hermes cron cancel)"
+
+# The cause a run is stopped with while its gateway shuts down; ``cron.scheduler_worker_failure``
+# recognises it by this text.
+RUNTIME_STOPPING = "the gateway was stopping"
 
 
 def _cancels_dir() -> Path:
@@ -135,6 +140,18 @@ class _CombinedCancelEvent:
             if event.is_set():
                 return getattr(event, "reason", None)
         return None
+
+
+class CronCancel(threading.Event):
+    """An owner-side cancel for one admitted run that remembers why it was set, so a run the
+    gateway stops reports that cause instead of the legacy "fire ownership was lost"."""
+
+    reason: Optional[str] = None
+
+    def cancel(self, reason: Optional[str] = None) -> None:
+        if reason is not None and not self.is_set():
+            self.reason = reason
+        self.set()
 
 
 class CancelRequest:

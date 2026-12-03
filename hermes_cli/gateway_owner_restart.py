@@ -39,7 +39,7 @@ def restartable(exc) -> bool:
     return True
 
 
-def _transport_lost(exc) -> bool:
+def transport_lost(exc) -> bool:
     """A socket that dropped or never dialled (the old owner exiting, the successor not up yet), as
     opposed to an owner's final refusal carried in a plain ``GatewayClientError``. Only the
     connection's own failures count: a local error (a deleted launch directory's ``os.getcwd()``)
@@ -91,7 +91,7 @@ def wait_for_successor(attempt, *, announce, wake=None, budget=None, clock=time.
                     raise
                 announce()
                 deadline = clock() + (restart_wait_budget() if budget is None else budget)
-            elif not _transport_lost(exc):
+            elif not transport_lost(exc):
                 raise
             if clock() >= deadline:
                 raise GatewayClientError(t("cli.gateway_restart.timed_out")) from exc

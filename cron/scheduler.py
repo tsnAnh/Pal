@@ -2030,7 +2030,9 @@ def _final_response_from_result(result: dict, job_id: str, job_name: str, AIAgen
     final_response_text = (result.get("final_response") or "").strip()
     max_iteration_summary = is_max_iteration_handoff(result)
     if result.get("failed") is True or (result.get("completed") is False and not max_iteration_summary):
-        raise RuntimeError(result.get("error") or final_response_text or "agent reported failure")
+        from cron.quota_hold import window_failure
+        message = result.get("error") or final_response_text or "agent reported failure"
+        raise window_failure(result, message) or RuntimeError(message)
     if max_iteration_summary:
         logger.warning(
             "Job '%s' reached the iteration limit but produced a final fallback response; "
@@ -2917,8 +2919,10 @@ def _compose_run_delivery(
         incident_acked, failure_incident_id = _upsert_incident_for_failure(
             job, error or "", output_file=output_file
         )
+        from cron.quota_hold import hold_notice, hold_repeats_notified
         from cron.scheduler_worker_failure import restart_took_the_run
-        if incident_acked or (not agent_declared and restart_took_the_run(job, err)):
+        if incident_acked or (not agent_declared and (
+                restart_took_the_run(job, err) or hold_repeats_notified(job))):
             deliver_content = ""
         elif agent_declared:
             # The agent already diagnosed the failure in prose; the summarizer's substring
@@ -2927,7 +2931,6 @@ def _compose_run_delivery(
             from cron.scheduler_failure_copy import agent_failure_notice
             deliver_content = agent_failure_notice(job_title(job), err.strip()) + _failure_streak_nudge(job)
         else:
-            from cron.quota_hold import hold_notice
             deliver_content = (
                 _summarize_cron_failure_for_delivery(job, error) + _failure_streak_nudge(job)
                 # The one alert on entering a provider-window hold says so (#89376).
