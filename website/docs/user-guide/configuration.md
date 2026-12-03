@@ -3301,6 +3301,8 @@ proactive:
     cron: notify             # off | suggest | notify
     suggestions: suggest
   muted_domains: []          # domains silenced entirely, e.g. [cron]
+  github:
+    skip_repos: []           # repositories whose GitHub news is never raised, e.g. ["acme/app", "acme/*"]
   autonomy:
     reversible_edits: act    # act | act_and_tell | ask
     run_tools: act
@@ -3316,6 +3318,7 @@ proactive:
 - `quiet_hours.start` and `quiet_hours.end` — a local `HH:MM` window. An alert that lands inside it is deferred to the end of the window. Equal values, or `quiet_hours: null`, turn it off.
 - `domain_tiers` — per domain (`cron`, `suggestions`, `commitments`, `scorecard`): `off` sends nothing, `suggest` allows low-key suggestions, `notify` allows alerts.
 - `muted_domains` — domains to silence completely; `/reach mute <domain>` edits this list.
+- `github.skip_repos` — `owner/repo` names, or `owner/*`, that GitHub updates (review requests, mentions, pull request state) are never raised for, such as repositories a project bot already reports on.
 - `autonomy.reversible_edits`, `autonomy.run_tools`, `autonomy.create_files`, `autonomy.schedule_jobs`, `autonomy.spend_money`, `autonomy.message_people` — how freely the agent may take each kind of action: `act` does it without asking, `act_and_tell` does it and then tells you, `ask` asks you first. `spend_money` and `message_people` can never be looser than `ask`.
 
 ## Owner Desk

@@ -1,6 +1,5 @@
 from __future__ import annotations
 
-import inspect
 import logging
 import time
 import uuid
@@ -35,13 +34,10 @@ def _bounded(signals: Sequence[Signal], now: float) -> tuple[Signal, ...]:
 
 
 def _still_true(collector: Collector | None, home: Path, signal: Signal) -> bool:
-    check = getattr(collector, "still_true", None)
-    if check is None:
+    if collector is None:
         return True
     try:
-        positional = [p for p in inspect.signature(check).parameters.values()
-                      if p.kind in (p.POSITIONAL_ONLY, p.POSITIONAL_OR_KEYWORD)]
-        return bool(check(home, signal) if len(positional) >= 2 else check(signal))
+        return collector.still_true(home, signal)
     except Exception as exc:
         logger.debug("Initiative still_true failed for %s (%s)", signal.source, type(exc).__name__, exc_info=True)
         return True
@@ -117,7 +113,8 @@ class Engine:
         chat_id = self._turns.locate(home)
         normal, urgent = self._verdicts(home, settings, now)
         busy = bool(allowed) and chat_id is not None and self._turns.busy(home, chat_id, now)
-        decided = plan(allowed, now=now, normal=normal, urgent=urgent, busy=busy, has_chat=chat_id is not None)
+        decided = plan(allowed, now=now, normal=normal, urgent=urgent, busy=busy, has_chat=chat_id is not None,
+                       last_round_at=store.last_round_at())
         store.drop(decided.drop, now)
         if not decided.batch:
             return decided.wait or "idle"

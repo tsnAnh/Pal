@@ -1,6 +1,6 @@
 """When a batch of pending signals may become a turn, decided from the policy verdicts alone."""
 
-from gateway.initiative.plan import MAX_AGE_SECONDS, SETTLE_SECONDS, plan
+from gateway.initiative.plan import MAX_AGE_SECONDS, ROUND_GAP_SECONDS, SETTLE_SECONDS, plan
 from gateway.initiative.store import Pending
 from gateway.reach_policy import Verdict
 from tests.gateway.initiative.harness import BASE, signal
@@ -54,3 +54,10 @@ def test_an_owner_who_is_busy_holds_even_urgent_news():
 def test_old_news_is_dropped_and_the_rest_continues():
     result = decide([item("old", age=MAX_AGE_SECONDS + 1), item("new", age=SETTLE_SECONDS + 1)])
     assert result.drop == ("old",) and [p.signal.key for p in result.batch] == ["new"]
+
+
+def test_a_round_that_just_ended_holds_routine_news_but_never_urgent_news():
+    recent = BASE - ROUND_GAP_SECONDS + 1
+    assert decide([item("a", age=500)], last_round_at=recent).wait == "recent_round"
+    assert decide([item("a", urgent=True)], last_round_at=recent).batch
+    assert decide([item("a", age=500)], last_round_at=recent - 2).batch

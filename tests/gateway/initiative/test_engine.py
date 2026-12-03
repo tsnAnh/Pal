@@ -128,6 +128,7 @@ def test_a_spent_budget_holds_the_rest_for_the_next_day_and_lets_urgent_through(
     turns.finish(SPOKE)
     clock.advance(25 * HOUR)
     assert engine.run(home) == "told"
+    clock.advance(15 * MINUTE)
     assert engine.run(home) == "admitted" and "fact routine" in turns.last_text
 
 

@@ -12,7 +12,8 @@ FAILING_BUCKETS = (30, 10, 3)
 DECISION_WINDOW_SECONDS = 72 * 60 * 60
 DECISION_WAIT_SECONDS = 24 * 60 * 60
 QUESTION_CHARS = 200
-_ASKS = re.compile(r"\b(approve|approval|confirm|decide|decision|go ahead|ok to|okay to|want me to|should i|shall i)\b",
+_ASKS = re.compile(r"\b(approve|approval|confirm|decide|decision|go ahead|ok to|okay to|want me to|should i|shall i"
+                   r"|duyệt|xác nhận|đồng ý|quyết định|có muốn|có cần|được không|có nên|chọn)\b",
                    re.IGNORECASE)
 
 
@@ -90,6 +91,9 @@ class Routines:
                         text=f"Routine \"{job_title(job)}\" asked for a decision a day ago and got no answer.\n"
                              f"It asked: {question[:QUESTION_CHARS]}"))
         return found
+
+    def still_true(self, home: Path, signal: Signal) -> bool:
+        return True
 
 
 COLLECTOR = Routines()

@@ -90,5 +90,6 @@ def test_a_routine_that_already_failed_at_the_first_look_is_not_news(home):
 
 def test_only_a_closing_question_that_asks_for_a_decision_counts():
     assert routines.asks_for_decision("Done.\nShould I send the reply?") == "Should I send the reply?"
+    assert routines.asks_for_decision("Xong.\nAnh có muốn em gửi luôn không?") == "Anh có muốn em gửi luôn không?"
     assert routines.asks_for_decision("Done.\nWhat a day?") is None
     assert routines.asks_for_decision("Should I send it?\nAll finished.") is None

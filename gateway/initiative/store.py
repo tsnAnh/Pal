@@ -214,6 +214,10 @@ class Store:
                           "ORDER BY created_at LIMIT 1", IN_FLIGHT)
         return _round(rows[0]) if rows else None
 
+    def last_round_at(self) -> float:
+        rows = self._read("SELECT MAX(finished_at) AS at FROM initiative_rounds WHERE admission_id IS NOT NULL")
+        return rows[0]["at"] or 0.0
+
     def claim_round(self, round_id: str, notice: str, chat_id: str, keys: Sequence[str], now: float) -> None:
         with self._write() as conn:
             conn.execute(

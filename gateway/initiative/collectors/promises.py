@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import time
 from collections.abc import Mapping
 from pathlib import Path
 
@@ -27,6 +28,9 @@ class Promises:
         offer = report.offer()
         return Signal(key=report.producer_key, source=self.name, story=f"promise:{report.commitment.id}",
                       text=f"{offer.title}\n{offer.body}", at=now, trusted=True)
+
+    def still_true(self, home: Path, signal: Signal) -> bool:
+        return signal.key in {report.producer_key for report in commitments_wake.pending_reports(home, time.time())}
 
 
 COLLECTOR = Promises()

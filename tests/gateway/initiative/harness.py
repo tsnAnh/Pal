@@ -53,7 +53,7 @@ class FakeCollector:
         found, self.queue = tuple(self.queue), []
         return Collected(found, {"n": len(self.calls)})
 
-    def still_true(self, signal: Signal) -> bool:
+    def still_true(self, home, signal: Signal) -> bool:
         return self.alive.get(signal.key, True)
 
 
