@@ -584,8 +584,8 @@ class TestDuplicateNamesAgreeAcrossSurfaces:
             assert "LOCAL XDUP" in json.loads(skill_view(ident))["content"]
         _, loaded, missing = build_preloaded_skills_prompt(["dup-demo", "xdup", "a/one"])
         assert (loaded, missing) == (["xdup", "dup-demo"], [ambiguous])
-        parts = _load_cron_skill_parts({"id": "j"}, ["dup-demo", "xdup"])
-        assert ambiguous in parts[0] and "LOCAL XDUP" in "\n".join(parts)
+        parts, carried = _load_cron_skill_parts({"id": "j"}, ["dup-demo", "xdup"])
+        assert ambiguous in parts[0] and "LOCAL XDUP" in "\n".join(parts) and carried == ["xdup"]
 
         # Disabling a duplicate by the exact path its row shows (what `hermes skills` / the web toggle
         # save) hides it from list and index and refuses the load — but not an unrelated, uniquely named

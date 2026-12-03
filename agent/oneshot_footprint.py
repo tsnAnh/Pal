@@ -20,6 +20,10 @@ and ``delegate_task``'s live-control surface (children are joined inside the cal
 list/steer/stop never has a running child to reach). It also skips the session auto-title call: one-shot
 sessions are hidden from every picker, so the title is never shown, and the call is a second paid request
 (a second CLI spawn on a process provider).
+
+A scheduled wake (platform ``cron``) is unattended in the same way, so it drops the steering briefing too, and a
+routine that names its skills carries them in its task already: the system prompt then names those skills in
+one line instead of listing the whole catalog behind a "load every skill that might apply" push.
 """
 from __future__ import annotations
 
@@ -68,6 +72,21 @@ def agent_is_oneshot(agent: Any) -> bool:
         cached = is_single_query_session()
         agent._oneshot_session = cached
     return cached
+
+
+def agent_is_wake(agent: Any) -> bool:
+    """A scheduled run: nobody reads it live, so nobody steers it or asks it to load skills by hand."""
+    return getattr(agent, "platform", None) == "cron"
+
+
+def wake_skills_line(carried: tuple[str, ...], valid_tool_names: Any) -> str:
+    """The ## Skills block of a wake whose task already carries *carried*'s full text."""
+    others = "skills_list shows the others." if "skills_list" in valid_tool_names else "skill_view(name) loads another one."
+    return (
+        "## Skills\n"
+        f"This run's task already carries the full text of: {', '.join(carried)}. Do not load those again; "
+        f"their linked files load with skill_view(name, file_path). {others}"
+    )
 
 
 def oneshot_tool_schemas(tools: list[dict[str, Any]]) -> list[dict[str, Any]]:
