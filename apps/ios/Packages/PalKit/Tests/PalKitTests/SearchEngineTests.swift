@@ -259,11 +259,10 @@ struct SearchCoordinatorTests {
             .result(["results": [hit("s-ua", params?["query"]?.stringValue ?? "", profile: "cho-ua", at: 1)]])
         }
         defer { gateway.stop(); Task { await connection.close() } }
-        let coordinator = SearchCoordinator(engine: engine, debounce: .milliseconds(150))
+        let coordinator = SearchCoordinator(engine: engine, debounce: .seconds(2))
         let only = [bots[1]]
 
         await coordinator.update(query: "za", sources: [.messages], bots: only)
-        try await Task.sleep(for: .milliseconds(40))
         await coordinator.update(query: "zanzibar", sources: [.messages], bots: only)
 
         let seen = await collect(coordinator) { $0.state(of: .messages).phase == .loaded && $0.query == "zanzibar" }
