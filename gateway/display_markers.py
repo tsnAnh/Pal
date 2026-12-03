@@ -9,7 +9,7 @@ from agent.error_surface import PREVIEW_COPY_BY_CODE
 from gateway.response_filters import (ROUTINE_OUTPUT_DISPLAY_KIND, is_intentional_silence_response,
                                       strip_trailing_silence_marker)
 from session_rules.turns import FAILED_TURN_DISPLAY_KIND
-from tools.bot_dm_wire import BOT_REPLY_RULE_SUFFIX
+from tools.bot_dm_wire import without_reply_rule
 from tools.bot_mode_probe import NO_REPLY_MARKER
 
 Role = Literal["user", "assistant"]
@@ -46,7 +46,7 @@ MARKER_RULES: tuple[MarkerRule, ...] = (
     MarkerRule("mcp_reload_notice", "user", _hide_when(_opens_with(MCP_RELOAD_NOTICE_PREFIX))),
     MarkerRule("discord_triggering_note", "user", lambda text: _DISCORD_TRIGGERING_NOTE_RE.sub(r"\1", text)),
     MarkerRule("bot_dm_no_reply_lead", "user", lambda text: _BOT_STAMP_NO_REPLY_RE.sub(r"\1", text, count=1)),
-    MarkerRule("bot_dm_reply_rule", "user", lambda text: text.removesuffix(BOT_REPLY_RULE_SUFFIX)),
+    MarkerRule("bot_dm_reply_rule", "user", without_reply_rule),
 )
 
 

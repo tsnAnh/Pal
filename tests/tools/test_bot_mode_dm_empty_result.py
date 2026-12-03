@@ -134,8 +134,7 @@ def test_a_runner_that_returns_silent_after_admission_prints_an_unknown_outcome(
 def test_tool_description_pins_the_receiving_rule_and_the_snapshot_caveat():
     description = bot_mode_dm.message_agent_tool_schema()["function"]["description"]
 
-    assert ("When YOU receive such a message: your first output is ONE short line to your owner saying what you "
-            "received and what you will do; your final text is the reply to the sender; do NOT call "
+    assert ("When YOU receive such a message: your final text is the reply to the sender; do NOT call "
             "message_agent to answer it (that spends a hop of the max_hops limit).") in description
     assert "target_state in the ack is a snapshot taken at hand-off: 'idle' can mean the turn has not started yet" in description
 
@@ -143,8 +142,7 @@ def test_tool_description_pins_the_receiving_rule_and_the_snapshot_caveat():
 def test_protocol_section_pins_the_receiving_rule(tmp_path):
     section = bot_mode_probe.get_bot_mode_protocol_section(_managed_home(tmp_path), force_refresh=True)
 
-    assert ("your first output is ONE short line to your owner saying what you received and what you will do; "
-            "then return your concise, substantive reply as this turn's final response, which is the reply to "
+    assert ("return your concise, substantive reply as this turn's final response, which is the reply to "
             "the sender.") in section
     assert "each message_agent call spends a hop of the max_hops limit" in section
 

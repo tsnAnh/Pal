@@ -22,12 +22,19 @@ _REPLY_WAKE_AUTHOR_PREFIX = "cron-reply:"
 # A scheduled run sends at hop 1 (it starts the chain), so the turn its answer wakes runs at hop 2.
 _REPLY_WAKE_HOP = 2
 BOT_REPLY_RULE = (
-    "Replying to a bot: write English only, a few terse factual lines: result, evidence (link or id), "
+    "Replying to a bot: write English only, progress lines included, a few terse factual lines: result, "
+    "evidence (link or id), blocker. No greeting, no owner name, no honorific, no emoji, no chat tone, and no "
+    "line to your owner: the bot reads this turn. Only a question card for your owner is in the owner's "
+    "language. A message you compose for another bot follows the same rule."
+)
+BOT_REPLY_RULE_SUFFIX = "\n\n" + BOT_REPLY_RULE
+# Stored messages and peers on an older version still end with this text.
+_EARLIER_REPLY_RULE_SUFFIX = (
+    "\n\nReplying to a bot: write English only, a few terse factual lines: result, evidence (link or id), "
     "blocker. No greeting, no owner name, no honorific, no emoji, no chat tone. The one line you write to "
     "your owner at the start of this turn stays in the owner's language; nothing else does. A message you "
     "compose for another bot follows the same rule."
 )
-BOT_REPLY_RULE_SUFFIX = "\n\n" + BOT_REPLY_RULE
 
 
 @dataclass(frozen=True, slots=True)
@@ -78,6 +85,10 @@ class RelayOutcome:
     reason: str
 
 
+def without_reply_rule(text: str) -> str:
+    return text.removesuffix(BOT_REPLY_RULE_SUFFIX).removesuffix(_EARLIER_REPLY_RULE_SUFFIX)
+
+
 def reply_wake_author(job_id: str, title: str) -> dict:
     return {"id": f"{_REPLY_WAKE_AUTHOR_PREFIX}{job_id}", "name": f"scheduled job {title}", "is_bot": True,
             "hops": _REPLY_WAKE_HOP}
@@ -102,7 +113,7 @@ def split_sender_stamp(text: object) -> Optional[SenderStamp]:
     raw = str(text or "")
     if (match := _STAMP_RE.match(raw)) is not None:
         return SenderStamp(match["name"], match["handle"], match["conn"],
-                           match["body"].removesuffix(BOT_REPLY_RULE_SUFFIX), "stamp")
+                           without_reply_rule(match["body"]), "stamp")
     if (match := _LEGACY_RE.match(raw)) is not None:
         return SenderStamp(match["name"], match["name"], None, match["body"], "legacy")
     return None

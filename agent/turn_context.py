@@ -1023,8 +1023,8 @@ def _merge_gateway_notes(
                           consume_skills_index_note(agent),
                           consume_connected_services_note(agent),
                           consume_origin_note(agent),
-                          consume_owner_language_note(agent),
-                          consume_owner_decisions_note(agent)) if part
+                          consume_owner_decisions_note(agent),
+                          consume_owner_language_note(agent)) if part
     )
     if not _turn_notes:
         return plugin_user_context

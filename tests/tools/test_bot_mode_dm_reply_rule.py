@@ -1,4 +1,4 @@
-"""A bot answering a bot writes terse English; only the owner line keeps the owner's language."""
+"""A bot answering a bot writes terse English, with nothing addressed to the owner."""
 
 import pytest
 
@@ -7,9 +7,9 @@ from tools import bot_mode_dm, bot_mode_probe
 from tests.tools.test_bot_mode_dm import _FakeAgent, _canonical_target, _capture_spawn, _fresh_probe_cache, _managed_home
 
 RULE_PHRASES = (
-    "Replying to a bot: write English only, a few terse factual lines: result, evidence (link or id), blocker.",
-    "No greeting, no owner name, no honorific, no emoji, no chat tone.",
-    "The one line you write to your owner at the start of this turn stays in the owner's language; nothing else does.",
+    "Replying to a bot: write English only, progress lines included, a few terse factual lines: result, evidence (link or id), blocker.",
+    "No greeting, no owner name, no honorific, no emoji, no chat tone, and no line to your owner: the bot reads this turn.",
+    "Only a question card for your owner is in the owner's language.",
     "A message you compose for another bot follows the same rule.",
 )
 
