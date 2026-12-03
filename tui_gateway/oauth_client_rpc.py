@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import contextlib
 import logging
+from collections.abc import Mapping
 
 from gateway import oauth_client_setup as setup_mod
 from hermes_cli.shared_catalog_connectors import owner_state_home, owner_write_scope, requested_profile_home
@@ -194,7 +195,7 @@ def _legacy_google_signed_in() -> bool:
         return False
 
 
-def oauth_client_status(entry) -> ConnectorCatalogStatus:
+def oauth_client_status(entry, servers: Mapping) -> ConnectorCatalogStatus:
     from hermes_cli import mcp_catalog
     from hermes_cli.mcp_accounts import template_state
     store = setup_mod.build_store()
@@ -218,6 +219,6 @@ def oauth_client_status(entry) -> ConnectorCatalogStatus:
         return ConnectorCatalogStatus.not_connected
     if store.client(entry.id) is None:
         return ConnectorCatalogStatus.needs_setup
-    if not mcp_catalog.is_enabled(entry.id):
+    if not (cfg := servers.get(entry.id)) or not mcp_catalog.server_enabled(cfg):
         return ConnectorCatalogStatus.not_connected
-    return ConnectorCatalogStatus(template_state(entry.id))
+    return ConnectorCatalogStatus(template_state(entry.id, servers))

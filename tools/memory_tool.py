@@ -402,7 +402,8 @@ MEMORY_SCHEMA = {
         "you do), set_display_name, undo (restore the previous version). One call can batch several. "
         "Changes apply in new chats; keep following them in this chat.\n\n"
         "SKIP: trivial/obvious info, easily re-discovered facts, raw data dumps, task progress, "
-        "completed-work logs, temporary TODO state (use session_search for those). Reusable "
+        "completed-work logs, temporary TODO state (use session_search for those), whether an app or "
+        "account is connected, and claims that a tool is missing or broken (check those live). Reusable "
         "procedures belong in a skill, not memory."
     ),
     # Each field is advertised once, inside operations[]. The handler still ACCEPTS the
