@@ -81,6 +81,14 @@ def view_of(conn: sqlite3.Connection, now: float, *, excluding: str | None = Non
     return LogView(alerted_last_24h=int(found[0] or 0), last_alert_at=found[1])
 
 
+def current_view(home, now: float) -> LogView:
+    conn = _connect(home)
+    try:
+        return view_of(conn, now)
+    finally:
+        conn.close()
+
+
 def _status_for(verdict: Verdict) -> str:
     if verdict.alert:
         return "routing"

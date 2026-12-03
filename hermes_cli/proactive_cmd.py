@@ -22,6 +22,7 @@ USAGE = (
     "  /reach                  show whether proactive alerts are on and what is muted\n"
     "  /reach log [7d]         recent proactive offers and what you did with them\n"
     "  /reach ledger           open promises, with whether each is overdue or stuck\n"
+    "  /reach initiative       what Hermes noticed and is waiting to tell you, and what it told you\n"
     "  /reach score [7d] [--compare]  the proactive scorecard, counts only; --compare adds the window before\n"
     "  /reach on|off           allow or stop Hermes-initiated alerts\n"
     "  /reach mute <domain>    silence a domain (cron, suggestions, commitments, scorecard)\n"
@@ -39,6 +40,8 @@ def build_parser(subparsers) -> argparse.ArgumentParser:
     log.add_argument("--since", default=DEFAULT_SINCE, metavar="AGE", help="How far back: 30m, 12h, 7d (default 7d)")
     ledger = sub.add_parser("ledger", help="Show open promises and whether each is overdue or stuck")
     add_json_flag(ledger, "Emit machine-readable JSON")
+    initiative = sub.add_parser("initiative", help="Show what Hermes noticed, is waiting to tell you, and told you")
+    add_json_flag(initiative, "Emit machine-readable JSON")
     score = sub.add_parser(
         "score", help="Score how proactive this bot was, from counts only (read-only)",
         description="Read-only: opens state.db without writing and never prints message text. Exit code 3 "
@@ -102,7 +105,8 @@ def status_text() -> str:
     section = _read_proactive_section()
     muted = ", ".join(str(d) for d in (section.get("muted_domains") or [])) or "none"
     state = "on" if section.get("enabled") is True else "off"
-    return f"Proactive alerts: {state}. Muted: {muted}."
+    initiative = "on" if section.get("initiative") is True else "off"
+    return f"Proactive alerts: {state}. Initiative: {initiative}. Muted: {muted}."
 
 
 def load_log(since_seconds: float) -> list[dict]:
@@ -160,7 +164,7 @@ def load_ledger() -> list[dict]:
               "due_at": c.due_at, "overdue": c.overdue(now), "stuck": c.stuck(now),
               "owner_requested": c.owner_requested, "next_step": c.next_step, "blocker_what": c.blocker_what,
               "blocker_who": c.blocker_who}
-             for c in commitments.list_for_follow_up(home, closed_since=now)]
+             for c in commitments.list_for_follow_up(home, closed_since=now, with_auto_messages=False)]
     if not _is_primary():
         return items
     return items + [{"kind": c.kind.value, "id": c.id, "state": c.standing.value, "duty": c.promise,
@@ -260,6 +264,12 @@ def score_command(args: argparse.Namespace) -> int:
     return 0
 
 
+def initiative_text(*, as_json: bool = False) -> str:
+    from gateway.initiative import overview
+    from hermes_constants import get_hermes_home
+    return overview.render(overview.snapshot(get_hermes_home()), as_json=as_json)
+
+
 def _usage_unless(rest: list[str], build) -> str:
     return build(rest) if rest else USAGE
 
@@ -268,6 +278,7 @@ _SLASH_DISPATCH = {
     "": lambda rest: status_text(),
     "log": lambda rest: render_log(load_log(parse_since(rest[0] if rest else DEFAULT_SINCE))),
     "ledger": lambda rest: render_ledger(load_ledger()),
+    "initiative": lambda rest: initiative_text(),
     "score": _slash_score,
     "on": lambda rest: set_enabled(True),
     "off": lambda rest: set_enabled(False),
@@ -279,6 +290,7 @@ _CLI_DISPATCH = {
     None: lambda args: status_text(),
     "log": lambda args: render_log(load_log(parse_since(args.since)), as_json=args.json),
     "ledger": lambda args: render_ledger(load_ledger(), as_json=args.json),
+    "initiative": lambda args: initiative_text(as_json=args.json),
     "on": lambda args: set_enabled(True),
     "off": lambda args: set_enabled(False),
     "mute": lambda args: set_muted(args.domain, True),

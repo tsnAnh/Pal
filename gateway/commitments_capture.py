@@ -22,6 +22,7 @@ _ROUTE_ENV = {
     "thread_id": "HERMES_SESSION_THREAD_ID", "chat_type": "HERMES_SESSION_CHAT_TYPE",
     "session_key": "HERMES_SESSION_KEY", "session_id": "HERMES_SESSION_ID",
 }
+MESSAGE_PROMISE_TTL_SECONDS = 24 * 60 * 60
 _executor = DaemonThreadPoolExecutor(max_workers=1, thread_name_prefix="promise-capture")
 
 
@@ -215,3 +216,20 @@ def settle_cron_runs(home, now: float) -> int:
     ran = {job.get("id") for job in load_jobs() if job.get("last_run_at")}
     return sum(settle(home, subject, "The job ran.", now)
                for _commitment, subject in open_jobs if subject.partition(":")[2] in ran)
+
+
+def settle_stale_messages(home, now: float) -> int:
+    """A message to a teammate whose reply never came is closed after a day, silently: it was never a promise
+    the owner is waiting on."""
+    closed = 0
+    for found, subject in ledger.open_with_subject(home, ledger.AUTO_MESSAGE_SUBJECT):
+        if now - found.created_at < MESSAGE_PROMISE_TTL_SECONDS:
+            continue
+        try:
+            ledger.transition(home, found.id, event_key=_event_key("expire", subject), expected_rev=found.rev,
+                              to=State.ABANDONED, details=Details(reason="No reply arrived within a day."),
+                              actor=Actor.AUTO, now=now)
+        except ledger.Refused:
+            continue
+        closed += 1
+    return closed

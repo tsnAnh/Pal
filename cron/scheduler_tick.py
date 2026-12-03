@@ -90,6 +90,7 @@ def _pre_dispatch_housekeeping(_sched, headless: bool) -> None:
     if not headless:
         _report_commitments(_sched)
         _drain_deferred_reach_alerts(_sched)
+        _run_initiative(_sched)
 
 
 def _report_commitments(_sched) -> None:
@@ -99,6 +100,15 @@ def _report_commitments(_sched) -> None:
         report_due(get_hermes_home())
     except Exception as exc:
         _sched.logger.warning("Promise follow-through report failed: %s", exc, exc_info=True)
+
+
+def _run_initiative(_sched) -> None:
+    try:
+        from gateway.initiative import schedule_pass
+        from hermes_constants import get_hermes_home
+        schedule_pass(get_hermes_home())
+    except Exception as exc:
+        _sched.logger.warning("Initiative pass not scheduled: %s", exc, exc_info=True)
 
 
 def _drain_deferred_reach_alerts(_sched) -> None:
