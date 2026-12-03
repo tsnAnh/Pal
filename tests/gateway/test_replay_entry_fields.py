@@ -181,3 +181,27 @@ def test_a_plain_replay_row_does_not_carry_a_tool_call_uid_map_without_its_calls
     replayed, _ = _build_gateway_agent_history(history)
     assert replayed[1]["message_uid"] == "2" * 32
     assert "_tool_call_uids" not in replayed[1] and "_tool_call_uid" not in replayed[1]
+
+
+def test_replayed_history_keeps_machine_rows_out_of_the_users_transcript():
+    """Compaction stores the replayed view as the live transcript: a notice, a routine's post and a held draft
+    must stay classified there, with the metadata their cards read."""
+    from gateway.display_markers import owner_display_text
+    from gateway.run import _build_gateway_agent_history
+
+    stored = [
+        {"role": "user", "content": "ship it"},
+        {"role": "assistant", "content": "checking the build first", "display_kind": "hidden"},
+        {"role": "user", "content": "[message_agent outcome] @shop answered.", "display_kind": "internal_notification",
+         "display_metadata": {"delivery_id": "d1"}},
+        {"role": "assistant", "content": "shipped"},
+        {"role": "user", "content": "process done", "display_kind": "process_complete"},
+        {"role": "assistant", "content": "noted"},
+    ]
+
+    replayed, _ = _build_gateway_agent_history(stored)
+
+    assert [(m.get("display_kind"), m.get("display_metadata")) for m in replayed] == [
+        (m.get("display_kind"), m.get("display_metadata")) for m in stored]
+    shown = [owner_display_text(m["role"], m["content"], m.get("display_kind")) for m in replayed if m["role"] == "user"]
+    assert shown == ["ship it", None, None]
