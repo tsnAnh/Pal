@@ -135,6 +135,30 @@ def test_writer_reader_preserve_response_with_nested_frames(cron_env, monkeypatc
     assert "Original prompt noise" not in prompt
 
 
+def test_a_failed_run_hands_on_its_error_and_not_its_data_blocks(cron_env, monkeypatch, cron_owner):
+    """A run after a failed one took the old run's quoted script output and error for its own."""
+    from cron.jobs import create_job, save_job_output
+    from cron.scheduler import _build_job_prompt
+
+    job = create_job(prompt="## Script Output\nOLD STATUS LINE", schedule="every 1h", context_from="self")
+
+    class Agent:
+        def __init__(self, *args, **kwargs):
+            raise RuntimeError("fire ownership was lost")
+
+    monkeypatch.setattr(run_agent, "AIAgent", Agent)
+    monkeypatch.setattr("hermes_cli.runtime_provider.resolve_runtime_provider",
+                        lambda **kwargs: {"provider": "openai", "api_key": "fixture"})
+    ok, output, _, _ = cron.scheduler.run_job(job)
+    assert not ok and "OLD STATUS LINE" in output
+    save_job_output(job["id"], output)
+
+    prompt = _build_job_prompt({**job, "prompt": "NEW TASK"})
+
+    assert "fire ownership was lost" in prompt and "NEW TASK" in prompt
+    assert "OLD STATUS LINE" not in prompt
+
+
 def test_truncated_outer_frame_cannot_promote_a_quoted_inner_frame(cron_env, monkeypatch, cron_owner):
     import os
     from cron.jobs import create_job, save_job_output, OUTPUT_DIR
