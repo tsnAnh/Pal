@@ -173,6 +173,26 @@ def test_a_burst_beyond_one_pass_budget_is_carried_in_the_cursor_not_lost(tmp_pa
     assert len(collect(box, out.cursor).signals) == 15
 
 
+def test_a_slow_google_after_an_outage_still_finishes_every_pass_and_loses_no_mail(tmp_path):
+    batch = [gmail_message(f"m{i}") for i in range(25)]
+    box = Mailbox(tmp_path, gmail_routes(batch))
+    cursor, clock, seen = box.first_look(), [0.0], []
+    answer = box.session.get
+
+    def slow(*args, **kwargs):
+        clock[0] += 0.5
+        return answer(*args, **kwargs)
+
+    box.session.get = slow
+    for _ in range(len(batch)):
+        collector = MailCollector(session_factory=session_factory(box.session), clock=lambda: clock[0])
+        out = collector.collect(box.home, json.loads(json.dumps(cursor)), NOW)
+        seen += [signal.key for signal in out.signals]
+        cursor = dict(out.cursor)
+        box.set({**gmail_routes(batch), "/history": {"historyId": "300"}})
+    assert len(seen) == len(set(seen)) == len(batch)
+
+
 def test_expired_history_rebaselines_without_signals(tmp_path):
     routes = gmail_routes([gmail_message("m1")])
     routes["/history"] = Response(404, {})
