@@ -298,7 +298,7 @@ public struct ChatScrollMachine: Sendable, Equatable {
         let prepended = Self.didPrepend(known: known, ids: ids)
         guard state == .readingHistory else { return .none }
         unseen += appended
-        guard prepended, let anchor = readingAnchor else { return .none }
+        guard prepended, !userScrolling, let anchor = readingAnchor else { return .none }
         pendingRestore = anchor
         return .restore(anchor)
     }
