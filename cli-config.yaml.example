@@ -821,7 +821,7 @@ compression:
   # head messages, matching the pre-feature behaviour.
   protect_first_n: 3
 
-  # Idle compaction (default: 0 = disabled). When > 0, a session that resumes
+  # Idle compaction (0 = disabled). When > 0, a session that resumes
   # after at least this many seconds of inactivity compacts its accumulated
   # history up front, before the first reply, so a long-lived thread you come
   # back to later doesn't re-read its full stale context on every turn.
@@ -829,7 +829,9 @@ compression:
   # above. It is skipped when the context is already small (at or below the
   # post-compression target = threshold × target_ratio), so it never wastes a
   # summarization on a short idle thread. Example: 1800 = compact after 30 min idle.
-  idle_compact_after_seconds: 0
+  # A gateway Bot Chat is compacted in the background instead, so no reply waits for it.
+  # Default: 3600, the longest a provider keeps a prompt cache.
+  idle_compact_after_seconds: 3600
 
   # Gateway session-hygiene turn-hold budget (default: 10). Max seconds an
   # arriving user turn is held while a still-streaming hygiene summary

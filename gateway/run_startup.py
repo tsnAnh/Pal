@@ -1619,7 +1619,7 @@ class GatewayStartupMixin:
     _POST_RECONNECT_WATCHERS = (
         "_handoff_watcher", "_async_delegation_watcher", "_loop_wakeup_watcher", "_profile_reconcile_watcher",
         "_delegation_auto_resume_watcher", "_desk_watcher",
-        "_clarify_queue_watcher")
+        "_clarify_queue_watcher", "_idle_compaction_watcher")
 
     async def _desk_watcher(self) -> None:
         from gateway.desk.ticker import run_ticker
@@ -1628,6 +1628,10 @@ class GatewayStartupMixin:
     async def _clarify_queue_watcher(self) -> None:
         from gateway.clarify_queue import run_watcher
         await run_watcher(self)
+
+    async def _idle_compaction_watcher(self) -> None:
+        from gateway.session_idle_compaction import idle_compaction_watcher
+        await idle_compaction_watcher(self)
 
     def _start_spawn_background_watchers(self) -> None:
         """Spawn the long-lived supervised background watchers."""
