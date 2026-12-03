@@ -1,7 +1,7 @@
 """Job-level visibility for a recovered, acknowledged worker death."""
 
 from cron.cancellation import RUNTIME_STOPPING
-from cron.scheduler_authority import DEFER_CAUSES, INTERRUPTED_BY_RESTART
+from cron.scheduler_authority import DEFER_CAUSES, INTERRUPTED_BY_RESTART, held_for_replay
 
 
 def record_unknown_worker_outcome(
@@ -19,6 +19,8 @@ def record_unknown_worker_outcome(
     execution = scheduler.get_execution(str(job["execution_id"]))
     if not execution or execution.get("status") != "unknown":
         return False
+    if held_for_replay(job["id"], execution):
+        return True
     claim = job.get("fire_claim")
     owner = str(claim.get("by") or "") if isinstance(claim, dict) else ""
     if not owner:

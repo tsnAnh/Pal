@@ -35,6 +35,14 @@ def run_record(job_id, execution_id, scheduled, outcome, cause):
     return f'# Cron Job: {job_id} ({outcome.upper()})\n\n{line}\n', line
 
 
+def held_for_replay(job_id, execution):
+    """Whether the firer itself gave *execution* up as deferred or unverified and its admission journal still
+    settles it: journal recovery runs or books that fire and tells the chat when it stays unknown for long."""
+    error = str(execution.get('error') or '')
+    return (any(cause in error for cause in (*DEFER_CAUSES.values(), UNKNOWN_PAUSE_PREFIX))
+            and journal_path(job_id, str(execution['id'])).exists())
+
+
 def settle_unverified_fire(job, execution_id, exc):
     from cron.executions import give_up_execution
     if isinstance(exc, CronDeferred):
