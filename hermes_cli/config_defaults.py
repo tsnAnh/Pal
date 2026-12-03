@@ -678,10 +678,10 @@ DEFAULT_CONFIG = {
         # scope it to one route ({"openai-codex:astra": 0.85} leaves Astra on OpenRouter/Nous at the
         # global value). The <512K floor (0.75) still applies raise-only on top.
         "model_thresholds": {},
-        # Opt-in idle compaction (0 = off): a session resuming after this many idle seconds compacts up
-        # front, before the first reply. Time-based complement to `threshold`; skipped when already at/below
-        # threshold × target_ratio; honors the same cooldown/anti-thrash/lock guards. Example: 1800 = 30 min.
-        "idle_compact_after_seconds": 0,
+        # Idle compaction (0 = off), one hour by default: the longest a provider keeps a prompt cache. The
+        # gateway compacts a Bot Chat in the background once it has been idle this long; a CLI/TUI session
+        # compacts up front when it resumes. Skipped at/below threshold × target_ratio.
+        "idle_compact_after_seconds": 3600,
         # Opt-in: write the next summary in the background near the trigger; compaction uses (or waits for) it if it still covers the same messages.
         "prepare_ahead": False,
     },
