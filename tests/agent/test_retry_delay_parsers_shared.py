@@ -84,7 +84,7 @@ class TestWallClockReset:
         (f"You've hit your weekly limit · resets 6pm {ICT}", 3600),
         (f"You've hit your weekly limit · resets 6:30pm {ICT}", 5400),
         (f"You've hit your session limit · resets 6PM {ICT}", 3600),
-        ("You've hit your session limit · resets 3pm (Asia/Saigon)", 22 * 3600),
+        ("You've hit your session limit · resets 3pm (Asia/Ho_Chi_Minh)", 22 * 3600),
         (f"resets 4pm {ICT}", 23 * 3600),
         (f"resets 5pm {ICT}", 24 * 3600),
         (f"resets Dec 7, 6pm {ICT}", 4 * 86400 + 3600),
