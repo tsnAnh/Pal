@@ -666,6 +666,16 @@ class TestCronRunJson:
         assert out.count("\n") == 1
         assert "noise from the run" in err
 
+    @pytest.mark.parametrize(("flags", "gate_applies"), [(("--if-needed",), True), ((), False)])
+    def test_only_if_needed_lets_the_wake_gate_skip_the_model(self, tmp_cron_dir, monkeypatch, capsys, flags, gate_applies):
+        from cron import extra_fire
+
+        fired = []
+        monkeypatch.setattr("cron.scheduler.run_one_job", lambda job, **_: fired.append(job) or True)
+        job = create_job(prompt="Look at what changed", schedule="every 1h", name="Watchdog")
+        self._run(capsys, *flags, job_ref=job["id"])
+        assert [not extra_fire.is_run_now(job) for job in fired] == [gate_applies]
+
     def test_without_flag_output_and_exit_codes_are_unchanged(self, monkeypatch, capsys):
         self._api_returns(monkeypatch, {"executed": True, "execution_success": False})
         parser = argparse.ArgumentParser(prog="hermes")

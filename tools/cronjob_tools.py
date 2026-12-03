@@ -857,7 +857,23 @@ def _refreshed_job_view(job_id: str) -> dict[str, Any]:
     return _format_job(get_job(job_id) or {"id": job_id})
 
 
-def _action_run(job: dict[str, Any], a: dict[str, Any]) -> str:
+def run_job_if_needed(job_ref: str) -> str:
+    """``cronjob(action='run')`` for a caller that reacts to an event: the job's wake gate still decides."""
+    try:
+        job = resolve_job_ref(job_ref)
+    except AmbiguousJobReference as exc:
+        return tool_error(str(exc), success=False)
+    if job is None:
+        return tool_error(f"Cron job '{job_ref}' not found.", success=False)
+    from cron.scheduler_authority import has_waiting_fire
+    if has_waiting_fire(job["id"]):
+        return _dumps({"success": True, "job": {
+            **_refreshed_job_view(job["id"]), "executed": False, "execution_success": False,
+            "execution_skipped": ALREADY_WAITING_ERROR}})
+    return _action_run(job, {"prompt": None, "session_id": None}, event=True)
+
+
+def _action_run(job: dict[str, Any], a: dict[str, Any], *, event: bool = False) -> str:
     job_id = job["id"]
     # `prompt` on run is transient per-fire context appended to the stored prompt, never
     # persisted; same strict scan as stored prompts.
@@ -896,7 +912,7 @@ def _action_run(job: dict[str, Any], a: dict[str, Any]) -> str:
         forwarded = _forward_relay_fronted_run(job, extra_prompt=extra_prompt)
         if forwarded is not None:
             return forwarded
-        exec_result = _execute_job_now(job, extra_prompt=extra_prompt)
+        exec_result = _execute_job_now(job, extra_prompt=extra_prompt, event=event)
     # A claimed direct run advances next_run_at and may race an external provider's
     # one-shot for the same occurrence; a lost consumed fire cannot re-arm itself, so
     # reconcile after the run has persisted its final state.

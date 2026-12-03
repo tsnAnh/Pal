@@ -877,7 +877,12 @@ def cron_edit(args):
     return 0
 
 
-def _cron_api_sync_run(job_id: str) -> dict[str, Any]:
+def _run_if_needed(job_id: str) -> dict[str, Any]:
+    from tools.cronjob_tools import run_job_if_needed
+    return json.loads(run_job_if_needed(job_id))
+
+
+def _cron_api_sync_run(job_id: str, *, if_needed: bool = False) -> dict[str, Any]:
     _stateless_token = None
     # One-shot CLI: a background-dispatched run (daemon thread, triggered when the CLI
     # inherits HERMES_SESSION_KEY) would be orphaned mid-LLM-call, leaving the execution row
@@ -887,14 +892,14 @@ def _cron_api_sync_run(job_id: str) -> dict[str, Any]:
         from gateway.session_context import _SESSION_ASYNC_DELIVERY
         _stateless_token = _SESSION_ASYNC_DELIVERY.set(False)
     try:
-        return _cron_api(action="run", job_id=job_id)
+        return _run_if_needed(job_id) if if_needed else _cron_api(action="run", job_id=job_id)
     finally:
         if _stateless_token is not None:
             _SESSION_ASYNC_DELIVERY.reset(_stateless_token)
 
 
-def _job_action(action: str, job_id: str, success_verb: str) -> int:
-    result = _cron_api_sync_run(job_id) if action == "run" else _cron_api(action=action, job_id=job_id)
+def _job_action(action: str, job_id: str, success_verb: str, *, if_needed: bool = False) -> int:
+    result = _cron_api_sync_run(job_id, if_needed=if_needed) if action == "run" else _cron_api(action=action, job_id=job_id)
     if not result.get("success"):
         print(color(f"Failed to {action} job: {result.get('error', 'unknown error')}", Colors.RED))
         return 1
@@ -931,12 +936,13 @@ def _run_verdict(job: dict[str, Any]) -> tuple[str, str]:
 
 
 def cron_run_job(args) -> int:
+    if_needed = getattr(args, "if_needed", False)
     if not getattr(args, "json", False):
-        return _job_action("run", args.job_id, "Triggered")
+        return _job_action("run", args.job_id, "Triggered", if_needed=if_needed)
     job_id, name = args.job_id, ""
     try:
         with contextlib.redirect_stdout(sys.stderr):
-            result = _cron_api_sync_run(args.job_id)
+            result = _cron_api_sync_run(args.job_id, if_needed=if_needed)
         if result.get("success"):
             job = result.get("job") or {}
             job_id, name = job.get("job_id") or job_id, job.get("name") or ""

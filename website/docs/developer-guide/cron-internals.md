@@ -463,6 +463,7 @@ hermes cron edit <job_id>           # Edit job configuration
 hermes cron pause <job_id>          # Pause a running job
 hermes cron resume <job_id>         # Resume a paused job
 hermes cron run <job_id>            # Trigger immediate execution
+hermes cron run <job_id> --if-needed  # Same, but the job's wake gate may still skip the model run
 hermes cron remove <job_id>         # Delete a job
 ```
 
