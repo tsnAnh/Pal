@@ -180,7 +180,7 @@ def _item(row: ledger.Commitment, now: float) -> dict:
 
 
 def _list(args: dict, now: float) -> dict:
-    return {"commitments": [_item(row, now) for row in ledger.list_active(get_hermes_home())]}
+    return {"commitments": [_item(row, now) for row in ledger.list_active(get_hermes_home(), with_auto_messages=False)]}
 
 
 def _duty(row: ledger.Commitment) -> dict:

@@ -92,10 +92,10 @@ def test_house_style_keeps_respectful_forms_language_and_owner_facts(home):
     assert '"Quillon"' in prompt
 
 
-def test_bot_reply_rule_is_unchanged_and_still_bans_name_and_honorific(home):
+def test_bot_reply_rule_stays_in_the_schema_and_envelope_and_still_bans_name_and_honorific(home):
     prompt = _prompt()
 
-    assert BOT_REPLY_RULE in prompt
+    assert BOT_REPLY_RULE not in prompt
     assert "write English only" in BOT_REPLY_RULE
     assert "No greeting, no owner name, no honorific" in BOT_REPLY_RULE
     assert "owner's language" in BOT_REPLY_RULE

@@ -103,6 +103,7 @@ MANDATE_EDGES: Mapping[tuple[Standing, MandateMove], Standing] = MappingProxyTyp
     (Standing.ACTIVE, MandateMove.DISMISS): Standing.DISMISSED,
     (Standing.PAUSED, MandateMove.DISMISS): Standing.DISMISSED,
 })
+AUTO_MESSAGE_SUBJECT = "message:"
 STUCK_AFTER_SECONDS = 24 * 60 * 60
 STUCK_AFTER_CHECKS = 3
 STALE_STATES = frozenset({State.IN_PROGRESS, State.BLOCKED})
@@ -217,6 +218,9 @@ _MANDATE_COLUMNS = (
 )
 _MANDATE_COLUMN_SQL = ",\n    ".join(f"{name} {ddl}" for name, ddl in _MANDATE_COLUMNS)
 _PROMISES_ONLY = f"kind = '{Kind.PROMISE.value}'"
+_NO_AUTO_MESSAGES = (
+    "NOT EXISTS (SELECT 1 FROM commitment_events e WHERE e.commitment_id = commitments.id AND e.rev = 1 "
+    f"AND substr(json_extract(e.detail_json, '$.subject'), 1, {len(AUTO_MESSAGE_SUBJECT)}) = '{AUTO_MESSAGE_SUBJECT}')")
 _MANDATE_KINDS_SQL = _names((Kind.MANDATE, Kind.PROPOSAL))
 
 
@@ -621,11 +625,13 @@ def open_with_subject(home, prefix: str) -> list[tuple[Commitment, str]]:
     return [(_to_commitment(row), row["subject"]) for row in rows]
 
 
-def list_active(home, *, kind: Kind = Kind.PROMISE, limit: int = 50) -> list[Commitment]:
+def list_active(home, *, kind: Kind = Kind.PROMISE, limit: int = 50,
+                with_auto_messages: bool = True) -> list[Commitment]:
     conn = _connect(home)
     try:
         rows = conn.execute(
             f"SELECT * FROM commitments WHERE kind = ? AND state NOT IN ({_TERMINAL_SQL}) "
+            f"{'' if with_auto_messages else f'AND {_NO_AUTO_MESSAGES} '}"
             "ORDER BY created_at, id LIMIT ?", (kind.value, limit)).fetchall()
     finally:
         conn.close()
@@ -644,12 +650,12 @@ def list_mandates(home, *, include_dismissed: bool = False, limit: int = 50) -> 
     return [_to_commitment(row) for row in rows]
 
 
-def list_for_follow_up(home, *, closed_since: float) -> list[Commitment]:
+def list_for_follow_up(home, *, closed_since: float, with_auto_messages: bool = True) -> list[Commitment]:
     conn = _connect(home)
     try:
         rows = conn.execute(
             f"SELECT * FROM commitments WHERE {_PROMISES_ONLY} AND (state NOT IN ({_TERMINAL_SQL}) OR updated_at >= ?) "
-            "ORDER BY created_at, id",
+            f"{'' if with_auto_messages else f'AND {_NO_AUTO_MESSAGES} '}ORDER BY created_at, id",
             (closed_since,)).fetchall()
     finally:
         conn.close()

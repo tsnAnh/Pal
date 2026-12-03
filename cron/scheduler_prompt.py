@@ -40,6 +40,16 @@ def _prepend_context_block(prompt: str, heading: str, intro: str, body: str) -> 
     return f"## {heading}\n{intro}\n\n```\n{body}\n```\n\n{prompt}"
 
 
+CARRIED_SKILLS_KEY = "_carried_skills"
+
+
+def mark_carried_skills(agent, job: dict):
+    """Tell the agent which skills its run prompt already carries, so its system prompt names them
+    instead of listing the whole catalog."""
+    agent._carried_skills = tuple(job.get(CARRIED_SKILLS_KEY) or ())
+    return agent
+
+
 def _job_skill_names(job: dict) -> list[str]:
     """Normalized skill names from ``skills`` (list or str) or the legacy singular ``skill``."""
     skills = job.get("skills")
@@ -204,8 +214,9 @@ def _inject_context_from(job: dict, prompt: str) -> tuple[str, bool]:
     return prompt, injected
 
 
-def _load_cron_skill_parts(job: dict, skill_names: list[str]) -> list[str]:
-    """Load each named skill/bundle into prompt parts; unknown ones are skipped with a notice."""
+def _load_cron_skill_parts(job: dict, skill_names: list[str]) -> tuple[list[str], list[str]]:
+    """Load each named skill/bundle into prompt parts; unknown ones are skipped with a notice.
+    Returns ``(parts, carried)``: ``carried`` names the single skills whose full text is now in ``parts``."""
     from tools.skills_tool import skill_view
     from tools.skill_usage import bump_use
     from agent.skill_bundles import build_bundle_invocation_message, resolve_bundle_command_key
@@ -214,6 +225,7 @@ def _load_cron_skill_parts(job: dict, skill_names: list[str]) -> list[str]:
     job_label = job.get("name", job.get("id"))
     task_id = str(job.get("id") or "") or None
     parts: list[str] = []
+    carried: list[str] = []
     skipped: list[str] = []
     blocked: list[str] = []
 
@@ -261,10 +273,11 @@ def _load_cron_skill_parts(job: dict, skill_names: list[str]) -> list[str]:
         if parts:
             parts.append("")
         parts.extend([
-            f'[IMPORTANT: The user has invoked the "{skill_name}" skill, indicating they want you to follow its instructions. The full skill content is loaded below.]',
+            f'[IMPORTANT: The user has invoked the "{skill_name}" skill, indicating they want you to follow its instructions. The full skill content is already loaded below: do not load it again with skill_view; only its linked files still load.]',
             "",
             str(loaded.get("content") or "").strip()])
         _inject_skill_config(loaded, parts)
+        carried.append(str(loaded.get("name") or normalize_skill_lookup_name(skill_name)))
 
     if blocked:
         parts.insert(0, (
@@ -280,7 +293,7 @@ def _load_cron_skill_parts(job: dict, skill_names: list[str]) -> list[str]:
             f"Start your response with a brief notice so the user is aware, e.g.: "
             f"'⚠️ Skill(s) not found and skipped: {', '.join(skipped)}']"
         ))
-    return parts
+    return parts, carried
 
 
 _CRON_HINT = (
@@ -414,7 +427,7 @@ def _build_job_prompt(
         return _declare_stable_prefix(assembled, scaffold)
 
     from agent.skill_commands import append_user_instruction
-    parts = _load_cron_skill_parts(job, skill_names)
+    parts, job[CARRIED_SKILLS_KEY] = _load_cron_skill_parts(job, skill_names)
     parts.append("")
     # Skill blocks, any skipped-skill notice and the job prompt are stable per job config; the per-run
     # tail follows them. See #81867.

@@ -15,8 +15,9 @@ DEFAULT_MIN_GAP_MINUTES = 60
 DEFAULT_MESSAGING_WINDOW_MINUTES = 30
 DEFAULT_QUIET_START = "22:00"
 DEFAULT_QUIET_END = "08:00"
+INITIATIVE_DOMAIN = "initiative"
 DEFAULT_DOMAIN_TIERS = {"cron": "notify", "suggestions": "suggest", "commitments": "notify",
-                        "scorecard": "suggest"}
+                        "scorecard": "suggest", INITIATIVE_DOMAIN: "notify"}
 BUDGET_WINDOW_SECONDS = 24 * 60 * 60
 
 
@@ -68,6 +69,7 @@ class Policy:
     quiet: QuietHours | None
     muted: frozenset[str]
     messaging_window: timedelta = field(default=timedelta(minutes=DEFAULT_MESSAGING_WINDOW_MINUTES))
+    initiative: bool = False
 
 
 @dataclass(frozen=True, slots=True)
@@ -162,11 +164,12 @@ def load_policy(cfg) -> Policy:
         muted=frozenset(str(d).strip() for d in muted if str(d).strip()) if isinstance(muted, (list, tuple)) else frozenset(),
         messaging_window=timedelta(minutes=_positive_int(
             section.get("messaging_window_minutes"), DEFAULT_MESSAGING_WINDOW_MINUTES, minimum=1)),
+        initiative=section.get("initiative") is True,
     )
 
 
 def _initiated_verdict(offer, policy: Policy, view: LogView, now: float) -> Verdict | None:
-    if not policy.enabled:
+    if not (policy.enabled or (offer.domain == INITIATIVE_DOMAIN and policy.initiative)):
         return Verdict(False, False, None, "disabled")
     tier = policy.domain_tiers.get(offer.domain, Tier.OFF)
     if tier not in _TIERS_ALLOWING[offer.kind]:
