@@ -280,7 +280,7 @@ def _human_holds_shared_browser(cache_key: str) -> bool:
     bs = _bs()
     with bs._cleanup_lock:
         session_info = bs._active_sessions.get(cache_key)
-    return bool(session_info) and bs.human_holds_shared_browser(session_info)
+    return bool(session_info) and bs.human_holds_shared_browser(session_info, bs.owner_task_id(cache_key))
 
 
 def _force_reap(cache_key: str) -> None:

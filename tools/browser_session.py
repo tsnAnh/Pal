@@ -92,13 +92,14 @@ def shares_bot_desktop_browser(session_info: dict[str, Any]) -> bool:
     return bool(_bd_runtime.published_env().get("DISPLAY")) or _bd_lease.human_holds()
 
 
-def human_holds_shared_browser(session_info: dict[str, Any]) -> bool:
-    """True while a human holds the Bot Desktop lease over the browser ``session_info`` shares with them, or was just
-    asked to; the janitor treats that as activity (reaping it mid-login kills the human's session, #110064)."""
+def human_holds_shared_browser(session_info: dict[str, Any], task_id: str) -> bool:
+    """True while a human holds the Bot Desktop lease over the browser ``session_info`` shares with them, or ``task_id``
+    just asked them to; the janitor treats that as activity (reaping it mid-login kills the human's session, #110064).
+    Other tasks' tabs close meanwhile: an ask can wait an hour."""
     if not shares_bot_desktop_browser(session_info):
         return False
     from tools.bot_desktop import lease as _bd_lease
-    return _bd_lease.awaits_person()
+    return _bd_lease.human_holds() or (_bd_lease.awaits_person() and _bd_lease.get().ask_task == task_id)
 
 
 def run_fenced(session_info: dict[str, Any], fn: Callable[[], dict[str, Any]]) -> dict[str, Any]:

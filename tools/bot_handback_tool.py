@@ -8,7 +8,7 @@ from tools.bot_mode_probe import _is_bot_managed
 from tools.registry import registry, tool_error
 
 
-def request_handback_tool(reason: str, url: str = "") -> str:
+def request_handback_tool(reason: str, url: str = "", task_id: str = "") -> str:
     cleaned = " ".join(str(reason or "").split())
     if not cleaned:
         return tool_error("reason is required: say in one short sentence what the person needs to do.")
@@ -17,7 +17,7 @@ def request_handback_tool(reason: str, url: str = "") -> str:
         return tool_error("url must be the full http(s) address of the page the step is on.")
     if (not_started := runtime.ensure_started_for_tool()) is not None:
         return tool_error(f"Your computer's screen could not start, so the person cannot take it over now: {not_started}")
-    pending = lease.request_handback(cleaned, url=page)
+    pending = lease.request_handback(cleaned, url=page, task_id=task_id)
     browser.open_ask_page()
     return json.dumps({
         "success": True,
@@ -68,6 +68,7 @@ REQUEST_HANDBACK_SCHEMA = {
 
 registry.register(
     name="request_handback", toolset="browser", schema=REQUEST_HANDBACK_SCHEMA,
-    handler=lambda args, **kw: request_handback_tool(reason=args.get("reason", ""), url=args.get("url", "")),
+    handler=lambda args, **kw: request_handback_tool(reason=args.get("reason", ""), url=args.get("url", ""),
+                                                task_id=str(kw.get("task_id") or "")),
     check_fn=check_request_handback, emoji="🖐️",
 )
