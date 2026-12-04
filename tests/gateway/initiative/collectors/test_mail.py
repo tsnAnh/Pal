@@ -107,10 +107,13 @@ def test_keys_are_stable_across_a_restart_and_the_cursor_never_replays_mail(tmp_
     ("precedence-bulk", {"extra": {"Precedence": "bulk"}}),
     ("auto-submitted", {"extra": {"Auto-Submitted": "auto-generated"}}),
     ("noreply", {"sender": "Shop <noreply@shop.example>", "subject": "Your order shipped"}),
+    ("noreply-suffix", {"sender": "Store <testflight_no_reply@store.example>", "subject": "Build 12 is ready to test"}),
     ("promotions", {"labels": ("INBOX", "CATEGORY_PROMOTIONS")}),
     ("social", {"labels": ("INBOX", "CATEGORY_SOCIAL")}),
     ("forums", {"labels": ("INBOX", "CATEGORY_FORUMS")}),
     ("github", {"sender": "Bot <notifications@github.com>", "extra": {"X-GitHub-Reason": "mention"}}),
+    ("own-sign-in-link", {"sender": "Svc <no-reply-8jqnh5@mail.svc.example>", "subject": "Your secure link to Svc is here"}),
+    ("own-sign-in-code", {"sender": "Svc <noreply@svc.example>", "subject": "Mã xác minh của bạn", "snippet": "Đăng nhập"}),
     ("own-mail", {"sender": f"Me <{OWNER}>"}),
     ("not-addressed-to-owner", {"to": "team@corp.example"}),
 ])
@@ -123,12 +126,15 @@ def test_noise_never_becomes_a_signal(tmp_path, name, kwargs):
     ("Payment failed for your subscription", False),
     ("New sign-in to your account", True),
     ("Your domain expires in 3 days", False),
+    ("There was an issue with your submission of Notes", False),
+    ("[Action required] Restore nameservers for shop.example", False),
     ("Invitation: planning @ Tue 10am", False),
 ])
 def test_noreply_alerts_are_kept(tmp_path, subject, urgent):
     box = Mailbox(tmp_path, gmail_routes([gmail_message("m1", sender="Service <no-reply@service.example>", subject=subject)]))
     [signal] = collect(box, box.first_look()).signals
     assert signal.urgent is urgent
+    assert signal.text.endswith("message id (google-workspace, not himalaya): m1")
 
 
 def test_cc_and_threads_the_owner_wrote_in_are_kept_and_answered_ones_are_not(tmp_path):
@@ -150,7 +156,7 @@ def test_codes_links_and_hostile_text_are_neutralised(tmp_path):
     box = Mailbox(tmp_path, gmail_routes([hostile]))
     [signal] = collect(box, box.first_look()).signals
     lines = signal.text.split("\n")
-    assert len(lines) <= 6 and all(line.startswith(("From:", "Subject:", "Snippet:", "You ")) for line in lines)
+    assert len(lines) <= 6 and all(line.startswith(("From:", "Subject:", "Snippet:", "You ", "Gmail API message id")) for line in lines)
     assert "483920" not in signal.text and "x.example" not in signal.text and "\x00" not in signal.text
     assert len(next(line for line in lines if line.startswith("Snippet:"))) <= len("Snippet: ") + 200
 
@@ -171,6 +177,26 @@ def test_a_burst_beyond_one_pass_budget_is_carried_in_the_cursor_not_lost(tmp_pa
     assert len(out.cursor["pending"]) == 15
     box.set({**gmail_routes(batch), "/history": {"historyId": "300"}})
     assert len(collect(box, out.cursor).signals) == 15
+
+
+def test_a_slow_google_after_an_outage_still_finishes_every_pass_and_loses_no_mail(tmp_path):
+    batch = [gmail_message(f"m{i}") for i in range(25)]
+    box = Mailbox(tmp_path, gmail_routes(batch))
+    cursor, clock, seen = box.first_look(), [0.0], []
+    answer = box.session.get
+
+    def slow(*args, **kwargs):
+        clock[0] += 0.5
+        return answer(*args, **kwargs)
+
+    box.session.get = slow
+    for _ in range(len(batch)):
+        collector = MailCollector(session_factory=session_factory(box.session), clock=lambda: clock[0])
+        out = collector.collect(box.home, json.loads(json.dumps(cursor)), NOW)
+        seen += [signal.key for signal in out.signals]
+        cursor = dict(out.cursor)
+        box.set({**gmail_routes(batch), "/history": {"historyId": "300"}})
+    assert len(seen) == len(set(seen)) == len(batch)
 
 
 def test_expired_history_rebaselines_without_signals(tmp_path):

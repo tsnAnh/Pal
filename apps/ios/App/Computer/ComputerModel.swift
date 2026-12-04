@@ -121,6 +121,7 @@ final class ComputerModel {
         do {
             let lease = try await service.takeControl(for: botName, viewerID: viewerID)
             hasControl = lease.isHeld(by: viewerID)
+            pendingAskAt = lease.askAt
         } catch ComputerFailure.staleViewer {
             toast = String(localized: "Couldn't take control. Try again.")
             self.viewerID = nil
@@ -137,6 +138,7 @@ final class ComputerModel {
         if hasControl, let viewerID { return (viewerID, false) }
         await takeControl()
         guard hasControl, let viewerID else { return nil }
+        pendingAskAt = nil
         return (viewerID, true)
     }
 
@@ -280,10 +282,6 @@ final class ComputerModel {
                 phase = .live
                 onReady()
                 hasControl = observation.lease.isHeld(by: observation.viewerID)
-                if !hasControl, observation.lease.ask != nil, !observation.lease.humanHolds {
-                    pendingAskAt = observation.lease.askAt
-                    Task { await takeControl() }
-                }
             case .resized(let size):
                 remoteSize = size
             case .clipboard(let text):

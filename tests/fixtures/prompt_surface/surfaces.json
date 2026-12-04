@@ -2,11 +2,12 @@
   "cli-code.claude": {
     "prompt_tokens": {
       "context": 134,
-      "stable": 2588,
+      "stable": 2596,
       "volatile": 1299
     },
-    "tool_tokens": 5765,
+    "tool_tokens": 6598,
     "tools": [
+      "browser_exec",
       "clarify",
       "execute_code",
       "memory",
@@ -27,11 +28,12 @@
   "cli.claude": {
     "prompt_tokens": {
       "context": 0,
-      "stable": 1984,
+      "stable": 1992,
       "volatile": 1300
     },
-    "tool_tokens": 5765,
+    "tool_tokens": 6598,
     "tools": [
+      "browser_exec",
       "clarify",
       "execute_code",
       "memory",
@@ -52,11 +54,12 @@
   "cli.gemini": {
     "prompt_tokens": {
       "context": 0,
-      "stable": 2405,
+      "stable": 2413,
       "volatile": 1298
     },
-    "tool_tokens": 5765,
+    "tool_tokens": 6598,
     "tools": [
+      "browser_exec",
       "clarify",
       "execute_code",
       "memory",
@@ -77,11 +80,12 @@
   "cli.gpt": {
     "prompt_tokens": {
       "context": 0,
-      "stable": 3179,
+      "stable": 3187,
       "volatile": 1296
     },
-    "tool_tokens": 5921,
+    "tool_tokens": 6754,
     "tools": [
+      "browser_exec",
       "clarify",
       "execute_code",
       "memory",
@@ -102,11 +106,12 @@
   "cli.hermes": {
     "prompt_tokens": {
       "context": 0,
-      "stable": 1984,
+      "stable": 1992,
       "volatile": 1299
     },
-    "tool_tokens": 5765,
+    "tool_tokens": 6598,
     "tools": [
+      "browser_exec",
       "clarify",
       "execute_code",
       "memory",
@@ -127,11 +132,12 @@
   "cron.claude": {
     "prompt_tokens": {
       "context": 0,
-      "stable": 1762,
+      "stable": 1770,
       "volatile": 1300
     },
-    "tool_tokens": 5765,
+    "tool_tokens": 6598,
     "tools": [
+      "browser_exec",
       "clarify",
       "execute_code",
       "memory",
@@ -152,11 +158,12 @@
   "desktop.claude": {
     "prompt_tokens": {
       "context": 0,
-      "stable": 2254,
+      "stable": 2262,
       "volatile": 1301
     },
-    "tool_tokens": 5825,
+    "tool_tokens": 6653,
     "tools": [
+      "browser_exec",
       "clarify",
       "execute_code",
       "memory",
@@ -177,11 +184,12 @@
   "discord.claude": {
     "prompt_tokens": {
       "context": 0,
-      "stable": 2003,
+      "stable": 2011,
       "volatile": 1301
     },
-    "tool_tokens": 5765,
+    "tool_tokens": 6598,
     "tools": [
+      "browser_exec",
       "clarify",
       "execute_code",
       "memory",
@@ -202,11 +210,12 @@
   "telegram.claude": {
     "prompt_tokens": {
       "context": 0,
-      "stable": 2089,
+      "stable": 2097,
       "volatile": 1301
     },
-    "tool_tokens": 5765,
+    "tool_tokens": 6598,
     "tools": [
+      "browser_exec",
       "clarify",
       "execute_code",
       "memory",

@@ -16,6 +16,7 @@ import time
 
 from agent.managed_worker import ACTIVITY_FRAME, accept_result, activity_interval, encode_frame, read_frame
 from gateway.session_worker_reservation import owner_worker_subject, reserve_admission_worker
+from gateway.viewer_reply_stream import ViewerReplyStream
 from persistence.core.errors import AuthorityRefusal
 
 # The interpreter only imports psutil before it introduces itself; a child silent this long
@@ -710,6 +711,8 @@ async def execute_managed(authority, ref, row, policy):
         worker.secrets.extend(v for v in (frame['api_key'], scope['secret']) if isinstance(v, str) and v)
         await asyncio.to_thread(worker.send, frame)
         worker.writer.start()
+        reply = ViewerReplyStream(lambda shown: authority.publish_execution(
+            ref.session_id, row['generation'], 'message.delta', {'text': shown}), lambda: True)
         while True:
             frame = await worker.next_frame(None, ack=STOP_ACK_SECONDS)
             # The claim's execution stamp, not a ledger read per frame (publish_execution fences the same way).
@@ -724,8 +727,9 @@ async def execute_managed(authority, ref, row, policy):
             if kind == 'ready' and set(frame) == {'type', 'pid'} and frame['pid'] == scope['pid']:
                 continue
             if kind == 'delta' and set(frame) == {'type', 'text'} and isinstance(frame['text'], str):
-                authority.publish_execution(ref.session_id, row['generation'], 'message.delta', {'text': frame['text']})
+                reply.feed(frame['text'])
                 continue
+            reply.close_segment()
             if publish_worker_tool_event(authority, ref.session_id, row['generation'], frame):
                 continue
             if kind == 'result' and set(frame) == {'type', 'result'} and accepted is None:

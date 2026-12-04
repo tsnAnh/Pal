@@ -153,6 +153,9 @@ def cleanup_single_session(cache_key: str) -> None:
         session_info = bs._active_sessions.pop(cache_key, None)
     _forget_session_tracking(cache_key)
     if session_info:
+        from tools.browser_use_cli import stop_session_daemon
+        _best_effort("Browser Use session daemon stop", lambda: stop_session_daemon(
+            bs.owner_task_id(cache_key), str(session_info.get("cdp_url") or "")))
         release_session_backend(cache_key, session_info)
         logger.debug("Closed browser session %s", cache_key)
 
@@ -278,7 +281,7 @@ def _human_holds_shared_browser(cache_key: str) -> bool:
     bs = _bs()
     with bs._cleanup_lock:
         session_info = bs._active_sessions.get(cache_key)
-    return bool(session_info) and bs.human_holds_shared_browser(session_info)
+    return bool(session_info) and bs.human_holds_shared_browser(session_info, bs.owner_task_id(cache_key))
 
 
 def _force_reap(cache_key: str) -> None:

@@ -59,6 +59,9 @@ class GoogleApi:
         self._factory = session_factory
         self._session: Any = None
 
+    def remaining(self) -> float:
+        return self._deadline.remaining()
+
     def get(self, url: str, params: Mapping[str, Any] | None = None, *, missing: Any = ...) -> Any:
         timeout = min(CLI_TIMEOUT_SECONDS, self._deadline.remaining())
         if timeout <= 0:

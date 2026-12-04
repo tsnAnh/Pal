@@ -23,9 +23,10 @@ _SETENC = b"\x02\x00\x00\x02" + b"\x00\x00\x00\x07" + b"\xff\xff\xff\x21"  # Set
 
 
 @pytest.fixture(autouse=True)
-def _fresh_lease():
+def _fresh_lease(monkeypatch):
     from tools.computer_use import tool
 
+    monkeypatch.setattr(lease, "TAKEOVER_WAIT_S", 0.0)
     reset_backend()
     reset_lease()
     yield
@@ -50,6 +51,22 @@ def test_rfb_filter_forwards_input_only_from_the_lease_holder_across_arbitrary_c
     assert f.feed(_KEY) == b""
     assert lease.release("v1").holder == lease.HUMAN, "a stale viewer's release must not yank control from v2"
     assert lease.release("v2").holder == lease.AGENT
+
+
+def test_a_short_takeover_pauses_the_bot_and_a_stop_ends_the_wait(monkeypatch):
+    import threading
+    from tools import interrupt
+
+    monkeypatch.setattr(lease, "TAKEOVER_WAIT_S", 30.0)
+    lease.acquire("viewer")
+    back = threading.Timer(0.3, lease.release, ("viewer",))
+    back.start()
+    assert lease.wait_for_agent_turn().holder == lease.AGENT
+
+    lease.acquire("viewer")
+    monkeypatch.setattr(interrupt, "is_interrupted", lambda: True)
+    with pytest.raises(lease.HumanHasControl):
+        lease.wait_for_agent_turn()
 
 
 def test_computer_use_refuses_every_action_while_a_human_holds_the_screen(monkeypatch):

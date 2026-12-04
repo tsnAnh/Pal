@@ -392,8 +392,10 @@ def write_back_if_idle(copy: Optional[Path] = None) -> list[str]:
 
 def stop_chrome(copy: Optional[Path] = None) -> bool:
     import psutil
-    from tools.browser_launcher import chromium_pid_on
+    from tools.browser_launcher import chromium_pid_on, close_gracefully
     copy = copy or copy_dir()
+    if close_gracefully(str(copy)):
+        return True
     pid = chromium_pid_on(str(copy)) if browser_may_hold(copy) else None
     if pid is None:
         return False

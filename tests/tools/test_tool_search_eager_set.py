@@ -1,4 +1,4 @@
-"""Every tool outside the 15-tool eager set sits behind tool_search / tool_describe / tool_call.
+"""Every tool outside the eager set sits behind tool_search / tool_describe / tool_call.
 
 Failure cases pinned here: a deferred tool nobody can find or call; a session-gated tool (iPhone,
 desktop GUI) listed or callable where its session kind does not carry it; a disabled toolset still
@@ -84,7 +84,7 @@ def test_every_deferred_tool_is_found_described_and_callable(services, session):
 
 def test_deferred_names_are_listed_in_the_description_without_schemas(services):
     description = _description(SESSIONS["bot_chat"][0])
-    for name in ("kanban_show", "slack_post_message", "browser_exec", "delegate_task", "cronjob_manage",
+    for name in ("kanban_show", "slack_post_message", "browser_vault", "delegate_task", "cronjob_manage",
                  "manage_connections", "todo_list", "skill_manage"):
         assert name in description, name
     assert "\"properties\"" not in description

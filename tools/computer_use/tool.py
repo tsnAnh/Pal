@@ -247,7 +247,7 @@ def handle_computer_use(args: dict[str, Any], **kwargs) -> Any:
     def _refused(e: Exception) -> str:
         return json.dumps({"ok": False, "action": action, "code": "human_has_control", "error": str(e)})
     try:
-        admitted = _bd_lease.assert_agent_may_act()
+        admitted = _bd_lease.wait_for_agent_turn()
     except _bd_lease.HumanHasControl as e:
         return _refused(e)
     if (not_started := _bd_ensure_started()) is not None:  # headless gateway: bring the screen up before the backend probes DISPLAY
@@ -282,7 +282,7 @@ def handle_computer_use(args: dict[str, Any], **kwargs) -> Any:
                 if _bd_lease.get().epoch != admitted.epoch:
                     raise _bd_lease.HumanHasControl(
                         "A human took over this desktop while the action ran; its result was discarded. "
-                        "Tell the user what you need and re-capture once they hand back.")
+                        "Re-capture before you go on: the next screen call waits for them to finish.")
             _fence()  # input actions never receive fence=; refuse before the device op starts
             result = _dispatch(backend, action, args, fence=_fence, session_id=session_id or None)
             _fence()
@@ -387,10 +387,17 @@ def _dispatch(backend: ComputerUseBackend, action: str, args: dict[str, Any], fe
     # delivery_mode / bring_to_front thread through every input action (background → foreground ladder); input
     # handlers forward their kwargs to the backend verbatim, so the lease fence and the dedup session key ride
     # only on read handlers (delivery kwargs would leak into backend input calls, and vice versa).
-    res = spec.handler(backend, action, args, **(dict(delivery_mode=args.get("delivery_mode"), bring_to_front=bool(args.get("bring_to_front")))
+    res = spec.handler(backend, action, args, **(dict(delivery_mode=_delivery_mode(args), bring_to_front=bool(args.get("bring_to_front")))
                                                  if spec.input else dict(fence=fence, session_id=session_id)))
     return res if isinstance(res, (str, dict)) else _maybe_follow_capture(backend, res, bool(args.get("capture_after")), fence,
                                                                          session_id=session_id)
+
+def _delivery_mode(args: dict[str, Any]) -> Optional[str]:
+    """The asked-for delivery, else foreground on the bot's own screen: nobody's focus is there to protect, and its
+    X11 apps drop or refuse background input."""
+    from tools.bot_desktop.runtime import published_env
+    return args.get("delivery_mode") or ("foreground" if published_env().get("DISPLAY") else None)
+
 
 # ── Response shaping ────────────────────────────────────────────────────────
 def _classify_action_result(res: ActionResult) -> dict[str, Any]:

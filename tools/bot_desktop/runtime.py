@@ -51,13 +51,13 @@ REQUIRED_BINARIES = ("Xvnc", "xfwm4", "xfce4-panel", "xfdesktop", "xfsettingsd",
 PACKAGES = {
     "apt": ["tigervnc-standalone-server", "xfce4-panel", "xfwm4", "xfdesktop4", "xfce4-settings",
             "xfce4-terminal", "dbus-x11", "x11-xserver-utils", "x11-utils", "x11-xkb-utils", "xauth",
-            "fonts-dejavu-core"],
+            "fonts-dejavu-core", "fonts-noto-color-emoji", "at-spi2-core"],
     "dnf": ["tigervnc-x11-server", "xfce4-panel", "xfwm4", "xfdesktop", "xfce4-settings",
             "xfce4-terminal", "dbus-daemon", "xsetroot", "xset", "xdpyinfo", "xprop", "xorg-x11-xauth", "setxkbmap",
-            "dejavu-sans-fonts"],
+            "dejavu-sans-fonts", "at-spi2-core"],
     "pacman": ["tigervnc", "xfce4-panel", "xfwm4", "xfdesktop", "xfce4-settings", "xfce4-terminal", "dbus",
                "xorg-xsetroot", "xorg-xset", "xorg-xdpyinfo", "xorg-xprop", "xorg-xauth", "xorg-setxkbmap",
-               "ttf-dejavu"],
+               "ttf-dejavu", "at-spi2-core"],
 }
 
 
@@ -123,7 +123,11 @@ CHROME_RUNNING, CHROME_STOPPED = "running", "stopped"
 DEFAULT_MAX_SCREENS = 4
 
 
-class ScreenCapReached(RuntimeError):
+class NoRoom(RuntimeError):
+    """This host cannot carry another screen right now; stopping an unused one makes room."""
+
+
+class ScreenCapReached(NoRoom):
     pass
 
 
@@ -401,11 +405,42 @@ def ensure_started_for_tool() -> Optional[str]:
     if not auto_starts(os.environ):
         return None
     try:
-        start()
+        try:
+            start()
+        except NoRoom:
+            if not stop_least_used_screen():
+                raise
+            start()
     except Exception as exc:
         logger.warning("Bot Desktop auto-start failed: %s", exc)
         return str(exc)
     return None
+
+
+def stop_least_used_screen() -> bool:
+    """Stop the other bot's screen that has gone unused longest, for a bot that needs one now. A screen used within
+    ``SPARE_AFTER_IDLE_S``, held by a person or waiting for one stays. Its sign-ins are written back by the stop, and
+    its next use starts it again."""
+    from agent.runtime_scope import bind_profile_scope
+    from tools.bot_desktop import lease as _bd_lease
+
+    def spare() -> Optional[float]:
+        idle = idle_seconds()
+        return idle if idle is not None and idle >= SPARE_AFTER_IDLE_S and not _bd_lease.awaits_person() else None
+
+    own = str(state_dir() / "rfb.sock")
+    found: list[tuple[float, Path]] = []
+    for sock in running_screen_sockets() - {own}:
+        home = Path(sock).parent.parent
+        with bind_profile_scope(home, hydrate_secrets=False):
+            if (idle := spare()) is not None:
+                found.append((idle, home))
+    for _idle, home in sorted(found, reverse=True):
+        with bind_profile_scope(home, hydrate_secrets=False):
+            if stop(still_due=lambda: spare() is not None):
+                logger.info("Bot Desktop for profile %s stopped to make room for another bot's", _profile_name())
+                return True
+    return False
 
 
 def tool_placement() -> str:
@@ -442,6 +477,7 @@ def auto_starts(env: dict[str, str]) -> bool:
 # the screen's own launcher (``idle_watch``), so a screen whose gateway never came back still stops. The
 # next use starts it again.
 DEFAULT_IDLE_STOP_MINUTES = 30
+SPARE_AFTER_IDLE_S = 300.0
 # A human holding the screen is never timed out while there is evidence of one: an attached viewer stamps
 # ``activity`` (every RFB update it receives, at most once a minute; the panel clock repaints every minute).
 # A human lease with no stamp for this many windows, and never less than HUMAN_LEASE_ABANDONED_MIN_S, is
@@ -500,7 +536,10 @@ def _idle_due(launcher: Optional[tuple[int, float]]) -> Optional[float]:
         return None
     from tools.bot_desktop import lease as _bd_lease
     abandoned_after = max(limit * HUMAN_LEASE_ABANDONED_WINDOWS, HUMAN_LEASE_ABANDONED_MIN_S)
-    if _bd_lease.get().holder == _bd_lease.HUMAN and idle < abandoned_after:
+    lease = _bd_lease.get()
+    if lease.holder == _bd_lease.HUMAN and idle < abandoned_after:
+        return None
+    if lease.holder == _bd_lease.AGENT and _bd_lease.awaits_person():
         return None
     return idle
 
@@ -826,7 +865,7 @@ def start(*, wait_seconds: float = 15.0) -> DesktopStatus:
         floor = resources.min_free_mb()
         mem = resources.memory_info()
         if (blocker := resources.memory_blocker(mem, need=floor)) is not None:
-            raise RuntimeError(blocker)
+            raise NoRoom(blocker)
         if mem.available_mb is not None and mem.available_mb < resources.tight_headroom_mb(floor):
             logger.warning(
                 "Bot Desktop starting with %d MB available; a browser with a few pages open can use most "
