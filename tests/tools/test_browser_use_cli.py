@@ -84,6 +84,16 @@ class TestSubprocessEnvironment:
         env = bu_cli._base_subprocess_env()
         assert env["ANONYMIZED_TELEMETRY"] == "false"
 
+    def test_the_screens_own_config_home_does_not_move_the_daemon(self, monkeypatch, tmp_path):
+        """A task keeps its daemon, and so its tab, when its first call is what starts the bot's screen."""
+        off = {"HOME": str(tmp_path)}
+        monkeypatch.setattr(bs, "build_browser_env", lambda: dict(off))
+        before = bu_cli._base_subprocess_env()
+        monkeypatch.setattr(bs, "build_browser_env", lambda: {**off, "XDG_CONFIG_HOME": str(tmp_path / "screen")})
+        after = bu_cli._base_subprocess_env()
+        assert {k: v for k, v in after.items() if k.startswith("BH_")} == {
+            k: v for k, v in before.items() if k.startswith("BH_")}
+
     def test_subprocess_env_replaces_parent_python_import_paths(self, monkeypatch):
         """#83427/#84841/#86006/#86104: an inherited PYTHONPATH/PYTHONHOME must never reach the
         harness child; PYTHONPATH is replaced by the harness's own site dir, unrelated vars survive."""
@@ -552,6 +562,21 @@ class TestOwnTabPreamble:
         result = self._run(tmp_path, monkeypatch, session="")
         assert result["success"] is True
         assert "_hermes_ensure_own_tab" not in result["output"]
+
+    def test_two_chats_of_one_bot_do_not_share_a_tab(self, tmp_path, monkeypatch):
+        """The bot's chat and its routines drive one Chromium on its screen, each with its own daemon and tab."""
+        monkeypatch.setattr("tools.browser_session_cdp.get_cdp_override", lambda: "")
+        monkeypatch.setattr(bs_cloud, "get_cloud_provider", lambda: None)
+        monkeypatch.setattr(bs, "get_session_info", lambda key: {
+            "cdp_url": "ws://127.0.0.1:9222/devtools/browser/x", "features": {"local": True}, "shared_profile": True})
+        cli = _fake_cli(tmp_path, 'cat\necho "daemon:${BU_NAME:-default}"\n')
+        monkeypatch.setattr(bu_cli, "_find_cli", lambda: [cli])
+        names = []
+        for task in ("chat", "routine", "chat"):
+            output = json.loads(bu_cli.browser_exec("print('payload')", task_id=task))["output"]
+            assert "_hermes_ensure_own_tab" in output
+            names.append(output.rpartition("daemon:")[2].split()[0])
+        assert names[0] == names[2] != names[1]
 
     def test_named_provider_browser_skips_preamble(self, tmp_path, monkeypatch):
         """Per-name provider browsers are private — preamble would leak a tab."""

@@ -55,7 +55,8 @@ def sign_in_needed(url: str) -> str | None:
     return auth_required_result(
         f"site:{host}", "missing", flow="manual",
         message=f"{host} wants a sign-in before the page can be read. Nothing was typed. The page is open in the "
-                "browser on the bot's host: the user signs in there themselves, then you read the page again.")
+                "browser on the bot's host: call request_handback with this url when you have it, so the user signs in "
+                "there themselves, then read the page again.")
 
 
 def intercept(stdout: str, returncode: int) -> tuple[str, str | None]:

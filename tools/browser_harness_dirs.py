@@ -64,7 +64,7 @@ def harness_pid_file(env: dict, suffix: str = ".pid") -> Path:
     runtime dir that is not shared between names. ``suffix`` names its sibling endpoint files
     (``.sock`` on POSIX, ``.port`` on Windows)."""
     isolated = env.get("BH_RUNTIME_DIR") or env.get("BH_TMP_DIR")
-    runtime = Path(isolated).expanduser() if isolated else Path(_harness_home(env)) / "runtime"
+    runtime = Path(isolated).expanduser() if isolated else Path(harness_home(env)) / "runtime"
     shared = not isolated or env.get("BH_RUNTIME_DIR_SHARED") == "1"
     return runtime / (f"bu-{env.get('BU_NAME', 'default')}{suffix}" if shared else f"bu{suffix}")
 
@@ -105,7 +105,7 @@ def harness_current_target(env: dict, timeout: float = 2.0) -> Optional[str]:
 
 def namespace_harness_dirs(env: dict, tag: str) -> None:
     """Give profile ``tag`` (its home key) its own harness runtime and tmp dirs in the child ``env``."""
-    root = _harness_home(env)
+    root = harness_home(env)
     leaf = f"p-{hashlib.sha256(tag.encode()).hexdigest()[:12]}"
     base = env.get("BH_RUNTIME_DIR") or env.get("BH_TMP_DIR") or str(Path(root) / "runtime")
     runtime = str(Path(base) / leaf)
@@ -116,7 +116,7 @@ def namespace_harness_dirs(env: dict, tag: str) -> None:
     env["BH_TMP_DIR_SHARED"] = "1"
 
 
-def _harness_home(env: dict) -> str:
+def harness_home(env: dict) -> str:
     """browser-harness ``paths.home_dir()``, resolved against the child's env."""
     root = env.get("BH_HOME") or env.get("BROWSER_HARNESS_HOME")
     if not root:

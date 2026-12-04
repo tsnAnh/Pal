@@ -82,6 +82,87 @@ def test_tool_reports_a_person_already_in_control(fresh_lease, managed):
     assert fresh_lease.get().holder == fresh_lease.HUMAN
 
 
+def test_the_page_of_an_ask_stays_inside_the_gateway_and_ends_with_the_ask(fresh_lease, managed):
+    managed.request_handback_tool("Sign in", url="https://example.com/login?next=/billing")
+    asked = fresh_lease.get()
+    assert asked.ask_url == "https://example.com/login?next=/billing"
+    assert "ask_url" not in fresh_lease.public_view(asked)
+    assert fresh_lease.resolve_ask(ask_at=asked.ask_at).ask_url == ""
+
+
+@pytest.mark.parametrize("url", ["file:///etc/passwd", "javascript:alert(1)", "example.com/login"])
+def test_tool_refuses_a_page_that_is_not_a_web_address(fresh_lease, managed, url):
+    assert "url must be" in json.loads(managed.request_handback_tool("Sign in", url=url))["error"]
+    assert fresh_lease.get().ask == ""
+
+
+def test_no_ask_is_left_behind_when_the_screen_cannot_start(fresh_lease, managed, monkeypatch):
+    monkeypatch.setattr(managed.runtime, "ensure_started_for_tool", lambda: "not enough free memory")
+    assert "not enough free memory" in json.loads(managed.request_handback_tool("Sign in"))["error"]
+    assert fresh_lease.get().ask == ""
+
+
+def test_a_fresh_ask_waits_for_the_person_and_an_old_one_does_not(fresh_lease, monkeypatch):
+    assert fresh_lease.awaits_person() is False
+    asked = fresh_lease.request_handback("Sign in")
+    assert fresh_lease.awaits_person() is True
+    monkeypatch.setattr(fresh_lease.time, "time", lambda: asked.ask_at + fresh_lease.ASK_HOLD_S + 1)
+    assert fresh_lease.awaits_person() is False
+
+
+@pytest.mark.parametrize("running, opened", [(False, 1), (True, 0)])
+def test_the_asked_page_is_opened_only_on_a_closed_browser(fresh_lease, monkeypatch, running, opened):
+    from tools.bot_desktop import browser, chrome_profile, runtime
+
+    spawned = []
+    monkeypatch.setattr(runtime, "host_published_env", lambda: {"DISPLAY": ":20"})
+    monkeypatch.setattr(browser, "dock_launch", lambda: ("/opt/chrome", "/udd"))
+    monkeypatch.setattr(chrome_profile, "chrome_running", lambda udd: running)
+    monkeypatch.setattr(browser.subprocess, "Popen", lambda argv, **kw: spawned.append(argv))
+    browser.open_ask_page()
+    assert spawned == []
+    fresh_lease.request_handback("Sign in", url="https://example.com/login")
+    browser.open_ask_page()
+    assert len(spawned) == opened
+    assert all(argv[-1] == "https://example.com/login" for argv in spawned)
+
+
+@pytest.mark.parametrize("ask_url, expected", [
+    ("https://example.com/login", "/json/activate/second"),
+    ("https://example.com/other", "/json/activate/first"),
+    ("https://elsewhere.test/login?a=1", "/json/new?https%3A%2F%2Felsewhere.test%2Flogin%3Fa%3D1"),
+])
+def test_an_open_browser_fronts_the_tab_the_bot_asked_about(ask_url, expected):
+    import threading
+    from http.server import BaseHTTPRequestHandler, HTTPServer
+    from tools.bot_desktop import browser
+
+    tabs = [{"id": "first", "type": "page", "url": "https://example.com/home"},
+            {"id": "second", "type": "page", "url": "https://example.com/login"}]
+    seen = []
+
+    class Devtools(BaseHTTPRequestHandler):
+        def _answer(self):
+            seen.append(self.path)
+            self.send_response(200)
+            self.end_headers()
+            self.wfile.write(json.dumps(tabs).encode())
+
+        do_GET = do_PUT = _answer
+
+        def log_message(self, *args):
+            pass
+
+    server = HTTPServer(("127.0.0.1", 0), Devtools)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    try:
+        browser._show_tab(server.server_port, ask_url)
+    finally:
+        server.shutdown()
+        server.server_close()
+    assert seen == ["/json/list", expected]
+
+
 def test_tool_refuses_an_empty_reason(fresh_lease, managed):
     out = json.loads(managed.request_handback_tool("   "))
     assert "reason is required" in out["error"]
@@ -92,8 +173,8 @@ def test_tool_is_offered_only_to_bot_profiles(monkeypatch, tmp_path):
     import tools.bot_handback_tool as tool
     from toolsets import _HERMES_CORE_TOOLS, TOOLSETS
 
-    assert "request_handback" in TOOLSETS["desktop_ui"]["tools"]
-    assert "request_handback" not in _HERMES_CORE_TOOLS
+    assert "request_handback" in _HERMES_CORE_TOOLS, "a bot signs in from its routines and chat platforms too"
+    assert "request_handback" in TOOLSETS["browser"]["tools"]
     root = tmp_path / ".hermes"
     bot = root / "profiles" / "scout"
     plain = root / "profiles" / "work"

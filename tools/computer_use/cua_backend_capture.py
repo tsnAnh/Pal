@@ -255,6 +255,9 @@ class _CaptureMixin:
         from tools.computer_use import cua_backend as _cb  # lazy: cua_backend imports this module at import time
         if capped := _cb._cua_configured_ax_max_elements():
             args["max_elements"] = capped
+        # cua-driver 0.26+ leaves out `elements` (frames and the tokens every element action needs) by default.
+        if self._session.supports_input_property("get_window_state", "full_output"):
+            args["full_output"] = True
         return args
 
     def _capture_vision(self) -> tuple[Optional[str], Optional[str], list[UIElement], str]:
@@ -295,8 +298,11 @@ class _CaptureMixin:
         # array (trycua/cua#1961). Falls back to markdown regex parsing for cua-driver builds that didn't
         # carry the structured shape — those bounds come back (0,0,0,0); the structured path preserves real
         # frames.
-        sc_elements = (gws_out.get("structuredContent") or {}).get("elements")
-        elements = (_parse_elements_from_structured(sc_elements) if isinstance(sc_elements, list) and sc_elements
+        sc = gws_out.get("structuredContent") or {}
+        sc_elements = sc.get("elements")
+        placed = (int(sc.get("screenshot_width") or 0), int(sc.get("screenshot_height") or 0)) if sc.get(
+            "screenshot_frame_valid") else (0, 0)
+        elements = (_parse_elements_from_structured(sc_elements, placed) if isinstance(sc_elements, list) and sc_elements
                     else _parse_elements_from_tree(tree) if tree else [])
         # Tokens are tied to this snapshot: overwrite the whole map (and clear it when the new capture carries none).
         self._snapshot_tokens = {e.index: e.element_token for e in elements if e.element_token}

@@ -159,9 +159,9 @@ _PROPERTIES: dict[str, Any] = {
         "type": "string",
         "enum": ["background", "foreground"],
         "description": (
-            "For input actions (click, type, key, drag, scroll). `background` (DEFAULT) delivers "
-            "without raising the window or stealing focus. `foreground` briefly fronts the window "
-            "then restores focus — a visible change; use it only when a "
+            "For input actions (click, type, key, drag, scroll). Leave it out on your own Bot Screen. "
+            "`background` (DEFAULT elsewhere) delivers without raising the window or stealing focus. "
+            "`foreground` briefly fronts the window then restores focus — a visible change; use it only when a "
             "result's verdict tells you to escalate there. Each result's `verdict` carries the "
             "next step; follow it rather than guessing."
         ),

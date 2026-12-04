@@ -9,6 +9,7 @@ private-URL policy never reaches another.
 from __future__ import annotations
 
 import logging
+import os
 import threading
 from typing import Any, Callable, Optional
 
@@ -137,8 +138,17 @@ def get_browser_engine() -> str:
 
 
 def is_headed_mode() -> bool:
-    """``browser.headed``: launch a visible window (Linux: only when a display exists)."""
-    return _memo("headed", lambda: browser_cfg("headed", False, _truthy))
+    """``browser.headed``, or a bot browsing on its own screen: launch a visible window (Linux: only when a
+    display exists)."""
+    return _memo("headed", lambda: browser_cfg("headed", False, _truthy)) or browses_on_own_screen()
+
+
+def browses_on_own_screen() -> bool:
+    """A bot on a headless host drives the browser of its own computer: the one that keeps its sign-ins and that
+    its owner sees and takes over. ``bot_desktop.auto_start: false`` keeps it headless."""
+    from tools.bot_desktop.runtime import auto_starts
+    from tools.bot_mode_drafts import profile_is_bot_managed
+    return auto_starts(os.environ) and profile_is_bot_managed() and is_local_backend()
 
 
 def auto_local_for_private_urls() -> bool:

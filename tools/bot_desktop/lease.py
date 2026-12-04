@@ -40,6 +40,9 @@ logger = logging.getLogger(__name__)
 AGENT = "agent"
 HUMAN = "human"
 MAX_ASK_CHARS = 200
+# How long an unanswered ask keeps the screen and the page it is about open. After that the idle stop may take them;
+# the ask itself stays, and opening the computer brings its page back (``browser.open_ask_page``).
+ASK_HOLD_S = 3600.0
 
 
 class HumanHasControl(RuntimeError):
@@ -55,6 +58,7 @@ class Lease:
     epoch: int = 0
     ask: str = ""
     ask_at: float = 0.0
+    ask_url: str = ""
 
     def as_dict(self) -> dict[str, object]:
         return asdict(self)
@@ -67,6 +71,7 @@ def public_view(lease: Lease) -> dict[str, object]:
     import hashlib
     d = lease.as_dict()
     d["viewer_id"] = None
+    del d["ask_url"]
     d["viewer_hash"] = hashlib.sha256(lease.viewer_id.encode()).hexdigest()[:12] if lease.viewer_id else None
     return d
 
@@ -234,15 +239,16 @@ def release(viewer_id: Optional[str] = None, *, profile_key: Optional[str] = Non
     return _transition(profile_key, _m)
 
 
-def request_handback(reason: str, *, profile_key: Optional[str] = None) -> Lease:
+def request_handback(reason: str, *, url: str = "", profile_key: Optional[str] = None) -> Lease:
     """The agent asks a human to do a step only a person can do (sign-in, CAPTCHA, a code from another
     device). The ask lives ON the lease so the Desktop, the CLI and every process read one truth; it
     survives a takeover and a release (an owner who closes the screen without finishing leaves the ask
-    pending) and ends only through :func:`resolve_ask`. A new ask replaces the previous one."""
+    pending) and ends only through :func:`resolve_ask`. A new ask replaces the previous one. ``url`` is the page
+    the step is on."""
     reason = " ".join(str(reason or "").split())[:MAX_ASK_CHARS]
 
     def _m(lease: Lease) -> bool:
-        lease.ask, lease.ask_at = reason, time.time()
+        lease.ask, lease.ask_at, lease.ask_url = reason, time.time(), url
         return True
     return _transition(profile_key, _m)
 
@@ -255,9 +261,15 @@ def resolve_ask(*, profile_key: Optional[str] = None, ask_at: Optional[float] = 
             return False
         if ask_at is not None and lease.ask_at != ask_at:
             return False
-        lease.ask, lease.ask_at = "", 0.0
+        lease.ask, lease.ask_at, lease.ask_url = "", 0.0, ""
         return True
     return _transition(profile_key, _m)
+
+
+def awaits_person(profile_key: Optional[str] = None) -> bool:
+    """A person holds the screen, or was asked to take it within ``ASK_HOLD_S``."""
+    lease = get(profile_key)
+    return human_holds(profile_key) or (bool(lease.ask) and time.time() - lease.ask_at < ASK_HOLD_S)
 
 
 def human_holds(profile_key: Optional[str] = None) -> bool:

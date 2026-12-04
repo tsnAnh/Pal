@@ -95,10 +95,22 @@ def _parse_elements_from_tree(markdown: str) -> list[UIElement]:
         for m in _ELEMENT_LINE_RE.finditer(markdown)
     ]
 
-def _parse_elements_from_structured(raw_elements: list[dict[str, Any]]) -> list[UIElement]:
+def _clickable_frame(raw: dict[str, Any], screenshot: tuple[int, int]) -> Any:
+    """The rect a ``coordinate=`` click can use. cua-driver 0.26+ takes window-local screenshot pixels and reports them
+    as ``screenshot_frame``; its ``frame`` is in screen coordinates. A control scrolled out of the picture has none."""
+    if not all(screenshot):
+        return raw.get("frame")
+    frame = raw.get("screenshot_frame")
+    if not isinstance(frame, dict):
+        return None
+    x, y, w, h = (frame.get(k, 0) for k in ("x", "y", "w", "h"))
+    return frame if 0 <= x + w / 2 < screenshot[0] and 0 <= y + h / 2 < screenshot[1] else None
+
+def _parse_elements_from_structured(raw_elements: list[dict[str, Any]], screenshot: tuple[int, int] = (0, 0)) -> list[UIElement]:
     """Read the canonical ``structuredContent.elements`` array: ``element_index``, ``role``, ``label`` and, when
     AT-SPI / AXFrame returned usable bounds, ``frame`` ``{x, y, w, h}`` — so real pixel bounds survive (the
-    markdown path loses them). Malformed entries are skipped.
+    markdown path loses them). Malformed entries are skipped. ``screenshot`` is the size of the picture the driver
+    placed the elements in, (0, 0) for a driver that reports no ``screenshot_frame``.
 
     Surface 2 of NousResearch/hermes-agent#47072: read the canonical ``structuredContent.elements`` array
     cua-driver-rs emits on every ``get_window_state`` response (trycua/cua#1961).
@@ -108,10 +120,10 @@ def _parse_elements_from_structured(raw_elements: list[dict[str, Any]]) -> list[
         idx = raw.get("element_index") if isinstance(raw, dict) else None
         if not isinstance(idx, int):
             continue
-        role, label, frame, token = (raw.get(k) for k in ("role", "label", "frame", "element_token"))
+        role, label, token = (raw.get(k) for k in ("role", "label", "element_token"))
         bounds: tuple[int, int, int, int] = (0, 0, 0, 0)
         with contextlib.suppress(TypeError, ValueError):
-            if isinstance(frame, dict) and frame:
+            if isinstance(frame := _clickable_frame(raw, screenshot), dict) and frame:
                 bounds = tuple(int(frame.get(k, 0)) for k in ("x", "y", "w", "h"))  # type: ignore[assignment]
         elements.append(UIElement(
             index=idx, role=role if isinstance(role, str) else "", label=label if isinstance(label, str) else "",

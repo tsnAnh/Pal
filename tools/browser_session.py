@@ -93,12 +93,12 @@ def shares_bot_desktop_browser(session_info: dict[str, Any]) -> bool:
 
 
 def human_holds_shared_browser(session_info: dict[str, Any]) -> bool:
-    """True while a human holds the Bot Desktop lease over the browser ``session_info`` shares with them; the
-    janitor treats that as activity (reaping it mid-login kills the human's session, #110064)."""
+    """True while a human holds the Bot Desktop lease over the browser ``session_info`` shares with them, or was just
+    asked to; the janitor treats that as activity (reaping it mid-login kills the human's session, #110064)."""
     if not shares_bot_desktop_browser(session_info):
         return False
     from tools.bot_desktop import lease as _bd_lease
-    return _bd_lease.human_holds()
+    return _bd_lease.awaits_person()
 
 
 def run_fenced(session_info: dict[str, Any], fn: Callable[[], dict[str, Any]]) -> dict[str, Any]:
@@ -109,12 +109,14 @@ def run_fenced(session_info: dict[str, Any], fn: Callable[[], dict[str, Any]]) -
     """
     if not shares_bot_desktop_browser(session_info):
         return fn()
-    from tools.bot_desktop import lease as _bd_lease
+    from tools.bot_desktop import lease as _bd_lease, runtime as _bd_runtime
     try:
         admitted = _bd_lease.assert_agent_may_act()
     except _bd_lease.HumanHasControl as e:
         return {"success": False, "error": str(e), "code": "human_has_control"}
+    _bd_runtime.touch_activity()
     result = fn()
+    _bd_runtime.touch_activity()
     if _bd_lease.get().epoch != admitted.epoch:
         return {"success": False, "code": "human_has_control",
                 "error": "A human took over the bot's screen while this browser command ran; its result was "
@@ -122,13 +124,15 @@ def run_fenced(session_info: dict[str, Any], fn: Callable[[], dict[str, Any]]) -
     return result
 
 
-def ensure_screen_for_headed_chromium() -> None:
+def ensure_screen_for_headed_chromium() -> Optional[str]:
     """Tool-call boundary for ``bot_desktop.auto_start``: a headed Chromium is about to start, so a headless
-    profile gets its screen first. Headless browsing and Lightpanda never bring one up."""
+    profile gets its screen first. Headless browsing and Lightpanda never bring one up. Returns why the screen
+    could not start, else None."""
     from tools.browser_session_cloud import is_headed_mode
-    if is_headed_mode():
-        from tools.bot_desktop.runtime import ensure_started_for_tool
-        ensure_started_for_tool()
+    if not is_headed_mode():
+        return None
+    from tools.bot_desktop.runtime import ensure_started_for_tool
+    return ensure_started_for_tool()
 
 
 # ── Session records ──────────────────────────────────────────────────────────────────────────────────
@@ -211,13 +215,16 @@ def _create_chromium_session(cache_key: str) -> dict[str, Any]:
         from tools.browser_session_sandbox import create_sandbox_session
         return create_sandbox_session(cache_key)
     from tools.browser_launcher import launch_chromium
-    ensure_screen_for_headed_chromium()  # first: an auto-started screen selects the Bot Desktop profile
+    no_screen = ensure_screen_for_headed_chromium()  # first: an auto-started screen selects the Bot Desktop profile
     launcher_key, kwargs, shared = _launch_target(cache_key)
     browser, err = launch_chromium(launcher_key, **kwargs)
     if browser is None:
         raise RuntimeError(err or "the local browser could not be started")
     info = _session_record("h", browser.cdp_url, {"local": True})
     info.update(launcher_key=launcher_key, shared_profile=shared)
+    if no_screen and not shared:
+        info["browser_note"] = (f"Your computer's screen could not start ({no_screen}). This is a temporary browser "
+                                "without your saved sign-ins, and your owner cannot see or take it over.")
     logger.info("Created local browser session %s for %s (Chromium pid %s)", info["session_name"], cache_key, browser.pid)
     return info
 

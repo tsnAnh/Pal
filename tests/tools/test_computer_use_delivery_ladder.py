@@ -258,3 +258,35 @@ def test_call_tool_restarts_a_dead_session(monkeypatch):
 
     sess.call_tool("click", {"pid": 1})
     assert started["count"] == 1, "dead session should have been restarted once"
+
+
+@pytest.mark.parametrize("display, asked, used", [
+    (":21", None, "foreground"),
+    (":21", "background", "background"),
+    ("", None, None),
+])
+def test_input_on_the_bots_own_screen_is_foreground_unless_asked(monkeypatch, display, asked, used):
+    from tools.bot_desktop import runtime
+    from tools.computer_use import tool as cu
+
+    monkeypatch.setattr(runtime, "published_env", lambda: {"DISPLAY": display} if display else {})
+    backend = NoopBackend()
+    with patch.object(cu, "_new_backend", return_value=backend):
+        cu.handle_computer_use({"action": "click", "coordinate": [5, 5], **({"delivery_mode": asked} if asked else {})})
+    assert [kw["delivery_mode"] for name, kw in backend.calls if name == "click"] == [used]
+
+
+def test_element_bounds_are_the_pixels_a_coordinate_click_takes():
+    from tools.computer_use.cua_backend_parse import _parse_elements_from_structured
+
+    def control(index, **frames):
+        return {"element_index": index, "role": "button", "label": "x", **frames}
+
+    screen = {"x": 106, "y": 271, "w": 40, "h": 20}
+    local = {"x": 100, "y": 200, "w": 40, "h": 20}
+    below = {"x": 100, "y": 900, "w": 40, "h": 20}
+    placed = _parse_elements_from_structured(
+        [control(0, frame=screen, screenshot_frame=local), control(1, frame=screen, screenshot_frame=below),
+         control(2, frame=screen)], (800, 480))
+    assert [e.bounds for e in placed] == [(100, 200, 40, 20), (0, 0, 0, 0), (0, 0, 0, 0)]
+    assert _parse_elements_from_structured([control(0, frame=screen)])[0].bounds == (106, 271, 40, 20)
