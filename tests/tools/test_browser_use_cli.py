@@ -574,9 +574,13 @@ class TestOwnTabPreamble:
         names = []
         for task in ("chat", "routine", "chat"):
             output = json.loads(bu_cli.browser_exec("print('payload')", task_id=task))["output"]
-            assert "_hermes_ensure_own_tab" in output
             names.append(output.rpartition("daemon:")[2].split()[0])
         assert names[0] == names[2] != names[1]
+
+        stopped = []
+        monkeypatch.setattr(bu_cli, "_reload_daemons", lambda daemons: stopped.extend(key[-1] for key in daemons))
+        bu_cli.stop_task_daemon("chat")
+        assert stopped == [names[0]], "ending one chat closes its own tab and leaves the routine's"
 
     def test_named_provider_browser_skips_preamble(self, tmp_path, monkeypatch):
         """Per-name provider browsers are private — preamble would leak a tab."""

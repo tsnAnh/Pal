@@ -15,6 +15,7 @@ from tests.bot_desktop_lease import reset_lease
 @pytest.fixture(autouse=True)
 def _fresh(monkeypatch):
     reset_lease()
+    monkeypatch.setattr(lease, "TAKEOVER_WAIT_S", 0.0)
     monkeypatch.setattr(runtime, "published_env", lambda: {"DISPLAY": ":37"})
     yield
     reset_lease()

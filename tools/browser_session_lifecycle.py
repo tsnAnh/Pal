@@ -153,6 +153,8 @@ def cleanup_single_session(cache_key: str) -> None:
         session_info = bs._active_sessions.pop(cache_key, None)
     _forget_session_tracking(cache_key)
     if session_info:
+        from tools.browser_use_cli import stop_task_daemon
+        _best_effort("Browser Use task daemon stop", lambda: stop_task_daemon(bs.owner_task_id(cache_key)))
         release_session_backend(cache_key, session_info)
         logger.debug("Closed browser session %s", cache_key)
 

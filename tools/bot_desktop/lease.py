@@ -43,6 +43,8 @@ MAX_ASK_CHARS = 200
 # How long an unanswered ask keeps the screen and the page it is about open. After that the idle stop may take them;
 # the ask itself stays, and opening the computer brings its page back (``browser.open_ask_page``).
 ASK_HOLD_S = 3600.0
+# A takeover is often a look or one quick step. A screen tool waits this long for the screen before it gives up.
+TAKEOVER_WAIT_S = 120.0
 
 
 class HumanHasControl(RuntimeError):
@@ -279,6 +281,15 @@ def human_holds(profile_key: Optional[str] = None) -> bool:
 def viewer_may_send_input(viewer_id: str, *, profile_key: Optional[str] = None) -> bool:
     lease = get(profile_key)
     return lease.holder == HUMAN and lease.viewer_id == viewer_id
+
+
+def wait_for_agent_turn() -> Lease:
+    """:func:`assert_agent_may_act` for a tool that is about to begin: a person who has the screen gets
+    ``TAKEOVER_WAIT_S`` to finish, so a short takeover pauses the bot instead of ending its task."""
+    from agent.deadline import poll_until
+    from tools.interrupt import is_interrupted
+    poll_until(lambda: not human_holds() or is_interrupted(), TAKEOVER_WAIT_S, 1.0)
+    return assert_agent_may_act()
 
 
 def assert_agent_may_act(profile_key: Optional[str] = None) -> Lease:

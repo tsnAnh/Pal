@@ -111,7 +111,7 @@ def run_fenced(session_info: dict[str, Any], fn: Callable[[], dict[str, Any]]) -
         return fn()
     from tools.bot_desktop import lease as _bd_lease, runtime as _bd_runtime
     try:
-        admitted = _bd_lease.assert_agent_may_act()
+        admitted = _bd_lease.wait_for_agent_turn()
     except _bd_lease.HumanHasControl as e:
         return {"success": False, "error": str(e), "code": "human_has_control"}
     _bd_runtime.touch_activity()
@@ -120,7 +120,7 @@ def run_fenced(session_info: dict[str, Any], fn: Callable[[], dict[str, Any]]) -
     if _bd_lease.get().epoch != admitted.epoch:
         return {"success": False, "code": "human_has_control",
                 "error": "A human took over the bot's screen while this browser command ran; its result was "
-                         "discarded. Tell the user what you need; retry once they hand back."}
+                         "discarded. Look at the page again before you go on: the next screen call waits for them to finish."}
     return result
 
 

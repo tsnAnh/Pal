@@ -363,14 +363,24 @@ def _own_screen_activation(env: dict) -> Optional[str]:
 
 
 def _pin_own_tab(env: dict, session: str, task_id: Optional[str]) -> str:
-    """The preamble that gives this caller its own tab in a SHARED browser (see _OWN_TAB_PREAMBLE), or "". A named
-    session has its own daemon already. ``task_id`` is set on a bot's own screen, where its chat, its routines and
-    its subagents share one Chromium: each unnamed task gets a daemon of its own."""
-    if not session:
-        if not task_id:
-            return ""
+    """The preamble that gives a named session its own tab in a SHARED browser (see _OWN_TAB_PREAMBLE), or "".
+    ``task_id`` is set on a bot's own screen, where its chat, its routines and its subagents share one Chromium: each
+    unnamed task gets a daemon of its own, which opens its own tab and closes it when it stops."""
+    if session:
+        return _OWN_TAB_PREAMBLE
+    if task_id:
         env["BU_NAME"] = _task_daemon_name(str(task_id))
-    return _OWN_TAB_PREAMBLE
+    return ""
+
+
+def stop_task_daemon(task_id: str) -> None:
+    """Stop the daemon, and so close the tab, of an unnamed task whose browser session ends while others go on."""
+    name, home = _task_daemon_name(task_id), hermes_home_key()
+    with _driven_daemons_lock:
+        daemons = [key for key, owner in _driven_daemons.items() if key[-1] == name and owner == home]
+        for key in daemons:
+            _driven_daemons.pop(key, None)
+    _reload_daemons(daemons)
 
 
 def _export_real_profile_note(env: dict, key: str) -> None:

@@ -1013,6 +1013,8 @@ _BOT_COMPUTER_FIRST = (
     "`browser_exec`; else `computer_use`, for what needs the screen itself. Both start the computer when it is off. "
     "Use your owner's devices only for what lives there (their files, apps and messages, Apple builds) or when they "
     "ask.\n"
+    "- Search results are only a lead when the task needs live prices, availability or exact details: open the sites "
+    "and read them in the same turn. Never end by offering to use your computer. Use it, then answer.\n"
     "- A sign-in, code, CAPTCHA, identity check or payment is one step, not the end: open that page, prepare "
     "everything before it, hand it over with `request_handback`, then finish the rest yourself. A sign-in done there "
     "once stays for later tasks.\n"
