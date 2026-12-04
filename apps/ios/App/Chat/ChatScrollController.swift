@@ -123,10 +123,12 @@ final class ChatScrollController {
             deferredWrite = nil
             deferred = (.none, nil)
             pendingRestore = nil
+            planner.freezesGrowth = true
             send(.userScrollBegan)
         } else {
             send(.userScrollEnded)
             if !isProgrammatic { releaseHeldRow() }
+            releaseDeferredGrowth()
         }
     }
 

@@ -6,7 +6,7 @@ import Testing
 private let ask = "check the build"
 private let started = "The build has started."
 private let thread = "A new thread is open for the release."
-private let merged = "The release thread has merged."
+private let published = "The release thread is published."
 private let checking = "Reading the thread first."
 
 private func entry(_ json: [String: JSONValue]) throws -> TimelineEntryWire {
@@ -17,12 +17,8 @@ private func owner() throws -> TimelineEntryWire {
     try entry(["id": "m-ask", "role": "user", "text": .string(ask), "row_id": 1])
 }
 
-private func bubble(_ texts: [String], row: Int, rows: [Int] = []) throws -> TimelineEntryWire {
-    var json: [String: JSONValue] = [
-        "id": "m-reply", "role": "assistant", "text": .string(texts.joined(separator: "\n\n")), "row_id": .int(row),
-    ]
-    if !rows.isEmpty { json["row_ids"] = .array(rows.map { .int($0) }) }
-    return try entry(json)
+private func reply(_ id: String, _ text: String, row: Int) throws -> TimelineEntryWire {
+    try entry(["id": .string(id), "role": "assistant", "text": .string(text), "row_id": .int(row)])
 }
 
 private func notice(row: Int) throws -> TimelineEntryWire {
@@ -122,62 +118,63 @@ private final class Chat {
     }
 }
 
-@Suite("A notice reply joined into the bubble above shows once")
+@Suite("A notice reply is its own bubble and shows once")
 struct JoinedReplyReplayTests {
-    @Test(arguments: [true, false], [true, false])
-    func aLiveNoticeReplyShowsOnlyInsideTheBubbleItJoined(gatewayListsRows: Bool, streamed: Bool) async throws {
-        let chat = try await Chat(stored: [try owner(), try bubble([started], row: 2)])
+    @Test(arguments: [true, false])
+    func aLiveNoticeReplyShowsOnceAsItsOwnBubbleBelowTheReplyBeforeIt(streamed: Bool) async throws {
+        let chat = try await Chat(stored: [try owner(), try reply("m-started", started, row: 2)])
         let reads = chat.reads
         chat.store([
-            try owner(), try bubble([started, thread], row: 4, rows: gatewayListsRows ? [2, 4] : []), try notice(row: 3),
+            try owner(), try reply("m-started", started, row: 2), try notice(row: 3), try reply("m-thread", thread, row: 4),
         ])
         chat.push(noticeTurn("t1", rows: [3, 4], uid: "m-thread", blocks: [thread], streamed: streamed))
-        let expected = [ask, "\(started)\n\n\(thread)"]
+        let expected = [ask, started, thread]
         #expect(await chat.shows(expected, after: reads) == expected)
         await chat.finish()
     }
 
-    @Test func twoNoticeRepliesFinishedBeforeTheRefreshEachShowOnce() async throws {
-        let chat = try await Chat(stored: [try owner(), try bubble([started], row: 2)])
+    @Test func twoNoticeRepliesFinishedBeforeTheRefreshEachShowOnceAsTheirOwnBubble() async throws {
+        let chat = try await Chat(stored: [try owner(), try reply("m-started", started, row: 2)])
         let reads = chat.reads
         chat.store([
-            try owner(), try bubble([started, thread, merged], row: 6, rows: [2, 4, 6]), try notice(row: 3), try notice(row: 5),
+            try owner(), try reply("m-started", started, row: 2), try notice(row: 3), try reply("m-thread", thread, row: 4),
+            try notice(row: 5), try reply("m-published", published, row: 6),
         ])
         chat.push(
             noticeTurn("t1", rows: [3, 4], uid: "m-thread", blocks: [thread])
-                + noticeTurn("t2", rows: [5, 6], uid: "m-merged", blocks: [merged])
+                + noticeTurn("t2", rows: [5, 6], uid: "m-published", blocks: [published])
         )
-        let expected = [ask, "\(started)\n\n\(thread)\n\n\(merged)"]
+        let expected = [ask, started, thread, published]
         #expect(await chat.shows(expected, after: reads) == expected)
         await chat.finish()
     }
 
     @Test func aReconnectThatReplaysNoticeTurnsShowsEachReplyOnceAndSoDoesAReload() async throws {
-        let chat = try await Chat(stored: [try owner(), try bubble([started], row: 2)])
-        let joined = [
-            try owner(), try bubble([started, checking, thread, merged], row: 8, rows: [2, 4, 6, 8]), try notice(row: 3),
-            try notice(row: 7),
+        let chat = try await Chat(stored: [try owner(), try reply("m-started", started, row: 2)])
+        let separate = [
+            try owner(), try reply("m-started", started, row: 2), try notice(row: 3), try reply("m-checking", checking, row: 4),
+            try reply("m-thread", thread, row: 6), try notice(row: 7), try reply("m-published", published, row: 8),
         ]
-        chat.store(joined)
+        chat.store(separate)
         let reads = chat.reads
         chat.reconnect(
             replaying: noticeTurn("t1", rows: [3, 4, 5, 6], uid: "m-thread", blocks: [checking, thread])
-                + noticeTurn("t2", rows: [7, 8], uid: "m-merged", blocks: [merged])
+                + noticeTurn("t2", rows: [7, 8], uid: "m-published", blocks: [published])
         )
-        let expected = [ask, "\(started)\n\n\(checking)\n\n\(thread)\n\n\(merged)"]
+        let expected = [ask, started, checking, thread, published]
         #expect(await chat.shows(expected, after: reads) == expected)
         await chat.finish()
-        let reopened = try await Chat(stored: joined)
+        let reopened = try await Chat(stored: separate)
         #expect(rowTexts(await reopened.session.timelineSnapshot) == expected)
         await reopened.finish()
     }
 
     @Test func aNoticeReplyThatStaysItsOwnMessageShowsOnceBelow() async throws {
-        let question = "Should I merge the release thread?"
-        let chat = try await Chat(stored: [try owner(), try bubble([started], row: 2)])
+        let question = "Should I publish the release thread?"
+        let chat = try await Chat(stored: [try owner(), try reply("m-started", started, row: 2)])
         let reads = chat.reads
         chat.store([
-            try owner(), try bubble([started], row: 2), try notice(row: 3),
+            try owner(), try reply("m-started", started, row: 2), try notice(row: 3),
             try entry(["id": "m-question", "role": "assistant", "text": .string(question), "row_id": 4]),
         ])
         chat.push(noticeTurn("t1", rows: [3, 4], uid: "m-question", blocks: [question]))

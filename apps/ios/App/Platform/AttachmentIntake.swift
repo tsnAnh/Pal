@@ -62,6 +62,7 @@ private struct AttachmentPasteModifier: ViewModifier {
             .onPasteCommand(of: [.fileURL, .image]) { providers in
                 _ = AttachmentIntake.receive(providers, intake: intake)
             }
+            .modifier(AttachmentPasteKey(intake: intake))
         #else
         if #available(iOS 27.0, *) {
             content

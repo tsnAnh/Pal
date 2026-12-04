@@ -44,6 +44,12 @@ public enum DropSource: Equatable, Sendable {
         items.contains { isFilePromise(typeIdentifiers: $0) || carriesAttachment(typeIdentifiers: $0) }
     }
 
+    public static func pasteIsAttachment(items: [[String]]) -> Bool {
+        if items.contains(where: { $0.contains(UTType.fileURL.identifier) }) { return true }
+        let carriesText = items.contains { $0.contains { UTType($0)?.conforms(to: .text) == true } }
+        return !carriesText && items.contains { carriesAttachment(typeIdentifiers: $0) }
+    }
+
     public static func refusal(items: [[String]]) -> String {
         guard !items.isEmpty else { return "empty-pasteboard" }
         return acceptsDrag(items: items) ? "none" : "no-attachment-source"

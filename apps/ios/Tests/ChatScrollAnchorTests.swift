@@ -55,6 +55,15 @@ struct ChatScrollAnchorTests {
         #expect(scroll.sizeAnchor == .top)
     }
 
+    @Test("a tail window move, whose rows land at once, stops anchoring the bottom well before an older page would")
+    func tailMoveHoldIsShort() async {
+        let scroll = readerAtRest()
+        scroll.tailMoved()
+        #expect(scroll.sizeAnchor == .bottom)
+        try? await Task.sleep(for: ChatScrollController.aboveHoldInterval * 0.7)
+        #expect(scroll.sizeAnchor == .top)
+    }
+
     @Test("an older page still loading keeps the bottom anchor past the settle interval")
     func holdAboveReaderWaitsForTheLoad() async {
         let scroll = readerAtRest()
