@@ -137,6 +137,13 @@ extension ChatScrollController {
         publish()
     }
 
+    func releaseDeferredGrowth() {
+        planner.freezesGrowth = false
+        guard planner.defersGrowth else { return }
+        holdAboveReader()
+        planTick &+= 1
+    }
+
     func olderLoadingChanged(_ loading: Bool) {
         olderIsLoading = loading
         if loading { holdAboveReader() }

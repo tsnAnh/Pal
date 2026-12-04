@@ -69,6 +69,36 @@ private final class ScrollStressStage {
         model.apply(world.snapshot(version: version))
     }
 
+    private static let chunk = 300.0
+
+    func flingUp(steps: Int, olderPageAt landing: Int, points: Double = 50) async throws -> [String] {
+        probe.muted = true
+        var jumps: [String] = []
+        for index in 0..<steps {
+            if index == landing {
+                world = OpenJumpFixture.world(70..<160)
+                push()
+            }
+            let before = probe.sample()
+            host.liveScroll(NSScrollView.willStartLiveScrollNotification)
+            host.scroll(by: points)
+            try await step()
+            let after = probe.sample()
+            let viewport = CGRect(origin: .zero, size: host.view.bounds.size)
+            let moved = after.rows.compactMap { tag, rect -> (tag: Int, by: Double)? in
+                guard let was = before.rows[tag], viewport.intersects(rect), viewport.intersects(was) else { return nil }
+                return (tag, rect.midY - was.midY)
+            }
+            let strayed = moved.filter { abs($0.by - points) > Self.chunk }
+            guard moved.isEmpty || !strayed.isEmpty, index >= landing, index < landing + 4 else { continue }
+            let what = moved.isEmpty ? "no row stayed in view" : strayed.map { "row \($0.tag) moved \(Int($0.by))pt" }.joined(separator: ", ")
+            jumps.append("step \(index) after the older page: \(what) (document \(Int(after.document - before.document))pt)")
+        }
+        host.liveScroll(NSScrollView.didEndLiveScrollNotification)
+        try await step(30)
+        return jumps
+    }
+
     func readHistory(points: Double = 1500) async throws {
         probe.muted = true
         for _ in 0..<Int(points / 50) {
@@ -123,6 +153,14 @@ struct MacChatScrollStressTests {
         stage.draft.text = ""
         try await stage.step(60)
         #expect(stage.probe.events.isEmpty, stage.failure)
+    }
+
+    @Test("an older page that lands while the reader flings up leaves the rows under the reader where the fling puts them")
+    func olderPageLandsMidFling() async throws {
+        let stage = try await ScrollStressStage(streaming: false)
+        defer { stage.host.close() }
+        let jumps = try await stage.flingUp(steps: 24, olderPageAt: 14)
+        #expect(jumps.isEmpty, Comment(rawValue: jumps.joined(separator: "\n") + "\n" + stage.scrollTrail))
     }
 }
 #endif
