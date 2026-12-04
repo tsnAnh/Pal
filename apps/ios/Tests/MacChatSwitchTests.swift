@@ -49,13 +49,19 @@ private final class SwitchSampler {
     var contentHeight = 0.0
     private var blankRun = 0
     private var sawRows = false
+    private var previousDistance = 0.0
 
     init(bot: String) { open = SwitchOpen(bot: bot) }
 
     func note(_ geometry: ChatScrollGeometry) {
         contentHeight = geometry.contentHeight
-        guard geometry.contentHeight > SwitchStage.blankContent else { return }
-        open.maxDistanceFromNewest = max(open.maxDistanceFromNewest, geometry.distanceFromBottom - geometry.insetBottom)
+        guard geometry.contentHeight > SwitchStage.blankContent else {
+            previousDistance = 0
+            return
+        }
+        let distance = geometry.distanceFromBottom - geometry.insetBottom
+        open.maxDistanceFromNewest = max(open.maxDistanceFromNewest, min(distance, previousDistance))
+        previousDistance = distance
     }
 
     func frame(model: ChatModel) {
