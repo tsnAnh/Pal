@@ -66,6 +66,15 @@ def _(rid, params: dict) -> dict:
     return _chat_run(rid, params, lambda service, bot: _audience_body(service.audience(bot, *_chat_target(params))))
 
 
+@method("chat.audience.names")
+@_profile_scoped
+def _(rid, params: dict) -> dict:
+    def call(service, bot):
+        roles, channels = service.audience_names(bot, *_chat_target(params))
+        return {"roles": roles, "channels": channels}
+    return _chat_run(rid, params, call)
+
+
 @method("chat.audience.set")
 @_profile_scoped
 def _(rid, params: dict) -> dict:

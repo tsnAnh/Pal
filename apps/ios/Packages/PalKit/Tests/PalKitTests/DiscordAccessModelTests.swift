@@ -20,6 +20,14 @@ private actor FakeDiscordAudience: ChatMemberClient, ChatInstallClient {
     private(set) var revoked: [ChatInstallScope] = []
     var failures: [ChatInstallClientError] = []
     var revokeFailure: ChatInstallClientError?
+    var names = ChatAudienceNamesWire.none
+    var namesFailure: ChatInstallClientError?
+    private(set) var nameReads = 0
+
+    func know(roles: [String: String] = [:], channels: [String: String] = [:]) {
+        names = ChatAudienceNamesWire(roles: roles, channels: channels)
+    }
+    func failNames(_ error: ChatInstallClientError?) { namesFailure = error }
 
     func fail(_ errors: ChatInstallClientError...) { failures = errors }
     func failRevoke(_ error: ChatInstallClientError) { revokeFailure = error }
@@ -50,6 +58,12 @@ private actor FakeDiscordAudience: ChatMemberClient, ChatInstallClient {
         if let mention = change.requireMention { stored.requireMention = mention }
         stored.revision += 1
         return stored
+    }
+
+    func audienceNames(_ scope: ChatInstallScope) async throws -> ChatAudienceNamesWire {
+        nameReads += 1
+        if let namesFailure { throw namesFailure }
+        return names
     }
 
     func approve(_ scope: ChatInstallScope, userId: String, expectedRevision: Int) async throws -> ChatAudienceWire {
@@ -185,6 +199,54 @@ struct DiscordAccessModelTests {
         #expect(model.audience?.roleIds == [role])
     }
 
+    @Test func rolesAndChannelsShowTheirNamesAndFallBackToTheIdWhenDiscordDoesNotAnswerForThem() async {
+        let fake = FakeDiscordAudience()
+        await fake.know(roles: [role: "Moderators"], channels: [channel: "general"])
+        let (model, _) = await loaded(fake)
+        _ = await model.add(.role, text: role)
+        _ = await model.add(.role, text: "200000000000000099")
+        _ = await model.add(.channel, text: channel)
+        _ = await model.add(.channel, text: "300000000000000099")
+        #expect(model.label(.role, role) == "Moderators")
+        #expect(model.label(.role, "200000000000000099") == "200000000000000099")
+        #expect(model.label(.channel, channel) == "general")
+        #expect(model.label(.channel, "300000000000000099") == "300000000000000099")
+    }
+
+    @Test func aRoleAddedAfterLoadGetsItsNameWithoutReopeningThePage() async {
+        let fake = FakeDiscordAudience()
+        let (model, _) = await loaded(fake)
+        await fake.know(roles: [role: "Moderators"])
+        _ = await model.add(.role, text: role)
+        #expect(model.label(.role, role) == "Moderators")
+        #expect(await fake.nameReads == 2)
+    }
+
+    @Test func aFailedNameLookupLeavesTheIdsAndNeverBlocksThePageOrASave() async {
+        let fake = FakeDiscordAudience()
+        await fake.failNames(.unsupported)
+        let (model, _) = await loaded(fake)
+        #expect(model.phase == .ready && model.problem == nil)
+        #expect(await model.add(.role, text: role) == .added)
+        #expect(await model.add(.channel, text: channel) == .added)
+        #expect(model.label(.role, role) == role && model.label(.channel, channel) == channel)
+        #expect(model.problem == nil && model.audience?.roleIds == [role])
+    }
+
+    @Test func peopleAndPendingKeepShowingAsTypedAndAnEditOfAPersonDoesNotAskForNamesAgain() async {
+        let fake = FakeDiscordAudience()
+        let (model, _) = await loaded(fake)
+        _ = await model.add(.person, text: ada)
+        #expect(model.label(.person, ada) == ada)
+        #expect(await fake.nameReads == 1)
+    }
+
+    @Test func theRealGatewaysNamesAnswerDecodes() throws {
+        let json = #"{"roles": {"200000000000000001": "Moderators"}, "channels": {"300000000000000001": "general"}}"#
+        let names = try JSONDecoder().decode(ChatAudienceNamesWire.self, from: Data(json.utf8))
+        #expect(names == ChatAudienceNamesWire(roles: [role: "Moderators"], channels: [channel: "general"]))
+    }
+
     @Test(arguments: ["", "abc", "12345", "1000000000000000012345", "10000000000000000x", "١٠٠٠٠٠٠٠٠٠٠٠٠٠٠٠٠٠٢"])
     func anIdThatIsNotNumericIsRefusedBeforeAnythingIsSent(text: String) async {
         let (model, fake) = await loaded()
@@ -303,6 +365,7 @@ struct DiscordAccessModelTests {
 private struct Unreadable: ChatMemberClient {
     func audience(_ scope: ChatInstallScope) async throws -> ChatAudienceWire { throw ChatInstallClientError.unsupported }
     func setAudience(_ scope: ChatInstallScope, _ change: ChatAudienceChange) async throws -> ChatAudienceWire { throw ChatInstallClientError.unsupported }
+    func audienceNames(_ scope: ChatInstallScope) async throws -> ChatAudienceNamesWire { throw ChatInstallClientError.unsupported }
     func approve(_ scope: ChatInstallScope, userId: String, expectedRevision: Int) async throws -> ChatAudienceWire { throw ChatInstallClientError.unsupported }
     func dismiss(_ scope: ChatInstallScope, userId: String) async throws -> ChatAudienceWire { throw ChatInstallClientError.unsupported }
     func people(_ scope: ChatInstallScope, query: String, cursor: String?) async throws -> ChatPeoplePageWire { throw ChatInstallClientError.unsupported }

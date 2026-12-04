@@ -236,6 +236,8 @@ extension ScriptedChatInstallGateway {
         return audienceWire()
     }
 
+    func audienceNames(_ scope: ChatInstallScope) async throws -> ChatAudienceNamesWire { throw ChatInstallClientError.unsupported }
+
     func approve(_ scope: ChatInstallScope, userId: String, expectedRevision: Int) async throws -> ChatAudienceWire {
         throw ChatInstallClientError.unsupported
     }

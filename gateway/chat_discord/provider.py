@@ -341,6 +341,23 @@ class DiscordProvider(ChatProvider):
         return [SpaceRef(id=str(c["id"]), name=str(c.get("name", "")), kind=SpaceKind.public, joined=str(c["id"]) in mine)
                 for c in channels if c.get("type") == GUILD_TEXT]
 
+    def access_names(self, installation: Installation) -> tuple[dict[str, str], dict[str, str]]:
+        rest = DiscordRest(self.api, self._token())
+        roles: dict[str, str] = {}
+        channels: dict[str, str] = {}
+        for guild in rest.guilds():
+            guild_id = str(guild["id"])
+            try:
+                roles.update({str(role["id"]): str(role["name"]) for role in rest.roles(guild_id) if role.get("name")})
+                channels.update({str(c["id"]): str(c["name"]) for c in rest.channels(guild_id) if c.get("name")})
+            except DiscordGone:
+                logger.info("discord names unavailable for one server")
+            except DiscordSetupError as exc:
+                if exc.code is not SetupErrorCode.allow_denied:
+                    raise
+                logger.info("discord names unavailable for one server")
+        return roles, channels
+
     def join_space(self, installation: Installation, space_id: str) -> SpaceJoin:
         guild_id, record = self._record_for(installation)
         mine = [record["channel_id"], *record.get("extra_channel_ids", [])]

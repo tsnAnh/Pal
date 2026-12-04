@@ -435,6 +435,14 @@ class ChatPeopleListResult(Result):
     next_cursor: str | None = None
 
 
+class ChatAudienceNamesResult(Result):
+    """Display names for the ids on Discord's allowed roles and channels, across every server the bot is in. An id
+    Discord does not answer for (the bot cannot see it, or it was deleted) is left out; callers show the id instead."""
+
+    roles: dict[str, str]
+    channels: dict[str, str]
+
+
 class ChatReportResult(Result):
     destination: ReportDestination
 
@@ -529,6 +537,10 @@ method("chat.space.leave", params=ChatSpaceLeaveParams, result=ChatSpaceLeaveRes
            "Safe to repeat: not_member when the bot was already out.")
 method("chat.audience.get", params=ChatInstallParams, result=ChatAudienceResult,
        doc="Who may talk to the bot besides its owner, with the revision to send back on a change. Owner connections only.")
+method("chat.audience.names", params=ChatInstallParams, result=ChatAudienceNamesResult,
+       doc="Discord: the display names of roles and channels, as role id to name and channel id to name, for every server the "
+           "bot is in. Ids Discord does not answer for are left out. provider_failed when Discord cannot be reached, "
+           "not_implemented for Slack. Owner connections only.")
 method("chat.audience.set", params=ChatAudienceSetParams, result=ChatAudienceResult,
        doc="Change who may talk to the bot. Takes effect on the next message. stale_revision when another device changed it first. "
            "Discord also answers invalid_input (an id that is not numeric, or policy workspace) and apply_failed (the running "
@@ -565,6 +577,6 @@ WIRE_MODELS: tuple[type[Params | Result | Payload], ...] = (
     ChatSpaceLeaveParams, ChatInstallSetIconParams, ChatAudienceSetParams, ChatAudienceApproveParams,
     ChatAudienceDismissParams, PendingAccessEntry, ChatPeopleListParams, ChatReportSetParams,
     ChatDeskListParams, ChatDeskDecideParams, ChatSpaceLeaveResult, ChatInstallSetIconResult, ChatAudienceResult,
-    ChatPeopleListResult, ChatReportResult, ChatDeskListResult, ChatDeskDecideResult, ChatDeskChangedPayload,
+    ChatAudienceNamesResult, ChatPeopleListResult, ChatReportResult, ChatDeskListResult, ChatDeskDecideResult, ChatDeskChangedPayload,
     Person, AudienceMember, ReportDestination, DeskPerson, DeskPlace, DeskRecipient, DeskItemWire,
 )

@@ -30,6 +30,7 @@ VERBS = {
     'chat.install.set_icon': Verb('session:control', owner_scoped=True),
     'chat.space.leave': Verb('session:control', owner_scoped=True),
     'chat.audience.get': Verb('session:read', owner_scoped=True),
+    'chat.audience.names': Verb('session:read', owner_scoped=True),
     'chat.audience.set': Verb('session:control', owner_scoped=True),
     'chat.audience.approve': Verb('session:control', owner_scoped=True),
     'chat.audience.dismiss': Verb('session:control', owner_scoped=True),
