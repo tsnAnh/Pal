@@ -177,8 +177,8 @@ def test_house_style_no_longer_tells_the_bot_to_leave_every_choice_to_the_owner(
 
     assert "do not decide for them" not in prompt
     assert "ask what you should own" not in prompt
-    assert "propose the job your name and role imply" in bot_mode_probe._own_job_paragraph("upwork-manager", "")
-    assert "as a single yes or no, and set it up only after they agree" in prompt
+    assert "propose the job your name and role imply" in bot_mode_probe._own_job_paragraph("upwork-manager", "", False)
+    assert "single yes or no" not in prompt
 
 
 def test_the_protocol_bump_makes_a_stored_bot_chat_prompt_stale_once(bot_mode_home):

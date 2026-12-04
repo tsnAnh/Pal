@@ -23,6 +23,10 @@ logger = logging.getLogger("tools.memory_tool")
 MEMORY_BLOCK_HEADERS = {
     "memory": "MEMORY (your personal notes)", "user": "USER PROFILE (who the user is)"}
 
+MEMORY_FRESHNESS_RULE = (
+    "Memory may be out of date: live state read in this turn wins, and when they disagree, fix the memory in "
+    "the same turn.")
+
 ENTRY_DELIMITER = "\n§\n"
 
 
@@ -678,7 +682,8 @@ class MemoryStore:
             return ""
         content, sep = ENTRY_DELIMITER.join(entries), "═" * 46
         title = MEMORY_BLOCK_HEADERS["user" if target == "user" else "memory"]
-        return f"{sep}\n{title} [{self._usage_pct(target, len(content))}]\n{sep}\n{content}"
+        rule = "" if target == "user" else f"{MEMORY_FRESHNESS_RULE}\n"
+        return f"{sep}\n{title} [{self._usage_pct(target, len(content))}]\n{sep}\n{rule}{content}"
 
     @staticmethod
     def _read_raw_checked(path: Path) -> tuple[str, bool]:

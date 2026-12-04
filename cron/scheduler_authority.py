@@ -14,6 +14,7 @@ CONNECTION_LOST_REASON = 'gateway_connection_lost'
 DEFER_CAUSES = {DRAIN_REASON: 'gateway was draining',
                 CONNECTION_LOST_REASON: 'the gateway connection was lost before the fire was sent'}
 UNKNOWN_PAUSE_PREFIX = 'Cron execution unverified'
+INTERRUPTED_BY_RESTART = 'gateway restart; not run again'
 UNKNOWN_NOTICE_SECONDS = 3600
 
 
@@ -32,6 +33,14 @@ def is_drain_refusal(exc):
 def run_record(job_id, execution_id, scheduled, outcome, cause):
     line = f'{outcome}: {cause} (run {execution_id}, scheduled {scheduled or "unknown"})'
     return f'# Cron Job: {job_id} ({outcome.upper()})\n\n{line}\n', line
+
+
+def held_for_replay(job_id, execution):
+    """Whether the firer itself gave *execution* up as deferred or unverified and its admission journal still
+    settles it: journal recovery runs or books that fire and tells the chat when it stays unknown for long."""
+    error = str(execution.get('error') or '')
+    return (any(cause in error for cause in (*DEFER_CAUSES.values(), UNKNOWN_PAUSE_PREFIX))
+            and journal_path(job_id, str(execution['id'])).exists())
 
 
 def settle_unverified_fire(job, execution_id, exc):

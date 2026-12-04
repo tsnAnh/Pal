@@ -9,7 +9,7 @@ import glob
 import logging
 import os
 import time
-from dataclasses import replace
+from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import Any, Callable, Optional, Sequence
 
@@ -29,6 +29,12 @@ SETTLED_RESULT_PRUNE_PAUSE_S = 0.05
 SETTLED_RESULT_PRUNE_MAX_BATCHES = 500
 
 SETTLED_RESULT_PRUNE_KEY = "last_settled_result_prune"
+
+AUTO_PRUNE_KEY = "last_auto_prune"
+
+CRON_RUN_PRUNE_KEY = "last_cron_run_prune"
+
+CRON_RUN_SOURCE = "cron"
 
 
 def emit_session_deleted(store_home, deleted_ids, *, reason, primary=None, sessions_dir=None):
@@ -214,25 +220,124 @@ def run_settled_admission_retention(store, **options: Any) -> dict[str, Any]:
         store.admissions.prune_settled_results, get_meta=store.state_meta.get, set_meta=store.state_meta.set, **options)
 
 
+@dataclass(frozen=True, slots=True)
+class RetentionPass:
+    """One automatic prune: ended sessions of ``source`` (every source when None) inactive for ``retention_days``, gated by its own state key; stale open rows of ``stale_open_sources`` are closed after it."""
+
+    retention_days: int
+    gate_key: str = AUTO_PRUNE_KEY
+    source: Optional[str] = None
+    stale_open_sources: tuple[str, ...] = AUTO_PRUNE_STALE_OPEN_SOURCES
+
+
+_warned_cron_retention: set[str] = set()
+
+
+def parse_cron_retention_days(raw: Any) -> int:
+    """The ``sessions.cron_retention_days`` setting as whole days; 0 is off. Absent or null is off; a negative, text, fractional or boolean value is off with one warning per distinct value, never a wider delete."""
+    if raw is None:
+        return 0
+    if isinstance(raw, int) and not isinstance(raw, bool) and raw >= 0:
+        return raw
+    if (text := repr(raw)) not in _warned_cron_retention:
+        _warned_cron_retention.add(text)
+        logger.warning(
+            "state.db scheduled-run retention disabled: sessions.cron_retention_days=%s is outside the allowed "
+            "range (a whole number of days >= 0, 0 = off)", text)
+    return 0
+
+
+def _retention_passes(auto_prune: bool, retention_days: Optional[int], cron_days: int) -> tuple[RetentionPass, ...]:
+    """The passes one run executes: the all-sources pass when *auto_prune* is on and *retention_days* is valid, and the scheduled-run pass at the shorter of the two bounds unless the all-sources pass already reaches that far."""
+    passes: list[RetentionPass] = []
+    if auto_prune:
+        if retention_days is None or retention_days < 0:
+            # A negative retention would build a future cutoff and match every ended
+            # session; auto_prune=false is the disable switch, not a negative bound.
+            logger.warning(
+                "state.db auto-maintenance skipped: sessions.retention_days=%r is outside the allowed "
+                "range (a whole number of days >= 0); set sessions.auto_prune: false to disable pruning",
+                retention_days)
+        else:
+            passes.append(RetentionPass(retention_days))
+    if cron_days > 0 and not any(p.retention_days <= cron_days for p in passes):
+        passes.append(RetentionPass(
+            cron_days, gate_key=CRON_RUN_PRUNE_KEY, source=CRON_RUN_SOURCE, stale_open_sources=(CRON_RUN_SOURCE,)))
+    return tuple(passes)
+
+
+def _run_retention_pass(store, retention: RetentionPass, *, store_home, media_root: str, sessions_dir: Optional[Path]) -> tuple[int, int]:
+    """Prune then reap one pass; returns ``(pruned, closed)``. Orphans closed after the prune get a full retention window."""
+    # Startup-watchdog leases: each long step is I/O-bound (near-zero CPU), which the
+    # watchdog's CPU fallback misreads as a parked deadlock; the lease is renewed per step.
+    report_startup_progress(900.0, phase="state_db_auto_prune")
+    outcome = store.maintenance.prune_sessions(
+        older_than_days=retention.retention_days, source=retention.source, exclude_active_write_guards=True, media_root=media_root)
+    after_sessions_removed(store, store_home, outcome.deleted_ids, reason="prune", sessions_dir=sessions_dir)
+    report_startup_progress(900.0, phase="state_db_auto_sweep")
+    closed = store.maintenance.sweep_orphaned_sessions(
+        max_idle_seconds=float(retention.retention_days) * 86400.0,
+        sources=retention.stale_open_sources, exclude_pinned=True,
+        respect_gateway_heartbeats=False,  # state-owned lifecycles, not gateway heartbeats
+    )
+    return outcome.count, len(closed)
+
+
+def _vacuum_after_prune(store, admin, result: dict[str, Any], now: float, *, min_vacuum_interval_days: int, min_vacuum_freelist_ratio: float) -> None:
+    """VACUUM only if the time throttle passed AND the freelist ratio passed: it holds an exclusive lock for a full rewrite."""
+    since_vacuum = _seconds_since(now, store.state_meta.get("last_vacuum"))
+    if since_vacuum is not None and since_vacuum < min_vacuum_interval_days * 86400:
+        return
+    result["freelist_ratio"] = ratio = admin.freelist_ratio()
+    # VACUUM retires the store generation another writer still holds, which every agent
+    # then refuses turns in: automatic maintenance only ever SKIPS while a holder exists.
+    holders = admin.vacuum_blockers()
+    if holders:
+        result["vacuum_skipped_holders"] = len(holders)
+        logger.debug(
+            "state.db auto-maintenance: skipping VACUUM, %d other process(es) hold the "
+            "store or a WAL sidecar (%s)",
+            len(holders), ", ".join(f"{pid}:{target}" for pid, target in holders[:3]))
+    elif ratio is None or ratio > min_vacuum_freelist_ratio:
+        try:
+            # VACUUM rewrites every page with ~zero CPU: renew the lease here so
+            # a multi-minute rewrite on a large store never outlives the clamp.
+            report_startup_progress(900.0, phase="state_db_auto_vacuum")
+            admin.vacuum()
+            result["vacuumed"] = True
+            store.state_meta.set("last_vacuum", str(now))
+        except Exception as exc:  # health: allow BLE001 -- a failed VACUUM leaves the prune result standing
+            logger.warning("state.db VACUUM failed: %s", exc)
+    else:
+        logger.debug("state.db auto-maintenance: skipping VACUUM, only "
+                     "%.1f%% of pages reclaimable (threshold %.0f%%)",
+                     ratio * 100.0, min_vacuum_freelist_ratio * 100.0)
+
+
+def _log_retention_pass(retention: RetentionPass, pruned: int, closed: int, vacuumed: bool) -> None:
+    if not (closed or pruned):
+        return
+    scope = "" if retention.source is None else f"{retention.source} "
+    logger.info("state.db auto-maintenance: closed %d stale open %ssession(s), pruned %d %ssession(s) inactive for %d days%s",
+                closed, scope, pruned, scope, retention.retention_days, " + VACUUM" if vacuumed else "")
+
+
 def run_auto_prune_and_vacuum(
     store, admin: StoreAdmin | AdminUnsupported | None, *, store_home, media_root: str, retention_days: int = 90, min_interval_hours: int = 24, vacuum: bool = True,
     sessions_dir: Optional[Path] = None, min_vacuum_interval_days: int = 30,
-    min_vacuum_freelist_ratio: float = AUTO_VACUUM_MIN_FREELIST_RATIO,
+    min_vacuum_freelist_ratio: float = AUTO_VACUUM_MIN_FREELIST_RATIO, auto_prune: bool = True, cron_retention_days: int = 0,
 ) -> dict[str, Any]:
     """Idempotent startup auto-maintenance (never raises): prune inactive sessions, reap stale open state-owned rows, optional VACUUM.
 
-    Runs at most once per ``min_interval_hours`` (the ``last_auto_prune`` state key). Stale-open reconciliation: cron, kanban, subagent and one-shot CLI rows never set ``ended_at`` when their process dies and prune only deletes ended rows, so after pruning, open rows from ``AUTO_PRUNE_STALE_OPEN_SOURCES`` older than ``retention_days`` are closed (``startup_orphan_reap``); they stay resumable and age from their close. Transcript files of pruned sessions under *sessions_dir* are removed in the same sweep. Messaging and UI sources are never touched here.
+    With *auto_prune*, runs at most once per ``min_interval_hours`` (the ``last_auto_prune`` state key). Stale-open reconciliation: cron, kanban, subagent and one-shot CLI rows never set ``ended_at`` when their process dies and prune only deletes ended rows, so after pruning, open rows from ``AUTO_PRUNE_STALE_OPEN_SOURCES`` older than ``retention_days`` are closed (``startup_orphan_reap``); they stay resumable and age from their close. Transcript files of pruned sessions under *sessions_dir* are removed in the same sweep. Messaging and UI sources are never touched here.
+
+    A positive *cron_retention_days* (see :func:`parse_cron_retention_days`) adds a second pass over ended ``cron`` sessions alone, gated by its own ``last_cron_run_prune`` key and independent of *auto_prune*, at the shorter of the two bounds; its stale open ``cron`` rows are closed the same way. Both passes share one lock and at most one VACUUM, taken after the last prune.
 
     *admin* is the store's physical admin handle, or ``AdminUnsupported`` (or None) when the backend has none. With it, the pass holds the auto-maintenance lock (held elsewhere: skipped) and may VACUUM: only when rows were freed, ``min_vacuum_interval_days`` passed since ``last_vacuum``, no other holder blocks it and the freelist ratio is above ``min_vacuum_freelist_ratio``. Without it, the lock and VACUUM steps are skipped. Returns ``{"skipped", "pruned", "closed", "vacuumed"}`` plus ``"freelist_ratio"`` when a VACUUM was considered, ``"vacuum_skipped_holders"`` when holders blocked it and ``"error"`` on failure.
     """
     result: dict[str, Any] = {"skipped": False, "pruned": 0, "closed": 0, "vacuumed": False}
-    if retention_days is None or retention_days < 0:
-        # A negative retention would build a future cutoff and match every ended
-        # session; auto_prune=false is the disable switch, not a negative bound.
-        logger.warning(
-            "state.db auto-maintenance skipped: sessions.retention_days=%r is outside the allowed "
-            "range (a whole number of days >= 0); set sessions.auto_prune: false to disable pruning",
-            retention_days)
+    passes = _retention_passes(auto_prune, retention_days, cron_retention_days)
+    if not passes:
         result["skipped"] = True
         return result
     if isinstance(admin, AdminUnsupported):
@@ -245,60 +350,22 @@ def run_auto_prune_and_vacuum(
             return result
     try:
         now = time.time()
-        since_prune = _seconds_since(now, store.state_meta.get("last_auto_prune"))
-        if since_prune is not None and since_prune < min_interval_hours * 3600:
+        due = [p for p in passes if not (
+            (since := _seconds_since(now, store.state_meta.get(p.gate_key))) is not None and since < min_interval_hours * 3600)]
+        if not due:
             result["skipped"] = True
             return result
-        # Prune first: orphans closed below get a full retention window.
-        # Startup-watchdog leases: each long step is I/O-bound (near-zero CPU), which the
-        # watchdog's CPU fallback misreads as a parked deadlock; the lease is renewed per step.
-        report_startup_progress(900.0, phase="state_db_auto_prune")
-        outcome = store.maintenance.prune_sessions(
-            older_than_days=retention_days, exclude_active_write_guards=True, media_root=media_root)
-        after_sessions_removed(store, store_home, outcome.deleted_ids, reason="prune", sessions_dir=sessions_dir)
-        result["pruned"] = pruned = outcome.count
-        report_startup_progress(900.0, phase="state_db_auto_sweep")
-        closed = store.maintenance.sweep_orphaned_sessions(
-            max_idle_seconds=float(retention_days) * 86400.0,
-            sources=AUTO_PRUNE_STALE_OPEN_SOURCES, exclude_pinned=True,
-            respect_gateway_heartbeats=False,  # state-owned lifecycles, not gateway heartbeats
-        )
-        result["closed"] = len(closed)
-        # VACUUM only if rows were freed, the time throttle passed AND the
-        # freelist ratio passed: it holds an exclusive lock for a full rewrite.
-        since_vacuum = _seconds_since(now, store.state_meta.get("last_vacuum"))
-        vacuum_due = since_vacuum is None or since_vacuum >= min_vacuum_interval_days * 86400
-        if admin is not None and vacuum and pruned > 0 and vacuum_due:
-            result["freelist_ratio"] = ratio = admin.freelist_ratio()
-            # VACUUM retires the store generation another writer still holds, which every agent
-            # then refuses turns in: automatic maintenance only ever SKIPS while a holder exists.
-            holders = admin.vacuum_blockers()
-            if holders:
-                result["vacuum_skipped_holders"] = len(holders)
-                logger.debug(
-                    "state.db auto-maintenance: skipping VACUUM, %d other process(es) hold the "
-                    "store or a WAL sidecar (%s)",
-                    len(holders), ", ".join(f"{pid}:{target}" for pid, target in holders[:3]))
-            elif ratio is None or ratio > min_vacuum_freelist_ratio:
-                try:
-                    # VACUUM rewrites every page with ~zero CPU: renew the lease here so
-                    # a multi-minute rewrite on a large store never outlives the clamp.
-                    report_startup_progress(900.0, phase="state_db_auto_vacuum")
-                    admin.vacuum()
-                    result["vacuumed"] = True
-                    store.state_meta.set("last_vacuum", str(now))
-                except Exception as exc:  # health: allow BLE001 -- a failed VACUUM leaves the prune result standing
-                    logger.warning("state.db VACUUM failed: %s", exc)
-            else:
-                logger.debug("state.db auto-maintenance: skipping VACUUM, only "
-                             "%.1f%% of pages reclaimable (threshold %.0f%%)",
-                             ratio * 100.0, min_vacuum_freelist_ratio * 100.0)
+        counts = [_run_retention_pass(store, p, store_home=store_home, media_root=media_root, sessions_dir=sessions_dir) for p in due]
+        result["pruned"] = pruned = sum(count[0] for count in counts)
+        result["closed"] = sum(count[1] for count in counts)
+        if admin is not None and vacuum and pruned > 0:
+            _vacuum_after_prune(store, admin, result, now, min_vacuum_interval_days=min_vacuum_interval_days,
+                                min_vacuum_freelist_ratio=min_vacuum_freelist_ratio)
         # Record even when pruned == 0 so the throttle holds.
-        store.state_meta.set("last_auto_prune", str(now))
-        if closed or pruned > 0:
-            logger.info("state.db auto-maintenance: closed %d stale open session(s), "
-                        "pruned %d session(s) inactive for %d days%s",
-                        len(closed), pruned, retention_days, " + VACUUM" if result["vacuumed"] else "")
+        for p in due:
+            store.state_meta.set(p.gate_key, str(now))
+        for p, (pass_pruned, pass_closed) in zip(due, counts):
+            _log_retention_pass(p, pass_pruned, pass_closed, result["vacuumed"])
     except Exception as exc:  # health: allow BLE001 -- maintenance never blocks startup; the error rides in the result
         # Maintenance must never block startup.
         logger.warning("state.db auto-maintenance failed: %s", exc)

@@ -216,6 +216,9 @@ def build_cron_parser(subparsers, *, cmd_cron: Callable) -> None:
     cron_run.add_argument(
         "--json", action="store_true",
         help="Print one JSON line {job_id, name, outcome, reason}; exit 75 when skipped, 1 when failed")
+    cron_run.add_argument(
+        "--if-needed", action="store_true",
+        help="For callers that react to an event: the job's own check script decides, so nothing new costs no model run")
     add_accept_hooks_flag(cron_run)
 
     cron_cancel = cron_subparsers.add_parser(

@@ -4,6 +4,7 @@ import textwrap
 
 import pytest
 
+from hermes_cli.default_soul import DEFAULT_SOUL_MD
 from tools import bot_mode_probe
 
 
@@ -496,3 +497,57 @@ def test_roster_resolves_default_to_root_home_over_stray_directory(tmp_path):
     assert homes["researcher"] == home / "profiles" / "researcher"
     names = [name for name, _ in roster]
     assert names.count("default") == 1
+
+
+PROJECT_PERSONA = (
+    "# Project bot\n\nYou are a faker-kit project bot. You are the long-lived coordinator chat for one project, "
+    "which is one repository, and nothing else. You never write code yourself.\n"
+)
+
+
+def _described(root, name, description=None, soul=None):
+    d = _make_bot_profile(root, name, managed=True, soul=soul)
+    if description is not None:
+        (d / "profile.yaml").write_text(
+            f"description: {description}\n" + (d / "profile.yaml").read_text(encoding="utf-8"), encoding="utf-8")
+    return d
+
+
+def test_a_profile_without_a_description_is_listed_by_the_first_sentence_of_its_persona(tmp_path):
+    home = tmp_path / ".hermes"
+    home.mkdir()
+    _make_bot_profile(home, "me", managed=True)
+    _described(home, "kith", soul=PROJECT_PERSONA)
+    _described(home, "scribe", description="Writes the weekly digest", soul=PROJECT_PERSONA)
+    _described(home, "plain", soul=DEFAULT_SOUL_MD)
+
+    section = bot_mode_probe.get_bot_mode_protocol_section(home / "profiles" / "me")
+    roster = {line.split("`")[1]: line for line in section.splitlines() if line.startswith("- `@")}
+
+    assert roster["@kith"] == "- `@kith` — You are a faker-kit project bot."
+    assert roster["@scribe"] == "- `@scribe` — Writes the weekly digest"
+    assert roster["@plain"] == "- `@plain`"
+
+
+def test_a_persona_role_is_cut_at_80_characters(tmp_path):
+    home = tmp_path / ".hermes"
+    home.mkdir()
+    _described(home, "wordy", soul="You are " + "very " * 40 + "talkative\n")
+
+    assert len(bot_mode_probe._profile_role(home / "profiles" / "wordy")) == 80
+
+
+def test_a_bot_whose_persona_states_its_job_is_not_told_it_has_none(tmp_path):
+    home = tmp_path / ".hermes"
+    home.mkdir()
+    _described(home, "kith", soul=PROJECT_PERSONA)
+    _described(home, "blank", soul=DEFAULT_SOUL_MD)
+    _described(home, "described", description="Triage tickets", soul=PROJECT_PERSONA)
+
+    kith = bot_mode_probe.get_bot_mode_protocol_section(home / "profiles" / "kith")
+    blank = bot_mode_probe.get_bot_mode_protocol_section(home / "profiles" / "blank")
+    described = bot_mode_probe.get_bot_mode_protocol_section(home / "profiles" / "described")
+
+    assert "## Your job" not in kith and "no job yet" not in kith
+    assert "You have no job yet" in blank
+    assert "## Your job\nTriage tickets" in described

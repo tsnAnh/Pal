@@ -4,7 +4,8 @@ stub — the earlier tool result already carries the content verbatim. Content d
 timestamps, so a same-size rewrite in one coarse mtime tick (or on a host whose clock disagrees with
 the filesystem's) is never mistaken for "unchanged". Cleared via ``reset_skill_view_dedup()`` on
 context compression AND on a committed proactive tool-result prune, because both replace the
-original content with a one-line marker.
+original content with a one-line marker. A scheduled run seeds the skills its prompt already carries
+(``seed_carried_skills``), so a view of one answers with a stub from the first call.
 """
 
 import hashlib
@@ -14,6 +15,11 @@ import threading
 _skill_view_tracker: dict[str, dict[tuple, str]] = {}
 _skill_view_tracker_lock = threading.Lock()
 _SKILL_VIEW_DEDUP_CAP = 200
+
+_CARRIED = "carried"
+_SKILL_VIEW_CARRIED_MESSAGE = (
+    "This skill is already loaded in this run's task: do not load it again. Its linked files still load "
+    "with skill_view(name, file_path).")
 
 _SKILL_VIEW_DEDUP_MESSAGE = (
     "Skill content unchanged since it was loaded earlier in this "
@@ -35,6 +41,10 @@ def dedup_skill_view(task_id, name, file_path, payload: dict, result: str) -> st
     digest = hashlib.sha256(result.encode("utf-8")).hexdigest()
     with _skill_view_tracker_lock:
         cache = _skill_view_tracker.setdefault(str(task_id), {})
+        if cache.get(key) == _CARRIED:
+            return json.dumps({
+                "success": True, "status": _CARRIED, "name": resolved, "file": "SKILL.md", "dedup": True,
+                "content_returned": False, "message": _SKILL_VIEW_CARRIED_MESSAGE}, ensure_ascii=False)
         if cache.get(key) == digest:
             return json.dumps({
                 "success": True, "status": "unchanged", "name": resolved,
@@ -45,6 +55,15 @@ def dedup_skill_view(task_id, name, file_path, payload: dict, result: str) -> st
         while len(cache) > _SKILL_VIEW_DEDUP_CAP:  # FIFO eviction
             del cache[next(iter(cache))]
     return None
+
+
+def seed_carried_skills(task_id: str, names) -> None:
+    """Mark skills whose full text this task's prompt already carries: ``skill_view(name)`` on one answers
+    with a one-line stub, its linked files (a ``file_path``) still load."""
+    with _skill_view_tracker_lock:
+        cache = _skill_view_tracker.setdefault(str(task_id), {})
+        for name in names:
+            cache[(str(name), "")] = _CARRIED
 
 
 def reset_skill_view_dedup(task_id: str | None = None) -> None:

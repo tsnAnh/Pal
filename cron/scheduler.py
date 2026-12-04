@@ -58,6 +58,7 @@ from agent.session_activity import AwakeIdleMeter
 from agent.turn_failure_copy import is_max_iteration_handoff
 from hermes_cli._startup_fast import project_root_str
 from tools.bot_mode_dm_coordination import mark_scheduled_run
+from tools.skills_tool_dedup import reset_skill_view_dedup, seed_carried_skills
 from gateway import clarify_queue
 
 logger = logging.getLogger(__name__)
@@ -2338,6 +2339,7 @@ class _CronRunScope:
         if self.workdir:
             record_session_cwd(self.task_id, self.workdir)
         self._cron_session_var = _VAR_MAP["HERMES_CRON_SESSION"]
+        self._carried_skills = job.get(CARRIED_SKILLS_KEY) or ()
         self._cron_session_token = None
         self._non_dispatcher_token = None
         self._spend_token = None
@@ -2354,11 +2356,13 @@ class _CronRunScope:
         # Each run is its own MCP spend "chat" (its approval session key is "" for every job).
         from tools.mcp_tool_costs import bind_run
         self._spend_token = bind_run(self.task_id)
+        seed_carried_skills(self.task_id, self._carried_skills)
 
     def exit(self) -> None:
         from gateway.session_context import clear_session_vars
         from tools.terminal_tool import clear_session_cwd
 
+        reset_skill_view_dedup(self.task_id)
         clear_session_cwd(self.task_id)
         clear_session_vars(self._ctx_tokens)  # also clears _SESSION_CWD
         if self._cron_session_token is not None:
@@ -2450,7 +2454,7 @@ def _resolve_cron_agent_setup(job: dict, job_id: str, job_name: str, jc) -> _Cro
 def _construct_cron_agent(AIAgent, job: dict, _cfg: dict, setup: _CronAgentSetup, *, workdir, session_id, session_db, persistence=None):
     runtime = setup.runtime
     pr = _cfg.get("provider_routing") or {}
-    return clarify_queue.attach(mark_scheduled_run(AIAgent(
+    return clarify_queue.attach(mark_carried_skills(mark_scheduled_run(AIAgent(
         model=setup.model,
         api_key=runtime.get("api_key"),
         base_url=runtime.get("base_url"),
@@ -2480,7 +2484,7 @@ def _construct_cron_agent(AIAgent, job: dict, _cfg: dict, setup: _CronAgentSetup
         skip_background_review=True,  # Cron has no human-in-the-loop need for skill/memory review forks (~30K tok/event)
         platform="cron",
         session_id=session_id, session_db=session_db, persistence=persistence,
-    ), job), _get_hermes_home(), clarify_queue.Origin.CRON)
+    ), job), job), _get_hermes_home(), clarify_queue.Origin.CRON)
 
 
 class _FireAudit:
@@ -3513,9 +3517,10 @@ def _wait_for_external_cron_worker_body(
         # execution, refusing the next manual fire with "Job is already being
         # fired" (#128509). Raising routes the existing post-handoff bookkeeping
         # instead: retire the claim and report the uncertain run, not a pre-dispatch failure.
-        from cron.scheduler_worker_failure import external_worker_exited_reason
+        from cron.scheduler_worker_failure import external_worker_exited_reason, gateway_stopping
 
-        reason = external_worker_exited_reason(returncode)
+        reason = external_worker_exited_reason(
+            returncode, stopping=gateway_stopping(_get_hermes_home()))
         if not terminalize_dead_owner(execution_id, reason=reason):
             recover_interrupted_executions()
             # A concurrent sweep may have won the unknown transition. Still
@@ -4344,9 +4349,9 @@ from cron.scheduler_script import (
     _get_session_db_timeout, _run_job_script_with_claim_heartbeat, _start_heartbeat_thread,
 )
 from cron.scheduler_prompt import (
-    _PROMPT_FRAME, _PROMPT_HEADING, _PROMPT_SEPARATOR, _RESPONSE_FRAME, _RESPONSE_HEADING,
+    CARRIED_SKILLS_KEY, _PROMPT_FRAME, _PROMPT_HEADING, _PROMPT_SEPARATOR, _RESPONSE_FRAME, _RESPONSE_HEADING,
     _RESPONSE_TERMINATOR, _block_and_pause_job, _build_job_prompt, _guard_job_credential_exfil,
-    _job_doc_header, _parse_wake_gate,
+    _job_doc_header, _parse_wake_gate, mark_carried_skills,
 )
 from cron.scheduler_preflight import (
     BLOCKED_CONFIG_MARKER, BLOCKED_CONFIG_SILENT_MARKER, _cron_preflight_enabled,

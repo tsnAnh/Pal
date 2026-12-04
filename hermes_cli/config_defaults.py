@@ -1729,10 +1729,10 @@ DEFAULT_CONFIG = {
 
     "push": PUSH_DEFAULTS,
     "proactive": {
-        "enabled": False, "daily_budget": 3, "min_gap_minutes": 60,
+        "enabled": False, "initiative": False, "daily_budget": 3, "min_gap_minutes": 60,
         "quiet_hours": {"start": "22:00", "end": "08:00"},
         "domain_tiers": {"cron": "notify", "suggestions": "suggest"},
-        "muted_domains": [], "messaging_window_minutes": 30,
+        "muted_domains": [], "messaging_window_minutes": 30, "github": {"skip_repos": []},
         "autonomy": {"reversible_edits": "act", "run_tools": "act", "create_files": "act",
                      "schedule_jobs": "act_and_tell", "spend_money": "ask", "message_people": "ask"},
     },
@@ -2188,8 +2188,9 @@ DEFAULT_CONFIG = {
         "auto_prune": False,
         # Inactive days of ended-session history to keep (= `hermes sessions prune`).
         "retention_days": 90,
-        # Auto-archive (soft-hide, never delete) sessions with no activity for auto_archive_days,
-        # once per min_interval_hours. Pinned sessions are exempt.
+        # Days of ended scheduled-run (cron) sessions to keep, 0 = off; independent of auto_prune, which then also applies if shorter.
+        "cron_retention_days": 0,
+        # Auto-archive (soft-hide, never delete) sessions idle for auto_archive_days, once per min_interval_hours. Pinned sessions are exempt.
         "auto_archive": False,
         # Idle days before auto-archive hides a session (only when auto_archive is true).
         "auto_archive_days": 3,
@@ -2201,8 +2202,7 @@ DEFAULT_CONFIG = {
         "vacuum_after_prune": True,
         # Minimum days between VACUUM rewrites; pruning keeps its normal cadence.
         "min_vacuum_interval_days": 30,
-        # Minimum hours between auto-maintenance runs (tracked in state.db state_meta, shared across
-        # processes).
+        # Minimum hours between auto-maintenance runs (tracked in state.db state_meta, shared across processes).
         "min_interval_hours": 24,
 
         # Notice about the compact FTS layout (reclaims ~60%+ of state.db). OPT-IN: legacy indexes

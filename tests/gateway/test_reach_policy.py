@@ -136,9 +136,20 @@ def test_config_keys_reach_policy_through_the_effective_loader(tmp_path):
     assert loaded.min_gap == timedelta(minutes=15)
     assert loaded.quiet == QuietHours(time(23, 30), time(6, 45))
     assert dict(loaded.domain_tiers) == {"cron": Tier.SUGGEST, "suggestions": Tier.OFF, "watch": Tier.NOTIFY,
-                                         "commitments": Tier.NOTIFY, "scorecard": Tier.SUGGEST}
+                                         "commitments": Tier.NOTIFY, "scorecard": Tier.SUGGEST,
+                                         "initiative": Tier.NOTIFY}
     assert loaded.muted == frozenset({"suggestions"})
     assert loaded.messaging_window == timedelta(minutes=5)
+
+
+def test_initiative_alone_opens_only_its_own_domain_and_defaults_off():
+    from hermes_cli.config_effective import load_user_config_effective
+    only = load_policy({"proactive": {"initiative": True}})
+    assert only.enabled is False and only.initiative is True
+    assert judge(offer(domain="initiative"), only, EMPTY, NOON).land is True
+    assert judge(offer(domain="cron"), only, EMPTY, NOON).reason == "disabled"
+    assert load_policy({"proactive": {"initiative": "yes"}}).initiative is False
+    assert load_policy(load_user_config_effective(None)).initiative is False
 
 
 def test_absent_or_invalid_config_falls_back_to_the_safe_defaults(tmp_path):

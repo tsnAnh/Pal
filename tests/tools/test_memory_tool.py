@@ -462,6 +462,16 @@ class TestMemoryStoreSnapshot:
         assert "loaded at start" in snapshot
         assert "added later" not in snapshot
 
+    def test_only_the_memory_block_says_it_may_be_out_of_date(self, store):
+        from tools.memory_tool_store import MEMORY_FRESHNESS_RULE
+
+        store.add("memory", "a note")
+        store.add("user", "a fact about the owner")
+        store.load_from_disk()
+
+        assert store.format_for_system_prompt("memory").count(MEMORY_FRESHNESS_RULE) == 1
+        assert MEMORY_FRESHNESS_RULE not in store.format_for_system_prompt("user")
+
 
 # =========================================================================
 # memory_tool() dispatcher

@@ -60,6 +60,28 @@ def test_first_room_written_without_a_wakeup_is_picked_up(idle_runtime):
     assert prepared.wait(10.0)
 
 
+def test_a_write_the_first_read_missed_is_still_picked_up(gateway, idle_runtime, monkeypatch):
+    service, runtime, _reads = idle_runtime
+    wait_for(lambda: passes(runtime) >= 4)
+    rooms = type(gateway.db.hosted_rooms)
+    owned_rooms, missed, prepared = rooms.owned_rooms, [], threading.Event()
+
+    def not_yet_visible(self):
+        found = owned_rooms(self)
+        if found and not missed:
+            missed.append(1)
+            return type(found)()
+        return found
+
+    monkeypatch.setattr(rooms, "owned_rooms", not_yet_visible)
+    runtime.prepare_room = lambda binding: prepared.set()
+
+    service.insert_room(room_id="raced", name="Raced", owner="owner", members=MEMBERS)
+
+    assert prepared.wait(10.0)
+    assert missed
+
+
 def test_wakeup_ends_a_parked_idle_wait(idle_runtime):
     service, runtime, _reads = idle_runtime
     wait_for(lambda: passes(runtime) >= 3)

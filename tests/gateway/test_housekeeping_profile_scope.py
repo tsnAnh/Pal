@@ -166,6 +166,33 @@ def test_multiplexed_maintenance_tick_prunes_every_served_profile_store(two_home
             assert session_row(store, "old") is None, f"{home.name}'s store was never pruned"
 
 
+def test_the_maintenance_chore_prunes_only_old_scheduled_runs_when_cron_retention_is_set_without_auto_prune(two_homes):
+    """``sessions.cron_retention_days`` read from the profile's real config.yaml, over its real store."""
+    import time
+
+    a, _b = two_homes
+    (a / "config.yaml").write_text(
+        "model:\n  provider: nous\n"
+        "sessions:\n  cron_retention_days: 7\n  min_interval_hours: 0\n  vacuum_after_prune: false\n", encoding="utf-8")
+    old = time.time() - 20 * 86400
+
+    def row(sid, source, ended):
+        return {"id": sid, "source": source, "started_at": old, "ended_at": old if ended else None,
+                "end_reason": "done" if ended else None, "model": "m",
+                "messages": [{"role": "user", "content": "hi", "timestamp": old}]}
+
+    with open_persistence(profile_scope(home=a)) as store:
+        assert store.maintenance.import_sessions([
+            row("cron-old", "cron", True), row("slack-old", "slack", True), row("discord-old", "discord", True),
+            row("desktop-old", "desktop", True), row("cron-open", "cron", False)]).ok
+
+    gateway_run._housekeeping_state_db_maintenance()
+
+    with open_persistence(profile_scope(home=a)) as store:
+        assert [session_row(store, sid) is None for sid in ("cron-old", "slack-old", "discord-old", "desktop-old", "cron-open")] == [
+            True, False, False, False, False]
+
+
 def test_a_failing_profile_does_not_strand_the_profiles_after_it(two_homes, monkeypatch):
     """One served profile's broken store must not cost every profile after it its maintenance.
 

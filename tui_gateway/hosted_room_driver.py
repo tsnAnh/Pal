@@ -181,6 +181,7 @@ class HostedRoomRuntime:
         self._room_schedule_cursor, self._cycles = 0, 0
         self._wake_generation, self._idle_cycle = 0, False
         self._idle_baseline: tuple[Hashable, int, float] | None = None
+        self._last_probe: tuple[Hashable, int] | None = None
 
     # ------------------------------------------------------------------ lifecycle
     def start(self) -> None:
@@ -671,7 +672,11 @@ class HostedRoomRuntime:
                 self.maintain()
             except Exception as exc:  # health: allow BLE001 -- recorded; the next cycle retries
                 self._record_error(f"worker maintenance failed: {exc}")
-        self._idle_baseline = (*probe, time.monotonic()) if probe is not None and self._idle_cycle else None
+        # A commit reaches the WAL file before readers can see it, so a probe can already carry a write
+        # this cycle's read missed. Only a later cycle that finds the same probe proves the store idle.
+        settled = probe is not None and probe == self._last_probe
+        self._last_probe = probe
+        self._idle_baseline = (*probe, time.monotonic()) if settled and self._idle_cycle else None
 
     def _idle_probe(self) -> tuple[Hashable, int] | None:
         if self.idle_signature is None:

@@ -302,6 +302,8 @@ Long files are truncated before injection.
 
 The skills system contributes a compact skills index to the prompt when skills tooling is available.
 
+A cron wake whose routine names skills carries a one-line pointer to those skills instead of the index, because their content is already in the wake message and `skill_view` of a carried skill answers with one line; a wake without skills keeps the index. Wakes never carry the steer note.
+
 ## Supported prompt customization surfaces
 
 Most users should treat `agent/prompt_builder.py` as implementation code, not a configuration surface. The supported customization path is to change the prompt inputs Hermes already loads, rather than editing Python templates in place.
