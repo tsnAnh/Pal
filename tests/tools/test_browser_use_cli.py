@@ -84,6 +84,16 @@ class TestSubprocessEnvironment:
         env = bu_cli._base_subprocess_env()
         assert env["ANONYMIZED_TELEMETRY"] == "false"
 
+    def test_the_screens_own_config_home_does_not_move_the_daemon(self, monkeypatch, tmp_path):
+        """A task keeps its daemon, and so its tab, when its first call is what starts the bot's screen."""
+        off = {"HOME": str(tmp_path)}
+        monkeypatch.setattr(bs, "build_browser_env", lambda: dict(off))
+        before = bu_cli._base_subprocess_env()
+        monkeypatch.setattr(bs, "build_browser_env", lambda: {**off, "XDG_CONFIG_HOME": str(tmp_path / "screen")})
+        after = bu_cli._base_subprocess_env()
+        assert {k: v for k, v in after.items() if k.startswith("BH_")} == {
+            k: v for k, v in before.items() if k.startswith("BH_")}
+
     def test_subprocess_env_replaces_parent_python_import_paths(self, monkeypatch):
         """#83427/#84841/#86006/#86104: an inherited PYTHONPATH/PYTHONHOME must never reach the
         harness child; PYTHONPATH is replaced by the harness's own site dir, unrelated vars survive."""

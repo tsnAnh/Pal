@@ -51,7 +51,7 @@ REQUIRED_BINARIES = ("Xvnc", "xfwm4", "xfce4-panel", "xfdesktop", "xfsettingsd",
 PACKAGES = {
     "apt": ["tigervnc-standalone-server", "xfce4-panel", "xfwm4", "xfdesktop4", "xfce4-settings",
             "xfce4-terminal", "dbus-x11", "x11-xserver-utils", "x11-utils", "x11-xkb-utils", "xauth",
-            "fonts-dejavu-core"],
+            "fonts-dejavu-core", "fonts-noto-color-emoji"],
     "dnf": ["tigervnc-x11-server", "xfce4-panel", "xfwm4", "xfdesktop", "xfce4-settings",
             "xfce4-terminal", "dbus-daemon", "xsetroot", "xset", "xdpyinfo", "xprop", "xorg-x11-xauth", "setxkbmap",
             "dejavu-sans-fonts"],
@@ -421,7 +421,7 @@ def stop_least_used_screen() -> bool:
     """Stop the other bot's screen that has gone unused longest, for a bot that needs one now. A screen used within
     ``SPARE_AFTER_IDLE_S``, held by a person or waiting for one stays. Its sign-ins are written back by the stop, and
     its next use starts it again."""
-    from hermes_constants import reset_hermes_home_override, set_hermes_home_override
+    from agent.runtime_scope import bind_profile_scope
     from tools.bot_desktop import lease as _bd_lease
 
     def spare() -> Optional[float]:
@@ -432,20 +432,14 @@ def stop_least_used_screen() -> bool:
     found: list[tuple[float, Path]] = []
     for sock in running_screen_sockets() - {own}:
         home = Path(sock).parent.parent
-        token = set_hermes_home_override(home)
-        try:
+        with bind_profile_scope(home, hydrate_secrets=False):
             if (idle := spare()) is not None:
                 found.append((idle, home))
-        finally:
-            reset_hermes_home_override(token)
     for _idle, home in sorted(found, reverse=True):
-        token = set_hermes_home_override(home)
-        try:
+        with bind_profile_scope(home, hydrate_secrets=False):
             if stop(still_due=lambda: spare() is not None):
                 logger.info("Bot Desktop for profile %s stopped to make room for another bot's", _profile_name())
                 return True
-        finally:
-            reset_hermes_home_override(token)
     return False
 
 

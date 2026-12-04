@@ -28,7 +28,8 @@ from hermes_cli.process_identity import (
     own_process_groups, register_child, release_process_group_once_empty, spawn_env, spawned_by_this_process)
 from hermes_constants import get_hermes_home, hermes_home_key
 from tools.browser_harness_dirs import (
-    daemon_env, daemon_identity, harness_current_target, harness_pid_file, namespace_harness_dirs)
+    daemon_env, daemon_identity, harness_current_target, harness_home, harness_pid_file,
+    namespace_harness_dirs)
 from tools.browser_lightpanda import merge_sane_path
 from utils import is_truthy_value
 
@@ -201,6 +202,9 @@ def _base_subprocess_env() -> dict:
     env.setdefault("ANONYMIZED_TELEMETRY", "false")
     # The harness reuses any live daemon of a BU_NAME in its runtime dir, and that dir is per OS user:
     # every profile (served, CLI, cron) gets its own, or one drives another's attached browser (#149829).
+    # A running screen publishes its own XDG_CONFIG_HOME; following it would lose the daemon, and its tab,
+    # whenever the screen starts or stops.
+    env["BH_HOME"] = harness_home({**env, "XDG_CONFIG_HOME": os.environ.get("XDG_CONFIG_HOME", "")})
     namespace_harness_dirs(env, hermes_home_key())
     # A daemon the CLI starts inherits this tag; _own_harness_daemon owns only one that names us.
     env.update(spawn_env("browser-harness-daemon"))
@@ -346,6 +350,17 @@ def _sidecar_daemon_name(name: str) -> str:
 def _task_daemon_name(task_id: str) -> str:
     """BU_NAME of an unnamed task's own daemon (and tab) in a browser it shares with the profile's other tasks."""
     return f"_task_{hashlib.sha256(task_id.encode()).hexdigest()[:16]}"
+
+
+def _pin_own_tab(env: dict, session: str, task_id: Optional[str]) -> str:
+    """The preamble that gives this caller its own tab in a SHARED browser (see _OWN_TAB_PREAMBLE), or "". A named
+    session has its own daemon already. ``task_id`` is set on a bot's own screen, where its chat, its routines and
+    its subagents share one Chromium: each unnamed task gets a daemon of its own."""
+    if not session:
+        if not task_id:
+            return ""
+        env["BU_NAME"] = _task_daemon_name(str(task_id))
+    return _OWN_TAB_PREAMBLE
 
 
 def _export_real_profile_note(env: dict, key: str) -> None:
@@ -831,16 +846,11 @@ def browser_exec(code: str, session: str = "", timeout_s: int = _DEFAULT_TIMEOUT
     bot_desktop_browser = bool(local_engine)
     _exec_local_engine.set(local_engine)  # only local browsers carry the sentinel
 
-    # SHARED browser (/browser connect CDP override): pin each named session to its own tab (see
-    # _OWN_TAB_PREAMBLE). Private per-name browsers skip this — nothing to collide with.
     private_browser = env.pop(_PRIVATE_BROWSER_SENTINEL, None)  # always pop: never exported to the CLI
-    browser_note = env.pop(_BROWSER_NOTE_SENTINEL, None)
-    # A bot's chat, its routines and its subagents share one Chromium on its screen: each task gets its own tab.
-    own_tab = session or (bot_desktop_browser and not local_sidecar and not private_browser and task_id)
-    if own_tab and not session:
-        env["BU_NAME"] = _task_daemon_name(str(task_id))
-    if own_tab and not private_browser:
-        code = _OWN_TAB_PREAMBLE + code
+    notes = {"note": note} if (note := env.pop(_BROWSER_NOTE_SENTINEL, None)) else {}
+    if not private_browser:
+        on_own_screen = bot_desktop_browser and not local_sidecar
+        code = _pin_own_tab(env, session, task_id if on_own_screen else None) + code
     from tools.browser_use_login_wall import PROBE_CODE, intercept
     code = code + "\n" + PROBE_CODE
     # Every backend: capture_screenshot() falls back to jpeg instead of hanging on a png a hidden tab never
@@ -909,9 +919,7 @@ def browser_exec(code: str, session: str = "", timeout_s: int = _DEFAULT_TIMEOUT
         result["workspace"] = workspace
     if session:
         result["session"] = session
-    result.update(_take_real_profile_note(route_key))
-    if browser_note:
-        result["note"] = browser_note
+    result.update(_take_real_profile_note(route_key) | notes)
     stderr = redact_sensitive_text((proc.stderr or "").strip(), force=True)
     if len(stderr) > _STDERR_CAP_CHARS:
         stderr = stderr[:_STDERR_CAP_CHARS] + "\n… (stderr truncated)"

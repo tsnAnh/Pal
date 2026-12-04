@@ -10,14 +10,18 @@ debugging port and the launcher ATTACHES to it instead of launching.
 
 from __future__ import annotations
 
+import logging
 import os
 import shutil
 import subprocess
 from pathlib import Path
 from typing import Optional, Sequence
+from urllib.parse import quote, urlsplit
 
 from hermes_platform.host.runtime import no_new_privileges
 from tools.bot_desktop import runtime
+
+logger = logging.getLogger(__name__)
 
 DISK_CACHE_BYTES = 256 * 1024 * 1024
 
@@ -145,7 +149,7 @@ def dock_launch() -> Optional[tuple[str, str]]:
 # "Chrome for Testing is only for automated testing" and unsupported-flag (--no-sandbox as root) infobars
 # that would sit over the human's takeover view; the persistent profile's HTTP cache is capped (uncapped it
 # grows for months toward a hosted instance's 6 GB).
-SHARED_PROFILE_ARGS = ("--test-type", f"--disk-cache-size={DISK_CACHE_BYTES}")
+SHARED_PROFILE_ARGS = ("--test-type", "--start-maximized", f"--disk-cache-size={DISK_CACHE_BYTES}")
 
 
 def dock_argv(exe: str, user_data_dir: str, *, sandbox_bypass: Optional[bool] = None) -> list[str]:
@@ -190,18 +194,43 @@ def dock_exec_line(exe: str, user_data_dir: str, *, sandbox_bypass: Optional[boo
 
 
 def open_ask_page() -> None:
-    """Put the page the bot asked its owner to act on (``lease.Lease.ask_url``) on the running screen when its browser
-    is closed: the bot asked from somewhere else, or the screen was stopped before the owner came."""
+    """Put the page the bot asked its owner to act on (``lease.Lease.ask_url``) in front of them on the running screen:
+    its own tab when the browser is open, a new browser when the bot asked from somewhere else or the screen was
+    stopped before the owner came."""
     from tools.bot_desktop import chrome_profile, lease
+    from tools.browser_launcher import running_instance
     pending = lease.get()
     if not pending.ask or not pending.ask_url or not runtime.host_published_env().get("DISPLAY"):
         return
     launch = dock_launch()
-    if launch is None or chrome_profile.chrome_running(Path(launch[1])):
+    if launch is None:
         return
     exe, udd = launch
+    if (found := running_instance(udd)) is not None:
+        _show_tab(found[0], pending.ask_url)
+        return
+    if chrome_profile.chrome_running(Path(udd)):
+        return
     from tools.browser_session import build_browser_env
-    # detached-spawn: ok — the dock's own browser: the screen's stop ends it, like one the owner opened
     subprocess.Popen([*dock_wrapper(udd, exe), *dock_argv(exe, udd), pending.ask_url], env=build_browser_env(),
                      stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
-                     start_new_session=True)
+                     start_new_session=True)  # detached-spawn: ok — the dock's own browser: the screen's stop ends it
+
+
+def _show_tab(port: int, url: str) -> None:
+    """Front the newest tab on ``url``'s site (a sign-in redirects within it), else open ``url``."""
+    import requests
+    from agent.proxy_bypass import loopback_request_kwargs
+    base = f"http://127.0.0.1:{port}/json"
+    kwargs = loopback_request_kwargs(base)
+    host = urlsplit(url).hostname
+    try:
+        tabs = [t for t in requests.get(f"{base}/list", timeout=5, **kwargs).json()
+                if t.get("type") == "page" and urlsplit(t.get("url") or "").hostname == host]
+        same = next((t for t in tabs if t["url"] == url), tabs[0] if tabs else None)
+        if same is not None:
+            requests.get(f"{base}/activate/{same['id']}", timeout=5, **kwargs)
+        else:
+            requests.put(f"{base}/new?{quote(url, safe='')}", timeout=5, **kwargs)
+    except (requests.RequestException, ValueError) as exc:
+        logger.info("Bot Desktop: could not front the page the bot asked about: %s", exc)
