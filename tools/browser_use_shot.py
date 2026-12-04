@@ -110,6 +110,18 @@ def make_new_tab(new_tab: Callable[..., Any], cdp: Callable[..., Any],
     return new_tab_in_front
 
 
+def remember_tabs(cdp: Callable[..., Any], record: Path) -> Callable[..., Any]:
+    """``cdp`` that notes every tab it opens in ``record``: the harness daemon closes only the one it opened itself,
+    so Hermes closes the rest when the task ends (``browser_use_cli.stop_session_daemon``)."""
+    def cdp_remembering_tabs(method, *args, **kwargs):
+        result = cdp(method, *args, **kwargs)
+        if method == "Target.createTarget" and result.get("targetId"):
+            with record.open("a", encoding="utf-8") as fh:
+                fh.write(result["targetId"] + "\n")
+        return result
+    return cdp_remembering_tabs
+
+
 def _is_harness_helper(fn: Any) -> bool:
     """True for the harness's own helper; a same-named function from the agent's workspace
     ``agent_helpers.py`` (loaded into the helpers module at import) is the agent's choice."""
@@ -144,6 +156,9 @@ def install(helpers: Any, activate: str = ACTIVATE_NEVER) -> None:
     screenshots, so new tabs and hidden tabs being captured are brought to the front; on a user's own
     Chrome the harness deliberately leaves the visible tab alone. ``activate`` is an ``ACTIVATE_*`` mode."""
     check = _activation_check(activate)
+    if activate == ACTIVATE_OWN_SCREEN:
+        from browser_harness import _ipc
+        helpers.cdp = remember_tabs(helpers.cdp, _ipc.pid_path(os.environ.get("BU_NAME", "default")).with_suffix(".tabs"))
     if _is_harness_helper(helpers.capture_screenshot):
         helpers.capture_screenshot = make_capture_screenshot(helpers.cdp, helpers.current_tab,
                                                              activate_hidden=check)

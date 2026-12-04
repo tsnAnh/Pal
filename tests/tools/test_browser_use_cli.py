@@ -579,7 +579,7 @@ class TestOwnTabPreamble:
 
         stopped = []
         monkeypatch.setattr(bu_cli, "_reload_daemons", lambda daemons: stopped.extend(key[-1] for key in daemons))
-        bu_cli.stop_task_daemon("chat")
+        bu_cli.stop_session_daemon("chat", "ws://127.0.0.1:9222/devtools/browser/x")
         assert stopped == [names[0]], "ending one chat closes its own tab and leaves the routine's"
 
     def test_named_provider_browser_skips_preamble(self, tmp_path, monkeypatch):
