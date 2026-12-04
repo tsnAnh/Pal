@@ -61,6 +61,7 @@ _LAUNCH_LOG = "hermes-chromium.log"
 _MIN_FIRST_LAUNCH_TIMEOUT_S = 120
 _UNRESPONSIVE_WAIT_S = 10  # how long a live browser whose endpoint went silent (paused, swapped out) is waited for
 _POLL_INTERVAL_S = 0.1
+_CLOSE_TIMEOUT_S = 5.0
 _STDERR_TAIL_CHARS = 1500
 
 
@@ -762,6 +763,33 @@ def _terminate(pid: Optional[int], start_time: Optional[int], proc: Optional[sub
             proc.kill()
 
 
+def close_gracefully(user_data_dir: str) -> bool:
+    """Ask the Chromium on a persistent profile to quit and wait until it has. Chromium drops the cookies of its last
+    30 seconds when it is signalled, which is exactly the sign-in somebody just did. False: it must be signalled."""
+    found = running_instance(user_data_dir)
+    if found is None:
+        return False
+    port, path, pid = found
+    from websockets.exceptions import WebSocketException
+    from websockets.sync.client import connect
+    try:
+        with connect(f"ws://127.0.0.1:{port}{path}", open_timeout=_CLOSE_TIMEOUT_S, proxy=None) as ws:
+            ws.send(json.dumps({"id": 1, "method": "Browser.close"}))
+            ws.recv(timeout=_CLOSE_TIMEOUT_S)
+    except (OSError, TimeoutError, WebSocketException) as exc:
+        logger.debug("browser: Chromium pid %s did not take Browser.close: %s", pid, exc)
+    from agent.deadline import poll_until
+    return bool(poll_until(lambda: not _browser_process_alive(pid), _CLOSE_TIMEOUT_S, _POLL_INTERVAL_S))
+
+
+def _browser_process_alive(pid: int) -> bool:
+    import psutil
+    try:
+        return psutil.Process(pid).status() != psutil.STATUS_ZOMBIE
+    except psutil.Error:
+        return False
+
+
 def stop_browser(key: str) -> None:
     """Let go of ``key``'s browser. A throwaway one this process launched is stopped. A shared-profile one is
     stopped only by its LAST holder across Hermes processes (:func:`_last_holder_out`); one a human started is
@@ -787,7 +815,10 @@ def _stop_locked(key: str) -> None:
     from tools.browser_launcher_holders import records_lock
     with records_lock(record.parent):  # the decision and the forget are one step: another key may be the heir
         if _heir_key(browser) is None and _last_holder_out(record, browser):
-            _terminate(browser.pid, browser.start_time, proc)
+            if not close_gracefully(browser.user_data_dir):
+                _terminate(browser.pid, browser.start_time, proc)
+            elif proc is not None:
+                proc.wait()
             record.unlink(missing_ok=True)
         with _lock:
             _forget(key, browser, drop_record=False)

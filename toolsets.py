@@ -17,6 +17,7 @@ _HERMES_CORE_TOOLS = [
     "browser_exec",  # THE browser: Python over CDP (browser-harness)
     "browser_cdp", "browser_dialog",
     "browser_vault",  # rides with the browser
+    "request_handback",  # bots only: a sign-in on the bot's own browser, from any chat it works in
     "text_to_speech",
     "todo_list", "memory",
     "session_search",
@@ -111,7 +112,7 @@ TOOLSETS = {
     "browser": _ts(
         "Browser automation: drive a real browser with Python over CDP (navigate, "
         "click, type, extract, screenshots), raw CDP, dialogs and vault logins",
-        [t for t in _HERMES_CORE_TOOLS if t.startswith("browser_")],
+        [*(t for t in _HERMES_CORE_TOOLS if t.startswith("browser_")), "request_handback"],
     ),
     "cronjob": _ts(
         "Cronjob management tool - create, list, update, pause, resume, remove, and "
@@ -147,7 +148,7 @@ TOOLSETS = {
         "reactions, appearance (GUI sessions only)",
         ["read_terminal", "close_terminal", "desktop_preview", "drive_preview",
          "annotate_preview", "read_window_below", "focus_pane", "react_to_message",
-         "gui_tour", "show_tip", "set_theme", "request_handback"],
+         "gui_tour", "show_tip", "set_theme"],
     ),
     "onboarding": _ts("First-run onboarding cards; folded in only for the onboarding chat (tui_gateway/methods_onboarding.py)",
                       ["setup_beat"], platforms=frozenset({"desktop"})),

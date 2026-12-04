@@ -2020,7 +2020,7 @@ class TestElementTokenAttachment:
         backend.click(element=5, button="left")
         _, args = backend._session.call_tool.call_args.args
         assert args["element_token"] == "s00000001:5"
-
+        assert "element_index" not in args, "cua-driver 0.26+ refuses the index as an unknown argument"
 
     def test_capture_refreshes_snapshot_tokens(self):
         """A fresh capture should overwrite any stale tokens from a

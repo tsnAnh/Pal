@@ -174,3 +174,20 @@ class TestHeadedLaunch:
 
         assert session["cdp_url"] == "wss://example.invalid/devtools/browser/cloud"
         assert screen == []
+
+
+@pytest.mark.parametrize("managed, starts, local, shown", [
+    (True, True, True, True),
+    (False, True, True, False),
+    (True, False, True, False),
+    (True, True, False, False),
+])
+def test_only_a_bot_with_its_own_computer_browses_on_its_screen(monkeypatch, managed, starts, local, shown):
+    from tools import browser_session_cloud as cloud
+    cloud.reset_caches()
+    monkeypatch.setattr(cloud, "browser_cfg", lambda key, default, parse=None: default)
+    monkeypatch.setattr(cloud, "is_local_backend", lambda: local)
+    monkeypatch.setattr("tools.bot_desktop.runtime.auto_starts", lambda env: starts)
+    monkeypatch.setattr("tools.bot_mode_drafts.profile_is_bot_managed", lambda home=None: managed)
+    assert cloud.is_headed_mode() is shown
+    cloud.reset_caches()

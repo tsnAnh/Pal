@@ -15,6 +15,7 @@ import pytest
 from PIL import Image
 
 import tools.browser_use_cli as bu_cli
+import tools.browser_use_shot as shot
 from tools import browser_session as bs
 from tools import browser_session_cloud as bs_cloud
 
@@ -171,3 +172,38 @@ def test_autospawn_route_activates_only_when_the_harness_actually_reached_cloud(
     assert result.get("success") is True, result.get("stderr") or result
     activations = [c["targetId"] for c in calls if c["method"] == "Target.activateTarget"]
     assert activations == (["T1", "T2"] if daemon_kind == "cloud" else []), calls
+
+
+def test_a_task_that_ends_closes_every_tab_it_opened(tmp_path, monkeypatch):
+    """The harness daemon closes only its own first tab; a bot that opened more left them on its screen."""
+    import threading
+    from http.server import BaseHTTPRequestHandler, HTTPServer
+
+    closed = []
+
+    class Browser(BaseHTTPRequestHandler):
+        def do_GET(self):
+            closed.append(self.path)
+            self.send_response(200)
+            self.end_headers()
+
+        def log_message(self, *args):
+            pass
+
+    record = tmp_path / "bu-_task_x.tabs"
+    cdp = shot.remember_tabs(lambda method, **kw: {"targetId": "T2"} if method == "Target.createTarget" else {}, record)
+    cdp("Target.createTarget", url="about:blank")
+    cdp("Page.navigate", url="https://example.com")
+    server = HTTPServer(("127.0.0.1", 0), Browser)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    daemon = ("_task_x",)
+    monkeypatch.setattr(bu_cli, "_task_daemon_name", lambda task: "_task_x")
+    monkeypatch.setattr(bu_cli, "_driven_daemons", {daemon: bu_cli.hermes_home_key()})
+    monkeypatch.setattr(bu_cli, "harness_pid_file", lambda env, suffix: record)
+    monkeypatch.setattr(bu_cli, "daemon_env", lambda env, identity: env)
+    monkeypatch.setattr(bu_cli, "_reload_daemons", lambda daemons: None)
+    try:
+        bu_cli.stop_session_daemon("x", f"ws://127.0.0.1:{server.server_port}/devtools/browser/b")
+    finally:
+        server.shutdown()
+    assert closed == ["/json/close/T2"] and not record.exists()

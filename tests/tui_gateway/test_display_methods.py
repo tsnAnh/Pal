@@ -82,6 +82,21 @@ def test_release_without_viewer_id_cannot_yank_another_viewers_lease(monkeypatch
     _fresh_lease.acquire("viewer-2")
     assert _call(server, "display.lease.release", {"force": True})["result"]["lease"]["holder"] == _fresh_lease.AGENT
 
+
+def test_watching_leaves_the_screen_alone_and_taking_control_shows_the_asked_page(monkeypatch, tmp_path, _fresh_lease):
+    from tui_gateway import server
+    from tools.bot_desktop import browser, runtime
+
+    fronted = []
+    monkeypatch.setattr(runtime, "rfb_socket_path", lambda: tmp_path / "rfb.sock")
+    monkeypatch.setattr(browser, "open_ask_page", lambda: fronted.append(_fresh_lease.get().holder))
+    _fresh_lease.request_handback("Sign in", url="https://example.com/login")
+    viewer = _call(server, "display.observe", {})["result"]["viewer_id"]
+    assert fronted == [] and _fresh_lease.get().holder == _fresh_lease.AGENT
+    _call(server, "display.lease.acquire", {"viewer_id": viewer})
+    assert fronted == [_fresh_lease.HUMAN]
+
+
 def _rpc(server, method, params):
     return server.handle_request({"jsonrpc": "2.0", "id": 7, "method": method, "params": params})
 

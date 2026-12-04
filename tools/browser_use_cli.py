@@ -9,6 +9,7 @@ The harness speaks CDP to whatever ``tools.browser_session`` resolved for the ca
 import contextlib
 import contextvars
 import functools
+import hashlib
 import importlib
 import importlib.util
 import json
@@ -22,12 +23,14 @@ import threading
 import time
 from pathlib import Path
 from typing import Any, Callable, Dict, List, NamedTuple, Optional
+from urllib.parse import urlsplit
 
 from hermes_cli.process_identity import (
     own_process_groups, register_child, release_process_group_once_empty, spawn_env, spawned_by_this_process)
 from hermes_constants import get_hermes_home, hermes_home_key
 from tools.browser_harness_dirs import (
-    daemon_env, daemon_identity, harness_current_target, harness_pid_file, namespace_harness_dirs)
+    daemon_env, daemon_identity, harness_current_target, harness_home, harness_pid_file,
+    namespace_harness_dirs)
 from tools.browser_lightpanda import merge_sane_path
 from utils import is_truthy_value
 
@@ -48,6 +51,7 @@ _PRIVATE_BROWSER_SENTINEL = "_HERMES_BU_PRIVATE_BROWSER"
 _BOT_DESKTOP_BROWSER_SENTINEL = "_HERMES_BU_BOT_DESKTOP_BROWSER"
 # The note when the consented real profile could not load (the route fell back). Popped before launch.
 _REAL_PROFILE_FALLBACK_SENTINEL = "_HERMES_BU_REAL_PROFILE_FALLBACK"
+_BROWSER_NOTE_SENTINEL = "_HERMES_BU_BROWSER_NOTE"
 # local=True whose real profile could not load: run on the local sidecar browser. Popped before launch.
 _LOCAL_FALLBACK_SENTINEL = "_HERMES_BU_LOCAL_FALLBACK"
 # Where new/hidden tabs may be brought to the front: a browser_use_shot.ACTIVATE_* mode. Popped before launch.
@@ -199,6 +203,9 @@ def _base_subprocess_env() -> dict:
     env.setdefault("ANONYMIZED_TELEMETRY", "false")
     # The harness reuses any live daemon of a BU_NAME in its runtime dir, and that dir is per OS user:
     # every profile (served, CLI, cron) gets its own, or one drives another's attached browser (#149829).
+    # A running screen publishes its own XDG_CONFIG_HOME; following it would lose the daemon, and its tab,
+    # whenever the screen starts or stops.
+    env["BH_HOME"] = harness_home({**env, "XDG_CONFIG_HOME": os.environ.get("XDG_CONFIG_HOME", "")})
     namespace_harness_dirs(env, hermes_home_key())
     # A daemon the CLI starts inherits this tag; _own_harness_daemon owns only one that names us.
     env.update(spawn_env("browser-harness-daemon"))
@@ -324,11 +331,14 @@ def _served_profile_tag() -> str:
     return "" if get_hermes_home_override() is None else hermes_home_key()
 
 
+_NAMED_KEY_PREFIX = "bu-named-"
+
+
 def _backend_cache_key(task_id: Optional[str], session_name: str = "", sidecar: bool = False) -> str:
     """Session-cache key for a backend browser: named sessions get their own; served profiles get their own.
     ``sidecar`` appends the hybrid ``::local`` suffix, which makes ``_get_session_info`` build local Chromium
     even when a cloud provider is configured."""
-    key = f"bu-named-{session_name}" if session_name else (task_id or "browser-exec-default")
+    key = f"{_NAMED_KEY_PREFIX}{session_name}" if session_name else (task_id or "browser-exec-default")
     tag = _served_profile_tag()
     key = f"{key}@{tag}" if tag else key
     return f"{key}::local" if sidecar else key
@@ -339,6 +349,60 @@ def _sidecar_daemon_name(name: str) -> str:
     spawn and outlives the call, so sharing the cloud route's daemon would relay a private URL to the
     cloud browser it is already attached to. User session names cannot start with ``_``."""
     return f"_local_{name or 'default'}"[:64]
+
+
+def _task_daemon_name(task_id: str) -> str:
+    """BU_NAME of an unnamed task's own daemon (and tab) in a browser it shares with the profile's other tasks."""
+    return f"_task_{hashlib.sha256(task_id.encode()).hexdigest()[:16]}"
+
+
+def _own_screen_activation(env: dict) -> Optional[str]:
+    """The activation mode of a browser on the bot's own running screen, with that screen put in ``env``: the call
+    that starts the screen composed its env before there was one."""
+    from tools.bot_desktop.runtime import host_published_env
+    from tools.browser_use_shot import ACTIVATE_OWN_SCREEN
+    screen = {key: value for key, value in host_published_env().items() if key in ("DISPLAY", "XAUTHORITY")}
+    env.update(screen)
+    return ACTIVATE_OWN_SCREEN if screen.get("DISPLAY") else None
+
+
+def _pin_own_tab(env: dict, session: str, task_id: Optional[str]) -> str:
+    """The preamble that gives a named session its own tab in a SHARED browser (see _OWN_TAB_PREAMBLE), or "".
+    ``task_id`` is set on a bot's own screen, where its chat, its routines and its subagents share one Chromium: each
+    unnamed task gets a daemon of its own, which opens its own tab and closes it when it stops."""
+    if session:
+        return _OWN_TAB_PREAMBLE
+    if task_id:
+        env["BU_NAME"] = _task_daemon_name(str(task_id))
+    return ""
+
+
+def stop_session_daemon(owner: str, cdp_url: str) -> None:
+    """Stop the daemon and close the tabs of one browser session (``owner``: its task, or ``bu-named-<name>``) that
+    ends while others go on in the same browser."""
+    named = owner.removeprefix(_NAMED_KEY_PREFIX)
+    name, home = named if named != owner else _task_daemon_name(owner), hermes_home_key()
+    with _driven_daemons_lock:
+        daemons = [key for key, owner in _driven_daemons.items() if key[-1] == name and owner == home]
+        for key in daemons:
+            _driven_daemons.pop(key, None)
+    for daemon in daemons:
+        _close_remembered_tabs(harness_pid_file(daemon_env(_base_subprocess_env(), daemon), ".tabs"), cdp_url)
+    _reload_daemons(daemons)
+
+
+def _close_remembered_tabs(record: Path, cdp_url: str) -> None:
+    import requests
+    from agent.proxy_bypass import loopback_request_kwargs
+    try:
+        tabs = record.read_text(encoding="utf-8-sig").split()
+    except FileNotFoundError:
+        return
+    close = f"http://{urlsplit(cdp_url).netloc}/json/close/"
+    for tab in tabs:
+        with contextlib.suppress(requests.RequestException):  # already closed, or the browser is gone
+            requests.get(close + tab, timeout=5, **loopback_request_kwargs(close))
+    record.unlink(missing_ok=True)
 
 
 def _export_real_profile_note(env: dict, key: str) -> None:
@@ -358,6 +422,8 @@ def _mark_local_browser(env: dict, session: dict, key: str) -> None:
     env[_BOT_DESKTOP_BROWSER_SENTINEL] = "lightpanda" if features.get("lightpanda") else "local"
     if not session.get("shared_profile") and not features.get("real_profile"):
         env[_PRIVATE_BROWSER_SENTINEL] = "1"
+    if session.get("browser_note"):
+        env[_BROWSER_NOTE_SENTINEL] = session["browser_note"]
     _export_real_profile_note(env, key)
 
 
@@ -822,17 +888,18 @@ def browser_exec(code: str, session: str = "", timeout_s: int = _DEFAULT_TIMEOUT
     bot_desktop_browser = bool(local_engine)
     _exec_local_engine.set(local_engine)  # only local browsers carry the sentinel
 
-    # SHARED browser (/browser connect CDP override): pin each named session to its own tab (see
-    # _OWN_TAB_PREAMBLE). Private per-name browsers skip this — nothing to collide with.
     private_browser = env.pop(_PRIVATE_BROWSER_SENTINEL, None)  # always pop: never exported to the CLI
-    if session and not private_browser:
-        code = _OWN_TAB_PREAMBLE + code
+    notes = {"note": note} if (note := env.pop(_BROWSER_NOTE_SENTINEL, None)) else {}
+    if not private_browser:
+        on_own_screen = bot_desktop_browser and not local_sidecar
+        code = _pin_own_tab(env, session, task_id if on_own_screen else None) + code
     from tools.browser_use_login_wall import PROBE_CODE, intercept
     code = code + "\n" + PROBE_CODE
     # Every backend: capture_screenshot() falls back to jpeg instead of hanging on a png a hidden tab never
     # renders; only on a cloud browser does it (and new_tab) bring the tab to the front (tools/browser_use_shot.py).
     from tools.browser_use_shot import ACTIVATE_NEVER, harness_command
-    cmd = harness_command(cmd, activate=env.pop(_CLOUD_BROWSER_SENTINEL, None) or ACTIVATE_NEVER)
+    own_screen = _own_screen_activation(env) if bot_desktop_browser and not private_browser else None
+    cmd = harness_command(cmd, activate=env.pop(_CLOUD_BROWSER_SENTINEL, None) or own_screen or ACTIVATE_NEVER)
 
     workspace = _workspace_dir(task_id)
     if workspace:
@@ -895,7 +962,7 @@ def browser_exec(code: str, session: str = "", timeout_s: int = _DEFAULT_TIMEOUT
         result["workspace"] = workspace
     if session:
         result["session"] = session
-    result.update(_take_real_profile_note(route_key))
+    result.update(_take_real_profile_note(route_key) | notes)
     stderr = redact_sensitive_text((proc.stderr or "").strip(), force=True)
     if len(stderr) > _STDERR_CAP_CHARS:
         stderr = stderr[:_STDERR_CAP_CHARS] + "\n… (stderr truncated)"
@@ -969,7 +1036,8 @@ _HELPERS_DIGEST = (
     "cdp('Accessibility.getFullAXTree')['nodes'] lists every element's role/name/backendDOMNodeId (filter "
     "in Python before printing; it is thousands of nodes), then cdp('DOM.getBoxModel', backendNodeId=n) "
     "gives click coordinates. ensure_real_tab() recovers from a stale/internal tab. Login walls: never guess "
-    "credentials; see the vault note below if present, otherwise stop and ask the user."
+    "credentials; see the vault note below if present, otherwise call request_handback with the page's url when "
+    "you have it, else stop and ask the user."
 )
 
 

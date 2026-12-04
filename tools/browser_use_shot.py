@@ -11,10 +11,13 @@ from Hermes and touches the harness only through the helpers module it is given.
 from __future__ import annotations
 
 import base64
+import functools
+import importlib.util
 import io
 import logging
 import os
 import tempfile
+from pathlib import Path
 from typing import Any, Callable
 
 # A png that has not arrived by then will not: a visible tab answers in well under a second, a hidden
@@ -107,6 +110,18 @@ def make_new_tab(new_tab: Callable[..., Any], cdp: Callable[..., Any],
     return new_tab_in_front
 
 
+def remember_tabs(cdp: Callable[..., Any], record: Path) -> Callable[..., Any]:
+    """``cdp`` that notes every tab it opens in ``record``: the harness daemon closes only the one it opened itself,
+    so Hermes closes the rest when the task ends (``browser_use_cli.stop_session_daemon``)."""
+    def cdp_remembering_tabs(method, *args, **kwargs):
+        result = cdp(method, *args, **kwargs)
+        if method == "Target.createTarget" and result.get("targetId"):
+            with record.open("a", encoding="utf-8") as fh:
+                fh.write(result["targetId"] + "\n")
+        return result
+    return cdp_remembering_tabs
+
+
 def _is_harness_helper(fn: Any) -> bool:
     """True for the harness's own helper; a same-named function from the agent's workspace
     ``agent_helpers.py`` (loaded into the helpers module at import) is the agent's choice."""
@@ -116,6 +131,7 @@ def _is_harness_helper(fn: Any) -> bool:
 # Which browser the tabs may be activated on, decided by browser_exec from the route it resolved.
 ACTIVATE_NEVER = "never"        # local, connected or real-profile Chrome: a human may be looking at it
 ACTIVATE_ALWAYS = "always"      # a cloud provider's session whose CDP endpoint Hermes itself resolved
+ACTIVATE_OWN_SCREEN = "own-screen"  # a bot's own screen: whoever watches it wants to see the tab at work
 ACTIVATE_IF_CLOUD = "if-cloud"  # BU_AUTOSPAWN: the harness picks the browser (a listening local Chrome wins)
 
 
@@ -130,21 +146,33 @@ def _harness_daemon_is_cloud() -> bool:
 def _activation_check(mode: str) -> Callable[[], bool]:
     if mode == ACTIVATE_IF_CLOUD:
         return _harness_daemon_is_cloud
-    return (lambda: True) if mode == ACTIVATE_ALWAYS else (lambda: False)
+    return (lambda: True) if mode in (ACTIVATE_ALWAYS, ACTIVATE_OWN_SCREEN) else (lambda: False)
 
 
 def install(helpers: Any, activate: str = ACTIVATE_NEVER) -> None:
     """Rebind the helpers on the ``browser_harness.helpers`` module before ``browser_harness.run`` star-imports
     them, so the agent's code, the harness's step tracer and recorder all see these. Activation is for
-    browsers no human is watching (cloud): there a background tab only costs throttling and blank
+    browsers no human is working in (cloud, a bot's own screen): there a background tab only costs throttling and blank
     screenshots, so new tabs and hidden tabs being captured are brought to the front; on a user's own
     Chrome the harness deliberately leaves the visible tab alone. ``activate`` is an ``ACTIVATE_*`` mode."""
     check = _activation_check(activate)
+    if activate == ACTIVATE_OWN_SCREEN:
+        from browser_harness import _ipc
+        helpers.cdp = remember_tabs(helpers.cdp, _ipc.pid_path(os.environ.get("BU_NAME", "default")).with_suffix(".tabs"))
     if _is_harness_helper(helpers.capture_screenshot):
         helpers.capture_screenshot = make_capture_screenshot(helpers.cdp, helpers.current_tab,
                                                              activate_hidden=check)
     if activate != ACTIVATE_NEVER and _is_harness_helper(helpers.new_tab):
         helpers.new_tab = make_new_tab(helpers.new_tab, helpers.cdp, activate=check)
+    if activate == ACTIVATE_OWN_SCREEN:
+        _load_pointer().install(helpers, functools.partial(_bring_to_front_if_hidden, helpers.cdp, helpers.current_tab))
+
+
+def _load_pointer() -> Any:
+    spec = importlib.util.spec_from_file_location("hermes_browser_use_pointer", Path(__file__).with_name("browser_use_pointer.py"))
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
 
 
 _HARNESS_MODULE_ARGS = ["-m", "browser_harness.run"]

@@ -389,6 +389,10 @@ class CuaDriverBackend(_CaptureMixin, _InputMixin, ComputerUseBackend):
         if token and (self._session.supports_input_property(name, "element_token")
                       or self._session.supports_capability("accessibility.element_tokens", tool=name)):
             args["element_token"] = token
+            # cua-driver 0.26+ addresses an element by its token alone and refuses the index as an unknown argument.
+            if self._session.supports_input_property(name, "element_token") and not (
+                    self._session.supports_input_property(name, "element_index")):
+                del args["element_index"]
         if inject_session:  # setdefault preserves any explicit session a caller already supplied
             args.setdefault("session", self._session_id)
         try:

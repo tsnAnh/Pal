@@ -40,6 +40,11 @@ logger = logging.getLogger(__name__)
 AGENT = "agent"
 HUMAN = "human"
 MAX_ASK_CHARS = 200
+# How long an unanswered ask keeps the screen and the page it is about open. After that the idle stop may take them;
+# the ask itself stays, and taking control brings its page back (``browser.open_ask_page``).
+ASK_HOLD_S = 3600.0
+# A takeover is often a look or one quick step. A screen tool waits this long for the screen before it gives up.
+TAKEOVER_WAIT_S = 120.0
 
 
 class HumanHasControl(RuntimeError):
@@ -55,6 +60,8 @@ class Lease:
     epoch: int = 0
     ask: str = ""
     ask_at: float = 0.0
+    ask_url: str = ""
+    ask_task: str = ""
 
     def as_dict(self) -> dict[str, object]:
         return asdict(self)
@@ -67,6 +74,7 @@ def public_view(lease: Lease) -> dict[str, object]:
     import hashlib
     d = lease.as_dict()
     d["viewer_id"] = None
+    del d["ask_url"], d["ask_task"]
     d["viewer_hash"] = hashlib.sha256(lease.viewer_id.encode()).hexdigest()[:12] if lease.viewer_id else None
     return d
 
@@ -234,15 +242,16 @@ def release(viewer_id: Optional[str] = None, *, profile_key: Optional[str] = Non
     return _transition(profile_key, _m)
 
 
-def request_handback(reason: str, *, profile_key: Optional[str] = None) -> Lease:
+def request_handback(reason: str, *, url: str = "", task_id: str = "", profile_key: Optional[str] = None) -> Lease:
     """The agent asks a human to do a step only a person can do (sign-in, CAPTCHA, a code from another
     device). The ask lives ON the lease so the Desktop, the CLI and every process read one truth; it
     survives a takeover and a release (an owner who closes the screen without finishing leaves the ask
-    pending) and ends only through :func:`resolve_ask`. A new ask replaces the previous one."""
+    pending) and ends only through :func:`resolve_ask`. A new ask replaces the previous one. ``url`` is the page
+    the step is on, ``task_id`` the task whose browser tab waits for it."""
     reason = " ".join(str(reason or "").split())[:MAX_ASK_CHARS]
 
     def _m(lease: Lease) -> bool:
-        lease.ask, lease.ask_at = reason, time.time()
+        lease.ask, lease.ask_at, lease.ask_url, lease.ask_task = reason, time.time(), url, task_id
         return True
     return _transition(profile_key, _m)
 
@@ -255,9 +264,15 @@ def resolve_ask(*, profile_key: Optional[str] = None, ask_at: Optional[float] = 
             return False
         if ask_at is not None and lease.ask_at != ask_at:
             return False
-        lease.ask, lease.ask_at = "", 0.0
+        lease.ask, lease.ask_at, lease.ask_url, lease.ask_task = "", 0.0, "", ""
         return True
     return _transition(profile_key, _m)
+
+
+def awaits_person(profile_key: Optional[str] = None) -> bool:
+    """A person holds the screen, or was asked to take it within ``ASK_HOLD_S``."""
+    lease = get(profile_key)
+    return human_holds(profile_key) or (bool(lease.ask) and time.time() - lease.ask_at < ASK_HOLD_S)
 
 
 def human_holds(profile_key: Optional[str] = None) -> bool:
@@ -267,6 +282,15 @@ def human_holds(profile_key: Optional[str] = None) -> bool:
 def viewer_may_send_input(viewer_id: str, *, profile_key: Optional[str] = None) -> bool:
     lease = get(profile_key)
     return lease.holder == HUMAN and lease.viewer_id == viewer_id
+
+
+def wait_for_agent_turn() -> Lease:
+    """:func:`assert_agent_may_act` for a tool that is about to begin: a person who has the screen gets
+    ``TAKEOVER_WAIT_S`` to finish, so a short takeover pauses the bot instead of ending its task."""
+    from agent.deadline import poll_until
+    from tools.interrupt import is_interrupted
+    poll_until(lambda: not human_holds() or is_interrupted(), TAKEOVER_WAIT_S, 1.0)
+    return assert_agent_may_act()
 
 
 def assert_agent_may_act(profile_key: Optional[str] = None) -> Lease:

@@ -28,7 +28,7 @@ extension ComputerHelpSection {
         ComputerHelpSection(id: "moving", caption: String(localized: "Moving around"), topics: [
             ComputerHelpTopic(
                 id: "takeControl", icon: .symbol("eye"), title: String(localized: "Take control"),
-                detail: String(localized: "You start out watching. Click Take control in the bottom bar to click and type. When the Bot asks for help, you start in control.")
+                detail: String(localized: "You start out watching while the Bot keeps working. Click Take control in the bottom bar to click and type.")
             ),
             ComputerHelpTopic(
                 id: "scroll", icon: .symbol("arrow.up.arrow.down"), title: String(localized: "Scroll"),
@@ -69,7 +69,7 @@ extension ComputerHelpSection {
         ComputerHelpSection(id: "moving", caption: String(localized: "Moving around"), topics: [
             ComputerHelpTopic(
                 id: "takeControl", icon: .symbol("eye"), title: String(localized: "Take control"),
-                detail: String(localized: "You start out watching. Tap Take control in the bottom bar to click and type. When the Bot asks for help, you start in control.")
+                detail: String(localized: "You start out watching while the Bot keeps working. Tap Take control in the bottom bar to click and type.")
             ),
             ComputerHelpTopic(
                 id: "scroll", icon: .symbol("arrow.up.arrow.down"), title: String(localized: "Scroll"),

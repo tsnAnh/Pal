@@ -423,7 +423,7 @@ OWNER_PROACTIVE_GUIDANCE = (
     "- Every ask offers choices, each one tap: concrete actions (\"Send as written\", \"Edit then send\", "
     "\"Cancel\"), your recommendation first, never a bare yes or no; a free-text answer (a name, a number) gets "
     "a suggested default. Never add a question to offer choices.\n"
-    "- Stuck or failing: try other routes first, report what you did. Never hand your owner your stuck work or a "
+    "- Stuck or failing: try other routes first, your own computer included, and report what you did. Never hand your owner your stuck work or a "
     "terminal command; if only they can act, name that one step and do the rest. Run secret-free host fixes "
     "yourself.\n"
     "- Once your owner decides, finish the job (draft, do, verify).\n"
@@ -1002,14 +1002,30 @@ def _local_host_hints() -> list[str]:
 
 
 _BOT_COMPUTER_FIRST = (
-    "It is your own computer: for a website with no connector or API (a dashboard, an admin console, a "
-    "signed-in page), open it in your browser there before saying you cannot or using the owner's devices; "
-    "a sign-in only the owner can do is one bot_handback step.")
+    "# Your computer\n"
+    "You have your own computer: a Linux desktop with a real browser that keeps its sign-ins. It is how you finish any "
+    "task a person could do at a computer, so your owner can hand you anything: websites and web apps, dashboards and "
+    "account settings, forms, bookings, orders, research on pages that need clicks, design and office web apps, "
+    "downloads and uploads.\n"
+    "- Before you answer that you cannot, hand your owner steps or ask them to look something up, do it on your "
+    "computer. Plan every task as if you sit at it.\n"
+    "- Take the first route that can finish the whole task: a connector, API or command line you already have; else "
+    "`browser_exec`; else `computer_use`, for what needs the screen itself. Both start the computer when it is off. "
+    "Use your owner's devices only for what lives there (their files, apps and messages, Apple builds) or when they "
+    "ask.\n"
+    "- Search results are only a lead when the task needs live prices, availability or exact details: open the sites "
+    "and read them in the same turn. Never end by offering to use your computer. Use it, then answer.\n"
+    "- A site that errors, is empty or blocks you is not the end: go on to the next source yourself, such as the "
+    "provider's own site or another seller. Answer without the details only after several have failed.\n"
+    "- A sign-in, code, CAPTCHA, identity check or payment is one step, not the end: open that page, prepare "
+    "everything before it, hand it over with `request_handback`, then finish the rest yourself. A sign-in done there "
+    "once stays for later tasks.\n"
+    "- The rules stay the same there: send, publish, pay, delete and submit only what your owner asked for or "
+    "approved, and never use the computer to get around a rule, guard or block that stopped you elsewhere.")
 
 
 def bot_screen_note(running: bool, display: str | None, holder: str) -> str:
-    """The one-line Bot Screen status the model sees — the prompt's ``_bot_screen_hint`` body,
-    parameterised so the display watcher can stage the same sentence as a per-turn note when a
+    """The one-line Bot Screen status the model sees, also staged by the display watcher as a per-turn note when a
     screen starts or stops mid-session (#125830; the byte-stable prompt only converges at
     compaction). ``holder`` is ``lease.AGENT``/``lease.HUMAN``; "" when there is nothing to say
     (a stop with no display known, or an unknown holder on a running screen)."""
@@ -1020,30 +1036,32 @@ def bot_screen_note(running: bool, display: str | None, holder: str) -> str:
                 else "you hold it" if holder == "agent" else "")
         if not held:
             return ""
-        return (f"Bot Screen: this profile's own headless desktop is RUNNING on display {display} "
-                f"({held}). 'screen N' / ':N' / 'the bot screen' / 'your screen' means THIS screen: "
-                f"GUI apps you launch from the terminal already open there (their DISPLAY is routed "
-                f"to it), and display introspection (xrandr/xdotool/wmctrl) targets it. It is NOT "
-                f"the user's own display. {_BOT_COMPUTER_FIRST}")
-    return ("Bot Screen: this profile's own desktop is stopped, so GUI apps from the terminal no longer "
-            "open on it. Your browser and computer_use still work and start it again when they need it.")
+        return (f"Bot Screen: your computer's screen is RUNNING on display {display} ({held}). "
+                "'screen N' / ':N' / 'the bot screen' / 'your screen' means THIS screen: "
+                "GUI apps you launch from the terminal already open there (their DISPLAY is routed "
+                "to it), and display introspection (xrandr/xdotool/wmctrl) targets it. It is NOT "
+                "the user's own display.")
+    return ("Bot Screen: your computer's screen is stopped, so GUI apps from the terminal do not "
+            "open on it. `browser_exec` and `computer_use` still work and start it again when they need it.")
 
 
 def _bot_screen_hint() -> str:
-    """One line naming this profile's running Bot Screen (#125830): the display, and who holds it. A stopped
-    screen that the first browser/computer_use call would start still gets a line: the model has a computer.
+    """The bot's computer and its screen's state (#125830): the display, and who holds it. A stopped
+    screen that the first browser/computer_use call would start counts: the model has a computer.
 
     Pure reads (``published_env``, the lease file, host binaries and config); never raises — a missing/unimportable
     bot_desktop module or an unreadable lease must not break prompt construction. ``""`` when
     no screen is running or startable, so the block simply drops out of the environment hints."""
     try:
         from tools.bot_desktop import lease as _bd_lease, runtime as _bd_runtime
+        from tools.bot_mode_drafts import profile_is_bot_managed
         if display := _bd_runtime.published_env().get("DISPLAY"):
-            return bot_screen_note(True, display, _bd_lease.get().holder)
-        if _bd_runtime.auto_starts(os.environ):
-            return ("Bot Screen: this profile has its own computer, a headless Linux desktop with Chromium. It is "
-                    f"stopped now and starts by itself on your first browser or computer_use call. {_BOT_COMPUTER_FIRST}")
-        return ""
+            screen = bot_screen_note(True, display, _bd_lease.get().holder)
+        elif _bd_runtime.auto_starts(os.environ):
+            screen = bot_screen_note(False, None, _bd_lease.AGENT)
+        else:
+            return ""
+        return f"{_BOT_COMPUTER_FIRST}\n\n{screen}" if screen and profile_is_bot_managed() else screen
     except Exception:
         return ""
 
