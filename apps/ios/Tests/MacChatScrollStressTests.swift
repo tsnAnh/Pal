@@ -12,8 +12,10 @@ private final class ScrollStressStage {
     let host: MacChatBenchHost
     let probe: OpenJumpProbe
     let draft: MacChatBenchDraft
+    let scroll: ChatScrollController
     var world: RebuildWorld
     private var version: UInt64 = 10
+    private var trail: [String] = []
 
     init(streaming: Bool) async throws {
         let environment = try MacChatBenchSession.environment()
@@ -22,19 +24,45 @@ private final class ScrollStressStage {
         if streaming {
             world.rows.append((UInt64(1_160), rebuildAssistant("a-stream", "[160] Looking into it now.", streaming: true, at: rebuildAt(160 * 90))))
         }
+        let scroll = ChatScrollController()
         self.draft = draft
+        self.scroll = scroll
         self.world = world
         model = environment.model
-        host = MacChatBenchHost(root: environment.surface(draft: draft, scroll: ChatScrollController()), size: MacChatBench.pane)
+        host = MacChatBenchHost(root: environment.surface(draft: draft, scroll: scroll), size: MacChatBench.pane)
         probe = OpenJumpProbe(host: host)
         try await Task.sleep(for: .milliseconds(20))
         probe.phase = "open"
         probe.muted = true
         model.applyPhase(.live(lastSequence: 1, replayEpoch: "e"))
         model.apply(world.snapshot(version: version))
-        try await probe.step(60)
+        try await step(60)
         probe.muted = false
     }
+
+    func step(_ frames: Int = 1) async throws {
+        for _ in 0..<frames {
+            try await probe.step()
+            let distance = (scroll.machine.distanceFromBottom ?? -1) / 10
+            trail.append("\(probe.phase) \(scroll.machine.state.name) anchor=\(scroll.sizeAnchor == .top ? "top" : "bottom") "
+                + "user=\(scroll.machine.isUserScrolling) hold=\(scroll.aboveHold != nil) older=\(scroll.olderIsLoading) "
+                + "distance~\(Int(distance.rounded()) * 10)")
+        }
+    }
+
+    var scrollTrail: String {
+        var runs: [(range: ClosedRange<Int>, text: String)] = []
+        for (index, text) in trail.enumerated() {
+            if let last = runs.last, last.text == text {
+                runs[runs.count - 1].range = last.range.lowerBound...(index + 1)
+            } else {
+                runs.append(((index + 1)...(index + 1), text))
+            }
+        }
+        return runs.map { "TRAIL frames \($0.range.lowerBound)-\($0.range.upperBound) \($0.text)" }.joined(separator: "\n")
+    }
+
+    var failure: Comment { Comment(rawValue: probe.summary + "\n" + scrollTrail) }
 
     func push() {
         version += 1
@@ -46,12 +74,12 @@ private final class ScrollStressStage {
         host.liveScroll(NSScrollView.willStartLiveScrollNotification)
         for _ in 0..<Int(points / 50) {
             host.scroll(by: 50)
-            try await probe.step()
+            try await step()
         }
         host.liveScroll(NSScrollView.didEndLiveScrollNotification)
-        try await probe.step(30)
+        try await step(30)
         probe.muted = false
-        try await probe.step(2)
+        try await step(2)
     }
 }
 
@@ -70,15 +98,15 @@ struct MacChatScrollStressTests {
             let grown = text
             stage.world.editLast { $0.content = .assistant(text: grown, reasoning: "", isStreaming: true) }
             stage.push()
-            try await stage.probe.step()
+            try await stage.step()
         }
         stage.probe.phase = "stream-finishes"
         let finished = text
         stage.world.editLast { $0.content = .assistant(text: finished, reasoning: "", isStreaming: false) }
         stage.world.isRunning = false
         stage.push()
-        try await stage.probe.step(60)
-        #expect(stage.probe.events.isEmpty, Comment(rawValue: stage.probe.summary))
+        try await stage.step(60)
+        #expect(stage.probe.events.isEmpty, stage.failure)
     }
 
     @Test("reading history while the composer grows to eight lines and shrinks keeps the visible rows still")
@@ -89,12 +117,12 @@ struct MacChatScrollStressTests {
         stage.probe.phase = "composer-grows"
         for lines in 1...8 {
             stage.draft.text = Array(repeating: "draft line", count: lines).joined(separator: "\n")
-            try await stage.probe.step(6)
+            try await stage.step(6)
         }
         stage.probe.phase = "composer-shrinks"
         stage.draft.text = ""
-        try await stage.probe.step(60)
-        #expect(stage.probe.events.isEmpty, Comment(rawValue: stage.probe.summary))
+        try await stage.step(60)
+        #expect(stage.probe.events.isEmpty, stage.failure)
     }
 }
 #endif
