@@ -12,6 +12,7 @@ private final class ScrollStressStage {
     let host: MacChatBenchHost
     let probe: OpenJumpProbe
     let draft: MacChatBenchDraft
+    let scroll = ChatScrollController()
     var world: RebuildWorld
     private var version: UInt64 = 10
 
@@ -25,7 +26,7 @@ private final class ScrollStressStage {
         self.draft = draft
         self.world = world
         model = environment.model
-        host = MacChatBenchHost(root: environment.surface(draft: draft, scroll: ChatScrollController()), size: MacChatBench.pane)
+        host = MacChatBenchHost(root: environment.surface(draft: draft, scroll: scroll), size: MacChatBench.pane)
         probe = OpenJumpProbe(host: host)
         try await Task.sleep(for: .milliseconds(20))
         probe.phase = "open"
@@ -44,10 +45,7 @@ private final class ScrollStressStage {
     func readHistory(points: Double = 1500) async throws {
         probe.muted = true
         host.liveScroll(NSScrollView.willStartLiveScrollNotification)
-        for _ in 0..<Int(points / 50) {
-            host.scroll(by: 50)
-            try await probe.step()
-        }
+        try await probe.scrollAway(from: points, in: scroll)
         host.liveScroll(NSScrollView.didEndLiveScrollNotification)
         try await probe.step(30)
         probe.muted = false
