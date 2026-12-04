@@ -26,6 +26,20 @@ struct ChatScrollMachineTailTests {
         #expect(machine.handle(.rowsChanged(["y", "x", "a", "b", "c", "d"])) == .restore(ChatRowAnchor(rowID: "b", offsetInRow: 20)))
     }
 
+    @Test func rowsPrependedWhileTheReaderIsFlingingNeverWriteTheScrollPosition() {
+        var machine = readingMachine()
+        let moving = ChatScrollGeometry(
+            offsetY: 280, contentHeight: 1000, containerHeight: 500, containerWidth: 400, insetTop: 0, insetBottom: 0,
+            topAnchor: ChatRowAnchor(rowID: "b", offsetInRow: 40)
+        )
+        _ = machine.handle(.userScrollBegan)
+        #expect(machine.handle(.geometry(moving)) == .none)
+        #expect(machine.handle(.rowsChanged(["x", "a", "b", "c"])) == .none)
+        #expect(machine.handle(.geometry(moving)) == .none)
+        _ = machine.handle(.userScrollEnded)
+        #expect(machine.handle(.rowsChanged(["y", "x", "a", "b", "c"])) == .restore(ChatRowAnchor(rowID: "b", offsetInRow: 40)))
+    }
+
     @Test func followsTheNewestRowOnlyWhilePinnedOrChasingTheBottom() {
         var machine = ChatScrollMachine()
         #expect(machine.followsBottom)

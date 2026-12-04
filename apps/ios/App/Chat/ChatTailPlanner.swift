@@ -19,6 +19,8 @@ final class ChatTailPlanner {
     private(set) var plan = ChatTailPlan(start: 0, hiddenHeight: 0)
     private var narrowed: ChatTailPlan?
     private var drift = 0.0
+    private(set) var defersGrowth = false
+    var freezesGrowth = false
     static let resizeMinimumRows = 3
     nonisolated static let anchorTolerance = 0.5
 
@@ -49,7 +51,7 @@ final class ChatTailPlanner {
     ) -> ChatTailPlan {
         let persisted = context.persisted
         let width = context.width
-        if rows.count == self.rows.count, rows.first?.id == self.rows.first?.id, rows.last?.id == self.rows.last?.id { return plan }
+        if rows.count == self.rows.count, rows.first?.id == self.rows.first?.id, rows.last?.id == self.rows.last?.id, !defersGrowth { return plan }
         self.rows = rows
         ids = rows.map(\.id)
         narrowed = nil
@@ -156,7 +158,12 @@ final class ChatTailPlanner {
     private func hidden(before start: Int, holdsHidden: Bool) -> Double {
         var settled: [String: Double] = [:]
         var total = 0.0
+        defersGrowth = false
         for id in ids[..<min(start, ids.count)] {
+            if freezesGrowth, hiddenHeights[id] == nil {
+                defersGrowth = true
+                continue
+            }
             let height = (holdsHidden ? hiddenHeights[id] : nil) ?? planned[id] ?? 0
             settled[id] = height
             total += height

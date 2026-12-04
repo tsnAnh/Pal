@@ -183,12 +183,12 @@ struct InputAbsorbedTests {
         #expect(feed.transcript.userDeliveries.map(\.delivery) == [.sent, .sent, .sent])
     }
 
-    @Test func twoAdmissionsWithoutLocalEchoesBecomeOneRowLikeTheServerWroteIt() throws {
+    @Test func twoAdmissionsWithoutLocalEchoesNeverBecomeOneRow() throws {
         var feed = try Feed(history: [("user", "go")])
         feed.start()
         feed.delta("working")
         feed.absorbed(["a1", "a2"], text: "one\n\ntwo")
-        #expect(feed.transcript.conversation == ["user: go", "assistant: working", "user: one\n\ntwo"])
+        #expect(feed.transcript.conversation == ["user: go", "assistant: working"])
     }
 
     @Test func aReplayedFrameChangesNothing() throws {
