@@ -132,5 +132,49 @@ struct AttachmentPasteTests {
         #expect(await stage.settled().isEmpty)
         stage.close()
     }
+    @Test("Edit > Paste is enabled and attaches when only an image is on the clipboard")
+    func menuPastes() async throws {
+        let stage = Stage()
+        let png = try pngData()
+        let general = NSPasteboard.general
+        let saved = general.pasteboardItems?.map { item in
+            item.types.compactMap { type in item.data(forType: type).map { (type, $0) } }
+        } ?? []
+        defer {
+            general.clearContents()
+            for pairs in saved {
+                let item = NSPasteboardItem()
+                for (type, data) in pairs { item.setData(data, forType: type) }
+                general.writeObjects([item])
+            }
+        }
+        general.clearContents()
+        general.setData(png, forType: .png)
+        stage.monitor.pasteboard = general
+
+        let paste = NSMenuItem(title: "Paste", action: #selector(NSText.paste(_:)), keyEquivalent: "v")
+        let edit = NSMenuItem()
+        edit.submenu = NSMenu(title: "Edit")
+        edit.submenu?.addItem(paste)
+        let mainMenu = NSMenu()
+        mainMenu.addItem(edit)
+        let router = AttachmentPasteMenu()
+        router.mainMenu = { mainMenu }
+        stage.monitor.menu = router
+
+        let editor = try #require(stage.window.fieldEditor(true, for: stage.field) as? NSTextView)
+        #expect(stage.window.firstResponder === editor)
+        #expect(!editor.validateUserInterfaceItem(paste), "the focused field editor alone refuses an image")
+
+        stage.monitor.start()
+        #expect(paste.target === router)
+        #expect(router.validateMenuItem(paste))
+        router.paste(paste)
+        let batches = await stage.settled()
+        #expect(batches.first?.images == [png])
+        stage.monitor.stop()
+        #expect(paste.target == nil)
+        stage.close()
+    }
 }
 #endif
