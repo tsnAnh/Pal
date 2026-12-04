@@ -148,8 +148,8 @@ struct MacChatOpenJumpTests {
 
     private func readHistory(_ opened: Opened, points: Double = 1500) async throws {
         opened.probe.muted = true
-        opened.host.liveScroll(NSScrollView.willStartLiveScrollNotification)
         for _ in 0..<Int(points / 50) {
+            opened.host.liveScroll(NSScrollView.willStartLiveScrollNotification)
             opened.host.scroll(by: 50)
             try await opened.probe.step()
         }

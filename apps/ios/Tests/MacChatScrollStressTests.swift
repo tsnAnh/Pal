@@ -71,8 +71,8 @@ private final class ScrollStressStage {
 
     func readHistory(points: Double = 1500) async throws {
         probe.muted = true
-        host.liveScroll(NSScrollView.willStartLiveScrollNotification)
         for _ in 0..<Int(points / 50) {
+            host.liveScroll(NSScrollView.willStartLiveScrollNotification)
             host.scroll(by: 50)
             try await step()
         }
