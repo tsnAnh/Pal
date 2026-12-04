@@ -110,6 +110,20 @@ def test_a_fresh_ask_waits_for_the_person_and_an_old_one_does_not(fresh_lease, m
     assert fresh_lease.awaits_person() is False
 
 
+def test_an_ask_keeps_only_the_tab_of_the_task_that_asked(fresh_lease, managed, monkeypatch):
+    from tools import browser_session
+
+    monkeypatch.setattr(managed.runtime, "ensure_started_for_tool", lambda: None)
+    monkeypatch.setattr(managed.browser, "open_ask_page", lambda: None)
+    monkeypatch.setattr(browser_session, "shares_bot_desktop_browser", lambda info: True)
+    managed.registry.dispatch("request_handback", {"reason": "Sign in"}, task_id="asking")
+    assert "ask_task" not in fresh_lease.public_view(fresh_lease.get())
+    assert browser_session.human_holds_shared_browser({}, "asking") is True
+    assert browser_session.human_holds_shared_browser({}, "finished") is False
+    fresh_lease.acquire("viewer-1")
+    assert browser_session.human_holds_shared_browser({}, "finished") is True
+
+
 @pytest.mark.parametrize("running, opened", [(False, 1), (True, 0)])
 def test_the_asked_page_is_opened_only_on_a_closed_browser(fresh_lease, monkeypatch, running, opened):
     from tools.bot_desktop import browser, chrome_profile, runtime

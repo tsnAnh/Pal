@@ -392,7 +392,7 @@ def test_janitor_keeps_the_shared_browser_alive_while_a_human_holds_the_lease(mo
     session._session_last_activity["bot"] = 0.0
     lifecycle.cleanup_inactive_sessions()
     assert reaped == ["cloud", "bot"]
-    assert session.human_holds_shared_browser({"features": {"local": True}}) is False
+    assert session.human_holds_shared_browser({"features": {"local": True}}, "bot") is False
 
 
 def test_a_headless_shell_pin_is_replaced_while_a_screen_is_up(tmp_path, monkeypatch):

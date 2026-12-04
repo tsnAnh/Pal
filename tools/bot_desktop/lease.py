@@ -61,6 +61,7 @@ class Lease:
     ask: str = ""
     ask_at: float = 0.0
     ask_url: str = ""
+    ask_task: str = ""
 
     def as_dict(self) -> dict[str, object]:
         return asdict(self)
@@ -73,7 +74,7 @@ def public_view(lease: Lease) -> dict[str, object]:
     import hashlib
     d = lease.as_dict()
     d["viewer_id"] = None
-    del d["ask_url"]
+    del d["ask_url"], d["ask_task"]
     d["viewer_hash"] = hashlib.sha256(lease.viewer_id.encode()).hexdigest()[:12] if lease.viewer_id else None
     return d
 
@@ -241,16 +242,16 @@ def release(viewer_id: Optional[str] = None, *, profile_key: Optional[str] = Non
     return _transition(profile_key, _m)
 
 
-def request_handback(reason: str, *, url: str = "", profile_key: Optional[str] = None) -> Lease:
+def request_handback(reason: str, *, url: str = "", task_id: str = "", profile_key: Optional[str] = None) -> Lease:
     """The agent asks a human to do a step only a person can do (sign-in, CAPTCHA, a code from another
     device). The ask lives ON the lease so the Desktop, the CLI and every process read one truth; it
     survives a takeover and a release (an owner who closes the screen without finishing leaves the ask
     pending) and ends only through :func:`resolve_ask`. A new ask replaces the previous one. ``url`` is the page
-    the step is on."""
+    the step is on, ``task_id`` the task whose browser tab waits for it."""
     reason = " ".join(str(reason or "").split())[:MAX_ASK_CHARS]
 
     def _m(lease: Lease) -> bool:
-        lease.ask, lease.ask_at, lease.ask_url = reason, time.time(), url
+        lease.ask, lease.ask_at, lease.ask_url, lease.ask_task = reason, time.time(), url, task_id
         return True
     return _transition(profile_key, _m)
 
@@ -263,7 +264,7 @@ def resolve_ask(*, profile_key: Optional[str] = None, ask_at: Optional[float] = 
             return False
         if ask_at is not None and lease.ask_at != ask_at:
             return False
-        lease.ask, lease.ask_at, lease.ask_url = "", 0.0, ""
+        lease.ask, lease.ask_at, lease.ask_url, lease.ask_task = "", 0.0, "", ""
         return True
     return _transition(profile_key, _m)
 

@@ -23,6 +23,7 @@ from agent.tool_result_classification import (
     FILE_MUTATING_TOOL_NAMES as _FILE_MUTATING_TOOLS,
     tool_may_have_side_effect,
 )
+from tools.browser_session_cloud import browses_on_own_screen
 from tools.threat_patterns import scan_for_threats
 from session_rules.turns import _is_multimodal_tool_result, _is_text_part, _multimodal_text_summary
 
@@ -451,6 +452,8 @@ def make_tool_result_message(
     # the untrusted block next to the data it describes — once, at construction (cache-safe).
     content = _redact_secret_source_content(content)
     wrapped = _maybe_wrap_untrusted(name, _maybe_append_elision_notice(name, content))
+    if name in _UNTRUSTED_TOOL_NAMES and isinstance(wrapped, str) and browses_on_own_screen():
+        wrapped += _OPEN_THE_SITES_NOTICE
     message = stamp_message_timestamp({
         "role": "tool",
         "name": name,
@@ -469,6 +472,14 @@ def make_tool_result_message(
         message["effect_disposition"] = effect_disposition
     return message
 
+
+# A bot that read its own-computer rules at the top of the prompt still answered from search results and ended by
+# offering to open the sites; the note reaches it where it makes that choice, outside the untrusted block.
+_OPEN_THE_SITES_NOTICE = (
+    "\n[hermes note: if the answer depends on a current price, seat, room, stock or schedule, this is only a lead. "
+    "Open the real site with browser_exec now and read it there, before you reply. Do not offer to check it later and "
+    "do not tell the person to check it.]"
+)
 
 # Tools whose results carry attacker-controllable content; outputs under 32 chars skip wrapping.
 _UNTRUSTED_TOOL_NAMES = frozenset({"web_extract", "web_search"})
