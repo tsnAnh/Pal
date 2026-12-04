@@ -104,7 +104,7 @@ struct DiscordConnectedView: View {
     }
 
     private var mention: some View {
-        DiscordSection(
+        SlackGroup(
             caption: String(localized: "In channels"),
             footer: String(localized: "When this is on, \(name) answers in a channel only when someone @mentions it."),
             identifier: "discordMention"
@@ -146,7 +146,7 @@ struct DiscordConnectedView: View {
     }
 
     private var disconnect: some View {
-        DiscordSection(caption: String(localized: "Connection"), footer: nil, identifier: "discordDisconnectSection") {
+        SlackGroup(caption: String(localized: "Connection"), footer: nil, identifier: "discordDisconnectSection") {
             Button { confirmsDisconnect = true } label: {
                 HStack {
                     VStack(alignment: .leading, spacing: 2) {

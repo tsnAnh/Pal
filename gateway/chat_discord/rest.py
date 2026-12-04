@@ -66,6 +66,9 @@ class DiscordRest:
             return []
         return [name for name, bit in REQUIRED_PERMISSIONS.items() if not granted & bit]
 
+    def roles(self, guild_id: str) -> list[dict[str, Any]]:
+        return self._call("GET", f"/guilds/{guild_id}/roles")
+
     def channels(self, guild_id: str) -> list[dict[str, Any]]:
         return self._call("GET", f"/guilds/{guild_id}/channels")
 

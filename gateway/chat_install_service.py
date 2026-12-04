@@ -583,6 +583,10 @@ class ChatInstallService:
                 logger.warning("chat audience names unavailable provider=%s error=%s", provider_id, type(exc).__name__)
         return settings, names
 
+    def audience_names(self, bot: str, provider_id: str, workspace: str) -> tuple[dict[str, str], dict[str, str]]:
+        provider, state, installation = self._installed(bot, provider_id, workspace)
+        return self._call(state, lambda: provider.access_names(installation))
+
     def _owner_of(self, state: SetupState, installation: Installation) -> str:
         owner = self.store.owner_id(installation.id)
         if not owner:

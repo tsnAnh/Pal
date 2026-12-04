@@ -3,34 +3,6 @@ import PalDesign
 import PalProtocol
 import SwiftUI
 
-struct DiscordSection<Content: View>: View {
-    let caption: String
-    let footer: String?
-    let identifier: String
-    @ViewBuilder let content: () -> Content
-
-    @Environment(\.hermesTheme) private var theme
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: PalMetrics.captionToCardGap) {
-            SectionCaption(caption, accessibilityIdentifier: "\(identifier)Caption").padding(.horizontal, 4)
-            VStack(spacing: 0) { content() }
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .palGlass(RoundedRectangle(cornerRadius: PalMetrics.cardRadius, style: .continuous), interactive: false)
-            if let footer {
-                Text(footer)
-                    .hermesText(.footnoteCaption)
-                    .foregroundStyle(Color(theme.palette.sectionCaption))
-                    .fixedSize(horizontal: false, vertical: true)
-                    .padding(.horizontal, 4)
-                    .accessibilityIdentifier("\(identifier)Footer")
-            }
-        }
-        .accessibilityElement(children: .contain)
-        .accessibilityIdentifier(identifier)
-    }
-}
-
 struct DiscordIDSection: View {
     let access: DiscordAccessModel
     let kind: DiscordAccessKind
@@ -47,8 +19,7 @@ struct DiscordIDSection: View {
 
     private var entries: [Entry] {
         guard let audience else { return [] }
-        let names = Dictionary(audience.members.map { ($0.id, $0.name) }, uniquingKeysWith: { first, _ in first })
-        return audience.ids(kind).map { Entry(id: $0, label: names[$0].flatMap { $0.isEmpty ? nil : $0 } ?? $0) }
+        return audience.ids(kind).map { Entry(id: $0, label: access.label(kind, $0)) }
     }
 
     private var key: String { kind.rawValue.capitalized }
@@ -78,7 +49,7 @@ struct DiscordIDSection: View {
     }
 
     var body: some View {
-        DiscordSection(caption: caption, footer: footer, identifier: "discordAccess\(key)") {
+        SlackGroup(caption: caption, footer: footer, identifier: "discordAccess\(key)") {
             if entries.isEmpty {
                 Text(empty)
                     .hermesText(.rowTitle)
@@ -163,7 +134,7 @@ struct DiscordPendingSection: View {
     var body: some View {
         let waiting = access.audience?.pending ?? []
         if !waiting.isEmpty {
-            DiscordSection(
+            SlackGroup(
                 caption: String(localized: "Waiting for your OK"),
                 footer: String(localized: "These people messaged \(name). Approve to let them chat, or dismiss to ignore them for a day."),
                 identifier: "discordPending"

@@ -63,6 +63,7 @@ public final class DiscordAccessModel {
 
     public private(set) var phase = Phase.loading
     public private(set) var audience: ChatAudienceWire?
+    public private(set) var names = ChatAudienceNamesWire.none
     public private(set) var problem: Problem?
     public private(set) var failedEdit: Edit?
     public private(set) var isSaving = false
@@ -83,9 +84,26 @@ public final class DiscordAccessModel {
             audience = try await client.audience(scope)
             phase = .ready
         } catch is CancellationError {
+            return
         } catch {
             if audience == nil { phase = .failed(ChatInstallClientError(error)) } else if problem == nil { problem = Self.problem(for: error) }
+            return
         }
+        await loadNames(scope)
+    }
+
+    public func label(_ kind: DiscordAccessKind, _ id: String) -> String {
+        let known: String? =
+            switch kind {
+            case .person: audience?.members.first { $0.id == id }?.name
+            case .role: names.roles[id]
+            case .channel: names.channels[id]
+            }
+        return known.flatMap { $0.isEmpty ? nil : $0 } ?? id
+    }
+
+    private func loadNames(_ scope: ChatInstallScope) async {
+        if let fresh = try? await client.audienceNames(scope) { names = fresh }
     }
 
     public func refresh() async {
@@ -140,18 +158,25 @@ public final class DiscordAccessModel {
     }
 
     private func perform(_ edit: Edit) async {
-        guard let scope, let current = audience, !isSaving else { return }
+        guard await save(edit), case .add(let kind, _) = edit, kind != .person, let scope else { return }
+        await loadNames(scope)
+    }
+
+    private func save(_ edit: Edit) async -> Bool {
+        guard let scope, let current = audience, !isSaving else { return false }
         isSaving = true
         dismissProblem()
         defer { isSaving = false }
         do {
             audience = try await send(edit, current, scope)
+            return true
         } catch is CancellationError {
         } catch {
             problem = Self.problem(for: error)
             failedEdit = edit
             if !ChatInstallClientError(error).isUnreachable, let fresh = try? await client.audience(scope) { audience = fresh }
         }
+        return false
     }
 
     private func send(_ edit: Edit, _ current: ChatAudienceWire, _ scope: ChatInstallScope) async throws -> ChatAudienceWire {

@@ -61,6 +61,7 @@ private struct NoMembers: ChatMemberClient {
     func setAudience(_ scope: ChatInstallScope, _ change: ChatAudienceChange) async throws -> ChatAudienceWire {
         throw ChatInstallClientError.unsupported
     }
+    func audienceNames(_ scope: ChatInstallScope) async throws -> ChatAudienceNamesWire { throw ChatInstallClientError.unsupported }
     func approve(_ scope: ChatInstallScope, userId: String, expectedRevision: Int) async throws -> ChatAudienceWire {
         throw ChatInstallClientError.unsupported
     }

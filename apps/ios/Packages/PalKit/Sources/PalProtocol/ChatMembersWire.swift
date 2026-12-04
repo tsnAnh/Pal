@@ -30,6 +30,18 @@ public struct ChatPendingAccessWire: Decodable, Sendable, Hashable, Identifiable
     }
 }
 
+public struct ChatAudienceNamesWire: Decodable, Sendable, Hashable {
+    public var roles: [String: String]
+    public var channels: [String: String]
+
+    public static let none = ChatAudienceNamesWire(roles: [:], channels: [:])
+
+    public init(roles: [String: String], channels: [String: String]) {
+        self.roles = roles
+        self.channels = channels
+    }
+}
+
 public struct ChatAudienceWire: Decodable, Sendable, Hashable {
     public var policy: ChatAudiencePolicy
     public var members: [ChatAudienceMemberWire]

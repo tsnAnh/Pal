@@ -22,10 +22,13 @@ private final class Wire: Sendable {
         "owner_id": "1", "role_ids": [], "channel_ids": [], "require_mention": true, "pending": [], "adapter": ["state": "online"],
     ]
 
+    static let names: ChatAudienceNamesWire = ChatAudienceNamesWire(roles: ["7": "Moderators"], channels: ["9": "general"])
+
     var client: GatewayChatInstallClient {
         let call: @Sendable (String, JSONValue?) async throws -> JSONValue = { [self] method, params in
             guard case .object(let object)? = params else { throw ChatInstallClientError.unsupported }
             sent.withLock { $0.append(Sent(method: method, params: object)) }
+            if method == "chat.audience.names" { return ["roles": ["7": "Moderators"], "channels": ["9": "general"]] }
             return Self.answer
         }
         return GatewayChatInstallClient(bot: "ada", call: call, vault: SettingsAPI(profile: "ada", call: { _, _ in .null }))
@@ -62,6 +65,16 @@ struct ChatAudienceClientTests {
         _ = try await wire.client.setAudience(scope, change)
         let params = try #require(wire.calls.first).params
         #expect(params["members"] == ["2"] && params["channel_ids"] == ["9"] && params["require_mention"] == false)
+    }
+
+    @Test func namesAreReadForTheDiscordInstallWithNoOtherParams() async throws {
+        let wire = Wire()
+        let names = try await wire.client.audienceNames(scope)
+        let call = try #require(wire.calls.first)
+        #expect(call.method == "chat.audience.names")
+        #expect(call.params["profile"] == "ada" && call.params["provider_id"] == "discord" && call.params["workspace"] == "222")
+        #expect(call.params.count == 3)
+        #expect(names == Wire.names)
     }
 
     @Test func approveAndDismissCallTheirOwnMethods() async throws {

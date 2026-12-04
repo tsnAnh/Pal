@@ -19,6 +19,10 @@ extension GatewayChatInstallClient: ChatMemberClient {
         return try decode(ChatAudienceWire.self, await perform("chat.audience.set", scope, extra), "chat.audience.set")
     }
 
+    func audienceNames(_ scope: ChatInstallScope) async throws -> ChatAudienceNamesWire {
+        try decode(ChatAudienceNamesWire.self, await perform("chat.audience.names", scope), "chat.audience.names")
+    }
+
     func approve(_ scope: ChatInstallScope, userId: String, expectedRevision: Int) async throws -> ChatAudienceWire {
         let extra: [String: JSONValue] = ["user_id": .string(userId), "expected_revision": .int(expectedRevision)]
         return try decode(ChatAudienceWire.self, await perform("chat.audience.approve", scope, extra), "chat.audience.approve")

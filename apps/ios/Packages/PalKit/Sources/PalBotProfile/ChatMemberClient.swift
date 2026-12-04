@@ -27,6 +27,7 @@ public struct ChatAudienceChange: Sendable, Hashable {
 public protocol ChatMemberClient: Sendable {
     func audience(_ scope: ChatInstallScope) async throws -> ChatAudienceWire
     func setAudience(_ scope: ChatInstallScope, _ change: ChatAudienceChange) async throws -> ChatAudienceWire
+    func audienceNames(_ scope: ChatInstallScope) async throws -> ChatAudienceNamesWire
     func approve(_ scope: ChatInstallScope, userId: String, expectedRevision: Int) async throws -> ChatAudienceWire
     func dismiss(_ scope: ChatInstallScope, userId: String) async throws -> ChatAudienceWire
     func people(_ scope: ChatInstallScope, query: String, cursor: String?) async throws -> ChatPeoplePageWire
