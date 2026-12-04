@@ -23,6 +23,7 @@ import threading
 import time
 from pathlib import Path
 from typing import Any, Callable, Dict, List, NamedTuple, Optional
+from urllib.parse import urlsplit
 
 from hermes_cli.process_identity import (
     own_process_groups, register_child, release_process_group_once_empty, spawn_env, spawned_by_this_process)
@@ -330,11 +331,14 @@ def _served_profile_tag() -> str:
     return "" if get_hermes_home_override() is None else hermes_home_key()
 
 
+_NAMED_KEY_PREFIX = "bu-named-"
+
+
 def _backend_cache_key(task_id: Optional[str], session_name: str = "", sidecar: bool = False) -> str:
     """Session-cache key for a backend browser: named sessions get their own; served profiles get their own.
     ``sidecar`` appends the hybrid ``::local`` suffix, which makes ``_get_session_info`` build local Chromium
     even when a cloud provider is configured."""
-    key = f"bu-named-{session_name}" if session_name else (task_id or "browser-exec-default")
+    key = f"{_NAMED_KEY_PREFIX}{session_name}" if session_name else (task_id or "browser-exec-default")
     tag = _served_profile_tag()
     key = f"{key}@{tag}" if tag else key
     return f"{key}::local" if sidecar else key
@@ -373,14 +377,32 @@ def _pin_own_tab(env: dict, session: str, task_id: Optional[str]) -> str:
     return ""
 
 
-def stop_task_daemon(task_id: str) -> None:
-    """Stop the daemon, and so close the tab, of an unnamed task whose browser session ends while others go on."""
-    name, home = _task_daemon_name(task_id), hermes_home_key()
+def stop_session_daemon(owner: str, cdp_url: str) -> None:
+    """Stop the daemon and close the tabs of one browser session (``owner``: its task, or ``bu-named-<name>``) that
+    ends while others go on in the same browser."""
+    named = owner.removeprefix(_NAMED_KEY_PREFIX)
+    name, home = named if named != owner else _task_daemon_name(owner), hermes_home_key()
     with _driven_daemons_lock:
         daemons = [key for key, owner in _driven_daemons.items() if key[-1] == name and owner == home]
         for key in daemons:
             _driven_daemons.pop(key, None)
+    for daemon in daemons:
+        _close_remembered_tabs(harness_pid_file(daemon_env(_base_subprocess_env(), daemon), ".tabs"), cdp_url)
     _reload_daemons(daemons)
+
+
+def _close_remembered_tabs(record: Path, cdp_url: str) -> None:
+    import requests
+    from agent.proxy_bypass import loopback_request_kwargs
+    try:
+        tabs = record.read_text(encoding="utf-8-sig").split()
+    except FileNotFoundError:
+        return
+    close = f"http://{urlsplit(cdp_url).netloc}/json/close/"
+    for tab in tabs:
+        with contextlib.suppress(requests.RequestException):  # already closed, or the browser is gone
+            requests.get(close + tab, timeout=5, **loopback_request_kwargs(close))
+    record.unlink(missing_ok=True)
 
 
 def _export_real_profile_note(env: dict, key: str) -> None:

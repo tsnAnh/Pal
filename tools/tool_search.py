@@ -122,9 +122,10 @@ load_config_readonly = functools.partial(_config_from_loader, "load_config_reado
 
 # The only tools a session sends in full on every turn; everything else sits behind the bridge.
 # ``clarify`` stays here: deferring it collapsed structured-clarify usage (18/18 -> 7/18).
+# ``browser_exec`` too: behind the bridge a bot answered from search results instead of opening the sites.
 EAGER_TOOL_NAMES = frozenset({
     "terminal", "read_file", "write_file", "patch", "search_files", "web_search", "web_extract",
-    "clarify", "memory", "skills_list", "skill_view", "execute_code",
+    "clarify", "memory", "skills_list", "skill_view", "execute_code", "browser_exec",
 })
 
 # GUI-session toolsets (desktop panes, project, catalog, onboarding); iphone is cross-surface.

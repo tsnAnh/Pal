@@ -1015,6 +1015,8 @@ _BOT_COMPUTER_FIRST = (
     "ask.\n"
     "- Search results are only a lead when the task needs live prices, availability or exact details: open the sites "
     "and read them in the same turn. Never end by offering to use your computer. Use it, then answer.\n"
+    "- A site that errors, is empty or blocks you is not the end: go on to the next source yourself, such as the "
+    "provider's own site or another seller. Answer without the details only after several have failed.\n"
     "- A sign-in, code, CAPTCHA, identity check or payment is one step, not the end: open that page, prepare "
     "everything before it, hand it over with `request_handback`, then finish the rest yourself. A sign-in done there "
     "once stays for later tasks.\n"

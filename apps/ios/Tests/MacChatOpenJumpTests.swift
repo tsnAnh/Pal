@@ -83,6 +83,38 @@ final class OpenJumpProbe {
         }
     }
 
+    private static let firstFlick = 400.0
+
+    func settle(_ scroll: ChatScrollController, frames: Int = 30) async throws {
+        var steady = 0
+        var previous: ChatScrollGeometry?
+        for _ in 0..<600 {
+            let geometry = scroll.lastGeometry
+            steady = geometry == previous ? steady + 1 : 0
+            previous = geometry
+            if steady >= frames { return }
+            try await step()
+        }
+    }
+
+    func scrollAway(from bottom: Double, in scroll: ChatScrollController) async throws {
+        func isReadingAway() -> Bool {
+            scroll.machine.state == .readingHistory && (scroll.lastGeometry?.distanceFromBottom ?? 0) >= bottom
+        }
+        try await settle(scroll)
+        host.scroll(by: Self.firstFlick)
+        try await step()
+        for _ in 0..<600 {
+            if isReadingAway() {
+                try await settle(scroll)
+                if isReadingAway() { return }
+                continue
+            }
+            host.scroll(by: 50)
+            try await step()
+        }
+    }
+
     var summary: String {
         let byPhase = Dictionary(grouping: events, by: \.phase)
         return byPhase.keys.sorted().map { phase in
@@ -128,17 +160,19 @@ struct MacChatOpenJumpTests {
         let model: ChatModel
         let host: MacChatBenchHost
         let probe: OpenJumpProbe
+        let scroll: ChatScrollController
     }
 
     private static let live = ChatPhase.live(lastSequence: 1, replayEpoch: "e")
 
     private func open() async throws -> Opened {
         let environment = try MacChatBenchSession.environment()
+        let scroll = ChatScrollController()
         let host = MacChatBenchHost(
-            root: environment.surface(draft: MacChatBenchDraft(), scroll: ChatScrollController()), size: MacChatBench.pane
+            root: environment.surface(draft: MacChatBenchDraft(), scroll: scroll), size: MacChatBench.pane
         )
         try await Task.sleep(for: .milliseconds(20))
-        let opened = Opened(model: environment.model, host: host, probe: OpenJumpProbe(host: host))
+        let opened = Opened(model: environment.model, host: host, probe: OpenJumpProbe(host: host), scroll: scroll)
         opened.probe.phase = "cached"
         opened.model.applyPhase(Self.live)
         opened.model.apply(OpenJumpFixture.world(100..<160).snapshot(version: 10))
@@ -149,10 +183,7 @@ struct MacChatOpenJumpTests {
     private func readHistory(_ opened: Opened, points: Double = 1500) async throws {
         opened.probe.muted = true
         opened.host.liveScroll(NSScrollView.willStartLiveScrollNotification)
-        for _ in 0..<Int(points / 50) {
-            opened.host.scroll(by: 50)
-            try await opened.probe.step()
-        }
+        try await opened.probe.scrollAway(from: points, in: opened.scroll)
         opened.host.liveScroll(NSScrollView.didEndLiveScrollNotification)
         try await opened.probe.step(30)
         opened.probe.muted = false
