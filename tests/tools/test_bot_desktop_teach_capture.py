@@ -218,6 +218,9 @@ async def _drive(udd, steps):
                                                       "windowsVirtualKeyCode": 13,
                                                       **({"text": "\r"} if kind == "keyDown" else {})}, sid)
 
+        await async_wait_until(
+            lambda: evaluate("document.readyState === 'complete' && !!document.getElementById('fake')"),
+            what="demo page loaded")
         await steps(click, type_into, press, evaluate)
 
 
@@ -230,9 +233,6 @@ def test_a_real_demonstration_is_recorded_without_secrets(demo_browser):
     wait_until(lambda: teach.status()["capture"] == "attached", timeout=30, what="capture attached")
 
     async def steps(click, type_into, press, evaluate):
-        await async_wait_until(
-            lambda: evaluate("document.readyState === 'complete' && !!document.getElementById('fake')"),
-            what="demo page loaded")
         leaked = await evaluate("Object.keys(window).filter(k => /hermesTeach/i.test(k))")
         assert leaked == [], "the page can see the recorder"
         await evaluate("(document.getElementById('fake').click(), true)")
