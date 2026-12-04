@@ -58,7 +58,7 @@ final class MacTypeToFocusMonitor {
     }
 }
 
-private struct MacWindowAnchor: NSViewRepresentable {
+struct MacWindowAnchor: NSViewRepresentable {
     let found: (NSWindow?) -> Void
 
     func makeNSView(context: Context) -> NSView { Anchor(found: found) }

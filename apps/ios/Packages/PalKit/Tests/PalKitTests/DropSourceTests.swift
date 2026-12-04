@@ -131,4 +131,18 @@ struct DropSourceTests {
         #expect(DropSource.isFilePromise(typeIdentifiers: ["com.apple.NSFilePromiseItemMetaData", "public.png"]))
         #expect(!DropSource.isFilePromise(typeIdentifiers: ["public.png", "public.tiff"]))
     }
+    @Test("a pasted screenshot, a Finder file and a document are attachments")
+    func pasteAttachments() {
+        #expect(DropSource.pasteIsAttachment(items: [["public.png", "public.tiff"]]))
+        #expect(DropSource.pasteIsAttachment(items: [["public.file-url", "public.utf8-plain-text"]]))
+        #expect(DropSource.pasteIsAttachment(items: [["com.adobe.pdf"]]))
+    }
+
+    @Test("pasted text stays text, even when the source adds a preview image")
+    func pasteText() {
+        #expect(!DropSource.pasteIsAttachment(items: []))
+        #expect(!DropSource.pasteIsAttachment(items: [["public.utf8-plain-text"]]))
+        #expect(!DropSource.pasteIsAttachment(items: [["public.html", "public.utf8-plain-text", "public.png"]]))
+        #expect(!DropSource.pasteIsAttachment(items: [["public.url"]]))
+    }
 }
