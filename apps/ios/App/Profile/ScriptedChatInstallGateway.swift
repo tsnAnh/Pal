@@ -200,6 +200,7 @@ actor ScriptedChatInstallGateway: ChatInstallClient, ChatMemberClient {
     }
 
     func revoke(_ scope: ChatInstallScope) async throws {
+        if scope.provider == "discord" { return await ScriptedDiscordAudience.shared.revoke() }
         snapshot.joined = []
         snapshot.live = []
         snapshot.invited = []
@@ -224,9 +225,12 @@ actor ScriptedChatInstallGateway: ChatInstallClient, ChatMemberClient {
 }
 
 extension ScriptedChatInstallGateway {
-    func audience(_ scope: ChatInstallScope) async throws -> ChatAudienceWire { audienceWire() }
+    func audience(_ scope: ChatInstallScope) async throws -> ChatAudienceWire {
+        scope.provider == "discord" ? await ScriptedDiscordAudience.shared.wire() : audienceWire()
+    }
 
     func setAudience(_ scope: ChatInstallScope, _ change: ChatAudienceChange) async throws -> ChatAudienceWire {
+        if scope.provider == "discord" { return try await ScriptedDiscordAudience.shared.set(change) }
         guard change.expectedRevision == snapshot.audienceRevision else { throw ChatInstallClientError.staleRevision }
         snapshot.policy = change.policy.rawValue
         if let members = change.members { snapshot.members = members }
@@ -237,11 +241,13 @@ extension ScriptedChatInstallGateway {
     }
 
     func approve(_ scope: ChatInstallScope, userId: String, expectedRevision: Int) async throws -> ChatAudienceWire {
-        throw ChatInstallClientError.unsupported
+        guard scope.provider == "discord" else { throw ChatInstallClientError.unsupported }
+        return try await ScriptedDiscordAudience.shared.approve(userId, expectedRevision: expectedRevision)
     }
 
     func dismiss(_ scope: ChatInstallScope, userId: String) async throws -> ChatAudienceWire {
-        throw ChatInstallClientError.unsupported
+        guard scope.provider == "discord" else { throw ChatInstallClientError.unsupported }
+        return try await ScriptedDiscordAudience.shared.dismiss(userId)
     }
 
     func people(_ scope: ChatInstallScope, query: String, cursor: String?) async throws -> ChatPeoplePageWire {

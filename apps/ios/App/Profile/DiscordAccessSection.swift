@@ -178,6 +178,27 @@ struct DiscordPendingSection: View {
     }
 
     private func row(_ person: ChatPendingAccessWire) -> some View {
+        ViewThatFits(in: .horizontal) {
+            HStack(spacing: 12) {
+                identity(person).fixedSize(horizontal: true, vertical: false)
+                Spacer(minLength: 8)
+                buttons(person)
+            }
+            VStack(alignment: .leading, spacing: 10) {
+                identity(person)
+                HStack(spacing: 8) {
+                    Spacer(minLength: 0)
+                    buttons(person)
+                }
+            }
+        }
+        .padding(PalMetrics.screenMargin)
+        .frame(maxWidth: .infinity, minHeight: PalMetrics.rowMinimumHeight, alignment: .leading)
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier("discordPendingPerson-\(person.userId)")
+    }
+
+    private func identity(_ person: ChatPendingAccessWire) -> some View {
         HStack(spacing: 12) {
             PersonBadge(name: person.displayName, size: 28)
             VStack(alignment: .leading, spacing: 2) {
@@ -187,17 +208,20 @@ struct DiscordPendingSection: View {
                     .lineLimit(1)
                 Text(person.userId).hermesText(.rowSubtitle).foregroundStyle(PalTokens.textTertiary).lineLimit(1)
             }
-            Spacer(minLength: 8)
-            Button("Dismiss") { Task { await access.dismiss(person.userId) } }
-                .glassButtonStyle()
-                .accessibilityIdentifier("discordPendingDismiss-\(person.userId)")
-            Button("Approve") { Task { await access.approve(person.userId) } }
-                .glassButtonStyle(prominent: true)
-                .accessibilityIdentifier("discordPendingApprove-\(person.userId)")
         }
-        .padding(PalMetrics.screenMargin)
-        .frame(minHeight: PalMetrics.rowMinimumHeight)
-        .accessibilityElement(children: .contain)
-        .accessibilityIdentifier("discordPendingPerson-\(person.userId)")
+    }
+
+    @ViewBuilder
+    private func buttons(_ person: ChatPendingAccessWire) -> some View {
+        Button("Dismiss") { Task { await access.dismiss(person.userId) } }
+            .glassButtonStyle()
+            .lineLimit(1)
+            .fixedSize()
+            .accessibilityIdentifier("discordPendingDismiss-\(person.userId)")
+        Button("Approve") { Task { await access.approve(person.userId) } }
+            .glassButtonStyle(prominent: true)
+            .lineLimit(1)
+            .fixedSize()
+            .accessibilityIdentifier("discordPendingApprove-\(person.userId)")
     }
 }

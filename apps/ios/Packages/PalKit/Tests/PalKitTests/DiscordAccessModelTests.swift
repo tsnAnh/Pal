@@ -27,6 +27,10 @@ private actor FakeDiscordAudience: ChatMemberClient, ChatInstallClient {
         stored.pending = (stored.pending ?? []) + [ChatPendingAccessWire(userId: id, displayName: name)]
     }
     func bumpElsewhere() { stored.revision += 1 }
+    func addChannelElsewhere(_ id: String) {
+        stored.channelIds = (stored.channelIds ?? []) + [id]
+        stored.revision += 1
+    }
 
     private func gate(_ method: String) throws {
         calls.append(method)
@@ -257,6 +261,24 @@ struct DiscordAccessModelTests {
         await model.retry()
         #expect(model.problem == nil)
         #expect(await fake.changes.last?.expectedRevision == 2)
+    }
+
+    @Test func aRetryAfterAnotherDeviceEditedTheSameListKeepsTheirChangeAndAppliesOurs() async {
+        let fake = FakeDiscordAudience()
+        let (model, _) = await loaded(fake)
+        _ = await model.add(.channel, text: channel)
+        let theirs = "300000000000000009"
+        await fake.addChannelElsewhere(theirs)
+        await model.remove(.channel, id: channel)
+        #expect(model.problem == .changedElsewhere)
+        #expect(model.failedEdit == .remove(.channel, channel))
+        #expect(model.audience?.channelIds == [channel, theirs])
+        await model.retry()
+        #expect(model.problem == nil && model.failedEdit == nil)
+        #expect(model.audience?.channelIds == [theirs])
+        let last = await fake.changes.last
+        #expect(last?.channelIds == [theirs])
+        #expect(last?.expectedRevision == model.audience.map { $0.revision - 1 })
     }
 
     @Test func aPendingPersonWhoIsAlreadyGoneIsRefreshedAwayAfterTheFailure() async {

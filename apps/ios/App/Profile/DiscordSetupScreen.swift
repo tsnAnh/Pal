@@ -25,7 +25,8 @@ struct DiscordEntryView: View {
             gateway: ScriptedDiscordSetup(
                 appReady: arguments.contains(ScriptedDiscordSetup.appReadyArgument),
                 needsOwner: arguments.contains(ScriptedDiscordSetup.needsOwnerArgument),
-                offline: arguments.contains(ScriptedDiscordSetup.offlineArgument), channel: botName
+                offline: arguments.contains(ScriptedDiscordSetup.offlineArgument),
+                connected: arguments.contains(ScriptedDiscordSetup.connectedArgument), channel: botName
             ),
             timing: ScriptedDiscordSetup.timing
         )
