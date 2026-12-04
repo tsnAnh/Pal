@@ -83,23 +83,34 @@ final class OpenJumpProbe {
         }
     }
 
-    struct ScrollBaseline {
-        let geometry: Double
-        let clip: CGFloat
-    }
+    private static let firstFlick = 400.0
 
-    func baseline(of scroll: ChatScrollController) -> ScrollBaseline? {
-        guard let geometry = scroll.lastGeometry, let clip = host.transcriptScrollView?.contentView else { return nil }
-        return ScrollBaseline(geometry: geometry.offsetY, clip: clip.bounds.origin.y)
-    }
-
-    func waitForGeometry(of scroll: ChatScrollController, since baseline: ScrollBaseline?) async throws {
-        guard let baseline else { return }
-        func lag() -> Double? {
-            guard let geometry = scroll.lastGeometry, let clip = host.transcriptScrollView?.contentView else { return nil }
-            return abs((geometry.offsetY - baseline.geometry) - Double(clip.bounds.origin.y - baseline.clip))
+    func settle(_ scroll: ChatScrollController, frames: Int = 30) async throws {
+        var steady = 0
+        var previous: ChatScrollGeometry?
+        for _ in 0..<600 {
+            let geometry = scroll.lastGeometry
+            steady = geometry == previous ? steady + 1 : 0
+            previous = geometry
+            if steady >= frames { return }
+            try await step()
         }
-        for _ in 0..<240 where (lag() ?? .infinity) > 1 {
+    }
+
+    func scrollAway(from bottom: Double, in scroll: ChatScrollController) async throws {
+        func isReadingAway() -> Bool {
+            scroll.machine.state == .readingHistory && (scroll.lastGeometry?.distanceFromBottom ?? 0) >= bottom
+        }
+        try await settle(scroll)
+        host.scroll(by: Self.firstFlick)
+        try await step()
+        for _ in 0..<600 {
+            if isReadingAway() {
+                try await settle(scroll)
+                if isReadingAway() { return }
+                continue
+            }
+            host.scroll(by: 50)
             try await step()
         }
     }
@@ -171,13 +182,8 @@ struct MacChatOpenJumpTests {
 
     private func readHistory(_ opened: Opened, points: Double = 1500) async throws {
         opened.probe.muted = true
-        let baseline = opened.probe.baseline(of: opened.scroll)
         opened.host.liveScroll(NSScrollView.willStartLiveScrollNotification)
-        for _ in 0..<Int(points / 50) {
-            opened.host.scroll(by: 50)
-            try await opened.probe.step()
-        }
-        try await opened.probe.waitForGeometry(of: opened.scroll, since: baseline)
+        try await opened.probe.scrollAway(from: points, in: opened.scroll)
         opened.host.liveScroll(NSScrollView.didEndLiveScrollNotification)
         try await opened.probe.step(30)
         opened.probe.muted = false
