@@ -83,6 +83,12 @@ final class OpenJumpProbe {
         }
     }
 
+    func waitForGeometry(of scroll: ChatScrollController, distanceFromBottom distance: Double) async throws {
+        for _ in 0..<240 where (scroll.lastGeometry?.distanceFromBottom ?? 0) < distance - 1 {
+            try await step()
+        }
+    }
+
     var summary: String {
         let byPhase = Dictionary(grouping: events, by: \.phase)
         return byPhase.keys.sorted().map { phase in
@@ -155,9 +161,7 @@ struct MacChatOpenJumpTests {
             opened.host.scroll(by: 50)
             try await opened.probe.step()
         }
-        for _ in 0..<240 where (opened.scroll.lastGeometry?.distanceFromBottom ?? 0) < points - 1 {
-            try await opened.probe.step()
-        }
+        try await opened.probe.waitForGeometry(of: opened.scroll, distanceFromBottom: points)
         opened.host.liveScroll(NSScrollView.didEndLiveScrollNotification)
         try await opened.probe.step(30)
         opened.probe.muted = false
