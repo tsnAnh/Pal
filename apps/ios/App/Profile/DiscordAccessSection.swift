@@ -65,7 +65,7 @@ struct DiscordIDSection: View {
         switch kind {
         case .person: String(localized: "Anyone else who messages \(name) waits for your OK. Paste a Discord user id to allow someone yourself.")
         case .role: String(localized: "Anyone with one of these roles can chat with \(name). Paste a Discord role id.")
-        case .channel: String(localized: "Anyone can chat with \(name) in these channels. Paste a Discord channel id.")
+        case .channel: String(localized: "Channels allowed for \(name). Paste a Discord channel id.")
         }
     }
 

@@ -115,20 +115,35 @@ struct DiscordAccessModelTests {
         #expect(audience.requireMention == true)
     }
 
-    @Test func theGatewaysAudienceAnswerDecodesWithEveryDiscordField() throws {
+    @Test func theRealGatewaysAudienceAnswerDecodesWithEveryDiscordField() throws {
         let json = """
-        {"policy":"listed","members":[{"id":"1","name":""},{"id":"2","name":""}],"include_restricted":false,"member_turns_per_hour":30,
-         "revision":4,"owner_id":"1","role_ids":["7"],"channel_ids":["8"],"require_mention":false,
-         "pending":[{"user_id":"3","display_name":"Mia","first_seen_at":12.5,"channel_id":"8"}],"adapter":{"state":"online"}}
+        {"policy": "listed", "include_restricted": false, "member_turns_per_hour": 30, "revision": 7,
+         "members": [{"id": "100000000000000001", "name": ""}, {"id": "100000000000000002", "name": ""}],
+         "owner_id": "100000000000000001", "role_ids": ["200000000000000001"], "channel_ids": ["300000000000000001"],
+         "require_mention": false, "adapter": {"state": "failed", "reason": "missing_intent"},
+         "pending": [{"user_id": "400000000000000001", "display_name": "Mia", "first_seen_at": 1700000000.5,
+                      "channel_id": "300000000000000001"}]}
         """
         let audience = try JSONDecoder().decode(ChatAudienceWire.self, from: Data(json.utf8))
-        #expect(audience.ownerId == "1")
-        #expect(audience.otherPeople.map(\.id) == ["2"])
-        #expect(audience.roleIds == ["7"] && audience.channelIds == ["8"])
+        #expect(audience.ownerId == owner)
+        #expect(audience.otherPeople.map(\.id) == [ada])
+        #expect(audience.roleIds == [role] && audience.channelIds == [channel])
         #expect(audience.requireMention == false)
-        #expect(audience.pending == [ChatPendingAccessWire(userId: "3", displayName: "Mia", firstSeenAt: 12.5, channelId: "8")])
-        #expect(audience.adapter?.state == .online)
+        #expect(audience.pending == [ChatPendingAccessWire(userId: stranger, displayName: "Mia", firstSeenAt: 1_700_000_000.5, channelId: channel)])
+        #expect(audience.adapter == ChatAdapterStatusWire(state: .failed, reason: .missingIntent))
         #expect(!audience.isOwnerOnly)
+        #expect(audience.revision == 7)
+    }
+
+    @Test func theRealGatewaysOwnerOnlyAnswerReadsAsOnlyTheOwner() throws {
+        let json = """
+        {"policy": "owner_only", "include_restricted": false, "member_turns_per_hour": 30, "revision": 7,
+         "members": [{"id": "100000000000000001", "name": ""}], "owner_id": "100000000000000001", "role_ids": [], "channel_ids": [],
+         "require_mention": false, "adapter": {"state": "online"}, "pending": []}
+        """
+        let audience = try JSONDecoder().decode(ChatAudienceWire.self, from: Data(json.utf8))
+        #expect(audience.policy == .ownerOnly && audience.isOwnerOnly && audience.otherPeople.isEmpty)
+        #expect(audience.adapter?.state == .online && audience.pending == [])
     }
 
     @Test func slacksAudienceAnswerStillDecodes() throws {
