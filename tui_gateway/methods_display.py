@@ -171,15 +171,11 @@ def _(rid, params: dict) -> dict:
     from hermes_constants import get_hermes_home
     from hermes_cli.dashboard_auth.ws_tickets import mint_ticket
     from hermes_cli.web_session_sockets import admission_of
-    from tools.bot_desktop import browser as _bd_browser, runtime as _bd_runtime
+    from tools.bot_desktop import runtime as _bd_runtime
     try:
         # The bridge dials either the host RFB socket or the sandbox relay; neither exists before start.
         if _bd_runtime.rfb_socket_path() is None and not _bd_runtime.sandbox_screen_running():
             return _err(rid, _DISPLAY_ERR, "this profile's Bot Desktop is not running; call display.start first")
-        try:
-            _bd_browser.open_ask_page()
-        except (OSError, RuntimeError):  # the person still gets the screen, with its Browser icon
-            logger.warning("could not open the page the bot asked about", exc_info=True)
         viewer_id = _mint_viewer_id(str(params.get("viewer_id") or "").strip())
         extra = {"hermes_home": str(get_hermes_home()), "viewer_id": viewer_id}
         # A viewer a browser tab opens watches and can drive this screen: it signs out with that tab,
@@ -259,7 +255,7 @@ def _(rid, params: dict) -> dict:
 @method("display.lease.acquire")
 @_profile_scoped
 def _(rid, params: dict) -> dict:
-    from tools.bot_desktop import lease as _bd_lease, runtime as _bd_runtime
+    from tools.bot_desktop import browser as _bd_browser, lease as _bd_lease, runtime as _bd_runtime
     viewer_id = str(params.get("viewer_id") or "").strip()
     if not viewer_id:
         return _err(rid, _DISPLAY_ERR, "viewer_id required")
@@ -270,6 +266,10 @@ def _(rid, params: dict) -> dict:
     # the human who just took it.
     _bd_runtime.touch_activity()
     lease = _bd_lease.acquire(viewer_id, reason=str(params.get("reason") or ""))
+    try:
+        _bd_browser.open_ask_page()
+    except (OSError, RuntimeError):  # the person still gets the screen, with its Browser icon
+        logger.warning("could not open the page the bot asked about", exc_info=True)
     return _ok(rid, {"lease": _bd_lease.public_view(lease)})
 
 

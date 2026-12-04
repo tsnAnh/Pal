@@ -41,7 +41,7 @@ AGENT = "agent"
 HUMAN = "human"
 MAX_ASK_CHARS = 200
 # How long an unanswered ask keeps the screen and the page it is about open. After that the idle stop may take them;
-# the ask itself stays, and opening the computer brings its page back (``browser.open_ask_page``).
+# the ask itself stays, and taking control brings its page back (``browser.open_ask_page``).
 ASK_HOLD_S = 3600.0
 # A takeover is often a look or one quick step. A screen tool waits this long for the screen before it gives up.
 TAKEOVER_WAIT_S = 120.0
