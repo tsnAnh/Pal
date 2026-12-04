@@ -148,7 +148,7 @@ def browses_on_own_screen() -> bool:
     its owner sees and takes over. ``bot_desktop.auto_start: false`` keeps it headless."""
     from tools.bot_desktop.runtime import auto_starts
     from tools.bot_mode_drafts import profile_is_bot_managed
-    return is_local_backend() and auto_starts(os.environ) and profile_is_bot_managed()
+    return auto_starts(os.environ) and profile_is_bot_managed() and is_local_backend()
 
 
 def auto_local_for_private_urls() -> bool:

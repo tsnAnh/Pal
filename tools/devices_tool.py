@@ -29,8 +29,8 @@ _screen_started: dict[str, float] = {}
 CHOOSING_RULES = (
     "Omit `device` and the tool picks one of the user's devices that is online and can do the action, whatever "
     "device the message came from. Use the `device` tool when the task needs the user's Mac or iPhone, whether "
-    "or not they named it. A website, web app or anything else that does not live on their device is work for your "
-    "own computer (browser_exec, computer_use), not theirs. Pass `device` only to "
+    "or not they named it; websites, web apps and anything else that does not live on their device stay with your "
+    "own tools, on your own computer. Pass `device` only to "
     "force a specific device the user named. On needs_choice, ask the user once which of the listed devices to "
     "use, then call again with that device_id."
 )

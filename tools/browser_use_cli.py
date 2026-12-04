@@ -352,6 +352,16 @@ def _task_daemon_name(task_id: str) -> str:
     return f"_task_{hashlib.sha256(task_id.encode()).hexdigest()[:16]}"
 
 
+def _own_screen_activation(env: dict) -> Optional[str]:
+    """The activation mode of a browser on the bot's own running screen, with that screen put in ``env``: the call
+    that starts the screen composed its env before there was one."""
+    from tools.bot_desktop.runtime import host_published_env
+    from tools.browser_use_shot import ACTIVATE_OWN_SCREEN
+    screen = {key: value for key, value in host_published_env().items() if key in ("DISPLAY", "XAUTHORITY")}
+    env.update(screen)
+    return ACTIVATE_OWN_SCREEN if screen.get("DISPLAY") else None
+
+
 def _pin_own_tab(env: dict, session: str, task_id: Optional[str]) -> str:
     """The preamble that gives this caller its own tab in a SHARED browser (see _OWN_TAB_PREAMBLE), or "". A named
     session has its own daemon already. ``task_id`` is set on a bot's own screen, where its chat, its routines and
@@ -856,7 +866,8 @@ def browser_exec(code: str, session: str = "", timeout_s: int = _DEFAULT_TIMEOUT
     # Every backend: capture_screenshot() falls back to jpeg instead of hanging on a png a hidden tab never
     # renders; only on a cloud browser does it (and new_tab) bring the tab to the front (tools/browser_use_shot.py).
     from tools.browser_use_shot import ACTIVATE_NEVER, harness_command
-    cmd = harness_command(cmd, activate=env.pop(_CLOUD_BROWSER_SENTINEL, None) or ACTIVATE_NEVER)
+    own_screen = _own_screen_activation(env) if bot_desktop_browser and not private_browser else None
+    cmd = harness_command(cmd, activate=env.pop(_CLOUD_BROWSER_SENTINEL, None) or own_screen or ACTIVATE_NEVER)
 
     workspace = _workspace_dir(task_id)
     if workspace:

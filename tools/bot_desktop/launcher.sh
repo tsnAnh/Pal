@@ -28,7 +28,9 @@ export XDG_CONFIG_HOME="$HERMES_BD_CONFIG_HOME"
 export XDG_CACHE_HOME="${HERMES_BD_CACHE_HOME:-$HERMES_BD_CONFIG_HOME/.cache}"
 export XDG_DATA_HOME="${HERMES_BD_DATA_HOME:-$HERMES_BD_CONFIG_HOME/.local-share}"
 export XDG_SESSION_TYPE=x11 XDG_CURRENT_DESKTOP=XFCE
-export GDK_BACKEND=x11 QT_QPA_PLATFORM=xcb NO_AT_BRIDGE=1 GTK_A11Y=none
+export GDK_BACKEND=x11 QT_QPA_PLATFORM=xcb
+# computer_use reads an app's controls over AT-SPI. Without its bus every GTK program would look for one in vain.
+[[ -e /usr/share/dbus-1/services/org.a11y.Bus.service ]] || export NO_AT_BRIDGE=1 GTK_A11Y=none
 export LANG="${LANG:-C.UTF-8}"
 # Inheriting a login session's bus/session manager yields "Another session manager is already
 # running" / "Unable to contact settings server".
@@ -105,6 +107,9 @@ EOF
 </channel>
 EOF
 sed -i "s|HERMES_BD_GTK_THEME|$GTK_THEME_NAME|; s|HERMES_BD_ICON_THEME|$ICON_THEME_NAME|" "$X/xsettings.xml"
+# A default pointer is a speck on a phone watching the screen. Added to screens seeded before it existed too.
+grep -q CursorThemeSize "$X/xsettings.xml" || sed -i '/<property name="Gtk" type="empty">/a\
+    <property name="CursorThemeSize" type="int" value="36"/>' "$X/xsettings.xml"
 [[ -e "$X/xfce4-desktop.xml" ]] || cat > "$X/xfce4-desktop.xml" <<'EOF'
 <?xml version="1.0" encoding="UTF-8"?>
 <channel name="xfce4-desktop" version="1.0">
