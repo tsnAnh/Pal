@@ -83,8 +83,23 @@ final class OpenJumpProbe {
         }
     }
 
-    func waitForGeometry(of scroll: ChatScrollController, distanceFromBottom distance: Double) async throws {
-        for _ in 0..<240 where (scroll.lastGeometry?.distanceFromBottom ?? 0) < distance - 1 {
+    struct ScrollBaseline {
+        let geometry: Double
+        let clip: CGFloat
+    }
+
+    func baseline(of scroll: ChatScrollController) -> ScrollBaseline? {
+        guard let geometry = scroll.lastGeometry, let clip = host.transcriptScrollView?.contentView else { return nil }
+        return ScrollBaseline(geometry: geometry.offsetY, clip: clip.bounds.origin.y)
+    }
+
+    func waitForGeometry(of scroll: ChatScrollController, since baseline: ScrollBaseline?) async throws {
+        guard let baseline else { return }
+        func lag() -> Double? {
+            guard let geometry = scroll.lastGeometry, let clip = host.transcriptScrollView?.contentView else { return nil }
+            return abs((geometry.offsetY - baseline.geometry) - Double(clip.bounds.origin.y - baseline.clip))
+        }
+        for _ in 0..<240 where (lag() ?? .infinity) > 1 {
             try await step()
         }
     }
@@ -156,12 +171,13 @@ struct MacChatOpenJumpTests {
 
     private func readHistory(_ opened: Opened, points: Double = 1500) async throws {
         opened.probe.muted = true
+        let baseline = opened.probe.baseline(of: opened.scroll)
         opened.host.liveScroll(NSScrollView.willStartLiveScrollNotification)
         for _ in 0..<Int(points / 50) {
             opened.host.scroll(by: 50)
             try await opened.probe.step()
         }
-        try await opened.probe.waitForGeometry(of: opened.scroll, distanceFromBottom: points)
+        try await opened.probe.waitForGeometry(of: opened.scroll, since: baseline)
         opened.host.liveScroll(NSScrollView.didEndLiveScrollNotification)
         try await opened.probe.step(30)
         opened.probe.muted = false
