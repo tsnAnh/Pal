@@ -26,8 +26,10 @@ from agent.replay_cleanup import canonicalize_replay_history
 from gateway import clarify_queue
 from gateway.config import Platform
 from gateway.display_config import is_external_chat, status_notices_enabled
+from gateway.display_markers import display_text
 from gateway.media_repair import repair_explicit_computer_use_media_paths
 from gateway.turn_context import TurnContext
+from gateway.viewer_reply_stream import ViewerReplyStream
 from hermes_cli.config import cfg_get
 from hermes_cli.plugins_dispatch import stream_held
 from hermes_constants import get_hermes_home
@@ -233,6 +235,7 @@ class TurnRunner(GatewayTurnProgressMixin, GatewaySessionAgentMixin):
     # adapters without a canonical session) publishes no execution events and takes no
     # controls snapshot. Class-level so every publish/snapshot seam can read it unconditionally.
     _approval_owner = None
+    _viewer_reply = None
 
     def __init__(self, runner: GatewayRunner, ctx: TurnContext) -> None:
         self._runner = runner
@@ -261,6 +264,13 @@ class TurnRunner(GatewayTurnProgressMixin, GatewaySessionAgentMixin):
             return authority.publish_execution(
                 session_id, generation, event_type, self._stamp_segment(generation, event_type, payload))
         return False
+
+    def _execution_watched(self):
+        if self._approval_owner is None:
+            return False
+        authority, session_id, _generation = self._approval_owner
+        live = authority.sessions.get(session_id)
+        return live is not None and bool(live.subscribers or live.event_stream.observers)
 
     def _stamp_segment(self, generation, event_type, payload):
         """The turn's wire identity on its reply frames (tui_gateway/stream_segments.py), so a viewer
@@ -355,14 +365,19 @@ class TurnRunner(GatewayTurnProgressMixin, GatewaySessionAgentMixin):
         ]
         stream_delta_cb = None
         local_viewer_route = getattr(ctx.source, "platform", None) == Platform.LOCAL
+        viewer_reply = self._viewer_reply = ViewerReplyStream(
+            lambda shown: self._publish_execution("message.delta", {"text": shown}),
+            self._execution_watched) if local_viewer_route else None
         if delta_sinks or self._approval_owner is not None:
             def stream_delta_cb(text: Optional[str]) -> None:
                 if not ctx._run_still_current():
                     return
                 delivered = bool(delta_sinks)
                 if text is not None:
-                    delivered = self._publish_execution("message.delta", {"text": text}) or delivered
-                elif local_viewer_route:
+                    delivered = (viewer_reply.feed(text) if viewer_reply is not None
+                                 else self._publish_execution("message.delta", {"text": text})) or delivered
+                elif viewer_reply is not None:
+                    viewer_reply.close_segment()
                     # The segment boundary (main's ``_stream_delta(None)`` closes the reply box
                     # before tool lines); messaging routes only close their native stream.
                     self._publish_execution("message.delta", {"text": None})
@@ -379,6 +394,8 @@ class TurnRunner(GatewayTurnProgressMixin, GatewaySessionAgentMixin):
             if not ctx._run_still_current():
                 return
             unseen = False
+            if local_viewer_route and not (text := display_text("assistant", str(text or ""))):
+                return
             if local_viewer_route and not already_streamed and str(text or "").strip():
                 # LocalSessionAdapter.send publishes nothing, so unstreamed commentary handed to the
                 # consumer would be recorded as delivered while no viewer saw it. A codex app-server
@@ -1416,6 +1433,8 @@ class TurnRunner(GatewayTurnProgressMixin, GatewaySessionAgentMixin):
                 publish_usage(self, agent, record=True)  # turn end: the final API call's counters
                 from gateway.session_local_inventory import publish_settled_info
                 publish_settled_info(self, agent)
+        if self._viewer_reply is not None and not ctx.mute_notification_reply and ctx._run_still_current():
+            self._viewer_reply.close_segment()
         persisted_turn = _persisted_turn(agent, agent_history, result, compressions)
         self._finish_stream_consumer(result, agent_history, stream_consumer)
         if _finite_viewer_turn() and getattr(agent, "_codex_session", None) is not None:
