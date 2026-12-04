@@ -149,7 +149,10 @@ def dock_launch() -> Optional[tuple[str, str]]:
 # "Chrome for Testing is only for automated testing" and unsupported-flag (--no-sandbox as root) infobars
 # that would sit over the human's takeover view; the persistent profile's HTTP cache is capped (uncapped it
 # grows for months toward a hosted instance's 6 GB).
-SHARED_PROFILE_ARGS = ("--test-type", "--start-maximized", f"--disk-cache-size={DISK_CACHE_BYTES}")
+# Without the file-picker API a site's "Save" falls back to an ordinary download; with it a GTK dialog waits outside
+# the page, where browser_exec cannot see it.
+SHARED_PROFILE_ARGS = ("--test-type", "--start-maximized", "--disable-blink-features=FileSystemAccessLocal",
+                       f"--disk-cache-size={DISK_CACHE_BYTES}")
 
 
 def dock_argv(exe: str, user_data_dir: str, *, sandbox_bypass: Optional[bool] = None) -> list[str]:

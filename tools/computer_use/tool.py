@@ -247,7 +247,7 @@ def handle_computer_use(args: dict[str, Any], **kwargs) -> Any:
     def _refused(e: Exception) -> str:
         return json.dumps({"ok": False, "action": action, "code": "human_has_control", "error": str(e)})
     try:
-        admitted = _bd_lease.assert_agent_may_act()
+        admitted = _bd_lease.wait_for_agent_turn()
     except _bd_lease.HumanHasControl as e:
         return _refused(e)
     if (not_started := _bd_ensure_started()) is not None:  # headless gateway: bring the screen up before the backend probes DISPLAY
@@ -282,7 +282,7 @@ def handle_computer_use(args: dict[str, Any], **kwargs) -> Any:
                 if _bd_lease.get().epoch != admitted.epoch:
                     raise _bd_lease.HumanHasControl(
                         "A human took over this desktop while the action ran; its result was discarded. "
-                        "Tell the user what you need and re-capture once they hand back.")
+                        "Re-capture before you go on: the next screen call waits for them to finish.")
             _fence()  # input actions never receive fence=; refuse before the device op starts
             result = _dispatch(backend, action, args, fence=_fence, session_id=session_id or None)
             _fence()
