@@ -128,17 +128,19 @@ struct MacChatOpenJumpTests {
         let model: ChatModel
         let host: MacChatBenchHost
         let probe: OpenJumpProbe
+        let scroll: ChatScrollController
     }
 
     private static let live = ChatPhase.live(lastSequence: 1, replayEpoch: "e")
 
     private func open() async throws -> Opened {
         let environment = try MacChatBenchSession.environment()
+        let scroll = ChatScrollController()
         let host = MacChatBenchHost(
-            root: environment.surface(draft: MacChatBenchDraft(), scroll: ChatScrollController()), size: MacChatBench.pane
+            root: environment.surface(draft: MacChatBenchDraft(), scroll: scroll), size: MacChatBench.pane
         )
         try await Task.sleep(for: .milliseconds(20))
-        let opened = Opened(model: environment.model, host: host, probe: OpenJumpProbe(host: host))
+        let opened = Opened(model: environment.model, host: host, probe: OpenJumpProbe(host: host), scroll: scroll)
         opened.probe.phase = "cached"
         opened.model.applyPhase(Self.live)
         opened.model.apply(OpenJumpFixture.world(100..<160).snapshot(version: 10))
@@ -151,6 +153,9 @@ struct MacChatOpenJumpTests {
         opened.host.liveScroll(NSScrollView.willStartLiveScrollNotification)
         for _ in 0..<Int(points / 50) {
             opened.host.scroll(by: 50)
+            try await opened.probe.step()
+        }
+        for _ in 0..<240 where (opened.scroll.lastGeometry?.distanceFromBottom ?? 0) < points - 1 {
             try await opened.probe.step()
         }
         opened.host.liveScroll(NSScrollView.didEndLiveScrollNotification)
