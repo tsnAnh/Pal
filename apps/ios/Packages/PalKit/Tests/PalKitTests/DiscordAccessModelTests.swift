@@ -332,15 +332,12 @@ struct DiscordAccessModelTests {
         let theirs = "300000000000000009"
         await fake.addChannelElsewhere(theirs)
         await model.remove(.channel, id: channel)
-        #expect(model.problem == .changedElsewhere)
-        #expect(model.failedEdit == .remove(.channel, channel))
+        #expect(model.problem == .changedElsewhere && model.failedEdit == .remove(.channel, channel))
         #expect(model.audience?.channelIds == [channel, theirs])
         await model.retry()
-        #expect(model.problem == nil && model.failedEdit == nil)
-        #expect(model.audience?.channelIds == [theirs])
+        #expect(model.problem == nil && model.failedEdit == nil && model.audience?.channelIds == [theirs])
         let last = await fake.changes.last
-        #expect(last?.channelIds == [theirs])
-        #expect(last?.expectedRevision == model.audience.map { $0.revision - 1 })
+        #expect(last?.channelIds == [theirs] && last?.expectedRevision == model.audience.map { $0.revision - 1 })
     }
 
     @Test func aPendingPersonWhoIsAlreadyGoneIsRefreshedAwayAfterTheFailure() async {

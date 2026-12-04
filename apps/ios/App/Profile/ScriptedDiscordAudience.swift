@@ -10,6 +10,10 @@ actor ScriptedDiscordAudience {
         ChatPendingAccessWire(userId: "300000000000000002", displayName: "Ben Stranger", firstSeenAt: 1_700_000_100, channelId: "900"),
     ]
 
+    static let names = ChatAudienceNamesWire(
+        roles: ["200000000000000002": "Moderators"], channels: ["200000000000000003": "general"]
+    )
+
     private var people: [String] = []
     private var roles: [String] = []
     private var channels: [String] = []

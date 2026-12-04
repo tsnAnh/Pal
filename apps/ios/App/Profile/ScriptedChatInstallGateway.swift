@@ -240,7 +240,10 @@ extension ScriptedChatInstallGateway {
         return audienceWire()
     }
 
-    func audienceNames(_ scope: ChatInstallScope) async throws -> ChatAudienceNamesWire { throw ChatInstallClientError.unsupported }
+    func audienceNames(_ scope: ChatInstallScope) async throws -> ChatAudienceNamesWire {
+        guard scope.provider == "discord" else { throw ChatInstallClientError.unsupported }
+        return ScriptedDiscordAudience.names
+    }
 
     func approve(_ scope: ChatInstallScope, userId: String, expectedRevision: Int) async throws -> ChatAudienceWire {
         guard scope.provider == "discord" else { throw ChatInstallClientError.unsupported }

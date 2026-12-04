@@ -34,12 +34,14 @@ final class DiscordConnectedE2ETests: BotProfileTestCase {
         return target
     }
 
-    private func addID(_ app: XCUIApplication, _ key: String, _ id: String) {
+    private func addID(_ app: XCUIApplication, _ key: String, _ id: String, shownAs label: String? = nil) {
         let field = reveal(app, "discordAccess\(key)Field")
         field.hit()
         field.typeText(id)
         reveal(app, "discordAccess\(key)Add").hit()
-        waitFor(element(app, "discordAccess\(key)Entry-\(id)"), timeout: 20, "\(key) \(id) is on the list")
+        let entry = element(app, "discordAccess\(key)Entry-\(id)")
+        waitFor(entry, timeout: 20, "\(key) \(id) is on the list")
+        if let label { waitFor(entry.staticTexts[label], timeout: 20, "\(key) \(id) shows its name \(label)") }
         waitGone(element(app, "discordAccess\(key)Empty"), timeout: 10, "the empty line goes away")
     }
 
@@ -55,8 +57,8 @@ final class DiscordConnectedE2ETests: BotProfileTestCase {
         XCTAssertFalse(element(app, "stepFlowStepTitle").exists, "a connected bot does not reopen the wizard")
         waitFor(element(app, "discordAccessPersonEmpty"), timeout: 10, "Only you")
         shot(app, "discord-connected-initial")
-        for (key, id) in [("Person", person), ("Role", role), ("Channel", channel)] {
-            addID(app, key, id)
+        for (key, id, label) in [("Person", person, nil), ("Role", role, "Moderators"), ("Channel", channel, "general")] {
+            addID(app, key, id, shownAs: label)
             shot(app, "discord-connected-\(key.lowercased())-added")
             removeID(app, key, id)
             shot(app, "discord-connected-\(key.lowercased())-removed")
