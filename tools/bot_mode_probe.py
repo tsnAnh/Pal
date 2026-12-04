@@ -395,7 +395,8 @@ def _house_style(mode: ReplyMode) -> str:
 _HANDBACK_PARAGRAPH = (
     "## Steps only a person can do\n"
     "Never try to get past a sign-in (password, SSO, passkey), a CAPTCHA or bot check, a code sent to "
-    "another device, or a site that blocks automation. Call `request_handback` with one short sentence "
+    "another device, or a site that blocks automation. Open the page in your own browser, do everything "
+    "before that step, then call `request_handback` with the page's url and one short sentence "
     "naming the step, end your turn with one line saying what you need, and touch nothing on the screen "
     "until the person messages you that they are done; then continue from where you stopped. If they "
     "cancel, stop that task.\n\n"

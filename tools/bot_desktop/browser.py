@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import os
 import shutil
+import subprocess
 from pathlib import Path
 from typing import Optional, Sequence
 
@@ -186,3 +187,21 @@ def dock_exec_line(exe: str, user_data_dir: str, *, sandbox_bypass: Optional[boo
         return '"' + quoted.replace("\\", "\\\\") + '"'
     argv = [*wrapper, *dock_argv(exe, user_data_dir, sandbox_bypass=sandbox_bypass)]
     return "Exec=" + " ".join(quote(arg) for arg in argv)
+
+
+def open_ask_page() -> None:
+    """Put the page the bot asked its owner to act on (``lease.Lease.ask_url``) on the running screen when its browser
+    is closed: the bot asked from somewhere else, or the screen was stopped before the owner came."""
+    from tools.bot_desktop import chrome_profile, lease
+    pending = lease.get()
+    if not pending.ask or not pending.ask_url or not runtime.host_published_env().get("DISPLAY"):
+        return
+    launch = dock_launch()
+    if launch is None or chrome_profile.chrome_running(Path(launch[1])):
+        return
+    exe, udd = launch
+    from tools.browser_session import build_browser_env
+    # detached-spawn: ok — the dock's own browser: the screen's stop ends it, like one the owner opened
+    subprocess.Popen([*dock_wrapper(udd, exe), *dock_argv(exe, udd), pending.ask_url], env=build_browser_env(),
+                     stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                     start_new_session=True)

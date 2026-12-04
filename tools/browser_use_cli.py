@@ -9,6 +9,7 @@ The harness speaks CDP to whatever ``tools.browser_session`` resolved for the ca
 import contextlib
 import contextvars
 import functools
+import hashlib
 import importlib
 import importlib.util
 import json
@@ -48,6 +49,7 @@ _PRIVATE_BROWSER_SENTINEL = "_HERMES_BU_PRIVATE_BROWSER"
 _BOT_DESKTOP_BROWSER_SENTINEL = "_HERMES_BU_BOT_DESKTOP_BROWSER"
 # The note when the consented real profile could not load (the route fell back). Popped before launch.
 _REAL_PROFILE_FALLBACK_SENTINEL = "_HERMES_BU_REAL_PROFILE_FALLBACK"
+_BROWSER_NOTE_SENTINEL = "_HERMES_BU_BROWSER_NOTE"
 # local=True whose real profile could not load: run on the local sidecar browser. Popped before launch.
 _LOCAL_FALLBACK_SENTINEL = "_HERMES_BU_LOCAL_FALLBACK"
 # Where new/hidden tabs may be brought to the front: a browser_use_shot.ACTIVATE_* mode. Popped before launch.
@@ -341,6 +343,11 @@ def _sidecar_daemon_name(name: str) -> str:
     return f"_local_{name or 'default'}"[:64]
 
 
+def _task_daemon_name(task_id: str) -> str:
+    """BU_NAME of an unnamed task's own daemon (and tab) in a browser it shares with the profile's other tasks."""
+    return f"_task_{hashlib.sha256(task_id.encode()).hexdigest()[:16]}"
+
+
 def _export_real_profile_note(env: dict, key: str) -> None:
     """The session layer decides real profile vs fresh browser once per key; carry its note (if it fell
     back) so the result reports the browser this call actually drives."""
@@ -358,6 +365,8 @@ def _mark_local_browser(env: dict, session: dict, key: str) -> None:
     env[_BOT_DESKTOP_BROWSER_SENTINEL] = "lightpanda" if features.get("lightpanda") else "local"
     if not session.get("shared_profile") and not features.get("real_profile"):
         env[_PRIVATE_BROWSER_SENTINEL] = "1"
+    if session.get("browser_note"):
+        env[_BROWSER_NOTE_SENTINEL] = session["browser_note"]
     _export_real_profile_note(env, key)
 
 
@@ -825,7 +834,12 @@ def browser_exec(code: str, session: str = "", timeout_s: int = _DEFAULT_TIMEOUT
     # SHARED browser (/browser connect CDP override): pin each named session to its own tab (see
     # _OWN_TAB_PREAMBLE). Private per-name browsers skip this — nothing to collide with.
     private_browser = env.pop(_PRIVATE_BROWSER_SENTINEL, None)  # always pop: never exported to the CLI
-    if session and not private_browser:
+    browser_note = env.pop(_BROWSER_NOTE_SENTINEL, None)
+    # A bot's chat, its routines and its subagents share one Chromium on its screen: each task gets its own tab.
+    own_tab = session or (bot_desktop_browser and not local_sidecar and not private_browser and task_id)
+    if own_tab and not session:
+        env["BU_NAME"] = _task_daemon_name(str(task_id))
+    if own_tab and not private_browser:
         code = _OWN_TAB_PREAMBLE + code
     from tools.browser_use_login_wall import PROBE_CODE, intercept
     code = code + "\n" + PROBE_CODE
@@ -896,6 +910,8 @@ def browser_exec(code: str, session: str = "", timeout_s: int = _DEFAULT_TIMEOUT
     if session:
         result["session"] = session
     result.update(_take_real_profile_note(route_key))
+    if browser_note:
+        result["note"] = browser_note
     stderr = redact_sensitive_text((proc.stderr or "").strip(), force=True)
     if len(stderr) > _STDERR_CAP_CHARS:
         stderr = stderr[:_STDERR_CAP_CHARS] + "\n… (stderr truncated)"
@@ -969,7 +985,8 @@ _HELPERS_DIGEST = (
     "cdp('Accessibility.getFullAXTree')['nodes'] lists every element's role/name/backendDOMNodeId (filter "
     "in Python before printing; it is thousands of nodes), then cdp('DOM.getBoxModel', backendNodeId=n) "
     "gives click coordinates. ensure_real_tab() recovers from a stale/internal tab. Login walls: never guess "
-    "credentials; see the vault note below if present, otherwise stop and ask the user."
+    "credentials; see the vault note below if present, otherwise call request_handback with the page's url when "
+    "you have it, else stop and ask the user."
 )
 
 

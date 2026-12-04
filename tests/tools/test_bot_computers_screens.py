@@ -208,3 +208,38 @@ def test_display_rpcs_reach_only_the_addressed_bot(root, monkeypatch):
     assert status["alpha"]["profile_key"] != status["beta"]["profile_key"]
     assert status["alpha"]["shared_files_path"] == status["beta"]["shared_files_path"]
     assert {s["screen"] for s in status.values()} == {"stopped"}
+
+
+@pytest.mark.platforms("posix")
+def test_a_bot_that_needs_a_screen_takes_the_place_of_the_longest_unused_one(root, spawn, monkeypatch):
+    from tools.bot_desktop import lease
+    now = time.time()
+
+    def unused_for(name: str, seconds: float) -> None:
+        stamp = root / "profiles" / name / "bot-desktop" / "activity"
+        stamp.touch()
+        os.utime(stamp, (now - seconds, now - seconds))
+
+    for name in ("alpha", "beta"):
+        spawn("xvnc", _socket(root / "profiles" / name))
+    stopped: list[str] = []
+
+    def stop(still_due):
+        if still_due():
+            stopped.append(runtime.state_dir().parent.name)
+            return True
+        return False
+
+    monkeypatch.setattr(runtime, "stop", stop)
+    with bot(root, "gamma"):
+        unused_for("alpha", 10)
+        unused_for("beta", 10)
+        assert runtime.stop_least_used_screen() is False and stopped == []
+        unused_for("alpha", 900)
+        unused_for("beta", 600)
+        with bot(root, "alpha"):
+            lease.request_handback("Sign in to Example")
+        assert runtime.stop_least_used_screen() is True and stopped == ["beta"], "alpha waits for its owner"
+        with bot(root, "alpha"):
+            lease.resolve_ask()
+        assert runtime.stop_least_used_screen() is True and stopped == ["beta", "alpha"]

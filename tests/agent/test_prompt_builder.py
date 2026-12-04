@@ -788,7 +788,6 @@ class TestEnvironmentHints:
         monkeypatch.setattr("tools.bot_desktop.lease.get", lambda: SimpleNamespace(holder="agent"))
         hints = _pb.build_environment_hints()
         assert "Bot Screen" in hints and "display :20" in hints and "you hold it" in hints
-        assert "before saying you cannot" in hints
 
     def test_human_held_bot_screen_says_so(self, monkeypatch):
         import agent.prompt_builder as _pb
@@ -808,9 +807,13 @@ class TestEnvironmentHints:
         monkeypatch.setattr("tools.bot_desktop.runtime.published_env", dict)
         monkeypatch.setattr("tools.bot_desktop.runtime.auto_starts", lambda _env: True)
         _pb._BACKEND_PROBE_CACHE.clear()
+        monkeypatch.setattr("tools.bot_mode_drafts.profile_is_bot_managed", lambda home=None: True)
         hints = _pb.build_environment_hints()
         assert "Bot Screen" in hints and "own computer" in hints
-        assert "before saying you cannot" in hints
+        assert "browser_exec" in hints and "request_handback" in hints
+        monkeypatch.setattr("tools.bot_mode_drafts.profile_is_bot_managed", lambda home=None: False)
+        plain = _pb.build_environment_hints()
+        assert "Bot Screen" in plain and "request_handback" not in plain
 
     def test_stopped_bot_screen_that_cannot_auto_start_leaves_no_hint(self, monkeypatch):
         """No screen running and none able to start → nothing added; the block must drop out entirely."""

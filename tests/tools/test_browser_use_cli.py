@@ -553,6 +553,21 @@ class TestOwnTabPreamble:
         assert result["success"] is True
         assert "_hermes_ensure_own_tab" not in result["output"]
 
+    def test_two_chats_of_one_bot_do_not_share_a_tab(self, tmp_path, monkeypatch):
+        """The bot's chat and its routines drive one Chromium on its screen, each with its own daemon and tab."""
+        monkeypatch.setattr("tools.browser_session_cdp.get_cdp_override", lambda: "")
+        monkeypatch.setattr(bs_cloud, "get_cloud_provider", lambda: None)
+        monkeypatch.setattr(bs, "get_session_info", lambda key: {
+            "cdp_url": "ws://127.0.0.1:9222/devtools/browser/x", "features": {"local": True}, "shared_profile": True})
+        cli = _fake_cli(tmp_path, 'cat\necho "daemon:${BU_NAME:-default}"\n')
+        monkeypatch.setattr(bu_cli, "_find_cli", lambda: [cli])
+        names = []
+        for task in ("chat", "routine", "chat"):
+            output = json.loads(bu_cli.browser_exec("print('payload')", task_id=task))["output"]
+            assert "_hermes_ensure_own_tab" in output
+            names.append(output.rpartition("daemon:")[2].split()[0])
+        assert names[0] == names[2] != names[1]
+
     def test_named_provider_browser_skips_preamble(self, tmp_path, monkeypatch):
         """Per-name provider browsers are private — preamble would leak a tab."""
         result = self._run(tmp_path, monkeypatch, session="r7k2", provider=True)
