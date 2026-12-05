@@ -57,6 +57,7 @@ public final class DiscordSetupModel {
     public enum Stage: Equatable {
         case loading
         case flow
+        case connected(DiscordInstalled)
         case status(SetupStatus)
         case notConnected(SetupStatus)
     }
@@ -124,7 +125,7 @@ public final class DiscordSetupModel {
             let guilds = exists ? try await Deadline.run(limits.call) { try await gateway.servers() } : []
             let known = guilds
             if exists, let done = try await Deadline.run(limits.step, { try await gateway.existingInstall(in: known) }) {
-                finish(done)
+                finish(done, showsSettings: true)
                 return
             }
             inputs.guilds = guilds
@@ -148,17 +149,21 @@ public final class DiscordSetupModel {
         let gateway = gateway
         let guild = DiscordGuild(id: installed.guildID, name: installed.guildName)
         do {
-            finish(try await Deadline.run(timing.limits.step) { try await gateway.reconnect(in: guild) })
+            finish(try await Deadline.run(timing.limits.step) { try await gateway.reconnect(in: guild) }, showsSettings: true)
         } catch {
             stage = .notConnected(DiscordSetupPlan.reconnectFailed(Self.status(for: error)))
         }
     }
 
-    private func finish(_ done: DiscordInstalled) {
+    private func finish(_ done: DiscordInstalled, showsSettings: Bool = false) {
         installed = done
         inputs.installed = done
         if let problem = DiscordSetupPlan.notConnected(done) {
             stage = .notConnected(problem)
+            return
+        }
+        if showsSettings {
+            stage = .connected(done)
             return
         }
         guard let engine = DiscordSetupPlan(displayName: displayName, inputs).engine(finished: true) else { return }

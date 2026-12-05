@@ -25,7 +25,8 @@ struct DiscordEntryView: View {
             gateway: ScriptedDiscordSetup(
                 appReady: arguments.contains(ScriptedDiscordSetup.appReadyArgument),
                 needsOwner: arguments.contains(ScriptedDiscordSetup.needsOwnerArgument),
-                offline: arguments.contains(ScriptedDiscordSetup.offlineArgument), channel: botName
+                offline: arguments.contains(ScriptedDiscordSetup.offlineArgument),
+                connected: arguments.contains(ScriptedDiscordSetup.connectedArgument), channel: botName
             ),
             timing: ScriptedDiscordSetup.timing
         )
@@ -35,7 +36,7 @@ struct DiscordEntryView: View {
         ModelHost {
             makeModel()
         } content: {
-            DiscordSetupScreen(model: $0, close: { dismiss() })
+            DiscordSetupScreen(model: $0, source: source, close: { dismiss() })
         }
         .environment(\.sheetChromeHostedInNavigation, true)
     }
@@ -43,10 +44,12 @@ struct DiscordEntryView: View {
 
 struct DiscordSetupScreen: View {
     @State private var model: DiscordSetupModel
+    let source: ChatInstallSource
     let close: () -> Void
 
-    init(model: DiscordSetupModel, close: @escaping () -> Void) {
+    init(model: DiscordSetupModel, source: ChatInstallSource, close: @escaping () -> Void) {
         _model = State(initialValue: model)
+        self.source = source
         self.close = close
     }
 
@@ -68,6 +71,12 @@ struct DiscordSetupScreen: View {
             DelayedReveal { ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity).accessibilityIdentifier("discordSetupLoading") }
         case .flow:
             StepFlowView(model: model.flow, title: title, close: close) { step in accessory(step) }
+        case .connected(let installed):
+            ModelHost {
+                DiscordAccessModel(client: source.members, installs: source.client)
+            } content: {
+                DiscordConnectedView(access: $0, setup: model, installed: installed, close: close)
+            }
         case .status(let status):
             statusPage(status, identifierPrefix: "discordSetupStatus") { Task { await model.load() } }
         case .notConnected(let status):

@@ -1032,6 +1032,11 @@ export interface PendingAccessEntry {
   first_seen_at: number
   channel_id: string
 }
+/** Display names for the ids on Discord's allowed roles and channels, across every server the bot is in. An id Discord does not answer for (the bot cannot see it, or it was deleted) is left out; callers show the id instead. */
+export interface ChatAudienceNamesResult {
+  roles: Record<string, string>
+  channels: Record<string, string>
+}
 /** Discord reads ``policy`` as ``owner_only`` (the owner alone: users, roles and channels cleared) or ``listed`` (``members`` replaces the allowed users, the owner always stays); ``workspace`` is refused. ``role_ids``, ``channel_ids`` (numeric ids, replacing the lists) and ``require_mention`` are Discord only; left out they stay. ``include_restricted`` and ``member_turns_per_hour`` are Slack only. */
 export interface ChatAudienceSetParams {
   profile?: string | null
@@ -8914,6 +8919,8 @@ export interface RpcMethods {
   'chat.audience.dismiss': { params: ChatAudienceDismissParams; result: ChatAudienceResult }
   /** Who may talk to the bot besides its owner, with the revision to send back on a change. Owner connections only. */
   'chat.audience.get': { params: ChatInstallParams; result: ChatAudienceResult }
+  /** Discord: the display names of roles and channels, as role id to name and channel id to name, for every server the bot is in. Ids Discord does not answer for are left out. provider_failed when Discord cannot be reached, not_implemented for Slack. Owner connections only. */
+  'chat.audience.names': { params: ChatInstallParams; result: ChatAudienceNamesResult }
   /** Change who may talk to the bot. Takes effect on the next message. stale_revision when another device changed it first. Discord also answers invalid_input (an id that is not numeric, or policy workspace) and apply_failed (the running adapter could not take the change; the previous settings stay and the revision does not move). Owner connections only. */
   'chat.audience.set': { params: ChatAudienceSetParams; result: ChatAudienceResult }
   /** Channels this bot is bound to and whether it is live in each. */
@@ -9666,6 +9673,7 @@ export const RPC_METHODS = [
   'chat.audience.approve',
   'chat.audience.dismiss',
   'chat.audience.get',
+  'chat.audience.names',
   'chat.audience.set',
   'chat.binding.list',
   'chat.desk.decide',
@@ -10072,6 +10080,8 @@ export interface CanonicalRpcMethods {
   'chat.audience.dismiss': { params: ChatAudienceDismissParams; result: ChatAudienceResult }
   /** Who may talk to the bot besides its owner, with the revision to send back on a change. Owner connections only. */
   'chat.audience.get': { params: ChatInstallParams; result: ChatAudienceResult }
+  /** Discord: the display names of roles and channels, as role id to name and channel id to name, for every server the bot is in. Ids Discord does not answer for are left out. provider_failed when Discord cannot be reached, not_implemented for Slack. Owner connections only. */
+  'chat.audience.names': { params: ChatInstallParams; result: ChatAudienceNamesResult }
   /** Change who may talk to the bot. Takes effect on the next message. stale_revision when another device changed it first. Discord also answers invalid_input (an id that is not numeric, or policy workspace) and apply_failed (the running adapter could not take the change; the previous settings stay and the revision does not move). Owner connections only. */
   'chat.audience.set': { params: ChatAudienceSetParams; result: ChatAudienceResult }
   /** Channels this bot is bound to and whether it is live in each. */
@@ -10396,6 +10406,7 @@ export const CANONICAL_RPC_METHODS = [
   'chat.audience.approve',
   'chat.audience.dismiss',
   'chat.audience.get',
+  'chat.audience.names',
   'chat.audience.set',
   'chat.binding.list',
   'chat.desk.decide',

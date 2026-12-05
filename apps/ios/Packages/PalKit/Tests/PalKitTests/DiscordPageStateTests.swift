@@ -17,16 +17,22 @@ struct DiscordPageStateTests {
         return status
     }
 
-    private func connectedTitle(_ wizard: DiscordSetupModel) -> String? {
-        guard wizard.stage == .flow, wizard.flow.engine.isFinished,
-              case .success(let title, _) = wizard.flow.engine.current.kind
-        else { return nil }
-        return title
+    private func connected(_ wizard: DiscordSetupModel) -> DiscordInstalled? {
+        guard case .connected(let installed) = wizard.stage else { return nil }
+        return installed
     }
 
-    @Test func aReadyRecordWithALiveAdapterSaysConnected() async {
+    @Test func aReadyRecordWithALiveAdapterOpensTheConnectedSettingsPage() async {
         let (wizard, _) = await page(ChatAdapterStatusWire(state: .online))
-        #expect(connectedTitle(wizard) == "Discord is connected")
+        #expect(connected(wizard)?.guildID == "222")
+    }
+
+    @Test func aBotJustSetUpEndsOnTheSuccessStepNotTheSettingsPage() async {
+        let wizard = discordWizard(FakeDiscord(app: true, lists: [[studio]]))
+        await wizard.load()
+        await wizard.flow.performPrimary()
+        #expect(connected(wizard) == nil)
+        #expect(wizard.stage == .flow && wizard.flow.engine.isFinished)
     }
 
     @Test(arguments: [
@@ -72,7 +78,7 @@ struct DiscordPageStateTests {
         let (wizard, fake) = await page(ChatAdapterStatusWire(state: .notStarted))
         await wizard.reconnect()
         #expect(await fake.reconnects == ["222"])
-        #expect(connectedTitle(wizard) == "Discord is connected")
+        #expect(connected(wizard) != nil)
     }
 
     @Test func aReconnectThatStillFailsKeepsThePageWithTheNewReason() async throws {

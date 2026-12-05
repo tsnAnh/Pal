@@ -196,6 +196,7 @@ def test_abstract_provider_raises_typed_not_implemented():
         "open_owner_dm": lambda: bare.open_owner_dm(install, "U1"),
         "list_people": lambda: bare.list_people(install, "", ""),
         "people_names": lambda: bare.people_names(install, []),
+        "access_names": lambda: bare.access_names(install),
         "leave_space": lambda: bare.leave_space(install, "s"),
         "reconnect_adapter": lambda: bare.reconnect_adapter(install),
     }

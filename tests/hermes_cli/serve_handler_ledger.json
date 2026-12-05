@@ -5,7 +5,7 @@
    "undecided": 353
   },
   "rpc": {
-   "authority": 236,
+   "authority": 237,
    "keep-host-wide": 1,
    "undecided": 219
   },
@@ -442,6 +442,7 @@
   {"current_path": "authority; standalone: legacy server.dispatch", "decision": "authority", "handler": "chat.audience.approve", "kind": "rpc", "ref": ""},
   {"current_path": "authority; standalone: legacy server.dispatch", "decision": "authority", "handler": "chat.audience.dismiss", "kind": "rpc", "ref": ""},
   {"current_path": "authority; standalone: legacy server.dispatch", "decision": "authority", "handler": "chat.audience.get", "kind": "rpc", "ref": ""},
+  {"current_path": "authority; standalone: legacy server.dispatch", "decision": "authority", "handler": "chat.audience.names", "kind": "rpc", "ref": ""},
   {"current_path": "authority; standalone: legacy server.dispatch", "decision": "authority", "handler": "chat.audience.set", "kind": "rpc", "ref": ""},
   {"current_path": "authority; standalone: legacy server.dispatch", "decision": "authority", "handler": "chat.binding.list", "kind": "rpc", "ref": ""},
   {"current_path": "authority; standalone: legacy server.dispatch", "decision": "authority", "handler": "chat.desk.decide", "kind": "rpc", "ref": ""},

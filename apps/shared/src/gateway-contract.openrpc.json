@@ -781,6 +781,24 @@
       }
     },
     {
+      "name": "chat.audience.names",
+      "summary": "Discord: the display names of roles and channels, as role id to name and channel id to name, for every server the bot is in. Ids Discord does not answer for are left out. provider_failed when Discord cannot be reached, not_implemented for Slack. Owner connections only.",
+      "params": [
+        {
+          "name": "params",
+          "schema": {
+            "$ref": "#/components/schemas/ChatInstallParams"
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "$ref": "#/components/schemas/ChatAudienceNamesResult"
+        }
+      }
+    },
+    {
       "name": "chat.audience.set",
       "summary": "Change who may talk to the bot. Takes effect on the next message. stale_revision when another device changed it first. Discord also answers invalid_input (an id that is not numeric, or policy workspace) and apply_failed (the running adapter could not take the change; the previous settings stay and the revision does not move). Owner connections only.",
       "params": [
@@ -17998,6 +18016,32 @@
           "user_id"
         ],
         "title": "ChatAudienceDismissParams",
+        "type": "object"
+      },
+      "ChatAudienceNamesResult": {
+        "additionalProperties": false,
+        "description": "Display names for the ids on Discord's allowed roles and channels, across every server the bot is in. An id\nDiscord does not answer for (the bot cannot see it, or it was deleted) is left out; callers show the id instead.",
+        "properties": {
+          "roles": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "title": "Roles",
+            "type": "object"
+          },
+          "channels": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "title": "Channels",
+            "type": "object"
+          }
+        },
+        "required": [
+          "roles",
+          "channels"
+        ],
+        "title": "ChatAudienceNamesResult",
         "type": "object"
       },
       "ChatAudienceResult": {
@@ -70312,6 +70356,24 @@
         "name": "result",
         "schema": {
           "$ref": "#/components/schemas/ChatAudienceResult"
+        }
+      }
+    },
+    {
+      "name": "chat.audience.names",
+      "summary": "Discord: the display names of roles and channels, as role id to name and channel id to name, for every server the bot is in. Ids Discord does not answer for are left out. provider_failed when Discord cannot be reached, not_implemented for Slack. Owner connections only.",
+      "params": [
+        {
+          "name": "params",
+          "schema": {
+            "$ref": "#/components/schemas/ChatInstallParams"
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "$ref": "#/components/schemas/ChatAudienceNamesResult"
         }
       }
     },

@@ -7,6 +7,7 @@ actor ScriptedDiscordSetup: DiscordSetupGateway {
     static let appReadyArgument = "-hermes-test-discord-app-ready"
     static let needsOwnerArgument = "-hermes-test-discord-needs-owner"
     static let offlineArgument = "-hermes-test-discord-offline"
+    static let connectedArgument = "-hermes-test-discord-connected"
     static let timing = DiscordSetupModel.Timing(interval: .milliseconds(300), attempts: 30)
 
     private static let studio = DiscordGuild(id: "222", name: "Studio")
@@ -20,13 +21,15 @@ actor ScriptedDiscordSetup: DiscordSetupGateway {
     private let listed: [DiscordGuild]
     private let needsOwner: Bool
     private let offline: Bool
+    private let connected: Bool
 
-    init(appReady: Bool, needsOwner: Bool, offline: Bool, channel: String) {
-        app = appReady || offline
+    init(appReady: Bool, needsOwner: Bool, offline: Bool, connected: Bool, channel: String) {
+        app = appReady || offline || connected
+        self.connected = connected
         self.offline = offline
         self.needsOwner = needsOwner
         self.channel = channel
-        listed = appReady || offline ? [Self.studio] : [Self.studio, Self.garage]
+        listed = appReady || offline || connected ? [Self.studio] : [Self.studio, Self.garage]
     }
 
     func appExists() -> Bool { app }
@@ -44,8 +47,10 @@ actor ScriptedDiscordSetup: DiscordSetupGateway {
         DiscordSetupPlan.inviteURL(clientID: "101010") ?? URL(string: "https://discord.com")!
     }
 
-    func existingInstall(in guilds: [DiscordGuild]) -> DiscordInstalled? {
-        offline ? installed(Self.studio, adapter: ChatAdapterStatusWire(state: .notStarted)) : nil
+    func existingInstall(in guilds: [DiscordGuild]) async -> DiscordInstalled? {
+        if offline { return installed(Self.studio, adapter: ChatAdapterStatusWire(state: .notStarted)) }
+        let disconnected = await ScriptedDiscordAudience.shared.revoked
+        return connected && !disconnected ? installed(Self.studio) : nil
     }
 
     func reconnect(in guild: DiscordGuild) async throws -> DiscordInstalled {

@@ -187,6 +187,9 @@ class ChatProvider(abc.ABC):
     def people_names(self, installation: Installation, member_ids: list[str]) -> dict[str, str]:
         raise self._missing("people_names")
 
+    def access_names(self, installation: Installation) -> tuple[dict[str, str], dict[str, str]]:
+        raise self._missing("access_names")
+
     def leave_space(self, installation: Installation, space_id: str) -> SpaceLeaveOutcome:
         raise self._missing("leave_space")
 

@@ -23,9 +23,9 @@ final class DiscordOwnerE2ETests: BotProfileTestCase {
         XCTAssertFalse(element(app, "stepFlowCalmTitle").exists, "the page does not claim a connection")
         shot(app, "discord-page-offline")
         element(app, "discordOfflineAction").hit()
-        let ready = element(app, "stepFlowCalmTitle")
+        let ready = element(app, "discordConnectedTitle")
         waitFor(ready, timeout: 60, "the connected page")
-        waitUntil(30, "it says Discord is connected") { text(of: ready) == "Discord is connected" }
+        waitUntil(30, "it says the bot is in Discord") { text(of: ready).hasSuffix(" is in Discord") }
         shot(app, "discord-page-connected")
     }
 

@@ -13,7 +13,23 @@ extension GatewayChatInstallClient: ChatMemberClient {
         ]
         if let members = change.members { extra["members"] = .array(members.map(JSONValue.string)) }
         if let include = change.includeRestricted { extra["include_restricted"] = .bool(include) }
+        if let roles = change.roleIds { extra["role_ids"] = .array(roles.map(JSONValue.string)) }
+        if let channels = change.channelIds { extra["channel_ids"] = .array(channels.map(JSONValue.string)) }
+        if let mention = change.requireMention { extra["require_mention"] = .bool(mention) }
         return try decode(ChatAudienceWire.self, await perform("chat.audience.set", scope, extra), "chat.audience.set")
+    }
+
+    func audienceNames(_ scope: ChatInstallScope) async throws -> ChatAudienceNamesWire {
+        try decode(ChatAudienceNamesWire.self, await perform("chat.audience.names", scope), "chat.audience.names")
+    }
+
+    func approve(_ scope: ChatInstallScope, userId: String, expectedRevision: Int) async throws -> ChatAudienceWire {
+        let extra: [String: JSONValue] = ["user_id": .string(userId), "expected_revision": .int(expectedRevision)]
+        return try decode(ChatAudienceWire.self, await perform("chat.audience.approve", scope, extra), "chat.audience.approve")
+    }
+
+    func dismiss(_ scope: ChatInstallScope, userId: String) async throws -> ChatAudienceWire {
+        try decode(ChatAudienceWire.self, await perform("chat.audience.dismiss", scope, ["user_id": .string(userId)]), "chat.audience.dismiss")
     }
 
     func people(_ scope: ChatInstallScope, query: String, cursor: String?) async throws -> ChatPeoplePageWire {
