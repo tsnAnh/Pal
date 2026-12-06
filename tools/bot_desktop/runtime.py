@@ -927,7 +927,8 @@ def _spawn_and_wait(sd: Path, wait_seconds: float) -> DesktopStatus:
         if (browser := dock_launch()) is not None:
             # The bare executable (the launcher checks it exists) and the ready-made, spec-quoted Exec= line.
             child_env["HERMES_BD_BROWSER_EXEC"] = browser[0]
-            child_env["HERMES_BD_BROWSER_EXEC_LINE"] = dock_exec_line(*browser, wrapper=dock_wrapper(browser[1], browser[0]))
+            child_env["HERMES_BD_BROWSER_EXEC_LINE"] = dock_exec_line(
+                *browser, wrapper=dock_wrapper(browser[1], browser[0]), interactive=True)
             child_env["HERMES_BD_BROWSER_ICON"] = dock_icon(browser[0])
         # A new file per start: the log is a diagnostic for THIS launch, and nothing rotates it otherwise. Not
         # truncated in place: the old screen's idle check (in a session of its own) may still hold the old file

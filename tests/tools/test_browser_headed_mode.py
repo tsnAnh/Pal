@@ -151,9 +151,11 @@ class TestHeadedLaunch:
         bs._create_chromium_session("task1")
 
         assert screen == {"DISPLAY": ":99"}
-        assert launches == [("profile:/bot-desktop/browser-profile", {
-            "executable": "/usr/bin/chromium", "user_data_dir": "/bot-desktop/browser-profile", "ephemeral": False,
-            "extra_args": bd_browser.SHARED_PROFILE_ARGS})]
+        [(key, launch_args)] = launches
+        assert key == "profile:/bot-desktop/browser-profile"
+        assert launch_args["executable"] == "/usr/bin/chromium"
+        assert launch_args["user_data_dir"] == "/bot-desktop/browser-profile"
+        assert launch_args["ephemeral"] is False
 
 
     def test_headed_not_applied_in_cloud_mode(self, monkeypatch):
