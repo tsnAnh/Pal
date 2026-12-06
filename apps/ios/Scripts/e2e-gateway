@@ -159,6 +159,16 @@ YAML
   fi
 done
 
+seed_skill() {
+  mkdir -p "$HOME_DIR/profiles/bot-alpha/skills/$1"
+  printf -- '---\nname: %s\ndescription: %s\n---\n\n# %s\n' "$1" "$2" "$1" >"$HOME_DIR/profiles/bot-alpha/skills/$1/SKILL.md"
+}
+seed_skill code-review "Review a pull request for bugs, risky changes and missing tests, then summarise the findings by severity so the author knows what to fix first."
+seed_skill daily-brief "Summarise today's calendar, mail and tasks."
+seed_skill expense-report "Collect receipts from mail and photos and build a monthly expense report."
+seed_skill trip-planner "Plan a trip with flights, stays and a day by day itinerary."
+seed_skill weekly-review "Write a weekly review of what shipped and what slipped."
+
 GATEWAY_ENV=(HERMES_HOME="$HOME_DIR")
 if [ "$SEED" = "parity" ]; then
   GATEWAY_ENV+=(PYTHONPATH="$IOS_DIR/Tools/seed-parity/gateway-doubles" IOS_E2E_PROVIDER_USAGE_URL="${STUB_URL%/v1}")
