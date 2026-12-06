@@ -2,6 +2,7 @@ import Foundation
 import PalAuth
 import PalChat
 import PalClient
+import PalConnect
 import PalDiagnostics
 import PalProtocol
 import PalREST
@@ -43,6 +44,12 @@ final class ConnectionModel {
     let localDeviceID: String?
     let cache: CacheStore
     @ObservationIgnored private(set) lazy var surfaces = SurfaceCache(store: cache) { [unowned self] in accountKey }
+    @ObservationIgnored private(set) lazy var connectCatalogWarmup = ConnectCatalogWarmup(
+        store: ConnectCatalogStore(
+            surfaces: surfaces, service: ConnectAppsService(rpc: ConnectionRPC(model: self), profile: nil), profile: nil,
+            account: { [unowned self] in accountKey }
+        )
+    )
     #if os(macOS)
     @ObservationIgnored private(set) lazy var localEngine = LocalEngineModel(connection: self, diagnostics: diagnostics)
     #endif
@@ -219,6 +226,7 @@ final class ConnectionModel {
         do {
             adopt(userName: await auth.userID)
             isLocalEngine = await auth.isLocalEngine
+            warmConnectCatalog(refresh: false)
             #if os(macOS)
             if isLocalEngine { await localEngine.startIfStopped() }
             #endif
@@ -230,6 +238,7 @@ final class ConnectionModel {
             phase = .connected(instanceID: description.instanceID)
             cache.removeAll(except: accountKey)
             LaunchClock.mark("connected", on: diagnostics)
+            warmConnectCatalog(refresh: true)
         } catch {
             if await auth.isSignedIn {
                 phase = .failed(Self.message(for: error))

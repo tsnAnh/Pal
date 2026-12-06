@@ -266,6 +266,22 @@ def test_the_mcp_catalog_row_of_a_connector_reads_the_reason_from_its_accounts(d
     assert row["needs_auth_reason"] == "Sign in again: Linear (default) stopped accepting the saved sign-in"
 
 
+def test_the_mcp_catalog_reads_the_server_config_once_however_long_the_catalog_is(double, monkeypatch):
+    from hermes_cli import mcp_config
+
+    write_servers(get_hermes_home(), double, SLUG, ["default", "work"])
+    reads = []
+    original = mcp_config._get_mcp_servers
+    monkeypatch.setattr(mcp_config, "_get_mcp_servers", lambda *a, **k: reads.append(1) or original(*a, **k))
+
+    rows = ok(rpc("mcp.catalog"))["servers"]
+
+    assert len(rows) > 20
+    assert len(reads) <= 2
+    linear = next(r for r in rows if r["name"] == SLUG)
+    assert linear["installed"] is True and linear["enabled"] is True
+
+
 def test_no_internal_connection_name_reaches_the_status_or_list_rows(double):
     write_servers(get_hermes_home(), double, SLUG, ["default", "work"])
     HermesTokenStorage(f"{SLUG}@work").mark_reauth_required()
