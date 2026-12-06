@@ -46,6 +46,7 @@ private struct MacDocumentViewer: View {
         .focused($viewerFocused)
         .focusEffectDisabled()
         .onAppear { viewerFocused = true }
+        .slashMenuOverlay()
         .onKeyPress(.escape) {
             perform(.close)
             return .handled

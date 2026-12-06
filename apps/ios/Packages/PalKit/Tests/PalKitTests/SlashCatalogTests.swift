@@ -14,9 +14,9 @@ struct SlashCatalogTests {
             ["/work", "Fix the leak"], ["/summarize", "Summarize a page"], ["/bundled-idle", "Never run"],
         ],
         "skills": [
-            "/work": ["usage": 5, "origin": "user"],
-            "/summarize": ["usage": 1, "origin": "bundled"],
-            "/bundled-idle": ["usage": 0, "origin": "bundled"],
+            "/work": ["origin": "user"],
+            "/summarize": ["origin": "bundled"],
+            "/bundled-idle": ["origin": "bundled"],
         ],
     ]
 
@@ -35,19 +35,17 @@ struct SlashCatalogTests {
 
     @Test("only flat-list skills survive: categorised and TUI registry commands never reappear")
     func parsing() {
-        #expect(items.map(\.command) == ["/work", "/summarize", "/bundled-idle"])
+        #expect(items.map(\.command) == ["/bundled-idle", "/summarize", "/work"])
     }
 
-    @Test("skills keep usage and bundled-origin metadata")
+    @Test("skills keep their bundled-origin tag")
     func metadata() {
-        #expect(items.map(\.usage) == [5, 1, 0])
-        #expect(items.map(\.isUnusedBundled) == [false, false, true])
-        #expect(items.map(\.source) == [nil, .builtIn, .builtIn])
+        #expect(items.map(\.source) == [.builtIn, .builtIn, nil])
     }
 
-    @Test("a bare slash lists skills by usage and hides never-run bundled skills")
+    @Test("a bare slash lists every skill by name, a never-run bundled skill included")
     func browse() {
-        #expect(SlashCatalog.filter(items, query: "").map(\.command) == ["/work", "/summarize"])
+        #expect(SlashCatalog.filter(items, query: "").map(\.command) == ["/bundled-idle", "/summarize", "/work"])
     }
 
     @Test("typing filters skills by name then description and never returns a registry command")

@@ -45,6 +45,7 @@ private struct MacImageViewer: View {
         .focused($viewerFocused)
         .focusEffectDisabled()
         .onAppear { viewerFocused = true }
+        .slashMenuOverlay()
         .onKeyPress(.leftArrow) {
             step(-1)
             return .handled

@@ -16,7 +16,7 @@ struct SlashMenuFloatTests {
     }
 
     private nonisolated static let skills = (1...12).map {
-        SlashItem(command: "/skill-\($0)", description: "Does thing number \($0) for you", usage: 20 - $0)
+        SlashItem(command: "/skill-\($0)", description: "Does thing number \($0) for you")
     }
 
     private func placement(_ host: MacChatBenchHost) throws -> ListPlacement {

@@ -2,8 +2,8 @@
 import PalProtocol
 import Testing
 
-private func skill(_ command: String, _ description: String = "", usage: Int = 0, bundled: Bool = false) -> SlashItem {
-    SlashItem(command: command, description: description, usage: usage, isBundled: bundled)
+private func skill(_ command: String, _ description: String = "", bundled: Bool = false) -> SlashItem {
+    SlashItem(command: command, description: description, isBundled: bundled)
 }
 
 @Suite("Slash menu skills")
@@ -20,10 +20,10 @@ struct SlashMenuSkillTests {
             ["/github:issue-triage", "Sort new issues"], ["/google_meet:join", "Join a call"],
         ],
         "skills": [
-            "/plan": ["usage": 41, "origin": "bundled"],
-            "/github:pr-review": ["usage": 27, "origin": "hub"],
-            "/github:issue-triage": ["usage": 12, "origin": "hub"],
-            "/google_meet:join": ["usage": 9, "origin": "hub"],
+            "/plan": ["origin": "bundled"],
+            "/github:pr-review": ["origin": "hub"],
+            "/github:issue-triage": ["origin": "hub"],
+            "/google_meet:join": ["origin": "hub"],
         ],
     ]
 
@@ -62,7 +62,7 @@ struct SlashMenuSkillTests {
 
     @Test("the skill: prefix, whole or partial, is not part of a name")
     func prefixIsNotAName() {
-        #expect(SlashCatalog.filter(items, query: "skill:").map(\.command) == ["/plan", "/github:pr-review", "/github:issue-triage", "/google_meet:join"])
+        #expect(SlashCatalog.filter(items, query: "skill:").map(\.command) == ["/github:issue-triage", "/github:pr-review", "/google_meet:join", "/plan"])
         #expect(SlashCatalog.filter(items, query: "ski").map(\.command) == SlashCatalog.filter(items, query: "").map(\.command))
         #expect(SlashCatalog.filter(items, query: "skill:plan").map(\.command) == ["/plan"])
         #expect(SlashCatalog.filter(items, query: "SKILL:PLAN").map(\.command) == ["/plan"])
@@ -70,7 +70,7 @@ struct SlashMenuSkillTests {
 
     @Test("a plugin prefix narrows the list to that plugin")
     func pluginNarrowing() {
-        #expect(SlashCatalog.filter(items, query: "skill:github:").map(\.command) == ["/github:pr-review", "/github:issue-triage"])
+        #expect(SlashCatalog.filter(items, query: "skill:github:").map(\.command) == ["/github:issue-triage", "/github:pr-review"])
         #expect(SlashCatalog.filter(items, query: "skill:github:iss").map(\.command) == ["/github:issue-triage"])
         #expect(SlashCatalog.filter(items, query: "skill:zzz").isEmpty)
     }

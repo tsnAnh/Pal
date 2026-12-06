@@ -107,7 +107,7 @@ struct ChatComposer: View {
             if let replyTarget { ReplyBar(target: replyTarget, botName: botName, accent: accent, cancel: cancelReply) }
             if !attachments.isEmpty { AttachmentTray(attachments: attachments, remove: removeAttachment) }
             composerRow
-                .overlay(alignment: .top) { slashMenu }
+                .anchorPreference(key: SlashMenuKey.self, value: .bounds) { slashPresentation(over: $0) }
         }
         .padding(.horizontal, ChatMetrics.edgeMargin)
         .padding(.top, 8)
@@ -142,11 +142,9 @@ struct ChatComposer: View {
         }
     }
 
-    @ViewBuilder
-    private var slashMenu: some View {
-        if let query = slashQuery {
-            SlashMenu(items: slashMatches, query: query, selection: selectedSlash?.id, pick: pickSlash)
-                .alignmentGuide(.top) { $0[.bottom] + 8 }
+    private func slashPresentation(over composer: Anchor<CGRect>) -> SlashMenuPresentation? {
+        slashQuery.map {
+            SlashMenuPresentation(items: slashMatches, query: $0, selection: selectedSlash?.id, pick: pickSlash, composer: composer)
         }
     }
 

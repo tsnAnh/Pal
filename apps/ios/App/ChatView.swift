@@ -43,6 +43,7 @@ struct ChatView: View {
                 .paneOverflowProbe("chat.composer")
                 .iOSOnly { $0.ignoresSafeArea(.container, edges: .bottom) }
             }
+            .slashMenuOverlay()
             .iOSOnly { chat in
                 chat
                     .palPrincipalToolbarItem { ChatTitleButton(model: model, router: router) }

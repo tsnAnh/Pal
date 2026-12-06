@@ -2,6 +2,37 @@ import PalChat
 import PalDesign
 import SwiftUI
 
+struct SlashMenuPresentation {
+    let items: [SlashItem]
+    let query: String
+    let selection: SlashItem.ID?
+    let pick: (SlashItem) -> Void
+    let composer: Anchor<CGRect>
+}
+
+struct SlashMenuKey: PreferenceKey {
+    static var defaultValue: SlashMenuPresentation? { nil }
+    static func reduce(value: inout SlashMenuPresentation?, nextValue: () -> SlashMenuPresentation?) {
+        value = nextValue() ?? value
+    }
+}
+
+extension View {
+    /// The menu is drawn here, over the whole screen, because the bottom bar hosting the composer swallows touches outside its own bounds.
+    func slashMenuOverlay() -> some View {
+        overlayPreferenceValue(SlashMenuKey.self) { presentation in
+            GeometryReader { proxy in
+                if let presentation {
+                    let composer = proxy[presentation.composer]
+                    SlashMenu(items: presentation.items, query: presentation.query, selection: presentation.selection, pick: presentation.pick)
+                        .frame(width: composer.width, height: max(composer.minY - 8, 0), alignment: .bottom)
+                        .offset(x: composer.minX)
+                }
+            }
+        }
+    }
+}
+
 struct SlashMenu: View {
     let items: [SlashItem]
     let query: String
@@ -33,7 +64,7 @@ struct SlashMenu: View {
             }
             .padding(6)
             .palGlass(RoundedRectangle(cornerRadius: 16, style: .continuous), interactive: false)
-            .overlay(alignment: .top) { detailCard }
+            .overlay(alignment: .top) { Color.clear.frame(height: 0).overlay(alignment: .bottom) { detailCard.padding(.bottom, 6) } }
         }
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("slashPicker")
@@ -85,7 +116,6 @@ struct SlashMenu: View {
                 .frame(maxWidth: 320, alignment: .leading)
                 .fixedSize(horizontal: false, vertical: true)
                 .palGlass(RoundedRectangle(cornerRadius: 16, style: .continuous), interactive: false)
-                .alignmentGuide(.top) { $0[.bottom] + 6 }
                 .allowsHitTesting(false)
                 .accessibilityIdentifier("slashDetail")
         }

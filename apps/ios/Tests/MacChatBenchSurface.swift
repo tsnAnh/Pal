@@ -40,6 +40,7 @@ struct MacChatBenchSurface: View {
                 .chatColumn()
                 .paneOverflowProbe("chat.composer")
             }
+            .slashMenuOverlay()
             .macChatChrome(model: model, router: router, find: {}, focusComposer: {})
             .background(PalTokens.content)
             .messageMenuPresenter().composerActivity(focused: composerFocused)
