@@ -17,6 +17,13 @@ final class VisibleRowsStage {
     let scroll: ChatScrollController
     var world: RebuildWorld
     private(set) var lastGeometry: ChatScrollGeometry?
+    var exposesUserBubbles = false {
+        didSet {
+            NSApplication.shared.accessibilitySetValue(
+                exposesUserBubbles as NSNumber, forAttribute: NSAccessibility.Attribute(rawValue: "AXEnhancedUserInterface")
+            )
+        }
+    }
     private(set) var blankStreak = 0
     private(set) var longestBlankStreak = 0
     private(set) var worstGap = 0.0
@@ -49,6 +56,11 @@ final class VisibleRowsStage {
             world.rows.append((UInt64(1_000 + index), rebuildAssistant("a\(index)", body, at: rebuildAt(Double(index) * 90))))
         }
         return world
+    }
+
+    static func tallUserText(_ paragraphs: Int) -> String {
+        let sentence = "The scheduler picks the next job by priority, then by age, then by owner, and skips any job whose dependencies are not done. "
+        return "[900] " + (0..<paragraphs).map { _ in String(repeating: sentence, count: 6) }.joined(separator: "\n\n")
     }
 
     init(opening: RebuildWorld? = nil) async throws {
@@ -146,6 +158,7 @@ final class VisibleRowsStage {
             for sub in view.subviews { walk(sub) }
         }
         walk(host.view)
+        if exposesUserBubbles { spans += userBubbleSpans() }
         let top = 60.0
         let bottom = Double(host.view.bounds.height) - 100
         var cursor = top
@@ -155,6 +168,24 @@ final class VisibleRowsStage {
             cursor = max(cursor, high)
         }
         return (max(gap, bottom - cursor), spans.flatMap { [$0.0, $0.1] })
+    }
+
+    private func userBubbleSpans() -> [(Double, Double)] {
+        var spans: [(Double, Double)] = []
+        func walk(_ node: Any) {
+            guard let object = node as? NSObject else { return }
+            if object.responds(to: Selector(("accessibilityIdentifier"))), object.responds(to: Selector(("accessibilityFrame"))),
+               object.value(forKey: "accessibilityIdentifier") as? String == "userBubble",
+               let screen = (object.value(forKey: "accessibilityFrame") as? NSValue)?.rectValue, let window = host.view.window {
+                let rect = host.view.convert(window.convertFromScreen(screen), from: nil)
+                spans.append((Double(rect.minY), Double(rect.maxY)))
+            }
+            guard object.responds(to: Selector(("accessibilityChildren"))),
+                  let children = object.value(forKey: "accessibilityChildren") as? [Any] else { return }
+            children.forEach(walk)
+        }
+        walk(host.view)
+        return spans
     }
 
     var summary: String {
@@ -175,6 +206,20 @@ struct MacChatVisibleRowsTests {
     func openingATallTail() async throws {
         let stage = try await VisibleRowsStage(opening: VisibleRowsStage.tallTailWorld())
         defer { stage.host.close() }
+        expectCovered(stage)
+    }
+
+    @Test("sending one message taller than the viewport keeps rows on screen", arguments: [4, 40, 100])
+    func sendingATallMessage(paragraphs: Int) async throws {
+        let stage = try await VisibleRowsStage()
+        stage.exposesUserBubbles = true
+        defer {
+            stage.exposesUserBubbles = false
+            stage.host.close()
+        }
+        stage.world.rows.append((UInt64(2_000), rebuildUser("u-tall", VisibleRowsStage.tallUserText(paragraphs), at: rebuildAt(60 * 90))))
+        stage.push()
+        try await stage.settle()
         expectCovered(stage)
     }
 
