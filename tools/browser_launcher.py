@@ -247,7 +247,8 @@ def build_chromium_argv(executable: str, user_data_dir: str, *, packaged: bool, 
         argv += [flag for flag in CHROMIUM_SANDBOX_BYPASS_ARGS if flag not in configured]
     argv += [str(a) for a in extra_args]
     argv += configured
-    argv.append("about:blank")
+    if "--restore-last-session" not in argv:
+        argv.append("about:blank")
     return argv
 
 
@@ -489,7 +490,7 @@ def _attach_foreign(key: str, user_data_dir: str, home_key: str, pid: int) -> Op
     return browser
 
 
-def _live_local_holder(user_data_dir: str) -> Optional[int]:
+def local_profile_holder(user_data_dir: str) -> Optional[int]:
     """Pid of the live Chromium of this environment holding ``user_data_dir`` (its ``SingletonLock`` names a live
     process whose argv carries the dir), else None: no browser, or a stale lock a launch may take over."""
     pid = _singleton_pid(user_data_dir)
@@ -502,12 +503,12 @@ def _attach_local(key: str, user_data_dir: str, home_key: str,
     launch may start one). A live holder whose endpoint does not answer (paused, hung) is waited for, then
     refused: a launch over it would only wipe its ``DevToolsActivePort`` and lose it for every later attach."""
     attached = _attach_running(key, user_data_dir, home_key)
-    pid = _live_local_holder(user_data_dir) if attached is None else None
+    pid = local_profile_holder(user_data_dir) if attached is None else None
     if pid is None:
         return attached, None
     deadline = time.monotonic() + min(_UNRESPONSIVE_WAIT_S, _launch_timeout(timeout))
     delay = 0.25
-    while attached is None and _live_local_holder(user_data_dir) == pid:
+    while attached is None and local_profile_holder(user_data_dir) == pid:
         if time.monotonic() >= deadline:
             return None, (f"The browser profile {user_data_dir} is in use by Chromium pid {pid}, which is not "
                           "responding on its DevTools endpoint (paused, hung, or started without remote debugging). "
@@ -525,7 +526,7 @@ def _foreign_unreachable(user_data_dir: str) -> str:
             f"no browser runs there any more, delete {os.path.join(user_data_dir, 'SingletonLock')}.")
 
 
-def _start_shared(key: str, executable: str, udd: str, home_key: str, prepare,
+def _start_shared(key: str, executable: str, udd: str, home_key: str, prepare, before_attach,
                   **launch) -> tuple[Optional[LaunchedBrowser], Optional[str]]:
     """Attach to, or launch, shared profile ``udd``'s one Chromium as ONE step under the profile's cross-process
     lock: of two processes starting it at once the later waits, then attaches (a second launch would wipe the
@@ -534,6 +535,8 @@ def _start_shared(key: str, executable: str, udd: str, home_key: str, prepare,
     profile instead of waiting (:func:`_reap_shared_profiles`). A browser another environment holds is attached
     through its endpoint, or refused; never launched over."""
     with shared_profile_lock(udd):
+        if before_attach is not None and (failure := before_attach()):
+            return None, failure
         foreign = foreign_holder(udd)
         if foreign is not None:
             attached = _attach_foreign(key, udd, home_key, foreign)
@@ -565,6 +568,7 @@ def launch_chromium(key: str, *, executable: Optional[str] = None, user_data_dir
                     ephemeral: bool = True, headed: Optional[bool] = None, extra_args=(),
                     env: Optional[dict] = None, timeout: Optional[float] = None, sandbox_bypass: bool = True,
                     prepare: Optional[Callable[[], Optional[str]]] = None,
+                    before_attach: Optional[Callable[[], Optional[str]]] = None,
                     ) -> tuple[Optional[LaunchedBrowser], Optional[str]]:
     """Start (or reuse) the Chromium for ``key``; ``(browser, None)`` or ``(None, error)``.
 
@@ -575,7 +579,8 @@ def launch_chromium(key: str, *, executable: Optional[str] = None, user_data_dir
     user's real browser) never gets the host's sandbox-bypass flags. ``prepare`` (a persistent dir only) runs
     right before a fresh launch, inside the same cross-process step, never when attaching: a profile copy
     written there can neither race another process's copy nor land under a browser that just came up; a
-    message it returns is the launch's error, as is."""
+    message it returns is the launch's error, as is. ``before_attach`` runs under that same lock before probing
+    or launching a shared profile, so a display handoff can close the interactive instance before automation resumes."""
     from hermes_constants import hermes_home_key
     # Loaded now, not first at teardown: stopping the browser from an atexit hook must not be this module's
     # first import (Python refuses new atexit registrations during shutdown, orphaning the browser). An
@@ -599,7 +604,7 @@ def launch_chromium(key: str, *, executable: Optional[str] = None, user_data_dir
                       sandbox_bypass=sandbox_bypass)
         if ephemeral:  # a per-process dir: nobody else starts or attaches to it
             return _launch_owned(key, executable, udd, ephemeral=True, home_key=home_key, **launch)
-        return _start_shared(key, executable, udd, home_key, prepare, **launch)
+        return _start_shared(key, executable, udd, home_key, prepare, before_attach, **launch)
 
 
 def _key_lock(key: str) -> threading.Lock:
@@ -763,13 +768,15 @@ def _terminate(pid: Optional[int], start_time: Optional[int], proc: Optional[sub
             proc.kill()
 
 
-def close_gracefully(user_data_dir: str) -> bool:
+def close_gracefully(user_data_dir: str, *, expected_pid: Optional[int] = None) -> bool:
     """Ask the Chromium on a persistent profile to quit and wait until it has. Chromium drops the cookies of its last
     30 seconds when it is signalled, which is exactly the sign-in somebody just did. False: it must be signalled."""
     found = running_instance(user_data_dir)
     if found is None:
         return False
     port, path, pid = found
+    if expected_pid is not None and pid != expected_pid:
+        return False
     from websockets.exceptions import WebSocketException
     from websockets.sync.client import connect
     try:
@@ -815,10 +822,11 @@ def _stop_locked(key: str) -> None:
     from tools.browser_launcher_holders import records_lock
     with records_lock(record.parent):  # the decision and the forget are one step: another key may be the heir
         if _heir_key(browser) is None and _last_holder_out(record, browser):
-            if not close_gracefully(browser.user_data_dir):
-                _terminate(browser.pid, browser.start_time, proc)
-            elif proc is not None:
-                proc.wait()
+            if _alive(browser):
+                if not close_gracefully(browser.user_data_dir, expected_pid=browser.pid):
+                    _terminate(browser.pid, browser.start_time, proc)
+                elif proc is not None:
+                    proc.wait()
             record.unlink(missing_ok=True)
         with _lock:
             _forget(key, browser, drop_record=False)

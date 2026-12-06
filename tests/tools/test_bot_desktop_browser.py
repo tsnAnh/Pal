@@ -6,6 +6,7 @@ from __future__ import annotations
 
 import json
 import os
+import shlex
 import threading
 from http.server import BaseHTTPRequestHandler, HTTPServer
 from pathlib import Path
@@ -87,9 +88,16 @@ def test_pinned_profile_honours_tilde_and_resolves_relative_paths_against_hermes
     assert _agent_launch(monkeypatch)["user_data_dir"] == str(home / "pin"), "the agent's launch gets the resolved path"
 
 
-def test_dock_browser_advertises_a_devtools_port():
-    """A human-started instance must be attachable, or the agent can never drive it afterwards."""
-    assert "--remote-debugging-port=" in browser.dock_argv("/opt/chrome", "/p/dir")[2]
+def test_interactive_dock_opens_the_shared_profile_without_automation():
+    def command(interactive):
+        line = browser.dock_exec_line("/opt/chrome", "/p/dir", interactive=interactive)
+        return shlex.split(line.removeprefix("Exec="))
+
+    human = command(True)
+    assert human[:2] == ["/opt/chrome", "--user-data-dir=/p/dir"]
+    assert "--restore-last-session" in human
+    assert all(not arg.startswith(("--remote-debugging", "--enable-automation", "--headless")) for arg in human)
+    assert "--remote-debugging-port=0" in command(False)
 
 
 def test_dock_browser_caps_its_disk_cache():
