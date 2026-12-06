@@ -28,8 +28,8 @@ running as that user — another bot on the same host, and the bot's own
 `terminal` tool included — can reach them directly, bypassing the pane and the
 lease. The lease is a tool-level fence on `computer_use` and the browser tools,
 not an OS one. One boundary is wider than the OS user: Chromium's DevTools
-port (the dock's Browser and every Chromium Hermes launches advertise one on
-loopback so the agent can attach) is reachable by **any** local user on the
+port (Chromium opens one on loopback while the agent controls it) is reachable
+by **any** local user on the
 host, and Chromium offers no per-user restriction for it. Running each bot as
 its own OS user is out of scope; if that isolation matters to you, or the host
 has untrusted local users, put the bots on separate hosts. Two timing details
@@ -182,26 +182,26 @@ controller drops back to watching.
 
 ## Browser sessions that survive the handoff
 
-While the screen runs, the bot's browser tool and the dock's **Browser** icon are
-the same browser: the Chromium `browser_exec` drives, with one persistent
-user-data-dir per bot (`<HERMES_HOME>/bot-desktop/browser-profile`; set
+The bot's browser tool and the dock's **Browser** use the same Chromium
+executable and one persistent user-data-dir per bot
+(`<HERMES_HOME>/bot-desktop/browser-profile`; set
 `browser.user_data_dir` to pin your own — `~` expands, and a relative path such
 as `pin` resolves against that bot's `HERMES_HOME`, i.e. `<HERMES_HOME>/pin`).
-Click Browser during a takeover and you
-are in the bot's own windows and cookie jar; what you sign in to is what the bot
-uses afterwards and in every later session, until the site expires the login.
-Set `browser.headed: true` so the bot's own browsing is visible on the screen too.
+On a gateway-hosted screen, **Take over** opens Browser for you with automation
+disconnected. Use it to sign in to sites that reject automated browsers. Chromium
+reopens tabs from the previous session and keeps your saved sign-ins. After
+**Hand back**, the bot's next browser action closes the interactive browser
+and opens an automated session on the same profile. If a site is waiting for
+confirmation before closing, finish it and quit Browser from its menu.
 
-The dock is seeded **once**, the first time the screen starts for a profile.
-The guard is the panel layout file
-`<HERMES_HOME>/bot-desktop/xdg/xfce4/xfconf/xfce-perchannel-xml/xfce4-panel.xml`:
-while it exists the launcher leaves the panel alone, so changing
-`browser.executable_path` or `browser.user_data_dir` and restarting the
-screen does not re-pin the Browser icon. Delete that file and the dock is
-rebuilt on the next `screen start` from whatever is installed then. A dock
-seeded while no browser was installed gets the Browser icon added on the next
-`screen start` once one is; your other launchers stay as they are. A Browser
-icon you removed is not added back.
+On a screen hosted in a terminal sandbox, the dock and bot attach to the same
+running browser. Set `browser.headed: true` so the bot's own browsing is visible
+on the screen too.
+
+The dock is seeded on the first screen start for a profile. On later starts,
+Hermes refreshes its Browser launch command to use the current executable and
+profile, and keeps the rest of the dock layout. A Browser icon you removed is
+never added back.
 
 A snap Chromium (Ubuntu's `chromium`, found in `/snap/bin` even when a service's
 `PATH` lacks it) is accepted as the headed browser. Snap confinement cannot

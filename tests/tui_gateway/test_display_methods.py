@@ -83,18 +83,48 @@ def test_release_without_viewer_id_cannot_yank_another_viewers_lease(monkeypatch
     assert _call(server, "display.lease.release", {"force": True})["result"]["lease"]["holder"] == _fresh_lease.AGENT
 
 
-def test_watching_leaves_the_screen_alone_and_taking_control_shows_the_asked_page(monkeypatch, tmp_path, _fresh_lease):
+def test_watching_leaves_the_browser_alone_and_takeover_opens_the_asked_page(monkeypatch, tmp_path, _fresh_lease):
+    from types import SimpleNamespace
     from tui_gateway import server
-    from tools.bot_desktop import browser, runtime
+    from tools.bot_desktop import browser, browser_handoff, runtime
 
-    fronted = []
+    old = SimpleNamespace(pid=42, cmdline=lambda: ["chrome", "--remote-debugging-port=0"])
+    manual = SimpleNamespace(pid=43, cmdline=lambda: ["chrome"], poll=lambda: None)
+    active, closed, opened = [old], [], []
     monkeypatch.setattr(runtime, "rfb_socket_path", lambda: tmp_path / "rfb.sock")
-    monkeypatch.setattr(browser, "open_ask_page", lambda: fronted.append(_fresh_lease.get().holder))
+    monkeypatch.setattr(runtime, "host_published_env", lambda: {"DISPLAY": ":20"})
+    monkeypatch.setattr(browser, "dock_launch", lambda: ("/opt/chrome", str(tmp_path / "profile")))
+    monkeypatch.setattr(browser, "_is_snap", lambda executable: False)
+    monkeypatch.setattr(browser_handoff, "_profile_browser", lambda *_: active[0])
+    monkeypatch.setattr(browser_handoff.x11_browser, "has_window", lambda *_: True)
+    monkeypatch.setattr(browser_handoff.browser_launcher, "needs_chromium_sandbox_bypass", lambda: False)
+
+    def close_browser(profile, *, expected_pid):
+        closed.append((profile, expected_pid))
+        active[0] = None
+        return True
+
+    def grab_browser_launch(argv, **kwargs):
+        opened.append((argv, kwargs["env"]["DISPLAY"]))
+        active[0] = manual
+        return manual
+
+    monkeypatch.setattr(browser_handoff.browser_launcher, "close_gracefully", close_browser)
+    monkeypatch.setattr(browser_handoff.subprocess, "Popen", grab_browser_launch)
     _fresh_lease.request_handback("Sign in", url="https://example.com/login")
     viewer = _call(server, "display.observe", {})["result"]["viewer_id"]
-    assert fronted == [] and _fresh_lease.get().holder == _fresh_lease.AGENT
+    assert closed == opened == [] and _fresh_lease.get().holder == _fresh_lease.AGENT
+
+    reply = _call(server, "display.lease.acquire", {"viewer_id": viewer})
+    assert reply["result"]["lease"]["holder"] == _fresh_lease.HUMAN
+    assert closed == [(str(tmp_path / "profile"), old.pid)]
+    [(argv, display)] = opened
+    assert display == ":20"
+    assert argv[-1] == "https://example.com/login"
+    assert not any(arg.startswith(("--remote-debugging", "--enable-automation", "--headless")) for arg in argv)
+
     _call(server, "display.lease.acquire", {"viewer_id": viewer})
-    assert fronted == [_fresh_lease.HUMAN]
+    assert len(closed) == len(opened) == 1
 
 
 def _rpc(server, method, params):
