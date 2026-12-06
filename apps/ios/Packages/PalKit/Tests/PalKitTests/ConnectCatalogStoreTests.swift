@@ -9,6 +9,10 @@ private let notion: JSONValue = [
 ]
 private let review: JSONValue = ["name": "review", "description": "d", "origin": "local", "token": "s3cret-skill"]
 
+private func names(_ catalog: ConnectCatalog?) -> [String] {
+    (catalog?.apps ?? []).filter { $0.id.hasPrefix("connector:") }.map(\.name)
+}
+
 @Suite("Connect catalog cache")
 @MainActor
 struct ConnectCatalogStoreTests {
@@ -51,8 +55,8 @@ struct ConnectCatalogStoreTests {
         let reopened = store(next, silent)
         #expect(reopened.held == nil)
         let restored = await reopened.restored()
-        #expect(restored?.apps.map(\.name) == ["Slack"])
-        #expect(reopened.held?.apps.map(\.name) == ["Slack"])
+        #expect(names(restored) == ["Slack"])
+        #expect(names(reopened.held) == ["Slack"])
         #expect(silent.methods().isEmpty)
     }
 
@@ -60,11 +64,11 @@ struct ConnectCatalogStoreTests {
         let first = session()
         _ = try await store(first, gateway(["slack"])).refreshed()
         let refreshed = try await store(first, gateway(["slack", "linear"])).refreshed()
-        #expect(refreshed.apps.map(\.name) == ["Linear", "Slack"])
+        #expect(names(refreshed) == ["Linear", "Slack"])
         #expect(store(first, failing()).held == refreshed)
 
         let restored = await store(session(), failing()).restored()
-        #expect(restored?.apps.map(\.name) == ["Linear", "Slack"])
+        #expect(names(restored) == ["Linear", "Slack"])
     }
 
     @Test func aFailedRefreshKeepsTheCachedList() async throws {
@@ -73,13 +77,13 @@ struct ConnectCatalogStoreTests {
 
         let offline = store(surfaces, failing())
         await #expect(throws: ConnectAppsError.unavailable) { try await offline.refreshed() }
-        #expect(offline.held?.apps.map(\.name) == ["Slack"])
+        #expect(names(offline.held) == ["Slack"])
 
         let appsMissing = CustomRPC(["mcp.catalog": { _ in ["servers": []] }])
         let partial = store(surfaces, appsMissing)
         await #expect(throws: ConnectAppsError.unavailable) { try await partial.refreshed() }
-        #expect(partial.held?.apps.map(\.name) == ["Slack"])
-        #expect(await store(session(), failing()).restored()?.apps.map(\.name) == ["Slack"])
+        #expect(names(partial.held) == ["Slack"])
+        #expect(names(await store(session(), failing()).restored()) == ["Slack"])
     }
 
     @Test func noSecretReachesTheCache() async throws {

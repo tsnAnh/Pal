@@ -2,6 +2,7 @@ import Foundation
 import PalAuth
 import PalChat
 import PalClient
+import PalConnect
 import PalDiagnostics
 import PalProtocol
 import PalREST

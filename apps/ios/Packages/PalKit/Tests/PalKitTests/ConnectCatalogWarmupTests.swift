@@ -12,6 +12,8 @@ private actor Gate {
         await withCheckedContinuation { waiters.append($0) }
     }
 
+    func arrivals() -> Int { waiters.count }
+
     func open() {
         isOpen = true
         for waiter in waiters { waiter.resume() }
@@ -124,6 +126,11 @@ struct ConnectCatalogWarmupTests {
             store: ConnectCatalogStore(surfaces: surfaces, service: service, profile: nil, account: { owner.value })
         )
         warmup.warm(refresh: true)
+        var polls = 0
+        while await gate.arrivals() == 0, polls < 1000 {
+            try? await Task.sleep(for: .milliseconds(5))
+            polls += 1
+        }
         owner.value = "b|other"
         await gate.open()
         await warmup.settled()
