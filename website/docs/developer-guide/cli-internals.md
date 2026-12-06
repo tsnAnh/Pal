@@ -6,7 +6,7 @@ description: "How hermes_cli is shaped: slash dispatch, config loaders, the skin
 
 # CLI Internals
 
-Companion to `hermes_cli/AGENTS.md` (the rules) — this page holds the longer explanations.
+This page holds the longer explanations.
 
 ## Update pipeline
 

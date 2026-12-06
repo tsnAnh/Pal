@@ -41,7 +41,7 @@ _PY = ("*.py", "*.pyi", "*.pyw")
 CHECK_READS: dict[str, tuple[Rule, ...]] = {
     **{name: tuple((g, True) for g in _PY) for name in (
         "footguns", "detached-spawns", "install-root", "config-writers", "config-readers",
-        "os-marker-fakes", "lazy-deps", "ruff", "health",
+        "os-marker-fakes", "cron-home-arg", "lazy-deps", "ruff", "health",
         # Upstream guards merged by the sync that read Python sources only.
         "backend-imports", "tool-discovery", "profile-create-entry", "commitment-writers")},
     "packaged-imports": (*((g, True) for g in _PY), ("pyproject.toml", True)),
@@ -53,6 +53,9 @@ CHECK_READS: dict[str, tuple[Rule, ...]] = {
         "py", "sh", "bash", "ts", "tsx", "js", "mjs", "cjs", "md", "mdx", "txt", "yaml", "yml",
         "json", "toml")),
     "agents-md": (("AGENTS.md", True), ("*/AGENTS.md", True)),
+    "agent-text-refs": (*((g, True) for g in _PY), ("AGENTS.md", True), ("*/AGENTS.md", True), ("CLAUDE.md", True),
+                        (".agents/skills/*", True), ("apps/ios/UITests/*.swift", True)),
+    "test-platform-skips": (*((g, True) for g in _PY), ("scripts/ci/test_platform_skips_baseline.json", True)),
     "case-collisions": (("*", True),),
     "profile-archives": (("*", True),),
     "blob-size": (("*", True),),
@@ -98,7 +101,7 @@ ALL_CHECKS = tuple(name for name in CHECK_READS if name != "python-tests")
 JOB_CHECKS: dict[str, tuple[str, ...]] = {
     "python": ALL_CHECKS,
     "python-tests": ("python-tests",),
-    "ios-guards": ("shebangs", "no-tmp", "agents-md", "case-collisions", "profile-archives", "line-endings",
+    "ios-guards": ("shebangs", "no-tmp", "agents-md", "agent-text-refs", "case-collisions", "profile-archives", "line-endings",
                    "blob-size", "swift-brand", "swift-nav-chrome", "swift-bot-tint", "swift-chat-drop", "swift-chat-scroll", "chat-scroll-single-writer", "swift-scroll-gesture", "swift-chat-row-alignment", "swift-mac-layout", "swift-modal-size", "swift-esc-dismiss", "swift-glass",
                    "swift-icon-tint", "swift-connect-palette", "swift-glass-input", "swift-input-writes", "swift-image-viewer", "swift-media-preview", "swift-force-binding", "swift-web-surface", "swift-connection-card", "swift-clarify-settled", "swift-bot-settings", "swift-perf", "swift-fault-details", "swift-entitlements", "swift-lint",
                    "pal-nous-boundary"),
