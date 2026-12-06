@@ -165,3 +165,32 @@ async def test_a_burst_on_a_cron_job_route_fires_the_job_once_with_the_latest_ev
     await async_wait_until(lambda: fired, timeout=5)
     assert [ref for ref, _ in fired] == ["sweeper"]
     assert "PR 7: closed" in fired[0][1]
+
+
+@pytest.mark.asyncio
+async def test_events_that_arrive_while_the_job_runs_give_exactly_one_more_run_with_the_newest_event(monkeypatch):
+    from tools.cronjob_tools import ALREADY_FIRING_ERROR
+
+    adapter = _make_adapter(routes={"pr": {**_coalesce_route(key="pull_request.number", window_seconds=0.01), "cron_job": "sweeper"}})
+    adapter.cron_follow_up_retry_seconds = 0.02
+    state = {"running": True}
+    refused, ran = [], []
+
+    def fire(job_ref, extra_prompt=None):
+        if state["running"]:
+            refused.append(extra_prompt)
+            return {"claimed": False, "success": False, "error": ALREADY_FIRING_ERROR}
+        ran.append(extra_prompt)
+        return {"claimed": True, "success": True, "error": None}
+
+    monkeypatch.setattr("tools.cronjob_tools.execute_job_for_event", fire)
+    await adapter._handle_webhook(_mock_request(_payload(8, "synchronize"), delivery_id="b"))
+    await async_wait_until(lambda: len(refused) >= 1, timeout=5)
+    await adapter._handle_webhook(_mock_request(_payload(9, "closed"), delivery_id="c"))
+    await async_wait_until(lambda: len(refused) >= 4, timeout=5)
+    assert ran == []
+    state["running"] = False
+    await async_wait_until(lambda: ran and not adapter._background_tasks, timeout=5)
+    assert len(ran) == 1
+    assert "PR 9: closed" in ran[0]
+    assert adapter._cron_followups == {}
