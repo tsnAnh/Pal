@@ -44,6 +44,7 @@ struct ChatRow: Identifiable, Equatable {
         case assistant(ParsedMarkdown)
         case clarifyAnswered([ClarifyRecord])
         case clarify(PendingPrompt)
+        case secureForm(SecureFormCard)
         case connection(ConnectionCard), noProvider
         case notice(ChatNotice)
         case botThread(BotThreadLink)
@@ -98,4 +99,14 @@ enum OlderHistory: Equatable {
     }
 
     var canLoad: Bool { self != .complete }
+}
+
+extension ChatRow.Kind {
+    static func card(of content: TranscriptItem.Content) -> ChatRow.Kind? {
+        switch content {
+        case .connection(let card): .connection(card)
+        case .secureForm(let card): .secureForm(card)
+        default: nil
+        }
+    }
 }

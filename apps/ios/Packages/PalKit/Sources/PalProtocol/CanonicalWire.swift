@@ -97,6 +97,7 @@ public struct PendingPrompt: Codable, Sendable, Hashable {
     public enum Kind: String, Codable, Sendable, Hashable {
         case clarify
         case approval
+        case form
     }
 
     public var kind: Kind
@@ -111,6 +112,7 @@ public struct PendingPrompt: Codable, Sendable, Hashable {
     public var draft: JSONValue?
     public var labels: [String: String]?
     public var questions: [ClarifyQuestion]
+    public var secureForm: SecureFormRequest?
 
     public init(
         kind: Kind,
@@ -124,7 +126,8 @@ public struct PendingPrompt: Codable, Sendable, Hashable {
         timeoutSeconds: Int? = nil,
         draft: JSONValue? = nil,
         labels: [String: String]? = nil,
-        questions: [ClarifyQuestion] = []
+        questions: [ClarifyQuestion] = [],
+        secureForm: SecureFormRequest? = nil
     ) {
         self.kind = kind
         self.promptID = promptID
@@ -138,6 +141,7 @@ public struct PendingPrompt: Codable, Sendable, Hashable {
         self.draft = draft
         self.labels = labels
         self.questions = questions
+        self.secureForm = secureForm
     }
 
     public init(from decoder: any Decoder) throws {
@@ -154,6 +158,11 @@ public struct PendingPrompt: Codable, Sendable, Hashable {
         draft = try? container.decodeIfPresent(JSONValue.self, forKey: .draft)
         labels = try? container.decodeIfPresent([String: String].self, forKey: .labels)
         questions = try container.decodeIfPresent([ClarifyQuestion].self, forKey: .questions) ?? []
+        if kind == .form {
+            secureForm = try? SecureFormRequest(from: decoder)
+        } else {
+            secureForm = nil
+        }
     }
 
     enum CodingKeys: String, CodingKey {

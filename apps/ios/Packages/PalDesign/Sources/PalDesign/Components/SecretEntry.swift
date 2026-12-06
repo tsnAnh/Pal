@@ -81,6 +81,7 @@ public struct SecretField: View {
     private let identifier: String
     private let clearsOnBackground: Bool
     private let clearToken: Int
+    private let isRevealed: Bool
     @Binding private var text: String
 
     @Environment(\.scenePhase) private var scenePhase
@@ -91,8 +92,10 @@ public struct SecretField: View {
         text: Binding<String>,
         identifier: String,
         clearsOnBackground: Bool = true,
-        clearToken: Int = 0
+        clearToken: Int = 0,
+        isRevealed: Bool = false
     ) {
+        self.isRevealed = isRevealed
         self.label = label
         self.prompt = prompt ?? label
         self._text = text
@@ -102,7 +105,7 @@ public struct SecretField: View {
     }
 
     public var body: some View {
-        PalTextField(label, text: $text, prompt: Text(prompt), isSecure: true)
+        PalTextField(label, text: $text, prompt: Text(prompt), isSecure: !isRevealed)
             .textContentType(nil)
             .autocorrectionDisabled()
             #if os(iOS)

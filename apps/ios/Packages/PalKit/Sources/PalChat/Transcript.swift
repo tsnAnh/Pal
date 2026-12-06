@@ -48,6 +48,7 @@ public struct TranscriptItem: Sendable, Hashable, Identifiable {
         case tool(ToolCall)
         case clarifyAnswered(ClarifyRecord)
         case clarify(PromptCard)
+        case secureForm(SecureFormCard)
         case botThread(BotThreadLink)
         case connection(ConnectionCard), noProvider
     }
@@ -112,13 +113,13 @@ public enum ResyncReason: Sendable, Hashable {
 
 public struct Transcript: Sendable, Equatable {
     public private(set) var sessionID: String?
-    public private(set) var items: [TranscriptItem] = []
+    public internal(set) var items: [TranscriptItem] = []
     public private(set) var cursor: StreamCursor?
     public private(set) var isRunning = false
     public private(set) var executionGeneration = 0
     public private(set) var resyncRequested = false
     public private(set) var lastError: String?
-    public private(set) var ignoredPromptIDs: Set<String> = []
+    public internal(set) var ignoredPromptIDs: Set<String> = []
 
     private var segmentLengths: [Int: Int] = [:]
     private var currentSegment: Int?
@@ -197,6 +198,7 @@ public struct Transcript: Sendable, Equatable {
 
     public mutating func load(_ snapshot: SessionSnapshot) {
         sessionID = snapshot.sessionID
+        let settledForms = items.filter { $0.secureFormCard?.outcome != nil }
         items = snapshot.messages.flatMap(Self.items(from:))
         admissionInputs = [:]
         absorbedAdmissions = []
@@ -211,6 +213,7 @@ public struct Transcript: Sendable, Equatable {
             ))
         }
         for prompt in snapshot.prompts { addCard(prompt) }
+        for form in settledForms where !items.contains(where: { $0.id == form.id }) { items.append(form) }
         if let pending = snapshot.pendingConnection { upsertConnection(pending) }
         cursor = StreamCursor(replayEpoch: snapshot.replayEpoch, lastSequence: snapshot.lastSequence)
         isRunning = snapshot.running
@@ -231,7 +234,7 @@ public struct Transcript: Sendable, Equatable {
             case .tool(let call): Summary.Entry(kind: "tool", text: call.name)
             case .clarifyAnswered(let record): Summary.Entry(kind: "clarify-answered", text: record.summaryText)
             case .clarify(let card): Summary.Entry(kind: "clarify", text: card.prompt.question ?? "")
-            case .botThread, .noProvider: nil
+            case .botThread, .noProvider, .secureForm: nil
             case .connection(let card): Summary.Entry(kind: "connection", text: card.operation.targets.map(\.name).joined(separator: ", "))
             }
         })
@@ -459,8 +462,10 @@ public struct Transcript: Sendable, Equatable {
             }
         case .connectionRequest(let operation), .connectionUpdate(let operation):
             upsertConnection(operation)
-        case .clarifyRequest(let prompt), .approvalRequest(let prompt):
+        case .clarifyRequest(let prompt), .approvalRequest(let prompt), .formRequest(let prompt):
             addCard(prompt)
+        case .formSettled(let settled):
+            settleForm(promptID: settled.promptID, status: settled.status)
         case .clarifySettled(let settled), .approvalSettled(let settled):
             items.removeAll { item in
                 if case .clarify(let card) = item.content { card.prompt.promptID == settled.promptID } else { false }
@@ -778,18 +783,9 @@ public struct Transcript: Sendable, Equatable {
         items[index].content = .connection(card)
     }
 
-    mutating func addCard(_ prompt: PendingPrompt) {
-        let id = "prompt:\(prompt.promptID)"
-        guard !items.contains(where: { $0.id == id }) else { return }
-        switch prompt.kind {
-        case .clarify:
-            items.append(TranscriptItem(id: id, content: .clarify(PromptCard(prompt: prompt))))
-        case .approval:
-            guard let form = prompt.ownerForm() else {
-                ignoredPromptIDs.insert(prompt.promptID)
-                return
-            }
-            items.append(TranscriptItem(id: id, content: .clarify(PromptCard(prompt: form))))
-        }
+    mutating func settleForm(promptID: String, status: SecureFormStatus, at date: Date = Date()) {
+        guard let i = items.firstIndex(where: { $0.id == "prompt:\(promptID)" }), var card = items[i].secureFormCard, card.outcome == nil else { return }
+        card.settle(status, at: date)
+        items[i].content = .secureForm(card)
     }
 }

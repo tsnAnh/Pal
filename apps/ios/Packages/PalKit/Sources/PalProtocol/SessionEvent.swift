@@ -196,6 +196,8 @@ public enum SessionEvent: Sendable, Hashable {
     case clarifySettled(PromptSettled)
     case approvalRequest(PendingPrompt)
     case approvalSettled(PromptSettled)
+    case formRequest(PendingPrompt)
+    case formSettled(SecureFormSettled)
     case connectionRequest(ConnectionOperation)
     case connectionUpdate(ConnectionOperation)
     case sessionInfo(SessionInfoUpdate)
@@ -228,7 +230,7 @@ public enum SessionEvent: Sendable, Hashable {
         case "session.info": decoded = (try? value.decoded(as: SessionInfoUpdate.self)).map(SessionEvent.sessionInfo)
         case "session.replay_gap": decoded = (try? value.decoded(as: ReplayGap.self)).map(SessionEvent.replayGap)
         case "error": decoded = .error((try? value.decoded(as: ErrorPayload.self))?.message ?? "")
-        default: decoded = nil
+        default: decoded = Self.formEvent(type: type, value: value)
         }
         self = decoded ?? .unknown(type: type, payload: payload)
     }

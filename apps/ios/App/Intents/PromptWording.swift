@@ -16,6 +16,7 @@ enum PromptWording {
         switch prompt.kind {
         case .clarify: question(prompt, from: bot)
         case .approval: decision(prompt, from: bot)
+        case .form: formRequest(prompt, from: bot)
         }
     }
 
@@ -23,6 +24,7 @@ enum PromptWording {
         switch prompt.kind {
         case .clarify: String(localized: "Say “\(VoicePhrase.answer(bot))” to reply.")
         case .approval: String(localized: "Open the chat to decide.")
+        case .form: String(localized: "Open the chat to fill it in. Nothing you enter is shown in the chat.")
         }
     }
 
@@ -36,6 +38,11 @@ enum PromptWording {
         guard !prompt.choices.isEmpty else { return asked }
         let options = prompt.choices.joined(separator: ", ")
         return asked + " " + String(localized: "The options are \(options).")
+    }
+
+    private static func formRequest(_ prompt: PendingPrompt, from bot: String) -> String {
+        guard let text = clean(prompt.secureForm?.title) else { return String(localized: "\(bot) needs something from you.") }
+        return String(localized: "\(bot) needs something from you: \(text)")
     }
 
     private static func decision(_ prompt: PendingPrompt, from bot: String) -> String {
