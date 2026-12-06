@@ -1,0 +1,221 @@
+import PalChat
+import PalDesign
+import SwiftUI
+
+struct SlashMenu: View {
+    let items: [SlashItem]
+    let query: String
+    let selection: SlashItem.ID?
+    let pick: (SlashItem) -> Void
+
+    @Environment(\.horizontalSizeClass) private var sizeClass
+    @State private var detailID: SlashItem.ID?
+    @State private var hoverTask: Task<Void, Never>?
+
+    private var isCompact: Bool { sizeClass == .compact }
+    private var detail: SlashItem? { items.first { $0.id == detailID } }
+
+    var body: some View {
+        PalGlassContainer {
+            VStack(spacing: 0) {
+                if items.isEmpty {
+                    Text("No skills match")
+                        .font(.system(size: 14))
+                        .foregroundStyle(PalTokens.textTertiary)
+                        .frame(maxWidth: .infinity)
+                        .padding(.horizontal, 12)
+                        .padding(.vertical, 14)
+                        .accessibilityIdentifier("slashPickerEmpty")
+                } else {
+                    list
+                }
+                if !isCompact { KeyHints() }
+            }
+            .padding(6)
+            .palGlass(RoundedRectangle(cornerRadius: 16, style: .continuous), interactive: false)
+            .overlay(alignment: .top) { detailCard }
+        }
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier("slashPicker")
+        .onChange(of: query) { _, _ in hideDetail() }
+        .onChange(of: selection) { _, _ in hideDetail() }
+        .onDisappear { hideDetail() }
+    }
+
+    private var list: some View {
+        ScrollViewReader { proxy in
+            ScrollView {
+                LazyVStack(spacing: 0) {
+                    ForEach(items) { item in
+                        row(item)
+                    }
+                }
+            }
+            .frame(maxHeight: 258)
+            .fixedSize(horizontal: false, vertical: true)
+            .scrollBounceBehavior(.basedOnSize)
+            .palSoftScrollEdge(for: .bottom)
+            .onScrollPhaseChange { _, phase in
+                if phase != .idle { hideDetail() }
+            }
+            .onChange(of: selection) { _, id in
+                if let id { proxy.scrollTo(id) }
+            }
+        }
+    }
+
+    private func row(_ item: SlashItem) -> some View {
+        SlashRow(item: item, isSelected: item.id == selection, isCompact: isCompact)
+            .id(item.id)
+            .onTapGesture { pick(item) }
+            .onHover { hovering in hover(item, hovering) }
+            .accessibilityAddTraits(.isButton)
+            .iOSOnly { $0.onLongPressGesture(minimumDuration: 0.45) { detailID = item.id } }
+            .accessibilityIdentifier("slashItem-\(item.id)")
+    }
+
+    @ViewBuilder
+    private var detailCard: some View {
+        if let detail, !detail.description.isEmpty {
+            Text(detail.description)
+                .font(.system(size: 14))
+                .foregroundStyle(PalTokens.textPrimary)
+                .padding(.horizontal, 16)
+                .padding(.vertical, 14)
+                .frame(maxWidth: 320, alignment: .leading)
+                .fixedSize(horizontal: false, vertical: true)
+                .palGlass(RoundedRectangle(cornerRadius: 16, style: .continuous), interactive: false)
+                .alignmentGuide(.top) { $0[.bottom] + 6 }
+                .allowsHitTesting(false)
+                .accessibilityIdentifier("slashDetail")
+        }
+    }
+
+    private func hover(_ item: SlashItem, _ hovering: Bool) {
+        #if os(macOS)
+        hoverTask?.cancel()
+        guard hovering else { return hideDetail() }
+        hoverTask = Task {
+            try? await Task.sleep(for: .milliseconds(350))
+            guard !Task.isCancelled else { return }
+            detailID = item.id
+        }
+        #endif
+    }
+
+    private func hideDetail() {
+        hoverTask?.cancel()
+        if detailID != nil { detailID = nil }
+    }
+}
+
+private struct SlashRow: View {
+    let item: SlashItem
+    let isSelected: Bool
+    let isCompact: Bool
+
+    @State private var hovering = false
+
+    var body: some View {
+        Group {
+            if isCompact {
+                HStack(spacing: 12) {
+                    VStack(alignment: .leading, spacing: 1) {
+                        name
+                        description.font(.system(size: 13))
+                    }
+                    Spacer(minLength: 0)
+                    SlashSourceTag(source: item.source, isSelected: isSelected)
+                }
+                .padding(.vertical, 5)
+                .frame(minHeight: 52)
+            } else {
+                HStack(spacing: 12) {
+                    name.layoutPriority(1)
+                    description.frame(maxWidth: .infinity, alignment: .leading)
+                    SlashSourceTag(source: item.source, isSelected: isSelected)
+                }
+                .frame(minHeight: PlatformVariant.pick(mac: 30, iOS: 44))
+            }
+        }
+        .padding(.horizontal, 10)
+        .background(rowFill, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+        .contentShape(Rectangle())
+        .onHover { hovering = $0 }
+        .accessibilityElement(children: .combine)
+        .accessibilityAddTraits(isSelected ? .isSelected : [])
+    }
+
+    private var rowFill: Color {
+        isSelected ? PalTokens.selected : (hovering ? PalTokens.hover : .clear)
+    }
+
+    private var name: some View {
+        (Text("/skill:").font(.system(size: nameSize)).foregroundStyle(PalTokens.textSecondary)
+            + Text(item.name).font(.system(size: nameSize, weight: .medium)).foregroundStyle(PalTokens.textPrimary))
+            .lineLimit(1)
+            .truncationMode(.tail)
+    }
+
+    private var description: some View {
+        Text(item.description)
+            .font(.system(size: nameSize))
+            .foregroundStyle(PalTokens.textSecondary)
+            .lineLimit(1)
+            .truncationMode(.tail)
+    }
+
+    private var nameSize: CGFloat { PlatformVariant.pick(mac: 14, iOS: 15) }
+}
+
+private struct SlashSourceTag: View {
+    let source: SlashItem.Source?
+    let isSelected: Bool
+
+    var body: some View {
+        if let source {
+            HStack(spacing: 6) {
+                PalIcon(source == .plugin ? "square.grid.2x2" : "sparkles", ink: .secondary)
+                    .font(.system(size: 12))
+                Text(source == .plugin ? "Plugin" : "Built-in")
+                    .font(.system(size: 13))
+                    .foregroundStyle(PalTokens.textPrimary)
+            }
+            .padding(.leading, 6)
+            .padding(.trailing, 8)
+            .padding(.vertical, 3)
+            .background(isSelected ? PalTokens.selected : PalTokens.chipFill, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+            .fixedSize()
+        }
+    }
+}
+
+private struct KeyHints: View {
+    var body: some View {
+        HStack(spacing: 14) {
+            hint("↑↓", "Move")
+            hint("⏎", "Insert")
+            hint("⇥", "Complete")
+            hint("esc", "Close")
+            Spacer(minLength: 0)
+        }
+        .font(.system(size: 11))
+        .foregroundStyle(PalTokens.textTertiary)
+        .padding(.horizontal, 10)
+        .padding(.top, 8)
+        .padding(.bottom, 4)
+        .accessibilityHidden(true)
+    }
+
+    private func hint(_ key: String, _ title: LocalizedStringKey) -> some View {
+        HStack(spacing: 4) {
+            Text(key)
+                .fontWeight(.medium)
+                .foregroundStyle(PalTokens.textSecondary)
+                .padding(.horizontal, 6)
+                .padding(.vertical, 1)
+                .background(PalTokens.chipFill, in: RoundedRectangle(cornerRadius: 5, style: .continuous))
+            Text(title)
+        }
+    }
+}

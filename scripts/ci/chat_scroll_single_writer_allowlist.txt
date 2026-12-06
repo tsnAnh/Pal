@@ -3,3 +3,5 @@ App/Chat/ChatComposerParts.swift:proxy.scrollTo( -- keeps the highlighted sugges
 App/Chat/BotThread/BotThreadView.swift:ScrollViewReader -- the bot thread sheet is a separate list from the chat transcript
 App/Chat/BotThread/BotThreadView.swift:proxy.scrollTo( -- positions the bot thread list, not the chat transcript
 App/Chat/BotThread/BotThreadView.swift:scrollPosition -- the bot thread list owns its own scroll position, not the chat transcript
+App/Chat/SlashMenu.swift:ScrollViewReader -- the skill menu floating above the composer is its own list, not the transcript
+App/Chat/SlashMenu.swift:proxy.scrollTo( -- keeps the highlighted skill visible in that menu, not the transcript

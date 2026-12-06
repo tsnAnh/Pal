@@ -31,7 +31,7 @@ final class ChatModel {
     @ObservationIgnored var draftWork: Task<Void, Never>?
     var attachments: [PendingAttachment] { pending.items }
     var localImages: [String: Data] = [:]
-    private(set) var slashItems: [SlashItem] = []
+    var slashItems: [SlashItem] { links.slashSkills.items(for: openedBot.name) }
     private(set) var fileRefResult: FileRefResult?
     private var fileRefTask: Task<Void, Never>?
     private(set) var reactions: [String: String] = [:]
@@ -411,11 +411,10 @@ final class ChatModel {
         searchOlder(excluding: Set(findMatches))
     }
 
-    func loadSlashItems() {
-        guard slashItems.isEmpty, let session else { return }
-        Task {
-            if let items = try? await session.slashCommands() { slashItems = items }
-        }
+    func refreshSlashItems() {
+        guard let session else { return }
+        let bot = openedBot.name
+        Task { await links.slashSkills.refresh(bot: bot) { try await session.slashCommands() } }
     }
 
     func loadFileRefs(word: String) {
@@ -544,6 +543,7 @@ final class ChatModel {
             ChatOpenTrace.mark(openedBot.name, "live")
         }
         hasBeenLive = true
+        if connection != .live { refreshSlashItems() }
         assignIfChanged(\.connection, .live)
     }
 

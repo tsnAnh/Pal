@@ -36,13 +36,13 @@ struct SlashCatalogTests {
     @Test("only flat-list skills survive: categorised and TUI registry commands never reappear")
     func parsing() {
         #expect(items.map(\.command) == ["/work", "/summarize", "/bundled-idle"])
-        #expect(items.map(\.group) == [.skills, .skills, .skills])
     }
 
     @Test("skills keep usage and bundled-origin metadata")
     func metadata() {
         #expect(items.map(\.usage) == [5, 1, 0])
         #expect(items.map(\.isUnusedBundled) == [false, false, true])
+        #expect(items.map(\.source) == [nil, .builtIn, .builtIn])
     }
 
     @Test("a bare slash lists skills by usage and hides never-run bundled skills")
@@ -59,10 +59,10 @@ struct SlashCatalogTests {
         #expect(SlashCatalog.filter(items, query: "leak").map(\.command) == ["/work"])
         #expect(SlashCatalog.filter(items, query: "idle").map(\.command) == ["/bundled-idle"])
         #expect(SlashCatalog.filter(items, query: "zzz").isEmpty)
-        #expect(SlashCatalog.score(SlashItem(command: "/work", description: "x", group: .skills), "work") == 0)
-        #expect(SlashCatalog.score(SlashItem(command: "/work", description: "x", group: .skills), "wor") == 1)
-        #expect(SlashCatalog.score(SlashItem(command: "/work", description: "x", group: .skills), "ork") == 2)
-        #expect(SlashCatalog.score(SlashItem(command: "/a", description: "summary", group: .skills), "sum") == 4)
+        #expect(SlashCatalog.score(SlashItem(command: "/work", description: "x"), "work") == 0)
+        #expect(SlashCatalog.score(SlashItem(command: "/work", description: "x"), "wor") == 1)
+        #expect(SlashCatalog.score(SlashItem(command: "/work", description: "x"), "ork") == 2)
+        #expect(SlashCatalog.score(SlashItem(command: "/a", description: "summary"), "sum") == 4)
     }
 
     @Test("a registry command repeated with different case in the flat list stays excluded")

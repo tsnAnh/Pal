@@ -107,7 +107,7 @@ struct ChatBottomBar: View {
             answersQuestion: model.hasPendingClarify,
             attachments: model.attachments,
             slashItems: model.slashItems,
-            loadSlashItems: { model.loadSlashItems() },
+            refreshSlashItems: { model.refreshSlashItems() },
             fileRefResult: model.fileRefResult,
             loadFileRefs: { model.loadFileRefs(word: $0) },
             replyTarget: model.replyTarget,
