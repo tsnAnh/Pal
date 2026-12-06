@@ -5,6 +5,7 @@ Secret/sudo prompts remain native; no response is published or journaled here.
 """
 from copy import deepcopy
 
+from gateway.session_secure_form import SecureFormStore
 from persistence.core.errors import AuthorityRefusal
 from tools.approval import list_gateway_approvals, offered_choices, resolve_gateway_approval
 
@@ -14,6 +15,7 @@ class PendingControls:
         self.events = events
         self.pending = {}
         self.remote_responders = {}
+        self.forms = SecureFormStore(events)
 
     def register(self, session_id, route, generation, data, *, timeout_s=None):
         from gateway.run import _redact_approval_command
@@ -49,6 +51,7 @@ class PendingControls:
 
     def snapshot(self, session_id, generation):
         with self.events.lock:
+            self.forms.snapshot(session_id, generation)
             for prompt_id, (route, prompt) in list(self.pending.items()):
                 active = (prompt_id in self.remote_responders or
                           (not route.event.is_set() if prompt['kind'] == 'clarify' else

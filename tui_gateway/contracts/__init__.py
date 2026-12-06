@@ -44,7 +44,7 @@ from . import (
     account,
     workspace,
 )
-from . import canonical, canonical_bot_threads, canonical_bridge, canonical_auth, canonical_device, canonical_devices, canonical_kanban, canonical_mcp_actions, canonical_reach, canonical_search
+from . import canonical, canonical_bot_threads, canonical_bridge, canonical_auth, canonical_device, canonical_devices, canonical_forms, canonical_kanban, canonical_mcp_actions, canonical_reach, canonical_search
 from .base import JsonValue, Params, Payload, Result, WireEnum
 from .registry import CANONICAL_METHODS, CANONICAL_NAMESPACES, EVENTS, METHODS, SERVER_REQUESTS
 

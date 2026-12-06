@@ -110,7 +110,7 @@ _PROFILE_IMPLICIT = frozenset({'session.create', 'session.list', 'session.info',
                                'prompt.steer_queued', 'prompt.replace_queued',
                                'session.interrupt', 'session.events.since', 'session.mutate', 'session.stats',
                                'session.account_usage',
-                               'approval.respond', 'clarify.respond'})
+                               'approval.respond', 'clarify.respond', 'form.submit', 'form.cancel'})
 
 
 def display_projection(history, profile_home, image_urls=True):
@@ -314,6 +314,8 @@ class AuthorityConnection:
         handlers['message.react'] = partial(react, self)
         from gateway.session_clarify_lock import clarify_lock
         handlers['clarify.lock'] = partial(clarify_lock, self)
+        from gateway.session_secure_form_methods import handlers as secure_form_handlers
+        handlers.update(secure_form_handlers(self))
         from gateway.session_connections import handlers as connection_handlers
         handlers.update(connection_handlers(self))
         from gateway.session_connection_retry import handlers as connection_retry_handlers
@@ -619,7 +621,7 @@ class AuthorityConnection:
         return {'instance_id': self.authority.instance_id, 'profile_id': self.authority.profile_id,
                 'authority_epoch': self.authority.epoch,
                 'capabilities': ['durable-admission-v1', 'event-replay-v1', 'local-cli-create-v1', 'acp-editor-policy-v1',
-                                 'acp-session-mcp-v1', 'clarify-batch-v1', 'plugin-rpc-v1', 'session-client-v1', 'session-transcript-v1', 'session-timeline-v1', 'session-list-picker-v1',
+                                 'acp-session-mcp-v1', 'clarify-batch-v1', 'secure-form-v1', 'plugin-rpc-v1', 'session-client-v1', 'session-transcript-v1', 'session-timeline-v1', 'session-list-picker-v1',
                                  'session-list-cursor-v1', 'reach-v1', 'connectors-account-source-v1', 'session-resume-omit-info-v1', 'device-host-profile-v1'],
                 'session_create': {'sources': sorted(SURFACES),
                                    'parameters': sorted(CREATE_FIELDS | {'title'})},

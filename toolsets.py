@@ -165,6 +165,12 @@ TOOLSETS = {
         ["iphone", "devices_list", "device"],
         platforms=frozenset({"ios"}),
     ),
+    "secure_form": _ts(
+        "Ask the owner, in the Pal app, for secrets, sign-ins and browser hand-offs that go straight into their "
+        "Vault and never into chat (iOS app sessions only)",
+        ["secure_form"],
+        platforms=frozenset({"ios"}),
+    ),
     "clarify": _ts("Ask the user clarifying questions (multiple-choice or open-ended)", ["clarify"]),
     "decisions": _ts("Save what the owner decided, for every later session", ["decision_record"]),
     "commitment": _ts("Record and track promises to the owner that outlive a turn", ["commitment"]),

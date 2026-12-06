@@ -38,6 +38,8 @@ export interface ClientLocalGatewayEventMap {
   'approval.settled': CanonicalPromptEvent
   'clarify.request': CanonicalPromptEvent & { question?: string; choices?: string[]; multi_select?: boolean }
   'clarify.settled': CanonicalPromptEvent
+  'form.request': CanonicalPromptEvent & { form_kind?: string; title?: string; expires_at?: number }
+  'form.settled': CanonicalPromptEvent & { status?: 'cancelled' | 'expired' | 'submitted' }
   'dashboard.new_session_requested': { reason?: string }
   'gateway.protocol_error': { preview?: string }
   'gateway.reconnecting': { attempt?: number; delay_ms?: number }
