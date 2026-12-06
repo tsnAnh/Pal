@@ -208,6 +208,8 @@ class WebhookAdapter(BasePlatformAdapter):
     interactive_resume: bool = False
     # ``/p/<profile>/webhooks/<route>`` on the shared listener (``_resolve_request_profile``).
     serves_profile_prefix: bool = True
+    cron_follow_up_retry_seconds: float = 20.0
+    cron_follow_up_max_seconds: float = 3 * 3600.0
 
     def __init__(self, config: PlatformConfig):
         super().__init__(config, Platform.WEBHOOK)
@@ -240,6 +242,7 @@ class WebhookAdapter(BasePlatformAdapter):
         self._route_processor = WebhookRouteProcessor(script_timeout_seconds=self._script_timeout_seconds)
         # Opt-in per-route debounce of rapid same-entity events (route ``coalesce`` block). #92066
         self._coalescer = WebhookCoalescer(dispatch=self._dispatch_coalesced, render=self._render_prompt)
+        self._cron_followups: dict[tuple[Optional[str], str], str] = {}
 
     @property
     def token(self):
@@ -630,13 +633,15 @@ class WebhookAdapter(BasePlatformAdapter):
 
         async def _fire_cron_job() -> None:
             try:
-                from tools.cronjob_tools import EVENT_ALREADY_COVERED, execute_job_for_event
+                from tools.cronjob_tools import ALREADY_FIRING_ERROR, EVENT_ALREADY_COVERED, execute_job_for_event
                 # The job store (cron/jobs.json) and the run belong to the ROUTED profile, not the gateway's
                 # default home; to_thread copies contextvars so the scope follows. A cron job is a full agent
                 # run (minutes) — keep it off the gateway event loop.
                 with self._profile_scope(profile):
                     result = await asyncio.to_thread(execute_job_for_event, job_ref, event_context)
-                if not result.get("success"):
+                if result.get("error") == ALREADY_FIRING_ERROR:
+                    self._follow_up_cron_fire(job_ref, event_context, route_name=route_name, profile=profile)
+                elif not result.get("success"):
                     level = logging.INFO if result.get("error") in EVENT_ALREADY_COVERED else logging.WARNING
                     logger.log(level, "[webhook] cron-trigger job=%s route=%s did not complete cleanly: %s", job_ref,
                                route_name, result.get("error"))
@@ -647,6 +652,44 @@ class WebhookAdapter(BasePlatformAdapter):
         self._background_tasks.add(task)
         task.add_done_callback(self._background_tasks.discard)
         return task
+
+    def _follow_up_cron_fire(self, job_ref: str, event_context: str, *, route_name: str, profile: Optional[str]) -> None:
+        key = (profile, job_ref)
+        first = key not in self._cron_followups
+        self._cron_followups[key] = event_context
+        logger.info("[webhook] cron-trigger job=%s route=%s is running; it runs once more after this run", job_ref, route_name)
+        if not first:
+            return
+        task = asyncio.create_task(self._run_cron_follow_up(key, route_name))
+        self._background_tasks.add(task)
+        task.add_done_callback(self._background_tasks.discard)
+
+    async def _run_cron_follow_up(self, key: tuple[Optional[str], str], route_name: str) -> None:
+        from tools.cronjob_tools import ALREADY_FIRING_ERROR, execute_job_for_event
+        profile, job_ref = key
+        deadline = time.monotonic() + self.cron_follow_up_max_seconds
+        while time.monotonic() < deadline:
+            await asyncio.sleep(self.cron_follow_up_retry_seconds)
+            event_context = self._cron_followups.pop(key, None)
+            if event_context is None:
+                return
+            try:
+                with self._profile_scope(profile):
+                    result = await asyncio.to_thread(execute_job_for_event, job_ref, event_context)
+            except Exception:
+                logger.exception("[webhook] cron-trigger follow-up failed job=%s route=%s", job_ref, route_name)
+                return
+            if result.get("error") != ALREADY_FIRING_ERROR:
+                if not result.get("success"):
+                    logger.info("[webhook] cron-trigger follow-up job=%s route=%s did not complete cleanly: %s", job_ref,
+                                route_name, result.get("error"))
+                return
+            if key in self._cron_followups:
+                return
+            self._cron_followups[key] = event_context
+        self._cron_followups.pop(key, None)
+        logger.warning("[webhook] cron-trigger follow-up job=%s route=%s gave up: the job was still running after %.0f s",
+                       job_ref, route_name, self.cron_follow_up_max_seconds)
 
     def _resolve_route(self, request: web.Request) -> tuple[str, Optional[dict], Any, Optional[web.Response]]:
         """Route + profile lookup for a POST; ``(route_name, route_config, profile, error_response)``."""
