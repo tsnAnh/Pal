@@ -13,6 +13,7 @@ extension ChatModel {
         switch prompt.kind {
         case .clarify: try await session.answerClarifyForm(prompt, answers: answers)
         case .approval: try await session.answerOwnerForm(prompt, answers: answers)
+        case .form: throw ChatError.unexpectedResponse(method: SecureFormWire.submitMethod)
         }
         markSettled(prompt, settled, since: started)
     }

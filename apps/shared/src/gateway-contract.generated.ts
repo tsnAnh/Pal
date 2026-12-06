@@ -7052,6 +7052,24 @@ export interface CanonicalGroupsPeerRegisterParams {
   grant: string
   catalog: Record<string, unknown>
 }
+export interface FormSubmitParams {
+  session_id: string
+  execution_generation: number
+  prompt_id: string
+  values: Record<string, string>
+}
+export interface FormSubmitResult {
+  status: 'submitted' | 'expired' | 'already_resolved' | 'failed'
+  handles?: Record<string, string> | null
+}
+export interface FormCancelParams {
+  session_id: string
+  execution_generation: number
+  prompt_id: string
+}
+export interface FormCancelResult {
+  status: 'cancelled' | 'expired' | 'already_resolved'
+}
 export interface CanonicalCreateParams {
   profile?: string | null
   request_id?: string | null
@@ -7104,7 +7122,7 @@ export interface CanonicalSnapshot {
   revision: number
   execution_generation: number
   pending: CanonicalPendingAdmission[]
-  prompts: CanonicalPendingPrompt[]
+  prompts: (CanonicalPendingPrompt | CanonicalPendingForm)[]
   info: CanonicalSnapshotInfo
   pending_connection?: ConnectionRequestPayload | null
   todo_state?: TodoState | null
@@ -7161,6 +7179,30 @@ export interface CanonicalPendingPrompt {
   question?: string | null
   multi_select?: boolean | null
   timeout_s?: number | null
+}
+/** One open form as ``form.request`` publishes it and ``session.resume`` replays it. */
+export interface CanonicalPendingForm {
+  kind: 'form'
+  prompt_id: string
+  execution_generation: number
+  form_kind: 'secret' | 'credential' | 'takeover' | 'connector'
+  title: string
+  purpose?: string | null
+  site?: string | null
+  steps?: string[] | null
+  service?: string | null
+  service_name?: string | null
+  fields: FormFieldCard[]
+  expires_at: number
+  timeout_s: number
+}
+export interface FormFieldCard {
+  id: string
+  label: string
+  secret: boolean
+  optional: boolean
+  help?: string | null
+  placeholder?: string | null
 }
 export interface CanonicalSnapshotInfo {
   provider?: string | null
@@ -10198,6 +10240,10 @@ export interface CanonicalRpcMethods {
   'display.stop': { params: DisplayStopParams; result: DisplayStopResult }
   /** One JPEG grab of the bot's screen; read-only, never changes the lease. */
   'display.thumbnail': { params: ProfileParams; result: DisplayThumbnailResult }
+  /** Generation-fenced close of a pending secure form: the bot is told it was cancelled, nothing is stored. */
+  'form.cancel': { params: FormCancelParams; result: FormCancelResult }
+  /** Generation-fenced submit of a pending secure form (capability secure-form-v1). The values go straight into the Hermes Vault; the result carries a status and Vault handles, never a value. failed = nothing stored, the form stays pending. A takeover hand-back is values {}. */
+  'form.submit': { params: FormSubmitParams; result: FormSubmitResult }
   'groups.approve': { params: CanonicalRoomApproveParams; result: GroupsApproveResult }
   /** Read one committed attachment for a live room viewer. */
   'groups.attachment.download': { params: GroupsAttachmentDownloadParams; result: RoomAttachmentBytes }
@@ -10466,6 +10512,8 @@ export const CANONICAL_RPC_METHODS = [
   'display.status',
   'display.stop',
   'display.thumbnail',
+  'form.cancel',
+  'form.submit',
   'groups.approve',
   'groups.attachment.download',
   'groups.attachment.upload',

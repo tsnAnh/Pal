@@ -300,6 +300,11 @@ def _setup_mcp_shim(agent, args: dict, ctx: InlineToolContext) -> Any:
     }, ctx)
 
 
+def _secure_form(agent, args: dict, ctx: InlineToolContext) -> Any:
+    from tools.secure_form_tool import secure_form_tool
+    return secure_form_tool(args, callback=getattr(agent, "secure_form_callback", None))
+
+
 # Order is the historical if/elif order of ``execute_tool_calls_sequential``.
 _RAW_INLINE_TOOL_EXECUTORS: dict[str, InlineToolExecutor] = {
     "todo_list": _tool(
@@ -322,6 +327,7 @@ _RAW_INLINE_TOOL_EXECUTORS: dict[str, InlineToolExecutor] = {
         callback=lambda agent, ctx: agent.clarify_callback, call_id=lambda agent, ctx: ctx.tool_call_id,
         queue=lambda agent, ctx: getattr(agent, "clarify_queue", None),
     ),
+    "secure_form": _secure_form,
     "read_terminal": _callback_tool(
         "tools.read_terminal_tool", "read_terminal_tool", "read_terminal_callback",
         ("start_line", "start_line"), ("count", "count"),

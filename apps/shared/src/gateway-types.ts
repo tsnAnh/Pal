@@ -66,6 +66,22 @@ export interface CanonicalClarifyPrompt extends CanonicalSharedPrompt {
   questions?: Array<{ choices?: null | string[]; multi_select?: boolean; qid: string; question: string }>
 }
 
+/** A secure ask-form (`gateway/session_secure_form.py`): labels and field names only, never values.
+ *  Answered through `form.submit` / `form.cancel`; replayed in `session.resume` `prompts`. */
+export interface CanonicalFormPrompt extends Omit<CanonicalSharedPrompt, 'kind'> {
+  expires_at: number
+  fields: Array<{ help?: string; id: string; label: string; optional: boolean; placeholder?: string; secret: boolean }>
+  form_kind: 'connector' | 'credential' | 'secret' | 'takeover'
+  kind: 'form'
+  purpose?: string
+  service?: string
+  service_name?: string
+  site?: string
+  steps?: string[]
+  timeout_s: number
+  title: string
+}
+
 /** Events the canonical gateway publishes that the generated `tui_gateway` contract does not
  *  declare (it has no server→client prompt frames; controls ride the event stream). */
 export interface CanonicalGatewayEventMap {
@@ -73,6 +89,10 @@ export interface CanonicalGatewayEventMap {
   'approval.settled': Pick<CanonicalSharedPrompt, 'execution_generation' | 'prompt_id'>
   'clarify.request': CanonicalClarifyPrompt
   'clarify.settled': Pick<CanonicalSharedPrompt, 'execution_generation' | 'prompt_id'>
+  'form.request': CanonicalFormPrompt
+  'form.settled': Pick<CanonicalSharedPrompt, 'execution_generation' | 'prompt_id'> & {
+    status: 'cancelled' | 'expired' | 'submitted'
+  }
 }
 
 export type AnyGatewayEventMap = CanonicalGatewayEventMap & GatewayEventMap

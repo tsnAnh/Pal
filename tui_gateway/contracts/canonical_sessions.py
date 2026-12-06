@@ -12,6 +12,7 @@ from .connectors_operation import ConnectionRequestPayload
 from .sessions import OpenRequestEntry, TodoState
 from .canonical import (AdmissionStatus, CanonicalClientLabel, CanonicalSessionRef, PromptResponseResult,
                         SessionInventoryFields)
+from .canonical_forms import CanonicalPendingForm
 from .registry import canonical_method
 
 
@@ -202,7 +203,7 @@ class CanonicalSnapshot(Result):
     revision: int
     execution_generation: int
     pending: list[CanonicalPendingAdmission]
-    prompts: list[CanonicalPendingPrompt]
+    prompts: list[CanonicalPendingPrompt | CanonicalPendingForm]
     info: CanonicalSnapshotInfo
     # The open ``manage_connections`` card, so a resume restores it while the tool waits.
     pending_connection: ConnectionRequestPayload | None = None

@@ -14748,6 +14748,129 @@
         "title": "CanonicalPendingAdmission",
         "type": "object"
       },
+      "CanonicalPendingForm": {
+        "additionalProperties": false,
+        "description": "One open form as ``form.request`` publishes it and ``session.resume`` replays it.",
+        "properties": {
+          "kind": {
+            "const": "form",
+            "title": "Kind",
+            "type": "string"
+          },
+          "prompt_id": {
+            "title": "Prompt Id",
+            "type": "string"
+          },
+          "execution_generation": {
+            "title": "Execution Generation",
+            "type": "integer"
+          },
+          "form_kind": {
+            "enum": [
+              "secret",
+              "credential",
+              "takeover",
+              "connector"
+            ],
+            "title": "Form Kind",
+            "type": "string"
+          },
+          "title": {
+            "title": "Title",
+            "type": "string"
+          },
+          "purpose": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Purpose"
+          },
+          "site": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Site"
+          },
+          "steps": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Steps"
+          },
+          "service": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Service"
+          },
+          "service_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Service Name"
+          },
+          "fields": {
+            "items": {
+              "$ref": "#/components/schemas/FormFieldCard"
+            },
+            "title": "Fields",
+            "type": "array"
+          },
+          "expires_at": {
+            "title": "Expires At",
+            "type": "number"
+          },
+          "timeout_s": {
+            "title": "Timeout S",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "kind",
+          "prompt_id",
+          "execution_generation",
+          "form_kind",
+          "title",
+          "fields",
+          "expires_at",
+          "timeout_s"
+        ],
+        "title": "CanonicalPendingForm",
+        "type": "object"
+      },
       "CanonicalPendingPrompt": {
         "additionalProperties": false,
         "properties": {
@@ -16375,7 +16498,14 @@
           },
           "prompts": {
             "items": {
-              "$ref": "#/components/schemas/CanonicalPendingPrompt"
+              "anyOf": [
+                {
+                  "$ref": "#/components/schemas/CanonicalPendingPrompt"
+                },
+                {
+                  "$ref": "#/components/schemas/CanonicalPendingForm"
+                }
+              ]
             },
             "title": "Prompts",
             "type": "array"
@@ -28748,6 +28878,169 @@
           "content"
         ],
         "title": "ForeignTurn",
+        "type": "object"
+      },
+      "FormCancelParams": {
+        "additionalProperties": false,
+        "properties": {
+          "session_id": {
+            "title": "Session Id",
+            "type": "string"
+          },
+          "execution_generation": {
+            "title": "Execution Generation",
+            "type": "integer"
+          },
+          "prompt_id": {
+            "title": "Prompt Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "session_id",
+          "execution_generation",
+          "prompt_id"
+        ],
+        "title": "FormCancelParams",
+        "type": "object"
+      },
+      "FormCancelResult": {
+        "additionalProperties": false,
+        "properties": {
+          "status": {
+            "enum": [
+              "cancelled",
+              "expired",
+              "already_resolved"
+            ],
+            "title": "Status",
+            "type": "string"
+          }
+        },
+        "required": [
+          "status"
+        ],
+        "title": "FormCancelResult",
+        "type": "object"
+      },
+      "FormFieldCard": {
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "label": {
+            "title": "Label",
+            "type": "string"
+          },
+          "secret": {
+            "title": "Secret",
+            "type": "boolean"
+          },
+          "optional": {
+            "title": "Optional",
+            "type": "boolean"
+          },
+          "help": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Help"
+          },
+          "placeholder": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Placeholder"
+          }
+        },
+        "required": [
+          "id",
+          "label",
+          "secret",
+          "optional"
+        ],
+        "title": "FormFieldCard",
+        "type": "object"
+      },
+      "FormSubmitParams": {
+        "additionalProperties": false,
+        "properties": {
+          "session_id": {
+            "title": "Session Id",
+            "type": "string"
+          },
+          "execution_generation": {
+            "title": "Execution Generation",
+            "type": "integer"
+          },
+          "prompt_id": {
+            "title": "Prompt Id",
+            "type": "string"
+          },
+          "values": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "title": "Values",
+            "type": "object"
+          }
+        },
+        "required": [
+          "session_id",
+          "execution_generation",
+          "prompt_id",
+          "values"
+        ],
+        "title": "FormSubmitParams",
+        "type": "object"
+      },
+      "FormSubmitResult": {
+        "additionalProperties": false,
+        "properties": {
+          "status": {
+            "enum": [
+              "submitted",
+              "expired",
+              "already_resolved",
+              "failed"
+            ],
+            "title": "Status",
+            "type": "string"
+          },
+          "handles": {
+            "anyOf": [
+              {
+                "additionalProperties": {
+                  "type": "string"
+                },
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Handles"
+          }
+        },
+        "required": [
+          "status"
+        ],
+        "title": "FormSubmitResult",
         "type": "object"
       },
       "FreeTierAckNoticeResult": {
@@ -71436,6 +71729,42 @@
         "name": "result",
         "schema": {
           "$ref": "#/components/schemas/DisplayThumbnailResult"
+        }
+      }
+    },
+    {
+      "name": "form.cancel",
+      "summary": "Generation-fenced close of a pending secure form: the bot is told it was cancelled, nothing is stored.",
+      "params": [
+        {
+          "name": "params",
+          "schema": {
+            "$ref": "#/components/schemas/FormCancelParams"
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "$ref": "#/components/schemas/FormCancelResult"
+        }
+      }
+    },
+    {
+      "name": "form.submit",
+      "summary": "Generation-fenced submit of a pending secure form (capability secure-form-v1). The values go straight into the Hermes Vault; the result carries a status and Vault handles, never a value. failed = nothing stored, the form stays pending. A takeover hand-back is values {}.",
+      "params": [
+        {
+          "name": "params",
+          "schema": {
+            "$ref": "#/components/schemas/FormSubmitParams"
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "$ref": "#/components/schemas/FormSubmitResult"
         }
       }
     },

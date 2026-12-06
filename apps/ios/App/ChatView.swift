@@ -29,6 +29,10 @@ struct ChatView: View {
     var body: some View {
         let _ = PalPerf.event("chat.view.body") // swiftlint:disable:this redundant_discardable_let
         ChatTranscriptList(model: model, scroll: scroll, teach: teach, router: router)
+            .environment(\.openBotComputer, { name in
+                router.push(.computer(botName: name))
+                return true
+            })
             .palSafeAreaBar(edge: .bottom) {
                 ChatBottomBar(
                     model: model,

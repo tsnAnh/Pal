@@ -65,7 +65,7 @@ def _chat_tools(runner, source, config=CONFIG) -> set[str]:
 
 
 def _bot_chat_tools(config=CONFIG) -> set[str]:
-    return _tools(_resolve_toolsets({}, dict(config), "ios", False, bot=True)) - _tools(["iphone"])
+    return _tools(_resolve_toolsets({}, dict(config), "ios", False, bot=True)) - _tools(["iphone", "secure_form"])
 
 
 def _platform_selection(platform=Platform.SLACK) -> set[str]:
@@ -115,7 +115,7 @@ def test_an_allowlisted_user_gets_every_bot_chat_tool_and_can_message_bots(
     monkeypatch.setenv(f"{platform.value.upper()}_ALLOWED_USERS", OWNER)
     runner, source = _runner(platform=platform), _source(platform, chat_type=chat_type)
     assert _bot_chat_tools() - _chat_tools(runner, source) == set()
-    assert not _chat_tools(runner, source) & _tools(["iphone"])
+    assert not _chat_tools(runner, source) & _tools(["iphone", "secure_form"])
     assert {"terminal", "read_file", "execute_code", "clarify", "commitment", "cronjob_manage"} <= _chat_tools(
         runner, source)
     assert _can_message_bots(runner, source)

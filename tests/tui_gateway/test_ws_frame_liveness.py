@@ -53,3 +53,19 @@ def test_an_unparseable_frame_is_still_a_sign_of_life(monkeypatch):
 def test_a_peer_that_never_sent_a_frame_has_no_liveness_stamp(monkeypatch):
     transport, seen = _run(monkeypatch, [])
     assert transport.last_frame_at is None and seen == [None]
+
+
+def test_a_malformed_form_submit_frame_never_reaches_the_log(monkeypatch, caplog):
+    secret = "sentinel-secret-7f3a91"
+    broken = f'{{"jsonrpc":"2.0","id":1,"method":"form.submit","params":{{"values":{{"key":"{secret}"}}'
+    values_first = f'{{"params":{{"values":{{"key":"{secret}"'
+    with caplog.at_level("DEBUG"):
+        _run(monkeypatch, [broken, values_first])
+    assert "parse error" in caplog.text
+    assert secret not in caplog.text
+
+
+def test_other_malformed_frames_keep_their_log_preview(monkeypatch, caplog):
+    with caplog.at_level("DEBUG"):
+        _run(monkeypatch, ["not json at all"])
+    assert "not json at all" in caplog.text

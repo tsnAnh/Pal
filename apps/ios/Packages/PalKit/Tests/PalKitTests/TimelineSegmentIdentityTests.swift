@@ -67,6 +67,7 @@ private struct Chat {
         case .user(let text, _): "U:" + text
         case .assistant(let text, _, _): "A:" + text.trimmingCharacters(in: .whitespacesAndNewlines)
         case .clarify: "clarify-card"
+        case .secureForm: "secure-form"
         case .clarifyAnswered(let record): "answered:" + record.question
         case .tool(let call): "tool:" + call.toolID
         case .connection: "connection"

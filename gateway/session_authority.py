@@ -416,6 +416,7 @@ class SessionAuthority:
                 live.event_stream.on_overflow = partial(self._retire_overflowed, ref.session_id)
             active_generation = handle.execution_generation if handle.execution_state == "running" else None
             prompts = (*live.controls.snapshot(ref.session_id, active_generation),
+                       *live.controls.forms.snapshot(ref.session_id, active_generation),
                        *clarify_queue.cards(self, ref.session_id, handle.execution_generation))
             epoch, sequence = live.event_stream.watermark()
             if history:

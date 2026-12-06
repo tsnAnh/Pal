@@ -613,6 +613,8 @@ class TurnRunner(GatewayTurnProgressMixin, GatewaySessionAgentMixin):
         agent.memory_notifications = str(mem_notif).lower() if mem_notif else ("off" if quiet else "on")
         agent.clarify_callback = self._clarify_callback_sync
         agent.clarify_queue = self._queue_clarify
+        from gateway.session_secure_form_methods import callback_for
+        agent.secure_form_callback = callback_for(self)
         from gateway.run_turn_runner_clarify_delivery import clarify_context_sink, split_hand_typed_ask
         agent.clarify_context_callback = None if want_interim_messages else clarify_context_sink(self)
         agent.clarify_split_item = partial(split_hand_typed_ask, self)

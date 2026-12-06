@@ -73,6 +73,8 @@ struct ChatRowView: View {
                 .rowHoverWiring(actions)
         case .clarifyAnswered, .clarify:
             ClarifyRowContent(kind: row.kind, accent: context.accent, model: model)
+        case .secureForm(let card):
+            SecureFormRowContent(card: card, model: model)
         case .connection(let card):
             ConnectionRequestCard(card: card, answering: context.answeringConnections) { target, decision in
                 model.answerConnection(opID: card.operation.opID, target: target.name, decision: decision)
