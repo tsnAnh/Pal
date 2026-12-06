@@ -230,6 +230,7 @@ final class ConnectionModel {
             phase = .connected(instanceID: description.instanceID)
             cache.removeAll(except: accountKey)
             LaunchClock.mark("connected", on: diagnostics)
+            warmConnectCatalog()
         } catch {
             if await auth.isSignedIn {
                 phase = .failed(Self.message(for: error))

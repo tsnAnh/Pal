@@ -48,6 +48,16 @@ private let sample = [
 @Suite("Connect Apps on the Mac", .serialized)
 @MainActor
 struct ConnectAppsMacTests {
+    @Test func aCachedCatalogIsReadyBeforeAnyRequestAndSurvivesAFailedRefresh() async throws {
+        let model = try makeModel(sample)
+        #expect(model.phase == .ready)
+        #expect(model.catalog.apps.count == sample.count)
+
+        await model.reload()
+        #expect(model.phase == .ready)
+        #expect(model.catalog.apps.count == sample.count)
+    }
+
     @Test func sectionsAreBuiltOncePerDataChangeAndRowsAreFilteredFromTheCache() throws {
         let model = try makeModel(sample)
         for _ in 0..<6 { _ = model.macState }

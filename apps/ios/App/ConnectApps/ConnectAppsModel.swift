@@ -130,7 +130,7 @@ final class ConnectAppsModel {
     private let currentBot: String?
     let diagnostics = Diagnostics.osLog()
     let surfaces: SurfaceCache
-    private var catalogKey: SurfaceKey { .screen("connect-catalog", bot: profile ?? "") }
+    private let store: ConnectCatalogStore
     var capabilitiesKey: SurfaceKey { .screen("connect-capabilities", bot: capabilityProfile ?? "") }
 
     init(
@@ -163,7 +163,8 @@ final class ConnectAppsModel {
             return try await connection.rpc(method, params)
         }))
         surfaces = connection.surfaces
-        if let held = surfaces.remembered(ConnectCatalog.self, catalogKey) {
+        store = ConnectCatalogStore(surfaces: connection.surfaces, service: connectService, profile: profile)
+        if let held = store.held {
             catalog = held
             phase = .ready
         }
@@ -188,6 +189,7 @@ final class ConnectAppsModel {
         openInterval = PalPerf.begin("connect.open")
         rpcTally.withLock { $0 = 0 }
         Task { await loadSlack() }
+        if catalog.apps.isEmpty, let restored = await store.restored() { adopt(restored) }
         await reload()
         Task { await devices.start() }
         await loadCapabilities()
@@ -205,12 +207,17 @@ final class ConnectAppsModel {
         await customConnector?.discard()
     }
 
+    private func adopt(_ fresh: ConnectCatalog) {
+        if fresh != catalog {
+            catalog = fresh
+            catalogRevision += 1
+        }
+        phase = .ready
+    }
+
     func reload() async {
         do {
-            catalog = try await service.load()
-            catalogRevision += 1
-            phase = .ready
-            surfaces.remember(catalog, catalogKey)
+            adopt(try await store.refreshed())
             setupRecords = (try? await service.setupProgress()) ?? []
             Task { await probeT3Code() }
         } catch {

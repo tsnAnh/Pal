@@ -1465,8 +1465,10 @@ def _(rid, params: dict) -> dict:
     mcp_catalog = _tools_mod("hermes_cli.mcp_catalog")
     accounts = _tools_mod("tui_gateway.mcp_account_rpc")
     out = []
+    installed = mcp_catalog.installed_servers()
     for entry in mcp_catalog.list_catalog():
-        rows = accounts.account_rows(entry.name)
+        rows = accounts.account_rows(entry.name, installed)
+        cfg = installed.get(entry.name)
         try:
             requires = [str(k) for k in (getattr(entry, "env_keys", None) or [])]
         except Exception:
@@ -1476,8 +1478,8 @@ def _(rid, params: dict) -> dict:
             "name": entry.name, "description": getattr(entry, "description", "") or "",
             "connector_slug": getattr(entry, "connector_slug", None),
             "signin_on": getattr(getattr(entry, "auth", None), "signin_on", None),
-            "installed": bool(mcp_catalog.is_installed(entry.name)),
-            "enabled": bool(mcp_catalog.is_enabled(entry.name)), "requires": requires,
+            "installed": entry.name in installed,
+            "enabled": bool(cfg) and mcp_catalog.server_enabled(cfg), "requires": requires,
             "setup": (getattr(entry, "post_install", "") or "").strip(),
             "transport": str(getattr(transport, "kind", "") or transport or "stdio"),
             "accounts": rows, "needs_auth_reason": accounts.connector_reason(entry.name, rows)})

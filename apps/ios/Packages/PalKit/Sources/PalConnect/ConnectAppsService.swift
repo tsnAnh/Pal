@@ -103,16 +103,34 @@ public struct ConnectAppsService: Sendable {
     }
 
     public func load() async throws -> ConnectCatalog {
-        async let entries = attempt { try decodeList(await call("connectors.catalog"), key: "connectors", as: PalCatalogEntry.self) }
-        async let presets = attempt { try decodeList(await call("mcp.catalog"), key: "servers", as: McpPresetEntry.self) }
-        async let skills = attempt { InstalledSkill.parse(try await call("skills.manage", ["action": "list"])) }
-        async let servers = attempt { try decodeList(await call("mcp.servers.list"), key: "servers", as: McpServerEntry.self) }
-        let (entriesResult, presetsResult, skillsResult, serversResult) = await (entries, presets, skills, servers)
-        if entriesResult == nil, presetsResult == nil { throw ConnectAppsError.unavailable }
+        catalog(from: try await fetch())
+    }
+
+    public func fetch() async throws -> ConnectCatalogSnapshot {
+        async let connectors = attempt { try rawRows(await call("connectors.catalog"), key: "connectors") }
+        async let presets = attempt { try rawRows(await call("mcp.catalog"), key: "servers") }
+        async let skills = attempt { try await call("skills.manage", ["action": "list"]) }
+        async let servers = attempt { try rawRows(await call("mcp.servers.list"), key: "servers") }
+        let (connectorRows, presetRows, skillsReply, serverRows) = await (connectors, presets, skills, servers)
+        if connectorRows == nil, presetRows == nil { throw ConnectAppsError.unavailable }
+        return ConnectCatalogSnapshot(connectors: connectorRows, presets: presetRows, skills: skillsReply, servers: serverRows)
+    }
+
+    public func catalog(from snapshot: ConnectCatalogSnapshot) -> ConnectCatalog {
         let perf = PalPerf.begin("connect.catalog.build"); defer { perf.end() }
         return ConnectCatalog.make(
-            catalog: entriesResult ?? [], mcp: presetsResult ?? [], skills: skillsResult ?? [], servers: serversResult ?? []
+            catalog: decodeRows(snapshot.connectors, as: PalCatalogEntry.self), mcp: decodeRows(snapshot.presets, as: McpPresetEntry.self),
+            skills: snapshot.skills.map(InstalledSkill.parse) ?? [], servers: decodeRows(snapshot.servers, as: McpServerEntry.self)
         )
+    }
+
+    private func rawRows(_ value: JSONValue, key: String) throws -> [JSONValue] {
+        guard let rows = value[key]?.arrayValue else { throw ConnectAppsError.failed }
+        return rows
+    }
+
+    private func decodeRows<T: Decodable & Sendable>(_ rows: [JSONValue]?, as type: T.Type) -> [T] {
+        (rows ?? []).compactMap { try? $0.decoded(as: T.self) }
     }
 
     private func attempt<T: Sendable>(_ work: () async throws -> T) async -> T? {
