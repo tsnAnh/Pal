@@ -49,3 +49,15 @@ def test_a_renamed_ui_test_is_named_and_a_live_one_passes(tmp_path, capsys):
     assert refs.main(repo) == 1
     out = capsys.readouterr().out
     assert "testGone" in out and "testSignIn`" not in out
+
+
+def test_a_feature_file_must_keep_the_four_sections(tmp_path, capsys):
+    repo = _repo(tmp_path, "ok\n")
+    feature = repo / ".agents/skills/verify-x/features/login.md"
+    feature.parent.mkdir(parents=True)
+    feature.write_text("# Login\n\n## Sub-features\n\n## How to get to it (user POV)\n\n## Driving it with x\n\n## Gotchas\n")
+    _git(repo, "add", ".")
+    assert refs.main(repo) == 0
+    feature.write_text("# Login\n\n## Sub-features\n\n## Gotchas\n")
+    assert refs.main(repo) == 1
+    assert "login.md:1" in capsys.readouterr().out

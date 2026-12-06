@@ -23,18 +23,8 @@ Hardening invariants — each guards a real failure; don't weaken without answer
   profiles legitimately carry a `daily-brief`; the parallel pool is keyed by home
   (`cron.max_parallel_jobs` is per profile); and the stale-code yield gate asks
   `scheduler_ownership.owns_cron_tick_for(home)` / `live_gateway_ticking(home)` instead of the
-  process-global runtime-lock boolean. Public accessors (`get_running_job_ids`,
-  `get_running_job_details`, `get_wedged_job_ids`) still report the host-wide union of bare job
-  ids for the shutdown drain, but LIVENESS consumers (`jobs.py::_job_running_in_this_process`,
-  `tools/cronjob_tools`) ask `is_job_running(job_id, home=...)` — the union made profile A's
-  running `daily-brief` answer for profile B's idle one.
-- **A claim is released under the key it was registered with.** The cron scope is a ContextVar:
-  `try_register_running_job` runs on the ticker thread inside `_profile_cron_scope`, while the
-  pool worker's `finally` sits OUTSIDE `ctx.run` and resolves the LAUNCH home. Pass the
-  registering home (`release_running_job(job_id, home=...)`), or every secondary profile's claim
-  leaks — the job skips a fire window until the force-release backstop sweeps it, and the drain
-  sees phantom work. Never rebuild a home from a key half (`Path(key[0])`): `hermes_home_key`
-  normcases, so use `_inflight_home_path`.
+  process-global runtime-lock boolean. Public accessors report the host-wide union of bare job ids for the shutdown drain only;
+  liveness and release calls pass `home=` (`scripts/ci/check_cron_home_arg.py`).
 - **The host gateway stands down for a profile that runs its OWN gateway** (`run.py::_cron_profile_gate`): compare the liveness PID against `os.getpid()`, since this process holds the launch `gateway.pid` AND publishes every served profile, so a bare liveness answer would stand cron down host-wide.
 - The cron ticker runs in the desktop-spawned backend when `HERMES_DESKTOP=1` — that env var means
   "spawned by the app", not "a GUI is watching" (root: capability is a property of the session).

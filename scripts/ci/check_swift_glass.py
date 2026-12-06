@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Fail when Pal Swift code breaks the Liquid Glass design rules (table in apps/ios/AGENTS.md).
+"""Fail when Pal Swift code breaks the Liquid Glass design rules (rule ids below).
 
 Text matching only (no Swift toolchain): each rule reads source with a small bracket-aware
 scanner, so it sees shapes, not types. Findings already on main are listed in
@@ -551,7 +551,7 @@ def main(argv: list[str]) -> int:
     for finding in fresh:
         print(finding.render())
     if fresh:
-        print(f"\n{len(fresh)} Liquid Glass design finding(s) (rules: apps/ios/AGENTS.md). Fix the code; "
+        print(f"\n{len(fresh)} Liquid Glass design finding(s) (rule ids above). Fix the code; "
               f'for a justified exception add "// {OPT_OUT}" on the line. Existing findings live in {BASELINE_NAME}; '
               "never add new ones there.")
         return 1

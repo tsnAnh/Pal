@@ -9,6 +9,8 @@ Checked, in backticks only:
   * a repo-relative path whose first segment is a top-level tracked entry (``tools/registry.py``,
     ``apps/ios/UITests``). ``tools/x`` also passes when ``tools/x.py`` or the directory exists.
   * ``Class/testName`` in the verify-ios skill, which must be a ``func`` in apps/ios/UITests.
+  * a skill ``features/*.md`` file (README excluded) keeps the entry contract its README states:
+    four H2 sections in a fixed order.
 
 Kit-managed files (.agents/dispatch.*, .agents/review-bot-patterns.md, .agents/hooks) are not read.
 
@@ -27,6 +29,8 @@ TOKEN = re.compile(r"`([A-Za-z0-9_.][A-Za-z0-9_./-]*)(?::\d+)?`")
 TEST_REF = re.compile(r"`([A-Z][A-Za-z0-9]*Tests)/(test[A-Za-z0-9_]+)`")
 PATH_EXTENSIONS = {".py", ".ts", ".tsx", ".mjs", ".md", ".json", ".yml", ".yaml", ".sh", ".swift", ".toml", ".txt", ".cfg", ".tla"}
 ILLUSTRATIVE = {"tools/your_tool.py"}
+FEATURE_FILE = re.compile(r"^\.agents/skills/[^/]+/features/(?!README\.md$)[^/]+\.md$")
+FEATURE_SECTIONS = ("Sub-features", "How to get to it (user POV)", "Driving it with", "Gotchas")
 
 
 def _git_files(repo: Path) -> list[str]:
@@ -55,7 +59,12 @@ def main(repo: Path) -> int:
     )
     problems = []
     for doc in filter(AGENT_TEXT.search, files):
-        for number, line in enumerate((repo / doc).read_text(encoding="utf-8").splitlines(), 1):
+        lines = (repo / doc).read_text(encoding="utf-8").splitlines()
+        if FEATURE_FILE.match(doc):
+            sections = [line[3:] for line in lines if line.startswith("## ")]
+            if len(sections) != len(FEATURE_SECTIONS) or not all(s.startswith(w) for s, w in zip(sections, FEATURE_SECTIONS)):
+                problems.append(f"{doc}:1: H2 sections must be {', '.join(FEATURE_SECTIONS)} in that order, found {sections}")
+        for number, line in enumerate(lines, 1):
             for match in TEST_REF.finditer(line):
                 cls, name = match.groups()
                 if not re.search(rf"\bfunc {name}\b", ui_tests):

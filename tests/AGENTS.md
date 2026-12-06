@@ -22,17 +22,7 @@ is_windows=True)`) and declaration/packaging invariants ("pyproject declares `tz
 is on another OS to pass, it belongs on that OS.** A test that walks several platforms in
 sequence is split — host-native arm on Linux, other arms as their own marked tests.
 
-**Use the marker, never a bare `skipif`.** `scripts/ci/list_os_marked_tests.py`
-decides which files an OS lane imports by resolving the quoted specs inside
-`platforms(...)` (`"posix"` reaches the macOS lane, `"not linux"` reaches
-both others), and the lane then selects with `-m platforms` while the
-conftest's per-test host skips do the actual gating. A test gated with
-`@pytest.mark.skipif(sys.platform != "win32")` therefore runs on no host at
-all, silently — it is never imported by the lane that would run it, and the
-full-suite lanes skip it. `skipif(sys.platform == "win32")` becomes
-`platforms("posix")`; a non-host condition (`os.geteuid() == 0`) stays a
-separate `skipif` beside the marker. A misspelt spec is a collection error,
-not a skip.
+**Gate on `platforms(...)`, not `skipif` on the host OS** (`scripts/ci/check_test_platform_skips.py`): the OS lanes import files by resolving the quoted specs, so a `skipif(sys.platform != "win32")` runs on no host.
 
 ## Don't write change-detector tests
 
