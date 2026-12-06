@@ -19,7 +19,7 @@ struct ConnectCatalogStoreTests {
     private func session() -> SurfaceCache { SurfaceCache(store: disk, account: { "a|me" }) }
 
     private func store(_ surfaces: SurfaceCache, _ rpc: CustomRPC) -> ConnectCatalogStore {
-        ConnectCatalogStore(surfaces: surfaces, service: ConnectAppsService(rpc: rpc, profile: nil), profile: nil)
+        ConnectCatalogStore(surfaces: surfaces, service: ConnectAppsService(rpc: rpc, profile: nil), profile: nil, account: { "a|me" })
     }
 
     private func gateway(_ slugs: [String], extra: JSONValue = [:]) -> CustomRPC {

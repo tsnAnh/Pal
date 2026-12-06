@@ -163,7 +163,10 @@ final class ConnectAppsModel {
             return try await connection.rpc(method, params)
         }))
         surfaces = connection.surfaces
-        store = ConnectCatalogStore(surfaces: connection.surfaces, service: connectService, profile: profile)
+        store = ConnectCatalogStore(
+            surfaces: connection.surfaces, service: connectService, profile: profile,
+            account: { [weak connection] in connection?.accountKey ?? "" }
+        )
         if let held = store.held {
             catalog = held
             phase = .ready

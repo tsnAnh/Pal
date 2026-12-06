@@ -17,7 +17,7 @@ private struct OfflineTransport: HTTPTransport {
 private let tester = "connect-apps-mac-tests"
 
 @MainActor
-private func makeModel(_ apps: [ConnectApp]) throws -> ConnectAppsModel {
+private func makeModel(_ apps: [ConnectApp]?) throws -> ConnectAppsModel {
     let root = FileManager.default.temporaryDirectory.appending(path: "connect-apps-mac-tests-\(UUID().uuidString)", directoryHint: .isDirectory)
     let identity = DeviceIdentity(deviceID: "0B7F3F2E-5A4B-4E5E-9D1C-1F2E3D4C5B6A", formFactor: .phone, appVersion: "0.1.0 (1)")
     let transport = OfflineTransport()
@@ -29,7 +29,7 @@ private func makeModel(_ apps: [ConnectApp]) throws -> ConnectAppsModel {
         presence: ReachPresence(identity: identity),
         cache: CacheStore(root: root)
     )
-    connection.surfaces.remember(ConnectCatalog(apps: apps), SurfaceKey.screen("connect-catalog", bot: tester))
+    if let apps { connection.surfaces.remember(ConnectCatalog(apps: apps), SurfaceKey.screen("connect-catalog", bot: tester)) }
     let pool = DeviceHostPool(connection: connection, consent: DevicePermissionPresenter(botName: { $0 }))
     return ConnectAppsModel(
         connection: connection, pool: pool, profile: tester, botName: "Tester", browser: UnavailableAuthorizationBrowser()
@@ -48,6 +48,15 @@ private let sample = [
 @Suite("Connect Apps on the Mac", .serialized)
 @MainActor
 struct ConnectAppsMacTests {
+    @Test func withoutACacheAFailedWarmUpLeavesTheNormalLoadingPath() async throws {
+        let model = try makeModel(nil)
+        #expect(model.phase == .loading)
+        #expect(model.catalog.apps.isEmpty)
+
+        await model.reload()
+        #expect(model.phase == .unavailable)
+    }
+
     @Test func aCachedCatalogIsReadyBeforeAnyRequestAndSurvivesAFailedRefresh() async throws {
         let model = try makeModel(sample)
         #expect(model.phase == .ready)
