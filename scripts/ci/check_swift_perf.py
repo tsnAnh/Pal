@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Fail when Pal Swift code repeats a Mac performance mistake (table in apps/ios/AGENTS.md, "Performance").
+"""Fail when Pal Swift code repeats a Mac performance mistake (rule ids below).
 
 Same mechanism as ``check_swift_glass.py`` (text only, no Swift toolchain; its bracket-aware
 ``Source`` scanner and baseline helpers are reused). Findings already on main sit in
@@ -769,7 +769,7 @@ def main(argv: list[str]) -> int:
     for finding in fresh:
         print(finding.render())
     if fresh:
-        print(f"\n{len(fresh)} Mac performance finding(s) (rules: apps/ios/AGENTS.md, Performance). Fix the code; "
+        print(f"\n{len(fresh)} Mac performance finding(s) (rule ids above). Fix the code; "
               f'for a justified exception add "// {OPT_OUT}" on the line. Existing findings live in {BASELINE_NAME}; '
               "never add new ones there.")
         return 1

@@ -163,7 +163,7 @@ def check_<platform>_requirements() -> bool:
 - Redact sensitive identifiers (phone numbers, tokens) in all log output
 - Never log message bodies, subjects, display names/usernames, e-mail addresses or phone numbers at
   INFO or above: log `len(text)`, a platform id, `hash_for_log(chat_id)` or `redact_phone(...)`, and
-  put the verbatim value on `logger.debug` (HX017 flags the common names; see `gateway/AGENTS.md`)
+  put the verbatim value on `logger.debug` (HX017 flags the common names)
 - Implement reconnection with exponential backoff + jitter for streaming connections
 - Set `MAX_MESSAGE_LENGTH` if the platform has message size limits
 
