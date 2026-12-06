@@ -34,7 +34,7 @@ try {
   --destructive: #e88b96;
   --destructive-fill: rgba(232,139,150,.12);
   --working: #3fa75c;
-  --glass: rgba(58,58,60,.74);
+  --glass: rgba(34,34,36,.80);
   --glass-clear: rgba(245,245,245,.075);
   --glass-focus: rgba(245,245,245,.12);
   --glass-hover: rgba(245,245,245,.14);
@@ -262,29 +262,32 @@ h1, h2, h3 { font-weight: 600; letter-spacing: -.01em; }
 .tag { display: inline-flex; align-items: center; font-size: 11px; font-weight: 500; padding: 2px 9px; border-radius: 999px; background: var(--chip); color: var(--ink2); white-space: nowrap; line-height: 1.4; }
 
 .slash-host { position: absolute; left: var(--edge); right: var(--edge); bottom: 100%; z-index: 20; display: flex; }
-.slash { width: min(100%, 480px); border-radius: 20px; padding: 6px; display: flex; flex-direction: column; }
-.slash .list { overflow-y: auto; max-height: 252px; display: flex; flex-direction: column; gap: 1px; overscroll-behavior: contain; scrollbar-width: thin; }
-[data-device="mac"] .slash .list { max-height: 244px; }
-.srow { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 12px; align-items: center; padding: 6px 10px; min-height: 48px; border-radius: 14px; cursor: default; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; touch-action: pan-y; }
-[data-device="ipad"] .srow, [data-device="iphone"] .srow { min-height: 52px; }
+.slash { width: 100%; border-radius: 16px; padding: 6px; display: flex; flex-direction: column; }
+.slash .list { overflow-y: auto; max-height: 258px; display: flex; flex-direction: column; overscroll-behavior: contain; scrollbar-width: thin; scrollbar-color: var(--ink3) transparent; }
+.slash .list.more { -webkit-mask-image: linear-gradient(#000 calc(100% - 30px), transparent); mask-image: linear-gradient(#000 calc(100% - 30px), transparent); }
+.srow { display: flex; align-items: center; gap: 12px; padding: 0 10px; min-height: 30px; border-radius: 10px; cursor: default; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; touch-action: pan-y; font-size: 14px; line-height: 1.3; flex: none; }
+[data-device="ipad"] .srow, [data-device="iphone"] .srow { min-height: 44px; font-size: 15px; }
 .srow[aria-selected="true"] { background: var(--selected); }
 .srow:hover:not([aria-selected="true"]) { background: var(--hover); }
-.srow .txt { min-width: 0; display: flex; flex-direction: column; gap: 1px; }
-.srow .nm { font-size: 14px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; line-height: 1.3; }
-.srow .nm .pre { font-weight: 400; color: var(--ink3); }
+.srow .nm { flex: 0 1 auto; min-width: 0; max-width: 62%; font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.srow .nm .pre { font-weight: 400; color: var(--ink2); }
 .srow .nm mark { background: var(--selected); color: inherit; border-radius: 3px; }
-.srow .ds { font-size: 12px; color: var(--ink2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; line-height: 1.3; }
-.srow .tag { background: var(--chip); }
+.srow .ds { flex: 1 1 0; min-width: 0; color: var(--ink2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.srow .tag { flex: none; display: inline-flex; align-items: center; gap: 6px; padding: 3px 8px 3px 6px; border-radius: 8px; font-size: 13px; font-weight: 400; color: var(--ink); background: var(--chip); line-height: 1.3; }
+.srow .tag .ic { font-size: 15px; stroke-width: 1.5; }
 .srow[aria-selected="true"] .tag { background: var(--selected); }
-.snone { padding: 14px 12px; font-size: 13px; color: var(--ink3); text-align: center; }
+@container (max-width: 520px) {
+  .srow { display: grid; grid-template-columns: minmax(0, 1fr) auto; row-gap: 1px; align-content: center; padding-top: 5px; padding-bottom: 5px; min-height: 52px; }
+  .srow .nm { max-width: none; grid-column: 1; }
+  .srow .ds { grid-column: 1; grid-row: 2; font-size: 13px; }
+  .srow .tag { grid-column: 2; grid-row: 1 / span 2; }
+}
+.snone { padding: 14px 12px; font-size: 14px; color: var(--ink3); text-align: center; }
 .keys { display: flex; flex-wrap: wrap; gap: 4px 14px; padding: 8px 10px 4px; font-size: 11px; color: var(--ink3); }
 .keys kbd { font: 500 11px var(--font); background: var(--chip); color: var(--ink2); border-radius: 5px; padding: 1px 6px; margin-right: 4px; }
 [data-device="iphone"] .keys { display: none; }
-.pop { position: absolute; width: min(300px, calc(100% - 16px)); padding: 12px 14px; border-radius: 18px; z-index: 30; display: flex; flex-direction: column; gap: 6px; }
-.pop .pt { font-size: 13px; font-weight: 600; overflow-wrap: anywhere; display: flex; gap: 8px; justify-content: space-between; align-items: flex-start; }
-.pop .pt span { min-width: 0; }
-.pop p { font-size: 13px; line-height: 1.45; color: var(--ink2); overflow-wrap: anywhere; }
-.pop small { font-size: 11px; color: var(--ink3); }
+.pop { position: absolute; width: min(320px, calc(100% - 16px)); padding: 14px 16px; border-radius: 16px; z-index: 30; max-height: 420px; overflow: hidden; }
+.pop p { font-size: 14px; line-height: 1.45; color: var(--ink); overflow-wrap: anywhere; }
 
 .notes { margin-top: 28px; display: grid; gap: 16px; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); }
 .note { background: var(--elevated); border-radius: 18px; padding: 18px 20px; box-shadow: inset 0 0 0 1px var(--card-stroke); }
@@ -326,6 +329,9 @@ h1, h2, h3 { font-weight: 600; letter-spacing: -.01em; }
     <symbol id="i-back" viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></symbol>
     <symbol id="i-more" viewBox="0 0 24 24"><circle cx="6" cy="12" r="1.2"/><circle cx="12" cy="12" r="1.2"/><circle cx="18" cy="12" r="1.2"/></symbol>
     <symbol id="i-out" viewBox="0 0 24 24"><path d="M8 16L16 8M9 8h7v7"/></symbol>
+    <symbol id="i-grid" viewBox="0 0 24 24"><rect x="4" y="12" width="7" height="7" rx="1.5"/><rect x="13" y="12" width="7" height="7" rx="1.5"/><rect x="4" y="4" width="7" height="7" rx="1.5"/><path d="M16.5 3.5l3.5 3.5-3.5 3.5-3.5-3.5z"/></symbol>
+    <symbol id="i-folder" viewBox="0 0 24 24"><path d="M3 7a2 2 0 012-2h4l2 2h8a2 2 0 012 2v8a2 2 0 01-2 2H5a2 2 0 01-2-2z"/></symbol>
+    <symbol id="i-sparkle" viewBox="0 0 24 24"><path d="M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8z"/></symbol>
     <symbol id="i-sidebar" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="3"/><path d="M9 4v16"/></symbol>
   </defs>
 </svg>
@@ -693,6 +699,8 @@ h1, h2, h3 { font-weight: 600; letter-spacing: -.01em; }
     { name: "image_gen:edit-image", plugin: "image_gen", src: "Plugin", uses: 5, desc: "Edit an image from a short description: remove an object, change the background, fix the lighting." },
     { name: "disk-cleanup:free-space", plugin: "disk-cleanup", src: "Plugin", uses: 3, desc: "Find large old files on the bot's computer and offer to delete them." },
     { name: "codebase-inspection", plugin: "", src: "Built-in", uses: 2, desc: "Map an unfamiliar codebase: entry points, layers, tests and risky areas." },
+    { name: "verify-ios", plugin: "", src: "Repo", uses: 15, desc: "Drive and prove the Pal iOS app on a simulator against an isolated local gateway with a fake model: sign in, list bots, chat, check avatars, and capture video, screenshots and logs." },
+    { name: "verify-hermes", plugin: "", src: "Repo", uses: 4, desc: "Drive the real engine from this checkout in a sandbox and capture proof." },
     { name: "spike", plugin: "", src: "Built-in", uses: 1, desc: "Try one risky idea in a throwaway branch and report what you learned." }
   ];
 
@@ -723,11 +731,19 @@ h1, h2, h3 { font-weight: 600; letter-spacing: -.01em; }
     }).filter(function (x) { return x.r >= 0; }).sort(function (a, b) { return a.r - b.r || b.s.uses - a.s.uses; }).map(function (x) { return x.s; });
   }
 
+  var TAG_ICON = { "Built-in": "sparkle", Plugin: "grid", Repo: "folder" };
+  function tagHTML(src) { return '<span class="tag">' + ic(TAG_ICON[src]) + src + "</span>"; }
+  function updateFade(host) {
+    var l = host && host.querySelector(".list");
+    if (!l) return;
+    var f = function () { l.classList.toggle("more", l.scrollHeight - l.scrollTop - l.clientHeight > 4); };
+    f(); l.addEventListener("scroll", f);
+  }
   function slashHTML(list, q, sel, showKeys) {
     var inner;
     if (!list.length) inner = '<div class="snone" role="status">No skills match</div>';
     else inner = '<div class="list" role="listbox" aria-label="Skills">' + list.map(function (s, i) {
-      return '<div class="srow" role="option" id="sk-' + i + '" data-i="' + i + '" aria-selected="' + (i === sel) + '"><div class="txt"><div class="nm"><span class="pre">/skill:</span>' + hi(s.name, q) + '</div><div class="ds">' + esc(s.desc) + '</div></div><span class="tag">' + s.src + "</span></div>";
+      return '<div class="srow" role="option" id="sk-' + i + '" data-i="' + i + '" aria-selected="' + (i === sel) + '"><span class="nm"><span class="pre">/skill:</span>' + hi(s.name, q) + '</span><span class="ds">' + esc(s.desc) + '</span>' + tagHTML(s.src) + "</div>";
     }).join("") + "</div>";
     return '<div class="slash glass" data-slash>' + inner + (showKeys ? '<div class="keys" aria-hidden="true"><span><kbd>↑</kbd><kbd>↓</kbd>Move</span><span><kbd>⏎</kbd>Insert</span><span><kbd>⇥</kbd>Complete</span><span><kbd>esc</kbd>Close</span></div>' : "") + "</div>";
   }
@@ -861,7 +877,7 @@ h1, h2, h3 { font-weight: 600; letter-spacing: -.01em; }
     var q = parseQuery(draft);
     var items = scene.skills || (scene.skills = SKILLS.slice());
     var list = q === null ? [] : filterSkills(items, q);
-    var sel = st === "popover" ? 2 : 0;
+    var sel = st === "popover" ? Math.max(0, list.findIndex(function (x) { return x.name === "verify-ios"; })) : 0;
     var menu = q === null ? "" : '<div class="slash-host" data-host>' + slashHTML(list, q, sel, document.documentElement.dataset.device !== "iphone") + "</div>";
     scene.pinned = st === "popover";
     return frame(transcriptB(), { slash: menu, live: true, draft: draft });
@@ -896,21 +912,17 @@ h1, h2, h3 { font-weight: 600; letter-spacing: -.01em; }
       var p = document.createElement("div");
       p.className = "pop glass";
       p.setAttribute("role", "tooltip");
-      p.innerHTML = '<div class="pt"><span>/skill:' + esc(s.name) + '</span><span class="tag">' + s.src + "</span></div><p>" + esc(s.desc) + "</p><small>" + (s.plugin ? "From the " + esc(s.plugin) + " plugin" : "Comes with Pal") + " · used " + s.uses + " times</small>";
+      p.innerHTML = "<p>" + esc(s.desc) + "</p>";
       wrapEl.appendChild(p);
       var wrapRect = wrapEl.getBoundingClientRect();
       var panelRect = panel.getBoundingClientRect();
       var rowRect = row.getBoundingClientRect();
-      var popW = p.offsetWidth, popH = p.offsetHeight;
       var frameRect = wrapEl.closest(".chat").getBoundingClientRect();
-      var left = panelRect.right + 10 - wrapRect.left;
-      var top = rowRect.top - wrapRect.top - 4;
-      if (panelRect.right + 10 + popW > frameRect.right - 8) {
-        left = panelRect.left - wrapRect.left + Math.max(0, (panelRect.width - popW) / 2);
-        top = panelRect.top - wrapRect.top - popH - 10;
-        if (top + wrapRect.top < frameRect.top + 8) top = rowRect.top - wrapRect.top - popH + rowRect.height;
-      }
-      p.style.left = left + "px";
+      var popW = p.offsetWidth, popH = p.offsetHeight;
+      var left = panelRect.left + Math.min(panelRect.width * 0.32, panelRect.width - popW - 8) - wrapRect.left;
+      var top = rowRect.top - popH - 4 - wrapRect.top;
+      if (top + wrapRect.top < frameRect.top + 8) top = rowRect.bottom + 4 - wrapRect.top;
+      p.style.left = Math.max(8 - (wrapRect.left - frameRect.left), left) + "px";
       p.style.top = top + "px";
       state.popFor = i;
     }
@@ -932,6 +944,7 @@ h1, h2, h3 { font-weight: 600; letter-spacing: -.01em; }
       h.className = "slash-host"; h.setAttribute("data-host", "");
       h.innerHTML = slashHTML(state.list, state.q, state.sel, device() !== "iphone");
       wrapEl.prepend(h);
+      updateFade(h);
       var selRow = h.querySelector('[aria-selected="true"]');
       if (selRow) { var list = h.querySelector(".list"); selRow.scrollIntoView({ block: "nearest" }); void list; }
       input.setAttribute("aria-expanded", "true");
@@ -1031,10 +1044,11 @@ h1, h2, h3 { font-weight: 600; letter-spacing: -.01em; }
 
     state.q = parseQuery(input.value);
     state.list = state.q === null ? [] : filterSkills(scene.skills, state.q);
-    state.sel = scene.cur === "popover" ? 2 : 0;
+    state.sel = scene.cur === "popover" ? Math.max(0, state.list.findIndex(function (x) { return x.name === "verify-ios"; })) : 0;
     sendState();
     measure();
-    if (scene.cur === "popover") requestAnimationFrame(function () { showPop(2); });
+    updateFade(hostEl());
+    if (scene.cur === "popover") requestAnimationFrame(function () { showPop(state.sel); });
   }
 
   function buildScenes() {
