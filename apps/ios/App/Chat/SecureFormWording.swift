@@ -63,7 +63,7 @@ enum SecureFormWording {
 
     static func recordTitle(_ record: SecureFormRecord) -> String {
         let name = record.subject
-        switch (record.outcome, record.kind) {
+        return switch (record.outcome, record.kind) {
         case (.submitted, .secret): String(localized: "Saved securely")
         case (.submitted, .credential): String(localized: "Sign-in details provided")
         case (.submitted, .takeover): String(localized: "Handed back")
@@ -77,7 +77,7 @@ enum SecureFormWording {
 
     static func recordSubtitle(_ record: SecureFormRecord, bot: String) -> String {
         let name = record.subject
-        switch (record.outcome, record.kind) {
+        return switch (record.outcome, record.kind) {
         case (.submitted, _): record.site ?? record.title
         case (.cancelled, .connector): String(localized: "\(name) was not connected. Ask \(bot) again any time.")
         case (.cancelled, _): String(localized: "Nothing was sent. Ask \(bot) to try again.")
