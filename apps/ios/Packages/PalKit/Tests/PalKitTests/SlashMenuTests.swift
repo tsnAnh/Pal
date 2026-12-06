@@ -40,7 +40,7 @@ struct SlashMenuSkillTests {
         }
     }
 
-    @Test("a plugin skill is /skill:<plugin>:<name> and runs as the gateway's /<plugin>:<name>")
+    @Test("a plugin skill is listed and inserted as /skill:<plugin>:<name>")
     func pluginForm() throws {
         let review = try #require(items.first { $0.command == "/github:pr-review" })
         let plan = try #require(items.first { $0.command == "/plan" })
@@ -50,8 +50,9 @@ struct SlashMenuSkillTests {
         #expect(plan.label == "/skill:plan")
         #expect(plan.plugin == nil)
         #expect(plan.source == .builtIn)
-        #expect(SlashCatalog.insertion(for: review) == "/github:pr-review ")
-        #expect(SlashCatalog.insertion(for: plan) == "/plan ")
+        #expect(SlashCatalog.insertion(for: review) == "/skill:github:pr-review ")
+        #expect(SlashCatalog.insertion(for: plan) == "/skill:plan ")
+        #expect(SlashCatalog.query(in: SlashCatalog.insertion(for: review)) == nil)
     }
 
     @Test("a hub or local skill carries no source tag")

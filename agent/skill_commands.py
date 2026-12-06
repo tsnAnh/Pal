@@ -761,15 +761,24 @@ def resolve_skill_command_key(command: str, *, interactive: bool = False) -> Opt
     return resolve_slash_key(command, get_interactive_skill_commands() if interactive else get_skill_commands())
 
 
+SKILL_PREFIX = "skill:"
+
+
 def resolve_slash_key(command: str, table: Mapping[str, Any]) -> Optional[str]:
-    """``command`` -> ``"/slug"`` when present in *table* (``_`` normalized to ``-``), else None."""
+    """``command`` -> ``"/slug"`` when present in *table* (``_`` normalized to ``-``), else None.
+    ``skill:<name>`` (the native apps' menu form) resolves to the key of ``<name>``; an exact key wins."""
     if not command:
         return None
-    exact_key = f"/{command.lower()}"
-    if exact_key in table:
-        return exact_key
-    cmd_key = f"/{command.replace('_', '-').lower()}"
-    return cmd_key if cmd_key in table else None
+    for name in (command, command[len(SKILL_PREFIX):] if command.lower().startswith(SKILL_PREFIX) else None):
+        if not name:
+            continue
+        exact_key = f"/{name.lower()}"
+        if exact_key in table:
+            return exact_key
+        cmd_key = f"/{name.replace('_', '-').lower()}"
+        if cmd_key in table:
+            return cmd_key
+    return None
 
 
 def build_skill_invocation_message(

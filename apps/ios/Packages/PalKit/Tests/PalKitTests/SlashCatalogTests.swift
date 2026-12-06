@@ -74,10 +74,10 @@ struct SlashCatalogTests {
         #expect(SlashCatalog.parse(result).map(\.command) == ["/Work"])
     }
 
-    @Test("picking a skill replaces the draft with its command and a space")
+    @Test("picking a skill replaces the draft with its /skill: form and a space")
     func insertion() throws {
         let work = try #require(SlashCatalog.filter(items, query: "wo").first)
-        #expect(SlashCatalog.insertion(for: work) == "/work ")
+        #expect(SlashCatalog.insertion(for: work) == "/skill:work ")
         #expect(SlashCatalog.query(in: SlashCatalog.insertion(for: work)) == nil)
     }
 }

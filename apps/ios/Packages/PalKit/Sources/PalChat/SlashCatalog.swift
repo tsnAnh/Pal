@@ -48,7 +48,7 @@ public enum SlashCatalog {
     }
 
     public static func insertion(for item: SlashItem) -> String {
-        item.command + " "
+        item.label + " "
     }
 
     public static func completion(for item: SlashItem, query: String) -> String {
