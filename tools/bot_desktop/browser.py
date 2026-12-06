@@ -1,11 +1,8 @@
 """The bot's browser on its Bot Desktop: one executable, one persistent user-data-dir per profile.
 
-The agent's Chromium (``tools.browser_session`` → ``tools.browser_launcher``) and the dock's Browser icon a
-human clicks must be THE SAME browser — same binary, same ``--user-data-dir`` — or the human logs in to a
-jar the bot never sees. Chromium's singleton makes a second launch on the same user-data-dir open a window
-in the running instance, which is the hand-over we want in ONE direction. When the human's dock instance is
-already up, a launch would be forwarded to it and exit without a DevTools endpoint, so the dock exposes a
-debugging port and the launcher ATTACHES to it instead of launching.
+The agent and the person share one executable and user-data-dir so a login survives a handoff.
+On the gateway desktop, the person's Chromium runs without DevTools. Its process must leave the profile
+before the agent can launch its Chromium with debugging enabled.
 """
 
 from __future__ import annotations
@@ -155,14 +152,15 @@ SHARED_PROFILE_ARGS = ("--test-type", "--start-maximized", "--disable-blink-feat
                        f"--disk-cache-size={DISK_CACHE_BYTES}")
 
 
-def dock_argv(exe: str, user_data_dir: str, *, sandbox_bypass: Optional[bool] = None) -> list[str]:
-    """Command the dock's Browser icon runs. ``--remote-debugging-port=0`` makes a human-started
-    instance attachable (Chromium writes the chosen port to ``<user-data-dir>/DevToolsActivePort``);
-    first-run / default-browser dialogs would sit between the human and the bot's tabs. The sandbox policy
-    is the launcher's (root, Docker, AppArmor userns): the human's Browser is the bot's browser."""
+def dock_argv(exe: str, user_data_dir: str, *, sandbox_bypass: Optional[bool] = None,
+              interactive: bool = False) -> list[str]:
+    """Start the gateway's interactive Browser, or the attachable Chromium for sandbox desktops.
+    Both use the same profile and sandbox policy as the bot's launch."""
     from tools.browser_launcher import CHROMIUM_SANDBOX_BYPASS_ARGS, needs_chromium_sandbox_bypass
-    return [exe, f"--user-data-dir={user_data_dir}", "--remote-debugging-port=0", "--no-first-run",
-            "--no-default-browser-check", *SHARED_PROFILE_ARGS,
+    mode_args = ("--restore-last-session", "--disable-background-mode", "--start-maximized",
+                 f"--disk-cache-size={DISK_CACHE_BYTES}") if interactive else (
+                     "--remote-debugging-port=0", *SHARED_PROFILE_ARGS)
+    return [exe, f"--user-data-dir={user_data_dir}", "--no-first-run", "--no-default-browser-check", *mode_args,
             *(CHROMIUM_SANDBOX_BYPASS_ARGS if (needs_chromium_sandbox_bypass() if sandbox_bypass is None
                                               else sandbox_bypass) else ())]
 
@@ -184,7 +182,7 @@ def _managed_wrapper(user_data_dir: str) -> tuple[str, ...]:
 
 
 def dock_exec_line(exe: str, user_data_dir: str, *, sandbox_bypass: Optional[bool] = None,
-                   wrapper: Sequence[str] = ()) -> str:
+                   wrapper: Sequence[str] = (), interactive: bool = False) -> str:
     """The ``Exec=`` line of the dock's ``.desktop`` entry. Every argument is double-quoted per the
     Desktop Entry spec (a browser under ``/opt/Google Chrome/`` or a profile under a spaced HERMES_HOME
     otherwise splits into garbage): inside the quotes ``" ` $ \\`` are backslash-escaped, and because the
@@ -192,7 +190,7 @@ def dock_exec_line(exe: str, user_data_dir: str, *, sandbox_bypass: Optional[boo
     def quote(arg: str) -> str:
         quoted = "".join("\\" + ch if ch in '"`$\\' else ch for ch in arg)
         return '"' + quoted.replace("\\", "\\\\") + '"'
-    argv = [*wrapper, *dock_argv(exe, user_data_dir, sandbox_bypass=sandbox_bypass)]
+    argv = [*wrapper, *dock_argv(exe, user_data_dir, sandbox_bypass=sandbox_bypass, interactive=interactive)]
     return "Exec=" + " ".join(quote(arg) for arg in argv)
 
 
@@ -203,7 +201,7 @@ def open_ask_page() -> None:
     from tools.bot_desktop import chrome_profile, lease
     from tools.browser_launcher import running_instance
     pending = lease.get()
-    if not pending.ask or not pending.ask_url or not runtime.host_published_env().get("DISPLAY"):
+    if pending.holder == lease.HUMAN or not pending.ask or not pending.ask_url or not runtime.host_published_env().get("DISPLAY"):
         return
     launch = dock_launch()
     if launch is None:

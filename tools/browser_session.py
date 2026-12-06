@@ -175,15 +175,16 @@ def session_for_task(task_id: Optional[str]) -> dict[str, Any]:
 
 def _bot_desktop_target() -> Optional[tuple[str, dict[str, Any]]]:
     """``(launcher key, launch kwargs)`` for the shared Bot Desktop profile while its host screen is up: the
-    agent's Chromium and the dock's Browser icon are THE SAME browser (binary + user-data-dir), and a dock
-    instance a human already started is attached, never relaunched."""
+    agent and person use the same executable and user-data-dir. The interactive browser quits cleanly
+    before the bot starts Chromium with debugging again."""
     from tools.bot_desktop import runtime as _bd_runtime
     if not _bd_runtime.published_env().get("DISPLAY"):
         return None
-    from tools.bot_desktop import browser as _bd_browser, chrome_profile
+    from tools.bot_desktop import browser as _bd_browser, browser_handoff, chrome_profile
     udd = str(_bd_browser.profile_dir())
     kwargs: dict[str, Any] = {"executable": _bd_browser.executable(), "user_data_dir": udd, "ephemeral": False,
-                              "extra_args": _bd_browser.SHARED_PROFILE_ARGS}
+                              "extra_args": (*_bd_browser.SHARED_PROFILE_ARGS, "--restore-last-session"),
+                              "before_attach": lambda: browser_handoff.prepare_automation(udd)}
     if kwargs["executable"] and _bd_browser._is_snap(kwargs["executable"]):
         kwargs["env"] = _bd_browser.snap_env(build_browser_env())
     if chrome_profile.is_managed_copy(udd):
@@ -218,6 +219,9 @@ def _create_chromium_session(cache_key: str) -> dict[str, Any]:
     from tools.browser_launcher import launch_chromium
     no_screen = ensure_screen_for_headed_chromium()  # first: an auto-started screen selects the Bot Desktop profile
     launcher_key, kwargs, shared = _launch_target(cache_key)
+    if "before_attach" in kwargs:
+        from tools.bot_desktop import lease
+        lease.wait_for_agent_turn()  # wait before taking the profile lock so the owner can finish the handoff
     browser, err = launch_chromium(launcher_key, **kwargs)
     if browser is None:
         raise RuntimeError(err or "the local browser could not be started")
