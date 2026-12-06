@@ -16,7 +16,7 @@ from check_cron_home_arg import find_violations
 
 
 def _run(repo: Path) -> subprocess.CompletedProcess:
-    return subprocess.run([sys.executable, str(SCRIPT), str(repo)], capture_output=True, text=True)
+    return subprocess.run([sys.executable, str(SCRIPT), str(repo)], capture_output=True, text=True, check=False)
 
 
 def _git_repo(root: Path, files: dict[str, str]) -> Path:

@@ -55,11 +55,11 @@ def main(repo: Path) -> int:
     dirs = {str(p) for f in files for p in PurePosixPath(f).parents if str(p) != "."}
     top = {f.split("/", 1)[0] for f in files}
     ui_tests = "\n".join(
-        (repo / f).read_text(encoding="utf-8") for f in files if f.startswith("apps/ios/UITests/") and f.endswith(".swift")
+        (repo / f).read_text(encoding="utf-8-sig") for f in files if f.startswith("apps/ios/UITests/") and f.endswith(".swift")
     )
     problems = []
     for doc in filter(AGENT_TEXT.search, files):
-        lines = (repo / doc).read_text(encoding="utf-8").splitlines()
+        lines = (repo / doc).read_text(encoding="utf-8-sig").splitlines()
         if FEATURE_FILE.match(doc):
             sections = [line[3:] for line in lines if line.startswith("## ")]
             if len(sections) != len(FEATURE_SECTIONS) or not all(s.startswith(w) for s, w in zip(sections, FEATURE_SECTIONS)):

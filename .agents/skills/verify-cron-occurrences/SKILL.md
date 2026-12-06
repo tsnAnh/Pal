@@ -5,7 +5,7 @@ description: "Model-check the cron scheduler's restart-safe dispatch (tick advan
 
 # Verify cron occurrences
 
-This skill checks one promise of `cron/AGENTS.md`. Every occurrence of a recurring job is accounted for, across ticks, crashes, restarts, and a second ticker on the same store. The check is a TLA+ model that TLC explores exhaustively within fixed bounds. A pass covers the model and its bounds, not the whole scheduler.
+This skill checks one promise of the cron scheduler: Every occurrence of a recurring job is accounted for, across ticks, crashes, restarts, and a second ticker on the same store. The check is a TLA+ model that TLC explores exhaustively within fixed bounds. A pass covers the model and its bounds, not the whole scheduler.
 
 ## Run it
 
@@ -19,7 +19,7 @@ To tell a bug from a modeling error, replay the counterexample against the real 
 
 ## Known findings
 
-F-D (`finding_silent_collapse`): the claim re-anchors `next_run_at` past a due slot and books nothing. The code says "no catch-up queue is needed" in `cron/scheduler_tick.py`, which reads as design, but `cron/AGENTS.md` says "Never drop a slot silently". The owner decides which is the bug.
+F-D (`finding_silent_collapse`): the claim re-anchors `next_run_at` past a due slot and books nothing. The code says "no catch-up queue is needed" in `cron/scheduler_tick.py`, which reads as design, but the promise is that no slot is dropped silently. The owner decides which is the bug.
 
 ## The check can fail
 

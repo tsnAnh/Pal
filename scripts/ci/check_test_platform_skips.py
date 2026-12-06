@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Fail when a test gates on the host OS with a skip instead of ``@pytest.mark.platforms(...)``.
 
-tests/AGENTS.md § Don't fake the host OS: a ``skipif``/``skip`` keyed on ``sys.platform``,
+Don't fake the host OS: a ``skipif``/``skip`` keyed on ``sys.platform``,
 ``os.name`` or ``platform.system()`` hides the test from the OS lane that would run it. Use
 ``@pytest.mark.platforms("linux", "macos", "windows", "posix", ...)``.
 
@@ -95,7 +95,7 @@ def scan(repo_root: Path) -> dict[str, list[int]]:
 
 def load_baseline(repo_root: Path) -> dict[str, int]:
     try:
-        return json.loads((repo_root / BASELINE_PATH).read_text(encoding="utf-8"))
+        return json.loads((repo_root / BASELINE_PATH).read_text(encoding="utf-8-sig"))
     except FileNotFoundError:
         return {}
 
@@ -126,7 +126,7 @@ def main(argv: list[str]) -> int:
         failed = True
         print(f"{rel}: listed in {BASELINE_PATH} but no longer has host-keyed skips — remove the entry")
     if failed:
-        print("\ntests/AGENTS.md § Don't fake the host OS: use @pytest.mark.platforms(...), not skipif/skip.", file=sys.stderr)
+        print("\nDon't fake the host OS: use @pytest.mark.platforms(...), not skipif/skip.", file=sys.stderr)
     return 1 if failed else 0
 
 

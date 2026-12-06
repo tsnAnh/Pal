@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Fail when cron in-flight bookkeeping loses its profile home.
 
-cron/AGENTS.md (per-profile process assumptions): one process ticks N homes, so
+per-profile process assumptions: one process ticks N homes, so
 ``is_job_running`` and ``release_running_job`` must be told the home they answer for, and a
 home is never rebuilt from an in-flight key half (``Path(key[0])``: the key is normcased; use
 ``_inflight_home_path``).
@@ -120,7 +120,7 @@ def main(argv: list[str]) -> int:
         print(f"{entry}: listed in _BASELINE but no longer violates — remove the entry")
     if failed:
         print(
-            "\nPass the home the claim belongs to (cron/AGENTS.md § Per-profile process assumptions).",
+            "\nPass the home the claim belongs to.",
             file=sys.stderr,
         )
     return 1 if failed else 0
