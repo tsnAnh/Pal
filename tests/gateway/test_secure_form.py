@@ -159,6 +159,16 @@ async def test_credential_form_stores_one_login_and_one_key_per_other_field(tmp_
         assert value not in json.dumps(result)
 
 
+async def test_a_credential_form_redacts_its_secrets_but_not_the_identifier_type_word(tmp_path):
+    from agent.redact_vault_values import redact_registered_vault_values
+    desk = await open_desk(tmp_path)
+    task, form_id = await ask(desk, CREDENTIAL_ARGS)
+    await submit(desk, form_id, CREDENTIAL_VALUES)
+    await task
+    assert redact_registered_vault_values('{"email": "h"}') == '{"email": "h"}'
+    assert PASSWORD_VALUE not in redact_registered_vault_values(f"x {PASSWORD_VALUE} y")
+
+
 async def test_takeover_form_hands_back_with_no_values_and_stores_nothing(tmp_path):
     desk = await open_desk(tmp_path)
     task, form_id = await ask(desk, {"kind": "takeover", "title": "Solve the captcha", "steps": ["Tick the box", "Tap Done"]})

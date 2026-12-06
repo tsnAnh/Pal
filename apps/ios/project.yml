@@ -197,6 +197,7 @@ targets:
           - SignInFlowTests.swift
           - BotChatE2ETests.swift
           - ClarifySettledE2ETests.swift
+          - SecureFormE2ETests.swift
           - ComputerE2ETests.swift
           - MacShellE2ETests.swift
           - MacModalsE2ETests.swift
@@ -226,6 +227,7 @@ targets:
           - SignInFlowTests.swift
           - BotChatE2ETests.swift
           - ClarifySettledE2ETests.swift
+          - SecureFormE2ETests.swift
           - ComputerE2ETests.swift
           - MacShellE2ETests.swift
           - MacModalsE2ETests.swift

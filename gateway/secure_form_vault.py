@@ -13,6 +13,7 @@ from tools.secure_form_spec import IDENTIFIER_ROLES, FormField, FormSpec
 logger = logging.getLogger(__name__)
 
 MAX_VALUE_CHARS = 8192
+_UNREDACTED_KEYS = frozenset({"identifier_type", "identifier"})
 
 
 class FormRejected(Exception):
@@ -99,8 +100,9 @@ def commit(writes: list[VaultWrite]) -> dict[str, str]:
         logger.warning("secure form vault write failed: %s", failure)
         raise VaultWriteFailed
     for write in writes:
-        for value in write.secret.values():
-            register_vault_redaction_value(value)
+        for key, value in write.secret.items():
+            if key not in _UNREDACTED_KEYS:
+                register_vault_redaction_value(value)
     return handles
 
 
