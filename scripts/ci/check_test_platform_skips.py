@@ -77,7 +77,7 @@ def find_violations(source: str) -> list[int]:
 
 def scan(repo_root: Path) -> dict[str, list[int]]:
     proc = subprocess.run(
-        ["git", "ls-files", "-z", "--", "tests"], cwd=repo_root, capture_output=True, check=True,
+        ["git", "ls-files", "-z", "--", "tests"], cwd=repo_root, capture_output=True, check=True, timeout=60,
     )
     hits: dict[str, list[int]] = {}
     for rel in sorted(r for r in proc.stdout.decode("utf-8").split("\0") if r.endswith(".py")):

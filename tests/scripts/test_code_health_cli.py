@@ -38,6 +38,7 @@ _GUARD_SCRIPTS = (
     "scripts/ci/swift_lint.py",
     "scripts/ci/check_connector_names.py",
     "scripts/ci/check_commitment_writers.py",
+    "scripts/ci/check_test_platform_skips.py", "scripts/ci/check_cron_home_arg.py", "scripts/ci/check_agent_text_refs.py",
 )
 _SUPPORT = ("scripts/ci/profile_scope_patterns.json", "scripts/ci/chat_scroll_single_writer_allowlist.txt", "scripts/ci/swift_fault_details_allowlist.txt", "scripts/ci/glass_input_allowlist.txt", "scripts/ci/connector_names_allowlist.txt", "hermes_cli/data/pal_connectors.yaml", "scripts/install_root_lint_baseline.json", "agent/subdirectory_hints.py",
             "tools/__init__.py", "tools/registry.py", "hermes_constants.py", *_GUARD_SCRIPTS)

@@ -80,7 +80,7 @@ def _is_test_path(rel: str) -> bool:
 def tracked_sources(repo_root: Path) -> list[str]:
     proc = subprocess.run(
         ["git", "ls-files", "-z", "--", "*.py"],
-        cwd=repo_root, capture_output=True, check=True,
+        cwd=repo_root, capture_output=True, check=True, timeout=60,
     )
     rels = proc.stdout.decode("utf-8").split("\0")
     return sorted(r for r in rels if r and not _is_test_path(r))
