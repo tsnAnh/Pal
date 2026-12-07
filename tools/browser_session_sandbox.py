@@ -8,6 +8,7 @@ stream; Chromium's DevTools accepts any loopback ``Host`` header, port included.
 
 from __future__ import annotations
 
+import json
 import logging
 import shlex
 import subprocess
@@ -255,15 +256,45 @@ def _stop_launched(key: str) -> None:
         copy_home = _copy_homes.pop(key, None)
     if launched is None:
         return
-    _signal_launched(launched)
-    if copy_home is not None:
-        from hermes_constants import reset_hermes_home_override, set_hermes_home_override
-        from tools.bot_desktop import sandbox_computer
-        token = set_hermes_home_override(copy_home)
-        try:
-            sandbox_computer.write_back_after_exit(launched[0])
-        finally:
-            reset_hermes_home_override(token)
+    if copy_home is None:
+        _signal_launched(launched)
+        return
+    from hermes_constants import reset_hermes_home_override, set_hermes_home_override
+    from tools.bot_desktop import sandbox_computer
+    env, pid, start, _udd = launched
+    token = set_hermes_home_override(copy_home)
+    try:
+        if sandbox_computer.close_chrome(env, expected=(pid, start)):
+            sandbox_computer.write_back_after_exit(env, wait=0.0)
+    finally:
+        reset_hermes_home_override(token)
+
+
+def request_browser_close(env: Any, udd: str) -> bool:
+    """Ask the sandbox browser to flush its profile and exit instead of sending SIGTERM."""
+    from websockets.exceptions import ConnectionClosed, WebSocketException
+    from websockets.sync.client import connect
+
+    from tools.bot_desktop import sandbox_host
+    from tools.environments import streams
+
+    try:
+        user = sandbox_host._user_for(env)
+        found = _live_devtools(env, user, udd)
+        if found is None or found == GONE:
+            return False
+        local_port = streams.forward_port(env, found[0], user=user)
+        with connect(f"ws://127.0.0.1:{local_port}{found[1]}", open_timeout=4, close_timeout=1, proxy=None) as ws:
+            ws.send('{"id":1,"method":"Browser.close"}')
+            try:
+                return 'result' in json.loads(ws.recv(timeout=4))
+            except ConnectionClosed:
+                # Chromium may drop CDP before it acknowledges the close. The
+                # caller independently verifies that the process actually exited.
+                return True
+    except (OSError, RuntimeError, ValueError, subprocess.TimeoutExpired, WebSocketException) as exc:
+        logger.debug("Bot Computer: could not close sandbox Chromium over CDP: %s", exc)
+        return False
 
 
 def _signal_launched(launched: tuple[Any, int, Optional[str], str]) -> None:

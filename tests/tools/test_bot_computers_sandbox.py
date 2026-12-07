@@ -36,6 +36,8 @@ class Container:
     screen_up: bool = False
     xdg: bool = False
     chrome: dict[int, str] = field(default_factory=dict)
+    pending_cookie: str | None = None
+    cdp_ready: bool = True
     copy_at_chrome_start: list[list[str]] = field(default_factory=list)
     execs: list[str] = field(default_factory=list)
 
@@ -136,17 +138,17 @@ class FakeDockerHost:
             host, pid = argv[i + 1], int(argv[i + 2])
             if host != c.hostname:
                 return "", 5
-            return "", 0 if pid in c.chrome else 1
+            return ("4242\n", 0) if pid in c.chrome else ("", 1)
         if "hermes-orphan-stop" in argv:
             found = c.screen_up or bool(c.chrome)
             c.screen_up = False
             for pid in list(c.chrome):
                 self.chrome_exit(c, pid)
             return "", 0 if found else 3
-        if "hermes-chrome-stop" in argv:
-            for pid in list(c.chrome):
-                self.chrome_exit(c, pid)
-            return "", 0
+        if "/dev/tcp/127.0.0.1/" in joined:
+            if c.cdp_ready and c.chrome:
+                return f"{next(iter(c.chrome)) + 10000}\n/devtools/browser/{c.cid}\n", 0
+            return "", 3
         if "hermes-sandbox-browser-stop" in argv:
             pid = int(argv[argv.index("hermes-sandbox-browser-stop") + 1])
             if pid not in c.chrome:
@@ -168,6 +170,12 @@ class FakeDockerHost:
             return "", 0 if was else 3
         return "", 0
 
+    @contextlib.contextmanager
+    def connect_cdp(self, url: str, **kwargs):
+        cid = url.rsplit("/", 1)[-1]
+        container = self.containers[cid]
+        yield FakeCDP(self, container)
+
     def chrome_start(self, c: Container, udd: str) -> int:
         host = c.host_path(udd)
         assert host is not None, f"Chrome started on {udd}, which is not this bot's mounted copy"
@@ -186,6 +194,26 @@ class FakeDockerHost:
 
     def chrome_of(self, c: Container) -> Path:
         return c.host_path(sandbox_computer.CONTAINER_PROFILE)
+
+
+@dataclass
+class FakeCDP:
+    docker: FakeDockerHost
+    container: Container
+    message_id: int | None = None
+
+    def send(self, raw):
+        message = json.loads(raw)
+        assert message["method"] == "Browser.close"
+        self.message_id = message["id"]
+        c = self.container
+        if c.pending_cookie:
+            _write_cookies(self.docker.chrome_of(c) / "Default" / "Cookies", c.pending_cookie)
+            c.pending_cookie = None
+        self.docker.chrome_exit(c, next(iter(c.chrome)))
+
+    def recv(self, *, timeout):
+        return json.dumps({"id": self.message_id, "result": {}})
 
 
 def _write_cookies(path: Path, value: str) -> None:
@@ -224,8 +252,11 @@ def bot(root: Path, name: str):
 
 @pytest.fixture
 def docker(monkeypatch):
-    from tools.environments import docker as docker_env
+    from websockets.sync import client as websocket_client
+    from tools.environments import docker as docker_env, streams
     fake = FakeDockerHost(subprocess.run)
+    monkeypatch.setattr(websocket_client, "connect", fake.connect_cdp)
+    monkeypatch.setattr(streams, "forward_port", lambda env, port, **kwargs: port)
     monkeypatch.setattr(subprocess, "run", fake)
     monkeypatch.setattr(docker_env, "find_docker", lambda: DOCKER)
     monkeypatch.setattr(docker_env, "_cgroup_limits_ok", True, raising=False)
@@ -316,7 +347,7 @@ def test_each_bots_browser_starts_in_its_own_container_seeded_from_master_and_wr
         assert c.copy_at_chrome_start == [["sid=master"]], "the copy was not refreshed before Chrome started"
 
     alpha = computers["alpha"]
-    _write_cookies(docker.chrome_of(_container(docker, alpha)) / "Default" / "Cookies", "sid=alpha-login")
+    _container(docker, alpha).pending_cookie = "sid=alpha-login"
     with bot(root, "gamma"):
         sbx._stop_launched(keys["alpha"])
     assert not _container(docker, alpha).chrome
@@ -354,6 +385,22 @@ def test_no_sync_while_the_containers_chrome_holds_the_copy_and_a_crash_is_recon
         assert _cookies(master_cookies) == ["sid=in-use"]
 
 
+
+def test_profile_sync_defers_an_exclusively_locked_database(root, docker, computers, monkeypatch):
+    master = root / "bot-computers" / "chrome-master" / "Default" / "Cookies"
+    _write_cookies(master, "sid=saved")
+    monkeypatch.setattr(cp, "_SQLITE_BACKUP_TIMEOUT_S", 0.15, raising=False)
+    with bot(root, "alpha"):
+        copy = cp.copy_dir() / "Default" / "Cookies"
+        _write_cookies(copy, "sid=new")
+        with contextlib.closing(sqlite3.connect(copy)) as writer:
+            writer.execute("BEGIN EXCLUSIVE")
+            sandbox_computer.reconcile(computers["alpha"], screen_up=False)
+            assert _cookies(master) == ["sid=saved"]
+        sandbox_computer.reconcile(computers["alpha"], screen_up=False)
+        assert _cookies(master) == ["sid=new"]
+
+
 def test_the_screen_cap_counts_sandboxed_screens(root, docker, computers, monkeypatch):
     for name, env in computers.items():
         _mark_screen_up(docker, env, root / "profiles" / name)
@@ -386,7 +433,7 @@ def test_idle_stop_closes_the_containers_chrome_and_writes_its_copy_back(root, d
     with bot(root, "alpha") as home:
         _mark_screen_up(docker, env, home)
         sbx._spawn_owned(env, "pn", sandbox_computer.CONTAINER_PROFILE, "k", {"DISPLAY": ":20"})
-        _write_cookies(docker.chrome_of(c) / "Default" / "Cookies", "sid=idle-session")
+        c.pending_cookie = "sid=idle-session"
         activity = home / "bot-desktop" / "activity"
         activity.touch()
         old = time.time() - 3600
@@ -396,6 +443,20 @@ def test_idle_stop_closes_the_containers_chrome_and_writes_its_copy_back(root, d
         assert not (home / "bot-desktop" / "sandbox.json").exists()
     assert _cookies(master_cookies) == ["sid=idle-session"]
     assert _container(docker, computers["beta"]).running
+
+
+
+def test_stop_preserves_the_running_screen_if_chromium_cannot_flush(root, docker, computers):
+    from tools import browser_session_sandbox as sbx
+    env = computers["alpha"]
+    c = _container(docker, env)
+    with bot(root, "alpha") as home:
+        _mark_screen_up(docker, env, home)
+        sbx._spawn_owned(env, "pn", sandbox_computer.CONTAINER_PROFILE, "k", {"DISPLAY": ":20"})
+        c.cdp_ready = False
+        assert not runtime.stop()
+        assert c.screen_up and c.chrome
+        assert (home / "bot-desktop" / "sandbox.json").is_file()
 
 
 def test_restart_reconcile_removes_orphan_containers_and_unrecorded_screens(root, docker, computers):

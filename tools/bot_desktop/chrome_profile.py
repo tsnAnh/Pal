@@ -55,6 +55,7 @@ _SINGLETONS = ("SingletonLock", "SingletonSocket", "SingletonCookie", "DevToolsA
 _TMP, _NEW, _OLD = ".hermes-tmp-", ".hermes-new-", ".hermes-old-"
 MANIFEST = ".hermes-copy.json"
 _CHROME_EXIT_GRACE_S = 5.0
+_SQLITE_BACKUP_TIMEOUT_S = 5.0
 
 
 class ChromeRunning(RuntimeError):
@@ -221,9 +222,17 @@ def _write_atomic(dst: Path, data: bytes) -> None:
 
 
 def _sqlite_backup(src: Path, dst: Path) -> None:
-    with contextlib.closing(sqlite3.connect(str(src), timeout=5.0)) as source:
+    deadline = time.monotonic() + _SQLITE_BACKUP_TIMEOUT_S
+
+    def check_deadline(_status: int, _remaining: int, _total: int) -> None:
+        # sqlite3.Connection.backup retries SQLITE_BUSY independently of the
+        # connection timeout. Never hold the profile locks forever on a hot DB.
+        if time.monotonic() >= deadline:
+            raise sqlite3.OperationalError("Chromium database backup timed out")
+
+    with contextlib.closing(sqlite3.connect(src.as_uri() + "?mode=ro", uri=True, timeout=1.0)) as source:
         with contextlib.closing(sqlite3.connect(str(dst), timeout=0.0)) as out:
-            source.backup(out)
+            source.backup(out, pages=256, progress=check_deadline, sleep=0.05)
 
 
 def _install_file(src: Path, dst: Path, kind: Kind) -> None:

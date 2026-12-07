@@ -1054,14 +1054,12 @@ def stop(still_due: Optional[Callable[[], bool]] = None, *, write_back: bool = T
         # whatever the placement setting says now. A marker whose sandbox is gone is simply dropped.
         env = _owned_sandbox_env()
         from tools.bot_desktop import sandbox_computer
-        if where.standalone_image:
-            sandbox_computer.shutdown(env, write=write_back)
+        if sandbox_computer.enabled() and not sandbox_computer.shutdown(env, write=write_back):
+            return False
         stopped = sandbox_host.stop(env, _profile_name()) if env is not None else False
         sandbox_host._marker().unlink(missing_ok=True)
         for name in ("env", "activity"):
             (state_dir() / name).unlink(missing_ok=True)
-        if not where.standalone_image and sandbox_computer.enabled():
-            sandbox_computer.shutdown(env, write=write_back)
         return stopped
     if not is_supported_host():
         return False
