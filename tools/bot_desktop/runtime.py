@@ -785,6 +785,12 @@ def _sandbox_status(profile: Optional[str], where) -> DesktopStatus:
                 blocker = (f"Your sandbox container still runs {sw.current_image}, which has no desktop. "
                            f"Switch it to {sw.target_image}: files in /root and /workspace stay, packages "
                            f"installed inside the container are reinstalled on demand.")
+    mem = None
+    if where.standalone_image and not running and blocker is None:
+        from tools.bot_desktop import resources
+
+        mem = resources.memory_info()
+        blocker = resources.memory_blocker(mem, need=resources.min_free_mb())
     return DesktopStatus(
         profile=profile or _profile_name(),
         supported=True,
@@ -798,9 +804,9 @@ def _sandbox_status(profile: Optional[str], where) -> DesktopStatus:
         install_command=None,
         browser=None,
         blocker=blocker,
-        memory_available_mb=None,
-        memory_limit_mb=None,
-        placement=f"{placement.TERMINAL}:{where.backend}",
+        memory_available_mb=mem.available_mb if mem else None,
+        memory_limit_mb=mem.limit_mb if mem else None,
+        placement="computer:docker" if where.standalone_image else f"{placement.TERMINAL}:{where.backend}",
         image_switch=image_switch,
         screen=SCREEN_RUNNING if running else SCREEN_STOPPED,
         **sandbox_computer.status_fields(),
@@ -838,7 +844,7 @@ def start(*, wait_seconds: float = 15.0) -> DesktopStatus:
     if where.where == placement.REFUSED:
         raise RuntimeError(where.reason)
     if where.where == placement.TERMINAL:
-        return _start_in_sandbox(wait_seconds)
+        return _start_in_sandbox(wait_seconds, standalone=bool(where.standalone_image))
     if not is_supported_host():
         raise RuntimeError("Bot Desktop runs on Linux gateway hosts only")
     missing = missing_binaries()
@@ -990,7 +996,7 @@ def _drop_snap_cookie() -> None:
         pass
 
 
-def _start_in_sandbox(wait_seconds: float) -> DesktopStatus:
+def _start_in_sandbox(wait_seconds: float, *, standalone: bool = False) -> DesktopStatus:
     from tools.bot_desktop import sandbox_host
     env = _sandbox_env(create=True)
     if env is None:
@@ -1004,7 +1010,15 @@ def _start_in_sandbox(wait_seconds: float) -> DesktopStatus:
             _ALLOC_LOCK.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
             alloc.enter_context(_flocked(_ALLOC_LOCK))
             _refuse_over_cap(None)
-            if sandbox_computer.active(env):
+            if standalone:
+                from tools.bot_desktop import resources
+
+                if blocker := resources.memory_blocker(resources.memory_info(), need=resources.min_free_mb()):
+                    raise RuntimeError(blocker)
+            chrome_mount_ready = sandbox_computer.active(env)
+            if standalone and not chrome_mount_ready:
+                raise RuntimeError("The bot’s browser profile is not writable inside its computer. No browser was started.")
+            if chrome_mount_ready:
                 sandbox_computer.prepare_launch(env)
         # The dock's Browser icon runs the sandbox's own Playwright Chromium on the profile the agent's browser
         # uses there: the human's browser is the bot's browser, as on the host.
@@ -1032,18 +1046,21 @@ def stop(still_due: Optional[Callable[[], bool]] = None, *, write_back: bool = T
     was signalled. ``still_due`` is asked again before anything is killed (under ``start.lock`` for a screen on
     this host); False there leaves the screen running."""
     from tools.bot_desktop import sandbox_host
-    if sandbox_host._read_marker() or placement.resolve().where == placement.TERMINAL:
+    where = placement.resolve()
+    if sandbox_host._read_marker() or where.where == placement.TERMINAL:
         if still_due is not None and not still_due():
             return False
         # The marker names the sandbox that owns the screen; stop THAT one (re-attaching after a restart),
         # whatever the placement setting says now. A marker whose sandbox is gone is simply dropped.
         env = _owned_sandbox_env()
+        from tools.bot_desktop import sandbox_computer
+        if where.standalone_image:
+            sandbox_computer.shutdown(env, write=write_back)
         stopped = sandbox_host.stop(env, _profile_name()) if env is not None else False
         sandbox_host._marker().unlink(missing_ok=True)
         for name in ("env", "activity"):
             (state_dir() / name).unlink(missing_ok=True)
-        from tools.bot_desktop import sandbox_computer
-        if sandbox_computer.enabled():
+        if not where.standalone_image and sandbox_computer.enabled():
             sandbox_computer.shutdown(env, write=write_back)
         return stopped
     if not is_supported_host():

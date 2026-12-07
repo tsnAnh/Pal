@@ -79,7 +79,7 @@ def sandbox_temp_dir(env: BaseEnvironment) -> str:
 
 
 def remote_argv(prefix: Sequence[str], argv: Sequence[str], *, env: Optional[dict] = None,
-                shell_joined: bool = False) -> list[str]:
+                shell_joined: bool = False, resolve_home: bool = False) -> list[str]:
     """``prefix`` + a ``bash -c`` that exports ``env`` and execs ``argv``.
 
     The script is built once, then delivered the way the client needs it: argv-preserving clients (docker,
@@ -88,7 +88,8 @@ def remote_argv(prefix: Sequence[str], argv: Sequence[str], *, env: Optional[dic
     quoted word, or the remote side runs ``bash -c export`` and hands the rest to the login shell
     (``SSHEnvironment.run_bash`` quotes for the same reason). Prefer :func:`remote_command`, which knows."""
     exports = " ".join(f"export {k}={shlex.quote(v)};" for k, v in (env or {}).items())
-    script = f"{exports} exec {' '.join(shlex.quote(a) for a in argv)}"
+    home = "unset HOME; export HOME=~; " if resolve_home else ""
+    script = f"{home}{exports} exec {' '.join(shlex.quote(a) for a in argv)}"
     if shell_joined:
         return [*prefix, shlex.join(["bash", "-c", script])]
     return [*prefix, "bash", "-c", script]
@@ -103,10 +104,14 @@ def remote_command(env: BaseEnvironment, argv: Sequence[str], *, child_env: Opti
                    user: Optional[str] = None, interactive: bool = True) -> Optional[list[str]]:
     """Full local argv running ``argv`` inside ``env`` with ``child_env`` exported, quoted for that backend's
     client; None for a backend without an exec prefix."""
+    from tools.environments.docker import DockerEnvironment
+
     prefix = exec_prefix(env, user=user, interactive=interactive)
     if prefix is None:
         return None
-    return remote_argv(prefix, argv, env=child_env, shell_joined=shell_joined(env))
+    # Docker retains an image's explicit HOME even when -u switches accounts.
+    return remote_argv(prefix, argv, env=child_env, shell_joined=shell_joined(env),
+                       resolve_home=bool(user) and isinstance(env, DockerEnvironment))
 
 
 def open_stream(env: BaseEnvironment, argv: Sequence[str], *, child_env: Optional[dict] = None,

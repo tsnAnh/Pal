@@ -123,6 +123,72 @@ or `-desktop`, already carries PM's pinned full Chromium, which can open a
 window. Nothing starts at boot; an image built this way costs no memory until a
 screen is started.
 
+### Use the Cua Ubuntu base for one Docker bot
+
+The Docker terminal sandbox also has an opt-in build based on Cua's maintained
+[Ubuntu 24.04 image](https://cua.ai/docs/cua-sdk/reference/os-image-catalog) for
+Linux arm64 and amd64, the replacement for the retired Kasm image. The Cua
+viewer and guest daemon do not run. Hermes still owns the container, starts
+one screen on demand, and streams it through the usual authenticated Bot Screen
+connection. Terminal commands, the browser, and Cua Driver stay in that
+container. You do not need a Cua account or a published viewer port.
+
+Build and test on the Docker host that will run the bot:
+
+```bash
+docker build -f docker/sandbox-desktop.Dockerfile \
+  --build-arg SANDBOX_RUNTIME=cua-ubuntu-base \
+  -t pal-bot-computer:cua-ubuntu-24.04 .
+docker/sandbox-desktop-smoke.sh pal-bot-computer:cua-ubuntu-24.04
+```
+
+Try it first with a fresh profile. These settings apply to that profile only:
+
+```yaml
+terminal:
+  backend: docker
+  docker_image: pal-bot-computer:cua-ubuntu-24.04
+  container_persistent: true
+  docker_mount_cwd_to_workspace: false
+  docker_shared_container_key: ""
+bot_desktop:
+  placement: terminal
+browser:
+  headed: true
+```
+
+Watch the screen, take over, and hand back while a test page is open. Check that
+the bot resumes in the same tab and that the test profile's browser state and
+workspace survive a container replacement. If the bot uses the managed Chrome
+copy, verify `/bot-computer/browser-profile` is writable by `pn` inside its
+container before migrating a signed-in profile.
+
+Changing an explicitly pinned image can replace the old container. Before
+switching an existing bot, finish its work, hand back control, and stop the
+screen so Chromium can flush its profile and Hermes can write the copy back.
+Record the previous image and back up the bot's browser state, workspace, and
+anything stored only in the old container's writable layer. To roll back, stop
+the screen again and restore the previous image setting. Restore the backup if
+needed. Reverting an image does not recover files from a replaced writable layer.
+
+If the profile already does its terminal work on the gateway, keep its existing
+terminal settings. With `placement: auto`, the following configuration puts only
+the screen, browser and Cua Driver in a dedicated container:
+
+```yaml
+bot_desktop:
+  placement: auto
+  docker_image: localhost/pal-bot-computer:cua-ubuntu-24.04
+```
+
+Use an image present on the gateway's Docker or Podman runtime. The local
+terminal and its workspace do not move. The bot's existing browser copy and
+shared Bot Computer files mount into the container. Rootless Podman preserves
+the host owner's access by mapping it to the desktop account inside the guest.
+If that browser copy is not writable, Hermes refuses to start the screen rather
+than starting a signed-out browser. Stop the old screen before changing the
+setting. To return the screen to the host, stop it first and remove this key.
+
 ## Using it
 
 Every bot's computer is one click away in three places of Hermes Desktop:

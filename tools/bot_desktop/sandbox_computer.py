@@ -52,6 +52,8 @@ def enabled() -> bool:
     where = placement.resolve()
     if where.where != placement.TERMINAL or where.backend != "docker":
         return False
+    if where.standalone_image:
+        return True
     from tools.terminal_tool import _get_env_config
     return not str(_get_env_config().get("docker_shared_container_key") or "").strip()
 

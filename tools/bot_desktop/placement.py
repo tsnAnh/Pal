@@ -3,7 +3,8 @@
 ``bot_desktop.placement``:
   ``auto``      (default) follow the terminal backend when it is a sandbox that can host a stream
                 (docker / ssh, or a plugin backend declaring ``supports_streams``); the
-                gateway host when ``terminal.backend`` is local. A
+                gateway host when ``terminal.backend`` is local, or a dedicated container if
+                ``bot_desktop.docker_image`` is set. A
                 sandbox backend that CANNOT host one (modal, daytona, vercel) resolves to ``refused``:
                 the user chose a sandbox for the agent's actions, so quietly running the screen, cua-driver
                 and the browser on the host beside it would hand the agent a desktop outside that sandbox.
@@ -32,8 +33,9 @@ _STREAM_BACKENDS = ("docker", "ssh")
 @dataclass(frozen=True)
 class Placement:
     where: str            # GATEWAY | TERMINAL | REFUSED
-    backend: str          # terminal.backend as configured
+    backend: str          # backend hosting the computer
     reason: str = ""      # human sentence when REFUSED (or why TERMINAL was not possible)
+    standalone_image: str = ""  # a dedicated Docker computer alongside the local terminal
 
 
 def _setting() -> str:
@@ -62,10 +64,16 @@ def _plugin_host_isolated() -> bool:
 
 
 def resolve() -> Placement:
-    # Backend first (env only): a local terminal IS the gateway host whatever the setting says, and that is
-    # the common case — it must not cost a config load (this runs on every browser / cua-driver spawn).
     backend = _terminal_backend()
     if backend == "local":
+        from hermes_cli.config import load_config_readonly
+        from tools.environments.sandbox_scope import hosted_scope
+
+        cfg = load_config_readonly().get("bot_desktop") or {}
+        image = str(cfg.get("docker_image") or "").strip()
+        setting = str(cfg.get("placement") or "auto").strip().lower()
+        if image and setting == "auto" and hosted_scope() is None:
+            return Placement(TERMINAL, "docker", standalone_image=image)
         return Placement(GATEWAY, backend, "terminal.backend is local, so the terminal IS the gateway host")
     setting = _setting()
     if setting == GATEWAY:
@@ -89,6 +97,12 @@ def resolve() -> Placement:
 def terminal_environment(*, create: bool = True) -> Optional[Any]:
     """This profile's terminal environment object (the one ``terminal`` runs commands in). ``create=False``
     only returns an already-running one."""
+    where = resolve()
+    if where.standalone_image:
+        from tools.bot_desktop import desktop_container
+
+        return desktop_container.environment(where.standalone_image, create=create)
+
     from tools import terminal_tool as tt
     task_id = tt._resolve_container_task_id(None)
     with tt._env_lock:
