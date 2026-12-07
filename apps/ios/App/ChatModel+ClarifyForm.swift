@@ -39,7 +39,10 @@ extension ChatModel {
     }
 
     func answerFromComposer(_ prompt: PendingPrompt, text: String) {
-        let settled = ClarifySettled(question: prompt.question ?? String(localized: "Question"), answer: text)
+        let settled = ClarifySettled(
+            question: prompt.question ?? String(localized: "Question"), answer: text,
+            choices: prompt.choices, multiSelect: prompt.multiSelect == true
+        )
         Task { _ = await answer(prompt, with: text, settled: settled) }
     }
 
@@ -55,7 +58,10 @@ extension ChatModel {
     func settledKind(for card: PromptCard) -> ChatRow.Kind? {
         guard let settled = settledPrompts[card.prompt.promptID] else { return nil }
         return .clarifyAnswered(settled.entries.map { entry in
-            ClarifyRecord(question: entry.question, answer: entry.isSkipped ? .skipped : .answered(entry.chosen))
+            ClarifyRecord(
+                question: entry.question, answer: entry.isSkipped ? .skipped : .answered(entry.chosen),
+                choices: entry.choices, multiSelect: entry.multiSelect
+            )
         })
     }
 

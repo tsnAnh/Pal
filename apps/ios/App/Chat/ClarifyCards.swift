@@ -31,7 +31,7 @@ struct ClarifyCard: View {
     var body: some View {
         ZStack(alignment: .top) {
             if let settled {
-                ClarifySettledCard(settled: settled).transition(PalMotion.Settle.fade)
+                ClarifyAnsweredCard(settled: settled, accent: accent).transition(PalMotion.Settle.fade)
             } else {
                 live.transition(PalMotion.Settle.fade)
             }
@@ -94,7 +94,7 @@ struct ClarifyCard: View {
     private func send(_ text: String, chosen: [String]) {
         guard !sending else { return }
         sending = true
-        let record = ClarifySettled(entries: [.init(question: question, chosen: chosen)])
+        let record = ClarifySettled(entries: [.init(question: question, chosen: chosen, choices: prompt.choices, multiSelect: isMulti)])
         Task {
             let sent = await answer(text, record)
             sending = false
@@ -239,6 +239,7 @@ struct ClarifyInputRow: View {
     var focused: FocusState<Bool>.Binding
     let hasText: Bool
     var accent: BotAccent?
+    var identifierPrefix = "clarify"
     let onSubmit: () -> Void
 
     @Environment(\.hermesTheme) private var theme
@@ -258,12 +259,12 @@ struct ClarifyInputRow: View {
             .submitLabel(.send)
             .onSubmit(onSubmit)
             .accessibilityLabel(Text(verbatim: placeholder))
-            .accessibilityIdentifier("clarifyOtherField")
+            .accessibilityIdentifier("\(identifierPrefix)OtherField")
         }
         .onTapGesture { focused.wrappedValue = true }
         .accessibilityElement(children: .contain)
         .accessibilityAddTraits(style == .chosen ? .isSelected : [])
-        .accessibilityIdentifier("clarifyOther")
+        .accessibilityIdentifier("\(identifierPrefix)Other")
     }
 }
 

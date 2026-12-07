@@ -100,6 +100,7 @@ struct ClarifySettledTests {
         let sent = ClarifySettled(question: "Send this message?", option: .send)
         let cancelled = ClarifySettled(question: "Send this message?", option: .cancel)
         #expect(sent.entries == [.init(question: "Send this message?", chosen: [OwnerOption.send.label])])
+        #expect(ClarifySettled(question: "Send this message?", option: .send, choices: ["Send", "Edit"]).entries[0].choices == ["Send", "Edit"])
         #expect(cancelled.entries[0].chosen == [OwnerOption.cancel.label])
         #expect(sent.isSingle)
     }
@@ -128,8 +129,34 @@ struct ClarifySettledTests {
         }
         let settled = ClarifySettled(records: records)
         #expect(settled.entries == [
-            .init(question: "Which flavor?", chosen: ["chocolate"]),
-            .init(question: "Toppings?", chosen: []),
+            .init(question: "Which flavor?", chosen: ["chocolate"], choices: ["vanilla", "chocolate"]),
+            .init(question: "Toppings?", chosen: [], choices: ["a", "b"]),
         ])
+        #expect(settled.entries[0].selectedIndices == [1])
+        #expect(settled.entries[1].selectedIndices.isEmpty)
+    }
+
+    @Test func anAnsweredQuestionKeepsEveryOptionWithTheChosenOnesSelected() throws {
+        let settled = try #require(ClarifySettled(form: answeredForm()))
+        let platforms = settled.entries[0]
+        #expect(platforms.choices == ["Mac", "iPhone", "iPad"])
+        #expect(platforms.selectedIndices == [1])
+        #expect(platforms.typedText.isEmpty)
+        let mockups = settled.entries[1]
+        #expect(mockups.multiSelect)
+        #expect(mockups.selectedIndices == [0, 2])
+        #expect(settled.entries[3].selectedIndices.isEmpty)
+    }
+
+    @Test func aTypedAnswerFillsTheFreeTextRowAndSelectsNoOption() throws {
+        var form = ClarifyForm(questions: [Self.questions[1]])
+        form.pick(1)
+        form.setTyped("Other")
+        let entry = try #require(ClarifySettled(form: form)).entries[0]
+        #expect(entry.selectedIndices == [1])
+        #expect(entry.typedText == "Other")
+        let free = ClarifySettled(question: "Why?", answer: "because").entries[0]
+        #expect(free.typedText == "because")
+        #expect(free.selectedIndices.isEmpty)
     }
 }

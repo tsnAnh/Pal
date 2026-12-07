@@ -5,13 +5,25 @@ public struct ClarifySettled: Sendable, Hashable {
     public struct Entry: Sendable, Hashable {
         public var question: String
         public var chosen: [String]
+        public var choices: [String]
+        public var multiSelect: Bool
 
-        public init(question: String, chosen: [String]) {
+        public init(question: String, chosen: [String], choices: [String] = [], multiSelect: Bool = false) {
             self.question = question
             self.chosen = chosen
+            self.choices = choices
+            self.multiSelect = multiSelect
         }
 
         public var isSkipped: Bool { chosen.isEmpty }
+
+        public var selectedIndices: Set<Int> {
+            Set(choices.indices.filter { chosen.contains(choices[$0]) })
+        }
+
+        public var typedText: String {
+            chosen.filter { !choices.contains($0) }.joined(separator: ", ")
+        }
     }
 
     public var entries: [Entry]
@@ -22,22 +34,32 @@ public struct ClarifySettled: Sendable, Hashable {
 
     public init(records: [ClarifyRecord]) {
         entries = records.map { record in
-            guard case .answered(let picks) = record.answer else { return Entry(question: record.question, chosen: []) }
-            return Entry(question: record.question, chosen: picks.filter { !$0.isEmpty })
+            let picks: [String]
+            if case .answered(let answered) = record.answer { picks = answered.filter { !$0.isEmpty } } else { picks = [] }
+            return Entry(question: record.question, chosen: picks, choices: record.choices, multiSelect: record.multiSelect)
         }
     }
 
     public init?(form: ClarifyForm) {
         guard form.canSubmit else { return nil }
-        entries = form.questions.indices.map { Entry(question: form.questions[$0].question, chosen: form.chosenRows(at: $0) ?? []) }
+        entries = form.questions.indices.map { index in
+            let question = form.questions[index]
+            return Entry(
+                question: question.question, chosen: form.chosenRows(at: index) ?? [],
+                choices: question.choices, multiSelect: question.multiSelect
+            )
+        }
     }
 
-    public init(question: String, option: OwnerOption) {
-        entries = [Entry(question: question, chosen: [option.label])]
+    public init(question: String, option: OwnerOption, choices: [String] = []) {
+        entries = [Entry(question: question, chosen: [option.label], choices: choices)]
     }
 
-    public init(question: String, answer: String?) {
-        entries = [Entry(question: question, chosen: answer.flatMap { $0.isEmpty ? nil : [$0] } ?? [])]
+    public init(question: String, answer: String?, choices: [String] = [], multiSelect: Bool = false) {
+        entries = [Entry(
+            question: question, chosen: answer.flatMap { $0.isEmpty ? nil : [$0] } ?? [],
+            choices: choices, multiSelect: multiSelect
+        )]
     }
 
     public var isSingle: Bool { entries.count == 1 }

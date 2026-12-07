@@ -51,14 +51,14 @@ struct ClarifyFormCard: View {
 
     private var settled: ClarifySettled? {
         guard form.isSending else { return nil }
-        if isOwnerDecision, editing { return ClarifySettled(question: form.current.question, option: .send) }
+        if isOwnerDecision, editing { return ClarifySettled(question: form.current.question, option: .send, choices: form.current.choices) }
         return ClarifySettled(form: form)
     }
 
     var body: some View {
         ZStack(alignment: .top) {
             if let settled {
-                ClarifySettledCard(settled: settled).transition(PalMotion.Settle.fade)
+                ClarifyAnsweredCard(settled: settled, accent: accent).transition(PalMotion.Settle.fade)
             } else {
                 live.transition(PalMotion.Settle.fade)
             }
@@ -325,9 +325,10 @@ private struct ClarifyPageDots: View {
     }
 }
 
-private struct ClarifyOpenField: View {
+struct ClarifyOpenField: View {
     @Binding var text: String
     var focused: FocusState<Bool>.Binding
+    var identifierPrefix = "clarify"
     let onSubmit: () -> Void
 
     @Environment(\.hermesTheme) private var theme
@@ -351,7 +352,7 @@ private struct ClarifyOpenField: View {
         .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(Color(theme.palette.cardStroke), lineWidth: 1))
         .padding(.vertical, 2)
         .accessibilityLabel(Text(verbatim: placeholder))
-        .accessibilityIdentifier("clarifyOpenField")
+        .accessibilityIdentifier("\(identifierPrefix)OpenField")
     }
 }
 
@@ -363,7 +364,7 @@ struct ClarifyRowContent: View {
     var body: some View {
         switch kind {
         case .clarifyAnswered(let records):
-            ClarifySettledCard(settled: ClarifySettled(records: records)).bubbleWidth(.leading)
+            ClarifyAnsweredCard(settled: ClarifySettled(records: records), accent: accent).bubbleWidth(.leading)
         case .clarify(let prompt) where prompt.isForm || prompt.kind == .approval:
             ClarifyFormCard(
                 prompt: prompt,
