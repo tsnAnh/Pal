@@ -245,7 +245,7 @@ struct Timeline: Sendable {
         }
         stored.forEach(emit)
         trailing.forEach(emit)
-        return ordered
+        return ordered.filter { !$0.item.isPendingQuestion } + ordered.filter { $0.item.isPendingQuestion }
     }
 
     private func anchor(of key: RowKey, among present: Set<RowKey>) -> RowKey? {
