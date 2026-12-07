@@ -5,6 +5,7 @@ Mirrors the ``transform_terminal_output`` hook tests from Phase 1 but
 targets the generic tool-result seam that runs for every tool dispatch.
 """
 
+import json
 import os
 from pathlib import Path
 
@@ -164,3 +165,50 @@ def test_transform_tool_result_integration_with_real_plugin(monkeypatch, tmp_pat
         dispatch_result='{"payload": 42}',
     )
     assert out == 'CANON[some_tool]{"payload": 42}'
+
+
+def _screenshot_result():
+    image = {"type": "image_url", "image_url": {"url": "data:image/jpeg;base64," + "QUJD" * 20_000}}
+    note = '{"success": true}\n\nThe screenshot from this call is attached.'
+    result = {
+        "_multimodal": True,
+        "text_summary": '{"success": true}',
+        "meta": {"screenshot_path": "/tmp/shot.png"},
+        "content": [{"type": "text", "text": note}, image],
+    }
+    return result, image, note
+
+
+def _untrusted_wrapper(seen):
+    def _hook(hook_name, **kw):
+        if hook_name != "transform_tool_result":
+            return []
+        result = kw["result"]
+        seen.append(result)
+        text = result if isinstance(result, str) else json.dumps(result)
+        return [f'<untrusted source="browser_exec">\n{text}\n</untrusted>']
+
+    return _hook
+
+
+def test_a_text_hook_never_flattens_a_screenshot_into_base64_text(monkeypatch):
+    result, image, note = _screenshot_result()
+    out = _run_handle_function_call(
+        monkeypatch, tool_name="browser_exec", dispatch_result=result, invoke_hook=_untrusted_wrapper([]),
+    )
+
+    assert out["_multimodal"] is True
+    assert [p for p in out["content"] if p["type"] == "image_url"] == [image]
+    text = "".join(p["text"] for p in out["content"] if p["type"] == "text")
+    assert text == f'<untrusted source="browser_exec">\n{note}\n</untrusted>'
+    assert "QUJD" not in json.dumps(out["text_summary"])
+
+
+def test_the_hook_sees_the_text_the_model_reads_for_a_screenshot(monkeypatch):
+    result, _, note = _screenshot_result()
+    seen = []
+    _run_handle_function_call(
+        monkeypatch, tool_name="browser_exec", dispatch_result=result, invoke_hook=_untrusted_wrapper(seen),
+    )
+
+    assert seen == [note]

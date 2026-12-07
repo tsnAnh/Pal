@@ -24,7 +24,7 @@ from agent.model_metadata_llamacpp import llamacpp_context
 from agent.model_metadata_memo_bounds import MEMO_LOCK, bound_codex_caches, remember_endpoint_models as _remember_endpoint_models
 from agent.process_transport import is_local_server as _is_local_server
 from agent.model_metadata_memo_keys import endpoint_disk_slot as _endpoint_disk_slot, endpoint_memo_key as _endpoint_memo_key
-
+from agent.opaque_text import split_opaque_runs
 from utils import atomic_json_write, base_url_host_matches, base_url_hostname
 
 from hermes_constants import OPENROUTER_MODELS_URL, openrouter_variant_base
@@ -2355,12 +2355,12 @@ def estimate_tokens_rough(text: str) -> int:
     (routine in tool output; see message_sanitization) must not turn an estimate into a raise."""
     if not text:
         return 0
-    text = str(text)
+    text, opaque_tokens = split_opaque_runs(str(text))
     if text.isascii():  # flag check on CPython; ASCII cannot contain token-dense CJK
-        return (len(text) + 3) // CHARS_PER_TOKEN
+        return opaque_tokens + (len(text) + 3) // CHARS_PER_TOKEN
     stripped = _CJK_DENSE_RE.sub("", text)
     dense = len(text) - len(stripped)
-    return dense + ((len(stripped.encode("utf-8", "replace")) + 3) // CHARS_PER_TOKEN)
+    return opaque_tokens + dense + ((len(stripped.encode("utf-8", "replace")) + 3) // CHARS_PER_TOKEN)
 
 
 def estimate_messages_tokens_rough(messages: list[dict[str, Any]], *, charge_stale_thinking: bool = True) -> int:

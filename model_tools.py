@@ -24,6 +24,7 @@ from tools.registry import (
 from tools.registry import _MAX_TOOL_ERROR_CHARS as _TOOL_ERROR_MAX_LEN
 from toolsets import resolve_toolset, validate_toolset
 from tools.arg_coercion import coerce_tool_args
+from session_rules.turns import _is_multimodal_tool_result, multimodal_model_text, replace_multimodal_text
 from tools.todo_tool import TODO_LEGACY_ALIASES, TODO_SCHEMA
 
 logger = logging.getLogger(__name__)
@@ -873,15 +874,22 @@ def _apply_transform_tool_result_hook(function_name: str, function_args: dict[st
 
     Runs after post_tool_call and before the result enters context. Fail-open;
     first string return wins. Gated on has_hook so the no-listener path is cheap.
+    A multimodal result (screenshot envelope) reaches the hook as its text and the replacement
+    becomes that text, so a text hook never turns image bytes into base64 prompt text.
     """
     try:
         from hermes_cli.lifecycle import has_hook, invoke_hook
         if has_hook("transform_tool_result"):
             status, error_type, error_message = _tool_result_observer_fields(function_name, result)
+            multimodal = _is_multimodal_tool_result(result)
             hook_results = invoke_hook("transform_tool_result", tool_name=function_name, args=function_args,
-                                       result=result, **ids.hook_kwargs(), duration_ms=duration_ms,
+                                       result=multimodal_model_text(result) if multimodal else result,
+                                       **ids.hook_kwargs(), duration_ms=duration_ms,
                                        status=status, error_type=error_type, error_message=error_message)
-            return next((r for r in hook_results if isinstance(r, str)), result)
+            replacement = next((r for r in hook_results if isinstance(r, str)), None)
+            if replacement is None:
+                return result
+            return replace_multimodal_text(result, replacement) if multimodal else replacement
     except Exception as _hook_err:
         logger.debug("transform_tool_result hook error: %s", _hook_err)
     return result

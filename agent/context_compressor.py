@@ -13,6 +13,7 @@ from dataclasses import dataclass
 from typing import Any, Callable, Dict, List, Optional, Sequence, Tuple
 
 from agent.image_eviction_policy import images_all_within_many_image_limit, latched_retire_count, outbound_image_retire_count, outbound_retired_image_ids
+from agent.compaction_headroom import TailCalibration
 from agent.compression_marker import (
     ELISION_MARKER_MAX_LEN,
     _elision_marker,
@@ -2040,6 +2041,8 @@ class ContextCompressor(
     """Default context engine: prune tool results, protect head/tail, summarize the middle
     with an LLM, and iteratively update the previous summary on later compactions."""
 
+    tail_calibration = TailCalibration()
+
     @property
     def name(self) -> str:
         return "compressor"
@@ -2167,6 +2170,7 @@ class ContextCompressor(
         """Shared per-session reset for /new, /reset and session end."""
         if self.prepared_compaction is not None:
             self.prepared_compaction.discard("session boundary")
+        self.tail_calibration = TailCalibration()
         # A handoff may carry role="user" only for alternation, so role alone can't prove a human turn existed.
         self._previous_summary = self._summary_has_user_turn = self._last_summary_error = None
         self._last_aux_model_failure_error = self._last_aux_model_failure_model = None
@@ -2776,18 +2780,14 @@ class ContextCompressor(
             if self.last_prompt_tokens < self.threshold_tokens:
                 # Any real reading below the trigger proves the prompt fits: clear the latch. The fallback streak survives.
                 self._record_ineffective_compression_verdict(0)
-            # Anti-thrash verdict lives HERE: effectiveness is "prompt under threshold" per the provider's real count,
-            # not "messages shrank"; should_compress() runs twice per turn with mixed measures and would reset it.
-            # Anti-thrashing verdict, judged HERE because this is the only place that sees the provider's
-            # real prompt count for the just-compacted conversation. Effectiveness is "did the prompt get
-            # under the threshold?", not "did the message list shrink?": compaction can only shrink
-            # messages, while the system prompt and tool schemas are an incompressible floor (with 50+
-            # tools, 20-30K tokens — see #14695). When that floor alone meets the threshold, every pass
-            # shrinks messages by a healthy margin yet leaves the prompt over the line, so the next turn
-            # compacts again, forever. It must NOT live in should_compress(): that runs twice per turn with
-            # two different measures (a rough preflight estimate and the real post-response count, #36718),
-            # and the rough one can dip below the threshold and reset the strike every turn, re-opening the
-            # loop. Keying on real usage compares like with like and fires exactly once per compaction.
+            if self.awaiting_real_usage_after_compression:
+                self.tail_calibration = self.tail_calibration.after_first_usage(
+                    real_tokens=self.last_prompt_tokens, rough_tokens=self.last_compression_rough_tokens,
+                    threshold_tokens=self.threshold_tokens,
+                )
+            # Anti-thrash verdict, judged HERE on the real count: effectiveness is "prompt under threshold", not
+            # "messages shrank" (system prompt + tool schemas are an incompressible floor, #14695). Not in
+            # should_compress(): its rough and real measures (#36718) would reset the strike every turn.
             if self._verify_compaction_cleared_threshold:
                 if self.last_prompt_tokens >= self.threshold_tokens:
                     self._record_ineffective_compression_verdict(self._ineffective_compression_count + 1)
@@ -4582,7 +4582,7 @@ Write only the summary body. Do not include any preamble or prefix."""
         ``allow_split_turn`` is disabled by rolling micro-compaction, which consumes complete
         exchanges only; batch/manual compaction enables it so an oversized active turn can progress."""
         if token_budget is None:
-            token_budget = self.tail_token_budget
+            token_budget = self.tail_calibration.scaled_budget(self.tail_token_budget)
         n = len(messages)
         # Bounded recent-message floor: protect_last_n is a minimum up to a cap so bulky tool runs
         # aren't all kept.
