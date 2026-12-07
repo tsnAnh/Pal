@@ -1129,7 +1129,9 @@ def _reset_sandbox() -> list[str]:
 
 
 def _stop_locked(sd: Path, *, write_back: bool = True) -> bool:
-    from tools.bot_desktop import chrome_profile
+    from tools.bot_desktop import browser, chrome_profile
+    if display_env := host_published_env():
+        browser.close_for_screen_stop(display_env)
     _drop_snap_cookie()
     pid = _launcher_pid()
     if pid is None:

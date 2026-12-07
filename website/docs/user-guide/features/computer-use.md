@@ -126,10 +126,11 @@ They cannot change after the runtime starts:
 | Default | `standard` | Cua stops at its protected boundary |
 | `computer_use.permission_mode: bounded` + reviewed manifest | private `bounded` daemon | You review and approve the capability manifest once, at launch |
 
-Browser work — including pages in a signed-in profile — goes through the
-`browser` toolset (`browser_exec`), not `computer_use`. The former
-`computer_use.grant_existing_profile` opt-in was removed along with the typed
-browser route; a leftover key in config.yaml is ignored.
+For a gateway-hosted Bot Screen, use `computer_use` on the open **Browser**
+window. The bot and its owner take turns on that window, including any
+remaining work after the owner signs in. For browser sessions that do not use
+the gateway desktop's open windows, use the `browser` toolset
+(`browser_exec`).
 
 ### Bounded mode for repeatable automation
 

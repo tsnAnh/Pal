@@ -526,7 +526,7 @@ def _foreign_unreachable(user_data_dir: str) -> str:
             f"no browser runs there any more, delete {os.path.join(user_data_dir, 'SingletonLock')}.")
 
 
-def _start_shared(key: str, executable: str, udd: str, home_key: str, prepare, before_attach,
+def _start_shared(key: str, executable: str, udd: str, home_key: str, prepare,
                   **launch) -> tuple[Optional[LaunchedBrowser], Optional[str]]:
     """Attach to, or launch, shared profile ``udd``'s one Chromium as ONE step under the profile's cross-process
     lock: of two processes starting it at once the later waits, then attaches (a second launch would wipe the
@@ -535,8 +535,6 @@ def _start_shared(key: str, executable: str, udd: str, home_key: str, prepare, b
     profile instead of waiting (:func:`_reap_shared_profiles`). A browser another environment holds is attached
     through its endpoint, or refused; never launched over."""
     with shared_profile_lock(udd):
-        if before_attach is not None and (failure := before_attach()):
-            return None, failure
         foreign = foreign_holder(udd)
         if foreign is not None:
             attached = _attach_foreign(key, udd, home_key, foreign)
@@ -568,7 +566,6 @@ def launch_chromium(key: str, *, executable: Optional[str] = None, user_data_dir
                     ephemeral: bool = True, headed: Optional[bool] = None, extra_args=(),
                     env: Optional[dict] = None, timeout: Optional[float] = None, sandbox_bypass: bool = True,
                     prepare: Optional[Callable[[], Optional[str]]] = None,
-                    before_attach: Optional[Callable[[], Optional[str]]] = None,
                     ) -> tuple[Optional[LaunchedBrowser], Optional[str]]:
     """Start (or reuse) the Chromium for ``key``; ``(browser, None)`` or ``(None, error)``.
 
@@ -579,8 +576,7 @@ def launch_chromium(key: str, *, executable: Optional[str] = None, user_data_dir
     user's real browser) never gets the host's sandbox-bypass flags. ``prepare`` (a persistent dir only) runs
     right before a fresh launch, inside the same cross-process step, never when attaching: a profile copy
     written there can neither race another process's copy nor land under a browser that just came up; a
-    message it returns is the launch's error, as is. ``before_attach`` runs under that same lock before probing
-    or launching a shared profile, so a display handoff can close the interactive instance before automation resumes."""
+    message it returns is the launch's error, as is."""
     from hermes_constants import hermes_home_key
     # Loaded now, not first at teardown: stopping the browser from an atexit hook must not be this module's
     # first import (Python refuses new atexit registrations during shutdown, orphaning the browser). An
@@ -604,7 +600,7 @@ def launch_chromium(key: str, *, executable: Optional[str] = None, user_data_dir
                       sandbox_bypass=sandbox_bypass)
         if ephemeral:  # a per-process dir: nobody else starts or attaches to it
             return _launch_owned(key, executable, udd, ephemeral=True, home_key=home_key, **launch)
-        return _start_shared(key, executable, udd, home_key, prepare, before_attach, **launch)
+        return _start_shared(key, executable, udd, home_key, prepare, **launch)
 
 
 def _key_lock(key: str) -> threading.Lock:

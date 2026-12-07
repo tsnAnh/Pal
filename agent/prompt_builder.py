@@ -1010,7 +1010,9 @@ _BOT_COMPUTER_FIRST = (
     "- Before you answer that you cannot, hand your owner steps or ask them to look something up, do it on your "
     "computer. Plan every task as if you sit at it.\n"
     "- Take the first route that can finish the whole task: a connector, API or command line you already have; else "
-    "`browser_exec`; else `computer_use`, for what needs the screen itself. Both start the computer when it is off. "
+    "for work on your computer, use `computer_use` to open Browser from the dock or continue in its open tab. "
+    "Browser keeps the same page while you and your owner take turns. If a separate `browser_exec` backend is "
+    "configured, use it for tasks that do not need the open tabs or sign-ins on your computer. "
     "Use your owner's devices only for what lives there (their files, apps and messages, Apple builds) or when they "
     "ask.\n"
     "- Search results are only a lead when the task needs live prices, availability or exact details: open the sites "
@@ -1042,12 +1044,12 @@ def bot_screen_note(running: bool, display: str | None, holder: str) -> str:
                 "to it), and display introspection (xrandr/xdotool/wmctrl) targets it. It is NOT "
                 "the user's own display.")
     return ("Bot Screen: your computer's screen is stopped, so GUI apps from the terminal do not "
-            "open on it. `browser_exec` and `computer_use` still work and start it again when they need it.")
+            "open on it. `computer_use` starts the screen again when it needs it.")
 
 
 def _bot_screen_hint() -> str:
     """The bot's computer and its screen's state (#125830): the display, and who holds it. A stopped
-    screen that the first browser/computer_use call would start counts: the model has a computer.
+    screen that the first computer_use call would start counts: the model has a computer.
 
     Pure reads (``published_env``, the lease file, host binaries and config); never raises — a missing/unimportable
     bot_desktop module or an unreadable lease must not break prompt construction. ``""`` when

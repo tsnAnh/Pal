@@ -129,33 +129,16 @@ class TestHeadedLaunch:
         assert not any(arg.startswith("--headless") for arg in captured[0])
 
 
-    def test_auto_started_screen_is_up_before_the_profile_is_chosen(self, monkeypatch):
-        """browser.headed + bot_desktop.auto_start on a headless host: the first local launch brings the screen
-        up and then uses the Bot Desktop profile (the dock Browser's cookie jar), not a throwaway one."""
-        from tools.bot_desktop import browser as bd_browser, placement, runtime
-        screen = {}
-        monkeypatch.setattr(bs_cloud, "is_headed_mode", lambda: True)
+    def test_gateway_desktop_browser_is_used_through_computer_use(self, monkeypatch):
+        from tools.bot_desktop import placement, runtime
+
         monkeypatch.setattr(runtime, "tool_placement", lambda: placement.GATEWAY)
-        monkeypatch.setattr(runtime, "published_env", lambda: dict(screen))
-        monkeypatch.setattr(runtime, "ensure_started_for_tool", lambda: screen.update(DISPLAY=":99"))
-        monkeypatch.setattr(bd_browser, "profile_dir", lambda: "/bot-desktop/browser-profile")
-        monkeypatch.setattr(bd_browser, "executable", lambda: "/usr/bin/chromium")
-        launches = []
+        monkeypatch.setattr(runtime, "published_env", lambda: {"DISPLAY": ":99"})
+        monkeypatch.setattr(launcher, "launch_chromium",
+                            lambda *args, **kwargs: pytest.fail("started an automated browser on the desktop"))
 
-        def launch(key, **kwargs):
-            launches.append((key, kwargs))
-            return SimpleNamespace(cdp_url="ws://127.0.0.1:9/devtools/browser/x", pid=1), None
-
-        monkeypatch.setattr(launcher, "launch_chromium", launch)
-
-        bs._create_chromium_session("task1")
-
-        assert screen == {"DISPLAY": ":99"}
-        [(key, launch_args)] = launches
-        assert key == "profile:/bot-desktop/browser-profile"
-        assert launch_args["executable"] == "/usr/bin/chromium"
-        assert launch_args["user_data_dir"] == "/bot-desktop/browser-profile"
-        assert launch_args["ephemeral"] is False
+        with pytest.raises(RuntimeError, match="Use computer_use to work in Browser"):
+            bs._create_chromium_session("task1")
 
 
     def test_headed_not_applied_in_cloud_mode(self, monkeypatch):

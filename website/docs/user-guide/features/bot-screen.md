@@ -6,8 +6,8 @@ sidebar_position: 17
 # Bot Screen
 
 On a headless Linux gateway host (a server, a cloud VM, Hermes Cloud) each bot
-gets its **own desktop**: an Xfce screen the bot's `computer_use` and headed
-browser act on, streamed live into Hermes Desktop. Watch what the bot does,
+gets its **own desktop**, an Xfce screen streamed live into Hermes Desktop.
+The bot uses `computer_use` to operate the desktop and Browser. Watch what the bot does,
 **take over** when it hits a login, 2FA prompt, CAPTCHA or payment step, then
 **hand control back** and let it continue with the session you just signed in
 to. The bot keeps working after you close the app or turn off your laptop; the
@@ -26,11 +26,9 @@ hosted-agent products).
 and the control-lease file all belong to the gateway's OS user. Any process
 running as that user — another bot on the same host, and the bot's own
 `terminal` tool included — can reach them directly, bypassing the pane and the
-lease. The lease is a tool-level fence on `computer_use` and the browser tools,
-not an OS one. One boundary is wider than the OS user: Chromium's DevTools
-port (Chromium opens one on loopback while the agent controls it) is reachable
-by **any** local user on the
-host, and Chromium offers no per-user restriction for it. Running each bot as
+lease. The lease is enforced by `computer_use` and the browser tools. On a
+terminal-sandbox screen, Chromium's DevTools port is reachable by any user who
+can connect to loopback in that sandbox's network namespace. Running each bot as
 its own OS user is out of scope; if that isolation matters to you, or the host
 has untrusted local users, put the bots on separate hosts. Two timing details
 worth knowing: the WebSocket bridge caches its lease decision for up to 250 ms
@@ -76,7 +74,7 @@ reverse proxy's access log may record an already-spent ticket.
   power manager and polkit agent that lock or prompt a headless desktop.
 - [Computer Use](./computer-use.md) enabled for the bot (cua-driver installed).
 - Memory. Measured in the official image: the gateway idles at ~300 MB, Xvnc +
-  Xfce add ~220 MB, and the headed Chromium a human opens during a takeover adds
+  Xfce add ~220 MB, and an open Chromium adds
   0.5–1 GB (one page: ~550 MB). Plan on **~1.1–1.5 GB per open screen with a
   browser**; the desktop alone is cheap, the browser is the cost. CPU is not a
   constraint (idle desktop ≈ 0.01 core, live streaming ≈ 0.03 core). The packages
@@ -149,10 +147,9 @@ Every bot's computer is one click away in three places of Hermes Desktop:
    Click **Start screen** in the pane or run `hermes computer-use screen start`
    on the host. With the default `bot_desktop.auto_start: true`, a headless
    host with the screen's packages installed also starts it by itself on the
-   bot's first `computer_use` call or first headed browser use
-   (`browser.headed: true`), within the memory gate below; set it to `false` to
-   start the screen only by hand. A headed browser opens on the screen once it
-   is running.
+   bot's first `computer_use` call, within the memory gate below. Set it to
+   `false` to start the screen by hand. Open **Browser** from the dock once the
+   screen is running.
 2. The pane streams the bot's desktop. The chip in the header says who is in
    control: **Bot is in control** by default.
 3. Click **Take over**. The border turns red, your keyboard and mouse now drive
@@ -182,21 +179,25 @@ controller drops back to watching.
 
 ## Browser sessions that survive the handoff
 
-The bot's browser tool and the dock's **Browser** use the same Chromium
-executable and one persistent user-data-dir per bot
-(`<HERMES_HOME>/bot-desktop/browser-profile`; set
-`browser.user_data_dir` to pin your own — `~` expands, and a relative path such
-as `pin` resolves against that bot's `HERMES_HOME`, i.e. `<HERMES_HOME>/pin`).
-On a gateway-hosted screen, **Take over** opens Browser for you with automation
-disconnected. Use it to sign in to sites that reject automated browsers. Chromium
-reopens tabs from the previous session and keeps your saved sign-ins. After
-**Hand back**, the bot's next browser action closes the interactive browser
-and opens an automated session on the same profile. If a site is waiting for
-confirmation before closing, finish it and quit Browser from its menu.
+On a gateway-hosted screen, open **Browser** from the dock. **Take over** and
+**Hand back** transfer control of the screen while Chromium keeps running. Open
+tabs, text entered in forms and sign-ins stay in the browser. The bot uses
+`computer_use` to act on those windows. While a person holds control, the bot
+cannot read or operate the screen through that tool.
+
+The browser keeps one profile per bot at
+`<HERMES_HOME>/bot-desktop/browser-profile` by default. Set
+`browser.user_data_dir` to pin a profile. `~` expands and relative paths resolve
+against the bot's `HERMES_HOME`.
+
+Chromium launches without DevTools on the gateway desktop. If an older
+automated instance is still open after updating, it keeps its launch settings
+until it exits. The next launch from the dock or a bot's sign-in request uses
+the interactive settings.
 
 On a screen hosted in a terminal sandbox, the dock and bot attach to the same
-running browser. Set `browser.headed: true` so the bot's own browsing is visible
-on the screen too.
+running browser over DevTools. Set `browser.headed: true` so the bot's browsing
+is visible on the screen.
 
 The dock is seeded on the first screen start for a profile. On later starts,
 Hermes refreshes its Browser launch command to use the current executable and
@@ -352,7 +353,7 @@ forwarded over the same `docker exec` / `ssh` channel.
 ```yaml
 bot_desktop:
   geometry: "1440x900"      # screen size; the viewer scales to fit the pane
-  auto_start: true          # start on the first computer_use call or headed browser use (false = by hand only)
+  auto_start: true          # start on the first computer_use call (false = by hand only)
   min_free_memory_mb: 1536  # refuse to start below this much free memory (0 = never check)
   idle_stop_minutes: 30     # stop a screen nobody used for this long (0 = keep it up)
   max_screens: 4            # most screens running at once on this host; a start past it is refused
@@ -360,8 +361,7 @@ bot_desktop:
 ```
 
 `auto_start` is on by default: a headless host brings its screen up the first
-time the bot calls `computer_use` or opens a headed browser (`browser.headed:
-true`) and no display is available. One screen with one Chromium and an idle page
+time the bot calls `computer_use` and no display is available. One screen with one Chromium and an idle page
 used about 2.3 GiB on an 8 GB Pi; `min_free_memory_mb`, `max_screens` and
 `idle_stop_minutes` bound it. Set it to `false` to start the screen only from
 the Desktop's Screen pane (**Start screen**) or `hermes computer-use screen start`.

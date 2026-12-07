@@ -1,9 +1,7 @@
 """Ask the window manager to close a verified browser's windows on a Bot Desktop X11 display.
 
-Human takeover hands the browser a normal, unautomated session; to take it back the gateway closes the
-windows the way a person would (EWMH ``_NET_CLOSE_WINDOW``, which the window manager turns into
-``WM_DELETE_WINDOW``), so Chromium shuts down on its own path and flushes cookies and session state. Nothing
-here signals a process or destroys a window.
+When the desktop itself stops, close its browser through the window manager to flush cookies and session
+state before the X server goes away.
 
 libX11 reads ``XAUTHORITY`` from the process environment, and one gateway serves many profiles, so the X
 conversation runs in a short-lived ``python -I`` child of this very file that is given exactly ``DISPLAY`` and
@@ -41,21 +39,12 @@ def request_close(pid: int, display_env: Mapping[str, str]) -> bool:
     proof the browser has exited, so the caller still waits for the process to go. ``False`` when the display
     is unreachable, the window manager lacks ``_NET_CLOSE_WINDOW``, ``pid`` has no managed window, or the helper
     takes longer than :data:`CLOSE_TIMEOUT_S`. ``pid`` must already be verified as the bot browser's."""
-    return _run("close", pid, display_env)
-
-
-def has_window(pid: int, display_env: Mapping[str, str]) -> bool:
-    """Confirm that the browser owns a top-level window on this Bot Desktop display."""
-    return _run("probe", pid, display_env)
-
-
-def _run(action: str, pid: int, display_env: Mapping[str, str]) -> bool:
     display = display_env.get("DISPLAY")
     if pid <= 1 or not display:
         return False
     env = {key: display_env[key] for key in _CHILD_ENV_KEYS if display_env.get(key)}
     try:
-        done = subprocess.run([sys.executable, "-I", str(Path(__file__).resolve()), action, str(pid)], env=env,
+        done = subprocess.run([sys.executable, "-I", str(Path(__file__).resolve()), str(pid)], env=env,
                               stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
                               timeout=CLOSE_TIMEOUT_S, check=False)
     except (subprocess.TimeoutExpired, OSError):
@@ -143,7 +132,7 @@ def _close_windows(xlib: ctypes.CDLL, display: int, root: int, windows: list[int
 
 def _main(argv: Sequence[str]) -> int:
     import os
-    if len(argv) != 3 or argv[1] not in ("close", "probe") or not argv[2].isdigit() or not os.environ.get("DISPLAY"):
+    if len(argv) != 2 or not argv[1].isdigit() or not os.environ.get("DISPLAY"):
         return _EXIT_FAILED
     xlib = _load_xlib()
     display = xlib.XOpenDisplay(None) if xlib else None
@@ -151,9 +140,7 @@ def _main(argv: Sequence[str]) -> int:
         return _EXIT_FAILED
     try:
         root = xlib.XDefaultRootWindow(display)
-        windows = _pid_windows(xlib, display, int(argv[2]), root)
-        if argv[1] == "probe":
-            return _EXIT_DISPATCHED if windows else _EXIT_NO_WINDOW
+        windows = _pid_windows(xlib, display, int(argv[1]), root)
         return _EXIT_DISPATCHED if _close_windows(xlib, display, root, windows) else _EXIT_NO_WINDOW
     finally:
         xlib.XCloseDisplay(display)
