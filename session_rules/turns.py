@@ -1017,6 +1017,31 @@ def _multimodal_text_summary(value: Any) -> str:
         return str(value)
 
 
+def multimodal_model_text(value: dict[str, Any]) -> str:
+    """The text parts of a multimodal envelope, joined: what the model reads next to its images."""
+    return "\n".join(str(p.get("text", "")) for p in value["content"] if _is_text_part(p))
+
+
+def replace_multimodal_text(value: dict[str, Any], text: str) -> dict[str, Any]:
+    """A copy of a multimodal envelope whose text is ``text`` and whose non-text parts are untouched.
+
+    ``text`` takes the first text part's place (a result with no text part gets one in front), and
+    ``text_summary``, when the envelope has one, follows so a text-only fallback shows the same text."""
+    parts, placed = [], False
+    for part in value["content"]:
+        if not _is_text_part(part):
+            parts.append(part)
+        elif not placed:
+            parts.append({**part, "text": text})
+            placed = True
+    if not placed:
+        parts.insert(0, {"type": "text", "text": text})
+    replaced = {**value, "content": parts}
+    if "text_summary" in value:
+        replaced["text_summary"] = text
+    return replaced
+
+
 # Flags marking ephemeral recovery scaffolding the loop pops before appending the real response.
 # Persistence must skip them or a resumed session replays synthetic turns / breaks prefix-cache reuse.
 _EPHEMERAL_SCAFFOLDING_FLAGS = (
