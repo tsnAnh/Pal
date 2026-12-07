@@ -6,3 +6,10 @@ extension Timeline {
         assignLiveKeys()
     }
 }
+
+extension TranscriptItem {
+    var isPendingQuestion: Bool {
+        if case .clarify = content { return true }
+        return false
+    }
+}
