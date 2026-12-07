@@ -333,6 +333,19 @@ _SUMMARY_END_MARKER = "--- END OF CONTEXT SUMMARY — respond to the message bel
 _MERGED_PRIOR_CONTEXT_HEADER = "[PRIOR CONTEXT — for reference only; not a new message]"
 _MERGED_SUMMARY_DELIMITER = "[END OF PRIOR CONTEXT — COMPACTION SUMMARY BELOW]"
 
+# Opens the copy of a still-running request that compaction restates after the handoff (#100818): on a
+# carrier right after the end marker, or on a standalone row stamped ``INFLIGHT_TASK_RESTATEMENT``.
+_INFLIGHT_TASK_REPLAY_HEADER = (
+    "[STILL IN PROGRESS — this is the active request, restated after the "
+    "compaction boundary because it was not finished yet. Continue it; do not "
+    "start over.]"
+)
+
+# Producer-owned provenance for the compressor's standalone restatement row. It rides in display_metadata
+# (persisted by the session store, popped from every wire copy) so gateway replay can send the row unstamped,
+# as the compaction turn did, and every display read can tell it from a user pasting the header text.
+INFLIGHT_TASK_RESTATEMENT = "compaction_inflight_task_restatement"
+
 
 # Exact wire text of every shipped prefix, newest-first; stale directives must
 # still be strippable on resume. NEVER edit/reorder entries (byte-pinned); prepend.
@@ -762,15 +775,47 @@ _COMPACTION_INTERNAL_FIELDS = (
 )
 
 
+def _carries_restatement_stamp(message: Any) -> bool:
+    """Only the producer's stamp decides, so a user pasting the replay header is never taken for a restatement."""
+    metadata = message.get("display_metadata") if isinstance(message, dict) else None
+    return (isinstance(message, dict) and message.get("role") == "user"
+            and isinstance(metadata, dict) and metadata.get(INFLIGHT_TASK_RESTATEMENT) is True)
+
+
+def is_inflight_restatement_row(message: Any) -> bool:
+    """A standalone row the compressor wrote to restate an unfinished request after a handoff."""
+    return _carries_restatement_stamp(message) and not is_compaction_summary_message(message)
+
+
+def _leads_with_restatement(content: Any) -> bool:
+    return flatten_message_text(content).lstrip().startswith(_INFLIGHT_TASK_REPLAY_HEADER)
+
+
+def _restated_request_words(message: dict[str, Any], content: Any) -> Optional[str]:
+    """What a later compaction's carrier shows when it is a copy of a restatement row: it keeps that row's
+    ``message_uid``, so the display dedupe shows it in place of the request's own row. Its words are the
+    request's, without the replay header and the steer wrapper; ``None`` when they are not plain text."""
+    if not (_carries_restatement_stamp(message) and isinstance(content, str)):
+        return None
+    words = content.lstrip().removeprefix(_INFLIGHT_TASK_REPLAY_HEADER).strip()
+    if message.get("display_kind") == STEER_DISPLAY_KIND:
+        words = unwrap_steer_text(words)
+    return words or None
+
+
 def project_compaction_message_for_display(message: dict[str, Any]) -> Optional[dict[str, Any]]:
     """Return authentic transcript content, or ``None`` for a pure handoff.
 
     Model-facing recovery history retains the complete carrier. Display
     projections instead remove the handoff, inherited tool state, and internal
     reasoning while preserving any real prior-tail content or live user ask
-    embedded in the carrier.
+    embedded in the carrier. A request the compressor restated after the handoff
+    (a standalone row, or the live remainder of a carrier) is dropped as well: the
+    request is already shown once as its own row, and the restatement is the replay
+    header plus the model-facing wrapper, never the owner's words. The one exception
+    is a carrier that is a copy of a restatement row (``_restated_request_words``).
     """
-    if not isinstance(message, dict):
+    if not isinstance(message, dict) or is_inflight_restatement_row(message):
         return None
     if not is_compaction_summary_message(message):
         return message.copy()
@@ -778,6 +823,10 @@ def project_compaction_message_for_display(message: dict[str, Any]) -> Optional[
     projected = _strip_context_summary_handoff_message(message)
     if projected is None:
         return None
+    if _leads_with_restatement(projected.get("content")):
+        if (words := _restated_request_words(message, projected["content"])) is None:
+            return None
+        projected = {**projected, "content": words}
 
     projected = projected.copy()
     for key in _COMPACTION_INTERNAL_FIELDS:

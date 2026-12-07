@@ -741,8 +741,8 @@ def _project_for_display(messages: list, *, home=None, inline_images: bool = Tru
     every retry (``refusing truncation without fallback``). Hide them the same way the
     Desktop collapses other display-only rows; typed notices stay for the timeline.
     """
-    from agent.compaction_display import project_compaction_message_for_display
-    from session_rules.turns import is_compaction_summary_message, withheld_prompt_text
+    from session_rules.turns import (
+        is_compaction_summary_message, is_inflight_restatement_row, project_compaction_message_for_display, withheld_prompt_text)
     from agent.conversation_compression import _extract_steer_text_from_message
     from agent.history_commentary import project_history_commentary
     from agent.prompt_builder import STEER_DISPLAY_KIND
@@ -774,6 +774,9 @@ def _project_for_display(messages: list, *, home=None, inline_images: bool = Tru
             projected = message.copy()
             projected["display_kind"] = "hidden"
             projected_messages.append(projected)
+            continue
+        if is_inflight_restatement_row(message):
+            projected_messages.append({**message, "display_kind": "hidden"})
             continue
         # Mid-turn steer: the user's own words, not the model-facing marker (same as session.resume).
         if message.get("role") == "user" and message.get("display_kind") == STEER_DISPLAY_KIND and (
