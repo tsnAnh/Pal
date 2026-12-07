@@ -14,6 +14,25 @@ final class ChatListNoShiftE2ETests: E2ETestCase {
         app.descendants(matching: .any)[identifier]
     }
 
+    #if os(iOS)
+    func testChatComposerMovesAboveTheKeyboard() throws {
+        let app = launch()
+        signInIfNeeded(app)
+        openBot(app, "bot-beta")
+        let composer = any(app, "composerField")
+        waitFor(composer, timeout: 20, "chat composer")
+        let restingY = composer.frame.midY
+        shot(app, "chat-keyboard-hidden")
+
+        composer.tap()
+        let keyboard = app.keyboards.firstMatch
+        waitFor(keyboard, timeout: 10, "chat keyboard")
+        XCTAssertGreaterThan(restingY - composer.frame.midY, 50)
+        XCTAssertLessThanOrEqual(composer.frame.maxY, keyboard.frame.minY + Self.tolerance)
+        shot(app, "chat-keyboard-foreground")
+    }
+    #endif
+
     private func assertListIsAtItsMargins(_ app: XCUIApplication, _ moment: String) {
         let screen = any(app, "chatScreen")
         let width = screen.frame.width

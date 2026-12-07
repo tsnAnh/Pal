@@ -20,12 +20,13 @@ struct SendFollowShape: CustomTestStringConvertible, Sendable {
 struct SendFollowSample {
     let milliseconds: Double
     let distance: Double
-    let state: String
+    let following: Bool
     let button: Bool
+    let drawn: Bool
     let delivered: Int
     let rowOrder: [String]
 
-    var isAtNewest: Bool { distance <= ChatScrollMachine.atBottomTolerance && state == "pinnedToBottom" }
+    var isAtNewest: Bool { distance <= ChatListLayout.atBottomTolerance && following }
 }
 
 private final class SendFollowSubmits: Sendable {
@@ -39,7 +40,7 @@ final class SendFollowStage {
     static let turnStartDelay = Duration.milliseconds(500)
     static let observed = Duration.milliseconds(1_500)
 
-    let scroll = ChatScrollController()
+    let scroll = ChatListControl()
     private let model: ChatModel
     private let host: MacChatBenchHost
     private let draft = MacChatBenchDraft()
@@ -47,7 +48,7 @@ final class SendFollowStage {
     private let gateway: FakeGateway
     private let root: URL
     private let submits = SendFollowSubmits()
-    private var laidOut: [String: ContinuousClock.Instant] = [:]
+    private let wasTracing = ChatOpenMetrics.isOn
 
     init(shape: SendFollowShape, admission: Duration) async throws {
         let root = FileManager.default.temporaryDirectory.appending(path: "send-follow-\(UUID().uuidString)", directoryHint: .isDirectory)
@@ -72,9 +73,7 @@ final class SendFollowStage {
         })
         let environment = MacChatBenchEnvironment(model: model)
         host = MacChatBenchHost(root: environment.surface(draft: draft, scroll: scroll), size: Self.pane)
-        scroll.rowSink = { [weak self] id, _ in
-            if self?.laidOut[id] == nil { self?.laidOut[id] = .now }
-        }
+        ChatOpenMetrics.isOn = true
         Self.exposeComposerToAccessibility(true)
         try await open(running: shape.running)
         if shape.scrollsFirst { try await trackpadScrollAtNewest() }
@@ -121,12 +120,14 @@ final class SendFollowStage {
             try await Task.sleep(for: .milliseconds(30))
         }
         try await Task.sleep(for: .milliseconds(1_000))
-        try #require(!scroll.machine.isUserScrolling)
+        let list = try #require(scrollView as? ChatListScrollView)
+        try #require(!list.isUserInteracting)
     }
 
     func close() {
         model.stop()
         host.close()
+        ChatOpenMetrics.isOn = wasTracing
         gateway.stop()
         try? FileManager.default.removeItem(at: root)
         Self.exposeComposerToAccessibility(false)
@@ -168,23 +169,23 @@ final class SendFollowStage {
     }
 
     private func distance() -> Double {
-        guard let scrollView = host.transcriptScrollView, let document = scrollView.documentView else { return .infinity }
-        let clip = scrollView.contentView
-        let newest = Double(document.frame.height - clip.bounds.height + scrollView.contentInsets.bottom)
-        return max(0, newest - Double(clip.bounds.origin.y))
+        host.scrollMetrics?.distance ?? .infinity
     }
 
-    private func sample(since start: ContinuousClock.Instant, texts: [String]) -> SendFollowSample {
+    private func sample(since start: ContinuousClock.Instant, texts: [String], realizedBefore: Int = .max) -> SendFollowSample {
         let rows = userRows(texts)
         return SendFollowSample(
             milliseconds: Self.milliseconds(start.duration(to: .now)), distance: distance(),
-            state: scroll.machine.state.name, button: scroll.showsJumpButton,
+            following: scroll.isFollowing, button: scroll.showsJumpButton,
+            drawn: ChatOpenMetrics.snapshot.rowsLaidOut > realizedBefore,
             delivered: rows.count { if case .user(_, .sent) = $0.kind { true } else { false } },
             rowOrder: rows.compactMap { if case .user(let text, _) = $0.kind { text } else { nil } }
         )
     }
 
-    private func observe(since start: ContinuousClock.Instant, texts: [String], startingTurn: Bool = false) async throws -> [SendFollowSample] {
+    private func observe(
+        since start: ContinuousClock.Instant, texts: [String], startingTurn: Bool = false, realizedBefore: Int
+    ) async throws -> [SendFollowSample] {
         var samples: [SendFollowSample] = []
         var turnPending = startingTurn
         while start.duration(to: .now) < Self.observed {
@@ -193,7 +194,7 @@ final class SendFollowStage {
                 turnPending = false
             }
             try await Task.sleep(for: .seconds(MacChatBench.framePeriod))
-            samples.append(sample(since: start, texts: texts))
+            samples.append(sample(since: start, texts: texts, realizedBefore: realizedBefore))
         }
         return samples
     }
@@ -203,11 +204,12 @@ final class SendFollowStage {
         draft.text = sent[count - 1]
         try await Task.sleep(for: .milliseconds(250))
         let button = try element("sendButton")
+        let realizedBefore = ChatOpenMetrics.snapshot.rowsLaidOut
         let start = ContinuousClock.now
         _ = button.perform(Selector(("accessibilityPerformPress")))
         let inModel = userRows(sent).count
-        let samples = try await observe(since: start, texts: sent, startingTurn: startsTurn)
-        let drawn = userRows(sent).last.flatMap { laidOut[$0.id] }.map { Self.milliseconds(start.duration(to: $0)) }
+        let samples = try await observe(since: start, texts: sent, startingTurn: startsTurn, realizedBefore: realizedBefore)
+        let drawn = samples.first { $0.drawn }?.milliseconds
         return SendFollowMeasure(sent: sent, inModelAtPress: inModel, drawn: drawn, samples: samples)
     }
 
@@ -254,7 +256,7 @@ struct SendFollowMeasure {
         let farthest = samples.map(\.distance).max() ?? 0
         return "send \(sent.count): model=\(inModelAtPress == sent.count ? "at press" : "late") drawn=\(show(drawn)) bottom=\(show(followed)) "
             + "away=\(away.count)/\(samples.count) chevron=\(chevrons) maxDistance=\(Int(farthest)) "
-            + "endDistance=\(Int(samples.last?.distance ?? -1)) state=\(samples.last?.state ?? "none")"
+            + "endDistance=\(Int(samples.last?.distance ?? -1)) following=\(samples.last.map { String($0.following) } ?? "none")"
     }
 
     var failures: [String] {

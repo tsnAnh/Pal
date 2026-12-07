@@ -32,13 +32,14 @@ struct MacChatSendWorkingRowTests {
         let after = Array(stage.frames[start...])
         let checkpoints = Self.checkpointFrames.map { after[$0 - 1] }
         let report = checkpoints.map {
-            "#\($0.index) d=\(String(format: "%.1f", $0.distance)) machine=\(String(format: "%.1f", $0.machineDistance)) button \($0.button) state \($0.state)"
+            let distance = String(format: "%.1f", $0.distance)
+            let layout = String(format: "%.1f", $0.layoutDistance)
+            return "#\($0.index) d=\(distance) layout=\(layout) button \($0.button) following \($0.following)"
         }
-        let unattributed = after.filter { $0.writers.contains(ChatScrollWriter.unattributed.rawValue) }
-        print("SENDWORKING \(report) unattributed=\(unattributed.count) maxDistance=\(after.map(\.distance).max() ?? 0)")
+        print("SENDWORKING \(report) maxDistance=\(after.map(\.distance).max() ?? 0)")
         for checkpoint in checkpoints {
-            #expect(checkpoint.distance <= ChatScrollMachine.atBottomTolerance, Comment(rawValue: "\(report)"))
-            #expect(checkpoint.machineDistance <= ChatScrollMachine.atBottomTolerance, Comment(rawValue: "\(report)"))
+            #expect(checkpoint.distance <= ChatListLayout.atBottomTolerance, Comment(rawValue: "\(report)"))
+            #expect(checkpoint.layoutDistance <= ChatListLayout.atBottomTolerance, Comment(rawValue: "\(report)"))
             #expect(!checkpoint.button, Comment(rawValue: "\(report)"))
         }
     }

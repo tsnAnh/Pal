@@ -32,13 +32,3 @@ public struct StreamCommitGate: Sendable, Equatable {
         lastCommit = nil
     }
 }
-
-public enum StreamingHeightReserve {
-    public static let tolerance = 0.05
-
-    public static func reserved(measured: Double, current: Double, line: Double) -> Double {
-        guard line > 0, measured > 0 else { return current }
-        let lines = (measured / line - tolerance).rounded(.up)
-        return max(current, lines * line)
-    }
-}

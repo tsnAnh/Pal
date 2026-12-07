@@ -13,34 +13,22 @@ struct SendStressFrame {
     let distance: Double
     let content: Double
     let pastTheEnd: Double
-    let state: String
+    let following: Bool
     let button: Bool
-    let writers: [String]
     let offsetDelta: Double
     let distanceDelta: Double
     let contentDelta: Double
-    let machineDistance: Double
-    let insetBottom: Double
-
-    var isPinned: Bool { state == "pinnedToBottom" }
+    let layoutDistance: Double
 
     var csv: String {
         let fields = [
             String(index), phase, String(format: "%.2f", offset), String(format: "%.2f", distance), String(format: "%.2f", content),
-            String(format: "%+.2f", offsetDelta), String(format: "%+.2f", distanceDelta), state, button ? "1" : "0",
-            writers.joined(separator: "|"),
+            String(format: "%+.2f", offsetDelta), String(format: "%+.2f", distanceDelta), following ? "1" : "0", button ? "1" : "0",
         ]
         return fields.joined(separator: ",")
     }
 
-    static let header = "frame,phase,offset_y,distance,content_h,offset_delta,distance_delta,state,button,writers"
-}
-
-struct SendStressSample {
-    let offset: Double
-    let distance: Double
-    let content: Double
-    let pastTheEnd: Double
+    static let header = "frame,phase,offset_y,distance,content_h,offset_delta,distance_delta,following,button"
 }
 
 @MainActor
@@ -54,7 +42,7 @@ final class SendStressStage {
     let model: ChatModel
     let host: MacChatBenchHost
     let draft = MacChatBenchDraft()
-    let scroll = ChatScrollController()
+    let scroll = ChatListControl()
     var world: RebuildWorld = {
         var world = OpenJumpFixture.world(100..<160)
         world.nextKey = 2_000
@@ -63,17 +51,14 @@ final class SendStressStage {
     var phase = "open"
     private(set) var frames: [SendStressFrame] = []
     private(set) var roundEnds: [SendStressFrame] = []
-    private var samples: [ChatScrollSample] = []
     private var version: UInt64 = 10
-    private var previous: SendStressSample?
-    private var lastGeometry: ChatScrollGeometry?
+    private var previous: MacChatScrollMetrics?
 
     init(opening: RebuildWorld? = nil) async throws {
         if let opening { world = opening }
         let environment = try MacChatBenchSession.environment()
         model = environment.model
         host = MacChatBenchHost(root: environment.surface(draft: draft, scroll: scroll), size: MacChatBench.pane)
-        scroll.sampleSink = { [unowned self] in samples.append($0) }
         try await Task.sleep(for: .milliseconds(20))
         model.apply(world.snapshot(version: version))
         try await step(30)
@@ -87,30 +72,18 @@ final class SendStressStage {
         model.apply(world.snapshot(version: version))
     }
 
-    private func measure() -> SendStressSample? {
-        guard let scrollView = host.transcriptScrollView, let document = scrollView.documentView else { return nil }
-        let clip = scrollView.contentView
-        let offset = Double(clip.bounds.origin.y)
-        let newest = Double(document.frame.height - clip.bounds.height + scrollView.contentInsets.bottom)
-        return SendStressSample(offset: offset, distance: max(0, newest - offset), content: Double(document.frame.height), pastTheEnd: max(0, offset - newest))
-    }
-
     func step(_ count: Int = 1) async throws {
         for _ in 0..<count {
             try await Task.sleep(for: .seconds(MacChatBench.framePeriod))
-            guard let now = measure() else { throw MacChatBenchError.noTranscriptScrollView }
-            let writers = samples.map(\.writer.rawValue).filter { $0 != ChatScrollWriter.none.rawValue }
-            let geometry = samples.last?.geometry ?? lastGeometry
-            lastGeometry = geometry
-            samples.removeAll(keepingCapacity: true)
+            guard let now = host.scrollMetrics else { throw MacChatBenchError.noTranscriptScrollView }
             frames.append(SendStressFrame(
                 index: frames.count, phase: phase, offset: now.offset, distance: now.distance,
                 content: now.content, pastTheEnd: now.pastTheEnd,
-                state: scroll.machine.state.name, button: scroll.showsJumpButton, writers: writers,
+                following: scroll.isFollowing, button: scroll.showsJumpButton,
                 offsetDelta: previous.map { now.offset - $0.offset } ?? 0,
                 distanceDelta: previous.map { now.distance - $0.distance } ?? 0,
                 contentDelta: previous.map { now.content - $0.content } ?? 0,
-                machineDistance: geometry?.distanceFromBottom ?? 0, insetBottom: geometry?.insetBottom ?? 0
+                layoutDistance: scroll.coordinator?.layout.distanceFromBottom ?? 0
             ))
             previous = now
         }
@@ -168,7 +141,7 @@ final class SendStressStage {
     func expectNoBounce() {
         let swings = frames.filter { $0.phase != "open" && abs($0.distanceDelta) > Self.swingLimit }
         let growth = frames.filter { $0.phase == "send" && $0.contentDelta > Self.sendGrowthLimit }
-        let past = frames.filter { $0.pastTheEnd > ChatScrollMachine.atBottomTolerance }
+        let past = frames.filter { $0.pastTheEnd > ChatListLayout.atBottomTolerance }
         let report = "swings=\(swings.map(\.index)) growth=\(growth.map(\.index)) pastTheEnd=\(past.map(\.index))"
         #expect(swings.isEmpty, Comment(rawValue: "offset swing over \(Self.swingLimit) pt in one frame: \(report)"))
         #expect(growth.isEmpty, Comment(rawValue: "content grew over \(Self.sendGrowthLimit) pt in one frame at a send: \(report)"))
@@ -202,15 +175,15 @@ struct MacChatSendStressTests {
         stage.scroll.sent(animated: true)
         try await stage.step(Self.checkpointFrames.last ?? 0)
         let checkpoints = Self.checkpointFrames.map { stage.frames[readAt + $0 - 1] }
-        let report = checkpoints.map { "#\($0.index) d=\(String(format: "%.1f", $0.distance)) button \($0.button) state \($0.state)" }
+        let report = checkpoints.map { "#\($0.index) d=\(String(format: "%.1f", $0.distance)) button \($0.button) following \($0.following)" }
         print("SENDREAD \(report)")
         for checkpoint in checkpoints {
-            #expect(checkpoint.distance <= ChatScrollMachine.atBottomTolerance, Comment(rawValue: "\(report)"))
+            #expect(checkpoint.distance <= ChatListLayout.atBottomTolerance, Comment(rawValue: "\(report)"))
         }
         for checkpoint in checkpoints.dropFirst() { #expect(!checkpoint.button, Comment(rawValue: "\(report)")) }
-        let arrived = stage.frames[readAt...].drop { $0.distance > ChatScrollMachine.atBottomTolerance }
-        let swings = arrived.filter { abs($0.distanceDelta) > SendStressStage.swingLimit && $0.distance > ChatScrollMachine.atBottomTolerance }
-        let swung = swings.map { "#\($0.index) d=\($0.distance) delta=\($0.distanceDelta) content=\($0.contentDelta) \($0.state) \($0.writers)" }
+        let arrived = stage.frames[readAt...].drop { $0.distance > ChatListLayout.atBottomTolerance }
+        let swings = arrived.filter { abs($0.distanceDelta) > SendStressStage.swingLimit && $0.distance > ChatListLayout.atBottomTolerance }
+        let swung = swings.map { "#\($0.index) d=\($0.distance) delta=\($0.distanceDelta) content=\($0.contentDelta) following=\($0.following)" }
         #expect(swings.isEmpty, Comment(rawValue: "distance swung after the glide had reached the newest row (sent at #\(readAt)): \(swung)"))
     }
 
@@ -230,23 +203,22 @@ struct MacChatSendStressTests {
 
         let frames = stage.frames
         let jumps = zip(frames, frames.dropFirst()).filter { before, after in
-            before.isPinned && after.isPinned && after.phase != "open" && abs(after.distanceDelta) > 1
+            before.following && after.following && after.phase != "open" && abs(after.distanceDelta) > 1
                 && after.distance > SendStressStage.pinnedDriftLimit
         }.map { $0.1 }
-        let buttonAtBottom = frames.filter { $0.button && $0.distance <= ChatScrollMachine.hideDistance }
-        let buttonWhilePinned = frames.filter { $0.button && $0.isPinned && $0.distance <= ChatScrollMachine.showDistance }
-        let writers = Dictionary(grouping: frames.flatMap(\.writers), by: { $0 }).mapValues(\.count)
+        let buttonAtBottom = frames.filter { $0.button && $0.distance <= ChatListLayout.jumpButtonDistance }
+        let buttonWhilePinned = frames.filter { $0.button && $0.following }
         let report = """
         frames=\(frames.count) pinnedJumps=\(jumps.count) buttonAtBottom=\(buttonAtBottom.count) \
-        buttonWhilePinned=\(buttonWhilePinned.count) writers=\(writers)
-        first jumps: \(jumps.prefix(5).map { "frame \($0.index) [\($0.phase)] distance \($0.distanceDelta) writers \($0.writers)" })
+        buttonWhilePinned=\(buttonWhilePinned.count)
+        first jumps: \(jumps.prefix(5).map { "frame \($0.index) [\($0.phase)] distance \($0.distanceDelta)" })
         """
         #expect(jumps.isEmpty, Comment(rawValue: report))
         #expect(buttonAtBottom.isEmpty, Comment(rawValue: report))
         #expect(buttonWhilePinned.isEmpty, Comment(rawValue: report))
-        let away = frames.filter { $0.phase != "open" && $0.distance > ChatScrollMachine.atBottomTolerance }
+        let away = frames.filter { $0.phase != "open" && $0.distance > ChatListLayout.atBottomTolerance }
         print("SEND frames away from the newest row: \(away.count) of \(frames.count)")
-        let displaced = stage.roundEnds.filter { $0.distance > ChatScrollMachine.atBottomTolerance || $0.button }
+        let displaced = stage.roundEnds.filter { $0.distance > ChatListLayout.atBottomTolerance || $0.button }
         let displacedReport = displaced.map { "frame \($0.index) distance \($0.distance) button \($0.button)" }
         #expect(displaced.isEmpty, Comment(rawValue: "a send round ended away from the newest row: \(displacedReport)"))
     }

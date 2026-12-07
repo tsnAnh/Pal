@@ -1,0 +1,178 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+IOS_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+
+usage() {
+  cat <<USAGE
+usage: chat-list-harness --platform mac|ios [--runs N] [--udid UDID] [--id NAME] [--skip-build] [--timeout SEC]
+Measures the real ChatView transcript list for scroll stability, with no gateway and no network.
+Implementation-neutral: it renders ChatView(model:teach:router:) in a hidden window, finds the rows by their
+"[N]" text tags (text views, plus the accessibility tree for rows that are not text views), and records
+per display frame (about 1/120 s of main run loop):
+  anchorDrift  how far the topmost fully visible row moved while the reader was not following the tail
+  tailGap      newest row's distance to the visible bottom versus a freshly opened chat in the same state
+  blank        largest vertical gap in the viewport with no row
+Scenarios: S1 openLongChat, S2 streamFollowing, S3 streamWhileReading, S4 receiveWhileReading,
+S5 sendAtBottom, S6 keyboardAtBottom, S6b keyboardWhileReading (viewport shrink stand-in, no real keyboard),
+S7 pageOlder, S8 reconnectSnapshot, S9 queuedCardsOrder, S10 jumpToBottom, S11 openTallTail.
+
+options:
+  --platform P     mac or ios (required)
+  --runs N         full-suite runs, default 20; each run is a fresh test process
+  --udid UDID      iOS simulator to use (required for --platform ios; it must already be booted or bootable)
+  --id NAME        artifact folder name, default a timestamp
+  --skip-build     reuse build/DerivedDataHarness-<platform>
+  --timeout SEC    kill one run after SEC seconds, default 900
+  -h, --help
+
+output: Artifacts/chat-list-harness/<id>/<platform>/run-<k>.jsonl (HARNESS_FRAME and HARNESS_RESULT lines),
+        run-<k>.log, summary table on stdout (scenario | runs | pass | flake rate | max |anchorDrift| |
+        max tailGap at rest | max blank). The artifact path is printed last.
+exit:   0 ran (failing scenarios do not change the exit code), 2 bad usage, 4 build failed or a run produced no results.
+
+examples:
+  Scripts/chat-list-harness --platform mac --runs 20 --id base
+  Scripts/chat-list-harness --platform ios --udid 9707E9A5-A2AF-4DC0-A1B4-45C193803FEB --runs 20 --id base
+  Scripts/chat-list-harness --platform mac --runs 5 --id after --skip-build
+USAGE
+}
+
+die() {
+  echo "chat-list-harness: $1" >&2
+  exit "${2:-2}"
+}
+
+PLATFORM=""
+RUNS=20
+UDID=""
+ID=""
+SKIP_BUILD=0
+TIMEOUT=900
+while [ "$#" -gt 0 ]; do
+  case "$1" in
+    --platform) [ "$#" -ge 2 ] || die "--platform needs mac or ios"; PLATFORM="$2"; shift 2 ;;
+    --runs) [ "$#" -ge 2 ] || die "--runs needs a number"; RUNS="$2"; shift 2 ;;
+    --udid) [ "$#" -ge 2 ] || die "--udid needs a simulator UDID"; UDID="$2"; shift 2 ;;
+    --id) [ "$#" -ge 2 ] || die "--id needs a name"; ID="$2"; shift 2 ;;
+    --timeout) [ "$#" -ge 2 ] || die "--timeout needs seconds"; TIMEOUT="$2"; shift 2 ;;
+    --skip-build) SKIP_BUILD=1; shift ;;
+    -h|--help) usage; exit 0 ;;
+    *) usage >&2; die "unknown argument: $1" ;;
+  esac
+done
+case "$PLATFORM" in mac|ios) ;; *) usage >&2; die "--platform must be mac or ios" ;; esac
+case "$RUNS" in ''|*[!0-9]*|0) die "--runs must be a positive integer, got: $RUNS" ;; esac
+case "$TIMEOUT" in ''|*[!0-9]*|0) die "--timeout must be a positive integer, got: $TIMEOUT" ;; esac
+if [ "$PLATFORM" = ios ] && [ -z "$UDID" ]; then die "--udid is required for --platform ios"; fi
+
+[ -n "$ID" ] || ID="$(date +%Y%m%d-%H%M%S)"
+DERIVED="$IOS_DIR/build/DerivedDataHarness-$PLATFORM"
+ART="$IOS_DIR/Artifacts/chat-list-harness/$ID/$PLATFORM"
+mkdir -p "$ART"
+
+if [ "$PLATFORM" = mac ]; then
+  DESTINATION="platform=macOS,arch=arm64"
+else
+  DESTINATION="platform=iOS Simulator,id=$UDID"
+fi
+
+COMMON=(-project Pal.xcodeproj -scheme Pal -destination "$DESTINATION" -derivedDataPath "$DERIVED"
+  -skipPackagePluginValidation -skipMacroValidation)
+
+if [ "$SKIP_BUILD" = 1 ]; then
+  [ -d "$DERIVED/Build" ] || die "--skip-build needs an existing build in $DERIVED"
+else
+  echo "== xcodegen + build-for-testing ($PLATFORM, -O whole module, testability on)"
+  ( cd "$IOS_DIR" && xcodegen generate >/dev/null )
+  if ! ( cd "$IOS_DIR" && xcodebuild build-for-testing "${COMMON[@]}" \
+      CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO ARCHS=arm64 ONLY_ACTIVE_ARCH=NO \
+      SWIFT_OPTIMIZATION_LEVEL=-O SWIFT_COMPILATION_MODE=wholemodule GCC_OPTIMIZATION_LEVEL=s \
+      ENABLE_DEBUG_DYLIB=NO ENABLE_TESTABILITY=YES COMPILER_INDEX_STORE_ENABLE=NO DEBUG_INFORMATION_FORMAT=dwarf \
+      -only-testing:PalTests ) >"$ART/xcodebuild-build.log" 2>&1; then
+    grep -E "error:" "$ART/xcodebuild-build.log" | sort -u | head -20 | cut -c1-300 >&2 || true
+    die "build failed; full log: $ART/xcodebuild-build.log" 4
+  fi
+fi
+
+LIMIT=()
+if command -v timeout >/dev/null 2>&1; then LIMIT=(timeout "$TIMEOUT"); fi
+
+run_once() {
+  local k="$1" out="$ART/out-$k" log="$ART/run-$k.log"
+  rm -rf "$out" "$ART/run-$k.xcresult"
+  mkdir -p "$out"
+  local status=0
+  ( cd "$IOS_DIR" && TEST_RUNNER_HARNESS_OUT="$out" TEST_RUNNER_HARNESS_RUN="$k" \
+      ${LIMIT[@]+"${LIMIT[@]}"} xcodebuild test-without-building "${COMMON[@]}" \
+      -only-testing:PalTests/ChatListHarnessTests -parallel-testing-enabled NO \
+      -resultBundlePath "$ART/run-$k.xcresult" ) >"$log" 2>&1 || status=$?
+  if [ -f "$out/lines.log" ]; then
+    grep -E '^HARNESS_(FRAME|RESULT) ' "$out/lines.log" >"$ART/run-$k.jsonl" || true
+  else
+    grep -E '^HARNESS_(FRAME|RESULT) ' "$log" >"$ART/run-$k.jsonl" || true
+  fi
+  for shot in "$out"/*.png; do
+    [ -f "$shot" ] && mv "$shot" "$ART/run-$k-$(basename "$shot")"
+  done
+  rm -rf "$out"
+  return "$status"
+}
+
+for k in $(seq 1 "$RUNS"); do
+  started="$SECONDS"
+  status=0
+  run_once "$k" || status=$?
+  results="$(grep -c '^HARNESS_RESULT ' "$ART/run-$k.jsonl" || true)"
+  echo "run $k/$RUNS: exit $status, $results scenario result(s), $((SECONDS - started)) s"
+  if [ "$results" = 0 ]; then
+    tail -n 25 "$ART/run-$k.log" | cut -c1-300 >&2
+    die "run $k produced no results; log: $ART/run-$k.log" 4
+  fi
+done
+
+python3 -I - "$ART" "$RUNS" "$PLATFORM" <<'PY'
+import glob, json, os, sys
+
+art, runs, platform = sys.argv[1], int(sys.argv[2]), sys.argv[3]
+order = ["S1.", "S2.", "S3.", "S4.", "S5.", "S6.", "S6b.", "S7.", "S8.", "S9.", "S10.", "S11."]
+stats = {}
+for path in sorted(glob.glob(os.path.join(art, "run-*.jsonl"))):
+    with open(path) as handle:
+        for line in handle:
+            if not line.startswith("HARNESS_RESULT "):
+                continue
+            row = json.loads(line[len("HARNESS_RESULT "):])
+            entry = stats.setdefault(row["scenario"], {"runs": 0, "pass": 0, "drift": 0.0, "tail": 0.0, "transient": 0.0, "blank": 0.0, "failures": {}})
+            entry["runs"] += 1
+            entry["pass"] += 1 if row["pass"] else 0
+            entry["drift"] = max(entry["drift"], abs(float(row["maxAbsAnchorDrift"])))
+            entry["tail"] = max(entry["tail"], abs(float(row["maxAbsTailGapAtRest"])))
+            entry["transient"] = max(entry["transient"], abs(float(row["maxTransientTailGap"])))
+            if row.get("maxBlank") is not None:
+                entry["blank"] = max(entry["blank"], float(row["maxBlank"]))
+                entry["blankSeen"] = True
+            for failure in row["failures"]:
+                key = failure[:90]
+                entry["failures"][key] = entry["failures"].get(key, 0) + 1
+
+def sort_key(name):
+    for index, prefix in enumerate(order):
+        if name.startswith(prefix):
+            return index
+    return len(order)
+
+def fmt(value):
+    return "inf" if value == float("inf") else f"{value:.1f}"
+
+print(f"platform {platform}, {runs} run(s)")
+print(f"{'scenario':<24}{'runs':>5}{'pass':>6}{'flake':>8}{'|drift|':>9}{'tail@rest':>11}{'tail max':>10}{'blank':>8}")
+for name in sorted(stats, key=sort_key):
+    entry = stats[name]
+    flake = 1 - entry["pass"] / entry["runs"]
+    print(f"{name:<24}{entry['runs']:>5}{entry['pass']:>6}{flake:>8.0%}{fmt(entry['drift']):>9}{fmt(entry['tail']):>11}{fmt(entry['transient']):>10}{(fmt(entry['blank']) if entry.get('blankSeen') else '-'):>8}")
+for name in sorted(stats, key=sort_key):
+    for failure, count in sorted(stats[name]["failures"].items(), key=lambda item: -item[1])[:3]:
+        print(f"  {name}: {count}x {failure}")
+PY
+echo "artifacts: $ART"

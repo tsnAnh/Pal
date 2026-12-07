@@ -59,7 +59,7 @@ SHELL_FILES = {("App", "Mac", "MacShell.swift")}
 ROW_FILES = {("App", "Chat", "ChatRows.swift"), ("App", "Chat", "AssistantBubble.swift")}
 AVATAR_ROW_FILES = {("App", "Mac", "MacSidebar.swift"), ("App", "HomeView.swift"), ("App", "Rooms", "RoomRows.swift")}
 CHAT_MODEL_GUARDED = (
-    "rows", "rowsNewestFirst", "rowIDs", "windowRows", "windowRowIDs", "hiddenOlder", "connection", "isRunning", "workingStatus", "hasPendingClarify", "hasPendingPrompt",
+    "rows", "rowsNewestFirst", "rowIDs", "connection", "isRunning", "workingStatus", "hasPendingClarify", "hasPendingPrompt",
     "olderHistory", "findMatches", "findPosition",
 )
 GUARDED_WRITE_FIELDS = {
@@ -131,7 +131,6 @@ def under(*prefix: str) -> Callable[[tuple[str, ...], str], bool]:
 
 CHAT_SCREEN = in_files(("App", "ChatView.swift"))
 SHELL_LAYOUT = in_files(("App", "Mac", "MacShellLayout.swift"))
-SCROLL_CONTROLLER = in_files(("App", "Chat", "ChatScrollController.swift"))
 SELECTABLE_LAYOUT_HOME = ("App", "Chat", "SelectableTextLayout.swift")
 TIMESTAMP_HOME = ("App", "Chat", "ChatTimestampCache.swift")
 OPEN_CACHE_HOMES = (("App", "ConversationCache.swift"), ("App", "RosterModel.swift"))
@@ -255,10 +254,10 @@ LINE_RULES = (
     ),
     LineRule(
         "perf-screen-reads-stream",
-        re.compile(rf"\bmodel\.(?:{STREAMING_MODEL_FIELDS})\b|\bscroll\.(?:wantsOlder|showsJumpButton|unseen|mode)\b"),
+        re.compile(rf"\bmodel\.(?:{STREAMING_MODEL_FIELDS})\b|\bscroll\.(?:wantsOlder|showsJumpButton|unseen|isFollowing)\b"),
         CHAT_SCREEN,
         "the chat screen reads state that changes with every streamed token or scroll tick, so ChatView.body re-runs per update. "
-        "Read it in the narrow view or modifier that needs it (ChatTranscriptList, ChatRowsSync, ChatOlderPaging, "
+        "Read it in the narrow view or modifier that needs it (ChatTranscriptList, ChatOlderPaging, "
         "ChatScreenAccessibility in ChatTranscriptReaders) and keep ChatView to stable references",
     ),
     LineRule(
@@ -277,13 +276,6 @@ LINE_RULES = (
         in_app,
         "an image redrawn with CoreGraphics on every update (draw(_:) per frame). Hand the CGImage to the layer "
         "(layer.contents through ComputerFrameDelivery) so the compositor scales and presents it",
-    ),
-    LineRule(
-        "perf-unguarded-scroll-write",
-        re.compile(r"^\s*(?:self\.)?position\.scrollTo\(\s*(?:y:|edge:)"),
-        SCROLL_CONTROLLER,
-        "ScrollPosition written without an equality guard: ChatScrollController.position is observed, so every write "
-        "re-runs the list even when the position is unchanged. Write through write(.newest) or write(.offset(y)), which skips a request the scroll view still owes",
     ),
     LineRule(
         "perf-foreach-regroup",

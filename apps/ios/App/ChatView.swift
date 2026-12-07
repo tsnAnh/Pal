@@ -9,7 +9,7 @@ struct ChatView: View {
     @State var draft = ""
     @State var dictation = DictationController()
     @State var isVoiceModePresented = false
-    @LazyState var scroll: ChatScrollController
+    @State var scroll = ChatListControl()
     @FocusState var composerFocused: Bool
     @Environment(\.accessibilityReduceMotion) var reduceMotion
 
@@ -21,7 +21,6 @@ struct ChatView: View {
 
     init(model: ChatModel, teach: TeachModel, router: AppRouter) {
         _model = State(initialValue: model)
-        _scroll = LazyState { ChatScrollController(layout: model.layout) }
         self.teach = teach
         self.router = router
     }
@@ -70,7 +69,7 @@ struct ChatView: View {
                     Task { composerFocused = true }
                 }
             )
-            .background(PlatformVariant.pick(mac: PalTokens.content, iOS: Color(theme.palette.canvas)))
+            .palScreenBackground(PlatformVariant.pick(mac: PalTokens.content, iOS: Color(theme.palette.canvas)))
             .messageMenuPresenter().composerActivity(focused: composerFocused)
             .typeToFocusComposer(draft: $draft, focused: $composerFocused) {
                 model.suspendsTypeToFocus || isVoiceModePresented || router.sheet != nil

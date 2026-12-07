@@ -33,7 +33,7 @@ struct MacChatWidthDragTests {
         probe.start()
         defer { probe.stop() }
         var steps: [Step] = []
-        var previous = try #require(stage.lastGeometry).contentHeight
+        var previous = stage.contentHeight
         for index in 1...Self.stepCount {
             let width = startWidth + Double(index) * Self.stepWidth
             let before = ChatOpenMetrics.snapshot.rowBodies
@@ -42,7 +42,7 @@ struct MacChatWidthDragTests {
             stage.host.resize(to: CGSize(width: width, height: 830))
             try await stage.step(1)
             stalls.stop()
-            let content = try #require(stage.lastGeometry).contentHeight
+            let content = stage.contentHeight
             steps.append(Step(
                 width: width, stallMilliseconds: stalls.longest.ms, contentHeight: content,
                 contentChange: abs(content - previous) / max(previous, 1),
@@ -90,8 +90,7 @@ struct MacChatWidthDragTests {
             first.stallMilliseconds, first.contentChange * 100, ninetyFifth, worstStall, worstChange * 100, worstDrift, stage.distanceFromNewest,
             steps.map(\.rowBodies).max() ?? 0, stage.longestBlankStreak
         )
-        let machine = stage.scroll.machine
-        print("WIDTHDRAG from \(Int(startWidth)): \(summary) state \(machine.state.name) machineDistance \(machine.distanceFromBottom ?? -1)")
+        print("WIDTHDRAG from \(Int(startWidth)): \(summary) following \(stage.scroll.isFollowing) layoutDistance \(stage.layoutDistance)")
         for step in steps where ProcessInfo.processInfo.environment["PAL_WIDTHDRAG_ALL"] == "1" {
             print(String(
                 format: "WIDTHDRAG step width %.0f stall %.1f ms content %.0f (%.2f%%) bodies %d distance %.0f",
@@ -110,11 +109,10 @@ struct MacChatWidthDragTests {
         let context = Comment(rawValue: drag.summary)
         let worstChange = drag.rest.map(\.contentChange).max() ?? 0
         let worstDrift = drag.steps.map(\.distanceFromNewest).max() ?? 0
-        let firstStepReason = "the first step swaps LazyVStack's estimate for the realized rows once, measured 2.6 to 3.3 percent: \(drag.summary)"
-        #expect(drag.first.contentChange <= Self.firstStepContentChangeLimit, Comment(rawValue: firstStepReason))
+        #expect(drag.first.contentChange <= Self.firstStepContentChangeLimit, context)
         #expect(worstChange <= Self.contentChangeLimit, context)
         #expect(worstDrift <= Self.linesOfDrift, context)
-        #expect(drag.settledDistance <= ChatScrollMachine.atBottomTolerance, context)
+        #expect(drag.settledDistance <= ChatListLayout.atBottomTolerance, context)
         #expect(drag.longestBlankStreak <= VisibleRowsStage.framesAllowed, context)
     }
 }

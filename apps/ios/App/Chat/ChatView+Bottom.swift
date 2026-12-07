@@ -30,7 +30,7 @@ extension ChatModel {
 struct ChatBottomBar: View {
     let model: ChatModel
     let router: AppRouter
-    let scroll: ChatScrollController
+    let scroll: ChatListControl
     let dictation: DictationController
     @Binding var draft: String
     var focused: FocusState<Bool>.Binding

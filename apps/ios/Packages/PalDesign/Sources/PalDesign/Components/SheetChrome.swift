@@ -220,7 +220,7 @@ public struct SheetChrome<Trailing: View, Content: View>: View {
             .palSoftScrollEdge(for: .top)
             .environment(\.sheetChromeHostedInNavigation, false)
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
-            .background(background.ignoresSafeArea())
+            .palScreenBackground(background)
             .navigationTitle(title ?? "")
             .navigationBarTitleDisplayMode(.inline)
             .navigationBarBackButtonHidden(leading == .close)

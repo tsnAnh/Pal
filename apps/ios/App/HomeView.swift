@@ -76,7 +76,7 @@ struct HomeView: View {
             }
         }
         .toolbarTitleDisplayMode(.inline)
-        .background(Color(theme.palette.canvas))
+        .palScreenBackground(Color(theme.palette.canvas))
         .palSafeAreaBar(edge: .bottom) {
             FloatingSearchLauncher(
                 accessibilityLabel: String(localized: "Search"),

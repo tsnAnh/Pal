@@ -51,7 +51,7 @@ struct SearchView: View {
                     autoFocus: true
                 )
             }
-            .background(Color(theme.palette.canvas).ignoresSafeArea())
+            .palScreenBackground(Color(theme.palette.canvas))
             .task { model.start() }
             .onDisappear { model.stop() }
     }

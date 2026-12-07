@@ -24,7 +24,6 @@ ROWS = "App/Chat/ChatRows.swift"
 CHAT_MODEL = "App/ChatModel.swift"
 CHAT_VIEW = "App/ChatView.swift"
 SHELL_LAYOUT = "App/Mac/MacShellLayout.swift"
-SCROLL_CONTROLLER = "App/Chat/ChatScrollController.swift"
 MARKDOWN_VIEW = "App/Chat/MarkdownView.swift"
 SELECTABLE_TEXT = "App/Chat/SelectableMarkdownText.swift"
 SELECTABLE_LAYOUT = "App/Chat/SelectableTextLayout.swift"
@@ -203,12 +202,6 @@ CASES = [
     ("perf-frame-cpu-draw", "App/Computer/ComputerSurface+macOS.swift",
      "override func draw(_ dirtyRect: NSRect) {\n    context.draw(image, in: CGRect(x: 0, y: 0, width: frame.width, height: frame.height))\n}\n",
      "private func show(_ image: CGImage) {\n    layer?.contents = image\n}\n"),
-    ("perf-unguarded-scroll-write", SCROLL_CONTROLLER,
-     "func rowMoved() {\n    distanceFromNewest += delta\n    position.scrollTo(y: distanceFromNewest)\n}\n",
-     "func rowMoved() {\n    distanceFromNewest += delta\n    write(.offset(distanceFromNewest))\n}\n"),
-    ("perf-unguarded-scroll-write", SCROLL_CONTROLLER,
-     "private func keepNewestInView() {\n    guard mode == .following else { return }\n    position.scrollTo(edge: .top)\n}\n",
-     "private func jumpToBottom() {\n    withTransaction(transaction) { position.scrollTo(edge: .top) }\n}\n"),
     ("perf-foreach-regroup", "App/Profile/LibraryView.swift",
      "struct LibraryView: View {\n    @ViewBuilder\n    private var readySections: some View {\n        ForEach(MacLibraryGroup.groups(model.entries)) { group in macSection(group) }\n    }\n}\n",
      "struct LibraryView: View {\n    @ViewBuilder\n    private var readySections: some View {\n        ForEach(model.macItems) { item in macItem(item) }\n    }\n}\n"),
@@ -788,7 +781,6 @@ def test_new_rule_messages_name_the_replacement() -> None:
         "perf-screen-reads-stream": "ChatTranscriptReaders",
         "perf-observed-frame-image": "ComputerFrameSink",
         "perf-frame-cpu-draw": "layer.contents",
-        "perf-unguarded-scroll-write": "write(.newest)",
         "perf-foreach-regroup": "MacLibraryItems",
         "perf-textkit-outside-layout": "SelectableSizeCache",
         "perf-row-openurl-closure": "FileLinkRouter",
