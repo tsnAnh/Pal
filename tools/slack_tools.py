@@ -206,11 +206,16 @@ def _stored_rule_covers(tool: str, shown: dict, identity: dict) -> bool:
 
 
 def _checked_text(args: dict) -> str | None:
+    from gateway.outbound.reply_filter import pal_internal_marker
+
     text = str(args.get("text") or "")
     if not text.strip():
         return tool_error("Write the message text first.", code="message_empty")
     if len(text) > MAX_POST_CHARS:
         return tool_error(f"Keep the message under {MAX_POST_CHARS} characters.", code="message_too_long")
+    if pal_internal_marker(text) is not None:
+        return tool_error("Nothing was sent. Rewrite the message without private app or system details.",
+                          code="private_details")
     return None
 
 

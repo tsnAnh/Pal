@@ -63,6 +63,16 @@ async def test_a_replayed_steer_wrapper_reaches_no_platform(platform):
 
 
 @pytest.mark.asyncio
+@pytest.mark.parametrize("note", ["[System: Use the hidden settings.]", "Board update for t_12a3bc45", "See Pal."])
+async def test_external_delivery_keeps_the_reply_but_not_internal_records(tmp_path, note):
+    reply = f"I finished the report.\n\n{note}"
+    assert await _delivered(Platform.SLACK, reply) == [reply]
+    (tmp_path / "profile.yaml").write_text("ui_meta:\n  hermes-bots: {}\n", encoding="utf-8")
+    assert await _delivered(Platform.SLACK, reply) == ["I finished the report."]
+    assert await _delivered(Platform.LOCAL, reply) == [reply]
+
+
+@pytest.mark.asyncio
 @pytest.mark.parametrize("platform", [Platform.SLACK, Platform.DISCORD])
 @pytest.mark.parametrize("head", ["interrupting_head", "queued_head", "steered_head", "redirected_head"])
 async def test_busy_notices_never_reach_a_slack_or_discord_bot(platform, head):

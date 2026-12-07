@@ -38,11 +38,15 @@ def test_cron_agent_gets_delivery_channel_hint_with_its_override(deliver_to):
     assert hint.startswith(PLATFORM_HINTS["cron"])
     assert platform_registry.get("slack").platform_hint in hint
     assert EXTRA in hint
+    assert "Do not name Pal" in hint
     # The cron hint's own override channel is untouched by the destination's.
     assert platform_hint(_agent("cron", {"cron": {"replace": "X"}})).startswith("X\n\n")
 
 
 def test_delivery_target_only_applies_to_cron_agents(deliver_to):
-    assert platform_hint(_agent("telegram")) == platform_registry.get("telegram").platform_hint
+    direct = platform_hint(_agent("telegram"))
+    assert direct.startswith(platform_registry.get("telegram").platform_hint)
+    assert "Do not name Pal" in direct
+    assert "Do not name Pal" not in platform_hint(_agent("ios"))
     _VAR_MAP["HERMES_CRON_AUTO_DELIVER_PLATFORM"].set("")
     assert platform_hint(_agent("cron")) == PLATFORM_HINTS["cron"]

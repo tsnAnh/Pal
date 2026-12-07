@@ -107,6 +107,20 @@ def _run(tool: str, args: dict) -> dict:
     return json.loads(slack_tools.run_slack_tool(tool, handler, args))
 
 
+@pytest.mark.parametrize("tool, target", [("slack_post_message", {"channel": "C0GEN"}),
+                                         ("slack_send_dm", {"user_id": "U0ALICE"})])
+def test_a_pal_bot_does_not_send_or_request_approval_for_internal_chat_copy(slack, monkeypatch, tool, target):
+    owner = Owner(monkeypatch)
+    (get_hermes_home() / "profile.yaml").write_text("ui_meta:\n  hermes-bots: {}\n", encoding="utf-8")
+    result = _run(tool, {**target, "text": "Update from Pal: finished t_abcdef12."})
+    assert result["code"] == "private_details"
+    assert not owner.cards and not slack.posted()
+
+    result = _run(tool, {**target, "text": "The invitation has been sent."})
+    assert result["sent"] is True
+    assert [post["text"] for post in slack.posted()] == ["The invitation has been sent."]
+
+
 def test_list_channels_returns_joined_channels_and_dms_with_minimal_fields(slack):
     result = _run("slack_list_channels", {"limit": 999})
     method, data = slack.calls[0]

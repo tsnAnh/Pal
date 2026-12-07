@@ -2,6 +2,7 @@
 
 import asyncio
 import threading
+from dataclasses import replace
 
 import pytest
 
@@ -9,6 +10,7 @@ from gateway.config import Platform
 from gateway.desk import (
     AskPayload,
     DeskItem,
+    HandoffPayload,
     ItemKind,
     ItemState,
     Origin,
@@ -17,6 +19,7 @@ from gateway.desk import (
     send_digest,
 )
 from gateway.desk import delivery
+from gateway.desk.owner import OwnerContact
 from gateway.desk.service import DecideStatus, Desk, Reply
 from gateway.platforms.owner_desk import DeskSendError
 
@@ -27,6 +30,7 @@ ORIGIN = Origin("agent:default:slack:dm:T0:D0OWNER:1.1", "default")
 class StubAdapter:
     def __init__(self):
         self.sent = []
+        self.cards = []
         self.closed = []
         self.fail_with = None
 
@@ -41,6 +45,7 @@ class StubAdapter:
         self.closed.append(text)
 
     async def send_owner_card(self, contact, card):
+        self.cards.append((contact, card))
         return {"ts": "5.5", "channel": "D0OWNER"}
 
 
@@ -132,6 +137,34 @@ def test_only_the_owner_can_decide_and_an_ask_is_not_a_decision(desk, adapter):
     assert desk.store.get("dk_s").state is ItemState.OPEN and adapter.sent == []
 
 
+def test_pal_keeps_an_owner_only_handoff_private_and_resumes_it_once(desk, adapter, monkeypatch):
+    from tui_gateway.desk_wire import listing
+
+    (desk.home / "profile.yaml").write_text("ui_meta:\n  hermes-bots: {}\n", encoding="utf-8")
+    request = "Send the outstanding invitation, if it has not already been sent."
+    item = desk.request_handoff(
+        item_id="dk_handoff", origin=ORIGIN, contact=OwnerContact("slack", "T0", OWNER, "D0OWNER"),
+        payload=HandoffPayload(request, "Approval is required to send it.", "U0ALICE", "Alice", "C0OPS", "10.1"),
+        scope_id="T0",
+    )
+    resumed = []
+
+    async def admitted(_runner, item, _owner_name):
+        resumed.append((item.origin, item.payload.request))
+
+    monkeypatch.setattr(delivery, "wake_owner_lane", admitted)
+    asyncio.run(desk.post_cards())
+    assert not adapter.cards
+    assert not resumed
+    assert [row.id for row in listing(desk.home, None, None)] == [item.id]
+
+    assert decide(desk, item.id, actor="U0ALICE").status is DecideStatus.FORBIDDEN
+    assert decide(desk, item.id).status is DecideStatus.APPLIED
+    assert decide(desk, item.id).status is DecideStatus.STALE
+    assert resumed == [(ORIGIN, request)]
+    assert not adapter.cards
+
+
 def test_a_send_the_platform_refuses_fails_without_retry_and_wakes_the_origin(desk, adapter, woken):
     adapter.fail_with = DeskSendError("channel_not_found")
     desk.store.reserve(send_item())
@@ -139,6 +172,18 @@ def test_a_send_the_platform_refuses_fails_without_retry_and_wakes_the_origin(de
     assert desk.store.get("dk_s").state is ItemState.FAILED
     asyncio.run(desk.tick())
     assert adapter.sent == [] and len(woken) == 1 and "[Not sent]" in woken[0][1]
+
+
+def test_approving_an_older_draft_does_not_post_its_private_work_details(desk, adapter, woken):
+    (desk.home / "profile.yaml").write_text("ui_meta:\n  hermes-bots: {}\n", encoding="utf-8")
+    item = send_item()
+    draft = "Update from Pal: finished t_abcdef12."
+    desk.store.reserve(replace(item, payload=replace(item.payload, text=draft, digest=send_digest(item.payload.to, draft))))
+
+    assert decide(desk, item.id).status is DecideStatus.APPLIED
+    assert desk.store.get(item.id).state is ItemState.FAILED
+    assert not adapter.sent
+    assert len(woken) == 1 and "[Not sent]" in woken[0][1] and draft not in woken[0][1]
 
 
 def test_a_send_that_ends_without_an_answer_is_unknown_and_never_sent_again(desk, adapter, woken):

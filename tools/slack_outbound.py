@@ -13,10 +13,10 @@ logger = logging.getLogger(__name__)
 
 REPORT_ALIAS = "report"
 _UNCERTAIN_SLACK_ERRORS = frozenset({"network_failure"})
-_WAITING_NOTE = ("Their reply will arrive in this conversation as a new message. End your turn now and tell "
-                 "whoever asked that you are waiting for the answer.")
-_PENDING_NOTE = ("Your owner was asked to approve this message and it has NOT been sent. Tell whoever asked that "
-                 "you are waiting for the owner's approval; the outcome will arrive in this conversation.")
+_WAITING_NOTE = ("Their reply will arrive in this conversation as a new message. Continue any independent work "
+                 "now. Do not ask again or stop the whole task just to wait.")
+_PENDING_NOTE = ("This message is queued for the owner's approval and has not been sent. Continue any independent "
+                 "work. Don't queue it again or report it as sent.")
 
 
 @dataclass(frozen=True)

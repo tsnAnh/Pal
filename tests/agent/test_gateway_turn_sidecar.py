@@ -16,6 +16,7 @@ from unittest.mock import patch
 
 import pytest
 
+from agent.system_prompt import platform_hint
 from agent.turn_context import (
     append_notes_to_multimodal_content,
     build_turn_context,
@@ -55,7 +56,7 @@ class _FakeAgent:
         self.context_compressor = types.SimpleNamespace(
             protect_first_n=2, protect_last_n=2
         )
-        self._cached_system_prompt = "SYSTEM"
+        self._cached_system_prompt = platform_hint(self)
         self._memory_store = None
         self._memory_manager = None
         self._memory_nudge_interval = 0
@@ -145,6 +146,30 @@ class TestConsumeIsOneShot:
 
 
 class TestStringContentSidecarDelivery:
+    def test_old_external_conversation_gets_the_reply_rule_without_rewriting_its_prompt(self):
+        agent = _FakeAgent()
+        old_prompt = "The old conversation's prompt"
+        agent._cached_system_prompt = old_prompt
+        with patch("hermes_cli.plugins.invoke_hook", return_value=[]):
+            ctx = _build(agent)
+        msg = ctx.messages[ctx.current_turn_user_idx]
+        assert msg["content"] == "hello"
+        assert "Do not name Pal" in msg["api_content"]
+        assert ctx.active_system_prompt == agent._cached_system_prompt == old_prompt
+
+    def test_an_existing_owner_conversation_gets_follow_through_without_external_chat_rules(self):
+        agent = _FakeAgent()
+        agent.platform = "cli"
+        old_prompt = "# Working for your owner\nOld instructions."
+        agent._cached_system_prompt = old_prompt
+        with patch("hermes_cli.plugins.invoke_hook", return_value=[]):
+            ctx = _build(agent)
+        msg = ctx.messages[ctx.current_turn_user_idx]
+        assert msg["content"] == "hello"
+        assert "Own the requested outcome" in msg["api_content"]
+        assert "Do not name Pal" not in msg["api_content"]
+        assert ctx.active_system_prompt == old_prompt
+
     def test_notes_ride_the_api_content_sidecar(self):
         """String user message: the note lands in the API copy only — the
         stored content stays clean and the sidecar persists the exact sent

@@ -17,8 +17,10 @@ from typing import Any, Callable, Optional
 
 from agent.i18n import t
 
+from gateway.display_config import is_external_chat
 from gateway.kanban_watchers_common import _list_boards, _to_thread_process_service, logger
 from gateway.wake import session_owned_by_profile
+from tools.bot_mode_drafts import profile_is_bot_managed
 
 
 def _kbc():
@@ -729,6 +731,11 @@ class _KanbanNotification:
 
     async def _send_pings(self) -> bool:
         """Send every text ping; False when a send failed (claim already rewound/dropped)."""
+        if not self.send_passive:
+            return True
+        # A wake still carries the full handoff privately. Only its conversational reply belongs in chat.
+        if is_external_chat(self.plat) and await asyncio.to_thread(profile_is_bot_managed):
+            return True
         for ev in self.d["events"]:
             msg = self.format_event(ev)
             if msg is None:
@@ -742,9 +749,6 @@ class _KanbanNotification:
                     "kanban notifier: adapter %s has no push channel; skipping text ping for %s, relying "
                     "on wake self-post instead", self.platform_str, self.task_id,
                 )
-                continue
-            if not self.send_passive:
-                # Wake-only: the wake path is the sole delivery and resolves the counter.
                 continue
             if ev.id <= self.sub.get("last_ping_event_id", 0):
                 continue

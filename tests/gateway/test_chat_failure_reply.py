@@ -21,7 +21,6 @@ from tests.waiting import async_wait_until
 from tui_gateway.contracts.chat_provider import Installation, InstallationStatus
 
 MEMBER_REPLY = "I can't answer right now."
-OWNER_REPLY = "I can't reach my model right now. Sign in to the model again in Pal."
 OPERATOR_WORDS = ("/login", "/retry", "/new", "hermes", "provider", "openai", "openrouter", "codex", "api key", "http")
 NO_LOGIN_PROVIDERS = ("openai-codex", "openrouter")
 
@@ -54,7 +53,7 @@ def install_pal_bot(home):
         status=InstallationStatus.active, created_at=1.0, updated_at=1.0, vault_item_ids=[]), [], "UOWNER")
 
 
-async def reply_to(monkeypatch, tmp_path, *, provider, audience, pal_install):
+async def reply_to(monkeypatch, tmp_path, *, provider, audience, pal_install, pal_profile=False):
     import gateway.run as gateway_run
     import hermes_yaml as yaml
     home = tmp_path / ".hermes"
@@ -67,6 +66,8 @@ async def reply_to(monkeypatch, tmp_path, *, provider, audience, pal_install):
     monkeypatch.setattr(gateway_run, "_hermes_home", home)
     if pal_install:
         install_pal_bot(home)
+    if pal_profile:
+        (home / "profile.yaml").write_text("ui_meta:\n  hermes-bots: {}\n", encoding="utf-8")
     runner = GatewayRunner(GatewayConfig(sessions_dir=tmp_path / "sessions"))
     adapter = SlackStandIn()
     adapter.gateway_runner, runner.adapters = runner, {Platform.SLACK: adapter}
@@ -97,15 +98,16 @@ async def test_a_coworker_gets_a_generic_line_that_names_no_provider_or_command(
 
 @pytest.mark.asyncio
 @pytest.mark.parametrize("provider", NO_LOGIN_PROVIDERS)
-@pytest.mark.parametrize("pal_install", [True, False])
-async def test_the_owner_of_a_pal_bot_is_told_to_sign_in_again_and_other_owners_keep_the_host_copy(
-        monkeypatch, tmp_path, provider, pal_install):
-    sent = await reply_to(monkeypatch, tmp_path, provider=provider, audience=Audience.OWNER, pal_install=pal_install)
+@pytest.mark.parametrize("pal_install, pal_profile", [(True, False), (False, True), (False, False)])
+async def test_the_owner_of_a_pal_bot_gets_a_plain_failure_and_other_owners_keep_the_host_copy(
+        monkeypatch, tmp_path, provider, pal_install, pal_profile):
+    sent = await reply_to(monkeypatch, tmp_path, provider=provider, audience=Audience.OWNER,
+                          pal_install=pal_install, pal_profile=pal_profile)
     assert len(sent) == 1
-    if pal_install:
-        assert sent == [OWNER_REPLY]
+    if pal_install or pal_profile:
+        assert sent == [MEMBER_REPLY]
     else:
-        assert OWNER_REPLY not in sent and sent[0].startswith("⚠️")
+        assert sent[0].startswith("⚠️")
 
 
 @pytest.mark.asyncio
