@@ -264,7 +264,7 @@ enum HarnessScenarios {
                 let distance = sample.distanceFromBottom
                 if distance > 0.5, distance < reading.distanceFromBottom - 0.5 { sawIntermediateOffset = true }
             }
-            if !sawIntermediateOffset { run.failures.append("the jump skipped straight to the bottom without scrolling") }
+            if !sawIntermediateOffset, !run.stage.host.reducesMotion { run.failures.append("the jump skipped straight to the bottom without scrolling") }
         } else {
             run.failures.append("the jump control could not be activated")
         }

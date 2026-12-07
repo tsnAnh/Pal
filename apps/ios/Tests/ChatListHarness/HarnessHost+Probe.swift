@@ -10,6 +10,14 @@ import UIKit
 @testable import Pal
 
 extension HarnessHost {
+    var reducesMotion: Bool {
+        #if os(macOS)
+        NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
+        #else
+        UIAccessibility.isReduceMotionEnabled
+        #endif
+    }
+
     func waitForLabel(of identifier: String, containing expected: String) async throws -> String? {
         setAccessibility(true)
         var label: String?

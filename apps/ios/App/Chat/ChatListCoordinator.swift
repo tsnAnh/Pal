@@ -135,7 +135,7 @@ final class ChatListCoordinator {
             layout.setViewport(viewport)
             dirty = true
         }
-        let progress = glide?.progress
+        let progress = glide?.advance(to: .now)
         var range = realizedRange(progress: progress)
         for _ in 0..<Self.measurePasses {
             guard measure(range) else { break }
@@ -156,6 +156,11 @@ final class ChatListCoordinator {
             guard let cell = cells[layout.ids[index]] else { continue }
             surface.place(cell, frame: CGRect(x: 0, y: layout.top(of: index), width: size.width, height: layout.height(of: index)))
         }
+        finishLayout(progress: progress)
+    }
+
+    private func finishLayout(progress: Double?) {
+        if progress == 1 { stopGlide() }
         if glide == nil { layout.normalizeAnchor() }
         control.publish(layout)
     }
@@ -212,10 +217,14 @@ final class ChatListCoordinator {
         glide = ChatListGlide(from: from, duration: duration)
         glideTicker = Task { @MainActor [weak self] in
             while !Task.isCancelled {
-                guard let self, let glide = self.glide else { return }
+                guard let self, glide != nil else { return }
                 dirty = true
-                if glide.isFinished { self.glide = nil }
-                surface?.setNeedsLayoutPass()
+                guard let surface, surface.viewportSize.width > 0, surface.viewportSize.height > 0 else {
+                    stopGlide()
+                    return
+                }
+                surface.setNeedsLayoutPass()
+                surface.layoutPassNow()
                 try? await Task.sleep(for: .milliseconds(8))
             }
         }
@@ -231,14 +240,21 @@ final class ChatListCoordinator {
 struct ChatListGlide {
     let from: Double
     let duration: Double
-    let start = ContinuousClock.now
+    private var lastFrame: ContinuousClock.Instant?
+    private var elapsed = 0.0
 
-    var progress: Double {
-        let elapsed = start.duration(to: .now) / .seconds(1)
-        return min(1, max(0, elapsed / duration))
+    init(from: Double, duration: Double) {
+        self.from = from
+        self.duration = duration
     }
 
-    var isFinished: Bool { progress >= 1 }
+    mutating func advance(to frame: ContinuousClock.Instant) -> Double {
+        defer { lastFrame = frame }
+        guard let lastFrame else { return 0 }
+        // A delayed layout must not consume the whole animation before drawing an intermediate position.
+        elapsed += min(0.08, max(0, lastFrame.duration(to: frame) / .seconds(1)))
+        return min(1, elapsed / duration)
+    }
 
     func offset(toward target: Double, progress t: Double) -> Double {
         let eased = t < 0.5 ? 2 * t * t : 1 - pow(-2 * t + 2, 2) / 2

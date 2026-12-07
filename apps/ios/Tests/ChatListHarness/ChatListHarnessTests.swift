@@ -1,5 +1,7 @@
 import Testing
 
+@testable import Pal
+
 extension Tag {
     @Tag static var chatListHarness: Self
 }
@@ -32,6 +34,15 @@ struct ChatListHarnessTests {
     @Test func queuedCardsOrder() throws { expectPass(try HarnessScenarios.queuedCardsOrder()) }
 
     @Test func jumpToBottom() async throws { expectPass(try await HarnessScenarios.jumpToBottom()) }
+
+    @Test func delayedFramesStillPresentAnIntermediateJumpOffset() {
+        let firstFrame = ContinuousClock.now
+        var glide = ChatListGlide(from: 100, duration: 0.35)
+        #expect(glide.advance(to: firstFrame) == 0)
+        let secondFrame = glide.advance(to: firstFrame.advanced(by: .seconds(1)))
+        let intermediate = glide.offset(toward: 2_000, progress: secondFrame)
+        #expect(intermediate > 100 && intermediate < 2_000)
+    }
 
     @Test func openTallTail() async throws { expectPass(try await HarnessScenarios.openTallTail()) }
 }
