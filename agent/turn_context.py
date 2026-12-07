@@ -24,6 +24,7 @@ from agent.memory_provider import is_trivial_prompt
 from session_rules.turns import flatten_message_text
 from agent.lsp.deferred import forward_to_agent as forward_lsp_verdicts
 from agent.plugin_live_notes import pop_plugin_notices
+from agent.prompt_builder import EXTERNAL_CHAT_GUIDANCE, OWNER_FOLLOW_THROUGH_GUIDANCE
 from agent.origin_note import stage_origin_note
 from agent.connected_services_note import stage_connected_services_note
 from agent.owner_language_note import stage_owner_language_note
@@ -42,6 +43,7 @@ from agent.model_metadata import (
 from agent.image_token_cost import bind_image_token_cost
 from agent.usage_anchor import anchored_context_tokens, restore_usage_anchor
 from agent.turn_author import is_synthetic_turn, parse_turn_author, parse_turn_origin
+from gateway.display_config import is_external_chat
 from tools.owner_decisions import turn_note as owner_decision_note
 
 logger = logging.getLogger(__name__)
@@ -1009,6 +1011,19 @@ def _collect_pre_llm_call_context(
     return ""
 
 
+def _work_policy_restore_note(agent: Any) -> str:
+    """Refresh work and reply guidance without rewriting a conversation's cached prompt."""
+    cached = getattr(agent, "_cached_system_prompt", None)
+    if not isinstance(cached, str) or not cached:
+        return ""
+    notes = []
+    if "# Working for your owner\n" in cached and OWNER_FOLLOW_THROUGH_GUIDANCE not in cached:
+        notes.append(OWNER_FOLLOW_THROUGH_GUIDANCE)
+    if EXTERNAL_CHAT_GUIDANCE not in cached and is_external_chat(getattr(agent, "platform", None)):
+        notes.append(EXTERNAL_CHAT_GUIDANCE)
+    return f"[System: {' '.join(notes)}]" if notes else ""
+
+
 def _merge_gateway_notes(
     agent: Any, messages: list[Any], current_turn_user_idx: int, plugin_user_context: str
 ) -> str:
@@ -1024,7 +1039,7 @@ def _merge_gateway_notes(
                           consume_connected_services_note(agent),
                           consume_origin_note(agent),
                           consume_owner_decisions_note(agent),
-                          consume_owner_language_note(agent)) if part
+                          consume_owner_language_note(agent), _work_policy_restore_note(agent)) if part
     )
     if not _turn_notes:
         return plugin_user_context

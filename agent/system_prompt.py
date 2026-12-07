@@ -29,6 +29,7 @@ from agent.prompt_builder import (
 )
 from agent import prompt_builder as _pb
 from gateway.autonomy import load_autonomy, prompt_line as autonomy_prompt_line
+from gateway.display_config import is_external_chat
 from agent.runtime_cwd import resolve_agent_cwd, resolve_context_cwd
 from hermes_constants import get_default_hermes_root, get_hermes_home, get_skills_dir
 from utils import is_truthy_value
@@ -467,6 +468,8 @@ def _cron_delivery_hint(agent: Any) -> str:
         return ""
     hint = _resolve_platform_hint(
         agent, deliver_key, _default_platform_hint(deliver_key, getattr(agent, "valid_tool_names", ())))
+    if is_external_chat(deliver_key):
+        hint = "\n\n".join(filter(None, (hint, _pb.EXTERNAL_CHAT_GUIDANCE)))
     return f"Delivery destination ({deliver_key}): {hint}" if hint else ""
 
 
@@ -485,6 +488,8 @@ def platform_hint(agent: Any) -> str:
         _delivery = _cron_delivery_hint(agent)
         if _delivery:
             _effective_hint = f"{_effective_hint}\n\n{_delivery}".strip()
+    if is_external_chat(platform_key):
+        _effective_hint = "\n\n".join(filter(None, (_effective_hint, _pb.EXTERNAL_CHAT_GUIDANCE)))
     return _effective_hint
 
 

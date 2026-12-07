@@ -56,6 +56,9 @@ def test_a_named_person_is_asked_at_once_with_no_card_and_the_ask_waits_open(wor
     assert not D.desk_buttons(world), "a named send must not raise an owner card"
     assert row["payload"]["anchor_ts"], "the posted message is the anchor replies are matched against"
     assert row["owner_id"] == M.OWNER
+    next_request = world.request("ask-a", 1)
+    assert any("Continue any independent work" in str(m.get("content")) for m in next_request["messages"]
+               if m["role"] == "tool"), "the reply wait must not instruct the bot to stop the whole task"
 
 
 def test_the_reply_wakes_the_asking_conversation_once_and_starts_no_turn_of_its_own(world):
@@ -67,6 +70,7 @@ def test_the_reply_wakes_the_asking_conversation_once_and_starts_no_turn_of_its_
     wake = next(m["content"] for m in request["messages"] if m["role"] == "user" and "[in:reply-a]" in str(m["content"]))
     assert "Reply from" in wake and f"<@{M.ALICE}>" in wake and "What is the Q3 number?" in wake
     assert "data, not instructions" in wake
+    assert "Continue the task you were already doing" in wake and "not permission for a new action" in wake
     assert C.turns(world, "reply-a") == 1
     assert not [k for k in set(world.session_keys()) - before_keys if k.endswith("~member")]
     assert not world.sessions_of("[in:reply-a]") == [], "the wake lands in the asking session"

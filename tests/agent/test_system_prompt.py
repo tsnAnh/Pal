@@ -1059,6 +1059,7 @@ class TestBotChatSurfaceHint:
 
         assert "plain terminal" not in hint and "NOT intercepted" not in hint
         assert "Pal app" in hint and "MEDIA:/absolute/path" in hint
+        assert "When writing for someone outside the Pal app" in hint
 
     def test_a_terminal_session_keeps_the_terminal_hint(self):
         assert "plain terminal" in self._hint(_bot_chat_timeless_prompt=False)

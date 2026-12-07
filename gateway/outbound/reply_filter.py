@@ -12,16 +12,31 @@ from __future__ import annotations
 import functools
 import inspect
 import re
+from pathlib import Path
 from typing import Any
 
 from agent.i18n import t
+from agent.prompt_builder import CONTROL_FRAME_OPENERS
+from gateway.display_config import is_external_chat
 from session_rules.turns import strip_steer_wrappers
+from tools.bot_mode_drafts import profile_is_bot_managed
 
 _SLOT = "\x00"
 _BUSY_ACK_HEADS = (
     "steered_subagents_head", "steered_head", "redirected_head", "subagent_working_head",
     "compressing_head", "queued_head", "interrupting_head",
 )
+_PAL_INTERNAL = re.compile(
+    r"(?m)^[ \t]*\[(?:" + "|".join(map(re.escape, CONTROL_FRAME_OPENERS)) + r")"
+    r"|\b(?:Pal|t_[0-9a-f]{8})\b|(?i:\bpal://)"
+)
+_PARAGRAPH_BREAK = re.compile(r"\r?\n[ \t]*\r?\n")
+
+
+def pal_internal_marker(text: str, profile_home: Path | None = None) -> re.Match[str] | None:
+    """Find a private marker before managed-bot text is delivered outside the app."""
+    match = _PAL_INTERNAL.search(text)
+    return match if match is not None and profile_is_bot_managed(profile_home) else None
 
 
 def _is_busy_ack(text: str) -> bool:
@@ -45,14 +60,19 @@ def _busy_acks_allowed(platform: Any) -> bool:
 
 def clean_outbound_text(text: str, platform: Any) -> str | None:
     """The text to deliver, or ``None`` when it is an internal notice the platform must not see."""
-    from gateway.display_config import is_external_chat
-
     cleaned = strip_steer_wrappers(text)
     if not is_external_chat(platform):
         return cleaned
     if _is_busy_ack(cleaned) and not _busy_acks_allowed(platform):
         return None
-    return _without_tip(cleaned)
+    cleaned = _without_tip(cleaned)
+    if (match := pal_internal_marker(cleaned)) is not None:
+        # A copied record can span paragraphs. Keep the reply before it, not any of its tail.
+        end = 0
+        for boundary in _PARAGRAPH_BREAK.finditer(cleaned, 0, match.start()):
+            end = boundary.start()
+        return cleaned[:end].rstrip() or None
+    return cleaned
 
 
 def _bound_text(signature: inspect.Signature, owner: Any, args: tuple, kwargs: dict, param: str):

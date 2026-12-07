@@ -59,7 +59,7 @@ def test_the_tool_exists_only_for_the_member_toolset():
 def test_a_member_request_is_recorded_for_the_owner_with_who_where_and_why(lane):
     lane()
     result = call({"request": "Restart staging", "why": "it is stuck"})
-    assert result["requested"] is True and "nothing has been done" in result["note"]
+    assert result["requested"] is True and "not approved or executed" in result["note"]
     (item,) = handoffs()
     payload = item.payload
     assert item.state is ItemState.OPEN and item.owner_id == OWNER

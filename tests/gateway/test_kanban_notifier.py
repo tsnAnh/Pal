@@ -1,5 +1,6 @@
 import asyncio
 
+import pytest
 
 from gateway.config import Platform
 from gateway.kanban_watchers_common import (
@@ -82,9 +83,13 @@ def _unseen_terminal_events(tid):
         conn.close()
 
 
-def test_kanban_notifier_replays_telegram_dm_topic_delivery_metadata(tmp_path, monkeypatch):
+@pytest.mark.parametrize("pal_bot, mode", [(False, "notify+wake"), (True, "notify+wake"), (True, "notify")])
+def test_kanban_notifier_replays_telegram_dm_topic_delivery_metadata(tmp_path, monkeypatch, pal_bot, mode):
     db_path = tmp_path / "dm-topic-metadata.db"
     monkeypatch.setenv("HERMES_KANBAN_DB", str(db_path))
+    if pal_bot:
+        from hermes_constants import get_hermes_home
+        (get_hermes_home() / "profile.yaml").write_text("ui_meta:\n  hermes-bots: {}\n", encoding="utf-8")
     kb.init_db()
 
     conn = kbc.connect()
@@ -101,7 +106,7 @@ def test_kanban_notifier_replays_telegram_dm_topic_delivery_metadata(tmp_path, m
             platform="telegram",
             chat_id="chat-1",
             thread_id="20197",
-            delivery_mode="notify+wake",
+            delivery_mode=mode,
             delivery_metadata={
                 "chat_type": "dm",
                 "direct_messages_topic_id": "20197",
@@ -118,15 +123,22 @@ def test_kanban_notifier_replays_telegram_dm_topic_delivery_metadata(tmp_path, m
     runner = _make_runner(adapter)
     asyncio.run(_run_one_notifier_tick(monkeypatch, runner))
 
-    assert len(adapter.sent) == 1
-    assert adapter.sent[0]["metadata"] == {
-        "chat_type": "dm",
-        "direct_messages_topic_id": "20197",
-        "telegram_dm_topic_reply_fallback": True,
-        "telegram_reply_to_message_id": "462",
-        "thread_id": "20197",
-    }
+    if pal_bot:
+        assert not adapter.sent
+    else:
+        assert len(adapter.sent) == 1
+        assert adapter.sent[0]["metadata"] == {
+            "chat_type": "dm",
+            "direct_messages_topic_id": "20197",
+            "telegram_dm_topic_reply_fallback": True,
+            "telegram_reply_to_message_id": "462",
+            "thread_id": "20197",
+        }
+    if mode == "notify":
+        assert not adapter.handled
+        return
     assert len(adapter.handled) == 1
+    assert tid in adapter.handled[0].text
     assert adapter.handled[0].source.chat_type == "dm"
     assert adapter.handled[0].source.thread_id == "20197"
 

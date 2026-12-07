@@ -24,7 +24,9 @@ from gateway.desk.model import (
 from gateway.desk.owner import OwnerContact, desk_settings, owner_contact
 from gateway.desk.policy import AMBIGUOUS_REPLY, match_reply
 from gateway.desk.store import DeskStore
+from gateway.outbound.reply_filter import pal_internal_marker
 from gateway.platforms.owner_desk import DeskSendError
+from tools.bot_mode_drafts import profile_is_bot_managed
 
 logger = logging.getLogger(__name__)
 
@@ -187,6 +189,10 @@ class Desk:
     async def _execute_send(self, item: DeskItem) -> None:
         payload = item.payload
         assert isinstance(payload, SendPayload)
+        if pal_internal_marker(payload.text, self.home) is not None:
+            self.store.transition(item.id, ItemState.EXECUTING, ItemState.FAILED, revision=item.revision,
+                                  outcome={"error": "private_details"})
+            return
         adapter = self._adapter(item)
         try:
             posted = await adapter.desk_send(payload.to, payload.text)
@@ -252,8 +258,8 @@ class Desk:
             self.store.mark_delivered(item.id, item.revision)
 
     async def _lost(self, item: DeskItem) -> None:
-        logger.info("Desk outcome %s has no session to reach; the owner is told instead", item.id)
-        if item.kind is not ItemKind.ASK or item.state is not ItemState.DONE:
+        logger.info("Desk outcome %s has no session to reach", item.id)
+        if item.kind is not ItemKind.ASK or item.state is not ItemState.DONE or profile_is_bot_managed(self.home):
             return
         contact = owner_contact(item.platform, item.scope_id)
         adapter = self._adapter(item)
@@ -261,6 +267,9 @@ class Desk:
             await adapter.send_owner_card(contact, delivery.lost_reply_notice(item))
 
     async def post_cards(self) -> None:
+        # Pal already lists and settles these durable rows in its owner-only desk.
+        if profile_is_bot_managed(self.home):
+            return
         for item in self.store.awaiting_card():
             contact = owner_contact(item.platform, item.scope_id)
             adapter = self._adapter(item)

@@ -867,6 +867,10 @@ Behavior:
 
 See also: [admin/user slash command split](../../reference/slash-commands.md#permissions-and-adminuser-split).
 
+### Owner requests for Pal bots
+
+A Pal bot keeps its owner-review queue in Pal instead of posting owner cards to Slack. A teammate's request still needs owner approval if it falls outside the bot's existing authority. Once approved, the bot continues the work and replies in the original conversation. Slack replies to a tracked question resume the original task as information, not as permission for new actions.
+
 ### Unauthorized User Handling
 
 ```yaml
