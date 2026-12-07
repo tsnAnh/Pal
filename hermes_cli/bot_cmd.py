@@ -4,6 +4,7 @@ import contextlib
 import io
 import json
 import logging
+import re
 import sqlite3
 import subprocess
 import sys
@@ -11,6 +12,7 @@ from pathlib import Path
 from typing import NoReturn
 
 from hermes_cli._startup_fast import project_root_str
+from hermes_cli.bot_birth import Birth, BirthError, run_birth
 from tools.environments.local import build_subprocess_env
 
 logger = logging.getLogger(__name__)
@@ -27,10 +29,25 @@ _CATALOG_SCRIPT = (
     "print(json.dumps(sorted(names)))\n"
 )
 _MAX_DISPLAY_NAME = 64
+_ROLE_HEADING = re.compile(r"^#{1,6}[ \t]+role[ \t]*$", re.IGNORECASE | re.MULTILINE)
 
 
 class BotCreateError(RuntimeError):
     pass
+
+
+def _persona(soul: str | None, description: str | None, language: str | None) -> str | None:
+    if not (soul or description or language):
+        return None
+    if soul is None:
+        from hermes_cli.default_soul import DEFAULT_SOUL_MD
+        soul = DEFAULT_SOUL_MD
+    sections = [soul.rstrip()]
+    if description and description.strip() and not _ROLE_HEADING.search(soul):
+        sections.append(f"## Role\n{description.strip()}")
+    if language and language.strip():
+        sections.append(f"## Language\nReply to your owner in {language.strip()}.")
+    return "\n\n".join(sections) + "\n"
 
 
 def _die(message: str) -> NoReturn:
@@ -145,16 +162,20 @@ def _pin_creating_session_model(profile_dir: Path) -> None:
 
 
 def create_bot(name: str, *, display_name: str | None = None, description: str | None = None,
-               soul: str | None = None) -> tuple[str, Path]:
+               soul: str | None = None, language: str | None = None,
+               routines: tuple[tuple[str, str], ...] = (), verify: bool = True) -> tuple[str, Path, Birth]:
     from hermes_cli.app_bot import mark_app_bot
     from hermes_cli.bot_onboarding import mark_onboarding_pending
+    from hermes_cli.profile_provider_plugin import carry_configured_provider_plugin
+    from hermes_constants import get_hermes_home
     from hermes_cli.profiles import create_profile, set_profile_display_name  # profile-create: ok — Pal bot creation: a bare profile, then this module applies its own skills, model and onboarding steps
 
     cleaned_display = (display_name or "").strip()
     if len(cleaned_display) > _MAX_DISPLAY_NAME:
         raise BotCreateError(f"Display name too long ({len(cleaned_display)} chars, max {_MAX_DISPLAY_NAME}).")
     try:
-        profile_dir = create_profile(name, no_alias=True, no_skills=True, description=description, soul=soul)  # profile-create: ok — Pal bot creation: a bare profile, then this module applies its own skills, model and onboarding steps
+        profile_dir = create_profile(name, no_alias=True, no_skills=True, description=description,  # profile-create: ok — Pal bot creation: a bare profile, then this module applies its own skills, model and onboarding steps
+                                     soul=_persona(soul, description, language))
     except (ValueError, FileExistsError) as exc:
         raise BotCreateError(str(exc)) from exc
     canon = profile_dir.name
@@ -162,13 +183,16 @@ def create_bot(name: str, *, display_name: str | None = None, description: str |
         if cleaned_display:
             set_profile_display_name(canon, cleaned_display)
         _pin_creating_session_model(profile_dir)
+        carry_configured_provider_plugin(get_hermes_home(), profile_dir)
         _disable_all_skills(profile_dir)
         mark_app_bot(profile_dir, cleaned_display or canon)
-        mark_onboarding_pending(profile_dir)
+        if not (soul or description):
+            mark_onboarding_pending(profile_dir)
+        birth = run_birth(profile_dir, language=language, routines=list(routines), verify=verify)
     except BaseException:
         _discard_profile(canon)
         raise
-    return canon, profile_dir
+    return canon, profile_dir, birth
 
 
 def _read_soul_file(path: str | None) -> str | None:
@@ -186,16 +210,19 @@ def _read_soul_file(path: str | None) -> str | None:
 def _bot_create(args) -> None:
     soul = _read_soul_file(getattr(args, "soul_file", None))
     try:
-        canon, profile_dir = create_bot(
+        canon, profile_dir, birth = create_bot(
             args.bot_name, display_name=getattr(args, "display_name", None),
-            description=getattr(args, "description", None), soul=soul,
+            description=getattr(args, "description", None), soul=soul, language=getattr(args, "language", None),
+            routines=tuple(tuple(routine) for routine in getattr(args, "routine", None) or ()),
+            verify=not getattr(args, "no_verify", False),
         )
-    except (BotCreateError, ValueError) as exc:
+    except (BotCreateError, BirthError, ValueError) as exc:
         _die(str(exc))
     if getattr(args, "json", False):
-        print(json.dumps({"name": canon, "home": str(profile_dir)}))
+        print(json.dumps({"name": canon, "home": str(profile_dir), "first_turn": birth.first_turn,
+                          "routines": birth.routines}))
     else:
-        print(f"created bot {canon}")
+        print(f"created bot {canon} (first turn: {birth.first_turn})")
 
 
 BOT_ACTIONS = {"create": _bot_create}
@@ -204,5 +231,6 @@ BOT_ACTIONS = {"create": _bot_create}
 def cmd_bot(args) -> None:
     handler = BOT_ACTIONS.get(getattr(args, "bot_action", None))
     if handler is None:
-        _die("usage: hermes bot create <name> [--display-name X] [--description X] [--soul-file PATH] [--json]")
+        _die("usage: hermes bot create <name> [--display-name X] [--description X] [--soul-file PATH] "
+             "[--language X] [--routine SCHEDULE PROMPT] [--no-verify] [--json]")
     handler(args)

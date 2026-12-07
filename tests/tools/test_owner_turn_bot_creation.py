@@ -170,7 +170,7 @@ def test_the_owners_explicit_clone_flags_are_kept(world):
 
 def test_bot_create_in_the_owners_turn_marks_the_bot_for_the_app(world):
     with turn():
-        result = _shell(world, f"{world.hermes} bot create scout --display-name Scout")
+        result = _shell(world, f"{world.hermes} bot create scout --display-name Scout --no-verify")
     assert world.profile.is_dir(), result
     assert _yaml(world.profile / "profile.yaml")["ui_meta"]["hermes-bots"]["title"] == "Scout"
 
