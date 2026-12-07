@@ -60,7 +60,7 @@ cat > "$options" <<PLIST
 </plist>
 PLIST
 
-xcodebuild -exportArchive \
+env PATH=/usr/bin:/bin:/usr/sbin:/sbin xcodebuild -exportArchive \
   -archivePath "$archive" \
   -exportOptionsPlist "$options" \
   -exportPath "$out/export" \
