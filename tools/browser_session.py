@@ -11,8 +11,9 @@ The local branch is NOT itself a fallback chain. It tries the consented real pro
 no-profile engine like Lightpanda) runs a browser that does not load the real profile, on the
 configured engine: the packaged Chromium by default, or Lightpanda only when
 ``browser.engine: lightpanda`` is set. That browser is fresh unless a persistent profile is
-configured (``browser.user_data_dir``, Bot Desktop), which keeps its own cookies across runs.
-Lightpanda is a configured engine choice, never a rung tried automatically.
+configured (``browser.user_data_dir``), which keeps its own cookies across runs. The gateway-hosted
+Bot Desktop's Chromium is accessed through ``computer_use``. Lightpanda is a configured engine
+choice, never a rung tried automatically.
 
 State lives here; sibling modules (``browser_session_*``) late-import this module inside functions.
 """
@@ -173,31 +174,8 @@ def session_for_task(task_id: Optional[str]) -> dict[str, Any]:
 
 # ── Session creation ─────────────────────────────────────────────────────────────────────────────────
 
-def _bot_desktop_target() -> Optional[tuple[str, dict[str, Any]]]:
-    """``(launcher key, launch kwargs)`` for the shared Bot Desktop profile while its host screen is up: the
-    agent and person use the same executable and user-data-dir. The interactive browser quits cleanly
-    before the bot starts Chromium with debugging again."""
-    from tools.bot_desktop import runtime as _bd_runtime
-    if not _bd_runtime.published_env().get("DISPLAY"):
-        return None
-    from tools.bot_desktop import browser as _bd_browser, browser_handoff, chrome_profile
-    udd = str(_bd_browser.profile_dir())
-    kwargs: dict[str, Any] = {"executable": _bd_browser.executable(), "user_data_dir": udd, "ephemeral": False,
-                              "extra_args": (*_bd_browser.SHARED_PROFILE_ARGS, "--restore-last-session"),
-                              "before_attach": lambda: browser_handoff.prepare_automation(udd)}
-    if kwargs["executable"] and _bd_browser._is_snap(kwargs["executable"]):
-        kwargs["env"] = _bd_browser.snap_env(build_browser_env())
-    if chrome_profile.is_managed_copy(udd):
-        kwargs["prepare"] = lambda: chrome_profile.prepare_launch(Path(udd))
-    return f"profile:{udd}", kwargs
-
-
 def _launch_target(cache_key: str) -> tuple[str, dict[str, Any], bool]:
-    """``(launcher key, launch kwargs, shared)``. A persistent profile (Bot Desktop, ``browser.user_data_dir``)
-    is keyed by its dir so every cache key shares the one Chromium Chromium's singleton allows on it."""
-    bot_desktop = _bot_desktop_target()
-    if bot_desktop is not None:
-        return bot_desktop[0], bot_desktop[1], True
+    """A pinned profile has one Chromium instance shared across task keys."""
     from tools.browser_session_cloud import user_data_dir
     udd = user_data_dir()
     if udd:
@@ -217,19 +195,18 @@ def _create_chromium_session(cache_key: str) -> dict[str, Any]:
         from tools.browser_session_sandbox import create_sandbox_session
         return create_sandbox_session(cache_key)
     from tools.browser_launcher import launch_chromium
-    no_screen = ensure_screen_for_headed_chromium()  # first: an auto-started screen selects the Bot Desktop profile
+    from tools.bot_mode_drafts import profile_is_bot_managed
+    if runtime.host_published_env().get("DISPLAY") or (runtime.is_supported_host() and profile_is_bot_managed()):
+        raise RuntimeError(
+            "Use computer_use to work in Browser on your computer. Open it from the dock if it is closed. "
+            "The same tabs and sign-ins stay open when you hand the computer to your owner."
+        )
     launcher_key, kwargs, shared = _launch_target(cache_key)
-    if "before_attach" in kwargs:
-        from tools.bot_desktop import lease
-        lease.wait_for_agent_turn()  # wait before taking the profile lock so the owner can finish the handoff
     browser, err = launch_chromium(launcher_key, **kwargs)
     if browser is None:
         raise RuntimeError(err or "the local browser could not be started")
     info = _session_record("h", browser.cdp_url, {"local": True})
     info.update(launcher_key=launcher_key, shared_profile=shared)
-    if no_screen and not shared:
-        info["browser_note"] = (f"Your computer's screen could not start ({no_screen}). This is a temporary browser "
-                                "without your saved sign-ins, and your owner cannot see or take it over.")
     logger.info("Created local browser session %s for %s (Chromium pid %s)", info["session_name"], cache_key, browser.pid)
     return info
 

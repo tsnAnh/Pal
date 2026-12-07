@@ -12,8 +12,8 @@ from pathlib import Path
 import pytest
 
 from hermes_constants import reset_hermes_home_override, set_hermes_home_override
+from tools.bot_desktop import browser, runtime
 from tools.bot_desktop import chrome_profile as cp
-from tools.bot_desktop import runtime
 
 _PY = getattr(sys, "_base_executable", sys.executable)
 _SLEEP = "import time; time.sleep(60)"
@@ -88,28 +88,25 @@ def _read(path: Path) -> list[str]:
 
 
 def test_two_bots_get_their_own_screen_state_and_their_own_chrome(root, monkeypatch):
-    from tools import browser_session
-    monkeypatch.setattr(runtime, "published_env", lambda: {"DISPLAY": ":20"})
-    targets = {}
+    monkeypatch.setattr(browser, "executable", lambda: "/usr/bin/chromium")
     for name in ("alpha", "beta"):
         with bot(root, name) as home:
-            key, kwargs = browser_session._bot_desktop_target()
-            targets[name] = (runtime.state_dir(), key, kwargs["user_data_dir"], kwargs.get("prepare"))
-            assert runtime.state_dir() == home / "bot-desktop"
-    assert targets["alpha"][0] != targets["beta"][0]
-    assert targets["alpha"][1] != targets["beta"][1], "one launcher key means one shared Chrome / CDP endpoint"
-    assert targets["alpha"][2] != targets["beta"][2]
-    assert all(t[3] is not None for t in targets.values()), "a managed copy is seeded from master before launch"
+            screen = home / "bot-desktop"
+            assert runtime.state_dir() == screen
+            executable, profile = browser.dock_launch()
+            assert Path(profile) == screen / "browser-profile"
+            assert f"HERMES_HOME={home}" in browser.dock_wrapper(profile, executable)
 
 
 def test_a_pinned_user_data_dir_is_never_synced_with_master(root, monkeypatch, tmp_path):
-    from tools import browser_session
     from tools import browser_session_cloud
-    monkeypatch.setattr(runtime, "published_env", lambda: {"DISPLAY": ":20"})
-    monkeypatch.setattr(browser_session_cloud, "user_data_dir", lambda: str(tmp_path / "pinned"))
+    pinned = tmp_path / "pinned"
+    monkeypatch.setattr(browser, "executable", lambda: "/usr/bin/chromium")
+    monkeypatch.setattr(browser_session_cloud, "user_data_dir", lambda: str(pinned))
     with bot(root, "alpha"):
-        _key, kwargs = browser_session._bot_desktop_target()
-    assert kwargs["user_data_dir"] == str(tmp_path / "pinned") and "prepare" not in kwargs
+        executable, profile = browser.dock_launch()
+        assert Path(profile) == pinned
+        assert browser.dock_wrapper(profile, executable) == ()
 
 
 @pytest.mark.platforms("posix")

@@ -138,43 +138,10 @@ def test_the_asked_page_is_opened_only_on_a_closed_browser(fresh_lease, monkeypa
     fresh_lease.request_handback("Sign in", url="https://example.com/login")
     browser.open_ask_page()
     assert len(spawned) == opened
-    assert all(argv[-1] == "https://example.com/login" for argv in spawned)
-
-
-@pytest.mark.parametrize("ask_url, expected", [
-    ("https://example.com/login", "/json/activate/second"),
-    ("https://example.com/other", "/json/activate/first"),
-    ("https://elsewhere.test/login?a=1", "/json/new?https%3A%2F%2Felsewhere.test%2Flogin%3Fa%3D1"),
-])
-def test_an_open_browser_fronts_the_tab_the_bot_asked_about(ask_url, expected):
-    import threading
-    from http.server import BaseHTTPRequestHandler, HTTPServer
-    from tools.bot_desktop import browser
-
-    tabs = [{"id": "first", "type": "page", "url": "https://example.com/home"},
-            {"id": "second", "type": "page", "url": "https://example.com/login"}]
-    seen = []
-
-    class Devtools(BaseHTTPRequestHandler):
-        def _answer(self):
-            seen.append(self.path)
-            self.send_response(200)
-            self.end_headers()
-            self.wfile.write(json.dumps(tabs).encode())
-
-        do_GET = do_PUT = _answer
-
-        def log_message(self, *args):
-            pass
-
-    server = HTTPServer(("127.0.0.1", 0), Devtools)
-    threading.Thread(target=server.serve_forever, daemon=True).start()
-    try:
-        browser._show_tab(server.server_port, ask_url)
-    finally:
-        server.shutdown()
-        server.server_close()
-    assert seen == ["/json/list", expected]
+    if spawned:
+        [argv] = spawned
+        assert argv[-2:] == ["--", "https://example.com/login"]
+        assert not any(arg.startswith(("--remote-debugging", "--enable-automation")) for arg in argv)
 
 
 def test_tool_refuses_an_empty_reason(fresh_lease, managed):

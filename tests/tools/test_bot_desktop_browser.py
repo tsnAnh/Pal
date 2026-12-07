@@ -1,6 +1,4 @@
-"""The dock's Browser and the agent's Chromium resolve to one identity: same executable, same user-data-dir —
-and when a human opened that browser first, the agent attaches to it instead of launching a second one
-(Chromium's profile singleton would forward the launch and kill it without a DevTools endpoint)."""
+"""Bot Desktop Browser launch and profile contracts, including sandbox DevTools attachment."""
 
 from __future__ import annotations
 
@@ -14,7 +12,7 @@ from types import SimpleNamespace
 
 import pytest
 
-from tools.bot_desktop import browser, placement, runtime
+from tools.bot_desktop import browser, runtime
 
 
 def _browser_config(monkeypatch, home: Path, **browser_cfg) -> None:
@@ -24,45 +22,14 @@ def _browser_config(monkeypatch, home: Path, **browser_cfg) -> None:
     (home / "config.yaml").write_text(json.dumps({"browser": browser_cfg}), encoding="utf-8")
 
 
-def _agent_launch(monkeypatch, display: str = ":37") -> dict:
-    """Create the agent's local browser session with the Bot Desktop screen up; returns the launcher call
-    (``key`` + kwargs) instead of starting Chromium."""
-    from tools import browser_launcher, browser_session, browser_session_cdp, browser_session_cloud
-    from tools import browser_session_lifecycle
-
-    for name in ("_active_sessions", "_session_last_activity", "_session_owner_homes", "_cleanup_failures"):
-        monkeypatch.setattr(browser_session, name, {})
-    monkeypatch.setattr(browser_session_lifecycle, "start_cleanup_thread", lambda: None)
-    monkeypatch.setattr(browser_session_cdp, "get_cdp_override", lambda: "")
-    monkeypatch.setattr(browser_session_cloud, "get_cloud_provider", lambda: None)
-    monkeypatch.setattr("tools.bot_desktop.runtime.tool_placement", lambda: placement.GATEWAY)  # host browser
-    monkeypatch.setattr("tools.browser_session_real_profile.real_profile_cdp", lambda: (None, None))
-    monkeypatch.setattr("tools.browser_lightpanda.using_lightpanda_engine", lambda: False)
-    monkeypatch.setattr(runtime, "published_env", lambda: {"DISPLAY": display})
-    call: dict = {}
-
-    def launch(key, **kwargs):
-        call.update(kwargs, key=key)
-        return SimpleNamespace(cdp_url="ws://127.0.0.1:41234/devtools/browser/abc", pid=4242), None
-
-    monkeypatch.setattr(browser_launcher, "launch_chromium", launch)
-    browser_session.get_session_info("agent-task")
-    return call
-
-
-def test_dock_and_agent_share_browser_identity(tmp_path, monkeypatch):
+def test_dock_uses_the_persistent_profile_for_the_gateway_browser(tmp_path, monkeypatch):
     exe = tmp_path / "chrome"
     exe.write_text("#!/bin/sh\n", encoding="utf-8")
     exe.chmod(0o755)
     _browser_config(monkeypatch, tmp_path / "home", executable_path=str(exe))
     monkeypatch.setattr(runtime, "state_dir", lambda: tmp_path / "bot-desktop")
 
-    dock_exe, dock_profile = browser.dock_launch()
-    agent = _agent_launch(monkeypatch)
-
-    assert dock_exe == agent["executable"] == str(exe)
-    assert dock_profile == agent["user_data_dir"] == str(tmp_path / "bot-desktop" / "browser-profile")
-    assert agent["ephemeral"] is False, "the shared profile's logins must survive the agent's browser"
+    assert browser.dock_launch() == (str(exe), str(tmp_path / "bot-desktop" / "browser-profile"))
 
 
 def test_user_pinned_profile_wins(tmp_path, monkeypatch):
@@ -85,7 +52,6 @@ def test_pinned_profile_honours_tilde_and_resolves_relative_paths_against_hermes
     assert browser.profile_dir() == tmp_path / "user" / "pin"
     _browser_config(monkeypatch, home, user_data_dir="pin")
     assert browser.profile_dir() == home / "pin"
-    assert _agent_launch(monkeypatch)["user_data_dir"] == str(home / "pin"), "the agent's launch gets the resolved path"
 
 
 def test_interactive_dock_opens_the_shared_profile_without_automation():
@@ -337,39 +303,14 @@ def test_headless_override_does_not_hide_pm_headed_browser(tmp_path, monkeypatch
     assert chromium_executable() == str(headless)  # ordinary headless browsing keeps its override
     dock = browser.dock_launch()
     assert dock is not None and dock[0] == str(headed)
-    assert _agent_launch(monkeypatch)["executable"] == str(headed)
 
 
-@pytest.mark.parametrize("engine, headed, starts", [("chrome", True, 1), ("chrome", False, 0), ("lightpanda", True, 0)])
-def test_headed_chromium_spawn_asks_the_screen_to_start_but_the_env_builder_never_does(monkeypatch, engine, headed, starts):
-    """Regression for #110050 at the right boundary: creating a local session that launches a headed Chromium
-    starts the profile's screen (bot_desktop.auto_start) like computer_use dispatch does; `build_browser_env()`
-    itself stays pure — it also serves the harness CLI, the Lightpanda engine and every launch, none of which
-    may block on Xvnc+Xfce coming up."""
-    from tools import browser_launcher, browser_lightpanda, browser_session, browser_session_cdp
-    from tools import browser_session_cloud, browser_session_lifecycle
+def test_building_the_browser_environment_does_not_start_the_desktop(monkeypatch):
+    from tools import browser_session
 
-    calls: list = []
-    monkeypatch.setattr(runtime, "ensure_started_for_tool", lambda: calls.append(1))
+    monkeypatch.setattr(runtime, "ensure_started_for_tool", lambda: pytest.fail("environment building started the desktop"))
     monkeypatch.setattr(runtime, "published_env", dict)
-    monkeypatch.setattr(browser_session_cloud, "is_headed_mode", lambda: headed)
     browser_session.build_browser_env()
-    assert calls == []
-
-    for name in ("_active_sessions", "_session_last_activity", "_session_owner_homes", "_cleanup_failures"):
-        monkeypatch.setattr(browser_session, name, {})
-    monkeypatch.setattr(browser_session_lifecycle, "start_cleanup_thread", lambda: None)
-    monkeypatch.setattr(browser_session_cdp, "get_cdp_override", lambda: "")
-    monkeypatch.setattr(browser_session_cloud, "get_cloud_provider", lambda: None)
-    monkeypatch.setattr("tools.bot_desktop.runtime.tool_placement", lambda: placement.GATEWAY)  # host browser
-    monkeypatch.setattr("tools.browser_session_real_profile.real_profile_cdp", lambda: (None, None))
-    monkeypatch.setattr(browser_session_cloud, "get_browser_engine", lambda: engine)
-    monkeypatch.setattr(browser_launcher, "launch_chromium", lambda key, **kw: (
-        SimpleNamespace(cdp_url="ws://127.0.0.1:41234/devtools/browser/abc", pid=4242), None))
-    monkeypatch.setattr(browser_lightpanda, "launch_lightpanda", lambda name, **kw: (
-        SimpleNamespace(cdp_url="ws://127.0.0.1:9333", port=9333), None))
-    browser_session.get_session_info("t")
-    assert len(calls) == starts
 
 
 def test_janitor_keeps_the_shared_browser_alive_while_a_human_holds_the_lease(monkeypatch):
@@ -404,8 +345,7 @@ def test_janitor_keeps_the_shared_browser_alive_while_a_human_holds_the_lease(mo
 
 
 def test_a_headless_shell_pin_is_replaced_while_a_screen_is_up(tmp_path, monkeypatch):
-    """The boot hook exports a chrome-headless-shell path; leaving it would put the agent and the dock on
-    two binaries over one --user-data-dir, where the singleton swallows the dock's launch."""
+    """The dock must be able to open a window even if a boot hook pins the headless shell."""
     shell = tmp_path / "chrome-headless-shell"
     shell.write_text("#!/bin/sh\n", encoding="utf-8")
     shell.chmod(0o755)
@@ -416,10 +356,8 @@ def test_a_headless_shell_pin_is_replaced_while_a_screen_is_up(tmp_path, monkeyp
     monkeypatch.setattr(browser, "_managed_executable", lambda: str(headed))
     monkeypatch.setattr("tools.browser_session_cloud.executable_path", lambda: str(shell))
 
-    agent = _agent_launch(monkeypatch)
     dock_exe, _ = browser.dock_launch()
-    assert agent["executable"] == dock_exe == str(headed), \
-        "the agent and the dock must share one binary once a screen is up"
+    assert dock_exe == str(headed)
 
 
 def test_a_real_user_pin_is_still_honoured(tmp_path, monkeypatch):
@@ -434,7 +372,7 @@ def test_a_real_user_pin_is_still_honoured(tmp_path, monkeypatch):
     monkeypatch.setattr(browser, "_managed_executable", lambda: str(other))
     monkeypatch.setattr("tools.browser_session_cloud.executable_path", lambda: str(mine))
 
-    assert _agent_launch(monkeypatch)["executable"] == str(mine)
+    assert browser.dock_launch()[0] == str(mine)
 
 
 def _snap_host(tmp_path, monkeypatch):
@@ -470,7 +408,6 @@ def test_snap_chromium_profile_lives_where_the_snap_can_write(tmp_path, monkeypa
     expected = tmp_path / "user" / "snap" / "chromium" / "common" / "hermes-bot-desktop" / "chief" / "browser-profile"
     assert browser.profile_dir() == expected
     assert browser.dock_launch()[1] == str(expected)
-    assert _agent_launch(monkeypatch)["user_data_dir"] == str(expected)
 
 
 
@@ -534,18 +471,6 @@ def test_dock_exec_line_points_a_snap_at_the_copy_and_a_plain_browser_at_nothing
     wrapper = browser.dock_wrapper("/p", str(exe))
     assert wrapper[:2] == ("env", f"XAUTHORITY={browser.snap_xauthority()}")
     assert browser.dock_wrapper("/p", "/usr/bin/google-chrome") == ()
-
-
-def test_agents_headed_launch_gets_the_snap_cookie_env_only_for_a_snap(tmp_path, monkeypatch):
-    from tools import browser_session
-    _cookie_host(tmp_path, monkeypatch)
-    monkeypatch.setattr(runtime, "published_env", lambda: {"DISPLAY": ":21", "XAUTHORITY": "/hidden/Xauthority"})
-    monkeypatch.setattr(browser_session, "build_browser_env", lambda: {"DISPLAY": ":21", "XAUTHORITY": "/hidden/Xauthority"})
-    _, kwargs = browser_session._bot_desktop_target()
-    assert kwargs["env"]["XAUTHORITY"] == str(browser.snap_xauthority())
-    monkeypatch.setattr(browser, "_is_snap", lambda exe: False)
-    _, kwargs = browser_session._bot_desktop_target()
-    assert "env" not in kwargs
 
 
 def test_stopping_the_screen_removes_the_snap_cookie_copy(tmp_path, monkeypatch):

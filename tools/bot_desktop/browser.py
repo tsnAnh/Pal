@@ -1,8 +1,7 @@
 """The bot's browser on its Bot Desktop: one executable, one persistent user-data-dir per profile.
 
-The agent and the person share one executable and user-data-dir so a login survives a handoff.
-On the gateway desktop, the person's Chromium runs without DevTools. Its process must leave the profile
-before the agent can launch its Chromium with debugging enabled.
+The gateway desktop uses a single interactive browser for the owner and the bot.
+The sandbox dock has a separate launch path for a browser controlled through DevTools.
 """
 
 from __future__ import annotations
@@ -13,7 +12,6 @@ import shutil
 import subprocess
 from pathlib import Path
 from typing import Optional, Sequence
-from urllib.parse import quote, urlsplit
 
 from hermes_platform.host.runtime import no_new_privileges
 from tools.bot_desktop import runtime
@@ -142,12 +140,8 @@ def dock_launch() -> Optional[tuple[str, str]]:
     return (exe, str(profile_dir())) if exe else None
 
 
-# Flags the agent's launch and the dock's icon share on the persistent profile. --test-type hides the
-# "Chrome for Testing is only for automated testing" and unsupported-flag (--no-sandbox as root) infobars
-# that would sit over the human's takeover view; the persistent profile's HTTP cache is capped (uncapped it
-# grows for months toward a hosted instance's 6 GB).
-# Without the file-picker API a site's "Save" falls back to an ordinary download; with it a GTK dialog waits outside
-# the page, where browser_exec cannot see it.
+# The sandbox's dock launch and CDP launcher share these flags. The file-picker flag keeps downloads within
+# the page because browser_exec cannot see the separate GTK file dialog.
 SHARED_PROFILE_ARGS = ("--test-type", "--start-maximized", "--disable-blink-features=FileSystemAccessLocal",
                        f"--disk-cache-size={DISK_CACHE_BYTES}")
 
@@ -195,43 +189,37 @@ def dock_exec_line(exe: str, user_data_dir: str, *, sandbox_bypass: Optional[boo
 
 
 def open_ask_page() -> None:
-    """Put the page the bot asked its owner to act on (``lease.Lease.ask_url``) in front of them on the running screen:
-    its own tab when the browser is open, a new browser when the bot asked from somewhere else or the screen was
-    stopped before the owner came."""
+    """Open a pending page on a fresh Browser. Preserve the active tab and form state if Browser is already open."""
     from tools.bot_desktop import chrome_profile, lease
-    from tools.browser_launcher import running_instance
+
     pending = lease.get()
-    if pending.holder == lease.HUMAN or not pending.ask or not pending.ask_url or not runtime.host_published_env().get("DISPLAY"):
+    if pending.holder == lease.HUMAN or not pending.ask_url or not runtime.host_published_env().get("DISPLAY"):
         return
     launch = dock_launch()
     if launch is None:
         return
     exe, udd = launch
-    if (found := running_instance(udd)) is not None:
-        _show_tab(found[0], pending.ask_url)
-        return
     if chrome_profile.chrome_running(Path(udd)):
         return
     from tools.browser_session import build_browser_env
-    subprocess.Popen([*dock_wrapper(udd, exe), *dock_argv(exe, udd), pending.ask_url], env=build_browser_env(),
-                     stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
-                     start_new_session=True)  # detached-spawn: ok — the dock's own browser: the screen's stop ends it
-
-
-def _show_tab(port: int, url: str) -> None:
-    """Front the newest tab on ``url``'s site (a sign-in redirects within it), else open ``url``."""
-    import requests
-    from agent.proxy_bypass import loopback_request_kwargs
-    base = f"http://127.0.0.1:{port}/json"
-    kwargs = loopback_request_kwargs(base)
-    host = urlsplit(url).hostname
+    env = build_browser_env()
+    if not env.get("DISPLAY"):
+        return
+    argv = [*dock_wrapper(udd, exe), *dock_argv(exe, udd, interactive=True), "--", pending.ask_url]
     try:
-        tabs = [t for t in requests.get(f"{base}/list", timeout=5, **kwargs).json()
-                if t.get("type") == "page" and urlsplit(t.get("url") or "").hostname == host]
-        same = next((t for t in tabs if t["url"] == url), tabs[0] if tabs else None)
-        if same is not None:
-            requests.get(f"{base}/activate/{same['id']}", timeout=5, **kwargs)
-        else:
-            requests.put(f"{base}/new?{quote(url, safe='')}", timeout=5, **kwargs)
-    except (requests.RequestException, ValueError) as exc:
-        logger.info("Bot Desktop: could not front the page the bot asked about: %s", exc)
+        subprocess.Popen(argv, env=env, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
+                         stderr=subprocess.DEVNULL, start_new_session=True)  # detached-spawn: ok — the screen owns the browser
+    except OSError as exc:
+        logger.warning("Bot Desktop: could not open Browser for the handoff: %s", exc.strerror or type(exc).__name__)
+
+
+def close_for_screen_stop(display_env: dict[str, str]) -> None:
+    """Give Chromium time to flush its profile while the window manager can still close it."""
+    from agent.deadline import poll_until
+    from tools.browser_launcher import local_profile_holder
+    from tools.bot_desktop.x11_browser import request_close
+
+    user_data_dir = str(profile_dir())
+    pid = local_profile_holder(user_data_dir)
+    if pid is not None and request_close(pid, display_env):
+        poll_until(lambda: local_profile_holder(user_data_dir) != pid, 5.0, 0.1)
