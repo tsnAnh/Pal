@@ -12,6 +12,13 @@ logger = logging.getLogger(__name__)
 QUESTION = "What do you want me for?"
 CHOICES = ("Everyday personal assistant", "Help with my apps and work", "A specific new job")
 _PITCH = "You haven't given me a job yet, so let's figure out where I'd help you most."
+BIRTH_NOTICE = " ".join((
+    "You were just created and your owner has opened this chat.",
+    "If you have already greeted them and asked what they want you for, build on their answer:",
+    "ask at most one short follow-up only if you need it, then save the job as your Role with the memory tool's identity target",
+    "and tell them in one sentence what you will do.",
+    "Otherwise greet them first, in one or two short sentences: say who you are, and ask what job you should own unless you already have one.",
+))
 
 
 class OpeningDecision(Enum):
@@ -33,6 +40,10 @@ class BotOpening:
 def build_opening(owner_name: str | None, bot_name: str) -> BotOpening:
     hello = f"Hi {owner_name}" if owner_name else "Hi"
     return BotOpening(f"{hello}, I'm {bot_name}. {_PITCH}", QUESTION, CHOICES)
+
+
+def birth_notice(language: str | None) -> str:
+    return f"{BIRTH_NOTICE} Write in {language.strip()}." if language and language.strip() else BIRTH_NOTICE
 
 
 def decide(*, pending: bool, first_hidden_turn: bool, has_role: bool) -> OpeningDecision:

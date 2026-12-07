@@ -103,6 +103,7 @@ class GatewayChatView:
         self.quiet = quiet or emitter is not None
         self.finite = False
         self.unattended = False  # `-z`: the classic one-shot auto-approves; `-q` stays single-query
+        self.display_kind = None  # a synthetic turn's row kind (a new bot's first turn is "hidden")
         self.resume_footer = False  # `chat -q` without -Q: main's "Resume this session with:" block
         self.launch_api_key = None  # `--api-key` of this terminal's launch; never durable (/new reuses it)
         self.finite_admission = None
@@ -345,6 +346,7 @@ class GatewayChatView:
         sid, gaps = self.session_id, self.gaps
         receipt = await self.client.rpc("prompt.submit", session_id=self.session_id,
                                         input_id=uuid.uuid4().hex, text=text,
+                                        **({"display_kind": self.display_kind} if self.display_kind else {}),
                                         **({"finite": True} if self.finite else {}),
                                         **({"unattended": True} if self.finite and self.unattended else {}))
         if (receipt or {}).get("voice_stopped") is True:

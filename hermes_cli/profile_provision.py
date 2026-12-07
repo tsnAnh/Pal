@@ -269,6 +269,9 @@ def provision_profile(request: ProfileCreateRequest) -> ProvisionResult:
         result.model_set = step("model", lambda: _pin_model(path, request, result), default=False)
     elif request.mirror_credentials:
         result.mirrored["model_inherited"] = step("model inherit", lambda: inherit_launch_model(path), default=False)
+    from hermes_cli.profile_provider_plugin import carry_configured_provider_plugin
+    from hermes_constants import get_hermes_home
+    step("provider plugin", lambda: carry_configured_provider_plugin(get_hermes_home(), path))
     if request.mcp_servers:
         result.mcp_written = step("MCP servers", lambda: write_profile_mcp_servers(path, list(request.mcp_servers)),
                                   default=0)
