@@ -1,4 +1,5 @@
 import Foundation
+import Observation
 import PalChat
 
 @testable import Pal
@@ -31,7 +32,15 @@ final class HarnessStage {
         host = try await HarnessHost(root: HarnessEnvironment(model: model).root(), size: size)
         host.setAccessibility(usesAccessibility)
         try await Task.sleep(for: .milliseconds(60))
-        model.applyPhase(.live(lastSequence: 1, replayEpoch: "e"))
+        holdLive()
+    }
+
+    private func holdLive() {
+        guard !closed else { return }
+        if model.connection != .live { model.applyPhase(.live(lastSequence: 1, replayEpoch: "e")) }
+        withObservationTracking { _ = model.connection } onChange: { [weak self] in
+            Task { @MainActor in self?.holdLive() }
+        }
     }
 
     func push() {
