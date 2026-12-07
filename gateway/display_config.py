@@ -15,6 +15,8 @@ import logging
 import os
 from typing import Any
 
+from gateway.session_context import NON_MESSAGING_SESSION_SURFACES
+
 logger = logging.getLogger(__name__)
 
 # Settings configurable per-platform; other display settings are CLI-only.
@@ -68,18 +70,21 @@ _EXTERNAL_CHAT_DEFAULTS: dict[str, Any] = {
     "tool_progress": "off", "long_running_notifications": False, "busy_ack_detail": False,
     "busy_ack_enabled": False, "busy_steer_ack_enabled": False, "interim_assistant_messages": False,
 }
-_LOCAL_AND_PROGRAMMATIC_PLATFORMS = frozenset({"local", "api_server", "webhook", "msgraph_webhook"})
+_NON_CHAT_SURFACES = NON_MESSAGING_SESSION_SURFACES | {"cron"}
 
 
 def is_external_chat(platform: Any) -> bool:
-    """Display keys that name no ``Platform`` (``cli``, ``tui``, ``desktop``) are local surfaces."""
+    """Classify known local surfaces without triggering plugin discovery in safe sessions."""
+    value = getattr(platform, "value", platform)
+    if isinstance(value, str) and value.strip().lower() in _NON_CHAT_SURFACES:
+        return False
+
     from gateway.config import Platform
 
     try:
-        value = Platform(getattr(platform, "value", platform)).value
+        return Platform(value).value not in _NON_CHAT_SURFACES
     except ValueError:
         return False
-    return value not in _LOCAL_AND_PROGRAMMATIC_PLATFORMS
 
 
 def _config_key(platform: Any) -> str:

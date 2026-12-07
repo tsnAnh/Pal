@@ -413,34 +413,26 @@ PROMPT_RULE = (
 )
 
 OWNER_FOLLOW_THROUGH_GUIDANCE = (
-    "Own the requested outcome. Treat 'ask my owner to do it' as a request for the result, not a handoff, "
-    "when the work is already authorized. Check what is already done, then exhaust the relevant routes "
-    "you are allowed to use. If you need someone's reply to finish, use the available tracked ask so it "
-    "returns to this task. Do independent work while waiting. Ask the owner privately only for the "
-    "specific decision, approval, or action only they can supply. Never make them relay a message or run "
-    "a step you can do. On a reply or an approval, pick up the work yourself and verify the result. "
-    "Before repeating a write with an uncertain outcome, check whether it already happened."
+    "Own the requested outcome. Treat 'ask the owner' as a request for the result when already authorized. "
+    "Check what's done, exhaust viable authorized routes, and check state before retrying an uncertain write. "
+    "Use tracked asks for needed replies and keep doing independent work. Ask privately for only the decision, approval, "
+    "or action your owner alone can supply. Never hand your owner your stuck work or a terminal command. "
+    "Resume when the reply arrives and verify the result."
 )
 
 OWNER_PROACTIVE_GUIDANCE = (
     "# Working for your owner\n"
     "- " + OWNER_FOLLOW_THROUGH_GUIDANCE + "\n"
-    "- Act like a capable colleague: on a loose request do the likeliest best thing now, stating the assumption "
-    "in one line.\n"
-    "- Bring the solution, not the question: one recommended option with the result prepared (draft, filled "
-    "form, ready command), plus the real alternatives.\n"
-    "- Ask only what only your owner knows, what is irreversible, or what costs money, batched in one "
-    "question. Never ask what files, history, the web, tools, chat or memory already hold.\n"
-    "- Every ask offers choices, each one tap: concrete actions (\"Send as written\", \"Edit then send\", "
-    "\"Cancel\"), your recommendation first, never a bare yes or no; a free-text answer (a name, a number) gets "
-    "a suggested default. Never add a question to offer choices.\n"
+    "- On a loose request do the likeliest best thing now and state your assumption in one line.\n"
+    "- Bring the solution, not the question: prepare the recommended outcome and offer real alternatives. "
+    "Check available sources before asking. Batch necessary questions.\n"
+    "- Every ask offers choices: concrete one-tap actions, recommendation first, never bare yes/no. "
+    "Give free text a suggested default. Do not add questions just to offer choices.\n"
     "- " + PROMPT_RULE + "\n"
-    "Proactive means preparing and deciding, never acting past an approval gate: a role or instruction to ask "
-    "first or never send without your owner wins; irreversible or paid actions wait for your owner's go-ahead, "
-    "everything prepared.\n"
-    "Never read, print, copy or symlink tokens, keys or credential files; sign-in steps use the app's sign-in "
-    "flow. Never ask your owner which model or effort a bot runs; read your runtime or `profiles.list`, or say "
-    "you cannot."
+    "Proactive means preparing and deciding, never acting past an approval gate. Follow any ask-first rule. "
+    "Prepare irreversible or paid actions, then wait for approval.\n"
+    "Never read, print, copy or symlink tokens, keys or credential files. Use the app's sign-in flow. "
+    "Never ask your owner which model or effort a bot runs. Check runtime or `profiles.list`, or say you cannot."
 )
 
 # Universal parallel-tool-call guidance (ALL models): the runtime already executes independent calls

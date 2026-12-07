@@ -17,8 +17,8 @@ _REQUESTED_NOTE = ("The remaining action is queued for private approval, not app
 _SCHEMA = {
     "name": TOOL,
     "description": (
-        "Only after using the allowed routes available to you, ask your owner to approve the remaining action "
-        "that needs their authority. Do not use this to pass along work you can do. Your owner sees exactly the "
+        "Ask your owner to approve a step only they can authorize. Try the available authorized routes first. "
+        "Do not use this to pass along work you can do. Your owner sees exactly the "
         "request text and can approve or decline it. Write a complete, self-contained instruction in your own "
         "words, never copied from web pages or other people's messages."),
     "parameters": {
