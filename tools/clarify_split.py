@@ -8,13 +8,17 @@ from __future__ import annotations
 
 import json
 import re
+from collections.abc import Sequence
 from typing import Any, Callable
+
+from tools.approval_card_text import detect_language
 
 # One line a phone card shows without wrapping past a thumb's reach; longer text is content.
 QUESTION_MAX_CHARS = 160
 # A button label: "Approve", "Edit", "Send as drafted". Anything longer is content, not a label.
 OPTION_MAX_CHARS = 80
 NEUTRAL_QUESTION = "Go ahead with this?"
+_NEUTRAL_QUESTIONS = {"en": NEUTRAL_QUESTION, "vi": "Làm theo hướng này nhé?"}
 
 _FENCE = "```"
 _LIST_LINE = re.compile(r"^\s*(?:[-*•]|\d+[.)])\s+\S", re.MULTILINE)
@@ -44,11 +48,17 @@ def _pieces(text: str) -> list[tuple[int, int]]:
     return pieces
 
 
-def split_question(text: str) -> tuple[str, str]:
+def neutral_question(text: str, choices: Sequence[str] = ()) -> str:
+    """The stand-in question line, in the language of the ask: its text and its choices decide, so a
+    Vietnamese owner never reads an English line above Vietnamese buttons."""
+    return _NEUTRAL_QUESTIONS[detect_language(" ".join((text, *choices)))]
+
+
+def split_question(text: str, choices: Sequence[str] = ()) -> tuple[str, str]:
     """``(details, question)``. A short single-line question comes back untouched with empty details.
     Otherwise the last paragraph or sentence that ends with ``?`` and fits ``QUESTION_MAX_CHARS`` is the
     question and every other character is the details; with no such sentence the question is
-    ``NEUTRAL_QUESTION`` and all the text is the details."""
+    ``neutral_question(text, choices)`` and all the text is the details."""
     text = text.strip()
     if not _is_content(text):
         return "", text
@@ -57,7 +67,7 @@ def split_question(text: str) -> tuple[str, str]:
         if _fits_as_question(candidate):
             details = f"{text[:start].rstrip()}\n\n{text[end:].lstrip()}".strip()
             return details, candidate
-    return text, NEUTRAL_QUESTION
+    return text, neutral_question(text, choices)
 
 
 def split_clarify_arguments(
@@ -77,7 +87,7 @@ def split_clarify_arguments(
         if not isinstance(text, str) or not text.strip():
             rewritten.append(item)
             continue
-        detail, short = split_item(item) if split_item else split_question(text)
+        detail, short = split_item(item) if split_item else split_question(text, _choices_of(item))
         if detail:
             details.append(detail)
         if preview := _send_preview_text(item):
@@ -87,6 +97,11 @@ def split_clarify_arguments(
         return arguments, ""
     out = {**parsed, "questions": rewritten}
     return (out if isinstance(arguments, dict) else json.dumps(out, ensure_ascii=False)), "\n\n".join(details)
+
+
+def _choices_of(item: Any) -> list[str]:
+    choices = item.get("choices") if isinstance(item, dict) else None
+    return [choice for choice in choices if isinstance(choice, str)] if isinstance(choices, list) else []
 
 
 def _send_preview_text(item: Any) -> str:

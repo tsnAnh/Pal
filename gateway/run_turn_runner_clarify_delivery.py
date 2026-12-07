@@ -55,8 +55,8 @@ def split_hand_typed_ask(runner, item: dict) -> tuple[str, str]:
     text = item["question"].strip()
     listed = None if item.get("choices") or not _reads_hand_typed_options(runner) else listed_options(text)
     if listed is None:
-        return split_question(text)
-    details, short = split_question(listed.head)
+        return split_question(text, item.get("choices") or ())
+    details, short = split_question(listed.head, listed.options)
     if not details:
         return "", text
     typed = [f"{number}. {label}" for number, label in enumerate(listed.options, 1)]
