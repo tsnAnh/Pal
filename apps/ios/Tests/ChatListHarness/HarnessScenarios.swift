@@ -35,10 +35,11 @@ enum HarnessScenarios {
         return run
     }
 
-    private static func finishFollowing(_ run: HarnessRun, _ criteria: HarnessCriteria) async throws -> HarnessResultLine {
+    private static func finishFollowing(_ run: HarnessRun) async throws -> HarnessResultLine {
+        let referencePixel = run.stage.host.backingPixel
         run.stage.close()
         try await run.resolveReferences()
-        return HarnessOutput.finish(run, criteria)
+        return HarnessOutput.finish(run, HarnessCriteria(tailAtRest: true, referencePixel: referencePixel))
     }
 
     private static func finishReading(_ run: HarnessRun) -> HarnessResultLine {
@@ -103,7 +104,7 @@ enum HarnessScenarios {
         run.trackTail()
         try await growStream(run, tag: 119)
         try await run.settle()
-        return try await finishFollowing(run, HarnessCriteria(tailAtRest: true))
+        return try await finishFollowing(run)
     }
 
     private static func appendMessages(_ run: HarnessRun, count: Int, framesEach: Int) async throws {
@@ -154,7 +155,7 @@ enum HarnessScenarios {
         }
         try await run.step(6)
         try await run.settle()
-        return try await finishFollowing(run, HarnessCriteria(tailAtRest: true))
+        return try await finishFollowing(run)
     }
 
     private static func shrinkViewport(_ run: HarnessRun) async throws {
@@ -181,7 +182,7 @@ enum HarnessScenarios {
         run.trackTail()
         run.notes.append("keyboard stand-in: the host viewport height shrinks by \(Int(keyboardHeight)) pt over \(keyboardFrames) frames, then restores")
         try await shrinkViewport(run)
-        return try await finishFollowing(run, HarnessCriteria(tailAtRest: true))
+        return try await finishFollowing(run)
     }
 
     static func keyboardWhileReading() async throws -> HarnessResultLine {
@@ -258,17 +259,20 @@ enum HarnessScenarios {
         run.trackTail()
         run.event = "jump control"
         if found, run.stage.host.activate(identifier: jumpButton) {
+            let reduceMotion = run.stage.host.reducesMotion
+            run.notes.append(reduceMotion ? "Reduce Motion enabled: jump directly" : "Reduce Motion disabled: animate the jump")
             var sawIntermediateOffset = false
             for _ in 0..<30 {
-                let sample = try await run.step()
-                let distance = sample.distanceFromBottom
+                let distance = try await run.step().distanceFromBottom
                 if distance > 0.5, distance < reading.distanceFromBottom - 0.5 { sawIntermediateOffset = true }
             }
-            if !sawIntermediateOffset, !run.stage.host.reducesMotion { run.failures.append("the jump skipped straight to the bottom without scrolling") }
+            if sawIntermediateOffset == reduceMotion {
+                run.failures.append(reduceMotion ? "the jump animated with Reduce Motion enabled" : "the jump skipped straight to the bottom without scrolling")
+            }
         } else {
             run.failures.append("the jump control could not be activated")
         }
         try await run.settle()
-        return try await finishFollowing(run, HarnessCriteria(tailAtRest: true))
+        return try await finishFollowing(run)
     }
 }

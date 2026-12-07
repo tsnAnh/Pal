@@ -120,6 +120,15 @@ struct HarnessCriteria {
     var tailAtRest = false
     var blankLimit: Double?
     var limit = 0.5
+    var referencePixel: Double?
+
+    func tailFailure(offsetGap: Double, renderedGap: Double) -> String? {
+        if offsetGap > limit { return "scroll offset at rest \(offsetGap) pt from the newest edge" }
+        // A live row and an independently laid out reference can round in opposite directions.
+        let renderedLimit = max(limit, referencePixel ?? 0)
+        if renderedGap > renderedLimit { return "tail gap at rest \(renderedGap) pt over \(renderedLimit) pt" }
+        return nil
+    }
 }
 
 @MainActor
@@ -297,15 +306,17 @@ enum HarnessOutput {
             ))
         }
         let drift = run.records.compactMap(\.anchorDrift).map(abs).max() ?? 0
-        let rest = run.records.filter(\.atRest).compactMap(\.tailGap).map(abs).max() ?? 0
+        let restingFrames = run.records.filter(\.atRest)
+        let rest = restingFrames.compactMap(\.tailGap).map(abs).max() ?? 0
+        let offsetGap = restingFrames.map(\.distance).map(abs).max() ?? 0
         let transient = run.records.filter { !$0.atRest }.compactMap(\.tailGap).filter { $0.isFinite }.map(abs).max() ?? 0
         let firstContent = run.records.firstIndex { $0.hasContent } ?? run.records.count
         let blank = run.records.dropFirst(firstContent).map(\.blank).max() ?? 0
         let reportedBlank: Double? = run.countsBlank ? blank : nil
         var failures = run.failures
         if criteria.anchorDrift, drift > criteria.limit { failures.append("anchor drifted \(drift) pt") }
-        if criteria.tailAtRest, rest > criteria.limit { failures.append("tail gap at rest \(rest) pt") }
-        if criteria.tailAtRest, run.records.contains(where: \.atRest) == false { failures.append("never reached rest") }
+        if criteria.tailAtRest, let failure = criteria.tailFailure(offsetGap: offsetGap, renderedGap: rest) { failures.append(failure) }
+        if criteria.tailAtRest, restingFrames.isEmpty { failures.append("never reached rest") }
         if run.countsBlank, let limit = criteria.blankLimit, blank > limit { failures.append("blank gap \(blank) pt over \(limit)") }
         let result = HarnessResultLine(
             scenario: run.scenario, platform: platform, run: number, frames: run.records.count,

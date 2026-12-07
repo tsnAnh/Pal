@@ -10,6 +10,14 @@ import UIKit
 @testable import Pal
 
 extension HarnessHost {
+    var backingPixel: Double {
+        #if os(macOS)
+        1 / max(1, inner.window.backingScaleFactor)
+        #else
+        1 / max(1, window.traitCollection.displayScale)
+        #endif
+    }
+
     var reducesMotion: Bool {
         #if os(macOS)
         NSWorkspace.shared.accessibilityDisplayShouldReduceMotion

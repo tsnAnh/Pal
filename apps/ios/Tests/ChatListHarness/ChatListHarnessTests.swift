@@ -35,6 +35,16 @@ struct ChatListHarnessTests {
 
     @Test func jumpToBottom() async throws { expectPass(try await HarnessScenarios.jumpToBottom()) }
 
+    @Test func backingPixelToleranceOnlyAppliesToRenderedReference() {
+        let oneX = HarnessCriteria(tailAtRest: true, referencePixel: 1)
+        let twoX = HarnessCriteria(tailAtRest: true, referencePixel: 0.5)
+        let residual = 0.5793495178222656
+        #expect(oneX.tailFailure(offsetGap: 0, renderedGap: residual) == nil)
+        #expect(twoX.tailFailure(offsetGap: 0, renderedGap: residual) != nil)
+        #expect(oneX.tailFailure(offsetGap: residual, renderedGap: 0) != nil)
+        #expect(oneX.tailFailure(offsetGap: 0, renderedGap: 1.1) != nil)
+    }
+
     @Test func delayedFramesStillPresentAnIntermediateJumpOffset() {
         let firstFrame = ContinuousClock.now
         var glide = ChatListGlide(from: 100, duration: 0.35)
