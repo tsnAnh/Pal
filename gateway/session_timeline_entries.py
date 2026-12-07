@@ -3,6 +3,7 @@ from collections import Counter
 from dataclasses import dataclass, replace
 from enum import Enum
 
+from gateway import clarify_answer_message
 from gateway.device_messages import APPROVAL_DENIED
 from gateway.display_markers import owner_display_text
 from gateway.proactive_scorecard.patterns import asks_owner
@@ -56,7 +57,16 @@ class _Units:
 
     def user(self, message):
         self.turn, self.callers = None, {}
-        self.units.append(self._entry(message, 'user'))
+        answered = clarify_answer_message.parse(message.get('text')) if _is_internal(message) else None
+        self.units.append(self._entry(message, 'user') if answered is None else self._answer_card(message, answered))
+
+    def _answer_card(self, message, answered):
+        card = {**self._entry(message, 'assistant'), 'text': ''}
+        for key in ('display_kind', 'display_metadata'):
+            card.pop(key, None)
+        card['tools'] = [{'call_id': answered.prompt_id, 'name': 'clarify',
+                          'result': clarify_answer_message.clarify_result(answered)}]
+        return card
 
     def assistant(self, message):
         unit = self._entry(message, 'assistant')
@@ -73,6 +83,11 @@ class _Units:
     def tool(self, message):
         call_id = message.get('tool_call_id') or ''
         row = self.tool_rows.get((message.get('tool_call_id'), message.get('timestamp')), {})
+        content = row.get('content')
+        if message.get('name') == 'clarify':
+            content = _answered_before_queueing(content)
+            if content is None:
+                return
         unit = self.callers.get(call_id) or self.turn
         if unit is None:
             unit = {'id': _row_key(row, row.get('_row_id')), 'role': 'assistant', 'text': '', 'tools': []}
@@ -88,11 +103,29 @@ class _Units:
         if name in RENDERED_TOOLS:
             if message.get('args'):
                 tool['args'] = message['args']
-            tool['result'] = row.get('content')
+            tool['result'] = content
         unit['tools'].append(tool)
 
     def system(self, message):
         return None
+
+
+def _answered_before_queueing(content):
+    """A queued clarify call's result without the questions still waiting for the owner (each comes back as its
+    own answer later), or None when none was answered before it was queued. Any other result is returned as is."""
+    try:
+        result = json.loads(content)
+    except (TypeError, ValueError):
+        return content
+    if not isinstance(result, dict) or result.get('outcome') != 'queued':
+        return content
+    kept = [entry for entry in result.get('responses') or () if isinstance(entry, dict)
+            and entry.get('status') != 'unanswered']
+    return json.dumps({**result, 'responses': kept}, ensure_ascii=False) if kept else None
+
+
+def _is_internal(message):
+    return message.get('display_kind') == INTERNAL_NOTIFICATION_DISPLAY_KIND
 
 
 def _paints(entry):
