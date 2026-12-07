@@ -704,20 +704,26 @@ def _prime_recovered_egress(bindings):
             prime(MessageEvent(text='', source=origin))
 
 
+async def _queued_native_bindings(runner, authority, pending):
+    """One store read per routing entry, per serving ledger: off the loop, or a hot-serve freezes the gateway."""
+    from gateway.session_native_recovery_routes import recovered_native_source
+    entries = [entry for entry in runner.session_store.list_sessions() if entry.origin is not None]
+    owners = await asyncio.to_thread(lambda: [authority.logical_owner(entry.session_id) for entry in entries])
+    return [(owner, origin, runner._adapter_for_source(origin))
+            for entry, owner in zip(entries, owners) if owner in pending
+            for origin in [recovered_native_source(runner, authority, entry, owner)]]
+
+
 async def recover_profile_native_sessions(runner, authority):
     """Bind one authority's queued native rows to the adapters connected now."""
     from gateway.session_authorities import owner_scope
-    from gateway.session_native_recovery_routes import recovered_native_source
     from gateway.session_persistence import authority_persistence
     from persistence.core.errors import StoreUnavailable
     with owner_scope(authority):
         if (store := authority_persistence(authority)) is None:
             raise StoreUnavailable(f'no storage handle for {authority.profile_id}')
         pending = store.admissions.pending_targets(statuses=frozenset({'queued', 'unknown'}))
-        bindings = [(owner, origin, runner._adapter_for_source(origin))
-                    for entry in runner.session_store.list_sessions() if entry.origin is not None
-                    for owner in [authority.logical_owner(entry.session_id)] if owner in pending
-                    for origin in [recovered_native_source(runner, authority, entry, owner)]]
+        bindings = await _queued_native_bindings(runner, authority, pending) if pending else []
         _prime_recovered_egress(bindings)
         outcome = await authority.recover_native_sessions(bindings)
         from gateway.session_detached import recover_detached_sessions
