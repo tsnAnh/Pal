@@ -10,6 +10,17 @@ import UIKit
 @testable import Pal
 
 extension HarnessHost {
+    func waitForLabel(of identifier: String, containing expected: String) async throws -> String? {
+        setAccessibility(true)
+        var label: String?
+        for _ in 0..<60 {
+            try await Task.sleep(for: .seconds(Self.framePeriod))
+            label = accessibilityNodes().first { $0.identifier == identifier }?.label
+            if label?.contains(expected) == true { break }
+        }
+        return label
+    }
+
     func accessibilityNodes() -> [AccessibilityNode] {
         var found: [AccessibilityNode] = []
         var seen = Set<ObjectIdentifier>()

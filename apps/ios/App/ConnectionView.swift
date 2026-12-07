@@ -46,7 +46,7 @@ struct ConnectionView: View {
         .padding(.bottom, SignInMetrics.bottomPadding)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .signInBackdrop(gathered: isCompact, ring: tone.background)
-        .background { tone.background.ignoresSafeArea() }
+        .palScreenBackground(tone.background)
         .animation(reduceMotion ? nil : .snappy, value: isCompact)
         .animation(.snappy, value: model.discovery)
         .onChange(of: model.phase) { _, phase in

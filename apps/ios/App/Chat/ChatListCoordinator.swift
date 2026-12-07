@@ -23,6 +23,7 @@ struct ChatListEntry {
 struct ChatListSource {
     let ids: [String]
     var unanchored: Set<String> = []
+    var messageIDs: [String]?
     let entry: (Int) -> ChatListEntry
 
     @MainActor static var empty: ChatListSource { ChatListSource(ids: []) { _ in ChatListEntry(id: "", ChatListBlank()) } }
@@ -77,7 +78,7 @@ final class ChatListCoordinator {
             dirty = true
         }
         if source.ids != layout.ids {
-            layout.setRows(source.ids, unanchored: source.unanchored)
+            layout.setRows(source.ids, unanchored: source.unanchored, messageIDs: source.messageIDs)
             dirty = true
         }
         for (id, cell) in cells {
@@ -93,7 +94,10 @@ final class ChatListCoordinator {
     func handle(_ intent: ChatListControl.Intent) {
         let from = surface?.presentedOffset ?? layout.offset
         switch intent {
-        case .follow(let animated):
+        case .jumpToBottom(let animated):
+            layout.follow()
+            startGlide(from: from, duration: animated && !reduceMotion ? 0.35 : nil)
+        case .sent(let animated):
             layout.follow()
             let near = abs(layout.offset - from) <= layout.viewport.visibleHeight * Self.glideViewports
             startGlide(from: from, duration: animated && near && !reduceMotion ? 0.35 : nil)
@@ -131,19 +135,20 @@ final class ChatListCoordinator {
             layout.setViewport(viewport)
             dirty = true
         }
-        var range = realizedRange()
+        let progress = glide?.progress
+        var range = realizedRange(progress: progress)
         for _ in 0..<Self.measurePasses {
             guard measure(range) else { break }
             dirty = true
-            range = realizedRange()
+            range = realizedRange(progress: progress)
         }
-        let kept = realizedRange(margin: Self.retention)
+        let kept = realizedRange(progress: progress, margin: Self.retention)
         for (id, cell) in cells where !(layout.index(of: id).map(kept.contains) ?? false) {
             cells[id] = nil
             surface.retire(cell)
             spare.append(cell)
         }
-        let offset = glide.map { $0.offset(toward: layout.offset) } ?? layout.offset
+        let offset = presentedTarget(progress: progress)
         if dirty || glide != nil { ChatOpenMetrics.positionWrite() }
         surface.apply(documentHeight: layout.documentHeight, insets: insets, offset: dirty || glide != nil ? offset : nil)
         dirty = false
@@ -155,8 +160,13 @@ final class ChatListCoordinator {
         control.publish(layout)
     }
 
-    private func realizedRange(margin factor: Double = ChatListCoordinator.overscan) -> Range<Int> {
-        let offset = glide.map { $0.offset(toward: layout.offset) } ?? layout.offset
+    private func presentedTarget(progress: Double?) -> Double {
+        guard let glide, let progress else { return layout.offset }
+        return min(max(glide.offset(toward: layout.offset, progress: progress), layout.minOffset), layout.maxOffset)
+    }
+
+    private func realizedRange(progress: Double?, margin factor: Double = ChatListCoordinator.overscan) -> Range<Int> {
+        let offset = presentedTarget(progress: progress)
         let margin = layout.viewport.height * factor
         return layout.indices(from: offset - margin, to: offset + layout.viewport.height + margin)
     }
@@ -230,8 +240,7 @@ struct ChatListGlide {
 
     var isFinished: Bool { progress >= 1 }
 
-    func offset(toward target: Double) -> Double {
-        let t = progress
+    func offset(toward target: Double, progress t: Double) -> Double {
         let eased = t < 0.5 ? 2 * t * t : 1 - pow(-2 * t + 2, 2) / 2
         return from + (target - from) * eased
     }

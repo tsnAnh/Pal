@@ -100,7 +100,7 @@ private struct ChatTranscriptEntries: View {
         )
         let older = OlderHistoryCell(state: model.olderHistory, ink: ink) { model.wantOlder() }
         let ids = (lead == 1 ? [OlderHistoryCell.id] : []) + model.rowIDs + [ChatListFooter.id] + cards.map { ChatDeskCell.id(for: $0) }
-        ChatListView(control: scroll, source: ChatListSource(ids: ids, unanchored: [OlderHistoryCell.id]) { index in
+        ChatListView(control: scroll, source: ChatListSource(ids: ids, unanchored: [OlderHistoryCell.id], messageIDs: model.rowIDs) { index in
             if index < lead { return ChatListEntry(id: OlderHistoryCell.id, older) }
             let rowIndex = index - lead
             if rowIndex < rows.count {

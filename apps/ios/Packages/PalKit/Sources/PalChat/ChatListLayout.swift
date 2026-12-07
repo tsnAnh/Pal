@@ -44,6 +44,7 @@ public struct ChatListLayout: Sendable, Equatable {
     public private(set) var unseen = 0
 
     private var unanchored: Set<String> = []
+    private var messageIDs: [String] = []
     private var positions: [String: Int] = [:]
     private var heights: [Double] = []
     private var stale: [Bool] = []
@@ -87,11 +88,14 @@ public struct ChatListLayout: Sendable, Equatable {
         guard next != viewport else { return }
         if abs(next.width - viewport.width) > 0.5 { stale = Array(repeating: true, count: ids.count) }
         viewport = next
-        settleMode()
     }
 
-    public mutating func setRows(_ next: [String], unanchored: Set<String> = [], estimate: (String) -> Double? = { _ in nil }) {
+    public mutating func setRows(
+        _ next: [String], unanchored: Set<String> = [], messageIDs: [String]? = nil, estimate: (String) -> Double? = { _ in nil }
+    ) {
         self.unanchored = unanchored
+        let nextMessages = messageIDs ?? next
+        defer { self.messageIDs = nextMessages }
         guard next != ids else { return }
         let previous = ids
         let previousTops = tops
@@ -109,15 +113,21 @@ public struct ChatListLayout: Sendable, Equatable {
             }
         }
         if case .reading(let anchor) = mode {
-            unseen += Self.appended(after: previous, in: next)
-            mode = .reading(Self.survivor(of: anchor, previous: previous, previousTops: previousTops, next: Set(next)) ?? anchor)
+            unseen += Self.appended(after: self.messageIDs, in: nextMessages)
+            let surviving = Set(next)
+            if !surviving.contains(anchor.rowID) {
+                if let replacement = Self.survivor(of: anchor, previous: previous, previousTops: previousTops, next: surviving) {
+                    mode = .reading(replacement)
+                } else {
+                    follow()
+                }
+            }
         }
         ids = next
         positions = Dictionary(uniqueKeysWithValues: next.enumerated().map { ($1, $0) })
         heights = nextHeights
         stale = nextStale
         rebuildTops()
-        settleMode()
     }
 
     @discardableResult
@@ -131,7 +141,6 @@ public struct ChatListLayout: Sendable, Equatable {
         guard abs(heights[index] - height) > 0.25 else { return false }
         heights[index] = height
         rebuildTops()
-        settleMode()
         return true
     }
 
@@ -155,11 +164,13 @@ public struct ChatListLayout: Sendable, Equatable {
     public mutating func reveal(_ id: String) {
         guard let index = positions[id] else { return }
         mode = .reading(ChatRowAnchor(rowID: id, fromRowEnd: -(heights[index] + viewport.visibleHeight) / 2))
-        settleMode()
     }
 
     public mutating func normalizeAnchor() {
-        guard case .reading = mode, let anchor = anchor(at: offset) else { return }
+        guard case .reading(let current) = mode else { return }
+        let desired = rawOffset(for: current)
+        // Insets can temporarily make the reader's position unreachable without changing their intent.
+        guard desired == clamp(desired), let anchor = anchor(at: desired) else { return }
         mode = .reading(anchor)
     }
 
@@ -206,11 +217,6 @@ public struct ChatListLayout: Sendable, Equatable {
         }
     }
 
-    private mutating func settleMode() {
-        guard case .reading(let anchor) = mode else { return }
-        if positions[anchor.rowID] == nil || rawOffset(for: anchor) >= maxOffset - Self.atBottomTolerance { follow() }
-    }
-
     private static func appended(after previous: [String], in next: [String]) -> Int {
         guard let last = previous.last, let index = next.lastIndex(of: last) else { return 0 }
         let known = Set(previous)
@@ -218,7 +224,7 @@ public struct ChatListLayout: Sendable, Equatable {
     }
 
     private static func survivor(of anchor: ChatRowAnchor, previous: [String], previousTops: [Double], next: Set<String>) -> ChatRowAnchor? {
-        guard !next.contains(anchor.rowID), let index = previous.firstIndex(of: anchor.rowID) else { return nil }
+        guard let index = previous.firstIndex(of: anchor.rowID) else { return nil }
         let visibleTop = previousTops[index + 1] + anchor.fromRowEnd
         let order = Array(previous.indices[(index + 1)...]) + previous.indices[..<index].reversed()
         guard let kept = order.first(where: { next.contains(previous[$0]) }) else { return nil }

@@ -58,7 +58,7 @@ struct RoomView: View {
         .palSafeAreaBar(edge: .top) { header }
         .background(PalTokens.content)
         #else
-        .background(Color(theme.palette.canvas))
+        .palScreenBackground(Color(theme.palette.canvas))
         .palPrincipalToolbarItem { titleCapsule }
         .toolbar {
             ToolbarItem(placement: .trailingBar) { stopButton }

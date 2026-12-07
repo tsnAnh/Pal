@@ -118,6 +118,36 @@ struct ChatListLayoutTests {
         #expect(!layout.showsJumpButton)
     }
 
+    @Test func onlyNewTranscriptRowsCountDespiteTrailingControls() {
+        var layout = opened(100)
+        let messages = layout.ids
+        layout.setRows(messages + ["footer", "desk"], messageIDs: messages)
+        layout.userScrolled(to: 2_000)
+        let next = ["older"] + messages + ["reply"]
+        layout.setRows(next + ["footer", "desk-new"], messageIDs: next)
+        #expect(layout.unseen == 1)
+        layout.setRows(next + ["footer", "desk-new", "another-desk"], messageIDs: next)
+        #expect(layout.unseen == 1)
+    }
+
+    @Test func dismissingTheKeyboardClampsWithoutFollowingTheNextReply() {
+        var layout = opened(100)
+        let readingOffset = layout.maxOffset - 40
+        layout.userScrolled(to: readingOffset)
+        var viewport = layout.viewport
+        viewport.insetBottom -= 60
+        layout.setViewport(viewport)
+        layout.normalizeAnchor()
+        #expect(layout.offset == layout.maxOffset)
+        #expect(!layout.isFollowing)
+
+        layout.setRows(layout.ids + ["reply"])
+        layout.setHeight(100, at: layout.ids.count - 1)
+        #expect(!layout.isFollowing)
+        #expect(layout.offset == readingOffset)
+        #expect(layout.unseen == 1)
+    }
+
     @Test func revealCentresTheRow() {
         var layout = opened(100)
         layout.reveal("r10")

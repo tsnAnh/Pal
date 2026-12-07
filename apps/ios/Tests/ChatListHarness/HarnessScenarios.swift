@@ -126,6 +126,8 @@ enum HarnessScenarios {
         let run = try await reading("S4.receiveWhileReading", world: HarnessFixture.world(count: 120))
         try await appendMessages(run, count: 10, framesEach: 3)
         try await run.settle()
+        let badge = try await run.stage.host.waitForLabel(of: jumpButton, containing: "10")
+        if badge?.contains("10") != true { run.failures.append("expected ten new messages, jump button said \(badge ?? "<no label>")") }
         return finishReading(run)
     }
 
@@ -241,7 +243,10 @@ enum HarnessScenarios {
 
     static func jumpToBottom() async throws -> HarnessResultLine {
         let run = try await open("S10.jumpToBottom", world: HarnessFixture.world(count: 120), accessibility: true)
-        try await run.stage.readUp(points: 2 * run.stage.size.height)
+        let reading = try await run.stage.readUp(points: 4 * run.stage.size.height, step: 150)
+        if reading.distanceFromBottom <= 2 * reading.viewport {
+            run.failures.append("the jump did not start more than two viewports from the end")
+        }
         var found = false
         for _ in 0..<90 {
             if run.stage.host.hasAccessibilityElement(identifier: jumpButton) {
@@ -253,17 +258,15 @@ enum HarnessScenarios {
         run.trackTail()
         run.event = "jump control"
         if found, run.stage.host.activate(identifier: jumpButton) {
-            try await run.step(10)
-        } else {
-            run.notes.append("the jump control was not reachable through accessibility; the harness scrolled to the end instead")
-            let host = run.stage.host
-            host.beginUserScroll()
-            for _ in 0..<600 {
-                host.scrollTowardOlder(by: -150)
+            var sawIntermediateOffset = false
+            for _ in 0..<30 {
                 let sample = try await run.step()
-                if sample.distanceFromBottom <= 1 { break }
+                let distance = sample.distanceFromBottom
+                if distance > 0.5, distance < reading.distanceFromBottom - 0.5 { sawIntermediateOffset = true }
             }
-            host.endUserScroll()
+            if !sawIntermediateOffset { run.failures.append("the jump skipped straight to the bottom without scrolling") }
+        } else {
+            run.failures.append("the jump control could not be activated")
         }
         try await run.settle()
         return try await finishFollowing(run, HarnessCriteria(tailAtRest: true))

@@ -35,12 +35,25 @@ private struct PalThemeRoot: ViewModifier {
     func body(content: Content) -> some View {
         content
             .environment(\.hermesTheme, theme)
+            #if os(iOS)
+            .palScreenBackground(Color(theme.palette.canvas))
+            #endif
             .preferredColorScheme(mode.preferredColorScheme)
             .buttonBorderShape(.capsule)
     }
 }
 
 extension View {
+    /// The screen surface extends behind the keyboard while its foreground keeps the keyboard safe area.
+    @ViewBuilder
+    public func palScreenBackground(_ color: Color) -> some View {
+        #if os(iOS)
+        background { color.ignoresSafeArea([.container, .keyboard]).allowsHitTesting(false) }
+        #else
+        background(color)
+        #endif
+    }
+
     public func hermesTheme(mode: AppearanceMode) -> some View {
         modifier(PalThemeRoot(mode: mode))
     }

@@ -69,7 +69,7 @@ struct ChatView: View {
                     Task { composerFocused = true }
                 }
             )
-            .background(PlatformVariant.pick(mac: PalTokens.content, iOS: Color(theme.palette.canvas)))
+            .palScreenBackground(PlatformVariant.pick(mac: PalTokens.content, iOS: Color(theme.palette.canvas)))
             .messageMenuPresenter().composerActivity(focused: composerFocused)
             .typeToFocusComposer(draft: $draft, focused: $composerFocused) {
                 model.suspendsTypeToFocus || isVoiceModePresented || router.sheet != nil

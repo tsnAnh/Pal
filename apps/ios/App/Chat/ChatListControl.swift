@@ -11,18 +11,19 @@ final class ChatListControl {
     @ObservationIgnored private var pending: Intent?
 
     enum Intent: Equatable {
-        case follow(animated: Bool)
+        case jumpToBottom(animated: Bool)
+        case sent(animated: Bool)
         case reveal(String)
     }
 
     var isFollowing: Bool { coordinator?.layout.isFollowing ?? true }
 
     func jumpToBottom(animated: Bool) {
-        send(.follow(animated: animated))
+        send(.jumpToBottom(animated: animated))
     }
 
     func sent(animated: Bool) {
-        send(.follow(animated: animated))
+        send(.sent(animated: animated))
     }
 
     func reveal(_ id: String) {
