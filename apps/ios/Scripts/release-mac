@@ -277,7 +277,7 @@ archive_and_export() {
 
   write_export_options > "$options"
 
-  xcodebuild -exportArchive \
+  env PATH=/usr/bin:/bin:/usr/sbin:/sbin xcodebuild -exportArchive \
     -archivePath "$archive" \
     -exportOptionsPlist "$options" \
     -exportPath "$out/export" \
