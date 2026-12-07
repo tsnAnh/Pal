@@ -14,9 +14,9 @@ struct SlashCatalogTests {
             ["/work", "Fix the leak"], ["/summarize", "Summarize a page"], ["/bundled-idle", "Never run"],
         ],
         "skills": [
-            "/work": ["usage": 5, "origin": "user"],
-            "/summarize": ["usage": 1, "origin": "bundled"],
-            "/bundled-idle": ["usage": 0, "origin": "bundled"],
+            "/work": ["origin": "user"],
+            "/summarize": ["origin": "bundled"],
+            "/bundled-idle": ["origin": "bundled"],
         ],
     ]
 
@@ -35,19 +35,17 @@ struct SlashCatalogTests {
 
     @Test("only flat-list skills survive: categorised and TUI registry commands never reappear")
     func parsing() {
-        #expect(items.map(\.command) == ["/work", "/summarize", "/bundled-idle"])
-        #expect(items.map(\.group) == [.skills, .skills, .skills])
+        #expect(items.map(\.command) == ["/bundled-idle", "/summarize", "/work"])
     }
 
-    @Test("skills keep usage and bundled-origin metadata")
+    @Test("skills keep their bundled-origin tag")
     func metadata() {
-        #expect(items.map(\.usage) == [5, 1, 0])
-        #expect(items.map(\.isUnusedBundled) == [false, false, true])
+        #expect(items.map(\.source) == [.builtIn, .builtIn, nil])
     }
 
-    @Test("a bare slash lists skills by usage and hides never-run bundled skills")
+    @Test("a bare slash lists every skill by name, a never-run bundled skill included")
     func browse() {
-        #expect(SlashCatalog.filter(items, query: "").map(\.command) == ["/work", "/summarize"])
+        #expect(SlashCatalog.filter(items, query: "").map(\.command) == ["/bundled-idle", "/summarize", "/work"])
     }
 
     @Test("typing filters skills by name then description and never returns a registry command")
@@ -59,10 +57,10 @@ struct SlashCatalogTests {
         #expect(SlashCatalog.filter(items, query: "leak").map(\.command) == ["/work"])
         #expect(SlashCatalog.filter(items, query: "idle").map(\.command) == ["/bundled-idle"])
         #expect(SlashCatalog.filter(items, query: "zzz").isEmpty)
-        #expect(SlashCatalog.score(SlashItem(command: "/work", description: "x", group: .skills), "work") == 0)
-        #expect(SlashCatalog.score(SlashItem(command: "/work", description: "x", group: .skills), "wor") == 1)
-        #expect(SlashCatalog.score(SlashItem(command: "/work", description: "x", group: .skills), "ork") == 2)
-        #expect(SlashCatalog.score(SlashItem(command: "/a", description: "summary", group: .skills), "sum") == 4)
+        #expect(SlashCatalog.score(SlashItem(command: "/work", description: "x"), "work") == 0)
+        #expect(SlashCatalog.score(SlashItem(command: "/work", description: "x"), "wor") == 1)
+        #expect(SlashCatalog.score(SlashItem(command: "/work", description: "x"), "ork") == 2)
+        #expect(SlashCatalog.score(SlashItem(command: "/a", description: "summary"), "sum") == 4)
     }
 
     @Test("a registry command repeated with different case in the flat list stays excluded")
@@ -74,10 +72,10 @@ struct SlashCatalogTests {
         #expect(SlashCatalog.parse(result).map(\.command) == ["/Work"])
     }
 
-    @Test("picking a skill replaces the draft with its command and a space")
+    @Test("picking a skill replaces the draft with its /skill: form and a space")
     func insertion() throws {
         let work = try #require(SlashCatalog.filter(items, query: "wo").first)
-        #expect(SlashCatalog.insertion(for: work) == "/work ")
+        #expect(SlashCatalog.insertion(for: work) == "/skill:work ")
         #expect(SlashCatalog.query(in: SlashCatalog.insertion(for: work)) == nil)
     }
 }

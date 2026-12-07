@@ -10,6 +10,7 @@ from agent.skill_commands import (
     build_preloaded_skills_prompt,
     build_skill_invocation_message,
     resolve_skill_command_key,
+    resolve_slash_key,
     scan_skill_commands,
 )
 
@@ -508,6 +509,50 @@ class TestResolveSkillCommandKey:
             scan_skill_commands()
             assert resolve_skill_command_key("does_not_exist") is None
             assert resolve_skill_command_key("does-not-exist") is None
+
+
+class TestSkillPrefixedCommand:
+    """The native apps list and insert skills as ``/skill:<name>``; the plain ``/<name>`` keeps working."""
+
+    def test_prefixed_form_resolves_to_the_same_skill_as_the_plain_form(self, tmp_path):
+        with patch("tools.skills_tool.SKILLS_DIR", tmp_path):
+            _make_skill(tmp_path, "claude-code")
+            scan_skill_commands()
+            assert resolve_skill_command_key("claude-code") == "/claude-code"
+            assert resolve_skill_command_key("skill:claude-code") == "/claude-code"
+            assert resolve_skill_command_key("SKILL:Claude-Code") == "/claude-code"
+            assert resolve_skill_command_key("skill:claude_code") == "/claude-code"
+
+    def test_prefixed_form_builds_the_same_invocation(self, tmp_path):
+        with patch("tools.skills_tool.SKILLS_DIR", tmp_path):
+            _make_skill(tmp_path, "claude-code")
+            scan_skill_commands()
+            plain = build_skill_invocation_message(resolve_skill_command_key("claude-code"), "do it")
+            prefixed = build_skill_invocation_message(resolve_skill_command_key("skill:claude-code"), "do it")
+            assert plain and plain == prefixed
+
+    def test_unknown_skill_and_bare_prefix_resolve_to_nothing(self, tmp_path):
+        with patch("tools.skills_tool.SKILLS_DIR", tmp_path):
+            _make_skill(tmp_path, "claude-code")
+            scan_skill_commands()
+            assert resolve_skill_command_key("skill:does-not-exist") is None
+            assert resolve_skill_command_key("skill:") is None
+            assert resolve_skill_command_key("skill:skill:claude-code") is None
+
+    def test_plugin_skill_keeps_its_plugin_in_the_prefixed_form(self):
+        table = {"/github:pr-review": {}, "/plan": {}}
+        assert resolve_slash_key("skill:github:pr-review", table) == "/github:pr-review"
+        assert resolve_slash_key("github:pr-review", table) == "/github:pr-review"
+        assert resolve_slash_key("skill:pr-review", table) is None
+
+    def test_an_exact_key_beats_the_prefix_reading(self):
+        table = {"/skill:odd": {}, "/odd": {}}
+        assert resolve_slash_key("skill:odd", table) == "/skill:odd"
+
+    def test_the_prefix_never_reaches_a_command_outside_the_table(self):
+        table = {"/plan": {}}
+        assert resolve_slash_key("skill:model", table) is None
+        assert resolve_slash_key("model", table) is None
 
 
 class TestBuildPreloadedSkillsPrompt:

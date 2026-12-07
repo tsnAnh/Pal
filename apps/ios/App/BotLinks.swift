@@ -24,6 +24,7 @@ final class BotLinks {
     private var links: [String: BotLink] = [:]
     private let warm = WarmSessionPool()
     let snapshots = ChatSnapshotMemory()
+    let slashSkills = SlashSkillCache()
     let drafts: DraftStore
     private let draftFlush: DraftFlushTriggers
     private let timelineStore: @MainActor (String) -> any TimelineStore

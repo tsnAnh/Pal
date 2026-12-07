@@ -45,6 +45,7 @@ private struct MacImageViewer: View {
         .focused($viewerFocused)
         .focusEffectDisabled()
         .onAppear { viewerFocused = true }
+        .slashMenuOverlay()
         .onKeyPress(.leftArrow) {
             step(-1)
             return .handled
@@ -66,7 +67,7 @@ private struct MacImageViewer: View {
             answersQuestion: false,
             attachments: model.attachments,
             slashItems: model.slashItems,
-            loadSlashItems: { model.loadSlashItems() },
+            refreshSlashItems: { model.refreshSlashItems() },
             fileRefResult: model.fileRefResult,
             loadFileRefs: { model.loadFileRefs(word: $0) },
             replyTarget: nil,

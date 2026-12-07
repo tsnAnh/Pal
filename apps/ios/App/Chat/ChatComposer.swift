@@ -9,8 +9,8 @@ struct ChatComposer: View {
     let accent: BotAccent?
     let answersQuestion: Bool
     let attachments: [PendingAttachment]
-    let slashItems: [SlashItem]
-    let loadSlashItems: () -> Void
+    let slashItems: [SlashItem]?
+    let refreshSlashItems: () -> Void
     let fileRefResult: FileRefResult?
     let loadFileRefs: (String) -> Void
     let replyTarget: ReplyTarget?
@@ -39,11 +39,18 @@ struct ChatComposer: View {
     /// The draft the user dismissed the picker on; it stays closed until the draft changes.
     @State private var dismissedDraft: String?
     @State private var fileRefIndex = 0
+    @State private var slashSelection = SlashSelection()
+
+    private var slashQuery: String? {
+        slashItems == nil || dismissedDraft == draft ? nil : SlashCatalog.query(in: draft)
+    }
 
     private var slashMatches: [SlashItem] {
-        guard let query = SlashCatalog.query(in: draft), dismissedDraft != draft else { return [] }
-        return SlashCatalog.filter(slashItems, query: query)
+        guard let query = slashQuery else { return [] }
+        return SlashCatalog.filter(slashItems ?? [], query: query)
     }
+
+    private var selectedSlash: SlashItem? { slashSelection.item(in: slashMatches) }
 
     private var fileRefTrigger: FileRefTrigger? {
         guard SlashCatalog.query(in: draft) == nil, dismissedDraft != draft else { return nil }
@@ -64,18 +71,6 @@ struct ChatComposer: View {
 
     private var selectedFileRef: FileRefItem? {
         fileRefMatches.indices.contains(fileRefIndex) ? fileRefMatches[fileRefIndex] : nil
-    }
-
-    private var slashRows: [CompletionRow] {
-        var shownGroups: Set<SlashItem.Group> = []
-        return slashMatches.map { item in
-            CompletionRow(
-                id: item.command,
-                title: item.command,
-                subtitle: item.description,
-                header: shownGroups.insert(item.group).inserted ? item.group.title : nil
-            )
-        }
     }
 
     private var fileRefRows: [CompletionRow] {
@@ -99,17 +94,7 @@ struct ChatComposer: View {
 
     var body: some View {
         VStack(spacing: 8) {
-            if !slashMatches.isEmpty {
-                CompletionList(
-                    rows: slashRows,
-                    emptyText: nil,
-                    selection: nil,
-                    listIdentifier: "slashPicker",
-                    rowIdentifierPrefix: "slashItem-",
-                    showsContainer: false,
-                    pick: { id in if let item = slashMatches.first(where: { $0.id == id }) { pickSlash(item) } }
-                )
-            } else if isFileRefOpen {
+            if isFileRefOpen {
                 CompletionList(
                     rows: fileRefRows,
                     emptyText: "No matching files",
@@ -122,14 +107,20 @@ struct ChatComposer: View {
             if let replyTarget { ReplyBar(target: replyTarget, botName: botName, accent: accent, cancel: cancelReply) }
             if !attachments.isEmpty { AttachmentTray(attachments: attachments, remove: removeAttachment) }
             composerRow
+                .anchorPreference(key: SlashMenuKey.self, value: .bounds) { slashPresentation(over: $0) }
         }
         .padding(.horizontal, ChatMetrics.edgeMargin)
         .padding(.top, 8)
         .padding(.bottom, ChatMetrics.edgeMargin)
         .reportsComposerDraft(draft)
-        .onChange(of: draft) { _, text in
+        .onChange(of: draft) { old, text in
             if fileRefIndex != 0 { fileRefIndex = 0 }
-            if SlashCatalog.query(in: text) != nil { loadSlashItems() } else if let trigger = FileRefCatalog.trigger(in: text) { loadFileRefs(trigger.word) }
+            slashSelection.reset()
+            if SlashCatalog.query(in: text) != nil {
+                if SlashCatalog.query(in: old) == nil { refreshSlashItems() }
+            } else if let trigger = FileRefCatalog.trigger(in: text) {
+                loadFileRefs(trigger.word)
+            }
         }
         .onChange(of: focused.wrappedValue) { _, isFocused in
             guard !isFocused, !isAttachmentSheetPresented else { return }
@@ -151,6 +142,30 @@ struct ChatComposer: View {
         }
     }
 
+    private func slashPresentation(over composer: Anchor<CGRect>) -> SlashMenuPresentation? {
+        slashQuery.map {
+            SlashMenuPresentation(items: slashMatches, query: $0, selection: selectedSlash?.id, pick: pickSlash, composer: composer)
+        }
+    }
+
+    private func moveSlashSelection(by step: Int) -> KeyPress.Result {
+        guard !slashMatches.isEmpty, !isComposingText else { return .ignored }
+        slashSelection.move(step, in: slashMatches)
+        return .handled
+    }
+
+    private func completeSlash(_ press: KeyPress) -> KeyPress.Result {
+        guard let query = slashQuery, let item = selectedSlash, press.modifiers.isEmpty, !isComposingText else { return .ignored }
+        draft = SlashCatalog.completion(for: item, query: query)
+        return .handled
+    }
+
+    private func dismissSlash(_ press: KeyPress) -> KeyPress.Result {
+        guard slashQuery != nil, !isComposingText else { return .ignored }
+        dismissedDraft = draft
+        return .handled
+    }
+
     private func pickSlash(_ item: SlashItem) {
         draft = SlashCatalog.insertion(for: item)
         dismissedDraft = nil
@@ -169,14 +184,18 @@ struct ChatComposer: View {
             modifiers: press.modifiers.composerModifiers,
             isComposing: isComposingText,
             platform: ComposerInput.platform,
-            hasCompletionSelection: selectedFileRef != nil
+            hasCompletionSelection: selectedSlash != nil || selectedFileRef != nil
         )
         switch action {
         case .send:
             if hasContent, canSend { send(draft) }
             return .handled
         case .acceptCompletion:
-            if let item = selectedFileRef { pickFileRef(item) }
+            if let item = selectedSlash {
+                pickSlash(item)
+            } else if let item = selectedFileRef {
+                pickFileRef(item)
+            }
             return .handled
         case .newline:
             return ComposerInput.insertNewline() ? .handled : .ignored
@@ -219,11 +238,21 @@ struct ChatComposer: View {
             .lineLimit(1...5)
             .focused(focused)
             .submitLabel(.send)
-            .onSubmit { if hasContent, canSend { send(draft) } }
+            .onSubmit {
+                if let item = selectedSlash {
+                    pickSlash(item)
+                } else if hasContent, canSend {
+                    send(draft)
+                }
+            }
+            .onKeyPress(.escape, phases: .down, action: dismissSlash)
+            .onKeyPress(.upArrow, phases: .down) { _ in moveSlashSelection(by: -1) }
+            .onKeyPress(.downArrow, phases: .down) { _ in moveSlashSelection(by: 1) }
+            .onKeyPress(.tab, phases: .down, action: completeSlash)
             .macOnly { field in
                 field
                     .onKeyPress(.escape, phases: .down) { _ in
-                        guard !slashMatches.isEmpty || isFileRefOpen, !isComposingText else { return .ignored }
+                        guard isFileRefOpen, !isComposingText else { return .ignored }
                         dismissedDraft = draft
                         return .handled
                     }

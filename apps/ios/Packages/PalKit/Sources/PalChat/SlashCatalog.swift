@@ -3,29 +3,25 @@ import PalProtocol
 
 /// One row of the composer's `/` picker: a skill.
 public struct SlashItem: Sendable, Hashable, Identifiable {
-    public enum Group: Int, Sendable, Hashable {
-        case skills
-
-        public var title: String { "Skills" }
+    public enum Source: Sendable, Hashable {
+        case builtIn
+        case plugin
     }
 
-    /// `/name`, always with the leading slash.
     public var command: String
     public var description: String
-    public var group: Group
-    /// Times the user has run the skill; ranks the bare `/` list.
-    public var usage: Int
-    /// A bundled skill never run: hidden from the bare `/` list, still found by typing.
-    public var isUnusedBundled: Bool
+    public var isBundled: Bool
 
     public var id: String { command }
+    public var name: String { String(command.dropFirst()) }
+    public var label: String { "/" + SlashCatalog.skillPrefix + name }
+    public var plugin: String? { name.firstIndex(of: ":").map { String(name[..<$0]) } }
+    public var source: Source? { plugin != nil ? .plugin : (isBundled ? .builtIn : nil) }
 
-    public init(command: String, description: String, group: Group, usage: Int = 0, isUnusedBundled: Bool = false) {
+    public init(command: String, description: String, isBundled: Bool = false) {
         self.command = command
         self.description = description
-        self.group = group
-        self.usage = usage
-        self.isUnusedBundled = isUnusedBundled
+        self.isBundled = isBundled
     }
 }
 
@@ -33,6 +29,8 @@ public struct SlashItem: Sendable, Hashable, Identifiable {
 /// (tiered scoring), `slash-input.ts` (a `/` at position 0 is a command), and
 /// `desktop-slash-commands.ts` `rankSkillCommands` / `slashCompletionGroup`.
 public enum SlashCatalog {
+    public static let skillPrefix = "skill:"
+
     // MARK: Trigger
 
     /// The name typed after a leading `/`, or nil when the picker is closed. Open only while `/` is the
@@ -45,16 +43,22 @@ public enum SlashCatalog {
         return String(rest)
     }
 
-    /// The draft after the user picks `item`: the command and a trailing space for its argument.
     public static func insertion(for item: SlashItem) -> String {
-        item.command + " "
+        item.label + " "
+    }
+
+    public static func completion(for item: SlashItem, query: String) -> String {
+        let parts = item.name.split(separator: ":", omittingEmptySubsequences: false)
+        let depth = searchTerm(query).split(separator: ":", omittingEmptySubsequences: false).count
+        let next = parts.prefix(depth).joined(separator: ":")
+        return "/" + skillPrefix + next + (parts.count > depth ? ":" : "")
     }
 
     // MARK: Parsing
 
     /// Reads a `commands.catalog` result. Every categorised registry command, hidden categories
     /// included, is excluded; commands that only appear in the flat `pairs` list are skills, ranked by
-    /// usage as `rankSkillCommands` does.
+    /// name.
     public static func parse(_ result: JSONValue) -> [SlashItem] {
         var seen: Set<String> = []
         for category in result["categories"]?.arrayValue ?? [] {
@@ -67,17 +71,14 @@ public enum SlashCatalog {
         for pair in result["pairs"]?.arrayValue ?? [] {
             guard let entry = commandPair(pair), seen.insert(entry.command.lowercased()).inserted else { continue }
             let info = skillInfo[entry.command] ?? skillInfo[entry.command.lowercased()]
-            let usage = info?["usage"]?.intValue ?? 0
             let bundled = info?["origin"]?.stringValue == "bundled"
             skills.append(SlashItem(
                 command: entry.command,
                 description: entry.description,
-                group: .skills,
-                usage: usage,
-                isUnusedBundled: bundled && usage == 0
+                isBundled: bundled
             ))
         }
-        skills.sort { $0.usage != $1.usage ? $0.usage > $1.usage : $0.command < $1.command }
+        skills.sort { $0.command.lowercased() < $1.command.lowercased() }
         return skills
     }
 
@@ -88,11 +89,11 @@ public enum SlashCatalog {
 
     // MARK: Filtering
 
-    /// Items to show for `query`. Empty: skills in catalog order, never-used bundled skills dropped.
+    /// Items to show for `query`. Empty: every skill, in name order.
     /// Otherwise every match, best score first.
     public static func filter(_ items: [SlashItem], query: String) -> [SlashItem] {
-        let normalized = normalize(query)
-        guard !normalized.isEmpty else { return items.filter { !$0.isUnusedBundled } }
+        let normalized = searchTerm(query)
+        guard !normalized.isEmpty else { return items }
         var scored: [(index: Int, item: SlashItem, score: Int)] = []
         for (index, item) in items.enumerated() {
             let itemScore: Int = score(item, normalized)
@@ -102,6 +103,12 @@ public enum SlashCatalog {
             lhs.score != rhs.score ? lhs.score < rhs.score : lhs.index < rhs.index
         }
         return scored.map(\.item)
+    }
+
+    static func searchTerm(_ query: String) -> String {
+        let text = normalize(query)
+        if text.hasPrefix(skillPrefix) { return String(text.dropFirst(skillPrefix.count)) }
+        return skillPrefix.hasPrefix(text) ? "" : text
     }
 
     static func normalize(_ query: String) -> String {
@@ -119,7 +126,7 @@ public enum SlashCatalog {
 
     /// Lower wins; `Int.max` is no match. Name tokens score 0...2, description tokens 3...5.
     static func score(_ item: SlashItem, _ query: String) -> Int {
-        let name = tokens(String(item.command.dropFirst()))
+        let name = tokens(item.name)
         return min(score(fields: name, query: query, offset: 0), score(fields: tokens(item.description), query: query, offset: 3))
     }
 

@@ -46,6 +46,7 @@ private struct MacDocumentViewer: View {
         .focused($viewerFocused)
         .focusEffectDisabled()
         .onAppear { viewerFocused = true }
+        .slashMenuOverlay()
         .onKeyPress(.escape) {
             perform(.close)
             return .handled
@@ -59,7 +60,7 @@ private struct MacDocumentViewer: View {
             answersQuestion: false,
             attachments: model.attachments,
             slashItems: model.slashItems,
-            loadSlashItems: { model.loadSlashItems() },
+            refreshSlashItems: { model.refreshSlashItems() },
             fileRefResult: model.fileRefResult,
             loadFileRefs: { model.loadFileRefs(word: $0) },
             replyTarget: nil,
