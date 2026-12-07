@@ -85,28 +85,28 @@ final class OpenJumpProbe {
 
     private static let firstFlick = 400.0
 
-    func settle(_ scroll: ChatScrollController, frames: Int = 30) async throws {
+    func settle(frames: Int = 30) async throws {
         var steady = 0
-        var previous: ChatScrollGeometry?
+        var previous: [Double] = []
         for _ in 0..<600 {
-            let geometry = scroll.lastGeometry
-            steady = geometry == previous ? steady + 1 : 0
-            previous = geometry
+            let current = host.scrollMetrics.map { [$0.offset, $0.content] } ?? []
+            steady = current == previous ? steady + 1 : 0
+            previous = current
             if steady >= frames { return }
             try await step()
         }
     }
 
-    func scrollAway(from bottom: Double, in scroll: ChatScrollController) async throws {
+    func scrollAway(from bottom: Double, in scroll: ChatListControl) async throws {
         func isReadingAway() -> Bool {
-            scroll.machine.state == .readingHistory && (scroll.lastGeometry?.distanceFromBottom ?? 0) >= bottom
+            !scroll.isFollowing && (host.scrollMetrics?.distance ?? 0) >= bottom
         }
-        try await settle(scroll)
+        try await settle()
         host.scroll(by: Self.firstFlick)
         try await step()
         for _ in 0..<600 {
             if isReadingAway() {
-                try await settle(scroll)
+                try await settle()
                 if isReadingAway() { return }
                 continue
             }
@@ -160,14 +160,14 @@ struct MacChatOpenJumpTests {
         let model: ChatModel
         let host: MacChatBenchHost
         let probe: OpenJumpProbe
-        let scroll: ChatScrollController
+        let scroll: ChatListControl
     }
 
     private static let live = ChatPhase.live(lastSequence: 1, replayEpoch: "e")
 
     private func open() async throws -> Opened {
         let environment = try MacChatBenchSession.environment()
-        let scroll = ChatScrollController()
+        let scroll = ChatListControl()
         let host = MacChatBenchHost(
             root: environment.surface(draft: MacChatBenchDraft(), scroll: scroll), size: MacChatBench.pane
         )

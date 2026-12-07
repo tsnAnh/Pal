@@ -29,7 +29,7 @@ enum MacChatBench {
 final class MacChatBenchSession {
     let model: ChatModel
     let draft = MacChatBenchDraft()
-    let scroll = ChatScrollController()
+    let scroll = ChatListControl()
     let host: MacChatBenchHost
     var world: RebuildWorld
     private var version: UInt64 = 1_000

@@ -1,33 +1,21 @@
 #!/usr/bin/env python3
-"""Fail when the chat list can scroll or sit sideways.
+"""Fail when the chat list can scroll or sit sideways, or can open empty.
 
-The chat list scrolls vertically only. Two things keep it there:
+The chat list scrolls vertically only. ``App/Chat/ChatListSurface.swift`` keeps it there:
 
-* on iPhone and iPad the scrolled content is pinned to the viewport width with ``containerRelativeFrame(.horizontal)``
-  in ``App/Chat/ChatTranscriptList.swift`` (inside ``#if os(iOS)``), so a wide row (table, code, image) can never widen the list;
-  wide content scrolls inside its own horizontal ScrollView;
-* on Mac that modifier is forbidden: it resolves against the window, not the pane ``MacShellLayout`` proposes, so the
-  chat content is as wide as the window and overflows it by the sidebar width. The Mac list is bounded by
-  ``.chatColumn()`` alone;
-* every programmatic scroll of the list (``ChatTranscriptList.swift``, ``ChatScrollController.swift``) sets only the vertical axis: ``scrollTo(edge: .top)``,
-  ``scrollTo(edge: .bottom)``, ``scrollTo(y:)`` or ``scrollTo(id:, anchor: ChatScrollController.revealAnchor)``
-  (an anchor with ``x: 0``). ``scrollTo(x:)``, ``scrollTo(point:)``, a leading or trailing edge and a centred
-  anchor carry an x and move the list sideways. A justified exception carries ``chat-scroll: ok`` on the line;
-* the row stack marked ``.scrollTargetLayout()`` sits at the content origin: no ``.padding(`` or ``.chatColumn()``
-  in the modifier chain that follows it. SwiftUI keeps the anchored row in place as rows change, and an inset
-  between the content and the target layout comes back as a horizontal content offset of that inset (the list jumped
-  16pt left during a tool turn). Each row carries its margins and column with ``.chatListRow()``.
+* on iOS the content size is as wide as the scroll view (``CGSize(width: bounds.width``), so there is nothing to pan sideways;
+* on Mac the scroller is vertical only (``hasHorizontalScroller = false``) and the document is as wide as the clip view
+  (``width: contentView.bounds.width``);
+* every offset the surface writes (``contentOffset =``, ``scroll(to:``) carries ``x: 0``; the Mac clip-view gate only forwards a user scroll with ``super.scroll``. A justified exception carries
+  ``chat-scroll: ok`` on the line. Wide row content (table, code, image) scrolls inside its own horizontal ScrollView.
 
-* the geometry handler (``observe(_ geometry:)`` in ``ChatScrollController.swift``) runs on every width tick of a live sidebar drag, so it never invalidates the row height cache,
-  re-keys it or bumps the measure tick; a width change goes through ``widthMoved()``, which settles once after the drag
-  (re-measuring all rows at every tick took 0.3 s per step on a 200 row chat).
+And a chat that has had rows never shows an empty list again:
 
-* a chat that has had rows never shows an empty list again: nothing under ``App/`` assigns an empty array to the chat
-  model's ``rows``, ``rowIDs`` or ``rowsNewestFirst`` or publishes one, and ``acceptsSnapshot`` in
-  ``App/ChatModel+Open.swift`` refuses an empty snapshot unless it ``provesEmptyConversation``. A justified exception
-  carries ``chat-rows: ok`` on the line;
-* every chat route gets its model from ``ChatModelCache`` (``App/Chat/ChatModelCache.swift``), which keeps the rows, the tail plan and the row
-  heights of a chat for the session; ``ChatModel(`` is built nowhere else under ``App/``.
+* nothing under ``App/`` assigns an empty array to the chat model's ``rows``, ``rowIDs`` or ``rowsNewestFirst`` or
+  publishes one, and ``acceptsSnapshot`` in ``App/ChatModel+Open.swift`` refuses an empty snapshot unless it
+  ``provesEmptyConversation``. A justified exception carries ``chat-rows: ok`` on the line;
+* every chat route gets its model from ``ChatModelCache`` (``App/Chat/ChatModelCache.swift``), which keeps the rows of a
+  chat for the session; ``ChatModel(`` is built nowhere else under ``App/``.
 
 Run: python scripts/ci/check_swift_chat_scroll.py [apps_ios_root]
 """
@@ -50,34 +38,23 @@ EMPTY_ROWS = re.compile(
 )
 ACCEPTS = re.compile(r"func acceptsSnapshot\(")
 EMPTY_GUARD = "provesEmptyConversation"
-UNCACHED_FIX = ("a chat model built outside ChatModelCache loses the rows, tail plan and row heights of the chat on every switch, "
+UNCACHED_FIX = ("a chat model built outside ChatModelCache loses the rows of the chat on every switch, "
                 "and the pane starts empty; get it from ChatModelCache.model(for:links:roster:)")
 EMPTIED_FIX = ("a chat that has had rows must never publish an empty list; keep the last-known rows until a snapshot proves the "
                "conversation is empty (ChatModel.acceptsSnapshot, provesEmptyConversation)")
 GUARD_FIX = "acceptsSnapshot no longer refuses an empty snapshot that does not provesEmptyConversation; a chat with rows would go blank"
-LIST_VIEW = "App/Chat/ChatTranscriptList.swift"
-LIST_FILES = (LIST_VIEW, "App/Chat/ChatScrollController.swift")
-SCROLL_CALL = re.compile(r"\.scrollTo\(")
-VERTICAL_ONLY = re.compile(
-    r"\.scrollTo\((?:edge: \.(?:top|bottom)\)|y:|id: [^,()]+, anchor: (?:ChatScrollController\.|Self\.)?revealAnchor\))"
-)
-WIDTH_PIN = "containerRelativeFrame(.horizontal"
-FIX = ("Scroll the chat list on the vertical axis only: scrollTo(edge: .top), scrollTo(y:) or scrollTo(id:, anchor: "
-       "ChatScrollController.revealAnchor), and keep containerRelativeFrame(.horizontal) on the list content in ChatTranscriptList.swift "
-       "inside #if os(iOS) only.")
-MAC_PIN = ("containerRelativeFrame(.horizontal) in the macOS build of the chat list: on Mac it resolves against the window, "
-           "not the pane MacShellLayout proposes, so the content is as wide as the whole window and overflows the pane by the "
-           "sidebar width. Put the pin inside #if os(iOS) and bound the Mac list with .chatColumn() alone")
-CONTROLLER = "App/Chat/ChatScrollController.swift"
-GEOMETRY_HANDLER = re.compile(r"^\s*func observe\(_ geometry: ScrollGeometry\)")
-PER_TICK_WIDTH_WORK = re.compile(r"\.widthChanged\(|\bmeasureTick\b|\.invalidate\(|\bcache\.")
-TICK_FIX = ("row heights are re-keyed or invalidated inside the geometry handler, which runs on every width tick of a live "
-            "sidebar drag; call widthMoved() and let it settle once after the drag")
-TARGET_LAYOUT = ".scrollTargetLayout()"
-TARGET_INSET = re.compile(r"\.padding\(|\.chatColumn\(\)")
-INSET_FIX = ("an inset around the scroll target layout; SwiftUI turns it into a sideways scroll offset when rows change. "
-             "Keep the target layout at the content origin and give each row its margins and column with .chatListRow()")
-IOS_PIN = "the list content is not pinned to the viewport width on iOS; add containerRelativeFrame(.horizontal) inside #if os(iOS)"
+SURFACE = "App/Chat/ChatListSurface.swift"
+OFFSET_WRITE = re.compile(r"\bcontentOffset\s*=(?!=)|\bscroll\(to:|(?<!super\.)\bscroll\(\s*[\w.]+\s*,\s*to:")
+ZERO_X = re.compile(r"\bx:\s*0\b")
+IOS_WIDTH = "CGSize(width: bounds.width"
+MAC_NO_SCROLLER = "hasHorizontalScroller = false"
+MAC_DOCUMENT_WIDTH = "width: contentView.bounds.width"
+FIX = ("Scroll the chat list on the vertical axis only: keep ChatListSurface.swift's content as wide as the scroll view, "
+       "the Mac horizontal scroller off, and every offset it writes at x: 0.")
+OFFSET_X_FIX = "an offset written without x: 0 can move the list sideways; write CGPoint(x: 0, y: ...)"
+IOS_FIX = "the iOS content size is not pinned to the scroll view width; build it with CGSize(width: bounds.width, ...) inside #if os(iOS)"
+MAC_FIX = ("the Mac list is not vertical only; set hasHorizontalScroller = false and give the document width: contentView.bounds.width "
+           "inside the macOS build")
 CONDITIONAL = re.compile(r"^\s*#(if|elseif|else|endif)\b(.*)$")
 OS_TEST = re.compile(r"\bos\((\w+)\)")
 
@@ -148,32 +125,25 @@ def active_lines(text: str, target: str) -> list[tuple[int, str]]:
     return active
 
 
-def list_files(root: Path) -> list[Path]:
-    return [path for path in (root / name for name in LIST_FILES) if path.is_file()]
-
-
 def scan(root: Path) -> list[str]:
+    found = _rows_kept(root)
+    surface = root / SURFACE
+    if surface.is_file():
+        text = surface.read_text(encoding="utf-8-sig")
+        found.extend(_horizontal_axis(text))
+    return found
+
+
+def _horizontal_axis(text: str) -> list[str]:
     found = []
-    for path in list_files(root):
-        rel = path.relative_to(root).as_posix()
-        for i, line in enumerate(path.read_text(encoding="utf-8-sig").splitlines()):
-            if OPT_OUT in line or not SCROLL_CALL.search(line):
-                continue
-            if not VERTICAL_ONLY.search(line):
-                found.append(f"{rel}:{i + 1}: programmatic scroll that can set an x; use a vertical-only target")
-    controller = root / CONTROLLER
-    if controller.is_file():
-        found.extend(_per_tick_width_work(controller.read_text(encoding="utf-8-sig")))
-    found.extend(_rows_kept(root))
-    view = root / LIST_VIEW
-    if view.is_file():
-        text = view.read_text(encoding="utf-8-sig")
-        for number, line in active_lines(text, "macOS"):
-            if WIDTH_PIN in line and OPT_OUT not in line:
-                found.append(f"{LIST_VIEW}:{number}: {MAC_PIN}")
-        found.extend(_insets_around_target_layout(text))
-        if not any(WIDTH_PIN in line for _, line in active_lines(text, "iOS")):
-            found.append(f"{LIST_VIEW}:1: {IOS_PIN}")
+    for number, line in enumerate(text.splitlines(), 1):
+        if OPT_OUT not in line and OFFSET_WRITE.search(line) and not ZERO_X.search(line):
+            found.append(f"{SURFACE}:{number}: {OFFSET_X_FIX}")
+    if not any(IOS_WIDTH in line for _, line in active_lines(text, "iOS")):
+        found.append(f"{SURFACE}:1: {IOS_FIX}")
+    mac = [line for _, line in active_lines(text, "macOS")]
+    if not any(MAC_NO_SCROLLER in line for line in mac) or not any(MAC_DOCUMENT_WIDTH in line for line in mac):
+        found.append(f"{SURFACE}:1: {MAC_FIX}")
     return found
 
 
@@ -196,39 +166,6 @@ def _rows_kept(root: Path) -> list[str]:
             body = text[accepts.start():text.find("\n    }\n", accepts.start())] if accepts else ""
             if not accepts or EMPTY_GUARD not in body:
                 found.append(f"{rel}:{text[:accepts.start()].count(chr(10)) + 1 if accepts else 1}: {GUARD_FIX}")
-    return found
-
-
-def _per_tick_width_work(text: str) -> list[str]:
-    found = []
-    depth = 0
-    inside = False
-    for number, line in enumerate(text.splitlines(), 1):
-        if not inside and GEOMETRY_HANDLER.match(line):
-            inside = True
-            depth = 0
-        if not inside:
-            continue
-        if PER_TICK_WIDTH_WORK.search(line) and OPT_OUT not in line:
-            found.append(f"{CONTROLLER}:{number}: {TICK_FIX}")
-        depth += line.count("{") - line.count("}")
-        if depth <= 0 and "}" in line:
-            inside = False
-    return found
-
-
-def _insets_around_target_layout(text: str) -> list[str]:
-    found = []
-    inside = False
-    for number, line in enumerate(text.splitlines(), 1):
-        stripped = line.strip()
-        if TARGET_LAYOUT in line:
-            inside = True
-            continue
-        if inside and not (stripped.startswith(".") or stripped.startswith("#")):
-            inside = False
-        if inside and TARGET_INSET.search(line) and OPT_OUT not in line:
-            found.append(f"{LIST_VIEW}:{number}: {INSET_FIX}")
     return found
 
 

@@ -3,11 +3,6 @@ import PalChat
 import PalDiagnostics
 
 extension ChatModel {
-    var snapshotFromEarlierRun: Bool {
-        get { openStats.snapshotFromEarlierRun }
-        set { openStats.snapshotFromEarlierRun = newValue }
-    }
-
     func acceptsSnapshot(_ next: TimelineSnapshot) -> Bool {
         if next.rows.isEmpty, !rows.isEmpty, !next.provesEmptyConversation { return false }
         guard let snapshot, !snapshotFromEarlierRun else { return true }
@@ -27,7 +22,6 @@ extension ChatModel {
     private func resetForReopen() {
         opening.reset()
         openStats = ChatOpenStats()
-        openStats.heights = links.heights.remembered(for: openedBot.name)
         snapshotFromEarlierRun = snapshot != nil
         isOpening = rows.isEmpty
         hasBeenLive = false
@@ -42,16 +36,11 @@ extension ChatModel {
         localImages = [:]
     }
 
-    var persistedHeights: ChatRowHeightFile? { openStats.heights }
-
     func restoreSession(_ session: ChatSession) async {
-        async let heights = links.heights.load(for: openedBot.name)
         await session.restore()
-        openStats.heights = await heights
     }
 
     func seedFromMemory() {
-        openStats.heights = links.heights.remembered(for: openedBot.name)
         guard let remembered = links.snapshots.snapshot(for: openedBot.name) else { return }
         apply(remembered)
         snapshotFromEarlierRun = true
@@ -122,17 +111,15 @@ extension ChatModel {
     }
 
     func traceOpen(_ stage: String) {
-        if !rows.isEmpty, windowRange.isEmpty { traceStalled("rows exist but none are rendered") }
         guard ChatOpenTrace.isOn else { return }
         ChatOpenTrace.mark(
             openedBot.name, stage, rows: rows.count,
-            detail: "rendered=\(windowRange.count) window=\(windowRange.lowerBound)..<\(windowRange.upperBound) "
-                + "opening=\(isOpening) session=\(snapshot?.sessionID != nil) snapshotRows=\(snapshot?.rows.count ?? -1)"
+            detail: "opening=\(isOpening) session=\(snapshot?.sessionID != nil) snapshotRows=\(snapshot?.rows.count ?? -1)"
         )
     }
 
     private func traceStalled(_ reason: String) {
-        let detail = "rows=\(rows.count) rendered=\(windowRange.count) opening=\(isOpening) session=\(snapshot?.sessionID != nil)"
+        let detail = "rows=\(rows.count) opening=\(isOpening) session=\(snapshot?.sessionID != nil)"
         ChatOpenTrace.mark(openedBot.name, "open.stalled", rows: rows.count, detail: reason)
         LaunchClock.mark("chat \(openedBot.name) open stalled: \(reason) (\(detail))", on: .osLog())
     }

@@ -30,7 +30,6 @@ final class BotLinks {
     private let timelineStore: @MainActor (String) -> any TimelineStore
     private let connector: any ChatConnector
     private let outboxRoot: URL
-    private(set) lazy var heights = ChatRowHeightStore(cache: connection.cache) { [unowned connection] in connection.accountKey }
 
     init(
         connection: ConnectionModel,
@@ -69,12 +68,10 @@ final class BotLinks {
     func preload(_ bots: [String]) async {
         for name in bots where snapshots.snapshot(for: name) == nil {
             guard let link = try? link(for: name) else { continue }
-            async let heights = self.heights.load(for: name)
             let session = await link.sessions.acquire()
             await session.restore()
             snapshots.remember(await session.timelineSnapshot, for: name)
             await link.sessions.release(session)
-            _ = await heights
         }
     }
 

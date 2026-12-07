@@ -53,13 +53,13 @@ private final class SwitchSampler {
 
     init(bot: String) { open = SwitchOpen(bot: bot) }
 
-    func note(_ geometry: ChatScrollGeometry) {
-        contentHeight = geometry.contentHeight
-        guard geometry.contentHeight > SwitchStage.blankContent else {
+    func note(_ metrics: MacChatScrollMetrics) {
+        contentHeight = metrics.content
+        guard metrics.content > SwitchStage.blankContent else {
             previousDistance = 0
             return
         }
-        let distance = geometry.distanceFromBottom - geometry.insetBottom
+        let distance = metrics.distance
         open.maxDistanceFromNewest = max(open.maxDistanceFromNewest, min(distance, previousDistance))
         previousDistance = distance
     }
@@ -113,7 +113,7 @@ private final class SwitchStage {
         MacChatBenchFixture.world(streamingTail: false, messageCount: bot == Self.chief ? 200 : 20, images: bot == Self.chief)
     }
 
-    private func mount(_ model: ChatModel, scroll: ChatScrollController) {
+    private func mount(_ model: ChatModel, scroll: ChatListControl) {
         let environment = MacChatBenchEnvironment(model: model)
         let root = environment.surface(draft: MacChatBenchDraft(), scroll: scroll).id(UUID())
         if let host { host.view.rootView = AnyView(root) } else {
@@ -123,10 +123,8 @@ private final class SwitchStage {
 
     func firstVisit(_ bot: String) async throws {
         let model = cache.model(for: Self.row(bot), links: links, roster: roster)
-        let scroll = ChatScrollController(layout: model.layout)
         let sampler = SwitchSampler(bot: bot)
-        scroll.sampleSink = { sampler.note($0.geometry) }
-        mount(model, scroll: scroll)
+        mount(model, scroll: ChatListControl())
         current?.stop()
         current = model
         model.start()
@@ -138,6 +136,7 @@ private final class SwitchStage {
         let deadline = ContinuousClock.now + .seconds(20)
         while steady < Self.steadyFrames, ContinuousClock.now < deadline {
             try await Task.sleep(for: .seconds(MacChatBench.framePeriod))
+            if let metrics = host?.scrollMetrics { sampler.note(metrics) }
             steady = abs(sampler.contentHeight - previous) < 0.5 ? steady + 1 : 0
             previous = sampler.contentHeight
         }
@@ -145,10 +144,8 @@ private final class SwitchStage {
 
     func switchTo(_ bot: String, dwell: Duration) async throws -> SwitchOpen {
         let model = cache.model(for: Self.row(bot), links: links, roster: roster)
-        let scroll = ChatScrollController(layout: model.layout)
         let sampler = SwitchSampler(bot: bot)
-        scroll.sampleSink = { sampler.note($0.geometry) }
-        mount(model, scroll: scroll)
+        mount(model, scroll: ChatListControl())
         current?.stop()
         current = model
         model.start()
@@ -156,6 +153,7 @@ private final class SwitchStage {
         let end = clock.now + dwell
         while clock.now < end {
             try await Task.sleep(for: .seconds(MacChatBench.framePeriod))
+            if let metrics = host?.scrollMetrics { sampler.note(metrics) }
             sampler.frame(model: model)
         }
         return sampler.open

@@ -45,30 +45,3 @@ struct StreamCommitGateTests {
         #expect(gate.offer(at: start, final: false) == .commitNow)
     }
 }
-
-@Suite("Streaming height reserve")
-struct StreamingHeightReserveTests {
-    private let line = 22.0
-
-    @Test func growthIsReservedInWholeLines() {
-        #expect(StreamingHeightReserve.reserved(measured: 22, current: 0, line: line) == 22)
-        #expect(StreamingHeightReserve.reserved(measured: 30, current: 22, line: line) == 44)
-        #expect(StreamingHeightReserve.reserved(measured: 44.4, current: 22, line: line) == 44)
-    }
-
-    @Test func aReservedHeightIsAFixedPointSoLayoutRoundingCannotRunAway() {
-        for lines in 1...40 {
-            let height = Double(lines) * line
-            let once = StreamingHeightReserve.reserved(measured: height, current: 0, line: line)
-            #expect(once == height)
-            #expect(StreamingHeightReserve.reserved(measured: once + 0.25, current: once, line: line) == once)
-            #expect(StreamingHeightReserve.reserved(measured: once - 0.25, current: once, line: line) == once)
-        }
-    }
-
-    @Test func theReservationNeverShrinksWhileStreaming() {
-        #expect(StreamingHeightReserve.reserved(measured: 20, current: 66, line: line) == 66)
-        #expect(StreamingHeightReserve.reserved(measured: 0, current: 66, line: line) == 66)
-        #expect(StreamingHeightReserve.reserved(measured: 50, current: 0, line: 0) == 0)
-    }
-}

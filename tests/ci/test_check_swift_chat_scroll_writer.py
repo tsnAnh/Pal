@@ -1,4 +1,4 @@
-"""scripts/ci/check_swift_chat_scroll_writer.py: ChatScrollController.perform is the only chat scroll writer."""
+"""scripts/ci/check_swift_chat_scroll_writer.py: ChatListScrollView.apply is the only chat scroll writer."""
 
 from __future__ import annotations
 
@@ -15,62 +15,39 @@ sys.path.insert(0, str(SCRIPT.parent))
 import check_swift_chat_scroll_writer as writer
 
 LIST = "App/Chat/ChatTranscriptList.swift"
-CONTROLLER = "App/Chat/ChatScrollController.swift"
+SURFACE = "App/Chat/ChatListSurface.swift"
+COORDINATOR = "App/Chat/ChatListCoordinator.swift"
 PLATFORM = "App/Platform/ChatPlatform.swift"
-HEIGHT_FIX = "give the row its height through ChatScrollController and ChatRowHeights (measured, minHeight(for:)) and ChatRowHeightFloor only"
-FIX = "route it through ChatScrollMachine: emit a command and let ChatScrollController.perform apply it"
+FIX = writer.FIX
 
 COMPLIANT_LIST = (
     "struct ChatTranscriptList: View {\n"
     "    var body: some View {\n"
-    "        ScrollView { rows }\n"
-    "            .scrollPosition($scroll.position)\n"
-    "            .defaultScrollAnchor(.bottom)\n"
+    "        ChatListView(control: scroll, source: source)\n"
     "    }\n"
     "}\n"
 )
-COMPLIANT_CONTROLLER = (
-    "final class ChatScrollController {\n"
-    "    private(set) var machine = ChatScrollMachine()\n"
-    "    private var edgeIsArmed = true\n"
-    "    func observe(_ geometry: ScrollGeometry) {\n"
-    "        let y = geometry.contentOffset.y\n"
-    "        performNextTurn(machine.handle(.geometry(y)))\n"
+COMPLIANT_SURFACE = (
+    "final class ChatListScrollView: NSScrollView {\n"
+    "    var presentedOffset: Double { Double(contentOffset.y) }\n"
+    "    override func scroll(_ clipView: NSClipView, to point: NSPoint) {\n"
+    "        super.scroll(clipView, to: point)\n"
     "    }\n"
-    "    func perform(_ command: ChatScrollMachine.Command) {\n"
-    "        switch command {\n"
-    "        case .scrollToBottom: position.scrollTo(edge: .bottom)\n"
-    "        case let .scrollToRow(id): withAnimation { position.scrollTo(id: id, anchor: Self.revealAnchor) }\n"
-    "        default: break\n"
-    "        }\n"
+    "    func apply(documentHeight: Double, insets: ChatListInsets, offset: Double?) {\n"
+    "        contentOffset = CGPoint(x: 0, y: offset)\n"
+    "        contentView.scroll(to: CGPoint(x: 0, y: offset))\n"
+    "        reflectScrolledClipView(contentView)\n"
+    "    }\n"
+    "}\n"
+)
+COMPLIANT_COORDINATOR = (
+    "final class ChatListCoordinator {\n"
+    "    func layoutPass() {\n"
+    "        surface.apply(documentHeight: layout.documentHeight, insets: insets, offset: layout.offset)\n"
     "    }\n"
     "}\n"
 )
 COMPLIANT_PLATFORM = "extension View {\n    func chatRow() -> some View { self }\n}\n"
-
-FLIPPED_PLATFORM = (
-    "extension View {\n"
-    "    func chatList() -> some View {\n"
-    "        scaleEffect(x: 1, y: -1, anchor: .center)\n"
-    "    }\n"
-    "}\n"
-)
-INSET_LIST = (
-    "struct ChatTranscriptList: View {\n"
-    "    var body: some View {\n"
-    "        ScrollView { rows }\n"
-    "            .scrollPosition($scroll.position)\n"
-    "            .contentMargins(.top, 8, for: .automatic)\n"
-    "    }\n"
-    "}\n"
-)
-UNROUTED_CONTROLLER = (
-    "final class ChatScrollController {\n"
-    "    func jump(_ target: ScrollPosition) {\n"
-    "        target.scrollTo(edge: .top)\n"
-    "    }\n"
-    "}\n"
-)
 
 
 def _write(root: Path, files: dict[str, str]) -> Path:
@@ -82,7 +59,7 @@ def _write(root: Path, files: dict[str, str]) -> Path:
 
 
 def _tree(tmp_path: Path, **overrides: str) -> Path:
-    files = {LIST: COMPLIANT_LIST, CONTROLLER: COMPLIANT_CONTROLLER, PLATFORM: COMPLIANT_PLATFORM}
+    files = {LIST: COMPLIANT_LIST, SURFACE: COMPLIANT_SURFACE, COORDINATOR: COMPLIANT_COORDINATOR, PLATFORM: COMPLIANT_PLATFORM}
     files.update({name.replace("__", "/").replace("_swift", ".swift"): body for name, body in overrides.items()})
     return _write(tmp_path, files)
 
@@ -97,48 +74,13 @@ def test_a_compliant_tree_passes(tmp_path):
     assert _scan(_tree(tmp_path)) == []
 
 
-def test_mains_flipped_list_fails_on_each_old_writer(tmp_path):
-    root = _write(tmp_path, {LIST: INSET_LIST, CONTROLLER: UNROUTED_CONTROLLER, PLATFORM: FLIPPED_PLATFORM})
-    found = _scan(root)
-    text = "\n".join(found)
+def test_the_old_flipped_list_fails_on_each_old_writer(tmp_path):
+    flipped = "extension View {\n    func chatList() -> some View {\n        scaleEffect(x: 1, y: -1, anchor: .center)\n    }\n}\n"
+    inset = COMPLIANT_LIST.replace("ChatListView(control: scroll, source: source)", "ScrollView { rows }.contentMargins(.top, 8, for: .automatic)")
+    root = _tree(tmp_path, App__Platform__ChatPlatform_swift=flipped, App__Chat__ChatTranscriptList_swift=inset)
+    text = "\n".join(_scan(root))
     assert f"{PLATFORM}:" in text and "flipped list" in text
     assert f"{LIST}:" in text and ".contentMargins" in text
-    assert f"{CONTROLLER}:" in text and "programmatic scroll" in text
-    assert "does not reference ChatScrollMachine" in text
-    assert all(entry.endswith(FIX) for entry in found)
-
-
-def test_scroll_to_outside_perform_fails_and_inside_passes(tmp_path):
-    outside = COMPLIANT_CONTROLLER.replace(
-        "        performNextTurn(machine.handle(.geometry(y)))\n", "        position.scrollTo(y: y)\n"
-    )
-    found = _scan(_tree(tmp_path, App__Chat__ChatScrollController_swift=outside))
-    assert len(found) == 1 and found[0].startswith(f"{CONTROLLER}:6:") and found[0].endswith(FIX)
-
-
-def test_a_scroll_write_inside_the_layout_commit_fails(tmp_path):
-    inside = COMPLIANT_CONTROLLER.replace("performNextTurn(machine", "perform(machine")
-    found = _scan(_tree(tmp_path, App__Chat__ChatScrollController_swift=inside))
-    assert len(found) == 1 and found[0].startswith(f"{CONTROLLER}:6:") and "layout commit" in found[0] and found[0].endswith(FIX)
-
-
-def test_a_direct_perform_outside_the_layout_callbacks_passes(tmp_path):
-    outside = COMPLIANT_CONTROLLER.replace("    func perform(", "    func jump() { perform(.none) }\n    func perform(")
-    assert _scan(_tree(tmp_path, App__Chat__ChatScrollController_swift=outside)) == []
-
-
-def test_the_transcript_loop_over_the_whole_model_fails(tmp_path):
-    whole = COMPLIANT_LIST.replace("ScrollView { rows }", "ScrollView { ForEach(model.rows) { Text($0.id) } }")
-    found = _scan(_tree(tmp_path / "a", App__Chat__ChatTranscriptList_swift=whole))
-    assert len(found) == 1 and "model.windowRows" in found[0] and found[0].endswith(FIX)
-    windowed = whole.replace("ForEach(model.rows)", "ForEach(model.windowRows[plan.start...])")
-    assert _scan(_tree(tmp_path / "b", App__Chat__ChatTranscriptList_swift=windowed)) == []
-
-
-def test_perform_ends_at_its_closing_brace(tmp_path):
-    after = COMPLIANT_CONTROLLER.removesuffix("}\n") + "    func later() { position.scrollTo(y: 0) }\n}\n"
-    found = _scan(_tree(tmp_path, App__Chat__ChatScrollController_swift=after))
-    assert len(found) == 1 and "programmatic scroll" in found[0]
 
 
 @pytest.mark.parametrize(
@@ -150,14 +92,20 @@ def test_perform_ends_at_its_closing_brace(tmp_path):
         "view.setContentOffset(.zero, animated: false)",
         "scrollView.contentOffset = .zero",
         "view.scroll(to: .zero)",
+        "clip.scroll(clip, to: .zero)",
         "view.scrollToVisible(rect)",
         "clip.reflectScrolledClipView(clip)",
     ],
 )
-def test_every_forbidden_writer_outside_perform_fails(tmp_path, call):
-    controller = COMPLIANT_CONTROLLER.replace("let y = geometry.contentOffset.y", call)
-    found = _scan(_tree(tmp_path, App__Chat__ChatScrollController_swift=controller))
-    assert len(found) == 1, call
+def test_every_forbidden_writer_outside_apply_fails(tmp_path, call):
+    surface = COMPLIANT_SURFACE.replace("Double(contentOffset.y)", "0") + f"extension ChatListScrollView {{\n    func later() {{ {call} }}\n}}\n"
+    found = _scan(_tree(tmp_path, App__Chat__ChatListSurface_swift=surface))
+    assert len(found) == 1 and found[0].endswith(FIX), call
+
+
+def test_apply_and_the_clip_view_gate_may_write(tmp_path):
+    assert "super.scroll(clipView, to: point)" in COMPLIANT_SURFACE
+    assert _scan(_tree(tmp_path)) == []
 
 
 def test_writers_in_other_chat_files_fail(tmp_path):
@@ -166,37 +114,52 @@ def test_writers_in_other_chat_files_fail(tmp_path):
     assert sorted(entry.split(":")[0] for entry in found) == ["App/Chat/ChatView.swift", "App/ChatView.swift"]
 
 
+def test_swiftui_scroll_state_fails_in_the_transcript_files(tmp_path):
+    for index, state in enumerate((".scrollPosition($p)", "ScrollPosition(edge: .bottom)", ".defaultScrollAnchor(.bottom)")):
+        listing = COMPLIANT_LIST.replace("ChatListView(control: scroll, source: source)", f"ChatListView(control: scroll, source: source){state}")
+        found = _scan(_tree(tmp_path / f"list-{index}", App__Chat__ChatTranscriptList_swift=listing))
+        assert len(found) == 1 and found[0].startswith(f"{LIST}:3:") and "second writer" in found[0], state
+        beside = _tree(tmp_path / f"control-{index}", App__Chat__ChatListControl_swift=f"let x = {state}\n")
+        assert any("ChatListControl.swift" in entry for entry in _scan(beside)), state
+
+
+def test_only_the_coordinator_reads_layout_offset_and_calls_apply(tmp_path):
+    reader = "final class ChatListControl {\n    var y: Double { coordinator.layout.offset }\n}\n"
+    found = _scan(_tree(tmp_path / "read", App__Chat__ChatListControl_swift=reader))
+    assert len(found) == 1 and "layout.offset outside ChatListCoordinator.swift" in found[0]
+    caller = "final class Rival {\n    func go() { surface.apply(documentHeight: 0, insets: .zero, offset: nil) }\n}\n"
+    found = _scan(_tree(tmp_path / "call", App__Chat__ChatRival_swift=caller))
+    assert len(found) == 1 and "apply(documentHeight:) outside ChatListCoordinator.swift" in found[0]
+
+
+def test_the_surface_must_keep_apply_and_the_coordinator_must_read_the_offset(tmp_path):
+    found = _scan(_tree(tmp_path / "a", App__Chat__ChatListSurface_swift="final class ChatListScrollView {}\n"))
+    assert len(found) == 1 and "no apply(documentHeight:insets:offset:)" in found[0]
+    found = _scan(_tree(tmp_path / "b", App__Chat__ChatListCoordinator_swift="final class ChatListCoordinator {}\n"))
+    assert len(found) == 1 and "no longer reads layout.offset" in found[0]
+
+
+def test_content_offset_reads_are_only_for_the_surface(tmp_path):
+    reader = "let y = geometry.contentOffset.y\n"
+    found = _scan(_tree(tmp_path, App__Chat__ChatRows_swift=reader))
+    assert len(found) == 1 and found[0].startswith("App/Chat/ChatRows.swift:1:") and "contentOffset" in found[0]
+
+
+def test_the_transcript_loop_over_the_whole_model_fails(tmp_path):
+    whole = COMPLIANT_LIST.replace("ChatListView(control: scroll, source: source)", "List { ForEach(model.rows) { Text($0.id) } }")
+    found = _scan(_tree(tmp_path, App__Chat__ChatTranscriptList_swift=whole))
+    assert len(found) == 1 and "model.rows" in found[0] and "ChatListView" in found[0]
+
+
 def test_the_flip_and_the_mirrored_inset_fail_everywhere(tmp_path):
     root = _tree(
         tmp_path,
-        App__Chat__ChatTranscriptList_swift=COMPLIANT_LIST.replace("rows }", "rows }.contentMargins(.top, 4, for: .automatic)"),
+        App__Chat__ChatRows_swift="view.contentMargins(.top, 4, for: .automatic)\n",
         App__Platform__ChatPlatform_swift="func flip() { scaleEffect(x: 1, y: -1, anchor: .center) }\n",
     )
     found = _scan(root)
     assert len(found) == 2
     assert any(".contentMargins" in entry for entry in found) and any("flipped list" in entry for entry in found)
-
-
-def test_scroll_position_is_allowed_once_and_only_in_the_transcript_list(tmp_path):
-    twice = COMPLIANT_LIST.replace("            .defaultScrollAnchor", "            .scrollPosition($other)\n            .defaultScrollAnchor")
-    found = _scan(_tree(tmp_path / "a", App__Chat__ChatTranscriptList_swift=twice))
-    assert len(found) == 1 and "second .scrollPosition" in found[0]
-    elsewhere = _tree(tmp_path / "b", App__Chat__ChatThing_swift="x.scrollPosition($p)\n")
-    found = _scan(elsewhere)
-    assert len(found) == 1 and ".scrollPosition outside ChatTranscriptList.swift" in found[0]
-
-
-def test_the_controller_must_reference_the_machine(tmp_path):
-    found = _scan(_tree(tmp_path, App__Chat__ChatScrollController_swift="final class ChatScrollController {}\n"))
-    assert len(found) == 1 and "ChatScrollMachine" in found[0]
-
-
-def test_content_offset_reads_are_only_for_the_controller_and_the_trace(tmp_path):
-    reader = "let y = geometry.contentOffset.y\n"
-    ok = _tree(tmp_path / "a", App__Chat__ChatScrollTrace_swift=reader)
-    assert _scan(ok) == []
-    found = _scan(_tree(tmp_path / "b", App__Chat__ChatRows_swift=reader))
-    assert len(found) == 1 and found[0].startswith("App/Chat/ChatRows.swift:1:") and "contentOffset" in found[0]
 
 
 def test_comments_and_strings_do_not_trip_the_rule(tmp_path):
@@ -247,80 +210,5 @@ def test_a_tree_without_the_chat_code_has_nothing_to_judge(tmp_path):
     assert writer.main(["check", str(tmp_path)]) == 0
 
 
-FLOOR_LIST = COMPLIANT_LIST + (
-    "struct ChatRowHeightFloor: ViewModifier {\n"
-    "    func body(content: Content) -> some View {\n"
-    "        content.frame(minHeight: floor, alignment: .top)\n"
-    "    }\n"
-    "}\n"
-)
-
-
-def test_a_row_height_frame_inside_the_height_floor_passes(tmp_path):
-    assert _scan(_tree(tmp_path, App__Chat__ChatTranscriptList_swift=FLOOR_LIST)) == []
-
-
-def test_a_row_height_frame_outside_the_height_floor_fails(tmp_path):
-    guessed = FLOOR_LIST.replace("ScrollView { rows }", "ScrollView { rows.frame(height: estimate) }")
-    found = _scan(_tree(tmp_path, App__Chat__ChatTranscriptList_swift=guessed))
-    assert len(found) == 1 and "outside ChatRowHeightFloor" in found[0] and found[0].endswith(HEIGHT_FIX)
-
-
-def test_a_second_height_cache_outside_the_controller_fails(tmp_path):
-    rival = "struct ChatRowMeasureLayer: View {\n    @State private var heights = ChatRowHeightCache()\n}\n"
-    found = _scan(_tree(tmp_path, App__Chat__ChatRowMeasureLayer_swift=rival))
-    assert len(found) == 1 and "second row height owner" in found[0] and found[0].endswith(HEIGHT_FIX)
-    controller = COMPLIANT_CONTROLLER.replace("    func perform(", "    private var heights = ChatRowHeightCache()\n    func perform(")
-    assert len(_scan(_tree(tmp_path / "ctl", App__Chat__ChatScrollController_swift=controller))) == 1
-    owner = "final class ChatRowHeights {\n    private var cache = ChatRowHeightCache()\n}\n"
-    assert _scan(_tree(tmp_path / "ok", App__Chat__ChatRowHeights_swift=owner)) == []
-
-
-TAIL_FIX = "iterate the planned tail (windowRows[plan.start...]) and give the rows before it to ChatHiddenRowsSpacer"
-SPACER_LIST = COMPLIANT_LIST + (
-    "struct ChatHiddenRowsSpacer: View {\n"
-    "    var body: some View {\n"
-    "        Color.clear.frame(height: height)\n"
-    "    }\n"
-    "}\n"
-)
-
-
-def test_the_hidden_rows_spacer_may_set_a_frame_height(tmp_path):
-    assert _scan(_tree(tmp_path, App__Chat__ChatTranscriptList_swift=SPACER_LIST)) == []
-
-
-def test_the_transcript_loop_over_the_whole_window_fails(tmp_path):
-    whole = COMPLIANT_LIST.replace("ScrollView { rows }", "ScrollView { ForEach(model.windowRows) { row in rowView(row) } }")
-    found = _scan(_tree(tmp_path, App__Chat__ChatTranscriptList_swift=whole))
-    assert len(found) == 1 and "the whole window" in found[0] and found[0].endswith(TAIL_FIX)
-
-
-def test_the_transcript_loop_over_the_planned_tail_passes(tmp_path):
-    tail = COMPLIANT_LIST.replace("ScrollView { rows }", "ScrollView { ForEach(windowRows[plan.start...]) { row in rowView(row) } }")
-    assert _scan(_tree(tmp_path, App__Chat__ChatTranscriptList_swift=tail)) == []
-
-
-def test_a_second_default_scroll_anchor_fails_and_the_listed_one_passes(tmp_path):
-    second = COMPLIANT_LIST.replace(
-        "            .defaultScrollAnchor(.bottom)\n",
-        "            .defaultScrollAnchor(.bottom)\n            .defaultScrollAnchor(.bottom, for: .sizeChanges)\n",
-    )
-    found = _scan(_tree(tmp_path, App__Chat__ChatTranscriptList_swift=second))
-    assert len(found) == 1 and f"{LIST}:6:" in found[0] and "defaultScrollAnchor" in found[0]
-    elsewhere = _tree(tmp_path / "b", App__Chat__ChatRow_swift="struct Row { var body: some View { Text(\"a\").defaultScrollAnchor(.top) } }\n")
-    assert any("defaultScrollAnchor" in entry for entry in _scan(elsewhere))
-
-
-def test_an_armed_edge_position_outside_the_controller_lines_fails(tmp_path):
-    armed = COMPLIANT_LIST.replace("ScrollView { rows }", "ScrollView { rows }.scrollPosition(.constant(ScrollPosition(idType: String.self, edge: .bottom)))")
-    found = _scan(_tree(tmp_path, App__Chat__ChatTranscriptList_swift=armed))
-    assert any("armed edge scroll position" in entry for entry in found)
-    other = _tree(tmp_path / "b", App__Chat__ChatView_swift="func jump() { position.scrollTo(edge: .bottom) }\n")
-    assert any("armed edge scroll position" in entry for entry in _scan(other))
-
-
-def test_the_controller_keeps_the_edge_release_while_it_arms_an_edge(tmp_path):
-    unreleased = COMPLIANT_CONTROLLER.replace("    private var edgeIsArmed = true\n", "")
-    found = _scan(_tree(tmp_path, App__Chat__ChatScrollController_swift=unreleased))
-    assert found == [f"{CONTROLLER}:1: {writer.RELEASE_FIX}"]
+def test_the_real_tree_is_clean():
+    assert writer.scan(REPO / "apps" / "ios") == []

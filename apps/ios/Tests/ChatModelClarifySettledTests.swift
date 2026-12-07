@@ -26,17 +26,14 @@ struct ChatModelClarifySettledTests {
         let world = openWorld()
         model.apply(world.snapshot(version: 1))
         #expect(model.rows.last?.kind == .clarify(prompt))
-        #expect(model.windowRows.last?.kind == .clarify(prompt))
         let rowsBefore = model.rows.map(\.id)
 
         model.markSettled(prompt, ClarifySettled(question: "Mac or iPhone?", answer: "Mac"), since: .now)
 
         let settled = ChatRow.Kind.clarifyAnswered([ClarifyRecord(question: "Mac or iPhone?", answer: .answered(["Mac"]))])
         #expect(model.rows.last?.kind == settled)
-        #expect(model.windowRows.last?.kind == settled)
         let rowsAfter = model.rows.map { $0.id }
         #expect(rowsAfter == rowsBefore)
-        #expect(model.windowRowIDs == model.rowIDs)
     }
 
     @Test("a multi-question form settles to one row holding every question")
@@ -52,7 +49,7 @@ struct ChatModelClarifySettledTests {
 
         model.markSettled(form, ClarifySettled(entries: [.init(question: "A?", chosen: ["x"]), .init(question: "B?", chosen: [])]), since: .now)
 
-        guard case .clarifyAnswered(let records)? = model.windowRows.last?.kind else {
+        guard case .clarifyAnswered(let records)? = model.rows.last?.kind else {
             Issue.record("the form row did not settle")
             return
         }
@@ -73,7 +70,7 @@ struct ChatModelClarifySettledTests {
 
         model.markSettled(draft, ClarifySettled(question: "Send this message?", option: .send), since: .now)
 
-        #expect(model.windowRows.last?.kind == .clarifyAnswered([ClarifyRecord(question: "Send this message?", answer: .answered([OwnerOption.send.label]))]))
+        #expect(model.rows.last?.kind == .clarifyAnswered([ClarifyRecord(question: "Send this message?", answer: .answered([OwnerOption.send.label]))]))
     }
 
     @Test("the settled row keeps every option so the answered form can render them locked")
@@ -84,7 +81,7 @@ struct ChatModelClarifySettledTests {
         model.markSettled(prompt, ClarifySettled(question: "Mac or iPhone?", answer: "Mac", choices: ["Mac", "iPhone"]), since: .now)
 
         let expected = ClarifyRecord(question: "Mac or iPhone?", answer: .answered(["Mac"]), choices: ["Mac", "iPhone"])
-        #expect(model.windowRows.last?.kind == .clarifyAnswered([expected]))
+        #expect(model.rows.last?.kind == .clarifyAnswered([expected]))
     }
 
     @Test("the follow-up bot rows and a later snapshot keep the settled card")
@@ -97,10 +94,8 @@ struct ChatModelClarifySettledTests {
         world.append(rebuildAssistant("a1", "Mac it is.", at: rebuildAt(10)))
         model.apply(world.snapshot(version: 2))
 
-        let shownIDs = model.windowRows.map { $0.id }
-        #expect(shownIDs == model.rowIDs)
         #expect(model.rows.count == 3)
-        let kinds = model.windowRows.map(\.kind)
+        let kinds = model.rows.map(\.kind)
         let hasSettled = kinds.contains { if case .clarifyAnswered = $0 { true } else { false } }
         let hasReply = kinds.contains { if case .assistant = $0 { true } else { false } }
         #expect(hasSettled)

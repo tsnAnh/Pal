@@ -59,7 +59,6 @@ struct ChatModelSwitchTests {
         world.visited("mobile", rows: 12)
         let reopened = world.model("chief")
         #expect(reopened.rows.count == count)
-        #expect(!reopened.windowRows.isEmpty)
         #expect(!reopened.isOpening)
         #expect(!reopened.openStats.clearedAfterData)
     }

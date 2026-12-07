@@ -7,7 +7,7 @@ import SwiftUI
 
 struct ChatTranscriptList: View {
     let model: ChatModel
-    let scroll: ChatScrollController
+    let scroll: ChatListControl
     let teach: TeachModel
     let router: AppRouter
 
@@ -15,7 +15,7 @@ struct ChatTranscriptList: View {
     @LazyState private var desk: ChatDeskFeed
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
-    init(model: ChatModel, scroll: ChatScrollController, teach: TeachModel, router: AppRouter) {
+    init(model: ChatModel, scroll: ChatListControl, teach: TeachModel, router: AppRouter) {
         self.model = model
         self.scroll = scroll
         self.teach = teach
@@ -26,43 +26,30 @@ struct ChatTranscriptList: View {
     var body: some View {
         let _ = PalPerf.event("chat.scroll.body") // swiftlint:disable:this redundant_discardable_let
         let _ = ChatOpenMetrics.listBody() // swiftlint:disable:this redundant_discardable_let
-        ScrollView {
-            ChatTranscriptRows(model: model, scroll: scroll, router: router, desk: desk.desk, connectionIsSlow: connectionIsSlow)
-        }
-        .scrollPosition(scroll.slot.binding)
-        .modifier(ChatSystemAnchors(scroll: scroll))
-        .safeAreaPadding(.bottom, ChatMetrics.composerClearance)
-        .task(id: model.bot.name) { await desk.run() }
-        .overlay { ChatOpeningOverlay(model: model, hidesIntro: !desk.desk.cards.isEmpty) }
-        .scrollDismissesKeyboard(.interactively)
-        .palSoftScrollEdge(for: .vertical)
-        .safeAreaInset(edge: .top, spacing: 0) { TeachBanner(model: teach, surface: .chat) }
-        .safeAreaInset(edge: .top, spacing: 0) { ChatAutoApproveBanner(model: model) }
-        .teachPresentations(teach, surface: .chat)
-        .onAppear { scroll.heights = (model.links.heights, model.openedBot.name) }
-        .onDisappear { scroll.persistHeights() }
-        .onScrollGeometryChange(for: ScrollGeometry.self, of: { $0 }, action: { _, new in scroll.observe(new) })
-        .onScrollPhaseChange { _, phase in scroll.observe(phase) }
-        .onScrollTargetVisibilityChange(idType: String.self, threshold: 0.01) { scroll.visibleRowsChanged($0) }
-        .modifier(ChatRowsSync(model: model, scroll: scroll))
-        .modifier(ChatOlderPaging(model: model, scroll: scroll))
-        .modifier(ChatScreenAccessibility(model: model))
-        .paneOverflowProbe("chat.pane")
-        .overlay(alignment: .bottom) {
-            if showsJumpButton {
-                ChatJumpToNewest(scroll: scroll)
-                    .padding(.bottom, 4)
-                    .transition(pop.transition)
+        ChatTranscriptEntries(model: model, scroll: scroll, router: router, desk: desk.desk, connectionIsSlow: connectionIsSlow)
+            .task(id: model.bot.name) { await desk.run() }
+            .overlay { ChatOpeningOverlay(model: model, hidesIntro: !desk.desk.cards.isEmpty) }
+            .safeAreaInset(edge: .top, spacing: 0) { TeachBanner(model: teach, surface: .chat) }
+            .safeAreaInset(edge: .top, spacing: 0) { ChatAutoApproveBanner(model: model) }
+            .teachPresentations(teach, surface: .chat)
+            .modifier(ChatOlderPaging(model: model, scroll: scroll))
+            .modifier(ChatScreenAccessibility(model: model))
+            .paneOverflowProbe("chat.pane")
+            .overlay(alignment: .bottom) {
+                if showsJumpButton {
+                    ChatJumpToNewest(scroll: scroll)
+                        .padding(.bottom, 4)
+                        .transition(pop.transition)
+                }
             }
-        }
-        .animation(pop.animation, value: showsJumpButton)
-        .modifier(ChatFindReveal(model: model, scroll: scroll))
-        .task(id: model.connection) {
-            connectionIsSlow = false
-            guard model.connection != .live else { return }
-            guard await LoadingPolicy.waited(model.connection == .reconnecting ? Self.reconnectingNoticeDelay : Self.catchUpNoticeDelay) else { return }
-            connectionIsSlow = model.connection != .live
-        }
+            .animation(pop.animation, value: showsJumpButton)
+            .modifier(ChatFindReveal(model: model, scroll: scroll))
+            .task(id: model.connection) {
+                connectionIsSlow = false
+                guard model.connection != .live else { return }
+                guard await LoadingPolicy.waited(model.connection == .reconnecting ? Self.reconnectingNoticeDelay : Self.catchUpNoticeDelay) else { return }
+                connectionIsSlow = model.connection != .live
+            }
     }
 
     private static let reconnectingNoticeDelay = Duration.seconds(1)
@@ -75,33 +62,18 @@ struct ChatTranscriptList: View {
     }
 }
 
-private struct ChatSystemAnchors: ViewModifier {
-    let scroll: ChatScrollController
-
-    func body(content: Content) -> some View {
-        #if os(macOS)
-        content
-            .defaultScrollAnchor(.bottom, for: .alignment)
-            .defaultScrollAnchor(scroll.sizeAnchor, for: .sizeChanges)
-        #else
-        content.defaultScrollAnchor(.bottom)
-        #endif
-    }
-}
-
 enum ChatJumpButtonPolicy {
     static func shows(scrollWants: Bool, finding: Bool, newestIsQuestion: Bool) -> Bool {
         scrollWants && !finding && !newestIsQuestion
     }
 }
 
-private struct ChatTranscriptRows: View {
+private struct ChatTranscriptEntries: View {
     let model: ChatModel
-    let scroll: ChatScrollController
+    let scroll: ChatListControl
     let router: AppRouter
     let desk: ChatDeskModel
     let connectionIsSlow: Bool
-    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     #if os(macOS)
     @Environment(MacShell.self) private var shell
     #endif
@@ -119,44 +91,28 @@ private struct ChatTranscriptRows: View {
         let _ = PalPerf.event("chat.list.body") // swiftlint:disable:this redundant_discardable_let
         let source = model.rowContextSource
         let ink = BubblePalette.ink(accent: source.accent)
-        let windowRows = model.windowRows
-        let plan = scroll.renderPlan(of: windowRows, persisted: model.persistedHeights, textScale: "\(dynamicTypeSize)")
-        VStack(alignment: .leading, spacing: 0) {
-            if !windowRows.isEmpty {
-                OlderHistoryRow(state: model.olderHistoryShown, ink: ink) { model.wantOlder() }
-                    .chatListRow()
-                    .padding(.top, 8)
+        let rows = model.rows
+        let lead = rows.isEmpty ? 0 : 1
+        let cards = desk.cards
+        let footer = ChatListFooter(
+            connection: model.connection, isCatchingUp: model.isCatchingUp, connectionIsSlow: connectionIsSlow,
+            showsWorkingRow: model.isRunning && !model.hasPendingPrompt, workingStatus: model.workingStatus, ink: ink, avatar: model.bot.spec
+        )
+        let older = OlderHistoryCell(state: model.olderHistory, ink: ink) { model.wantOlder() }
+        let ids = (lead == 1 ? [OlderHistoryCell.id] : []) + model.rowIDs + [ChatListFooter.id] + cards.map { ChatDeskCell.id(for: $0) }
+        ChatListView(control: scroll, source: ChatListSource(ids: ids, unanchored: [OlderHistoryCell.id]) { index in
+            if index < lead { return ChatListEntry(id: OlderHistoryCell.id, older) }
+            let rowIndex = index - lead
+            if rowIndex < rows.count {
+                let row = rows[rowIndex]
+                return ChatListEntry(id: row.id, ChatRowCell(row: rowView(row, source: source)))
             }
-            ChatHiddenRowsSpacer(height: plan.hiddenHeight)
-            LazyVStack(alignment: .leading, spacing: 0) {
-                ForEach(windowRows[plan.start...]) { row in
-                    rowView(row, source: source)
-                        .equatable()
-                        .chatListRow()
-                        .modifier(ChatRowHeightFloor(floor: scroll.minHeight(for: row), streaming: row.isStreaming) { scroll.rowLaidOut(row.id, frame: $0) })
-                }
-                VStack(spacing: 0) { footer(ink: ink) }
-                    .chatListRow()
-                ForEach(desk.cards) { card in
-                    ChatDeskCardView(card: card, botName: model.bot.displayName) { choice in
-                        Task { await desk.decide(card.id, choice) }
-                    }
-                    .padding(.top, ChatMetrics.senderSwitchGap)
-                    .frame(maxWidth: ChatDeskCardView.maxWidth)
-                    .frame(maxWidth: .infinity)
-                    .chatListRow()
-                }
-            }
-            .scrollTargetLayout()
-        }
-        .coordinateSpace(.named(ChatScrollController.contentSpace))
-        .paneOverflowProbe("chat.list")
-        #if os(iOS)
-        .containerRelativeFrame(.horizontal)
-        #endif
-        .background(alignment: .topLeading) {
-            ChatRowMeasureLayer(model: model, scroll: scroll) { row, source in rowView(row, source: source) }
-        }
+            if rowIndex == rows.count { return ChatListEntry(id: ChatListFooter.id, footer) }
+            let card = cards[rowIndex - rows.count - 1]
+            return ChatListEntry(id: ChatDeskCell.id(for: card), ChatDeskCell(card: card, botName: model.bot.displayName) { choice in
+                Task { await desk.decide(card.id, choice) }
+            })
+        }, extraBottomInset: ChatMetrics.composerClearance)
     }
 
     private func rowView(_ row: ChatRow, source: ChatRowContextSource) -> ChatRowView {
@@ -168,90 +124,88 @@ private struct ChatTranscriptRows: View {
             )))
         }
     }
+}
 
-    @ViewBuilder
-    private func footer(ink: Color) -> some View {
-        if connectionIsSlow {
-            connectionStatus
-                .padding(.top, 12)
-        }
-        ChatWorkingSlot(isShown: showsWorkingRow) {
-            ChatWorkingRow(status: model.workingStatus, ink: ink, avatar: model.bot.spec)
-                .padding(.top, ChatMetrics.senderSwitchGap)
-        }
+private struct ChatRowCell: View, Equatable {
+    let row: ChatRowView
+
+    var body: some View {
+        let _ = ChatOpenMetrics.rowBody() // swiftlint:disable:this redundant_discardable_let
+        row.equatable().chatListRow()
+    }
+}
+
+private struct OlderHistoryCell: View, Equatable {
+    static let id = "chat.list.older"
+
+    let state: OlderHistory
+    let ink: Color
+    let retry: () -> Void
+
+    var body: some View {
+        OlderHistoryRow(state: state, ink: ink, retry: retry)
+            .chatListRow()
+            .padding(.top, 8)
     }
 
-    private var showsWorkingRow: Bool { model.isRunning && !model.hasPendingPrompt }
+    nonisolated static func == (lhs: Self, rhs: Self) -> Bool { lhs.state == rhs.state && lhs.ink == rhs.ink }
+}
+
+private struct ChatDeskCell: View, Equatable {
+    let card: ChatDeskCard
+    let botName: String
+    let decide: (ChatDeskChoice) -> Void
+
+    static func id(for card: ChatDeskCard) -> String { "chat.list.desk.\(card.id)" }
+
+    var body: some View {
+        ChatDeskCardView(card: card, botName: botName, decide: decide)
+            .padding(.top, ChatMetrics.senderSwitchGap)
+            .frame(maxWidth: ChatDeskCardView.maxWidth)
+            .frame(maxWidth: .infinity)
+            .chatListRow()
+    }
+
+    nonisolated static func == (lhs: Self, rhs: Self) -> Bool { lhs.card == rhs.card && lhs.botName == rhs.botName }
+}
+
+private struct ChatListFooter: View, Equatable {
+    static let id = "chat.list.footer"
+
+    let connection: ChatConnectionState
+    let isCatchingUp: Bool
+    let connectionIsSlow: Bool
+    let showsWorkingRow: Bool
+    let workingStatus: String?
+    let ink: Color
+    let avatar: BotAvatarSpec
+
+    var body: some View {
+        VStack(spacing: 0) {
+            if connectionIsSlow {
+                connectionStatus
+                    .padding(.top, 12)
+            }
+            ChatWorkingSlot(isShown: showsWorkingRow) {
+                ChatWorkingRow(status: workingStatus, ink: ink, avatar: avatar)
+                    .padding(.top, ChatMetrics.senderSwitchGap)
+            }
+        }
+        .chatListRow()
+    }
 
     @ViewBuilder
     private var connectionStatus: some View {
-        switch model.connection {
+        switch connection {
         case .reconnecting:
             ChatStatusLine(text: String(localized: "Reconnecting…"), symbol: "clock")
                 .accessibilityIdentifier("reconnectingIndicator")
         case .connecting, .live:
-            if model.isCatchingUp {
+            if isCatchingUp {
                 ChatStatusLine(text: String(localized: "Checking for new messages…"), symbol: "clock")
                     .accessibilityIdentifier("chatStatusLine")
             }
         }
-    }
-}
-
-private struct ChatHiddenRowsSpacer: View {
-    let height: Double
-
-    var body: some View {
-        if height > 0 {
-            Color.clear
-                .frame(height: height)
-                .accessibilityHidden(true)
-        }
-    }
-}
-
-private struct ChatRowHeightFloor: ViewModifier {
-    let floor: CGFloat?
-    let streaming: Bool
-    let laidOut: (CGRect) -> Void
-    @State private var settled = false
-    @State private var reserved: CGFloat = 0
-    @ScaledMetric(relativeTo: .body) private var bodySize = PalTextStyle.chatBody.size
-
-    private static let settleLimit = Duration.seconds(1)
-
-    private var minimum: CGFloat? {
-        if streaming { return reserved }
-        return settled ? nil : floor
-    }
-
-    func body(content: Content) -> some View {
-        let _ = ChatOpenMetrics.rowBody() // swiftlint:disable:this redundant_discardable_let
-        content
-            .onGeometryChange(for: CGRect.self) { // perf-lint: ok
-                $0.frame(in: .named(ChatScrollController.contentSpace))
-            } action: { frame in
-                laidOut(frame)
-                if let floor, !settled, frame.height >= floor - 0.5 { settled = true }
-                reserve(frame.height)
-            }
-            .frame(minHeight: minimum, alignment: .top)
-            .task {
-                guard floor != nil, !settled else { return }
-                try? await Task.sleep(for: Self.settleLimit)
-                settled = true
-            }
-    }
-
-    private func reserve(_ height: CGFloat) {
-        guard streaming else {
-            if reserved != 0 { reserved = 0 }
-            return
-        }
-        let next = CGFloat(StreamingHeightReserve.reserved(
-            measured: Double(height), current: Double(reserved), line: Double(ChatLineBox(fontSize: bodySize).height)
-        ))
-        if next != reserved { reserved = next }
     }
 }
 
@@ -279,7 +233,7 @@ private struct ChatOpeningOverlay: View {
 }
 
 private struct ChatJumpToNewest: View {
-    let scroll: ChatScrollController
+    let scroll: ChatListControl
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
