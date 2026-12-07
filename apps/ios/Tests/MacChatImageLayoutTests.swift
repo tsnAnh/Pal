@@ -16,8 +16,8 @@ struct ImageLayoutFrame {
     let contentHeight: Double
     let viewportHeight: Double
     let nativeDistance: Double
-    let machineDistance: Double
-    let state: String
+    let layoutDistance: Double
+    let following: Bool
     let button: Bool
     let lastRowBottom: Double?
     let composerTop: Double?
@@ -28,14 +28,14 @@ struct ImageLayoutFrame {
         return composerTop - lastRowBottom
     }
 
-    static let header = "frame,phase,offset_y,inset_bottom,content_h,viewport_h,native_distance,machine_distance,state,button,"
+    static let header = "frame,phase,offset_y,inset_bottom,content_h,viewport_h,native_distance,layout_distance,following,button,"
         + "last_row_bottom,composer_top,clearance,image_row_w,image_row_h"
 
     var csv: String {
         func number(_ value: Double?) -> String { value.map { String(format: "%.2f", $0) } ?? "" }
         let fields = [
             String(index), phase, number(offset), number(insetBottom), number(contentHeight), number(viewportHeight),
-            number(nativeDistance), number(machineDistance), state, button ? "1" : "0",
+            number(nativeDistance), number(layoutDistance), following ? "1" : "0", button ? "1" : "0",
             number(lastRowBottom), number(composerTop), number(clearance),
             number(imageRow.map { Double($0.width) }), number(imageRow.map { Double($0.height) }),
         ]
@@ -74,7 +74,7 @@ private final class ImageLayoutStage {
     let model: ChatModel
     let host: MacChatBenchHost
     let draft = MacChatBenchDraft()
-    let scroll = ChatScrollController()
+    let scroll = ChatListControl()
     var world: RebuildWorld = {
         var world = OpenJumpFixture.world(100..<160)
         world.nextKey = 3_000
@@ -84,14 +84,12 @@ private final class ImageLayoutStage {
     private(set) var frames: [ImageLayoutFrame] = []
     private var version: UInt64 = 10
     private var sent = 0
-    private var rowFrames: [String: CGRect] = [:]
     private var imageRowID: String?
 
     init() async throws {
         let environment = try MacChatBenchSession.environment()
         model = environment.model
         host = MacChatBenchHost(root: environment.surface(draft: draft, scroll: scroll), size: MacChatBench.pane)
-        scroll.rowSink = { [weak self] id, frame in self?.rowFrames[id] = frame }
         try await Task.sleep(for: .milliseconds(20))
         model.apply(world.snapshot(version: version))
         try await step(30)
@@ -122,20 +120,18 @@ private final class ImageLayoutStage {
     }
 
     func sample() -> ImageLayoutFrame? {
-        guard let scrollView = host.transcriptScrollView, let document = scrollView.documentView else { return nil }
-        let clip = scrollView.contentView
-        let offset = Double(clip.bounds.origin.y)
-        let newest = Double(document.frame.height - clip.bounds.height + scrollView.contentInsets.bottom)
+        guard let metrics = host.scrollMetrics else { return nil }
+        let layout = scroll.coordinator?.layout
         let tree = nodes()
         let rows = tree.filter { Self.rowIdentifiers.contains($0.identifier) }
         return ImageLayoutFrame(
-            index: frames.count, phase: phase, offset: offset, insetBottom: Double(scrollView.contentInsets.bottom),
-            contentHeight: Double(document.frame.height), viewportHeight: Double(clip.bounds.height),
-            nativeDistance: max(0, newest - offset), machineDistance: scroll.machine.distanceFromBottom ?? -1,
-            state: scroll.machine.state.name, button: scroll.showsJumpButton,
+            index: frames.count, phase: phase, offset: metrics.offset, insetBottom: metrics.insetBottom,
+            contentHeight: metrics.content, viewportHeight: metrics.viewport,
+            nativeDistance: metrics.distance, layoutDistance: layout?.distanceFromBottom ?? -1,
+            following: scroll.isFollowing, button: scroll.showsJumpButton,
             lastRowBottom: rows.map { Double($0.frame.maxY) }.max(),
             composerTop: tree.first { $0.identifier == "composerField" }.map { Double($0.frame.minY) },
-            imageRow: imageRowID.flatMap { rowFrames[$0]?.size }
+            imageRow: imageRowID.flatMap { id in layout?.index(of: id).map { CGSize(width: layout?.viewport.width ?? 0, height: layout?.height(of: $0) ?? 0) } }
         )
     }
 
@@ -242,11 +238,11 @@ struct MacChatImageLayoutTests {
                     problems.append("\(label): no image row")
                 }
             }
-            if abs(frame.machineDistance - frame.nativeDistance) > 1.5 {
-                problems.append("\(label): machine distance \(frame.machineDistance) native \(frame.nativeDistance)")
+            if abs(frame.layoutDistance - frame.nativeDistance) > 1.5 {
+                problems.append("\(label): layout distance \(frame.layoutDistance) native \(frame.nativeDistance)")
             }
             if let clearance = frame.clearance, clearance < -0.5 { problems.append("\(label): newest row \(-clearance) pt under the composer") }
-            if frame.nativeDistance <= ChatScrollMachine.hideDistance, frame.button { problems.append("\(label): jump button shown at the bottom") }
+            if frame.nativeDistance <= ChatListLayout.jumpButtonDistance, frame.button { problems.append("\(label): jump button shown at the bottom") }
         }
 
         for source in Self.sources {

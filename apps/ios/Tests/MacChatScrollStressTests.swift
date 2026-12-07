@@ -12,7 +12,7 @@ private final class ScrollStressStage {
     let host: MacChatBenchHost
     let probe: OpenJumpProbe
     let draft: MacChatBenchDraft
-    let scroll = ChatScrollController()
+    let scroll = ChatListControl()
     var world: RebuildWorld
     private var version: UInt64 = 10
     private var trail: [String] = []
@@ -41,9 +41,8 @@ private final class ScrollStressStage {
     func step(_ frames: Int = 1) async throws {
         for _ in 0..<frames {
             try await probe.step()
-            let distance = (scroll.machine.distanceFromBottom ?? -1) / 10
-            trail.append("\(probe.phase) \(scroll.machine.state.name) anchor=\(scroll.sizeAnchor == .top ? "top" : "bottom") "
-                + "user=\(scroll.machine.isUserScrolling) hold=\(scroll.aboveHold != nil) older=\(scroll.olderIsLoading) "
+            let distance = (scroll.coordinator?.layout.distanceFromBottom ?? -1) / 10
+            trail.append("\(probe.phase) following=\(scroll.isFollowing) wantsOlder=\(scroll.wantsOlder) "
                 + "distance~\(Int(distance.rounded()) * 10)")
         }
     }

@@ -19,7 +19,7 @@ private struct BottomBarHost: View {
         ChatBottomBar(
             model: environment.model,
             router: environment.router,
-            scroll: ChatScrollController(),
+            scroll: ChatListControl(),
             dictation: dictation,
             draft: .constant(""),
             focused: $composerFocused,

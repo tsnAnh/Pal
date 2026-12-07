@@ -28,12 +28,11 @@ struct MacChatResizeTests {
         defer { stage.host.close() }
         for step in Self.steps {
             try await resize(stage, to: step.size)
-            let geometry = try #require(stage.lastGeometry)
-            let line = "\(step.name): \(stage.summary), distance \(stage.distanceFromNewest) (list says \(geometry.distanceFromBottom))"
-            print("RESIZE \(line), content \(geometry.contentHeight)")
+            let line = "\(step.name): \(stage.summary), distance \(stage.distanceFromNewest) (list says \(stage.layoutDistance))"
+            print("RESIZE \(line), content \(stage.contentHeight)")
             let context = Comment(rawValue: line)
             #expect(stage.longestBlankStreak <= VisibleRowsStage.framesAllowed, context)
-            #expect(stage.distanceFromNewest <= ChatScrollMachine.atBottomTolerance, context)
+            #expect(stage.distanceFromNewest <= ChatListLayout.atBottomTolerance, context)
         }
     }
 }

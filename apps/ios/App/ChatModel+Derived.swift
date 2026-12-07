@@ -3,17 +3,12 @@ import PalDesign
 import PalRoster
 
 extension ChatModel {
-    var avatars: ParticipantAvatars { ParticipantAvatars(roster: roster) }
-    var activity: BotActivity { roster.activity(for: bot.name) }
-
     var isCatchingUp: Bool {
         switch connection {
         case .connecting: true
         case .reconnecting, .live: false
         }
     }
-
-    var timelineItems: [TranscriptItem] { snapshot?.rows.map(\.item) ?? [] }
 
     var voiceTurn: Int {
         timelineItems.count { item in

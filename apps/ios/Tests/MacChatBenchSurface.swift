@@ -19,7 +19,7 @@ struct MacChatBenchSurface: View {
     let draft: MacChatBenchDraft
     let teach: TeachModel
     let router: AppRouter
-    let scroll: ChatScrollController
+    let scroll: ChatListControl
 
     @State private var dictation = DictationController()
     @State private var isVoiceModePresented = false
@@ -69,7 +69,7 @@ struct MacChatBenchEnvironment {
         self.model = model
     }
 
-    func surface(draft: MacChatBenchDraft, scroll: ChatScrollController) -> some View {
+    func surface(draft: MacChatBenchDraft, scroll: ChatListControl) -> some View {
         MacChatBenchSurface(model: model, draft: draft, teach: teach, router: router, scroll: scroll)
             .environment(hub)
             .environment(shell)
@@ -84,6 +84,17 @@ final class MacChatBenchWindow: NSWindow {
     override var canBecomeKey: Bool { false }
     override var canBecomeMain: Bool { false }
     override func constrainFrameRect(_ frameRect: NSRect, to screen: NSScreen?) -> NSRect { frameRect }
+}
+
+struct MacChatScrollMetrics {
+    let offset: Double
+    let content: Double
+    let viewport: Double
+    let insetBottom: Double
+
+    var newest: Double { content - viewport + insetBottom }
+    var distance: Double { max(0, newest - offset) }
+    var pastTheEnd: Double { max(0, offset - newest) }
 }
 
 @MainActor
@@ -103,6 +114,15 @@ final class MacChatBenchHost {
         window.contentView = view
         window.setFrameOrigin(NSScreen.screens.first?.frame.origin ?? .zero)
         window.orderFrontRegardless()
+    }
+
+    var scrollMetrics: MacChatScrollMetrics? {
+        guard let scrollView = transcriptScrollView, let document = scrollView.documentView else { return nil }
+        let clip = scrollView.contentView
+        return MacChatScrollMetrics(
+            offset: Double(clip.bounds.origin.y), content: Double(document.frame.height),
+            viewport: Double(clip.bounds.height), insetBottom: Double(scrollView.contentInsets.bottom)
+        )
     }
 
     var isAtNewest: Bool {

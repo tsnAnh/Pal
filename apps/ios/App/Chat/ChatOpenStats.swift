@@ -8,5 +8,4 @@ struct ChatOpenStats {
     var hasShownRows = false
     var clearedAfterData = false
     var snapshotFromEarlierRun = false
-    var heights: ChatRowHeightFile?
 }

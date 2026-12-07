@@ -83,7 +83,7 @@ struct BotThreadView: View {
                 scrollToBottom()
             }
         }
-        .background(Color(theme.palette.canvas))
+        .palScreenBackground(Color(theme.palette.canvas))
         .palPrincipalToolbarItem { participantsCapsule }
         .toolbarTitleDisplayMode(.inline)
         .task { model.start() }

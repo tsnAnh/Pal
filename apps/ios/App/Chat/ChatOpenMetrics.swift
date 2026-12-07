@@ -6,7 +6,6 @@ enum ChatOpenMetrics {
         var rowsLaidOut = 0
         var rowBodies = 0
         var listBodies = 0
-        var geometryEvents = 0
         var positionWrites = 0
     }
 
@@ -15,7 +14,7 @@ enum ChatOpenMetrics {
         var laidOut: Set<String> = []
     }
 
-    nonisolated(unsafe) static var isOn = ProcessInfo.processInfo.environment[ChatScrollTrace.environmentKey] == "1"
+    nonisolated(unsafe) static var isOn = ProcessInfo.processInfo.environment["PAL_SCROLL_TRACE"] == "1"
 
     private static let state = Mutex(State())
 
@@ -38,11 +37,6 @@ enum ChatOpenMetrics {
     static func listBody() {
         guard isOn else { return }
         state.withLock { $0.snapshot.listBodies += 1 }
-    }
-
-    static func geometry() {
-        guard isOn else { return }
-        state.withLock { $0.snapshot.geometryEvents += 1 }
     }
 
     static func positionWrite() {

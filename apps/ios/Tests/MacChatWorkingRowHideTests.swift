@@ -21,7 +21,7 @@ struct MacChatWorkingRowHideTests {
     func rowCollapsesWithoutMovingTheNewestMessage() async throws {
         let environment = try MacChatBenchSession.environment()
         let host = MacChatBenchHost(
-            root: environment.surface(draft: MacChatBenchDraft(), scroll: ChatScrollController()), size: MacChatBench.pane
+            root: environment.surface(draft: MacChatBenchDraft(), scroll: ChatListControl()), size: MacChatBench.pane
         )
         defer { host.close() }
         try await Task.sleep(for: .milliseconds(20))

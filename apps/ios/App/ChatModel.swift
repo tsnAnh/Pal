@@ -12,8 +12,10 @@ final class ChatModel {
     private(set) var rows: [ChatRow] = []
     private(set) var rowsNewestFirst: [ChatRow] = []
     private(set) var rowIDs: [String] = []
-    private(set) var windowRange: Range<Int> = 0..<0
-    @ObservationIgnored var window = ChatRowWindow()
+    var avatars: ParticipantAvatars { ParticipantAvatars(roster: roster) }
+    var activity: BotActivity { roster.activity(for: bot.name) }
+    var timelineItems: [TranscriptItem] { snapshot?.rows.map(\.item) ?? [] }
+    var hasSession: Bool { snapshot?.sessionID != nil }
     @ObservationIgnored let diagnostics = Diagnostics.osLog()
     var connection: ChatConnectionState = .connecting
     private(set) var isRunning = false
@@ -83,7 +85,6 @@ final class ChatModel {
     private var absorbedEchoes = AbsorbedEchoLedger()
 
     let opening = ChatOpenCoordinator()
-    let layout = ChatLayoutMemory()
     var isActive = false
     var openCount = 0
     private var findSearch: Task<Void, Never>?
@@ -122,7 +123,6 @@ final class ChatModel {
     }
 
     func wantOlder() {
-        if hiddenOlder > 0 { return expandWindow() }
         guard let session, olderHistory.canLoad else { return }
         Task { await session.wantOlder() }
     }
@@ -738,7 +738,7 @@ final class ChatModel {
             assignIfChanged(\.rowIDs, next.map(\.id))
             assignIfChanged(\.newestRowIsQuestion, next.last?.kind.isQuestionCard ?? false)
         }
-        publishWindow()
+        traceOpen("window")
     }
 
     func show(_ patch: StreamingRowPatch) {
@@ -893,8 +893,8 @@ struct PreparedUpload: Sendable {
 }
 
 extension ChatModel {
-    func publishWindow() {
-        assignIfChanged(\.windowRange, window.resolve(rowIDs))
-        traceOpen("window")
+    var snapshotFromEarlierRun: Bool {
+        get { openStats.snapshotFromEarlierRun }
+        set { openStats.snapshotFromEarlierRun = newValue }
     }
 }

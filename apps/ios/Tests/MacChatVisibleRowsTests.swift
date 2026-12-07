@@ -14,9 +14,8 @@ final class VisibleRowsStage {
 
     let model: ChatModel
     let host: MacChatBenchHost
-    let scroll: ChatScrollController
+    let scroll: ChatListControl
     var world: RebuildWorld
-    private(set) var lastGeometry: ChatScrollGeometry?
     var exposesUserBubbles = false {
         didSet {
             NSApplication.shared.accessibilitySetValue(
@@ -66,10 +65,9 @@ final class VisibleRowsStage {
     init(opening: RebuildWorld? = nil) async throws {
         let environment = try MacChatBenchSession.environment()
         model = environment.model
-        scroll = ChatScrollController()
+        scroll = ChatListControl()
         host = MacChatBenchHost(root: environment.surface(draft: MacChatBenchDraft(), scroll: scroll), size: MacChatBench.pane)
         world = opening ?? Self.world()
-        scroll.sampleSink = { [unowned self] in lastGeometry = $0.geometry }
         try await Task.sleep(for: .milliseconds(20))
         push()
         try await settle()
@@ -128,11 +126,12 @@ final class VisibleRowsStage {
     }
 
     var distanceFromNewest: Double {
-        guard let scrollView = host.transcriptScrollView, let document = scrollView.documentView else { return .infinity }
-        let clip = scrollView.contentView
-        let newest = Double(document.frame.height - clip.bounds.height + scrollView.contentInsets.bottom)
-        return abs(newest - Double(clip.bounds.origin.y))
+        host.scrollMetrics.map { max($0.distance, $0.pastTheEnd) } ?? .infinity
     }
+
+    var contentHeight: Double { host.scrollMetrics?.content ?? 0 }
+
+    var layoutDistance: Double { scroll.coordinator?.layout.distanceFromBottom ?? -1 }
 
     func rowTops() -> [Int: Double] {
         var tops: [Int: Double] = [:]
