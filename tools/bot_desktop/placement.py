@@ -66,14 +66,18 @@ def _plugin_host_isolated() -> bool:
 def resolve() -> Placement:
     backend = _terminal_backend()
     if backend == "local":
-        from hermes_cli.config import load_config_readonly
+        from hermes_cli.config import get_config_path, load_config_readonly
+        from hermes_cli.config_backend import config_exists
         from tools.environments.sandbox_scope import hosted_scope
 
-        cfg = load_config_readonly().get("bot_desktop") or {}
-        image = str(cfg.get("docker_image") or "").strip()
-        setting = str(cfg.get("placement") or "auto").strip().lower()
-        if image and setting == "auto" and hosted_scope() is None:
-            return Placement(TERMINAL, "docker", standalone_image=image)
+        # The standalone computer is opt-in. Looking for it must not bootstrap
+        # a Hermes home just because a caller is using the local terminal.
+        if hosted_scope() is None and config_exists(get_config_path()):
+            cfg = load_config_readonly().get("bot_desktop") or {}
+            image = str(cfg.get("docker_image") or "").strip()
+            setting = str(cfg.get("placement") or "auto").strip().lower()
+            if image and setting == "auto":
+                return Placement(TERMINAL, "docker", standalone_image=image)
         return Placement(GATEWAY, backend, "terminal.backend is local, so the terminal IS the gateway host")
     setting = _setting()
     if setting == GATEWAY:

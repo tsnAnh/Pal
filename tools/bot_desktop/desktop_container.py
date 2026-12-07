@@ -1,11 +1,11 @@
 """An opt-in Docker computer for profiles that keep their terminal on the host."""
 from __future__ import annotations
 
-import subprocess
 from pathlib import Path
 
 from hermes_constants import get_hermes_home
 from tools.environments.docker import DockerEnvironment, docker_runtime_name, find_docker
+from tools.environments.remote_common import run_capture
 
 _environments: dict[Path, DockerEnvironment] = {}
 
@@ -13,8 +13,7 @@ _environments: dict[Path, DockerEnvironment] = {}
 def _user_namespace_args(executable: str) -> list[str]:
     if docker_runtime_name(executable) != "Podman":
         return []
-    probe = subprocess.run([executable, "info", "--format", "{{.Host.Security.Rootless}}"],
-                           capture_output=True, text=True, timeout=15, check=True)
+    probe = run_capture([executable, "info", "--format", "{{.Host.Security.Rootless}}"], timeout=15, check=True)
     if probe.stdout.strip() != "true":
         return []
     # Preserve ownership of the host browser profile without chowning it to a
