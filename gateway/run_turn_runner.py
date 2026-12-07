@@ -689,14 +689,14 @@ class TurnRunner(GatewayTurnProgressMixin, GatewaySessionAgentMixin):
                                        timeout_s=local_viewer_events.prompt_timeout_s(self, "clarify"))
         return result
 
-    def _queue_clarify(self, questions) -> dict | None:
+    def _queue_clarify(self, questions, details: str = "") -> dict | None:
         """Keep questions this turn could not ask for the owner. A finite viewer (`chat -q` / `-z`) is the
         owner's own headless run, and a forwarded peer has no prompt surface by policy: both stay unasked."""
         adapter, source = self._ctx._status_adapter, self._ctx.source
         forwarded = getattr(adapter, "forwards_peer", None)
         if _finite_viewer_turn() or (forwarded is not None and forwarded(self._ctx._status_chat_id)):
             return None
-        return clarify_queue.enqueue(get_hermes_home(), clarify_queue.turn_origin(source), questions)
+        return clarify_queue.enqueue(get_hermes_home(), clarify_queue.turn_origin(source), questions, details)
 
     def _clarify_callback_sync(self, questions) -> dict:
         """Answer the clarify tool's questions (clarify_tool's synchronous contract): one card per
