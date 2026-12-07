@@ -113,28 +113,41 @@ def active(env: Any) -> bool:
     return writable
 
 
-_PROBE = ('h=$(cat /proc/sys/kernel/hostname 2>/dev/null || hostname); [ "$h" = "$1" ] || exit 5; '
-          '[ -d /proc/"$2" ] || exit 1; '
-          'tr "\\0" "\\n" < /proc/"$2"/cmdline 2>/dev/null | grep -qx -- "--user-data-dir=$3" || exit 1; exit 0')
-
-
+# The hostname and PID come from Chromium's lock in this bot's mounted copy.
+# A live PID is not safe to clear: Chromium can rewrite /proc/cmdline, and a
+# reused PID is safer to leave alone than to mistake a live browser for stale.
+_PROBE = (
+    'h=$(cat /proc/sys/kernel/hostname) || exit 2; [ "$h" = "$1" ] || exit 5; '
+    's=$(cat /proc/"$2"/stat 2>/dev/null) || { [ ! -d /proc/"$2" ] && exit 1; exit 2; }; '
+    'set -- ${s##*")"}; [ "$1" = Z ] && exit 1; printf "%s\\n" "${20}"'
+)
 _PROBE_STATES = {0: _ALIVE, 1: _STALE, 5: _STALE}
+
+
+def _probe_argv(owner: tuple[str, int]) -> list[str]:
+    return ["bash", "-c", _PROBE, "hermes-chrome-probe", owner[0], str(owner[1])]
+
+
+def _probe_browser(env: Any, argv: list[str]) -> Optional[subprocess.CompletedProcess]:
+    from tools.environments import streams
+    try:
+        return streams.run_in(env, argv, timeout=8)
+    except (OSError, RuntimeError, subprocess.TimeoutExpired) as exc:
+        logger.debug("Bot Computer: Chrome lock probe failed: %s", exc)
+        return None
 
 
 def _lock_state(env: Any) -> str:
     """Whether the Chrome named by the copy's lock still runs: asked of ``env``'s container, then of every
     other running container mounting this copy (after a restart nothing is registered in this process)."""
     from tools.browser_launcher import singleton_owner
-    from tools.environments import streams
     owner = singleton_owner(str(chrome_profile.copy_dir()))
     if owner is None:
         return _STALE
-    probe = ["bash", "-c", _PROBE, "hermes-chrome-probe", owner[0], str(owner[1]), CONTAINER_PROFILE]
+    probe = _probe_argv(owner)
     if env is not None:
-        try:
-            proc = streams.run_in(env, probe, timeout=15)
-        except (OSError, RuntimeError, subprocess.TimeoutExpired) as exc:
-            logger.debug("Bot Computer: Chrome lock probe failed: %s", exc)
+        proc = _probe_browser(env, probe)
+        if proc is None:
             return _UNKNOWN
         if proc.returncode != 5:
             return _PROBE_STATES.get(proc.returncode, _UNKNOWN)
@@ -203,32 +216,49 @@ def write_back_after_exit(env: Any, *, wait: float = _CHROME_EXIT_GRACE_S) -> li
     return _sync_idle_copy(env, refresh=False)
 
 
-_STOP_CHROME = (
-    'pids=$(pgrep -f -- "--user-data-dir=$1" 2>/dev/null); [ -n "$pids" ] || exit 0; '
-    'kill -TERM $pids 2>/dev/null; for _ in $(seq 1 $2); do sleep 0.25; '
-    'pgrep -f -- "--user-data-dir=$1" >/dev/null 2>&1 || exit 0; done; '
-    'kill -KILL $(pgrep -f -- "--user-data-dir=$1") 2>/dev/null; exit 0'
-)
+def close_chrome(env: Any, *, expected: Optional[tuple[int, Optional[str]]] = None) -> bool:
+    """Close the browser gracefully, or leave the profile alone if exit cannot be confirmed."""
+    from agent.deadline import poll_until
+    from tools.browser_launcher import shared_profile_lock, singleton_owner
+    from tools.browser_session_sandbox import request_browser_close
+    copy = chrome_profile.copy_dir()
+    with shared_profile_lock(str(copy)):
+        owner = singleton_owner(str(copy))
+        if owner is None:
+            # An owned process can be between startup and creating its singleton.
+            return expected is None and not chrome_profile.chrome_running(copy)
+        probe = _probe_argv(owner)
+        before = _probe_browser(env, probe)
+        if before is None:
+            return False
+        if before.returncode in (1, 5):
+            return release_stale_lock(env)
+        start = before.stdout.decode().strip()
+        if before.returncode or not start.isdecimal() or (expected is not None and expected != (owner[1], start)):
+            return False
+        if not request_browser_close(env, CONTAINER_PROFILE):
+            return False
+
+        def gone() -> bool:
+            proc = _probe_browser(env, probe)
+            # Re-check the process itself. Chromium can drop its singleton before
+            # its final database writes have reached disk.
+            return proc is not None and (proc.returncode == 1 or
+                                         (proc.returncode == 0 and proc.stdout.decode().strip() != start))
+
+        return bool(poll_until(gone, _CHROME_EXIT_GRACE_S, 0.25))
 
 
-def stop_chrome(env: Any) -> None:
-    from tools.bot_desktop import sandbox_host
-    from tools.environments import streams
-    try:
-        streams.run_in(env, ["bash", "-c", _STOP_CHROME, "hermes-chrome-stop", CONTAINER_PROFILE,
-                             str(int(_CHROME_EXIT_GRACE_S / 0.25))], user=sandbox_host._user_for(env), timeout=30)
-    except (OSError, RuntimeError, subprocess.TimeoutExpired) as exc:
-        logger.warning("Bot Computer: could not stop the container's Chrome: %s", exc)
-
-
-def shutdown(env: Any, *, write: bool) -> None:
-    """Screen stop: close the container's Chrome on this bot's copy, then write the copy back."""
-    if env is not None and active(env):
-        stop_chrome(env)
+def shutdown(env: Any, *, write: bool) -> bool:
+    """Do not stop the screen under a browser whose profile is still in use."""
+    if env is not None and active(env) and not close_chrome(env):
+        logger.warning("Bot Computer: leaving the desktop running because Chromium did not close cleanly")
+        return False
     if write:
         write_back_after_exit(env, wait=0.0)
     else:
         release_stale_lock(env)
+    return True
 
 
 def reconcile(env: Any, *, screen_up: bool) -> None:
@@ -365,8 +395,6 @@ _NOTHING_TO_STOP_RC = 3
 _STOP_ORPHAN_SCREENS = (
     'found=; for f in "$1"/hermes-bot-desktop/*/launcher.pid; do [ -s "$f" ] || continue; p=$(cat "$f"); '
     '[ -n "$p" ] && kill -0 "$p" 2>/dev/null && { found=1; kill -TERM -- -"$p" 2>/dev/null; }; rm -f "$f"; done; '
-    'pids=$(pgrep -f -- "--user-data-dir=$2" 2>/dev/null); '
-    '[ -z "$pids" ] || { found=1; kill -TERM $pids 2>/dev/null; }; '
     f'[ -n "$found" ] || exit {_NOTHING_TO_STOP_RC}'
 )
 
@@ -374,9 +402,10 @@ _STOP_ORPHAN_SCREENS = (
 def reap_orphans() -> list[str]:
     """Restart reconcile across the machine's bot containers. A container whose bot is gone (profile deleted
     or tombstoned, its copy removed) is removed; a running container of a live bot that has no screen
-    recorded loses the screen processes and Chrome it still runs. Only containers carrying a bot copy of
+    recorded loses its screen processes only if its Chrome profile is idle. Only containers carrying a bot copy of
     THIS Hermes root are considered. Returns the ids acted on."""
     from tools.bot_desktop import runtime
+    from tools.browser_launcher import singleton_owner
     acted: list[str] = []
     for container in _mounted_containers() or []:
         home = _owning_home(container.copy_source)
@@ -396,8 +425,12 @@ def reap_orphans() -> list[str]:
         with runtime._flocked(home / "bot-desktop" / "start.lock"):
             if (home / "bot-desktop" / "sandbox.json").exists():
                 continue
+            if owner := singleton_owner(str(container.copy_source)):
+                state = _docker("exec", container.container_id, *_probe_argv(owner))
+                if state is None or _PROBE_STATES.get(state.returncode) != _STALE:
+                    continue
             stopped = _exec_as_desktop_user(container.container_id, _STOP_ORPHAN_SCREENS, "hermes-orphan-stop",
-                                            "/tmp", CONTAINER_PROFILE)  # no-tmp: ok — sandbox-side temp dir
+                                            "/tmp")  # no-tmp: ok — sandbox-side temp dir
         if stopped is not None and stopped.returncode == 0:
             logger.info("Bot Computer: stopped an unrecorded screen in container %s", container.container_id[:12])
             acted.append(container.container_id)
