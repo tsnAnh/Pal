@@ -1,0 +1,37 @@
+import Testing
+
+extension Tag {
+    @Tag static var chatListHarness: Self
+}
+
+@MainActor
+@Suite("ChatListHarnessTests", .tags(.chatListHarness), .serialized)
+struct ChatListHarnessTests {
+    private func expectPass(_ result: HarnessResultLine) {
+        #expect(result.pass, Comment(rawValue: "\(result.scenario): \(result.failures.joined(separator: "; "))"))
+    }
+
+    @Test func openLongChat() async throws { expectPass(try await HarnessScenarios.openLongChat()) }
+
+    @Test func streamFollowing() async throws { expectPass(try await HarnessScenarios.streamFollowing()) }
+
+    @Test func streamWhileReading() async throws { expectPass(try await HarnessScenarios.streamWhileReading()) }
+
+    @Test func receiveWhileReading() async throws { expectPass(try await HarnessScenarios.receiveWhileReading()) }
+
+    @Test func sendAtBottom() async throws { expectPass(try await HarnessScenarios.sendAtBottom()) }
+
+    @Test func keyboardAtBottom() async throws { expectPass(try await HarnessScenarios.keyboardAtBottom()) }
+
+    @Test func keyboardWhileReading() async throws { expectPass(try await HarnessScenarios.keyboardWhileReading()) }
+
+    @Test func pageOlder() async throws { expectPass(try await HarnessScenarios.pageOlder()) }
+
+    @Test func reconnectSnapshot() async throws { expectPass(try await HarnessScenarios.reconnectSnapshot()) }
+
+    @Test func queuedCardsOrder() throws { expectPass(try HarnessScenarios.queuedCardsOrder()) }
+
+    @Test func jumpToBottom() async throws { expectPass(try await HarnessScenarios.jumpToBottom()) }
+
+    @Test func openTallTail() async throws { expectPass(try await HarnessScenarios.openTallTail()) }
+}
