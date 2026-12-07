@@ -170,7 +170,7 @@ final class ChatPolishShotsE2ETests: E2ETestCase {
             shot(app, "clarify-card-\(mode.rawValue)")
             choice.tap()
             waitFor(bubbles(app, "assistantBubble", containing: "Got it, vanilla").firstMatch, timeout: 60, "turn completes after the pick")
-            waitFor(bubbles(app, "clarifyAnswered", containing: "vanilla").firstMatch, timeout: 10, "answered card")
+            waitFor(answered(app, containing: "vanilla").firstMatch, timeout: 10, "answered card")
             settle()
             shot(app, "clarify-answered-\(mode.rawValue)")
             app.terminate()

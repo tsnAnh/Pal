@@ -51,7 +51,7 @@ struct SecureFormRecordCard: View {
                 }
             }
         }
-        .clarifySurface(padding: ClarifySettledMetrics.surfacePadding)
+        .clarifySurface()
         .accessibilityElement(children: .combine)
         .accessibilityIdentifier("secureFormRecord")
     }

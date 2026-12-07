@@ -29,7 +29,10 @@ final class ClarifyOtherAnswerE2ETests: E2ETestCase {
         shot(app, "chat-clarify-other-field")
         app.typeText("mint\n")
         waitFor(bubbles(app, "assistantBubble", containing: "Got it, mint").firstMatch, timeout: 60, "typed answer completes the turn")
-        waitFor(bubbles(app, "clarifyAnswered", containing: "mint").firstMatch, timeout: 10, "typed answer shows on the answered card")
+        waitFor(app.descendants(matching: .any)["clarifyAnswered"], timeout: 10, "the answered card stays")
+        let answeredCards = app.descendants(matching: .any).matching(identifier: "clarifyAnswered")
+        let field = answeredCards.element(boundBy: answeredCards.count - 1).textFields["clarifyAnsweredOtherField"]
+        XCTAssertEqual(field.value as? String, "mint", "typed answer shows in the answered card's field")
         XCTAssertEqual(bubbles(app, "userBubble", containing: "mint").count, 0, "typed answer is not a new chat message")
     }
 

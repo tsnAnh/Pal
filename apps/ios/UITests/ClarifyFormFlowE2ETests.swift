@@ -36,7 +36,7 @@ final class ClarifyFormFlowE2ETests: E2ETestCase {
         field.hit()
         app.typeText("mint\n")
         waitFor(bubbles(app, "assistantBubble", containing: "Got it, vanilla").firstMatch, timeout: 60, "last answer submits the form")
-        XCTAssertEqual(bubbles(app, "clarifyAnswered", containing: "mint").count, 1, "the form was sent once")
+        XCTAssertEqual(answered(app, containing: "Anything else to add?").count, 1, "the form was sent once")
     }
 
     func test3BackAndDotsChangeAnEarlierAnswer() throws {

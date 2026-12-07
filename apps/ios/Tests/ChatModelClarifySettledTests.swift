@@ -76,6 +76,17 @@ struct ChatModelClarifySettledTests {
         #expect(model.windowRows.last?.kind == .clarifyAnswered([ClarifyRecord(question: "Send this message?", answer: .answered([OwnerOption.send.label]))]))
     }
 
+    @Test("the settled row keeps every option so the answered form can render them locked")
+    func settledRowKeepsTheOptions() throws {
+        let model = try rebuildChatModel()
+        model.apply(openWorld().snapshot(version: 1))
+
+        model.markSettled(prompt, ClarifySettled(question: "Mac or iPhone?", answer: "Mac", choices: ["Mac", "iPhone"]), since: .now)
+
+        let expected = ClarifyRecord(question: "Mac or iPhone?", answer: .answered(["Mac"]), choices: ["Mac", "iPhone"])
+        #expect(model.windowRows.last?.kind == .clarifyAnswered([expected]))
+    }
+
     @Test("the follow-up bot rows and a later snapshot keep the settled card")
     func followUpRowsKeepIt() throws {
         let model = try rebuildChatModel()

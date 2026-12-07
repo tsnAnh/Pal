@@ -34,7 +34,7 @@ final class BotOpeningE2ETests: E2ETestCase {
         shot(app, "bot-opening-card")
 
         app.buttons["clarifyChoice-0"].tap()
-        waitFor(bubbles(app, "clarifyAnswered", containing: Self.choices[0]).firstMatch, timeout: 30, "answer locks the card")
+        waitFor(answered(app, containing: Self.choices[0]).firstMatch, timeout: 30, "answer locks the card")
         shot(app, "bot-opening-answered")
 
         app.navigationBars.buttons.element(boundBy: 0).tap()

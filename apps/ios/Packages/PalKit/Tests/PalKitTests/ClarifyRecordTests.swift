@@ -40,7 +40,7 @@ struct ClarifyRecordTests {
         _ = transcript.apply(frame("clarify.request", ["kind": "clarify", "prompt_id": "p1", "execution_generation": 1, "question": "Which flavor?", "choices": ["vanilla", "chocolate"]], seq: 2))
         _ = transcript.apply(frame("clarify.settled", ["prompt_id": "p1"], seq: 3))
         _ = transcript.apply(frame("tool.complete", ["tool_id": "t1", "name": "clarify", "result": .string(Self.answered)], seq: 4))
-        #expect(records(transcript) == [ClarifyRecord(question: "Which flavor?", answer: .answered(["chocolate"]))])
+        #expect(records(transcript) == [ClarifyRecord(question: "Which flavor?", answer: .answered(["chocolate"]), choices: ["vanilla", "chocolate"])])
         #expect(transcript.items.map(\.id) == ["tool:t1#0"])
         #expect(transcript.pendingPrompts.isEmpty)
     }
@@ -61,7 +61,7 @@ struct ClarifyRecordTests {
         _ = transcript.apply(frame("tool.complete", ["tool_id": "t1", "name": "clarify", "result": .string(json)], seq: 1))
         #expect(records(transcript) == [
             ClarifyRecord(question: "A?", answer: .skipped),
-            ClarifyRecord(question: "B?", answer: .skipped),
+            ClarifyRecord(question: "B?", answer: .skipped, choices: ["x"]),
         ])
         #expect(transcript.items.map(\.id) == ["tool:t1#0", "tool:t1#1"])
     }
@@ -72,7 +72,7 @@ struct ClarifyRecordTests {
         """
         var transcript = try liveTranscript()
         _ = transcript.apply(frame("tool.complete", ["tool_id": "t1", "name": "clarify", "result": .string(json)], seq: 1))
-        #expect(records(transcript) == [ClarifyRecord(question: "Toppings?", answer: .answered(["a", "c"]))])
+        #expect(records(transcript) == [ClarifyRecord(question: "Toppings?", answer: .answered(["a", "c"]), choices: ["a", "b", "c"], multiSelect: true)])
     }
 
     @Test func unparseableResultFallsBackToAHiddenToolRow() throws {
@@ -94,7 +94,7 @@ struct ClarifyRecordTests {
             ["role": "tool", "name": "clarify", "tool_call_id": "t1", "text": .string(Self.answered), "row_id": 2],
             ["role": "assistant", "text": "Got it, chocolate.", "row_id": 3],
         ])
-        #expect(records(transcript) == [ClarifyRecord(question: "Which flavor?", answer: .answered(["chocolate"]))])
+        #expect(records(transcript) == [ClarifyRecord(question: "Which flavor?", answer: .answered(["chocolate"]), choices: ["vanilla", "chocolate"])])
         #expect(transcript.items.map(\.id) == ["row:1", "tool:t1#0", "row:3"])
     }
 

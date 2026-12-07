@@ -40,7 +40,7 @@ final class BotChatPresentationE2ETests: E2ETestCase {
 
         let answered = answeredCards(app, containing: "chocolate")
         waitFor(answered.firstMatch, timeout: 10, "answered card shows the question and the pick")
-        XCTAssertTrue(answered.firstMatch.label.contains("Which flavor do you want?"), answered.firstMatch.label)
+        XCTAssertTrue(answered.firstMatch.staticTexts["Which flavor do you want?"].exists, "the answered card keeps the question")
         XCTAssertFalse(card.exists, "interactive card is gone")
         XCTAssertTrue(bubbles(app, "assistantBubble", containing: "Got it, chocolate").firstMatch.exists, "reply is a plain sentence")
         XCTAssertEqual(rawJSONBubbles(app).count, 0, "no raw JSON in any bubble\n" + app.debugDescription)
@@ -90,7 +90,7 @@ final class BotChatPresentationE2ETests: E2ETestCase {
     }
 
     private func answeredCards(_ app: XCUIApplication, containing text: String) -> XCUIElementQuery {
-        bubbles(app, "clarifyAnswered", containing: text)
+        answered(app, containing: text)
     }
 
     private func rawJSONBubbles(_ app: XCUIApplication) -> XCUIElementQuery {

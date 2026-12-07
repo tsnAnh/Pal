@@ -8,10 +8,14 @@ public struct ClarifyRecord: Sendable, Hashable {
 
     public var question: String
     public var answer: Answer
+    public var choices: [String]
+    public var multiSelect: Bool
 
-    public init(question: String, answer: Answer) {
+    public init(question: String, answer: Answer, choices: [String] = [], multiSelect: Bool = false) {
         self.question = question
         self.answer = answer
+        self.choices = choices
+        self.multiSelect = multiSelect
     }
 
     public static func callID(ofItemID id: String) -> String? {
@@ -39,11 +43,14 @@ struct ClarifyResult: Decodable {
         let question: String
         let status: Status
         let userResponse: [String]?
+        let choices: [String]
+        let answeredAsList: Bool
 
         enum CodingKeys: String, CodingKey {
             case question
             case status
             case userResponse = "user_response"
+            case choices = "choices_offered"
         }
 
         init(from decoder: any Decoder) throws {
@@ -52,17 +59,23 @@ struct ClarifyResult: Decodable {
             status = try container.decode(Status.self, forKey: .status)
             if let many = try? container.decodeIfPresent([String].self, forKey: .userResponse) {
                 userResponse = many
+                answeredAsList = true
             } else if let one = try? container.decodeIfPresent(String.self, forKey: .userResponse) {
                 userResponse = [one]
+                answeredAsList = false
             } else {
                 userResponse = nil
+                answeredAsList = false
             }
+            choices = ((try? container.decodeIfPresent([String].self, forKey: .choices)) ?? nil) ?? []
         }
 
         var record: ClarifyRecord {
             let picks = (userResponse ?? []).filter { !$0.isEmpty }
-            guard status == .answered, !picks.isEmpty else { return ClarifyRecord(question: question, answer: .skipped) }
-            return ClarifyRecord(question: question, answer: .answered(picks))
+            guard status == .answered, !picks.isEmpty else {
+                return ClarifyRecord(question: question, answer: .skipped, choices: choices)
+            }
+            return ClarifyRecord(question: question, answer: .answered(picks), choices: choices, multiSelect: answeredAsList)
         }
     }
 

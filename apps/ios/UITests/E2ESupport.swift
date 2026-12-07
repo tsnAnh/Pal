@@ -169,6 +169,12 @@ class E2ETestCase: XCTestCase {
             .matching(NSPredicate(format: "label CONTAINS %@", text))
     }
 
+    func answered(_ app: XCUIApplication, containing text: String) -> XCUIElementQuery {
+        app.descendants(matching: .any)
+            .matching(NSPredicate(format: "identifier IN %@", ["clarifyAnswered", "clarifyAnsweredForm"]))
+            .containing(NSPredicate(format: "label CONTAINS %@", text))
+    }
+
     func waitFor(_ element: XCUIElement, timeout: TimeInterval = 30, _ message: String = "", file: StaticString = #filePath, line: UInt = #line) {
         XCTAssertTrue(element.waitForExistence(timeout: timeout), message + "\n" + XCUIApplication().debugDescription, file: file, line: line)
     }
