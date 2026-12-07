@@ -428,7 +428,9 @@ struct SystemShellTests {
     private func scratch() throws -> URL {
         let url = URL(fileURLWithPath: NSTemporaryDirectory()).appendingPathComponent("shell-\(UUID().uuidString)")
         try FileManager.default.createDirectory(at: url, withIntermediateDirectories: true)
-        return url.resolvingSymlinksInPath()
+        let real = try #require(realpath(url.path, nil))
+        defer { free(real) }
+        return URL(fileURLWithPath: String(cString: real))
     }
 
     private func waitUntilGone(_ pid: pid_t) async -> Bool {
