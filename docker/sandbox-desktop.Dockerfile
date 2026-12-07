@@ -13,8 +13,28 @@
 # The tag lives in the ARG so CI and a local build read one place; hadolint cannot
 # see through the substitution, hence the inline ignore.
 ARG SANDBOX_BASE=nikolaik/python-nodejs:python3.13-nodejs26
+ARG SANDBOX_RUNTIME=legacy-base
+ARG CUA_UBUNTU_BASE=ghcr.io/trycua/linux:24.04@sha256:9a7c964228cddeff75ccfd52812088c3248012d24df12c4cac624384ced9cce4
+
+# Opt in with --build-arg SANDBOX_RUNTIME=cua-ubuntu-base. Hermes starts the only
+# desktop on demand, without Cua's supervisor, second display or guest listener.
 # hadolint ignore=DL3006
-FROM ${SANDBOX_BASE}
+FROM ${CUA_UBUNTU_BASE} AS cua-ubuntu-base
+SHELL ["/bin/bash", "-euo", "pipefail", "-c"]
+HEALTHCHECK NONE
+ENV DISPLAY=""
+RUN groupmod -n pn cua && usermod -l pn -d /home/pn -m cua && \
+    apt-get -o Acquire::Retries=3 update && \
+    apt-get -o Acquire::Retries=3 install -y --no-install-recommends python3-pil && \
+    rm -rf /var/lib/apt/lists/*
+# Cua leaves the D-Bus machine ID empty for its own entrypoint to initialize.
+# Do it per container without starting services. /tmp may be a runtime tmpfs.
+ENTRYPOINT ["/bin/sh", "-ec", "if [ ! -s /etc/machine-id ]; then dbus-uuidgen > /etc/machine-id; fi; if [ \"$(id -u)\" = 0 ]; then install -d -o pn -g pn -m 0700 /tmp/hermes-runtime; fi; exec \"$@\"", "hermes-sandbox-init"]
+
+# hadolint ignore=DL3006
+FROM ${SANDBOX_BASE} AS legacy-base
+# hadolint ignore=DL3006
+FROM ${SANDBOX_RUNTIME}
 SHELL ["/bin/bash", "-euo", "pipefail", "-c"]
 
 ARG CUA_DRIVER_VERSION=0.28.2
@@ -42,11 +62,16 @@ RUN apt-get -o Acquire::Retries=3 update && \
 # Display stack: identical package set to the Hermes -desktop image (Dockerfile,
 # HERMES_BOT_DESKTOP=1) so tools/bot_desktop/launcher.sh finds the same binaries.
 # Components are launched individually by the launcher, never xfce4-session.
-RUN apt-get -o Acquire::Retries=3 update && \
+RUN . /etc/os-release && \
+    case "${ID:-}:${VERSION_ID:-}" in \
+        ubuntu:24.04) gui_libs=(libgtk-3-0t64 libasound2t64) ;; \
+        *) gui_libs=(libgtk-3-0 libasound2) ;; \
+    esac && \
+    apt-get -o Acquire::Retries=3 update && \
     apt-get -o Acquire::Retries=3 install -y --no-install-recommends \
         tigervnc-standalone-server xfce4-panel xfwm4 xfdesktop4 xfce4-settings xfce4-terminal \
-        dbus-x11 x11-xserver-utils x11-utils x11-xkb-utils xauth fonts-dejavu-core fonts-noto-color-emoji at-spi2-core \
-        at-spi2-core libgtk-3-0 libnss3 libasound2 libxss1 && \
+        dbus-x11 x11-xserver-utils x11-utils x11-xkb-utils xauth fonts-dejavu-core fonts-noto-color-emoji \
+        at-spi2-core "${gui_libs[@]}" libnss3 libxss1 && \
     rm -rf /var/lib/apt/lists/*
 
 # Headed Chromium through Playwright (the same build the Hermes -desktop image
@@ -77,7 +102,9 @@ RUN set -eu; \
 
 # Pillow: the Screen pane's thumbnail is grabbed INSIDE the sandbox (the X socket and its cookie live
 # here, not on the gateway host). Also used by the base for ad-hoc image work.
-RUN pip install --no-cache-dir "pillow>=10" && python3 -c "from PIL import ImageGrab"
+RUN if ! python3 -c 'from PIL import ImageGrab' 2>/dev/null; then \
+        pip install --no-cache-dir "pillow>=10" && python3 -c 'from PIL import ImageGrab'; \
+    fi
 
 # The base's default user stays root, exactly like nikolaik today, so existing
 # docker_image users see no ownership or PATH change. Desktop processes (Xvnc,

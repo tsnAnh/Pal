@@ -147,6 +147,23 @@ def test_exported_env_persists_between_commands(docker_task):
     assert _run('echo "${HERMES_RB_EXPORTED-gone}"', docker_task)["output"].strip() == "gone"
 
 
+def test_stream_for_another_user_does_not_keep_the_containers_root_home():
+    from tools.environments import streams
+    from tools.environments.docker import DockerEnvironment
+
+    env = DockerEnvironment(image=_IMAGE, extra_args=["--env", "HOME=/root"],
+                            task_id=f"rb-home-{uuid.uuid4().hex[:8]}", persist_across_processes=False)
+    try:
+        account = streams.run_in(env, ["getent", "passwd", "nobody"])
+        assert account.returncode == 0, account.stderr
+        expected_home = account.stdout.split(b":")[5]
+        probe = streams.run_in(env, ["printenv", "HOME"], user="nobody")
+        assert probe.returncode == 0 and probe.stdout.strip() == expected_home, probe
+    finally:
+        env.cleanup(force_remove=True)
+        assert DockerEnvironment.wait_for_all_teardowns(timeout=60)
+
+
 def test_configured_and_forwarded_env_reach_the_container_and_nothing_else(docker_task):
     r = _run('echo "s=$HERMES_RB_STATIC f=$HERMES_RB_FORWARDED n=${HERMES_RB_NOT_FORWARDED:-unset}"',
              docker_task)

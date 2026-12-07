@@ -2427,11 +2427,8 @@ DEFAULT_CONFIG = {
         # headless host that has the screen's packages installed. The start gates below (min_free_memory_mb,
         # max_screens) and idle_stop_minutes still bound it; set false to start it only from the Screen pane.
         "auto_start": True,
-        # Refuse to start below this much free memory (MB), measured on the host or its container cgroup,
-        # whichever is tighter. Xvnc + Xfce idle at ~220 MB and a takeover's browser adds 0.5-1 GB, so a
-        # screen with one page runs past 1 GB; the kernel OOM killer picks its victim by score, so on a
-        # small instance the loser is the dashboard or the gateway rather than the desktop. 0 disables the
-        # check.
+        # Refuse to start below this much free memory (MB), using the tighter of host and cgroup limits.
+        # Xvnc + Xfce idle at ~220 MB and Chromium adds 0.5–1 GB. 0 disables the check.
         "min_free_memory_mb": 1536,
         # Stop a screen nobody has used (no computer_use action, browser spawn, viewer or takeover) for this
         # long; it restarts on the next use. Idle Xvnc + Xfce hold ~220 MB, an abandoned browser far more.
@@ -2448,6 +2445,8 @@ DEFAULT_CONFIG = {
         #             and computer_use then act OUTSIDE the terminal sandbox. Explicit opt-in.
         # The sandbox image needs the desktop stack: nousresearch/hermes-sandbox:desktop.
         "placement": "auto",
+        # Opt into a separately contained screen and browser without moving a local terminal.
+        "docker_image": "",
     },
     "computer_use": {
         # cua-driver's upstream PostHog telemetry defaults ON; Hermes sets

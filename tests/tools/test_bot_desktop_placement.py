@@ -40,6 +40,32 @@ def test_placement_follows_the_terminal_backend_and_refuses_unhostable_sandboxes
         assert backend in where.reason and "placement: gateway" in where.reason
 
 
+def test_local_placement_probe_does_not_bootstrap_an_unconfigured_home(tmp_path, monkeypatch):
+    home = tmp_path / "unconfigured"
+    monkeypatch.setenv("HERMES_HOME", str(home))
+    monkeypatch.setattr(placement, "_terminal_backend", lambda: "local")
+
+    assert placement.resolve().where == placement.GATEWAY
+    assert not home.exists()
+
+
+@pytest.mark.parametrize(("terminal", "screen", "target"), [
+    ("local", "auto", "cua-ubuntu"),
+    ("local", "gateway", ""),
+    ("ssh", "auto", ""),
+])
+def test_dedicated_image_only_changes_the_auto_computer_of_a_local_terminal(tmp_path, monkeypatch, terminal, screen,
+                                                                          target):
+    monkeypatch.setenv("HERMES_HOME", str(tmp_path))
+    (tmp_path / "config.yaml").write_text(
+        f"bot_desktop:\n  placement: {screen}\n  docker_image: cua-ubuntu\n", encoding="utf-8")
+    monkeypatch.setattr(placement, "_terminal_backend", lambda: terminal)
+    resolved = placement.resolve()
+    assert resolved.standalone_image == target
+    assert resolved.backend == ("docker" if target else terminal)
+    assert resolved.where == (placement.GATEWAY if screen == "gateway" else placement.TERMINAL)
+
+
 def test_refused_placement_blocks_start_and_names_the_opt_in(monkeypatch):
     monkeypatch.setattr(placement, "_setting", lambda: "auto")
     monkeypatch.setattr(placement, "_terminal_backend", lambda: "modal")
