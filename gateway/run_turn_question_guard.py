@@ -44,14 +44,14 @@ def _ask_as_card(turn, text: str, already_streamed: bool) -> str | None:
     question = parse_plain_question(fence_recalled_context(text))
     if question is None:
         return None
-    asked = {"qid": "q0", "question": split_question(question.head)[1],
+    asked = {"qid": "q0", "question": split_question(question.head, question.options)[1],
              "choices_offered": list(question.options) or None, "send": None}
     if settled := owner_decisions.answers_for([asked]):
         decision = settled["q0"]["decision"]
         return _DECIDED.format(text=decision["text"], date=decision["decided_on"])
     if not draws_buttons(turn._ctx._status_adapter):
         return None
-    details, head = split_question(display_copies([question.head])[0])
+    details, head = split_question(display_copies([question.head])[0], question.options)
     options = display_copies(list(question.options))
     _show_explanation(turn, question.context, details, already_streamed)
     card = {"qid": "q0", "question": head, "choices": display_choices(options, question.recommended),

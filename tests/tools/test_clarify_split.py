@@ -4,6 +4,7 @@ from types import SimpleNamespace
 import pytest
 
 from agent.turn_tool_round import _split_clarify_details
+from tools.approval_card_text import detect_language
 from tools.clarify_split import (
     NEUTRAL_QUESTION,
     OPTION_MAX_CHARS,
@@ -114,3 +115,39 @@ def test_turn_row_with_a_short_question_is_unchanged():
 
 def test_limits_are_one_line_each():
     assert OPTION_MAX_CHARS < QUESTION_MAX_CHARS
+
+
+VIETNAMESE_ASK = (
+    "Mockup màn hình thanh toán đã xong, em đã kiểm tra khoảng cách và màu sắc theo bản thiết kế mới.\n\n"
+    "Bản Compose cũng sẵn sàng để chuyển sang code, em để cả hai ở thư mục thiết kế của dự án.\n\n"
+    "Anh duyệt rồi em làm tiếp."
+)
+VIETNAMESE_CHOICES = ["Duyệt mockup, cho code Compose luôn", "Sửa mockup (anh ghi cần sửa gì)", "Để em xem lại sau"]
+
+
+def test_a_vietnamese_ask_with_no_question_line_never_gets_the_english_neutral_question():
+    details, question = split_question(VIETNAMESE_ASK)
+    assert details == VIETNAMESE_ASK
+    assert question != NEUTRAL_QUESTION and question.endswith("?")
+    assert detect_language(question) == "vi"
+
+
+def test_the_choices_decide_the_language_when_the_question_text_carries_no_vietnamese_letters():
+    unmarked = "Mockup xong roi, em de file o thu muc thiet ke.\n\nBan Compose cung san sang chuyen sang code roi."
+    assert split_question(unmarked)[1] == NEUTRAL_QUESTION
+    _, question = split_question(unmarked, VIETNAMESE_CHOICES)
+    assert question != NEUTRAL_QUESTION and detect_language(question) == "vi"
+
+
+def test_a_card_built_from_a_vietnamese_ask_reads_vietnamese_end_to_end():
+    raw, details = split_clarify_arguments(_args(VIETNAMESE_ASK, choices=VIETNAMESE_CHOICES))
+    item = json.loads(raw)["questions"][0]
+    assert details == VIETNAMESE_ASK
+    assert item["question"] != NEUTRAL_QUESTION and detect_language(item["question"]) == "vi"
+    assert item["choices"] == VIETNAMESE_CHOICES
+
+
+def test_the_models_own_vietnamese_question_line_is_kept_over_any_neutral_line():
+    text = VIETNAMESE_ASK + " Anh duyệt mockup này chứ?"
+    details, question = split_question(text, VIETNAMESE_CHOICES)
+    assert question == "Anh duyệt mockup này chứ?" and "Anh duyệt rồi em làm tiếp." in details
