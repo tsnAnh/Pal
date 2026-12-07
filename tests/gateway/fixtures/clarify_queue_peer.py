@@ -18,6 +18,8 @@ from tests.waiting import async_wait_until
 
 MARKER = re.compile(r'(?:ASK|CHILD|DELEGATE)_[A-Z]+')
 ANSWER = 'from the owner to your question'
+DETAILS = 'CI is stuck: mai-tai-dev 14 and paint_by_number 23. Open the billing page to fix it.'
+TEXT = {'ASK_DETAILS': DETAILS}
 SEND = {'tool': 'send_message', 'arguments': {'target': 'telegram:123', 'message': 'hi'}, 'choice': 'Send'}
 FORMS = {
     'ASK_THREE': [{'question': 'Which color?', 'choices': ['blue', 'green']},
@@ -63,7 +65,7 @@ class Model(BaseHTTPRequestHandler):
                 {'question': f'Question {marker}?', 'choices': ['yes', 'no']}]}
             if marker.startswith('DELEGATE_'):
                 name, args = 'delegate_task', {'tasks': [{'goal': 'CHILD_' + marker.partition('_')[2]}]}
-            message = {'role': 'assistant', 'content': None, 'tool_calls': [{
+            message = {'role': 'assistant', 'content': TEXT.get(marker), 'tool_calls': [{
                 'index': 0, 'id': 'call_' + uuid.uuid4().hex[:12], 'type': 'function',
                 'function': {'name': name, 'arguments': json.dumps(args)}}]}
         finish = 'tool_calls' if message.get('tool_calls') else 'stop'
@@ -133,6 +135,10 @@ def probe(base):
     def bot_chat():
         return query("SELECT id FROM sessions WHERE title = 'Bot Chat'")[0]['id']
 
+    def bot_messages(text):
+        return query(f"SELECT id, display_kind FROM messages WHERE session_id = '{bot_chat()}' "
+                     f"AND role = 'assistant' AND content = '{text}' AND COALESCE(tool_calls, '') IN ('', '[]')")
+
     def tool_result(marker):
         for body in list(model.requests):
             messages = body.get('messages') or []
@@ -191,6 +197,9 @@ def probe(base):
         assert len(matches) == 1, (fragment, list(shown))
         return matches[0]
 
+    async def has_card(desc, fragment):
+        return any(fragment in question for question in await cards(desc))
+
     async def respond(desc, prompt, *answers):
         async with viewer(desc) as (ws, _shown):
             return [await rpc(ws, 'clarify.respond', session_id=bot_chat(), prompt_id=prompt['prompt_id'],
@@ -216,8 +225,9 @@ def probe(base):
             await until(idle, 'warm turn')
             await asyncio.to_thread(subprocess.run, [sys.executable, '-c', (
                 'from cron.jobs import create_job, trigger_job\n'
-                "job = create_job(prompt='ASK_CRON', schedule='every 1d', name='ask', deliver='local')\n"
-                "trigger_job(job['id'])\n")], cwd=root, env=env, check=True, timeout=60)
+                "for marker in ('ASK_CRON', 'ASK_DETAILS'):\n"
+                "    job = create_job(prompt=marker, schedule='every 1d', name=marker.lower(), deliver='local')\n"
+                "    trigger_job(job['id'])\n")], cwd=root, env=env, check=True, timeout=60)
             assert await cards(desc) == {}
 
             await deliver(relay, 'ASK_THREE')
@@ -270,6 +280,10 @@ def probe(base):
 
             await queued('ASK_CRON', timeout=100)
             await card(desc, 'Question ASK_CRON?')
+            await queued('ASK_DETAILS', timeout=100)
+            await until(lambda: has_card(desc, 'Question ASK_DETAILS?'), 'details card')
+            posted = bot_messages(DETAILS)
+            assert len(posted) == 1 and not posted[0]['display_kind'], posted
             await until(idle, 'cron run ends without an answer')
 
         async with viewer(desc) as (ws, _shown):
@@ -310,7 +324,7 @@ def probe(base):
             except BaseException:
                 print((home / 'restart.log').read_text()[-8000:], file=sys.stderr)
                 raise
-        assert len(before) == 5 and len(after) == 3, (list(before), list(after))
+        assert len(before) == 6 and len(after) == 4, (list(before), list(after))
         print(json.dumps({'queued_cards': sorted(before), 'left_after_answers': sorted(after)}))
     finally:
         model.shutdown()

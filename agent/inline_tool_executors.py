@@ -14,6 +14,7 @@ from dataclasses import dataclass
 from importlib import import_module
 from typing import Any, Callable, Dict, Optional, Tuple
 
+from agent.memory_context import fence_recalled_context
 from agent.prompt_cache_scope import conversation_id
 from tools.arg_coercion import coerce_tool_args
 from tools.arg_validation import call_with_arg_checks
@@ -291,6 +292,21 @@ def _setup_beat(agent, args: dict, ctx: InlineToolContext) -> Any:
     )
 
 
+def _text_beside_ask(agent, ctx: InlineToolContext) -> str:
+    turns = [message for message in ctx.messages or () if message.get("role") == "assistant"]
+    asking = next((i for i in range(len(turns) - 1, -1, -1)
+                   if any(call.get("id") == ctx.tool_call_id for call in turns[i].get("tool_calls") or ())),
+                  len(turns) - 1)
+    for index in range(asking, -1, -1):
+        turn = turns[index]
+        if index < asking and any((call.get("function") or {}).get("name") == "clarify"
+                                  for call in turn.get("tool_calls") or ()):
+            return ""
+        if text := fence_recalled_context(agent._strip_think_blocks(turn.get("content")).strip()):
+            return text
+    return ""
+
+
 def _setup_mcp_shim(agent, args: dict, ctx: InlineToolContext) -> Any:
     # Replay shim for conversations whose cached prompt still names setup_mcp.
     # Not in _LEGACY_TOOL_ALIASES: inline tools bypass handle_function_call.
@@ -325,7 +341,7 @@ _RAW_INLINE_TOOL_EXECUTORS: dict[str, InlineToolExecutor] = {
         "tools.clarify_tool", "clarify_tool", ("questions", "questions"),
         ("confirm_change", "confirm_change", False),
         callback=lambda agent, ctx: agent.clarify_callback, call_id=lambda agent, ctx: ctx.tool_call_id,
-        queue=lambda agent, ctx: getattr(agent, "clarify_queue", None),
+        queue=lambda agent, ctx: getattr(agent, "clarify_queue", None), details=_text_beside_ask,
     ),
     "secure_form": _secure_form,
     "read_terminal": _callback_tool(

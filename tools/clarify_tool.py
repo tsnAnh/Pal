@@ -239,13 +239,13 @@ def _issue_send_grants(normalized: list[dict], responses: list[dict]) -> None:
 
 
 def _asked(shown: list[dict], callback: Optional[Callable], queue: Optional[Callable],
-           unsavable: frozenset[str]) -> dict:
+           unsavable: frozenset[str], details: str) -> dict:
     reply = callback(shown) if callback else {"answers": {}, "outcome": "undelivered", "notice": _NOBODY_TO_ASK}
     if queue is None or reply.get("outcome") != "undelivered":
         return reply
     answers = reply.get("answers") or {}
     queued = queue([{**question, "savable": False} if question["qid"] in unsavable else question
-                    for question in shown if question["qid"] not in answers])
+                    for question in shown if question["qid"] not in answers], details)
     return reply if queued is None else {**queued, "answers": answers}
 
 
@@ -256,10 +256,11 @@ def _in_question_order(normalized: list[dict], asked: list[dict], responses: lis
 
 
 def clarify_tool(questions, callback: Optional[Callable] = None, queue: Optional[Callable] = None,
-                 confirm_change: bool = False, call_id: Optional[str] = None) -> str:
+                 confirm_change: bool = False, call_id: Optional[str] = None, details: str = "") -> str:
     """Ask 1-5 questions in one call. ``callback(questions) -> {"answers", "outcome", "notice"?, "answered_by"?}``
     is platform injected (cli.py / gateway / tui_gateway) and receives the normalized list of questions no
-    owner decision already settles."""
+    owner decision already settles. ``queue(questions, details)`` keeps what no callback could ask, with
+    ``details`` the text the run wrote beside the call."""
     normalized, error = _normalize_questions(questions)
     if error:
         return tool_error(error)
@@ -289,7 +290,7 @@ def clarify_tool(questions, callback: Optional[Callable] = None, queue: Optional
     # Observers see the questions only; the answers stay in the tool result.
     with human_input_request("clarify", prompt="\n".join(q["question"] for q in shown)) as human:
         try:
-            reply = _asked(shown, callback, queue, owner_decisions.unsavable(asked))
+            reply = _asked(shown, callback, queue, owner_decisions.unsavable(asked), details)
             human.outcome = str(reply.get("outcome") or "")
             responses = _responses(asked, reply, shown)
             _issue_send_grants(asked, responses)

@@ -30,6 +30,7 @@ from persistence.core.errors import AuthorityRefusal
 from tools import owner_decisions
 from tools.bot_mode_probe import BOT_CHAT_TITLE
 from tools.clarify_gateway import labelled_answer, resolve_clarify_timeout
+from tools.bot_mode_dm_coordination import ScheduledRun, scheduled_run
 from tools.clarify_tool import clean_answer
 from utils import atomic_json_write
 
@@ -37,6 +38,7 @@ logger = logging.getLogger(__name__)
 
 PENDING_LIMIT = 25
 SWEEP_SECONDS = 5.0
+DETAILS_HOLD_SECONDS = 120.0
 ANSWER_LIMIT = 16384
 _ID = re.compile(r"cq-[0-9a-f]{16}")
 QUEUED = ("[Queued for the owner; the answer will come back as a new message in your Bot Chat. "
@@ -58,6 +60,8 @@ _ORIGIN_LABELS = {
     Origin.CHILD: "a delegated task", Origin.OTHER: "a turn with no chat the owner could answer in",
 }
 _WEBHOOK_ORIGINS = frozenset({"webhook", "msgraph_webhook"})
+_POST_PENDING = frozenset({"queued", "claimed"})
+_NAME_LIMIT = 200
 
 
 @dataclass(frozen=True, slots=True)
@@ -74,6 +78,7 @@ class Question:
     remind_at: float | None
     message: str | None = None
     savable: bool = True
+    details: dict | None = None
 
     @classmethod
     def parse(cls, raw: dict) -> Question:
@@ -121,7 +126,7 @@ def available(home) -> bool:
 
 def attach(agent, home, origin: Origin):
     if "clarify" in (getattr(agent, "valid_tool_names", None) or ()):
-        agent.clarify_queue = partial(enqueue, home, origin)
+        agent.clarify_queue = partial(enqueue, home, origin, run=scheduled_run(agent))
     return agent
 
 
@@ -156,6 +161,8 @@ def _write(root: Path, record: Question) -> None:
     fields = asdict(record)
     if record.savable:  # a rolled-back build refuses unknown fields, so only the rare False is written
         del fields["savable"]
+    if record.details is None:
+        del fields["details"]
     atomic_json_write(root / f"{record.prompt_id}.json", fields, mode=0o600)
 
 
@@ -163,22 +170,40 @@ def _pending(home: Path) -> list[Question]:
     return [record for record in _records(_root(home)) if record.message is None]
 
 
+def _shown(home: Path) -> list[Question]:
+    pending = _pending(home)
+    held = {record.batch_id for record in pending if record.details is not None}
+    return [record for record in pending if record.batch_id not in held]
+
+
 def _timeout_seconds(home: Path) -> int:
     return resolve_clarify_timeout(load_user_config_effective(home / "config.yaml"))
 
 
-def enqueue(home, origin: Origin, questions: list[dict]) -> dict | None:
+def _details_post(origin: Origin, run: ScheduledRun | None, batch_id: str, details: str) -> dict | None:
+    """A scheduled run's own text is for the agent only: what it wrote beside its ask is posted to the owner's chat."""
+    if origin is not Origin.CRON or run is None:
+        return None
+    from gateway.run import _redact_approval_command
+    text = _redact_approval_command(details).strip()
+    return {"job_id": run.job_id, "execution_id": f"ask:{batch_id}", "name": run.title[:_NAME_LIMIT],
+            "text": text} if text else None
+
+
+def enqueue(home, origin: Origin, questions: list[dict], details: str = "",
+            *, run: ScheduledRun | None = None) -> dict | None:
     bound = _owner(home)
     if bound is None or not questions:
         return None
     authority, loop = bound
     home = _home(authority)
     now, timeout, batch_id = time.time(), _timeout_seconds(home), secrets.token_hex(8)
+    post = _details_post(origin, run, batch_id, details)
     records = [Question(
         prompt_id=f"cq-{secrets.token_hex(8)}", batch_id=batch_id, position=position, origin=origin,
         question=entry["question"], choices=tuple(entry["choices"] or ()), multi_select=bool(entry["multi_select"]),
         created_at=now, expires_at=now + timeout if timeout > 0 else None, remind_at=now + STUCK_AFTER_SECONDS,
-        savable=entry.get("savable", True),
+        savable=entry.get("savable", True), details=post if position == 0 else None,
     ) for position, entry in enumerate(questions)]
     with _locked(home) as root:
         if len(_pending(home)) + len(records) > PENDING_LIMIT:
@@ -203,7 +228,7 @@ def _card(record: Question, name: str, generation: int, now: float) -> dict:
 
 def cards(authority, session_id: str, generation: int | None) -> tuple[dict, ...]:
     home = _home(authority)
-    if not _root(home).is_dir() or not (pending := _pending(home)):
+    if not _root(home).is_dir() or not (pending := _shown(home)):
         return ()
     chat = _bot_chat(authority)
     if chat is None or not _in_chat(authority, chat, session_id):
@@ -225,6 +250,10 @@ def _publish(authority, event_type: str, payload) -> None:
 
 
 def _announce(authority, records: list[Question]) -> None:
+    if records[0].details is not None:
+        from gateway.session_runtime_workers import track_mutation
+        track_mutation(authority, _release_logged(authority))
+        return
     with owner_scope(authority):
         name, now = bot_identity(authority)[1], time.time()
         for record in records:
@@ -232,6 +261,49 @@ def _announce(authority, records: list[Question]) -> None:
         chat = _bot_chat(authority)
         if chat is not None:
             waiting_on_user(authority, chat.session_id, records[0].batch_id, Kind.CLARIFY)
+
+
+async def _release_logged(authority) -> None:
+    try:
+        with owner_scope(authority):
+            await release_held(authority)
+    except Exception:
+        logger.warning("Queued question details could not be posted yet", exc_info=True)
+
+
+async def release_held(authority) -> None:
+    home = _home(authority)
+    for record in [record for record in _pending(home) if record.details is not None]:
+        if await _details_settled(authority, record):
+            _show(authority, home, record)
+
+
+def _details_key(record: Question) -> str:
+    return hashlib.sha256(f"clarify-details:{record.batch_id}".encode()).hexdigest()
+
+
+async def _details_settled(authority, record: Question) -> bool:
+    if time.time() >= record.created_at + DETAILS_HOLD_SECONDS:
+        logger.warning("Details of queued batch %s did not post in time; showing its card without waiting",
+                       record.batch_id)
+        return True
+    try:
+        receipt = await _bot_delivery(authority, {
+            "id": _details_key(record), "message": record.details["text"], "cron_delivery": record.details})
+    except AuthorityRefusal as exc:
+        logger.debug("Details of queued batch %s wait for a retry (%s)", record.batch_id, exc.reason)
+        return False
+    return receipt.get("refused") is True or receipt["status"] not in _POST_PENDING
+
+
+def _show(authority, home: Path, record: Question) -> None:
+    with _locked(home) as root:
+        current = _read(root / f"{record.prompt_id}.json")
+        if current is None or current.details is None:
+            return
+        _write(root, replace(current, details=None))
+        batch = [other for other in _records(root) if other.batch_id == current.batch_id and other.message is None]
+    _announce(authority, batch)
 
 
 def _withdraw(authority, record: Question) -> None:
@@ -304,14 +376,18 @@ def answer(authority, session_id: str, prompt_id: str, response) -> dict:
     return {"status": "already_resolved" if expired else "resolved", "prompt_id": prompt_id}
 
 
-async def _deliver(authority, record: Question) -> None:
+async def _bot_delivery(authority, params: dict) -> dict:
     from gateway.session_bot import deliver
     chat = _bot_chat(authority)
     actor = SessionActor((chat and chat.user_id) or host_owner_subject(), authority.profile_id,
                          frozenset({"session:create", "session:read", "session:submit"}), "clarify-queue")
-    receipt = await deliver(SimpleNamespace(authority=authority, actor=actor), {
-        "id": hashlib.sha256(record.prompt_id.encode()).hexdigest(),
-        "profile": served_profile_name(_home(authority)), "message": record.message})
+    return await deliver(SimpleNamespace(authority=authority, actor=actor),
+                         {"profile": served_profile_name(_home(authority)), **params})
+
+
+async def _deliver(authority, record: Question) -> None:
+    receipt = await _bot_delivery(authority, {
+        "id": hashlib.sha256(record.prompt_id.encode()).hexdigest(), "message": record.message})
     if receipt.get("refused") is True:
         logger.warning("Owner answer %s was refused for good (%s)", record.prompt_id, receipt.get("reason"))
 
@@ -330,7 +406,7 @@ async def deliver_resolved(authority) -> None:
 
 async def _remind(authority, home: Path, now: float) -> None:
     due: dict[str, list[Question]] = {}
-    for record in _pending(home):
+    for record in _shown(home):
         if record.remind_at is not None and record.remind_at <= now:
             due.setdefault(record.batch_id, []).append(record)
     chat = _bot_chat(authority)
@@ -359,6 +435,7 @@ async def sweep(authority, now: float) -> None:
         if record.expired(now) and (settled := _resolve(home, record.prompt_id, None)):
             _withdraw(authority, settled[0])
     await deliver_resolved(authority)
+    await release_held(authority)
     await _remind(authority, home, now)
 
 
