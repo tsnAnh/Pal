@@ -82,18 +82,21 @@ def split_clarify_arguments(
         return arguments, ""
     details: list[str] = []
     rewritten: list[Any] = []
+    changed = False
     for item in questions:
         text = item.get("question") if isinstance(item, dict) else None
         if not isinstance(text, str) or not text.strip():
             rewritten.append(item)
             continue
-        detail, short = split_item(item) if split_item else split_question(text, _choices_of(item))
+        context = {**item, "confirm_change": True} if parsed.get("confirm_change") is True else item
+        detail, short = split_item(context) if split_item else split_question(text, _choices_of(item))
         if detail:
             details.append(detail)
         if preview := _send_preview_text(item):
             details.append(preview)
-        rewritten.append({**item, "question": short} if detail else item)
-    if not details:
+        changed |= short != text
+        rewritten.append({**item, "question": short} if short != text else item)
+    if not details and not changed:
         return arguments, ""
     out = {**parsed, "questions": rewritten}
     return (out if isinstance(arguments, dict) else json.dumps(out, ensure_ascii=False)), "\n\n".join(details)
@@ -102,6 +105,23 @@ def split_clarify_arguments(
 def _choices_of(item: Any) -> list[str]:
     choices = item.get("choices") if isinstance(item, dict) else None
     return [choice for choice in choices if isinstance(choice, str)] if isinstance(choices, list) else []
+
+
+def clarify_has_decision_context(arguments: Any) -> bool:
+    """An actual choice or approval needs its supporting text shown, including hand-written options."""
+    from gateway.plain_question import listed_options
+
+    parsed = _parsed(arguments)
+    if isinstance(parsed, dict) and parsed.get("confirm_change") is True:
+        return True
+    questions = parsed.get("questions") if isinstance(parsed, dict) else None
+    return isinstance(questions, list) and any(
+        isinstance(item, dict) and (
+            _choices_of(item) or item.get("send")
+            or (isinstance(item.get("question"), str) and listed_options(item["question"]))
+        )
+        for item in questions
+    )
 
 
 def _send_preview_text(item: Any) -> str:

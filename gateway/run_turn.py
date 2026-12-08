@@ -23,6 +23,7 @@ from contextlib import nullcontext, suppress
 from contextvars import copy_context
 from gateway.bot_peer_notices import automatic_notices_allowed
 from gateway.config import Platform
+from gateway.outbound.concise import managed_slack
 from gateway.platforms.base import BasePlatformAdapter, ProcessingOutcome, describe_proxy_error, safe_proxy_url_for_log
 from gateway.platforms.event import MessageEvent
 from gateway.platforms.helpers import hash_for_log, typing_metadata_for_turn
@@ -607,7 +608,7 @@ class GatewayTurnMixin(GatewayBackgroundMixin, GatewayTurnPrepareMixin, GatewayT
         # launches.  run_sync only reads it via ``streaming_tts_consumer_holder[0]`` for delta callback
         # wiring.
         # Global master switch first: skips the config.yaml re-read on the default (off) path.
-        if not _scfg.globally_enabled:
+        if not _scfg.globally_enabled or managed_slack(source.platform):
             return None
         from gateway.display_config import resolve_display_setting
         _plat_streaming = resolve_display_setting(_load_gateway_config(), _platform_config_key(source.platform), "streaming")
@@ -883,9 +884,11 @@ class GatewayTurnMixin(GatewayBackgroundMixin, GatewayTurnPrepareMixin, GatewayT
 
         # Webhooks can't edit messages; a bot peer gets the final reply only (#137027): no progress lanes.
         is_webhook, bot_peer = source.platform == Platform.WEBHOOK, not automatic_notices_allowed(source)
-        tool_progress_enabled = progress_mode not in {"off", "log"} and not is_webhook and not bot_peer
+        compact_slack = managed_slack(source.platform)
+        quiet = bot_peer or compact_slack
+        tool_progress_enabled = progress_mode not in {"off", "log"} and not is_webhook and not quiet
         # Live status for text-rendering typing indicators (Slack); independent of tool_progress.
-        _live_status_mode = resolve_display_setting(user_config, platform_key, "live_status", "full")
+        _live_status_mode = "off" if compact_slack else resolve_display_setting(user_config, platform_key, "live_status", "full")
         _live_status_adapter = (
             adapter if getattr(adapter, "supports_status_text", False) and _live_status_mode != "off" else None
         )
@@ -896,23 +899,17 @@ class GatewayTurnMixin(GatewayBackgroundMixin, GatewayTurnPrepareMixin, GatewayT
         interim_assistant_messages_mode = _display_surface_mode(
             "interim_assistant_messages", default=True, require_platform_override_for={Platform.MATTERMOST},
         )
-        interim_assistant_messages_enabled = not is_webhook and not bot_peer and interim_assistant_messages_mode != "off"
+        interim_assistant_messages_enabled = not is_webhook and not quiet and interim_assistant_messages_mode != "off"
         _thinking_enabled = _display_surface_mode(
             "thinking_progress", default=False, require_platform_override_for={Platform.MATTERMOST},
-        ) != "off" and not bot_peer
-        # Slack-native task cards (#29483): when the Slack adapter's opt-in is set, tool progress renders as
-        # native plan/task cards via chat.startStream — the progress queue is needed even though Slack keeps
-        # ordinary text tool_progress off by default (requiring both flags would silently leave the native
-        # feature inactive).
-        # Cards are still tool progress. Slack's TIER default (``off``) only quiets the text lane so
-        # cards stay on for unconfigured installs, but an operator who WRITES ``tool_progress: off``
-        # (global, platform override, or legacy overrides) has asked for no tool progress at all and
-        # gets no cards either. Every other explicit mode keeps the card lane.
+        ) != "off" and not quiet
+        # Native task cards need a queue even when Slack's default quiets text progress.
+        # An explicit off, managed Slack replies, and bot-peer turns also quiet the cards.
         _native_slack_task_cards = False
         if (
             source.platform == Platform.SLACK
             and hasattr(adapter, "native_task_cards_enabled")
-            and not (_tool_progress_explicit and progress_mode == "off") and not bot_peer
+            and not (_tool_progress_explicit and progress_mode == "off") and not quiet
         ):
             try:
                 _native_slack_task_cards = bool(adapter.native_task_cards_enabled())
@@ -1115,7 +1112,8 @@ class GatewayTurnMixin(GatewayBackgroundMixin, GatewayTurnPrepareMixin, GatewayT
             message_type is not None
             and str(getattr(message_type, "value", message_type)).lower() == "voice"
         )
-        if _stts_adapter is None or not _is_voice_input or not _stts_adapter._should_auto_tts_for_chat(source.chat_id):
+        if (_stts_adapter is None or not _is_voice_input or managed_slack(source.platform)
+                or not _stts_adapter._should_auto_tts_for_chat(source.chat_id)):
             return
         try:
             from gateway.streaming_tts_consumer import StreamingTTSConsumer

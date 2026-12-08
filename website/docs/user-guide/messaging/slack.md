@@ -357,6 +357,11 @@ instead of silently eating the click. Open-ended clarify questions render as a p
 accept your next typed reply. No configuration needed — this works regardless
 of the `rich_blocks` setting.
 
+For managed bots in Slack, ordinary questions keep their answer controls but show
+only the short question. Once answered, the card closes without repeating the
+answer. Ordinary replies arrive as a single compact message rather than a stream
+or progress narration. Choices, approval previews, and file delivery still work.
+
 ### Advanced: emit only the slash-commands array
 
 If you maintain your Slack manifest by hand and just want the slash

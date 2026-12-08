@@ -159,8 +159,9 @@ class Sandbox:
 
     def env(self, hermes_home: Path, extra: Mapping[str, str] | None = None) -> dict[str, str]:
         base = {name: os.environ[name] for name in PASSTHROUGH if name in os.environ}
+        # Detached catalog installs outlive the probe and can recreate its scratch tree.
         return base | {"HOME": str(self.home), "HERMES_HOME": str(hermes_home),
-                       "HERMES_KANBAN_HOME": str(self.kanban_home)} | dict(extra or {})
+                       "HERMES_KANBAN_HOME": str(self.kanban_home), "HERMES_DISABLE_LAZY_INSTALLS": "1"} | dict(extra or {})
 
     def created_paths(self) -> list[Path]:
         return [self.home, self.kanban_home, self.logs, self.root / MARKER]

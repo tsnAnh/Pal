@@ -416,6 +416,7 @@ async def _pages(ws, board, limit, **kw):
     pages, token = [], None
     while True:
         page = await ws.result('kanban.board.snapshot', board=board, limit=limit, **({'page_token': token} if token else {}), **kw)
+        assert page['state'] == 'present', page
         pages.append(page)
         token = page['next_page_token']
         if token is None:

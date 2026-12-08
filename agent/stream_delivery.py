@@ -273,8 +273,15 @@ class StreamDeliveryMixin:
             if key and key not in pending and not self._interim_text_was_delivered(part):
                 pending[key] = part
         undelivered_parts = list(pending.values())
-        asks_clarify = any(isinstance(tc, dict) and (tc.get("function") or {}).get("name") == "clarify"
-                           for tc in assistant_msg.get("tool_calls") or ())
+        clarifies = [
+            tc["function"] for tc in assistant_msg.get("tool_calls") or ()
+            if isinstance(tc, dict) and (tc.get("function") or {}).get("name") == "clarify"
+        ]
+        asks_clarify = bool(clarifies)
+        if asks_clarify and getattr(self, "_compact_slack_clarify", False):
+            from tools.clarify_split import clarify_has_decision_context
+            if not any(clarify_has_decision_context(call.get("arguments")) for call in clarifies):
+                return
         # With interim off, the text beside a clarify call is decision context, not Codex progress.
         # Prefer the draft in content over an unrelated phase=commentary item.
         clarify_fallback = (asks_clarify and getattr(self, "interim_assistant_callback", None) is None

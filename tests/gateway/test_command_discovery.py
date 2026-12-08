@@ -96,8 +96,9 @@ def test_ordinary_daemon_discovery_matches_legacy_extensions(tmp_path):
     (plugin / '__init__.py').write_text(
         "def register(ctx):\n    ctx.register_command('probe-plugin', lambda args: args, description='Disposable plugin discovery')\n")
     env = {k: os.environ[k] for k in ('PATH', 'LANG', 'TZ', 'TIRITH_ENABLED') if k in os.environ}
+    # The legacy probe copies this plugin tree while the gateway is running.
     env.update(HOME=str(user), USERPROFILE=str(user), HERMES_HOME=str(home),
-               PYTHONPATH=str(root), PYTHONUNBUFFERED='1')
+               PYTHONPATH=str(root), PYTHONUNBUFFERED='1', HERMES_DISABLE_LAZY_INSTALLS='1')
     requests = [('commands.catalog', {}), *[('complete.slash', {'text': text})
         for text in ('/', '/probe', '/probe-quick', '/help', '/details c', 'plain')]]
     legacy_code = '''import json, sys

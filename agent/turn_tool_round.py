@@ -250,9 +250,10 @@ def _split_clarify_details(assistant_message: Any, assistant_msg: dict[str, Any]
         if call.function.name != "clarify":
             continue
         arguments, detail = split_clarify_arguments(call.function.arguments, split_item)
-        if detail:
+        if arguments != call.function.arguments:
             call.function.arguments = arguments
             stored["function"]["arguments"] = arguments
+        if detail:
             details.append(detail)
     if details:
         assistant_msg["content"] = with_details_first(assistant_msg.get("content"), "\n\n".join(details))

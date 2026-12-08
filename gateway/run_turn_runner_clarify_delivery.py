@@ -17,6 +17,7 @@ import time
 from typing import Any, Callable, Optional
 
 from gateway.config import Platform
+from gateway.outbound.concise import concise_question, managed_slack
 from gateway.plain_question import listed_options
 from gateway.relay.adapter import RelayAdapter
 from tools.clarify_split import split_question
@@ -55,6 +56,9 @@ def split_hand_typed_ask(runner, item: dict) -> tuple[str, str]:
     text = item["question"].strip()
     listed = None if item.get("choices") or not _reads_hand_typed_options(runner) else listed_options(text)
     if listed is None:
+        platform = getattr(getattr(runner._ctx, "source", None), "platform", None)
+        if not (item.get("choices") or item.get("send") or item.get("confirm_change")) and managed_slack(platform):
+            return "", concise_question(text)
         return split_question(text, item.get("choices") or ())
     details, short = split_question(listed.head, listed.options)
     if not details:
