@@ -772,9 +772,10 @@ class TurnRunner(GatewayTurnProgressMixin, GatewaySessionAgentMixin):
             """Schedule the plain-text prompt when the native card cannot render; None = no such path."""
             coro = text_fallback_coro(ctx._status_adapter, **{**send_kwargs, "question": typed})
             return None if coro is None else self._schedule(coro, "Clarify text fallback failed to schedule")
+        platform = getattr(getattr(ctx, "source", None), "platform", None)
         entry = clarify_mod.register(
             clarify_id=clarify_id, session_key=session_key, question=card, choices=choices,
-            multi_select=bool(multi_select), quiet_receipt=managed_slack(ctx.source.platform),
+            multi_select=bool(multi_select), quiet_receipt=managed_slack(platform),
         )
         # Unlike approval, clarify passes reopen=True so the continuation re-opens a native stream
         # below the question; if the re-seed fails the consumer degrades to send() automatically.
