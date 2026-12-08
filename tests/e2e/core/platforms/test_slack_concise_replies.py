@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import json
-import sys
 
 import pytest
 
@@ -12,10 +11,7 @@ from tests.e2e.core.platforms import _member_rig as M
 from tests.fakes.fake_llm_provider import Text, ToolCall
 from tests.fakes.platforms._standin import wait_until
 
-pytestmark = [
-    pytest.mark.spawns_gateway_lookalike,
-    pytest.mark.skipif(sys.platform == "win32", reason="POSIX process-group gateway harness"),
-]
+pytestmark = [pytest.mark.spawns_gateway_lookalike, pytest.mark.platforms("posix")]
 
 QUESTION = "App báo lỗi gì khi chị đăng nhập?"
 LONG_ASK = (
