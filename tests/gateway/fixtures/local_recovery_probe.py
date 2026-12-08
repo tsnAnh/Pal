@@ -52,7 +52,9 @@ CHILD_ENV_KEYS = ('PATH', 'LANG', 'TZ', 'SYSTEMROOT', 'SYSTEMDRIVE', 'WINDIR', '
 
 
 def child_env():
-    return {k: os.environ[k] for k in CHILD_ENV_KEYS if k in os.environ}
+    env = {k: os.environ[k] for k in CHILD_ENV_KEYS if k in os.environ}
+    env['HERMES_DISABLE_LAZY_INSTALLS'] = '1'
+    return env
 
 
 async def rpc(ws, method, **params):
