@@ -67,7 +67,7 @@ def run_compress_case(tmp_path, mode, in_place):
         for name in ('original', 'summary')}}}))
     env = child_env()
     env.update(HOME=str(user), USERPROFILE=str(user), HERMES_HOME=str(home), PYTHONPATH=str(root),
-        OPENAI_API_KEY='loopback-only', OPENAI_BASE_URL=url, PYTHONUNBUFFERED='1')
+        OPENAI_API_KEY='loopback-only', OPENAI_BASE_URL=url, PYTHONUNBUFFERED='1', HERMES_DISABLE_LAZY_INSTALLS='1')
 
     async def run(desc):
         async with websocket(home, desc) as ws:

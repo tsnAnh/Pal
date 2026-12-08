@@ -32,6 +32,8 @@ def isolated_env(home: Path, user: Path, kanban_home: Path) -> dict:
 def write_gateway_config(home: Path) -> None:
     (home / 'config.yaml').write_text(json.dumps({
         'gateway': {'multiplex_profiles': False},
+        # Only the test may mutate the board while a snapshot is being paged.
+        'kanban': {'dispatch_in_gateway': False},
         'model': {'provider': 'custom', 'default': 'kanban-read-fixture', 'base_url': 'http://127.0.0.1:1/v1'},
         'auxiliary': {'title_generation': {'enabled': False}},
     }))

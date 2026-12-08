@@ -38,7 +38,8 @@ def test_worker_lineage_and_settlement(tmp_path, mode, invariant):
         (home / 'config.yaml').write_text(json.dumps(config))
     env = child_env()
     env.update(HOME=str(user), USERPROFILE=str(user), HERMES_HOME=str(home),
-               PYTHONPATH=str(root), OPENAI_API_KEY='loopback-only', OPENAI_BASE_URL=url)
+               PYTHONPATH=str(root), OPENAI_API_KEY='loopback-only', OPENAI_BASE_URL=url,
+               HERMES_DISABLE_LAZY_INSTALLS='1')
 
     def query(sql, args=()):
         with closing(sqlite3.connect(f'file:{home / "state.db"}?mode=ro', uri=True)) as db:
