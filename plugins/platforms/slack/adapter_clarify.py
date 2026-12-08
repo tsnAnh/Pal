@@ -251,7 +251,10 @@ class SlackClarifyMixin:
         self._clarify_messages.pop(clarify_id, None)
         original_text = _card_text(message.get("blocks", []))
         resolved_text, notice = answer
+        entry = get_pending(clarify_id)
         if resolve_gateway_clarify(clarify_id, resolved_text):
+            if entry is not None and entry.quiet_receipt:
+                notice = "⏭️" if resolved_text == SKIPPED else "✅"
             await self._update_clarify_message(channel_id, msg_ts, original_text, notice)
             # Privacy: choice text may carry user context — INFO gets metadata only.
             logger.info(
@@ -304,7 +307,9 @@ class SlackClarifyMixin:
         if not answer:
             await _reject(t("platform.shared.clarify.empty_answer"))
             return
-        resolved = resolve_gateway_clarify(clarify_id, SKIPPED if answer.casefold() == "skip" else answer)
+        entry = get_pending(clarify_id)
+        skipped = answer.casefold() == "skip"
+        resolved = resolve_gateway_clarify(clarify_id, SKIPPED if skipped else answer)
         self._clarify_messages.pop(clarify_id, None)
         self._clarify_resolved.pop(msg_ts, None)
         if not resolved:
@@ -313,5 +318,9 @@ class SlackClarifyMixin:
                 channel_id, msg_ts, question_text, t("platform.slack.clarify.expired", user=user_name))
             return
         await ack()
-        await self._update_clarify_message(channel_id, msg_ts, question_text, _resolved_notice(user_name, answer))
+        if entry is not None and entry.quiet_receipt:
+            notice = "⏭️" if skipped else "✅"
+        else:
+            notice = _resolved_notice(user_name, answer)
+        await self._update_clarify_message(channel_id, msg_ts, question_text, notice)
         logger.info("Slack modal resolved clarify (id=%s, user=%s)", clarify_id, user_id)

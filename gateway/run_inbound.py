@@ -437,11 +437,14 @@ class GatewayInboundMixin(
                 # reaches the click handler, so the card would keep its buttons forever.
                 if callable(getattr(type(_clarify_adapter), "retire_clarify_card", None)):
                     try:
-                        await _clarify_adapter.retire_clarify_card(
-                            _pending_clarify.clarify_id,
-                            t("gateway.clarify.answered",
-                              response=_raw_clarify_reply if _pending_clarify.response == _clarify_mod.SKIPPED
-                              else _pending_clarify.response or _raw_clarify_reply))
+                        skipped = _pending_clarify.response == _clarify_mod.SKIPPED
+                        if _pending_clarify.quiet_receipt:
+                            notice = "⏭️" if skipped else "✅"
+                        else:
+                            notice = t(
+                                "gateway.clarify.answered",
+                                response=_raw_clarify_reply if skipped else _pending_clarify.response or _raw_clarify_reply)
+                        await _clarify_adapter.retire_clarify_card(_pending_clarify.clarify_id, notice)
                     except Exception:
                         logger.debug("Failed to retire clarify card after typed answer", exc_info=True)
             return ""

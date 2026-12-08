@@ -22,6 +22,8 @@ from types import SimpleNamespace
 
 import pytest
 
+from gateway.config import Platform
+from gateway.session import SessionSource
 from gateway.stream_consumer import GatewayStreamConsumer, StreamConsumerConfig
 
 
@@ -229,7 +231,7 @@ class TestQueuedLaneReconcile:
         runner = object.__new__(GatewayRunner)
         adapter = _make_draft_adapter()
         sc = SimpleNamespace(message_id="sealed_ts_9", _turn_split_delivery=False)
-        source = SimpleNamespace(chat_id="D1")
+        source = SessionSource(Platform.SLACK, "D1")
         await GatewayRunner._deliver_queued_first_response(
             runner,
             "the complete final with footer",
@@ -253,7 +255,7 @@ class TestQueuedLaneReconcile:
         runner = object.__new__(GatewayRunner)
         adapter = _make_draft_adapter()
         sc = SimpleNamespace(message_id=None, _turn_split_delivery=False)
-        source = SimpleNamespace(chat_id="D1")
+        source = SessionSource(Platform.SLACK, "D1")
         await GatewayRunner._deliver_queued_first_response(
             runner,
             "final text",
@@ -266,3 +268,20 @@ class TestQueuedLaneReconcile:
         )
         assert adapter.edit_calls == []
         assert len(adapter.send_calls) == 1
+
+    @pytest.mark.asyncio
+    async def test_queued_managed_slack_reply_uses_the_same_budget(self, monkeypatch, tmp_path):
+        from gateway.run import GatewayRunner
+
+        monkeypatch.setenv("HERMES_HOME", str(tmp_path))
+        (tmp_path / "profile.yaml").write_text("ui_meta:\n  hermes-bots: {}\n", encoding="utf-8")
+        runner = object.__new__(GatewayRunner)
+        adapter = _make_draft_adapter()
+        assert await GatewayRunner._deliver_queued_first_response(
+            runner,
+            "Em đã gửi lời mời. Em kiểm tra thấy đã gửi.\n\n"
+            "Sau đây là toàn bộ log cần bỏ.\n\n```text\nfixture result\n```",
+            source=SessionSource(Platform.SLACK, "D1"), adapter=adapter, deliver_media=False,
+        )
+        assert [c["content"] for c in adapter.send_calls] == [
+            "Em đã gửi lời mời. Em kiểm tra thấy đã gửi.\n\n```text\nfixture result\n```"]
