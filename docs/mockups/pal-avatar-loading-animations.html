@@ -1,0 +1,549 @@
+<!doctype html>
+<html lang="en" data-theme="light" data-rm="off">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Pal · Avatar loading animations (mockup)</title>
+<style>
+  * { box-sizing: border-box; }
+  :root {
+    color-scheme: light;
+    --canvas: #fcfcfc; --sidebar: #f5f5f5; --control: #f0f0f0;
+    --ink: #1c1c1c; --ink2: rgb(28 28 28 / .68); --ink3: rgb(28 28 28 / .56);
+    --chip: rgb(28 28 28 / .05); --selected: rgb(28 28 28 / .08); --divider: rgb(28 28 28 / .08);
+    --agent: #f1f1f2; --user: #1c1c1c; --user-ink: #f5f5f5;
+    --inverse: #1c1c1c; --inverse-ink: #f5f5f5;
+    --glass: rgb(255 255 255 / .72); --glass-shadow: 0 8px 28px rgb(0 0 0 / .12);
+  }
+  :root[data-theme="dark"] {
+    color-scheme: dark;
+    --canvas: #121212; --sidebar: #0e0e0e; --control: #272727;
+    --ink: #f5f5f5; --ink2: rgb(245 245 245 / .66); --ink3: rgb(245 245 245 / .54);
+    --chip: rgb(245 245 245 / .042); --selected: rgb(245 245 245 / .08); --divider: rgb(245 245 245 / .06);
+    --agent: #212121; --user: rgb(245 245 245 / .18); --user-ink: #f5f5f5;
+    --inverse: #f5f5f5; --inverse-ink: #1c1c1c;
+    --glass: rgb(60 60 60 / .6); --glass-shadow: 0 8px 28px rgb(0 0 0 / .4);
+  }
+  body {
+    margin: 0; background: var(--canvas); color: var(--ink);
+    font: 14px/1.45 -apple-system, BlinkMacSystemFont, "SF Pro Text", system-ui, sans-serif;
+    -webkit-font-smoothing: antialiased;
+  }
+  main { max-width: 1240px; margin: 0 auto; padding: 0 16px 64px; }
+  h1 { font-size: 24px; line-height: 1.2; margin: 28px 0 8px; font-weight: 650; }
+  h2 { font-size: 17px; margin: 0 0 4px; font-weight: 600; }
+  h3 { font-size: 15px; margin: 0; font-weight: 600; }
+  p { margin: 0; }
+  .lede { color: var(--ink2); max-width: 760px; }
+  .sub { color: var(--ink2); font-size: 12px; }
+  section { margin-top: 40px; }
+  section > .sub { margin-bottom: 16px; max-width: 760px; }
+  button { font: inherit; color: inherit; background: none; border: 0; cursor: pointer; }
+  :focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
+
+  .glass {
+    background: var(--glass); box-shadow: var(--glass-shadow);
+    -webkit-backdrop-filter: blur(24px) saturate(1.8); backdrop-filter: blur(24px) saturate(1.8);
+  }
+  .bar {
+    position: sticky; top: 12px; z-index: 5; margin-top: 12px; border-radius: 28px;
+    display: flex; flex-wrap: wrap; align-items: center; gap: 8px 18px; padding: 8px 10px 8px 18px;
+  }
+  .bar .name { font-weight: 600; margin-inline-end: auto; }
+  .seg { display: inline-flex; gap: 2px; }
+  .seg button { padding: 6px 13px; border-radius: 999px; color: var(--ink2); font-size: 13px; }
+  .seg button[aria-pressed="true"] { background: var(--inverse); color: var(--inverse-ink); }
+  .sw { display: inline-flex; align-items: center; gap: 8px; cursor: pointer; font-size: 13px; }
+  .sw input { position: absolute; opacity: 0; pointer-events: none; }
+  .sw .track { width: 44px; height: 26px; border-radius: 99px; background: var(--selected); padding: 2px; transition: background .15s; }
+  .sw .track::before { content: ""; display: block; width: 22px; height: 22px; border-radius: 50%; background: var(--ink2); transition: transform .15s, background .15s; }
+  .sw input:checked + .track { background: var(--inverse); }
+  .sw input:checked + .track::before { transform: translateX(18px); background: var(--inverse-ink); }
+  .sw input:focus-visible + .track { outline: 2px solid var(--ink); outline-offset: 2px; }
+  .act { padding: 6px 13px; border-radius: 999px; font-size: 13px; color: var(--ink2); }
+  .act:hover { background: var(--selected); }
+
+  .pick { display: flex; flex-wrap: wrap; gap: 2px 16px; margin-bottom: 16px; align-items: center; }
+  .pick .seg button { background: none; }
+  .pick .seg button[aria-pressed="true"] { background: var(--inverse); color: var(--inverse-ink); }
+
+  .ctx { display: grid; grid-template-columns: 1.1fr 1.3fr .9fr; gap: 0; }
+  .ctx > div { padding: 0 24px; min-width: 0; }
+  .ctx > div + div { border-inline-start: 1px solid var(--divider); }
+  .ctx > div:first-child { padding-inline-start: 0; }
+  .cap { color: var(--ink3); font-size: 11px; text-transform: uppercase; letter-spacing: .06em; margin-bottom: 12px; }
+  .srow { display: flex; align-items: center; gap: 12px; padding: 8px 10px; border-radius: 12px; background: var(--selected); }
+  .srow + .srow { margin-top: 4px; background: none; }
+  .srow b { display: block; font-weight: 600; }
+  .srow span { color: var(--ink2); font-size: 12px; }
+  .slot { display: inline-flex; flex: none; }
+  .ph { width: 53px; height: 53px; border-radius: 50%; background: var(--chip); flex: none; }
+  .bg { background: var(--sidebar); padding: 14px; border-radius: 16px; }
+  .chat { position: relative; padding: 0 0 4px; }
+  .head { display: flex; align-items: center; justify-content: space-between; gap: 8px; position: relative; z-index: 1; }
+  .head .circle { width: 40px; height: 40px; border-radius: 50%; display: grid; place-items: center; color: var(--ink2); }
+  .head .who { display: flex; align-items: center; gap: 8px; padding: 6px 14px 6px 8px; border-radius: 999px; font-weight: 600; font-size: 14px; }
+  .bubbles { margin-top: -22px; padding-top: 34px; display: grid; gap: 8px; }
+  .bubble { padding: 9px 14px; border-radius: 18px; max-width: 80%; background: var(--agent); }
+  .bubble.u { justify-self: end; background: var(--user); color: var(--user-ink); }
+  .hero { display: grid; justify-items: center; gap: 12px; padding-top: 8px; }
+  .hero b { font-size: 20px; font-weight: 600; }
+  .hero span { color: var(--ink2); }
+
+  .row { display: flex; flex-wrap: wrap; gap: 20px 32px; padding: 28px 0; border-top: 1px solid var(--divider); align-items: flex-start; }
+  .row .info { flex: 1 1 230px; min-width: 210px; max-width: 280px; }
+  .row .info p { color: var(--ink2); margin-top: 6px; }
+  .facts { display: grid; grid-template-columns: auto 1fr; gap: 3px 12px; margin: 14px 0 0; font-size: 12px; }
+  .facts dt { color: var(--ink3); } .facts dd { margin: 0; font-variant-numeric: tabular-nums; }
+  .badge { display: inline-block; font-size: 11px; padding: 1px 8px; border-radius: 99px; background: var(--chip); color: var(--ink2); margin-inline-start: 8px; vertical-align: 1px; font-weight: 500; }
+  .col { display: grid; gap: 14px; }
+  .line { display: flex; align-items: flex-end; gap: 20px; }
+  .line figure { margin: 0; display: grid; justify-items: center; gap: 6px; }
+  .line figcaption { font-size: 10.5px; color: var(--ink3); white-space: nowrap; }
+  .tag { font-size: 11px; color: var(--ink3); margin-bottom: 4px; }
+  .mag { display: flex; flex-wrap: wrap; gap: 16px; }
+
+  .spec { display: grid; grid-template-columns: repeat(auto-fit, minmax(340px, 1fr)); gap: 0 32px; }
+  details { border-top: 1px solid var(--divider); padding: 12px 0; }
+  summary { cursor: pointer; font-weight: 600; }
+  table { border-collapse: collapse; width: 100%; margin-top: 10px; font-size: 12px; font-variant-numeric: tabular-nums; }
+  th, td { text-align: start; padding: 3px 8px 3px 0; vertical-align: top; }
+  th { color: var(--ink3); font-weight: 500; }
+  td.p { color: var(--ink2); }
+  pre { margin: 10px 0 0; padding: 10px 12px; background: var(--chip); border-radius: 10px; overflow-x: auto; font: 11px/1.5 ui-monospace, SFMono-Regular, Menlo, monospace; }
+  .notes { display: grid; grid-template-columns: repeat(auto-fit, minmax(340px, 1fr)); gap: 24px 32px; }
+  .notes h3 { margin-bottom: 6px; }
+  .notes ul { margin: 0; padding-inline-start: 18px; color: var(--ink2); }
+  .notes li + li { margin-top: 4px; }
+  code { font: 12px ui-monospace, SFMono-Regular, Menlo, monospace; background: var(--chip); padding: 1px 5px; border-radius: 5px; color: var(--ink); }
+  .rmnote { margin-top: 10px; font-size: 12px; color: var(--ink3); }
+
+  .av { position: relative; flex: none; width: var(--d); height: var(--d); }
+  .av .body, .av .eyes, .av .eye { will-change: transform; }
+  .av .body { position: absolute; inset: 0; border-radius: 50%; background: var(--body); transform-origin: 50% 55%; }
+  .av .eyes { position: absolute; inset: 0; transform-origin: 50% 52%; }
+  .av .eye { position: absolute; top: 34%; width: 15%; height: 36%; border-radius: 999px; background: var(--ink-eye); }
+  .av .eye.l { left: 25.5%; } .av .eye.r { left: 59.5%; }
+  .av { --ink-eye: var(--eye); }
+
+  @keyframes calm-pulse { 0%, 100% { opacity: 1; } 50% { opacity: .8; } }
+  :root[data-rm="on"] .av, .av.calm { animation: calm-pulse 2s ease-in-out infinite; }
+  :root[data-paused] .av, :root[data-paused] .av * { animation-play-state: paused !important; }
+
+  @media (max-width: 860px) {
+    .ctx { grid-template-columns: 1fr; gap: 28px; }
+    .ctx > div, .ctx > div:first-child { padding: 0; border: 0; }
+    .row .info { max-width: none; }
+  }
+</style>
+
+<main>
+  <header class="bar glass">
+    <span class="name">Pal · Avatar loading</span>
+    <div class="seg" role="group" aria-label="Appearance">
+      <button type="button" data-theme-set="light">Light</button>
+      <button type="button" data-theme-set="dark">Dark</button>
+    </div>
+    <label class="sw"><input type="checkbox" id="rm" role="switch"><span class="track"></span>Reduce Motion</label>
+    <button type="button" class="act" id="pause">Pause</button>
+    <button type="button" class="act" id="restart">Restart</button>
+  </header>
+
+  <h1>New loading animations for the bot avatar</h1>
+  <p class="lede">Mockup for owner approval, no app code. Variant 0 is the look that ships today. Variants 1 to 6 keep the two vertical eyes and lean on zooming them big and small. Every loop starts and ends at rest, so it can wait indefinitely without a visible seam.</p>
+
+  <section id="context">
+    <h2>In context</h2>
+    <p class="sub">The same variant at the three real avatar sizes. The chat header is Liquid Glass with no tint and no stroke.</p>
+    <div class="pick">
+      <div class="seg" id="ctxVariant" role="group" aria-label="Variant"></div>
+      <div class="seg" id="ctxAccent" role="group" aria-label="Accent"></div>
+    </div>
+    <div class="ctx">
+      <div>
+        <div class="cap">Sidebar row · 53 pt</div>
+        <div class="bg">
+          <div class="srow"><span class="slot" data-slot="53"></span><div><b>Pixel</b><span>Working…</span></div></div>
+          <div class="srow"><span class="ph"></span><div><b>Notes</b><span>Idle</span></div></div>
+        </div>
+      </div>
+      <div>
+        <div class="cap">Chat header · 26 pt</div>
+        <div class="chat">
+          <div class="head">
+            <span class="circle glass">‹</span>
+            <span class="who glass"><span class="slot" data-slot="26"></span>Pixel</span>
+            <span class="circle glass">⋯</span>
+          </div>
+          <div class="bubbles"><div class="bubble">Looking into it now.</div><div class="bubble u">Thanks, take your time.</div></div>
+        </div>
+      </div>
+      <div>
+        <div class="cap">Large · 127 pt</div>
+        <div class="hero"><span class="slot" data-slot="127"></span><b>Pixel</b><span>Working…</span></div>
+      </div>
+    </div>
+  </section>
+
+  <section id="matrix">
+    <h2>The set</h2>
+    <p class="sub">Per variant: real sizes for two example accents (chat header 26, sidebar row 53, large 127), a magnified view, and the Reduce Motion fallback shown permanently on the right. The toolbar switch applies Reduce Motion to every avatar on the page.</p>
+    <div id="rows"></div>
+  </section>
+
+  <section id="spec">
+    <h2>Timing and easing</h2>
+    <p class="sub">Generated from the same keyframe table that drives the animations above, in the shape of <code>avatar-loading-clips.json</code> (<code>t</code> seconds, <code>ease</code> applied on the way into that key). Fields not listed are at their default.</p>
+    <div class="spec" id="specs"></div>
+  </section>
+
+  <section id="notes">
+    <div class="notes">
+      <div>
+        <h3>Easing</h3>
+        <ul>
+          <li>Only the four curves the app already has, from <code>Ease</code>: linear, easeIn (x²), easeOut, easeInOut (quad). CSS equivalents used here: <code>cubic-bezier(.55,.085,.68,.53)</code>, <code>cubic-bezier(.25,.46,.45,.94)</code>, <code>cubic-bezier(.455,.03,.515,.955)</code>.</li>
+          <li>Pops use easeOut, squishes use easeIn, holds and settles use easeInOut. Overshoot comes from keys (1.6, then 0.5, then 1.18, then 0.94, then 1), not from a spring curve, so the existing keyframe track plays it unchanged.</li>
+          <li>Durations: 1.8 to 4.4 s per loop, 0.3 to 0.5 s of rest at each end. Pops land in 0.12 to 0.18 s, the Wiggle shakes at about 4 Hz.</li>
+        </ul>
+      </div>
+      <div>
+        <h3>Swift mapping</h3>
+        <ul>
+          <li>Each variant is a clip in <code>avatar-loading-clips.json</code> format, using existing pose fields: <code>eyeScale</code>, <code>eyeOpen</code>, <code>eyeX/eyeY</code>, <code>eyeRoll</code>, <code>bodyX/bodyY</code>, <code>bodyScaleX/Y</code>, <code>bodyRotation</code>.</li>
+          <li>One new pose pair is needed for Take Turns, Wiggle and the left/right beats: <code>eyeScaleL</code> and <code>eyeScaleR</code> (multiply <code>eyeScale</code>). Everything else exists today.</li>
+          <li>All clips start and end at rest, so they drop into the shuffled bag and the existing 0.3 s envelope. Whether they replace or join the 29 current clips is the owner's call.</li>
+          <li>Position units here are percent of the avatar diameter (eye offset = pose × 40, body offset = pose × 50). The port must re-check against the app's pose scale.</li>
+        </ul>
+      </div>
+      <div>
+        <h3>Cost</h3>
+        <ul>
+          <li>Only <code>transform</code> and <code>opacity</code> animate. No size, position, border, shadow or filter changes, so no layout and no repaint of neighbours.</li>
+          <li>Three composited layers per avatar (body, eye pair, each eye) with <code>will-change: transform</code> in this mockup. In the app the avatar frame never changes size, only the drawn pose.</li>
+          <li>The solid eye surface is cached by pose (<code>SolidEyeKey</code>, 32 entries). Animating <code>eyeScale</code> per frame produces a new key at 30 fps and churns that cache. Quantise scale to steps of 1/32, or apply scale as a post-transform on the cached ring, before shipping.</li>
+          <li>Same frame rate as today: 30 fps loop, 20 fps in Reduce Motion.</li>
+        </ul>
+      </div>
+      <div>
+        <h3>Reduce Motion</h3>
+        <ul>
+          <li>No movement. Eyes hold a calm version of each variant's signature pose and the whole avatar breathes in opacity from 1 to 0.8 over 2 s, the same <code>reducedPulsePeriod</code> the app already uses.</li>
+          <li>The toolbar switch starts from the system setting (<code>prefers-reduced-motion</code>) and simulates it for every avatar.</li>
+        </ul>
+        <p class="rmnote" id="rmState"></p>
+      </div>
+      <div>
+        <h3>Tokens and glass</h3>
+        <ul>
+          <li>Surfaces and text use the real swatches: content, sidebar, divider, selected, chip, agent and user bubble, inverse. Selected controls use the inverse fill, no system blue anywhere.</li>
+          <li>Glass is used only for the floating toolbar and the chat header controls: no tint, no stroke. Rows are flat on the canvas, separated by dividers, no card inside a card.</li>
+          <li>Avatar body is the bot accent, eyes switch between #f3f4fd and #1b1b1b by the app's luminance rule (dark below 110).</li>
+        </ul>
+      </div>
+      <div>
+        <h3>Open points for the owner</h3>
+        <ul>
+          <li>The notes say the body turns with the eyes and there are no eyes-only animations. Every variant here moves the body too. Take Turns and Wiggle make one eye bigger than the other, which you asked for, but it is a new idea for the avatar.</li>
+          <li>Variant 0 is a flat 2D excerpt (look up, glance and blink, scan down) of the shipped 3D clips. The app also draws working dots; they are left out here.</li>
+          <li>Heart (primary bot) has no chat accent, so the examples use two ordinary accents.</li>
+        </ul>
+      </div>
+    </div>
+  </section>
+</main>
+
+<script>
+const EASE = {
+  linear: 'linear',
+  easeIn: 'cubic-bezier(.55,.085,.68,.53)',
+  easeOut: 'cubic-bezier(.25,.46,.45,.94)',
+  easeInOut: 'cubic-bezier(.455,.03,.515,.955)'
+};
+const EYE_UNIT = 40, BODY_UNIT = 50;
+const ACCENTS = [
+  { id: 'A', hex: '#E6B85C' },
+  { id: 'B', hex: '#5B3FD4' }
+];
+const SIZES = [
+  { d: 26, label: 'chat header' },
+  { d: 53, label: 'sidebar row' },
+  { d: 127, label: 'large' }
+];
+
+function eyeInk(hex) {
+  const n = parseInt(hex.slice(1), 16);
+  const lum = 0.2126 * (n >> 16) + 0.7152 * ((n >> 8) & 255) + 0.0722 * (n & 255);
+  return lum < 110 ? '#f3f4fd' : '#1b1b1b';
+}
+ACCENTS.forEach(a => { a.eye = eyeInk(a.hex); a.inkName = a.eye === '#f3f4fd' ? 'light eyes' : 'dark eyes'; });
+
+const wide = { eyeScale: 1.6, bodyScaleX: .95, bodyScaleY: 1.06, bodyY: -.03 };
+const wiggleBody = { bodyScaleX: 1.03, bodyScaleY: .97 };
+const wiggleKeys = [0, 1, 2, 3, 4, 5].map(i => {
+  const s = i % 2 ? 1 : -1;
+  return [+(.3 + i * .12).toFixed(2), 'easeInOut', {
+    eyeScaleL: s < 0 ? 1.45 : 1.15, eyeScaleR: s < 0 ? 1.15 : 1.45,
+    eyeRoll: 16 * s, eyeX: .05 * s, bodyRotation: 6 * s, ...wiggleBody
+  }];
+});
+
+const looks = {
+  up: { eyeX: .11, eyeY: -.13, eyeRoll: -13, bodyX: .03, bodyRotation: -3 },
+  glance: { eyeX: -.13, eyeY: -.12, eyeRoll: 15, bodyX: -.06, bodyRotation: 3 },
+  scanA: { eyeX: -.13, eyeY: .11, eyeRoll: 33, bodyX: -.03, bodyRotation: 4 },
+  scanB: { eyeY: .19, bodyX: -.005 },
+  scanC: { eyeX: .17, eyeY: .12, eyeRoll: -36, bodyX: .02, bodyRotation: -4 }
+};
+
+const VARIANTS = [
+  {
+    id: 'current', no: 0, name: 'Current look-around', badge: 'ships today',
+    blurb: 'Shipped loop, excerpt of three of its clips: look up, glance and blink, scan down. Eyes stay one size.',
+    calm: { eyeX: .2, eyeY: -.28, eyeRoll: -12, eyeScale: .92, bodyX: .05 },
+    keys: [
+      [0, 'easeInOut', {}],
+      [.5, 'easeInOut', looks.up], [1, 'easeInOut', looks.up],
+      [1.4, 'easeInOut', { eyeY: -.18, bodyY: -.035 }], [1.5, 'easeInOut', { eyeY: -.18, bodyY: -.035 }],
+      [2, 'easeInOut', {}],
+      [2.4, 'easeInOut', looks.glance], [2.5, 'easeInOut', looks.glance],
+      [2.58, 'easeIn', { ...looks.glance, eyeOpen: .1 }], [2.67, 'easeOut', looks.glance],
+      [3, 'easeInOut', { ...looks.glance, eyeY: -.16 }],
+      [3.5, 'easeInOut', {}],
+      [3.9, 'easeOut', looks.scanA], [4.45, 'easeIn', looks.scanB],
+      [5, 'easeOut', looks.scanC], [5.45, 'easeInOut', looks.scanA],
+      [6, 'easeIn', looks.scanB], [6.55, 'easeOut', looks.scanC],
+      [7, 'easeOut', {}]
+    ]
+  },
+  {
+    id: 'pop', no: 1, name: 'Pop & Squish',
+    blurb: 'Eyes pop wide, hold the gasp, then squish tiny and boing back.',
+    calm: { eyeScale: 1.12 },
+    keys: [
+      [0, 'easeInOut', {}],
+      [.14, 'easeIn', { eyeScale: .82, bodyScaleX: 1.03, bodyScaleY: .96 }],
+      [.3, 'easeOut', { eyeScale: 1.6, bodyScaleX: .97, bodyScaleY: 1.05, bodyY: -.02 }],
+      [.54, 'easeInOut', { eyeScale: 1.6, bodyScaleX: .98, bodyScaleY: 1.03, bodyY: -.015 }],
+      [.7, 'easeIn', { eyeScale: .5, bodyScaleX: 1.05, bodyScaleY: .93 }],
+      [.94, 'easeInOut', { eyeScale: .5, bodyScaleX: 1.04, bodyScaleY: .94 }],
+      [1.14, 'easeOut', { eyeScale: 1.18, bodyScaleY: 1.02 }],
+      [1.34, 'easeInOut', { eyeScale: .94 }],
+      [1.52, 'easeInOut', {}],
+      [2, 'easeInOut', {}]
+    ]
+  },
+  {
+    id: 'turns', no: 2, name: 'Take Turns',
+    blurb: 'One eye swells while the other shrinks, then they trade places and the head tilts along.',
+    calm: { eyeScaleL: 1.12, eyeScaleR: .92, bodyRotation: -2 },
+    keys: [
+      [0, 'easeInOut', {}],
+      [.28, 'easeOut', { eyeScaleL: 1.6, eyeScaleR: .62, bodyRotation: -5, eyeRoll: -5 }],
+      [.7, 'easeInOut', { eyeScaleL: 1.6, eyeScaleR: .58, bodyRotation: -6, eyeRoll: -5 }],
+      [1, 'easeInOut', { eyeScaleL: .62, eyeScaleR: 1.6, bodyRotation: 5, eyeRoll: 5, bodyY: -.01 }],
+      [1.4, 'easeInOut', { eyeScaleL: .58, eyeScaleR: 1.6, bodyRotation: 6, eyeRoll: 5 }],
+      [1.7, 'easeInOut', { eyeScaleL: 1.45, eyeScaleR: .8, bodyRotation: -3, eyeRoll: -3 }],
+      [2, 'easeOut', { eyeScaleL: .85, eyeScaleR: 1.2, bodyRotation: 2, eyeRoll: 2 }],
+      [2.35, 'easeOut', {}],
+      [2.8, 'easeInOut', {}]
+    ]
+  },
+  {
+    id: 'wiggle', no: 3, name: 'Cheeky Wiggle',
+    blurb: 'Eyes widen, then shimmy side to side with the bigger eye on the wiggle side, ending in a grin-squint.',
+    calm: { eyeRoll: -6, eyeScale: 1.1 },
+    keys: [
+      [0, 'easeInOut', {}],
+      [.18, 'easeOut', { eyeScale: 1.3, ...wiggleBody }],
+      ...wiggleKeys,
+      [1.02, 'easeInOut', { eyeScale: 1.3, ...wiggleBody }],
+      [1.2, 'easeOut', { eyeScale: .8, bodyScaleX: .98, bodyScaleY: 1.04, bodyY: -.02 }],
+      [1.5, 'easeOut', {}],
+      [1.9, 'easeInOut', {}]
+    ]
+  },
+  {
+    id: 'spring', no: 4, name: 'Spring Bounce',
+    blurb: 'Eyes launch like they are on springs: big, small, big, settling in ever smaller bounces.',
+    calm: { eyeScale: 1.06 },
+    keys: [
+      [0, 'easeInOut', {}],
+      [.1, 'easeIn', { eyeScale: .8, eyeY: .02, bodyScaleX: 1.03, bodyScaleY: .97 }],
+      [.26, 'easeOut', { eyeScale: 1.65, eyeY: -.06, bodyScaleX: .97, bodyScaleY: 1.04, bodyY: -.02 }],
+      [.42, 'easeInOut', { eyeScale: .7, eyeY: .03, bodyScaleX: 1.03, bodyScaleY: .97 }],
+      [.56, 'easeInOut', { eyeScale: 1.35, eyeY: -.03, bodyScaleX: .99, bodyScaleY: 1.02, bodyY: -.008 }],
+      [.69, 'easeInOut', { eyeScale: .85, eyeY: .015 }],
+      [.8, 'easeInOut', { eyeScale: 1.15, eyeY: -.012 }],
+      [.9, 'easeInOut', { eyeScale: .96, eyeY: .004 }],
+      [1, 'easeInOut', { eyeScale: 1.04 }],
+      [1.1, 'easeInOut', {}],
+      [1.8, 'easeInOut', {}]
+    ]
+  },
+  {
+    id: 'double', no: 5, name: 'Double-Take',
+    blurb: 'A casual glance aside, a beat of nothing, then the eyes snap wide and shake: wait, what?',
+    calm: { eyeX: .06, eyeScale: 1.05 },
+    keys: [
+      [0, 'easeInOut', {}],
+      [.3, 'easeInOut', { eyeX: .12, bodyX: .05, bodyRotation: 3, eyeScale: .9 }],
+      [.8, 'easeInOut', { eyeX: .12, bodyX: .05, bodyRotation: 3, eyeScale: .9 }],
+      [1, 'easeIn', { eyeX: .02, eyeScale: .7 }],
+      [1.18, 'easeOut', { ...wide, eyeX: -.03 }],
+      [1.28, 'easeInOut', { ...wide, eyeX: .03 }],
+      [1.38, 'easeInOut', { ...wide, eyeX: -.03 }],
+      [1.48, 'easeInOut', { ...wide, eyeX: .03 }],
+      [1.58, 'easeInOut', { ...wide, eyeX: -.02 }],
+      [1.72, 'easeInOut', { ...wide, eyeScale: 1.55 }],
+      [2.2, 'easeInOut', { ...wide, eyeScale: 1.55 }],
+      [2.55, 'easeOut', { eyeScale: .8, bodyScaleX: 1.04, bodyScaleY: .95 }],
+      [2.9, 'easeInOut', {}],
+      [3.3, 'easeInOut', {}]
+    ]
+  },
+  {
+    id: 'sleepy', no: 6, name: 'Sleepy to Wide Awake',
+    blurb: 'Eyes droop and nod off, then jolt wide awake with a hop and settle back to rest.',
+    calm: { eyeOpen: .55, eyeY: .02 },
+    keys: [
+      [0, 'easeInOut', {}],
+      [.5, 'easeInOut', { eyeOpen: .5, eyeY: .02, bodyY: .01, bodyRotation: -3 }],
+      [1.1, 'easeInOut', { eyeOpen: .3, eyeY: .035, bodyY: .02, bodyRotation: -5 }],
+      [1.45, 'easeIn', { eyeOpen: .45, eyeY: .03, bodyY: .04, bodyRotation: -9 }],
+      [1.75, 'easeOut', { eyeOpen: .32, eyeY: .035, bodyY: .02, bodyRotation: -4 }],
+      [2.2, 'easeInOut', { eyeOpen: .16, eyeY: .045, bodyY: .03, bodyRotation: -6 }],
+      [2.55, 'easeIn', { eyeOpen: .08, eyeY: .05, bodyY: .05, bodyRotation: -10 }],
+      [2.7, 'easeOut', { eyeScale: 1.6, bodyY: -.05, bodyScaleX: .95, bodyScaleY: 1.07 }],
+      [3.2, 'easeInOut', { eyeScale: 1.6, bodyY: -.03, bodyScaleX: .97, bodyScaleY: 1.04 }],
+      [3.6, 'easeInOut', { eyeScale: 1.15, bodyScaleY: 1.01 }],
+      [4, 'easeOut', {}],
+      [4.4, 'easeInOut', {}]
+    ]
+  }
+];
+
+const n = v => +v.toFixed(3);
+function full(p) {
+  return {
+    eyeScaleL: (p.eyeScaleL ?? 1) * (p.eyeScale ?? 1),
+    eyeScaleR: (p.eyeScaleR ?? 1) * (p.eyeScale ?? 1),
+    eyeOpen: p.eyeOpen ?? 1, eyeX: p.eyeX ?? 0, eyeY: p.eyeY ?? 0, eyeRoll: p.eyeRoll ?? 0,
+    bodyX: p.bodyX ?? 0, bodyY: p.bodyY ?? 0,
+    bodyScaleX: p.bodyScaleX ?? 1, bodyScaleY: p.bodyScaleY ?? 1, bodyRotation: p.bodyRotation ?? 0
+  };
+}
+const TRACKS = {
+  body: { sel: '.body', tf: p => `translate(${n(p.bodyX * BODY_UNIT)}%, ${n(p.bodyY * BODY_UNIT)}%) rotate(${n(p.bodyRotation)}deg) scale(${n(p.bodyScaleX)}, ${n(p.bodyScaleY)})` },
+  eyes: { sel: '.eyes', tf: p => `translate(${n(p.eyeX * EYE_UNIT)}%, ${n(p.eyeY * EYE_UNIT)}%) rotate(${n(p.eyeRoll)}deg)` },
+  l: { sel: '.eye.l', tf: p => `scale(${n(p.eyeScaleL)}, ${n(p.eyeScaleL * p.eyeOpen)})` },
+  r: { sel: '.eye.r', tf: p => `scale(${n(p.eyeScaleR)}, ${n(p.eyeScaleR * p.eyeOpen)})` }
+};
+const dur = v => v.keys[v.keys.length - 1][0];
+
+function buildCSS() {
+  let css = '';
+  for (const v of VARIANTS) {
+    const at = `.av[data-v="${v.id}"]`;
+    const calm = full(v.calm);
+    const rm = `:root[data-rm="on"] ${at}`, cs = `.av.calm[data-v="${v.id}"]`;
+    for (const [name, t] of Object.entries(TRACKS)) {
+      const frames = v.keys.map(([time, , pose], i) => {
+        const next = v.keys[i + 1];
+        const ease = next ? `animation-timing-function:${EASE[next[1]]};` : '';
+        return `${n(time / dur(v) * 100)}%{transform:${t.tf(full(pose))};${ease}}`;
+      }).join('');
+      css += `@keyframes ${v.id}-${name}{${frames}}`;
+      css += `${at} ${t.sel}{animation:${v.id}-${name} ${dur(v)}s linear infinite}`;
+      css += `${rm} ${t.sel},${cs} ${t.sel}{animation:none;transform:${t.tf(calm)}}`;
+    }
+  }
+  return css;
+}
+document.head.appendChild(Object.assign(document.createElement('style'), { textContent: buildCSS() }));
+
+function avatar(v, d, accent, extra = '') {
+  return `<div class="av ${extra}" data-v="${v.id}" style="--d:${d}px;--body:${accent.hex};--eye:${accent.eye}" aria-hidden="true"><i class="body"><i class="eyes"><i class="eye l"></i><i class="eye r"></i></i></i></div>`;
+}
+
+function peaks(v) {
+  const all = v.keys.flatMap(([, , p]) => { const f = full(p); return [f.eyeScaleL, f.eyeScaleR]; });
+  return { max: Math.max(...all), min: Math.min(...all) };
+}
+
+function row(v) {
+  const { max, min } = peaks(v);
+  const lines = ACCENTS.map(a => `<div><div class="tag">Accent ${a.id} · ${a.hex} · ${a.inkName}</div><div class="line">${SIZES.map(s => `<figure>${avatar(v, s.d, a)}<figcaption>${s.d} · ${s.label}</figcaption></figure>`).join('')}</div></div>`).join('');
+  return `<article class="row" data-v="${v.id}">
+    <div class="info">
+      <h3>${v.no} · ${v.name}${v.badge ? `<span class="badge">${v.badge}</span>` : ''}</h3>
+      <p>${v.blurb}</p>
+      <dl class="facts"><dt>Loop</dt><dd>${dur(v)} s</dd><dt>Eye scale</dt><dd>${n(min)}× to ${n(max)}×</dd><dt>Keys</dt><dd>${v.keys.length}</dd></dl>
+    </div>
+    <div class="col">${lines}</div>
+    <div class="col">
+      <div class="mag">${ACCENTS.map(a => `<figure style="margin:0"><div class="tag">Magnified · ${a.id}</div>${avatar(v, 190, a)}</figure>`).join('')}</div>
+      <div><div class="tag">Reduce Motion fallback</div><div class="line">${ACCENTS.map(a => avatar(v, 96, a, 'calm')).join('')}</div></div>
+    </div>
+  </article>`;
+}
+
+function poseText(p) {
+  return Object.entries(p).map(([k, x]) => `${k} ${x}`).join(', ') || 'rest';
+}
+
+function spec(v) {
+  const rows = v.keys.map(([t, ease, p]) => `<tr><td>${t}</td><td>${ease}</td><td class="p">${poseText(p)}</td></tr>`).join('');
+  const json = JSON.stringify({ name: v.id, keys: v.keys.map(([t, ease, pose]) => ({ t, ease, pose })) }, null, 1)
+    .replace(/\n\s+/g, ' ').replace(/\{ "t"/g, '\n  { "t"').replace(/\n\}/, ' \n}');
+  return `<details${v.no === 0 ? '' : ' open'}><summary>${v.no} · ${v.name} · ${dur(v)} s</summary>
+    <table><thead><tr><th>t (s)</th><th>ease</th><th>pose</th></tr></thead><tbody>${rows}</tbody></table>
+    <p class="rmnote">Calm fallback: ${poseText(v.calm)}, opacity 1 to 0.8 over 2 s.</p>
+    <pre>${json}</pre></details>`;
+}
+
+document.getElementById('rows').innerHTML = VARIANTS.map(row).join('');
+document.getElementById('specs').innerHTML = VARIANTS.map(spec).join('');
+
+const root = document.documentElement;
+const ctx = { v: VARIANTS[1], a: ACCENTS[0] };
+function renderContext() {
+  document.querySelectorAll('.slot').forEach(el => { el.innerHTML = avatar(ctx.v, +el.dataset.slot, ctx.a); });
+  syncPressed();
+}
+function syncPressed() {
+  document.querySelectorAll('[data-theme-set]').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.themeSet === root.dataset.theme)));
+  document.querySelectorAll('#ctxVariant button').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.id === ctx.v.id)));
+  document.querySelectorAll('#ctxAccent button').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.id === ctx.a.id)));
+}
+document.getElementById('ctxVariant').innerHTML = VARIANTS.map(v => `<button type="button" data-id="${v.id}">${v.no}</button>`).join('');
+document.getElementById('ctxAccent').innerHTML = ACCENTS.map(a => `<button type="button" data-id="${a.id}">Accent ${a.id}</button>`).join('');
+document.getElementById('ctxVariant').addEventListener('click', e => {
+  const b = e.target.closest('button'); if (!b) return;
+  ctx.v = VARIANTS.find(v => v.id === b.dataset.id); renderContext();
+});
+document.getElementById('ctxAccent').addEventListener('click', e => {
+  const b = e.target.closest('button'); if (!b) return;
+  ctx.a = ACCENTS.find(a => a.id === b.dataset.id); renderContext();
+});
+
+const system = q => window.matchMedia && matchMedia(q).matches;
+function setTheme(t) { root.dataset.theme = t; syncPressed(); }
+function setReduce(on) {
+  root.dataset.rm = on ? 'on' : 'off';
+  document.getElementById('rm').checked = on;
+  document.getElementById('rmState').textContent = `System setting detected: Reduce Motion ${system('(prefers-reduced-motion: reduce)') ? 'on' : 'off'}. Switch now: ${on ? 'on' : 'off'}.`;
+}
+document.querySelectorAll('[data-theme-set]').forEach(b => b.addEventListener('click', () => setTheme(b.dataset.themeSet)));
+document.getElementById('rm').addEventListener('change', e => setReduce(e.target.checked));
+document.getElementById('pause').addEventListener('click', e => {
+  const paused = root.toggleAttribute('data-paused');
+  e.currentTarget.textContent = paused ? 'Play' : 'Pause';
+});
+document.getElementById('restart').addEventListener('click', () => {
+  document.getAnimations().forEach(a => { a.cancel(); a.play(); });
+});
+
+setTheme(system('(prefers-color-scheme: dark)') ? 'dark' : 'light');
+setReduce(system('(prefers-reduced-motion: reduce)'));
+renderContext();
+</script>
