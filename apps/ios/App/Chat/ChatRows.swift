@@ -60,6 +60,7 @@ struct ChatRowView: View {
             }
             .environment(\.messageActions, actions)
             .environment(\.chatImageLoader, model.imageLoader)
+            .environment(\.chatFileActions, model.fileActions)
             .rowHoverWiring(actions)
         case .assistant(let parsed):
             let actions = messageActions(for: parsed.source, tables: { parsed.document.tables })
@@ -152,12 +153,7 @@ struct UserBubble: View {
                                 UserQuoteBlock(text: quote, foreground: paint.foreground)
                             }
                             if !message.body.isEmpty {
-                                InlineText(
-                                    text: message.attributedBody,
-                                    highlight: highlight,
-                                    isCurrentMatch: isCurrentMatch,
-                                    foreground: paint.foreground
-                                )
+                                UserBodyText(parts: message, highlight: highlight, isCurrentMatch: isCurrentMatch, foreground: paint.foreground)
                             }
                         }
                         .bubbleTextSelection()
@@ -261,6 +257,7 @@ struct BotThreadLinkRow: View {
 struct UserMessageParts: Equatable {
     let quote: String?
     let body: String
+    let mentions: [FileMention]
     let attributedBody: AttributedString
     let spoken: String
 
@@ -282,8 +279,9 @@ struct UserMessageParts: Equatable {
         let (quote, body) = Self.split(text)
         self.quote = quote
         self.body = body
-        attributedBody = AttributedString(body)
-        spoken = [quote, body.isEmpty ? nil : body].compactMap { $0 }.joined(separator: "\n")
+        mentions = FileMentions.find(in: body)
+        attributedBody = FileMentionBody.attributed(body, mentions: mentions)
+        spoken = [quote, body.isEmpty ? nil : FileMentionBody.spoken(body, mentions: mentions)].compactMap { $0 }.joined(separator: "\n")
     }
 
     private static func split(_ text: String) -> (quote: String?, body: String) {

@@ -1,12 +1,22 @@
 import SwiftUI
 
 public enum InlineTextComposer {
-    public static func compose(_ text: AttributedString, linkIcon: (URL) -> Text) -> Text {
+    public static func compose(
+        _ text: AttributedString,
+        dimmedInk: Color? = nil,
+        linkIcon: (URL) -> Text,
+        fileIcon: (InlineFileMention) -> Text = { _ in Text("") }
+    ) -> Text {
         var pieces: [Text] = []
         var pending = AttributedString()
-        for (link, range) in text.runs[\.link] {
+        for (link, mention, range) in text.runs[\.link, \.fileMention] {
             var slice = AttributedString(text[range])
-            if let link {
+            if let mention {
+                pieces.append(Text(pending))
+                pieces.append(fileIcon(mention))
+                pieces.append(mentionLabel(slice, mention: mention, dimmedInk: dimmedInk))
+                pending = AttributedString()
+            } else if let link {
                 pieces.append(Text(pending))
                 pieces.append(linkIcon(link))
                 slice.underlineStyle = .single
@@ -17,6 +27,15 @@ public enum InlineTextComposer {
         }
         pieces.append(Text(pending))
         return joined(pieces[...])
+    }
+
+    private static func mentionLabel(_ slice: AttributedString, mention: InlineFileMention, dimmedInk: Color?) -> Text {
+        var label = AttributedString("\u{2060}") + slice
+        label.underlineStyle = nil
+        let text = Text(label).fontWeight(InlineFileMentionMetrics.weight)
+        guard mention.isMissing else { return text }
+        let struck = text.strikethrough()
+        return dimmedInk.map { struck.foregroundStyle($0) } ?? struck
     }
 
     private static func joined(_ pieces: ArraySlice<Text>) -> Text {
