@@ -2,6 +2,8 @@ import PalDesign
 import SwiftUI
 
 struct SetupButton: View {
+    @Environment(\.isEnabled) private var isEnabled
+
     enum Kind {
         case primary
         case secondary
@@ -25,7 +27,7 @@ struct SetupButton: View {
             }
             .setupButtonLabel(SetupFooterMetrics.buttons(fillsWidth: fillsWidth), role: kind.role, fillsWidth: fillsWidth)
         }
-        .glassButtonStyle(prominent: kind == .primary)
+        .glassButtonStyle(prominent: kind == .primary && isEnabled && !isBusy)
         .disabled(isBusy)
         .accessibilityLabel(Text(title))
         .accessibilityIdentifier(identifier)
