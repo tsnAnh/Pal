@@ -34,6 +34,11 @@ logger = logging.getLogger(__name__)
 # it) ships uid 1000 `pn`; a root Xvnc/Chromium/cua-driver is the wrong shape (Chromium refuses the sandbox,
 # AT-SPI wants a user session). Falls back to the exec default when the image has no such user.
 DESKTOP_USER = "pn"
+# An image can keep HOME=/root in the container's own env (docker exec -u does not reset it), where uid 1000 cannot
+# write and Chrome's crashpad aborts at start. The desktop user's own home is the only safe one.
+DESKTOP_HOME = f"/home/{DESKTOP_USER}"
+DESKTOP_ENV = {"HOME": DESKTOP_HOME, "XDG_CONFIG_HOME": f"{DESKTOP_HOME}/.config",
+               "XDG_CACHE_HOME": f"{DESKTOP_HOME}/.cache"}
 _REQUIRED = ("Xvnc", "xfwm4", "xfce4-panel", "xfdesktop", "xfsettingsd", "dbus-run-session", "xauth", "xdpyinfo", "xprop")
 SANDBOX_IMAGE_HINT = "nousresearch/hermes-sandbox:desktop"
 
@@ -204,6 +209,19 @@ def _user_for(env: Any) -> Optional[str]:
     return user
 
 
+def desktop_env_args() -> list[str]:
+    """``docker run`` / ``docker exec`` flags that set :data:`DESKTOP_ENV` as literal ``-e NAME=value`` words
+    (docker_env is name-only: its values would also land in the host's docker CLI environment)."""
+    return [arg for name, value in DESKTOP_ENV.items() for arg in ("-e", f"{name}={value}")]
+
+
+def desktop_env(env: Any, published: Optional[dict[str, str]] = None) -> dict[str, str]:
+    """Env every desktop-user process (launcher, Chrome, cua-driver) starts with inside ``env``: the desktop
+    user's HOME and XDG dirs, then ``published`` (the launcher's per-profile XDG dirs win over the defaults).
+    Empty defaults when the image has no desktop user and the exec default account is used."""
+    return {**(DESKTOP_ENV if _user_for(env) else {}), **(published or {})}
+
+
 def missing_binaries(env: Any) -> list[str]:
     script = "for b in " + " ".join(_REQUIRED) + '; do command -v "$b" >/dev/null 2>&1 || echo "$b"; done'
     proc = streams.run_in(env, ["bash", "-c", script], user=_user_for(env), timeout=20)
@@ -288,12 +306,14 @@ def start(env: Any, profile: str, *, geometry: str, wait_seconds: float = 20.0,
         f" echo {shlex.quote(base64.b64encode(wallpaper).decode())} | base64 -d > wallpaper.png;"
         " chmod 0700 . launcher.sh"
     )
+    if user:
+        seed += f"; mkdir -p {shlex.quote(DESKTOP_ENV['XDG_CONFIG_HOME'])} {shlex.quote(DESKTOP_ENV['XDG_CACHE_HOME'])}"
     proc = streams.run_in(env, ["bash", "-c", seed], user=user, timeout=30)
     if proc.returncode != 0:
         raise RuntimeError(f"could not seed the sandbox desktop dir: {proc.stderr.decode('utf-8', 'replace')[-500:]}")
     num = 20  # one profile per sandbox; the launcher's stale-lock logic handles a leftover :20
     child_env = {
-        "HERMES_BD_PROFILE": profile, "HERMES_BD_DISPLAY_NUM": str(num), "HERMES_BD_SOCKET": f"{rdir}/rfb.sock",
+        **desktop_env(env), "HERMES_BD_PROFILE": profile, "HERMES_BD_DISPLAY_NUM": str(num), "HERMES_BD_SOCKET": f"{rdir}/rfb.sock",
         "HERMES_BD_XAUTH": f"{rdir}/Xauthority", "HERMES_BD_ENV_FILE": f"{rdir}/env",
         "HERMES_BD_CONFIG_HOME": f"{rdir}/xdg", "HERMES_BD_GEOMETRY": geometry, "HERMES_BD_WALLPAPER": f"{rdir}/wallpaper.png",
     }
@@ -369,7 +389,7 @@ def open_rfb_stream(env: Any, profile: str) -> subprocess.Popen:
 def cua_mcp_invocation(env: Any, profile: str, published: dict[str, str]) -> tuple[str, list[str]]:
     """``(command, args)`` for ``StdioServerParameters``: the backend's exec prefix running ``cua-driver mcp`` on
     the sandbox display."""
-    argv = streams.remote_command(env, ["cua-driver", "mcp", "--no-overlay"], child_env=published,
+    argv = streams.remote_command(env, ["cua-driver", "mcp", "--no-overlay"], child_env=desktop_env(env, published),
                                   user=_user_for(env), interactive=True)
     if argv is None:
         raise RuntimeError(f"{type(env).__name__} cannot host cua-driver")
