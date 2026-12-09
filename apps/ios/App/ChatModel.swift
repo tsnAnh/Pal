@@ -33,7 +33,7 @@ final class ChatModel {
     @ObservationIgnored var draftWork: Task<Void, Never>?
     var attachments: [PendingAttachment] { pending.items }
     var localImages: [String: Data] = [:]
-    var slashItems: [SlashItem] { links.slashSkills.items(for: openedBot.name) }
+    let mentionTracker = MentionTracker()
     private(set) var fileRefResult: FileRefResult?
     private var fileRefTask: Task<Void, Never>?
     private(set) var reactions: [String: String] = [:]
@@ -175,7 +175,7 @@ final class ChatModel {
         lastSeenStore.record(Date(), for: bot.name)
     }
 
-    func send(_ text: String) {
+    func send(_ text: String, mentions: [String] = []) {
         let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
         let staged = pending.readyToSend
         guard !trimmed.isEmpty || !staged.isEmpty, canSendAttachments else { return }
@@ -198,7 +198,7 @@ final class ChatModel {
         }
         let sentAttachments = pending.removeAll()
         let provisional = OutboxEntry(
-            submissionID: UUID().uuidString, botID: bot.name, text: body, attachments: images,
+            submissionID: UUID().uuidString, botID: bot.name, text: body, attachments: images, mentions: mentions,
             createdAt: Date(), state: .pending, attempts: 0
         )
         unsaved.append(provisional)
@@ -207,12 +207,12 @@ final class ChatModel {
         Task {
             do {
                 let entry = try await outbox.enqueue(
-                    botID: bot.name, text: body, attachments: images, submissionID: provisional.submissionID
+                    botID: bot.name, text: body, attachments: images, submissionID: provisional.submissionID, mentions: mentions
                 )
                 unsaved.removeAll { $0.submissionID == entry.submissionID }
                 forgetInDraft(sentAttachments.map(\.id))
                 await refreshOutbox()
-                _ = await outbox.deliver(entry.submissionID)
+                reportMentions(await outbox.deliver(entry.submissionID))
                 await refreshOutbox()
             } catch {
                 unsaved.removeAll { $0.submissionID == provisional.submissionID }
@@ -258,7 +258,7 @@ final class ChatModel {
         Task {
             guard let entry = try? await outbox.requeue(failed) else { return }
             await refreshOutbox()
-            _ = await outbox.deliver(entry.submissionID)
+            reportMentions(await outbox.deliver(entry.submissionID))
             await refreshOutbox()
         }
     }

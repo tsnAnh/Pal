@@ -83,6 +83,7 @@ struct ChatBottomBar: View {
                     .padding(.horizontal, ChatMetrics.edgeMargin)
                     .transition(.move(edge: .bottom).combined(with: .opacity))
                 }
+                MentionNoticeLines(tracker: model.mentionTracker)
                 composer
             }
             .animation(.snappy(duration: 0.2), value: hub.usageNotice)
@@ -116,13 +117,13 @@ struct ChatBottomBar: View {
             dictation: dictation,
             draft: $draft,
             focused: focused,
-            send: { text in
+            send: { text, mentions in
                 dictation.stop()
                 var settled = Transaction()
                 settled.disablesAnimations = true
                 withTransaction(settled) {
                     model.dismissError()
-                    model.send(text)
+                    model.send(text, mentions: mentions)
                     draft = ""
                 }
                 scroll.sent(animated: !reduceMotion)
@@ -135,7 +136,8 @@ struct ChatBottomBar: View {
             removeAttachment: { model.removeAttachment($0) },
             attachPhotos: { items in Task { await AttachmentStager.stage(photos: items, into: model.attachmentSink) } },
             attachCapture: { image in Task { await AttachmentStager.stage(image: image, into: model.attachmentSink) } },
-            attach: model.attachIntake
+            attach: model.attachIntake,
+            mentionBots: { model.mentionableBots() }
         )
         .onChange(of: draft) { _, text in model.noteDraft(text) }
     }

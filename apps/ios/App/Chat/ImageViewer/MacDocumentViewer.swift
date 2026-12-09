@@ -69,7 +69,7 @@ private struct MacDocumentViewer: View {
             dictation: dictation,
             draft: $composer.draft,
             focused: $composerFocused,
-            send: { _ in submit() },
+            send: { _, _ in submit() },
             openVoiceMode: nil,
             removeAttachment: { model.removeAttachment($0) },
             attachPhotos: attach.photos,

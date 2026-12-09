@@ -135,7 +135,7 @@ struct RoomView: View {
                 dictation: dictation,
                 draft: $draft,
                 focused: $composerFocused,
-                send: { text in
+                send: { text, _ in
                     dictation.stop()
                     model.send(text)
                     draft = ""

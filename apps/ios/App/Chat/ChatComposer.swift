@@ -19,7 +19,7 @@ struct ChatComposer: View {
     let dictation: DictationController
     @Binding var draft: String
     var focused: FocusState<Bool>.Binding
-    let send: (String) -> Void
+    let send: (String, [String]) -> Void
     let openVoiceMode: (() -> Void)?
     let removeAttachment: (UUID) -> Void
     let attachPhotos: ([PhotosPickerItem]) -> Void
@@ -27,6 +27,7 @@ struct ChatComposer: View {
     let attach: IntakeHandler
     var prompt: String?
     var clearGlass = false
+    var mentionBots: (() -> [MentionBot])?
 
     #if os(macOS)
     @Environment(MacShell.self) private var shell
@@ -37,9 +38,11 @@ struct ChatComposer: View {
     @State private var isFileImporterPresented = false
     @State private var pickedPhotos: [PhotosPickerItem] = []
     /// The draft the user dismissed the picker on; it stays closed until the draft changes.
-    @State private var dismissedDraft: String?
+    @State var dismissedDraft: String?
     @State private var fileRefIndex = 0
     @State private var slashSelection = SlashSelection()
+    @State var selection: TextSelection?
+    @State var mention = MentionComposerState()
 
     private var slashQuery: String? {
         slashItems == nil || dismissedDraft == draft ? nil : SlashCatalog.query(in: draft)
@@ -53,7 +56,7 @@ struct ChatComposer: View {
     private var selectedSlash: SlashItem? { slashSelection.item(in: slashMatches) }
 
     private var fileRefTrigger: FileRefTrigger? {
-        guard SlashCatalog.query(in: draft) == nil, dismissedDraft != draft else { return nil }
+        guard SlashCatalog.query(in: draft) == nil, mentionState == nil, dismissedDraft != draft else { return nil }
         return FileRefCatalog.trigger(in: draft)
     }
 
@@ -108,6 +111,7 @@ struct ChatComposer: View {
             if !attachments.isEmpty { AttachmentTray(attachments: attachments, remove: removeAttachment) }
             composerRow
                 .anchorPreference(key: SlashMenuKey.self, value: .bounds) { slashPresentation(over: $0) }
+                .anchorPreference(key: MentionMenuKey.self, value: .bounds) { mentionPresentation(over: $0) }
         }
         .padding(.horizontal, ChatMetrics.edgeMargin)
         .padding(.top, 8)
@@ -116,9 +120,10 @@ struct ChatComposer: View {
         .onChange(of: draft) { old, text in
             if fileRefIndex != 0 { fileRefIndex = 0 }
             slashSelection.reset()
+            reconcileMentions(from: old, to: text)
             if SlashCatalog.query(in: text) != nil {
                 if SlashCatalog.query(in: old) == nil { refreshSlashItems() }
-            } else if let trigger = FileRefCatalog.trigger(in: text) {
+            } else if mentionState == nil, let trigger = FileRefCatalog.trigger(in: text) {
                 loadFileRefs(trigger.word)
             }
         }
@@ -184,15 +189,17 @@ struct ChatComposer: View {
             modifiers: press.modifiers.composerModifiers,
             isComposing: isComposingText,
             platform: ComposerInput.platform,
-            hasCompletionSelection: selectedSlash != nil || selectedFileRef != nil
+            hasCompletionSelection: selectedSlash != nil || selectedMention != nil || selectedFileRef != nil
         )
         switch action {
         case .send:
-            if hasContent, canSend { send(draft) }
+            if hasContent, canSend { send(draft, mentionIDs) }
             return .handled
         case .acceptCompletion:
             if let item = selectedSlash {
                 pickSlash(item)
+            } else if let item = selectedMention {
+                pickMention(item)
             } else if let item = selectedFileRef {
                 pickFileRef(item)
             }
@@ -204,7 +211,7 @@ struct ChatComposer: View {
         }
     }
 
-    private var isComposingText: Bool { ComposerInput.isComposing }
+    var isComposingText: Bool { ComposerInput.isComposing }
 
     private func moveFileRefSelection(by step: Int) -> KeyPress.Result {
         guard !fileRefMatches.isEmpty, !isComposingText else { return .ignored }
@@ -231,7 +238,7 @@ struct ChatComposer: View {
 
     private var field: some View {
         PalTextField(
-            "", text: $draft, prompt: promptText, axis: .vertical
+            "", text: $draft, selection: $selection, prompt: promptText, axis: .vertical
         )
             .hermesText(.composerField)
             .foregroundStyle(PalTokens.textPrimary)
@@ -241,10 +248,13 @@ struct ChatComposer: View {
             .onSubmit {
                 if let item = selectedSlash {
                     pickSlash(item)
+                } else if let item = selectedMention {
+                    pickMention(item)
                 } else if hasContent, canSend {
-                    send(draft)
+                    send(draft, mentionIDs)
                 }
             }
+            .onKeyPress(phases: [.down, .repeat], action: handleMentionKey)
             .onKeyPress(.escape, phases: .down, action: dismissSlash)
             .onKeyPress(.upArrow, phases: .down) { _ in moveSlashSelection(by: -1) }
             .onKeyPress(.downArrow, phases: .down) { _ in moveSlashSelection(by: 1) }
@@ -333,7 +343,7 @@ extension ChatComposer {
     @ViewBuilder
     private var trailingButton: some View {
         if hasContent {
-            Button { send(draft) } label: {
+            Button { send(draft, mentionIDs) } label: {
                 actionCircle(systemName: "arrow.up", weight: .bold)
             }
             .buttonStyle(.plain)
@@ -364,35 +374,5 @@ extension ChatComposer {
             .frame(width: ComposerGeometry.buttonDiameter, height: ComposerGeometry.buttonDiameter)
             .background(actionFill, in: Circle())
             .minimumHitTarget(visual: ComposerGeometry.buttonDiameter)
-    }
-}
-
-private enum ComposerGeometry {
-    static var buttonDiameter: CGFloat {
-        PlatformVariant.pick(mac: 27, iOS: ChatMetrics.composerButtonDiameter)
-    }
-
-    static var verticalInset: CGFloat {
-        PlatformVariant.pick(mac: 7, iOS: ChatMetrics.composerInset)
-    }
-
-    static var singleLineHeight: CGFloat {
-        max(ChatMetrics.composerHeight, buttonDiameter + verticalInset * 2)
-    }
-}
-
-private struct ComposerSurface: ViewModifier {
-    let cornerRadius: CGFloat
-    let clear: Bool
-
-    func body(content: Content) -> some View {
-        let shape = RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
-        PalGlassContainer {
-            if clear {
-                content.palClearGlass(shape, interactive: false)
-            } else {
-                content.palGlass(shape, interactive: false)
-            }
-        }
     }
 }

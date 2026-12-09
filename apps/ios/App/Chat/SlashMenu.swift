@@ -30,6 +30,7 @@ extension View {
                 }
             }
         }
+        .mentionMenuOverlay()
     }
 }
 
@@ -220,13 +221,14 @@ private struct SlashSourceTag: View {
     }
 }
 
-private struct KeyHints: View {
+struct KeyHints: View {
+    var hints: [(key: String, title: LocalizedStringKey)] = [
+        (key: "↑↓", title: "Move"), (key: "⏎", title: "Insert"), (key: "⇥", title: "Complete"), (key: "esc", title: "Close"),
+    ]
+
     var body: some View {
         HStack(spacing: 14) {
-            hint("↑↓", "Move")
-            hint("⏎", "Insert")
-            hint("⇥", "Complete")
-            hint("esc", "Close")
+            ForEach(hints, id: \.key) { hint($0.key, $0.title) }
             Spacer(minLength: 0)
         }
         .font(.system(size: 11))
