@@ -160,7 +160,7 @@ def _spawn_owned(env, user, udd: str, key: str, published: dict) -> int:
     exe = sandbox_host.chromium_executable(env)
     if not exe:
         raise RuntimeError("the sandbox image has no Chromium to run the browser")
-    child_env = {**published, "TMPDIR": streams.sandbox_temp_dir(env)}
+    child_env = {**sandbox_host.desktop_env(env, published), "TMPDIR": streams.sandbox_temp_dir(env)}
     from tools.bot_desktop import sandbox_computer
     if udd == sandbox_computer.CONTAINER_PROFILE:
         from hermes_constants import get_hermes_home

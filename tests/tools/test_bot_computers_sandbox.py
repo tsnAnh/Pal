@@ -117,7 +117,7 @@ class FakeDockerHost:
 
     def exec(self, a: list[str]) -> tuple[str, int]:
         while a and a[0].startswith("-"):
-            a = a[2:] if a[0] in ("-u", "-w") else a[1:]
+            a = a[2:] if a[0] in ("-u", "-w", "-e") else a[1:]
         c = self.containers.get(a[0])
         if c is None or not c.running:
             return "", 1
@@ -327,6 +327,18 @@ def test_a_container_shared_across_profiles_gets_no_copy(root, docker, monkeypat
                           task_id="shared:team", host_cwd=None)
         assert runtime.status().chrome is None and runtime.status().shared_files_path is None
     assert "bot-computer" not in " ".join(docker.run_argvs[0])
+
+
+def test_a_container_running_as_the_host_user_gets_the_desktop_users_home_in_its_spec(root, docker):
+    from tools.terminal_tool_backends import _build_docker_env
+    for name, as_host_user in (("alpha", True), ("beta", False)):
+        with bot(root, name):
+            _build_docker_env(image="hermes-sandbox:desktop", cwd="/root", timeout=60,
+                              cc={"docker_orphan_reaper": False, "docker_run_as_host_user": as_host_user},
+                              task_id=f"profile:{name}", host_cwd=None)
+    host_user, root_user = docker.run_argvs
+    assert {"HOME=/home/pn", "XDG_CONFIG_HOME=/home/pn/.config", "XDG_CACHE_HOME=/home/pn/.cache"} <= set(host_user)
+    assert not [a for a in root_user if a.startswith(("HOME=", "XDG_"))], "a root terminal's ~ must not move"
 
 
 def test_each_bots_browser_starts_in_its_own_container_seeded_from_master_and_writes_back_on_exit(

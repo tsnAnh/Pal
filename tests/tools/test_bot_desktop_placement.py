@@ -400,3 +400,58 @@ def test_sandbox_cdp_endpoint_is_rewritten_to_the_forwarded_local_port(monkeypat
     assert info["cdp_url"] == "ws://127.0.0.1:45004/devtools/browser/abc"
     assert info["features"] == {"local": True, "sandbox": True}
     assert host_launches == []
+
+
+@pytest.fixture
+def desktop_user_sandbox(monkeypatch):
+    from tools.bot_desktop import sandbox_host
+    monkeypatch.setattr(sandbox_host, "_user_for", lambda e: "pn")
+    monkeypatch.setattr(streams, "exec_prefix", lambda e, *, user=None, interactive=True:
+                        ["docker", "exec", "-i", "-u", user, e._container_id])
+    return _FakeDocker()
+
+
+def test_cua_driver_and_so_launch_app_chrome_starts_with_the_desktop_users_home(desktop_user_sandbox):
+    from tools.bot_desktop import sandbox_host
+    published = {"DISPLAY": ":20", "XDG_CONFIG_HOME": "/tmp/hermes-bot-desktop/p1/xdg"}
+    _, args = sandbox_host.cua_mcp_invocation(desktop_user_sandbox, "p1", published)
+    script = args[-1]
+    assert "export HOME=/home/pn;" in script
+    assert "export XDG_CACHE_HOME=/home/pn/.cache;" in script
+    assert "export XDG_CONFIG_HOME=/tmp/hermes-bot-desktop/p1/xdg;" in script, "the per-profile desktop dir lost"
+
+
+def test_the_sandbox_browser_launch_carries_the_desktop_users_home(desktop_user_sandbox, monkeypatch):
+    from tools import browser_session_sandbox as sbx
+    from tools.bot_desktop import sandbox_host
+    seen: dict = {}
+    monkeypatch.setattr(sandbox_host, "chromium_executable", lambda e: "/opt/pw/chromium-1/chrome-linux/chrome")
+    monkeypatch.setattr(streams, "run_in", lambda env, argv, *, child_env=None, **kw: seen.update(child_env or {})
+                        or subprocess.CompletedProcess(argv, 0, b"123 456\n", b""))
+    monkeypatch.setattr(sbx, "_launched", {})
+    sbx._spawn_owned(desktop_user_sandbox, "pn", "/home/pn/profile", "k", {"DISPLAY": ":20"})
+    assert seen["HOME"] == "/home/pn"
+    assert seen["XDG_CONFIG_HOME"] == "/home/pn/.config" and seen["XDG_CACHE_HOME"] == "/home/pn/.cache"
+    assert seen["DISPLAY"] == ":20"
+
+
+def test_an_image_without_the_desktop_user_keeps_the_exec_default_env(monkeypatch):
+    from tools.bot_desktop import sandbox_host
+    monkeypatch.setattr(sandbox_host, "_user_for", lambda e: None)
+    assert sandbox_host.desktop_env(object(), {"DISPLAY": ":20"}) == {"DISPLAY": ":20"}
+
+
+def test_the_standalone_computer_container_spec_carries_home_and_xdg_under_the_desktop_users_home(
+        tmp_path, monkeypatch):
+    from tools.bot_desktop import desktop_container, sandbox_computer
+    created: dict = {}
+    monkeypatch.setattr(desktop_container, "_environments", {})
+    monkeypatch.setenv("HERMES_HOME", str(tmp_path))
+    monkeypatch.setattr(desktop_container, "find_docker", lambda: "docker")
+    monkeypatch.setattr(desktop_container, "docker_runtime_name", lambda executable: "Docker")
+    monkeypatch.setattr(sandbox_computer, "docker_volumes", lambda: ["/h/files:/files", "/h/profile:/profile"])
+    monkeypatch.setattr(desktop_container, "DockerEnvironment", lambda **kw: created.update(kw) or object())
+    desktop_container.environment("localhost/pal-bot-computer:test", create=True)
+    args = created["extra_args"]
+    assert [args[i + 1] for i, a in enumerate(args) if a == "-e"] == [
+        "HOME=/home/pn", "XDG_CONFIG_HOME=/home/pn/.config", "XDG_CACHE_HOME=/home/pn/.cache"]

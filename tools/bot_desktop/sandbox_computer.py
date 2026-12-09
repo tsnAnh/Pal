@@ -385,7 +385,8 @@ def _owning_home(copy_source: Path) -> Optional[Path]:
 
 def _exec_as_desktop_user(container_id: str, script: str, *args: str) -> Optional[subprocess.CompletedProcess]:
     from tools.bot_desktop import sandbox_host
-    proc = _docker("exec", "-u", sandbox_host.DESKTOP_USER, container_id, "bash", "-c", script, *args)
+    proc = _docker("exec", "-u", sandbox_host.DESKTOP_USER, *sandbox_host.desktop_env_args(), container_id, "bash", "-c",
+                   script, *args)
     if proc is not None and proc.returncode in (125, 126) and "user" in (proc.stderr or "").lower():
         proc = _docker("exec", container_id, "bash", "-c", script, *args)
     return proc
