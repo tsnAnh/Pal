@@ -1,16 +1,17 @@
-"""Gateway delegation joins inside the turn when interim assistant messages are off.
+"""A gateway chat runs long delegated work in the background and says it twice: a start line and the result.
 
-Top-level ``delegate_task`` on a messaging gateway runs in the background, and its tool text tells
-the model to "give a one-line status and END YOUR TURN". With ``display.interim_assistant_messages``
-off that status is the turn's FINAL answer, so the chat still receives a "checks are running, no
-findings yet" message and the real answer later, as a second message. ``delegation.gateway_mode``
-(default ``auto``) now joins the children inside the turn on such sessions: the model waits for them
-in the tool call and the chat gets one completed answer. Related: #95522, #141778.
+Top-level ``delegate_task`` on a messaging gateway detaches by default (``delegation.gateway_mode`` unset,
+``auto``, ``background``, ``async`` or unknown) whatever ``display.interim_assistant_messages`` says: the
+model's "status, END YOUR TURN" reply is the chat's one start line, the child's completion resumes the agent
+for the one result message, and no commentary or heartbeat reaches the chat while the agent owns live
+background children. Only an explicit ``delegation.gateway_mode: inline`` joins the children inside the turn
+(one completed answer, no live control). Related: #95522, #141778.
 
-Real ``GatewayRunner._run_agent`` + real ``AIAgent`` + real child ``AIAgent`` against a loopback
-model. The model obeys whatever the ``delegate_task`` tool tells it: given a dispatch handle it ends
-its turn with a status, given the child's result it answers. The adapter is a recording transport
-driven by the base adapter's own ``_process_message_background`` (typing loop + final send).
+Real ``GatewayRunner._run_agent`` + real ``AIAgent`` + real child ``AIAgent`` against a loopback model. The
+model obeys whatever the ``delegate_task`` tool tells it: given a dispatch handle it ends its turn with a
+status, given the child's result it answers. The adapter is a recording transport driven by the base
+adapter's own ``_process_message_background`` (typing loop + final send); the completion event the child
+pushes is replayed as the resume turn the gateway's watcher would deliver.
 """
 
 from __future__ import annotations
@@ -29,18 +30,22 @@ from gateway.platforms.base import BasePlatformAdapter, SendResult
 from gateway.platforms.event import MessageEvent, MessageType
 from gateway.session import SessionSource
 from tests.e2e.core.history._helpers import NO_BACKGROUND_REVIEW, OFFLINE_CONFIG
-from tests.fakes.fake_llm_provider import FakeLLMServer, Hang, Text, ToolCall, write_hermes_home
+from tests.fakes.fake_llm_provider import Error, FakeLLMServer, Hang, Text, ToolCall, write_hermes_home
 from tests.fixtures.storage_read import session_row
 from tests.fixtures.storage_seed import seed_session
 from tests.gateway.fixtures.storage_handles import close_storage_handles, storage_handle
 from tests.gateway.test_run_progress_topics import _make_runner
 from tests.waiting import wait_until
+from tools.process_registry_notifications import format_process_notification
 
 GOAL = "Audit the billing module for stale invoices"
 FINDING = "BILLING-OK-7731"
 PAUSE = "Checks are running in parallel, I don't have the findings yet."
 ANSWER = f"Done. The billing audit came back clean: {FINDING}"
 END_TURN = "END YOUR TURN"
+NARRATION = "Meanwhile I am digging through the ledger tables."
+FAILED = "The billing audit failed, so I have no findings."
+INLINE = {"delegation": {"gateway_mode": "inline"}}
 
 
 class _Chat(BasePlatformAdapter):
@@ -79,15 +84,29 @@ def _first_user_text(record: dict) -> str:
     return str(next((m.get("content") for m in messages if m.get("role") == "user"), ""))
 
 
-def _model(child_reply):
-    """A model that follows the tool contract: a dispatch handle gets a status, a result gets the answer."""
+def _model(child_reply, *, narrate=False, parent_done=None):
+    """A model that follows the tool contract: a dispatch handle gets a status, a result gets the answer.
+
+    ``narrate`` makes it speak alongside a tool call right after the dispatch, as models do while waiting;
+    ``parent_done`` is set once the parent's turn has produced its status, so a child can be held until then."""
 
     def respond(request):
-        if GOAL in _first_user_text(request):  # the child's own conversation
+        first = _first_user_text(request)
+        if "ASYNC DELEGATION" in first:  # the resume turn the child's completion starts
+            return Text(ANSWER if FINDING in first else FAILED)
+        if GOAL in first:  # the child's own conversation
+            if parent_done is not None:
+                parent_done.wait(30)
             return child_reply
-        last = request["body"]["messages"][-1]
-        if last.get("role") == "tool":
-            return Text(ANSWER if FINDING in str(last.get("content")) else PAUSE)
+        messages = request["body"]["messages"]
+        if messages[-1].get("role") == "tool":
+            if FINDING in str(messages[-1].get("content")):
+                return Text(ANSWER)
+            if narrate and sum(m.get("role") == "tool" for m in messages) == 1:
+                return ToolCall("todo", {}, text=NARRATION)
+            if parent_done is not None:
+                parent_done.set()
+            return Text(PAUSE)
         return ToolCall("delegate_task", {"tasks": [{"goal": GOAL, "context": "Repo at /srv/billing."}]})
 
     def aux(request):
@@ -116,8 +135,22 @@ def dispatches(monkeypatch):
     return calls
 
 
-async def _turn(monkeypatch, config: dict, *, platform=Platform.WHATSAPP, model=None, during=None):
-    """One inbound message through the real gateway turn; returns (chat, the parent's model requests)."""
+def _completions() -> list[dict]:
+    """Drain the completion events the async registry queued for the gateway's watcher."""
+    from tools.process_registry import process_registry
+
+    events = []
+    while not process_registry.completion_queue.empty():
+        evt = process_registry.completion_queue.get_nowait()
+        if evt.get("type") == "async_delegation":
+            events.append(evt)
+    return events
+
+
+async def _turn(monkeypatch, config: dict, *, platform=Platform.WHATSAPP, model=None, during=None, resume=False):
+    """One inbound message through the real gateway turn; returns (chat, the parent's model requests).
+
+    ``resume`` replays each completion the background children pushed as the turn the gateway's watcher starts."""
     import gateway.run as gateway_run
     from tools import async_delegation
 
@@ -127,6 +160,7 @@ async def _turn(monkeypatch, config: dict, *, platform=Platform.WHATSAPP, model=
     event = MessageEvent(text="How is billing doing?", source=source, message_type=MessageType.TEXT)
     session_key = f"agent:main:{platform.value}:dm:c1"
     respond, aux = model or _model(Text(f"Audit finished: {FINDING}"))
+    _completions()
     base = {
         "tools": {"tool_search": {"enabled": "off"}},
         "platform_toolsets": {platform.value: ["delegation", "todo"]},
@@ -154,6 +188,10 @@ async def _turn(monkeypatch, config: dict, *, platform=Platform.WHATSAPP, model=
         await asyncio.wait_for(turn, timeout=60)
         # A background unit must settle before its provider goes away.
         await asyncio.to_thread(wait_until, lambda: async_delegation.active_count() == 0, 30, 0.02, "async units")
+        for evt in _completions() if resume else []:
+            text = format_process_notification(evt)
+            await asyncio.wait_for(chat._process_message_background(
+                MessageEvent(text=text, source=source, message_type=MessageType.TEXT), session_key), timeout=60)
     parent_requests = [r["body"] for r in srv.requests
                        if r["kind"] == "main" and GOAL not in _first_user_text(r)]
     return chat, parent_requests
@@ -163,9 +201,68 @@ def _interim(value) -> dict:
     return {"display": {"interim_assistant_messages": value}}
 
 
+def _platform_interim(platform: str, value: bool, *, globally: bool) -> dict:
+    return {"display": {"interim_assistant_messages": globally,
+                        "platforms": {platform: {"interim_assistant_messages": value}}}}
+
+
+def _held_model(child_reply=None):
+    """A model whose child stays running until the parent has ended its turn, narrating right after the dispatch."""
+    parent_done = threading.Event()
+    return _model(child_reply or Text(f"Audit finished: {FINDING}"), narrate=True, parent_done=parent_done)
+
+
 @pytest.mark.asyncio
-async def test_interim_off_joins_the_children_and_the_chat_gets_one_completed_answer(monkeypatch, dispatches):
-    chat, requests = await _turn(monkeypatch, _interim(False))
+@pytest.mark.parametrize(("platform", "config"), [
+    (Platform.WHATSAPP, _interim(False)),
+    (Platform.WHATSAPP, _interim(True)),
+    (Platform.WHATSAPP, _platform_interim("whatsapp", False, globally=True)),
+    (Platform.SLACK, {}),
+    (Platform.DISCORD, {}),
+    (Platform.TELEGRAM, {}),
+    (Platform.TELEGRAM, {"delegation": {"gateway_mode": "auto"}}),
+    (Platform.TELEGRAM, {**_interim(False), "delegation": {"gateway_mode": "background"}}),
+    (Platform.TELEGRAM, {**_interim(False), "delegation": {"gateway_mode": "async"}}),
+], ids=["whatsapp-interim-off", "whatsapp-interim-on", "whatsapp-platform-override-off", "slack", "discord",
+        "telegram", "explicit-auto", "explicit-background", "async-alias"])
+async def test_a_long_task_posts_one_start_line_then_one_result_and_no_narration(
+        monkeypatch, dispatches, platform, config):
+    chat, requests = await _turn(monkeypatch, config, platform=platform, model=_held_model(), resume=True)
+
+    assert chat.sent == [PAUSE, ANSWER]  # the model narrated after the dispatch; the chat never saw it
+    assert len(dispatches) == 1
+    assert END_TURN in _delegate_def(requests[0])["description"]
+    assert '"dispatched"' in requests[1]["messages"][-1]["content"]
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("interim", [False, True], ids=["interim-off", "interim-on"])
+async def test_a_failed_child_is_reported_once_in_the_result_message(monkeypatch, dispatches, interim):
+    chat, _ = await _turn(monkeypatch, _interim(interim), model=_held_model(Error(status=400, message="boom")),
+                          resume=True)
+
+    assert chat.sent == [PAUSE, FAILED]
+    assert len(dispatches) == 1
+
+
+@pytest.mark.asyncio
+async def test_the_background_schema_is_byte_identical_to_the_registry_default(monkeypatch, dispatches):
+    import model_tools
+
+    chat, requests = await _turn(monkeypatch, _interim(True))
+
+    assert chat.sent == [PAUSE]  # the status is the turn's answer; the result follows as its own message
+    delegate = _delegate_def(requests[0])
+    registry_delegate = next(t["function"] for t in model_tools.get_tool_definitions(
+        enabled_toolsets=["delegation", "todo"], quiet_mode=True) if t["function"]["name"] == "delegate_task")
+    assert delegate == registry_delegate
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("interim", [False, True], ids=["interim-off", "interim-on"])
+async def test_explicit_inline_joins_the_children_and_the_chat_gets_one_completed_answer(
+        monkeypatch, dispatches, interim):
+    chat, requests = await _turn(monkeypatch, {**_interim(interim), **INLINE})
 
     assert chat.sent == [ANSWER]  # one message, written after the child's result
     assert chat.typing  # the typing indicator is what the user sees while the children run
@@ -177,67 +274,6 @@ async def test_interim_off_joins_the_children_and_the_chat_gets_one_completed_an
     assert tool_result["role"] == "tool" and FINDING in tool_result["content"]
     assert END_TURN not in tool_result["content"] and '"dispatched"' not in tool_result["content"]
     assert dispatches == []  # the async completion registry is never used
-
-
-@pytest.mark.asyncio
-@pytest.mark.parametrize("platform", [Platform.SLACK, Platform.DISCORD, Platform.TELEGRAM])
-async def test_a_default_external_chat_gets_one_completed_answer(monkeypatch, dispatches, platform):
-    chat, requests = await _turn(monkeypatch, {}, platform=platform)
-
-    assert chat.sent == [ANSWER]
-    assert END_TURN not in _delegate_def(requests[0])["description"]
-    assert dispatches == []
-
-
-@pytest.mark.asyncio
-async def test_interim_on_keeps_the_background_path_and_its_schema_byte_identical(monkeypatch, dispatches):
-    import model_tools
-
-    chat, requests = await _turn(monkeypatch, _interim(True))
-
-    assert chat.sent == [PAUSE]  # the status is the turn's answer, the result follows later
-    assert len(dispatches) == 1
-    delegate = _delegate_def(requests[0])
-    assert END_TURN in delegate["description"]
-    registry_delegate = next(t["function"] for t in model_tools.get_tool_definitions(
-        enabled_toolsets=["delegation", "todo"], quiet_mode=True) if t["function"]["name"] == "delegate_task")
-    assert delegate == registry_delegate
-    assert '"dispatched"' in requests[-1]["messages"][-1]["content"]
-
-
-@pytest.mark.asyncio
-@pytest.mark.parametrize(("config", "inline"), [
-    ({**_interim(True), "delegation": {"gateway_mode": "inline"}}, True),
-    ({**_interim(False), "delegation": {"gateway_mode": "background"}}, False),
-    ({**_interim(False), "delegation": {"gateway_mode": "async"}}, False),
-    ({**_interim(False), "delegation": {"gateway_mode": "auto"}}, True),
-], ids=["inline-overrides-interim-on", "background-overrides-interim-off", "async-alias", "explicit-auto"])
-async def test_an_explicit_gateway_mode_wins_over_the_interim_setting(monkeypatch, dispatches, config, inline):
-    chat, requests = await _turn(monkeypatch, config)
-
-    assert chat.sent == ([ANSWER] if inline else [PAUSE])
-    assert (END_TURN in _delegate_def(requests[0])["description"]) is not inline
-    assert len(dispatches) == (0 if inline else 1)
-
-
-@pytest.mark.asyncio
-@pytest.mark.parametrize(("platform", "inline"), [(Platform.WHATSAPP, True), (Platform.TELEGRAM, False)])
-async def test_a_platform_interim_override_decides_for_that_platform_only(monkeypatch, dispatches, platform, inline):
-    config = {"display": {"interim_assistant_messages": True,
-                          "platforms": {"whatsapp": {"interim_assistant_messages": False}}}}
-    chat, _ = await _turn(monkeypatch, config, platform=platform)
-
-    assert chat.sent == ([ANSWER] if inline else [PAUSE])
-    assert len(dispatches) == (0 if inline else 1)
-
-
-@pytest.mark.asyncio
-async def test_a_platform_override_can_turn_interim_back_on_under_a_global_off(monkeypatch, dispatches):
-    config = {"display": {"interim_assistant_messages": False,
-                          "platforms": {"whatsapp": {"interim_assistant_messages": True}}}}
-    chat, _ = await _turn(monkeypatch, config)
-
-    assert chat.sent == [PAUSE] and len(dispatches) == 1
 
 
 @pytest.mark.asyncio
@@ -279,7 +315,7 @@ async def test_stop_during_the_inline_wait_cancels_the_children(monkeypatch, dis
             parents[0].interrupt("actually, check payroll instead")  # a follow-up in interrupt mode
 
     started = time.monotonic()
-    chat, _ = await _turn(monkeypatch, _interim(False), model=(routed, lambda req: Text("Fake summary.")),
+    chat, _ = await _turn(monkeypatch, INLINE, model=(routed, lambda req: Text("Fake summary.")),
                           during=stop_once_the_child_waits)
 
     assert stops  # the stop reached the child through the parent's interrupt fan-out
@@ -300,8 +336,8 @@ def test_each_profile_resolves_its_own_mode_under_the_multiplexer(monkeypatch, t
     root = tmp_path / "hermes"
     beta = root / "profiles" / "beta"
     beta.mkdir(parents=True)
-    (root / "config.yaml").write_text(yaml.safe_dump(_interim(False)))
-    (beta / "config.yaml").write_text(yaml.safe_dump(_interim(True)))
+    (root / "config.yaml").write_text(yaml.safe_dump(INLINE))
+    (beta / "config.yaml").write_text(yaml.safe_dump({"delegation": {"gateway_mode": "background"}}))
     monkeypatch.setenv("HERMES_HOME", str(root))
     monkeypatch.setattr("hermes_constants.get_default_hermes_root", lambda: root)
     prev = secret_scope.is_multiplex_active()
@@ -314,9 +350,7 @@ def test_each_profile_resolves_its_own_mode_under_the_multiplexer(monkeypatch, t
         seen = []
         for source in (source_a, source_b, source_a):
             with runner._profile_scope_for_source(source):  # the inputs a fresh agent's build resolves from
-                disp = runner._run_agent_display_settings(source)
-                seen.append(gateway_delegation_inline(
-                    disp.user_config, disp.platform_key, interim_enabled=disp.interim_assistant_messages_enabled))
+                seen.append(gateway_delegation_inline(runner._run_agent_display_settings(source).user_config))
     finally:
         secret_scope.set_multiplex_active(prev)
     assert seen == [True, False, True]
@@ -386,14 +420,13 @@ async def _two_turns(monkeypatch, config: dict, *, first_heartbeat: bool, restar
 
 @pytest.mark.asyncio
 @pytest.mark.parametrize(("config", "first_heartbeat", "inline"), [
-    (_interim(True), True, False),
-    (_interim(True), False, False),
-    (_interim(False), True, True),
-], ids=["interim-on-heartbeat-first", "interim-on-control", "interim-off-heartbeat-first"])
+    (INLINE, True, True),
+    (INLINE, False, True),
+    ({}, True, False),
+], ids=["inline-heartbeat-first", "inline-control", "default-heartbeat-first"])
 async def test_a_heartbeat_turn_does_not_decide_the_chats_mode(monkeypatch, dispatches, config, first_heartbeat, inline):
-    """A scheduled heartbeat mutes interim messages for its own turn, and it runs under the user's session key: when
-    it is the turn that builds the session's (cached) agent, the mode must still come from the chat's configured
-    interim setting, or an interim-on chat runs inline for the rest of the session."""
+    """A scheduled heartbeat runs under the user's session key: when it is the turn that builds the session's
+    (cached) agent, the mode must still come from the chat's configured ``delegation.gateway_mode``."""
     chat, schemas, _ = await _two_turns(monkeypatch, config, first_heartbeat=first_heartbeat)
 
     assert len(schemas) >= 2
@@ -406,31 +439,22 @@ async def test_a_heartbeat_turn_does_not_decide_the_chats_mode(monkeypatch, disp
 async def test_a_heartbeat_built_agent_pins_the_configured_mode_across_a_restart(monkeypatch, dispatches):
     """Composed: agent cache + persisted tools[] pin + heartbeat. The heartbeat builds the session's agent on a cold
     cache, the gateway restarts, the user's next turn builds a fresh agent that restores the pin: it is the
-    background schema an interim-on chat configured."""
-    chat, schemas, pin = await _two_turns(monkeypatch, _interim(True), first_heartbeat=True, restart_between=True)
+    inline schema the chat configured."""
+    chat, schemas, pin = await _two_turns(monkeypatch, INLINE, first_heartbeat=True, restart_between=True)
 
     assert pin is not None
     delegate = next(t["function"] for t in pin["tools"] if t["function"]["name"] == "delegate_task")
-    assert END_TURN in delegate["description"]
-    assert all(END_TURN in schema["description"] for schema in schemas)
-    assert len(dispatches) == 2 and chat.sent[-1] == PAUSE
+    assert END_TURN not in delegate["description"]
+    assert all(END_TURN not in schema["description"] for schema in schemas)
+    assert dispatches == [] and chat.sent[-1] == ANSWER
 
 
 @pytest.mark.asyncio
 async def test_a_restored_session_keeps_its_pinned_delegate_schema_under_a_new_default(monkeypatch, dispatches):
     chat, schemas, pin = await _two_turns(
-        monkeypatch, _interim(True), first_heartbeat=False, restart_between=True, later_config={})
+        monkeypatch, INLINE, first_heartbeat=False, restart_between=True, later_config={})
 
     assert pin is not None
     assert len(schemas) >= 4 and all(schema == schemas[0] for schema in schemas)
-    assert END_TURN in schemas[0]["description"]
-    assert len(dispatches) == 2 and chat.sent[-1] == PAUSE
-
-
-@pytest.mark.parametrize("platform_key", ["api_server", "local", "webhook"])
-def test_auto_never_joins_on_a_surface_that_is_not_a_chat(platform_key):
-    """``auto`` is about a pause message reaching a person: API, local and webhook turns keep today's path."""
-    from tools.delegate_tool_config import gateway_delegation_inline
-
-    assert gateway_delegation_inline(_interim(False), platform_key, interim_enabled=False) is False
-    assert gateway_delegation_inline({"delegation": {"gateway_mode": "inline"}}, platform_key, interim_enabled=True)
+    assert END_TURN not in schemas[0]["description"]
+    assert dispatches == [] and chat.sent[-1] == ANSWER
