@@ -20,12 +20,19 @@ final class MentionMenuE2ETests: E2ETestCase {
         }
     }
 
-    private func text(_ app: XCUIApplication) -> String { field(app).value as? String ?? "" }
+    private func text(_ app: XCUIApplication) -> String {
+        let value = field(app).value as? String ?? ""
+        return value.hasPrefix("Message ") && value == field(app).placeholderValue ? "" : value
+    }
 
     private func clear(_ app: XCUIApplication) {
-        field(app).hit()
-        app.typeKey("a", modifierFlags: .command)
-        app.typeKey(.delete, modifierFlags: [])
+        let composer = field(app)
+        composer.hit()
+        for _ in 0..<2 {
+            app.typeKey("a", modifierFlags: .command)
+            app.typeKey(.delete, modifierFlags: [])
+            Thread.sleep(forTimeInterval: 1)
+        }
     }
 
     private func firstItem(_ app: XCUIApplication) -> XCUIElement {
@@ -57,14 +64,14 @@ final class MentionMenuE2ETests: E2ETestCase {
 
     private func exerciseFiltering(_ app: XCUIApplication, mode: AppearanceMode) {
         clear(app)
-        field(app).typeText("@")
+        app.typeText("@")
         waitFor(picker(app), timeout: 10, "the menu opens on @")
         capture("mention-open-\(mode.rawValue)")
-        field(app).typeText("ad")
+        app.typeText("ad")
         waitFor(item(app, Self.tagged.id), timeout: 10, "filter by name")
         waitGone(item(app, "upwork-hunter"), timeout: 10, "filter hides other bots")
         clear(app)
-        field(app).typeText("@cho-ua")
+        app.typeText("@cho-ua")
         waitFor(item(app, Self.tagged.id), timeout: 10, "filter by handle")
         assertMenuHidesHandles(app)
         capture("mention-filter-handle-\(mode.rawValue)")
@@ -72,7 +79,7 @@ final class MentionMenuE2ETests: E2ETestCase {
 
     private func exerciseKeyboard(_ app: XCUIApplication) {
         clear(app)
-        field(app).typeText("@")
+        app.typeText("@")
         let first = firstItem(app)
         waitFor(first, timeout: 10, "menu reopens")
         XCTAssertTrue(first.isSelected, "first row starts selected")
@@ -85,7 +92,7 @@ final class MentionMenuE2ETests: E2ETestCase {
         XCTAssertEqual(text(app), "@", "escape keeps the typed text")
 
         clear(app)
-        field(app).typeText("@")
+        app.typeText("@")
         waitFor(firstItem(app), timeout: 10, "menu reopens after escape and a cleared draft")
         let name = firstItem(app).label
         app.typeKey(.tab, modifierFlags: [])
@@ -94,7 +101,7 @@ final class MentionMenuE2ETests: E2ETestCase {
         app.typeKey(.delete, modifierFlags: [])
         XCTAssertEqual(text(app), "", "backspace removes the whole mention")
 
-        field(app).typeText("@")
+        app.typeText("@")
         waitFor(firstItem(app), timeout: 10, "menu reopens for enter")
         app.typeKey(.return, modifierFlags: [])
         XCTAssertEqual(text(app), "\(name) ", "enter inserts the display name")
@@ -102,26 +109,26 @@ final class MentionMenuE2ETests: E2ETestCase {
 
     private func exerciseTriggerPositions(_ app: XCUIApplication) {
         clear(app)
-        field(app).typeText("hello world")
+        app.typeText("hello world")
         for _ in 0..<5 { app.typeKey(.leftArrow, modifierFlags: []) }
-        field(app).typeText("@")
+        app.typeText("@")
         waitFor(picker(app), timeout: 10, "the menu opens inside non-empty text")
         app.typeKey(.escape, modifierFlags: [])
         clear(app)
-        field(app).typeText("a@b")
+        app.typeText("a@b")
         waitGone(picker(app), timeout: 5, "no menu after a non-space character")
     }
 
     private func exerciseOtherPaths(_ app: XCUIApplication) {
         clear(app)
-        field(app).typeText("@zzzz")
+        app.typeText("@zzzz")
         waitFor(app.descendants(matching: .any)["mentionPickerEmpty"], timeout: 10, "no match shows the empty state")
         clear(app)
-        field(app).typeText("@file:")
+        app.typeText("@file:")
         waitFor(app.descendants(matching: .any)["fileRefPicker"], timeout: 10, "the file picker still opens for @file:")
         waitGone(picker(app), timeout: 5, "the bot menu stays closed for @file:")
         clear(app)
-        field(app).typeText("@mark")
+        app.typeText("@mark")
         let row = item(app, "market-researcher")
         waitFor(row, timeout: 10, "filter by word start")
         row.hit()
@@ -131,10 +138,10 @@ final class MentionMenuE2ETests: E2ETestCase {
 
     private func exerciseSend(_ app: XCUIApplication, mode: AppearanceMode) {
         clear(app)
-        field(app).typeText("ping @ad")
+        app.typeText("ping @ad")
         waitFor(item(app, Self.tagged.id), timeout: 10, "menu after a word")
         app.typeKey(.return, modifierFlags: [])
-        field(app).typeText("status \(mode.rawValue)")
+        app.typeText("status \(mode.rawValue)")
         XCTAssertEqual(text(app), "ping \(Self.tagged.name) status \(mode.rawValue)")
         capture("mention-inserted-\(mode.rawValue)")
         app.buttons["sendButton"].hit()

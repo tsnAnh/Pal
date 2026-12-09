@@ -32,6 +32,7 @@ struct ChatComposer: View {
     #if os(macOS)
     @Environment(MacShell.self) private var shell
     #endif
+    @State private var nativeFocus = false
     @State private var surfaceFrame = CGRect.zero
     @State private var isPhotoPickerPresented = false
     @State private var isCameraPresented = false
@@ -129,7 +130,7 @@ struct ChatComposer: View {
             }
         }
         .onChange(of: slashTrigger != nil) { _, isOpen in if isOpen { refreshSlashItems() } }
-        .onChange(of: focused.wrappedValue) { _, isFocused in
+        .onChange(of: nativeFocus) { _, isFocused in
             guard !isFocused, !isAttachmentSheetPresented else { return }
             dismissedDraft = draft
         }
@@ -244,7 +245,7 @@ struct ChatComposer: View {
     }
 
     private var focusBinding: Binding<Bool> {
-        Binding(get: { focused.wrappedValue }, set: { focused.wrappedValue = $0 })
+        Binding(get: { nativeFocus || focused.wrappedValue }, set: { nativeFocus = $0; focused.wrappedValue = $0 })
     }
 
     private func submitFromField() {
@@ -256,7 +257,9 @@ struct ChatComposer: View {
             send(draft, mentionIDs)
         }
     }
+}
 
+extension ChatComposer {
     private var completionOpen: Bool {
         #if os(macOS)
         slashTrigger != nil || isFileRefOpen

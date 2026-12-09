@@ -23,7 +23,7 @@ extension ChatComposer {
     var mentionIDs: [String] { MentionCatalog.ids(in: draft, mentions: mention.records) }
 
     private var mentionTrigger: MentionTrigger? {
-        guard mentionBots != nil, focused.wrappedValue, dismissedDraft != draft else { return nil }
+        guard mentionBots != nil, dismissedDraft != draft else { return nil }
         switch selection?.indices {
         case nil:
             return MentionCatalog.trigger(in: draft, mentions: mention.records)
