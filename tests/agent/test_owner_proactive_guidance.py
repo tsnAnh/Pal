@@ -182,7 +182,7 @@ def test_house_style_no_longer_tells_the_bot_to_leave_every_choice_to_the_owner(
 
 
 def test_the_protocol_bump_makes_a_stored_bot_chat_prompt_stale_once(bot_mode_home):
-    with patch.object(bot_mode_probe, "_BOT_MODE_PROTOCOL_VERSION", 6):
+    with patch.object(bot_mode_probe, "_BOT_MODE_PROTOCOL_VERSION", 9):
         bot_mode_probe._reset_cache_for_tests()
         stored = _whole_prompt(_bot_chat_agent())
     bot_mode_probe._reset_cache_for_tests()
