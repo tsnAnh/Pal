@@ -11,6 +11,7 @@ from typing import Any, Dict, List
 from agent.memory_context import fence_recalled_context
 from session_rules.turns import sanitize_context, flatten_message_text
 from agent.history_commentary import COMMENTARY_WITHHELD, commentary_items, visible_commentary
+from tools.delegate_tool_registry import session_has_background_work
 
 # Same logger name as the origin module so log records / caplog filters are unchanged.
 logger = logging.getLogger("run_agent")
@@ -221,8 +222,11 @@ class StreamDeliveryMixin:
         """Hand ``visible`` to ``interim_assistant_callback`` and mark ``record`` delivered; swallows callback errors.
         Commentary is model text ``transform_llm_output`` never sees, so a held turn drops it. With interim
         messages off, prose in the same message as a ``clarify`` call still goes to
-        ``clarify_context_callback``: it is what the user is asked to decide on."""
+        ``clarify_context_callback``: it is what the user is asked to decide on. While background children run,
+        commentary is dropped before the callback and the delivered record: the turn's final reply is the one message."""
         if getattr(self, "_hold_stream", False):
+            return
+        if not asks_clarify and session_has_background_work(self):
             return
         cb = getattr(self, "interim_assistant_callback", None)
         if cb is None and asks_clarify:

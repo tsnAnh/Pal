@@ -16,7 +16,7 @@ logger = logging.getLogger("tools.delegate_tool")  # log-record parity with the 
 # match hermes_cli.runtime_provider.RUNTIME_PROVIDER_TYPE_CUSTOM.
 _RUNTIME_PROVIDER_CUSTOM = "custom"
 
-_DEFAULT_MAX_CONCURRENT_CHILDREN = 10
+_DEFAULT_MAX_CONCURRENT_CHILDREN = 4
 # One-shot guard: _get_max_concurrent_children() runs on every get_definitions()
 # schema rebuild, so the >10 cost advisory would otherwise log on every turn.
 _HIGH_CONCURRENCY_WARNED = False
@@ -96,7 +96,7 @@ def _get_prefix_stagger_seconds() -> float:
 
 
 def _get_max_concurrent_children() -> int:
-    """delegation.max_concurrent_children > DELEGATION_MAX_CONCURRENT_CHILDREN env > 10.
+    """delegation.max_concurrent_children > DELEGATION_MAX_CONCURRENT_CHILDREN env > 4.
 
     Floor of 1 is the only bound enforced; there is no ceiling.
     """
@@ -117,23 +117,14 @@ def _get_independent_completions() -> bool:
     completion messages that land as each finishes. Off = one consolidated message when the whole call is done."""
     return is_truthy_value(_load_config().get("independent_completions", False))
 
-# delegation.gateway_mode: "background" (alias "async") always detaches; "inline" joins in the turn; anything else is
-# "auto". Read from the gateway turn's own (profile-scoped) user config, not from this process's config.
-_GATEWAY_MODES = {"inline": True, "background": False, "async": False}
-
-def gateway_delegation_inline(user_config: Any, platform_key: str, *, interim_enabled: bool) -> bool:
-    """Whether a gateway session joins its top-level delegations inside the turn (``delegation.gateway_mode``).
-
-    ``auto`` (default) joins on a human chat whose interim assistant messages are off (the gateway's resolved
-    ``display.interim_assistant_messages``, platform overrides included): there the "status, end your turn" reply
-    the background path asks for would be delivered as the turn's answer, then the real answer as a second message.
-    API, local and webhook surfaces keep the background path under ``auto``."""
-    from gateway.session_context import NON_MESSAGING_SESSION_SURFACES
+def gateway_delegation_inline(user_config: Any) -> bool:
+    """Whether a gateway session joins its top-level delegations inside the turn: only an explicit
+    ``delegation.gateway_mode: inline``. Anything else (``background``, ``async``, ``auto``, unset) detaches: the
+    "status, end your turn" reply is the chat's one start line and the completion is its one result message.
+    Read from the gateway turn's own (profile-scoped) user config, not from this process's config."""
     section = user_config.get("delegation") if isinstance(user_config, dict) else None
-    mode = str(section.get("gateway_mode") or "auto").strip().lower() if isinstance(section, dict) else "auto"
-    if mode in _GATEWAY_MODES:
-        return _GATEWAY_MODES[mode]
-    return not interim_enabled and str(platform_key or "").lower() not in NON_MESSAGING_SESSION_SURFACES
+    mode = str(section.get("gateway_mode") or "").strip().lower() if isinstance(section, dict) else ""
+    return mode == "inline"
 
 # Set by the gateway around building a session's agent; read once by that agent's first tool build.
 _GATEWAY_DELEGATION_INLINE: ContextVar[bool] = ContextVar("hermes_gateway_delegation_inline", default=False)

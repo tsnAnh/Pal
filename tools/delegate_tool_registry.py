@@ -279,6 +279,18 @@ def _owns_subagent_record(record: dict[str, Any], parent_agent: Any) -> bool:
     tips = {parent_sid, _resolve_session_lineage(parent_sid, parent_agent)}
     return any(_resolve_session_lineage(owner_sid, parent_agent) in tips for owner_sid in owners)
 
+def session_has_background_work(parent_agent: Any) -> bool:
+    """True while *parent_agent*'s conversation owns a live detached (background) child or one waiting on an
+    automatic resume: the user is not waiting on the turn, so progress narration and nudges stay quiet.
+    ``_delegation_unit_id`` is stamped only by ``_dispatch_background``; inline children never carry it."""
+    with _active_subagents_lock:
+        records = list(_active_subagents.values())
+    if any(getattr(r.get("agent"), "_delegation_unit_id", None) and _owns_subagent_record(r, parent_agent)
+           for r in records):
+        return True
+    from tools.delegate_tool_auto_resume import waiting_entries
+    return bool(waiting_entries(parent_agent))
+
 def _list_payload(parent_agent: Any) -> dict[str, Any]:
     with _active_subagents_lock:
         records = list(_active_subagents.values())
