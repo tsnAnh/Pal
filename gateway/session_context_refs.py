@@ -59,9 +59,9 @@ async def turn_references(runner, event, source, session_key, text):
     """An inbound turn's text with the references of the text the model reads expanded; None when
     refused. The classic CLI's committed ``api_text`` replaces ``text`` at the turn
     (``TurnRunner._prepare_turn_message``), so ITS references are expanded and rebound for this
-    execution, and the returned text, the stored user row, is ``text`` with the same attached
-    context, as a typed turn stores it: later turns still read the content. A refused local turn
-    leaves its refusal on ``event`` for the prepare step to answer with."""
+    execution, and the returned text is ``text`` with the same attached context. The attached context
+    is also left on ``event`` (``without_context_tail``) so the stored row can drop it. A refused
+    local turn leaves its refusal on ``event`` for the prepare step to answer with."""
     from gateway.session_cli_turn import cli_turn, rebind_api_text
     api_text = cli_turn(event.message_id).get('api_text')
     target = text if api_text is None else api_text
@@ -74,13 +74,33 @@ async def turn_references(runner, event, source, session_key, text):
             return None
     elif (expanded := await runner._expand_inbound_context_references(source, session_key, target)) is None:
         return None
+    tail = _context_tail(target, expanded)
+    event._gateway_context_tail = tail
     if api_text is None:
         return expanded
     rebind_api_text(event.message_id, expanded)
-    # The expansion appends its context after the message, so that tail belongs to the stored row too.
-    head = api_text.lstrip()
-    tail = expanded[len(head):] if expanded.startswith(head) else ""
+    # The expansion appends its context after the message, so that tail belongs to the model's copy only.
     return f"{text}{tail}".strip() if tail else text
+
+
+def _context_tail(typed, expanded):
+    """What ``expand_references`` appended after the message the user typed ("" when nothing was)."""
+    head = typed.lstrip()
+    return expanded[len(head):] if expanded.startswith(head) else ""
+
+
+def without_context_tail(event, text):
+    """``text`` as the user typed it: the expanded ``@`` context ``turn_references`` bound to ``event``
+    reaches the model only. The stored row and every client keep the references; later turns replay the
+    content from the row's ``api_content`` sidecar, the exact bytes that were sent."""
+    tail = getattr(event, "_gateway_context_tail", "")
+    return text.replace(tail, "", 1) if tail and isinstance(text, str) else text
+
+
+def authored_text(event, text):
+    """The durable user row's text: what the user wrote, without the Discord routing note or the expanded context."""
+    from gateway.run_inbound import strip_discord_triggering_note
+    return without_context_tail(event, strip_discord_triggering_note(event, text))
 
 
 async def managed_turn_text(authority, row, policy):
