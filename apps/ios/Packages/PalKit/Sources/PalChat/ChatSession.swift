@@ -237,7 +237,8 @@ public actor ChatSession: OutboxSubmitter {
             attachments: entry.attachments,
             files: files,
             hidden: false,
-            echo: true
+            echo: true,
+            mentions: entry.mentions
         )
     }
 
@@ -445,7 +446,8 @@ public actor ChatSession: OutboxSubmitter {
         files: [OutgoingFile] = [],
         hidden: Bool,
         echo: Bool,
-        voiceTurn: Bool = false
+        voiceTurn: Bool = false,
+        mentions: [String] = []
     ) async throws -> AdmissionStatus {
         guard case .live = phase, let api, let sessionID = transcript.sessionID else { throw ChatError.notConnected }
         if echo {
@@ -464,7 +466,8 @@ public actor ChatSession: OutboxSubmitter {
                 attachments: attachments,
                 files: files,
                 hidden: hidden,
-                voiceTurn: voiceTurn
+                voiceTurn: voiceTurn,
+                mentions: mentions
             )
         } catch {
             if echo, let refusal = RefusalReason(error), refusal.isPermanent {
