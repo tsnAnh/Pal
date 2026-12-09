@@ -43,7 +43,7 @@ struct ChatComposer: View {
     @State private var selection: TextSelection?
 
     private var slashTrigger: SlashTrigger? {
-        slashItems == nil || dismissedDraft == draft ? nil : selection.slashTrigger(in: draft)
+        slashItems == nil || dismissedDraft == draft ? nil : selection.slashTrigger(in: draft, focused: focused.wrappedValue)
     }
 
     private var slashMatches: [SlashItem] {
@@ -54,7 +54,7 @@ struct ChatComposer: View {
     private var selectedSlash: SlashItem? { slashSelection.item(in: slashMatches) }
 
     private var fileRefTrigger: FileRefTrigger? {
-        guard selection.slashTrigger(in: draft) == nil, dismissedDraft != draft else { return nil }
+        guard selection.slashTrigger(in: draft, focused: focused.wrappedValue) == nil, dismissedDraft != draft else { return nil }
         return FileRefCatalog.trigger(in: draft)
     }
 
@@ -117,7 +117,7 @@ struct ChatComposer: View {
         .onChange(of: draft) { _, text in
             if fileRefIndex != 0 { fileRefIndex = 0 }
             slashSelection.reset()
-            if selection.slashTrigger(in: text) == nil, let trigger = FileRefCatalog.trigger(in: text) {
+            if selection.slashTrigger(in: text, focused: focused.wrappedValue) == nil, let trigger = FileRefCatalog.trigger(in: text) {
                 loadFileRefs(trigger.word)
             }
         }
@@ -165,7 +165,7 @@ struct ChatComposer: View {
     }
 
     private func pickSlash(_ item: SlashItem) {
-        guard let trigger = selection.slashTrigger(in: draft) else { return }
+        guard let trigger = selection.slashTrigger(in: draft, focused: focused.wrappedValue) else { return }
         apply(SlashCatalog.pick(item, over: trigger, in: draft))
         dismissedDraft = nil
         focused.wrappedValue = true
