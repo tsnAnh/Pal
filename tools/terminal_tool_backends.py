@@ -147,7 +147,11 @@ def _build_docker_env(*, image, cwd, timeout, cc, task_id, host_cwd, **_):
     kwargs = {out: cc.get(key, default) for out, key, default in _DOCKER_KWARGS}
     if not kwargs["shared_container_key"]:
         from tools.bot_desktop.sandbox_computer import docker_volumes
-        kwargs["volumes"] = [*(kwargs["volumes"] or []), *docker_volumes()]
+        from tools.bot_desktop.sandbox_host import desktop_env_args
+        computer_volumes = docker_volumes()
+        kwargs["volumes"] = [*(kwargs["volumes"] or []), *computer_volumes]
+        if computer_volumes and kwargs["run_as_host_user"]:
+            kwargs["extra_args"] = [*(kwargs["extra_args"] or []), *desktop_env_args()]
     if session_scoped:
         kwargs["persist_across_processes"] = False
     docker_env_obj = _DockerEnvironment(image=image, cwd=cwd, timeout=timeout, task_id=task_id, host_cwd=host_cwd,

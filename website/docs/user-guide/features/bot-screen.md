@@ -400,6 +400,22 @@ Chromium gets `--no-sandbox` inside containers (Docker's seccomp profile
 denies the user namespaces its own sandbox needs; the container is the
 sandbox).
 
+Chrome needs a writable home to start (its crash reporter aborts otherwise), and
+an image can leave `HOME=/root` in the container's own environment, which uid
+1000 cannot write. So every desktop process (the launcher, the agent's browser,
+`cua-driver` and the apps it launches) gets `HOME=/home/pn`,
+`XDG_CONFIG_HOME=/home/pn/.config` and `XDG_CACHE_HOME=/home/pn/.cache` on each
+start, and Hermes creates the two XDG directories as `pn`; the screen's own
+per-profile XDG directories, when the launcher publishes them, take precedence
+for the processes inside it. A bot's container that runs as the host user
+(`terminal.docker_run_as_host_user`) and the standalone Bot Computer container
+also carry those three variables in their spec, so they hold across container
+restarts. A container created before this change gets the same environment
+for every desktop and browser process the next time its screen or browser
+starts (stop and start the screen); the spec itself changes only when the
+container is recreated, for example by an image switch. A root terminal's `~`
+is not moved.
+
 Runtime state inside the sandbox (X socket, cookie, launcher log) lives under
 `<sandbox tmp>/hermes-bot-desktop/<profile>/`; the host keeps only a marker under
 `<HERMES_HOME>/bot-desktop/`. The browser profile (logins, cookies) lives in the
