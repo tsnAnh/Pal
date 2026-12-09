@@ -83,7 +83,8 @@ enum SolidEyes {
         let heightScale = pose.eyeScale * max(0.06, pose.eyeOpen) * (1 - 0.45 * happy)
         var points: [[SIMD3<Double>]] = []
         var normals: [[SIMD3<Double>]] = []
-        for centre in centres(pose) {
+        for (index, centre) in centres(pose).enumerated() {
+            let side = index == 0 ? pose.eyeScaleL : pose.eyeScaleR
             var ring: [SIMD3<Double>] = []
             var facing: [SIMD3<Double>] = []
             ring.reserveCapacity(segments)
@@ -91,8 +92,8 @@ enum SolidEyes {
             for vertex in template {
                 let u = vertex.outline.x + (vertex.circle.x - vertex.outline.x) * pose.eyeDot
                 let v = vertex.outline.y + (vertex.circle.y - vertex.outline.y) * pose.eyeDot
-                let a = u * widthScale
-                let b = v * heightScale
+                let a = u * widthScale * side
+                let b = v * heightScale * side
                 var ex = a * ct - b * st
                 var ey = a * st + b * ct
                 if bend > 1e-3 {
@@ -121,6 +122,8 @@ struct SolidEyeKey: Hashable, Sendable {
     let eyeRoll: Double
     let pairSpin: Double
     let eyeScale: Double
+    let eyeScaleL: Double
+    let eyeScaleR: Double
     let eyeSpread: Double
     let eyeDot: Double
     let eyeHappy: Double
@@ -131,6 +134,8 @@ struct SolidEyeKey: Hashable, Sendable {
         eyeRoll = pose.eyeRoll
         pairSpin = pose.pairSpin
         eyeScale = pose.eyeScale
+        eyeScaleL = pose.eyeScaleL
+        eyeScaleR = pose.eyeScaleR
         eyeSpread = pose.eyeSpread
         eyeDot = pose.eyeDot
         eyeHappy = pose.eyeHappy

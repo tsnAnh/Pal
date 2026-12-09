@@ -58,7 +58,7 @@ enum AvatarMotion {
         case (.idle, _):
             return .rest
         case (.think, false), (.work, false):
-            var pose = LoadingSequence(seed: seed, interleavesSolid: solidClips).pose(at: t)
+            var pose = LoadingPerformance(seed: seed).pose(at: t)
             pose.dots = workingDots(mood, at: t)
             return pose
         case (.think, true), (.work, true):
