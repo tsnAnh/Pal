@@ -1,3 +1,4 @@
+import asyncio
 import json
 import logging
 import uuid
@@ -274,6 +275,7 @@ def _fake_device_flow(monkeypatch, sessions):
                 'verification_url': 'https://login.example.test/device', 'expires_in': 600, 'poll_interval': 1}
     monkeypatch.setattr(oauth, '_start_device_code_flow', start)
     monkeypatch.setattr('gateway.auth_flows.ProviderDeviceFlow.POLL_SECONDS', 0.02)
+    return start
 
 
 @pytest.mark.asyncio
@@ -291,6 +293,58 @@ async def test_a_device_code_provider_shows_the_code_and_signs_in(authorities, m
     await _wait_for(lambda: phone.events('auth.resolved'))
     resolved = phone.events('auth.resolved')[-1]
     assert resolved['outcome'] == 'signed_in' and resolved.get('reason') is None
+
+
+@pytest.mark.asyncio
+async def test_codex_code_request_failure_returns_an_error_and_allows_retry(authorities, monkeypatch):
+    async def no_code(provider_id, profile):
+        raise TimeoutError('device code endpoint did not respond')
+
+    monkeypatch.setattr(oauth, '_start_device_code_flow', no_code)
+    authority = await authorities('home')
+    phone = await connect_phone(authority)
+
+    failed = await _begin(phone, 'openai-codex')
+
+    assert failed['outcome'] == 'unavailable'
+    assert failed.get('request_id') is None
+    assert not phone.events('auth.required')
+
+    _fake_device_flow(monkeypatch, {})
+    retried = await _begin(phone, 'openai-codex')
+    assert retried['outcome'] == 'started'
+    event = phone.events('auth.required')[-1]
+    assert (event['request_id'], event['user_code']) == (retried['request_id'], 'ABCD-1234')
+    await phone.call('auth.decline', {'request_id': retried['request_id']})
+
+
+@pytest.mark.asyncio
+async def test_overlapping_codex_sign_ins_do_not_publish_a_prompt_without_a_code(authorities, monkeypatch):
+    issue_code = _fake_device_flow(monkeypatch, {})
+    requested = asyncio.Event()
+    release = asyncio.Event()
+
+    async def delayed_code(provider_id, profile):
+        requested.set()
+        await release.wait()
+        return await issue_code(provider_id, profile)
+
+    monkeypatch.setattr(oauth, '_start_device_code_flow', delayed_code)
+    authority = await authorities('home')
+    mac = await connect_phone(authority, label='Mac', kind='mac')
+    phone = await connect_phone(authority)
+    first = asyncio.create_task(_begin(mac, 'openai-codex'))
+    await asyncio.wait_for(requested.wait(), timeout=5)
+    second = asyncio.create_task(_begin(phone, 'openai-codex'))
+    await asyncio.sleep(0)
+    release.set()
+
+    left, right = await asyncio.wait_for(asyncio.gather(first, second), timeout=5)
+    assert left == right and left['outcome'] == 'started'
+    await mac.call('auth.decline', {'request_id': left['request_id']})
+    for client in (mac, phone):
+        events = client.events('auth.required')
+        assert events and {event.get('user_code') for event in events} == {'ABCD-1234'}
 
 
 @pytest.mark.asyncio

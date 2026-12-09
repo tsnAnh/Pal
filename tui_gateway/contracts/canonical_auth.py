@@ -168,7 +168,7 @@ canonical_method("auth.begin", params=AuthBeginParams, result=AuthBeginResult,
                      "and returns its request_id; the answer then flows through auth.submit_credential / "
                      "auth.signin / auth.decline and ends with auth.resolved. unsupported: the provider cannot "
                      "be set up from an app (reason says why). refused: this connection may not change that "
-                     "credential. unavailable: no connected app can show the prompt.")
+                     "credential. unavailable: the provider sign-in could not start or no connected app can show the prompt.")
 
 
 class AuthSubmitOauthTokensParams(Params):

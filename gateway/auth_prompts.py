@@ -49,6 +49,7 @@ class _Request:
     flow: Any
     bots: list[str]
     transports: list = field(default_factory=list)
+    ready: asyncio.Event = field(default_factory=asyncio.Event)
     future: asyncio.Future = field(default_factory=lambda: asyncio.get_running_loop().create_future())
     driver: asyncio.Task | None = None
     signin_acknowledged: bool = False
@@ -106,6 +107,7 @@ def _finish(req: _Request, resolution: Resolution) -> None:
         _declined_until[req.key] = time.monotonic() + DECLINE_COOLDOWN_SECONDS
     if not req.future.done():
         req.future.set_result(resolution)
+    req.ready.set()
 
 
 def signin_deadline(flow) -> float:
@@ -152,7 +154,9 @@ async def request_signin(authority, home: Path, need: AuthNeed, bot: str) -> Res
     if existing is not None:
         if bot not in existing.bots:
             existing.bots.append(bot)
-            await _broadcast(list(existing.transports), _required_frame(existing))
+            await existing.ready.wait()
+            if not existing.future.done():
+                await _broadcast(list(existing.transports), _required_frame(existing))
         return await asyncio.shield(existing.future)
     opened = await _open(authority, home, need, bot, key)
     if isinstance(opened, Resolution):
@@ -173,6 +177,10 @@ async def _open(authority, home: Path, need: AuthNeed, bot: str, key: tuple) -> 
         try:
             await flow.begin()
         except Exception as exc:
+            if need.service.startswith("provider:"):
+                logger.warning("sign-in flow for %s could not start (%s)", need.service, type(exc).__name__)
+                _finish(req, Resolution.FAILED)
+                return Resolution.FAILED
             logger.warning("sign-in flow for %s could not start (%s); falling back to manual", need.service,
                            type(exc).__name__, exc_info=True)
             req.flow = auth_flows.ManualFlow()
@@ -180,6 +188,7 @@ async def _open(authority, home: Path, need: AuthNeed, bot: str, key: tuple) -> 
         if not req.transports:
             _finish(req, Resolution.NO_APP)
             return Resolution.NO_APP
+        req.ready.set()
         req.driver = asyncio.create_task(_drive(req))
     except BaseException:
         _finish(req, Resolution.UNAVAILABLE)
@@ -192,6 +201,9 @@ async def begin_signin(authority, home: Path, need: AuthNeed, bot: str) -> _Requ
     _declined_until.pop(key, None)
     existing = _active.get(key)
     if existing is not None:
+        await existing.ready.wait()
+        if existing.future.done():
+            return existing.future.result()
         existing.transports = await _broadcast(_routes(authority), _required_frame(existing)) or existing.transports
         return existing
     return await _open(authority, home, need, bot, key)

@@ -108,6 +108,8 @@ async def begin(connection, ref, params):
         reset_hermes_home_override(scope)
     opened = await auth_prompts.begin_signin(
         connection.authority, home, AuthNeed(parsed.service, 'expired' if state == 'expired' else 'missing'), bot)
+    if opened is auth_prompts.Resolution.FAILED:
+        return {'outcome': 'unavailable'}
     if isinstance(opened, auth_prompts.Resolution):
         return {'outcome': 'unavailable', 'reason': 'Open Pal on a device that can show the sign-in prompt.'}
     return {'outcome': 'started', 'request_id': opened.request_id}
