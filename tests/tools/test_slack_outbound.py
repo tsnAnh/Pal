@@ -5,7 +5,10 @@ turn made of someone else's words, needs the owner's card. Pal and other platfor
 path. A waiting ask is reserved before the post and is never posted twice.
 """
 
+import asyncio
 import json
+import shutil
+from types import SimpleNamespace
 from urllib.parse import parse_qs
 
 import httpx
@@ -15,12 +18,13 @@ from gateway.audience import Audience
 from gateway.chat_slack.api import SlackApi
 from gateway.config import Platform
 from gateway.desk import ItemKind, ItemState
-from gateway.desk.service import Desk
+from gateway.desk.service import DecideStatus, Desk
 from gateway.platforms.event import MessageEvent
 from gateway.session import SessionSource, build_session_key
 from gateway.session_context import clear_session_vars, set_session_vars
-from tools import approval, mcp_action_gate, slack_tools
+from tools import approval, mcp_action_gate, send_rules, slack_tools
 from tools.approval_context import set_current_observability_context
+from tui_gateway.desk_wire import item_wire
 
 TOKEN = "fake-token-do-not-use"
 TEAM = "T0TEAM"
@@ -33,6 +37,7 @@ class Calls(list):
     def __init__(self):
         super().__init__()
         self.refuse: list[str] = []
+        self.channel_name = "general"
 
 
 @pytest.fixture
@@ -50,7 +55,7 @@ def slack(monkeypatch):
         if method == "conversations.open":
             return httpx.Response(200, json={"ok": True, "channel": {"id": "D" + data["users"][1:]}})
         if method == "conversations.info":
-            return httpx.Response(200, json={"ok": True, "channel": {"id": data["channel"], "name": "general"}})
+            return httpx.Response(200, json={"ok": True, "channel": {"id": data["channel"], "name": calls.channel_name}})
         if method == "chat.postMessage":
             if calls.refuse:
                 error = calls.refuse.pop(0)
@@ -233,3 +238,103 @@ def test_waiting_off_slack_is_declined_in_the_result_and_still_sends_with_the_le
     result = run("slack_send_dm", {"user_id": ALICE, "text": "Hello", "wait_for_reply": True})
     assert result["sent"] is True and result["waiting"] is False
     assert rows(ItemKind.ASK) == []
+
+
+CHANNEL, OTHER_CHANNEL, THREAD = "C0CN11X9UBT", "C0OTHER1234", "1700000000.000100"
+
+
+def post(channel=CHANNEL, **extra) -> dict:
+    return run("slack_post_message", {"channel": channel, "text": "Status", **extra})
+
+
+def decide_always(item) -> DecideStatus:
+    return asyncio.run(Desk.in_turn().decide(item.id, actor_id=OWNER, choice="always")).status
+
+
+def test_a_fixed_channel_whose_name_differs_from_its_id_offers_always_allow(slack, turn):
+    turn()
+    assert post()["pending_owner_approval"] is True
+    (item,) = rows(ItemKind.SEND)
+    assert item.payload.label == "#general" and item.payload.rule_signature
+    assert item_wire(item).offers_always is True
+
+
+def test_always_allow_is_remembered_by_channel_id_and_the_next_post_goes_out_with_no_card(slack, turn):
+    turn()
+    post()
+    (item,) = rows(ItemKind.SEND)
+    assert decide_always(item) is DecideStatus.APPLIED
+    assert [rule.destination_label for rule in send_rules.list_rules()] == ["#general"]
+    turn(call_id="call-2")
+    assert post()["sent"] is True
+    assert len(posts(slack)) == 1 and len(rows(ItemKind.SEND)) == 1
+    turn(call_id="call-3")
+    assert post(OTHER_CHANNEL).get("pending_owner_approval") is True and len(posts(slack)) == 1
+
+
+def test_the_rule_follows_the_channel_when_its_name_changes(slack, turn):
+    turn()
+    post()
+    decide_always(rows(ItemKind.SEND)[0])
+    slack.channel_name = "renamed"
+    turn(call_id="call-2")
+    assert post()["sent"] is True and len(rows(ItemKind.SEND)) == 1
+
+
+def test_a_thread_destination_is_pinned_to_its_thread(slack, turn):
+    turn()
+    post(thread_ts=THREAD)
+    (item,) = rows(ItemKind.SEND)
+    assert decide_always(item) is DecideStatus.APPLIED
+    turn(call_id="call-2")
+    assert post(thread_ts=THREAD)["sent"] is True
+    turn(call_id="call-3")
+    assert post(thread_ts="1700000000.000200").get("pending_owner_approval") is True
+    turn(call_id="call-4")
+    assert post().get("pending_owner_approval") is True
+    assert len(posts(slack)) == 1
+
+
+def test_a_target_that_is_not_one_fixed_channel_offers_nothing(slack, turn):
+    turn()
+    assert post("general").get("pending_owner_approval") is True
+    (item,) = rows(ItemKind.SEND)
+    assert item.payload.rule_signature == "" and item_wire(item).offers_always is False
+    assert decide_always(item) is DecideStatus.NOT_FOUND and send_rules.list_rules() == []
+
+
+def test_a_waiting_post_and_a_turn_made_of_someone_elses_words_offer_nothing(slack, turn):
+    turn()
+    run("slack_post_message", {"channel": CHANNEL, "text": "Status?", "wait_for_reply": True, "reply_from": ALICE})
+    turn(audience=Audience.MEMBER, actor=ALICE, tainted=True, call_id="call-2")
+    post()
+    assert [item.payload.rule_signature for item in rows(ItemKind.SEND)] == [""] * len(rows(ItemKind.SEND))
+
+
+def test_another_bot_is_asked_even_with_a_copy_of_the_rule_file(slack, turn, tmp_path, monkeypatch):
+    alpha, beta = tmp_path / "profiles" / "alpha", tmp_path / "profiles" / "beta"
+    alpha.mkdir(parents=True)
+    beta.mkdir(parents=True)
+    monkeypatch.setenv("HERMES_HOME", str(alpha))
+    turn()
+    post()
+    decide_always(rows(ItemKind.SEND)[0])
+    shutil.copytree(alpha / "bot_mode", beta / "bot_mode")
+    monkeypatch.setenv("HERMES_HOME", str(beta))
+    turn(call_id="call-2")
+    assert post().get("pending_owner_approval") is True and posts(slack) == []
+    monkeypatch.setenv("HERMES_HOME", str(alpha))
+    turn(call_id="call-3")
+    assert post()["sent"] is True
+
+
+def test_declining_a_queued_post_says_nothing_in_the_origin_thread_and_keeps_a_note_for_the_next_turn(slack, turn):
+    turn()
+    post()
+    (item,) = rows(ItemKind.SEND)
+    runner = SimpleNamespace(_adapters_for_profile=lambda profile: {})
+    base = Desk.in_turn()
+    desk = Desk(base.home, runner=runner, profile=base.profile)
+    assert asyncio.run(desk.decide(item.id, actor_id=OWNER, choice="decline")).status is DecideStatus.APPLIED
+    assert posts(slack) == [] and desk.store.undelivered() == []
+    assert "declined" in runner._pending_model_notes[item.origin.session_key]

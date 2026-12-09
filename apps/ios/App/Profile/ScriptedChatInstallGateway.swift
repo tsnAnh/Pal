@@ -287,7 +287,7 @@ extension ScriptedChatInstallGateway {
 
     func decide(itemId: String, choice: ChatDeskChoice, expectedRevision: Int) async throws -> ChatDeskItemWire {
         guard expectedRevision == snapshot.deskRevision, snapshot.deskState == "open" else { throw ChatInstallClientError.staleRevision }
-        snapshot.deskState = choice == .approve ? "done" : "declined"
+        snapshot.deskState = choice == .decline ? "declined" : "done"
         snapshot.deskRevision += 1
         persist()
         return deskItem()

@@ -280,6 +280,7 @@ class DeskItemState(WireEnum):
 class DeskChoice(WireEnum):
     approve = "approve"
     decline = "decline"
+    always = "always"
 
 
 MAX_AUDIENCE_MEMBERS = 500
@@ -340,6 +341,7 @@ class DeskItemWire(Result):
     text: str
     why: str | None = None
     recipient: DeskRecipient | None = None
+    offers_always: bool = False
 
 
 class ChatSpaceLeaveParams(ChatInstallParams):

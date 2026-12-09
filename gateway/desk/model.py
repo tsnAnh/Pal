@@ -71,6 +71,8 @@ class SendPayload:
     wait_for_reply: bool
     wait_minutes: Optional[int]
     label: str
+    rule_tool: str = ""
+    rule_signature: str = ""
 
 
 Payload = AskPayload | HandoffPayload | SendPayload
@@ -123,4 +125,4 @@ def payload_from_json(kind: ItemKind, raw: dict[str, Any]) -> Payload:
     if kind is ItemKind.HANDOFF:
         return HandoffPayload(**raw)
     return SendPayload(Recipient(**raw["to"]), raw["text"], raw["digest"], raw["wait_for_reply"],
-                       raw.get("wait_minutes"), raw["label"])
+                       raw.get("wait_minutes"), raw["label"], raw.get("rule_tool", ""), raw.get("rule_signature", ""))

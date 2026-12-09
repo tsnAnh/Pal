@@ -25,6 +25,7 @@ MAX_POST_CHARS = 4000
 MAX_USER_PAGES = 10
 _EMOJI_NAME = re.compile(r"[a-z0-9_+\-]+(::skin-tone-[2-6])?")
 _CHANNEL_ID = re.compile(r"[A-Z][A-Z0-9]{2,}")
+_PINNABLE_CHANNEL_ID = re.compile(r"[CG][A-Z0-9]{8,}")
 _MESSAGE_TS = re.compile(r"\d+\.\d+")
 _NO_CHANGE_NEEDED = {False: "already_reacted", True: "no_reaction"}
 
@@ -205,6 +206,17 @@ def _stored_rule_covers(tool: str, shown: dict, identity: dict) -> bool:
     return send_rules.covered_unattended(prefixed, shown, identity)
 
 
+def _rule_offer(tool: str, shown: dict, identity: dict):
+    """Always allow is offered only for one fixed channel or thread, and only on a turn the owner's bot runs."""
+    from tools import send_rules
+    from tools.mcp_tool_schema import mcp_prefixed_tool_name
+    if not _PINNABLE_CHANNEL_ID.fullmatch(identity["channel_id"]):
+        return None
+    prefixed = mcp_prefixed_tool_name(SERVER, tool)
+    destination = send_rules.stored_rule_destination(prefixed, shown, identity)
+    return send_rules.offer(prefixed, destination, shown["channel"], SERVER)
+
+
 def _checked_text(args: dict) -> str | None:
     from gateway.outbound.reply_filter import pal_internal_marker
 
@@ -247,7 +259,8 @@ def _post_message(call: Callable[..., dict], args: dict, install: SlackInstall) 
                                   shown={"channel": shown["channel"]}, wait=wait, post=post,
                                   legacy=lambda: _approved_once(POST_TOOL, shown, send, identity),
                                   spellings=(channel, str(info.get("id") or ""), hashed),
-                                  stored_rule=lambda: _stored_rule_covers(POST_TOOL, shown, identity))
+                                  stored_rule=lambda: _stored_rule_covers(POST_TOOL, shown, identity),
+                                  rule_offer=lambda: _rule_offer(POST_TOOL, shown, identity))
 
 
 def _recipient_refusal(user: dict, team_id: str) -> str | None:
@@ -313,7 +326,8 @@ def _send_dm(call: Callable[..., dict], args: dict, install: SlackInstall) -> di
                                   shown={"recipient": shown["recipient"]}, wait=wait, post=post,
                                   legacy=lambda: _approved_once(DM_TOOL, shown, send, identity),
                                   spellings=(user["id"], f"@{user['name']}" if user.get("name") else ""),
-                                  stored_rule=lambda: _stored_rule_covers(DM_TOOL, shown, identity))
+                                  stored_rule=lambda: _stored_rule_covers(DM_TOOL, shown, identity),
+                                  rule_offer=lambda: None)
 
 
 @dataclass(frozen=True)

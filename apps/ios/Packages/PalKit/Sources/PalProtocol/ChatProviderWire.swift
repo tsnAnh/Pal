@@ -97,7 +97,7 @@ public enum ChatDeskItemState: String, ChatWireEnum {
 }
 
 public enum ChatDeskChoice: String, ChatWireEnum {
-    case approve = "approve", decline = "decline", unknown
+    case approve = "approve", decline = "decline", always = "always", unknown
 }
 
 // swiftlint:enable redundant_string_enum_value

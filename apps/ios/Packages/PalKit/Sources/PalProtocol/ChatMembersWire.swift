@@ -240,11 +240,12 @@ public struct ChatDeskItemWire: Decodable, Sendable, Hashable, Identifiable {
     public var text: String
     public var why: String?
     public var recipient: ChatDeskRecipientWire?
+    public var offersAlways: Bool?
 
     public init(
         id: String, kind: ChatDeskItemKind, state: ChatDeskItemState, revision: Int, createdAt: Double, expiresAt: Double,
         requester: ChatDeskPersonWire? = nil, place: ChatDeskPlaceWire = ChatDeskPlaceWire(), text: String, why: String? = nil,
-        recipient: ChatDeskRecipientWire? = nil
+        recipient: ChatDeskRecipientWire? = nil, offersAlways: Bool? = nil
     ) {
         self.id = id
         self.kind = kind
@@ -257,7 +258,10 @@ public struct ChatDeskItemWire: Decodable, Sendable, Hashable, Identifiable {
         self.text = text
         self.why = why
         self.recipient = recipient
+        self.offersAlways = offersAlways
     }
+
+    public var canAlwaysAllow: Bool { kind == .send && state == .open && offersAlways == true }
 
     public var isWaiting: Bool {
         switch state {
@@ -268,7 +272,7 @@ public struct ChatDeskItemWire: Decodable, Sendable, Hashable, Identifiable {
 
     enum CodingKeys: String, CodingKey {
         case id, kind, state, revision, requester, text, why, recipient
-        case createdAt = "created_at", expiresAt = "expires_at", place = "where"
+        case createdAt = "created_at", expiresAt = "expires_at", place = "where", offersAlways = "offers_always"
     }
 }
 

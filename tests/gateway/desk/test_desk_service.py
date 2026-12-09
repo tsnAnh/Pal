@@ -3,6 +3,7 @@
 import asyncio
 import threading
 from dataclasses import replace
+from types import SimpleNamespace
 
 import pytest
 
@@ -163,6 +164,40 @@ def test_pal_keeps_an_owner_only_handoff_private_and_resumes_it_once(desk, adapt
     assert decide(desk, item.id).status is DecideStatus.STALE
     assert resumed == [(ORIGIN, request)]
     assert not adapter.cards
+
+
+@pytest.mark.parametrize("platform", ["slack", "discord"])
+def test_a_declined_send_starts_no_turn_and_leaves_a_note_for_the_origins_next_turn(desk, adapter, woken, platform):
+    desk.store.reserve(replace(send_item(), platform=platform))
+    assert decide(desk, "dk_s", choice="decline").status is DecideStatus.APPLIED
+    assert woken == [] and adapter.sent == [] and desk.store.undelivered() == []
+    note = desk.runner._pending_model_notes[ORIGIN.session_key]
+    assert "declined" in note and "Lunch at noon?" in note and "Tell whoever" not in note
+    desk.store.reserve(replace(send_item("dk_t"), platform=platform))
+    assert decide(desk, "dk_t", choice="decline").status is DecideStatus.APPLIED
+    assert woken == [] and desk.runner._pending_model_notes[ORIGIN.session_key].count("declined") == 2
+
+
+def test_the_decline_note_is_read_once_by_the_next_turn_of_that_session_only(desk):
+    from gateway.run_turn_runner import TurnRunner
+    desk.store.reserve(send_item())
+    decide(desk, "dk_s", choice="decline")
+
+    def next_turn(session_key):
+        turn = object.__new__(TurnRunner)
+        turn._runner, turn._ctx = desk.runner, SimpleNamespace(session_key=session_key, message="hi")
+        turn._prepend_pending_note("_pending_model_notes")
+        return turn._ctx.message
+
+    assert next_turn("agent:other") == "hi"
+    assert "declined" in next_turn(ORIGIN.session_key) and next_turn(ORIGIN.session_key) == "hi"
+
+
+def test_approving_a_send_still_sends_and_wakes_nothing(desk, adapter, woken):
+    desk.store.reserve(send_item())
+    assert decide(desk, "dk_s").status is DecideStatus.APPLIED
+    assert adapter.sent == [("U0CAROL", "Lunch at noon?")] and woken == []
+    assert not hasattr(desk.runner, "_pending_model_notes")
 
 
 def test_a_send_the_platform_refuses_fails_without_retry_and_wakes_the_origin(desk, adapter, woken):

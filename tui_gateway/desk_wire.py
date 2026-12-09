@@ -34,7 +34,7 @@ def item_wire(item: DeskItem) -> DeskItemWire:
         return DeskItemWire(
             **common, where=DeskPlace(conversation_id=payload.to.conversation_id or "", thread_ts=payload.to.thread_ts,
                                       label=payload.label),
-            text=payload.text, recipient=_recipient(payload.to))
+            text=payload.text, recipient=_recipient(payload.to), offers_always=bool(payload.rule_signature))
     assert isinstance(payload, AskPayload)
     return DeskItemWire(
         **common, where=DeskPlace(conversation_id=payload.target.conversation_id or "", thread_ts=payload.target.thread_ts),
