@@ -40,7 +40,7 @@ struct ChatRowContextSource {
             accent: accent,
             findQuery: findMatchIDs.contains(row.id) ? findQuery : "",
             isCurrentMatch: currentFindRowID == row.id,
-            reaction: reactions[row.id],
+            reaction: reactions[row.id] ?? row.agentReaction,
             answeringConnections: answering
         )
     }

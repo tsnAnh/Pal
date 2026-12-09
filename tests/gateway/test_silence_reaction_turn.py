@@ -27,7 +27,7 @@ class ReactingAdapter(ProgressCaptureAdapter):
         return self.reaction_works
 
 
-async def _turn(monkeypatch, tmp_path, loop, final_text, *, reaction_works):
+async def _turn(monkeypatch, tmp_path, loop, final_text, *, reaction_works, platform=Platform.TELEGRAM):
     agent = loop.agent
     script = [recovery._response(final_text)]
     agent.client = MagicMock()
@@ -41,7 +41,6 @@ async def _turn(monkeypatch, tmp_path, loop, final_text, *, reaction_works):
             return agent
 
     monkeypatch.setattr(run_agent, "AIAgent", IsolatedAgent)
-    platform = Platform.TELEGRAM
     adapter = ReactingAdapter(platform, reaction_works=reaction_works)
     runner = _runner(monkeypatch, tmp_path)
     runner.adapters = {platform: adapter}
@@ -78,3 +77,21 @@ async def test_a_bare_marker_still_gets_the_visible_notice_and_no_reaction(monke
     adapter, _event, reply = await _turn(monkeypatch, tmp_path, real_loop, "[SILENT]", reaction_works=True)
     assert adapter.reactions == []
     assert WARNING in (reply or "") + str(adapter.sent)
+
+
+@pytest.mark.asyncio
+async def test_a_pal_chat_stores_the_reaction_on_the_owners_message_and_shows_no_bubble(monkeypatch, tmp_path, real_loop):
+    from gateway.session_timeline import load_timeline
+    from hermes_state import SessionDB
+    monkeypatch.setenv("HERMES_HOME", str(tmp_path))
+    adapter, _event, reply = await _turn(
+        monkeypatch, tmp_path, real_loop, "[SILENT] 👍", reaction_works=True, platform=Platform.LOCAL)
+    assert adapter.sent == [] and not reply
+    store = SessionDB(tmp_path / "state.db")
+    try:
+        entries = list(load_timeline(str(tmp_path), store, real_loop.sid, str(tmp_path)).entries)
+    finally:
+        store.close()
+    assert [entry["role"] for entry in entries] == ["user"]
+    assert entries[0]["text"] == "thanks, that fixed it"
+    assert [(r["emoji"], r["author"]) for r in entries[0]["display_metadata"]["reactions"]] == [("👍", "agent")]

@@ -21,7 +21,7 @@ public struct ChatTimelineRow: Sendable, Hashable, Identifiable {
     public let id: RowKey
     public var item: TranscriptItem
     public var entryID: String?
-    public var rowID: Int?
+    public var rowID: Int?, agentReaction: String?
 }
 
 public struct TimelineSnapshot: Sendable, Equatable {
@@ -221,7 +221,7 @@ struct Timeline: Sendable {
 
     private func placed() -> [ChatTimelineRow] {
         let stored = settled.flatMap { entry in
-            entry.parts.map { ChatTimelineRow(id: $0.key, item: $0.item, entryID: entry.wire.id, rowID: entry.wire.rowID) }
+            ChatTimelineRow.rows(of: entry.wire, parts: entry.parts.map { ($0.key, $0.item) })
         }
         let overlay = live.items.compactMap { item in
             liveKeys[item.id].map { ChatTimelineRow(id: $0, item: item, entryID: nil, rowID: nil) }
@@ -477,10 +477,6 @@ struct Timeline: Sendable {
     private static func unique(_ entries: [TimelineEntryWire]) -> [TimelineEntryWire] {
         var seen: Set<String> = []
         return entries.filter { seen.insert($0.id).inserted }
-    }
-
-    private static func serverDate(_ timestamp: Double?) -> Date? {
-        timestamp.flatMap { $0.isFinite && $0 > 0 ? Date(timeIntervalSince1970: $0) : nil }
     }
 
     private static func messageUID(of id: String) -> String? {

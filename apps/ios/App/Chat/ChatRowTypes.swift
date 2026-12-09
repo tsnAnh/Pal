@@ -60,6 +60,7 @@ struct ChatRow: Identifiable, Equatable {
     var files: [FileReference] = []
     var isStreaming = false
     var storedRowID: Int?
+    var agentReaction: String?
 
     var searchableText: String? {
         switch kind {
