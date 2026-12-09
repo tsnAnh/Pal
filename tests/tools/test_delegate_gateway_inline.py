@@ -1,7 +1,7 @@
 """A session's ``delegate_task`` schema decides whether its children join in the call.
 
 The gateway builds a session's agent inside ``gateway_delegation_inline_scope`` when that session resolved
-``delegation.gateway_mode`` to inline (``auto`` + interim assistant messages off, or ``inline``). The tool build
+``delegation.gateway_mode`` to inline (only an explicit ``inline``; everything else detaches). The tool build
 then carries the joined ``delegate_task`` variant (results return in the call, no live control), and dispatch
 follows the variant the model actually sees, so schema and behaviour cannot disagree. The variant rides the
 session's tools[] pin like every other schema byte: a config edit applies from the next session (``/new``),
@@ -56,6 +56,21 @@ def _built(inline: bool):
 
 def _delegate(agent) -> dict:
     return next(t["function"] for t in agent.tools if t["function"]["name"] == "delegate_task")
+
+
+@pytest.mark.parametrize("config, joins", [
+    (None, False), ({}, False), ({"delegation": {}}, False), ({"delegation": {"gateway_mode": None}}, False),
+    ({"delegation": {"gateway_mode": "auto"}}, False), ({"delegation": {"gateway_mode": "background"}}, False),
+    ({"delegation": {"gateway_mode": "async"}}, False), ({"delegation": {"gateway_mode": "unknown"}}, False),
+    ({"delegation": {"gateway_mode": "inline"}}, True), ({"delegation": {"gateway_mode": " Inline "}}, True),
+])
+def test_a_gateway_chat_detaches_unless_it_asks_to_join(config, joins):
+    from tools.delegate_tool import session_joins_delegation
+    from tools.delegate_tool_config import gateway_delegation_inline
+
+    agent = _built(inline=gateway_delegation_inline(config))
+    assert session_joins_delegation(agent) is joins
+    assert ("END YOUR TURN" in _delegate(agent)["description"]) is not joins
 
 
 def test_the_build_scope_picks_the_schema_and_the_agent_keeps_it():

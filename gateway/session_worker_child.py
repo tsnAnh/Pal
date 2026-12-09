@@ -12,7 +12,7 @@ from persistence.core.errors import AuthorityRefusal
 from persistence.workers.delegations import WorkerDelegationPayload
 from persistence.workers.vocabulary import CHILD_SEPARATOR
 
-_DEFAULTS = {'max_concurrent_children': 10, 'max_spawn_depth': 1}
+_DEFAULTS = {'max_concurrent_children': 4, 'max_spawn_depth': 1}
 
 
 def _limit(section, key):
