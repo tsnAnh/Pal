@@ -941,10 +941,13 @@ class SlackAdapter(
     mention-gated channels, threads, attachments, slash commands, status text."""
 
     MAX_MESSAGE_LENGTH = 39000  # Slack API allows 40,000 chars; leave margin
+    SEND_CHUNK_LENGTH = 4000  # Slack documents text past ~4,000 chars as liable to truncation
+    SEND_ATTEMPTS = 3
+    _MAX_RETRY_WAIT_S = 30.0
     supports_code_blocks = True  # Slack mrkdwn renders fenced code blocks
     # Typing indicator is a text status line (assistant.threads.setStatus): fed live phrases.
     supports_status_text = True
-    splits_long_messages = True  # send() chunks via truncate_message(MAX_MESSAGE_LENGTH)
+    splits_long_messages = True  # send() chunks via truncate_message(SEND_CHUNK_LENGTH)
     # Slack rejects slash commands inside threads; "!" is rewritten to "/" for known commands.
     typed_command_prefix = "!"
     # ``reply_in_thread: false`` gives both a flat outbound reply and a whole-channel
@@ -2150,28 +2153,75 @@ class SlackAdapter(
     async def _post_chunks(
         self, chat_id: str, team_id: str, content: str, formatted: str, thread_ts: Optional[str]
     ) -> Any:
-        """``chat.postMessage`` each ``MAX_MESSAGE_LENGTH`` chunk; returns the last response.
-        Block Kit only for single-chunk messages (a >39k response is pathological for the 50-block /
-        3000-char limits); ``text`` stays the notification/accessibility fallback. With
-        ``reply_broadcast`` only the first chunk is also posted to the main channel."""
-        chunks = self.truncate_message(formatted, self.MAX_MESSAGE_LENGTH)
+        """Post ``formatted`` as ordered ``chat.postMessage`` calls of at most ``SEND_CHUNK_LENGTH``
+        chars; returns the last response. A message that fits one call may carry Block Kit
+        (``text`` stays the notification fallback); a failed blocks post is resent as text chunks.
+        With ``reply_broadcast`` only the first chunk is also posted to the main channel."""
         broadcast = self.config.extra.get("reply_broadcast", False)
-        blocks = self._maybe_blocks(content) if len(chunks) == 1 else None
-        last_result = None
-        for i, chunk in enumerate(chunks):
-            kwargs = {
-                "channel": chat_id, "text": chunk,
-                "mrkdwn": True, **_slack_unfurl_kwargs(self.config.extra)}
-            if blocks and i == 0:
-                kwargs["blocks"] = blocks
+        client_fn = lambda: self._get_client(chat_id, team_id=team_id)
+
+        def kwargs_for(text: str, first: bool) -> dict[str, Any]:
+            kwargs: dict[str, Any] = {
+                "channel": chat_id, "text": text, "mrkdwn": True, **_slack_unfurl_kwargs(self.config.extra)}
             if thread_ts:
                 kwargs["thread_ts"] = thread_ts
-                if broadcast and i == 0:
+                if broadcast and first:
                     kwargs["reply_broadcast"] = True
-            client_fn = lambda: self._get_client(chat_id, team_id=team_id)
-            last_result = await self._call_with_block_fallback(
-                client_fn, "chat_postMessage", kwargs, "send")
+            return kwargs
+
+        blocks = self._maybe_blocks(content) if len(formatted) <= self.MAX_MESSAGE_LENGTH else None
+        if blocks:
+            try:
+                return await self._post_with_retry(
+                    client_fn, {**kwargs_for(formatted, True), "blocks": blocks}, plain_fallback=False)
+            except Exception as e:
+                logger.warning(
+                    "[Slack] chat.postMessage with blocks failed (%s); resending %d chars as text",
+                    self._slack_error_code(e), len(formatted), exc_info=True)
+        last_result = None
+        for i, chunk in enumerate(self.truncate_message(formatted, self.SEND_CHUNK_LENGTH)):
+            last_result = await self._post_with_retry(client_fn, kwargs_for(chunk, i == 0))
         return last_result
+
+    @staticmethod
+    def _slack_error_code(e: BaseException) -> str:
+        """Slack error code (``invalid_blocks``, ``ratelimited``...) from an SDK error, else the HTTP
+        status or exception type."""
+        response = getattr(e, "response", None)
+        for source in (getattr(response, "data", None), response):
+            getter = getattr(source, "get", None)
+            if callable(getter):
+                code = getter("error")
+                if code:
+                    return str(code)
+        status = getattr(response, "status_code", None)
+        return f"http_{status}" if status else type(e).__name__
+
+    async def _post_with_retry(
+        self, client_fn: Callable[[], Any], kwargs: dict[str, Any], *, plain_fallback: bool = True
+    ) -> Any:
+        """``chat.postMessage`` retried on 429/5xx/transport errors (``Retry-After`` honored), then,
+        when ``plain_fallback``, once more as unformatted text so a chunk is never dropped silently.
+        Every failure is logged with its Slack error code; the last one is raised."""
+        for attempt in range(1, self.SEND_ATTEMPTS + 1):
+            try:
+                return await client_fn().chat_postMessage(**kwargs)
+            except Exception as e:
+                code = self._slack_error_code(e)
+                if attempt < self.SEND_ATTEMPTS and self._is_retryable_upload_error(e):
+                    wait = min(self._retry_after_from_exc(e) or 1.5 * attempt, self._MAX_RETRY_WAIT_S)
+                    logger.warning(
+                        "[Slack] chat.postMessage failed (%s), retry %d/%d in %.1fs",
+                        code, attempt, self.SEND_ATTEMPTS - 1, wait)
+                    await asyncio.sleep(wait)
+                    continue
+                logger.error(
+                    "[Slack] chat.postMessage failed (%s) after %d attempt(s)%s: %s", code, attempt,
+                    "; resending the chunk as plain text" if plain_fallback else "", e)
+                if not plain_fallback:
+                    raise
+                return await self._post_with_retry(
+                    client_fn, {**kwargs, "mrkdwn": False}, plain_fallback=False)
 
     @staticmethod
     def _retry_after_from_exc(e: BaseException) -> Optional[float]:
