@@ -127,6 +127,8 @@ enum MacMetrics {
     static let rowAvatar: CGFloat = 37
     static let heroAvatar: CGFloat = 58
     static let rowHeight: CGFloat = 55
+    static let denseRowHeight: CGFloat = 44
+    static let denseRowAvatar: CGFloat = 28
     static let rowInset: CGFloat = 10
     static let rowSpacing: CGFloat = 12
 }

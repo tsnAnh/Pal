@@ -137,6 +137,8 @@ struct ChatBottomBar: View {
             attachCapture: { image in Task { await AttachmentStager.stage(image: image, into: model.attachmentSink) } },
             attach: model.attachIntake
         )
+        .environment(\.chatFileActions, model.fileActions)
+        .environment(\.chatFileOpener) { file in model.openFile(file) }
         .onChange(of: draft) { _, text in model.noteDraft(text) }
     }
 }
