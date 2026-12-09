@@ -25,6 +25,7 @@ struct MacRail: View {
                 .padding(.bottom, 8)
             }
             .scrollIndicators(.never)
+            .movesUpdatedBotsToTop(in: roster)
             .accessibilityIdentifier("rosterScreen")
             VStack(spacing: 0) {
                 VStack(spacing: 3) {

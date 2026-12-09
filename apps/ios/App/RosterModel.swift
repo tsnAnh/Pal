@@ -66,6 +66,7 @@ final class RosterModel {
     @ObservationIgnored private var appliedActivities: [String: BotActivity] = [:]
     private var lastPersisted: RosterCacheEntry?
     private var profiles: [RosterProfile] = []
+    @ObservationIgnored private var order = RosterOrder()
 
     init(connection: ConnectionModel) {
         self.connection = connection
@@ -89,6 +90,7 @@ final class RosterModel {
         photos = [:]
         photoChecked = []
         profiles = []
+        order = RosterOrder()
         lastSnapshot = nil
         lastPersisted = nil
         appliedActivities = [:]
@@ -154,7 +156,6 @@ final class RosterModel {
     }
 
     var visibleBots: [BotRow] { bots.filter { !$0.isHidden } }
-
     var hiddenBots: [BotRow] { bots.filter(\.isHidden) }
 
     var pinned: [BotRow] { visibleBots.filter(\.isPinned) }
@@ -453,16 +454,15 @@ final class RosterModel {
         deleted.formIntersection(profiles.map(\.name))
     }
 
+    func holdReorder(_ held: Bool) {
+        if order.hold(held) { publish() }
+    }
+
     private func publish() {
         let combined = serverBots + provisional.values.filter { extra in !serverBots.contains { $0.name == extra.name } }
-        assignIfChanged(\.bots, combined.filter { !deleted.contains($0.name) }.map(applyingOverrides).sorted { lhs, rhs in
-            switch (lhs.lastActive, rhs.lastActive) {
-            case let (l?, r?): l > r
-            case (_?, nil): true
-            case (nil, _?): false
-            case (nil, nil): lhs.displayName.localizedStandardCompare(rhs.displayName) == .orderedAscending
-            }
-        })
+        let rows = Dictionary(combined.filter { !deleted.contains($0.name) }.map { ($0.name, applyingOverrides($0)) }, uniquingKeysWith: { first, _ in first })
+        let names = order.arrange(rows.values.map { RosterOrder.Entry(name: $0.name, displayName: $0.displayName, lastActive: $0.lastActive) })
+        assignIfChanged(\.bots, names.compactMap { rows[$0] })
     }
 
     private func applyingOverrides(_ bot: BotRow) -> BotRow {
