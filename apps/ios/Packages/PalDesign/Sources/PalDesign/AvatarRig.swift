@@ -131,9 +131,10 @@ struct AvatarRig {
         let gaze = gazeOffset(look, bodyRotation: pose.bodyRotation, centres: centres, clearance: eyeClearance(pose, placements))
         var paths: [Path] = []
         paths.reserveCapacity(placements.count)
-        for (placement, base) in zip(placements, centres) {
+        for (index, (placement, base)) in zip(placements, centres).enumerated() {
             let centre = CGPoint(x: base.x + gaze.dx, y: base.y + gaze.dy)
-            let moved = EyePlacement(centre: centre, angle: placement.angle + roll, scale: placement.scale * pose.eyeScale)
+            let side: Double = placements.count == 2 ? (index == 0 ? pose.eyeScaleL : pose.eyeScaleR) : 1
+            let moved = EyePlacement(centre: centre, angle: placement.angle + roll, scale: placement.scale * pose.eyeScale * side)
             paths.append(surface.project(shape.applying(moved.transform), around: centre))
         }
         return paths
@@ -141,7 +142,7 @@ struct AvatarRig {
 
     private func eyeClearance(_ pose: AvatarPose, _ placements: [EyePlacement]) -> Double {
         let scale = placements.map(\.scale).max() ?? 1
-        return eyes.size.height * scale * pose.eyeScale * 0.5
+        return eyes.size.height * scale * pose.eyeScale * max(pose.eyeScaleL, pose.eyeScaleR) * 0.5
     }
 
     private func gazeOffset(_ look: AvatarLook, bodyRotation: Double, centres: [CGPoint], clearance: Double) -> CGVector {

@@ -7,6 +7,8 @@ struct SolidPose: Equatable, Sendable {
     var eyeRoll = 0.0
     var pairSpin = 0.0
     var eyeScale = 1.0
+    var eyeScaleL = 1.0
+    var eyeScaleR = 1.0
     var eyeSpread = 1.0
     var eyeDot = 0.0
     var eyeHappy = 0.0
@@ -35,6 +37,8 @@ struct SolidPose: Equatable, Sendable {
             eyeRoll: SolidTuning.restEyeSlant * rest - pose.eyeRoll,
             pairSpin: -pose.pairSpin,
             eyeScale: pose.eyeScale,
+            eyeScaleL: pose.eyeScaleL,
+            eyeScaleR: pose.eyeScaleR,
             eyeSpread: pose.eyeSpread,
             eyeDot: pose.eyeDot,
             eyeHappy: pose.eyeHappy,

@@ -16,6 +16,8 @@ struct AvatarPose: Equatable, Sendable {
     var eyeRoll = 0.0
     var eyeSpread = 1.0
     var eyeScale = 1.0
+    var eyeScaleL = 1.0
+    var eyeScaleR = 1.0
     var eyeDot = 0.0
     var eyeHappy = 0.0
     var eyeOpen = 1.0
@@ -34,14 +36,14 @@ struct AvatarPose: Equatable, Sendable {
     static let facing = AvatarPose(front: 1)
 
     static let geometry: [any WritableKeyPath<AvatarPose, Double> & Sendable] = [
-        \.front, \.eyeX, \.eyeY, \.eyeRoll, \.eyeSpread, \.eyeScale,
+        \.front, \.eyeX, \.eyeY, \.eyeRoll, \.eyeSpread, \.eyeScale, \.eyeScaleL, \.eyeScaleR,
         \.bodyX, \.bodyY, \.bodyScaleX, \.bodyScaleY, \.bodyRotation, \.yaw, \.pitch, \.pairSpin,
     ]
     static let appearance: [any WritableKeyPath<AvatarPose, Double> & Sendable] = [\.eyeDot, \.eyeHappy, \.eyeOpen, \.opacity]
 
     static let named: [String: any WritableKeyPath<AvatarPose, Double> & Sendable] = [
         "front": \.front, "eyeX": \.eyeX, "eyeY": \.eyeY, "eyeRoll": \.eyeRoll, "eyeSpread": \.eyeSpread,
-        "eyeScale": \.eyeScale, "eyeDot": \.eyeDot, "eyeHappy": \.eyeHappy, "eyeOpen": \.eyeOpen,
+        "eyeScale": \.eyeScale, "eyeScaleL": \.eyeScaleL, "eyeScaleR": \.eyeScaleR, "eyeDot": \.eyeDot, "eyeHappy": \.eyeHappy, "eyeOpen": \.eyeOpen,
         "bodyX": \.bodyX, "bodyY": \.bodyY, "bodyScaleX": \.bodyScaleX, "bodyScaleY": \.bodyScaleY,
         "bodyRotation": \.bodyRotation, "yaw": \.yaw, "pitch": \.pitch, "pairSpin": \.pairSpin, "opacity": \.opacity,
     ]
