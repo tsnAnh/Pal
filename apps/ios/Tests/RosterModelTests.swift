@@ -68,6 +68,24 @@ private let fourBots = [
 @MainActor
 @Suite("Roster model")
 struct RosterModelTests {
+    @Test func searchStaysAFlatListWhileGroupsAreActive() async throws {
+        let model = try makeModel()
+        let home: JSONValue = .object([
+            "name": "default", "is_default": true,
+            "canonical_session": .object(["preview": "hi", "last_active": 50]),
+            "ui_meta": .object(["hermes-bots": .object([
+                SidebarGroups.metaKey: .object([
+                    "v": 1,
+                    "groups": .array([.object(["id": "g", "name": "Work", "bots": .array(["alpha"])])]),
+                ])
+            ])]),
+        ])
+        await model.apply(snapshot([home] + fourBots))
+        #expect(model.groupsModel.showsGroups)
+        #expect(model.groupsModel.sections.first?.bots == ["alpha"])
+        #expect(model.searchBots.map(\.name) == model.bots.map(\.name))
+    }
+
     @Test func applyingASnapshotPublishesItsBotsNewestFirstThenByName() async throws {
         let model = try makeModel()
         #expect(model.bots.isEmpty)

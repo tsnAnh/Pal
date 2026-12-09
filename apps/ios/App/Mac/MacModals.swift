@@ -53,6 +53,13 @@ struct MacModalHost: View {
                     content: { MacRenameBot(bot: bot, roster: roster, router: router) }
                 )
                 .id(bot.name)
+            } else if let prompt = roster.groupsModel.prompt {
+                MacModalScrim { roster.groupsModel.prompt = nil }
+                MacModalPanel(
+                    size: .compact, identifier: "groupNameSheet", closeIdentifier: "groupNameClose", close: { roster.groupsModel.prompt = nil },
+                    content: { MacGroupName(prompt: prompt, model: roster.groupsModel) }
+                )
+                .id(prompt.id)
             } else if router.isSearching {
                 MacModalScrim { router.closeSearch() }
                 MacModalPanel(
@@ -87,6 +94,7 @@ struct MacModalHost: View {
         .animation(.snappy(duration: 0.2), value: router.sheet)
         .animation(.snappy(duration: 0.2), value: router.isSearching)
         .animation(.snappy(duration: 0.2), value: router.renamingBot)
+        .animation(.snappy(duration: 0.2), value: roster.groupsModel.prompt)
         .botManagementDialogs(roster: roster, router: router)
         .animation(.snappy(duration: 0.18), value: shell.showsAccountMenu)
         .task { await hub.refresh() }

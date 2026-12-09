@@ -23,6 +23,7 @@ extension View {
             Group {
                 pinButton(bot, roster: roster)
                 unreadButton(bot, roster: roster)
+                moveToGroupButton(bot, roster: roster)
                 Divider()
                 if !bot.isPrimary {
                     renameButton(bot, router: router)
@@ -66,6 +67,18 @@ extension View {
             Label(bot.isPinned ? "Unpin" : "Pin", palIcon: bot.isPinned ? "pin.slash" : "pin")
         }
         .accessibilityIdentifier(bot.isPinned ? "unpinAction" : "pinAction")
+    }
+
+    @ViewBuilder
+    private func moveToGroupButton(_ bot: BotRow, roster: RosterModel) -> some View {
+        if roster.groupsModel.canEdit, !bot.isPinned, !bot.isHidden {
+            #if os(macOS)
+            MoveToGroupMenu(bot: bot, model: roster.groupsModel)
+            #else
+            Button { roster.groupsModel.movingBot = bot.name } label: { Label("Move to Group…", palIcon: "folder") }
+                .accessibilityIdentifier("moveToGroupAction")
+            #endif
+        }
     }
 
     private func unreadButton(_ bot: BotRow, roster: RosterModel) -> some View {

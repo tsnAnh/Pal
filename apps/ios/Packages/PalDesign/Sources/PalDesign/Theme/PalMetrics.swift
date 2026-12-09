@@ -56,6 +56,9 @@ public enum PalMetrics {
     public static let heroRowSpacing: CGFloat = 22
     public static let heroTopPadding: CGFloat = 36
     public static let homeRowPitch: CGFloat = 66
+    public static let denseHomeRowPitch: CGFloat = 58
+    public static let denseHomeRowAvatarSlot: CGFloat = 36
+    public static let denseHomeRowAvatarFrame: CGFloat = 43
     public static let homeRowAvatarFrame: CGFloat = 53
     public static let homeRowAvatarSlot: CGFloat = 44
     public static let homeRowInset: CGFloat = 16

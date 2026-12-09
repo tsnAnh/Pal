@@ -52,6 +52,7 @@ private struct BotManagementDialogs: ViewModifier {
                         renamingTarget = name.flatMap { roster.bot(named: $0) }
                         proposedName = renamingTarget?.displayName ?? ""
                     }
+                    .sidebarGroupDialogs(roster: roster)
             }
     }
 
