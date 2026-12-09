@@ -546,7 +546,7 @@ async def test_run_agent_progress_uses_event_message_id_for_slack_dm(monkeypatch
     # progress-callback path the Slack DM event_message_id threading depends on.
     import hermes_yaml as yaml
     (tmp_path / "config.yaml").write_text(
-        yaml.safe_dump({"display": {"platforms": {"slack": {"tool_progress": "all"}}}}),
+        yaml.safe_dump({"display": {"platforms": {"slack": {"tool_progress": "all", "compact_replies": False}}}}),
         encoding="utf-8",
     )
 
@@ -1086,10 +1086,10 @@ async def _run_with_agent(
     user_id=None,
     scope_id=None,
 ):
-    if config_data:
-        import hermes_yaml as yaml
+    import hermes_yaml as yaml
 
-        (tmp_path / "config.yaml").write_text(yaml.safe_dump(config_data), encoding="utf-8")
+    config_data = {**(config_data or {}), "display": {"compact_replies": False, **(config_data or {}).get("display", {})}}
+    (tmp_path / "config.yaml").write_text(yaml.safe_dump(config_data), encoding="utf-8")
 
     fake_dotenv = types.ModuleType("dotenv")
     fake_dotenv.load_dotenv = lambda *args, **kwargs: None

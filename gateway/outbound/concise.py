@@ -1,22 +1,16 @@
-"""Delivery budget for conversational text from managed Slack bots."""
+"""Delivery budget for conversational text on Slack."""
 
 from __future__ import annotations
 
 import re
-from pathlib import Path
 
 from gateway.outbound.reply_filter import clean_outbound_text
-from tools.bot_mode_drafts import profile_is_bot_managed
 from tools.clarify_split import QUESTION_MAX_CHARS
 
 REPLY_MAX_CHARS = 240
 _SENTENCE_BREAK = re.compile(r"(?<=[.!?…。！？])\s+")
 _LIST_PREFIX = re.compile(r"^\s*(?:[-*•]|\d+[.)])\s+")
 _FENCE = re.compile(r"```[^\n]*\n.*?(?:```|\Z)", re.DOTALL)
-
-
-def managed_slack(platform: object, profile_home: Path | None = None) -> bool:
-    return getattr(platform, "value", platform) == "slack" and profile_is_bot_managed(profile_home)
 
 
 def _sentences(text: str) -> list[str]:

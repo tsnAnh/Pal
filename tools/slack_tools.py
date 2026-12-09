@@ -213,7 +213,7 @@ def _checked_text(args: dict) -> str | None:
         return tool_error("Write the message text first.", code="message_empty")
     if len(text) > MAX_POST_CHARS:
         return tool_error(f"Keep the message under {MAX_POST_CHARS} characters.", code="message_too_long")
-    if pal_internal_marker(text) is not None:
+    if pal_internal_marker(text, platform="slack") is not None:
         return tool_error("Nothing was sent. Rewrite the message without private app or system details.",
                           code="private_details")
     return None

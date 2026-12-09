@@ -36,7 +36,14 @@ SKIP: dict[str, str] = {
                      "stand-in cannot serve one",
 }
 
-rig, rig_stream = rig_fixtures(SlackDriver)
+class FullReplySlackDriver(SlackDriver):
+    """Exercise the transport's full reply mode. Compact policy has its own delivery contract."""
+
+    def gateway_config(self):
+        return {**super().gateway_config(), "display": {"platforms": {"slack": {"compact_replies": False}}}}
+
+
+rig, rig_stream = rig_fixtures(FullReplySlackDriver)
 
 
 @pytest.mark.parametrize("scenario", scenario_params(SKIP))

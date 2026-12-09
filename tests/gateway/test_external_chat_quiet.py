@@ -261,7 +261,8 @@ async def test_busy_notice_is_silent_by_default_and_the_action_still_happens(hom
 @pytest.mark.parametrize("scope", ["platform", "global"])
 @pytest.mark.parametrize("case", BUSY_NOTICES.values(), ids=BUSY_NOTICES)
 async def test_busy_notice_returns_when_turned_on_without_the_first_time_tip(home, platform, scope, case):
-    settings = {"busy_ack_enabled": True, **({"busy_steer_ack_enabled": True} if case.mode == "steer" else {})}
+    settings = {"busy_ack_enabled": True, "compact_replies": False,
+                **({"busy_steer_ack_enabled": True} if case.mode == "steer" else {})}
     _configure(home, _platform_display(platform, **settings) if scope == "platform" else {"display": settings})
 
     runner, adapter, taken = await _follow_up_while_busy(platform, case)

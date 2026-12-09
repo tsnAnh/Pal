@@ -109,9 +109,8 @@ def _run(tool: str, args: dict) -> dict:
 
 @pytest.mark.parametrize("tool, target", [("slack_post_message", {"channel": "C0GEN"}),
                                          ("slack_send_dm", {"user_id": "U0ALICE"})])
-def test_a_pal_bot_does_not_send_or_request_approval_for_internal_chat_copy(slack, monkeypatch, tool, target):
+def test_slack_tools_do_not_send_or_request_approval_for_internal_chat_copy(slack, monkeypatch, tool, target):
     owner = Owner(monkeypatch)
-    (get_hermes_home() / "profile.yaml").write_text("ui_meta:\n  hermes-bots: {}\n", encoding="utf-8")
     result = _run(tool, {**target, "text": "Update from Pal: finished t_abcdef12."})
     assert result["code"] == "private_details"
     assert not owner.cards and not slack.posted()

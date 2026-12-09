@@ -14,6 +14,7 @@ from pathlib import Path
 
 import pytest
 
+import hermes_yaml as yaml
 from gateway.config import Platform, PlatformConfig, StreamingConfig
 from gateway.platforms.base import BasePlatformAdapter, SendResult
 from gateway.platforms.event import MessageEvent, MessageType
@@ -107,6 +108,12 @@ async def _deliver(chat, *, hold, monkeypatch):
     session_key = f"agent:main:{platform.value}:dm:c1"
     with FakeLLMServer(redactor_turn(delay_per_chunk=0.03)) as srv:
         redactor_home(home, srv.base_url, hold=hold)
+        if platform == Platform.SLACK:
+            # Let the plugin, not Slack's compact default, determine whether the reply streams.
+            path = home / "config.yaml"
+            config = yaml.safe_load(path.read_text(encoding="utf-8"))
+            config["display"] = {"platforms": {"slack": {"compact_replies": False}}}
+            path.write_text(yaml.safe_dump(config), encoding="utf-8")
         plugins._reset_plugin_managers_for_tests()
         monkeypatch.setattr(gateway_run, "_hermes_home", home)
         monkeypatch.setattr(gateway_run, "_resolve_runtime_agent_kwargs", lambda: {
