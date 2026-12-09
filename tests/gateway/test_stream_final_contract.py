@@ -270,7 +270,7 @@ class TestQueuedLaneReconcile:
         assert len(adapter.send_calls) == 1
 
     @pytest.mark.asyncio
-    async def test_queued_slack_reply_uses_the_same_budget(self, monkeypatch, tmp_path):
+    async def test_queued_slack_reply_is_delivered_whole(self, monkeypatch, tmp_path):
         from gateway.run import GatewayRunner
 
         monkeypatch.setenv("HERMES_HOME", str(tmp_path))
@@ -283,4 +283,5 @@ class TestQueuedLaneReconcile:
             source=SessionSource(Platform.SLACK, "D1"), adapter=adapter, deliver_media=False,
         )
         assert [c["content"] for c in adapter.send_calls] == [
-            "Em đã gửi lời mời. Em kiểm tra thấy đã gửi.\n\n```text\nfixture result\n```"]
+            "Em đã gửi lời mời. Em kiểm tra thấy đã gửi.\n\n"
+            "Sau đây là toàn bộ log cần bỏ.\n\n```text\nfixture result\n```"]
