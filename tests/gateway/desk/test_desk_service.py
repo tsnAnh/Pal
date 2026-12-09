@@ -178,6 +178,14 @@ def test_a_declined_send_starts_no_turn_and_leaves_a_note_for_the_origins_next_t
     assert woken == [] and desk.runner._pending_model_notes[ORIGIN.session_key].count("declined") == 2
 
 
+def test_a_decline_recorded_before_a_crash_is_noted_once_when_outcomes_are_delivered(desk, adapter, woken):
+    desk.store.reserve(replace(send_item(state=ItemState.DECLINED), settled_at=2_000.0))
+    asyncio.run(desk.deliver_outcomes())
+    asyncio.run(desk.deliver_outcomes())
+    assert woken == [] and adapter.sent == [] and desk.store.undelivered() == []
+    assert desk.runner._pending_model_notes[ORIGIN.session_key].count("declined") == 1
+
+
 def test_the_decline_note_is_read_once_by_the_next_turn_of_that_session_only(desk):
     from gateway.run_turn_runner import TurnRunner
     desk.store.reserve(send_item())

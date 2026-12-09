@@ -311,10 +311,10 @@ extension ScriptedChatInstallGateway {
 
     private func deskItem() -> ChatDeskItemWire {
         ChatDeskItemWire(
-            id: "D1", kind: .handoff, state: ChatDeskItemState(rawValue: snapshot.deskState) ?? .open, revision: snapshot.deskRevision,
-            createdAt: 1_700_000_000, expiresAt: 1_700_086_400, requester: ChatDeskPersonWire(id: "U1", name: "Minh Pham"),
+            id: "D1", kind: .send, state: ChatDeskItemState(rawValue: snapshot.deskState) ?? .open, revision: snapshot.deskRevision,
+            createdAt: 1_700_000_000, expiresAt: 1_700_086_400,
             place: ChatDeskPlaceWire(conversationId: "C9", label: "#announcements"),
-            text: "Post the 4.2 release notes draft in #announcements", why: "Minh asked in a direct message"
+            text: "The 4.2 release notes are live", offersAlways: true
         )
     }
 }

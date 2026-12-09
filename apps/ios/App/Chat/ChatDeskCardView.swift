@@ -100,9 +100,13 @@ struct ChatDeskCardView: View {
         case .open:
             decision
         case .approved, .executing:
-            resolved(symbol: "checkmark.circle", text: String(localized: "You allowed this once. \(botName) is on it."), busy: true)
+            resolved(symbol: "checkmark.circle", text: String(localized: "You allowed this. \(botName) is on it."), busy: true)
+        case .done where item.kind == .send:
+            resolved(symbol: "checkmark.circle", text: String(localized: "You allowed this. \(botName) sent it."))
         case .done:
             resolved(symbol: "checkmark.circle", text: String(localized: "You allowed this once. \(botName) did it and told \(firstName)."))
+        case .declined where item.kind == .send:
+            resolved(symbol: "xmark.circle", text: String(localized: "You said no. \(botName) won't send it."))
         case .declined:
             resolved(symbol: "xmark.circle", text: String(localized: "You said no. \(botName) let \(firstName) know."))
         case .expired, .cancelled:
