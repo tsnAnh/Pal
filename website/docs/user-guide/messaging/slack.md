@@ -357,10 +357,12 @@ instead of silently eating the click. Open-ended clarify questions render as a p
 accept your next typed reply. No configuration needed — this works regardless
 of the `rich_blocks` setting.
 
-For managed bots in Slack, ordinary questions keep their answer controls but show
+By default on every Slack profile, ordinary questions keep their answer controls but show
 only the short question. Once answered, the card closes without repeating the
 answer. Ordinary replies arrive as a single compact message rather than a stream
 or progress narration. Choices, approval previews, and file delivery still work.
+Set `display.platforms.slack.compact_replies: false` if you deliberately want
+full replies and live progress. Private Pal details stay off Slack either way.
 
 ### Advanced: emit only the slash-commands array
 
@@ -437,7 +439,8 @@ platforms:
       # Requires rich_blocks: true. Default: false.
       feedback_buttons: false
 
-      # Render live tool calls as Slack-native plan/task cards. Works with
+      # Render live tool calls as Slack-native plan/task cards when compact
+      # replies are disabled. Works with
       # Slack's built-in tool_progress: off default; a tool_progress: off you
       # write yourself disables cards too. Cards need a thread: an un-threaded
       # chat shows no tool progress (text progress if you wrote new/all).
@@ -471,6 +474,7 @@ platforms:
 
 | Key | Default | Description |
 |-----|---------|-------------|
+| `display.platforms.slack.compact_replies` | `true` | Send one concise reply and keep ordinary question cards short. Set `false` to opt into full replies, drafts, or tool progress. |
 | `platforms.slack.reply_to_mode` | `"first"` | Threading mode for multi-part messages: `"off"`, `"first"`, or `"all"` |
 | `platforms.slack.extra.reply_in_thread` | `true` | When `false`, channel messages get direct replies instead of threads. Messages inside existing threads still reply in-thread. |
 | `platforms.slack.extra.reply_broadcast` | `false` | When `true`, thread replies are also posted to the main channel. Only the first chunk is broadcast. |
@@ -478,7 +482,7 @@ platforms:
 | `platforms.slack.extra.unfurl_media` | Slack default | Set to `false` to suppress automatic media previews while preserving clickable links. Same caption-ordering and streaming notes as `unfurl_links`. |
 | `platforms.slack.extra.rich_blocks` | `false` | When `true`, agent messages are rendered as [Block Kit](https://docs.slack.dev/block-kit/) blocks (headers, dividers, true nested lists, and native tables). Markdown `[label](url)` links and Slack `<url\|label>` autolinks both become clickable links inside lists, quotes and table cells; mentions (`<@U…>`, `<#C…>`, `<!here>`) are left as-is. A plain-text fallback is always sent. Tables over Slack's limits fall back to aligned monospace. No app reinstall required — it's a send-side change only. |
 | `platforms.slack.extra.feedback_buttons` | `false` | When `true` with `rich_blocks`, appends Slack-native feedback controls to final replies. |
-| `platforms.slack.extra.native_task_cards` | `false` | When `true`, renders live tool calls as Slack-native plan/task cards. Cards work with Slack's built-in default `tool_progress: off`; an explicitly configured `display.tool_progress: off` (global or `display.platforms.slack`; `/verbose` writes the same key) disables cards too. Cards need a thread: when the card lane is active and the chat has no thread to anchor on (a top-level DM with `reply_in_thread: false`), Hermes shows no tool progress instead of text bubbles, unless you explicitly set `tool_progress: new`/`all`, which falls back to editable text progress there. Recoverable native API failures fall back to one continuously edited text update. |
+| `platforms.slack.extra.native_task_cards` | `false` | With compact replies disabled, render live tool calls as Slack-native plan/task cards. Cards need a thread and respect an explicit `tool_progress: off`. |
 | `platforms.slack.extra.suggested_prompts` | `[]` | Up to four `{title, message}` prompts for Agent/Assistant DM entry points; accepts either a list or `{title, prompts}`. |
 | `platforms.slack.extra.assistant_thread_titles` | `true` | When `true`, names Agent/Assistant DM threads from the first user message. |
 | `platforms.slack.extra.allow_bots` | `"none"` | Controls messages from other Slack bots: `"none"` ignores them, `"mentions"` accepts a bot message only when **that message itself** @mentions Hermes, and `"all"` accepts all of them. Use `"mentions"` for the safest bot-to-bot collaboration mode. See [Accepting messages from other bots](#accepting-messages-from-other-bots-allow_bots). |
@@ -563,21 +567,30 @@ streaming automatically wherever it's available:
 - Opt-in Block Kit (`rich_blocks: true`) is applied to the sealed message,
   same as the edit-based finalize path.
 
-No extra configuration is needed beyond enabling streaming:
+To opt in to live Slack drafts, turn off compact replies for Slack and enable streaming:
 
 ```yaml
+display:
+  platforms:
+    slack:
+      compact_replies: false
 streaming:
   enabled: true       # transport auto/draft lights up Slack native streaming
 ```
 
 ### Native Task Cards (live tool progress)
 
-With `platforms.slack.extra.native_task_cards: true`, live tool calls render
+When compact replies are off and `platforms.slack.extra.native_task_cards: true`,
+live tool calls render
 as Slack-native **plan/task cards** (the same UI Slack's own AI features use)
 instead of text progress bubbles: one card per turn, one row per tool call,
 with per-task running/complete/error states updating in place.
 
 ```yaml
+display:
+  platforms:
+    slack:
+      compact_replies: false
 platforms:
   slack:
     extra:

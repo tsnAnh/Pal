@@ -146,6 +146,10 @@ async def test_clarify_tool_never_renders_progress_bubble(monkeypatch, tmp_path,
     monkeypatch.setattr(ClarifyThenToolAgent, "adapter", adapter)
     gateway_run = _install_fakes(monkeypatch, mode)
     monkeypatch.setattr(gateway_run, "_hermes_home", tmp_path)
+    (tmp_path / "config.yaml").write_text(
+        "display:\n  platforms:\n    slack:\n      compact_replies: false\n",
+        encoding="utf-8",
+    )
 
     source = SessionSource(platform=Platform.SLACK, chat_id="C1", chat_type="dm")
 

@@ -270,11 +270,10 @@ class TestQueuedLaneReconcile:
         assert len(adapter.send_calls) == 1
 
     @pytest.mark.asyncio
-    async def test_queued_managed_slack_reply_uses_the_same_budget(self, monkeypatch, tmp_path):
+    async def test_queued_slack_reply_uses_the_same_budget(self, monkeypatch, tmp_path):
         from gateway.run import GatewayRunner
 
         monkeypatch.setenv("HERMES_HOME", str(tmp_path))
-        (tmp_path / "profile.yaml").write_text("ui_meta:\n  hermes-bots: {}\n", encoding="utf-8")
         runner = object.__new__(GatewayRunner)
         adapter = _make_draft_adapter()
         assert await GatewayRunner._deliver_queued_first_response(

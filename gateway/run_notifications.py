@@ -21,7 +21,7 @@ from agent.i18n import t
 from agent.retry_utils import jittered_backoff
 from gateway.chat_bot_identity import installed_bot_name
 from gateway.config import Platform, _BUILTIN_PLATFORM_VALUES
-from gateway.display_config import status_notices_enabled
+from gateway.display_config import status_notices_enabled, uses_compact_slack_replies
 from gateway.restart_notice import restart_notice_enabled
 from gateway.platforms.base import BasePlatformAdapter, _mark_notify_metadata
 from gateway.platforms.event import MessageEvent, MessageType
@@ -344,7 +344,7 @@ class GatewayNotificationsMixin(GatewayUpdateNotificationsMixin, GatewayNotifica
         textual to send. False: the send was REFUSED (flood control, dead transport) — the caller
         must leave the normal completion send as the fallback, or the user gets nothing. A connector
         DECLINE returns True: that destination is not approved and must not be re-sent."""
-        from gateway.outbound.concise import concise_reply, managed_slack
+        from gateway.outbound.concise import concise_reply
         from gateway.run import _strip_response_attachments_for_direct_send
         if text_already_delivered and session_key and getattr(stream_consumer, "delivery_uncertain", False) is True:
             # The stream counted a timed-out send as shown. The follow-up's result replaces this
@@ -355,7 +355,7 @@ class GatewayNotificationsMixin(GatewayUpdateNotificationsMixin, GatewayNotifica
                 session_key, response, adapter)
         if not text_already_delivered:
             text_content = _strip_response_attachments_for_direct_send(response, adapter)
-            if managed_slack(source.platform):
+            if uses_compact_slack_replies(source.platform):
                 text_content = concise_reply(text_content)
             if text_content:
                 # Reconcile-by-edit first: a stream-sealed message already carries most of the answer;
