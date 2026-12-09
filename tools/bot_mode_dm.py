@@ -339,7 +339,7 @@ def message_agent_tool(target: str = "", message: str = "", task_id: Optional[st
     return note_translation(ack, translate()) if translate.cache_info().currsize else ack
 
 
-def _dispatch(raw_target: str, content: str, sender: Sender, *, wake: Any) -> str:
+def _dispatch(raw_target: str, content: str, sender: Sender, *, wake: Any, delivery_id: str | None = None) -> str:
     """Resolve one target and hand ``content`` to its transport. ``wake`` is how the reply comes
     back: ``"notify"`` (a tracked runner whose completion wakes the sender), ``"none"`` (notify-only:
     nothing waits), or a list collecting the runner commands one fan-out runner joins."""
@@ -430,7 +430,7 @@ def _dispatch(raw_target: str, content: str, sender: Sender, *, wake: Any) -> st
         resolved, _handle(resolved, roster), _display_name(resolved, roster_homes[resolved], roster))
     return _start_delivery([_hermes_cli(), "-p", resolved], content, f"@{_handle(resolved, roster)}",
                            stdin_file=False, profile_home=roster_homes[resolved], author=author,
-                           handoff=handoff.to(local_counterpart), **delivery)
+                           handoff=handoff.to(local_counterpart), delivery_id=delivery_id, **delivery)
 
 
 def _try_relay_delivery(root: Path, raw_target: str, content: str, me: str, *,
@@ -611,7 +611,8 @@ def _held_disposition(record: dict | None) -> bool:
     return bool(record) and record.get("refused") is True and record.get("reason") == HELD_NOT_SENT
 
 
-def _admit_live_dm(profile_home: Path | None, dm_file: str, author: Optional[dict] = None) -> dict | None:
+def _admit_live_dm(profile_home: Path | None, dm_file: str, author: Optional[dict] = None,
+                   delivery_id: str | None = None) -> dict | None:
     """Pin intent before admission; retries may inspect, never change transport."""
     from tools.bot_live_delivery import (PreDialError, deliver_to_live_owner, find_canonical_live_owner,
                                          read_delivery_result)
@@ -632,7 +633,7 @@ def _admit_live_dm(profile_home: Path | None, dm_file: str, author: Optional[dic
         if owner is None:
             raise LiveTargetUnavailableError("canonical Bot Chat target is unavailable")
         intent = dict(owner=owner, message=Path(dm_file).read_text(encoding="utf-8-sig"),
-                      delivery_id=_dm_delivery_id(dm_file),
+                      delivery_id=delivery_id or _dm_delivery_id(dm_file),
                       **({"author": author} if author else {}))
         try:
             fd = os.open(intent_path, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600)
@@ -676,6 +677,16 @@ def _admit_live_dm(profile_home: Path | None, dm_file: str, author: Optional[dic
 
 def _wait_live_dm(home: str, delivery_id: str, *, dm_file: str | os.PathLike | None = None,
                   ledger_home: Path | None = None) -> int:
+    payload = live_delivery_outcome(home, delivery_id, dm_file=dm_file, ledger_home=ledger_home)
+    from tools.bot_mode_dm_outcome import outcome_line
+
+    who = f"@{Path(home).name}" if Path(home).parent.name == "profiles" else "Your teammate"
+    print(json.dumps({"outcome": outcome_line(who, payload), **payload}))
+    return 0 if payload["status"] in ("settled", "queued", "claimed") else 1
+
+
+def live_delivery_outcome(home: str, delivery_id: str, *, dm_file: str | os.PathLike | None = None,
+                          ledger_home: Path | None = None) -> dict:
     from tools.bot_failure_reasons import RUNTIME_OFFLINE
     from tools.bot_live_delivery import await_delivery, cancel_queued_delivery, owner_holds_delivery
 
@@ -727,11 +738,7 @@ def _wait_live_dm(home: str, delivery_id: str, *, dm_file: str | os.PathLike | N
     if ledger_home is not None:
         from tools.bot_mode_dm_threads import outcome_from_live_payload, settle
         settle(ledger_home, delivery_id, outcome_from_live_payload(payload))
-    from tools.bot_mode_dm_outcome import outcome_line
-
-    who = f"@{Path(home).name}" if Path(home).parent.name == "profiles" else "Your teammate"
-    print(json.dumps({"outcome": outcome_line(who, payload), **payload}))
-    return 0 if status in ("settled", "queued", "claimed") else 1
+    return payload
 
 
 def _live_target_state(dm_file: str | os.PathLike | None) -> Optional[str]:
@@ -859,12 +866,13 @@ def _delivery_command(argv: list[str], dm_file: str, *, stdin_file: bool,
 
 def _start_delivery(argv: list[str], content: str, label: str, *, stdin_file: bool,
                     task_id: Optional[str], agent: Any, profile_home: Path | None = None,
-                    author: Optional[dict] = None, wake: Any = "notify", handoff: Any = None) -> str:
+                    author: Optional[dict] = None, wake: Any = "notify", handoff: Any = None,
+                    delivery_id: str | None = None) -> str:
     """Create a DM file and transfer its cleanup ownership to the runner."""
     dm_file = _write_dm_file(content)
     if profile_home is not None:
         try:
-            record = _admit_live_dm(profile_home, dm_file, author)
+            record = _admit_live_dm(profile_home, dm_file, author, delivery_id)
         except LiveTargetUnavailableError as exc:
             return _settled_no_send(dm_file, exc)
         except Exception as exc:

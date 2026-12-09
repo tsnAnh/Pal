@@ -7,7 +7,7 @@ from typing import Literal
 from pydantic import Field, RootModel
 
 from .base import JsonValue, Params, Result
-from .common import ProfileParams, TranscriptMessage, WorkspaceFileRef
+from .common import MentionDelivery, ProfileParams, TranscriptMessage, WorkspaceFileRef
 from .connectors_operation import ConnectionRequestPayload
 from .sessions import OpenRequestEntry, TodoState
 from .canonical import (AdmissionStatus, CanonicalClientLabel, CanonicalSessionRef, PromptResponseResult,
@@ -310,6 +310,9 @@ class CanonicalSubmitParams(CanonicalSessionParams):
     # The submitter answers the clarify tool's whole batch in one ``clarify`` server request (main's
     # batch panel); without it the turn's viewers get one ``clarify.request`` card per question.
     clarify_batch: bool = False
+    # Bot ids (profile names as the roster lists them) the message also goes to, through the bot-to-bot
+    # path; a retry under the same ``submission_id`` never delivers to one twice.
+    mentions: list[str] | None = None
 
 
 class CanonicalVoiceStopped(Result):
@@ -321,6 +324,7 @@ class CanonicalVoiceStopped(Result):
 
 class CanonicalSubmitReceipt(AdmissionStatus):
     status: Literal['queued', 'started', 'unknown', 'terminal', 'turn', 'steered']
+    mentions: list[MentionDelivery] | None = None  # one entry per distinct accepted id, in input order
 
 
 class CanonicalSubmitResult(RootModel):

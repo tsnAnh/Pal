@@ -869,6 +869,21 @@ class AuthorityConnection:
         return {**replay, 'open_requests': open_requests(stream, ref.session_id)}
 
     async def submit(self, ref, params):
+        from tui_gateway.prompt_mentions import InvalidMentions, Mentions, deliver_all, self_bot_id, wire
+        home = Path(self.authority.db.db_path).parent
+        try:
+            mentions = Mentions.parse(params.get('mentions'), self_id=self_bot_id(home))
+        except InvalidMentions as exc:
+            raise AuthorityRefusal('invalid_params') from exc
+        answer = await self._submit_prompt(ref, {key: value for key, value in params.items() if key != 'mentions'})
+        if mentions.bots and 'voice_stopped' not in answer:
+            results = await asyncio.to_thread(
+                deliver_all, home, mentions, params.get('text'), session_id=ref.session_id,
+                submission_id=params.get('submission_id') or params.get('input_id'))
+            answer['mentions'] = wire(results)
+        return answer
+
+    async def _submit_prompt(self, ref, params):
         if self._voice_stop_replay(ref, params) or await self._typed_voice_stop(ref, params):
             self._record_voice_stop(ref, params)
             return {'voice_stopped': True}

@@ -4504,6 +4504,8 @@ export interface PromptSubmitParams {
   confirm_empty_truncate?: boolean | null
   confirm_deep_truncate?: boolean | null
   rebind_survivor_row_ids?: number[] | null
+  mentions?: string[] | null
+  submission_id?: string | null
 }
 /** ``status`` is absent only on the typed-stop-phrase reply (``voice_stopped``). After a truncation the survivor row ids let the client rebind its cached ``rowId``s (``None`` map entries: drop the cached id). ``turn_isolation`` marks a compute-host dispatch. */
 export interface PromptSubmitResult {
@@ -4515,8 +4517,15 @@ export interface PromptSubmitResult {
   turn_isolation?: boolean | null
   admission_id?: string | null
   forwarded?: boolean | null
+  mentions?: MentionDelivery[] | null
 }
 export type PromptSubmitStatus = 'streaming' | 'queued' | 'steered' | 'redirected'
+/** ``tui_gateway/prompt_mentions.py``: what handing a submitted message to one tagged bot came to. ``bot`` is the id the client sent (a profile name as the roster lists it). */
+export interface MentionDelivery {
+  bot: string
+  status: MentionStatus
+}
+export type MentionStatus = 'delivered' | 'offline' | 'failed'
 export interface ClipboardPasteParams {
   session_id: string
   profile?: string | null
@@ -7383,6 +7392,7 @@ export interface CanonicalSubmitParams {
   turn_context?: string | null
   model_override?: CanonicalModelOverride | null
   clarify_batch?: boolean
+  mentions?: string[] | null
 }
 export interface CanonicalAttachment {
   path: string
@@ -7409,6 +7419,7 @@ export interface CanonicalSubmitReceipt {
   outcome: string | null
   authority_epoch: number
   execution_generation: number | null
+  mentions?: MentionDelivery[] | null
 }
 export interface CanonicalApprovalParams {
   profile?: string | null
