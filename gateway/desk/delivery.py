@@ -109,8 +109,9 @@ def owner_card(item: DeskItem) -> OwnerCard:
              *((f"Why: {_clip(payload.why, 500)}",) if payload.why else ())),
             (CHOICE_APPROVE, CHOICE_DECLINE), item.expires_at)
     assert isinstance(payload, SendPayload)
+    choices = (CHOICE_APPROVE, CHOICE_ALWAYS, CHOICE_DECLINE) if payload.rule_signature else (CHOICE_APPROVE, CHOICE_DECLINE)
     return OwnerCard(item.id, f"Send a message to {neutralize_untrusted_inline_text(payload.label, max_chars=80)}?",
-                     (_clip(payload.text, 2500),), (CHOICE_APPROVE, CHOICE_DECLINE), item.expires_at)
+                     (_clip(payload.text, 2500),), choices, item.expires_at)
 
 
 def settled_card_text(item: DeskItem) -> str:

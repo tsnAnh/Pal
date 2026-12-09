@@ -193,6 +193,23 @@ def test_the_decline_note_is_read_once_by_the_next_turn_of_that_session_only(des
     assert "declined" in next_turn(ORIGIN.session_key) and next_turn(ORIGIN.session_key) == "hi"
 
 
+def test_the_slack_card_offers_always_allow_only_when_the_send_carries_a_rule_offer():
+    from plugins.platforms.slack import owner_cards
+    plain, offered = send_item(), send_item("dk_o")
+    offered = replace(offered, payload=replace(offered.payload, rule_tool="slack_post_message", rule_signature="sig"))
+
+    def buttons(item):
+        blocks = owner_cards.card_blocks(delivery.owner_card(item))
+        return {b["action_id"]: b for b in blocks[-1]["elements"]}
+
+    assert list(buttons(plain)) == [owner_cards.APPROVE_ACTION, owner_cards.DECLINE_ACTION]
+    always = buttons(offered)
+    assert list(always) == [owner_cards.APPROVE_ACTION, owner_cards.ALWAYS_ACTION, owner_cards.DECLINE_ACTION]
+    assert always[owner_cards.ALWAYS_ACTION]["text"]["text"] == "Always allow" and "style" not in always[owner_cards.ALWAYS_ACTION]
+    assert owner_cards.DESK_ACTION.match(owner_cards.ALWAYS_ACTION)
+    assert owner_cards._CHOICES[owner_cards.ALWAYS_ACTION] == delivery.CHOICE_ALWAYS
+
+
 def test_approving_a_send_still_sends_and_wakes_nothing(desk, adapter, woken):
     desk.store.reserve(send_item())
     assert decide(desk, "dk_s").status is DecideStatus.APPLIED

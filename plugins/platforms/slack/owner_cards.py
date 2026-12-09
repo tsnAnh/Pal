@@ -15,9 +15,11 @@ logger = logging.getLogger(__name__)
 
 APPROVE_ACTION = "hermes_desk_approve"
 DECLINE_ACTION = "hermes_desk_decline"
-DESK_ACTION = re.compile(rf"^(?:{APPROVE_ACTION}|{DECLINE_ACTION})$")
-_CHOICES = {APPROVE_ACTION: "approve", DECLINE_ACTION: "decline"}
-_BUTTONS = {"approve": ("Approve", APPROVE_ACTION, "primary"), "decline": ("Decline", DECLINE_ACTION, "danger")}
+ALWAYS_ACTION = "hermes_desk_always"
+DESK_ACTION = re.compile(rf"^(?:{APPROVE_ACTION}|{ALWAYS_ACTION}|{DECLINE_ACTION})$")
+_CHOICES = {APPROVE_ACTION: "approve", ALWAYS_ACTION: "always", DECLINE_ACTION: "decline"}
+_BUTTONS = {"approve": ("Approve", APPROVE_ACTION, "primary"), "always": ("Always allow", ALWAYS_ACTION, None),
+            "decline": ("Decline", DECLINE_ACTION, "danger")}
 MISSED_REPLY_PAGE = 50
 
 
@@ -40,7 +42,7 @@ def card_blocks(card: Any) -> list[dict]:
     blocks = _sections(card.title, card.lines)
     if card.choices:
         buttons = [{"type": "button", "text": {"type": "plain_text", "text": label}, "action_id": action_id,
-                    "style": style, "value": card.item_id}
+                    **({"style": style} if style else {}), "value": card.item_id}
                    for label, action_id, style in (_BUTTONS[choice] for choice in card.choices)]
         blocks.append({"type": "actions", "block_id": f"desk_{card.item_id}", "elements": buttons})
     return blocks
