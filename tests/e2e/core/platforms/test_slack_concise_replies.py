@@ -1,4 +1,4 @@
-"""The real Slack gateway keeps support replies and their question receipts short."""
+"""The real Slack gateway keeps question receipts short and delivers final replies whole."""
 
 from __future__ import annotations
 
@@ -69,17 +69,17 @@ def test_support_question_keeps_its_meaning_without_context_or_answer_echo(world
     assert not world.drv.standin.buttons(channel)
     public = outgoing(world, channel)
     assert len(public) == 2
-    assert SHORT_RESULT in public[-1] and "Chị thử" not in public[-1]
+    assert SHORT_RESULT in public[-1] and "Chị thử" in public[-1]
     assert any(answer in str(m.get("content")) for m in world.request(token, -1)["messages"])
     assert "fixture-unique-981" not in json.dumps([
         c.params for c in world.drv.standin.calls_of("chat.update") if c.params.get("channel") == channel])
 
 
-def test_owner_slack_dm_does_not_stream_an_overlong_draft(world):
+def test_owner_slack_dm_delivers_the_whole_final_without_streaming(world):
     channel, token = f"D{M.OWNER[1:]}", "concise-owner"
     M.scripted(world, token, Text(LONG_RESULT))
     M.dm(world, M.OWNER, f"Cho anh biết em đã xác nhận được gì [in:{token}]")
     wait_until(lambda: outgoing(world, channel), "final owner reply", timeout=C.TURN_TIMEOUT, on_timeout=world.ctx)
     world.gw.wait_idle()
-    assert outgoing(world, channel) == [f"{SHORT_RESULT} Lỗi này chưa cho biết nguyên nhân."]
+    assert outgoing(world, channel) == [C.norm(LONG_RESULT)]
     assert not [c for c in world.drv.standin.calls_of("chat.startStream") if c.params.get("channel") == channel]

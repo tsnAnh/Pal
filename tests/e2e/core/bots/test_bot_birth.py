@@ -121,6 +121,13 @@ def test_the_new_bot_greets_in_its_own_bot_chat_once(tmp_path, server, persona):
     w = provider_world(tmp_path, server)
     create(w, "evo", "--soul-file", str(persona), "--language", "Vietnamese")
 
+    system = server.main_requests()[0]["messages"][0]
+    assert system["role"] == "system"
+    guidance = json.dumps(system["content"])
+    assert "about one third of a full reply" in guidance
+    assert "the action you took or will take" in guidance
+    assert "when the owner asks or needs it" in guidance
+
     rows = bot_chat(w, "evo")
     assistants = [r for r in rows if r["role"] == "assistant"]
     assert [r["content"] for r in assistants] == [GREETING]

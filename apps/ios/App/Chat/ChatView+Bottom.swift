@@ -139,6 +139,8 @@ struct ChatBottomBar: View {
             attach: model.attachIntake,
             mentionBots: { model.mentionableBots() }
         )
+        .environment(\.chatFileActions, model.fileActions)
+        .environment(\.chatFileOpener) { file in model.openFile(file) }
         .onChange(of: draft) { _, text in model.noteDraft(text) }
     }
 }

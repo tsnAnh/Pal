@@ -4097,10 +4097,7 @@ class BasePlatformAdapter(_SessionModelSettingsMixin, SenderAdmissionMixin, ABC)
         dedup is bare-path only, off-loop, fail-open. An emptied non-empty response is recovered."""
         force_document = "[[as_document]]" in response
         pre_extract = response
-        from gateway.display_config import uses_compact_slack_replies
-        from gateway.outbound.concise import concise_reply
         with self._media_delivery_scope(event.source):  # Routed profile owns media validation and delivery policy.
-            compact_reply = not is_ephemeral_response and not event.get_command() and uses_compact_slack_replies(event.source.platform)
             media_files, response = self.extract_media(response)
             media_files = self.filter_media_delivery_paths(media_files, session_key=session_key)
             images, text_content = self.extract_images(response)
@@ -4133,9 +4130,6 @@ class BasePlatformAdapter(_SessionModelSettingsMixin, SenderAdmissionMixin, ABC)
                                "no attachment; delivering recovered original to %s", self.name,
                                len(pre_extract), event.source.chat_id)
                 text_content = _recovered
-        if compact_reply:
-            with self._media_delivery_scope(event.source):
-                text_content = concise_reply(text_content)
         return footer_onto_photo_caption(self, _ExtractedResponse(text_content=text_content, images=images, media_files=media_files,
             local_files=local_files, force_document_attachments=force_document, pre_extract=pre_extract), _IMAGE_EXTS)  # #74547
 

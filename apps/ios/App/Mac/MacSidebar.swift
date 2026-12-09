@@ -33,8 +33,8 @@ struct MacSidebar: View {
                         MacHeroGrid(bots: hero, roster: roster, router: router)
                             .padding(.bottom, 11)
                     }
-                    ForEach(MacShell.ordered(roster).dropFirst(hero.count)) { bot in
-                        MacBotRow(bot: bot, roster: roster, router: router)
+                    SidebarRows(roster: roster, metrics: .mac, rowSpacing: 3, flat: Array(MacShell.ordered(roster).dropFirst(hero.count))) { bot, dense in
+                        MacBotRow(bot: bot, roster: roster, router: router, dense: dense)
                     }
                     if rooms.isAvailable, !rooms.rooms.isEmpty {
                         MacRoomRows(rooms: rooms, roster: roster, router: router)
@@ -135,6 +135,7 @@ private struct MacBotRow: View {
     let bot: BotRow
     let roster: RosterModel
     let router: AppRouter
+    var dense = false
 
     @State private var hovering = false
 
@@ -146,7 +147,7 @@ private struct MacBotRow: View {
         let activity = roster.activity(for: bot.name)
         Button { router.openChat(botName: bot.name) } label: {
             HStack(spacing: MacMetrics.rowSpacing) {
-                MacBotAvatar(bot: bot, roster: roster, diameter: MacMetrics.rowAvatar, showsPrimaryBadge: true)
+                MacBotAvatar(bot: bot, roster: roster, diameter: dense ? MacMetrics.denseRowAvatar : MacMetrics.rowAvatar, showsPrimaryBadge: true)
                 VStack(alignment: .leading, spacing: 2) {
                     Text(bot.displayName)
                         .hermesText(.botName)
@@ -158,7 +159,7 @@ private struct MacBotRow: View {
                 MacUnreadDot(bot: bot)
             }
             .padding(.horizontal, MacMetrics.rowInset)
-            .frame(height: MacMetrics.rowHeight)
+            .frame(height: dense ? MacMetrics.denseRowHeight : MacMetrics.rowHeight)
             .background(
                 isSelected ? PalTokens.selected : hovering ? PalTokens.hover : Color.clear,
                 in: RoundedRectangle(cornerRadius: 10, style: .continuous)

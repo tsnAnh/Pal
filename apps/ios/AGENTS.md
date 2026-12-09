@@ -17,7 +17,7 @@ Any unit that adds or changes what a person sees in the Pal app (macOS, iPhone, 
 
 - Step 1, mockup: one self-contained HTML file of the result, with the app's real tokens, fonts, colours and spacing, light and dark, Mac and iPhone sizes where both apply, and every state (normal, empty, error, loading, long text). Hand it to the owner to open.
 - Step 2, code: only after the owner approves the mockup in his own words. It is the spec; any deviation goes in the PR body as "Deviation:" with the reason.
-- A coding session cannot ask the owner, so the gate sits before launch: a UI session whose brief has no approved mockup writes the mockup file instead of UI code, and reports.
+- The project bot makes the mockup with its own tools and shares it in chat. Do not start a Faker Kit coding session to make a mockup. Start the implementation session only after approval and include the approved mockup in its brief. If a session receives a UI task without it, report the missing approval and stop without edits or a pull request.
 - Exempt: changes with no visible effect (logic, gateway, data, CI); the brief says so.
 
 ## Learned

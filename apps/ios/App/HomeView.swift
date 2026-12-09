@@ -20,8 +20,8 @@ struct HomeView: View {
                         .padding(.top, PalMetrics.heroTopPadding)
                         .padding(.bottom, PalMetrics.heroRowSpacing)
                 }
-                ForEach(roster.rows) { bot in
-                    HomeBotLink(bot: bot, roster: roster, router: router)
+                SidebarRows(roster: roster, metrics: .phone, rowSpacing: 0, flat: roster.rows) { bot, dense in
+                    HomeBotLink(bot: bot, roster: roster, router: router, dense: dense)
                 }
                 if rooms.isAvailable, !rooms.rooms.isEmpty {
                     RoomsHomeSection(rooms: rooms, roster: roster, router: router)
@@ -109,6 +109,7 @@ private struct HomeBotLink: View {
     let bot: BotRow
     let roster: RosterModel
     let router: AppRouter
+    var dense = false
 
     var body: some View {
         RouteLink(
@@ -116,7 +117,7 @@ private struct HomeBotLink: View {
             isSelected: router.path.first == .chat(botName: bot.name),
             select: { router.openChat(botName: bot.name) }
         ) {
-            HomeRow(bot: bot, activity: roster.activity(for: bot.name), mood: roster.avatarMood(for: bot.name))
+            HomeRow(bot: bot, activity: roster.activity(for: bot.name), mood: roster.avatarMood(for: bot.name), dense: dense)
                 .botContextMenu(bot, roster: roster, router: router)
         }
         .buttonStyle(HomeRowButtonStyle(radius: 10))
@@ -280,12 +281,13 @@ struct HomeRow: View {
     let bot: BotRow
     let activity: BotActivity
     let mood: AvatarMood
+    var dense = false
 
     @Environment(\.hermesTheme) private var theme
 
     var body: some View {
         HStack(spacing: 12) {
-            BotRowAvatar(bot: bot, activity: activity, mood: mood)
+            BotRowAvatar(bot: bot, activity: activity, mood: mood, dense: dense)
             VStack(alignment: .leading, spacing: PalMetrics.homeRowTextGap) {
                 HStack(alignment: .firstTextBaseline) {
                     Text(bot.displayName)
@@ -311,7 +313,7 @@ struct HomeRow: View {
             }
         }
         .padding(.horizontal, PalMetrics.homeRowInset - 8)
-        .frame(height: PalMetrics.homeRowPitch)
+        .frame(height: dense ? PalMetrics.denseHomeRowPitch : PalMetrics.homeRowPitch)
         .contentShape(Rectangle())
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(Text(accessibilityText))
@@ -332,19 +334,23 @@ struct BotRowAvatar: View {
     let activity: BotActivity
     let mood: AvatarMood
     var showsPrimaryBadge = true
+    var dense = false
 
     @Environment(\.hermesTheme) private var theme
 
+    private var slot: CGFloat { dense ? PalMetrics.denseHomeRowAvatarSlot : PalMetrics.homeRowAvatarSlot }
+    private var frame: CGFloat { dense ? PalMetrics.denseHomeRowAvatarFrame : PalMetrics.homeRowAvatarFrame }
+
     var body: some View {
         AvatarBadge(
-            diameter: PalMetrics.homeRowAvatarSlot,
+            diameter: slot,
             showsPrimaryBadge: bot.isPrimary && showsPrimaryBadge,
             accessibilityIdentifier: "rowAvatar-\(bot.name)"
         ) {
-            BotAvatarView(spec: bot.spec, size: PalMetrics.homeRowAvatarFrame, mood: mood, sharesSlot: true)
+            BotAvatarView(spec: bot.spec, size: frame, mood: mood, sharesSlot: true)
                 .opacity(activity.avatarOpacity)
         }
-        .frame(width: PalMetrics.homeRowAvatarSlot, height: PalMetrics.homeRowAvatarSlot)
+        .frame(width: slot, height: slot)
         .overlay(alignment: .bottomTrailing) {
             if activity == .working {
                 Circle()

@@ -62,24 +62,24 @@ extension ChatComposer {
         }
     }
 
-    func handleMentionKey(_ press: KeyPress) -> KeyPress.Result {
-        guard let state = mentionState, press.modifiers.isDisjoint(with: [.command, .control, .option, .shift]), !isComposingText else { return .ignored }
+    func handleMentionKey(_ press: ComposerKeyPress) -> Bool {
+        guard let state = mentionState, press.modifiers.isDisjoint(with: [.command, .control, .option, .shift]), !isComposingText else { return false }
         switch press.key {
         case .escape:
             dismissedDraft = draft
-            return .handled
-        case .upArrow, .downArrow:
-            guard !state.rows.isEmpty else { return .ignored }
+            return true
+        case .up, .down:
+            guard !state.rows.isEmpty else { return false }
             let current = state.rows.firstIndex { $0.id == selectedMention?.id } ?? 0
-            let next = min(max(current + (press.key == .upArrow ? -1 : 1), 0), state.rows.count - 1)
+            let next = min(max(current + (press.key == .up ? -1 : 1), 0), state.rows.count - 1)
             mention.selectedID = state.rows[next].id
-            return .handled
+            return true
         case .tab:
-            guard let item = selectedMention else { return .ignored }
+            guard let item = selectedMention else { return false }
             pickMention(item)
-            return .handled
-        default:
-            return .ignored
+            return true
+        case .return:
+            return false
         }
     }
 

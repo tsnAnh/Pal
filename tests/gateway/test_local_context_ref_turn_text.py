@@ -66,7 +66,7 @@ _API_ONLY_PREFIXES = {
 
 @pytest.mark.asyncio
 @pytest.mark.parametrize('route', sorted(_API_ONLY_PREFIXES))
-async def test_cli_api_text_reaches_the_model_expanded_and_the_stored_row_keeps_the_content(project, monkeypatch, route):
+async def test_cli_api_text_reaches_the_model_expanded_with_the_file_once(project, monkeypatch, route):
     from gateway.session_cli_turn import cli_turn_scope
     from gateway.run_turn_runner import TurnRunner
     from gateway.turn_context import TurnContext
@@ -77,8 +77,8 @@ async def test_cli_api_text_reaches_the_model_expanded_and_the_stored_row_keeps_
     event = _event('read @file:notes.txt')
     with cli_turn_scope('adm-1', {'api_text': api_text}):
         prepared = await _prepare(_runner(monkeypatch, 128_000), event)
-        # The stored row is exactly what a typed turn stores (the file once, no prefix or note), so a
-        # later turn that reads the row's content without the api_content sidecar still has the file.
+        # The prepared text is exactly what a typed turn prepares (the file once, no prefix or note);
+        # the stored row drops that context (``authored_text``) and the sidecar replays it.
         assert prepared == typed and 'PROJECT-NOTES' in prepared
         monkeypatch.setattr(session_policy, 'policy_for_source', lambda runner, source: None)  # the turn's own read
         ctx = TurnContext(

@@ -256,13 +256,17 @@ struct InlineText: View {
         let highlighted = codeStyled(InlineTextComposer.highlight(text, query: highlight, fill: mark.fill, ink: mark.ink))
         let line = ChatLineBox(fontSize: style.size * textScale)
         let iconOffset = InlineIconMetrics.baselineOffset(iconHeight: iconSize, line: line)
-        return InlineTextComposer.compose(highlighted) { link in
+        let ink = foreground ?? defaultInk
+        return InlineTextComposer.compose(highlighted, dimmedInk: ink.opacity(0.4)) { link in
             if let icon = (faviconCache ?? .shared).image(for: link, pointSize: iconSize, scale: displayScale) {
                 return Text(Image(platformImage: icon).interpolation(.none)).baselineOffset(iconOffset)
             }
             return Text(Image(systemName: "globe"))
                 .foregroundStyle(Color(theme.palette.textSecondary))
                 .baselineOffset(line.textBaselineShift)
+        } fileIcon: { mention in
+            let icon = InlineFileMentionIcon.text(symbol: mention.symbol, size: InlineFileMentionMetrics.iconSize * textScale, line: line)
+            return mention.isMissing ? icon.foregroundStyle(ink.opacity(0.4)) : icon
         }
     }
 }

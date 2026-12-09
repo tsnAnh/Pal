@@ -29,7 +29,8 @@ _LEGACY_PROTOCOL_RE = re.compile(r"\n*" + re.escape(_PROTOCOL_HEADING) + r"[ \t]
 # "reply concisely via message_agent" bounce that double-delivered every teammate DM.
 # v6: the owner's name is for greetings and real need, not a prefix on routine replies.
 # v8: replies follow the bot's reply mode (profile.yaml ``reply_mode``, default Short) and may be a bare reaction.
-_BOT_MODE_PROTOCOL_VERSION = 9
+# v10: existing Bot Chats adopt the shorter, action-first default on their next turn.
+_BOT_MODE_PROTOCOL_VERSION = 10
 # Leads a notify-only DM's body (after the attribution colon, so every sender-card parser keeps it).
 NO_REPLY_MARKER = "[no reply needed]"
 
@@ -344,8 +345,10 @@ def _peer_paragraph(root: Path) -> str:
 
 _REPLY_STYLES = {
     ReplyMode.SHORT: (
-        "Reply in one to three short sentences: the answer or the result, nothing else. Add detail only when "
-        "asked. "
+        "Keep routine replies and updates to the owner to about one third of a full reply, usually one or "
+        "two short sentences. Give the result, the key fact that supports it, and the action you took or will take "
+        "when relevant. Say what the owner needs to do, if anything. Add detail when the owner asks or needs it "
+        "to understand an important result or risk, make a decision, or act. "
     ),
     ReplyMode.NORMAL: (
         "Reply in a short paragraph or a few bullets: the answer, then the reasoning or next step that "
