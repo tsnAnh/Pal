@@ -107,7 +107,7 @@ struct ChatComposer: View {
             }
             if let replyTarget { ReplyBar(target: replyTarget, botName: botName, accent: accent, cancel: cancelReply) }
             if !attachments.isEmpty { AttachmentTray(attachments: attachments, remove: removeAttachment) }
-            ComposerFileMentions(draft: draft)
+            ComposerFileMentions(draft: draft, isPickingLast: dismissedDraft != draft && FileRefCatalog.trigger(in: draft) != nil)
             composerRow
                 .anchorPreference(key: SlashMenuKey.self, value: .bounds) { slashPresentation(over: $0) }
         }
