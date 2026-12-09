@@ -8,6 +8,7 @@ from __future__ import annotations
 import contextvars
 import json
 import logging
+import threading
 import time
 from concurrent.futures import FIRST_COMPLETED, wait as _cf_wait
 from dataclasses import dataclass, field, replace
@@ -23,8 +24,34 @@ from tools.delegate_tool_progress import (
 )
 from tools.delegate_tool_registry import _capture_gateway_steer_authority
 from tools.delegate_tool_results import _finalize_child_results
+from hermes_constants import hermes_home_key
 
 logger = logging.getLogger("tools.delegate_tool")  # log-record parity with the origin module
+
+_BROWSER_LOCKS: dict[str, threading.Lock] = {}
+_BROWSER_LOCKS_GUARD = threading.Lock()
+_BROWSER_POLL_S = 0.1
+
+
+def _uses_browser(child: Any) -> bool:
+    names = getattr(child, "valid_tool_names", None)
+    return isinstance(names, (set, frozenset)) and any(str(n).startswith("browser_") for n in names)
+
+
+def _browser_lock(profile_key: str) -> threading.Lock:
+    with _BROWSER_LOCKS_GUARD:
+        return _BROWSER_LOCKS.setdefault(profile_key, threading.Lock())
+
+
+def _acquire_unless_stopped(lock: threading.Lock, child: Any) -> bool:
+    """Take ``lock``, polling so a child stopped while it waits (a parent interrupt signals its children) gives up."""
+    while getattr(child, "_interrupt_requested", False) is not True:
+        if lock.acquire(timeout=_BROWSER_POLL_S):
+            if getattr(child, "_interrupt_requested", False) is True:
+                lock.release()
+                return False
+            return True
+    return False
 
 
 @dataclass
@@ -67,6 +94,21 @@ class _Batch:
         }
 
     def run_child(self, i: int, task: dict[str, Any], child: Any) -> dict[str, Any]:
+        """Run one child. A bot has one desktop, so children with browser tools take their profile's lock first."""
+        if not _uses_browser(child):
+            return self._run_child(i, task, child)
+        from hermes_constants import get_hermes_home
+        profile_home = getattr(child, "_delegate_profile_home", None) or self.live_home or get_hermes_home()
+        lock = _browser_lock(hermes_home_key(profile_home))
+        if not _acquire_unless_stopped(lock, child):
+            _release_unstarted_child(self, child)
+            return _fabricated_entry(i, "interrupted", "Stopped while waiting for the profile's browser", child)
+        try:
+            return self._run_child(i, task, child)
+        finally:
+            lock.release()
+
+    def _run_child(self, i: int, task: dict[str, Any], child: Any) -> dict[str, Any]:
         from tools.delegate_tool import _run_single_child
         return _run_single_child(task_index=i, goal=task["goal"], child=child, parent_agent=self.parent_agent, **self.owner_kwargs())
 
@@ -123,6 +165,11 @@ def _record_finished_child(batch: _Batch, entry: Any, honor_parent_interrupt: bo
     ``record_unit_child`` never raises into the join."""
     if not honor_parent_interrupt and batch.unit_id and isinstance(entry, dict):
         record_unit_child(batch.unit_id, entry)
+
+
+def _in_messaging_chat() -> bool:
+    from gateway.session_context import session_is_messaging_surface
+    return session_is_messaging_surface()
 
 
 def _waiting_on_resume(entry: dict[str, Any]) -> bool:
@@ -200,10 +247,12 @@ def _run_children_parallel(batch: _Batch, results: list, *, honor_parent_interru
                 _record_finished_child(batch, entry, honor_parent_interrupt)
                 _report_child_done(parent_agent, spinner_ref, entry, _tag, task_labels, n_tasks, n_here - len(results))
                 if (not honor_parent_interrupt and batch.unit_id and entry.get("status") in SUBAGENT_FAILURE_STATUSES
-                        and len(results) < n_here and not _waiting_on_resume(entry)):
+                        and len(results) < n_here and not _waiting_on_resume(entry) and not _in_messaging_chat()):
                     # Detached unit, a sibling is still running: tell the parent NOW, not when the last one finishes.
                     # Non-durable and separate from the unit's final result (which is still delivered once). A child
                     # promised an automatic resume is not failed: it reports once, later (delegate_tool_auto_resume).
+                    # Not in a messaging chat: the notice wakes a visible turn there, so the failure is named once,
+                    # in the final result.
                     with _quiet("task failure notice failed", exc_info=True):
                         from tools.async_delegation import push_task_failure_notice
                         _i = entry.get("task_index", -1)

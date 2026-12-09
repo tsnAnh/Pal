@@ -184,7 +184,7 @@
   "discord.claude": {
     "prompt_tokens": {
       "context": 0,
-      "stable": 2174,
+      "stable": 2252,
       "volatile": 1301
     },
     "tool_tokens": 6598,
@@ -210,7 +210,7 @@
   "telegram.claude": {
     "prompt_tokens": {
       "context": 0,
-      "stable": 2260,
+      "stable": 2338,
       "volatile": 1301
     },
     "tool_tokens": 6598,

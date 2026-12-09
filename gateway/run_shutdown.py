@@ -38,6 +38,7 @@ from gateway.run_shutdown_home_notice import (
 )
 from gateway.run_shutdown_session_end import GatewaySessionEndMixin
 from gateway.shutdown_watchdog import arm_shutdown_watchdog, resolve_shutdown_watchdog_delay
+from tools.delegate_tool_registry import session_has_background_work
 
 # Log-record parity with the origin module.
 logger = logging.getLogger("gateway.run")
@@ -1179,9 +1180,8 @@ class GatewayShutdownMixin(GatewaySessionEndMixin, GatewayHomeShutdownNoticeMixi
     ) -> bool:
         """Emit the heartbeat only while this task still owns the live run (not after ``/new`` rebinds).
 
-        Guards against a stale ``running: delegate_task`` heartbeat outliving the run that started it: stop
-        once the executor finishes, the agent is gone, or the session key has been rebound to a different
-        live agent (e.g. the user sent ``/new`` and a fresh agent took the slot mid-run, #12029).
+        Stops once the executor finishes, the agent is gone, or the slot was rebound to another agent (``/new``, #12029),
+        and while background subagents run: the user is not waiting on this turn.
         """
         if agent is None or (executor_task is not None and executor_task.done()):
             return False
@@ -1193,7 +1193,7 @@ class GatewayShutdownMixin(GatewaySessionEndMixin, GatewayHomeShutdownNoticeMixi
             _hb_state = self._peek_session_state(session_key)
             if (_hb_state.turn.agent if _hb_state else None) is not agent:
                 return False
-        return True
+        return not session_has_background_work(agent)
 
     def _defer_agent_cleanup_until_future_done(self, future: asyncio.Future, agent: Any, *, context: str) -> None:
         """Clean up ``agent`` only after its executor future finishes (it may still use the agent's clients)."""
