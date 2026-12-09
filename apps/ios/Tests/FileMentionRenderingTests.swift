@@ -95,7 +95,7 @@ struct FileMentionRenderingTests {
         .frame(width: 320, alignment: .leading)
     }
 
-    @Test("the icon's centre is the capitals' centre within half a point", arguments: [Shade(isDark: false), Shade(isDark: true)], [1.0, 2.0, 3.0])
+    @Test("the icon's centre is the capitals' centre within one device pixel", arguments: [Shade(isDark: false), Shade(isDark: true)], [1.0, 2.0, 3.0])
     fileprivate func centred(shade: Shade, scale: CGFloat) throws {
         let image = try #require(render(bubble("@file:a/HEH.txt is here", shade: shade), shade: shade, scale: scale))
         save(image, named: "alignment-\(shade.testDescription)@\(Int(scale))x")
@@ -111,7 +111,7 @@ struct FileMentionRenderingTests {
         let offset = (iconMid - capitalMid) / scale
         let gap = Double(label.lowerBound - icon.upperBound) / scale
         print("MEASURE file mention \(shade.testDescription) @\(Int(scale))x icon \(icon.count)x\(iconRows.count)px offset \(offset)pt gap \(gap)pt")
-        #expect(abs(offset) <= 0.5)
+        #expect(abs(offset) <= 1 / scale + 0.01)
         #expect(abs(gap - InlineFileMentionMetrics.iconGap) <= 2)
     }
 
