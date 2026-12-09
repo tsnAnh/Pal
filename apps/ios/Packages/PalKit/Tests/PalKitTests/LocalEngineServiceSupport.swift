@@ -98,7 +98,7 @@ final class EngineFixture: @unchecked Sendable {
 
     func happyRunner(
         probe: FlippingProbe, failingStage: String? = nil, existing: String? = nil, configuredPort: Int? = nil,
-        failing: Set<String> = [], writesToken: Bool = true, installStartsGateway: Bool = true
+        failing: Set<String> = [], writesToken: Bool = true, installStartsGateway: Bool = true, prerequisiteOutput: [String] = []
     ) -> ScriptedRunner {
         let fixture = self
         return ScriptedRunner { command in
@@ -107,7 +107,7 @@ final class EngineFixture: @unchecked Sendable {
             if let index = args.firstIndex(of: "--stage") {
                 let stage = args[index + 1]
                 if stage == failingStage { return ([frame(stage, ok: false, reason: "boom /Users/me/secret")], .exited(code: 1)) }
-                return ([frame(stage)], .exited(code: 0))
+                return ((stage == "prerequisites" ? prerequisiteOutput : []) + [frame(stage)], .exited(code: 0))
             }
             let verb = args.prefix(2).joined(separator: " ")
             if failing.contains(verb) { return (["error"], .exited(code: 1)) }

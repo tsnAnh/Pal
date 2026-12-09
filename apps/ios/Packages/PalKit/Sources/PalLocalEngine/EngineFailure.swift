@@ -17,7 +17,8 @@ public struct EngineFailure: Error, Sendable, Equatable {
 
     public var title: String {
         switch operation {
-        case .install: String(localized: "Couldn't install Pal")
+        case .install:
+            step == .prepareMac ? String(localized: "Could not prepare this Mac") : String(localized: "Couldn't install Pal")
         case .start: String(localized: "Couldn't start Pal")
         case .remove: String(localized: "Couldn't remove Pal")
         }
@@ -140,6 +141,7 @@ enum InstallFailureKind: Equatable {
         case .diskFull: "install_disk_full"
         case .generic:
             switch step {
+            case .prepareMac: "install_prerequisites_failed"
             case .download: "install_download_failed"
             case .preparePython: "install_python_failed"
             case .installComponents: "install_components_failed"
@@ -156,6 +158,7 @@ enum InstallFailureKind: Equatable {
             String(localized: "Your Mac is out of space. Free some up, then try again.")
         case .generic:
             switch step {
+            case .prepareMac: String(localized: "Pal couldn't prepare this Mac. Check the Apple installer, then try again.")
             case .download: String(localized: "The download stopped. Check your internet connection and try again.")
             case .preparePython: String(localized: "Pal couldn't prepare its Python tools. Check your internet connection and try again.")
             case .installComponents:

@@ -92,6 +92,17 @@ public actor LocalEngineService {
         return try await startGateway()
     }
 
+    #if os(macOS)
+    public func requestCommandLineToolsInstaller() async {
+        let command = EngineCommand(
+            executable: "/usr/bin/xcode-select", arguments: ["--install"],
+            environment: EngineEnvironment.make(configuration: configuration, base: baseEnvironment),
+            workingDirectory: configuration.userHome.path
+        )
+        _ = await execute(command, label: "show Apple installer")
+    }
+    #endif
+
     public func startIfStopped() async throws -> EngineSession? {
         let port = await configuredPort() ?? configuration.preferredPort
         if let session = await readySession(port: port) { return session }
@@ -239,7 +250,7 @@ extension LocalEngineService {
         for (index, stage) in stages.enumerated() {
             try Task.checkCancellation()
             events(.stageBegan(step: stage.step, completedStages: index))
-            try await run(stage: stage, trace: trace)
+            try await run(stage: stage, trace: trace, events: events)
         }
         events(.stageBegan(step: .startPal, completedStages: stages.count))
     }
@@ -263,10 +274,14 @@ extension LocalEngineService {
         }
     }
 
-    private func run(stage: InstallStage, trace: String) async throws {
+    private func run(stage: InstallStage, trace: String, events: @escaping Events) async throws {
         let reports = ReportBox()
         let outcome = await execute(installerCommand(["--stage", stage.name, "--json"]), label: stage.name) { line in
-            if !line.isError, let report = StageReport.parse(line: line.text) { reports.set(report) }
+            guard !line.isError else { return }
+            if let report = StageReport.parse(line: line.text) { reports.set(report) }
+            if stage.step == .prepareMac, let attention = InstallAttention.parse(line: line.text) {
+                events(.installRequiresAttention(attention))
+            }
         }
         switch outcome {
         case .cancelled:

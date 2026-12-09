@@ -4,11 +4,13 @@ public struct InstallProgress: Sendable, Equatable {
     public var step: InstallStep
     public var completedStages: Int
     public var totalStages: Int
+    public var attention: InstallAttention?
 
-    public init(step: InstallStep, completedStages: Int = 0, totalStages: Int) {
+    public init(step: InstallStep, completedStages: Int = 0, totalStages: Int, attention: InstallAttention? = nil) {
         self.step = step
         self.completedStages = completedStages
         self.totalStages = max(totalStages, 1)
+        self.attention = attention
     }
 
     public var fraction: Double {
@@ -16,13 +18,14 @@ public struct InstallProgress: Sendable, Equatable {
     }
 
     public func status(of other: InstallStep) -> InstallStepStatus {
-        if other < step { .done } else if other == step { .current } else { .pending }
+        if other < step { .done } else if other == step { attention == nil ? .current : .actionNeeded } else { .pending }
     }
 }
 
 public enum InstallStepStatus: Sendable, Equatable {
     case done
     case current
+    case actionNeeded
     case pending
 }
 
@@ -72,6 +75,7 @@ public enum LocalEngineEvent: Sendable, Equatable {
     case detected(EngineDetection)
     case installBegan(step: InstallStep, totalStages: Int)
     case stageBegan(step: InstallStep, completedStages: Int)
+    case installRequiresAttention(InstallAttention)
     case installSucceeded
     case installFailed(EngineFailure)
     case installCancelled(EngineDetection)
@@ -90,7 +94,7 @@ extension LocalEngineState {
         switch event {
         case .detected(let detection):
             return reducedByDetection(detection)
-        case .installBegan, .stageBegan, .installSucceeded, .installFailed, .installCancelled:
+        case .installBegan, .stageBegan, .installRequiresAttention, .installSucceeded, .installFailed, .installCancelled:
             return reducedByInstall(event)
         case .removalBegan, .removalSucceeded, .removalFailed:
             return reducedByRemoval(event)
@@ -115,6 +119,11 @@ extension LocalEngineState {
         case .stageBegan(let step, let completed):
             guard step >= progress.step, completed >= progress.completedStages else { return self }
             return .installing(InstallProgress(step: step, completedStages: completed, totalStages: progress.totalStages))
+        case .installRequiresAttention(let attention):
+            guard progress.step == .prepareMac else { return self }
+            var waiting = progress
+            waiting.attention = attention
+            return .installing(waiting)
         case .installSucceeded:
             return .ready
         case .installFailed(let failure):

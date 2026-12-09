@@ -7,6 +7,7 @@ first: Homebrew when present, else Apple's install dialog, waiting for it
 unless a plain headless run cannot.
 """
 
+import json
 import os
 import subprocess
 from pathlib import Path
@@ -107,6 +108,9 @@ def test_macos_stub_opens_clt_dialog_waits_then_continues(tmp_path, opts):
     assert "click Install" in result.stdout
     assert "prerequisites ok" in result.stdout
     assert calls == ["xcode-select --install", "sleep 5"]
+    frames = [json.loads(line) for line in result.stdout.splitlines() if line.startswith("{")]
+    expected = [{"attention": "macos_command_line_tools"}] if opts.get("json") else []
+    assert [frame for frame in frames if "attention" in frame] == expected
 
 
 @pytest.mark.platforms("macos")

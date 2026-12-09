@@ -1,4 +1,5 @@
 #if os(macOS)
+import AppKit
 import Foundation
 import Observation
 import PalBotProfile
@@ -123,6 +124,15 @@ final class LocalEngineModel {
 
     func cancelInstall() {
         installTask?.cancel()
+    }
+
+    func showAppleInstaller() async {
+        guard case .installing(let progress) = state, progress.attention == .commandLineTools else { return }
+        let bundleID = "com.apple.dt.CommandLineTools.installondemand"
+        if NSRunningApplication.runningApplications(withBundleIdentifier: bundleID).first?.activate(options: [.activateAllWindows]) == true {
+            return
+        }
+        await service.requestCommandLineToolsInstaller()
     }
 
     func continueWithRunningEngine() async {

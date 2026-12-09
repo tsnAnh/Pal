@@ -9,12 +9,12 @@ struct LocalEngineStageTests {
         return Data("{\"protocol_version\":\(version),\"stages\":[\(entries.joined(separator: ","))]}".utf8)
     }
 
-    @Test func theRealStageListMapsOntoTheFiveVisibleSteps() throws {
+    @Test func theRealStageListMapsOntoTheVisibleSteps() throws {
         let parsed = try InstallManifest.parse(manifest([
             "prerequisites", "repository", "venv", "python-deps", "config", "products", "setup", "gateway", "complete",
         ]))
         #expect(parsed.stages.map(\.step) == [
-            .download, .download, .preparePython, .installComponents, .setUp, .installComponents, .setUp, .setUp, .setUp,
+            .prepareMac, .download, .preparePython, .installComponents, .setUp, .installComponents, .setUp, .setUp, .setUp,
         ])
     }
 
