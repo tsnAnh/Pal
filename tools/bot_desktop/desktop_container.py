@@ -42,6 +42,8 @@ def environment(image: str, *, create: bool) -> DockerEnvironment | None:
         if len(volumes) != 2:
             raise RuntimeError("The bot's browser profile and shared files could not be mounted safely.")
         env = DockerEnvironment(image=image, task_id="bot-computer", volumes=volumes,
-                                persistent_filesystem=True, extra_args=[*_user_namespace_args(executable), *sandbox_host.desktop_env_args()])
+                                persistent_filesystem=True, network_mode=sandbox_host.DESKTOP_NETWORK_MODE,
+                                env=sandbox_host.display_env(runtime._profile_name()),
+                                extra_args=[*_user_namespace_args(executable), *sandbox_host.desktop_env_args()])
         _environments[home] = env
         return env
