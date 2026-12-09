@@ -1,6 +1,7 @@
 import Foundation
 
 public enum InstallStep: Int, CaseIterable, Sendable, Comparable {
+    case prepareMac = -1
     case download
     case preparePython
     case installComponents
@@ -11,6 +12,7 @@ public enum InstallStep: Int, CaseIterable, Sendable, Comparable {
 
     public var title: String {
         switch self {
+        case .prepareMac: String(localized: "Prepare this Mac")
         case .download: String(localized: "Download Pal")
         case .preparePython: String(localized: "Prepare Python")
         case .installComponents: String(localized: "Install components")
@@ -20,7 +22,7 @@ public enum InstallStep: Int, CaseIterable, Sendable, Comparable {
     }
 
     static let stageSteps: [String: InstallStep] = [
-        "prerequisites": .download,
+        "prerequisites": .prepareMac,
         "repository": .download,
         "venv": .preparePython,
         "python-deps": .installComponents,
@@ -32,6 +34,19 @@ public enum InstallStep: Int, CaseIterable, Sendable, Comparable {
     ]
 
     public static func step(forStage name: String) -> InstallStep? { stageSteps[name] }
+}
+
+public enum InstallAttention: String, Sendable, Decodable {
+    case commandLineTools = "macos_command_line_tools"
+
+    private struct Wire: Decodable {
+        let attention: InstallAttention
+    }
+
+    static func parse(line: String) -> InstallAttention? {
+        guard line.hasPrefix("{"), line.contains("\"attention\"") else { return nil }
+        return (try? JSONDecoder().decode(Wire.self, from: Data(line.utf8)))?.attention
+    }
 }
 
 public struct InstallStage: Sendable, Equatable {

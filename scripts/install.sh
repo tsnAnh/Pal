@@ -581,6 +581,9 @@ install_macos_git() {
     if [ "$JSON" != true ] && { [ "$NON_INTERACTIVE" = true ] || ! has_terminal; }; then
         fail "git needs Apple's Command Line Tools. $_remedy" git_missing
     fi
+    if [ "$JSON" = true ]; then
+        printf '%s\n' '{"attention":"macos_command_line_tools"}'
+    fi
     log "git needs Apple's Command Line Tools: click Install in the macOS dialog and accept the license"
     local _waited=0
     while [ "$_waited" -lt 900 ]; do

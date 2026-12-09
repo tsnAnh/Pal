@@ -40,7 +40,8 @@ struct ProviderColumn<Content: View>: View {
     @ViewBuilder let content: Content
 
     var body: some View {
-        content
+        // A provider step is one fitting candidate, even when it contains several views.
+        VStack(spacing: 0) { content }
             .frame(maxWidth: LocalEnginePanelMetrics.columnWidth)
             .padding(.horizontal, SetupFooterMetrics.mac.insets.leading)
             .frame(maxWidth: .infinity)

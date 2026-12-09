@@ -17,7 +17,7 @@ struct LocalEngineServiceTests {
 
     @Test func aFreshInstallRunsEveryStageConfiguresTheWebappInstallsTheGatewayAndReturnsASession() async throws {
         let probe = FlippingProbe()
-        let runner = fixture.happyRunner(probe: probe)
+        let runner = fixture.happyRunner(probe: probe, prerequisiteOutput: [#"{"attention":"macos_command_line_tools"}"#])
         let log = EventLog()
         let session = try await fixture.service(runner: runner, probe: probe).install(events: log.record)
         #expect(session == EngineSession(port: 9300, home: fixture.configuration.hermesHome))
@@ -29,7 +29,14 @@ struct LocalEngineServiceTests {
             ["config", "set", "webapp.port", "9300"],
             ["gateway", "install"],
         ])
-        #expect(log.events.first == .installBegan(step: .download, totalStages: 10))
+        #expect(log.events.first == .installBegan(step: .prepareMac, totalStages: 10))
+        var state = LocalEngineState.notInstalled
+        let states = log.events.map { event in
+            state.apply(event)
+            return state
+        }
+        #expect(states.contains(.installing(InstallProgress(step: .prepareMac, totalStages: 10, attention: .commandLineTools))))
+        #expect(states.contains(.installing(InstallProgress(step: .download, completedStages: 1, totalStages: 10))))
         #expect(log.events.last == .stageBegan(step: .startPal, completedStages: 9))
         #expect(!FileManager.default.fileExists(atPath: fixture.configuration.incompleteInstallMarker.path))
     }

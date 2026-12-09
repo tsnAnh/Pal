@@ -10083,7 +10083,7 @@ export interface CanonicalRpcMethods {
   'approval.rules.list': { params: ApprovalRulesListParams; result: ApprovalRulesListResult }
   /** Delete one saved send rule, so that send asks again. Rules are only created by answering a card. */
   'approval.rules.revoke': { params: ApprovalRulesRevokeParams; result: ApprovalRulesRevokeResult }
-  /** The user chose to sign in to a model provider from Settings, before any call failed. The gateway opens the same auth.required request a failed call would (api_key or device_code) and returns its request_id; the answer then flows through auth.submit_credential / auth.signin / auth.decline and ends with auth.resolved. unsupported: the provider cannot be set up from an app (reason says why). refused: this connection may not change that credential. unavailable: no connected app can show the prompt. */
+  /** The user chose to sign in to a model provider from Settings, before any call failed. The gateway opens the same auth.required request a failed call would (api_key or device_code) and returns its request_id; the answer then flows through auth.submit_credential / auth.signin / auth.decline and ends with auth.resolved. unsupported: the provider cannot be set up from an app (reason says why). refused: this connection may not change that credential. unavailable: the provider sign-in could not start or no connected app can show the prompt. */
   'auth.begin': { params: AuthBeginParams; result: AuthBeginResult }
   /** The user chose Not now on an auth.required request; the waiting bots are told the user declined sign-in. */
   'auth.decline': { params: AuthDeclineParams; result: AuthDeclineResult }

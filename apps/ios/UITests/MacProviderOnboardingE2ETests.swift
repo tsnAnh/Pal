@@ -157,6 +157,10 @@ final class MacProviderOnboardingE2ETests: BotProfileTestCase {
         waitFor(element(app, "providerClaude"), timeout: 15, "Claude screen")
         let headline = element(app, "providerHeroHeadline")
         waitUntil(15, "Claude Code is reported missing") { headline.exists && headline.label == "Claude Code was not found" }
+        waitFor(element(app, "providerClaudeSteps"), timeout: 10, "Claude Code setup checklist")
+        let hint = element(app, "providerClaudeHint")
+        waitFor(hint, timeout: 10, "instructions when Claude Code is missing")
+        XCTAssertTrue(hint.label.contains("Install Claude Code"))
         XCTAssertTrue(element(app, "providerClaudeCheckAgain").exists)
         XCTAssertFalse(element(app, "providerClaudeContinue").exists)
         XCTAssertFalse(element(app, "providerClaudeInstall").exists)

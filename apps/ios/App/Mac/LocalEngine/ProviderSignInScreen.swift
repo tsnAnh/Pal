@@ -20,7 +20,12 @@ struct ProviderSignInScreen: View {
 
     private var name: String { model.displayName(providerID) }
 
-    private var promptToken: String? { dialog?.phase == .prompting ? dialog?.requestID : nil }
+    private var promptToken: String? {
+        guard let dialog, dialog.phase == .prompting, dialog.flow != .deviceCode else { return nil }
+        return dialog.requestID
+    }
+
+    private var isDeviceCode: Bool { model.providers.provider(id: providerID)?.kind == .deviceCode }
 
     var body: some View {
         let stage = stage
@@ -45,7 +50,7 @@ struct ProviderSignInScreen: View {
         switch stage {
         case .starting:
             ProviderHero(providerID: providerID, name: name, headline: String(localized: "Starting sign-in"))
-            waiting(String(localized: "Opening the page…"))
+            waiting(isDeviceCode ? String(localized: "Requesting a code from \(name)…") : String(localized: "Opening the page…"))
         case .browser:
             ProviderHero(
                 providerID: providerID, name: name, headline: String(localized: "Finish in your browser"),
@@ -54,7 +59,7 @@ struct ProviderSignInScreen: View {
         case .code(let code):
             ProviderHero(
                 providerID: providerID, name: name, headline: String(localized: "Enter this code"),
-                detail: String(localized: "Open the page, then enter this code to sign in to \(name)."))
+                detail: String(localized: "Copy the code, then open the page to finish signing in."))
             codeCard(code)
         case .paste(let note, let submitsAddress):
             ProviderHero(
@@ -173,7 +178,9 @@ struct ProviderSignInScreen: View {
 
     private func reopen() {
         guard let dialog else { return }
-        if case .pasteAddress = dialog.phase {
+        if dialog.flow == .deviceCode, dialog.phase == .prompting {
+            Task { await center.signIn(for: service) }
+        } else if case .pasteAddress = dialog.phase {
             center.reopenSignInPage(for: service)
         } else if let uri = dialog.verificationURI, let url = URL(string: uri) {
             ExternalLink.open(url)

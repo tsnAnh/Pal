@@ -52,23 +52,44 @@ struct LocalEngineSetupPanel: View {
 
     private func installing(_ progress: InstallProgress) -> some View {
         PanelColumn {
-            VStack(spacing: 0) {
-                Text("Installing Pal")
-                    .hermesText(.sheetTitle)
-                    .foregroundStyle(PalTokens.textPrimary)
-                    .accessibilityAddTraits(.isHeader)
-                    .accessibilityIdentifier("localEngineInstallingTitle")
-                MacCard(identifier: "localEngineSteps") {
-                    ForEach(InstallStep.allCases, id: \.self) { step in
-                        StepRow(step: step, status: progress.status(of: step))
+            MacOverflowScroll {
+                VStack(spacing: 0) {
+                    Text("Installing Pal")
+                        .hermesText(.sheetTitle)
+                        .foregroundStyle(PalTokens.textPrimary)
+                        .accessibilityAddTraits(.isHeader)
+                        .accessibilityIdentifier("localEngineInstallingTitle")
+                    MacCard(identifier: "localEngineSteps") {
+                        ForEach(InstallStep.allCases, id: \.self) { step in
+                            StepRow(step: step, status: progress.status(of: step))
+                        }
+                    }
+                    .padding(.top, 16)
+                    if progress.attention == .commandLineTools {
+                        Text("""
+                            Apple needs your approval to install Command Line Tools. \
+                            Choose Install in the macOS dialog. Pal will continue when the tools are ready.
+                            """)
+                            .hermesText(.botPreview)
+                            .foregroundStyle(PalTokens.textSecondary)
+                            .multilineTextAlignment(.center)
+                            .padding(.top, 12)
+                            .accessibilityIdentifier("localEngineInstallAttention")
+                    } else {
+                        elapsed.padding(.top, 12)
                     }
                 }
-                .padding(.top, 16)
-                elapsed
-                    .padding(.top, 12)
             }
         } action: {
-            PanelButton(title: String(localized: "Cancel"), kind: .secondary, identifier: "localEngineCancel") { engine.cancelInstall() }
+            HStack(spacing: SetupFooterMetrics.mac.buttonSpacing) {
+                PanelButton(title: String(localized: "Cancel"), kind: .secondary, identifier: "localEngineCancel") { engine.cancelInstall() }
+                if progress.attention == .commandLineTools {
+                    PanelButton(
+                        title: String(localized: "Show Apple Installer"), kind: .primary,
+                        identifier: "localEngineShowAppleInstaller"
+                    ) { Task { await engine.showAppleInstaller() } }
+                }
+            }
         }
     }
 
@@ -195,8 +216,8 @@ private struct StepRow: View {
                 .font(.system(size: 13))
                 .foregroundStyle(status == .pending ? PalTokens.textTertiary : PalTokens.textPrimary)
             Spacer(minLength: 0)
-            if status == .current {
-                Text("Working")
+            if status == .current || status == .actionNeeded {
+                Text(valueText)
                     .font(.system(size: 12))
                     .foregroundStyle(PalTokens.textSecondary)
             }
@@ -214,6 +235,7 @@ private struct StepRow: View {
         switch status {
         case .done: PalIcon("checkmark.circle.fill", ink: .success).font(.system(size: 17))
         case .current: ProgressView().controlSize(.small)
+        case .actionNeeded: PalIcon("exclamationmark.circle", ink: .secondary).font(.system(size: 17))
         case .pending: PalIcon("circle", ink: .tertiary).font(.system(size: 17))
         }
     }
@@ -221,7 +243,8 @@ private struct StepRow: View {
     private var valueText: String {
         switch status {
         case .done: String(localized: "Done")
-        case .current: String(localized: "Working")
+        case .current: step == .prepareMac ? String(localized: "Checking") : String(localized: "Working")
+        case .actionNeeded: String(localized: "Action needed")
         case .pending: String(localized: "Waiting")
         }
     }
