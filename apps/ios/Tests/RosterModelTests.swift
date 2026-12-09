@@ -129,6 +129,33 @@ struct RosterModelTests {
         #expect(try #require(model.bot(named: "bot-b")).isPinned == false)
     }
 
+    @Test func aNewMessageMovesItsBotToTheTopAndPinnedRowsStayAbove() async throws {
+        let model = try makeModel()
+        let pinned = profile("bot-p", bot: ["pinned": true])
+        await model.apply(snapshot(fourBots + [pinned]))
+        #expect(model.rows.map(\.name) == ["bot-b", "bot-a", "alpha", "zeta"])
+        await model.apply(snapshot([profile("zeta"), profile("bot-a", lastActive: 400), profile("alpha"), profile("bot-b", lastActive: 300), pinned], at: 3))
+        #expect(model.rows.map(\.name) == ["bot-a", "bot-b", "alpha", "zeta"])
+        #expect(model.pinned.map(\.name) == ["bot-p"])
+    }
+
+    @Test func aBotWhoseActivityGoesUnknownKeepsItsPosition() async throws {
+        let model = try makeModel()
+        await model.apply(snapshot(fourBots))
+        await model.apply(snapshot([profile("zeta"), profile("bot-a", lastActive: 100), profile("alpha"), profile("bot-b")], at: 3))
+        #expect(model.bots.map(\.name) == ["bot-b", "bot-a", "alpha", "zeta"])
+    }
+
+    @Test func aHeldRosterDefersTheMoveUntilTheScrollSettles() async throws {
+        let model = try makeModel()
+        await model.apply(snapshot(fourBots))
+        model.holdReorder(true)
+        await model.apply(snapshot([profile("zeta"), profile("bot-a", lastActive: 500), profile("alpha"), profile("bot-b", lastActive: 300)], at: 3))
+        #expect(model.bots.map(\.name) == ["bot-b", "bot-a", "alpha", "zeta"])
+        model.holdReorder(false)
+        #expect(model.bots.map(\.name) == ["bot-a", "bot-b", "alpha", "zeta"])
+    }
+
     private func blob(_ row: BotRow) -> BlobAvatar? {
         guard case .shape(.blob(let blob)) = row.spec else { return nil }
         return blob

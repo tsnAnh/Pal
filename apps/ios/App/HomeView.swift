@@ -35,6 +35,7 @@ struct HomeView: View {
             .padding(.bottom, 24)
         }
         .palSoftScrollEdge(for: .top)
+        .movesUpdatedBotsToTop(in: roster)
         .accessibilityIdentifier("rosterScreen")
         .toolbar {
             ToolbarItem(placement: .leadingBar) {

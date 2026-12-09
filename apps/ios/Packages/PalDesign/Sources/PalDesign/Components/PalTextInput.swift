@@ -6,18 +6,26 @@ public struct PalTextField: View {
     private let prompt: Text?
     private let axis: Axis?
     private let isSecure: Bool
+    private let selection: Binding<TextSelection?>?
 
-    public init(_ label: LocalizedStringKey, text: Binding<String>, prompt: Text? = nil, axis: Axis? = nil, isSecure: Bool = false) {
-        self.init(label: Text(label), text: text, prompt: prompt, axis: axis, isSecure: isSecure)
+    public init(
+        _ label: LocalizedStringKey, text: Binding<String>, selection: Binding<TextSelection?>? = nil,
+        prompt: Text? = nil, axis: Axis? = nil, isSecure: Bool = false
+    ) {
+        self.init(label: Text(label), text: text, selection: selection, prompt: prompt, axis: axis, isSecure: isSecure)
     }
 
-    public init<S: StringProtocol>(_ label: S, text: Binding<String>, prompt: Text? = nil, axis: Axis? = nil, isSecure: Bool = false) {
-        self.init(label: Text(label), text: text, prompt: prompt, axis: axis, isSecure: isSecure)
+    public init<S: StringProtocol>(
+        _ label: S, text: Binding<String>, selection: Binding<TextSelection?>? = nil,
+        prompt: Text? = nil, axis: Axis? = nil, isSecure: Bool = false
+    ) {
+        self.init(label: Text(label), text: text, selection: selection, prompt: prompt, axis: axis, isSecure: isSecure)
     }
 
-    fileprivate init(label: Text, text: Binding<String>, prompt: Text?, axis: Axis? = nil, isSecure: Bool) {
+    fileprivate init(label: Text, text: Binding<String>, selection: Binding<TextSelection?>? = nil, prompt: Text?, axis: Axis? = nil, isSecure: Bool) {
         _text = text
         self.label = label
+        self.selection = selection
         self.prompt = prompt
         self.axis = axis
         self.isSecure = isSecure
@@ -34,6 +42,8 @@ public struct PalTextField: View {
         let promptText = (prompt ?? label).foregroundStyle(PalTokens.textTertiary)
         if isSecure {
             SecureField(text: $text, prompt: promptText) { label }
+        } else if let selection {
+            TextField(text: $text, selection: selection, prompt: promptText, axis: axis ?? .horizontal) { label }
         } else if let axis {
             TextField(text: $text, prompt: promptText, axis: axis) { label }
         } else {
