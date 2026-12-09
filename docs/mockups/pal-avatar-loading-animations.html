@@ -145,7 +145,7 @@
   .av .eye.l { left: 25.5%; } .av .eye.r { left: 59.5%; }
   .av { --ink-eye: var(--eye); }
 
-  @keyframes calm-pulse { 0%, 100% { opacity: 1; } 50% { opacity: .8; } }
+  @keyframes calm-pulse { 0%, 100% { opacity: 1; } 50% { opacity: .6; } }
   :root[data-rm="on"] .av, .av.calm { animation: calm-pulse 2s ease-in-out infinite; }
   :root[data-paused] .av, :root[data-paused] .av * { animation-play-state: paused !important; }
 
@@ -256,14 +256,14 @@
         <ul>
           <li>Only <code>transform</code> and <code>opacity</code> animate. No size, position, border, shadow or filter changes, so no layout and no repaint of neighbours.</li>
           <li>Three composited layers per avatar (body, eye pair, each eye) with <code>will-change: transform</code> in this mockup. In the app the avatar frame never changes size, only the drawn pose.</li>
-          <li>The solid eye surface is cached by pose (<code>SolidEyeKey</code>, 32 entries). Animating <code>eyeScale</code> per frame produces a new key at 30 fps and churns that cache. Quantise scale to steps of 1/32, or apply scale as a post-transform on the cached ring, before shipping.</li>
+          <li>The solid eye surface is cached by pose (<code>SolidEyeKey</code>, 32 entries). Today's clips already animate <code>eyeScale</code> and <code>eyeSpread</code> every frame, so the cache already misses per frame; the moves add no new cost class (two 40-vertex rings per frame). Measure on device.</li>
           <li>Same frame rate as today: 30 fps loop, 20 fps in Reduce Motion.</li>
         </ul>
       </div>
       <div>
         <h3>Reduce Motion</h3>
         <ul>
-          <li>No movement. Eyes hold a calm version of each variant's signature pose and the whole avatar breathes in opacity from 1 to 0.8 over 2 s, the same <code>reducedPulsePeriod</code> the app already uses.</li>
+          <li>No movement and no chaining. The avatar breathes in opacity from 1 to 0.6 over 2 s, the same <code>reducedPulsePeriod</code> pulse the app already uses. The held pose per variant shown here is a preview of each move's character; the app holds its existing rest pose.</li>
           <li>The toolbar switch starts from the system setting (<code>prefers-reduced-motion</code>) and simulates it for every avatar.</li>
         </ul>
         <p class="rmnote" id="rmState"></p>
@@ -654,7 +654,7 @@ function spec(v) {
     .replace(/\n\s+/g, ' ').replace(/\{ "t"/g, '\n  { "t"').replace(/\n\}/, ' \n}');
   return `<details${v.no === 0 ? '' : ' open'}><summary>${v.no} · ${v.name} · ${dur(v)} s</summary>
     <table><thead><tr><th>t (s)</th><th>ease</th><th>pose</th></tr></thead><tbody>${rows}</tbody></table>
-    <p class="rmnote">Calm fallback: ${poseText(v.calm)}, opacity 1 to 0.8 over 2 s.</p>
+    <p class="rmnote">Calm fallback: ${poseText(v.calm)}, opacity 1 to 0.6 over 2 s.</p>
     <pre>${json}</pre></details>`;
 }
 
@@ -790,7 +790,7 @@ function renderChain(v) {
   document.getElementById('nowMeta').textContent = v ? `${dur(v)} s, starts and ends at rest` : '';
   const strip = document.getElementById('strip');
   if (root.dataset.rm === 'on') {
-    strip.innerHTML = '<li class="note">Reduce Motion is on: no chaining. The avatar holds still and breathes in opacity (1 to 0.8 over 2 s).</li>';
+    strip.innerHTML = '<li class="note">Reduce Motion is on: no chaining. The avatar holds still and breathes in opacity (1 to 0.6 over 2 s).</li>';
     return;
   }
   strip.innerHTML = chain.seq.peek(8).map(e => {
