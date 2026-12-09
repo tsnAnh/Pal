@@ -19,6 +19,7 @@ from tools.environments.base import get_activity_callback
 SESSION_KEY = "agent:main:slack:dm:D1"
 QUESTION = "Should I run it now?"
 ASKING = f"I prepared the migration.\n\n{QUESTION}"
+SLACK_WITH_CONTEXT = {"platforms": {"slack": {"compact_replies": False}}}
 
 
 class ButtonAdapter(ProgressCaptureAdapter):
@@ -130,7 +131,7 @@ async def test_a_plain_text_question_becomes_a_card_and_the_turn_resumes_with_th
     agent_cls = scripted_agent(ASKING, "Ran it.")
     adapter = ButtonAdapter(answers=[picks("yes please")])
 
-    result = await _run_turn(monkeypatch, tmp_path, agent_cls, adapter)
+    result = await _run_turn(monkeypatch, tmp_path, agent_cls, adapter, config={"display": SLACK_WITH_CONTEXT})
 
     assert result["final_response"] == "Ran it."
     assert adapter.cards == [{"question": QUESTION, "choices": None,
@@ -179,7 +180,8 @@ async def test_a_long_question_is_split_like_a_clarify_call(monkeypatch, tmp_pat
     asking = f"{detail.strip()}. Should I add the new index?"
     adapter = ButtonAdapter(answers=[picks("yes")])
 
-    await _run_turn(monkeypatch, tmp_path, scripted_agent(asking, "Added."), adapter)
+    await _run_turn(monkeypatch, tmp_path, scripted_agent(asking, "Added."), adapter,
+                    config={"display": SLACK_WITH_CONTEXT})
 
     assert adapter.cards[0]["question"] == "Should I add the new index?"
     assert adapter.cards[0]["sent_before"] == [f"{detail.strip()}."]
@@ -301,7 +303,7 @@ async def test_an_adapter_that_cannot_draw_buttons_keeps_the_reply_as_text(monke
 @pytest.mark.asyncio
 async def test_an_already_streamed_explanation_is_not_sent_twice(monkeypatch, tmp_path):
     config = {"streaming": {"enabled": True, "edit_interval": 0.01},
-              "display": {"platforms": {"slack": {"streaming": True}}}}
+              "display": {"platforms": {"slack": {"streaming": True, "compact_replies": False}}}}
     adapter = ButtonAdapter(answers=[picks("yes")])
 
     await _run_turn(monkeypatch, tmp_path, scripted_agent(ASKING, "Ran it.", streams=True), adapter, config=config)
@@ -336,7 +338,8 @@ def _guard_turn(adapter, *, consumer=None, **ctx):
 def test_text_streamed_only_to_an_observer_is_still_sent_to_the_chat():
     from gateway.run_turn_question_guard import question_guard_for
 
-    turn, asked, sent = _guard_turn(ButtonAdapter(), consumer=SimpleNamespace(stream_deltas_enabled=False))
+    turn, asked, sent = _guard_turn(ButtonAdapter(), consumer=SimpleNamespace(stream_deltas_enabled=False),
+                                   user_config={"display": SLACK_WITH_CONTEXT})
 
     note = question_guard_for(turn)(ASKING, True)
 

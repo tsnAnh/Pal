@@ -52,7 +52,7 @@ struct SlashMenuSkillTests {
         #expect(plan.source == .builtIn)
         #expect(SlashCatalog.insertion(for: review) == "/skill:github:pr-review ")
         #expect(SlashCatalog.insertion(for: plan) == "/skill:plan ")
-        #expect(SlashCatalog.query(in: SlashCatalog.insertion(for: review)) == nil)
+        #expect(SlashCatalog.trigger(in: SlashCatalog.insertion(for: review)) == nil)
     }
 
     @Test("a hub or local skill carries no source tag")
@@ -84,7 +84,7 @@ struct SlashMenuSkillTests {
         #expect(SlashCatalog.completion(for: review, query: "skill:github:") == "/skill:github:pr-review")
         #expect(SlashCatalog.completion(for: review, query: "skill:github:pr") == "/skill:github:pr-review")
         #expect(SlashCatalog.completion(for: plan, query: "") == "/skill:plan")
-        #expect(SlashCatalog.query(in: "/skill:github:") == "skill:github:")
+        #expect(SlashCatalog.trigger(in: "/skill:github:")?.query == "skill:github:")
     }
 }
 

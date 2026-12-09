@@ -189,7 +189,7 @@ class Desk:
     async def _execute_send(self, item: DeskItem) -> None:
         payload = item.payload
         assert isinstance(payload, SendPayload)
-        if pal_internal_marker(payload.text, self.home) is not None:
+        if pal_internal_marker(payload.text, self.home, platform=item.platform) is not None:
             self.store.transition(item.id, ItemState.EXECUTING, ItemState.FAILED, revision=item.revision,
                                   outcome={"error": "private_details"})
             return

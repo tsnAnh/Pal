@@ -50,6 +50,7 @@ struct MacSidebar: View {
                 .padding(.bottom, 8)
             }
             .scrollIndicators(.never)
+            .movesUpdatedBotsToTop(in: roster)
             .accessibilityIdentifier("rosterScreen")
             .overlay {
                 if roster.isLoaded, roster.bots.isEmpty {

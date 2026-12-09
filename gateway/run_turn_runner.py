@@ -25,10 +25,9 @@ from agent.interrupt_compat import _accepts_keyword
 from agent.replay_cleanup import canonicalize_replay_history
 from gateway import clarify_queue
 from gateway.config import Platform
-from gateway.display_config import is_external_chat, status_notices_enabled
+from gateway.display_config import is_external_chat, status_notices_enabled, uses_compact_slack_replies
 from gateway.display_markers import display_text
 from gateway.media_repair import repair_explicit_computer_use_media_paths
-from gateway.outbound.concise import managed_slack
 from gateway.turn_context import TurnContext
 from gateway.viewer_reply_stream import ViewerReplyStream
 from hermes_cli.config import cfg_get
@@ -309,7 +308,7 @@ class TurnRunner(GatewayTurnProgressMixin, GatewaySessionAgentMixin):
         # A loaded ``hold_stream`` transform rewrites this session's reply before the user may see it:
         # no drafts, edits, native stream or commentary bubbles; the rewrite goes out as one plain
         # final while the typing indicator runs (the agent also withholds every delta).
-        held = stream_held() or managed_slack(ctx.source.platform)
+        held = stream_held() or uses_compact_slack_replies(ctx.source.platform, ctx.user_config)
         # show_reasoning keeps the 💭 block ABOVE the answer by sending them as one message: suppress
         # the final answer's live deltas so the normal combined send fires (reasoning prepended) rather
         # than streaming the answer and trailing the reasoning after it. Interim tool-progress
@@ -617,7 +616,7 @@ class TurnRunner(GatewayTurnProgressMixin, GatewaySessionAgentMixin):
         from gateway.session_secure_form_methods import callback_for
         agent.secure_form_callback = callback_for(self)
         from gateway.run_turn_runner_clarify_delivery import clarify_context_sink, split_hand_typed_ask
-        agent._compact_slack_clarify = managed_slack(ctx.source.platform)
+        agent._compact_slack_clarify = uses_compact_slack_replies(ctx.source.platform, ctx.user_config)
         agent.clarify_context_callback = None if want_interim_messages else clarify_context_sink(self)
         agent.clarify_split_item = partial(split_hand_typed_ask, self)
         from gateway.run_turn_question_guard import question_guard_for
@@ -775,7 +774,8 @@ class TurnRunner(GatewayTurnProgressMixin, GatewaySessionAgentMixin):
         platform = getattr(getattr(ctx, "source", None), "platform", None)
         entry = clarify_mod.register(
             clarify_id=clarify_id, session_key=session_key, question=card, choices=choices,
-            multi_select=bool(multi_select), quiet_receipt=managed_slack(platform),
+            multi_select=bool(multi_select),
+            quiet_receipt=uses_compact_slack_replies(platform, getattr(ctx, "user_config", None)),
         )
         # Unlike approval, clarify passes reopen=True so the continuation re-opens a native stream
         # below the question; if the re-seed fails the consumer degrades to send() automatically.
@@ -1534,7 +1534,7 @@ class TurnRunner(GatewayTurnProgressMixin, GatewaySessionAgentMixin):
         # failed/interrupted turn is still titled.
         return {
             "final_response": final_response,
-            "last_reasoning": None if managed_slack(ctx.source.platform) else result.get("last_reasoning"),
+            "last_reasoning": None if uses_compact_slack_replies(ctx.source.platform, ctx.user_config) else result.get("last_reasoning"),
             **common, **viewer_meta,
             "response_previewed": previewed,
             "response_transformed": result.get("response_transformed", False),

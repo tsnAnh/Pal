@@ -5,8 +5,8 @@ from functools import partial
 
 from agent.memory_context import fence_recalled_context
 from gateway.config import Platform
-from gateway.display_config import resolve_display_setting
-from gateway.outbound.concise import concise_question, managed_slack
+from gateway.display_config import resolve_display_setting, uses_compact_slack_replies
+from gateway.outbound.concise import concise_question
 from gateway.plain_question import parse_plain_question
 from gateway.run_turn_progress import local_viewer_turn
 from gateway.run_turn_runner import _finite_viewer_turn
@@ -45,7 +45,8 @@ def _ask_as_card(turn, text: str, already_streamed: bool) -> str | None:
     question = parse_plain_question(fence_recalled_context(text))
     if question is None:
         return None
-    concise = not question.options and managed_slack(turn._ctx.source.platform)
+    ctx = turn._ctx
+    concise = not question.options and uses_compact_slack_replies(ctx.source.platform, ctx.user_config)
     head = concise_question(question.head) if concise else split_question(question.head, question.options)[1]
     if not head:
         return None

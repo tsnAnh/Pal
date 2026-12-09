@@ -39,7 +39,7 @@ struct FileRefCatalogTests {
     func slashIsSeparate() throws {
         #expect(FileRefCatalog.trigger(in: "/work") == nil)
         #expect(FileRefCatalog.trigger(in: "/@x") == nil)
-        #expect(SlashCatalog.query(in: "/work @src") == nil)
+        #expect(SlashCatalog.trigger(in: "/work @src") == nil)
         #expect(try trigger("/work @src").query == "src")
     }
 

@@ -17,7 +17,7 @@ from typing import Any
 
 from agent.i18n import t
 from agent.prompt_builder import CONTROL_FRAME_OPENERS
-from gateway.display_config import is_external_chat
+from gateway.display_config import is_external_chat, is_slack_chat
 from session_rules.turns import strip_steer_wrappers
 from tools.bot_mode_drafts import profile_is_bot_managed
 
@@ -33,10 +33,12 @@ _PAL_INTERNAL = re.compile(
 _PARAGRAPH_BREAK = re.compile(r"\r?\n[ \t]*\r?\n")
 
 
-def pal_internal_marker(text: str, profile_home: Path | None = None) -> re.Match[str] | None:
-    """Find a private marker before managed-bot text is delivered outside the app."""
+def pal_internal_marker(
+    text: str, profile_home: Path | None = None, *, platform: object = None,
+) -> re.Match[str] | None:
+    """Find private metadata before text leaves any Slack profile or a managed bot."""
     match = _PAL_INTERNAL.search(text)
-    return match if match is not None and profile_is_bot_managed(profile_home) else None
+    return match if match is not None and (is_slack_chat(platform) or profile_is_bot_managed(profile_home)) else None
 
 
 def _is_busy_ack(text: str) -> bool:
@@ -66,7 +68,7 @@ def clean_outbound_text(text: str, platform: Any) -> str | None:
     if _is_busy_ack(cleaned) and not _busy_acks_allowed(platform):
         return None
     cleaned = _without_tip(cleaned)
-    if (match := pal_internal_marker(cleaned)) is not None:
+    if (match := pal_internal_marker(cleaned, platform=platform)) is not None:
         # A copied record can span paragraphs. Keep the reply before it, not any of its tail.
         end = 0
         for boundary in _PARAGRAPH_BREAK.finditer(cleaned, 0, match.start()):

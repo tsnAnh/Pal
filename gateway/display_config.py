@@ -30,6 +30,7 @@ _GLOBAL_DEFAULTS: dict[str, Any] = {
     # Gateway-only assistant/status chatter; mobile platforms opt down to final-answer-first.
     "interim_assistant_messages": True,
     "clarify_guard": True,
+    "compact_replies": True,  # Slack-only. False explicitly restores live drafts and tool progress.
     "suppress_warning_notifications": False,
     "long_running_notifications": True,
     "busy_ack_detail": True,
@@ -71,6 +72,20 @@ _EXTERNAL_CHAT_DEFAULTS: dict[str, Any] = {
     "busy_ack_enabled": False, "busy_steer_ack_enabled": False, "interim_assistant_messages": False,
 }
 _NON_CHAT_SURFACES = NON_MESSAGING_SESSION_SURFACES | {"cron"}
+
+
+def is_slack_chat(platform: object) -> bool:
+    return getattr(platform, "value", platform) == "slack"
+
+
+def uses_compact_slack_replies(platform: object, user_config: dict | None = None) -> bool:
+    """Every Slack profile uses compact delivery unless the operator explicitly opts out."""
+    if not is_slack_chat(platform):
+        return False
+    if user_config is None:
+        from gateway.run import _load_gateway_config
+        user_config = _load_gateway_config()
+    return resolve_display_setting(user_config, "slack", "compact_replies") is not False
 
 
 def is_external_chat(platform: Any) -> bool:

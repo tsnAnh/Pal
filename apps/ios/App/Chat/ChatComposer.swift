@@ -44,19 +44,19 @@ struct ChatComposer: View {
     @State var selection: TextSelection?
     @State var mention = MentionComposerState()
 
-    private var slashQuery: String? {
-        slashItems == nil || dismissedDraft == draft ? nil : SlashCatalog.query(in: draft)
+    private var slashTrigger: SlashTrigger? {
+        slashItems == nil || dismissedDraft == draft ? nil : selection.slashTrigger(in: draft, focused: focused.wrappedValue)
     }
 
     private var slashMatches: [SlashItem] {
-        guard let query = slashQuery else { return [] }
-        return SlashCatalog.filter(slashItems ?? [], query: query)
+        guard let trigger = slashTrigger else { return [] }
+        return SlashCatalog.filter(slashItems ?? [], query: trigger.query)
     }
 
     private var selectedSlash: SlashItem? { slashSelection.item(in: slashMatches) }
 
     private var fileRefTrigger: FileRefTrigger? {
-        guard SlashCatalog.query(in: draft) == nil, mentionState == nil, dismissedDraft != draft else { return nil }
+        guard selection.slashTrigger(in: draft, focused: focused.wrappedValue) == nil, mentionState == nil, dismissedDraft != draft else { return nil }
         return FileRefCatalog.trigger(in: draft)
     }
 
@@ -121,12 +121,11 @@ struct ChatComposer: View {
             if fileRefIndex != 0 { fileRefIndex = 0 }
             slashSelection.reset()
             reconcileMentions(from: old, to: text)
-            if SlashCatalog.query(in: text) != nil {
-                if SlashCatalog.query(in: old) == nil { refreshSlashItems() }
-            } else if mentionState == nil, let trigger = FileRefCatalog.trigger(in: text) {
+            if selection.slashTrigger(in: text, focused: focused.wrappedValue) == nil, mentionState == nil, let trigger = FileRefCatalog.trigger(in: text) {
                 loadFileRefs(trigger.word)
             }
         }
+        .onChange(of: slashTrigger != nil) { _, isOpen in if isOpen { refreshSlashItems() } }
         .onChange(of: focused.wrappedValue) { _, isFocused in
             guard !isFocused, !isAttachmentSheetPresented else { return }
             dismissedDraft = draft
@@ -148,9 +147,7 @@ struct ChatComposer: View {
     }
 
     private func slashPresentation(over composer: Anchor<CGRect>) -> SlashMenuPresentation? {
-        slashQuery.map {
-            SlashMenuPresentation(items: slashMatches, query: $0, selection: selectedSlash?.id, pick: pickSlash, composer: composer)
-        }
+        slashTrigger.map { SlashMenuPresentation(items: slashMatches, query: $0.query, selection: selectedSlash?.id, pick: pickSlash, composer: composer) }
     }
 
     private func moveSlashSelection(by step: Int) -> KeyPress.Result {
@@ -160,21 +157,27 @@ struct ChatComposer: View {
     }
 
     private func completeSlash(_ press: KeyPress) -> KeyPress.Result {
-        guard let query = slashQuery, let item = selectedSlash, press.modifiers.isEmpty, !isComposingText else { return .ignored }
-        draft = SlashCatalog.completion(for: item, query: query)
+        guard let trigger = slashTrigger, let item = selectedSlash, press.modifiers.isEmpty, !isComposingText else { return .ignored }
+        apply(SlashCatalog.complete(item, over: trigger, in: draft))
         return .handled
     }
 
     private func dismissSlash(_ press: KeyPress) -> KeyPress.Result {
-        guard slashQuery != nil, !isComposingText else { return .ignored }
+        guard slashTrigger != nil, !isComposingText else { return .ignored }
         dismissedDraft = draft
         return .handled
     }
 
     private func pickSlash(_ item: SlashItem) {
-        draft = SlashCatalog.insertion(for: item)
+        guard let trigger = selection.slashTrigger(in: draft, focused: focused.wrappedValue) else { return }
+        apply(SlashCatalog.pick(item, over: trigger, in: draft))
         dismissedDraft = nil
         focused.wrappedValue = true
+    }
+
+    private func apply(_ edit: SlashEdit) {
+        draft = edit.draft
+        selection = TextSelection(after: edit)
     }
 
     private func pickFileRef(_ item: FileRefItem, descend: Bool = false) {
@@ -232,9 +235,7 @@ struct ChatComposer: View {
         .frame(minHeight: ChatMetrics.composerHeight)
         .modifier(ComposerSurface(cornerRadius: ComposerGeometry.singleLineHeight / 2, clear: clearGlass))
         .macOnly { $0.onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { surfaceFrame = $0 } }
-
     }
-
 
     private var field: some View {
         PalTextField(
@@ -274,7 +275,6 @@ struct ChatComposer: View {
                         return .handled
                     }
             }
-
             .onKeyPress(.return, phases: .down, action: handleReturn)
             .padding(.horizontal, 6)
             .frame(minHeight: ComposerGeometry.buttonDiameter)
