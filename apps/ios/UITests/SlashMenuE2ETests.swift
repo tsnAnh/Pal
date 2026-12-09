@@ -218,4 +218,31 @@ final class SlashMenuE2ETests: E2ETestCase {
         throw XCTSkip("two-line rows are the iPhone layout")
         #endif
     }
+
+    func test7TheMenuOpensAfterTextAndPickingKeepsTheRest() throws {
+        let app = openChatWithTranscript()
+        let field = any(app, "composerField")
+        field.hit()
+        field.typeText("fix this")
+        XCTAssertFalse(any(app, "slashPicker").exists, "no menu without a slash")
+        field.typeText("/")
+        XCTAssertFalse(any(app, "slashPicker").exists, "a slash right after text is not a skill trigger")
+        field.typeText(" /")
+        waitFor(any(app, "slashPicker"), timeout: 10, "the menu opens on a slash after a space in a non-empty composer")
+        let target = rows(app)[0].identifier.replacingOccurrences(of: "slashItem-/", with: "")
+        rows(app)[0].hit()
+        Thread.sleep(forTimeInterval: 0.4)
+        XCTAssertEqual(draft(app), "fix this/ /skill:\(target) ", "the skill lands at the cursor and the text before stays")
+        XCTAssertFalse(any(app, "slashPicker").exists, "picking closes the menu")
+        #if os(macOS)
+        field.typeText("tail")
+        for _ in 0..<5 { app.typeKey(.leftArrow, modifierFlags: []) }
+        field.typeText(" /")
+        waitFor(any(app, "slashPicker"), timeout: 10, "the menu opens mid-text")
+        app.typeKey(.escape, modifierFlags: [])
+        Thread.sleep(forTimeInterval: 0.4)
+        XCTAssertFalse(any(app, "slashPicker").exists, "Esc closes the menu")
+        XCTAssertEqual(draft(app), "fix this/ /skill:\(target) / tail", "Esc leaves the text as typed")
+        #endif
+    }
 }

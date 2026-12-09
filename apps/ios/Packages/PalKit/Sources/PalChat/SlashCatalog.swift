@@ -25,26 +25,71 @@ public struct SlashItem: Sendable, Hashable, Identifiable {
     }
 }
 
+/// The `/query` the cursor is at the end of; `range` covers the `/` and the query in the draft.
+public struct SlashTrigger: Sendable, Equatable {
+    public var query: String
+    public var range: Range<String.Index>
+}
+
+/// A draft after a pick, with the cursor as a character offset into it.
+public struct SlashEdit: Sendable, Equatable {
+    public var draft: String
+    public var cursor: Int
+}
+
 /// The `/` picker's pure logic, ported from the desktop composer: `apps/shared/src/slash-score.ts`
-/// (tiered scoring), `slash-input.ts` (a `/` at position 0 is a command), and
-/// `desktop-slash-commands.ts` `rankSkillCommands` / `slashCompletionGroup`.
+/// (tiered scoring) and `desktop-slash-commands.ts` `rankSkillCommands` / `slashCompletionGroup`.
 public enum SlashCatalog {
     public static let skillPrefix = "skill:"
 
     // MARK: Trigger
 
-    /// The name typed after a leading `/`, or nil when the picker is closed. Open only while `/` is the
-    /// first character and no whitespace or second slash follows: past the command name the text is an
-    /// argument, and `/usr/local` is a path.
-    public static func query(in draft: String) -> String? {
-        guard draft.first == "/" else { return nil }
-        let rest = draft.dropFirst()
-        guard !rest.contains(where: { $0.isWhitespace || $0 == "/" }) else { return nil }
-        return String(rest)
+    /// The `/query` token the cursor sits at the end of, or nil when the picker is closed. The `/` opens
+    /// it anywhere in the draft, but only at the start or after whitespace: `a/b`, `https://x` and
+    /// `/usr/local` are not skill triggers. The query is the text between that `/` and the cursor.
+    public static func trigger(in draft: String, cursor: String.Index? = nil) -> SlashTrigger? {
+        let end = cursor ?? draft.endIndex
+        var start = end
+        while start > draft.startIndex {
+            let previous = draft.index(before: start)
+            let character = draft[previous]
+            if character == "/" {
+                let atEdge = previous == draft.startIndex || draft[draft.index(before: previous)].isWhitespace
+                return atEdge ? SlashTrigger(query: String(draft[start..<end]), range: previous..<end) : nil
+            }
+            if character.isWhitespace { return nil }
+            start = previous
+        }
+        return nil
     }
 
     public static func insertion(for item: SlashItem) -> String {
         item.label + " "
+    }
+
+    /// Picks `item` for `trigger`: its `/skill:` form replaces only the typed `/query` and the cursor
+    /// lands after the separating space. A space already following the query is that separator, so a
+    /// second one is not added and the cursor steps past it; either way the token ends in a space and
+    /// the picker stays closed.
+    public static func pick(_ item: SlashItem, over trigger: SlashTrigger, in draft: String) -> SlashEdit {
+        guard draft[trigger.range.upperBound...].first == " " else {
+            return replace(trigger, in: draft, with: insertion(for: item))
+        }
+        var edit = replace(trigger, in: draft, with: item.label)
+        edit.cursor += 1
+        return edit
+    }
+
+    /// Tab: completes the typed `/query` toward `item` by one more part of its name.
+    public static func complete(_ item: SlashItem, over trigger: SlashTrigger, in draft: String) -> SlashEdit {
+        replace(trigger, in: draft, with: completion(for: item, query: trigger.query))
+    }
+
+    private static func replace(_ trigger: SlashTrigger, in draft: String, with text: String) -> SlashEdit {
+        var result = draft
+        result.replaceSubrange(trigger.range, with: text)
+        let head = draft.distance(from: draft.startIndex, to: trigger.range.lowerBound)
+        return SlashEdit(draft: result, cursor: head + text.count)
     }
 
     public static func completion(for item: SlashItem, query: String) -> String {
