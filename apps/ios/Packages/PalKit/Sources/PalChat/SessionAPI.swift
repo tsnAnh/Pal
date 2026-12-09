@@ -157,7 +157,8 @@ public struct SessionAPI: Sendable {
         submissionID: String,
         attachments: [PromptAttachment] = [],
         hidden: Bool = false,
-        voiceTurn: Bool = false
+        voiceTurn: Bool = false,
+        mentions: [String] = []
     ) async throws -> AdmissionStatus {
         var params: [String: JSONValue] = [
             "session_id": .string(sessionID),
@@ -167,6 +168,7 @@ public struct SessionAPI: Sendable {
         if !attachments.isEmpty {
             params["attachments"] = .array(attachments.map { ["path": .string($0.path), "mime": .string($0.mime)] })
         }
+        if !mentions.isEmpty { params["mentions"] = .array(mentions.map(JSONValue.string)) }
         if hidden { params["display_kind"] = "hidden" }
         if voiceTurn { params["voice_turn"] = true }
         if await supportsClarifyBatch() { params["clarify_batch"] = true }

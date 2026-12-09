@@ -19,7 +19,7 @@ struct ChatComposer: View {
     let dictation: DictationController
     @Binding var draft: String
     var focused: FocusState<Bool>.Binding
-    let send: (String) -> Void
+    let send: (String, [String]) -> Void
     let openVoiceMode: (() -> Void)?
     let removeAttachment: (UUID) -> Void
     let attachPhotos: ([PhotosPickerItem]) -> Void
@@ -27,20 +27,23 @@ struct ChatComposer: View {
     let attach: IntakeHandler
     var prompt: String?
     var clearGlass = false
+    var mentionBots: (() -> [MentionBot])?
 
     #if os(macOS)
     @Environment(MacShell.self) private var shell
     #endif
+    @State private var nativeFocus = false
     @State private var surfaceFrame = CGRect.zero
     @State private var isPhotoPickerPresented = false
     @State private var isCameraPresented = false
     @State private var isFileImporterPresented = false
     @State private var pickedPhotos: [PhotosPickerItem] = []
     /// The draft the user dismissed the picker on; it stays closed until the draft changes.
-    @State private var dismissedDraft: String?
+    @State var dismissedDraft: String?
     @State private var fileRefIndex = 0
     @State private var slashSelection = SlashSelection()
-    @State private var selection: TextSelection?
+    @State var selection: TextSelection?
+    @State var mention = MentionComposerState()
 
     private var slashTrigger: SlashTrigger? {
         slashItems == nil || dismissedDraft == draft ? nil : selection.slashTrigger(in: draft, focused: focused.wrappedValue)
@@ -54,7 +57,7 @@ struct ChatComposer: View {
     private var selectedSlash: SlashItem? { slashSelection.item(in: slashMatches) }
 
     private var fileRefTrigger: FileRefTrigger? {
-        guard selection.slashTrigger(in: draft, focused: focused.wrappedValue) == nil, dismissedDraft != draft else { return nil }
+        guard selection.slashTrigger(in: draft, focused: focused.wrappedValue) == nil, mentionState == nil, dismissedDraft != draft else { return nil }
         return FileRefCatalog.trigger(in: draft)
     }
 
@@ -111,20 +114,23 @@ struct ChatComposer: View {
             if !attachments.isEmpty { AttachmentTray(attachments: attachments, remove: removeAttachment) }
             composerRow
                 .anchorPreference(key: SlashMenuKey.self, value: .bounds) { slashPresentation(over: $0) }
+                .anchorPreference(key: MentionMenuKey.self, value: .bounds) { mentionPresentation(over: $0) }
         }
         .padding(.horizontal, ChatMetrics.edgeMargin)
         .padding(.top, 8)
         .padding(.bottom, ChatMetrics.edgeMargin)
         .reportsComposerDraft(draft)
-        .onChange(of: draft) { _, text in
+        .onChange(of: draft) { old, text in
             if fileRefIndex != 0 { fileRefIndex = 0 }
+            if dismissedDraft != text { dismissedDraft = nil }
             slashSelection.reset()
-            if selection.slashTrigger(in: text, focused: focused.wrappedValue) == nil, let trigger = FileRefCatalog.trigger(in: text) {
+            reconcileMentions(from: old, to: text)
+            if selection.slashTrigger(in: text, focused: focused.wrappedValue) == nil, mentionState == nil, let trigger = FileRefCatalog.trigger(in: text) {
                 loadFileRefs(trigger.word)
             }
         }
         .onChange(of: slashTrigger != nil) { _, isOpen in if isOpen { refreshSlashItems() } }
-        .onChange(of: focused.wrappedValue) { _, isFocused in
+        .onChange(of: nativeFocus) { _, isFocused in
             guard !isFocused, !isAttachmentSheetPresented else { return }
             dismissedDraft = draft
         }
@@ -184,15 +190,17 @@ struct ChatComposer: View {
             modifiers: modifiers.composerModifiers,
             isComposing: isComposingText,
             platform: ComposerInput.platform,
-            hasCompletionSelection: selectedSlash != nil || selectedFileRef != nil
+            hasCompletionSelection: selectedSlash != nil || selectedMention != nil || selectedFileRef != nil
         )
         switch action {
         case .send:
-            if hasContent, canSend { send(draft) }
+            if hasContent, canSend { send(draft, mentionIDs) }
             return .handled
         case .acceptCompletion:
             if let item = selectedSlash {
                 pickSlash(item)
+            } else if let item = selectedMention {
+                pickMention(item)
             } else if let item = selectedFileRef {
                 pickFileRef(item)
             }
@@ -204,7 +212,7 @@ struct ChatComposer: View {
         }
     }
 
-    private var isComposingText: Bool { ComposerInput.isComposing }
+    var isComposingText: Bool { ComposerInput.isComposing }
 
     private func moveFileRefSelection(by step: Int) -> KeyPress.Result {
         guard !fileRefMatches.isEmpty, !isComposingText else { return .ignored }
@@ -237,17 +245,21 @@ struct ChatComposer: View {
     }
 
     private var focusBinding: Binding<Bool> {
-        Binding(get: { focused.wrappedValue }, set: { focused.wrappedValue = $0 })
+        Binding(get: { nativeFocus || focused.wrappedValue }, set: { nativeFocus = $0; focused.wrappedValue = $0 })
     }
 
     private func submitFromField() {
         if let item = selectedSlash {
             pickSlash(item)
+        } else if let item = selectedMention {
+            pickMention(item)
         } else if hasContent, canSend {
-            send(draft)
+            send(draft, mentionIDs)
         }
     }
+}
 
+extension ChatComposer {
     private var completionOpen: Bool {
         #if os(macOS)
         slashTrigger != nil || isFileRefOpen
@@ -276,6 +288,7 @@ struct ChatComposer: View {
     }
 
     private func handleKey(_ press: ComposerKeyPress) -> Bool {
+        if handleMentionKey(press) { return true }
         switch press.key {
         case .escape:
             guard completionOpen, !isComposingText else { return false }
@@ -349,7 +362,7 @@ extension ChatComposer {
     @ViewBuilder
     private var trailingButton: some View {
         if hasContent {
-            Button { send(draft) } label: {
+            Button { send(draft, mentionIDs) } label: {
                 actionCircle(systemName: "arrow.up", weight: .bold)
             }
             .buttonStyle(.plain)

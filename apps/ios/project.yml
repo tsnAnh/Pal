@@ -210,6 +210,7 @@ targets:
           - ConnectAppsE2ETests.swift
           - GlassInputE2ETests.swift
           - SlashMenuE2ETests.swift
+          - MentionMenuE2ETests.swift
           - ConnectorDetailsE2ETests.swift
           - SlackMemberShots.swift
           - SlackPageE2ETests.swift
@@ -241,6 +242,7 @@ targets:
           - ConnectAppsE2ETests.swift
           - GlassInputE2ETests.swift
           - SlashMenuE2ETests.swift
+          - MentionMenuE2ETests.swift
           - ConnectorDetailsE2ETests.swift
           - SlackMemberShots.swift
           - SlackPageE2ETests.swift

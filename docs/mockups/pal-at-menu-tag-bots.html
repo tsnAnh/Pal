@@ -1,0 +1,759 @@
+<!doctype html>
+<html lang="en" data-theme="dark" data-device="mac">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Pal @ menu to tag bots</title>
+<script>
+try { document.documentElement.dataset.theme = matchMedia("(prefers-color-scheme: light)").matches ? "light" : "dark"; } catch (e) {}
+</script>
+<style>
+:root {
+  --font: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", system-ui, Roboto, "Helvetica Neue", Arial, sans-serif;
+  --mono: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+  --page: #080808;
+  --sidebar: #0E0E0E;
+  --content: #121212;
+  --elevated: #1F1F1F;
+  --control: #272727;
+  --ink: #F5F5F5;
+  --ink2: rgba(245,245,245,.66);
+  --ink3: rgba(245,245,245,.54);
+  --hover: rgba(245,245,245,.06);
+  --chip: rgba(245,245,245,.042);
+  --selected: rgba(245,245,245,.08);
+  --divider: rgba(245,245,245,.06);
+  --card-stroke: #252525;
+  --agent-bubble: #212121;
+  --user-bubble: rgba(245,245,245,.18);
+  --inverse-fill: #F5F5F5;
+  --inverse-text: #1C1C1C;
+  --glass: rgba(34,34,36,.80);
+  --glass-clear: rgba(245,245,245,.075);
+  --glass-hover: rgba(245,245,245,.14);
+  --sheen: rgba(255,255,255,.10);
+  --glass-shadow: 0 10px 34px rgba(0,0,0,.5), 0 1px 3px rgba(0,0,0,.35);
+  --frame-shadow: 0 30px 70px -24px rgba(0,0,0,.7);
+  color-scheme: dark;
+}
+[data-theme="light"] {
+  --page: #E7E7E9;
+  --sidebar: #F5F5F5;
+  --content: #FCFCFC;
+  --elevated: #FFFFFF;
+  --control: #F0F0F0;
+  --ink: #1C1C1C;
+  --ink2: rgba(28,28,28,.68);
+  --ink3: rgba(28,28,28,.56);
+  --hover: rgba(28,28,28,.06);
+  --chip: rgba(28,28,28,.05);
+  --selected: rgba(28,28,28,.08);
+  --divider: rgba(28,28,28,.08);
+  --card-stroke: rgba(28,28,28,.12);
+  --agent-bubble: #F1F1F2;
+  --user-bubble: #1C1C1C;
+  --inverse-fill: #1C1C1C;
+  --inverse-text: #F5F5F5;
+  --glass: rgba(255,255,255,.76);
+  --glass-clear: rgba(28,28,28,.055);
+  --glass-hover: rgba(28,28,28,.10);
+  --sheen: rgba(255,255,255,.55);
+  --glass-shadow: 0 10px 30px rgba(0,0,0,.14), 0 1px 3px rgba(0,0,0,.10);
+  --frame-shadow: 0 30px 70px -24px rgba(0,0,0,.28);
+  color-scheme: light;
+}
+[data-device="mac"] { --fw: 1180px; --sbw: 280px; --chat-h: 700px; --body-fs: 15px; --body-lh: 23px; --edge: 16px; --head-h: 52px; --chip-max: 180px; }
+[data-device="ipad"] { --fw: 834px; --sbw: 0px; --chat-h: 780px; --body-fs: 15px; --body-lh: 22px; --edge: 16px; --head-h: 60px; --chip-max: 180px; }
+[data-device="iphone"] { --fw: 393px; --sbw: 0px; --chat-h: 780px; --body-fs: 15px; --body-lh: 22px; --edge: 16px; --head-h: 60px; --chip-max: 130px; }
+
+* { box-sizing: border-box; margin: 0; }
+html { background: var(--page); }
+body { font: 15px/1.45 var(--font); color: var(--ink); background: var(--page); -webkit-font-smoothing: antialiased; padding-bottom: 80px; }
+button { font: inherit; color: inherit; background: none; border: 0; padding: 0; cursor: pointer; }
+button:disabled { cursor: default; opacity: .4; }
+h1, h2, h3 { font-weight: 600; letter-spacing: -.01em; }
+.ic { width: 1em; height: 1em; stroke: currentColor; fill: none; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; flex: none; }
+
+.bar { position: sticky; top: 0; z-index: 50; display: flex; flex-wrap: wrap; align-items: center; gap: 10px 18px; padding: 10px 16px; background-color: var(--glass); backdrop-filter: blur(26px) saturate(1.7); -webkit-backdrop-filter: blur(26px) saturate(1.7); }
+.bar h1 { font-size: 15px; margin-right: auto; }
+.seg-group { display: flex; align-items: center; gap: 8px; font-size: 12px; color: var(--ink2); }
+.seg { display: inline-flex; padding: 3px; border-radius: 999px; background: var(--glass-clear); }
+.seg button { padding: 0 12px; min-height: 28px; border-radius: 999px; font-size: 13px; color: var(--ink2); }
+.seg button[aria-pressed="true"] { background: var(--inverse-fill); color: var(--inverse-text); font-weight: 500; }
+.wrap { width: min(1240px, 100% - 32px); margin: 0 auto; }
+.intro { padding: 36px 0 8px; }
+.intro h2 { font-size: 26px; margin-bottom: 8px; }
+.intro p { color: var(--ink2); max-width: 760px; }
+.scene { margin-top: 28px; }
+.scene > header h3 { font-size: 16px; }
+.scene > header p { color: var(--ink2); font-size: 13px; max-width: 760px; margin-top: 2px; }
+.chips { display: flex; flex-wrap: wrap; gap: 6px; margin: 12px 0 14px; }
+.pchip { min-height: 30px; padding: 0 12px; border-radius: 999px; font-size: 13px; color: var(--ink2); background: var(--glass-clear); }
+.pchip:hover:not(:disabled) { background: var(--glass-hover); color: var(--ink); }
+.pchip[aria-pressed="true"] { background: var(--inverse-fill); color: var(--inverse-text); font-weight: 500; }
+.chips .sep { width: 1px; background: var(--divider); margin: 4px 4px; }
+.stage { overflow-x: auto; padding: 4px 0 28px; }
+.caption { color: var(--ink3); font-size: 12px; max-width: 760px; }
+.caption b { color: var(--ink2); font-weight: 600; }
+.metrics { display: inline-block; margin-left: 8px; padding: 1px 8px; border-radius: 999px; background: var(--chip); font-size: 11px; color: var(--ink2); }
+
+.frame { container-type: inline-size; width: min(var(--fw), 100%); margin: 0 auto; background: var(--content); border-radius: 26px; overflow: hidden; position: relative; box-shadow: var(--frame-shadow); display: grid; grid-template-columns: var(--sbw) minmax(0, 1fr); font-size: var(--body-fs); }
+[data-device="iphone"] .frame { border-radius: 44px; }
+[data-device="ipad"] .frame, [data-device="iphone"] .frame { grid-template-columns: minmax(0, 1fr); }
+.sidebar { background: var(--sidebar); display: flex; flex-direction: column; padding: 14px 10px; gap: 2px; min-width: 0; }
+[data-device="ipad"] .sidebar, [data-device="iphone"] .sidebar { display: none; }
+@container (max-width: 760px) { .sidebar { display: none; } .frame { grid-template-columns: minmax(0, 1fr); } }
+.traffic { display: flex; gap: 8px; padding: 4px 8px 16px; }
+.traffic i { width: 12px; height: 12px; border-radius: 50%; background: var(--ink3); opacity: .5; }
+.side-title { font-size: 11px; color: var(--ink3); font-weight: 600; padding: 6px 10px 4px; }
+.side-row { display: flex; align-items: center; gap: 10px; padding: 8px 10px; border-radius: 12px; min-width: 0; }
+.side-row.on { background: var(--selected); }
+.side-row > div { min-width: 0; }
+.side-row .nm { font-size: 14px; font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.side-row .pv { font-size: 12px; color: var(--ink2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+.av { width: var(--s, 32px); height: var(--s, 32px); border-radius: 50%; background: var(--d); position: relative; flex: none; display: inline-grid; place-items: center; color: #fff; font-size: calc(var(--s, 32px) * .4); font-weight: 600; line-height: 1; letter-spacing: -.02em; }
+[data-theme="light"] .av { background: var(--l); }
+[data-theme] .av.neutral { background: var(--inverse-fill); color: var(--inverse-text); }
+.av.face::before, .av.face::after { content: ""; position: absolute; top: 38%; width: 12%; height: 18%; border-radius: 50%; background: rgba(0,0,0,.85); }
+.av.face::before { left: 31%; } .av.face::after { right: 31%; }
+.av.neutral.face::before, .av.neutral.face::after { background: var(--inverse-text); }
+.av.off { opacity: .5; }
+
+.chat { position: relative; display: flex; flex-direction: column; height: var(--chat-h); min-width: 0; }
+.statusbar { display: none; justify-content: space-between; align-items: center; padding: 16px 30px 0; font-size: 15px; font-weight: 600; height: 44px; flex: none; }
+[data-device="iphone"] .statusbar, [data-device="ipad"] .statusbar { display: flex; }
+[data-device="ipad"] .statusbar { padding: 12px 24px 0; height: 32px; font-size: 13px; }
+.statusbar span:last-child { font-weight: 500; font-size: 12px; }
+.head { display: flex; align-items: center; gap: 10px; min-height: var(--head-h); padding: 6px var(--edge); flex: none; }
+.head .who { display: flex; align-items: center; gap: 8px; font-weight: 500; font-size: 16px; min-width: 0; }
+.head .who .with { font-weight: 400; font-size: 14px; color: var(--ink3); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+.head .sp { flex: 1; }
+.round { width: 44px; height: 44px; border-radius: 50%; display: grid; place-items: center; background-color: var(--glass); backdrop-filter: blur(26px) saturate(1.7); -webkit-backdrop-filter: blur(26px) saturate(1.7); box-shadow: var(--glass-shadow); font-size: 18px; flex: none; }
+[data-device="mac"] .round { width: 34px; height: 34px; font-size: 16px; background-color: transparent; box-shadow: none; backdrop-filter: none; }
+[data-device="mac"] .head .touch-only { display: none; }
+[data-device="mac"] .head .who { margin-right: auto; }
+[data-device="ipad"] .head, [data-device="iphone"] .head { justify-content: space-between; }
+[data-device="ipad"] .head .sp, [data-device="iphone"] .head .sp { display: none; }
+
+.tx { flex: 1; min-height: 0; overflow-y: auto; padding: 8px var(--edge) 24px; display: flex; flex-direction: column; gap: 12px; width: 100%; margin: 0 auto; overscroll-behavior: contain; scrollbar-width: none; }
+.tx > :first-child { margin-top: auto; }
+[data-device="mac"] .tx { max-width: 780px; }
+[data-device="ipad"] .tx { max-width: 760px; }
+.msg { display: flex; flex-direction: column; gap: 10px; flex: none; }
+.msg.bot { align-items: flex-start; }
+.msg.user { align-items: flex-end; }
+.bub { padding: 9px 14px; border-radius: 18px; font-size: var(--body-fs); line-height: var(--body-lh); overflow-wrap: anywhere; white-space: pre-wrap; }
+.msg.bot .bub { background: var(--agent-bubble); max-width: min(100%, 640px); }
+.msg.user .bub { background: var(--user-bubble); color: #fff; max-width: min(78%, 640px); }
+.msg.named { flex-direction: row; align-items: flex-end; gap: 8px; }
+.msg.named .col { display: flex; flex-direction: column; gap: 3px; min-width: 0; align-items: flex-start; }
+.msg.named .who-l { font-size: 12px; font-weight: 500; color: var(--ink2); padding: 0 6px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 100%; }
+.dots { display: inline-flex; gap: 4px; align-items: center; height: 40px; padding: 0 16px; }
+.dots i { width: 6px; height: 6px; border-radius: 50%; background: var(--ink3); animation: pulse 1.2s ease-in-out infinite; }
+.dots i:nth-child(2) { animation-delay: .2s; } .dots i:nth-child(3) { animation-delay: .4s; }
+@keyframes pulse { 50% { opacity: .3; } }
+.sys { display: flex; align-items: center; justify-content: center; flex-wrap: wrap; gap: 4px 6px; text-align: center; font-size: 12px; color: var(--ink3); padding: 2px 8px; flex: none; }
+.sys b { color: var(--ink2); font-weight: 500; display: inline-flex; align-items: center; gap: 5px; max-width: 100%; }
+.sys b span.n { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 200px; }
+.sys .ic { font-size: 14px; }
+
+.composer-wrap { position: relative; padding: 8px var(--edge) var(--edge); width: 100%; margin: 0 auto; flex: none; }
+[data-device="mac"] .composer-wrap { max-width: 780px; }
+[data-device="ipad"] .composer-wrap { max-width: 760px; }
+.composer { display: flex; align-items: flex-end; gap: 4px; min-height: 44px; padding: 5px 7px 5px 12px; border-radius: 22px; background-color: var(--glass); backdrop-filter: blur(26px) saturate(1.7); -webkit-backdrop-filter: blur(26px) saturate(1.7); box-shadow: var(--glass-shadow); }
+.composer .ci { width: 28px; height: 34px; display: grid; place-items: center; color: var(--ink2); font-size: 17px; flex: none; }
+[data-device="mac"] .composer .ci { font-size: 14px; }
+.field { flex: 1; min-width: 0; align-self: center; max-height: 112px; overflow-y: auto; padding: 6px; font-size: 16px; line-height: 22px; outline: 0; white-space: pre-wrap; overflow-wrap: anywhere; color: var(--ink); caret-color: var(--ink); scrollbar-width: none; }
+[data-device="mac"] .field { font-size: 15px; }
+.field.empty::before { content: attr(data-ph); color: var(--ink3); pointer-events: none; }
+.composer .send { width: 34px; height: 34px; border-radius: 50%; background: var(--inverse-fill); color: var(--inverse-text); display: grid; place-items: center; font-size: 16px; flex: none; }
+.composer .send.idle { background: none; color: var(--ink2); }
+.homebar { display: none; height: 22px; align-items: flex-end; justify-content: center; padding-bottom: 8px; flex: none; }
+.homebar i { width: 134px; height: 5px; border-radius: 3px; background: var(--ink); opacity: .85; }
+[data-device="iphone"] .homebar { display: flex; }
+
+.mchip { display: inline-flex; align-items: center; gap: 6px; height: 24px; padding: 0 10px 0 3px; margin: 0 1px; border-radius: 999px; background: var(--selected); color: var(--ink); font-size: .93em; font-weight: 500; line-height: 1; vertical-align: -6px; max-width: 100%; user-select: all; -webkit-user-select: all; }
+.mchip .n { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: var(--chip-max); }
+.msg.user .mchip { background: rgba(255,255,255,.18); color: #fff; height: 22px; vertical-align: -5px; }
+
+.glass { background-color: var(--glass); backdrop-filter: blur(26px) saturate(1.7); -webkit-backdrop-filter: blur(26px) saturate(1.7); box-shadow: var(--glass-shadow); background-image: linear-gradient(180deg, var(--sheen), transparent 42%); }
+.slash-host { position: absolute; left: var(--edge); right: var(--edge); bottom: 100%; z-index: 20; display: flex; }
+.slash { width: 100%; border-radius: 16px; padding: 6px; display: flex; flex-direction: column; }
+.slash .list { overflow-y: auto; max-height: 258px; display: flex; flex-direction: column; overscroll-behavior: contain; scrollbar-width: thin; scrollbar-color: var(--ink3) transparent; }
+.slash .list.more { -webkit-mask-image: linear-gradient(#000 calc(100% - 30px), transparent); mask-image: linear-gradient(#000 calc(100% - 30px), transparent); }
+.srow { display: flex; align-items: center; gap: 12px; padding: 0 10px; min-height: 30px; border-radius: 10px; cursor: default; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; touch-action: pan-y; font-size: 14px; line-height: 1.3; flex: none; }
+[data-device="ipad"] .srow, [data-device="iphone"] .srow { min-height: 44px; font-size: 15px; }
+.srow[aria-selected="true"] { background: var(--selected); }
+.srow:hover:not([aria-selected="true"]) { background: var(--hover); }
+.srow .nm { flex: 0 1 auto; min-width: 0; max-width: 62%; font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.srow .nm mark { background: var(--selected); color: inherit; border-radius: 3px; }
+.srow .ds { flex: 1 1 0; min-width: 0; color: var(--ink2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.srow .tag { flex: none; display: inline-flex; align-items: center; gap: 6px; padding: 3px 8px 3px 6px; border-radius: 8px; font-size: 13px; font-weight: 400; color: var(--ink); background: var(--chip); line-height: 1.3; }
+.srow .tag i { width: 7px; height: 7px; border-radius: 50%; background: var(--ink3); }
+.srow[aria-selected="true"] .tag { background: var(--selected); }
+.srow.skel { pointer-events: none; }
+.srow.skel .bar-sk { height: 10px; border-radius: 5px; background: var(--selected); }
+.srow.skel .av { background: var(--selected); }
+@container (max-width: 520px) {
+  .srow { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; column-gap: 12px; row-gap: 1px; align-content: center; padding-top: 5px; padding-bottom: 5px; min-height: 52px; }
+  .srow .av { grid-column: 1; grid-row: 1 / span 2; }
+  .srow .nm { max-width: none; grid-column: 2; }
+  .srow .ds { grid-column: 2; grid-row: 2; font-size: 13px; }
+  .srow .tag { grid-column: 3; grid-row: 1 / span 2; }
+}
+.snone { padding: 14px 12px; font-size: 14px; color: var(--ink3); text-align: center; }
+.keys { display: flex; flex-wrap: wrap; gap: 4px 14px; padding: 8px 10px 4px; font-size: 11px; color: var(--ink3); }
+.keys kbd { font: 500 11px var(--font); background: var(--chip); color: var(--ink2); border-radius: 5px; padding: 1px 6px; margin-right: 4px; }
+[data-device="iphone"] .keys { display: none; }
+.pop { position: absolute; width: min(320px, calc(100% - 16px)); padding: 14px 16px; border-radius: 16px; z-index: 30; max-height: 420px; overflow: hidden; }
+.pop p { font-size: 14px; line-height: 1.45; color: var(--ink); overflow-wrap: anywhere; }
+.pop p + p { margin-top: 4px; color: var(--ink2); }
+.pop .nmh { font-weight: 600; display: flex; align-items: center; gap: 8px; }
+
+.notes { margin-top: 12px; display: grid; gap: 16px; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); }
+.note { background: var(--elevated); border-radius: 18px; padding: 18px 20px; box-shadow: inset 0 0 0 1px var(--card-stroke); }
+.note h3 { font-size: 15px; margin-bottom: 10px; }
+.note ol, .note ul { padding-left: 20px; display: flex; flex-direction: column; gap: 8px; font-size: 13px; color: var(--ink2); }
+.note li b { color: var(--ink); font-weight: 600; }
+.note kbd { font: 500 11px var(--font); background: var(--chip); color: var(--ink); border-radius: 5px; padding: 1px 6px; }
+.legend { margin-top: 36px; }
+.legend table { border-collapse: collapse; font-size: 12px; color: var(--ink2); }
+.legend td { padding: 3px 14px 3px 0; vertical-align: top; }
+.legend td:first-child { color: var(--ink); white-space: nowrap; font-family: var(--mono); }
+@media (prefers-reduced-motion: reduce) { .dots i { animation: none; } }
+@media (max-width: 640px) { .bar { position: static; } .bar h1 { flex-basis: 100%; } }
+</style>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <defs>
+    <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
+    <symbol id="i-up" viewBox="0 0 24 24"><path d="M12 19V5M6 11l6-6 6 6"/></symbol>
+    <symbol id="i-mic" viewBox="0 0 24 24"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0014 0M12 18v3"/></symbol>
+    <symbol id="i-back" viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></symbol>
+    <symbol id="i-more" viewBox="0 0 24 24"><circle cx="6" cy="12" r="1.2"/><circle cx="12" cy="12" r="1.2"/><circle cx="18" cy="12" r="1.2"/></symbol>
+    <symbol id="i-userplus" viewBox="0 0 24 24"><circle cx="10" cy="8" r="3.5"/><path d="M3.5 19a6.5 6.5 0 0113 0M19 8v6M16 11h6"/></symbol>
+  </defs>
+</svg>
+
+<header class="bar">
+  <h1>Pal mockup · @ menu to tag bots</h1>
+  <div class="seg-group">Appearance
+    <div class="seg" role="group" aria-label="Appearance" data-ctl="theme">
+      <button type="button" data-v="light" aria-pressed="false">Light</button>
+      <button type="button" data-v="dark" aria-pressed="true">Dark</button>
+    </div>
+  </div>
+  <div class="seg-group">Device
+    <div class="seg" role="group" aria-label="Device" data-ctl="device">
+      <button type="button" data-v="mac" aria-pressed="true">Mac</button>
+      <button type="button" data-v="ipad" aria-pressed="false">iPad</button>
+      <button type="button" data-v="iphone" aria-pressed="false">iPhone</button>
+    </div>
+  </div>
+</header>
+
+<main class="wrap">
+  <section class="intro">
+    <h2>Tag another bot with @</h2>
+    <p>Mockup for owner approval. Nothing here is app code. Type <kbd style="font:500 12px var(--font)">@</kbd> in the composer below to tag a bot. Tagging pulls that bot into the conversation: your message is handed to it, it is added to the chat, and its reply is shown under its own name. Bots appear by display name and avatar only, never by handle. Use the bar above for light and dark and for Mac, iPad and iPhone widths. Pick a state chip to jump to any state; the composer stays live in all of them.</p>
+  </section>
+
+  <article class="scene" id="scene">
+    <header><h3>@ menu</h3><p>Live: type @ anywhere in the composer, filter by name, move with the arrow keys, press Enter or Tab (or tap) to tag, Backspace removes a chip whole, Esc closes and keeps your text, Enter sends.</p></header>
+    <div class="chips" id="chips" role="group" aria-label="Scene states"></div>
+    <div class="stage" id="stage"></div>
+    <p class="caption"><b>Floats, never pushes.</b> <span class="metrics" data-shift>Transcript shift: 0 px</span> measured on every open, filter and pick. Hover a row on Mac or hold it on iPad and iPhone for the full bot description.</p>
+  </article>
+
+  <div class="notes">
+    <div class="note">
+      <h3>Interaction notes</h3>
+      <ol>
+        <li><b>Prefetch.</b> The roster of your other bots loads when the chat opens and again on every connection. One list is kept in memory per account for the life of the app.</li>
+        <li><b>Instant open.</b> Typing <kbd>@</kbd> paints the panel from the cache in the same frame. No spinner, no waiting on the network.</li>
+        <li><b>Refresh in the background.</b> After open, on reconnect and when a bot is added or removed. The list updates in place and the highlight follows the highlighted bot, so rows never jump under the pointer.</li>
+        <li><b>Loading</b> shows only on a cold start with an empty cache: three still placeholder rows, no spinner. The panel switches to real rows the moment the roster lands, and anything already typed filters it.</li>
+        <li><b>Filter locally</b> on every keystroke, by display name or by handle. A handle is only ever matched, never drawn: the menu, chips, bubbles and hover text show names.</li>
+        <li><b>Who is listed.</b> Your other bots only. The bot you are chatting with and bots already tagged in this message are left out.</li>
+        <li><b>Empty states:</b> "No other bots yet" for an empty roster, "No bots match" for a filter, "All bots are tagged" when none are left.</li>
+        <li><b>Floats.</b> Anchored above the composer, over the transcript. The message list keeps its size and scroll position.</li>
+      </ol>
+    </div>
+    <div class="note">
+      <h3>Opening, closing and keys</h3>
+      <ul>
+        <li><b>Opens</b> on <kbd>@</kbd> at any cursor position, including the middle of a message and a non-empty composer. Only at the start, after a space or line break, or right after a chip. Never after another character, so <code>ana@x.com</code> stays plain text.</li>
+        <li><kbd>↑</kbd> <kbd>↓</kbd> move the highlight and stop at the ends. <kbd>Enter</kbd> and <kbd>Tab</kbd> tag the highlighted bot. Tap or click does the same.</li>
+        <li><b>Picking</b> swaps the typed <code>@text</code> for a name chip at the cursor and keeps everything else in the message. Several chips are allowed.</li>
+        <li><kbd>Backspace</kbd> next to a chip removes the whole chip. Arrow keys step over it.</li>
+        <li><kbd>Esc</kbd> closes the menu and leaves the text as typed, until the text changes. Deleting the <kbd>@</kbd>, typing a space or moving the cursor away also closes it.</li>
+        <li>With no matching bot, <kbd>Enter</kbd> sends the message as typed. Return and Tab are ignored while text is being composed (IME).</li>
+        <li><b>Long press</b> (iPad, iPhone) or <b>hover</b> 350 ms (Mac) shows the full description. Scrolling cancels it.</li>
+      </ul>
+    </div>
+    <div class="note">
+      <h3>What tagging does</h3>
+      <ul>
+        <li><b>It hands the message over.</b> Send delivers your message to every tagged bot. It is not only a visual mention.</li>
+        <li><b>Added to this chat.</b> A bot new to the chat gets one quiet line, "Atlas added to this chat · got your message", and appears next to the title.</li>
+        <li><b>Reply by name.</b> The tagged bot answers in its own bubble with its avatar and name above it. Still no streamed text: avatar, then three dots, then the reply.</li>
+        <li><b>Offline bot.</b> It can still be tagged, marked Offline in the menu. After send: "Ember is offline. It will pick this up when it is back." The message waits for it and its reply lands later, by name.</li>
+        <li><b>Sent bubble.</b> Chips stay inline in your bubble as name chips with the bot avatar.</li>
+      </ul>
+    </div>
+    <div class="note">
+      <h3>Surface and colour</h3>
+      <ul>
+        <li>Same floating panel as the slash menu: 16 pt radius, 6 pt padding, 30 pt rows on Mac and 44 pt on iPad and iPhone, selected row fill, hover popover.</li>
+        <li>Clear glass, no stroke, no tint, no system blue. Icons are plain ink: white in dark, black in light. No card inside a card.</li>
+        <li>A bot's colour comes only from its chat accent, and appears only on its avatar. Chips are neutral. A bot with no avatar shows initials on its accent.</li>
+        <li>Long names are cut with an ellipsis in the menu and chip, and wrap in a bubble.</li>
+      </ul>
+    </div>
+  </div>
+
+  <section class="legend">
+    <h3 style="font-size:13px;margin-bottom:6px">Tokens used (from PalDesign)</h3>
+    <table>
+      <tr><td>content / elevated / sidebar</td><td>dark #121212 / #1F1F1F / #0E0E0E · light #FCFCFC / #FFFFFF / #F5F5F5</td></tr>
+      <tr><td>text 1 / 2 / 3</td><td>#F5F5F5 at 100 / 66 / 54% · #1C1C1C at 100 / 68 / 56%</td></tr>
+      <tr><td>agent bubble · user bubble</td><td>#212121 · #F5F5F5 at 18% (dark) · #F1F1F2 · #1C1C1C (light)</td></tr>
+      <tr><td>selected row · chip fill</td><td>text colour at 8% · 4.2% (dark) / 5% (light)</td></tr>
+      <tr><td>radii · type</td><td>panel 16, row 10, bubble 18, capsule 999 · body 15, row 14 (15 touch), caption 11 to 13 · system font</td></tr>
+      <tr><td>bot colours</td><td>chat accent anchors from BubblePalette (light / dark pairs); the Primary look has none</td></tr>
+    </table>
+  </section>
+</main>
+
+<script>
+(function () {
+  "use strict";
+  var root = document.documentElement;
+  var BOT = "Juno";
+  var CARET = "\u0001";
+  var ACCENT = {
+    orange: ["#D2550A", "#CD5309"], amber: ["#C2730B", "#C8770C"], green: ["#0D9655", "#0E9F5A"], teal: ["#0D9381", "#0E9886"],
+    violet: ["#7442D1", "#7845D7"], pink: ["#C82779", "#CF297E"], red: ["#C82532", "#CF2B35"]
+  };
+  var BOTS = {};
+  [
+    ["atlas", "Atlas", "atlas-research", "green", "Finds sources, cross-checks them and cites what it used.", 0, "On it. I have your message and I'm cross-checking the numbers against both sources now."],
+    ["pixel", "Pixel", "pixel-travel", "violet", "Plans trips and handles bookings.", 0, "Got it. I'll look at what you sent and come back with options."],
+    ["moss", "Moss", "moss-notes", "teal", "Keeps your notes and reminders.", 0, "Noted. I've saved this to your notes and I'll remind you tomorrow morning."],
+    ["ember", "Ember", "ember-ops", "orange", "Watches deploys and alerts.", 0, "Back online. I picked up your message and I'm checking last night's deploy."],
+    ["wren", "Wren", "wren-code", "amber", "Reviews code and pull requests.", 1, "Thanks. I'll read through it and leave comments you can post."],
+    ["ng", "Nguyen Support Desk", "nguyen-support", "pink", "Answers customer questions from your help centre.", 1, "Understood. I'll draft a reply for the customer and show it to you first."],
+    ["montgomery", "Dr. Alexandria Montgomery-Featherstonehaugh (Finance and Compliance)", "alex-finance", "red", "Reconciles quarterly revenue across every regional ledger, flags anything that does not add up, and prepares the audit trail for the finance team to review before the books close each quarter.", 0, "I have it. I'll reconcile the figures and flag any differences."],
+    ["recon", "Quarterly Revenue Reconciliation Assistant", "recon-assistant", "green", "Matches invoices to payments.", 0, "Received. Starting the reconciliation."],
+    ["sol", "Sol", "sol-calendar", "amber", "Schedules meetings and protects your focus time.", 0, "Got it. I'll find a time that works for everyone."]
+  ].forEach(function (r) {
+    BOTS[r[0]] = { id: r[0], name: r[1], handle: r[2], accent: r[3], desc: r[4], noAvatar: !!r[5], reply: r[6], online: r[0] !== "ember" };
+  });
+  var MODES = {
+    normal: ["atlas", "pixel", "moss", "ember", "wren"],
+    long: ["atlas", "montgomery", "recon", "pixel", "moss", "ember", "wren"],
+    initials: ["wren", "ng"],
+    empty: [],
+    loading: null
+  };
+
+  var PRESETS = [
+    ["open", "Open · bare @", { parts: ["Can you double check the numbers @" + CARET] }],
+    ["mid", "Mid-text @", { parts: ["Summarise this thread @" + CARET + " and keep it short"] }],
+    ["filtered", "Filtered · @at", { parts: ["Ask @at" + CARET] }],
+    ["handle", "Handle match · @research", { parts: ["Ask @research" + CARET] }],
+    ["nomatch", "No match", { parts: ["Ask @zzz" + CARET] }],
+    ["empty", "Empty roster", { mode: "empty", parts: ["Ask @" + CARET] }],
+    ["loading", "Loading", { mode: "loading", parts: ["Ask @" + CARET] }],
+    ["offline", "Offline bot", { parts: ["Ask @" + CARET], sel: "ember" }],
+    ["long", "Long names", { mode: "long", parts: ["Ask @" + CARET], sel: "montgomery" }],
+    ["initials", "No avatar", { mode: "initials", parts: ["Ask @" + CARET] }],
+    ["popover", "Details popover", { mode: "long", parts: ["Ask @" + CARET], sel: "montgomery", pinned: true }],
+    ["chips", "Chips in composer", { parts: [{ bot: "atlas" }, " ", { bot: "moss" }, " can you both check this" + CARET] }],
+    ["sent", "After send", { parts: [{ bot: "atlas" }, " ", { bot: "moss" }, " can you both check the quarterly numbers?"], send: true }],
+    ["sent-off", "After send · offline bot", { parts: [{ bot: "ember" }, " please check last night's deploy"], send: true }],
+    ["esc", "Esc · closed", { parts: ["Ask @at" + CARET], dismissed: true }],
+    ["email", "Not after a letter", { parts: ["Reach me at ana@" + CARET] }]
+  ];
+
+  function esc(s) { return String(s).replace(/[&<>"]/g, function (c) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]; }); }
+  function ic(n) { return '<svg class="ic" aria-hidden="true"><use href="#i-' + n + '"/></svg>'; }
+  function initials(b) { return b.name.split(/\s+/).slice(0, 2).map(function (w) { return w.charAt(0).toUpperCase(); }).join(""); }
+  function av(b, s, extra) {
+    var a = ACCENT[b.accent];
+    return '<span class="av ' + (b.noAvatar ? "ini" : "face") + (extra || "") + '" style="--l:' + a[0] + ";--d:" + a[1] + ";--s:" + s + 'px" aria-hidden="true">' + (b.noAvatar ? esc(initials(b)) : "") + "</span>";
+  }
+  function chipHTML(b, editable) {
+    return '<span class="mchip"' + (editable ? ' contenteditable="false" data-bot="' + b.id + '"' : "") + ' role="img" aria-label="' + esc(b.name) + ', tagged">' + av(b, 18) + '<span class="n">' + esc(b.name) + "</span></span>";
+  }
+  function chipEl(b) {
+    var t = document.createElement("template");
+    t.innerHTML = chipHTML(b, true);
+    return t.content.firstChild;
+  }
+  function msg(side, text) { return '<div class="msg ' + side + '"><div class="bub">' + esc(text) + "</div></div>"; }
+
+  var SIDEBAR = ["atlas", "pixel", "moss", "ember"];
+  function frame() {
+    var side = '<div class="side-row on"><span class="av face neutral" style="--s:32px"></span><div><div class="nm">' + BOT + '</div><div class="pv">Looking at the numbers…</div></div></div>' +
+      SIDEBAR.map(function (id) { var b = BOTS[id]; return '<div class="side-row">' + av(b, 32, b.online ? "" : " off") + '<div><div class="nm">' + esc(b.name) + '</div><div class="pv">' + (b.online ? "Done. Anything else?" : "Offline") + "</div></div></div>"; }).join("");
+    return '<div class="frame">' +
+      '<aside class="sidebar" aria-hidden="true"><div class="traffic"><i></i><i></i><i></i></div><div class="side-title">Bots</div>' + side + "</aside>" +
+      '<section class="chat"><div class="statusbar" aria-hidden="true"><span>9:41</span><span>5G ▮▮▮▯</span></div>' +
+      '<div class="head"><button type="button" class="round touch-only" tabindex="-1" aria-label="Back">' + ic("back") + '</button><div class="who"><span class="av face neutral" style="--s:26px" aria-hidden="true"></span><span>' + BOT + '</span><span class="with" data-with></span></div><span class="sp"></span><button type="button" class="round" tabindex="-1" aria-label="More">' + ic("more") + "</button></div>" +
+      '<div class="tx" data-tx>' +
+        msg("user", "Can you look at the quarterly numbers I sent?") +
+        msg("bot", "Yes. Revenue is up 8% on last quarter, but two line items don't add up. I can send you the full breakdown.") +
+        msg("user", "Please do. And flag anything that looks odd.") +
+        msg("bot", "Found one: the March refunds are counted twice. I'll write it up now.") +
+      "</div>" +
+      '<div class="composer-wrap"><div class="composer"><span class="ci">' + ic("plus") + '</span><div class="field empty" contenteditable="true" role="combobox" aria-autocomplete="list" aria-haspopup="listbox" aria-expanded="false" aria-label="Message ' + BOT + '" data-ph="Message ' + BOT + '" spellcheck="false" data-field></div><span class="send idle" data-send>' + ic("mic") + "</span></div></div>" +
+      '<div class="homebar"><i></i></div></section></div>';
+  }
+
+  function filter(list, q) {
+    var ql = q.toLowerCase();
+    if (!ql) return list.slice();
+    return list.map(function (b, i) {
+      var n = b.name.toLowerCase(), h = b.handle.toLowerCase();
+      var r = n.indexOf(ql) === 0 ? 0 : n.split(/[\s\-.()]+/).some(function (p) { return p.indexOf(ql) === 0; }) ? 1 : n.indexOf(ql) >= 0 ? 2 : h.indexOf(ql) >= 0 ? 3 : -1;
+      return { b: b, r: r, i: i };
+    }).filter(function (x) { return x.r >= 0; }).sort(function (a, b) { return a.r - b.r || a.i - b.i; }).map(function (x) { return x.b; });
+  }
+  function hi(text, q) {
+    var i = q ? text.toLowerCase().indexOf(q.toLowerCase()) : -1;
+    if (i < 0) return esc(text);
+    return esc(text.slice(0, i)) + "<mark>" + esc(text.slice(i, i + q.length)) + "</mark>" + esc(text.slice(i + q.length));
+  }
+  function menuHTML(list, q, sel, emptyText, loading) {
+    var inner;
+    if (loading) inner = '<div class="list" aria-busy="true" role="status" aria-label="Loading bots">' +
+      [90, 130, 70].map(function (w) { return '<div class="srow skel"><span class="av"></span><span class="bar-sk" style="width:' + w + 'px"></span><span class="ds"></span></div>'; }).join("") + "</div>";
+    else if (!list.length) inner = '<div class="snone" role="status">' + emptyText + "</div>";
+    else inner = '<div class="list" role="listbox" aria-label="Bots">' + list.map(function (b, i) {
+      return '<div class="srow" role="option" id="bt-' + i + '" data-i="' + i + '" aria-selected="' + (i === sel) + '" aria-label="' + esc(b.name + (b.online ? "" : ", offline")) + '">' + av(b, 22, b.online ? "" : " off") +
+        '<span class="nm">' + hi(b.name, q) + '</span><span class="ds">' + esc(b.desc) + "</span>" + (b.online ? "" : '<span class="tag"><i></i>Offline</span>') + "</div>";
+    }).join("") + "</div>";
+    return '<div class="slash glass" data-slash>' + inner + '<div class="keys" aria-hidden="true"><span><kbd>↑</kbd><kbd>↓</kbd>Move</span><span><kbd>⏎</kbd><kbd>⇥</kbd>Tag</span><span><kbd>esc</kbd>Close</span></div></div>';
+  }
+
+  var stage = document.getElementById("stage");
+  var chipsEl = document.getElementById("chips");
+  var timers = [];
+  var scene = null;
+
+  function later(fn, ms) { var t = setTimeout(fn, ms); timers.push(t); }
+  function clearTimers() { timers.forEach(clearTimeout); timers = []; }
+
+  function mount(preset) {
+    clearTimers();
+    var def = preset[2];
+    var st = { id: preset[0], mode: def.mode || "normal", extra: [], q: null, list: [], sel: 0, dismissed: !!def.dismissed, inChat: {}, popTimer: null, popFor: -1, pinned: false };
+    scene = st;
+    stage.innerHTML = frame();
+    var field = stage.querySelector("[data-field]");
+    var wrap = stage.querySelector(".composer-wrap");
+    var tx = stage.querySelector("[data-tx]");
+    var sendEl = stage.querySelector("[data-send]");
+    var withEl = stage.querySelector("[data-with]");
+    var baseline = 0;
+    st.field = field;
+
+    function roster() {
+      var ids = MODES[st.mode];
+      return ids === null ? null : ids.concat(st.extra).map(function (id) { return BOTS[id]; });
+    }
+    function tagged() { return Array.prototype.map.call(field.querySelectorAll(".mchip"), function (c) { return c.dataset.bot; }); }
+    function hostEl() { return wrap.querySelector("[data-host]"); }
+
+    function trigger() {
+      var sel = getSelection();
+      if (!sel.rangeCount || !sel.isCollapsed || !field.contains(sel.anchorNode)) return null;
+      var n = sel.anchorNode, off = sel.anchorOffset;
+      if (n.nodeType !== 3) return null;
+      var m = /(^|\s)@([^\s@]*)$/.exec(n.data.slice(0, off));
+      if (!m) return null;
+      var at = m.index + m[1].length;
+      if (at === 0) {
+        var p = n.previousSibling;
+        while (p && p.nodeType === 3 && p.data === "") p = p.previousSibling;
+        if (p && p.nodeType === 3 && !/\s$/.test(p.data)) return null;
+      }
+      return { node: n, at: at, end: off, q: m[2] };
+    }
+
+    function hidePop() {
+      clearTimeout(st.popTimer);
+      var p = wrap.querySelector(".pop");
+      if (p) p.remove();
+      st.popFor = -1;
+    }
+    function showPop(i) {
+      hidePop();
+      var host = hostEl(), b = st.list[i];
+      if (!host || !b) return;
+      var row = host.querySelector('[data-i="' + i + '"]');
+      var panel = host.querySelector(".slash");
+      var p = document.createElement("div");
+      p.className = "pop glass";
+      p.setAttribute("role", "tooltip");
+      p.innerHTML = '<p class="nmh">' + av(b, 22, b.online ? "" : " off") + "<span>" + esc(b.name) + "</span></p><p>" + esc(b.desc) + "</p>" + (b.online ? "" : "<p>Offline. It will pick up your message when it is back.</p>");
+      wrap.appendChild(p);
+      var wr = wrap.getBoundingClientRect(), pr = panel.getBoundingClientRect(), rr = row.getBoundingClientRect(), fr = wrap.closest(".chat").getBoundingClientRect();
+      var popW = p.offsetWidth, popH = p.offsetHeight;
+      var left = pr.left + Math.min(pr.width * 0.32, pr.width - popW - 8) - wr.left;
+      var top = rr.top - popH - 4 - wr.top;
+      if (top + wr.top < fr.top + 8) top = rr.bottom + 4 - wr.top;
+      p.style.left = Math.max(8 - (wr.left - fr.left), left) + "px";
+      p.style.top = top + "px";
+      st.popFor = i;
+    }
+    function schedulePop(i, ms) { clearTimeout(st.popTimer); st.popTimer = setTimeout(function () { showPop(i); }, ms); }
+
+    function updateFade(host) {
+      var l = host && host.querySelector(".list[role=listbox]");
+      if (!l) return;
+      var f = function () { l.classList.toggle("more", l.scrollHeight - l.scrollTop - l.clientHeight > 4); };
+      f(); l.addEventListener("scroll", f);
+    }
+    function measure() {
+      requestAnimationFrame(function () {
+        var first = tx.querySelector(".msg");
+        var out = document.querySelector("[data-shift]");
+        if (first && out) out.textContent = "Transcript shift: " + Math.round(first.getBoundingClientRect().top - tx.getBoundingClientRect().top - baseline) + " px";
+      });
+    }
+    function rebase() { var first = tx.querySelector(".msg"); baseline = first.getBoundingClientRect().top - tx.getBoundingClientRect().top; measure(); }
+    function sendState() {
+      var has = serialize().has;
+      sendEl.className = "send" + (has ? "" : " idle");
+      sendEl.innerHTML = ic(has ? "up" : "mic");
+      field.classList.toggle("empty", !has && !field.querySelector(".mchip"));
+    }
+
+    function paint(keepId) {
+      var t = st.dismissed ? null : trigger();
+      var old = hostEl();
+      if (old) old.remove();
+      hidePop();
+      st.t = t;
+      field.setAttribute("aria-expanded", String(!!t));
+      if (!t) { st.list = []; field.removeAttribute("aria-activedescendant"); sendState(); measure(); return; }
+      var r = roster(), skip = tagged();
+      var avail = r === null ? [] : r.filter(function (b) { return skip.indexOf(b.id) < 0; });
+      st.list = filter(avail, t.q);
+      if (keepId) { var k = st.list.findIndex(function (b) { return b.id === keepId; }); st.sel = k >= 0 ? k : 0; }
+      else st.sel = Math.min(st.sel, Math.max(0, st.list.length - 1));
+      var emptyText = r && !r.length ? "No other bots yet" : !avail.length ? "All bots are tagged" : "No bots match";
+      var h = document.createElement("div");
+      h.className = "slash-host";
+      h.setAttribute("data-host", "");
+      h.innerHTML = menuHTML(st.list, t.q, st.sel, emptyText, r === null);
+      wrap.prepend(h);
+      updateFade(h);
+      var row = h.querySelector('[aria-selected="true"]');
+      if (row) { row.scrollIntoView({ block: "nearest" }); field.setAttribute("aria-activedescendant", row.id); }
+      sendState();
+      measure();
+    }
+
+    function move(d) {
+      if (!st.list.length) return;
+      st.sel = Math.max(0, Math.min(st.list.length - 1, st.sel + d));
+      var host = hostEl();
+      host.querySelectorAll(".srow").forEach(function (r) { r.setAttribute("aria-selected", String(+r.dataset.i === st.sel)); });
+      var r = host.querySelector('[data-i="' + st.sel + '"]');
+      if (r) { r.scrollIntoView({ block: "nearest" }); field.setAttribute("aria-activedescendant", r.id); }
+      hidePop();
+    }
+
+    function caretAt(node, off) {
+      var rg = document.createRange();
+      rg.setStart(node, off);
+      rg.collapse(true);
+      var s = getSelection();
+      s.removeAllRanges();
+      s.addRange(rg);
+    }
+    function pick(i) {
+      var b = st.list[i], t = st.t;
+      if (!b || !t) return;
+      var rg = document.createRange();
+      rg.setStart(t.node, t.at);
+      rg.setEnd(t.node, t.end);
+      rg.deleteContents();
+      var chip = chipEl(b);
+      rg.insertNode(chip);
+      var next = chip.nextSibling;
+      if (!next || next.nodeType !== 3) { next = document.createTextNode(""); chip.after(next); }
+      if (!/^\s/.test(next.data)) next.data = " " + next.data;
+      caretAt(next, 1);
+      field.focus({ preventScroll: true });
+      st.dismissed = false;
+      paint();
+    }
+
+    function nodeBefore() {
+      var s = getSelection();
+      if (!s.rangeCount || !s.isCollapsed) return null;
+      var n = s.anchorNode, o = s.anchorOffset, prev;
+      if (n === field) prev = field.childNodes[o - 1];
+      else if (n.nodeType === 3 && o === 0 && n.parentNode === field) prev = n.previousSibling;
+      else return null;
+      while (prev && prev.nodeType === 3 && prev.data === "") prev = prev.previousSibling;
+      return prev;
+    }
+
+    function serialize() {
+      var html = "", text = "", nodes = field.childNodes;
+      for (var i = 0; i < nodes.length; i++) {
+        var n = nodes[i];
+        if (n.nodeType === 3) { html += esc(n.data); text += n.data; }
+        else if (n.classList && n.classList.contains("mchip")) { html += chipHTML(BOTS[n.dataset.bot], false); text += "@"; }
+      }
+      return { html: html.replace(/^\s+|\s+$/g, ""), has: text.trim().length > 0, tagged: tagged() };
+    }
+
+    function pushTx(html) { tx.insertAdjacentHTML("beforeend", html); tx.scrollTop = tx.scrollHeight; rebase(); }
+    function updateWith() {
+      var names = Object.keys(st.inChat).map(function (id) { return BOTS[id].name; });
+      withEl.textContent = names.length ? "with " + (names.length > 1 ? names.slice(0, -1).join(", ") + " and " + names[names.length - 1] : names[0]) : "";
+    }
+    function send(instant) {
+      var s = serialize();
+      if (!s.has) return;
+      field.textContent = "";
+      st.dismissed = false;
+      paint();
+      pushTx('<div class="msg user"><div class="bub">' + s.html + "</div></div>");
+      var fresh = s.tagged.filter(function (id) { return !st.inChat[id]; });
+      fresh.forEach(function (id) { st.inChat[id] = true; });
+      if (fresh.length) {
+        var names = fresh.map(function (id) { return "<b>" + av(BOTS[id], 16, BOTS[id].online ? "" : " off") + '<span class="n">' + esc(BOTS[id].name) + "</span></b>"; });
+        var join = names.length > 1 ? names.slice(0, -1).join(", ") + " and " + names[names.length - 1] : names[0];
+        pushTx('<div class="sys">' + ic("userplus") + join + "<span>added to this chat · got your message</span></div>");
+        updateWith();
+      }
+      s.tagged.forEach(function (id, n) {
+        var b = BOTS[id];
+        if (!b.online) { pushTx('<div class="sys"><span>' + esc(b.name) + " is offline. It will pick this up when it is back.</span></div>"); return; }
+        var rid = "r" + Date.now() + n;
+        var wait = instant ? 0 : 900 + n * 900;
+        function say() { var d = tx.querySelector("#" + rid); if (d) d.remove(); pushTx(replyHTML(b, b.reply, "")); }
+        function dots() { pushTx(replyHTML(b, '<span class="dots" aria-label="' + esc(b.name) + ' is typing"><i></i><i></i><i></i></span>', rid, true)); }
+        if (instant) say(); else { later(dots, 500 + n * 900); later(say, wait + 700); }
+      });
+    }
+    function replyHTML(b, body, rid, raw) {
+      return '<div class="msg bot named"' + (rid ? ' id="' + rid + '"' : "") + ">" + av(b, 26) + '<div class="col"><span class="who-l">' + esc(b.name) + '</span><div class="bub">' + (raw ? body : esc(body)) + "</div></div></div>";
+    }
+
+    field.addEventListener("input", function () { st.dismissed = false; st.sel = 0; paint(); });
+    field.addEventListener("keydown", function (e) {
+      if (e.isComposing) return;
+      if (e.key === "Backspace") {
+        var prev = nodeBefore();
+        if (prev && prev.classList && prev.classList.contains("mchip")) { e.preventDefault(); prev.remove(); st.dismissed = false; st.sel = 0; paint(); return; }
+      }
+      var open = !!st.t;
+      if (open && e.key === "ArrowDown") { e.preventDefault(); move(1); }
+      else if (open && e.key === "ArrowUp") { e.preventDefault(); move(-1); }
+      else if (open && st.list.length && (e.key === "Enter" || e.key === "Tab")) { e.preventDefault(); pick(st.sel); }
+      else if (open && e.key === "Escape") { e.preventDefault(); st.dismissed = true; paint(); }
+      else if (e.key === "Enter") { e.preventDefault(); send(false); }
+    });
+    field.addEventListener("paste", function (e) { e.preventDefault(); document.execCommand("insertText", false, (e.clipboardData || window.clipboardData).getData("text/plain").replace(/\s*\n\s*/g, " ")); });
+    field.addEventListener("drop", function (e) { e.preventDefault(); });
+    sendEl.addEventListener("click", function () { send(false); });
+    wrap.addEventListener("mousedown", function (e) { if (e.target.closest(".srow, .pop")) e.preventDefault(); });
+    wrap.addEventListener("click", function (e) { var r = e.target.closest(".srow[data-i]"); if (r) pick(+r.dataset.i); });
+    wrap.addEventListener("pointerover", function (e) {
+      var r = e.target.closest(".srow[data-i]");
+      if (!r || root.dataset.device !== "mac") return;
+      var i = +r.dataset.i;
+      if (st.popFor === i) return;
+      hidePop();
+      schedulePop(i, 350);
+    });
+    wrap.addEventListener("pointerleave", function () { if (!st.pinned) hidePop(); });
+    wrap.addEventListener("pointerdown", function (e) {
+      var r = e.target.closest(".srow[data-i]");
+      if (!r || root.dataset.device === "mac") return;
+      var sx = e.clientX, sy = e.clientY;
+      schedulePop(+r.dataset.i, 450);
+      function cancel(ev) {
+        if (ev.type === "pointermove" && Math.hypot(ev.clientX - sx, ev.clientY - sy) < 8) return;
+        clearTimeout(st.popTimer);
+        wrap.removeEventListener("pointermove", cancel);
+      }
+      wrap.addEventListener("pointermove", cancel);
+      wrap.addEventListener("pointerup", function () { wrap.removeEventListener("pointermove", cancel); }, { once: true });
+    });
+    wrap.addEventListener("contextmenu", function (e) { if (e.target.closest(".srow")) e.preventDefault(); });
+    wrap.addEventListener("scroll", hidePop, true);
+
+    st.onSelection = function () { if (st.t && !trigger()) paint(); };
+    st.refresh = function () {
+      var key = st.list[st.sel] && st.list[st.sel].id;
+      st.extra.push("sol");
+      st.refreshed = true;
+      paintChips();
+      paint(key);
+    };
+
+    var caret = null;
+    def.parts.forEach(function (p) {
+      if (typeof p === "string") {
+        var i = p.indexOf(CARET), node = document.createTextNode(p.replace(CARET, ""));
+        field.appendChild(node);
+        if (i >= 0) caret = { node: node, off: i };
+      } else field.appendChild(chipEl(BOTS[p.bot]));
+    });
+    rebase();
+    sendState();
+    if (def.send) { send(true); return; }
+    if (caret) {
+      field.focus({ preventScroll: true });
+      caretAt(caret.node, caret.off);
+    }
+    paint();
+    if (def.sel) { var k = st.list.findIndex(function (b) { return b.id === def.sel; }); if (k >= 0) { st.sel = k; paint(def.sel); } }
+    if (def.pinned) { st.pinned = true; requestAnimationFrame(function () { showPop(st.sel); }); }
+  }
+
+  var current = "open";
+  function paintChips() {
+    var st = scene;
+    chipsEl.innerHTML = PRESETS.map(function (p) { return '<button type="button" class="pchip" data-p="' + p[0] + '" aria-pressed="' + (p[0] === current) + '">' + esc(p[1]) + "</button>"; }).join("") +
+      '<span class="sep"></span><button type="button" class="pchip" data-refresh' + (!st || st.refreshed || st.mode === "empty" || st.mode === "loading" || st.mode === "initials" ? " disabled" : "") + ">Simulate roster refresh</button>";
+  }
+  chipsEl.addEventListener("click", function (e) {
+    var b = e.target.closest("button");
+    if (!b) return;
+    if (b.dataset.p) {
+      current = b.dataset.p;
+      mount(PRESETS.filter(function (p) { return p[0] === current; })[0]);
+      paintChips();
+    } else if (b.hasAttribute("data-refresh") && scene.refresh) scene.refresh();
+  });
+  document.addEventListener("selectionchange", function () { if (scene && scene.onSelection) scene.onSelection(); });
+
+  function setControl(name, value) {
+    root.dataset[name] = value;
+    document.querySelectorAll('[data-ctl="' + name + '"] button').forEach(function (b) { b.setAttribute("aria-pressed", String(b.dataset.v === value)); });
+  }
+  document.querySelectorAll(".seg[data-ctl]").forEach(function (g) {
+    g.addEventListener("click", function (e) {
+      var b = e.target.closest("button");
+      if (b) setControl(g.dataset.ctl, b.dataset.v);
+    });
+  });
+  setControl("theme", root.dataset.theme);
+  mount(PRESETS[0]);
+  paintChips();
+})();
+</script>
+</body>
+</html>

@@ -16,6 +16,20 @@ class OpenModel(Result):
     model_config = Result.model_config | {"extra": "allow"}
 
 
+class MentionStatus(WireEnum):
+    delivered = "delivered"
+    offline = "offline"
+    failed = "failed"
+
+
+class MentionDelivery(Result):
+    """``tui_gateway/prompt_mentions.py``: what handing a submitted message to one tagged bot came to.
+    ``bot`` is the id the client sent (a profile name as the roster lists it)."""
+
+    bot: str
+    status: MentionStatus
+
+
 class PlanGauge(Result):
     """``gateway/session_usage.py::plan_gauge``: a window plan's allowance for the status bar."""
 

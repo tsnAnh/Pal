@@ -880,8 +880,86 @@ def _submitted_turn_context(params: dict) -> str:
     return clean_turn_context(value) if isinstance(value, str) else ""
 
 
+_MENTION_ADMITTED = frozenset({"streaming", "queued", "steered", "redirected"})
+
+
 @method("prompt.submit")
 def _(rid, params: dict) -> dict:
+    session = _sessions.get(params.get("session_id", ""))
+    if params.get("mentions") is None or not isinstance(session, dict):
+        return _submit_prompt(rid, params)
+    from tui_gateway.prompt_mentions import InvalidMentions, Mentions, deliver_all, self_bot_id, wire
+    home = Path(session.get("profile_home") or _hermes_home)
+    try:
+        mentions = Mentions.parse(params["mentions"], self_id=self_bot_id(home))
+    except InvalidMentions as exc:
+        return _err(rid, 4000, f"invalid params for prompt.submit: {exc}")
+    response = _submit_prompt(rid, params)
+    result = response.get("result")
+    if isinstance(result, dict) and result.get("status") in _MENTION_ADMITTED:
+        from hermes_cli.input_sanitize import sanitize_user_prompt_text
+        text = params.get("text")
+        results = deliver_all(
+            home, mentions, sanitize_user_prompt_text(text) if isinstance(text, str) else text,
+            session_id=params.get("session_id"), submission_id=params.get("submission_id"))
+        result["mentions"] = wire(results)
+    return response
+
+
+def _isolated_submit_response(rid, sid, session, text, display_kind, display_metadata, turn_author,
+                              turn_context, survivor_fields):
+    # The isolated dispatch returns BELOW before the inline persist, so the reopen
+    # cannot live only in _persist_session_row_for_submit: the turn is already
+    # admitted here (running, in flight, active-slot lease claimed, truncation
+    # applied inline), and the child's transcript writes must land in a live row
+    # (#85303 review: the early return made _reopen_if_finalized unreachable on
+    # this path). Best-effort like the helper: a failed read never blocks the send.
+    try:
+        with _session_db(session) as db:
+            if db is not None:
+                _reopen_if_finalized(db, str(session.get("session_key") or ""))
+    except Exception:
+        logger.debug("finalized-session reopen before isolated dispatch failed for %s",
+                     sid, exc_info=True)
+    isolated_response = _submit_prompt_to_compute_host(
+        rid, sid, session, text, display_kind=display_kind, display_metadata=display_metadata,
+        turn_author=turn_author, synthetic_turn=bool(display_kind), turn_context=turn_context)
+    if not isolated_response.get("error"):
+        # The truncation already happened inline above (memory + DB).
+        isolated_response["result"].update(survivor_fields)
+        return isolated_response
+    # An ordinal/id alone is not consent. A client that carries a leftover ordinal into an ORDINARY
+    # submit sends a request that is indistinguishable, field by field, from a real rewind — same
+    # method, same shape, an in-range target — and the cut it asks for is a destructive
+    # replace_messages() the user never requested (#80763: 296 -> 52 messages, 244 durable rows gone).
+    # Only the client knows whether this submit is a rewind/edit/regenerate, so it has to say so; refuse
+    # the cut when it doesn't. Consent is checked BEFORE target resolution: an unconfirmed
+    # (leaked-state) request must refuse with 4029 without paying the durable transcript read or
+    # heal-stamping live history dicts that row-id resolution performs.
+    logger.warning(
+        "compute-host dispatch failed for session %s; falling back inline: %s", sid,
+        isolated_response["error"].get("message", "unknown error"))
+    return None
+
+
+def _replayed_text(session, text, has_truncation: bool):
+    if not (has_truncation and isinstance(text, str)):
+        return text
+    # A rewind replays what the transcript shows: re-expand a skill invocation or
+    # `/work fix it` sends nine literal chars.
+    text = _expand_skill_invocation_for_replay(text, str(session.get("session_key") or ""))
+    _note_expanded_send(session, text)
+    return text
+
+
+def _requested_rebind_ids(params: dict):
+    raw = params.get("rebind_survivor_row_ids")
+    if not isinstance(raw, list):
+        return None
+    return {r for r in raw if isinstance(r, int) and not isinstance(r, bool)}
+
+
+def _submit_prompt(rid, params: dict) -> dict:
     from hermes_cli.input_sanitize import sanitize_user_prompt_text
     sid = params.get("session_id", "")
     raw_text = params.get("text", "")
@@ -927,11 +1005,7 @@ def _(rid, params: dict) -> dict:
     session["voice_turn"] = params.get("voice_turn") is True
     turn_context = _submitted_turn_context(params)
     has_truncation = any(params.get(k) is not None for k in _TRUNCATION_PARAMS)
-    if has_truncation and isinstance(text, str):
-        # A rewind replays what the transcript shows: re-expand a skill invocation or
-        # `/work fix it` sends nine literal chars.
-        text = _expand_skill_invocation_for_replay(text, str(session.get("session_key") or ""))
-        _note_expanded_send(session, text)
+    text = _replayed_text(session, text, has_truncation)
     turn_isolation = _session_uses_compute_host(session, _load_dashboard_process_isolation_config())
     if internal_hosted_submit and turn_isolation:
         return _err(rid, 4121, "hosted room turns do not support isolated compute workers yet")
@@ -968,47 +1042,15 @@ def _(rid, params: dict) -> dict:
             display_kind=display_kind, turn_context=turn_context)
         if busy_response is not None:
             return busy_response
-    raw_rebind_ids = params.get("rebind_survivor_row_ids")
-    requested_rebind_ids = (
-        {r for r in raw_rebind_ids if isinstance(r, int) and not isinstance(r, bool)}
-        if isinstance(raw_rebind_ids, list) else None)
     err, survivor_fields = _claim_submit_turn(
-        rid, sid, session, text, params, has_truncation, requested_rebind_ids, hosted_task, display_kind,
+        rid, sid, session, text, params, has_truncation, _requested_rebind_ids(params), hosted_task, display_kind,
         internal_hosted_submit)
     if err is not None:
         return err
-    if turn_isolation:
-        # The isolated dispatch returns BELOW before the inline persist, so the reopen
-        # cannot live only in _persist_session_row_for_submit: the turn is already
-        # admitted here (running, in flight, active-slot lease claimed, truncation
-        # applied inline), and the child's transcript writes must land in a live row
-        # (#85303 review: the early return made _reopen_if_finalized unreachable on
-        # this path). Best-effort like the helper: a failed read never blocks the send.
-        try:
-            with _session_db(session) as db:
-                if db is not None:
-                    _reopen_if_finalized(db, str(session.get("session_key") or ""))
-        except Exception:
-            logger.debug("finalized-session reopen before isolated dispatch failed for %s",
-                         sid, exc_info=True)
-        isolated_response = _submit_prompt_to_compute_host(
-            rid, sid, session, text, display_kind=display_kind, display_metadata=display_metadata,
-            turn_author=turn_author, synthetic_turn=bool(display_kind), turn_context=turn_context)
-        if not isolated_response.get("error"):
-            # The truncation already happened inline above (memory + DB).
-            isolated_response["result"].update(survivor_fields)
-            return isolated_response
-        # An ordinal/id alone is not consent. A client that carries a leftover ordinal into an ORDINARY
-        # submit sends a request that is indistinguishable, field by field, from a real rewind — same
-        # method, same shape, an in-range target — and the cut it asks for is a destructive
-        # replace_messages() the user never requested (#80763: 296 -> 52 messages, 244 durable rows gone).
-        # Only the client knows whether this submit is a rewind/edit/regenerate, so it has to say so; refuse
-        # the cut when it doesn't. Consent is checked BEFORE target resolution: an unconfirmed
-        # (leaked-state) request must refuse with 4029 without paying the durable transcript read or
-        # heal-stamping live history dicts that row-id resolution performs.
-        logger.warning(
-            "compute-host dispatch failed for session %s; falling back inline: %s", sid,
-            isolated_response["error"].get("message", "unknown error"))
+    if turn_isolation and (isolated := _isolated_submit_response(
+            rid, sid, session, text, display_kind, display_metadata, turn_author, turn_context,
+            survivor_fields)) is not None:
+        return isolated
     if (err := _persist_session_row_for_submit(rid, session, text, display_kind)) is not None:
         return err
     # Capture before starting the worker: it consumes the staging dict and may finish before the RPC returns.
