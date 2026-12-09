@@ -22,3 +22,5 @@ App/ServiceSignIn/ServiceSignInView.swift:PalTextField("Address from the browser
 App/Settings/ModelProvidersScreen.swift:PalTextField("Search providers", text: $model.query)  groupedCard capsule is the only surface
 App/Settings/PreferenceScreens.swift:PalTextField("Search time zones", text: $query)  groupedCard fill is the only surface
 Packages/PalDesign/Sources/PalDesign/Components/SecretEntry.swift:SecretField(fieldLabel  control fill of the secret sheet is the only surface
+App/SidebarGroupDialogs.swift:TextField("Group name", text: $groupName)  iOS alert action: SwiftUI alerts only host a direct TextField, a wrapper view drops the field; the alert draws the surface
+App/Mac/MacGroupName.swift:PalTextField("", text: $name)  the group name panel field has one outline surface and no glass behind it

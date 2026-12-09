@@ -14,3 +14,5 @@ App/Profile/BotManagementDialogs.swift:.alert(  iOS-only system alert inside .iO
 App/Profile/BotModelView.swift:.sheet(  iOS system sheets; BotModelPicker's SheetChrome Close carries the shared cancel shortcut and the key-entry sheet closes through its page back
 App/Mac/MacModelProviders.swift:.popover(  Mac popover; its MacProviderAddressEditor content registers .palEscape(.native)
 App/Platform/MediaFileActions.swift:NSAlert  owned by the media preview units, migrate to PalAlert after they merge
+App/SidebarGroupDialogs.swift:.alert(  iOS-only system alert inside .iOSOnly; Mac uses MacGroupName, and a system alert Cancel button closes on ESC
+App/SidebarGroupDialogs.swift:.sheet(  iOS-only Move to Group sheet inside .iOSOnly; Mac uses the Move to Group menu, and the sheet closes by drag or by choosing an option

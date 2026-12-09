@@ -28,7 +28,7 @@ struct BotRow: Identifiable, Equatable {
     var searchBot: SearchBot { SearchBot(name: name, displayName: displayName, sessionIDs: sessionIDs) }
 }
 
-private struct AssetWire: Decodable {
+struct AssetWire: Decodable {
     var found: Bool
     var data: String?
 }
@@ -67,9 +67,13 @@ final class RosterModel {
     private var lastPersisted: RosterCacheEntry?
     private var profiles: [RosterProfile] = []
     @ObservationIgnored private var order = RosterOrder()
+    let groupsModel: SidebarGroupsModel
 
     init(connection: ConnectionModel) {
         self.connection = connection
+        groupsModel = SidebarGroupsModel(gateway: RosterGateway { method, params in try await connection.rpc(method, params) })
+        groupsModel.report = { [weak self] in self?.report($0) }
+
         hydrateFromCache()
     }
 
@@ -91,6 +95,7 @@ final class RosterModel {
         photoChecked = []
         profiles = []
         order = RosterOrder()
+        groupsModel.reset()
         lastSnapshot = nil
         lastPersisted = nil
         appliedActivities = [:]
@@ -116,6 +121,7 @@ final class RosterModel {
     }
 
     private func rebuildServerBots() {
+        groupsModel.ingest(profiles)
         let senders = profiles.map { PreviewSender(name: $0.name, displayName: $0.resolvedDisplayName) }
         serverBots = profiles.map { row(from: $0, senders: senders) }
     }
@@ -455,6 +461,7 @@ final class RosterModel {
     }
 
     func holdReorder(_ held: Bool) {
+        groupsModel.hold(held)
         if order.hold(held) { publish() }
     }
 
@@ -463,6 +470,7 @@ final class RosterModel {
         let rows = Dictionary(combined.filter { !deleted.contains($0.name) }.map { ($0.name, applyingOverrides($0)) }, uniquingKeysWith: { first, _ in first })
         let names = order.arrange(rows.values.map { RosterOrder.Entry(name: $0.name, displayName: $0.displayName, lastActive: $0.lastActive) })
         assignIfChanged(\.bots, names.compactMap { rows[$0] })
+        groupsModel.arrange(bots)
     }
 
     private func applyingOverrides(_ bot: BotRow) -> BotRow {
@@ -493,14 +501,6 @@ final class RosterModel {
             usesPrimaryLook: profile.name.lowercased() == BotAvatarSpec.primaryName && !BotAvatarMeta(uiMeta: uiMeta).custom,
             sessionIDs: Set([profile.canonical?.id, profile.canonical?.resolvedID].compactMap { $0 })
         )
-    }
-
-    private func fetchAvatar(_ name: String) async -> Data? {
-        guard let result = try? await connection.rpc("profiles.get_asset", ["name": .string(name), "asset": "avatar"]),
-              let asset = try? result.decoded(as: AssetWire.self), asset.found,
-              let url = asset.data, let comma = url.firstIndex(of: ",")
-        else { return nil }
-        return Data(base64Encoded: String(url[url.index(after: comma)...]))
     }
 
     private nonisolated static func dictionary(from value: JSONValue) -> [String: Any]? {
