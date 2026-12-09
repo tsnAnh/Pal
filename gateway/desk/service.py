@@ -6,7 +6,7 @@ from collections.abc import Callable
 from dataclasses import dataclass, replace
 from enum import Enum
 from pathlib import Path
-from typing import Any, Optional
+from typing import TYPE_CHECKING, Any, Optional
 
 from gateway.desk import delivery
 from gateway.desk.model import (
@@ -28,12 +28,27 @@ from gateway.outbound.reply_filter import pal_internal_marker
 from gateway.platforms.owner_desk import DeskSendError
 from tools.bot_mode_drafts import profile_is_bot_managed
 
+if TYPE_CHECKING:
+    from tools.send_rules import SendRuleCandidate
+
 logger = logging.getLogger(__name__)
 
 STALE_POSTING_SECONDS = 300.0
 RETENTION_SECONDS = 30 * 24 * 3600.0
 MAX_RECOVERY_ASKS = 50
 AMBIGUOUS_ASK = "ambiguous"
+
+
+def _remember_rule(item: DeskItem) -> None:
+    from tools import send_rules
+    payload = item.payload
+    assert isinstance(payload, SendPayload)
+    candidate = send_rules.SendRuleCandidate(payload.rule_tool, payload.rule_signature, payload.label,
+                                             f"Send to {payload.label} via {item.platform.capitalize()}")
+    try:
+        send_rules.remember(candidate)
+    except (OSError, ValueError) as exc:
+        logger.warning("send rule not saved (%s); this send is still approved", type(exc).__name__)
 
 
 class DecideStatus(Enum):
@@ -100,12 +115,14 @@ class Desk:
                                      payload=replace(payload, anchor_ts=anchor_ts))
 
     def request_send(self, *, item_id: str, origin: Origin, contact: OwnerContact, to: Recipient, text: str,
-                     label: str, wait_for_reply: bool, wait_minutes: Optional[int]) -> DeskItem:
+                     label: str, wait_for_reply: bool, wait_minutes: Optional[int],
+                     rule: Optional[SendRuleCandidate] = None) -> DeskItem:
         now = self._clock()
         item = DeskItem(
             id=item_id, kind=ItemKind.SEND, state=ItemState.OPEN, revision=0, origin=origin,
             owner_id=contact.user_id, platform=to.platform, scope_id=to.scope_id,
-            payload=SendPayload(to, text, send_digest(to, text), wait_for_reply, wait_minutes, label), outcome=None,
+            payload=SendPayload(to, text, send_digest(to, text), wait_for_reply, wait_minutes, label,
+                                rule.tool if rule else "", rule.signature if rule else ""), outcome=None,
             created_at=now, expires_at=now + desk_settings().decision_timeout_minutes * 60.0, settled_at=None,
             delivered_at=None)
         self.store.reserve(item)
@@ -155,13 +172,17 @@ class Desk:
             return DecideResult(DecideStatus.FORBIDDEN, item)
         if item.state is not ItemState.OPEN or (expected_revision is not None and expected_revision != item.revision):
             return DecideResult(DecideStatus.STALE, item)
-        approving = choice == delivery.CHOICE_APPROVE
+        approving = choice in (delivery.CHOICE_APPROVE, delivery.CHOICE_ALWAYS)
         if not approving and choice != delivery.CHOICE_DECLINE:
+            return DecideResult(DecideStatus.NOT_FOUND, item)
+        if choice == delivery.CHOICE_ALWAYS and not (isinstance(item.payload, SendPayload) and item.payload.rule_signature):
             return DecideResult(DecideStatus.NOT_FOUND, item)
         moved = self.store.transition(item.id, ItemState.OPEN, ItemState.APPROVED if approving else ItemState.DECLINED,
                                       revision=item.revision)
         if moved is None:
             return DecideResult(DecideStatus.STALE, self.store.get(item_id))
+        if choice == delivery.CHOICE_ALWAYS:
+            _remember_rule(moved)
         if self.runner is None:
             return DecideResult(DecideStatus.APPLIED, moved)
         if approving:
@@ -241,6 +262,10 @@ class Desk:
         for item in self.store.undelivered():
             wake = delivery.wake_for(item)
             if wake is None or not item.origin.session_key:
+                self.store.mark_delivered(item.id, item.revision)
+                continue
+            if wake.silent:
+                delivery.note_next_turn(self.runner, item.origin.session_key, wake.text)
                 self.store.mark_delivered(item.id, item.revision)
                 continue
             try:

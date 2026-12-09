@@ -11,7 +11,7 @@ from gateway.session import neutralize_untrusted_inline_text
 
 logger = logging.getLogger(__name__)
 
-CHOICE_APPROVE, CHOICE_DECLINE = "approve", "decline"
+CHOICE_APPROVE, CHOICE_DECLINE, CHOICE_ALWAYS = "approve", "decline", "always"
 _QUESTION_CHARS = 200
 _REPLY_CHARS = 4000
 
@@ -24,6 +24,7 @@ class OriginGone(RuntimeError):
 class Wake:
     text: str
     tainted: bool
+    silent: bool = False
 
 
 def _clip(value: str, limit: int) -> str:
@@ -69,8 +70,8 @@ def wake_for(item: DeskItem) -> Optional[Wake]:
                         "recipient, without those details, and use the usual send permission for the new text.", False)
         text = neutralize_untrusted_inline_text(payload.text, max_chars=_QUESTION_CHARS)
         outcomes = {
-            ItemState.DECLINED: f'[Owner declined] Your owner declined to send "{text}" to {payload.label}. '
-                                "It was not sent. Tell whoever asked.",
+            ItemState.DECLINED: f'[Note: Your owner declined to send "{text}" to {payload.label}. It was not sent. '
+                                "Do not send it again, and do not bring it up unless asked.]",
             ItemState.EXPIRED: f'[Owner did not answer] Your owner did not approve sending "{text}" to '
                                f"{payload.label} in time. It was not sent. Tell whoever asked.",
             ItemState.FAILED: f'[Not sent] Slack refused the message "{text}" to {payload.label}. '
@@ -78,7 +79,7 @@ def wake_for(item: DeskItem) -> Optional[Wake]:
             ItemState.UNKNOWN: f'[Unconfirmed] I could not confirm whether "{text}" reached {payload.label}. '
                                "Check before sending it again; do not resend it automatically.",
         }
-        return Wake(outcomes[item.state], False) if item.state in outcomes else None
+        return Wake(outcomes[item.state], False, silent=item.state is ItemState.DECLINED) if item.state in outcomes else None
     if isinstance(payload, HandoffPayload):
         request = neutralize_untrusted_inline_text(payload.request, max_chars=_QUESTION_CHARS)
         if item.state is ItemState.DECLINED:
@@ -108,8 +109,9 @@ def owner_card(item: DeskItem) -> OwnerCard:
              *((f"Why: {_clip(payload.why, 500)}",) if payload.why else ())),
             (CHOICE_APPROVE, CHOICE_DECLINE), item.expires_at)
     assert isinstance(payload, SendPayload)
+    choices = (CHOICE_APPROVE, CHOICE_ALWAYS, CHOICE_DECLINE) if payload.rule_signature else (CHOICE_APPROVE, CHOICE_DECLINE)
     return OwnerCard(item.id, f"Send a message to {neutralize_untrusted_inline_text(payload.label, max_chars=80)}?",
-                     (_clip(payload.text, 2500),), (CHOICE_APPROVE, CHOICE_DECLINE), item.expires_at)
+                     (_clip(payload.text, 2500),), choices, item.expires_at)
 
 
 def settled_card_text(item: DeskItem) -> str:
@@ -172,6 +174,15 @@ async def wake_origin(runner: Any, item: DeskItem, wake: Wake) -> None:
         raise RuntimeError("no adapter serves the origin session")
     await deliver_wake(adapter, text=wake.text, source=source, producer="desk",
                        identity_seed=f"{item.id}:{item.revision}", tainted=wake.tainted)
+
+
+def note_next_turn(runner: Any, session_key: str, text: str) -> None:
+    """Hand a note to the origin session's next turn, whoever starts it, through the one-shot per-session note the
+    turn already reads. A declined send starts no turn of its own, so nothing is posted in the chat it came from."""
+    notes = getattr(runner, "_pending_model_notes", None)
+    if not isinstance(notes, dict):
+        notes = runner._pending_model_notes = {}
+    notes[session_key] = f"{notes[session_key]}\n{text}" if session_key in notes else text
 
 
 async def wake_owner_lane(runner: Any, item: DeskItem, owner_name: str) -> None:

@@ -100,9 +100,13 @@ struct ChatDeskCardView: View {
         case .open:
             decision
         case .approved, .executing:
-            resolved(symbol: "checkmark.circle", text: String(localized: "You allowed this once. \(botName) is on it."), busy: true)
+            resolved(symbol: "checkmark.circle", text: String(localized: "You allowed this. \(botName) is on it."), busy: true)
+        case .done where item.kind == .send:
+            resolved(symbol: "checkmark.circle", text: String(localized: "You allowed this. \(botName) sent it."))
         case .done:
             resolved(symbol: "checkmark.circle", text: String(localized: "You allowed this once. \(botName) did it and told \(firstName)."))
+        case .declined where item.kind == .send:
+            resolved(symbol: "xmark.circle", text: String(localized: "You said no. \(botName) won't send it."))
         case .declined:
             resolved(symbol: "xmark.circle", text: String(localized: "You said no. \(botName) let \(firstName) know."))
         case .expired, .cancelled:
@@ -115,30 +119,55 @@ struct ChatDeskCardView: View {
     }
 
     private var decision: some View {
-        HStack(spacing: 8) {
-            if card.answer == .failed {
-                Label("Couldn't send your answer. Try again.", palIcon: "exclamationmark.triangle")
-                    .hermesText(.footnoteCaption)
-                    .foregroundStyle(PalTokens.textSecondary)
-                    .accessibilityIdentifier("deskCardError-\(item.id)")
-            } else {
-                Text("Also waiting in Slack").hermesText(.footnoteCaption).foregroundStyle(PalTokens.textTertiary)
+        ViewThatFits(in: .horizontal) {
+            HStack(spacing: 8) {
+                decisionNote
+                Spacer(minLength: 8)
+                decisionButtons
             }
-            Spacer(minLength: 8)
-            Button("Deny") { decide(.decline) }
-                .glassButtonStyle()
-                .disabled(isSending)
-                .accessibilityIdentifier("deskDecline-\(item.id)")
-            Button { decide(.approve) } label: {
-                ZStack {
-                    Text("Allow once").opacity(isSending ? 0 : 1)
-                    if isSending { ProgressView().controlSize(.small) }
+            VStack(alignment: .leading, spacing: 8) {
+                decisionNote
+                HStack(spacing: 8) {
+                    Spacer(minLength: 0)
+                    decisionButtons
                 }
             }
-            .glassButtonStyle(prominent: true)
-            .disabled(isSending)
-            .accessibilityIdentifier("deskApprove-\(item.id)")
         }
+    }
+
+    @ViewBuilder
+    private var decisionNote: some View {
+        if card.answer == .failed {
+            Label("Couldn't send your answer. Try again.", palIcon: "exclamationmark.triangle")
+                .hermesText(.footnoteCaption)
+                .foregroundStyle(PalTokens.textSecondary)
+                .accessibilityIdentifier("deskCardError-\(item.id)")
+        } else {
+            Text("Also waiting in Slack").hermesText(.footnoteCaption).foregroundStyle(PalTokens.textTertiary)
+        }
+    }
+
+    @ViewBuilder
+    private var decisionButtons: some View {
+        Button("Deny") { decide(.decline) }
+            .glassButtonStyle()
+            .disabled(isSending)
+            .accessibilityIdentifier("deskDecline-\(item.id)")
+        if item.canAlwaysAllow {
+            Button("Always allow") { decide(.always) }
+                .glassButtonStyle()
+                .disabled(isSending)
+                .accessibilityIdentifier("deskAlways-\(item.id)")
+        }
+        Button { decide(.approve) } label: {
+            ZStack {
+                Text("Allow once").opacity(isSending ? 0 : 1)
+                if isSending { ProgressView().controlSize(.small) }
+            }
+        }
+        .glassButtonStyle(prominent: true)
+        .disabled(isSending)
+        .accessibilityIdentifier("deskApprove-\(item.id)")
     }
 
     private func resolved(symbol: String, text: String, busy: Bool = false) -> some View {

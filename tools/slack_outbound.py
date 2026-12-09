@@ -51,10 +51,11 @@ def _owner_only_refusal() -> str:
                       code="use_this_chat")
 
 
-def _request_owner(desk: Any, contact: Any, to: Any, text: str, label: str, wait: WaitRequest) -> dict:
+def _request_owner(desk: Any, contact: Any, to: Any, text: str, label: str, wait: WaitRequest,
+                   rule: Optional[Any]) -> dict:
     from gateway.desk.ticker import nudge_ticker
     item = desk.request_send(item_id=call_item_id(), origin=desk.origin_of_turn(), contact=contact, to=to, text=text,
-                             label=label, wait_for_reply=wait.requested, wait_minutes=wait.minutes)
+                             label=label, wait_for_reply=wait.requested, wait_minutes=wait.minutes, rule=rule)
     nudge_ticker()
     return {"sent": False, "pending_owner_approval": True, "recipient": label, "note": _PENDING_NOTE,
             "request": item.id}
@@ -93,7 +94,7 @@ def _send_tracked(desk: Any, contact: Any, to: Any, text: str, wait: WaitRequest
 def deliver(
     tool: str, args: dict, *, to: Any, text: str, label: str, shown: dict, wait: WaitRequest,
     post: Callable[[], dict], legacy: Callable[[], dict | str], spellings: tuple[str, ...],
-    stored_rule: Callable[[], bool],
+    stored_rule: Callable[[], bool], rule_offer: Callable[[], Optional[Any]],
 ) -> dict | str:
     from gateway.desk import Outbound, outbound_decision
     from gateway.desk.service import Desk
@@ -124,7 +125,7 @@ def deliver(
             and not routine_approves()):
         if not wait.requested and stored_rule():
             return legacy()
-        return _request_owner(desk, contact, to, text, label, wait)
+        return _request_owner(desk, contact, to, text, label, wait, None if wait.requested else rule_offer())
     if wait.requested:
         return _send_tracked(desk, contact, to, text, wait, post, shown)
     return {"sent": True, **shown, **post()}

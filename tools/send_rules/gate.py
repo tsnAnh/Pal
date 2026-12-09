@@ -115,7 +115,7 @@ def cleared_unattended(tool_name: str, args: Mapping, identity: Optional[Mapping
 def offer(tool_name: str, destination: Optional[Destination], recipient: str,
           channel: str) -> Optional[store.SendRuleCandidate]:
     label = " ".join(recipient.split())[:_MAX_LABEL_CHARS]
-    if destination is None or recipient.strip() != destination.shown:
+    if destination is None or recipient.strip() not in destination.known_as:
         return None
     return store.SendRuleCandidate(tool_name, destination.signature, label, f"Send to {label} via {channel}")
 

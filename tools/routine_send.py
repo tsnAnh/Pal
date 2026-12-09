@@ -74,6 +74,10 @@ def is_attachment_arg(key: object) -> bool:
     return _role(key) is _Role.ATTACHMENT
 
 
+def is_destination_arg(key: object) -> bool:
+    return _role(key) is _Role.DESTINATION
+
+
 def _addresses(args: Mapping) -> Optional[tuple[list[str], list[str]]]:
     destinations: list[str] = []
     threads: list[str] = []

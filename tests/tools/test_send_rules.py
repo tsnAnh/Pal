@@ -362,3 +362,15 @@ def test_the_file_tools_cannot_write_the_rules(bot_home):
     from tools.file_tools import write_file_tool
     written = write_file_tool(str(bot_home / "bot_mode" / "send_rules.json"), '{"rules": []}')
     assert "denied" in written.lower() and _stored(bot_home) == ""
+
+
+def test_a_channel_spelled_by_name_or_by_id_is_one_destination_and_both_spellings_get_an_offer():
+    identity = {"team_id": "T0TEAM", "channel_id": "C0CN11X9UBT"}
+    by_name = send_rules.destination_of(POST, {"channel": "#p-mai-tai", "text": "hi"}, identity)
+    by_id = send_rules.destination_of(POST, {"channel": "C0CN11X9UBT", "text": "hi"}, identity)
+    assert by_name.signature == by_id.signature
+    assert send_rules.offer(POST, by_name, "#p-mai-tai", "Slack") is not None
+    assert send_rules.offer(POST, by_name, "C0CN11X9UBT", "Slack") is not None
+    assert send_rules.offer(POST, by_name, "#another-channel", "Slack") is None
+    other = send_rules.destination_of(POST, {"channel": "#p-mai-tai", "text": "hi"}, {**identity, "channel_id": "C0OTHER1234"})
+    assert other.signature != by_name.signature

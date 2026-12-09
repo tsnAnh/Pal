@@ -16,6 +16,7 @@ _LIST_SEPARATORS = (",", ";")
 _HANDLE_OR_ID = re.compile(
     r"[#@!][^\s#@!]\S*|[^\s@]+@[^\s@]+\.[^\s@]+|[+-]?\d{6,}|(?=[A-Z]*\d)[A-Z][A-Z0-9]{7,}")
 _EVERYONE = frozenset({"all", "channel", "everyone", "here"})
+_PLACE_IDS = ("channel_id",)
 
 
 @dataclass(frozen=True)
@@ -26,6 +27,7 @@ class Destination:
     places: frozenset[str]
     thread: str
     call_digest: str
+    known_as: frozenset[str] = frozenset()
 
 
 def _exact_address(value: Any) -> Optional[str]:
@@ -48,7 +50,8 @@ def _cannot_come_to_mean_another(tool_name: str, platform: str, place: str) -> b
 
 def destination_of(tool_name: str, args: Mapping, identity: Optional[Mapping] = None) -> Optional[Destination]:
     """Fails closed on a field nobody classified: it could add a recipient or switch the account. ``identity``
-    holds the stable ids behind a destination shown by a reusable name."""
+    holds the stable ids behind a destination shown by a reusable name: they alone name the place, so renaming the
+    channel or spelling it by its id reaches the same rule."""
     call = routine_send.send_call(tool_name, dict(args))
     if call is None or _carries_secret(*call.texts):
         return None
@@ -61,12 +64,15 @@ def destination_of(tool_name: str, args: Mapping, identity: Optional[Mapping] = 
     flat = flatten_args(dict(args))
     if any(routine_send.is_attachment_arg(key) for key in flat) or flat.get("action", "send") != "send":
         return None
+    pinned = any((identity or {}).get(key) for key in _PLACE_IDS)
     address = {key: _exact_address(value) for key, value in flat.items()
-               if not routine_send.is_text_arg(key) and value not in (None, "", [])}
+               if not routine_send.is_text_arg(key) and not (pinned and routine_send.is_destination_arg(key))
+               and value not in (None, "", [])}
     if None in address.values():
         return None
     signature = json.dumps({"address": address, "identity": dict(identity or {})}, sort_keys=True,
                            ensure_ascii=False, separators=(",", ":"))
     shown = address["target"] if tool_name == "send_message" else place
     digest = hashlib.sha256(json.dumps(flat, sort_keys=True, default=repr).encode()).hexdigest()
-    return Destination(signature, shown, call.platform, frozenset({place}), call.thread, digest)
+    known_as = frozenset(filter(None, (shown, str((identity or {}).get("channel_id", "")))))
+    return Destination(signature, shown, call.platform, frozenset({place}), call.thread, digest, known_as)

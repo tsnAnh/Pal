@@ -1118,6 +1118,7 @@ export interface DeskItemWire {
   text: string
   why?: string | null
   recipient?: DeskRecipient | null
+  offers_always?: boolean
 }
 export interface DeskPerson {
   id: string
@@ -1139,7 +1140,7 @@ export interface ChatDeskDecideParams {
   choice: DeskChoice
   expected_revision: number
 }
-export type DeskChoice = 'approve' | 'decline'
+export type DeskChoice = 'approve' | 'decline' | 'always'
 export interface ChatDeskDecideResult {
   item: DeskItemWire
 }

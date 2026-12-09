@@ -25390,7 +25390,8 @@
       "DeskChoice": {
         "enum": [
           "approve",
-          "decline"
+          "decline",
+          "always"
         ],
         "title": "DeskChoice",
         "type": "string"
@@ -25486,6 +25487,11 @@
               }
             ],
             "default": null
+          },
+          "offers_always": {
+            "default": false,
+            "title": "Offers Always",
+            "type": "boolean"
           }
         },
         "required": [

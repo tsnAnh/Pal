@@ -9,6 +9,7 @@ private actor FakeMemberClient: ChatMemberClient {
     var deskItem: ChatDeskItemWire
     var staleOnce = false
     var applied: [ChatAudienceChange] = []
+    var decided: [ChatDeskChoice] = []
 
     init() {
         deskItem = ChatDeskItemWire(id: "D1", kind: .handoff, state: .open, revision: 0, createdAt: 1, expiresAt: 2, text: "Post it")
@@ -49,7 +50,8 @@ private actor FakeMemberClient: ChatMemberClient {
 
     func decide(itemId: String, choice: ChatDeskChoice, expectedRevision: Int) async throws -> ChatDeskItemWire {
         if expectedRevision != deskItem.revision { throw ChatInstallClientError.staleRevision }
-        deskItem.state = choice == .approve ? .done : .declined
+        deskItem.state = choice == .decline ? .declined : .done
+        decided.append(choice)
         deskItem.revision += 1
         return deskItem
     }
@@ -97,6 +99,29 @@ struct ChatMembersModelTests {
         let desk = ChatDeskModel(client: FakeMemberClient())
         await desk.load()
         await desk.decide("D1", .approve)
+        #expect(desk.cards.first?.item.state == .done)
+    }
+
+    @Test func theCardOffersAlwaysAllowOnlyForAnOpenSendTheGatewayOffersItFor() throws {
+        func item(kind: String, state: String = "open", offers: String = #","offers_always":true"#) throws -> ChatDeskItemWire {
+            try JSONDecoder().decode(ChatDeskItemWire.self, from: Data("""
+            {"id":"S1","kind":"\(kind)","state":"\(state)","revision":0,"created_at":1,"expires_at":2,
+             "where":{"conversation_id":"C1","label":"#p-mai-tai"},"text":"Status"\(offers)}
+            """.utf8))
+        }
+        #expect(try item(kind: "send").canAlwaysAllow)
+        #expect(try !item(kind: "send", offers: #","offers_always":false"#).canAlwaysAllow)
+        #expect(try !item(kind: "send", offers: "").canAlwaysAllow)
+        #expect(try !item(kind: "handoff").canAlwaysAllow)
+        #expect(try !item(kind: "send", state: "done").canAlwaysAllow)
+    }
+
+    @Test func choosingAlwaysAllowSendsThatChoiceAndSettlesTheCard() async {
+        let client = FakeMemberClient()
+        let desk = ChatDeskModel(client: client)
+        await desk.load()
+        await desk.decide("D1", .always)
+        #expect(await client.decided == [.always])
         #expect(desk.cards.first?.item.state == .done)
     }
 

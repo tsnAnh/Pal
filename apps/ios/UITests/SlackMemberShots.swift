@@ -119,7 +119,7 @@ final class SlackMemberShots: BotProfileTestCase {
         }
     }
 
-    func testApprovalCard() throws {
+    private func shootApprovalCard(choice: String, resolvedName: String) {
         for appearance in [AppearanceMode.light, .dark] {
             let name = tag(appearance)
             let app = launchReady(appearance)
@@ -128,15 +128,22 @@ final class SlackMemberShots: BotProfileTestCase {
             #else
             openProfile(app, Self.primarySlug)
             #endif
-            let approve = element(app, "deskApprove-D1")
-            waitFor(approve, timeout: 40, "approval card")
+            let button = element(app, "desk\(choice)-D1")
+            waitFor(button, timeout: 40, "approval card")
+            if choice == "Always" { waitFor(element(app, "deskApprove-D1"), timeout: 5, "allow once beside always") }
             settle()
             shot(app, "slack-approval-pending-\(name)")
-            approve.hit()
-            waitFor(element(app, "deskCardResolved-D1"), timeout: 20, "allowed state")
+            button.hit()
+            waitFor(element(app, "deskCardResolved-D1"), timeout: 20, "settled state")
             settle()
-            shot(app, "slack-approval-allowed-\(name)")
+            shot(app, "slack-approval-\(resolvedName)-\(name)")
             app.terminate()
         }
     }
+
+    func testApprovalCard() throws { shootApprovalCard(choice: "Approve", resolvedName: "allowed") }
+
+    func testAlwaysAllowCard() throws { shootApprovalCard(choice: "Always", resolvedName: "always-allowed") }
+
+    func testDeclinedCard() throws { shootApprovalCard(choice: "Decline", resolvedName: "declined") }
 }
