@@ -111,6 +111,23 @@ struct MentionCatalogTests {
         #expect(edit.mentions.isEmpty)
     }
 
+    @Test("backspace on the space after a mention removes the whole mention")
+    func backspaceTrailingSpace() {
+        let mentions = [mention("ana-bot", "Ana", 3)]
+        let edit = MentionCatalog.reconcile(old: "hi Ana yo", new: "hi Anayo", mentions: mentions)
+        #expect(edit.draft == "hi yo")
+        #expect(edit.cursor == 3)
+        #expect(edit.mentions.isEmpty)
+    }
+
+    @Test("typing over the space after a mention keeps the mention")
+    func replaceTrailingSpace() {
+        let mentions = [mention("ana-bot", "Ana", 3)]
+        let edit = MentionCatalog.reconcile(old: "hi Ana yo", new: "hi Anaxyo", mentions: mentions)
+        #expect(edit.draft == "hi Anaxyo")
+        #expect(edit.mentions == mentions)
+    }
+
     @Test("deleting a middle character removes the whole mention")
     func deleteMiddle() {
         let mentions = [mention("bob-bot", "Bob Builder", 0)]

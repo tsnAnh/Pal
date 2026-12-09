@@ -161,7 +161,8 @@ public enum MentionCatalog {
         for mention in mentions {
             let start = mention.offset
             let end = start + mention.length
-            if deleted > 0, prefix < end, oldEnd > start {
+            let reach = inserted == 0 && end < before.count && before[end] == " " ? end + 1 : end
+            if deleted > 0, prefix < reach, oldEnd > start {
                 if start < prefix { dropped.formUnion(start..<prefix) }
                 if end > oldEnd {
                     dropped.formUnion((max(oldEnd, start) - deleted + inserted)..<(end - deleted + inserted))

@@ -63,7 +63,7 @@ extension ChatComposer {
     }
 
     func handleMentionKey(_ press: KeyPress) -> KeyPress.Result {
-        guard let state = mentionState, press.modifiers.isEmpty, !isComposingText else { return .ignored }
+        guard let state = mentionState, press.modifiers.isDisjoint(with: [.command, .control, .option, .shift]), !isComposingText else { return .ignored }
         switch press.key {
         case .escape:
             dismissedDraft = draft

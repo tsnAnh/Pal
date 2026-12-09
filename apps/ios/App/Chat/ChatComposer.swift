@@ -119,6 +119,7 @@ struct ChatComposer: View {
         .reportsComposerDraft(draft)
         .onChange(of: draft) { old, text in
             if fileRefIndex != 0 { fileRefIndex = 0 }
+            if dismissedDraft != text { dismissedDraft = nil }
             slashSelection.reset()
             reconcileMentions(from: old, to: text)
             if selection.slashTrigger(in: text, focused: focused.wrappedValue) == nil, mentionState == nil, let trigger = FileRefCatalog.trigger(in: text) {
