@@ -117,6 +117,25 @@
   code { font: 12px ui-monospace, SFMono-Regular, Menlo, monospace; background: var(--chip); padding: 1px 5px; border-radius: 5px; color: var(--ink); }
   .rmnote { margin-top: 10px; font-size: 12px; color: var(--ink3); }
 
+
+  .chain { display: flex; flex-wrap: wrap; gap: 24px 40px; align-items: flex-start; }
+  .stage { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 14px 22px; max-width: 100%; }
+  .chain .meta { flex: 1 1 420px; min-width: 0; }
+  .now { display: grid; gap: 2px; margin-bottom: 16px; }
+  .now b { font-size: 20px; font-weight: 600; }
+  .strip { display: flex; flex-wrap: wrap; gap: 8px; list-style: none; margin: 0 0 16px; padding: 0; }
+  .strip li { position: relative; padding: 6px 12px; border-radius: 99px; background: var(--chip); font-size: 13px; display: flex; gap: 6px; align-items: baseline; }
+  .strip li b { color: var(--ink3); font-weight: 500; font-variant-numeric: tabular-nums; }
+  .strip li span:not(.tagline) { color: var(--ink3); font-size: 11px; }
+  .strip li.fresh { margin-inline-start: 10px; }
+  .strip .tagline { position: absolute; top: -15px; left: 8px; font-size: 10px; color: var(--ink3); text-transform: uppercase; letter-spacing: .06em; }
+  .strip li.note { background: none; padding: 0; color: var(--ink2); }
+  .ctl { display: flex; flex-wrap: wrap; gap: 8px 14px; align-items: center; font-size: 13px; color: var(--ink2); }
+  .ctl input { width: 90px; font: inherit; color: var(--ink); background: var(--chip); border: 0; border-radius: 8px; padding: 6px 10px; }
+  .ctl .act { background: var(--chip); }
+  #bagMeta, #selfTest { margin-top: 10px; }
+  .row.off .av, .row.off .av * { animation-play-state: paused; }
+
   .av { position: relative; flex: none; width: var(--d); height: var(--d); }
   .av .body, .av .eyes, .av .eye { will-change: transform; }
   .av .body { position: absolute; inset: 0; border-radius: 50%; background: var(--body); transform-origin: 50% 55%; }
@@ -149,7 +168,23 @@
   </header>
 
   <h1>New loading animations for the bot avatar</h1>
-  <p class="lede">Mockup for owner approval, no app code. Variant 0 is the look that ships today. Variants 1 to 6 keep the two vertical eyes and lean on zooming them big and small. Every loop starts and ends at rest, so it can wait indefinitely without a visible seam.</p>
+  <p class="lede">Mockup for owner approval, no app code. Variant 0 is the look that ships today. Variants 1 to 26 keep the two vertical eyes and lean on zooming them big and small. Every move starts and ends at rest, so moves chain into one continuous loading performance without a visible seam.</p>
+
+  <section id="chain">
+    <h2>Combined sequence</h2>
+    <p class="sub">While the bot is working, the avatar chains the moves below into one performance. Every move starts and ends at the neutral pose, so a join never snaps. The order is a shuffled bag: every move plays once in random order before a reshuffle, the same move never plays twice in a row, and no adjacent pair repeats across a reshuffle. Variant 0 is the old look and is not in the bag.</p>
+    <div class="chain">
+      <div class="stage" id="chainStage"></div>
+      <div class="meta">
+        <div class="now"><span class="cap" style="margin:0">Now playing</span><b id="nowName"></b><span class="sub" id="nowMeta"></span></div>
+        <div class="cap">Next moves</div>
+        <ol class="strip" id="strip"></ol>
+        <div class="ctl"><label>Seed <input id="seed" type="number" value="434" min="1"></label><button type="button" class="act" id="reshuffle">New order</button></div>
+        <p class="sub" id="bagMeta"></p>
+        <p class="sub" id="selfTest"></p>
+      </div>
+    </div>
+  </section>
 
   <section id="context">
     <h2>In context</h2>
@@ -185,7 +220,7 @@
   </section>
 
   <section id="matrix">
-    <h2>The set</h2>
+    <h2>The set: 26 moves</h2>
     <p class="sub">Per variant: real sizes for two example accents (chat header 26, sidebar row 53, large 127), a magnified view, and the Reduce Motion fallback shown permanently on the right. The toolbar switch applies Reduce Motion to every avatar on the page.</p>
     <div id="rows"></div>
   </section>
@@ -259,7 +294,7 @@ const EASE = {
   easeOut: 'cubic-bezier(.25,.46,.45,.94)',
   easeInOut: 'cubic-bezier(.455,.03,.515,.955)'
 };
-const EYE_UNIT = 40, BODY_UNIT = 50;
+const EYE_UNIT = 40, BODY_UNIT = 50, SPREAD_UNIT = 113.33;
 const ACCENTS = [
   { id: 'A', hex: '#E6B85C' },
   { id: 'B', hex: '#5B3FD4' }
@@ -422,12 +457,133 @@ const VARIANTS = [
   }
 ];
 
+const E = 'easeInOut', I = 'easeIn', O = 'easeOut';
+const sq = (x, y, dy = 0) => ({ bodyScaleX: x, bodyScaleY: y, bodyY: dy });
+const tall = { eyeScale: 1.55, ...sq(.96, 1.06, -.03) };
+
+const jitterKeys = Array.from({ length: 8 }, (_, i) => {
+  const s = i % 2 ? -1 : 1;
+  return [+(.3 + i * .08).toFixed(2), E, { eyeScale: .7, eyeX: .03 * s, eyeRoll: 3 * s, ...sq(1.02, .98) }];
+});
+const pingKeys = Array.from({ length: 6 }, (_, i) => {
+  const s = i % 2 ? -1 : 1;
+  return [+(.2 + i * .25).toFixed(2), E, {
+    eyeScaleL: s < 0 ? 1.5 : .65, eyeScaleR: s < 0 ? .65 : 1.5, bodyRotation: -4 * s, eyeY: -.02
+  }];
+});
+const dizzyKeys = [[.35, 28, 8, 1.4, .9], [.65, -24, -7, .9, 1.4], [.95, 20, 6, 1.3, .95], [1.25, -14, -4, .95, 1.3], [1.55, 8, 2, 1.1, 1]]
+  .map(([t, roll, tilt, l, r]) => [t, E, { eyeRoll: roll, bodyRotation: tilt, eyeScaleL: l, eyeScaleR: r }]);
+const discoKeys = Array.from({ length: 7 }, (_, i) => {
+  const s = i % 2 ? -1 : 1;
+  return [+(.2 + i * .3).toFixed(2), E, {
+    eyeScale: s < 0 ? .85 : 1.4, bodyRotation: 5 * s, eyeRoll: 6 * s, bodyY: s < 0 ? .01 : -.02
+  }];
+});
+const flipFlop = { eyeX: -.12, bodyX: -.05, bodyRotation: -3, eyeScaleL: .85, eyeScaleR: 1.35 };
+const sideLook = { eyeX: .12, bodyX: .05, bodyRotation: 3, eyeScaleL: 1.35, eyeScaleR: .85 };
+const lookAside = s => ({ eyeX: .12 * s, bodyX: .05 * s, bodyRotation: 3 * s, eyeScale: .9 });
+
+const MORE = [
+  { id: 'heartbeat', name: 'Heartbeat', blurb: 'Eyes thump twice like a happy heart, then rest.', calm: { eyeScale: 1.08 }, keys: [
+    [0, E, {}], [.12, O, { eyeScale: 1.3, ...sq(1.02, 1.02) }], [.28, I, {}], [.42, O, { eyeScale: 1.42, ...sq(1.03, 1.03) }], [.7, E, {}],
+    [1, O, { eyeScale: 1.3, ...sq(1.02, 1.02) }], [1.16, I, {}], [1.3, O, { eyeScale: 1.42, ...sq(1.03, 1.03) }], [1.58, E, {}], [2, E, {}]
+  ] },
+  { id: 'gasp', name: 'Big Gasp', blurb: 'A slow inhale that shrinks the eyes, then a huge pop of surprise.', calm: { eyeScale: 1.1 }, keys: [
+    [0, E, {}], [.6, E, { eyeScale: .82, ...sq(.98, 1.02, .015) }], [.9, I, { eyeScale: .78, ...sq(.98, 1.02, .02) }],
+    [1.05, O, tall], [1.7, E, tall], [2.1, O, { eyeScale: 1.1 }], [2.6, E, {}]
+  ] },
+  { id: 'cross', name: 'Cross-Eyed Zoom', blurb: 'Eyes squeeze toward the middle and wobble, then spread wide and small.', calm: { eyeSpread: .9 }, keys: [
+    [0, E, {}], [.3, O, { eyeScale: 1.25, eyeSpread: .68 }], [.55, E, { eyeScale: 1.25, eyeSpread: .62, eyeRoll: -4 }],
+    [.8, E, { eyeScale: 1.25, eyeSpread: .7, eyeRoll: 4 }], [1.05, E, { eyeScale: 1.28, eyeSpread: .62, eyeRoll: -4 }],
+    [1.4, O, { eyeScale: .85, eyeSpread: 1.4 }], [1.85, E, { eyeScale: .85, eyeSpread: 1.35 }],
+    [2.2, O, { eyeScale: 1.08, eyeSpread: .95 }], [2.6, E, {}]
+  ] },
+  { id: 'blink', name: 'Double Blink', blurb: 'Two quick wide-eyed blinks, like not believing it.', calm: { eyeScale: 1.1 }, keys: [
+    [0, E, {}], [.25, O, { eyeScale: 1.2 }], [.34, I, { eyeScale: 1.2, eyeOpen: .08 }], [.44, O, { eyeScale: 1.2 }],
+    [.56, I, { eyeScale: 1.2, eyeOpen: .08 }], [.68, O, { eyeScale: 1.25 }], [1, E, { eyeScale: 1.25 }], [1.3, O, {}], [1.9, E, {}]
+  ] },
+  { id: 'peek', name: 'Peekaboo', blurb: 'Hides as tiny dots, rises slowly, then bursts out with big eyes.', calm: { eyeScale: .8, eyeY: .02 }, keys: [
+    [0, E, {}], [.3, I, { eyeScale: .4, eyeY: .06, ...sq(1.04, .94, .04) }], [.9, E, { eyeScale: .4, eyeY: .06, ...sq(1.04, .94, .04) }],
+    [1.4, E, { eyeScale: .9, eyeY: .02, bodyY: .015 }], [1.65, O, { ...tall, eyeY: -.03 }], [2, E, { eyeScale: 1.5, ...sq(.96, 1.06, -.03) }],
+    [2.3, O, {}], [2.6, E, {}]
+  ] },
+  { id: 'lookout', name: 'Lookout', blurb: 'Glances left, glances right, finds nothing, then both eyes zoom: aha!', calm: { eyeX: .05 }, keys: [
+    [0, E, {}], [.35, E, lookAside(-1)], [.8, E, lookAside(-1)], [1.2, E, lookAside(1)], [1.65, E, lookAside(1)], [1.95, E, {}],
+    [2.15, O, { eyeScale: 1.55, ...sq(.96, 1.05, -.02) }], [2.6, E, { eyeScale: 1.55, ...sq(.96, 1.05, -.02) }], [2.95, O, {}], [3.2, E, {}]
+  ] },
+  { id: 'jelly', name: 'Jelly Wobble', blurb: 'Body wobbles like jelly while the eyes swell and shrink against it.', calm: { eyeScale: 1.05 }, keys: [
+    [0, E, {}], [.18, I, { eyeScale: 1.25, ...sq(1.12, .88) }], [.38, O, { eyeScale: .8, ...sq(.9, 1.12) }],
+    [.58, E, { eyeScale: 1.15, ...sq(1.07, .93) }], [.76, E, { eyeScale: .9, ...sq(.95, 1.05) }],
+    [.94, E, { eyeScale: 1.05, ...sq(1.03, .97) }], [1.14, E, {}], [1.6, E, {}]
+  ] },
+  { id: 'nervous', name: 'Nervous Jitter', blurb: 'Small shaky eyes, then one big relieved sigh.', calm: { eyeScale: .85 }, keys: [
+    [0, E, {}], [.2, O, { eyeScale: .7, ...sq(1.02, .98) }], ...jitterKeys, [1, E, { eyeScale: .7 }],
+    [1.3, O, { eyeScale: 1.25, bodyY: -.01 }], [1.7, E, { eyeScale: 1.2 }], [2.1, O, {}], [2.4, E, {}]
+  ] },
+  { id: 'pingpong', name: 'Ping-Pong', blurb: 'Eyes trade big and small fast, like watching a ball.', calm: { eyeScaleL: 1.1, eyeScaleR: .9 }, keys: [
+    [0, E, {}], ...pingKeys, [1.8, O, { eyeScale: 1.15 }], [2.1, E, {}], [2.4, E, {}]
+  ] },
+  { id: 'telescope', name: 'Telescope', blurb: 'A slow zoom in on something far away, then a startled snap back.', calm: { eyeScale: 1.1 }, keys: [
+    [0, E, {}], [.25, E, { eyeScale: .9 }], [1.4, E, { eyeScale: 1.65, ...sq(.97, .97) }], [1.55, I, { eyeScale: 1.65, ...sq(.97, .97) }],
+    [1.72, O, { eyeScale: .6, ...sq(1.04, .95) }], [2, O, { eyeScale: 1.15 }], [2.3, E, { eyeScale: .95 }], [2.6, E, {}], [3, E, {}]
+  ] },
+  { id: 'hop', name: 'Happy Hop', blurb: 'Two hops, the second higher, with eyes widening at the top of each.', calm: { eyeScale: 1.06 }, keys: [
+    [0, E, {}], [.15, I, { eyeScale: .8, eyeOpen: .7, ...sq(1.05, .92, .01) }], [.38, O, { eyeScale: 1.4, ...sq(.96, 1.08, -.1) }],
+    [.6, I, { ...sq(1.05, .93) }], [.72, O, { eyeScale: .85, eyeOpen: .8, ...sq(1.03, .95) }], [.95, O, { eyeScale: 1.6, ...sq(.95, 1.1, -.14) }],
+    [1.2, I, { eyeScale: .9, ...sq(1.06, .92) }], [1.4, O, { eyeScale: 1.15, bodyScaleY: 1.02 }], [1.7, E, {}], [2, E, {}]
+  ] },
+  { id: 'wink', name: 'Wink & Stare', blurb: 'One eye shrinks to a wink while the other stares wide, then they swap.', calm: { eyeScaleL: .9, eyeScaleR: 1.1 }, keys: [
+    [0, E, {}], [.25, O, { eyeScaleL: .3, eyeScaleR: 1.45, bodyRotation: 3, eyeRoll: 3 }],
+    [.9, E, { eyeScaleL: .3, eyeScaleR: 1.5, bodyRotation: 4, eyeRoll: 3 }], [1.1, O, { eyeScale: 1.2 }],
+    [1.35, O, { eyeScaleL: 1.45, eyeScaleR: .3, bodyRotation: -3, eyeRoll: -3 }], [1.9, E, { eyeScaleL: 1.45, eyeScaleR: .3, bodyRotation: -3, eyeRoll: -3 }],
+    [2.2, O, {}], [2.6, E, {}]
+  ] },
+  { id: 'dizzy', name: 'Dizzy Spin', blurb: 'The eyes roll round with a woozy tilt that slowly settles.', calm: { eyeRoll: -5 }, keys: [
+    [0, E, {}], [.2, O, { eyeScale: 1.2 }], ...dizzyKeys, [1.9, E, { eyeScale: 1.1 }], [2.4, O, {}], [2.7, E, {}]
+  ] },
+  { id: 'titan', name: 'Tiny to Titan', blurb: 'Eyes shrink to specks, then build and burst to the biggest size.', calm: { eyeScale: .85 }, keys: [
+    [0, E, {}], [.35, I, { eyeScale: .35, eyeY: .03, bodyY: .015 }], [.9, E, { eyeScale: .35, eyeY: .03, bodyY: .015 }],
+    [1.6, E, { eyeScale: 1.3, ...sq(.98, 1.03) }], [1.8, O, { eyeScale: 1.65, ...sq(.95, 1.07, -.03) }], [2.1, E, { eyeScale: 1.5 }],
+    [2.3, O, { eyeScale: .92 }], [2.8, E, {}]
+  ] },
+  { id: 'achoo', name: 'A-Choo', blurb: 'Eyes swell with a building sneeze, squeeze shut, then blink back.', calm: { eyeOpen: .7 }, keys: [
+    [0, E, {}], [.5, E, { eyeScale: 1.2, ...sq(.99, 1.02, -.01) }], [1, E, { eyeScale: 1.35, ...sq(.99, 1.04, -.02) }],
+    [1.35, E, { eyeScale: 1.45, eyeY: -.02, bodyY: -.03, bodyScaleX: .98, bodyScaleY: 1.06, bodyRotation: -4 }],
+    [1.5, I, { eyeScale: .8, eyeOpen: .08, ...sq(1.1, .88, .04), bodyRotation: 5 }],
+    [1.66, O, { eyeScale: .8, eyeOpen: .08, ...sq(1.06, .93, .02), bodyRotation: -3 }], [1.9, E, { eyeScale: .85, eyeOpen: .5 }],
+    [2.2, O, { eyeScale: 1.15 }], [2.6, E, {}], [3, E, {}]
+  ] },
+  { id: 'disco', name: 'Disco Pulse', blurb: 'Eyes pulse big and small on the beat while the head sways.', calm: { eyeScale: 1.05 }, keys: [
+    [0, E, {}], ...discoKeys, [2.3, O, { eyeScale: 1.1 }], [2.7, E, {}], [3, E, {}]
+  ] },
+  { id: 'wow', name: 'Wow, Slowly', blurb: 'A gentle, awed zoom with the eyes drifting up, then a soft release.', calm: { eyeScale: 1.08 }, keys: [
+    [0, E, {}], [1.2, E, { eyeScale: 1.5, eyeY: -.04, ...sq(.98, 1.03, -.025) }], [2, E, { eyeScale: 1.55, eyeY: -.045, ...sq(.98, 1.03, -.03) }],
+    [2.7, E, { eyeScale: 1.1, eyeY: -.01 }], [3, E, {}], [3.4, E, {}]
+  ] },
+  { id: 'popcorn', name: 'Pop-Pop-Pop', blurb: 'Three pops, each bigger, then a deflate and a happy settle.', calm: { eyeScale: 1.12 }, keys: [
+    [0, E, {}], [.12, O, { eyeScale: 1.25 }], [.26, I, { eyeScale: .95 }], [.4, O, { eyeScale: 1.45, ...sq(.98, 1.03) }], [.56, I, { eyeScale: .9 }],
+    [.7, O, { eyeScale: 1.65, ...sq(.96, 1.06, -.02) }], [1, E, { eyeScale: 1.65, ...sq(.96, 1.06, -.02) }], [1.2, I, { eyeScale: .55, ...sq(1.05, .93) }],
+    [1.55, O, { eyeScale: 1.12 }], [1.85, E, { eyeScale: .96 }], [2.1, E, {}], [2.6, E, {}]
+  ] },
+  { id: 'sideeye', name: 'Side-Eye', blurb: 'A smug sideways look with one bigger eye, a flick the other way, then a wide grin-stare.', calm: { eyeX: .05, eyeScaleL: 1.08, eyeScaleR: .94 }, keys: [
+    [0, E, {}], [.3, O, sideLook], [1, E, sideLook], [1.15, O, flipFlop], [1.9, E, flipFlop], [2.15, O, { eyeScale: 1.3 }], [2.5, E, { eyeScale: 1.3 }],
+    [2.8, O, {}], [3.2, E, {}]
+  ] },
+  { id: 'yoyo', name: 'Yo-Yo', blurb: 'Eyes bob up big and drop down small, twice, like on a string.', calm: { eyeScale: 1.05 }, keys: [
+    [0, E, {}], [.3, O, { eyeY: -.1, eyeScale: 1.3, bodyY: -.02 }], [.55, E, { eyeY: -.1, eyeScale: 1.3, bodyY: -.02 }],
+    [.85, I, { eyeY: .06, eyeScale: .65, ...sq(1.04, .96, .02) }], [1.1, O, { eyeY: -.12, eyeScale: 1.5, bodyY: -.025 }],
+    [1.3, E, { eyeY: -.12, eyeScale: 1.5, bodyY: -.025 }], [1.6, I, { eyeY: .05, eyeScale: .7 }], [1.9, O, { eyeY: -.02, eyeScale: 1.12 }], [2.4, E, {}]
+  ] }
+];
+MORE.forEach((v, i) => { v.no = 7 + i; });
+VARIANTS.push(...MORE);
+
 const n = v => +v.toFixed(3);
 function full(p) {
   return {
     eyeScaleL: (p.eyeScaleL ?? 1) * (p.eyeScale ?? 1),
     eyeScaleR: (p.eyeScaleR ?? 1) * (p.eyeScale ?? 1),
-    eyeOpen: p.eyeOpen ?? 1, eyeX: p.eyeX ?? 0, eyeY: p.eyeY ?? 0, eyeRoll: p.eyeRoll ?? 0,
+    eyeSpread: p.eyeSpread ?? 1, eyeOpen: p.eyeOpen ?? 1, eyeX: p.eyeX ?? 0, eyeY: p.eyeY ?? 0, eyeRoll: p.eyeRoll ?? 0,
     bodyX: p.bodyX ?? 0, bodyY: p.bodyY ?? 0,
     bodyScaleX: p.bodyScaleX ?? 1, bodyScaleY: p.bodyScaleY ?? 1, bodyRotation: p.bodyRotation ?? 0
   };
@@ -435,8 +591,8 @@ function full(p) {
 const TRACKS = {
   body: { sel: '.body', tf: p => `translate(${n(p.bodyX * BODY_UNIT)}%, ${n(p.bodyY * BODY_UNIT)}%) rotate(${n(p.bodyRotation)}deg) scale(${n(p.bodyScaleX)}, ${n(p.bodyScaleY)})` },
   eyes: { sel: '.eyes', tf: p => `translate(${n(p.eyeX * EYE_UNIT)}%, ${n(p.eyeY * EYE_UNIT)}%) rotate(${n(p.eyeRoll)}deg)` },
-  l: { sel: '.eye.l', tf: p => `scale(${n(p.eyeScaleL)}, ${n(p.eyeScaleL * p.eyeOpen)})` },
-  r: { sel: '.eye.r', tf: p => `scale(${n(p.eyeScaleR)}, ${n(p.eyeScaleR * p.eyeOpen)})` }
+  l: { sel: '.eye.l', tf: p => `translateX(${n(-(p.eyeSpread - 1) * SPREAD_UNIT)}%) scale(${n(p.eyeScaleL)}, ${n(p.eyeScaleL * p.eyeOpen)})` },
+  r: { sel: '.eye.r', tf: p => `translateX(${n((p.eyeSpread - 1) * SPREAD_UNIT)}%) scale(${n(p.eyeScaleR)}, ${n(p.eyeScaleR * p.eyeOpen)})` }
 };
 const dur = v => v.keys[v.keys.length - 1][0];
 
@@ -534,16 +690,162 @@ function setReduce(on) {
   document.getElementById('rmState').textContent = `System setting detected: Reduce Motion ${system('(prefers-reduced-motion: reduce)') ? 'on' : 'off'}. Switch now: ${on ? 'on' : 'off'}.`;
 }
 document.querySelectorAll('[data-theme-set]').forEach(b => b.addEventListener('click', () => setTheme(b.dataset.themeSet)));
-document.getElementById('rm').addEventListener('change', e => setReduce(e.target.checked));
+document.getElementById('rm').addEventListener('change', e => { setReduce(e.target.checked); syncChain(); });
 document.getElementById('pause').addEventListener('click', e => {
   const paused = root.toggleAttribute('data-paused');
   e.currentTarget.textContent = paused ? 'Play' : 'Pause';
+  chain.anims.forEach(a => (paused ? a.pause() : a.play()));
 });
 document.getElementById('restart').addEventListener('click', () => {
-  document.getAnimations().forEach(a => { a.cancel(); a.play(); });
+  document.getAnimations().filter(a => !a.effect.target.closest('.chainav')).forEach(a => { a.cancel(); a.play(); });
 });
+
+const MOVES = VARIANTS.filter(v => v.no > 0);
+const byId = Object.fromEntries(VARIANTS.map(v => [v.id, v]));
+
+function mulberry32(seed) {
+  let a = seed >>> 0;
+  return () => {
+    a = (a + 0x6D2B79F5) >>> 0;
+    let t = Math.imul(a ^ (a >>> 15), 1 | a);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+function shuffled(ids, rand) {
+  const order = ids.slice();
+  for (let i = order.length - 1; i > 0; i--) {
+    const j = Math.floor(rand() * (i + 1));
+    [order[i], order[j]] = [order[j], order[i]];
+  }
+  return order;
+}
+function pairsOf(order, before) {
+  const seq = before == null ? order : [before, ...order];
+  const pairs = new Set();
+  for (let i = 0; i + 1 < seq.length; i++) pairs.add(`${seq[i]}>${seq[i + 1]}`);
+  return pairs;
+}
+
+class MoveBag {
+  constructor(ids, seed, last = null) {
+    this.ids = ids; this.rand = mulberry32(seed); this.queue = [];
+    this.bag = 0; this.last = last; this.previousPairs = new Set();
+  }
+  accepts(order) {
+    if (order[0] === this.last) return false;
+    for (const pair of pairsOf(order, this.last)) if (this.previousPairs.has(pair)) return false;
+    return true;
+  }
+  fill() {
+    let order = shuffled(this.ids, this.rand);
+    for (let attempt = 1; attempt < 200 && !this.accepts(order); attempt++) order = shuffled(this.ids, this.rand);
+    if (order[0] === this.last) [order[0], order[1]] = [order[1], order[0]];
+    this.previousPairs = pairsOf(order, this.last);
+    order.forEach((id, index) => this.queue.push({ id, bag: this.bag, index, size: order.length }));
+    this.last = order[order.length - 1];
+    this.bag++;
+  }
+  peek(count) {
+    while (this.queue.length < count) this.fill();
+    return this.queue.slice(0, count);
+  }
+  take() { return this.peek(1) && this.queue.shift(); }
+}
+
+function selfTest(seeds, bags) {
+  const ids = MOVES.map(v => v.id);
+  const result = { orders: 0, moves: 0, repeats: 0, missing: 0, repeatedPairs: 0 };
+  for (let seed = 1; seed <= seeds; seed++) {
+    const bag = new MoveBag(ids, seed);
+    const played = Array.from({ length: ids.length * bags }, () => bag.take().id);
+    result.orders++; result.moves += played.length;
+    for (let i = 1; i < played.length; i++) if (played[i] === played[i - 1]) result.repeats++;
+    let before = null, earlier = new Set();
+    for (let b = 0; b < bags; b++) {
+      const slice = played.slice(b * ids.length, (b + 1) * ids.length);
+      if (new Set(slice).size !== ids.length) result.missing++;
+      const pairs = pairsOf(slice, before);
+      for (const pair of pairs) if (earlier.has(pair)) result.repeatedPairs++;
+      earlier = pairs; before = slice[slice.length - 1];
+    }
+  }
+  return result;
+}
+
+const chain = { run: 0, anims: [], seq: new MoveBag(MOVES.map(v => v.id), 434), now: null, played: 0, repeats: 0 };
+const stage = document.getElementById('chainStage');
+stage.innerHTML = [[190, ACCENTS[0]], [127, ACCENTS[1]], [53, ACCENTS[0]], [26, ACCENTS[1]]]
+  .map(([d, a]) => avatar({ id: 'chain' }, d, a, 'chainav')).join('');
+
+function trackFrames(v, track) {
+  return v.keys.map(([time, , pose], i) => {
+    const next = v.keys[i + 1];
+    return { offset: time / dur(v), transform: track.tf(full(pose)), easing: next ? EASE[next[1]] : 'linear' };
+  });
+}
+function renderChain(v) {
+  document.getElementById('nowName').textContent = v ? `${v.no} · ${v.name}` : 'Holding still';
+  document.getElementById('nowMeta').textContent = v ? `${dur(v)} s, starts and ends at rest` : '';
+  const strip = document.getElementById('strip');
+  if (root.dataset.rm === 'on') {
+    strip.innerHTML = '<li class="note">Reduce Motion is on: no chaining. The avatar holds still and breathes in opacity (1 to 0.8 over 2 s).</li>';
+    return;
+  }
+  strip.innerHTML = chain.seq.peek(8).map(e => {
+    const m = byId[e.id];
+    return `<li class="${e.index === 0 ? 'fresh' : ''}">${e.index === 0 ? '<span class="tagline">new bag</span>' : ''}<b>${m.no}</b> ${m.name}<span>${dur(m)} s</span></li>`;
+  }).join('');
+  document.getElementById('bagMeta').textContent = chain.now ? `Bag ${chain.now.bag + 1}, move ${chain.now.index + 1} of ${chain.now.size}. Played ${chain.played}, immediate repeats ${chain.repeats}.` : '';
+}
+async function chainLoop(run) {
+  while (run === chain.run) {
+    const entry = chain.seq.take();
+    if (chain.now && chain.now.id === entry.id) chain.repeats++;
+    chain.now = entry; chain.played++;
+    const v = byId[entry.id];
+    renderChain(v);
+    chain.anims = [];
+    document.querySelectorAll('.chainav').forEach(el => {
+      for (const track of Object.values(TRACKS)) {
+        chain.anims.push(el.querySelector(track.sel).animate(trackFrames(v, track), { duration: dur(v) * 1000, easing: 'linear' }));
+      }
+    });
+    if (root.hasAttribute('data-paused')) chain.anims.forEach(a => a.pause());
+    try { await Promise.all(chain.anims.map(a => a.finished)); } catch { if (run !== chain.run) return; }
+  }
+}
+function stopChain() {
+  chain.run++;
+  chain.anims.forEach(a => a.cancel());
+  chain.anims = [];
+}
+function syncChain() {
+  stopChain();
+  if (root.dataset.rm === 'on') { renderChain(null); return; }
+  chainLoop(chain.run);
+}
+function reseed(seed) {
+  chain.seq = new MoveBag(MOVES.map(v => v.id), seed, chain.now ? chain.now.id : null);
+  renderChain(chain.now ? byId[chain.now.id] : null);
+}
+document.getElementById('seed').addEventListener('change', e => reseed(+e.target.value || 1));
+document.getElementById('reshuffle').addEventListener('click', () => {
+  const seed = Math.floor(Math.random() * 1e6);
+  document.getElementById('seed').value = seed;
+  reseed(seed);
+});
+
+const test = selfTest(200, 4);
+document.getElementById('selfTest').textContent =
+  `Order rules self-test: ${test.orders} seeded orders, ${test.moves} moves, ${test.repeats} immediate repeats, ${test.missing} bags missing a move, ${test.repeatedPairs} repeated adjacent pairs across reshuffles.`;
+window.mockup = { MoveBag, selfTest, VARIANTS, MOVES };
+
+const watcher = new IntersectionObserver(entries => entries.forEach(e => e.target.classList.toggle('off', !e.isIntersecting)));
+document.querySelectorAll('.row').forEach(r => watcher.observe(r));
 
 setTheme(system('(prefers-color-scheme: dark)') ? 'dark' : 'light');
 setReduce(system('(prefers-reduced-motion: reduce)'));
 renderContext();
+syncChain();
 </script>
