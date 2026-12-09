@@ -88,7 +88,9 @@ struct ChatComposer: View {
         !draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || !attachments.isEmpty
     }
 
-    private var promptText: Text { prompt.map { Text($0) } ?? (answersQuestion ? Text("Or type your own answer") : Text("Message \(botName)")) }
+    private var promptString: String {
+        prompt ?? (answersQuestion ? String(localized: "Or type your own answer") : String(localized: "Message \(botName)"))
+    }
 
     private var actionFill: Color { BubblePalette.ink(accent: accent) }
     private var actionInk: Color { BubblePalette.inkText(accent: accent) }
@@ -152,15 +154,9 @@ struct ChatComposer: View {
         return .handled
     }
 
-    private func completeSlash(_ press: KeyPress) -> KeyPress.Result {
-        guard let trigger = slashTrigger, let item = selectedSlash, press.modifiers.isEmpty, !isComposingText else { return .ignored }
+    private func completeSlash(_ modifiers: EventModifiers) -> KeyPress.Result {
+        guard let trigger = slashTrigger, let item = selectedSlash, modifiers.isEmpty, !isComposingText else { return .ignored }
         apply(SlashCatalog.complete(item, over: trigger, in: draft))
-        return .handled
-    }
-
-    private func dismissSlash(_ press: KeyPress) -> KeyPress.Result {
-        guard slashTrigger != nil, !isComposingText else { return .ignored }
-        dismissedDraft = draft
         return .handled
     }
 
@@ -183,9 +179,9 @@ struct ChatComposer: View {
         focused.wrappedValue = true
     }
 
-    private func handleReturn(_ press: KeyPress) -> KeyPress.Result {
+    private func handleReturn(_ modifiers: EventModifiers) -> KeyPress.Result {
         let action = ComposerKeys.returnAction(
-            modifiers: press.modifiers.composerModifiers,
+            modifiers: modifiers.composerModifiers,
             isComposing: isComposingText,
             platform: ComposerInput.platform,
             hasCompletionSelection: selectedSlash != nil || selectedFileRef != nil
@@ -232,45 +228,64 @@ struct ChatComposer: View {
     }
 
     private var field: some View {
-        PalTextField(
-            "", text: $draft, selection: $selection, prompt: promptText, axis: .vertical
+        ComposerTextField(
+            text: $draft, selection: $selection, isFocused: focusBinding, placeholder: promptString, lineLimit: 1...5,
+            onKey: handleKey, onSubmit: submitFromField
         )
-            .hermesText(.composerField)
-            .foregroundStyle(PalTokens.textPrimary)
-            .lineLimit(1...5)
-            .focused(focused)
-            .submitLabel(.send)
-            .onSubmit {
-                if let item = selectedSlash {
-                    pickSlash(item)
-                } else if hasContent, canSend {
-                    send(draft)
-                }
-            }
-            .onKeyPress(.escape, phases: .down, action: dismissSlash)
-            .onKeyPress(.upArrow, phases: .down) { _ in moveSlashSelection(by: -1) }
-            .onKeyPress(.downArrow, phases: .down) { _ in moveSlashSelection(by: 1) }
-            .onKeyPress(.tab, phases: .down, action: completeSlash)
-            .macOnly { field in
-                field
-                    .onKeyPress(.escape, phases: .down) { _ in
-                        guard isFileRefOpen, !isComposingText else { return .ignored }
-                        dismissedDraft = draft
-                        return .handled
-                    }
-                    .onKeyPress(.upArrow, phases: .down) { _ in moveFileRefSelection(by: -1) }
-                    .onKeyPress(.downArrow, phases: .down) { _ in moveFileRefSelection(by: 1) }
-                    .onKeyPress(.tab, phases: .down) { press in
-                        guard let item = selectedFileRef, press.modifiers.isEmpty, !isComposingText else { return .ignored }
-                        pickFileRef(item, descend: true)
-                        return .handled
-                    }
-            }
-            .onKeyPress(.return, phases: .down, action: handleReturn)
             .padding(.horizontal, 6)
             .frame(minHeight: ComposerGeometry.buttonDiameter)
-            .accessibilityLabel(prompt.map { Text($0) } ?? Text("Message \(botName)"))
-            .accessibilityIdentifier("composerField")
+    }
+
+    private var focusBinding: Binding<Bool> {
+        Binding(get: { focused.wrappedValue }, set: { focused.wrappedValue = $0 })
+    }
+
+    private func submitFromField() {
+        if let item = selectedSlash {
+            pickSlash(item)
+        } else if hasContent, canSend {
+            send(draft)
+        }
+    }
+
+    private var completionOpen: Bool {
+        #if os(macOS)
+        slashTrigger != nil || isFileRefOpen
+        #else
+        slashTrigger != nil
+        #endif
+    }
+
+    private func moveCompletion(by step: Int) -> Bool {
+        #if os(macOS)
+        moveSlashSelection(by: step) == .handled || moveFileRefSelection(by: step) == .handled
+        #else
+        moveSlashSelection(by: step) == .handled
+        #endif
+    }
+
+    private func completeCompletion(_ modifiers: EventModifiers) -> Bool {
+        #if os(macOS)
+        if completeSlash(modifiers) == .handled { return true }
+        guard let item = selectedFileRef, modifiers.isEmpty, !isComposingText else { return false }
+        pickFileRef(item, descend: true)
+        return true
+        #else
+        return completeSlash(modifiers) == .handled
+        #endif
+    }
+
+    private func handleKey(_ press: ComposerKeyPress) -> Bool {
+        switch press.key {
+        case .escape:
+            guard completionOpen, !isComposingText else { return false }
+            dismissedDraft = draft
+            return true
+        case .up: return moveCompletion(by: -1)
+        case .down: return moveCompletion(by: 1)
+        case .tab: return completeCompletion(press.modifiers)
+        case .return: return handleReturn(press.modifiers) == .handled
+        }
     }
 }
 
@@ -365,35 +380,5 @@ extension ChatComposer {
             .frame(width: ComposerGeometry.buttonDiameter, height: ComposerGeometry.buttonDiameter)
             .background(actionFill, in: Circle())
             .minimumHitTarget(visual: ComposerGeometry.buttonDiameter)
-    }
-}
-
-private enum ComposerGeometry {
-    static var buttonDiameter: CGFloat {
-        PlatformVariant.pick(mac: 27, iOS: ChatMetrics.composerButtonDiameter)
-    }
-
-    static var verticalInset: CGFloat {
-        PlatformVariant.pick(mac: 7, iOS: ChatMetrics.composerInset)
-    }
-
-    static var singleLineHeight: CGFloat {
-        max(ChatMetrics.composerHeight, buttonDiameter + verticalInset * 2)
-    }
-}
-
-private struct ComposerSurface: ViewModifier {
-    let cornerRadius: CGFloat
-    let clear: Bool
-
-    func body(content: Content) -> some View {
-        let shape = RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
-        PalGlassContainer {
-            if clear {
-                content.palClearGlass(shape, interactive: false)
-            } else {
-                content.palGlass(shape, interactive: false)
-            }
-        }
     }
 }

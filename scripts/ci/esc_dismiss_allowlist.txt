@@ -5,7 +5,6 @@ App/Chat/ImageViewer/MacImageViewer.swift:onKeyPress(.escape  owned by the media
 App/Chat/ImageViewer/MacMediaViewer.swift:onKeyPress(.escape  owned by the media preview units, migrate after they merge
 Packages/PalDesign/Sources/PalDesign/Components/SecretEntry.swift:.keyboardShortcut(.cancelAction  glass input work in PRs 364 and 365, migrate after they merge
 App/Kanban/KanbanFilterBar.swift:onKeyPress(.escape  ESC clears the filter text first, the popup closes on the next ESC
-App/Chat/ChatComposer.swift:onKeyPress(.escape  ESC dismisses the slash and file-reference menu first, edit-first rule
 App/Chat/MessageMenu.swift:.sheet(  iOS-only message action sheet (#if os(iOS)), touch-driven and dismissed by its own back and tap-away
 App/PalApp.swift:.sheet(  iOS system sheet; its SheetChrome Close carries the shared cancel shortcut (iPad hardware keyboard)
 App/Platform/InAppBrowser.swift:.fullScreenCover(  iOS-only Safari view controller, Done is owned by SFSafariViewController
