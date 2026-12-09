@@ -93,7 +93,11 @@ async def test_streamed_reply_then_marker_shows_the_reply_once(monkeypatch, tmp_
 
     monkeypatch.setattr("hermes_cli.lifecycle.invoke_hook", output_hook)
     (tmp_path / "config.yaml").write_text(yaml.safe_dump({
-        "display": {"interim_assistant_messages": False, "tool_progress": "off"},
+        "display": {
+            "interim_assistant_messages": False,
+            "tool_progress": "off",
+            "platforms": {"slack": {"compact_replies": False}},
+        },
     }))
     agent = real_loop.agent
     agent.valid_tool_names.add("todo_list")
