@@ -120,10 +120,12 @@ struct UserBodyText: View {
 
 struct ComposerFileMentions: View {
     let draft: String
+    let isPickingLast: Bool
 
     private var line: String {
-        FileMentions.find(in: draft)
-            .filter { $0.range.upperBound < draft.endIndex }
+        let lastEnd = draft.endIndex
+        return FileMentions.find(in: draft)
+            .filter { !(isPickingLast && $0.range.upperBound == lastEnd) }
             .map { String(draft[$0.range]) }
             .joined(separator: "   ")
     }
