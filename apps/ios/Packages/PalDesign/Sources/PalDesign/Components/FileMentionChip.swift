@@ -27,11 +27,34 @@ public struct FileMentionChipStyle {
 
 public enum FileMentionChipRenderer {
     private static let missingAlpha: CGFloat = 0.4
+    private static let neutralAvatarAlpha: CGFloat = 0.22
 
     public static func render(symbol: String, name: String, isMissing: Bool, style: FileMentionChipStyle) -> FileMentionChip? {
-        let (regular, label, iconSize, ink, scale) = (style.regular, style.label, style.iconSize, style.ink, style.scale)
-        guard let glyph = InlineFileMentionIcon.inkGlyph(symbol: symbol, size: iconSize) else { return nil }
-        let place = InlineFileMentionIcon.placement(of: glyph, in: iconSize)
+        guard let glyph = InlineFileMentionIcon.inkGlyph(symbol: symbol, size: style.iconSize) else { return nil }
+        let place = InlineFileMentionIcon.placement(of: glyph, in: style.iconSize)
+        return draw(name: name, glyphSize: place.size, isMissing: isMissing, style: style) { context, rect, color in
+            context.clip(to: rect, mask: glyph)
+            context.setFillColor(color)
+            context.fill(rect)
+        }
+    }
+
+    public static func render(avatar: CGImage?, name: String, style: FileMentionChipStyle) -> FileMentionChip? {
+        draw(name: name, glyphSize: CGSize(width: style.iconSize, height: style.iconSize), isMissing: false, style: style) { context, rect, color in
+            if let avatar {
+                context.draw(avatar, in: rect)
+            } else {
+                context.setFillColor(color.copy(alpha: color.alpha * neutralAvatarAlpha) ?? color)
+                context.fillEllipse(in: rect)
+            }
+        }
+    }
+
+    private static func draw(
+        name: String, glyphSize: CGSize, isMissing: Bool, style: FileMentionChipStyle,
+        glyph: (CGContext, CGRect, CGColor) -> Void
+    ) -> FileMentionChip? {
+        let (regular, label, ink, scale) = (style.regular, style.label, style.ink, style.scale)
         let color = isMissing ? (ink.copy(alpha: ink.alpha * missingAlpha) ?? ink) : ink
         let line = CTLineCreateWithAttributedString(NSAttributedString(string: name, attributes: [
             NSAttributedString.Key(kCTFontAttributeName as String): label,
@@ -42,7 +65,7 @@ public enum FileMentionChipRenderer {
         let descent = CTFontGetDescent(regular)
         let height = ceil(ascent + descent)
         let baseline = height - ascent
-        let labelX = place.width + InlineFileMentionMetrics.iconGap
+        let labelX = glyphSize.width + InlineFileMentionMetrics.iconGap
         let width = ceil(labelX + labelWidth)
         guard let context = CGContext(
             data: nil, width: Int(ceil(width * scale)), height: Int(ceil(height * scale)), bitsPerComponent: 8, bytesPerRow: 0,
@@ -50,11 +73,11 @@ public enum FileMentionChipRenderer {
             bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
         ) else { return nil }
         context.scaleBy(x: scale, y: scale)
-        let iconRect = CGRect(x: 0, y: baseline + CTFontGetCapHeight(regular) / 2 - place.height / 2, width: place.width, height: place.height)
+        let glyphRect = CGRect(
+            x: 0, y: baseline + CTFontGetCapHeight(regular) / 2 - glyphSize.height / 2, width: glyphSize.width, height: glyphSize.height
+        )
         context.saveGState()
-        context.clip(to: iconRect, mask: glyph)
-        context.setFillColor(color)
-        context.fill(iconRect)
+        glyph(context, glyphRect, color)
         context.restoreGState()
         context.textPosition = CGPoint(x: labelX, y: baseline)
         CTLineDraw(line, context)

@@ -237,7 +237,7 @@ struct ChatComposer: View {
 
     private var field: some View {
         ComposerTextField(
-            text: $draft, selection: $selection, isFocused: focusBinding, placeholder: promptString, lineLimit: 1...5,
+            text: $draft, selection: $selection, isFocused: focusBinding, bots: composerBots, placeholder: promptString, lineLimit: 1...5,
             onKey: handleKey, onSubmit: submitFromField
         )
             .padding(.horizontal, 6)

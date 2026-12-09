@@ -14,10 +14,29 @@ public struct ComposerReference: Sendable, Hashable {
     }
 }
 
+public struct ComposerBotMention: Sendable, Hashable {
+    public let botID: String
+    public let name: String
+
+    public init(botID: String, name: String) {
+        self.botID = botID
+        self.name = name
+    }
+}
+
 public struct ComposerDocument: Sendable, Equatable {
     public enum Piece: Sendable, Equatable {
         case text(String)
         case reference(ComposerReference)
+        case bot(ComposerBotMention)
+
+        public var raw: String {
+            switch self {
+            case .text(let text): text
+            case .reference(let reference): reference.raw
+            case .bot(let bot): bot.name
+            }
+        }
     }
 
     public private(set) var pieces: [Piece]
@@ -37,25 +56,39 @@ public struct ComposerDocument: Sendable, Equatable {
         self.pieces = merged
     }
 
-    public init(draft: String) {
+    public init(draft: String, mentions: [ComposerMention] = []) {
+        var tokens: [(range: Range<String.Index>, piece: Piece)] = []
+        for mention in FileMentions.find(in: draft) where Self.isFinished(mention, in: draft) {
+            tokens.append((mention.range, .reference(ComposerReference(raw: String(draft[mention.range]), path: mention.path, kind: mention.kind))))
+        }
+        for mention in mentions {
+            guard let range = Self.range(of: mention, in: draft), !tokens.contains(where: { $0.range.overlaps(range) }) else { continue }
+            tokens.append((range, .bot(ComposerBotMention(botID: mention.botID, name: mention.name))))
+        }
+        tokens.sort { $0.range.lowerBound < $1.range.lowerBound }
         var pieces: [Piece] = []
         var cursor = draft.startIndex
-        for mention in FileMentions.find(in: draft) where Self.isFinished(mention, in: draft) {
-            pieces.append(.text(String(draft[cursor..<mention.range.lowerBound])))
-            pieces.append(.reference(ComposerReference(raw: String(draft[mention.range]), path: mention.path, kind: mention.kind)))
-            cursor = mention.range.upperBound
+        for token in tokens {
+            pieces.append(.text(String(draft[cursor..<token.range.lowerBound])))
+            pieces.append(token.piece)
+            cursor = token.range.upperBound
         }
         pieces.append(.text(String(draft[cursor...])))
         self.init(pieces: pieces)
     }
 
     public var draft: String {
-        pieces.reduce(into: "") { result, piece in
-            switch piece {
-            case .text(let text): result += text
-            case .reference(let reference): result += reference.raw
-            }
+        pieces.reduce(into: "") { $0 += $1.raw }
+    }
+
+    public var mentions: [ComposerMention] {
+        var offset = 0
+        var found: [ComposerMention] = []
+        for piece in pieces {
+            if case .bot(let bot) = piece { found.append(ComposerMention(botID: bot.botID, name: bot.name, offset: offset)) }
+            offset += piece.raw.count
         }
+        return found
     }
 
     public var references: [ComposerReference] {
@@ -66,7 +99,7 @@ public struct ComposerDocument: Sendable, Equatable {
         pieces.reduce(0) { total, piece in
             switch piece {
             case .text(let text): total + text.utf16.count
-            case .reference: total + 1
+            case .reference, .bot: total + 1
             }
         }
     }
@@ -81,8 +114,8 @@ public struct ComposerDocument: Sendable, Equatable {
                 if raw <= rawStart + length { return displayStart + max(0, raw - rawStart) }
                 rawStart += length
                 displayStart += length
-            case .reference(let reference):
-                let length = reference.raw.utf16.count
+            case .reference, .bot:
+                let length = piece.raw.utf16.count
                 if raw <= rawStart { return displayStart }
                 if raw < rawStart + length { return raw - rawStart < length - (raw - rawStart) ? displayStart : displayStart + 1 }
                 rawStart += length
@@ -102,13 +135,22 @@ public struct ComposerDocument: Sendable, Equatable {
                 if display <= displayStart + length { return rawStart + max(0, display - displayStart) }
                 rawStart += length
                 displayStart += length
-            case .reference(let reference):
+            case .reference, .bot:
                 if display <= displayStart { return rawStart }
-                rawStart += reference.raw.utf16.count
+                rawStart += piece.raw.utf16.count
                 displayStart += 1
             }
         }
         return rawStart
+    }
+
+    private static func range(of mention: ComposerMention, in draft: String) -> Range<String.Index>? {
+        guard !mention.name.isEmpty, mention.offset >= 0,
+              let lower = draft.index(draft.startIndex, offsetBy: mention.offset, limitedBy: draft.endIndex),
+              let upper = draft.index(lower, offsetBy: mention.name.count, limitedBy: draft.endIndex),
+              draft[lower..<upper] == mention.name
+        else { return nil }
+        return lower..<upper
     }
 
     private static func isFinished(_ mention: FileMention, in draft: String) -> Bool {
