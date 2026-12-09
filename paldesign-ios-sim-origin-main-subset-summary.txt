@@ -1,0 +1,13 @@
+✘ Test "a column of any size yields the platform bubble width" recorded an issue at BubbleWidthRuleTests.swift:12:9: Expectation failed: ChatMetrics.bubbleWidth(inColumn: 400) == 400 * ChatMetrics.bubbleWidthFraction
+✘ Test "the body keeps the exact emoji colour in light and dark" recorded an issue with 1 argument scheme → .light at PrimaryHeartTests.swift:38:9: Expectation failed: abs(Int(pixels.rgba[offset + 1]) - Self.emoji.green) <= 1
+✘ Test "the body keeps the exact emoji colour in light and dark" recorded an issue with 1 argument scheme → .light at PrimaryHeartTests.swift:39:9: Expectation failed: abs(Int(pixels.rgba[offset + 2]) - Self.emoji.blue) <= 1
+✘ Test "the body keeps the exact emoji colour in light and dark" recorded an issue with 1 argument scheme → .dark at PrimaryHeartTests.swift:38:9: Expectation failed: abs(Int(pixels.rgba[offset + 1]) - Self.emoji.green) <= 1
+✘ Test "the body keeps the exact emoji colour in light and dark" recorded an issue with 1 argument scheme → .dark at PrimaryHeartTests.swift:39:9: Expectation failed: abs(Int(pixels.rgba[offset + 2]) - Self.emoji.blue) <= 1
+✘ Test "the body is one flat colour with no seams, shading or gloss" recorded an issue with 1 argument shape → "circle" at SolidRenderTests.swift:49:9: Expectation failed: Double(bodyColoured) / Double(inside) > 0.85
+✘ Test "the body is one flat colour with no seams, shading or gloss" recorded an issue with 1 argument shape → "circle" at SolidRenderTests.swift:50:9: Expectation failed: Double(shaded) / Double(inside) < 0.01
+✘ Test "the body is one flat colour with no seams, shading or gloss" recorded an issue with 1 argument shape → "blobatar:k7q2m9x0:round" at SolidRenderTests.swift:49:9: Expectation failed: Double(bodyColoured) / Double(inside) > 0.85
+✘ Test "the body is one flat colour with no seams, shading or gloss" recorded an issue with 1 argument shape → "blobatar:k7q2m9x0:round" at SolidRenderTests.swift:50:9: Expectation failed: Double(shaded) / Double(inside) < 0.01
+✘ Test "the body is one flat colour with no seams, shading or gloss" recorded an issue with 1 argument shape → "hexagon" at SolidRenderTests.swift:49:9: Expectation failed: Double(bodyColoured) / Double(inside) > 0.85
+✘ Test "the body is one flat colour with no seams, shading or gloss" recorded an issue with 1 argument shape → "hexagon" at SolidRenderTests.swift:50:9: Expectation failed: Double(shaded) / Double(inside) < 0.01
+✘ Test run with 9 tests in 3 suites failed after 2.721 seconds with 11 issues.
+** TEST FAILED **
