@@ -83,22 +83,8 @@ struct MentionedText: View {
         .task(id: paths) {
             try? await Task.sleep(for: .milliseconds(250))
             guard !Task.isCancelled else { return }
-            missing = await unavailable(among: paths)
-        }
-    }
-
-    private func unavailable(among paths: [String]) async -> Set<String> {
-        guard let check = actions?.check else { return [] }
-        return await withTaskGroup(of: String?.self) { group in
-            for path in Set(paths) {
-                group.addTask {
-                    let availability = try? await check(FileReference(path: path, directive: ""))
-                    return availability == .unavailable ? path : nil
-                }
-            }
-            var gone: Set<String> = []
-            for await path in group { if let path { gone.insert(path) } }
-            return gone
+            guard let check = actions?.check else { return }
+            missing = await FileMentionAvailability.unavailable(among: paths, check: check)
         }
     }
 }
@@ -114,28 +100,6 @@ struct UserBodyText: View {
             InlineText(text: parts.attributedBody, highlight: highlight, isCurrentMatch: isCurrentMatch, foreground: foreground)
         } else {
             MentionedText(text: parts.body, mentions: parts.mentions, highlight: highlight, isCurrentMatch: isCurrentMatch, foreground: foreground)
-        }
-    }
-}
-
-struct ComposerFileMentions: View {
-    let draft: String
-    let isPickingLast: Bool
-
-    private var line: String {
-        let lastEnd = draft.endIndex
-        return FileMentions.find(in: draft)
-            .filter { !(isPickingLast && $0.range.upperBound == lastEnd) }
-            .map { String(draft[$0.range]) }
-            .joined(separator: "   ")
-    }
-
-    var body: some View {
-        if !line.isEmpty {
-            MentionedText(text: line, mentions: FileMentions.find(in: line), highlight: "", isCurrentMatch: false)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .padding(.horizontal, ChatMetrics.composerInset)
-                .accessibilityIdentifier("composerFileMentions")
         }
     }
 }

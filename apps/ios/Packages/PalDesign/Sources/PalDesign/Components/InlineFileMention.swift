@@ -41,7 +41,7 @@ public enum InlineFileMentionMetrics {
 
 public enum InlineFileMentionIcon {
     nonisolated(unsafe) private static let cache = NSCache<NSString, PlatformMentionImage>()
-    fileprivate static let rasterScale: CGFloat = 4
+    static let rasterScale: CGFloat = 4
 
     public static func text(symbol: String, size: CGFloat, line: ChatLineBox) -> Text {
         let offset = InlineIconMetrics.baselineOffset(iconHeight: size, line: line)
@@ -82,7 +82,7 @@ public enum InlineFileMentionIcon {
         return glyph.cropping(to: CGRect(x: minX, y: minY, width: maxX - minX + 1, height: maxY - minY + 1))
     }
 
-    fileprivate static func placement(of ink: CGImage, in size: CGFloat) -> CGRect {
+    static func placement(of ink: CGImage, in size: CGFloat) -> CGRect {
         let natural = CGSize(width: CGFloat(ink.width) / rasterScale, height: CGFloat(ink.height) / rasterScale)
         let scale = min(1, size / max(natural.width, natural.height))
         let fitted = CGSize(width: natural.width * scale, height: natural.height * scale)
@@ -100,15 +100,17 @@ extension Image {
 }
 
 extension InlineFileMentionIcon {
-    fileprivate static func draw(symbol: String, size: CGFloat) -> NSImage {
+    static func inkGlyph(symbol: String, size: CGFloat) -> CGImage? {
         let configuration = NSImage.SymbolConfiguration(pointSize: size * 0.9, weight: .regular)
         guard let glyph = NSImage(systemSymbolName: symbol, accessibilityDescription: nil)?.withSymbolConfiguration(configuration) else {
-            return NSImage(size: NSSize(width: size, height: size))
+            return nil
         }
         var rect = NSRect(origin: .zero, size: NSSize(width: glyph.size.width * rasterScale, height: glyph.size.height * rasterScale))
-        guard let raster = glyph.cgImage(forProposedRect: &rect, context: nil, hints: nil), let ink = inkOnly(raster) else {
-            return NSImage(size: NSSize(width: size, height: size))
-        }
+        return glyph.cgImage(forProposedRect: &rect, context: nil, hints: nil).flatMap(inkOnly)
+    }
+
+    fileprivate static func draw(symbol: String, size: CGFloat) -> NSImage {
+        guard let ink = inkGlyph(symbol: symbol, size: size) else { return NSImage(size: NSSize(width: size, height: size)) }
         let place = placement(of: ink, in: size)
         let image = NSImage(size: NSSize(width: place.width + InlineFileMentionMetrics.iconGap, height: size), flipped: false) { _ in
             NSImage(cgImage: ink, size: NSSize(width: place.width, height: place.height)).draw(in: place)
@@ -128,15 +130,19 @@ extension Image {
 }
 
 extension InlineFileMentionIcon {
-    fileprivate static func draw(symbol: String, size: CGFloat) -> UIImage {
+    static func inkGlyph(symbol: String, size: CGFloat) -> CGImage? {
         let configuration = UIImage.SymbolConfiguration(pointSize: size * 0.9, weight: .regular)
         guard let glyph = UIImage(systemName: symbol, withConfiguration: configuration)?.withTintColor(.black, renderingMode: .alwaysOriginal) else {
-            return UIImage()
+            return nil
         }
         let format = UIGraphicsImageRendererFormat()
         format.scale = rasterScale
         let raster = UIGraphicsImageRenderer(size: glyph.size, format: format).image { _ in glyph.draw(at: .zero) }
-        guard let cg = raster.cgImage, let ink = inkOnly(cg) else { return UIImage() }
+        return raster.cgImage.flatMap(inkOnly)
+    }
+
+    fileprivate static func draw(symbol: String, size: CGFloat) -> UIImage {
+        guard let ink = inkGlyph(symbol: symbol, size: size) else { return UIImage() }
         let place = placement(of: ink, in: size)
         let image = UIGraphicsImageRenderer(size: CGSize(width: place.width + InlineFileMentionMetrics.iconGap, height: size)).image { _ in
             UIImage(cgImage: ink, scale: rasterScale, orientation: .up).draw(in: place)
