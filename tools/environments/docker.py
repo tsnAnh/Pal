@@ -358,6 +358,7 @@ def _extra_args_set_shm_size(extra_args: list) -> bool:
 
 
 _NETWORK_FLAGS = ("--network", "--net")
+_NETWORK_MODE_ALIASES = {"default": "bridge"}
 
 
 def _extra_args_network_mode(extra_args: list) -> Optional[str]:
@@ -671,7 +672,8 @@ class DockerEnvironment(BaseEnvironment):
         shm_size: str = _DEFAULT_SHM_SIZE,
         shared_container_key: str = "",
         snap_compat: bool = False,
-        image_pinned: bool = False):
+        image_pinned: bool = False,
+        network_mode: str = ""):
         if cwd == "~":
             cwd = "/root"
         super().__init__(cwd=cwd, timeout=timeout)
@@ -698,6 +700,11 @@ class DockerEnvironment(BaseEnvironment):
         _ensure_docker_available()
 
         resource_args = self._resource_args(image, cpu, memory, disk, network, shm_size, extra_args)
+        if network_mode:
+            if not network:
+                raise RuntimeError("network_mode and docker_network: false contradict each other")
+            resource_args = [*resource_args, f"--network={network_mode}"]
+        self._network_mode = network_mode
         volume_args, writable_args = self._mount_args(volumes, host_cwd, auto_mount_cwd, task_id)
         mount = getattr(self, "host_cwd_mount", None)
         if mount and cwd_follows_host_mount(cwd, mount):
@@ -973,6 +980,19 @@ class DockerEnvironment(BaseEnvironment):
                     "docker_network=false requests an air-gapped "
                     "container — removing it and starting fresh (task=%s, profile=%s).",
                     container_id[:12], actual_mode or "unknown", task_label, profile_name)
+                try:
+                    run_capture([self._docker_exe, "rm", "-f", container_id], timeout=30)
+                except (subprocess.TimeoutExpired, OSError) as e:
+                    logger.warning("Failed to remove mismatched container %s: %s", container_id[:12], e)
+                return False
+
+        if self._network_mode:
+            actual_mode = self._container_network_mode(container_id)
+            if actual_mode is not None and _NETWORK_MODE_ALIASES.get(actual_mode, actual_mode) != self._network_mode:
+                logger.warning(
+                    "Existing container %s has NetworkMode=%s but the spec pins %s — removing it and "
+                    "starting fresh (task=%s, profile=%s).",
+                    container_id[:12], actual_mode, self._network_mode, task_label, profile_name)
                 try:
                     run_capture([self._docker_exe, "rm", "-f", container_id], timeout=30)
                 except (subprocess.TimeoutExpired, OSError) as e:

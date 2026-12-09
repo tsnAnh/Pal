@@ -455,3 +455,52 @@ def test_the_standalone_computer_container_spec_carries_home_and_xdg_under_the_d
     args = created["extra_args"]
     assert [args[i + 1] for i, a in enumerate(args) if a == "-e"] == [
         "HOME=/home/pn", "XDG_CONFIG_HOME=/home/pn/.config", "XDG_CACHE_HOME=/home/pn/.cache"]
+
+
+def test_every_profiles_bot_computer_pins_one_network_mode_and_names_its_display(tmp_path, monkeypatch):
+    from tools.bot_desktop import desktop_container, runtime, sandbox_computer, sandbox_host
+    names = ["default", "ua-bot", "writer"]
+    seen: dict[str, dict] = {}
+    monkeypatch.setattr(desktop_container, "find_docker", lambda: "docker")
+    monkeypatch.setattr(desktop_container, "docker_runtime_name", lambda executable: "Docker")
+    monkeypatch.setattr(sandbox_computer, "docker_volumes", lambda: ["/h/files:/files", "/h/profile:/profile"])
+    for name in names:
+        monkeypatch.setattr(desktop_container, "_environments", {})
+        monkeypatch.setenv("HERMES_HOME", str(tmp_path / name))
+        monkeypatch.setattr(runtime, "_profile_name", lambda name=name: name)
+        monkeypatch.setattr(desktop_container, "DockerEnvironment",
+                            lambda name=name, **kw: seen.setdefault(name, kw) and object())
+        desktop_container.environment("localhost/pal-bot-computer:test", create=True)
+
+    assert set(seen) == set(names)
+    for name, spec in seen.items():
+        assert spec["network_mode"] == sandbox_host.DESKTOP_NETWORK_MODE == "bridge"
+        assert not any(a.startswith(("--network", "--net=", "container:")) for a in spec["extra_args"])
+        assert spec["env"] == {"DISPLAY": ":20", "XAUTHORITY": f"/tmp/hermes-bot-desktop/{name}/Xauthority"}
+
+
+def test_the_screen_launcher_uses_the_display_the_container_spec_names(monkeypatch):
+    from tools.bot_desktop import sandbox_host
+    launched: dict = {}
+
+    class _Env:
+        def get_temp_dir(self):
+            return "/tmp"
+
+    def _run_in(env, argv, *, child_env=None, **kw):
+        if child_env and "HERMES_BD_XAUTH" in child_env:
+            launched.update(child_env)
+        return subprocess.CompletedProcess(argv, 0, stdout=b"", stderr=b"")
+
+    monkeypatch.setattr(sandbox_host.streams, "run_in", _run_in)
+    monkeypatch.setattr(sandbox_host, "_published", lambda env, rdir: {})
+    monkeypatch.setattr(sandbox_host, "stop", lambda env, profile: True)
+    monkeypatch.setattr(sandbox_host, "missing_binaries", lambda env: [])
+    monkeypatch.setattr(sandbox_host, "_user_for", lambda env: None)
+    monkeypatch.setattr(sandbox_host, "poll_until", lambda fn, *a, **k: None)
+    with pytest.raises(RuntimeError):
+        sandbox_host.start(_Env(), "ua-bot", geometry="800x600", wait_seconds=0.1)
+
+    spec = sandbox_host.display_env("ua-bot")
+    assert launched["HERMES_BD_XAUTH"] == spec["XAUTHORITY"]
+    assert f":{launched['HERMES_BD_DISPLAY_NUM']}" == spec["DISPLAY"]

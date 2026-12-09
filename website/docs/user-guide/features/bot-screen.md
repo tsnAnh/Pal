@@ -416,6 +416,22 @@ starts (stop and start the screen); the spec itself changes only when the
 container is recreated, for example by an image switch. A root terminal's `~`
 is not moved.
 
+**Network and display of a Bot Computer container.** The standalone container
+(`bot_desktop.docker_image`) always runs in Docker's or Podman's `bridge` network
+mode: one network namespace, shared by the desktop, the browser `computer_use`
+drives and every app started from the container's shell. It is set in the
+container's spec, never as `container:<id>`, so there is no id to go stale when
+the container restarts or is recreated. A container found with any other mode (an
+older one on Podman's default `pasta`, say) is removed and recreated on the next
+start; its browser profile and shared files are host mounts and stay. The spec
+also carries `DISPLAY=:20` and `XAUTHORITY=<sandbox tmp>/hermes-bot-desktop/<profile>/Xauthority`,
+the values the screen's launcher uses, so a window launched from the container's
+shell renders on the bot screen without exporting anything. After a container
+restart the screen is down (its processes and temp dir are gone) until the next
+`computer_use` or browser call, or **Start screen**, brings it back on the same
+display; a window launched before that fails to open its display rather than
+landing somewhere else.
+
 Runtime state inside the sandbox (X socket, cookie, launcher log) lives under
 `<sandbox tmp>/hermes-bot-desktop/<profile>/`; the host keeps only a marker under
 `<HERMES_HOME>/bot-desktop/`. The browser profile (logins, cookies) lives in the

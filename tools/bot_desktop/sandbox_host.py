@@ -41,6 +41,8 @@ DESKTOP_ENV = {"HOME": DESKTOP_HOME, "XDG_CONFIG_HOME": f"{DESKTOP_HOME}/.config
                "XDG_CACHE_HOME": f"{DESKTOP_HOME}/.cache"}
 _REQUIRED = ("Xvnc", "xfwm4", "xfce4-panel", "xfdesktop", "xfsettingsd", "dbus-run-session", "xauth", "xdpyinfo", "xprop")
 SANDBOX_IMAGE_HINT = "nousresearch/hermes-sandbox:desktop"
+DESKTOP_NETWORK_MODE = "bridge"
+SANDBOX_DISPLAY_NUM = 20
 
 _RELAY = (
     "import os,socket,sys,threading\n"
@@ -116,8 +118,16 @@ def marker_sandbox_alive(marker: dict[str, Any]) -> bool:
     return alive
 
 
+def _desktop_dir(temp_dir: str, profile: str) -> str:
+    return f"{temp_dir.rstrip('/')}/hermes-bot-desktop/{profile}"
+
+
 def _remote_dir(env: Any, profile: str) -> str:
-    return f"{streams.sandbox_temp_dir(env).rstrip('/')}/hermes-bot-desktop/{profile}"
+    return _desktop_dir(streams.sandbox_temp_dir(env), profile)
+
+
+def display_env(profile: str, temp_dir: str = "/tmp") -> dict[str, str]:  # no-tmp: ok — sandbox-side temp dir
+    return {"DISPLAY": f":{SANDBOX_DISPLAY_NUM}", "XAUTHORITY": f"{_desktop_dir(temp_dir, profile)}/Xauthority"}
 
 
 def desktop_home(env: Any) -> str:
@@ -311,10 +321,10 @@ def start(env: Any, profile: str, *, geometry: str, wait_seconds: float = 20.0,
     proc = streams.run_in(env, ["bash", "-c", seed], user=user, timeout=30)
     if proc.returncode != 0:
         raise RuntimeError(f"could not seed the sandbox desktop dir: {proc.stderr.decode('utf-8', 'replace')[-500:]}")
-    num = 20  # one profile per sandbox; the launcher's stale-lock logic handles a leftover :20
     child_env = {
-        **desktop_env(env), "HERMES_BD_PROFILE": profile, "HERMES_BD_DISPLAY_NUM": str(num), "HERMES_BD_SOCKET": f"{rdir}/rfb.sock",
-        "HERMES_BD_XAUTH": f"{rdir}/Xauthority", "HERMES_BD_ENV_FILE": f"{rdir}/env",
+        **desktop_env(env), "HERMES_BD_PROFILE": profile, "HERMES_BD_DISPLAY_NUM": str(SANDBOX_DISPLAY_NUM),
+        "HERMES_BD_SOCKET": f"{rdir}/rfb.sock",
+        "HERMES_BD_XAUTH": display_env(profile, streams.sandbox_temp_dir(env))["XAUTHORITY"], "HERMES_BD_ENV_FILE": f"{rdir}/env",
         "HERMES_BD_CONFIG_HOME": f"{rdir}/xdg", "HERMES_BD_GEOMETRY": geometry, "HERMES_BD_WALLPAPER": f"{rdir}/wallpaper.png",
     }
     if browser_exec and browser_exec_line:
