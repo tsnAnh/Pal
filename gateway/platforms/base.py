@@ -4097,10 +4097,10 @@ class BasePlatformAdapter(_SessionModelSettingsMixin, SenderAdmissionMixin, ABC)
         dedup is bare-path only, off-loop, fail-open. An emptied non-empty response is recovered."""
         force_document = "[[as_document]]" in response
         pre_extract = response
-        from gateway.outbound.concise import concise_reply, managed_slack
-        # Rebind the routed profile for media validation and delivery policy (#109024).
-        with self._media_delivery_scope(event.source):
-            compact_reply = not is_ephemeral_response and not event.get_command() and managed_slack(event.source.platform)
+        from gateway.display_config import uses_compact_slack_replies
+        from gateway.outbound.concise import concise_reply
+        with self._media_delivery_scope(event.source):  # Routed profile owns media validation and delivery policy.
+            compact_reply = not is_ephemeral_response and not event.get_command() and uses_compact_slack_replies(event.source.platform)
             media_files, response = self.extract_media(response)
             media_files = self.filter_media_delivery_paths(media_files, session_key=session_key)
             images, text_content = self.extract_images(response)

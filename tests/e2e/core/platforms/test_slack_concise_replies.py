@@ -29,18 +29,19 @@ LONG_RESULT = (
 )
 
 
-@pytest.fixture(scope="module")
-def world(tmp_path_factory):
-    def managed(gw, _drv):
-        (gw.hermes_home / "profile.yaml").write_text(
-            "ui_meta:\n  hermes-bots:\n    shape: cloud\n", encoding="utf-8")
+@pytest.fixture(scope="module", params=[False, True], ids=["ordinary-profile", "bot-mode-profile"])
+def world(request, tmp_path_factory):
+    def prepare(gw, _drv):
+        if request.param:
+            (gw.hermes_home / "profile.yaml").write_text(
+                "ui_meta:\n  hermes-bots:\n    shape: cloud\n", encoding="utf-8")
 
     display = {"streaming": True, "interim_assistant_messages": True, "tool_progress": "all", "thinking_progress": True}
     built = M.make_world(tmp_path_factory, "concise-slack", audience={"policy": "workspace"}, extra_cfg={
         "streaming": {"enabled": True},
         "platforms": {"slack": {"extra": {"native_task_cards": True}}},
         "display": {"platforms": {"slack": display}},
-    }, prepare=managed)
+    }, prepare=prepare)
     yield built
     M.teardown(built)
 

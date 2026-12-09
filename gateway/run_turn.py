@@ -23,7 +23,7 @@ from contextlib import nullcontext, suppress
 from contextvars import copy_context
 from gateway.bot_peer_notices import automatic_notices_allowed
 from gateway.config import Platform
-from gateway.outbound.concise import managed_slack
+from gateway.display_config import uses_compact_slack_replies
 from gateway.platforms.base import BasePlatformAdapter, ProcessingOutcome, describe_proxy_error, safe_proxy_url_for_log
 from gateway.platforms.event import MessageEvent
 from gateway.platforms.helpers import hash_for_log, typing_metadata_for_turn
@@ -608,7 +608,7 @@ class GatewayTurnMixin(GatewayBackgroundMixin, GatewayTurnPrepareMixin, GatewayT
         # launches.  run_sync only reads it via ``streaming_tts_consumer_holder[0]`` for delta callback
         # wiring.
         # Global master switch first: skips the config.yaml re-read on the default (off) path.
-        if not _scfg.globally_enabled or managed_slack(source.platform):
+        if not _scfg.globally_enabled or uses_compact_slack_replies(source.platform):
             return None
         from gateway.display_config import resolve_display_setting
         _plat_streaming = resolve_display_setting(_load_gateway_config(), _platform_config_key(source.platform), "streaming")
@@ -884,7 +884,7 @@ class GatewayTurnMixin(GatewayBackgroundMixin, GatewayTurnPrepareMixin, GatewayT
 
         # Webhooks can't edit messages; a bot peer gets the final reply only (#137027): no progress lanes.
         is_webhook, bot_peer = source.platform == Platform.WEBHOOK, not automatic_notices_allowed(source)
-        compact_slack = managed_slack(source.platform)
+        compact_slack = uses_compact_slack_replies(source.platform, user_config)
         quiet = bot_peer or compact_slack
         tool_progress_enabled = progress_mode not in {"off", "log"} and not is_webhook and not quiet
         # Live status for text-rendering typing indicators (Slack); independent of tool_progress.
@@ -904,7 +904,7 @@ class GatewayTurnMixin(GatewayBackgroundMixin, GatewayTurnPrepareMixin, GatewayT
             "thinking_progress", default=False, require_platform_override_for={Platform.MATTERMOST},
         ) != "off" and not quiet
         # Native task cards need a queue even when Slack's default quiets text progress.
-        # An explicit off, managed Slack replies, and bot-peer turns also quiet the cards.
+        # Compact Slack replies and bot-peer turns suppress cards along with other progress.
         _native_slack_task_cards = False
         if (
             source.platform == Platform.SLACK
@@ -1112,7 +1112,7 @@ class GatewayTurnMixin(GatewayBackgroundMixin, GatewayTurnPrepareMixin, GatewayT
             message_type is not None
             and str(getattr(message_type, "value", message_type)).lower() == "voice"
         )
-        if (_stts_adapter is None or not _is_voice_input or managed_slack(source.platform)
+        if (_stts_adapter is None or not _is_voice_input or uses_compact_slack_replies(source.platform)
                 or not _stts_adapter._should_auto_tts_for_chat(source.chat_id)):
             return
         try:
