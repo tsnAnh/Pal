@@ -1,0 +1,231 @@
+<!doctype html>
+<html><head><meta charset="utf-8">
+<style>
+  :root{--sf:-apple-system,BlinkMacSystemFont,"SF Pro Text","Helvetica Neue",sans-serif}
+  .stage{display:flex;flex-wrap:wrap;gap:24px;align-items:flex-start;font-family:var(--sf);-webkit-font-smoothing:antialiased}
+  /* ---------- Mac window ---------- */
+  .win{width:640px;max-width:100%;height:520px;border-radius:12px;overflow:hidden;display:flex;position:relative;
+       box-shadow:0 0 0 .5px rgba(0,0,0,.6),0 22px 60px rgba(0,0,0,.45)}
+  .win.dark{--sb:rgba(30,30,32,.92);--ct:#121212;--ink:#F5F5F5;--mut:rgba(235,235,245,.55);--mut2:rgba(235,235,245,.35);
+       --hov:rgba(255,255,255,.055);--sel:rgba(255,255,255,.10);--sep:rgba(255,255,255,.08);--bub:#212121;--field:rgba(255,255,255,.07)}
+  .win.light{--sb:rgba(236,236,238,.94);--ct:#FCFCFC;--ink:#1C1C1C;--mut:rgba(60,60,67,.6);--mut2:rgba(60,60,67,.38);
+       --hov:rgba(0,0,0,.04);--sel:rgba(0,0,0,.075);--sep:rgba(0,0,0,.08);--bub:#F1F1F2;--field:rgba(0,0,0,.05)}
+  .sb{width:236px;flex:none;background:var(--sb);color:var(--ink);padding:0 8px;display:flex;flex-direction:column;
+      backdrop-filter:blur(30px);border-right:.5px solid var(--sep)}
+  .tl{display:flex;gap:8px;padding:14px 6px 12px}
+  .tl i{width:12px;height:12px;border-radius:50%;display:block}
+  .find{display:flex;align-items:center;gap:6px;height:28px;border-radius:7px;background:var(--field);color:var(--mut);
+        font-size:13px;padding:0 8px;margin:0 2px 10px}
+  .find svg{width:13px;height:13px}
+  .list{flex:1;overflow:hidden}
+  .gh{display:flex;align-items:center;gap:4px;height:24px;padding:0 6px;margin-top:6px;color:var(--mut);font-size:11px;
+      font-weight:600;letter-spacing:.01em;cursor:pointer;user-select:none;border-radius:6px}
+  .gh:hover{background:var(--hov)}
+  .gh svg{width:9px;height:9px;transition:transform .2s cubic-bezier(.2,.8,.2,1);opacity:.8}
+  .g.closed .gh svg{transform:rotate(-90deg)}
+  .gh .cnt{margin-left:auto;font-weight:500;color:var(--mut2);font-variant-numeric:tabular-nums}
+  .gh .dot{width:6px;height:6px;border-radius:50%;background:#FF9F0A;margin-left:5px;display:none}
+  .g.closed.unread .gh .dot{display:block}
+  .rows{display:grid;grid-template-rows:1fr;transition:grid-template-rows .22s cubic-bezier(.2,.8,.2,1)}
+  .rows>div{overflow:hidden}
+  .g.closed .rows{grid-template-rows:0fr}
+  .r{display:flex;align-items:center;gap:9px;height:44px;padding:0 8px;border-radius:9px;color:var(--ink)}
+  .r:hover{background:var(--hov)}
+  .r.sel{background:var(--sel)}
+  .av{width:28px;height:28px;border-radius:50%;display:flex;align-items:center;justify-content:center;gap:3.5px;flex:none;
+      box-shadow:inset 0 0 0 .5px rgba(255,255,255,.12)}
+  .av i{width:2.8px;height:10px;border-radius:2px;background:#fff;display:block}
+  .tx{flex:1;min-width:0;line-height:1.25}
+  .tx b{display:block;font-size:13px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .tx span{display:block;font-size:11.5px;color:var(--mut);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .meta{display:flex;flex-direction:column;align-items:flex-end;gap:3px;font-size:10.5px;color:var(--mut2)}
+  .pill{min-width:16px;height:16px;border-radius:8px;background:#FF9F0A;color:#1a1a1a;font-size:10px;font-weight:700;
+        display:flex;align-items:center;justify-content:center;padding:0 4px}
+  /* chat pane */
+  .ct{flex:1;background:var(--ct);color:var(--ink);display:flex;flex-direction:column;min-width:0}
+  .hdr{height:52px;display:flex;align-items:center;gap:9px;padding:0 16px;border-bottom:.5px solid var(--sep);font-size:13.5px;font-weight:600}
+  .hdr .av{width:24px;height:24px}
+  .msgs{flex:1;padding:16px;display:flex;flex-direction:column;gap:8px;font-size:13.5px;line-height:1.45}
+  .b{max-width:78%;padding:8px 12px;border-radius:16px}
+  .b.me{align-self:flex-end;background:#9C5C22;color:#fff}
+  .b.bot{align-self:flex-start;background:var(--bub)}
+  .comp{margin:0 14px 14px;height:36px;border-radius:18px;border:.5px solid var(--sep);background:var(--field);
+        display:flex;align-items:center;padding:0 14px;color:var(--mut);font-size:13px}
+  /* context menu (macOS) */
+  .cm{position:absolute;z-index:5;width:196px;padding:5px;border-radius:9px;font-size:13px;color:#F5F5F5;
+      background:rgba(40,40,42,.86);backdrop-filter:blur(24px);box-shadow:0 0 0 .5px rgba(255,255,255,.15),0 12px 34px rgba(0,0,0,.5)}
+  .cm div{height:22px;display:flex;align-items:center;padding:0 9px;border-radius:5px;gap:6px}
+  .cm .hi{background:#0A84FF}
+  .cm .ar{margin-left:auto;opacity:.7}
+  .cm hr{border:0;border-top:.5px solid rgba(255,255,255,.14);margin:4px 6px}
+  .cm .ck{width:12px;display:inline-block}
+  /* drag */
+  .r.ghost{opacity:.4}
+  .ins{height:2px;border-radius:1px;background:#0A84FF;margin:-1px 10px;position:relative}
+  .ins:before{content:"";position:absolute;left:-4px;top:-3px;width:6px;height:6px;border-radius:50%;border:1.5px solid #0A84FF;background:var(--sb)}
+  .flt{position:absolute;z-index:4;display:flex;align-items:center;gap:9px;height:40px;padding:0 12px 0 8px;border-radius:9px;
+       background:rgba(60,60,64,.92);color:#fff;font-size:13px;font-weight:600;box-shadow:0 10px 28px rgba(0,0,0,.45);transform:rotate(-1.5deg)}
+  .flt .av{width:24px;height:24px}
+  /* ---------- iPhone ---------- */
+  .ph{width:300px;height:620px;border-radius:44px;background:#000;padding:10px;box-shadow:0 0 0 1.5px #3a3a3c,0 22px 60px rgba(0,0,0,.45);flex:none}
+  .scr{width:100%;height:100%;border-radius:35px;background:#000;color:#F5F5F5;overflow:hidden;position:relative;--mut:rgba(235,235,245,.6);--mut2:rgba(235,235,245,.35);--hov:rgba(255,255,255,.06);--sel:rgba(255,255,255,.1);--ink:#F5F5F5}
+  .sbar{height:44px;display:flex;align-items:flex-end;justify-content:space-between;padding:0 26px 6px;font-size:14px;font-weight:600}
+  .ph h1{font-size:30px;font-weight:700;margin:6px 16px 8px;letter-spacing:-.02em}
+  .ph .find{margin:0 14px 8px;height:34px;border-radius:10px;background:rgba(118,118,128,.24);font-size:15px}
+  .ph .gh{font-size:13px;height:30px;padding:0 16px;margin-top:4px;border-radius:0}
+  .ph .r{height:58px;border-radius:0;padding:0 16px;gap:12px;position:relative}
+  .ph .r:after{content:"";position:absolute;left:60px;right:0;bottom:0;border-bottom:.5px solid rgba(255,255,255,.1)}
+  .ph .av{width:36px;height:36px;gap:4.5px}
+  .ph .av i{width:3.4px;height:12px}
+  .ph .tx b{font-size:15.5px}
+  .ph .tx span{font-size:13.5px}
+  .sheet{position:absolute;left:8px;right:8px;bottom:8px;border-radius:14px;background:rgba(44,44,46,.96);backdrop-filter:blur(30px);font-size:16px;overflow:hidden}
+  .sheet .t{font-size:12.5px;color:var(--mut);text-align:center;padding:12px 16px 10px;border-bottom:.5px solid rgba(255,255,255,.12)}
+  .sheet div.o{height:46px;display:flex;align-items:center;justify-content:center;color:#0A84FF;border-bottom:.5px solid rgba(255,255,255,.12)}
+  .sheet div.o.cur{font-weight:600}
+  .lbl{font-size:11px;font-weight:600;letter-spacing:.05em;text-transform:uppercase;color:var(--muted-foreground);margin:0 0 8px 2px}
+  .col{display:flex;flex-direction:column}
+  .dim{position:absolute;inset:0;background:rgba(0,0,0,.35)}
+</style></head>
+<body>
+<svg width="0" height="0" style="position:absolute">
+  <symbol id="chev" viewBox="0 0 10 10"><path d="M2 3.5l3 3 3-3" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+  <symbol id="mag" viewBox="0 0 16 16"><circle cx="7" cy="7" r="4.8" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M10.6 10.6L14 14" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></symbol>
+</svg>
+
+<div class="stage">
+
+<!-- ================= MAC DARK: normal ================= -->
+<div class="col"><div class="lbl">Mac · tối · bình thường (bấm tên nhóm để gập/mở)</div>
+<div class="win dark">
+  <div class="sb">
+    <div class="tl"><i style="background:#FF5F57"></i><i style="background:#FEBC2E"></i><i style="background:#28C840"></i></div>
+    <div class="find"><svg><use href="#mag"/></svg>Tìm</div>
+    <div class="list">
+      <div class="g" data-g>
+        <div class="gh"><svg><use href="#chev"/></svg>Dự án<span class="dot"></span><span class="cnt">5</span></div>
+        <div class="rows"><div>
+          <div class="r sel"><div class="av" style="background:#5E5CE6"><i></i><i></i></div><div class="tx"><b>Pal app</b><span>#576 đã kiểm xong trên Mac</span></div><div class="meta">11:42<span class="pill">2</span></div></div>
+          <div class="r"><div class="av" style="background:#30B0C7"><i></i><i></i></div><div class="tx"><b>Fren</b><span>Release bản có quảng cáo</span></div><div class="meta">10:05</div></div>
+          <div class="r"><div class="av" style="background:#34C759"><i></i><i></i></div><div class="tx"><b>kith</b><span>Không có gì mới</span></div><div class="meta">Hôm qua</div></div>
+          <div class="r"><div class="av" style="background:#FF6482"><i></i><i></i></div><div class="tx"><b>PixelPop</b><span>1.2.12 trên Play</span></div><div class="meta">T2</div></div>
+        </div></div>
+      </div>
+      <div class="g closed unread" data-g>
+        <div class="gh"><svg><use href="#chev"/></svg>Ads &amp; tăng trưởng<span class="dot"></span><span class="cnt">3</span></div>
+        <div class="rows"><div>
+          <div class="r"><div class="av" style="background:#FF9F0A"><i></i><i></i></div><div class="tx"><b>UA Bot</b><span>Báo cáo AdMob hôm nay</span></div><div class="meta">11:30<span class="pill">1</span></div></div>
+          <div class="r"><div class="av" style="background:#FF375F"><i></i><i></i></div><div class="tx"><b>Reels Affiliate</b><span>3 Reels mới đã đăng</span></div><div class="meta">09:12</div></div>
+          <div class="r"><div class="av" style="background:#BF5AF2"><i></i><i></i></div><div class="tx"><b>App Idea Scout</b><span>5 ý tưởng sáng nay</span></div><div class="meta">08:00</div></div>
+        </div></div>
+      </div>
+      <div class="g" data-g>
+        <div class="gh"><svg><use href="#chev"/></svg>Tiện ích<span class="dot"></span><span class="cnt">2</span></div>
+        <div class="rows"><div>
+          <div class="r"><div class="av" style="background:#64D2FF"><i></i><i></i></div><div class="tx"><b>Image Generation</b><span>Ảnh đã xong</span></div><div class="meta">T7</div></div>
+          <div class="r"><div class="av" style="background:#AC8E68"><i></i><i></i></div><div class="tx"><b>Upwork Manager</b><span>2 job hợp</span></div><div class="meta">T6</div></div>
+        </div></div>
+      </div>
+    </div>
+  </div>
+  <div class="ct">
+    <div class="hdr"><div class="av" style="background:#5E5CE6"><i></i><i></i></div>Pal app</div>
+    <div class="msgs">
+      <div class="b me">#576 sao rồi</div>
+      <div class="b bot">Đã kiểm xong trên Mac, ảnh chụp nền sáng và tối đều ổn. PR tự merge khi CI xong.</div>
+    </div>
+    <div class="comp">Nhắn Pal app</div>
+  </div>
+</div></div>
+
+<!-- ================= MAC DARK: context menu + drag ================= -->
+<div class="col"><div class="lbl">Mac · chuột phải vào bot → tạo nhóm / chuyển nhóm · kéo thả</div>
+<div class="win dark">
+  <div class="sb">
+    <div class="tl"><i style="background:#FF5F57"></i><i style="background:#FEBC2E"></i><i style="background:#28C840"></i></div>
+    <div class="find"><svg><use href="#mag"/></svg>Tìm</div>
+    <div class="list">
+      <div class="g"><div class="gh"><svg><use href="#chev"/></svg>Dự án<span class="cnt">4</span></div>
+        <div class="rows"><div>
+          <div class="r"><div class="av" style="background:#5E5CE6"><i></i><i></i></div><div class="tx"><b>Pal app</b><span>#576 đã kiểm xong trên Mac</span></div></div>
+          <div class="r"><div class="av" style="background:#30B0C7"><i></i><i></i></div><div class="tx"><b>Fren</b><span>Release bản có quảng cáo</span></div></div>
+          <div class="ins"></div>
+          <div class="r"><div class="av" style="background:#34C759"><i></i><i></i></div><div class="tx"><b>kith</b><span>Không có gì mới</span></div></div>
+        </div></div>
+      </div>
+      <div class="g"><div class="gh"><svg><use href="#chev"/></svg>Chưa xếp<span class="cnt">3</span></div>
+        <div class="rows"><div>
+          <div class="r ghost"><div class="av" style="background:#FFD60A"><i></i><i></i></div><div class="tx"><b>Memolly</b><span>Build 1.4 xong</span></div></div>
+          <div class="r sel"><div class="av" style="background:#636366"><i></i><i></i></div><div class="tx"><b>Manifest Bot</b><span>Lời nguyện sáng nay</span></div></div>
+          <div class="r"><div class="av" style="background:#0A84FF"><i></i><i></i></div><div class="tx"><b>Smilewallpaper</b><span>Chờ billing</span></div></div>
+        </div></div>
+      </div>
+    </div>
+  </div>
+  <div class="ct">
+    <div class="hdr"><div class="av" style="background:#636366"><i></i><i></i></div>Manifest Bot</div>
+    <div class="msgs"></div>
+    <div class="comp">Nhắn Manifest Bot</div>
+  </div>
+  <div class="flt" style="left:70px;top:160px"><div class="av" style="background:#FFD60A"><i></i><i></i></div>Memolly</div>
+  <div class="cm" style="left:150px;top:330px">
+    <div>Mở trong cửa sổ mới</div><div>Ghim</div><hr>
+    <div class="hi">Chuyển vào nhóm<span class="ar">›</span></div>
+    <div>Tắt thông báo</div>
+  </div>
+  <div class="cm" style="left:342px;top:368px;width:170px">
+    <div><span class="ck"></span>Dự án</div>
+    <div><span class="ck"></span>Ads &amp; tăng trưởng</div>
+    <div><span class="ck"></span>Tiện ích</div><hr>
+    <div class="hi"><span class="ck"></span>Nhóm mới…</div>
+  </div>
+</div></div>
+
+<!-- ================= MAC LIGHT ================= -->
+<div class="col"><div class="lbl">Mac · sáng · nhóm gập, có tin mới</div>
+<div class="win light" style="width:420px">
+  <div class="sb" style="width:236px">
+    <div class="tl"><i style="background:#FF5F57"></i><i style="background:#FEBC2E"></i><i style="background:#28C840"></i></div>
+    <div class="find"><svg><use href="#mag"/></svg>Tìm</div>
+    <div class="list">
+      <div class="g closed" data-g><div class="gh"><svg><use href="#chev"/></svg>Dự án<span class="dot"></span><span class="cnt">4</span></div><div class="rows"><div></div></div></div>
+      <div class="g closed unread" data-g><div class="gh"><svg><use href="#chev"/></svg>Ads &amp; tăng trưởng<span class="dot"></span><span class="cnt">3</span></div><div class="rows"><div></div></div></div>
+      <div class="g" data-g><div class="gh"><svg><use href="#chev"/></svg>Tiện ích<span class="dot"></span><span class="cnt">2</span></div>
+        <div class="rows"><div>
+          <div class="r sel"><div class="av" style="background:#64D2FF"><i></i><i></i></div><div class="tx"><b>Image Generation</b><span>Ảnh đã xong</span></div></div>
+          <div class="r"><div class="av" style="background:#AC8E68"><i></i><i></i></div><div class="tx"><b>Upwork Manager</b><span>2 job hợp</span></div></div>
+        </div></div>
+      </div>
+    </div>
+  </div>
+  <div class="ct"><div class="hdr">Image Generation</div><div class="msgs"></div></div>
+</div></div>
+
+<!-- ================= iPHONE ================= -->
+<div class="col"><div class="lbl">iPhone · nhấn giữ bot → chuyển nhóm</div>
+<div class="ph"><div class="scr">
+  <div class="sbar"><span>11:42</span><span style="letter-spacing:2px">▂▄▆ ▭</span></div>
+  <h1>Bot</h1>
+  <div class="find"><svg><use href="#mag"/></svg>Tìm</div>
+  <div class="g"><div class="gh"><svg><use href="#chev"/></svg>Dự án<span class="cnt">4</span></div>
+    <div class="rows"><div>
+      <div class="r"><div class="av" style="background:#5E5CE6"><i></i><i></i></div><div class="tx"><b>Pal app</b><span>#576 đã kiểm xong</span></div><div class="meta">11:42<span class="pill">2</span></div></div>
+      <div class="r"><div class="av" style="background:#30B0C7"><i></i><i></i></div><div class="tx"><b>Fren</b><span>Release bản có quảng cáo</span></div><div class="meta">10:05</div></div>
+    </div></div>
+  </div>
+  <div class="g closed unread"><div class="gh"><svg><use href="#chev"/></svg>Ads &amp; tăng trưởng<span class="dot"></span><span class="cnt">3</span></div><div class="rows"><div></div></div></div>
+  <div class="dim"></div>
+  <div class="sheet">
+    <div class="t">Chuyển Memolly vào nhóm</div>
+    <div class="o">Dự án</div>
+    <div class="o">Ads &amp; tăng trưởng</div>
+    <div class="o">Tiện ích</div>
+    <div class="o cur">Nhóm mới…</div>
+  </div>
+</div></div></div>
+
+</div>
+<script>
+document.querySelectorAll('[data-g] .gh').forEach(h=>h.addEventListener('click',()=>h.parentElement.classList.toggle('closed')));
+</script>
+</body></html>
