@@ -629,7 +629,7 @@ final class ChatModel {
         )[0]
     }
 
-    private func sourceItems() -> [(id: String, item: TranscriptItem, stored: Int?)] {
+    private func sourceItems() -> [ChatRowSource] {
         let timelineRows = snapshot?.rows ?? []
         let echoed = echoLedger.resolve(
             entries: outboxEntries, text: displayText(for:), timeline: timelineRows.map(\.item)
@@ -647,7 +647,7 @@ final class ChatModel {
         let timelineIDs = identity.ids(
             for: timelineRows, outboxIDs: outboxRowIDs, forwarded: snapshot?.forwardedKeys ?? [:]
         )
-        var sources = zip(timelineRows, timelineIDs).map { (id: $1, item: $0.item, stored: $0.rowID) }
+        var sources = zip(timelineRows, timelineIDs).map { ChatRowSource(id: $1, item: $0.item, stored: $0.rowID, agentReaction: $0.agentReaction) }
         let known = Set(timelineRows.map(\.item.id)).union(sources.map(\.id))
         let awaiting = outboxEntries.filter { entry in
             entry.state == .pending && !known.contains("submission:\(entry.submissionID)")
@@ -664,7 +664,7 @@ final class ChatModel {
             let delivery: TranscriptItem.Delivery = entry.state.isAdmitted ? .sent : .sending
             var item = TranscriptItem(id: id, content: .user(text: displayText(for: entry), delivery: delivery), timestamp: entry.createdAt)
             if case .failed(let reason) = entry.state { item.deliveryFailure = reason }
-            sources.append((id: id, item: item, stored: nil))
+            sources.append(ChatRowSource(id: id, item: item, stored: nil))
             shownOutbox.insert(id)
         }
         outboxRowIDs.formUnion(shownOutbox)
@@ -720,7 +720,7 @@ final class ChatModel {
             row.images = made.images
             row.files = made.files
             if case .assistant(_, _, let streaming) = made.item.content { row.isStreaming = streaming }
-            row.storedRowID = source.stored
+            row.storedRowID = source.stored; row.agentReaction = source.agentReaction
             next.append(row)
         }
         (built, next) = (nextBuilt, ChatRow.mergingClarifyAnswers(next, sources: sources.map { ($0.id, $0.item.id) }))
