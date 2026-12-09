@@ -226,7 +226,8 @@ struct SolidSequenceTests {
         let seed = LoadingSequence.seed(for: key)
         let flatCycle = LoadingClips.cycleDuration
         func poses(_ solid: Bool) -> [AvatarPose] {
-            samples(0...(flatCycle * 1.5), step: 0.05).map { AvatarMotion.pose(.work, at: $0, seed: seed, solidClips: solid) }
+            let sequence = LoadingSequence(seed: seed, interleavesSolid: solid)
+            return samples(0...(flatCycle * 1.5), step: 0.05).map { sequence.pose(at: $0) }
         }
         #expect(poses(false).allSatisfy { $0.yaw == 0 && $0.pitch == 0 && $0.pairSpin == 0 })
         #expect(poses(true).contains { $0.yaw != 0 || $0.pitch != 0 })
