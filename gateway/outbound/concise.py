@@ -1,4 +1,4 @@
-"""Delivery budget for conversational text on Slack."""
+"""Delivery budget for Slack clarify questions. Final replies are never clipped."""
 
 from __future__ import annotations
 
@@ -7,10 +7,8 @@ import re
 from gateway.outbound.reply_filter import clean_outbound_text
 from tools.clarify_split import QUESTION_MAX_CHARS
 
-REPLY_MAX_CHARS = 240
 _SENTENCE_BREAK = re.compile(r"(?<=[.!?…。！？])\s+")
 _LIST_PREFIX = re.compile(r"^\s*(?:[-*•]|\d+[.)])\s+")
-_FENCE = re.compile(r"```[^\n]*\n.*?(?:```|\Z)", re.DOTALL)
 
 
 def _sentences(text: str) -> list[str]:
@@ -36,18 +34,3 @@ def concise_question(text: str) -> str:
     parts = _sentences(text)
     question = next((part for part in parts if part.endswith(("?", "？"))), None)
     return _clip(question or (parts[-1] if parts else text.strip()), QUESTION_MAX_CHARS)
-
-
-def concise_reply(text: str) -> str:
-    """Keep conversational text short after the adapter has already extracted attachments."""
-    # Filter before joining paragraphs: some internal markers are only recognized at line start.
-    text = clean_outbound_text(text, "slack") or ""
-    parts = _sentences(_FENCE.sub("", text))
-    if not parts:
-        return text  # A standalone code block is a deliverable, not conversational prose.
-    if parts[-1].endswith(("?", "？")) and len(parts) > 2:
-        return concise_question(text)
-    first = _clip(parts[0], REPLY_MAX_CHARS)
-    if len(parts) > 1 and len(first) + 1 + len(parts[1]) <= REPLY_MAX_CHARS:
-        first += " " + parts[1]
-    return "\n\n".join([first, *(_FENCE.findall(text))])
