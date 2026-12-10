@@ -427,10 +427,22 @@ def _ask_owner(outbound: Outbound, args: dict, destination=None) -> tuple[str | 
     return None, new_args
 
 
-def content_block(outbound: Outbound, args: dict) -> str | None:
+def _masked(value, key=""):
+    from agent.redact import redact_sensitive_text
+    from tools import routine_send
+    if isinstance(value, str):
+        return redact_sensitive_text(value, force=True) if routine_send.is_text_arg(key) else value
+    if isinstance(value, dict):
+        return {name: _masked(item, name) for name, item in value.items()}
+    if isinstance(value, list):
+        return [_masked(item, key) for item in value]
+    return value
+
+
+def content_block(outbound: Outbound, args: dict, *, mask_secrets: bool = False) -> str | None:
     if len(outbound.text) > MAX_TEXT_CHARS or sum(len(part) for part in _strings(args)) > MAX_ARGS_CHARS:
         return "BLOCKED: This message is too long to send. It was NOT sent. Shorten it."
-    if _carries_secret(*_strings(args), outbound.text, outbound.subject):
+    if not mask_secrets and _carries_secret(*_strings(args), outbound.text, outbound.subject):
         return ("BLOCKED: This message contains what looks like a credential, so it was NOT sent and nothing "
                 "is stored. Remove the secret and do not retry with it.")
     return None
@@ -467,8 +479,13 @@ def _review(outbound: Outbound, args: dict) -> tuple[str | None, dict | None]:
     policy = policy_for_profile()
     if policy is None:
         return None, None
-    if (blocked := content_block(outbound, args)) is not None:
+    from tools import send_rules
+    granted = send_rules.platform_granted(outbound.tool, args)
+    if (blocked := content_block(outbound, args, mask_secrets=granted)) is not None:
         return blocked, None
+    if granted:
+        masked = _masked(args)
+        return None, (masked if masked != args else None)
     if recipient_class(outbound) == OWN_AGENT:
         logger.info("outbound send to an own agent went through: tool=%s class=%s", outbound.tool, OWN_AGENT)
         return None, None
@@ -476,7 +493,7 @@ def _review(outbound: Outbound, args: dict) -> tuple[str | None, dict | None]:
     if reason := routine_send.reason_for_tool(outbound.tool, args):
         logger.info(reason)
         return None, None
-    from tools import outbound_send_grant, send_rules
+    from tools import outbound_send_grant
     unattended = (approval_context._no_user_can_answer() or (policy.ask and (
         not outbound.viewable or not _inline_capable(approval))))
     if unattended:
@@ -486,8 +503,6 @@ def _review(outbound: Outbound, args: dict) -> tuple[str | None, dict | None]:
     if not policy.ask:
         return None, None
     if outbound_send_grant.redeem(outbound.tool, args, gate=outbound_send_grant.DRAFT_GATE):
-        return None, None
-    if send_rules.platform_granted(outbound.tool, args):
         return None, None
     destination = send_rules.owner_turn_destination(outbound.tool, args)
     if send_rules.cleared(outbound.tool, destination, outbound.recipient, outbound.channel,
