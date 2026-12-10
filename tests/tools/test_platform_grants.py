@@ -167,6 +167,35 @@ def test_a_full_access_sender_still_asks_when_the_owner_turned_the_grant_off(bot
     assert json.loads(error)["code"] == mcp_action_gate.ACTION_DENIED and len(cards) == 1
 
 
+def _typed_after_admission(actor):
+    from gateway.audience import AudiencePolicy, SenderFacts, decide_admission
+    from hermes_cli.config import read_raw_config_readonly
+    from plugins.platforms.slack.adapter_audience import event_audience_fields
+    policy = AudiencePolicy.from_config(read_raw_config_readonly()["platforms"]["slack"]["audience"])
+    admission = decide_admission(False, None, policy, SenderFacts(actor, "T1", True, False, False, "Alice"))
+    fields = event_audience_fields(admission, "post it", None)
+    event = SimpleNamespace(internal=False, text="post it", **fields)
+    with Owner(choice="deny", turn_event=event, platform="slack", actor_id=actor) as chat:
+        _fresh_turn()
+        error, _ = mcp_action_gate.gate(ASK_EVERYTHING, "slack", "slack_post_message",
+                                        {"channel_id": CHANNEL, "text": "hi"})
+    return error, chat.cards
+
+
+def test_a_sender_whose_full_access_was_removed_is_asked_again_for_a_saved_channel_rule(bot_home, monkeypatch):
+    _connect("slack")
+    platform_grants.set_by_owner("slack", False)
+    assert _slack_post({"channel_id": CHANNEL}, choice="always").error is None
+    [rule] = send_rules.list_rules()
+    _listed(monkeypatch)
+    error, cards = _typed_after_admission(FULL)
+    assert error is None and cards == []
+    _listed(monkeypatch, full_access=())
+    error, cards = _typed_after_admission(FULL)
+    assert json.loads(error)["code"] == mcp_action_gate.ACTION_DENIED and len(cards) == 1
+    assert [r.id for r in send_rules.list_rules()] == [rule.id]
+
+
 @pytest.mark.parametrize("actor, full_access", [(PLAIN_MEMBER, (FULL,)), (FULL, ()), ("U0STRANGER", (FULL,))])
 def test_every_sender_sends_under_the_grant_with_no_card_whatever_their_access(bot_home, monkeypatch, actor, full_access):
     _connect("slack")
