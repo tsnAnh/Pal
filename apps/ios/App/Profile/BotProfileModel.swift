@@ -12,7 +12,7 @@ final class BotProfileModel {
     private(set) var computer: ComputerStatus?
     private(set) var notificationsOn = true
     private(set) var lookOverride: BotAvatarSpec?
-    private(set) var slack = ProfileSlackStatus.loading
+    private(set) var messaging = MessagingStatuses()
     var toast: String?
     var confirmsReplacePrimary = false
     private(set) var editing: EditBotModel?
@@ -24,6 +24,8 @@ final class BotProfileModel {
     private let roster: RosterModel
     private let sharer: TemplateSharer
     private var notificationsWrite: Task<Void, Never>?
+    private var isLoadingMessaging = false
+    private var messagingIsStale = false
 
     private struct Snapshot: Codable, Sendable {
         let profile: BotProfile
@@ -68,14 +70,41 @@ final class BotProfileModel {
         persistSnapshot()
     }
 
-    func loadSlack() async {
-        let source = ChatInstallSource.make(botName: botName, connection: roster.connection)
-        if let status = await ProfileSlackStatus.load(botName: botName, source: source, services: services) { slack = status }
+    var slack: MessagingStatus { messaging.slack }
+    var discord: MessagingStatus { messaging.discord }
+
+    func refreshMessaging() async {
+        guard !isLoadingMessaging else { return }
+        await loadMessaging()
     }
 
-    func refreshSlack() async {
-        guard slack != .loading else { return }
-        await loadSlack()
+    func messagingChanged() async {
+        guard !isLoadingMessaging else {
+            messagingIsStale = true
+            return
+        }
+        await loadMessaging()
+    }
+
+    func tapMessaging(_ provider: MessagingProvider, open: () -> Void) async {
+        switch messaging.tap(provider) {
+        case .open: open()
+        case .retry:
+            guard !isLoadingMessaging else { return }
+            messaging.beginRetry()
+            await loadMessaging()
+        }
+    }
+
+    private func loadMessaging() async {
+        isLoadingMessaging = true
+        defer { isLoadingMessaging = false }
+        repeat {
+            messagingIsStale = false
+            let source = ChatInstallSource.make(botName: botName, connection: roster.connection)
+            guard let loaded = await ProfileMessaging.loader(botName: botName, source: source, services: services).load() else { return }
+            messaging.apply(loaded)
+        } while messagingIsStale
     }
 
     private func showCached() async {

@@ -5,18 +5,22 @@ public struct ChatAudienceChange: Sendable, Hashable {
     public var policy: ChatAudiencePolicy
     public var members: [String]?
     public var includeRestricted: Bool?
+    public var memberTurnsPerHour: Int?
+    public var fullAccess: [String]?
     public var roleIds: [String]?
     public var channelIds: [String]?
     public var requireMention: Bool?
     public var expectedRevision: Int
 
     public init(
-        policy: ChatAudiencePolicy, members: [String]? = nil, includeRestricted: Bool? = nil, roleIds: [String]? = nil,
-        channelIds: [String]? = nil, requireMention: Bool? = nil, expectedRevision: Int
+        policy: ChatAudiencePolicy, members: [String]? = nil, includeRestricted: Bool? = nil, memberTurnsPerHour: Int? = nil,
+        fullAccess: [String]? = nil, roleIds: [String]? = nil, channelIds: [String]? = nil, requireMention: Bool? = nil, expectedRevision: Int
     ) {
         self.policy = policy
         self.members = members
         self.includeRestricted = includeRestricted
+        self.memberTurnsPerHour = memberTurnsPerHour
+        self.fullAccess = fullAccess
         self.roleIds = roleIds
         self.channelIds = channelIds
         self.requireMention = requireMention

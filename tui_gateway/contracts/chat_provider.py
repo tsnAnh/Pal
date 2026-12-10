@@ -356,7 +356,9 @@ class ChatAudienceSetParams(ChatInstallParams):
     """Discord reads ``policy`` as ``owner_only`` (the owner alone: users, roles and channels cleared) or ``listed``
     (``members`` replaces the allowed users, the owner always stays); ``workspace`` is refused. ``role_ids``,
     ``channel_ids`` (numeric ids, replacing the lists) and ``require_mention`` are Discord only; left out they stay.
-    ``include_restricted`` and ``member_turns_per_hour`` are Slack only."""
+    ``include_restricted``, ``member_turns_per_hour`` and ``full_access`` are Slack only. ``full_access`` replaces the ids
+    that run with the owner's own authority (shell, gh, merge, memory, Always allow sends); left out it stays, and under
+    ``listed`` only ids in ``members`` keep it. A non-empty list for Discord is refused as ``invalid_input``."""
 
     policy: AudiencePolicyKind
     members: list[str] | None = Field(default=None, max_length=MAX_AUDIENCE_MEMBERS)
@@ -365,6 +367,7 @@ class ChatAudienceSetParams(ChatInstallParams):
     role_ids: list[str] | None = Field(default=None, max_length=MAX_ACCESS_IDS)
     channel_ids: list[str] | None = Field(default=None, max_length=MAX_ACCESS_IDS)
     require_mention: bool | None = None
+    full_access: list[str] | None = Field(default=None, max_length=MAX_AUDIENCE_MEMBERS)
     expected_revision: int = Field(ge=0)
 
 
@@ -417,13 +420,15 @@ class PendingAccessEntry(Result):
 class ChatAudienceResult(Result):
     """Discord also fills ``owner_id``, ``role_ids``, ``channel_ids``, ``require_mention``, ``pending`` (newest last, at
     most 20) and ``adapter`` (the live state of the shared connection); ``members`` are the allowed user ids, the owner
-    first. They are ``None`` for Slack."""
+    first. They are ``None`` for Slack. ``full_access`` is Slack only: the member ids that run with the owner's own
+    authority, sorted; ``None`` for Discord."""
 
     policy: AudiencePolicyKind
     members: list[AudienceMember]
     include_restricted: bool
     member_turns_per_hour: int
     revision: int = Field(ge=0)
+    full_access: list[str] | None = None
     owner_id: str | None = None
     role_ids: list[str] | None = None
     channel_ids: list[str] | None = None
@@ -488,6 +493,31 @@ class ChatSpaceJoinResult(Result):
 
 class ChatBindingListResult(Result):
     bindings: list[Binding]
+
+
+class ChatConnection(Result):
+    """``workspace_id`` and ``workspace_name`` are ``None`` for a Slack bot linked by its own tokens, which has no
+    installation. ``send_grant`` is the platform-wide Always allow sending switch, false while not connected."""
+
+    provider_id: str
+    connected: bool
+    needs_reauth: bool
+    workspace_id: str | None = None
+    workspace_name: str | None = None
+    send_grant: bool
+
+
+class ChatConnectionStatusResult(Result):
+    connections: list[ChatConnection]
+
+
+class ChatSendGrantSetParams(ChatProviderParams):
+    enabled: bool
+
+
+class ChatSendGrantSetResult(Result):
+    provider_id: str
+    enabled: bool
 
 
 class ChatInstallChangedPayload(Payload):
@@ -557,6 +587,14 @@ method("chat.audience.dismiss", params=ChatAudienceDismissParams, result=ChatAud
 method("chat.people.list", params=ChatPeopleListParams, result=ChatPeopleListResult,
        doc="People in the bot's workspace who can be allowed to talk to it, with an optional name filter and a cursor. "
            "Bots, removed accounts and people from other organizations are left out.")
+method("chat.connection.status", params=ProfileParams, result=ChatConnectionStatusResult,
+       doc="Whether the bot is connected to Slack and Discord, always both, Slack first, with the workspace and the platform-wide "
+           "Always allow sending switch. A Slack bot linked by its own tokens is connected with no workspace. needs_reauth "
+           "when the installation needs the owner to allow it again. Owner connections only.")
+method("chat.send_grant.set", params=ChatSendGrantSetParams, result=ChatSendGrantSetResult,
+       doc="Turn Always allow sending on or off for Slack or Discord on this bot. Off only asks again for places with no saved "
+           "rule; saved per-channel rules stay. invalid_input for another provider, no_installation when the bot is not "
+           "connected there. Owner connections only.")
 method("chat.report.get", params=ChatInstallParams, result=ChatReportResult,
        doc="Where the bot sends its reports and owner questions: the owner's direct messages or a channel it has joined.")
 method("chat.report.set", params=ChatReportSetParams, result=ChatReportResult,

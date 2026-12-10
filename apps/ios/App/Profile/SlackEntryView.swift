@@ -53,6 +53,7 @@ struct SlackEntryView: View {
         }
         .environment(\.sheetChromeHostedInNavigation, closeSheet == nil)
         .task(id: route) { await check() }
+        .onDisappear { MessagingChange.post(botName: botName) }
     }
 
     private func check() async {
@@ -75,7 +76,7 @@ struct SlackEntryView: View {
         ModelHost {
             SlackModel(botName: botName, displayName: displayName, services: services, installs: source.client)
         } content: {
-            SlackLinkView(model: $0, closeSheet: closeSheet, close: close, linked: linked) { show(.setup) }
+            SlackLinkView(model: $0, source: source, closeSheet: closeSheet, close: close, linked: linked) { show(.setup) }
         }
         .id(visit)
     }

@@ -77,11 +77,8 @@ def set_by_owner(platform: str, enabled: bool) -> None:
 
 
 def _connected(platform: str) -> bool:
-    from gateway.chat_install_store import ChatInstallStore
-    store_ = ChatInstallStore(get_hermes_home())
-    bot = store.current_profile()
-    return store_.has_active_installation(bot) and any(
-        item.provider_id == platform for item in store_.active_installations(bot))
+    from gateway.chat_connection import is_connected
+    return is_connected(get_hermes_home(), store.current_profile(), platform)
 
 
 def enabled(platform: str) -> bool:

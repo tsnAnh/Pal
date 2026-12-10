@@ -21,7 +21,6 @@ from contextlib import suppress
 from pathlib import Path
 
 from agent.i18n import t
-from gateway.audience.model import Audience
 from gateway.config import Platform
 from gateway.display_config import busy_ack_enabled
 from gateway.inbound_documents import SharedDocument, preview_documents
@@ -233,7 +232,7 @@ class GatewayInboundMixin(
             from gateway.desk.runtime import handle_desk_reply
             await handle_desk_reply(self, event)
             return None
-        if source.audience is Audience.MEMBER:
+        if source.listed_sender:
             return (event, source, False) if await self._admit_member_event(event, source) else None
         if not self._is_user_authorized_for_source(source):
             if source.user_id is None:

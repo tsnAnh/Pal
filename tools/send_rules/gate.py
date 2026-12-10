@@ -39,12 +39,22 @@ def owner_turn_destination(tool_name: str, args: Mapping,
     return destination_of(tool_name, args, identity) if _owner_typed_this_turn() else None
 
 
+def _is_full_access_actor(platform: str, actor: str) -> bool:
+    from gateway.audience.model import AudiencePolicy
+    from hermes_cli.config import read_raw_config_readonly
+    platforms = read_raw_config_readonly().get("platforms")
+    block = platforms.get(platform) if isinstance(platforms, dict) else None
+    policy = AudiencePolicy.from_config(block.get("audience") if isinstance(block, dict) else None)
+    return bool(actor) and policy.grants_full_access(actor)
+
+
 def _typed_by_someone_else(event: object) -> bool:
     if event is None or getattr(event, "internal", False):
         return False
-    return (bool(get_session_env("HERMES_SESSION_PLATFORM"))
+    platform, actor = get_session_env("HERMES_SESSION_PLATFORM"), get_session_env("HERMES_SESSION_ACTOR_ID")
+    return (bool(platform)
             and not approval_context._is_unattended_platform_approval_context()
-            and not is_owner_actor(get_session_env("HERMES_SESSION_ACTOR_ID")))
+            and not is_owner_actor(actor) and not _is_full_access_actor(platform, actor))
 
 
 def _owner_lane() -> bool:

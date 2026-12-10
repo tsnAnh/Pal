@@ -59,6 +59,17 @@ struct ChatAudienceClientTests {
         #expect(call.params["members"] == nil && call.params["channel_ids"] == nil && call.params["require_mention"] == nil)
     }
 
+    @Test func fullAccessGoesOutOnlyWhenSet() async throws {
+        let wire = Wire()
+        _ = try await wire.client.setAudience(scope, ChatAudienceChange(policy: .listed, expectedRevision: 1))
+        _ = try await wire.client.setAudience(scope, ChatAudienceChange(policy: .listed, fullAccess: ["2", "3"], expectedRevision: 2))
+        _ = try await wire.client.setAudience(scope, ChatAudienceChange(policy: .listed, fullAccess: [], expectedRevision: 3))
+        let calls = wire.calls
+        #expect(calls[0].params["full_access"] == nil)
+        #expect(calls[1].params["full_access"] == ["2", "3"])
+        #expect(calls[2].params["full_access"] == [])
+    }
+
     @Test func peopleChannelsAndMentionGoOutUnderTheirOwnNames() async throws {
         let wire = Wire()
         let change = ChatAudienceChange(policy: .listed, members: ["2"], channelIds: ["9"], requireMention: false, expectedRevision: 5)

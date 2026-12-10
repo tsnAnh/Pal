@@ -835,6 +835,24 @@
       }
     },
     {
+      "name": "chat.connection.status",
+      "summary": "Whether the bot is connected to Slack and Discord, always both, Slack first, with the workspace and the platform-wide Always allow sending switch. A Slack bot linked by its own tokens is connected with no workspace. needs_reauth when the installation needs the owner to allow it again. Owner connections only.",
+      "params": [
+        {
+          "name": "params",
+          "schema": {
+            "$ref": "#/components/schemas/ProfileParams"
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "$ref": "#/components/schemas/ChatConnectionStatusResult"
+        }
+      }
+    },
+    {
       "name": "chat.desk.decide",
       "summary": "Approve or decline one waiting item, the same decision the owner's chat card makes. stale_revision when it moved since the client last saw it; not_found when it is gone.",
       "params": [
@@ -1065,6 +1083,24 @@
         "name": "result",
         "schema": {
           "$ref": "#/components/schemas/ChatReportResult"
+        }
+      }
+    },
+    {
+      "name": "chat.send_grant.set",
+      "summary": "Turn Always allow sending on or off for Slack or Discord on this bot. Off only asks again for places with no saved rule; saved per-channel rules stay. invalid_input for another provider, no_installation when the bot is not connected there. Owner connections only.",
+      "params": [
+        {
+          "name": "params",
+          "schema": {
+            "$ref": "#/components/schemas/ChatSendGrantSetParams"
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "$ref": "#/components/schemas/ChatSendGrantSetResult"
         }
       }
     },
@@ -18206,7 +18242,7 @@
       },
       "ChatAudienceResult": {
         "additionalProperties": false,
-        "description": "Discord also fills ``owner_id``, ``role_ids``, ``channel_ids``, ``require_mention``, ``pending`` (newest last, at\nmost 20) and ``adapter`` (the live state of the shared connection); ``members`` are the allowed user ids, the owner\nfirst. They are ``None`` for Slack.",
+        "description": "Discord also fills ``owner_id``, ``role_ids``, ``channel_ids``, ``require_mention``, ``pending`` (newest last, at\nmost 20) and ``adapter`` (the live state of the shared connection); ``members`` are the allowed user ids, the owner\nfirst. They are ``None`` for Slack. ``full_access`` is Slack only: the member ids that run with the owner's own\nauthority, sorted; ``None`` for Discord.",
         "properties": {
           "policy": {
             "$ref": "#/components/schemas/AudiencePolicyKind"
@@ -18230,6 +18266,21 @@
             "minimum": 0,
             "title": "Revision",
             "type": "integer"
+          },
+          "full_access": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Full Access"
           },
           "owner_id": {
             "anyOf": [
@@ -18324,7 +18375,7 @@
       },
       "ChatAudienceSetParams": {
         "additionalProperties": false,
-        "description": "Discord reads ``policy`` as ``owner_only`` (the owner alone: users, roles and channels cleared) or ``listed``\n(``members`` replaces the allowed users, the owner always stays); ``workspace`` is refused. ``role_ids``,\n``channel_ids`` (numeric ids, replacing the lists) and ``require_mention`` are Discord only; left out they stay.\n``include_restricted`` and ``member_turns_per_hour`` are Slack only.",
+        "description": "Discord reads ``policy`` as ``owner_only`` (the owner alone: users, roles and channels cleared) or ``listed``\n(``members`` replaces the allowed users, the owner always stays); ``workspace`` is refused. ``role_ids``,\n``channel_ids`` (numeric ids, replacing the lists) and ``require_mention`` are Discord only; left out they stay.\n``include_restricted``, ``member_turns_per_hour`` and ``full_access`` are Slack only. ``full_access`` replaces the ids\nthat run with the owner's own authority (shell, gh, merge, memory, Always allow sends); left out it stays, and under\n``listed`` only ids in ``members`` keep it. A non-empty list for Discord is refused as ``invalid_input``.",
         "properties": {
           "profile": {
             "anyOf": [
@@ -18437,6 +18488,22 @@
             "default": null,
             "title": "Require Mention"
           },
+          "full_access": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "maxItems": 500,
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Full Access"
+          },
           "expected_revision": {
             "minimum": 0,
             "title": "Expected Revision",
@@ -18466,6 +18533,77 @@
           "bindings"
         ],
         "title": "ChatBindingListResult",
+        "type": "object"
+      },
+      "ChatConnection": {
+        "additionalProperties": false,
+        "description": "``workspace_id`` and ``workspace_name`` are ``None`` for a Slack bot linked by its own tokens, which has no\ninstallation. ``send_grant`` is the platform-wide Always allow sending switch, false while not connected.",
+        "properties": {
+          "provider_id": {
+            "title": "Provider Id",
+            "type": "string"
+          },
+          "connected": {
+            "title": "Connected",
+            "type": "boolean"
+          },
+          "needs_reauth": {
+            "title": "Needs Reauth",
+            "type": "boolean"
+          },
+          "workspace_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Workspace Id"
+          },
+          "workspace_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Workspace Name"
+          },
+          "send_grant": {
+            "title": "Send Grant",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "provider_id",
+          "connected",
+          "needs_reauth",
+          "send_grant"
+        ],
+        "title": "ChatConnection",
+        "type": "object"
+      },
+      "ChatConnectionStatusResult": {
+        "additionalProperties": false,
+        "properties": {
+          "connections": {
+            "items": {
+              "$ref": "#/components/schemas/ChatConnection"
+            },
+            "title": "Connections",
+            "type": "array"
+          }
+        },
+        "required": [
+          "connections"
+        ],
+        "title": "ChatConnectionStatusResult",
         "type": "object"
       },
       "ChatDeskChangedPayload": {
@@ -19031,6 +19169,57 @@
           "destination"
         ],
         "title": "ChatReportSetParams",
+        "type": "object"
+      },
+      "ChatSendGrantSetParams": {
+        "additionalProperties": false,
+        "properties": {
+          "profile": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Profile"
+          },
+          "provider_id": {
+            "minLength": 1,
+            "title": "Provider Id",
+            "type": "string"
+          },
+          "enabled": {
+            "title": "Enabled",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "provider_id",
+          "enabled"
+        ],
+        "title": "ChatSendGrantSetParams",
+        "type": "object"
+      },
+      "ChatSendGrantSetResult": {
+        "additionalProperties": false,
+        "properties": {
+          "provider_id": {
+            "title": "Provider Id",
+            "type": "string"
+          },
+          "enabled": {
+            "title": "Enabled",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "provider_id",
+          "enabled"
+        ],
+        "title": "ChatSendGrantSetResult",
         "type": "object"
       },
       "ChatSpaceJoinParams": {
@@ -70813,6 +71002,24 @@
       }
     },
     {
+      "name": "chat.connection.status",
+      "summary": "Whether the bot is connected to Slack and Discord, always both, Slack first, with the workspace and the platform-wide Always allow sending switch. A Slack bot linked by its own tokens is connected with no workspace. needs_reauth when the installation needs the owner to allow it again. Owner connections only.",
+      "params": [
+        {
+          "name": "params",
+          "schema": {
+            "$ref": "#/components/schemas/ProfileParams"
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "$ref": "#/components/schemas/ChatConnectionStatusResult"
+        }
+      }
+    },
+    {
       "name": "chat.desk.decide",
       "summary": "Approve or decline one waiting item, the same decision the owner's chat card makes. stale_revision when it moved since the client last saw it; not_found when it is gone.",
       "params": [
@@ -71043,6 +71250,24 @@
         "name": "result",
         "schema": {
           "$ref": "#/components/schemas/ChatReportResult"
+        }
+      }
+    },
+    {
+      "name": "chat.send_grant.set",
+      "summary": "Turn Always allow sending on or off for Slack or Discord on this bot. Off only asks again for places with no saved rule; saved per-channel rules stay. invalid_input for another provider, no_installation when the bot is not connected there. Owner connections only.",
+      "params": [
+        {
+          "name": "params",
+          "schema": {
+            "$ref": "#/components/schemas/ChatSendGrantSetParams"
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "$ref": "#/components/schemas/ChatSendGrantSetResult"
         }
       }
     },

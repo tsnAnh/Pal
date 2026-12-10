@@ -337,6 +337,7 @@ async def test_gateway_runner_busy_ack_replies_to_triggering_message_for_telegra
         thread_id="20197",
         user_id="user-1",
         audience=Audience.OWNER,
+        listed_sender=False,
     )
     event = MessageEvent(
         text="busy follow-up",

@@ -4748,6 +4748,7 @@ class SlackAdapter(
                 user_id, chat_id=channel_id, team_id=team_id))
         source.shared_session = event.get("channel_type") == "mpim"  # a group DM keys "dm" but is shared
         source.audience = admission.audience
+        source.full_access = admission.full_access
         source._sender_facts = admission.facts if admission.kind is AdmissionKind.MEMBER else None
         from gateway.platforms.base import resolve_channel_skills
         # Remaining ``<@UID>`` are OTHER participants (own mention stripped

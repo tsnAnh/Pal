@@ -61,7 +61,8 @@ private struct InspectorPresentations: ViewModifier {
     func body(content: Content) -> some View {
         content
             .task { await profile.load() }
-            .task { await profile.loadSlack() }
+            .task { await profile.refreshMessaging() }
+            .onReceive(MessagingChange.publisher(for: profile.botName)) { _ in Task { await profile.messagingChanged() } }
             .task(id: profile.row?.conversationID) { await autoApprove.load(sessionID: profile.row?.conversationID) }
             .toast(Bindable(profile).toast)
             .macSheet(item: $creation, size: .form) { created in

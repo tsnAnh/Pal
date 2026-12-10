@@ -18,7 +18,6 @@ import os
 import time
 from agent.i18n import DEFAULT_LANGUAGE, t
 from agent.session_activity import format_iteration_progress
-from gateway.audience.model import Audience
 from gateway.config import Platform
 from gateway.display_config import busy_ack_enabled, is_external_chat
 from gateway.platforms.base import EphemeralReply
@@ -898,7 +897,7 @@ class GatewayBusySessionMixin:
             from gateway.desk.runtime import handle_desk_reply
             await handle_desk_reply(self, event)
             return True
-        if event.source.audience is Audience.MEMBER:
+        if event.source.listed_sender:
             if not await self._admit_member_event(event, event.source):
                 return True
         elif not self._is_user_authorized_for_source(event.source):
