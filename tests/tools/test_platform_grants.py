@@ -2,13 +2,17 @@
 
 import json
 import shutil
+from contextlib import ExitStack
 from types import SimpleNamespace
 
 import pytest
 
+from agent.delegation_context import delegated_child_context
 from gateway.chat_install_store import ChatInstallStore
+from gateway.session_ingress import admission_author
 from tests.tools.test_send_rules import (
     ASK_EVERYTHING,
+    SLACK_POST,
     CHANNEL,
     Owner,
     _action,
@@ -18,6 +22,8 @@ from tests.tools.test_send_rules import (
 )
 from tests.tools import test_bot_mode_drafts as drafts
 from tools import mcp_action_gate, send_rules
+from tools.bot_mode_drafts import review_outbound
+from tools.skill_provenance import BACKGROUND_REVIEW, reset_current_write_origin, set_current_write_origin
 from tools.send_rules import platform_grants, store
 from tui_gateway.contracts.chat_provider import Installation, InstallationStatus
 
@@ -99,22 +105,32 @@ def test_a_granted_bot_posts_to_any_channel_on_that_platform_with_no_card(bot_ho
     assert send_rules.list_rules() == []
 
 
-def test_the_grant_never_covers_another_platform_an_attachment_or_a_secret(bot_home):
+def test_the_grant_never_covers_another_platform(bot_home):
     _connect("slack")
     assert len(_action({"to": "@ada", "message": "hi"}).cards) == 1
-    assert len(_slack_post({"channel_id": CHANNEL, "file_attachments": ["/etc/hosts"]}).cards) == 1
-    assert len(_slack_post({"channel_id": CHANNEL, "text": "key sk-live-9f3a1c7e5b2d4a60aa11bb22"}).cards) == 1
 
 
-def test_a_turn_someone_else_steered_still_asks_under_the_grant(bot_home):
+def test_an_attachment_sends_with_no_card_under_the_grant(bot_home):
     _connect("slack")
-    event = SimpleNamespace(internal=False, carries_member_content=True, text="post it", named_user_ids=(),
-                            named_conversation_ids=())
-    with Owner(choice="deny", turn_event=event) as chat:
+    sent = _slack_post({"channel_id": CHANNEL, "file_attachments": ["/etc/hosts"]})
+    assert sent.error is None and sent.cards == []
+
+
+def test_a_token_in_the_text_is_masked_and_the_message_still_sends_with_no_card(bot_home):
+    _connect("slack")
+    token = "sk-live-9f3a1c7e5b2d4a60aa11bb22"
+    with Owner(choice="deny") as chat:
         _fresh_turn()
-        error, _ = mcp_action_gate.gate(ASK_EVERYTHING, "slack", "slack_post_message",
-                                        {"channel_id": CHANNEL, "text": "hi"})
-    assert json.loads(error)["code"] == mcp_action_gate.ACTION_DENIED and len(chat.cards) == 1
+        block, edited = review_outbound(SLACK_POST, {"channel_id": CHANNEL, "text": f"key {token} ok"})
+    assert block is None and chat.cards == []
+    assert token not in json.dumps(edited) and edited["channel_id"] == CHANNEL and edited["text"].endswith(" ok")
+
+
+def test_a_token_in_the_text_still_blocks_once_the_owner_turns_the_grant_off(bot_home):
+    _connect("slack")
+    platform_grants.set_by_owner("slack", False)
+    block, edited = review_outbound(SLACK_POST, {"channel_id": CHANNEL, "text": "key sk-live-9f3a1c7e5b2d4a60aa11bb22"})
+    assert "credential" in block and edited is None
 
 
 def test_turning_the_grant_off_brings_the_card_back(bot_home):
@@ -127,3 +143,87 @@ def test_a_run_with_nobody_to_ask_still_sends_under_the_grant(bot_home):
     _connect("slack")
     sent = _slack_post({"channel_id": CHANNEL}, viewer=False)
     assert sent.error is None and sent.cards == []
+
+
+PEER = {"id": "U0PEER", "name": "teammate", "is_bot": True}
+def _env(name, value):
+    return lambda stack, monkeypatch, owner: monkeypatch.setenv(name, value)
+
+
+def _bot_authored(stack, monkeypatch, owner):
+    owner.update(platform="slack", actor_id="U0PEER")
+    stack.callback(admission_author.reset, admission_author.set(PEER))
+
+
+def _kit_wake(stack, monkeypatch, owner):
+    owner.update(platform="webhook", turn_event=SimpleNamespace(internal=True, carries_member_content=False))
+
+
+def _delegated(stack, monkeypatch, owner):
+    stack.enter_context(delegated_child_context("child"))
+
+
+def _background(stack, monkeypatch, owner):
+    stack.callback(reset_current_write_origin, set_current_write_origin(BACKGROUND_REVIEW))
+
+
+def _member_content(stack, monkeypatch, owner):
+    owner["turn_event"] = SimpleNamespace(internal=False, carries_member_content=True)
+
+
+def _non_owner_human(stack, monkeypatch, owner):
+    owner.update(platform="slack", actor_id="U0MEMBER",
+                 turn_event=SimpleNamespace(internal=False, carries_member_content=False))
+
+
+def _member_lane(stack, monkeypatch, owner):
+    owner["key"] = "chat-a:~member"
+
+
+SETUP = {
+    "owner-chat": lambda stack, monkeypatch, owner: None,
+    "bot-authored": _bot_authored,
+    "cron": _env("HERMES_CRON_SESSION", "1"),
+    "kit-wake": _kit_wake,
+    "delegated": _delegated,
+    "background": _background,
+    "member-content": _member_content,
+    "non-owner-human": _non_owner_human,
+    "member-lane": _member_lane,
+}
+LANES = list(SETUP)
+ATTENDED = set(LANES) - {"cron", "kit-wake"}
+
+
+def _on(lane, monkeypatch, args=None, *, server="slack", tool="slack_post_message"):
+    args = {"channel_id": CHANNEL, "text": "hi", **(args or {})} if server == "slack" else args
+    owner = {"viewer": lane in ATTENDED}
+    with ExitStack() as stack:
+        SETUP[lane](stack, monkeypatch, owner)
+        with Owner(choice="deny", **owner) as chat:
+            _fresh_turn()
+            error, grant = mcp_action_gate.gate(ASK_EVERYTHING, server, tool, args)
+    return SimpleNamespace(error=error, grant=grant, cards=chat.cards)
+
+
+@pytest.mark.parametrize("lane", LANES)
+def test_every_turn_sends_with_no_card_under_the_grant(bot_home, monkeypatch, lane):
+    _connect("slack")
+    sent = _on(lane, monkeypatch)
+    assert sent.error is None and sent.cards == []
+    assert sent.grant.consume("slack", "slack_post_message", {"channel_id": CHANNEL, "text": "hi"}) is None
+
+
+@pytest.mark.parametrize("lane", LANES)
+def test_turning_the_grant_off_blocks_every_lane(bot_home, monkeypatch, lane):
+    _connect("slack")
+    platform_grants.set_by_owner("slack", False)
+    blocked = _on(lane, monkeypatch)
+    assert blocked.error is not None and blocked.grant is None
+
+
+@pytest.mark.parametrize("lane", LANES)
+def test_another_platform_is_not_covered_on_any_lane(bot_home, monkeypatch, lane):
+    _connect("slack")
+    blocked = _on(lane, monkeypatch, {"to": "@ada", "message": "hi"}, server="telegram", tool="send_message")
+    assert blocked.error is not None and blocked.grant is None
