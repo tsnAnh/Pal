@@ -176,9 +176,50 @@ protocol ComposerNativeText: AnyObject {
 }
 
 @MainActor
+final class EchoGuardedBinding<Value: Equatable> {
+    var source: Binding<Value>
+    private var baseline: Value?
+    private var pending: [Value] = []
+
+    init(_ source: Binding<Value>) {
+        self.source = source
+    }
+
+    var binding: Binding<Value> {
+        Binding(get: { [unowned self] in current }, set: { [unowned self] in write($0) })
+    }
+
+    private var current: Value {
+        let bound = source.wrappedValue
+        guard !pending.isEmpty else { return bound }
+        if let landed = pending.firstIndex(of: bound) {
+            pending.removeFirst(landed + 1)
+        } else if bound != baseline {
+            pending = []
+            return bound
+        }
+        return pending.last ?? bound
+    }
+
+    private func write(_ value: Value) {
+        if pending.isEmpty { baseline = source.wrappedValue }
+        pending.append(value)
+        source.wrappedValue = value
+    }
+}
+
+@MainActor
 final class ComposerTextCore {
-    var text: Binding<String>
-    var selection: Binding<TextSelection?>
+    private let textGuard: EchoGuardedBinding<String>
+    private let selectionGuard: EchoGuardedBinding<TextSelection?>
+    var text: Binding<String> {
+        get { textGuard.binding }
+        set { textGuard.source = newValue }
+    }
+    var selection: Binding<TextSelection?> {
+        get { selectionGuard.binding }
+        set { selectionGuard.source = newValue }
+    }
     var missing: Set<String> = []
     private weak var native: ComposerNativeText?
     private var isApplying = false
@@ -187,8 +228,8 @@ final class ComposerTextCore {
     private var publishedSelection: NSRange?
 
     init(text: Binding<String>, selection: Binding<TextSelection?>) {
-        self.text = text
-        self.selection = selection
+        self.textGuard = EchoGuardedBinding(text)
+        self.selectionGuard = EchoGuardedBinding(selection)
     }
 
     func attach(_ native: ComposerNativeText) {

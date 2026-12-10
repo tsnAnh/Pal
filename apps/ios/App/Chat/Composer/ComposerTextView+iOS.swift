@@ -4,7 +4,7 @@ import PalDesign
 import SwiftUI
 import UIKit
 
-final class ComposerUITextView: UITextView, ComposerNativeText, UIContextMenuInteractionDelegate {
+final class ComposerUITextView: UITextView, ComposerNativeText, UIContextMenuInteractionDelegate, UIGestureRecognizerDelegate {
     var keyHandler: ComposerKeyHandler = { _ in false }
     var openReference: (String) -> Void = { _ in }
     var focusChanged: (Bool) -> Void = { _ in }
@@ -104,6 +104,10 @@ final class ComposerUITextView: UITextView, ComposerNativeText, UIContextMenuInt
         openReference(reference.path)
     }
 
+    func gestureRecognizer(_ gestureRecognizer: UIGestureRecognizer, shouldRecognizeSimultaneouslyWith other: UIGestureRecognizer) -> Bool {
+        true
+    }
+
     func contextMenuInteraction(_ interaction: UIContextMenuInteraction, configurationForMenuAtLocation location: CGPoint) -> UIContextMenuConfiguration? {
         guard let reference = reference(at: location) else { return nil }
         let missing = missingPaths.contains(reference.path)
@@ -181,6 +185,7 @@ struct ComposerTextRepresentable: UIViewRepresentable {
         view.addInteraction(UIContextMenuInteraction(delegate: view))
         let tap = UITapGestureRecognizer(target: view, action: #selector(ComposerUITextView.handleTap(_:)))
         tap.cancelsTouchesInView = false
+        tap.delegate = view
         view.addGestureRecognizer(tap)
         context.coordinator.attach(view: view, parent: self)
         return view
@@ -200,6 +205,7 @@ final class ComposerTextCoordinator: NSObject, UITextViewDelegate {
     private var core: ComposerTextCore?
     private var parent: ComposerTextRepresentable?
     private weak var view: ComposerUITextView?
+    private var requestedFocus = false
 
     func attach(view: ComposerUITextView, parent: ComposerTextRepresentable) {
         self.view = view
@@ -254,7 +260,9 @@ final class ComposerTextCoordinator: NSObject, UITextViewDelegate {
     }
 
     private func syncFocus(_ wanted: Bool) {
-        guard let view, view.window != nil, wanted != view.isFirstResponder else { return }
+        guard wanted != requestedFocus, let view, view.window != nil else { return }
+        requestedFocus = wanted
+        guard wanted != view.isFirstResponder else { return }
         DispatchQueue.main.async { if wanted { view.becomeFirstResponder() } else { view.resignFirstResponder() } }
     }
 }
