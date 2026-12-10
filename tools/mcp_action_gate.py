@@ -246,6 +246,30 @@ def _approve(server_name: str, tool_name: str, args: Mapping, prefixed: str,
                       f"request from the owner.", code=ACTION_DENIED)
 
 
+def prompting_call(prefixed: str) -> Optional[tuple[str, str]]:
+    """``(server, tool)`` when a call to the connector tool registered as ``prefixed`` raises the owner's card in
+    ``gate``: an action, or a read of a connector whose reads ask. None for a read, a refused step and any tool
+    this process holds no action policy for."""
+    from tools import mcp_connector_policy
+    from tools.mcp_tool_common import _core
+    from tools.mcp_tool_schema import mcp_prefixed_tool_name
+    from tools.mcp_tool_scope import _key_name, _key_visible_in_scope
+    scope = _core._mcp_registry_scope()
+    for key, policy in list(_core._server_action_policies.items()):
+        if not _key_visible_in_scope(key, scope):
+            continue
+        server = _key_name(key)
+        tools = {*_core._tool_read_only_hints.get(key, ()), *policy.read_tools}
+        tool = next((t for t in sorted(tools) if mcp_prefixed_tool_name(server, t) == prefixed), None)
+        if tool is None:
+            continue
+        kind = policy.classify(tool)
+        if kind == READ and mcp_connector_policy.reads_need_approval(server, key):
+            kind = ACTION
+        return (server, tool) if kind == ACTION else None
+    return None
+
+
 def approver_present() -> bool:
     """True only on a turn the owner's own app submitted, with that app attached and able to answer. A delegated
     child, a cron or single-query run and a finite one-shot turn never qualify, even inside such a chat."""
