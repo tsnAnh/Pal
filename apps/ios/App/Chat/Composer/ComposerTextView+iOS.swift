@@ -66,6 +66,10 @@ final class ComposerUITextView: UITextView, ComposerNativeText, UIContextMenuInt
 
     override func traitCollectionDidChange(_ previous: UITraitCollection?) {
         super.traitCollectionDidChange(previous)
+        guard let previous, previous.userInterfaceStyle != traitCollection.userInterfaceStyle
+            || previous.preferredContentSizeCategory != traitCollection.preferredContentSizeCategory
+            || previous.displayScale != traitCollection.displayScale
+        else { return }
         appearanceChanged()
     }
 
@@ -247,6 +251,7 @@ final class ComposerTextCoordinator: NSObject, UITextViewDelegate {
 
     func textViewDidChange(_ textView: UITextView) {
         core?.textChanged()
+        view?.composerRedraw()
     }
 
     func textViewDidChangeSelection(_ textView: UITextView) {
