@@ -5,6 +5,8 @@ import re
 import threading
 from dataclasses import dataclass
 
+from gateway.channel_settings.resolver import store_for
+from gateway.channel_settings.types import Channel, Defaults, LEGACY_SPACE, Mode
 from gateway.audience import AudiencePolicy, AudiencePolicyKind
 from gateway.chat_audience import (
     AccessChange, AccessView, ApplyFailed, AudienceSettings, InvalidAccess, NotPending, bump_revision, read_revision,
@@ -12,7 +14,7 @@ from gateway.chat_audience import (
 from tui_gateway.chat_install import StaleRevision
 from tui_gateway.contracts.chat_provider import AdapterState, AdapterStatus
 
-from .default_profile import ALLOWED_USERS_ENV, CHANNELS_ENV, GATE_ENV_KEYS, MENTION_ENV, ROLES_ENV, ScopeFactory
+from .default_profile import ALLOWED_USERS_ENV, GATE_ENV_KEYS, ROLES_ENV, ScopeFactory
 from .pending import PendingAccess
 from .shared_adapter import SharedAdapter
 
@@ -20,7 +22,7 @@ logger = logging.getLogger(__name__)
 
 PLATFORM = "discord"
 SNOWFLAKE = re.compile(r"\d{1,20}")
-_YAML_KEYS = {ALLOWED_USERS_ENV: "allow_from", ROLES_ENV: "allowed_roles", CHANNELS_ENV: "allowed_channels"}
+_YAML_KEYS = {ALLOWED_USERS_ENV: "allow_from", ROLES_ENV: "allowed_roles"}
 _APPLY_LOCK = threading.Lock()
 
 
@@ -31,9 +33,11 @@ class Gate:
     channels: tuple[str, ...]
     require_mention: bool
 
+    def __post_init__(self):
+        object.__setattr__(self, "channels", tuple(sorted(self.channels)))
+
     def env(self) -> dict[str, str]:
-        return {ALLOWED_USERS_ENV: ",".join(self.users), ROLES_ENV: ",".join(self.roles),
-                CHANNELS_ENV: ",".join(self.channels), MENTION_ENV: "true" if self.require_mention else "false"}
+        return {ALLOWED_USERS_ENV: ",".join(self.users), ROLES_ENV: ",".join(self.roles)}
 
 
 def _split(raw: object) -> tuple[str, ...]:
@@ -53,10 +57,11 @@ def checked_ids(ids: tuple[str, ...]) -> tuple[str, ...]:
 class DiscordAccess:
     """Who may talk to the shared Discord bot: the adapter's own allowlists, read and written where it reads them.
 
-    Users, roles, channels and require-mention live in the default profile's ``.env`` (the adapter's first
-    source) and the audience revision beside them in its config.yaml. A change is written, applied by
-    rebuilding the running adapter, and only counted (revision bump) once the adapter is back online;
-    otherwise the previous values are put back.
+    Users and roles live in the default profile's ``.env`` (the adapter's first source) and the audience
+    revision beside them in its config.yaml. Channels and require-mention are the default profile's channel
+    settings: the channels enabled one by one while Discord's default is off, and whether the default mode
+    is mention. A change is written, applied by rebuilding the running adapter, and only counted (revision
+    bump) once the adapter is back online; otherwise the previous values are put back.
     """
 
     def __init__(self, scope: ScopeFactory, pending: PendingAccess, adapter: SharedAdapter):
@@ -70,9 +75,14 @@ class DiscordAccess:
         def values(env_key: str) -> tuple[str, ...]:
             return _split(get_env_value(env_key) or yaml.get(_YAML_KEYS[env_key]))
 
-        mention = get_env_value(MENTION_ENV) or yaml.get("require_mention")
-        return Gate(values(ALLOWED_USERS_ENV), values(ROLES_ENV), values(CHANNELS_ENV),
-                    str(True if mention is None else mention).strip().lower() not in {"false", "0", "no", "off"})
+        records = store_for().records()
+        defaults = records.get(Defaults(PLATFORM))
+        gated = defaults is not None and defaults.enabled is False
+        channels = tuple(dict.fromkeys(
+            scope.channel_id for scope, settings in records.items()
+            if gated and isinstance(scope, Channel) and scope.platform == PLATFORM and settings.enabled))
+        return Gate(values(ALLOWED_USERS_ENV), values(ROLES_ENV), channels,
+                    defaults is None or defaults.mode is not Mode.FREE)
 
     def read(self, owner: str | None) -> AudienceSettings:
         with self._scope():
@@ -111,7 +121,7 @@ class DiscordAccess:
                     bump_revision(PLATFORM, expected_revision)
             except Exception as exc:
                 if wanted != previous:
-                    self._put_back(held, reloaded=True)
+                    self._put_back(held, previous, reloaded=True)
                 if isinstance(exc, StaleRevision):
                     raise
                 raise ApplyFailed from None
@@ -123,6 +133,7 @@ class DiscordAccess:
         try:
             with self._scope():
                 self._write_env({key: value for key, value in wanted.env().items() if value != before[key]})
+                self._write_channels(wanted)
                 if self._gate() != wanted:
                     raise ApplyFailed
             reloaded = True
@@ -130,8 +141,28 @@ class DiscordAccess:
                 raise ApplyFailed
         except Exception as exc:  # health: allow BLE001 -- gateway and adapter errors carry provider text; any failure restores the previous allowlist and is reported as apply_failed, with only the exception type logged
             logger.warning("discord access change not applied (%s)", type(exc).__name__)
-            self._put_back(held, reloaded)
+            self._put_back(held, previous, reloaded)
             raise ApplyFailed from None
+
+    def _write_channels(self, wanted: Gate) -> None:
+        store = store_for()
+        records = store.records()
+        current = self._gate()
+        if wanted.require_mention != current.require_mention:
+            store.update(Defaults(PLATFORM), {"mode": None if wanted.require_mention else Mode.FREE.value})
+        if wanted.channels == current.channels:
+            return
+        for scope, settings in records.items():
+            if isinstance(scope, Channel) and scope.platform == PLATFORM and settings.enabled and (
+                scope.channel_id not in wanted.channels
+            ):
+                store.update(scope, {"enabled": None})
+        for channel_id in wanted.channels:
+            scopes = [scope for scope in records if isinstance(scope, Channel) and scope.platform == PLATFORM
+                      and scope.channel_id == channel_id] or [Channel(PLATFORM, LEGACY_SPACE, channel_id)]
+            for scope in scopes:
+                store.update(scope, {"enabled": True})
+        store.update(Defaults(PLATFORM), {"enabled": False if wanted.channels else None})
 
     def _raw_env(self) -> dict[str, str | None]:
         from hermes_cli.config import get_env_value
@@ -143,9 +174,10 @@ class DiscordAccess:
         for key, value in values.items():
             save_env_value(key, value) if value else remove_env_value(key)
 
-    def _put_back(self, held: dict[str, str | None], reloaded: bool) -> None:
+    def _put_back(self, held: dict[str, str | None], previous: Gate, reloaded: bool) -> None:
         with self._scope():
             self._write_env({key: value or "" for key, value in held.items()})
+            self._write_channels(previous)
         if reloaded:
             try:
                 self._adapter.connect(changed=True)

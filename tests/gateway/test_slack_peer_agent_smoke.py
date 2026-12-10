@@ -9,6 +9,7 @@ from unittest.mock import AsyncMock, MagicMock
 
 import pytest
 
+from gateway.channel_settings.types import Mode
 from gateway.config import PlatformConfig
 
 
@@ -80,8 +81,8 @@ def _make_event(
 
 
 def _assert_peer_agent_preflight(adapter: SlackAdapter) -> None:
-    assert adapter._slack_require_mention() is True, (
-        "config: slack.require_mention must be true for the peer-agent smoke target"
+    assert adapter.resolve_channel_settings("slack", TEAM_ID, CHANNEL_ID).values.mode is Mode.MENTION, (
+        "channel settings: the smoke channel must stay in mention mode for the peer-agent smoke target"
     )
     assert adapter._slack_strict_mention() is True, (
         "config: slack.strict_mention must be true so stale thread state cannot wake peers"
@@ -89,8 +90,8 @@ def _assert_peer_agent_preflight(adapter: SlackAdapter) -> None:
     assert str(adapter.config.extra.get("allow_bots", "")).lower().strip() == "mentions", (
         "config: slack.allow_bots must be 'mentions' for peer-agent routing smoke"
     )
-    assert adapter._slack_allowed_channels() == set(), (
-        "config: slack.allowed_channels must stay empty for the documented smoke profile"
+    assert adapter.resolve_channel_settings("slack", TEAM_ID, CHANNEL_ID).values.enabled is True, (
+        "channel settings: the smoke channel must be enabled for the documented smoke profile"
     )
     assert adapter._app is not None and getattr(adapter._app, "client", None) is not None, (
         "platform_connectivity: Slack client must be initialized before routing smoke runs"
@@ -106,10 +107,8 @@ def smoke_adapter():
         enabled=True,
         token="xoxb-fake-token",
         extra={
-            "require_mention": True,
             "strict_mention": True,
             "allow_bots": "mentions",
-            "allowed_channels": "",
         },
     )
     adapter = SlackAdapter(config)

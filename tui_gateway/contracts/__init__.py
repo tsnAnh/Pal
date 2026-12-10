@@ -8,6 +8,7 @@ from . import (
     bot_settings,
     bot_teach,
     capabilities,
+    chat_channels,
     chat_provider,
     common,
     config_free_tier_control,

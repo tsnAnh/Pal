@@ -12,14 +12,16 @@ except ImportError:  # the adapter does not start without discord.py
 class DiscordSlashAuthMixin:
     _get_parent_channel_id: Callable[[Any], Optional[str]]
     _discord_channel_keys_from_channel: Callable[..., set]
-    _get_allowed_channels: Callable[[], set]
+    _discord_channel_settings: Callable[..., Any]
+    _discord_channel_allowlist_active: Callable[[], bool]
+    _interaction_guild_id: Callable[[Any], Optional[str]]
     _get_ignored_channels: Callable[[], set]
     _is_allowed_user: Callable[..., bool]
     _refresh_live_gates: Callable[[], None]
 
     # ── Slash command authorization ─────────────────────────────────────
     # ``_check_slash_authorization`` mirrors the on_message gates one-for-one. No allowlist =>
-    # fail closed unless allow-all; DISCORD_ALLOWED_CHANNELS alone authorizes per validated channel.
+    # fail closed unless allow-all; a channel enabled one by one authorizes per validated channel.
 
     def _evaluate_slash_authorization(
         self, interaction: discord.Interaction,
@@ -50,17 +52,15 @@ class DiscordSlashAuthMixin:
                 if isinstance(chan_obj, discord.Thread)
                 else None,
             )
-            allowed = self._get_allowed_channels()
-            if allowed:
-                if "*" not in allowed:
-                    if not channel_ids:
-                        # Channel policy configured but no resolvable channel id: fail closed.
-                        return (
-                            False, "channel id missing with DISCORD_ALLOWED_CHANNELS configured",
-                        )
-                    if not (channel_keys & allowed):
-                        return (False, "channel not in DISCORD_ALLOWED_CHANNELS")
-            # Ignored beats allowed, including via a thread's parent.
+            if not channel_ids:
+                if self._discord_channel_allowlist_active():
+                    return (False, "channel id missing with per-channel enablement configured")
+            elif not self._discord_channel_settings(
+                chan_obj, self._interaction_guild_id(interaction),
+                self._get_parent_channel_id(chan_obj) if isinstance(chan_obj, discord.Thread) else None,
+            ).values.enabled:
+                return (False, "channel not enabled")
+            # Ignored beats enabled, including via a thread's parent.
             ignored = self._get_ignored_channels()
             if ignored and channel_ids:
                 if "*" in ignored or (channel_keys & ignored):

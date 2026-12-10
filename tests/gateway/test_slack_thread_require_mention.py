@@ -3,6 +3,7 @@ import os
 
 from gateway.config import PlatformConfig
 from plugins.platforms.slack.adapter import SlackAdapter, _apply_yaml_config
+from tests.gateway.channel_settings.helpers import configure, enable_only
 
 
 def run(coro):
@@ -10,6 +11,8 @@ def run(coro):
 
 
 def make_adapter(extra=None):
+    enable_only("slack", "C123")
+    configure("slack", "C123", mode="free")
     config = PlatformConfig(extra=extra or {})
     adapter = SlackAdapter(config)
     adapter._bot_user_id = "UBOT"
@@ -74,8 +77,6 @@ def test_thread_require_mention_parses_yaml_and_env(monkeypatch):
 def test_thread_require_mention_allows_top_level_free_response():
     adapter = make_adapter(
         {
-            "allowed_channels": ["C123"],
-            "require_mention": False,
             "thread_require_mention": True,
             "reply_in_thread": True,
         }
@@ -97,8 +98,6 @@ def test_thread_require_mention_allows_top_level_free_response():
 def test_thread_require_mention_blocks_unmentioned_thread_reply():
     adapter = make_adapter(
         {
-            "allowed_channels": ["C123"],
-            "require_mention": False,
             "thread_require_mention": True,
             "reply_in_thread": True,
         }
@@ -122,8 +121,6 @@ def test_thread_require_mention_blocks_unmentioned_thread_reply():
 def test_thread_require_mention_allows_mentioned_thread_reply_without_sticky_thread():
     adapter = make_adapter(
         {
-            "allowed_channels": ["C123"],
-            "require_mention": False,
             "thread_require_mention": True,
             "reply_in_thread": True,
         }

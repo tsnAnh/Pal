@@ -99,7 +99,7 @@ def test_a_blank_env_counts_as_unset(monkeypatch):
 
 
 
-# The 13 bridged names that grant access rather than change a preference (#144353).
+# The 12 bridged names that grant access rather than change a preference (#144353).
 AUTHORIZATION_ENV_NAMES = [
     "TELEGRAM_ALLOWED_USERS",
     "TELEGRAM_ALLOWED_CHATS",
@@ -111,7 +111,6 @@ AUTHORIZATION_ENV_NAMES = [
     "DISCORD_ALLOWED_ROLES",
     "DISCORD_ALLOW_ALL_USERS",
     "DISCORD_ALLOW_BOTS",
-    "DISCORD_ALLOWED_CHANNELS",
     "DISCORD_IGNORED_CHANNELS",
     "DISCORD_NO_THREAD_CHANNELS",
 ]
@@ -143,7 +142,7 @@ def test_every_authorization_name_is_refreshed_by_the_real_adapter_hooks(monkeyp
     })
     discord_hook({}, {
         "allow_from": ["111"], "allowed_roles": ["111"], "allow_all_users": False,
-        "allow_bots": False, "allowed_channels": ["111"], "ignored_channels": ["111"],
+        "allow_bots": False, "ignored_channels": ["111"],
         "no_thread_channels": ["111"],
     })
 

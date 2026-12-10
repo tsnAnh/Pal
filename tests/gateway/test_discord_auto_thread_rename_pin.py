@@ -19,6 +19,7 @@ from gateway.config import GatewayConfig, Platform, PlatformConfig
 from gateway.session import build_session_context
 from plugins.platforms.discord.adapter import DiscordAdapter
 from plugins.platforms.discord.adapter_thread_titles import SemanticThreadRenames
+from tests.gateway.channel_settings.helpers import configure
 
 OPENING, TITLE = "what broke?", "Database outage"
 
@@ -40,7 +41,8 @@ Conversation = tuple[DiscordAdapter, SimpleNamespace, _Thread, Turn]
 def conversation(monkeypatch: pytest.MonkeyPatch) -> Conversation:
     monkeypatch.setattr(discord_platform.discord, "Thread", _Thread, raising=False)
     monkeypatch.setattr(discord_platform, "DISCORD_AVAILABLE", True)
-    monkeypatch.setenv("DISCORD_REQUIRE_MENTION", "false")
+    configure("discord", mode="free")
+    monkeypatch.setenv("DISCORD_FREE_RESPONSE_AUTO_THREAD", "true")
     monkeypatch.setenv("DISCORD_AUTO_THREAD", "true")
     parent = SimpleNamespace(id=700, name="ops", topic=None, guild=SimpleNamespace(id=1, name="Hermes Server"))
     thread = _Thread(parent)

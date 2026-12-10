@@ -228,8 +228,8 @@ def _prompt_allowlist(check: Optional[DiscordBotCheck], prompt, prompt_yes_no) -
     else:
         print_info(
             "⚠️  No allowlist set. Discord will deny messages until you set "
-            "DISCORD_ALLOWED_USERS, DISCORD_ALLOWED_ROLES, DISCORD_ALLOWED_CHANNELS, "
-            "or DISCORD_ALLOW_ALL_USERS=true for open access."
+            "DISCORD_ALLOWED_USERS, DISCORD_ALLOWED_ROLES, enable channels one by one in the "
+            "channel settings, or set DISCORD_ALLOW_ALL_USERS=true for open access."
         )
 
 

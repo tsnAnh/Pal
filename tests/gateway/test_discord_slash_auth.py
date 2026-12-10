@@ -2,7 +2,7 @@
 
 Slash invocations (``_run_simple_slash``, ``_handle_thread_create_slash``)
 historically bypassed every gate ``on_message`` enforces — DISCORD_ALLOWED_USERS,
-DISCORD_ALLOWED_ROLES, DISCORD_ALLOWED_CHANNELS, DISCORD_IGNORED_CHANNELS.
+DISCORD_ALLOWED_ROLES, per-channel enablement, DISCORD_IGNORED_CHANNELS.
 Any guild member could invoke ``/bg``, ``/restart``, etc. as the
 operator. ``_check_slash_authorization`` mirrors all four gates one-for-one.
 
@@ -86,6 +86,7 @@ def _ensure_discord_mock():
 _ensure_discord_mock()
 
 from plugins.platforms.discord.adapter import DiscordAdapter
+from tests.gateway.channel_settings.helpers import configure, enable_only
 
 
 @pytest.fixture(autouse=True)
@@ -93,7 +94,6 @@ def _isolate_discord_env(monkeypatch):
     for var in (
         "DISCORD_ALLOWED_USERS",
         "DISCORD_ALLOWED_ROLES",
-        "DISCORD_ALLOWED_CHANNELS",
         "DISCORD_IGNORED_CHANNELS",
         "DISCORD_HIDE_SLASH_COMMANDS",
         "DISCORD_ALLOW_BOTS",
@@ -284,14 +284,14 @@ async def test_native_event_carries_this_actors_role_grant(adapter, builder, act
 
 @pytest.mark.asyncio
 async def test_channel_not_in_allowlist_rejected(adapter, monkeypatch, caplog):
-    """on_message blocks messages in channels not in DISCORD_ALLOWED_CHANNELS;
+    """on_message blocks messages in channels that are not enabled;
     slash must do the same. This is the EXACT bypass prajer exploited.
     """
-    monkeypatch.setenv("DISCORD_ALLOWED_CHANNELS", "1111,2222")
+    enable_only("discord", "1111", "2222")
     interaction = _make_interaction("100200300", channel_id=9999)
     with caplog.at_level(logging.WARNING):
         assert await adapter._check_slash_authorization(interaction, "/bg hi") is False
-    assert any("DISCORD_ALLOWED_CHANNELS" in r.message for r in caplog.records)
+    assert any("channel not enabled" in r.message for r in caplog.records)
 
 
 # ---------------------------------------------------------------------------
@@ -390,9 +390,9 @@ async def test_missing_user_denied_even_with_allow_all(adapter, monkeypatch, env
 
 @pytest.mark.asyncio
 async def test_thread_parent_in_allowlist_passes(adapter, monkeypatch):
-    """Thread whose parent channel is on DISCORD_ALLOWED_CHANNELS passes
-    even though the thread id itself isn't on the list."""
-    monkeypatch.setenv("DISCORD_ALLOWED_CHANNELS", "5555")
+    """Thread whose parent channel is enabled passes
+    even though the thread id itself isn't enabled."""
+    enable_only("discord", "5555")
     interaction = _make_interaction(
         "100200300", channel_id=9999, in_thread=True, parent_channel_id=5555,
     )
@@ -404,7 +404,7 @@ async def test_ignored_beats_allowed(adapter, monkeypatch):
     """Channel listed in BOTH allowed and ignored: the ignored entry wins.
     Anything else would be a foot-gun where adding to ignored does nothing
     if the channel is also explicitly allowed."""
-    monkeypatch.setenv("DISCORD_ALLOWED_CHANNELS", "1111")
+    enable_only("discord", "1111")
     monkeypatch.setenv("DISCORD_IGNORED_CHANNELS", "1111")
     interaction = _make_interaction("100200300", channel_id=1111)
     assert await adapter._check_slash_authorization(interaction, "/help") is False

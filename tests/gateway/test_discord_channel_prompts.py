@@ -1,4 +1,4 @@
-"""Tests for Discord channel_prompts resolution and injection."""
+"""Tests for Discord per-channel instructions resolution and injection."""
 
 import sys
 import threading
@@ -29,6 +29,7 @@ def _ensure_discord_mock():
 
 
 import gateway.run as gateway_run
+from tests.gateway.channel_settings.helpers import configure
 from gateway.config import Platform
 from gateway.platforms.event import MessageEvent
 from gateway.session import SessionSource
@@ -107,8 +108,13 @@ class TestResolveChannelPrompts:
 
     def test_match_by_channel_id(self):
         adapter = _make_adapter()
-        adapter.config.extra = {"channel_prompts": {"100": "Research mode"}}
+        configure("discord", "100", instructions="Research mode")
         assert adapter._resolve_channel_prompt("100") == "Research mode"
+
+    def test_a_thread_inherits_its_parents_instructions(self):
+        adapter = _make_adapter()
+        configure("discord", "100", instructions="Research mode")
+        assert adapter._resolve_channel_prompt("999", parent_id="100") == "Research mode"
 
 
 

@@ -13,6 +13,7 @@ import threading
 import time
 from agent.i18n import t
 from agent.session_activity import format_iteration_progress
+from gateway.channel_model_override import with_channel_model
 from contextlib import nullcontext, suppress
 from contextvars import copy_context
 from gateway.config import Platform
@@ -171,11 +172,11 @@ def _resolve_channel_runtime(runner, source, model, runtime_kwargs) -> tuple[str
 
     cfg = runner._serving_channel_config(source) if source is not None else None
     if cfg:
-        ch = _get_channel_override(
+        ch = with_channel_model(runner, source, _get_channel_override(
             cfg, source.platform, str(source.chat_id) if source.chat_id else "",
             thread_id=str(source.thread_id) if getattr(source, "thread_id", None) else None,
             parent_id=str(source.parent_chat_id) if getattr(source, "parent_chat_id", None) else None,
-        )
+        ))
         if ch:
             if ch.model:
                 model = ch.model

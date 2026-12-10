@@ -52,6 +52,7 @@ _ensure_discord_mock()
 
 import plugins.platforms.discord.adapter as discord_platform
 from plugins.platforms.discord.adapter import DiscordAdapter
+from tests.gateway.channel_settings.helpers import configure
 
 
 class FakeDMChannel:
@@ -190,7 +191,7 @@ class FakeHistoryChannel(FakeTextChannel):
 
 @pytest.mark.asyncio
 async def test_discord_free_response_in_server_channels(adapter, monkeypatch):
-    monkeypatch.setenv("DISCORD_REQUIRE_MENTION", "false")
+    configure("discord", mode="free")
     monkeypatch.delenv("DISCORD_FREE_RESPONSE_CHANNELS", raising=False)
     # Auto-thread failures now correctly skip agent invocation (#20243), and
     # FakeTextChannel has no real ``create_thread``. Disable auto-thread so the
@@ -210,7 +211,7 @@ async def test_discord_free_response_in_server_channels(adapter, monkeypatch):
 
 @pytest.mark.asyncio
 async def test_discord_accepts_and_strips_bot_mentions_when_required(adapter, monkeypatch):
-    monkeypatch.setenv("DISCORD_REQUIRE_MENTION", "true")
+    configure("discord", mode="mention")
     monkeypatch.delenv("DISCORD_FREE_RESPONSE_CHANNELS", raising=False)
     # Auto-thread failures now correctly skip agent invocation (#20243).
     # FakeTextChannel can't satisfy the real ``create_thread`` API, so disable
@@ -233,7 +234,7 @@ async def test_discord_accepts_and_strips_bot_mentions_when_required(adapter, mo
 
 @pytest.mark.asyncio
 async def test_unmentioned_bot_chunks_join_recent_tag_batch(adapter, monkeypatch):
-    monkeypatch.setenv("DISCORD_REQUIRE_MENTION", "true")
+    configure("discord", mode="mention")
     monkeypatch.setenv("DISCORD_AUTO_THREAD", "false")
     monkeypatch.setenv("DISCORD_ALLOW_BOTS", "mentions")
     adapter._ready_event.set()
@@ -274,7 +275,7 @@ async def test_unmentioned_bot_chunks_join_recent_tag_batch(adapter, monkeypatch
 
 @pytest.mark.asyncio
 async def test_short_tagged_bot_chunk_waits_for_followup_window(adapter, monkeypatch):
-    monkeypatch.setenv("DISCORD_REQUIRE_MENTION", "true")
+    configure("discord", mode="mention")
     monkeypatch.setenv("DISCORD_AUTO_THREAD", "false")
     adapter._text_batch_delay_seconds = 0.01
     adapter._text_batch_split_delay_seconds = 0.08
@@ -301,8 +302,8 @@ async def test_short_tagged_bot_chunk_waits_for_followup_window(adapter, monkeyp
 async def test_discord_reply_message_skips_auto_thread(adapter, monkeypatch):
     """Quote-replies should stay in-channel instead of trying to create a thread."""
     monkeypatch.delenv("DISCORD_AUTO_THREAD", raising=False)
-    monkeypatch.setenv("DISCORD_REQUIRE_MENTION", "true")
-    monkeypatch.setenv("DISCORD_FREE_RESPONSE_CHANNELS", "123")
+    configure("discord", mode="mention")
+    configure("discord", "123", mode="free")
 
     adapter._auto_create_thread = AsyncMock()
 
@@ -325,7 +326,7 @@ async def test_discord_reply_message_skips_auto_thread(adapter, monkeypatch):
 @pytest.mark.asyncio
 async def test_discord_voice_linked_channel_skips_mention_requirement_and_auto_thread(adapter, monkeypatch):
     """Active voice-linked text channels should behave like free-response channels."""
-    monkeypatch.setenv("DISCORD_REQUIRE_MENTION", "true")
+    configure("discord", mode="mention")
     monkeypatch.delenv("DISCORD_FREE_RESPONSE_CHANNELS", raising=False)
     monkeypatch.delenv("DISCORD_AUTO_THREAD", raising=False)
 
@@ -357,8 +358,8 @@ async def test_discord_free_response_channel_skips_auto_thread(adapter, monkeypa
     website/docs/user-guide/messaging/discord.md which already describe
     this as the intended behavior.
     """
-    monkeypatch.setenv("DISCORD_REQUIRE_MENTION", "true")
-    monkeypatch.setenv("DISCORD_FREE_RESPONSE_CHANNELS", "789")
+    configure("discord", mode="mention")
+    configure("discord", "789", mode="free")
     monkeypatch.delenv("DISCORD_AUTO_THREAD", raising=False)  # default true
 
     adapter._auto_create_thread = AsyncMock()
@@ -380,8 +381,8 @@ async def test_discord_free_response_channel_skips_auto_thread(adapter, monkeypa
 @pytest.mark.asyncio
 async def test_discord_free_response_auto_thread_opt_in(adapter, monkeypatch):
     """``free_response_auto_thread`` gives each top-level free-channel message its own thread."""
-    monkeypatch.setenv("DISCORD_REQUIRE_MENTION", "true")
-    monkeypatch.setenv("DISCORD_FREE_RESPONSE_CHANNELS", "789")
+    configure("discord", mode="mention")
+    configure("discord", "789", mode="free")
     monkeypatch.setenv("DISCORD_FREE_RESPONSE_AUTO_THREAD", "true")
     monkeypatch.delenv("DISCORD_AUTO_THREAD", raising=False)  # default true
 
@@ -404,8 +405,8 @@ async def test_discord_free_response_auto_thread_opt_in(adapter, monkeypatch):
 @pytest.mark.asyncio
 async def test_discord_no_thread_channels_wins_over_free_response_auto_thread(adapter, monkeypatch):
     """An explicit ``no_thread_channels`` listing still forces inline replies with the opt-in on."""
-    monkeypatch.setenv("DISCORD_REQUIRE_MENTION", "true")
-    monkeypatch.setenv("DISCORD_FREE_RESPONSE_CHANNELS", "789")
+    configure("discord", mode="mention")
+    configure("discord", "789", mode="free")
     monkeypatch.setenv("DISCORD_FREE_RESPONSE_AUTO_THREAD", "true")
     monkeypatch.delenv("DISCORD_AUTO_THREAD", raising=False)  # default true
 
@@ -434,7 +435,7 @@ async def test_discord_voice_linked_channel_ignores_free_response_auto_thread(ad
     The opt-in clears ``skip_thread`` for free channels, so the voice-linked exclusion in the
     auto-thread gate is the only thing keeping these channels unthreaded.
     """
-    monkeypatch.setenv("DISCORD_REQUIRE_MENTION", "true")
+    configure("discord", mode="mention")
     monkeypatch.setenv("DISCORD_FREE_RESPONSE_AUTO_THREAD", "true")
     monkeypatch.delenv("DISCORD_FREE_RESPONSE_CHANNELS", raising=False)
     monkeypatch.delenv("DISCORD_AUTO_THREAD", raising=False)  # default true
@@ -453,8 +454,8 @@ async def test_discord_voice_linked_channel_ignores_free_response_auto_thread(ad
 @pytest.mark.asyncio
 async def test_discord_free_response_auto_thread_respects_global_disable(adapter, monkeypatch):
     """``auto_thread: false`` still disables threading everywhere, opt-in or not."""
-    monkeypatch.setenv("DISCORD_REQUIRE_MENTION", "true")
-    monkeypatch.setenv("DISCORD_FREE_RESPONSE_CHANNELS", "789")
+    configure("discord", mode="mention")
+    configure("discord", "789", mode="free")
     monkeypatch.setenv("DISCORD_FREE_RESPONSE_AUTO_THREAD", "true")
     monkeypatch.setenv("DISCORD_AUTO_THREAD", "false")
 
@@ -888,7 +889,7 @@ async def test_discord_send_does_not_cache_nonconversational_status_as_history_b
 
 @pytest.mark.asyncio
 async def test_discord_shared_channel_backfill_prepends_context(adapter, monkeypatch):
-    monkeypatch.setenv("DISCORD_REQUIRE_MENTION", "true")
+    configure("discord", mode="mention")
     monkeypatch.delenv("DISCORD_FREE_RESPONSE_CHANNELS", raising=False)
     monkeypatch.setenv("DISCORD_AUTO_THREAD", "false")
     adapter.config.extra["group_sessions_per_user"] = False
@@ -914,7 +915,7 @@ async def test_discord_shared_channel_backfill_prepends_context(adapter, monkeyp
 async def test_discord_per_user_channel_backfills_too(adapter, monkeypatch):
     """Per-user sessions also benefit from backfill: Alice's session is missing
     other-channel-participants' context and her own pre-mention messages."""
-    monkeypatch.setenv("DISCORD_REQUIRE_MENTION", "true")
+    configure("discord", mode="mention")
     monkeypatch.delenv("DISCORD_FREE_RESPONSE_CHANNELS", raising=False)
     monkeypatch.setenv("DISCORD_AUTO_THREAD", "false")
     adapter.config.extra["group_sessions_per_user"] = True
@@ -939,7 +940,7 @@ async def test_discord_per_user_channel_backfills_too(adapter, monkeypatch):
 @pytest.mark.asyncio
 async def test_discord_dm_does_not_backfill(adapter, monkeypatch):
     """DMs skip backfill — every DM triggers the bot, so there's no mention gap."""
-    monkeypatch.setenv("DISCORD_REQUIRE_MENTION", "true")
+    configure("discord", mode="mention")
     adapter.config.extra["history_backfill"] = True
     adapter._fetch_channel_context = AsyncMock(return_value="[Recent channel messages]\n[Alice] context")
 
@@ -978,7 +979,7 @@ async def test_discord_reply_in_free_channel_triggers_backfill(adapter, monkeypa
     must now route through _fetch_channel_context with the replied-to message
     as the anchor.
     """
-    monkeypatch.setenv("DISCORD_REQUIRE_MENTION", "false")  # free-response
+    configure("discord", mode="free")  # free-response
     monkeypatch.delenv("DISCORD_FREE_RESPONSE_CHANNELS", raising=False)
     monkeypatch.setenv("DISCORD_AUTO_THREAD", "false")
     adapter.config.extra["history_backfill"] = True

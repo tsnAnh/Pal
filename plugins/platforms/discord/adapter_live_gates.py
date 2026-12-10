@@ -15,8 +15,8 @@ from gateway.platforms._shared import bridge_owns_env, mark_live_gate_baseline, 
 # The ``extra`` keys the gate reads (``DiscordAdapter._gate_raw``): refreshed together so env and
 # extra never disagree about which config they came from.
 _LIVE_GATE_EXTRA_KEYS = (
-    "allow_from", "allowed_users", "allowed_roles", "allowed_channels", "ignored_channels",
-    "no_thread_channels", "free_response_channels", "allow_all_users", "allow_bots",
+    "allow_from", "allowed_users", "allowed_roles", "ignored_channels",
+    "no_thread_channels", "allow_all_users", "allow_bots",
 )
 
 

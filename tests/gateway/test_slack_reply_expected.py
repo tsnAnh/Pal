@@ -10,6 +10,7 @@ from unittest.mock import AsyncMock, patch
 
 import pytest
 
+from tests.gateway.channel_settings.helpers import configure
 from tests.gateway.test_slack_ignore_other_user_mentions import (
     BOT_USER_ID, CHANNEL_ID, OTHER_USER_ID, _redirect_cache, adapter,
 )
@@ -43,6 +44,9 @@ def _message(text, ts, **extra):
         "thread-followup-silence-off", "thread-followup-silence-on-mention", "thread-followup-silence-on-dm",
         "thread-followup-silence-on-flat-channel"])
 async def test_admitted_message_carries_whether_it_was_addressed(adapter, extra, event, expected):
+    extra = dict(extra)
+    if free_channel := extra.pop("free_response_channels", None):
+        configure("slack", free_channel, mode="free")
     adapter.config.extra.update(extra)
     adapter._mentioned_threads.add(THREAD)
     with patch.object(adapter, "_resolve_user_name", new=AsyncMock(return_value="human")), \

@@ -15,6 +15,7 @@ import logging
 from typing import Any, Optional
 
 from agent.i18n import t
+from gateway.channel_model_override import with_channel_model
 from gateway.platforms.event import MessageEvent
 from hermes_cli.config import atomic_config_write
 from utils import base_url_host_matches
@@ -380,11 +381,11 @@ class GatewayModelCommandsMixin:
         cfg = self._serving_channel_config(source) if source is not None else None
         if not cfg:
             return None
-        return _get_channel_override(
+        return with_channel_model(self, source, _get_channel_override(
             cfg, source.platform, str(source.chat_id) if source.chat_id else "",
             thread_id=str(source.thread_id) if getattr(source, "thread_id", None) else None,
             parent_id=str(source.parent_chat_id) if getattr(source, "parent_chat_id", None) else None,
-        )
+        ))
 
     def _model_switch_lock(self) -> asyncio.Lock:
         """Runner-wide lock over a /model command's read-resolve-commit. Slash commands bypass the busy

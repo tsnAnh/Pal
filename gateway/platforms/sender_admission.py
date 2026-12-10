@@ -4,6 +4,7 @@ import logging
 from typing import Any, Callable, Optional
 
 from gateway.audience.model import Admission, AdmissionKind, SenderFacts
+from gateway.platforms.channel_settings_access import ChannelSettingsAccessMixin
 from gateway.platforms.owner_desk import OwnerDeskMixin
 
 logger = logging.getLogger(__name__)
@@ -12,7 +13,7 @@ AuthorizationCheck = Callable[..., bool]
 AdmissionCheck = Callable[..., Admission]
 
 
-class SenderAdmissionMixin(OwnerDeskMixin):
+class SenderAdmissionMixin(ChannelSettingsAccessMixin, OwnerDeskMixin):
     _authorization_check: Optional[AuthorizationCheck] = None
     _admission_check: Optional[AdmissionCheck] = None
 
