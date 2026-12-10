@@ -149,6 +149,11 @@ struct BotProfileView: View {
                     accessibilityIdentifier: "profileDiscordRow"
                 ) { openMessaging(.discord, route: .discord(botName: model.botName)) }
                 SettingsRow.navigate(
+                    String(localized: "Channels"),
+                    icon: .symbol("number"),
+                    accessibilityIdentifier: "profileChannelsRow"
+                ) { router.push(.channels(botName: model.botName)) }
+                SettingsRow.navigate(
                     String(localized: "Model"),
                     icon: .symbol("cpu"),
                     accessibilityIdentifier: "profileModelRow"

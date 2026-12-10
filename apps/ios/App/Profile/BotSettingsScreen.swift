@@ -27,6 +27,7 @@ struct BotSettingsScreen<Content: View>: View {
     var depth = 0
     var spacing: CGFloat = 0
     var back: () -> Void = {}
+    var columnWidth: CGFloat = MacLayoutMetrics.settingsColumnWidth
     @ViewBuilder let content: Content
 
     @Environment(\.hermesTheme) private var theme
@@ -39,7 +40,7 @@ struct BotSettingsScreen<Content: View>: View {
         #if os(macOS)
         ScrollView {
             VStack(spacing: spacing) { content }
-                .frame(maxWidth: MacLayoutMetrics.settingsColumnWidth)
+                .frame(maxWidth: columnWidth)
                 .frame(maxWidth: .infinity)
                 .padding(.top, 8)
                 .padding(.bottom, 32)
