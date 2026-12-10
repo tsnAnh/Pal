@@ -2,9 +2,12 @@ import Foundation
 import PalProtocol
 
 extension Transcript {
+    static let ownerCardTools: Set<String> = ["clarify", ConnectionCard.toolName]
+
     mutating func addCard(_ prompt: PendingPrompt) {
         let id = "prompt:\(prompt.promptID)"
         guard !items.contains(where: { $0.id == id }) else { return }
+        releaseInterim(keep: true)
         switch prompt.kind {
         case .clarify:
             items.append(TranscriptItem(id: id, content: .clarify(PromptCard(prompt: prompt))))

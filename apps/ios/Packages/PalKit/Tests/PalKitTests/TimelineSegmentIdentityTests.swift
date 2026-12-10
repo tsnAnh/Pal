@@ -103,6 +103,10 @@ private func expectSteady(_ chat: Chat, removable: Set<String> = ["clarify-card"
     }
 }
 
+private let whichRequest: JSONValue = [
+    "kind": "clarify", "prompt_id": "p1", "execution_generation": 1, "question": "Which?", "choices": ["a", "b"],
+]
+
 @Suite("Timeline segment identity")
 struct TimelineSegmentIdentityTests {
     static let commentary = "Pal đã nhận việc 145 nhưng cần xem hàng đợi trước."
@@ -191,17 +195,15 @@ struct TimelineSegmentIdentityTests {
         #expect(chat.frames.last?.first { $0.label == "A:" + Self.final }?.key == settledKey)
     }
 
-    @Test func aClarifyTurnKeepsQuestionAndReplyInPlaceAndDropsTheCommentary() {
+    @Test func aClarifyTurnShowsItsDraftAboveTheCardThenTheAnswerAndTheReplyInPlace() {
         var chat = Chat()
         chat.echo("pick one", submission: "s-1")
         chat.start("t1")
         chat.delta(Self.commentary + "\n", turn: "t1", segment: 0, offset: 0)
         chat.interim(Self.commentary, turn: "t1", segment: 0, streamed: true)
         chat.send("tool.start", ["tool_id": "call-q", "name": "clarify"])
-        chat.send("clarify.request", [
-            "kind": "clarify", "prompt_id": "p1", "execution_generation": 1, "question": "Which?", "choices": ["a", "b"],
-        ])
-        #expect(chat.labels == ["U:pick one", "clarify-card"])
+        chat.send("clarify.request", whichRequest)
+        #expect(chat.labels == ["U:pick one", "A:" + Self.commentary, "clarify-card"])
         chat.send("clarify.settled", ["prompt_id": "p1"])
         let answer = "{\"responses\": [{\"question\": \"Which?\", \"status\": \"answered\", \"user_response\": [\"b\"]}]}"
         chat.send("tool.complete", ["tool_id": "call-q", "name": "clarify", "result": .string(answer)])
@@ -209,10 +211,51 @@ struct TimelineSegmentIdentityTests {
         chat.complete("Got it, b.", rows: [1, 2, 3, 4], user: "u1", final: "u4")
         chat.page([
             user("u1", "pick one", row: 1),
-            assistant("u4", "Got it, b.", row: 4, tools: [TimelineToolWire(callID: "call-q", name: "clarify", result: .string(answer))], rows: [2, 4]),
+            assistant("u2", Self.commentary, row: 2, tools: [TimelineToolWire(callID: "call-q", name: "clarify", result: .string(answer))]),
+            assistant("u4", "Got it, b.", row: 4),
         ])
-        #expect(chat.labels == ["U:pick one", "answered:Which?", "A:Got it, b."])
+        #expect(chat.labels == ["U:pick one", "A:" + Self.commentary, "answered:Which?", "A:Got it, b."])
         expectSteady(chat)
+    }
+
+    @Test func aDraftBeforeAnApprovalCardStaysAboveIt() {
+        var chat = Chat()
+        chat.echo("send it", submission: "s-1")
+        chat.start("t1")
+        chat.delta(Self.commentary + "\n", turn: "t1", segment: 0, offset: 0)
+        chat.interim(Self.commentary, turn: "t1", segment: 0, streamed: true)
+        chat.send("tool.start", ["tool_id": "call-x", "name": "terminal"])
+        #expect(chat.labels == ["U:send it"])
+        chat.send("approval.request", [
+            "kind": "approval", "prompt_id": "p2", "execution_generation": 1, "question": "Send this message?", "command": "hi",
+            "draft": ["text": "hi"], "choices": ["once", "deny"],
+        ])
+        #expect(chat.labels == ["U:send it", "A:" + Self.commentary, "clarify-card"])
+        chat.send("approval.settled", ["prompt_id": "p2"])
+        chat.send("tool.complete", ["tool_id": "call-x", "name": "terminal", "result": "{}"])
+        #expect(chat.labels == ["U:send it", "A:" + Self.commentary])
+        expectSteady(chat)
+    }
+
+    @Test func aDraftDeliveredOnlyAsAnInterimStaysAboveTheClarifyCardThatFollows() {
+        var chat = Chat()
+        chat.echo("pick one", submission: "s-1")
+        chat.start("t1")
+        chat.interim(Self.commentary, turn: "t1", segment: 0, streamed: false)
+        #expect(chat.labels == ["U:pick one"])
+        chat.send("tool.start", ["tool_id": "call-q", "name": "clarify"])
+        chat.send("clarify.request", whichRequest)
+        #expect(chat.labels == ["U:pick one", "A:" + Self.commentary, "clarify-card"])
+    }
+
+    @Test func aStoredEntryPaintsItsDraftAboveTheClarifyCardItAsked() {
+        let answer = "{\"responses\": [{\"question\": \"Which?\", \"status\": \"answered\", \"user_response\": [\"b\"]}]}"
+        var chat = Chat()
+        chat.page([
+            user("u1", "pick one", row: 1),
+            assistant("u2", Self.commentary, row: 2, tools: [TimelineToolWire(callID: "call-q", name: "clarify", result: .string(answer))]),
+        ])
+        #expect(chat.labels == ["U:pick one", "A:" + Self.commentary, "answered:Which?"])
     }
 
     @Test func aSettledApprovalFormLeavesNoCardBehindOnceTheTurnSettles() {

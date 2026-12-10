@@ -124,6 +124,7 @@ public struct Transcript: Sendable, Equatable {
     private var segmentLengths: [Int: Int] = [:]
     private var currentSegment: Int?
     private var streamingID: String?
+    private var heldInterimID: String?
     private var openTurnID: String?
     private var turnOpenings: [String: String] = [:]
     private(set) var admissionInputs: [String: String] = [:]
@@ -422,7 +423,7 @@ public struct Transcript: Sendable, Equatable {
         case .messageDelta(let delta):
             appendDelta(delta)
         case .messageInterim(let interim):
-            dropInterimText(turnID: interim.turnID)
+            holdInterim(interim)
             segmentLengths = [:]
             currentSegment = nil
         case .messageComplete(let complete):
@@ -432,7 +433,7 @@ public struct Transcript: Sendable, Equatable {
         case .reasoningDelta(let text):
             appendReasoning(text)
         case .toolStart(let start):
-            dropInterimText()
+            holdInterim(tool: start.name)
             segmentLengths = [:]
             currentSegment = nil
             upsertTool(ToolCall(
@@ -636,6 +637,7 @@ public struct Transcript: Sendable, Equatable {
     }
 
     private mutating func finishTurn(_ complete: MessageComplete) {
+        releaseInterim(keep: false)
         isRunning = false
         if let error = complete.error, !error.isEmpty { lastError = error }
         var finalID: String?
@@ -689,6 +691,7 @@ public struct Transcript: Sendable, Equatable {
 
     @discardableResult
     private mutating func sealStreaming() -> String? {
+        releaseInterim(keep: false)
         defer { streamingID = nil }
         guard let index = streamingIndex, case .assistant(let text, let reasoning, true) = items[index].content else { return nil }
         if text.isEmpty, reasoning.isEmpty {
@@ -699,31 +702,27 @@ public struct Transcript: Sendable, Equatable {
         return items[index].id
     }
 
-    private var interimIndex: Int? {
-        guard let index = streamingIndex else { return nil }
-        switch items[index].content {
-        case .assistant(_, _, true):
-            return index
-        default:
-            return nil
+    private mutating func holdInterim(_ interim: MessageInterim? = nil, tool: String? = nil) {
+        openTurnID = openTurnID ?? interim?.turnID
+        if let interim, streamingIndex == nil, interim.alreadyStreamed != true, !Self.isBlank(interim.text) {
+            let id = uniqueStreamID("interim:\(interim.turnID ?? "turn"):\(interim.segment ?? items.count)")
+            var item = TranscriptItem(id: id, content: .assistant(text: interim.text, reasoning: "", isStreaming: true))
+            if let turnID = interim.turnID, let segment = interim.segment { item.liveSegment = LiveSegment(turnID: turnID, segment: segment) }
+            items.append(item)
+            streamingID = item.id
         }
+        if let id = streamingID, streamingIndex != nil { releaseInterim(keep: false); heldInterimID = id; streamingID = nil }
+        if let tool, Self.ownerCardTools.contains(tool) { releaseInterim(keep: true) }
     }
 
-    private mutating func dropInterimText(turnID: String? = nil) {
-        openTurnID = openTurnID ?? turnID
-        defer { streamingID = nil }
-        guard let index = interimIndex else { return }
-        guard case .assistant(_, let reasoning, _) = items[index].content else { return }
-        let hasReasoning = !reasoning.isEmpty
-        guard hasReasoning else {
-            items.remove(at: index)
-            return
-        }
-        items[index].content = .assistant(
-            text: "",
-            reasoning: reasoning,
-            isStreaming: false
-        )
+    mutating func releaseInterim(keep: Bool) {
+        defer { heldInterimID = nil }
+        guard let id = heldInterimID, let index = items.lastIndex(where: { $0.id == id }),
+              case .assistant(let text, let reasoning, _) = items[index].content else { return }
+        let spoken = keep && !Self.isBlank(text)
+        if spoken || !reasoning.isEmpty {
+            items[index].content = .assistant(text: spoken ? text : "", reasoning: reasoning, isStreaming: false)
+        } else { items.remove(at: index) }
     }
 
     static func sameBody(_ a: String, _ b: String) -> Bool {
@@ -742,6 +741,7 @@ public struct Transcript: Sendable, Equatable {
     }
 
     private mutating func upsertTool(_ call: ToolCall) {
+        if call.status == .finished { releaseInterim(keep: false) }
         let id = "tool:\(call.toolID)"
         if let index = items.firstIndex(where: { $0.id == id }) {
             var merged = call
