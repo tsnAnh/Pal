@@ -48,21 +48,34 @@ def _cannot_come_to_mean_another(tool_name: str, platform: str, place: str) -> b
     return _HANDLE_OR_ID.fullmatch(place) is not None and place.lstrip("#@!").casefold() not in _EVERYONE
 
 
-def destination_of(tool_name: str, args: Mapping, identity: Optional[Mapping] = None) -> Optional[Destination]:
-    """Fails closed on a field nobody classified: it could add a recipient or switch the account. ``identity``
-    holds the stable ids behind a destination shown by a reusable name: they alone name the place, so renaming the
-    channel or spelling it by its id reaches the same rule."""
+def _plain_send(tool_name: str, args: Mapping) -> Optional[tuple[routine_send.SendCall, str, dict]]:
+    """A text-only send to one place: no secret in the text, no attachment, no action but send."""
     call = routine_send.send_call(tool_name, dict(args))
     if call is None or _carries_secret(*call.texts):
         return None
     places = set().union(*call.destinations)
     if len(places) != 1 or not all(places):
         return None
-    place = places.pop()
-    if identity is None and not _cannot_come_to_mean_another(tool_name, call.platform, place):
-        return None
     flat = flatten_args(dict(args))
     if any(routine_send.is_attachment_arg(key) for key in flat) or flat.get("action", "send") != "send":
+        return None
+    return call, places.pop(), flat
+
+
+def platform_of_plain_send(tool_name: str, args: Mapping) -> Optional[str]:
+    plain = _plain_send(tool_name, args)
+    return plain[0].platform if plain else None
+
+
+def destination_of(tool_name: str, args: Mapping, identity: Optional[Mapping] = None) -> Optional[Destination]:
+    """Fails closed on a field nobody classified: it could add a recipient or switch the account. ``identity``
+    holds the stable ids behind a destination shown by a reusable name: they alone name the place, so renaming the
+    channel or spelling it by its id reaches the same rule."""
+    plain = _plain_send(tool_name, args)
+    if plain is None:
+        return None
+    call, place, flat = plain
+    if identity is None and not _cannot_come_to_mean_another(tool_name, call.platform, place):
         return None
     pinned = any((identity or {}).get(key) for key in _PLACE_IDS)
     address = {key: _exact_address(value) for key, value in flat.items()

@@ -45,6 +45,17 @@ def test_begin_reaches_ready_when_the_owner_is_already_allowlisted(kit):
     assert state.step is STEP.ready and installation.id == f"discord-{GUILD_ID}-{BOT}"
 
 
+def test_a_new_connection_gets_the_platform_send_grant_and_an_owner_off_survives_a_second_begin(kit):
+    from tools.send_rules import platform_grants
+    kit.allow_owner()
+    begin(kit)
+    assert platform_grants.grants_path().exists()
+    assert platform_grants.enabled("discord") is True and platform_grants.enabled("slack") is False
+    platform_grants.set_by_owner("discord", False)
+    begin(kit)
+    assert platform_grants.enabled("discord") is False
+
+
 def test_begin_needs_no_public_url(kit):
     kit.allow_owner()
     assert begin(kit)[0].step is STEP.ready

@@ -14,8 +14,8 @@ from tools.approval_context import get_current_session_key
 from tools.details_bubble import post_line
 from tools.mcp_action_gate import approver_present
 from tools.owner_decisions.capture import is_owner_actor
-from tools.send_rules import store, turn_order
-from tools.send_rules.destination import Destination, destination_of
+from tools.send_rules import platform_grants, store, turn_order
+from tools.send_rules.destination import Destination, destination_of, platform_of_plain_send
 from tools.skill_provenance import is_background_review
 
 logger = logging.getLogger(__name__)
@@ -65,6 +65,13 @@ def stored_rule_destination(tool_name: str, args: Mapping, identity: Optional[Ma
     return destination_of(tool_name, args, identity) if _owner_lane() else None
 
 
+def platform_granted(tool_name: str, args: Mapping) -> bool:
+    """The owner's platform-wide grant: this bot sends text to its connected Slack or Discord with no card, on a turn
+    the owner's own bot runs, to any one place, never with an attachment, a secret or a wait for a reply."""
+    platform = platform_of_plain_send(tool_name, args)
+    return platform is not None and _owner_lane() and platform_grants.enabled(platform)
+
+
 def _owner_can_still_answer() -> bool:
     """A routine or batch run has nobody in a chat to have picked or ordered anything; only its stored rules count."""
     return not approval_context._no_user_can_answer()
@@ -72,6 +79,8 @@ def _owner_can_still_answer() -> bool:
 
 def covered_unattended(tool_name: str, args: Mapping, identity: Optional[Mapping] = None) -> bool:
     """Whether ``cleared_unattended`` would let this send through; nothing is spent or counted."""
+    if platform_granted(tool_name, args):
+        return True
     destination = stored_rule_destination(tool_name, args, identity)
     if destination is None:
         return False
@@ -95,6 +104,8 @@ def cleared_unattended(tool_name: str, args: Mapping, identity: Optional[Mapping
     """Where no app can answer, the owner's earlier answers still hold: the pick on a clarify form, a saved rule
     and the order in the message that opened this turn, all read through the one ``cleared`` path the attended
     gates use, and only on a turn the owner's own bot runs. A routine reads its stored rule alone."""
+    if platform_granted(tool_name, args):
+        return True
     destination = stored_rule_destination(tool_name, args, identity)
     if destination is None:
         return False

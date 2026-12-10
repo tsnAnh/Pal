@@ -671,6 +671,9 @@ class GatewayBusySessionMixin:
         )
         if demoted_for_compression:
             effective_mode = self._demote_interrupt(session_key, "context compression is in flight (#56391)")
+        from tools.approval import has_blocking_approval
+        if effective_mode == "interrupt" and has_blocking_approval(session_key):
+            effective_mode = self._demote_interrupt(session_key, "an approval card is waiting for the owner's answer")
         steered = redirected = False
         agent_live = running_agent is not None and running_agent is not _AGENT_PENDING_SENTINEL
         plain_text = (

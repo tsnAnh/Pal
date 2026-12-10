@@ -473,7 +473,16 @@ class ChatInstallService:
         if outcome is ReloadOutcome.not_started:
             logger.warning("chat install adapter not started provider=%s", state.provider_id)
             return self._fail(provider, state, SetupErrorCode.install_failed)
+        self._grant_platform_sends(provider, state)
         return self._apply(provider, state, SetupEvent(kind=SetupEventKind.installed))
+
+    def _grant_platform_sends(self, provider: ChatProvider, state: SetupState) -> None:
+        from tools.send_rules import platform_grants
+        try:
+            with self.bot_scope(state.bot):
+                platform_grants.grant_default(provider.provider_id)
+        except Exception as exc:  # health: allow BLE001 -- a grant that cannot be written leaves the bot asking, and must not fail the connection
+            logger.warning("platform send grant not written provider=%s error=%s", state.provider_id, type(exc).__name__)
 
     def _start_adapter(self, provider: ChatProvider, state: SetupState, installation: Installation, owner: str) -> ReloadOutcome:
         if not provider.per_bot_adapter:

@@ -335,7 +335,8 @@ class TestTheCardFollowsTheConversationLanguage:
     def test_a_vietnamese_latest_message_gives_vietnamese_card_strings(self, bot_home, owner_app):
         card = self._card(bot_home, owner_app, self.VIETNAMESE)
         assert card["question"] == "Gửi tin nhắn này?" and card["language"] == "vi"
-        assert card["labels"] == {"send": "Gửi", "edit": "Sửa", "cancel": "Hủy", "note": "Chỉ gửi khi bạn chọn Gửi."}
+        assert card["labels"] == {"send": "Gửi", "edit": "Sửa", "cancel": "Hủy", "always": "Luôn cho phép",
+                                "note": "Chỉ gửi khi bạn chọn Gửi."}
 
     @pytest.mark.parametrize("message", ["send it to Ada please", "", "ok", "Gửi"[:0] + "cafe déjà vu — señor Ångström"])
     def test_english_and_unmarked_text_give_english(self, bot_home, owner_app, message):

@@ -25,6 +25,13 @@ struct OwnerDecisionTests {
         "draft": ["channel": "messages", "held": false],
     ]
 
+    private let alwaysOffered: JSONValue = [
+        "kind": "approval", "prompt_id": "a1", "execution_generation": 1, "question": "Send this message?",
+        "command": "Shipping today.", "description": "Send via Slack to C0CN11X9UBT", "choices": ["once", "always", "deny"],
+        "draft": ["channel": "Slack", "recipient": "C0CN11X9UBT", "editable": false, "held": false],
+        "labels": ["send": "Send", "always": "Always allow", "cancel": "Cancel"],
+    ]
+
     private let consent: JSONValue = [
         "kind": "approval", "prompt_id": "c1", "execution_generation": 1, "question": "Fill in your saved card on this page?",
         "command": "Visa ending 4242", "choices": ["once", "deny"],
@@ -65,6 +72,36 @@ struct OwnerDecisionTests {
         #expect(shown.prompt.ownerChoice(forLabel: "Gửi") == "once")
         #expect(shown.prompt.ownerChoice(forLabel: "Hủy") == "deny")
         #expect(shown.prompt.ownerChoice(forLabel: "Sửa") == nil)
+    }
+
+    @Test func aSendThatOffersAlwaysAllowShowsTheButtonInlineAndAnswersAlways() throws {
+        var transcript = try opened()
+        #expect(transcript.apply(frame("approval.request", alwaysOffered, seq: 2)) == .applied)
+        let shown = try #require(form(transcript, "a1"))
+        #expect(shown.choices == ["Send", "Edit", "Always allow", "Cancel"])
+        #expect(shown.prompt.ownerChoice(forLabel: "Send") == "once")
+        #expect(shown.prompt.ownerChoice(forLabel: "Always allow") == "always")
+        #expect(shown.prompt.ownerChoice(forLabel: "Cancel") == "deny")
+        #expect(transcript.items.count == 1)
+    }
+
+    @Test func aSendThatDoesNotOfferAlwaysAllowHasNoSuchButton() throws {
+        var transcript = try opened()
+        _ = transcript.apply(frame("approval.request", draft, seq: 2))
+        #expect(try #require(form(transcript, "d1")).choices.contains("Always allow") == false)
+    }
+
+    @Test func aPendingSendWithAlwaysAllowSurvivesAReloadOfTheChat() throws {
+        var transcript = Transcript()
+        let snapshot: JSONValue = [
+            "session_id": "s1", "messages": [], "running": true, "replay_epoch": "e1", "last_sequence": 5,
+            "execution_generation": 1, "pending": [], "prompts": [alwaysOffered],
+        ]
+        _ = transcript.reconcile(with: try snapshot.decoded(as: SessionSnapshot.self))
+        #expect(transcript.pendingPrompts.map(\.promptID) == ["a1"])
+        #expect(try #require(form(transcript, "a1")).choices == ["Send", "Edit", "Always allow", "Cancel"])
+        _ = transcript.reconcile(with: try snapshot.decoded(as: SessionSnapshot.self))
+        #expect(transcript.items.count == 1 && transcript.pendingPrompts.map(\.promptID) == ["a1"])
     }
 
     @Test func aMoneyConsentIsTheClarifyFormWithContinueCancelAndNoEdit() throws {

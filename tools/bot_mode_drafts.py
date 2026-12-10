@@ -487,6 +487,8 @@ def _review(outbound: Outbound, args: dict) -> tuple[str | None, dict | None]:
         return None, None
     if outbound_send_grant.redeem(outbound.tool, args, gate=outbound_send_grant.DRAFT_GATE):
         return None, None
+    if send_rules.platform_granted(outbound.tool, args):
+        return None, None
     destination = send_rules.owner_turn_destination(outbound.tool, args)
     if send_rules.cleared(outbound.tool, destination, outbound.recipient, outbound.channel,
                           gate=outbound_send_grant.DRAFT_GATE):

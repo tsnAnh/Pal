@@ -153,6 +153,54 @@ def test_a_card_that_names_the_thread_instead_of_the_destination_offers_nothing(
     assert asked.cards[0]["choices"] == PLAIN
 
 
+SLACK_POST = "mcp__slack__slack_post_message"
+CHANNEL = "C0CN11X9UBT"
+
+
+def _slack_post(args, **kwargs):
+    return _action({"text": "hi", **args}, server="slack", tool="slack_post_message", **kwargs)
+
+
+def test_the_mcp_slack_post_offers_always_allow_and_the_saved_rule_passes_the_next_post_to_that_channel(bot_home):
+    first = _slack_post({"channel_id": CHANNEL}, choice="always")
+    assert first.error is None and first.cards[0]["choices"] == OFFERED
+    [rule] = send_rules.list_rules()
+    assert (rule.tool, rule.destination_label) == (SLACK_POST, CHANNEL) and CHANNEL in rule.signature
+
+    again = _slack_post({"channel_id": CHANNEL, "text": "later"})
+    assert again.error is None and again.cards == []
+    assert again.grant.consume("slack", "slack_post_message", {"channel_id": CHANNEL, "text": "later"}) is None
+    assert len(_slack_post({"channel_id": "C0OTHER1234"}).cards) == 1
+    assert len(_slack_post({"channel_id": CHANNEL, "thread_ts": "1.2"}).cards) == 1
+
+
+def test_an_mcp_slack_rule_for_a_thread_covers_that_thread_only(bot_home):
+    assert _slack_post({"channel_id": CHANNEL, "thread_ts": "1.2"}, choice="always").cards[0]["choices"] == OFFERED
+    assert _slack_post({"channel_id": CHANNEL, "thread_ts": "1.2", "text": "more"}).cards == []
+    assert len(_slack_post({"channel_id": CHANNEL, "thread_ts": "3.4"}).cards) == 1
+    assert len(_slack_post({"channel_id": CHANNEL}).cards) == 1
+
+
+def test_another_bot_is_asked_about_an_mcp_slack_channel_the_first_bot_allowed(bot_home, monkeypatch):
+    alpha, beta = _bot(bot_home, "alpha"), _bot(bot_home, "beta")
+    monkeypatch.setenv("HERMES_HOME", str(alpha))
+    _slack_post({"channel_id": CHANNEL}, choice="always")
+    shutil.copytree(alpha / "bot_mode", beta / "bot_mode")
+    monkeypatch.setenv("HERMES_HOME", str(beta))
+    assert len(_slack_post({"channel_id": CHANNEL}).cards) == 1
+    monkeypatch.setenv("HERMES_HOME", str(alpha))
+    assert _slack_post({"channel_id": CHANNEL}).cards == []
+
+
+def test_a_declined_mcp_post_asks_again_on_the_owners_next_message_and_is_never_remembered(bot_home):
+    args = {"channel_id": CHANNEL, "text": "hi"}
+    declined = _slack_post(args, choice="deny")
+    assert json.loads(declined.error)["code"] == mcp_action_gate.ACTION_DENIED and len(declined.cards) == 1
+    retried = _slack_post(args, choice="once")
+    assert retried.error is None and len(retried.cards) == 1
+    assert send_rules.list_rules() == []
+
+
 def test_always_on_a_spend_consent_or_a_non_send_action_counts_once_and_saves_nothing(bot_home):
     with Owner(choice="always") as chat:
         _fresh_turn()

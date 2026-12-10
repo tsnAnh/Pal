@@ -22,7 +22,7 @@ class _RunningAgent:
 
 
 @pytest.mark.asyncio
-@pytest.mark.parametrize('mode,interrupts', [('interrupt', [('yes',)]), ('queue', [])])
+@pytest.mark.parametrize('mode,interrupts', [('interrupt', []), ('queue', [])])
 async def test_busy_plaintext_yes_follows_the_busy_mode_and_never_answers_a_blocking_approval(
         tmp_path, monkeypatch, mode, interrupts):
     from plugins.platforms.whatsapp.adapter import WhatsAppAdapter
