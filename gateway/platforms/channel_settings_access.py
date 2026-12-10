@@ -11,8 +11,6 @@ from hermes_cli.profiles import get_profile_dir
 
 
 class ChannelSettingsAccessMixin:
-    _owner_profile: Optional[str] = None
-
     def resolve_channel_settings(
         self, platform: str, space_id: Optional[str], channel_id: str, aliases: tuple[str, ...] = ()) -> Effective:
         return resolve(platform, space_id or "", channel_id, aliases=aliases, home=self.channel_settings_home())
