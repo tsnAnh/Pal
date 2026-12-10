@@ -341,8 +341,8 @@ def _config_relevance(platform: str) -> tuple[Optional[bool], list[str]]:
             free_response = [str(c).strip() for c in frc if str(c).strip()]
         elif isinstance(frc, str) and frc.strip():
             free_response = [c.strip() for c in frc.split(",") if c.strip()]
-    except Exception:
-        pass
+    except (OSError, ValueError, AttributeError, TypeError):
+        logger.debug("relay relevance config unreadable", exc_info=True)
     return require_mention, free_response
 
 
