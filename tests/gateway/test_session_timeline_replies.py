@@ -48,32 +48,37 @@ def _tool(db, name, result, call_id='c1', text=''):
     db.append_message('s1', 'tool', result, tool_call_id=call_id, tool_name=name)
 
 
-def test_a_notice_reply_joins_the_owner_reply_without_touching_stored_rows(db, tmp_path):
+def test_replies_of_different_turns_stay_separate_entries_with_their_own_time(db, tmp_path):
     _ask(db)
-    _say(db, 'Build started.', reasoning='plan')
+    first = _say(db, 'Build started.', reasoning='plan')
     _notice(db)
-    last = _say(db, 'Build passed.', reasoning='read output')
+    second = _say(db, 'Build passed.', reasoning='read output')
+    _notice(db, _DELEGATION, 'async_delegation_complete')
+    third = _say(db, 'Review done.')
     stored = db.get_messages_as_conversation('s1', include_row_ids=True)
     entries = _load(db, tmp_path)
     assert [(entry['role'], entry['text']) for entry in entries] == [
-        ('user', 'check the build'), ('assistant', 'Build started.\n\nBuild passed.'), ('user', _PROCESS)]
-    joined = entries[1]
-    assert joined['id'] == stored[1]['message_uid'] and joined['row_id'] == last
-    assert joined['timestamp'] == stored[1]['timestamp']
-    assert 'plan' in joined['reasoning'] and 'read output' in joined['reasoning']
+        ('user', 'check the build'), ('assistant', 'Build started.'), ('user', _PROCESS),
+        ('assistant', 'Build passed.'), ('user', _DELEGATION), ('assistant', 'Review done.')]
+    replies = [entry for entry in entries if entry['role'] == 'assistant']
+    assert [entry['row_id'] for entry in replies] == [first, second, third]
+    assert [entry['id'] for entry in replies] == [stored[1]['message_uid'], stored[3]['message_uid'], stored[5]['message_uid']]
+    assert [entry['timestamp'] for entry in replies] == [stored[1]['timestamp'], stored[3]['timestamp'], stored[5]['timestamp']]
+    assert all('row_ids' not in entry for entry in replies)
+    assert [entry.get('reasoning') for entry in replies] == ['plan', 'read output', None]
     assert db.get_messages_as_conversation('s1', include_row_ids=True) == stored
 
 
-def test_a_joined_reply_keeps_the_tools_of_both_sides(db, tmp_path):
+def test_a_turn_with_commentary_and_a_final_answer_is_one_entry_with_both_tool_sets(db, tmp_path):
     _ask(db)
     _tool(db, 'terminal', '{"output": "ok", "exit_code": 0}', 'c1', 'Starting.')
-    _say(db, 'Started.')
-    _notice(db)
     _tool(db, 'terminal', '{"output": "ok", "exit_code": 0, "error": null}', 'c2', 'Reading the log.')
-    _say(db, 'All green.')
+    last = _say(db, 'All green.')
+    stored = db.get_messages_as_conversation('s1', include_row_ids=True)
     _ask(db, 'thanks')
     [reply] = [entry for entry in _load(db, tmp_path) if entry['role'] == 'assistant']
-    assert reply['text'] == 'Starting.\n\nStarted.\n\nReading the log.\n\nAll green.'
+    assert reply['text'] == 'All green.'
+    assert (reply['id'], reply['row_id'], reply['timestamp']) == (stored[-1]['message_uid'], last, stored[-1]['timestamp'])
     assert [tool['call_id'] for tool in reply['tools']] == ['c1', 'c2']
 
 
@@ -117,13 +122,13 @@ def test_nothing_joins_onto_a_reply_that_asked_the_owner(db, tmp_path, asking):
     assert _replies(_load(db, tmp_path)) == [asking, 'Build passed.']
 
 
-def test_a_question_inside_a_code_fence_does_not_split_the_reply(db, tmp_path):
+def test_a_question_inside_a_code_fence_does_not_ask_the_owner(db, tmp_path):
     fenced = 'The script:\n```sh\necho "continue?"\n# blocked on approval?\n```\nIt passed.'
     _ask(db)
     _say(db, 'Build started.')
     _notice(db)
     _say(db, fenced)
-    assert _replies(_load(db, tmp_path)) == [f'Build started.\n\n{fenced}']
+    assert _replies(_load(db, tmp_path)) == ['Build started.', fenced]
 
 
 @pytest.mark.parametrize('name, result', [
@@ -179,7 +184,7 @@ def test_a_steer_row_is_an_owner_turn(db, tmp_path):
     _say(db, 'Lint queued.')
     _notice(db)
     _say(db, 'Lint passed.')
-    assert _replies(_load(db, tmp_path)) == ['Working.', 'Lint queued.\n\nLint passed.']
+    assert _replies(_load(db, tmp_path)) == ['Working.', 'Lint queued.', 'Lint passed.']
 
 
 @pytest.mark.parametrize('opener, kind', [
@@ -210,7 +215,7 @@ def test_a_photo_without_a_caption_is_an_owner_turn(db, tmp_path):
     _say(db, 'Looking.')
     _notice(db)
     _say(db, 'It is a cat.')
-    assert _replies(_load(db, tmp_path)) == ['Looking.\n\nIt is a cat.']
+    assert _replies(_load(db, tmp_path)) == ['Looking.', 'It is a cat.']
 
 
 @pytest.mark.parametrize('scaffold', ['todo', 'nudge'])
@@ -233,50 +238,17 @@ def test_a_routine_output_card_stays_apart_from_the_reply_after_it(db, tmp_path)
     assert _replies(_load(db, tmp_path)) == ['Three pull requests are open.', 'Noted.']
 
 
-def test_chained_notices_append_into_the_opening_reply(db, tmp_path):
-    _say(db, 'Resuming.')
-    _notice(db)
-    _say(db, 'Build passed.')
-    _notice(db, _DELEGATION, 'async_delegation_complete')
-    last = _say(db, 'Review done.')
-    [reply] = [entry for entry in _load(db, tmp_path) if entry['role'] == 'assistant']
-    assert (reply['text'], reply['row_id']) == ('Resuming.\n\nBuild passed.\n\nReview done.', last)
-
-
-def test_a_joined_reply_names_every_stored_reply_it_holds_and_no_other_entry_does(db, tmp_path):
-    from gateway.session_timeline import load_timeline, page
-    from tui_gateway.contracts.canonical_sessions import CanonicalTimelinePage
-    _ask(db)
-    first = _say(db, 'Build started.')
-    _notice(db)
-    _tool(db, 'terminal', '{"output": "ok", "exit_code": 0}', 'c1', 'Reading the log.')
-    second = _say(db, 'Build passed.')
-    _notice(db)
-    _say(db, '[SILENT]')
-    _notice(db)
-    third = _say(db, 'A new thread is open.')
-    _ask(db, 'thanks')
-    alone = _say(db, 'Welcome.')
-    result = page(load_timeline(str(tmp_path), db, 's1', str(tmp_path)), None, 40)
-    CanonicalTimelinePage.model_validate(result)
-    held = {entry['row_id']: entry.get('row_ids') for entry in result['entries'] if entry['role'] == 'assistant'}
-    assert list(held) == [third, alone]
-    reading = held[third][1]
-    assert held == {third: [first, reading, second, third], alone: None}
-    assert first < reading < second
-
-
 @pytest.mark.parametrize('text', [_PROCESS, _WATCH, _DELEGATION,
                                   '[Background process proc_a heartbeat #2 — still running]'])
-def test_an_internal_notification_process_notice_appends(db, tmp_path, text):
+def test_an_internal_notification_process_notice_is_a_boundary(db, tmp_path, text):
     _ask(db)
     _say(db, 'Watching.')
     _notice(db, text, 'internal_notification')
     _say(db, 'Matched.')
-    assert _replies(_load(db, tmp_path)) == ['Watching.\n\nMatched.']
+    assert _replies(_load(db, tmp_path)) == ['Watching.', 'Matched.']
 
 
-def test_another_internal_notification_does_not_append(db, tmp_path):
+def test_another_internal_notification_is_a_boundary_too(db, tmp_path):
     _ask(db)
     _say(db, 'Watching.')
     _notice(db, f'[IMPORTANT: loop wake]\n\n{_FOOTER}', 'internal_notification')
@@ -284,14 +256,13 @@ def test_another_internal_notification_does_not_append(db, tmp_path):
     assert _replies(_load(db, tmp_path)) == ['Watching.', 'Woke.']
 
 
-def test_blocks_of_one_turn_join_only_after_a_newer_turn_exists(db, tmp_path):
+def test_blocks_of_a_finished_turn_fold_into_its_final_reply(db, tmp_path):
     _ask(db)
     _tool(db, 'image_generate', '{"success": true}', 'c1', 'Drawing.')
+    assert _replies(_load(db, tmp_path)) == ['Drawing.']
     _say(db, 'Done.')
-    assert _replies(_load(db, tmp_path)) == ['Drawing.', 'Done.']
-    _ask(db, 'thanks')
     entries = _load(db, tmp_path)
-    assert _replies(entries) == ['Drawing.\n\nDone.']
+    assert _replies(entries) == ['Done.']
     assert [tool['name'] for tool in entries[1]['tools']] == ['image_generate']
 
 
@@ -305,7 +276,7 @@ def test_text_parts_of_one_reply_paint_with_a_blank_line_and_stay_stored(db, tmp
 
 
 @pytest.mark.parametrize('running', [False, True])
-def test_the_newest_notice_turn_joins_only_once_finished(db, tmp_path, running):
+def test_the_newest_notice_turn_never_joins_the_reply_before_it(db, tmp_path, running):
     _ask(db)
     _say(db, 'Build started.')
     _notice(db)
@@ -313,10 +284,10 @@ def test_the_newest_notice_turn_joins_only_once_finished(db, tmp_path, running):
         _tool(db, 'terminal', '{"output": "ok", "exit_code": 0}', 'c1', 'Reading the log.')
         assert _replies(_load(db, tmp_path)) == ['Build started.', 'Reading the log.']
         _say(db, 'Build passed.')
-        assert _replies(_load(db, tmp_path)) == ['Build started.', 'Reading the log.', 'Build passed.']
+        assert _replies(_load(db, tmp_path)) == ['Build started.', 'Build passed.']
     else:
         _say(db, 'Build passed.')
-        assert _replies(_load(db, tmp_path)) == ['Build started.\n\nBuild passed.']
+        assert _replies(_load(db, tmp_path)) == ['Build started.', 'Build passed.']
 
 
 @pytest.mark.parametrize('side', ['first', 'second'])
@@ -342,7 +313,7 @@ def test_a_reply_does_not_join_across_the_compaction_archive_boundary(db, tmp_pa
     assert [bool(entry.get('archived')) for entry in entries if entry['role'] == 'assistant'] == [True, False]
 
 
-def test_reply_entries_keeps_every_stored_reply_apart(db, tmp_path):
+def test_reply_entries_and_timeline_entries_both_keep_replies_of_different_turns_apart(db, tmp_path):
     from gateway.session_timeline import _display_rows
     from gateway.session_timeline_entries import reply_entries, timeline_entries
     _ask(db)
@@ -351,11 +322,10 @@ def test_reply_entries_keeps_every_stored_reply_apart(db, tmp_path):
     _say(db, 'Build passed.')
     rows, live_ids = _display_rows(db, 's1')
     assert _replies(reply_entries(rows, live_ids, str(tmp_path))) == ['Build started.', 'Build passed.']
-    assert _replies(timeline_entries(rows, live_ids, str(tmp_path))) == ['Build started.\n\nBuild passed.']
-    assert _replies(reply_entries(rows, live_ids, str(tmp_path))) == ['Build started.', 'Build passed.']
+    assert _replies(timeline_entries(rows, live_ids, str(tmp_path))) == ['Build started.', 'Build passed.']
 
 
-def test_a_page_cursor_walks_a_joined_transcript_once(db, tmp_path):
+def test_a_page_cursor_walks_a_transcript_of_separate_replies_once(db, tmp_path):
     from gateway.session_timeline import load_timeline, page
     for n in range(4):
         _ask(db, f'Q{n}')
@@ -371,4 +341,4 @@ def test_a_page_cursor_walks_a_joined_transcript_once(db, tmp_path):
         if cursor is None:
             break
     assert seen == list(built.entries)
-    assert _replies(seen) == [f'A{n}\n\nB{n}' for n in range(4)]
+    assert _replies(seen) == [text for n in range(4) for text in (f'A{n}', f'B{n}')]

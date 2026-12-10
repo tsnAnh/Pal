@@ -67,7 +67,7 @@ struct ErrandAnswerTests {
         #expect(rig.transcript.lastReply == LastReply(text: "half a thought, finished", botIsWorkingOnMore: false))
     }
 
-    @Test func aReplySplitAroundToolCallsIsJoinedAndTheEarlierTurnIsLeftOut() throws {
+    @Test func onlyTheFinalReplyAfterToolCallsCountsAndTheEarlierTurnIsLeftOut() throws {
         var rig = try Rig(rows: [("user", "old"), ("assistant", "old answer")])
         rig.ask("new")
         rig.push("message.start")
@@ -76,7 +76,7 @@ struct ErrandAnswerTests {
         rig.push("tool.complete", ["tool_id": "t1", "name": "search", "summary": "ok"])
         rig.say("It is sunny.", segment: 1, seal: false)
         rig.push("message.complete", ["text": "It is sunny."])
-        #expect(rig.transcript.lastReply?.text == "Checking.\n\nIt is sunny.")
+        #expect(rig.transcript.lastReply?.text == "It is sunny.")
     }
 
     @Test func whileANewTurnHasNoReplyYetTheLastReplyIsTheOlderOneAndWorkIsFlagged() throws {

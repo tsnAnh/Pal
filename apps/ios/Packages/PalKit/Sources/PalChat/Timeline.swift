@@ -418,8 +418,8 @@ struct Timeline: Sendable {
         }
         var matches: [String: [String]] = [:]
         for (rows, spoken) in spokenByTurn {
-            let stored = wires.flatMap { wire in wire.replyRowIDs.filter(rows.contains).map { _ in wire } }
-                .filter { $0.role == .assistant && !Transcript.isBlank($0.text) }
+            let stored = wires.filter { $0.role == .assistant && !Transcript.isBlank($0.text) }
+                .filter { $0.replyRowIDs.contains(where: rows.contains) }
             guard stored.count == spoken.count else { continue }
             for (ordinal, wire) in stored.enumerated() {
                 if let id = spoken.ids[ordinal] { matches[wire.id, default: []].append(id) }
@@ -503,6 +503,7 @@ struct Timeline: Sendable {
             item.submissionID = submission
             parts += BatchedSend.rows((item, mainRefs), from: wire)
         case .assistant:
+            for tool in wire.tools { parts += toolParts(tool, date: date) }
             if !wire.text.isEmpty {
                 parts.append((TranscriptItem(
                     id: wire.id,
@@ -511,7 +512,6 @@ struct Timeline: Sendable {
                     uid: uid
                 ), mainRefs))
             }
-            for tool in wire.tools { parts += toolParts(tool, date: date) }
             if parts.isEmpty == false, wire.text.isEmpty { parts[0].1 += mainRefs }
         }
         return parts
