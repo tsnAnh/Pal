@@ -25,6 +25,9 @@ import urllib.parse
 import urllib.request
 from typing import Callable, Optional
 
+from gateway.channel_settings.resolver import store_for
+from gateway.channel_settings.types import PLATFORMS, Channel, ChannelSettings, Defaults, Mode
+
 logger = logging.getLogger("gateway.relay")
 
 # Shape gate for ambient-endpoint token bodies (mode 1b in
@@ -301,25 +304,17 @@ def _json_post(url: str, token: str, body: dict, timeout: float):
     return urllib.request.urlopen(req, timeout=timeout)
 
 
-def relay_relevance_policy(platform: Optional[str] = None) -> Optional[dict]:
-    """Project a fronted platform's RELEVANCE config into the connector's generic vocabulary.
+def _store_relevance(platform: str) -> tuple[Optional[bool], list[str]]:
+    """``(require_mention, free_response_channels)`` for Slack/Discord from the channel settings store."""
+    records = store_for().records()
+    mode = records.get(Defaults(platform), ChannelSettings()).mode
+    free = sorted({
+        scope.channel_id for scope, settings in records.items()
+        if isinstance(scope, Channel) and scope.platform == platform and settings.mode is Mode.FREE})
+    return (None if mode is None else mode is Mode.MENTION), free
 
-    The connector's relevance gate reasons over a platform-agnostic policy keyed by
-    ``(tenant, platform, instanceId)``: ``requireAddress`` <- ``require_mention``,
-    ``freeResponseScopes`` <- ``free_response_channels``, ``allowOtherBots`` <-
-    ``{PLATFORM}_ALLOW_BOTS`` in {"mentions","all"}. Read from the platform's config
-    block (``discord:``), falling back to the bridged top-level keys, then env.
-    ``platform`` defaults to the PRIMARY fronted platform. Returns None when relay
-    isn't configured or nothing is CONFIGURED to declare, so the connector's default
-    (mention-gated) applies. The condition is "require_mention is unset", NOT "falsy":
-    an EXPLICIT ``require_mention: false`` is a non-default choice that MUST be
-    declared or the connector would mention-gate an agent configured to free-respond.
-    """
-    if platform is None:
-        platform, _bot_id = relay_platform_identity()
-    if not platform or platform == "relay":
-        return None
 
+def _config_relevance(platform: str) -> tuple[Optional[bool], list[str]]:
     require_mention = None
     free_response: list[str] = []
     try:
@@ -348,6 +343,30 @@ def relay_relevance_policy(platform: Optional[str] = None) -> Optional[dict]:
             free_response = [c.strip() for c in frc.split(",") if c.strip()]
     except Exception:
         pass
+    return require_mention, free_response
+
+
+def relay_relevance_policy(platform: Optional[str] = None) -> Optional[dict]:
+    """Project a fronted platform's RELEVANCE config into the connector's generic vocabulary.
+
+    The connector's relevance gate reasons over a platform-agnostic policy keyed by
+    ``(tenant, platform, instanceId)``: ``requireAddress`` <- ``require_mention``,
+    ``freeResponseScopes`` <- ``free_response_channels``, ``allowOtherBots`` <-
+    ``{PLATFORM}_ALLOW_BOTS`` in {"mentions","all"}. Read from the platform's config
+    block (``discord:``), falling back to the bridged top-level keys, then env.
+    ``platform`` defaults to the PRIMARY fronted platform. Returns None when relay
+    isn't configured or nothing is CONFIGURED to declare, so the connector's default
+    (mention-gated) applies. The condition is "require_mention is unset", NOT "falsy":
+    an EXPLICIT ``require_mention: false`` is a non-default choice that MUST be
+    declared or the connector would mention-gate an agent configured to free-respond.
+    """
+    if platform is None:
+        platform, _bot_id = relay_platform_identity()
+    if not platform or platform == "relay":
+        return None
+
+    require_mention, free_response = (
+        _store_relevance(platform) if platform in PLATFORMS else _config_relevance(platform))
 
     # Same gate as the gateway's own authz_mixin DISCORD_ALLOW_BOTS bypass.
     allow_bots_env = os.environ.get(f"{platform.upper()}_ALLOW_BOTS", "").lower().strip()

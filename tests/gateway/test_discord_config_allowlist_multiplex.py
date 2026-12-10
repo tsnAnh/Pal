@@ -170,7 +170,7 @@ def test_button_click_in_a_thread_resolves_a_thread_scoped_route():
     (home / "profiles" / "kody").mkdir(parents=True)
     (home / "profiles" / "kody" / ".env").write_text("", encoding="utf-8")
     (home / "config.yaml").write_text(
-        "gateway:\n  multiplex_profiles: true\ndiscord:\n  require_mention: true\n"
+        "gateway:\n  multiplex_profiles: true\ndiscord:\n  auto_thread: true\n"
         f"profile_routes:\n  - name: kody-thread\n    platform: discord\n    profile: kody\n"
         f"    thread_id: \"{THREAD}\"\n",
         encoding="utf-8",

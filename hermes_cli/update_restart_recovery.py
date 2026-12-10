@@ -106,7 +106,7 @@ def _child_environment(profile: str | None = None) -> dict[str, str]:
     """Return an environment that cannot self-identify as the gateway owner.
 
     One updater environment relaunches EVERY profile, so a child for another profile would inherit
-    this process's authorization gates (``DISCORD_ALLOWED_CHANNELS``, ``GATEWAY_ALLOW_ALL_USERS`` ...)
+    this process's authorization gates (``DISCORD_ALLOWED_USERS``, ``GATEWAY_ALLOW_ALL_USERS`` ...)
     and enforce them as its own — its ``.env`` only overwrites the keys it defines (#113270) — and the
     launch profile's bot tokens, so an API-only sibling polled the root bot (#135792). A sibling's env is
     the one the normal restart watcher gets; a same-profile child keeps an operator export.

@@ -26,6 +26,9 @@ from gateway.platforms.base_kanban_media import _kanban_attachment_roots, _kanba
 from gateway.runtime_footer import footer_onto_photo_caption, send_footer_unless_captioned
 from gateway.platforms.sender_admission import SenderAdmissionMixin
 from gateway.platforms.session_model import _SessionModelSettingsMixin
+from gateway.channel_settings.resolver import resolve as resolve_channel_settings
+from gateway.channel_settings.types import Effective
+from hermes_cli.profiles import get_profile_dir
 from utils import normalize_proxy_url, unlink_files_older_than
 from agent.file_safety import is_project_env_basename
 from agent.i18n import t
@@ -2257,6 +2260,17 @@ class BasePlatformAdapter(_SessionModelSettingsMixin, SenderAdmissionMixin, ABC)
         """Declare the owning multiplex profile (secondary profiles only); read by
         :meth:`_session_key_profile` so adapter-level keys leave ``agent:main:``."""
         self._owner_profile = None if (name := (profile_name or "").strip() or None) == "default" else name
+
+    def resolve_channel_settings(
+        self, platform: str, space_id: Optional[str], channel_id: str, aliases: tuple[str, ...] = ()) -> Effective:
+        """Per-channel settings for one inbound message, read from the store of the profile that
+        owns this adapter (the launch profile's own scope when it owns none)."""
+        return resolve_channel_settings(
+            platform, space_id or "", channel_id, aliases=aliases, home=self.channel_settings_home())
+
+    def channel_settings_home(self) -> Optional[Path]:
+        owner = getattr(self, "_owner_profile", None)
+        return get_profile_dir(owner) if owner else None
 
     def _owner_transport_profile(self) -> Optional[str]:
         """Transport profile for :func:`resolve_identity`: the owner name, or ``None`` = derive it

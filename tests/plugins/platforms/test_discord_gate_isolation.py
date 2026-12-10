@@ -4,7 +4,7 @@ Under ``gateway.multiplex_profiles: true`` every adapter must enforce ITS OWN
 profile's allow/deny lists. The historical bugs:
 
 1. First-writer-wins YAML→env bridge: the first profile's
-   ``_apply_yaml_config`` wrote ``DISCORD_ALLOWED_CHANNELS`` (etc.) into the
+   ``_apply_yaml_config`` wrote ``DISCORD_IGNORED_CHANNELS`` (etc.) into the
    process-global ``os.environ``; later profiles' values were dropped.
 2. Inbound gates read ``os.getenv`` directly, so every adapter enforced the
    FIRST profile's channel/user/role allowlists.
@@ -26,7 +26,6 @@ from plugins.platforms.discord.adapter import DiscordAdapter, _GATE_ENV_KEYS
 
 
 GATE_VARS = [
-    "DISCORD_ALLOWED_CHANNELS",
     "DISCORD_IGNORED_CHANNELS",
     "DISCORD_ALLOWED_USERS",
     "DISCORD_ALLOWED_ROLES",
@@ -67,44 +66,43 @@ def _snapshot(adapter: DiscordAdapter, values: dict) -> None:
 
 
 class TestTwoAdapterChannelIsolation:
-    """Two adapters with different allowed_channels enforce their OWN lists."""
+    """Two adapters of different profiles read their OWN channel settings."""
 
-    def test_snapshots_isolate_allowed_channels(self):
-        a = _adapter()
-        b = _adapter()
-        _snapshot(a, {"DISCORD_ALLOWED_CHANNELS": "111"})
-        _snapshot(b, {"DISCORD_ALLOWED_CHANNELS": "222"})
+    @staticmethod
+    def _profile_adapter(name: str) -> DiscordAdapter:
+        adapter = _adapter()
+        adapter._owner_profile = name
+        return adapter
 
-        assert a._get_allowed_channels() == {"111"}
-        assert b._get_allowed_channels() == {"222"}
+    @staticmethod
+    def _enable_only(name: str, channel_id: str) -> None:
+        from gateway.channel_settings.resolver import store_for
+        from gateway.channel_settings.types import Channel, Defaults
+        from hermes_cli.profiles import get_profile_dir
+
+        store = store_for(get_profile_dir(name))
+        store.update(Defaults("discord"), {"enabled": False})
+        store.update(Channel("discord", "*", channel_id), {"enabled": True})
+
+    def test_each_profile_answers_only_in_its_own_enabled_channels(self):
+        self._enable_only("alpha", "111")
+        self._enable_only("beta", "222")
+        a, b = self._profile_adapter("alpha"), self._profile_adapter("beta")
+
+        assert a.resolve_channel_settings("discord", "", "111").values.enabled is True
+        assert a.resolve_channel_settings("discord", "", "222").values.enabled is False
+        assert b.resolve_channel_settings("discord", "", "222").values.enabled is True
+        assert b.resolve_channel_settings("discord", "", "111").values.enabled is False
 
     def test_order_independent(self):
-        # Reverse construction order — the winner must not change.
-        b = _adapter()
-        _snapshot(b, {"DISCORD_ALLOWED_CHANNELS": "222"})
-        a = _adapter()
-        _snapshot(a, {"DISCORD_ALLOWED_CHANNELS": "111"})
+        self._enable_only("beta", "222")
+        self._enable_only("alpha", "111")
+        a, b = self._profile_adapter("alpha"), self._profile_adapter("beta")
 
-        assert a._discord_channel_ids_allowed({"111"}) is True
-        assert a._discord_channel_ids_allowed({"222"}) is False
-        assert b._discord_channel_ids_allowed({"222"}) is True
-        assert b._discord_channel_ids_allowed({"111"}) is False
-
-    def test_extras_isolate_allowed_channels_without_snapshot(self):
-        """Config-extra seeding isolates gates even before connect()."""
-        a = _adapter({"allowed_channels": "111"})
-        b = _adapter({"allowed_channels": "222"})
-
-        assert a._get_allowed_channels() == {"111"}
-        assert b._get_allowed_channels() == {"222"}
-
-    def test_process_env_does_not_leak_into_snapshotted_adapter(self, monkeypatch):
-        """A first-writer process-global env value must not override a
-        snapshotted adapter's own (empty) gate."""
-        monkeypatch.setenv("DISCORD_ALLOWED_CHANNELS", "999")
-        b = _adapter({"allowed_channels": "222"})
-        _snapshot(b, {"DISCORD_ALLOWED_CHANNELS": "222"})
-        assert b._get_allowed_channels() == {"222"}
+        assert a._discord_channel_ids_allowed(None, {"111"}) is True
+        assert a._discord_channel_ids_allowed(None, {"222"}) is False
+        assert b._discord_channel_ids_allowed(None, {"222"}) is True
+        assert b._discord_channel_ids_allowed(None, {"111"}) is False
 
     def test_ignored_channels_isolated(self):
         a = _adapter()
@@ -194,10 +192,10 @@ class TestSlashGateIsolation:
             "discord", reason="discord.py optional dep not installed"
         )
 
-        a = _adapter()
-        b = _adapter()
-        _snapshot(a, {"DISCORD_ALLOWED_CHANNELS": "111"})
-        _snapshot(b, {"DISCORD_ALLOWED_CHANNELS": "222"})
+        TestTwoAdapterChannelIsolation._enable_only("alpha", "111")
+        TestTwoAdapterChannelIsolation._enable_only("beta", "222")
+        a = TestTwoAdapterChannelIsolation._profile_adapter("alpha")
+        b = TestTwoAdapterChannelIsolation._profile_adapter("beta")
 
         def _keys(self, chan, parent):
             return {str(getattr(chan, "id", ""))}
@@ -217,9 +215,9 @@ class TestSlashGateIsolation:
         _allowed_a, reason_a = a._evaluate_slash_authorization(interaction)
         # ...but B must reject it on ITS channel gate.
         allowed_b, reason_b = b._evaluate_slash_authorization(interaction)
-        assert reason_a != "channel not in DISCORD_ALLOWED_CHANNELS"
+        assert reason_a != "channel not enabled"
         assert allowed_b is False
-        assert reason_b == "channel not in DISCORD_ALLOWED_CHANNELS"
+        assert reason_b == "channel not enabled"
 
 
 class TestUsernameResolutionEnvWrite:
@@ -304,20 +302,18 @@ class TestYamlBridgeSeeding:
         seeded = _apply_yaml_config(
             {},
             {
-                "allowed_channels": ["111", "112"],
                 "ignored_channels": "333",
                 "allow_from": ["1001"],
                 "allowed_roles": [31],
                 "allow_all_users": False,
             },
         )
-        assert seeded["allowed_channels"] == "111,112"
         assert seeded["ignored_channels"] == "333"
         assert seeded["allow_from"] == "1001"
         assert seeded["allowed_roles"] == "31"
         assert seeded["allow_all_users"] == "false"
         # Legacy env bridge preserved for single-profile deployments.
-        assert os.environ["DISCORD_ALLOWED_CHANNELS"] == "111,112"
+        assert os.environ["DISCORD_IGNORED_CHANNELS"] == "333"
 
     def test_profile_scoped_load_skips_env_bridge(self, monkeypatch):
         from agent import secret_scope
@@ -327,16 +323,16 @@ class TestYamlBridgeSeeding:
         token = secret_scope.set_secret_scope({"SOME": "scope"})
         try:
             seeded = _apply_yaml_config(
-                {}, {"allowed_channels": "222", "allow_from": "2001"},
+                {}, {"ignored_channels": "222", "allow_from": "2001"},
             )
         finally:
             secret_scope.reset_secret_scope(token)
 
         # Gates still seeded per-adapter...
-        assert seeded["allowed_channels"] == "222"
+        assert seeded["ignored_channels"] == "222"
         assert seeded["allow_from"] == "2001"
         # ...but process-global env stays clean: no cross-profile leak.
-        assert os.getenv("DISCORD_ALLOWED_CHANNELS") is None
+        assert os.getenv("DISCORD_IGNORED_CHANNELS") is None
         assert os.getenv("DISCORD_ALLOWED_USERS") is None
 
     def test_first_writer_env_does_not_mask_second_profile_extras(self, monkeypatch):
@@ -347,14 +343,14 @@ class TestYamlBridgeSeeding:
 
         # Profile A: single first load (multiplex flag not yet set).
         monkeypatch.setattr(secret_scope, "_MULTIPLEX_ACTIVE", False)
-        seeded_a = _apply_yaml_config({}, {"allowed_channels": "111"})
-        assert os.environ["DISCORD_ALLOWED_CHANNELS"] == "111"
+        seeded_a = _apply_yaml_config({}, {"ignored_channels": "111"})
+        assert os.environ["DISCORD_IGNORED_CHANNELS"] == "111"
 
         # Profile B: scoped load under multiplex.
         monkeypatch.setattr(secret_scope, "_MULTIPLEX_ACTIVE", True)
         token = secret_scope.set_secret_scope({})
         try:
-            seeded_b = _apply_yaml_config({}, {"allowed_channels": "222"})
+            seeded_b = _apply_yaml_config({}, {"ignored_channels": "222"})
         finally:
             secret_scope.reset_secret_scope(token)
 
@@ -370,8 +366,8 @@ class TestYamlBridgeSeeding:
         monkeypatch.setattr(secret_scope, "_MULTIPLEX_ACTIVE", False)
         a._snapshot_gate_env()
 
-        assert a._get_allowed_channels() == {"111"}
-        assert b._get_allowed_channels() == {"222"}
+        assert a._get_ignored_channels() == {"111"}
+        assert b._get_ignored_channels() == {"222"}
 
 
 class TestTelegramGateIsolation:

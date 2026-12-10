@@ -15,6 +15,7 @@ from contextlib import suppress
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, Dict, List, Optional
 
+from gateway.channel_model_override import with_channel_model
 from gateway.config import Platform
 from gateway.restart import (
     DEFAULT_GATEWAY_CRON_DRAIN_TIMEOUT, DEFAULT_GATEWAY_POST_INTERRUPT_GRACE_TIMEOUT,
@@ -187,7 +188,8 @@ class GatewayConfigLoadersMixin:
         config = self._serving_channel_config(source) if source is not None else getattr(self, "config", None)
         if not config:
             return None
-        return _get_channel_override(config, platform, chat_id, thread_id=thread_id, parent_id=parent_id)
+        return with_channel_model(
+            self, source, _get_channel_override(config, platform, chat_id, thread_id=thread_id, parent_id=parent_id))
 
     def _serving_channel_config(self, source: SessionSource, *, unbound_reads_home: bool = False):
         """The config whose ``channel_overrides`` serve *source*.

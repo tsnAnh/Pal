@@ -6,6 +6,8 @@ from types import SimpleNamespace
 import discord
 import pytest
 
+from gateway.channel_settings.resolver import store_for
+from gateway.channel_settings.types import LEGACY_SPACE, Channel, Defaults, Mode
 from gateway.platforms.helpers import MessageDeduplicator
 from gateway.chat_discord.default_profile import GATE_ENV_KEYS, default_profile_scope
 from hermes_cli.config import load_env
@@ -171,6 +173,26 @@ def test_a_write_sets_users_roles_channels_and_mention_together_and_applies_with
     assert kit.runtime.reloads == reloads + 1 and kit.restarts == []
     assert gate.admitted(gate.message(FRIEND)) is True
     assert api.get() == done
+    records = store_for().records()
+    assert records[Defaults("discord")].enabled is False and records[Defaults("discord")].mode is Mode.FREE
+    assert records[Channel("discord", LEGACY_SPACE, CHANNEL)].enabled is True
+
+
+def test_clearing_the_channel_list_enables_every_channel_again(rig):
+    api, _, _ = rig
+    api.set(channel_ids=[CHANNEL], expected_revision=0)
+    done = api.set(channel_ids=[], expected_revision=1)["result"]
+    assert done["channel_ids"] == [] and done["require_mention"] is True
+    records = store_for().records()
+    assert Defaults("discord") not in records or records[Defaults("discord")].enabled is None
+    assert records.get(Channel("discord", LEGACY_SPACE, CHANNEL)) is None or records[Channel("discord", LEGACY_SPACE, CHANNEL)].enabled is None
+
+
+def test_channels_enabled_in_the_app_show_up_as_the_allowed_channels(rig):
+    api, _, _ = rig
+    store_for().update(Defaults("discord"), {"enabled": False})
+    store_for().update(Channel("discord", GUILD_ID, CHANNEL), {"enabled": True})
+    assert api.get()["channel_ids"] == [CHANNEL]
 
 
 def test_the_owner_cannot_be_removed(rig):
@@ -233,6 +255,17 @@ def test_when_the_gateway_cannot_apply_the_change_the_old_allowlist_is_kept(rig)
     assert got["revision"] == 0 and [m["id"] for m in got["members"]] == [OWNER_ID] and got["role_ids"] == []
     assert env_file("DISCORD_ALLOWED_USERS") == OWNER_ID and env_file("DISCORD_ALLOWED_ROLES") is None
     assert gate.admitted(gate.message(FRIEND)) is False
+
+
+def test_when_the_gateway_cannot_apply_the_change_the_channel_settings_are_put_back(rig):
+    api, _, kit = rig
+    kit.runtime.answers = False
+    assert reason(api.set(channel_ids=[CHANNEL], require_mention=False, expected_revision=0)) == "apply_failed"
+    kit.runtime.answers = True
+    records = store_for().records()
+    assert records.get(Defaults("discord")) is None or (
+        records[Defaults("discord")].enabled is None and records[Defaults("discord")].mode is None)
+    assert api.get()["channel_ids"] == [] and api.get()["require_mention"] is True
 
 
 def test_when_the_adapter_does_not_come_back_online_the_old_allowlist_is_kept(rig):

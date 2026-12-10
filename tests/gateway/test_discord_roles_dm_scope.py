@@ -20,6 +20,7 @@ from unittest.mock import MagicMock
 
 
 from plugins.platforms.discord.adapter import DiscordAdapter
+from tests.gateway.channel_settings.helpers import configure, enable_only
 
 
 def _set_dm_role_auth_guild(monkeypatch, guild_id=None):
@@ -151,8 +152,8 @@ def test_user_id_allowlist_works_in_guild():
     )
 
 
-def test_channel_allowlist_authorizes_with_matching_channel_context(monkeypatch):
-    monkeypatch.setenv("DISCORD_ALLOWED_CHANNELS", "999")
+def test_a_channel_enabled_one_by_one_authorizes_with_matching_channel_context():
+    enable_only("discord", "999")
     guild = SimpleNamespace(id=111111, get_member=lambda uid: None)
     adapter = _make_adapter(guilds=[guild])
 

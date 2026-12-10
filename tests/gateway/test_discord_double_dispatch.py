@@ -31,6 +31,7 @@ from gateway.config import PlatformConfig
 # mock at collection time.  We import the adapter AFTER that is done.
 # ---------------------------------------------------------------------------
 
+from tests.gateway.channel_settings.helpers import configure
 import plugins.platforms.discord.adapter as discord_platform
 from plugins.platforms.discord.adapter import DiscordAdapter
 
@@ -121,11 +122,8 @@ def _make_message(
 def adapter(monkeypatch):
     # Clear relevant env vars so tests are hermetic
     for var in (
-        "DISCORD_REQUIRE_MENTION",
         "DISCORD_AUTO_THREAD",
         "DISCORD_NO_THREAD_CHANNELS",
-        "DISCORD_FREE_RESPONSE_CHANNELS",
-        "DISCORD_ALLOWED_CHANNELS",
         "DISCORD_IGNORED_CHANNELS",
         "DISCORD_HISTORY_BACKFILL",
         "DISCORD_ALLOW_BOTS",
@@ -159,7 +157,8 @@ class TestThreadStarterDedup:
         before dispatching.  With the fix the duplicate is dropped; without
         it there would be two agent runs.
         """
-        monkeypatch.setenv("DISCORD_REQUIRE_MENTION", "false")
+        configure("discord", mode="free")
+        monkeypatch.setenv("DISCORD_FREE_RESPONSE_AUTO_THREAD", "true")
         monkeypatch.setenv("DISCORD_AUTO_THREAD", "true")
 
         channel = _TextChannel(channel_id=100)
@@ -214,7 +213,8 @@ class TestThreadStarterDedup:
         the phantom thread id must not leak into the dedup cache when creation
         fails.
         """
-        monkeypatch.setenv("DISCORD_REQUIRE_MENTION", "false")
+        configure("discord", mode="free")
+        monkeypatch.setenv("DISCORD_FREE_RESPONSE_AUTO_THREAD", "true")
         monkeypatch.setenv("DISCORD_AUTO_THREAD", "true")
 
         channel = _TextChannel(channel_id=100)
@@ -258,7 +258,8 @@ class TestDirectDoubleDispatch:
         self, adapter, monkeypatch
     ):
         """Calling on_message dedup check twice with the same id only dispatches once."""
-        monkeypatch.setenv("DISCORD_REQUIRE_MENTION", "false")
+        configure("discord", mode="free")
+        monkeypatch.setenv("DISCORD_FREE_RESPONSE_AUTO_THREAD", "true")
         monkeypatch.setenv("DISCORD_AUTO_THREAD", "false")
 
         channel = _TextChannel(channel_id=100)
@@ -297,7 +298,8 @@ class TestDedupCacheIntegrity:
         self, adapter, monkeypatch
     ):
         """Pre-seeding thread.id does NOT interfere with other unrelated messages."""
-        monkeypatch.setenv("DISCORD_REQUIRE_MENTION", "false")
+        configure("discord", mode="free")
+        monkeypatch.setenv("DISCORD_FREE_RESPONSE_AUTO_THREAD", "true")
         monkeypatch.setenv("DISCORD_AUTO_THREAD", "true")
 
         channel = _TextChannel(channel_id=100)

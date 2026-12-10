@@ -24,6 +24,7 @@ import plugins.platforms.discord.adapter as discord_platform
 from gateway.config import GatewayConfig, Platform, PlatformConfig
 from gateway.session import build_session_context, build_session_key
 from plugins.platforms.discord.adapter import DiscordAdapter
+from tests.gateway.channel_settings.helpers import configure
 
 
 class _DM:
@@ -49,11 +50,10 @@ _USER = SimpleNamespace(id=42, display_name="Alice", name="alice")
 def _adapter(monkeypatch: pytest.MonkeyPatch, bound_id: int) -> DiscordAdapter:
     monkeypatch.setattr(discord_platform.discord, "DMChannel", _DM, raising=False)
     monkeypatch.setattr(discord_platform.discord, "Thread", _Thread, raising=False)
-    monkeypatch.setenv("DISCORD_REQUIRE_MENTION", "false")
+    configure("discord", mode="free")
+    configure("discord", str(bound_id), instructions="Answer in haiku.", skills=["triage"])
     monkeypatch.setenv("DISCORD_AUTO_THREAD", "false")
-    adapter = DiscordAdapter(PlatformConfig(enabled=True, token="fake", extra={
-        "channel_prompts": {str(bound_id): "Answer in haiku."},
-        "channel_skill_bindings": [{"id": str(bound_id), "skill": "triage"}]}))
+    adapter = DiscordAdapter(PlatformConfig(enabled=True, token="fake"))
     adapter._client = SimpleNamespace(
         user=SimpleNamespace(id=999), get_channel=lambda _id: None,
         get_guild=lambda _id: SimpleNamespace(get_member=lambda _uid: _USER))

@@ -1,5 +1,5 @@
 """
-Tests for Slack mention gating (require_mention / free_response_channels).
+Tests for Slack mention gating (per-channel enablement and reply mode).
 
 Follows the same pattern as test_whatsapp_group_gating.py.
 """
@@ -10,7 +10,9 @@ from unittest.mock import AsyncMock, MagicMock
 
 import pytest
 
+from gateway.channel_settings.types import Mode
 from gateway.config import Platform, PlatformConfig
+from tests.gateway.channel_settings.helpers import configure, enable_only
 
 
 # ---------------------------------------------------------------------------
@@ -58,17 +60,15 @@ CHANNEL_ID = "C0AQWDLHY9M"
 OTHER_CHANNEL_ID = "C9999999999"
 
 
-def _make_adapter(require_mention=None, strict_mention=None, free_response_channels=None,
+def _make_adapter(strict_mention=None, free_response_channels=None,
                   allowed_channels=None, mention_patterns=None):
     extra = {}
-    if require_mention is not None:
-        extra["require_mention"] = require_mention
     if strict_mention is not None:
         extra["strict_mention"] = strict_mention
-    if free_response_channels is not None:
-        extra["free_response_channels"] = free_response_channels
+    for channel_id in free_response_channels or ():
+        configure("slack", str(channel_id), mode="free")
     if allowed_channels is not None:
-        extra["allowed_channels"] = allowed_channels
+        enable_only("slack", *allowed_channels)
     if mention_patterns is not None:
         extra["mention_patterns"] = mention_patterns
 
@@ -81,22 +81,6 @@ def _make_adapter(require_mention=None, strict_mention=None, free_response_chann
 
 
 # ---------------------------------------------------------------------------
-# Tests: _slack_require_mention
-# ---------------------------------------------------------------------------
-
-def test_require_mention_defaults_to_true(monkeypatch):
-    monkeypatch.delenv("SLACK_REQUIRE_MENTION", raising=False)
-    adapter = _make_adapter()
-    assert adapter._slack_require_mention() is True
-
-
-def test_require_mention_empty_string_stays_true():
-    """Empty/malformed strings keep gating ON (explicit-false parser)."""
-    adapter = _make_adapter(require_mention="")
-    assert adapter._slack_require_mention() is True
-
-
-# ---------------------------------------------------------------------------
 # Tests: _slack_strict_mention
 # ---------------------------------------------------------------------------
 
@@ -106,29 +90,6 @@ def test_strict_mention_malformed_stays_false():
     """Unrecognised values keep strict mode OFF (fail-open to legacy behavior)."""
     adapter = _make_adapter(strict_mention="maybe")
     assert adapter._slack_strict_mention() is False
-
-
-# ---------------------------------------------------------------------------
-# Tests: _slack_free_response_channels
-# ---------------------------------------------------------------------------
-
-
-def test_free_response_channels_env_var_fallback(monkeypatch):
-    monkeypatch.setenv("SLACK_FREE_RESPONSE_CHANNELS", f"{CHANNEL_ID},{OTHER_CHANNEL_ID}")
-    adapter = _make_adapter()  # no config value → falls back to env
-    result = adapter._slack_free_response_channels()
-    assert CHANNEL_ID in result
-    assert OTHER_CHANNEL_ID in result
-
-
-def test_free_response_channels_bare_int():
-    # YAML `free_response_channels: 1491973769726791812` (single bare integer)
-    # is loaded as an int and would previously fall through the isinstance(str)
-    # branch to return an empty set.  Coerce scalar → str so single-channel
-    # config without quoting works as users expect.
-    adapter = _make_adapter(free_response_channels=1491973769726791812)
-    result = adapter._slack_free_response_channels()
-    assert result == {"1491973769726791812"}
 
 
 # ---------------------------------------------------------------------------
@@ -162,12 +123,11 @@ def _would_process(adapter, *, is_dm=False, channel_id=CHANNEL_ID,
     )
 
     if not is_one_to_one_dm and bot_uid:
-        # allowed_channels check (whitelist — must pass before other gating)
-        allowed = adapter._slack_allowed_channels()
-        if allowed and channel_id not in allowed:
+        settings = adapter.resolve_channel_settings("slack", "T1", channel_id)
+        if not settings.values.enabled:
             return False
 
-        if channel_id in adapter._slack_free_response_channels() or not adapter._slack_require_mention():
+        if settings.values.mode is Mode.FREE:
             return True
         elif adapter._slack_strict_mention() and not is_mentioned:
             return False
@@ -180,28 +140,22 @@ def _would_process(adapter, *, is_dm=False, channel_id=CHANNEL_ID,
 
 
 def test_default_require_mention_channel_without_mention_ignored():
-    adapter = _make_adapter()  # default: require_mention=True
+    adapter = _make_adapter()  # default: mention mode
     assert _would_process(adapter, text="hello everyone") is False
 
 
 def test_channel_in_free_response_processed_without_mention():
-    adapter = _make_adapter(
-        require_mention=True,
-        free_response_channels=[CHANNEL_ID],
-    )
+    adapter = _make_adapter(free_response_channels=[CHANNEL_ID])
     assert _would_process(adapter, channel_id=CHANNEL_ID, text="hello") is True
 
 
 def test_other_channel_not_in_free_response_still_gated():
-    adapter = _make_adapter(
-        require_mention=True,
-        free_response_channels=[CHANNEL_ID],
-    )
+    adapter = _make_adapter(free_response_channels=[CHANNEL_ID])
     assert _would_process(adapter, channel_id=OTHER_CHANNEL_ID, text="hello") is False
 
 
 def test_dm_always_processed_regardless_of_setting():
-    adapter = _make_adapter(require_mention=True)
+    adapter = _make_adapter()
     assert _would_process(adapter, is_dm=True, text="hello") is True
 
 
@@ -214,16 +168,16 @@ def test_dm_always_processed_regardless_of_setting():
 
 
 def test_mpim_not_in_allowed_channels_dropped():
-    """MPIM absent from a non-empty allowed_channels whitelist is dropped,
+    """MPIM in a channel that is not enabled is dropped,
     even when mentioned."""
-    adapter = _make_adapter(require_mention=True, allowed_channels=["C_ALLOWED"])
+    adapter = _make_adapter(allowed_channels=["C_ALLOWED"])
     assert _would_process(adapter, channel_type="mpim", channel_id="C_BLOCKED",
                           mentioned=True, text="hello") is False
 
 
 def test_one_to_one_im_still_exempt():
     """1:1 IM behavior is preserved: mention-exempt regardless of settings."""
-    adapter = _make_adapter(require_mention=True, strict_mention=True)
+    adapter = _make_adapter(strict_mention=True)
     assert _would_process(adapter, channel_type="im", text="hello") is True
 
 
@@ -232,12 +186,12 @@ def test_one_to_one_im_still_exempt():
 
 
 def test_mentioned_message_always_processed():
-    adapter = _make_adapter(require_mention=True)
+    adapter = _make_adapter()
     assert _would_process(adapter, mentioned=True, text="what's up") is True
 
 
 def test_thread_reply_with_active_session_processed():
-    adapter = _make_adapter(require_mention=True)
+    adapter = _make_adapter()
     assert _would_process(
         adapter, text="followup",
         thread_reply=True, active_session=True,
@@ -245,7 +199,7 @@ def test_thread_reply_with_active_session_processed():
 
 
 def test_thread_reply_without_active_session_ignored():
-    adapter = _make_adapter(require_mention=True)
+    adapter = _make_adapter()
     assert _would_process(
         adapter, text="followup",
         thread_reply=True, active_session=False,
@@ -259,7 +213,7 @@ def test_bot_uid_none_processes_channel_message():
     when bot_uid is falsy, so messages are not silently dropped during
     startup or for new workspaces.
     """
-    adapter = _make_adapter(require_mention=True)
+    adapter = _make_adapter()
     adapter._bot_user_id = None
     adapter._team_bot_user_ids = {}
 
@@ -281,7 +235,7 @@ def test_bot_uid_none_processes_channel_message():
 # Tests: config bridging
 # ---------------------------------------------------------------------------
 
-def test_config_bridges_slack_free_response_channels(monkeypatch, tmp_path):
+def test_slack_channel_settings_keys_are_no_longer_bridged(monkeypatch, tmp_path):
     from gateway.config import load_gateway_config
 
     hermes_home = tmp_path / ".hermes"
@@ -291,7 +245,7 @@ def test_config_bridges_slack_free_response_channels(monkeypatch, tmp_path):
         "  require_mention: false\n"
         "  free_response_channels:\n"
         "    - C0AQWDLHY9M\n"
-        "    - C9999999999\n",
+        "  reply_in_thread: false\n",
         encoding="utf-8",
     )
 
@@ -301,16 +255,13 @@ def test_config_bridges_slack_free_response_channels(monkeypatch, tmp_path):
 
     config = load_gateway_config()
 
-    assert config is not None
     slack_extra = config.platforms[Platform.SLACK].extra
-    assert slack_extra.get("require_mention") is False
-    assert slack_extra.get("free_response_channels") == ["C0AQWDLHY9M", "C9999999999"]
-    # Verify env vars were set by config bridging
+    assert slack_extra.get("reply_in_thread") is False
+    assert "require_mention" not in slack_extra
+    assert "free_response_channels" not in slack_extra
     import os as _os
-    assert _os.environ["SLACK_REQUIRE_MENTION"] == "false"
-    assert _os.environ["SLACK_FREE_RESPONSE_CHANNELS"] == "C0AQWDLHY9M,C9999999999"
-    _os.environ.pop("SLACK_REQUIRE_MENTION", None)
-    _os.environ.pop("SLACK_FREE_RESPONSE_CHANNELS", None)
+    assert "SLACK_REQUIRE_MENTION" not in _os.environ
+    assert "SLACK_FREE_RESPONSE_CHANNELS" not in _os.environ
 
 
 def test_top_level_slack_settings_do_not_disable_env_token_setup(monkeypatch, tmp_path):
@@ -320,20 +271,19 @@ def test_top_level_slack_settings_do_not_disable_env_token_setup(monkeypatch, tm
     hermes_home.mkdir()
     (hermes_home / "config.yaml").write_text(
         "slack:\n"
-        "  require_mention: false\n",
+        "  reply_in_thread: false\n",
         encoding="utf-8",
     )
 
     monkeypatch.setenv("HERMES_HOME", str(hermes_home))
     monkeypatch.setenv("SLACK_BOT_TOKEN", "xoxb-test")
-    monkeypatch.delenv("SLACK_REQUIRE_MENTION", raising=False)
 
     config = load_gateway_config()
 
     slack_config = config.platforms[Platform.SLACK]
     assert slack_config.enabled is True
     assert slack_config.token == "xoxb-test"
-    assert slack_config.extra.get("require_mention") is False
+    assert slack_config.extra.get("reply_in_thread") is False
     assert "_enabled_explicit" not in slack_config.extra
 
 
@@ -431,29 +381,22 @@ def test_mention_in_strict_mode_does_not_register_thread():
 
 
 # ---------------------------------------------------------------------------
-# Tests: _slack_allowed_channels
+# Tests: per-channel enablement gating integration
 # ---------------------------------------------------------------------------
 
 
-def test_allowed_channels_env_var_fallback(monkeypatch):
-    monkeypatch.setenv("SLACK_ALLOWED_CHANNELS", f"{CHANNEL_ID},{OTHER_CHANNEL_ID}")
-    adapter = _make_adapter()  # no config value → falls back to env
-    result = adapter._slack_allowed_channels()
-    assert CHANNEL_ID in result
-    assert OTHER_CHANNEL_ID in result
-
-
-# ---------------------------------------------------------------------------
-# Tests: allowed_channels gating integration
-# ---------------------------------------------------------------------------
-
-
-def test_allowed_channels_env_var_blocks_channel(monkeypatch):
-    """SLACK_ALLOWED_CHANNELS env var (no config) also gates messages."""
-    monkeypatch.setenv("SLACK_ALLOWED_CHANNELS", CHANNEL_ID)
-    adapter = _make_adapter()  # no config value → falls back to env
-    assert _would_process(adapter, channel_id=OTHER_CHANNEL_ID, text="hello") is False
+def test_a_channel_that_is_not_enabled_is_ignored_even_when_mentioned():
+    adapter = _make_adapter(allowed_channels=[CHANNEL_ID])
+    assert _would_process(adapter, channel_id=OTHER_CHANNEL_ID, mentioned=True, text="hello") is False
     assert _would_process(adapter, channel_id=CHANNEL_ID, mentioned=True) is True
+
+
+def test_a_channel_nobody_listed_answers_when_tagged_and_free_mode_answers_untagged():
+    adapter = _make_adapter()
+    assert _would_process(adapter, channel_id=OTHER_CHANNEL_ID, text="hello") is False
+    assert _would_process(adapter, channel_id=OTHER_CHANNEL_ID, mentioned=True) is True
+    configure("slack", OTHER_CHANNEL_ID, mode="free")
+    assert _would_process(adapter, channel_id=OTHER_CHANNEL_ID, text="hello") is True
 
 
 @pytest.mark.asyncio
