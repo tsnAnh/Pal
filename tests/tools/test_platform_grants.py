@@ -143,8 +143,15 @@ def _listed(monkeypatch, *, full_access=(FULL,), members=(FULL, PLAIN_MEMBER)):
 
 
 def _typed_by(actor, **owner):
-    event = SimpleNamespace(internal=False, carries_member_content=False, text="post it", named_user_ids=(),
-                            named_conversation_ids=())
+    from gateway.audience.admission import decide_admission
+    from gateway.audience.model import AudiencePolicy, SenderFacts
+    from hermes_cli.config import read_raw_config_readonly
+    from plugins.platforms.slack.adapter_audience import event_audience_fields
+    policy = AudiencePolicy.from_config(read_raw_config_readonly()["platforms"]["slack"]["audience"])
+    sender = SenderFacts(user_id=actor, scope_id="T1", same_scope=True, is_bot=False, is_restricted=False,
+                         display_name="Ada")
+    admission = decide_admission(False, None, policy, sender)
+    event = SimpleNamespace(internal=False, text="post it", **event_audience_fields(admission, "post it", None))
     with Owner(choice="deny", turn_event=event, platform="slack", actor_id=actor, **owner) as chat:
         _fresh_turn()
         error, _ = mcp_action_gate.gate(ASK_EVERYTHING, "slack", "slack_post_message",
@@ -163,6 +170,20 @@ def test_a_full_access_sender_still_asks_when_the_owner_turned_the_grant_off(bot
     _connect("slack")
     _listed(monkeypatch)
     platform_grants.set_by_owner("slack", False)
+    error, cards = _typed_by(FULL)
+    assert json.loads(error)["code"] == mcp_action_gate.ACTION_DENIED and len(cards) == 1
+
+
+def test_a_sender_whose_full_access_was_removed_is_asked_again_for_a_saved_channel_rule(bot_home, monkeypatch):
+    _connect("slack")
+    _listed(monkeypatch)
+    platform_grants.set_by_owner("slack", False)
+    assert _slack_post({"channel_id": CHANNEL}, choice="always").error is None
+    assert send_rules.list_rules()
+    _listed(monkeypatch)
+    error, cards = _typed_by(FULL)
+    assert error is None and cards == []
+    _listed(monkeypatch, full_access=())
     error, cards = _typed_by(FULL)
     assert json.loads(error)["code"] == mcp_action_gate.ACTION_DENIED and len(cards) == 1
 
