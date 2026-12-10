@@ -241,30 +241,18 @@ def _reply(entry, source_row, rows_by_id, turns, turn_of):
     return _Reply(entry, source_row, turn, joinable)
 
 
-def _same_ask(turns, earlier, later):
-    if earlier == later:
-        return True
-    if any(turn.opener is not Opener.NOTICE for turn in turns[earlier + 1:later + 1]):
-        return False
-    root = earlier
-    while turns[root].opener is Opener.NOTICE:
-        root -= 1
-    return turns[root].opener in (Opener.OWNER, Opener.OPENING)
-
-
-def _settled(reply, turns, painted):
+def _settled(reply, turns):
     if reply.turn == 0 or reply.turn != len(turns) - 1:
         return True
     turn = turns[reply.turn]
-    return (painted[reply.turn] == 1 and reply.source_row == turn.last_reply_row
-            and not turn.last_reply_calls_tools)
+    return reply.source_row == turn.last_reply_row and not turn.last_reply_calls_tools
 
 
-def _continues(head, reply, turns, painted):
+def _continues(head, reply, turns):
     return (head.joinable and reply.joinable
             and head.entry.get('archived') == reply.entry.get('archived')
-            and _same_ask(turns, head.turn, reply.turn)
-            and _settled(reply, turns, painted))
+            and head.turn == reply.turn
+            and _settled(reply, turns))
 
 
 def _reply_rows(entry):
@@ -273,19 +261,18 @@ def _reply_rows(entry):
     return [entry['row_id']] if entry.get('row_id') is not None and entry['text'].strip() else []
 
 
-def _absorb(into, entry):
-    joined = dict(into)
-    if rows := [*_reply_rows(into), *_reply_rows(entry)]:
-        joined['row_ids'] = rows
-    for key in ('text', 'reasoning'):
-        if parts := [part for part in (into.get(key), entry.get(key)) if part]:
-            joined[key] = '\n\n'.join(parts)
+def _absorb(earlier, entry):
+    folded = dict(entry)
+    if rows := [*_reply_rows(earlier), *_reply_rows(entry)]:
+        folded['row_ids'] = rows
+    if not entry.get('text', '').strip() and earlier.get('text'):
+        folded['text'] = earlier['text']
+    if reasoning := [part for part in (earlier.get('reasoning'), entry.get('reasoning')) if part]:
+        folded['reasoning'] = '\n\n'.join(reasoning)
     for key in _JOINED_LISTS:
-        if items := [*into.get(key, ()), *entry.get(key, ())]:
-            joined[key] = items
-    if entry.get('row_id') is not None:
-        joined['row_id'] = entry['row_id']
-    return joined
+        if items := [*earlier.get(key, ()), *entry.get(key, ())]:
+            folded[key] = items
+    return folded
 
 
 def _spaced_parts(row):
@@ -347,13 +334,13 @@ def _restart_turn(turns, starts, rows, shown):
                  and rows[starts[n]]['_row_id'] in shown), None)
 
 
-def _join(items, turns, painted):
+def _join(items, turns):
     entries, head, marks = [], None, []
     for item in items:
         marks.append(len(entries))
         if not isinstance(item, _Reply):
             entries.append(item)
-        elif head is not None and _continues(head.reply, item, turns, painted):
+        elif head is not None and _continues(head.reply, item, turns):
             entries[head.position] = _absorb(entries[head.position], item.entry)
             head = _Head(head.position, replace(item, entry=entries[head.position]))
         else:
@@ -374,8 +361,7 @@ def build_timeline(rows, live_ids, profile_home):
         turn = turn_of.get(source, turn)
         item_turns.append(turn)
         items.append(_reply(entry, source, rows_by_id, turns, turn_of) if entry['role'] == 'assistant' else entry)
-    painted = Counter(item.turn for item in items if isinstance(item, _Reply))
-    entries, marks = _join(items, turns, painted)
+    entries, marks = _join(items, turns)
     restart = None
     users = {source for source, entry in projection.painted if entry['role'] == 'user'}
     if (root := _restart_turn(turns, starts, rows, users)) is not None:

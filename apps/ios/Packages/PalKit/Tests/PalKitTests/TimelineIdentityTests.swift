@@ -63,8 +63,8 @@ private let answers = """
 
 private let questions = ["clarify:Q1?", "clarify:Q2?", "clarify:Q3?", "clarify:Q4?"]
 
-private func clarifyEntry(id: String, lead: String) -> TimelineEntryWire {
-    TimelineEntryWire(id: id, role: .assistant, text: lead, tools: [TimelineToolWire(callID: "c1", name: "clarify", result: .string(answers))])
+private func clarifyEntry(id: String, final: String) -> TimelineEntryWire {
+    TimelineEntryWire(id: id, role: .assistant, text: final, tools: [TimelineToolWire(callID: "c1", name: "clarify", result: .string(answers))])
 }
 
 private func user(_ id: String, _ text: String) -> TimelineEntryWire { TimelineEntryWire(id: id, role: .user, text: text) }
@@ -82,13 +82,13 @@ private func ask(_ rig: inout Rig, turn: String, lead: String, streamed: String?
 
 @Suite("Chat transcript identity and order")
 struct TimelineIdentityTests {
-    @Test func leadInBeforeAnsweredClarifyStaysInPlaceAcrossLaterTurns() throws {
+    @Test func aLeadInBeforeAnAnsweredClarifyIsTransientAndTheTurnKeepsOneReplyAcrossLaterTurns() throws {
         var rig = try Rig()
         rig.refresh([user("u0", "start")])
         ask(&rig, turn: "t1", lead: "Quick lead-in", finalUID: "a2", finalText: "Thanks")
-        var stored = [user("u0", "start"), clarifyEntry(id: "a1", lead: "Quick lead-in"), assistant("a2", "Thanks")]
+        var stored = [user("u0", "start"), clarifyEntry(id: "a2", final: "Thanks")]
         rig.refresh(stored)
-        var expected = ["user:start", "assistant:Quick lead-in"] + questions + ["assistant:Thanks"]
+        var expected = ["user:start"] + questions + ["assistant:Thanks"]
         #expect(rig.texts == expected)
 
         for turn in 1...3 {
@@ -104,36 +104,34 @@ struct TimelineIdentityTests {
         }
     }
 
-    @Test func refreshArrivingWhileTheLeadInStillStreamsDoesNotLeaveALiveCopy() throws {
+    @Test func refreshArrivingWhileTheLeadInStillStreamsLeavesNoCopyOnceTheTurnSettles() throws {
         var rig = try Rig()
         rig.refresh([user("u0", "start")])
         rig.send("message.start", ["turn_id": "t1"])
         rig.send("message.delta", ["text": "Quick lead-in", "turn_id": "t1", "segment": 0, "offset": 0])
-        rig.refresh([user("u0", "start"), clarifyEntry(id: "a1", lead: "Quick lead-in")])
+        rig.refresh([user("u0", "start")])
+        #expect(rig.texts == ["user:start"])
+        #expect(rig.timeline.live.streamingText == "Quick lead-in")
         rig.send("tool.start", ["tool_id": "c1", "name": "clarify"])
+        #expect(rig.timeline.live.streamingText.isEmpty)
         rig.send("tool.complete", ["tool_id": "c1", "name": "clarify", "result": .string(answers)])
         rig.send("message.delta", ["text": "Thanks", "turn_id": "t1", "segment": 0, "offset": 13])
         rig.send("message.complete", ["text": "Thanks", "turn_id": "t1", "message_uid": "a2"])
-        let expected = ["user:start", "assistant:Quick lead-in"] + questions + ["assistant:Thanks"]
+        let expected = ["user:start"] + questions + ["assistant:Thanks"]
         #expect(rig.texts == expected)
-        rig.refresh([user("u0", "start"), clarifyEntry(id: "a1", lead: "Quick lead-in"), assistant("a2", "Thanks")])
+        rig.refresh([user("u0", "start"), clarifyEntry(id: "a2", final: "Thanks")])
         #expect(rig.texts == expected)
     }
 
-    @Test func lateBindKeepsTheKeyTheReaderAlreadySaw() throws {
+    @Test func theFinalReplyKeepsTheKeyTheReaderAlreadySawWhenItsEntryLands() throws {
         var rig = try Rig()
         rig.refresh([user("u0", "start")])
-        rig.send("message.start", ["turn_id": "t1"])
-        rig.send("message.delta", ["text": "Quick lead-in", "turn_id": "t1", "segment": 0, "offset": 0])
-        rig.refresh([user("u0", "start"), clarifyEntry(id: "a1", lead: "Quick lead-in")])
+        ask(&rig, turn: "t1", lead: "Quick lead-in", finalUID: "a2", finalText: "Thanks")
         let seen = rig.rows
-        #expect(rig.texts == ["user:start", "assistant:Quick lead-in"] + questions)
-        rig.send("tool.start", ["tool_id": "c1", "name": "clarify"])
-        rig.send("tool.complete", ["tool_id": "c1", "name": "clarify", "result": .string(answers)])
-        #expect(rig.texts == ["user:start", "assistant:Quick lead-in"] + questions)
-        #expect(rig.rows.map(\.id) == seen.map(\.id))
-        rig.send("message.complete", ["text": "Thanks", "turn_id": "t1", "message_uid": "a2"])
-        #expect(Array(rig.rows.map(\.id).prefix(seen.count)) == seen.map(\.id))
+        #expect(rig.texts == ["user:start"] + questions + ["assistant:Thanks"])
+        rig.refresh([user("u0", "start"), clarifyEntry(id: "a2", final: "Thanks")])
+        #expect(rig.texts == ["user:start"] + questions + ["assistant:Thanks"])
+        #expect(rig.rows.last?.id == seen.last?.id)
         #expect(Set(rig.rows.map(\.id)).count == rig.rows.count)
     }
 
@@ -154,40 +152,52 @@ struct TimelineIdentityTests {
         #expect(rig.rows.compactMap(\.entryID) == ["z9", "a1"])
     }
 
-    @Test func interimSealOfAnAlreadyStreamedLeadInAddsNoSecondCopy() throws {
+    @Test func anInterimSealOfAnAlreadyStreamedLeadInPaintsNothing() throws {
         var rig = try Rig()
         rig.refresh([user("u0", "start")])
         rig.send("message.start", ["turn_id": "t1"])
         rig.send("message.delta", ["text": "Quick lead-in\n\n", "turn_id": "t1", "segment": 0, "offset": 0])
         rig.send("message.interim", ["text": "Quick lead-in", "turn_id": "t1", "segment": 0, "already_streamed": true])
+        #expect(rig.texts == ["user:start"])
         rig.send("tool.start", ["tool_id": "c1", "name": "clarify"])
         rig.send("tool.complete", ["tool_id": "c1", "name": "clarify", "result": .string(answers)])
         rig.send("message.complete", ["text": "Thanks", "turn_id": "t1", "message_uid": "a2"])
-        rig.refresh([user("u0", "start"), clarifyEntry(id: "a1", lead: "Quick lead-in"), assistant("a2", "Thanks")])
-        #expect(rig.texts == ["user:start", "assistant:Quick lead-in"] + questions + ["assistant:Thanks"])
+        rig.refresh([user("u0", "start"), clarifyEntry(id: "a2", final: "Thanks")])
+        #expect(rig.texts == ["user:start"] + questions + ["assistant:Thanks"])
+    }
+
+    @Test func anInterimThatWasNeverStreamedPaintsNothing() throws {
+        var rig = try Rig()
+        rig.refresh([user("u0", "start")])
+        rig.send("message.start", ["turn_id": "t1"])
+        rig.send("message.interim", ["text": "Rotating key", "turn_id": "t1", "segment": 0, "already_streamed": false])
+        rig.send("message.complete", ["text": "Done", "turn_id": "t1", "message_uid": "a2"])
+        #expect(rig.texts == ["user:start", "assistant:Done"])
     }
 
     @Test func streamedLeadInWithTrailingWhitespaceSettlesOnce() throws {
         var rig = try Rig()
         rig.refresh([user("u0", "start")])
         ask(&rig, turn: "t1", lead: "Quick lead-in\n\n", finalUID: "a2", finalText: "Thanks")
-        rig.refresh([user("u0", "start"), clarifyEntry(id: "a1", lead: "Quick lead-in"), assistant("a2", "Thanks")])
-        #expect(rig.texts == ["user:start", "assistant:Quick lead-in"] + questions + ["assistant:Thanks"])
+        rig.refresh([user("u0", "start"), clarifyEntry(id: "a2", final: "Thanks")])
+        #expect(rig.texts == ["user:start"] + questions + ["assistant:Thanks"])
     }
 
-    @Test func separateTurnsWithTheSameLeadInStayTwoMessages() throws {
+    @Test func separateTurnsWithTheSameReplyStayTwoMessages() throws {
         var rig = try Rig()
         rig.refresh([user("u0", "start")])
         ask(&rig, turn: "t1", lead: "Quick lead-in", finalUID: "a2", finalText: "Thanks")
-        rig.refresh([user("u0", "start"), clarifyEntry(id: "a1", lead: "Quick lead-in"), assistant("a2", "Thanks")])
+        rig.refresh([user("u0", "start"), clarifyEntry(id: "a2", final: "Thanks")])
         rig.timeline.echoUser(submissionID: "s2", text: "again")
         rig.send("message.start", ["turn_id": "t2"])
-        rig.send("message.delta", ["text": "Quick lead-in", "turn_id": "t2", "segment": 0, "offset": 0])
-        rig.send("tool.start", ["tool_id": "c2", "name": "terminal"])
-        rig.send("message.complete", ["text": "Done", "turn_id": "t2", "message_uid": "a4"])
-        let texts = rig.texts
-        #expect(texts.filter { $0 == "assistant:Quick lead-in" }.count == 2)
-        #expect(texts.last == "assistant:Done")
+        rig.send("message.delta", ["text": "Thanks", "turn_id": "t2", "segment": 0, "offset": 0])
+        rig.send("message.complete", ["text": "Thanks", "turn_id": "t2", "message_uid": "a6"])
+        #expect(rig.texts.filter { $0 == "assistant:Thanks" }.count == 2)
+        rig.refresh([
+            user("u0", "start"), clarifyEntry(id: "a2", final: "Thanks"),
+            user("u3", "again"), assistant("a6", "Thanks"),
+        ])
+        #expect(rig.texts.filter { $0 == "assistant:Thanks" }.count == 2)
     }
 
     @Test func replayedFramesChangeNothing() throws {
@@ -267,25 +277,25 @@ struct TimelineIdentityTests {
         Dictionary(rig.rows.map { ("\($0.item.id)", $0.id) }, uniquingKeysWith: { first, _ in first })
     }
 
-    @Test func reopenFromCacheMidLeadInShowsTheLeadInOnceAndKeepsKeys() throws {
+    @Test func reopenFromCacheMidLeadInShowsOneReplyAndKeepsKeys() throws {
         var first = try Rig()
         first.refresh([user("u0", "start")])
         first.send("message.start", ["turn_id": "t1"])
         first.send("message.delta", ["text": "Quick lead-in", "turn_id": "t1", "segment": 0, "offset": 0])
-        first.refresh([user("u0", "start"), clarifyEntry(id: "a1", lead: "Quick lead-in")])
+        first.refresh([user("u0", "start")])
         let cache = try #require(first.timeline.cacheable(sessionID: "s1"))
 
         var reopened = try Rig(seed: cache, resumedAt: 2)
         #expect(reopened.timeline.apply(reopened.frame("message.delta", ["text": "Quick lead-in", "turn_id": "t1", "segment": 0, "offset": 0], seq: 2)) == .duplicate)
-        #expect(reopened.texts == ["user:start", "assistant:Quick lead-in"] + questions)
+        #expect(reopened.texts == ["user:start"])
         let seededKeys = reopened.rows.map(\.id)
         reopened.send("tool.start", ["tool_id": "c1", "name": "clarify"])
         reopened.send("tool.complete", ["tool_id": "c1", "name": "clarify", "result": .string(answers)])
         reopened.send("message.delta", ["text": "Thanks", "turn_id": "t1", "segment": 0, "offset": 13])
         reopened.send("message.complete", ["text": "Thanks", "turn_id": "t1", "message_uid": "a2"])
-        #expect(reopened.texts == ["user:start", "assistant:Quick lead-in"] + questions + ["assistant:Thanks"])
-        reopened.refresh([user("u0", "start"), clarifyEntry(id: "a1", lead: "Quick lead-in"), assistant("a2", "Thanks")])
-        #expect(reopened.texts == ["user:start", "assistant:Quick lead-in"] + questions + ["assistant:Thanks"])
+        #expect(reopened.texts == ["user:start"] + questions + ["assistant:Thanks"])
+        reopened.refresh([user("u0", "start"), clarifyEntry(id: "a2", final: "Thanks")])
+        #expect(reopened.texts == ["user:start"] + questions + ["assistant:Thanks"])
         #expect(Array(reopened.rows.map(\.id).prefix(seededKeys.count)) == seededKeys)
     }
 
@@ -298,20 +308,21 @@ struct TimelineIdentityTests {
         let moved = SessionEventFrame(event: stale.event, sessionID: "s1", seq: 3, replayEpoch: "e2")
         #expect(rig.timeline.apply(moved) == .resyncRequired(.epochChanged))
         try rig.resync(epoch: "e2")
-        rig.refresh([user("u0", "start"), clarifyEntry(id: "a1", lead: "Quick lead-in")])
-        #expect(rig.texts == ["user:start", "assistant:Quick lead-in"] + questions)
+        rig.refresh([user("u0", "start"), clarifyEntry(id: "a2", final: "Thanks")])
+        #expect(rig.texts == ["user:start"] + questions + ["assistant:Thanks"])
         let keys = rig.rows.map(\.id)
+        rig.timeline.echoUser(submissionID: "s2", text: "again")
         rig.send("message.start", ["turn_id": "t2"])
-        rig.send("message.delta", ["text": "Thanks", "turn_id": "t2", "segment": 0, "offset": 0])
-        rig.send("message.complete", ["text": "Thanks", "turn_id": "t2", "message_uid": "a2"])
-        rig.refresh([user("u0", "start"), clarifyEntry(id: "a1", lead: "Quick lead-in"), assistant("a2", "Thanks")])
-        #expect(rig.texts == ["user:start", "assistant:Quick lead-in"] + questions + ["assistant:Thanks"])
+        rig.send("message.delta", ["text": "Ok", "turn_id": "t2", "segment": 0, "offset": 0])
+        rig.send("message.complete", ["text": "Ok", "turn_id": "t2", "message_uid": "a4"])
+        rig.refresh([user("u0", "start"), clarifyEntry(id: "a2", final: "Thanks"), user("u3", "again"), assistant("a4", "Ok")])
+        #expect(rig.texts == ["user:start"] + questions + ["assistant:Thanks", "user:again", "assistant:Ok"])
         #expect(Array(rig.rows.map(\.id).prefix(keys.count)) == keys)
     }
 
     @Test func overlappingPagesAndLaterIdenticalMessagesStayExactlyOnce() throws {
         var rig = try Rig()
-        let base = [user("u0", "start"), clarifyEntry(id: "a1", lead: "Quick lead-in"), assistant("a2", "Ok")]
+        let base = [user("u0", "start"), clarifyEntry(id: "a2", final: "Ok")]
         rig.refresh(base)
         let keys = rig.rows.map(\.id)
         rig.refresh(base)
@@ -321,28 +332,27 @@ struct TimelineIdentityTests {
         rig.send("message.delta", ["text": "Ok", "turn_id": "t2", "segment": 0, "offset": 0])
         rig.send("message.complete", ["text": "Ok", "turn_id": "t2", "message_uid": "a4"])
         #expect(rig.texts.filter { $0 == "assistant:Ok" }.count == 2)
-        let overlap = Array(base.suffix(2)) + [user("u3", "again"), assistant("a4", "Ok")]
-        rig.refresh(overlap + [])
-        #expect(rig.texts == ["user:start", "assistant:Quick lead-in"] + questions + ["assistant:Ok", "user:again", "assistant:Ok"])
+        rig.refresh(Array(base.suffix(1)) + [user("u3", "again"), assistant("a4", "Ok")])
+        #expect(rig.texts == ["user:start"] + questions + ["assistant:Ok", "user:again", "assistant:Ok"])
         #expect(Array(rig.rows.map(\.id).prefix(keys.count)) == keys)
     }
 
-    @Test func aLaterLiveLeadInIdenticalToCachedHistoryIsAnotherMessage() throws {
+    @Test func aLaterLiveLeadInIdenticalToCachedHistoryNeverPaintsAndItsReplyIsAnotherMessage() throws {
         var first = try Rig()
-        first.refresh([user("u0", "start"), clarifyEntry(id: "a1", lead: "Quick lead-in"), assistant("a2", "Thanks")])
+        first.refresh([user("u0", "start"), clarifyEntry(id: "a2", final: "Thanks")])
         let cache = try #require(first.timeline.cacheable(sessionID: "s1"))
         var rig = try Rig(seed: cache)
         rig.timeline.echoUser(submissionID: "s2", text: "again")
         rig.send("message.start", ["turn_id": "t2"])
-        rig.send("message.delta", ["text": "Quick lead-in", "turn_id": "t2", "segment": 0, "offset": 0])
+        rig.send("message.delta", ["text": "Thanks", "turn_id": "t2", "segment": 0, "offset": 0])
         rig.send("tool.start", ["tool_id": "c2", "name": "terminal"])
-        #expect(rig.texts.filter { $0 == "assistant:Quick lead-in" }.count == 2)
+        #expect(rig.texts.filter { $0 == "assistant:Thanks" }.count == 1)
         rig.send("message.complete", ["text": "Done", "turn_id": "t2", "message_uid": "a6"])
         rig.refresh([
-            user("u0", "start"), clarifyEntry(id: "a1", lead: "Quick lead-in"), assistant("a2", "Thanks"),
-            user("u3", "again"), assistant("a5", "Quick lead-in"), assistant("a6", "Done"),
+            user("u0", "start"), clarifyEntry(id: "a2", final: "Thanks"),
+            user("u3", "again"), assistant("a6", "Done"),
         ])
-        #expect(rig.texts.filter { $0 == "assistant:Quick lead-in" }.count == 2)
+        #expect(rig.texts.filter { $0 == "assistant:Thanks" }.count == 1)
         #expect(rig.texts.last == "assistant:Done")
     }
 }

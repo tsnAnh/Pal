@@ -81,8 +81,8 @@ private func user(_ uid: String, _ text: String, row: Int) -> TimelineEntryWire 
     TimelineEntryWire(id: uid, role: .user, text: text, rowID: row)
 }
 
-private func assistant(_ uid: String, _ text: String, row: Int, tools: [TimelineToolWire] = []) -> TimelineEntryWire {
-    TimelineEntryWire(id: uid, role: .assistant, text: text, rowID: row, tools: tools)
+private func assistant(_ uid: String, _ text: String, row: Int, tools: [TimelineToolWire] = [], rows: [Int] = []) -> TimelineEntryWire {
+    TimelineEntryWire(id: uid, role: .assistant, text: text, rowID: row, tools: tools, joinedRowIDs: rows)
 }
 
 private func expectSteady(_ chat: Chat, removable: Set<String> = ["clarify-card"], sourceLocation: SourceLocation = #_sourceLocation) {
@@ -108,26 +108,28 @@ struct TimelineSegmentIdentityTests {
     static let commentary = "Pal đã nhận việc 145 nhưng cần xem hàng đợi trước."
     static let final = "Em đã gửi PixelPop cho anh."
 
-    @Test func streamedCommentarySealedByAnInterimPaintsOncePerStoredRow() {
+    @Test func streamedCommentarySealedByAnInterimIsNeverPainted() {
         var chat = Chat()
         chat.echo("ship it", submission: "s-1")
         chat.start("t1")
         chat.tool("call-a")
         chat.delta(Self.commentary + "\n\n", turn: "t1", segment: 0, offset: 0)
         chat.interim(Self.commentary, turn: "t1", segment: 0, streamed: true)
+        #expect(chat.labels.filter { $0.hasPrefix("A:") }.isEmpty)
+        #expect(chat.timeline.live.streamingText.isEmpty)
         chat.tool("call-b")
         chat.delta(Self.final, turn: "t1", segment: 1, offset: 0)
         chat.complete(Self.final, rows: [5526, 5527, 5528, 5529, 5530, 5531], user: "u5526", final: "u5531")
         chat.page([
             user("u5526", "ship it", row: 5526),
-            assistant("u5529", Self.commentary + "\n\n", row: 5529),
-            assistant("u5531", Self.final, row: 5531),
+            assistant("u5531", Self.final, row: 5531, rows: [5529, 5531]),
         ])
-        #expect(chat.labels == ["U:ship it", "A:" + Self.commentary, "A:" + Self.final])
-        expectSteady(chat)
+        #expect(chat.labels.filter { $0.hasPrefix("A:") } == ["A:" + Self.final])
+        #expect(!chat.frames.contains { $0.contains { $0.label == "A:" + Self.commentary } })
+        expectSteady(chat, removable: ["clarify-card", "tool:call-a", "tool:call-b"])
     }
 
-    @Test func commentaryDeliveredOnlyAsAnInterimBindsToItsStoredRowWhateverItsText() {
+    @Test func commentaryDeliveredOnlyAsAnInterimNeverPaints() {
         var chat = Chat()
         chat.echo("rotate the key", submission: "s-1")
         chat.start("t1")
@@ -135,26 +137,26 @@ struct TimelineSegmentIdentityTests {
         chat.tool("call-a")
         chat.delta(Self.final, turn: "t1", segment: 1, offset: 0)
         chat.complete(Self.final, rows: [10, 11, 12, 13], user: "u10", final: "u13")
-        chat.page([
-            user("u10", "rotate the key", row: 10),
-            assistant("u11", "Rotating key sk-abc123.", row: 11),
-            assistant("u13", Self.final, row: 13),
-        ])
-        #expect(chat.labels == ["U:rotate the key", "A:Rotating key sk-abc123.", "A:" + Self.final])
-        expectSteady(chat)
+        chat.page([user("u10", "rotate the key", row: 10), assistant("u13", Self.final, row: 13, rows: [11, 13])])
+        #expect(chat.labels.filter { $0.hasPrefix("A:") } == ["A:" + Self.final])
+        #expect(!chat.frames.contains { $0.contains { $0.label.contains("Rotating") } })
     }
 
-    @Test func commentaryStreamedWithoutAnInterimPaintsOncePerStoredRow() {
+    @Test func commentaryStreamedWithoutAnInterimIsDroppedWhenTheToolStarts() {
         var chat = Chat()
         chat.echo("go", submission: "s-1")
         chat.start("t1")
         chat.delta(Self.commentary + "\n", turn: "t1", segment: 0, offset: 0)
-        chat.tool("call-a")
+        #expect(chat.timeline.live.streamingText == Self.commentary + "\n")
+        chat.send("tool.start", ["tool_id": "call-a", "name": "terminal"])
+        #expect(chat.timeline.live.streamingText.isEmpty)
+        #expect(chat.labels.filter { $0.hasPrefix("A:") }.isEmpty)
+        chat.send("tool.complete", ["tool_id": "call-a", "name": "terminal", "result": "{}"])
         chat.delta(Self.final, turn: "t1", segment: 0, offset: 40)
         chat.complete(Self.final, rows: [1, 2, 3, 4], user: "u1", final: "u4")
-        chat.page([user("u1", "go", row: 1), assistant("u2", Self.commentary, row: 2), assistant("u4", Self.final, row: 4)])
-        #expect(chat.labels == ["U:go", "A:" + Self.commentary, "A:" + Self.final])
-        expectSteady(chat)
+        chat.page([user("u1", "go", row: 1), assistant("u4", Self.final, row: 4, rows: [2, 4])])
+        #expect(chat.labels.filter { $0.hasPrefix("A:") } == ["A:" + Self.final])
+        expectSteady(chat, removable: ["clarify-card", "A:" + Self.commentary, "tool:call-a"])
     }
 
     @Test func aPageLandingMidTurnNeverLeavesALiveCopyBelowTheReply() {
@@ -164,32 +166,32 @@ struct TimelineSegmentIdentityTests {
         chat.delta(Self.commentary + " ", turn: "t1", segment: 0, offset: 0)
         chat.interim(Self.commentary, turn: "t1", segment: 0, streamed: true)
         chat.send("tool.start", ["tool_id": "call-a", "name": "terminal"])
-        chat.page([user("u1", "go", row: 1), assistant("u2", Self.commentary + " ", row: 2)])
+        chat.page([user("u1", "go", row: 1)])
         chat.send("tool.complete", ["tool_id": "call-a", "name": "terminal", "result": "{}"])
         chat.delta(Self.final, turn: "t1", segment: 1, offset: 0)
         chat.complete(Self.final, rows: [1, 2, 3, 4], user: "u1", final: "u4")
-        chat.page([user("u1", "go", row: 1), assistant("u2", Self.commentary + " ", row: 2), assistant("u4", Self.final, row: 4)])
-        #expect(chat.labels == ["U:go", "A:" + Self.commentary, "A:" + Self.final])
-        expectSteady(chat)
+        chat.page([user("u1", "go", row: 1), assistant("u4", Self.final, row: 4, rows: [2, 4])])
+        #expect(chat.labels.filter { $0.hasPrefix("A:") } == ["A:" + Self.final])
+        #expect(!chat.frames.contains { $0.contains { $0.label.hasPrefix("A:" + Self.commentary) } })
     }
 
-    @Test func aMidTurnPageWithDifferentStoredTextSettlesToOneCopyOnceTheTurnCompletes() {
+    @Test func theFinalReplyKeepsItsKeyWhenItsStoredEntryLands() {
         var chat = Chat()
         chat.echo("go", submission: "s-1")
         chat.start("t1")
         chat.interim("Checking sk-***.", turn: "t1", segment: 0, streamed: false)
         chat.send("tool.start", ["tool_id": "call-a", "name": "terminal"])
-        chat.page([user("u1", "go", row: 1), assistant("u2", "Checking sk-abc.", row: 2)])
         chat.send("tool.complete", ["tool_id": "call-a", "name": "terminal", "result": "{}"])
         chat.delta(Self.final, turn: "t1", segment: 1, offset: 0)
         chat.complete(Self.final, rows: [1, 2, 3, 4], user: "u1", final: "u4")
-        let settledKey = chat.frames.last?.first { $0.label == "A:Checking sk-abc." }?.key
-        chat.page([user("u1", "go", row: 1), assistant("u2", "Checking sk-abc.", row: 2), assistant("u4", Self.final, row: 4)])
-        #expect(chat.labels == ["U:go", "A:Checking sk-abc.", "A:" + Self.final])
-        #expect(chat.frames.last?.first { $0.label == "A:Checking sk-abc." }?.key == settledKey)
+        let settledKey = chat.frames.last?.first { $0.label == "A:" + Self.final }?.key
+        #expect(settledKey != nil)
+        chat.page([user("u1", "go", row: 1), assistant("u4", Self.final, row: 4, rows: [2, 4])])
+        #expect(chat.labels.filter { $0.hasPrefix("A:") } == ["A:" + Self.final])
+        #expect(chat.frames.last?.first { $0.label == "A:" + Self.final }?.key == settledKey)
     }
 
-    @Test func aClarifyTurnKeepsCommentaryQuestionAndReplyInPlace() {
+    @Test func aClarifyTurnKeepsQuestionAndReplyInPlaceAndDropsTheCommentary() {
         var chat = Chat()
         chat.echo("pick one", submission: "s-1")
         chat.start("t1")
@@ -199,6 +201,7 @@ struct TimelineSegmentIdentityTests {
         chat.send("clarify.request", [
             "kind": "clarify", "prompt_id": "p1", "execution_generation": 1, "question": "Which?", "choices": ["a", "b"],
         ])
+        #expect(chat.labels == ["U:pick one", "clarify-card"])
         chat.send("clarify.settled", ["prompt_id": "p1"])
         let answer = "{\"responses\": [{\"question\": \"Which?\", \"status\": \"answered\", \"user_response\": [\"b\"]}]}"
         chat.send("tool.complete", ["tool_id": "call-q", "name": "clarify", "result": .string(answer)])
@@ -206,10 +209,9 @@ struct TimelineSegmentIdentityTests {
         chat.complete("Got it, b.", rows: [1, 2, 3, 4], user: "u1", final: "u4")
         chat.page([
             user("u1", "pick one", row: 1),
-            assistant("u2", Self.commentary + "\n", row: 2, tools: [TimelineToolWire(callID: "call-q", name: "clarify", result: .string(answer))]),
-            assistant("u4", "Got it, b.", row: 4),
+            assistant("u4", "Got it, b.", row: 4, tools: [TimelineToolWire(callID: "call-q", name: "clarify", result: .string(answer))], rows: [2, 4]),
         ])
-        #expect(chat.labels == ["U:pick one", "A:" + Self.commentary, "answered:Which?", "A:Got it, b."])
+        #expect(chat.labels == ["U:pick one", "answered:Which?", "A:Got it, b."])
         expectSteady(chat)
     }
 
@@ -228,14 +230,13 @@ struct TimelineSegmentIdentityTests {
         chat.complete("Skipped it.", rows: [1, 2, 3, 4], user: "u1", final: "u4")
         chat.page([
             user("u1", "clean up", row: 1),
-            assistant("u2", "", row: 2, tools: [TimelineToolWire(callID: "call-x", name: "terminal")]),
-            assistant("u4", "Skipped it.", row: 4),
+            assistant("u4", "Skipped it.", row: 4, tools: [TimelineToolWire(callID: "call-x", name: "terminal")], rows: [2, 4]),
         ])
         #expect(chat.labels == ["U:clean up", "A:Skipped it."])
         expectSteady(chat)
     }
 
-    @Test func aHiddenMachineNoticeArrivingMidTurnLeavesTheReplySegmentsInPlace() {
+    @Test func aHiddenMachineNoticeArrivingMidTurnLeavesOneReplyInPlace() {
         let notice = "[IMPORTANT: Background process proc_1 exited with code 0]"
         var chat = Chat()
         chat.echo("build it", submission: "s-1")
@@ -248,15 +249,14 @@ struct TimelineSegmentIdentityTests {
         chat.complete(Self.final, rows: [1, 2, 3, 4, 5], user: "u1", final: "u5")
         chat.page([
             user("u1", "build it", row: 1),
-            assistant("u2", Self.commentary, row: 2),
             TimelineEntryWire(id: "u3", role: .notice, text: notice, displayKind: "process_complete", rowID: 3),
-            assistant("u5", Self.final, row: 5),
+            assistant("u5", Self.final, row: 5, rows: [2, 5]),
         ])
-        #expect(chat.labels == ["U:build it", "A:" + Self.commentary, "A:" + Self.final])
-        expectSteady(chat)
+        #expect(chat.labels.filter { $0.hasPrefix("A:") } == ["A:" + Self.final])
+        #expect(chat.labels.first == "U:build it")
     }
 
-    @Test func twoIdenticalRepliesBothStay() {
+    @Test func twoIdenticalRepliesFromSeparateTurnsBothStay() {
         var chat = Chat()
         chat.echo("ping", submission: "s-1")
         chat.start("t1")
@@ -265,14 +265,70 @@ struct TimelineSegmentIdentityTests {
         chat.tool("call-a")
         chat.delta("On it.", turn: "t1", segment: 1, offset: 0)
         chat.complete("On it.", rows: [1, 2, 3, 4], user: "u1", final: "u4")
-        let turnOne = [user("u1", "ping", row: 1), assistant("u2", "On it.", row: 2), assistant("u4", "On it.", row: 4)]
+        let turnOne = [user("u1", "ping", row: 1), assistant("u4", "On it.", row: 4, rows: [2, 4])]
         chat.page(turnOne)
         chat.echo("ping again", submission: "s-2")
         chat.start("t2")
         chat.delta("On it.", turn: "t2", segment: 0, offset: 0)
         chat.complete("On it.", rows: [5, 6], user: "u5", final: "u6")
         chat.page(turnOne + [user("u5", "ping again", row: 5), assistant("u6", "On it.", row: 6)])
-        #expect(chat.labels == ["U:ping", "A:On it.", "A:On it.", "U:ping again", "A:On it."])
-        #expect(Set(chat.frames.last?.map(\.key) ?? []).count == 5)
+        #expect(chat.labels.filter { $0.hasPrefix("A:") || $0.hasPrefix("U:") } == ["U:ping", "A:On it.", "U:ping again", "A:On it."])
+        #expect(Set(chat.frames.last?.map(\.key) ?? []).count == chat.frames.last?.count)
+    }
+
+    @Test func oneTurnWithInterimToolAndFinalPaintsOneAssistantBubbleLiveAndStored() {
+        var chat = Chat()
+        chat.echo("look it up", submission: "s-1")
+        chat.start("t1")
+        chat.delta("Let me check.", turn: "t1", segment: 0, offset: 0)
+        chat.interim("Let me check.", turn: "t1", segment: 0, streamed: true)
+        chat.send("tool.start", ["tool_id": "call-a", "name": "search"])
+        chat.send("tool.complete", ["tool_id": "call-a", "name": "search", "result": "{}"])
+        chat.delta("It is sunny.", turn: "t1", segment: 1, offset: 0)
+        #expect(chat.timeline.live.streamingText == "It is sunny.")
+        chat.complete("It is sunny.", rows: [1, 2, 3, 4], user: "u1", final: "u4")
+        let assistants = { (chat: Chat) in chat.frames.map { $0.filter { $0.label.hasPrefix("A:") }.count } }
+        #expect(assistants(chat).allSatisfy { $0 <= 1 })
+        chat.page([user("u1", "look it up", row: 1), assistant("u4", "It is sunny.", row: 4, rows: [2, 4])])
+        #expect(chat.labels.filter { $0.hasPrefix("A:") } == ["A:It is sunny."])
+        #expect(assistants(chat).allSatisfy { $0 <= 1 })
+    }
+
+    @Test func streamedDeltasOfOneMessageGrowOneBubbleThatCompleteSeals() {
+        var chat = Chat()
+        chat.echo("hi", submission: "s-1")
+        chat.start("t1")
+        chat.delta("Hel", turn: "t1", segment: 0, offset: 0)
+        #expect(chat.timeline.live.streamingText == "Hel")
+        chat.delta("lo ", turn: "t1", segment: 0, offset: 3)
+        chat.delta("there", turn: "t1", segment: 0, offset: 6)
+        #expect(chat.timeline.live.streamingText == "Hello there")
+        #expect(chat.labels == ["U:hi"])
+        chat.complete("Hello there", rows: [1, 2], user: "u1", final: "u2")
+        #expect(chat.timeline.live.streamingText.isEmpty)
+        #expect(chat.labels == ["U:hi", "A:Hello there"])
+        let key = chat.frames.last?.last?.key
+        chat.page([user("u1", "hi", row: 1), assistant("u2", "Hello there", row: 2)])
+        #expect(chat.labels == ["U:hi", "A:Hello there"])
+        #expect(chat.frames.last?.last?.key == key)
+    }
+
+    @Test func threeRepliesFromSeparateTurnsStayThreeBubblesLiveAndStored() {
+        var chat = Chat()
+        let stored = [
+            user("u1", "first", row: 1), assistant("u2", "One.", row: 2),
+            user("u3", "second", row: 3), assistant("u4", "Two.", row: 4),
+            user("u5", "third", row: 5), assistant("u6", "Three.", row: 6),
+        ]
+        for (index, text) in ["One.", "Two.", "Three."].enumerated() {
+            chat.echo(["first", "second", "third"][index], submission: "s-\(index)")
+            chat.start("t\(index)")
+            chat.delta(text, turn: "t\(index)", segment: 0, offset: 0)
+            chat.complete(text, rows: [index * 2 + 1, index * 2 + 2], user: "u\(index * 2 + 1)", final: "u\(index * 2 + 2)")
+        }
+        #expect(chat.labels == ["U:first", "A:One.", "U:second", "A:Two.", "U:third", "A:Three."])
+        chat.page(stored)
+        #expect(chat.labels == ["U:first", "A:One.", "U:second", "A:Two.", "U:third", "A:Three."])
+        expectSteady(chat)
     }
 }

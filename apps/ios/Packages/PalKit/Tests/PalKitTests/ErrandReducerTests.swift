@@ -69,7 +69,7 @@ struct ErrandReducerTests {
         #expect(rig.transcript.errandOutcome(for: mark) == .replied("my answer"))
     }
 
-    @Test func aReplySplitAcrossToolCallsIsJoinedInOrder() throws {
+    @Test func onlyTheFinalReplyAfterToolCallsIsTheErrandAnswer() throws {
         var rig = try Rig()
         let mark = rig.ask("look it up")
         rig.push("message.start")
@@ -79,7 +79,7 @@ struct ErrandReducerTests {
         rig.answer("It is sunny.", segment: 1)
         #expect(rig.transcript.errandOutcome(for: mark) == nil)
         rig.push("message.complete", ["text": "It is sunny."])
-        #expect(rig.transcript.errandOutcome(for: mark) == .replied("Let me check.\n\nIt is sunny."))
+        #expect(rig.transcript.errandOutcome(for: mark) == .replied("It is sunny."))
     }
 
     @Test(arguments: ["clarify.request", "approval.request"])

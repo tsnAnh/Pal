@@ -69,16 +69,16 @@ def test_the_synthetic_fixture_counts_exactly(home):
     assert bot["conversations"] == 7
     stored, shown = bot["views"]["stored"], bot["views"]["shown"]
     assert (stored["owner_turns"], shown["owner_turns"]) == (8, 8)
-    assert (stored["bubbles"], shown["bubbles"]) == (14, 11)
+    assert (stored["bubbles"], shown["bubbles"]) == (14, 13)
     assert stored["turns_by_bubbles"] == {"0": 0, "1": 2, "2": 6, "3+": 0}
-    assert shown["turns_by_bubbles"] == {"0": 0, "1": 5, "2": 3, "3+": 0}
+    assert shown["turns_by_bubbles"] == {"0": 0, "1": 3, "2": 5, "3+": 0}
     assert stored["bubbles_per_owner_turn"] == {"mean": 1.75, "p50": 2, "p90": 2}
-    assert shown["bubbles_per_owner_turn"] == {"mean": 1.38, "p50": 1, "p90": 2}
+    assert shown["bubbles_per_owner_turn"] == {"mean": 1.62, "p50": 2, "p90": 2}
     assert (stored["consecutive"]["count"], stored["consecutive"]["n"], stored["consecutive"]["share"]) == (
         6, 14, 0.4286)
     assert origins(stored) == {"same_turn": 1, "notice_turn": 3, "other_turn": 2}
-    assert origins(shown) == {"same_turn": 0, "notice_turn": 1, "other_turn": 2}
-    assert shown["consecutive"]["by_origin"]["other_turn"] == {"count": 2, "n": 3, "share": 0.6667}
+    assert origins(shown) == {"same_turn": 0, "notice_turn": 3, "other_turn": 2}
+    assert shown["consecutive"]["by_origin"]["other_turn"] == {"count": 2, "n": 5, "share": 0.4}
     assert stored["bubbles_before_first_owner"] == shown["bubbles_before_first_owner"] == 0
 
 
@@ -120,7 +120,7 @@ def test_bubbles_before_the_first_owner_row_are_counted_apart_per_conversation(h
     assert stored["consecutive"]["count"] == 0
 
 
-def test_a_joined_bubble_ends_at_its_last_part_for_the_next_origin(home):
+def test_a_notice_reply_is_its_own_bubble_and_ends_at_its_last_part_for_the_next_origin(home):
     seed(home, "s", [
         say("user", "go"), say("assistant", "started"),
         notice(),
@@ -129,7 +129,7 @@ def test_a_joined_bubble_ends_at_its_last_part_for_the_next_origin(home):
         say("user", "thanks"), say("assistant", "bye"),
     ])
     shown = views(home)["shown"]
-    assert (shown["owner_turns"], shown["bubbles"], shown["consecutive"]["count"]) == (2, 2, 0)
+    assert (shown["owner_turns"], shown["bubbles"], shown["consecutive"]["count"]) == (2, 3, 1)
     stored = views(home)["stored"]
     assert origins(stored) == {"same_turn": 1, "notice_turn": 1, "other_turn": 0}
 
@@ -225,7 +225,7 @@ def test_the_script_reports_on_real_stdout_leaks_nothing_and_writes_nothing(tmp_
 
     assert run.returncode == 0, run.stderr
     report, _ = json.JSONDecoder().raw_decode(run.stdout)
-    assert report["bots"]["default"]["views"]["shown"]["bubbles"] == 11
+    assert report["bots"]["default"]["views"]["shown"]["bubbles"] == 13
     assert "bubbles per owner turn" in run.stdout and "bubbles per owner turn" not in run.stderr
     private = stored_texts(home)
     assert private and not [text for text in private if text in run.stdout or (len(text) > 12 and text in run.stderr)]

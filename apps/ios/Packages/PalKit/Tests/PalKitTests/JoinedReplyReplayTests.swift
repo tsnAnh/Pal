@@ -17,8 +17,24 @@ private func owner() throws -> TimelineEntryWire {
     try entry(["id": "m-ask", "role": "user", "text": .string(ask), "row_id": 1])
 }
 
+private let baseTime = 1_760_000_000.0
+
 private func reply(_ id: String, _ text: String, row: Int) throws -> TimelineEntryWire {
-    try entry(["id": .string(id), "role": "assistant", "text": .string(text), "row_id": .int(row)])
+    try entry([
+        "id": .string(id), "role": "assistant", "text": .string(text), "row_id": .int(row),
+        "timestamp": .double(baseTime + Double(row) * 300),
+    ])
+}
+
+private func settles(_ session: ChatSession, on expected: [Double]) async -> Bool {
+    await waitForTimeline(session, timeout: .seconds(3)) { stamps($0) == expected } != nil
+}
+
+private func stamps(_ snapshot: TimelineSnapshot) -> [Double] {
+    snapshot.rows.compactMap { row in
+        guard case .assistant = row.item.content else { return nil }
+        return row.item.timestamp?.timeIntervalSince1970
+    }
 }
 
 private func notice(row: Int) throws -> TimelineEntryWire {
@@ -118,7 +134,7 @@ private final class Chat {
     }
 }
 
-@Suite("A notice reply is its own bubble and shows once")
+@Suite("Each turn's reply is its own bubble and shows once")
 struct JoinedReplyReplayTests {
     @Test(arguments: [true, false])
     func aLiveNoticeReplyShowsOnceAsItsOwnBubbleBelowTheReplyBeforeIt(streamed: Bool) async throws {
@@ -149,10 +165,10 @@ struct JoinedReplyReplayTests {
         await chat.finish()
     }
 
-    @Test func aReconnectThatReplaysNoticeTurnsShowsEachReplyOnceAndSoDoesAReload() async throws {
+    @Test func aReconnectThatReplaysNoticeTurnsShowsOneBubblePerTurnAndSoDoesAReload() async throws {
         let chat = try await Chat(stored: [try owner(), try reply("m-started", started, row: 2)])
         let separate = [
-            try owner(), try reply("m-started", started, row: 2), try notice(row: 3), try reply("m-checking", checking, row: 4),
+            try owner(), try reply("m-started", started, row: 2), try notice(row: 3),
             try reply("m-thread", thread, row: 6), try notice(row: 7), try reply("m-published", published, row: 8),
         ]
         chat.store(separate)
@@ -161,10 +177,51 @@ struct JoinedReplyReplayTests {
             replaying: noticeTurn("t1", rows: [3, 4, 5, 6], uid: "m-thread", blocks: [checking, thread])
                 + noticeTurn("t2", rows: [7, 8], uid: "m-published", blocks: [published])
         )
-        let expected = [ask, started, checking, thread, published]
+        let expected = [ask, started, thread, published]
         #expect(await chat.shows(expected, after: reads) == expected)
+        #expect(await settles(chat.session, on: [baseTime + 600, baseTime + 1800, baseTime + 2400]))
         await chat.finish()
         let reopened = try await Chat(stored: separate)
+        #expect(rowTexts(await reopened.session.timelineSnapshot) == expected)
+        #expect(stamps(await reopened.session.timelineSnapshot) == [baseTime + 600, baseTime + 1800, baseTime + 2400])
+        await reopened.finish()
+    }
+
+    @Test(arguments: [true, false])
+    func threeRepliesFromSeparateTurnsStayThreeBubblesWithTheirOwnTimestamps(streamed: Bool) async throws {
+        let first = try reply("m-started", started, row: 2)
+        let second = try reply("m-thread", thread, row: 4)
+        let third = try reply("m-published", published, row: 6)
+        let page = [try owner(), first, try notice(row: 3), second, try notice(row: 5), third]
+        let chat = try await Chat(stored: [try owner()])
+        let reads = chat.reads
+        chat.store(page)
+        chat.push(
+            noticeTurn("t0", rows: [2], uid: "m-started", blocks: [started], streamed: streamed)
+                + noticeTurn("t1", rows: [3, 4], uid: "m-thread", blocks: [thread], streamed: streamed)
+                + noticeTurn("t2", rows: [5, 6], uid: "m-published", blocks: [published], streamed: streamed)
+        )
+        let expected = [ask, started, thread, published]
+        #expect(await chat.shows(expected, after: reads) == expected)
+        let stamped = [baseTime + 600, baseTime + 1200, baseTime + 1800]
+        #expect(await settles(chat.session, on: stamped))
+        await chat.finish()
+        let reopened = try await Chat(stored: page)
+        #expect(rowTexts(await reopened.session.timelineSnapshot) == expected)
+        #expect(stamps(await reopened.session.timelineSnapshot) == stamped)
+        await reopened.finish()
+    }
+
+    @Test func aTurnWithInterimTextAndAToolPaintsOneReplyLiveAndAfterReopen() async throws {
+        let page = [try owner(), try reply("m-thread", thread, row: 4)]
+        let chat = try await Chat(stored: [try owner()])
+        let reads = chat.reads
+        chat.store(page)
+        chat.push(noticeTurn("t1", rows: [2, 3, 4], uid: "m-thread", blocks: [checking, thread]))
+        let expected = [ask, thread]
+        #expect(await chat.shows(expected, after: reads) == expected)
+        await chat.finish()
+        let reopened = try await Chat(stored: page)
         #expect(rowTexts(await reopened.session.timelineSnapshot) == expected)
         await reopened.finish()
     }
