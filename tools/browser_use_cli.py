@@ -427,6 +427,17 @@ def _mark_local_browser(env: dict, session: dict, key: str) -> None:
     _export_real_profile_note(env, key)
 
 
+def _local_start_failure(exc: Exception) -> str:
+    """The error text for a local browser that would not start. A bot's browser inside its own computer is the
+    bot's to work around (its screen is right there); only a host browser is the owner's to reinstall."""
+    from tools.browser_session_sandbox import SandboxBrowserError
+    if isinstance(exc, SandboxBrowserError):
+        return (f"The browser on your computer could not be started: {exc} If computer_use is available, work in "
+                "the Browser on your computer's screen with it instead; do not ask the owner to reinstall Chromium.")
+    return (f"The local browser could not be started: {exc} "
+            "Run `hermes tools` → Browser Automation to (re)install Chromium, or switch backends.")
+
+
 def _resolve_local_cdp(env: dict, task_id: Optional[str], session_name: str = "",
                        sidecar: bool = False) -> Optional[str]:
     """Local browser for this cache key through the session layer: the consented real profile, Lightpanda
@@ -445,8 +456,7 @@ def _resolve_local_cdp(env: dict, task_id: Optional[str], session_name: str = ""
         fail = lambda e: (f"Lightpanda could not be started: {e} Set browser.engine to auto "
                           "to use local Chrome, or switch backends via `hermes tools` → Browser Automation.")
     else:
-        fail = lambda e: (f"The local browser could not be started: {e} "
-                          "Run `hermes tools` → Browser Automation to (re)install Chromium, or switch backends.")
+        fail = _local_start_failure
     err = _export_session_cdp(env, _session_info, key, fail, "The local browser session returned no CDP endpoint.")
     if err is None:
         _mark_local_browser(env, session, key)
