@@ -20,13 +20,13 @@ private struct Harness {
     let window: NSWindow
     let view: ComposerNSTextView
 
-    init(draft: String) throws {
+    init(draft: String, bots: ComposerBots = ComposerBots()) throws {
         let box = DraftBox(draft)
         let root = ComposerTextField(
             text: Binding(get: { box.text }, set: { box.text = $0 }),
             selection: Binding(get: { box.selection }, set: { box.selection = $0 }),
             isFocused: Binding(get: { box.focused }, set: { box.focused = $0 }),
-            placeholder: "Message", lineLimit: 1...6, onKey: { _ in false }, onSubmit: {}
+            bots: bots, placeholder: "Message", lineLimit: 1...6, onKey: { _ in false }, onSubmit: {}
         )
         let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 420, height: 120), styleMask: [.titled], backing: .buffered, defer: false)
         let host = NSHostingView(rootView: root)
@@ -53,6 +53,10 @@ private struct Harness {
             if value is MentionAttachment { count += 1 }
         }
         return count
+    }
+
+    var botMentions: [ComposerBotMention] {
+        view.composerStorage.composerDocument().pieces.compactMap { if case .bot(let bot) = $0 { bot } else { nil } }
     }
 
     func placeCaret(afterRaw offset: Int) {
@@ -140,6 +144,48 @@ struct ComposerFieldTests {
         let board = NSPasteboard.withUniqueName()
         #expect(harness.view.writeSelection(to: board, type: .string))
         #expect(board.string(forType: .string) == Self.draft)
+    }
+
+    private static let atlas = ComposerBots(mentions: [ComposerMention(botID: "atlas-bot", name: "Atlas", offset: 0)])
+
+    @Test func taggedBotRendersAsOneAttachmentCarryingTheBotID() throws {
+        let harness = try Harness(draft: "Atlas can you look", bots: Self.atlas)
+        #expect(harness.botMentions == [ComposerBotMention(botID: "atlas-bot", name: "Atlas")])
+        #expect(harness.view.composerStorage.length == "Atlas can you look".utf16.count - "Atlas".utf16.count + 1)
+        #expect(harness.view.composerStorage.composerDocument().draft == "Atlas can you look")
+        #expect(harness.view.composerStorage.composerDocument().mentions == Self.atlas.mentions)
+        #expect(harness.box.text == "Atlas can you look")
+    }
+
+    @Test func backspaceRemovesTheWholeBotMention() throws {
+        let harness = try Harness(draft: "Atlas can you look", bots: Self.atlas)
+        harness.placeCaret(afterRaw: "Atlas".utf16.count)
+        harness.view.deleteBackward(nil)
+        #expect(harness.botMentions.isEmpty)
+        #expect(harness.box.text == " can you look")
+    }
+
+    @Test func botWithoutARosterEntryStillRendersItsNameWithANeutralAvatar() throws {
+        let harness = try Harness(draft: "Atlas hi", bots: Self.atlas)
+        let attachment = harness.view.composerStorage.attribute(.attachment, at: 0, effectiveRange: nil) as? MentionAttachment
+        #expect(attachment?.image != nil)
+        #expect((attachment?.bounds.width ?? 0) > 0)
+    }
+
+    @Test func fileAndBotMentionsShareOneLine() throws {
+        let draft = "Atlas read @file:/work/a/b.swift now"
+        let harness = try Harness(draft: draft, bots: Self.atlas)
+        #expect(harness.attachmentCount == 2)
+        #expect(harness.botMentions.count == 1)
+        #expect(harness.box.text == draft)
+    }
+
+    @Test func typingBeforeABotMentionKeepsItAttached() throws {
+        let harness = try Harness(draft: "Atlas hi", bots: Self.atlas)
+        harness.view.setSelectedRange(NSRange(location: 0, length: 0))
+        harness.view.insertText("so ", replacementRange: NSRange(location: 0, length: 0))
+        #expect(harness.botMentions.count == 1)
+        #expect(harness.box.text == "so Atlas hi")
     }
 }
 #endif

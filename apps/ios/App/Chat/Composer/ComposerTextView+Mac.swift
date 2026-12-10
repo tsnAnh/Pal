@@ -10,6 +10,7 @@ final class ComposerNSTextView: NSTextView, ComposerNativeText {
     var focusChanged: (Bool) -> Void = { _ in }
     var appearanceChanged: () -> Void = {}
     var missingPaths: Set<String> = []
+    var composerBotSpecs: [String: BotAvatarSpec] = [:]
     var placeholder = NSAttributedString()
 
     var composerStorage: NSTextStorage { textStorage ?? NSTextStorage() } // perf-lint: ok
@@ -29,7 +30,8 @@ final class ComposerNSTextView: NSTextView, ComposerNativeText {
         let font = NSFont.systemFont(ofSize: PalTextStyle.composerField.size)
         return ComposerRenderer(
             font: font, labelFont: .systemFont(ofSize: font.pointSize, weight: .semibold), ink: ink, inkColor: ink.cgColor,
-            scale: window?.backingScaleFactor ?? NSScreen.main?.backingScaleFactor ?? 2, missing: missing
+            scale: window?.backingScaleFactor ?? NSScreen.main?.backingScaleFactor ?? 2,
+            isDark: effectiveAppearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua, missing: missing, botSpecs: composerBotSpecs
         )
     }
 
@@ -47,7 +49,7 @@ final class ComposerNSTextView: NSTextView, ComposerNativeText {
         var text = ""
         storage.enumerateAttribute(.attachment, in: range) { value, run, _ in
             if let attachment = value as? MentionAttachment {
-                text += attachment.reference.raw
+                text += attachment.piece.raw
             } else {
                 text += storage.attributedSubstring(from: run).string
             }
@@ -110,11 +112,11 @@ final class ComposerNSTextView: NSTextView, ComposerNativeText {
         let local = NSPoint(x: point.x - origin.x, y: point.y - origin.y)
         let index = layoutManager.characterIndex(for: local, in: container, fractionOfDistanceBetweenInsertionPoints: nil)
         guard index < storage.length, let attachment = storage.attribute(.attachment, at: index, effectiveRange: nil) as? MentionAttachment,
-              !missingPaths.contains(attachment.reference.path)
+              let reference = attachment.reference, !missingPaths.contains(reference.path)
         else { return nil }
         let glyph = layoutManager.glyphIndexForCharacter(at: index)
         let rect = layoutManager.boundingRect(forGlyphRange: NSRange(location: glyph, length: 1), in: container)
-        return rect.contains(local) ? attachment.reference.path : nil
+        return rect.contains(local) ? reference.path : nil
     }
 
     private static func key(for event: NSEvent) -> ComposerKey? {
@@ -143,6 +145,7 @@ struct ComposerTextRepresentable: NSViewRepresentable {
     @Binding var text: String
     @Binding var selection: TextSelection?
     @Binding var isFocused: Bool
+    let bots: ComposerBots
     let missing: Set<String>
     let placeholder: String
     let lineLimit: ClosedRange<Int>
@@ -233,7 +236,7 @@ final class ComposerTextCoordinator: NSObject, NSTextViewDelegate {
             view.setAccessibilityLabel(new.placeholder)
             view.needsDisplay = true
         }
-        core.update(missing: new.missing)
+        core.update(missing: new.missing, bots: new.bots)
         syncFocus(new.isFocused)
     }
 

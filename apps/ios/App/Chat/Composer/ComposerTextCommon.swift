@@ -32,11 +32,20 @@ struct ComposerKeyPress {
 
 typealias ComposerKeyHandler = @MainActor (ComposerKeyPress) -> Bool
 
-final class MentionAttachment: NSTextAttachment {
-    let reference: ComposerReference
+struct ComposerBots: Equatable {
+    var mentions: [ComposerMention] = []
+    var specs: [String: BotAvatarSpec] = [:]
+}
 
-    init(reference: ComposerReference) {
-        self.reference = reference
+final class MentionAttachment: NSTextAttachment {
+    let piece: ComposerDocument.Piece
+
+    var reference: ComposerReference? {
+        if case .reference(let reference) = piece { reference } else { nil }
+    }
+
+    init(piece: ComposerDocument.Piece) {
+        self.piece = piece
         super.init(data: nil, ofType: nil)
     }
 
@@ -45,6 +54,7 @@ final class MentionAttachment: NSTextAttachment {
     }
 }
 
+@MainActor
 struct ComposerRenderer {
     static let referenceKey = NSAttributedString.Key("dev.tsnanh.pal.composerReference")
 
@@ -53,7 +63,9 @@ struct ComposerRenderer {
     let ink: ComposerColor
     let inkColor: CGColor
     let scale: CGFloat
+    let isDark: Bool
     let missing: Set<String>
+    let botSpecs: [String: BotAvatarSpec]
 
     var baseAttributes: [NSAttributedString.Key: Any] {
         [.font: font, .foregroundColor: ink]
@@ -66,34 +78,45 @@ struct ComposerRenderer {
             case .text(let text):
                 result.append(NSAttributedString(string: text, attributes: baseAttributes))
             case .reference(let reference):
-                result.append(attachmentString(for: reference))
+                result.append(attachmentString(for: .reference(reference), chip: fileChip(for: reference), toolTip: reference.path))
+            case .bot(let bot):
+                result.append(attachmentString(for: .bot(bot), chip: botChip(for: bot), toolTip: bot.name))
             }
         }
         return result
     }
 
-    func attachmentString(for reference: ComposerReference) -> NSAttributedString {
-        let attachment = MentionAttachment(reference: reference)
-        if let chip = chip(for: reference) {
+    private func attachmentString(for piece: ComposerDocument.Piece, chip: FileMentionChip?, toolTip: String) -> NSAttributedString {
+        let attachment = MentionAttachment(piece: piece)
+        if let chip {
             attachment.image = Self.image(from: chip)
             attachment.bounds = CGRect(x: 0, y: -chip.baselineFromBottom, width: chip.size.width, height: chip.size.height)
         }
         var attributes = baseAttributes
-        attributes[Self.referenceKey] = reference.raw
+        attributes[Self.referenceKey] = piece.raw
         #if os(macOS)
-        attributes[.toolTip] = reference.path
+        attributes[.toolTip] = toolTip
         #endif
         let string = NSMutableAttributedString(attachment: attachment)
         string.addAttributes(attributes, range: NSRange(location: 0, length: string.length))
         return string
     }
 
-    private func chip(for reference: ComposerReference) -> FileMentionChip? {
-        let style = FileMentionChipStyle(
+    private var chipStyle: FileMentionChipStyle {
+        FileMentionChipStyle(
             regular: font as CTFont, label: labelFont as CTFont,
             iconSize: InlineFileMentionMetrics.iconSize * font.pointSize / PalTextStyle.chatBody.size, ink: inkColor, scale: scale
         )
-        return FileMentionChipRenderer.render(symbol: reference.kind.symbol, name: reference.name, isMissing: missing.contains(reference.path), style: style)
+    }
+
+    private func fileChip(for reference: ComposerReference) -> FileMentionChip? {
+        FileMentionChipRenderer.render(symbol: reference.kind.symbol, name: reference.name, isMissing: missing.contains(reference.path), style: chipStyle)
+    }
+
+    private func botChip(for bot: ComposerBotMention) -> FileMentionChip? {
+        let style = chipStyle
+        let avatar = botSpecs[bot.botID].flatMap { BotMentionAvatar.image(for: $0, diameter: style.iconSize, scale: scale, isDark: isDark) }
+        return FileMentionChipRenderer.render(avatar: avatar, name: bot.name, style: style)
     }
 
     private static func image(from chip: FileMentionChip) -> ComposerImage {
@@ -110,7 +133,7 @@ extension NSTextStorage {
         var pieces: [ComposerDocument.Piece] = []
         enumerateAttribute(.attachment, in: NSRange(location: 0, length: length)) { value, range, _ in
             if let attachment = value as? MentionAttachment {
-                pieces.append(.reference(attachment.reference))
+                pieces.append(attachment.piece)
             } else {
                 pieces.append(.text(attributedSubstring(from: range).string))
             }
@@ -139,6 +162,7 @@ struct ComposerTextField: View {
     @Binding var text: String
     @Binding var selection: TextSelection?
     @Binding var isFocused: Bool
+    let bots: ComposerBots
     let placeholder: String
     let lineLimit: ClosedRange<Int>
     let onKey: ComposerKeyHandler
@@ -152,7 +176,7 @@ struct ComposerTextField: View {
 
     var body: some View {
         ComposerTextRepresentable(
-            text: $text, selection: $selection, isFocused: $isFocused, missing: missing, placeholder: placeholder, lineLimit: lineLimit,
+            text: $text, selection: $selection, isFocused: $isFocused, bots: bots, missing: missing, placeholder: placeholder, lineLimit: lineLimit,
             onKey: onKey, onSubmit: onSubmit, open: { opener?(FileReference(path: $0, directive: "")) }
         )
         .task(id: paths) {
@@ -170,6 +194,7 @@ protocol ComposerNativeText: AnyObject {
     var appearanceKey: String { get }
     func composerSelection() -> NSRange
     func setComposerSelection(_ range: NSRange)
+    var composerBotSpecs: [String: BotAvatarSpec] { get set }
     func composerRenderer(missing: Set<String>) -> ComposerRenderer
     func composerRedraw()
     func composerResetTypingAttributes()
@@ -180,9 +205,11 @@ final class ComposerTextCore {
     var text: Binding<String>
     var selection: Binding<TextSelection?>
     var missing: Set<String> = []
+    var bots = ComposerBots()
     private weak var native: ComposerNativeText?
     private var isApplying = false
     private var appliedMissing: Set<String> = []
+    private var appliedBots = ComposerBots()
     private var appliedAppearance: String?
     private var publishedSelection: NSRange?
 
@@ -195,29 +222,38 @@ final class ComposerTextCore {
         self.native = native
     }
 
-    func update(missing: Set<String>) {
+    func update(missing: Set<String>, bots: ComposerBots) {
         self.missing = missing
+        self.bots = bots
         guard let native else { return }
-        if native.composerStorage.composerDocument().draft != text.wrappedValue
-            || appliedMissing != missing || appliedAppearance != native.appearanceKey {
-            render(draft: text.wrappedValue)
+        native.composerBotSpecs = bots.specs
+        let stored = native.composerStorage.composerDocument()
+        let draft = text.wrappedValue
+        if stored.draft != draft || appliedMissing != missing || appliedAppearance != native.appearanceKey
+            || appliedBots.specs != bots.specs
+            || (appliedBots.mentions != bots.mentions && stored != ComposerDocument(draft: draft, mentions: bots.mentions)) {
+            render(draft: draft)
+        } else {
+            appliedBots = bots
         }
         syncSelection()
     }
 
     func rerender() {
-        render(draft: text.wrappedValue)
+        guard let native else { return }
+        render(draft: text.wrappedValue, mentions: native.composerStorage.composerDocument().mentions)
     }
 
-    func render(draft: String, selectedRaw: NSRange? = nil) {
+    func render(draft: String, selectedRaw: NSRange? = nil, mentions: [ComposerMention]? = nil) {
         guard let native else { return }
         let storage = native.composerStorage
         let before = storage.composerDocument()
         let current = native.composerSelection()
         let raw = selectedRaw ?? Self.rawRange(of: current, in: before)
         appliedMissing = missing
+        appliedBots = bots
         appliedAppearance = native.appearanceKey
-        let document = ComposerDocument(draft: draft)
+        let document = ComposerDocument(draft: draft, mentions: mentions ?? bots.mentions)
         let rendering = native.composerRenderer(missing: missing)
         isApplying = true
         storage.setAttributedString(rendering.attributed(document))
@@ -236,9 +272,9 @@ final class ComposerTextCore {
         let document = storage.composerDocument()
         let raw = document.draft
         if !native.composerHasMarkedText {
-            let normalized = ComposerDocument(draft: raw)
+            let normalized = ComposerDocument(draft: raw, mentions: document.mentions)
             if normalized != document {
-                render(draft: raw, selectedRaw: Self.rawRange(of: native.composerSelection(), in: document))
+                render(draft: raw, selectedRaw: Self.rawRange(of: native.composerSelection(), in: document), mentions: document.mentions)
             } else {
                 scrubReferenceAttributes(in: storage)
                 native.composerResetTypingAttributes()

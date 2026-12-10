@@ -11,6 +11,7 @@ final class ComposerUITextView: UITextView, ComposerNativeText, UIContextMenuInt
     var appearanceChanged: () -> Void = {}
     var submit: () -> Void = {}
     var missingPaths: Set<String> = []
+    var composerBotSpecs: [String: BotAvatarSpec] = [:]
     let placeholderLabel = UILabel()
 
     var composerStorage: NSTextStorage { textStorage }
@@ -31,7 +32,8 @@ final class ComposerUITextView: UITextView, ComposerNativeText, UIContextMenuInt
         let font = composerFont
         return ComposerRenderer(
             font: font, labelFont: UIFont.systemFont(ofSize: font.pointSize, weight: .semibold), ink: ink, inkColor: ink.cgColor,
-            scale: traitCollection.displayScale, missing: missing
+            scale: traitCollection.displayScale, isDark: traitCollection.userInterfaceStyle == .dark, missing: missing,
+            botSpecs: composerBotSpecs
         )
     }
 
@@ -40,7 +42,7 @@ final class ComposerUITextView: UITextView, ComposerNativeText, UIContextMenuInt
         var text = ""
         textStorage.enumerateAttribute(.attachment, in: range) { value, run, _ in
             if let attachment = value as? MentionAttachment {
-                text += attachment.reference.raw
+                text += attachment.piece.raw
             } else {
                 text += textStorage.attributedSubstring(from: run).string
             }
@@ -145,6 +147,7 @@ struct ComposerTextRepresentable: UIViewRepresentable {
     @Binding var text: String
     @Binding var selection: TextSelection?
     @Binding var isFocused: Bool
+    let bots: ComposerBots
     let missing: Set<String>
     let placeholder: String
     let lineLimit: ClosedRange<Int>
@@ -226,7 +229,7 @@ final class ComposerTextCoordinator: NSObject, UITextViewDelegate {
         ])
         view.placeholderLabel.accessibilityElementsHidden = true
         view.accessibilityLabel = new.placeholder
-        core.update(missing: new.missing)
+        core.update(missing: new.missing, bots: new.bots)
         syncFocus(new.isFocused)
     }
 

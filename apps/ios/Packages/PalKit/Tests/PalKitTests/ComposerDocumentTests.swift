@@ -49,4 +49,32 @@ struct ComposerDocumentTests {
         let kept = document.pieces.filter { if case .reference = $0 { false } else { true } }
         #expect(ComposerDocument(pieces: kept).draft == "a  b")
     }
+
+    @Test("a tagged bot is one display character and the draft keeps its name")
+    func botMention() {
+        let mention = ComposerMention(botID: "atlas-bot", name: "Atlas", offset: 3)
+        let document = ComposerDocument(draft: "so Atlas hi", mentions: [mention])
+        #expect(document.pieces.contains(.bot(ComposerBotMention(botID: "atlas-bot", name: "Atlas"))))
+        #expect(document.draft == "so Atlas hi")
+        #expect(document.mentions == [mention])
+        #expect(document.displayLength == "so  hi".utf16.count + 1)
+        #expect(document.displayOffset(forRaw: 8) == 4)
+        #expect(document.rawOffset(forDisplay: 4) == 8)
+    }
+
+    @Test("a record whose text no longer matches the draft renders as plain text")
+    func staleRecord() {
+        let stale = ComposerMention(botID: "atlas-bot", name: "Atlas", offset: 0)
+        #expect(ComposerDocument(draft: "Atlus hi", mentions: [stale]).mentions.isEmpty)
+        #expect(ComposerDocument(draft: "At", mentions: [stale]).mentions.isEmpty)
+    }
+
+    @Test("bot and file mentions sit in one line")
+    func botAndFile() {
+        let mention = ComposerMention(botID: "atlas-bot", name: "Atlas", offset: 0)
+        let document = ComposerDocument(draft: "Atlas read @file:a/b.txt now", mentions: [mention])
+        #expect(document.mentions == [mention])
+        #expect(document.references.map(\.path) == ["a/b.txt"])
+        #expect(document.draft == "Atlas read @file:a/b.txt now")
+    }
 }
