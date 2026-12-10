@@ -36,14 +36,17 @@ class CallGrant:
         self._lock = threading.Lock()
         self._spent = False
 
-    def spend(self, tool_name: str, args: Optional[Mapping] = None, *, prefix: bool = False) -> bool:
+    def fits(self, tool_name: str, args: Optional[Mapping] = None, *, prefix: bool = False) -> bool:
         from tools.mcp_action_gate import call_digest
         named = self.tool_name.startswith(tool_name) if prefix else self.tool_name == tool_name
         try:
             exact = args is None or call_digest(GATE_SERVER, tool_name, args) == self._digest
         except (TypeError, ValueError):
             exact = False
-        if not named or not exact:
+        return named and exact
+
+    def spend(self, tool_name: str, args: Optional[Mapping] = None, *, prefix: bool = False) -> bool:
+        if not self.fits(tool_name, args, prefix=prefix):
             return False
         with self._lock:
             if self._spent:
@@ -101,18 +104,38 @@ def admit_tainted_call(tool_name: str, args: Optional[Mapping]) -> tuple[Optiona
         return tool_error(f"'{tool_name}' was blocked because the approval check failed.", code=GATE_FAILED), None
 
 
-def _admit(tool_name: str, args: dict[str, Any]) -> tuple[Optional[str], Optional[CallGrant]]:
-    from gateway.audience.model import Audience
+def _exempt(tool_name: str) -> bool:
+    from toolsets import CONVERSATION_BOUND_TOOLS, UNTRUSTED_SENDER_SAFE_TOOLS
+    return tool_name in UNTRUSTED_SENDER_SAFE_TOOLS or tool_name in CONVERSATION_BOUND_TOOLS
+
+
+def _turn_facts():
     from gateway.desk.owner import turn_facts
     from gateway.session_context import get_session_env
-    from toolsets import CONVERSATION_BOUND_TOOLS, UNTRUSTED_SENDER_SAFE_TOOLS
-    if tool_name in UNTRUSTED_SENDER_SAFE_TOOLS or tool_name in CONVERSATION_BOUND_TOOLS:
+    return turn_facts(get_session_env("HERMES_SESSION_PLATFORM"))
+
+
+def owner_call_asks(tool_name: str) -> bool:
+    """Whether ``_admit`` would put ``tool_name`` on the owner's card on this turn."""
+    from gateway.audience.model import Audience
+    if not is_tainted_turn() or _exempt(tool_name):
+        return False
+    facts = _turn_facts()
+    return facts is not None and facts.audience is Audience.OWNER
+
+
+def _admit(tool_name: str, args: dict[str, Any]) -> tuple[Optional[str], Optional[CallGrant]]:
+    from gateway.audience.model import Audience
+    if _exempt(tool_name):
         return None, None
-    facts = turn_facts(get_session_env("HERMES_SESSION_PLATFORM"))
+    facts = _turn_facts()
     if facts is None:
         return tool_error(f"'{tool_name}' needs the owner's approval, and the owner can't be reached from here, "
                           f"so it was NOT run.", code=OWNER_UNREACHABLE), None
     if facts.audience is not Audience.OWNER:
         return None, None
+    from tools import outbound_send_grant
+    if outbound_send_grant.redeem(tool_name, args, gate=outbound_send_grant.OWNER_CALL_GATE):
+        return None, CallGrant(tool_name, args)
     refusal = _owner_approves(tool_name, args)
     return (refusal, None) if refusal else (None, CallGrant(tool_name, args))

@@ -126,10 +126,17 @@ def clarify_has_decision_context(arguments: Any) -> bool:
 
 def _send_preview_text(item: Any) -> str:
     """What a ``send`` question will authorize, rendered by code from the call itself so the owner reads the
-    exact message, recipient and thread the pick approves."""
+    exact message, recipient and thread, or the exact call, the pick approves."""
+    from tools import outbound_send_grant
     from tools.bot_mode_drafts import preview_text, send_preview
-    outbound = send_preview(item.get("send")) if isinstance(item, dict) else None
-    return preview_text(outbound) if outbound is not None else ""
+    spec = item.get("send") if isinstance(item, dict) else None
+    if (outbound := send_preview(spec)) is not None:
+        return preview_text(outbound)
+    if not isinstance(spec, dict) or not isinstance(spec.get("tool"), str) or not isinstance(spec.get("arguments"), dict):
+        return ""
+    if (card := outbound_send_grant.gated_card(spec["tool"], spec["arguments"])) is None:
+        return ""
+    return f"{card['draft']['channel']}: {card['draft']['subject']}\n{card['text']}"
 
 
 def _parsed(arguments: Any) -> Any:

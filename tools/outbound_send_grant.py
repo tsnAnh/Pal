@@ -1,14 +1,17 @@
-"""One owner pick approves one exact outbound send, once.
+"""One owner pick approves one exact call that would ask the owner, once.
 
 A clarify question may carry ``send`` (the exact call the bot will make and the option that sends it). When the
 owner submits that option on the form that showed the call, ``tools.clarify_tool`` issues a grant here; the gates
-that would ask a second time (``tools.bot_mode_drafts``, ``tools.mcp_action_gate``) redeem it when the real call has
-the same tool and the same arguments after ``normalise``. The model cannot issue one: only the clarify callback's
-reply does. A grant belongs to the session that asked, not to a turn, so it survives the turn that carries the
-owner's answer; it expires and is spent by the first redeem. A call that differs only in fields that name neither
-the recipient, the text, the subject nor an attachment redeems too: that call is the one the owner confirmed.
+that would ask a second time (``tools.bot_mode_drafts``, ``tools.mcp_action_gate``, ``tools.tainted_turn_gate``)
+redeem it when the real call has the same tool and the same arguments. The model cannot issue one: only the
+clarify callback's reply does. A grant belongs to the session and bot that asked, not to a turn, so it survives
+the turn that carries the owner's answer; it expires and is spent by the first redeem.
+An outbound message matches after ``normalise``, and a call that differs only in fields that name neither the
+recipient, the text, the subject nor an attachment redeems too: that call is the one the owner confirmed.
 A tool whose name carries a send word passes both gates, so the first gate's spend leaves a short-lived pass for
-the other gate of that same call. The digest and one-shot spend are ``tools.tainted_turn_gate.CallGrant``.
+the other gate of that same call. Any other gated call is an ``exact`` grant: the tool name and the canonical JSON
+of the arguments must match to the byte (key order aside), and only their hash is kept.
+The digest and one-shot spend are ``tools.tainted_turn_gate.CallGrant``.
 """
 
 from __future__ import annotations
@@ -29,7 +32,7 @@ logger = logging.getLogger(__name__)
 GRANT_TTL_SECONDS = 300
 GATE_PASS_TTL_SECONDS = 30
 MAX_GRANTS_PER_SESSION = 16
-DRAFT_GATE, MCP_GATE = "draft", "mcp"
+DRAFT_GATE, MCP_GATE, OWNER_CALL_GATE = "draft", "mcp", "owner_call"
 
 _NESTED_KEYS = ("params",)
 _ADDRESS_KEYS = frozenset({
@@ -51,11 +54,22 @@ class _Entry:
     signature: Optional[tuple]
     call_id: str
     expires: float
+    exact: bool = False
 
 
+@dataclass(frozen=True)
+class _Call:
+    tool: str
+    flat: dict
+    signature: Optional[tuple]
+    given_tool: str
+    given: dict
+
+
+Scope = tuple[str, str]
 _lock = threading.Lock()
-_entries: dict[str, list[_Entry]] = {}
-_gate_passes: dict[str, list[_Entry]] = {}
+_entries: dict[Scope, list[_Entry]] = {}
+_gate_passes: dict[Scope, list[_Entry]] = {}
 
 
 def _clean(value: Any) -> Any:
@@ -128,91 +142,119 @@ def _fingerprint(session_key: str) -> str:
     return hashlib.sha256(session_key.encode("utf-8")).hexdigest()[:10]
 
 
-def _identity() -> tuple[str, str]:
+def _identity() -> tuple[Scope, str]:
+    from hermes_constants import get_hermes_home
     from tools.approval_context import get_current_session_key, get_current_tool_call_id
-    return get_current_session_key(), get_current_tool_call_id()
+    return (get_current_session_key(), str(get_hermes_home())), get_current_tool_call_id()
 
 
-def _log(event: str, tool: str, session_key: str, **fields: str) -> None:
+def _log(event: str, tool: str, scope: Scope, **fields: str) -> None:
     extras = "".join(f" {name}={value}" for name, value in fields.items() if value)
-    logger.warning("send_grant %s tool=%s session=%s%s", event, tool, _fingerprint(session_key), extras)
+    logger.warning("send_grant %s tool=%s session=%s%s", event, tool, _fingerprint(scope[0]), extras)
 
 
-def issue(tool_name: str, args: Mapping) -> None:
-    session_key, call_id = _identity()
-    now = time.monotonic()
+def _call_of(tool_name: str, args: Mapping) -> _Call:
     tool, flat = normalise(tool_name, args)
-    entry = _Entry(CallGrant(tool, flat), tool, flat, _signature(tool, flat), call_id, now + GRANT_TTL_SECONDS)
+    return _Call(tool, flat, _signature(tool, flat), str(tool_name), dict(args or {}))
+
+
+def _fits(entry: _Entry, call: _Call) -> bool:
+    return entry.grant.fits(call.given_tool, call.given) if entry.exact else entry.grant.fits(call.tool, call.flat)
+
+
+def issue(tool_name: str, args: Mapping, *, exact: bool = False) -> None:
+    """Grant one call. ``exact`` keeps neither the arguments nor a message signature, only their hash, and matches
+    nothing but the same tool name and the same arguments."""
+    scope, call_id = _identity()
+    now = time.monotonic()
+    if exact:
+        entry = _Entry(CallGrant(str(tool_name), dict(args)), str(tool_name), {}, None, call_id,
+                       now + GRANT_TTL_SECONDS, exact=True)
+    else:
+        tool, flat = normalise(tool_name, args)
+        entry = _Entry(CallGrant(tool, flat), tool, flat, _signature(tool, flat), call_id, now + GRANT_TTL_SECONDS)
     with _lock:
-        kept = [e for e in _entries.get(session_key, []) if e.expires + GRANT_TTL_SECONDS > now]
-        _entries[session_key] = [*kept, entry][-MAX_GRANTS_PER_SESSION:]
-    _log("issued", tool, session_key, call=call_id)
+        kept = [e for e in _entries.get(scope, []) if e.expires + GRANT_TTL_SECONDS > now]
+        _entries[scope] = [*kept, entry][-MAX_GRANTS_PER_SESSION:]
+    _log("issued", entry.tool, scope, call=call_id)
 
 
-def _spend(candidates: list[_Entry], tool: str, flat: dict, signature: Optional[tuple]) -> Optional[_Entry]:
-    exact = next((e for e in candidates if e.grant.spend(tool, flat)), None)
+def _spend(candidates: list[_Entry], call: _Call) -> Optional[_Entry]:
+    def spent(entry: _Entry) -> bool:
+        return (entry.grant.spend(call.given_tool, call.given) if entry.exact
+                else entry.grant.spend(call.tool, call.flat))
+    exact = next((e for e in candidates if spent(e)), None)
     if exact is not None:
         return exact
-    return next((e for e in candidates if signature is not None and e.signature == signature
+    return next((e for e in candidates if call.signature is not None and e.signature == call.signature
                  and e.grant.spend(e.tool, e.args)), None)
 
 
-def _miss_reason(session_key: str, tool: str, flat: dict, now: float) -> str:
-    same = lambda entries: any(e.tool == tool and e.args == flat for e in entries)
-    mine = _entries.get(session_key, [])
+def _miss_reason(scope: Scope, call: _Call, now: float) -> str:
+    same = lambda entries: any(_fits(e, call) for e in entries)
+    mine = _entries.get(scope, [])
     if same(e for e in mine if e.expires > now):
         return "digest_mismatch"
     if same(e for e in mine if e.expires <= now):
         return "expired"
-    if any(same(entries) for key, entries in _entries.items() if key != session_key):
+    if any(same(entries) for key, entries in _entries.items() if key != scope):
         return "other_session"
     return "digest_mismatch" if any(e.expires > now for e in mine) else "no_grant"
 
 
 def holds(tool_name: str, args: Mapping) -> bool:
     """Whether ``redeem`` would find a grant for this call; nothing is spent."""
-    session_key, _ = _identity()
+    scope, _ = _identity()
     now = time.monotonic()
-    tool, flat = normalise(tool_name, args)
-    signature = _signature(tool, flat)
+    call = _call_of(tool_name, args)
     with _lock:
-        return any(e.expires > now and ((e.tool == tool and e.args == flat)
-                                        or (signature is not None and e.signature == signature))
-                   for e in _entries.get(session_key, []))
+        return any(e.expires > now and (_fits(e, call) or (call.signature is not None and e.signature == call.signature))
+                   for e in _entries.get(scope, []))
 
 
 def redeem(tool_name: str, args: Mapping, *, gate: str = DRAFT_GATE) -> bool:
-    session_key, _ = _identity()
+    scope, _ = _identity()
     now = time.monotonic()
-    tool, flat = normalise(tool_name, args)
-    signature = _signature(tool, flat)
+    call = _call_of(tool_name, args)
     with _lock:
-        passes = [e for e in _gate_passes.get(session_key, []) if e.expires > now]
-        used = _spend(passes, tool, flat, signature) if gate == MCP_GATE else None
+        passes = [e for e in _gate_passes.get(scope, []) if e.expires > now]
+        used = _spend(passes, call) if gate == MCP_GATE else None
         if used is not None:
             passes.remove(used)
-        live = [e for e in _entries.get(session_key, []) if e.expires > now]
+        live = [e for e in _entries.get(scope, []) if e.expires > now]
         if used is None:
-            used = _spend(live, tool, flat, signature)
+            used = _spend(live, call)
             if used is not None:
-                if gate == DRAFT_GATE:
-                    passes.append(_Entry(CallGrant(tool, used.args), used.tool, used.args, used.signature,
+                if gate == DRAFT_GATE and not used.exact:
+                    passes.append(_Entry(CallGrant(call.tool, used.args), used.tool, used.args, used.signature,
                                          used.call_id, now + GATE_PASS_TTL_SECONDS))
-                _entries[session_key] = [e for e in _entries.get(session_key, []) if e is not used]
-        reason = "" if used is not None else _miss_reason(session_key, tool, flat, now)
-        _gate_passes[session_key] = passes
+                _entries[scope] = [e for e in _entries.get(scope, []) if e is not used]
+        reason = "" if used is not None else _miss_reason(scope, call, now)
+        _gate_passes[scope] = passes
         if not passes:
-            _gate_passes.pop(session_key, None)
-        if not _entries.get(session_key):
-            _entries.pop(session_key, None)
+            _gate_passes.pop(scope, None)
+        if not _entries.get(scope):
+            _entries.pop(scope, None)
     if used is None:
-        _log("miss", tool, session_key, gate=gate, reason=reason)
+        _log("miss", call.tool, scope, gate=gate, reason=reason)
     else:
-        _log("redeemed", tool, session_key, gate=gate, call=used.call_id)
+        _log("redeemed", call.tool, scope, gate=gate, call=used.call_id)
     return used is not None
+
+
+def gated_card(tool_name: str, args: Mapping) -> Optional[dict]:
+    """The card a gate other than the outbound draft gate would put to the owner for this call, or None when none
+    would: a call that never asks has nothing to pre-approve."""
+    from tools import mcp_action_gate, tainted_turn_gate
+    if (found := mcp_action_gate.prompting_call(tool_name)) is not None:
+        return mcp_action_gate.build_card(*found, args)
+    if tainted_turn_gate.owner_call_asks(tool_name):
+        return mcp_action_gate.build_card(tainted_turn_gate.GATE_SERVER, tool_name, args)
+    return None
 
 
 def clear_session(session_key: str) -> None:
     with _lock:
-        _entries.pop(session_key, None)
-        _gate_passes.pop(session_key, None)
+        for ledger in (_entries, _gate_passes):
+            for scope in [scope for scope in ledger if scope[0] == session_key]:
+                del ledger[scope]

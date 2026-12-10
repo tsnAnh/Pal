@@ -22,6 +22,13 @@ extension TextSelection {
 extension ChatComposer {
     var mentionIDs: [String] { MentionCatalog.ids(in: draft, mentions: mention.records) }
 
+    var composerBots: ComposerBots {
+        guard !mention.records.isEmpty, let bots = mentionBots?() else { return ComposerBots(mentions: mention.records) }
+        let tagged = Set(mention.records.map(\.botID))
+        let specs = bots.filter { tagged.contains($0.id) }.map { ($0.id, $0.spec) }
+        return ComposerBots(mentions: mention.records, specs: Dictionary(specs, uniquingKeysWith: { first, _ in first }))
+    }
+
     private var mentionTrigger: MentionTrigger? {
         guard mentionBots != nil, dismissedDraft != draft else { return nil }
         switch selection?.indices {
