@@ -242,8 +242,9 @@ final class ComposerTextCoordinator: NSObject, NSTextViewDelegate {
 
     func size(forWidth width: CGFloat, lineLimit: ClosedRange<Int>) -> CGSize {
         guard let view, let layout = view.layoutManager, let container = view.textContainer, let scroll else { return .zero }
-        view.setFrameSize(NSSize(width: width, height: view.frame.height))
-        container.containerSize = NSSize(width: width, height: CGFloat.greatestFiniteMagnitude)
+        let measured = width.isFinite ? width : max(scroll.frame.width, 1)
+        view.setFrameSize(NSSize(width: measured, height: view.frame.height))
+        container.containerSize = NSSize(width: measured, height: CGFloat.greatestFiniteMagnitude)
         layout.ensureLayout(for: container) // perf-lint: ok
         let line = ceil(layout.defaultLineHeight(for: NSFont.systemFont(ofSize: PalTextStyle.composerField.size)))
         let used = ceil(layout.usedRect(for: container).height) // perf-lint: ok
