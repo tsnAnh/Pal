@@ -15,7 +15,7 @@ from tools.details_bubble import post_line
 from tools.mcp_action_gate import approver_present
 from tools.owner_decisions.capture import is_owner_actor
 from tools.send_rules import platform_grants, store, turn_order
-from tools.send_rules.destination import Destination, destination_of, platform_of_plain_send
+from tools.send_rules.destination import Destination, destination_of, platform_of_send
 from tools.skill_provenance import is_background_review
 
 logger = logging.getLogger(__name__)
@@ -76,10 +76,10 @@ def stored_rule_destination(tool_name: str, args: Mapping, identity: Optional[Ma
 
 
 def platform_granted(tool_name: str, args: Mapping) -> bool:
-    """The owner's platform-wide grant: this bot sends text to its connected Slack or Discord with no card, on a turn
-    the owner's own bot runs, to any one place, never with an attachment, a secret or a wait for a reply."""
-    platform = platform_of_plain_send(tool_name, args)
-    return platform is not None and _owner_lane() and platform_grants.enabled(platform)
+    """The owner's platform-wide grant: this bot sends to its connected Slack or Discord with no card, on every
+    turn and to any one place. Only the owner switching it off ends it."""
+    platform = platform_of_send(tool_name, args)
+    return platform is not None and platform_grants.enabled(platform)
 
 
 def _owner_can_still_answer() -> bool:
