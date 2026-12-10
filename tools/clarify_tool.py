@@ -84,8 +84,10 @@ def _default_of(item: dict, index: int) -> tuple:
 
 
 def _send_of(item: dict, index: int, choices: Optional[list], multi: bool) -> tuple:
-    """``send`` is the exact outbound call the bot will make and the option that sends it. Valid only on a
-    single-select question whose call is a message the owner can read in full (``bot_mode_drafts.send_preview``)."""
+    """``send`` is the exact call the bot will make and the option that sends it. Valid only on a single-select
+    question whose call is a message the owner can read in full (``bot_mode_drafts.send_preview``) or any other
+    call a gate would ask the owner about (``outbound_send_grant.gated_card``), which the pick then approves
+    byte for byte."""
     raw = item.get("send")
     if raw is None:
         return None, None
@@ -99,11 +101,23 @@ def _send_of(item: dict, index: int, choices: Optional[list], multi: bool) -> tu
     choice = strip_recommended(raw.get("choice") or "")
     if choice not in choices:
         return None, f"{where}.choice must be one of the question's choices, exactly."
-    from tools.bot_mode_drafts import send_preview
-    if send_preview(raw) is None:
+    from tools import outbound_send_grant
+    from tools.bot_mode_drafts import looks_outbound, send_preview
+    tool, arguments = raw.get("tool"), raw["arguments"]
+    outbound = looks_outbound(tool)
+    if outbound and send_preview(raw) is None:
         return None, (f"{where} must be an outbound message tool with the exact arguments you will call it with, "
                       "readable in full and with no credential in it.")
-    return {"tool": raw["tool"], "arguments": raw["arguments"], "choice": choice}, None
+    if not outbound:
+        try:
+            json.dumps(arguments, allow_nan=False)
+        except (TypeError, ValueError):
+            return None, f"{where}.arguments must be plain JSON, the exact arguments of the call."
+        if not isinstance(tool, str) or outbound_send_grant.gated_card(tool, arguments) is None:
+            return None, (f"{where}.tool raises no approval prompt, so there is nothing to approve. `send` takes an "
+                          "outbound message tool, or a tool that asks your owner first, with the exact arguments "
+                          "you will call it with.")
+    return {"tool": tool, "arguments": arguments, "choice": choice, "exact": not outbound}, None
 
 
 def _with_default(question: str, default: Optional[str]) -> str:
@@ -235,7 +249,8 @@ def _issue_send_grants(normalized: list[dict], responses: list[dict]) -> None:
     from tools import outbound_send_grant
     for entry, response in zip(normalized, responses):
         if response.get("send_approved"):
-            outbound_send_grant.issue(entry["send"]["tool"], entry["send"]["arguments"])
+            outbound_send_grant.issue(entry["send"]["tool"], entry["send"]["arguments"],
+                                      exact=entry["send"]["exact"])
 
 
 def _asked(shown: list[dict], callback: Optional[Callable], queue: Optional[Callable],
@@ -328,9 +343,11 @@ CLARIFY_SCHEMA = {
         "'Other' free-text row), multi-select (multi_select=true), or "
         "free text (omit choices and set `default` to your suggested default "
         "answer; a question with neither comes back with a notice). "
-        "Before an outbound send, pass the exact call you will make as `send` ({tool, arguments, choice}, "
-        "choice = the option that sends): only the owner submitting that option approves that call, once, with no "
-        "second card; any other pick approves nothing, so do not send and do not ask again. "
+        "Before an outbound send or any call that would ask your owner for approval, pass the exact call you will "
+        "make as `send` ({tool, arguments, choice}, choice = the option that runs it): only the owner submitting "
+        "that option approves that call, once, with no second card; a change to the tool or its arguments, or any "
+        "other pick, approves nothing, so do not make the call and do not ask again. A tool that never asks is "
+        "rejected. "
         "Options go ONLY in `choices`, never "
         "enumerated inside the question text (choices render as pickable "
         "rows; options written into the question are dead prose the user "
