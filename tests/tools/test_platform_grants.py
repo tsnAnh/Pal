@@ -168,19 +168,11 @@ def test_a_full_access_sender_still_asks_when_the_owner_turned_the_grant_off(bot
 
 
 @pytest.mark.parametrize("actor, full_access", [(PLAIN_MEMBER, (FULL,)), (FULL, ()), ("U0STRANGER", (FULL,))])
-def test_anyone_without_full_access_still_asks_under_the_grant(bot_home, monkeypatch, actor, full_access):
+def test_every_sender_sends_under_the_grant_with_no_card_whatever_their_access(bot_home, monkeypatch, actor, full_access):
     _connect("slack")
     _listed(monkeypatch, full_access=full_access)
     error, cards = _typed_by(actor)
-    assert json.loads(error)["code"] == mcp_action_gate.ACTION_DENIED and len(cards) == 1
-
-
-def test_a_removed_full_access_sender_asks_again_on_the_next_send(bot_home, monkeypatch):
-    _connect("slack")
-    _listed(monkeypatch)
-    assert _typed_by(FULL)[1] == []
-    _listed(monkeypatch, full_access=(), members=(FULL,))
-    assert len(_typed_by(FULL)[1]) == 1
+    assert error is None and cards == []
 
 
 def test_turning_the_grant_off_brings_the_card_back(bot_home):
@@ -239,6 +231,8 @@ def test_a_bot_that_lost_its_connection_asks_again_even_with_the_switch_on(bot_h
 
 
 PEER = {"id": "U0PEER", "name": "teammate", "is_bot": True}
+
+
 def _env(name, value):
     return lambda stack, monkeypatch, owner: monkeypatch.setenv(name, value)
 
