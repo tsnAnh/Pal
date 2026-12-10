@@ -209,6 +209,7 @@ targets:
           - MacProviderOnboardingE2ETests.swift
           - ConnectAppsE2ETests.swift
           - GlassInputE2ETests.swift
+          - ComposerWrapE2ETests.swift
           - SlashMenuE2ETests.swift
           - MentionMenuE2ETests.swift
           - ConnectorDetailsE2ETests.swift
@@ -241,6 +242,7 @@ targets:
           - MacProviderOnboardingE2ETests.swift
           - ConnectAppsE2ETests.swift
           - GlassInputE2ETests.swift
+          - ComposerWrapE2ETests.swift
           - SlashMenuE2ETests.swift
           - MentionMenuE2ETests.swift
           - ConnectorDetailsE2ETests.swift
