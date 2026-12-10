@@ -157,6 +157,32 @@ def test_a_turn_that_needed_the_owner_stays_its_own_entry(db, tmp_path, name, re
     assert replies == ['Build started.', 'Build passed.']
 
 
+_DRAFT = 'Hi Dana, here is the reply I would send:\n\nThanks for the update, I can start Monday.'
+
+
+def test_a_draft_written_with_a_clarify_call_stays_an_entry_with_its_card_and_the_final_reply_follows(db, tmp_path):
+    _ask(db, 'answer the client')
+    draft = _say(db, _DRAFT, tool_calls=[{'id': 'c1', 'type': 'function', 'function': {'name': 'clarify', 'arguments': '{}'}}])
+    db.append_message('s1', 'tool', json.dumps({'responses': [{'question': 'Send it?', 'status': 'answered'}]}),
+                      tool_call_id='c1', tool_name='clarify')
+    final = _say(db, 'Sent.')
+    entries = _load(db, tmp_path)
+    assert [(entry['role'], entry['text'], entry['row_id']) for entry in entries] == [
+        ('user', 'answer the client', entries[0]['row_id']), ('assistant', _DRAFT, draft), ('assistant', 'Sent.', final)]
+    assert [tool['name'] for tool in entries[1]['tools']] == ['clarify']
+    assert 'tools' not in entries[2]
+    history = db.get_messages_as_conversation('s1', include_row_ids=True)
+    assert [row['content'] for row in history if row['role'] == 'assistant'] == [_DRAFT, 'Sent.']
+
+
+def test_a_draft_written_with_a_clarify_call_still_waiting_for_its_answer_is_an_entry(db, tmp_path):
+    _ask(db, 'answer the client')
+    draft = _say(db, _DRAFT, tool_calls=[{'id': 'c1', 'type': 'function', 'function': {'name': 'clarify', 'arguments': '{}'}}])
+    entries = _load(db, tmp_path)
+    assert [(entry['role'], entry['text']) for entry in entries] == [('user', 'answer the client'), ('assistant', _DRAFT)]
+    assert entries[1]['row_id'] == draft
+
+
 def test_an_owner_turn_between_the_reply_and_the_notice_keeps_them_apart(db, tmp_path):
     _ask(db)
     _say(db, 'Build started.')

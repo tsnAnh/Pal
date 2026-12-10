@@ -503,15 +503,15 @@ struct Timeline: Sendable {
             item.submissionID = submission
             parts += BatchedSend.rows((item, mainRefs), from: wire)
         case .assistant:
-            for tool in wire.tools { parts += toolParts(tool, date: date) }
+            let isCard = { (tool: TimelineToolWire) in Transcript.ownerCardTools.contains(tool.name) }
+            for tool in wire.tools where !isCard(tool) { parts += toolParts(tool, date: date) }
             if !wire.text.isEmpty {
                 parts.append((TranscriptItem(
-                    id: wire.id,
-                    content: .reply(wire.text, reasoning: wire.reasoning ?? "", from: wire),
-                    timestamp: date,
-                    uid: uid
+                    id: wire.id, content: .reply(wire.text, reasoning: wire.reasoning ?? "", from: wire),
+                    timestamp: date, uid: uid
                 ), mainRefs))
             }
+            for tool in wire.tools where isCard(tool) { parts += toolParts(tool, date: date) }
             if parts.isEmpty == false, wire.text.isEmpty { parts[0].1 += mainRefs }
         }
         return parts
