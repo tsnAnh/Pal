@@ -153,6 +153,7 @@ class _FakeSource:
     chat_type = "dm"
     profile = None
     audience = Audience.OWNER
+    listed_sender = False
 
 
 class _FakeEvent:
