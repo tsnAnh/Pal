@@ -5,6 +5,7 @@ public enum OwnerOption: Sendable, Hashable {
     case send
     case edit
     case proceed
+    case always
     case cancel
 
     public var label: String {
@@ -12,6 +13,7 @@ public enum OwnerOption: Sendable, Hashable {
         case .send: String(localized: "Send")
         case .edit: String(localized: "Edit")
         case .proceed: String(localized: "Continue")
+        case .always: String(localized: "Always allow")
         case .cancel: String(localized: "Cancel")
         }
     }
@@ -20,6 +22,7 @@ public enum OwnerOption: Sendable, Hashable {
         switch self {
         case .send: "send"
         case .edit: "edit"
+        case .always: "always"
         case .cancel: "cancel"
         case .proceed: nil
         }
@@ -34,6 +37,7 @@ public enum OwnerOption: Sendable, Hashable {
     public var choice: String? {
         switch self {
         case .send, .proceed: "once"
+        case .always: "always"
         case .cancel: "deny"
         case .edit: nil
         }
@@ -55,6 +59,7 @@ extension PendingPrompt {
         if canProceed {
             options.append(isDraft ? .send : .proceed)
             if isDraft, command?.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty == false { options.append(.edit) }
+            if choices.contains("always") { options.append(.always) }
         }
         if canCancel { options.append(.cancel) }
         return options

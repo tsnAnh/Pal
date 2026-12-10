@@ -237,7 +237,8 @@ def _approve(server_name: str, tool_name: str, args: Mapping, prefixed: str,
     result = approval.request_draft_approval(
         text=card["text"], description=card["description"], pattern_key=f"mcp_action:{server_name}/{tool_name}",
         draft=draft, details=card["details"], attachments=card["attachments"],
-        rule=send_rules.offer(prefixed, destination, draft["recipient"], draft["channel"]))
+        rule=send_rules.offer(prefixed, destination, draft["recipient"] or (destination.shown if destination else ""),
+                              draft["channel"]))
     if result.get("approved") is True:
         return None
     logger.info("MCP action not approved: server=%s tool=%s outcome=%s", server_name, tool_name,
@@ -320,6 +321,8 @@ def _gate(policy: ActionPolicy, server_name: str, tool_name: str, args: Optional
         logger.info("MCP action approved by the owner's pick on a clarify form: server=%s tool=%s", server_name, tool_name)
         return None, grant
     from tools import send_rules
+    if send_rules.platform_granted(prefixed, args):
+        return None, grant
     destination = send_rules.owner_turn_destination(prefixed, args, identity)
     draft = build_card(server_name, tool_name, args)["draft"]
     if send_rules.cleared(prefixed, destination, draft["recipient"], draft["channel"],

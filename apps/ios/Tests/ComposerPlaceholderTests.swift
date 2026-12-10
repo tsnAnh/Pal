@@ -20,7 +20,7 @@ struct ComposerPlaceholderTests {
             text: Binding(get: { box.text }, set: { box.text = $0 }),
             selection: Binding(get: { box.selection }, set: { box.selection = $0 }),
             isFocused: Binding(get: { box.focused }, set: { box.focused = $0 }),
-            placeholder: "Message", lineLimit: 1...5, onKey: { _ in false }, onSubmit: {}
+            bots: ComposerBots(), placeholder: "Message", lineLimit: 1...5, onKey: { _ in false }, onSubmit: {}
         )
         let window = UIWindow(frame: CGRect(x: 0, y: 0, width: 390, height: 200))
         let host = UIHostingController(rootView: field)

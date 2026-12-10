@@ -415,6 +415,11 @@ def _handle_busy_submit(rid, sid: str, session: dict, text: Any, transport: Any,
     # follow-up drains when compression finishes — the Discord-gateway contract.
     if mode in ("steer", "interrupt") and _session_compression_in_flight(session):
         mode = "queue"
+    # A message typed under a pending approval card must not withdraw it: only the card's own answer, Stop or its
+    # expiry resolves it. The message runs as the next turn.
+    from tools.approval import has_blocking_approval
+    if mode == "interrupt" and has_blocking_approval(str(session.get("session_key") or "")):
+        mode = "queue"
     with session["history_lock"]:
         if not session.get("running"):
             return None  # turn ended since prompt.submit's busy check; caller retries on the idle session

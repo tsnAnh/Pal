@@ -11,21 +11,21 @@ from __future__ import annotations
 from collections.abc import Iterable, Mapping
 
 _STRINGS: dict[str, dict[str, str]] = {
-    "en": {"question": "Send this message?", "send": "Send", "edit": "Edit", "cancel": "Cancel",
+    "en": {"question": "Send this message?", "send": "Send", "edit": "Edit", "cancel": "Cancel", "always": "Always allow",
            "note": "Nothing is sent until you choose Send.", "to": "To", "via": "via", "on": "on",
            "subject": "Subject", "attachments": "Attachments", "message": "Message",
            "rule_saved": "From now on {bot} sends to {destination} via {channel} without asking. To undo this, remove "
                          "it from {bot}'s always-allow list.",
            "rule_failed": "{bot} could not save that, and will ask again before sending to {destination} via "
                           "{channel}."},
-    "vi": {"question": "Gửi tin nhắn này?", "send": "Gửi", "edit": "Sửa", "cancel": "Hủy",
+    "vi": {"question": "Gửi tin nhắn này?", "send": "Gửi", "edit": "Sửa", "cancel": "Hủy", "always": "Luôn cho phép",
            "note": "Chỉ gửi khi bạn chọn Gửi.", "to": "Gửi tới", "via": "qua", "on": "trên",
            "subject": "Chủ đề", "attachments": "Tệp đính kèm", "message": "Tin nhắn",
            "rule_saved": "Từ giờ {bot} gửi tới {destination} qua {channel} mà không hỏi lại. Muốn đổi, hãy xóa mục này "
                          "trong danh sách luôn cho phép của {bot}.",
            "rule_failed": "{bot} chưa lưu được, nên lần sau vẫn hỏi trước khi gửi tới {destination} qua {channel}."},
 }
-_LABEL_KEYS = ("send", "edit", "cancel", "note")
+_LABEL_KEYS = ("send", "edit", "cancel", "always", "note")
 _VIETNAMESE_ONLY = frozenset("đĐơƠưƯ")
 _VIETNAMESE_MIN_SHARE = 0.03
 
