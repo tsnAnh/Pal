@@ -603,8 +603,7 @@ class GatewayStartupMixin:
         allowlist existed (or whose owner was since removed) must not silently receive a full agent
         response just because it carries a resume marker."""
         try:
-            from gateway.audience.model import Audience
-            if (self._member_resume_authorized(source) if source.audience is Audience.MEMBER
+            if (self._member_resume_authorized(source) if source.listed_sender
                     else self._is_user_authorized_for_source(source)):
                 return True
             logger.warning(

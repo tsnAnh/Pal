@@ -1006,13 +1006,14 @@ export interface ChatSpaceLeaveResult {
   outcome: SpaceLeaveOutcome
 }
 export type SpaceLeaveOutcome = 'left' | 'not_member'
-/** Discord also fills ``owner_id``, ``role_ids``, ``channel_ids``, ``require_mention``, ``pending`` (newest last, at most 20) and ``adapter`` (the live state of the shared connection); ``members`` are the allowed user ids, the owner first. They are ``None`` for Slack. */
+/** Discord also fills ``owner_id``, ``role_ids``, ``channel_ids``, ``require_mention``, ``pending`` (newest last, at most 20) and ``adapter`` (the live state of the shared connection); ``members`` are the allowed user ids, the owner first. They are ``None`` for Slack. ``full_access`` is Slack only: the member ids that run with the owner's own authority, sorted; ``None`` for Discord. */
 export interface ChatAudienceResult {
   policy: AudiencePolicyKind
   members: AudienceMember[]
   include_restricted: boolean
   member_turns_per_hour: number
   revision: number
+  full_access?: string[] | null
   owner_id?: string | null
   role_ids?: string[] | null
   channel_ids?: string[] | null
@@ -1037,7 +1038,7 @@ export interface ChatAudienceNamesResult {
   roles: Record<string, string>
   channels: Record<string, string>
 }
-/** Discord reads ``policy`` as ``owner_only`` (the owner alone: users, roles and channels cleared) or ``listed`` (``members`` replaces the allowed users, the owner always stays); ``workspace`` is refused. ``role_ids``, ``channel_ids`` (numeric ids, replacing the lists) and ``require_mention`` are Discord only; left out they stay. ``include_restricted`` and ``member_turns_per_hour`` are Slack only. */
+/** Discord reads ``policy`` as ``owner_only`` (the owner alone: users, roles and channels cleared) or ``listed`` (``members`` replaces the allowed users, the owner always stays); ``workspace`` is refused. ``role_ids``, ``channel_ids`` (numeric ids, replacing the lists) and ``require_mention`` are Discord only; left out they stay. ``include_restricted``, ``member_turns_per_hour`` and ``full_access`` are Slack only. ``full_access`` replaces the ids that run with the owner's own authority (shell, gh, merge, memory, Always allow sends); left out it stays, and under ``listed`` only ids in ``members`` keep it. A non-empty list for Discord is refused as ``invalid_input``. */
 export interface ChatAudienceSetParams {
   profile?: string | null
   provider_id: string
@@ -1049,6 +1050,7 @@ export interface ChatAudienceSetParams {
   role_ids?: string[] | null
   channel_ids?: string[] | null
   require_mention?: boolean | null
+  full_access?: string[] | null
   expected_revision: number
 }
 export interface ChatAudienceApproveParams {
@@ -1080,6 +1082,27 @@ export interface Person {
   name: string
   display_name?: string
   is_restricted?: boolean
+}
+export interface ChatConnectionStatusResult {
+  connections: ChatConnection[]
+}
+/** ``workspace_id`` and ``workspace_name`` are ``None`` for a Slack bot linked by its own tokens, which has no installation. ``send_grant`` is the platform-wide Always allow sending switch, false while not connected. */
+export interface ChatConnection {
+  provider_id: string
+  connected: boolean
+  needs_reauth: boolean
+  workspace_id?: string | null
+  workspace_name?: string | null
+  send_grant: boolean
+}
+export interface ChatSendGrantSetParams {
+  profile?: string | null
+  provider_id: string
+  enabled: boolean
+}
+export interface ChatSendGrantSetResult {
+  provider_id: string
+  enabled: boolean
 }
 export interface ChatReportResult {
   destination: ReportDestination
@@ -8979,6 +9002,8 @@ export interface RpcMethods {
   'chat.audience.set': { params: ChatAudienceSetParams; result: ChatAudienceResult }
   /** Channels this bot is bound to and whether it is live in each. */
   'chat.binding.list': { params: ChatInstallParams; result: ChatBindingListResult }
+  /** Whether the bot is connected to Slack and Discord, always both, Slack first, with the workspace and the platform-wide Always allow sending switch. A Slack bot linked by its own tokens is connected with no workspace. needs_reauth when the installation needs the owner to allow it again. Owner connections only. */
+  'chat.connection.status': { params: ProfileParams; result: ChatConnectionStatusResult }
   /** Approve or decline one waiting item, the same decision the owner's chat card makes. stale_revision when it moved since the client last saw it; not_found when it is gone. */
   'chat.desk.decide': { params: ChatDeskDecideParams; result: ChatDeskDecideResult }
   /** Questions, hand-offs and sends the bot is holding for its owner, with the exact texts. Defaults to everything still waiting. */
@@ -9005,6 +9030,8 @@ export interface RpcMethods {
   'chat.report.get': { params: ChatInstallParams; result: ChatReportResult }
   /** Choose where the bot sends its reports: the owner's direct messages or a channel it has joined. not_joined when the bot is not in that channel. */
   'chat.report.set': { params: ChatReportSetParams; result: ChatReportResult }
+  /** Turn Always allow sending on or off for Slack or Discord on this bot. Off only asks again for places with no saved rule; saved per-channel rules stay. invalid_input for another provider, no_installation when the bot is not connected there. Owner connections only. */
+  'chat.send_grant.set': { params: ChatSendGrantSetParams; result: ChatSendGrantSetResult }
   /** Join a public channel, or get the invite steps for a private one. hello asks for one short greeting once live. */
   'chat.space.join': { params: ChatSpaceJoinParams; result: ChatSpaceJoinResult }
   /** Remove the bot from a channel, forget its binding there and retire the questions still waiting on answers in it. Safe to repeat: not_member when the bot was already out. */
@@ -9730,6 +9757,7 @@ export const RPC_METHODS = [
   'chat.audience.names',
   'chat.audience.set',
   'chat.binding.list',
+  'chat.connection.status',
   'chat.desk.decide',
   'chat.desk.list',
   'chat.install.advance',
@@ -9743,6 +9771,7 @@ export const RPC_METHODS = [
   'chat.provider.list',
   'chat.report.get',
   'chat.report.set',
+  'chat.send_grant.set',
   'chat.space.join',
   'chat.space.leave',
   'chat.spaces.list',
@@ -10140,6 +10169,8 @@ export interface CanonicalRpcMethods {
   'chat.audience.set': { params: ChatAudienceSetParams; result: ChatAudienceResult }
   /** Channels this bot is bound to and whether it is live in each. */
   'chat.binding.list': { params: ChatInstallParams; result: ChatBindingListResult }
+  /** Whether the bot is connected to Slack and Discord, always both, Slack first, with the workspace and the platform-wide Always allow sending switch. A Slack bot linked by its own tokens is connected with no workspace. needs_reauth when the installation needs the owner to allow it again. Owner connections only. */
+  'chat.connection.status': { params: ProfileParams; result: ChatConnectionStatusResult }
   /** Approve or decline one waiting item, the same decision the owner's chat card makes. stale_revision when it moved since the client last saw it; not_found when it is gone. */
   'chat.desk.decide': { params: ChatDeskDecideParams; result: ChatDeskDecideResult }
   /** Questions, hand-offs and sends the bot is holding for its owner, with the exact texts. Defaults to everything still waiting. */
@@ -10166,6 +10197,8 @@ export interface CanonicalRpcMethods {
   'chat.report.get': { params: ChatInstallParams; result: ChatReportResult }
   /** Choose where the bot sends its reports: the owner's direct messages or a channel it has joined. not_joined when the bot is not in that channel. */
   'chat.report.set': { params: ChatReportSetParams; result: ChatReportResult }
+  /** Turn Always allow sending on or off for Slack or Discord on this bot. Off only asks again for places with no saved rule; saved per-channel rules stay. invalid_input for another provider, no_installation when the bot is not connected there. Owner connections only. */
+  'chat.send_grant.set': { params: ChatSendGrantSetParams; result: ChatSendGrantSetResult }
   /** Join a public channel, or get the invite steps for a private one. hello asks for one short greeting once live. */
   'chat.space.join': { params: ChatSpaceJoinParams; result: ChatSpaceJoinResult }
   /** Remove the bot from a channel, forget its binding there and retire the questions still waiting on answers in it. Safe to repeat: not_member when the bot was already out. */
@@ -10467,6 +10500,7 @@ export const CANONICAL_RPC_METHODS = [
   'chat.audience.names',
   'chat.audience.set',
   'chat.binding.list',
+  'chat.connection.status',
   'chat.desk.decide',
   'chat.desk.list',
   'chat.install.advance',
@@ -10480,6 +10514,7 @@ export const CANONICAL_RPC_METHODS = [
   'chat.provider.list',
   'chat.report.get',
   'chat.report.set',
+  'chat.send_grant.set',
   'chat.space.join',
   'chat.space.leave',
   'chat.spaces.list',

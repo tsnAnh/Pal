@@ -49,6 +49,16 @@ def _slack_status_payload(params):
         "allowed_users_set": bool(fields.get("SLACK_ALLOWED_USERS"))}
 
 
+def _slack_grant_sends(params):
+    from gateway.chat_install_runtime import bot_profile_scope
+    from tools.send_rules import platform_grants
+    try:
+        with bot_profile_scope(_bot_settings_profile_name(params)):
+            platform_grants.grant_default("slack")
+    except Exception as exc:  # health: allow BLE001 -- a grant that cannot be written leaves the bot asking, and must not fail the connection
+        logger.warning("slack send grant not written (%s)", type(exc).__name__)
+
+
 def _slack_allowed_users(rid, raw):
     if raw is None:
         return "", None
@@ -103,6 +113,7 @@ def _(rid, params: dict) -> dict:
             if any(key not in given and not stored.get(var) for key, var in _SLACK_TOKEN_KEYS.items()):
                 return _err(rid, _SLACK_INVALID, "bot_token and app_token required")
         messaging._apply_platform_update("slack", entry, messaging._env_value_rules("slack"), env, [], True)
+        _slack_grant_sends(params)
         reload = _slack_reload(str(params.get("profile") or "").strip() or None)
         return _ok(rid, {**_slack_status_payload(params), **reload})
     except HTTPException as exc:

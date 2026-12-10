@@ -47,6 +47,7 @@ public struct ChatAudienceWire: Decodable, Sendable, Hashable {
     public var members: [ChatAudienceMemberWire]
     public var includeRestricted: Bool
     public var memberTurnsPerHour: Int
+    public var fullAccess: [String]
     public var revision: Int
     public var ownerId: String?
     public var roleIds: [String]?
@@ -56,7 +57,8 @@ public struct ChatAudienceWire: Decodable, Sendable, Hashable {
     public var adapter: ChatAdapterStatusWire?
 
     public init(
-        policy: ChatAudiencePolicy, members: [ChatAudienceMemberWire], includeRestricted: Bool, memberTurnsPerHour: Int, revision: Int,
+        policy: ChatAudiencePolicy, members: [ChatAudienceMemberWire], includeRestricted: Bool, memberTurnsPerHour: Int, fullAccess: [String] = [],
+        revision: Int,
         ownerId: String? = nil, roleIds: [String]? = nil, channelIds: [String]? = nil, requireMention: Bool? = nil,
         pending: [ChatPendingAccessWire]? = nil, adapter: ChatAdapterStatusWire? = nil
     ) {
@@ -64,6 +66,7 @@ public struct ChatAudienceWire: Decodable, Sendable, Hashable {
         self.members = members
         self.includeRestricted = includeRestricted
         self.memberTurnsPerHour = memberTurnsPerHour
+        self.fullAccess = fullAccess
         self.revision = revision
         self.ownerId = ownerId
         self.roleIds = roleIds
@@ -77,6 +80,23 @@ public struct ChatAudienceWire: Decodable, Sendable, Hashable {
         case policy, members, revision, pending, adapter
         case includeRestricted = "include_restricted", memberTurnsPerHour = "member_turns_per_hour"
         case ownerId = "owner_id", roleIds = "role_ids", channelIds = "channel_ids", requireMention = "require_mention"
+        case fullAccess = "full_access"
+    }
+
+    public init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        policy = try container.decode(ChatAudiencePolicy.self, forKey: .policy)
+        members = try container.decode([ChatAudienceMemberWire].self, forKey: .members)
+        includeRestricted = try container.decode(Bool.self, forKey: .includeRestricted)
+        memberTurnsPerHour = try container.decode(Int.self, forKey: .memberTurnsPerHour)
+        fullAccess = try container.decodeIfPresent([String].self, forKey: .fullAccess) ?? []
+        revision = try container.decode(Int.self, forKey: .revision)
+        ownerId = try container.decodeIfPresent(String.self, forKey: .ownerId)
+        roleIds = try container.decodeIfPresent([String].self, forKey: .roleIds)
+        channelIds = try container.decodeIfPresent([String].self, forKey: .channelIds)
+        requireMention = try container.decodeIfPresent(Bool.self, forKey: .requireMention)
+        pending = try container.decodeIfPresent([ChatPendingAccessWire].self, forKey: .pending)
+        adapter = try container.decodeIfPresent(ChatAdapterStatusWire.self, forKey: .adapter)
     }
 }
 

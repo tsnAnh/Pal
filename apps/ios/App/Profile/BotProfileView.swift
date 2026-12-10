@@ -33,8 +33,9 @@ struct BotProfileView: View {
         .toolbar { toolbar }
         .toolbarTitleDisplayMode(.inline)
         .task { await model.load() }
-        .task { await model.loadSlack() }
-        .onAppear { Task { await model.refreshSlack() } }
+        .task { await model.refreshMessaging() }
+        .onAppear { Task { await model.refreshMessaging() } }
+        .onReceive(MessagingChange.publisher(for: model.botName)) { _ in Task { await model.messagingChanged() } }
         .task { await services.load() }
         .task(id: model.row?.conversationID) { await autoApprove.load(sessionID: model.row?.conversationID) }
         .toast($model.toast)
@@ -111,6 +112,10 @@ struct BotProfileView: View {
         .frame(maxWidth: .infinity)
     }
 
+    private func openMessaging(_ provider: MessagingProvider, route: AppRoute) {
+        Task { await model.tapMessaging(provider) { router.push(route) } }
+    }
+
     private var configureCards: some View {
         VStack(spacing: 0) {
             GroupedCard(accessibilityIdentifier: "profileLibraryCard") {
@@ -132,16 +137,17 @@ struct BotProfileView: View {
                 .padding(.bottom, ProfileMetrics.captionToCard)
             GroupedCard(accessibilityIdentifier: "profileConfigureCard") {
                 SettingsRow.navigate(
-                    model.slack.title,
-                    valueView: AnyView(ProfileSlackValue(status: model.slack)),
+                    MessagingProvider.slack.rowTitle(model.slack),
+                    valueView: AnyView(ProfileMessagingValue(provider: .slack, status: model.slack)),
                     icon: .custom(SlackMark(style: .mono(Color(theme.palette.textSecondary))).frame(width: 18, height: 18)),
                     accessibilityIdentifier: "profileSlackRow"
-                ) { router.push(.slack(botName: model.botName)) }
+                ) { openMessaging(.slack, route: .slack(botName: model.botName)) }
                 SettingsRow.navigate(
-                    String(localized: "Add to Discord"),
+                    MessagingProvider.discord.rowTitle(model.discord),
+                    valueView: AnyView(ProfileMessagingValue(provider: .discord, status: model.discord)),
                     icon: .symbol("bubble.left.and.bubble.right"),
                     accessibilityIdentifier: "profileDiscordRow"
-                ) { router.push(.discord(botName: model.botName)) }
+                ) { openMessaging(.discord, route: .discord(botName: model.botName)) }
                 SettingsRow.navigate(
                     String(localized: "Model"),
                     icon: .symbol("cpu"),

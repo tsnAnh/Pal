@@ -82,6 +82,7 @@ def _audience_block(policy: AudiencePolicy, revision: int) -> dict[str, Any]:
     return {
         "policy": policy.kind.value, "members": sorted(policy.members), "include_restricted": policy.include_restricted,
         "member_turns_per_hour": policy.member_turns_per_hour, "revision": revision,
+        "full_access": sorted(policy.full_access),
     }
 
 

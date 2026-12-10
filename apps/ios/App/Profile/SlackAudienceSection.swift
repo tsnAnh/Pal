@@ -38,6 +38,10 @@ struct SlackAudienceSection: View {
                 isSelected: policy == .listed, identifier: "slackAudienceListed"
             ) { Task { await members.setPolicy(.listed) } }
             if policy == .listed { specificPeople }
+            if policy == .workspace || policy == .listed {
+                PalHairline()
+                SlackTurnsRow(members: members, name: name)
+            }
         }
         .disabled(audience == nil || members.isSaving)
         .macSheet(item: $picking, size: .full) { search in
@@ -76,13 +80,17 @@ struct SlackAudienceSection: View {
             .frame(maxWidth: .infinity, alignment: .leading)
             .padding(.leading, 32)
         } else {
-            KanbanFlow(spacing: 8) {
-                ForEach(chosen) { member in chip(member) }
-                addButton(title: String(localized: "Add"))
+            VStack(spacing: 0) {
+                KanbanFlow(spacing: 8) {
+                    ForEach(chosen) { member in chip(member) }
+                    addButton(title: String(localized: "Add"))
+                }
+                .padding([.horizontal, .bottom], PalMetrics.screenMargin)
+                .padding(.leading, 32)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                PalHairline()
+                SlackFullAccessGroup(members: members)
             }
-            .padding([.horizontal, .bottom], PalMetrics.screenMargin)
-            .padding(.leading, 32)
-            .frame(maxWidth: .infinity, alignment: .leading)
         }
     }
 
@@ -90,6 +98,10 @@ struct SlackAudienceSection: View {
         HStack(spacing: 6) {
             PersonBadge(name: member.name, size: 22)
             Text(member.name).hermesText(.rowSubtitle).foregroundStyle(PalTokens.textPrimary).lineLimit(1)
+            if audience?.fullAccess.contains(member.id) == true {
+                Text("Full access").hermesText(.rowSubtitle).foregroundStyle(PalTokens.textTertiary).lineLimit(1)
+                    .accessibilityIdentifier("slackAudienceFullAccessBadge-\(member.id)")
+            }
             Button { Task { await members.removeMember(member.id) } } label: {
                 PalIcon("xmark", ink: .tertiary).font(.system(size: 10, weight: .semibold)).frame(width: 22, height: 22)
             }

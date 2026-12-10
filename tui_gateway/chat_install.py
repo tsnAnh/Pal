@@ -187,6 +187,12 @@ class ChatProvider(abc.ABC):
     def people_names(self, installation: Installation, member_ids: list[str]) -> dict[str, str]:
         raise self._missing("people_names")
 
+    def linked_people(self, query: str, cursor: str) -> PeoplePage:
+        raise self._missing("linked_people")
+
+    def linked_names(self, member_ids: list[str]) -> dict[str, str]:
+        raise self._missing("linked_names")
+
     def access_names(self, installation: Installation) -> tuple[dict[str, str], dict[str, str]]:
         raise self._missing("access_names")
 

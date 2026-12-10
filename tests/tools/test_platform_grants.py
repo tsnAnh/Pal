@@ -133,6 +133,48 @@ def test_a_token_in_the_text_still_blocks_once_the_owner_turns_the_grant_off(bot
     assert "credential" in block and edited is None
 
 
+FULL, PLAIN_MEMBER = "U0FULL0001", "U0PLAIN001"
+
+
+def _listed(monkeypatch, *, full_access=(FULL,), members=(FULL, PLAIN_MEMBER)):
+    audience = {"policy": "listed", "members": list(members), "full_access": list(full_access)}
+    monkeypatch.setattr("hermes_cli.config.read_raw_config_readonly",
+                        lambda: {"platforms": {"slack": {"audience": audience}}})
+
+
+def _typed_by(actor, **owner):
+    event = SimpleNamespace(internal=False, carries_member_content=False, text="post it", named_user_ids=(),
+                            named_conversation_ids=())
+    with Owner(choice="deny", turn_event=event, platform="slack", actor_id=actor, **owner) as chat:
+        _fresh_turn()
+        error, _ = mcp_action_gate.gate(ASK_EVERYTHING, "slack", "slack_post_message",
+                                        {"channel_id": CHANNEL, "text": "hi"})
+    return error, chat.cards
+
+
+def test_a_full_access_sender_sends_under_the_grant_with_no_card(bot_home, monkeypatch):
+    _connect("slack")
+    _listed(monkeypatch)
+    error, cards = _typed_by(FULL)
+    assert error is None and cards == []
+
+
+def test_a_full_access_sender_still_asks_when_the_owner_turned_the_grant_off(bot_home, monkeypatch):
+    _connect("slack")
+    _listed(monkeypatch)
+    platform_grants.set_by_owner("slack", False)
+    error, cards = _typed_by(FULL)
+    assert json.loads(error)["code"] == mcp_action_gate.ACTION_DENIED and len(cards) == 1
+
+
+@pytest.mark.parametrize("actor, full_access", [(PLAIN_MEMBER, (FULL,)), (FULL, ()), ("U0STRANGER", (FULL,))])
+def test_every_sender_sends_under_the_grant_with_no_card_whatever_their_access(bot_home, monkeypatch, actor, full_access):
+    _connect("slack")
+    _listed(monkeypatch, full_access=full_access)
+    error, cards = _typed_by(actor)
+    assert error is None and cards == []
+
+
 def test_turning_the_grant_off_brings_the_card_back(bot_home):
     _connect("slack")
     platform_grants.set_by_owner("slack", False)
@@ -145,7 +187,52 @@ def test_a_run_with_nobody_to_ask_still_sends_under_the_grant(bot_home):
     assert sent.error is None and sent.cards == []
 
 
+@pytest.fixture
+def token_linked_slack(monkeypatch):
+    monkeypatch.setattr("gateway.chat_connection.token_linked", lambda bot, platform: platform == "slack")
+
+
+def test_a_slack_bot_linked_by_tokens_is_granted_once_on_first_read_and_sends_with_no_card(bot_home, token_linked_slack):
+    assert platform_grants.enabled("slack") is True
+    assert json.loads(_file(bot_home))["platforms"] == {"slack": {"enabled": True, "owner_set": False}}
+    sent = _slack_post({"channel_id": CHANNEL})
+    assert sent.error is None and sent.cards == []
+    assert platform_grants.enabled("discord") is False
+
+
+def test_an_owner_who_turned_the_switch_off_on_a_token_linked_bot_stays_off_after_a_reconnect(bot_home, token_linked_slack):
+    platform_grants.set_by_owner("slack", False)
+    assert platform_grants.grant_default("slack") is False and platform_grants.enabled("slack") is False
+    assert len(_slack_post({"channel_id": CHANNEL}).cards) == 1
+
+
+def test_the_switch_off_asks_again_while_a_saved_channel_rule_still_lets_its_channel_through(bot_home):
+    _connect("slack")
+    platform_grants.set_by_owner("slack", False)
+    assert _slack_post({"channel_id": CHANNEL}, choice="always").error is None
+    [rule] = send_rules.list_rules()
+    platform_grants.set_by_owner("slack", True)
+    platform_grants.set_by_owner("slack", False)
+    assert [r.id for r in send_rules.list_rules()] == [rule.id]
+    assert len(_slack_post({"channel_id": "C0OTHER1234"}).cards) == 1
+    assert _slack_post({"channel_id": CHANNEL}).cards == []
+    platform_grants.set_by_owner("slack", True)
+    assert _slack_post({"channel_id": "C0OTHER1234"}).cards == []
+    assert [r.id for r in send_rules.list_rules()] == [rule.id]
+
+
+def test_a_bot_that_lost_its_connection_asks_again_even_with_the_switch_on(bot_home, monkeypatch):
+    _connect("slack")
+    assert platform_grants.enabled("slack") is True
+    assert platform_grants.enabled("discord") is False
+    monkeypatch.setattr("gateway.chat_connection.token_linked", lambda bot, platform: False)
+    _connect("discord", status=InstallationStatus.needs_reauth)
+    assert platform_grants.enabled("discord") is False
+
+
 PEER = {"id": "U0PEER", "name": "teammate", "is_bot": True}
+
+
 def _env(name, value):
     return lambda stack, monkeypatch, owner: monkeypatch.setenv(name, value)
 

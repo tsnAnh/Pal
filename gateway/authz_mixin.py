@@ -899,16 +899,28 @@ class GatewayAuthorizationMixin:
         return AudiencePolicy.from_config(block.get("audience") if isinstance(block, dict) else None)
 
     def _member_policy_admits(self, source: SessionSource) -> bool:
-        return self._under_authorization_profile(
-            source, lambda: self._audience_policy_for(source).admits(getattr(source, "_sender_facts", None)))
+        def check() -> bool:
+            policy = self._audience_policy_for(source)
+            return policy.admits(getattr(source, "_sender_facts", None)) and (
+                not source.full_access or policy.grants_full_access(source.user_id))
+        return self._under_authorization_profile(source, check)
 
     def _member_resume_authorized(self, source: SessionSource) -> bool:
-        return self._under_authorization_profile(
-            source, lambda: self._audience_policy_for(source).admits_user(source.user_id))
+        def check() -> bool:
+            policy = self._audience_policy_for(source)
+            return policy.grants_full_access(source.user_id) if source.full_access else policy.admits_user(source.user_id)
+        return self._under_authorization_profile(source, check)
+
+    def _full_access_still_granted(self, source: SessionSource) -> bool:
+        facts = getattr(source, "_sender_facts", None)
+        return self._under_authorization_profile(source, lambda: (
+            (policy := self._audience_policy_for(source)).grants_full_access(source.user_id)
+            and (policy.admits(facts) if facts is not None else True)))
 
     async def _admit_member_event(self, event, source: SessionSource) -> bool:
         policy = self._under_authorization_profile(source, lambda: self._audience_policy_for(source))
-        if not policy.admits(getattr(source, "_sender_facts", None)):
+        if not (policy.admits(getattr(source, "_sender_facts", None))
+                and (not source.full_access or policy.grants_full_access(source.user_id))):
             logger.info("Dropping a member message: the audience policy no longer admits its sender (platform=%s)",
                         source.platform.value)
             return False
@@ -932,6 +944,8 @@ class GatewayAuthorizationMixin:
 
     def _principal_authorized(self, source: SessionSource, *, allow_adapter_delegation: bool) -> bool:
         """The allowlist verdict alone, before the bot loop guard."""
+        if source.full_access:
+            return self._full_access_still_granted(source)
         from gateway.session_local import authorize_local_source
         local_verdict = authorize_local_source(self, source)
         if local_verdict is not None:

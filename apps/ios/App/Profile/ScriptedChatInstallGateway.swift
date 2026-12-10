@@ -20,6 +20,8 @@ actor ScriptedChatInstallGateway: ChatInstallClient, ChatMemberClient {
         var policy = "owner_only"
         var members: [String] = []
         var includeRestricted = false
+        var turnsPerHour = 30
+        var fullAccess: [String] = []
         var audienceRevision = 0
         var reportSpace: String?
         var deskState = "open"
@@ -52,7 +54,7 @@ actor ScriptedChatInstallGateway: ChatInstallClient, ChatMemberClient {
 
     nonisolated var source: ChatInstallSource {
         ChatInstallSource(
-            client: self, members: self,
+            client: self, members: self, connections: ScriptedConnections.shared,
             events: { AsyncStream { continuation in Task { await self.listen(continuation) } } },
             deskEvents: { AsyncStream { continuation in Task { await self.listenDesk(continuation) } } }
         )
@@ -235,6 +237,9 @@ extension ScriptedChatInstallGateway {
         snapshot.policy = change.policy.rawValue
         if let members = change.members { snapshot.members = members }
         if let include = change.includeRestricted { snapshot.includeRestricted = include }
+        if let turns = change.memberTurnsPerHour { snapshot.turnsPerHour = turns }
+        if let fullAccess = change.fullAccess { snapshot.fullAccess = fullAccess }
+        snapshot.fullAccess.removeAll { !snapshot.members.contains($0) }
         snapshot.audienceRevision += 1
         persist()
         return audienceWire()
@@ -299,7 +304,8 @@ extension ScriptedChatInstallGateway {
         }
         return ChatAudienceWire(
             policy: ChatAudiencePolicy(rawValue: snapshot.policy) ?? .ownerOnly, members: members,
-            includeRestricted: snapshot.includeRestricted, memberTurnsPerHour: 30, revision: snapshot.audienceRevision
+            includeRestricted: snapshot.includeRestricted, memberTurnsPerHour: snapshot.turnsPerHour,
+            fullAccess: snapshot.fullAccess, revision: snapshot.audienceRevision
         )
     }
 

@@ -259,6 +259,13 @@ def test_only_the_owner_connection_may_read_or_change_access(rig):
     assert env_file("DISCORD_ALLOWED_USERS") == OWNER_ID and [p["user_id"] for p in api.get()["pending"]] == [STRANGER]
 
 
+def test_a_discord_audience_refuses_full_access_ids_and_never_reports_them(rig):
+    api, _, _ = rig
+    assert reason(api.set(members=[FRIEND], full_access=[FRIEND], expected_revision=0)) == "invalid_input"
+    assert api.get()["revision"] == 0 and api.get().get("full_access") is None
+    assert api.set(members=[FRIEND], full_access=[], expected_revision=0)["result"]["revision"] == 1
+
+
 def test_a_bot_without_a_discord_install_is_refused(rig):
     api, _, _ = rig
     for name, params in [("chat.audience.get", {}), ("chat.audience.set", {"policy": "listed", "expected_revision": 0}),

@@ -111,6 +111,11 @@ class SessionSource:
     # the chat's current conversation, and delivery goes nowhere.
     detached_route: Optional[str] = field(default=None, repr=False, compare=False)
     audience: Audience = Audience.OWNER
+    full_access: bool = False
+
+    @property
+    def listed_sender(self) -> bool:
+        return self.audience is Audience.MEMBER or self.full_access
 
     def __post_init__(self) -> None:
         # Mirror scope_id/guild_id onto each other (scope_id wins) so readers of EITHER agree.
@@ -161,6 +166,8 @@ class SessionSource:
             d["shared_session"] = True
         if self.audience is Audience.MEMBER:
             d["audience"] = Audience.MEMBER.value
+        if self.full_access:
+            d["full_access"] = True
         return d
 
     @classmethod
@@ -176,6 +183,7 @@ class SessionSource:
             scope_id=data.get("scope_id", data.get("guild_id")),
             auto_thread_created=bool(data.get("auto_thread_created", False)),
             shared_session=bool(data.get("shared_session", False)),
+            full_access=data.get("full_access") is True,
             audience=Audience.MEMBER if data.get("audience") == Audience.MEMBER.value else Audience.OWNER, **plain,
         )
 

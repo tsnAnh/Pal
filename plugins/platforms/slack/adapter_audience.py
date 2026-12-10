@@ -116,7 +116,7 @@ async def context_trust_tag(
         facts = await resolve_facts(
             adapter, msg, user_id=msg_user, channel_id=channel_id, team_id=team_id, declared_bot=False)
         admission = adapter._sender_admission(msg_user, chat_type, channel_id, thread_id=thread_id, facts=facts)
-    if admission.kind is AdmissionKind.OWNER:
+    if admission.kind is AdmissionKind.OWNER or admission.full_access:
         return ""
     return MEMBER_TAG if admission.audience is Audience.MEMBER else UNVERIFIED_TAG
 
@@ -140,7 +140,8 @@ _CHANNEL_MENTION = re.compile(r"<#([CGD][A-Z0-9]+)(?:\|[^>]*)?>")
 def event_audience_fields(admission: Admission, text: str, channel_context: Optional[str]) -> dict[str, Any]:
     owner = admission.kind is AdmissionKind.OWNER
     return {
-        "carries_member_content": admission.kind is AdmissionKind.MEMBER or carries_member_content(channel_context),
+        "carries_member_content": admission.audience is Audience.MEMBER and admission.kind is AdmissionKind.MEMBER
+        or carries_member_content(channel_context),
         "named_user_ids": tuple(dict.fromkeys(_MENTION.findall(text))) if owner else (),
         "named_conversation_ids": tuple(dict.fromkeys(_CHANNEL_MENTION.findall(text))) if owner else (),
         "desk_ask_id": admission.ask_id if admission.kind is AdmissionKind.REPLY else None,

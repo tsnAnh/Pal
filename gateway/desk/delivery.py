@@ -141,7 +141,8 @@ def lost_reply_notice(item: DeskItem) -> OwnerCard:
 
 def owner_source(source: Any, owner_id: str, owner_name: str) -> Any:
     from gateway.session_identity import replace_source
-    owner = replace_source(source, audience=Audience.OWNER, user_id=owner_id, user_name=owner_name, message_id=None)
+    owner = replace_source(source, audience=Audience.OWNER, full_access=False, user_id=owner_id, user_name=owner_name,
+                           message_id=None)
     owner._sender_facts = None
     return owner
 

@@ -14,6 +14,7 @@ from gateway.chat_audience import (
     AccessChange, ApplyFailed, AudienceSettings, InvalidAccess, NotPending, read_audience, read_home, write_audience,
     write_home,
 )
+from gateway.chat_connection import token_linked
 from gateway.chat_install_store import ChatInstallStore
 from tools.connectors.app_scheme import AppScheme
 from tools.image_asset import ImageAssetError, decode_image
@@ -541,6 +542,15 @@ class ChatInstallService:
             raise ChatServiceError(ChatRpcErrorReason.no_installation, state)
         return provider, state, installation
 
+    def _installed_or_linked(self, bot: str, provider_id: str, workspace: str
+                             ) -> tuple[ChatProvider, SetupState, Installation | None]:
+        provider = self._provider(provider_id)
+        state = self._current(bot, provider_id, workspace)
+        installation = self._installation_of(state)
+        if installation is None and not token_linked(bot, provider_id):
+            raise ChatServiceError(ChatRpcErrorReason.no_installation, state)
+        return provider, state, installation
+
     def _call(self, state: SetupState, call):
         try:
             return call()
@@ -579,21 +589,28 @@ class ChatInstallService:
             raise ChatServiceError(ChatRpcErrorReason.not_implemented) from None
 
     def audience(self, bot: str, provider_id: str, workspace: str) -> tuple[AudienceSettings, dict[str, str]]:
-        provider, state, installation = self._installed(bot, provider_id, workspace)
-        if (access := provider.audience_access()) is not None:
+        provider, state, installation = self._installed_or_linked(bot, provider_id, workspace)
+        if installation is not None and (access := provider.audience_access()) is not None:
             return access.read(self._owner_of(state, installation)), {}
         with self.bot_scope(bot):
             settings = read_audience(provider_id)
         names: dict[str, str] = {}
         if settings.policy.members:
+            members = sorted(settings.policy.members)
             try:
-                names = provider.people_names(installation, sorted(settings.policy.members))
+                if installation is not None:
+                    names = provider.people_names(installation, members)
+                else:
+                    with self.bot_scope(bot):
+                        names = provider.linked_names(members)
             except Exception as exc:  # health: allow BLE001 -- names are cosmetic and provider text must not reach the log, so only the exception type is logged
                 logger.warning("chat audience names unavailable provider=%s error=%s", provider_id, type(exc).__name__)
         return settings, names
 
     def audience_names(self, bot: str, provider_id: str, workspace: str) -> tuple[dict[str, str], dict[str, str]]:
-        provider, state, installation = self._installed(bot, provider_id, workspace)
+        provider, state, installation = self._installed_or_linked(bot, provider_id, workspace)
+        if installation is None:
+            raise ChatServiceError(ChatRpcErrorReason.not_implemented, state)
         return self._call(state, lambda: provider.access_names(installation))
 
     def _owner_of(self, state: SetupState, installation: Installation) -> str:
@@ -616,26 +633,36 @@ class ChatInstallService:
 
     def set_audience(self, bot: str, provider_id: str, workspace: str, kind: AudiencePolicyKind,
                      members: list[str] | None, include_restricted: bool | None, turns_per_hour: int | None,
-                     expected_revision: int, access: AccessChange | None = None) -> tuple[AudienceSettings, dict[str, str]]:
-        provider, state, installation = self._installed(bot, provider_id, workspace)
+                     expected_revision: int, access: AccessChange | None = None,
+                     full_access: list[str] | None = None) -> tuple[AudienceSettings, dict[str, str]]:
+        provider, state, installation = self._installed_or_linked(bot, provider_id, workspace)
         parsed = None
         if members is not None:
             checked = [provider.parse_owner_identity(member) for member in members]
             if not all(checked):
                 raise ChatServiceError(GatewayReason.invalid_input, state)
             parsed = frozenset(checked)
-        if (shared := provider.audience_access()) is not None:
-            if kind is AudiencePolicyKind.WORKSPACE:
+        parsed_full_access = None
+        if full_access is not None:
+            checked = [provider.parse_owner_identity(person) for person in full_access]
+            if not all(checked):
+                raise ChatServiceError(GatewayReason.invalid_input, state)
+            parsed_full_access = frozenset(checked)
+        if installation is not None and (shared := provider.audience_access()) is not None:
+            if kind is AudiencePolicyKind.WORKSPACE or parsed_full_access:
                 raise ChatServiceError(GatewayReason.invalid_input, state)
             change = replace(access or AccessChange(), reset=kind is AudiencePolicyKind.OWNER_ONLY,
                              user_ids=tuple(sorted(parsed)) if parsed is not None and kind is AudiencePolicyKind.LISTED else None)
             return self._shared_access(state, lambda: shared.write(self._owner_of(state, installation), change, expected_revision))
         with self.bot_scope(bot):
             current = read_audience(provider_id)
+            listed = current.policy.members if parsed is None else parsed
+            kept_full_access = current.policy.full_access if parsed_full_access is None else parsed_full_access
             policy = AudiencePolicy(
-                kind, current.policy.members if parsed is None else parsed,
+                kind, listed,
                 current.policy.include_restricted if include_restricted is None else include_restricted,
-                current.policy.member_turns_per_hour if turns_per_hour is None else turns_per_hour)
+                current.policy.member_turns_per_hour if turns_per_hour is None else turns_per_hour,
+                kept_full_access & listed if kind is AudiencePolicyKind.LISTED else kept_full_access)
             try:
                 write_audience(provider_id, policy, expected_revision)
             except StaleRevision:
@@ -656,8 +683,14 @@ class ChatInstallService:
         return self._shared_access(state, lambda: shared.dismiss(self._owner_of(state, installation), user_id))
 
     def people(self, bot: str, provider_id: str, workspace: str, query: str, cursor: str) -> PeoplePage:
-        provider, state, installation = self._installed(bot, provider_id, workspace)
-        return self._call(state, lambda: provider.list_people(installation, query, cursor))
+        provider, state, installation = self._installed_or_linked(bot, provider_id, workspace)
+        if installation is not None:
+            return self._call(state, lambda: provider.list_people(installation, query, cursor))
+
+        def linked() -> PeoplePage:
+            with self.bot_scope(bot):
+                return provider.linked_people(query, cursor)
+        return self._call(state, linked)
 
     def report(self, bot: str, provider_id: str, workspace: str) -> ReportDestination:
         provider, _, _ = self._installed(bot, provider_id, workspace)
