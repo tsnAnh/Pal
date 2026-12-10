@@ -13,8 +13,8 @@ import pytest
 from tests.tools import test_mcp_action_gate as mcp
 from tests.tools.test_one_ask_outbound_send import OPTIONS, SEND_OPTION, _ask
 from tests.tools.test_tainted_turn_gate import COMMAND
-from tests.tools.test_tainted_turn_gate import cards as _cards  # noqa: F401 (fixture)
-from tests.tools.test_tainted_turn_gate import turn as _turn  # noqa: F401 (fixture)
+from tests.tools.test_tainted_turn_gate import cards as _cards
+from tests.tools.test_tainted_turn_gate import turn as _turn
 from tools import outbound_send_grant
 from tools.clarify_split import split_clarify_arguments
 from tools.clarify_tool import clarify_tool
