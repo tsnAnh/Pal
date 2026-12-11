@@ -425,9 +425,9 @@ For **Telegram topics**, use `telegram:<chat_id>:<thread_id>` (e.g., `telegram:-
 
 ### Response Wrapping
 
-By default (`cron.wrap_response: true`), cron deliveries are wrapped with:
+By default (`cron.wrap_response: false`), cron deliveries are raw agent output. With `cron.wrap_response: true` (or a per-job `wrap_response: true`) they are wrapped with:
 - A header identifying the cron job name and task
-- A footer noting the agent cannot see the delivered message in conversation
+- A footer noting how to stop or manage the job
 
 `_should_wrap_cron_response(job, user_cfg)` in `cron/scheduler_delivery.py` makes the decision: a bool `wrap_response` stored on the job overrides the global setting, and `None` (the default) inherits it. `normalize_wrap_response` in `cron/jobs_tristate.py` only ever stores true, false or None.
 

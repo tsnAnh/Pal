@@ -433,6 +433,7 @@ kanban:
 #   - Gateway/messaging/cron: Uses terminal.cwd here; legacy .env cwd values are deprecated
 cron:
   catch_up_missed: true  # False skips past-grace recurring misses after planned downtime.
+  wrap_response: false  # True adds the "Cronjob Response" header and "To stop or manage this job" footer.
 
 # How far a bot goes on its own, per action class: act | act_and_tell | ask.
 # spend_money and message_people never go below ask (a lower value is clamped);

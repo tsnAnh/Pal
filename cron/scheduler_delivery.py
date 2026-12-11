@@ -1708,14 +1708,14 @@ def _unresolved_delivery_outcome(job: dict, for_failure: bool) -> Optional[str]:
 def _should_wrap_cron_response(job: dict, user_cfg: Any) -> bool:
     """Whether to wrap delivered output in the cron header/footer. A bool per-job
     ``wrap_response`` overrides the global ``cron.wrap_response`` (read from the active
-    profile); an unreadable or malformed config falls back to the default (wrap)."""
+    profile); an unreadable or malformed config falls back to the default (raw output)."""
     if isinstance(job.get("wrap_response"), bool):
         return job["wrap_response"]
     cron_cfg = user_cfg.get("cron") if isinstance(user_cfg, dict) else None
     if not isinstance(cron_cfg, dict):
-        return True
+        return False
     # Truthiness, as the inline check this replaces used; YAML yields real bools here.
-    return bool(cron_cfg.get("wrap_response", True))
+    return bool(cron_cfg.get("wrap_response", False))
 
 
 def _deliver_result(

@@ -3723,7 +3723,7 @@ tips:
   t098: "browser.headed: true를 설정하면 에이전트가 탐색하는 동안 로컬 Chromium 창을 볼 수 있어요."
   t099: "config.yaml에 worktree: true를 설정하면 항상 git 워크트리를 만들어요 (hermes -w와 같아요)."
   t100: "security.website_blocklist.enabled: true를 설정하면 웹 도구에서 특정 도메인을 차단해요."
-  t101: "cron.wrap_response: false를 설정하면 크론 머리말/꼬리말 없이 에이전트 출력을 그대로 전달해요."
+  t101: "cron.wrap_response: true를 설정하면 전달되는 에이전트 출력에 크론 머리말/꼬리말이 붙어요."
   t102: "HERMES_TIMEZONE은 서버 시간대를 어떤 IANA 시간대 문자열로든 재정의해요."
   t103: "config.yaml에서 환경 변수 치환을 사용할 수 있어요: ${VAR_NAME} 문법을 쓰세요."
   t104: "config.yaml의 빠른 명령은 토큰을 전혀 쓰지 않고 셸 명령을 즉시 실행해요."

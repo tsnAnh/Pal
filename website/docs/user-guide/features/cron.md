@@ -751,7 +751,7 @@ This applies only to cron deliveries. `TELEGRAM_HOME_CHANNEL_THREAD_ID` (used el
 
 ### Response wrapping
 
-By default, delivered cron output is wrapped with a header and footer so the recipient knows it came from a scheduled task:
+By default, delivered cron output is raw agent output with no header or footer. With `cron.wrap_response: true` it is wrapped so the recipient knows it came from a scheduled task:
 
 ```
 Cronjob Response: Morning feeds
@@ -769,22 +769,22 @@ your reply asks for them. A long delivery split into several messages is marked 
 not only the first. Unwrapped deliveries (`wrap_response: false`) carry no marker and are
 quoted like any other message.
 
-To deliver the raw agent output without the wrapper, set `cron.wrap_response` to `false`:
+To wrap every delivery, set `cron.wrap_response` to `true`:
 
 ```yaml
 # ~/.hermes/config.yaml
 cron:
-  wrap_response: false
+  wrap_response: true
 ```
 
 #### Per-job override
 
-A single job can override the global setting, for example to get one briefing delivered clean while every other job keeps its header. An override set on the job always wins; a job without one follows `cron.wrap_response`.
+A single job can override the global setting, for example to get one job wrapped while every other job is delivered raw. An override set on the job always wins; a job without one follows `cron.wrap_response`.
 
 From the CLI:
 
 ```bash
-hermes cron create "0 8 * * *" "Morning briefing" --no-wrap-response   # deliver raw
+hermes cron create "0 8 * * *" "Morning briefing" --no-wrap-response   # deliver raw even if cron.wrap_response is true
 hermes cron edit <job_id> --wrap-response                               # force the wrapper on
 hermes cron edit <job_id> --inherit-wrap-response                       # follow the global setting again
 ```

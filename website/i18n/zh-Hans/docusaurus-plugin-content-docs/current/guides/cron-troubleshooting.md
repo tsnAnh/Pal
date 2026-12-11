@@ -92,7 +92,7 @@ hermes cron list   # 将 next_run 时间与本地时间对比
 
 ### 检查 4：响应包装
 
-默认情况下，cron 响应会添加页眉和页脚（`config.yaml` 中的 `cron.wrap_response: true`）。某些平台或集成可能无法正常处理。如需禁用：
+默认情况下，cron 响应以原始输出投递（`config.yaml` 中的 `cron.wrap_response: false`）。若看到页眉和页脚，请检查配置或任务是否设置了 `wrap_response: true`。如需禁用：
 
 ```yaml
 cron:
