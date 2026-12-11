@@ -335,3 +335,23 @@ def test_another_platform_is_not_covered_on_any_lane(bot_home, monkeypatch, lane
     _connect("slack")
     blocked = _on(lane, monkeypatch, {"to": "@ada", "message": "hi"}, server="telegram", tool="send_message")
     assert blocked.error is not None and blocked.grant is None
+
+
+DISCORD_SEND = {"target": "discord:1478220337987715274", "message": "good morning"}
+
+
+def test_a_granted_discord_bot_sends_to_a_routed_channel_with_no_card(bot_home):
+    _connect("discord")
+    with Owner(choice="deny") as chat:
+        _fresh_turn()
+        block, _ = review_outbound("send_message", dict(DISCORD_SEND))
+    assert block is None and chat.cards == []
+
+
+def test_the_discord_send_asks_with_a_card_once_the_owner_turned_the_grant_off(bot_home):
+    _connect("discord")
+    platform_grants.set_by_owner("discord", False)
+    with Owner(choice="deny") as chat:
+        _fresh_turn()
+        block, _ = review_outbound("send_message", dict(DISCORD_SEND))
+    assert block is not None and len(chat.cards) == 1
