@@ -1,6 +1,8 @@
 from __future__ import annotations
 
 import json
+import logging
+import re
 import sqlite3
 import uuid
 from contextlib import contextmanager
@@ -11,6 +13,8 @@ from types import MappingProxyType
 from typing import Mapping
 
 from gateway.autonomy import ActionClass
+
+logger = logging.getLogger(__name__)
 
 
 class State(str, Enum):
@@ -306,6 +310,65 @@ def _widen_event_actors(conn: sqlite3.Connection) -> None:
             for trigger in _EVENT_TRIGGERS:
                 conn.execute(trigger)
 
+_ABANDONED_BY_CHECK = re.compile(r"(abandoned_by\s+TEXT\s+CHECK\s*\(\s*abandoned_by\s+IN\s*\()([^)]*)(\))", re.IGNORECASE)
+_TABLE_HEAD = re.compile(r'^\s*CREATE\s+TABLE\s+(?:IF\s+NOT\s+EXISTS\s+)?["`\[]?commitments["`\]]?', re.IGNORECASE)
+
+
+def _commitments_sql(conn: sqlite3.Connection) -> str | None:
+    row = conn.execute("SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'commitments'").fetchone()
+    return row[0] if row else None
+
+
+def _refuses_auto(sql: str | None) -> bool:
+    found = _ABANDONED_BY_CHECK.search(sql or "")
+    return found is not None and f"'{Actor.AUTO.value}'" not in found[2]
+
+
+def _rebuild_commitments(conn: sqlite3.Connection) -> None:
+    """Rewrites the stored CREATE TABLE rather than the current ``_DDL`` so a legacy ledger keeps every other
+    column and constraint it has; only the abandoned_by CHECK widens."""
+    with _write_locked(conn):
+        sql = _commitments_sql(conn)
+        if not _refuses_auto(sql):
+            return
+        widened, checks = _ABANDONED_BY_CHECK.subn(lambda found: f"{found[1]}{_names(Actor)}{found[3]}", sql)
+        widened, heads = _TABLE_HEAD.subn("CREATE TABLE commitments_rebuilt", widened, count=1)
+        if checks != 1 or heads != 1:
+            raise sqlite3.DatabaseError("the commitments table definition is not one this migration recognises")
+        columns = ", ".join(f'"{row[1]}"' for row in conn.execute("PRAGMA table_info(commitments)"))
+        dependents = [row[0] for row in conn.execute(
+            "SELECT sql FROM sqlite_master WHERE tbl_name = 'commitments' AND type IN ('index', 'trigger') "
+            "AND sql IS NOT NULL ORDER BY rowid")]
+        conn.execute(widened)
+        conn.execute(f"INSERT INTO commitments_rebuilt (rowid, {columns}) SELECT rowid, {columns} FROM commitments")
+        conn.execute("DROP TABLE commitments")
+        conn.execute("ALTER TABLE commitments_rebuilt RENAME TO commitments")
+        for statement in dependents:
+            conn.execute(statement)
+        if conn.execute("PRAGMA foreign_key_check").fetchone() is not None:
+            raise sqlite3.IntegrityError("the commitments rebuild left a foreign key violation")
+
+
+def _widen_commitment_actors(conn: sqlite3.Connection) -> None:
+    """A ledger created before ``Actor.AUTO`` refuses it in ``abandoned_by``. SQLite cannot alter a CHECK, so the
+    table is rebuilt once (SQLite's documented 12-step procedure). A failure rolls back whole and is logged: the
+    gateway keeps running on the old table, and the next open retries."""
+    if not _refuses_auto(_commitments_sql(conn)):
+        return
+    foreign_keys = conn.execute("PRAGMA foreign_keys").fetchone()[0]
+    legacy_alter = conn.execute("PRAGMA legacy_alter_table").fetchone()[0]
+    conn.execute("PRAGMA foreign_keys = OFF")
+    # Views that name ``commitments`` are valid again once the rename lands; without this the rename refuses them.
+    conn.execute("PRAGMA legacy_alter_table = ON")
+    try:
+        _rebuild_commitments(conn)
+    except sqlite3.Error as exc:
+        logger.error("Commitments ledger migration failed and was rolled back; automatic expiry stays refused "
+                     "until it succeeds: %s", exc)
+    finally:
+        conn.execute(f"PRAGMA legacy_alter_table = {int(legacy_alter)}")
+        conn.execute(f"PRAGMA foreign_keys = {int(foreign_keys)}")
+
 
 def _missing_mandate_columns(conn: sqlite3.Connection) -> list[tuple[str, str]]:
     present = {row[1] for row in conn.execute("PRAGMA table_info(commitments)")}
@@ -325,6 +388,7 @@ def _initialize(conn: sqlite3.Connection) -> None:
     conn.executescript(_DDL)
     _widen_event_actors(conn)
     _add_mandate_columns(conn)
+    _widen_commitment_actors(conn)
 
 
 def _connect(home) -> sqlite3.Connection:
