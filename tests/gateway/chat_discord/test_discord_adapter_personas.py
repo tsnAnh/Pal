@@ -8,13 +8,14 @@ from unittest.mock import AsyncMock
 import discord
 import pytest
 
+from gateway.chat_discord.naming import DEFAULT_AVATAR_URL
 from gateway.chat_discord.runtime import DiscordBots
 from gateway.config import PlatformConfig
 from gateway.profile_routing import match_profile_route, parse_profile_routes
 from plugins.platforms.discord.adapter import DiscordAdapter
 from plugins.platforms.discord.webhook_send import WebhookClient
 from tests.gateway.chat_discord.discord_kit import BOT, Kit
-from tests.gateway.chat_discord.fake_discord import OWNER_ID
+from tests.gateway.chat_discord.fake_discord import GUILD_ID, OWNER_ID
 from tests.gateway.chat_discord.fake_webhook import FakeWebhookApi, error
 
 OTHER_CHANNEL = "700000000000000001"
@@ -88,13 +89,25 @@ class World:
 
         adapter._discord_bots = DiscordBots(
             records=kit.provider.records, vault=kit.vault, routes=kit.provider.routes,
-            repair=lambda bot, _home: self.repairs.append(bot), display_name=lambda bot: self.names.get(bot, bot))
+            repair=lambda bot, _home: self.repairs.append(bot), display_name=lambda bot: self.names.get(bot, bot),
+            provision=kit.provider.ensure_space_webhook)
         adapter._discord_webhook_client = WebhookClient(self.api.transport, sleep=no_sleep)
         adapter._text_batch_delay_seconds = 0
         adapter.handle_message = AsyncMock()
         adapter.gateway_runner = self.runner
         self.adapter = adapter
         self.reload_gates()
+
+    def join_channel(self, *, keep_webhook: bool = True) -> str:
+        channel_id = self.kit.fake.add_channel("general")
+        self.kit.provider.join_space(self.installation, channel_id)
+        if not keep_webhook:
+            self.kit.provider.records.set_space_webhook(BOT, GUILD_ID, channel_id, None)
+        self.channels[channel_id] = RealChannel(channel_id)
+        return channel_id
+
+    def space_webhook(self, channel_id: str) -> str:
+        return self.kit.record()["space_webhooks"][channel_id]["webhook_id"]
 
     def reload_gates(self) -> None:
         self.adapter._derive_connect_gates()
@@ -521,3 +534,118 @@ async def test_a_failing_repair_request_never_costs_the_reply(world):
 
     assert result.success
     assert world.channels[world.channel_id].sent[0][0] == "still delivered"
+
+
+def webhook_posts(world) -> list[dict]:
+    return [world.api.json_body(i) for i, request in enumerate(world.api.requests) if request.method == "POST"]
+
+
+@pytest.mark.asyncio
+async def test_a_proactive_post_in_a_routed_channel_carries_the_bots_name_and_avatar(avatar_world):
+    channel_id = avatar_world.join_channel()
+
+    result = await avatar_world.adapter.send(channel_id, "proactive hello")
+
+    assert result.success
+    assert avatar_world.api.requests[0].url.path.startswith(f"/api/v10/webhooks/{avatar_world.space_webhook(channel_id)}/")
+    body = avatar_world.api.json_body()
+    assert body["username"] == "Pal Helper"
+    assert body["avatar_url"] == avatar_world.record["webhook_avatar_url"]
+    assert avatar_world.channels[channel_id].sent == []
+
+
+@pytest.mark.asyncio
+async def test_a_reply_in_a_routed_channel_carries_the_bots_name_and_avatar(avatar_world):
+    channel_id = avatar_world.join_channel()
+
+    result = await avatar_world.adapter.send(channel_id, "the answer", reply_to="123")
+
+    assert result.success
+    body = avatar_world.api.json_body()
+    assert (body["username"], body["avatar_url"]) == ("Pal Helper", avatar_world.record["webhook_avatar_url"])
+    assert avatar_world.channels[channel_id].sent == []
+
+
+@pytest.mark.asyncio
+async def test_a_routed_channel_without_a_webhook_gets_one_once_and_reuses_it(world):
+    channel_id = world.join_channel(keep_webhook=False)
+    created = len(world.kit.fake.calls("POST", f"/channels/{channel_id}/webhooks"))
+
+    await world.adapter.send(channel_id, "first")
+    await world.adapter.send(channel_id, "second")
+
+    assert len(world.kit.fake.calls("POST", f"/channels/{channel_id}/webhooks")) == created + 1
+    first, second = world.api.requests
+    assert first.url.path == second.url.path
+    assert first.url.path.startswith(f"/api/v10/webhooks/{world.space_webhook(channel_id)}/")
+    assert world.channels[channel_id].sent == []
+
+
+@pytest.mark.asyncio
+async def test_a_thread_post_in_a_routed_channel_uses_the_channel_webhook_with_thread_id(world):
+    channel_id = world.join_channel()
+    world.channels[THREAD] = RealThread(THREAD, world.channels[channel_id])
+
+    await world.adapter.send(THREAD, "in the thread")
+
+    request = world.api.requests[0]
+    assert dict(request.url.params)["thread_id"] == THREAD
+    assert request.url.path.startswith(f"/api/v10/webhooks/{world.space_webhook(channel_id)}/")
+    assert world.api.json_body()["username"] == "Pal Helper"
+
+
+@pytest.mark.asyncio
+async def test_a_stored_name_with_a_banned_word_is_sanitised_before_posting(world):
+    channel_id = world.join_channel()
+    world.kit.provider.records.update_app(BOT, GUILD_ID, webhook_name="Discord Clyde Helper")
+
+    await world.adapter.send(channel_id, "hi")
+
+    assert world.api.json_body()["username"] == "Helper"
+
+
+@pytest.mark.asyncio
+async def test_a_bot_without_an_avatar_posts_with_the_default_avatar(world):
+    channel_id = world.join_channel()
+
+    await world.adapter.send(channel_id, "hi")
+
+    assert world.api.json_body()["avatar_url"] == DEFAULT_AVATAR_URL
+
+
+@pytest.mark.asyncio
+async def test_every_chunk_of_a_long_routed_post_keeps_the_identity(avatar_world):
+    channel_id = avatar_world.join_channel()
+
+    await avatar_world.adapter.send(channel_id, "word " * 700)
+
+    posts = webhook_posts(avatar_world)
+    assert len(posts) >= 2
+    assert {(post["username"], post["avatar_url"]) for post in posts} == {
+        ("Pal Helper", avatar_world.record["webhook_avatar_url"])}
+
+
+@pytest.mark.asyncio
+async def test_the_bot_account_fallback_is_logged_only_when_the_webhook_cannot_be_created(world, caplog):
+    caplog.set_level(logging.WARNING)
+    healthy = world.join_channel()
+    await world.adapter.send(healthy, "through the webhook")
+    assert "posting as the Pal app" not in caplog.text
+
+    world.kit.fake.deny_webhook_create = True
+    broken = world.join_channel(keep_webhook=False)
+    result = await world.adapter.send(broken, "through the bot account")
+
+    assert result.success
+    assert world.channels[broken].sent[0][0] == "through the bot account"
+    assert caplog.text.count("posting as the Pal app") == 1
+
+
+@pytest.mark.asyncio
+async def test_a_webhook_post_in_a_routed_channel_never_loops_back(world):
+    channel_id = world.join_channel()
+    me = world.adapter._client.user
+    own = guild_message(world.channels[channel_id], webhook_id=int(world.space_webhook(channel_id)), bot=True,
+                        content=f"<@{me.id}> hi", mentions=[me])
+
+    assert world.adapter._discord_message_admission(own, claim=False) == (False, False)
