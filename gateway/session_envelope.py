@@ -12,7 +12,7 @@ import json
 import logging
 import os
 
-from gateway.audience.model import Audience, SenderFacts
+from gateway.audience.model import SenderFacts
 from gateway.platforms.event import MessageEvent, MessageType
 from gateway.session import SessionSource
 from gateway.session_ingress_media import capture_native_media, restore_native_media
@@ -163,7 +163,7 @@ def _validate_native(runner, event, provenance=None, fresh_roles=False):
         # re-check denied what the inbound filter had just accepted (#139199).
         delegated = runner._adapter_flag(
             source.platform, "authorization_is_upstream", runner._adapter_profile_for_source(source))
-    authorized = (runner._member_policy_admits(source) if source.audience is Audience.MEMBER
+    authorized = (runner._member_policy_admits(source) if source.listed_sender
                   else runner._is_user_authorized_for_source(source, allow_adapter_delegation=delegated))
     if not authorized:
         _refuse(event, 'permission_denied', 'user_not_authorized')
@@ -251,7 +251,7 @@ def _snapshot_native(runner, event, provenance, fresh_roles=False, encoded_sourc
         envelope['webhook_route'] = route_digest(adapter, event.source.chat_id)
     if event.source.role_authorized:
         envelope['reauthorize'] = 'roles'
-    if event.source.audience is Audience.MEMBER:
+    if event.source.listed_sender:
         envelope['member_facts'] = asdict(event.source._sender_facts)
     if provenance is not None:
         envelope['provenance'] = provenance

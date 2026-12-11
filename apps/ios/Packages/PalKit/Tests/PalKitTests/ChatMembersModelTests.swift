@@ -8,6 +8,9 @@ private actor FakeMemberClient: ChatMemberClient {
     var stored = ChatAudienceWire(policy: .ownerOnly, members: [], includeRestricted: false, memberTurnsPerHour: 30, revision: 3)
     var deskItem: ChatDeskItemWire
     var staleOnce = false
+    var failWrites = false
+    var gate: CheckedContinuation<Void, Never>?
+    var holdWrites = false
     var applied: [ChatAudienceChange] = []
     var decided: [ChatDeskChoice] = []
 
@@ -15,14 +18,32 @@ private actor FakeMemberClient: ChatMemberClient {
         deskItem = ChatDeskItemWire(id: "D1", kind: .handoff, state: .open, revision: 0, createdAt: 1, expiresAt: 2, text: "Post it")
     }
 
+    func seed(members: [String], fullAccess: [String]) {
+        stored.policy = .listed
+        stored.members = members.map { ChatAudienceMemberWire(id: $0, name: $0) }
+        stored.fullAccess = fullAccess
+    }
+
+    func failWrites(_ value: Bool) { failWrites = value }
+    func hold(_ value: Bool) { holdWrites = value }
+    func release() { gate?.resume(); gate = nil }
+    func isHeld() -> Bool { gate != nil }
+
     func bumpElsewhere() { stored.revision += 1; staleOnce = true }
 
     func audience(_ scope: ChatInstallScope) async throws -> ChatAudienceWire { stored }
 
     func setAudience(_ scope: ChatInstallScope, _ change: ChatAudienceChange) async throws -> ChatAudienceWire {
+        if holdWrites { await withCheckedContinuation { gate = $0 } }
+        if failWrites { throw ChatInstallClientError.failed(.gateway) }
         if change.expectedRevision != stored.revision { throw ChatInstallClientError.staleRevision }
         applied.append(change)
         stored.policy = change.policy
+        if let members = change.members {
+            stored.members = members.map { ChatAudienceMemberWire(id: $0, name: $0) }
+            stored.fullAccess.removeAll { !members.contains($0) }
+        }
+        if let fullAccess = change.fullAccess { stored.fullAccess = fullAccess }
         stored.revision += 1
         return stored
     }
@@ -74,6 +95,84 @@ struct ChatMembersModelTests {
         #expect(model.audience?.policy == .ownerOnly)
         await model.setPolicy(.workspace)
         #expect(model.audience?.policy == .workspace)
+    }
+
+    @Test func fullAccessToggleStateMirrorsTheGatewayList() async {
+        let client = FakeMemberClient()
+        await client.seed(members: ["U1", "U2"], fullAccess: ["U2"])
+        let model = ChatMembersModel(client: client)
+        await model.load(scope: scope)
+        #expect(model.audience?.fullAccess == ["U2"])
+    }
+
+    @Test func turningFullAccessOnSendsTheWholeSetAndKeepsOthers() async {
+        let client = FakeMemberClient()
+        await client.seed(members: ["U1", "U2"], fullAccess: ["U2"])
+        let model = ChatMembersModel(client: client)
+        await model.load(scope: scope)
+        await model.setFullAccess("U1", true)
+        #expect(await client.applied.last?.fullAccess == ["U2", "U1"])
+        #expect(Set(model.audience?.fullAccess ?? []) == ["U1", "U2"])
+        #expect(model.notice == nil)
+    }
+
+    @Test func turningFullAccessOffRemovesOnlyThatPerson() async {
+        let client = FakeMemberClient()
+        await client.seed(members: ["U1", "U2"], fullAccess: ["U1", "U2"])
+        let model = ChatMembersModel(client: client)
+        await model.load(scope: scope)
+        await model.setFullAccess("U1", false)
+        #expect(await client.applied.last?.fullAccess == ["U2"])
+        #expect(model.audience?.fullAccess == ["U2"])
+    }
+
+    @Test func aFailedFullAccessWriteRollsBackAndTellsTheOwner() async {
+        let client = FakeMemberClient()
+        await client.seed(members: ["U1"], fullAccess: [])
+        let model = ChatMembersModel(client: client)
+        await model.load(scope: scope)
+        await client.failWrites(true)
+        await model.setFullAccess("U1", true)
+        #expect(model.audience?.fullAccess == [])
+        #expect(model.notice == .notSaved)
+    }
+
+    @Test func fullAccessIsShownImmediatelyAndLocksWritesWhileSaving() async {
+        let client = FakeMemberClient()
+        await client.seed(members: ["U1", "U2"], fullAccess: [])
+        let model = ChatMembersModel(client: client)
+        await model.load(scope: scope)
+        await client.hold(true)
+        let first = Task { await model.setFullAccess("U1", true) }
+        while !(await client.isHeld()) { await Task.yield() }
+        #expect(model.isSaving)
+        #expect(model.audience?.fullAccess == ["U1"])
+        await model.setFullAccess("U2", true)
+        #expect(model.audience?.fullAccess == ["U1"])
+        await client.release()
+        await first.value
+        #expect(await client.applied.count == 1)
+        #expect(!model.isSaving)
+    }
+
+    @Test func removingAMemberDropsTheirFullAccess() async {
+        let client = FakeMemberClient()
+        await client.seed(members: ["U1", "U2"], fullAccess: ["U1", "U2"])
+        let model = ChatMembersModel(client: client)
+        await model.load(scope: scope)
+        await model.removeMember("U1")
+        #expect(model.audience?.members.map(\.id) == ["U2"])
+        #expect(model.audience?.fullAccess == ["U2"])
+        #expect(await client.applied.last?.fullAccess == nil)
+    }
+
+    @Test func decodingWithoutFullAccessYieldsNone() throws {
+        let audience = try JSONDecoder().decode(ChatAudienceWire.self, from: Data(
+            #"{"policy":"listed","include_restricted":false,"member_turns_per_hour":20,"revision":1,"members":[]}"#.utf8))
+        #expect(audience.fullAccess == [])
+        let withIds = try JSONDecoder().decode(ChatAudienceWire.self, from: Data(
+            #"{"policy":"listed","include_restricted":false,"member_turns_per_hour":20,"revision":1,"members":[],"full_access":["U1"]}"#.utf8))
+        #expect(withIds.fullAccess == ["U1"])
     }
 
     @Test func reportingToAChannelTheBotLeftIsRefused() async {

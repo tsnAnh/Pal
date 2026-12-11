@@ -13,6 +13,8 @@ extension GatewayChatInstallClient: ChatMemberClient {
         ]
         if let members = change.members { extra["members"] = .array(members.map(JSONValue.string)) }
         if let include = change.includeRestricted { extra["include_restricted"] = .bool(include) }
+        if let turns = change.memberTurnsPerHour { extra["member_turns_per_hour"] = .int(turns) }
+        if let fullAccess = change.fullAccess { extra["full_access"] = .array(fullAccess.map(JSONValue.string)) }
         if let roles = change.roleIds { extra["role_ids"] = .array(roles.map(JSONValue.string)) }
         if let channels = change.channelIds { extra["channel_ids"] = .array(channels.map(JSONValue.string)) }
         if let mention = change.requireMention { extra["require_mention"] = .bool(mention) }

@@ -94,7 +94,7 @@ final class ConnectAppsModel {
     var mcpSignIn: McpSignInController?
     var ownerSetup: OwnerSetupModel?
     var showsSlack = false
-    var slackStatus = ProfileSlackStatus.loading
+    var slackStatus = MessagingStatus.loading
     var t3Flow: AddressFlowItem?
     var shopifyFlow: AddressFlowItem?
     var t3Reach: T3Reach?

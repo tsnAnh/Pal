@@ -1,3 +1,4 @@
+import PalBotProfile
 import PalConnect
 import PalDesign
 import SwiftUI
@@ -5,28 +6,41 @@ import SwiftUI
 struct SlackLinkStatusView: View {
     let model: SlackModel
     let page: SlackConnectedPage
+    let source: ChatInstallSource
     let close: () -> Void
 
-    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
-    #if os(iOS)
-    @Environment(\.horizontalSizeClass) private var sizeClass
-    #endif
+    @LazyState private var members: ChatMembersModel
+    @LazyState private var grant: SendGrantModel
+    @Environment(\.hermesTheme) private var theme
 
-    private var footerLayout: StepFlowLayout {
-        #if os(macOS)
-        StepFlowLayout.stepper.footerLayout(at: dynamicTypeSize)
-        #else
-        StepFlowLayout(sizeClass: sizeClass).footerLayout(at: dynamicTypeSize)
-        #endif
+    init(model: SlackModel, page: SlackConnectedPage, source: ChatInstallSource, close: @escaping () -> Void) {
+        self.model = model
+        self.page = page
+        self.source = source
+        self.close = close
+        _members = LazyState { ChatMembersModel(client: source.members) }
+        _grant = LazyState { SendGrantModel(provider: .slack, client: source.connections) }
     }
+
+    private var workspace: String { grant.connection?.workspaceName ?? String(localized: "your workspace") }
 
     var body: some View {
         SetupChrome(title: String(localized: "\(model.displayName) in Slack"), accessibilityIdentifier: "slackConnectedPage", close: close) {
             VStack(spacing: 0) {
-                Spacer(minLength: 0)
-                liveState
-                notice
-                Spacer(minLength: 0)
+                ScrollView {
+                    VStack(alignment: .leading, spacing: PalMetrics.screenMargin) {
+                        liveState
+                        notice
+                        if page.state == .online {
+                            SlackMessagingSettings(members: members, grant: grant, name: model.displayName, workspace: workspace)
+                        }
+                        connection
+                    }
+                    .frame(maxWidth: 560, alignment: .leading)
+                    .frame(maxWidth: .infinity)
+                    .padding(PalMetrics.screenMargin)
+                }
+                .scrollIndicators(.hidden)
                 footer
             }
         }
@@ -37,95 +51,83 @@ struct SlackLinkStatusView: View {
         if let problem = page.problem {
             StatusBlock(status: problem, isBusy: model.isReconnecting, identifierPrefix: "slackOffline", perform: reconnect)
         } else {
-            StepFlowCalmView(copy: StepFlowCalmCopy(
-                mark: page.state == .online ? .success : .spinner, title: page.title, body: page.sentence
-            ))
+            VStack(alignment: .leading, spacing: 6) {
+                Text(page.title)
+                    .hermesText(.sheetTitle)
+                    .foregroundStyle(PalTokens.textPrimary)
+                    .accessibilityAddTraits(.isHeader)
+                    .accessibilityIdentifier("slackConnectedTitle")
+                Text(page.sentence)
+                    .hermesText(.rowSubtitle)
+                    .foregroundStyle(PalTokens.textTertiary)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .accessibilityIdentifier("slackConnectedSentence")
+                if page.state == .online, let name = grant.connection?.workspaceName {
+                    Text("In \(name) · ● Live")
+                        .hermesText(.rowSubtitle)
+                        .foregroundStyle(Color(theme.palette.workingDot))
+                        .accessibilityIdentifier("slackConnectedWorkspace")
+                }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
         }
     }
 
     @ViewBuilder
     private var notice: some View {
         if let notice = model.notice {
-            Text(notice)
-                .hermesText(.rowSubtitle)
-                .foregroundStyle(PalTokens.textSecondary)
-                .multilineTextAlignment(.center)
-                .fixedSize(horizontal: false, vertical: true)
-                .padding(.horizontal, PalMetrics.screenMargin)
-                .accessibilityIdentifier("slackNotice")
+            SlackNotice(text: notice, identifier: "slackNotice")
         }
     }
 
-    private var footer: some View {
-        Group {
-            if footerLayout == .stacked {
-                column
-            } else {
-                ViewThatFits(in: .horizontal) {
-                    row
-                    column
+    private var connection: some View {
+        SlackGroup(caption: String(localized: "Connection"), footer: nil, identifier: "slackConnection") {
+            if model.checkFailed {
+                SettingsRow.navigate(String(localized: "Retry"), accessibilityIdentifier: "slackRetryButton") {
+                    Task { await model.recheck() }
                 }
+                PalHairline()
             }
+            SettingsRow.navigate(String(localized: "Update tokens"), accessibilityIdentifier: "slackUpdateTokensButton") {
+                model.beginUpdateTokens()
+            }
+            .disabled(model.isReconnecting)
+            PalHairline()
+            Button { model.confirmsDisconnect = true } label: {
+                HStack {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("Disconnect").hermesText(.rowTitle).fontWeight(.semibold).foregroundStyle(Color(theme.palette.destructive))
+                        Text("Removes \(model.displayName) from this workspace")
+                            .hermesText(.rowSubtitle)
+                            .foregroundStyle(PalTokens.textTertiary)
+                    }
+                    Spacer(minLength: 0)
+                }
+                .padding(PalMetrics.screenMargin)
+                .frame(minHeight: PalMetrics.rowMinimumHeight)
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .disabled(model.isReconnecting)
+            .accessibilityIdentifier("slackDisconnectButton")
         }
-        .setupFooter(fillsWidth: footerLayout.fillsWidth)
     }
 
-    private var row: some View {
-        HStack(spacing: SetupFooterMetrics.mac.buttonSpacing) {
-            disconnect
+    @ViewBuilder
+    private var footer: some View {
+        HStack {
             Spacer(minLength: 0)
-            retry
-            updateTokens
-            primary
-        }
-    }
-
-    private var column: some View {
-        VStack(spacing: SetupFooterMetrics.buttons(fillsWidth: footerLayout.fillsWidth).buttonSpacing) {
-            primary
-            retry
-            updateTokens
-            disconnect
-        }
-    }
-
-    @ViewBuilder
-    private var primary: some View {
-        if !page.offersReconnect {
-            SetupButton(
-                title: String(localized: "Done"), kind: .primary, fillsWidth: footerLayout.fillsWidth, identifier: "slackDoneButton",
-                action: close
-            )
-            .keyboardShortcut(.defaultAction)
-        } else if page.problem == nil {
-            SetupButton(
-                title: String(localized: "Reconnect"), kind: .primary, isBusy: model.isReconnecting,
-                fillsWidth: footerLayout.fillsWidth, identifier: "slackOfflineAction", action: reconnect
-            )
-        }
-    }
-
-    @ViewBuilder
-    private var retry: some View {
-        if model.checkFailed {
-            SetupButton(title: String(localized: "Retry"), fillsWidth: footerLayout.fillsWidth, identifier: "slackRetryButton") {
-                Task { await model.recheck() }
+            if !page.offersReconnect {
+                SetupButton(title: String(localized: "Done"), kind: .primary, identifier: "slackDoneButton", action: close)
+                    .keyboardShortcut(.defaultAction)
+            } else if page.problem == nil {
+                SetupButton(
+                    title: String(localized: "Reconnect"), kind: .primary, isBusy: model.isReconnecting, identifier: "slackOfflineAction",
+                    action: reconnect
+                )
             }
         }
-    }
-
-    private var updateTokens: some View {
-        SetupButton(title: String(localized: "Update tokens"), fillsWidth: footerLayout.fillsWidth, identifier: "slackUpdateTokensButton") {
-            model.beginUpdateTokens()
-        }
-        .disabled(model.isReconnecting)
-    }
-
-    private var disconnect: some View {
-        SetupButton(title: String(localized: "Disconnect"), fillsWidth: footerLayout.fillsWidth, identifier: "slackDisconnectButton") {
-            model.confirmsDisconnect = true
-        }
-        .disabled(model.isReconnecting)
+        .setupFooter(fillsWidth: false)
     }
 
     private func reconnect() {

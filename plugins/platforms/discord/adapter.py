@@ -302,6 +302,7 @@ from gateway.platforms.helpers import (
 )
 from gateway.platforms.helpers import cancel_task, inline_document_text
 from utils import atomic_json_write, env_float
+from gateway.channel_settings.types import Mode
 from gateway.platforms.base import (
     BasePlatformAdapter, SendResult, unauthorized_action_notice,
     cache_image_from_url, cache_image_from_bytes_async, cache_audio_from_url, cache_audio_from_bytes_async,
@@ -548,8 +549,8 @@ def _clean_discord_id(entry: str) -> str:
 # — and their discord.py event tasks are created — inside _profile_runtime_scope, so the contextvar
 # propagates) and falls back to os.getenv only outside multiplex.
 _GATE_ENV_KEYS = (
-    "DISCORD_ALLOWED_USERS", "DISCORD_ALLOWED_ROLES", "DISCORD_ALLOWED_CHANNELS",
-    "DISCORD_IGNORED_CHANNELS", "DISCORD_NO_THREAD_CHANNELS", "DISCORD_FREE_RESPONSE_CHANNELS",
+    "DISCORD_ALLOWED_USERS", "DISCORD_ALLOWED_ROLES",
+    "DISCORD_IGNORED_CHANNELS", "DISCORD_NO_THREAD_CHANNELS",
     "DISCORD_MISSED_MESSAGE_BACKFILL_CHANNELS", "DISCORD_ALLOW_ALL_USERS", "DISCORD_ALLOW_BOTS",
     "GATEWAY_ALLOW_ALL_USERS", "GATEWAY_ALLOWED_USERS",
 )
@@ -1168,6 +1169,7 @@ from plugins.platforms.discord.adapter_authorization import DiscordAuthorization
 from plugins.platforms.discord.adapter_slash_auth import DiscordSlashAuthMixin
 from plugins.platforms.discord.adapter_pal_command import DiscordPalCommandMixin
 from plugins.platforms.discord.adapter_personas import DiscordPersonaMixin
+from plugins.platforms.discord.adapter_channel_settings import DiscordChannelSettingsMixin
 from plugins.platforms.discord.adapter_live_gates import DiscordLiveGatesMixin
 from plugins.platforms.discord.adapter_pending_access import DiscordPendingAccessMixin
 from plugins.platforms.discord.adapter_thread_titles import DiscordThreadTitlesMixin, SemanticThreadRenames
@@ -1177,7 +1179,7 @@ from plugins.platforms.discord.adapter_vault_code import DiscordVaultCodeMixin, 
 from plugins.platforms.discord.adapter_clarify import DiscordClarifyMixin, build_clarify_choice_view
 
 
-class DiscordAdapter(DiscordLiveGatesMixin, DiscordPendingAccessMixin, DiscordAuthorizationMixin, DiscordMediaMixin, DiscordThreadTitlesMixin, DiscordVoiceInfoMixin,
+class DiscordAdapter(DiscordChannelSettingsMixin, DiscordLiveGatesMixin, DiscordPendingAccessMixin, DiscordAuthorizationMixin, DiscordMediaMixin, DiscordThreadTitlesMixin, DiscordVoiceInfoMixin,
                      DiscordSlashAuthMixin, DiscordReactionsMixin, DiscordVaultCodeMixin, DiscordPersonaMixin,
                      DiscordClarifyMixin, DiscordPalCommandMixin, BasePlatformAdapter):
     """Discord bot adapter: guild/DM messages, threads, slash commands, button approvals, reactions."""
@@ -1693,9 +1695,7 @@ class DiscordAdapter(DiscordLiveGatesMixin, DiscordPendingAccessMixin, DiscordAu
                     parent_id = None
                     if hasattr(message.channel, "parent_id") and message.channel.parent_id:
                         parent_id = str(message.channel.parent_id)
-                    free_channels = self._discord_free_response_channels()
-                    channel_keys = self._discord_channel_keys(message, parent_id)
-                    if "*" not in free_channels and not (channel_keys & free_channels):
+                    if not self._discord_is_free_channel(message, parent_id):
                         # Every other silent return in this function is at least guessable from
                         # the outside; this one is not, and an operator seeing no log line cannot
                         # tell it apart from the gateway never receiving the event.
@@ -2378,8 +2378,8 @@ class DiscordAdapter(DiscordLiveGatesMixin, DiscordPendingAccessMixin, DiscordAu
         return str(raw).strip().lower() in ("true", "1", "yes", "on")
 
     def _missed_message_backfill_channels(self) -> set[str]:
-        """Channels to scan for missed messages after reconnect: union of allowed and
-        free-response channels by default; ``channels: "*"`` scans every text channel."""
+        """Channels to scan for missed messages after reconnect: the channels the settings store
+        enables or answers freely, plus Pal bot channels, by default; ``channels: "*"`` scans every text channel."""
         configured = self.config.extra.get("missed_message_backfill")
         if isinstance(configured, dict) and "channels" in configured:
             raw = configured.get("channels")
@@ -2390,8 +2390,7 @@ class DiscordAdapter(DiscordLiveGatesMixin, DiscordPendingAccessMixin, DiscordAu
                 return channels
         raw = self._gate_env("DISCORD_MISSED_MESSAGE_BACKFILL_CHANNELS")
         if not raw.strip():
-            allowed = self._get_allowed_channels()
-            return allowed | self._discord_free_response_channels()
+            return self._discord_enabled_channel_ids() | self._bot_channel_ids()
         return self._gate_csv_set(raw)
 
     def _missed_message_backfill_number(self, key: str, env_key: str, default, cast, lo, hi=None):
@@ -2519,12 +2518,10 @@ class DiscordAdapter(DiscordLiveGatesMixin, DiscordPendingAccessMixin, DiscordAu
         """Run one recovered message through the live Discord ingress gates."""
         if not isinstance(message.channel, discord.DMChannel):
             parent_id = self._get_parent_channel_id(message.channel)
-            channel_keys = self._discord_channel_keys(message, parent_id)
-            free_channels = self._discord_free_response_channels()
+            if not self._discord_message_settings(message).values.enabled:
+                return False
             if (
-                self._discord_require_mention()
-                and "*" not in free_channels
-                and not (channel_keys & free_channels)
+                not self._discord_is_free_channel(message, parent_id)
                 and not self._in_bot_thread(message)
                 and not self._self_is_explicitly_mentioned(message)
             ):
@@ -3970,17 +3967,6 @@ class DiscordAdapter(DiscordLiveGatesMixin, DiscordPendingAccessMixin, DiscordAu
             except OSError:
                 pass
 
-    def _discord_channel_ids_allowed(self, channel_ids: set[str]) -> bool:
-        """True when *channel_ids* intersect ``DISCORD_ALLOWED_CHANNELS``."""
-        if not channel_ids:
-            return False
-        allowed = self._get_allowed_channels()
-        if not allowed:
-            return False
-        if "*" in allowed:
-            return True
-        return bool(channel_ids & allowed)
-
     def _is_pairing_approved_user(self, user_id: str) -> bool:
         """True when the Discord user has an explicit Hermes pairing grant."""
         user_id = str(user_id or "").strip()
@@ -3996,8 +3982,8 @@ class DiscordAdapter(DiscordLiveGatesMixin, DiscordPendingAccessMixin, DiscordAu
         self, user_id: str, author=None, *, guild=None, is_dm: bool = False,
         channel_ids: Optional[set[str]] = None,
     ) -> bool:
-        """Allow via DISCORD_ALLOWED_USERS/ROLES (OR); with no allowlists, validated channel
-        context may pass on DISCORD_ALLOWED_CHANNELS (never voice). Role checks are guild-scoped:
+        """Allow via DISCORD_ALLOWED_USERS/ROLES (OR); with no allowlists, a channel the
+        owner enabled one by one may pass (never voice). Role checks are guild-scoped:
         DMs use user IDs only unless ``discord.dm_role_auth_guild`` names one guild (no escalation).
         """
         self._refresh_live_gates()
@@ -4023,7 +4009,7 @@ class DiscordAdapter(DiscordLiveGatesMixin, DiscordPendingAccessMixin, DiscordAu
             if (
                 not is_dm
                 and channel_ids is not None
-                and self._discord_channel_ids_allowed(channel_ids)
+                and self._discord_channel_ids_allowed(getattr(guild, "id", None), channel_ids)
             ):
                 return True
             return False
@@ -4073,7 +4059,7 @@ class DiscordAdapter(DiscordLiveGatesMixin, DiscordPendingAccessMixin, DiscordAu
         allowed_roles = getattr(self, "_allowed_role_ids", set()) or set()
         if allowed_users or allowed_roles:
             return
-        if self._get_allowed_channels():
+        if self._discord_channel_allowlist_active():
             return
         if self._discord_allow_all_users():
             return
@@ -4082,8 +4068,8 @@ class DiscordAdapter(DiscordLiveGatesMixin, DiscordPendingAccessMixin, DiscordAu
         self._warned_fail_closed_default = True
         logger.warning(
             "[%s] Discord messages are being denied because no allowlist is configured. "
-            "Set DISCORD_ALLOWED_USERS, DISCORD_ALLOWED_ROLES, or "
-            "DISCORD_ALLOWED_CHANNELS, or set DISCORD_ALLOW_ALL_USERS=true for open access.",
+            "Set DISCORD_ALLOWED_USERS or DISCORD_ALLOWED_ROLES, enable channels one by one in the "
+            "channel settings, or set DISCORD_ALLOW_ALL_USERS=true for open access.",
             self.name,
         )
 
@@ -4722,20 +4708,21 @@ class DiscordAdapter(DiscordLiveGatesMixin, DiscordPendingAccessMixin, DiscordAu
         # (#69178).
         parent_id = (self._get_parent_channel_id(interaction.channel) if is_thread else None) or ""
         # Without the role grant the gateway refuses a role-only member the slash gate admitted.
+        guild_id = self._interaction_guild_id(interaction)
         source = self.build_source(
             chat_id=str(interaction.channel_id), chat_name=chat_name, chat_type=chat_type,
             user_id=str(interaction.user.id), user_name=interaction.user.display_name,
             thread_id=thread_id, chat_topic=chat_topic,
-            guild_id=self._interaction_guild_id(interaction), parent_chat_id=parent_id or None,
+            guild_id=guild_id, parent_chat_id=parent_id or None,
             role_authorized=self._slash_role_grant(interaction),
         )
         msg_type = MessageType.COMMAND if text.startswith("/") else MessageType.TEXT
         channel_id = str(interaction.channel_id)
         return MessageEvent(
             text=text, message_type=msg_type, source=source, raw_message=interaction,
-            channel_prompt=self._resolve_channel_prompt(channel_id, parent_id or None),
+            channel_prompt=self._resolve_channel_prompt(channel_id, parent_id or None, guild_id),
             # Bound skills load only when a session starts, and "/skill x" or "/queue" can start one.
-            auto_skill=self._resolve_channel_skills(channel_id, parent_id or None),
+            auto_skill=self._resolve_channel_skills(channel_id, parent_id or None, guild_id),
         )
 
     # --- Thread creation helpers ---
@@ -4784,29 +4771,14 @@ class DiscordAdapter(DiscordLiveGatesMixin, DiscordPendingAccessMixin, DiscordAu
             guild_id=self._interaction_guild_id(interaction), parent_chat_id=_parent_id or None,
             role_authorized=self._slash_role_grant(interaction),
         )
-        _skills = self._resolve_channel_skills(thread_id, _parent_id or None)
-        _channel_prompt = self._resolve_channel_prompt(thread_id, _parent_id or None)
+        _guild_id = self._interaction_guild_id(interaction)
+        _skills = self._resolve_channel_skills(thread_id, _parent_id or None, _guild_id)
+        _channel_prompt = self._resolve_channel_prompt(thread_id, _parent_id or None, _guild_id)
         event = MessageEvent(
             text=text, message_type=MessageType.TEXT, source=source, raw_message=interaction,
             auto_skill=_skills, channel_prompt=_channel_prompt,
         )
         await self.handle_message(event)
-
-    def _resolve_channel_skills(self, channel_id: str, parent_id: str | None = None) -> list[str] | None:
-        """Look up auto-skill bindings for a channel (parent_id lets forum threads inherit).
-
-        Config format (in platform extra):
-            channel_skill_bindings:
-              - id: "123456"
-                skills: ["skill-a", "skill-b"]
-        """
-        from gateway.platforms.base import resolve_channel_skills
-        return resolve_channel_skills(self.config.extra, channel_id, parent_id)
-
-    def _resolve_channel_prompt(self, channel_id: str, parent_id: str | None = None) -> str | None:
-        """Resolve a Discord per-channel prompt, preferring the exact channel over its parent."""
-        from gateway.platforms.base import resolve_channel_prompt
-        return resolve_channel_prompt(self.config.extra, channel_id, parent_id)
 
     def _extra_or_env_flag(self, key: str, env_key: str, env_default: str, *, truthy: bool) -> bool:
         """Boolean: explicit scoped ``env_key`` → ``config.extra[key]`` (str parsed permissively) →
@@ -4820,10 +4792,6 @@ class DiscordAdapter(DiscordLiveGatesMixin, DiscordPendingAccessMixin, DiscordAu
             return configured
         text = str(configured).strip().lower()
         return text in {"true", "1", "yes", "on"} if truthy else text not in {"false", "0", "no", "off"}
-
-    def _discord_require_mention(self) -> bool:
-        """Return whether Discord channel messages require a bot mention."""
-        return self._extra_or_env_flag("require_mention", "DISCORD_REQUIRE_MENTION", "true", truthy=False)
 
     def _discord_free_response_auto_thread(self) -> bool:
         """Free-response channels also auto-thread when opted in; default replies inline."""
@@ -4907,10 +4875,6 @@ class DiscordAdapter(DiscordLiveGatesMixin, DiscordPendingAccessMixin, DiscordAu
             return {str(part).strip() for part in raw if str(part).strip()}
         return {part.strip() for part in str(raw).split(",") if part.strip()}
 
-    def _get_allowed_channels(self) -> set:
-        """This adapter's DISCORD_ALLOWED_CHANNELS gate (per-profile)."""
-        return self._gate_csv_set(self._gate_raw("allowed_channels", "DISCORD_ALLOWED_CHANNELS"))
-
     def _get_ignored_channels(self) -> set:
         """This adapter's DISCORD_IGNORED_CHANNELS gate (per-profile)."""
         return self._gate_csv_set(self._gate_raw("ignored_channels", "DISCORD_IGNORED_CHANNELS"))
@@ -4988,12 +4952,12 @@ class DiscordAdapter(DiscordLiveGatesMixin, DiscordPendingAccessMixin, DiscordAu
         self._bot_tag_debounce_until[key] = now + self._bot_tag_window_seconds()
         return True
 
-    def _discord_free_response_channels(self) -> set:
-        """Channel IDs/names needing no mention; a lone "*" is preserved for wildcard short-circuit."""
-        raw = self.config.extra.get("free_response_channels")
-        if raw is None:
-            raw = self._gate_env("DISCORD_FREE_RESPONSE_CHANNELS")
-        return self._gate_csv_set(raw) | self._bot_channel_ids()
+    def _discord_is_free_channel(self, message: Any, parent_id: Optional[str] = None) -> bool:
+        """Answers without an @mention: the channel's mode is free, or it is a Pal bot channel."""
+        return (
+            self._discord_message_settings(message).values.mode is Mode.FREE
+            or bool(self._discord_channel_keys(message, parent_id) & self._bot_channel_ids())
+        )
 
     def _raw_mentioned_user_ids(self, message: Any) -> set:
         """Extract user-mention IDs (``<@ID>`` and legacy ``<@!ID>``) from raw content,
@@ -5772,11 +5736,8 @@ class DiscordAdapter(DiscordLiveGatesMixin, DiscordPendingAccessMixin, DiscordAu
         """Handle one Discord message and report whether it reached dispatch."""
         # Server channels (not DMs) require @mention unless free-response or an already-joined thread.
         #
-        # Config (discord.* in config.yaml or DISCORD_* env vars):
-        #   discord.require_mention: Require @mention in server channels (default: true)
-        #   discord.free_response_channels: Channel IDs where bot responds without mention
+        # Per-channel settings (enabled, mode) come from the channel settings store; config.yaml / env:
         #   discord.ignored_channels: Channel IDs where bot NEVER responds (even when mentioned)
-        #   discord.allowed_channels: If set, bot ONLY responds in these channels (whitelist)
         #   discord.no_thread_channels: Channel IDs where bot responds directly without creating thread
         #   discord.auto_thread: Auto-create thread on @mention in channels (default: true)
         #   discord.free_response_auto_thread: Free-response channels also auto-thread (default: false)
@@ -5807,33 +5768,30 @@ class DiscordAdapter(DiscordLiveGatesMixin, DiscordPendingAccessMixin, DiscordAu
                 normalized_content = normalized_content.replace(f"<@{self._client.user.id}>", "").strip()
                 normalized_content = normalized_content.replace(f"<@!{self._client.user.id}>", "").strip()
             message.content = normalized_content
+        channel_settings = self._discord_message_settings(message)
         if not isinstance(message.channel, discord.DMChannel):
             channel_ids = {str(message.channel.id)}
             if parent_channel_id:
                 channel_ids.add(parent_channel_id)
             channel_keys = self._discord_channel_keys(message, parent_channel_id)
-            allowed_channels = self._get_allowed_channels()
-            if allowed_channels:
-                if "*" not in allowed_channels and not (channel_keys & allowed_channels):
-                    logger.debug("[%s] Ignoring message in non-allowed channel: %s", self.name, channel_keys)
-                    return False
+            if not channel_settings.values.enabled:
+                logger.debug("[%s] Ignoring message in channel not enabled: %s", self.name, channel_keys)
+                return False
             ignored_channels = self._get_ignored_channels()
             if "*" in ignored_channels or (channel_keys & ignored_channels):
                 logger.debug("[%s] Ignoring message in ignored channel: %s", self.name, channel_keys)
                 return False
-            free_channels = self._discord_free_response_channels()
-            require_mention = self._discord_require_mention()
             # Voice-linked text channel is free-response while voice is active (exact channel only).
             voice_linked_ids = {str(ch_id) for ch_id in self._voice_text_channels.values()}
             current_channel_id = str(message.channel.id)
             is_voice_linked_channel = current_channel_id in voice_linked_ids
             is_free_channel = (
-                "*" in free_channels
-                or bool(channel_keys & free_channels)
+                channel_settings.values.mode is Mode.FREE
+                or bool(channel_keys & self._bot_channel_ids())
                 or is_voice_linked_channel
             )
             in_bot_thread = self._in_bot_thread(message)
-            if require_mention and not is_free_channel and not in_bot_thread:
+            if not is_free_channel and not in_bot_thread:
                 if (
                     not self._self_is_explicitly_mentioned(message)
                     and not mention_prefix
@@ -5938,7 +5896,7 @@ class DiscordAdapter(DiscordLiveGatesMixin, DiscordPendingAccessMixin, DiscordAu
         if not _is_dm and self._discord_history_backfill():
             # Backfill on a gap: mention-gated channels, any thread (processing/restart gaps), any
             # reply (hydrate context around the referenced message). DMs/fresh auto-threads: nothing.
-            _has_mention_gap = require_mention and not is_free_channel and not in_bot_thread
+            _has_mention_gap = not is_free_channel and not in_bot_thread
             _is_reply = message.reference is not None
             if (_has_mention_gap or is_thread or _is_reply) and auto_threaded_channel is None:
                 _backfill_text = await self._fetch_channel_context(
@@ -5961,8 +5919,8 @@ class DiscordAdapter(DiscordLiveGatesMixin, DiscordPendingAccessMixin, DiscordAu
         _chan = message.channel
         _parent_id = str(getattr(_chan, "parent_id", "") or "")
         _chan_id = str(getattr(_chan, "id", ""))
-        _skills = self._resolve_channel_skills(_chan_id, _parent_id or None)
-        _channel_prompt = self._resolve_channel_prompt(_chan_id, _parent_id or None)
+        _skills = list(channel_settings.values.skills) or None
+        _channel_prompt = channel_settings.values.instructions or None
         reply_to_id = None
         reply_to_text = None
         if message.reference:
@@ -6733,7 +6691,6 @@ async def _standalone_send(
 
 
 _YAML_BOOL_ENV_KEYS = (
-    ("require_mention", "DISCORD_REQUIRE_MENTION"),
     ("thread_require_mention", "DISCORD_THREAD_REQUIRE_MENTION"),
     ("bots_require_inline_mention", "DISCORD_BOTS_REQUIRE_INLINE_MENTION"),
 )
@@ -6789,7 +6746,6 @@ def _apply_yaml_config(yaml_cfg: dict, discord_cfg: dict) -> dict | None:
     _gate("allowed_roles", "DISCORD_ALLOWED_ROLES", from_platform_extra=True)
     _gate("allow_all_users", "DISCORD_ALLOW_ALL_USERS", from_platform_extra=True, lower=True)
     _gate("allow_bots", "DISCORD_ALLOW_BOTS", from_platform_extra=True, lower=True)
-    _gate("free_response_channels", "DISCORD_FREE_RESPONSE_CHANNELS", from_platform_extra=False)
     for key, env_key in (
         ("auto_thread", "DISCORD_AUTO_THREAD"),
         ("free_response_auto_thread", "DISCORD_FREE_RESPONSE_AUTO_THREAD"),
@@ -6802,7 +6758,6 @@ def _apply_yaml_config(yaml_cfg: dict, discord_cfg: dict) -> dict | None:
     if isinstance(backfill_cfg, dict):
         seeded_extra["missed_message_backfill"] = dict(backfill_cfg)
     _gate("ignored_channels", "DISCORD_IGNORED_CHANNELS", from_platform_extra=False)
-    _gate("allowed_channels", "DISCORD_ALLOWED_CHANNELS", from_platform_extra=False)
     _gate("no_thread_channels", "DISCORD_NO_THREAD_CHANNELS", from_platform_extra=False)
     # history_backfill: recover mention-gated channel messages between bot turns.
     if "history_backfill" in discord_cfg:
@@ -6862,8 +6817,8 @@ def register(ctx) -> None:
         install_hint="Run `hermes setup` to install Discord support.",
         setup_fn=interactive_setup,
         # YAML→env config bridge — owns the translation of ``config.yaml`` ``discord:`` keys
-        # (require_mention, free_response_channels, auto_thread, free_response_auto_thread,
-        # reactions, ignored_channels, allowed_channels, no_thread_channels, allow_mentions.*,
+        # (auto_thread, free_response_auto_thread,
+        # reactions, ignored_channels, no_thread_channels, allow_mentions.*,
         # reply_to_mode, thread_require_mention)
         # into ``DISCORD_*`` env vars that the adapter reads via ``os.getenv()``. Replaces the hardcoded
         # block that used to live in ``gateway/config.py``. Hook contract: #24836.

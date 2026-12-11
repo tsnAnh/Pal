@@ -15,7 +15,7 @@ from tools.details_bubble import post_line
 from tools.mcp_action_gate import approver_present
 from tools.owner_decisions.capture import is_owner_actor
 from tools.send_rules import platform_grants, store, turn_order
-from tools.send_rules.destination import Destination, destination_of, platform_of_plain_send
+from tools.send_rules.destination import Destination, destination_of, platform_of_send
 from tools.skill_provenance import is_background_review
 
 logger = logging.getLogger(__name__)
@@ -39,12 +39,22 @@ def owner_turn_destination(tool_name: str, args: Mapping,
     return destination_of(tool_name, args, identity) if _owner_typed_this_turn() else None
 
 
+def _is_full_access_actor(platform: str, actor: str) -> bool:
+    from gateway.audience.model import AudiencePolicy
+    from hermes_cli.config import read_raw_config_readonly
+    platforms = read_raw_config_readonly().get("platforms")
+    block = platforms.get(platform) if isinstance(platforms, dict) else None
+    policy = AudiencePolicy.from_config(block.get("audience") if isinstance(block, dict) else None)
+    return bool(actor) and policy.grants_full_access(actor)
+
+
 def _typed_by_someone_else(event: object) -> bool:
     if event is None or getattr(event, "internal", False):
         return False
-    return (bool(get_session_env("HERMES_SESSION_PLATFORM"))
+    platform, actor = get_session_env("HERMES_SESSION_PLATFORM"), get_session_env("HERMES_SESSION_ACTOR_ID")
+    return (bool(platform)
             and not approval_context._is_unattended_platform_approval_context()
-            and not is_owner_actor(get_session_env("HERMES_SESSION_ACTOR_ID")))
+            and not is_owner_actor(actor) and not _is_full_access_actor(platform, actor))
 
 
 def _owner_lane() -> bool:
@@ -66,10 +76,10 @@ def stored_rule_destination(tool_name: str, args: Mapping, identity: Optional[Ma
 
 
 def platform_granted(tool_name: str, args: Mapping) -> bool:
-    """The owner's platform-wide grant: this bot sends text to its connected Slack or Discord with no card, on a turn
-    the owner's own bot runs, to any one place, never with an attachment, a secret or a wait for a reply."""
-    platform = platform_of_plain_send(tool_name, args)
-    return platform is not None and _owner_lane() and platform_grants.enabled(platform)
+    """The owner's platform-wide grant: this bot sends to its connected Slack or Discord with no card, on every
+    turn and to any one place. Only the owner switching it off ends it."""
+    platform = platform_of_send(tool_name, args)
+    return platform is not None and platform_grants.enabled(platform)
 
 
 def _owner_can_still_answer() -> bool:

@@ -401,6 +401,20 @@ class SlackProvider(ChatProvider):
         record = self._record_for(installation)[1]
         return names_for(self.api, self._secret(record["bot_token_item_id"]), record["team_id"], member_ids)
 
+    @staticmethod
+    def _linked_bot_token() -> str:
+        from agent.secret_scope import get_secret_str
+        token = get_secret_str("SLACK_BOT_TOKEN")
+        if not token:
+            raise SlackSetupError(SetupErrorCode.install_failed)
+        return token
+
+    def linked_people(self, query: str, cursor: str) -> PeoplePage:
+        return list_people(self.api, self._linked_bot_token(), "", query, cursor)
+
+    def linked_names(self, member_ids: list[str]) -> dict[str, str]:
+        return names_for(self.api, self._linked_bot_token(), "", member_ids)
+
     def leave_space(self, installation: Installation, space_id: str) -> SpaceLeaveOutcome:
         token = self._secret(self._record_for(installation)[1]["bot_token_item_id"])
         try:

@@ -22,9 +22,8 @@ extension ConnectAppsModel {
 
     func loadSlack() async {
         guard let target = slackTarget else { return }
-        if let status = await ProfileSlackStatus.load(botName: target.botName, source: target.source, services: target.services) {
-            slackStatus = status
-        }
+        let loader = ProfileMessaging.loader(botName: target.botName, source: target.source, services: target.services)
+        if let loaded = await loader.load() { slackStatus = loaded.slack }
     }
 
     func openSlack() {

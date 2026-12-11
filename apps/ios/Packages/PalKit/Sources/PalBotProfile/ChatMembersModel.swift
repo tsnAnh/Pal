@@ -65,10 +65,26 @@ public final class ChatMembersModel {
     public func removeMember(_ id: String) async {
         let remaining = (audience?.members ?? []).map(\.id).filter { $0 != id }
         await setMembers(remaining)
+        if audience?.fullAccess.contains(id) == true, audience?.members.contains(where: { $0.id == id }) == false {
+            audience?.fullAccess.removeAll { $0 == id }
+        }
+    }
+
+    public func setFullAccess(_ id: String, _ enabled: Bool) async {
+        guard let current = audience, !isSaving else { return }
+        var ids = current.fullAccess.filter { $0 != id }
+        if enabled { ids.append(id) }
+        audience?.fullAccess = ids
+        let saved = await change { ChatAudienceChange(policy: $0.policy, fullAccess: ids, expectedRevision: $0.revision) }
+        if !saved, audience?.revision == current.revision { audience?.fullAccess = current.fullAccess }
     }
 
     public func setIncludeRestricted(_ include: Bool) async {
         await change { ChatAudienceChange(policy: $0.policy, includeRestricted: include, expectedRevision: $0.revision) }
+    }
+
+    public func setMemberTurnsPerHour(_ turns: Int) async {
+        await change { ChatAudienceChange(policy: $0.policy, memberTurnsPerHour: turns, expectedRevision: $0.revision) }
     }
 
     public func setReport(_ destination: ChatReportDestinationWire) async {
@@ -106,13 +122,15 @@ public final class ChatMembersModel {
         return try await client.people(scope, query: query, cursor: cursor)
     }
 
-    private func change(_ build: (ChatAudienceWire) -> ChatAudienceChange) async {
-        guard let scope, let current = audience, !isSaving else { return }
+    @discardableResult
+    private func change(_ build: (ChatAudienceWire) -> ChatAudienceChange) async -> Bool {
+        guard let scope, let current = audience, !isSaving else { return false }
         isSaving = true
         notice = nil
         defer { isSaving = false }
         do {
             audience = try await client.setAudience(scope, build(current))
+            return true
         } catch is CancellationError {
         } catch ChatInstallClientError.staleRevision {
             await reload()
@@ -120,6 +138,7 @@ public final class ChatMembersModel {
         } catch {
             notice = Self.notice(for: error)
         }
+        return false
     }
 
     private static func notice(for error: any Error) -> Notice {

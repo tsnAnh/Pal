@@ -6,6 +6,7 @@ import SwiftUI
 
 struct DiscordConnectedView: View {
     let access: DiscordAccessModel
+    let grant: SendGrantModel
     let setup: DiscordSetupModel
     let installed: DiscordInstalled
     let close: () -> Void
@@ -26,6 +27,7 @@ struct DiscordConnectedView: View {
                     VStack(alignment: .leading, spacing: PalMetrics.screenMargin) {
                         status
                         content
+                        sending
                         problem
                         disconnect
                     }
@@ -37,6 +39,7 @@ struct DiscordConnectedView: View {
                 footer
             }
         }
+        .task { await grant.load() }
         .task {
             await access.load(scope: scope)
             while !Task.isCancelled {
@@ -119,6 +122,15 @@ struct DiscordConnectedView: View {
             )
         }
         .disabled(access.audience == nil || access.isSaving)
+    }
+
+    @ViewBuilder
+    private var sending: some View {
+        if grant.isVisible {
+            SlackGroup(caption: String(localized: "Sending"), footer: nil, identifier: "discordSending") {
+                SendGrantRow(model: grant)
+            }
+        }
     }
 
     @ViewBuilder

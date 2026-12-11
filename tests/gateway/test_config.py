@@ -1629,10 +1629,10 @@ class TestTopLevelBlockVsAuthoredExtra:
     """The semantic YAML owner wins at both the extra and adapter/env boundaries."""
 
     @pytest.mark.parametrize("platform,block,authored,global_value,operator_env", [
-        ("slack", {"require_mention": False, "strict_mention": False, "thread_require_mention": False,
-                   "free_response_channels": [], "allow_bots": False},
-         {"require_mention": True, "strict_mention": True, "thread_require_mention": True,
-          "free_response_channels": ["C1", "C2"]}, None, None),
+        ("slack", {"ignore_other_user_mentions": False, "strict_mention": False, "thread_require_mention": False,
+                   "ignored_channels": [], "allow_bots": False},
+         {"ignore_other_user_mentions": True, "strict_mention": True, "thread_require_mention": True,
+          "ignored_channels": ["C1", "C2"]}, None, None),
         ("slack", {"extra": {"strict_mention": False, "allow_bots": True}},
          {"strict_mention": True}, None, None),
         ("slack", {"allow_bots": True}, {"strict_mention": True}, None, None),
@@ -1682,9 +1682,9 @@ class TestTopLevelBlockVsAuthoredExtra:
             assert sum(bool(re.search(rf"\b{re.escape(key)}\b", msg)) for msg in warnings) == 1
         if platform == "slack" and "strict_mention" in block:
             assert os.environ["SLACK_STRICT_MENTION"] == str(expected["strict_mention"]).lower()
-        if "free_response_channels" in block:
+        if "ignored_channels" in block:
             assert os.environ["SLACK_THREAD_REQUIRE_MENTION"] == "true"
-            assert os.environ["SLACK_FREE_RESPONSE_CHANNELS"] == "C1,C2"
+            assert os.environ["SLACK_IGNORED_CHANNELS"] == "C1,C2"
         if platform == "telegram":
             from gateway.platform_registry import platform_registry
             entry = next(e for e in platform_registry.all_entries() if e.name == "telegram")
@@ -1706,9 +1706,11 @@ class TestTopLevelBlockVsAuthoredExtra:
         managed = tmp_path / "managed"
         home.mkdir()
         managed.mkdir()
-        pin = {"require_mention": True, "allow_from": ["U_ADMIN"]}
+        rm_key = "ignore_other_user_mentions" if platform == "slack" else "require_mention"
+        env_key = f"{platform.upper()}_" + rm_key.upper()
+        pin = {rm_key: True, "allow_from": ["U_ADMIN"]}
         user = {"platforms": {platform: {"enabled": True, "extra": {
-            "require_mention": False, "allow_from": ["U_USER"], "strict_mention": True}}}}
+            rm_key: False, "allow_from": ["U_USER"], "strict_mention": True}}}}
         managed_cfg = {
             "root": {platform: pin},
             "root-extra": {platform: {"extra": pin}},
@@ -1718,10 +1720,10 @@ class TestTopLevelBlockVsAuthoredExtra:
         }.get(source, {})
         if source == "legacy":
             (home / "gateway.json").write_text(json.dumps({"platforms": {platform: {
-                "enabled": True, "extra": {"require_mention": True, "strict_mention": True}}}}), encoding="utf-8")
-            user = {platform: {"require_mention": False, "strict_mention": False}}
+                "enabled": True, "extra": {rm_key: True, "strict_mention": True}}}}), encoding="utf-8")
+            user = {platform: {rm_key: False, "strict_mention": False}}
         elif source == "managed-extra":
-            user = {platform: {"require_mention": False, "allow_from": ["U_USER"]}}
+            user = {platform: {rm_key: False, "allow_from": ["U_USER"]}}
         if source.startswith("dict-"):
             user["platforms"][platform]["extra"] = {"channel_prompts": {"C_USER": "user prompt"}}
             if source == "dict-overlap":
@@ -1729,7 +1731,7 @@ class TestTopLevelBlockVsAuthoredExtra:
             managed_cfg = {"platforms": {platform: {"extra": {"channel_prompts": {"C_ADMIN": "admin prompt"}}}}}
         if source == "root-sibling":
             user[platform] = {"allow_bots": True}
-            user["require_mention"] = False
+            user[rm_key] = False
             managed_cfg = {"gateway": {"platforms": {platform: {"extra": pin}}}}
         (home / "config.yaml").write_text(json.dumps(user), encoding="utf-8")
         (managed / "config.yaml").write_text(json.dumps(managed_cfg), encoding="utf-8")
@@ -1747,14 +1749,14 @@ class TestTopLevelBlockVsAuthoredExtra:
         if source == "root-sibling":
             assert str(extra["allow_bots"]).lower() == "true"
         if source == "legacy":
-            assert extra["require_mention"] is False
+            assert extra[rm_key] is False
             assert extra["strict_mention"] is False
-            assert os.environ["SLACK_REQUIRE_MENTION"] == "false"
+            assert os.environ[env_key] == "false"
             assert os.environ["SLACK_STRICT_MENTION"] == "false"
         else:
-            assert extra["require_mention"] is True
+            assert extra[rm_key] is True
             assert extra["allow_from"] in (["U_ADMIN"], "U_ADMIN")
-            assert os.environ.get("SLACK_REQUIRE_MENTION", "true") == "true"
+            assert os.environ.get(env_key, "true") == "true"
             if source != "managed-extra":
                 assert extra["strict_mention"] is True
         if source != "managed-extra":

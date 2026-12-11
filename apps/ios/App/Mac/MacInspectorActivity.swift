@@ -17,8 +17,16 @@ struct InspectorActivity: View {
         VStack(spacing: 0) {
             InspectorRoutinesSection(routines: routines, creation: $creation)
             InspectorSlackSection(botName: botName, router: router, profile: profile)
-            InspectorDiscordSection(botName: botName, router: router)
+            InspectorDiscordSection(botName: botName, router: router, profile: profile)
             InspectorComputerSection(botName: botName, router: router, profile: profile)
+            InspectorSection(title: String(localized: "Channels"), identifier: "inspectorChannels") {
+                InspectorLinkRow(identifier: "profileChannelsRow", router: router, route: .channels(botName: botName)) {
+                    PalIcon("number", ink: .secondary).font(.system(size: 13)).frame(width: 18)
+                    Text("Channels").font(.system(size: 12)).foregroundStyle(PalTokens.textPrimary)
+                    Spacer(minLength: 0)
+                    PalIcon("chevron.right", ink: .tertiary).font(.system(size: 9, weight: .semibold))
+                }
+            }
             InspectorSection(title: String(localized: "Model"), identifier: "inspectorModel") {
                 InspectorLinkRow(identifier: "profileModelRow", router: router, route: .botModel(botName: botName)) {
                     PalIcon("cpu", ink: .secondary).font(.system(size: 13)).frame(width: 18)
@@ -66,33 +74,54 @@ private struct InspectorSlackSection: View {
 
     var body: some View {
         InspectorSection(title: String(localized: "Slack"), identifier: "inspectorSlack") {
-            InspectorLinkRow(identifier: "profileSlackRow", router: router, route: .slack(botName: botName)) {
-                SlackMark().frame(width: 14, height: 14)
-                VStack(alignment: .leading, spacing: 1) {
-                    Text(profile.slack.title).font(.system(size: 12)).foregroundStyle(PalTokens.textPrimary)
-                    ProfileSlackValue(status: profile.slack).font(.system(size: 11))
-                }
-                Spacer(minLength: 0)
-                PalIcon("chevron.right", ink: .tertiary).font(.system(size: 9, weight: .semibold))
-            }
+            InspectorMessagingRow(provider: .slack, botName: botName, router: router, profile: profile)
         }
-        .onAppear { Task { await profile.refreshSlack() } }
+        .onAppear { Task { await profile.refreshMessaging() } }
     }
 }
 
 private struct InspectorDiscordSection: View {
     let botName: String
     let router: AppRouter
+    let profile: BotProfileModel
 
     var body: some View {
         InspectorSection(title: String(localized: "Discord"), identifier: "inspectorDiscord") {
-            InspectorLinkRow(identifier: "profileDiscordRow", router: router, route: .discord(botName: botName)) {
-                PalIcon("bubble.left.and.bubble.right", ink: .secondary).font(.system(size: 13)).frame(width: 18)
-                Text("Add to Discord").font(.system(size: 12)).foregroundStyle(PalTokens.textPrimary)
-                Spacer(minLength: 0)
-                PalIcon("chevron.right", ink: .tertiary).font(.system(size: 9, weight: .semibold))
-            }
+            InspectorMessagingRow(provider: .discord, botName: botName, router: router, profile: profile)
         }
+    }
+}
+
+private struct InspectorMessagingRow: View {
+    let provider: MessagingProvider
+    let botName: String
+    let router: AppRouter
+    let profile: BotProfileModel
+
+    private var status: MessagingStatus { profile.messaging[provider] }
+    private var route: AppRoute { provider == .slack ? .slack(botName: botName) : .discord(botName: botName) }
+
+    var body: some View {
+        InspectorRow(identifier: "profile\(provider.rowIdentifierName)Row", action: tap, content: { rowContent })
+    }
+
+    private func tap() {
+        Task { await profile.tapMessaging(provider) { router.push(route) } }
+    }
+
+    @ViewBuilder
+    private var rowContent: some View {
+        if provider == .slack {
+            SlackMark().frame(width: 14, height: 14)
+        } else {
+            PalIcon("bubble.left.and.bubble.right", ink: .secondary).font(.system(size: 13)).frame(width: 18)
+        }
+        VStack(alignment: .leading, spacing: 1) {
+            Text(provider.rowTitle(status)).font(.system(size: 12)).foregroundStyle(PalTokens.textPrimary)
+            ProfileMessagingValue(provider: provider, status: status).font(.system(size: 11))
+        }
+        Spacer(minLength: 0)
+        PalIcon("chevron.right", ink: .tertiary).font(.system(size: 9, weight: .semibold))
     }
 }
 

@@ -358,11 +358,15 @@ class ChatInstallStore:
                 self._append_current(conn, installation_id)
         return deleted
 
-    def active_installations(self, bot: str) -> list[Installation]:
+    def installations(self, bot: str) -> list[Installation]:
+        if not self._path.exists():
+            return []
         with self._read() as conn:
             rows = conn.execute("SELECT installation_json FROM installations WHERE bot=?", (bot,)).fetchall()
-        found = [Installation.model_validate_json(row["installation_json"]) for row in rows]
-        return [item for item in found if item.status is InstallationStatus.active]
+        return [Installation.model_validate_json(row["installation_json"]) for row in rows]
+
+    def active_installations(self, bot: str) -> list[Installation]:
+        return [item for item in self.installations(bot) if item.status is InstallationStatus.active]
 
     def has_active_installation(self, bot: str) -> bool:
         return self._path.exists() and bool(self.active_installations(bot))

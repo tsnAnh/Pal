@@ -18,13 +18,12 @@ from gateway.config import GatewayConfig, Platform, PlatformConfig
 from gateway.session import build_session_context
 from gateway.slash_commands_goals import GatewayGoalCommandsMixin
 from plugins.platforms.slack.adapter import SlackAdapter
+from tests.gateway.channel_settings.helpers import configure
 
 
 def _adapter(channel_id: str) -> SlackAdapter:
-    a = SlackAdapter(PlatformConfig(
-        enabled=True, token="xoxb-fake", extra={
-            "channel_prompts": {channel_id: "Answer in haiku."},
-            "channel_skill_bindings": [{"id": channel_id, "skill": "triage"}]}))
+    configure("slack", channel_id, instructions="Answer in haiku.", skills=["triage"])
+    a = SlackAdapter(PlatformConfig(enabled=True, token="xoxb-fake"))
     a._app = MagicMock()
     a._app.client = AsyncMock()
     a._app.client.users_info = AsyncMock(

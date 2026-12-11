@@ -29,7 +29,6 @@ def _adapter(*, thread_require_mention: bool = False) -> DiscordAdapter:
     adapter._is_allowed_user = Mock(return_value=True)
     adapter._get_parent_channel_id = Mock(return_value=None)
     # No free-response channels: the drop path under test is the one that survives that check.
-    adapter._discord_free_response_channels = Mock(return_value=set())
     adapter._discord_channel_keys = Mock(return_value={str(THREAD_ID)})
     adapter._discord_thread_require_mention = Mock(return_value=thread_require_mention)
     adapter._threads = {str(THREAD_ID)}

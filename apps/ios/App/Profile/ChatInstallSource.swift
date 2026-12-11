@@ -8,6 +8,7 @@ import PalTransport
 struct ChatInstallSource: Sendable {
     let client: any ChatInstallClient
     let members: any ChatMemberClient
+    let connections: any ChatConnectionClient
     let events: @Sendable () -> AsyncStream<ChatInstallChangedPayload>
     let deskEvents: @Sendable () -> AsyncStream<ChatDeskChangedPayload>
 
@@ -24,7 +25,7 @@ struct ChatInstallSource: Sendable {
         let client = GatewayChatInstallClient(bot: botName, call: call, vault: SettingsAPI(profile: botName, call: call))
         let connect = connection.client
         return ChatInstallSource(
-            client: client, members: client,
+            client: client, members: client, connections: client,
             events: { Self.stream(botName: botName, connect: connect, eventType: "chat.install.changed") },
             deskEvents: { Self.stream(botName: botName, connect: connect, eventType: "chat.desk.changed") }
         )

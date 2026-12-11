@@ -33,7 +33,7 @@ def _audience_body(answer) -> dict:
             "members": [{"id": member, "name": names.get(member, "")} for member in sorted(policy.members)]}
     access = settings.access
     if access is None:
-        return body
+        return {**body, "full_access": sorted(policy.full_access)}
     owner_first = sorted(policy.members, key=lambda member: (member != access.owner_id, member))
     return {**body, "members": [{"id": member, "name": ""} for member in owner_first], "owner_id": access.owner_id,
             "role_ids": list(access.role_ids), "channel_ids": list(access.channel_ids),
@@ -90,7 +90,8 @@ def _(rid, params: dict) -> dict:
         require_mention=parsed.require_mention)
     return _chat_run(rid, params, lambda service, bot: _audience_body(service.set_audience(
         bot, parsed.provider_id, parsed.workspace, AudiencePolicyKind(parsed.policy.value), parsed.members,
-        parsed.include_restricted, parsed.member_turns_per_hour, parsed.expected_revision, access)))
+        parsed.include_restricted, parsed.member_turns_per_hour, parsed.expected_revision, access,
+        parsed.full_access)))
 
 
 @method("chat.audience.approve")
@@ -121,6 +122,50 @@ def _(rid, params: dict) -> dict:
     def call(service, bot):
         page = service.people(bot, *_chat_target(params), str(params.get("query") or ""), str(params.get("cursor") or ""))
         return {"people": [person.model_dump(mode="json") for person in page.people], "next_cursor": page.next_cursor}
+    return _chat_run(rid, params, call)
+
+
+_GRANT_PLATFORMS = ("slack", "discord")
+
+
+@method("chat.connection.status")
+@_profile_scoped
+def _(rid, params: dict) -> dict:
+    def call(service, bot):
+        from gateway.chat_connection import connection_of
+        from tools.send_rules import platform_grants
+        rows = []
+        for platform in _GRANT_PLATFORMS:
+            connection = connection_of(service.store, bot, platform)
+            with service.bot_scope(bot):
+                granted = connection.connected and platform_grants.enabled(platform)
+            rows.append({"provider_id": platform, "connected": connection.connected, "needs_reauth": connection.needs_reauth,
+                         "workspace_id": connection.workspace_id, "workspace_name": connection.workspace_name,
+                         "send_grant": granted})
+        return {"connections": rows}
+    return _chat_run(rid, params, call)
+
+
+@method("chat.send_grant.set")
+@_profile_scoped
+def _(rid, params: dict) -> dict:
+    from tui_gateway.contracts.chat_provider import ChatSendGrantSetParams
+    parsed, invalid = _parsed(rid, ChatSendGrantSetParams, params)
+    if invalid is not None:
+        return invalid
+    if parsed.provider_id not in _GRANT_PLATFORMS:
+        return _chat_error(rid, "invalid_input")
+
+    def call(service, bot):
+        from gateway.chat_connection import connection_of
+        from gateway.chat_install_service import ChatServiceError
+        from tools.send_rules import platform_grants
+        from tui_gateway.contracts.chat_provider import ChatRpcErrorReason
+        if not connection_of(service.store, bot, parsed.provider_id).connected:
+            raise ChatServiceError(ChatRpcErrorReason.no_installation)
+        with service.bot_scope(bot):
+            platform_grants.set_by_owner(parsed.provider_id, parsed.enabled)
+        return {"provider_id": parsed.provider_id, "enabled": parsed.enabled}
     return _chat_run(rid, params, call)
 
 

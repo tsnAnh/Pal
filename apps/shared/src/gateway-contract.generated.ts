@@ -841,6 +841,84 @@ export interface CapabilitySetKeyResult {
   is_set: boolean
   capabilities: CapabilityRow[]
 }
+export interface ChannelsSpacesResult {
+  spaces: LiveSpaceWire[]
+  revision: number
+}
+export interface LiveSpaceWire {
+  platform: ChannelPlatform
+  space_id: string
+  name: string
+  channels: LiveChannelWire[]
+}
+export type ChannelPlatform = 'slack' | 'discord'
+export interface LiveChannelWire {
+  id: string
+  name: string
+  kind: ChannelKind
+  enabled: boolean
+  mode: ChannelMode
+}
+export type ChannelKind = 'text' | 'private' | 'dm' | 'thread'
+export type ChannelMode = 'mention' | 'free'
+export interface ChannelScopeParams {
+  profile?: string | null
+  level: ChannelLevel
+  platform: ChannelPlatform
+  space_id?: string | null
+  channel_id?: string | null
+}
+export type ChannelLevel = 'defaults' | 'space' | 'channel'
+export interface ChannelsResult {
+  scope: ChannelScopeWire
+  settings: ChannelFields
+  effective: ChannelEffective
+  revision: number
+}
+export interface ChannelScopeWire {
+  level: ChannelLevel
+  platform: ChannelPlatform
+  space_id?: string | null
+  channel_id?: string | null
+}
+export interface ChannelFields {
+  enabled?: boolean | null
+  instructions?: string | null
+  model?: string | null
+  skills?: string[] | null
+  mode?: ChannelMode | null
+  audience?: ChannelAudience | null
+}
+export type ChannelAudience = 'owner' | 'members' | 'guests'
+export interface ChannelEffective {
+  values: ChannelFields
+  sources: Record<string, ChannelSourceWire>
+}
+export interface ChannelSourceWire {
+  level: ChannelSourceLevel
+  platform?: ChannelPlatform | null
+  space_id?: string | null
+  channel_id?: string | null
+}
+export type ChannelSourceLevel = 'builtin' | 'defaults' | 'space' | 'channel'
+/** ``changes`` lists only the fields to change; null puts a field back to inherit. A wrong value is ``invalid_input`` and nothing is written. */
+export interface ChannelsSetParams {
+  profile?: string | null
+  level: ChannelLevel
+  platform: ChannelPlatform
+  space_id?: string | null
+  channel_id?: string | null
+  changes: Record<string, unknown>
+  expected_revision?: number | null
+}
+export interface ChannelsDeleteParams {
+  profile?: string | null
+  level: ChannelLevel
+  platform: ChannelPlatform
+  space_id?: string | null
+  channel_id?: string | null
+  expected_revision?: number | null
+}
 export interface ChatProviderListResult {
   providers: Capabilities[]
 }
@@ -1006,13 +1084,14 @@ export interface ChatSpaceLeaveResult {
   outcome: SpaceLeaveOutcome
 }
 export type SpaceLeaveOutcome = 'left' | 'not_member'
-/** Discord also fills ``owner_id``, ``role_ids``, ``channel_ids``, ``require_mention``, ``pending`` (newest last, at most 20) and ``adapter`` (the live state of the shared connection); ``members`` are the allowed user ids, the owner first. They are ``None`` for Slack. */
+/** Discord also fills ``owner_id``, ``role_ids``, ``channel_ids``, ``require_mention``, ``pending`` (newest last, at most 20) and ``adapter`` (the live state of the shared connection); ``members`` are the allowed user ids, the owner first. They are ``None`` for Slack. ``full_access`` is Slack only: the member ids that run with the owner's own authority, sorted; ``None`` for Discord. */
 export interface ChatAudienceResult {
   policy: AudiencePolicyKind
   members: AudienceMember[]
   include_restricted: boolean
   member_turns_per_hour: number
   revision: number
+  full_access?: string[] | null
   owner_id?: string | null
   role_ids?: string[] | null
   channel_ids?: string[] | null
@@ -1037,7 +1116,7 @@ export interface ChatAudienceNamesResult {
   roles: Record<string, string>
   channels: Record<string, string>
 }
-/** Discord reads ``policy`` as ``owner_only`` (the owner alone: users, roles and channels cleared) or ``listed`` (``members`` replaces the allowed users, the owner always stays); ``workspace`` is refused. ``role_ids``, ``channel_ids`` (numeric ids, replacing the lists) and ``require_mention`` are Discord only; left out they stay. ``include_restricted`` and ``member_turns_per_hour`` are Slack only. */
+/** Discord reads ``policy`` as ``owner_only`` (the owner alone: users, roles and channels cleared) or ``listed`` (``members`` replaces the allowed users, the owner always stays); ``workspace`` is refused. ``role_ids``, ``channel_ids`` (numeric ids, replacing the lists) and ``require_mention`` are Discord only; left out they stay. ``include_restricted``, ``member_turns_per_hour`` and ``full_access`` are Slack only. ``full_access`` replaces the ids that run with the owner's own authority (shell, gh, merge, memory, Always allow sends); left out it stays, and under ``listed`` only ids in ``members`` keep it. A non-empty list for Discord is refused as ``invalid_input``. */
 export interface ChatAudienceSetParams {
   profile?: string | null
   provider_id: string
@@ -1049,6 +1128,7 @@ export interface ChatAudienceSetParams {
   role_ids?: string[] | null
   channel_ids?: string[] | null
   require_mention?: boolean | null
+  full_access?: string[] | null
   expected_revision: number
 }
 export interface ChatAudienceApproveParams {
@@ -1080,6 +1160,27 @@ export interface Person {
   name: string
   display_name?: string
   is_restricted?: boolean
+}
+export interface ChatConnectionStatusResult {
+  connections: ChatConnection[]
+}
+/** ``workspace_id`` and ``workspace_name`` are ``None`` for a Slack bot linked by its own tokens, which has no installation. ``send_grant`` is the platform-wide Always allow sending switch, false while not connected. */
+export interface ChatConnection {
+  provider_id: string
+  connected: boolean
+  needs_reauth: boolean
+  workspace_id?: string | null
+  workspace_name?: string | null
+  send_grant: boolean
+}
+export interface ChatSendGrantSetParams {
+  profile?: string | null
+  provider_id: string
+  enabled: boolean
+}
+export interface ChatSendGrantSetResult {
+  provider_id: string
+  enabled: boolean
 }
 export interface ChatReportResult {
   destination: ReportDestination
@@ -8979,6 +9080,16 @@ export interface RpcMethods {
   'chat.audience.set': { params: ChatAudienceSetParams; result: ChatAudienceResult }
   /** Channels this bot is bound to and whether it is live in each. */
   'chat.binding.list': { params: ChatInstallParams; result: ChatBindingListResult }
+  /** Put every field of one level back to inherit. stale_revision and invalid_input as in chat.channels.set. Owner connections only. */
+  'chat.channels.delete': { params: ChannelsDeleteParams; result: ChannelsResult }
+  /** One level's own settings and what applies there after inheriting. space_id for a space and a channel, channel_id for a channel. invalid_input for a scope that does not fit its level. Owner connections only. */
+  'chat.channels.get': { params: ChannelScopeParams; result: ChannelsResult }
+  /** Change fields of one level; takes effect on the next message, no restart. stale_revision when another device changed settings first; invalid_input writes nothing. Owner connections only. */
+  'chat.channels.set': { params: ChannelsSetParams; result: ChannelsResult }
+  /** Every Slack workspace and Discord server the bot is installed in, with all its channels (also those not yet enabled) and whether the bot answers in each. unavailable when a chat app's channel list cannot load; keep the last list. Owner connections only. */
+  'chat.channels.spaces': { params: ProfileParams; result: ChannelsSpacesResult }
+  /** Whether the bot is connected to Slack and Discord, always both, Slack first, with the workspace and the platform-wide Always allow sending switch. A Slack bot linked by its own tokens is connected with no workspace. needs_reauth when the installation needs the owner to allow it again. Owner connections only. */
+  'chat.connection.status': { params: ProfileParams; result: ChatConnectionStatusResult }
   /** Approve or decline one waiting item, the same decision the owner's chat card makes. stale_revision when it moved since the client last saw it; not_found when it is gone. */
   'chat.desk.decide': { params: ChatDeskDecideParams; result: ChatDeskDecideResult }
   /** Questions, hand-offs and sends the bot is holding for its owner, with the exact texts. Defaults to everything still waiting. */
@@ -9005,6 +9116,8 @@ export interface RpcMethods {
   'chat.report.get': { params: ChatInstallParams; result: ChatReportResult }
   /** Choose where the bot sends its reports: the owner's direct messages or a channel it has joined. not_joined when the bot is not in that channel. */
   'chat.report.set': { params: ChatReportSetParams; result: ChatReportResult }
+  /** Turn Always allow sending on or off for Slack or Discord on this bot. Off only asks again for places with no saved rule; saved per-channel rules stay. invalid_input for another provider, no_installation when the bot is not connected there. Owner connections only. */
+  'chat.send_grant.set': { params: ChatSendGrantSetParams; result: ChatSendGrantSetResult }
   /** Join a public channel, or get the invite steps for a private one. hello asks for one short greeting once live. */
   'chat.space.join': { params: ChatSpaceJoinParams; result: ChatSpaceJoinResult }
   /** Remove the bot from a channel, forget its binding there and retire the questions still waiting on answers in it. Safe to repeat: not_member when the bot was already out. */
@@ -9730,6 +9843,11 @@ export const RPC_METHODS = [
   'chat.audience.names',
   'chat.audience.set',
   'chat.binding.list',
+  'chat.channels.delete',
+  'chat.channels.get',
+  'chat.channels.set',
+  'chat.channels.spaces',
+  'chat.connection.status',
   'chat.desk.decide',
   'chat.desk.list',
   'chat.install.advance',
@@ -9743,6 +9861,7 @@ export const RPC_METHODS = [
   'chat.provider.list',
   'chat.report.get',
   'chat.report.set',
+  'chat.send_grant.set',
   'chat.space.join',
   'chat.space.leave',
   'chat.spaces.list',
@@ -10140,6 +10259,16 @@ export interface CanonicalRpcMethods {
   'chat.audience.set': { params: ChatAudienceSetParams; result: ChatAudienceResult }
   /** Channels this bot is bound to and whether it is live in each. */
   'chat.binding.list': { params: ChatInstallParams; result: ChatBindingListResult }
+  /** Put every field of one level back to inherit. stale_revision and invalid_input as in chat.channels.set. Owner connections only. */
+  'chat.channels.delete': { params: ChannelsDeleteParams; result: ChannelsResult }
+  /** One level's own settings and what applies there after inheriting. space_id for a space and a channel, channel_id for a channel. invalid_input for a scope that does not fit its level. Owner connections only. */
+  'chat.channels.get': { params: ChannelScopeParams; result: ChannelsResult }
+  /** Change fields of one level; takes effect on the next message, no restart. stale_revision when another device changed settings first; invalid_input writes nothing. Owner connections only. */
+  'chat.channels.set': { params: ChannelsSetParams; result: ChannelsResult }
+  /** Every Slack workspace and Discord server the bot is installed in, with all its channels (also those not yet enabled) and whether the bot answers in each. unavailable when a chat app's channel list cannot load; keep the last list. Owner connections only. */
+  'chat.channels.spaces': { params: ProfileParams; result: ChannelsSpacesResult }
+  /** Whether the bot is connected to Slack and Discord, always both, Slack first, with the workspace and the platform-wide Always allow sending switch. A Slack bot linked by its own tokens is connected with no workspace. needs_reauth when the installation needs the owner to allow it again. Owner connections only. */
+  'chat.connection.status': { params: ProfileParams; result: ChatConnectionStatusResult }
   /** Approve or decline one waiting item, the same decision the owner's chat card makes. stale_revision when it moved since the client last saw it; not_found when it is gone. */
   'chat.desk.decide': { params: ChatDeskDecideParams; result: ChatDeskDecideResult }
   /** Questions, hand-offs and sends the bot is holding for its owner, with the exact texts. Defaults to everything still waiting. */
@@ -10166,6 +10295,8 @@ export interface CanonicalRpcMethods {
   'chat.report.get': { params: ChatInstallParams; result: ChatReportResult }
   /** Choose where the bot sends its reports: the owner's direct messages or a channel it has joined. not_joined when the bot is not in that channel. */
   'chat.report.set': { params: ChatReportSetParams; result: ChatReportResult }
+  /** Turn Always allow sending on or off for Slack or Discord on this bot. Off only asks again for places with no saved rule; saved per-channel rules stay. invalid_input for another provider, no_installation when the bot is not connected there. Owner connections only. */
+  'chat.send_grant.set': { params: ChatSendGrantSetParams; result: ChatSendGrantSetResult }
   /** Join a public channel, or get the invite steps for a private one. hello asks for one short greeting once live. */
   'chat.space.join': { params: ChatSpaceJoinParams; result: ChatSpaceJoinResult }
   /** Remove the bot from a channel, forget its binding there and retire the questions still waiting on answers in it. Safe to repeat: not_member when the bot was already out. */
@@ -10467,6 +10598,11 @@ export const CANONICAL_RPC_METHODS = [
   'chat.audience.names',
   'chat.audience.set',
   'chat.binding.list',
+  'chat.channels.delete',
+  'chat.channels.get',
+  'chat.channels.set',
+  'chat.channels.spaces',
+  'chat.connection.status',
   'chat.desk.decide',
   'chat.desk.list',
   'chat.install.advance',
@@ -10480,6 +10616,7 @@ export const CANONICAL_RPC_METHODS = [
   'chat.provider.list',
   'chat.report.get',
   'chat.report.set',
+  'chat.send_grant.set',
   'chat.space.join',
   'chat.space.leave',
   'chat.spaces.list',

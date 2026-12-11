@@ -19,7 +19,7 @@ def decide_admission(
     if pending_ask is not None:
         return Admission(AdmissionKind.REPLY, facts, pending_ask)
     if policy.admits(facts):
-        return Admission(AdmissionKind.MEMBER, facts)
+        return Admission(AdmissionKind.MEMBER, facts, full_access=facts.user_id in policy.full_access)
     return Admission(AdmissionKind.REFUSED, needs_facts=facts is None and policy.kind is not AudiencePolicyKind.OWNER_ONLY)
 
 

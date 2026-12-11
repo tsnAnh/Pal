@@ -86,6 +86,14 @@ extension RootView {
         )
     }
 
+    func channelsDestination(_ name: String) -> some View {
+        ModelHost {
+            ChannelSettingsModel(client: ChannelSettingsSource.make(botName: name, connection: model))
+        } content: {
+            ChannelSettingsView(model: $0)
+        }
+    }
+
     @ViewBuilder
     func channelDestination(_ route: AppRoute) -> some View {
         switch route {
@@ -130,6 +138,8 @@ extension RootView {
             } content: {
                 MessagingSettingsView(model: $0)
             }
+        case .channels(let name):
+            channelsDestination(name)
         case .kanban:
             KanbanPushedSurface(connection: model, roster: roster, back: router.pop)
         default:

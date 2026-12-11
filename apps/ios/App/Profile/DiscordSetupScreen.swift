@@ -35,10 +35,12 @@ struct DiscordEntryView: View {
     var body: some View {
         ModelHost {
             makeModel()
-        } content: {
-            DiscordSetupScreen(model: $0, source: source, close: { dismiss() })
+        } content: { model in
+            DiscordSetupScreen(model: model, source: source, close: { dismiss() })
+                .onChange(of: model.stage) { _, _ in MessagingChange.post(botName: botName) }
         }
         .environment(\.sheetChromeHostedInNavigation, true)
+        .onDisappear { MessagingChange.post(botName: botName) }
     }
 }
 
@@ -74,8 +76,12 @@ struct DiscordSetupScreen: View {
         case .connected(let installed):
             ModelHost {
                 DiscordAccessModel(client: source.members, installs: source.client)
-            } content: {
-                DiscordConnectedView(access: $0, setup: model, installed: installed, close: close)
+            } content: { access in
+                ModelHost {
+                    SendGrantModel(provider: .discord, client: source.connections)
+                } content: { grant in
+                    DiscordConnectedView(access: access, grant: grant, setup: model, installed: installed, close: close)
+                }
             }
         case .status(let status):
             statusPage(status, identifierPrefix: "discordSetupStatus") { Task { await model.load() } }

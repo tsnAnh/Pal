@@ -41,6 +41,7 @@ from agent.compression_marker import ELISION_MARKER_MAX_LEN, elide
 from agent.i18n import t
 from agent.retry_utils import parse_retry_after_seconds
 from agent.secret_scope import get_secret
+from gateway.channel_settings.types import Mode
 from gateway.config import Platform, PlatformConfig
 from gateway.approval_actor import refusal_text, slash_confirm_refusal
 from gateway.platforms._shared import (
@@ -3876,7 +3877,7 @@ class SlackAdapter(
         self, event: dict, action: str, thread_ts: str, team_id: str) -> dict:
         """Message-shaped event for a reaction. The reaction's own event_ts keeps the deduplicator
         from conflating it with the reacted-to message; ``_hermes_force_process`` skips the mention
-        requirement (user auth and allowed_channels still apply); ``_hermes_reaction`` is
+        requirement (user auth and channel enablement still apply); ``_hermes_reaction`` is
         informational. An optional handoff target channel replaces the reacted-to channel; a
         channel-only target is a handoff, not a reply — respond top-level there."""
         item = event.get("item") or {}
@@ -4170,11 +4171,11 @@ class SlackAdapter(
         force_process: bool) -> bool:
         """Channel/MPIM gate: respond in a free-response channel (still gated by
         ``thread_require_mention``), when @mentioned, or when a wake check passes. Always silent
-        outside ``allowed_channels`` or when addressed to another user; ``force_process`` skips only
+        in a channel that is not enabled or when addressed to another user; ``force_process`` skips only
         the mention rule."""
-        allowed_channels = self._slack_allowed_channels()
-        if allowed_channels and channel_id not in allowed_channels:
-            logger.debug("[Slack] Ignoring message in non-allowed channel: %s", channel_id)
+        channel_settings = self.resolve_channel_settings("slack", team_id, channel_id)
+        if not channel_settings.values.enabled:
+            logger.debug("[Slack] Ignoring message in channel not enabled: %s", channel_id)
             return False
         self_uids = {u for u in (bot_uid, self._bot_user_id) if u}
         if (
@@ -4187,7 +4188,7 @@ class SlackAdapter(
         thread_gated = self._slack_thread_require_mention() and is_thread_reply and not is_mentioned
         if force_process:
             return True
-        free_channel = self._slack_is_free_channel(channel_id)
+        free_channel = channel_settings.values.mode is Mode.FREE
         if not free_channel and self._slack_strict_mention() and not is_mentioned:
             return False  # Strict mode: ignore until @-mentioned again
         if thread_gated:
@@ -4388,11 +4389,13 @@ class SlackAdapter(
                 return kind
         return MessageType.DOCUMENT
 
+    def _channel_skills(self, channel_id: str, team_id: str) -> Optional[list[str]]:
+        return list(self.resolve_channel_settings("slack", team_id, channel_id).values.skills) or None
+
     def _channel_prompt_with_identity(self, channel_id: str, team_id: str) -> Optional[str]:
         """Channel prompt with the bot's Slack identity prepended (ephemeral, never persisted,
         so prompt caching holds) so it won't read a human's mention as a self-mention."""
-        from gateway.platforms.base import resolve_channel_prompt
-        channel_prompt = resolve_channel_prompt(self.config.extra, channel_id, None)
+        channel_prompt = self.resolve_channel_settings("slack", team_id, channel_id).values.instructions or None
         identity_prompt = self._build_identity_prompt(team_id)
         if identity_prompt:
             channel_prompt = (
@@ -4661,7 +4664,7 @@ class SlackAdapter(
         event_thread_ts = event.get("thread_ts")
         is_thread_reply = bool(event_thread_ts and event_thread_ts != ts)
         # Internal triggers (reactions) skip the mention requirement but NOT
-        # allowed_channels or user authorization.
+        # a channel being enabled or user authorization.
         force_process = bool(event.get("_hermes_force_process")) or admission.kind is AdmissionKind.REPLY
         if await self._peer_bot_drop(event, user_id, bot_uid, channel_id, team_id, is_mentioned):
             return
@@ -4696,7 +4699,7 @@ class SlackAdapter(
             is_command_text=is_command_text, channel_id=channel_id, team_id=team_id, ts=ts,
             user_id=user_id, thread_ts=thread_ts, is_dm=is_dm, channel_context=channel_context,
             admission=admission, reply_expected=self._slack_reply_expected(
-                routing_text, bot_uid, channel_id=channel_id, opens_own_session=thread_ts == ts,
+                routing_text, bot_uid, channel_id=channel_id, team_id=team_id, opens_own_session=thread_ts == ts,
                 channel_thread_followup=is_thread_reply and not is_dm,
                 addressed=is_one_to_one_dm or is_mentioned or is_command_text or force_process))
         # React only when directly addressed; MPIMs are shared, so they need a
@@ -4748,8 +4751,8 @@ class SlackAdapter(
                 user_id, chat_id=channel_id, team_id=team_id))
         source.shared_session = event.get("channel_type") == "mpim"  # a group DM keys "dm" but is shared
         source.audience = admission.audience
+        source.full_access = admission.full_access
         source._sender_facts = admission.facts if admission.kind is AdmissionKind.MEMBER else None
-        from gateway.platforms.base import resolve_channel_skills
         # Remaining ``<@UID>`` are OTHER participants (own mention stripped
         # above); render as ``@DisplayName`` so the agent knows who is addressed.
         audience_fields = event_audience_fields(admission, text, channel_context)
@@ -4773,7 +4776,7 @@ class SlackAdapter(
             reply_expected=reply_expected,
             # thread_ts is the thread root, not an explicit reply (root is in channel_context).
             reply_to_text=None,
-            auto_skill=resolve_channel_skills(self.config.extra, channel_id, None))
+            auto_skill=self._channel_skills(channel_id, team_id))
 
     # ----- Approval button support (Block Kit) -----
 
@@ -5676,19 +5679,20 @@ class SlackAdapter(
             logger.debug("[Slack] Failed to fetch thread parent text: %s", exc)
             return ""
 
-    def _slash_channel_gated(self, channel_id: str) -> bool:
+    def _slash_channel_gated(self, channel_id: str, team_id: str = "") -> bool:
         """The message path's channel gates (_prefilter_inbound, _channel_gate_allows) for a slash
-        command: ignored channels are never touched, and outside allowed_channels only a 1:1 DM is
-        answered. By id alone, so no lookup can drop a control command."""
+        command: ignored channels are never touched, and in a channel that is not enabled only a
+        1:1 DM is answered. By id alone, so no lookup can drop a control command."""
         if self._is_ignored_channel(channel_id):
             return True
-        allowed_channels = self._slack_allowed_channels()
-        return bool(allowed_channels) and not str(channel_id).startswith("D") and channel_id not in allowed_channels
+        return (
+            not str(channel_id).startswith("D")
+            and not self.resolve_channel_settings("slack", team_id, channel_id).values.enabled)
 
     async def _handle_hermes_command(self, ack, command: dict) -> None:
         """Bolt listener for every native slash: ack within 3s, then run. A gated channel gets a
         bare ack, never a "Running /x" promise the gate in _handle_slash_command will break."""
-        if self._slash_channel_gated(command.get("channel_id", "")):
+        if self._slash_channel_gated(command.get("channel_id", ""), command.get("team_id", "")):
             await ack()
         else:
             slash = (command.get("command") or "").lstrip("/")
@@ -5705,8 +5709,8 @@ class SlackAdapter(
             self._remember_channel_team(channel_id, team_id)
         text = slash_command_text(command)
         thread_id = slash_thread_id(command)
-        if self._slash_channel_gated(channel_id):
-            logger.debug("[Slack] Ignoring slash command in ignored/non-allowed channel: %s", channel_id)
+        if self._slash_channel_gated(channel_id, team_id):
+            logger.debug("[Slack] Ignoring slash command in ignored/not enabled channel: %s", channel_id)
             return
         is_dm = str(channel_id).startswith("D")
         if is_dm and self._slack_disable_dms():
@@ -5723,14 +5727,13 @@ class SlackAdapter(
         source = self.build_source(
             chat_id=channel_id, chat_type="dm" if is_dm else "group", user_id=user_id,
             thread_id=thread_id, scope_id=team_id or None)
-        from gateway.platforms.base import resolve_channel_skills
         event = MessageEvent(
             text=text,
             message_type=(MessageType.COMMAND if text.startswith("/") else MessageType.TEXT),
             source=source, raw_message=command,
             channel_prompt=self._channel_prompt_with_identity(channel_id, team_id),
             # Bound skills load only when a session starts; "/hermes <question>" can start one.
-            auto_skill=resolve_channel_skills(self.config.extra, channel_id, None))
+            auto_skill=self._channel_skills(channel_id, team_id))
         # A slash turn is a human turn: it re-pins the channel prompt and session context, so it
         # must carry the same names as a message here or the next message flips them. A command
         # that interrupts, unblocks or pauses work starts no turn of its own, and a slow
@@ -5995,16 +5998,6 @@ class SlackAdapter(
 
     # ── Channel mention gating ─────────────────────────────────────────────
 
-    def _slack_require_mention(self) -> bool:
-        """Whether channel messages need an @mention. Explicit-false parsing: unrecognised
-        or empty values keep gating enabled (safe default True)."""
-        configured = self.config.extra.get("require_mention")
-        if configured is None:
-            configured = _get_scoped_secret("SLACK_REQUIRE_MENTION", "true")
-        if isinstance(configured, str):
-            return configured.lower() not in {"false", "0", "no", "off"}
-        return bool(configured)
-
     def _extra_or_env_flag(self, key: str, env_var: str, *, strip: bool = False) -> bool:
         """Opt-in boolean: ``config.extra[key]`` wins, else ``env_var`` (default false)."""
         configured = _extra_or_secret(self.config.extra, key, env_var, "false", blank_is_unset=False)
@@ -6034,14 +6027,13 @@ class SlackAdapter(
         match = text and re.match(r"\s*<@([^>|\s]+)(?:\|[^>]*)?>", text)
         return bool(match) and match.group(1) not in self_uids
 
-    def _slack_is_free_channel(self, channel_id: str) -> bool:
+    def _slack_is_free_channel(self, channel_id: str, team_id: str = "") -> bool:
         """Does ``channel_id`` admit messages without an @mention?"""
-        return channel_id not in self._slack_require_mention_channels() and (
-            channel_id in self._slack_free_response_channels() or not self._slack_require_mention())
+        return self.resolve_channel_settings("slack", team_id, channel_id).values.mode is Mode.FREE
 
     def _slack_reply_expected(
         self, routing_text: str, bot_uid: Optional[str], *, channel_id: str, addressed: bool,
-        opens_own_session: bool, channel_thread_followup: bool = False) -> Optional[bool]:
+        opens_own_session: bool, team_id: str = "", channel_thread_followup: bool = False) -> Optional[bool]:
         """``MessageEvent.reply_expected`` for an admitted message. False (a bare silence marker may
         stand) only when it opens by @mentioning someone else, or is an unaddressed message that a
         free-response channel admitted as the start of its own session (a new top-level thread).
@@ -6056,7 +6048,7 @@ class SlackAdapter(
             return False
         if channel_thread_followup and self._slack_thread_followup_silence():
             return False
-        return False if opens_own_session and self._slack_is_free_channel(channel_id) else None
+        return False if opens_own_session and self._slack_is_free_channel(channel_id, team_id) else None
 
     def _slack_message_mentions_self(self, text: str, self_uids: set) -> bool:
         """True when ``text`` @-mentions this bot anywhere, in either ``<@U123>`` or
@@ -6077,16 +6069,8 @@ class SlackAdapter(
             return {part.strip() for part in raw.split(",") if part.strip()}
         return set()
 
-    # Channel-ID sets. free_response_channels: no @mention needed; allowed_channels: when set,
-    # other channels are ignored even if @mentioned (DMs gated by disable_dms);
-    # require_mention_channels: @mention ALWAYS required, overriding ``require_mention: false``
-    # and free_response_channels (wake checks still apply); ignored_channels: never touched.
-    _slack_free_response_channels = _extra_or_env_channel_set_getter(
-        "free_response_channels", "SLACK_FREE_RESPONSE_CHANNELS", coerce_scalar=True)
-    _slack_allowed_channels = _extra_or_env_channel_set_getter(
-        "allowed_channels", "SLACK_ALLOWED_CHANNELS")
-    _slack_require_mention_channels = _extra_or_env_channel_set_getter(
-        "require_mention_channels", "SLACK_REQUIRE_MENTION_CHANNELS")
+    # ignored_channels: never touched. Which channels answer, and whether they need an @mention,
+    # is the per-channel settings store's (``resolve_channel_settings``).
     _slack_ignored_channels = _extra_or_env_channel_set_getter(
         "ignored_channels", "SLACK_IGNORED_CHANNELS", coerce_scalar=True)
 
@@ -6535,15 +6519,13 @@ def interactive_setup() -> None:
 
 
 _YAML_BRIDGE = (  # (yaml key, env var, kind) for apply_yaml_bridge
-    ("require_mention", "SLACK_REQUIRE_MENTION", "lower"), ("strict_mention", "SLACK_STRICT_MENTION", "lower"),
+    ("strict_mention", "SLACK_STRICT_MENTION", "lower"),
     ("ignore_other_user_mentions", "SLACK_IGNORE_OTHER_USER_MENTIONS", "lower"),
     ("thread_require_mention", "SLACK_THREAD_REQUIRE_MENTION", "lower"), ("allow_bots", "SLACK_ALLOW_BOTS", "lower"),
     ("thread_followup_silence", "SLACK_THREAD_FOLLOWUP_SILENCE", "lower"),
     ("reactions", "SLACK_REACTIONS", "lower"), ("disable_dms", "SLACK_DISABLE_DMS", "lower"),
-    ("free_response_channels", "SLACK_FREE_RESPONSE_CHANNELS", "csv"),
-    ("require_mention_channels", "SLACK_REQUIRE_MENTION_CHANNELS", "csv"),
     ("reaction_triggers", "SLACK_REACTION_TRIGGERS", "csv"), ("reaction_trigger_target", "SLACK_REACTION_TRIGGER_TARGET", "str"),
-    ("allowed_channels", "SLACK_ALLOWED_CHANNELS", "csv"), ("ignored_channels", "SLACK_IGNORED_CHANNELS", "csv"),
+    ("ignored_channels", "SLACK_IGNORED_CHANNELS", "csv"),
 )
 
 
@@ -6574,9 +6556,9 @@ def register(ctx) -> None:
         required_env=["SLACK_BOT_TOKEN", "SLACK_APP_TOKEN"],
         install_hint="Run `hermes setup` to install Slack support.",
         setup_fn=interactive_setup,
-        # YAML→env config bridge — owns the translation of config.yaml slack: keys (require_mention,
-        # strict_mention, ignore_other_user_mentions, thread_require_mention, allow_bots,
-        # free_response_channels, reactions, disable_dms, allowed_channels, ignored_channels) into SLACK_*
+        # YAML→env config bridge — owns the translation of config.yaml slack: keys (strict_mention,
+        # ignore_other_user_mentions, thread_require_mention, allow_bots,
+        # reactions, disable_dms, ignored_channels) into SLACK_*
         # env vars that the adapter reads via os.getenv(). Replaces the hardcoded block in
         # gateway/config.py. Hook contract: #24849.
         apply_yaml_config_fn=_apply_yaml_config,

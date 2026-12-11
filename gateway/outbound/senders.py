@@ -1,6 +1,7 @@
 """Standalone per-platform senders and error helpers for send_message."""
 
 from pm import install_hint
+import asyncio
 import contextlib
 import inspect
 import logging
@@ -119,6 +120,23 @@ def _live_adapter(platform, chat_id=None, thread_id=None, *, lookup_failed_warni
             f"Profile '{profile}' shares the default profile's bot and no gateway.profile_routes entry routes "
             f"{where} to it; refusing to send through the shared bot.")
     return runner, adapter
+
+
+async def _dispatch_on_gateway_loop(runner, make_coro, log_message):
+    """Await ``make_coro()`` on the gateway's loop: adapter.send() uses queues/tasks bound to it,
+    so awaiting from another loop (the tool worker thread) deadlocks."""
+    gateway_loop = getattr(runner, "_gateway_loop", None)
+    if gateway_loop is None or asyncio.get_running_loop() is gateway_loop:
+        return await make_coro()  # same loop / no gateway loop (CLI, tests)
+    if not gateway_loop.is_running():
+        return {"error": "Gateway loop is not running; cannot dispatch adapter send"}
+    from agent.async_utils import safe_schedule_threadsafe
+    fut = safe_schedule_threadsafe(make_coro(), gateway_loop, logger=logger, log_message=log_message)
+    if fut is None:
+        return {"error": "Gateway loop unavailable for send dispatch"}
+    # shield: a cancelled caller must not cancel the enqueued send (a retry would duplicate it).
+    # No timeout: the adapter and outer _run_async bound the wait.
+    return await asyncio.shield(asyncio.wrap_future(fut))
 
 
 def _plugin_standalone_sender(platform_name, *, label=None, discover=True):

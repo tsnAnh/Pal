@@ -12,12 +12,13 @@ from agent.secret_scope import get_secret
 # Pinned name: these lines stay under `hermes logs --component tools`.
 logger = logging.getLogger("tools.send_message_tool")
 
+from gateway.outbound import shared_discord
 from gateway.outbound.targets import (
     _HOME_CHANNEL_ENV_OVERRIDES, resolve_send_target, unknown_platform_error,
 )
 from gateway.outbound.senders import (
     _AUDIO_EXTS, _DEFAULT_CAPTION_LIMIT, _IMAGE_EXTS, _NO_DELIVERABLE, _VIDEO_EXTS, _VOICE_EXTS,
-    SharedBotTargetRefused, _adapter_media_method, _error, _live_adapter, _media_caption_split,
+    SharedBotTargetRefused, _adapter_media_method, _dispatch_on_gateway_loop, _error, _live_adapter, _media_caption_split,
     _optional_sender_kwargs, _plugin_standalone_sender, _registry_standalone_send, _resolve_slack_user_target,
     _sanitize_error_text, _send_matrix_via_adapter)
 from tools.registry import tool_error
@@ -266,6 +267,8 @@ def _resolve_platform_config(platform_name, config):
     pconfig = config.platforms.get(platform)
     if not pconfig or not pconfig.enabled:
         pconfig = _weixin_env_pconfig() if platform_name == "weixin" else None
+    if pconfig is None and platform_name == "discord" and shared_discord.routed_here():
+        pconfig = shared_discord.config_for(None)
     if pconfig is None:
         return None, None, None, _not_configured_error(platform_name, platform, entry)
     return platform, pconfig, entry, None
@@ -480,23 +483,6 @@ async def _send_live_adapter_media(adapter, chat_id, message, media_files, *, th
     return result
 
 
-async def _dispatch_on_gateway_loop(runner, make_coro, log_message):
-    """Await ``make_coro()`` on the gateway's loop: adapter.send() uses queues/tasks bound to it,
-    so awaiting from another loop (the tool worker thread) deadlocks."""
-    gateway_loop = getattr(runner, "_gateway_loop", None)
-    if gateway_loop is None or asyncio.get_running_loop() is gateway_loop:
-        return await make_coro()  # same loop / no gateway loop (CLI, tests)
-    if not gateway_loop.is_running():
-        return {"error": "Gateway loop is not running; cannot dispatch adapter send"}
-    from agent.async_utils import safe_schedule_threadsafe
-    fut = safe_schedule_threadsafe(make_coro(), gateway_loop, logger=logger, log_message=log_message)
-    if fut is None:
-        return {"error": "Gateway loop unavailable for send dispatch"}
-    # shield: a cancelled caller must not cancel the enqueued send (a retry would duplicate it).
-    # No timeout: the adapter and outer _run_async bound the wait.
-    return await asyncio.shield(asyncio.wrap_future(fut))
-
-
 async def _send_via_adapter(platform, pconfig, chat_id, chunk, *, thread_id=None, media_files=None,
                             force_document=False):
     """Live in-process gateway adapter first, else the plugin's ``standalone_sender_fn`` (cron),
@@ -694,6 +680,10 @@ async def _send_to_platform(platform, pconfig, chat_id, message, thread_id=None,
     from gateway.platforms.base import BasePlatformAdapter
     max_len = _platform_max_length(platform)
     chunks = BasePlatformAdapter.truncate_message(message, max_len) if max_len else [message]
+    if platform == Platform.DISCORD and shared_discord.holds_no_token(pconfig):
+        if media_files:
+            return {"error": "A bot without its own Discord token cannot send attachments yet; send the text alone."}
+        return await _send_chunks(chunks, lambda chunk, _last: shared_discord.send(chat_id, chunk, thread_id=thread_id))
     policy = _standalone_send_policy(platform_name)
     if policy is not None and (policy.all_sends or (policy.mentions and mentions) or (media_files and policy.media)):
         return await _send_plugin_standalone(platform_name, pconfig, chat_id, message, chunks, media_files,

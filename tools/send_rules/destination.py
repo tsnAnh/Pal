@@ -48,23 +48,30 @@ def _cannot_come_to_mean_another(tool_name: str, platform: str, place: str) -> b
     return _HANDLE_OR_ID.fullmatch(place) is not None and place.lstrip("#@!").casefold() not in _EVERYONE
 
 
-def _plain_send(tool_name: str, args: Mapping) -> Optional[tuple[routine_send.SendCall, str, dict]]:
-    """A text-only send to one place: no secret in the text, no attachment, no action but send."""
+def _send_to_one_place(tool_name: str, args: Mapping) -> Optional[tuple[routine_send.SendCall, str, dict]]:
     call = routine_send.send_call(tool_name, dict(args))
-    if call is None or _carries_secret(*call.texts):
+    if call is None:
         return None
     places = set().union(*call.destinations)
     if len(places) != 1 or not all(places):
         return None
     flat = flatten_args(dict(args))
-    if any(routine_send.is_attachment_arg(key) for key in flat) or flat.get("action", "send") != "send":
+    if flat.get("action", "send") != "send":
         return None
     return call, places.pop(), flat
 
 
-def platform_of_plain_send(tool_name: str, args: Mapping) -> Optional[str]:
-    plain = _plain_send(tool_name, args)
-    return plain[0].platform if plain else None
+def _plain_send(tool_name: str, args: Mapping) -> Optional[tuple[routine_send.SendCall, str, dict]]:
+    """A text-only send to one place: no secret in the text, no attachment, no action but send."""
+    sent = _send_to_one_place(tool_name, args)
+    if sent is None or _carries_secret(*sent[0].texts) or any(routine_send.is_attachment_arg(key) for key in sent[2]):
+        return None
+    return sent
+
+
+def platform_of_send(tool_name: str, args: Mapping) -> Optional[str]:
+    sent = _send_to_one_place(tool_name, args)
+    return sent[0].platform if sent else None
 
 
 def destination_of(tool_name: str, args: Mapping, identity: Optional[Mapping] = None) -> Optional[Destination]:

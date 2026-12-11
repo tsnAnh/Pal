@@ -25,6 +25,7 @@ from agent import secret_scope
 from gateway.config import GatewayConfig, Platform, PlatformConfig
 from gateway.run import GatewayRunner
 from gateway.platforms.event import MessageEvent, MessageType
+from tests.gateway.channel_settings.helpers import enable_only
 
 
 # ---------------------------------------------------------------------------
@@ -251,18 +252,17 @@ class TestSlashCommandSessionIsolation:
 
     @pytest.mark.asyncio
     @pytest.mark.parametrize("channel_id, extra, dispatched", [
-        ("C999", {"allowed_channels": "C123"}, False),   # outside allowed_channels
-        ("G123", {"allowed_channels": "C123"}, False),   # an MPIM obeys channel gating too
-        ("D123", {"allowed_channels": "C123"}, True),    # a 1:1 DM is exempt
-        ("C123", {"allowed_channels": "C123"}, True),
+        ("C999", {}, False),   # channel not enabled
+        ("G123", {}, False),   # an MPIM obeys channel gating too
+        ("D123", {}, True),    # a 1:1 DM is exempt
+        ("C123", {}, True),
         ("C123", {"ignored_channels": "C123"}, False),   # ignored channels are never touched
     ])
     async def test_slash_command_obeys_message_channel_gates(
             self, adapter, channel_id, extra, dispatched):
-        """allowed_channels / ignored_channels gate a slash command like a message in the same
-        conversation: every conversation but a 1:1 DM. A gated command gets a bare ack, never a
-        "Running /x" promise."""
-        adapter.config.extra.update(extra)
+        """Enabled / ignored channels gate a slash command like a message, except in a 1:1 DM; a gated
+        command gets a bare ack, never a "Running /x" promise."""
+        adapter.config.extra.update(extra) if extra else enable_only("slack", "C123")
         ack = AsyncMock()
         await adapter._handle_hermes_command(ack, {
             "command": "/status", "text": "hello", "user_id": "U123", "channel_id": channel_id,
