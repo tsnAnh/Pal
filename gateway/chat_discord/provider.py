@@ -240,6 +240,8 @@ class DiscordProvider(ChatProvider):
                                 webhook_name=projection.username, webhook_avatar_url=avatar_url)
         extras = [c for c in record.get("extra_channel_ids", []) if c != channel_id]
         self._route(bot, [channel_id, *extras], record.get("channel_id"))
+        for extra in extras:
+            self._heal_space_webhook(rest, bot, guild_id, extra, projection, avatar)
         now = self._clock()
         self.records.update_app(
             bot, guild_id, guild_id=guild_id, guild_name=str(guild.get("name") or guild_id), channel_id=channel_id,
@@ -294,6 +296,25 @@ class DiscordProvider(ChatProvider):
         created = rest.create_webhook(channel_id, projection.username, avatar)
         item = self.vault.add_item("api_key", f"Discord webhook for {bot}", {"api_key": webhook_url(created)})
         return str(created["id"]), item.id, webhook_avatar_url(created)
+
+    def ensure_space_webhook(self, bot: str, guild_id: str, channel_id: str) -> None:
+        projection = self.identity_projection(self._identity(bot))
+        self._ensure_space_webhook(DiscordRest(self.api, self._token()), bot, guild_id, channel_id, projection,
+                                   avatar_data_uri(projection.avatar_ref))
+
+    def _ensure_space_webhook(self, rest: DiscordRest, bot: str, guild_id: str, channel_id: str,
+                              projection: IdentityProjection, avatar: str | None) -> None:
+        known = (self.records.app(bot, guild_id).get("space_webhooks") or {}).get(channel_id, {})
+        webhook_id, item_id, _ = self._ensure_webhook(rest, bot, channel_id, known, projection, avatar)
+        self.records.set_space_webhook(bot, guild_id, channel_id, {"webhook_id": webhook_id, "webhook_item_id": item_id})
+
+    def _heal_space_webhook(self, rest: DiscordRest, bot: str, guild_id: str, channel_id: str,
+                            projection: IdentityProjection, avatar: str | None) -> None:
+        try:
+            self._ensure_space_webhook(rest, bot, guild_id, channel_id, projection, avatar)
+        except (DiscordGone, DiscordSetupError) as exc:
+            logger.warning("discord webhook for bot %s in channel %s not ready: %s", bot, channel_id,
+                           type(exc).__name__)
 
     def _drop_webhook(self, rest: DiscordRest, webhook_id: str | None, item_id: str | None) -> None:
         if webhook_id:
@@ -368,6 +389,9 @@ class DiscordProvider(ChatProvider):
             return SpaceJoin(SpaceJoinOutcome.needs_invite, _NEEDS_ACCESS)
         self._route(installation.bot, [*mine, space_id], None)
         self.records.update_app(installation.bot, guild_id, extra_channel_ids=[*record.get("extra_channel_ids", []), space_id])
+        projection = self.identity_projection(self._identity(installation.bot))
+        self._heal_space_webhook(DiscordRest(self.api, self._token()), installation.bot, guild_id, space_id, projection,
+                                 avatar_data_uri(projection.avatar_ref))
         return SpaceJoin(SpaceJoinOutcome.joined, _NO_ACTION)
 
     def leave_space(self, installation: Installation, space_id: str) -> SpaceLeaveOutcome:
@@ -377,14 +401,25 @@ class DiscordProvider(ChatProvider):
             return SpaceLeaveOutcome.not_member
         if self.routes.remove(installation.bot, space_id):
             self.routes.apply_live()
+        self._drop_space_webhook(installation.bot, guild_id, record, space_id)
         self.records.update_app(installation.bot, guild_id, extra_channel_ids=[c for c in extras if c != space_id])
         return SpaceLeaveOutcome.left
+
+    def _drop_space_webhook(self, bot: str, guild_id: str, record: dict[str, Any], channel_id: str) -> None:
+        known = (record.get("space_webhooks") or {}).get(channel_id)
+        if not known:
+            return
+        self._delete_remote_webhook(known["webhook_id"])
+        self.vault.remove_item(known["webhook_item_id"])
+        self.records.set_space_webhook(bot, guild_id, channel_id, None)
 
     def revoke(self, installation: Installation) -> None:
         guild_id, record = self.records.app_by_installation(installation.id)
         if record is None or not record.get("webhook_id"):
             return
         self._delete_remote_webhook(record["webhook_id"])
+        for channel_id in list(record.get("space_webhooks") or {}):
+            self._drop_space_webhook(installation.bot, guild_id, record, channel_id)
         removed = [self.routes.remove(installation.bot, c) for c in [record["channel_id"], *record.get("extra_channel_ids", [])]]
         removed.append(self.routes.clear_direct_for(installation.bot))
         if any(removed):

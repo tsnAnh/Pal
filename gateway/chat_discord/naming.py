@@ -17,10 +17,14 @@ CHANNEL_NAME_MAX = 100
 CATEGORY_NAME = "Pal"
 FALLBACK_NAME = "pal"
 AVATAR_TARGET_PX = 1024
+DEFAULT_AVATAR_URL = "https://cdn.discordapp.com/embed/avatars/0.png"
 
 
 def webhook_name(display_name: str) -> str:
-    cleaned = " ".join(FORBIDDEN_NAMES.sub("", display_name).split())
+    cleaned = display_name
+    while (stripped := FORBIDDEN_NAMES.sub("", cleaned)) != cleaned:
+        cleaned = stripped
+    cleaned = " ".join(cleaned.split())
     return (cleaned or FALLBACK_NAME)[: DISCORD_IDENTITY_POLICY.username_max].strip() or FALLBACK_NAME
 
 

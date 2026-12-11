@@ -11,7 +11,9 @@ from typing import Any
 from agent.vault_store import VaultError, VaultStore
 from hermes_constants import get_default_hermes_root
 
+from .api import DiscordGone, DiscordSetupError
 from .default_profile import ProfileRoutes
+from .naming import DEFAULT_AVATAR_URL, webhook_name
 from .pending import PendingAccess
 from .records import DiscordRecords
 
@@ -19,6 +21,7 @@ logger = logging.getLogger(__name__)
 
 DEFAULT_BOT = "default"
 REPAIR_COOLDOWN_S = 60.0
+ProvisionWebhook = Callable[[str, str, str], None]
 
 
 @dataclass(frozen=True)
@@ -37,6 +40,11 @@ class BotChoice:
     display_name: str
 
 
+def _provision_space_webhook(bot: str, guild_id: str, channel_id: str) -> None:
+    from .provider import DiscordProvider
+    DiscordProvider().ensure_space_webhook(bot, guild_id, channel_id)
+
+
 def _display_name(bot: str) -> str:
     try:
         from gateway.chat_slack.provider import profile_identity
@@ -50,9 +58,13 @@ class DiscordBots:
                  routes: ProfileRoutes | None = None, home: Path | None = None,
                  repair: Callable[[str, Path], None] | None = None,
                  display_name: Callable[[str], str] = _display_name,
+                 provision: ProvisionWebhook = _provision_space_webhook,
                  clock: Callable[[], float] = time.monotonic):
         self._records, self._vault, self._routes = records, vault, routes
         self._home, self._repair, self._display_name, self._clock = home, repair, display_name, clock
+        self._provision = provision
+        self._provision_lock = threading.Lock()
+        self._provision_at: dict[tuple[str, str], float] = {}
         self._pending_access: PendingAccess | None = None
         self._lock = threading.Lock()
         self._repair_at: dict[str, float] = {}
@@ -92,7 +104,9 @@ class DiscordBots:
         return frozenset(str(record["owner_id"]) for record in self._installed() if record.get("owner_id"))
 
     def webhook_ids(self) -> frozenset[str]:
-        return frozenset(str(record["webhook_id"]) for record in self._installed())
+        return frozenset(
+            str(webhook["webhook_id"]) for record in self._installed()
+            for webhook in ({"webhook_id": record["webhook_id"]}, *(record.get("space_webhooks") or {}).values()))
 
     def installed_bots(self) -> list[BotChoice]:
         names = {str(record["bot"]) for record in self._installed() if record.get("bot")}
@@ -103,21 +117,52 @@ class DiscordBots:
         return self._display_name(DEFAULT_BOT)
 
     def endpoint_for(self, channel_id: str) -> WebhookEndpoint | None:
-        record = next((r for r in self._installed() if str(r["channel_id"]) == channel_id), None)
+        record = next((r for r in self._installed()
+                       if channel_id in (str(r["channel_id"]), *map(str, r.get("extra_channel_ids", [])))), None)
         if record is None:
             return None
         bot = str(record.get("bot") or "")
+        webhook = self._webhook_in(record, channel_id) or self._provisioned(record, channel_id)
+        if webhook is None:
+            return None
+        webhook_id, item_id = webhook
         try:
-            url = str(self._vault_store().resolve_secret(str(record.get("webhook_item_id") or "")).get("api_key") or "")
+            url = str(self._vault_store().resolve_secret(item_id).get("api_key") or "")
         except VaultError:
             url = ""
         if not url:
             logger.warning("discord webhook secret for bot %s is missing; replies use the Pal app until repaired", bot)
             self.flag_repair(bot)
             return None
-        return WebhookEndpoint(bot=bot, channel_id=channel_id, webhook_id=str(record["webhook_id"]), url=url,
-                               username=record.get("webhook_name") or None,
-                               avatar_url=record.get("webhook_avatar_url") or None)
+        return WebhookEndpoint(bot=bot, channel_id=channel_id, webhook_id=webhook_id, url=url,
+                               username=webhook_name(str(record.get("webhook_name") or self._display_name(bot))),
+                               avatar_url=record.get("webhook_avatar_url") or DEFAULT_AVATAR_URL)
+
+    @staticmethod
+    def _webhook_in(record: dict[str, Any], channel_id: str) -> tuple[str, str] | None:
+        if str(record["channel_id"]) == channel_id:
+            return str(record["webhook_id"]), str(record.get("webhook_item_id") or "")
+        known = (record.get("space_webhooks") or {}).get(channel_id)
+        return (str(known["webhook_id"]), str(known["webhook_item_id"])) if known else None
+
+    def _provisioned(self, record: dict[str, Any], channel_id: str) -> tuple[str, str] | None:
+        bot, guild_id = str(record.get("bot") or ""), str(record.get("guild_id") or "")
+        with self._provision_lock:
+            fresh = self._webhook_in(self.records.app(bot, guild_id), channel_id)
+            if fresh is not None:
+                return fresh
+            now = self._clock()
+            last = self._provision_at.get((bot, channel_id))
+            if last is not None and now - last < REPAIR_COOLDOWN_S:
+                return None
+            self._provision_at[(bot, channel_id)] = now
+            try:
+                self._provision(bot, guild_id, channel_id)
+            except (DiscordGone, DiscordSetupError, VaultError) as exc:
+                logger.warning("discord webhook for bot %s in channel %s not created (%s); posting as the Pal app",
+                               bot, channel_id, type(exc).__name__)
+                return None
+            return self._webhook_in(self.records.app(bot, guild_id), channel_id)
 
     def flag_repair(self, bot: str) -> bool:
         now = self._clock()

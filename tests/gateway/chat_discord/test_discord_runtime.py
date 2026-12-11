@@ -3,6 +3,7 @@ from __future__ import annotations
 import pytest
 
 from gateway.chat_discord.default_profile import RouteConflict
+from gateway.chat_discord.naming import webhook_name
 from gateway.chat_discord.runtime import DiscordBots
 from tests.gateway.chat_discord.discord_kit import BOT, DISPLAY_NAME, Kit
 from tests.gateway.chat_discord.fake_discord import AVATAR_HASH, GUILD_ID, OWNER_ID
@@ -153,3 +154,9 @@ def test_a_second_install_check_keeps_the_seeded_home_channel(kit):
     service.update_identity(BOT, "discord", GUILD_ID)
 
     assert kit.config()["platforms"]["discord"]["home_channel"] == OTHER_HOME
+
+
+def test_a_banned_word_rebuilt_by_the_removal_is_removed_too():
+    assert webhook_name("Disdiscordcord Bot") == "Bot"
+    assert webhook_name("Discord") == "pal"
+    assert webhook_name("x" * 200) == "x" * 80

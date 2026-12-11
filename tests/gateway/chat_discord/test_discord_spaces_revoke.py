@@ -204,7 +204,7 @@ def test_revoke_reraises_when_discord_is_unreachable_and_changes_nothing(install
     with pytest.raises(DiscordSetupError) as raised:
         kit.provider.revoke(installation)
     assert raised.value.code is wire.SetupErrorCode.provider_unreachable
-    assert (kit.routes(), kit.record(), len(kit.vault.list_items())) == (routes, record, 1)
+    assert (kit.routes(), kit.record(), len(kit.vault.list_items())) == (routes, record, 2)
 
 
 def test_install_after_revoke_reuses_the_channel_and_makes_a_new_webhook(installed):
@@ -215,3 +215,24 @@ def test_install_after_revoke_reuses_the_channel_and_makes_a_new_webhook(install
     assert [c["id"] for c in kit.fake.text_channels() if c["name"] == "pal-helper"] == [channel]
     assert len(kit.fake.webhooks) == 1 and again.vault_item_ids != old_item
     assert kit.routes() == [route_for(BOT, channel)]
+
+
+def test_joining_a_channel_gives_it_its_own_webhook_and_leaving_removes_it(installed):
+    kit, installation, general = joined_install(installed)
+    space = kit.record()["space_webhooks"][general]
+    assert kit.fake.webhooks[space["webhook_id"]]["channel_id"] == general
+    assert len(kit.vault.list_items()) == 2
+
+    kit.provider.leave_space(installation, general)
+
+    assert space["webhook_id"] not in kit.fake.webhooks
+    assert kit.record()["space_webhooks"] == {} and len(kit.vault.list_items()) == 1
+
+
+def test_revoke_deletes_the_webhooks_of_joined_channels_too(installed):
+    kit, installation, _ = joined_install(installed)
+
+    kit.provider.revoke(installation)
+
+    assert kit.fake.webhooks == {} and kit.vault.list_items() == []
+    assert kit.record()["space_webhooks"] == {}
