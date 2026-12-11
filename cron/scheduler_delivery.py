@@ -20,6 +20,7 @@ from cron.constants import BOT_CHAT_TURN_PREFIX
 from cron.job_title import job_title
 from cron.scheduler_delivery_routine import cron_delivery, delivery_run_id
 from gateway.inbound_reply_context import record_cron_delivery, recording_cron_delivery
+from gateway.outbound import shared_discord
 
 
 # Log-record parity with the origin module.
@@ -1159,7 +1160,9 @@ def _resolve_target_transport(
             from gateway.config import PlatformConfig
             pconfig = PlatformConfig(enabled=True)
     elif not pconfig or not pconfig.enabled:
-        return None, f"platform '{platform_name}' not configured/enabled"
+        if platform_name != "discord" or not shared_discord.routed_here():
+            return None, f"platform '{platform_name}' not configured/enabled"
+        pconfig = shared_discord.config_for(pconfig)
     return (transport, pconfig, runtime_adapter, target_adapters), None
 
 

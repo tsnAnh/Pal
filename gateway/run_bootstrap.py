@@ -9,6 +9,7 @@ from pathlib import Path
 from typing import Any, Optional
 
 from gateway.config import GatewayConfig
+from gateway.outbound import shared_discord
 from gateway.run_planned_stop import run_planned_stop_watcher
 from utils.wakeable_event import WakeableEvent
 
@@ -383,6 +384,7 @@ async def _start_gateway_start_control_socket(runner):
                            # mints Team Gateway link codes through it.
                            "relay-link": relay_link_verb})
         _control_server.ticket_store = runner.session_ticket_store
+        _control_server.private_handlers[shared_discord.VERB] = shared_discord.send_verb(runner, _main_loop)
         # The public client lookup answers from the same descriptor ``identify`` does.
         from gateway.control_resolve import resolve_profile_handler
         _control_server.resolve_handler = resolve_profile_handler(_identify_runtime)
