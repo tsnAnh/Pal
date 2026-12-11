@@ -48,8 +48,6 @@ def _served(monkeypatch, default_env: dict, secondary_env: dict, build):
 
 # (module, env var, default-profile value, secondary value, resolver(module) -> value)
 _SETTINGS = [
-    ("plugins.platforms.slack.adapter", "SLACK_REQUIRE_MENTION", "true", "false",
-     lambda m: _slack(m, "_slack_require_mention")),
     ("plugins.platforms.slack.adapter", "SLACK_REACTIONS", "true", "false",
      lambda m: _slack(m, "_reactions_enabled")),
     ("plugins.platforms.slack.adapter", "SLACK_REACTION_TRIGGER_TARGET", "C_DEFAULT", "C_SECONDARY",

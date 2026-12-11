@@ -301,11 +301,11 @@ async def test_a_mention_in_an_ordinary_channel_goes_to_the_default_bot_and_is_a
 
 
 def test_free_response_never_widens_beyond_the_pal_created_channels(world):
-    free = world.adapter._discord_free_response_channels()
+    free = world.adapter._bot_channel_ids()
 
     assert free == {world.channel_id}
     world.kit.provider.revoke(world.installation)
-    assert world.adapter._discord_free_response_channels() == set()
+    assert world.adapter._bot_channel_ids() == set()
 
 
 @pytest.mark.asyncio

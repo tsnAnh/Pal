@@ -11,6 +11,7 @@ import pytest
 
 from gateway.config import PlatformConfig
 from gateway.platforms.event import MessageEvent, MessageType, ProcessingOutcome
+from tests.gateway.channel_settings.helpers import configure, enable_only
 
 
 def _ensure_discord_mock():
@@ -327,7 +328,7 @@ def test_explicit_empty_backfill_channel_list_disables_the_scan(monkeypatch):
     """``channels: []`` is the operator saying "scan nothing" — it must not fall through to the
     allowed ∪ free-response default (which would scan channels they disabled). The default
     ``channels: ""`` still falls through."""
-    monkeypatch.setenv("DISCORD_ALLOWED_CHANNELS", "555")
+    enable_only("discord", "555")
     explicit = DiscordAdapter(PlatformConfig(
         enabled=True, token="one", extra={"missed_message_backfill": {"enabled": True, "channels": []}}))
     assert explicit._missed_message_backfill_channels() == set()

@@ -55,6 +55,7 @@ import plugins.platforms.slack.adapter as _slack_mod
 _slack_mod.SLACK_AVAILABLE = True
 
 from plugins.platforms.slack.adapter import SlackAdapter
+from tests.gateway.channel_settings.helpers import configure, enable_only
 
 
 BOT_USER_ID = "U_BOT_123"
@@ -143,8 +144,6 @@ def _redirect_cache(tmp_path, monkeypatch):
     )
     # Keep gating driven by config.extra, not ambient env.
     monkeypatch.delenv("SLACK_IGNORE_OTHER_USER_MENTIONS", raising=False)
-    monkeypatch.delenv("SLACK_FREE_RESPONSE_CHANNELS", raising=False)
-    monkeypatch.delenv("SLACK_REQUIRE_MENTION", raising=False)
 
 
 def _event(text, ts, thread_ts=None):
@@ -175,7 +174,7 @@ async def _run(adapter, event):
 
 @pytest.mark.asyncio
 async def test_free_response_replies_when_bot_also_mentioned(adapter):
-    adapter.config.extra["free_response_channels"] = CHANNEL_ID
+    configure("slack", CHANNEL_ID, mode="free")
     adapter.config.extra["ignore_other_user_mentions"] = True
 
     await _run(
@@ -190,7 +189,7 @@ async def test_free_response_replies_when_bot_also_mentioned(adapter):
 async def test_free_response_replies_when_bot_mentioned_in_pipe_form(adapter):
     """A pipe-form bot mention (``<@U123|name>``) counts as "also mentioned"
     even though the exact-markup ``is_mentioned`` check misses it."""
-    adapter.config.extra["free_response_channels"] = CHANNEL_ID
+    configure("slack", CHANNEL_ID, mode="free")
     adapter.config.extra["ignore_other_user_mentions"] = True
 
     await _run(

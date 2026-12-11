@@ -1477,21 +1477,13 @@ DEFAULT_CONFIG = {
     "timezone": "",
 
     "slack": {
-        "require_mention": True,  # require @mention to respond in channels
-        "free_response_channels": "",  # comma-separated channel IDs answered without mention
-        "allowed_channels": "",  # if set, ONLY respond in these channel IDs (whitelist)
-        "require_mention_channels": "",  # channel IDs where @mention is ALWAYS required
         # Ignore messages whose first token @mentions another user unless the bot is also mentioned.
         # Env: SLACK_IGNORE_OTHER_USER_MENTIONS.
         "ignore_other_user_mentions": False,
         "thread_require_mention": False,  # require @mention in thread replies too
-        "channel_prompts": {},  # per-channel ephemeral system prompts
     },
 
     "discord": {
-        "require_mention": True,  # require @mention to respond in server channels
-        "free_response_channels": "",  # comma-separated channel IDs answered without mention
-        "allowed_channels": "",  # if set, ONLY respond in these channel IDs (whitelist)
         "auto_thread": True,  # auto-create threads on @mention in channels (like Slack)
         # Free-response channels reply inline by default; true also gives each top-level
         # message in them its own thread (still mention-free). Env: DISCORD_FREE_RESPONSE_AUTO_THREAD.
@@ -1501,13 +1493,13 @@ DEFAULT_CONFIG = {
         # Set False only for trusted legacy relays. Humans are unaffected.
         "bots_require_inline_mention": True,
         # Prepend recent channel scrollback when triggered (recovers messages gated out by
-        # require_mention); limit = max messages scanned.
+        # mention-only channels); limit = max messages scanned.
         "history_backfill": True,
         "history_backfill_limit": 50,
         # Replay messages missed while offline, after reconnect/startup.
         "missed_message_backfill": {
             "enabled": False,
-            "channels": "",  # comma-separated channel IDs; empty uses free_response_channels
+            "channels": "",  # comma-separated channel IDs; empty uses the channels enabled in the channel settings
             "window_seconds": 21600,  # only inspect messages from the last 6 hours
             "limit": 100,  # global cap on messages scanned per reconnect
             "max_dispatches": 10,  # cap on recovered messages dispatched per reconnect
@@ -1523,8 +1515,6 @@ DEFAULT_CONFIG = {
         # Dispatch-side dimension: a socket that ACKs heartbeats but delivers no events for this
         # long is treated as deaf. 4 h absorbs a quiet server overnight; 0 disables it.
         "websocket_event_max_silence_seconds": 14400,
-        # per-channel ephemeral system prompts (forum parents apply to child threads)
-        "channel_prompts": {},
         # Opt-in DM role auth: DISCORD_ALLOWED_ROLES normally authorizes guild messages only (DMs
         # need DISCORD_ALLOWED_USERS). A guild ID here also authorizes DMs from that guild's members
         # holding the allowed role. Unset / "" / 0 = off.

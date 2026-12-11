@@ -19,6 +19,14 @@ struct InspectorActivity: View {
             InspectorSlackSection(botName: botName, router: router, profile: profile)
             InspectorDiscordSection(botName: botName, router: router, profile: profile)
             InspectorComputerSection(botName: botName, router: router, profile: profile)
+            InspectorSection(title: String(localized: "Channels"), identifier: "inspectorChannels") {
+                InspectorLinkRow(identifier: "profileChannelsRow", router: router, route: .channels(botName: botName)) {
+                    PalIcon("number", ink: .secondary).font(.system(size: 13)).frame(width: 18)
+                    Text("Channels").font(.system(size: 12)).foregroundStyle(PalTokens.textPrimary)
+                    Spacer(minLength: 0)
+                    PalIcon("chevron.right", ink: .tertiary).font(.system(size: 9, weight: .semibold))
+                }
+            }
             InspectorSection(title: String(localized: "Model"), identifier: "inspectorModel") {
                 InspectorLinkRow(identifier: "profileModelRow", router: router, route: .botModel(botName: botName)) {
                     PalIcon("cpu", ink: .secondary).font(.system(size: 13)).frame(width: 18)

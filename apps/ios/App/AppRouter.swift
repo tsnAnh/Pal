@@ -15,6 +15,7 @@ enum AppRoute: Hashable {
     case discord(botName: String)
     case telegram(botName: String)
     case messagingSettings(botName: String)
+    case channels(botName: String)
     case botModel(botName: String)
     case botKeys(botName: String)
     case botVault(botName: String)

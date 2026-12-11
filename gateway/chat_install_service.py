@@ -10,6 +10,8 @@ from typing import Any, Protocol
 from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
 
 from gateway.audience import AudiencePolicy, AudiencePolicyKind
+from gateway.channel_settings.service import LiveChannel, LiveSpace
+from gateway.channel_settings.types import PLATFORMS
 from gateway.chat_audience import (
     AccessChange, ApplyFailed, AudienceSettings, InvalidAccess, NotPending, read_audience, read_home, write_audience,
     write_home,
@@ -54,11 +56,14 @@ from tui_gateway.contracts.chat_provider import (
     SetupEventKind,
     SetupState,
     SetupStep,
+    SpaceKind,
     SpaceLeaveOutcome,
     SpaceRef,
 )
 
 logger = logging.getLogger(__name__)
+
+_LIVE_KINDS = {SpaceKind.public: "text", SpaceKind.private: "private", SpaceKind.direct: "dm"}
 
 CLIENT_EVENTS = frozenset({
     SetupEventKind.credential_saved, SetupEventKind.manual_step_done, SetupEventKind.allow_granted,
@@ -563,6 +568,22 @@ class ChatInstallService:
     def spaces(self, bot: str, provider_id: str, workspace: str) -> list[SpaceRef]:
         provider, state, installation = self._installed(bot, provider_id, workspace)
         return self._call(state, lambda: provider.list_spaces(installation))
+
+    def live_spaces(self, bot: str) -> list[LiveSpace]:
+        """Every channel of every Slack workspace and Discord server the bot is installed in, enabled or not."""
+        found = []
+        for installation in self.store.active_installations(bot):
+            if installation.provider_id not in PLATFORMS:
+                continue
+            provider = self._provider(installation.provider_id)
+            try:
+                refs = provider.list_spaces(installation)
+            except Exception as exc:  # health: allow BLE001 -- provider and adapter errors carry provider text, so only the exception type is logged
+                logger.warning("chat channel list failed provider=%s error=%s", installation.provider_id, type(exc).__name__)
+                raise ChatServiceError(GatewayReason.provider_failed) from None
+            channels = [LiveChannel(ref.id, ref.name, _LIVE_KINDS[ref.kind]) for ref in refs]
+            found.append(LiveSpace(installation.provider_id, installation.workspace_id, installation.workspace_name, channels))
+        return found
 
     def join(self, bot: str, provider_id: str, workspace: str, space_id: str, hello: bool) -> SpaceJoin:
         provider, state, installation = self._installed(bot, provider_id, workspace)

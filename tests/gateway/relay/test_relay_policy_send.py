@@ -13,6 +13,7 @@ from __future__ import annotations
 import pytest
 
 from gateway import relay
+from tests.gateway.channel_settings.helpers import configure
 
 
 @pytest.fixture(autouse=True)
@@ -37,16 +38,14 @@ def _clean_env(monkeypatch):
 
 def test_projection_maps_require_mention_and_free_response(monkeypatch):
     monkeypatch.setenv("GATEWAY_RELAY_PLATFORMS", "discord")
-    monkeypatch.setattr(
-        "gateway.run._load_gateway_config",
-        lambda: {"discord": {"require_mention": True, "free_response_channels": ["c-support", "c-help"]}},
-        raising=False,
-    )
+    configure("discord", mode="mention")
+    configure("discord", "c-support", mode="free")
+    configure("discord", "c-help", mode="free")
     pol = relay.relay_relevance_policy()
     assert pol == {
         "platform": "discord",
         "requireAddress": True,
-        "freeResponseScopes": ["c-support", "c-help"],
+        "freeResponseScopes": ["c-help", "c-support"],
         "allowOtherBots": False,
     }
 
@@ -57,11 +56,7 @@ def test_projection_declares_explicit_require_mention_false(monkeypatch):
     # requireAddress=true, so staying silent would mention-gate an agent the
     # operator configured to free-respond.
     monkeypatch.setenv("GATEWAY_RELAY_PLATFORMS", "discord")
-    monkeypatch.setattr(
-        "gateway.run._load_gateway_config",
-        lambda: {"discord": {"require_mention": False}},
-        raising=False,
-    )
+    configure("discord", mode="free")
     pol = relay.relay_relevance_policy()
     assert pol == {
         "platform": "discord",
@@ -84,11 +79,8 @@ def _arm(monkeypatch, *, url="wss://connector.example/relay"):
 
 def test_send_posts_projected_policy_with_token(monkeypatch):
     _arm(monkeypatch)
-    monkeypatch.setattr(
-        "gateway.run._load_gateway_config",
-        lambda: {"discord": {"require_mention": True, "free_response_channels": ["c-support"]}},
-        raising=False,
-    )
+    configure("discord", mode="mention")
+    configure("discord", "c-support", mode="free")
     captured = {}
 
     def _fake_post(*, policy_url, token, policy, timeout=15.0):

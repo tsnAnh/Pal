@@ -835,6 +835,78 @@
       }
     },
     {
+      "name": "chat.channels.delete",
+      "summary": "Put every field of one level back to inherit. stale_revision and invalid_input as in chat.channels.set. Owner connections only.",
+      "params": [
+        {
+          "name": "params",
+          "schema": {
+            "$ref": "#/components/schemas/ChannelsDeleteParams"
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "$ref": "#/components/schemas/ChannelsResult"
+        }
+      }
+    },
+    {
+      "name": "chat.channels.get",
+      "summary": "One level's own settings and what applies there after inheriting. space_id for a space and a channel, channel_id for a channel. invalid_input for a scope that does not fit its level. Owner connections only.",
+      "params": [
+        {
+          "name": "params",
+          "schema": {
+            "$ref": "#/components/schemas/ChannelScopeParams"
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "$ref": "#/components/schemas/ChannelsResult"
+        }
+      }
+    },
+    {
+      "name": "chat.channels.set",
+      "summary": "Change fields of one level; takes effect on the next message, no restart. stale_revision when another device changed settings first; invalid_input writes nothing. Owner connections only.",
+      "params": [
+        {
+          "name": "params",
+          "schema": {
+            "$ref": "#/components/schemas/ChannelsSetParams"
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "$ref": "#/components/schemas/ChannelsResult"
+        }
+      }
+    },
+    {
+      "name": "chat.channels.spaces",
+      "summary": "Every Slack workspace and Discord server the bot is installed in, with all its channels (also those not yet enabled) and whether the bot answers in each. unavailable when a chat app's channel list cannot load; keep the last list. Owner connections only.",
+      "params": [
+        {
+          "name": "params",
+          "schema": {
+            "$ref": "#/components/schemas/ProfileParams"
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "$ref": "#/components/schemas/ChannelsSpacesResult"
+        }
+      }
+    },
+    {
       "name": "chat.connection.status",
       "summary": "Whether the bot is connected to Slack and Discord, always both, Slack first, with the workspace and the platform-wide Always allow sending switch. A Slack bot linked by its own tokens is connected with no workspace. needs_reauth when the installation needs the owner to allow it again. Owner connections only.",
       "params": [
@@ -18128,6 +18200,498 @@
         "description": "``change_watcher._CHANGE_WATCHES`` payload fn \u2014 ``{}`` for every watch except pet.changed.",
         "properties": {},
         "title": "ChangeSignalPayload",
+        "type": "object"
+      },
+      "ChannelAudience": {
+        "enum": [
+          "owner",
+          "members",
+          "guests"
+        ],
+        "title": "ChannelAudience",
+        "type": "string"
+      },
+      "ChannelEffective": {
+        "additionalProperties": false,
+        "properties": {
+          "values": {
+            "$ref": "#/components/schemas/ChannelFields"
+          },
+          "sources": {
+            "additionalProperties": {
+              "$ref": "#/components/schemas/ChannelSourceWire"
+            },
+            "title": "Sources",
+            "type": "object"
+          }
+        },
+        "required": [
+          "values",
+          "sources"
+        ],
+        "title": "ChannelEffective",
+        "type": "object"
+      },
+      "ChannelFields": {
+        "additionalProperties": false,
+        "properties": {
+          "enabled": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Enabled"
+          },
+          "instructions": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Instructions"
+          },
+          "model": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Model"
+          },
+          "skills": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Skills"
+          },
+          "mode": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ChannelMode"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null
+          },
+          "audience": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ChannelAudience"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null
+          }
+        },
+        "title": "ChannelFields",
+        "type": "object"
+      },
+      "ChannelKind": {
+        "enum": [
+          "text",
+          "private",
+          "dm",
+          "thread"
+        ],
+        "title": "ChannelKind",
+        "type": "string"
+      },
+      "ChannelLevel": {
+        "enum": [
+          "defaults",
+          "space",
+          "channel"
+        ],
+        "title": "ChannelLevel",
+        "type": "string"
+      },
+      "ChannelMode": {
+        "enum": [
+          "mention",
+          "free"
+        ],
+        "title": "ChannelMode",
+        "type": "string"
+      },
+      "ChannelPlatform": {
+        "enum": [
+          "slack",
+          "discord"
+        ],
+        "title": "ChannelPlatform",
+        "type": "string"
+      },
+      "ChannelScopeParams": {
+        "additionalProperties": false,
+        "properties": {
+          "profile": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Profile"
+          },
+          "level": {
+            "$ref": "#/components/schemas/ChannelLevel"
+          },
+          "platform": {
+            "$ref": "#/components/schemas/ChannelPlatform"
+          },
+          "space_id": {
+            "anyOf": [
+              {
+                "maxLength": 128,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Space Id"
+          },
+          "channel_id": {
+            "anyOf": [
+              {
+                "maxLength": 128,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Channel Id"
+          }
+        },
+        "required": [
+          "level",
+          "platform"
+        ],
+        "title": "ChannelScopeParams",
+        "type": "object"
+      },
+      "ChannelScopeWire": {
+        "additionalProperties": false,
+        "properties": {
+          "level": {
+            "$ref": "#/components/schemas/ChannelLevel"
+          },
+          "platform": {
+            "$ref": "#/components/schemas/ChannelPlatform"
+          },
+          "space_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Space Id"
+          },
+          "channel_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Channel Id"
+          }
+        },
+        "required": [
+          "level",
+          "platform"
+        ],
+        "title": "ChannelScopeWire",
+        "type": "object"
+      },
+      "ChannelSourceLevel": {
+        "enum": [
+          "builtin",
+          "defaults",
+          "space",
+          "channel"
+        ],
+        "title": "ChannelSourceLevel",
+        "type": "string"
+      },
+      "ChannelSourceWire": {
+        "additionalProperties": false,
+        "properties": {
+          "level": {
+            "$ref": "#/components/schemas/ChannelSourceLevel"
+          },
+          "platform": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ChannelPlatform"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null
+          },
+          "space_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Space Id"
+          },
+          "channel_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Channel Id"
+          }
+        },
+        "required": [
+          "level"
+        ],
+        "title": "ChannelSourceWire",
+        "type": "object"
+      },
+      "ChannelsDeleteParams": {
+        "additionalProperties": false,
+        "properties": {
+          "profile": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Profile"
+          },
+          "level": {
+            "$ref": "#/components/schemas/ChannelLevel"
+          },
+          "platform": {
+            "$ref": "#/components/schemas/ChannelPlatform"
+          },
+          "space_id": {
+            "anyOf": [
+              {
+                "maxLength": 128,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Space Id"
+          },
+          "channel_id": {
+            "anyOf": [
+              {
+                "maxLength": 128,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Channel Id"
+          },
+          "expected_revision": {
+            "anyOf": [
+              {
+                "minimum": 0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Expected Revision"
+          }
+        },
+        "required": [
+          "level",
+          "platform"
+        ],
+        "title": "ChannelsDeleteParams",
+        "type": "object"
+      },
+      "ChannelsResult": {
+        "additionalProperties": false,
+        "properties": {
+          "scope": {
+            "$ref": "#/components/schemas/ChannelScopeWire"
+          },
+          "settings": {
+            "$ref": "#/components/schemas/ChannelFields"
+          },
+          "effective": {
+            "$ref": "#/components/schemas/ChannelEffective"
+          },
+          "revision": {
+            "minimum": 0,
+            "title": "Revision",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "scope",
+          "settings",
+          "effective",
+          "revision"
+        ],
+        "title": "ChannelsResult",
+        "type": "object"
+      },
+      "ChannelsSetParams": {
+        "additionalProperties": false,
+        "description": "``changes`` lists only the fields to change; null puts a field back to inherit. A wrong value is\n``invalid_input`` and nothing is written.",
+        "properties": {
+          "profile": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Profile"
+          },
+          "level": {
+            "$ref": "#/components/schemas/ChannelLevel"
+          },
+          "platform": {
+            "$ref": "#/components/schemas/ChannelPlatform"
+          },
+          "space_id": {
+            "anyOf": [
+              {
+                "maxLength": 128,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Space Id"
+          },
+          "channel_id": {
+            "anyOf": [
+              {
+                "maxLength": 128,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Channel Id"
+          },
+          "changes": {
+            "additionalProperties": true,
+            "title": "Changes",
+            "type": "object"
+          },
+          "expected_revision": {
+            "anyOf": [
+              {
+                "minimum": 0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Expected Revision"
+          }
+        },
+        "required": [
+          "level",
+          "platform",
+          "changes"
+        ],
+        "title": "ChannelsSetParams",
+        "type": "object"
+      },
+      "ChannelsSpacesResult": {
+        "additionalProperties": false,
+        "properties": {
+          "spaces": {
+            "items": {
+              "$ref": "#/components/schemas/LiveSpaceWire"
+            },
+            "title": "Spaces",
+            "type": "array"
+          },
+          "revision": {
+            "minimum": 0,
+            "title": "Revision",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "spaces",
+          "revision"
+        ],
+        "title": "ChannelsSpacesResult",
         "type": "object"
       },
       "ChatAudienceApproveParams": {
@@ -37247,6 +37811,38 @@
         "title": "ListedSkill",
         "type": "object"
       },
+      "LiveChannelWire": {
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "kind": {
+            "$ref": "#/components/schemas/ChannelKind"
+          },
+          "enabled": {
+            "title": "Enabled",
+            "type": "boolean"
+          },
+          "mode": {
+            "$ref": "#/components/schemas/ChannelMode"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "kind",
+          "enabled",
+          "mode"
+        ],
+        "title": "LiveChannelWire",
+        "type": "object"
+      },
       "LiveSessionStatus": {
         "enum": [
           "idle",
@@ -37258,6 +37854,37 @@
         ],
         "title": "LiveSessionStatus",
         "type": "string"
+      },
+      "LiveSpaceWire": {
+        "additionalProperties": false,
+        "properties": {
+          "platform": {
+            "$ref": "#/components/schemas/ChannelPlatform"
+          },
+          "space_id": {
+            "title": "Space Id",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "channels": {
+            "items": {
+              "$ref": "#/components/schemas/LiveChannelWire"
+            },
+            "title": "Channels",
+            "type": "array"
+          }
+        },
+        "required": [
+          "platform",
+          "space_id",
+          "name",
+          "channels"
+        ],
+        "title": "LiveSpaceWire",
+        "type": "object"
       },
       "LlmOneshotParams": {
         "additionalProperties": false,
@@ -70998,6 +71625,78 @@
         "name": "result",
         "schema": {
           "$ref": "#/components/schemas/ChatBindingListResult"
+        }
+      }
+    },
+    {
+      "name": "chat.channels.delete",
+      "summary": "Put every field of one level back to inherit. stale_revision and invalid_input as in chat.channels.set. Owner connections only.",
+      "params": [
+        {
+          "name": "params",
+          "schema": {
+            "$ref": "#/components/schemas/ChannelsDeleteParams"
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "$ref": "#/components/schemas/ChannelsResult"
+        }
+      }
+    },
+    {
+      "name": "chat.channels.get",
+      "summary": "One level's own settings and what applies there after inheriting. space_id for a space and a channel, channel_id for a channel. invalid_input for a scope that does not fit its level. Owner connections only.",
+      "params": [
+        {
+          "name": "params",
+          "schema": {
+            "$ref": "#/components/schemas/ChannelScopeParams"
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "$ref": "#/components/schemas/ChannelsResult"
+        }
+      }
+    },
+    {
+      "name": "chat.channels.set",
+      "summary": "Change fields of one level; takes effect on the next message, no restart. stale_revision when another device changed settings first; invalid_input writes nothing. Owner connections only.",
+      "params": [
+        {
+          "name": "params",
+          "schema": {
+            "$ref": "#/components/schemas/ChannelsSetParams"
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "$ref": "#/components/schemas/ChannelsResult"
+        }
+      }
+    },
+    {
+      "name": "chat.channels.spaces",
+      "summary": "Every Slack workspace and Discord server the bot is installed in, with all its channels (also those not yet enabled) and whether the bot answers in each. unavailable when a chat app's channel list cannot load; keep the last list. Owner connections only.",
+      "params": [
+        {
+          "name": "params",
+          "schema": {
+            "$ref": "#/components/schemas/ProfileParams"
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "$ref": "#/components/schemas/ChannelsSpacesResult"
         }
       }
     },
