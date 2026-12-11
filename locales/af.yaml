@@ -3723,7 +3723,7 @@ tips:
   t098: "Stel browser.headed: true om die plaaslike Chromium-venster te sien terwyl die agent blaai."
   t099: "Stel worktree: true in config.yaml om altyd 'n git-worktree te skep (dieselfde as hermes -w)."
   t100: "Stel security.website_blocklist.enabled: true om spesifieke domeine vir webgereedskap te blokkeer."
-  t101: "Stel cron.wrap_response: false om rou agent-uitvoer sonder die cron-kop/voetstuk af te lewer."
+  t101: "Stel cron.wrap_response: true om die cron-kop/voetstuk by afgelewerde agent-uitvoer te voeg."
   t102: "HERMES_TIMEZONE oorskry die bediener se tydsone met enige IANA-tydsonestring."
   t103: "Omgewingsveranderlike-vervanging werk in config.yaml: gebruik die ${VAR_NAME}-sintaks."
   t104: "Vinnige opdragte in config.yaml voer shell-opdragte onmiddellik uit met nul tokengebruik."

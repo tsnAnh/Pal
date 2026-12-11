@@ -307,7 +307,7 @@ Agent 的最终响应会自动投递，无需在 cron prompt 中调用 `send_mes
 
 ### 响应包装
 
-默认情况下，投递的 cron 输出会带有页眉和页脚，以便接收方知道这来自定时任务：
+默认情况下，投递的 cron 输出是不带页眉和页脚的原始输出。将 `cron.wrap_response` 设为 `true` 后会加上包装，以便接收方知道这来自定时任务：
 
 ```
 Cronjob Response: Morning feeds
@@ -318,12 +318,12 @@ Cronjob Response: Morning feeds
 Note: The agent cannot see this message, and therefore cannot respond to it.
 ```
 
-若要投递不带包装的原始 agent 输出，将 `cron.wrap_response` 设为 `false`：
+若要为所有投递加上包装，将 `cron.wrap_response` 设为 `true`：
 
 ```yaml
 # ~/.hermes/config.yaml
 cron:
-  wrap_response: false
+  wrap_response: true
 ```
 
 ### 可继续任务（回复 cron 投递）

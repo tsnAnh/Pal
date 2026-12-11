@@ -1755,9 +1755,9 @@ DEFAULT_CONFIG = {
         # Chronos settings; consulted only when provider == "chronos". All non-secret — the agent
         # holds NO scheduler credentials (provision reuses the Nous Portal token).
         "chronos": CHRONOS_DEFAULTS,
-        # Wrap delivered cron responses with a task-name header and "The agent cannot see this
-        # message" footer. False = clean output.
-        "wrap_response": True,
+        # Wrap delivered cron responses with a task-name header and "To stop or manage this job"
+        # footer. False = clean output; a per-job wrap_response overrides it.
+        "wrap_response": False,
         "delivery": {  # Delivery behaviour for cron output sent through a live gateway adapter.
             # Mark cron deliveries FINAL so the platform pushes them (Telegram's "important" mode
             # otherwise sends with disable_notification=True and briefs look undelivered). False =

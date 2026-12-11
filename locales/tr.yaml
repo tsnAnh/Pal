@@ -3723,7 +3723,7 @@ tips:
   t098: "Ajan gezinirken yerel Chromium penceresini görmek için browser.headed: true ayarlayın."
   t099: "Her zaman bir git worktree oluşturmak için config.yaml içinde worktree: true ayarlayın (hermes -w ile aynı)."
   t100: "Belirli alan adlarını web araçlarından engellemek için security.website_blocklist.enabled: true ayarlayın."
-  t101: "Ham ajan çıktısını cron üst bilgisi/alt bilgisi olmadan teslim etmek için cron.wrap_response: false ayarlayın."
+  t101: "Teslim edilen ajan çıktısına cron üst bilgisi/alt bilgisi eklemek için cron.wrap_response: true ayarlayın."
   t102: "HERMES_TIMEZONE sunucu saat dilimini herhangi bir IANA saat dilimi dizesiyle geçersiz kılar."
   t103: "config.yaml içinde ortam değişkeni değiştirme çalışır: ${VAR_NAME} sözdizimini kullanın."
   t104: "config.yaml içindeki hızlı komutlar kabuk komutlarını sıfır token kullanımıyla anında çalıştırır."

@@ -3723,7 +3723,7 @@ tips:
   t098: "设置 browser.headed: true，可在代理浏览时看到本地 Chromium 窗口。"
   t099: "在 config.yaml 中设置 worktree: true，可始终创建 git worktree（等同于 hermes -w）。"
   t100: "设置 security.website_blocklist.enabled: true，阻止网页工具访问特定域名。"
-  t101: "设置 cron.wrap_response: false，投递代理的原始输出，不带定时任务的页眉/页脚。"
+  t101: "设置 cron.wrap_response: true，为投递的代理输出添加定时任务的页眉/页脚。"
   t102: "HERMES_TIMEZONE 可用任意 IANA 时区字符串覆盖服务器时区。"
   t103: "config.yaml 支持环境变量替换：使用 ${VAR_NAME} 语法。"
   t104: "config.yaml 中的快捷命令可即时运行 shell 命令，零 token 消耗。"

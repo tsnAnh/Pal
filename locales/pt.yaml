@@ -3723,7 +3723,7 @@ tips:
   t098: "Defina browser.headed: true para ver a janela local do Chromium enquanto o agente navega."
   t099: "Defina worktree: true no config.yaml para sempre criar um worktree git (o mesmo que hermes -w)."
   t100: "Defina security.website_blocklist.enabled: true para bloquear domínios específicos nas ferramentas web."
-  t101: "Defina cron.wrap_response: false para entregar a saída bruta do agente sem o cabeçalho/rodapé do cron."
+  t101: "Defina cron.wrap_response: true para adicionar o cabeçalho/rodapé do cron à saída entregue do agente."
   t102: "HERMES_TIMEZONE substitui o fuso horário do servidor por qualquer string de fuso horário IANA."
   t103: "A substituição de variáveis de ambiente funciona no config.yaml: use a sintaxe ${VAR_NAME}."
   t104: "Comandos rápidos no config.yaml executam comandos de shell instantaneamente, sem gastar tokens."

@@ -3723,7 +3723,7 @@ tips:
   t098: "browser.headed: true を設定すると、エージェントが閲覧している間のローカル Chromium ウィンドウを表示できます。"
   t099: "config.yaml で worktree: true を設定すると、常に git worktree を作成します（hermes -w と同じ）。"
   t100: "security.website_blocklist.enabled: true を設定すると、Web ツールから特定のドメインをブロックします。"
-  t101: "cron.wrap_response: false を設定すると、cron のヘッダー/フッターなしでエージェントの生の出力を配信します。"
+  t101: "cron.wrap_response: true を設定すると、配信されるエージェント出力に cron のヘッダー/フッターが付きます。"
   t102: "HERMES_TIMEZONE は任意の IANA タイムゾーン文字列でサーバーのタイムゾーンを上書きします。"
   t103: "config.yaml では環境変数の展開が使えます。${VAR_NAME} 構文を使ってください。"
   t104: "config.yaml のクイックコマンドは、トークンを一切消費せずにシェルコマンドを即座に実行します。"

@@ -3723,7 +3723,7 @@ tips:
   t098: "اضبط browser.headed: true لرؤية نافذة Chromium المحلية أثناء تصفح الوكيل."
   t099: "اضبط worktree: true في config.yaml لإنشاء git worktree دائمًا (مثل hermes -w)."
   t100: "اضبط security.website_blocklist.enabled: true لحظر نطاقات محددة من أدوات الويب."
-  t101: "اضبط cron.wrap_response: false لتسليم مخرجات الوكيل الخام دون ترويسة أو تذييل المهمة المجدولة."
+  t101: "اضبط cron.wrap_response: true لإضافة ترويسة وتذييل المهمة المجدولة إلى مخرجات الوكيل المُسلَّمة."
   t102: "يتجاوز HERMES_TIMEZONE المنطقة الزمنية للخادم باستخدام أي سلسلة منطقة زمنية بصيغة IANA."
   t103: "يدعم config.yaml استبدال متغيرات البيئة: استخدم الصيغة ${VAR_NAME}."
   t104: "الأوامر السريعة في config.yaml تشغّل أوامر shell فورًا دون استهلاك أي رموز."

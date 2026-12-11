@@ -194,7 +194,7 @@ Cron 任务结果可投递到任何受支持的平台。
 
 ### 响应包装
 
-默认情况下（`cron.wrap_response: true`），cron 投递内容会被包装：
+默认情况下（`cron.wrap_response: false`），cron 投递的是原始输出；设为 `true` 后投递内容会被包装：
 - 头部标识 cron 任务名称和任务内容
 - 尾部说明 agent 无法在对话中看到已投递的消息
 

@@ -3723,7 +3723,7 @@ tips:
   t098: "Socraigh browser.headed: true chun fuinneog áitiúil Chromium a fheiceáil fad a bhíonn an gníomhaire ag brabhsáil."
   t099: "Socraigh worktree: true in config.yaml chun worktree git a chruthú i gcónaí (mar an gcéanna le hermes -w)."
   t100: "Socraigh security.website_blocklist.enabled: true chun fearainn shonracha a bhlocáil ó uirlisí gréasáin."
-  t101: "Socraigh cron.wrap_response: false chun aschur amh an ghníomhaire a sheachadadh gan ceanntásc/buntásc cron."
+  t101: "Socraigh cron.wrap_response: true chun ceanntásc/buntásc cron a chur le haschur an ghníomhaire a seachadtar."
   t102: "Sáraíonn HERMES_TIMEZONE crios ama an fhreastalaí le teaghrán criosa ama IANA ar bith."
   t103: "Oibríonn ionadú athróg timpeallachta in config.yaml: úsáid an chomhréir ${VAR_NAME}."
   t104: "Ritheann mearorduithe in config.yaml orduithe blaoisce ar an toirt gan aon úsáid comharthaí."

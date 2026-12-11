@@ -76,8 +76,13 @@ def test_cli_edit_inherit_flag_parses_to_reset():
     ({"wrap_response": False}, {"cron": {"wrap_response": True}}, False),
     ({"wrap_response": True}, {"cron": {"wrap_response": False}}, True),
     ({}, {"cron": {"wrap_response": False}}, False),
-    ({}, None, True),                       # config failed to load
-    ({}, {"cron": "not-a-mapping"}, True),   # malformed section
+    ({}, {"cron": {"wrap_response": True}}, True),
+    ({"wrap_response": True}, None, True),
+    ({"wrap_response": False}, {}, False),
+    ({}, {}, False),                        # profile with no cron section
+    ({}, {"cron": {}}, False),              # cron section without the key
+    ({}, None, False),                      # config failed to load
+    ({}, {"cron": "not-a-mapping"}, False),  # malformed section
 ])
 def test_should_wrap_cron_response_precedence(job, cfg, expected):
     from cron.scheduler_delivery import _should_wrap_cron_response
