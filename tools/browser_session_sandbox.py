@@ -19,6 +19,7 @@ from typing import Any, Optional
 logger = logging.getLogger(__name__)
 
 _LAUNCH_TIMEOUT_S = 60.0
+_HOLDER_EXIT_GRACE_S = 8.0
 # Sandbox Chromium this process launched, per shared key: ``(sandbox env, pid, start time, user-data-dir)``.
 # Every session in that container attaches to it, whichever profile it serves, so it is stopped only when the
 # LAST of them tears down (release_session_backend's in-use check on the shared ``launcher_key``); the env is
@@ -43,28 +44,27 @@ _CONFIRMED_TTL_S = 30.0
 # listens on its port. Any other failure (docker/ssh transport error, timeout) says nothing about Chromium.
 _GONE_RC = 3
 GONE = "gone"
+_STARTING_RC = 3
+_EXITED_RC = 4
+
+
+class SandboxBrowserError(RuntimeError):
+    """The bot's browser on its own computer could not be brought up. The text is meant for the bot, which has
+    the computer's screen to fall back on, so it never sends the owner to reinstall anything."""
 
 
 def _sandbox():
     from tools.bot_desktop import runtime as _bd_runtime
     env = _bd_runtime._sandbox_env(create=True)
     if env is None:
-        raise RuntimeError("the terminal backend's sandbox is not running, so there is nowhere to run the browser")
+        raise SandboxBrowserError("the terminal backend's sandbox is not running, so there is nowhere to run "
+                                  "the browser")
     published = _bd_runtime.published_env()
     if not published.get("DISPLAY"):
         # The sandbox died under a live screen: fail here rather than run headless in a dead sandbox or,
         # worse, fall back to the host.
-        raise RuntimeError("the screen inside the terminal backend's sandbox is gone; start it again")
+        raise SandboxBrowserError("the screen inside the terminal backend's sandbox is gone; start it again")
     return env, published
-
-
-def _read_devtools(env, user, udd: str) -> Optional[tuple[int, str]]:
-    from tools.environments import streams
-    proc = streams.run_in(env, ["cat", f"{udd}/DevToolsActivePort"], user=user, timeout=10)
-    lines = proc.stdout.decode("utf-8", "replace").splitlines() if proc.returncode == 0 else []
-    if len(lines) >= 2 and lines[0].strip().isdigit() and lines[1].startswith("/devtools/browser/"):
-        return int(lines[0].strip()), lines[1].strip()
-    return None
 
 
 def _live_devtools(env, user, udd: str):
@@ -107,7 +107,15 @@ _NOT_OURS_RC = 4
 _STOP_SCRIPT = (
     f'p=$1; t=$({_START_TIME_OF_P}); [ -n "$t" ] && [ "$t" = "$2" ] || exit {_NOT_OURS_RC}; '
     f'ok=; while IFS= read -r -d "" a; do [ "$a" = "$3" ] && ok=1; done < /proc/"$p"/cmdline; '
-    f'[ -n "$ok" ] || exit {_NOT_OURS_RC}; kill -TERM "$p"'
+    f'[ -n "$ok" ] || exit {_NOT_OURS_RC}; kill -"${{4:-TERM}}" "$p"'
+)
+# The Chromium holding ``$1`` as its user-data-dir, by the pid its ``SingletonLock`` names: printed as
+# ``<pid> <start time>`` only while that pid's argv carries the exact --user-data-dir token, else exit 1.
+_HOLDER_SCRIPT = (
+    't=$(readlink "$1/SingletonLock") || exit 1; p=${t##*-}; case $p in ""|*[!0-9]*) exit 1;; esac; '
+    'ok=; while IFS= read -r -d "" a; do [ "$a" = "--user-data-dir=$1" ] && ok=1; done '
+    '< /proc/"$p"/cmdline 2>/dev/null; [ -n "$ok" ] || exit 1; '
+    f'printf "%s %s\\n" "$p" "$({_START_TIME_OF_P})"'
 )
 
 
@@ -129,22 +137,80 @@ def _start_chromium(env, user, exe: str, udd: str, child_env: dict) -> tuple[int
     last = proc.stdout.decode("utf-8", "replace").strip().splitlines()[-1:] if proc.returncode == 0 else []
     words = last[0].split() if last else []
     if not words or not words[0].isdigit():
-        raise RuntimeError(f"Chromium could not be started in the sandbox: {proc.stderr.decode('utf-8', 'replace')[-500:]}")
+        raise SandboxBrowserError("Chromium could not be started in the sandbox: "
+                                  f"{proc.stderr.decode('utf-8', 'replace')[-500:]}")
     start = words[1] if len(words) > 1 and words[1].isdigit() else None
     return int(words[0]), start
 
 
-def _wait_for_port(env, user, udd: str) -> tuple[int, str]:
+_LAUNCH_PROBE = (f'f="$1/DevToolsActivePort"; if [ -s "$f" ]; then cat "$f"; exit 0; fi; '
+                 f'kill -0 "$2" 2>/dev/null && exit {_STARTING_RC}; exit {_EXITED_RC}')
+
+
+def _probe_launch(env, user, udd: str, pid: int) -> Optional[tuple[int, str]]:
+    """The DevTools endpoint once Chromium ``pid`` wrote it; None while it is still starting. Raises when the
+    process is gone without one: a launch on a profile another Chromium holds is forwarded to that one and
+    exits at once, so waiting out the deadline would only hide it."""
+    from tools.environments import streams
+    proc = streams.run_in(env, ["bash", "-c", _LAUNCH_PROBE, "hermes-sandbox-browser-probe", udd, str(int(pid))],
+                          user=user, timeout=10)
+    if proc.returncode == _EXITED_RC:
+        raise SandboxBrowserError("Chromium closed itself right after it started, so the browser profile is held "
+                                  "by a window that would not close.")
+    lines = proc.stdout.decode("utf-8", "replace").splitlines() if proc.returncode == 0 else []
+    if len(lines) >= 2 and lines[0].strip().isdigit() and lines[1].startswith("/devtools/browser/"):
+        return int(lines[0].strip()), lines[1].strip()
+    return None
+
+
+def _wait_for_port(env, user, udd: str, pid: int) -> tuple[int, str]:
     deadline = time.monotonic() + _LAUNCH_TIMEOUT_S
     while time.monotonic() < deadline:
         try:
-            found = _read_devtools(env, user, udd)
+            found = _probe_launch(env, user, udd, pid)
         except subprocess.TimeoutExpired:
             found = None  # one slow exec is another not-ready answer; the deadline decides readiness
         if found:
             return found
         time.sleep(0.5)
-    raise RuntimeError("Chromium in the sandbox did not expose a DevTools endpoint in time")
+    raise SandboxBrowserError("Chromium started but never opened its remote-control port within "
+                              f"{int(_LAUNCH_TIMEOUT_S)} seconds.")
+
+
+def _holder(env, user, udd: str) -> Optional[tuple[int, str]]:
+    """``(pid, start time)`` of the live Chromium whose SingletonLock holds ``udd``, else None."""
+    from tools.environments import streams
+    try:
+        proc = streams.run_in(env, ["bash", "-c", _HOLDER_SCRIPT, "hermes-sandbox-browser-holder", udd],
+                              user=user, timeout=10)
+    except (OSError, RuntimeError, subprocess.TimeoutExpired) as exc:
+        logger.debug("sandbox browser holder probe failed: %s", exc)
+        return None
+    words = proc.stdout.decode("utf-8", "replace").split() if proc.returncode == 0 else []
+    return (int(words[0]), words[1]) if len(words) == 2 and all(w.isdigit() for w in words) else None
+
+
+def _take_back_profile(env, user, udd: str) -> None:
+    """A Chromium still holds the profile although no DevTools endpoint answers (hung, or started without one):
+    it is useless to the browser tool and would swallow every launch on this profile, so it is closed, unless a
+    person is working in it. The holder is signalled only while its pid still names that browser."""
+    from tools.bot_desktop import lease
+    holder = _holder(env, user, udd)
+    if holder is None:
+        return
+    if lease.human_holds():
+        raise SandboxBrowserError("A person is using the Browser on your computer right now, so it cannot be "
+                                  "taken over for automation. Ask them to hand control back.")
+    logger.warning("browser: closing the sandbox Chromium pid %s on %s: it holds the profile with no DevTools "
+                   "endpoint", holder[0], udd)
+    for signal_name in ("TERM", "KILL"):
+        _signal_launched((env, holder[0], holder[1], udd), signal_name)
+        deadline = time.monotonic() + _HOLDER_EXIT_GRACE_S
+        while _holder(env, user, udd) == holder and time.monotonic() < deadline:
+            time.sleep(0.25)
+        if _holder(env, user, udd) != holder:
+            return
+    raise SandboxBrowserError("The Browser on your computer is stuck and would not close.")
 
 
 def _key_lock(key: str) -> threading.Lock:
@@ -159,7 +225,7 @@ def _spawn_owned(env, user, udd: str, key: str, published: dict) -> int:
     from tools.environments import streams
     exe = sandbox_host.chromium_executable(env)
     if not exe:
-        raise RuntimeError("the sandbox image has no Chromium to run the browser")
+        raise SandboxBrowserError("the sandbox image has no Chromium to run the browser")
     child_env = {**sandbox_host.desktop_env(env, published), "TMPDIR": streams.sandbox_temp_dir(env)}
     from tools.bot_desktop import sandbox_computer
     if udd == sandbox_computer.CONTAINER_PROFILE:
@@ -186,13 +252,14 @@ def create_sandbox_session(cache_key: str) -> dict[str, Any]:
         found = _live_devtools(env, user, udd)
         if found is None:
             # Launching blind would wipe a live browser's DevToolsActivePort and lose to its singleton.
-            raise RuntimeError("the terminal backend's sandbox did not answer whether its browser is running; "
-                               "try again")
+            raise SandboxBrowserError("the terminal backend's sandbox did not answer whether its browser is "
+                                      "running; try again")
         spawned: Optional[int] = None
         try:
             if found is GONE:
+                _take_back_profile(env, user, udd)
                 spawned = _spawn_owned(env, user, udd, key, published)
-                found = _wait_for_port(env, user, udd)
+                found = _wait_for_port(env, user, udd, spawned)
             local_port = streams.forward_port(env, found[0], user=user)
         except BaseException:
             if spawned is not None:  # a timeout, a failed forward or an interrupt must not leave it running unowned
@@ -297,7 +364,7 @@ def request_browser_close(env: Any, udd: str) -> bool:
         return False
 
 
-def _signal_launched(launched: tuple[Any, int, Optional[str], str]) -> None:
+def _signal_launched(launched: tuple[Any, int, Optional[str], str], signal_name: str = "TERM") -> None:
     from tools.bot_desktop import sandbox_host
     from tools.environments import streams
     env, pid, start, udd = launched
@@ -305,7 +372,8 @@ def _signal_launched(launched: tuple[Any, int, Optional[str], str]) -> None:
         logger.warning("browser: leaving sandbox Chromium pid %s running: its start time could not be read at "
                        "launch, so the pid cannot be proven to still be that browser", pid)
         return
-    argv = ["bash", "-c", _STOP_SCRIPT, "hermes-sandbox-browser-stop", str(int(pid)), start, f"--user-data-dir={udd}"]
+    argv = ["bash", "-c", _STOP_SCRIPT, "hermes-sandbox-browser-stop", str(int(pid)), start, f"--user-data-dir={udd}",
+            signal_name]
     try:
         proc = streams.run_in(env, argv, user=sandbox_host._user_for(env), timeout=15)
     except (OSError, RuntimeError, subprocess.TimeoutExpired) as exc:
