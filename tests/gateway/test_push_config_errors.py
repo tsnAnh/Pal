@@ -148,5 +148,6 @@ async def test_an_error_found_on_the_push_thread_stays_off_a_non_pal_home_channe
 
     await asyncio.to_thread(push_notify._health_listener, SimpleNamespace(profile_id=str(root)), a_rejection())
 
-    await asyncio.sleep(0.5)
+    for _ in range(50):
+        await asyncio.sleep(0)
     assert delivered == []

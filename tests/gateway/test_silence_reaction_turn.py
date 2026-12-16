@@ -108,8 +108,7 @@ async def test_a_pal_chat_stores_the_reaction_on_the_owners_message_and_shows_no
 
 @pytest.mark.asyncio
 async def test_an_adapter_without_reactions_leaves_the_chat_silent_with_no_emoji_text(monkeypatch, tmp_path, real_loop):
-    from gateway.platforms.base import SendResult  # noqa: F401
-    adapter, event, reply = await _turn(monkeypatch, tmp_path, real_loop, "NO_REPLY", reaction_works=False)
+    adapter, _event, reply = await _turn(monkeypatch, tmp_path, real_loop, "NO_REPLY", reaction_works=False)
     sent = str(adapter.sent) + (reply or "")
     assert "👍" not in sent and "NO_REPLY" not in sent and WARNING not in sent
     assert len(adapter.reactions) == 1

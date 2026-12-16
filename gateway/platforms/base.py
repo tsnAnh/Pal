@@ -2836,11 +2836,8 @@ class BasePlatformAdapter(_SessionModelSettingsMixin, SenderAdmissionMixin, ABC)
         return hidden
 
     def warning_notifications_enabled(self, logical_platform=None, *, chat_id=None, metadata=None) -> bool:
-        """Presentation policy under the caller's owning profile; old plugins inherit it.
-
-        Only the Pal app's own adapter may carry a diagnostic; every other adapter, relay and plugin
-        fails closed whatever the display config or the claimed logical platform says."""
-        from gateway.warning_notifications import is_pal_egress, warning_notifications_enabled
+        """Only the Pal app's adapter may carry a diagnostic; relays and plugins fail closed."""
+        from gateway.warning_notifications import warning_notifications_enabled
         return is_pal_egress(self) and warning_notifications_enabled(logical_platform or self.platform)
 
     def status_notices_enabled(self) -> bool:

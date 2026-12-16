@@ -14,8 +14,10 @@ from gateway.display_markers import display_text, owner_display_text
 from gateway.response_filters import SilenceMarkerStreamHold, is_intentional_silence_response, strip_silence_marker_lines
 from gateway.session import SessionSource
 from tests.gateway.test_gateway_silence_tokens import _runner
-from tests.gateway.test_pal_only_diagnostics import PalCapture, _turn, real_loop, recovery  # noqa: F401
+from tests.gateway.test_pal_only_diagnostics import PalCapture, _turn, recovery
 from tests.gateway.test_run_progress_topics import ProgressCaptureAdapter
+
+real_loop = recovery.real_loop
 
 MIXED = [
     ("NO_REPLY\nBooked for 3pm.", "Booked for 3pm."),
@@ -105,15 +107,17 @@ def test_crash_recovery_replays_prose_without_markers(monkeypatch, tmp_path, raw
 @pytest.mark.asyncio
 @pytest.mark.parametrize("raw, shown", MIXED)
 @pytest.mark.parametrize("platform", [Platform.DISCORD, Platform.SLACK, Platform.LOCAL], ids=lambda p: p.value)
-async def test_fake_adapter_outbound_payload_has_prose_and_no_marker(monkeypatch, tmp_path, real_loop, platform, raw, shown):  # noqa: F811
+async def test_fake_adapter_outbound_payload_has_prose_and_no_marker(monkeypatch, tmp_path, request, platform, raw, shown):
+    loop = request.getfixturevalue("real_loop")
     adapter = PalCapture() if platform is Platform.LOCAL else ProgressCaptureAdapter(platform=platform)
-    sent = await _turn(monkeypatch, tmp_path, real_loop, adapter, platform, {}, [recovery._response(raw)])
+    sent = await _turn(monkeypatch, tmp_path, loop, adapter, platform, {}, [recovery._response(raw)])
     assert sent == [shown]
 
 
 @pytest.mark.asyncio
 @pytest.mark.parametrize("raw", MARKER_ONLY)
-async def test_marker_only_output_sends_no_marker_bubble(monkeypatch, tmp_path, real_loop, raw):  # noqa: F811
+async def test_marker_only_output_sends_no_marker_bubble(monkeypatch, tmp_path, request, raw):
+    loop = request.getfixturevalue("real_loop")
     adapter = ProgressCaptureAdapter(platform=Platform.DISCORD)
-    sent = await _turn(monkeypatch, tmp_path, real_loop, adapter, Platform.DISCORD, {}, [recovery._response(raw)])
+    sent = await _turn(monkeypatch, tmp_path, loop, adapter, Platform.DISCORD, {}, [recovery._response(raw)])
     assert sent == []
