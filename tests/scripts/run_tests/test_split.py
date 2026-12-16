@@ -77,7 +77,7 @@ def _repo(tmp_path: Path, weight: int) -> tuple[Path, Path, Path]:
     root = tmp_path / "repo"
     scripts = root / "scripts"
     (scripts / "ci").mkdir(parents=True)
-    for name in ("run_tests_parallel.py", "run_tests_launch.py", "run_tests_fork_child.py", "run_tests_pooled.py"):
+    for name in ("run_tests_parallel.py", "run_tests_launch.py", "run_tests_known_failures.py", "run_tests_fork_child.py", "run_tests_pooled.py"):
         shutil.copy2(_REAL / name, scripts)
     shutil.copytree(_REAL / "run_tests", scripts / "run_tests", ignore=shutil.ignore_patterns("__pycache__"))
     shutil.copy2(_REAL / "ci" / "list_os_marked_tests.py", scripts / "ci")
@@ -86,7 +86,8 @@ def _repo(tmp_path: Path, weight: int) -> tuple[Path, Path, Path]:
     probe = root / "tests" / "test_slow_probe.py"
     probe.parent.mkdir()
     probe.write_text(_PROBE.format(receipts=str(receipts)), encoding="utf-8")
-    (scripts / "run_tests_slice_weights.json").write_text(
+    (root / "tests" / "ci").mkdir(parents=True)
+    (root / "tests" / "ci" / "slice_weights.json").write_text(
         json.dumps({"tests/test_slow_probe.py": weight}), encoding="utf-8")
     return root, probe, receipts
 

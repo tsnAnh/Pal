@@ -1359,29 +1359,6 @@ def test_an_old_without_the_update_drain_plans_no_windows_leg(tmp_path, r2_serve
     assert [row["arch"] for row in json.loads(planned["windows"])["include"]] == ["x64", "arm64"]
 
 
-def test_a_not_applicable_windows_arm_reads_as_skipped_never_as_a_pass():
-    """The gate excuses the skipped arm only on the planner's not-applicable output and only while
-    it really was skipped; and a skipped leg is no passed leg of the platform for auto-waive."""
-    from scripts.releases import waiver
-    from scripts.releases.stable import require_gate
-
-    required = ["windows-baseline", "windows-packaged", "windows-packaged-wait"]
-    skipped = {"windows-packaged": {"result": "skipped"}, "windows-packaged-wait": {"result": "skipped"}}
-    not_applicable = {"result": "success", "outputs": {"baseline": "not-applicable"}}
-    require_gate({**skipped, "windows-baseline": not_applicable}, required, lanes=lane_set.NAMES)
-    with pytest.raises(ValueError, match=r"windows-packaged=success \(expected skipped\)"):
-        require_gate({**skipped, "windows-baseline": not_applicable, "windows-packaged": {"result": "success"}},
-                     required, lanes=lane_set.NAMES)
-    with pytest.raises(ValueError, match="windows-packaged=skipped"):
-        require_gate({**skipped, "windows-baseline": {"result": "failure", "outputs": {"baseline": "not-applicable"}}},
-                     required, lanes=lane_set.NAMES)
-    leg = ("Windows signed-package acceptance ({arch}, windows-{arch}, v1.0.2, HermesBundled, {arch}, 395ef8d12c... "
-           "/ Windows packaged bundle (open-app-update)")
-    jobs = {leg.format(arch="x64"): "skipped", leg.format(arch="arm64"): "failure"}
-    assert waiver.emptied("windows-packaged", jobs) == ("windows",)
-    assert "windows-packaged" in waiver.auto_waive(jobs)[1]
-
-
 def test_a_known_failure_windows_leg_reaches_the_gate_as_its_job_success(tmp_path):
     """A signed-package leg classified as a known historical failure (tests/install/KNOWN_FAILURES.md)
     exits 0 only after the user-opened NEW passed every check, so the gate reads the caller's

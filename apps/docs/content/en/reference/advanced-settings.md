@@ -59,9 +59,6 @@ The second command changes the number of saved output files per job. Use `hermes
 | `desktop.auto_continue.enabled` | `true` | On recovery, allow a recent interrupted turn to resubmit its prompt. Disable if you prefer to review partial work first. |
 | `desktop.auto_continue.freshness_minutes` | `15` | Maximum age of an interruption eligible for automatic continuation, in minutes. |
 | `desktop.auto_continue.max_attempts` | `2` | Limit automatic attempts for the same interrupted turn to avoid a crash loop. |
-| `desktop.disable_gpu` | `"auto"` | Control hardware acceleration at launch. `true` disables GPU use; `auto` lets Hermes choose. |
-| `desktop.password_store` | `"auto"` | Select the Linux desktop password store at startup. Ignored on other systems. |
-| `desktop.renderer_accessibility` | `true` | Expose the renderer accessibility tree. Disabling can interfere with assistive software. |
 | `computer_use.ax_max_elements` | `200` | Bound the number of accessibility elements in a capture. |
 | `computer_use.capture_after_mode` | `"som"` | For a follow-up capture, `som` shows numbered elements and `vision` returns pixels alone. |
 | `computer_use.max_image_dimension` | `1456` | Limit the longest screenshot edge in pixels. Zero disables resizing. |

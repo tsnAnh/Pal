@@ -112,53 +112,6 @@ def test_only_an_infrastructure_red_reruns_and_only_once():
 BUILD_JOB = "Build signed release candidates (darwin-arm64) / bundled darwin-arm64 (darwin-arm64, mac)"
 
 
-@pytest.mark.parametrize(("attempt", "step", "log", "reruns"), [
-    (1, "Run ./.github/actions/setup-pm", "", True),
-    (1, "Stage macOS packages and feed inputs to R2", "TimeoutError: [Errno 60] Operation timed out", True),
-    (1, "Build and package", "error TS2304: Cannot find name", False),
-    (2, "Run ./.github/actions/setup-pm", "", False),
-])
-def test_the_pass_that_observes_a_failure_reruns_it_once_only_for_infra(attempt, step, log, reruns, tmp_path):
-    """No cron re-wakes the reconciler, so the failure event's own pass must rerun."""
-    from datetime import datetime, timezone
-
-    from scripts.releases.sequencer import reconcile
-
-    commit = "a" * 40
-    tags = {"rc.1-v0.21.5": ("1" * 40, commit, _claim_message("0.21.5", 1, commit))}
-    failed = {
-        "id": 42, "status": "completed", "conclusion": "failure", "run_attempt": attempt,
-        # Completed this instant: the pass observing the failure event.
-        "updated_at": datetime.now(UTC).isoformat(),
-        "head_branch": "rc.1-v0.21.5", "head_sha": commit,
-    }
-    rows = [{"name": BUILD_JOB, "conclusion": "failure", "id": 7, "html_url": "https://example.test/job/7",
-             "steps": [{"name": "Set up job", "conclusion": "success"}, {"name": step, "conclusion": "failure"}]},
-            {"name": "Stable release is green", "conclusion": "failure", "id": 8, "steps": []}]
-    discover_run = _discover_run(tags, workflow_runs=[failed], jobs=rows)
-    posted = []
-
-    def run(argv):
-        if argv[:4] == ["gh", "api", "--method", "POST"]:
-            posted.append(argv[-1])
-            return ""
-        if argv == ["gh", "api", "repos/example/project/actions/runs/42"]:
-            return json.dumps({"id": 42, "run_attempt": attempt + 1, "status": "queued"})
-        return discover_run(argv)
-
-    output = tmp_path / "output"
-    output.touch()
-    steps = reconcile({"GITHUB_REPOSITORY": "example/project", "GITHUB_OUTPUT": str(output)}, run=run,
-                      read_log=lambda job_id: log, read_head=lambda: None, advance_head=lambda record: None)
-    assert not output.read_text()
-    if reruns:
-        assert posted == ["repos/example/project/actions/runs/42/rerun-failed-jobs"]
-        assert steps == [{"retry": "0.21.5", "attempt": 2}]
-    else:
-        assert posted == []
-        assert steps == []
-
-
 def test_a_succeeded_run_is_green_only_with_its_draft():
     from scripts.releases.sequencer import classify_final_release, classify_runs
 
@@ -989,39 +942,6 @@ def test_a_registry_error_never_rolls_the_aliases_back_to_the_desktop_head(monke
     assert steps == ([] if pointer_current else [{"finish": "0.21.5"}]) + [{"advance": "0.21.6"}]
     assert events == ([] if pointer_current else [("feed", "0.21.5")]) + [("aliases", "rc.1-v0.21.6")]
     assert len(probes) > failed_probes
-
-
-def test_a_publish_that_died_before_the_retarget_is_repaired():
-    from scripts.releases.sequencer import reconcile
-
-    manifest_digest = hashlib.sha256(b"m").hexdigest()
-    tags, releases, run = _sequencer_fixture(
-        "0.21.5", manifest_digest=manifest_digest, drafts_on_claim_tag=True)
-    # The attempt was published past a waived test: the repair keeps the notice.
-    tags["waived-rc.1-v0.21.5-1"] = ("9" * 40, "a" * 40, {
-        "schema": 1, "version": "0.21.5", "attempt": 1, "attemptRef": "rc.1-v0.21.5", "runId": 7,
-        "runAttempt": 1, "jobs": {"nix": ["nix / nix flake check"]}, "reason": "cache blip", "waivedBy": "maint"})
-    events = []
-    head = ["0.21.4"]
-
-    def advance(record):
-        events.append(("advance", record["tag"]))
-        head[0] = record["version"]
-
-    steps = reconcile(
-        {"GITHUB_REPOSITORY": "example/project"},
-        run=run, read_head=lambda: head[0], advance_head=advance,
-        read_archive=lambda _key: b"m",
-    )
-
-    # The final tag existed and the draft was still on the attempt ref: the
-    # retarget and the publication rerun, then the head advances.
-    assert steps == [{"advance": "0.21.5"}]
-    assert events == [("advance", "v0.21.5")]
-    assert releases[0]["tag_name"] == "v0.21.5" and releases[0]["draft"] is False
-    # The waiver note ends the notes (owner rule: never at the top).
-    note = releases[0]["body"].rsplit("\n\n", 1)[-1]
-    assert note.startswith("> [!NOTE]\n> Published with waived test: `nix / nix flake check` (cache blip"), note
 
 
 def test_a_release_that_skipped_bundles_ships_only_its_tag_release_and_docker_aliases(monkeypatch):

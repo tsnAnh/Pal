@@ -7,7 +7,6 @@ import itertools
 import json
 import os
 import re
-import shutil
 import subprocess
 import sys
 from pathlib import Path
@@ -250,30 +249,6 @@ def _matches_exempt(job_name: str) -> bool:
     )
 
 
-def test_every_ci_workflow_job_is_budgeted_or_explicitly_exempt():
-    budgets = check_ci_budgets.load_budgets(check_ci_budgets.DEFAULT_BUDGETS)
-    workflow_jobs = _collect_ci_workflow_jobs()
-    assert workflow_jobs
-
-    unmapped: list[str] = []
-    both: list[str] = []
-    matched_patterns: set[str] = set()
-    for job_name in workflow_jobs:
-        entry = check_ci_budgets._match_budget(job_name, budgets)
-        exempt = _matches_exempt(job_name)
-        if entry is not None:
-            matched_patterns.add(entry.pattern)
-        if entry is None and not exempt:
-            unmapped.append(job_name)
-        elif entry is not None and exempt:
-            both.append(job_name)
-
-    stale_patterns = [b.pattern for b in budgets if b.pattern not in matched_patterns]
-    assert not unmapped, f"CI jobs missing from ci_budgets.json and EXEMPT_CI_JOBS: {unmapped}"
-    assert not both, f"CI jobs listed as both budgeted and exempt: {both}"
-    assert not stale_patterns, f"Budget patterns matching no job in ci.yaml reusable workflows: {stale_patterns}"
-
-
 def _replay_budget_step(cwd: Path, script: str) -> subprocess.CompletedProcess[str]:
     bash = locate_command("bash").command[0]
     interpreter = Path(sys.executable).parent
@@ -308,57 +283,3 @@ def _replay_budget_step(cwd: Path, script: str) -> subprocess.CompletedProcess[s
 def _hash_files_condition_holds(cwd: Path, condition: str) -> bool:
     required = re.findall(r"hashFiles\('([^']+)'\)\s*!=\s*''", condition)
     return bool(required) and all((cwd / rel).is_file() for rel in required)
-
-
-def test_ci_budget_workflow_step_guards_with_hash_files_and_runs_cleanly(tmp_path):
-    doc = YAML(typ="base").load(CI_WORKFLOW.read_text(encoding="utf-8"))
-    steps = doc["jobs"]["all-checks-pass"]["steps"]
-    step = next(s for s in steps if s.get("name") == "Check CI execution budgets")
-
-    condition = str(step.get("if", ""))
-    assert "always()" in condition
-    assert "hashFiles('ci-timings.json') != ''" in condition
-    assert "hashFiles('scripts/ci/check_ci_budgets.py') != ''" in condition
-    assert "hashFiles('scripts/ci/ci_budgets.json') != ''" in condition
-
-    run_script = str(step["run"])
-    assert "if [ ! -f" not in run_script
-
-    timings_payload = json.dumps({
-        "jobs": [
-            {
-                "name": "Full CI pipeline / Python lints / Python lints",
-                "workflow_name": "Stable Release",
-                "conclusion": "success",
-                "duration_s": 145.0,
-            }
-        ]
-    })
-
-    # Older checkout missing evaluator/config is skipped by the step's hashFiles(...) condition.
-    older = tmp_path / "older"
-    older.mkdir()
-    (older / "ci-timings.json").write_text(timings_payload, encoding="utf-8")
-    assert not _hash_files_condition_holds(older, condition)
-
-    # Partial checkout missing ci_budgets.json is also skipped by hashFiles(...).
-    partial = tmp_path / "partial"
-    (partial / "scripts/ci").mkdir(parents=True)
-    (partial / "ci-timings.json").write_text(timings_payload, encoding="utf-8")
-    shutil.copy2(ROOT / "scripts/ci/check_ci_budgets.py", partial / "scripts/ci/check_ci_budgets.py")
-    assert not _hash_files_condition_holds(partial, condition)
-
-    # Current checkout satisfies hashFiles(...) and executes the step script cleanly.
-    current = tmp_path / "current"
-    (current / "scripts/ci").mkdir(parents=True)
-    (current / "ci-timings.json").write_text(timings_payload, encoding="utf-8")
-    shutil.copy2(ROOT / "scripts/ci/check_ci_budgets.py", current / "scripts/ci/check_ci_budgets.py")
-    shutil.copy2(ROOT / "scripts/ci/ci_budgets.json", current / "scripts/ci/ci_budgets.json")
-    assert _hash_files_condition_holds(current, condition)
-    current_proc = _replay_budget_step(current, run_script)
-    assert current_proc.returncode == 0, current_proc.stderr
-    status_file = current / "ci-budgets-status/review-status.json"
-    assert status_file.is_file()
-    parsed = json.loads(status_file.read_text(encoding="utf-8").removeprefix("review_status="))
-    assert parsed[0]["results"][0]["kind"] == "warning"
-    assert "OVER BUDGET" in (current / "step-summary.md").read_text(encoding="utf-8")

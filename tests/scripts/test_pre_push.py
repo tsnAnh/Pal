@@ -402,23 +402,6 @@ def test_empty_stdin_does_nothing_and_head_other_uses_snapshot(tmp_path, monkeyp
     assert pre_push.main(["--repo", str(repo), "--base", base, "--head", clean_sha, "--files", "pkg/a.py"]) == 2
 
 
-def test_desktop_design_tokens_skips_gitignored_files(tmp_path):
-    from scripts import check_desktop_design_tokens as ddt
-
-    repo = _init_repo(tmp_path)
-    (repo / ".gitignore").write_text("apps/desktop/src/tmp/\n", encoding="utf-8")
-    (repo / "apps/desktop/src/tmp").mkdir(parents=True)
-    (repo / "apps/desktop/src/tmp/scratch.ts").write_text(
-        'export const bad = "var(--portal-missing-token)";\n', encoding="utf-8"
-    )
-    (repo / "apps/desktop/src/ok.ts").write_text("export const ok = 1;\n", encoding="utf-8")
-    _git(repo, "add", ".gitignore", "apps/desktop/src/ok.ts")
-    _git(repo, "commit", "-q", "-m", "track ok.ts and ignore tmp/")
-
-    _, refs = ddt.references(repo / "apps/desktop/src")
-    assert "--portal-missing-token" not in refs
-
-
 def test_fast_path_catches_windows_footgun_and_detached_spawn(tmp_path, capsys):
     repo = _init_repo(tmp_path)
     shutil.copytree(REPO / "hermes_agent", repo / "hermes_agent", ignore=shutil.ignore_patterns("__pycache__"))

@@ -59,9 +59,6 @@ hermes config set cron.output_retention 100
 | `desktop.auto_continue.enabled` | `true` | 恢复时允许重新提交最近中断的请求。想先检查已完成的部分时请关闭。 |
 | `desktop.auto_continue.freshness_minutes` | `15` | 可自动继续的中断最长距今多少分钟。 |
 | `desktop.auto_continue.max_attempts` | `2` | 限制同一中断回合的自动重试次数，避免反复崩溃。 |
-| `desktop.disable_gpu` | `"auto"` | 启动时的硬件加速策略。`true` 禁用 GPU，`auto` 由 Hermes 选择。 |
-| `desktop.password_store` | `"auto"` | 选择 Linux 桌面启动时的密码存储方式，其他系统忽略。 |
-| `desktop.renderer_accessibility` | `true` | 提供渲染器无障碍树。关闭可能影响辅助软件。 |
 | `computer_use.ax_max_elements` | `200` | 限制一次捕获中的无障碍元素数量。 |
 | `computer_use.capture_after_mode` | `"som"` | 后续截图使用 `som` 显示编号元素，`vision` 只返回图像。 |
 | `computer_use.max_image_dimension` | `1456` | 截图最长边的像素上限。0 不缩放。 |

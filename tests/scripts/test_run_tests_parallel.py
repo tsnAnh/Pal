@@ -839,8 +839,8 @@ def test_slices_balance_on_the_committed_weights_identically_in_every_job(tmp_pa
     heavy = files[::3][:6]  # t_000, t_003, ...: all slice 1 of 3 under round-robin
     weights = {f"tests/{f.name}": 64 for f in heavy}
     weights["tests/t_deleted.py"] = 128  # a stale entry must not break or skew anything
-    (tmp_path / "scripts").mkdir()
-    (tmp_path / "scripts" / "run_tests_slice_weights.json").write_text(json.dumps(weights), encoding="utf-8")
+    (tmp_path / "tests" / "ci").mkdir(parents=True)
+    (tmp_path / "tests" / "ci" / "slice_weights.json").write_text(json.dumps(weights), encoding="utf-8")
     caches = [{f"tests/t_{i:03d}.py": float(90 - i) for i in range(90)}, {"tests/t_001.py": 900.0}, {}]
 
     partitions = [
@@ -877,11 +877,11 @@ def test_slice_weights_regenerate_from_the_runners_own_progress_lines(tmp_path, 
             text = "".join(f"2026-12-03T13:25:07.3147735Z {line}\n" for line in text.splitlines())
         logs.append(tmp_path / f"run{i}.log")
         logs[-1].write_text(text, encoding="utf-8")
-    (root / "scripts").mkdir()
+    (root / "tests" / "ci").mkdir(parents=True)
 
     assert rtp._write_slice_weights([str(p) for p in logs], root) == 0
 
-    written = json.loads((root / "scripts" / "run_tests_slice_weights.json").read_text(encoding="utf-8"))
+    written = json.loads((root / "tests" / "ci" / "slice_weights.json").read_text(encoding="utf-8"))
     assert written == {"tests/edge.py": 8, "tests/mid.py": 16, "tests/slow.py": 256}
     assert rtp._load_slice_weights(root) == written
     (tmp_path / "empty.log").write_text("no progress lines here\n", encoding="utf-8")
@@ -915,11 +915,11 @@ def test_windows_runner_walls_never_become_linux_slice_weights(tmp_path, capsys)
     for path in windows:
         path.write_text("2026-12-11T01:11:54.8948841Z [100.0% |     6/~6 | ✓6 | ✗0] ✓ "
                         f"{journey.replace('/', chr(92))} (6✓, 908.3s)\r\n", encoding="utf-8")
-    (tmp_path / "scripts").mkdir()
+    (tmp_path / "tests" / "ci").mkdir(parents=True)
 
     assert rtp._write_slice_weights([str(p) for p in (linux, *windows)], tmp_path) == 0
 
-    written = json.loads((tmp_path / "scripts" / "run_tests_slice_weights.json").read_text(encoding="utf-8"))
+    written = json.loads((tmp_path / "tests" / "ci" / "slice_weights.json").read_text(encoding="utf-8"))
     assert written == {"tests/tools/test_slow.py": 32}
     assert "skipped 2 Windows runner log(s)" in capsys.readouterr().out
 
