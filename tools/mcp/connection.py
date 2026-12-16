@@ -9,6 +9,7 @@ import importlib.util
 import json
 import logging
 import os
+import re
 import threading
 import time
 from contextlib import asynccontextmanager
@@ -155,6 +156,7 @@ class MCPServerTask:
         self._auth_park: Optional[tuple] = None
         self._header_auth_park: Optional[str] = None
         self._sends_header_credentials = False
+        self._sends_authorization_header = False
         self._resolved_identity: Optional[str] = None
         self._single_instance: bool = False
         self._parked_probe_failures: int = 0
@@ -1213,7 +1215,11 @@ class MCPServerTask:
             self._auth_type != "oauth"
             and self._sends_header_credentials
             and self._http_rejection.get("status") in (401, 403)
+            and (self._sends_authorization_header or not self._oauth_challenged())
         )
+
+    def _oauth_challenged(self) -> bool:
+        return bool(re.match(r"\s*(bearer|oauth)\b", str(self._http_rejection.get("challenge") or ""), re.IGNORECASE))
 
     def _credentials_rejection(self, handshake_before) -> Optional[McpCredentialsRejectedError]:
         if not self._credentials_rejection_recorded() or self.initialize_result is not handshake_before:
@@ -1295,6 +1301,7 @@ class MCPServerTask:
         inputs, configured_header_names = _connect_inputs(self.name, config)
         self._resolved_identity = _registration.connection_identity_digest(self.name, config, inputs)
         self._sends_header_credentials = bool(configured_header_names)
+        self._sends_authorization_header = "authorization" in configured_header_names
         url, headers = inputs
         logger.debug("MCP server '%s': connecting to %s", self.name, url)
         self._http_rejection = {}

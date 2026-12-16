@@ -238,6 +238,7 @@ def _make_http_rejection_recorder(sink: dict):
                 body = ""
         from agent.redact import redact_sensitive_text
         sink.update(status=response.status_code, method=response.request.method,
+                    challenge=response.headers.get("www-authenticate", ""),
                     url=_shown_url(str(response.request.url)),
                     body=redact_sensitive_text(body[:_HTTP_REJECTION_BODY_CHARS], redact_url_credentials=True))
 

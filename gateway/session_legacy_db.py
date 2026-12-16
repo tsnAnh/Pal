@@ -28,6 +28,25 @@ class _SharedSessionDB(_SessionDB):
     def close(self):
         return None
 
+    def _holder(self):
+        bound = self._store._bound_store() if hasattr(self._store, "_bound_store") else self._store
+        return bound.holder()
+
+    @property
+    def db_path(self):
+        return self._holder().db_path
+
+    def _read_ctx(self, *args, **kwargs):
+        return self._holder()._read_ctx(*args, **kwargs)
+
+    def _execute_write(self, *args, **kwargs):
+        return self._holder()._execute_write(*args, **kwargs)
+
+    def _own_profile_name(self):
+        from hermes_constants import profile_name_for_home
+
+        return profile_name_for_home(self.db_path.parent)
+
 
 def authority_session_db(authority):
     """The ``SessionDB`` view serving through *authority*'s own storage handle (shared, never closed here)."""

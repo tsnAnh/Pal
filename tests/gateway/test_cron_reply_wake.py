@@ -14,7 +14,9 @@ from gateway.session_automation import pending_display_kind
 from session_rules.automation import automation_descriptor
 from tests.gateway.test_session_bot_retry import _settle_quietly
 from tests.tools.test_bot_mode_dm import _FakeAgent, _capture_spawn, _fresh_probe_cache
-from tools import bot_live_delivery, bot_mode_dm, bot_mode_dm_coordination
+from bots import live_delivery as bot_live_delivery
+from bots import dm_delivery as bot_mode_dm
+from bots import dm_coordination as bot_mode_dm_coordination
 
 pytest_plugins = ["tests.gateway.test_session_bot_retry"]
 

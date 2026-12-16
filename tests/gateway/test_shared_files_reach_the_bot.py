@@ -319,7 +319,7 @@ async def test_a_mention_under_a_shared_file_gets_an_approved_persons_file(slack
 @pytest.mark.asyncio
 @pytest.mark.parametrize("caption", ["", "here is the file"])
 async def test_a_file_sent_while_a_question_waits_is_not_swallowed_by_it(slack, slack_cdn, caption):
-    from tools import clarify_gateway
+    from approval import clarify_gateway
 
     slack_cdn("data.csv", httpx.Response(200, headers={"content-type": "text/csv"}, content=b"a,b\n"))
     event = await _slack_turn(slack, _dm([_file("data.csv", "text/csv", 4)], caption))

@@ -166,7 +166,7 @@ def test_an_action_gated_server_reaches_session_kinds_exactly_like_any_other_con
     from gateway.session_policy import _resolve_toolsets
     from tools.mcp.schema import mcp_prefixed_tool_name
     from tools.registry import registry
-    from toolsets import resolve_toolset
+    from tools.toolsets import resolve_toolset
     names = {server: mcp_prefixed_tool_name(server, 'search') for server in ('upwork', 'linear')}
     try:
         for server, tool in names.items():

@@ -10,11 +10,12 @@ import hermes_yaml as yaml
 from hermes_cli import mcp_catalog
 from hermes_cli.pal_connectors import load_pal_connectors
 from hermes_constants import get_hermes_home
-from tools import mcp_action_gate, mcp_tool
-from tools import mcp_tool_handlers as handlers
+from tools import mcp_action_gate
+from tools.mcp import handlers
 from tools.mcp_connector_policy import reads_need_approval
-from tools.mcp_schema_cache import write_cache_entry
-from tools.mcp_tool_registration import _make_tool_filter
+from tools.mcp.schema import write_cache_entry
+from tools.mcp.handlers import _make_tool_filter
+from tools.mcp.models import get_runtime_store
 from tools.registry import registry
 from tui_gateway import server
 
@@ -62,7 +63,7 @@ def linear_template(accounts=("default",), **extra):
 def live_server(monkeypatch, connection, tool_names):
     tools = [SimpleNamespace(name=name, description=f"{name} description") for name in tool_names]
     live = SimpleNamespace(_tools=tools, session=object())
-    monkeypatch.setitem(mcp_tool._servers, connection, live)
+    monkeypatch.setitem(get_runtime_store().servers, connection, live)
     return live
 
 
@@ -296,7 +297,7 @@ class Approvals:
 
 def gate_call(tool, args=None, connection="upwork@default"):
     return mcp_action_gate.gate(
-        mcp_tool._server_action_policies[connection], connection, tool, args or {},
+        get_runtime_store().action_policies[connection], connection, tool, args or {},
         reads_ask=partial(reads_need_approval, connection, connection))
 
 
@@ -304,7 +305,7 @@ def gate_call(tool, args=None, connection="upwork@default"):
 def policy_server(monkeypatch):
     write_config({"upwork": upwork_template()})
     registered = mcp_catalog._build_server_config(mcp_catalog.get_entry("upwork"), None)
-    monkeypatch.setitem(mcp_tool._server_action_policies, "upwork@default", mcp_action_gate.policy_from_config(registered))
+    monkeypatch.setitem(get_runtime_store().action_policies, "upwork@default", mcp_action_gate.policy_from_config(registered))
 
 
 def test_a_read_set_to_ask_waits_for_the_owner_with_the_exact_arguments_and_runs_once(monkeypatch, policy_server):

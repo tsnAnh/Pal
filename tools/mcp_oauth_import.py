@@ -124,7 +124,7 @@ async def _write_state(storage: Any, tokens: OwnerTokens) -> None:
     storage.save_oauth_metadata(meta_cls.model_validate({
         "issuer": tokens.issuer, "authorization_endpoint": tokens.issuer, "token_endpoint": tokens.token_endpoint,
         "response_types_supported": ["code"], "grant_types_supported": ["authorization_code", "refresh_token"],
-        "token_endpoint_auth_methods_supported": ["none"], "code_challenge_methods_supported": ["S256"]}))
+        "token_endpoint_auth_methods_supported": ["none"], "code_challenge_methods_supported": ["S256"]}), server=None)
     storage.bind_issuer(tokens.issuer)
     await storage.set_tokens(token_cls.model_validate({
         "access_token": tokens.access_token, "token_type": "Bearer",

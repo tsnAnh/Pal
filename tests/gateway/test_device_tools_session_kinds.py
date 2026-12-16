@@ -33,7 +33,7 @@ FAMILIES = {
 def offered(authority, policy, session_id):
     import model_tools
     from gateway.session_policy import policy_turn_toolsets
-    from toolsets import session_disabled_toolsets
+    from tools.toolsets import session_disabled_toolsets
     enabled = policy_turn_toolsets(authority, policy, {}, session_id)
     disabled = session_disabled_toolsets(None, policy.platform, enabled=enabled)
     kwargs = dict(enabled_toolsets=enabled, disabled_toolsets=disabled, quiet_mode=True)
@@ -148,7 +148,7 @@ async def test_a_cli_chat_with_iphone_disabled_in_the_profile_config_is_not_offe
 def scheduled_run_tools(job):
     import model_tools
     from cron.scheduler import _resolve_cron_disabled_toolsets, _resolve_cron_enabled_toolsets
-    from toolsets import session_disabled_toolsets
+    from tools.toolsets import session_disabled_toolsets
     enabled = _resolve_cron_enabled_toolsets(job, {})
     disabled = session_disabled_toolsets(_resolve_cron_disabled_toolsets({}), 'cron', enabled=enabled)
     return {tool['function']['name'] for tool in model_tools.get_tool_definitions(

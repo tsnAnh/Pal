@@ -55,7 +55,7 @@ def test_rfb_filter_forwards_input_only_from_the_lease_holder_across_arbitrary_c
 
 def test_a_short_takeover_pauses_the_bot_and_a_stop_ends_the_wait(monkeypatch):
     import threading
-    from tools import interrupt
+    from tools import context as interrupt
 
     monkeypatch.setattr(lease, "TAKEOVER_WAIT_S", 30.0)
     lease.acquire("viewer")

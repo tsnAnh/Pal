@@ -359,7 +359,7 @@ class TestLazyMcpStatus:
              patch("tools.mcp.handlers._register_from_cache_sync", side_effect=_fake_register), \
              patch("tools.mcp.manager._discover_and_register_server", new_callable=AsyncMock), \
              patch("tools.mcp.runtime._ensure_mcp_loop"), patch("tools.mcp.runtime._run_on_mcp_loop"), \
-             caplog.at_level(logging.INFO, logger="tools.mcp.connection"):
+             caplog.at_level(logging.INFO, logger="tools.mcp.client"):
             _mcp_discovery.discover_mcp_tools()
             get_runtime_store().servers[_server_key("live")] = live
             status = {e["name"]: e for e in _mcp_discovery.get_mcp_status({**servers, **controls})}

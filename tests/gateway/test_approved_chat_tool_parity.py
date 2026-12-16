@@ -15,7 +15,7 @@ from hermes_cli.tools_config import _get_platform_tools
 from tools.message_agent_tool import ensure_message_agent_tool, message_agent_authorized
 from bots.dm_coordination import approved_chat
 from tools.core_tool_guarantee import ensure_core_tools, stage_core_tools
-from toolsets import resolve_toolset
+from tools.toolsets import resolve_toolset
 
 OWNER, STRANGER = "U_OWNER", "U_STRANGER"
 PIN = ["terminal", "file", "code_execution", "skills"]

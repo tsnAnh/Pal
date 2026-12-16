@@ -147,7 +147,7 @@ class TestKeepaliveInterval:
     the session alive instead of hitting an expired session on every idle call.
     """
 
-    async def _run_lifecycle_cycles(self, config, idle_timeout=None):
+    async def _run_lifecycle_cycles(self, config, idle_timeout=None, outcome="shutdown"):
         """Run two lifecycle cycles on a server with the *full* ``config``: the first
         ``asyncio.wait`` times out (no event fired) and the loop's clock is advanced by
         that timeout, the second is ended by shutdown.
@@ -155,7 +155,9 @@ class TestKeepaliveInterval:
         task = MCPServerTask("test")
         task._config = config
         task._idle_timeout_seconds = idle_timeout
-        task.session = SimpleNamespace(send_ping=AsyncMock())
+        ping = AsyncMock()
+        task.session = SimpleNamespace(send_ping=ping)
+        task.ping = ping
         timeouts = []
         real_wait = asyncio.wait
         elapsed = [0.0]
@@ -176,7 +178,7 @@ class TestKeepaliveInterval:
         mcp_mod.asyncio.wait = fake_wait
         run_mod.time = SimpleNamespace(monotonic=lambda: orig_time.monotonic() + elapsed[0])
         try:
-            assert await task._wait_for_lifecycle_event() == "shutdown"
+            assert await task._wait_for_lifecycle_event() == outcome
         finally:
             mcp_mod.asyncio.wait, run_mod.time = orig, orig_time
         return task, timeouts
@@ -219,10 +221,11 @@ class TestKeepaliveInterval:
         assert task._session_proven is True
         task.session.send_ping.assert_not_called()
 
-        task, timeouts = await self._run_lifecycle_cycles({"command": "example-mcp"}, idle_timeout=60)
+        task, timeouts = await self._run_lifecycle_cycles(
+            {"command": "example-mcp"}, idle_timeout=60, outcome="recycle")
         assert timeouts[0] == pytest.approx(60, abs=0.05)  # woke for the idle deadline, not the proof
         assert task._session_proven is False
-        task.session.send_ping.assert_not_called()
+        task.ping.assert_not_called()
 
     @pytest.mark.asyncio
     async def test_stdio_recycle_wakes_after_active_rpc(self):

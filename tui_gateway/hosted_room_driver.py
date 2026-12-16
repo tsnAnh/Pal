@@ -637,7 +637,6 @@ class HostedRoomRuntime:
     # ------------------------------------------------------------------ scheduling
     def _worker_loop(self) -> None:
         try:
-            delay = self.poll_interval_seconds
             while not self._stop.is_set():
                 # Clear before work so a write racing the cycle forces a follow-up pass.
                 self._wake.clear()

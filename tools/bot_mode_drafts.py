@@ -381,7 +381,7 @@ def _listed(outbound: Outbound, owned: list) -> bool:
 
 
 def _inline_capable(approval) -> bool:
-    from tools import approval_context
+    from approval import context as approval_context
     if approval_context.approval_client_attached():
         return True
     callback, is_cli, _is_gateway, _is_ask = approval._presence()
@@ -405,7 +405,8 @@ def card_description(outbound: Outbound) -> str:
 
 
 def _ask_owner(outbound: Outbound, args: dict, destination=None) -> tuple[str | None, dict | None]:
-    from tools import approval, send_rules
+    from approval import gate as approval
+    from tools import send_rules
     result = approval.request_draft_approval(
         text=outbound.text, description=card_description(outbound), pattern_key=outbound.pattern_key,
         draft=_card(outbound), details=details_payload(outbound), subject=outbound.subject,
@@ -489,7 +490,8 @@ def _review(outbound: Outbound, args: dict) -> tuple[str | None, dict | None]:
     if recipient_class(outbound) == OWN_AGENT:
         logger.info("outbound send to an own agent went through: tool=%s class=%s", outbound.tool, OWN_AGENT)
         return None, None
-    from tools import approval, approval_context, routine_send
+    from approval import context as approval_context, gate as approval
+    from tools import routine_send
     if reason := routine_send.reason_for_tool(outbound.tool, args):
         logger.info(reason)
         return None, None

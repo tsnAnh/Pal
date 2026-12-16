@@ -27,7 +27,7 @@ def options_backend(monkeypatch):
     from hermes_cli import plugins as plugins_mod
     from hermes_cli.plugins import PluginManager
 
-    from tools import tool_search
+    from tools import deferral as tool_search
 
     off = tool_search.ToolSearchConfig.from_raw({"enabled": "off"})
     monkeypatch.setattr(tool_search, "load_config", lambda: off)

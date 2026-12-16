@@ -33,7 +33,7 @@ def _by_name(agent):
 
 @pytest.fixture(autouse=False)
 def delegate_task_eager(monkeypatch):
-    from tools import tool_search
+    from tools import deferral as tool_search
     off = tool_search.ToolSearchConfig.from_raw({"enabled": "off"})
     monkeypatch.setattr(tool_search, "load_config", lambda: off)
     monkeypatch.setattr(tool_search, "load_config_readonly", lambda: off)

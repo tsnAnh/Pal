@@ -7,7 +7,7 @@ from types import SimpleNamespace
 import pytest
 import pytest_asyncio
 
-from tools import bot_mode_probe
+from bots import roster_probe as bot_mode_probe
 from tools.bot_dm_wire import BOT_REPLY_RULE_SUFFIX
 
 def _profile(root: Path, name: str, display_name: str) -> Path:
@@ -93,7 +93,7 @@ async def _send(sender, recipient, body, monkeypatch, *, process_id):
 
     from gateway.session_bot import deliver
     from tools import bot_live_delivery as live
-    from tools import bot_mode_dm
+    from bots import dm_delivery as bot_mode_dm
     import tools.terminal_tool as terminal
 
     loop = asyncio.get_running_loop()

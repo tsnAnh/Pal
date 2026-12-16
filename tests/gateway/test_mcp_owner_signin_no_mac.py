@@ -134,7 +134,7 @@ async def test_a_dead_sign_in_raises_the_mac_prompt_on_the_attached_apps_without
     _expire(home)
 
     def bot_turn():
-        from tools import mcp_tool_handlers as handlers
+        from tools.mcp import handlers
         handler = handlers._make_tool_handler(CONNECTION, 'upwork__find_jobs', 30.0)
         return [json.loads(auth_required.resolve('mcp_upwork_upwork__find_jobs', {}, handler({}), lambda: '{}'))
                 for _ in range(3)]

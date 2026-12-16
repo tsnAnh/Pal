@@ -46,7 +46,7 @@ def offered_tools(home, platform):
     from cron.scheduler import _resolve_cron_enabled_toolsets
     from hermes_cli.config import load_config
     from hermes_cli.tools_config import _get_platform_tools
-    from toolsets import session_disabled_toolsets
+    from tools.toolsets import session_disabled_toolsets
 
     with in_profile(home):
         config = load_config()

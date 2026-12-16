@@ -8,7 +8,7 @@ from gateway.config import GatewayConfig, Platform
 from gateway.platforms.event import MessageEvent, MessageType
 from gateway.run import GatewayRunner
 from gateway.session import SessionSource
-from tools import approval
+from approval import gate as approval
 from tools.approval_gateway_wait import _await_gateway_decision
 
 KEY = "key"

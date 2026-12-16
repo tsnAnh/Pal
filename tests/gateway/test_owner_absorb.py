@@ -15,7 +15,7 @@ from tests.fixtures.storage_holder import raw_holder
 from tests.gateway.test_prompt_queued_controls import _call, _connection, _ledger, interactive
 from tests.gateway.test_session_authority_cancel_settlement import ACTOR, REF, _authority
 from tests.waiting import async_wait_until
-from tools import interrupt as interrupt_mod
+from tools import context as interrupt_mod
 
 
 class RunningAgent(InterruptControlMixin):

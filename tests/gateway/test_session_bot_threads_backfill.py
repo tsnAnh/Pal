@@ -8,7 +8,7 @@ from pathlib import Path
 import pytest
 
 from hermes_state import SessionDB
-from tools import bot_mode_probe
+from bots import roster_probe as bot_mode_probe
 from tools import bot_thread_identity as identity
 from tools import bot_thread_ledger as ledger
 from tools.bot_thread_ledger import PageRequest

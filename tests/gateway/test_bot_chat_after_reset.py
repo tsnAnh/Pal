@@ -65,7 +65,7 @@ async def test_a_reset_bot_chat_is_still_the_bot_chat_to_its_agent(headless, mon
     import gateway.session_worker_reservation as reservation
     from agent.tool_yield_budget import resolve_yield_policy
     from persistence.conversation.sessions import TitleSource
-    from tools import bot_mode_probe
+    from bots import roster_probe as bot_mode_probe
     from tools.message_agent_tool import message_agent_authorized
     monkeypatch.setattr(reservation, 'owner_worker_subject', lambda: 'uid:1000')
     monkeypatch.setattr(bot_mode_probe, 'is_bot_mode_managed', lambda home: True)

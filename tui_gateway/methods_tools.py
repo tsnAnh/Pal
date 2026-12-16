@@ -1558,6 +1558,8 @@ def _(rid, params: dict) -> dict:
     server_config: dict = dict(raw_cfg) if isinstance(raw_cfg, dict) else {}
     # Explicit url/command wins, so an old client's former catalog id beside a transport is ignored.
     # The preset registry raises on an unknown name; the wrapper would turn that into 5024.
+    catalog = _tools_mod("hermes_cli.mcp_catalog")
+    entry = None
     if preset and not (server_config.get("url") or server_config.get("command")):
         entry = catalog.get_entry(preset)
         if entry is not None:
@@ -1586,7 +1588,7 @@ def _(rid, params: dict) -> dict:
     if failure:
         return _err(rid, *failure)
     saved_ok = helpers.add_server(name, server_config, env_writes)
-    helpers.record_mcp_add(entry, server_config, saved_ok)
+    helpers.record_mcp_add(server_config, saved_ok, entry)
     if not saved_ok:
         return _err(rid, 4001, f"server '{name}' rejected: suspicious command/args configuration")
     saved = mc._get_mcp_servers().get(name, server_config)

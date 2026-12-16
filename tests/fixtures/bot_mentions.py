@@ -3,7 +3,8 @@ import threading
 from pathlib import Path
 
 from tools import bot_live_delivery as mailbox
-from tools import bot_mode_dm, bot_mode_probe
+from bots import dm_delivery as bot_mode_dm
+from bots import roster_probe as bot_mode_probe
 
 
 class FakeAuthority:

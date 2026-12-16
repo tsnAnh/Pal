@@ -231,7 +231,8 @@ def build_card(server_name: str, tool_name: str, args: Mapping) -> dict:
 
 def _approve(server_name: str, tool_name: str, args: Mapping, prefixed: str,
              destination: Optional[Destination]) -> Optional[str]:
-    from tools import approval, send_rules
+    from approval import gate as approval
+    from tools import send_rules
     card = build_card(server_name, tool_name, args)
     draft = card["draft"]
     result = approval.request_draft_approval(
@@ -275,7 +276,7 @@ def approver_present() -> bool:
     """True only on a turn the owner's own app submitted, with that app attached and able to answer. A delegated
     child, a cron or single-query run and a finite one-shot turn never qualify, even inside such a chat."""
     from agent.delegation_context import is_delegated_child_context
-    from tools import approval_context
+    from approval import context as approval_context
     return (not is_delegated_child_context() and not approval_context._no_user_can_answer()
             and approval_context.is_viewer_turn_with_approver())
 

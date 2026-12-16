@@ -186,6 +186,7 @@ def test_call_tool_handler_rebuilds_configured_server_transport(
             configs.append(dict(config))
             self.session = _Session()
             sessions.append(self.session)
+            self._in_connect_attempt = False
             self._ready.set()
             transport_ready.set()
             return await self._wait_for_lifecycle_event()

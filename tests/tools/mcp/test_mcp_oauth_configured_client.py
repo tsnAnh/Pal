@@ -6,6 +6,7 @@ between processes and refreshes. Every test drives the real provider and SDK flo
 from __future__ import annotations
 
 import asyncio
+import contextlib
 import json
 import time
 from types import SimpleNamespace
@@ -15,7 +16,7 @@ import pytest
 
 from tests.tools.mcp.fixtures import reset_mcp_state
 from tools.mcp.auth import HermesTokenStorage, login_device, prepare_oauth_config
-from tools.mcp.auth.flows import OAuthNonInteractiveError
+from tools.mcp.auth.flows import OAuthNonInteractiveError, OwnerSigninRequired
 
 pytest.importorskip("mcp.client.auth.oauth2")
 
@@ -202,14 +203,15 @@ def test_configured_client_secret_is_never_sent_to_another_authorization_server(
     assert srv.token_posts == [("https://as1.example.com", "configured", True)]
 
     srv.current = "https://as2.example.com"
-    srv.connect(live)  # same process: the client it just signed in with is bound already
+    with pytest.raises(OwnerSigninRequired):
+        srv.connect(live)  # same process: the client it just signed in with is bound already
     srv.login_wipe()
     srv.connect()
     token_count = len(srv.token_posts)
     srv.connect()  # restart: the AS2 registration is kept, no new sign-in
     assert len(srv.token_posts) == token_count
     assert [p for p in srv.token_posts if p[0] != "https://as1.example.com"] == [
-        ("https://as2.example.com", "dcr-as2.example.com", False)] * 2
+        ("https://as2.example.com", "dcr-as2.example.com", False)]
 
     srv.current = "https://as1.example.com"
     srv.login_wipe()
@@ -228,7 +230,8 @@ def test_configured_client_binding_covers_servers_without_prm_and_pre_binding_si
         legacy.connect(live)
         assert legacy.token_posts == [("https://mcp.example.com", "configured", True)], name
         legacy.current = "https://as2.example.com"  # the server starts naming an external one
-        legacy.connect(live)
+        with pytest.raises(OwnerSigninRequired):
+            legacy.connect(live)
         legacy.login_wipe()
         legacy.connect()
         assert legacy.secret_posts_outside("https://mcp.example.com") == [], name
@@ -246,7 +249,8 @@ def test_configured_client_binding_covers_servers_without_prm_and_pre_binding_si
         srv.current = moved_to
         if login_first:
             srv.login_wipe()
-        srv.connect()
+        with pytest.raises(OwnerSigninRequired) if moved_to != as1 and not login_first else contextlib.nullcontext():
+            srv.connect()
         srv.current = as2
         srv.login_wipe()
         srv.connect()
@@ -333,7 +337,8 @@ def test_configured_client_binding_covers_device_sign_ins_and_resets_on_remove(h
     assert _remove_mcp_server("removed_in_dashboard")
     assert _save_mcp_server("removed_in_dashboard", {"url": srv.MCP_URL})
     srv.current = as2
-    srv.connect()
+    with pytest.raises(OwnerSigninRequired):
+        srv.connect()
     assert srv.secret_posts_outside(as1) == []
 
     # `hermes mcp remove` is the documented reset: a re-added entry signs in fresh wherever it points.
@@ -403,7 +408,8 @@ def test_configured_client_device_login_after_a_move_survives_the_login_probe(he
     srv.device_login()
     srv.forget_binding_as_before_the_fix()
     srv.current, srv.issuer_path = as2, ""
-    srv.connect()
+    with pytest.raises(OwnerSigninRequired):
+        srv.connect()
     srv.current, srv.issuer_path = None, "/oauth"
     srv.device_login()
     assert srv.secret_posts_outside(origin) == []
@@ -415,7 +421,8 @@ def test_configured_client_device_login_after_a_move_survives_the_login_probe(he
     srv.connect()
     srv.forget_binding_as_before_the_fix()
     srv.current, srv.issued_by_origin = as2, False
-    srv.connect()
+    with pytest.raises(OwnerSigninRequired):
+        srv.connect()
     srv.current, srv.issued_by_origin = tenant, True
     srv.login_wipe()
     srv.connect()
@@ -428,7 +435,8 @@ def test_configured_client_device_login_after_a_move_survives_the_login_probe(he
         srv.device_login()
         srv.forget_binding_as_before_the_fix()
         srv.current, srv.registered_client_id = as2, "configured"
-        getattr(srv, sign_in)()
+        with pytest.raises(OwnerSigninRequired) if sign_in == "connect" else contextlib.nullcontext():
+            getattr(srv, sign_in)()
         srv.login_wipe()
         srv.connect()
         assert srv.secret_posts_outside(as1) == [], name
@@ -441,7 +449,8 @@ def test_configured_client_device_login_after_a_move_survives_the_login_probe(he
         srv.device_login()
         srv.forget_binding_as_before_the_fix()
         srv.current, srv.registered_client_id = as2, "configured"
-        getattr(srv, sign_in)()
+        with pytest.raises(OwnerSigninRequired) if sign_in == "connect" else contextlib.nullcontext():
+            getattr(srv, sign_in)()
         srv.configured_secret, srv.registered_client_id = srv.SECRET, None
         srv.login_wipe()
         srv.connect()
@@ -463,7 +472,8 @@ def test_configured_client_device_login_after_a_move_survives_the_login_probe(he
         srv.connect()
         srv.expire_tokens()
         held._initialized = False  # what the disk watch does when the token file changes
-        srv.connect(held)
+        with pytest.raises(OwnerSigninRequired):
+            srv.connect(held)
         srv.configured_secret, srv.registered_client_id = srv.SECRET, None
         srv.login_wipe()
         srv.connect()
@@ -476,7 +486,8 @@ def test_configured_client_device_login_after_a_move_survives_the_login_probe(he
     srv.forget_binding_as_before_the_fix()
     srv.current = as2
     held = srv.provider()
-    srv.connect(held)
+    with pytest.raises(OwnerSigninRequired):
+        srv.connect(held)
     srv.login_wipe()
     srv.provider()  # another process's login: its provider build writes the configured record back
     held._initialized = False
@@ -578,6 +589,7 @@ def test_configured_client_refresh_presents_the_secret_only_to_its_own_server(he
         with pytest.raises(Exception):  # /tenant-b's metadata is unavailable: no sign-in completes
             srv.connect(held)
         srv.metadata_5xx = set()
+        srv.login_wipe()
         srv.connect()  # another process signs in at /tenant-b again
         held._initialized = False  # what the disk watch does on that token write
         srv.connect(held)
@@ -914,7 +926,7 @@ def test_configured_client_record_keeps_its_mark_through_the_auth_method_rewrite
     srv.forget_binding_as_before_the_fix()  # signed in before bindings existed
     held = srv.provider(token_endpoint_auth_method="none")  # built, not yet used
     srv.connect(srv.provider(token_endpoint_auth_method="none"))  # reads (and rewrites) the record; tokens still valid
-    srv.expire_tokens()
+    HermesTokenStorage("coerced")._tokens_path().unlink()
     srv.connect(held)  # its first read is the rewritten record; it signs in again
     assert srv.token_posts == [("https://as1.example.com", "configured", True)] * 2
     assert HermesTokenStorage("coerced").configured_client_issuer("configured") == "https://as1.example.com"

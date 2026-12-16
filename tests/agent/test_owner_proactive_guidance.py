@@ -13,7 +13,7 @@ from agent.prompt_builder import (
 )
 from agent.system_prompt import build_system_prompt_parts
 from hermes_cli.reply_mode import ReplyMode
-from tools import bot_mode_probe
+from bots import roster_probe as bot_mode_probe
 
 HEADING = "# Working for your owner"
 PRECEDENCE = "never acting past an approval gate"

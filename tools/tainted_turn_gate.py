@@ -73,7 +73,7 @@ def spend_call_grant(tool_name: str, args: Optional[Mapping] = None, *, prefix: 
 
 
 def _owner_approves(tool_name: str, args: Mapping) -> Optional[str]:
-    from tools import approval
+    from approval import gate as approval
     from tools.mcp_action_gate import build_card
     card = build_card(GATE_SERVER, tool_name, args)
     result = approval.request_draft_approval(

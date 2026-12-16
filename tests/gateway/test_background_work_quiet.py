@@ -8,7 +8,7 @@ from gateway.config import Platform
 from tests.gateway import test_external_chat_quiet as quiet
 from tests.gateway.test_run_progress_topics import ProgressCaptureAdapter, _run_with_agent
 from tests.waiting import async_wait_until
-from tools import delegate_tool_registry as registry
+from agent.subagents import registry
 
 _event, _platform_display, _sent, home = quiet._event, quiet._platform_display, quiet._sent, quiet.home
 PLATFORM = Platform.TELEGRAM

@@ -7,7 +7,7 @@ import pytest
 
 from agent.interrupt_control import InterruptControlMixin
 from agent.steer_absorb import deliver_steer_row
-from tools import interrupt as interrupt_mod
+from tools import context as interrupt_mod
 from tools.context import YieldReason
 
 

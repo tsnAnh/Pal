@@ -11,7 +11,7 @@ from types import SimpleNamespace
 import pytest
 
 from agent.system_prompt import build_system_prompt_parts
-from tools import bot_mode_probe
+from bots import roster_probe as bot_mode_probe
 from tools.bot_dm_wire import BOT_REPLY_RULE
 
 KIT_STYLE_SOUL = "# Scout\n\nAddress the owner by their name, as a junior would.\n"

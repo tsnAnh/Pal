@@ -4,7 +4,7 @@ import types
 import pytest
 
 import hermes_cli.config as hc
-from tools import approval
+from approval import gate as approval
 from tools.bot_mode_drafts import NOT_SENT_NOBODY_TO_ASK, review_outbound
 from tui_gateway import server
 

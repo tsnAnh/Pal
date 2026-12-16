@@ -250,7 +250,7 @@ def test_owner_reload_reregisters_profiles_that_adopted_its_connection(two_profi
 
     # Owner A: scoped shutdown (no MCP loop here, so emulate the task teardown), then rediscovery.
     two_profiles("a")
-    with patch.object(lifecycle._loop, "_stop_mcp_loop", lambda **_kw: False):
+    with patch.object(lifecycle, "_stop_mcp_loop", lambda **_kw: False):
         lifecycle.shutdown_mcp_servers(scope=scope_a)
     for tool_name in list(srv_a._registered_tool_names):
         reg._deregister_mcp_tool_all_scopes(srv_a, tool_name)
@@ -448,7 +448,7 @@ def test_startup_summary_counts_an_adopted_connection_as_connected(two_profiles,
     scope_b = two_profiles("b")
     get_runtime_store().tool_scopes[(scope_a, "s")].add(scope_b)
 
-    with caplog.at_level(logging.INFO, logger="tools.mcp.connection"):
+    with caplog.at_level(logging.INFO, logger="tools.mcp.client"):
         _log_summary("  MCP:", ["s"])
 
     summaries = [r.getMessage() for r in caplog.records if "tool(s) from" in r.getMessage()]

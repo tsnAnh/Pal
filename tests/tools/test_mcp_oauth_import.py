@@ -167,7 +167,7 @@ async def test_a_refresh_token_is_never_sent_to_an_issuer_that_did_not_grant_it(
     assert await imp.import_owner_tokens(home, "upwork", _tokens()) is None
     storage = HermesTokenStorage(CONNECTION, hermes_home=home)
     meta = storage.load_oauth_metadata().model_copy(update={"issuer": "https://other-issuer.example"})
-    storage.save_oauth_metadata(meta)
+    storage.save_oauth_metadata(meta, server=None)
     from tools.mcp.auth.coordinator import get_manager
     provider = get_manager().get_or_build_provider(CONNECTION, URL, {})
     await provider._initialize()

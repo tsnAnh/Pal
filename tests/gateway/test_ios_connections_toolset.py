@@ -7,7 +7,7 @@ from tests.gateway.test_session_create_tier_cwd import _owner
 def offered_tools(authority, policy, session_id):
     import model_tools
     from gateway.session_policy import policy_turn_toolsets
-    from toolsets import session_disabled_toolsets
+    from tools.toolsets import session_disabled_toolsets
     enabled = policy_turn_toolsets(authority, policy, {}, session_id)
     disabled = session_disabled_toolsets(None, policy.platform, enabled=enabled)
     definitions = model_tools.get_tool_definitions(
@@ -34,7 +34,7 @@ async def test_a_pal_session_is_never_offered_manage_connections_while_every_oth
 
 def test_a_pal_agent_drops_manage_connections_even_when_its_toolsets_name_connections():
     import model_tools
-    from toolsets import session_disabled_toolsets
+    from tools.toolsets import session_disabled_toolsets
     disabled = session_disabled_toolsets(None, 'ios', enabled=['connections', 'terminal'])
     names = {tool['function']['name'] for tool in model_tools.get_tool_definitions(
         enabled_toolsets=['connections', 'terminal'], disabled_toolsets=disabled, quiet_mode=True,

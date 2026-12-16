@@ -9,7 +9,7 @@ import pytest
 from tests.tools.mcp.fixtures import (
     RunningFakeHttpMcpServer,
     connect_shared_http_server,
-    force_park_http_server,
+    force_park_http_server as _force_park_http_server,
     get_server_entry,
     multiplex_profiles,
     reset_mcp_state,
@@ -21,8 +21,18 @@ from tools.mcp import models as mcp_models
 from tools.mcp import runtime as mcp_runtime
 from tools.mcp import transport as mcp_transport
 from tools.mcp.manager import discover_mcp_tools, lookup_parked_mcp_tool, try_revive_parked_tool
-from tools.mcp.models import get_runtime_store
+from tools.mcp.models import _server_key, get_runtime_store
 from tools.registry import registry
+
+
+def force_park_http_server(server_name, task_obj, tool_name=None, *, owner_home=None) -> None:
+    _force_park_http_server(server_name, task_obj, tool_name, owner_home=owner_home)
+    store = get_runtime_store()
+    with store.lock:
+        for key, live in store.servers.items():
+            if live is task_obj:
+                for scope in store.tool_scopes.get(key, ()):
+                    store.borrowers.pop(_server_key(server_name, scope, current=False), None)
 
 
 @pytest.fixture(autouse=True)
