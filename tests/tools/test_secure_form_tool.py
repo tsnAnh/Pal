@@ -85,7 +85,7 @@ def test_only_ios_sessions_carry_the_tool_and_no_bundle_or_safe_list_names_it(mo
     import tools.secure_form_tool
     from gateway.session_policy import _resolve_toolsets
     from model_tools import get_tool_definitions
-    from toolsets import (
+    from tools.toolsets import (
         TOOLSETS, UNTRUSTED_SENDER_SAFE_TOOLS, resolve_toolset, session_disabled_toolsets, session_platform_tool_drops,
     )
 
@@ -107,7 +107,7 @@ def test_only_ios_sessions_carry_the_tool_and_no_bundle_or_safe_list_names_it(mo
 
 def test_a_one_shot_session_and_a_delegated_child_never_get_the_tool():
     from tools.delegate_tool_toolsets import DELEGATE_BLOCKED_TOOLS
-    from toolsets import session_disabled_toolsets
+    from tools.toolsets import session_disabled_toolsets
     assert "secure_form" in session_disabled_toolsets(None, "ios", oneshot=True)
     assert "secure_form" in DELEGATE_BLOCKED_TOOLS
 

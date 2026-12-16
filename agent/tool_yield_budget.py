@@ -21,7 +21,7 @@ class YieldPolicy:
 
 
 def resolve_yield_policy(agent: Any, config: Optional[dict]) -> Optional[YieldPolicy]:
-    from bots.dm_delivery import message_agent_authorized
+    from tools.message_agent_tool import message_agent_authorized
     from bots.roster_probe import is_bot_chat_agent
 
     if not is_bot_chat_agent(agent) or not message_agent_authorized(agent):

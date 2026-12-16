@@ -5,7 +5,8 @@ import threading
 import pytest
 
 from agent import bot_chain
-from tools import bot_dm_language, bot_mode_dm
+from tools import bot_dm_language
+from bots import dm_delivery as bot_mode_dm
 from tools.bot_dm_language import COUNTER_FILE, is_english
 
 from tests.fixtures.bot_dm_translator import (

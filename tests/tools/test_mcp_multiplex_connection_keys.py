@@ -10,6 +10,8 @@ from unittest.mock import patch
 import pytest
 
 from hermes_constants import hermes_home_key, reset_hermes_home_override, set_hermes_home_override
+from tools.mcp.models import get_runtime_store
+from tools.mcp import models as _mcp_models
 
 
 def _tool():
@@ -18,7 +20,7 @@ def _tool():
 
 
 def _server(name, cfg):
-    from tools.mcp_tool_registration import _adopter_identity_digest
+    from tools.mcp.handlers import _adopter_identity_digest
     return SimpleNamespace(name=name, session=object(), _config=cfg, _tools=[_tool()], tool_timeout=30,
                            initialize_result=None, _registered_tool_names=[], _sampling=None,
                            _resolved_identity=_adopter_identity_digest(name, cfg))
@@ -37,14 +39,13 @@ def two_profiles(tmp_path, monkeypatch):
     monkeypatch.setattr("agent.secret_scope.is_multiplex_active", lambda: True)
     monkeypatch.setattr(core, "_ensure_mcp_sdk", lambda: True)
     monkeypatch.setattr(_config, "_filter_suspicious_mcp_servers", lambda servers: servers)
-    ledgers = ("_servers", "_server_scope_keys", "_server_tool_scopes", "_server_connecting",
-               "_server_connect_errors", "_server_connect_retry_after", "_server_connect_failures",
-               "_server_error_counts", "_server_breaker_opened_at", "_lazy_server_configs",
-               "_mcp_tool_server_names", "_orphaned_adopters", "_parallel_safe_servers",
-               "_tool_read_only_hints")
-    saved = {n: type(getattr(core, n))(getattr(core, n)) for n in ledgers}
+    store = get_runtime_store()
+    ledgers = ("servers", "scope_keys", "tool_scopes", "connecting", "connect_errors", "connect_retry_after",
+               "connect_failures", "error_counts", "breaker_opened_at", "lazy_configs", "tool_server_names",
+               "orphaned_adopters", "parallel_safe", "tool_read_only_hints")
+    saved = {n: type(getattr(store, n))(getattr(store, n)) for n in ledgers}
     for n in ledgers:
-        getattr(core, n).clear()
+        getattr(store, n).clear()
     tokens = []
 
     def enter(which):
@@ -59,17 +60,18 @@ def two_profiles(tmp_path, monkeypatch):
     for token in reversed(tokens):
         reset_hermes_home_override(token)
     for n in ledgers:
-        getattr(core, n).clear()
-        getattr(core, n).update(saved[n])
+        getattr(store, n).clear()
+        getattr(store, n).update(saved[n])
 
 
 def test_same_named_server_with_other_credentials_is_a_separate_connection(two_profiles, tmp_path,
                                                                           monkeypatch):
     import tools.mcp.connection as core
-    from tools.mcp import manager as mcp_tool_discovery as disc, mcp_tool_handlers as handlers
-    from tools import mcp_tool_registration as reg
+    from tools.mcp import manager as disc
+    from tools.mcp import handlers as handlers
+    from tools.mcp import handlers as reg
     from tools.registry import registry
-    import toolsets
+    import tools.toolsets
 
     cfg_a = {"url": "https://mcp.example/x", "headers": {"Authorization": "Bearer A"}}
     cfg_b = {"url": "https://mcp.example/x", "headers": {"Authorization": "Bearer B"}}
@@ -78,15 +80,15 @@ def test_same_named_server_with_other_credentials_is_a_separate_connection(two_p
     srv_a = _server("x", cfg_a)
     disc._adopt_server("x", srv_a)
     srv_a._registered_tool_names = reg._register_server_tools("x", srv_a, cfg_a)
-    assert toolsets.resolve_toolset("mcp-x") == ["mcp__x__t"]
-    for _ in range(core._CIRCUIT_BREAKER_THRESHOLD):
-        core._bump_server_error("x")
+    assert tools.toolsets.resolve_toolset("mcp-x") == ["mcp__x__t"]
+    for _ in range(_mcp_models._CIRCUIT_BREAKER_THRESHOLD):
+        _mcp_models._bump_server_error("x")
     disc._note_connect_failure("y", RuntimeError("boom"))
 
     two_profiles("b")
     # B's own view: no tools yet, its memo is not A's, and A's connection is not "connected" for B.
     assert registry.get_tool_names_for_toolset("mcp-x") == []
-    assert toolsets.resolve_toolset("mcp-x") == []
+    assert tools.toolsets.resolve_toolset("mcp-x") == []
     assert disc.get_mcp_status({"x": cfg_b})[0]["status"] == "configured"
     # B's differently-authenticated 'x' is a connect candidate, not shadowed by A's ledger entries.
     assert "x" in disc._select_new_servers({"x": cfg_b})
@@ -95,14 +97,14 @@ def test_same_named_server_with_other_credentials_is_a_separate_connection(two_p
 
     # One server's identity resolver raising refuses adoption of that server only: discovery for
     # B's scope survives and A's healthy same-identity connection is still adopted.
-    from tools import mcp_tool_transport as transport
-    scope_a = next(key[0] for key in core._servers if key[1] == "x")
+    from tools.mcp import transport as transport
+    scope_a = next(key[0] for key in get_runtime_store().servers if key[1] == "x")
     same = {"url": "https://mcp.example/same", "headers": {"Authorization": "Bearer same"}}
     for name in ("ok", "boom"):
         srv = _server(name, dict(same))
         srv._tools = []
-        core._servers[(scope_a, name)] = srv
-        core._server_tool_scopes[(scope_a, name)] = {scope_a}
+        get_runtime_store().servers[(scope_a, name)] = srv
+        get_runtime_store().tool_scopes[(scope_a, name)] = {scope_a}
     real_inputs = transport._connect_inputs
 
     def resolve(name, config):
@@ -110,11 +112,11 @@ def test_same_named_server_with_other_credentials_is_a_separate_connection(two_p
             raise RuntimeError("secret backend exploded")
         return real_inputs(name, config)
 
-    scope_b = core._mcp_registry_scope()
+    scope_b = _mcp_models._mcp_registry_scope()
     with patch.object(transport, "_connect_inputs", side_effect=resolve):
         reg.register_connected_into_current_scope({"ok": dict(same), "boom": dict(same)})
-    assert scope_b in core._server_tool_scopes[(scope_a, "ok")]
-    assert scope_b not in core._server_tool_scopes[(scope_a, "boom")]
+    assert scope_b in get_runtime_store().tool_scopes[(scope_a, "ok")]
+    assert scope_b not in get_runtime_store().tool_scopes[(scope_a, "boom")]
 
     # A routed profile reconciles with NO ambient secret scope (``discover_mcp_tools`` binds the
     # owner scope only around the config load, #113746): with a source-tagged secret the adopter's
@@ -144,7 +146,7 @@ def test_same_named_server_with_other_credentials_is_a_separate_connection(two_p
 def test_oauth_server_with_a_token_store_per_profile_is_not_adopted_across_profiles(two_profiles):
     import tools.mcp.connection as core
     from tools.mcp import manager as disc
-    from tools import mcp_tool_registration as reg
+    from tools.mcp import handlers as reg
     from tools.registry import registry
 
     cfg = {"url": "https://mcp.example/x", "auth": "oauth"}
@@ -172,14 +174,14 @@ def test_oauth_server_with_a_token_store_per_profile_is_not_adopted_across_profi
     with patch.object(disc, "_run_discovery_pass", fake_pass), \
             patch.object(disc._loop, "_ensure_mcp_loop", lambda: None):
         disc.register_mcp_servers({"x": dict(cfg)})
-    assert connected and core._servers[(scope_b, "x")] is connected[0]
-    assert core._servers[(scope_a, "x")] is srv_a
+    assert connected and get_runtime_store().servers[(scope_b, "x")] is connected[0]
+    assert get_runtime_store().servers[(scope_a, "x")] is srv_a
 
 
 def test_root_owned_oauth_connector_is_one_connection_shared_by_every_profile(two_profiles, tmp_path, monkeypatch):
     import tools.mcp.connection as core
     from tools.mcp import manager as disc
-    from tools import mcp_tool_registration as reg
+    from tools.mcp import handlers as reg
     from tools.registry import registry
 
     cfg = {"url": "https://mcp.example/x", "auth": "oauth"}
@@ -200,13 +202,13 @@ def test_root_owned_oauth_connector_is_one_connection_shared_by_every_profile(tw
             patch.object(disc._loop, "_ensure_mcp_loop", lambda: None):
         disc.register_mcp_servers({"x": dict(cfg)})
     assert connected == []
-    assert list(core._servers) == [(scope_a, "x")]
-    assert core._server_tool_scopes[(scope_a, "x")] == {scope_a, scope_b}
+    assert list(get_runtime_store().servers) == [(scope_a, "x")]
+    assert get_runtime_store().tool_scopes[(scope_a, "x")] == {scope_a, scope_b}
 
 
 def test_same_named_server_with_other_mtls_identity_is_a_separate_connection(two_profiles):
     from tools.mcp import manager as disc
-    from tools import mcp_tool_registration as reg
+    from tools.mcp import handlers as reg
 
     cfg_a = {
         "url": "https://mcp.example/x",
@@ -231,8 +233,9 @@ def test_same_named_server_with_other_mtls_identity_is_a_separate_connection(two
 
 def test_owner_reload_reregisters_profiles_that_adopted_its_connection(two_profiles):
     import tools.mcp.connection as core
-    from tools.mcp import manager as mcp_tool_discovery as disc, mcp_tool_lifecycle as lifecycle
-    from tools import mcp_tool_registration as reg
+    from tools.mcp import manager as disc
+    from tools.mcp import runtime as lifecycle
+    from tools.mcp import handlers as reg
     from tools.registry import registry
 
     cfg = {"url": "https://mcp.example/x", "headers": {"Authorization": "Bearer shared"}}
@@ -251,11 +254,11 @@ def test_owner_reload_reregisters_profiles_that_adopted_its_connection(two_profi
         lifecycle.shutdown_mcp_servers(scope=scope_a)
     for tool_name in list(srv_a._registered_tool_names):
         reg._deregister_mcp_tool_all_scopes(srv_a, tool_name)
-    with core._lock:
-        for key in [k for k, v in core._servers.items() if v is srv_a]:
-            core._servers.pop(key)
-            core._server_scope_keys.pop(key, None)
-            core._server_tool_scopes.pop(key, None)
+    with get_runtime_store().lock:
+        for key in [k for k, v in get_runtime_store().servers.items() if v is srv_a]:
+            get_runtime_store().servers.pop(key)
+            get_runtime_store().scope_keys.pop(key, None)
+            get_runtime_store().tool_scopes.pop(key, None)
 
     def fake_pass(new_servers):
         for name, config in new_servers.items():
@@ -276,7 +279,8 @@ def test_owner_reload_reregisters_profiles_that_adopted_its_connection(two_profi
 def test_parallel_safe_opt_in_is_per_profile(two_profiles):
     """B's ``supports_parallel_tool_calls`` on its own same-named server never makes A's serial
     server's tool parallel-safe (the batch planner would run two A calls concurrently)."""
-    from tools.mcp import manager as mcp_tool_discovery as disc, mcp_tool_registration as reg
+    from tools.mcp import manager as disc
+    from tools.mcp import handlers as reg
 
     cfg_a = {"url": "https://mcp.example/x", "headers": {"Authorization": "Bearer A"}}
     cfg_b = dict(cfg_a, headers={"Authorization": "Bearer B"}, supports_parallel_tool_calls=True)
@@ -302,7 +306,7 @@ def test_served_profile_without_multiplex_flag_gets_its_own_connection(two_profi
     profile itself (no override) keeps the bare, unscoped key."""
     import tools.mcp.connection as core
     from tools.mcp import manager as disc
-    from tools import mcp_tool_registration as reg
+    from tools.mcp import handlers as reg
     from tools.mcp.models import _resolve_server_key, _server_key
     from tools.registry import registry
 
@@ -314,7 +318,7 @@ def test_served_profile_without_multiplex_flag_gets_its_own_connection(two_profi
     srv_a = _server("x", cfg_a)
     disc._adopt_server("x", srv_a)
     srv_a._registered_tool_names = reg._register_server_tools("x", srv_a, cfg_a)
-    assert (scope_a, "x") in core._servers
+    assert (scope_a, "x") in get_runtime_store().servers
 
     two_profiles("b")
     assert _resolve_server_key("x") != (scope_a, "x")
@@ -322,7 +326,7 @@ def test_served_profile_without_multiplex_flag_gets_its_own_connection(two_profi
     assert "x" in disc._select_new_servers({"x": cfg_b})
 
     with patch("hermes_constants.get_hermes_home_override", return_value=None):
-        assert core._mcp_registry_scope() is None
+        assert _mcp_models._mcp_registry_scope() is None
         assert _server_key("x") == "x"
 
 
@@ -332,7 +336,7 @@ def test_served_profile_check_fn_verdict_does_not_shadow_launch_profile(two_prof
     the same served-profile predicate as the registry scope, or the owner loses its live tools."""
     import tools.registry as registry_mod
     from tools.mcp import manager as disc
-    from tools import mcp_tool_registration as reg
+    from tools.mcp import handlers as reg
     from tools.registry import registry
 
     monkeypatch.setattr("agent.secret_scope.is_multiplex_active", lambda: False)
@@ -360,7 +364,9 @@ def test_launch_profile_pruning_a_server_keeps_served_profiles_same_named_connec
     names={"x"})``. ``scope=None`` must mean *the unscoped owner* there, not *every owner* —
     otherwise the dashboard's own profile silently tears down profile B's ``(B, "x")``."""
     import tools.mcp.connection as core
-    from tools.mcp import manager as mcp_tool_discovery as disc, mcp_tool_lifecycle as lifecycle, mcp_tool_loop as loop
+    from tools.mcp import manager as disc
+    from tools.mcp import runtime as lifecycle
+    from tools.mcp import runtime as loop
 
     monkeypatch.setattr("agent.secret_scope.is_multiplex_active", lambda: False)
     cfg = {"url": "https://mcp.example/x", "headers": {"Authorization": "Bearer shared"}}
@@ -368,16 +374,16 @@ def test_launch_profile_pruning_a_server_keeps_served_profiles_same_named_connec
     scope_b = two_profiles("b")
     srv_b = _server("x", cfg)
     disc._adopt_server("x", srv_b)
-    assert core._server_scope_keys[(scope_b, "x")] == scope_b
+    assert get_runtime_store().scope_keys[(scope_b, "x")] == scope_b
 
     with patch("hermes_constants.get_hermes_home_override", return_value=None):
-        assert core._mcp_registry_scope() is None
+        assert _mcp_models._mcp_registry_scope() is None
         srv_launch = _server("x", cfg)
         disc._adopt_server("x", srv_launch)
-        assert core._server_scope_keys["x"] is None
+        assert get_runtime_store().scope_keys["x"] is None
     # A third profile adopted the launch profile's connection: pruning it must remember the
     # adopter so the next discovery pass re-registers it.
-    core._server_tool_scopes["x"] = {"c"}
+    get_runtime_store().tool_scopes["x"] = {"c"}
 
     closed = []
 
@@ -393,11 +399,11 @@ def test_launch_profile_pruning_a_server_keeps_served_profiles_same_named_connec
     finally:
         loop._stop_mcp_loop()
 
-    assert "x" not in core._servers and "x" not in core._server_scope_keys
-    assert core._servers[(scope_b, "x")] is srv_b
-    assert core._server_scope_keys[(scope_b, "x")] == scope_b
+    assert "x" not in get_runtime_store().servers and "x" not in get_runtime_store().scope_keys
+    assert get_runtime_store().servers[(scope_b, "x")] is srv_b
+    assert get_runtime_store().scope_keys[(scope_b, "x")] == scope_b
     assert closed == ["x"]
-    assert core._orphaned_adopters == {"c": {"x"}}
+    assert get_runtime_store().orphaned_adopters == {"c": {"x"}}
 
 
 def test_adopter_scope_setup_failure_leaks_no_override_and_continues(two_profiles, monkeypatch):
@@ -406,9 +412,10 @@ def test_adopter_scope_setup_failure_leaks_no_override_and_continues(two_profile
     remaining adopters still get their re-registration pass."""
     import agent.secret_scope as ss
     import tools.mcp.connection as core
-    from tools.mcp import manager as mcp_tool_discovery as disc, mcp_tool_lifecycle as lifecycle
+    from tools.mcp import manager as disc
+    from tools.mcp import runtime as lifecycle
 
-    core._orphaned_adopters.update({"/nonexistent/bad-home": {"x"}, "/nonexistent/good-home": {"x"}})
+    get_runtime_store().orphaned_adopters.update({"/nonexistent/bad-home": {"x"}, "/nonexistent/good-home": {"x"}})
 
     def flaky_build(home):
         if "bad-home" in str(home):
@@ -436,10 +443,10 @@ def test_startup_summary_counts_an_adopted_connection_as_connected(two_profiles,
     from tools.mcp.manager import _log_summary
 
     scope_a = two_profiles("a")
-    core._servers[(scope_a, "s")] = SimpleNamespace(_registered_tool_names=["mcp__s__t"])
-    core._server_tool_scopes[(scope_a, "s")] = {scope_a}
+    get_runtime_store().servers[(scope_a, "s")] = SimpleNamespace(_registered_tool_names=["mcp__s__t"])
+    get_runtime_store().tool_scopes[(scope_a, "s")] = {scope_a}
     scope_b = two_profiles("b")
-    core._server_tool_scopes[(scope_a, "s")].add(scope_b)
+    get_runtime_store().tool_scopes[(scope_a, "s")].add(scope_b)
 
     with caplog.at_level(logging.INFO, logger="tools.mcp.connection"):
         _log_summary("  MCP:", ["s"])

@@ -18,8 +18,8 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 
-from tools.environments.local import LocalEnvironment
-from tools.file_operations import ShellFileOperations
+from terminal_backends.local import LocalEnvironment
+from tools.builtin.files.operations import ShellFileOperations
 
 # ── Shared noise detection ───────────────────────────────────────────────
 # Known shell noise patterns that should never appear in command output.
@@ -102,7 +102,7 @@ class TestLocalEnvironmentExecute:
 @pytest.mark.parametrize("secret_source", [True, False])
 def test_quoted_yaml_reads_preserve_source_policy(ops, env, tmp_path, monkeypatch, secret_source):
     """Real file and terminal output mask secret config while preserving code examples."""
-    from tools import file_tools
+    from tools.builtin.files import tool as file_tools
     from tools.terminal_tool_result import finalize_foreground_result
 
     home = tmp_path / "profile"
@@ -139,7 +139,7 @@ def test_quoted_yaml_reads_preserve_source_policy(ops, env, tmp_path, monkeypatc
 ])
 def test_credential_store_reads_mask_the_stored_secret(ops, env, tmp_path, monkeypatch, rel, body):
     """read_file and a terminal ``cat`` of a credential store never return its stored value (#124999)."""
-    from tools import file_tools
+    from tools.builtin.files import tool as file_tools
     from tools.terminal_tool_result import finalize_foreground_result
 
     monkeypatch.setenv("HERMES_HOME", str(tmp_path / "profile"))

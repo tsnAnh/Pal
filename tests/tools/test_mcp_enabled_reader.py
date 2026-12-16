@@ -12,6 +12,7 @@ import json
 from pathlib import Path
 
 import pytest
+from tools.mcp.models import get_runtime_store
 
 CASES = json.loads(
     (Path(__file__).resolve().parents[2] / "tests/fixtures/mcp_enabled_cases.json").read_text(encoding="utf-8"))
@@ -51,8 +52,9 @@ def _spawned(monkeypatch) -> list:
     monkeypatch.setattr(discovery, "_run_discovery_pass", lambda servers: spawned.extend(sorted(servers)))
     monkeypatch.setattr(discovery, "_acquire_discovery_lock_with_retry", lambda: None)
     monkeypatch.setattr(discovery, "_register_lazy_from_cache", lambda s: (s, 0, 0))
-    for state in ("_servers", "_server_connecting", "_lazy_server_configs", "_server_scope_keys"):
-        monkeypatch.setattr(core, state, type(getattr(core, state))())
+    store = get_runtime_store()
+    for state in ("servers", "connecting", "lazy_configs", "scope_keys"):
+        monkeypatch.setattr(store, state, type(getattr(store, state))())
     discovery.discover_mcp_tools()
     return spawned
 
@@ -121,8 +123,9 @@ def test_v46_turns_off_exactly_what_the_reader_reads_as_off(case, tmp_path, monk
         "_config_version": 45, "mcp_servers": {"s": {"command": "x", "disabled": case["disabled"]}},
     }), encoding="utf-8")
     monkeypatch.setenv("HERMES_HOME", str(tmp_path))
-    run_migrations(45, {"env_added": [], "config_added": [], "warnings": []}, quiet=True)
-    entry = yaml.safe_load(config_path.read_text(encoding="utf-8"))["mcp_servers"]["s"]
+    migrated = run_migrations(45, {"env_added": [], "config_added": [], "warnings": []}, quiet=True,
+                              config=yaml.safe_load(config_path.read_text(encoding="utf-8")), effects=[])
+    entry = migrated["mcp_servers"]["s"]
 
     assert (entry.get("enabled") is False) is (not case["on"])
 

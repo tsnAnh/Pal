@@ -160,7 +160,7 @@ def _env_text(home: Path) -> str:
 
 @contextlib.contextmanager
 def _as_bot(home: Path):
-    from tools.mcp_tool_lifecycle import shutdown_mcp_servers
+    from tools.mcp.runtime import shutdown_mcp_servers
 
     with server._session_profile_runtime_scope({"profile_home": str(home)}):
         try:

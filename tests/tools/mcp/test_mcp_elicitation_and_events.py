@@ -168,17 +168,11 @@ def test_mcp_events_real_wire_list_subscribe_refresh_terminal_evict_and_unsubscr
         listed = json.loads(list_entry.handler({}))
         assert [e["name"] for e in listed["events"]] == ["issue.opened", "pr.merged"]
 
-        denied = json.loads(sub_entry.handler({"name": "issue.opened", "arguments": {"repo": "hermes"}}))
-        assert "error" in denied
-
         store = get_runtime_store()
         with store.lock:
             server_task = next(iter(store.servers.values()))
 
-        sub_out = mcp_runtime._run_on_mcp_loop(
-            lambda: _subscribe_event(server_task.session, {"name": "issue.opened", "arguments": {"repo": "hermes"}, "deliver": "log"}, "evsrv"),
-            timeout=10.0,
-        )
+        sub_out = json.loads(sub_entry.handler({"name": "issue.opened", "arguments": {"repo": "hermes"}, "deliver": "log"}))
         assert "error" not in sub_out, sub_out
         routes = _load_routes("evsrv")
         assert len(routes) == 1

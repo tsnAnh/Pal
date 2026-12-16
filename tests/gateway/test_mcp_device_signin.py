@@ -28,7 +28,7 @@ from tests.gateway.device_tools_harness import connect_phone, home_of
 from tests.gateway.test_auth_prompts import _in_home, _required, _wait_for
 from tests.waiting import wait_until
 from tools import auth_required, mcp_oauth_import
-from tools.mcp_oauth import HermesTokenStorage, OwnerSigninRequired, pending_reauth_reason
+from tools.mcp.auth.flows import HermesTokenStorage, OwnerSigninRequired, pending_reauth_reason
 from tools.registry import tool_error
 from tui_gateway import server as rpc
 
@@ -81,7 +81,7 @@ def row(catalog_reply, slug):
 
 @pytest.fixture(autouse=True)
 def fresh_state():
-    from tools.mcp_oauth_manager import reset_manager_for_tests
+    from tools.mcp.auth.coordinator import reset_manager_for_tests
     reset_manager_for_tests()
     yield
     reset_manager_for_tests()
@@ -176,8 +176,8 @@ async def test_a_lapsed_grant_with_no_refresh_token_needs_sign_in_everywhere(aut
 
 @pytest.mark.asyncio
 async def test_a_lapsed_grant_is_never_refreshed_or_registered_again_and_a_new_hand_over_clears_it(authorities):
-    from tools.mcp_oauth_manager import get_manager
-    from tools.mcp_tool import sdk_httpx
+    from tools.mcp.auth.coordinator import get_manager
+    from tools.mcp.connection import sdk_httpx
     authority = await authorities('home')
     phone = await connect_phone(authority)
     home = home_of(authority)
@@ -346,7 +346,7 @@ async def test_against_a_loopback_only_vendor_the_device_signs_in_and_the_gatewa
     assert start['error']['data'] == {'reason': 'SIGNIN_ON_DEVICE'}
     assert vendor.registrations == [], 'the gateway must not register an app or gateway redirect at the vendor'
 
-    from tools.mcp_tool import sdk_httpx
+    from tools.mcp.connection import sdk_httpx
     httpx = sdk_httpx()
     async with httpx.AsyncClient() as device:
         refused_app = await device.post(f'{vendor.base}/register', json={'redirect_uris': [APP_REDIRECT]})

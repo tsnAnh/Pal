@@ -20,7 +20,8 @@ from gateway.chat_slack.provider import bot_manifest
 from gateway.chat_slack.records import SlackRecords
 from hermes_cli.profiles import create_profile, get_profile_dir
 from hermes_constants import get_hermes_home, reset_hermes_home_override, set_hermes_home_override
-from tools import approval, mcp_action_gate, slack_tools
+from tools import mcp_action_gate, slack_tools
+from approval import gate as approval
 from tui_gateway.contracts.chat_provider import IdentityProjection, Installation, InstallationStatus
 
 TOKEN = "fake-token-do-not-use"
@@ -190,7 +191,7 @@ def test_an_approved_dm_shows_name_and_id_and_posts_exactly_once(slack, monkeypa
 
 
 def test_auto_approve_never_skips_the_dm_card(slack, monkeypatch):
-    from tools.approval_context import reset_current_session_key, set_current_session_key
+    from approval.context import reset_current_session_key, set_current_session_key
     owner = Owner(monkeypatch)
     monkeypatch.setattr(mcp_action_gate, "_auto_approved", set())
     mcp_action_gate.set_auto_approve("chat-a", slack_tools.SERVER, True)
@@ -299,7 +300,7 @@ def test_a_bot_without_an_install_gets_a_typed_refusal_and_no_call(monkeypatch):
 
 def test_every_slack_tool_is_registered_in_the_slack_toolset_behind_the_install_check():
     from tools.registry import registry
-    from toolsets import TOOLSETS
+    from tools.toolsets import TOOLSETS
     assert set(TOOLSETS["slack"]["tools"]) == set(slack_tools._TOOLS)
     for name in slack_tools._TOOLS:
         entry = registry.get_entry(name)

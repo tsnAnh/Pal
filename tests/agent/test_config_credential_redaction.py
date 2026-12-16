@@ -82,7 +82,7 @@ def test_env_references_and_empty_values_are_left_alone():
 
 @pytest.mark.parametrize("where", ["hermes-home", "project"])
 def test_read_file_masks_credentials(home, tmp_path, where):
-    from tools.file_tools import read_file_tool
+    from tools.builtin.files.tool import read_file_tool
 
     path = home / "config.yaml"
     if where == "project":
@@ -96,7 +96,7 @@ def test_read_file_masks_credentials(home, tmp_path, where):
 
 
 def test_search_files_masks_credentials(home):
-    from tools.file_tools import search_tool
+    from tools.builtin.files.tool import search_tool
 
     out = search_tool(pattern="password_hash|secret", path=str(home))
     assert SECRET not in out and HASH not in out and "fake-h" not in out

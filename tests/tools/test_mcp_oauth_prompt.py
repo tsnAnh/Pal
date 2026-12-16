@@ -20,7 +20,7 @@ def double():
 
 async def sign_in(double: AccountsDouble, name: str, oauth_config: dict | None) -> str:
     from tools.mcp.auth.coordinator import _HERMES_PROVIDER_CLS, reset_manager_for_tests
-    from tools.mcp_oauth_provider import build_provider_kwargs, prepare_oauth_config
+    from tools.mcp.auth.coordinator import build_provider_kwargs, prepare_oauth_config
     from tools.mcp.connection import sdk_httpx
 
     reset_manager_for_tests()

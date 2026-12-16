@@ -31,13 +31,13 @@ class CoreTool:
 
 
 def _message_agent_expected(agent: Any) -> bool:
-    from bots.dm_delivery import message_agent_authorized
+    from tools.message_agent_tool import message_agent_authorized
 
     return message_agent_authorized(agent)
 
 
 def _message_agent_schemas(_agent: Any) -> list[dict]:
-    from bots.dm_delivery import message_agent_tool_schema
+    from tools.message_agent_tool import message_agent_tool_schema
 
     return [message_agent_tool_schema()]
 

@@ -9,7 +9,7 @@ import tools.commitment_tool as tool
 from gateway import commitments as cm
 from gateway.commitments import State
 from gateway.session_context import clear_session_vars, set_session_vars
-from tools.approval_context import reset_current_observability_context, set_current_observability_context
+from approval.context import reset_current_observability_context, set_current_observability_context
 from tools.registry import registry
 
 

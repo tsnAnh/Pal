@@ -83,7 +83,7 @@ def set_mode(group, mode, slug="upwork", **params):
 
 
 def excluded(connection="upwork@default"):
-    from tools.mcp_tool_config import _load_mcp_config
+    from tools.mcp.transport import _load_mcp_config
     return (_load_mcp_config(interpolate=False)[connection].get("tools") or {}).get("exclude") or []
 
 
@@ -92,8 +92,8 @@ def no_connection_attempts(monkeypatch):
     def refuse(*_args, **_kwargs):
         raise AssertionError("listing connector tools opened a connection")
 
-    monkeypatch.setattr("tools.mcp_tool_discovery.discover_mcp_tools", refuse)
-    monkeypatch.setattr("tools.mcp_tool_discovery.register_mcp_servers", refuse)
+    monkeypatch.setattr("tools.mcp.manager.discover_mcp_tools", refuse)
+    monkeypatch.setattr("tools.mcp.manager.register_mcp_servers", refuse)
 
 
 def test_catalog_rows_carry_the_entry_description_and_source():
@@ -233,7 +233,7 @@ def test_turning_a_group_off_excludes_its_tools_for_new_sessions_only(monkeypatc
 
     for connection in ("upwork@default", "upwork@work", "upwork@later"):
         assert set(excluded(connection)) == set(WRITE_TOOLS)
-    from tools.mcp_tool_config import _load_mcp_config
+    from tools.mcp.transport import _load_mcp_config
     config = _load_mcp_config(interpolate=False)["upwork@work"]
     keep = _make_tool_filter("upwork@work", config)
     assert [keep(name) for name in (*READ_TOOLS, *WRITE_TOOLS, *NEVER_TOOLS)] == [True] * 3 + [False] * 2 + [True]
@@ -273,7 +273,7 @@ def test_an_ungrouped_connector_turned_off_excludes_everything_now_and_later(mon
 
     assert ok(set_mode("tool", "off", slug="linear"))["policy"] == {"tool": "off"}
 
-    from tools.mcp_tool_config import _load_mcp_config
+    from tools.mcp.transport import _load_mcp_config
     keep = _make_tool_filter("linear@default", _load_mcp_config(interpolate=False)["linear@default"])
     assert not keep("create_issue") and not keep("a_tool_added_next_month")
     assert tool_rows(details("linear"))["create_issue"]["group"] == "tool"
@@ -350,7 +350,7 @@ def test_no_setting_lets_a_write_run_unasked_or_a_money_step_run(monkeypatch, po
 
 
 def test_the_chat_auto_approve_switch_still_skips_only_the_card(monkeypatch, policy_server):
-    from tools.approval_context import reset_current_session_key, set_current_session_key
+    from approval.context import reset_current_session_key, set_current_session_key
     upwork_tools(monkeypatch)
     ok(set_mode("read", "ask"))
     approvals = Approvals(monkeypatch)

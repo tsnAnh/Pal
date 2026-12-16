@@ -6,7 +6,8 @@ import pytest
 from hermes_cli import mcp_config
 from hermes_cli.config import load_config
 from hermes_constants import get_hermes_home
-from tools import mcp_tool_config, mcp_tool_discovery
+from tools.mcp import transport as mcp_tool_config
+from tools.mcp import manager as mcp_tool_discovery
 from tui_gateway import server
 
 STALE = {"transport": "device", "device_id": "device-Mac-0000", "server": "t3code"}

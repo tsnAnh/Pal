@@ -4,12 +4,12 @@ from contextlib import asynccontextmanager
 
 import pytest
 
-import tools.process_registry as module
+import terminal_backends.process_registry as module
 from hermes_cli import gateway_tools
 from hermes_cli.cli_commands_session_tools import CLICommandsSessionToolsMixin
 from hermes_cli.gateway_agent import GatewayAgent
 from hermes_cli.gateway_connection import GatewayConnection
-from tools.process_registry import InternalProcessPolicy, ProcessRegistry
+from terminal_backends.process_registry import InternalProcessPolicy, ProcessRegistry
 from tui_gateway import server
 
 SID = "local-stop"

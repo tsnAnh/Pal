@@ -596,7 +596,7 @@ def test_sandbox_mounts_and_file_sync_agree_on_symlinked_and_flat_catalog_skills
     world.enable_skill("alice", "flat-note")
 
     seen = world.probe("alice", """
-from tools.credential_files import get_skills_directory_mount, iter_skills_files
+from terminal_backends.credential_files import get_skills_directory_mount, iter_skills_files
 emit({
     "mounts": sorted(m["container_path"] for m in get_skills_directory_mount()),
     "files": sorted(m["container_path"] for m in iter_skills_files()),

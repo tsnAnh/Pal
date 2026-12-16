@@ -1,7 +1,7 @@
 import pytest
 
-from tools.approval import check_all_command_guards
-from tools.approval_detection import detect_hardline_command
+from approval.gate import check_all_command_guards
+from approval.detection.patterns import detect_hardline_command
 from tests.tools.approval_scan_fixtures import BEAR_800, GREP_500, TEKNIUM_175
 
 

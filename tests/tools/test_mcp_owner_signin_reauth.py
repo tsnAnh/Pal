@@ -19,6 +19,7 @@ from tests.tools.test_mcp_action_gate import Owner, _call as _call_server, _regi
 from tests.tools.test_mcp_oauth_import import ACCESS, CONNECTION, REFRESH, TOKEN_ENDPOINT, URL, _tokens
 from tools import auth_required, mcp_oauth_import as imp
 from tools.mcp.auth.flows import HermesTokenStorage, OwnerSigninRequired
+from tools.mcp.models import get_runtime_store
 
 REASON = "Sign in again: Upwork stopped accepting the saved sign-in"
 ACCOUNT_REASON = "Sign in again: Upwork (default) stopped accepting the saved sign-in"
@@ -97,7 +98,7 @@ def signed_in(home, server):
 
 def register_account_server():
     from tools.mcp import connection as mcp_tool
-    mcp_tool._servers[CONNECTION] = mcp_tool._servers["upwork"]
+    get_runtime_store().servers[CONNECTION] = get_runtime_store().servers["upwork"]
     _register(CONNECTION)
 
 
@@ -182,7 +183,7 @@ def _rows():
 
     from tools.mcp import connection as mcp_tool
     from tui_gateway import server as rpc
-    with patch.dict(mcp_tool._servers, {}, clear=True):
+    with patch.dict(get_runtime_store().servers, {}, clear=True):
         replies = [rpc._methods[method](1, {}) for method in ("mcp.catalog", "mcp.servers.status")]
     assert all("error" not in reply for reply in replies), replies
     catalog, status = (reply["result"]["servers"] for reply in replies)

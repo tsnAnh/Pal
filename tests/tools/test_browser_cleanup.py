@@ -11,8 +11,8 @@ from unittest.mock import patch
 import pytest
 
 from tools import browser_launcher as launcher
-from tools import browser_session as bs
-from tools import browser_session_lifecycle as lifecycle
+from browser import session as bs
+from browser import session_lifecycle as lifecycle
 
 
 class TestBrowserCleanup:
@@ -53,8 +53,8 @@ class TestBrowserCleanup:
         bs._session_last_activity["task-2"] = 2.0
 
         with (
-            patch("tools.browser_session_lifecycle.cleanup_all_browsers") as mock_cleanup_all,
-            patch("tools.browser_session_lifecycle.reap_orphaned_browser_sessions") as mock_reap,
+            patch("browser.session_lifecycle.cleanup_all_browsers") as mock_cleanup_all,
+            patch("browser.session_lifecycle.reap_orphaned_browser_sessions") as mock_reap,
         ):
             lifecycle.emergency_cleanup_all_sessions()
 
@@ -141,8 +141,8 @@ class TestInactivityJanitorMultiplex:
         provider = MagicMock()
 
         with (
-            patch("tools.browser_session_lifecycle.cleanup_single_session", side_effect=RuntimeError("boom")),
-            patch("tools.browser_session_cloud.get_cloud_provider", return_value=provider),
+            patch("browser.session_lifecycle.cleanup_single_session", side_effect=RuntimeError("boom")),
+            patch("browser.session_cloud.get_cloud_provider", return_value=provider),
         ):
             for _ in range(bs.MAX_INACTIVITY_CLEANUP_FAILURES - 1):
                 lifecycle.cleanup_inactive_sessions()
@@ -180,7 +180,7 @@ class TestAtexitLifecycleUnimportable:
     def test_hook_stays_silent_when_lifecycle_import_fails(self, monkeypatch):
         """Mid-`hermes update` the on-disk tree can be half-new, so the atexit hook's import of
         the lifecycle module raises; the hook must stay silent (#112437)."""
-        monkeypatch.setitem(sys.modules, "tools.browser_session_lifecycle", None)  # import -> ImportError
+        monkeypatch.setitem(sys.modules, "browser.session_lifecycle", None)  # import -> ImportError
         bs._atexit_cleanup()  # must not raise
 
 
@@ -297,8 +297,8 @@ class _Completed:
 @pytest.fixture
 def fake_sandbox(monkeypatch, isolated_sessions):
     from tools import browser_session_sandbox
-    from tools.bot_desktop import runtime, sandbox_host
-    from tools.environments import streams
+    from bots.desktop import runtime, sandbox_host
+    from terminal_backends import streams
     sandbox, env = _FakeSandbox(), object()
     monkeypatch.setattr(browser_session_sandbox, "_launched", {}, raising=False)
     monkeypatch.setattr(browser_session_sandbox, "_confirmed", {}, raising=False)
@@ -386,7 +386,7 @@ class TestSandboxBrowserOwnership:
     def test_a_failed_start_stops_the_chromium_it_spawned(self, fake_sandbox, monkeypatch, failure):
         from tools import browser_session_sandbox
         from tools.browser_session_sandbox import create_sandbox_session
-        from tools.environments import streams
+        from terminal_backends import streams
         if failure == "never-ready":
             fake_sandbox.port_published = False
             monkeypatch.setattr(browser_session_sandbox, "_LAUNCH_TIMEOUT_S", 0.01)
@@ -470,8 +470,8 @@ class _FakeContainers:
 @pytest.fixture
 def fake_containers(monkeypatch, isolated_sessions):
     from tools import browser_session_sandbox
-    from tools.bot_desktop import runtime, sandbox_host
-    from tools.environments import streams
+    from bots.desktop import runtime, sandbox_host
+    from terminal_backends import streams
     containers = _FakeContainers()
     monkeypatch.setattr(browser_session_sandbox, "_launched", {}, raising=False)
     monkeypatch.setattr(browser_session_sandbox, "_confirmed", {}, raising=False)

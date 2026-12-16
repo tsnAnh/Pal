@@ -14,6 +14,8 @@ from types import SimpleNamespace
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
+from tools.mcp.models import get_runtime_store
+from tools.mcp import models as _mcp_models
 
 
 # ---------------------------------------------------------------------------
@@ -66,7 +68,7 @@ class TestFilterMCPChildren:
     def test_filters_gateway_children_by_argv_marker(self, monkeypatch):
         """Non-MCP children start with an interpreter/binary, not the marker."""
 
-        from tools import mcp_tool_lifecycle as _mcp_lifecycle
+        from tools.mcp import runtime as _mcp_lifecycle
 
         cmdlines = {
             101: [
@@ -205,12 +207,12 @@ class TestMCPParallelSafetyProvenance:
         first = SimpleNamespace(session=object(), _registered_tool_names=[])
         second = SimpleNamespace(session=object(), _registered_tool_names=[])
 
-        with mcp_tool._lock:
-            saved_servers = dict(mcp_tool._servers)
-            saved_parallel = set(mcp_tool._parallel_safe_servers)
-            mcp_tool._servers.clear()
-            mcp_tool._servers.update({"foo-bar": first, "foo_bar": second})
-            mcp_tool._parallel_safe_servers.clear()
+        with get_runtime_store().lock:
+            saved_servers = dict(get_runtime_store().servers)
+            saved_parallel = set(get_runtime_store().parallel_safe)
+            get_runtime_store().servers.clear()
+            get_runtime_store().servers.update({"foo-bar": first, "foo_bar": second})
+            get_runtime_store().parallel_safe.clear()
 
         try:
             monkeypatch.setattr(mcp_tool, "_MCP_AVAILABLE", True)
@@ -223,28 +225,28 @@ class TestMCPParallelSafetyProvenance:
                     "foo_bar": {"supports_parallel_tool_calls": False},
                 }
             )
-            with mcp_tool._lock:
-                assert "foo-bar" in mcp_tool._parallel_safe_servers
-                assert "foo_bar" not in mcp_tool._parallel_safe_servers
+            with get_runtime_store().lock:
+                assert "foo-bar" in get_runtime_store().parallel_safe
+                assert "foo_bar" not in get_runtime_store().parallel_safe
         finally:
-            with mcp_tool._lock:
-                mcp_tool._servers.clear()
-                mcp_tool._servers.update(saved_servers)
-                mcp_tool._parallel_safe_servers.clear()
-                mcp_tool._parallel_safe_servers.update(saved_parallel)
+            with get_runtime_store().lock:
+                get_runtime_store().servers.clear()
+                get_runtime_store().servers.update(saved_servers)
+                get_runtime_store().parallel_safe.clear()
+                get_runtime_store().parallel_safe.update(saved_parallel)
 
     def test_tool_provenance_keeps_exact_raw_server_names(self):
         from tools.mcp import connection as mcp_tool
-        from tools import mcp_tool_registration as _mcp_registration
+        from tools.mcp import handlers as _mcp_registration
 
         first_tool = "mcp__foo_bar__first"
         second_tool = "mcp__foo_bar__second"
-        with mcp_tool._lock:
-            saved_map = dict(mcp_tool._mcp_tool_server_names)
-            saved_parallel = set(mcp_tool._parallel_safe_servers)
-            mcp_tool._mcp_tool_server_names.clear()
-            mcp_tool._parallel_safe_servers.clear()
-            mcp_tool._parallel_safe_servers.add("foo-bar")
+        with get_runtime_store().lock:
+            saved_map = dict(get_runtime_store().tool_server_names)
+            saved_parallel = set(get_runtime_store().parallel_safe)
+            get_runtime_store().tool_server_names.clear()
+            get_runtime_store().parallel_safe.clear()
+            get_runtime_store().parallel_safe.add("foo-bar")
 
         try:
             _mcp_registration._track_mcp_tool_server(first_tool, "foo-bar")
@@ -257,11 +259,11 @@ class TestMCPParallelSafetyProvenance:
                 "foo_bar",
             }
         finally:
-            with mcp_tool._lock:
-                mcp_tool._mcp_tool_server_names.clear()
-                mcp_tool._mcp_tool_server_names.update(saved_map)
-                mcp_tool._parallel_safe_servers.clear()
-                mcp_tool._parallel_safe_servers.update(saved_parallel)
+            with get_runtime_store().lock:
+                get_runtime_store().tool_server_names.clear()
+                get_runtime_store().tool_server_names.update(saved_map)
+                get_runtime_store().parallel_safe.clear()
+                get_runtime_store().parallel_safe.update(saved_parallel)
 
 class TestMCPStatus:
     def test_status_distinguishes_configured_connecting_failed_and_disabled(
@@ -280,15 +282,15 @@ class TestMCPStatus:
                 "disabled": {"command": "off-mcp", "enabled": False},
             },
         )
-        with mcp_tool._lock:
-            saved_servers = dict(mcp_tool._servers)
-            saved_connecting = set(mcp_tool._server_connecting)
-            saved_errors = dict(mcp_tool._server_connect_errors)
-            mcp_tool._servers.clear()
-            mcp_tool._server_connecting.clear()
-            mcp_tool._server_connect_errors.clear()
-            mcp_tool._server_connecting.add("connecting")
-            mcp_tool._server_connect_errors["failed"] = "Connection closed"
+        with get_runtime_store().lock:
+            saved_servers = dict(get_runtime_store().servers)
+            saved_connecting = set(get_runtime_store().connecting)
+            saved_errors = dict(get_runtime_store().connect_errors)
+            get_runtime_store().servers.clear()
+            get_runtime_store().connecting.clear()
+            get_runtime_store().connect_errors.clear()
+            get_runtime_store().connecting.add("connecting")
+            get_runtime_store().connect_errors["failed"] = "Connection closed"
 
         try:
             statuses = {
@@ -296,13 +298,13 @@ class TestMCPStatus:
                 for entry in _mcp_discovery.get_mcp_status()
             }
         finally:
-            with mcp_tool._lock:
-                mcp_tool._servers.clear()
-                mcp_tool._servers.update(saved_servers)
-                mcp_tool._server_connecting.clear()
-                mcp_tool._server_connecting.update(saved_connecting)
-                mcp_tool._server_connect_errors.clear()
-                mcp_tool._server_connect_errors.update(saved_errors)
+            with get_runtime_store().lock:
+                get_runtime_store().servers.clear()
+                get_runtime_store().servers.update(saved_servers)
+                get_runtime_store().connecting.clear()
+                get_runtime_store().connecting.update(saved_connecting)
+                get_runtime_store().connect_errors.clear()
+                get_runtime_store().connect_errors.update(saved_errors)
 
         assert statuses["configured"]["status"] == "configured"
         assert statuses["configured"]["connected"] is False
@@ -322,29 +324,29 @@ class TestMCPStatus:
             _mcp_config, "_load_mcp_config",
             lambda: {"shared": {"command": "shared-mcp"}},
         )
-        monkeypatch.setattr(mcp_tool, "_mcp_registry_scope", lambda: "profile:work")
+        monkeypatch.setattr(_mcp_models, "_mcp_registry_scope", lambda: "profile:work")
         foreign_server = MagicMock(spec=mcp_tool.MCPServerTask)
         foreign_server.session = object()
         foreign_server._registered_tool_names = ["secret_tool"]
         foreign_server._tools = []
         foreign_server._sampling = None
-        with mcp_tool._lock:
-            saved_servers = dict(mcp_tool._servers)
-            saved_scopes = dict(mcp_tool._server_scope_keys)
-            mcp_tool._servers["shared"] = foreign_server
-            mcp_tool._server_scope_keys["shared"] = "profile:other"
+        with get_runtime_store().lock:
+            saved_servers = dict(get_runtime_store().servers)
+            saved_scopes = dict(get_runtime_store().scope_keys)
+            get_runtime_store().servers["shared"] = foreign_server
+            get_runtime_store().scope_keys["shared"] = "profile:other"
 
         try:
             [status] = _mcp_discovery.get_mcp_status()
-            with mcp_tool._lock:
-                mcp_tool._server_scope_keys.pop("shared", None)
+            with get_runtime_store().lock:
+                get_runtime_store().scope_keys.pop("shared", None)
             [unscoped_status] = _mcp_discovery.get_mcp_status()
         finally:
-            with mcp_tool._lock:
-                mcp_tool._servers.clear()
-                mcp_tool._servers.update(saved_servers)
-                mcp_tool._server_scope_keys.clear()
-                mcp_tool._server_scope_keys.update(saved_scopes)
+            with get_runtime_store().lock:
+                get_runtime_store().servers.clear()
+                get_runtime_store().servers.update(saved_servers)
+                get_runtime_store().scope_keys.clear()
+                get_runtime_store().scope_keys.update(saved_scopes)
 
         assert status["status"] == "configured"
         assert status["tools"] == 0
@@ -353,37 +355,38 @@ class TestMCPStatus:
 
     def test_scoped_shutdown_clears_only_its_connection_status(self, monkeypatch):
         from tools.mcp import connection as mcp_tool
-        from tools import mcp_tool_lifecycle, mcp_tool_loop
+        from tools.mcp import runtime as mcp_tool_lifecycle
+        from tools.mcp import runtime as mcp_tool_loop
 
         monkeypatch.setattr(mcp_tool_loop, "_stop_mcp_loop", lambda **_kwargs: None)
-        with mcp_tool._lock:
-            saved_servers = dict(mcp_tool._servers)
-            saved_scopes = dict(mcp_tool._server_scope_keys)
-            saved_connecting = set(mcp_tool._server_connecting)
-            saved_errors = dict(mcp_tool._server_connect_errors)
-            saved_retry_after = dict(mcp_tool._server_connect_retry_after)
-            saved_failures = dict(mcp_tool._server_connect_failures)
-            mcp_tool._servers.clear()
-            mcp_tool._server_scope_keys.clear()
-            mcp_tool._server_scope_keys.update({
+        with get_runtime_store().lock:
+            saved_servers = dict(get_runtime_store().servers)
+            saved_scopes = dict(get_runtime_store().scope_keys)
+            saved_connecting = set(get_runtime_store().connecting)
+            saved_errors = dict(get_runtime_store().connect_errors)
+            saved_retry_after = dict(get_runtime_store().connect_retry_after)
+            saved_failures = dict(get_runtime_store().connect_failures)
+            get_runtime_store().servers.clear()
+            get_runtime_store().scope_keys.clear()
+            get_runtime_store().scope_keys.update({
                 "work-connecting": "profile:work",
                 "work-failed": "profile:work",
                 "other-failed": "profile:other",
             })
-            mcp_tool._server_connecting.clear()
-            mcp_tool._server_connecting.add("work-connecting")
-            mcp_tool._server_connect_errors.clear()
-            mcp_tool._server_connect_errors.update({
+            get_runtime_store().connecting.clear()
+            get_runtime_store().connecting.add("work-connecting")
+            get_runtime_store().connect_errors.clear()
+            get_runtime_store().connect_errors.update({
                 "work-failed": "work error",
                 "other-failed": "other error",
             })
-            mcp_tool._server_connect_retry_after.clear()
-            mcp_tool._server_connect_retry_after.update({
+            get_runtime_store().connect_retry_after.clear()
+            get_runtime_store().connect_retry_after.update({
                 "work-failed": 1.0,
                 "other-failed": 2.0,
             })
-            mcp_tool._server_connect_failures.clear()
-            mcp_tool._server_connect_failures.update({
+            get_runtime_store().connect_failures.clear()
+            get_runtime_store().connect_failures.update({
                 "work-failed": 1,
                 "other-failed": 2,
             })
@@ -391,34 +394,34 @@ class TestMCPStatus:
         try:
             mcp_tool_lifecycle.shutdown_mcp_servers(scope="profile:work")
 
-            with mcp_tool._lock:
-                assert mcp_tool._server_connecting == set()
-                assert mcp_tool._server_connect_errors == {
+            with get_runtime_store().lock:
+                assert get_runtime_store().connecting == set()
+                assert get_runtime_store().connect_errors == {
                     "other-failed": "other error"
                 }
-                assert mcp_tool._server_scope_keys == {
+                assert get_runtime_store().scope_keys == {
                     "other-failed": "profile:other"
                 }
-                assert mcp_tool._server_connect_retry_after == {
+                assert get_runtime_store().connect_retry_after == {
                     "other-failed": 2.0
                 }
-                assert mcp_tool._server_connect_failures == {
+                assert get_runtime_store().connect_failures == {
                     "other-failed": 2
                 }
         finally:
-            with mcp_tool._lock:
-                mcp_tool._servers.clear()
-                mcp_tool._servers.update(saved_servers)
-                mcp_tool._server_scope_keys.clear()
-                mcp_tool._server_scope_keys.update(saved_scopes)
-                mcp_tool._server_connecting.clear()
-                mcp_tool._server_connecting.update(saved_connecting)
-                mcp_tool._server_connect_errors.clear()
-                mcp_tool._server_connect_errors.update(saved_errors)
-                mcp_tool._server_connect_retry_after.clear()
-                mcp_tool._server_connect_retry_after.update(saved_retry_after)
-                mcp_tool._server_connect_failures.clear()
-                mcp_tool._server_connect_failures.update(saved_failures)
+            with get_runtime_store().lock:
+                get_runtime_store().servers.clear()
+                get_runtime_store().servers.update(saved_servers)
+                get_runtime_store().scope_keys.clear()
+                get_runtime_store().scope_keys.update(saved_scopes)
+                get_runtime_store().connecting.clear()
+                get_runtime_store().connecting.update(saved_connecting)
+                get_runtime_store().connect_errors.clear()
+                get_runtime_store().connect_errors.update(saved_errors)
+                get_runtime_store().connect_retry_after.clear()
+                get_runtime_store().connect_retry_after.update(saved_retry_after)
+                get_runtime_store().connect_failures.clear()
+                get_runtime_store().connect_failures.update(saved_failures)
 
 
 
@@ -697,7 +700,7 @@ class TestSchemaConversion:
 class TestCheckFunction:
     def test_disconnected_returns_false(self):
         from tools.mcp.handlers import _make_check_fn
-        from tools.mcp.connection import _servers
+        _servers = get_runtime_store().servers
 
         _servers.pop("test_server", None)
         check = _make_check_fn("test_server")
@@ -706,7 +709,7 @@ class TestCheckFunction:
 
     def test_recycled_stdio_server_remains_available_for_lazy_reconnect(self):
         from tools.mcp.handlers import _make_check_fn
-        from tools.mcp.connection import _servers
+        _servers = get_runtime_store().servers
 
         server = _make_mock_server("test_server", session=None)
         server._config = {"command": "npx"}
@@ -742,7 +745,7 @@ class TestRunOnMcpLoop:
         fake_loop = MagicMock()
         fake_loop.is_running.return_value = True
 
-        with patch.object(mcp, "_mcp_loop", fake_loop):
+        with patch.object(get_runtime_store(), "loop", fake_loop):
             with warnings.catch_warnings(record=True) as caught:
                 warnings.simplefilter("always")
                 with patch(
@@ -773,7 +776,7 @@ class TestRunOnMcpLoop:
             return "ok"
 
         coro = _sample()
-        with patch.object(mcp, "_mcp_loop", None):
+        with patch.object(get_runtime_store(), "loop", None):
             with warnings.catch_warnings(record=True) as caught:
                 warnings.simplefilter("always")
                 with pytest.raises(RuntimeError, match="not running"):
@@ -803,12 +806,12 @@ class TestToolHandler:
             coro = coro_or_factory() if callable(coro_or_factory) else coro_or_factory
             return asyncio.run(coro)
         if coro_side_effect:
-            return patch("tools.mcp_tool_loop._run_on_mcp_loop", side_effect=coro_side_effect)
-        return patch("tools.mcp_tool_loop._run_on_mcp_loop", side_effect=fake_run)
+            return patch("tools.mcp.runtime._run_on_mcp_loop", side_effect=coro_side_effect)
+        return patch("tools.mcp.runtime._run_on_mcp_loop", side_effect=fake_run)
 
     def test_successful_call(self):
         from tools.mcp.handlers import _make_tool_handler
-        from tools.mcp.connection import _servers
+        _servers = get_runtime_store().servers
 
         mock_session = MagicMock()
         mock_session.call_tool = AsyncMock(
@@ -822,14 +825,16 @@ class TestToolHandler:
             with self._patch_mcp_loop():
                 result = json.loads(handler({"name": "world"}))
             assert result["result"] == "hello world"
-            mock_session.call_tool.assert_called_once_with("greet", arguments={"name": "world"})
+            mock_session.call_tool.assert_called_once_with(
+                "greet", arguments={"name": "world"}, input_responses=None, request_state=None,
+                allow_input_required=True)
         finally:
             _servers.pop("test_srv", None)
 
 
     def test_recycled_stdio_server_reconnects_lazily_on_tool_call(self):
         from tools.mcp.handlers import _make_tool_handler
-        from tools.mcp.connection import _servers
+        _servers = get_runtime_store().servers
 
         mock_session = MagicMock()
         mock_session.call_tool = AsyncMock(
@@ -854,7 +859,9 @@ class TestToolHandler:
                 result = json.loads(handler({"name": "world"}))
             assert result["result"] == "reconnected"
             reconnect.assert_called_once()
-            mock_session.call_tool.assert_called_once_with("greet", arguments={"name": "world"})
+            mock_session.call_tool.assert_called_once_with(
+                "greet", arguments={"name": "world"}, input_responses=None, request_state=None,
+                allow_input_required=True)
         finally:
             _servers.pop("test_srv", None)
 
@@ -873,7 +880,7 @@ class TestRunOnMCPLoopInterrupts:
             coro.close()
             return future
 
-        with patch.object(mcp_mod, "_mcp_loop", loop):
+        with patch.object(get_runtime_store(), "loop", loop):
             with patch("agent.async_utils.safe_schedule_threadsafe", side_effect=_schedule):
                 return mcp_mod._run_on_mcp_loop(_unused_call(), timeout=1)
 
@@ -895,10 +902,10 @@ class TestRunOnMCPLoopInterrupts:
                 cancelled.set()
                 raise
 
-        old_loop = mcp_mod._mcp_loop
-        old_thread = mcp_mod._mcp_thread
-        mcp_mod._mcp_loop = loop
-        mcp_mod._mcp_thread = thread
+        old_loop = get_runtime_store().loop
+        old_thread = get_runtime_store().thread
+        get_runtime_store().loop = loop
+        get_runtime_store().thread = thread
 
         waiter_tid = threading.current_thread().ident
 
@@ -922,8 +929,8 @@ class TestRunOnMCPLoopInterrupts:
             loop.call_soon_threadsafe(loop.stop)
             thread.join(timeout=10)
             loop.close()
-            mcp_mod._mcp_loop = old_loop
-            mcp_mod._mcp_thread = old_thread
+            get_runtime_store().loop = old_loop
+            get_runtime_store().thread = old_thread
 
     def test_timeout_reports_elapsed_and_configured_timeout(self):
         import tools.mcp.connection as mcp_mod
@@ -942,10 +949,10 @@ class TestRunOnMCPLoopInterrupts:
                 cancelled.set()
                 raise
 
-        old_loop = mcp_mod._mcp_loop
-        old_thread = mcp_mod._mcp_thread
-        mcp_mod._mcp_loop = loop
-        mcp_mod._mcp_thread = thread
+        old_loop = get_runtime_store().loop
+        old_thread = get_runtime_store().thread
+        get_runtime_store().loop = loop
+        get_runtime_store().thread = thread
 
         try:
             # 0.1s is the floor the MCP loop clamps short timeouts to.
@@ -960,8 +967,8 @@ class TestRunOnMCPLoopInterrupts:
             loop.call_soon_threadsafe(loop.stop)
             thread.join(timeout=10)
             loop.close()
-            mcp_mod._mcp_loop = old_loop
-            mcp_mod._mcp_thread = old_thread
+            get_runtime_store().loop = old_loop
+            get_runtime_store().thread = old_thread
 
 # ---------------------------------------------------------------------------
 # Tool registration (discovery + register)
@@ -972,7 +979,8 @@ class TestDiscoverAndRegister:
         """_discover_and_register_server registers tools with correct names."""
         from tools.registry import ToolRegistry
         from tools.mcp.manager import _discover_and_register_server
-        from tools.mcp.connection import _servers, MCPServerTask
+        from tools.mcp.connection import MCPServerTask
+        _servers = get_runtime_store().servers
 
         mock_registry = ToolRegistry()
         mock_tools = [
@@ -1002,7 +1010,7 @@ class TestDiscoverAndRegister:
 
 
     def test_same_server_normalization_collision_skips_all_ambiguous_tools(self):
-        from tools.mcp_tool_registration import _register_server_tools
+        from tools.mcp.handlers import _register_server_tools
         from tools.registry import ToolRegistry
 
         registry = ToolRegistry()
@@ -1018,7 +1026,7 @@ class TestDiscoverAndRegister:
         config = {"tools": {"resources": False, "prompts": False}}
 
         with patch("tools.registry.registry", registry), \
-             patch("tools.mcp_tool_registration._track_mcp_tool_server"):
+             patch("tools.mcp.handlers._track_mcp_tool_server"):
             registered = _register_server_tools("srv", server, config)
 
         assert registered == ["mcp__srv__safe_tool"]
@@ -1034,7 +1042,7 @@ class TestDiscoverAndRegister:
         generated utility is only sugar for servers that lack such a tool, so
         the native tool wins and the utility is dropped.
         """
-        from tools.mcp_tool_registration import _register_server_tools
+        from tools.mcp.handlers import _register_server_tools
         from tools.registry import ToolRegistry
 
         registry = ToolRegistry()
@@ -1051,7 +1059,7 @@ class TestDiscoverAndRegister:
         config = {"tools": {"prompts": False}}
 
         with patch("tools.registry.registry", registry), \
-             patch("tools.mcp_tool_registration._track_mcp_tool_server"):
+             patch("tools.mcp.handlers._track_mcp_tool_server"):
             registered = _register_server_tools("srv", server, config)
 
         # The native tool is registered (before the fix it was dropped) and it
@@ -1224,7 +1232,7 @@ class TestToolsetInjection:
         """Discovered MCP tools resolve through raw server-name aliases."""
         from tools.mcp.connection import MCPServerTask
         from tools.registry import ToolRegistry
-        from toolsets import resolve_toolset, validate_toolset
+        from tools.toolsets import resolve_toolset, validate_toolset
 
         mock_tools = [_make_mcp_tool("list_files", "List files")]
         mock_session = MagicMock()
@@ -1241,7 +1249,7 @@ class TestToolsetInjection:
         fake_config = {"fs": {"command": "npx", "args": []}}
 
         with patch("tools.mcp.connection._MCP_AVAILABLE", True), \
-             patch("tools.mcp.connection._servers", fresh_servers), \
+             patch.object(get_runtime_store(), "servers", fresh_servers), \
              patch("tools.mcp.transport._load_mcp_config", return_value=fake_config), \
              patch("tools.mcp.manager._connect_server", side_effect=fake_connect), \
              patch("tools.registry.registry", mock_registry):
@@ -1285,10 +1293,10 @@ class TestToolsetInjection:
         }
 
         with patch("tools.mcp.connection._MCP_AVAILABLE", True), \
-             patch("tools.mcp.connection._servers", fresh_servers), \
+             patch.object(get_runtime_store(), "servers", fresh_servers), \
              patch("tools.mcp.transport._load_mcp_config", return_value=fake_config), \
              patch("tools.mcp.manager._connect_server", side_effect=flaky_connect), \
-             patch("toolsets.TOOLSETS", fake_toolsets):
+             patch("tools.toolsets.TOOLSETS", fake_toolsets):
             from tools.mcp.manager import discover_mcp_tools
 
             # First call: good connects, broken fails
@@ -1305,7 +1313,7 @@ class TestToolsetInjection:
             # per-worker-session discovery passes). Expire that cooldown to
             # simulate the retry window having elapsed.
             import tools.mcp.connection as _mcp_mod
-            _mcp_mod._server_connect_retry_after.pop("broken", None)
+            get_runtime_store().connect_retry_after.pop("broken", None)
 
             # Next call after the cooldown: should retry broken, skip good
             result2 = discover_mcp_tools()
@@ -1342,7 +1350,7 @@ class TestShutdown:
         """
         import tools.mcp.connection as mcp_mod
         from tools.mcp.connection import MCPServerTask
-        from tools.mcp_tool_lifecycle import shutdown_mcp_servers
+        from tools.mcp.runtime import shutdown_mcp_servers
 
         shutdown_started = threading.Event()
         parked_task_done = threading.Event()
@@ -1355,12 +1363,12 @@ class TestShutdown:
                 await asyncio.Event().wait()
 
         server = StalledShutdownServer("parked")
-        with mcp_mod._lock:
-            mcp_mod._servers.clear()
-            mcp_mod._server_connecting.clear()
+        with get_runtime_store().lock:
+            get_runtime_store().servers.clear()
+            get_runtime_store().connecting.clear()
         _mcp_loop._ensure_mcp_loop()
-        with mcp_mod._lock:
-            loop = mcp_mod._mcp_loop
+        with get_runtime_store().lock:
+            loop = get_runtime_store().loop
         assert loop is not None
 
         async def install_parked_waiter():
@@ -1373,8 +1381,8 @@ class TestShutdown:
         parked_task = asyncio.run_coroutine_threadsafe(
             install_parked_waiter(), loop
         ).result(timeout=2)
-        with mcp_mod._lock:
-            mcp_mod._servers[server.name] = server
+        with get_runtime_store().lock:
+            get_runtime_store().servers[server.name] = server
 
         def schedule_then_report_timeout(coro, target_loop, **_kwargs):
             nonlocal schedule_count
@@ -1408,18 +1416,19 @@ class TestShutdown:
             assert scheduled_shutdown["future"].done()
             assert schedule_count == 2
         finally:
-            with mcp_mod._lock:
-                mcp_mod._servers.clear()
-                mcp_mod._server_connecting.clear()
+            with get_runtime_store().lock:
+                get_runtime_store().servers.clear()
+                get_runtime_store().connecting.clear()
             _mcp_loop._stop_mcp_loop()
 
     def test_shutdown_deregisters_registered_tools(self):
         """shutdown_mcp_servers removes MCP tools and their raw alias."""
         import tools.mcp.connection as mcp_mod
-        from tools.mcp.connection import MCPServerTask, _servers
-        from tools.mcp_tool_lifecycle import shutdown_mcp_servers
+        from tools.mcp.connection import MCPServerTask
+        _servers = get_runtime_store().servers
+        from tools.mcp.runtime import shutdown_mcp_servers
         from tools.registry import registry
-        from toolsets import resolve_toolset, validate_toolset
+        from tools.toolsets import resolve_toolset, validate_toolset
 
         _servers.clear()
         registry.register(
@@ -1444,8 +1453,8 @@ class TestShutdown:
             assert "mcp__test__ping" in resolve_toolset("test")
             shutdown_mcp_servers()
         finally:
-            mcp_mod._mcp_loop = None
-            mcp_mod._mcp_thread = None
+            get_runtime_store().loop = None
+            get_runtime_store().thread = None
 
         assert "mcp__test__ping" not in registry.get_all_tool_names()
         assert validate_toolset("test") is False
@@ -1589,7 +1598,7 @@ class TestHTTPConfig:
         config = {"url": "https://example.com/mcp"}
 
         async def _test():
-            with patch("tools.mcp.connection._MCP_HTTP_AVAILABLE", False):
+            with patch("tools.mcp.connection._MCP_AVAILABLE", False):
                 with pytest.raises(ImportError):
                     await server._run_http(config)
 
@@ -1818,13 +1827,13 @@ class TestUtilityHandlers:
         def fake_run(coro_or_factory, timeout=30):
             coro = coro_or_factory() if callable(coro_or_factory) else coro_or_factory
             return asyncio.run(coro)
-        return patch("tools.mcp_tool_loop._run_on_mcp_loop", side_effect=fake_run)
+        return patch("tools.mcp.runtime._run_on_mcp_loop", side_effect=fake_run)
 
     # -- list_resources --
 
     def test_list_resources_success(self):
         from tools.mcp.handlers import _make_list_resources_handler
-        from tools.mcp.connection import _servers
+        _servers = get_runtime_store().servers
 
         mock_resource = SimpleNamespace(
             uri="file:///tmp/test.txt", name="test.txt",
@@ -1858,7 +1867,7 @@ class TestUtilityHandlers:
 
     def test_get_prompt_success(self):
         from tools.mcp.handlers import _make_get_prompt_handler
-        from tools.mcp.connection import _servers
+        _servers = get_runtime_store().servers
 
         mock_msg = SimpleNamespace(
             role="assistant",
@@ -1896,7 +1905,8 @@ class TestUtilityToolRegistration:
         """_discover_and_register_server registers all 4 utility tools."""
         from tools.registry import ToolRegistry
         from tools.mcp.manager import _discover_and_register_server
-        from tools.mcp.connection import _servers, MCPServerTask
+        from tools.mcp.connection import MCPServerTask
+        _servers = get_runtime_store().servers
 
         mock_registry = ToolRegistry()
         mock_tools = [_make_mcp_tool("read_file", "Read a file")]
@@ -1973,7 +1983,7 @@ from tools.mcp.connection import CreateMessageResultWithTools, SamplingHandler, 
 from tools.mcp.models import _safe_numeric
 from tools.mcp import transport as _mcp_config
 from tools.mcp import manager as _mcp_discovery
-from tools import mcp_tool_loop as _mcp_loop
+from tools.mcp import runtime as _mcp_loop
 
 
 # ---------------------------------------------------------------------------
@@ -2513,8 +2523,8 @@ class TestDiscoveryConnectConcurrency:
         import asyncio as _asyncio
 
         from tools.mcp import manager as _discovery
-        from tools.mcp.connection import _servers
-        from tools.mcp_tool_loop import _ensure_mcp_loop
+        _servers = get_runtime_store().servers
+        from tools.mcp.runtime import _ensure_mcp_loop
 
         in_flight = 0
         max_in_flight = 0
@@ -2534,7 +2544,7 @@ class TestDiscoveryConnectConcurrency:
              patch("hermes_cli.config.load_config", return_value={"mcp": {"discovery_concurrency": cap}}), \
              patch("tools.mcp.manager._discover_and_register_server", side_effect=tracked_register), \
              patch("tools.mcp.connection._MCP_AVAILABLE", True), \
-             patch("tools.mcp_tool_registration._existing_tool_names", return_value=[]):
+             patch("tools.mcp.handlers._existing_tool_names", return_value=[]):
             _ensure_mcp_loop()
             try:
                 _discovery._run_discovery_pass(server_names)
@@ -2563,8 +2573,9 @@ class TestDiscoveryConnectConcurrency:
         120s-per-wave timeout would let a lock loser run unguarded discovery
         beside a still-connecting holder (#117373 review)."""
         from tools.mcp import manager as _discovery
-        from tools.mcp.connection import _MCP_DISCOVERY_LOCK_MAX_RETRIES, _MCP_DISCOVERY_LOCK_RETRY_DELAY_S
-        from tools.mcp.connection import _MCP_DISCOVERY_PASS_MAX_SEC
+        from tools.mcp.models import _MCP_DISCOVERY_LOCK_MAX_RETRIES
+        from tools.mcp.models import _MCP_DISCOVERY_LOCK_RETRY_DELAY_S
+        from tools.mcp.models import _MCP_DISCOVERY_PASS_MAX_SEC
 
         waiter_budget = _MCP_DISCOVERY_LOCK_MAX_RETRIES * _MCP_DISCOVERY_LOCK_RETRY_DELAY_S
         assert waiter_budget > _MCP_DISCOVERY_PASS_MAX_SEC, (
@@ -2603,7 +2614,7 @@ class TestMCPSelectiveToolLoading:
     def _run_discover(self, name, tool_names, config, session=None):
         from tools.registry import ToolRegistry
         from tools.mcp.manager import _discover_and_register_server
-        from tools.mcp.connection import _servers
+        _servers = get_runtime_store().servers
 
         mock_registry = ToolRegistry()
         server = self._make_server(name, tool_names, session=session)
@@ -2677,10 +2688,10 @@ class TestMCPSelectiveToolLoading:
         }
 
         with patch("tools.mcp.connection._MCP_AVAILABLE", True), \
-             patch("tools.mcp.connection._servers", {}), \
+             patch.object(get_runtime_store(), "servers", {}), \
              patch("tools.mcp.transport._load_mcp_config", return_value=fake_config), \
              patch("tools.mcp.manager._connect_server", side_effect=fake_connect), \
-             patch("toolsets.TOOLSETS", fake_toolsets):
+             patch("tools.toolsets.TOOLSETS", fake_toolsets):
             result = discover_mcp_tools()
 
         assert connect_called == []
@@ -2699,7 +2710,8 @@ class TestMCPBuiltinCollisionGuard:
         """An MCP tool whose prefixed name collides with a built-in is skipped."""
         from tools.registry import ToolRegistry
         from tools.mcp.manager import _discover_and_register_server
-        from tools.mcp.connection import _servers, MCPServerTask
+        from tools.mcp.connection import MCPServerTask
+        _servers = get_runtime_store().servers
 
         mock_registry = ToolRegistry()
 
@@ -2740,7 +2752,8 @@ class TestMCPBuiltinCollisionGuard:
         """Cross-server MCP collisions preserve the existing owner."""
         from tools.registry import ToolRegistry
         from tools.mcp.manager import _discover_and_register_server
-        from tools.mcp.connection import _servers, MCPServerTask
+        from tools.mcp.connection import MCPServerTask
+        _servers = get_runtime_store().servers
 
         mock_registry = ToolRegistry()
 
@@ -2794,7 +2807,7 @@ class TestSanitizeMcpNameComponent:
     def test_slash_in_server_alias_resolution(self):
         """Server names with slashes resolve through their live MCP alias."""
         from tools.registry import ToolRegistry
-        from toolsets import resolve_toolset, validate_toolset
+        from tools.toolsets import resolve_toolset, validate_toolset
 
         reg = ToolRegistry()
         reg.register(
@@ -2828,8 +2841,8 @@ class TestRegisterMcpServers:
 
     def test_connects_new_servers(self):
         from tools.mcp.manager import register_mcp_servers
-        from tools.mcp.connection import _servers
-        from tools.mcp_tool_loop import _ensure_mcp_loop
+        _servers = get_runtime_store().servers
+        from tools.mcp.runtime import _ensure_mcp_loop
 
         fake_config = {"my_server": {"command": "npx", "args": ["test"]}}
 
@@ -2841,7 +2854,7 @@ class TestRegisterMcpServers:
 
         with patch("tools.mcp.connection._MCP_AVAILABLE", True), \
              patch("tools.mcp.manager._discover_and_register_server", side_effect=fake_register), \
-             patch("tools.mcp_tool_registration._existing_tool_names", return_value=["mcp__my_server__tool1"]):
+             patch("tools.mcp.handlers._existing_tool_names", return_value=["mcp__my_server__tool1"]):
             _ensure_mcp_loop()
             result = register_mcp_servers(fake_config)
 
@@ -2851,8 +2864,9 @@ class TestRegisterMcpServers:
     def test_skips_servers_already_connecting(self):
         """Servers in _server_connecting must not be spawned again (#58862)."""
         from tools.mcp.manager import register_mcp_servers
-        from tools.mcp.connection import _servers, _server_connecting
-        from tools.mcp_tool_loop import _ensure_mcp_loop
+        _servers = get_runtime_store().servers
+        _server_connecting = get_runtime_store().connecting
+        from tools.mcp.runtime import _ensure_mcp_loop
 
         fake_config = {"my_srv": {"command": "npx", "args": ["test"]}}
 
@@ -2870,7 +2884,7 @@ class TestRegisterMcpServers:
         try:
             with patch("tools.mcp.connection._MCP_AVAILABLE", True), \
                  patch("tools.mcp.manager._discover_and_register_server", side_effect=fake_register), \
-                 patch("tools.mcp_tool_registration._existing_tool_names", return_value=[]), \
+                 patch("tools.mcp.handlers._existing_tool_names", return_value=[]), \
                  patch("tools.mcp.manager._connect_cooldown_active", return_value=False):
                 _ensure_mcp_loop()
                 result = register_mcp_servers(fake_config)
@@ -2888,8 +2902,9 @@ class TestRegisterMcpServers:
     def test_clears_stale_connecting_on_timeout(self):
         """Stale entries in _server_connecting are cleaned up after timeout (#58862)."""
         from tools.mcp.manager import register_mcp_servers
-        from tools.mcp.connection import _servers, _server_connecting
-        from tools.mcp_tool_loop import _ensure_mcp_loop
+        _servers = get_runtime_store().servers
+        _server_connecting = get_runtime_store().connecting
+        from tools.mcp.runtime import _ensure_mcp_loop
 
         fake_config = {
             "srv_a": {"command": "npx", "args": ["a"]},
@@ -2900,8 +2915,8 @@ class TestRegisterMcpServers:
         _server_connecting.add("srv_a")
 
         with patch("tools.mcp.connection._MCP_AVAILABLE", True), \
-             patch("tools.mcp_tool_loop._run_on_mcp_loop", side_effect=TimeoutError("timed out")), \
-             patch("tools.mcp_tool_registration._existing_tool_names", return_value=[]), \
+             patch("tools.mcp.runtime._run_on_mcp_loop", side_effect=TimeoutError("timed out")), \
+             patch("tools.mcp.handlers._existing_tool_names", return_value=[]), \
              patch("tools.mcp.manager._connect_cooldown_active", return_value=False):
             _ensure_mcp_loop()
 
@@ -2932,7 +2947,8 @@ class TestMcpParallelToolCalls:
     def test_register_mcp_servers_tracks_parallel_flag(self):
         """register_mcp_servers populates _parallel_safe_servers from config."""
         from tools.mcp.manager import register_mcp_servers
-        from tools.mcp.connection import _parallel_safe_servers, _lock
+        _parallel_safe_servers = get_runtime_store().parallel_safe
+        _lock = get_runtime_store().lock
         from tools.mcp.schema import sanitize_mcp_name_component
         fake_config = {
             "parallel_srv": {
@@ -2949,9 +2965,9 @@ class TestMcpParallelToolCalls:
             },
         }
         with patch("tools.mcp.connection._MCP_AVAILABLE", True), \
-             patch("tools.mcp_tool_loop._ensure_mcp_loop"), \
-             patch("tools.mcp_tool_loop._run_on_mcp_loop"), \
-             patch("tools.mcp_tool_registration._existing_tool_names", return_value=[]):
+             patch("tools.mcp.runtime._ensure_mcp_loop"), \
+             patch("tools.mcp.runtime._run_on_mcp_loop"), \
+             patch("tools.mcp.handlers._existing_tool_names", return_value=[]):
             register_mcp_servers(fake_config)
 
         with _lock:
@@ -2973,17 +2989,17 @@ class TestMCPDiscoveryCrossProcessLock:
     def _fast_retries(self):
         """Override retry constants so tests are fast."""
         from tools.mcp import connection as mcp_tool
-        orig_max = mcp_tool._MCP_DISCOVERY_LOCK_MAX_RETRIES
-        orig_delay = mcp_tool._MCP_DISCOVERY_LOCK_RETRY_DELAY_S
-        mcp_tool._MCP_DISCOVERY_LOCK_MAX_RETRIES = 3
-        mcp_tool._MCP_DISCOVERY_LOCK_RETRY_DELAY_S = 0.01
+        orig_max = _mcp_models._MCP_DISCOVERY_LOCK_MAX_RETRIES
+        orig_delay = _mcp_models._MCP_DISCOVERY_LOCK_RETRY_DELAY_S
+        _mcp_models._MCP_DISCOVERY_LOCK_MAX_RETRIES = 3
+        _mcp_models._MCP_DISCOVERY_LOCK_RETRY_DELAY_S = 0.01
         yield
-        mcp_tool._MCP_DISCOVERY_LOCK_MAX_RETRIES = orig_max
-        mcp_tool._MCP_DISCOVERY_LOCK_RETRY_DELAY_S = orig_delay
+        _mcp_models._MCP_DISCOVERY_LOCK_MAX_RETRIES = orig_max
+        _mcp_models._MCP_DISCOVERY_LOCK_RETRY_DELAY_S = orig_delay
 
     def test_lock_acquired_path(self, tmp_path):
         """Lock acquired -> discovery runs normally, lock released at end."""
-        from tools.mcp_tool_loop import _LockCookie
+        from tools.mcp.runtime import _LockCookie
         from tools.mcp.manager import discover_mcp_tools
 
         lock_file = tmp_path / ".mcp-discovery.lock"
@@ -2995,7 +3011,7 @@ class TestMCPDiscoveryCrossProcessLock:
 
         mock_config = {"test_srv": {"command": "echo", "enabled": True}}
         with patch.object(cookie, "release", wraps=cookie.release) as release_spy:
-            with patch("tools.mcp_tool_loop._try_acquire_mcp_discovery_lock", mock_acquire), \
+            with patch("tools.mcp.runtime._try_acquire_mcp_discovery_lock", mock_acquire), \
                  patch("tools.mcp.connection._MCP_AVAILABLE", True), \
                  patch("tools.mcp.transport._load_mcp_config", return_value=mock_config), \
                  patch("tools.mcp.manager.register_mcp_servers", return_value=["mcp__test_srv__ping"]):
@@ -3009,11 +3025,11 @@ class TestMCPDiscoveryCrossProcessLock:
 
         mock_config = {"test_srv": {"command": "echo", "enabled": True}}
         # Every attempt returns None (lock held)
-        with patch("tools.mcp_tool_loop._try_acquire_mcp_discovery_lock", return_value=None), \
+        with patch("tools.mcp.runtime._try_acquire_mcp_discovery_lock", return_value=None), \
              patch("tools.mcp.connection._MCP_AVAILABLE", True), \
              patch("tools.mcp.transport._load_mcp_config", return_value=mock_config), \
              patch("tools.mcp.manager.register_mcp_servers") as reg_spy, \
-             patch("tools.mcp_tool_registration._existing_tool_names", return_value=[]):
+             patch("tools.mcp.handlers._existing_tool_names", return_value=[]):
             discover_mcp_tools()
         # Must still run local discovery
         reg_spy.assert_called_once_with(mock_config)
@@ -3031,7 +3047,7 @@ class TestRedirectHeaderStripper:
 
     def _build_redirect(self, httpx, *, strict=False, configured=frozenset(),
                         headers, location):
-        from tools.mcp_tool_errors import _make_redirect_header_stripper
+        from tools.mcp.errors import _make_redirect_header_stripper
 
         build_client = _make_redirect_header_stripper(
             httpx, httpx.URL("https://origin.example.test/mcp"),

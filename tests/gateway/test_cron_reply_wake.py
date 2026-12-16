@@ -121,7 +121,7 @@ async def test_the_reply_wakes_the_sender_bot_chat_once_attributed_to_the_job(wo
 
 @pytest.mark.asyncio
 async def test_a_long_reply_is_admitted_and_the_owner_facing_answer_is_not_screened(world, monkeypatch):
-    from tools.bot_live_delivery import read_delivery_result
+    from bots.live_delivery import read_delivery_result
 
     answer = "Anh ơi, bản dựng đã xanh, em đã kiểm tra kết quả."
 

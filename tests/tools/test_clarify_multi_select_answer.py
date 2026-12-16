@@ -8,7 +8,7 @@ import json
 
 import pytest
 
-from tools import clarify_gateway as cm
+from approval import clarify_gateway as cm
 from tools.clarify_tool import clean_answer
 
 CHOICES = ["staging", "prod", "canary"]

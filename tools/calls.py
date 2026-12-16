@@ -38,7 +38,7 @@ def _legacy_parked_mcp_tool_selected(
 
 # v0.23.6 processes cache toolsets at boot before is_parked_mcp_tool_selected existed.
 is_parked_mcp_tool_selected = getattr(
-    importlib.import_module("toolsets"),
+    importlib.import_module("tools.toolsets"),
     "is_parked_mcp_tool_selected",
     _legacy_parked_mcp_tool_selected,
 )

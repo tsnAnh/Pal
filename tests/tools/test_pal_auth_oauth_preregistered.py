@@ -10,7 +10,7 @@ from tests.tools.mcp_bearer_server_double import McpServerDouble, Protection
 from tests.tools.oauth_server_double import OAuthServerDouble
 from tests.tools.pal_auth_harness import PUBLIC_URL, Browser, gateway_callback
 from tools.connectors.mcp_oauth_redirect import GATEWAY_CALLBACK_PATH
-from tools.mcp_oauth import HermesTokenStorage
+from tools.mcp.auth.flows import HermesTokenStorage
 
 pytest_plugins = ("tests.tools.pal_auth_harness",)
 

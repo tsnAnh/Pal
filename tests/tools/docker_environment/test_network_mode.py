@@ -2,7 +2,7 @@ import subprocess
 
 import pytest
 
-from tools.environments import docker as docker_env
+from terminal_backends import docker as docker_env
 
 
 def _docker_with_one_stale_container(monkeypatch, *, state: str, network_mode: str):

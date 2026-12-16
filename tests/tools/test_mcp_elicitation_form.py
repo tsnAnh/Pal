@@ -15,7 +15,7 @@ pytest.importorskip("mcp.types")
 
 from tools.mcp.elicitation import bound_form_asker
 from tools.mcp_tool_rpc_gate import CallScope
-from tools.mcp_tool_sampling import ElicitationHandler
+from tools.mcp.elicitation import ElicitationHandler
 
 SCHEMA = {
     "type": "object",

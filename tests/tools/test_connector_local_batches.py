@@ -68,7 +68,7 @@ def test_single_local_unwrap_keeps_session_db_todo_store_and_setup_callback(tmp_
     monkeypatch.setattr(connectors_mcp, "_configured_names", list)
     monkeypatch.setattr(connectors_mcp, "_default_backend", Backend)
     monkeypatch.setattr(connectors_mcp, "_register_connected", lambda runner, target, name: (["mcp__linear__ping"], ""))
-    monkeypatch.setattr("tools.approval_context._no_user_can_answer", lambda: False)
+    monkeypatch.setattr("approval.context._no_user_can_answer", lambda: False)
     monkeypatch.setattr("tools.connectors.install_form._entry", lambda name: SimpleNamespace(
         description="Issue tracking.", auth=SimpleNamespace(type="none", env=[])))
     monkeypatch.setattr("tools.connectors.mcp_launch.launch_for", lambda action, name: None)

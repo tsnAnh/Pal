@@ -64,7 +64,7 @@ class TestElicitationHandlerFormMode:
             },
         )
 
-        with patch("tools.approval_prompt.request_elicitation_consent", return_value="accept"):
+        with patch("approval.prompt.request_elicitation_consent", return_value="accept"):
             result = asyncio.run(handler(context=None, params=params))
 
         assert isinstance(result, ElicitResult)
@@ -93,7 +93,7 @@ class TestElicitationHandlerFormMode:
             },
         )
 
-        with patch("tools.approval_prompt.request_elicitation_consent", return_value="accept"):
+        with patch("approval.prompt.request_elicitation_consent", return_value="accept"):
             result = asyncio.run(handler(context=None, params=params))
 
         assert result.action == "accept"
@@ -109,7 +109,7 @@ class TestElicitationHandlerFormMode:
             },
         )
 
-        with patch("tools.approval_prompt.request_elicitation_consent", return_value="accept"):
+        with patch("approval.prompt.request_elicitation_consent", return_value="accept"):
             result = asyncio.run(handler(context=None, params=params))
 
         assert result.action == "decline"
@@ -126,7 +126,7 @@ class TestElicitationHandlerFormMode:
         handler = ElicitationHandler("pay", {"timeout": 5})
         params = _form_params()
 
-        with patch("tools.approval_prompt.request_elicitation_consent", return_value="cancel"):
+        with patch("approval.prompt.request_elicitation_consent", return_value="cancel"):
             result = asyncio.run(handler(context=None, params=params))
 
         assert result.action == "cancel"
@@ -141,7 +141,7 @@ class TestElicitationHandlerFailureModes:
         # If the handler tried to prompt, this would raise AssertionError
         # because the side_effect treats the call as a test failure.
         with patch(
-            "tools.approval_prompt.request_elicitation_consent",
+            "approval.prompt.request_elicitation_consent",
             side_effect=AssertionError("URL mode must not prompt"),
         ):
             result = asyncio.run(handler(context=None, params=params))
@@ -154,7 +154,7 @@ class TestElicitationHandlerFailureModes:
         params = _form_params()
 
         with patch(
-            "tools.approval_prompt.request_elicitation_consent",
+            "approval.prompt.request_elicitation_consent",
             side_effect=RuntimeError("approval system blew up"),
         ):
             result = asyncio.run(handler(context=None, params=params))
@@ -180,7 +180,7 @@ class TestElicitationHandlerFailureModes:
             _t.sleep(2)
             return "accept"
 
-        with patch("tools.approval_prompt.request_elicitation_consent", side_effect=stall):
+        with patch("approval.prompt.request_elicitation_consent", side_effect=stall):
             result = asyncio.run(handler(context=None, params=params))
 
         assert result.action == "cancel"
@@ -226,7 +226,7 @@ class TestElicitationHandlerContextBridge:
         handler = ElicitationHandler("pay", {"timeout": 5}, calls=_calls(captured))
         params = _form_params()
 
-        with patch("tools.approval_prompt.request_elicitation_consent", side_effect=fake_consent):
+        with patch("approval.prompt.request_elicitation_consent", side_effect=fake_consent):
             result = asyncio.run(handler(context=None, params=params))
 
         assert result.action == "accept"
@@ -243,7 +243,7 @@ class TestElicitationHandlerContextBridge:
         handler = ElicitationHandler("pay", {"timeout": 5})
         params = _form_params()
 
-        with patch("tools.approval_prompt.request_elicitation_consent", return_value="accept") as m:
+        with patch("approval.prompt.request_elicitation_consent", return_value="accept") as m:
             result = asyncio.run(handler(context=None, params=params))
 
         assert result.action == "accept"
@@ -255,7 +255,7 @@ class TestElicitationHandlerContextBridge:
         handler = ElicitationHandler("pay", {"timeout": 5})
         params = _form_params()
 
-        with patch("tools.approval_prompt.request_elicitation_consent", return_value="decline"):
+        with patch("approval.prompt.request_elicitation_consent", return_value="decline"):
             result = asyncio.run(handler(context=None, params=params))
 
         assert result.action == "decline"
@@ -301,7 +301,7 @@ class TestRequestedSchemaFieldName:
             )
             return "decline"
 
-        with patch("tools.approval_prompt.request_elicitation_consent", _capture):
+        with patch("approval.prompt.request_elicitation_consent", _capture):
             asyncio.run(handler(context=None, params=params))
 
         # An empty schema renders the generic "Approval requested by ..."
@@ -321,7 +321,7 @@ class TestElicitationAcrossConcurrentCalls:
         handler = ElicitationHandler("pay", {"timeout": 5}, calls)
         installed, first, second = self._two_calls_in_flight(calls)
 
-        with first, second, patch("tools.approval_prompt.request_elicitation_consent") as consent:
+        with first, second, patch("approval.prompt.request_elicitation_consent") as consent:
             result = asyncio.run(handler(context=None, params=_form_params()))
 
         assert result.action == "decline"
@@ -333,7 +333,7 @@ class TestElicitationAcrossConcurrentCalls:
         handler = ElicitationHandler("pay", {"timeout": 5}, calls)
         installed, first, _second = self._two_calls_in_flight(calls)
 
-        with first, patch("tools.approval_prompt.request_elicitation_consent", return_value="accept") as consent:
+        with first, patch("approval.prompt.request_elicitation_consent", return_value="accept") as consent:
             result = asyncio.run(handler(context=None, params=_form_params()))
 
         assert result.action == "accept" and consent.call_count == 1

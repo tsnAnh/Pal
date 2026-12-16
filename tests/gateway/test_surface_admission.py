@@ -100,7 +100,7 @@ async def test_voice_turn_is_admitted_and_scoped_to_its_own_turn(tmp_path, monke
     rows = {row.request_id: row for row in authority.persistence.admissions.list(session_id='s', pending_only=False)}
     assert rows['spoken'].payload['surface_v1'] == {'voice_turn': True}
     assert 'surface_v1' not in rows['typed'].payload and 'bad' not in rows
-    from tools.tts_streaming import VOICE_REPLY_NOTE
+    from speech.synthesis.streaming import VOICE_REPLY_NOTE
     assert seen == [('spoken', True, VOICE_REPLY_NOTE), ('typed', False, '')]
 
 @pytest.mark.parametrize('client, committed', [

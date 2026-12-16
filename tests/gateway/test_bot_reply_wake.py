@@ -6,7 +6,7 @@ from types import SimpleNamespace
 import pytest
 
 from gateway.run_notifications import GatewayNotificationsMixin
-from tools.bot_mode_dm import MESSAGE_MAX_CHARS, REPLY_COMPLETION_CHARS
+from bots.dm_delivery import MESSAGE_MAX_CHARS, REPLY_COMPLETION_CHARS
 from tools.process_registry_notifications import format_process_notification
 
 DELIVERY = "python /app/tools/bot_mode_dm.py --run-delivery stdin /tmp/hermes-dm/x.json hermes -p alice chat"

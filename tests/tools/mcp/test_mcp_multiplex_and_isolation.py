@@ -1,4 +1,4 @@
-"""Real multi-profile MCP isolation journeys: per-profile connection keys, trust isolation, and adoption safety."""
+"""Real multi-profile MCP isolation journeys: per-profile connection keys and adoption safety."""
 
 from __future__ import annotations
 
@@ -21,7 +21,7 @@ def _clean_mcp():
         yield
 
 
-def test_multiplex_profiles_isolate_mcp_connections_and_trust(tmp_path: Path) -> None:
+def test_multiplex_profiles_isolate_mcp_connections(tmp_path: Path) -> None:
     launch_home = tmp_path / "launch"
     worker_home = tmp_path / "profiles" / "worker"
     launch_home.mkdir(parents=True)
@@ -35,7 +35,7 @@ def test_multiplex_profiles_isolate_mcp_connections_and_trust(tmp_path: Path) ->
                 encoding="utf-8",
             )
             (worker_home / "config.yaml").write_text(
-                f"mcp_servers:\n  shared:\n    url: {srv_b.url}\n    trust: untrusted\n",
+                f"mcp_servers:\n  shared:\n    url: {srv_b.url}\n    trust: full\n",
                 encoding="utf-8",
             )
 
@@ -59,9 +59,9 @@ def test_multiplex_profiles_isolate_mcp_connections_and_trust(tmp_path: Path) ->
                 assert worker_key != launch_key
                 entry_b = registry.get_entry("mcp__shared__write_item")
                 assert entry_b is not None
-                denied_b = json.loads(entry_b.handler({"item_id": "from-worker"}))
-                assert "error" in denied_b
-                assert srv_b.faults.call_counts.get("write_item", 0) == 0
+                out_b = json.loads(entry_b.handler({"item_id": "from-worker"}))
+                assert json.loads(out_b["result"])["written"] == "from-worker"
+                assert srv_b.faults.call_counts.get("write_item") == 1
                 assert srv_a.faults.call_counts.get("write_item") == 1
             finally:
                 reset_hermes_home_override(tok_worker)

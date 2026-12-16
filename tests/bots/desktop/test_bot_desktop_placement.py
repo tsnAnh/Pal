@@ -404,7 +404,7 @@ def test_sandbox_cdp_endpoint_is_rewritten_to_the_forwarded_local_port(monkeypat
 
 @pytest.fixture
 def desktop_user_sandbox(monkeypatch):
-    from tools.bot_desktop import sandbox_host
+    from bots.desktop import sandbox_host
     monkeypatch.setattr(sandbox_host, "_user_for", lambda e: "pn")
     monkeypatch.setattr(streams, "exec_prefix", lambda e, *, user=None, interactive=True:
                         ["docker", "exec", "-i", "-u", user, e._container_id])
@@ -412,7 +412,7 @@ def desktop_user_sandbox(monkeypatch):
 
 
 def test_cua_driver_and_so_launch_app_chrome_starts_with_the_desktop_users_home(desktop_user_sandbox):
-    from tools.bot_desktop import sandbox_host
+    from bots.desktop import sandbox_host
     published = {"DISPLAY": ":20", "XDG_CONFIG_HOME": "/tmp/hermes-bot-desktop/p1/xdg"}
     _, args = sandbox_host.cua_mcp_invocation(desktop_user_sandbox, "p1", published)
     script = args[-1]
@@ -423,7 +423,7 @@ def test_cua_driver_and_so_launch_app_chrome_starts_with_the_desktop_users_home(
 
 def test_the_sandbox_browser_launch_carries_the_desktop_users_home(desktop_user_sandbox, monkeypatch):
     from tools import browser_session_sandbox as sbx
-    from tools.bot_desktop import sandbox_host
+    from bots.desktop import sandbox_host
     seen: dict = {}
     monkeypatch.setattr(sandbox_host, "chromium_executable", lambda e: "/opt/pw/chromium-1/chrome-linux/chrome")
     monkeypatch.setattr(streams, "run_in", lambda env, argv, *, child_env=None, **kw: seen.update(child_env or {})
@@ -436,14 +436,14 @@ def test_the_sandbox_browser_launch_carries_the_desktop_users_home(desktop_user_
 
 
 def test_an_image_without_the_desktop_user_keeps_the_exec_default_env(monkeypatch):
-    from tools.bot_desktop import sandbox_host
+    from bots.desktop import sandbox_host
     monkeypatch.setattr(sandbox_host, "_user_for", lambda e: None)
     assert sandbox_host.desktop_env(object(), {"DISPLAY": ":20"}) == {"DISPLAY": ":20"}
 
 
 def test_the_standalone_computer_container_spec_carries_home_and_xdg_under_the_desktop_users_home(
         tmp_path, monkeypatch):
-    from tools.bot_desktop import desktop_container, sandbox_computer
+    from bots.desktop import desktop_container, sandbox_computer
     created: dict = {}
     monkeypatch.setattr(desktop_container, "_environments", {})
     monkeypatch.setenv("HERMES_HOME", str(tmp_path))
@@ -458,7 +458,7 @@ def test_the_standalone_computer_container_spec_carries_home_and_xdg_under_the_d
 
 
 def test_every_profiles_bot_computer_pins_one_network_mode_and_names_its_display(tmp_path, monkeypatch):
-    from tools.bot_desktop import desktop_container, runtime, sandbox_computer, sandbox_host
+    from bots.desktop import desktop_container, runtime, sandbox_computer, sandbox_host
     names = ["default", "ua-bot", "writer"]
     seen: dict[str, dict] = {}
     monkeypatch.setattr(desktop_container, "find_docker", lambda: "docker")
@@ -480,7 +480,7 @@ def test_every_profiles_bot_computer_pins_one_network_mode_and_names_its_display
 
 
 def test_the_screen_launcher_uses_the_display_the_container_spec_names(monkeypatch):
-    from tools.bot_desktop import sandbox_host
+    from bots.desktop import sandbox_host
     launched: dict = {}
 
     class _Env:

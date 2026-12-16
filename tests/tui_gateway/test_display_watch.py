@@ -207,7 +207,7 @@ def _launcher_files(home: Path, pid: int) -> None:
 
 
 def test_watcher_backs_off_while_nothing_is_held_or_running(tmp_path, monkeypatch):
-    from tools.bot_desktop import lease
+    from bots.desktop import lease
     from tui_gateway import server
 
     home = tmp_path / "home"

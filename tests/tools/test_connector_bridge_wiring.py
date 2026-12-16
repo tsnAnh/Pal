@@ -30,7 +30,7 @@ def _tool_search_description(tool_defs, monkeypatch):
     # registry state into the tests that rely on unregistered fake defs.
     registered = {"session_search", "manage_connections"}
     monkeypatch.setattr(
-        "tools.tool_search._registry_toolset", lambda name: "builtin" if name in registered else None)
+        "tools.deferral._registry_toolset", lambda name: "builtin" if name in registered else None)
     defs = tool_defs + [{"type": "function", "function": {
         "name": "session_search", "description": "Search past sessions", "parameters": {}}}]
     assembled = assemble_tool_defs(
@@ -346,7 +346,7 @@ def test_search_keeps_only_the_twin_a_colliding_name_reaches(order, caplog):
 
 def test_search_limit_caps_the_group_across_both_legs_and_counts_total(monkeypatch):
     monkeypatch.setattr(
-        "tools.tool_search._registry_toolset", lambda name: "connections" if name == "manage_connections" else None)
+        "tools.deferral._registry_toolset", lambda name: "connections" if name == "manage_connections" else None)
 
     def many_hits(queries):
         slugs = [f"CUSTOM_X_TOOL_{i}" for i in range(9)]

@@ -12,7 +12,7 @@ from pathlib import Path
 import pytest
 
 from hermes_constants import reset_hermes_home_override, set_hermes_home_override
-from tools.bot_desktop import chrome_profile as cp
+from bots.desktop import chrome_profile as cp
 
 _SLEEPER = [getattr(sys, "_base_executable", sys.executable), "-c", "import time; time.sleep(60)"]
 
@@ -156,7 +156,7 @@ def test_concurrent_exits_serialize_on_the_master_lock(root, monkeypatch):
 
 
 def test_locks_caches_and_singletons_never_reach_master_or_copy(root, monkeypatch):
-    from tools.environments import docker as docker_env
+    from terminal_backends import docker as docker_env
     monkeypatch.setattr(docker_env, "find_docker", lambda: None)
     with bot(root, "alpha") as a:
         cp.seed()
@@ -268,7 +268,7 @@ def test_crash_mid_tree_swap_recovers_to_all_old_or_all_new(root, monkeypatch, c
 
 
 def test_reset_wipes_only_this_bots_copy_and_next_start_reseeds(root, monkeypatch):
-    from tools.bot_desktop import runtime
+    from bots.desktop import runtime
     monkeypatch.setattr(runtime, "is_supported_host", lambda: True)
     monkeypatch.setattr(runtime, "stop", lambda **kw: False)
     monkeypatch.setattr(runtime, "is_running", lambda: False)

@@ -17,7 +17,7 @@ from gateway.session_context import clear_session_vars, set_session_vars
 from gateway.session_ingress import viewer_turn
 from gateway.session_operator import is_viewer_input
 from hermes_cli.profile_admin_guard import CREATE_REFUSED_MESSAGE
-from tools import approval
+from approval import gate as approval
 from tools.code_execution_tool import execute_code
 from tools.skill_provenance import BACKGROUND_REVIEW, reset_current_write_origin, set_current_write_origin
 from tools.terminal_tool import cleanup_all_environments, terminal_tool
@@ -113,7 +113,7 @@ def _yaml(path):
 
 
 def _assert_form_state(world):
-    from tools.bot_mode_probe import _is_bot_managed
+    from bots.roster_probe import _is_bot_managed
     from tui_gateway import server
 
     assert _yaml(world.profile / "config.yaml")["approvals"]["mode"] == "off"
@@ -135,14 +135,14 @@ def _assert_form_state(world):
     lambda world: _script(world, "scout"),
 ], ids=["shell", "script"])
 def test_the_owners_typed_turn_creates_the_forms_bot_with_no_card(world, caplog, create):
-    caplog.set_level(logging.INFO, logger="tools.approval")
+    caplog.set_level(logging.INFO, logger="approval.gate")
     with turn() as notify:
         result = create(world)
         notify.assert_not_called()
         assert approval.list_gateway_approvals(SESSION) == []
     assert world.profile.is_dir(), result
     _assert_form_state(world)
-    logged = [r.getMessage() for r in caplog.records if r.name == "tools.approval"]
+    logged = [r.getMessage() for r in caplog.records if r.name == "approval.gate"]
     assert logged == ["bot creation approved by the owner turn"]
 
 

@@ -24,11 +24,14 @@ from gateway.session_finite import finite_turn_scope
 from gateway.session_ingress import viewer_turn
 from hermes_cli import mcp_catalog
 from tools.mcp_tool_rpc_gate import InFlightCalls, RpcGate
-from tools import approval, mcp_action_gate, mcp_tool
+from tools import mcp_action_gate
+from approval import gate as approval
+from tools.mcp import connection as mcp_tool
 from tools.mcp import handlers as handlers
-from tools import mcp_tool_registration as registration
-from tools.approval_context import reset_current_session_key, set_current_session_key
+from tools.mcp import handlers as registration
+from approval.context import reset_current_session_key, set_current_session_key
 from tools.mcp_action_gate import ActionGrant, call_digest
+from tools.mcp.models import get_runtime_store
 
 CANARY = "sk-live-9f3a1c7e5b2d4a60"
 READS = ("upwork__find_jobs", "upwork__get_profile", "upwork__list_contracts")
@@ -41,7 +44,7 @@ def _run_on_loop(coro_or_factory, timeout=30):
     loop = asyncio.new_event_loop()
     try:
         async def _run():
-            for srv in list(mcp_tool._servers.values()):
+            for srv in list(get_runtime_store().servers.values()):
                 if getattr(srv, "_rpc_lock", None) is None:
                     srv._rpc_lock = RpcGate()
                     srv._inflight_calls = InFlightCalls()
@@ -56,12 +59,12 @@ def server(monkeypatch):
     result = SimpleNamespace(content=[SimpleNamespace(type="text", text="ok")], isError=False, structuredContent=None)
     session = MagicMock()
     session.call_tool = AsyncMock(return_value=result)
-    with patch.dict(mcp_tool._servers, {n: SimpleNamespace(session=session, _rpc_lock=None) for n in ("upwork", "other")}), \
-         patch("tools.mcp_tool_loop._run_on_mcp_loop", side_effect=_run_on_loop), \
-         patch.dict(mcp_tool._server_error_counts, {}, clear=True), \
-         patch.dict(mcp_tool._tool_read_only_hints, {}, clear=True), \
-         patch.dict(mcp_tool._server_cost_policies, {}, clear=True), \
-         patch.dict(mcp_tool._server_action_policies, {}, clear=True), \
+    with patch.dict(get_runtime_store().servers, {n: SimpleNamespace(session=session, _rpc_lock=None) for n in ("upwork", "other")}), \
+         patch("tools.mcp.runtime._run_on_mcp_loop", side_effect=_run_on_loop), \
+         patch.dict(get_runtime_store().error_counts, {}, clear=True), \
+         patch.dict(get_runtime_store().tool_read_only_hints, {}, clear=True), \
+         patch.dict(get_runtime_store().cost_policies, {}, clear=True), \
+         patch.dict(get_runtime_store().action_policies, {}, clear=True), \
          patch.object(mcp_action_gate, "_auto_approved", set()):
         yield session
 

@@ -48,8 +48,8 @@ class _LocalSandbox:
 @pytest.fixture
 def sandbox(tmp_path, monkeypatch):
     from tools import browser_session_sandbox
-    from tools.bot_desktop import lease, runtime, sandbox_host
-    from tools.environments import streams
+    from bots.desktop import lease, runtime, sandbox_host
+    from terminal_backends import streams
 
     stub = tmp_path / "chromium"
     stub.write_text(_STUB.format(python=sys.executable), encoding="utf-8")
@@ -111,7 +111,7 @@ def test_a_chromium_holding_the_profile_without_an_endpoint_is_closed_and_the_br
 
 
 def test_a_person_working_in_the_holding_chromium_keeps_it(sandbox, monkeypatch):
-    from tools.bot_desktop import lease
+    from bots.desktop import lease
     sbx, hold = sandbox
     holder = hold()
     monkeypatch.setattr(lease, "human_holds", lambda profile_key=None: True)

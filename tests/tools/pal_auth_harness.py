@@ -21,7 +21,7 @@ from hermes_constants import get_hermes_home
 from tests.tools.oauth_server_double import pkce_challenge
 from tests.waiting import wait_until
 from tools.connectors.mcp_oauth_redirect import APP_REDIRECT_URI, GATEWAY_CALLBACK_PATH
-from tools.mcp_tool_schema import mcp_prefixed_tool_name
+from tools.mcp.schema import mcp_prefixed_tool_name
 
 ARTIFACT_DIR = Path(__file__).resolve().parents[2] / "test-results" / "pal-auth-e2e"
 LOCAL_HOSTS = frozenset({"127.0.0.1", "localhost", "::1"})
@@ -307,7 +307,7 @@ class PalEnv:
         return started
 
     def start_agent_tools(self) -> list[str]:
-        from tools.mcp_tool_discovery import discover_mcp_tools
+        from tools.mcp.manager import discover_mcp_tools
 
         return discover_mcp_tools()
 
@@ -321,8 +321,8 @@ class PalEnv:
         return json.loads(registry.dispatch(self.tool(slug, tool), arguments))
 
     def restart_process(self, *slugs: str) -> None:
-        from tools import mcp_tool as core
-        from tools.mcp_tool_scope import _KEYED_LEDGERS, _KEYED_SETS
+        from tools.mcp import connection as core
+        from tools.mcp.models import _KEYED_LEDGERS, _KEYED_SETS
         from tools.registry import registry
 
         self.shutdown()
@@ -336,9 +336,9 @@ class PalEnv:
 
     def shutdown(self) -> None:
         from hermes_cli import pal_connectors
-        from tools import mcp_tool_loop as loop
-        from tools.mcp_oauth_manager import reset_manager_for_tests
-        from tools.mcp_tool_lifecycle import shutdown_mcp_servers
+        from tools.mcp import runtime as loop
+        from tools.mcp.auth.coordinator import reset_manager_for_tests
+        from tools.mcp.runtime import shutdown_mcp_servers
 
         shutdown_mcp_servers()
         loop._stop_mcp_loop()
@@ -373,7 +373,7 @@ def guard(monkeypatch):
 
 @pytest.fixture(params=[True, False], ids=["hosted-default", "hosted-off"])
 def pal(request, monkeypatch, tmp_path):
-    from tools.mcp_oauth_manager import reset_manager_for_tests
+    from tools.mcp.auth.coordinator import reset_manager_for_tests
     from tui_gateway import mcp_oauth_sessions as sessions
 
     pytest.importorskip("mcp.client.auth.oauth2")

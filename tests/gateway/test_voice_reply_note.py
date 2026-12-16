@@ -6,7 +6,7 @@ prefix is untouched and a typed turn in the same session gets nothing.
 from types import SimpleNamespace
 
 from gateway.session_surface import surface_note, surface_turn_note, surface_turn_scope
-from tools.tts_streaming import SPEECH_INTERRUPTED_NOTE, VOICE_REPLY_NOTE
+from speech.synthesis.streaming import SPEECH_INTERRUPTED_NOTE, VOICE_REPLY_NOTE
 from tui_gateway import server
 
 

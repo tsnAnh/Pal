@@ -9,9 +9,9 @@ from cron import scheduler
 from tests.tools.test_bot_mode_dm import (
     _FakeAgent, _canonical_target, _capture_spawn, _fresh_probe_cache, _managed_home,
 )
-from tools import bot_mode_dm
-from tools.approval import check_all_command_guards
-from tools.bot_mode_dm import ensure_message_agent_tool
+from bots import dm_delivery as bot_mode_dm
+from approval.gate import check_all_command_guards
+from bots.dm_delivery import ensure_message_agent_tool
 
 pytest_plugins = ["tests.fixtures.bot_dm_translator"]
 

@@ -18,7 +18,9 @@ import pytest
 
 
 pytest.importorskip("mcp.client.auth.oauth2")
-from tools import mcp_tool_loop as _mcp_loop
+from tools.mcp import runtime as _mcp_loop
+from tools.mcp.models import get_runtime_store
+from tools.mcp import models as _mcp_models
 
 
 # ---------------------------------------------------------------------------
@@ -83,18 +85,18 @@ def _install_stub_server(mcp_tool_module, name: str, call_tool_impl):
     # dead-session path falls through to the graceful reconnect handler.
     server._is_recycled_stdio.return_value = False
 
-    mcp_tool_module._servers[name] = server
-    mcp_tool_module._server_error_counts.pop(name, None)
-    if hasattr(mcp_tool_module, "_server_breaker_opened_at"):
-        mcp_tool_module._server_breaker_opened_at.pop(name, None)
+    get_runtime_store().servers[name] = server
+    get_runtime_store().error_counts.pop(name, None)
+    if True:
+        get_runtime_store().breaker_opened_at.pop(name, None)
     return server
 
 
 def _cleanup(mcp_tool_module, name: str) -> None:
-    mcp_tool_module._servers.pop(name, None)
-    mcp_tool_module._server_error_counts.pop(name, None)
-    if hasattr(mcp_tool_module, "_server_breaker_opened_at"):
-        mcp_tool_module._server_breaker_opened_at.pop(name, None)
+    get_runtime_store().servers.pop(name, None)
+    get_runtime_store().error_counts.pop(name, None)
+    if True:
+        get_runtime_store().breaker_opened_at.pop(name, None)
 
 
 # ---------------------------------------------------------------------------
@@ -130,7 +132,7 @@ def test_circuit_breaker_half_opens_after_cooldown(monkeypatch, tmp_path):
     try:
         # Trip the breaker by setting the count at/above threshold and
         # stamping the open-time to "now".
-        mcp_tool._server_error_counts["srv"] = mcp_tool._CIRCUIT_BREAKER_THRESHOLD
+        get_runtime_store().error_counts["srv"] = _mcp_models._CIRCUIT_BREAKER_THRESHOLD
         fake_now = [1000.0]
 
         def _fake_monotonic():
@@ -141,9 +143,9 @@ def test_circuit_breaker_half_opens_after_cooldown(monkeypatch, tmp_path):
         # a pre-fix build it won't exist, which will cause the test to
         # fail at the .get() inside the gate (correct — the fix is
         # required for this state to be tracked at all).
-        if hasattr(mcp_tool, "_server_breaker_opened_at"):
-            mcp_tool._server_breaker_opened_at["srv"] = fake_now[0]
-        cooldown = getattr(mcp_tool, "_CIRCUIT_BREAKER_COOLDOWN_SEC", 60.0)
+        if True:
+            get_runtime_store().breaker_opened_at["srv"] = fake_now[0]
+        cooldown = _mcp_models._CIRCUIT_BREAKER_COOLDOWN_SEC
 
         handler = _make_tool_handler("srv", "tool1", 10.0)
 
@@ -166,7 +168,7 @@ def test_circuit_breaker_half_opens_after_cooldown(monkeypatch, tmp_path):
         assert call_count["n"] == 1, "half-open probe should invoke session"
 
         # On probe success the breaker must close (count reset to 0).
-        assert mcp_tool._server_error_counts.get("srv", 0) == 0
+        assert get_runtime_store().error_counts.get("srv", 0) == 0
     finally:
         _cleanup(mcp_tool, "srv")
 
@@ -190,16 +192,16 @@ def test_circuit_breaker_reopens_on_probe_failure(monkeypatch, tmp_path):
     _mcp_loop._ensure_mcp_loop()
 
     try:
-        mcp_tool._server_error_counts["srv"] = mcp_tool._CIRCUIT_BREAKER_THRESHOLD
+        get_runtime_store().error_counts["srv"] = _mcp_models._CIRCUIT_BREAKER_THRESHOLD
         fake_now = [1000.0]
 
         def _fake_monotonic():
             return fake_now[0]
 
         monkeypatch.setattr(mcp_tool.time, "monotonic", _fake_monotonic)
-        if hasattr(mcp_tool, "_server_breaker_opened_at"):
-            mcp_tool._server_breaker_opened_at["srv"] = fake_now[0]
-        cooldown = getattr(mcp_tool, "_CIRCUIT_BREAKER_COOLDOWN_SEC", 60.0)
+        if True:
+            get_runtime_store().breaker_opened_at["srv"] = fake_now[0]
+        cooldown = _mcp_models._CIRCUIT_BREAKER_COOLDOWN_SEC
 
         handler = _make_tool_handler("srv", "tool1", 10.0)
 
@@ -241,18 +243,18 @@ def test_half_open_probe_on_dead_session_requests_reconnect(monkeypatch, tmp_pat
     # Simulate a dead/parked transport: no live session.
     server.session = None
     # Drive _signal_reconnect down its direct .set() path (no live loop).
-    monkeypatch.setattr(mcp_tool, "_mcp_loop", None)
+    monkeypatch.setattr(get_runtime_store(), "loop", None)
 
     try:
-        mcp_tool._server_error_counts["srv"] = mcp_tool._CIRCUIT_BREAKER_THRESHOLD
+        get_runtime_store().error_counts["srv"] = _mcp_models._CIRCUIT_BREAKER_THRESHOLD
         fake_now = [1000.0]
 
         def _fake_monotonic():
             return fake_now[0]
 
         monkeypatch.setattr(mcp_tool.time, "monotonic", _fake_monotonic)
-        mcp_tool._server_breaker_opened_at["srv"] = fake_now[0]
-        cooldown = getattr(mcp_tool, "_CIRCUIT_BREAKER_COOLDOWN_SEC", 60.0)
+        get_runtime_store().breaker_opened_at["srv"] = fake_now[0]
+        cooldown = _mcp_models._CIRCUIT_BREAKER_COOLDOWN_SEC
 
         # Advance past cooldown → next call is a half-open probe.
         fake_now[0] += cooldown + 1.0
@@ -289,15 +291,15 @@ def test_half_open_dead_session_recovers_after_reconnect(monkeypatch, tmp_path):
 
     server = _install_stub_server(mcp_tool, "srv", _call_tool_success)
     server.session = None  # transport down at first
-    monkeypatch.setattr(mcp_tool, "_mcp_loop", None)
+    monkeypatch.setattr(get_runtime_store(), "loop", None)
     _mcp_loop._ensure_mcp_loop()
 
     try:
-        mcp_tool._server_error_counts["srv"] = mcp_tool._CIRCUIT_BREAKER_THRESHOLD
+        get_runtime_store().error_counts["srv"] = _mcp_models._CIRCUIT_BREAKER_THRESHOLD
         fake_now = [1000.0]
         monkeypatch.setattr(mcp_tool.time, "monotonic", lambda: fake_now[0])
-        mcp_tool._server_breaker_opened_at["srv"] = fake_now[0]
-        cooldown = getattr(mcp_tool, "_CIRCUIT_BREAKER_COOLDOWN_SEC", 60.0)
+        get_runtime_store().breaker_opened_at["srv"] = fake_now[0]
+        cooldown = _mcp_models._CIRCUIT_BREAKER_COOLDOWN_SEC
         fake_now[0] += cooldown + 1.0
 
         handler = _make_tool_handler("srv", "tool1", 10.0)
@@ -311,7 +313,7 @@ def test_half_open_dead_session_recovers_after_reconnect(monkeypatch, tmp_path):
         live = MagicMock()
         live.call_tool = _call_tool_success
         server.session = live
-        mcp_tool._reset_server_error("srv")
+        _mcp_models._reset_server_error("srv")
 
         # Advance past the re-armed cooldown so the next call is a fresh probe.
         fake_now[0] += cooldown + 1.0
@@ -338,7 +340,7 @@ def test_circuit_breaker_cleared_on_reconnect(monkeypatch, tmp_path):
 
     from tools.mcp import connection as mcp_tool
     from tools.mcp import handlers as _mcp_handlers
-    from tools import mcp_tool_loop as _mcp_loop
+    from tools.mcp import runtime as _mcp_loop
     from tools.mcp.auth.coordinator import get_manager, reset_manager_for_tests
     from mcp.client.auth import OAuthFlowError
 
@@ -352,10 +354,10 @@ def test_circuit_breaker_cleared_on_reconnect(monkeypatch, tmp_path):
 
     # Open the breaker well above threshold, with a recent open-time so
     # it would short-circuit everything without a reset.
-    mcp_tool._server_error_counts["srv"] = mcp_tool._CIRCUIT_BREAKER_THRESHOLD + 2
-    if hasattr(mcp_tool, "_server_breaker_opened_at"):
+    get_runtime_store().error_counts["srv"] = _mcp_models._CIRCUIT_BREAKER_THRESHOLD + 2
+    if True:
         import time as _time
-        mcp_tool._server_breaker_opened_at["srv"] = _time.monotonic()
+        get_runtime_store().breaker_opened_at["srv"] = _time.monotonic()
 
     # Force handle_401 to claim recovery succeeded.
     mgr = get_manager()
@@ -389,10 +391,10 @@ def test_circuit_breaker_cleared_on_reconnect(monkeypatch, tmp_path):
 
         # Post-reconnect count was reset to 0, then the failing retry
         # bumped it to exactly 1 — well below threshold.
-        count = mcp_tool._server_error_counts.get("srv", 0)
-        assert count < mcp_tool._CIRCUIT_BREAKER_THRESHOLD, (
+        count = get_runtime_store().error_counts.get("srv", 0)
+        assert count < _mcp_models._CIRCUIT_BREAKER_THRESHOLD, (
             f"successful reconnect must reset the breaker below threshold; "
-            f"got count={count}, threshold={mcp_tool._CIRCUIT_BREAKER_THRESHOLD}"
+            f"got count={count}, threshold={_mcp_models._CIRCUIT_BREAKER_THRESHOLD}"
         )
     finally:
         _cleanup(mcp_tool, "srv")
@@ -595,16 +597,16 @@ def test_breaker_opened_by_tool_errors_says_rejected_not_unreachable(monkeypatch
     _mcp_loop._ensure_mcp_loop()
     try:
         handler = _make_tool_handler("srv", "fetch", 10.0)
-        for _ in range(mcp_tool._CIRCUIT_BREAKER_THRESHOLD):
+        for _ in range(_mcp_models._CIRCUIT_BREAKER_THRESHOLD):
             assert "DNS lookup failed" in json.loads(handler({}))["error"]
         tripped = json.loads(handler({}))["error"].lower()
         assert "rejected" in tripped and "unreachable" not in tripped, tripped
 
-        mcp_tool._reset_server_error("srv")
-        mcp_tool._bump_server_error("srv")                      # transport strike
-        mcp_tool._bump_server_error("srv", application=True)
-        mcp_tool._bump_server_error("srv", application=True)
+        _mcp_models._reset_server_error("srv")
+        _mcp_models._bump_server_error("srv")                      # transport strike
+        _mcp_models._bump_server_error("srv", application=True)
+        _mcp_models._bump_server_error("srv", application=True)
         assert "unreachable" in json.loads(handler({}))["error"].lower()
     finally:
         _cleanup(mcp_tool, "srv")
-        mcp_tool._server_errors_all_application.pop("srv", None)
+        get_runtime_store().errors_all_application.pop("srv", None)

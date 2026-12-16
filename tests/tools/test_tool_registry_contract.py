@@ -4,7 +4,7 @@ import re
 
 import pytest
 
-import toolsets
+import tools.toolsets
 from tools.registry import ToolRegistry, discover_builtin_tools, registry
 
 INSTRUCTIONAL_TOOLS = ("skills_list", "skill_view")

@@ -47,7 +47,7 @@ def _prompt_preview(db, content, display_kind, summary, display_metadata):
     if message is None or user_originated_turn_view(message) is None:
         return ""
     content = message.get("content")
-    if display_kind == STEER_DISPLAY_KIND:  # the user's words, not the marker wrapping them
+    if message.get("display_kind") == STEER_DISPLAY_KIND:  # the user's words, not the marker wrapping them
         content = steer_marker_text(flatten_message_text(content))
         if content is None:
             return ""

@@ -52,14 +52,14 @@ def _fake_tool(name):
 
 def _register(tool_names, config):
     from tools.mcp.connection import MCPServerTask
-    from tools.mcp_tool_registration import _register_server_tools
+    from tools.mcp.handlers import _register_server_tools
     from tools.registry import ToolRegistry
 
     registry = ToolRegistry()
     srv = MCPServerTask("github")
     srv.session = object()
     srv._tools = [_fake_tool(n) for n in tool_names]
-    with patch("tools.registry.registry", registry), patch("tools.mcp_tool_registration._track_mcp_tool_server"):
+    with patch("tools.registry.registry", registry), patch("tools.mcp.handlers._track_mcp_tool_server"):
         registered = _register_server_tools("github", srv, config)
     return registry, registered
 

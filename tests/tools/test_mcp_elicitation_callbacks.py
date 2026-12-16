@@ -23,7 +23,7 @@ import pytest
 pytest.importorskip("mcp.types")
 
 from tools.mcp_tool_rpc_gate import CallScope
-from tools.mcp_tool_sampling import ElicitationHandler
+from tools.mcp.elicitation import ElicitationHandler
 
 
 def _calls(context=None, callbacks=()):
@@ -37,7 +37,7 @@ def _form_params(message="please confirm"):
 
 
 def _capture_thread_callbacks():
-    from tools.thread_context import capture_thread_callbacks
+    from tools.context import capture_thread_callbacks
 
     return capture_thread_callbacks()
 
@@ -77,7 +77,7 @@ class TestElicitationCallbackBridge:
                 return "accept"
 
             with patch(
-                "tools.approval_prompt.request_elicitation_consent",
+                "approval.prompt.request_elicitation_consent",
                 side_effect=fake_consent,
             ):
                 result = asyncio.run(handler(context=None, params=_form_params()))
@@ -117,7 +117,7 @@ class TestElicitationCallbackBridge:
                 return await asyncio.to_thread(terminal_tool._get_approval_callback)
 
             with patch(
-                "tools.approval_prompt.request_elicitation_consent",
+                "approval.prompt.request_elicitation_consent",
                 return_value="accept",
             ):
                 leftover = asyncio.run(_elicit_then_probe_the_same_worker())
@@ -136,7 +136,7 @@ class TestElicitationCallbackBridge:
         params = _form_params()
 
         with patch(
-            "tools.approval_prompt.request_elicitation_consent", return_value="accept"
+            "approval.prompt.request_elicitation_consent", return_value="accept"
         ) as m:
             result = asyncio.run(handler(context=None, params=params))
 
@@ -183,7 +183,7 @@ class TestElicitationCallbackBridge:
             calls=_calls(captured, installs),
         )
         with patch(
-            "tools.approval_prompt.request_elicitation_consent",
+            "approval.prompt.request_elicitation_consent",
             side_effect=fake_consent,
         ):
             result = asyncio.run(handler(context=None, params=_form_params()))

@@ -445,7 +445,7 @@ def test_subprocess_env_keeps_host_xdg_and_drops_tokens(monkeypatch):
     monkeypatch.setenv("XDG_CONFIG_HOME", "/home/host/.config")
     monkeypatch.setenv("GH_TOKEN", ACCESS)
     monkeypatch.setenv("GITHUB_TOKEN", ACCESS)
-    monkeypatch.setattr("tools.bot_desktop.runtime.published_env",
+    monkeypatch.setattr("bots.desktop.runtime.published_env",
                         lambda: {"DISPLAY": ":20", "XDG_CONFIG_HOME": BOT_XDG})
     env = github_token.host_env()
     assert env["XDG_CONFIG_HOME"] == "/home/host/.config"
@@ -455,7 +455,7 @@ def test_subprocess_env_keeps_host_xdg_and_drops_tokens(monkeypatch):
 
 def test_gh_runs_with_the_host_env_not_the_bot_desktop_one(hub, configured, clock, gh, monkeypatch):
     monkeypatch.setenv("XDG_CONFIG_HOME", "/home/host/.config")
-    monkeypatch.setattr("tools.bot_desktop.runtime.published_env", lambda: {"XDG_CONFIG_HOME": BOT_XDG})
+    monkeypatch.setattr("bots.desktop.runtime.published_env", lambda: {"XDG_CONFIG_HOME": BOT_XDG})
     session = _start()["session_id"]
     hub.token_replies = [{"access_token": ACCESS}]
     _next(clock)

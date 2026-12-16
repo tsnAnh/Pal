@@ -1,7 +1,7 @@
 import pytest
 
-from tools.approval import check_all_command_guards
-from tools.approval_detection import detect_hardline_command, hardline_scan_incomplete
+from approval.gate import check_all_command_guards
+from approval.detection.patterns import detect_hardline_command, hardline_scan_incomplete
 from tests.tools.approval_scan_fixtures import FORK_BOMB, padded
 
 # The reviewer's matrix: verbs at a `;` / `(` / `{` / `sudo` / `sh -c` / compound-keyword position

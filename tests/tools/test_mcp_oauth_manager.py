@@ -725,7 +725,7 @@ async def test_refresh_fails_closed_while_a_peer_holds_the_fence(tmp_path, monke
     """A fence held elsewhere past the deadline aborts the refresh: no POST, tokens kept."""
     import functools
 
-    from tools.mcp.auth import flows as mcp_oauth
+    from tools.mcp.auth import storage as mcp_oauth
 
     monkeypatch.setenv("HERMES_HOME", str(tmp_path))
     endpoint = "https://idp.example.com/oauth/token"
@@ -812,7 +812,7 @@ async def test_refresh_restarts_flow_when_disk_pair_is_from_another_issuer(tmp_p
     (401 -> full auth) instead of building a POST from the foreign grant or
     raising OAuthTokenError, and it must not keep the fence.
     """
-    from tools.mcp_oauth_provider import _RefreshCompletedByPeer
+    from tools.mcp.auth.coordinator import _RefreshCompletedByPeer
 
     monkeypatch.setenv("HERMES_HOME", str(tmp_path))
     endpoint = "https://idp.example.com/oauth/token"
@@ -834,7 +834,7 @@ async def test_refresh_fence_surfaces_non_contention_lock_errors_immediately(tmp
     """A lock syscall failing for a reason other than contention must not spin to the deadline."""
     import errno
 
-    from tools.mcp.auth import flows as mcp_oauth
+    from tools.mcp.auth import storage as mcp_oauth
 
     if mcp_oauth.fcntl is None:
         pytest.skip("flock-based fence only")

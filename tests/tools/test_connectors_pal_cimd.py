@@ -29,7 +29,7 @@ CIMD_IDS = ("posthog", "resend", "higgsfield")
 
 @pytest.fixture(autouse=True)
 def _fresh_state(monkeypatch):
-    from tools.mcp_oauth_manager import reset_manager_for_tests
+    from tools.mcp.auth.coordinator import reset_manager_for_tests
     reset_manager_for_tests()
     monkeypatch.setattr(sessions, "_sessions", {})
 
@@ -205,5 +205,5 @@ def test_a_custom_server_that_borrows_the_name_never_presents_the_gateway_docume
 
 
 def test_the_nous_client_document_stays_unreachable_for_pal_workers():
-    from tools.mcp_oauth import _maybe_use_cimd
+    from tools.mcp.auth.flows import _maybe_use_cimd
     assert _maybe_use_cimd(connector_oauth._without_cimd({"url": "https://x.example/mcp"})["oauth"]) is None

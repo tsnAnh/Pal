@@ -14,7 +14,8 @@ from gateway.session_operator import native_typed_words, typed_words
 from tests.tools import test_bot_mode_drafts as drafts
 from tests.tools import test_mcp_action_gate as mcp
 from tests.tools import test_routine_send as routine
-from tools import approval_context, mcp_action_gate, outbound_send_grant, send_rules
+from tools import mcp_action_gate, outbound_send_grant, send_rules
+from approval import context as approval_context
 from tools.bot_mode_drafts import NOT_SENT_NOBODY_TO_ASK, review_outbound
 from tools.send_rules import turn_order
 

@@ -171,7 +171,7 @@ class TestKeepaliveInterval:
             )
 
         import tools.mcp.connection as mcp_mod
-        import tools.mcp_tool_server_run as run_mod
+        import tools.mcp.connection as run_mod
         orig, orig_time = mcp_mod.asyncio.wait, run_mod.time
         mcp_mod.asyncio.wait = fake_wait
         run_mod.time = SimpleNamespace(monotonic=lambda: orig_time.monotonic() + elapsed[0])
@@ -259,12 +259,12 @@ class TestMethodNotFoundDetection:
 
     @pytest.mark.usefixtures("require_mcp_2_sdk")
     def test_structural_code_match(self):
-        from tools.mcp_tool_errors import _is_method_not_found_error
+        from tools.mcp.errors import _is_method_not_found_error
         assert _is_method_not_found_error(_mcp_error(-32601)) is True
 
 
     def test_unrelated_exception_is_not_match(self):
-        from tools.mcp_tool_errors import _is_method_not_found_error
+        from tools.mcp.errors import _is_method_not_found_error
         assert _is_method_not_found_error(TimeoutError()) is False
         assert _is_method_not_found_error(Exception("session terminated")) is False
 

@@ -14,8 +14,9 @@ import pytest
 from agent import bot_chain
 from gateway.bot_loop_guard import BotLoopGuardSettings
 from gateway.run_notifications import GatewayNotificationsMixin
-from tools import bot_mode_dm, bot_mode_probe
-from tools.bot_mode_dm_outcome import outcome_line
+from bots import dm_delivery as bot_mode_dm
+from bots import roster_probe as bot_mode_probe
+from bots.dm_outcome import outcome_line
 from tools.process_registry_notifications import format_process_notification
 
 from tests.tools.test_bot_mode_dm import _admitted_live_dm, _fresh_probe_cache, _managed_home

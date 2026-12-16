@@ -13,7 +13,7 @@ from tests.gateway.test_auth_prompts import _in_home, _required, _wait_for
 from tests.gateway.test_mcp_owner_signin import HANDOVER
 from tests.tools.mcp_accounts_double import AccountsDouble, follow_authorization, write_servers
 from tools import auth_required
-from tools.mcp_oauth import HermesTokenStorage
+from tools.mcp.auth.flows import HermesTokenStorage
 from tools.registry import tool_error
 
 pytest_plugins = ('tests.gateway.device_tools_harness',)

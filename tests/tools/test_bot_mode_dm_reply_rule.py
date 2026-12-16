@@ -2,7 +2,8 @@
 
 import pytest
 
-from tools import bot_mode_dm, bot_mode_probe
+from bots import dm_delivery as bot_mode_dm
+from bots import roster_probe as bot_mode_probe
 
 from tests.tools.test_bot_mode_dm import _FakeAgent, _canonical_target, _capture_spawn, _fresh_probe_cache, _managed_home
 

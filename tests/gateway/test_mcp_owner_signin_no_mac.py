@@ -26,8 +26,8 @@ from tests.tools.test_mcp_oauth_import import CONNECTION
 from tests.tools.test_mcp_owner_signin_reauth import (
     ROTATED, _call, invalid_grant, refresh_grant, register_account_server, through_the_provider)
 from tools import approval, auth_required, mcp_action_gate
-from tools.approval_context import reset_current_session_key, set_current_session_key
-from tools.mcp_oauth import HermesTokenStorage
+from approval.context import reset_current_session_key, set_current_session_key
+from tools.mcp.auth.flows import HermesTokenStorage
 
 pytest_plugins = ('tests.gateway.device_tools_harness', 'tests.tools.test_mcp_action_gate')
 
@@ -40,7 +40,7 @@ HANDOVER = {
 
 @pytest.fixture(autouse=True)
 def clean_registry():
-    from tools.mcp_oauth_manager import reset_manager_for_tests
+    from tools.mcp.auth.coordinator import reset_manager_for_tests
     reset_manager_for_tests()
     yield
     reset_manager_for_tests()

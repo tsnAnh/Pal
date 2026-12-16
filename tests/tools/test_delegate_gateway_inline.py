@@ -24,7 +24,7 @@ LIVE_CONTROL = {"action", "subagent_id", "message"}
 
 @pytest.fixture(autouse=True)
 def _delegate_task_eager(monkeypatch):
-    from tools import tool_search
+    from tools import deferral as tool_search
     off = tool_search.ToolSearchConfig.from_raw({"enabled": "off"})
     monkeypatch.setattr(tool_search, "load_config", lambda: off)
     monkeypatch.setattr(tool_search, "load_config_readonly", lambda: off)
@@ -65,8 +65,8 @@ def _delegate(agent) -> dict:
     ({"delegation": {"gateway_mode": "inline"}}, True), ({"delegation": {"gateway_mode": " Inline "}}, True),
 ])
 def test_a_gateway_chat_detaches_unless_it_asks_to_join(config, joins):
-    from tools.delegate_tool import session_joins_delegation
-    from tools.delegate_tool_config import gateway_delegation_inline
+    from agent.subagents.spawn import session_joins_delegation
+    from agent.subagents.config import gateway_delegation_inline
 
     agent = _built(inline=gateway_delegation_inline(config))
     assert session_joins_delegation(agent) is joins

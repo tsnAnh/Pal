@@ -5,7 +5,9 @@ import subprocess
 import pytest
 
 from tests.tools.test_bot_mode_dm import _capture_spawn, _FakeAgent, _managed_home, _runner_parts
-from tools import bot_mode_dm, bot_mode_probe, bot_relay
+from bots import dm_delivery as bot_mode_dm
+from bots import roster_probe as bot_mode_probe
+from bots import relay as bot_relay
 from tools import bot_thread_identity as identity
 from tools import bot_thread_ledger as ledger
 from tools.bot_thread_ledger import PageRequest

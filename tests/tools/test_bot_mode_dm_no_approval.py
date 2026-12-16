@@ -2,9 +2,9 @@ import json
 
 import pytest
 
-from tools import bot_mode_dm
-from tools.approval import check_all_command_guards, register_gateway_notify, unregister_gateway_notify
-from tools.approval_context import reset_current_session_key, set_current_session_key
+from bots import dm_delivery as bot_mode_dm
+from approval.gate import check_all_command_guards, register_gateway_notify, unregister_gateway_notify
+from approval.context import reset_current_session_key, set_current_session_key
 
 # _fresh_probe_cache is the autouse probe-cache reset; importing it applies it here too.
 from tests.tools.test_bot_mode_dm import (

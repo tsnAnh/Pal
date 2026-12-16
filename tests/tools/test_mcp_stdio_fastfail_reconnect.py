@@ -30,7 +30,8 @@ from unittest.mock import MagicMock
 import pytest
 
 pytest.importorskip("mcp")
-from tools import mcp_tool_loop as _mcp_loop
+from tools.mcp import runtime as _mcp_loop
+from tools.mcp.models import get_runtime_store
 
 
 def _success_result():
@@ -78,18 +79,18 @@ def _install_stub_server(mcp_tool_module, name: str, call_tool_impl,
     # (MagicMock's truthy Mock is deliberately ignored).
     server._stdio_children_dead = children_dead
 
-    mcp_tool_module._servers[name] = server
-    mcp_tool_module._server_error_counts.pop(name, None)
-    if hasattr(mcp_tool_module, "_server_breaker_opened_at"):
-        mcp_tool_module._server_breaker_opened_at.pop(name, None)
+    get_runtime_store().servers[name] = server
+    get_runtime_store().error_counts.pop(name, None)
+    if True:
+        get_runtime_store().breaker_opened_at.pop(name, None)
     return server
 
 
 def _cleanup(mcp_tool_module, name: str) -> None:
-    mcp_tool_module._servers.pop(name, None)
-    mcp_tool_module._server_error_counts.pop(name, None)
-    if hasattr(mcp_tool_module, "_server_breaker_opened_at"):
-        mcp_tool_module._server_breaker_opened_at.pop(name, None)
+    get_runtime_store().servers.pop(name, None)
+    get_runtime_store().error_counts.pop(name, None)
+    if True:
+        get_runtime_store().breaker_opened_at.pop(name, None)
 
 
 def test_precall_dead_children_respawn_and_retry(monkeypatch, tmp_path):
@@ -128,7 +129,7 @@ def test_precall_dead_children_respawn_and_retry(monkeypatch, tmp_path):
         assert parsed["result"] == "ok", parsed
         assert server._reconnect_event.set_calls == 1
         assert called["n"] == 1, "exactly one RPC — the retry after respawn"
-        assert mcp_tool._server_error_counts.get("srv-dead", 0) == 0
+        assert get_runtime_store().error_counts.get("srv-dead", 0) == 0
     finally:
         _cleanup(mcp_tool, "srv-dead")
 
@@ -258,7 +259,7 @@ def test_dead_child_never_returning_is_not_reported_as_a_timeout(
             assert forbidden not in message, message
         assert server._reconnect_event.set_calls == 1
         assert called["n"] == 0, "RPC must not be attempted on a dead transport"
-        assert mcp_tool._server_error_counts.get("srv-gone", 0) == 1
+        assert get_runtime_store().error_counts.get("srv-gone", 0) == 1
     finally:
         _cleanup(mcp_tool, "srv-gone")
 
@@ -271,7 +272,7 @@ def test_child_dying_again_after_respawn_does_not_hot_cycle(
     is what parks it, and this path must not fight that."""
     monkeypatch.setenv("HERMES_HOME", str(tmp_path))
     from tools.mcp import connection as mcp_tool
-    from tools import mcp_tool_loop as _mcp_loop
+    from tools.mcp import runtime as _mcp_loop
     from tools.mcp.handlers import _make_tool_handler
 
     monkeypatch.setattr(mcp_tool, "_STDIO_RESPAWN_WAIT_SEC", 1.0)
@@ -303,6 +304,6 @@ def test_child_dying_again_after_respawn_does_not_hot_cycle(
             "one respawn request per tool call — never a retry loop"
         )
         assert called["n"] == 0
-        assert mcp_tool._server_error_counts.get("srv-flap", 0) == 1
+        assert get_runtime_store().error_counts.get("srv-flap", 0) == 1
     finally:
         _cleanup(mcp_tool, "srv-flap")

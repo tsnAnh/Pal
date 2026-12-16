@@ -23,9 +23,9 @@ def double():
 
 @pytest.fixture(autouse=True)
 def _clean_runtime():
-    from tools import mcp_tool_loop as loop
+    from tools.mcp import runtime as loop
     from tools.mcp.auth.coordinator import reset_manager_for_tests
-    from tools.mcp_tool_lifecycle import shutdown_mcp_servers
+    from tools.mcp.runtime import shutdown_mcp_servers
     reset_manager_for_tests()
     yield
     shutdown_mcp_servers()
@@ -51,7 +51,7 @@ def served_account(result):
 
 def test_tool_definitions_are_byte_identical_for_one_and_for_two_accounts(double):
     from model_tools import get_tool_definitions
-    from tools.mcp_tool_lifecycle import shutdown_mcp_servers
+    from tools.mcp.runtime import shutdown_mcp_servers
 
     def rendered():
         sent = get_tool_definitions(enabled_toolsets=[f"mcp-{SLUG}"], quiet_mode=True)
@@ -185,8 +185,8 @@ class Owner:
     def __init__(self, key="chat-a"):
         from gateway.session_context import set_session_vars
         from gateway.session_ingress import viewer_turn
-        from tools import approval
-        from tools.approval_context import set_current_session_key
+        from approval import gate as approval
+        from approval.context import set_current_session_key
         self.key, self.cards = key, []
         live = SimpleNamespace(event_stream=SimpleNamespace(lock=threading.RLock()), route=key,
                                subscribers={"app": SimpleNamespace(capabilities={"session:approve"})})
@@ -196,15 +196,15 @@ class Owner:
         approval.register_gateway_notify(key, self._answer)
 
     def _answer(self, data):
-        from tools import approval
+        from approval import gate as approval
         self.cards.append(dict(data))
         approval.resolve_gateway_approval(self.key, "once", request_id=data["request_id"])
 
     def close(self):
         from gateway.session_context import clear_session_vars
         from gateway.session_ingress import viewer_turn
-        from tools import approval
-        from tools.approval_context import reset_current_session_key
+        from approval import gate as approval
+        from approval.context import reset_current_session_key
         approval.unregister_gateway_notify(self.key)
         reset_current_session_key(self._key)
         clear_session_vars(self._vars)

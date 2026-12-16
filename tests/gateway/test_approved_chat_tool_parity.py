@@ -12,8 +12,8 @@ from gateway.run_turn_runner import TurnRunner
 from gateway.session import SessionSource
 from gateway.session_policy import _resolve_toolsets
 from hermes_cli.tools_config import _get_platform_tools
-from tools.bot_mode_dm import ensure_message_agent_tool, message_agent_authorized
-from tools.bot_mode_dm_coordination import approved_chat
+from tools.message_agent_tool import ensure_message_agent_tool, message_agent_authorized
+from bots.dm_coordination import approved_chat
 from tools.core_tool_guarantee import ensure_core_tools, stage_core_tools
 from toolsets import resolve_toolset
 

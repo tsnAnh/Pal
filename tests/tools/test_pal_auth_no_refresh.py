@@ -11,7 +11,7 @@ from tests.tools.oauth_server_double import APP, OAuthServerDouble
 from tests.waiting import wait_until
 from tools.auth_required import detect
 from tools.mcp_accounts import service_for_server
-from tools.mcp_oauth import HermesTokenStorage
+from tools.mcp.auth.flows import HermesTokenStorage
 from tools.registry import registry
 
 pytest_plugins = ("tests.tools.pal_auth_harness",)
@@ -283,7 +283,7 @@ def test_a_restart_where_every_account_is_dead_keeps_the_tools_and_each_account_
 
 
 def test_a_live_account_going_away_leaves_the_tools_a_dead_sibling_account_still_needs(servers, pal):
-    from tools.mcp_tool_lifecycle import shutdown_mcp_servers
+    from tools.mcp.runtime import shutdown_mcp_servers
 
     authorization, mcp = servers
     pal.add_connector(SLUG, "mcp_oauth", mcp.mcp_url)
@@ -312,9 +312,9 @@ def test_a_live_account_going_away_leaves_the_tools_a_dead_sibling_account_still
 
 
 def test_a_call_whose_transport_failed_after_the_sign_in_check_still_gets_the_sign_in_again_error(servers, pal, monkeypatch):
-    from tools import mcp_tool_handlers as handlers
-    from tools.mcp_tool_scope import _resolve_server_key
-    from tools import mcp_tool as core
+    from tools.mcp import handlers as handlers
+    from tools.mcp.models import _resolve_server_key
+    from tools.mcp import connection as core
 
     authorization, mcp = servers
     sign_in(pal, authorization, mcp)

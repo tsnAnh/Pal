@@ -120,7 +120,7 @@ async def _send(sender, recipient, body, monkeypatch, *, process_id):
                                   agent=_Agent(sender.home, sender.chat))
     sender.db.append_message(sender.chat, "tool", content=ack, tool_call_id=call_id, tool_name="message_agent")
     from tests.waiting import async_wait_until
-    from tools.bot_live_delivery import read_delivery_result
+    from bots.live_delivery import read_delivery_result
     delivery_id = json.loads(ack)["delivery_id"]
     await async_wait_until(lambda: (read_delivery_result(recipient.home, delivery_id) or {}).get("status") == "settled",
                            timeout=10, what="the recipient to settle the DM")

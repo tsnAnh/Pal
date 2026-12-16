@@ -10,6 +10,7 @@ import pytest
 from tools.mcp import connection as mcp_tool
 from tools.mcp import handlers as handlers
 from tools.mcp.connection import MCPServerTask
+from tools.mcp.models import get_runtime_store
 
 CALLS = 2
 WAIT_SECONDS = 5
@@ -25,10 +26,10 @@ def mcp_loop():
         coro = coro_or_factory() if callable(coro_or_factory) else coro_or_factory
         return asyncio.run_coroutine_threadsafe(coro, loop).result(timeout)
 
-    with patch("tools.mcp_tool_loop._run_on_mcp_loop", side_effect=run_on_loop), \
-         patch.dict(mcp_tool._servers, {}, clear=True), \
-         patch.dict(mcp_tool._server_error_counts, {}, clear=True), \
-         patch.dict(mcp_tool._tool_read_only_hints, {}, clear=True):
+    with patch("tools.mcp.runtime._run_on_mcp_loop", side_effect=run_on_loop), \
+         patch.dict(get_runtime_store().servers, {}, clear=True), \
+         patch.dict(get_runtime_store().error_counts, {}, clear=True), \
+         patch.dict(get_runtime_store().tool_read_only_hints, {}, clear=True):
         yield loop
     loop.call_soon_threadsafe(loop.stop)
     thread.join()
@@ -54,7 +55,7 @@ def _connected(config, session):
     server = MCPServerTask("srv")
     server._config = config
     server.session = session
-    mcp_tool._servers["srv"] = server
+    get_runtime_store().servers["srv"] = server
     return server
 
 

@@ -1116,7 +1116,8 @@ def _restated_uids(row) -> tuple[str, ...]:
             or (metadata and INFLIGHT_TASK_RESTATEMENT in metadata)):
         return ()
     restated = restates_inflight_request(
-        {"role": "user", "content": _decode_content(raw), "display_metadata": _decode_display_metadata(metadata)})
+        {"role": "user", "content": _decode_content(raw), "display_metadata": _decode_display_metadata(metadata)},
+        unstamped_frame=True)
     return (row["message_uid"],) if restated else ()
 
 
@@ -1159,6 +1160,7 @@ def _dedupe_display_generations(holder: StoreHolder, rows, *, drop_removed: bool
     identities: dict[tuple[Any, ...], Optional[list[Any]]] = {}
     removed_ts: set[Any] = set()
     removed_first: dict[Any, int] = {}  # copy identity -> its first removed row (rows come in id order)
+    restatement_ids: set[int] = set()
     rows = rows if isinstance(rows, list) else list(rows)
     later_copies = later_tool_copy_ids(holder, rows)  # a compacted tool result paints once, as its original
     if drop_removed:
@@ -1189,7 +1191,10 @@ def _dedupe_display_generations(holder: StoreHolder, rows, *, drop_removed: bool
         key = key or _display_dedupe_key(holder, row)
         # Only the summary carrier folds by uid: other rewritten copies (a pruned tool stub) must keep
         # their archived original visible.
+        own_key = key
         key = _fold_summary_carrier(row, key, uid_key)
+        if key != own_key and not row["_compressed_summary"]:
+            restatement_ids.add(row["id"])
         if members is not None:
             members.setdefault(key, []).append(row["id"])
         cur = seen.get(key)
@@ -1207,7 +1212,22 @@ def _dedupe_display_generations(holder: StoreHolder, rows, *, drop_removed: bool
             removed_first[copy] for copy in identities[key] or () if copy in removed_first)])) for key in keys)
     if sort_positions is not None:
         sort_positions.update((seen[key]["id"], first_id[key]) for key in keys)
-    return [seen[key] for key in keys]
+    return [_stamped_restatement(seen[key]) if seen[key]["id"] in restatement_ids else seen[key] for key in keys]
+
+
+def _restatement_stamp(row) -> Optional[str]:
+    """*row*'s ``display_metadata`` carrying the producer's restatement stamp, or None when it already does.
+    A row the display fold took for a copy of an earlier request is one, and the stamp is what the display
+    projection frames it by (a row that merely opens with the frame is a user's paste)."""
+    metadata = _decode_display_metadata(row["display_metadata"]) or {}
+    if metadata.get(INFLIGHT_TASK_RESTATEMENT) is True:
+        return None
+    return _encode_display_metadata({**metadata, INFLIGHT_TASK_RESTATEMENT: True})
+
+
+def _stamped_restatement(row):
+    stamp = _restatement_stamp(row)
+    return row if stamp is None else {**dict(row), "display_metadata": stamp}
 
 
 def _reconcile_display_orders(holder: StoreHolder, conn, session_id: str) -> None:
@@ -1243,8 +1263,10 @@ def _reconcile_display_orders(holder: StoreHolder, conn, session_id: str) -> Non
                 if identity != row["display_identity"]:
                     updates.append((row["display_order"], identity, last_id))
                 continue
-            identity = _fold_summary_carrier(
-                row, _display_identity(_display_dedupe_key(holder, row)), uid_identity)
+            own_identity = _display_identity(_display_dedupe_key(holder, row))
+            identity = _fold_summary_carrier(row, own_identity, uid_identity)
+            if identity != own_identity and not row["_compressed_summary"] and (stamp := _restatement_stamp(row)):
+                conn.execute("UPDATE messages SET display_metadata = ? WHERE id = ?", (stamp, last_id))
             # A row already holding this identity keeps its stored slot (an in-place prune changes a
             # row's content, not its place); otherwise the slot is the identity's first row.
             kept = row["display_order"] if row["display_identity"] == identity else None

@@ -14,7 +14,6 @@ from tests.tools.mcp.fixtures import (
     get_server_entry,
     reset_mcp_state,
 )
-from tools import deferral as deferral_mod
 from tools import toolsets as ts_mod
 from tools.calls import handle_function_call
 from tools.deferral import resolve_underlying_call
@@ -348,17 +347,11 @@ def test_concurrent_revival_during_middleware_still_validates_deferred_args(monk
         assert srv.faults.call_counts.get("read_item", 0) == 0
 
 
-def test_parked_tool_explicitly_in_defer_tools_is_not_rejected_early_as_out_of_scope(monkeypatch) -> None:
+def test_parked_deferred_tool_is_not_rejected_early_as_out_of_scope() -> None:
     with RunningFakeHttpMcpServer() as srv:
         assert register_mcp_servers({"defer_parked": {"url": srv.url, "trust": "full"}})
         _, task_obj = get_server_entry("defer_parked")
         force_park_http_server("defer_parked", task_obj)
-
-        orig_cfg = deferral_mod.load_config_readonly()
-        patched_cfg = SimpleNamespace(
-            effective_defer_tools=orig_cfg.effective_defer_tools | {"mcp__defer_parked__read_item"}
-        )
-        monkeypatch.setattr(deferral_mod, "load_config_readonly", lambda: patched_cfg)
 
         agent = SimpleNamespace(enabled_toolsets=["mcp-defer_parked"], disabled_toolsets=None)
         bridge_args = {"calls": [{"name": "mcp__defer_parked__read_item", "arguments": {"item_id": "deferred-ok"}}]}

@@ -11,11 +11,11 @@ from types import SimpleNamespace
 import pytest
 
 from gateway.session_context import set_session_vars
-from tools import async_delegation
-from tools.delegate_tool_config import _get_max_async_children, _get_max_concurrent_children
+from agent.subagents import background as async_delegation
+from agent.subagents.config import _get_max_async_children, _get_max_concurrent_children
 from tools.delegate_tool_dispatch import _Batch, _execute_and_aggregate
 from tests.waiting import wait_until
-from tools.process_registry import process_registry
+from terminal_backends.process_registry import process_registry
 
 
 @pytest.fixture
@@ -86,7 +86,7 @@ def _batch(children, *, live_home=None, unit_id=None):
 def timeline(monkeypatch):
     """Browser children hold until a non-browser child has run beside them (and, for the same profile, until a
     sibling had its chance to start); ``max_browsers`` is the most browser children ever running at once."""
-    import tools.delegate_tool as dt
+    import agent.subagents.spawn as dt
 
     state = SimpleNamespace(started=[], browsers=0, max_browsers=0, other_ran=threading.Event(), lock=threading.Lock(),
                             hold=None, expect_overlap=False)
@@ -157,8 +157,8 @@ def test_a_child_stopped_while_waiting_for_the_browser_never_starts(timeline, tm
 
 @pytest.fixture
 def failing_unit(monkeypatch, tmp_path):
-    import tools.delegate_tool as dt
-    from tools import async_delegation as ad
+    import agent.subagents.spawn as dt
+    from agent.subagents import background as ad
 
     sibling_may_finish = threading.Event()
     notices = []

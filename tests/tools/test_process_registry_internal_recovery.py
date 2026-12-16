@@ -4,9 +4,9 @@ import sys
 
 import pytest
 
-import tools.process_registry as module
+import terminal_backends.process_registry as module
 from hermes_constants import get_hermes_home, reset_hermes_home_override, set_hermes_home_override
-from tools.process_registry import InternalProcessPolicy, ProcessRegistry, ProcessSession
+from terminal_backends.process_registry import InternalProcessPolicy, ProcessRegistry, ProcessSession
 
 pytestmark = pytest.mark.platforms("posix")
 

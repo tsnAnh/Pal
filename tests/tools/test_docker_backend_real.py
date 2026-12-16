@@ -209,8 +209,8 @@ def test_exported_env_persists_between_commands(docker_task):
 
 
 def test_stream_for_another_user_does_not_keep_the_containers_root_home():
-    from tools.environments import streams
-    from tools.environments.docker import DockerEnvironment
+    from terminal_backends import streams
+    from terminal_backends.docker import DockerEnvironment
 
     env = DockerEnvironment(image=_IMAGE, extra_args=["--env", "HOME=/root"],
                             task_id=f"rb-home-{uuid.uuid4().hex[:8]}", persist_across_processes=False)

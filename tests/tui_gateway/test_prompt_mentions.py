@@ -6,7 +6,7 @@ from tests.fixtures.bot_mentions import add_bot_profiles, install_fakes
 from tests.waiting import wait_until
 from tools import bot_live_delivery as mailbox
 from tools import bot_mode_probe
-from tools.bot_mode_dm import FAN_OUT_MAX
+from tools.message_agent_tool import FAN_OUT_MAX
 from tui_gateway import server
 from tui_gateway.prompt_mentions import InvalidMentions, Mentions, delivery_id, deliver_all
 

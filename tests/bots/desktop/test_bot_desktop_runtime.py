@@ -504,7 +504,7 @@ def _headless_host(monkeypatch, *, auto_start: bool):
     monkeypatch.delenv("DISPLAY", raising=False)
     monkeypatch.delenv("WAYLAND_DISPLAY", raising=False)
     monkeypatch.setattr("hermes_cli.config.load_config_readonly", lambda: {"bot_desktop": {"auto_start": auto_start}})
-    from tools.bot_desktop import placement
+    from bots.desktop import placement
     monkeypatch.setattr(placement, "resolve", lambda: placement.Placement(placement.GATEWAY, ""))
 
 

@@ -10,9 +10,9 @@ from types import SimpleNamespace
 
 import pytest
 
-import tools.process_registry as module
-from tools import bot_mode_dm
-from tools.process_registry import (
+import terminal_backends.process_registry as module
+from bots import dm_delivery as bot_mode_dm
+from terminal_backends.process_registry import (
     FINISHED_LISTING_RETENTION_SECONDS,
     InternalProcessPolicy,
     ProcessRegistry,

@@ -7,7 +7,7 @@ import pytest
 
 from agent.tool_yield_budget import YieldPolicy, batch_yield_budget, resolve_yield_policy
 from tools import interrupt as interrupt_mod
-from tools.interrupt import YieldReason
+from tools.context import YieldReason
 from tests.waiting import wait_until
 
 

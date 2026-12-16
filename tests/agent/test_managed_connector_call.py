@@ -14,12 +14,12 @@ from gateway.session_ingress import viewer_turn
 from hermes_cli import mcp_catalog, plugins
 from run_agent import AIAgent
 from tools import approval, mcp_tool, mcp_tool_loop
-from tools.approval_context import reset_current_session_key, set_current_session_key
+from approval.context import reset_current_session_key, set_current_session_key
 from tools.connectors.data_use import collect_data_use, record_data_use
-from tools.mcp_tool_handlers import _make_tool_handler
+from tools.mcp.handlers import _make_tool_handler
 from tools.mcp_tool_registration import _record_tool_trust_metadata
 from tools.mcp_tool_rpc_gate import InFlightCalls, RpcGate
-from tools.mcp_tool_scope import _server_key
+from tools.mcp.models import _server_key
 from tools.registry import registry, session_tool_scope
 
 _NAME = "mcp__upwork__send_message"

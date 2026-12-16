@@ -88,7 +88,7 @@ def test_terminal_keeps_host_xdg_while_screen_runs(monkeypatch):
 
 
 def test_background_process_keeps_host_xdg_while_screen_runs(monkeypatch):
-    from tools.process_registry import ProcessRegistry
+    from terminal_backends.process_registry import ProcessRegistry
 
     _publish(monkeypatch, dict(_SCREEN))
     _host_xdg(monkeypatch)
@@ -102,7 +102,7 @@ def test_no_screen_leaves_terminal_xdg_alone(monkeypatch):
 
 
 def test_display_launch_helper_still_gets_redirected_xdg(monkeypatch):
-    from tools.bot_desktop import runtime
+    from bots.desktop import runtime
 
     monkeypatch.setattr(runtime, "published_env", lambda: dict(_SCREEN))
     monkeypatch.setattr(runtime, "touch_activity", lambda: None)

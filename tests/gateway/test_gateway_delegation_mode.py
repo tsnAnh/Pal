@@ -137,7 +137,7 @@ def dispatches(monkeypatch):
 
 def _completions() -> list[dict]:
     """Drain the completion events the async registry queued for the gateway's watcher."""
-    from tools.process_registry import process_registry
+    from terminal_backends.process_registry import process_registry
 
     events = []
     while not process_registry.completion_queue.empty():

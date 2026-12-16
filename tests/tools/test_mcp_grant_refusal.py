@@ -48,7 +48,7 @@ SHAPES = ("structured", "json", "lead")
 @pytest.fixture
 def fake_t3(tmp_path):
     from tools.mcp.manager import register_mcp_servers
-    from tools.mcp_tool_lifecycle import shutdown_mcp_servers
+    from tools.mcp.runtime import shutdown_mcp_servers
 
     path = tmp_path / "fake_t3_grant_server.py"
     path.write_text(SERVER, encoding="utf-8")

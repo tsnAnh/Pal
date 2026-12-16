@@ -368,7 +368,7 @@ def test_a_redial_between_admission_and_the_waiter_still_ends_the_wait(gateway, 
 def test_the_dock_and_stop_after_a_hang_up_redial(gateway, conn, tools):
     gateway.hang_up(conn)
     view = tools.process_view()
-    assert view is not None and tools.process_registry() is view
+    assert view is not None and terminal_backends.process_registry() is view
     view.kill_all()
     assert [method for method, _ in gateway.lives[1].calls][:2] == ["session.resume", "process.stop"]
 

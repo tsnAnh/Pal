@@ -10,7 +10,7 @@ from hermes_cli.config import get_env_value, save_env_value
 from hermes_cli.mcp_config import _get_mcp_servers, _remove_mcp_server, _save_mcp_server
 from hermes_constants import get_hermes_home
 from tools.mcp_accounts import AccountError, api_key_env
-from tools.mcp_oauth import HermesTokenStorage
+from tools.mcp.auth.flows import HermesTokenStorage
 
 SLUG = "linear"
 URL = "https://mcp.linear.app/mcp"
@@ -107,7 +107,7 @@ def test_saving_a_whole_connector_without_accounts_keeps_the_accounts_it_has():
 
 def test_an_api_key_accounts_own_authorization_header_never_replaces_the_templates():
     write_servers({"github": {**GITHUB, "accounts": {"default": {}, "work": {"api_key_env": "MCP_GITHUB__WORK_API_KEY"}}}})
-    from tools.mcp_tool_config import _load_mcp_config
+    from tools.mcp.transport import _load_mcp_config
 
     expanded = _load_mcp_config(interpolate=False)
     assert expanded["github@work"]["headers"]["Authorization"] == "Bearer ${MCP_GITHUB__WORK_API_KEY}"

@@ -4,7 +4,7 @@ import json
 
 import pytest
 
-import toolsets
+import tools.toolsets
 from gateway.audience import Audience
 from gateway.config import Platform
 from gateway.desk import ItemKind, ItemState
@@ -12,7 +12,7 @@ from gateway.desk.service import Desk
 from gateway.session import SessionSource, build_session_key
 from gateway.session_context import clear_session_vars, set_session_vars
 from tools import owner_handoff_tool
-from tools.approval_context import set_current_observability_context
+from approval.context import set_current_observability_context
 
 OWNER, ALICE = "U0OWNER", "U0ALICE"
 

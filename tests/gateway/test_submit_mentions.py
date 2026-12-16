@@ -6,7 +6,7 @@ from tests.fixtures.bot_mentions import add_bot_profiles, install_fakes
 from tests.gateway.test_prompt_queued_controls import _call, _connection
 from tests.gateway.test_session_authority_cancel_settlement import _authority
 from tools import bot_mode_probe
-from tools.bot_mode_dm import FAN_OUT_MAX
+from tools.message_agent_tool import FAN_OUT_MAX
 
 TYPED = "@Scribe can you review this?"
 

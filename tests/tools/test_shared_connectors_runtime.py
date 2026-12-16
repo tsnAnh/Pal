@@ -13,11 +13,12 @@ import model_tools
 from agent.secret_scope import current_secret_scope
 from hermes_cli.config import load_config
 from hermes_cli.tools_config import _get_platform_tools
-from tools import mcp_action_gate, mcp_tool
-from tools import mcp_tool_handlers as handlers
-from tools import mcp_tool_registration as registration
-from tools.mcp_tool_common import mcp_server_enabled
-from tools.mcp_tool_config import connector_configs
+from tools import mcp_action_gate
+from tools.mcp import connection as mcp_tool
+from tools.mcp import handlers as handlers
+from tools.mcp import handlers as registration
+from tools.mcp.models import mcp_server_enabled
+from tools.mcp.transport import connector_configs
 from tools.registry import registry
 
 URL = "https://mcp.upwork.com/mcp"
@@ -127,7 +128,7 @@ def test_a_bots_own_value_for_the_same_variable_never_replaces_the_roots(world):
 
 
 def test_a_shared_key_server_the_root_has_no_key_for_stays_unresolved_for_a_bot_that_has_one(world):
-    from tools.mcp_tool_config import _require_rendered_remote
+    from tools.mcp.transport import _require_rendered_remote
 
     _root, bot = world
     write_env(bot, **{GITHUB_KEY: "bot-key"})
@@ -169,7 +170,7 @@ def test_a_shared_stdio_servers_env_secret_resolves_from_the_root_for_a_bot(worl
 
 
 def test_the_connect_time_render_of_a_shared_server_also_uses_the_roots_key(world):
-    from tools.mcp_tool_config import _interpolate_env_vars
+    from tools.mcp.transport import _interpolate_env_vars
 
     root, bot = world
     write_env(root, **{GITHUB_KEY: "root-key"})

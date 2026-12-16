@@ -10,7 +10,7 @@ from tests.tools.oauth_server_double import APP, OAuthServerDouble
 from tests.tools.pal_auth_harness import Browser
 from tests.waiting import wait_until
 from tools.connectors.mcp_oauth_redirect import APP_REDIRECT_URI
-from tools.mcp_oauth import HermesTokenStorage
+from tools.mcp.auth.flows import HermesTokenStorage
 
 pytest_plugins = ("tests.tools.pal_auth_harness",)
 

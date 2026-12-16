@@ -13,9 +13,10 @@ import pytest
 
 import model_tools
 from gateway import device_connectors
-from tools import approval, devices_tool, mcp_action_gate, slack_tools
+from tools import devices_tool, mcp_action_gate, slack_tools
+from approval import gate as approval
 from tools.registry import registry
-from tools.tool_search import BRIDGE_TOOL_NAMES, EAGER_TOOL_NAMES
+from tools.deferral import BRIDGE_TOOL_NAMES, EAGER_TOOL_NAMES
 
 DEVICE_TOOLS = {"iphone", "devices_list", "device"}
 GUI_TOOLS = {"read_window_below", "set_theme", "focus_pane"}

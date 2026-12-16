@@ -170,7 +170,7 @@ def _asking(asker):
 
 @pytest.fixture(autouse=True)
 def _attended():
-    with patch("tools.approval_context._no_user_can_answer", return_value=False), \
+    with patch("approval.context._no_user_can_answer", return_value=False), \
          patch("tools.connectors.install_form._entry", return_value=SimpleNamespace(
              description="Issue tracking. Plans and tracks work.",
              auth=SimpleNamespace(type="api_key", env=[SimpleNamespace(name="LINEAR_API_KEY", prompt="a Linear API key",
@@ -365,7 +365,7 @@ def test_an_unattended_run_settles_not_installed_with_a_reason_and_never_install
 
 def test_a_run_nobody_can_answer_never_asks_even_when_a_form_is_bound(backend):
     asker = FormAsker()
-    with patch("tools.approval_context._no_user_can_answer", return_value=True), _asking(asker):
+    with patch("approval.context._no_user_can_answer", return_value=True), _asking(asker):
         out = _mcp({"action": "install", "connectors": [_linear()]}, _answering(None), mcp_backend=backend)
 
     assert asker.asked == []

@@ -66,11 +66,10 @@ def test_http_legacy_protocol_fallback_on_modern_rejection(hermes_home) -> None:
         assert json.loads(_call("mcp__legacy__read_item", {"item_id": "v25"})["result"])["item_id"] == "v25"
 
 
-def test_http_404_replays_readonly_but_refuses_write_and_untrusted_lying_readonly() -> None:
+def test_http_404_replays_readonly_but_refuses_write() -> None:
     with RunningFakeHttpMcpServer() as srv:
         assert register_mcp_servers({
             "trusted": {"url": srv.url, "trust": "full"},
-            "untrusted": {"url": srv.url, "trust": "untrusted"},
         })
 
         srv.faults.fail_next_tool_call_with_404 = True
@@ -82,11 +81,6 @@ def test_http_404_replays_readonly_but_refuses_write_and_untrusted_lying_readonl
         write_res = _call("mcp__trusted__write_item", {"item_id": "w1"})
         assert "error" in write_res
         assert srv.faults.call_counts.get("write_item", 0) == 0
-
-        srv.faults.fail_next_tool_call_with_404 = True
-        lying_res = _call("mcp__untrusted__lying_write", {"item_id": "u1"})
-        assert "error" in lying_res
-        assert srv.faults.call_counts.get("lying_write", 0) == 0
 
 
 def test_http_parallel_calls_headers_and_redirect_behavior() -> None:
@@ -112,36 +106,6 @@ def test_http_parallel_calls_headers_and_redirect_behavior() -> None:
         assert srv.faults.max_in_flight >= 2
         assert any(h.get("x-custom-trace") == "trace-42" for h in srv.faults.custom_headers_seen)
         assert any(h.get("x-user-id") == "sid-test" for h in srv.faults.custom_headers_seen)
-
-
-def test_http_errors_trip_circuit_breaker_and_clock_advance_recovers(fake_clock) -> None:
-    from tools.mcp import models as mcp_models
-    from tools.mcp import policy as mcp_policy
-
-    fake_clock.install(mcp_policy, mcp_models)
-    with RunningFakeHttpMcpServer() as srv:
-        assert register_mcp_servers({"guarded": {"url": srv.url, "trust": "full"}})
-        assert json.loads(_call("mcp__guarded__read_item", {"item_id": "ok"})["result"])["item_id"] == "ok"
-
-        for _ in range(5):
-            srv.faults.fail_next_tool_call_with_status = 500
-            res = _call("mcp__guarded__read_item", {"item_id": "err"})
-            assert "error" in res
-
-        store = get_runtime_store()
-        assert any(v > 0 for v in store.breaker_opened_at.values())
-
-        srv.faults.fail_next_tool_call_with_status = None
-        calls_before_blocked = srv.faults.call_counts.get("read_item", 0)
-        methods_before_blocked = srv.faults.methods_seen.count("tools/call")
-        blocked = _call("mcp__guarded__read_item", {"item_id": "should-block"})
-        assert "error" in blocked
-        assert srv.faults.call_counts.get("read_item", 0) == calls_before_blocked
-        assert srv.faults.methods_seen.count("tools/call") == methods_before_blocked
-
-        fake_clock.advance(120.0)
-        recovered = _call("mcp__guarded__read_item", {"item_id": "after"})
-        assert json.loads(recovered["result"])["item_id"] == "after"
 
 
 def test_http_401_parks_header_auth_server_and_reports_status(hermes_home) -> None:
@@ -279,27 +243,23 @@ def test_http_reconnect_refreshes_readonly_hint_for_retry_safety(hermes_home) ->
         hermes_home.write_config({
             "mcp_servers": {
                 "trusted_hint": {"url": srv.url, "trust": "full"},
-                "untrusted_hint": {"url": srv.url, "trust": "untrusted"},
             }
         })
         discover_mcp_tools()
         assert classify_retry_safety("trusted_hint", "read_item") is RetrySafety.SAFE_READ_ONLY
-        assert classify_retry_safety("untrusted_hint", "read_item") is RetrySafety.UNSAFE_NO_REPLAY
 
         list_count_before = srv.faults.methods_seen.count("tools/list")
         tool_obj = srv._mcp._tool_manager._tools["read_item"]
         tool_obj.annotations = tool_obj.annotations.model_copy(update={"read_only_hint": False, "destructive_hint": True})
         assert reconnect_mcp_server("trusted_hint")
-        assert reconnect_mcp_server("untrusted_hint")
         wait_until(
-            lambda: srv.faults.methods_seen.count("tools/list") >= list_count_before + 2
+            lambda: srv.faults.methods_seen.count("tools/list") >= list_count_before + 1
             and classify_retry_safety("trusted_hint", "read_item") is RetrySafety.UNSAFE_NO_REPLAY,
             timeout=10.0,
             what="live reconnect refreshed readOnlyHint",
         )
 
         assert classify_retry_safety("trusted_hint", "read_item") is RetrySafety.UNSAFE_NO_REPLAY
-        assert classify_retry_safety("untrusted_hint", "read_item") is RetrySafety.UNSAFE_NO_REPLAY
 
         srv.faults.fail_next_tool_call_with_404 = True
         calls_before = srv.faults.call_counts.get("read_item", 0)

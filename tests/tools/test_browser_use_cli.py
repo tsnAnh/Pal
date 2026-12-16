@@ -565,7 +565,7 @@ class TestOwnTabPreamble:
 
     def test_two_chats_of_one_bot_do_not_share_a_tab(self, tmp_path, monkeypatch):
         """The bot's chat and its routines drive one Chromium on its screen, each with its own daemon and tab."""
-        monkeypatch.setattr("tools.browser_session_cdp.get_cdp_override", lambda: "")
+        monkeypatch.setattr("browser.session_cdp.get_cdp_override", lambda: "")
         monkeypatch.setattr(bs_cloud, "get_cloud_provider", lambda: None)
         monkeypatch.setattr(bs, "get_session_info", lambda key: {
             "cdp_url": "ws://127.0.0.1:9222/devtools/browser/x", "features": {"local": True}, "shared_profile": True})

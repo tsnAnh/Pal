@@ -10,7 +10,7 @@ from tests.fixtures.bot_dm_translator import ENGLISH_PROSE, FAILED, MARKER, VIET
 from tests.gateway.test_session_bot_retry import KEY, _admissions, _settle_quietly
 from tests.waiting import async_wait_until
 from tools.bot_dm_language import COUNTER_FILE
-from tools.bot_live_delivery import read_delivery_result
+from bots.live_delivery import read_delivery_result
 
 pytest_plugins = ["tests.gateway.test_session_bot_retry", "tests.fixtures.bot_dm_translator"]
 

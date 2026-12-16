@@ -14,7 +14,7 @@ import pytest
 from tests.tools import test_bot_mode_drafts as drafts
 from tests.tools import test_mcp_action_gate as mcp
 from tools import outbound_send_grant
-from tools.approval_context import get_current_session_key
+from approval.context import get_current_session_key
 from tools.bot_mode_drafts import NOT_SENT_NOBODY_TO_ASK, review_outbound
 from tools.clarify_split import split_clarify_arguments
 from tools.clarify_tool import CLARIFY_SCHEMA, clarify_tool
@@ -123,7 +123,7 @@ class TestTheSecondCardStillAppears:
     def test_another_session_cannot_redeem_it(self, bot_home, owner_app):
         owner = _owner("deny")
         _ask(SEND_OPTION)
-        from tools import approval_context
+        from approval import context as approval_context
         token = approval_context.set_current_session_key("some-other-chat")
         try:
             assert not outbound_send_grant.redeem(EMAIL, THREAD_ARGS)

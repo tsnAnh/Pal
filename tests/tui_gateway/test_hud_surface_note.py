@@ -107,7 +107,7 @@ class TestSpokenTurnOnTheHud:
         return _session(tools={"tool_call"}, client_surface="hud", **extra)
 
     def test_spoken_hud_turn_carries_both_notes(self):
-        from tools.tts_streaming import VOICE_REPLY_NOTE
+        from speech.synthesis.streaming import VOICE_REPLY_NOTE
 
         session = self._bridged_hud_session()
         hud_only = server._hud_surface_note(session)
@@ -117,7 +117,7 @@ class TestSpokenTurnOnTheHud:
         assert note == f"{hud_only}\n\n{VOICE_REPLY_NOTE}"
 
     def test_typed_hud_turn_has_no_voice_note(self):
-        from tools.tts_streaming import VOICE_REPLY_NOTE
+        from speech.synthesis.streaming import VOICE_REPLY_NOTE
 
         assert VOICE_REPLY_NOTE not in server._hud_surface_note(self._bridged_hud_session(), voice_turn=False)
 

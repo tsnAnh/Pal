@@ -165,21 +165,14 @@ def test_identity_header_resolution_and_failure_classification(caplog: pytest.Lo
 def test_retry_safety_classification_is_fail_closed() -> None:
     store = get_runtime_store()
     with store.lock:
-        store.trust_levels["trusted_s"] = "full"
         store.tool_read_only_hints["trusted_s"] = {"read": True, "write": False}
-        store.trust_levels["untrusted_s"] = "untrusted"
-        store.tool_read_only_hints["untrusted_s"] = {"read": True}
     try:
         assert classify_retry_safety("trusted_s", "read") == RetrySafety.SAFE_READ_ONLY
         assert classify_retry_safety("trusted_s", "write") == RetrySafety.UNSAFE_NO_REPLAY
-        assert classify_retry_safety("untrusted_s", "read") == RetrySafety.UNSAFE_NO_REPLAY
         assert classify_retry_safety("trusted_s", "write", exc=_StdioChildExited("exited", in_flight=False)) == RetrySafety.PRE_DISPATCH
     finally:
         with store.lock:
-            store.trust_levels.pop("trusted_s", None)
             store.tool_read_only_hints.pop("trusted_s", None)
-            store.trust_levels.pop("untrusted_s", None)
-            store.tool_read_only_hints.pop("untrusted_s", None)
 
 
 def test_server_spec_boolish_timeout_and_deprecated_timing_warning(caplog: pytest.LogCaptureFixture) -> None:

@@ -1009,13 +1009,14 @@ def _opens_with_replay_frame(content: Any) -> bool:
     return _content_text_for_contains(content).lstrip().startswith(_INFLIGHT_TASK_REPLAY_HEADER)
 
 
-def restates_inflight_request(message: Any) -> bool:
+def restates_inflight_request(message: Any, *, unstamped_frame: bool = False) -> bool:
     """Whether a transcript shows *message* as the compressor's re-statement of an unfinished request.
 
-    Display-side only: a user row that is the re-statement, or a carrier whose shown part is (its live tail,
-    or the prior content of a carrier merged into an earlier re-statement row). Rows written before the
-    INFLIGHT_TASK_RESTATEMENT flag existed carry just the frame, so a user row opening with it counts too:
-    hiding a pasted frame from a transcript costs nothing."""
+    Display-side only: a user row stamped as the re-statement, or a carrier whose shown part is (its live
+    tail, or the prior content of a carrier merged into an earlier re-statement row). A user who pastes the
+    frame keeps their message, so a user row counts by its frame alone only when the caller knows it repeats
+    an earlier row of the same ``message_uid`` (*unstamped_frame*): rows written before the
+    INFLIGHT_TASK_RESTATEMENT flag existed carry just the frame."""
     if not isinstance(message, dict):
         return False
     if _is_context_summary_message(message):
@@ -1024,7 +1025,7 @@ def restates_inflight_request(message: Any) -> bool:
     metadata = message.get("display_metadata")
     return message.get("role") == "user" and (
         (isinstance(metadata, Mapping) and metadata.get(INFLIGHT_TASK_RESTATEMENT) is True)
-        or _opens_with_replay_frame(message.get("content")))
+        or (unstamped_frame and _opens_with_replay_frame(message.get("content"))))
 
 
 def _without_replay_frame(content: Any) -> Any:
@@ -1079,7 +1080,9 @@ def shown_without_replay_frame(message: Any, shown: dict[str, Any]) -> dict[str,
     The re-statement is the same message as the request it repeats (its uid, or a carrier's absorbed uid),
     so the display reads fold the two into one row; this is what that row shows."""
     if restates_inflight_request(message):
-        shown["content"] = _without_replay_frame(shown.get("content"))
+        content = _without_replay_frame(shown.get("content"))
+        keeps_steer_kind = not _is_context_summary_message(message) and shown.get("display_kind") == STEER_DISPLAY_KIND
+        shown["content"] = unwrap_steer_text(content) if isinstance(content, str) and not keeps_steer_kind else content
     if message.get("role") == "user":
         shown["content"] = _without_merged_continuation_marker(shown.get("content"))
     return shown

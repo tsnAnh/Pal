@@ -12,8 +12,9 @@ from unittest.mock import MagicMock
 import pytest
 
 import hermes_cli.config as hc
-from tools import approval, approval_context
-from tools.approval import check_all_command_guards, check_dangerous_command, check_execute_code_guard
+from approval import gate as approval
+from approval import context as approval_context
+from approval.gate import check_all_command_guards, check_dangerous_command, check_execute_code_guard
 
 SESSION = "no-prompt-session"
 DANGEROUS_COMMANDS = [
@@ -182,7 +183,7 @@ def test_plugin_block_directive_still_blocks(interactive_gateway, monkeypatch):
 
 
 def test_instruction_file_write_goes_through_while_credential_writes_stay_denied(interactive_gateway, tmp_path, monkeypatch):
-    from tools.file_tools import write_file_tool
+    from tools.builtin.files.tool import write_file_tool
 
     monkeypatch.setenv("HOME", str(tmp_path))
     monkeypatch.chdir(tmp_path)
@@ -230,7 +231,7 @@ def test_an_outbound_draft_card_carries_the_short_question_the_draft_and_once_or
 
 
 def test_an_elicitation_consent_card_carries_its_own_question_after_a_details_bubble(owner):
-    from tools.approval_prompt import request_elicitation_consent
+    from approval.prompt import request_elicitation_consent
 
     verdict = request_elicitation_consent(
         "Fill the saved card on shop.example", "Payment card autofill", question="Fill in your card?")
@@ -242,7 +243,7 @@ def test_an_elicitation_consent_card_carries_its_own_question_after_a_details_bu
 
 
 def test_an_owner_deny_of_a_consent_is_final_until_the_next_owner_message(owner):
-    from tools.approval_prompt import request_elicitation_consent
+    from approval.prompt import request_elicitation_consent
 
     owner.choice = "deny"
     ask = lambda: request_elicitation_consent("Fill the saved card on shop.example", "Payment card autofill")

@@ -13,7 +13,7 @@ import pytest
 
 from agent.delegation_context import delegated_child_context
 from tests.agent.test_api_content_sidecar import _build, _FakeAgent
-from tools.bot_relay import delivery_turn_author
+from bots.relay import delivery_turn_author
 from tui_gateway import server as srv
 
 

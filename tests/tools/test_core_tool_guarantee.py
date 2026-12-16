@@ -8,7 +8,7 @@ from unittest.mock import MagicMock, patch
 import pytest
 
 from tools import core_tool_guarantee, devices_tool
-from tools.bot_mode_dm import message_agent_authorized, message_agent_tool
+from bots.dm_delivery import message_agent_authorized, message_agent_tool
 from tools.core_tool_guarantee import ensure_core_tools, stage_core_tools
 
 DEVICE_DEFS = [{"type": "function", "function": {"name": name, "description": "", "parameters": {}}}
@@ -92,7 +92,7 @@ def test_a_bot_that_switched_dms_off_stays_without_the_tool(tmp_path):
 
 def test_a_missing_message_agent_that_cannot_be_repaired_is_reported_once_in_plain_words(tmp_path, monkeypatch):
     agent = _desktop_agent(_managed(tmp_path))
-    monkeypatch.setattr("tools.bot_mode_dm.message_agent_tool_schema",
+    monkeypatch.setattr("bots.dm_delivery.message_agent_tool_schema",
                         lambda: (_ for _ in ()).throw(RuntimeError("schema build exploded")))
     assert ensure_core_tools(agent) == ["message_agent"]
     assert ensure_core_tools(agent) == ["message_agent"]
@@ -144,7 +144,7 @@ def test_device_tool_is_never_added_where_it_is_not_expected(tmp_path, monkeypat
 
 
 def _surface_agent(home: Path, surface: str):
-    from tools.bot_mode_dm_coordination import ScheduledRun, mark_approved_chat, mark_owner_surface
+    from bots.dm_coordination import ScheduledRun, mark_approved_chat, mark_owner_surface
 
     agent = types.SimpleNamespace(
         persistence=types.SimpleNamespace(scope=types.SimpleNamespace(profile_dir=home),

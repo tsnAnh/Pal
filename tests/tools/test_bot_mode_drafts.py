@@ -4,7 +4,8 @@ import textwrap
 import pytest
 
 import hermes_cli.config as hc
-from tools import approval, approval_context
+from approval import gate as approval
+from approval import context as approval_context
 from tools.bot_mode_drafts import NOT_SENT_NOBODY_TO_ASK, classify_outbound, review_outbound
 
 SESSION = "bot-chat-session"

@@ -13,8 +13,8 @@ from agent.turn_author import owner_turn
 from gateway.approval_actor import clarify_refusal
 from gateway.platforms.base import BasePlatformAdapter, SendResult
 from gateway.session_context import clear_session_vars, set_session_vars
-from tools import clarify_gateway
-from tools.approval_detection import detect_dangerous_command
+from approval import clarify_gateway as clarify_gateway
+from approval.detection.patterns import detect_dangerous_command
 from tools.clarify_tool import clarify_tool
 from tools.owner_decisions import DecisionRefused, DecisionStore, NewDecision, Scope, turn_note
 from tools.owner_decisions.tool import decision_record

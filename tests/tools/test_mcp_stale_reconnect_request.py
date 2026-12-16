@@ -20,7 +20,7 @@ async def test_a_reconnect_request_made_while_the_server_was_down_does_not_tear_
 
     task._wait_for_lifecycle_event = lifecycle
     task._reconnect_event.set()
-    with patch("tools.mcp_tool_transport._events.start_refresh_task", return_value=None):
+    with patch("tools.mcp.transport._events.start_refresh_task", return_value=None):
         assert await task._serve_session(MagicMock(), 5.0) == "shutdown"
     assert seen == [False]
     assert task._ready.is_set()

@@ -2,7 +2,7 @@ import threading
 
 import pytest
 
-from tools.approval import _gateway_queues
+from approval.gate import _gateway_queues
 from tools.approval_gateway_wait import _ApprovalEntry
 from tui_gateway import server
 

@@ -14,7 +14,7 @@ from gateway.platforms.base import SendResult
 from gateway.session import SessionSource
 from tests.gateway.test_run_progress_topics import ProgressCaptureAdapter, _make_runner
 from tools import clarify_gateway
-from tools.environments.base import get_activity_callback
+from terminal_backends.environment import get_activity_callback
 
 SESSION_KEY = "agent:main:slack:dm:D1"
 QUESTION = "Should I run it now?"

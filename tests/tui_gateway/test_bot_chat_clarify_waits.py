@@ -14,7 +14,7 @@ from tui_gateway import server, server_requests
 
 @pytest.mark.parametrize('bot_chat, expected', [(True, None), (False, 1)])
 def test_a_bot_chat_question_has_no_deadline(monkeypatch, bot_chat, expected):
-    monkeypatch.setattr('tools.clarify_gateway.get_clarify_timeout', lambda: 1)
+    monkeypatch.setattr('approval.clarify_gateway.get_clarify_timeout', lambda: 1)
     monkeypatch.setattr(server, '_is_bot_mode_session', lambda _session: bot_chat)
     monkeypatch.setitem(server._sessions, 'sid-bot', {'agent': types.SimpleNamespace()})
     sent = {}
