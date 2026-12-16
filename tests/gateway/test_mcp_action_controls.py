@@ -7,11 +7,12 @@ for that chat alone and dies with the chat's approval state.
 
 import pytest
 
+from approval import gate as approval
 from gateway.session_controls import AuthorityConnection
 from hermes_cli import mcp_catalog
 from tests.gateway.test_ios_session_surface import _create
 from tests.gateway.test_session_create_tier_cwd import _owner
-from tools import approval, mcp_action_gate
+from tools import mcp_action_gate
 
 pytestmark = pytest.mark.usefixtures('authority_cwd_in_tmp')
 

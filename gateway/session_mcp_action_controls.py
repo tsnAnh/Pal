@@ -10,12 +10,12 @@ from persistence.core.errors import AuthorityRefusal as RuntimeStoreError
 def _chat_kind(authority, session_id):
     from gateway.config import Platform
     from gateway.session_iphone_toolset import SessionKind, session_kind
+    from gateway.session_persistence import authority_persistence
     from gateway.session_policy import restore_policy
-    from hermes_state_local import local_receipt
     if authority.sessions[session_id].source.platform != Platform.LOCAL:
         return SessionKind.OTHER
     try:
-        policy = restore_policy(local_receipt(authority.db, session_id)['policy'])
+        policy = restore_policy(authority_persistence(authority).bindings.receipt(session_id).policy)
     except RuntimeStoreError:
         return SessionKind.OTHER
     return session_kind(authority, policy, session_id)

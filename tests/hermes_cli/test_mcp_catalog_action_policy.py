@@ -56,13 +56,16 @@ def test_a_malformed_policy_or_sign_in_declaration_is_a_manifest_error(tmp_path,
 
 def test_discovery_records_the_policy_per_server_and_a_removed_scope_forgets_it():
     from types import SimpleNamespace
-    from tools import mcp_tool, mcp_tool_registration as registration
+
+    from tools.mcp.models import get_runtime_store
+    store = get_runtime_store()
+    from tools.mcp import handlers as registration
     cfg = mcp_catalog._build_server_config(mcp_catalog.get_entry("upwork"), None)
     registration._record_tool_trust_metadata("upwork", cfg, [SimpleNamespace(name="search_jobs", annotations=None)])
     try:
-        assert isinstance(mcp_tool._server_action_policies["upwork"], mcp_action_gate.ActionPolicy)
+        assert isinstance(store.action_policies["upwork"], mcp_action_gate.ActionPolicy)
         registration._record_tool_trust_metadata("upwork", {"url": cfg["url"]}, [])
-        assert "upwork" not in mcp_tool._server_action_policies
+        assert "upwork" not in store.action_policies
     finally:
-        mcp_tool._server_action_policies.pop("upwork", None)
-        mcp_tool._tool_read_only_hints.pop("upwork", None)
+        store.action_policies.pop("upwork", None)
+        store.tool_read_only_hints.pop("upwork", None)
