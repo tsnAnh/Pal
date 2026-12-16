@@ -33,10 +33,10 @@ from persistence.sqlite.conversation._store.identity import (
 )
 from persistence.sqlite.conversation._store.messages_sql import (
     DISPLAY_VISIBLE_SQL, _ACTIVE_IDS_SQL, _ARCHIVE_ACTIVE_SQL, _BUMP_GENERATION_SQL, _DELETE_COMPRESSION_LOCK_SQL,
-    _DISPLAY_ACTIVE_CLAUSE, _DISPLAY_INDEX_MISSING_SQL, _DISPLAY_META_ROW_SQL, _INSERT_MESSAGE_SQL, _INVALID,
+    _DISPLAY_ACTIVE_CLAUSE, _DISPLAY_INDEX_MISSING_SQL, _DISPLAY_META_ROW_SQL, _INSERT_MESSAGE_SQL,
     _LIVE_IDENTITY_SQL, _MESSAGE_SCHEMA_KEYS, _MESSAGE_WRITE_COLUMNS, _RESET_COUNTERS_SQL, _SET_CODEX_REASONING_SQL,
     _SET_COUNTERS_SQL, _SET_DISPLAY_META_SQL, _SHADOWED_CHECKPOINT_ROWS_SQL, _TURN_LEASE_ROW_SQL, _coerce_timestamp,
-    _lineage_rows_sql, _parse_tool_calls, _scrub_surrogates, _stale_holder, _tool_calls_count, _tool_calls_len, logger,
+    _decode_display_metadata, _encode_display_metadata, _lineage_rows_sql, _parse_tool_calls, _scrub_surrogates, _stale_holder, _tool_calls_count, _tool_calls_len, logger,
 )
 from persistence.sqlite.conversation._store.rules import (
     CANONICAL_ROW, DATA_USE, DB_ROW_SNAPSHOT, TOOL_CALL_UID, _is_checkpoint_item, _newest_checkpoint_carrier,
@@ -89,41 +89,6 @@ def _decode_content(content: Any) -> Any:
         return _json_or(content[len(_CONTENT_JSON_PREFIX):], content,
             "Failed to decode JSON-encoded message content; returning raw string")
     return content
-
-
-def _encode_display_metadata(display_metadata: Any) -> Optional[str]:
-    """Serialize ``display_metadata`` for its TEXT column; an already-serialized JSON string
-    (import/replace paths) is not double-encoded."""
-    if not display_metadata:
-        return None
-    if isinstance(display_metadata, str):
-        display_metadata = _json_or(display_metadata, _INVALID, "Ignoring non-JSON display metadata on write")
-        if display_metadata is _INVALID:
-            return None
-        if not isinstance(display_metadata, dict):
-            logger.warning("Ignoring non-object display metadata on write")
-            return None
-    elif not isinstance(display_metadata, dict):
-        logger.warning("Ignoring unexpected display metadata type on write: %s", type(display_metadata).__name__)
-        return None
-    return json.dumps(display_metadata)
-
-
-def _decode_display_metadata(raw: Any) -> Optional[dict[str, Any]]:
-    """Decode a ``display_metadata`` column to a dict (never raw TEXT: the desktop does ``'task_count'
-    in meta``). Pre-guard rows are double-encoded, so a second string layer is unwrapped."""
-    if raw is None:
-        return None
-    meta = raw
-    for _ in range(2):  # pre-guard rows carry a second string layer
-        if isinstance(meta, str):
-            meta = _json_or(meta, _INVALID, "Ignoring invalid display metadata on message row")
-    if meta is _INVALID:
-        return None
-    if not isinstance(meta, dict):
-        logger.warning("Ignoring non-object display metadata on message row")
-        return None
-    return meta
 
 
 def _reasoning_json_text(value: Any) -> Optional[str]:

@@ -6,6 +6,9 @@ import shutil
 from dataclasses import dataclass
 from itertools import chain
 from pathlib import Path
+from approval import gate as approval
+from approval import context as approval_context
+from tools import outbound_send_grant
 
 logger = logging.getLogger(__name__)
 
@@ -405,7 +408,6 @@ def card_description(outbound: Outbound) -> str:
 
 
 def _ask_owner(outbound: Outbound, args: dict, destination=None) -> tuple[str | None, dict | None]:
-    from approval import gate as approval
     from tools import send_rules
     result = approval.request_draft_approval(
         text=outbound.text, description=card_description(outbound), pattern_key=outbound.pattern_key,
@@ -490,12 +492,10 @@ def _review(outbound: Outbound, args: dict) -> tuple[str | None, dict | None]:
     if recipient_class(outbound) == OWN_AGENT:
         logger.info("outbound send to an own agent went through: tool=%s class=%s", outbound.tool, OWN_AGENT)
         return None, None
-    from approval import context as approval_context, gate as approval
     from tools import routine_send
     if reason := routine_send.reason_for_tool(outbound.tool, args):
         logger.info(reason)
         return None, None
-    from tools import outbound_send_grant
     unattended = (approval_context._no_user_can_answer() or (policy.ask and (
         not outbound.viewable or not _inline_capable(approval))))
     if unattended:

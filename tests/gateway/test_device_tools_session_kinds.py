@@ -1,3 +1,4 @@
+from pathlib import Path
 import json
 import re
 from dataclasses import replace
@@ -81,8 +82,8 @@ NOT_ENABLED = {
 async def sessions(tmp_path, monkeypatch, kinds, registered):
     monkeypatch.chdir(tmp_path)
     store, _runner, authority, owner = _owner(tmp_path / 'home', monkeypatch, {'model': {'default': 'm'}})
-    profile_home = tmp_path / authority.profile_id
-    profile_home.mkdir()
+    profile_home = Path(authority.profile_id)
+    profile_home.mkdir(exist_ok=True)
     for home in (tmp_path / 'home', profile_home):
         switch_mac(home, registered)
     made = {}

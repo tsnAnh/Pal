@@ -12,7 +12,7 @@ FINITE_MESSAGE = ("This is a one-shot run with nobody to fill a form, so nothing
                   "what you need and ask again in the app.")
 
 
-def _entitled(authority, actor, ref, generation):
+async def _entitled(authority, actor, ref, generation):
     authority.authorize(actor, ref, "session:respond")
     live = authority.sessions[ref.session_id]
     with live.event_stream.lock:
@@ -20,21 +20,28 @@ def _entitled(authority, actor, ref, generation):
             raise AuthorityRefusal("permission_denied")
         if type(generation) is not int:
             raise AuthorityRefusal("stale_generation")
-        authority.check_approval_generation(ref.session_id, generation)
+
+    def answerable():
+        if actor not in live.subscribers.values():
+            raise AuthorityRefusal("permission_denied")
         from tools.send_rules import turn_order
         turn_order.void(live)
-    return live.controls.forms
+        return live.controls.forms
+
+    return await authority.with_running_generation_async(ref.session_id, generation, answerable)
 
 
 def ask(authority, session_id, generation, spec) -> dict:
     """Agent thread: open the form for the owner and block until it settles, expires or the turn is stopped."""
     live = authority.sessions[session_id]
-    with live.event_stream.lock:
-        authority.check_approval_generation(session_id, generation)
+
+    def open_form():
         entry = live.controls.forms.register(session_id, generation, spec)
         from gateway.push_notify import Kind, waiting_on_user
         waiting_on_user(authority, session_id, entry.form_id, Kind.CLARIFY)
-    return live.controls.forms.wait(entry)
+        return entry
+
+    return live.controls.forms.wait(authority.with_running_generation(session_id, generation, open_form))
 
 
 async def form_submit(connection, ref, params):
@@ -43,14 +50,14 @@ async def form_submit(connection, ref, params):
     values = params["values"]
     if not isinstance(values, dict):
         raise AuthorityRefusal("invalid_params")
-    forms = _entitled(connection.authority, connection.actor, ref, params["execution_generation"])
+    forms = await _entitled(connection.authority, connection.actor, ref, params["execution_generation"])
     return await forms.submit(ref.session_id, params["execution_generation"], params["prompt_id"], values)
 
 
 async def form_cancel(connection, ref, params):
     if set(params) != {"session_id", "execution_generation", "prompt_id"}:
         raise AuthorityRefusal("invalid_params")
-    forms = _entitled(connection.authority, connection.actor, ref, params["execution_generation"])
+    forms = await _entitled(connection.authority, connection.actor, ref, params["execution_generation"])
     return forms.cancel(ref.session_id, params["execution_generation"], params["prompt_id"])
 
 

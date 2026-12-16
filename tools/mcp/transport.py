@@ -47,6 +47,10 @@ from tools.mcp.runtime import (
 )
 from hermes_cli.process_identity import own_process_groups, register_child, release_process_groups
 from tools.mcp.models import _resolve_tool_timeout, get_runtime_store
+from agent.redact import register_vault_redaction_value
+from hermes_platform import declaration
+from hermes_platform.host import facts
+from hermes_platform.resolver.app import AppResolver
 
 logger = logging.getLogger("tools.mcp.client")
 _store = get_runtime_store()
@@ -175,10 +179,6 @@ class LiveEndpointUnavailable(ConnectionError):
 
 
 def _live_endpoint(server_name: str) -> Optional[tuple[str, dict]]:
-    from agent.redact import register_vault_redaction_value
-    from hermes_platform import declaration
-    from hermes_platform.host import facts
-    from hermes_platform.resolver.app import AppResolver
     from tools.mcp.errors import liveness_for
 
     live = liveness_for(server_name)

@@ -358,6 +358,48 @@ def _remember_tool_call_args(tool_calls: list, tool_call_args: dict) -> None:
             tool_call_args[tc_id] = (fn["name"], args)
 
 
+def _tool_display_row(m: dict, tool_call_args: dict) -> dict:
+    tc_name, tc_args = tool_call_args.get(m.get("tool_call_id") or "", (None, None))
+    name = tc_name or m.get("tool_name") or "tool"
+    args = tc_args or {}
+    # `context` is an 80-char preview; ship args so a full-call renderer isn't truncated.
+    labels = _bridged_tool_labels(name, args)
+    return {"role": "tool", "name": name, "context": _tool_ctx(name, args),
+            # Edit cards and settled clarify cards need the original result; other
+            # tool outputs remain omitted from this compact display projection.
+            **({"content": m.get("content")} if name in {"write_file", "patch", "skill_manage", "clarify"} else {}),
+            **{key: m[key] for key in ("tool_call_id", "timestamp", "display_metadata")
+               if m.get(key) is not None},
+            **({"args": args} if args else {}), **({"labels": labels} if labels else {})}
+
+
+def _text_display_row(m: dict, role: str, content_text: str) -> dict:
+    from tui_gateway.display_bounds import bounded_display_metadata
+
+    msg = {"role": role, "text": content_text}
+    # Authoring time (Unix seconds) for display.timestamps; display-only.
+    # Display-only: never fed back into model context. See #41531.
+    ts = m.get("timestamp")
+    if isinstance(ts, (int, float)) and ts > 0:
+        msg["timestamp"] = float(ts)
+    # Durable row identity (_rows_to_conversation); reactions etc. address persisted messages by it.
+    if m.get("_row_id") is not None:
+        msg["row_id"] = m["_row_id"]
+    # A user turn shows its skill invocation, never the expanded body (rewind re-sends by ordinal).
+    invocation = _skill_scaffold_projection(content_text) if role == "user" else ""
+    if invocation:
+        msg.update(text=invocation, display_kind="skill_invocation")
+    if role == "assistant":
+        msg.update((key, m[key]) for key in _HISTORY_ASSISTANT_DETAIL_KEYS if m.get(key) is not None)
+    # Display-only timeline metadata (model switches, delegation events).
+    display_kind = m.get("display_kind") or _legacy_display_kind(role, content_text)
+    if display_kind:
+        msg["display_kind"] = display_kind
+    if m.get("display_metadata"):
+        msg["display_metadata"] = bounded_display_metadata(m["display_metadata"])
+    return msg
+
+
 def _history_to_messages(history: list[dict], *, profile_home=None, image_urls: bool = True) -> list[dict]:
     """``image_urls=False`` is the ``inline_images=false`` projection (#116511): image parts render ``[image]``
     so a remote client's history read stays kilobytes instead of re-transmitting every stored attachment."""
@@ -365,7 +407,7 @@ def _history_to_messages(history: list[dict], *, profile_home=None, image_urls: 
     from session_rules.turns import withheld_prompt_text
     from gateway.display_markers import display_text, legacy_routine_row
     from tui_gateway.workspace_files import annotate_file_refs
-    from tui_gateway.display_bounds import bounded_display_metadata, bounded_display_text
+    from tui_gateway.display_bounds import bounded_display_text
 
     messages = []
     tool_call_args = {}
@@ -403,18 +445,7 @@ def _history_to_messages(history: list[dict], *, profile_home=None, image_urls: 
             from session_rules.turns import steer_display_text
             content_text = steer_display_text(m) or content_text
         if role == "tool":
-            tc_name, tc_args = tool_call_args.get(m.get("tool_call_id") or "", (None, None))
-            name = tc_name or m.get("tool_name") or "tool"
-            args = tc_args or {}
-            # `context` is an 80-char preview; ship args so a full-call renderer isn't truncated.
-            labels = _bridged_tool_labels(name, args)
-            messages.append({"role": "tool", "name": name, "context": _tool_ctx(name, args),
-                             # Edit cards and settled clarify cards need the original result; other
-                             # tool outputs remain omitted from this compact display projection.
-                             **({"content": m.get("content")} if name in {"write_file", "patch", "skill_manage", "clarify"} else {}),
-                             **{key: m[key] for key in ("tool_call_id", "timestamp", "display_metadata")
-                                if m.get(key) is not None},
-                             **({"args": args} if args else {}), **({"labels": labels} if labels else {})})
+            messages.append(_tool_display_row(m, tool_call_args))
             continue
         # Verified native images already projected as refs; bound every remaining inline payload
         # (including captions, withheld prompts and /steer text) before emitting the display row.
@@ -423,28 +454,7 @@ def _history_to_messages(history: list[dict], *, profile_home=None, image_urls: 
         has_assistant_detail = role == "assistant" and any(m.get(key) for key in _HISTORY_ASSISTANT_DETAIL_KEYS)
         if not content_text.strip() and not has_assistant_detail:
             continue
-        msg = {"role": role, "text": content_text}
-        # Authoring time (Unix seconds) for display.timestamps; display-only.
-        # Display-only: never fed back into model context. See #41531.
-        ts = m.get("timestamp")
-        if isinstance(ts, (int, float)) and ts > 0:
-            msg["timestamp"] = float(ts)
-        # Durable row identity (_rows_to_conversation); reactions etc. address persisted messages by it.
-        if m.get("_row_id") is not None:
-            msg["row_id"] = m["_row_id"]
-        # A user turn shows its skill invocation, never the expanded body (rewind re-sends by ordinal).
-        invocation = _skill_scaffold_projection(content_text) if role == "user" else ""
-        if invocation:
-            msg.update(text=invocation, display_kind="skill_invocation")
-        if role == "assistant":
-            msg.update((key, m[key]) for key in _HISTORY_ASSISTANT_DETAIL_KEYS if m.get(key) is not None)
-        # Display-only timeline metadata (model switches, delegation events).
-        display_kind = m.get("display_kind") or _legacy_display_kind(role, content_text)
-        if display_kind:
-            msg["display_kind"] = display_kind
-        if m.get("display_metadata"):
-            msg["display_metadata"] = bounded_display_metadata(m["display_metadata"])
-        messages.append(msg)
+        messages.append(_text_display_row(m, role, content_text))
     return annotate_file_refs(project_history_commentary(messages, home=profile_home), profile_home)
 
 

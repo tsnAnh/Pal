@@ -18,6 +18,10 @@ from tools.connectors.operation import ConnectionOperation, DetachedOperation, I
 from tools.connectors.run import Kind, run_operation
 from tools.connectors.targets import misrouted_to_mcp_error
 from tools.registry import tool_error
+from tools.mcp.models import _resolve_server_key, get_runtime_store
+from tools.mcp.runtime import reconnect_mcp_server
+from tools.mcp.transport import connector_configs
+from tools.registry import registry
 
 logger = logging.getLogger(__name__)
 
@@ -503,10 +507,6 @@ def _registered_tool_names(name: str, wait_seconds: float = 30.0) -> list[str]:
     own connect, so a large server (hundreds of tools) was reported with no tools three seconds
     before they were registered. A server that failed discovery earlier is parked with no tools
     and is woken once. A server that finished registering with no tools is a valid empty list."""
-    from tools.mcp.models import _resolve_server_key, get_runtime_store
-    from tools.mcp.runtime import reconnect_mcp_server
-    from tools.mcp.transport import connector_configs
-    from tools.registry import registry
 
     store = get_runtime_store()
 

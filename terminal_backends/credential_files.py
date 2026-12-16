@@ -22,6 +22,7 @@ from hermes_constants import get_hermes_dir, get_hermes_home, get_skills_dir
 
 from agent.provider_media import GENERATED_SUBDIR, MEDIA_CACHE_MAX_AGE_HOURS
 from agent.skill_utils import EXCLUDED_SKILL_DIRS
+from hermes_constants import hermes_home_key
 
 try:  # pragma: no cover - exercised via the fail-closed test below
     from agent.file_safety import get_read_block_error
@@ -184,7 +185,6 @@ def _load_config_files() -> list[dict[str, str]]:
     """Load ``terminal.credential_files`` from config.yaml (cached per profile home: the
     multiplexed gateway must never mount the launch profile's credential files into a
     secondary profile's sandbox)."""
-    from hermes_constants import hermes_home_key
     home_key = hermes_home_key()
     cached = _config_files.get(home_key)
     if cached is not None:

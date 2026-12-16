@@ -9,6 +9,9 @@ from collections import OrderedDict
 from typing import Optional
 
 from tools.user_device.schema import apply_device_parameter
+from tools.schemas import _DYNAMIC_SCHEMA_REWRITERS
+from tools.registry import registry
+from tools.schema_sanitizer import sanitize_tool_schemas
 
 logger = logging.getLogger("tools.mcp.client")
 
@@ -328,9 +331,6 @@ def _refresh_name_dependent_defs(merged: list, dropped: set, fresh: dict) -> lis
     not build is rewritten from its registry schema against the final names. Nothing dropped: bytes untouched."""
     if not dropped:
         return merged
-    from tools.schemas import _DYNAMIC_SCHEMA_REWRITERS
-    from tools.registry import registry
-    from tools.schema_sanitizer import sanitize_tool_schemas
     available = {_def_name(t) for t in merged}
 
     def _current(tool):

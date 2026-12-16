@@ -21,6 +21,7 @@ from __future__ import annotations
 import logging
 from dataclasses import dataclass
 from typing import Any, Optional
+from terminal_backends.config import _plugin_env_flag
 
 logger = logging.getLogger(__name__)
 
@@ -51,7 +52,6 @@ def _terminal_backend() -> str:
 
 
 def _plugin_streams(backend: str) -> bool:
-    from terminal_backends.config import _plugin_env_flag
     return _plugin_env_flag(backend, "supports_streams") is True
 
 

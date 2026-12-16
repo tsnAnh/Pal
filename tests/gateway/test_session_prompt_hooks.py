@@ -141,7 +141,7 @@ def test_approval_fires_with_the_id_that_answers_it(owner, plugin):
     assert set(opened) == {"session_id", "kind", "prompt_id", "execution_generation", "params"}
     assert (opened["session_id"], opened["kind"], opened["execution_generation"]) == ("s", "approval", owner.generation)
     assert opened["prompt_id"] == entry.data["request_id"]
-    assert opened["params"]["choices"] == ["once", "deny", "session", "always"]
+    assert opened["params"]["choices"] == ["once", "deny"]
     reply = owner.live.controls.respond("s", owner.generation, opened["prompt_id"], {"choice": "once"})
     assert reply["status"] == "resolved"
     assert entry.event.wait(5) and entry.result == "once"  # the agent's waiter unblocked

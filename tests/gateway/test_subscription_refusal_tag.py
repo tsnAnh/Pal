@@ -31,6 +31,10 @@ _EXPECTED_SUBSCRIPTION_DATA = {
 _BARE_DENIED_DATA = {'reason': 'permission_denied'}
 
 
+def _refusal_data(reply: dict) -> dict:
+    return {key: value for key, value in reply['error']['data'].items() if key not in ('trace', 'gateway_version')}
+
+
 def _verb_params(method: str, sid: str) -> dict:
     payloads = {
         'prompt.submit': {'session_id': sid, 'text': 'hello', 'submission_id': 'sub-1'},
@@ -142,7 +146,7 @@ async def test_unsubscribed_verbs_tag_refusal_with_subscription_and_warn(session
         reply = await fresh.dispatch({'id': 1, 'method': method, 'params': _verb_params(method, session_env.sid)})
 
     assert reply['error']['message'] == 'permission_denied', reply
-    assert reply['error']['data'] == _EXPECTED_SUBSCRIPTION_DATA, reply
+    assert _refusal_data(reply) == _EXPECTED_SUBSCRIPTION_DATA, reply
     warnings = [r.getMessage() for r in caplog.records if r.levelno == logging.WARNING]
     assert any(
         method in line
@@ -177,8 +181,8 @@ async def test_capability_and_owner_refusals_do_not_tag_subscription(session_env
         reply = await peer.dispatch({'id': 2, 'method': method, 'params': _verb_params(method, session_env.sid)})
 
     assert reply['error']['message'] == 'permission_denied', reply
-    assert reply['error']['data'] == _BARE_DENIED_DATA, reply
-    assert 'field' not in reply['error']['data']
+    assert _refusal_data(reply) == _BARE_DENIED_DATA, reply
+    assert 'field' not in _refusal_data(reply)
     assert not [r for r in caplog.records if r.levelno >= logging.WARNING]
 
 
@@ -198,7 +202,7 @@ async def test_upload_home_and_missing_policy_refusals_do_not_tag_subscription(s
             },
         })
     assert bad_home['error']['message'] == 'permission_denied', bad_home
-    assert bad_home['error']['data'] == _BARE_DENIED_DATA, bad_home
+    assert _refusal_data(bad_home) == _BARE_DENIED_DATA, bad_home
     assert not [r for r in caplog.records if r.levelno >= logging.WARNING]
 
     monkeypatch.setattr(session_policy, 'policy_for_source', lambda runner, source: None)
@@ -211,7 +215,7 @@ async def test_upload_home_and_missing_policy_refusals_do_not_tag_subscription(s
         with caplog.at_level(logging.DEBUG, logger='gateway.session_controls'):
             reply = await session_env.creator.dispatch({'id': 4, 'method': method, 'params': params})
         assert reply['error']['message'] == 'permission_denied', (method, reply)
-        assert reply['error']['data'] == _BARE_DENIED_DATA, (method, reply)
+        assert _refusal_data(reply) == _BARE_DENIED_DATA, (method, reply)
         assert not [r for r in caplog.records if r.levelno >= logging.WARNING], method
 
 
@@ -226,7 +230,7 @@ async def test_resume_recovers_after_unsubscribed_refusal(session_env, caplog):
         with caplog.at_level(logging.WARNING, logger='gateway.session_controls'):
             denied = await reconnected.dispatch({'id': 10, 'method': method, 'params': _verb_params(method, sid)})
         assert denied['error']['message'] == 'permission_denied', (method, denied)
-        assert denied['error']['data'] == _EXPECTED_SUBSCRIPTION_DATA, (method, denied)
+        assert _refusal_data(denied) == _EXPECTED_SUBSCRIPTION_DATA, (method, denied)
         assert any('field=subscription' in r.getMessage() for r in caplog.records), method
 
     resumed = await reconnected.dispatch({'id': 11, 'method': 'session.resume', 'params': {'session_id': sid}})
@@ -265,7 +269,7 @@ async def test_repeated_subscription_refusals_warn_once_then_debug(session_env, 
             denied = await reconnected.dispatch({
                 'id': 30 + i, 'method': 'file.attach', 'params': _verb_params('file.attach', session_env.sid),
             })
-            assert denied['error']['data'] == _EXPECTED_SUBSCRIPTION_DATA, denied
+            assert _refusal_data(denied) == _EXPECTED_SUBSCRIPTION_DATA, denied
 
     refusal_records = [r for r in caplog.records if 'file.attach refused' in r.getMessage()]
     warnings = [r for r in refusal_records if r.levelno == logging.WARNING]

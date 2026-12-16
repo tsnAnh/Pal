@@ -14,6 +14,9 @@ from agent.secret_sources.registry import bootstrap_token_names
 from gateway.bridged_env import BRIDGED_ENV_MARKER_PREFIX
 from hermes_cli.config import FailedConfigRead, read_raw_config_readonly
 from hermes_constants import hermes_home_key
+from hermes_cli.config import CORE_DECLARED_ENV_NAMES, OPTIONAL_ENV_VARS, PLATFORM_SECRET_ENV_SUFFIXES, platform_manifest_secret_envs
+from hermes_cli.profile_channels import config_env_table_keys
+from hermes_cli.left_core_migration import LEFT_CORE
 
 logger = logging.getLogger(__name__)
 
@@ -190,9 +193,6 @@ def _build_adapter_secret_env() -> frozenset:
     A profile's user-installed platform plugins are per home: :func:`_home_adapter_secret_env`.
     Nothing here fails soft: an unreadable bundled manifest or env table fails the import rather
     than dropping its secrets from the policy."""
-    from hermes_cli.config import (
-        CORE_DECLARED_ENV_NAMES, OPTIONAL_ENV_VARS, PLATFORM_SECRET_ENV_SUFFIXES, platform_manifest_secret_envs)
-    from hermes_cli.profile_channels import config_env_table_keys
     # Read in code only, declared nowhere else: the Microsoft Graph app secret and webhook
     # clientState, the QQ bot's speech-to-text key, and secrets only a plugin's ``env_overrides``
     # reads (Feishu webhook keys; Yuanbao's legacy app key and the QQ bot's client secret, kept while their
@@ -207,7 +207,6 @@ def _build_adapter_secret_env() -> frozenset:
     names |= platform_manifest_secret_envs(source="bundled", strict=True)
     names.update(n.upper() for n in config_env_table_keys() if n.upper().endswith(PLATFORM_SECRET_ENV_SUFFIXES))
     # A platform that left core: its manifest secrets stay adapter secrets while the plugin is absent.
-    from hermes_cli.left_core_migration import LEFT_CORE
     names.update(name for feature in LEFT_CORE if feature.platform for name in feature.secret_env)
     return frozenset(names)
 
@@ -651,7 +650,6 @@ def _static_gate_env_prefixes() -> frozenset:
     """Built-in ``Platform`` values, platforms that left core (their ``LEFT_CORE`` row: gates owned while the
     plugin is absent, as when core shipped them) plus bundled platform plugins (directory names and manifest
     aliases) — fixed for the life of the process, so scanned once."""
-    from hermes_cli.left_core_migration import LEFT_CORE
     names = set(_EXTRA_GATE_ENV_PREFIXES) | {feature.platform for feature in LEFT_CORE if feature.platform}
     try:
         from gateway.config import Platform

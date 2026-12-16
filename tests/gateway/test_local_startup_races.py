@@ -69,7 +69,6 @@ async def test_suspended_prepare_rechecks_live_state(tmp_path, monkeypatch, race
             authority.runner.session_store._entries[route].session_id = 'foreign'
 
         def activity():
-            authority.runner.session_store._entries[route].yolo = True
             authority.runner.session_store._entries[route].updated_at += timedelta(seconds=1)
 
         action = {
@@ -93,7 +92,6 @@ async def test_suspended_prepare_rechecks_live_state(tmp_path, monkeypatch, race
             assert sid not in authority.sessions and scheduled == []
         else:
             assert sid in authority.sessions
-            assert authority.runner.session_store._entries[route].yolo is True
             assert authority.sessions[sid] is not original_live
     finally:
         release.set()

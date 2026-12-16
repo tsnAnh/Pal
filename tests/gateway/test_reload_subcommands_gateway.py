@@ -4,7 +4,40 @@ from unittest.mock import AsyncMock, MagicMock
 
 import pytest
 
+from gateway.config import GatewayConfig, Platform, PlatformConfig
+from gateway.platforms.event import MessageEvent, MessageType
+from gateway.session import SessionSource
 from tests.gateway.test_unknown_command import _make_event, _make_runner
+
+ADMIN, MEMBER = "111", "222"
+
+
+def _event(uid, text, chat_id="c1"):
+    return MessageEvent(text=text, message_type=MessageType.TEXT, message_id="m1",
+                        source=SessionSource(platform=Platform.TELEGRAM, chat_id=chat_id, chat_type="dm",
+                                             user_id=uid, user_name=f"u{uid}"))
+
+
+def _runner(extra):
+    from types import SimpleNamespace
+
+    from gateway.run import GatewayRunner
+
+    runner = object.__new__(GatewayRunner)
+    runner.config = GatewayConfig(platforms={Platform.TELEGRAM: PlatformConfig(enabled=True, token="***", extra=dict(extra))})
+    adapter = MagicMock()
+    adapter.send = AsyncMock()
+    adapter._send_with_retry = AsyncMock(return_value=SimpleNamespace(success=True, message_id="reply1"))
+    adapter._unwrap_ephemeral = lambda r: (r, 0) if isinstance(r, str) else (None, 0)
+    runner.adapters = {Platform.TELEGRAM: adapter}
+    runner._running_agents = {}
+    runner._pending_messages = {}
+    runner._draining = False
+    runner.session_store = None
+    runner._is_user_authorized = lambda _source: True
+    runner._busy_input_mode = "interrupt"
+    runner._busy_text_mode = "interrupt"
+    return runner
 
 
 @pytest.mark.asyncio
@@ -109,7 +142,6 @@ def test_a_member_allowed_reload_answers_the_reload_mcp_confirm(monkeypatch, gra
     non-admin who may type ``/reload mcp`` may also answer its confirmation."""
     import asyncio
 
-    from tests.gateway.test_approval_answer_slash_gate import ADMIN, MEMBER, _event, _runner
     from approval import slash_confirm
 
     monkeypatch.setenv("TELEGRAM_ALLOWED_USERS", "*")
@@ -132,7 +164,6 @@ def test_a_typed_answer_settles_an_earlier_reload_mcp_prompt(monkeypatch):
     "yes" reloads nothing a second time."""
     import asyncio
 
-    from tests.gateway.test_approval_answer_slash_gate import ADMIN, _event, _runner
     from approval import slash_confirm
 
     monkeypatch.setenv("TELEGRAM_ALLOWED_USERS", "*")
@@ -157,7 +188,6 @@ def test_a_reload_skills_grant_does_not_answer_a_reload_mcp_confirm(monkeypatch)
     another member opened."""
     import asyncio
 
-    from tests.gateway.test_approval_answer_slash_gate import ADMIN, MEMBER, _event, _runner
     from approval import slash_confirm
 
     monkeypatch.setenv("TELEGRAM_ALLOWED_USERS", "*")

@@ -22,6 +22,8 @@ from terminal_backends.backends import (
 from terminal_backends.config import _quiet
 from terminal_backends.environment_foreground import kill_live_foreground_processes
 from terminal_backends.teardown_scope import owner_scope, wait_for_finalizers
+from terminal_backends.backends import _create_environment
+from terminal_backends.config import _is_container_backend
 
 # Log-record parity with the origin module.
 logger = logging.getLogger("tools.terminal_tool")
@@ -33,8 +35,6 @@ def _create_configured_env(
 ):
     """``_create_environment`` with the ssh/local/container kwargs shaped from *config*
     (shared by the terminal tool, the file tools and the lazy :func:`ensure_task_env` bring-up)."""
-    from terminal_backends.backends import _create_environment
-    from terminal_backends.config import _is_container_backend
     return _create_environment(
         env_type=env_type, image=image, cwd=cwd, timeout=timeout,
         ssh_config=_ssh_config_from_config(config) if env_type == "ssh" else None,

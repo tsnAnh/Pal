@@ -21,6 +21,7 @@ from agent.redact_secret_sources import MIN_KNOWN_SECRET_CHARS, publish_secret_s
 from hermes_constants import get_hermes_home
 from terminal_backends.sudo_askpass import SUDO_ASKPASS_PREFIX, SUDO_ASKPASS_SUFFIX
 from utils import env_var_enabled
+from terminal_backends.sudo_askpass import SUDO_ASKPASS_TIMEOUT_TOKEN, build_prologue, has_background_sudo, has_own_stdin_or_askpass, sudo_command_words
 
 # Log-record parity with the origin module.
 logger = logging.getLogger("tools.terminal_tool")
@@ -550,10 +551,6 @@ def _transform_sudo_command(
     if has_configured_password or sudo_password:
         # Registered before the line reaches stdin, so no output of this command can carry it unmasked.
         _register_piped_sudo_password(sudo_password)
-        from terminal_backends.sudo_askpass import (
-            SUDO_ASKPASS_TIMEOUT_TOKEN, build_prologue, has_background_sudo, has_own_stdin_or_askpass,
-            sudo_command_words,
-        )
         # sudo -S reads one line per invocation: compound `sudo a && sudo b` needs one line each.
         # The askpass form gets the same lines: its prologue takes them off stdin once the helper
         # is set up, and leaves them for ``-S`` when setup fails at run time.

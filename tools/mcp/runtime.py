@@ -35,6 +35,7 @@ logger = logging.getLogger("tools.mcp.client")
 from tools.mcp.models import get_runtime_store
 _store = get_runtime_store()
 from tools.mcp import models as _models
+from agent.async_utils import safe_schedule_threadsafe
 
 _stdio_pids: dict[int, str] = {}
 _orphan_stdio_pids: set[int] = set()
@@ -595,7 +596,6 @@ def shutdown_mcp_servers(*, scope: Optional[str] = None, names: Optional[set] = 
         with _store.lock:
             loop = _store.loop
         if loop is not None and loop.is_running():
-            from agent.async_utils import safe_schedule_threadsafe
 
             future = safe_schedule_threadsafe(_shutdown(), loop, logger=logger, log_message="MCP shutdown: failed to schedule")
             if future is not None:

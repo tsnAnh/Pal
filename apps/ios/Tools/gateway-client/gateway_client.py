@@ -46,7 +46,7 @@ class Gateway:
         challenge = base64.urlsafe_b64encode(hashlib.sha256(verifier.encode()).digest()).rstrip(b"=").decode()
         state = secrets.token_urlsafe(8)
         query = urllib.parse.urlencode({
-            "code_challenge": challenge, "code_challenge_method": "S256",
+            "provider": "basic", "public_host_hop": "1", "code_challenge": challenge, "code_challenge_method": "S256",
             "redirect_uri": "http://127.0.0.1:9/callback", "state": state,
         })
         try:

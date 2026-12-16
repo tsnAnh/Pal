@@ -393,6 +393,7 @@ def _provider_status(provider_id: str, status_fn) -> dict[str, Any]:
                 card["auth_verified"] = bool(raw["auth_verified"])
             return card
     except Exception as e:
+        _log.warning("OAuth status check for %s failed", provider_id, exc_info=True)
         return {"logged_in": False, "error": str(e)}
     return {"logged_in": False}
 

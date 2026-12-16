@@ -239,7 +239,7 @@ def _deliver_fd_transcript(text: str, owner: dict) -> None:
     try:
         from speech.voice_mode_transcript import is_voice_stop_phrase
         is_stop = is_voice_stop_phrase(text)
-    except Exception:
+    except (ImportError, AttributeError):
         is_stop = False
     if is_stop:  # turn already interrupted / TTS cut at trip time; now end the chat
         sid = owner["sid"]

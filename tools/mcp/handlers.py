@@ -60,6 +60,7 @@ logger = logging.getLogger("tools.mcp.client")
 from tools.mcp.models import get_runtime_store
 _store = get_runtime_store()
 from tools.mcp import models as _models
+from tools.mcp_accounts import split
 _MISSING = object()
 
 declaration.on_change = invalidate_check_fn_cache
@@ -984,8 +985,6 @@ def _make_check_fn(server_name: str):
     stale connection lingers. With no declaration registered the check is the connection check
     alone. Returns a plain bool: the registry caches ``bool(fn())``.
     """
-    from tools.mcp.models import _resolve_server_key
-    from tools.mcp_accounts import split
     if (ref := split(server_name)) is not None:
         return _make_account_check_fn(ref.slug)
 
@@ -1192,7 +1191,6 @@ def _restore_server_toolset_alias(key) -> None:
 
 def _remove_server_scope(key, scope: Optional[str]) -> None:
     """Remove one profile's MCP overlay for a shared live connection."""
-    from tools.registry import registry
 
     server_name = _key_name(key)
     registered_as = registration_name(server_name)

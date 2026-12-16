@@ -95,7 +95,7 @@ def transfer_session_yolo(old_key: str, new_key: str) -> None:
     The new row records it at creation (``with_session_yolo``), so nothing is written here. Every
     continuation site calls this, so it also moves the chat's MCP spend total: a rotation must not hand a
     chat that spent its limit a fresh budget."""
-    from tools.mcp.policy import transfer_session
+    from tools.mcp.policy import transfer_session  # health: allow PLC0415 -- tools.mcp.policy imports tools.registry, whose import chain reaches approval; a top-level import fails with a partially initialized tools.context
     transfer_session(old_key, new_key)
     if not old_key or not new_key or old_key == new_key or not approval.is_session_yolo_enabled(old_key):
         return

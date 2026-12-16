@@ -24,6 +24,8 @@ from tools.results import _sanitize_tool_error
 from tools.todo_tool import TODO_LEGACY_ALIASES, TODO_SCHEMA
 from tools.toolsets import _select_tool_names
 from tools.user_device.dispatch import device_dispatch
+from tools import deferral as ts
+from tools.connectors import dispatch_connector_call, is_connector_name
 
 
 def _legacy_parked_mcp_tool_selected(
@@ -145,7 +147,6 @@ def _execute_code_tool_names(enabled_tools: list[str], enabled_toolsets: Optiona
     description is built before Tool Search deferral, so it already lists them (#161857)."""
     if "tool_call" not in enabled_tools:
         return enabled_tools
-    from tools import deferral as ts
     reachable = ts.scoped_deferrable_names(schemas.get_tool_definitions(
         enabled_toolsets=enabled_toolsets, disabled_toolsets=disabled_toolsets,
         quiet_mode=True, skip_tool_search_assembly=True) or [])
@@ -317,7 +318,6 @@ def _execute_tool(function_name: str, function_args: dict[str, Any], original_ar
         dispatch_kwargs["turn_origin"] = turn_origin
 
     def _dispatch(next_args: dict[str, Any]) -> Any:
-        from tools.connectors import dispatch_connector_call, is_connector_name
         if is_connector_name(function_name):
             return dispatch_connector_call(function_name, next_args, ids.tool_call_id, ids.turn_id, ids.task_id)
         if registry.get_entry(function_name) is None and function_name.startswith("mcp__"):

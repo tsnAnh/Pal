@@ -11,6 +11,7 @@ from typing import Iterable
 from agent import secret_scope
 from hermes_cli.config import cfg_get
 from hermes_cli.profile_env import is_global_env
+from hermes_constants import hermes_home_key
 
 logger = logging.getLogger(__name__)
 
@@ -102,7 +103,6 @@ def _load_config_passthrough() -> frozenset[str]:
     """Load ``terminal_backends.env_passthrough`` from config.yaml (cached). Same credential
     filter as register_env_passthrough: operator config must not tunnel provider
     credentials into sandbox children either (GHSA-rhgp-j443-p4rf)."""
-    from hermes_constants import hermes_home_key
 
     try:
         home_key = hermes_home_key()

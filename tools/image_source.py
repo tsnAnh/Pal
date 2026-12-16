@@ -16,6 +16,8 @@ import re
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Optional
+import shlex
+from terminal_backends.config import translate_mounted_host_path
 
 # Raw-bytes INGEST budget for sandbox and data: sources (50 MiB). The sandbox exec-read returns
 # the file as base64 on stdout, so captured text + decoded bytes + copies peak near 4x the file
@@ -307,7 +309,6 @@ async def _resolve_container_fallback(
     We retry once with a short delay before giving up, so callers don't see "could not read inside the
     sandbox" on a file that is verifiably readable on the immediate retry. See #76566.
     """
-    import shlex
     # Bring the sandbox up on demand: without this, the first vision_analyze of a session (before any
     # terminal command) has no active env to read from under a non-local backend (issue #62825).
     _ensure_container_env(ctx.task_id)
@@ -317,7 +318,6 @@ async def _resolve_container_fallback(
             f"'{p}' is not reachable inside the sandbox and no active sandbox "
             f"session is available to read it",
             src=src, origin="container")
-    from terminal_backends.config import translate_mounted_host_path
     translated = translate_mounted_host_path(
         str(p),
         getattr(env, "host_cwd", None) or "",

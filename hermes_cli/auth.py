@@ -1684,7 +1684,6 @@ def resolve_provider(
         pass  # boto3 not installed
     if serves_model.refused:
         raise AuthError(serves_model.refusal_message(), code="model_provider_mismatch")
-    from hermes_constants import display_hermes_home
     raise AuthError(no_provider_message_for_profile() or (
         "Hermes is not connected to any AI provider yet. Run `hermes model` to pick one, type `/login` in chat, "
         f"or add a key with `hermes auth add <provider>`. (Advanced: put an API key such as OPENROUTER_API_KEY in "
