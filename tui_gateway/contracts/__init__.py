@@ -10,6 +10,7 @@ from . import (
     capabilities,
     chat_channels,
     chat_provider,
+    claude_login,
     common,
     config_free_tier_control,
     connectors,

@@ -1245,6 +1245,17 @@ export type DeskChoice = 'approve' | 'decline' | 'always'
 export interface ChatDeskDecideResult {
   item: DeskItemWire
 }
+/** Client→server method params / server→client request params. Unknown keys are rejected. */
+export type Params = Record<string, never>
+export interface ClaudeLoginStatus {
+  logged_in: boolean
+  plan: string
+  source: 'token' | 'cli' | 'none'
+  cli_available: boolean
+}
+export interface ClaudeLoginSetTokenParams {
+  token: string
+}
 /** ``key`` selects one getter from ``_CONFIG_GETTERS``; ``cwd`` feeds the ``project`` getter, ``session_id`` lets ``reasoning`` / ``fast`` answer with the session's live pin. */
 export interface ConfigGetParams {
   profile?: string | null
@@ -2680,8 +2691,6 @@ export interface GatewayServiceInstallResult {
   status: GatewayServiceStatus
 }
 export type GatewayServiceInstallOutcome = 'installed' | 'already_installed' | 'unsupported' | 'failed'
-/** Client→server method params / server→client request params. Unknown keys are rejected. */
-export type Params = Record<string, never>
 /** A field that could not be read degrades to null, an empty list, ``unknown`` or ``unset``. An OAuth App token has no expiry, so ``expires_at`` is null. ``oauth_app_not_configured``: no token and no client ID. */
 export interface GithubTokenStatus {
   state: GithubTokenState
@@ -9126,6 +9135,12 @@ export interface RpcMethods {
   'chat.spaces.list': { params: ChatInstallParams; result: ChatSpacesListResult }
   /** Lock one answer of a batch clarify request (editable until every question is locked). */
   'clarify.lock': { params: ClarifyLockParams; result: ClarifyLockResult }
+  /** Remove the pasted Claude token from the host. 4403 not an owner connection; 5103 not removed. */
+  'claude_login.clear': { params: Params; result: ClaudeLoginStatus }
+  /** Check a token made by `claude setup-token` against Claude Code and, only when it is accepted, keep it as the host's Claude login for every profile. The token travels only in this request and is never echoed or logged. 4101 not a valid token; 4102 Claude did not accept it; 4104 Claude Code is not installed; 4403 not an owner connection; 5103 could not be checked or saved, nothing changed. */
+  'claude_login.set_token': { params: ClaudeLoginSetTokenParams; result: ClaudeLoginStatus }
+  /** Whether the host's Claude Code is signed in to a Claude subscription, its plan name, whether the login is a pasted token or Claude Code's own, and whether Claude Code is installed. Never carries the token. 4403 not an owner connection; 5103 could not be checked. */
+  'claude_login.status': { params: Params; result: ClaudeLoginStatus }
   /** Run ``hermes <argv>`` non-interactively and capture its output; ``blocked`` explains a refusal. */
   'cli.exec': { params: CliExecParams; result: CliExecResult }
   /** What the calling client handles, sent once per connection (after gateway.ready); returns the server→client request methods this backend may send. */
@@ -9866,6 +9881,9 @@ export const RPC_METHODS = [
   'chat.space.leave',
   'chat.spaces.list',
   'clarify.lock',
+  'claude_login.clear',
+  'claude_login.set_token',
+  'claude_login.status',
   'cli.exec',
   'client.capabilities',
   'clipboard.paste',

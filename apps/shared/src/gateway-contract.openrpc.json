@@ -1249,6 +1249,60 @@
       }
     },
     {
+      "name": "claude_login.clear",
+      "summary": "Remove the pasted Claude token from the host. 4403 not an owner connection; 5103 not removed.",
+      "params": [
+        {
+          "name": "params",
+          "schema": {
+            "$ref": "#/components/schemas/Params"
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "$ref": "#/components/schemas/ClaudeLoginStatus"
+        }
+      }
+    },
+    {
+      "name": "claude_login.set_token",
+      "summary": "Check a token made by `claude setup-token` against Claude Code and, only when it is accepted, keep it as the host's Claude login for every profile. The token travels only in this request and is never echoed or logged. 4101 not a valid token; 4102 Claude did not accept it; 4104 Claude Code is not installed; 4403 not an owner connection; 5103 could not be checked or saved, nothing changed.",
+      "params": [
+        {
+          "name": "params",
+          "schema": {
+            "$ref": "#/components/schemas/ClaudeLoginSetTokenParams"
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "$ref": "#/components/schemas/ClaudeLoginStatus"
+        }
+      }
+    },
+    {
+      "name": "claude_login.status",
+      "summary": "Whether the host's Claude Code is signed in to a Claude subscription, its plan name, whether the login is a pasted token or Claude Code's own, and whether Claude Code is installed. Never carries the token. 4403 not an owner connection; 5103 could not be checked.",
+      "params": [
+        {
+          "name": "params",
+          "schema": {
+            "$ref": "#/components/schemas/Params"
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "$ref": "#/components/schemas/ClaudeLoginStatus"
+        }
+      }
+    },
+    {
       "name": "cli.exec",
       "summary": "Run ``hermes <argv>`` non-interactively and capture its output; ``blocked`` explains a refusal.",
       "params": [
@@ -20144,6 +20198,55 @@
           }
         },
         "title": "ClarifyResult",
+        "type": "object"
+      },
+      "ClaudeLoginSetTokenParams": {
+        "additionalProperties": false,
+        "properties": {
+          "token": {
+            "maxLength": 4096,
+            "title": "Token",
+            "type": "string"
+          }
+        },
+        "required": [
+          "token"
+        ],
+        "title": "ClaudeLoginSetTokenParams",
+        "type": "object"
+      },
+      "ClaudeLoginStatus": {
+        "additionalProperties": false,
+        "properties": {
+          "logged_in": {
+            "title": "Logged In",
+            "type": "boolean"
+          },
+          "plan": {
+            "title": "Plan",
+            "type": "string"
+          },
+          "source": {
+            "enum": [
+              "token",
+              "cli",
+              "none"
+            ],
+            "title": "Source",
+            "type": "string"
+          },
+          "cli_available": {
+            "title": "Cli Available",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "logged_in",
+          "plan",
+          "source",
+          "cli_available"
+        ],
+        "title": "ClaudeLoginStatus",
         "type": "object"
       },
       "CliExecParams": {
