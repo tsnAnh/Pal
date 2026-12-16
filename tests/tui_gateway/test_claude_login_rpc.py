@@ -21,12 +21,15 @@ KEY = "CLAUDE_CODE_OAUTH_TOKEN"
 NAMES = {"claude_login.status", "claude_login.set_token", "claude_login.clear"}
 
 FAKE_CLAUDE = """#!/bin/sh
-[ "$1 $2" = "auth status" ] || exit 2
 [ -z "$ANTHROPIC_API_KEY" ] || { echo '{"loggedIn": false}'; exit 1; }
-if [ -n "$CLAUDE_CODE_OAUTH_TOKEN" ]; then
-  [ "$CLAUDE_CODE_OAUTH_TOKEN" = "$FAKE_CLAUDE_ACCEPTS" ] && { echo '{"loggedIn": true, "subscriptionType": "max"}'; exit 0; }
-  echo '{"loggedIn": false}'; exit 1
+if [ "$1" = "-p" ]; then
+  case "$CLAUDE_CONFIG_DIR" in */hermes-claude-probe-*) ;; *) exit 3 ;; esac
+  [ -n "$CLAUDE_CODE_OAUTH_TOKEN" ] && [ "$CLAUDE_CODE_OAUTH_TOKEN" = "$FAKE_CLAUDE_ACCEPTS" ] && {
+    echo '{"type": "result", "is_error": false, "result": "OK"}'; exit 0; }
+  echo '{"type": "result", "is_error": true, "api_error_status": 401, "result": "Failed to authenticate."}'; exit 1
 fi
+[ "$1 $2" = "auth status" ] || exit 2
+[ -n "$CLAUDE_CODE_OAUTH_TOKEN" ] && { echo '{"loggedIn": true, "authMethod": "oauth_token"}'; exit 0; }
 [ -n "$FAKE_CLAUDE_OWN_LOGIN" ] && { echo '{"loggedIn": true, "subscriptionType": "pro"}'; exit 0; }
 echo '{"loggedIn": false}'; exit 1
 """
@@ -135,7 +138,7 @@ def test_an_accepted_token_is_kept_in_the_launch_home_even_when_the_connection_i
         answer = _result("claude_login.set_token", {"token": f"  {token}\n"})
     finally:
         reset_hermes_home_override(override)
-    assert answer == {"logged_in": True, "plan": "max", "source": "token", "cli_available": True}
+    assert answer == {"logged_in": True, "plan": "", "source": "token", "cli_available": True}
     assert _env_file(host)[KEY] == token
     assert stat.S_IMODE((host / ".env").stat().st_mode) == 0o600
     assert KEY not in _env_file(scout)
@@ -173,8 +176,15 @@ def test_status_names_the_source_and_never_carries_the_token(host, fake_claude, 
     monkeypatch.setenv("FAKE_CLAUDE_ACCEPTS", token)
     monkeypatch.setenv(KEY, token)
     response = _call("claude_login.status")
-    assert response["result"] == {"logged_in": True, "plan": "max", "source": "token", "cli_available": True}
+    assert response["result"] == {"logged_in": True, "plan": "", "source": "token", "cli_available": True}
     assert token not in repr(response)
+
+
+def test_a_saved_token_the_service_no_longer_accepts_reads_as_signed_out(host, fake_claude, monkeypatch):
+    token = _token()
+    monkeypatch.setenv(KEY, token)
+    monkeypatch.setenv("FAKE_CLAUDE_ACCEPTS", _token())
+    assert _result("claude_login.status") == {"logged_in": False, "plan": "", "source": "token", "cli_available": True}
 
 
 def test_a_claude_that_cannot_be_asked_is_a_failure_not_a_signed_out_answer(host, fake_claude):
