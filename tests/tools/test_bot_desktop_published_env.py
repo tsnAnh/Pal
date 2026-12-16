@@ -255,3 +255,24 @@ def test_cached_driver_identity_follows_a_gateway_hosted_screen(gateway_screen, 
     from tools.computer_use import cua_backend
     monkeypatch.setenv("DISPLAY", ":0")
     assert cua_backend.desktop_identity() == ":23"
+
+
+@pytest.mark.parametrize(("terminal_user", "admitted"), [("root", ["root"]), ("pn", [])])
+def test_the_account_the_terminal_runs_as_may_draw_on_the_sandbox_screen(home, monkeypatch, terminal_user, admitted):
+    grants = []
+
+    def run_in(env, argv, *, child_env=None, user=None, timeout=None, **_kw):
+        if argv[:2] == ["id", "-un"] and user is None:
+            return subprocess.CompletedProcess(argv, 0, f"{terminal_user}\n".encode(), b"")
+        if argv[0] == "xhost":
+            assert user == "pn" and child_env == {k: LAUNCHER_VALUES[k] for k in ("DISPLAY", "XAUTHORITY")}
+            grants.append(argv[1].removeprefix("+SI:localuser:"))
+            return subprocess.CompletedProcess(argv, 0, b"", b"")
+        if "launcher.pid" in argv[-1]:
+            return subprocess.CompletedProcess(argv, 0, _env_file(LAUNCHER_VALUES), b"")
+        return subprocess.CompletedProcess(argv, 1, b"", b"")
+
+    monkeypatch.setattr(streams, "run_in", run_in)
+    monkeypatch.setattr(sandbox_host, "_user_for", lambda env: "pn")
+    assert sandbox_host.start(_FakeSandbox(), "default", geometry="1440x900") == LAUNCHER_VALUES
+    assert grants == admitted
