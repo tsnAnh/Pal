@@ -423,7 +423,7 @@ def test_cua_driver_and_so_launch_app_chrome_starts_with_the_desktop_users_home(
 
 
 def test_the_sandbox_browser_launch_carries_the_desktop_users_home(desktop_user_sandbox, monkeypatch):
-    from tools import browser_session_sandbox as sbx
+    from browser import session_sandbox as sbx
     from bots.desktop import sandbox_host
     seen: dict = {}
     monkeypatch.setattr(sandbox_host, "chromium_executable", lambda e: "/opt/pw/chromium-1/chrome-linux/chrome")
