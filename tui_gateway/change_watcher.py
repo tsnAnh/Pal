@@ -645,7 +645,7 @@ def _watched_profile_homes() -> dict[str, Path]:
     while the launch home and served-profile set are unchanged."""
     global _watched_homes_cache
     launch = _watcher_home()
-    served_snapshot = _served_sibling_homes()
+    served_snapshot = _watched_homes()[1:]
     cache_key = (str(launch), tuple(map(str, served_snapshot)), profile_name_for_home)
     cached = _watched_homes_cache
     if cached is not None and cached[0] == cache_key:
@@ -1229,9 +1229,10 @@ _EVENT_MIN_SPACING_S = 0.5
 
 
 def _skill_watch_dirs() -> list[str]:
-    """The directories the last skills signature walked (``tools.skills_tool._dir_tree_signature`` entries)."""
+    """Each root and every directory below it that the last skills signature walked (``tools.skills_tool._dir_tree_signature`` entries are root-relative)."""
     rows = _change_sigs.get("skills.changed") or ()
-    return [entry[0] for row in rows if len(row) > 2 and row[2] for entry in row[2][0]]
+    return [os.path.join(root, walked[0]) for row in rows if len(row) > 2 and row[2]
+            for root, walk in row[2][0] for walked in (("",), *walk)]
 
 
 def _room_store_paths(homes, services) -> list[str]:
@@ -1288,7 +1289,8 @@ def _run_watch_pass(due: frozenset[str] | None = None, event_driven: bool = Fals
         if due is not None:
             retry = _broadcast_watched_changes(events=tuple(due), interval_cap=cap) if due else {}
         elif _change_listeners_present() or not _change_sigs:
-            _broadcast_skin_if_changed()
+            with contextlib.suppress(Exception):  # health: allow BLE001 -- the next pass re-reads every skin signature
+                _broadcast_skin_if_changed()
             retry = _broadcast_watched_changes(interval_cap=cap)
         elif rooms_live:
             retry = _broadcast_watched_changes(events=_ROOM_WAKE_EVENTS, interval_cap=cap)

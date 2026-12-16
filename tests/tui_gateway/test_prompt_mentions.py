@@ -4,7 +4,7 @@ import pytest
 
 from tests.fixtures.bot_mentions import add_bot_profiles, install_fakes
 from tests.waiting import wait_until
-from tools import bot_live_delivery as mailbox
+from bots import live_delivery as mailbox
 from bots import roster_probe as bot_mode_probe
 from tools.message_agent_tool import FAN_OUT_MAX
 from tui_gateway import server

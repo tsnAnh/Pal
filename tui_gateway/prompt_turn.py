@@ -816,7 +816,7 @@ def _prepare_turn_input(sid: str, session: dict, st: _TurnRun, text: Any, images
     agent._voice_turn_pending = agent._spoken_reply_pending = voice_turn
     agent._voice_reasoning_only_pending = session.get("client_surface") == "voice-live"
     agent._voice_aside_pending = session.pop("voice_aside", None)
-    return prompt, _prepend_note(run_message, _hud_surface_note(session, voice_turn)), cols, streamer
+    return prompt, _prepend_note(run_message, _hud_surface_note(session)), cols, streamer
 
 
 EXPANDED_SENDS_KEY = "_expanded_sends"

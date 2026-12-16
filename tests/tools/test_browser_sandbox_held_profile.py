@@ -47,7 +47,7 @@ class _LocalSandbox:
 
 @pytest.fixture
 def sandbox(tmp_path, monkeypatch):
-    from tools import browser_session_sandbox
+    from browser import session_sandbox as browser_session_sandbox
     from bots.desktop import lease, runtime, sandbox_host
     from terminal_backends import streams
 
@@ -132,7 +132,7 @@ def test_a_launch_that_exits_at_once_fails_with_why_instead_of_waiting_out_the_d
 
 
 def test_a_sandbox_browser_failure_never_sends_the_bot_to_reinstall_chromium(monkeypatch):
-    from tools.browser_session_sandbox import SandboxBrowserError
+    from browser.session_sandbox import SandboxBrowserError
     from tools.browser_use_cli import _local_start_failure
     bot_text = _local_start_failure(SandboxBrowserError("Chromium closed itself right after it started."))
     assert "hermes tools" not in bot_text and "computer_use" in bot_text

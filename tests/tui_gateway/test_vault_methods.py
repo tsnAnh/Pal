@@ -209,7 +209,7 @@ def test_update_edits_metadata_and_keeps_a_blank_password(home):
             },
         )
     )
-    assert out == {"id": item_id}
+    assert out["id"] == item_id and out["backend"] == "local" and "secret" not in out
 
     after = _result(srv._methods["vault.list"](4, {}))["items"]
     assert len(after) == 1

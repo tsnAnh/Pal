@@ -97,7 +97,7 @@ def _pin_environment() -> None:
     env_probe.get_environment_probe_line = lambda **_k: ""  # type: ignore[assignment]
     from agent import machine_hint
     machine_hint.machine_line = lambda: "Machine: Linux amd64, 4 cores, 16 GB RAM"  # type: ignore[assignment]
-    from tools.bot_desktop import runtime as bot_desktop_runtime
+    from bots.desktop import runtime as bot_desktop_runtime
     bot_desktop_runtime.auto_starts = lambda _env: False  # type: ignore[assignment]
     # Workspace detection walks up from the cwd; the throwaway home sits under the host's temp
     # dir, whose ancestors (on Windows the real user profile, which may hold a package.json or

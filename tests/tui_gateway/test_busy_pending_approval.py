@@ -8,7 +8,7 @@ import types
 import pytest
 
 from approval import gate as approval
-from tools.approval_gateway_wait import _await_gateway_decision
+from approval.gateway_wait import _await_gateway_decision
 from tui_gateway import server
 
 KEY = "session-key"

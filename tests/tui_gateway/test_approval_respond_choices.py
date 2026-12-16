@@ -3,7 +3,7 @@ import threading
 import pytest
 
 from approval.gate import _gateway_queues
-from tools.approval_gateway_wait import _ApprovalEntry
+from approval.gateway_wait import _ApprovalEntry
 from tui_gateway import server
 
 SESSION_KEY = "20260909_120000_bbbbbb"

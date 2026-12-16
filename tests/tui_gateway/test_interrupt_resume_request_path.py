@@ -127,10 +127,12 @@ def test_a_gateway_owned_socket_refuses_resume_as_an_unknown_key(extra):
 
     connection = object.__new__(AuthorityConnection)
     connection.authority = types.SimpleNamespace(profile_id="home", instance_id="instance")
+    connection.transport = types.SimpleNamespace()
     connection.actor = types.SimpleNamespace(profile_id="home")
     connection._operator, connection._identity, connection._siblings = False, {}, {}
 
     reply = asyncio.run(connection.dispatch(pause_frame("gateway-owned", **extra)))
 
     assert reply["error"]["code"] == 4001, reply
-    assert reply["error"]["data"] == {"reason": "invalid_params", "fields": ["resume"]}
+    assert {key: reply["error"]["data"][key] for key in ("reason", "fields")} == {
+        "reason": "invalid_params", "fields": ["resume"]}

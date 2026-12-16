@@ -10,14 +10,14 @@ import hermes_yaml as yaml
 import pytest
 
 import model_tools
+from tools import calls as call_path
 from agent.secret_scope import current_secret_scope
 from hermes_cli.config import load_config
 from hermes_cli.tools_config import _get_platform_tools
 from tools import mcp_action_gate
-from tools.mcp import connection as mcp_tool
 from tools.mcp import handlers as handlers
 from tools.mcp import handlers as registration
-from tools.mcp.models import mcp_server_enabled
+from tools.mcp.models import get_runtime_store, mcp_server_enabled
 from tools.mcp.transport import connector_configs
 from tools.registry import registry
 
@@ -69,9 +69,10 @@ def acting_as(home: Path):
 
 def test_a_money_step_is_refused_when_a_bot_calls_the_shared_server(world, monkeypatch):
     _root, bot = world
-    monkeypatch.setattr(mcp_tool, "_server_action_policies", {})
-    monkeypatch.setattr(mcp_tool, "_server_cost_policies", {})
-    monkeypatch.setattr(mcp_tool, "_tool_read_only_hints", {})
+    store = get_runtime_store()
+    monkeypatch.setattr(store, "action_policies", {})
+    monkeypatch.setattr(store, "cost_policies", {})
+    monkeypatch.setattr(store, "tool_read_only_hints", {})
     with acting_as(bot):
         (_connection, config), = connector_configs("upwork", interpolate=False).items()
         registration._record_tool_trust_metadata("upwork", config, [])
@@ -98,7 +99,7 @@ def test_the_shared_servers_tools_are_behind_tool_search_for_a_bot(world, monkey
             enabled_toolsets=toolsets, quiet_mode=True, skip_tool_search_assembly=True)]
         assert TOOL in full and TOOL not in eager
         assert "tool_search" in eager
-        found, _redispatch = model_tools._dispatch_bridge_tool("tool_search", {"queries": ["search jobs"], "limit": 50}, toolsets, None)
+        found, _redispatch = call_path._dispatch_bridge_tool("tool_search", {"queries": ["search jobs"], "limit": 50}, toolsets, None)
         assert TOOL in json.loads(found)["results"][0]["matches"]
     finally:
         registry.deregister(TOOL)

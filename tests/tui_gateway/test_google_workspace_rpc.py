@@ -30,7 +30,7 @@ CLIENT_JSON = json.dumps({"installed": {"client_id": CLIENT_ID, "project_id": "p
 NAMES = {"google_workspace.status", "google_workspace.verify", "google_workspace.client.set",
          "google_workspace.signout", "google_workspace.signin.start", "google_workspace.signin.finish",
          "google_workspace.signin.cancel"}
-SKILL = Path(__file__).resolve().parents[2] / "skills" / "productivity" / "google-workspace" / "scripts"
+SKILL = Path(__file__).resolve().parents[2] / "optional-skills" / "productivity" / "google-workspace" / "scripts"
 
 
 class Google:

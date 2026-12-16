@@ -92,7 +92,7 @@ async def _send(sender, recipient, body, monkeypatch, *, process_id):
     import asyncio
 
     from gateway.session_bot import deliver
-    from tools import bot_live_delivery as live
+    from bots import live_delivery as live
     from bots import dm_delivery as bot_mode_dm
     import tools.terminal_tool as terminal
 

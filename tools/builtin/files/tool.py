@@ -39,7 +39,7 @@ from terminal_backends.workspace_paths import (
     _resolve_path_for_task)
 from tools.builtin.files.guards import (
     _READ_DEDUP_STATUS_MESSAGE, _check_binary_document_write,
-    _check_cross_profile_path, _check_sensitive_path, check_unattended_write,
+    _check_cross_profile_path, _check_sensitive_path, check_unattended_write, check_write_denied,
     _is_internal_file_tool_content, _stale_overwrite_blocker, _stale_write_refusal)
 from tools.builtin.files.tracking import (
     _bump_consecutive, _cap_read_tracker_data,
@@ -849,7 +849,7 @@ def _write_precheck_error(paths: list[str], content_paths: list[str], task_id: s
         err = _check_binary_document_write(p, task_id)
         if err:
             return err
-    return check_unattended_write(paths, task_id)
+    return check_write_denied(paths, task_id) or check_unattended_write(paths, task_id)
 
 
 def _edit_warnings(
@@ -1000,6 +1000,7 @@ def write_file_tool(path: str, content: str, task_id: str = "default",
     # write_file checks the binary-document guard before the mirror guard.
     err = (_check_sensitive_path(path, task_id)
            or _check_binary_document_write(path, task_id)
+           or check_write_denied([path], task_id)
            or check_unattended_write([path], task_id)
            or (None if cross_profile else _check_cross_profile_path(path, task_id)))
     if not err and _is_internal_file_tool_content(content):

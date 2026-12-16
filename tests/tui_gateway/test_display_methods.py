@@ -85,7 +85,8 @@ def test_release_without_viewer_id_cannot_yank_another_viewers_lease(monkeypatch
 
 def test_watching_and_both_handoffs_leave_the_open_browser_untouched(monkeypatch, tmp_path, _fresh_lease):
     from tui_gateway import server
-    from bots.desktop import browser, runtime
+    from bots.desktop import runtime
+    from browser import desktop_profile as browser
 
     monkeypatch.setattr(runtime, "rfb_socket_path", lambda: tmp_path / "rfb.sock")
     monkeypatch.setattr(runtime, "host_published_env", lambda: {"DISPLAY": ":20"})

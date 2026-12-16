@@ -80,7 +80,9 @@ class TestTwoAdapterChannelIsolation:
         from gateway.channel_settings.types import Channel, Defaults
         from hermes_cli.profiles import get_profile_dir
 
-        store = store_for(get_profile_dir(name))
+        profile_dir = get_profile_dir(name)
+        profile_dir.mkdir(parents=True, exist_ok=True)
+        store = store_for(profile_dir)
         store.update(Defaults("discord"), {"enabled": False})
         store.update(Channel("discord", "*", channel_id), {"enabled": True})
 

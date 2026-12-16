@@ -451,30 +451,25 @@ def test_watcher_prune_survives_a_baseline_seeded_mid_walk(homes, tmp_path):
 def test_a_failing_skin_pass_does_not_end_the_watcher_thread(monkeypatch):
     """Every push (skin, sessions, groups, ...) runs on the one watcher thread: a skin pass that
     raises must cost one pass, not the thread."""
-    from types import SimpleNamespace
     from tui_gateway import server
 
-    passes = []
+    skin_passes, wakes = [], []
 
     def boom():
-        passes.append(1)
-        if len(passes) >= 3:
-            raise SystemExit  # end the test's loop only after two raising passes were survived
+        skin_passes.append(1)
         raise RuntimeError("dictionary changed size during iteration")
 
-    started = []
-    monkeypatch.setattr(server, "_skin_watcher_started", False)
-    monkeypatch.setattr(server, "_note_skin_broadcast", lambda: None)
+    monkeypatch.setattr(server, "_change_listeners_present", lambda: True)
     monkeypatch.setattr(server, "_broadcast_skin_if_changed", boom)
-    monkeypatch.setattr(server, "_broadcast_watched_changes", lambda: None)
-    monkeypatch.setattr(server, "_wake_room_drivers", lambda: None)
-    monkeypatch.setattr(server.time, "sleep", lambda _s: None)
-    monkeypatch.setattr(server.threading, "Thread", lambda target, **_k: SimpleNamespace(
-        start=lambda: started.append(target)))
-    server._ensure_skin_watcher()
-    with pytest.raises(SystemExit):
-        started[0]()
-    assert len(passes) == 3
+    monkeypatch.setattr(server, "_broadcast_watched_changes", lambda *a, **k: {})
+    monkeypatch.setattr(server, "_broadcast_chat_install_changes", lambda: None)
+    monkeypatch.setattr(server, "_broadcast_desk_changes", lambda: None)
+    monkeypatch.setattr(server, "_watch_inputs", lambda: None)
+    monkeypatch.setattr(server, "_wake_room_drivers", lambda: wakes.append(1))
+    for _ in range(3):
+        server._run_watch_pass(None, False)
+    assert len(skin_passes) == 3
+    assert len(wakes) == 3
 
 
 def test_ws_gateway_ready_includes_profile_skins_only_for_host_scoped_sockets(homes, monkeypatch):

@@ -543,7 +543,7 @@ def parse_ops(action: Any, heading: Any, content: Any, operations: Any) -> list[
 
 def _gate_message() -> Optional[str]:
     try:
-        from tools import write_approval as wa
+        from approval import write_approval as wa
     except ImportError:
         return None
     decision = wa.evaluate_gate(wa.MEMORY)

@@ -41,11 +41,15 @@ class TestMatchUserDenyRule:
         monkeypatch.setattr(approval_context, "_get_approval_config", lambda: {"mode": "manual"})
         assert mod._match_user_deny_rule("rm -rf build/") is None
 
-    def test_config_load_failure_fails_open(self, monkeypatch):
-        def boom():
+    def test_malformed_approvals_section_fails_closed(self, monkeypatch):
+        monkeypatch.setattr(approval_context, "_get_approval_config", list)
+        assert mod._match_user_deny_rule("ls -la") == approval_floors._POLICY_UNVERIFIED_DESCRIPTION
+
+    def test_config_load_failure_fails_closed(self, monkeypatch):
+        def boom(*_a, **_k):
             raise RuntimeError("config unavailable")
-        monkeypatch.setattr(approval_context, "_get_approval_config", boom)
-        assert mod._match_user_deny_rule("git push --force") is None
+        monkeypatch.setattr("hermes_cli.config.load_config_readonly", boom)
+        assert mod._match_user_deny_rule("ls -la") == approval_floors._POLICY_UNVERIFIED_DESCRIPTION
 
     def test_quote_obfuscation_still_matches(self, deny_config):
         """Deobfuscation variants from the detector also feed deny matching."""

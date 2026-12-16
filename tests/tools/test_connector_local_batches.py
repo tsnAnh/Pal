@@ -46,7 +46,6 @@ def test_single_local_unwrap_keeps_session_db_todo_store_and_setup_callback(tmp_
     from gateway.session_context import reset_session_vars, set_session_vars
 
     # A desktop session: the MCP card exists only there.
-    monkeypatch.setattr("tools.connectors.mcp._configured_names", lambda: ["linear"])
     set_session_vars(source="desktop", session_key="current-session", session_id="current-session")
 
     db = open_persistence(profile_scope(home=tmp_path))
@@ -87,7 +86,7 @@ def test_single_local_unwrap_keeps_session_db_todo_store_and_setup_callback(tmp_
         {"name": "session_search", "arguments": {"session_id": "past-session"}},
         {"name": "todo_list", "arguments": {"todos": [{"id": "a", "content": "live-store-proof", "status": "pending"}]}},
         {"name": "manage_connections", "arguments": {
-            "action": "enable", "connectors": [{"name": "linear", "mcp": True}]}},
+            "action": "install", "connectors": [{"name": "linear", "mcp": True}]}},
     ]
     results = []
     try:
@@ -106,7 +105,7 @@ def test_single_local_unwrap_keeps_session_db_todo_store_and_setup_callback(tmp_
         assert agent._todo_store.read()[0]["content"] == "live-store-proof"
         assert results[2]["targets"][0] == {
             "name": "linear", "kind": "mcp", "action": "install", "state": "connected",
-            "tools": ["mcp__linear__ping"]}
+            "tool_count": 1}
         assert [(c["tool_call_id"], [t["name"] for t in c["targets"]]) for c in callbacks] == [("call", ["linear"])]
     finally:
         db.close()

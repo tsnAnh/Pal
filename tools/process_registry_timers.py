@@ -29,7 +29,7 @@ class ProcessTimerMixin:
 
     def arm_heartbeat(self, session, seconds: int) -> int:
         """Enable periodic heartbeat events for ``session``; returns the effective interval."""
-        from tools import process_registry as facade
+        from terminal_backends import process_registry as facade
 
         seconds = max(int(seconds), facade.HEARTBEAT_MIN_SECONDS)
         session.heartbeat_seconds = seconds
@@ -49,7 +49,7 @@ class ProcessTimerMixin:
             self._heartbeat_thread.start()
 
     def _heartbeat_loop(self) -> None:
-        from tools import process_registry as facade
+        from terminal_backends import process_registry as facade
 
         while True:
             time.sleep(facade.HEARTBEAT_TICK_SECONDS)
@@ -96,7 +96,7 @@ class ProcessTimerMixin:
     @staticmethod
     def _listing_expired(session, now: float) -> bool:
         """A finished entry past ``FINISHED_LISTING_RETENTION_SECONDS``, unless its notice is still due."""
-        from tools import process_registry as facade
+        from terminal_backends import process_registry as facade
         from agent.completion_notices.awaiting import retained_for_delivery
 
         if not session.exited or retained_for_delivery(session):

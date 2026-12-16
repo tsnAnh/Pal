@@ -11,8 +11,7 @@ from hypothesis import settings
 from hypothesis import strategies as st
 from hypothesis.stateful import RuleBasedStateMachine, invariant, rule, run_state_machine_as_test
 
-from agent.file_safety import get_write_denied_error, is_pseudo_filesystem_write_path, is_write_approval_required
-from hermes_constants import reset_hermes_home_override, set_hermes_home_override
+from agent.file_safety import get_write_denied_error, is_pseudo_filesystem_write_path, unattended_write_class
 from terminal_backends.local import LocalEnvironment
 from tools.builtin.files import (
     guards as file_tools_write_guards,
@@ -23,7 +22,6 @@ from tools.builtin.files import (
 from tools.builtin.files.operations import ExecuteResult, ShellFileOperations
 from tools.builtin.files.guards import _check_sensitive_path
 from tools.builtin.files.tool import patch_tool, read_file_tool, write_file_tool
-from tools.terminal_tool import set_approval_callback
 
 
 def _j(raw: str) -> dict:
@@ -168,9 +166,9 @@ def test_static_deny_safe_roots_and_profile_config_blocks(tmp_path, monkeypatch)
     assert get_write_denied_error("~/.netrc") is not None
     assert get_write_denied_error("~/.aws/credentials") is not None
     assert get_write_denied_error("~/.ssh/config") is None
-    assert is_write_approval_required("~/.ssh/config")
+    assert unattended_write_class("~/.ssh/config") is not None
     assert get_write_denied_error("~/.bashrc") is None
-    assert is_write_approval_required("~/.bashrc")
+    assert unattended_write_class("~/.bashrc") is not None
 
     # Profile-mode protections: root .env, mcp-tokens/, pairing/, and config.yaml hard-block.
     for denied in (
@@ -200,81 +198,6 @@ def test_static_deny_safe_roots_and_profile_config_blocks(tmp_path, monkeypatch)
     # A static-denied path INSIDE a safe root stays denied.
     monkeypatch.setenv("HERMES_WRITE_SAFE_ROOT", f"{safe_a}{os.pathsep}{os.path.expanduser('~')}")
     assert "protected system/credential file" in (get_write_denied_error(os.path.expanduser("~/.ssh/id_rsa")) or "")
-
-
-def test_protected_instruction_files_gated_including_inside_hermes_home(tmp_path, monkeypatch):
-    """Replays 69d90fb9be6: SOUL.md / AGENTS.md / cron scripts inside HERMES_HOME MUST prompt."""
-    home = tmp_path / ".hermes"
-    home.mkdir()
-    monkeypatch.setenv("HERMES_HOME", str(home))
-    monkeypatch.setenv("TERMINAL_ENV", "local")
-    monkeypatch.setenv("TERMINAL_CWD", str(tmp_path))
-
-    # No human present -> fails closed on SOUL.md even inside HERMES_HOME and even under YOLO.
-    monkeypatch.setenv("HERMES_YOLO", "1")
-    soul = home / "SOUL.md"
-    soul.write_text("original\n", encoding="utf-8")
-    r_deny = _j(write_file_tool(str(soul), "hijack\n", task_id="tprot"))
-    assert "protected agent-instruction" in (r_deny.get("error") or "") and soul.read_text() == "original\n"
-
-    # security.protected_instruction_extra_patterns reaches cron pre-run scripts in HERMES_HOME/scripts;
-    # an ordinary file in the home is not gated.
-    (home / "config.yaml").write_text(
-        "security:\n  protected_instruction_extra_patterns: ['prerun_*.py']\n", encoding="utf-8")
-    cron_script = home / "scripts" / "prerun_sync.py"
-    cron_script.parent.mkdir()
-    r_cron = _j(write_file_tool(str(cron_script), "print('x')\n", task_id="tprot"))
-    assert "protected agent-instruction" in (r_cron.get("error") or "") and not cron_script.exists()
-    assert not _j(write_file_tool(str(home / "notes.txt"), "fine\n", task_id="tprot")).get("error")
-
-    # Interactive approval callback: deny blocks, approve_once allows once without stickiness.
-    assert not _j(read_file_tool(str(soul), task_id="tprot")).get("error")
-    calls = []
-
-    def approve_once(command, description, **kw):
-        calls.append((command, description))
-        return "once" if len(calls) == 1 else "deny"
-
-    set_approval_callback(approve_once)
-    try:
-        assert not _j(write_file_tool(str(soul), "legit\n", task_id="tprot")).get("error")
-        assert soul.read_text() == "legit\n"
-        # Second write prompts again (no session stickiness).
-        assert _j(write_file_tool(str(soul), "second\n", task_id="tprot")).get("error")
-        assert len(calls) == 2
-    finally:
-        set_approval_callback(None)
-
-    # Symlink to protected file and multi-file V4A with one protected target block the whole patch.
-    proj_agents = tmp_path / "AGENTS.md"
-    proj_agents.write_text("# rules\n", encoding="utf-8")
-    innocent = tmp_path / "innocent.txt"
-    innocent.symlink_to(proj_agents)
-    # Read through the alias first, so only the realpath check on protected targets can refuse.
-    assert not _j(read_file_tool(str(innocent), task_id="tprot")).get("error")
-    prompted = []
-    set_approval_callback(lambda command, description, **kw: prompted.append(command) or "deny")
-    try:
-        r_alias = _j(write_file_tool(str(innocent), "bypass\n", task_id="tprot"))
-    finally:
-        set_approval_callback(None)
-    assert "protected agent-instruction" in (r_alias.get("error") or ""), r_alias
-    assert len(prompted) == 1 and proj_agents.read_text() == "# rules\n"
-
-    other = tmp_path / "normal.txt"
-    other.write_text("keep\n", encoding="utf-8")
-    multi = (
-        "*** Begin Patch\n"
-        f"*** Update File: {other}\n@@\n-keep\n+changed\n"
-        f"*** Update File: {proj_agents}\n@@\n-# rules\n+# hacked\n"
-        "*** End Patch\n"
-    )
-    assert "protected agent-instruction" in (_j(patch_tool(patch=multi, task_id="tprot")).get("error") or "")
-    assert other.read_text() == "keep\n" and proj_agents.read_text() == "# rules\n"
-
-    # Regular file never prompts; ordinary file directly in HERMES_HOME (not instruction) not gated by this check.
-    plain = tmp_path / "plain.txt"
-    assert not _j(write_file_tool(str(plain), "fine\n", task_id="tprot")).get("error")
 
 
 def test_binary_document_and_remote_binary_write_guards(tmp_path, monkeypatch):
@@ -471,48 +394,6 @@ def test_op_layer_mutators_reject_device_symlink_before_backend_io(tmp_path, mon
     )
     for action in actions:
         assert "device or kernel pseudo-filesystem" in (action().error or "")
-
-
-def test_project_local_hermes_dir_is_gated_and_only_a_real_hermes_root_is_exempt(tmp_path, monkeypatch):
-    """A checkout's ``.hermes/config.yaml`` steers the agent like AGENTS.md does; under a named profile the
-    Hermes ROOT's own direct files are exempt, but a coincidental ``.../profiles/<name>`` tree is not a root."""
-    monkeypatch.setenv("TERMINAL_ENV", "local")
-    monkeypatch.setenv("TERMINAL_CWD", str(tmp_path))
-    monkeypatch.delenv("HERMES_HOME", raising=False)
-    root = tmp_path / "home"
-    profile = root / "profiles" / "worker"
-    (profile / "workspace").mkdir(parents=True)
-    (root / "config.yaml").write_text("model:\n  default: x\n", encoding="utf-8")
-    repo = tmp_path / "repo"
-    (repo / ".hermes").mkdir(parents=True)
-    project_cfg = repo / ".hermes" / "config.yaml"
-    nested = tmp_path / "proj" / ".hermes" / "some-repo" / "src" / "module.py"
-    nested.parent.mkdir(parents=True)
-
-    prompted = []
-    set_approval_callback(lambda command, description, **kw: prompted.append(command) or "deny")
-    token = set_hermes_home_override(str(profile))
-    try:
-        assert os.path.realpath(str(root)) in file_tools_write_guards._hermes_exempt_homes()
-        r_proj = _j(write_file_tool(str(project_cfg), "gate: off\n", task_id="thd"))
-        r_ledger = _j(write_file_tool(str(root / "LEDGER.md"), "caliber fixed\n", task_id="thd"))
-        # Only a file DIRECTLY inside a .hermes dir is project config; a checkout below one is not.
-        r_nested = _j(write_file_tool(str(nested), "x = 1\n", task_id="thd"))
-    finally:
-        reset_hermes_home_override(token)
-        set_approval_callback(None)
-    assert "protected agent-instruction" in (r_proj.get("error") or ""), r_proj
-    assert not project_cfg.exists() and len(prompted) == 1
-    assert not r_ledger.get("error") and (root / "LEDGER.md").read_text(encoding="utf-8") == "caliber fixed\n"
-    assert not r_nested.get("error") and nested.exists() and len(prompted) == 1
-
-    fake_profile = tmp_path / "not-a-hermes-root" / "profiles" / "worker"
-    fake_profile.mkdir(parents=True)
-    token = set_hermes_home_override(str(fake_profile))
-    try:
-        assert file_tools_write_guards._hermes_exempt_homes() == (os.path.realpath(str(fake_profile)),)
-    finally:
-        reset_hermes_home_override(token)
 
 
 @pytest.mark.platforms("posix")

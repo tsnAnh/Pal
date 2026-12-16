@@ -15,8 +15,8 @@ import unicodedata
 from pathlib import Path
 
 from agent.file_safety import (
-    UNATTENDED_WRITE_CLASSES, deny_key, get_nt_namespace_error, is_pseudo_filesystem_write_path,
-    unattended_write_class)
+    UNATTENDED_WRITE_CLASSES, deny_key, get_nt_namespace_error, get_write_denied_error,
+    is_pseudo_filesystem_write_path, unattended_write_class)
 from hermes_constants import get_hermes_home, named_profile_home
 from tools.builtin.files import state as file_state
 from tools.builtin.files.binary import (
@@ -251,6 +251,18 @@ def _unattended_write_targets(paths: list[str], task_id: str) -> list[str]:
         elif write_class := unattended_write_class(_resolved_or_raw(p, task_id)):
             targets.append(f"{UNATTENDED_WRITE_CLASSES[write_class]} ({p})")
     return targets
+
+
+def check_write_denied(paths: list[str], task_id: str = "default") -> str | None:
+    """Refuse a write to a path the safe root or the protected-path rules deny, before any read-first
+    or review step asks the model for work it can never finish. Another backend's writer decides its own
+    spelling, so only host-side writes are judged here."""
+    if not _writes_host_filesystem(task_id):
+        return None
+    for path in paths:
+        if denied := get_write_denied_error(_resolved_or_raw(path, task_id)):
+            return denied
+    return None
 
 
 def check_unattended_write(paths: list[str], task_id: str = "default") -> str | None:

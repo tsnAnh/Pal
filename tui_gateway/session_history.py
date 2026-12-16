@@ -269,6 +269,9 @@ def _authored_display_text(message: dict, shown: str) -> str:
     injected notes and a pre-analyzed photo's vision notes are model-only."""
     from agent.message_metadata import authored_user_text, has_vision_notes
     shown = authored_user_text(message, message["content"]) or shown
+    if message.get("display_kind") == STEER_DISPLAY_KIND:
+        from session_rules.turns import steer_display_text
+        shown = steer_display_text(message) or shown
     return (_vision_noted_display_text(shown) or shown) if has_vision_notes(message) else shown
 
 
