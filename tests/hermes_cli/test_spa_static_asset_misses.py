@@ -43,7 +43,7 @@ def _login_font_urls() -> list[str]:
 def test_spa_fonts_load_as_fonts(monkeypatch, tmp_path, surface):
     client = _spa(monkeypatch, tmp_path, surface=surface)
 
-    for url in _FONT_URLS:
+    for url in _login_font_urls():
         response = client.get(url)
         assert response.status_code == 200, url
         assert response.headers["content-type"] == "font/woff2", url

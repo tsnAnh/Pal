@@ -106,7 +106,7 @@ def _panel(cfg: Path) -> Path:
 
 
 def _dock_execs(cfg: Path) -> list[str]:
-    root = ET.parse(_panel(cfg)).getroot()
+    root = SafeET.parse(_panel(cfg)).getroot()
     dock = next(p for p in root.iter("property") if p.get("name") == "panel-2")
     ids = [v.get("value") for v in next(p for p in dock if p.get("name") == "plugin-ids")]
     return [

@@ -4,14 +4,13 @@ import re
 
 import pytest
 
-import tools.toolsets
+from tools import toolsets
 from tools.registry import ToolRegistry, discover_builtin_tools, registry
 
 INSTRUCTIONAL_TOOLS = ("skills_list", "skill_view")
 PAGINATION_PARAMS = ("offset", "limit")
 
 TLS002_BASELINE = {
-    ("browser_exec", "request_handback"),
     ("browser_vault", "device"),
     ("clarify", "terminal"),
     ("close_terminal", "terminal"),
@@ -35,16 +34,11 @@ TLS002_BASELINE = {
     ("read_file", "terminal"),
     ("read_file", "vision_analyze"),
     ("read_terminal", "terminal"),
-    ("request_handback", "device"),
     ("search_files", "terminal"),
     ("set_theme", "terminal"),
     ("skill_manage", "memory"),
     ("skill_manage", "patch"),
     ("skill_manage", "write_file"),
-    ("terminal", "patch"),
-    ("terminal", "read_file"),
-    ("terminal", "search_files"),
-    ("terminal", "write_file"),
     ("video_analyze", "vision_analyze"),
     ("web_extract", "read_file"),
     ("write_file", "terminal"),

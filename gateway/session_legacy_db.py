@@ -1,7 +1,7 @@
 """The SQL view of a session authority's store, for Pal's fork-only gateway modules that run their own statements.
 
-It serves through the SAME store holder the authority's persistence handle uses (one writer, one generation). Every
-verb a caller needs lives on ``authority.persistence``; this carries only the connection access they lack.
+It serves through the SAME store holder the authority's persistence handle uses (one writer, one generation). Verbs
+beyond the lineage lookups below live on ``authority.persistence``; this carries the connection access they lack.
 """
 
 from __future__ import annotations
@@ -24,6 +24,16 @@ class _SharedSessionDB:
 
     def _execute_write(self, *args, **kwargs):
         return self._holder()._execute_write(*args, **kwargs)
+
+    def get_session_by_title(self, title):
+        record = self._store.sessions.get_by_title(title)
+        return None if record is None else record.as_session_row()
+
+    def get_compression_tip(self, session_id):
+        return str(self._store.lineage.tip(session_id))
+
+    def get_compression_lineage(self, session_id):
+        return [str(member) for member in self._store.lineage.lineage(session_id)]
 
 
 def authority_session_db(authority):
