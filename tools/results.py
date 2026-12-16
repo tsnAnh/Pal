@@ -151,7 +151,7 @@ def budget_for_context_window(context_length: int | None) -> BudgetConfig:
         if mcp_result_size == DEFAULT_MCP_RESULT_SIZE_CHARS:
             return DEFAULT_BUDGET
         return BudgetConfig(mcp_result_size=mcp_result_size)
-    from agent.model_metadata import CHARS_PER_TOKEN
+    from agent.model_metadata import CHARS_PER_TOKEN  # health: allow PLC0415 -- agent.model_metadata pulls the provider-discovery chain; a top-level import breaks evals/brevity's no-home-writes import contract
 
     window_chars = context_length * CHARS_PER_TOKEN
     return BudgetConfig(

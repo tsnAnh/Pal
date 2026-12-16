@@ -15,6 +15,8 @@ from contextvars import ContextVar
 from dataclasses import asdict
 from typing import Any, Optional
 
+from agent.plugin_session_fork import current_turn_origin
+from hermes_cli.middleware import run_tool_execution_middleware
 from tools import context as tool_context, schemas
 from tools.arg_coercion import coerce_tool_args
 from tools.context import CallIds
@@ -311,7 +313,6 @@ def _execute_tool(function_name: str, function_args: dict[str, Any], original_ar
         dispatch_kwargs["enabled_tools"] = enabled_tools if enabled_tools is not None else schemas._last_resolved_tool_names
     else:
         dispatch_kwargs["user_task"] = user_task
-    from agent.plugin_session_fork import current_turn_origin
     if (turn_origin := current_turn_origin()) is not None:
         # Only inside a plugin session fork ("plugin_fork:<plugin id>"), so a plugin's tool can
         # refuse calls the live agent makes; live-turn handlers see no new kwarg.
@@ -345,7 +346,6 @@ def _execute_tool(function_name: str, function_args: dict[str, Any], original_ar
     with _approval_observability(ids):
         if skip_tool_execution_middleware:
             return _dispatch(function_args)
-        from hermes_cli.middleware import run_tool_execution_middleware
         return run_tool_execution_middleware(function_name, function_args, _dispatch, original_args=original_args,
                                              **ids.hook_kwargs())
 

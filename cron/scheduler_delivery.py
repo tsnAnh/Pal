@@ -654,12 +654,8 @@ def _home_target(platform_name: str, chat_id: str, resolved_from: Optional[str] 
 
 def _origin_delivery_target(job: dict, origin: Optional[dict], skipped: Optional[list]) -> Optional[dict]:
     if origin:
-        return {
-            "platform": origin["platform"],
-            "chat_id": str(origin["chat_id"]),
-            "thread_id": _origin_delivery_thread(origin),
-            "_resolved_from": "origin",  # provenance for _target_mirror_eligible
-        }
+        return {"platform": origin["platform"], "chat_id": str(origin["chat_id"]),
+                "thread_id": _origin_delivery_thread(origin), "_resolved_from": "origin"}
     # No origin (API/script job): fall back to a home channel instead of silently dropping. A saved
     # home ranked ahead of the one chosen but whose plugin is not loaded is reported, not skipped silently.
     deliverable = list(_iter_home_target_platforms())
