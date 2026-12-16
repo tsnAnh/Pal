@@ -23,7 +23,7 @@ class DirectPeerExchange:
     key: ExchangeKey
 
     def settle(self, result: Any) -> None:
-        from gateway.response_filters import is_intentional_silence_response, strip_trailing_silence_marker
+        from gateway.response_filters import is_intentional_silence_response, strip_silence_marker_lines
         from tools.bot_failure_reasons import classify_agent_error
         from tools.bot_thread_ledger import Outcome, record_outcome
         if not isinstance(result, dict) or result.get("failed"):
@@ -31,7 +31,7 @@ class DirectPeerExchange:
             record_outcome(self.home, self.key, Outcome.failed(classify_agent_error(error) if error else ""))
             return
         reply = str(result.get("final_response") or "")
-        reply = "" if is_intentional_silence_response(reply) else strip_trailing_silence_marker(reply)
+        reply = "" if is_intentional_silence_response(reply) else strip_silence_marker_lines(reply)
         record_outcome(self.home, self.key, Outcome.answered(reply))
 
 

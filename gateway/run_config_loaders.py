@@ -218,10 +218,10 @@ class GatewayConfigLoadersMixin:
         final in a shared chat stays silent instead. Never in a DM: there the notice is the only
         answer a direct question gets, and suppression predates this rule (legacy default).
         """
-        from gateway.response_filters import silence_allowed, silence_reaction
+        from gateway.response_filters import silence_allowed
         if silence_allowed(display_kind, reply_expected):
             return True
-        if silence_reaction((agent_result or {}).get("final_response")) and silence_allowed(
+        if (agent_result or {}).get("reaction") and silence_allowed(
                 display_kind, reply_expected, allow_silence=True, agent_result=agent_result):
             return True
         allow = self._room_allow_silence(source)
@@ -241,6 +241,8 @@ class GatewayConfigLoadersMixin:
         failed read keeps the notice (presentation fails open).
         """
         from gateway.warning_notifications import warning_notifications_enabled
+        if not self._diagnostic_egress_allowed(source):
+            return True
         try:
             with self._media_delivery_scope_for_source(source):
                 return not warning_notifications_enabled(source.platform)

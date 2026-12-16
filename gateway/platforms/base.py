@@ -445,7 +445,7 @@ from gateway.platforms.base_delivery_ledger import (
 from gateway.platforms.base_streaming_tts import (
     AudioFormat, StreamingTTSHandle, streaming_tts_should_skip_whole_file, streaming_tts_turn_key)
 from gateway.platforms.event import MessageEvent, MessageType, ProcessingOutcome
-from gateway.warning_notifications import diagnostic_wake_muted, turn_error_text
+from gateway.warning_notifications import diagnostic_wake_muted, is_pal_egress, turn_error_text
 from hermes_cli.observability.shared_metrics_gateway import records_delivery, stop_reply_clock
 from hermes_cli.home_data_layout import CREDENTIAL_STORE_DIRS, HOME_ENV_FILES, SECRET_CACHE_STORES
 from agent.file_safety import deny_path_under
@@ -2836,9 +2836,12 @@ class BasePlatformAdapter(_SessionModelSettingsMixin, SenderAdmissionMixin, ABC)
         return hidden
 
     def warning_notifications_enabled(self, logical_platform=None, *, chat_id=None, metadata=None) -> bool:
-        """Presentation policy under the caller's owning profile; old plugins inherit it."""
-        from gateway.warning_notifications import warning_notifications_enabled
-        return warning_notifications_enabled(logical_platform or self.platform)
+        """Presentation policy under the caller's owning profile; old plugins inherit it.
+
+        Only the Pal app's own adapter may carry a diagnostic; every other adapter, relay and plugin
+        fails closed whatever the display config or the claimed logical platform says."""
+        from gateway.warning_notifications import is_pal_egress, warning_notifications_enabled
+        return is_pal_egress(self) and warning_notifications_enabled(logical_platform or self.platform)
 
     def status_notices_enabled(self) -> bool:
         from gateway.warning_notifications import status_notices_visible
@@ -4045,7 +4048,7 @@ class BasePlatformAdapter(_SessionModelSettingsMixin, SenderAdmissionMixin, ABC)
             # Only the policy reads bind the routed profile; the send stays in the launch scope
             # as before, so delivery bookkeeping keeps landing where boot-time recovery reads it.
             with self._media_delivery_scope(event.source):
-                content = None if diagnostic_wake_muted(event) else self.warning_text(
+                content = None if diagnostic_wake_muted(event, adapter=self) or not is_pal_egress(self) else self.warning_text(
                     turn_error_text(event.source),  # raw exception text can carry credentials (logged above)
                     t("gateway.notify.turn_error"),
                     logical_platform=event.source.platform, chat_id=event.source.chat_id, metadata=_thread_metadata)
@@ -4187,7 +4190,7 @@ class BasePlatformAdapter(_SessionModelSettingsMixin, SenderAdmissionMixin, ABC)
             # A muted diagnostic wake ran for the session; its reply is not presented. The
             # policy read binds the routed profile; delivery itself stays in the launch scope.
             with self._media_delivery_scope(event.source):
-                if diagnostic_wake_muted(event):
+                if diagnostic_wake_muted(event, adapter=self):
                     response = None
             is_ephemeral_response = isinstance(response, EphemeralReply)
             # Unwrap EphemeralReply for downstream text processing; TTL applies after send.

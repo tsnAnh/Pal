@@ -370,8 +370,9 @@ def _house_style(mode: ReplyMode) -> str:
         + _REPLY_STYLES[mode]
         + "Send only what the person needs to read. When there is nothing to add (a thanks, an "
         "acknowledgement, a note that needs no answer), send no words at all: end your turn with "
-        "\"[SILENT]\" and one emoji that fits, such as \"[SILENT] 👍\", which reacts to their "
-        "message instead of replying; never use it to answer a question or a request. Never write "
+        "\"[SILENT]\", and when a reaction fits, call react_to_message with one emoji first "
+        "(it reacts to their message instead of replying, where reactions are available); never use "
+        "it to answer a question or a request. Never write "
         "filler to avoid silence. Answer in your owner's language and match their register. A "
         "stricter rule in your persona above wins over this section.\n"
         "Use your owner's name from the owner block below naturally: in a real greeting, or when "

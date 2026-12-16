@@ -6,6 +6,7 @@ not what should be persisted in conversation history.
 
 from __future__ import annotations
 
+import re
 import unicodedata
 from typing import Any, Optional
 
@@ -98,80 +99,76 @@ def _is_bare_silence_marker(response: Any) -> bool:
     return any(c in LIVE_GATEWAY_SILENT_MARKERS for c in _canonical_silence_candidates(response))
 
 
-def silence_reaction(response: Any) -> Optional[str]:
-    return _split_silence_reaction(response)[1]
+def _is_marker_line(line: str) -> bool:
+    return _is_bare_silence_marker(_split_silence_reaction(line)[0])
 
 
 def is_intentional_silence_response(response: Any) -> bool:
-    """True only when ``response`` is exactly a silence marker, optionally followed by one reaction emoji.
+    """True only when ``response`` is nothing but silence markers (one, or one per line), each
+    optionally followed by one reaction emoji.
 
     Prose that merely mentions ``NO_REPLY`` must be delivered normally. A blank
     response is not silence either — that is the empty-response failure path.
     """
-    return _is_bare_silence_marker(_split_silence_reaction(response)[0])
+    if _is_marker_line(response):
+        return True
+    lines = [line for line in response.split("\n") if line.strip()] if isinstance(response, str) else []
+    return len(lines) > 1 and all(_is_marker_line(line) for line in lines)
 
 
-def _split_trailing_line(text: str) -> tuple[str, str]:
-    """``(head, last line)`` of ``text`` with trailing blank space ignored; head is ``""`` when
-    there is only one line."""
-    head, _, tail = text.rstrip().rpartition("\n")
-    return head.rstrip(), tail
+def strip_silence_marker_lines(response: Any) -> Any:
+    """Drop every silence marker that sits on its own line of a real reply.
 
-
-def strip_trailing_silence_marker(response: Any) -> Any:
-    """Drop a silence marker that closes a real reply on its own line.
-
-    ``"Here is the answer.\\n\\nNO_REPLY"`` delivers ``"Here is the answer."``: the model
-    answered, then also said it has nothing more to add, and the token is not meant for the
-    reader. A bare marker is returned unchanged (that is the silence verdict, decided by
-    :func:`is_intentional_silence_response`), and a marker inside a line is prose.
+    ``"Here is the answer.\\n\\nNO_REPLY"`` delivers ``"Here is the answer."``, and a marker that
+    leads or sits between paragraphs goes the same way: the token is protocol, never content. A
+    marker inside a line is prose, and a reply that is only markers is returned unchanged (that is
+    the silence verdict, decided by :func:`is_intentional_silence_response`).
     """
     if not isinstance(response, str):
         return response
-    head, tail = _split_trailing_line(response)
-    return head if head.strip() and is_intentional_silence_response(tail) else response
-
-
-def ends_with_partial_silence_marker(text: Any) -> bool:
-    """True while a streamed reply's last line could still become a trailing silence marker
-    (``"answer\\n\\nNO_RE"``), so a stream preview never shows a marker it later retracts."""
-    if not isinstance(text, str):
-        return False
-    head, tail = _split_trailing_line(text)
-    return bool(head.strip()) and is_partial_silence_marker(tail)
+    lines = response.split("\n")
+    kept = [line for line in lines if not _is_marker_line(line)]
+    if len(kept) == len(lines) or not any(line.strip() for line in kept):
+        return response
+    return re.sub(r"\n{3,}", "\n\n", "\n".join(kept)).strip()
 
 
 class SilenceMarkerStreamHold:
-    """Delta gate for a live reply stream that may be, or end in, a silence marker.
+    """Delta gate for a live reply stream whose lines may be silence markers.
 
-    :meth:`feed` returns the part of the reply that is safe to show (or speak) now: nothing
-    while the whole reply could still become a bare marker, everything but the last line while
-    that line could still become a closing one. :meth:`finish` releases what the completed reply
-    delivers, so a held line that never became a marker (``"NO problem"``) still arrives in full.
+    :meth:`feed` returns the part of the reply that is safe to show (or speak) now: the complete
+    lines minus the standalone markers among them, plus the unfinished last line unless it could
+    still become a marker (a reply that is nothing but a possible marker is held whole).
+    :meth:`finish` releases what the completed reply delivers, so a held line that never became a
+    marker (``"NO problem"``) still arrives in full.
     """
 
     def __init__(self) -> None:
         self._buf = ""
-        self._sent = 0
+        self._emitted = ""
 
     def feed(self, delta: str) -> str:
-        buf = self._buf = self._buf + delta
-        if is_partial_silence_marker(buf):
-            return ""
-        if ends_with_partial_silence_marker(buf):
-            return self._release(len(_split_trailing_line(buf)[0]))
-        return self._release(len(buf))
+        self._buf += delta
+        *complete, last = self._buf.split("\n")
+        shown = "".join(f"{line}\n" for line in complete if not _is_marker_line(line))
+        return self._release(shown + ("" if is_partial_silence_marker(last) else last))
 
     def finish(self) -> str:
         if is_intentional_silence_response(self._buf):
             return ""
-        return self._release(len(strip_trailing_silence_marker(self._buf)))
+        return self._release(strip_silence_marker_lines(self._buf))
 
-    def _release(self, upto: int) -> str:
-        if upto <= self._sent:
+    def _release(self, shown: str) -> str:
+        if not shown.startswith(self._emitted):
             return ""
-        out, self._sent = self._buf[self._sent:upto], upto
+        out, self._emitted = shown[len(self._emitted):], shown
         return out
+
+
+def ends_with_partial_silence_marker(text: Any) -> bool:
+    """True while a streamed reply's last line could still become a standalone marker
+    (``"answer\\n\\nNO_RE"``), so a stream preview never shows a marker it later retracts."""
+    return isinstance(text, str) and is_partial_silence_marker(text.rpartition("\n")[2])
 
 
 def is_autonomous_silence_response(response: Any) -> bool:
@@ -198,6 +195,9 @@ def is_autonomous_silence_response(response: Any) -> bool:
 def is_intentional_silence_agent_result(agent_result: dict | None, response: Any) -> bool:
     """Silence markers suppress delivery only for successful agent turns.
 
+    A turn the model answered with an accepted ``react_to_message`` reaction and no words is
+    silence too: the reaction is the reply.
+
     The loop's quiet exit on a runtime-notification turn (``notification_no_reply``:
     the model was handed a completion/delegation notice and added nothing) counts as
     intentional silence too, and only ever with no text to deliver;
@@ -208,6 +208,8 @@ def is_intentional_silence_agent_result(agent_result: dict | None, response: Any
         return False
     if is_intentional_silence_response(response):
         return True
+    if agent_result.get("reaction") and not (isinstance(response, str) and response.strip()):
+        return True  # the turn's whole reply was an accepted native reaction
     return agent_result.get("turn_exit_reason") == NOTIFICATION_NO_REPLY_EXIT and not (
         isinstance(response, str) and response.strip()
     )

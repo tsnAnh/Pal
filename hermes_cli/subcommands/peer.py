@@ -465,8 +465,8 @@ def _peer_dm_turn(args, message: str, peer_name: str, profile: str | None, base:
     # Bot Chat completion, the Desktop bot_relay.deliver RPC and the one-shot
     # local `hermes chat -Q` transport (tools/bot_mode_dm.py) — this is the
     # 4th Bot Mode delivery door and was missing the same check.
-    from gateway.response_filters import is_intentional_silence_response, strip_trailing_silence_marker
-    reply = "" if is_intentional_silence_response(reply) else strip_trailing_silence_marker(reply)
+    from gateway.response_filters import is_intentional_silence_response, strip_silence_marker_lines
+    reply = "" if is_intentional_silence_response(reply) else strip_silence_marker_lines(reply)
     payload = {"peer": peer_name, "profile": profile,
                "session_id": result.get("session_id") or session_id, "reply": reply}
     _write_result_file(args, "settled", reply=reply, origin=result.get("origin"))

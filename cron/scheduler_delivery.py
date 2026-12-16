@@ -1814,11 +1814,11 @@ def _deliver_result(
     reached = 0  # targets that received the text (bot chat / room / local count when error-free)
     suppressed_targets = 0  # local: `job` is snapshotted into durable deferred records mid-loop
     for target in targets:
-        # A failure notice for a platform that hides warning notifications is a suppressed
-        # disposition, not a send; requested (non-failure) results are never gated.
-        from gateway.warning_notifications import warning_notifications_enabled
-        if (for_failure and target["platform"] != BOT_CHAT_PLATFORM
-                and not warning_notifications_enabled(target["platform"], user_cfg)):
+        # A failure notice is an automatic diagnostic: only the Pal app's own targets (Bot Chat, local
+        # chat, hosted room) receive it, every other destination is a suppressed disposition, not a
+        # send. Requested (non-failure) results are never gated.
+        if for_failure and target["platform"] not in (
+                BOT_CHAT_PLATFORM, "local", ROOM_PLATFORM, _reach.REACH_PLATFORM):
             suppressed_targets += 1
             continue
         if target["platform"] == _reach.REACH_PLATFORM:

@@ -438,9 +438,9 @@ def _admission_outcome(authority, admission_id, fallback=None):
         # A successful bare silence marker is a delivery decision (same rule as the gateway and
         # the live Bot Chat completion): the turn stays in the target's transcript, the sender
         # never sees the marker as prose.
-        from gateway.response_filters import is_intentional_silence_response, strip_trailing_silence_marker
+        from gateway.response_filters import is_intentional_silence_response, strip_silence_marker_lines
         if status == 'settled':
-            reply = '' if is_intentional_silence_response(reply) else strip_trailing_silence_marker(reply)
+            reply = '' if is_intentional_silence_response(reply) else strip_silence_marker_lines(reply)
     elif fallback is not None and fallback.get('status') in {'settled', 'failed'}:
         status = fallback['status']
     return status, reply

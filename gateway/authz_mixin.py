@@ -432,6 +432,13 @@ class GatewayAuthorizationMixin:
             return self._primary_adapters().get(platform) if platform else None
         return None
 
+    def _diagnostic_egress_allowed(self, source: Optional[SessionSource]) -> bool:
+        """Whether an automatically generated diagnostic may reach *source*'s chat: only the Pal
+        app's own adapter qualifies, so every other adapter, relay, plugin and unknown destination
+        stays silent whatever the display config says."""
+        from gateway.warning_notifications import is_pal_egress
+        return is_pal_egress(self._delivery_adapter_for(source))
+
     def _delivery_adapter_for(self, source: Optional[SessionSource]):
         """The adapter that ANSWERS *source*: sends, edits, typing, progress, pickers, pending slots.
 

@@ -1,5 +1,5 @@
-"""A real provider-scripted turn that answers ``[SILENT] 👍`` in a direct message: the user's message is
-reacted to, nothing is sent, and the unexpected-silence notice never appears."""
+"""A real provider-scripted turn that answers with an accepted ``react_to_message`` reaction and no words in a
+direct message: the original message is reacted to once, nothing is sent, and no diagnostic appears."""
 from unittest.mock import MagicMock
 
 import pytest
@@ -27,9 +27,15 @@ class ReactingAdapter(ProgressCaptureAdapter):
         return self.reaction_works
 
 
-async def _turn(monkeypatch, tmp_path, loop, final_text, *, reaction_works, platform=Platform.TELEGRAM):
+async def _turn(monkeypatch, tmp_path, loop, final_text, *, reaction_works, platform=Platform.TELEGRAM, emoji="👍"):
     agent = loop.agent
-    script = [recovery._response(final_text)]
+    monkeypatch.setenv("HERMES_HOME", str(tmp_path))
+    monkeypatch.setattr("tools.react_to_message_tool.check_react_requirements", lambda: True)
+    agent.valid_tool_names.add("react_to_message")
+    agent.tools.append({"type": "function", "function": {"name": "react_to_message", "parameters": {}}})
+    script = [recovery._response(finish_reason="tool_calls", tool_calls=[
+        recovery._call("react_to_message", {"emoji": emoji}, "call_react")]),
+        recovery._response(final_text)] if emoji else [recovery._response(final_text)]
     agent.client = MagicMock()
     agent.client.chat.completions.create.side_effect = lambda **_kw: script.pop(0)
 
@@ -47,6 +53,8 @@ async def _turn(monkeypatch, tmp_path, loop, final_text, *, reaction_works, plat
     runner.session_store.get_model_override.return_value = None
     source = SessionSource(platform=platform, chat_id="dm-react", chat_type="dm", user_id="human")
     key = f"agent:main:{platform.value}:dm:dm-react"
+    monkeypatch.setenv("HERMES_SESSION_KEY", key)
+    monkeypatch.setenv("HERMES_SESSION_ID", loop.sid)
     entry = runner.session_store.get_or_create_session.return_value
     entry.session_key, entry.session_id, entry.platform, entry.chat_type = key, loop.sid, platform, "dm"
     event = MessageEvent(text="thanks, that fixed it", source=source, message_id="31", reply_expected=True)
@@ -57,7 +65,7 @@ async def _turn(monkeypatch, tmp_path, loop, final_text, *, reaction_works, plat
 
 @pytest.mark.asyncio
 async def test_the_user_message_gets_the_reaction_and_no_text(monkeypatch, tmp_path, real_loop):
-    adapter, event, reply = await _turn(monkeypatch, tmp_path, real_loop, "[SILENT] 👍", reaction_works=True)
+    adapter, event, reply = await _turn(monkeypatch, tmp_path, real_loop, "NO_REPLY", reaction_works=True)
     assert adapter.reactions == [("31", "👍")]
     assert adapter.sent == [] and not reply
     assert event._answered_with_reaction is True
@@ -65,7 +73,7 @@ async def test_the_user_message_gets_the_reaction_and_no_text(monkeypatch, tmp_p
 
 @pytest.mark.asyncio
 async def test_a_reaction_that_cannot_be_sent_leaves_the_chat_silent(monkeypatch, tmp_path, real_loop):
-    adapter, event, reply = await _turn(monkeypatch, tmp_path, real_loop, "[SILENT] 👍", reaction_works=False)
+    adapter, event, reply = await _turn(monkeypatch, tmp_path, real_loop, "NO_REPLY", reaction_works=False)
     assert adapter.reactions == [("31", "👍")]
     assert adapter.sent == [] and not reply
     assert WARNING not in str(adapter.sent) + (reply or "")
@@ -73,10 +81,11 @@ async def test_a_reaction_that_cannot_be_sent_leaves_the_chat_silent(monkeypatch
 
 
 @pytest.mark.asyncio
-async def test_a_bare_marker_still_gets_the_visible_notice_and_no_reaction(monkeypatch, tmp_path, real_loop):
-    adapter, _event, reply = await _turn(monkeypatch, tmp_path, real_loop, "[SILENT]", reaction_works=True)
+async def test_a_bare_marker_reacts_to_nothing_and_only_the_pal_app_gets_the_notice(monkeypatch, tmp_path, real_loop):
+    adapter, _event, reply = await _turn(monkeypatch, tmp_path, real_loop, "[SILENT]", reaction_works=True, emoji=None)
     assert adapter.reactions == []
-    assert WARNING in (reply or "") + str(adapter.sent)
+    assert "[SILENT]" not in (reply or "") + str(adapter.sent)
+    assert WARNING not in (reply or "") + str(adapter.sent)
 
 
 @pytest.mark.asyncio
@@ -85,7 +94,7 @@ async def test_a_pal_chat_stores_the_reaction_on_the_owners_message_and_shows_no
     from hermes_state import SessionDB
     monkeypatch.setenv("HERMES_HOME", str(tmp_path))
     adapter, _event, reply = await _turn(
-        monkeypatch, tmp_path, real_loop, "[SILENT] 👍", reaction_works=True, platform=Platform.LOCAL)
+        monkeypatch, tmp_path, real_loop, "NO_REPLY", reaction_works=True, platform=Platform.LOCAL)
     assert adapter.sent == [] and not reply
     store = SessionDB(tmp_path / "state.db")
     try:
@@ -95,3 +104,12 @@ async def test_a_pal_chat_stores_the_reaction_on_the_owners_message_and_shows_no
     assert [entry["role"] for entry in entries] == ["user"]
     assert entries[0]["text"] == "thanks, that fixed it"
     assert [(r["emoji"], r["author"]) for r in entries[0]["display_metadata"]["reactions"]] == [("👍", "agent")]
+
+
+@pytest.mark.asyncio
+async def test_an_adapter_without_reactions_leaves_the_chat_silent_with_no_emoji_text(monkeypatch, tmp_path, real_loop):
+    from gateway.platforms.base import SendResult  # noqa: F401
+    adapter, event, reply = await _turn(monkeypatch, tmp_path, real_loop, "NO_REPLY", reaction_works=False)
+    sent = str(adapter.sent) + (reply or "")
+    assert "👍" not in sent and "NO_REPLY" not in sent and WARNING not in sent
+    assert len(adapter.reactions) == 1
