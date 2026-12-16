@@ -24,7 +24,7 @@ from typing import Callable, Dict, Any, List, Optional
 
 import copy
 
-from agent.file_safety import get_write_denied_error
+from agent.file_safety import get_write_denied_error, unattended_write_class
 from hermes_constants import get_hermes_dir
 from gateway.platform_registry import registered_trait
 
@@ -381,6 +381,9 @@ def _resolve_output_base(
         # The denial's own class (outside HERMES_WRITE_SAFE_ROOT, a credential file): one
         # "protected credential" message for all of them misled the caller.
         denied = get_write_denied_error(str(file_path), verb="TTS write")
+        if denied is None and unattended_write_class(str(file_path)) is not None:
+            denied = (f"TTS write denied: '{file_path}' requires explicit approval. "
+                      "Choose a normal audio output location.")
         if denied is not None:
             return None, _error_json(denied)
     else:
