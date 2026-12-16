@@ -38,9 +38,10 @@ struct SecretEntryTests {
     @Test("status text is plain and the expired text tells the user what to do")
     func statusText() {
         #expect(SecretEntryState.idle.statusText == nil)
+        #expect(SecretEntryState.submitting.statusText == nil)
         #expect(SecretEntryState.failure("Couldn't save that.").statusText == "Couldn't save that.")
         #expect(SecretEntryState.expired.statusText == "This request has closed. Ask your bot to try again.")
-        for state in Self.states where state != .idle { #expect(state.statusText?.isEmpty == false) }
+        for state in Self.states where state != .idle && state != .submitting { #expect(state.statusText?.isEmpty == false) }
     }
 
     @Test("input is trimmed and blank input is not submittable")

@@ -20,7 +20,6 @@ struct CapabilityKeyEntrySheet: View {
             onSubmit: { value in Task { await model.submitKey(value) } },
             onCancel: { model.cancelKeyEntry() }
         )
-        .padding(24)
     }
 }
 

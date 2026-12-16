@@ -1,3 +1,4 @@
+import PalBotProfile
 import PalDesign
 import PalSettings
 import SwiftUI
@@ -56,6 +57,7 @@ private struct SettingsDestination: View {
         case .hostUpdate: HostUpdateScreen(hub: hub, back: back)
         case .modelProviders: ModelProvidersScreen(hub: hub, back: back)
         case .githubToken: GitHubTokenScreen(hub: hub, back: back)
+        case .claudeLogin: ClaudeLoginScreen(hub: hub, back: back)
         case .hostKit: HostKitScreen(hub: hub, back: back)
         case .publicAccess: PublicAccessScreen(hub: hub, back: back)
         case .botModels: BotModelsScreen(hub: hub, back: back)
@@ -172,6 +174,10 @@ struct SettingsRootView: View {
                 SettingsRow.navigate(
                     GitHubTokenCopy.title, subtitle: GitHubTokenCopy.rowSubtitle,
                     accessibilityIdentifier: "settingsGitHubTokenRow", action: { open(.githubToken) }
+                )
+                SettingsRow.navigate(
+                    ClaudeLoginCopy.title, subtitle: ClaudeLoginCopy.rowSubtitle,
+                    accessibilityIdentifier: "settingsClaudeLoginRow", action: { open(.claudeLogin) }
                 )
                 SettingsRow.navigate(
                     PublicAccessCopy.title, subtitle: PublicAccessCopy.rowSubtitle,

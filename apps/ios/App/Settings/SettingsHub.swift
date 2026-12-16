@@ -15,6 +15,7 @@ enum SettingsRoute: Hashable {
     case hostUpdate
     case modelProviders
     case githubToken
+    case claudeLogin
     case hostKit
     case publicAccess
     case botModels

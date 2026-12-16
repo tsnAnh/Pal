@@ -43,7 +43,7 @@ struct SkillsCatalogSheet: View {
         .macSheet(item: $model.keyRequest, size: .compact) { request in
             SkillKeyEntrySheet(model: model, request: request,
                                botName: botName)
-                .presentationDetents([.medium])
+                .secretEntrySheet()
         }
         .macAlert(item: $model.removeTarget) { target in
             MacDialogContent(
@@ -260,6 +260,5 @@ struct SkillKeyEntrySheet: View {
             onSubmit: { value in Task { await model.submitKey(value) } },
             onCancel: { model.cancelKeyEntry() }
         )
-        .padding(24)
     }
 }

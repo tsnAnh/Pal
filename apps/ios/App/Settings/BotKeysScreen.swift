@@ -139,8 +139,7 @@ struct BotKeysScreen: View {
             onSubmit: { value in Task { await model.submit(value) } },
             onCancel: { model.cancel() }
         )
-        .padding(24)
-        .presentationDetents([.medium])
+        .secretEntrySheet()
     }
 
     private var entryState: SecretEntryState {
