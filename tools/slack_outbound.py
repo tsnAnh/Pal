@@ -32,7 +32,7 @@ def wait_request(args: dict) -> WaitRequest:
 
 def call_item_id() -> str:
     from gateway.desk import item_id_for_call
-    from tools import approval_context as ctx
+    from approval import context as ctx
     ids = (ctx.get_current_approval_session_id(), ctx.get_current_turn_id(), ctx.get_current_tool_call_id())
     return item_id_for_call(*ids) if all(ids) else "dk_" + uuid.uuid4().hex[:16]
 

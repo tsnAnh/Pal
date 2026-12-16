@@ -5,7 +5,7 @@ import pytest
 
 from plugins.platforms.telegram import adapter as tg
 from tests.gateway.test_telegram_clarify_buttons import _clear_clarify_state, _make_adapter
-from tools import clarify_gateway as cm
+from approval import clarify_gateway as cm
 
 OWNER_ONLY = {"requester_id": "42", "requester_name": "olive", "chat_type": "group", "approvers": []}
 

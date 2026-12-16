@@ -131,7 +131,7 @@ def owner_write(name_of: Callable[..., Any] = lambda name=None, *_args, **_kwarg
 
 def _local_connections(home: Path, name: str) -> list[str]:
     from tools.mcp_accounts import AccountError, server_name
-    from tools.mcp.auth.flows import ACCOUNT_DIR_NAME, TOKEN_DIR_NAME, HermesTokenStorage
+    from tools.mcp.auth.storage import ACCOUNT_DIR_NAME, TOKEN_DIR_NAME, HermesTokenStorage
 
     connections = [name] if HermesTokenStorage(name, hermes_home=home, own_home_only=True).state_paths() else []
     accounts = home / TOKEN_DIR_NAME / ACCOUNT_DIR_NAME / name

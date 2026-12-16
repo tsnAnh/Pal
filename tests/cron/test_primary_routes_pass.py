@@ -408,6 +408,11 @@ def test_gateway_delivery_drain_reads_routes_fresh_per_satellite(root, monkeypat
     monkeypatch.setattr(cron_scheduler, "drain_delivery_queue", lambda adapters, loop: drained.append(adapters))
     monkeypatch.setattr(run, "_handoff_watch_scopes",
                         lambda runner: [(name, root / "profiles" / name) for name in SATELLITES])
+    from cron import delivery_queue
+    for name in SATELLITES:
+        queue = delivery_queue.queue_path(root / "profiles" / name)
+        queue.parent.mkdir(parents=True, exist_ok=True)
+        queue.touch()
 
     class _Runner:
         _profile_adapters = {name: {} for name in SATELLITES}

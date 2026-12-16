@@ -25,7 +25,8 @@ from tests.gateway.test_session_create_tier_cwd import _owner
 from tests.tools.test_mcp_oauth_import import CONNECTION
 from tests.tools.test_mcp_owner_signin_reauth import (
     ROTATED, _call, invalid_grant, refresh_grant, register_account_server, through_the_provider)
-from tools import approval, auth_required, mcp_action_gate
+from approval import gate as approval
+from tools import auth_required, mcp_action_gate
 from approval.context import reset_current_session_key, set_current_session_key
 from tools.mcp.auth.flows import HermesTokenStorage
 

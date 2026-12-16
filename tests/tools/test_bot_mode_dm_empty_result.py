@@ -15,9 +15,10 @@ from agent import bot_chain
 from gateway.bot_loop_guard import BotLoopGuardSettings
 from gateway.run_notifications import GatewayNotificationsMixin
 from bots import dm_delivery as bot_mode_dm
+from tools.message_agent_tool import message_agent_tool_schema
 from bots import roster_probe as bot_mode_probe
 from bots.dm_outcome import outcome_line
-from tools.process_registry_notifications import format_process_notification
+from agent.completion_notices.rendering import format_process_notification
 
 from tests.tools.test_bot_mode_dm import _admitted_live_dm, _fresh_probe_cache, _managed_home
 
@@ -133,7 +134,7 @@ def test_a_runner_that_returns_silent_after_admission_prints_an_unknown_outcome(
 
 
 def test_tool_description_pins_the_receiving_rule_and_the_snapshot_caveat():
-    description = bot_mode_dm.message_agent_tool_schema()["function"]["description"]
+    description = message_agent_tool_schema()["function"]["description"]
 
     assert ("When YOU receive such a message: your final text is the reply to the sender; do NOT call "
             "message_agent to answer it (that spends a hop of the max_hops limit).") in description

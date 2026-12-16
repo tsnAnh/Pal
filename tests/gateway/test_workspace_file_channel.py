@@ -5,7 +5,8 @@ import pytest_asyncio
 
 from gateway.session_timeline import load_timeline, page
 from hermes_cli.profiles import get_profile_dir
-from hermes_state import SessionDB
+from tests.fixtures.storage_seed import seed_messages, seed_session
+from tests.gateway.fixtures.storage_handles import close_storage_handles, storage_handle
 from tests.gateway.bots_harness import READ, bots_state, call, failure, install_state
 from tui_gateway.contracts.registry import CANONICAL_METHODS
 
@@ -18,14 +19,10 @@ async def test_a_timeline_ref_opens_over_the_authenticated_channel_for_its_own_b
     home = get_profile_dir('alpha')
     note = home / 'workspace' / 'plan.md'
     note.write_text('# Plan\n', encoding='utf-8')
-    store = SessionDB(tmp_path / 'timeline.db')
-    store.create_session('s1', source='tui')
-    store.append_message('s1', 'user', f'where is {note}')
-    store.append_message('s1', 'assistant', f'It is at {note}')
-    try:
-        reply = page(load_timeline(str(home), store, 's1', str(home)), None, 10)
-    finally:
-        store.close()
+    handle = storage_handle(tmp_path)
+    seed_session(handle, 's1', 'tui')
+    seed_messages(handle, 's1', {'role': 'user', 'content': f'where is {note}'}, {'role': 'assistant', 'content': f'It is at {note}'})
+    reply = page(load_timeline(str(home), handle.messages, 's1', str(home)), None, 10)
     CANONICAL_METHODS['session.timeline'].result.model_validate(reply)
     asked, answered = reply['entries']
     assert 'file_refs' not in asked

@@ -11,7 +11,8 @@ from tests.tools.test_bot_mode_dm import (
 )
 from bots import dm_delivery as bot_mode_dm
 from approval.gate import check_all_command_guards
-from bots.dm_delivery import ensure_message_agent_tool
+from tools import message_agent_tool as message_agent
+from tools.message_agent_tool import ensure_message_agent_tool
 
 pytest_plugins = ["tests.fixtures.bot_dm_translator"]
 
@@ -46,7 +47,7 @@ def _names(agent):
 
 def _send(agent, **kwargs):
     args = {"target": "researcher", "message": "Report the build status.", **kwargs}
-    return json.loads(bot_mode_dm.message_agent_tool(task_id="cron:9526dbf9cf7c:run", agent=agent, **args))
+    return json.loads(message_agent.message_agent_tool(task_id="cron:9526dbf9cf7c:run", agent=agent, **args))
 
 
 def test_a_scheduled_run_gains_message_agent_and_no_interactive_tool(tmp_path, monkeypatch):

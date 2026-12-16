@@ -4,7 +4,7 @@ import json
 
 import pytest
 
-import tools.toolsets
+from tools import toolsets
 from gateway.audience import Audience
 from gateway.config import Platform
 from gateway.desk import ItemKind, ItemState

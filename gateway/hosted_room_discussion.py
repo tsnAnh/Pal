@@ -650,7 +650,7 @@ def _scheduled_job(event: _ValidatedEvent | None) -> str | None:
     return str(event.actor.get("display_name") or event.actor.get("id"))
 
 
-def _format_message(event: _ValidatedEvent) -> str:
+def _format_message(event: _ValidatedEvent, room: DiscussionRoom) -> str:
     if event.kind == "message.user" and (job := _scheduled_job(event)) is None:
         return f"User (user){_reply_context(event, room)}: {event.payload['text']}"
     # Scheduled output is agent-written too (often a summary of fetched content), so it gets the same
@@ -709,7 +709,7 @@ def _build_prompt(
     available = max(0, driver.MAX_PROMPT_BYTES - fixed_bytes - 1)
     selected: list[str] = []
     for event in reversed(delta):
-        line = f"  {_format_message(event)}"
+        line = f"  {_format_message(event, room)}"
         if (line_bytes := len(line.encode("utf-8")) + 1) > available:
             if not selected and available > 32:
                 selected.append(_truncate_utf8_text(line, max_bytes=available))

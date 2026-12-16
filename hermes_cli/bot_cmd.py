@@ -106,6 +106,7 @@ def _discard_profile(name: str) -> None:
 def _creating_session_route() -> dict[str, str]:
     from gateway.session_context import get_session_env
     from hermes_state import SessionDB
+    from persistence.core.errors import PersistenceError
 
     session_id = get_session_env("HERMES_SESSION_ID", "").strip()
     if not session_id:
@@ -116,7 +117,7 @@ def _creating_session_route() -> dict[str, str]:
             row = db.get_session(session_id) or {}
         finally:
             db.close()
-    except sqlite3.Error:
+    except (sqlite3.Error, PersistenceError):
         logger.warning("could not read the creating session's model; the bot keeps the profile's model",
                        exc_info=True)
         return {}

@@ -22,7 +22,7 @@ async def routine(bot, monkeypatch):
     from gateway.session_cron import bind_owner
     from gateway.session_local_recovery import local_adapter
     from gateway.session_results import execution_result
-    from tools import bot_live_delivery as mailbox
+    from bots import live_delivery as mailbox
     from tui_gateway.contracts.registry import CANONICAL_METHODS, canonical_param_problems
 
     authority, runner = bot.authority, bot.authority.runner

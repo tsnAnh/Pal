@@ -9,7 +9,9 @@ from dataclasses import dataclass, replace
 from functools import partial
 
 from gateway.session_busy_controls import authorize
+from persistence.conversation.messages import ConversationRequest, ResumeTooLarge, TranscriptView
 from persistence.core.errors import AuthorityRefusal as RuntimeStoreError
+from persistence.core.identity import MessageId, SessionId
 
 TIMELINE_FIELDS = frozenset({'session_id', 'profile', 'before', 'limit'})
 DEFAULT_LIMIT = 40
@@ -75,7 +77,7 @@ def handlers(connection):
 
 
 def _mark(db, target):
-    return db.conversation_revision(target, include_ancestors=True)
+    return db.conversation_revision(SessionId(target), include_lineage=True).as_tuple()
 
 
 def _digest(mark):
@@ -83,21 +85,24 @@ def _digest(mark):
 
 
 def _within_resume_limit(db, target, limit):
-    from hermes_state import SessionResumeTooLargeError
     try:
-        db.assert_resume_safe(target, limit)
-    except SessionResumeTooLargeError:
+        db.assert_resume_safe(SessionId(target), max_messages=limit)
+    except ResumeTooLarge:
         return False
     return True
 
 
+def _conversation(db, target, request):
+    return [message.as_openai_message() for message in db.read_conversation(SessionId(target), request)]
+
+
 def _read_display(db, target, limit):
-    live = db.get_messages_as_conversation(target, include_row_ids=True)
+    live = _conversation(db, target, ConversationRequest(include_row_ids=True))
     live_ids = {row['_row_id'] for row in live}
     if not _within_resume_limit(db, target, limit):
         return live, live_ids, False
-    return db.get_messages_as_conversation(
-        target, include_ancestors=True, include_compacted=True, include_row_ids=True), live_ids, True
+    whole = ConversationRequest(view=TranscriptView.DISPLAY, include_lineage=True, include_row_ids=True)
+    return _conversation(db, target, whole), live_ids, True
 
 
 def _display_rows(db, target):
@@ -106,7 +111,7 @@ def _display_rows(db, target):
 
 
 def _state(db, target, mark):
-    return db.transcript_cursor_state(target, mark[2], list(mark[0]))
+    return db.transcript_cursor_state(SessionId(target), MessageId(mark[2]), list(mark[0]))
 
 
 def _timeline(db, target, mark, state, built, limit, kept=None):
@@ -138,10 +143,10 @@ def _extend(db, target, profile_home, prior, mark):
     restart = base.built.restart if base is not None else None
     if restart is None or not _appended(base.mark, mark) or not _within_resume_limit(db, target, base.limit):
         return None
-    if db.transcript_cursor_state(target, base.mark[2], list(mark[0])) != base.state:
+    if db.transcript_cursor_state(SessionId(target), MessageId(base.mark[2]), list(mark[0])) != base.state:
         return None
     state = _state(db, target, mark)
-    tail = db.display_tail(target, restart.row_id)
+    tail = db.display_tail(SessionId(target), MessageId(restart.row_id))
     built = None if tail is None else extend_timeline(base.built, *tail, profile_home)
     if built is None:
         return None
@@ -198,7 +203,7 @@ def valid_limit(limit):
 async def read_page(authority, ref, before, limit):
     from gateway.session_local_recovery import transcript_target
     target = transcript_target(authority, ref)
-    read = partial(load_timeline, authority.profile_id, authority.db, target, authority.profile_id)
+    read = partial(load_timeline, authority.profile_id, authority.persistence.messages, target, authority.profile_id)
     built = await asyncio.to_thread(authority.unless_deleted, ref, read)
     return page(built, before, limit)
 

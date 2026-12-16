@@ -173,6 +173,7 @@ def test_websocket_close_prepares_profile_policy_off_loop(profile_home, monkeypa
     connection = object.__new__(AuthorityConnection)
     connection.authority = authority
     connection.actor = SimpleNamespace(transport_id="teardown-test")
+    connection.transport = SimpleNamespace()
     connection._siblings = {}
     connection.subscriptions = {"evicted-session": object()}  # its session is gone: no detach call
     connection.handed_back = set()
@@ -225,6 +226,7 @@ def test_handoff_watcher_reads_the_launch_scope_off_the_loop(monkeypatch):
 
     monkeypatch.setattr(profile_env, "load_env_file", stalled_load)
     monkeypatch.setattr(run, "_handoff_watch_scopes", lambda _runner: [(None, None)])
+    monkeypatch.setattr("gateway.run_idle_gates.profile_has_pending_handoff", lambda _home: True)
 
     real_sleep = asyncio.sleep
 
@@ -338,6 +340,7 @@ def test_websocket_close_finishes_teardown_when_cancelled_during_scope_preparati
     connection = object.__new__(AuthorityConnection)
     connection.authority = authority
     connection.actor = SimpleNamespace(transport_id="cancel-test")
+    connection.transport = SimpleNamespace()
     connection._siblings = {}
     connection.subscriptions = {"live-session": subscription}
     connection.handed_back = set()
@@ -384,6 +387,7 @@ def test_websocket_close_still_tears_down_when_a_sibling_close_fails(monkeypatch
     connection = object.__new__(AuthorityConnection)
     connection.authority = authority
     connection.actor = SimpleNamespace(transport_id="primary")
+    connection.transport = SimpleNamespace()
     connection._siblings = {"other": _FailingSibling()}
     connection.subscriptions = {}
     connection.handed_back = set()
@@ -409,6 +413,7 @@ def test_websocket_close_with_nothing_to_detach_never_suspends(monkeypatch):
     connection = object.__new__(AuthorityConnection)
     connection.authority = authority
     connection.actor = SimpleNamespace(transport_id="empty")
+    connection.transport = SimpleNamespace()
     connection._siblings = {}
     connection.subscriptions = {}
     connection.handed_back = set()

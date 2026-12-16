@@ -64,7 +64,6 @@ def test_taken_over_route_returns_to_its_chat_session(tmp_path, request, case, c
         key = store._generate_session_key(source)
         override = {"model": "custom/model", "provider": "openrouter"}
         store.set_model_override(key, override)
-        assert store.set_session_yolo(key, True)
         if case == "suspended":
             assert store.suspend_session(key)
         db = store.persistence
@@ -93,9 +92,9 @@ def test_taken_over_route_returns_to_its_chat_session(tmp_path, request, case, c
             assert (db.sessions.get(chat).ended_at, db.sessions.get(chat).end_reason) == (chat_end, "session_switch")
             assert "handed back" not in caplog.text
         else:
-            # The same route entry, retargeted: the chat keeps its model override and /yolo.
+            # The same route entry, retargeted: the chat keeps its model override.
             assert routed.session_id == chat
-            assert (routed.model_override, routed.yolo) == (override, True)
+            assert routed.model_override == override
             assert db.sessions.get(chat).ended_at is None
         child_after = db.sessions.get(child)
         if case != "suspended":  # a suspension ends the route's session, the child's here (main's reset)
@@ -238,7 +237,6 @@ def test_failed_cold_load_reopen_keeps_settings_changed_while_it_ran(tmp_path, r
                 seen.append((store.peek_session_id(key), session_id in store._rows_pending,
                              store._is_session_ended_in_db(session_id, key)))
                 store.set_model_override(key, override)
-                assert store.set_session_yolo(key, True)
                 raise TransientStoreError("database is locked")
             return real_reopen(session_id)
 
@@ -247,6 +245,6 @@ def test_failed_cold_load_reopen_keeps_settings_changed_while_it_ran(tmp_path, r
         assert seen == [(chat, True, False)]
         assert chat not in store._rows_pending
         assert store.peek_session_id(key) == child
-        assert (store.get_model_override(key), store._entries[key].yolo) == (override, True)
+        assert store.get_model_override(key) == override
         routed = store.get_or_create_session(source)
-        assert (routed.session_id, routed.model_override, routed.yolo) == (chat, override, True)
+        assert (routed.session_id, routed.model_override) == (chat, override)

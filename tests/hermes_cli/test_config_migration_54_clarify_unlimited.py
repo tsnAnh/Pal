@@ -1,4 +1,4 @@
-"""Migration 53→54: clarify questions never time out by default.
+"""Migration 59→60: clarify questions never time out by default.
 
 Contract: step 53 wrote ``agent.clarify_timeout: 90`` into user configs, so exactly 90 reads as the old
 default and becomes 0 (unlimited); every other explicit value survives; an absent key stays absent and
@@ -14,7 +14,7 @@ import hermes_yaml as yaml
 
 
 def _run(tmp_path, agent, version=53):
-    from hermes_cli.config_migrations import run_migrations
+    from tests.migration_helpers import run_migrations
 
     tmp_path.mkdir()
     (tmp_path / "config.yaml").write_text(
@@ -42,9 +42,9 @@ def test_absent_key_stays_absent_and_inherits_unlimited(tmp_path):
 def test_migration_is_idempotent_and_never_rewrites_a_later_choice(tmp_path):
     first = _run(tmp_path / "once", {"clarify_timeout": 90})
     assert first["agent"]["clarify_timeout"] == 0
-    second = _run(tmp_path / "twice", first["agent"], version=54)
+    second = _run(tmp_path / "twice", first["agent"], version=60)
     assert second["agent"]["clarify_timeout"] == 0
-    chosen = _run(tmp_path / "chosen", {"clarify_timeout": 90}, version=54)
+    chosen = _run(tmp_path / "chosen", {"clarify_timeout": 90}, version=60)
     assert chosen["agent"]["clarify_timeout"] == 90, "already-migrated configs are not touched again"
 
 

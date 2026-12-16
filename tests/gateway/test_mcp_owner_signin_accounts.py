@@ -61,7 +61,7 @@ async def test_a_hand_over_for_one_account_lands_under_it_and_ends_only_its_own_
     assert reply['result'] == {'ok': True}
     assert json.loads(await work_wait) == {'ok': True} and not default_wait.done()
     assert _accounts(authority) == ['default', 'work']
-    assert _files(authority, 'work') == ['work.client.json', 'work.json', 'work.meta.json']
+    assert _files(authority, 'work') == ['work.client-binding.json', 'work.client-binding.lock', 'work.client.json', 'work.json', 'work.meta.json']
     stored = json.loads((root_home() / 'mcp-tokens' / 'accounts' / 'upwork' / 'work.json').read_text())
     assert stored['access_token'] == 'at-work-2'
     default_stored = json.loads((root_home() / 'mcp-tokens' / 'accounts' / 'upwork' / 'default.json').read_text())

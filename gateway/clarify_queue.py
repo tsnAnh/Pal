@@ -244,8 +244,8 @@ def _publish(authority, event_type: str, payload) -> None:
     for session_id, live in list(authority.sessions.items()):
         if not _in_chat(authority, chat, session_id):
             continue
+        handle = authority._handle(SessionRef(authority.profile_id, session_id))
         with live.event_stream.lock:
-            handle = authority._handle(SessionRef(authority.profile_id, session_id))
             live.event_stream.publish(session_id, payload(handle.execution_generation or 0), event_type=event_type)
 
 

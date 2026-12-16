@@ -192,7 +192,7 @@ async def test_idle_tick_costs_one_executor_hop_however_many_profiles_are_served
     scopes = [(None, None)] + [(f"p{i}", Path(f"/h/profiles/p{i}")) for i in range(25)]
     monkeypatch.setattr(run, "_handoff_watch_scopes", lambda _r: scopes)
 
-    from hermes_cli import goals
+    from hermes_cli.goals import manager as goals
 
     monkeypatch.setattr(goals, "_DB_CACHE", {str(home): _ProbeDB(False) for _n, home in scopes[1:]})
 

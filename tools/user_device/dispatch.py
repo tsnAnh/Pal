@@ -17,6 +17,7 @@ from typing import Any, Callable
 from terminal_backends.process_registry import process_registry
 from tools.context import is_interrupted
 from tools.builtin.files.v4a import PatchShape, patch_shape
+from tools.devices_tool import DEVICE_TOOL_NAME
 from tools.registry import registry, tool_error
 from tools.terminal_tool import record_session_cwd, register_task_env_overrides, resolve_task_overrides
 from tools.user_device.descriptor import DEVICE_TOOL_NAMES, device_tool_names
@@ -128,7 +129,7 @@ def _ensure_device_env(route, env_task: str) -> None:
 
 def device_dispatch(name: str, args: Any, kwargs: dict, tool_call_id, call: Callable[[Any, dict], Any]) -> Any:
     """Run ``call(args, kwargs)`` (the registry dispatch) where *args*' ``device`` says."""
-    if not isinstance(args, dict) or "device" not in args:
+    if not isinstance(args, dict) or "device" not in args or name == DEVICE_TOOL_NAME:
         return call(args, kwargs)
     # Let the registry validate plugin and MCP arguments against their served schemas.
     # Built-ins only warn on unknown arguments, so keep refusing unsupported targets here.

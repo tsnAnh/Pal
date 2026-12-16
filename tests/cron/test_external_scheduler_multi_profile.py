@@ -149,8 +149,13 @@ def test_gateway_fallback_disarms_each_stored_job_once(root, monkeypatch, caplog
         return
     assert isinstance(runner._cron_provider, InProcessCronScheduler)
     # The first cancel failing neither stopped the rest nor gateway start.
-    assert sorted(configured.unregistered) == sorted(job_ids)
-    assert any("disarmed 3 of 4" in r.getMessage() for r in caplog.records)
+    stored = []
+    for _name, home in homes:
+        with _profile_cron_scope(home):
+            stored += [job["id"] for job in jobs.list_jobs(include_disabled=True)]
+    assert set(job_ids) <= set(stored)
+    assert sorted(configured.unregistered) == sorted(stored)
+    assert any(f"disarmed {len(stored) - 1} of {len(stored)}" in r.getMessage() for r in caplog.records)
 
 
 @pytest.mark.parametrize("mode", ["standalone", "parked"])

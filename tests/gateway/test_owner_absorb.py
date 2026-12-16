@@ -140,7 +140,7 @@ async def test_a_retried_submission_answers_the_same_steer_and_never_steers_twic
         retry = await _submit_as_owner(conn, 'also this')
         assert (first['status'], retry['status']) == ('steered', 'steered')
         assert retry['admission_id'] == first['admission_id']
-        assert [ticket for ticket, _ in _steer_parts(turn.agent)] == [first['admission_id']]
+        assert [part.ticket for part in _steer_parts(turn.agent)] == [first['admission_id']]
         turn.release.set()
         await _drained(authority)
     assert turn.taken == ['also this'] and turn.ran == ['running']
@@ -192,7 +192,7 @@ async def test_two_owner_messages_before_one_drain_each_hold_their_own_ticket(bo
         await asyncio.wait_for(turn.claimed.wait(), 30)
         statuses = [(await _submit_as_owner(conn, name))['status'] for name in ('a', 'b')]
         assert statuses == ['steered', 'steered']
-        assert [ticket for ticket, _ in _steer_parts(turn.agent) if ticket] == [
+        assert [part.ticket for part in _steer_parts(turn.agent) if part.ticket] == [
             row.admission_id for row in db_admissions(db, ('a', 'b'))]
         turn.release.set()
         await _drained(authority)

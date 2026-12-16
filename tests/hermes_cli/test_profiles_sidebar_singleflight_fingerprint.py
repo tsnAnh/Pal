@@ -201,7 +201,14 @@ def test_sidebar_sessions_invalidates_with_live_open_writer(
         seed_session(store, "live-parent", "desktop", title="parent")
         seed_messages(store, "live-parent", {"role": "user", "content": "hi"})
 
+        import os
+        def _dbg(tag):
+            for n in sorted(os.listdir(default_home)):
+                if "state" in n or "sessions" in n or n.endswith(("-wal","-shm",".db")):
+                    st=os.stat(default_home/n); print("DBG",tag,n,st.st_size,st.st_mtime_ns,st.st_ctime_ns)
+        _dbg("pre")
         first = client.get("/api/profiles/sessions/sidebar", params=params).json()
+        _dbg("post1")
         assert _recent_ids(first) == {"live-parent"}
         assert reads == 1
         assert scope_calls == 1
