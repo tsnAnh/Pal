@@ -1888,6 +1888,7 @@ class GatewayNotificationsMixin(GatewayUpdateNotificationsMixin, GatewayNotifica
         if exit != 0) / off."""
         from tools.process_registry import process_registry
         from tools.process_registry_notifications import format_process_notification, should_surface_notification
+        from gateway.warning_notifications import present_notification
         session_id = watcher["session_id"]
         interval = watcher["check_interval"]
         platform_name = watcher.get("platform", "")
@@ -1942,7 +1943,9 @@ class GatewayNotificationsMixin(GatewayUpdateNotificationsMixin, GatewayNotifica
                         # (#112033): send the concise receipt now.
                         if turn_busy and _busy_turn_receipt_due(platform_name, notify_mode, session.exit_code):
                             message_text = self._format_process_final_message(session_id, session, "concise")
-                            await self._send_watcher_message(platform_name, chat_id, thread_id, message_text, watcher)
+                            await present_notification(
+                                lambda: self._send_watcher_message(platform_name, chat_id, thread_id, message_text, watcher),
+                                platform=platform_name, diagnostic=session.exit_code not in {0, None})
                         break
                     # A refusal may clear (adapter reconnecting, store draining), so retry with backoff
                     # for a few minutes, then fall through to the plain notice instead of dropping it.
@@ -1982,7 +1985,6 @@ class GatewayNotificationsMixin(GatewayUpdateNotificationsMixin, GatewayNotifica
                     notify_mode == "error" and session.exit_code not in {0, None}
                 ):
                     message_text = self._format_process_final_message(session_id, session, notify_mode)
-                    from gateway.warning_notifications import present_notification
                     # Non-zero exit is the automatic diagnostic; a clean completion is the requested result.
                     await present_notification(
                         lambda: self._send_watcher_message(platform_name, chat_id, thread_id, message_text, watcher),
