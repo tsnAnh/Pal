@@ -47,8 +47,9 @@ class PalCapture(LocalSessionAdapter):
         return SendResult(success=True, message_id="pal-1")
 
 
-async def _turn(monkeypatch, tmp_path, real_loop, adapter, platform, overrides, script):
-    (tmp_path / "config.yaml").write_text(yaml.safe_dump({"display": {"tool_progress": "off"}, **overrides}))
+async def _turn(monkeypatch, tmp_path, real_loop, adapter, platform, overrides, script, *, profile_home=None):
+    ((profile_home or tmp_path) / "config.yaml").write_text(
+        yaml.safe_dump({"display": {"tool_progress": "off"}, **overrides}))
     agent = real_loop.agent
     agent.client = MagicMock()
     agent.client.chat.completions.create.side_effect = lambda **_kw: script.pop(0)
@@ -76,7 +77,12 @@ async def _turn(monkeypatch, tmp_path, real_loop, adapter, platform, overrides, 
 
     adapter.set_message_handler(handle)
     adapter._active_sessions.pop(key, None)
-    await adapter._process_message_background(event, key)
+    if profile_home is None:
+        await adapter._process_message_background(event, key)
+    else:
+        from gateway.run import _async_profile_runtime_scope
+        async with _async_profile_runtime_scope(profile_home):
+            await adapter._process_message_background(event, key)
     return [call["content"] for call in adapter.sent]
 
 
@@ -171,3 +177,42 @@ def test_crash_replay_follows_the_same_egress_rule(tmp_path, monkeypatch, adapte
                {"role": "assistant", "content": "NO_REPLY", "timestamp": 100.0}]
     reply = runner._crash_left_reply(history, 50.0, origin)
     assert (DIAGNOSTIC in reply) if owed else reply == ""
+
+
+PROFILES = {
+    "default-profile": {},
+    "warnings-allowed-profile": {"display": {
+        "suppress_warning_notifications": False,
+        "platforms": {p.value: {"suppress_warning_notifications": False} for p in (*NON_PAL, Platform.LOCAL)},
+    }},
+}
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("profile", PROFILES)
+@pytest.mark.parametrize("destination", ["pal", "discord", "slack"])
+@pytest.mark.parametrize("scenario", ["rejected-silence", "ordinary-reply"])
+async def test_two_independently_bound_profiles_share_one_egress_rule(
+        monkeypatch, tmp_path, real_loop, profile, destination, scenario):
+    from gateway.run import _async_profile_runtime_scope
+    from gateway.warning_notifications import effective_user_config
+
+    homes = {name: tmp_path / "profiles" / name for name in PROFILES}
+    pal = destination == "pal"
+    platform = Platform.LOCAL if pal else Platform(destination)
+    adapter = PalCapture() if pal else ProgressCaptureAdapter(platform=platform)
+    response = recovery._response("NO_REPLY" if scenario == "rejected-silence" else ANSWER)
+    home = homes[profile]
+    home.mkdir(parents=True)
+    (home / "config.yaml").write_text(yaml.safe_dump(PROFILES[profile]))
+    async with _async_profile_runtime_scope(home):
+        assert effective_user_config().get("display", {}).get("suppress_warning_notifications", "unset") == (
+            PROFILES[profile].get("display", {}).get("suppress_warning_notifications", "unset"))
+    sent = await _turn(monkeypatch, tmp_path, real_loop, adapter, platform, PROFILES[profile], [response],
+                       profile_home=home)
+    if scenario == "ordinary-reply":
+        assert ANSWER in sent and not any(DIAGNOSTIC in text for text in sent)
+    elif pal:
+        assert any(DIAGNOSTIC in text for text in sent)
+    else:
+        assert sent == []
