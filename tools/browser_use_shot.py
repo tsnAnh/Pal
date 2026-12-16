@@ -110,6 +110,31 @@ def make_new_tab(new_tab: Callable[..., Any], cdp: Callable[..., Any],
     return new_tab_in_front
 
 
+_ACTING_METHODS = frozenset({"Page.navigate", "Page.reload", "Page.navigateToHistoryEntry", "Runtime.evaluate",
+                             "Runtime.callFunctionOn", "DOM.setFileInputFiles"})
+
+
+def make_cdp_fronting_the_driven_tab(cdp: Callable[..., Any], current_tab: Callable[[], dict],
+                                     to_front: Callable[[], None]) -> Callable[..., Any]:
+    """``cdp`` that brings the tab the agent drives to the front before it acts on it: the first action on each tab,
+    and every navigation. The harness opens the tabs it drives in the background and ``switch_tab`` leaves the
+    visible one alone, so without this a screen shows another tab than the one at work."""
+    fronted: list[str] = []
+
+    @functools.wraps(cdp)
+    def cdp_fronting(method, session_id=None, *args, **params):
+        if session_id is None and (method in _ACTING_METHODS or method.startswith("Input.")):
+            try:
+                target = current_tab()["targetId"]
+                if method == "Page.navigate" or fronted[-1:] != [target]:
+                    to_front()
+                    fronted[:] = [target]
+            except (RuntimeError, OSError, KeyError):
+                pass
+        return cdp(method, session_id, *args, **params)
+    return cdp_fronting
+
+
 def remember_tabs(cdp: Callable[..., Any], record: Path) -> Callable[..., Any]:
     """``cdp`` that notes every tab it opens in ``record``: the harness daemon closes only the one it opened itself,
     so Hermes closes the rest when the task ends (``browser_use_cli.stop_session_daemon``)."""
@@ -165,6 +190,9 @@ def install(helpers: Any, activate: str = ACTIVATE_NEVER) -> None:
     if activate != ACTIVATE_NEVER and _is_harness_helper(helpers.new_tab):
         helpers.new_tab = make_new_tab(helpers.new_tab, helpers.cdp, activate=check)
     if activate == ACTIVATE_OWN_SCREEN:
+        raw_cdp = helpers.cdp
+        helpers.cdp = make_cdp_fronting_the_driven_tab(
+            raw_cdp, helpers.current_tab, functools.partial(_bring_to_front_if_hidden, raw_cdp, helpers.current_tab))
         _load_pointer().install(helpers, functools.partial(_bring_to_front_if_hidden, helpers.cdp, helpers.current_tab))
 
 
