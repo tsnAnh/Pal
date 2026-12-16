@@ -137,7 +137,7 @@ private struct ConnectAppsPresentations: ViewModifier {
             .modifier(OwnerSetupSheet(model: model))
             .macSheet(item: $model.keyRequest, size: .compact) { request in
                 CapabilityKeyEntrySheet(model: model, request: request)
-                    .presentationDetents([.medium])
+                    .secretEntrySheet()
             }
             .macSheet(item: $model.credentialPrompt, size: .compact) { prompt in
                 CredentialSheet(prompt: prompt, botName: model.botName) { values in

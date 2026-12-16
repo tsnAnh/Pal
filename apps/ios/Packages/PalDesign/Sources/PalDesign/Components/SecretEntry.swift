@@ -39,8 +39,7 @@ public enum SecretEntryState: Sendable, Equatable {
 
     public var statusText: String? {
         switch self {
-        case .idle: nil
-        case .submitting: String(localized: "Saving…")
+        case .idle, .submitting: nil
         case .success: String(localized: "Saved")
         case .failure(let text): text
         case .cancelled: String(localized: "Cancelled")
@@ -213,23 +212,49 @@ public struct SecretEntryView: View {
     @ViewBuilder
     private var buttons: some View {
         if showsField {
-            VStack(spacing: 8) {
-                Button(state == .submitting ? String(localized: "Saving…") : submitTitle, action: submit)
-                    .glassButtonStyle(prominent: true)
-                    .disabled(!canSubmit)
-                    .keyboardShortcut(.defaultAction)
-                    .accessibilityIdentifier(identifiers.submit)
-                Button(cancelTitle, action: cancel)
-                    .glassButtonStyle()
-                    .keyboardShortcut(.cancelAction)
-                    .accessibilityIdentifier(identifiers.cancel)
+            #if os(macOS)
+            HStack(spacing: 10) {
+                Spacer(minLength: 0)
+                cancelButton
+                submitButton
             }
+            #else
+            HStack(spacing: 12) {
+                cancelButton
+                submitButton
+            }
+            .controlSize(.large) // glass-lint: ok
+            #endif
         } else {
             Button(String(localized: "Close"), action: cancel)
                 .glassButtonStyle()
                 .keyboardShortcut(.cancelAction)
                 .accessibilityIdentifier(identifiers.cancel)
         }
+    }
+
+    private var submitButton: some View {
+        Button(action: submit) { buttonLabel(state == .submitting ? String(localized: "Saving…") : submitTitle) }
+            .glassButtonStyle(prominent: true)
+            .disabled(!canSubmit)
+            .keyboardShortcut(.defaultAction)
+            .accessibilityIdentifier(identifiers.submit)
+    }
+
+    private var cancelButton: some View {
+        Button(action: cancel) { buttonLabel(cancelTitle) }
+            .glassButtonStyle()
+            .keyboardShortcut(.cancelAction)
+            .accessibilityIdentifier(identifiers.cancel)
+    }
+
+    @ViewBuilder
+    private func buttonLabel(_ title: String) -> some View {
+        #if os(macOS)
+        Text(title)
+        #else
+        Text(title).frame(maxWidth: .infinity)
+        #endif
     }
 
     private func submit() {
@@ -242,4 +267,30 @@ public struct SecretEntryView: View {
         text = ""
         onCancel()
     }
+}
+
+public extension View {
+    func secretEntrySheet() -> some View {
+        modifier(SecretEntrySheet())
+    }
+}
+
+private struct SecretEntrySheet: ViewModifier {
+    @State private var height: CGFloat = 320
+
+    func body(content: Content) -> some View {
+        content
+            .padding(.horizontal, 24)
+            .padding(.top, 24)
+            .padding(.bottom, Self.bottomPadding)
+            .fixedSize(horizontal: false, vertical: true)
+            .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { height = $0 }
+            .presentationDetents([.height(height)])
+    }
+
+    #if os(iOS)
+    private static let bottomPadding: CGFloat = 0
+    #else
+    private static let bottomPadding: CGFloat = 24
+    #endif
 }

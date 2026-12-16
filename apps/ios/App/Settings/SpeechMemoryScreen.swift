@@ -176,8 +176,7 @@ struct SpeechMemoryScreen: View {
             onSubmit: { value in Task { await model.submitKey(value) } },
             onCancel: { model.cancelKeyEntry() }
         )
-        .padding(24)
-        .presentationDetents([.medium])
+        .secretEntrySheet()
     }
 
     private var entryState: SecretEntryState {
