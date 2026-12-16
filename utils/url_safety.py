@@ -204,7 +204,7 @@ def _managed_allow_private_urls() -> Optional[bool]:
     """
     try:
         # health: allow HX018 -- a managed pin of allow_private_urls outranks the env and the profile
-        from hermes_cli.managed_scope import apply_managed_overlay
+        from hermes_cli.managed_scope import apply_managed_overlay  # health: allow PLC0415 -- managed scope is unavailable during early import; the ImportError fallback needs the import to stay lazy
     except ImportError:
         return None  # managed scope unavailable (early import): nothing is pinned
     managed = apply_managed_overlay({})  # fail-open: {} without a scope or when its file cannot be read
@@ -224,10 +224,10 @@ def _policy_config() -> dict:
     value. Raises like ``read_raw_config()``; the callers keep their secure defaults on failure.
     """
     # health: allow HX018 -- the SSRF policy keys (fake_ip_ranges, allow_private_urls) live in config.yaml
-    from hermes_cli.config import read_raw_config
     # health: allow HX018 -- managed scope is laid over those policy keys as load_config() lays it
-    from hermes_cli.managed_scope import apply_managed_overlay
 
+    from hermes_cli.managed_scope import apply_managed_overlay  # health: allow PLC0415 -- tests patch `hermes_cli.managed_scope.apply_managed_overlay` at its source; the call-time lookup keeps that patch effective
+    from hermes_cli.config import read_raw_config  # health: allow PLC0415 -- tests patch `hermes_cli.config.read_raw_config` at its source; the call-time lookup keeps that patch effective
     return apply_managed_overlay(read_raw_config())
 
 

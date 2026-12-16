@@ -45,6 +45,9 @@ from agent.redaction.exact_stream import redact_exact_values
 from hermes_constants import hermes_home_key
 from session_rules.media import PRUNED_SUBDIR, SPILLOVER_SUBDIR, archive_refs_in_text
 from tools.registry import _MAX_TOOL_ERROR_CHARS as _TOOL_ERROR_MAX_LEN, registry
+from persistence.core.errors import STORE_FAILURES
+from pathlib import Path, PurePath
+from agent.context_compressor_tail import _SKILL_SAFETY_SUFFIX
 
 logger = logging.getLogger(__name__)
 
@@ -326,9 +329,8 @@ def referenced_archive_refs(home) -> set | None:
     ``set()`` when no database exists (no sessions → nothing references anything), ``None``
     when the reference set is UNKNOWN (unreadable database/query) so callers fail closed
     and keep the files; a read-only handle is enough, the write path owns the locks."""
-    from persistence.core.errors import STORE_FAILURES
-    from persistence_assembly import open_persistence_reader
 
+    from persistence_assembly import open_persistence_reader  # health: allow PLC0415 -- tests patch `persistence_assembly.open_persistence_reader` at its source; the call-time lookup keeps that patch effective
     db_path = home / "state.db"
     if not db_path.exists():
         return set()
@@ -352,9 +354,9 @@ def cleanup_spillover_cache(max_age_hours: int | None = None) -> int:
     ``<persisted-output>`` promise outlives the archive's mtime exactly as long as the
     owning session does (#126351) — referenced archives leave with their session, via the
     unlink SessionDB delete/prune performs, not with the age sweep."""
+    from hermes_constants import get_hermes_home  # health: allow PLC0415 -- tests patch `hermes_constants.get_hermes_home` at its source; the call-time lookup keeps that patch effective
     age_hours = _spillover_retention_hours() if max_age_hours is None else max_age_hours
     cutoff = time.time() - (age_hours * 3600)
-    from hermes_constants import get_hermes_home
     home = get_hermes_home()
     return sum(_sweep_archive_dir(home / subdir, cutoff) for subdir in _ARCHIVE_SUBDIRS)
 
@@ -421,10 +423,10 @@ def _write_to_spillover(content: str, filename: str, subdir: str = SPILLOVER_SUB
     output saved": a partially-flushed or corrupted file (quota, ENOSPC race) fails closed to the
     bounded inline truncation instead of referencing an archive that silently lost bytes.
     """
+    from hermes_constants import get_hermes_home  # health: allow PLC0415 -- tests patch `hermes_constants.get_hermes_home` at its source; the call-time lookup keeps that patch effective
     data = content.encode("utf-8", errors="replace")
     created = False
     try:
-        from hermes_constants import get_hermes_home
         spill_dir = get_hermes_home() / subdir
         spill_dir.mkdir(parents=True, exist_ok=True)
         path = spill_dir / filename
@@ -516,8 +518,8 @@ def _archive_backend() -> str | None:
     (host paths) or a backend that publishes the folder. None keeps every result whole: a plugin or unknown
     backend (nothing says it mounts the folder), a hosted scope (its own sandbox, no host cache), or an
     unresolvable policy (refusal scope). Decided on the backend: the prune holds no environment to probe."""
-    from terminal_backends.hosted_scope import hosted_scope
-    from terminal_backends.terminal_scope import TerminalPolicyUnavailable, terminal_env
+    from terminal_backends.hosted_scope import hosted_scope  # health: allow PLC0415 -- terminal_backends.hosted_scope reaches tools.results while it is initializing; import-time cycle
+    from terminal_backends.terminal_scope import TerminalPolicyUnavailable, terminal_env  # health: allow PLC0415 -- terminal_backends.terminal_scope reaches tools.results while it is initializing; import-time cycle
 
     if hosted_scope() is not None:
         return None
@@ -537,12 +539,11 @@ def _archive_stub_path(host_path: str) -> str:
     """Where the model's ``read_file`` finds the archive at *host_path*: the ``~/``-relative display path on
     the local backend, else the mounted/synced path (``/root/.hermes/...`` or ``~/.hermes/...``). Always
     ``/``-separated, so the reference scan finds ``cache/pruned/<name>`` in either form."""
-    from pathlib import Path, PurePath
 
-    from hermes_constants import display_hermes_home, get_hermes_home
 
+    from hermes_constants import get_hermes_home, display_hermes_home  # health: allow PLC0415 -- tests patch `hermes_constants.get_hermes_home` at its source; the call-time lookup keeps that patch effective
     if _archive_backend() != "local":
-        from terminal_backends.credential_files import to_agent_visible_cache_path
+        from terminal_backends.credential_files import to_agent_visible_cache_path  # health: allow PLC0415 -- terminal_backends.credential_files reaches tools.results while it is initializing; import-time cycle
 
         return to_agent_visible_cache_path(host_path)
     rel = Path(host_path).relative_to(get_hermes_home())
@@ -559,12 +560,12 @@ def write_pruned_original(content: str, session_id: str, tool_name: str, tool_ca
     (:func:`_archive_stub_path`). None when the backend cannot open the archive or the write failed: the
     caller then must keep that result unpruned.
     """
+    from hermes_constants import get_hermes_home  # health: allow PLC0415 -- tests patch `hermes_constants.get_hermes_home` at its source; the call-time lookup keeps that patch effective
     try:
         json.loads(content)
         ext = "json"
     except ValueError:
         ext = "txt"
-    from hermes_constants import get_hermes_home
     if _archive_backend() is None:
         return None
     stamp = time.strftime("%Y%m%dT%H%M%SZ", time.gmtime())
@@ -602,7 +603,6 @@ def _with_pointer(content: Any, display_path: str) -> Any:
     pointer = f"{ARCHIVE_POINTER_SEP}{display_path}"
     if isinstance(content, list):
         return [*content, {"type": "text", "text": pointer.strip(" —")}]
-    from agent.context_compressor_tail import _SKILL_SAFETY_SUFFIX
 
     head, sep, rule = str(content).partition(_SKILL_SAFETY_SUFFIX)
     return f"{head}{pointer}{sep}{rule}"
@@ -615,12 +615,11 @@ def _readback_archive_path(tool_name: str, tool_args: str) -> str | None:
     this home's ``cache/pruned``, on a backend that reads host files: that result's original is already
     archived, so the prune points at it again instead of writing a copy of the rendering. Anything else
     (a look-alike elsewhere, a missing file, a relative path, a sandboxed backend) takes the usual path."""
+    from hermes_constants import get_hermes_home, display_hermes_home  # health: allow PLC0415 -- tests patch `hermes_constants.get_hermes_home` at its source; the call-time lookup keeps that patch effective
     if tool_name != "read_file":
         return None
-    from pathlib import Path, PurePath
 
-    from agent.context_compressor import _json_dict
-    from hermes_constants import display_hermes_home, get_hermes_home
+    from agent.context_compressor import _json_dict  # health: allow PLC0415 -- agent.context_compressor imports this module at its top; import-time cycle
 
     path = _json_dict(tool_args).get("path")
     if not isinstance(path, str) or not path or not _backend_reads_host_files():
@@ -642,7 +641,7 @@ def _calls_for_rows(messages: list[dict[str, Any]]) -> list[tuple[str, str]]:
     """``(tool_name, raw_arguments)`` of the call each row answers, by row index: the nearest PRECEDING assistant
     call with that id. A resumed history can repeat an id, and a whole-transcript map would hand an older result a
     later call's arguments (a later archive read-back would then skip saving that result's own original)."""
-    from agent.context_compressor import _tc_get
+    from agent.context_compressor import _tc_get  # health: allow PLC0415 -- agent.context_compressor imports this module at its top; import-time cycle
 
     seen: dict[str, tuple[str, str]] = {}
     out: list[tuple[str, str]] = []
@@ -730,8 +729,8 @@ def archive_list_for_summary(named: set[str], kept: list[dict[str, Any]]) -> str
     deterministic list to append to the committed summary; ``""`` when none. The generated summary may drop
     a pointer: this list keeps the model's recovery path, and the reference the retention sweep reads,
     whatever the summarizer wrote."""
-    from hermes_constants import get_hermes_home
 
+    from hermes_constants import get_hermes_home  # health: allow PLC0415 -- tests patch `hermes_constants.get_hermes_home` at its source; the call-time lookup keeps that patch effective
     missing = named - pruned_archive_refs(kept)
     if not missing:
         return ""

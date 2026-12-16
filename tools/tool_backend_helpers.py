@@ -9,6 +9,7 @@ from typing import Any, Dict, Optional
 
 from agent.secret_scope import UnscopedSecretError, current_secret_scope, get_secret, is_multiplex_active
 from utils import is_truthy_value
+from agent.secret_scope import serves_routed_profile
 
 logger = logging.getLogger(__name__)
 _DEFAULT_BROWSER_PROVIDER = "local"
@@ -65,7 +66,6 @@ def has_direct_modal_credentials() -> bool:
     account never selects the direct backend for a multiplexed secondary. The host-wide
     ``~/.modal.toml`` login counts only for the process's own profile: ``ModalEnvironment``
     refuses it for a routed profile, so selection and status must not offer it there."""
-    from agent.secret_scope import UnscopedSecretError, get_secret, serves_routed_profile
 
     names = ("MODAL_TOKEN_ID", "MODAL_TOKEN_SECRET")
     if serves_routed_profile():

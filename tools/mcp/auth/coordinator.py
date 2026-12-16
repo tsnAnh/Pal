@@ -1415,7 +1415,8 @@ class HermesMCPOAuthProvider(_SDKOAuthClientProvider):
         try:
             await get_manager().invalidate_if_disk_changed(self._hermes_server_name, hermes_home=self._hermes_home or None)
         except Exception as exc:
-            self._log_nonfatal("pre-flow disk-watch", exc)
+            logger.debug("MCP OAuth '%s': pre-flow disk-watch failed (non-fatal): %s", self._hermes_server_name, exc,
+                         exc_info=True)
         inner = self._drive_sdk_auth_flow(request)
         resource_lock_released = retry_after_concurrent_auth = False
         sent_access_token = None

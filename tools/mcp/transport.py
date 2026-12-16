@@ -47,7 +47,6 @@ from tools.mcp.runtime import (
 )
 from hermes_cli.process_identity import own_process_groups, register_child, release_process_groups
 from tools.mcp.models import _resolve_tool_timeout, get_runtime_store
-from agent.redact import register_vault_redaction_value
 from hermes_platform import declaration
 from hermes_platform.host import facts
 from hermes_platform.resolver.app import AppResolver
@@ -179,8 +178,9 @@ class LiveEndpointUnavailable(ConnectionError):
 
 
 def _live_endpoint(server_name: str) -> Optional[tuple[str, dict]]:
-    from tools.mcp.errors import liveness_for
 
+    from tools.mcp.errors import liveness_for  # health: allow PLC0415 -- tests patch `tools.mcp.errors.liveness_for` at its source; the call-time lookup keeps that patch effective
+    from agent.redact import register_vault_redaction_value  # health: allow PLC0415 -- tests patch `agent.redact.register_vault_redaction_value` at its source; the call-time lookup keeps that patch effective
     live = liveness_for(server_name)
     if live.kind != "server_json":
         return None

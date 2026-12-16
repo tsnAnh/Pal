@@ -514,7 +514,8 @@ def _transform_sudo_command(
     the result is ``terminal_tool_sudo_askpass.build_prologue`` + the askpass rewrite, with ONE
     password line as ``sudo_stdin``; the prologue reads that line so the rest of stdin reaches
     the command untouched, and hands the password to each sudo through an askpass helper."""
-    from tools.terminal_tool import _get_sudo_password_callback
+    from agent.secret_scope import get_secret  # health: allow PLC0415 -- tests patch `agent.secret_scope.get_secret` at its source; the call-time lookup keeps that patch effective
+    from tools.terminal_tool import _get_sudo_password_callback  # health: allow PLC0415 -- tools.terminal_tool imports terminal_backends.environment, which imports this module at its top; import-time cycle
     if command is None:
         return None, None
     transformed, sudo_count = _rewrite_real_sudo_invocations(command)
@@ -524,7 +525,6 @@ def _transform_sudo_command(
     # Scope-aware read: under multiplex the process env may hold another profile's SUDO_PASSWORD;
     # unscoped callers (UnscopedSecretError) keep the os.environ read.
     try:
-        from agent.secret_scope import get_secret
         _configured_password = get_secret("SUDO_PASSWORD")
     except Exception:
         _configured_password = os.environ.get("SUDO_PASSWORD")

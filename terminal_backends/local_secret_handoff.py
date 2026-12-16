@@ -23,7 +23,6 @@ from terminal_backends.environment_session_env import _SHELL_ENV_NAME_RE
 from agent import secret_scope
 from hermes_cli.profile_env import load_env_file
 from hermes_cli.env_loader import source_supplied_names
-from hermes_constants import get_hermes_home
 
 # One dump's ceiling: a runaway export must not grow the host process without bound.
 _MAX_HANDOFF_BYTES = 16 * 1024 * 1024
@@ -39,6 +38,7 @@ def profile_secret_names() -> tuple[str, ...]:
     needs no naming convention). The bound scope under multiplex, else the active home's file;
     ``load_env_file`` is memoised on the file's bytes, so a call per command costs one read."""
 
+    from hermes_constants import get_hermes_home  # health: allow PLC0415 -- tests patch `hermes_constants.get_hermes_home` at its source; the call-time lookup keeps that patch effective
     scope = secret_scope.current_secret_scope()
     names = set(scope) if scope is not None else set(load_env_file(get_hermes_home() / ".env"))
     names.update(source_supplied_names())

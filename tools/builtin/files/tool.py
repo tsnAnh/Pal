@@ -49,9 +49,7 @@ from tools.builtin.files.tracking import (
     _patch_failure_tracker, _read_tracker, _read_tracker_lock, _record_not_found,
     _record_patch_failure, _reset_patch_failures, _task_data, is_programmatic_read)
 from terminal_backends.config import _is_container_backend, coerce_ssh_remote_cwd
-from tools.terminal_tool import _create_configured_env, _get_env_config, _is_mounted_host_cwd, _is_unusable_container_cwd, _resolve_task_host_cwd, _select_image, resolve_task_overrides, tool_session_cwd
-from terminal_backends.hosted_scope import hosted_scope
-from tools.builtin.files.extract import ANYDOC_EXTENSIONS, EXTRACTABLE_EXTENSIONS, MAX_DOCUMENT_BYTES, ExtractionError, extract_document_bytes, is_extractable_document
+from tools.builtin.files.extract import ANYDOC_EXTENSIONS, EXTRACTABLE_EXTENSIONS, MAX_DOCUMENT_BYTES, ExtractionError, is_extractable_document
 from tools.results import get_max_line_length
 from tools.results import is_pruned_archive, pageable_archive_text
 
@@ -299,6 +297,7 @@ def _create_terminal_env_for_file_ops(raw_task_id: str, task_id: str):
     """Build the terminal environment for *task_id* via the shared ``_create_configured_env``,
     so a file tool that runs before any terminal command still gets the configured backend."""
 
+    from tools.terminal_tool import _create_configured_env, _get_env_config, _is_mounted_host_cwd, _is_unusable_container_cwd, _resolve_task_host_cwd, _select_image, resolve_task_overrides, tool_session_cwd  # health: allow PLC0415 -- tests patch `tools.terminal_tool._create_configured_env` at its source; the call-time lookup keeps that patch effective
     config = _get_env_config()
     overrides = resolve_task_overrides(raw_task_id)
     env_type = task_env_type(config, overrides)
@@ -464,6 +463,8 @@ def _read_extracted_document(path: str, _resolved, offset: int, limit: int, task
     (size cap, encrypted, malformed), or ``None`` to fall through to the normal
     read path. Runs BEFORE the binary-extension guard.
     """
+    from tools.builtin.files.extract import extract_document_bytes  # health: allow PLC0415 -- tests patch `tools.builtin.files.extract.extract_document_bytes` at its source; the call-time lookup keeps that patch effective
+    from terminal_backends.hosted_scope import hosted_scope  # health: allow PLC0415 -- tests patch `terminal_backends.hosted_scope.hosted_scope` at its source; the call-time lookup keeps that patch effective
     if hosted_scope() is not None:
         return None  # extraction parses the bytes in host temp files and host tools; the binary guard answers
 

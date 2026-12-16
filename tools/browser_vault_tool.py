@@ -45,8 +45,7 @@ from tools.browser_vault_context import plugin_errors_as_refusal, saved_origins,
 from agent.vault_login_classifier import build_unstamp_js
 from tools.browser_vault_preview import active_page
 from bots.desktop import lease as _bd_lease
-from agent.redact import register_vault_redaction_value
-from agent.vault_backends.unlock import VaultPromptUnavailable, can_prompt_here, get_code_prompt_callback
+from agent.vault_backends.unlock import VaultPromptUnavailable
 from agent.vault_login_classifier import LoginControl, build_fill_js, build_inspection_js, build_otp_fills, classify_otp_controls
 from agent.vault_login_classifier import is_excluded_login_control
 from agent.vault_login_classifier import build_clear_js, build_fill_verify_js, build_focus_js, build_origin_check_js
@@ -683,6 +682,8 @@ def _enter_code_on_page(backend: Any, handle: str, meta: Any, origin: str, effec
     asked of the user)."""
     # health: allow PLC0415 -- the vault store costs ~30 ms at tool discovery; only a vault call needs it
 
+    from agent.vault_backends.unlock import can_prompt_here, get_code_prompt_callback  # health: allow PLC0415 -- tests patch `agent.vault_backends.unlock.can_prompt_here` at its source; the call-time lookup keeps that patch effective
+    from agent.redact import register_vault_redaction_value  # health: allow PLC0415 -- tests patch `agent.redact.register_vault_redaction_value` at its source; the call-time lookup keeps that patch effective
     site = origin.split("://", 1)[-1]
     inspect = _eval_js(effective_task_id, build_inspection_js(nonce))
     raw_controls = _parse_json_result(inspect.get("result")) if inspect.get("success") else None

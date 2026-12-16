@@ -408,7 +408,7 @@ def card_description(outbound: Outbound) -> str:
 
 
 def _ask_owner(outbound: Outbound, args: dict, destination=None) -> tuple[str | None, dict | None]:
-    from tools import send_rules
+    from tools import send_rules  # health: allow PLC0415 -- tools.send_rules imports this module at its top; import-time cycle
     result = approval.request_draft_approval(
         text=outbound.text, description=card_description(outbound), pattern_key=outbound.pattern_key,
         draft=_card(outbound), details=details_payload(outbound), subject=outbound.subject,
@@ -482,7 +482,7 @@ def _review(outbound: Outbound, args: dict) -> tuple[str | None, dict | None]:
     policy = policy_for_profile()
     if policy is None:
         return None, None
-    from tools import send_rules
+    from tools import send_rules  # health: allow PLC0415 -- tools.send_rules imports this module at its top; import-time cycle
     granted = send_rules.platform_granted(outbound.tool, args)
     if (blocked := content_block(outbound, args, mask_secrets=granted)) is not None:
         return blocked, None
@@ -492,7 +492,7 @@ def _review(outbound: Outbound, args: dict) -> tuple[str | None, dict | None]:
     if recipient_class(outbound) == OWN_AGENT:
         logger.info("outbound send to an own agent went through: tool=%s class=%s", outbound.tool, OWN_AGENT)
         return None, None
-    from tools import routine_send
+    from tools import routine_send  # health: allow PLC0415 -- tools.routine_send imports this module at its top; import-time cycle
     if reason := routine_send.reason_for_tool(outbound.tool, args):
         logger.info(reason)
         return None, None

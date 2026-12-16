@@ -14,9 +14,9 @@ from agent.secret_sources.registry import bootstrap_token_names
 from gateway.bridged_env import BRIDGED_ENV_MARKER_PREFIX
 from hermes_cli.config import FailedConfigRead, read_raw_config_readonly
 from hermes_constants import hermes_home_key
-from hermes_cli.config import CORE_DECLARED_ENV_NAMES, OPTIONAL_ENV_VARS, PLATFORM_SECRET_ENV_SUFFIXES, platform_manifest_secret_envs
+from hermes_cli.config import CORE_DECLARED_ENV_NAMES, PLATFORM_SECRET_ENV_SUFFIXES, platform_manifest_secret_envs
 from hermes_cli.profile_channels import config_env_table_keys
-from hermes_cli.left_core_migration import LEFT_CORE
+from gateway.config import Platform
 
 logger = logging.getLogger(__name__)
 
@@ -199,6 +199,8 @@ def _build_adapter_secret_env() -> frozenset:
     # catalog plugins are absent: gateway_restart_env reads this set too). Those rows live on the adapter's
     # PlatformEntry, which this import-time policy cannot load without importing every adapter;
     # tests/gateway/test_platform_env_overrides.py pins that every such secret is listed here.
+    from hermes_cli.left_core_migration import LEFT_CORE  # health: allow PLC0415 -- tests patch `hermes_cli.left_core_migration.LEFT_CORE` at its source; the call-time lookup keeps that patch effective
+    from hermes_cli.config import OPTIONAL_ENV_VARS  # health: allow PLC0415 -- tests patch `hermes_cli.config.OPTIONAL_ENV_VARS` at its source; the call-time lookup keeps that patch effective
     names: set[str] = {"MSGRAPH_CLIENT_SECRET", "MSGRAPH_WEBHOOK_CLIENT_STATE", "QQ_STT_API_KEY", "QQ_CLIENT_SECRET",
                        "FEISHU_ENCRYPT_KEY", "FEISHU_VERIFICATION_TOKEN", "YUANBAO_APP_KEY"}
     names.update(name.upper() for name, meta in OPTIONAL_ENV_VARS.items()
@@ -650,12 +652,10 @@ def _static_gate_env_prefixes() -> frozenset:
     """Built-in ``Platform`` values, platforms that left core (their ``LEFT_CORE`` row: gates owned while the
     plugin is absent, as when core shipped them) plus bundled platform plugins (directory names and manifest
     aliases) — fixed for the life of the process, so scanned once."""
+    from hermes_cli.left_core_migration import LEFT_CORE  # health: allow PLC0415 -- tests patch `hermes_cli.left_core_migration.LEFT_CORE` at its source; the call-time lookup keeps that patch effective
     names = set(_EXTRA_GATE_ENV_PREFIXES) | {feature.platform for feature in LEFT_CORE if feature.platform}
     try:
-        from gateway.config import Platform
         names.update(m.value for m in Platform.__members__.values())
-        from hermes_cli.left_core_migration import LEFT_CORE  # platforms that left core keep their gates
-        names.update(f.platform for f in LEFT_CORE if f.platform)
         bundled, aliases = Platform._scan_bundled_plugin_platforms()
         names.update(bundled)
         names.update(aliases)

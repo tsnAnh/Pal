@@ -405,8 +405,8 @@ class _CuaDriverSession:
             return False
         schema = self._tool_schemas[tool]
         try:
-            from jsonschema.validators import validator_for
-            from referencing import Registry
+            from jsonschema.validators import validator_for  # health: allow PLC0415 -- jsonschema is only a transitive dependency of mcp (not declared); a missing install must fail closed here, not at module import
+            from referencing import Registry  # health: allow PLC0415 -- referencing is only a transitive dependency of jsonschema (not declared); loaded with it so a missing install fails closed
 
             validator = validator_for(schema)
             validator.check_schema(schema)

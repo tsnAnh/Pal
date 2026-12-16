@@ -60,7 +60,6 @@ logger = logging.getLogger("tools.mcp.client")
 from tools.mcp.models import get_runtime_store
 _store = get_runtime_store()
 from tools.mcp import models as _models
-from tools.mcp_accounts import split
 _MISSING = object()
 
 declaration.on_change = invalidate_check_fn_cache
@@ -985,6 +984,7 @@ def _make_check_fn(server_name: str):
     stale connection lingers. With no declaration registered the check is the connection check
     alone. Returns a plain bool: the registry caches ``bool(fn())``.
     """
+    from tools.mcp_accounts import split  # health: allow PLC0415 -- tests patch `tools.mcp_accounts.split` at its source; the call-time lookup keeps that patch effective
     if (ref := split(server_name)) is not None:
         return _make_account_check_fn(ref.slug)
 

@@ -22,7 +22,6 @@ from hermes_constants import get_hermes_dir, get_hermes_home, get_skills_dir
 
 from agent.provider_media import GENERATED_SUBDIR, MEDIA_CACHE_MAX_AGE_HOURS
 from agent.skill_utils import EXCLUDED_SKILL_DIRS
-from hermes_constants import hermes_home_key
 
 try:  # pragma: no cover - exercised via the fail-closed test below
     from agent.file_safety import get_read_block_error
@@ -185,6 +184,8 @@ def _load_config_files() -> list[dict[str, str]]:
     """Load ``terminal.credential_files`` from config.yaml (cached per profile home: the
     multiplexed gateway must never mount the launch profile's credential files into a
     secondary profile's sandbox)."""
+    from hermes_constants import hermes_home_key  # health: allow PLC0415 -- tests patch `hermes_constants.hermes_home_key` at its source; the call-time lookup keeps that patch effective
+    from hermes_cli.config_effective import load_user_config_effective  # health: allow PLC0415 -- tests patch `hermes_cli.config_effective.load_user_config_effective` at its source; the call-time lookup keeps that patch effective
     home_key = hermes_home_key()
     cached = _config_files.get(home_key)
     if cached is not None:
@@ -194,7 +195,6 @@ def _load_config_files() -> list[dict[str, str]]:
     try:
         # Effective user config: an administrator may pin the mount list in the managed
         # scope (/etc/hermes/config.yaml), which read_raw_config() does not see.
-        from hermes_cli.config_effective import load_user_config_effective
         hermes_home = get_hermes_home()
         cred_files = cfg_get(load_user_config_effective(), "terminal", "credential_files")
         for item in cred_files if isinstance(cred_files, list) else []:

@@ -14,7 +14,6 @@ import logging
 from collections.abc import Callable
 from dataclasses import dataclass
 from typing import Any
-from tools.schemas import get_tool_definitions
 
 logger = logging.getLogger(__name__)
 
@@ -55,6 +54,7 @@ def _device_expected(agent: Any) -> bool:
 
 
 def _device_schemas(_agent: Any) -> list[dict]:
+    from tools.schemas import get_tool_definitions  # health: allow PLC0415 -- importing tools.schemas at module top raises `import tools.core_tool_guarantee` from 91 to 1934 modules; loaded only when the guarantee is evaluated
 
     return get_tool_definitions(enabled_toolsets=[DEVICE_TOOLSET], quiet_mode=True) or []
 
@@ -68,6 +68,7 @@ def _chat_capability(label: str, toolset: str, names: tuple[str, ...], *, needs_
         return approved_chat(agent) and (not needs_asker or getattr(agent, "clarify_callback", None) is not None)
 
     def schemas(_agent: Any) -> list[dict]:
+        from tools.schemas import get_tool_definitions  # health: allow PLC0415 -- importing tools.schemas at module top raises `import tools.core_tool_guarantee` from 91 to 1934 modules; loaded only when the guarantee is evaluated
 
         defs = get_tool_definitions(enabled_toolsets=[toolset], quiet_mode=True) or []
         return [entry for entry in defs if _def_name(entry) in names]

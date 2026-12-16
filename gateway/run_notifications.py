@@ -11,7 +11,6 @@ import asyncio
 import contextlib
 import contextvars
 import dataclasses
-import json
 import logging
 import time
 from pathlib import Path
@@ -20,35 +19,22 @@ from typing import Any, Dict, Optional, cast
 from agent.completion_notices.awaiting import release, take_ready
 from agent.i18n import t
 from agent.retry_utils import jittered_backoff
-from gateway.chat_bot_identity import installed_bot_name
 from gateway.config import Platform, _BUILTIN_PLATFORM_VALUES
 from gateway.display_config import status_notices_enabled
-from gateway.restart_notice import restart_notice_enabled
 from gateway.platforms.base import BasePlatformAdapter, _mark_notify_metadata
 from gateway.platforms.event import MessageEvent, MessageType
 from gateway.session import SessionEntry, SessionSource, SessionStore
 from gateway.run_profile_home import completion_event_scope_or_refuse
-from gateway.run_shutdown import _delivery_target_key, _log_suppressed, _notice_target_key, _send_error, _send_failed
+from gateway.run_shutdown import _log_suppressed
 from gateway.run_notifications_update import GatewayUpdateNotificationsMixin
 from gateway.run_notifications_ownership import GatewayNotificationOwnershipMixin, _local_completion_card
 from gateway.run_notifications_restart import GatewayRestartNoticeMixin
-from hermes_cli.profiles import get_profile_dir
-from hermes_constants import get_process_hermes_home
 from gateway import run_notifications_ledger as _ledger
 
 # Log-record parity with the origin module.
 logger = logging.getLogger("gateway.run")
 
 
-def _served_notice_target_key(profile: Optional[str], platform_value: str, chat_id, thread_id) -> tuple:
-    """Notice-dedupe key for one SERVED profile's home channel.
-
-    A secondary uses the ``<profile>:<platform>`` key convention the runtime status already
-    stamps in ``gateway_state.json``; the launch profile keeps the bare platform value so a
-    marker written before this change still matches its delivered targets.
-    """
-    return _notice_target_key(
-        platform_value if profile is None else f"{profile}:{platform_value}", chat_id, thread_id)
 
 
 def _busy_turn_receipt_due(platform_name: str, notify_mode: str, exit_code: Optional[int]) -> bool:
@@ -60,35 +46,14 @@ def _busy_turn_receipt_due(platform_name: str, notify_mode: str, exit_code: Opti
     return notify_mode in {"concise", "all", "result"} or (notify_mode == "error" and failed)
 
 
-def _startup_online_message(profile: Optional[str]) -> str:
-    home = get_process_hermes_home() if profile is None else get_profile_dir(profile)  # profile None = launch profile
-    name = installed_bot_name(home)
-    return t("gateway.startup.online") if name is None else t("gateway.startup.online_named", name=name)
 
 
-def _safe_delivery_transport(platform, config, adapters, *, profile: Optional[str] = None):
-    """``resolve_delivery_transport`` isolated to one target: ``None`` (logged) on failure.
-
-    The fan-out spans every served profile, so one profile's broken adapter must not abort the
-    pass and starve every profile after it in dict order.
-    """
-    from gateway.delivery import resolve_delivery_transport
-    try:
-        return resolve_delivery_transport(platform, config, adapters)
-    except Exception as exc:
-        logger.debug(
-            "Home-channel transport unavailable for %s%s: %s",
-            f"{profile}:" if profile else "", getattr(platform, "value", platform), exc)
-        return None
 
 
 _VIDEO_EXTS = {'.mp4', '.mov', '.avi', '.mkv', '.webm', '.3gp'}
 # Routing fields copied verbatim from a process watcher onto its synthetic completion event.
 _WATCHER_ROUTE_FIELDS = ("session_key", "platform", "chat_type", "chat_id", "thread_id", "user_id", "user_name")
 _IMAGE_EXTS = {'.jpg', '.jpeg', '.png', '.webp', '.gif'}
-# Storage causes that clear on their own (one session's lease/compression, not the store): the
-# home-channel notice appends the operator restart tail for every OTHER cause.
-_SELF_CLEARING_STORAGE_CAUSES = frozenset({"compression", "compression_closed", "turn_lease"})
 # Process-watcher retries of a refused completion: ~5 min at the default 5 s check interval.
 _MAX_COMPLETION_INJECTION_ATTEMPTS = 8
 _COMPLETION_INJECTION_RETRY_MAX_DELAY = 60
@@ -453,212 +418,6 @@ class GatewayNotificationsMixin(GatewayUpdateNotificationsMixin, GatewayNotifica
                 "Queued-lane final send to %s failed: %s", getattr(source, "chat_id", "?"),
                 getattr(result, "error", None) or "no result")
         return result
-
-    def _home_channel_transports(self):
-        """Yield ``(platform, platform_cfg, home, transport)`` for every home channel with a live transport."""
-        for platform, platform_cfg in self.config.platforms.items():
-            home = platform_cfg.home_channel
-            if not home or not home.chat_id:
-                continue
-            transport = _safe_delivery_transport(platform, self.config, self.adapters)
-            if transport is None:
-                continue
-            yield platform, platform_cfg, home, transport
-
-    def _served_home_channel_configs(self):
-        """``(profile, platform, platform_cfg)`` for every SERVED profile's configured home channel.
-
-        ``self.config`` is the launch profile's alone, but one host process multiplexes every
-        profile, so a host-wide notice built from it silently skips the others' channels. The
-        secondary configs are the ones ``_load_secondary_profile_config`` already cached at
-        adapter start; ``profile`` is ``None`` for the launch profile.
-        """
-        for platform, platform_cfg in self.config.platforms.items():
-            yield None, platform, platform_cfg
-        for profile, profile_cfg in (getattr(self, "_profile_configs", None) or {}).items():
-            for platform, platform_cfg in profile_cfg.platforms.items():
-                yield profile, platform, platform_cfg
-
-    def _served_home_channel_transports(self):
-        """``(profile, platform, platform_cfg, home, transport)`` for every served profile's home
-        channel with a live transport — the launch profile's (``profile`` ``None``) first."""
-        for platform, platform_cfg, home, transport in self._home_channel_transports():
-            yield None, platform, platform_cfg, home, transport
-        for profile, profile_cfg in (getattr(self, "_profile_configs", None) or {}).items():
-            adapters = (getattr(self, "_profile_adapters", None) or {}).get(profile) or {}
-            for platform, platform_cfg in profile_cfg.platforms.items():
-                home = platform_cfg.home_channel
-                if not home or not home.chat_id:
-                    continue
-                transport = _safe_delivery_transport(platform, profile_cfg, adapters, profile=profile)
-                if transport is None:
-                    continue
-                yield profile, platform, platform_cfg, home, transport
-
-    async def _send_home_channel_message(self, platform, home, transport, message: str, failure_fmt: str) -> bool:
-        """Best-effort send to one home channel; True on success, failures logged with ``failure_fmt``."""
-        from gateway.run import _non_conversational_metadata
-        try:
-            metadata = self._thread_metadata_for_target(platform, home.chat_id, home.thread_id, adapter=transport.adapter)
-            if transport.is_relay:
-                metadata = dict(metadata or {})
-                if home.user_id:
-                    metadata["user_id"] = home.user_id
-                if home.scope_id:
-                    metadata["scope_id"] = home.scope_id
-            send_metadata = _non_conversational_metadata(metadata, platform=platform)
-            if send_metadata is not None or transport.is_relay:
-                result = await transport.send(platform, str(home.chat_id), message, metadata=send_metadata)
-            else:
-                result = await transport.adapter.send(str(home.chat_id), message)
-            if _send_failed(result):
-                logger.warning(failure_fmt, platform.value, home.chat_id, _send_error(result))
-                return False
-            return True
-        except Exception as exc:
-            logger.warning(failure_fmt, platform.value, home.chat_id, exc)
-            return False
-
-    _planned_restart_notice_lock: Optional[asyncio.Lock] = None
-
-    async def _replay_pending_planned_restart_notification(self) -> None:
-        """Send the planned-restart online notice to every home channel still owed one; clear
-        ``.restart_pending.json`` only once all of them were reached.
-
-        Runs from the boot pass and again from ``_install_reconnected_adapter``, so a home whose
-        platform was down at boot gets its notice when the platform comes back (#112109). Delivered
-        targets are recorded in the marker so neither a later replay nor the next process (if this
-        one restarts first) notifies a home twice. The lock serializes a boot pass that outlived the
-        restore gate against a concurrent reconnect replay.
-        """
-        from gateway.run import _planned_restart_notification_path
-        from utils import atomic_json_write
-
-        self._note_restart_notice_boot()
-        if self._planned_restart_notice_lock is None:
-            self._planned_restart_notice_lock = asyncio.Lock()
-        async with self._planned_restart_notice_lock:
-            path = _planned_restart_notification_path()
-            if not path.exists():
-                return
-            try:
-                data = json.loads(path.read_text(encoding="utf-8-sig"))
-                delivered = {tuple(target) for target in data.get("delivered_targets", [])}
-                # Owed targets come from config, not live transports: a removed home or one with pings off
-                # (gateway_restart_notification) must not keep the marker alive forever.
-                owed = {
-                    _served_notice_target_key(
-                        profile, platform.value, cfg.home_channel.chat_id, cfg.home_channel.thread_id)
-                    for profile, platform, cfg in self._served_home_channel_configs()
-                    if cfg.home_channel and cfg.home_channel.chat_id and restart_notice_enabled(platform, cfg)
-                }
-                delivered |= await self._send_home_channel_startup_notifications(skip_targets=delivered)
-                if owed <= delivered:
-                    path.unlink(missing_ok=True)
-                    return
-                data["delivered_targets"] = [list(target) for target in delivered]
-                atomic_json_write(path, data, indent=None)
-            except Exception:
-                logger.warning("Planned-restart notification remains pending", exc_info=True)
-
-    async def _send_home_channel_startup_notifications(
-        self, *, skip_targets: Optional[set[tuple[str, str, Optional[str]]]] = None
-    ) -> set[tuple[str, str, Optional[str]]]:
-        """Notify EVERY served profile's configured home channels that the gateway is back online.
-
-        Best-effort, once per home CHAT — several served profiles can share one chat (a single
-        Telegram group for the whole host), and one host process restarting once owes that chat
-        one notice. Accounting stays per profile so the marker's owed set still discharges.
-        ``skip_targets`` lets startup avoid duplicate messages when a more specific restart
-        notification is queued for the same chat.
-        """
-        delivered: set[tuple[str, str, Optional[str]]] = set()
-        skipped = skip_targets or set()
-        targets = list(self._served_home_channel_transports())
-        # A chat already notified for ANOTHER profile is not notified again.
-        notified_chats = {
-            _delivery_target_key(platform.value, home.chat_id, home.thread_id, profile=profile)
-            for profile, platform, _cfg, home, _transport in targets
-            if _served_notice_target_key(profile, platform.value, home.chat_id, home.thread_id) in skipped
-        }
-        for profile, platform, platform_cfg, home, transport in targets:
-            if not restart_notice_enabled(platform, platform_cfg):
-                logger.info(
-                    "Home-channel startup notification suppressed: restart pings are off for %s",
-                    platform.value,
-                )
-                continue
-            target = _served_notice_target_key(profile, platform.value, home.chat_id, home.thread_id)
-            if target in skipped or target in delivered:
-                continue
-            chat = _delivery_target_key(platform.value, home.chat_id, home.thread_id, profile=profile)
-            if chat in notified_chats:
-                delivered.add(target)
-                continue
-            message = await asyncio.to_thread(_startup_online_message, profile)
-            if await self._send_home_channel_message(
-                platform, home, transport, message, "Home-channel startup notification failed for %s:%s: %s",
-            ):
-                notified_chats.add(chat)
-                delivered.add(target)
-                logger.info("Sent home-channel startup notification to %s:%s", platform.value, home.chat_id)
-        return delivered
-
-    async def _send_session_db_warning_notifications(self) -> None:
-        """Broadcast a state.db failure warning to all home channels.
-
-        When SessionDB init fails at gateway startup, messages may flow but nothing is persisted
-        — /resume, /history, and session_search all silently break. Best-effort: failures are
-        logged, not raised.
-
-        See #88235.
-        """
-        error = getattr(self, "_session_db_init_error", None)
-        if not error:
-            return
-        # Re-check the live store before warning: a startup `database is locked` routinely clears while
-        # the adapters are still connecting, and a borrowed store handle comes back once its owner
-        # releases it. The cache's opener clears ``_session_db_init_error`` on recovery, so a stale
-        # startup failure must not be broadcast as current (#108031).
-        if getattr(self, "_session_db_handle_cache", None) is not None:
-            self._open_session_db_for_active_scope()
-            error = self._session_db_init_error
-            if not error:
-                logger.info("state.db recovered before the home-channel warning went out; not broadcasting")
-                return
-        from hermes_constants import get_default_hermes_root, profile_cli_selector
-        from storage_errors import classify_persistence_error
-        cause = classify_persistence_error(error)
-        # Copy-pasteable, so name the real store and pin the profile: a bare `hermes` follows
-        # active_profile, which may be a different database (#105887).
-        profile_arg = profile_cli_selector()
-        if cause == "corrupt":
-            from persistence_assembly import profile_scope, store_location
-            db_path = store_location(profile_scope())
-            backups_dir = get_default_hermes_root() / "backups"
-            message = t("gateway.startup.db_corrupt", profile_arg=profile_arg, db_path=db_path, backups_dir=backups_dir)
-        elif cause == "fts_index":
-            # Index-scoped corruption: the message tables are not damaged, so the recover /
-            # restore advice above would be destructive on a healthy file (#97794).
-            message = t("gateway.startup.db_fts_corrupt", profile_arg=profile_arg)
-        else:
-            from storage_user_copy import describe_storage_failure
-            failure = describe_storage_failure(error)
-            # The cause table owns the remedy: for a held retired-WAL generation a bare `doctor --fix`
-            # is the second-writer trap this notice used to send users into (#110054). Its copy is
-            # user-phrased, so a store-level failure still gets the operator tail — this gateway
-            # opened its store at startup and stays broken until it is restarted.
-            action = failure.action
-            if failure.cause not in _SELF_CLEARING_STORAGE_CAUSES:
-                action = t("gateway.startup.db_then_restart", action=action, profile_arg=profile_arg)
-            message = t("gateway.startup.db_unavailable", cause=failure.gloss, action=action)
-        logger.warning("Broadcasting state.db failure warning to home channels: %s", error)
-        from gateway.warning_notifications import present_notification
-        for platform, _platform_cfg, home, transport in self._home_channel_transports():
-            await present_notification(
-                lambda: self._send_home_channel_message(
-                    platform, home, transport, message, "state.db warning notification failed for %s:%s: %s"),
-                platform=platform)
 
     def _build_process_event_source(self, evt: dict):
         """Resolve the canonical source for a synthetic background-process event.

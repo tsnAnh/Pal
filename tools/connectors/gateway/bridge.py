@@ -106,7 +106,7 @@ def connector_describe(
                     request_slugs.append(slug)
         if not wanted:
             return ConnectorLeg()
-        from tools.connectors.gateway.files import model_parameters
+        from tools.connectors.gateway.files import model_parameters  # health: allow PLC0415 -- files pulls the device-transfer stack: `import tools.connectors.gateway.bridge` is 114 modules lazy, 1325 eager, and evals/brevity imports it through the gateway
 
         client = client_factory() if client_factory else _default_client_factory(call)
         response = client.schemas(request_slugs) or {}
@@ -155,7 +155,7 @@ def run_remote(
             code="TOOL_NOT_FOUND",
         )
 
-    from tools.connectors.gateway.files import execute_with_files
+    from tools.connectors.gateway.files import execute_with_files  # health: allow PLC0415 -- files pulls the device-transfer stack: `import tools.connectors.gateway.bridge` is 114 modules lazy, 1325 eager, and evals/brevity imports it through the gateway
 
     # Try the conventional prefix first; only confirmed misses get a literal retry.
     wire_planned = [

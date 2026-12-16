@@ -25,7 +25,7 @@ from tools.todo_tool import TODO_LEGACY_ALIASES, TODO_SCHEMA
 from tools.toolsets import _select_tool_names
 from tools.user_device.dispatch import device_dispatch
 from tools import deferral as ts
-from tools.connectors import dispatch_connector_call, is_connector_name
+from tools.connectors import is_connector_name
 
 
 def _legacy_parked_mcp_tool_selected(
@@ -318,6 +318,7 @@ def _execute_tool(function_name: str, function_args: dict[str, Any], original_ar
         dispatch_kwargs["turn_origin"] = turn_origin
 
     def _dispatch(next_args: dict[str, Any]) -> Any:
+        from tools.connectors import dispatch_connector_call  # health: allow PLC0415 -- tests patch `tools.connectors.dispatch_connector_call` at its source; the call-time lookup keeps that patch effective
         if is_connector_name(function_name):
             return dispatch_connector_call(function_name, next_args, ids.tool_call_id, ids.turn_id, ids.task_id)
         if registry.get_entry(function_name) is None and function_name.startswith("mcp__"):

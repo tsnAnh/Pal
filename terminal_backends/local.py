@@ -46,8 +46,8 @@ from terminal_backends.environment_session_env import (
 from terminal_backends.local_secret_handoff import SecretHandoff, profile_secret_names
 from hermes_cli._startup_fast import project_root_str
 from hermes_cli.profile_env import is_global_env, is_process_home, load_env_file
-from agent.secret_scope import UnscopedSecretError, build_profile_secret_scope, current_secret_scope, is_multiplex_active
-from hermes_constants import apply_scratch_tmp_env, get_hermes_home_override
+from agent.secret_scope import UnscopedSecretError
+from hermes_constants import apply_scratch_tmp_env
 
 
 _IS_WINDOWS = platform.system() == "Windows"
@@ -532,6 +532,8 @@ def _profile_child_env(
     base: Mapping[str, str] | None, target_home: str | Path | None, inherit_credentials: bool,
     own_profile: bool | None = None, template_env: dict[str, str] | None = None,
 ) -> dict[str, str]:
+    from hermes_constants import get_hermes_home_override  # health: allow PLC0415 -- tests patch `hermes_constants.get_hermes_home_override` at its source; the call-time lookup keeps that patch effective
+    from agent.secret_scope import build_profile_secret_scope, current_secret_scope, is_multiplex_active  # health: allow PLC0415 -- tests patch `agent.secret_scope.build_profile_secret_scope` at its source; the call-time lookup keeps that patch effective
     env = dict(base) if base is not None else hermes_subprocess_env(inherit_credentials=inherit_credentials)
     if base is not None:
         strip_supervised_process_identity(env)

@@ -359,7 +359,7 @@ def _container_default_cwd(task_id: str = "default") -> str | None:
     cwd is a host directory (``/opt/data`` in the Docker image) the sandbox does not have. The live env's cwd is NOT
     used: a shared env's cwd is wherever ANOTHER session last ``cd``'d."""
     try:
-        from tools.terminal_tool import _get_env_config
+        from tools.terminal_tool import _get_env_config  # health: allow PLC0415 -- tools.terminal_tool imports this module at its top; import-time cycle
 
         cwd = _get_env_config().get("cwd")
         if cwd == "~":

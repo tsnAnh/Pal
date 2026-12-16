@@ -21,6 +21,8 @@ from tools.registry import (
     CHECK_FN_CACHE_BYPASS, check_fn_cache_epoch, check_fn_cache_scope, check_fn_verdict_window, discover_builtin_tools,
     registry)
 from tools.toolsets import _is_delegated_child_context, _is_dispatcher_owned_worker, _select_tool_names
+from tools.kanban_toolset_context import scoped_kanban_toolset_selection
+from tools.deferral import _TOOL_SEARCH_LISTING_FORMS, _resolve_active_context_length, assemble_tool_defs
 
 logger = logging.getLogger(__name__)
 
@@ -228,7 +230,7 @@ def _rewrite_browser_exec_vision(td: dict[str, Any], available: set) -> Optional
 def _rewrite_terminal(td: dict[str, Any], available: set) -> Optional[dict[str, Any]]:
     """Steer file work to the file tools only when the session has all of them, and name
     execute_code only when it is present (a terminal-only session keeps the shell as its file route)."""
-    from tools.terminal_tool import TERMINAL_EXECUTE_CODE_HINT, TERMINAL_FILE_TOOL_NAMES, TERMINAL_FILE_TOOLS_HINT
+    from tools.terminal_tool import TERMINAL_EXECUTE_CODE_HINT, TERMINAL_FILE_TOOL_NAMES, TERMINAL_FILE_TOOLS_HINT  # health: allow PLC0415 -- tests patch `tools.terminal_tool.TERMINAL_EXECUTE_CODE_HINT` at its source; the call-time lookup keeps that patch effective
     if not TERMINAL_FILE_TOOL_NAMES <= available:
         return td
     hint = TERMINAL_FILE_TOOLS_HINT + (TERMINAL_EXECUTE_CODE_HINT if "execute_code" in available else "") + "."
@@ -339,10 +341,10 @@ def _apply_dynamic_schemas(tool_defs: list[dict[str, Any]]) -> list[dict[str, An
 def _compute_tool_definitions(enabled_toolsets: Optional[list[str]] = None, disabled_toolsets: Optional[list[str]] = None,
                               quiet_mode: bool = False, skip_tool_search_assembly: bool = False) -> list[dict[str, Any]]:
     """Uncached implementation of :func:`get_tool_definitions`."""
+    from tools.deferral import load_config as _load_ts_config  # health: allow PLC0415 -- tests patch `tools.deferral.load_config` at its source; the call-time lookup keeps that patch effective
     tools_to_include = _select_tool_names(enabled_toolsets, disabled_toolsets, quiet_mode)
     # Selection is per schema, not per process/profile. Kanban's local checks
     # are uncached; the outer definitions cache already keys on this selection.
-    from tools.kanban_toolset_context import scoped_kanban_toolset_selection
     with scoped_kanban_toolset_selection(enabled_toolsets):
         filtered_tools = _apply_dynamic_schemas(registry.get_definitions(tools_to_include, quiet=quiet_mode))
     global _last_resolved_tool_names
@@ -363,8 +365,6 @@ def _compute_tool_definitions(enabled_toolsets: Optional[list[str]] = None, disa
     # configured share of the context window. Core tools are never deferred.
     # Must be the LAST step (after sanitization); idempotent if called twice.
     try:
-        from tools.deferral import (
-            _TOOL_SEARCH_LISTING_FORMS, _resolve_active_context_length, assemble_tool_defs, load_config as _load_ts_config)
         ts_cfg = _load_ts_config()
         if not skip_tool_search_assembly and ts_cfg.enabled != "off":
             assembly = assemble_tool_defs(filtered_tools, context_length=_resolve_active_context_length(), config=ts_cfg)

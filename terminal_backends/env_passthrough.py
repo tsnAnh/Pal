@@ -11,7 +11,6 @@ from typing import Iterable
 from agent import secret_scope
 from hermes_cli.config import cfg_get
 from hermes_cli.profile_env import is_global_env
-from hermes_constants import hermes_home_key
 
 logger = logging.getLogger(__name__)
 
@@ -104,6 +103,8 @@ def _load_config_passthrough() -> frozenset[str]:
     filter as register_env_passthrough: operator config must not tunnel provider
     credentials into sandbox children either (GHSA-rhgp-j443-p4rf)."""
 
+    from hermes_constants import hermes_home_key  # health: allow PLC0415 -- tests patch `hermes_constants.hermes_home_key` at its source; the call-time lookup keeps that patch effective
+    from hermes_cli.config_effective import load_user_config_effective  # health: allow PLC0415 -- tests patch `hermes_cli.config_effective.load_user_config_effective` at its source; the call-time lookup keeps that patch effective
     try:
         home_key = hermes_home_key()
     except (RuntimeError, OSError):
@@ -116,8 +117,6 @@ def _load_config_passthrough() -> frozenset[str]:
     try:
         # Effective user config: operator policy may come from the managed scope
         # (/etc/hermes/config.yaml), which read_raw_config() does not see.
-        from hermes_cli.config_effective import load_user_config_effective
-
         passthrough = cfg_get(load_user_config_effective(), "terminal", "env_passthrough")
         items = passthrough if isinstance(passthrough, list) else ()
         result.update(_accepted((i.strip() for i in items if isinstance(i, str)), (

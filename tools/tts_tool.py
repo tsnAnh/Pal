@@ -26,6 +26,7 @@ import copy
 
 from agent.file_safety import get_write_denied_error
 from hermes_constants import get_hermes_dir
+from gateway.platform_registry import registered_trait
 
 logger = logging.getLogger(__name__)
 
@@ -172,7 +173,6 @@ def wants_opus_voice(platform: str) -> bool:
     """Native voice bubbles on *platform* need Ogg/Opus: core's set, or a plugin entry declaring ``opus_voice``."""
     if platform in OPUS_VOICE_PLATFORMS:
         return True
-    from gateway.platform_registry import registered_trait
     return bool(registered_trait(platform, "opus_voice", False))
 
 # MEDIA:<path> is a line-level gateway protocol. A filename containing an anchored media
