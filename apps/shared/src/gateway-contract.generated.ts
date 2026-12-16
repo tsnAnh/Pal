@@ -6637,11 +6637,11 @@ export interface McpServersSetApiKeyResult {
   server: McpServerSummary
   account?: string | null
 }
-/** ``account`` names one account of a connector that holds several. A connector with exactly one account may leave it out; ``create`` makes ``account`` a new account and answers 4090 when the name is taken. */
-export interface McpAccountParams {
+export interface McpServersTestParams {
   profile?: string | null
   name: string
   account?: string | null
+  refresh?: boolean
 }
 /** ``ok: false`` carries ``error`` (never a header or env secret) and ``reason``; ``prompts`` / ``resources`` are only counted on success. A server with no tools is ``ok: true`` with ``tools: []``. */
 export interface McpServersTestResult {
@@ -6667,6 +6667,12 @@ export interface McpToolAnnotations {
   openWorldHint?: boolean | null
 }
 export type McpTestFailureReason = 'unreachable' | 'auth_refused' | 'not_mcp' | 'server_error'
+/** ``account`` names one account of a connector that holds several. A connector with exactly one account may leave it out; ``create`` makes ``account`` a new account and answers 4090 when the name is taken. */
+export interface McpAccountParams {
+  profile?: string | null
+  name: string
+  account?: string | null
+}
 export interface McpServersRemoveResult {
   ok: boolean
   removed: boolean
@@ -9968,8 +9974,8 @@ export interface RpcMethods {
   'mcp.servers.set_api_key': { params: McpServersSetApiKeyParams; result: McpServersSetApiKeyResult }
   /** Cached runtime state per configured server, one row per account of a connector that holds several (name is the connector, account the account); never connects, probes, or starts auth. */
   'mcp.servers.status': { params: ProfileParams; result: McpServersStatusResult }
-  /** Connect, list tools, disconnect — an OAuth server with no token on disk is reported as not ok. A connector that holds several accounts is tested through the named account (4063 when none is named). */
-  'mcp.servers.test': { params: McpAccountParams; result: McpServersTestResult }
+  /** Return live server tools when connected (unless refresh=true), else probe; OAuth without token is not ok. A connector that holds several accounts is tested through the named account (4063 when none is named). */
+  'mcp.servers.test': { params: McpServersTestParams; result: McpServersTestResult }
   /** Edit a url server's endpoint and auth; validated like add (4063), unknown name 4064, plugin-owned 4090. */
   'mcp.servers.update': { params: McpServersUpdateParams; result: McpServersUpdateResult }
   /** Queue a gateway-visible audio file or video for the next turn; 4016 when it is neither. */

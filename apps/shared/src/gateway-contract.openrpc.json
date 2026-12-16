@@ -4022,12 +4022,12 @@
     },
     {
       "name": "mcp.servers.test",
-      "summary": "Connect, list tools, disconnect \u2014 an OAuth server with no token on disk is reported as not ok. A connector that holds several accounts is tested through the named account (4063 when none is named).",
+      "summary": "Return live server tools when connected (unless refresh=true), else probe; OAuth without token is not ok. A connector that holds several accounts is tested through the named account (4063 when none is named).",
       "params": [
         {
           "name": "params",
           "schema": {
-            "$ref": "#/components/schemas/McpAccountParams"
+            "$ref": "#/components/schemas/McpServersTestParams"
           }
         }
       ],
@@ -41714,6 +41714,49 @@
         "title": "McpServersStatusResult",
         "type": "object"
       },
+      "McpServersTestParams": {
+        "additionalProperties": false,
+        "properties": {
+          "profile": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Profile"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "account": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Account"
+          },
+          "refresh": {
+            "default": false,
+            "title": "Refresh",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "name"
+        ],
+        "title": "McpServersTestParams",
+        "type": "object"
+      },
       "McpServersTestResult": {
         "additionalProperties": false,
         "description": "``ok: false`` carries ``error`` (never a header or env secret) and ``reason``; ``prompts`` /\n``resources`` are only counted on success. A server with no tools is ``ok: true`` with ``tools: []``.",
@@ -50879,6 +50922,7 @@
         "type": "object"
       },
       "ProfileCreateReceipt": {
+        "additionalProperties": false,
         "description": "What ``hermes profile create`` prints about a new profile, read on the machine (and in the\nprofile scope) that made it: built after a local create, or sent by the gateway that made it\n(``profiles.create`` with ``report``). The contract uses this type itself; a stdlib dataclass, so a\nlocal create never loads pydantic. A client treats a receipt missing a field, or with a wrong type,\nas an unknown outcome.",
         "properties": {
           "path": {
