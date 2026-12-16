@@ -14,7 +14,7 @@ from collections.abc import Callable, Mapping, MutableMapping
 from typing import Any, Optional
 from uuid import uuid4
 
-from session_rules.auto_load_scaffold import (  # noqa: F401
+from session_rules.auto_load_scaffold import (
     _AUTO_LOAD_HEADER_RE, _AUTO_LOAD_PREFIX, _AUTO_LOAD_SUFFIX_RE, _SKILL_DIR_NOTE_END, _SUPPORTING_FILES_END,
     _TRAILING_BLOCK_ENDS, _auto_load_typed_text, _describe_auto_loaded_skill_turn, register_auto_load_scaffold)
 from persistence.conversation.messages import CONTENT_JSON_PREFIX, CONTENT_REFUSED_DISPLAY_KIND
