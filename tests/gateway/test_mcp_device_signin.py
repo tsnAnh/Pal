@@ -333,7 +333,7 @@ def vendor(tmp_path, monkeypatch):
 
 @pytest.mark.asyncio
 async def test_against_a_loopback_only_vendor_the_device_signs_in_and_the_gateway_lists_tools_then_needs_sign_in(authorities, vendor):
-    from tools.mcp_tool_lifecycle import shutdown_mcp_servers
+    from tools.mcp.runtime import shutdown_mcp_servers
     authority = await authorities('home')
     phone = await connect_phone(authority)
     home = home_of(authority)

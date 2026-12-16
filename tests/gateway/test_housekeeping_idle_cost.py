@@ -34,7 +34,7 @@ def test_only_a_profile_with_a_queue_is_drained(tmp_path, monkeypatch):
     monkeypatch.setattr(run, "_handoff_watch_scopes", lambda _runner: [("busy", busy), ("idle", idle)])
     built, drained = [], []
     monkeypatch.setattr(scheduler_preflight, "shared_route_adapters_for_current_home",
-                        lambda _adapters: built.append(str(run.get_hermes_home())))
+                        lambda _adapters, **_kwargs: built.append(str(run.get_hermes_home())))
     monkeypatch.setattr(scheduler, "drain_delivery_queue",
                         lambda _adapters, _loop: drained.append(str(run.get_hermes_home())))
     runner = SimpleNamespace(_profile_adapters={"busy": {}, "idle": {}}, _profile_bot_platforms={})

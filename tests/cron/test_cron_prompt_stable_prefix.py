@@ -128,7 +128,8 @@ def test_failed_script_report_stays_in_the_tail():
     message = _render(job, FIRE_1, prerun_script=(False, "boom: exit 2"))
 
     tail = message[len(_boundary(message)):]
-    assert "Script Error" in tail and "boom: exit 2" in tail
+    assert "Script Error" in tail
+    assert "boom: exit 2" not in message
 
 
 def test_script_with_no_output_still_skips_the_model_call():

@@ -151,7 +151,8 @@ def _typed_by(actor, **owner):
     sender = SenderFacts(user_id=actor, scope_id="T1", same_scope=True, is_bot=False, is_restricted=False,
                          display_name="Ada")
     admission = decide_admission(False, None, policy, sender)
-    event = SimpleNamespace(internal=False, text="post it", **event_audience_fields(admission, "post it", None))
+    event = SimpleNamespace(internal=False, text="post it", turn_origin=lambda: None,
+                            **event_audience_fields(admission, "post it", None))
     with Owner(choice="deny", turn_event=event, platform="slack", actor_id=actor, **owner) as chat:
         _fresh_turn()
         error, _ = mcp_action_gate.gate(ASK_EVERYTHING, "slack", "slack_post_message",
@@ -264,7 +265,7 @@ def _bot_authored(stack, monkeypatch, owner):
 
 
 def _kit_wake(stack, monkeypatch, owner):
-    owner.update(platform="webhook", turn_event=SimpleNamespace(internal=True, carries_member_content=False))
+    owner.update(platform="webhook", turn_event=SimpleNamespace(internal=True, carries_member_content=False, turn_origin=lambda: None))
 
 
 def _delegated(stack, monkeypatch, owner):
@@ -276,12 +277,12 @@ def _background(stack, monkeypatch, owner):
 
 
 def _member_content(stack, monkeypatch, owner):
-    owner["turn_event"] = SimpleNamespace(internal=False, carries_member_content=True)
+    owner["turn_event"] = SimpleNamespace(internal=False, carries_member_content=True, turn_origin=lambda: None)
 
 
 def _non_owner_human(stack, monkeypatch, owner):
     owner.update(platform="slack", actor_id="U0MEMBER",
-                 turn_event=SimpleNamespace(internal=False, carries_member_content=False))
+                 turn_event=SimpleNamespace(internal=False, carries_member_content=False, turn_origin=lambda: None))
 
 
 def _member_lane(stack, monkeypatch, owner):

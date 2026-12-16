@@ -38,14 +38,14 @@ CONFIG = {
     "onboarding": {"seen": {"tips": True}},
     "compression": {"enabled": "no", "threshold": 0.5},  # threshold equals the shipped default
     "display": {"show_reasoning": "yes", "personality": "secret-persona"},
-    "approvals": {"mode": "manual"},  # an older build's dumped default
+    "approvals": {"timeout": 60},  # an older build's dumped default
     "agent": {"max_turns": 7},
     "terminal": {"cwd": "${HOME}/private-project"},
     "providers": {"acme-internal": {"base_url": "https://llm.acme.internal/v1"}},
     "not_a_shipped_root": {"secret_value": "sk-should-never-leave"},
 }
 EXPECTED = {
-    ("agent.max_turns", "custom"), ("approvals.mode", "former_default"), ("compression.enabled", "custom"),
+    ("agent.max_turns", "custom"), ("approvals.timeout", "former_default"), ("compression.enabled", "custom"),
     ("display.personality", "custom"), ("providers", "custom"),
 }
 

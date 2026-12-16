@@ -4,14 +4,17 @@ import subprocess
 import sys
 import textwrap
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 
-from hermes_state import SessionDB
+from gateway.session_legacy_db import authority_session_db
+from persistence_assembly import open_persistence, profile_scope
 from bots import roster_probe as bot_mode_probe
 from tools import bot_thread_identity as identity
 from tools import bot_thread_ledger as ledger
 from tools.bot_thread_ledger import PageRequest
+from tests.fixtures.storage_seed import seed_messages, seed_session
 
 REPO = Path(__file__).resolve().parents[2]
 SENT = "a" * 64
@@ -32,26 +35,25 @@ def _profile(root: Path, name: str) -> Path:
 
 
 def _history(home: Path) -> None:
-    db = SessionDB(db_path=home / "state.db")
+    db = open_persistence(profile_scope(home=home))
     try:
-        db.create_session("chat", source="cli")
-        db.set_session_title("chat", "Bot Chat")
+        seed_session(db, "chat", "cli", title="Bot Chat")
         for target, delivery_id, label, process_id in (("beta", SENT, "@beta", "proc_1"),
                                                        ("ghost", "d" * 64, "@ghost", "proc_2")):
             call = f"call_{process_id}"
-            db.append_message("chat", "assistant", content="", timestamp=100.0, tool_calls=[{
+            seed_messages(db, "chat", {"role": "assistant", "content": "", "timestamp": 100.0, "tool_calls": [{
                 "id": call, "type": "function", "function": {
-                    "name": "message_agent", "arguments": json.dumps({"target": target, "message": f"hi {target}"})}}])
-            db.append_message("chat", "tool", tool_call_id=call, timestamp=100.0, content=json.dumps({
-                "status": "queued", "delivery_id": delivery_id, "to": label, "process_id": process_id}))
-        from tools.process_registry_notifications import format_process_notification
-        db.append_message("chat", "user", display_kind="process_complete", timestamp=101.0,
-                          content=format_process_notification({"type": "completion", "session_id": "proc_1",
-                                                               "command": "runner", "exit_code": 0, "output": json.dumps(
-                                                                   {"reply": "hey alpha", "status": "settled",
-                                                                    "delivery_id": SENT})}))
-        db.append_message("chat", "user", content="Message from 🤖 Beta (@beta): ping", timestamp=200.0,
-                          platform_message_id=f"bot:{RECEIVED}", display_kind="internal_notification")
+                    "name": "message_agent", "arguments": json.dumps({"target": target, "message": f"hi {target}"})}}]},
+                {"role": "tool", "tool_call_id": call, "timestamp": 100.0, "content": json.dumps({
+                    "status": "queued", "delivery_id": delivery_id, "to": label, "process_id": process_id})})
+        from agent.completion_notices.rendering import format_process_notification
+        seed_messages(db, "chat", {
+            "role": "user", "display_kind": "process_complete", "timestamp": 101.0,
+            "content": format_process_notification({
+                "type": "completion", "session_id": "proc_1", "command": "runner", "exit_code": 0,
+                "output": json.dumps({"reply": "hey alpha", "status": "settled", "delivery_id": SENT})})},
+            {"role": "user", "content": "Message from 🤖 Beta (@beta): ping", "timestamp": 200.0,
+             "platform_message_id": f"bot:{RECEIVED}", "display_kind": "internal_notification"})
     finally:
         db.close()
     mailbox = home / "runtime" / "bot_live_delivery"
@@ -76,6 +78,11 @@ def alpha(tmp_path, monkeypatch):
     bot_mode_probe._reset_cache_for_tests()
 
 
+def _legacy_view(home):
+    persistence = open_persistence(profile_scope(home=home))
+    return persistence, authority_session_db(SimpleNamespace(persistence=persistence))
+
+
 def _thread(home):
     beta = identity.outbound_local("beta", "beta", "Beta")
     page = ledger.read_page(home, beta.thread_id, PageRequest(limit=20))
@@ -84,7 +91,7 @@ def _thread(home):
 
 def test_backfill_imports_joined_history_once_and_skips_what_it_cannot_attribute(alpha):
     from gateway.session_bot_threads_backfill import DONE_KEY, backfill
-    db = SessionDB(db_path=alpha / "state.db")
+    persistence, db = _legacy_view(alpha)
     try:
         assert asyncio.run(backfill(alpha, db)) is True
         first = _thread(alpha)
@@ -98,7 +105,7 @@ def test_backfill_imports_joined_history_once_and_skips_what_it_cannot_attribute
         page = ledger.read_page(alpha, identity.outbound_local("beta", "beta", "Beta").thread_id, PageRequest(limit=5))
         assert page.history_since == 100.0
     finally:
-        db.close()
+        persistence.close()
 
 
 def test_backfill_never_overwrites_what_the_live_ledger_recorded(alpha):
@@ -106,17 +113,17 @@ def test_backfill_never_overwrites_what_the_live_ledger_recorded(alpha):
     beta = identity.outbound_local("beta", "beta", "Beta")
     key = ledger.ExchangeKey.of(ledger.Direction.outbound, SENT)
     ledger.record_message(alpha, key, beta, "live text", status=ledger.Status.delivered, occurred_at=150.0)
-    db = SessionDB(db_path=alpha / "state.db")
+    persistence, db = _legacy_view(alpha)
     try:
         asyncio.run(backfill(alpha, db))
     finally:
-        db.close()
+        persistence.close()
     assert _thread(alpha)[0][:4] == ("out", "message", "live text", "answered")
 
 
 def test_a_ledger_write_from_another_process_moves_the_change_signal(tmp_path):
     from tui_gateway.change_watcher import _bot_thread_revision
-    SessionDB(db_path=tmp_path / "state.db").close()
+    open_persistence(profile_scope(home=tmp_path)).close()
     before = _bot_thread_revision(tmp_path / "state.db")
     script = ("import sys; from pathlib import Path; from tools import bot_thread_ledger as L, bot_thread_identity as I;"
               "L.record_message(Path(sys.argv[1]), L.ExchangeKey.of(L.Direction.inbound, 'e' * 64),"

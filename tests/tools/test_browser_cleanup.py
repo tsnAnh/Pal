@@ -10,7 +10,7 @@ from unittest.mock import patch
 
 import pytest
 
-from tools import browser_launcher as launcher
+from browser import launcher
 from browser import session as bs
 from browser import session_lifecycle as lifecycle
 
@@ -37,7 +37,7 @@ class TestBrowserCleanup:
         }
         bs._session_last_activity["task-1"] = 123.0
 
-        with patch("tools.browser_launcher.stop_browser") as mock_stop:
+        with patch("browser.launcher.stop_browser") as mock_stop:
             lifecycle.cleanup_browser("task-1")
 
         assert "task-1" not in bs._active_sessions
@@ -125,7 +125,7 @@ class TestInactivityJanitorMultiplex:
             seen["home"] = str(get_hermes_home())
             seen["key"] = secret_scope.get_secret("BROWSER_USE_API_KEY")
 
-        with patch("tools.browser_launcher.stop_browser", side_effect=fake_stop):
+        with patch("browser.launcher.stop_browser", side_effect=fake_stop):
             lifecycle.cleanup_inactive_sessions()
 
         assert seen == {"home": str(p1), "key": "p1-key"}
@@ -296,7 +296,7 @@ class _Completed:
 
 @pytest.fixture
 def fake_sandbox(monkeypatch, isolated_sessions):
-    from tools import browser_session_sandbox
+    from browser import session_sandbox as browser_session_sandbox
     from bots.desktop import runtime, sandbox_host
     from terminal_backends import streams
     sandbox, env = _FakeSandbox(), object()
@@ -319,7 +319,7 @@ class TestSandboxSharedBrowser:
 
     def test_the_sandbox_browser_is_stopped_only_after_its_last_session_tears_down(self, fake_sandbox,
                                                                                  isolated_sessions):
-        from tools.browser_session_sandbox import create_sandbox_session
+        from browser.session_sandbox import create_sandbox_session
         isolated_sessions["task-A"] = create_sandbox_session("task-A")  # launches it
         isolated_sessions["task-B"] = create_sandbox_session("task-B")  # attaches to it
 
@@ -330,7 +330,7 @@ class TestSandboxSharedBrowser:
         assert fake_sandbox.killed == [4242]
 
     def test_a_sandbox_session_is_dead_once_its_chromium_is_gone(self, fake_sandbox):
-        from tools.browser_session_sandbox import create_sandbox_session
+        from browser.session_sandbox import create_sandbox_session
         info = create_sandbox_session("task-A")
         assert bs._backend_dead(info) is False
 
@@ -342,7 +342,7 @@ class TestSandboxSharedBrowser:
                                                                       monkeypatch):
         """Only a definitive answer from inside the sandbox ("no DevTools port file", "port closed") means
         Chromium is gone; a docker/ssh exec that fails or times out says nothing about it."""
-        from tools.browser_session_sandbox import create_sandbox_session
+        from browser.session_sandbox import create_sandbox_session
         monkeypatch.setattr(bs, "_create_session_for_key", lambda key, force_local: create_sandbox_session(key))
         first = bs.get_session_info("task-A")
         for failure in ("exit-255", "timeout"):
@@ -353,7 +353,7 @@ class TestSandboxSharedBrowser:
 
     def test_a_healthy_sandbox_session_spends_no_exec_per_browser_call(self, fake_sandbox, isolated_sessions,
                                                                      monkeypatch):
-        from tools.browser_session_sandbox import create_sandbox_session
+        from browser.session_sandbox import create_sandbox_session
         monkeypatch.setattr(bs, "_create_session_for_key", lambda key, force_local: create_sandbox_session(key))
         first = bs.get_session_info("task-A")
         fake_sandbox.probes = 0
@@ -365,8 +365,8 @@ class TestSandboxSharedBrowser:
             self, fake_sandbox, monkeypatch):
         """No forward failure surfaces for a relaunch the harness never connected through, so the confirmed
         answer is only trusted for a short while: healthy calls inside it spend no exec."""
-        from tools import browser_session_sandbox
-        from tools.browser_session_sandbox import create_sandbox_session
+        from browser import session_sandbox as browser_session_sandbox
+        from browser.session_sandbox import create_sandbox_session
         clock = [1000.0]
         monkeypatch.setattr(browser_session_sandbox, "time", SimpleNamespace(monotonic=lambda: clock[0]))
         info = create_sandbox_session("task-A")
@@ -384,8 +384,8 @@ class TestSandboxBrowserOwnership:
 
     @pytest.mark.parametrize("failure", ["never-ready", "interrupted"])
     def test_a_failed_start_stops_the_chromium_it_spawned(self, fake_sandbox, monkeypatch, failure):
-        from tools import browser_session_sandbox
-        from tools.browser_session_sandbox import create_sandbox_session
+        from browser import session_sandbox as browser_session_sandbox
+        from browser.session_sandbox import create_sandbox_session
         from terminal_backends import streams
         if failure == "never-ready":
             fake_sandbox.port_published = False
@@ -402,8 +402,8 @@ class TestSandboxBrowserOwnership:
         assert browser_session_sandbox._launched == {}
 
     def test_a_timed_out_port_wait_is_a_readiness_failure(self, fake_sandbox, monkeypatch):
-        from tools import browser_session_sandbox
-        from tools.browser_session_sandbox import create_sandbox_session
+        from browser import session_sandbox as browser_session_sandbox
+        from browser.session_sandbox import create_sandbox_session
         fake_sandbox.launch_probe_times_out = True
         monkeypatch.setattr(browser_session_sandbox, "_LAUNCH_TIMEOUT_S", 0.01)
         with pytest.raises(RuntimeError, match="never opened its remote-control port"):
@@ -411,14 +411,14 @@ class TestSandboxBrowserOwnership:
         assert fake_sandbox.killed == [4242]
 
     def test_a_timed_out_stop_does_not_crash_the_teardown(self, fake_sandbox, isolated_sessions):
-        from tools.browser_session_sandbox import create_sandbox_session
+        from browser.session_sandbox import create_sandbox_session
         isolated_sessions["task-A"] = create_sandbox_session("task-A")
         fake_sandbox.stop_times_out = True
         lifecycle.cleanup_single_session("task-A")
         assert "task-A" not in isolated_sessions
 
     def test_sessions_racing_onto_one_container_launch_one_browser(self, fake_sandbox):
-        from tools.browser_session_sandbox import create_sandbox_session
+        from browser.session_sandbox import create_sandbox_session
         fake_sandbox.probe_barrier = threading.Barrier(2)
         results, errors = [], []
 
@@ -469,7 +469,7 @@ class _FakeContainers:
 
 @pytest.fixture
 def fake_containers(monkeypatch, isolated_sessions):
-    from tools import browser_session_sandbox
+    from browser import session_sandbox as browser_session_sandbox
     from bots.desktop import runtime, sandbox_host
     from terminal_backends import streams
     containers = _FakeContainers()
@@ -501,7 +501,7 @@ class TestSandboxBrowserPerContainer:
 
     def test_profiles_sharing_one_container_share_its_browser_until_the_last_session(self, fake_containers,
                                                                                   isolated_sessions, tmp_path):
-        from tools.browser_session_sandbox import create_sandbox_session
+        from browser.session_sandbox import create_sandbox_session
         shared = fake_containers.current = object()  # terminal.docker_shared_container_key
         isolated_sessions["a"] = _in_home(tmp_path / "a", lambda: create_sandbox_session("a"))
         isolated_sessions["b"] = _in_home(tmp_path / "b", lambda: create_sandbox_session("b"))
@@ -513,7 +513,7 @@ class TestSandboxBrowserPerContainer:
         assert fake_containers.killed == [(shared, pid)]
 
     def test_a_per_session_container_browser_stops_with_that_session(self, fake_containers, isolated_sessions):
-        from tools.browser_session_sandbox import create_sandbox_session
+        from browser.session_sandbox import create_sandbox_session
         first = fake_containers.current = object()  # container_persistent: false
         isolated_sessions["s1"] = create_sandbox_session("s1")
         second = fake_containers.current = object()

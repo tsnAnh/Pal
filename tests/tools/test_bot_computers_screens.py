@@ -12,7 +12,8 @@ from pathlib import Path
 import pytest
 
 from hermes_constants import reset_hermes_home_override, set_hermes_home_override
-from bots.desktop import browser, runtime
+from bots.desktop import runtime
+from browser import desktop_profile as browser
 from bots.desktop import chrome_profile as cp
 
 _PY = getattr(sys, "_base_executable", sys.executable)

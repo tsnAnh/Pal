@@ -41,6 +41,9 @@ class _FakeSession:
         self._scope = capture_scope
         self.capabilities_discovered = True
 
+    def supports_input_property(self, tool: str, property_name: str) -> bool:
+        return False
+
     def supports_input_value(self, tool: str, property_name: str, value: Any) -> bool:
         return False
 

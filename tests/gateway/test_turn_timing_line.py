@@ -78,6 +78,6 @@ async def test_an_admission_ending_early_leaves_no_trace_in_the_drain_task(monke
 
     monkeypatch.setattr(session_completion_notes, "note_if_unviewed", noted)
     park_turn_trace("adm-early", TurnTrace(session_id="sid").mark("admitted"))
-    row = {"admission_id": "adm-early"}
+    row = {"admission_id": "adm-early", "payload": {}}
     assert await session_ingress.execute_admission(MagicMock(), SimpleNamespace(session_id="sid"), row) == "noted"
     assert TURN_TRACE.get() is None

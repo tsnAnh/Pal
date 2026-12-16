@@ -228,7 +228,7 @@ class TestPatchReplace:
     FUNC = "def total(x):\n    y = x + 1\n    return y\n"
 
     def test_similarity_match_gets_boundary_note(self, ops, tmp_path):
-        from tools.fuzzy_match import fuzzy_find_and_replace
+        from tools.builtin.files.fuzzy import fuzzy_find_and_replace
         old = "def total(x):\n    y = x + 2\n    return y"
         assert fuzzy_find_and_replace(self.FUNC, old, "pass", False)[2] == "block_anchor"
         path = tmp_path / "anchor.txt"
@@ -238,7 +238,7 @@ class TestPatchReplace:
         assert result.note and "block_anchor" in result.note
 
     def test_line_trimmed_match_gets_no_note(self, ops, tmp_path):
-        from tools.fuzzy_match import fuzzy_find_and_replace
+        from tools.builtin.files.fuzzy import fuzzy_find_and_replace
         old = "y = x + 1\nreturn y"  # model dropped the base indentation
         assert fuzzy_find_and_replace(self.FUNC, old, "pass", False)[2] == "line_trimmed"
         path = tmp_path / "trimmed.txt"
@@ -258,7 +258,7 @@ class TestPatchV4A:
         return "\n".join(["*** Begin Patch", f"*** Update File: {path}", "@@ @@", *hunk_lines, "*** End Patch"])
 
     def test_similarity_match_gets_boundary_note_naming_the_file(self, ops, tmp_path):
-        from tools.fuzzy_match import fuzzy_find_and_replace
+        from tools.builtin.files.fuzzy import fuzzy_find_and_replace
         old = "def total(x):\n    y = x + 2\n    return y"
         assert fuzzy_find_and_replace(self.FUNC, old, "pass", False)[2] == "block_anchor"
         path = tmp_path / "anchor.py"
@@ -269,7 +269,7 @@ class TestPatchV4A:
         assert result.note and "block_anchor" in result.note and str(path) in result.note
 
     def test_line_trimmed_match_gets_no_note(self, ops, tmp_path):
-        from tools.fuzzy_match import fuzzy_find_and_replace
+        from tools.builtin.files.fuzzy import fuzzy_find_and_replace
         assert fuzzy_find_and_replace(self.FUNC, "y = x + 1\nreturn y", "pass", False)[2] == "line_trimmed"
         path = tmp_path / "trimmed.py"
         path.write_text(self.FUNC)

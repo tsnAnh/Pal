@@ -8,7 +8,7 @@ from unittest.mock import MagicMock, patch
 import pytest
 
 from tools import core_tool_guarantee, devices_tool
-from bots.dm_delivery import message_agent_authorized, message_agent_tool
+from tools.message_agent_tool import message_agent_authorized, message_agent_tool
 from tools.core_tool_guarantee import ensure_core_tools, stage_core_tools
 
 DEVICE_DEFS = [{"type": "function", "function": {"name": name, "description": "", "parameters": {}}}
@@ -92,7 +92,7 @@ def test_a_bot_that_switched_dms_off_stays_without_the_tool(tmp_path):
 
 def test_a_missing_message_agent_that_cannot_be_repaired_is_reported_once_in_plain_words(tmp_path, monkeypatch):
     agent = _desktop_agent(_managed(tmp_path))
-    monkeypatch.setattr("bots.dm_delivery.message_agent_tool_schema",
+    monkeypatch.setattr("tools.message_agent_tool.message_agent_tool_schema",
                         lambda: (_ for _ in ()).throw(RuntimeError("schema build exploded")))
     assert ensure_core_tools(agent) == ["message_agent"]
     assert ensure_core_tools(agent) == ["message_agent"]
@@ -106,7 +106,7 @@ def test_desktop_chat_gets_the_device_tool_when_a_device_connector_is_on(tmp_pat
     agent = _desktop_agent(_managed(tmp_path))
     monkeypatch.setattr(devices_tool, "devices_available", lambda: True)
     monkeypatch.setattr(core_tool_guarantee, "_device_schemas", lambda _agent: DEVICE_DEFS)
-    monkeypatch.setattr("model_tools.get_tool_definitions", lambda **kw: DEVICE_DEFS)
+    monkeypatch.setattr("tools.schemas.get_tool_definitions", lambda **kw: DEVICE_DEFS)
     from tools.core_tool_guarantee import CORE_TOOLS
 
     assert "device" in _names_after(agent, CORE_TOOLS)
@@ -124,7 +124,7 @@ def _names_after(agent, _tools) -> set[str]:
 def test_device_tool_missing_with_a_connector_on_is_reported(tmp_path, monkeypatch):
     agent = _desktop_agent(_managed(tmp_path))
     monkeypatch.setattr(devices_tool, "devices_available", lambda: True)
-    monkeypatch.setattr("model_tools.get_tool_definitions", lambda **kw: [])
+    monkeypatch.setattr("tools.schemas.get_tool_definitions", lambda **kw: [])
     assert ensure_core_tools(agent) == ["device"]
     assert len(agent.warnings) == 1 and "device" in agent.warnings[0]
 
@@ -133,7 +133,7 @@ def test_device_tool_missing_with_a_connector_on_is_reported(tmp_path, monkeypat
 def test_device_tool_is_never_added_where_it_is_not_expected(tmp_path, monkeypatch, case):
     agent = _desktop_agent(_managed(tmp_path))
     monkeypatch.setattr(devices_tool, "devices_available", lambda: case != "no connector")
-    monkeypatch.setattr("model_tools.get_tool_definitions", lambda **kw: DEVICE_DEFS)
+    monkeypatch.setattr("tools.schemas.get_tool_definitions", lambda **kw: DEVICE_DEFS)
     if case == "toolset disabled by the owner":
         agent._configured_disabled_toolsets = ["iphone"]
     if case == "webhook payload":
@@ -202,7 +202,7 @@ def test_a_slack_chat_that_lost_a_capability_gets_it_back(tmp_path, capability):
 
 @pytest.mark.parametrize("capability", SLACK_CAPABILITIES)
 def test_a_slack_capability_that_cannot_be_restored_is_named_once(tmp_path, monkeypatch, capability):
-    monkeypatch.setattr("model_tools.get_tool_definitions", lambda **_: [])
+    monkeypatch.setattr("tools.schemas.get_tool_definitions", lambda **_: [])
     agent = _slack_chat_agent(_managed(tmp_path), tools={"message_agent"})
     assert capability in ensure_core_tools(agent)
     ensure_core_tools(agent)

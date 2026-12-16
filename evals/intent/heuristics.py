@@ -7,7 +7,7 @@ from collections.abc import Mapping
 from dataclasses import dataclass
 from enum import Enum
 
-from agent.tool_result_classification import FILE_MUTATING_TOOL_NAMES, NO_EFFECT_TOOL_NAMES, has_failure_marker
+from tools.results import FILE_MUTATING_TOOL_NAMES, NO_EFFECT_TOOL_NAMES, has_failure_marker
 from gateway.plain_question import ASK_PHRASES, NUMBERED_OPTION, Signal, any_match, compile_patterns
 from gateway.proactive_scorecard.patterns import fold, is_bare_yes_no, option_labels, question_text
 from tools.bot_mode_drafts import classify_outbound

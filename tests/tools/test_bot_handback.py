@@ -114,7 +114,7 @@ def test_an_ask_keeps_only_the_tab_of_the_task_that_asked(fresh_lease, managed, 
     from browser import session as browser_session
 
     monkeypatch.setattr(managed.runtime, "ensure_started_for_tool", lambda: None)
-    monkeypatch.setattr(managed.browser, "open_ask_page", lambda: None)
+    monkeypatch.setattr(managed.desktop_profile, "open_ask_page", lambda: None)
     monkeypatch.setattr(browser_session, "shares_bot_desktop_browser", lambda info: True)
     managed.registry.dispatch("request_handback", {"reason": "Sign in"}, task_id="asking")
     assert "ask_task" not in fresh_lease.public_view(fresh_lease.get())
@@ -126,7 +126,8 @@ def test_an_ask_keeps_only_the_tab_of_the_task_that_asked(fresh_lease, managed, 
 
 @pytest.mark.parametrize("running, opened", [(False, 1), (True, 0)])
 def test_the_asked_page_is_opened_only_on_a_closed_browser(fresh_lease, monkeypatch, running, opened):
-    from bots.desktop import browser, chrome_profile, runtime
+    from bots.desktop import chrome_profile, runtime
+    from browser import desktop_profile as browser
 
     spawned = []
     monkeypatch.setattr(runtime, "host_published_env", lambda: {"DISPLAY": ":20"})

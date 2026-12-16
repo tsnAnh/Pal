@@ -557,8 +557,8 @@ class TestBomHandling:
         fifo = tmp_path / "pipe"
         os.mkfifo(fifo)  # no writer: a blocking open never returns
         ops = ShellFileOperations(LocalEnvironment(cwd=str(tmp_path)), cwd=str(tmp_path))
-        monkeypatch.setattr(ops, "_exec",
-                            lambda *a, **k: ExecuteResult(stdout="handed to the shell", exit_code=1))
+        monkeypatch.setattr(ops, "_fenced_read",
+                            lambda *a, **k: (None, None, ExecuteResult(stdout="handed to the shell", exit_code=1)))
 
         def _bail(*_args):
             raise TimeoutError("the native read opened a FIFO and blocked")

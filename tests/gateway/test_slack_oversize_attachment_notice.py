@@ -36,8 +36,9 @@ async def test_document_skipped_by_size_gate_is_named_to_the_agent(adapter):
     dl.assert_not_called()
     msg_event = adapter.handle_message.call_args[0][0]
     assert msg_event.media_urls == []
-    assert "q3-report.pdf (25.0 MB, application/pdf)" in msg_event.text
-    assert "summarize the attached report" in msg_event.text
+    assert len(msg_event.attachment_notices) == 1 and "q3-report.pdf" in msg_event.attachment_notices[0]
+    assert "it is larger than the" in msg_event.attachment_notices[0]
+    assert msg_event.text == "summarize the attached report"
 
 
 @pytest.mark.asyncio
@@ -56,5 +57,5 @@ async def test_a_failed_attachments_name_carries_no_reference(adapter):
         await adapter._handle_slack_message(event)
 
     msg_event = adapter.handle_message.call_args[0][0]
-    assert "Slack attachment access failed" in msg_event.text
-    assert "@file:" not in msg_event.text
+    assert len(msg_event.attachment_notices) == 1 and "files:read permission" in msg_event.attachment_notices[0]
+    assert "@file:" not in msg_event.attachment_notices[0] and "@file:" not in msg_event.text

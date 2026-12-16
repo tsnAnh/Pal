@@ -156,7 +156,7 @@ class FakeDockerHost:
             self.chrome_exit(c, pid)
             return "", 0
         if "setsid" in joined and "--user-data-dir=" in joined:
-            udd = next(t.split("=", 1)[1] for t in shlex.split(argv[-1]) if t.startswith("--user-data-dir="))
+            udd = next(t.split("=", 1)[1] for t in shlex.split(argv[-1]) if t.startswith("--user-data-dir=") and "$u" not in t)
             return f"{self.chrome_start(c, udd)} 4242\n", 0
         if "pgrep -f" in joined and "launcher.pid" in joined:
             was = c.screen_up
@@ -343,7 +343,7 @@ def test_a_container_running_as_the_host_user_gets_the_desktop_users_home_in_its
 
 def test_each_bots_browser_starts_in_its_own_container_seeded_from_master_and_writes_back_on_exit(
         root, docker, computers):
-    from tools import browser_session_sandbox as sbx
+    from browser import session_sandbox as sbx
     master_cookies = root / "bot-computers" / "chrome-master" / "Default" / "Cookies"
     _write_cookies(master_cookies, "sid=master")
     keys = {}
@@ -369,7 +369,7 @@ def test_each_bots_browser_starts_in_its_own_container_seeded_from_master_and_wr
 
 
 def test_no_sync_while_the_containers_chrome_holds_the_copy_and_a_crash_is_reconciled(root, docker, computers):
-    from tools import browser_session_sandbox as sbx
+    from browser import session_sandbox as sbx
     master_cookies = root / "bot-computers" / "chrome-master" / "Default" / "Cookies"
     _write_cookies(master_cookies, "sid=v1")
     env = computers["alpha"]
@@ -437,7 +437,7 @@ def test_the_screen_cap_counts_sandboxed_screens(root, docker, computers, monkey
 
 
 def test_idle_stop_closes_the_containers_chrome_and_writes_its_copy_back(root, docker, computers, monkeypatch):
-    from tools import browser_session_sandbox as sbx
+    from browser import session_sandbox as sbx
     master_cookies = root / "bot-computers" / "chrome-master" / "Default" / "Cookies"
     env = computers["alpha"]
     c = _container(docker, env)
@@ -459,7 +459,7 @@ def test_idle_stop_closes_the_containers_chrome_and_writes_its_copy_back(root, d
 
 
 def test_stop_preserves_the_running_screen_if_chromium_cannot_flush(root, docker, computers):
-    from tools import browser_session_sandbox as sbx
+    from browser import session_sandbox as sbx
     env = computers["alpha"]
     c = _container(docker, env)
     with bot(root, "alpha") as home:
@@ -516,7 +516,7 @@ def test_reset_wipes_only_this_bots_container_state_and_copy(root, docker, compu
 
 
 def test_status_reports_screen_chrome_sync_and_shared_files_for_a_sandboxed_screen(root, docker, computers):
-    from tools import browser_session_sandbox as sbx
+    from browser import session_sandbox as sbx
     env = computers["alpha"]
     with bot(root, "alpha") as home:
         before = runtime.status().as_dict()

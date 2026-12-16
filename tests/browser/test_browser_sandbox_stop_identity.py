@@ -140,11 +140,13 @@ def test_start_clears_stale_singleton_files_from_replaced_container(local_sandbo
         _kill_if_ours(pid, tmp_path)
 
 
-def test_start_preserves_singleton_lock_held_by_live_local_chromium(local_sandbox, tmp_path):
-    """If a live Chromium on this host holds SingletonLock with --user-data-dir=<profile>, launch
-    must not unlink its Singleton* files."""
+def test_clear_stale_singleton_preserves_files_held_by_live_local_chromium(tmp_path):
+    """If a live Chromium on this host holds SingletonLock with --user-data-dir=<profile>, the stale-file
+    clear must not unlink its Singleton* files (the launch path closes a holder with no DevTools endpoint
+    first, so this guards the clear step on its own)."""
     import os
     import socket
+    from browser.session_sandbox import _CLEAR_STALE_SINGLETON
 
     profile = tmp_path / "profile"
     profile.mkdir()
@@ -159,13 +161,10 @@ def test_start_preserves_singleton_lock_held_by_live_local_chromium(local_sandbo
         os.symlink("1234567890", profile / "SingletonCookie")
         os.symlink("/tmp/live-chromium/SingletonSocket", profile / "SingletonSocket")
 
-        info = local_sandbox.create_sandbox_session("task-A")
-        pid = _launched_pid(local_sandbox, info)
-        try:
-            for name in ("SingletonLock", "SingletonCookie", "SingletonSocket"):
-                assert os.path.lexists(profile / name), f"live local browser's {name} was deleted"
-        finally:
-            _kill_if_ours(pid, tmp_path)
+        subprocess.run(["bash", "-c", 'u=$1; ' + _CLEAR_STALE_SINGLETON, "probe", str(profile)], check=True)
+
+        for name in ("SingletonLock", "SingletonCookie", "SingletonSocket"):
+            assert os.path.lexists(profile / name), f"live local browser's {name} was deleted"
     finally:
         holder.kill()
         holder.wait()

@@ -235,8 +235,9 @@ class TestIncomingDocumentHandling:
         await adapter._handle_message(msg)
 
         event = adapter.handle_message.call_args[0][0]
-        assert "was not downloaded" in event.text
-        assert "@file:" not in event.text
+        assert len(event.attachment_notices) == 1
+        assert "I can't open big" in event.attachment_notices[0]
+        assert "@file:" not in event.attachment_notices[0] and "@file:" not in event.text
 
     @pytest.mark.asyncio
     async def test_large_txt_cached_not_injected(self, adapter):
@@ -379,9 +380,9 @@ class TestAllowAnyAttachment:
 
         event = adapter.handle_message.call_args[0][0]
         assert event.media_urls == []
-        assert "q3-report.pdf" in event.text
-        assert "(2.0 KB, application/pdf)" in event.text and "the 1.0 KB attachment limit" in event.text
-        assert "summarize the attached report" in event.text
+        assert len(event.attachment_notices) == 1 and "q3-report.pdf" in event.attachment_notices[0]
+        assert "it is larger than the" in event.attachment_notices[0]
+        assert event.text == "summarize the attached report"
 
     @pytest.mark.asyncio
     async def test_max_attachment_bytes_zero_means_unlimited(self, adapter):

@@ -121,7 +121,7 @@ def test_a_pick_sends_through_the_action_gate_where_nobody_can_approve(bot_home)
 def test_an_order_never_covers_a_turn_someone_else_steers(bot_home, floor):
     from agent.delegation_context import delegated_child_context
     from gateway.session_ingress import admission_author
-    event = SimpleNamespace(internal=False, carries_member_content=floor == "member-words", text="send it",
+    event = SimpleNamespace(internal=False, carries_member_content=floor == "member-words", text="send it", turn_origin=lambda: None,
                             named_user_ids=(), named_conversation_ids=())
     author = admission_author.set({"id": "peer", "name": "peer", "is_bot": True} if floor == "peer-agent" else None)
     try:
@@ -142,7 +142,7 @@ def _nothing():
 @pytest.fixture
 def discord_owner(monkeypatch):
     monkeypatch.setenv("DISCORD_ALLOWED_USERS", "owner-1,guest-2")
-    return SimpleNamespace(internal=False, carries_member_content=False, text="send it",
+    return SimpleNamespace(internal=False, carries_member_content=False, text="send it", turn_origin=lambda: None,
                            named_user_ids=(), named_conversation_ids=())
 
 
@@ -195,7 +195,7 @@ def _row(**payload):
 def _event(text="gửi luôn", **fields):
     return SimpleNamespace(
         text=text, typed_text=None, carries_member_content=False, internal=False, media_urls=[],
-        stamp_typed_text=lambda: None, **fields)
+        stamp_typed_text=lambda: None, turn_origin=lambda: None, **fields)
 
 
 def _stamped(event):

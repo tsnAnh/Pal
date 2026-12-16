@@ -135,8 +135,7 @@ def test_policy_usage_section_on_every_status_surface(monkeypatch):
     monkeypatch.setattr(providers, "_ALIASES", dict(providers._ALIASES))
     monkeypatch.setattr(providers, "_PROVIDER_LIST_CACHE", None)
     providers.register_provider(Pooled(name=PROVIDER))
-    with patch("hermes_constants.display_hermes_home", return_value=HOME), \
-         patch("approval.context._get_approval_mode", side_effect=RuntimeError("n/a")):
+    with patch("hermes_constants.display_hermes_home", return_value=HOME):
         for render in (_render_cli, _render_tui, _render_gateway):
             text = render()
             assert "Pooled plan: 25.4% used (74.6% remaining)" in text, text

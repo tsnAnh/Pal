@@ -193,6 +193,8 @@ class TestProfileRuntimeStatus:
 
 class _SecondaryRecoveryAdapter:
     send_path_degraded = False
+    DEGRADED_STATUS_CODE = None
+    DEGRADED_STATUS_MESSAGE = None
     platform = Platform.DISCORD
 
     def __init__(self, *, retryable=True):

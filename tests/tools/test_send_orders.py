@@ -164,7 +164,8 @@ def test_an_order_never_covers_a_send_without_one_shown_destination(bot_home, ar
 
 
 @pytest.mark.parametrize("policy_args", [{"turn_event": SimpleNamespace(
-    internal=True, carries_member_content=True, text="send it", named_user_ids=(), named_conversation_ids=())}],
+    internal=True, carries_member_content=True, text="send it", named_user_ids=(), named_conversation_ids=(),
+    turn_origin=lambda: None)}],
     ids=["member-content"])
 def test_an_order_outside_the_owner_own_turn_counts_for_nothing(bot_home, policy_args):
     with _turn("send it"):
@@ -337,7 +338,7 @@ def _live(order_words):
 def test_a_steer_latched_before_the_turn_opened_withdraws_the_order(bot_home):
     live, opened = _live("send it")
     authority = SimpleNamespace(sessions={"s": live}, adopted={}, delivered_stops={}, pending_stops={},
-                                pending_steers={"s": (1, ["do not send it"])}, latched_transfers={})
+                                pending_steers={"s": (1, [("do not send it", None)])}, latched_transfers={})
     with opened:
         SessionAuthority.adopt_agent(authority, "s", 1, SimpleNamespace(steer=lambda text: True))
         assert len(_send().cards) == 1
@@ -357,8 +358,9 @@ def test_an_answer_to_any_prompt_withdraws_the_order(bot_home, kind):
     live, opened = _live("send it")
     actor = object()
     live.subscribers, live.controls = {"app": actor}, SimpleNamespace(respond=lambda *a, **k: {})
-    authority = SimpleNamespace(sessions={"s": live}, authorize=lambda *a: None,
+    authority = SimpleNamespace(sessions={"s": live}, authorize=lambda *a: None, executing={"s": 1},
                                 check_approval_generation=lambda *a: None)
+    authority.with_running_generation_async = lambda *a: SessionAuthority.with_running_generation_async(authority, *a)
     with opened:
         asyncio.run(SessionAuthority.respond(authority, actor, SimpleNamespace(session_id="s"), 1, "p", {}, kind=kind))
         assert len(_send().cards) == 1

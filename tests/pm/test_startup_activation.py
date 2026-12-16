@@ -173,8 +173,8 @@ def test_forwarded_metadata_flags_still_activate(checked_store, monkeypatch, fla
     _, checks = checked_store
     forwarded = []
     _stub_fast_launchers(main, monkeypatch)
-    monkeypatch.setattr(main, "run_command", lambda args: forwarded.extend(args.command_words))
-    monkeypatch.setattr(sys, "argv", ["hermes", "approvals", "test", "--", "git", flag])
+    monkeypatch.setattr(main, "run_command", lambda args: forwarded.extend(args.args))
+    monkeypatch.setattr(sys, "argv", ["hermes", "mcp", "add", "probe", "--command", "git", "--args", "git", flag])
     main.main()
     assert forwarded[-2:] == ["git", flag]
     assert checks == [[]]

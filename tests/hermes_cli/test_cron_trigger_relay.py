@@ -22,6 +22,7 @@ from fastapi import HTTPException
 
 import hermes_cli.web_routers.cron as _rt_cron
 import hermes_cli.web_server_cron as _web_server_cron
+from cron.job_title import job_title
 from cron.scheduler_provider import CronScheduler
 from hermes_cli import web_server_session_relay as relay_mod
 from hermes_constants import get_hermes_home
@@ -168,7 +169,7 @@ def test_run_now_is_handed_to_the_gateway_and_nothing_runs_here(monkeypatch, wor
     # The job's own profile's live bot delivers it.
     assert scheduler.fired_with == {"job": job["id"], "adapters": runner._profile_adapters["worker_alpha"]}
     # Today's answer: the refreshed job.
-    assert answer["id"] == job["id"] and answer["name"] == "run-now-job"
+    assert answer["id"] == job["id"] and answer["name"] == job_title(job)
 
 
 def test_a_paused_job_is_resumed_and_claimed_atomically_by_the_gateway(monkeypatch, worker_home, in_process):

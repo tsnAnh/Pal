@@ -67,7 +67,7 @@ try:  # sibling modules; support both package and flat plugin-dir import
     from .block_kit import render_blocks, sanitize_blocks
     from .adapter_slash_lane import SlashHandoffLanes
     from .adapter_slash_reply import (
-        REPLY_OWNER_KEY, attach_reply_owner, bind_reply_owner, follow_up_owner_bound, raw_owner_bound,
+        attach_reply_owner, bind_reply_owner, follow_up_owner_bound, raw_owner_bound,
         reply_is_private, reply_owner_bound, slash_reply_owner)
     from .adapter_slash_payload import publish_slash_skill, skill_bang_command, slash_command_text, slash_thread_id
     from .adapter_reactions_context import slack_reactions_marker
@@ -94,7 +94,7 @@ except ImportError:  # pragma: no cover - plugin loaded outside package context
     from block_kit import render_blocks, sanitize_blocks  # type: ignore
     from adapter_slash_lane import SlashHandoffLanes  # type: ignore
     from adapter_slash_reply import (  # type: ignore
-        REPLY_OWNER_KEY, attach_reply_owner, bind_reply_owner, follow_up_owner_bound, raw_owner_bound,
+        attach_reply_owner, bind_reply_owner, follow_up_owner_bound, raw_owner_bound,
         reply_is_private, reply_owner_bound, slash_reply_owner)
     from adapter_slash_payload import publish_slash_skill, skill_bang_command, slash_command_text, slash_thread_id  # type: ignore
     from adapter_reactions_context import slack_reactions_marker  # type: ignore
@@ -5736,18 +5736,19 @@ class SlackAdapter(
         if not rejected and not controls_running_turn:
             lane = self._event_session_key(event)  # slot taken before any lookup is awaited
             ahead, handed_off = self._slash_lanes.reserve(lane)
-        # This invocation's replies go ephemeral. COMMAND events only: free-form
-        # "/hermes <question>" replies must stay public.
-        if command.get("response_url") and user_id and channel_id and text.startswith("/"):
-            attach_reply_owner(command, user_id, channel_id, team_id)
         try:
             if lane is not None:
                 source.chat_name = await self._resolve_channel_name(channel_id, team_id=team_id)
                 source.user_name = await self._resolve_user_name(user_id, chat_id=channel_id, team_id=team_id)
                 if ahead is not None:
                     await asyncio.wait((ahead,))
-            if not rejected and await publish_slash_skill(self, command, event):
-                command.pop(REPLY_OWNER_KEY, None)  # the skill's reply is public; only its thread hint is private
+            # This invocation's replies go ephemeral, judged on the text after a skill rewrote it: a refused
+            # skill stays a private command, an accepted one answers publicly, and free-form
+            # "/hermes <question>" replies stay public.
+            skill_published = not rejected and await publish_slash_skill(self, command, event)
+            if (not skill_published and command.get("response_url") and user_id and channel_id
+                    and event.text.startswith("/")):
+                attach_reply_owner(command, user_id, channel_id, team_id)
             # The slot opens once handle_message returns: the gateway may suspend before queueing.
             await self.handle_message(event)
         finally:

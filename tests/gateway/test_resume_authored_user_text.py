@@ -10,6 +10,7 @@ from unittest.mock import MagicMock, patch
 
 import pytest
 
+from agent.interrupt_control import SteerPart
 from agent.origin_note import _NOTE_PREFIX
 from agent.prompt_builder import STEER_MARKER_OPEN, STEER_MARKER_CLOSE
 from agent.steer_absorb import deliver_steer_row
@@ -100,7 +101,7 @@ async def test_mid_turn_steer_shows_the_users_words_not_the_envelope(tmp_path, m
     seed_session(db, SESSION, 'tui', model='fake-model')
     agent = _agent(db)
     agent._ensure_db_session()
-    agent._steer_last_drain = ("also check the totals", [("adm-1", "also check the totals")])
+    agent._steer_last_drain = ("also check the totals", [SteerPart("adm-1", "also check the totals")])
     messages = []
     deliver_steer_row(agent, messages, "also check the totals")
     agent._flush_messages_to_session_db(messages, [])

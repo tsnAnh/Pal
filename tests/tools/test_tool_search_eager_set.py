@@ -12,6 +12,7 @@ from types import SimpleNamespace
 import pytest
 
 import model_tools
+from tools.calls import _dispatch_bridge_tool
 from gateway import device_connectors
 from tools import devices_tool, mcp_action_gate, slack_tools
 from approval import gate as approval
@@ -53,7 +54,7 @@ def _description(toolsets, disabled=None):
 
 
 def _bridge(name, args, toolsets, disabled=None):
-    result, redispatch = model_tools._dispatch_bridge_tool(name, args, toolsets, disabled)
+    result, redispatch = _dispatch_bridge_tool(name, args, toolsets, disabled)
     return redispatch if result is None else json.loads(result)
 
 

@@ -15,6 +15,8 @@ from evals.intent.transcripts import read_conversations
 from gateway.session_timeline import _display_rows
 from gateway.session_timeline_entries import reply_entries, timeline_entries
 from hermes_state import SessionDB
+from persistence_assembly import open_persistence, profile_scope
+from persistence.conversation.messages import NewMessage
 
 NOW = 1_900_000_000.0
 HOUR = 3600.0
@@ -188,12 +190,12 @@ def test_the_rows_fed_to_the_projection_paint_what_the_gateway_paints(home):
         call("c", "image_generate", {"prompt": "x"}, "drawing"), result("c", "image_generate", {"success": True}),
         say("assistant", "drawn"),
     ], at=NOW - 3 * HOUR, parent_session_id="root")
-    with SessionDB(home / "state.db") as db:
-        db.archive_and_compact("tip", [say("user", "[CONTEXT COMPACTION — REFERENCE ONLY] earlier work")],
-                               watermark=db.get_active_message_watermark("tip"), tail_count=0)
-        db.append_message("tip", "user", PROCESS, display_kind="process_complete", timestamp=NOW - 2 * HOUR)
-        db.append_message("tip", "assistant", "all done", timestamp=NOW - 2 * HOUR + 1)
-        gateway = _display_rows(db, "tip")
+    with open_persistence(profile_scope(home=home), eager=True) as db:
+        db.messages.compact("tip", [NewMessage.from_live(say("user", "[CONTEXT COMPACTION — REFERENCE ONLY] earlier work"))],
+                            watermark=db.messages.active_watermark("tip"), carried_tail_count=0)
+        db.messages.append("tip", NewMessage.from_live({**notice(), "timestamp": NOW - 2 * HOUR}))
+        db.messages.append("tip", NewMessage.from_live({**say("assistant", "all done"), "timestamp": NOW - 2 * HOUR + 1}))
+        gateway = _display_rows(db.messages, "tip")
     [conversation] = read_conversations(home, 0.0).conversations
     fed = measure.projection_rows(conversation)
     for project in (reply_entries, timeline_entries):

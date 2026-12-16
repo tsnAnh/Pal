@@ -57,6 +57,9 @@ async def _persist(connection, call, *args, **kwargs) -> None:
 
 async def hello(connection, ref, params):
     from tui_gateway.contracts.canonical_reach import ClientHelloParams
+    if 'device_id' not in params:
+        from gateway.session_hello import hello as folded_handshake
+        return await folded_handshake(connection, ref, params)
     _require_actor(connection)
     try:
         parsed = ClientHelloParams.model_validate(params)

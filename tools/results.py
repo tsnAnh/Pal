@@ -41,7 +41,6 @@ import time
 from dataclasses import dataclass, field
 from typing import Any, Dict, NamedTuple
 
-from agent.model_metadata import CHARS_PER_TOKEN
 from agent.redaction.exact_stream import redact_exact_values
 from hermes_constants import hermes_home_key
 from session_rules.media import PRUNED_SUBDIR, SPILLOVER_SUBDIR, archive_refs_in_text
@@ -124,8 +123,6 @@ class BudgetConfig:
 # Default config -- matches the historical hardcoded behavior exactly.
 DEFAULT_BUDGET = BudgetConfig()
 
-# Same rough chars-per-token the estimator uses; a smaller divisor would UNDER-protect small models.
-_CHARS_PER_TOKEN: int = CHARS_PER_TOKEN
 # Window fraction ONE result / the WHOLE turn's tool output may occupy — well
 # under 1.0 since system prompt, schemas, history and the reply all compete.
 _PER_RESULT_WINDOW_FRACTION: float = 0.15
@@ -151,7 +148,9 @@ def budget_for_context_window(context_length: int | None) -> BudgetConfig:
         if mcp_result_size == DEFAULT_MCP_RESULT_SIZE_CHARS:
             return DEFAULT_BUDGET
         return BudgetConfig(mcp_result_size=mcp_result_size)
-    window_chars = context_length * _CHARS_PER_TOKEN
+    from agent.model_metadata import CHARS_PER_TOKEN
+
+    window_chars = context_length * CHARS_PER_TOKEN
     return BudgetConfig(
         default_result_size=max(_MIN_RESULT_SIZE_CHARS, min(int(window_chars * _PER_RESULT_WINDOW_FRACTION), DEFAULT_RESULT_SIZE_CHARS)),
         turn_budget=max(_MIN_TURN_BUDGET_CHARS, min(int(window_chars * _PER_TURN_WINDOW_FRACTION), DEFAULT_TURN_BUDGET_CHARS)),

@@ -12,7 +12,7 @@ import pytest
 
 import cron.scheduler as sched
 from gateway.config import Platform
-from hermes_state_keys import CRON_PRINCIPAL_ID
+from persistence.authority.vocabulary import CRON_PRINCIPAL_ID
 from tests.gateway.restart_test_helpers import make_restart_runner
 
 

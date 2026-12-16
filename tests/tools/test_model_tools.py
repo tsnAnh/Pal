@@ -573,11 +573,12 @@ def test_execute_code_script_imports_a_deferred_tool_its_bridge_reaches(tmp_path
     """#161857: the execute_code description lists deferred sandbox tools, so a script must be able
     to import them whenever the session's tool_call bridge reaches them; without the bridge it can't."""
     from hermes_constants import get_hermes_home
+    from tools import deferral
     from tools import schemas as tool_schemas
 
     monkeypatch.setenv("TERMINAL_ENV", "local")
-    (get_hermes_home() / "config.yaml").write_text(
-        "tools:\n  tool_search:\n    enabled: 'on'\n    defer: [read_file]\n", encoding="utf-8")
+    monkeypatch.setattr(deferral, "EAGER_TOOL_NAMES", deferral.EAGER_TOOL_NAMES - {"read_file"})
+    (get_hermes_home() / "config.yaml").write_text("tools:\n  tool_search:\n    enabled: 'on'\n", encoding="utf-8")
     tool_schemas._clear_tool_defs_cache()
     target = tmp_path / "note.txt"
     target.write_text("deferred-ok", encoding="utf-8")

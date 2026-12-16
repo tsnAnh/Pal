@@ -7,6 +7,9 @@ from types import SimpleNamespace
 import pytest
 import pytest_asyncio
 
+from persistence_assembly import open_persistence, profile_scope
+from tests.fixtures.storage_seed import seed_messages
+
 from bots import roster_probe as bot_mode_probe
 from tools.bot_dm_wire import BOT_REPLY_RULE_SUFFIX
 
@@ -40,10 +43,9 @@ async def _bot(home: Path, replies: dict, monkeypatch):
     from gateway.session_controls import AuthorityConnection
     from gateway.session_local import create_local_session
     from gateway.session_local_title import title_new_session
-    from hermes_state import SessionDB
 
     store = SessionStore(home / "sessions", GatewayConfig())
-    store._db = SessionDB(db_path=home / "state.db")
+    store._db = open_persistence(profile_scope(home=home))
     runner = SimpleNamespace(session_store=store, _session_db=store._db, adapters={}, _draining=False,
                              _evict_cached_agent=lambda route: None)
     runner._adapter_for_source = lambda source: runner.adapters.get(source.platform)
@@ -71,11 +73,11 @@ async def pair(tmp_path, monkeypatch):
     replies: dict = {}
 
     async def execute(authority, ref, row):
-        db = authority.db
-        db.append_message(ref.session_id, "user", content=row["payload"]["text"],
-                          platform_message_id=row["request_id"], display_kind="internal_notification")
-        reply = replies[str(Path(db.db_path).resolve().parent)].pop(0)
-        db.append_message(ref.session_id, "assistant", content=reply)
+        seed_messages(authority.persistence, ref.session_id, {
+            "role": "user", "content": row["payload"]["text"], "platform_message_id": row["request_id"],
+            "display_kind": "internal_notification"})
+        reply = replies[str(Path(authority.db.db_path).resolve().parent)].pop(0)
+        seed_messages(authority.persistence, ref.session_id, {"role": "assistant", "content": reply})
         return reply
 
     monkeypatch.setattr("gateway.session_finite.execute_finite_admission", execute)
@@ -94,6 +96,7 @@ async def _send(sender, recipient, body, monkeypatch, *, process_id):
     from gateway.session_bot import deliver
     from bots import live_delivery as live
     from bots import dm_delivery as bot_mode_dm
+    from tools.message_agent_tool import message_agent_tool
     import tools.terminal_tool as terminal
 
     loop = asyncio.get_running_loop()
@@ -113,12 +116,13 @@ async def _send(sender, recipient, body, monkeypatch, *, process_id):
         {"output": "started", "session_id": process_id}))
     monkeypatch.setattr(bot_mode_dm, "_dm_dir", lambda: sender.home)
     call_id = f"call_{process_id}"
-    sender.db.append_message(sender.chat, "assistant", content="", tool_calls=[{
+    seed_messages(sender.db, sender.chat, {"role": "assistant", "content": "", "tool_calls": [{
         "id": call_id, "type": "function",
-        "function": {"name": "message_agent", "arguments": json.dumps({"target": recipient.home.name, "message": body})}}])
-    ack = await asyncio.to_thread(bot_mode_dm.message_agent_tool, recipient.home.name, body,
+        "function": {"name": "message_agent", "arguments": json.dumps({"target": recipient.home.name, "message": body})}}]})
+    ack = await asyncio.to_thread(message_agent_tool, recipient.home.name, body,
                                   agent=_Agent(sender.home, sender.chat))
-    sender.db.append_message(sender.chat, "tool", content=ack, tool_call_id=call_id, tool_name="message_agent")
+    seed_messages(sender.db, sender.chat, {"role": "tool", "content": ack, "tool_call_id": call_id,
+                                           "tool_name": "message_agent"})
     from tests.waiting import async_wait_until
     from bots.live_delivery import read_delivery_result
     delivery_id = json.loads(ack)["delivery_id"]
@@ -130,9 +134,11 @@ async def _send(sender, recipient, body, monkeypatch, *, process_id):
     out = io.StringIO()
     with contextlib.redirect_stdout(out):
         await asyncio.to_thread(bot_mode_dm._wait_live_dm, str(recipient.home), delivery_id, ledger_home=sender.home)
-    from tools.process_registry_notifications import format_process_notification
-    sender.db.append_message(sender.chat, "user", display_kind="process_complete", content=format_process_notification(
-        {"type": "completion", "session_id": process_id, "command": "runner", "exit_code": 0, "output": out.getvalue()}))
+    from agent.completion_notices.rendering import format_process_notification
+    seed_messages(sender.db, sender.chat, {
+        "role": "user", "display_kind": "process_complete", "content": format_process_notification(
+            {"type": "completion", "session_id": process_id, "command": "runner", "exit_code": 0,
+             "output": out.getvalue()})})
     return json.loads(ack), delivered, out.getvalue()
 
 
@@ -177,7 +183,7 @@ async def test_both_directions_read_whole_from_each_side_with_links_that_survive
     assert (link["kind"], link["count"], link["thread_id"]) == ("messaged", 4, alpha_thread["thread_id"])
     focused = await _call(alpha, "bot.thread.read", thread_id=link["thread_id"], focus=link["exchange_id"])
     assert focused["messages"][focused["focus_index"]]["text"] == "How did Q3 go?"
-    rows = {row["message_uid"]: row for row in _rows(alpha.db, alpha.chat)}
+    rows = {row["message_uid"]: row for row in _rows(alpha.authority.db, alpha.chat)}
     assert rows[link["anchor_uid"]]["role"] == "tool"
     covered = [rows[uid] for uid in link["covered_uids"]]
     assert {row["role"] for row in covered} == {"tool", "user", "assistant"}
@@ -186,7 +192,7 @@ async def test_both_directions_read_whole_from_each_side_with_links_that_survive
     since = await _call(alpha, "bot.thread.read", thread_id=link["thread_id"], since_rev=alpha_read["rev"])
     assert since["messages"] == []
     child = _compress(alpha.db, alpha.chat)
-    assert alpha.db.get_compression_tip(alpha.chat) == child
+    assert alpha.authority.db.get_compression_tip(alpha.chat) == child
     after = await _call(alpha, "bot.thread.links", session_id=alpha.chat)
     assert [(lk["anchor_uid"], sorted(lk["covered_uids"])) for lk in after["links"]] == [
         (link["anchor_uid"], sorted(link["covered_uids"]))]
@@ -198,7 +204,7 @@ async def test_a_human_turn_between_exchanges_keeps_two_entry_rows(pair, monkeyp
     alpha, beta = pair.alpha, pair.beta
     beta.replies.append("one")
     await _send(alpha, beta, "first", monkeypatch, process_id="proc_h1")
-    alpha.db.append_message(alpha.chat, "user", content="what did beta say?")
+    seed_messages(alpha.db, alpha.chat, {"role": "user", "content": "what did beta say?"})
     beta.replies.append("two")
     await _send(alpha, beta, "second", monkeypatch, process_id="proc_h2")
     links = (await _call(alpha, "bot.thread.links", session_id=alpha.chat))["links"]
@@ -207,8 +213,8 @@ async def test_a_human_turn_between_exchanges_keeps_two_entry_rows(pair, monkeyp
 
 def _owner_turn(bot, text):
     import uuid
-    bot.db.append_message(bot.chat, "user", content=text, platform_message_id=uuid.uuid4().hex)
-    bot.db.append_message(bot.chat, "assistant", content=f"re: {text}")
+    seed_messages(bot.db, bot.chat, {"role": "user", "content": text, "platform_message_id": uuid.uuid4().hex},
+                  {"role": "assistant", "content": f"re: {text}"})
 
 
 @pytest.mark.asyncio
@@ -219,7 +225,7 @@ async def test_an_inbound_exchange_never_covers_the_owners_turns_after_it(pair, 
     _owner_turn(alpha, "thanks")
     _owner_turn(alpha, "one more thing")
     [link] = (await _call(alpha, "bot.thread.links", session_id=alpha.chat))["links"]
-    rows = _rows(alpha.db, alpha.chat)
+    rows = _rows(alpha.authority.db, alpha.chat)
     first_owner_turn = next(i for i, row in enumerate(rows) if row["content"] == "thanks")
     after_owner = {row["message_uid"] for row in rows[first_owner_turn:]}
     assert len(after_owner) == 4 and not after_owner & set(link["covered_uids"])
@@ -234,7 +240,7 @@ async def test_inbound_exchanges_either_side_of_an_owner_turn_stay_separate_entr
     alpha.replies.append("pong again")
     await _send(beta, alpha, "ping again", monkeypatch, process_id="proc_i3")
     links = (await _call(alpha, "bot.thread.links", session_id=alpha.chat))["links"]
-    owner_uid = next(row["message_uid"] for row in _rows(alpha.db, alpha.chat) if row["content"] == "thanks")
+    owner_uid = next(row["message_uid"] for row in _rows(alpha.authority.db, alpha.chat) if row["content"] == "thanks")
     assert len(links) == 2
     assert not any(owner_uid in link["covered_uids"] or owner_uid == link["anchor_uid"] for link in links)
 
@@ -283,12 +289,15 @@ def _rows(db, session_id):
         conn.close()
 
 
-def _compress(db, session_id):
+def _compress(store, session_id):
+    from persistence.conversation.lineage import CompressionChild
+    from persistence.conversation.messages import NewMessage
+    from persistence.core.identity import MessageId
     child = session_id + "-c1"
-    db.create_session(child, source="cli", parent_session_id=session_id)
-    ids = [row["id"] for row in _rows(db, session_id)]
-    db._execute_write(lambda conn: db._clone_message_rows(conn, ids, session_id=child))
-    db._execute_write(lambda conn: conn.execute("UPDATE messages SET active = 0 WHERE session_id = ?", (session_id,)))
-    db._execute_write(lambda conn: conn.execute("UPDATE sessions SET end_reason = 'compression' WHERE id = ?",
-                                                (session_id,)))
+    holder = "fixture"
+    assert store.coordination.try_acquire_compression_lock(session_id=session_id, holder=holder, ttl_seconds=60)
+    store.lineage.publish_compression_child(
+        session_id, CompressionChild(session_id=child, source="cli"),
+        [NewMessage(role="user", content="[CONTEXT COMPACTION] earlier turns", compressed_summary=True)],
+        compression_lock_holder=holder, watermark=MessageId(0))
     return child

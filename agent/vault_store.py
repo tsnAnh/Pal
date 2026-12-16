@@ -646,13 +646,12 @@ class VaultStore:
         secret: Optional[dict[str, Any]] = None,
         expected_revision: int | None = None,
     ) -> VaultItemMeta:
-        """Edit a local item in place. ``None`` (or a secret key left out) keeps the stored value.
+        """Edit a local item in place. ``None``, a blank value or a secret key left out keeps the stored value.
 
         ``secret`` is a partial payload of the same shape ``add_item`` takes: for a login,
         ``identifier_type`` / ``identifier`` (metadata) and ``password`` / ``otp_secret``;
-        otherwise the kind's canonical fields. An empty value removes an optional field
-        (``otp_secret``, ``address_line2``, ...); the merged item is re-validated exactly as
-        ``add_item`` validates a new one, so a required field can never end up empty. ``id``,
+        otherwise the kind's canonical fields; an unknown field raises. The merged item is
+        re-validated exactly as ``add_item`` validates a new one. ``id``,
         ``kind`` and ``created_at`` never change; the write is one read-modify-write under the
         store lock.
         """
@@ -673,13 +672,12 @@ class VaultStore:
             if kind == "login":
                 merged["identifier_type"] = rec.get("identifier_type")
                 merged["identifier"] = rec.get("identifier")
-            for key, value in (secret or {}).items():
-                if value is None or str(value) == "":
-                    if key in ("identifier", "password"):
-                        merged[key] = ""  # re-validation rejects it: required for a login
-                    else:
-                        merged.pop(key, None)
-                else:
+            changes = secret or {}
+            _reject_unknown_fields(
+                kind, changes, SECRET_FIELDS.get(kind, ()) + (("identifier", "identifier_type") if kind == "login" else ())
+            )
+            for key, value in changes.items():
+                if value is not None and str(value).strip():
                     merged[key] = value
             fields = self._validated(
                 kind,

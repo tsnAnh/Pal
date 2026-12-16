@@ -13,7 +13,7 @@ import pytest
 from gateway.session_context import set_session_vars
 from agent.subagents import background as async_delegation
 from agent.subagents.config import _get_max_async_children, _get_max_concurrent_children
-from tools.delegate_tool_dispatch import _Batch, _execute_and_aggregate
+from agent.subagents.batch import _Batch, _execute_and_aggregate
 from tests.waiting import wait_until
 from terminal_backends.process_registry import process_registry
 

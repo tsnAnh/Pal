@@ -291,7 +291,7 @@ def _with_event(text, *, internal=False):
     from types import SimpleNamespace
 
     from gateway.session_context import _SESSION_TURN_EVENT
-    return _SESSION_TURN_EVENT.set(SimpleNamespace(text=text, internal=internal))
+    return _SESSION_TURN_EVENT.set(SimpleNamespace(text=text, internal=internal, turn_origin=lambda: None))
 
 
 class TestTheDetailsBubbleReadsLikeAMessage:

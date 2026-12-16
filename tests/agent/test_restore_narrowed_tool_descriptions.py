@@ -10,6 +10,8 @@ import copy
 import json
 import types
 
+import pytest
+
 from tools import schemas as tool_schemas
 from agent import tool_snapshot as mcp_tool_agent
 
@@ -61,7 +63,15 @@ def test_a_carried_survivor_is_rewritten_against_the_final_tool_names():
     assert not named
 
 
-def test_a_carried_survivor_keeps_its_runtime_schema_fields():
+@pytest.fixture
+def delegate_task_eager(monkeypatch):
+    from tools import deferral
+    off = deferral.ToolSearchConfig.from_raw({"enabled": "off"})
+    monkeypatch.setattr(deferral, "load_config", lambda: off)
+    monkeypatch.setattr(deferral, "load_config_readonly", lambda: off)
+
+
+def test_a_carried_survivor_keeps_its_runtime_schema_fields(delegate_task_eager):
     # delegate_task's runtime overrides (dynamic_schema_overrides: limits, backend task params) still apply when
     # it is carried rather than built here; only the dropped sibling leaves its description.
     pinned, kept = ["terminal", "delegation", "clarify"], ["terminal", "delegation"]

@@ -6,7 +6,6 @@ from typing import Any, Callable, Optional, Sequence
 
 from tools.connectors.gateway.config import connectors_available, guest_identity_pending
 from tools.connectors.gateway.errors import GatewayAuthError, GatewayUnavailable, ToolGatewayError
-from tools.connectors.gateway.files import execute_with_files, model_parameters
 from tools.connectors.gateway.merge import fill_remote_failure, splice_remote_results
 from tools.connectors.gateway.names import parse_connector_name, vendor_slug_candidates
 from tools.managed_gateway_identity import CallRef
@@ -107,6 +106,8 @@ def connector_describe(
                     request_slugs.append(slug)
         if not wanted:
             return ConnectorLeg()
+        from tools.connectors.gateway.files import model_parameters
+
         client = client_factory() if client_factory else _default_client_factory(call)
         response = client.schemas(request_slugs) or {}
         raw_schemas = response.get("schemas")
@@ -153,6 +154,8 @@ def run_remote(
             "Unknown tool: connectors are not available in this session.",
             code="TOOL_NOT_FOUND",
         )
+
+    from tools.connectors.gateway.files import execute_with_files
 
     # Try the conventional prefix first; only confirmed misses get a literal retry.
     wire_planned = [

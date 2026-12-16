@@ -92,10 +92,10 @@ async def test_a_mac_app_registers_as_its_own_kind_next_to_an_iphone(root):
 async def test_a_second_profile_sees_every_device_and_its_live_presence(tmp_path, monkeypatch):
     monkeypatch.setenv("HERMES_HOME", str(tmp_path))
     write_profile_config(tmp_path)
-    runner = SimpleNamespace(config=SimpleNamespace(multiplex_profiles=False), session_authorities=[])
+    runner = SimpleNamespace(config=SimpleNamespace(multiplex_profiles=False), session_authorities=None)
     alpha = await make_authority(tmp_path / "profiles" / "alpha", runner, register=False)
     beta = await make_authority(tmp_path / "profiles" / "beta", runner, register=False)
-    runner.session_authorities.extend([alpha, beta])
+    runner.session_authorities = [alpha, beta]
     phone, _ = connect(alpha)
     laptop, _ = connect(beta)
     await call(phone, "client.hello", IPHONE)

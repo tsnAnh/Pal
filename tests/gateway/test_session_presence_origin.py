@@ -104,7 +104,8 @@ async def test_submit_commits_the_server_stamped_origin_and_never_a_client_one(t
     from gateway.reach_presence import slot_of
     from gateway.session_controls import AuthorityConnection
     from gateway.session_surface import surface_turn_origin
-    from hermes_state_runtime import list_session_admissions
+    from gateway.session_authority import admission_row
+    from gateway.session_persistence import authority_persistence
 
     seen = []
 
@@ -134,7 +135,8 @@ async def test_submit_commits_the_server_stamped_origin_and_never_a_client_one(t
     finally:
         await connection.close()
 
-    rows = {row['request_id']: row for row in list_session_admissions(authority.db, session_id='s', pending_only=False)}
+    rows = {row['request_id']: row for row in map(
+        admission_row, authority_persistence(authority).admissions.list(session_id='s', pending_only=False))}
     assert 'surface_v1' not in rows['a']['payload']
     assert rows['b']['payload']['surface_v1'] == {'origin': IPHONE}
     assert set(rows) == {'a', 'b'}
@@ -157,7 +159,7 @@ async def test_submit_commits_the_server_stamped_origin_and_never_a_client_one(t
 ])
 def test_restore_surface_rejects_a_malformed_origin(origin):
     from gateway.session_surface import restore_surface
-    from hermes_state_runtime import RuntimeStoreError
+    from persistence.core.errors import AuthorityRefusal as RuntimeStoreError
     with pytest.raises(RuntimeStoreError) as refused:
         restore_surface({'origin': origin})
     assert refused.value.reason == 'invalid_params'
@@ -187,7 +189,7 @@ def test_origin_is_never_read_from_wire_params():
 
 def test_restore_surface_still_refuses_unknown_keys_and_empty_surfaces():
     from gateway.session_surface import restore_surface
-    from hermes_state_runtime import RuntimeStoreError
+    from persistence.core.errors import AuthorityRefusal as RuntimeStoreError
     for committed in ({}, None, {'origin': IPHONE, 'device_id': 'dev-12345678'}, {'surface': 'unknown', 'origin': IPHONE}):
         with pytest.raises(RuntimeStoreError):
             restore_surface(committed)
