@@ -268,6 +268,7 @@ def test_start_adopting_a_screen_the_sandbox_kept_records_the_marker(monkeypatch
 
     monkeypatch.setattr(sandbox_host, "_published", lambda env, rdir: {"DISPLAY": ":20", "XAUTHORITY": f"{rdir}/Xauthority"})
     monkeypatch.setattr(sandbox_host, "_remote_dir", lambda env, profile: f"/scratch/hermes-bot-desktop/{profile}")
+    monkeypatch.setattr(streams, "run_in", lambda env, argv, **_kw: subprocess.CompletedProcess(argv, 1, b"", b""))
     env = _FakeDocker()
     assert sandbox_host.start(env, "default", geometry="1280x800")["DISPLAY"] == ":20"
     marker = json.loads(sandbox_host._marker().read_text())

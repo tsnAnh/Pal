@@ -27,7 +27,7 @@ _FAKE_TRANSPORT = textwrap.dedent("""\
     import browser_harness.helpers as h
 
     LOG = os.environ["FAKE_CDP_LOG"]
-    state = {"hidden": True, "activate_works": os.environ["FAKE_ACTIVATE_WORKS"] == "1"}
+    state = {"shown": set(), "target": "T1", "activate_works": os.environ["FAKE_ACTIVATE_WORKS"] == "1"}
 
     def log(entry):
         with open(LOG, "a") as f:
@@ -41,25 +41,32 @@ _FAKE_TRANSPORT = textwrap.dedent("""\
     def cdp(method, session_id=None, _response_timeout=5.0, **params):
         log({"method": method, "timeout": _response_timeout, **params})
         if method == "Runtime.evaluate":
-            return {"result": {"value": "hidden" if state["hidden"] else "visible"}}
+            return {"result": {"value": "visible" if state["target"] in state["shown"] else "hidden"}}
         if method == "Target.activateTarget":
             if not state["activate_works"]:
                 raise RuntimeError("Target.activateTarget wasn't found")
-            state["hidden"] = False
+            state["shown"].add(params["targetId"])
             return {}
         if method == "Target.createTarget":
             return {"targetId": "T2"}
         if method == "Target.attachToTarget":
             return {"sessionId": "S2"}
+        if method == "Page.navigate":
+            return {}
         if method == "Page.captureScreenshot":
-            if params.get("format") == "png" and state["hidden"]:
+            if params.get("format") == "png" and state["target"] not in state["shown"]:
                 raise h._IPCResponseTimeout(f"{method} timed out after {_response_timeout:g}s")
             return {"data": image(params["format"])}
         raise AssertionError(method)
 
     h.cdp = cdp
-    h._send = lambda req: {}
-    h.current_tab = lambda: {"targetId": "T1", "target_id": "T1", "url": "about:blank", "title": ""}
+    def send(req):
+        if req.get("meta") == "set_session":
+            state["target"] = req["target_id"]
+        return {}
+
+    h._send = send
+    h.current_tab = lambda: {"targetId": state["target"], "target_id": state["target"], "url": "about:blank", "title": ""}
     import browser_harness.admin as admin, browser_harness.telemetry as telemetry
     admin.ensure_daemon = admin.print_update_banner = lambda *a, **k: None
     admin.daemon_alive = lambda *a, **k: True
@@ -89,7 +96,7 @@ def run_exec(monkeypatch, tmp_path):
     log = tmp_path / "cdp.jsonl"
 
     def run(activate_works: bool, cloud: bool = False, code: str = "print(capture_screenshot({shot!r}))",
-            autospawn_daemon_kind: str = ""):
+            autospawn_daemon_kind: str = "", shared_profile: bool = False):
         monkeypatch.setattr(bs_cloud, "get_cloud_provider", (lambda: object()) if cloud else (lambda: None))
         if autospawn_daemon_kind:  # direct-API Browser Use config: the harness picks its own browser
             monkeypatch.setattr(bs_cloud, "get_cloud_provider", lambda: SimpleNamespace(name="browser-use"))
@@ -98,7 +105,8 @@ def run_exec(monkeypatch, tmp_path):
         monkeypatch.setenv("FAKE_DAEMON_KIND", autospawn_daemon_kind)
         monkeypatch.setattr(bs, "get_session_info",
                             lambda key: {"cdp_url": f"ws://127.0.0.1:47000/devtools/browser/{key}",
-                                         "features": {} if cloud else {"local": True}})
+                                         "features": {} if cloud else {"local": True},
+                                         "shared_profile": shared_profile})
         monkeypatch.setenv("FAKE_CDP_LOG", str(log))
         monkeypatch.setenv("FAKE_ACTIVATE_WORKS", "1" if activate_works else "0")
         shot = tmp_path / "shot.png"
@@ -207,3 +215,36 @@ def test_a_task_that_ends_closes_every_tab_it_opened(tmp_path, monkeypatch):
     finally:
         server.shutdown()
     assert closed == ["/json/close/T2"] and not record.exists()
+
+
+_WORK_ON_TWO_TABS = "goto_url('https://a.test'); switch_tab('T9'); goto_url('https://b.test')"
+
+
+def _front_before_each_navigation(calls):
+    steps = [(c["method"], c.get("targetId") or c.get("url")) for c in calls
+             if c["method"] in ("Target.activateTarget", "Page.navigate")]
+    return steps
+
+
+@pytest.mark.parametrize("on_screen_in", ["this host", "the sandbox"])
+def test_a_tab_the_agent_works_in_is_shown_on_the_bots_own_screen(run_exec, monkeypatch, on_screen_in):
+    from bots.desktop import runtime
+    monkeypatch.setattr(runtime, "published_env", lambda: {"DISPLAY": ":20"})
+    monkeypatch.setattr(runtime, "host_published_env",
+                        (lambda: {"DISPLAY": ":20"}) if on_screen_in == "this host" else dict)
+    result, _, calls = run_exec(True, code=_WORK_ON_TWO_TABS, shared_profile=True)
+
+    assert result.get("success") is True, result.get("stderr") or result
+    assert _front_before_each_navigation(calls) == [
+        ("Target.activateTarget", "T1"), ("Page.navigate", "https://a.test"),
+        ("Target.activateTarget", "T9"), ("Page.navigate", "https://b.test")], calls
+
+
+def test_a_tab_the_agent_works_in_is_left_alone_on_a_browser_without_the_bots_screen(run_exec, monkeypatch):
+    from bots.desktop import runtime
+    monkeypatch.setattr(runtime, "published_env", dict)
+    monkeypatch.setattr(runtime, "host_published_env", dict)
+    result, _, calls = run_exec(True, code=_WORK_ON_TWO_TABS, shared_profile=True)
+
+    assert result.get("success") is True, result.get("stderr") or result
+    assert [c["method"] for c in calls if c["method"] == "Target.activateTarget"] == [], calls

@@ -353,7 +353,35 @@ def start(env: Any, profile: str, *, geometry: str, wait_seconds: float = 20.0,
                        f"{tail.decode('utf-8', 'replace')}")
 
 
+def _terminal_user(env: Any) -> Optional[str]:
+    cached = getattr(env, "_bd_terminal_user", "unset")
+    if cached != "unset":
+        return cached
+    proc = streams.run_in(env, ["id", "-un"], timeout=15)
+    name = proc.stdout.decode("utf-8", "replace").strip() if proc.returncode == 0 else ""
+    env._bd_terminal_user = name or None
+    return env._bd_terminal_user
+
+
+def _admit_terminal_user(env: Any, live: dict[str, str]) -> None:
+    desktop_user = _user_for(env)
+    terminal_user = _terminal_user(env)
+    if not desktop_user or not terminal_user or terminal_user == desktop_user:
+        return
+    screen = {k: v for k, v in live.items() if k in ("DISPLAY", "XAUTHORITY")}
+    try:
+        proc = streams.run_in(env, ["xhost", f"+SI:localuser:{terminal_user}"], child_env=screen,
+                              user=desktop_user, timeout=15)
+    except (OSError, subprocess.SubprocessError) as exc:
+        logger.warning("Bot Desktop: apps the terminal opens as %s may not draw on the screen: %s", terminal_user, exc)
+        return
+    if proc.returncode != 0:
+        logger.warning("Bot Desktop: apps the terminal opens as %s may not draw on the screen: %s", terminal_user,
+                       proc.stderr.decode("utf-8", "replace")[-300:])
+
+
 def _record(env: Any, rdir: str, profile: str, live: dict[str, str]) -> dict[str, str]:
+    _admit_terminal_user(env, live)
     _marker().parent.mkdir(parents=True, exist_ok=True)
     _marker().write_text(json.dumps({"display": live["DISPLAY"], "dir": rdir, "profile": profile,
                                      **_owner_identity(env)}), encoding="utf-8")

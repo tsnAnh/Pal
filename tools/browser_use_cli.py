@@ -378,13 +378,13 @@ def _task_daemon_name(task_id: str) -> str:
 
 
 def _own_screen_activation(env: dict) -> Optional[str]:
-    """The activation mode of a browser on the bot's own running screen, with that screen put in ``env``: the call
-    that starts the screen composed its env before there was one."""
-    from bots.desktop.runtime import host_published_env
+    """The activation mode of a browser on the bot's own running screen, or None. A screen on this host is put in
+    ``env`` (the call that starts it composed its env before there was one); one inside the terminal backend's
+    sandbox is not: its display exists only there, and the harness reaches that browser over CDP."""
+    from bots.desktop.runtime import host_published_env, published_env
     from tools.browser_use_shot import ACTIVATE_OWN_SCREEN
-    screen = {key: value for key, value in host_published_env().items() if key in ("DISPLAY", "XAUTHORITY")}
-    env.update(screen)
-    return ACTIVATE_OWN_SCREEN if screen.get("DISPLAY") else None
+    env.update({key: value for key, value in host_published_env().items() if key in ("DISPLAY", "XAUTHORITY")})
+    return ACTIVATE_OWN_SCREEN if published_env().get("DISPLAY") else None
 
 
 def _pin_own_tab(env: dict, session: str, task_id: Optional[str]) -> str:
