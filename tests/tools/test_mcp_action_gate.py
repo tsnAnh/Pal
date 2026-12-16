@@ -12,7 +12,6 @@ import asyncio
 import json
 import logging
 import threading
-from contextlib import contextmanager
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, MagicMock, patch
 
@@ -26,8 +25,7 @@ from hermes_cli import mcp_catalog
 from tools.mcp_tool_rpc_gate import InFlightCalls, RpcGate
 from tools import mcp_action_gate
 from approval import gate as approval
-from tools.mcp import connection as mcp_tool
-from tools.mcp import handlers as handlers
+from tools.mcp import handlers
 from tools.mcp import handlers as registration
 from approval.context import reset_current_session_key, set_current_session_key
 from tools.mcp_action_gate import ActionGrant, call_digest

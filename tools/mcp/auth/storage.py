@@ -332,7 +332,7 @@ class HermesTokenStorage:
     def state_paths(self) -> list[Path]:
         return [p for p in (self._path(suffix) for suffix in STATE_FILE_SUFFIXES) if p.exists()]
 
-    def absorb(self, source: "HermesTokenStorage") -> bool:
+    def absorb(self, source: HermesTokenStorage) -> bool:
         moved = False
         for suffix in STATE_FILE_SUFFIXES:
             origin, target = source._path(suffix), self._path(suffix)

@@ -106,7 +106,7 @@ def _read_display(db, target, limit):
 
 
 def _display_rows(db, target):
-    from hermes_state import resolved_max_resume_messages
+    from storage_limits import resolved_max_resume_messages
     return _read_display(db, target, resolved_max_resume_messages())[:2]
 
 
@@ -124,7 +124,7 @@ def _timeline(db, target, mark, state, built, limit, kept=None):
 
 def _build_full(db, target, profile_home, mark):
     from gateway.session_timeline_entries import build_timeline
-    from hermes_state import resolved_max_resume_messages
+    from storage_limits import resolved_max_resume_messages
     limit = resolved_max_resume_messages()
     state = _state(db, target, mark)
     rows, live_ids, whole = _read_display(db, target, limit)

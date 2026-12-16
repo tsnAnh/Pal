@@ -12,7 +12,7 @@ from types import SimpleNamespace
 import pytest
 
 from mcp.shared.exceptions import MCPError
-from tools.mcp import events as events
+from tools.mcp import events
 from tools.mcp_tool_rpc_gate import RpcGate
 from tools.mcp.handlers import _select_utility_schemas
 from tests.waiting import async_wait_until

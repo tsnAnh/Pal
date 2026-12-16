@@ -8,7 +8,6 @@ kill reported it. Real PTY, real processes: a fake PTY cannot hold the lock.
 """
 
 import shutil
-import sys
 import threading
 import time
 
@@ -17,8 +16,11 @@ import pytest
 import terminal_backends.process_registry as module
 from terminal_backends.process_registry import ProcessRegistry
 
-_POSIX_PTY = pytest.mark.skipif(
-    sys.platform == "win32" or shutil.which("setsid") is None, reason="POSIX PTY + setsid")
+_NEEDS_SETSID = pytest.mark.skipif(shutil.which("setsid") is None, reason="needs setsid")
+
+
+def _posix_pty(fn):
+    return pytest.mark.platforms("posix")(_NEEDS_SETSID(fn))
 
 # The escapee exits on its own (it is reparented to init, outside what a test may signal).
 # Before the fix the kill could only return once it had, so the kill deadline is shorter.
@@ -88,7 +90,7 @@ def _wait_for_reader_close(session):
     assert session._pty.closed
 
 
-@_POSIX_PTY
+@_posix_pty
 def test_kill_returns_while_escaped_descendant_holds_the_pty(tmp_path, unscoped):
     pytest.importorskip("ptyprocess")
     registry = ProcessRegistry()
@@ -102,7 +104,7 @@ def test_kill_returns_while_escaped_descendant_holds_the_pty(tmp_path, unscoped)
     _wait_for_reader_close(session)
 
 
-@_POSIX_PTY
+@_posix_pty
 def test_output_after_the_kill_is_not_added_to_the_killed_session(tmp_path, monkeypatch, unscoped):
     pytest.importorskip("ptyprocess")
     registry = ProcessRegistry()
@@ -125,7 +127,7 @@ def test_output_after_the_kill_is_not_added_to_the_killed_session(tmp_path, monk
     assert not any("LATE-ESCAPEE-OUTPUT" in text for text in emitted)
 
 
-@_POSIX_PTY
+@_posix_pty
 def test_chunk_read_before_the_kill_is_not_added_after_it(tmp_path, unscoped):
     # The reader has read a chunk but not yet buffered it when the kill snapshots the output
     # and sets ``exited``. The chunk must not land in the killed session afterwards.

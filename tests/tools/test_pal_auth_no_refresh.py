@@ -312,7 +312,7 @@ def test_a_live_account_going_away_leaves_the_tools_a_dead_sibling_account_still
 
 
 def test_a_call_whose_transport_failed_after_the_sign_in_check_still_gets_the_sign_in_again_error(servers, pal, monkeypatch):
-    from tools.mcp import handlers as handlers
+    from tools.mcp import handlers
     from tools.mcp.models import _resolve_server_key
     from tools.mcp import connection as core
 

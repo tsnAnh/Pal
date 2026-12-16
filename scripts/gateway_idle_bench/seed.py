@@ -11,10 +11,12 @@ from pathlib import Path
 from hermes_cli.config import atomic_config_write
 from hermes_cli.sqlite_safe_read import connect_tracked
 from hermes_cli.profile_provision import ProfileCreateRequest, provision_profile
-from hermes_state import SessionDB
-from hermes_state_local import POLICY_PREFIX
-from hermes_state_terminal import RESULT_PREFIX
+from persistence.conversation.messages import NewMessage
+from persistence.conversation.sessions import NewSession
+from persistence_assembly import Persistence, open_persistence, profile_scope
 
+POLICY_PREFIX = "gateway.local_policy.v1:"
+RESULT_PREFIX = "gateway.admission.result.v1."
 SESSION_SOURCES = ("cli", "tui", "api_server")
 ADMISSION_SHARE = 0.7
 SCAN_REPEATS = 20
@@ -63,26 +65,31 @@ def insert_meta_rows(home: Path, rows: list[tuple[str, str]]) -> None:
         conn.close()
 
 
-def seed_sessions(db: SessionDB, profile: str, sessions: int, messages: int, rng: random.Random) -> list[str]:
+def seed_sessions(store: Persistence, profile: str, sessions: int, messages: int, rng: random.Random) -> list[str]:
     now = time.time()
     ended = []
     for index in range(sessions):
         session_id = f"{profile}-{index:04d}-{rng.getrandbits(32):08x}"
-        db.create_session(session_id, SESSION_SOURCES[index % len(SESSION_SOURCES)], model="bench-model")
+        store.sessions.create(NewSession(
+            session_id=session_id, source=SESSION_SOURCES[index % len(SESSION_SOURCES)], model="bench-model"))
         for turn in range(messages):
             role = "user" if turn % 2 == 0 else "assistant"
-            db.append_message(session_id, role, f"{profile} message {turn} " + "lorem ipsum " * 20,
-                              timestamp=now - (sessions - index) * 3600 + turn)
+            store.messages.append(session_id, NewMessage(
+                role=role, content=f"{profile} message {turn} " + "lorem ipsum " * 20,
+                timestamp=now - (sessions - index) * 3600 + turn))
         if index < sessions - OPEN_SESSIONS:
-            db.end_session(session_id, "user_exit")
+            store.sessions.end(session_id, "user_exit")
             ended.append(session_id)
     return ended
 
 
 def seed_state_db(home: Path, profile: str, args: argparse.Namespace, rows: int) -> None:
     rng = random.Random(f"{args.seed}:{profile}")
-    with SessionDB(home / "state.db") as db:
-        ended = seed_sessions(db, profile, args.sessions, args.messages, rng)
+    store = open_persistence(profile_scope(home=home), eager=True)
+    try:
+        ended = seed_sessions(store, profile, args.sessions, args.messages, rng)
+    finally:
+        store.close()
     insert_meta_rows(home, meta_rows(rows, args.meta_value_bytes, ended, rng))
 
 

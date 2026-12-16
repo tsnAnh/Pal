@@ -7,8 +7,7 @@ from unittest.mock import patch
 
 import pytest
 
-from tools.mcp import connection as mcp_tool
-from tools.mcp import handlers as handlers
+from tools.mcp import handlers
 from tools.mcp.connection import MCPServerTask
 from tools.mcp.models import get_runtime_store
 

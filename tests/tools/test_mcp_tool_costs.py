@@ -16,9 +16,8 @@ from unittest.mock import AsyncMock, MagicMock, patch
 import pytest
 
 from tools.mcp_tool_rpc_gate import InFlightCalls, RpcGate
-from tools.mcp import connection as mcp_tool
 from tools.mcp import policy as mcp_tool_costs
-from tools.mcp import handlers as handlers
+from tools.mcp import handlers
 from tools.mcp import handlers as registration
 from approval.context import reset_current_session_key, set_current_session_key
 from tools.mcp.models import get_runtime_store

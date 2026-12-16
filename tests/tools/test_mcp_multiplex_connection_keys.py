@@ -66,9 +66,8 @@ def two_profiles(tmp_path, monkeypatch):
 
 def test_same_named_server_with_other_credentials_is_a_separate_connection(two_profiles, tmp_path,
                                                                           monkeypatch):
-    import tools.mcp.connection as core
     from tools.mcp import manager as disc
-    from tools.mcp import handlers as handlers
+    from tools.mcp import handlers
     from tools.mcp import handlers as reg
     from tools.registry import registry
     import tools.toolsets
@@ -97,7 +96,7 @@ def test_same_named_server_with_other_credentials_is_a_separate_connection(two_p
 
     # One server's identity resolver raising refuses adoption of that server only: discovery for
     # B's scope survives and A's healthy same-identity connection is still adopted.
-    from tools.mcp import transport as transport
+    from tools.mcp import transport
     scope_a = next(key[0] for key in get_runtime_store().servers if key[1] == "x")
     same = {"url": "https://mcp.example/same", "headers": {"Authorization": "Bearer same"}}
     for name in ("ok", "boom"):
@@ -144,7 +143,6 @@ def test_same_named_server_with_other_credentials_is_a_separate_connection(two_p
 
 
 def test_oauth_server_with_a_token_store_per_profile_is_not_adopted_across_profiles(two_profiles):
-    import tools.mcp.connection as core
     from tools.mcp import manager as disc
     from tools.mcp import handlers as reg
     from tools.registry import registry
@@ -179,7 +177,6 @@ def test_oauth_server_with_a_token_store_per_profile_is_not_adopted_across_profi
 
 
 def test_root_owned_oauth_connector_is_one_connection_shared_by_every_profile(two_profiles, tmp_path, monkeypatch):
-    import tools.mcp.connection as core
     from tools.mcp import manager as disc
     from tools.mcp import handlers as reg
     from tools.registry import registry
@@ -232,7 +229,6 @@ def test_same_named_server_with_other_mtls_identity_is_a_separate_connection(two
 
 
 def test_owner_reload_reregisters_profiles_that_adopted_its_connection(two_profiles):
-    import tools.mcp.connection as core
     from tools.mcp import manager as disc
     from tools.mcp import runtime as lifecycle
     from tools.mcp import handlers as reg
@@ -304,7 +300,6 @@ def test_served_profile_without_multiplex_flag_gets_its_own_connection(two_profi
     ``gateway.multiplex_profiles`` off; a same-named server with other credentials must still be a
     separate connection there, or profile B calls the server as profile A (#111151). The launch
     profile itself (no override) keeps the bare, unscoped key."""
-    import tools.mcp.connection as core
     from tools.mcp import manager as disc
     from tools.mcp import handlers as reg
     from tools.mcp.models import _resolve_server_key, _server_key
@@ -363,7 +358,6 @@ def test_launch_profile_pruning_a_server_keeps_served_profiles_same_named_connec
     ``reconcile_mcp_servers_with_config`` prunes with ``shutdown_mcp_servers(scope=None,
     names={"x"})``. ``scope=None`` must mean *the unscoped owner* there, not *every owner* —
     otherwise the dashboard's own profile silently tears down profile B's ``(B, "x")``."""
-    import tools.mcp.connection as core
     from tools.mcp import manager as disc
     from tools.mcp import runtime as lifecycle
     from tools.mcp import runtime as loop
@@ -411,7 +405,6 @@ def test_adopter_scope_setup_failure_leaks_no_override_and_continues(two_profile
     not leak that adopter's HERMES_HOME override into the caller's context, and the
     remaining adopters still get their re-registration pass."""
     import agent.secret_scope as ss
-    import tools.mcp.connection as core
     from tools.mcp import manager as disc
     from tools.mcp import runtime as lifecycle
 
@@ -439,7 +432,6 @@ def test_adopter_scope_setup_failure_leaks_no_override_and_continues(two_profile
 def test_startup_summary_counts_an_adopted_connection_as_connected(two_profiles, caplog):
     import logging
 
-    import tools.mcp.connection as core
     from tools.mcp.manager import _log_summary
 
     scope_a = two_profiles("a")

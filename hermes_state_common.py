@@ -12,7 +12,7 @@ cannot change without a data migration; the storage layer keeps its own copy and
 TITLE_SOURCE_DERIVED = "derived"
 TITLE_SOURCE_LLM = "llm"
 
-__all__ = ["TITLE_SOURCE_DERIVED", "TITLE_SOURCE_LLM", "REACH_OFFERS_SQL", "BOT_THREAD_EVENTS_SQL"]
+__all__ = ["BOT_THREAD_EVENTS_SQL", "REACH_OFFERS_SQL", "TITLE_SOURCE_DERIVED", "TITLE_SOURCE_LLM"]
 
 
 REACH_OFFERS_SQL = """

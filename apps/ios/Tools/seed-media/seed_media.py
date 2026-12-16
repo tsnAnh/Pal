@@ -37,21 +37,13 @@ def messages(directory):
 
 
 def write_messages(profile_dir, session_id, contents, now):
-    from hermes_state import SessionDB
-
-    database = SessionDB(db_path=profile_dir / "state.db")
-    try:
-        existing = database.get_session(session_id)
-        if existing and int(existing.get("message_count") or 0) > 0:
-            return
-        start = now - 60 * len(contents)
-        for number, content in enumerate(contents):
-            database.append_message(session_id, "assistant", content, timestamp=start + number * 60)
-        database._write_sql(
-            "UPDATE sessions SET started_at = ?, last_activity_at = ? WHERE id = ?",
-            (start, start + 60 * len(contents), session_id))
-    finally:
-        database.close()
+    if perf_common.stored_message_count(profile_dir, session_id):
+        return
+    start = now - 60 * len(contents)
+    perf_common.append_rows(profile_dir, session_id, [
+        {"role": "assistant", "content": content, "timestamp": start + number * 60}
+        for number, content in enumerate(contents)])
+    perf_common.stamp_session_times(profile_dir, session_id, start, start + 60 * len(contents))
 
 
 async def seed(home):

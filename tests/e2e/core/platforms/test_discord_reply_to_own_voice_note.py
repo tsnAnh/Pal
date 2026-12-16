@@ -8,7 +8,6 @@ request is the ground truth for what the user "said".
 
 from __future__ import annotations
 
-import sys
 
 import pytest
 
@@ -20,7 +19,7 @@ from tests.fakes.platforms._standin import wait_until
 
 pytestmark = [  # as test_discord_contract.py: the general suite (it has discord.py), not the OS-only jobs
     pytest.mark.spawns_gateway_lookalike,
-    pytest.mark.skipif(sys.platform == "win32", reason="POSIX process-group gateway harness"),
+    pytest.mark.platforms("posix"),
 ]
 
 

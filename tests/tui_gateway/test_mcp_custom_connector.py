@@ -486,8 +486,8 @@ def header_mcp():
         return started[-1]
 
     yield make
-    for server in started:
-        server.stop()
+    for started_server in started:
+        started_server.stop()
 
 
 def _secret() -> str:

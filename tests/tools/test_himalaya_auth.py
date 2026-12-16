@@ -118,7 +118,7 @@ def test_canary_not_in_failure_text_or_display_name():
 def _load_real_skill(tmp_path, monkeypatch, callback):
     import shutil
     from pathlib import Path
-    from terminal_backends import env_passthrough as env_passthrough
+    from terminal_backends import env_passthrough
     dest = tmp_path / "email" / "himalaya"
     shutil.copytree(Path(__file__).parents[2] / "skills/email/himalaya", dest)
     monkeypatch.setattr("tools.skills_tool.SKILLS_DIR", tmp_path)

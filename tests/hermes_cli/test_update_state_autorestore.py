@@ -307,8 +307,8 @@ def test_locked_live_db_is_never_rolled_back(tmp_path, monkeypatch, capsys, snap
     assert "corrupted" not in out and "Auto-restore" not in out
 
 
-@pytest.mark.skipif(os.name == "nt" or (hasattr(os, "geteuid") and os.geteuid() == 0),
-                    reason="root and Windows read mode-0 files")
+@pytest.mark.platforms("posix")
+@pytest.mark.skipif(hasattr(os, "geteuid") and os.geteuid() == 0, reason="root reads mode-0 files")
 def test_unreadable_and_unopenable_db_is_indeterminate(tmp_path, monkeypatch, capsys):
     """chmod 000 stands in for a hard Windows lock: neither the raw read nor SQLite can open it."""
     from hermes_cli import update_cmd
@@ -371,8 +371,8 @@ def test_restore_is_reported_by_sqlite_not_by_a_refused_header_read(tmp_path, mo
     assert _row_count(state) == 25
 
 
-@pytest.mark.skipif(os.name == "nt" or (hasattr(os, "geteuid") and os.geteuid() == 0),
-                    reason="root and Windows read mode-0 files")
+@pytest.mark.platforms("posix")
+@pytest.mark.skipif(hasattr(os, "geteuid") and os.geteuid() == 0, reason="root reads mode-0 files")
 def test_snapshot_unverifiable_at_restore_time_says_why(tmp_path, capsys):
     """The caller prints "see the restore diagnostic above", so a snapshot that stops verifying
     between the caller's check and the restore must leave that diagnostic, not a silent False."""
@@ -389,15 +389,19 @@ def test_snapshot_unverifiable_at_restore_time_says_why(tmp_path, capsys):
     assert _row_count(state) == 3
 
 
-@pytest.mark.parametrize("fault", ["missing", "no-search-permission"])
+@pytest.mark.parametrize("fault", [
+    "missing",
+    pytest.param("no-search-permission", marks=[
+        pytest.mark.platforms("posix"),
+        pytest.mark.skipif(hasattr(os, "geteuid") and os.geteuid() == 0, reason="needs a non-root directory search-permission denial"),
+    ]),
+])
 def test_live_db_that_could_not_be_stat_is_never_rolled_back(tmp_path, monkeypatch, capsys, fault):
     """exists() passed, then stat() failed for a moment: nothing was examined, so this update's own
     snapshot must not replace a healthy DB holding rows written after it."""
     from hermes_cli import backup, update_cmd
     from persistence.sqlite.admin import _backup
 
-    if fault == "no-search-permission" and (os.name == "nt" or (hasattr(os, "geteuid") and os.geteuid() == 0)):
-        pytest.skip("needs a non-root POSIX directory search-permission denial")
     home = tmp_path / "home"
     home.mkdir(mode=0o700)
     state = home / "state.db"

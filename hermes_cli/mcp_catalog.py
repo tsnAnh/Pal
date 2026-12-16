@@ -489,7 +489,7 @@ def _run_bootstrap(cwd: Path, commands: list[str]) -> None:
     """Execute bootstrap commands in *cwd*. Raise CatalogError on first failure."""
     for cmd in commands:
         _say(f"  $ {cmd}", Colors.DIM)
-        rc = subprocess.run(cmd, cwd=str(cwd), shell=True, check=False).returncode
+        rc = subprocess.run(cmd, cwd=str(cwd), shell=True, check=False).returncode  # noqa: S602 -- bootstrap commands are authored in the catalog entry the user chose to install, never model input
         if rc != 0:
             raise CatalogError(f"bootstrap step failed (exit {rc}): {cmd}", failure_class="bootstrap_failed")
 

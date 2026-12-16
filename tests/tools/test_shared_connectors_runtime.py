@@ -15,7 +15,7 @@ from agent.secret_scope import current_secret_scope
 from hermes_cli.config import load_config
 from hermes_cli.tools_config import _get_platform_tools
 from tools import mcp_action_gate
-from tools.mcp import handlers as handlers
+from tools.mcp import handlers
 from tools.mcp import handlers as registration
 from tools.mcp.models import get_runtime_store, mcp_server_enabled
 from tools.mcp.transport import connector_configs

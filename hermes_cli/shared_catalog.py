@@ -134,7 +134,7 @@ def update_mcp_definitions(mutate: Callable[[dict[str, dict]], T]) -> T:
 def _has_url_secret(text: str) -> bool:
     try:
         parts = urlsplit(text)
-        parts.port
+        _ = parts.port
     except ValueError:
         return True
     query_secret = any(

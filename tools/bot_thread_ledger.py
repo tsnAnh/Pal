@@ -414,7 +414,7 @@ def _history_since(conn: sqlite3.Connection) -> Optional[float]:
 
 
 def revision_readonly(db_path: Path) -> Optional[int]:
-    from persistence.sqlite._state.holders import read_only_db_uri
+    from sqlite_support import read_only_db_uri
     if not db_path.exists():
         return None
     try:

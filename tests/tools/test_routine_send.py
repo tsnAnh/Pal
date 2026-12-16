@@ -29,7 +29,7 @@ from tests.tools import test_mcp_action_gate as action_gate
 from tools import mcp_action_gate, slack_tools
 from approval import gate as approval
 from approval import context as approval_context
-from tools.mcp import handlers as handlers
+from tools.mcp import handlers
 from tools.mcp import handlers as registration
 from tools.bot_mode_drafts import NOT_SENT_NOBODY_TO_ASK, review_outbound
 from tools.cronjob_tools import _cronjob_handler

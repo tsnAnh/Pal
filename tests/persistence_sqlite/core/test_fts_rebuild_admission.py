@@ -34,9 +34,7 @@ from persistence.sqlite.conversation._store.messages import append_message
 from persistence.sqlite.conversation._store.search import rebuild_fts
 from persistence.sqlite.conversation._store.sessions import create_session
 
-pytestmark = pytest.mark.skipif(
-    sys.platform == "win32", reason="POSIX flock child-process harness"
-)
+pytestmark = pytest.mark.platforms("posix")
 
 
 _HOLD_LOCK_SCRIPT = """

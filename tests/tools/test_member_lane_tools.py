@@ -4,14 +4,13 @@ from urllib.parse import parse_qs
 import httpx
 import pytest
 
-import tools.toolsets
 from gateway.audience import Audience
 from gateway.chat_slack.api import SlackApi
 from gateway.config import Platform
 from gateway.session import SessionSource, build_session_key
 from gateway.session_context import clear_session_vars, set_session_vars
 from tools import slack_tools
-from utils import url_safety as url_safety
+from utils import url_safety
 
 TOKEN = "fake-token-do-not-use"
 INSTALL = slack_tools.SlackInstall("T0TEAM", "Acme", "vault-item-1")

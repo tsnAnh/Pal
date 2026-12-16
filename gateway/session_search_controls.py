@@ -28,12 +28,13 @@ def _hit(row):
 
 
 def _search(authority, query, limit):
+    from hermes_constants import profile_name_for_home
     from hermes_state_session_search import search_sessions
-    from hermes_state import SessionDB
-    from persistence.conversation.sessions import INTERNAL_LISTING_SOURCES
-    rows = search_sessions(authority.db, query, limit=limit, profile=authority.db._own_profile_name() or 'default',
+    from persistence.conversation.sessions import CANONICAL_BOT_CHAT_TITLE, INTERNAL_LISTING_SOURCES
+    store = authority.persistence
+    rows = search_sessions(store, query, limit=limit, profile=profile_name_for_home(store.scope.profile_dir) or 'default',
                            exclude_sources=list(INTERNAL_LISTING_SOURCES), include_hidden=False,
-                           visible_hidden_title=SessionDB.CANONICAL_BOT_CHAT_TITLE)
+                           visible_hidden_title=CANONICAL_BOT_CHAT_TITLE)
     return [_hit(row) for row in rows]
 
 
