@@ -191,9 +191,10 @@ def test_recover_starts_no_gateway_for_a_marked_profile_whose_directory_is_a_lin
     try:
         os.symlink(outside, link, target_is_directory=True)
     except (OSError, NotImplementedError) as exc:
-        if os.name != "nt":
+        try:
+            import _winapi
+        except ImportError:
             pytest.skip(f"cannot create a directory symlink here: {exc}")
-        import _winapi
 
         _winapi.CreateJunction(str(outside), str(link))
     pre.mark_profile_run_elsewhere("ops", "sandbox-plugin", root=root)

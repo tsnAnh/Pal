@@ -409,9 +409,10 @@ def _spell(form: str, home: Path, tmp_path: Path) -> str:
         try:
             os.symlink(home, link, target_is_directory=True)
         except (OSError, NotImplementedError) as exc:
-            if os.name != "nt":
+            try:
+                import _winapi
+            except ImportError:
                 pytest.skip(f"cannot create a directory symlink here: {exc}")
-            import _winapi
 
             _winapi.CreateJunction(str(home), str(link))
         return str(link)

@@ -71,17 +71,16 @@ SWIFT_ROOT = "apps/ios/Packages/PalKit/Sources/PalConnect"
 ALLOWED: dict[tuple[str, str], str] = {}
 
 ALLOWED_LITERALS: dict[tuple[str, str], str] = {
-    ("tools/mcp_oauth.py", "https://nousresearch.github.io/hermes-agent/docs/oauth/client-metadata.json"):
+    ("tools/mcp/auth/flows.py", "https://nousresearch.github.io/hermes-agent/docs/oauth/client-metadata.json"):
         "CLI default Client ID Metadata Document; connector sign-ins set oauth.cimd to false "
         "(tools/connectors/mcp_oauth.py _without_cimd) so Pal never presents it",
-    ("tools/mcp_oauth.py", "https://hermes-agent.nousresearch.com/docs/guides/oauth-over-ssh"):
+    ("tools/mcp/auth/flows.py", "https://hermes-agent.nousresearch.com/docs/guides/oauth-over-ssh"):
         "docs link printed by the CLI only; connector sign-ins use _SSH_HINT_LOOPBACK, which omits it",
 }
 
 CONNECTOR_LAYER = (
     "tools.connectors",
-    "tools.mcp_oauth",
-    "tools.mcp_dashboard_oauth",
+    "tools.mcp.auth",
     "tools.auth_required",
     "hermes_cli.pal_connectors",
     "hermes_cli.mcp_catalog",
