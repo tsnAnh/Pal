@@ -1,6 +1,6 @@
 """A turn that raises on the gateway keeps its real cause for a local client (CLI, TUI, Desktop),
 whose panel otherwise read ``Details: ⚠️ Something went wrong and I couldn't finish this reply.``
-Messaging platforms keep the sanitized apology: raw exception text never reaches a chat."""
+Messaging platforms get no reply at all and raw exception text never reaches a chat."""
 
 import asyncio
 from types import SimpleNamespace
@@ -9,11 +9,14 @@ from gateway.config import Platform
 from gateway.platforms.event import MessageEvent
 from gateway.run import GatewayRunner
 from gateway.session import SessionSource
+from gateway.session_local import LocalSessionAdapter
 from gateway.session_results import execution_result
 
 
 def _committed_error(platform, err=None):
     runner = object.__new__(GatewayRunner)
+    pal = LocalSessionAdapter(SimpleNamespace(runner=None, sessions={}))
+    runner._delivery_adapter_for = lambda source: pal if platform is Platform.LOCAL else SimpleNamespace(platform=platform)
 
     async def stop_typing(event, source):
         return None

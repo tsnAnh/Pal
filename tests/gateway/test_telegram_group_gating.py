@@ -1289,7 +1289,7 @@ def test_reply_expected_follows_who_the_group_message_addresses(message, expecte
 
 
 @pytest.mark.asyncio
-async def test_photo_batch_addressed_to_the_bot_keeps_the_silence_notice():
+async def test_photo_batch_addressed_to_the_bot_keeps_the_silence_notice_for_the_pal_app_only():
     adapter = _make_adapter(require_mention=False)
     pending = {}
     for caption in ("just a photo", "/status"):
@@ -1310,6 +1310,11 @@ async def test_photo_batch_addressed_to_the_bot_keeps_the_silence_notice():
     runner._deliver_queued_first_response.assert_not_awaited()
 
     turn_ctx.reply_expected = pending["album"].reply_expected
+    await runner._run_agent_deliver_first_response(turn_ctx, None, result, result, None)
+    runner._deliver_queued_first_response.assert_not_awaited()
+
+    from gateway.session_local import LocalSessionAdapter
+    runner._delivery_adapter_for = lambda _source: LocalSessionAdapter(SimpleNamespace(runner=None, sessions={}))
     await runner._run_agent_deliver_first_response(turn_ctx, None, result, result, None)
     assert "silence marker" in runner._deliver_queued_first_response.await_args.args[0]
 

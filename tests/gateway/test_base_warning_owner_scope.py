@@ -131,7 +131,7 @@ async def test_recursive_three_turn_chain_then_human(profiles, monkeypatch, diag
         await adapter._process_message_background(events[0], key)
         assert len(calls) == 3, (calls, adapter.wire)
         expected = [f"result-{i}" for i in range(3)
-                    if not (setting is True and original_authority[i][0])]
+                    if not original_authority[i][0]]
         assert [row[0] for row in adapter.wire] == expected
         await adapter._process_message_background(events[3], key)
         assert len(calls) == 4
@@ -187,11 +187,7 @@ async def test_turn_error_preserves_diagnostic_bridge_and_failed_outcome(
         errors = [e for e in emitted if e.name == "gateway.log.error"]
         assert len(errors) == 1
         assert errors[0].severity == "error" and errors[0].profile == "fixture"
-        if diagnostic and setting is True:
-            assert adapter.wire == []
-        else:
-            assert len(adapter.wire) == 1
-            assert "same source failure" not in adapter.wire[0][0]
+        assert adapter.wire == []
         assert not adapter._active_sessions
     finally:
         logger.removeHandler(bridge)

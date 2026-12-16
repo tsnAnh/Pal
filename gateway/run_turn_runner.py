@@ -1513,6 +1513,7 @@ class TurnRunner(GatewayTurnProgressMixin, GatewaySessionAgentMixin):
         # A machinery turn the model chose to leave unanswered (``notification_no_reply``) stays
         # empty: the delivery seam gates that silence by turn kind, and a "no response" notice
         # filled in here would reach the chat for a turn no human started (#135816).
+        final_response = final_response or ""
         if (not final_response and not is_intentional_silence_agent_result({**result, "reaction": reaction}, final_response)
                 and self._runner._diagnostic_egress_allowed(ctx.source)):
             final_response = _normalize_empty_agent_response(result, final_response or "", history_len=len(agent_history))

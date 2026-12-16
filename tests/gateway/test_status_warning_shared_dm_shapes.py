@@ -11,27 +11,29 @@ import pytest
 from agent.conversation_compression import CONTEXT_OVERFLOW_BLOCKED_WARNING_TEMPLATE
 from gateway.config import Platform
 from gateway.session import build_session_key
+from gateway.session_local import LocalSessionAdapter
 from tests.gateway.test_handoff_thread_session_key import _handoff_destination
 from tests.gateway.test_slack import SlackAdapter  # installs the slack SDK stand-in
 
 WARNING = CONTEXT_OVERFLOW_BLOCKED_WARNING_TEMPLATE.format(tokens=85_000, threshold=72_000, reason="cooldown:30")
 
 
-def _delivered(source):
-    """Run the production status callback for *source*; return what reached the chat."""
+def _delivered(source, pal=True):
+    """Run the production status callback for *source* over the Pal app's adapter (or a plain chat
+    transport when *pal* is false); return what reached the chat."""
     from gateway.run_turn_runner import TurnRunner
     from gateway.turn_context import TurnContext
 
     sent = []
 
-    class Transport:
+    class Transport(LocalSessionAdapter if pal else object):
         async def send(self, chat_id, text, metadata=None):
             sent.append(text)
 
     async def exercise():
         loop = asyncio.get_running_loop()
         ctx = TurnContext(source=source, user_config={}, _run_still_current=lambda: True, _loop_for_step=loop)
-        ctx._status_adapter, ctx._status_chat_id, ctx._status_thread_metadata = Transport(), source.chat_id, None
+        ctx._status_adapter, ctx._status_chat_id, ctx._status_thread_metadata = Transport(SimpleNamespace(runner=None, sessions={})) if pal else Transport(), source.chat_id, None
         runner = TurnRunner(None, ctx)
 
         def emit():
@@ -69,3 +71,8 @@ def test_a_handoff_without_a_thread_keeps_the_home_chats_type(platform, home_typ
     adapter = SimpleNamespace(get_chat_info=AsyncMock(return_value={"type": home_type}))
     dest, _ = _handoff_destination(platform, "home-1", None, None, adapter)
     assert _delivered(dest.source) == ([WARNING] if shown else [])
+
+
+def test_a_real_dm_on_another_chat_never_gets_the_warning():
+    source = SimpleNamespace(platform=Platform.DISCORD, chat_id="home-1", chat_type="dm", thread_id=None)
+    assert _delivered(source, pal=False) == []

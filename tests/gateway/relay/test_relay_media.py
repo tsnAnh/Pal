@@ -142,19 +142,19 @@ async def test_op_gating_falls_back_when_not_advertised(tmp_path: Path):
 
 @pytest.mark.asyncio
 async def test_legacy_connector_local_file_keeps_its_fallback_receipt(tmp_path: Path):
-    """No send_media lane at all: nothing was attempted, so today's fallback receipt stands."""
+    """No send_media lane at all: nothing was attempted, the send fails and no diagnostic reaches the chat."""
     adapter, stub, fake = _adapter(supported_ops=("send", "edit", "typing", "get_chat_info"))
     f = tmp_path / "report.pdf"
     f.write_bytes(b"%PDF")
     result = await adapter.send_document("chat1", str(f))
-    assert result.success is True and fake.uploads == []
-    assert [a["op"] for a in stub.sent] == ["send"]
+    assert result.success is False and fake.uploads == []
+    assert stub.sent == []
 
 
 @pytest.mark.asyncio
-async def test_connector_decline_after_upload_is_a_failed_send_with_one_notice(tmp_path: Path):
+async def test_connector_decline_after_upload_is_a_failed_send_with_the_caption_only(tmp_path: Path):
     """The file uploaded but the connector declined the op (size cap, platform error): the
-    attachment was still dropped, so the send fails while the notice keeps today's UX."""
+    attachment was still dropped, so the send fails; the caption goes out and no diagnostic does."""
     adapter, stub, fake = _adapter()
     stub.next_media_result = {"success": False, "error": "file too large for the platform"}
     f = tmp_path / "report.pdf"
@@ -162,9 +162,9 @@ async def test_connector_decline_after_upload_is_a_failed_send_with_one_notice(t
     result = await adapter.send_document("chat1", str(f), caption="Q3")
     assert result.success is False and fake.uploads == [(str(f), None)]
     assert "connector did not deliver" in result.error
-    assert result.raw_response["failure_notice_sent"] is True
+    assert result.raw_response["failure_notice_sent"] is False
     assert [a["op"] for a in stub.sent] == ["send_media", "send"]
-    assert "Q3" in stub.sent[-1]["content"]
+    assert stub.sent[-1]["content"] == "Q3"
 
 
 @pytest.mark.asyncio

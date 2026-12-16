@@ -407,6 +407,5 @@ async def test_a_telegram_download_failure_never_shows_the_raw_error():
 
     await adapter._surface_media_cache_failure(message, event, "attachment", "orders.xlsx")
 
-    shown = message.reply_text.await_args.args[0]
-    assert "orders.xlsx" in shown and "RuntimeError" not in shown
-    assert "RuntimeError" not in event.text and "could not be downloaded" in event.text
+    message.reply_text.assert_not_awaited()
+    assert "orders.xlsx" in event.text and "RuntimeError" not in event.text and "could not be downloaded" in event.text

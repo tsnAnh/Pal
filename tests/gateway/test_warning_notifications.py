@@ -12,17 +12,15 @@ from gateway.config import Platform
 from gateway.run import GatewayRunner, _load_gateway_config
 from gateway.run_turn_runner import TurnRunner
 from gateway.session import SessionSource
+from gateway.session_local import LocalSessionAdapter
 from gateway.turn_context import TurnContext
 
 
-from tests.gateway.test_session_hygiene import HygieneCaptureAdapter
-
-
-class RecordingAdapter(HygieneCaptureAdapter):
+class RecordingAdapter(LocalSessionAdapter):
     config = SimpleNamespace(extra={})
 
     def __init__(self):
-        super().__init__()
+        super().__init__(SimpleNamespace(runner=None, sessions={}))
         self.sent = []
 
     async def send(self, chat_id, content, **kwargs):
@@ -126,5 +124,5 @@ def test_direct_warning_delivery_keeps_failure_state(tmp_path, monkeypatch, enab
     asyncio.run(gateway._run_agent_inactivity_warning(SimpleNamespace(agent_warning=60, agent_timeout=120), source, {}))
     asyncio.run(gateway._send_session_db_warning_notifications())
     assert len(adapter.sent) == (2 if enabled else 0)
-    assert gateway._send_home_channel_message.await_count == int(enabled)
+    assert gateway._send_home_channel_message.await_count == 0
     assert gateway._session_db_init_error == "database is locked"

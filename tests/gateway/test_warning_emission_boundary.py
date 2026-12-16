@@ -1,10 +1,17 @@
 """Shared channel warning boundary: policy, actual receipt, and stream isolation."""
 import json
+from types import SimpleNamespace
 from unittest.mock import AsyncMock
 
 import pytest
 from gateway.platforms.base import SendResult
+from gateway.session_local import LocalSessionAdapter
 from tests.gateway.test_session_hygiene import HygieneCaptureAdapter
+
+
+class PalAdapter(LocalSessionAdapter):
+    def __init__(self):
+        super().__init__(SimpleNamespace(runner=None, sessions={}))
 
 
 @pytest.mark.asyncio
@@ -14,7 +21,7 @@ async def test_emit_warning_preserves_transport_receipt_and_input_metadata(tmp_p
     monkeypatch.setenv("HERMES_MANAGED_DIR", str(tmp_path / "managed"))
     cfg = {} if setting is None else {"display": {"suppress_warning_notifications": setting}}
     (tmp_path / "config.yaml").write_text(json.dumps(cfg))
-    adapter = HygieneCaptureAdapter()
+    adapter = PalAdapter()
     failure = SendResult(success=False, error="fixture transport rejection")
     adapter.send = AsyncMock(return_value=failure)
     metadata = {"thread_id": "123"}
@@ -36,7 +43,20 @@ async def test_emit_warning_uses_logical_override_and_does_not_swallow_send_erro
     (tmp_path / "config.yaml").write_text(json.dumps({"display": {
         "suppress_warning_notifications": True,
         "platforms": {"slack": {"suppress_warning_notifications": False}}}}))
-    adapter = HygieneCaptureAdapter()
+    adapter = PalAdapter()
     adapter.send = AsyncMock(side_effect=RuntimeError("fixture transport failure"))
     with pytest.raises(RuntimeError, match="fixture transport failure"):
         await adapter.emit_warning("chat", "diagnostic", logical_platform="slack")
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("setting", [None, False, True])
+async def test_emit_warning_on_a_non_pal_adapter_sends_nothing(tmp_path, monkeypatch, setting):
+    monkeypatch.setenv("HERMES_HOME", str(tmp_path))
+    monkeypatch.setenv("HERMES_MANAGED_DIR", str(tmp_path / "managed"))
+    cfg = {} if setting is None else {"display": {"suppress_warning_notifications": setting}}
+    (tmp_path / "config.yaml").write_text(json.dumps(cfg))
+    adapter = HygieneCaptureAdapter()
+    adapter.send = AsyncMock(return_value=SendResult(success=True))
+    assert await adapter.emit_warning("chat", "diagnostic", logical_platform="slack") is None
+    adapter.send.assert_not_awaited()

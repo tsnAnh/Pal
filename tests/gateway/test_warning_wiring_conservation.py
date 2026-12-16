@@ -2,20 +2,24 @@
 from types import SimpleNamespace as NS
 from unittest.mock import patch
 
+import pytest
+
 from gateway.run_turn_runner import TurnRunner
 from gateway.turn_context import TurnContext
 from gateway.config import Platform
 from gateway.session import SessionSource
+from tests.gateway.test_warning_notifications import RecordingAdapter
 
 
 
-
-def test_concrete_gateway_sinks_hide_all_freeform_muted_turn_output():
+@pytest.mark.parametrize("pal", [True, False])
+def test_concrete_gateway_sinks_hide_all_freeform_muted_turn_output(pal):
     for muted in (False, True, False):
         scheduled = []
         ctx = TurnContext(source=SessionSource(platform=Platform.TELEGRAM, chat_id="offline"),
             user_config={"display": {"platforms": {"telegram": {"long_running_notifications": True}}}},
-            mute_notification_reply=muted)
+            mute_notification_reply=muted,
+            _status_adapter_pinned=RecordingAdapter() if pal else None)
         holder = NS(_ctx=ctx, _status_live=lambda: True,
             _schedule=lambda coro, *args: scheduled.append(coro),
             _runner=NS(_deliver_platform_notice=lambda *args: "notice-send"))
@@ -26,4 +30,4 @@ def test_concrete_gateway_sinks_hide_all_freeform_muted_turn_output():
             TurnRunner._status_callback_sync(holder, "warn", "warning")
             TurnRunner._notice_callback_sync(holder, NS(level="info", text="info"))
             TurnRunner._notice_callback_sync(holder, NS(level="warn", text="warning"))
-        assert len(scheduled) == (0 if muted else 4)
+        assert len(scheduled) == (0 if muted else 4 if pal else 2)

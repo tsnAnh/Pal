@@ -217,7 +217,7 @@ class TestMattermostSend:
         assert payload["root_id"] == "bad_root"
 
     @pytest.mark.asyncio
-    async def test_notify_send_with_invalid_thread_root_falls_back_flat_with_warning(self):
+    async def test_notify_send_with_invalid_thread_root_falls_back_flat_without_warning(self):
         """Notify-worthy replies may fall back flat so the answer is not lost."""
         self.adapter._reply_mode = "thread"
         self.adapter._api_get = AsyncMock(return_value={"id": "bad_root", "root_id": ""})
@@ -240,8 +240,7 @@ class TestMattermostSend:
         assert threaded_payload["root_id"] == "bad_root"
         assert "root_id" not in flat_payload
         assert flat_payload["channel_id"] == "channel_1"
-        assert "Mattermost thread delivery failed" in flat_payload["message"]
-        assert "Final answer body" in flat_payload["message"]
+        assert flat_payload["message"] == "Final answer body"
 
 
     @pytest.mark.asyncio

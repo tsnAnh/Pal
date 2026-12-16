@@ -17,6 +17,7 @@ from gateway.config import GatewayConfig, Platform, load_gateway_config
 from gateway.run_turn import _unexpected_silence_reply
 from gateway.session import SessionSource
 from gateway.session_identity import RoutingIdentity
+from gateway.session_local import LocalSessionAdapter
 from hermes_constants import get_hermes_home
 from tests.gateway.test_active_turn_recovery import _close_store_handles, _db_runner, _entry_for
 from tests.gateway.test_gateway_silence_tokens import _runner
@@ -51,13 +52,22 @@ def _result(**changes):
     return {"final_response": "NO_REPLY", "failed": False, "api_calls": 1, "messages": [], **changes}
 
 
-async def _live(runner, event, result=None):
+def _pal_destination(runner, pal=True):
+    """Where the reply is delivered: the Pal app's own adapter, or an unknown destination."""
+    runner._delivery_adapter_for = lambda _source: (
+        LocalSessionAdapter(SimpleNamespace(runner=None, sessions={})) if pal else None)
+    return runner
+
+
+async def _live(runner, event, result=None, pal=True):
+    _pal_destination(runner, pal)
     runner._run_agent = AsyncMock(return_value=result or _result())
     return await runner._handle_message_with_agent(event, event.source, "lane", 1)
 
 
-async def _queued(runner, source, result=None, reply_expected=None):
+async def _queued(runner, source, result=None, reply_expected=None, pal=True):
     """Return the text the queued first-response branch would send, or None when it stays silent."""
+    _pal_destination(runner, pal)
     result = result or _result()
     runner._deliver_queued_first_response = AsyncMock(return_value=True)
     ctx = SimpleNamespace(session_key="lane", source=source, stream_consumer_holder=[None],
@@ -69,9 +79,10 @@ async def _queued(runner, source, result=None, reply_expected=None):
     return calls[0].args[0] if calls else None
 
 
-async def _recovered(runner, event, tmp_path, platform):
+async def _recovered(runner, event, tmp_path, platform, pal=True):
     """Finish a real live turn, crash before delivery, restart: what recovery owes the chat."""
     from gateway.delivery_ledger import sweep_recoverable
+    _pal_destination(runner, pal)
     _, store = _db_runner(tmp_path)
     runner.session_store = store
     runner._run_agent = AsyncMock(return_value=_result(agent_persisted=False, messages=[
@@ -80,6 +91,7 @@ async def _recovered(runner, event, tmp_path, platform):
         await runner._handle_message_with_agent(event, event.source, store._generate_session_key(event.source), 1)
         _close_store_handles(store)
         recovered, store = _db_runner(tmp_path)
+        _pal_destination(recovered, pal)
         await recovered._recover_unclean_sessions()
         owed = sweep_recoverable(deliverable_platforms={platform})
         assert _entry_for(store, event.source).active_turn_token is None
@@ -335,3 +347,20 @@ def test_routed_lookup_agrees_with_the_gateway_loader(monkeypatch, tmp_path, raw
     runner.config = GatewayConfig()
 
     assert runner._room_allow_silence(source) is primary
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("raw", [{}, {"display": {"suppress_warning_notifications": False}},
+                                 {"platforms": {"slack": {"allow_silence": False}}}],
+                         ids=["unset", "warnings-visible", "allow-silence-false"])
+@pytest.mark.parametrize("lane", ["normal", "queued", "recovery"])
+async def test_another_chat_never_gets_the_rejected_silence_notice(monkeypatch, tmp_path, raw, lane):
+    _write(get_hermes_home(), raw)
+    runner = _runner(monkeypatch, tmp_path)
+    runner.config = load_gateway_config()
+    if lane == "normal":
+        assert await _live(runner, _event(_slack_source(), reply_expected=True), pal=False) == ""
+    elif lane == "queued":
+        assert await _queued(runner, _slack_source(), reply_expected=True, pal=False) is None
+    else:
+        assert not await _recovered(runner, _event(_slack_source()), tmp_path, "slack", pal=False)

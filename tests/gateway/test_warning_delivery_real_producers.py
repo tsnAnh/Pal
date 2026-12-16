@@ -40,9 +40,7 @@ async def test_signal_pacing_producer_keeps_actual_image_delivery(policy, monkey
     adapter.send = AsyncMock(return_value=SendResult(success=True))
     result = await adapter.send_multiple_images("recipient", [(path.as_uri(), "caption")])
     assert result.success
-    assert adapter.send.await_count == (0 if policy else 1)
-    if not policy:
-        assert "rate limit" in adapter.send.call_args.args[1]
+    adapter.send.assert_not_awaited()
     assert adapter._rpc.call_args.args[1]["attachments"] == [str(path)]
     scheduler.acquire.assert_awaited_once_with(1)
     scheduler.report_rpc_duration.assert_awaited_once()
@@ -63,14 +61,10 @@ async def test_slack_actual_upload_failure_keeps_caption_and_source_log(policy, 
     result = await adapter.send_document("C123", str(path), caption=caption, metadata={"thread_id": "123.456"})
     client.files_upload_v2.assert_awaited_once()
     assert "upload rejected" in caplog.text
-    if policy:
-        assert not result.success and result.message_id is None
-        assert adapter.send.await_count == bool(caption)
-        if caption:
-            assert adapter.send.call_args.args[1] == caption
-    else:
-        assert result.success and result.message_id == "fallback"  # legacy return semantics
-        assert "Couldn't deliver" in adapter.send.call_args.args[1]
+    assert not result.success and result.message_id is None
+    assert adapter.send.await_count == bool(caption)
+    if caption:
+        assert adapter.send.call_args.args[1] == caption
     if adapter.send.await_count:
         assert adapter.send.call_args.kwargs["metadata"] == {"thread_id": "123.456"}
 
@@ -100,7 +94,16 @@ async def test_discord_admin_alert_uses_owner_and_logical_destination(tmp_path, 
     async def send(chat_id, text):
         wire.append((chat_id, text, get_hermes_home()))
         return SendResult(success=True)
-    maps = {n: {Platform.TELEGRAM: SimpleNamespace(send=send),
+    from gateway.session_local import LocalSessionAdapter
+
+    class PalWire(LocalSessionAdapter):
+        def __init__(self):
+            super().__init__(SimpleNamespace(runner=None, sessions={}))
+
+        async def send(self, chat_id, content, reply_to=None, metadata=None):
+            return await send(chat_id, content)
+
+    maps = {n: {Platform.TELEGRAM: PalWire(),
                 Platform.SLACK: SimpleNamespace(send=AsyncMock())} for n in ("a", "b")}
     runner = SimpleNamespace(adapters={}, _adapters_for_profile=maps.get)
     for name in ("a", "b", "a"):

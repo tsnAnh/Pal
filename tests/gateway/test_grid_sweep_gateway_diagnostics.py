@@ -1,5 +1,5 @@
 """Code-flow grid sweep (NOUS-368, wave 1): three pre-existing automatic gateway diagnostics that
-bypassed the warning boundary. absent/false = legacy bytes; true suppresses ONLY the diagnostic;
+bypassed the warning boundary. a non-Pal chat never carries the diagnostic, whatever the setting;
 requested outcomes (an in-chat /restart's own ack, the requested background result) are untouched."""
 from __future__ import annotations
 
@@ -43,11 +43,7 @@ async def test_shutdown_notice_to_active_chats_and_home_channel_honors_policy(tm
     await runner._notify_active_sessions_of_shutdown()
 
     chats = [c for c, _m, _meta in adapter.sent_calls]
-    if setting is True:
-        assert chats == [], adapter.sent_calls
-    else:
-        assert sorted(chats) == sorted([source.chat_id, "home-chat"])
-        assert all("Hermes is shutting down" in m for _c, m, _meta in adapter.sent_calls)
+    assert chats == [], adapter.sent_calls
 
 
 @pytest.mark.asyncio
@@ -90,7 +86,7 @@ async def test_unauthorized_owner_hint_honors_policy_and_stranger_stays_silent(t
 
     chats = [c for c, _m, _meta in adapter.sent_calls]
     assert "dm-777" not in chats
-    assert chats.count("home-1") == (0 if setting is True else 1)
+    assert chats.count("home-1") == 0
     assert runner.pairing_store.list_pending("telegram") == []
 
 
@@ -117,13 +113,7 @@ async def test_background_task_failure_notice_honors_policy(tmp_path, monkeypatc
          patch.object(runner, "_resolve_session_agent_runtime", side_effect=RuntimeError("BG_REAL_CRASH")):
         await runner._run_background_task("do the thing", source, "bg_test")
 
-    if setting is True:
-        adapter.send.assert_not_called()
-    else:
-        adapter.send.assert_called_once()
-        args, kwargs = adapter.send.call_args
-        content = kwargs.get("content") or (args[1] if len(args) > 1 else "")
-        assert "failed before finishing" in content
+    adapter.send.assert_not_called()
 
 
 @pytest.mark.asyncio

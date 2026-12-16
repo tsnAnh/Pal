@@ -32,5 +32,5 @@ async def test_real_voice_file_send_filters_only_generated_caption(tmp_path, mon
     upload.assert_awaited_once()
     items = [item for payload in posts for item in payload["msg"]["item_list"]]
     text = [item["text_item"]["text"] for item in items if "text_item" in item]
-    assert text == ([caption] if caption else [] if setting is True else ["[voice message as attachment]"])
+    assert text == ([caption] if caption else [])
     assert len([item for item in items if "file_item" in item]) == 1

@@ -1604,11 +1604,11 @@ class TestMediaFallbackDoesNotLeakHostPath:
             file_path=self.SENSITIVE_PATH,
             file_name="report.pdf",
         )
-        assert result.success
-        sent_text = adapter.sent[0]["content"]
-        assert self.SENSITIVE_PATH not in sent_text
-        assert "/home/" not in sent_text
-        assert "report.pdf" in sent_text
+        assert not result.success
+        assert adapter.sent == []
+        assert self.SENSITIVE_PATH not in result.error
+        assert "/home/" not in result.error
+        assert "report.pdf" in result.error
 
 
     @pytest.mark.asyncio

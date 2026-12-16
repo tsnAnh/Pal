@@ -44,7 +44,7 @@ async def test_notification_projection_preserves_source_outcome(tmp_path, monkey
 
     with patch.object(adapter, "_create_agent", return_value=agent), patch.object(adapter, "_finish_turn_result", side_effect=record_finish):
         result, usage = await adapter._run_agent("internal event", [], session_id="session", notification_category=category)
-    muted = setting is True and category == "diagnostic"
+    muted = category == "diagnostic"
     assert finished == [expected]
     assert source["final_response"] == expected["final_response"]
     assert result["final_response"] == "execution evidence"
@@ -68,7 +68,7 @@ async def test_pre_agent_auth_diagnostic_obeys_policy_without_losing_logs(tmp_pa
     with patch.object(adapter, "_create_agent", side_effect=_ProviderAuthResolutionError("fixture unavailable")):
         result, usage = await adapter._run_agent("internal event", [], session_id="session", notification_category="diagnostic")
     assert "fixture unavailable" in result["final_response"]
-    assert bool(result.get("_notification_presentation_suppressed")) is (setting is True)
+    assert bool(result.get("_notification_presentation_suppressed")) is True
     assert "fixture unavailable" in caplog.text
     assert result["api_calls"] == 0 and usage["total_tokens"] == 0
     assert adapter._inflight_agent_runs == 0
@@ -117,10 +117,7 @@ async def test_http_diagnostic_projection_keeps_source_and_terminal_flags(tmp_pa
     assert response.status == 200, wire
     assert source["final_response"] == "private diagnostic evidence"
     assert source["error"] == "private diagnostic detail"
-    if setting is True:
-        assert "private diagnostic" not in wire
-    else:
-        assert "private diagnostic evidence" in wire
+    assert "private diagnostic" not in wire
     if stream:
         frames = [json.loads(line[6:]) for line in wire.splitlines()
                   if line.startswith("data: ") and line != "data: [DONE]"]
@@ -158,7 +155,7 @@ async def test_http_unhandled_diagnostic_error_is_quiet_but_failed(tmp_path, mon
             wire = await response.text()
     assert response.status == (200 if stream else 500), wire
     assert "private constructor failure" in caplog.text
-    assert ("private constructor failure" in wire) is (setting is not True)
+    assert "private constructor failure" not in wire
     if stream:
         frames = [json.loads(line[6:]) for line in wire.splitlines()
                   if line.startswith("data: ") and line != "data: [DONE]"]

@@ -10,6 +10,7 @@ import gateway.run as gateway_run
 from gateway.config import GatewayConfig, Platform
 from gateway.platforms.event import MessageEvent
 from gateway.session import SessionEntry, SessionSource
+from gateway.session_local import LocalSessionAdapter
 from gateway.response_filters import (
     is_intentional_silence_agent_result,
     is_intentional_silence_response,
@@ -33,6 +34,10 @@ def _event(*, internal: bool = False, reply_expected=None):
         internal=internal,
         reply_expected=reply_expected,
     )
+
+
+def _pal_adapter():
+    return LocalSessionAdapter(SimpleNamespace(runner=None, sessions={}))
 
 
 def _runner(monkeypatch, tmp_path):
@@ -94,9 +99,11 @@ def test_failed_agent_result_never_counts_as_intentional_silence():
 
 
 @pytest.mark.asyncio
+@pytest.mark.parametrize("pal", [True, False], ids=["pal", "other-chat"])
 @pytest.mark.parametrize("reply_expected", [None, True], ids=["adapter-unknown", "addressed"])
-async def test_human_turn_gets_a_visible_fallback_for_a_silence_marker(monkeypatch, tmp_path, reply_expected):
+async def test_human_turn_gets_a_visible_fallback_for_a_silence_marker(monkeypatch, tmp_path, reply_expected, pal):
     runner = _runner(monkeypatch, tmp_path)
+    runner._delivery_adapter_for = lambda _source: _pal_adapter() if pal else None
     runner._run_agent = AsyncMock(return_value={
         "final_response": "[SILENT]",
         "messages": [
@@ -114,7 +121,10 @@ async def test_human_turn_gets_a_visible_fallback_for_a_silence_marker(monkeypat
         _event(reply_expected=reply_expected), _source(), "agent:main:telegram:group:-1001:12345", 1
     )
 
-    assert response and not is_intentional_silence_response(response)
+    if pal:
+        assert response and not is_intentional_silence_response(response)
+    else:
+        assert response == ""
 
 
 @pytest.mark.asyncio
@@ -185,8 +195,10 @@ async def test_scheduled_heartbeat_silence_suppresses_delivery(monkeypatch, tmp_
 
 
 @pytest.mark.asyncio
-async def test_queued_human_turn_also_gets_the_visible_fallback():
+@pytest.mark.parametrize("pal", [True, False], ids=["pal", "other-chat"])
+async def test_queued_human_turn_also_gets_the_visible_fallback(pal):
     runner = gateway_run.GatewayRunner(GatewayConfig())
+    runner._delivery_adapter_for = lambda _source: _pal_adapter() if pal else None
     runner._deliver_queued_first_response = AsyncMock()
     turn_ctx = SimpleNamespace(
         session_key="agent:main:telegram:group:-1001:12345",
@@ -206,8 +218,11 @@ async def test_queued_human_turn_also_gets_the_visible_fallback():
         turn_ctx, None, result, result, None,
     )
 
-    delivered = runner._deliver_queued_first_response.await_args.args[0]
-    assert delivered and not is_intentional_silence_response(delivered)
+    if pal:
+        delivered = runner._deliver_queued_first_response.await_args.args[0]
+        assert delivered and not is_intentional_silence_response(delivered)
+    else:
+        assert not any(call.args[0] for call in runner._deliver_queued_first_response.await_args_list)
 
 
 @pytest.mark.asyncio
@@ -255,14 +270,20 @@ async def test_queued_terminal_turn_owns_the_silence_verdict(monkeypatch, tmp_pa
     runner._run_agent = AsyncMock(return_value=_result("internal_notification"))
     assert await runner._handle_message_with_agent(
         _event(), _source(), "agent:main:telegram:group:-1001:12345", 1) == ""
-    # Internal opener, human terminal turn: visible fallback.
+    # Internal opener, human terminal turn: visible fallback in the Pal app, nothing in another chat.
     runner = _runner(monkeypatch, tmp_path)
+    runner._run_agent = AsyncMock(return_value=_result(None))
+    assert await runner._handle_message_with_agent(
+        _event(internal=True), _source(), "agent:main:telegram:group:-1001:12345", 1) == ""
+    runner = _runner(monkeypatch, tmp_path)
+    runner._delivery_adapter_for = lambda _source: _pal_adapter()
     runner._run_agent = AsyncMock(return_value=_result(None))
     response = await runner._handle_message_with_agent(
         _event(internal=True), _source(), "agent:main:telegram:group:-1001:12345", 1)
     assert response and not is_intentional_silence_response(response)
-    # Unaddressed opener, addressed terminal turn: visible fallback.
+    # Unaddressed opener, addressed terminal turn: visible fallback in the Pal app.
     runner = _runner(monkeypatch, tmp_path)
+    runner._delivery_adapter_for = lambda _source: _pal_adapter()
     runner._run_agent = AsyncMock(return_value=_result(None, True))
     response = await runner._handle_message_with_agent(
         _event(reply_expected=False), _source(), "agent:main:telegram:group:-1001:12345", 1)
@@ -282,8 +303,10 @@ def test_one_turn_answering_several_messages_is_addressed_if_any_was(opener, abs
 
 
 @pytest.mark.asyncio
-async def test_empty_success_still_gets_empty_response_warning(monkeypatch, tmp_path):
+@pytest.mark.parametrize("pal", [True, False], ids=["pal", "other-chat"])
+async def test_empty_success_still_gets_empty_response_warning(monkeypatch, tmp_path, pal):
     runner = _runner(monkeypatch, tmp_path)
+    runner._delivery_adapter_for = lambda _source: _pal_adapter() if pal else None
     runner._run_agent = AsyncMock(return_value={
         "final_response": "",
         "messages": [
@@ -301,7 +324,7 @@ async def test_empty_success_still_gets_empty_response_warning(monkeypatch, tmp_
         _event(), _source(), "agent:main:telegram:group:-1001:12345", 1
     )
 
-    assert response.strip()
+    assert bool(response.strip()) is pal
 
 
 @pytest.mark.asyncio

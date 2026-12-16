@@ -10,6 +10,7 @@ import pytest
 from gateway.config import GatewayConfig
 from gateway.session_identity import RoutingIdentity
 from tests.gateway.test_gateway_silence_tokens import _event, _runner, _source
+from tests.gateway.test_platform_allow_silence import _pal_destination
 from tests.gateway.test_active_turn_recovery import _close_store_handles, _db_runner, _entry_for
 
 
@@ -70,7 +71,8 @@ async def test_room_config_controls_delivery(monkeypatch, tmp_path, lane, settin
                             "display_metadata": {"reply_expected": reply_expected}},
                            {"role": "assistant", "content": "NO_REPLY"}]}
     if lane == "normal":
-        adapter = SimpleNamespace(send=AsyncMock())
+        adapter = _pal_destination(runner)._delivery_adapter_for(source)
+        adapter.send = AsyncMock()
         runner._delivery_adapter_for = lambda _: adapter
         if setting is True and reply_expected is None:
             result["already_sent"] = True
@@ -83,6 +85,7 @@ async def test_room_config_controls_delivery(monkeypatch, tmp_path, lane, settin
         rows = [c.args[1] for c in runner.session_store.append_to_transcript.call_args_list]
         assert any(r.get("content") == "NO_REPLY" for r in rows)
     elif lane == "queued":
+        _pal_destination(runner)
         runner._deliver_queued_first_response = AsyncMock(return_value=True)
         ctx = SimpleNamespace(session_key="lane", source=source, stream_consumer_holder=[None],
                               mute_notification_reply=False, persist_user_display_kind=(
@@ -93,6 +96,7 @@ async def test_room_config_controls_delivery(monkeypatch, tmp_path, lane, settin
         assert runner._deliver_queued_first_response.called is not silent
     else:
         from gateway.delivery_ledger import sweep_recoverable
+        _pal_destination(runner)
         _, store = _db_runner(tmp_path)
         runner.session_store = store
         result["agent_persisted"] = False
@@ -103,6 +107,7 @@ async def test_room_config_controls_delivery(monkeypatch, tmp_path, lane, settin
             # Re-open the routing index and DB: the verdict must survive a process restart.
             _close_store_handles(store)
             recovered, store = _db_runner(tmp_path)
+            _pal_destination(recovered)
             assert await recovered._recover_unclean_sessions() == (0, 0 if silent else 1)
             assert bool(sweep_recoverable(deliverable_platforms={"telegram"})) is not silent
             assert _entry_for(store, source).active_turn_token is None
@@ -120,6 +125,7 @@ async def test_room_config_controls_delivery(monkeypatch, tmp_path, lane, settin
 async def test_opt_in_does_not_hide_unhealthy_or_empty_results(monkeypatch, tmp_path, lane, changes):
     runner = _runner(monkeypatch, tmp_path)
     source = _configure(runner, tmp_path)
+    _pal_destination(runner)
     result = {"final_response": "NO_REPLY", "failed": False, "api_calls": 1, "messages": [], **changes}
     if lane == "normal":
         runner._run_agent = AsyncMock(return_value=result)
@@ -138,6 +144,7 @@ async def test_opt_in_does_not_hide_unhealthy_or_empty_results(monkeypatch, tmp_
         from gateway.delivery_ledger import sweep_recoverable
         recovered, store = _db_runner(tmp_path)
         recovered.config = runner.config
+        _pal_destination(recovered)
         entry = store.get_or_create_session(source)
         store.mark_turn_active(entry.session_key)
         store.append_to_transcript(entry.session_id, {"role": "user", "content": "question"})
@@ -160,6 +167,7 @@ async def test_opt_in_does_not_hide_unhealthy_or_empty_results(monkeypatch, tmp_
 async def test_queued_terminal_source_owns_policy(monkeypatch, tmp_path, terminal_opted_in):
     runner = _runner(monkeypatch, tmp_path)
     opted = _configure(runner, tmp_path)
+    _pal_destination(runner)
     from gateway.session_identity import replace_source
     guarded_home = tmp_path / "guarded"
     guarded_home.mkdir()
@@ -214,6 +222,7 @@ async def test_agent_persisted_final_survives_trailing_session_metadata(monkeypa
 async def test_recovery_keeps_guard_without_exact_completed_decision(tmp_path, mismatch):
     from gateway.delivery_ledger import sweep_recoverable
     runner, store = _db_runner(tmp_path)
+    _pal_destination(runner)
     source = _source()
     entry = store.get_or_create_session(source)
     token = store.mark_turn_active(entry.session_key)
@@ -254,7 +263,7 @@ def test_served_profile_lookup_reads_every_platform_block_layout(monkeypatch, tm
 
 def test_failed_room_lookup_keeps_the_reply_rule(monkeypatch, tmp_path):
     from gateway.profile_routing import ProfileRouteRejected
-    runner = _runner(monkeypatch, tmp_path)
+    runner = _pal_destination(_runner(monkeypatch, tmp_path))
     source = _source()
     source.profile = "gone"
 
@@ -292,3 +301,41 @@ def test_primary_profile_keeps_the_supplied_config(monkeypatch, tmp_path, runtim
     source._identity = RoutingIdentity("primary", runtime, tmp_path, home, multiplexed=False)
 
     assert runner._room_allow_silence(source) is (True if expected else None)
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("lane", ["normal", "queued", "recovery"])
+@pytest.mark.parametrize("setting", [False, None, True])
+async def test_another_chat_never_gets_the_rejected_silence_notice(monkeypatch, tmp_path, lane, setting):
+    from gateway.delivery_ledger import sweep_recoverable
+    runner = _runner(monkeypatch, tmp_path)
+    source = _configure(runner, tmp_path, setting=setting)
+    result = {"final_response": "NO_REPLY", "failed": False, "api_calls": 1,
+              "messages": [{"role": "user", "content": "question", "display_metadata": {"reply_expected": True}},
+                           {"role": "assistant", "content": "NO_REPLY"}]}
+    if lane == "normal":
+        runner._run_agent = AsyncMock(return_value=result)
+        assert await runner._handle_message_with_agent(_event(reply_expected=True), source, "lane", 1) == ""
+    elif lane == "queued":
+        runner._deliver_queued_first_response = AsyncMock(return_value=True)
+        ctx = SimpleNamespace(session_key="lane", source=source, stream_consumer_holder=[None],
+                              mute_notification_reply=False, persist_user_display_kind=None,
+                              reply_expected=True, _status_thread_metadata=None,
+                              event_message_id=None, inbound_message_id="42", run_generation=1)
+        await runner._run_agent_deliver_first_response(ctx, None, result, result, None)
+        runner._deliver_queued_first_response.assert_not_awaited()
+    else:
+        _, store = _db_runner(tmp_path)
+        runner.session_store = store
+        result["agent_persisted"] = False
+        runner._run_agent = AsyncMock(return_value=result)
+        event = _event(reply_expected=True)
+        event.source = source
+        try:
+            await runner._handle_message_with_agent(event, source, store._generate_session_key(source), 1)
+            _close_store_handles(store)
+            recovered, store = _db_runner(tmp_path)
+            assert await recovered._recover_unclean_sessions() == (0, 0)
+            assert not sweep_recoverable(deliverable_platforms={"telegram"})
+        finally:
+            _close_store_handles(store)

@@ -6,6 +6,7 @@ from __future__ import annotations
 from types import SimpleNamespace
 
 from gateway.config import Platform
+from gateway.session_local import LocalSessionAdapter
 
 
 def _local_turn(published):
@@ -13,7 +14,7 @@ def _local_turn(published):
     turn = object.__new__(TurnRunner)
     turn._ctx = SimpleNamespace(
         source=SimpleNamespace(platform=Platform.LOCAL, chat_id='chat', chat_type='dm'),
-        mute_notification_reply=False, _status_adapter=object(), _run_still_current=lambda: True,
+        mute_notification_reply=False, _status_adapter=LocalSessionAdapter(SimpleNamespace(runner=None, sessions={})), _run_still_current=lambda: True,
         session_key='agent:main:local:dm:chat', run_generation=1, user_config={},
     )
     turn._runner = SimpleNamespace()

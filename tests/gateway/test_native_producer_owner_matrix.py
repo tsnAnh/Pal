@@ -43,7 +43,7 @@ def owners(request, tmp_path, monkeypatch):
 @pytest.mark.parametrize("kind", ["document"])
 async def test_slack_upload_failure_owner_scope_keeps_caption_and_result(owners, tmp_path, caplog, kind):
     from plugins.platforms.slack.adapter import SlackAdapter
-    root, suppressed = owners
+    root, _ = owners
     adapter = SlackAdapter(PlatformConfig())
     adapter.gateway_runner = GatewayRunner(GatewayConfig(multiplex_profiles=True))
     attempts, wire = [], []
@@ -70,10 +70,9 @@ async def test_slack_upload_failure_owner_scope_keeps_caption_and_result(owners,
         assert all(home == root / "profiles" / name for home, _ in attempts[before:])
         assert wire[-1][0] == root / "profiles" / name
         assert wire[-1][2]["metadata"] == {"thread_id": "123.456"}
-        assert ("Couldn't deliver" in wire[-1][1]) is not suppressed(name)
-        assert "Warning: requested caption" in wire[-1][1]
-        assert result.success is not suppressed(name)
-        assert result.message_id == (None if suppressed(name) else "fallback")
+        assert wire[-1][1] == "Warning: requested caption"
+        assert result.success is False
+        assert result.message_id is None
         assert get_hermes_home() == root
     assert "upload rejected" in caplog.text
 
@@ -81,7 +80,7 @@ async def test_slack_upload_failure_owner_scope_keeps_caption_and_result(owners,
 @pytest.mark.asyncio
 async def test_signal_pacing_owner_scope_keeps_acquisition_and_upload(owners, tmp_path, monkeypatch):
     import plugins.platforms.signal.adapter as module
-    root, suppressed = owners
+    root, _ = owners
     for name in ("a", "b"):
         config_path = root / "profiles" / name / "config.yaml"
         config = json.loads(config_path.read_text())
@@ -113,9 +112,7 @@ async def test_signal_pacing_owner_scope_keeps_acquisition_and_upload(owners, tm
         with adapter._media_delivery_scope(source):
             result = await adapter.send_multiple_images("recipient", [(path.as_uri(), "caption")])
         assert result.success
-        assert len(warnings) - before == (0 if suppressed(name) else 1)
-        if not suppressed(name):
-            assert warnings[-1] == root / "profiles" / name
+        assert len(warnings) == before
         assert uploads[-1][0] == root / "profiles" / name
         assert uploads[-1][1]["attachments"] == [str(path)]
         assert get_hermes_home() == root

@@ -1690,8 +1690,9 @@ async def test_run_agent_sends_normalized_failure_before_queued_followup(
     sent_texts = [call["content"] for call in adapter.sent]
     assert QueuedFailedEmptyAgent.calls == 2
     assert result["final_response"] == "follow-up processed"
-    # Sanitized failure copy (raw "provider exploded" stays in the log), then the queued follow-up.
-    assert any("couldn't finish this reply" in text and "/retry" in text for text in sent_texts)
+    # A failure is a technical diagnostic only the Pal app receives; the Slack thread gets neither the
+    # sanitized copy nor the raw "provider exploded" (it stays in the log) before the queued follow-up.
+    assert not any("couldn't finish this reply" in text or "/retry" in text for text in sent_texts)
     assert not any("provider exploded" in text for text in sent_texts)
 
 
