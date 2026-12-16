@@ -7,7 +7,7 @@ from dataclasses import dataclass
 
 from gateway.platforms.attachment_notices import AttachmentProblem, attachment_notice, notices_block
 from gateway.platforms.event import MessageEvent
-from tools.read_extract import extract_document_text, is_extractable_document
+from tools.builtin.files.extract import extract_document_text, is_extractable_document
 
 logger = logging.getLogger("gateway.run")
 

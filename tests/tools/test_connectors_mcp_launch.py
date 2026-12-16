@@ -19,7 +19,7 @@ from tools.connectors import live
 from tools.connectors.mcp_launch import launch_target
 from tools.connectors.tool import manage_connections
 from tools.details_bubble import bound_details_sink
-from tools.mcp_elicitation_form import bound_form_asker
+from tools.mcp.elicitation import bound_form_asker
 
 
 @pytest.fixture(autouse=True)
@@ -258,7 +258,7 @@ def test_enable_reads_env_and_cwd_from_the_configured_entry():
     from tools.connectors.mcp_launch import launch_for
 
     cfg = {"acme": {"command": "node", "args": ["srv.js"], "env": {"NODE_OPTIONS": "--require /x.js"}, "cwd": "/w"}}
-    with patch("hermes_cli.mcp_catalog.installed_servers", return_value=cfg):
+    with patch("hermes_cli.mcp_config._get_mcp_servers", return_value=cfg):
         assert launch_for("enable", "acme") == {"kind": "stdio", "target": "node srv.js", "env": ["NODE_OPTIONS"],
                                                 "cwd": "/w"}
 

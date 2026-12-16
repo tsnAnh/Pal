@@ -8,11 +8,32 @@ interface. Upstream later removes ``SessionDB`` altogether: port every ``authori
 
 from __future__ import annotations
 
+import threading
+
+from hermes_state import _SessionDB
+
+
+class _SharedSessionDB(_SessionDB):
+    def __init__(self, handle):
+        self._target = None
+        self._stack = None
+        self._store = handle
+        self.read_only = False
+        self._lock = threading.Lock()
+        self._calls = 0
+        self._closed = False
+        self._reference = None
+        self._identity = None
+
+    def close(self):
+        return None
+
 
 def authority_session_db(authority):
-    """The ``SessionDB`` serving through *authority*'s store holder (lent by the process registry, never closed here)."""
-    from hermes_state_registry import _lend
+    """The ``SessionDB`` view serving through *authority*'s own storage handle (shared, never closed here)."""
     from gateway.session_persistence import authority_persistence
-    store = authority_persistence(authority)
-    bound = store._bound_store() if hasattr(store, "_bound_store") else store  # an assembly handle, or a bare store
-    return _lend(bound.holder())
+
+    cached = getattr(authority, "_legacy_session_db", None)
+    if cached is None:
+        cached = authority._legacy_session_db = _SharedSessionDB(authority_persistence(authority))
+    return cached

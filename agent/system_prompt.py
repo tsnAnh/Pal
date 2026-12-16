@@ -325,8 +325,8 @@ def _skills_prompt(agent: Any) -> str:
     carried = tuple(getattr(agent, "_carried_skills", ()))
     if carried and agent_is_wake(agent):
         return wake_skills_line(carried, agent.valid_tool_names)
-    import model_tools
-    avail_toolsets = {model_tools.get_toolset_for_tool(tool_name) for tool_name in agent.valid_tool_names} - {None, ""}
+    from tools import schemas as tool_schemas
+    avail_toolsets = {tool_schemas.get_toolset_for_tool(tool_name) for tool_name in agent.valid_tool_names} - {None, ""}
     try:
         from agent.coding_context import coding_compact_skill_categories
         _compact_cats = coding_compact_skill_categories(platform=agent.platform, cwd=resolve_context_cwd())
@@ -369,7 +369,7 @@ def _bot_mode_parts(agent: Any) -> list[str]:
     date pinned in a months-long session is misinformation."""
     parts: list[str] = []
     try:
-        from tools.bot_mode_probe import epoch_line, get_bot_mode_protocol_section, is_bot_chat_agent
+        from bots.roster_probe import epoch_line, get_bot_mode_protocol_section, is_bot_chat_agent
         _bot_section = get_bot_mode_protocol_section(_agent_home(agent), force_refresh=True) if is_bot_chat_agent(agent) else None
         if _bot_section:
             parts.append(_bot_section)
@@ -441,7 +441,7 @@ def _default_platform_hint(platform_key: str, tool_names: Any = ()) -> str:
                 from hermes_cli.plugins import discover_plugins
                 discover_plugins()
                 _entry = platform_registry.get(platform_key)
-            hint = (_entry and _entry.platform_hint) or ""
+            hint = (_entry.platform_hint if _entry is not None else None) or ""
             _notes = [note for tool, note in ((_entry and _entry.platform_hint_tool_notes) or {}).items()
                       if tool in (tool_names or ())]
             if hint and _notes:
@@ -473,10 +473,12 @@ def _cron_delivery_hint(agent: Any) -> str:
     return f"Delivery destination ({deliver_key}): {hint}" if hint else ""
 
 
-def platform_hint(agent: Any) -> str:
+def platform_hint(agent: Any, *, reply_surface: str | None = None) -> str:
     """Built-in/plugin platform hint + Telegram rich-messages opt-in + config
     override + desktop TUI clarifier; cron agents also carry their delivery channel's hint."""
-    platform_key = (agent.platform or "").lower().strip()
+    platform_key = (reply_surface or agent.platform or "").lower().strip()
+    if reply_surface == "desktop" and agent.platform != "desktop":
+        return _resolve_platform_hint(agent, platform_key, _pb.DESKTOP_REPLY_HINT)
     default_hint = (BOT_CHAT_APP_HINT if platform_key == "cli" and getattr(agent, "_bot_chat_timeless_prompt", False)
                     else _default_platform_hint(platform_key, getattr(agent, "valid_tool_names", ())))
     _effective_hint = _resolve_platform_hint(agent, platform_key, default_hint)
@@ -601,8 +603,10 @@ def _guidance_parts(agent: Any) -> list[str]:
     parts.append(_tool_guidance_block(agent))  # None/empty entries are dropped by _join_tier
     if not agent.valid_tool_names:
         return parts
-    # Steering only lands inside tool results, so only reachable with tools; a one-shot has nobody to steer it.
-    if not (agent_is_oneshot(agent) or agent_is_wake(agent)):
+    # Steering only lands inside tool results, so only reachable with tools. A one-shot or wake has nobody to
+    # steer it, and a cron agent is never in any live-session map a steer is routed through: teaching
+    # either the trusted marker only gives the model a format to imitate and then obey (#82877).
+    if getattr(agent, "platform", None) != "cron" and not (agent_is_oneshot(agent) or agent_is_wake(agent)):
         parts.append(STEER_CHANNEL_NOTE)
     # agent.tool_use_enforcement / agent.execution_guidance: "auto" (default)
     # matches the hardcoded model lists; true/false force; a list gives custom
@@ -741,13 +745,15 @@ def _post_workspace_parts(agent: Any) -> list[str]:
     parts: list[str] = []
     if getattr(agent, "_environment_probe", True):
         try:
-            from tools.env_probe import get_environment_probe_line
+            from agent.environment_probe import get_environment_probe_line
             parts.append(get_environment_probe_line())
         except Exception:
             pass  # Probe failure must never block prompt build.
     if getattr(agent, "_bot_mode_protocol", True):
         parts.extend(_bot_mode_parts(agent))
     parts.append(platform_hint(agent))
+    from agent.user_device_prompt import agent_user_device_block
+    parts.append(agent_user_device_block(agent))  # "" unless the session has the user's computer
     return parts
 
 

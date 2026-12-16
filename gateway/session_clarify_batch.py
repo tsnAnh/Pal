@@ -39,7 +39,7 @@ def batch_answerable(turn) -> bool:
 
 def ask_clarify_batch(turn, questions) -> dict:
     from gateway.session_server_requests import ask_viewer_result
-    from tools.clarify_gateway import get_clarify_timeout
+    from approval.clarify_gateway import get_clarify_timeout
     authority, session_id, _generation = turn._approval_owner
     live = authority.sessions.get(session_id)
     agent = (getattr(turn._ctx, "agent_holder", None) or [None])[0]

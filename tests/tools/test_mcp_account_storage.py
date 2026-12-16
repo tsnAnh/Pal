@@ -7,7 +7,7 @@ import stat
 import pytest
 
 from hermes_constants import get_hermes_home
-from tools.mcp_oauth import HermesTokenStorage
+from tools.mcp.auth.flows import HermesTokenStorage
 
 pytest.importorskip("mcp.client.auth.oauth2")
 
@@ -48,7 +48,7 @@ def test_removing_one_account_leaves_the_others_and_a_plain_server_alone():
     for name in ("linear@work", "linear@home", "linear", "custom"):
         put(name, f"token-of-{name}")
 
-    from tools.mcp_oauth import remove_oauth_tokens
+    from tools.mcp.auth.flows import remove_oauth_tokens
     remove_oauth_tokens("linear@work")
 
     assert not HermesTokenStorage("linear@work").has_cached_tokens()
@@ -87,7 +87,7 @@ def test_re_authorizing_one_account_keeps_the_other_accounts_tokens():
 async def test_a_token_file_rewrite_is_noticed_per_account():
     from mcp.shared.auth import OAuthToken
 
-    from tools.mcp_oauth_manager import MCPOAuthManager, reset_manager_for_tests
+    from tools.mcp.auth.coordinator import MCPOAuthManager, reset_manager_for_tests
     reset_manager_for_tests()
     for name, access_token in (("linear@work", "one"), ("linear@home", "other")):
         await HermesTokenStorage(name).set_tokens(OAuthToken(access_token=access_token, token_type="Bearer", expires_in=3600))

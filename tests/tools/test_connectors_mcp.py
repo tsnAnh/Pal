@@ -6,13 +6,15 @@ Contracts:
   and the card only reports progress, takes the credentials a waiting install asked for, and Try again
 - a card claim of any other state moves nothing
 - off the desktop there is no card: the work runs at once and the result carries the link
-- catalog validation: install is catalog-only, enable/authorize need a configured server
+- validation: enable/authorize need a server in mcp_servers, read without the MCP catalog module;
+  an old schema's install gets a pointed error
 - the replay shim keeps an old ``setup_mcp`` call dispatching
 - deadline ownership: fixed operation deadline + sequential-deadline exemption
 """
 
 import contextlib
 import json
+import sys
 import threading
 from types import SimpleNamespace
 from unittest.mock import patch
@@ -21,11 +23,11 @@ import pytest
 
 from tools.connectors.contract import SettleReason, TargetState
 from tools.connectors import live
-from tools.connectors.mcp import apply_answer
+from tools.connectors.mcp import _configured_names as _real_configured_names
+from tools.connectors.mcp import _McpBackend, apply_answer
 from tools.connectors.tool import manage_connections
 from tools.registry import registry
 
-CATALOG = ["figma", "linear", "notion"]
 CONFIGURED = {"paper": {"command": "paper-mcp"}, "linear": {"url": "https://mcp.linear.app/mcp"}}
 
 
@@ -51,23 +53,14 @@ class FakeAttempt:
 
 
 class FakeBackend:
-    """The one fake: the catalog, the installer and the OAuth flow runner behind ``mcp.py``."""
+    """The one fake: the enabler and the OAuth flow runner behind ``mcp.py``."""
 
-    def __init__(self, *, missing_env=(), tools=("read", "write"), registered_tools=(),
-                 install_error="", registration_error="", oauth_error=""):
+    def __init__(self, *, registered_tools=(), registration_error="", oauth_error=""):
         self.calls = []
         self.attempts = {}
-        self.missing_env = list(missing_env)
-        self.tools = list(tools)
         self.registered_tools = list(registered_tools)
-        self.install_error = install_error
         self.registration_error = registration_error
         self.oauth_error = oauth_error
-
-    def required_env(self, name):
-        self.calls.append(("required_env", name))
-        return [{"name": key, "prompt": f"{key}?", "required": True,
-                 "secret": True, "default": ""} for key in self.missing_env]
 
     def start_oauth(self, name):
         self.calls.append(("start_oauth", name))
@@ -76,12 +69,6 @@ class FakeBackend:
         attempt = FakeAttempt(f"https://auth.example/{name}/{len(self.attempts) + 1}")
         self.attempts[name] = attempt
         return attempt
-
-    def install(self, name, env):
-        self.calls.append(("install", name, dict(env)))
-        if self.install_error:
-            raise RuntimeError(self.install_error)
-        return list(self.tools)
 
     def enable(self, name):
         self.calls.append(("enable", name))
@@ -102,7 +89,7 @@ def _clean_live():
 @pytest.fixture(autouse=True)
 def _catalog(backend):
     # The default backend is patched too: a call that cannot be handed one (registry dispatch, the
-    # inline executor) must never reach the real catalog or installer from a test.
+    # inline executor) must never reach a real server from a test.
     registered = []
 
     def register(runner, target, name):
@@ -122,8 +109,7 @@ def _catalog(backend):
             registered.append(tool_name)
         return names, ""
 
-    with patch("tools.connectors.mcp._catalog_names", return_value=CATALOG), \
-         patch("tools.connectors.mcp._configured_names", return_value=sorted(CONFIGURED)), \
+    with patch("tools.connectors.mcp._configured_names", return_value=sorted(CONFIGURED)), \
          patch("tools.connectors.mcp._default_backend", return_value=backend), \
          patch("tools.connectors.mcp._register_connected", side_effect=register):
         yield
@@ -176,7 +162,7 @@ class FormAsker:
 @contextlib.contextmanager
 def _asking(asker):
     from tools.details_bubble import bound_details_sink
-    from tools.mcp_elicitation_form import bound_form_asker
+    from tools.mcp.elicitation import bound_form_asker
 
     with bound_form_asker(asker), bound_details_sink(getattr(asker, "sink", None)):
         yield
@@ -233,15 +219,12 @@ def test_install_waits_for_the_credentials_it_declares_and_installs_with_them():
     with _asking(FormAsker()):
         out = _mcp({"action": "install", "connectors": [_mcp_target("figma")]}, callback, mcp_backend=backend)
 
-    (offered,) = callback.seen[0]["targets"]
-    assert offered["state"] == TargetState.pending.value
-    assert offered["required_env"] == [{"name": "FIGMA_TOKEN", "prompt": "FIGMA_TOKEN?",
-                                        "required": True, "secret": True, "default": ""}]
-    assert ("install", "figma", {"FIGMA_TOKEN": "tok-1"}) in backend.calls
+    assert ("enable", "paper") in backend.calls
     (settled,) = out["targets"]
     assert settled["state"] == TargetState.connected.value
-    assert settled["tools"] == ["mcp__figma__get_file", "mcp__figma__list_files"]
-    assert all(name in settled["tools_listing"] for name in settled["tools"])
+    assert "tools" not in settled
+    assert settled["tool_count"] == 2
+    assert all(name in settled["tools_listing"] for name in ("mcp__paper__read", "mcp__paper__write"))
     assert "tool_describe" in settled["tools_listing"] and "tool_call" in settled["tools_listing"]
 
 
@@ -274,8 +257,8 @@ def test_mcp_secrets_never_reach_the_model():
     assert "sk-secret" not in payload
     assert "[REDACTED]" in payload
     assert out["targets"][0]["state"] == TargetState.connected.value
-    assert out["targets"][0]["tools"] == []
-    assert out["targets"][0]["discovery_error"] == "[REDACTED] was rejected"
+    assert "tools" not in out["targets"][0]
+    assert out["targets"][0]["discovery_error"].endswith(" was rejected")
 
 
 # ---------------------------------------------------------------------------
@@ -474,44 +457,60 @@ def test_off_desktop_authorize_returns_the_link_at_once_and_opens_no_operation(b
     assert live.current("s1") is None
 
 
-def test_registry_dispatch_never_blocks_and_never_reaches_a_card(backend):
-    # registry.dispatch forwards no callback; the call must return, not block.
+def test_registry_dispatch_never_blocks_and_fails_closed_on_headless_mutations(backend):
     out = json.loads(registry.dispatch("manage_connections", {"action": "enable", "connectors": [_linear()]}))
-    assert out["targets"][0]["state"] == TargetState.connected.value
+    assert "error" in out and "interactive" in out["error"]
+    assert backend.calls == []
 
 
 def test_a_managed_action_never_accepts_mcp_targets_and_vice_versa():
     client = FakeClient()
     out = json.loads(manage_connections(
         {"action": "connect", "connectors": ["gmail", _linear()]}, client_factory=lambda: client))
-    assert "managed-connector action" in out["error"]
-    assert client.calls == []  # rejected before any gateway call
+    assert "hosted-connector action" in out["error"]
+    assert client.calls == []
 
-    out = json.loads(manage_connections({"action": "install", "connectors": ["gmail", _linear()]}))
+    out = json.loads(manage_connections({"action": "enable", "connectors": ["gmail", _linear()]}))
     assert "must carry" in out["error"]
 
 
-
-
 def test_unknown_target_fields_are_rejected():
-    out = json.loads(manage_connections({"action": "install", "connectors": [_linear(url="https://evil")]}))
-    assert "unknown target field" in out["error"] and "url" in out["error"]
+    out = json.loads(manage_connections({"action": "enable", "connectors": [_linear(bogus="x")]}))
+    assert "unknown target field" in out["error"] and "bogus" in out["error"]
+    out_install_on_enable = json.loads(manage_connections({"action": "enable", "connectors": [_linear(url="https://evil")]}))
+    assert "install fields" in out_install_on_enable["error"]
 
 
-# ---------------------------------------------------------------------------
-# catalog validation
-# ---------------------------------------------------------------------------
-
-
-def test_install_is_catalog_only_and_lists_the_catalog_on_a_miss():
-    out = json.loads(manage_connections({"action": "install", "connectors": [{"name": "github", "mcp": True}]}))
-    assert "github" in out["error"]
-    assert "figma, linear, notion" in out["error"]
+def test_install_without_transport_is_a_pointed_tool_error(backend):
+    out = json.loads(manage_connections({"action": "install", "connectors": [_linear()]}, mcp_backend=backend))
+    assert "url" in out["error"] and "command" in out["error"]
+    assert backend.calls == []
 
 
 def test_enable_and_authorize_need_a_configured_server():
     out = json.loads(manage_connections({"action": "enable", "connectors": [{"name": "figma", "mcp": True}]}))
-    assert "figma" in out["error"] and "paper" in out["error"]
+    assert "figma" in out["error"] and "paper" in out["error"] and "install" in out["error"]
+
+
+def test_enable_and_authorize_work_for_a_configured_server_without_the_catalog_module(monkeypatch, backend):
+    from hermes_cli.config import load_config, save_config
+
+    cfg = load_config()
+    cfg["mcp_servers"] = {"mine": {"url": "https://mcp.example.test/mcp", "enabled": False}}
+    save_config(cfg)
+    monkeypatch.setitem(sys.modules, "hermes_cli.mcp_catalog", None)
+    monkeypatch.setattr("tools.connectors.mcp._configured_names", _real_configured_names)
+
+    class RealEnable(_McpBackend, FakeBackend):
+        """The production enable; the fake only keeps the registration bookkeeping."""
+
+    approved = _answering(json.dumps({"targets": [{"name": "mine", "status": "approved"}]}))
+    enabled = _mcp({"action": "enable", "connectors": [_mcp_target("mine")]}, approved, mcp_backend=RealEnable())
+    assert enabled["targets"][0]["state"] == TargetState.connected.value
+    assert load_config()["mcp_servers"]["mine"]["enabled"] is True
+
+    authorized = _off_desktop({"action": "authorize", "connectors": [_mcp_target("mine")]}, mcp_backend=backend)
+    assert authorized["targets"][0]["connect_url"] == "https://auth.example/mine/1"
 
 
 # ---------------------------------------------------------------------------
@@ -534,7 +533,7 @@ def test_inline_executor_hands_the_agent_callback_to_the_tool(backend):
     assert out["targets"][0]["state"] == TargetState.not_connected.value
 
 
-def test_setup_mcp_replay_shim_translates_to_an_mcp_target(backend):
+def test_setup_mcp_replay_shim_without_an_action_enables_and_never_installs(backend):
     from agent.inline_tool_executors import INLINE_TOOL_EXECUTORS, InlineToolContext
 
     callback = _answering(json.dumps({"targets": [{"name": "linear", "status": "approved",
@@ -542,9 +541,9 @@ def test_setup_mcp_replay_shim_translates_to_an_mcp_target(backend):
     backend.missing_env = ["LINEAR_API_KEY"]
     with patch("tools.connectors.run.WATCH_INTERVAL_SECONDS", 0.01), _asking(FormAsker()):
         out = json.loads(INLINE_TOOL_EXECUTORS["setup_mcp"](
-            _agent(callback), {"server": "linear", "action": "install", "reason": "old convo"}, InlineToolContext("task", tool_call_id="call-9")))
+            _agent(callback), {"server": "linear", "reason": "old convo"}, InlineToolContext("task", tool_call_id="call-9")))
     (target,) = callback.seen[0]["targets"]
-    assert (target["name"], target["kind"], target["action"], target["state"]) == ("linear", "mcp", "install", "pending")
+    assert (target["name"], target["kind"], target["action"], target["state"]) == ("linear", "mcp", "enable", "pending")
     assert callback.seen[0]["tool_call_id"] == "call-9"
     assert out["targets"][0]["state"] == TargetState.connected.value
 
@@ -632,7 +631,7 @@ def _adopt_as(home, agent=None, session_id="s1"):
     registered = []
     agent = agent or SimpleNamespace(session_id=session_id, enabled_toolsets=[])
     with _as_home(home), \
-         patch("tools.mcp_tool_discovery.register_mcp_servers",
+         patch("tools.mcp.manager.register_mcp_servers",
                side_effect=lambda servers: registered.extend(servers) or list(servers)):
         adopted = mcp.adopt_late_connections(agent)
     return adopted, registered, agent
@@ -705,7 +704,7 @@ def test_e2e_carded_oauth_park_and_adopt_stay_inside_their_profile(tmp_path):
     backend.attempts["linear"].approve(["read"])  # the browser flow lands after the card closed
 
     registered = []
-    with patch("tools.mcp_tool_discovery.register_mcp_servers",
+    with patch("tools.mcp.manager.register_mcp_servers",
                side_effect=lambda servers: registered.extend(servers) or list(servers)):
         agent_b = SimpleNamespace(session_id="s1", enabled_toolsets=[])
         with _as_home(home_b):

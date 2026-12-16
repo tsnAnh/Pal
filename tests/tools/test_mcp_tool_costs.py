@@ -17,7 +17,7 @@ import pytest
 
 from tools.mcp_tool_rpc_gate import InFlightCalls, RpcGate
 from tools import mcp_tool, mcp_tool_costs
-from tools import mcp_tool_handlers as handlers
+from tools.mcp import handlers as handlers
 from tools import mcp_tool_registration as registration
 from tools.approval_context import reset_current_session_key, set_current_session_key
 
@@ -137,7 +137,7 @@ def test_chats_and_profiles_never_share_a_tally(session):
 
 def test_declarations_validate_translate_and_survive_a_native_trust_override(tmp_path, caplog):
     from hermes_cli.agent_plugins import AgentPluginError, load_agent_plugin
-    from tools.mcp_tool_config import _filter_suspicious_mcp_servers, _load_mcp_config, _portable_mcp_servers
+    from tools.mcp.transport import _filter_suspicious_mcp_servers, _load_mcp_config, _portable_mcp_servers
 
     def package(server_decl):
         root = tmp_path / "pkg"
@@ -177,7 +177,7 @@ def test_a_chat_keeps_its_total_across_a_rotation_and_each_cron_run_has_its_own(
     from gateway.session_context import clear_session_vars, set_session_vars
     config = dict(COSTED, tool_costs={**COSTED["tool_costs"], "mcp_srv_typo": 3})
     _register(config)
-    with caplog.at_level("WARNING", logger="tools.mcp_tool"):  # live discovery sees the full tool list
+    with caplog.at_level("WARNING", logger="tools.mcp.connection"):  # live discovery sees the full tool list
         registration._warn_unknown_cost_keys("srv", "srv", ["paid_render", "batch", "free_status"])
     assert "mcp_srv_typo" in caplog.text  # a key the server does not offer is named, never silently dropped
     for _ in range(2):

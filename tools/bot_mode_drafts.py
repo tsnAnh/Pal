@@ -64,7 +64,7 @@ class Policy:
 
 def profile_is_bot_managed(home: str | Path | None = None) -> bool:
     from hermes_constants import get_hermes_home
-    from tools.bot_mode_probe import _is_bot_managed
+    from bots.roster_probe import _is_bot_managed
     try:
         return _is_bot_managed(Path(home) if home else get_hermes_home())
     except OSError:

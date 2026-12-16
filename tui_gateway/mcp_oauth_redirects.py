@@ -29,7 +29,7 @@ def steps_from(preferred: object) -> tuple[str, ...]:
 
 
 def _storage(hermes_home: str, server_name: str):
-    from tools.mcp_oauth import HermesTokenStorage
+    from tools.mcp.auth.flows import HermesTokenStorage
     return HermesTokenStorage(server_name, hermes_home=hermes_home)
 
 

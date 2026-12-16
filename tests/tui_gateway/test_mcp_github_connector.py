@@ -51,7 +51,7 @@ def _fake_tool(name):
 
 
 def _register(tool_names, config):
-    from tools.mcp_tool import MCPServerTask
+    from tools.mcp.connection import MCPServerTask
     from tools.mcp_tool_registration import _register_server_tools
     from tools.registry import ToolRegistry
 

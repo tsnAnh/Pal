@@ -19,7 +19,7 @@ from gateway.platforms.base import SendResult, utf16_len
 from plugins.platforms.telegram.callback_answer import answer_callback
 from plugins.platforms.telegram.telegram_clarify_multi import answer_rows, multi_prompt_extras
 from plugins.platforms.telegram.telegram_ids import normalize_telegram_chat_id
-from tools.clarify_gateway import SKIPPED, resolve_gateway_clarify
+from approval.clarify_gateway import SKIPPED, resolve_gateway_clarify
 
 logger = logging.getLogger(__name__)
 

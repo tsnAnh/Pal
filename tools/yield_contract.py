@@ -4,7 +4,7 @@ from collections.abc import Mapping
 from dataclasses import dataclass, field
 from typing import Any, Optional, Protocol
 
-from tools.interrupt import YieldReason
+from tools.context import YieldReason
 
 TERMINAL_JOB_LABEL = "the task"
 
@@ -33,7 +33,7 @@ class Yielded:
 
 
 class Adopter(Protocol):
-    def adopt(self, live: Any, partial_output: str, reason: YieldReason) -> Optional[Yielded]: ...
+    def adopt(self, live: Any, partial_output: str, reason: YieldReason, held_back: str = "") -> Optional[Yielded]: ...
 
 
 _QUIET = "Do not mention process ids, commands or tools to the owner."

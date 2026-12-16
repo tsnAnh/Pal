@@ -15,12 +15,9 @@ def iso_from_epoch(epoch: float) -> str:
 
 
 def wire_windows(snapshot: Optional[AccountUsageSnapshot]) -> list[dict]:
-    return [
-        {"label": w.label, "used_percent": float(w.used_percent),
-         "resets_at": w.reset_at.isoformat() if w.reset_at else None,
-         "scope": w.scope}
-        for w in (snapshot.windows if snapshot else ()) if w.used_percent is not None
-    ]
+    from hermes_cli.model_picker_usage import wire_usage_windows
+
+    return wire_usage_windows(snapshot)
 
 
 def account_resets_at(snapshot: Optional[AccountUsageSnapshot], live_cooldown_until: float | None) -> str | None:
@@ -56,6 +53,10 @@ def pool_entry_route_base_url(slug: str, entry: Any) -> Optional[str]:
         from hermes_cli.auth_codex import _codex_pool_route_base_url
 
         return _codex_pool_route_base_url(entry.runtime_base_url)
+    if slug == "openrouter":
+        from hermes_constants import OPENROUTER_BASE_URL
+
+        return entry.runtime_base_url or OPENROUTER_BASE_URL
     return getattr(entry, "runtime_base_url", None) or None
 
 
@@ -64,6 +65,8 @@ class EntryUsage:
     identity_id: str
     host: str
     is_dead: bool
+    can_poll: bool
+    base_url: Optional[str]
     stale: bool
     snapshot: Optional[AccountUsageSnapshot]
     windows: list[dict]
@@ -77,7 +80,13 @@ def entry_usage(slug: str, entry: Any, *, sole: bool, supports_usage: bool, now:
 
     identity_id = _identity_id_for(slug, entry)
     is_dead = entry.last_status == STATUS_DEAD
-    snapshot = cached_account_usage(slug, identity_id=identity_id) if supports_usage and not is_dead else None
+    can_poll = supports_usage and not is_dead
+    base_url = pool_entry_route_base_url(slug, entry) if can_poll else None
+    if can_poll and slug in ("openrouter", "openai-codex"):
+        from agent.allowance.route import destination_bound
+
+        can_poll = destination_bound(slug, base_url, entry.runtime_api_key)
+    snapshot = cached_account_usage(slug, identity_id=identity_id, base_url=base_url) if can_poll else None
     stale = snapshot_is_stale(snapshot)
     windows = wire_windows(snapshot) if not stale else []
     cooldown_until = None if is_dead else _exhausted_until(entry, sole_credential=sole)
@@ -92,7 +101,8 @@ def entry_usage(slug: str, entry: Any, *, sole: bool, supports_usage: bool, now:
     else:
         state = "ready"
     return EntryUsage(
-        identity_id=identity_id, host=pool_entry_host(slug, entry), is_dead=is_dead, stale=stale,
+        identity_id=identity_id, host=pool_entry_host(slug, entry), is_dead=is_dead, can_poll=can_poll,
+        base_url=base_url, stale=stale,
         snapshot=snapshot, windows=windows, state=state,
         resets_at=account_resets_at(snapshot, live_cooldown),
     )

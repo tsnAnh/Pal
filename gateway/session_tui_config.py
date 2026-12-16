@@ -13,6 +13,7 @@ from pathlib import Path
 import threading
 
 from persistence.core.errors import AuthorityRefusal
+from speech.voice.live_engines import normalize_voice_chat_mode
 
 _SESSION_CONTROL_KEYS = frozenset({'busy', 'verbose', 'show_reasoning', 'service_tier', 'model'})
 _DETAIL_SECTIONS = ('thinking', 'tools', 'subagents', 'activity')
@@ -150,6 +151,7 @@ def _write_profile_config(connection, edit):
     holds (the managed value still wins). Runs off the loop."""
     from gateway.run import _profile_runtime_scope
     from hermes_cli.config import atomic_config_replace, get_config_path, read_user_config_raw
+    from hermes_cli.config_backend import ConfigIgnoredError
     with _profile_runtime_scope(Path(connection.authority.profile_id)), _WRITE_LOCK:
         path = get_config_path()
         try:
@@ -164,6 +166,8 @@ def _write_profile_config(connection, edit):
         if cfg != before:
             try:
                 atomic_config_replace(path, cfg)
+            except ConfigIgnoredError as exc:
+                raise AuthorityRefusal('permission_denied', field='config', detail=str(exc)) from exc
             except Exception as exc:
                 raise AuthorityRefusal('storage_unavailable') from exc
         return result
@@ -182,7 +186,6 @@ def _authorize_write(connection, ref, params):
 # and its voice-engine pick: config.yaml leaves with main's validation.
 _DISPLAY_TOGGLE_KEYS = frozenset({'display.message_reactions', 'display.in_app_tips', 'display.in_app_tours',
                                   'bot_mode.notifications'})
-_VOICE_CHAT_MODES = frozenset({'chained', 'gpt-live'})
 
 
 async def config_set(connection, ref, params):
@@ -218,21 +221,34 @@ async def config_set(connection, ref, params):
 
 
 async def _broadcast_skin(connection):
-    """Main repainted every surface of the profile: ``skin.changed`` on each attached session."""
+    """Main repainted every surface of the profile: ``skin.changed`` on each attached session
+    plus session-less transports watching this profile."""
+    home = Path(connection.authority.profile_id)
+
     def resolve():
         import sys
         from gateway.run import _profile_runtime_scope
         from hermes_cli.config import load_config
+        from hermes_constants import profile_name_for_home
         from tui_gateway.change_watcher import skin_payload
-        with _profile_runtime_scope(Path(connection.authority.profile_id)):
+        with _profile_runtime_scope(home):
             payload = skin_payload(load_config())
-        if (server := sys.modules.get('tui_gateway.server')) is not None:
-            server._note_skin_broadcast()  # as main: the config watcher must not repaint it again
-        return payload
-    payload = await asyncio.to_thread(resolve)
+            server = sys.modules.get('tui_gateway.server')
+            if server is not None:
+                server._note_skin_broadcast()  # inside profile scope: record THIS profile's baseline
+                profile_name = server._profile_name_for_watched_home(home, server._launch_home())
+            else:
+                profile_name = profile_name_for_home(home) or 'default'
+        return payload, profile_name
+
+    payload, profile_name = await asyncio.to_thread(resolve)
+    tagged = {**payload, 'profile': profile_name} if isinstance(payload, dict) and payload else payload
     for session_id, live in list(connection.authority.sessions.items()):
         if live.subscribers:
-            live.event_stream.publish(session_id, payload, event_type='skin.changed')
+            live.event_stream.publish(session_id, tagged, event_type='skin.changed')
+    import sys
+    if (server := sys.modules.get('tui_gateway.server')) is not None:
+        server._broadcast_profile_skin(home, payload)
 
 
 def current_tier(connection, ref, policy):
@@ -320,8 +336,8 @@ def _set_personality(connection, value):
 def _set_profile_leaf(cfg, key, value):
     section, leaf = key.split('.', 1)
     if key == 'voice.voice_chat_mode':
-        new = _word(value)
-        if new not in _VOICE_CHAT_MODES:
+        new = normalize_voice_chat_mode(value)
+        if new is None:
             raise AuthorityRefusal('invalid_params')
     else:
         new = {**_BOOL_WORDS, '1': True, '0': False}.get(_word(value))
@@ -343,6 +359,9 @@ async def _set_command_setting(connection, ref, params):
     _authorize_write(connection, ref, params)
     connection.authority.authorize(connection.actor, ref, 'session:control')
     value, scope = _word(params.get('value')), params.get('scope', 'session')
+    from hermes_cli.config_backend import ConfigIgnoredError, user_config_ignored
+    if scope == 'global' and user_config_ignored():  # every global form saves config.yaml, refused in this run
+        raise AuthorityRefusal('permission_denied', field='config', detail=str(ConfigIgnoredError()))
     if not value:
         raise AuthorityRefusal('invalid_params')
     from gateway.run import _profile_runtime_scope

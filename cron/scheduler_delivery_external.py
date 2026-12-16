@@ -5,12 +5,14 @@ from typing import Optional
 
 
 def external_worker_execution(job: dict, adapters, targets: list) -> str:
+    from cron import inbox as _inbox
+    from cron import inbox as _inbox
     from cron.scheduler_delivery import BOT_CHAT_PLATFORM, ROOM_PLATFORM
 
     external_execution = os.environ.get("_HERMES_CRON_EXTERNAL_WORKER", "")
     if (external_execution and adapters is None
             and external_execution == str(job.get("execution_id") or "")
-            and any(target["platform"] not in (BOT_CHAT_PLATFORM, ROOM_PLATFORM) for target in targets)):
+            and any(target["platform"] not in (BOT_CHAT_PLATFORM, ROOM_PLATFORM, _inbox.INBOX_PLATFORM) for target in targets)):
         return external_execution
     return ""
 

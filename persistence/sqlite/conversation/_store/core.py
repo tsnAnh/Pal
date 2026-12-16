@@ -3,16 +3,10 @@
 
 import json
 import logging
-import os
 import re
 import sqlite3
 from typing import Any
 from persistence.sqlite.conversation._store.sql_common import escape_like as _escape_like, _placeholders
-from hermes_state_pidns import holder_pid_checkable
-try:  # Hard dependency, but tolerate scaffold-phase imports before pip install.
-    import psutil
-except ImportError:  # pragma: no cover - stripped/scaffold installs only
-    psutil = None  # type: ignore[assignment]
 from persistence.sqlite._holder import StoreHolder
 
 
@@ -45,36 +39,6 @@ class SessionExportTooLargeError(ValueError):
             "backup is built in memory and capped per session. Use the dashboard Sessions page's streaming "
             "Export action, or set sessions.max_export_messages: 0 in config.yaml to disable the guard."
         )
-
-
-def _compression_lock_holder_process_is_dead(holder: str) -> bool:
-    """True only when a ``pid=<n>`` lock holder's local PID is provably gone.
-    Reclaim on kernel proof only: unstructured/same-process holders (another
-    thread's live lease) and any probe doubt keep the lease until TTL expiry
-    (PID reuse must never steal a live lease; a wrongly-kept one self-heals).
-    Foreign/unstamped PID namespaces defer to TTL: see ``hermes_state_pidns``."""
-    match = re.search(r"(?:^|:)pid=(\d+)(?::|$)", holder or "")
-    pid = int(match.group(1)) if match else 0
-    if pid <= 0 or pid == os.getpid():
-        return False
-    if not holder_pid_checkable(holder):
-        return False  # foreign / unknown namespace: defer to TTL
-    if psutil is not None:
-        try:
-            return not psutil.pid_exists(pid)  # recycled PIDs read as alive (conservative)
-        except Exception:  # health: allow BLE001 -- a pid psutil cannot probe reads as alive
-            return False
-    # psutil-less fallback is POSIX-only: on Windows os.kill(pid, 0) maps sig=0 to
-    # CTRL_C_EVENT and can kill the target's console group.
-    if os.name == "nt":
-        return False
-    try:
-        os.kill(pid, 0)  # windows-footgun: ok — nt early-returns just above
-    except ProcessLookupError:
-        return True
-    except (OSError, OverflowError):  # PermissionError is an OSError: alive but foreign
-        return False
-    return False
 
 
 _REVIEW_HARNESS_PREFIXES = (
@@ -161,8 +125,22 @@ def _delete_unreferenced_system_prompts(conn) -> None:
     )
 
 
+def row_dict(row) -> dict[str, Any]:
+    """``dict(row)`` in one pass. ``sqlite3.Row`` finds a column by name with a linear,
+    case-insensitive scan, so ``dict(row)`` (keys, then a lookup per key) is quadratic in the column
+    count: ~33 us for a 67-column sessions row against ~5 us here. Names that repeat in the SELECT,
+    even differing only in case (``Row`` matches them case-insensitively), fall back to ``dict(row)``
+    so each still gets the first such column's value."""
+    if not isinstance(row, sqlite3.Row):
+        return dict(row)
+    keys = row.keys()
+    if len({key.lower() for key in keys}) != len(keys):
+        return dict(row)
+    return dict(zip(keys, row))
+
+
 def _session_row_dict(row: sqlite3.Row) -> dict[str, Any]:
-    data = dict(row)
+    data = row_dict(row)
     for column in ("system_prompt", "tool_names"):
         if f"_{column}_resolved" in data:
             resolved = data.pop(f"_{column}_resolved")
@@ -172,7 +150,7 @@ def _session_row_dict(row: sqlite3.Row) -> dict[str, Any]:
     # (which strip that heavy field) can still tell a reset sibling from
     # a genuine fork. Keep this a local helper: tests sometimes replace
     # the SessionDB name with a factory lambda.
-    if not (data.get("_reset_from") and data.get("_branched_from")):
+    if not (data.get("_reset_from") and data.get("_branched_from") and data.get("fork_after_row_id") is not None):
         raw = data.get("model_config")
         cfg = None
         if isinstance(raw, str) and raw:
@@ -191,8 +169,11 @@ def _session_row_dict(row: sqlite3.Row) -> dict[str, Any]:
                 value = cfg.get("_branched_from")
                 if isinstance(value, str) and value.strip():
                     data["_branched_from"] = value.strip()
+            if data.get("fork_after_row_id") is None:
+                fork_id = cfg.get("_fork_after_row_id")
+                if isinstance(fork_id, int) and not isinstance(fork_id, bool) and fork_id >= 0:
+                    data["fork_after_row_id"] = fork_id
     return data
-
 
 MAX_TITLE_LENGTH = 100
 

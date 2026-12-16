@@ -7,9 +7,9 @@ from unittest.mock import patch
 
 import pytest
 
-from tools import mcp_tool
-from tools import mcp_tool_handlers as handlers
-from tools.mcp_tool import MCPServerTask
+from tools.mcp import connection as mcp_tool
+from tools.mcp import handlers as handlers
+from tools.mcp.connection import MCPServerTask
 
 CALLS = 2
 WAIT_SECONDS = 5

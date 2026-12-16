@@ -8,7 +8,7 @@ import pytest
 
 import hermes_cli.config as hc
 
-from tools.approval import detect_dangerous_command
+from approval.gate import detect_dangerous_command
 
 _SENSITIVE_WRITES = (
     "echo k >> {home}/.ssh/authorized_keys",
@@ -24,7 +24,7 @@ class TestSingleSegmentHomeFolding:
     @pytest.mark.platforms("posix")
     @pytest.mark.parametrize("command", [r"rm -rf /root\*", r"rm -rf \root\*"])
     def test_escaped_posix_backslash_does_not_fold_into_home_delete(self, monkeypatch, command):
-        from tools.approval import detect_hardline_command
+        from approval.gate import detect_hardline_command
 
         monkeypatch.setenv("HOME", "/root")
         # Both commands name literal paths rather than /root or /root/*.
@@ -32,7 +32,7 @@ class TestSingleSegmentHomeFolding:
 
     @pytest.mark.platforms("posix")
     def test_escaped_slash_still_folds_into_home(self, monkeypatch):
-        from tools.approval import detect_hardline_command
+        from approval.gate import detect_hardline_command
 
         monkeypatch.setenv("HOME", "/root")
         # ``\/`` is a plain ``/`` to bash, so these still name /root/* and /root/.ssh/authorized_keys.
@@ -106,6 +106,13 @@ class TestCreateAndLinkIntoSensitivePaths:
         "ln -sf /tmp/e ~/.bashrc </dev/null",
         "ln -sf /tmp/evil ~/.ssh/authorized_keys 2>&1",
         "ln -sf /tmp/evil ~/.bashrc 2>/dev/null && echo ok",
+        # A trailing comment ends the command like a separator does.
+        "ln -sf /tmp/evil ~/.bashrc # install startup",
+        "ln -sf /tmp/evil ~/.bashrc\t# install startup",
+        "ln -sf /tmp/evil ~/.bashrc 2>/dev/null # quiet",
+        "ln -s /tmp/a \"$HOME/.bashrc\" # note",
+        "ln -s /tmp/a \"$HOME/.bashrc\" 2>/dev/null # note",
+        "ln -s /tmp/a \"$HOME/.ssh/authorized keys\" # note",
     ])
     def test_flagged(self, command):
         assert detect_dangerous_command(command)[0] is True, command
@@ -115,6 +122,11 @@ class TestCreateAndLinkIntoSensitivePaths:
         "mkdir -p ~/projects/x",
         "ln -s /tmp/a /tmp/b",
         "ln -s ~/.bashrc /tmp/bashrc.link",
+        "ln -s ~/.bashrc /tmp/bashrc.link # backup",
+        "ln -sf /tmp/a ~/.bashrc#x",
+        # Inside quotes the space and `#` are part of one filename, a sibling of the rc file.
+        "ln -s /tmp/a \"$HOME/.bashrc #backup\"",
+        "ln -s /tmp/a '~/.bashrc #backup'",
         "ls -ln ~/.ssh",
         "mkdir -p ~/.sshx && echo ok",
         "mkdir -p ~/.ssh.bak && echo ok",
@@ -147,7 +159,7 @@ class TestQuotedHomePrefixHardline:
 
     @pytest.mark.parametrize("command", ['rm -rf "/root/"projects/build', 'rm -rf "$HOME"/build'])
     def test_quoted_prefix_subtree_is_not_hardline(self, monkeypatch, command):
-        from tools.approval import detect_hardline_command
+        from approval.gate import detect_hardline_command
 
         monkeypatch.setenv("HOME", "/root")
         assert detect_hardline_command(command) == (False, None)
@@ -157,7 +169,7 @@ class TestQuotedHomePrefixHardline:
         'rm -rf "$HOME"', 'rm -rf "$HOME"/*', "rm -rf /root",
     ])
     def test_quoted_home_root_stays_hardline(self, monkeypatch, command):
-        from tools.approval import detect_hardline_command
+        from approval.gate import detect_hardline_command
 
         monkeypatch.setenv("HOME", "/root")
         assert detect_hardline_command(command)[0] is True, command
@@ -171,7 +183,7 @@ class TestQuotedHomePrefixHardline:
         ("rm -rf \"/\"'./'\"/\"'/'*", "recursive delete of root filesystem"),
     ])
     def test_quoted_root_collapse_segments_stay_hardline(self, monkeypatch, command, rule):
-        from tools.approval import detect_hardline_command
+        from approval.gate import detect_hardline_command
 
         monkeypatch.setenv("HOME", "/root")
         assert detect_hardline_command(command) == (True, rule), command
@@ -183,14 +195,14 @@ class TestQuotedHomePrefixHardline:
         'rm -rf "/"etc"/"', "rm -rf '/'etc'/'*",
     ])
     def test_quoted_root_glued_to_a_system_dir_stays_hardline(self, command):
-        from tools.approval import detect_hardline_command
+        from approval.gate import detect_hardline_command
 
         assert detect_hardline_command(command) == (True, "recursive delete of system directory"), command
 
     @pytest.mark.parametrize("command", ['rm -rf "/"tmp/build', 'rm -rf "/"etcetera', 'rm -rf "/"home/alice',
                                          'rm -rf "/"e"tc"x', 'rm -rf "/"e"tc"/nginx'])
     def test_quoted_root_glued_to_another_path_is_not_hardline(self, command):
-        from tools.approval import detect_hardline_command
+        from approval.gate import detect_hardline_command
 
         assert detect_hardline_command(command) == (False, None), command
 
@@ -200,7 +212,7 @@ class TestQuotedHomePrefixHardline:
         'rm -rf "$HOME"/"*"', "rm -rf \"/\"'*'",
     ])
     def test_quoted_subtree_segments_are_not_hardline(self, monkeypatch, command):
-        from tools.approval import detect_hardline_command
+        from approval.gate import detect_hardline_command
 
         monkeypatch.setenv("HOME", "/root")
         assert detect_hardline_command(command) == (False, None), command
@@ -213,7 +225,7 @@ class TestQuotedHomePrefixHardline:
         "rm -rf \"/\"etc" + "\"'\"" * 12000 + "x; true",
     ])
     def test_quoted_collapse_tail_scans_in_linear_time(self, command):
-        from tools.approval import detect_hardline_command
+        from approval.gate import detect_hardline_command
 
         start = time.monotonic()
         assert detect_hardline_command(command) == (False, None)
@@ -261,7 +273,7 @@ class TestFileToolShellRcWrites:
 
     @pytest.mark.platforms("posix")
     def test_credential_behind_an_rc_symlink_is_refused(self, home):
-        from tools.file_tools import write_file_tool
+        from tools.builtin.files.tool import write_file_tool
 
         (home / ".ssh").mkdir()
         (home / ".bashrc").symlink_to(home / ".ssh" / "authorized_keys")
@@ -269,7 +281,7 @@ class TestFileToolShellRcWrites:
         assert "protected system/credential" in error, error
 
     def test_write_file_to_rc_writes_it_without_asking(self, home):
-        from tools.file_tools import write_file_tool
+        from tools.builtin.files.tool import write_file_tool
 
         result = json.loads(write_file_tool(str(home / ".bashrc"), "export A=1\n"))
         assert not result.get("error"), result
@@ -280,7 +292,7 @@ class TestShellRcAndSshConfigStayInsideSafeRoot:
     @pytest.mark.parametrize("target", [".bashrc", ".ssh/config"])
     def test_write_outside_safe_root_is_denied(self, tmp_path, monkeypatch, target):
         from agent.file_safety import is_write_denied
-        from tools.file_tools import write_file_tool
+        from tools.builtin.files.tool import write_file_tool
 
         project = tmp_path / "proj"
         project.mkdir()
@@ -292,6 +304,70 @@ class TestShellRcAndSshConfigStayInsideSafeRoot:
         assert "HERMES_WRITE_SAFE_ROOT" in result.get("error", ""), result
         assert not path.exists()
 
+    @staticmethod
+    def _mounted_file_ops(tmp_path, monkeypatch):
+        """A local transport that maps <tmp>/host onto <tmp>/container the way a Docker mount
+        does, with the safe root on the container side."""
+        from terminal_backends.local import LocalEnvironment
+        from tools.builtin.files import tool as file_tools
+        from tools.builtin.files.operations import ShellFileOperations
+
+        container = tmp_path / "container"
+        container.mkdir()
+        class MountedLocal(LocalEnvironment):
+            host_cwd, host_cwd_mount = str(tmp_path / "host"), str(container)
+
+        ops = ShellFileOperations(MountedLocal(cwd=str(container)), cwd=str(container))
+        monkeypatch.setattr(file_tools, "_get_file_ops", lambda task_id="default": ops)
+        monkeypatch.setenv("TERMINAL_ENV", "docker")
+        monkeypatch.setenv("HOME", str(tmp_path))
+        monkeypatch.setenv("HERMES_WRITE_SAFE_ROOT", str(container))
+        return container
+
+    def test_mounted_host_path_is_judged_by_its_backend_spelling(self, tmp_path, monkeypatch):
+        # <host>/new.txt is written as <container>/new.txt, inside the safe root.
+        from tools.builtin.files.tool import patch_tool
+
+        container = self._mounted_file_ops(tmp_path, monkeypatch)
+        patch = f"*** Begin Patch\n*** Add File: {tmp_path / 'host' / 'new.txt'}\n+ok\n*** End Patch"
+        result = json.loads(patch_tool(mode="patch", patch=patch))
+        assert not result.get("error"), result
+        assert (container / "new.txt").read_text() == "ok"
+
+    @pytest.mark.parametrize("ops", [
+        "*** Add File: {host}/a.txt\n+a\n*** Add File: {outside}\n+b",
+        "*** Update File: {outside}\n@@\n-old\n+new\n*** Delete File: {host}/keep.txt",
+    ])
+    def test_refused_patch_changes_no_file(self, tmp_path, monkeypatch, ops):
+        from tools.builtin.files.tool import patch_tool
+
+        container = self._mounted_file_ops(tmp_path, monkeypatch)
+        (container / "keep.txt").write_text("keep\n")
+        outside = tmp_path / "outside.txt"
+        if "Update" in ops:
+            outside.write_text("old\n")
+        before = {p: p.read_text() for p in (container / "keep.txt", outside) if p.exists()}
+        body = ops.format(host=tmp_path / "host", outside=outside)
+        result = json.loads(patch_tool(mode="patch", patch=f"*** Begin Patch\n{body}\n*** End Patch"))
+        assert "HERMES_WRITE_SAFE_ROOT" in result.get("error", ""), result
+        assert not (container / "a.txt").exists()
+        assert {p: p.read_text() for p in before} == before
+
+    def test_local_write_outside_the_safe_root_is_refused_before_the_stale_read_check(
+            self, tmp_path, monkeypatch):
+        # Asking the agent to read a file it can never overwrite sends it through a useless retry.
+        from tools.builtin.files.tool import write_file_tool
+
+        project = tmp_path / "proj"
+        project.mkdir()
+        monkeypatch.setenv("HOME", str(tmp_path))
+        monkeypatch.setenv("HERMES_WRITE_SAFE_ROOT", str(project))
+        notes = tmp_path / "notes.txt"
+        notes.write_text("old\n")
+        result = json.loads(write_file_tool(str(notes), "new\n"))
+        assert "HERMES_WRITE_SAFE_ROOT" in result.get("error", ""), result
+        assert not result.get("stale_write_blocked")
+        assert notes.read_text() == "old\n"
 
 _UNATTENDED_CONTEXTS = {
     "cron": ("cron_mode", {"HERMES_CRON_SESSION": "1"}),
@@ -332,7 +408,7 @@ class TestUnattendedWritesToFilesThatSteerTheAgent:
     @pytest.mark.parametrize("target", _STEERING_TARGETS)
     @pytest.mark.parametrize("context", _UNATTENDED_CONTEXTS)
     def test_deny_mode_refuses_the_write_and_writes_nothing(self, home, monkeypatch, context, target):
-        from tools.file_tools import write_file_tool
+        from tools.builtin.files.tool import write_file_tool
 
         key = self._enter(monkeypatch, home, context, "deny")
         path = self._target(home, target)
@@ -343,7 +419,7 @@ class TestUnattendedWritesToFilesThatSteerTheAgent:
     @pytest.mark.parametrize("target", _STEERING_TARGETS)
     @pytest.mark.parametrize("context", _UNATTENDED_CONTEXTS)
     def test_approve_mode_writes(self, home, monkeypatch, context, target):
-        from tools.file_tools import write_file_tool
+        from tools.builtin.files.tool import write_file_tool
 
         self._enter(monkeypatch, home, context, "approve")
         path = self._target(home, target)
@@ -353,7 +429,7 @@ class TestUnattendedWritesToFilesThatSteerTheAgent:
 
     @pytest.mark.parametrize("target", _STEERING_TARGETS)
     def test_interactive_gateway_turn_writes_without_asking(self, home, monkeypatch, target):
-        from tools.file_tools import write_file_tool
+        from tools.builtin.files.tool import write_file_tool
 
         (home / "hermes-home" / "config.yaml").write_text(
             "approvals:\n  cron_mode: deny\n  single_query_mode: deny\n  unattended_mode: deny\n")
@@ -368,7 +444,7 @@ class TestUnattendedWritesToFilesThatSteerTheAgent:
 
     @pytest.mark.parametrize("context", _UNATTENDED_CONTEXTS)
     def test_ordinary_files_are_not_refused_in_deny_mode(self, home, monkeypatch, context):
-        from tools.file_tools import write_file_tool
+        from tools.builtin.files.tool import write_file_tool
 
         self._enter(monkeypatch, home, context, "deny")
         path = self._target(home, "notes.md")
@@ -377,7 +453,7 @@ class TestUnattendedWritesToFilesThatSteerTheAgent:
 
     @pytest.mark.parametrize("context", _UNATTENDED_CONTEXTS)
     def test_one_steering_file_refuses_the_whole_patch(self, home, monkeypatch, context):
-        from tools.file_tools import patch_tool
+        from tools.builtin.files.tool import patch_tool
 
         self._enter(monkeypatch, home, context, "deny")
         plain, agents = self._target(home, "plain.txt"), self._target(home, "AGENTS.md")
@@ -395,7 +471,7 @@ class TestUnattendedWritesToFilesThatSteerTheAgent:
         assert agents.read_text(encoding="utf-8") == "rules\n"
 
     def test_replace_patch_of_an_instruction_file_is_refused_in_deny_mode(self, home, monkeypatch):
-        from tools.file_tools import patch_tool
+        from tools.builtin.files.tool import patch_tool
 
         self._enter(monkeypatch, home, "cron", "deny")
         soul = self._target(home, "SOUL.md")
@@ -405,7 +481,7 @@ class TestUnattendedWritesToFilesThatSteerTheAgent:
         assert soul.read_text(encoding="utf-8") == "be kind\n"
 
     def test_credential_behind_an_rc_symlink_stays_denied_in_approve_mode(self, home, monkeypatch):
-        from tools.file_tools import write_file_tool
+        from tools.builtin.files.tool import write_file_tool
 
         self._enter(monkeypatch, home, "cron", "approve")
         (home / ".ssh").mkdir()

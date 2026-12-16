@@ -8,8 +8,9 @@ import pytest
 
 @pytest.mark.parametrize("mixed", [False, True])
 def test_local_batches_rejected_before_any_entry_executes(monkeypatch, mixed):
-    import model_tools
-    from tools.tool_search import resolve_underlying_call
+    from tools import calls as call_path
+    from tools import schemas as tool_schemas
+    from tools.deferral import resolve_underlying_call
     from tools.connectors.gateway import bridge, config
     from tools.registry import invalidate_check_fn_cache
 
@@ -23,9 +24,9 @@ def test_local_batches_rejected_before_any_entry_executes(monkeypatch, mixed):
     name, _args, error = resolve_underlying_call({"calls": calls})
     assert name is None and "exactly one entry" in error
     invoked = []
-    monkeypatch.setattr(model_tools.registry, "dispatch", lambda *a, **kw: invoked.append(a))
+    monkeypatch.setattr(tool_schemas.registry, "dispatch", lambda *a, **kw: invoked.append(a))
     monkeypatch.setattr(bridge, "_default_client_factory", lambda call=None: invoked.append("gateway"))
-    result = json.loads(model_tools.handle_function_call(
+    result = json.loads(call_path.handle_function_call(
         "tool_call", {"calls": calls}, enabled_toolsets=["connections", "session_search", "todo"]))
     assert "exactly one entry" in result["error"]
     assert invoked == []
@@ -39,12 +40,13 @@ def test_single_local_unwrap_keeps_session_db_todo_store_and_setup_callback(tmp_
     from tests.fixtures.storage_seed import seed_messages, seed_session
     from tools.connectors import mcp as connectors_mcp
     from tools.details_bubble import bound_details_sink
-    from tools.mcp_elicitation_form import bound_form_asker
+    from tools.mcp.elicitation import bound_form_asker
     from tools.todo_tool import TodoStore
 
     from gateway.session_context import reset_session_vars, set_session_vars
 
     # A desktop session: the MCP card exists only there.
+    monkeypatch.setattr("tools.connectors.mcp._configured_names", lambda: ["linear"])
     set_session_vars(source="desktop", session_key="current-session", session_id="current-session")
 
     db = open_persistence(profile_scope(home=tmp_path))
@@ -85,7 +87,7 @@ def test_single_local_unwrap_keeps_session_db_todo_store_and_setup_callback(tmp_
         {"name": "session_search", "arguments": {"session_id": "past-session"}},
         {"name": "todo_list", "arguments": {"todos": [{"id": "a", "content": "live-store-proof", "status": "pending"}]}},
         {"name": "manage_connections", "arguments": {
-            "action": "install", "connectors": [{"name": "linear", "mcp": True}]}},
+            "action": "enable", "connectors": [{"name": "linear", "mcp": True}]}},
     ]
     results = []
     try:
@@ -114,15 +116,16 @@ def test_single_local_unwrap_keeps_session_db_todo_store_and_setup_callback(tmp_
 def test_dispatch_connector_batch_guard_echoes_first_entry(monkeypatch):
     """Direct call: the dispatcher's own local-entry guard (unreachable via tool_call, which
     partitions first) must reject with the echoed retry shape before any entry runs."""
-    import model_tools
+    from tools import calls as call_path
     from tools.connectors.dispatch import dispatch_connector_batch
+    from tools.context import CallIds
 
     invoked = []
-    monkeypatch.setattr(model_tools, "handle_function_call", lambda *a, **kw: invoked.append(a))
+    monkeypatch.setattr(call_path, "handle_function_call", lambda *a, **kw: invoked.append(a))
     calls = [{"name": "session_search", "arguments": {"query": "alpha"}},
              {"name": "connectors__gmail__SEND_EMAIL", "arguments": {}}]
     result = json.loads(dispatch_connector_batch(
-        calls, model_tools._CallIds(), user_task=None, enabled_tools=None,
+        calls, CallIds(), user_task=None, enabled_tools=None,
         middleware_trace=[], enabled_toolsets=None, disabled_toolsets=None))
     assert 'Retry with only: {"calls":[{"name":"session_search","arguments":{"query":"alpha"}}]}' in result["error"]
     assert invoked == []

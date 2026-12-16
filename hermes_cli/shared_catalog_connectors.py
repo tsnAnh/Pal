@@ -131,7 +131,7 @@ def owner_write(name_of: Callable[..., Any] = lambda name=None, *_args, **_kwarg
 
 def _local_connections(home: Path, name: str) -> list[str]:
     from tools.mcp_accounts import AccountError, server_name
-    from tools.mcp_oauth import ACCOUNT_DIR_NAME, TOKEN_DIR_NAME, HermesTokenStorage
+    from tools.mcp.auth.flows import ACCOUNT_DIR_NAME, TOKEN_DIR_NAME, HermesTokenStorage
 
     connections = [name] if HermesTokenStorage(name, hermes_home=home, own_home_only=True).state_paths() else []
     accounts = home / TOKEN_DIR_NAME / ACCOUNT_DIR_NAME / name
@@ -147,8 +147,8 @@ def _local_connections(home: Path, name: str) -> list[str]:
 
 def referenced_env_vars(value: Any) -> set[str]:
     from hermes_cli.config import _ENV_VAR_NAME_RE
-    from tools.mcp_tool_common import _env_ref_name
-    from tools.mcp_tool_config import _CONTEXT_VAR_RESOLVERS, _ENV_VAR_PATTERN
+    from tools.mcp.models import _env_ref_name
+    from tools.mcp.transport import _CONTEXT_VAR_RESOLVERS, _ENV_VAR_PATTERN
 
     if isinstance(value, str):
         names = {_env_ref_name(m.group(1)) for m in _ENV_VAR_PATTERN.finditer(value)
@@ -222,7 +222,7 @@ def _root_env_names() -> set[str]:
 
 
 def _adoptable_entries(homes: list[Path], names: list[str]) -> list[tuple[str, Path, str]]:
-    from tools.mcp_tool_common import mcp_server_enabled
+    from tools.mcp.models import mcp_server_enabled
 
     wanted = [name for name in names if name not in root_entries()]
     found = []
@@ -246,7 +246,7 @@ def adoption_closed() -> bool:
 
 def _adopt_profile_state() -> list[tuple[str, str]]:
     from hermes_cli.profiles import _iter_named_profile_dirs
-    from tools.mcp_oauth import HermesTokenStorage
+    from tools.mcp.auth.flows import HermesTokenStorage
 
     names = _legacy_connector_names()
     homes = _iter_named_profile_dirs()

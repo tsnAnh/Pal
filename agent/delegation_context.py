@@ -98,7 +98,7 @@ def kanban_show_reachable(valid_tool_names, enabled_toolsets, disabled_toolsets)
     if "kanban_show" in valid_tool_names:
         return True
     import model_tools
-    from tools.tool_search import scoped_deferrable_names
+    from tools.deferral import scoped_deferrable_names
     return "kanban_show" in scoped_deferrable_names(model_tools.get_tool_definitions(
         enabled_toolsets=enabled_toolsets, disabled_toolsets=disabled_toolsets,
         quiet_mode=True, skip_tool_search_assembly=True) or [])

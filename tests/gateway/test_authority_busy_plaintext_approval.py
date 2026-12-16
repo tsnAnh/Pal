@@ -26,8 +26,8 @@ class _RunningAgent:
 async def test_busy_plaintext_yes_follows_the_busy_mode_and_never_answers_a_blocking_approval(
         tmp_path, monkeypatch, mode, interrupts):
     from plugins.platforms.whatsapp.adapter import WhatsAppAdapter
-    from tools.approval import _gateway_queues
-    from tools.approval_gateway_wait import _ApprovalEntry
+    from approval.gate import _gateway_queues
+    from approval.gateway_wait import _ApprovalEntry
     monkeypatch.setenv('WHATSAPP_ALLOWED_USERS', '15551234567')
     # No drain: the admitted "yes" stays queued so the assertions see it.
     monkeypatch.setattr(SessionAuthority, '_schedule', lambda self, ref: None)

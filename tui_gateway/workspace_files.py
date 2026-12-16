@@ -22,7 +22,7 @@ from hermes_constants import (
     get_real_home,
     get_routing_process_hermes_home,
 )
-from tools.terminal_scope import build_profile_terminal_scope
+from terminal_backends.terminal_scope import build_profile_terminal_scope
 from tui_gateway.contracts.library import LibraryAssetKind
 from tui_gateway.launch_profile_policy import launch_terminal_backend
 from tui_gateway.library_assets import (

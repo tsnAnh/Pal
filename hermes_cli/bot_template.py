@@ -128,7 +128,7 @@ def _opaque_path_segment(segment: str) -> bool:
 
 
 def _mask_path(path: str) -> str:
-    from tools.bot_desktop.teach_log import ID_MARKER, strip_url
+    from bots.desktop.teach_log import ID_MARKER, strip_url
 
     probe = strip_url(urlunsplit(("https", "host.invalid", path, "", ""))) or ""
     masked = urlsplit(probe).path

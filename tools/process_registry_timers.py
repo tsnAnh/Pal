@@ -6,7 +6,7 @@ import time
 from contextvars import copy_context
 from dataclasses import dataclass
 
-from tools.process_registry_notifications import heartbeat_output_tail
+from agent.completion_notices.rendering import heartbeat_output_tail
 
 logger = logging.getLogger(__name__)
 
@@ -69,7 +69,7 @@ class ProcessTimerMixin:
         """Queue a heartbeat carrying the output since the last one. A tick with nothing new is
         skipped outright: every queued event costs the owner a full model turn, and "still running,
         no output" is already visible on the process surfaces (status stack, /agents dock)."""
-        from tools.process_registry import _redact_process_result
+        from terminal_backends.process_registry import _redact_process_result
 
         session._heartbeat_last = now
         with session._lock:
@@ -97,7 +97,7 @@ class ProcessTimerMixin:
     def _listing_expired(session, now: float) -> bool:
         """A finished entry past ``FINISHED_LISTING_RETENTION_SECONDS``, unless its notice is still due."""
         from tools import process_registry as facade
-        from tools.process_registry_awaiting import retained_for_delivery
+        from agent.completion_notices.awaiting import retained_for_delivery
 
         if not session.exited or retained_for_delivery(session):
             return False

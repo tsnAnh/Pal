@@ -1,5 +1,5 @@
 """Two multiplexed profiles that name the same MCP server with different credentials are two
-connections (#106005, #91654): the ledgers in ``tools.mcp_tool`` are keyed per owning profile
+connections (#106005, #91654): the ledgers in ``tools.mcp.connection`` are keyed per owning profile
 scope, and an owner's scoped reload re-registers the profiles that had adopted its connection."""
 
 from __future__ import annotations
@@ -27,8 +27,8 @@ def _server(name, cfg):
 @pytest.fixture
 def two_profiles(tmp_path, monkeypatch):
     """Multiplex on, clean MCP ledgers, a scope switcher for homes A and B; restores everything."""
-    import tools.mcp_tool as core
-    from tools import mcp_tool_config as _config
+    import tools.mcp.connection as core
+    from tools.mcp import transport as _config
     from tools.registry import registry
 
     homes = {k: tmp_path / "profiles" / k for k in ("a", "b")}
@@ -65,8 +65,8 @@ def two_profiles(tmp_path, monkeypatch):
 
 def test_same_named_server_with_other_credentials_is_a_separate_connection(two_profiles, tmp_path,
                                                                           monkeypatch):
-    import tools.mcp_tool as core
-    from tools import mcp_tool_discovery as disc, mcp_tool_handlers as handlers
+    import tools.mcp.connection as core
+    from tools.mcp import manager as mcp_tool_discovery as disc, mcp_tool_handlers as handlers
     from tools import mcp_tool_registration as reg
     from tools.registry import registry
     import toolsets
@@ -142,8 +142,8 @@ def test_same_named_server_with_other_credentials_is_a_separate_connection(two_p
 
 
 def test_oauth_server_with_a_token_store_per_profile_is_not_adopted_across_profiles(two_profiles):
-    import tools.mcp_tool as core
-    from tools import mcp_tool_discovery as disc
+    import tools.mcp.connection as core
+    from tools.mcp import manager as disc
     from tools import mcp_tool_registration as reg
     from tools.registry import registry
 
@@ -177,8 +177,8 @@ def test_oauth_server_with_a_token_store_per_profile_is_not_adopted_across_profi
 
 
 def test_root_owned_oauth_connector_is_one_connection_shared_by_every_profile(two_profiles, tmp_path, monkeypatch):
-    import tools.mcp_tool as core
-    from tools import mcp_tool_discovery as disc
+    import tools.mcp.connection as core
+    from tools.mcp import manager as disc
     from tools import mcp_tool_registration as reg
     from tools.registry import registry
 
@@ -205,7 +205,7 @@ def test_root_owned_oauth_connector_is_one_connection_shared_by_every_profile(tw
 
 
 def test_same_named_server_with_other_mtls_identity_is_a_separate_connection(two_profiles):
-    from tools import mcp_tool_discovery as disc
+    from tools.mcp import manager as disc
     from tools import mcp_tool_registration as reg
 
     cfg_a = {
@@ -230,8 +230,8 @@ def test_same_named_server_with_other_mtls_identity_is_a_separate_connection(two
 
 
 def test_owner_reload_reregisters_profiles_that_adopted_its_connection(two_profiles):
-    import tools.mcp_tool as core
-    from tools import mcp_tool_discovery as disc, mcp_tool_lifecycle as lifecycle
+    import tools.mcp.connection as core
+    from tools.mcp import manager as mcp_tool_discovery as disc, mcp_tool_lifecycle as lifecycle
     from tools import mcp_tool_registration as reg
     from tools.registry import registry
 
@@ -265,7 +265,7 @@ def test_owner_reload_reregisters_profiles_that_adopted_its_connection(two_profi
 
     with patch.object(disc, "_run_discovery_pass", fake_pass), \
             patch.object(disc._loop, "_ensure_mcp_loop", lambda: None), \
-            patch("tools.mcp_tool_config._load_mcp_config", lambda: {"x": cfg}):
+            patch("tools.mcp.transport._load_mcp_config", lambda: {"x": cfg}):
         disc.register_mcp_servers({"x": cfg})
 
     # B never reloaded, yet has its tools back on the owner's new identical connection.
@@ -276,7 +276,7 @@ def test_owner_reload_reregisters_profiles_that_adopted_its_connection(two_profi
 def test_parallel_safe_opt_in_is_per_profile(two_profiles):
     """B's ``supports_parallel_tool_calls`` on its own same-named server never makes A's serial
     server's tool parallel-safe (the batch planner would run two A calls concurrently)."""
-    from tools import mcp_tool_discovery as disc, mcp_tool_registration as reg
+    from tools.mcp import manager as mcp_tool_discovery as disc, mcp_tool_registration as reg
 
     cfg_a = {"url": "https://mcp.example/x", "headers": {"Authorization": "Bearer A"}}
     cfg_b = dict(cfg_a, headers={"Authorization": "Bearer B"}, supports_parallel_tool_calls=True)
@@ -300,10 +300,10 @@ def test_served_profile_without_multiplex_flag_gets_its_own_connection(two_profi
     ``gateway.multiplex_profiles`` off; a same-named server with other credentials must still be a
     separate connection there, or profile B calls the server as profile A (#111151). The launch
     profile itself (no override) keeps the bare, unscoped key."""
-    import tools.mcp_tool as core
-    from tools import mcp_tool_discovery as disc
+    import tools.mcp.connection as core
+    from tools.mcp import manager as disc
     from tools import mcp_tool_registration as reg
-    from tools.mcp_tool_scope import _resolve_server_key, _server_key
+    from tools.mcp.models import _resolve_server_key, _server_key
     from tools.registry import registry
 
     monkeypatch.setattr("agent.secret_scope.is_multiplex_active", lambda: False)
@@ -331,7 +331,7 @@ def test_served_profile_check_fn_verdict_does_not_shadow_launch_profile(two_prof
     the process-wide check_fn cache under the launch profile's key: the cache scope has to follow
     the same served-profile predicate as the registry scope, or the owner loses its live tools."""
     import tools.registry as registry_mod
-    from tools import mcp_tool_discovery as disc
+    from tools.mcp import manager as disc
     from tools import mcp_tool_registration as reg
     from tools.registry import registry
 
@@ -359,8 +359,8 @@ def test_launch_profile_pruning_a_server_keeps_served_profiles_same_named_connec
     ``reconcile_mcp_servers_with_config`` prunes with ``shutdown_mcp_servers(scope=None,
     names={"x"})``. ``scope=None`` must mean *the unscoped owner* there, not *every owner* —
     otherwise the dashboard's own profile silently tears down profile B's ``(B, "x")``."""
-    import tools.mcp_tool as core
-    from tools import mcp_tool_discovery as disc, mcp_tool_lifecycle as lifecycle, mcp_tool_loop as loop
+    import tools.mcp.connection as core
+    from tools.mcp import manager as mcp_tool_discovery as disc, mcp_tool_lifecycle as lifecycle, mcp_tool_loop as loop
 
     monkeypatch.setattr("agent.secret_scope.is_multiplex_active", lambda: False)
     cfg = {"url": "https://mcp.example/x", "headers": {"Authorization": "Bearer shared"}}
@@ -405,8 +405,8 @@ def test_adopter_scope_setup_failure_leaks_no_override_and_continues(two_profile
     not leak that adopter's HERMES_HOME override into the caller's context, and the
     remaining adopters still get their re-registration pass."""
     import agent.secret_scope as ss
-    import tools.mcp_tool as core
-    from tools import mcp_tool_discovery as disc, mcp_tool_lifecycle as lifecycle
+    import tools.mcp.connection as core
+    from tools.mcp import manager as mcp_tool_discovery as disc, mcp_tool_lifecycle as lifecycle
 
     core._orphaned_adopters.update({"/nonexistent/bad-home": {"x"}, "/nonexistent/good-home": {"x"}})
 
@@ -416,7 +416,7 @@ def test_adopter_scope_setup_failure_leaks_no_override_and_continues(two_profile
         return {}
 
     monkeypatch.setattr(ss, "build_profile_secret_scope", flaky_build)
-    monkeypatch.setattr("tools.mcp_tool_config._load_mcp_config",
+    monkeypatch.setattr("tools.mcp.transport._load_mcp_config",
                         lambda: {"x": {"url": "https://mcp.example/x"}})
     registered = []
     monkeypatch.setattr(disc, "register_mcp_servers", lambda servers: registered.append(dict(servers)))
@@ -432,8 +432,8 @@ def test_adopter_scope_setup_failure_leaks_no_override_and_continues(two_profile
 def test_startup_summary_counts_an_adopted_connection_as_connected(two_profiles, caplog):
     import logging
 
-    import tools.mcp_tool as core
-    from tools.mcp_tool_discovery import _log_summary
+    import tools.mcp.connection as core
+    from tools.mcp.manager import _log_summary
 
     scope_a = two_profiles("a")
     core._servers[(scope_a, "s")] = SimpleNamespace(_registered_tool_names=["mcp__s__t"])
@@ -441,7 +441,7 @@ def test_startup_summary_counts_an_adopted_connection_as_connected(two_profiles,
     scope_b = two_profiles("b")
     core._server_tool_scopes[(scope_a, "s")].add(scope_b)
 
-    with caplog.at_level(logging.INFO, logger="tools.mcp_tool"):
+    with caplog.at_level(logging.INFO, logger="tools.mcp.connection"):
         _log_summary("  MCP:", ["s"])
 
     summaries = [r.getMessage() for r in caplog.records if "tool(s) from" in r.getMessage()]

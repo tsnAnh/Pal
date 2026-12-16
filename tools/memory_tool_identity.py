@@ -9,7 +9,7 @@ from pathlib import Path
 from typing import Any, Callable, Optional
 
 from tools.memory_tool_store import FAILURE_CLASS
-from tools.threat_patterns import first_threat_message
+from approval.threat_patterns import first_threat_message
 from utils import atomic_json_write, atomic_write_text
 
 logger = logging.getLogger("tools.memory_tool")
@@ -90,7 +90,7 @@ def history_dir(home: Path) -> Path:
 
 def denial_reason() -> Optional[str]:
     from agent.delegation_context import is_delegated_child_process_context, owned_kanban_task
-    from tools.approval_context import _no_user_can_answer, _session_env
+    from approval.context import _no_user_can_answer, _session_env
     from tools.skill_provenance import is_background_review
 
     checks: tuple[tuple[Callable[[], bool], str], ...] = (

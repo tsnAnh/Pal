@@ -9,7 +9,7 @@ from dataclasses import dataclass, replace
 from functools import partial
 
 from gateway.session_busy_controls import authorize
-from hermes_state_runtime import RuntimeStoreError
+from persistence.core.errors import AuthorityRefusal as RuntimeStoreError
 
 TIMELINE_FIELDS = frozenset({'session_id', 'profile', 'before', 'limit'})
 DEFAULT_LIMIT = 40

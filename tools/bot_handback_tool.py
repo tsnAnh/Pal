@@ -3,8 +3,8 @@ from pathlib import Path
 from urllib.parse import urlsplit
 
 from hermes_constants import get_hermes_home
-from tools.bot_desktop import browser, lease, runtime
-from tools.bot_mode_probe import _is_bot_managed
+from bots.desktop import browser, lease, runtime
+from bots.roster_probe import _is_bot_managed
 from tools.registry import registry, tool_error
 
 

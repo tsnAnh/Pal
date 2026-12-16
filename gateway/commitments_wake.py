@@ -192,7 +192,7 @@ def write_gate_script(home) -> Path:
 
 
 def register_job() -> tuple[Registration, str | None]:
-    from tools.hosted_tool_policy import host_feature_refusal
+    from tools.context import host_feature_refusal
     if refusal := host_feature_refusal("cron_scripts", "Promise follow-through"):
         return Registration.REFUSED, refusal
     from cron.job_provenance import CREATED_BY_AGENT

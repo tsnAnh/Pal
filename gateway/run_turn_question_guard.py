@@ -14,7 +14,7 @@ from gateway.run_turn_runner_clarify_delivery import clarify_context_sink, draws
 from tools import owner_decisions
 from tools.clarify_split import split_question
 from tools.clarify_tool import display_choices, display_copies, strip_recommended
-from tools.human_input_hooks import human_input_request
+from approval.human_input_hooks import human_input_request
 
 _CARD = "[Your question was shown to the user as a clarify card. "
 _ANSWERED = _CARD + "Their answer: {answer}]"

@@ -291,7 +291,7 @@ def clarify_tool(questions, callback: Optional[Callable] = None, queue: Optional
     bare = sum(1 for q in asked if not q["choices_offered"] and not q["default"])
     if bare:
         logger.info("clarify.bare_question count=%d of=%d", bare, len(normalized))
-    from tools.human_input_hooks import human_input_request
+    from approval.human_input_hooks import human_input_request
 
     # Every surface renders the prose display copy of the question and choices; the result echoes the raw text.
     shown = []
@@ -303,7 +303,7 @@ def clarify_tool(questions, callback: Optional[Callable] = None, queue: Optional
                       "choices_offered": offered,
                       "choices": display_choices(offered, q["recommend"])})
     # Observers see the questions only; the answers stay in the tool result.
-    with human_input_request("clarify", prompt="\n".join(q["question"] for q in shown)) as human:
+    with human_input_request("clarify", prompt="\n".join(str(q["question"]) for q in shown)) as human:
         try:
             reply = _asked(shown, callback, queue, owner_decisions.unsavable(asked), details)
             human.outcome = str(reply.get("outcome") or "")
@@ -334,11 +334,11 @@ CLARIFY_SCHEMA = {
         "of fields or a cover letter into the question or into an option; text over the limit "
         "is split off into that message for you. "
         "Pass every question "
-        f"in `questions` (1-{MAX_QUESTIONS} entries) — a single question is a "
+        "in `questions` — a single question is a "
         "one-entry array, and several INDEPENDENT questions belong in ONE "
         "call (one form beats a chain of clarify calls; if one answer would "
         "change another question, ask separately). Per question: "
-        f"single-select (up to {MAX_CHOICES} choices — put your recommended "
+        "single-select (put your recommended "
         "option FIRST, the UI marks it '(Recommended)' and auto-appends an "
         "'Other' free-text row), multi-select (multi_select=true), or "
         "free text (omit choices and set `default` to your suggested default "

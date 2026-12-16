@@ -41,7 +41,9 @@ async def test_claim_pending_read_keeps_the_owner_loop_ticking(tmp_path, monkeyp
     real_claim = SQLiteAdmissionRepository.claim
 
     def claim(*args, **kwargs):
-        slow.clear()  # the pending list published after the claim is not the claim's read
+        # Slow only the claim's own reads: the stamp's viewer publish after the commit reads on the
+        # loop by design (under the stream lock), and slowing it made the verdict a ready-queue race.
+        slow.clear()
         return real_claim(*args, **kwargs)
     monkeypatch.setattr(SQLiteAdmissionRepository, 'claim', claim)
     gaps = []

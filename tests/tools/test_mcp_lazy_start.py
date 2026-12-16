@@ -12,13 +12,13 @@ from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
 
-import tools.mcp_tool as mcp
+import tools.mcp.connection as mcp
 from tools.mcp_tool_rpc_gate import InFlightCalls, RpcGate
-from tools import mcp_tool_discovery as _mcp_discovery
-from tools import mcp_tool_handlers as _mcp_handlers
+from tools.mcp import manager as _mcp_discovery
+from tools.mcp import handlers as _mcp_handlers
 from tools import mcp_tool_loop as _mcp_loop
 from tools import mcp_tool_registration as _mcp_registration
-from tools import mcp_tool_schema as _mcp_schema
+from tools.mcp import schema as _mcp_schema
 
 
 @pytest.fixture(autouse=True)
@@ -68,14 +68,14 @@ def _lazy_config():
 class TestLazyMcpRegistration:
     def test_registers_from_cache_without_connect(self):
         config = _lazy_config()
-        with patch("tools.mcp_tool._MCP_AVAILABLE", True), \
+        with patch("tools.mcp.connection._MCP_AVAILABLE", True), \
              patch("tools.mcp_schema_cache.config_fingerprint", return_value="abc"), \
              patch("tools.mcp_schema_cache.get_cached_entry", return_value=_fake_cache_entry()), \
              patch(
                  "tools.mcp_tool_registration._register_from_cache_sync",
                  return_value=["mcp_playwright_browser_navigate"],
              ) as mock_register, \
-             patch("tools.mcp_tool_discovery._discover_and_register_server", new_callable=AsyncMock) as mock_discover, \
+             patch("tools.mcp.manager._discover_and_register_server", new_callable=AsyncMock) as mock_discover, \
              patch("tools.mcp_tool_loop._ensure_mcp_loop") as mock_loop, \
              patch("tools.mcp_tool_loop._run_on_mcp_loop") as mock_run:
 
@@ -88,7 +88,7 @@ class TestLazyMcpRegistration:
 
     def test_cache_miss_falls_back_to_eager_connect(self):
         config = _lazy_config()
-        with patch("tools.mcp_tool._MCP_AVAILABLE", True), \
+        with patch("tools.mcp.connection._MCP_AVAILABLE", True), \
              patch("tools.mcp_schema_cache.config_fingerprint", return_value="abc"), \
              patch("tools.mcp_schema_cache.get_cached_entry", return_value=None), \
              patch("tools.mcp_tool_loop._ensure_mcp_loop"), \
@@ -100,7 +100,7 @@ class TestLazyMcpRegistration:
 
     def test_non_lazy_server_never_touches_cache(self):
         config = {"playwright": {"command": "npx", "args": []}}
-        with patch("tools.mcp_tool._MCP_AVAILABLE", True), \
+        with patch("tools.mcp.connection._MCP_AVAILABLE", True), \
              patch("tools.mcp_schema_cache.get_cached_entry") as mock_get, \
              patch("tools.mcp_tool_loop._ensure_mcp_loop"), \
              patch("tools.mcp_tool_loop._run_on_mcp_loop") as mock_run:
@@ -114,7 +114,7 @@ class TestLazyMcpRegistration:
         config = _lazy_config()
         mcp._lazy_server_configs["playwright"] = dict(config["playwright"])
         mcp._lazy_server_tool_names["playwright"] = ["mcp_playwright_browser_navigate"]
-        with patch("tools.mcp_tool._MCP_AVAILABLE", True), \
+        with patch("tools.mcp.connection._MCP_AVAILABLE", True), \
              patch("tools.mcp_tool_registration._register_from_cache_sync") as mock_register, \
              patch("tools.mcp_tool_loop._run_on_mcp_loop") as mock_run:
 
@@ -334,9 +334,9 @@ class TestLazyMcpStatus:
         ``configured``; a live one stays ``connected``."""
         import logging
 
-        from tools import mcp_tool_config as _mcp_config
+        from tools.mcp import transport as _mcp_config
         from tools import mcp_tool_loop as _mcp_loop
-        from tools.mcp_tool_scope import _server_key
+        from tools.mcp.models import _server_key
 
         servers = _lazy_config()
         controls = {"eager": {"command": "/nonexistent/eager"}, "live": {"command": "/nonexistent/live"}}
@@ -349,15 +349,15 @@ class TestLazyMcpStatus:
             mcp._lazy_server_tool_names[key] = list(cached)
             return list(cached)
 
-        with patch("tools.mcp_tool._MCP_AVAILABLE", True), \
+        with patch("tools.mcp.connection._MCP_AVAILABLE", True), \
              patch.object(_mcp_config, "_load_mcp_config", return_value=dict(servers)), \
              patch.object(_mcp_loop, "_try_acquire_mcp_discovery_lock", return_value=mcp._LOCK_UNAVAILABLE), \
              patch("tools.mcp_schema_cache.config_fingerprint", return_value="abc"), \
              patch("tools.mcp_schema_cache.get_cached_entry", return_value=_fake_cache_entry()), \
              patch("tools.mcp_tool_registration._register_from_cache_sync", side_effect=_fake_register), \
-             patch("tools.mcp_tool_discovery._discover_and_register_server", new_callable=AsyncMock), \
+             patch("tools.mcp.manager._discover_and_register_server", new_callable=AsyncMock), \
              patch("tools.mcp_tool_loop._ensure_mcp_loop"), patch("tools.mcp_tool_loop._run_on_mcp_loop"), \
-             caplog.at_level(logging.INFO, logger="tools.mcp_tool"):
+             caplog.at_level(logging.INFO, logger="tools.mcp.connection"):
             _mcp_discovery.discover_mcp_tools()
             mcp._servers[_server_key("live")] = live
             status = {e["name"]: e for e in _mcp_discovery.get_mcp_status({**servers, **controls})}

@@ -1,8 +1,9 @@
 """Text-response stop gates for the conversation turn loop.
 
-When the model stops with a text answer, five gates may instead append the answer as an
+When the model stops with a text answer, six gates may instead append the answer as an
 interim row plus a user-role nudge and continue the turn: late language-server verdicts on this
-turn's edits (a durable row, see ``_late_lsp_verdicts``), verify-on-stop (#65919),
+turn's edits (a durable row, see ``_late_lsp_verdicts``), a finite turn's still-owed background
+completions (a durable row, ``agent.turn_finite_completions``), verify-on-stop (#65919),
 the ``pre_verify`` plugin hook after code edits, the kanban worker terminal-tool guard, and a reply
 in the wrong language for its reader (``agent.owner_language_note``).
 Each keeps the candidate answer as a budget-exhaustion fallback
@@ -21,7 +22,7 @@ from typing import Any, Dict, List, Optional
 from agent.message_metadata import append_message
 from agent.owner_language_note import REWRITE_FLAG, take_rewrite_request
 from gateway.plain_question import parse_plain_question
-from tools.environments.base import set_activity_callback
+from terminal_backends.environment import set_activity_callback
 
 logger = logging.getLogger("agent.conversation_loop")
 
@@ -180,9 +181,10 @@ def _question_card_gate(agent, final_msg, final_response, messages, conversation
 def apply_stop_gates(
     agent: Any, final_msg: dict[str, Any], *, final_response: Any, messages: list[dict[str, Any]],
     conversation_history: Any, pending_verification_response: Any,
-    pending_verification_response_previewed: Any,
+    pending_verification_response_previewed: Any, effective_task_id: Optional[str] = None,
 ) -> StopGateVerdict:
-    """Run verify-on-stop → pre_verify hook → kanban stop guard, in that order. Nudges
+    """Run late-LSP → finite-turn background completions → verify-on-stop → pre_verify hook →
+    kanban stop guard, in that order. Nudges
     are user-role rows appended only after the assistant answer row, so role alternation
     holds. Hook lookups are imported lazily from their origin modules (tests patch them
     there)."""
@@ -215,6 +217,22 @@ def apply_stop_gates(
         append_message(messages, {"role": "user", "content": _lsp_note})
         agent._session_messages = messages
         logger.debug("late LSP verdicts delivered before the final answer (%d)", agent._lsp_turn_end_notes)
+        return StopGateVerdict(
+            continue_turn=True, final_response=None,
+            pending_verification_response=final_response,
+            pending_verification_response_previewed=agent._interim_content_was_streamed(final_response or ""),
+        )
+
+    from agent.turn_finite_completions import finite_completion_note
+    _completion_note = finite_completion_note(agent, effective_task_id)
+    if _completion_note:
+        final_msg["finish_reason"] = "background_completion_pending"
+        _append_interim_answer(
+            agent, final_msg, messages, conversation_history, "finite-completion interim flush failed"
+        )
+        # Durable, like the late-LSP row: the completion is real conversation content.
+        append_message(messages, {"role": "user", "content": _completion_note})
+        agent._session_messages = messages
         return StopGateVerdict(
             continue_turn=True, final_response=None,
             pending_verification_response=final_response,

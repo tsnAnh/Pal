@@ -122,7 +122,7 @@ class TestWriteThroughPreservesSchema:
 
         from mcp.types import Tool
 
-        import tools.mcp_tool as mt
+        import tools.mcp.connection as mt
         from tools.registry import ToolRegistry
 
         monkeypatch.setattr(msc, "_cache_path", lambda: tmp_path / "cache.json")

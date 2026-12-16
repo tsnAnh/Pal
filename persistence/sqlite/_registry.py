@@ -35,10 +35,10 @@ import logging
 import os
 import threading
 from pathlib import Path
-from typing import TYPE_CHECKING, Dict, Iterator, List, Optional, Tuple
+from typing import TYPE_CHECKING, Dict, Generator, List, Optional, Tuple
 
-from hermes_state_common import path_is_under as _path_is_under
-from hermes_state_common import stat_db_file_identity as _stat_db_file_identity
+from persistence.sqlite._state.common import path_is_under as _path_is_under
+from persistence.sqlite._state.common import stat_db_file_identity as _stat_db_file_identity
 
 if TYPE_CHECKING:  # pragma: no cover - import cycle guard, typed only
     from persistence.sqlite._holder import StoreHolder
@@ -119,7 +119,7 @@ def _close_quietly(db: StoreHolder, debug_message: str) -> None:
     try:
         db.close()
     except Exception as exc:
-        from hermes_state_dbfile import RetiredGenerationCaptureError
+        from persistence.sqlite._state.dbfile import RetiredGenerationCaptureError
         if isinstance(exc, RetiredGenerationCaptureError):
             logger.error("StoreHolder for %s did not settle at close: %s", _db_path_of(db), exc)
         else:
@@ -201,7 +201,7 @@ def acquire(db_path: Path) -> StoreHolder:
     holds NO entry for the path."""
     raw_path = Path(db_path)
     if os.name != "nt":
-        from hermes_state_dbfile import refuse_planted_state_db_link
+        from persistence.sqlite._state.dbfile import refuse_planted_state_db_link
 
         refuse_planted_state_db_link(raw_path)
     try:
@@ -404,7 +404,7 @@ def _release_header_probes_under(root: Path) -> None:
     spelling (a hard link too) until the close. An untracked ``sqlite3.connect`` that opens between
     the scan and the close is not covered."""
     from hermes_cli.sqlite_safe_read import LiveConnectionError, offline_file_access
-    from hermes_state_dbfile import (
+    from persistence.sqlite._state.dbfile import (
         close_header_probe_if_unchanged, header_probes_under, inodes_with_other_descriptors,
     )
 
@@ -469,6 +469,39 @@ def other_generations_for_path(
         ]
 
 
+def wal_active(db_path: Path) -> bool:
+    """Whether the live shared holder for *db_path* writes in WAL mode, read from its open state without a
+    connection; False when no holder for that file is open, or when the file now at *db_path* is not the one the
+    holder opened (replaced out of band, or its identity unreadable)."""
+    return wal_active_on(db_path, _stat_db_file_identity(db_path))
+
+
+def wal_active_on(
+    db_path: Path,
+    identity: Optional[tuple[int, int]],
+    *,
+    application_id: Optional[int] = None,
+) -> bool:
+    """Whether the live shared holder for *db_path* writes in WAL mode on the file whose ``(st_dev, st_ino)`` is
+    *identity* (and, when supplied and recorded on the holder, whose SQLite ``application_id`` matches
+    *application_id*); False when no holder for that file is open, or either identity is unknown."""
+    try:
+        path = Path(db_path).resolve()
+    except OSError:
+        path = Path(db_path)
+    with _lock:
+        generation = _generations.get(path)
+        if generation is None or generation.retired or not generation.db._wal_active:
+            return False
+        if identity is None or generation.identity != identity:
+            return False
+        if application_id is not None:
+            holder_app_id = int(generation.db._db_file_application_id or 0)
+            if holder_app_id and int(application_id or 0) != holder_app_id:
+                return False
+        return True
+
+
 def live_shared_session_dbs() -> list[StoreHolder]:
     """Snapshot of every live (non-retired) shared StoreHolder (refcounts untouched), for
     in-process maintenance. A concurrent final release may close an instance, in which
@@ -478,7 +511,7 @@ def live_shared_session_dbs() -> list[StoreHolder]:
 
 
 @contextlib.contextmanager
-def borrow_live_shared_session_dbs() -> Iterator[list[StoreHolder]]:
+def borrow_live_shared_session_dbs() -> Generator[list[StoreHolder], None, None]:
     """Borrow live handles with registry references pinned for the whole block.
 
     Maintenance must not operate on the unowned snapshot returned by

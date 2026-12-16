@@ -29,8 +29,8 @@ def test_call_tool_handler_returns_needs_reauth_on_unrecoverable_401(monkeypatch
     handler returns a structured needs_reauth error (not a generic failure)."""
     monkeypatch.setenv("HERMES_HOME", str(tmp_path))
 
-    from tools.mcp_tool_handlers import _make_tool_handler
-    from tools.mcp_oauth_manager import get_manager, reset_manager_for_tests
+    from tools.mcp.handlers import _make_tool_handler
+    from tools.mcp.auth.coordinator import get_manager, reset_manager_for_tests
     from mcp.client.auth import OAuthFlowError
 
     reset_manager_for_tests()
@@ -49,7 +49,7 @@ def test_call_tool_handler_returns_needs_reauth_on_unrecoverable_401(monkeypatch
     server._ready = MagicMock()
     server._ready.is_set.return_value = True
 
-    from tools import mcp_tool
+    from tools.mcp import connection as mcp_tool
     mcp_tool._servers["srv"] = server
     mcp_tool._server_error_counts.pop("srv", None)
 
@@ -79,7 +79,7 @@ def test_call_tool_handler_returns_needs_reauth_on_unrecoverable_401(monkeypatch
 def test_call_tool_handler_non_auth_error_still_generic(monkeypatch, tmp_path):
     """Non-auth exceptions still surface via the generic error path, not needs_reauth."""
     monkeypatch.setenv("HERMES_HOME", str(tmp_path))
-    from tools.mcp_tool_handlers import _make_tool_handler
+    from tools.mcp.handlers import _make_tool_handler
 
     server = MagicMock()
     server.name = "srv"
@@ -91,7 +91,7 @@ def test_call_tool_handler_non_auth_error_still_generic(monkeypatch, tmp_path):
     session.call_tool = _raises
     server.session = session
 
-    from tools import mcp_tool
+    from tools.mcp import connection as mcp_tool
     from tools import mcp_tool_loop as _mcp_loop
     mcp_tool._servers["srv"] = server
     mcp_tool._server_error_counts.pop("srv", None)

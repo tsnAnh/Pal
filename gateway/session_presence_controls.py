@@ -20,7 +20,7 @@ from gateway.reach_presence import (
     report_attention,
     slot_of,
 )
-from hermes_state_runtime import RuntimeStoreError
+from persistence.core.errors import AuthorityRefusal as RuntimeStoreError
 
 logger = logging.getLogger(__name__)
 

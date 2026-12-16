@@ -150,8 +150,8 @@ class TestErrorPathResourceText:
         import asyncio
         from unittest.mock import AsyncMock, MagicMock, patch as mock_patch
 
-        from tools import mcp_tool
-        from tools import mcp_tool_handlers as _mcp_handlers
+        from tools.mcp import connection as mcp_tool
+        from tools.mcp import handlers as _mcp_handlers
 
         fake_session = MagicMock()
         fake_server = SimpleNamespace(session=fake_session, _rpc_lock=None)

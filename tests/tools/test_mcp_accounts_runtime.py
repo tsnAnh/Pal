@@ -24,7 +24,7 @@ def double():
 @pytest.fixture(autouse=True)
 def _clean_runtime():
     from tools import mcp_tool_loop as loop
-    from tools.mcp_oauth_manager import reset_manager_for_tests
+    from tools.mcp.auth.coordinator import reset_manager_for_tests
     from tools.mcp_tool_lifecycle import shutdown_mcp_servers
     reset_manager_for_tests()
     yield
@@ -33,7 +33,7 @@ def _clean_runtime():
 
 
 def connect(double, accounts, **extra):
-    from tools.mcp_tool_discovery import discover_mcp_tools
+    from tools.mcp.manager import discover_mcp_tools
     for alias in accounts:
         store_account_tokens(double, f"{SLUG}@{alias}", alias)
     write_servers(get_hermes_home(), double, SLUG, accounts, **extra)
@@ -105,9 +105,9 @@ def test_one_account_works_without_an_alias(double):
 
 
 def test_a_legacy_connection_becomes_account_main_and_keeps_working(double):
-    from tools.mcp_oauth import HermesTokenStorage
-    from tools.mcp_tool_config import _load_mcp_config
-    from tools.mcp_tool_discovery import discover_mcp_tools
+    from tools.mcp.auth.flows import HermesTokenStorage
+    from tools.mcp.transport import _load_mcp_config
+    from tools.mcp.manager import discover_mcp_tools
 
     token = store_account_tokens(double, SLUG, "default")
     home = get_hermes_home()
@@ -135,7 +135,7 @@ def test_a_legacy_connection_becomes_account_main_and_keeps_working(double):
 
 
 def test_an_interrupted_migration_loses_nothing_and_the_moved_copy_wins(double):
-    from tools.mcp_tool_config import _load_mcp_config
+    from tools.mcp.transport import _load_mcp_config
 
     home = get_hermes_home()
     token_dir = home / "mcp-tokens"
@@ -159,7 +159,7 @@ def test_an_interrupted_migration_loses_nothing_and_the_moved_copy_wins(double):
 
 def test_reauth_of_one_account_leaves_the_other_connected(double):
     from tools.auth_required import detect
-    from tools.mcp_oauth import HermesTokenStorage, pending_reauth_reason
+    from tools.mcp.auth.flows import HermesTokenStorage, pending_reauth_reason
 
     connect(double, ["work", "home"])
     HermesTokenStorage(f"{SLUG}@work").mark_reauth_required()

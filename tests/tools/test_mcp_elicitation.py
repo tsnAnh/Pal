@@ -1,4 +1,4 @@
-"""Tests for the MCP elicitation handler in tools.mcp_tool_sampling.
+"""Tests for the MCP elicitation handler in tools.mcp.elicitation.
 
 These tests exercise ElicitationHandler in isolation -- the underlying
 approval system and the MCP transport layer are mocked, so no real MCP
@@ -21,7 +21,7 @@ pytest.importorskip("mcp.types")
 from mcp.types import ElicitResult
 
 from tools.mcp_tool_rpc_gate import CallScope, InFlightCalls
-from tools.mcp_tool_sampling import ElicitationHandler
+from tools.mcp.elicitation import ElicitationHandler
 
 
 def _calls(context=None, callbacks=()):

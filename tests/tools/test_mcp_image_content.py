@@ -132,7 +132,7 @@ class TestNativeImageAttach:
         import io
         from unittest.mock import AsyncMock, patch
         from PIL import Image
-        from tools import mcp_tool
+        from tools.mcp import connection as mcp_tool
         from tools.mcp_tool_registration import _register_server_tools
         from tools.registry import ToolRegistry
 

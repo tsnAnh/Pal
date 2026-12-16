@@ -10,7 +10,7 @@ from numbers import Real
 from typing import Any, Optional
 
 from hermes_cli.config_defaults_bot_mode import BOT_MODE_DEFAULTS
-from tools.interrupt import YieldReason, request_yield
+from tools.context import YieldReason, request_yield
 
 logger = logging.getLogger(__name__)
 
@@ -21,8 +21,8 @@ class YieldPolicy:
 
 
 def resolve_yield_policy(agent: Any, config: Optional[dict]) -> Optional[YieldPolicy]:
-    from tools.bot_mode_dm import message_agent_authorized
-    from tools.bot_mode_probe import is_bot_chat_agent
+    from bots.dm_delivery import message_agent_authorized
+    from bots.roster_probe import is_bot_chat_agent
 
     if not is_bot_chat_agent(agent) or not message_agent_authorized(agent):
         return None

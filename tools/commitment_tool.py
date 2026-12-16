@@ -10,7 +10,7 @@ from gateway.autonomy import ActionClass
 from gateway.commitments import Actor, Details, Refused, RefusalCode, State, Trigger
 from gateway.commitments_capture import current_profile, current_route
 from hermes_constants import get_hermes_home
-from tools.approval_context import get_current_approval_session_id, get_current_tool_call_id, get_current_turn_id
+from approval.context import get_current_approval_session_id, get_current_tool_call_id, get_current_turn_id
 from tools.registry import registry, tool_error, tool_result
 
 _UPDATE_TARGETS = tuple(s for s in State if s is not State.OPEN and s not in ledger.TERMINAL_STATES)

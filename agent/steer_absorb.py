@@ -4,7 +4,7 @@ import logging
 from typing import Any, MutableSequence, Optional, Sequence
 
 from agent.message_metadata import stamp_message_uid
-from agent.prompt_builder import steer_user_row
+from agent.voice_turn_route import spoken_steer_row
 
 logger = logging.getLogger("run_agent")
 
@@ -22,20 +22,17 @@ def batched_input_metadata(parts: Sequence[tuple[Optional[str], str]]) -> dict[s
 
 def _drained_parts(agent: Any, steer_text: str) -> Sequence[tuple[Optional[str], str]]:
     drained, parts = vars(agent).get("_steer_last_drain") or (None, ())
-    return parts if drained == steer_text else ()
+    return tuple((part.ticket, part.text) for part in parts) if drained == steer_text else ()
 
 
-def deliver_steer_row(agent: Any, messages: MutableSequence, steer_text: str, *, index: Optional[int] = None) -> None:
-    row = steer_user_row(steer_text)
+def deliver_steer_row(agent: Any, messages: MutableSequence, steer_text: str) -> None:
+    row = spoken_steer_row(agent, steer_text)
     metadata = batched_input_metadata(_drained_parts(agent, steer_text))
     admission_ids = metadata.get(ADMISSION_IDS)
     if admission_ids:
-        row["display_metadata"] = metadata
+        row["display_metadata"] = {**row.get("display_metadata", {}), **metadata}
         stamp_message_uid(row)
-    if index is None:
-        messages.append(row)
-    else:
-        messages.insert(index, row)
+    messages.append(row)
     callback = getattr(agent, "input_absorbed_callback", None)
     if admission_ids and callback is not None:
         try:

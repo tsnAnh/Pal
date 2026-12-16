@@ -5,15 +5,15 @@ every other value as a yes. The gateway round-trip (``_await_gateway_decision``)
 straight through to ``grant``, so a client that starts sending ``{"choice": "approve"}`` after an
 upgrade, or a truncated payload, read as consent and the draft went out.
 
-This test pins the allow-list in ``tools.approval._human_decision.grant``.
+This test pins the allow-list in ``approval.gate._ask_human.grant``.
 """
 
 from __future__ import annotations
 
 import pytest
 
-import tools.approval as approval_module
-from tools.approval import request_draft_approval
+import approval.gate as approval_module
+from approval.gate import request_draft_approval
 from tools.terminal_tool import set_approval_callback
 from tests.waiting import wait_until
 
@@ -87,7 +87,7 @@ class TestGatewayAnswersMustBeConsentWords:
 def _gateway_guard(session_key):
     import contextvars
     from gateway.session_context import set_session_vars
-    from tools.approval_context import set_current_session_key
+    from approval.context import set_current_session_key
 
     def run():
         set_session_vars(session_key=session_key, platform="whatsapp")
@@ -100,7 +100,7 @@ def _gateway_guard(session_key):
 def test_alias_of_once_does_not_approve_an_identical_coalesced_call(monkeypatch):
     """ "once" covers only the prompt it answered; an alias of it must not approve a follower."""
     import threading
-    import tools.approval_gateway_wait as wait_mod
+    import approval.gateway_wait as wait_mod
 
     key = "alias-coalesce"
     follower_waiting = threading.Event()

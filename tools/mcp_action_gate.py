@@ -206,7 +206,7 @@ def build_card(server_name: str, tool_name: str, args: Mapping) -> dict:
     """The approval card, built from the call alone. Tool output never reaches it. A call that carries a chat
     message reads as the message, its recipient's name and its attachment names; any other call lists its fields."""
     from tools.bot_mode_drafts import DRAFT_KIND, flatten_args
-    from tools.mcp_tool_handlers import _mask_secret_fields
+    from tools.mcp.policy import _mask_secret_fields
     shown = _mask_secret_fields(dict(args))
     flat = flatten_args(shown)
     message = _full_text(_nested(shown, _TEXT_KEYS))
@@ -252,15 +252,15 @@ def prompting_call(prefixed: str) -> Optional[tuple[str, str]]:
     ``gate``: an action, or a read of a connector whose reads ask. None for a read, a refused step and any tool
     this process holds no action policy for."""
     from tools import mcp_connector_policy
-    from tools.mcp_tool_common import _core
-    from tools.mcp_tool_schema import mcp_prefixed_tool_name
-    from tools.mcp_tool_scope import _key_name, _key_visible_in_scope
-    scope = _core._mcp_registry_scope()
-    for key, policy in list(_core._server_action_policies.items()):
+    from tools.mcp.models import _key_name, _key_visible_in_scope, _mcp_registry_scope, get_runtime_store
+    from tools.mcp.schema import mcp_prefixed_tool_name
+    store = get_runtime_store()
+    scope = _mcp_registry_scope()
+    for key, policy in list(store.action_policies.items()):
         if not _key_visible_in_scope(key, scope):
             continue
         server = _key_name(key)
-        tools = {*_core._tool_read_only_hints.get(key, ()), *policy.read_tools}
+        tools = {*store.tool_read_only_hints.get(key, ()), *policy.read_tools}
         tool = next((t for t in sorted(tools) if mcp_prefixed_tool_name(server, t) == prefixed), None)
         if tool is None:
             continue
@@ -290,13 +290,13 @@ def _gate(policy: ActionPolicy, server_name: str, tool_name: str, args: Optional
         return None, None
     if kind == REFUSED:
         return tool_error(policy.refused_message, code=ACTION_REFUSED), None
-    from tools.approval_context import get_current_session_key
+    from approval.context import get_current_session_key
     from tools.tainted_turn_gate import spend_call_grant
     if spend_call_grant("mcp_", prefix=True):
         return None, ActionGrant(call_digest(server_name, tool_name, dict(args or {})))
     from tools import routine_send
     from tools.bot_mode_drafts import policy_for_profile
-    from tools.mcp_tool_schema import mcp_prefixed_tool_name
+    from tools.mcp.schema import mcp_prefixed_tool_name
     prefixed = mcp_prefixed_tool_name(server_name, tool_name)
     if reason := routine_send.reason_for_tool(prefixed, args or {}):
         if policy_for_profile() is None:

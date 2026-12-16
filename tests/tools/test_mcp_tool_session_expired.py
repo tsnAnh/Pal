@@ -155,9 +155,9 @@ def test_call_tool_handler_rebuilds_configured_server_transport(
 ):
     """The real server run loop selects and rebuilds its configured transport."""
     from anyio import ClosedResourceError
-    from tools import mcp_tool
-    from tools.mcp_tool import MCPServerTask
-    from tools.mcp_tool_handlers import _make_tool_handler
+    from tools.mcp import connection as mcp_tool
+    from tools.mcp.connection import MCPServerTask
+    from tools.mcp.handlers import _make_tool_handler
 
     monkeypatch.setenv("HERMES_HOME", str(tmp_path))
     _mcp_loop._ensure_mcp_loop()
@@ -248,9 +248,9 @@ def test_session_expired_retry_waits_for_new_session(monkeypatch, tmp_path):
     """
     monkeypatch.setenv("HERMES_HOME", str(tmp_path))
 
-    from tools import mcp_tool
+    from tools.mcp import connection as mcp_tool
     from tools import mcp_tool_loop as _mcp_loop
-    from tools.mcp_tool_handlers import _make_tool_handler
+    from tools.mcp.handlers import _make_tool_handler
 
     _mcp_loop._ensure_mcp_loop()
     server = MagicMock()
@@ -325,8 +325,8 @@ def test_session_expired_handler_returns_none_without_loop(monkeypatch):
     """Defensive: if the MCP loop isn't running (cold start / shutdown
     race), the handler must fall through cleanly instead of hanging
     or raising."""
-    from tools import mcp_tool
-    from tools.mcp_tool_handlers import _handle_session_expired_and_retry
+    from tools.mcp import connection as mcp_tool
+    from tools.mcp.handlers import _handle_session_expired_and_retry
 
     # Install a server stub but make the event loop unavailable.
     server = MagicMock()
@@ -363,7 +363,7 @@ def test_session_expired_handler_returns_none_without_loop(monkeypatch):
 def test_session_expired_handler_returns_none_without_server_record():
     """If the server has been torn down / isn't in _servers, fall
     through cleanly — nothing to reconnect to."""
-    from tools.mcp_tool_handlers import _handle_session_expired_and_retry
+    from tools.mcp.handlers import _handle_session_expired_and_retry
     out = _handle_session_expired_and_retry(
         "does-not-exist",
         RuntimeError("Invalid or expired session"),
@@ -395,7 +395,7 @@ def test_non_tool_handlers_also_reconnect_on_session_expired(
     pattern and must reconnect the same way on session-expired."""
     monkeypatch.setenv("HERMES_HOME", str(tmp_path))
 
-    from tools import mcp_tool
+    from tools.mcp import connection as mcp_tool
 
     server, reconnect_flag = _install_stub_server(f"srv-{op_label}")
     mcp_tool._servers[f"srv-{op_label}"] = server
@@ -421,7 +421,7 @@ def test_non_tool_handlers_also_reconnect_on_session_expired(
 
     setattr(server.session, session_method, _sequence)
 
-    from tools import mcp_tool_handlers as _mcp_handlers
+    from tools.mcp import handlers as _mcp_handlers
     factory = getattr(_mcp_handlers, handler_factory)
     # list_resources / list_prompts take (server_name, timeout).
     # read_resource / get_prompt take the same signature.
@@ -460,8 +460,8 @@ def test_non_tool_handlers_also_reconnect_on_session_expired(
 def test_session_expired_retry_only_for_read_only_tools(monkeypatch, tmp_path, read_only):
     monkeypatch.setenv("HERMES_HOME", str(tmp_path))
 
-    from tools import mcp_tool
-    from tools.mcp_tool_handlers import _make_tool_handler
+    from tools.mcp import connection as mcp_tool
+    from tools.mcp.handlers import _make_tool_handler
 
     _mcp_loop._ensure_mcp_loop()
     server, reconnect_flag = _install_stub_server("srv")
@@ -504,8 +504,8 @@ def test_session_expired_retry_only_for_read_only_tools(monkeypatch, tmp_path, r
 
 def test_tool_is_read_only_fails_safe():
     """Unknown server/tool metadata classifies as write-capable (False)."""
-    from tools import mcp_tool
-    from tools.mcp_tool_handlers import _tool_is_read_only
+    from tools.mcp import connection as mcp_tool
+    from tools.mcp.handlers import _tool_is_read_only
 
     assert _tool_is_read_only("no-such-server", "tool") is False
     mcp_tool._tool_read_only_hints["known"] = {"reader": True, "writer": False}

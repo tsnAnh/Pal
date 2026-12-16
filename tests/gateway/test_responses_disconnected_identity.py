@@ -94,8 +94,8 @@ async def test_delete_retires_a_disconnected_stream_identity_but_not_a_running_o
     store = api._current_response_store()
     store._max_size = 1
     async with TestClient(TestServer(_app(api, owner, calls, release, hold))) as client:
+        # Held until the client has left: a turn that finished first is never 'incomplete'.
         done = await _disconnect_mid_stream(client, store, 'gone-done')
-        # Finish the detached turn only after the stream has recorded the disconnect.
         release.set()
         await _await_terminal(owner, 1)
         busy = await _disconnect_mid_stream(client, store, 'held')

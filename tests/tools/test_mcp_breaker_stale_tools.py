@@ -56,7 +56,7 @@ for line in sys.stdin:
 
 @pytest.fixture
 def fake_t3(tmp_path, request):
-    from tools.mcp_tool_discovery import register_mcp_servers
+    from tools.mcp.manager import register_mcp_servers
     from tools.mcp_tool_lifecycle import shutdown_mcp_servers
 
     path, state = tmp_path / "fake_t3_server.py", tmp_path / "state"
@@ -82,7 +82,7 @@ def _call(tool):
 
 
 def _breaker_state():
-    from tools import mcp_tool
+    from tools.mcp import connection as mcp_tool
 
     return {k: v for k, v in mcp_tool._server_error_counts.items() if v}, dict(mcp_tool._server_breaker_opened_at)
 
@@ -138,7 +138,7 @@ def test_reconnect_registers_an_added_tool(fake_t3):
 
 
 def test_transport_failures_still_open_the_breaker(fake_t3, monkeypatch):
-    from tools import mcp_tool
+    from tools.mcp import connection as mcp_tool
 
     monkeypatch.setattr(mcp_tool, "_STDIO_RESPAWN_WAIT_SEC", 2)
     names = _names()

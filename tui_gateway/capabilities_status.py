@@ -95,8 +95,8 @@ def _browser_off(reason: str) -> CapabilityRow:
 
 
 def _browser_row() -> CapabilityRow:
-    from tools.browser_session_cdp import get_cdp_override_raw
-    from tools.browser_session_cloud import browser_cfg, get_cloud_provider
+    from browser.session_cdp import get_cdp_override_raw
+    from browser.session_cloud import browser_cfg, get_cloud_provider
     from tools.browser_use_cli import browser_exec_available
     from tools.tool_backend_helpers import normalize_browser_cloud_provider
 

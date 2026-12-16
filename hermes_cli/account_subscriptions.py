@@ -232,7 +232,7 @@ def _spend_for(credential: Credential, spend: Optional[dict], empty_spend: Calla
 def _fetch_requests(
     credentials: Iterable[Credential], supports_usage: dict[str, bool], now: float,
 ) -> Iterable[UsageFetchRequest]:
-    from hermes_cli.inventory_usage import entry_usage, pool_entry_route_base_url
+    from hermes_cli.inventory_usage import entry_usage
 
     for credential in credentials:
         if credential.unreadable or not supports_usage.get(credential.provider):
@@ -244,11 +244,11 @@ def _fetch_requests(
         usage = entry_usage(
             credential.provider, entry, sole=credential.live_count <= 1, supports_usage=True, now=now)
         token = str(entry.runtime_api_key or "").strip()
-        if usage.is_dead or not token:
+        if not usage.can_poll or not token:
             continue
         yield UsageFetchRequest(
             provider=credential.provider, identity_id=usage.identity_id,
-            base_url=pool_entry_route_base_url(credential.provider, entry), api_key=token)
+            base_url=usage.base_url, api_key=token)
 
 
 def _read_usage(

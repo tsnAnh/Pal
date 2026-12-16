@@ -146,7 +146,7 @@ class PageRequest:
 
 
 def _known_reason(reason: object) -> str:
-    from tools.bot_failure_reasons import ALL_REASONS, HELD_NOT_SENT, UNKNOWN
+    from bots.failure_reasons import ALL_REASONS, HELD_NOT_SENT, UNKNOWN
     code = str(reason or "").strip()
     return code if code in ALL_REASONS or code == HELD_NOT_SENT else UNKNOWN
 
@@ -414,7 +414,7 @@ def _history_since(conn: sqlite3.Connection) -> Optional[float]:
 
 
 def revision_readonly(db_path: Path) -> Optional[int]:
-    from hermes_state_holders import read_only_db_uri
+    from persistence.sqlite._state.holders import read_only_db_uri
     if not db_path.exists():
         return None
     try:

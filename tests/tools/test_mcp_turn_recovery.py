@@ -60,7 +60,7 @@ class ToggleServer:
 
 @pytest.fixture
 def world(tmp_path, monkeypatch):
-    import tools.mcp_tool as core
+    import tools.mcp.connection as core
     from tools.mcp_tool_lifecycle import shutdown_mcp_servers
 
     root = tmp_path / ".hermes"
@@ -106,7 +106,7 @@ def _scope(world, profile):
 
 
 def _discover(world, profile):
-    from tools.mcp_tool_discovery import discover_mcp_tools
+    from tools.mcp.manager import discover_mcp_tools
     with _scope(world, profile):
         discover_mcp_tools()
 
@@ -126,13 +126,13 @@ def _new_turn(world, profile, toolsets=("t3code",)):
 
 
 def _parked(world, profile):
-    from tools.mcp_tool_discovery import get_mcp_status
+    from tools.mcp.manager import get_mcp_status
     with _scope(world, profile):
         return get_mcp_status()[0]["status"] == "failed"
 
 
 def _lapse_cooldowns():
-    import tools.mcp_tool as core
+    import tools.mcp.connection as core
     with core._lock:
         for key in core._server_connect_retry_after:
             core._server_connect_retry_after[key] = time.monotonic()
@@ -165,7 +165,7 @@ def test_dropped_server_is_back_in_a_later_turn(world):
 
 
 def test_borrowed_connection_that_revives_serves_the_borrowing_profile_again(world):
-    import tools.mcp_tool as core
+    import tools.mcp.connection as core
 
     world.server.start()
     _discover(world, "chief")
@@ -182,7 +182,7 @@ def test_borrowed_connection_that_revives_serves_the_borrowing_profile_again(wor
 
 
 def test_dead_server_gets_one_attempt_per_capped_cooldown_not_one_per_turn(world, monkeypatch):
-    import tools.mcp_tool as core
+    import tools.mcp.connection as core
 
     monkeypatch.setattr(core, "_CONNECT_RETRY_BASE_BACKOFF_SEC", 30.0)
     _discover(world, "titox")
@@ -214,7 +214,7 @@ def test_one_profiles_failing_server_does_not_shadow_the_others_healthy_one(worl
 
 
 def test_revival_with_changed_credentials_does_not_serve_the_borrower_the_owners_account(world):
-    import tools.mcp_tool as core
+    import tools.mcp.connection as core
 
     world.server.start()
     _discover(world, "chief")
@@ -230,7 +230,7 @@ def test_revival_with_changed_credentials_does_not_serve_the_borrower_the_owners
 
 
 def test_turn_does_not_connect_disabled_or_unselected_servers_or_nudge_parked_oauth(world):
-    import tools.mcp_tool as core
+    import tools.mcp.connection as core
 
     world.configure("chief", enabled=False)
     world.server.start()
@@ -251,7 +251,7 @@ def test_turn_does_not_connect_disabled_or_unselected_servers_or_nudge_parked_oa
 
 
 def test_state_names_a_tool_less_profile_without_connecting_or_printing_secrets(world):
-    from tools.mcp_tool_discovery import mcp_server_state
+    from tools.mcp.manager import mcp_server_state
 
     _discover(world, "titox")
     before = len(world.attempts)

@@ -72,7 +72,7 @@ def plan_post_update_steps(root: Path) -> list[dict[str, Any]]:
 
 def _step_env(root: Path) -> dict[str, str]:
     from agent.secret_scope import is_multiplex_active
-    from tools.environments.local import build_subprocess_env
+    from terminal_backends.local import build_subprocess_env
 
     env = build_subprocess_env(scrub_secrets=is_multiplex_active())
     env["HERMES_HOME"] = str(root)

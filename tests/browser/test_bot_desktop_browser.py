@@ -1,0 +1,503 @@
+"""Bot Desktop Browser launch and profile contracts, including sandbox DevTools attachment."""
+
+from __future__ import annotations
+
+import json
+import os
+import shlex
+import threading
+from http.server import BaseHTTPRequestHandler, HTTPServer
+from pathlib import Path
+from types import SimpleNamespace
+
+import pytest
+
+from browser import desktop_profile as browser
+from bots.desktop import runtime
+
+
+def _browser_config(monkeypatch, home: Path, **browser_cfg) -> None:
+    """This profile's real config.yaml with a ``browser:`` section."""
+    home.mkdir(parents=True, exist_ok=True)
+    monkeypatch.setenv("HERMES_HOME", str(home))
+    (home / "config.yaml").write_text(json.dumps({"browser": browser_cfg}), encoding="utf-8")
+
+
+def test_dock_uses_the_persistent_profile_for_the_gateway_browser(tmp_path, monkeypatch):
+    exe = tmp_path / "chrome"
+    exe.write_text("#!/bin/sh\n", encoding="utf-8")
+    exe.chmod(0o755)
+    _browser_config(monkeypatch, tmp_path / "home", executable_path=str(exe))
+    monkeypatch.setattr(runtime, "state_dir", lambda: tmp_path / "bot-desktop")
+
+    assert browser.dock_launch() == (str(exe), str(tmp_path / "bot-desktop" / "browser-profile"))
+
+
+def test_user_pinned_profile_wins(tmp_path, monkeypatch):
+    _browser_config(monkeypatch, tmp_path / "home", user_data_dir=str(tmp_path / "mine"))
+    monkeypatch.setattr(runtime, "state_dir", lambda: tmp_path / "bot-desktop")
+    assert browser.profile_dir() == tmp_path / "mine"
+
+
+def test_pinned_profile_honours_tilde_and_resolves_relative_paths_against_hermes_home(tmp_path, monkeypatch):
+    """Regression for #110029: the docs say pinning a user-data-dir pins your own, but only an absolute value
+    was honoured — `~/pin` and `pin` silently fell back to the default and the human's dock browser and the
+    agent's browser could end up on different jars. A relative path is anchored where the rest of this
+    profile's screen state lives (its HERMES_HOME), so two profiles never share one 'pin'."""
+    home = tmp_path / "hermes-home"
+    monkeypatch.setattr(runtime, "get_hermes_home", lambda: home)
+    monkeypatch.setattr(Path, "home", lambda: tmp_path / "user")
+    monkeypatch.setenv("HOME", str(tmp_path / "user"))
+
+    _browser_config(monkeypatch, home, user_data_dir="~/pin")
+    assert browser.profile_dir() == tmp_path / "user" / "pin"
+    _browser_config(monkeypatch, home, user_data_dir="pin")
+    assert browser.profile_dir() == home / "pin"
+
+
+def test_interactive_dock_opens_the_shared_profile_without_automation():
+    def command(interactive):
+        line = browser.dock_exec_line("/opt/chrome", "/p/dir", interactive=interactive)
+        return shlex.split(line.removeprefix("Exec="))
+
+    human = command(True)
+    assert human[:2] == ["/opt/chrome", "--user-data-dir=/p/dir"]
+    assert "--restore-last-session" in human
+    assert all(not arg.startswith(("--remote-debugging", "--enable-automation", "--headless")) for arg in human)
+    assert "--remote-debugging-port=0" in command(False)
+
+
+def test_dock_browser_caps_its_disk_cache():
+    """The persistent profile lives on the gateway's disk (6 GB on a hosted instance); the HTTP cache
+    must not be allowed to grow without bound there."""
+    argv = browser.dock_argv("/opt/chrome", "/p/dir")
+    cap = next(a for a in argv if a.startswith("--disk-cache-size="))
+    assert 0 < int(cap.split("=", 1)[1]) <= 512 * 1024 * 1024
+
+
+def _fake_running_instance(user_data_dir, pid: int, port: int) -> None:
+    (user_data_dir / "DevToolsActivePort").write_text(f"{port}\n/devtools/browser/abc\n", encoding="utf-8")
+    os.symlink(f"host-{pid}", user_data_dir / "SingletonLock")
+
+
+def _devtools_server():
+    """A loopback server answering ``/json/version`` like the dock's Chromium (browser id ``abc``)."""
+    class Handler(BaseHTTPRequestHandler):
+        def do_GET(self):
+            port = self.server.server_address[1]
+            body = json.dumps({"webSocketDebuggerUrl": f"ws://127.0.0.1:{port}/devtools/browser/abc"}).encode()
+            self.send_response(200)
+            self.send_header("Content-Type", "application/json")
+            self.send_header("Content-Length", str(len(body)))
+            self.end_headers()
+            self.wfile.write(body)
+
+        def log_message(self, *_a):
+            pass
+
+    server = HTTPServer(("127.0.0.1", 0), Handler)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    return server
+
+
+def test_running_instance_port_requires_live_pid_and_open_port(tmp_path):
+    from browser import launcher
+
+    server = _devtools_server()
+    port = server.server_address[1]
+    try:
+        _fake_running_instance(tmp_path, os.getpid(), port)
+        assert launcher.running_instance(str(tmp_path)) == (port, "/devtools/browser/abc", os.getpid())
+
+        # Both files outlive a closed Chromium: a dead pid must not be trusted.
+        os.unlink(tmp_path / "SingletonLock")
+        os.symlink("host-2147483000", tmp_path / "SingletonLock")
+        assert launcher.running_instance(str(tmp_path)) is None
+    finally:
+        server.shutdown()
+        server.server_close()
+    # Live pid, port no longer accepting: still not attachable.
+    os.unlink(tmp_path / "SingletonLock")
+    os.symlink(f"host-{os.getpid()}", tmp_path / "SingletonLock")
+    assert launcher.running_instance(str(tmp_path)) is None
+    assert launcher.running_instance(str(tmp_path / "missing")) is None
+
+
+def test_agent_attaches_to_human_started_browser(tmp_path, monkeypatch):
+    """With a live dock instance on the shared profile the agent's launch ATTACHES to it (never owned, so
+    never killed by Hermes); without one it launches its own Chromium on that profile."""
+    from browser import launcher
+
+    monkeypatch.setattr(launcher, "_browsers", {})
+    monkeypatch.setattr(launcher, "_procs", {})
+    udd = str(tmp_path / "browser-profile")
+    spawned: list = []
+
+    def launch_owned(key, executable, user_data_dir, **_kw):
+        spawned.append((key, executable, user_data_dir))
+        return None, "spawn recorded"
+
+    monkeypatch.setattr(launcher, "_launch_owned", launch_owned)
+    monkeypatch.setattr(launcher, "running_instance", lambda d: (41234, "/devtools/browser/abc", os.getpid()) if d == udd else None)
+    attached, err = launcher.launch_chromium(f"profile:{udd}", executable="/opt/chrome", user_data_dir=udd, ephemeral=False)
+    assert err is None and spawned == []
+    assert attached.cdp_url == "ws://127.0.0.1:41234/devtools/browser/abc"
+    assert attached.owned is False
+
+    launcher._browsers.clear()
+    monkeypatch.setattr(launcher, "running_instance", lambda d: None)
+    launcher.launch_chromium(f"profile:{udd}", executable="/opt/chrome", user_data_dir=udd, ephemeral=False)
+    assert spawned == [(f"profile:{udd}", "/opt/chrome", udd)]
+
+
+def _install_browsers(tmp_path, monkeypatch, *, playwright: bool, system: bool):
+    """A Playwright build under a private PLAYWRIGHT_BROWSERS_PATH and/or a system chromium on PATH."""
+    monkeypatch.delenv("AGENT_BROWSER_EXECUTABLE_PATH", raising=False)
+    monkeypatch.setattr("browser.session_cloud.executable_path", lambda: "")
+    roots = tmp_path / "pw"
+    roots.mkdir(parents=True)
+    monkeypatch.setenv("PLAYWRIGHT_BROWSERS_PATH", str(roots))
+    pw_exe = roots / "chromium-1200" / "chrome-linux" / "chrome"
+    if playwright:
+        pw_exe.parent.mkdir(parents=True)
+        pw_exe.write_text("#!/bin/sh\n", encoding="utf-8")
+        pw_exe.chmod(0o755)
+    monkeypatch.setattr(
+        "hermes_cli.browser_runtime.chromium_executable",
+        lambda *, allow_override=True: str(pw_exe) if playwright else None,
+    )
+    sys_exe = tmp_path / "bin" / "chromium"
+    if system:
+        sys_exe.parent.mkdir(parents=True)
+        sys_exe.write_text("#!/bin/sh\n", encoding="utf-8")
+        sys_exe.chmod(0o755)
+    monkeypatch.setattr("shutil.which", lambda name, *a, **k: str(sys_exe) if system and name == "chromium" else None)
+    return str(pw_exe), str(sys_exe)
+
+
+def test_restricted_userns_host_keeps_the_managed_chromium_over_the_system_one(tmp_path, monkeypatch):
+    """Every launch on an AppArmor-restricted host already gets --no-sandbox, so the distro browser's setuid
+    sandbox buys nothing there, while a system snap Chromium cannot start under NoNewPrivileges at all. The
+    managed Chromium wins wherever it exists, started with the flags the agent's launch gives it."""
+    pw_exe, sys_exe = _install_browsers(tmp_path, monkeypatch, playwright=True, system=True)
+    monkeypatch.setattr(browser.os, "geteuid", lambda: 1000)
+    monkeypatch.setattr("browser.launcher.apparmor_restricts_unprivileged_userns", lambda: True)
+    monkeypatch.setattr("browser.launcher.needs_chromium_sandbox_bypass", lambda: True)
+    monkeypatch.setattr(browser, "no_new_privileges", lambda: False)
+    assert browser.executable() == pw_exe != sys_exe
+
+    exe = browser.executable()
+    agent_flags = _agent_sandbox_flags(exe)
+    assert "--no-sandbox" in agent_flags
+    assert agent_flags <= set(browser.dock_argv(exe, "/p/dir"))
+
+
+def test_snap_chromium_is_not_offered_when_the_service_cannot_gain_privileges(tmp_path, monkeypatch):
+    """snap-confine is setuid: under NoNewPrivileges (a hardened systemd unit) a snap browser exits 46 'cannot
+    run snap applications on this system', so naming it would hand the agent and the dock a dead browser."""
+    exe = _snap_host(tmp_path, monkeypatch)
+    monkeypatch.setattr(browser, "no_new_privileges", lambda: True)
+    assert browser.executable() is None
+    assert browser.dock_launch() is None
+
+    monkeypatch.setattr(browser, "no_new_privileges", lambda: False)
+    assert browser.executable() == str(exe)
+
+
+def test_non_snap_system_browser_survives_no_new_privileges(tmp_path, monkeypatch):
+    _, sys_exe = _install_browsers(tmp_path, monkeypatch, playwright=False, system=True)
+    monkeypatch.setattr(browser, "no_new_privileges", lambda: True)
+    assert browser.executable() == sys_exe
+
+
+def _agent_sandbox_flags(exe: str) -> set:
+    """The sandbox-bypass flags the agent's launch of ``exe`` on the shared profile carries."""
+    from browser.launcher import CHROMIUM_SANDBOX_BYPASS_ARGS, build_chromium_argv
+
+    argv = build_chromium_argv(exe, "/p/dir", packaged=False, headed=True, sandbox_bypass=True,
+                               extra_args=browser.SHARED_PROFILE_ARGS)
+    return set(argv) & set(CHROMIUM_SANDBOX_BYPASS_ARGS)
+
+
+def test_root_dock_browser_starts_with_the_same_sandbox_args_as_the_agents_browser(monkeypatch):
+    """Chromium refuses to start as root without --no-sandbox; the agent's launch gets that flag from one
+    policy, and the dock icon (same binary, same profile) must get the very same flags or the human's
+    click dies while the agent's launch works."""
+    from browser import launcher
+
+    monkeypatch.setattr("browser.session_cloud.chromium_args", list)
+    monkeypatch.setattr(launcher.os, "geteuid", lambda: 0)
+    agent_flags = _agent_sandbox_flags("/opt/chrome")
+    assert agent_flags, "root must inject sandbox flags for the agent's Chromium"
+    assert agent_flags <= set(browser.dock_argv("/opt/chrome", "/p/dir"))
+
+    # Same policy for the NON-root container case (the official image runs the gateway as uid 10000 in
+    # Docker): the agent's launch bypasses the sandbox there, and the dock icon must too or it dies on click.
+    monkeypatch.setattr(launcher.os, "geteuid", lambda: 10000)
+    monkeypatch.setattr(launcher, "running_in_docker", lambda: True)
+    docker_flags = _agent_sandbox_flags("/opt/chrome")
+    assert docker_flags and docker_flags <= set(browser.dock_argv("/opt/chrome", "/p/dir"))
+    monkeypatch.setattr(launcher, "running_in_docker", lambda: False)
+    monkeypatch.setattr(launcher, "apparmor_restricts_unprivileged_userns", lambda: False)
+    monkeypatch.setattr(launcher, "userns_sandbox_blocked", lambda: False)  # the CI runner's own kernel
+    assert "--no-sandbox" not in browser.dock_argv("/opt/chrome", "/p/dir")  # seated non-root host: sandboxed
+
+
+def test_status_reports_the_headed_browser_or_its_absence(monkeypatch):
+    """The official image ships only chromium_headless_shell: executable() is None and the dock silently
+    has no Browser icon. Status must say so instead of leaving the pane to guess. The subject is the
+    browser field, not host policy: status() gates it on is_supported_host(), which is pinned True so the
+    test means the same thing on every CI lane."""
+    monkeypatch.setattr(runtime, "is_supported_host", lambda: True)
+    monkeypatch.setattr(runtime, "_launcher_pid", lambda: None)
+    monkeypatch.setattr(runtime, "published_env", dict)
+    monkeypatch.setattr(runtime, "geometry", lambda: "1440x900")
+    monkeypatch.setattr(browser, "executable", lambda: None)
+    assert runtime.status().as_dict()["browser"] is None
+    monkeypatch.setattr(browser, "executable", lambda: "/usr/bin/chromium")
+    assert runtime.status().browser == "/usr/bin/chromium"
+
+
+def test_dock_exec_line_survives_spaces_in_the_executable_and_profile_paths():
+    """The launcher used to split the shell line on the first space to find the executable, so a
+    Chromium under '/opt/Google Chrome/' or a profile under a spaced HERMES_HOME broke the dock icon.
+    Exec= follows the Desktop Entry spec: each argument double-quoted, with the reserved characters
+    backslash-escaped inside the quotes."""
+    exe = "/opt/Google Chrome/chrome"
+    profile = '/home/a b/.hermes/browser "x"/profile'
+    line = browser.dock_exec_line(exe, profile)
+    assert line.startswith('Exec="/opt/Google Chrome/chrome" ')
+    assert r'"--user-data-dir=/home/a b/.hermes/browser \\"x\\"/profile"' in line  # spec: \" quoted, then \ string-escaped
+    assert "--remote-debugging-port=0" in line
+
+
+def test_headless_shell_override_is_not_a_headed_browser(tmp_path, monkeypatch):
+    """The official Docker image ships only Playwright's chrome-headless-shell and its boot hook exports it
+    as the browser override. That binary cannot open a window: taken at face value the dock's
+    Browser icon would point at it and status would claim a headed browser exists. Live in the image:
+    status.browser named the headless shell while the dock had no working Browser."""
+    shell = tmp_path / "shell" / "chromium_headless_shell-1243" / "chrome-headless-shell-linux64" / "chrome-headless-shell"
+    shell.parent.mkdir(parents=True)
+    shell.write_text("#!/bin/sh\n", encoding="utf-8")
+    shell.chmod(0o755)
+    _install_browsers(tmp_path, monkeypatch, playwright=False, system=False)
+    monkeypatch.setattr("browser.session_cloud.executable_path", lambda: str(shell))
+    assert browser.executable() is None
+
+    _, sys_exe = _install_browsers(tmp_path / "with-sys", monkeypatch, playwright=False, system=True)
+    monkeypatch.setattr("browser.session_cloud.executable_path", lambda: str(shell))
+    assert browser.executable() == sys_exe  # a real headed browser elsewhere still wins over the override
+
+
+def test_headless_override_does_not_hide_pm_headed_browser(tmp_path, monkeypatch):
+    import pm
+    from hermes_cli.browser_runtime import chromium_executable
+
+    headless = tmp_path / "chrome-headless-shell"
+    headed = tmp_path / "chrome"
+    for exe in (headless, headed):
+        exe.write_text("#!/bin/sh\n", encoding="utf-8")
+        exe.chmod(0o755)
+    _browser_config(monkeypatch, tmp_path / "home", executable_path=str(headless))
+    monkeypatch.setattr(pm, "installed_package", lambda name: SimpleNamespace(binary=headed))
+    monkeypatch.setattr(browser, "_system_executable", lambda: None)
+
+    assert chromium_executable() == str(headless)  # ordinary headless browsing keeps its override
+    dock = browser.dock_launch()
+    assert dock is not None and dock[0] == str(headed)
+
+
+def test_building_the_browser_environment_does_not_start_the_desktop(monkeypatch):
+    from browser import session as browser_session
+
+    monkeypatch.setattr(runtime, "ensure_started_for_tool", lambda: pytest.fail("environment building started the desktop"))
+    monkeypatch.setattr(runtime, "published_env", dict)
+    browser_session.build_browser_env()
+
+
+def test_janitor_keeps_the_shared_browser_alive_while_a_human_holds_the_lease(monkeypatch):
+    """#110064: the agent goes idle BECAUSE the human took over to log in; the janitor must count the human's
+    lease as activity for the shared local browser, and reap it again once the lease is handed back."""
+    from browser import session, session_lifecycle as lifecycle
+    from bots.desktop import lease
+
+    monkeypatch.setattr(runtime, "published_env", lambda: {"DISPLAY": ":37"})
+    holder = {"human": True}
+    monkeypatch.setattr(lease, "human_holds", lambda *a, **k: holder["human"])
+    reaped: list = []
+    monkeypatch.setattr(lifecycle, "cleanup_single_session", lambda cache_key: reaped.append(cache_key))
+    monkeypatch.setattr(session, "BROWSER_SESSION_INACTIVITY_TIMEOUT", 1)
+    monkeypatch.setattr(session, "_active_sessions", {
+        "bot": {"session_name": "h_bot", "features": {"local": True}},
+        "cloud": {"session_name": "c_1", "bb_session_id": "bb", "features": {}},
+    })
+    monkeypatch.setattr(session, "_session_last_activity", {"bot": 0.0, "cloud": 0.0})
+    monkeypatch.setattr(session, "_session_owner_homes", {})
+    monkeypatch.setattr(session, "_cleanup_failures", {})
+
+    lifecycle.cleanup_inactive_sessions()
+    assert reaped == ["cloud"], "only the browser the human is not typing into may be reaped"
+    assert session._session_last_activity["bot"] > 0, "the human's lease refreshed the bot browser's activity"
+
+    holder["human"] = False
+    session._session_last_activity["bot"] = 0.0
+    lifecycle.cleanup_inactive_sessions()
+    assert reaped == ["cloud", "bot"]
+    assert session.human_holds_shared_browser({"features": {"local": True}}, "bot") is False
+
+
+def test_a_headless_shell_pin_is_replaced_while_a_screen_is_up(tmp_path, monkeypatch):
+    """The dock must be able to open a window even if a boot hook pins the headless shell."""
+    shell = tmp_path / "chrome-headless-shell"
+    shell.write_text("#!/bin/sh\n", encoding="utf-8")
+    shell.chmod(0o755)
+    headed = tmp_path / "chrome"
+    headed.write_text("#!/bin/sh\n", encoding="utf-8")
+    headed.chmod(0o755)
+    monkeypatch.setattr(runtime, "state_dir", lambda: tmp_path / "bot-desktop")
+    monkeypatch.setattr(browser, "_managed_executable", lambda: str(headed))
+    monkeypatch.setattr("browser.session_cloud.executable_path", lambda: str(shell))
+
+    dock_exe, _ = browser.dock_launch()
+    assert dock_exe == str(headed)
+
+
+def test_a_real_user_pin_is_still_honoured(tmp_path, monkeypatch):
+    """Only a headless-shell pin is overridden; a human's own headed browser stays put."""
+    mine = tmp_path / "my-chrome"
+    mine.write_text("#!/bin/sh\n", encoding="utf-8")
+    mine.chmod(0o755)
+    other = tmp_path / "chrome"
+    other.write_text("#!/bin/sh\n", encoding="utf-8")
+    other.chmod(0o755)
+    monkeypatch.setattr(runtime, "state_dir", lambda: tmp_path / "bot-desktop")
+    monkeypatch.setattr(browser, "_managed_executable", lambda: str(other))
+    monkeypatch.setattr("browser.session_cloud.executable_path", lambda: str(mine))
+
+    assert browser.dock_launch()[0] == str(mine)
+
+
+def _snap_host(tmp_path, monkeypatch):
+    """A host whose only browser is a snap Chromium in /snap/bin, absent from the service's PATH."""
+    snap_bin = tmp_path / "snap-bin"
+    snap_bin.mkdir()
+    exe = snap_bin / "chromium"
+    exe.write_text("#!/bin/sh\n", encoding="utf-8")
+    exe.chmod(0o755)
+    _browser_config(monkeypatch, tmp_path / "home")
+    monkeypatch.setenv("PATH", str(tmp_path / "empty"))
+    monkeypatch.setenv("HOME", str(tmp_path / "user"))
+    monkeypatch.setattr(Path, "home", lambda: tmp_path / "user")
+    monkeypatch.setattr(browser, "_SNAP_BIN_DIR", str(snap_bin))
+    monkeypatch.setattr(browser, "_managed_executable", lambda: None)
+    monkeypatch.setattr(browser, "no_new_privileges", lambda: False)
+    monkeypatch.setattr(runtime, "state_dir", lambda: tmp_path / "home" / "bot-desktop")
+    return exe
+
+
+def test_snap_chromium_off_the_service_path_is_the_headed_browser(tmp_path, monkeypatch):
+    exe = _snap_host(tmp_path, monkeypatch)
+    assert browser.executable() == str(exe)
+    assert browser.dock_launch()[0] == str(exe)
+
+
+def test_snap_chromium_profile_lives_where_the_snap_can_write(tmp_path, monkeypatch):
+    """A snap cannot write hidden directories under HOME (``~/.hermes``): its profile goes to ``~/snap``."""
+    _snap_host(tmp_path, monkeypatch)
+    monkeypatch.setattr(runtime, "_profile_name", lambda: "chief")
+    (tmp_path / "home" / "bot-desktop").mkdir(parents=True)
+    (tmp_path / "home" / "bot-desktop" / "Xauthority").write_bytes(b"cookie")
+    expected = tmp_path / "user" / "snap" / "chromium" / "common" / "hermes-bot-desktop" / "chief" / "browser-profile"
+    assert browser.profile_dir() == expected
+    assert browser.dock_launch()[1] == str(expected)
+
+
+
+def _touch(path: Path, data: bytes = b"x") -> Path:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_bytes(data)
+    return path
+
+
+def _icon_host(tmp_path, monkeypatch):
+    exe = _snap_host(tmp_path, monkeypatch)
+    monkeypatch.setattr(browser, "_SNAP_ROOT", str(tmp_path / "snap"))
+    monkeypatch.setattr(browser, "_ICON_ROOT", str(tmp_path / "icons"))
+    monkeypatch.setattr(browser, "SHIPPED_ICON", tmp_path / "shipped.svg")
+    return exe
+
+
+def test_dock_icon_prefers_the_snaps_own_icon_then_hicolor_then_theme_then_the_shipped_one(tmp_path, monkeypatch):
+    exe = str(_icon_host(tmp_path, monkeypatch))
+    assert browser.dock_icon(exe) == str(tmp_path / "shipped.svg"), "nothing on the host: the icon Hermes ships"
+    _touch(tmp_path / "icons" / "Adwaita" / "symbolic" / "legacy" / "web-browser-symbolic.svg")
+    assert browser.dock_icon(exe) == str(tmp_path / "shipped.svg"), "a symbolic-only theme has no usable name"
+    _touch(tmp_path / "icons" / "Adwaita" / "48x48" / "apps" / "web-browser.png")
+    assert browser.dock_icon(exe) == "web-browser"
+    hicolor = _touch(tmp_path / "icons" / "hicolor" / "48x48" / "apps" / "chromium-browser.png")
+    assert browser.dock_icon(exe) == str(hicolor)
+    gui = _touch(tmp_path / "snap" / "chromium" / "current" / "meta" / "gui" / "chromium.png")
+    assert browser.dock_icon(exe) == str(gui)
+
+
+def _cookie_host(tmp_path, monkeypatch):
+    exe = _snap_host(tmp_path, monkeypatch)
+    monkeypatch.setattr(runtime, "_profile_name", lambda: "chief")
+    state = tmp_path / "home" / "bot-desktop"
+    _touch(state / "Xauthority", b"cookie-1")
+    return exe, state
+
+
+def test_snap_gets_a_private_copy_of_the_x_cookie_it_can_read(tmp_path, monkeypatch):
+    _cookie_host(tmp_path, monkeypatch)
+    expected = tmp_path / "user" / "snap" / "chromium" / "common" / "hermes-bot-desktop" / "chief" / "Xauthority"
+    assert browser.snap_env({"DISPLAY": ":21", "XAUTHORITY": "/hidden/Xauthority"}) == {"DISPLAY": ":21", "XAUTHORITY": str(expected)}
+    assert expected.read_bytes() == b"cookie-1"
+    assert expected.stat().st_mode & 0o777 == 0o600 and expected.parent.stat().st_mode & 0o777 == 0o700
+    _touch(tmp_path / "home" / "bot-desktop" / "Xauthority", b"cookie-2")
+    browser.sync_snap_xauthority()
+    assert expected.read_bytes() == b"cookie-2"
+    browser.remove_snap_xauthority()
+    assert not expected.exists()
+
+
+def test_snap_without_a_readable_cookie_fails_in_plain_words(tmp_path, monkeypatch):
+    _, state = _cookie_host(tmp_path, monkeypatch)
+    (state / "Xauthority").unlink()
+    with pytest.raises(RuntimeError, match="snap confinement"):
+        browser.snap_env({})
+
+
+def test_dock_exec_line_points_a_snap_at_the_copy_and_a_plain_browser_at_nothing(tmp_path, monkeypatch):
+    exe, _ = _cookie_host(tmp_path, monkeypatch)
+    wrapper = browser.dock_wrapper("/p", str(exe))
+    assert wrapper[:2] == ("env", f"XAUTHORITY={browser.snap_xauthority()}")
+    assert browser.dock_wrapper("/p", "/usr/bin/google-chrome") == ()
+
+
+def test_stopping_the_screen_removes_the_snap_cookie_copy(tmp_path, monkeypatch):
+    from bots.desktop import chrome_profile
+    _, state = _cookie_host(tmp_path, monkeypatch)
+    browser.sync_snap_xauthority()
+    monkeypatch.setattr(runtime, "_launcher_pid", lambda: None)
+    monkeypatch.setattr(runtime, "_reap_orphaned_server", lambda sd: False)
+    monkeypatch.setattr(chrome_profile, "shutdown", lambda **kw: None)
+    runtime._stop_locked(state)
+    assert not browser.snap_xauthority().exists()
+
+
+def test_screen_start_places_the_cookie_copy_for_a_snap(tmp_path, monkeypatch):
+    _cookie_host(tmp_path, monkeypatch)
+    runtime._sync_snap_cookie()
+    assert browser.snap_xauthority().read_bytes() == b"cookie-1"
+
+
+def test_auto_start_is_on_by_default_and_an_explicit_value_wins(monkeypatch):
+    from hermes_cli.config_defaults import DEFAULT_CONFIG
+    assert DEFAULT_CONFIG["bot_desktop"]["auto_start"] is True
+    monkeypatch.setattr(runtime, "is_supported_host", lambda: True)
+    monkeypatch.setattr(runtime, "missing_binaries", list)
+    monkeypatch.setattr("hermes_cli.config.load_config_readonly", dict)
+    assert runtime.auto_starts({}) is True
+    monkeypatch.setattr("hermes_cli.config.load_config_readonly", lambda: {"bot_desktop": {"auto_start": False}})
+    assert runtime.auto_starts({}) is False

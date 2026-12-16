@@ -204,7 +204,7 @@ class _CatalogBackend:
         from hermes_cli.config import load_config, save_config
         from hermes_cli.shared_catalog_connectors import owner_write_scope
         from hermes_cli.web_routers._common import config_write_scope
-        from tools.mcp_tool_common import write_mcp_server_enabled
+        from tools.mcp.models import write_mcp_server_enabled
 
         with config_write_scope(None), owner_write_scope(name):
             config = load_config()
@@ -395,8 +395,8 @@ def adopt_late_connections(agent: Any) -> list[str]:
         if snapshot["status"] != "approved" or snapshot.get("discovery_error"):
             continue
         try:
-            from tools.mcp_tool_config import connector_configs
-            from tools.mcp_tool_discovery import register_mcp_servers
+            from tools.mcp.manager import register_mcp_servers
+            from tools.mcp.transport import connector_configs
 
             if configs := connector_configs(name):
                 register_mcp_servers(configs)
@@ -483,8 +483,8 @@ def _fail(operation: ConnectionOperation, target: Target, detail: str) -> None:
 def _register_connected(runner: _Runner, target: Target, name: str) -> tuple[list[str], str]:
     """Register one committed server in the current profile scope and report its callable names."""
     try:
-        from tools.mcp_tool_config import connector_configs
-        from tools.mcp_tool_discovery import register_mcp_servers
+        from tools.mcp.manager import register_mcp_servers
+        from tools.mcp.transport import connector_configs
 
         configs = connector_configs(name)
         if not configs:
@@ -503,11 +503,12 @@ def _registered_tool_names(name: str, wait_seconds: float = 30.0) -> list[str]:
     own connect, so a large server (hundreds of tools) was reported with no tools three seconds
     before they were registered. A server that failed discovery earlier is parked with no tools
     and is woken once. A server that finished registering with no tools is a valid empty list."""
-    from tools import mcp_tool as _core
-    from tools.mcp_tool_config import connector_configs
-    from tools.mcp_tool_loop import reconnect_mcp_server
-    from tools.mcp_tool_scope import _resolve_server_key
+    from tools.mcp.models import _resolve_server_key, get_runtime_store
+    from tools.mcp.runtime import reconnect_mcp_server
+    from tools.mcp.transport import connector_configs
     from tools.registry import registry
+
+    store = get_runtime_store()
 
     connections = list(connector_configs(name, interpolate=False)) or [name]
     keys = [_resolve_server_key(connection) for connection in connections]
@@ -517,8 +518,8 @@ def _registered_tool_names(name: str, wait_seconds: float = 30.0) -> list[str]:
         names = registry.get_tool_names_for_toolset(f"mcp-{name}")
         if names or time.time() >= deadline:
             return names
-        if not any(key in _core._server_connecting for key in keys):
-            servers = [server for key in keys if (server := _core._servers.get(key)) is not None]
+        if not any(key in store.connecting for key in keys):
+            servers = [server for key in keys if (server := store.servers.get(key)) is not None]
             finished = any(getattr(server, "session", None) is not None and hasattr(server, "_registered_tool_names")
                            for server in servers)
             if finished:

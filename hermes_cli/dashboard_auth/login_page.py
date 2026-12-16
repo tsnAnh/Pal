@@ -255,8 +255,8 @@ _LOGIN_HTML_TEMPLATE = _HEAD + """\
 </html>
 """
 
-_EMPTY_HTML = (_HEAD + """\
-<title>Sign-in unavailable &middot; Pal</title>
+_NOTICE_HTML_TEMPLATE = (_HEAD + """\
+<title>{title}</title>
 <style>
 {base_css}
 """ + _NOTICE_CSS + """\
@@ -266,43 +266,102 @@ _EMPTY_HTML = (_HEAD + """\
 <main>
 <div class="brand">Pal</div>
 <div class="card">
-<h1>Sign-in unavailable</h1>
-<p>This dashboard is bound to a non-loopback host but no authentication
-providers are available.</p>
-<p>Configure the bundled username/password provider or an OAuth provider.
-See the <a href="https://hermes-agent.nousresearch.com/docs/user-guide/features/web-dashboard#authentication-gated-mode">dashboard
-authentication documentation</a> for setup instructions.</p>
-<p>For auth-free local use, bind to <code>127.0.0.1</code> and connect through
-an SSH tunnel or Tailscale.</p>
+<h1>{heading}</h1>
+{body}
 </div>
 </main>
 </body>
 </html>
 """).replace("{base_css}", _BASE_CSS)
 
+
+def _render_notice_html(*, title: str, heading: str, body: str) -> str:
+    """Render a notice-only page in the login theme (literal CSS braces, no ``str.format``)."""
+    return (
+        _NOTICE_HTML_TEMPLATE
+        .replace("{title}", title)
+        .replace("{heading}", heading)
+        .replace("{body}", body)
+    )
+
+
+_EMPTY_HTML = _render_notice_html(
+    title="Sign-in unavailable &middot; Pal",
+    heading="Sign-in unavailable",
+    body=(
+        "<p>This dashboard is bound to a non-loopback host but no authentication\n"
+        "providers are available.</p>\n"
+        "<p>Configure the bundled username/password provider or an OAuth provider.\n"
+        'See the <a href="https://hermes-agent.nousresearch.com/docs/user-guide/features/web-dashboard#authentication-gated-mode">dashboard\n'
+        "authentication documentation</a> for setup instructions.</p>\n"
+        "<p>For auth-free local use, bind to <code>127.0.0.1</code> and connect through\n"
+        "an SSH tunnel or Tailscale.</p>"
+    ),
+)
+
 # Token-gated deployment (every registered provider is provisioned-credential-only):
 # there is nothing to click, so the page explains the credential channel instead of
 # rendering an empty options list. {provider_names} / {note} are pre-escaped HTML.
-_TOKEN_MODE_HTML = (_HEAD + """\
-<title>Token-gated dashboard &middot; Pal</title>
-<style>
-{base_css}
-""" + _NOTICE_CSS + """\
-</style>
-</head>
-<body>
-<main>
-<div class="brand">Pal</div>
-<div class="card">
-<h1>Token-gated dashboard</h1>
-<p>This deployment authenticates with a provisioned credential
-({provider_names}), not a browser sign-in.</p>
-<p>{note}</p>
-</div>
-</main>
-</body>
-</html>
-""").replace("{base_css}", _BASE_CSS)
+_TOKEN_MODE_HTML = _render_notice_html(
+    title="Token-gated dashboard &middot; Pal",
+    heading="Token-gated dashboard",
+    body=(
+        "<p>This deployment authenticates with a provisioned credential\n"
+        "({provider_names}), not a browser sign-in.</p>\n"
+        "<p>{note}</p>"
+    ),
+)
+
+# Loopback gateway-hosted Webapp (``private_launch(app.state)``): browser login cookies on
+# 127.0.0.1 are shared across ports (RFC 6265 §8.5), so the loopback Webapp opens strictly
+# via a ``hermes webapp`` private launch link rather than browser sign-in cookies.
+_PRIVATE_LAUNCH_HTML = _render_notice_html(
+    title="Launch-link sign-in &middot; Pal",
+    heading="Open with hermes webapp",
+    body=(
+        "<p>This local loopback Webapp opens through a private launch link,\n"
+        "not browser sign-in cookies.</p>\n"
+        "<p>Run <code>hermes webapp</code> on this computer to open and sign\n"
+        "this browser in.</p>\n"
+        "<p>To use browser sign-in over the network, bind the Webapp to a\n"
+        "non-loopback address or set <code>webapp.public_url</code>.</p>"
+    ),
+)
+
+# The same rule on the standalone loopback dashboard, whose links come from ``hermes dashboard``.
+_PRIVATE_DASHBOARD_LAUNCH_HTML = _render_notice_html(
+    title="Launch-link sign-in &middot; Pal",
+    heading="Open with hermes dashboard",
+    body=(
+        "<p>This local dashboard opens through a one-use launch link,\n"
+        "not browser sign-in cookies.</p>\n"
+        "<p>Run <code>hermes dashboard</code> in a terminal on this computer\n"
+        "for a link that signs this browser in.</p>"
+    ),
+)
+
+
+def render_private_launch_html(surface: str = "webapp") -> str:
+    """Return the notice-only HTML for ``GET /login`` on a loopback Webapp or dashboard."""
+    return _PRIVATE_DASHBOARD_LAUNCH_HTML if surface == "dashboard" else _PRIVATE_LAUNCH_HTML
+
+
+# A repeat of a native sign-in's completed ``/auth/callback`` (``completed_callbacks``): the browser
+# step is done, so the tab points back to the app instead of the provider's invalid_grant error. It
+# claims no sign-in: the app has yet to redeem its one-time code at ``/auth/native/token``.
+_NATIVE_SIGN_IN_DONE_HTML = _render_notice_html(
+    title="Return to the app &middot; Pal",
+    heading="You can return to the app",
+    body=(
+        "<p>This browser step is already done.</p>\n"
+        "<p>You can close this tab and return to the app.</p>"
+    ),
+)
+
+
+def render_native_sign_in_done_html() -> str:
+    """Return the notice-only HTML for a repeated native sign-in callback."""
+    return _NATIVE_SIGN_IN_DONE_HTML
 
 
 # Emitted ONLY when a ``supports_password`` provider is listed, so OAuth-only

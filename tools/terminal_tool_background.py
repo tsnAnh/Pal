@@ -10,7 +10,8 @@ import logging
 import sys
 from typing import Any, List, Optional
 
-from tools.interrupt import YieldReason
+from tools.context import YieldReason
+from tools.user_device.routes import current_call
 from tools.yield_contract import TERMINAL_JOB_LABEL, Adopter, BackgroundJob, Yielded
 
 logger = logging.getLogger("tools.terminal_tool")
@@ -22,8 +23,8 @@ _SILENT_BACKGROUND_HINT = (
     'background=true without notify_on_complete=true means this process runs SILENTLY — you '
     'will not be told when it exits. If this is a bounded task (test suite, build, CI poller, '
     'deploy, anything with a defined end), you almost certainly wanted notify_on_complete=true '
-    'so the system pings you on exit. Re-launch with notify_on_complete=true, or call '
-    "process_manage(action='poll') / process_manage(action='wait') yourself to learn the outcome. Only "
+    'so the system pings you on exit. Re-launch with notify_on_complete=true, or block on it with '
+    "process_manage(action='wait', session_id=..., timeout=...) to learn the outcome. Only "
     'ignore this hint for genuine long-lived processes that never exit (servers, watchers, '
     'daemons).'
 )
@@ -60,7 +61,14 @@ _ASYNC_UNSUPPORTED_NOTE = (
     'notify_on_complete / watch_patterns are not available in this session — it cannot receive '
     'an async completion after the turn ends (a one-shot runner such as `hermes -z`, a /bg '
     'background task, a cron job, a Kanban worker, a hosted agent, or a stateless HTTP endpoint). The process is running in the '
-    "background; retrieve its result with process_manage(action='poll') or process_manage(action='wait')."
+    "background; block on its result with process_manage(action='wait', session_id=..., timeout=120), "
+    "repeating the wait while it runs, instead of polling."
+)
+
+# A finite run's turn waits for its own notify_on_complete processes before it ends.
+_FINITE_DELIVERY_NOTE = (
+    "This is a one-shot run: when you end your turn, Hermes waits for this process and gives you its exit code "
+    "and output before the run finishes. Do NOT poll it; do other work or end your turn."
 )
 
 # proc_session attribute -> HERMES_SESSION_* env var carrying it.
@@ -98,6 +106,10 @@ def _stamp_gateway_routing(proc_session, get_session_env) -> None:
 def _spawn(process_registry, *, env, env_type, command, cwd, effective_task_id, task_id,
            session_key, effective_pty, persist_on_release: bool = False, allow_cwd_fallback: bool = False,
            internal_policy=None):
+    # The device environment is shared by a chat and its children, not the owner of their jobs.
+    call = current_call.get() if env_type == "device" else None
+    if call is not None and call.active:
+        task_id = call.owner_task_id
     common = dict(command=command, cwd=cwd, task_id=effective_task_id,
                   owner_task_id=task_id or effective_task_id, session_key=session_key,
                   persist_on_release=persist_on_release, internal_policy=internal_policy)
@@ -105,18 +117,32 @@ def _spawn(process_registry, *, env, env_type, command, cwd, effective_task_id, 
         return process_registry.spawn_local(
             env_vars=env.env if hasattr(env, 'env') else None, use_pty=effective_pty,
             restore_login_path=True, **common)
-    return process_registry.spawn_via_env(env=env, allow_cwd_fallback=allow_cwd_fallback, **common)
+    session = process_registry.spawn_via_env(env=env, allow_cwd_fallback=allow_cwd_fallback, **common)
+    if call is not None and call.active:
+        call.background_id = session.id
+    return session
 
 
 def _apply_async_support(proc_session, result_data, notify_on_complete, watch_patterns):
-    """Finite sessions (stateless HTTP, one-shot Kanban workers) can't route a
-    completion back after the turn ends: drop the flags and tell the agent to
-    poll. Otherwise stamp gateway routing. Returns (notify, watch_patterns)."""
+    """Sessions that can't route a completion back after the turn ends (stateless HTTP, one-shot
+    Kanban workers) drop the flags and tell the agent to wait. A finite turn keeps
+    ``notify_on_complete``: it waits for the completion itself before ending
+    (``agent.turn_finite_completions``). Otherwise stamp gateway routing. Returns (notify, watch_patterns)."""
     if not (notify_on_complete or watch_patterns):
         return notify_on_complete, watch_patterns
     from gateway.session_context import async_delivery_supported, get_session_env
-    from tools.environments.sandbox_scope import hosted_scope
+    from terminal_backends.hosted_scope import hosted_scope
+    from tools.process_registry_wait_policy import finite_turn_delivers_completions  # health: allow PLC0415 -- lazy like the gateway import above (spawn path stays import-light)
 
+    # The finite stop gate takes this completion; the gateway watcher is held until the turn ends
+    # (a completion taken by then is consumed), so one exit is never delivered twice.
+    if notify_on_complete and finite_turn_delivers_completions():
+        from gateway.session_finite import hold_for_finite_turn  # health: allow PLC0415 -- lazy like the gateway import above
+        result_data["completion_delivery"] = _FINITE_DELIVERY_NOTE
+        hold_for_finite_turn(proc_session)
+        if async_delivery_supported():
+            _stamp_gateway_routing(proc_session, get_session_env)
+        return notify_on_complete, watch_patterns
     # A hosted agent's process is invisible outside its scope, and no notification consumer binds
     # that scope (the gateway watcher and every drain pass over it), so its notice could never land.
     if async_delivery_supported() and hosted_scope() is None:
@@ -174,7 +200,7 @@ def spawn_background_process(
     Never inline-polls ``is_interrupted()``: the spawn detaches and returns
     exit_code 0 immediately, so the stale-interrupt kill cannot occur here.
     """
-    from tools.process_registry import process_registry
+    from terminal_backends.process_registry import process_registry
     from tools.terminal_tool import (
         _redact_terminal_error_text, _resolve_command_cwd, _resolve_notification_flag_conflict,
     )
@@ -200,7 +226,7 @@ def spawn_background_process(
         if persist_on_release:
             result_data["persist_on_release"] = True
         if effective_cwd:
-            from tools.environments.local import _msys_to_windows_path
+            from terminal_backends.local import _msys_to_windows_path
             from tools.terminal_tool_result import _cwd_fallback_note
             # spawn_local resolves a dead cwd itself; spawn_via_env records where the sandbox fell back.
             used = getattr(proc_session, "cwd", None)
@@ -226,16 +252,20 @@ def spawn_background_process(
             logger.warning("background proc %s: %s", proc_session.id, conflict_note)
             result_data["watch_patterns_ignored"] = conflict_note
         if notify_on_complete:
-            proc_session.notify_on_complete = True
-            result_data["notify_on_complete"] = True
             if completion_output_chars:
                 proc_session.completion_output_chars = int(completion_output_chars)
+            # Not a bare flag write: a command that already exited would never queue its notice.
+            process_registry.arm_completion_notice(proc_session)
+            result_data["notify_on_complete"] = True
             if proc_session.watcher_platform:
                 _register_completion_watcher(process_registry, proc_session, session_key)
             from agent.delegation_context import is_delegated_child_context
             if is_delegated_child_context():
                 result_data["notify_on_complete"] = False
                 result_data["subagent_note"] = _SUBAGENT_NOTIFY_NOTE
+            elif heartbeat_seconds and "completion_delivery" in result_data:
+                # A finite turn's stop gate delivers the completion only; nothing routes a heartbeat.
+                result_data["heartbeat_ignored"] = "heartbeats are not delivered in a one-shot run"
             elif heartbeat_seconds:
                 # Heartbeats ride the same delivery path as the completion notice, so they are
                 # only armed where that notice can actually reach the agent.
@@ -267,11 +297,11 @@ class LocalTerminalAdopter:
         self._command, self._cwd, self._session_key = command, cwd, session_key
         self._effective_task_id, self._owner_task_id = effective_task_id, task_id or effective_task_id
 
-    def adopt(self, proc, partial_output: str, reason: YieldReason) -> Yielded:
-        from tools.process_registry import process_registry
+    def adopt(self, proc, partial_output: str, reason: YieldReason, held_back: str = "") -> Yielded:
+        from terminal_backends.process_registry import process_registry
         session = process_registry.adopt_local(
             proc, command=self._command, cwd=self._cwd, task_id=self._effective_task_id,
-            owner_task_id=self._owner_task_id, session_key=self._session_key, output_so_far=partial_output)
+            owner_task_id=self._owner_task_id, session_key=self._session_key, output_so_far=partial_output + held_back)
         _stamp_routing_if_gateway(process_registry, session, self._session_key)
         logger.info("foreground command yielded to background as %s (pid %s, %s)", session.id, session.pid, reason.value)
         job = BackgroundJob(job_id=session.id, label=TERMINAL_JOB_LABEL, notifies=bool(session.notify_on_complete))
@@ -285,7 +315,11 @@ def local_terminal_adopter(*, env_type: str, **context) -> Optional[Adopter]:
 def _stamp_routing_if_gateway(process_registry, session, session_key) -> None:
     """Route the adopted session's completion like a normal notify_on_complete spawn."""
     from gateway.session_context import async_delivery_supported, get_session_env
-    if not async_delivery_supported():
+    from tools.process_registry_wait_policy import finite_turn_delivers_completions  # health: allow PLC0415 -- lazy like the gateway import above
+    if finite_turn_delivers_completions():
+        from gateway.session_finite import hold_for_finite_turn  # health: allow PLC0415 -- lazy like the gateway import above
+        hold_for_finite_turn(session)  # the finite stop gate takes it (see _apply_async_support)
+    elif not async_delivery_supported():
         session.notify_on_complete = False
         return
     _stamp_gateway_routing(session, get_session_env)

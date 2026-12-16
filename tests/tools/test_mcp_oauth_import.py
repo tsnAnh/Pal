@@ -18,7 +18,7 @@ from hermes_cli import mcp_catalog
 from hermes_cli.mcp_config import _get_mcp_servers, _oauth_tokens_present
 from hermes_constants import reset_hermes_home_override, set_hermes_home_override
 from tools import mcp_oauth_import as imp
-from tools.mcp_oauth import HermesTokenStorage
+from tools.mcp.auth.flows import HermesTokenStorage
 
 ACCESS, REFRESH = "at-canary-5c1e90ab77d2", "rt-canary-1b84e0d6f9a3"
 URL = "https://mcp.upwork.com/mcp"
@@ -35,7 +35,7 @@ def _tokens(**override):
 
 @pytest.fixture(autouse=True)
 def _fresh_manager():
-    from tools.mcp_oauth_manager import reset_manager_for_tests
+    from tools.mcp.auth.coordinator import reset_manager_for_tests
     reset_manager_for_tests()
     yield
     reset_manager_for_tests()
@@ -124,8 +124,8 @@ async def test_a_failed_write_restores_the_previous_state(home, monkeypatch):
 
 async def _refresh(access_expired_by=10):
     """Drive the provider's auth flow the way an MCP call does, answering the token endpoint ourselves."""
-    from tools.mcp_oauth_manager import get_manager
-    from tools.mcp_tool import sdk_httpx
+    from tools.mcp.auth.coordinator import get_manager
+    from tools.mcp.connection import sdk_httpx
     httpx = sdk_httpx()
     path = HermesTokenStorage(CONNECTION)._tokens_path()
     data = json.loads(path.read_text())
@@ -168,7 +168,7 @@ async def test_a_refresh_token_is_never_sent_to_an_issuer_that_did_not_grant_it(
     storage = HermesTokenStorage(CONNECTION, hermes_home=home)
     meta = storage.load_oauth_metadata().model_copy(update={"issuer": "https://other-issuer.example"})
     storage.save_oauth_metadata(meta)
-    from tools.mcp_oauth_manager import get_manager
+    from tools.mcp.auth.coordinator import get_manager
     provider = get_manager().get_or_build_provider(CONNECTION, URL, {})
     await provider._initialize()
     assert provider.context.current_tokens.refresh_token is None
@@ -208,8 +208,8 @@ async def test_a_bot_only_servers_tokens_are_never_used_by_another_profile(home)
     scope = set_hermes_home_override(other)
     try:
         assert not _oauth_tokens_present(connection) and bot_only not in _get_mcp_servers()
-        from tools.mcp_oauth import OAuthNonInteractiveError
-        from tools.mcp_oauth_manager import get_manager
+        from tools.mcp.auth.flows import OAuthNonInteractiveError
+        from tools.mcp.auth.coordinator import get_manager
         with pytest.raises(OAuthNonInteractiveError):
             get_manager().get_or_build_provider(connection, "https://ai.todoist.net/mcp", {})
     finally:

@@ -13,7 +13,7 @@ from typing import NoReturn
 
 from hermes_cli._startup_fast import project_root_str
 from hermes_cli.bot_birth import Birth, BirthError, run_birth
-from tools.environments.local import build_subprocess_env
+from terminal_backends.local import build_subprocess_env
 
 logger = logging.getLogger(__name__)
 

@@ -89,7 +89,7 @@ def resolve_permission_timeout(timeout: float | None) -> float:
     """``None`` is the user's ``approvals.timeout``, the same knob every other consent surface follows."""
     if timeout is not None:
         return float(timeout)
-    from tools.approval_context import _get_approval_timeout
+    from approval.context import _get_approval_timeout
 
     return float(_get_approval_timeout())
 

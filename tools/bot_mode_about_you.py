@@ -41,7 +41,7 @@ _thread_lock = threading.Lock()
 
 
 def about_you_root(home: Path | None = None) -> Path:
-    from tools.bot_mode_probe import _default_home, _hermes_root
+    from bots.roster_probe import _default_home, _hermes_root
 
     return _hermes_root(Path(home) if home is not None else Path(_default_home()))
 

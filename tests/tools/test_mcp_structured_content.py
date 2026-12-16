@@ -9,9 +9,9 @@ import pytest
 from mcp.types import CallToolResult, EmbeddedResource, ResourceLink, TextContent, TextResourceContents
 
 from tools.mcp_tool_rpc_gate import InFlightCalls, RpcGate
-from tools import mcp_tool
+from tools.mcp import connection as mcp_tool
 from tools import mcp_tool_content as _mcp_content
-from tools import mcp_tool_handlers as _mcp_handlers
+from tools.mcp import handlers as _mcp_handlers
 
 class _FakeContentBlock:
     """Minimal content block with .text and .type attributes."""

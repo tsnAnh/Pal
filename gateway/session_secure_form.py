@@ -75,8 +75,8 @@ class SecureFormStore:
 
     def wait(self, entry: PendingForm, interrupted=None) -> dict:
         if interrupted is None:
-            from tools.interrupt import is_interrupted as interrupted
-        from tools.environments.base import touch_activity_if_due
+            from tools.context import is_interrupted as interrupted
+        from terminal_backends.environment import touch_activity_if_due
         activity = {"last_touch": time.monotonic(), "start": time.monotonic()}
         while not entry.event.wait(self.poll_s):
             touch_activity_if_due(activity, "waiting for the owner's secure form")

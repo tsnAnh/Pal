@@ -151,7 +151,7 @@ def _gh_env(profile_home: str | None) -> dict[str, str] | None:
     if not profile_home:
         return None
     from agent.secret_scope import build_profile_secret_scope
-    from tools.environments.local import _is_routed_home, hermes_subprocess_env, served_profile_child_env
+    from terminal_backends.local import _is_routed_home, hermes_subprocess_env, served_profile_child_env
     base = hermes_subprocess_env(inherit_credentials=False)
     routed = _is_routed_home(profile_home)
     if routed:
@@ -216,12 +216,17 @@ def _required_outcomes(repo: str, sha: str, required: set, profile_home: str | N
     for context, app_id in sorted(required, key=str):
         matching = [r for r in runs if r["name"] == context and
                     (app_id in (None, -1) or r["app"]["id"] == app_id)]
-        # A legacy status can satisfy an unpinned context, but never a check pinned to an app.
-        legacy = [s for s in statuses if s["context"] == context] if app_id in (None, -1) else []
-        selected = matching + ([max(legacy, key=lambda s: s["id"])] if legacy else [])
+        # Status APIs expose an actor, not the originating integration ID.
+        observed = [s for s in statuses if s["context"] == context]
+        latest = max(observed, key=lambda s: s["id"]) if observed else None
+        selected = matching + ([latest] if latest and app_id in (None, -1) else [])
         if not selected:
-            outcomes.append("missing")
-            checks.append({"name": context, "classification": "missing", "head_sha": sha})
+            if latest and app_id is not None and app_id != -1:
+                outcomes.append("unverifiable_app")
+                checks.append(_unverifiable_status_check(latest, sha, app_id))
+            else:
+                outcomes.append("missing")
+                checks.append({"name": context, "classification": "missing", "head_sha": sha})
         for check in selected:
             is_run = "conclusion" in check
             outcome = check.get("conclusion") if is_run else check["state"]
@@ -322,6 +327,8 @@ def collect_acceptance(contract: str, published_pr: str | None,
             receipt["detail"] = "No repository-required checks are configured; explicitly use a local-only contract for non-CI tasks."
             return receipt
         outcomes, receipt["checks"] = _required_outcomes(repo, sha, required, profile_home)
+        if "unverifiable_app" in outcomes:
+            _note_unverifiable_app(receipt)
         # Re-read after all pages: old-head successes are never transferable.
         with phase("final re-read"):
             current = _api(f"repos/{repo}/pulls/{number}", profile_home=profile_home)
@@ -361,9 +368,32 @@ def refusal_detail(receipt: dict) -> str:
     return f"{pr_url} is not merged and no successful required check was found on {sha} (classification {receipt['classification']})."
 
 
+def _unverifiable_status_check(status: dict, sha: str, app_id: int) -> dict:
+    """Retain observed status evidence without treating an actor as an App."""
+    return {
+        "name": status["context"], "id": status["id"], "url": status.get("target_url"),
+        "head_sha": sha, "classification": "unverifiable_app",
+        "conclusion": status["state"], "required_app_id": app_id,
+    }
+
+
+def _note_unverifiable_app(receipt: dict) -> None:
+    receipt["detail"] = (
+        "A required context exists as a commit status, but GitHub's status API does not "
+        "expose its originating GitHub App ID; the configured app pin cannot be verified."
+    )
+    receipt["recovery"] = (
+        "Obtain authoritative GitHub App attribution before retrying completion; "
+        "do not remove the source pin or force completion. Use kanban_block to retain "
+        "the task and workspace while this native capability is unavailable."
+    )
+
+
 def _classify(check: dict, sha: str, outcome: str | None, is_run: bool) -> str:
     if check.get("head_sha", check.get("sha")) != sha:
         return "stale"
     if is_run and check.get("status") != "completed":
         return "pending"
+    if outcome is None:
+        return "infra"
     return {"success": "success", "failure": "failure", "error": "infra", "pending": "pending"}.get(outcome, "infra")

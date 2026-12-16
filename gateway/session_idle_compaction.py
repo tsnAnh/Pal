@@ -73,7 +73,7 @@ def find_candidate(authority: Any, now: float) -> Optional[Candidate]:
     """The profile's Bot Chat when it is due and big enough. Blocking reads: run it off the loop."""
     from hermes_cli.config import load_config_readonly
     from persistence.conversation.messages import ConversationRequest
-    from tools.bot_mode_probe import BOT_CHAT_TITLE
+    from bots.roster_probe import BOT_CHAT_TITLE
 
     with owner_scope(authority):
         policy = IdlePolicy.from_config(load_config_readonly().get("compression") or {})

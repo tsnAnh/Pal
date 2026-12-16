@@ -6,7 +6,7 @@ import pytest
 
 from tests.gateway.test_discord_clarify_buttons import _clear_clarify_state
 from tests.gateway.test_discord_clarify_modal import MEMBER, _ask, _interaction
-from tools import clarify_gateway as cm
+from approval import clarify_gateway as cm
 
 
 @pytest.fixture(autouse=True)

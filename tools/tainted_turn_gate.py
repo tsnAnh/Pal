@@ -105,7 +105,7 @@ def admit_tainted_call(tool_name: str, args: Optional[Mapping]) -> tuple[Optiona
 
 
 def _exempt(tool_name: str) -> bool:
-    from toolsets import CONVERSATION_BOUND_TOOLS, UNTRUSTED_SENDER_SAFE_TOOLS
+    from tools.toolsets import CONVERSATION_BOUND_TOOLS, UNTRUSTED_SENDER_SAFE_TOOLS
     return tool_name in UNTRUSTED_SENDER_SAFE_TOOLS or tool_name in CONVERSATION_BOUND_TOOLS
 
 

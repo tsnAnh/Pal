@@ -6,7 +6,7 @@ from pathlib import Path
 from pydantic import ValidationError
 
 from gateway.reach_presence import slot_of
-from hermes_state_runtime import RuntimeStoreError
+from persistence.core.errors import AuthorityRefusal as RuntimeStoreError
 
 
 def _authority_home(authority) -> Path:
