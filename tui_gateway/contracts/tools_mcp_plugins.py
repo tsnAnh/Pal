@@ -430,7 +430,7 @@ class McpCatalogResult(Result):
 
 
 method("mcp.catalog", params=ProfileParams, result=McpCatalogResult,
-       doc="Deprecated: always ``{servers: []}`` (the bundled MCP catalog is gone); removed next release.")
+       doc="Curated MCP presets with per-profile installed/enabled state and the env keys each needs.")
 
 
 class McpServerSource(WireEnum):
@@ -525,7 +525,7 @@ class McpServersAddResult(Result):
 
 
 method("mcp.servers.add", params=McpServersAddParams, result=McpServersAddResult,
-       doc="Add a server to the profile's config from a CLI preset and/or an explicit config.")
+       doc="Add a server to the profile's config from a catalog preset and/or an explicit config.")
 
 
 class McpServerEndpointEdit(Params):

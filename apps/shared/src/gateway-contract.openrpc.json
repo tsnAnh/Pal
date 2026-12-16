@@ -3824,7 +3824,7 @@
     },
     {
       "name": "mcp.catalog",
-      "summary": "Deprecated: always ``{servers: []}`` (the bundled MCP catalog is gone); removed next release.",
+      "summary": "Curated MCP presets with per-profile installed/enabled state and the env keys each needs.",
       "params": [
         {
           "name": "params",
@@ -3860,7 +3860,7 @@
     },
     {
       "name": "mcp.servers.add",
-      "summary": "Add a server to the profile's config from a CLI preset and/or an explicit config.",
+      "summary": "Add a server to the profile's config from a catalog preset and/or an explicit config.",
       "params": [
         {
           "name": "params",
@@ -77495,7 +77495,7 @@
     },
     {
       "name": "mcp.catalog",
-      "summary": "Deprecated: always ``{servers: []}`` (the bundled MCP catalog is gone); removed next release.",
+      "summary": "Curated MCP presets with per-profile installed/enabled state and the env keys each needs.",
       "params": [
         {
           "name": "params",
@@ -77531,7 +77531,7 @@
     },
     {
       "name": "mcp.servers.add",
-      "summary": "Add a server to the profile's config from a CLI preset and/or an explicit config.",
+      "summary": "Add a server to the profile's config from a catalog preset and/or an explicit config.",
       "params": [
         {
           "name": "params",
