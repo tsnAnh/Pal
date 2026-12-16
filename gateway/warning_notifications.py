@@ -19,16 +19,23 @@ class TerminalFailureText(DiagnosticText):
 
 
 LOCAL_CONSOLE = object()
+_pal_egress_types: tuple[type, ...] = ()
+
+
+def register_pal_egress(adapter_type: type) -> type:
+    """Declare *adapter_type* the Pal app's own canonical-stream adapter (``LocalSessionAdapter``)."""
+    global _pal_egress_types
+    _pal_egress_types += (adapter_type,)
+    return adapter_type
 
 
 def is_pal_egress(adapter) -> bool:
-    """The app's own canonical-stream adapter is the only chat destination that may carry a diagnostic.
+    """The Pal app's own adapter is the only chat destination that may carry a diagnostic.
 
     Trust is the adapter's type: never a platform string, relay metadata, API input or a flag a
     caller supplies. ``None`` (no adapter found) is an unknown destination and fails closed.
     """
-    from gateway.session_local import LocalSessionAdapter
-    return isinstance(adapter, LocalSessionAdapter)
+    return isinstance(adapter, _pal_egress_types)
 
 
 def diagnostic_egress_blocked(adapter) -> bool:

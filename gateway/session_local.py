@@ -14,11 +14,13 @@ from gateway.platforms.base import BasePlatformAdapter, SendResult
 from gateway.session import SessionSource
 from gateway.session_contract import CANONICAL_GATEWAY_PROTOCOL
 from gateway.session_persistence import authority_persistence
+from gateway.warning_notifications import register_pal_egress
 from persistence.core.errors import AuthorityRefusal
 
 logger = logging.getLogger(__name__)
 
 
+@register_pal_egress
 class LocalSessionAdapter(BasePlatformAdapter):
     """Delivery stays in the canonical event stream; no second local transport."""
 

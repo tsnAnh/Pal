@@ -9,6 +9,8 @@ from hermes_cli import kanban_db_connect as kbc
 from hermes_cli import kanban_db_notify as kbn
 from unittest.mock import AsyncMock, MagicMock, patch
 
+from gateway.session_local import LocalSessionAdapter
+
 # ---------------------------------------------------------------------------
 # Fixtures
 # ---------------------------------------------------------------------------
@@ -215,7 +217,7 @@ async def test_notifier_notify_plus_wake_sends_and_wakes(kanban_home):
     runner._running = True
     runner._kanban_sub_fail_counts = {}
 
-    fake_adapter = MagicMock()
+    fake_adapter = MagicMock(spec=LocalSessionAdapter)
     sent_msgs: list[str] = []
 
     async def _send(chat_id, msg, metadata=None):
@@ -278,7 +280,7 @@ async def test_notifier_plain_notify_never_wakes_even_with_session_id(kanban_hom
     runner._owns_kanban_dispatcher_lock = lambda: True
     runner._running = True
     runner._kanban_sub_fail_counts = {}
-    fake_adapter = MagicMock()
+    fake_adapter = MagicMock(spec=LocalSessionAdapter)
     fake_adapter.send = AsyncMock()
     fake_adapter.handle_message = AsyncMock()
     runner.adapters = {Platform.TELEGRAM: fake_adapter}
@@ -508,7 +510,7 @@ async def test_notifier_unsubs_after_abnormal_events(kind, kanban_home):
     runner._running = True
     runner._kanban_sub_fail_counts = {}
 
-    fake_adapter = MagicMock()
+    fake_adapter = MagicMock(spec=LocalSessionAdapter)
 
     async def _send_and_stop(chat_id, msg, metadata=None):
         runner._running = False

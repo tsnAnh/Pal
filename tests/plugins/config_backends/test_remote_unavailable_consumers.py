@@ -179,8 +179,8 @@ def test_gateway_turn_owner_contains_the_outage_and_notifies():
     a SystemExit out of the background task stops the gateway's event loop."""
     from tests.gateway.test_baseexception_turn_notify import _event, _make_adapter, _raising_handler
     from gateway.session import build_session_key
-    adapter = _make_adapter(_raising_handler(ConfigBackendUnavailable(OUTAGE)))
-    event = _event()
+    adapter = _make_adapter(_raising_handler(ConfigBackendUnavailable(OUTAGE)), pal=True)
+    event = _event(pal=True)
     asyncio.run(adapter._process_message_background(event, build_session_key(event.source)))
     # One generic notice; the outage detail (backend URL) stays in the gateway log (#38012).
     assert len(adapter.sent) == 1 and "https://plane" not in adapter.sent[0]
