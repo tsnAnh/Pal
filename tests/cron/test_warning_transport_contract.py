@@ -80,7 +80,7 @@ def test_warning_policy_at_real_transport_boundary(tmp_path, monkeypatch, loop_t
         asyncio.run(inside_loop())
     else:
         drain()
-    muted = setting is True and for_failure
+    muted = for_failure
     assert sent == ([] if muted or lane.startswith("standalone") else [("discord", "fixture", payload)])
     assert fallbacks == ([] if muted or lane not in ("standalone", "standalone-async", "native-fallback") else [("discord", "fixture", payload)])
     expected = "suppressed" if muted else "failed" if lane == "relay-failure" else "delivered"

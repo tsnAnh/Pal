@@ -14,11 +14,13 @@ from gateway.config import GatewayConfig, HomeChannel, Platform, PlatformConfig
 from gateway.platforms.event import MessageEvent, MessageType
 from gateway.run import GatewayRunner
 from gateway.session import SessionSource
+from gateway.session_local import LocalSessionAdapter
 from gateway.slash_commands import _restart_notify_payload
 
 
-class _Adapter:
+class _Adapter(LocalSessionAdapter):
     def __init__(self):
+        super().__init__(SimpleNamespace(runner=None, sessions={}))
         self.sent, self.handled = [], []
 
     async def send(self, chat_id, content=None, metadata=None, **kw):

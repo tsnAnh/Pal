@@ -50,11 +50,11 @@ def test_live_gateway_username_home_error_explains_numeric_id(chat_id: str, api_
         assert error == api_error
 
 
-def test_live_media_send_to_username_home_carries_the_hint(tmp_path) -> None:
-    """send_message with media: a refused document falls back to a text notice through send()."""
+def test_live_media_send_to_username_home_fails_without_a_diagnostic_notice(tmp_path) -> None:
+    """send_message with media: a refused document is a failed result; the text notice that carried the
+    hint is an automatic diagnostic and never goes to a non-Pal chat."""
     attachment = tmp_path / "report.txt"
     attachment.write_text("x")
     result = asyncio.run(_adapter("Chat not found").send_document("@shelmecha", str(attachment)))
-    error = result.error or ""
     assert result.success is False
-    assert "numeric chat id" in error and "/sethome" in error
+    assert result.error

@@ -13,6 +13,7 @@ from types import SimpleNamespace
 import pytest
 
 from agent.session_activity import ActivityProvenance, build_activity_snapshot
+from gateway.session_local import LocalSessionAdapter
 from hermes_cli.session_export import to_legacy_export_dict
 from persistence.core.errors import StoreContention
 from tests.fixtures.storage_read import session_row
@@ -99,8 +100,9 @@ def test_s1_contended_clear_gives_up_within_short_budget(tmp_path):
 # ── S2: watchdog revalidates immediately before /new delivery ────────────────
 
 
-class _FakeAdapter:
+class _FakeAdapter(LocalSessionAdapter):
     def __init__(self):
+        super().__init__(SimpleNamespace(runner=None, sessions={}))
         self._pending_messages = {}
         self.sent = []
 

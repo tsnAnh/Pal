@@ -7,22 +7,37 @@
 
 import asyncio
 import signal
+from types import SimpleNamespace
 from unittest.mock import MagicMock, patch
 
 import pytest
 
 from gateway.config import HomeChannel, Platform
+from gateway.platforms.base import SendResult
 from gateway.restart_notice import planned_restart_marker_path
+from gateway.session_local import LocalSessionAdapter
 from tests.gateway.restart_test_helpers import make_restart_runner
 
 HOME_CHAT = "home-42"
+
+
+class PalRestartAdapter(LocalSessionAdapter):
+    def __init__(self):
+        super().__init__(SimpleNamespace(runner=None, sessions={}))
+        self.sent = []
+        self.sent_calls = []
+
+    async def send(self, chat_id, content, reply_to=None, metadata=None):
+        self.sent.append(content)
+        self.sent_calls.append((chat_id, content, metadata))
+        return SendResult(success=True, message_id="1")
 
 
 @pytest.fixture
 def runner(tmp_path, monkeypatch):
     monkeypatch.setenv("HERMES_HOME", str(tmp_path))
     monkeypatch.setattr("gateway.drain_control.drain_notification_suppressed", lambda: False)
-    runner, adapter = make_restart_runner()
+    runner, adapter = make_restart_runner(PalRestartAdapter())
     runner.config.platforms[Platform.TELEGRAM].home_channel = HomeChannel(
         platform=Platform.TELEGRAM, chat_id=HOME_CHAT, name="Family")
     runner.config.platforms[Platform.TELEGRAM].gateway_restart_notification = True
@@ -54,6 +69,18 @@ async def test_respawn_loop_stops_posting_and_owes_no_online_notice(runner):
 
     assert _home_sends(adapter) == 3  # restart_loop_guard.DEFAULT_MAX_RESTARTS
     # The last (muted) cycle leaves no "back online" debt behind, so the loop is quiet on both ends.
+    assert not planned_restart_marker_path().exists()
+
+
+@pytest.mark.asyncio
+async def test_a_non_pal_home_channel_gets_no_shutdown_notice_and_the_boot_owes_no_hello(runner):
+    from tests.gateway.restart_test_helpers import RestartTestAdapter
+
+    runner, _pal = runner
+    chat = RestartTestAdapter()
+    await _stop_cycle(runner, chat)
+
+    assert _home_sends(chat) == 0
     assert not planned_restart_marker_path().exists()
 
 

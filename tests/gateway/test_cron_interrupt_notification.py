@@ -13,11 +13,14 @@ adapters are still connected — the same window
 saw cron work because cron runs outside ``_running_agents`` (#60432).
 """
 
+from types import SimpleNamespace
 from unittest.mock import patch
 
 import pytest
 
 from gateway.config import Platform
+from gateway.platforms.base import SendResult
+from gateway.session_local import LocalSessionAdapter
 from tests.gateway.restart_test_helpers import make_restart_runner
 from tools import browser_session_lifecycle as bt_lifecycle
 
@@ -30,6 +33,22 @@ def _reset_cron_running_set():
     yield
     sched._running_job_ids.clear()
     sched._interrupted_job_ids.clear()
+
+class PalRestartAdapter(LocalSessionAdapter):
+    def __init__(self):
+        super().__init__(SimpleNamespace(runner=None, sessions={}))
+        self.sent = []
+        self.sent_calls = []
+
+    async def send(self, chat_id, content, reply_to=None, metadata=None):
+        self.sent.append(content)
+        self.sent_calls.append((chat_id, content, metadata))
+        return SendResult(success=True, message_id="1")
+
+
+def _pal_runner():
+    return make_restart_runner(PalRestartAdapter())
+
 
 def _telegram_job(job_id="be62d36a9914", name="daily-digest", chat_id="123456"):
     return {
@@ -55,7 +74,7 @@ def _bind_notifier(runner):
 class TestNotifyInterruptedCronJobs:
     @pytest.mark.asyncio
     async def test_owner_is_told_the_run_was_killed(self):
-        runner, adapter = make_restart_runner()
+        runner, adapter = _pal_runner()
         _bind_notifier(runner)
         job = _telegram_job()
 
@@ -78,7 +97,7 @@ class TestNotifyInterruptedCronJobs:
         monkeypatch.setenv("HERMES_MANAGED_DIR", str(tmp_path / "managed"))
         cfg = {} if setting is None else {"display": {"suppress_warning_notifications": setting}}
         (tmp_path / "config.yaml").write_text(json.dumps(cfg))
-        runner, adapter = make_restart_runner()
+        runner, adapter = _pal_runner()
         _bind_notifier(runner)
         job = _telegram_job()
         with patch("cron.jobs.get_job", return_value=job), \
@@ -88,6 +107,18 @@ class TestNotifyInterruptedCronJobs:
         expected = 0 if setting is True else 1
         assert sent == expected
         assert len(adapter.sent) == expected
+
+    @pytest.mark.asyncio
+    async def test_non_pal_destination_never_gets_the_interrupt_notice(self):
+        runner, adapter = make_restart_runner()
+        _bind_notifier(runner)
+        job = _telegram_job()
+
+        with patch("cron.jobs.get_job", return_value=job):
+            sent = await runner._notify_interrupted_cron_jobs([job["id"]])
+
+        assert sent == 0
+        assert adapter.sent == []
 
     @pytest.mark.asyncio
     async def test_local_only_job_stays_silent(self):
@@ -141,7 +172,7 @@ class TestNotifyInterruptedCronJobs:
     async def test_failure_deliver_unset_notice_reaches_deliver_target(self):
         """Control for the suppress test: same job without failure_deliver,
         same real resolution path — the notice goes to the deliver target."""
-        runner, adapter = make_restart_runner()
+        runner, adapter = _pal_runner()
         _bind_notifier(runner)
         job = _telegram_job()
 
@@ -180,7 +211,7 @@ class TestNotifyInterruptedCronJobs:
 
     @pytest.mark.asyncio
     async def test_duplicate_targets_send_once_per_job(self):
-        runner, adapter = make_restart_runner()
+        runner, adapter = _pal_runner()
         _bind_notifier(runner)
         job = _telegram_job()
 
@@ -201,7 +232,7 @@ class TestShutdownDeliversNoticeBeforeDisconnect:
         import tools.process_registry as _pr
         import tools.terminal_tool as _tt
 
-        runner, adapter = make_restart_runner()
+        runner, adapter = _pal_runner()
         runner._restart_drain_timeout = 0.01  # force the interrupt path
         runner._cron_drain_timeout = 0.01  # don't wait out the 30s cron drain budget
         sched._running_job_ids.add("be62d36a9914")

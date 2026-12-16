@@ -56,7 +56,7 @@ def test_real_run_ledger_and_incident_match_actual_presentation(tmp_path, monkey
         monkeypatch.setattr(delivery_queue, "enqueue_and_wait", drain_before_wait)
     scheduler.run_one_job(job)
     row = executions.latest_execution(job["id"])
-    expected_suppression = suppress and mode != "success"
+    expected_suppression = mode != "success"
     # Every agent run (in-process or restart-safe worker) hands its send to the durable queue
     # (gateway-attached cron): the ledger books the handoff and the gateway's drain performs
     # (or suppresses) the send. Only a crash notice is sent inline.
@@ -75,7 +75,7 @@ def test_real_run_ledger_and_incident_match_actual_presentation(tmp_path, monkey
     if mode != "success":
         assert "isolated provider failure" in saved["last_error"]
         incident = next(i for i in incidents.list_incidents() if i["job_id"] == job["id"])
-        assert incident["state"] == ("detected" if suppress else "alerted")
+        assert incident["state"] == "detected"
     if mode != "crash":
         outputs = list((tmp_path / "cron" / "output" / job["id"]).glob("*.md"))
         assert outputs and "retained raw output" in outputs[0].read_text()

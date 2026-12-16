@@ -57,7 +57,7 @@ async def test_aborted_hygiene_retains_cooldown_across_restart_and_final_result(
             assert await runner._handle_message(event) == "ok"
             assert runner._run_agent.await_count == 1
             warnings = [sent for sent in adapter.sent if "Shortening the conversation history failed" in sent["content"]]
-            assert len(warnings) == (1 if iteration == 0 and setting is not True else 0)
+            assert warnings == []
             assert len(calls) == 1  # fresh runner still obeys persisted cooldown
             now = time.time()
             cooldown = db.messages.read_compression_cooldown(sid, now)
@@ -74,7 +74,7 @@ async def test_aborted_hygiene_retains_cooldown_across_restart_and_final_result(
         assert db.messages.read_compression_cooldown(sid, time.time()) is None
         assert all(state.persistent.hygiene_failure_streak == 0 for state in runner._sessions.values())
         warnings = [sent for sent in adapter.sent if "Configured compression model" in sent["content"]]
-        assert len(warnings) == (0 if setting is True else 1)
+        assert warnings == []
         assert transcript_rows(db, sid)[-1]["content"] == "retained summary"
         runner.session_store.rewrite_transcript.assert_not_called()
     finally:

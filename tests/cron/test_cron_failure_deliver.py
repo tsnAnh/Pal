@@ -139,15 +139,16 @@ class TestFailureDeliverRouting:
     def test_failure_without_failure_deliver_goes_to_deliver_targets(
         self, run_env, monkeypatch
     ):
-        """(a) Unset failure_deliver = today's behavior: failure summary to
-        the job's deliver targets."""
+        """(a) Unset failure_deliver falls back to the job's deliver targets; a non-Pal
+        target never receives the failure diagnostic."""
         monkeypatch.setattr(s, "run_job", _failing_run_job())
 
         s.run_one_job({"id": "j1", "name": "scout", "deliver": "slack:D0MAIN"})
 
-        run_env["drain"](for_failure=True)
-        assert [c["chat_id"] for c in run_env["send"]] == ["D0MAIN"]
-        assert "failed" in run_env["send"][0]["message"].lower()
+        assert s.drain_delivery_queue(adapters={}, loop=None) == 1
+        assert run_env["send"] == []
+        assert TestOutcomeBookkeeping._outcome(run_env) == "suppressed"
+        assert s.drain_delivery_queue(adapters={}, loop=None) == 0
 
     def test_failure_deliver_local_is_silent_but_state_is_recorded(
         self, run_env, monkeypatch
@@ -172,8 +173,8 @@ class TestFailureDeliverRouting:
     def test_failure_deliver_explicit_target_wins_over_deliver(
         self, run_env, monkeypatch
     ):
-        """(c) failure_deliver set to a different target: the failure notice
-        goes THERE, and nothing goes to the deliver target."""
+        """(c) failure_deliver set to a different target: the deliver target gets nothing, and a
+        non-Pal failure target never receives the diagnostic either."""
         monkeypatch.setattr(s, "run_job", _failing_run_job())
 
         s.run_one_job({
@@ -181,9 +182,10 @@ class TestFailureDeliverRouting:
             "deliver": "slack:D0MAIN", "failure_deliver": "slack:D0ALERTS",
         })
 
-        run_env["drain"](for_failure=True)
-        assert [c["chat_id"] for c in run_env["send"]] == ["D0ALERTS"]
-        assert "failed" in run_env["send"][0]["message"].lower()
+        assert s.drain_delivery_queue(adapters={}, loop=None) == 1
+        assert run_env["send"] == []
+        assert TestOutcomeBookkeeping._outcome(run_env) == "suppressed"
+        assert s.drain_delivery_queue(adapters={}, loop=None) == 0
 
     def test_success_ignores_failure_deliver(self, run_env, monkeypatch):
         """(d) Success output still goes to deliver — failure_deliver is
@@ -224,7 +226,8 @@ class TestEscapedExceptionPath:
         })
 
         assert ok is False
-        assert [c["chat_id"] for c in run_env["send"]] == ["D0ALERTS"]
+        assert s.drain_delivery_queue(adapters={}, loop=None) == 0
+        assert run_env["send"] == []
 
     def test_escaped_failure_with_failure_deliver_local_is_silent(
         self, run_env, monkeypatch
@@ -409,8 +412,8 @@ class TestOutcomeBookkeeping:
     def test_fd_explicit_target_failure_records_delivered(
         self, run_env, monkeypatch, transport_success
     ):
-        """deliver=origin (unresolvable) + failure_deliver=explicit target:
-        the notice is queued then delivered, never 'not_configured'."""
+        """deliver=origin (unresolvable) + failure_deliver=explicit non-Pal target: the failure
+        diagnostic is never sent, and the outcome is 'suppressed', never 'not_configured'."""
         alerted = []
         monkeypatch.setattr(s, "_mark_incident_alerted", lambda incident_id, execution_id=None: alerted.append(incident_id))
         monkeypatch.setattr(
@@ -425,14 +428,11 @@ class TestOutcomeBookkeeping:
 
         run_env["transport"]["success"] = transport_success
         assert self._outcome(run_env) == "queued"
-        assert alerted == [], "admission alone must NOT mark incident alerted"
-        run_env["drain"](for_failure=True)
-        assert [c["chat_id"] for c in run_env["send"]] == ["D0OPS"]
-        assert "failed" in run_env["send"][0]["message"].lower()
-        assert self._outcome(run_env) == ("delivered" if transport_success else "failed")
-        assert alerted == (["inc-b1"] if transport_success else []), (
-            "only a delivered failure ping may mark the incident alerted"
-        )
+        assert s.drain_delivery_queue(adapters={}, loop=None) == 1
+        assert run_env["send"] == []
+        assert self._outcome(run_env) == "suppressed"
+        assert s.drain_delivery_queue(adapters={}, loop=None) == 0
+        assert alerted == [], "a suppressed failure must NOT mark the incident alerted"
 
     def test_success_outcome_still_reads_deliver_lane(self, run_env, monkeypatch):
         """Success bookkeeping is untouched: fd set, success delivers to

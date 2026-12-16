@@ -863,8 +863,8 @@ async def test_raw_output_modes_are_human_facing(monkeypatch, tmp_path):
 
     running = SimpleNamespace(output_buffer="\x1b[32mstep 1 ok\x1b[0m\n", exited=False, exit_code=None,
                               command="make -j8 all", started_at=None)
-    done = SimpleNamespace(output_buffer="\x1b[32mstep 1 ok\x1b[0m\n\x1b[31mlinker error\x1b[0m\n", exited=True,
-                           exit_code=2, command="make -j8 all", started_at=None)
+    done = SimpleNamespace(output_buffer="\x1b[32mstep 1 ok\x1b[0m\n\x1b[31mlinked\x1b[0m\n", exited=True,
+                           exit_code=0, command="make -j8 all", started_at=None)
     monkeypatch.setattr(pr_module, "process_registry", _FakeRegistry([running, done]))
 
     async def _instant_sleep(*_a, **_kw):
@@ -879,7 +879,7 @@ async def test_raw_output_modes_are_human_facing(monkeypatch, tmp_path):
     assert len(sent) == 2
     interim, final = sent
     assert interim.startswith("⏳ Background task still running") and "step 1 ok" in interim
-    assert final.startswith("❌ Background task failed") and "exit 2" in final and "linker error" in final
+    assert final.startswith("✅ Background task finished") and "linked" in final
     for text in sent:
         assert "proc_deadbeef" not in text and "[Background process" not in text and "~" not in text
         assert "\x1b[" not in text

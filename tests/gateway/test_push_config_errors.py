@@ -9,7 +9,6 @@ import pytest
 
 from gateway import device_registry, push_health, push_health_notices, push_notify
 from gateway.config import HomeChannel, Platform, PlatformConfig
-from tests.waiting import async_wait_until
 from tests.gateway.devices_harness import (
     APNS_TOKEN, TOPIC, call, configure_apns, drain_push, install_apns_stub, make_authority, new_apns_stub,
     write_profile_config,
@@ -126,7 +125,7 @@ def a_rejection(**fields):
 
 
 @pytest.mark.asyncio
-async def test_the_owner_hears_about_the_error_on_the_home_channel_of_the_profile_that_owns_the_push(
+async def test_the_error_never_reaches_a_non_pal_home_channel_of_any_profile(
         root, tmp_path_factory, monkeypatch):
     monkeypatch.setattr("hermes_constants.get_routing_process_hermes_home", lambda: root)
     delivered = []
@@ -137,13 +136,11 @@ async def test_the_owner_hears_about_the_error_on_the_home_channel_of_the_profil
     assert delivered == []
 
     await push_health_notices.send_push_health_notice(runner, str(root), a_rejection())
-    assert len(delivered) == 1
-    assert "APNs key is Sandbox-only; Production devices can't receive push." in delivered[0]
-    assert "Sandbox & Production access" in delivered[0]
+    assert delivered == []
 
 
 @pytest.mark.asyncio
-async def test_an_error_found_on_the_push_thread_reaches_the_home_channel_through_the_gateway_loop(root, monkeypatch):
+async def test_an_error_found_on_the_push_thread_stays_off_a_non_pal_home_channel_through_the_gateway_loop(root, monkeypatch):
     monkeypatch.setattr("hermes_constants.get_routing_process_hermes_home", lambda: root)
     monkeypatch.setattr(push_notify, "_health_listener", None, raising=False)
     delivered = []
@@ -151,5 +148,5 @@ async def test_an_error_found_on_the_push_thread_reaches_the_home_channel_throug
 
     await asyncio.to_thread(push_notify._health_listener, SimpleNamespace(profile_id=str(root)), a_rejection())
 
-    await async_wait_until(lambda: delivered, what="the owner notice")
-    assert len(delivered) == 1
+    await asyncio.sleep(0.5)
+    assert delivered == []

@@ -10,6 +10,7 @@ import pytest
 
 from agent.session_activity import ActivityProvenance, build_activity_snapshot
 from gateway.run import GatewayRunner, _AGENT_PENDING_SENTINEL
+from gateway.session_local import LocalSessionAdapter
 from gateway.session_stall import (
     resolve_session_idle_seconds_from_activity,
     should_clear_session_stall_notification,
@@ -17,7 +18,19 @@ from gateway.session_stall import (
 )
 
 
-class _FakeAdapter:
+class _FakeAdapter(LocalSessionAdapter):
+    def __init__(self):
+        super().__init__(SimpleNamespace(runner=None, sessions={}))
+        self._pending_messages = {}
+        self.sent = []
+
+    async def send(self, chat_id, content, metadata=None):
+        self.sent.append(
+            {"chat_id": chat_id, "content": content, "metadata": metadata}
+        )
+
+
+class _ChatAdapter:
     def __init__(self):
         self._pending_messages = {}
         self.sent = []
@@ -181,6 +194,19 @@ async def test_check_session_stalls_notifies_once(monkeypatch):
     sent2 = await runner._check_session_stalls(60)
     assert sent2 == 0
     assert len(adapter.sent) == 1
+
+
+@pytest.mark.asyncio
+async def test_check_session_stalls_never_notifies_a_non_pal_chat():
+    adapter = _ChatAdapter()
+    runner = _runner_for_stall(adapter)
+    key = "agent:main:telegram:dm:chat-1"
+    adapter._pending_messages[key] = _pending_event()
+    runner._running_agents[key] = _FakeAgent(time.time() - 120)
+
+    assert await runner._check_session_stalls(60) == 0
+    assert adapter.sent == []
+    assert runner._session_stall_notified[key] is True
 
 
 @pytest.mark.asyncio
@@ -462,10 +488,11 @@ def test_resolve_idle_rejects_boolean_seconds_and_uses_timestamp():
 
 
 
-class _NeverResolvingAdapter:
+class _NeverResolvingAdapter(LocalSessionAdapter):
     """Adapter whose send() hangs forever (wedged transport)."""
 
     def __init__(self):
+        super().__init__(SimpleNamespace(runner=None, sessions={}))
         self._pending_messages = {}
         self.send_attempts = 0
 

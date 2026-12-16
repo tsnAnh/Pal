@@ -205,14 +205,12 @@ async def test_baseline_non_interrupted_agent_renders_progress(monkeypatch, tmp_
 
 @pytest.mark.asyncio
 async def test_partial_empty_agent_response_is_normalized(monkeypatch, tmp_path):
-    """Messaging gateways should not echo raw truncation errors as final text."""
+    """A messaging gateway never echoes truncation copy: it is an automatic diagnostic for the Pal app only."""
     adapter, result = await _run_once(
         monkeypatch, tmp_path, PartialTruncationAgent, "sess-partial-empty"
     )
 
-    assert result["final_response"].startswith("⚠️ I had to stop before finishing")
-    assert "Response truncated due to output length limit" in result["final_response"]
-    assert result["final_response"] != "⚠️ Response truncated due to output length limit"
+    assert result["final_response"] == ""
     assert result["partial"] is True
     assert adapter.sent == []
 

@@ -24,7 +24,7 @@ def test_pairing_reply_pins_profile_in_approve_command():
 
 
 @pytest.mark.asyncio
-async def test_ignored_dm_sends_nothing_to_stranger_and_notifies_owner_once(tmp_path, monkeypatch, caplog):
+async def test_ignored_dm_sends_nothing_to_stranger_or_a_non_pal_home_channel_and_logs_for_the_owner(tmp_path, monkeypatch, caplog):
     monkeypatch.setenv("HERMES_HOME", str(tmp_path))
     runner, adapter = make_restart_runner()
     runner.pairing_store = PairingStore()
@@ -40,8 +40,8 @@ async def test_ignored_dm_sends_nothing_to_stranger_and_notifies_owner_once(tmp_
 
     chats = [chat_id for chat_id, _msg, _meta in adapter.sent_calls]
     assert "dm-777" not in chats, "the unauthorized user must never receive a reply"
-    assert chats.count("home-1") == 1, "the owner is told once per sender, not per message"
-    assert "TELEGRAM_ALLOWED_USERS" in adapter.sent_calls[0][1] and "777" in adapter.sent_calls[0][1]
+    assert "home-1" not in chats, "the owner diagnostic never leaves for a non-Pal home channel"
+    assert adapter.sent_calls == []
     assert any("TELEGRAM_ALLOWED_USERS" in r.getMessage() for r in caplog.records)
     assert runner.pairing_store.list_pending("telegram") == [], "an ignored sender must not create pairing state"
 
