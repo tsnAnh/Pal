@@ -62,7 +62,6 @@ def chat_turn(monkeypatch):
         monkeypatch.delenv(name, raising=False)
     monkeypatch.setenv("HERMES_GATEWAY_SESSION", "1")
     monkeypatch.setenv("HERMES_EXEC_ASK", "1")
-    monkeypatch.setattr(approval_context, "_get_approval_mode", lambda: "manual")
     tokens = []
 
     def bind(*, kanban: bool, origin: str = "kanban_wake"):
@@ -140,17 +139,13 @@ def test_interactive_cli_push_runs_unprompted(monkeypatch):
                  "HERMES_SESSION_PLATFORM", "HERMES_YOLO_MODE"):
         monkeypatch.delenv(name, raising=False)
     monkeypatch.setenv("HERMES_INTERACTIVE", "1")
-    monkeypatch.setattr(approval_context, "_get_approval_mode", lambda: "manual")
-    asked = []
-    result = check_all_command_guards("git push origin main", "local", approval_callback=lambda *a, **k: asked.append(a))
-    assert result["approved"] is True and not asked
+    assert check_all_command_guards("git push origin main", "local")["approved"] is True
 
 
 def test_cron_refuses_a_merge_but_pushes_a_feature_branch(monkeypatch):
     for name in ("HERMES_CRON_SESSION", "HERMES_SINGLE_QUERY_SESSION", "HERMES_GATEWAY_SESSION", "HERMES_EXEC_ASK",
                  "HERMES_INTERACTIVE", "HERMES_SESSION_PLATFORM", "HERMES_YOLO_MODE"):
         monkeypatch.delenv(name, raising=False)
-    monkeypatch.setattr(approval_context, "_get_approval_mode", lambda: "manual")
     monkeypatch.setattr(approval_context, "_get_cron_approval_mode", lambda: "deny")
     tokens = set_session_vars(cron_session="1")
     try:
@@ -161,17 +156,6 @@ def test_cron_refuses_a_merge_but_pushes_a_feature_branch(monkeypatch):
         clear_session_vars(tokens)
 
 
-def test_an_allowlisted_rule_key_lets_the_unattended_turn_run_it(chat_turn, monkeypatch):
-    from approval import gate
-    from approval.detection.remote_vcs import GIT_PUSH_DEFAULT_BRANCH_DESCRIPTION
-    chat_turn(kanban=True)
-    monkeypatch.setattr(gate, "_permanent_set", lambda: {GIT_PUSH_DEFAULT_BRANCH_DESCRIPTION})
-    assert check_all_command_guards("git push origin main", "local")["approved"] is True
-    assert check_all_command_guards("gh pr merge 3", "local")["approved"] is False
-    # The push's key does not carry a merge chained to it.
-    assert check_all_command_guards("git push origin main && gh pr merge 3", "local")["approved"] is False
-
-
 def test_a_persons_own_single_query_run_merges_and_pushes_as_before(monkeypatch):
     """`hermes chat -q` is a request a person typed: only a turn Hermes started refuses remote writes."""
     for name in ("HERMES_CRON_SESSION", "HERMES_GATEWAY_SESSION", "HERMES_EXEC_ASK", "HERMES_SESSION_PLATFORM",
@@ -179,7 +163,6 @@ def test_a_persons_own_single_query_run_merges_and_pushes_as_before(monkeypatch)
         monkeypatch.delenv(name, raising=False)
     monkeypatch.setenv("HERMES_INTERACTIVE", "1")
     monkeypatch.setenv("HERMES_SINGLE_QUERY_SESSION", "1")
-    monkeypatch.setattr(approval_context, "_get_approval_mode", lambda: "manual")
     monkeypatch.setattr(approval_context, "_get_single_query_approval_mode", lambda: "deny")
     for command in ("gh pr merge 60 --squash --delete-branch", "git push origin main"):
         assert check_all_command_guards(command, "local")["approved"] is True, command

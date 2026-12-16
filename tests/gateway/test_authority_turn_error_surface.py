@@ -300,7 +300,7 @@ def test_unconfigured_profile_resolution_failure_invents_no_provider():
 
     complete = _complete(*_resolution_failed_turn(Platform.LOCAL, _raise_unconfigured))
     surface = complete['error_surface']
-    assert (surface['layer'], surface['code']) == ('auth', 'auth_permanent')
+    assert (surface['layer'], surface['code']) == ('auth', 'no_provider_configured')
     assert 'provider' not in surface and 'auth_kind' not in surface
 
 

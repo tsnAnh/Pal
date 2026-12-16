@@ -267,12 +267,9 @@ def check_write_denied(paths: list[str], task_id: str = "default") -> str | None
 
 def check_unattended_write(paths: list[str], task_id: str = "default") -> str | None:
     """Refuse a write/patch to a file that steers future behavior when nobody is present to review it
-    (cron, ``-q``, unattended platform), per ``approvals.cron_mode`` / ``single_query_mode`` /
+    (cron, ``-q``, unattended platform, a turn Hermes started itself), per ``approvals.cron_mode`` / ``single_query_mode`` /
     ``unattended_mode``. Interactive and gateway turns write without asking. ONE such file refuses the
     ENTIRE multi-file patch."""
-    from approval.context import _no_user_can_answer
-    if not _no_user_can_answer():
-        return None
     from approval.gate import unattended_write_refusal
     targets = _unattended_write_targets(paths, task_id)
     return unattended_write_refusal(", ".join(dict.fromkeys(targets))) if targets else None

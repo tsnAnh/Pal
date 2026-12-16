@@ -30,7 +30,6 @@ async def test_a_chat_q_a_hermes_turn_ran_cannot_push_main_but_a_persons_own_can
     for name in ('HERMES_CRON_SESSION', 'HERMES_GATEWAY_SESSION', 'HERMES_EXEC_ASK', 'HERMES_SESSION_PLATFORM',
                  'HERMES_YOLO_MODE', 'HERMES_SINGLE_QUERY_SESSION'):
         monkeypatch.delenv(name, raising=False)
-    monkeypatch.setattr(approval_context, '_get_approval_mode', lambda: 'manual')
     monkeypatch.setattr(approval_context, '_get_single_query_approval_mode', lambda: 'deny')
     home = get_hermes_home()
     home.mkdir(parents=True, exist_ok=True)

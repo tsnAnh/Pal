@@ -49,7 +49,7 @@ async def bots_state(install):
     for connection in opened:
         await connection.close()
     for authority in authorities.values():
-        authority.db.close()
+        authority.persistence.close()
 
 
 def config_of(home: Path) -> dict:

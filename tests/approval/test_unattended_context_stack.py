@@ -10,7 +10,7 @@ import os
 from gateway.session_context import clear_session_vars, reset_session_vars, set_session_vars
 import approval.gate as approval
 from approval import context as approval_context
-from tools.builtin.files.guards import _check_approval_required_write
+from tools.builtin.files.guards import check_unattended_write as _check_approval_required_write
 
 _CLEARED = (
     "HERMES_GATEWAY_SESSION",
@@ -28,13 +28,11 @@ def _mode(name: str, value: str):
 
 
 def setup_function():
-    """Drop allowlist grants and session vars so each case starts clean."""
-    approval._permanent_approved.clear()
+    """Drop session vars so each case starts clean."""
     reset_session_vars()
 
 
 def teardown_function():
-    approval._permanent_approved.clear()
     reset_session_vars()
 
 
@@ -43,22 +41,19 @@ def _prepare(monkeypatch, **modes):
         monkeypatch.delenv(name, raising=False)
     # hermes chat -q exports this so sudo prompts work; nobody answers approvals.
     monkeypatch.setenv("HERMES_INTERACTIVE", "1")
-    monkeypatch.setattr(approval, "_YOLO_MODE_FROZEN", False)
-    monkeypatch.setattr(approval_context, "_get_approval_mode", lambda: "manual")
     for name, value in modes.items():
         target, attr, getter = _mode(name, value)
         monkeypatch.setattr(target, attr, getter)
 
 
 def test_single_query_approve_does_not_waive_cron_deny(monkeypatch):
-    """approve on -q plus deny on cron blocks code, shell, and plugin calls."""
+    """approve on -q plus deny on cron blocks code, shell, and file writes."""
     _prepare(monkeypatch, single_query="approve", cron="deny")
     monkeypatch.setenv("HERMES_SINGLE_QUERY_SESSION", "1")
     tokens = set_session_vars(cron_session="1")
     try:
         code = approval.check_execute_code_guard("import os", "local")
         dangerous = approval.check_dangerous_command("rm -rf /tmp/stuff", "local")
-        plugin = approval.request_tool_approval("memory", "write a note")
         shell = approval.check_all_command_guards("rm -rf /tmp/stuff", "local")
         write = _check_approval_required_write([os.path.expanduser("~/.ssh/config")])
     finally:
@@ -69,10 +64,7 @@ def test_single_query_approve_does_not_waive_cron_deny(monkeypatch):
     for result in (dangerous, shell):
         assert result["approved"] is False
         assert "cron_mode" in result["message"]
-    # A plugin refusal names the context but never the mode switch the agent could flip (#132507).
-    assert plugin["approved"] is False
-    assert "cron jobs run without a user present" in plugin["message"]
-    assert "cron session denies it" in (write or "")
+    assert "cron_mode" in (write or "")
 
 
 def test_single_query_approve_does_not_waive_unattended_deny(monkeypatch):
@@ -150,10 +142,8 @@ def test_single_query_approve_alone_still_approves(monkeypatch):
     monkeypatch.setenv("HERMES_SINGLE_QUERY_SESSION", "1")
 
     code = approval.check_execute_code_guard("import os", "local")
-    plugin = approval.request_tool_approval("memory", "write a note")
 
     assert code["approved"] is True
-    assert plugin["approved"] is True
 
 
 def test_cron_deny_alone_still_blocks_execute_code(monkeypatch):

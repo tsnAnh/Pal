@@ -90,6 +90,8 @@ async def make_authority(home: Path, runner=None, answer=None, *, register: bool
     from gateway.config import GatewayConfig, Platform
     from gateway.session import SessionSource, SessionStore
     from gateway.session_authority import LiveSession, initialize_session_authority
+    from persistence.conversation.sessions import NewSession
+    from persistence.core.identity import SessionId
     from persistence_assembly import open_persistence, profile_scope
 
     home.mkdir(parents=True, exist_ok=True)
@@ -103,7 +105,7 @@ async def make_authority(home: Path, runner=None, answer=None, *, register: bool
             setattr(runner, name, value)
     authority = await initialize_session_authority(runner, profile_id=str(home), instance_id="owner",
                                                    persistence=persistence, register=register)
-    authority.db.create_session("s", source="telegram")
+    authority.persistence.sessions.create(NewSession(session_id=SessionId("s"), source="telegram"))
     authority.sessions["s"] = LiveSession(SessionSource(platform=Platform.TELEGRAM, chat_id="c"), "s")
     return authority
 

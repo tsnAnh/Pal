@@ -4,19 +4,17 @@ Bash expands `${name@P}` as a prompt string: prompt escapes are decoded (`\\140`
 (with bash's default `promptvars`) command substitution then runs, so
 `a='\\140touch marker\\140'; echo ${a@P}` creates `marker` although the scanners only see data. PS4
 is expanded the same way for each `set -x` trace line. Such a command is treated like one the
-hardline scan could not read to the end: only a person may approve it, once. Quoted or commented
+hardline scan could not read to the end: nothing but a person present may let it through, so a run no
+one reviews (cron, pre-confirmed) refuses it. Quoted or commented
 mentions are flagged too. The other @-transforms do not prompt-expand (their word is never re-parsed)
 and stay unaffected. Command strings are only passed to the detectors, never run.
 """
-from unittest.mock import MagicMock
-
 import pytest
 
 from approval import context as approval_context
 from approval import gate as approval
 from approval.detection import parser_budget
-from approval.detection.patterns import (
-    _SCAN_INCOMPLETE_DESCRIPTION, detect_dangerous_command, hardline_scan_incomplete)
+from approval.detection.patterns import detect_dangerous_command, hardline_scan_incomplete
 from approval.gate import check_all_command_guards, check_preconfirmed_command_guards
 
 SESSION = "prompt-expansion-human-only"
@@ -69,41 +67,25 @@ NOT_RUN = [
 
 @pytest.fixture
 def gate(monkeypatch):
-    """Manual mode, interactive CLI, isolated session/allowlist state; returns a mode setter."""
-    mode = {"value": "manual"}
     with parser_budget._scans_lock:
         parser_budget._scans.clear()
-    monkeypatch.setattr(approval_context, "_get_approval_mode", lambda: mode["value"])
-    monkeypatch.setattr(approval, "_YOLO_MODE_FROZEN", False)
     monkeypatch.setenv("HERMES_INTERACTIVE", "1")
     monkeypatch.setenv("HERMES_SESSION_KEY", SESSION)
-    for name in ("HERMES_GATEWAY_SESSION", "HERMES_EXEC_ASK", "HERMES_YOLO_MODE", "HERMES_CRON_SESSION"):
+    for name in ("HERMES_GATEWAY_SESSION", "HERMES_EXEC_ASK", "HERMES_CRON_SESSION"):
         monkeypatch.delenv(name, raising=False)
     token = approval_context.set_current_session_key(SESSION)
-    saved = set(approval._permanent_approved)
-    approval._permanent_approved.clear()
     approval.clear_session(SESSION)
-    monkeypatch.setattr(approval, "save_permanent_allowlist", lambda *_a, **_k: None)
-    yield lambda value: mode.__setitem__("value", value)
+    yield
     approval.clear_session(SESSION)
-    approval._permanent_approved.clear()
-    approval._permanent_approved.update(saved)
     approval_context.reset_current_session_key(token)
 
 
 @pytest.mark.parametrize("command", PROMPT_EXPANSIONS)
-def test_prompt_expansion_is_a_finding_only_a_human_may_approve_once(command, gate):
+def test_prompt_expansion_is_a_scan_incomplete_finding(command, gate):
     assert hardline_scan_incomplete(command)
     assert detect_dangerous_command(command)[0] is True
-    callback = MagicMock(return_value="deny")
-    result = check_all_command_guards(command, "local", approval_callback=callback)
-    assert result["approved"] is False
-    callback.assert_called_once()
-    assert _SCAN_INCOMPLETE_DESCRIPTION in callback.call_args.args[1]
-    assert callback.call_args.kwargs.get("allow_session") is False
 
 
-@pytest.mark.parametrize("bypass", ["yolo", "off"])
 @pytest.mark.parametrize("command", [
     pytest.param("${a=\\140touch marker\\140}${a@P}", id="default-assign"),
     pytest.param("echo ${a[ 0 ]@P}", id="subscript-with-spaces"),
@@ -113,14 +95,9 @@ def test_prompt_expansion_is_a_finding_only_a_human_may_approve_once(command, ga
     pytest.param("printf -vPS4 %s '\\140touch marker\\140'; set -x; :", id="ps4-option-cluster"),
     pytest.param("bash -c $'a=\"\\\\140touch marker\\\\140\"; echo ${a@\\x50}'", id="ansi-c-escaped-operator"),
     pytest.param("bash -c $'\\x50S4=\"\\\\140touch marker\\\\140\"; set -x; :'", id="ansi-c-escaped-ps4")])
-def test_yolo_and_off_refuse_a_prompt_expansion(bypass, command, gate, monkeypatch):
-    if bypass == "yolo":
-        monkeypatch.setattr(approval, "_YOLO_MODE_FROZEN", True)
-    else:
-        gate("off")
-    assert check_all_command_guards(command, "local", approval_callback=MagicMock())["approved"] is False
+def test_preconfirmed_run_refuses_a_prompt_expansion(command, gate):
     assert check_preconfirmed_command_guards(command, "local")["approved"] is False
-    assert check_all_command_guards("echo ${a@Q}", "local", approval_callback=MagicMock())["approved"] is True
+    assert check_preconfirmed_command_guards("echo ${a@Q}", "local")["approved"] is True
 
 
 @pytest.mark.parametrize("command", [
@@ -138,6 +115,4 @@ def test_cron_approve_mode_refuses_a_prompt_expansion(command, gate, monkeypatch
 def test_transforms_that_run_nothing_stay_unflagged(command, gate):
     assert not hardline_scan_incomplete(command)
     assert detect_dangerous_command(command) == (False, None, None)
-    callback = MagicMock()
-    assert check_all_command_guards(command, "local", approval_callback=callback)["approved"] is True
-    callback.assert_not_called()
+    assert check_all_command_guards(command, "local")["approved"] is True

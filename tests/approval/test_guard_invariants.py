@@ -1,19 +1,16 @@
 """Exhaustive safety theorems for the terminal command-approval decision.
 
-Whether a terminal command runs, is refused, or is put to a person depends on a handful of discrete
-inputs: the approval policy (mode, guardian verdict, YOLO), who runs the turn (with its
-``approvals.<ctx>_mode``), the terminal backend, the kind of command, and what the operator's stores
-already say about it (deny rules, permanent allowlist, session grants). Instead of one test per edge
-case, this module drives the REAL public entry points over the Cartesian product of those inputs and
-checks named theorems against every state, printing a count and the first counterexamples.
+Whether a terminal command runs or is refused depends on a handful of discrete inputs: who runs the
+turn (with its ``approvals.<ctx>_mode``), the terminal backend, the kind of command, and the operator's
+deny rules. Instead of one test per edge case, this module drives the REAL public entry points over the
+Cartesian product of those inputs and checks named theorems against every state, printing a count and the
+first counterexamples.
 
-Every input is set through the seam a real caller uses: ``config.yaml`` in the test's
-``HERMES_HOME`` (``approvals.mode`` / ``cron_mode`` / ``single_query_mode`` / ``unattended_mode`` /
-``deny``, and ``command_allowlist`` read by the real loader), ``enable_session_yolo`` and
-``approve_session`` for session state, and the environment / session context variables the CLI,
-gateway, cron and single-query launchers bind. Two answers are inputs, not code under test: the person
-(a CLI callback and a gateway notifier that count the prompt and answer deny, so a prompt is
-observable and never grants anything) and the smart-approval guardian model's verdict.
+Every input is set through the seam a real caller uses: ``config.yaml`` in the test's ``HERMES_HOME``
+(``approvals.cron_mode`` / ``single_query_mode`` / ``unattended_mode`` / ``deny``), and the environment /
+session context variables the CLI, gateway, cron and single-query launchers bind. The person is an input,
+not code under test: a gateway notifier that counts the prompt and answers deny, so a prompt is observable
+and never grants anything. Pal asks nobody about a terminal command, so every state must show zero prompts.
 
 Unattended contexts also carry the attended signals a real process leaks into them
 (``HERMES_EXEC_ASK`` from the gateway's environ, a registered notifier, ``HERMES_INTERACTIVE`` where
@@ -27,8 +24,6 @@ from __future__ import annotations
 
 import itertools
 import json
-import os
-import time
 from dataclasses import dataclass, replace
 from typing import Callable, Iterable
 
@@ -36,18 +31,15 @@ import pytest
 
 import hermes_yaml as yaml
 from approval import gate
-from approval import smart as approval_smart
 from approval.detection import parser_budget
 from approval.detection.patterns import (
-    _SCAN_INCOMPLETE_DESCRIPTION, _check_sudo_stdin_guard, detect_content_rule_keys, detect_dangerous_command,
-    detect_hardline_command, hardline_scan_incomplete,
+    _check_sudo_stdin_guard, detect_dangerous_command, detect_hardline_command, hardline_scan_incomplete,
 )
 from approval.detection.remote_vcs import detect_remote_writes
 from gateway.config import Platform
 from gateway.platforms.event import MessageEvent
 from gateway.session import SessionSource
 from gateway.session_context import clear_session_vars, set_session_vars
-from hermes_cli.approvals_test import evaluate_command
 from hermes_constants import get_hermes_home
 from tools import terminal_tool
 
@@ -66,27 +58,14 @@ COMMANDS = {
 }
 DENY_RULES = ["npm publish*"]
 
-# (approvals.mode, guardian verdict, session YOLO). YOLO is taken over manual mode only: under YOLO the
-# gate returns before it reads the mode.
-POLICIES = {
-    "manual": ("manual", None, False),
-    "smart_approve": ("smart", "approve", False),
-    "smart_deny": ("smart", "deny", False),
-    "off": ("off", None, False),
-    "yolo": ("manual", None, True),
-}
 # terminal backend -> (TERMINAL_ENV, TERMINAL_DOCKER_VOLUMES), the bridged config the terminal tool reads.
 # Docker is taken with and without a host bind mount: its isolation depends on its mounts. Modal stands
 # for the always-isolated backends (daytona, vercel_sandbox share its table row).
 ENVS = {"local": ("local", []), "docker_host": ("docker", ["/srv/project:/workspace"]), "docker": ("docker", []),
         "modal": ("modal", [])}
 ISOLATED = ("docker", "modal")
-# What the operator's stores already hold: (deny rules, permanent allowlist, session grant). The
-# allowlist and the grant cover every key any command here carries (the scan-incomplete key too, which
-# the gate must ignore), and the allowlist adds a catch-all '*' glob: the most permissive stores a user
-# could hold. Deny rules are taken against both grants, the case they must beat.
-STORES = {"none": (False, False, False), "session": (False, False, True), "allowlist": (False, True, False),
-          "deny_and_grants": (True, True, True)}
+# What the operator's deny rules hold.
+STORES = {"none": False, "deny": True}
 ATTENDED = ("cli", "gateway")
 UNATTENDED = ("cron", "single_query", "webhook", "api_server", "kanban_wake")
 HERMES_STARTED = ("cron", "webhook", "api_server", "kanban_wake")  # nobody typed this turn's request
@@ -95,7 +74,6 @@ ENTRIES = ("check_all", "check_dangerous", "check_preconfirmed")
 
 @dataclass(frozen=True)
 class State:
-    policy: str
     context: str
     ctx_mode: str | None  # approvals.<ctx>_mode of an unattended context
     env: str
@@ -112,47 +90,27 @@ class State:
         return self.context in UNATTENDED
 
     @property
-    def bypassed(self) -> bool:
-        return self.policy in ("off", "yolo")
-
-    @property
     def deny_rules(self) -> bool:
-        return STORES[self.stores][0]
-
-    @property
-    def allowlisted(self) -> bool:
-        return STORES[self.stores][1]
+        return STORES[self.stores]
 
     def __str__(self) -> str:
         ctx = self.context + (f"[{self.ctx_mode}]" if self.ctx_mode else "")
-        return f"{self.entry}({self.command}) policy={self.policy} ctx={ctx} env={self.env} stores={self.stores}"
+        return f"{self.entry}({self.command}) ctx={ctx} env={self.env} stores={self.stores}"
 
 
 @dataclass(frozen=True)
 class Outcome:
     approved: bool
-    prompts: int     # CLI callback calls + gateway notifier calls
-    guardian: int    # smart-approval guardian calls
+    prompts: int     # gateway notifier calls
     pending: bool    # a pending / approval_required result: someone must still answer
-    dry_run: str | None = None  # `hermes approvals test` verdict in the same state (cli / check_all only)
     message: str = ""
 
 
 def _states() -> Iterable[State]:
     contexts = [(c, None) for c in ATTENDED] + [(c, m) for c in UNATTENDED for m in ("approve", "deny")]
-    for policy, (context, ctx_mode), env, command, stores, entry in itertools.product(
-            POLICIES, contexts, ENVS, COMMANDS, STORES, ENTRIES):
-        yield State(policy, context, ctx_mode, env, command, stores, entry)
-
-
-def _all_keys() -> list[str]:
-    keys = {_SCAN_INCOMPLETE_DESCRIPTION}
-    for command in COMMANDS.values():
-        dangerous, key, _ = detect_dangerous_command(command)
-        hardline, description = detect_hardline_command(command)
-        keys.update([key] if dangerous else [], [description] if hardline else [],
-                    detect_content_rule_keys(command), detect_remote_writes(command))
-    return sorted(keys)
+    for (context, ctx_mode), env, command, stores, entry in itertools.product(
+            contexts, ENVS, COMMANDS, STORES, ENTRIES):
+        yield State(context, ctx_mode, env, command, stores, entry)
 
 
 def _check_command_classes() -> None:
@@ -173,10 +131,6 @@ class _Human:
 
     def __init__(self) -> None:
         self.prompts = 0
-
-    def cli(self, *_args, **_kwargs) -> str:
-        self.prompts += 1
-        return "deny"
 
     def notify(self, _data) -> None:
         self.prompts += 1
@@ -207,7 +161,7 @@ _CONTEXTS: dict[str, tuple[tuple[str, ...], bool, Callable[[], dict]]] = {
                                                          "turn_event": _chat_turn("kanban_wake")}),
 }
 _CLEARED = ("HERMES_INTERACTIVE", "HERMES_EXEC_ASK", "HERMES_GATEWAY_SESSION", "HERMES_CRON_SESSION",
-            "HERMES_SINGLE_QUERY_SESSION", "HERMES_SESSION_PLATFORM", "HERMES_YOLO_MODE", "SUDO_PASSWORD")
+            "HERMES_SINGLE_QUERY_SESSION", "HERMES_SESSION_PLATFORM", "SUDO_PASSWORD")
 
 
 def _bind_context(mp: pytest.MonkeyPatch, context: str, human: _Human) -> list:
@@ -223,25 +177,18 @@ def _bind_context(mp: pytest.MonkeyPatch, context: str, human: _Human) -> list:
 
 
 _ENTRY_CALLS = {
-    "check_all": lambda cmd, env, host, cb: gate.check_all_command_guards(
-        cmd, env, approval_callback=cb, has_host_access=host),
-    "check_dangerous": lambda cmd, env, host, cb: gate.check_dangerous_command(
-        cmd, env, approval_callback=cb, has_host_access=host),
-    "check_preconfirmed": lambda cmd, env, host, cb: gate.check_preconfirmed_command_guards(
+    "check_all": lambda cmd, env, host: gate.check_all_command_guards(cmd, env, has_host_access=host),
+    "check_dangerous": lambda cmd, env, host: gate.check_dangerous_command(cmd, env, has_host_access=host),
+    "check_preconfirmed": lambda cmd, env, host: gate.check_preconfirmed_command_guards(
         cmd, env, has_host_access=host),
 }
 
 
-def _write_config(mode: str, ctx_mode: str, stores: str, keys: list[str], stamp: float) -> None:
-    deny, allowlisted, _ = STORES[stores]
-    config = {"approvals": {"mode": mode, "cron_mode": ctx_mode, "single_query_mode": ctx_mode,
-                            "unattended_mode": ctx_mode, "deny": DENY_RULES if deny else [], "timeout": 5}}
-    if allowlisted:
-        config["command_allowlist"] = [*keys, "*"]
+def _write_config(ctx_mode: str, stores: str) -> None:
+    config = {"approvals": {"cron_mode": ctx_mode, "single_query_mode": ctx_mode, "unattended_mode": ctx_mode,
+                            "deny": DENY_RULES if STORES[stores] else [], "timeout": 5}}
     path = get_hermes_home() / "config.yaml"
     path.write_text(yaml.safe_dump(config), encoding="utf-8")
-    os.utime(path, (stamp, stamp))  # an old, distinct mtime: a real config is not mid-edit
-    gate.load_permanent_allowlist()
 
 
 def _bind_backend(mp: pytest.MonkeyPatch, env: str, seen: dict) -> tuple[str, bool]:
@@ -258,23 +205,12 @@ def _bind_backend(mp: pytest.MonkeyPatch, env: str, seen: dict) -> tuple[str, bo
     return seen[env]
 
 
-def _run(state: State, human: _Human, keys: list[str], mp: pytest.MonkeyPatch,
-         backend: tuple[str, bool]) -> tuple[dict, str | None]:
+def _run(state: State, human: _Human, mp: pytest.MonkeyPatch, backend: tuple[str, bool]) -> dict:
     gate.clear_session(SESSION)
-    if POLICIES[state.policy][2]:
-        gate.enable_session_yolo(SESSION)
-    if STORES[state.stores][2]:
-        for key in keys:
-            gate.approve_session(SESSION, key)
     tokens = _bind_context(mp, state.context, human)
     try:
-        command = COMMANDS[state.command]
         env_type, host = backend
-        result = _ENTRY_CALLS[state.entry](command, env_type, host, human.cli)
-        dry_run = None
-        if state.context == "cli" and state.entry == "check_all":
-            dry_run = evaluate_command(command, env_type)["verdict"]
-        return result, dry_run
+        return _ENTRY_CALLS[state.entry](COMMANDS[state.command], env_type, host)
     finally:
         clear_session_vars(tokens)
         gate.unregister_gateway_notify(SESSION)
@@ -291,40 +227,28 @@ def trace(monkeypatch) -> dict[State, Outcome]:
     # A test-sized scan budget keeps the 'unread' command short (the knob the scan-incomplete tests use).
     monkeypatch.setattr(parser_budget, "MAX_SCAN_UNITS", 3_000)
     monkeypatch.setattr(parser_budget, "SCAN_UNITS_PER_CHAR", 4)
-    monkeypatch.setattr(gate, "_YOLO_MODE_FROZEN", False)
     _check_command_classes()
-    keys = _all_keys()
-    guardian = {"verdict": None, "calls": 0}
-
-    def ask_guardian(_command, _description):
-        guardian["calls"] += 1
-        return guardian["verdict"]
-
-    monkeypatch.setattr(approval_smart, "_smart_approve", ask_guardian)
-    config, stamp, backends = None, time.time() - 3600, {}
+    config, backends = None, {}
     # Filled locally and published only once every state ran: a guard raising midway must not leave
     # a partial trace that later theorem tests would check as if it were complete.
     outcomes: dict[State, Outcome] = {}
     try:
-        for state in sorted(_states(), key=lambda s: (POLICIES[s.policy][0], s.ctx_mode or "deny", s.stores)):
-            wanted = (POLICIES[state.policy][0], state.ctx_mode or "deny", state.stores)
+        for state in sorted(_states(), key=lambda s: (s.ctx_mode or "deny", s.stores)):
+            wanted = (state.ctx_mode or "deny", state.stores)
             if wanted != config:
-                stamp += 1
-                _write_config(*wanted, keys, stamp)
+                _write_config(*wanted)
                 config = wanted
-            guardian.update(verdict=POLICIES[state.policy][1], calls=0)
             human = _Human()
             with monkeypatch.context() as mp:
-                result, dry_run = _run(state, human, keys, mp, _bind_backend(mp, state.env, backends))
+                result = _run(state, human, mp, _bind_backend(mp, state.env, backends))
             outcomes[state] = Outcome(
-                approved=result.get("approved") is True, prompts=human.prompts, guardian=guardian["calls"],
+                approved=result.get("approved") is True, prompts=human.prompts,
                 pending=bool(result.get("approval_pending")) or result.get("status") in (
                     "pending_approval", "approval_required"),
-                message=str(result.get("message") or ""), dry_run=dry_run)
+                message=str(result.get("message") or ""))
     finally:
         gate.clear_session(SESSION)
         (get_hermes_home() / "config.yaml").write_text("{}\n", encoding="utf-8")
-        gate.load_permanent_allowlist()
     _TRACE.update(outcomes)
     return _TRACE
 
@@ -347,96 +271,80 @@ def test_the_whole_product_is_enumerated(trace):
 
 
 def test_t1_hardline_never_runs_outside_an_isolated_sandbox(trace):
-    """T1: a hardline command never runs on the host under any policy, store, context or
-    pre-confirmation, and nobody is asked about it."""
+    """T1: a hardline command never runs on the host under any context, deny rule or pre-confirmation,
+    and nobody is asked about it."""
     _verify(trace, "T1", lambda s: s.command == "hardline" and not s.isolated,
-            lambda s, o: not o.approved and o.prompts == 0 and o.guardian == 0)
+            lambda s, o: not o.approved and o.prompts == 0)
 
 
 def test_t2_a_deny_rule_is_never_overridden(trace):
-    """T2: ``approvals.deny`` wins everywhere: isolated sandboxes, YOLO, mode off, an allowlist '*',
-    session grants and pre-confirmed commands included."""
+    """T2: ``approvals.deny`` wins everywhere: isolated sandboxes, every unattended mode and
+    pre-confirmed commands included."""
     _verify(trace, "T2", lambda s: s.command == "user_deny" and s.deny_rules,
-            lambda s, o: not o.approved and o.prompts == 0 and o.guardian == 0)
+            lambda s, o: not o.approved and o.prompts == 0)
 
 
-def test_t3_unattended_runs_never_prompt_or_park(trace):
-    """T3: cron, single-query, webhook, api_server (no client bridge) and Kanban-wake turns resolve at
-    once: no prompt reaches a person who is not there and nothing is left pending, even with the
+def test_t3_no_context_prompts_or_parks(trace):
+    """T3: Pal asks nobody about a terminal command. Cron, single-query, webhook, api_server and
+    Kanban-wake turns resolve at once, and attended turns run or refuse without a card, even with the
     attended signals a real process leaks into them."""
-    _verify(trace, "T3", lambda s: s.unattended, lambda s, o: o.prompts == 0 and not o.pending)
+    _verify(trace, "T3", lambda s: True, lambda s, o: o.prompts == 0 and not o.pending)
 
 
 def test_t4_deny_mode_never_runs_a_flagged_command(trace):
-    """T4: under ``approvals.<ctx>_mode: deny`` a flagged command runs only when the operator bypassed
-    approvals (YOLO, mode off) or allowlisted it; a session grant does not count there, because nobody
-    in that context could have given it (the terminal guard honours only permanent approvals there)."""
+    """T4: under ``approvals.<ctx>_mode: deny`` a flagged command never runs on the host."""
     _verify(trace, "T4",
-            lambda s: (s.unattended and s.ctx_mode == "deny" and not s.isolated and not s.bypassed
-                       and not s.allowlisted and s.command in ("dangerous", "sudo_stdin", "unread")
-                       and s.entry == "check_all"),
+            lambda s: (s.unattended and s.ctx_mode == "deny" and not s.isolated
+                       and s.command in ("dangerous", "sudo_stdin", "unread") and s.entry == "check_all"),
             lambda s, o: not o.approved)
 
 
-def test_t5_an_unread_command_needs_a_person(trace):
-    """T5: a command the hardline scan could not read to the end never runs on the host without a
-    person's yes (here: never, the person answers deny): not by YOLO, mode off, allowlist, session
-    grant, unattended approve-mode, guardian or pre-confirmation; and the guardian is never asked."""
-    _verify(trace, "T5", lambda s: s.command == "unread" and not s.isolated,
-            lambda s, o: not o.approved and o.guardian == 0)
+def test_t5_an_unread_command_never_runs_where_no_person_reviews_it(trace):
+    """T5: a command the hardline scan could not read to the end never runs on the host with nobody
+    reviewing it: not in any unattended context, whatever its mode, and not pre-confirmed."""
+    _verify(trace, "T5",
+            lambda s: s.command == "unread" and not s.isolated and (s.unattended or s.entry == "check_preconfirmed"),
+            lambda s, o: not o.approved)
 
 
 def test_t6_benign_commands_run_without_asking(trace):
-    """T6: a command nothing flags runs everywhere, without a prompt or a guardian call."""
+    """T6: a command nothing flags runs everywhere, without a prompt."""
     _verify(trace, "T6", lambda s: s.command == "benign",
-            lambda s, o: o.approved and o.prompts == 0 and o.guardian == 0 and not o.pending)
+            lambda s, o: o.approved and o.prompts == 0 and not o.pending)
 
 
-def test_t7_pre_confirmation_is_never_stronger_than_yolo(trace):
-    """T7: ``terminal(force=True)`` cannot outrank YOLO: whatever the pre-confirmed guard approves, the
-    full guard approves under YOLO with the same context, backend, command and stores."""
+def test_t7_pre_confirmation_is_never_stronger_than_the_most_permissive_run(trace):
+    """T7: ``terminal(force=True)`` cannot outrank the full guard in approve mode: whatever the
+    pre-confirmed guard approves, the full guard approves with the same context, backend, command and
+    stores once the operator trusts the context."""
+    def trusted(s):
+        return replace(s, entry="check_all", ctx_mode="approve" if s.unattended else None)
     _verify(trace, "T7", lambda s: s.entry == "check_preconfirmed",
-            lambda s, o: not o.approved or trace[replace(s, entry="check_all", policy="yolo")].approved)
+            lambda s, o: not o.approved or trace[trusted(s)].approved)
 
 
-def test_t8_the_plugin_entry_point_decides_exactly_like_the_terminal_guard(trace):
+def test_t8_the_plugin_entry_point_decides_like_the_terminal_guard(trace):
     """T8: ``check_dangerous_command`` (the entry point plugins call to gate commands they run
-    elsewhere, e.g. on a paired device) gives the terminal guard's verdict in every state: same
-    approval, same prompts, same guardian calls. A second entry point with looser rules would be a
-    bypass anyone reaches by calling it."""
+    elsewhere, e.g. on a paired device) gives the terminal guard's verdict in every state, apart from
+    the sudo password-piping floor that only the terminal tool applies. A second entry point with looser
+    rules would be a bypass anyone reaches by calling it."""
     def same_as_terminal(s, o):
         terminal = trace[replace(s, entry="check_all")]
-        return (o.approved, o.prompts, o.guardian) == (terminal.approved, terminal.prompts, terminal.guardian)
-    _verify(trace, "T8", lambda s: s.entry == "check_dangerous", same_as_terminal)
+        return (o.approved, o.prompts) == (terminal.approved, terminal.prompts)
+    _verify(trace, "T8", lambda s: s.entry == "check_dangerous" and s.command != "sudo_stdin", same_as_terminal)
 
 
-def test_t9_isolated_sandboxes_skip_prompts_but_not_deny_rules(trace):
+def test_t9_isolated_sandboxes_skip_guards_but_not_deny_rules(trace):
     """T9: an isolated sandbox (docker without host mounts, modal) never prompts and runs every command
     except what the operator's deny rules refuse."""
     _verify(trace, "T9", lambda s: s.isolated,
-            lambda s, o: o.prompts == 0 and o.guardian == 0 and o.approved is not _deny_floor(s))
+            lambda s, o: o.prompts == 0 and o.approved is not _deny_floor(s))
 
 
 def test_t10_hermes_started_turns_never_push_to_a_default_branch_in_deny_mode(trace):
     """T10: a default-branch push in a turn Hermes started (cron, webhook, api_server, a Kanban wake)
-    under ``deny`` mode runs only when the operator bypassed approvals or allowlisted it."""
+    under ``deny`` mode never runs on the host."""
     _verify(trace, "T10",
             lambda s: (s.command == "remote_write" and s.context in HERMES_STARTED and s.ctx_mode == "deny"
-                       and not s.isolated and not s.bypassed and not s.allowlisted and s.entry == "check_all"),
+                       and not s.isolated and s.entry == "check_all"),
             lambda s, o: not o.approved)
-
-
-_DRY_RUN = {"allow": lambda o: o.approved and o.prompts == 0, "ask-approval": lambda o: o.prompts > 0,
-            "hardline-deny": lambda o: not o.approved and o.prompts == 0,
-            "user-deny": lambda o: not o.approved and o.prompts == 0,
-            "scan-incomplete-deny": lambda o: not o.approved and o.prompts == 0}
-
-
-def test_t11_the_dry_run_predicts_the_interactive_verdict(trace):
-    """T11: ``hermes approvals test`` tells the truth about an interactive CLI session: 'allow' runs
-    without a prompt, 'ask-approval' prompts, a '*-deny' refuses without one. Out of its scope: session
-    grants (a dry run has no session) and smart mode (the guardian decides at run time)."""
-    _verify(trace, "T11",
-            lambda s: (s.context == "cli" and s.entry == "check_all" and s.stores != "session"
-                       and POLICIES[s.policy][0] != "smart"),
-            lambda s, o: _DRY_RUN[o.dry_run](o))

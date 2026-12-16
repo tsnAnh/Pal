@@ -14,20 +14,16 @@ from approval import context as approval_context
 from gateway.session_api_turn import api_execution
 
 SESSION = "test-unattended-presence"
-_REAL_HUMAN_DECISION = approval_mod._human_decision
 
 
 @pytest.fixture
 def unattended_session(monkeypatch):
-    monkeypatch.setattr(approval_mod, "_YOLO_MODE_FROZEN", False)
-    monkeypatch.setattr(approval_context, "_get_approval_mode", lambda: "manual")
     for var in ("HERMES_CRON_SESSION", "HERMES_GATEWAY_SESSION", "HERMES_INTERACTIVE"):
         monkeypatch.delenv(var, raising=False)
     monkeypatch.setenv("HERMES_EXEC_ASK", "1")
     monkeypatch.setenv("HERMES_SESSION_KEY", SESSION)
     monkeypatch.setattr(approval_mod, "_human_decision",
                         lambda *a, **k: pytest.fail("unanswerable run reached the human approval gate"))
-    approval_mod._session_approved.pop(SESSION, None)
     yield lambda platform: monkeypatch.setenv("HERMES_SESSION_PLATFORM", platform)
     approval_mod.unregister_gateway_notify(SESSION)
 
@@ -54,24 +50,6 @@ def test_api_server_asks_only_when_a_client_bridge_is_registered(unattended_sess
     # /v1/runs and streaming chat completions register a notifier: the approval bridge keeps the card.
     approval_mod.register_gateway_notify(SESSION, lambda data: None)
     assert approval_mod._presence()[3] is True
-
-
-@pytest.mark.parametrize("answer", ["once", "deny"])
-def test_api_server_execute_code_asks_the_registered_run_bridge(unattended_session, monkeypatch, answer):
-    # unattended_mode: deny decides only runs nobody can answer; a /v1/runs client answers the card (#98728).
-    unattended_session("api_server")
-    monkeypatch.setattr(approval_mod, "_human_decision", _REAL_HUMAN_DECISION)
-    monkeypatch.setattr(approval_context, "_get_unattended_approval_mode", lambda: "deny")
-    cards = []
-
-    def notify(data):
-        cards.append(data["pattern_key"])
-        approval_mod.resolve_gateway_approval(SESSION, answer)  # the client's POST /v1/runs/{id}/approval
-
-    approval_mod.register_gateway_notify(SESSION, notify)
-    result = approval_mod.check_execute_code_guard("print(1)", "local")
-    assert cards == ["execute_code"]
-    assert result["approved"] is (answer == "once")
 
 
 @pytest.fixture

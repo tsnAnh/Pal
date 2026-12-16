@@ -12,6 +12,10 @@ from tests.fixtures.storage_seed import seed_session
 from tests.gateway.fixtures.storage_handles import close_storage_handles, storage_handle
 
 
+def _without_trace(data):
+    return {k: v for k, v in data.items() if k not in ('trace', 'gateway_version')}
+
+
 @pytest.mark.asyncio
 async def test_repeated_resume_and_close_preserve_only_live_memberships(tmp_path):
     db = storage_handle(tmp_path)
@@ -221,8 +225,8 @@ async def test_a_full_disk_is_named_beside_the_retryable_wire_error(tmp_path):
 
         connection = Connection(authority, object(), {'user_id': 'human'})
         reply = await connection.dispatch({'id': 9, 'method': 'session.full_disk_probe', 'params': {}})
-        assert reply['error'] == {'code': 5001, 'message': 'storage_unavailable',
-                                  'data': {'reason': 'storage_unavailable', 'cause': 'disk_full'}}
+        assert reply['error']['code'] == 5001 and reply['error']['message'] == 'storage_unavailable'
+        assert _without_trace(reply['error']['data']) == {'reason': 'storage_unavailable', 'cause': 'disk_full'}
     finally:
         db.close()
 
@@ -270,7 +274,7 @@ async def test_a_retired_authority_refuses_instead_of_reading_its_closed_store(t
     authority.retired = True
     db.close()
     reply = await viewer.dispatch(request)
-    assert reply['error']['data'] == {'reason': 'runtime_retired'}, reply
+    assert _without_trace(reply['error']['data']) == {'reason': 'runtime_retired'}, reply
 
 
 @pytest.mark.asyncio
@@ -292,4 +296,4 @@ async def test_a_request_waiting_on_owner_scope_refuses_when_retired_mid_wait(tm
 
     monkeypatch.setattr(authorities, 'async_owner_scope', retire_during_scope)
     reply = await viewer.dispatch({'id': 2, 'method': 'session.list', 'params': {'title': 'Bot Chat'}})
-    assert reply['error']['data'] == {'reason': 'runtime_retired'}, reply
+    assert _without_trace(reply['error']['data']) == {'reason': 'runtime_retired'}, reply

@@ -40,6 +40,7 @@ from approval.detection.patterns import (
     detect_dangerous_command, detect_hardline_command, hardline_scan_incomplete,
 )
 from tools.approval_detection_human import creates_bot_or_profile
+from approval.detection.remote_vcs import detect_remote_writes
 from approval.floors import (
     _hardline_block_result, _match_user_deny_rule, _sudo_stdin_block_result, _user_deny_block_result,
 )
@@ -311,6 +312,7 @@ class _Unattended:
     clause: str     # "why nobody can approve" (lower-case sentence fragment)
     scope: str      # "in cron jobs" — completes "To allow ... {scope}"
     trust: str      # execute_code: "approve only if {trust}"
+    person_asked: bool = False  # a person typed this turn's request and only cannot answer a prompt (-q)
 
     def mode(self) -> str:
         # Looked up on the defining module at call time so tests patching the getters keep working.
@@ -329,7 +331,7 @@ class _Unattended:
 _SINGLE_QUERY_CTX = _Unattended(
     "single_query", "single_query_mode",
     "single-query mode (-q) runs without a user present to approve it",
-    "in single-query mode", "this single-query run is intentionally trusted",
+    "in single-query mode", "this single-query run is intentionally trusted", person_asked=True,
 )
 _HERMES_LAUNCHED_SINGLE_QUERY_CTX = _Unattended(
     "single_query", "single_query_mode",
@@ -410,15 +412,23 @@ def _unattended_deny(command: str, ctx: _Unattended) -> dict | None:
     if ctx.mode() != "deny":
         return None
     findings = _command_findings(command)
-    if not findings:
+    if findings:
+        description = "; ".join(text for _, text in findings)
+        result = {"approved": False, "message": ctx.block_message(
+            f"Command flagged as dangerous ({description})", noun="dangerous commands",
+            advice="Find an alternative approach that avoids this command.")}
+        if ctx.name == "single_query":
+            result.update(pattern_key=findings[0][0], description=description)
+        return result
+    if ctx.person_asked:
         return None
-    description = "; ".join(text for _, text in findings)
-    result = {"approved": False, "message": ctx.block_message(
-        f"Command flagged as dangerous ({description})", noun="dangerous commands",
-        advice="Find an alternative approach that avoids this command.")}
-    if ctx.name == "single_query":
-        result.update(pattern_key=findings[0][0], description=description)
-    return result
+    writes = detect_remote_writes(command)
+    if not writes:
+        return None
+    return {"approved": False, "message": ctx.block_message(
+        f"Command writes to a remote repository ({'; '.join(writes)})", noun="remote repository writes",
+        advice="Do not retry it by another route; leave the merge or push for the user and report "
+               "that it is waiting for them.")}
 
 
 def _unattended_command_verdict(command: str) -> dict | None:
