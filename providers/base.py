@@ -634,8 +634,7 @@ class ProviderProfile:
 
         This is the hook that lets a provider ship *outside* this tree: with it,
         a profile registered from ``~/.hermes/plugins/model-providers/`` or a
-        pip entry point can supply its own transport without any core edit. See
-        ``apps/docs/content/en/developer-guide/model-provider-plugin.md``.
+        pip entry point can supply its own transport without any core edit.
         """
         return None
 

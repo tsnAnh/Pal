@@ -23,9 +23,6 @@ There are TWO on-disk doors, same contract and hot reload:
   gate). Tell the user to flip it on after installing — don't debug a
   "plugin not appearing" report before checking that toggle.
 
-Full human reference (every export, area payloads, backend, security):
-`apps/docs/content/en/developer-guide/desktop-plugin-sdk.md`.
-
 ## When to Use
 
 - The user asks for a new desktop UI element (a pane, a statusbar widget, a

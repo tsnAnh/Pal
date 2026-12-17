@@ -123,7 +123,7 @@ The rules that most often send a submission back: the plugin must extend Hermes 
 
 ### PM developer environment
 
-Use the [PM developer workflow](apps/docs/content/en/reference/package-management.md#developer-workflow) for preparation, activation, everyday commands,
+Use the [PM developer workflow](https://hermes-agent.nousresearch.com/docs/reference/package-management#developer-workflow) for preparation, activation, everyday commands,
 dependency changes, and test environments. Select your development
 home before setup so experimental code does not migrate production data.
 
@@ -176,12 +176,10 @@ script or tool in this repository, so the commands below also work without
 | `just test-all` | the full Python suite |
 | `just js-install`, `just check-js`, `just test-js` | `pnpm install --frozen-lockfile`, `pnpm -r check`, `pnpm -r test` (after building `@hermes/ink`) |
 | `just desktop`, `just tui` | the desktop and TUI dev servers |
-| `just docs-install`, `just docs-build` | the docs app's `npm ci` and `build` |
-| `just docs-generate`, `just docs-check` | regenerate the skill docs pages; then every docs check CI runs (committed pages match, links, diagrams) |
 | `just lock` | `scripts/relock.sh`: refreshes `uv.lock` after a `pyproject.toml` change, then re-syncs |
 | `just check-repo-guards`, `just check-uv-lock` | the repo-guards history, contributor and supply-chain steps, and the `uv.lock` check, through `scripts/ci/local_step.sh` against the merge base with `origin/main` |
-| `just check-icons`, `just lint-docker`, `just check-plugin-catalog`, `just check-nix` | the committed-icons check, hadolint and shellcheck on the container inputs, the catalog validator, `nix flake check` |
-| `just test-catalog`, `just test-whatsapp-bridge`, `just test-rust` | the plugin-catalog tests, the WhatsApp bridge's node tests (after `just js-install-whatsapp-bridge`), the bootstrap installer's `cargo test --lib` |
+| `just check-icons`, `just lint-docker`, `just check-plugin-catalog` | the committed-icons check, hadolint and shellcheck on the container inputs, the catalog validator |
+| `just test-catalog`, `just test-whatsapp-bridge` | the plugin-catalog tests, the WhatsApp bridge's node tests (after `just js-install-whatsapp-bridge`) |
 
 Recipes that run Python go through `scripts/run-in-hermes-env`, so they work in
 a shell that was never activated. A new developer command is a script under
@@ -201,7 +199,7 @@ and when `VITEST_MAX_WORKERS` or `--maxWorkers` chooses the size.
 
 ### Manual development and test environment
 
-Use the [PM developer workflow](apps/docs/content/en/reference/package-management.md#developer-workflow) to prepare Python 3.14 (`>=3.14,<3.15`) first.
+Use the [PM developer workflow](https://hermes-agent.nousresearch.com/docs/reference/package-management#developer-workflow) to prepare Python 3.14 (`>=3.14,<3.15`) first.
 Run these commands from that checkout with its prepared Python. Keep the same
 development `HERMES_HOME`. PM must be able to start before it can build another
 environment. On Windows, initialize the native C++ build environment for your
@@ -249,13 +247,7 @@ filtered `pnpm install` included: the root `preinstall` script requires the
 root `engines.pnpm` range. pnpm 12 skips the root `preinstall` under
 `--ignore-scripts`, `--lockfile-only` (which writes `pnpm-lock.yaml`) and `pnpm fetch`,
 so another pnpm 12 is not refused there; CI installs every changed lockfile with the
-pinned pnpm under `--frozen-lockfile`. The docs app is a separate npm project (own lockfile, not a workspace)
-(`just docs-install`, `just docs-build`):
-
-```bash
-npm ci --prefix apps/docs
-npm run build --prefix apps/docs
-```
+pinned pnpm under `--frozen-lockfile`.
 
 In the repository root and the JS workspace folders, npm refuses every command that
 installs or resolves dependencies (`npm install` with or without `--ignore-scripts`,
@@ -300,7 +292,7 @@ subprocess through `scripts/run_tests_parallel.py`. It does not use xdist.
 
 Run the relevant JS workspace checks for JS changes. Native install/update
 E2E runs on disposable CI hosts, never against the developer's live app.
-See [Package management](apps/docs/content/en/reference/package-management.md) for PM commands and runtime ownership.
+See [Package management](https://hermes-agent.nousresearch.com/docs/reference/package-management) for PM commands and runtime ownership.
 
 ---
 
@@ -312,7 +304,6 @@ hermes-agent/
 ├── cli.py                    # HermesCLI class — interactive CLI orchestrator (~4.6k LOC + hermes_cli/cli_*_mixin.py)
 ├── persistence/              # Storage contracts; persistence/sqlite/ is the SQLite backend (FTS5 search, session titles)
 ├── persistence_assembly.py   # open_persistence(): the one entry point to a profile's store
-├── batch_runner.py           # Parallel batch processing for trajectory generation
 │
 ├── agent/                    # Agent internals (extracted modules)
 │   ├── conversation_loop.py      # run_conversation() — the agent turn loop (phases in turn_*.py)
@@ -375,7 +366,6 @@ hermes-agent/
 ├── skills/                   # Bundled skills (copied to ~/.hermes/skills/ on install)
 ├── optional-skills/          # Official optional skills (discoverable via hub, not activated by default)
 ├── tests/                    # Test suite
-├── apps/docs/                # Documentation site, own install/lockfile (hermes-agent.nousresearch.com)
 │
 ├── cli-config.yaml.example   # Example configuration (copied to ~/.hermes/config.yaml)
 └── AGENTS.md                 # Development guide for AI coding assistants

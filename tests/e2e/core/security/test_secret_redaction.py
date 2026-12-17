@@ -1,7 +1,6 @@
 """Secrets never reach disk or the next provider request through the classic CLI (``hermes chat -q``).
 
-Contract under test (``security.redact_secrets``, on by default; apps/docs/content/en/user-guide/configuration.mdx
-§ Security, hermes_logging.py, user-guide/sessions.md § Export Sessions):
+Contract under test (``security.redact_secrets``, on by default; hermes_logging.py):
 
 * tool output is redacted before it enters the conversation, so it never reaches state.db (any table,
   FTS, WAL), a session export, or the next provider request; a read of a secret-bearing file (``.env``)

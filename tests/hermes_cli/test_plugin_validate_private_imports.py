@@ -178,41 +178,6 @@ def test_documented_session_helper_and_own_install_path_fallback_are_not_flagged
     assert sites == ["__init__.py:8 hermes_cli.gateway_client._session_ticket"], sites
 
 
-def test_plugin_guide_session_identity_example_validates_clean(tmp_path):
-    """Regression for #148311: the plugin guide's ``get_session_env`` example uses the import spelling
-    ``hermes plugins validate`` accepts, so a plugin that copies it gets no private-import warning."""
-    import ast
-    import re
-
-    guide = Path(__file__).resolve().parents[2] / "apps/docs/content/en/developer-guide/plugins/index.md"
-    blocks = [b for b in re.findall(r"```python\n(.*?)```", guide.read_text(encoding="utf-8"), re.DOTALL)
-              if "get_session_env" in b]
-    assert blocks, "plugins/index.md shows no code example importing get_session_env"
-    for block in blocks:  # validate sees only imports, and skips code that does not parse
-        assert any(isinstance(node, ast.ImportFrom) and node.module == "gateway.session_context"
-                   and "get_session_env" in {alias.name for alias in node.names}
-                   for node in ast.walk(ast.parse(block))), block
-    plugin = _plugin(tmp_path / "sessid", {f"example_{i}.py": b for i, b in enumerate(blocks)})
-
-    assert _private_warnings(validate_plugin_dir(plugin)) == []
-
-
-def test_plugin_guide_file_safety_and_yaml_example_validates_clean(tmp_path):
-    """The path-check and YAML helpers the guide (and catalog reviews) tell authors to call are
-    public: a plugin copying the guide's example gets no private-import warning, while the same
-    module imported whole still warns."""
-    import re
-
-    guide = Path(__file__).resolve().parents[2] / "apps/docs/content/en/developer-guide/plugins/index.md"
-    [block] = [b for b in re.findall(r"```python\n(.*?)```", guide.read_text(encoding="utf-8"), re.DOTALL)
-               if "get_read_block_error" in b]
-    clean = _plugin(tmp_path / "guide", {"example.py": block})
-    assert _private_warnings(validate_plugin_dir(clean)) == []
-
-    whole = _plugin(tmp_path / "whole", {"example.py": "import agent.file_safety\n"})
-    assert _private_warnings(validate_plugin_dir(whole)), "a whole-module import of file_safety must still warn"
-
-
 def test_retry_after_parser_is_public_but_the_rest_of_retry_utils_is_not(tmp_path):
     """A plugin that honours a rate limit's Retry-After header with Hermes's parser gets no
     private-import warning; another name from the same module still warns."""
@@ -230,13 +195,21 @@ def test_retry_after_parser_is_public_but_the_rest_of_retry_utils_is_not(tmp_pat
 
 def test_slash_confirm_resolver_is_public_in_both_spellings_but_its_store_is_not(tmp_path):
     """A platform plugin's confirm card (Feishu, hermes-official-plugins#673) answers a slash-command
-    confirm through ``resolve``: the guide's example and the pre-0.23.6 spelling validate clean, while
+    confirm through ``resolve``: the adapter example and the pre-0.23.6 spelling validate clean, while
     the pending store's other names still warn."""
-    import re
-
-    guide = Path(__file__).resolve().parents[2] / "apps/docs/content/en/developer-guide/adding-platform-adapters.md"
-    [block] = [b for b in re.findall(r"```python\n(.*?)```", guide.read_text(encoding="utf-8"), re.DOTALL)
-               if "slash_confirm import resolve" in b]
+    block = (
+        "from approval.slash_confirm import resolve\n"
+        "from gateway.approval_actor import refusal_text, slash_confirm_refusal\n"
+        "\n"
+        "async def on_confirm_click(self, chat_id, session_key, confirm_id, choice, clicker_id, metadata):\n"
+        "    requester = slash_confirm_refusal(session_key, confirm_id, clicker_id, extra=self.config.extra)\n"
+        "    if requester is not None:\n"
+        "        return refusal_text(requester)\n"
+        "    result = await resolve(session_key, confirm_id, choice)\n"
+        "    if result:\n"
+        "        await self.send(chat_id, result, metadata=metadata)\n"
+        "    return None\n"
+    )
     clean = _plugin(tmp_path / "confirmcard", {
         "adapter.py": block,
         "legacy.py": "from approval.slash_confirm import resolve\n",
@@ -328,17 +301,6 @@ def test_every_published_plugin_api_entry_passes_validate(tmp_path):
 
     sites = warning.split("release): ", 1)[1].split(". Use ctx.*")[0].split("; ")
     assert sites == [f"uses_api.py:{len(imports)} hermes_cli.plugins.get_plugin_manager"], sites
-
-
-def test_public_api_docs_page_is_generated_from_the_data_file():
-    import importlib.util
-
-    spec = importlib.util.spec_from_file_location("gen_plugin_api_docs", _ROOT / "scripts" / "gen_plugin_api_docs.py")
-    assert spec and spec.loader
-    gen = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(gen)
-
-    assert gen.check() == 0, "apps/docs/content/en/developer-guide/plugins/public-api.md is stale"
 
 
 def test_a_published_module_moved_under_hermes_agent_is_public_in_every_spelling(tmp_path, monkeypatch):

@@ -69,7 +69,6 @@ node_modules
 # a new standalone npm project must add its own `!` line here, or git silently skips its lock.
 **/package-lock.json
 **/npm-shrinkwrap.json
-!/apps/docs/package-lock.json
 !/scripts/whatsapp-bridge/package-lock.json
 /scripts/whatsapp-bridge/.hermes-npm-install.lock
 !/plugins/platforms/photon/sidecar/package-lock.json
@@ -168,22 +167,19 @@ result
 /website/static/api/*
 !/website/static/api/model-catalog.json
 
-apps/docs/public/api/skills-index.json
-# skills.json + skills-meta.json are build artifacts emitted by
-# apps/docs/scripts/extract-skills.py during prebuild — keep them out of
-# git for the same reason as skills-index.json (large, generated, change
-# every build).
-apps/docs/public/api/skills.json
-apps/docs/public/api/skills-meta.json
-# plugins.json + plugins-meta.json are build artifacts emitted by
-# apps/docs/scripts/extract-plugins.py during prebuild (Plugin Catalog page).
-apps/docs/public/api/plugins.json
-apps/docs/public/api/plugin-stars.json
-apps/docs/public/api/plugin-catalog.json
-apps/docs/public/api/plugins-meta.json
-# automation-blueprints-index.json is a build artifact emitted by
-# apps/docs/scripts/extract-automation-blueprints.py during prebuild.
-apps/docs/public/api/automation-blueprints-index.json
+# Legacy docs app outputs: only the model catalog and the OAuth client metadata stay tracked.
+/apps/docs/.next/
+/apps/docs/.source/
+/apps/docs/out/
+/apps/docs/.cache/
+/apps/docs/next-env.d.ts
+/apps/docs/public/*
+!/apps/docs/public/api/
+!/apps/docs/public/oauth/
+/apps/docs/public/api/*
+!/apps/docs/public/api/model-catalog.json
+/apps/docs/public/oauth/*
+!/apps/docs/public/oauth/client-metadata.json
 models-dev-upstream/
 
 # Local editor / agent tooling (machine-specific; keep in global config, not the repo)

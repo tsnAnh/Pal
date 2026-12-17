@@ -23,8 +23,7 @@ from hermes_cli.gateway_client import GatewayClientError
 PARITY_DOC = "https://hermes-agent.nousresearch.com/docs/developer-guide/gateway-command-parity"
 
 # Registry command (canonical name) -> how the classic view answers it itself. Every other
-# registry command goes to the owner through ``slash.exec``. Read by the parity inventory
-# (scripts/gen_gateway_command_parity.py).
+# registry command goes to the owner through ``slash.exec``.
 VIEW_ROUTES = {
     "quit": "detach", "stop": "session.interrupt", "approve": "approval.respond (prompt id)",
     "branch": "session.mutate branch", "model": "session.mutate model", "compress": "session.mutate compress",

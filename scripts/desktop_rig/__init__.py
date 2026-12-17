@@ -10,6 +10,4 @@ Modules:
   shoot          run a scenario file against every leg
   publish        gist upload, raw-URL check, main|head table, PR body edit
   fake_provider  spend-free OpenAI-compatible model server (run as a script)
-
-Guide: apps/docs/content/en/developer-guide/desktop-rig.md.
 """

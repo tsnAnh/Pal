@@ -22,7 +22,7 @@ Two invariants shape every design and review:
 
 Intent layer for contributors and the triage sweeper (closes only on `implemented_on_main`,
 `cannot_reproduce`, `incoherent`; taste-based closes are a maintainer's call; when in doubt a PR
-stays open). Long form: `apps/docs/content/en/developer-guide/contributing.md` § Contribution rubric.
+stays open).
 
 **Wanted:** real bug fixes (repro on `main`, the exact line, the whole class incl. sibling paths);
 reach at the edges (adapters, providers, models, UI features) wired into the existing setup UX;
@@ -94,8 +94,7 @@ per variant and a name → variant table (`terminal_backends/`, its table still 
 | Area | Read | Covers |
 |---|---|---|
 | `plugins/platforms/` new adapter | `gateway/platforms/ADDING_A_PLATFORM.md` | step-by-step adapter guide |
-| `plugin-catalog/` | `plugin-catalog/README.md` | catalog admission rules (mirrored in the developer guide) |
-| `acp_adapter/` | `apps/docs/content/en/developer-guide/acp-internals.md` | ACP server for editors |
+| `plugin-catalog/` | `plugin-catalog/README.md` | catalog admission rules |
 | `providers/` | `providers/README.md` | `ProviderProfile` registry and ABC |
 
 ## Learned

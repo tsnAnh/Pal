@@ -1,8 +1,7 @@
 # Bundled wake-word models
 
 `hey_hermes.tflite` — the on-device "Hey Hermes" hotword model. This is the
-default detector for the wake word feature (see
-`apps/docs/content/en/user-guide/features/wake-word.md`); no training or setup is
+default detector for the wake word feature; no training or setup is
 required to say "hey hermes".
 
 - **Engine:** [pyopen-wakeword](https://github.com/rhasspy/pyopen-wakeword)

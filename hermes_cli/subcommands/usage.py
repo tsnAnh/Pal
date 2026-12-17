@@ -13,8 +13,7 @@ import sys
 
 
 def usage_snapshot_document(snapshot) -> dict:
-    """``hermes usage --json`` document. Schema is documented in apps/docs/content/en/reference/cli-commands.md —
-    keep the keys stable; extend only by adding keys."""
+    """``hermes usage --json`` document. Keep the keys stable; extend only by adding keys."""
     return {
         "provider": snapshot.provider,
         "source": snapshot.source,
