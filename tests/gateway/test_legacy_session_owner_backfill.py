@@ -60,6 +60,6 @@ def test_the_stamp_is_logged_with_the_owner_profile(_isolate_hermes_home, caplog
     store = storage_handle(home)
     _legacy(store, 'null-row')
 
-    with caplog.at_level(logging.INFO, logger='gateway.session_authority'):
+    with caplog.at_level(logging.INFO, logger='gateway.session_authority_backfill'):
         assert backfill_legacy_session_owners(store) == 1
     assert "Stamped 1 legacy session row(s) with owner profile 'work'" in caplog.messages
