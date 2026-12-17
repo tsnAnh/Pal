@@ -6,7 +6,7 @@ import logging
 import pytest
 
 from hermes_cli.gateway_client import NO_ANSWER, GatewayClientError
-from hermes_cli.gateway_owner_restart import _transport_lost
+from hermes_cli.gateway_owner_restart import transport_lost
 from tests.hermes_cli.test_gateway_tools_notify import _connected
 
 
@@ -32,4 +32,4 @@ def test_an_unanswered_request_says_hermes_is_slow_and_logs_the_method(caplog):
 
 def test_an_unanswered_request_is_still_waited_out_like_a_lost_transport():
     """An owner restart wait treats a missed reply as transient."""
-    assert _transport_lost(GatewayClientError(NO_ANSWER))
+    assert transport_lost(GatewayClientError(NO_ANSWER))

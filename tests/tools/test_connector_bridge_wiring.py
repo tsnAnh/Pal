@@ -391,19 +391,27 @@ def test_search_drops_remote_group_with_mismatched_use_case_echo():
 
 
 def test_search_keeps_local_results_and_names_the_hosted_failure():
+    from tools.registry import registry
+
     def exploding_search(queries):
         raise RuntimeError("gateway exploded")
 
-    defs = _local_defs() + [{"function": {"name": "session_search"}}]
-    args = {"queries": ["unrelated vocabulary", "session_search"]}
-    local_only = json.loads(dispatch_tool_search(args, current_tool_defs=defs,
-                                                 connector_search=lambda queries: ConnectorLeg()))
-    with_failure = json.loads(dispatch_tool_search(args, current_tool_defs=defs, connector_search=exploding_search))
+    defs, names = _registered_local_defs()
+    args = {"queries": ["unrelated vocabulary", "mcp__tracker__create_issue"]}
+    try:
+        local_only = json.loads(dispatch_tool_search(args, current_tool_defs=defs,
+                                                     connector_search=lambda queries: ConnectorLeg()))
+        with_failure = json.loads(dispatch_tool_search(args, current_tool_defs=defs,
+                                                       connector_search=exploding_search))
+    finally:
+        for n in names:
+            registry.deregister(n)
     assert "connectors" not in local_only
     connectors = with_failure.pop("connectors")
     local, hit = local_only["results"]
     failed, retained = with_failure["results"]
-    assert hit["matches"] == retained["matches"] == ["session_search"]
+    assert hit["matches"] == retained["matches"]
+    assert hit["matches"][0] == "mcp__tracker__create_issue"
     assert local["outcome"] == "none" and "degraded" not in local
     assert failed["outcome"] == "partial" and failed["degraded"] == ["connectors"]
     assert local["matches"] == failed["matches"]

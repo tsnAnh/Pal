@@ -326,14 +326,14 @@ def test_search_stops_rephrased_misses_without_blocking_progress_or_new_turns():
 def test_a_loaded_tool_that_only_mentions_the_words_does_not_claim_a_publish_request():
     from tools.deferral import dispatch_tool_search
 
-    delegate = _td("delegate_task", "Spawn isolated subagents that run and publish work. Never wait on transcripts, "
-                                    "artifact files or CI.")
+    delegate = _td("execute_code", "Spawn isolated subagents that run and publish work. Never wait on transcripts, "
+                                   "artifact files or CI.")
     groups = json.loads(dispatch_tool_search(
         {"queries": ["hosted artifacts", "artifact_publish", "spawn subagents", "attach a pdf"]},
         current_tool_defs=[delegate]))["results"]
 
     assert [(g["outcome"], g.get("loaded")) for g in groups] == [
-        ("none", None), ("none", None), ("loaded", ["delegate_task"]), ("none", None)]
+        ("none", None), ("none", None), ("loaded", ["execute_code"]), ("none", None)]
     assert ["third-party public host" in g["hint"] for g in groups] == [True, True, False, False]
 
 

@@ -785,7 +785,7 @@ def dispatch_tool_search(args: dict[str, Any], *, current_tool_defs: list[dict[s
     raw_limit = args.get("limit")
     limit = (config.search_default_limit if raw_limit is None
              else _clamped_int(raw_limit, config.search_default_limit, 1, config.max_search_limit))
-    visible, deferred = classify_tools(current_tool_defs, config.effective_defer_tools)
+    visible, deferred = classify_tools(current_tool_defs)
     ledger = _turn_ledger(call.task_id, call.turn_id) if call and call.turn_id else None
     if ledger and ledger.refused():
         _record_search_metric(current_tool_defs, hits=0, outcome="no_hits")

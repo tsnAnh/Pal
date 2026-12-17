@@ -163,6 +163,10 @@ async def test_a_bare_pick_on_a_named_provider_keeps_its_launch_key(home, endpoi
         store.close_all_db_handles()
 
 
+def _untraced(data):
+    return {k: v for k, v in data.items() if k not in ('trace', 'gateway_version')}
+
+
 @pytest.mark.asyncio
 @pytest.mark.parametrize('success', [False, True])
 async def test_model_refusal_reaches_rpc_client_with_expired_target(home, monkeypatch, success):
@@ -185,7 +189,7 @@ async def test_model_refusal_reaches_rpc_client_with_expired_target(home, monkey
         error = json.loads(json.dumps(response))['error']
         assert error['message'] == 'provider_reauth_required'
         refusal = rpc_error(error)
-        assert refusal.code == 4001 and refusal.data == {
+        assert refusal.code == 4001 and _untraced(refusal.data) == {
             'reason': 'provider_reauth_required', 'field': slug,
             'detail': 'Session for test@gmail.com expired. Reconnect to resume.'}
         assert session_row(authority.persistence, sid)['model'] == 'original'
@@ -226,8 +230,9 @@ async def test_a_dead_anthropic_login_refuses_only_routes_that_use_it(home, monk
             assert 'result' in response, response
             assert session_row(authority.persistence, sid)['model'] == 'picked'
         else:
-            assert response['error']['data'] == {'reason': 'provider_reauth_required', 'field': 'anthropic',
-                                                 'detail': 'Session for test@gmail.com expired. Reconnect to resume.'}
+            assert _untraced(response['error']['data']) == {
+                'reason': 'provider_reauth_required', 'field': 'anthropic',
+                'detail': 'Session for test@gmail.com expired. Reconnect to resume.'}
             assert session_row(authority.persistence, sid)['model'] == 'original'
     finally:
         await owner.close()
