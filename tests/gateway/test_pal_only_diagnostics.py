@@ -4,6 +4,8 @@ The agent loop, TurnRunner, response shaping and the adapter's real ``_process_m
 egress are real; the provider and the chat transports are scripted doubles that capture every
 outbound payload. Nothing leaves the process.
 """
+import asyncio
+import contextlib
 from types import SimpleNamespace
 from unittest.mock import MagicMock
 
@@ -48,7 +50,8 @@ class PalCapture(LocalSessionAdapter):
         return SendResult(success=True, message_id="pal-1")
 
 
-async def _turn(monkeypatch, tmp_path, real_loop, adapter, platform, overrides, script, *, profile_home=None):
+async def _turn(monkeypatch, tmp_path, real_loop, adapter, platform, overrides, script, *, profile_home=None,
+                reply_expected=False):
     ((profile_home or tmp_path) / "config.yaml").write_text(
         yaml.safe_dump({"display": {"tool_progress": "off"}, **overrides}))
     agent = real_loop.agent
@@ -84,7 +87,9 @@ async def _turn(monkeypatch, tmp_path, real_loop, adapter, platform, overrides, 
         from gateway.run import _async_profile_runtime_scope
         async with _async_profile_runtime_scope(profile_home):
             await adapter._process_message_background(event, key)
-    await async_wait_until(lambda: not adapter._active_sessions, timeout=60, what="the turn to end")
+    await asyncio.gather(*adapter._background_tasks)
+    with contextlib.suppress(AssertionError):
+        await async_wait_until(lambda: adapter.sent, timeout=60 if reply_expected else 3, what="the first outbound payload")
     return [call["content"] for call in adapter.sent]
 
 
@@ -199,7 +204,8 @@ async def test_two_independently_bound_profiles_share_one_egress_rule(
     from gateway.run import _async_profile_runtime_scope
     from gateway.warning_notifications import effective_user_config
 
-    homes = {name: tmp_path / "profiles" / name for name in PROFILES}
+    from hermes_constants import get_default_hermes_root
+    homes = {name: get_default_hermes_root() / "profiles" / name for name in PROFILES}
     pal = destination == "pal"
     platform = Platform.LOCAL if pal else Platform(destination)
     adapter = PalCapture() if pal else ProgressCaptureAdapter(platform=platform)
@@ -211,7 +217,7 @@ async def test_two_independently_bound_profiles_share_one_egress_rule(
         assert effective_user_config().get("display", {}).get("suppress_warning_notifications", "unset") == (
             PROFILES[profile].get("display", {}).get("suppress_warning_notifications", "unset"))
     sent = await _turn(monkeypatch, tmp_path, real_loop, adapter, platform, PROFILES[profile], [response],
-                       profile_home=home)
+                       profile_home=home, reply_expected=scenario == "ordinary-reply")
     if scenario == "ordinary-reply":
         assert ANSWER in sent and not any(DIAGNOSTIC in text for text in sent)
     elif pal:

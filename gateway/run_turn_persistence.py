@@ -237,7 +237,7 @@ class GatewayTurnPersistenceMixin:
                     _silence_source, _silence_kind, _silence_reply_expected, agent_result,
                 ):
                     # Only eligible receipts drop a closing marker; keep their transform origin.
-                    receipt['final_response'] = strip_trailing_silence_marker(receipt.get('final_response'))
+                    receipt['final_response'] = strip_silence_marker_lines(receipt.get('final_response'))
         return response, _intentional_silence, agent_messages
 
     # reasoning_style → (header catalog key, per-line quote prefix for blank / non-blank lines)
