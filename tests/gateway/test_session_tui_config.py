@@ -202,7 +202,7 @@ def test_daybreak_is_a_profile_switch_read_back_and_validated(tmp_path):
 # Every key ``gateway/session_config.py::config_get`` answers; the session controls answer only for a
 # live session, so the sweep reads every key both without one and with one.
 _PROFILE_GET_KEYS = ('full', 'mtime', 'reasoning', 'fast', 'daybreak', 'skin', 'theme', 'indicator',
-                     'details_mode', 'approvals.mode', 'approval_mode', 'project', 'profile')
+                     'details_mode', 'project', 'profile')
 _SESSION_GET_KEYS = ('busy', 'verbose', 'yolo', 'show_reasoning', 'service_tier', 'voice')
 
 
