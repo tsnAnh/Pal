@@ -700,8 +700,6 @@ class TestParseTargetRef:
             ("discord", "-1001234567890:17585", "-1001234567890", "17585"),
             ("discord", "1003724596514", "1003724596514", None),
             ("discord", "  123456:789  ", "123456", "789"),
-            # Phone platforms: E.164 keeps its '+'.
-            ("photon", "+15551234567", "+15551234567", None),
             # Slack: channel/group/DM ids, thread ts, and user targets that the
             # caller must open as a DM.
             ("slack", "C0B0QV5434G:171.000001", "C0B0QV5434G", "171.000001"),
@@ -721,10 +719,6 @@ class TestParseTargetRef:
 
     def test_non_explicit_targets_fall_through_to_resolution(self):
         cases = [
-            ("photon", "+123"),                  # E.164 too short
-            ("photon", "+1234567890123456"),     # E.164 too long
-            ("photon", "+12abc4567890"),         # non-numeric
-            ("photon", "+"),
             ("slack", "W123ABCDEF"),             # workspace id is not sendable
             ("slack", "c0b0qv5434g"),            # lowercase
             ("slack", "C123"),                   # too short

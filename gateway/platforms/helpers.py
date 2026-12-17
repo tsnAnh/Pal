@@ -766,7 +766,7 @@ def compile_mention_patterns(raw, *, log_prefix: str, platform_label: str | None
 
     * **Config-style** (dingtalk, telegram): pass ``platform_label``. ``raw`` must be a
       list or string (else warn + ``[]``); non-string entries skipped; info log on load.
-    * **Wakeword-style** (photon, bluebubbles): pass ``defaults``. ``raw`` may be None
+    * **Wakeword-style**: pass ``defaults``. ``raw`` may be None
       (defaults), a string (JSON list or comma/newline separated), a list, or a scalar.
     ``log_prefix`` is interpolated into every log line so per-adapter output stays
     byte-identical to the historical inline implementations.

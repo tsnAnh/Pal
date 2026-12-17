@@ -49,10 +49,10 @@ def test_bounded_put_refreshes_and_caps():
 
 
 def test_dedup_sites_keep_their_own_window(monkeypatch):
-    from plugins.platforms.photon import adapter as photon
+    from plugins.platforms.slack.adapter import _slack_dedup_ttl_seconds
 
     windows = {
-        "photon": (photon._DEDUP_MAX_SIZE, photon._DEDUP_WINDOW_SECONDS),
+        "slack": (2000, _slack_dedup_ttl_seconds()),
         "unbounded": (1000, float("inf")),
     }
     # The helper honours ttl exactly: a stale id is admitted again, a fresh one is not.

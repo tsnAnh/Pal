@@ -66,10 +66,10 @@ class _HealthyAdapter(BasePlatformAdapter):
 
 def _runner(monkeypatch, tmp_path, platforms, create_adapter) -> GatewayRunner:
     monkeypatch.setenv("HERMES_HOME", str(tmp_path))
-    # Only the bundled photon plugin counts as registered here, so a None adapter elsewhere is the
-    # "plugin never registered" case and a None photon adapter is "registered but failed".
+    # Only the bundled a2a plugin counts as registered here, so a None adapter elsewhere is the
+    # "plugin never registered" case and a None a2a adapter is "registered but failed".
     monkeypatch.setattr("gateway.platform_registry.platform_registry.is_registered",
-                        lambda name: name == "photon")
+                        lambda name: name == "a2a")
     runner = GatewayRunner(GatewayConfig(platforms=platforms, sessions_dir=tmp_path / "sessions"))
     monkeypatch.setattr(runner, "_create_adapter", create_adapter)
 
@@ -279,7 +279,7 @@ async def test_missing_adapter_degrades_only_the_unserved_enabled_platform(monke
             Platform.SLACK: PlatformConfig(enabled=False, token="***"),
             # A registered plugin whose adapter creation fails on missing creds needs a config change:
             # flagged once, never queued (else it re-warns forever at the backoff cap on fleet nodes, #5196).
-            Platform("photon"): PlatformConfig(enabled=True),
+            Platform("a2a"): PlatformConfig(enabled=True),
         },
         lambda platform, platform_config: _HealthyAdapter() if platform is Platform.TELEGRAM else None,
     )
@@ -291,10 +291,10 @@ async def test_missing_adapter_degrades_only_the_unserved_enabled_platform(monke
         assert state["platforms"]["discord"]["error_code"] == "adapter_unavailable"
         assert state["platforms"]["discord"]["needs_attention"] is True
         assert "slack" not in state["platforms"]
-        photon = state["platforms"]["photon"]
-        assert (photon["state"], photon["error_code"]) == ("fatal", "adapter_unavailable")
-        assert photon["needs_attention"] is True
-        assert "Retrying" not in photon["error_message"]
+        a2a = state["platforms"]["a2a"]
+        assert (a2a["state"], a2a["error_code"]) == ("fatal", "adapter_unavailable")
+        assert a2a["needs_attention"] is True
+        assert "Retrying" not in a2a["error_message"]
         assert list(runner._failed_platforms) == [Platform.DISCORD]  # the reconnect watcher owns it
     finally:
         await runner.stop()

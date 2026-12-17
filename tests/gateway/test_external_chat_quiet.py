@@ -328,7 +328,7 @@ def test_api_server_display_defaults_are_unchanged():
                         "interim_assistant_messages": True}
 
 
-@pytest.mark.parametrize("platform", [*(p.value for p in EXTERNAL), "photon", "relay"])
+@pytest.mark.parametrize("platform", [*(p.value for p in EXTERNAL), "a2a", "relay"])
 def test_external_chat_defaults_are_quiet_and_operator_values_still_win(platform):
     quiet = {"tool_progress": "off", "long_running_notifications": False, "busy_ack_detail": False,
              "busy_ack_enabled": False, "busy_steer_ack_enabled": False, "interim_assistant_messages": False}

@@ -85,18 +85,18 @@ def test_startup_guard_uses_scoped_gateway_flag(multiplex_on, monkeypatch):
 
     real_get = platform_registry.get
     own_policy_entry = SimpleNamespace(
-        own_policy_env=("PHOTON_DM_POLICY", "PHOTON_GROUP_POLICY"),
-        allow_all_env="PHOTON_ALLOW_ALL_USERS",
+        own_policy_env=("A2A_DM_POLICY", "A2A_GROUP_POLICY"),
+        allow_all_env="A2A_ALLOW_ALL_USERS",
     )
     monkeypatch.setattr(platform_registry, "get",
-                        lambda key: own_policy_entry if key == "photon" else real_get(key))
+                        lambda key: own_policy_entry if key == "a2a" else real_get(key))
 
     class _PlatformConfig:
         enabled = True
         extra = {"dm_policy": "open"}
 
     class _Config:
-        platforms = {Platform("photon"): _PlatformConfig()}
+        platforms = {Platform("a2a"): _PlatformConfig()}
 
     cfg = _Config()
     with _scope({"GATEWAY_ALLOW_ALL_USERS": "true"}):
@@ -105,4 +105,4 @@ def test_startup_guard_uses_scoped_gateway_flag(multiplex_on, monkeypatch):
     with _scope({}):
         monkeypatch.setitem(os.environ, "GATEWAY_ALLOW_ALL_USERS", "true")
         reason = _own_policy_open_startup_violation(cfg)
-        assert reason is not None and "photon" in reason.lower()
+        assert reason is not None and "a2a" in reason.lower()

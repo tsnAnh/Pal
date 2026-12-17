@@ -33,7 +33,6 @@ def _accepts_metadata(method) -> bool:
     [
         ("plugins.platforms.telegram.adapter", "TelegramAdapter"),
         ("plugins.platforms.slack.adapter", "SlackAdapter"),
-        ("plugins.platforms.photon.adapter", "PhotonAdapter"),
     ],
 )
 def test_send_image_accepts_metadata(module_name, class_name):

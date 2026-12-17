@@ -8,37 +8,37 @@ import pytest
 from gateway.config import GatewayConfig, Platform, PlatformConfig
 from gateway.session import SessionSource
 
-_PHOTON = Platform("photon")
+_A2A = Platform("a2a")
 
 
 def _clear_auth_env(monkeypatch) -> None:
     for key in (
-        "PHOTON_ALLOWED_USERS",
+        "A2A_ALLOWED_USERS",
         "GATEWAY_ALLOWED_USERS",
         "GATEWAY_ALLOW_ALL_USERS",
-        "PHOTON_ALLOW_ALL_USERS",
+        "A2A_ALLOW_ALL_USERS",
     ):
         monkeypatch.delenv(key, raising=False)
 
 
-def _patch_photon_registry(monkeypatch, **fields):
+def _patch_a2a_registry(monkeypatch, **fields):
     from gateway.platform_registry import platform_registry
 
     real_get = platform_registry.get
 
     def _get(key):
-        if key == "photon":
+        if key == "a2a":
             return SimpleNamespace(**fields)
         return real_get(key)
 
     monkeypatch.setattr(platform_registry, "get", _get)
 
 
-def _declare_photon_own_policy(monkeypatch):
-    _patch_photon_registry(
+def _declare_a2a_own_policy(monkeypatch):
+    _patch_a2a_registry(
         monkeypatch,
-        own_policy_env=("PHOTON_DM_POLICY", "PHOTON_GROUP_POLICY"),
-        allow_all_env="PHOTON_ALLOW_ALL_USERS",
+        own_policy_env=("A2A_DM_POLICY", "A2A_GROUP_POLICY"),
+        allow_all_env="A2A_ALLOW_ALL_USERS",
     )
 
 
@@ -64,9 +64,9 @@ def _make_multiplex_runner(monkeypatch):
         _group_policy="open",
     )
 
-    runner.adapters = {_PHOTON: default_adapter}
+    runner.adapters = {_A2A: default_adapter}
     runner._profile_adapters = {
-        "coder": {_PHOTON: secondary_adapter},
+        "coder": {_A2A: secondary_adapter},
     }
     runner.pairing_store = MagicMock()
     runner.pairing_store.is_approved.return_value = False
@@ -78,7 +78,7 @@ def test_default_profile_still_trusts_own_allowlist(monkeypatch):
     runner, _default_adapter, _secondary_adapter = _make_multiplex_runner(monkeypatch)
 
     source = SessionSource(
-        platform=_PHOTON,
+        platform=_A2A,
         user_id="allowed-user",
         chat_id="dm-chat",
         user_name="allowed-user",
@@ -94,7 +94,7 @@ def test_active_profile_stamp_resolves_primary_adapter(monkeypatch):
     runner, default_adapter, _secondary_adapter = _make_multiplex_runner(monkeypatch)
     runner._active_profile_name = lambda: "dev"
 
-    assert runner._authorization_adapter(_PHOTON, profile="dev") is default_adapter
+    assert runner._authorization_adapter(_A2A, profile="dev") is default_adapter
 
 
 def test_scoped_secondary_profile_still_uses_profile_adapters(monkeypatch):
@@ -149,10 +149,10 @@ def test_secondary_allowlist_dm_behavior_ignores_unauthorized(monkeypatch):
     secondary_adapter._dm_policy = "allowlist"
 
     assert runner._get_unauthorized_dm_behavior(
-        _PHOTON,
+        _A2A,
         profile="coder",
     ) == "ignore"
-    assert runner._get_unauthorized_dm_behavior(_PHOTON) == "ignore"
+    assert runner._get_unauthorized_dm_behavior(_A2A) == "ignore"
 
 
 def test_adapter_auth_check_stamps_secondary_profile(monkeypatch):
@@ -178,7 +178,7 @@ def test_adapter_auth_check_stamps_secondary_profile(monkeypatch):
 
     runner._is_user_authorized = fake_is_user_authorized
 
-    check = runner._make_adapter_auth_check(_PHOTON, profile_name="coder")
+    check = runner._make_adapter_auth_check(_A2A, profile_name="coder")
     assert check("some-user", "dm", "dm-chat") is True
     assert captured["profile"] == "coder"
 
@@ -193,10 +193,10 @@ def test_startup_guard_gateway_allow_all_reads_scope_not_environ(monkeypatch):
     from gateway.run import _own_policy_open_startup_violation
 
     _clear_auth_env(monkeypatch)
-    _declare_photon_own_policy(monkeypatch)
+    _declare_a2a_own_policy(monkeypatch)
     cfg = GatewayConfig(multiplex_profiles=True)
     cfg.platforms = {
-        _PHOTON: PlatformConfig(enabled=True, extra={"dm_policy": "open"}),
+        _A2A: PlatformConfig(enabled=True, extra={"dm_policy": "open"}),
     }
 
     previous_multiplex = secret_scope.is_multiplex_active()
@@ -225,11 +225,11 @@ def test_secondary_open_policy_fails_startup_guard(monkeypatch):
     from gateway.run import _own_policy_open_startup_violation
 
     _clear_auth_env(monkeypatch)
-    _declare_photon_own_policy(monkeypatch)
+    _declare_a2a_own_policy(monkeypatch)
 
     secondary_cfg = GatewayConfig(multiplex_profiles=True)
     secondary_cfg.platforms = {
-        _PHOTON: PlatformConfig(
+        _A2A: PlatformConfig(
             enabled=True,
             extra={"dm_policy": "open"},
         ),
@@ -237,7 +237,7 @@ def test_secondary_open_policy_fails_startup_guard(monkeypatch):
 
     violation = _own_policy_open_startup_violation(secondary_cfg)
     assert violation is not None
-    assert "photon" in violation
+    assert "a2a" in violation
     assert "open policy" in violation
 
 
@@ -262,7 +262,7 @@ def _make_plugin_multiplex_runner(monkeypatch, extra):
         normalize_user_id=lambda entry: entry.strip().lower(),
     )
     runner.adapters = {}
-    runner._profile_adapters = {"coder": {_PHOTON: adapter}}
+    runner._profile_adapters = {"coder": {_A2A: adapter}}
     runner.pairing_store = MagicMock()
     runner.pairing_store.is_approved.return_value = False
     return runner
@@ -270,7 +270,7 @@ def _make_plugin_multiplex_runner(monkeypatch, extra):
 
 def _plugin_source(user_id):
     return SessionSource(
-        platform=_PHOTON,
+        platform=_A2A,
         user_id=user_id,
         chat_id="chat-1",
         user_name="member",
@@ -283,7 +283,7 @@ def test_secondary_extra_allowed_users_authorizes_listed_user(monkeypatch):
     """A secondary profile's extra.allowed_users must authorize its users when
     the env var only ever carried the default profile's list (#98738/#82871)."""
     runner = _make_plugin_multiplex_runner(monkeypatch, extra={"allowed_users": [ALICE]})
-    _patch_photon_registry(monkeypatch, allowed_users_env="PHOTON_ALLOWED_USERS")
+    _patch_a2a_registry(monkeypatch, allowed_users_env="A2A_ALLOWED_USERS")
 
     assert runner._is_user_authorized(_plugin_source(ALICE)) is True
 
@@ -292,7 +292,7 @@ def test_secondary_extra_allowed_users_denies_unlisted_sender(monkeypatch):
     """Default-deny is preserved: a sender not in the profile's allowlist
     stays denied even though the adapter-level list admitted the message."""
     runner = _make_plugin_multiplex_runner(monkeypatch, extra={"allowed_users": ["bob@example.com"]})
-    _patch_photon_registry(monkeypatch, allowed_users_env="PHOTON_ALLOWED_USERS")
+    _patch_a2a_registry(monkeypatch, allowed_users_env="A2A_ALLOWED_USERS")
 
     assert runner._is_user_authorized(_plugin_source(ALICE)) is False
 
@@ -301,7 +301,7 @@ def test_secondary_without_extra_allowlist_stays_default_deny(monkeypatch):
     """No extra.allowed_users configured: nothing changes, the default-deny
     path applies (no fail-open via an empty list)."""
     runner = _make_plugin_multiplex_runner(monkeypatch, extra={})
-    _patch_photon_registry(monkeypatch, allowed_users_env="PHOTON_ALLOWED_USERS")
+    _patch_a2a_registry(monkeypatch, allowed_users_env="A2A_ALLOWED_USERS")
 
     assert runner._is_user_authorized(_plugin_source(ALICE)) is False
 
@@ -311,7 +311,7 @@ def test_extra_allowed_users_not_consulted_without_registry_declaration(monkeypa
     allowed_users_env — a platform without that contract keeps the previous
     behavior even if its extra happens to hold an allowed_users key."""
     runner = _make_plugin_multiplex_runner(monkeypatch, extra={"allowed_users": ["someone"]})
-    _patch_photon_registry(monkeypatch, allowed_users_env="")
+    _patch_a2a_registry(monkeypatch, allowed_users_env="")
 
     assert runner._is_user_authorized(_plugin_source("someone")) is False
 
@@ -321,7 +321,7 @@ def test_extra_allowed_users_wildcard_authorizes_any_sender(monkeypatch):
     semantics: any sender is authorized (still gated on the registry
     declaration)."""
     runner = _make_plugin_multiplex_runner(monkeypatch, extra={"allowed_users": ["*"]})
-    _patch_photon_registry(monkeypatch, allowed_users_env="PHOTON_ALLOWED_USERS")
+    _patch_a2a_registry(monkeypatch, allowed_users_env="A2A_ALLOWED_USERS")
 
     assert runner._is_user_authorized(_plugin_source(ALICE)) is True
 
@@ -330,7 +330,7 @@ def test_extra_allowed_users_blank_entries_are_dropped_not_denials(monkeypatch):
     """Blank/whitespace entries are dropped at parse; an otherwise-empty
     list behaves like the absent case (default-deny), not like a wildcard."""
     runner = _make_plugin_multiplex_runner(monkeypatch, extra={"allowed_users": ["", "   ", ","]})
-    _patch_photon_registry(monkeypatch, allowed_users_env="PHOTON_ALLOWED_USERS")
+    _patch_a2a_registry(monkeypatch, allowed_users_env="A2A_ALLOWED_USERS")
 
     assert runner._is_user_authorized(_plugin_source(ALICE)) is False
 
@@ -339,6 +339,6 @@ def test_extra_allowed_users_entries_go_through_adapter_normalization(monkeypatc
     """Entry spellings normalize to the same principal through the adapter's
     normalize_user_id hook (the inbound id is already normalized)."""
     runner = _make_plugin_multiplex_runner(monkeypatch, extra={"allowed_users": [ALICE.upper()]})
-    _patch_photon_registry(monkeypatch, allowed_users_env="PHOTON_ALLOWED_USERS")
+    _patch_a2a_registry(monkeypatch, allowed_users_env="A2A_ALLOWED_USERS")
 
     assert runner._is_user_authorized(_plugin_source(ALICE)) is True

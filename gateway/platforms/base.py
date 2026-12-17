@@ -3469,7 +3469,7 @@ class BasePlatformAdapter(_SessionModelSettingsMixin, SenderAdmissionMixin, ABC)
     async def _send_plain_fallback(
             self, chat_id: str, content: str, *, reply_to: Optional[str], metadata: Any) -> SendResult:
         """Last-resort send after a non-transient failure; platforms whose markup is not the
-        likely culprit override it (Photon drops rich links instead of adding the banner)."""
+        likely culprit override it."""
         return await self.send(
             chat_id=chat_id, content=self.warning_text(
                 t("gateway.notify.plain_fallback_prefix", content=content[:3500]), content[:3500],

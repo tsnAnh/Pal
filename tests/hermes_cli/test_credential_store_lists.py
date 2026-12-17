@@ -1,8 +1,8 @@
-"""The Bitwarden and 1Password secret caches and the Photon sidecar record are covered by every guard
+"""The Bitwarden and 1Password secret caches and the retired Photon sidecar record are covered by every guard
 over credential stores (profile export, file tools, gateway media delivery, the dashboard Files API,
 backups), at their current location and at the one earlier releases used.
 
-The current paths come from the writers' own path functions, so moving a store without updating the
+The current paths come from the writers' own path functions (the retired record keeps its last path), so moving a store without updating the
 guards, or dropping it from one of them, fails here. The stores sit directly in the profile home: a
 sandbox that hides files by path can hide them safely only there (a writable folder above a hidden file
 can be renamed).
@@ -14,6 +14,7 @@ from pathlib import Path
 
 import pytest
 
+RETIRED_STORE = "photon-sidecar.json"
 # Where earlier releases kept the same stores; Hermes deletes a copy there unread.
 PREVIOUS_LOCATIONS = (
     "cache/bws_cache.json", "cache/bws_cache.enc.json", "cache/op_cache.json", "runtime/photon-sidecar.json",
@@ -31,10 +32,9 @@ def home(tmp_path, monkeypatch):
 def _current(home: Path) -> tuple[str, ...]:
     from agent.secret_sources import bitwarden as bw
     from agent.secret_sources import onepassword as op
-    from plugins.platforms.photon import adapter as photon
 
     paths = (bw._disk_cache_path(home), bw._encrypted_disk_cache_path(home), op._STORE.disk.path(home),
-             photon._runtime_record_path())
+             home / RETIRED_STORE)
     return tuple(p.relative_to(home).as_posix() for p in paths)
 
 

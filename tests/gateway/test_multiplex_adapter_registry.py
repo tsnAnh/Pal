@@ -3,7 +3,6 @@ import logging
 import asyncio
 import threading
 import time
-import types
 from contextlib import contextmanager
 from pathlib import Path
 from unittest.mock import AsyncMock, MagicMock
@@ -31,31 +30,13 @@ class TestCredentialFingerprint:
 
     def test_claims_never_raise(self):
         """Unserve and a fatal teardown compute claims after the adapter left the map: a lone surrogate in a
-        token, or a non-finite port int() cannot take, must not raise there. Valid tokens hash as before."""
+        token must not raise there. Valid tokens hash as before."""
         import hashlib
 
         valid, odd = _FakeAdapter("tok"), _FakeAdapter("tok\ud800")
         assert GatewayRunner._adapter_credential_fingerprint(valid) == hashlib.sha256(b"hermes-mux:tok").hexdigest()[:16]
         assert GatewayRunner._adapter_credential_fingerprint(odd)
-        photon = types.SimpleNamespace(_sidecar_bind="0.0.0.0", _sidecar_port=float("inf"))
-        assert GatewayRunner._adapter_listener_claim(Platform("photon"), photon) is None
 
-
-    def test_reads_photon_project_secret(self):
-        class _PhotonAdapter:
-            def __init__(self, secret):
-                self._project_secret = secret
-
-        fp1 = GatewayRunner._adapter_credential_fingerprint(
-            _PhotonAdapter("shared-project-secret")
-        )
-        fp2 = GatewayRunner._adapter_credential_fingerprint(
-            _PhotonAdapter("shared-project-secret")
-        )
-
-        assert fp1 == fp2
-        assert fp1 is not None
-        assert "shared-project-secret" not in fp1
 
     def test_reads_config_token(self):
         """Adapters like Discord store token on `config`, not on self.
@@ -831,44 +812,6 @@ class TestSecondaryProfileConfigHandling:
         ]
 
     @pytest.mark.asyncio
-    async def test_duplicate_listener_is_persisted_without_public_bind_details(
-        self, monkeypatch
-    ):
-        class _ListenerAdapter(_SecondaryRecoveryAdapter):
-            _sidecar_bind = "127.0.0.1"
-            _sidecar_port = 8789
-
-        runner = _secondary_recovery_runner()
-        platform = Platform("photon")
-        config = GatewayConfig(
-            multiplex_profiles=True,
-            platforms={platform: PlatformConfig(enabled=True)},
-        )
-        adapter = _ListenerAdapter()
-        adapter.platform = platform
-        adapter.config = config.platforms[platform]
-        writes = []
-
-        monkeypatch.setattr("gateway.config.load_gateway_config", lambda: config)
-        monkeypatch.setattr(runner, "_create_adapter", lambda _p, _c: adapter)
-        monkeypatch.setattr(
-            runner,
-            "_update_platform_runtime_status",
-            lambda key, **kwargs: writes.append((key, kwargs)),
-        )
-        claim = runner._adapter_listener_claim(platform, adapter)
-
-        connected = await runner._start_one_profile_adapters(
-            "reviewer", "/tmp/reviewer", {claim: "default"}
-        )
-
-        assert connected == 0
-        assert writes[0][0] == "reviewer:photon"
-        assert writes[0][1]["error_code"] == "duplicate_listener"
-        assert "127.0.0.1" not in writes[0][1]["error_message"]
-        assert "8789" not in writes[0][1]["error_message"]
-
-    @pytest.mark.asyncio
     async def test_multiplexer_skips_bad_profile_and_continues(self, monkeypatch, caplog):
         from pathlib import Path
         from gateway.config import GatewayConfig
@@ -974,82 +917,18 @@ class TestSecondaryProfileConfigHandling:
 
 
     @pytest.mark.asyncio
-    async def test_secondary_distinct_photon_credentials_distinct_ports_connect(
+    async def test_failed_connect_does_not_block_a_later_profile(
         self, monkeypatch
     ):
-        """Multiplexing remains supported when Photon sidecars cannot collide."""
+        """A profile whose connect failed must not keep a later profile from connecting."""
         from gateway.config import GatewayConfig, Platform, PlatformConfig
 
-        class _PhotonAdapter:
-            send_path_degraded = False
-
-            def __init__(self, secret, port):
-                self._project_secret = secret
-                self._sidecar_bind = "127.0.0.1"
-                self._sidecar_port = port
-                self.platform = Platform("photon")
-                self.connected = False
-                self.disconnected = False
-                self.config = PlatformConfig(enabled=True)
-
-            def __getattr__(self, name):
-                if name.startswith("set_"):
-                    return lambda *args, **kwargs: None
-                raise AttributeError(name)
-
-            async def disconnect(self):
-                self.disconnected = True
-
-        runner = GatewayRunner.__new__(GatewayRunner)
-        runner.config = GatewayConfig(multiplex_profiles=True)
-        runner._profile_adapters = {}
-        runner.session_store = None
-        runner._busy_text_mode = "queue"
-
-        photon = Platform("photon")
-        reviewer_cfg = GatewayConfig(multiplex_profiles=True)
-        reviewer_cfg.platforms = {photon: PlatformConfig(enabled=True)}
-        primary = _PhotonAdapter("primary-secret", 8789)
-        secondary = _PhotonAdapter("different-secret", 8790)
-        claimed = {
-            GatewayRunner._adapter_listener_claim(photon, primary): "default"
-        }
-
-        async def _connect(adapter, platform, **_kw):
-            adapter.connected = True
-            return True
-
-        monkeypatch.setattr("gateway.config.load_gateway_config", lambda: reviewer_cfg)
-        monkeypatch.setattr(runner, "_create_adapter", lambda p, c: secondary)
-        monkeypatch.setattr(runner, "_connect_adapter_with_timeout", _connect)
-        monkeypatch.setattr(
-            runner, "_make_adapter_auth_check", lambda p, **kwargs: None
-        )
-
-        connected = await runner._start_one_profile_adapters(
-            "reviewer", "/tmp/x", claimed
-        )
-
-        assert connected == 1
-        assert secondary.connected is True
-        assert secondary.disconnected is False
-        assert runner._profile_adapters["reviewer"][photon] is secondary
-
-    @pytest.mark.asyncio
-    async def test_failed_photon_connect_releases_listener_for_later_profile(
-        self, monkeypatch
-    ):
-        """A failed sidecar must not reserve an endpoint it never owned."""
-        from gateway.config import GatewayConfig, Platform, PlatformConfig
-
-        class _PhotonAdapter:
+        class _TokenAdapter:
             send_path_degraded = False
 
             def __init__(self, secret, should_connect):
-                self._project_secret = secret
-                self._sidecar_bind = "127.0.0.1"
-                self._sidecar_port = 8789
-                self.platform = Platform("photon")
+                self.token = secret
+                self.platform = Platform("a2a")
                 self.should_connect = should_connect
                 self.disconnected = False
                 self.config = PlatformConfig(enabled=True)
@@ -1068,11 +947,11 @@ class TestSecondaryProfileConfigHandling:
         runner.session_store = None
         runner._busy_text_mode = "queue"
 
-        photon = Platform("photon")
+        a2a = Platform("a2a")
         profile_cfg = GatewayConfig(multiplex_profiles=True)
-        profile_cfg.platforms = {photon: PlatformConfig(enabled=True)}
-        failed = _PhotonAdapter("failed-secret", False)
-        later = _PhotonAdapter("later-secret", True)
+        profile_cfg.platforms = {a2a: PlatformConfig(enabled=True)}
+        failed = _TokenAdapter("failed-secret", False)
+        later = _TokenAdapter("later-secret", True)
         adapters = iter((failed, later))
         claimed = {}
 
@@ -1092,7 +971,7 @@ class TestSecondaryProfileConfigHandling:
         assert first == 0
         assert failed.disconnected is True
         assert second == 1
-        assert runner._profile_adapters["later"][photon] is later
+        assert runner._profile_adapters["later"][a2a] is later
 
 
 class TestSecondaryProfileHookRegistration:

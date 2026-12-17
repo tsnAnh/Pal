@@ -21,7 +21,7 @@ def _run_async_immediately(coro):
 def test_live_plugin_media_delivers_every_file_with_reply_metadata(tmp_path) -> None:
     from gateway.platforms.base import SendResult
 
-    platform = Platform("photon")
+    platform = Platform("a2a")
     first = tmp_path / "first.txt"
     second = tmp_path / "second.pdf"
     first.write_text("first", encoding="utf-8")
@@ -62,7 +62,7 @@ def test_live_plugin_media_delivers_every_file_with_reply_metadata(tmp_path) -> 
 def test_live_plugin_single_image_uses_caption_without_duplicate_text(tmp_path) -> None:
     from gateway.platforms.base import SendResult
 
-    platform = Platform("photon")
+    platform = Platform("a2a")
     image = tmp_path / "shot.png"
     image.write_bytes(b"png")
     calls = []
@@ -102,7 +102,7 @@ def test_live_plugin_single_image_uses_caption_without_duplicate_text(tmp_path) 
 def test_live_plugin_media_failure_is_explicit_not_omitted(tmp_path) -> None:
     from gateway.platforms.base import SendResult
 
-    platform = Platform("photon")
+    platform = Platform("a2a")
     first = tmp_path / "first.txt"
     second = tmp_path / "second.txt"
     first.write_text("first", encoding="utf-8")
@@ -139,7 +139,7 @@ def test_live_plugin_media_failure_is_explicit_not_omitted(tmp_path) -> None:
 def test_live_plugin_media_exception_reports_partial_delivery(tmp_path) -> None:
     from gateway.platforms.base import SendResult
 
-    platform = Platform("photon")
+    platform = Platform("a2a")
     first = tmp_path / "first.txt"
     second = tmp_path / "second.txt"
     first.write_text("first", encoding="utf-8")
@@ -174,7 +174,7 @@ def test_live_plugin_media_exception_reports_partial_delivery(tmp_path) -> None:
 def test_live_adapter_inherited_media_fallback_is_not_claimed_as_delivery(tmp_path) -> None:
     from gateway.platforms.base import BasePlatformAdapter, SendResult
 
-    platform = Platform("photon")
+    platform = Platform("a2a")
     document = tmp_path / "report.txt"
     document.write_text("report", encoding="utf-8")
 
@@ -202,7 +202,7 @@ def test_live_adapter_inherited_media_fallback_is_not_claimed_as_delivery(tmp_pa
 
 
 def test_live_plugin_adapter_exception_is_bounded() -> None:
-    platform = Platform("photon")
+    platform = Platform("a2a")
 
     class Adapter:
         async def send(self, **kwargs):
@@ -220,14 +220,6 @@ def test_live_plugin_adapter_exception_is_bounded() -> None:
         )
 
     assert len(result["error"]) <= 1024
-
-
-def test_photon_e164_target_is_explicit() -> None:
-    chat_id, thread_id, is_explicit = _parse_target_ref("photon", "+15551234567")
-
-    assert chat_id == "+15551234567"
-    assert thread_id is None
-    assert is_explicit is True
 
 
 def test_telegram_named_private_dm_topic_is_parsed() -> None:
@@ -404,27 +396,6 @@ def test_unresolved_builtin_target_passes_through_when_requested() -> None:
     assert thread_id is None
 
 
-
-
-def test_photon_group_guid_passes_through_when_requested() -> None:
-    """The reported regression case: a photon group GUID matches no parser
-    pattern (only DM GUIDs have an explicit rule) and no directory entry.
-    Photon registers as a parser-less plugin platform, so the pass-through
-    applies once platforms are prepared."""
-    from gateway.outbound.send import (
-        prepare_send_message_platforms,
-        resolve_send_target,
-    )
-
-    prepare_send_message_platforms()
-    with patch("gateway.channel_directory.resolve_channel_name", return_value=None):
-        chat_id, thread_id, error = resolve_send_target(
-            "photon", "iMessage;+;chat527148912345", pass_unresolved_references=True
-        )
-
-    assert error is None
-    assert chat_id == "iMessage;+;chat527148912345"
-    assert thread_id is None
 
 
 def test_parserless_plugin_target_passes_through_when_requested() -> None:

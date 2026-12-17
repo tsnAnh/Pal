@@ -21,7 +21,7 @@ from tools.environments.local import served_profile_child_env
 _GATES = {
     "DISCORD_ALLOWED_CHANNELS": "111", "DISCORD_ALLOWED_ROLES": "r1", "DISCORD_IGNORED_CHANNELS": "222",
     "DISCORD_ALLOW_BOTS": "all", "TELEGRAM_GROUP_ALLOWED_CHATS": "-100", "SLACK_ALLOWED_CHANNELS": "C1",
-    "PHOTON_ALLOWED_USERS": "+1555", "GATEWAY_ALLOW_ALL_USERS": "true",
+    "SLACK_ALLOWED_USERS": "U1", "GATEWAY_ALLOW_ALL_USERS": "true",
 }
 _PROBE = f"import json,os;print(json.dumps({{k:os.environ.get(k) for k in {sorted(_GATES)!r}}}))"
 

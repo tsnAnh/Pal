@@ -166,7 +166,7 @@ gateway under the backend, and do NOT "fix" update locks by widening the tree-ki
   `os.environ` read — there it IS the profile's own value. Never re-implement the reader in an
   adapter (the `try get_secret / except UnscopedSecretError: os.getenv` shape drifts into a
   fallback-after-miss leak); import the shared one. `tests/gateway/test_shared_platform_boilerplate.py`
-  asserts every plugin's `_env_enablement` reads only through it.
+  pins the scoped reader's contract.
 - **Scope is bound per profile activity, not per turn.** `run.py::_profile_runtime_scope(home)`
   (one `Scope`: `agent/runtime_scope.py`, HX016) wraps a routed turn (`run_turn.py::_profile_scope_for_source`); the same binding wraps every path
   that touches a session's home, secrets or terminal scope with no turn on the stack: release and

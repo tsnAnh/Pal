@@ -64,7 +64,7 @@ def test_slack_group_dm_is_not_a_dm_for_the_warning(channel_type, shown):
 
 @pytest.mark.parametrize(("platform", "home_type", "shown"), [
     (Platform.DISCORD, "channel", False), (Platform.DISCORD, "dm", True),
-    (Platform("photon"), "group", False), (Platform("photon"), "dm", True)])
+    (Platform("a2a"), "group", False), (Platform("a2a"), "dm", True)])
 def test_a_handoff_without_a_thread_keeps_the_home_chats_type(platform, home_type, shown):
     adapter = SimpleNamespace(get_chat_info=AsyncMock(return_value={"type": home_type}))
     dest, _ = _handoff_destination(platform, "home-1", None, None, adapter)

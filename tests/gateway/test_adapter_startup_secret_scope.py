@@ -27,8 +27,6 @@ from agent import secret_scope as ss
 
 # (module path, representative credential env var owned by that adapter)
 MIGRATED_ADAPTER_MODULES = [
-    ("plugins.platforms.photon.adapter", "PHOTON_PROJECT_SECRET"),
-    ("plugins.platforms.photon.auth", "PHOTON_PROJECT_SECRET"),
     ("gateway.platforms.api_server", "API_SERVER_KEY"),
 ]
 

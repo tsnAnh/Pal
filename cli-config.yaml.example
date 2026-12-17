@@ -1491,7 +1491,7 @@ platform_toolsets:
   telegram: [hermes-telegram]
   discord: [hermes-discord]
   slack: [hermes-slack]
-  # Plugin platforms (photon, a2a, ...) need no row: they default to hermes-<platform> once loaded.
+  # Plugin platforms (a2a, ...) need no row: they default to hermes-<platform> once loaded.
 
 # =============================================================================
 # Gateway Platform Settings

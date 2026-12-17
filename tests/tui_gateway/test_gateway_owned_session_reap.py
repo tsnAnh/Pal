@@ -18,7 +18,7 @@ from tui_gateway.server import _is_gateway_owned_source, _teardown_session
 
 class TestIsGatewayOwnedSource:
     def test_builtin_gateway_platforms_are_owned(self):
-        for src in ("telegram", "discord", "slack", "photon", "a2a"):
+        for src in ("telegram", "discord", "slack", "a2a"):
             assert _is_gateway_owned_source(src) is True, src
 
 

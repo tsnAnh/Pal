@@ -1,8 +1,8 @@
 """Invariants for the shared send-retry path.
 
-Photon used to fork ``BasePlatformAdapter._send_with_retry`` and so missed three landed fixes
-(server ``retry_after`` honoured, the inline wait cap, no failure notice inside a flood penalty).
-It now overrides two hooks. Slack and Discord parsed ``Retry-After`` by hand and only understood
+An adapter that forked ``BasePlatformAdapter._send_with_retry`` missed three landed fixes
+(server ``retry_after`` honoured, the inline wait cap, no failure notice inside a flood penalty);
+adapters override hooks instead. Slack and Discord parsed ``Retry-After`` by hand and only understood
 the numeric form; both now go through ``agent.retry_utils.parse_retry_after_seconds``.
 """
 
@@ -62,7 +62,7 @@ async def test_final_failure_skips_retry_and_plain_text_fallback(monkeypatch):
 
 @pytest.mark.asyncio
 async def test_server_retry_after_is_honoured_by_every_adapter(monkeypatch):
-    """Photon's fork slept base_delay*2**n regardless of the server hint; via the base every
+    """A forked retry loop slept base_delay*2**n regardless of the server hint; via the base every
     adapter waits what the server asked (plus jitter) — the fix that landed once now reaches all."""
     slept = []
 

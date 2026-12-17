@@ -62,21 +62,23 @@ async def _busy_owner(monkeypatch, adapter, source, config=None, **wiring):
     return SimpleNamespace(runner=runner, authority=authority, key=key, settle=settle)
 
 
-def _photon_adapter(monkeypatch, owner, **extra):
+def _slack_adapter(monkeypatch, owner, **extra):
     from gateway import platform_registry
     from gateway.platform_registry import PlatformEntry, PlatformRegistry
-    from plugins.platforms.photon import adapter as module
-    monkeypatch.setenv('PHOTON_ALLOWED_USERS', owner)
+    from plugins.platforms.slack import adapter as module
+    monkeypatch.setenv('SLACK_ALLOWED_USERS', owner)
     registry = PlatformRegistry()
     monkeypatch.setattr(platform_registry, 'platform_registry', registry)
     module.register(SimpleNamespace(register_platform=lambda **kw: registry.register(PlatformEntry(**kw)),
                                     register_cli_command=lambda **kw: None))
-    return module.PhotonAdapter(PlatformConfig(enabled=True, extra=extra))
+    adapter = module.SlackAdapter(PlatformConfig(enabled=True, token='xoxb-fake', extra=extra))
+    monkeypatch.setattr(adapter, 'serial_receive_loop', True, raising=False)
+    return adapter
 
 
-def _photon(monkeypatch):
-    adapter = _photon_adapter(monkeypatch, '+15550001')
-    return adapter, adapter.build_source(chat_id='+15550001', chat_type='dm', user_id='+15550001')
+def _slack(monkeypatch):
+    adapter = _slack_adapter(monkeypatch, 'U0001')
+    return adapter, adapter.build_source(chat_id='U0001', chat_type='dm', user_id='U0001')
 
 
 def _photo(source, tmp_path, n):
@@ -101,7 +103,7 @@ def _hold_capture(monkeypatch):
 
 @pytest.mark.asyncio
 async def test_busy_photos_merge_without_holding_the_reader(monkeypatch, tmp_path):
-    adapter, source = _photon(monkeypatch)
+    adapter, source = _slack(monkeypatch)
     owner = await _busy_owner(monkeypatch, adapter, source)
     for n in (1, 2):  # as a serial reader does: the next input only after handle_message returned
         await adapter.handle_message(_photo(source, tmp_path, n))
@@ -113,7 +115,7 @@ async def test_busy_photos_merge_without_holding_the_reader(monkeypatch, tmp_pat
 async def test_restart_after_a_held_text_waits_for_its_commit(monkeypatch):
     """A text, then an authorized /restart inside the burst window: the text is queued before
     admission closes, so the next owner runs it."""
-    adapter, source = _photon(monkeypatch)
+    adapter, source = _slack(monkeypatch)
     owner = await _busy_owner(monkeypatch, adapter, source, busy_text_mode='queue')
     monkeypatch.setattr(owner.runner, 'request_restart', lambda **kw: setattr(owner.runner, '_draining', True))
     await adapter.handle_message(MessageEvent(text='B', source=source, message_id='B'))
@@ -128,7 +130,7 @@ async def test_restart_after_a_held_text_waits_for_its_commit(monkeypatch):
 async def test_new_waits_for_a_burst_still_committing(monkeypatch, tmp_path):
     """A photo still capturing when /new arrives commits first, so /new cancels it with the old
     conversation instead of it running in the new one."""
-    adapter, source = _photon(monkeypatch)
+    adapter, source = _slack(monkeypatch)
     entered, release = _hold_capture(monkeypatch)
     owner = await _busy_owner(monkeypatch, adapter, source)
     try:
@@ -142,18 +144,18 @@ async def test_new_waits_for_a_burst_still_committing(monkeypatch, tmp_path):
     assert await owner.settle(1) == []
 
 
-@pytest.mark.parametrize('sender, runs', [('+15550002', [('B', 0)]), ('+15550001', [])])
+@pytest.mark.parametrize('sender, runs', [('U0002', [('B', 0)]), ('U0001', [])])
 @pytest.mark.asyncio
 async def test_held_burst_survives_a_refused_stop_in_a_shared_group(monkeypatch, sender, runs):
     """A shared group: the owner's held follow-up B, then /stop. A stranger's /stop is refused
     by the runner and must not drop B (#136759); the owner's /stop still cancels it."""
-    adapter = _photon_adapter(monkeypatch, '+15550001', group_sessions_per_user=False)
+    adapter = _slack_adapter(monkeypatch, 'U0001', group_sessions_per_user=False)
 
     def member(user_id):
-        return adapter.build_source(chat_id='group:g1', chat_type='group', user_id=user_id)
-    owner = await _busy_owner(monkeypatch, adapter, member('+15550001'),
+        return adapter.build_source(chat_id='C0001', chat_type='group', user_id=user_id)
+    owner = await _busy_owner(monkeypatch, adapter, member('U0001'),
                               GatewayConfig(group_sessions_per_user=False), busy_text_mode='queue')
-    await adapter.handle_message(MessageEvent(text='B', source=member('+15550001'), message_id='B'))
+    await adapter.handle_message(MessageEvent(text='B', source=member('U0001'), message_id='B'))
     assert owner.key in adapter._shared_bursts
     await adapter.handle_message(MessageEvent(text='/stop', source=member(sender), message_id='S'))
     assert await owner.settle(1 + len(runs)) == runs
@@ -163,7 +165,7 @@ async def test_held_burst_survives_a_refused_stop_in_a_shared_group(monkeypatch,
 async def test_next_burst_waits_while_the_chats_last_one_commits(monkeypatch, tmp_path):
     """The chat's first burst is still committing: the reader waits before holding another one,
     as main's reader waited at the first commit, so uncommitted input stays bounded."""
-    adapter, source = _photon(monkeypatch)
+    adapter, source = _slack(monkeypatch)
     entered, release = _hold_capture(monkeypatch)
     owner = await _busy_owner(monkeypatch, adapter, source)
     try:
@@ -184,7 +186,7 @@ async def test_restart_waits_for_a_held_text_queued_behind_a_slow_capture(monkey
     route reservation, which lets the serial reader go on), then an authorized /restart. The command
     barrier must wait until B is durably committed, not only until its FIFO position is fixed: admission
     closes after it, and an input with no row then is lost for good."""
-    adapter, source = _photon(monkeypatch)
+    adapter, source = _slack(monkeypatch)
     entered, release = _hold_capture(monkeypatch)
     runner = GatewayRunner(GatewayConfig())
 
@@ -242,7 +244,7 @@ async def test_restart_waits_for_a_direct_busy_input_queued_behind_a_slow_captur
     from gateway import session_ingress_burst
     from gateway.session_authority import SessionAuthority
     from gateway.session_runtime_workers import mutation_tasks
-    adapter, source = _photon(monkeypatch)
+    adapter, source = _slack(monkeypatch)
     entered, release = _hold_capture(monkeypatch)
     monkeypatch.setattr(SessionAuthority, '_schedule', lambda self, ref: None)  # no drain: rows stay queued
     runner = GatewayRunner(GatewayConfig())

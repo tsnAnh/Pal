@@ -372,7 +372,7 @@ class TestPlatformReconnectWatcher:
         runner = _make_runner()
         runner._update_platform_runtime_status = MagicMock()
         runner._install_reconnected_adapter = AsyncMock()
-        platform = Platform("photon")  # bundled plugin platform (not a builtin adapter)
+        platform = Platform("a2a")  # bundled plugin platform (not a builtin adapter)
         monkeypatch.setattr(runner, "_adapter_may_heal", lambda p, c: True)
         runner._failed_platforms[platform] = {
             "config": PlatformConfig(enabled=True), "attempts": 0, "next_retry": 0,
@@ -393,7 +393,7 @@ class TestPlatformReconnectWatcher:
             runner._failed_platforms.get(platform, {})["next_retry"] = 0
             await runner._reconnect_failed_platform(platform, time.monotonic())
 
-        assert rearmed == ["photon"] * 3  # a permanently broken plugin stops being re-imported after the cap
+        assert rearmed == ["a2a"] * 3  # a permanently broken plugin stops being re-imported after the cap
         assert on_loop and not any(on_loop)  # neither the re-arm nor the plugin load blocks the event loop
         runner._install_reconnected_adapter.assert_awaited_once_with(platform, adapter)
 
@@ -937,7 +937,6 @@ class TestRequeueHealsDeadReconnectWatcher:
             "next_retry": time.monotonic() + 300,
             "queued_at": time.monotonic() - 3600,
             "credential_claim": None,
-            "listener_claim": None,
         }
 
     @staticmethod
@@ -1099,7 +1098,6 @@ class TestSupervisionExhaustionHasAnOwner:
             "next_retry": time.monotonic() + 300,
             "queued_at": time.monotonic() - 7200,
             "credential_claim": None,
-            "listener_claim": None,
         }
 
     @staticmethod
