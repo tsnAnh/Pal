@@ -232,7 +232,7 @@ async def test_explicit_platform_media_is_gated_on_the_target_platform_ops(
         assert stub.sent_platforms[stub.sent.index(sent_media[0])] == "telegram"
     else:
         assert not fake.uploads and not sent_media
-        assert stub.sent_platforms == ["telegram"]  # the fallback notice only
+        assert stub.sent_platforms == []  # the fallback notice is a diagnostic, never sent over a relay
 
 
 @pytest.mark.asyncio

@@ -20,6 +20,7 @@ from gateway.session_local import LocalSessionAdapter
 from tests.agent import test_empty_response_recovery_persistence as recovery
 from tests.gateway.test_gateway_silence_tokens import _runner
 from tests.gateway.test_run_progress_topics import ProgressCaptureAdapter
+from tests.waiting import async_wait_until
 
 real_loop = recovery.real_loop
 ANSWER = "Your meeting is at 3pm."
@@ -83,6 +84,7 @@ async def _turn(monkeypatch, tmp_path, real_loop, adapter, platform, overrides, 
         from gateway.run import _async_profile_runtime_scope
         async with _async_profile_runtime_scope(profile_home):
             await adapter._process_message_background(event, key)
+    await async_wait_until(lambda: not adapter._active_sessions, timeout=60, what="the turn to end")
     return [call["content"] for call in adapter.sent]
 
 
