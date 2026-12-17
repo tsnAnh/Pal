@@ -1,7 +1,7 @@
 import pytest
 
 from gateway import run_idle_gates
-from hermes_cli import goals
+from hermes_cli.goals import manager as goals
 from hermes_cli.heartbeat import HeartbeatState
 from persistence_assembly import open_persistence, profile_scope
 
