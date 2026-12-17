@@ -484,7 +484,7 @@ def bridge_core_env_settings(yaml_cfg: dict, platforms_data: dict) -> None:
 
 
 def seed_core_bridge_extra(yaml_cfg: dict, platforms_data: dict, set_env: Callable[[str, str], Any]) -> None:
-    """``bridge_core_env_settings``' platform part: seed the top-level / Signal ``require_mention`` into
+    """``bridge_core_env_settings``' platform part: seed the top-level ``require_mention`` into
     the platform's ``extra`` in *platforms_data* and hand each env value to *set_env*. Raises where that
     bridge does (a non-mapping ``telegram:`` section, a legacy platform slot or ``extra`` that is not a
     mapping), which falls the gateway loader back to gateway.json; ``read_systemd_watchdog_setting`` runs

@@ -290,6 +290,21 @@ def test_broken_secondary_state_db_parks_only_that_profile(mux):
         stop(proc, expect=None)
 
 
+_OWN_POLICY_PLUGIN = 'ownpolicychat'
+
+
+def _install_own_policy_platform(profile_home):
+    plugin = profile_home / 'plugins' / _OWN_POLICY_PLUGIN
+    plugin.mkdir(parents=True)
+    (plugin / 'plugin.yaml').write_text(
+        f"name: {_OWN_POLICY_PLUGIN}\nkind: platform\nversion: '1.0'\n", encoding='utf-8')
+    (plugin / '__init__.py').write_text(
+        "def register(ctx):\n"
+        f"    ctx.register_platform({_OWN_POLICY_PLUGIN!r}, 'Own Policy Chat', lambda cfg: object(), lambda: True,\n"
+        "                          own_policy_env=('OWNPOLICYCHAT_DM_POLICY', 'OWNPOLICYCHAT_GROUP_POLICY'))\n",
+        encoding='utf-8')
+
+
 def test_invalid_hot_profile_config_is_parked_and_unserved(mux):
     """A runtime MultiplexConfigError withdraws both new and previously served secondaries.
 
@@ -298,13 +313,19 @@ def test_invalid_hot_profile_config_is_parked_and_unserved(mux):
     never started.
     """
     root = mux['root']
+    _install_own_policy_platform(mux['boot'])
+    boot_config = {**mux['config'], 'plugins': {'enabled': [_OWN_POLICY_PLUGIN]},
+                   'platforms': {_OWN_POLICY_PLUGIN: {'enabled': False}}}
+    (mux['boot'] / 'config.yaml').write_text(json.dumps(boot_config), encoding='utf-8')
     proc, desc = start_daemon(mux)
     try:
         invalid = json.loads(json.dumps(mux['config']))
-        invalid['whatsapp'] = {'enabled': True, 'dm_policy': 'open'}
+        invalid['plugins'] = {'enabled': [_OWN_POLICY_PLUGIN]}
+        invalid['platforms'] = {_OWN_POLICY_PLUGIN: {'enabled': True, 'extra': {'dm_policy': 'open'}}}
 
         added = root / 'profiles' / 'invalid-hot'
         added.mkdir(parents=True, mode=0o700)
+        _install_own_policy_platform(added)
         (added / 'config.yaml').write_text(json.dumps(invalid), encoding='utf-8')
         parked = rescan(root, ['invalid-hot'])
         desc = control(root, 'identify')

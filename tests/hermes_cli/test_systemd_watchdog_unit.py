@@ -121,7 +121,6 @@ def test_system_unit_writes_nothing_into_the_service_users_home(tmp_path, monkey
         ({"platforms": {"signal": {"extra": None}}}, "gateway: {systemd_watchdog_seconds: 52}\nsignal: {require_mention: true}\n", 52),
         # A value the bridge's environment write rejects (NUL, lone surrogate, one the marker digest cannot encode).
         ({}, 'gateway: {systemd_watchdog_seconds: 52}\nrequire_mention: "a\\0b"\n', 0),
-        ({}, 'gateway: {systemd_watchdog_seconds: 52}\nsignal: {require_mention: "a\\0b"}\n', 0),
         ({}, 'gateway: {systemd_watchdog_seconds: 52}\nrequire_mention: "\\ud800"\n', 0),
         ({}, 'gateway: {systemd_watchdog_seconds: 52}\nrequire_mention: "\\udcff"\n', 0),
         # Only gateway.json's nested ``gateway:`` section sets it: the loader reads it there.
@@ -130,7 +129,7 @@ def test_system_unit_writes_nothing_into_the_service_users_home(tmp_path, monkey
     ids=["malformed-platform-block", "non-mapping-gateway-json", "malformed-left-core-shorthand",
          "env-bridge-rejects-telegram", "env-bridge-rejects-telegram-watchdog-off",
          "env-bridge-legacy-telegram-extra-null", "env-bridge-legacy-telegram-not-a-mapping",
-         "legacy-signal-extra-null-control", "env-write-rejects-nul", "env-write-rejects-nul-signal",
+         "legacy-signal-extra-null-control", "env-write-rejects-nul",
          "env-write-rejects-lone-surrogate", "env-write-rejects-surrogateescape-byte", "legacy-nested-gateway-section"],
 )
 @pytest.mark.platforms("linux")
@@ -163,9 +162,8 @@ def test_another_accounts_unit_reads_the_bridged_settings_without_exporting_them
     home.mkdir()
     caller.mkdir()
     (home / "config.yaml").write_text(
-        "gateway: {systemd_watchdog_seconds: 52}\nrequire_mention: true\nsignal: {require_mention: true}\n", encoding="utf-8")
-    for name in ("TELEGRAM_REQUIRE_MENTION", "SIGNAL_REQUIRE_MENTION"):
-        monkeypatch.delenv(name, raising=False)
+        "gateway: {systemd_watchdog_seconds: 52}\nrequire_mention: true\n", encoding="utf-8")
+    monkeypatch.delenv("TELEGRAM_REQUIRE_MENTION", raising=False)
     monkeypatch.setenv("HERMES_HOME", str(caller))
     monkeypatch.setattr(gateway_cli, "_system_service_identity",
                         lambda _user: ("service", "service", str(tmp_path / "account"), os.geteuid() + 1))
@@ -174,7 +172,7 @@ def test_another_accounts_unit_reads_the_bridged_settings_without_exporting_them
     unit = gateway_cli.generate_systemd_unit(system=True, run_as_user="service")
 
     assert "WatchdogSec=52s" in unit
-    assert "TELEGRAM_REQUIRE_MENTION" not in os.environ and "SIGNAL_REQUIRE_MENTION" not in os.environ
+    assert "TELEGRAM_REQUIRE_MENTION" not in os.environ
 
 
 _ADOPTED_HOME_WATCHDOG_READ = r'''

@@ -233,8 +233,9 @@ def npm_consumers(npm_probe, tmp_path, monkeypatch):
 
 @pytest.mark.platforms("posix")
 @pytest.mark.parametrize("consumer", ["lsp", "sidecar", "sidecar-explicit"])
-def test_npm_consumers_execute_with_pm_node(npm_probe, npm_consumers, consumer):
+def test_npm_consumers_execute_with_pm_node(npm_probe, npm_consumers, monkeypatch, consumer):
     _home, node, binary, publish = npm_probe
+    monkeypatch.setattr("pm.install.lazy_installs_allowed", lambda: True)
     publish()
     call, output_dir = npm_consumers[consumer]
     call()
@@ -259,6 +260,7 @@ def test_missing_npm_acquires_npm_closure_at_install_boundary(npm_probe, npm_con
         return publish()
 
     monkeypatch.setattr(pm, "ensure", ensure)
+    monkeypatch.setattr("pm.install.lazy_installs_allowed", lambda: True)
     call, bridge = npm_consumers[surface]
     call()
     assert calls == [("npm", surface == "sidecar-explicit")]

@@ -132,14 +132,14 @@ def test_legacy_null_extra_keeps_transferred_bots_off(homes, monkeypatch, discor
 
 def test_bot_env_switch_uses_merged_env(homes, monkeypatch, capsys):
     src, dst, tmp = homes
-    _write(dst, ".env", "HERMES_BOT_ENABLED=true\nHERMES_TELEGRAM_TOKEN=\n")
-    _write(src, ".env", "HERMES_BOT_ENABLED=false\nWHATSAPP_ENABLED=${HERMES_BOT_ENABLED}\n"
+    _write(dst, ".env", "HERMES_DISCORD_TOKEN=host-dc\nHERMES_TELEGRAM_TOKEN=\n")
+    _write(src, ".env", "HERMES_DISCORD_TOKEN=\nDISCORD_BOT_TOKEN=${HERMES_DISCORD_TOKEN}\n"
                         "HERMES_TELEGRAM_TOKEN=source\nTELEGRAM_BOT_TOKEN=${HERMES_TELEGRAM_TOKEN}\n")
     _write(src, "config.yaml", "display: {skin: ares}\n")
     _import(monkeypatch, dst, _backup(monkeypatch, src, tmp / "src.zip"), keep_host=True, messaging_off=True)
-    assert "Messaging switched off: WhatsApp\n" in capsys.readouterr().out
+    assert "Messaging switched off: Discord\n" in capsys.readouterr().out
     platforms = _yaml(dst / "config.yaml")["platforms"]
-    assert platforms["whatsapp"]["enabled"] is False
+    assert platforms["discord"]["enabled"] is False
     assert "telegram" not in platforms
 
 
