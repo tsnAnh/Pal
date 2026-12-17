@@ -76,11 +76,13 @@ async def test_voice_turn_is_admitted_and_scoped_to_its_own_turn(tmp_path, monke
     """A spoken voice-mode turn (TUI/Desktop ``voice_turn``) rides canonical admission to the turn
     that runs on ``auxiliary.voice_chat``; the next typed turn stays on the main model."""
     from gateway.session_controls import AuthorityConnection
-    from gateway.session_surface import surface_turn_note, surface_voice_turn
+    from gateway.session_surface import arm_surface_turn, surface_voice_turn
 
     seen = []
     async def answer(event):
-        seen.append((event.text, surface_voice_turn(), surface_turn_note(SimpleNamespace(valid_tool_names=set()))))
+        agent = SimpleNamespace(valid_tool_names=set())
+        arm_surface_turn(agent)
+        seen.append((event.text, surface_voice_turn(), agent._spoken_reply_pending))
         return 'ok'
     authority = await _authority(tmp_path, monkeypatch, answer)
     connection = AuthorityConnection(authority, object(), {'user_id': 'owner'})
@@ -100,8 +102,7 @@ async def test_voice_turn_is_admitted_and_scoped_to_its_own_turn(tmp_path, monke
     rows = {row.request_id: row for row in authority.persistence.admissions.list(session_id='s', pending_only=False)}
     assert rows['spoken'].payload['surface_v1'] == {'voice_turn': True}
     assert 'surface_v1' not in rows['typed'].payload and 'bad' not in rows
-    from speech.synthesis.streaming import VOICE_REPLY_NOTE
-    assert seen == [('spoken', True, VOICE_REPLY_NOTE), ('typed', False, '')]
+    assert seen == [('spoken', True, True), ('typed', False, False)]
 
 @pytest.mark.parametrize('client, committed', [
     ({'name': 'hermes-desktop', 'version': '2.1.0', 'kind': 'desktop'},

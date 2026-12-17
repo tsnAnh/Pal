@@ -5,6 +5,8 @@ from types import SimpleNamespace
 import pytest
 
 from gateway import user_device_bridge as bridge
+from gateway.config import Platform
+from gateway.session import SessionSource
 from gateway.run_turn_runner import TurnRunner
 from tests.gateway.test_agent_cache import _make_runner
 from tests.gateway.test_user_device_bridge import _descriptor
@@ -18,7 +20,8 @@ def _turn(owner):
     ctx = SimpleNamespace(
         session_key="desktop",
         session_id="chat",
-        source=None,
+        source=SessionSource(platform=Platform.LOCAL, chat_id="chat"),
+        posture=None,
         _interrupt_depth=0,
         user_config={},
         enabled_toolsets=[],
