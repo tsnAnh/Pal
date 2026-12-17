@@ -326,5 +326,5 @@ def get_clarify_timeout() -> int:
 
 
 def clarify_timeout_for(agent) -> int:
-    from bots.roster_probe import is_bot_chat_agent
-    return 0 if is_bot_chat_agent(agent) else get_clarify_timeout()
+    from agent.system_prompt import is_bot_chat
+    return 0 if is_bot_chat(agent) else get_clarify_timeout()

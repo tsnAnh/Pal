@@ -63,6 +63,7 @@ async def test_a_reset_bot_chat_takes_deliveries_in_its_current_head(headless, m
 async def test_a_reset_bot_chat_is_still_the_bot_chat_to_its_agent(headless, monkeypatch):
     from types import SimpleNamespace
     import gateway.session_worker_reservation as reservation
+    from agent.system_prompt import is_bot_chat
     from agent.tool_yield_budget import resolve_yield_policy
     from persistence.conversation.sessions import TitleSource
     from bots import roster_probe as bot_mode_probe
@@ -81,6 +82,6 @@ async def test_a_reset_bot_chat_is_still_the_bot_chat_to_its_agent(headless, mon
         return SimpleNamespace(persistence=db, session_id=session_id, _session_db=object(), _session_title_hint=None)
 
     for session_id, expected in ((owner, True), (head, True), ('other', False)):
-        assert bot_mode_probe.is_bot_chat_agent(agent(session_id)) is expected
+        assert is_bot_chat(agent(session_id)) is expected
         assert message_agent_authorized(agent(session_id)) is expected
         assert (resolve_yield_policy(agent(session_id), {}) is not None) is expected

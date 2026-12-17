@@ -22,9 +22,9 @@ class YieldPolicy:
 
 def resolve_yield_policy(agent: Any, config: Optional[dict]) -> Optional[YieldPolicy]:
     from tools.message_agent_tool import message_agent_authorized
-    from bots.roster_probe import is_bot_chat_agent
+    from agent.system_prompt import is_bot_chat
 
-    if not is_bot_chat_agent(agent) or not message_agent_authorized(agent):
+    if not is_bot_chat(agent) or not message_agent_authorized(agent):
         return None
     section = (config or {}).get("bot_mode")
     default = BOT_MODE_DEFAULTS["background_after_seconds"]

@@ -376,14 +376,41 @@ def _auto_load_parts(agent: Any) -> list[str]:
     return [prompt] if prompt else []
 
 
+def is_bot_chat(agent: Any) -> bool:
+    """Pending titles identify new chats, but never overrule persisted conversations."""
+    from bots.roster_probe import BOT_CHAT_TITLE, is_bot_chat_conversation
+
+    sid = getattr(agent, "session_id", None)
+    store = getattr(agent, "persistence", None)
+    if sid and store is not None:
+        if store.sessions.get_title(sid) == BOT_CHAT_TITLE:
+            return True
+        # A compression tip can have a generated title; a reset keeps the conversation, a branch starts its own.
+        row = store.sessions.get(sid)
+        if row is not None:
+            if not row.parent_session_id:
+                return is_bot_chat_conversation(store, sid)
+            from gateway.session_local_migration import canonical_bot_chat
+            return canonical_bot_chat(store, sid, row)
+    db = getattr(agent, "_session_db", None)
+    if sid and db is not None and store is None:
+        title = db.get_session_title(sid)
+        if title:
+            return title == BOT_CHAT_TITLE
+    return str(getattr(agent, "_session_title_hint", "") or "").strip() == BOT_CHAT_TITLE
+
+
 def _bot_mode_parts(agent: Any) -> list[str]:
     """Bot Mode teammate protocol — only in a bot's canonical "Bot Chat" session.
     Marks the prompt timeless (the volatile date line is dropped) since a birth
     date pinned in a months-long session is misinformation."""
     parts: list[str] = []
     try:
-        from bots.roster_probe import epoch_line, get_bot_mode_protocol_section, is_bot_chat_agent
-        _bot_section = get_bot_mode_protocol_section(_agent_home(agent), force_refresh=True) if is_bot_chat_agent(agent) else None
+        from bots.roster_probe import epoch_line, get_bot_mode_protocol_section
+        agent._bot_chat_prompt_owner = is_bot_chat(agent)
+        if not agent._bot_chat_prompt_owner:
+            return parts
+        _bot_section = get_bot_mode_protocol_section(_agent_home(agent), force_refresh=True)
         if _bot_section:
             parts.append(_bot_section)
             # Capability epoch lets the restore path rebuild ONCE per
