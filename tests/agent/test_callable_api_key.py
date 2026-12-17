@@ -19,8 +19,6 @@ Covered:
   * Serialization scrub: dumping a runtime dict via ``json.dumps`` with
     a callable api_key raises (default behaviour) — guards against
     silently leaking ``"<function ...>"`` strings into event logs.
-  * ``batch_runner`` strips the callable from the worker config dict
-    so multiprocessing.Pool can pickle the rest.
 """
 
 from __future__ import annotations
@@ -146,10 +144,6 @@ class TestTruncateTokenCallable:
 # ---------------------------------------------------------------------------
 # Serialization scrub — runtime dicts with callables must NOT silently
 # JSON-encode as ``"<function ...>"`` (would leak garbage into events).
-# ---------------------------------------------------------------------------
-
-# ---------------------------------------------------------------------------
-# batch_runner strips callables from the worker config dict
 # ---------------------------------------------------------------------------
 
 # ---------------------------------------------------------------------------

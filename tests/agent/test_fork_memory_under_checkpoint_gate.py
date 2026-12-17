@@ -27,8 +27,7 @@ class _ConstructorStop(BaseException):
 
 
 def _fork_site(site):
-    """``(module holding the AIAgent binding, spawn thunk, extra patches)``, resolved lazily.
-    batch_runner binds AIAgent at import, so its patch lands on its own global."""
+    """``(module holding the AIAgent binding, spawn thunk, extra patches)``, resolved lazily."""
     if site == "delegate":
         import run_agent
         from agent.subagents import spawn as delegate_tool
@@ -47,12 +46,6 @@ def _fork_site(site):
         import run_agent
 
         return run_agent, (lambda: curator._run_llm_review("prompt")), ()
-    if site == "batch_runner":
-        import batch_runner
-
-        return batch_runner, (lambda: batch_runner._process_single_prompt(
-            0, {"prompt": "p"}, 0, {"model": "m", "max_iterations": 3, "distribution": {}},
-        )), (patch.object(batch_runner, "sample_toolsets_from_distribution", return_value=["terminal"]),)
     raise AssertionError(f"unknown fork site: {site}")
 
 
@@ -78,7 +71,7 @@ def _capture_fork_kwargs(site, *, checkpoint_required):
     return captured
 
 
-_FORK_SITES = ("delegate", "curator", "batch_runner")
+_FORK_SITES = ("delegate", "curator")
 
 
 @pytest.mark.parametrize("site", _FORK_SITES)
