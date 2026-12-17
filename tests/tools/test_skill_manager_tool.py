@@ -1564,7 +1564,7 @@ def test_index_desc_limit_sets_the_skill_manage_description_budget(tmp_path, mon
     content = f"---\nname: market-data\ndescription: {desc}\n---\n\nBody.\n"
 
     def schema_desc():
-        return next(t["function"]["description"] for t in get_tool_definitions(["skills"], quiet_mode=True)
+        return next(t["function"]["description"] for t in get_tool_definitions(["skills"], quiet_mode=True, skip_tool_search_assembly=True)
                     if t["function"]["name"] == "skill_manage")
 
     refused = json.loads(skill_manage(action="create", name="market-data", content=content))

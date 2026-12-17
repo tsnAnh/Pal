@@ -8,7 +8,6 @@ unchanged. Disabled by 0 (driver default), tuned by config, and read through the
 
 from __future__ import annotations
 
-from types import SimpleNamespace
 from typing import Any, Dict, List, Optional
 
 import pytest
@@ -24,9 +23,9 @@ class _StubCapture(_CaptureMixin):
         self._active_pid: Optional[int] = 607
         self._active_window_id: Optional[int] = 382
         self._session_id: Optional[str] = None
-        self._session = SimpleNamespace(supports_input_property=lambda tool, prop: prop == "full_output")
         self._last_app = ""
         self._session = cua_backend._CuaDriverSession(cua_backend._AsyncBridge())
+        self._session.supports_input_property = lambda tool, prop: prop == "full_output"
 
     def _resolve_capture_windows(self, mode: str, app: Optional[str], pid: Optional[int],
                                  window_id: Optional[int]) -> list[dict[str, Any]]:

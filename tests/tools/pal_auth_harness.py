@@ -321,15 +321,15 @@ class PalEnv:
         return json.loads(registry.dispatch(self.tool(slug, tool), arguments))
 
     def restart_process(self, *slugs: str) -> None:
-        from tools.mcp import connection as core
-        from tools.mcp.models import _KEYED_LEDGERS, _KEYED_SETS
+        from tools.mcp.models import _KEYED_LEDGERS, _KEYED_SETS, get_runtime_store
         from tools.registry import registry
 
         self.shutdown()
-        with core._lock:
+        store = get_runtime_store()
+        with store.lock:
             for attr in _KEYED_LEDGERS + _KEYED_SETS:
-                getattr(core, attr).clear()
-            core._mcp_tool_server_names.clear()
+                getattr(store, attr).clear()
+            store.tool_server_names.clear()
         for slug in slugs:
             for name in registry.get_tool_names_for_toolset(f"mcp-{slug}"):
                 registry.deregister(name)

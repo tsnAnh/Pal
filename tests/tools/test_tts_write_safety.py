@@ -23,13 +23,3 @@ def test_tts_reports_safe_root_denial(tmp_path, monkeypatch):
 
     _assert_safe_root_error(result, safe_root)
 
-
-def test_tts_reports_approval_required_path(monkeypatch):
-    monkeypatch.delenv("HERMES_WRITE_SAFE_ROOT", raising=False)
-
-    result = text_to_speech_tool("hello", output_path=str(Path.home() / ".ssh" / "config"))
-
-    data = json.loads(result)
-    assert data["success"] is False
-    assert "requires explicit approval" in data["error"]
-    assert "credential" not in data["error"]

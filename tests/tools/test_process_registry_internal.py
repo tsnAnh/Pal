@@ -40,10 +40,12 @@ def _ids(entries) -> list[str]:
 
 @pytest.fixture(autouse=True)
 def _no_systemd_scope():
-    original = module._SYSTEMD_SCOPE_AVAILABLE
-    module._SYSTEMD_SCOPE_AVAILABLE = False
+    from gateway import systemd_scope
+
+    original = systemd_scope._SYSTEMD_SCOPE_AVAILABLE
+    systemd_scope._SYSTEMD_SCOPE_AVAILABLE = False
     yield
-    module._SYSTEMD_SCOPE_AVAILABLE = original
+    systemd_scope._SYSTEMD_SCOPE_AVAILABLE = original
 
 
 def test_internal_entry_is_hidden_from_listing_but_resolvable():
@@ -336,9 +338,11 @@ def test_agent_tool_listing_includes_pending_runners(monkeypatch):
     registry = ProcessRegistry(clock=_Clock())
     registry._running["proc_user"] = _session("proc_user")
     registry._running["proc_runner"] = _session("proc_runner", internal=True)
-    monkeypatch.setattr(module, "process_registry", registry)
+    from tools import process_manage_tool
 
-    assert sorted(_ids(module._list_processes("t")["processes"])) == ["proc_runner", "proc_user"]
+    monkeypatch.setattr(process_manage_tool, "process_registry", registry)
+
+    assert sorted(_ids(process_manage_tool._list_processes("t")["processes"])) == ["proc_runner", "proc_user"]
 
 
 @pytest.mark.platforms("posix")

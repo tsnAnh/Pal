@@ -325,7 +325,7 @@ class TestSearchHints:
 
     def setup_method(self):
         """Clear read/search tracker between tests to avoid cross-test state."""
-        from tools.file_tools_read_tracking import _read_tracker
+        from tools.builtin.files.tracking import _read_tracker
         _read_tracker.clear()
 
 
@@ -410,10 +410,10 @@ class TestPatchSchemaShape:
     whose composed variant still documents both modes' requirements."""
 
 
-    def test_v4a_layer_keeps_per_mode_documentation(self):
-        """When the V4A layer IS rendered (OpenAI-family), the strict-model
-        guidance survives: per-mode requirements in description text, no
-        anyOf/oneOf (breaks Anthropic/Fireworks/Kimi sanitizers)."""
+    def test_v4a_layer_adds_patch_without_combinators(self):
+        """When the V4A layer IS rendered (OpenAI-family), either shape is a
+        whole call: no required list and no anyOf/oneOf (breaks
+        Anthropic/Fireworks/Kimi sanitizers)."""
         from unittest.mock import patch as _p
 
         import tools.builtin.files.tool as ft
@@ -422,8 +422,8 @@ class TestPatchSchemaShape:
              _p("agent.auxiliary_client._read_main_model", return_value="gpt-5.2"):
             o = ft._patch_schema_overrides()
         params = o["parameters"]
-        assert params["required"] == ["mode"]
-        assert {"mode", "patch", "path", "old_string", "new_string"} <= set(params["properties"])
+        assert "required" not in params
+        assert {"patch", "path", "old_string", "new_string"} <= set(params["properties"])
         assert "anyOf" not in params and "oneOf" not in params
 
 
@@ -618,7 +618,7 @@ class TestDedupInvalidationTaskResolution:
         # The task resolves the relative path into the workspace; the default
         # task (the old buggy resolution) would resolve into proc.
         from terminal_backends.workspace_paths import _resolve_path_for_task
-        from tools.file_tools_read_tracking import _read_tracker
+        from tools.builtin.files.tracking import _read_tracker
         correct = str(_resolve_path_for_task("data.txt", task_id))
         buggy = str(_resolve_path_for_task("data.txt"))
         assert correct != buggy, "test precondition: cwds must diverge"
@@ -629,7 +629,7 @@ class TestDedupInvalidationTaskResolution:
         assert correct in keys, keys
 
         # Invalidate as write_file_tool does; the entry must be gone.
-        from tools.file_tools_read_tracking import _invalidate_dedup_for_path
+        from tools.builtin.files.tracking import _invalidate_dedup_for_path
         _invalidate_dedup_for_path("data.txt", task_id)
         remaining = [k[0] for k in _read_tracker.get(task_id, {}).get("dedup", {})]
         assert correct not in remaining, remaining
@@ -660,7 +660,7 @@ class TestNotFoundCache:
         mock_get.return_value = mock_ops
 
         from tools.builtin.files.tool import read_file_tool
-        from tools.file_tools_read_tracking import _read_tracker
+        from tools.builtin.files.tracking import _read_tracker
         # Use a unique task_id so we don't collide with other tests.
         tid = "neg-cache-read-1"
         _read_tracker.pop(tid, None)
@@ -689,7 +689,7 @@ class TestNotFoundCache:
         mock_get.return_value = mock_ops
 
         from tools.builtin.files.tool import read_file_tool
-        from tools.file_tools_read_tracking import _read_tracker
+        from tools.builtin.files.tracking import _read_tracker
         for tid in ("neg-cache-iso-A", "neg-cache-iso-B"):
             _read_tracker.pop(tid, None)
 
@@ -712,7 +712,7 @@ class TestNotFoundCache:
         mock_get.return_value = mock_ops
 
         from tools.builtin.files.tool import search_tool
-        from tools.file_tools_read_tracking import _read_tracker
+        from tools.builtin.files.tracking import _read_tracker
         tid = "neg-cache-search-3"
         _read_tracker.pop(tid, None)
 
@@ -749,7 +749,7 @@ class TestNotFoundCache:
         mock_get.return_value = mock_ops
 
         from tools.builtin.files.tool import read_file_tool, search_tool
-        from tools.file_tools_read_tracking import _read_tracker
+        from tools.builtin.files.tracking import _read_tracker
         tid = "neg-cache-namespace-4"
         _read_tracker.pop(tid, None)
 
@@ -782,7 +782,7 @@ class TestNotFoundCache:
         mock_get.return_value = mock_ops
 
         from tools.builtin.files.tool import read_file_tool, write_file_tool
-        from tools.file_tools_read_tracking import _read_tracker
+        from tools.builtin.files.tracking import _read_tracker
         tid = "neg-cache-write-invalidate-5"
         _read_tracker.pop(tid, None)
 
@@ -800,7 +800,7 @@ class TestNotFoundCache:
 
     def test_not_found_ttl_expires(self):
         # A cache entry older than _NOT_FOUND_TTL_SECONDS must be discarded.
-        from tools.file_tools_read_tracking import (
+        from tools.builtin.files.tracking import (
             _NOT_FOUND_TTL_SECONDS, _check_not_found_cache, _read_tracker, _read_tracker_lock,
             _record_not_found)
 
@@ -827,7 +827,7 @@ class TestNotFoundCache:
         by a terminal command or any external process, NOT write_file_tool —
         must be served for real on the next read. The agent pattern
         'check for file → create it → read it' breaks otherwise."""
-        from tools.file_tools_read_tracking import _check_not_found_cache, _record_not_found, _read_tracker
+        from tools.builtin.files.tracking import _check_not_found_cache, _record_not_found, _read_tracker
 
         tid = "neg-cache-oob-read"
         _read_tracker.pop(tid, None)
@@ -851,7 +851,7 @@ class TestNotFoundCache:
     def test_out_of_band_creation_defeats_cached_search_miss(self, tmp_path):
         """Same contract for search roots: creating a file under a
         previously-missing directory must defeat the cached 'Path not found'."""
-        from tools.file_tools_read_tracking import _check_not_found_cache, _record_not_found, _read_tracker
+        from tools.builtin.files.tracking import _check_not_found_cache, _record_not_found, _read_tracker
 
         tid = "neg-cache-oob-search"
         _read_tracker.pop(tid, None)
@@ -870,8 +870,8 @@ class TestNotFoundCache:
     def test_notify_other_tool_call_clears_not_found(self):
         """Belt-and-suspenders: any non-read tool (terminal etc.) invalidates
         the task's negative cache via the dispatcher's notify hook."""
-        from tools.file_tools_read_tracking import _check_not_found_cache, _record_not_found, _read_tracker
-        from tools.file_tools_read_tracking import notify_other_tool_call
+        from tools.builtin.files.tracking import _check_not_found_cache, _record_not_found, _read_tracker
+        from tools.builtin.files.tracking import notify_other_tool_call
 
         tid = "neg-cache-notify"
         _read_tracker.pop(tid, None)
@@ -932,6 +932,7 @@ class TestSecretFileReadRedaction:
             self.matches = matches
             self.files = []
             self.counts = {}
+            self.total_count = len(matches)
 
         def to_dict(self, densify=False):
             return {

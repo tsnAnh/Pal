@@ -313,8 +313,7 @@ def test_a_live_account_going_away_leaves_the_tools_a_dead_sibling_account_still
 
 def test_a_call_whose_transport_failed_after_the_sign_in_check_still_gets_the_sign_in_again_error(servers, pal, monkeypatch):
     from tools.mcp import handlers
-    from tools.mcp.models import _resolve_server_key
-    from tools.mcp import connection as core
+    from tools.mcp.models import _resolve_server_key, get_runtime_store
 
     authorization, mcp = servers
     sign_in(pal, authorization, mcp)
@@ -325,7 +324,7 @@ def test_a_call_whose_transport_failed_after_the_sign_in_check_still_gets_the_si
 
     def transport_fails_then_marker_lands(*args, **kwargs):
         verdict = gate(*args, **kwargs)
-        server = core._servers[_resolve_server_key(name)]
+        server = get_runtime_store().servers[_resolve_server_key(name)]
         server.session = None
         server._ready.clear()
         HermesTokenStorage(name).mark_reauth_required("token_rejected")

@@ -151,7 +151,8 @@ def _typed_by(actor, **owner):
     sender = SenderFacts(user_id=actor, scope_id="T1", same_scope=True, is_bot=False, is_restricted=False,
                          display_name="Ada")
     admission = decide_admission(False, None, policy, sender)
-    event = SimpleNamespace(internal=False, text="post it", **event_audience_fields(admission, "post it", None))
+    event = SimpleNamespace(internal=False, text="post it", turn_origin=lambda: None,
+                            **event_audience_fields(admission, "post it", None))
     with Owner(choice="deny", turn_event=event, platform="slack", actor_id=actor, **owner) as chat:
         _fresh_turn()
         error, _ = mcp_action_gate.gate(ASK_EVERYTHING, "slack", "slack_post_message",

@@ -11,7 +11,7 @@ from types import SimpleNamespace
 
 import pytest
 
-import model_tools
+from tools import calls as call_path, schemas as tool_schemas
 from gateway import device_connectors
 from tools import devices_tool, mcp_action_gate, slack_tools
 from approval import gate as approval
@@ -35,25 +35,25 @@ def services(monkeypatch):
         if entry.toolset != "iphone":
             monkeypatch.setattr(entry, "check_fn", None)
     monkeypatch.setattr(device_connectors, "any_enabled", lambda _home: state["registered"])
-    model_tools._clear_tool_defs_cache()
+    tool_schemas._clear_tool_defs_cache()
     yield state
-    model_tools._clear_tool_defs_cache()
+    tool_schemas._clear_tool_defs_cache()
 
 
 def _names(toolsets, disabled=None, *, assembled):
-    defs = model_tools.get_tool_definitions(
+    defs = tool_schemas.get_tool_definitions(
         enabled_toolsets=toolsets, disabled_toolsets=disabled, quiet_mode=True,
         skip_tool_search_assembly=not assembled)
     return [d["function"]["name"] for d in defs]
 
 
 def _description(toolsets, disabled=None):
-    defs = model_tools.get_tool_definitions(enabled_toolsets=toolsets, disabled_toolsets=disabled, quiet_mode=True)
+    defs = tool_schemas.get_tool_definitions(enabled_toolsets=toolsets, disabled_toolsets=disabled, quiet_mode=True)
     return next(d["function"]["description"] for d in defs if d["function"]["name"] == "tool_search")
 
 
 def _bridge(name, args, toolsets, disabled=None):
-    result, redispatch = model_tools._dispatch_bridge_tool(name, args, toolsets, disabled)
+    result, redispatch = call_path._dispatch_bridge_tool(name, args, toolsets, disabled)
     return redispatch if result is None else json.loads(result)
 
 
@@ -94,7 +94,7 @@ def test_deferred_names_are_listed_in_the_description_without_schemas(services):
 def test_device_tools_follow_the_registered_device(services):
     toolsets = SESSIONS["iphone_chat"][0]
     services["registered"] = False
-    model_tools._clear_tool_defs_cache()
+    tool_schemas._clear_tool_defs_cache()
     assert not DEVICE_TOOLS & set(_names(toolsets, assembled=False))
     assert not any(name in _description(toolsets) for name in DEVICE_TOOLS)
     found = _bridge("tool_search", {"queries": ["device", "iphone"]}, toolsets)
@@ -102,7 +102,7 @@ def test_device_tools_follow_the_registered_device(services):
     assert _blocked(_call("device", toolsets), "not available in this execution context")
 
     services["registered"] = True
-    model_tools._clear_tool_defs_cache()
+    tool_schemas._clear_tool_defs_cache()
     assert not DEVICE_TOOLS & set(_names(toolsets, assembled=True))
     description = _description(toolsets)
     assert all(name in description for name in DEVICE_TOOLS)
@@ -165,7 +165,7 @@ def test_a_slack_write_through_the_bridge_still_asks_the_owner_and_denial_sends_
     outcome = _call("slack_post_message", toolsets, {"channel": "C0GEN", "text": "hello"})
 
     assert isinstance(outcome, tuple) and outcome[0] == "slack_post_message"
-    result = json.loads(model_tools.handle_function_call(
+    result = json.loads(call_path.handle_function_call(
         "tool_call", {"calls": [{"name": "slack_post_message", "arguments": {"channel": "C0GEN", "text": "hello"}}]},
         enabled_toolsets=toolsets))
     assert result["code"] == "approval_denied" and len(owner.cards) == 1
@@ -192,14 +192,14 @@ def test_a_deferred_device_shell_call_hits_the_per_device_capability_without_ask
     arguments = {"device": "Studio Mac", "action": "shell.run", "args": {"command": "ls"}}
     toolsets = SESSIONS["iphone_chat"][0]
 
-    via_bridge = json.loads(model_tools.handle_function_call(
+    via_bridge = json.loads(call_path.handle_function_call(
         "tool_call", {"calls": [{"name": "device", "arguments": arguments}]}, enabled_toolsets=toolsets))
-    direct = json.loads(model_tools.handle_function_call("device", arguments, enabled_toolsets=toolsets))
+    direct = json.loads(call_path.handle_function_call("device", arguments, enabled_toolsets=toolsets))
 
     assert via_bridge["success"] is True and direct["success"] is True
     assert len(reached) == 2
 
     view.connectors["shell"] = DeviceConnectorState.OFF
-    off = json.loads(model_tools.handle_function_call(
+    off = json.loads(call_path.handle_function_call(
         "tool_call", {"calls": [{"name": "device", "arguments": arguments}]}, enabled_toolsets=toolsets))
     assert off["code"] == "connector_off" and len(reached) == 2

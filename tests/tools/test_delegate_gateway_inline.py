@@ -65,7 +65,7 @@ def _delegate(agent) -> dict:
     ({"delegation": {"gateway_mode": "inline"}}, True), ({"delegation": {"gateway_mode": " Inline "}}, True),
 ])
 def test_a_gateway_chat_detaches_unless_it_asks_to_join(config, joins):
-    from agent.subagents.spawn import session_joins_delegation
+    from tools.delegate_task_tool import session_joins_delegation
     from agent.subagents.config import gateway_delegation_inline
 
     agent = _built(inline=gateway_delegation_inline(config))
