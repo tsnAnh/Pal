@@ -28,7 +28,7 @@ HELD_TEXT = "and add the Q3 numbers"
 
 class _Adapter(BasePlatformAdapter):
     def __init__(self):
-        super().__init__(PlatformConfig(enabled=True, token="t"), Platform.MATRIX)
+        super().__init__(PlatformConfig(enabled=True, token="t"), Platform.SLACK)
         self.sent: list[str] = []
 
     async def connect(self, *, is_reconnect: bool = False):
@@ -48,8 +48,8 @@ class _Adapter(BasePlatformAdapter):
 def _event(user_id: str, text: str) -> MessageEvent:
     # A thread in a shared room: the session key carries no user part, so everyone in the
     # thread lands on the same session.
-    source = SessionSource(platform=Platform.MATRIX, chat_id="!room:hs", chat_type="group",
-                          user_id=user_id, thread_id="$thread")
+    source = SessionSource(platform=Platform.SLACK, chat_id="C0ROOM", chat_type="group",
+                          user_id=user_id, thread_id="1700000000.000100")
     return MessageEvent(text=text, message_type=MessageType.TEXT, source=source,
                         message_id=f"{user_id}:{text}")
 
@@ -221,9 +221,12 @@ async def test_accepted_stop_drops_a_held_burst_before_its_slow_reply(monkeypatc
     """A non-serial adapter's held busy burst whose window ends while the /stop reply is still in
     flight: dropped at the runner's acceptance, it never commits past the stop's route fence."""
     from gateway.session_ingress_burst import holds_busy_burst
-    from tests.gateway.test_busy_burst_serial_reader import _busy_owner, _signal
-    adapter, source = _signal(monkeypatch)
-    monkeypatch.setattr(adapter, "serial_receive_loop", False, raising=False)  # Telegram/Matrix-like
+    from plugins.platforms.telegram.adapter import TelegramAdapter
+    from tests.gateway.test_busy_burst_serial_reader import _busy_owner
+    monkeypatch.setenv("TELEGRAM_ALLOWED_USERS", "15550001")
+    adapter = TelegramAdapter(PlatformConfig(enabled=True, token="123456:test-token"))
+    source = adapter.build_source(chat_id="15550001", chat_type="dm", user_id="15550001")
+    monkeypatch.setattr(adapter, "serial_receive_loop", False, raising=False)
     owner = await _busy_owner(monkeypatch, adapter, source, busy_text_mode="queue", busy_text_timing=(0.3, 1.0))
     burst = asyncio.create_task(adapter.handle_message(MessageEvent(text="B", source=source, message_id="B")))
     await async_wait_until(lambda: holds_busy_burst(adapter, owner.key), timeout=5)
@@ -398,20 +401,19 @@ async def test_a_drain_started_under_a_settled_refusal_releases_the_session():
 
 @pytest.mark.asyncio
 async def test_a_message_during_a_refusal_after_the_owner_finished_keeps_the_held_burst(monkeypatch):
-    """A shared Signal group: the owner's held burst B, a stranger's refused /stop still replying when
+    """A shared Telegram group: the owner's held burst B, a stranger's refused /stop still replying when
     the owner's turn ends, then the stranger's message Z. Z's stale-lock heal must not drop B: the
     replying command settles the session itself."""
-    from plugins.platforms.signal.adapter import SignalAdapter
+    from plugins.platforms.telegram.adapter import TelegramAdapter
     from tests.gateway.test_busy_burst_serial_reader import _busy_owner
-    monkeypatch.setenv("SIGNAL_ALLOWED_USERS", "+155****0001")
-    monkeypatch.setenv("SIGNAL_GROUP_ALLOWED_USERS", "*")
-    adapter = SignalAdapter(PlatformConfig(enabled=True, extra={"account": "+155****9999",
-                                                                "group_sessions_per_user": False}))
+    monkeypatch.setenv("TELEGRAM_ALLOWED_USERS", "15550001")
+    adapter = TelegramAdapter(PlatformConfig(enabled=True, token="123456:test-token",
+                                             extra={"group_sessions_per_user": False}))
     monkeypatch.setattr(adapter, "serial_receive_loop", False, raising=False)
 
     def member(user_id):
-        return adapter.build_source(chat_id="group:g1", chat_type="group", user_id=user_id)
-    owner = await _busy_owner(monkeypatch, adapter, member("+155****0001"),
+        return adapter.build_source(chat_id="-1001234567890", chat_type="group", user_id=user_id)
+    owner = await _busy_owner(monkeypatch, adapter, member("15550001"),
                               GatewayConfig(group_sessions_per_user=False), busy_text_mode="queue",
                               busy_text_timing=(5.0, 10.0))
     executed = owner.runner._handle_message_with_agent
@@ -421,7 +423,7 @@ async def test_a_message_during_a_refusal_after_the_owner_finished_keeps_the_hel
         texts.append(event.text)
         return await executed(event, *args)
     monkeypatch.setattr(owner.runner, "_handle_message_with_agent", turn)
-    burst = asyncio.create_task(adapter.handle_message(MessageEvent(text="B", source=member("+155****0001"),
+    burst = asyncio.create_task(adapter.handle_message(MessageEvent(text="B", source=member("15550001"),
                                                                     message_id="B")))
     await async_wait_until(lambda: holds_busy_burst(adapter, owner.key), timeout=5)
     replying, reply_gate, dispatch = asyncio.Event(), asyncio.Event(), adapter._message_handler
@@ -432,12 +434,12 @@ async def test_a_message_during_a_refusal_after_the_owner_finished_keeps_the_hel
             await reply_gate.wait()
         return await dispatch(event)
     adapter.set_message_handler(gated)
-    stop = asyncio.create_task(adapter.handle_message(MessageEvent(text="/stop", source=member("+155****0002"),
+    stop = asyncio.create_task(adapter.handle_message(MessageEvent(text="/stop", source=member("15550002"),
                                                                    message_id="S")))
     await asyncio.wait_for(replying.wait(), 5)
     settled = asyncio.create_task(owner.settle(2))  # the owner's turn A ends during the refusal
     await async_wait_until(lambda: adapter._session_task_is_stale(owner.key), timeout=5)
-    await adapter.handle_message(MessageEvent(text="Z", source=member("+155****0002"), message_id="Z"))
+    await adapter.handle_message(MessageEvent(text="Z", source=member("15550002"), message_id="Z"))
     reply_gate.set()
     await asyncio.wait_for(stop, 5)
     await async_wait_until(lambda: "B" in texts, timeout=15, what="the held burst B to run")

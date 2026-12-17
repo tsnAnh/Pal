@@ -5,19 +5,17 @@ public URL 302 to loopback/metadata and uploads the response into the chat.
 """
 import asyncio
 import socket
-from pathlib import Path
 
-import aiohttp
 import pytest
+
+aiohttp = pytest.importorskip("aiohttp")
 from aiohttp import web
 from aiohttp.abc import AbstractResolver
 
-from gateway.config import PlatformConfig
 from gateway.platforms.helpers import ssrf_checked_aiohttp_get
 from tools import url_safety
 
 PUBLIC_HOST = "redirector.test"
-WEIXIN_CDN_HOST = "novac2c.cdn.weixin.qq.com"
 INTERNAL_BODY = b"internal-only-body"
 
 
@@ -32,55 +30,17 @@ class _LoopbackResolver(AbstractResolver):
         pass
 
 
-async def _mattermost_fetch(session, url):
-    from plugins.platforms.mattermost.adapter import MattermostAdapter
-    adapter = MattermostAdapter(PlatformConfig(enabled=True, token="t", extra={"url": "http://127.0.0.1:9"}))
-    adapter._session, uploaded = session, []
-
-    async def upload(channel_id, data, filename, content_type):
-        uploaded.append(data)
-        return "file-id"
-
-    async def post_with_file(*args, **kwargs):
-        from gateway.platforms.base import SendResult
-        return SendResult(success=True, message_id="post-id")
-
-    async def send(*args, **kwargs):
-        from gateway.platforms.base import SendResult
-        return SendResult(success=True, message_id="text-fallback")
-    adapter._upload_file, adapter._post_with_file, adapter.send = upload, post_with_file, send
-    await adapter.send_image("channel", url)
-    loaded = await adapter._load_batch_image(url, 0)
-    return uploaded + ([loaded[0]] if loaded else [])
-
-
-async def _weixin_fetch(session, url):
-    from plugins.platforms.weixin.adapter import WeixinAdapter
-    adapter = WeixinAdapter(PlatformConfig(enabled=True, token="t", extra={}))
-    adapter._send_session = session
+async def _helper_fetch(session, url):
     try:
-        path = await adapter._download_remote_media(url)
+        async with ssrf_checked_aiohttp_get(session, url) as response:
+            return await response.read()
     except ValueError:
-        return []
-    return [await asyncio.to_thread(Path(path).read_bytes)]
-
-
-async def _weixin_cdn_fetch(session, url):
-    """Inbound media: ``full_url`` passes the CDN host allowlist, then the CDN answers 302."""
-    from plugins.platforms.weixin import adapter as weixin
-    try:
-        return [await weixin._download_and_decrypt_media(
-            session, cdn_base_url=weixin.WEIXIN_CDN_BASE_URL, encrypted_query_param=None, aes_key_b64=None,
-            full_url=url, timeout_seconds=30)]
-    except ValueError:
-        return []
+        return b""
 
 
 @pytest.mark.asyncio
-@pytest.mark.parametrize(("fetch", "public_host"), [
-    (_mattermost_fetch, PUBLIC_HOST), (_weixin_fetch, PUBLIC_HOST), (_weixin_cdn_fetch, WEIXIN_CDN_HOST),
-], ids=["mattermost", "weixin", "weixin-cdn"])
-async def test_redirect_to_private_address_is_not_followed(fetch, public_host, monkeypatch):
+async def test_redirect_to_private_address_is_not_followed(monkeypatch):
+    public_host = PUBLIC_HOST
     internal_hits = []
 
     async def internal(_request):
@@ -113,7 +73,7 @@ async def test_redirect_to_private_address_is_not_followed(fetch, public_host, m
 
     session = aiohttp.ClientSession(connector=aiohttp.TCPConnector(resolver=_LoopbackResolver()))
     try:
-        fetched = await fetch(session, f"http://{public_host}:{redirector_port}/image.png")
+        fetched = await _helper_fetch(session, f"http://{public_host}:{redirector_port}/image.png")
     finally:
         await session.close()
         for runner in runners:
@@ -194,42 +154,6 @@ async def test_redirect_does_not_forward_session_authorization_to_another_public
 
     # The first origin may authenticate; the second must not receive any HTTP request.
     assert seen == [(PUBLIC_HOST, "Bearer origin-secret")]
-
-
-@pytest.mark.asyncio
-async def test_weixin_cdn_media_downloads_when_a_fake_ip_resolver_answers_the_cdn(monkeypatch):
-    """Inbound CDN URLs are vetted by the allowlist or the configured CDN base, never by DNS; a local
-    fake-ip proxy (198.18.0.0/15) answering the CDN host must not drop the media."""
-    from plugins.platforms.weixin import adapter as weixin
-
-    async def cdn(_request):
-        return web.Response(body=b"cdn-bytes")
-
-    app = web.Application()
-    app.router.add_get("/{tail:.*}", cdn)
-    runner = web.AppRunner(app)
-    await runner.setup()
-    site = web.TCPSite(runner, "127.0.0.1", 0)
-    await site.start()
-    port = site._server.sockets[0].getsockname()[1]
-
-    real_getaddrinfo = url_safety._getaddrinfo
-
-    def getaddrinfo(host, port=None):
-        if host == WEIXIN_CDN_HOST:
-            return [(socket.AF_INET, socket.SOCK_STREAM, 6, "", ("198.18.0.7", port or 0))]
-        return real_getaddrinfo(host, port)
-    monkeypatch.setattr(url_safety, "_getaddrinfo", getaddrinfo)
-
-    try:
-        async with aiohttp.ClientSession(connector=aiohttp.TCPConnector(resolver=_LoopbackResolver())) as session:
-            data = await weixin._download_and_decrypt_media(
-                session, cdn_base_url=f"http://{WEIXIN_CDN_HOST}:{port}/c2c", encrypted_query_param="q",
-                aes_key_b64=None, full_url=None, timeout_seconds=30)
-    finally:
-        await runner.cleanup()
-
-    assert data == b"cdn-bytes"
 
 
 @pytest.mark.asyncio

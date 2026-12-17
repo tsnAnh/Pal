@@ -34,13 +34,6 @@ GROUPS = (
     )),
     _Group("messaging", "Other messaging apps", (
         ("DISCORD_BOT_TOKEN", "Discord bot token"),
-        ("MATTERMOST_TOKEN", "Mattermost token"),
-        ("MATRIX_ACCESS_TOKEN", "Matrix access token"),
-        ("MATRIX_RECOVERY_KEY", "Matrix recovery key"),
-        ("BLUEBUBBLES_PASSWORD", "BlueBubbles password"),
-        ("QQ_CLIENT_SECRET", "QQ client secret"),
-        ("IRC_SERVER_PASSWORD", "IRC server password"),
-        ("IRC_NICKSERV_PASSWORD", "IRC NickServ password"),
     )),
 )
 

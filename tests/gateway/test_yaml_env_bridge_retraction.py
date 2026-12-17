@@ -9,7 +9,7 @@ from gateway.config_loader import load_yaml_layer
 from gateway.platforms._shared import bridged_env_digest, bridged_env_marker
 
 
-_NAMES = ("TELEGRAM_REACTIONS", "TELEGRAM_ALLOWED_USERS", "TELEGRAM_REQUIRE_MENTION", "SIGNAL_REQUIRE_MENTION")
+_NAMES = ("TELEGRAM_REACTIONS", "TELEGRAM_ALLOWED_USERS", "TELEGRAM_REQUIRE_MENTION")
 
 
 @pytest.fixture(autouse=True)
@@ -122,14 +122,6 @@ def test_core_fallback_retains_ownership_after_platform_block_is_removed(tmp_pat
     assert os.environ["TELEGRAM_REQUIRE_MENTION"] == "true"
     _load(tmp_path, "{}\n")
     assert "TELEGRAM_REQUIRE_MENTION" not in os.environ
-
-
-def test_signal_core_key_uses_the_same_refresh_and_retraction_contract(tmp_path):
-    _load(tmp_path, "signal:\n  require_mention: true\n")
-    _load(tmp_path, "signal:\n  require_mention: false\n")
-    assert os.environ["SIGNAL_REQUIRE_MENTION"] == "false"
-    _load(tmp_path, "{}\n")
-    assert "SIGNAL_REQUIRE_MENTION" not in os.environ
 
 
 def test_missing_config_file_also_retracts_a_previous_bridge_value(tmp_path):

@@ -4,7 +4,6 @@ an over-cap body (chunked, no Content-Length) is refused whole, and never upload
 
 import threading
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
-from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import MagicMock
 from urllib.parse import parse_qs, urlparse
@@ -119,62 +118,11 @@ def _telegram(uploaded):
     return a
 
 
-def _feishu(uploaded):
-    from plugins.platforms.feishu.adapter import FeishuAdapter
-    a = FeishuAdapter(PlatformConfig())
-    a.send = _ok
-
-    async def _send_file(chat_id, file_path=None, image_path=None, **_kwargs):
-        uploaded.append(Path(file_path or image_path).stat().st_size)
-        return SendResult(success=True, message_id="1")
-
-    a.send_document = a.send_image_file = _send_file
-    return a
-
-
-def _mattermost(uploaded):
-    import aiohttp
-    from plugins.platforms.mattermost.adapter import MattermostAdapter
-    a = MattermostAdapter(PlatformConfig(enabled=True, token="t", extra={"url": "https://mm.example.com"}))
-    a._session = aiohttp.ClientSession()
-    a.send = _ok
-
-    async def _upload_file(_chat_id, data, *_args):
-        uploaded.append(len(data))
-        return "fid"
-
-    async def _post(*_args, **_kwargs):
-        return {"id": "post"}
-
-    a._upload_file, a._post_message, a._post_with_file = _upload_file, _post, _ok
-    return a
-
-
-def _weixin(uploaded):
-    import aiohttp
-    from plugins.platforms.weixin.adapter import WeixinAdapter
-    a = WeixinAdapter(PlatformConfig(enabled=True, token="t", extra={"account_id": "acct"}))
-    a._send_session = aiohttp.ClientSession()
-    a.send = _ok
-
-    async def send_document(_chat_id, file_path, **_kwargs):
-        uploaded.append(Path(file_path).stat().st_size)
-        return SendResult(success=True, message_id="1")
-
-    a.send_document = send_document
-    return a
-
-
 # path id -> (adapter factory, how the reply's image URL reaches the adapter)
 SENDS = {
     "slack-send_image": (_slack, lambda a, url: a.send_image("C1", url)),
     "slack-send_multiple_images": (_slack, lambda a, url: a.send_multiple_images("C1", [(url, "")])),
     "telegram-send_image": (_telegram, lambda a, url: a.send_image("42", url)),
-    "feishu-send_animation": (_feishu, lambda a, url: a.send_animation("oc_1", url)),
-    "mattermost-send_image": (_mattermost, lambda a, url: a.send_image("ch", url)),
-    "mattermost-send_multiple_images": (
-        _mattermost, lambda a, url: a.send_multiple_images("ch", [(url, "")])),
-    "weixin-send_multiple_images": (_weixin, lambda a, url: a.send_multiple_images("wx", [(url, "")])),
 }
 
 
@@ -184,22 +132,17 @@ async def test_reply_image_url_is_uploaded_whole_under_the_cap_and_refused_over_
     make, send = SENDS[path]
     uploaded: list[int] = []
     adapter = make(uploaded)
-    try:
-        await send(adapter, f"{image_host}/ok.png?size={CAP // 2}")
-        assert uploaded == [CAP // 2], "an under-cap image must still be uploaded whole"
+    await send(adapter, f"{image_host}/ok.png?size={CAP // 2}")
+    assert uploaded == [CAP // 2], "an under-cap image must still be uploaded whole"
 
-        uploaded.clear()
-        TEXTS.clear()
-        huge_path = f"/huge.png?size={HUGE}"
-        huge_done = _ChunkedImage.expect(huge_path)
-        await send(adapter, f"{image_host}{huge_path}")
-        assert uploaded == [], f"an over-cap image reached the upload ({uploaded} bytes)"
-        # The refused image already left the reply text, so its link survives as text.
-        assert any("huge.png" in text for text in TEXTS), f"the refused image vanished: {TEXTS}"
-    finally:
-        for session in (getattr(adapter, "_session", None), getattr(adapter, "_send_session", None)):
-            if session is not None:
-                await session.close()
+    uploaded.clear()
+    TEXTS.clear()
+    huge_path = f"/huge.png?size={HUGE}"
+    huge_done = _ChunkedImage.expect(huge_path)
+    await send(adapter, f"{image_host}{huge_path}")
+    assert uploaded == [], f"an over-cap image reached the upload ({uploaded} bytes)"
+    # The refused image already left the reply text, so its link survives as text.
+    assert any("huge.png" in text for text in TEXTS), f"the refused image vanished: {TEXTS}"
     # The download stops near the cap: buffering the whole body and rejecting it after would let
     # the server finish writing every byte (an aiohttp session holds the socket until it closes).
     assert huge_done.wait(10)
@@ -214,30 +157,23 @@ def _failing_batch(make):
         async def _boom(*_args, **_kwargs):
             raise RuntimeError("batch post failed")
 
-        if hasattr(adapter, "_post_message"):  # Mattermost
-            adapter._post_message = _boom
-        else:  # Slack
-            adapter._client_for = lambda *_a: SimpleNamespace(files_upload_v2=_boom)
+        adapter._client_for = lambda *_a: SimpleNamespace(files_upload_v2=_boom)
         return adapter
     return factory
 
 
 @pytest.mark.asyncio
-@pytest.mark.parametrize("make", [_slack, _mattermost], ids=["slack", "mattermost"])
+@pytest.mark.parametrize("make", [_slack], ids=["slack"])
 async def test_batch_fallback_does_not_resend_links_already_sent_as_text(image_host, make):
     """A refused image's link goes out as text once; when the batch post then fails, the
     per-image fallback retries only the images that are still owed."""
     uploaded: list[int] = []
     adapter = _failing_batch(make)(uploaded)
     TEXTS.clear()
-    try:
-        result = await adapter.send_multiple_images("C1", [
-            (f"{image_host}/huge.png?size={HUGE}", "too big"),
-            (f"{image_host}/ok.png?size={CAP // 2}", "fine"),
-        ])
-    finally:
-        if getattr(adapter, "_session", None) is not None:
-            await adapter._session.close()
+    result = await adapter.send_multiple_images("C1", [
+        (f"{image_host}/huge.png?size={HUGE}", "too big"),
+        (f"{image_host}/ok.png?size={CAP // 2}", "fine"),
+    ])
     assert result.success
     assert sum("huge.png" in text for text in TEXTS) == 1, f"refused link sent more than once: {TEXTS}"
     assert CAP // 2 in uploaded, "the remaining image was not retried"

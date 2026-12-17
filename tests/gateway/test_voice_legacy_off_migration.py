@@ -54,8 +54,8 @@ async def test_an_explicit_voice_command_overrides_the_legacy_off(tmp_path):
 
 
 @pytest.mark.parametrize(("platform", "chat_id"), [
-    (Platform.MATRIX, "!room:example.org"),  # room ids carry the homeserver after a colon
-    (Platform.SIGNAL, "group:aGVsbG8="),  # Signal group chats are "group:<id>"
+    (Platform.DISCORD, "!room:example.org"),
+    (Platform.DISCORD, "group:aGVsbG8="),
     (Platform.SLACK, "C0123ABCD"),
     (Platform.TELEGRAM, "-1001234567890"),
 ])

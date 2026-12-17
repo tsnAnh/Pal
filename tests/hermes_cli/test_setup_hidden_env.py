@@ -58,14 +58,27 @@ class TestCliWizard:
         monkeypatch.setenv("HERMES_HOME", str(tmp_path))
         return tmp_path
 
+    _PLATFORM = {
+        "key": "acmechat", "label": "AcmeChat", "emoji": "💬", "token_var": "ACMECHAT_TOKEN",
+        "vars": [
+            {"name": "ACMECHAT_URL", "prompt": "Server URL", "password": False, "help": "Server URL."},
+            {"name": "ACMECHAT_TOKEN", "prompt": "Bot token", "password": True, "help": "Bot token."},
+            {"name": "ACMECHAT_ALLOWED_USERS", "prompt": "Allowed user IDs", "password": False,
+             "is_allowlist": True, "help": "Your user ID."},
+            {"name": "ACMECHAT_HOME_CHANNEL", "prompt": "Home channel ID", "password": False,
+             "help": "Channel for cron delivery."},
+            {"name": "ACMECHAT_REPLY_MODE", "prompt": "Reply mode", "password": False,
+             "help": "off or thread."},
+        ],
+    }
+
     def _run(self, answers, monkeypatch):
         import io
 
         from hermes_cli import gateway as gw
 
-        platform = next(p for p in gw._PLATFORMS if p["key"] == "mattermost")
         monkeypatch.setattr("sys.stdin", io.StringIO("\n".join(answers) + "\n"))
-        gw._setup_standard_platform(dict(platform))
+        gw._setup_standard_platform(dict(self._PLATFORM))
 
     def _env(self, home):
         path = home / ".env"
@@ -87,10 +100,10 @@ class TestCliWizard:
         )
 
         written = self._env(home)
-        assert written.get("MATTERMOST_URL") == "https://mm.example.com"
-        assert written.get("MATTERMOST_TOKEN") == "tok-abc"
-        assert "MATTERMOST_HOME_CHANNEL" not in written
-        assert "MATTERMOST_REPLY_MODE" not in written
+        assert written.get("ACMECHAT_URL") == "https://mm.example.com"
+        assert written.get("ACMECHAT_TOKEN") == "tok-abc"
+        assert "ACMECHAT_HOME_CHANNEL" not in written
+        assert "ACMECHAT_REPLY_MODE" not in written
 
         out = capsys.readouterr().out
         assert "Home channel" not in out
@@ -100,7 +113,7 @@ class TestCliWizard:
         """Proves the token wasn't swept out along with the knobs."""
         self._run(["https://mm.example.com", ""], monkeypatch)
 
-        assert "MATTERMOST_TOKEN" not in self._env(home)
+        assert "ACMECHAT_TOKEN" not in self._env(home)
 
 
 class TestStillConfigurable:

@@ -21,6 +21,20 @@ from tests.pm._fixtures import isolated_python
 from tests.pm.test_source_update_launch import source_launch
 
 
+_SDK_ANCHORS = {
+    "mcp": "",
+    "slack_bolt.__init__": "",
+    "slack_bolt.async_app": "AsyncApp = object\n",
+    "slack_bolt.adapter.__init__": "",
+    "slack_bolt.adapter.socket_mode.__init__": "",
+    "slack_bolt.adapter.socket_mode.async_handler": "AsyncSocketModeHandler = object\n",
+    "slack_sdk.__init__": "",
+    "slack_sdk.errors": "SlackApiError = Exception\n",
+    "slack_sdk.web.__init__": "",
+    "slack_sdk.web.async_client": "AsyncWebClient = object\n",
+}
+
+
 @pytest.fixture
 def configured_update(source_launch, tmp_path, monkeypatch):
     root, _, _ = source_launch
@@ -31,8 +45,8 @@ def configured_update(source_launch, tmp_path, monkeypatch):
     # Reuse installed core libraries without exposing the updater's site tree:
     # neither SDK, executable .pth hooks, nor editable package finders cross over.
     for path in Path(sysconfig.get_path("purelib")).iterdir():
-        if (path.name in {"lark_oapi", "mcp", "__pycache__"}
-                or path.name.startswith(("lark_oapi-", "mcp-", "__editable__"))
+        if (path.name in {"slack_bolt", "slack_sdk", "mcp", "__pycache__"}
+                or path.name.startswith(("slack_bolt-", "slack_sdk-", "mcp-", "__editable__"))
                 or path.suffix == ".pth" or (site / path.name).exists()):
             continue
         (site / path.name).symlink_to(path, target_is_directory=path.is_dir())
@@ -66,14 +80,14 @@ def configured_update(source_launch, tmp_path, monkeypatch):
     home = tmp_path / "home"
     config = home / "config.yaml"
     config.write_text(
-        "platforms:\n  feishu:\n    enabled: true\n    extra:\n      app_id: cli_x\n      app_secret: y\n"
+        "platforms:\n  slack:\n    enabled: true\n    token: xoxb-fixture\n"
         "mcp_servers:\n  fixture:\n    command: must-not-run\n",
         encoding="utf-8",
     )
     monkeypatch.setenv("HERMES_DISABLE_LAZY_INSTALLS", "1")
     # A stale positive verdict in the updater must not conceal missing child SDKs.
     from types import ModuleType
-    for name in ("lark_oapi", "mcp"):
+    for name in ("slack_bolt", "slack_sdk", "mcp"):
         monkeypatch.setitem(sys.modules, name, ModuleType(name))
     return root, selected, site, config, build_in_child
 
@@ -85,7 +99,7 @@ def test_update_names_missing_configured_features_from_selected_child(configured
     build()
     out = capfd.readouterr().out
     assert "fail to load them on restart" in out
-    assert "Feishu / Lark" in out and "MCP servers" in out
+    assert "    - Slack:" in out and "MCP servers" in out
     assert "hermes setup" in out and "hermes pm" in out
     target = json.loads(next(line.removeprefix("TARGET=") for line in out.splitlines() if line.startswith("TARGET=")))
     assert Path(target["prefix"]) == selected
@@ -94,8 +108,10 @@ def test_update_names_missing_configured_features_from_selected_child(configured
     assert not (root / ".update-incomplete").exists()
 
     # Only the target gains the anchors; no updater module/cache is repaired.
-    for name in ("lark_oapi", "mcp"):
-        (site / f"{name}.py").write_text("# Passive dependency-probe fixture.\n", encoding="utf-8")
+    for module, body in _SDK_ANCHORS.items():
+        path = site.joinpath(*module.split(".")).with_suffix(".py")
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(body, encoding="utf-8")
     build()
     assert "fail to load them on restart" not in capfd.readouterr().out
     assert runtime_facts_path(root).read_bytes() == facts
@@ -105,8 +121,8 @@ def test_update_names_missing_configured_features_from_selected_child(configured
 def test_unconfigured_or_disabled_features_are_quiet(configured_update, capfd):
     root, _, _, config, build = configured_update
     for body in (
-        "platforms:\n  feishu:\n    enabled: false\n    extra:\n      app_id: cli_x\n      app_secret: y\n",
-        "platforms:\n  feishu:\n    enabled: true\n",
+        "platforms:\n  slack:\n    enabled: false\n    token: xoxb-fixture\n",
+        "platforms:\n  slack:\n    enabled: true\n",
     ):
         config.write_text(body, encoding="utf-8")
         build()
@@ -114,7 +130,7 @@ def test_unconfigured_or_disabled_features_are_quiet(configured_update, capfd):
         assert "TARGET=" in out
         assert "fail to load them on restart" not in out
         assert "MCP servers" not in out
-        assert "Feishu / Lark:" not in out
+        assert "Slack:" not in out
         assert not (root / ".update-incomplete").exists()
 
 

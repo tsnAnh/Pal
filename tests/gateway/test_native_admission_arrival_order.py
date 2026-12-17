@@ -18,7 +18,7 @@ from tests.gateway.test_shared_busy_receive_loop import Adapter
 from tests.waiting import async_wait_until
 from tests.fixtures.storage_holder import raw_holder
 
-X, Y = '15551234567@s.whatsapp.net', '15557654321@s.whatsapp.net'
+X, Y = '15551234567', '15557654321'
 
 
 def _order(authority):
@@ -79,7 +79,7 @@ async def test_media_then_quick_text_keep_arrival_order(tmp_path, monkeypatch, b
         await asyncio.to_thread(entered.wait, 5)
         text = MessageEvent(text='what is this?', source=source, message_id='t1')
         second = asyncio.create_task(adapter.handle_message(text))
-        # A serial reader (Signal, IRC) awaits this: it returns once the text queues behind the
+        # A serial reader awaits this: it returns once the text queues behind the
         # video, without acknowledging it (main commits the text here, ahead of the video).
         assert second in (await asyncio.wait({second}, timeout=2.0))[0], 'the reader waited for the capture'
         assert 't1' not in _order(authority) and text._gateway_accepted is False
@@ -95,14 +95,14 @@ async def test_media_then_quick_text_keep_arrival_order(tmp_path, monkeypatch, b
 
 
 async def _held_owner(tmp_path, monkeypatch):
-    """Real authority over SQLite, WhatsApp sources, the capture held on an Event; no drain."""
-    from plugins.platforms.whatsapp.adapter import WhatsAppAdapter
-    monkeypatch.setenv('WHATSAPP_ALLOWED_USERS', '15551234567,15557654321')
+    """Real authority over SQLite, Telegram sources, the capture held on an Event; no drain."""
+    from plugins.platforms.telegram.adapter import TelegramAdapter
+    monkeypatch.setenv('TELEGRAM_ALLOWED_USERS', '15551234567,15557654321')
     monkeypatch.setattr(SessionAuthority, '_schedule', lambda self, ref: None)
     entered, release = _hold_capture(monkeypatch)
     runner = GatewayRunner(GatewayConfig(sessions_dir=tmp_path / 'sessions'))
-    adapter = WhatsAppAdapter(PlatformConfig(enabled=True, extra={'session_path': str(tmp_path / 'wa')}))
-    runner.adapters = {Platform.WHATSAPP: adapter}
+    adapter = TelegramAdapter(PlatformConfig(enabled=True, token='t'))
+    runner.adapters = {Platform.TELEGRAM: adapter}
     authority = await initialize_session_authority(runner, profile_id='default', instance_id='held')
     clip = tmp_path / 'clip.mp4'
     clip.write_bytes(b'video-bytes' * 1000)

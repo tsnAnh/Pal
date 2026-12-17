@@ -1,8 +1,7 @@
-"""config.yaml ``platforms.<name>.allowed_users`` gates DMs on the platforms moved from core into plugins.
+"""config.yaml ``platforms.<name>.allowed_users`` gates DMs on the bundled plugin platforms.
 
 Their registry entries declare ``allowed_users_env``, so with no env allowlist the gateway reads the live
-adapter's ``extra.allowed_users``, as it already does for Telegram, Discord, Slack and the other plugin
-platforms. Listed senders are admitted; everyone else stays default-deny.
+adapter's ``extra.allowed_users``. Listed senders are admitted; everyone else stays default-deny.
 """
 
 from types import SimpleNamespace
@@ -13,10 +12,10 @@ import pytest
 from gateway.config import GatewayConfig, Platform, PlatformConfig
 from gateway.session import SessionSource
 
-_MOVED = ("signal", "weixin", "bluebubbles", "qqbot", "whatsapp_cloud")
+_PLUGIN_PLATFORMS = ("telegram", "discord", "slack")
 
 
-@pytest.mark.parametrize("platform", _MOVED)
+@pytest.mark.parametrize("platform", _PLUGIN_PLATFORMS)
 def test_yaml_allowed_users_admits_listed_dm_sender_only(monkeypatch, platform):
     import os
 

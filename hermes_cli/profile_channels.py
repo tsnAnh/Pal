@@ -30,12 +30,9 @@ from typing import Dict, Iterable, List, Optional, Set, Tuple
 logger = logging.getLogger(__name__)
 
 # Historical env prefixes that do not match a platform's config id. They SUPPLEMENT the canonical
-# ``<PLATFORM>_`` prefix (``WECOM_DM_POLICY`` and ``SMS_WEBHOOK_PORT`` are wecom / sms keys too).
+# ``<PLATFORM>_`` prefix.
 _PLATFORM_ENV_PREFIX_ALIASES: dict[str, tuple[str, ...]] = {
-    "email": ("EMAIL_",),
-    "qqbot": ("QQ_",),
     "relay": ("GATEWAY_RELAY_",),
-    "sms": ("TWILIO_",),
 }
 
 # Pseudo-platform for gateway-wide channel policy: not an adapter, but a clone that inherits the
@@ -43,12 +40,6 @@ _PLATFORM_ENV_PREFIX_ALIASES: dict[str, tuple[str, ...]] = {
 GATEWAY_POLICY_ID = "gateway"
 _GATEWAY_POLICY_KEYS = ("GATEWAY_ALLOW_ALL_USERS", "GATEWAY_ALLOWED_USERS")
 
-# Prefixes a messaging adapter shares with a NON-channel capability. Their credentials belong to the
-# channel only while the source runs that adapter; the adapter's policy keys are channel-only always.
-_SHARED_WITH_TOOLS: dict[str, tuple[str, ...]] = {
-    "sms": ("TWILIO_",),           # telephony skill reads TWILIO_ACCOUNT_SID / TWILIO_AUTH_TOKEN
-    "email": ("EMAIL_",),          # mail-sending skills read EMAIL_ADDRESS / EMAIL_PASSWORD / EMAIL_SMTP_*
-}
 _POLICY_MARKERS = ("_ALLOWED_USERS", "_ALLOW_ALL_USERS", "_ALLOWED_CHATS", "_HOME_CHANNEL", "_HOME_ADDRESS")
 
 # Multiplexer-owner settings: a clone of the default that inherits them and is then started
@@ -96,9 +87,10 @@ def _left_core_platforms() -> list:
 
 
 def _shared_with_tools(source_dir: Optional[Path] = None) -> dict[str, tuple[str, ...]]:
-    """``_SHARED_WITH_TOOLS``, left-core platforms' prefixes, and every plugin platform's
-    ``shared_env_prefixes`` in ``source_dir``'s scope."""
-    shared = dict(_SHARED_WITH_TOOLS)
+    """Left-core platforms' prefixes and every plugin platform's ``shared_env_prefixes`` in
+    ``source_dir``'s scope. A messaging adapter's credentials under these prefixes belong to the
+    channel only while the source runs that adapter; its policy keys are channel-only always."""
+    shared: dict[str, tuple[str, ...]] = {}
     shared.update({f.platform: f.channel_env_prefixes for f in _left_core_platforms() if f.channel_env_prefixes})
     with _plugin_scope(source_dir):
         for entry in _registry_entries():

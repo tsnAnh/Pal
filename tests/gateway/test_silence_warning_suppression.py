@@ -18,7 +18,7 @@ from hermes_constants import get_hermes_home
 from tests.gateway.test_gateway_silence_tokens import _runner
 from gateway.session import SessionSource
 from tests.gateway.test_platform_allow_silence import (
-    CHANNEL_ID, THREAD, _event, _live, _queued, _recovered, _result, _slack_source, _wa_source, _write,
+    CHANNEL_ID, THREAD, _event, _live, _queued, _recovered, _result, _slack_source, _write,
 )
 
 GLOBAL = {"display": {"suppress_warning_notifications": True}}
@@ -32,12 +32,20 @@ def _profile(raw):
     _write(get_hermes_home(), raw)
 
 
+DISCORD_CHANNEL = "123456789012345678"
+
+
+def _discord_source():
+    return SessionSource(platform=Platform.DISCORD, chat_id=DISCORD_CHANNEL, chat_type="group",
+                         user_id="222222222222222222")
+
+
 def _source(platform):
-    return _slack_source() if platform == "slack" else _wa_source()
+    return _slack_source() if platform == "slack" else _discord_source()
 
 
 @pytest.mark.asyncio
-@pytest.mark.parametrize("platform", ["slack", "whatsapp"])
+@pytest.mark.parametrize("platform", ["slack", "discord"])
 @pytest.mark.parametrize("scope", ["global", "per-platform"])
 @pytest.mark.parametrize("reply_expected", [None, True])
 async def test_suppression_keeps_a_healthy_marker_silent(monkeypatch, tmp_path, platform, scope, reply_expected):
@@ -50,10 +58,10 @@ async def test_suppression_keeps_a_healthy_marker_silent(monkeypatch, tmp_path, 
 @pytest.mark.asyncio
 @pytest.mark.parametrize("raw,platform", [
     ({}, "slack"),
-    ({"display": {"suppress_warning_notifications": False}}, "whatsapp"),
+    ({"display": {"suppress_warning_notifications": False}}, "discord"),
     ({"display": {"suppress_warning_notifications": "maybe"}}, "slack"),
-    (_per_platform("slack"), "whatsapp"),
-    (_per_platform("whatsapp", False, suppress_warning_notifications=True), "whatsapp"),
+    (_per_platform("slack"), "discord"),
+    (_per_platform("discord", False, suppress_warning_notifications=True), "discord"),
 ], ids=["unset", "false", "invalid-value", "other-platform-only", "platform-false-beats-global"])
 async def test_notice_stays_where_warnings_are_shown(monkeypatch, tmp_path, raw, platform):
     _profile(raw)
@@ -68,7 +76,7 @@ async def test_queued_first_response_follows_suppression(monkeypatch, tmp_path, 
     _profile(raw)
     runner = _runner(monkeypatch, tmp_path)
 
-    text = await _queued(runner, _wa_source(), reply_expected=True)
+    text = await _queued(runner, _discord_source(), reply_expected=True)
 
     assert text == (None if sent is None else _unexpected_silence_reply())
 
@@ -171,7 +179,7 @@ async def test_suppressed_notice_is_still_logged(monkeypatch, tmp_path, caplog):
     runner = _runner(monkeypatch, tmp_path)
 
     with caplog.at_level(logging.INFO, logger="gateway.run"):
-        assert await _live(runner, _event(_wa_source())) == ""
+        assert await _live(runner, _event(_discord_source())) == ""
 
     assert any("warning notifications are suppressed" in r.getMessage() for r in caplog.records)
 
@@ -182,12 +190,12 @@ async def test_suppressed_notice_is_still_logged(monkeypatch, tmp_path, caplog):
 ], ids=["suppression-only-keeps-the-notice", "explicit-dm-opt-in"])
 async def test_suppression_never_newly_silences_a_dm(monkeypatch, tmp_path, platform_block, silent):
     """A user who already hid warnings must not lose the only answer a direct question gets."""
-    _profile({**GLOBAL, "platforms": {"whatsapp": platform_block}})
+    _profile({**GLOBAL, "platforms": {"discord": platform_block}})
     from gateway.config import load_gateway_config
     runner = _runner(monkeypatch, tmp_path)
     runner.config = load_gateway_config()
-    dm = SessionSource(platform=Platform.WHATSAPP, chat_id="6281234567890@s.whatsapp.net", chat_type="dm",
-                       user_id="6281234567890@s.whatsapp.net")
+    dm = SessionSource(platform=Platform.DISCORD, chat_id="333333333333333333", chat_type="dm",
+                       user_id="222222222222222222")
 
     response = await _live(runner, _event(dm, reply_expected=True))
 

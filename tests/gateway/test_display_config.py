@@ -173,7 +173,6 @@ class TestInstallerSeededConfigThroughGatewayResolver:
     def test_shipped_template_keeps_every_platform_default(self, tmp_path):
         """The installers, the Docker first boot and ``doctor --fix`` copy cli-config.yaml.example
         verbatim, so an uncommented ``display.<key>`` there becomes an explicit global value."""
-        from gateway.config import Platform
         from gateway.run import _load_gateway_config, _resolve_gateway_display_bool
 
         seeded = _load_gateway_config(self._seed_like_installer(tmp_path / "hermes-home"))
@@ -182,21 +181,16 @@ class TestInstallerSeededConfigThroughGatewayResolver:
         assert_keeps_platform_display_defaults(seeded)
         # ...and through the resolver the gateway turn actually calls (same arguments as gateway/run_turn.py).
         assert _resolve_gateway_display_bool(
-            seeded, "qqbot", "show_reasoning", default=False, platform=Platform.QQBOT,
-            require_platform_override_for={Platform.MATTERMOST},
-        ) is False
+            seeded, "discord", "show_reasoning", default=False) is False
 
     def test_explicit_global_opt_in_still_reaches_gateway_platforms(self, tmp_path):
         """Control: an operator who deliberately writes ``display.show_reasoning: true`` still gets it (#7148)."""
-        from gateway.config import Platform
         from gateway.run import _load_gateway_config, _resolve_gateway_display_bool
 
         (tmp_path / "config.yaml").write_text("display:\n  show_reasoning: true\n")
         cfg = _load_gateway_config(tmp_path / "config.yaml")
         assert _resolve_gateway_display_bool(
-            cfg, "qqbot", "show_reasoning", default=False, platform=Platform.QQBOT,
-            require_platform_override_for={Platform.MATTERMOST},
-        ) is True
+            cfg, "discord", "show_reasoning", default=False) is True
 
 
 # ---------------------------------------------------------------------------

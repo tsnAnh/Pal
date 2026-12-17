@@ -57,51 +57,6 @@ class TestCredentialFingerprint:
         assert fp1 is not None
         assert "shared-project-secret" not in fp1
 
-    def test_reads_feishu_app_id(self):
-        """Feishu/Lark authenticates via app_id/app_secret, not a token.
-
-        Without _app_id in the fingerprint attribute list, every Feishu
-        adapter in a multiplexed gateway returns None here and the
-        same-credential conflict check is silently skipped — N profiles
-        spawn WebSocket clients against the same app, which evict each
-        other in a 1000 bye loop until all go offline.
-        """
-        class _FeishuAdapter:
-            def __init__(self):
-                self._app_id = "cli_a1b2c3"
-                self._app_secret = "top-secret"
-
-        fp1 = GatewayRunner._adapter_credential_fingerprint(_FeishuAdapter())
-        fp2 = GatewayRunner._adapter_credential_fingerprint(_FeishuAdapter())
-
-        assert fp1 is not None
-        assert fp1 == fp2  # same app -> same fingerprint -> conflict detected
-        assert "cli_a1b2c3" not in fp1  # log-safe, never the raw credential
-
-    def test_distinct_feishu_app_ids_distinct_fp(self):
-        class _FeishuAdapter:
-            def __init__(self, app_id):
-                self._app_id = app_id
-                self._app_secret = "s"
-
-        fp_a = GatewayRunner._adapter_credential_fingerprint(_FeishuAdapter("app-A"))
-        fp_b = GatewayRunner._adapter_credential_fingerprint(_FeishuAdapter("app-B"))
-
-        assert fp_a is not None and fp_b is not None
-        assert fp_a != fp_b
-
-    @pytest.mark.parametrize("attr", ["_client_id", "_bot_id"])
-    def test_reads_app_style_ids_teams_wecom(self, attr):
-        """Teams (_client_id) and WeCom (_bot_id) are the same class as Feishu:
-        id/secret pairs, no token — cloned profiles must collide."""
-        a = types.SimpleNamespace(**{attr: "app-1"})
-        b = types.SimpleNamespace(**{attr: "app-1"})
-        c = types.SimpleNamespace(**{attr: "app-2"})
-        fp = GatewayRunner._adapter_credential_fingerprint
-        assert fp(a) is not None and fp(a) == fp(b)
-        assert fp(a) != fp(c)
-        assert "app-1" not in fp(a)
-
     def test_reads_config_token(self):
         """Adapters like Discord store token on `config`, not on self.
 
@@ -796,9 +751,7 @@ class TestSecondaryProfileConfigHandling:
 
         reviewer_cfg = GatewayConfig(multiplex_profiles=True)
         reviewer_cfg.platforms = {
-            # connection_mode=webhook: with #52563's conditional check merged,
-            # default (websocket) Feishu does not bind a port.
-            Platform.FEISHU: PlatformConfig(enabled=True, extra={"connection_mode": "webhook"}),
+            Platform.MSGRAPH_WEBHOOK: PlatformConfig(enabled=True, extra={"port": 8646}),
             Platform.WEBHOOK: PlatformConfig(enabled=True, extra={"port": 8644}),
             Platform.TELEGRAM: PlatformConfig(enabled=True, token="t"),
         }
@@ -819,8 +772,8 @@ class TestSecondaryProfileConfigHandling:
         connected = await runner._start_one_profile_adapters("reviewer", "/tmp/x", {})
 
         assert connected == 2
-        assert set(created) == {Platform.FEISHU, Platform.TELEGRAM}  # webhook is a default-listener mirror
-        assert created[Platform.FEISHU]._shared_listener_profile == "reviewer"
+        assert set(created) == {Platform.MSGRAPH_WEBHOOK, Platform.TELEGRAM}
+        assert created[Platform.MSGRAPH_WEBHOOK]._shared_listener_profile == "reviewer"
         assert getattr(created[Platform.TELEGRAM], "_shared_listener_profile", None) is None
 
     def test_configured_secondary_adapter_namespaces_runtime_status(self):
@@ -1141,58 +1094,6 @@ class TestSecondaryProfileConfigHandling:
         assert second == 1
         assert runner._profile_adapters["later"][photon] is later
 
-    @pytest.mark.asyncio
-    @pytest.mark.parametrize("paired", [False, True])
-    async def test_secondary_profile_adapter_start_skips_whatsapp(self, monkeypatch, tmp_path, paired):
-        """Only paired secondaries start a profile-local WhatsApp adapter."""
-        runner = _secondary_recovery_runner()
-        direct = _SecondaryRecoveryAdapter()
-        _real_profile_scope = gateway_run._profile_runtime_scope
-        _install_secondary_reconnect_context(monkeypatch, runner, direct)
-        monkeypatch.setattr(gateway_run, "_profile_runtime_scope", _real_profile_scope)
-        home = tmp_path / "secondary"
-        session = home / "platforms/whatsapp/session"
-        session.mkdir(parents=True)
-        if paired:
-            (session / "creds.json").write_text("{}")
-        statuses = []
-        monkeypatch.setattr(runner, "_update_platform_runtime_status", lambda *a, **kw: statuses.append((a, kw)))
-        monkeypatch.setattr(
-            "gateway.config.load_gateway_config",
-            lambda: GatewayConfig(
-                multiplex_profiles=True,
-                platforms={
-                    Platform.WHATSAPP: PlatformConfig(enabled=True),
-                    Platform.DISCORD: PlatformConfig(enabled=True, token="profile-token"),
-                },
-            ),
-        )
-        factory_calls = []
-
-        def _create_adapter(platform, config):
-            factory_calls.append(platform)
-            if platform is Platform.WHATSAPP:
-                from plugins.platforms.whatsapp.adapter import WhatsAppAdapter
-                wa = WhatsAppAdapter(config)
-                assert wa._session_path == session
-                return wa
-            return direct
-
-        async def _connect(adapter, platform):
-            return True
-
-        monkeypatch.setattr(runner, "_create_adapter", _create_adapter)
-        monkeypatch.setattr(runner, "_connect_initial_adapter_with_timeout", _connect)
-
-        monkeypatch.setattr(runner, "_configure_profile_adapter", lambda *a: None)
-        connected = await runner._start_one_profile_adapters("clientbot", home, {})
-
-        assert connected == (2 if paired else 1)
-        assert factory_calls == ([Platform.WHATSAPP, Platform.DISCORD] if paired else [Platform.DISCORD])
-        if not paired:
-            [unpaired] = [kw for _, kw in statuses if kw.get("error_code") == "whatsapp_unpaired"]
-            assert "hermes -p clientbot whatsapp" in unpaired["error_message"]
-
 
 class TestSecondaryProfileHookRegistration:
     """A secondary profile's own `hooks:` block must register on ITS
@@ -1239,33 +1140,6 @@ class TestSecondaryProfileHookRegistration:
 
         assert ("shell", profile_cfg) in seen
         assert ("webhook", profile_cfg) in seen
-
-
-class TestFeishuPortBindingConditional:
-    """Feishu websocket mode does NOT bind a port; only webhook mode does (#52563)."""
-
-    @pytest.mark.asyncio
-    async def test_feishu_websocket_mode_not_rejected(self, monkeypatch):
-        """Feishu in websocket mode (the default) should NOT raise MultiplexConfigError."""
-        from gateway.run import MultiplexConfigError
-        from gateway.config import GatewayConfig, Platform, PlatformConfig
-
-        runner = GatewayRunner.__new__(GatewayRunner)
-        runner.config = GatewayConfig(multiplex_profiles=True)
-        runner._profile_adapters = {}
-
-        reviewer_cfg = GatewayConfig(multiplex_profiles=True)
-        reviewer_cfg.platforms = {
-            Platform.FEISHU: PlatformConfig(
-                enabled=True,
-                extra={"app_id": "cli_xxx", "app_secret": "sec", "connection_mode": "websocket"},
-            ),
-        }
-        monkeypatch.setattr("gateway.config.load_gateway_config", lambda: reviewer_cfg)
-        monkeypatch.setattr(runner, "_create_adapter", lambda p, c: None)
-
-        connected = await runner._start_one_profile_adapters("reviewer", "/tmp/x", {})
-        assert connected == 0  # no error, just nothing connected
 
 
 class TestSecondarySkipsCredentiallessPlatforms:

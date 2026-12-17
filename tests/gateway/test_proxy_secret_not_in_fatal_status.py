@@ -20,8 +20,6 @@ PASSWORD = "p{a}ss|w0rd^99"
 # Scheme-less (yarl re-quotes it into InvalidURL), '#' (httpx/aiohttp "Invalid port: '<pw>'"),
 # and '/' in the password (parses as host ``bob``, the password in the path).
 SHAPES = ["bob:{pw}@127.0.0.1:1", "http://bob:{pw}#x@127.0.0.1:1", "http://bob:ab/{pw}@127.0.0.1:1"]
-ENV_PROXY_VARS = ("HTTPS_PROXY", "HTTP_PROXY", "ALL_PROXY", "WSS_PROXY",
-                  "https_proxy", "http_proxy", "all_proxy", "wss_proxy")
 
 
 def _leaks(text: str) -> list[str]:
@@ -60,32 +58,7 @@ def _discord(monkeypatch, proxy):
     return dc.DiscordAdapter(PlatformConfig(enabled=True, token="MTA.fake.token"))
 
 
-def _qqbot(monkeypatch, proxy):
-    from plugins.platforms.qqbot import adapter as qq
-
-    for name in ENV_PROXY_VARS:
-        monkeypatch.setenv(name, proxy)
-
-    async def _token(self):
-        self._access_token = "t"
-
-    async def _gateway_url(self):
-        return "wss://127.0.0.1:1/ws"
-    monkeypatch.setattr(qq.QQAdapter, "_ensure_token", _token)
-    monkeypatch.setattr(qq.QQAdapter, "_get_gateway_url", _gateway_url)
-    return qq.QQAdapter(PlatformConfig(enabled=True, extra={"app_id": "1", "client_secret": "s"}))
-
-
-def _wecom(monkeypatch, proxy):
-    from plugins.platforms.wecom import adapter as wc
-
-    for name in ENV_PROXY_VARS:
-        monkeypatch.setenv(name, proxy)
-    return wc.WeComAdapter(PlatformConfig(
-        enabled=True, extra={"bot_id": "b", "secret": "s", "websocket_url": "wss://127.0.0.1:1/"}))
-
-
-ADAPTERS = {Platform.DISCORD: _discord, Platform.QQBOT: _qqbot, Platform.WECOM: _wecom}
+ADAPTERS = {Platform.DISCORD: _discord}
 
 
 @pytest.mark.parametrize("shape", SHAPES)
@@ -132,21 +105,3 @@ def test_connect_failure_keeps_proxy_secret_out_of_fatal_status_and_retry(
     for where, text in (("fatal", "\n".join(fatal)), ("status", status), ("retry", retry), ("logs", logs)):
         assert not _leaks(text), (where, _leaks(text), text[:600])
 
-
-def test_qq_connect_redacts_the_https_proxy_httpx_parses_beside_a_clean_wss_proxy(monkeypatch, caplog):
-    # The WebSocket dials the clean WSS_PROXY, but the httpx token client is built from HTTPS_PROXY
-    # and fails first with ``Invalid port: '<pw>'``: no SDK mocks, the real client construction.
-    pytest.importorskip("httpx")
-    from plugins.platforms.qqbot.adapter import QQAdapter
-
-    for name in (*ENV_PROXY_VARS, "NO_PROXY", "no_proxy"):
-        monkeypatch.delenv(name, raising=False)
-    monkeypatch.setenv("WSS_PROXY", "http://127.0.0.1:1")
-    monkeypatch.setenv("HTTPS_PROXY", f"http://bob:{PASSWORD}#x@127.0.0.1:1")
-    adapter = QQAdapter(PlatformConfig(enabled=True, extra={"app_id": "mixed-proxy", "client_secret": "s"}))
-    with caplog.at_level(logging.DEBUG):
-        assert asyncio.run(adapter.connect()) is False
-    logs = "\n".join(logging.Formatter().format(r) for r in caplog.records)
-    assert adapter.fatal_error_message and " via " in adapter.fatal_error_message
-    for text in (adapter.fatal_error_message, logs):
-        assert not _leaks(text), text[-2000:]

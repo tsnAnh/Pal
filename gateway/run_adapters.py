@@ -110,7 +110,7 @@ class GatewayAdapterLifecycleMixin(GatewaySecondaryReconnectMixin):
         PID-file cleanup and the next start dies with "PID file race lost".
 
         Both ``cancel_background_tasks()`` and ``disconnect()`` can block indefinitely when a platform's
-        network state is half-dead (e.g. a wedged Feishu/Lark WebSocket thread waiting on I/O). See #14128.
+        network state is half-dead (e.g. a wedged WebSocket thread waiting on I/O). See #14128.
         """
         timeout = self._adapter_disconnect_timeout_secs()
         suffix = f" (profile: {profile})" if profile else ""
@@ -1214,7 +1214,7 @@ class GatewayAdapterLifecycleMixin(GatewaySecondaryReconnectMixin):
         return True
 
     def _note_unserved_secondary_platform(self, profile_name: str, platform: Platform) -> None:
-        """Report unpaired WhatsApp or secondary-only Relay. Log the reason and remedy and stamp a
+        """Report a secondary-only Relay. Log the reason and remedy and stamp a
         ``<profile>:<platform>`` status entry so ``hermes gateway status --profile X`` and the
         dashboard show *why* the channel is dead instead of nothing at all.
 
@@ -1229,18 +1229,10 @@ class GatewayAdapterLifecycleMixin(GatewaySecondaryReconnectMixin):
             return
         noted.add((profile_name, platform))
         pv = platform.value
-        if platform is not Platform.WHATSAPP and self._default_owns_platform(platform):
+        if self._default_owns_platform(platform):
             logger.info(
                 "[MULTIPLEX] Profile '%s': %s is served through the default profile's shared adapter",
                 profile_name, pv,
-            )
-            return
-        if platform is Platform.WHATSAPP:
-            message = f"WhatsApp is not paired; pair it: hermes -p {profile_name} whatsapp"
-            logger.info("[MULTIPLEX] Profile '%s': %s", profile_name, message)
-            self._update_platform_runtime_status(
-                f"{profile_name}:{pv}", platform_state="disabled",
-                error_code="whatsapp_unpaired", error_message=message,
             )
             return
         logger.info(
@@ -1264,8 +1256,6 @@ class GatewayAdapterLifecycleMixin(GatewaySecondaryReconnectMixin):
         noted = getattr(self, "_unserved_secondary_platforms", None) or ()
         lines = []
         for platform in sorted({p for _n, p in noted}, key=lambda p: p.value):
-            if platform is Platform.WHATSAPP:
-                continue  # unpaired sessions have their own per-profile remedy
             if self._default_owns_platform(platform):
                 continue  # the default owns it: secondaries ARE served through the shared adapter
             profiles = sorted(n for n, p in noted if p is platform)
@@ -1306,14 +1296,12 @@ class GatewayAdapterLifecycleMixin(GatewaySecondaryReconnectMixin):
             with _profile_runtime_scope(profile_home, hydrate_secrets=False):
                 has_credential = _platform_has_bot_credential(platform, platform_config)
             if multiplex and not has_credential:
-                if platform is Platform.WHATSAPP:
-                    self._note_unserved_secondary_platform(profile_name, platform)
                 logger.info(
                     "[MULTIPLEX] Profile '%s': skipping %s - no bot credential "
                     "in this profile's secrets", profile_name, platform.value,
                 )
                 continue
-            # Relay still uses process-level shared ingress; WhatsApp owns a session per profile.
+            # Relay still uses process-level shared ingress.
             if multiplex and platform is Platform.RELAY:
                 self._note_unserved_secondary_platform(profile_name, platform)
                 continue
@@ -1449,7 +1437,7 @@ class GatewayAdapterLifecycleMixin(GatewaySecondaryReconnectMixin):
         # A secondary's port-binding adapter never binds: the default profile owns the one shared
         # listener, which forwards /p/<profile>/<path> to this adapter's app (shared_ingress.py).
         if self._multiplex_on() and platform.value not in SHARED_LISTENER_MIRROR_PLATFORMS \
-                and _platform_binds_port(platform.value, getattr(getattr(adapter, "config", None), "extra", None)):
+                and _platform_binds_port(platform.value):
             adapter._shared_listener_profile = profile_name
 
     def _make_profile_fatal_error_handler(
@@ -1751,8 +1739,6 @@ class GatewayAdapterLifecycleMixin(GatewaySecondaryReconnectMixin):
             (adapter, attr) for attr in (
                 "token", "bot_token", "_token", "api_token", "_bot_token",
                 "_project_secret",  # Photon/Spectrum: project credentials, not a bot token
-                "_app_id",  # Feishu/Lark app_id — stable, log-safe, already the _app_lock_identity
-                "_client_id", "_bot_id",  # Teams / WeCom app-style id pairs
             )
         ] + [(getattr(adapter, "config", None), attr) for attr in ("token", "bot_token")]
         for obj, attr in candidates:

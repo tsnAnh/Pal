@@ -1,5 +1,6 @@
-"""``platform_toolsets`` rows for plugin platforms (teams, google_chat, homeassistant) that the installers
-seeded from cli-config.yaml.example: inert until the plugin loads, so they must not log the #38798
+"""``platform_toolsets`` rows for plugin platforms (photon, a2a, homeassistant) that are not loaded, and for retired
+platforms (whatsapp, signal, qqbot) older installers seeded:
+inert until the plugin loads, so they must not log the #38798
 "no valid toolsets" error, while a genuinely invalid row still does."""
 
 import json
@@ -7,14 +8,17 @@ import logging
 
 import pytest
 
-# The rows cli-config.yaml.example seeded into every install (install.sh, install.ps1, the Docker hook,
-# `hermes doctor --fix`), plus Home Assistant's from before it left core. None of these platforms is set up.
+# Bundled and catalog plugin platform rows, Home Assistant's from before it left core, and the rows older installers
+# seeded for platforms this build no longer ships. None of these platforms is set up.
 _SEEDED_ROWS = {
     "cli": ["hermes-cli"],
     "telegram": ["hermes-telegram"],
     "homeassistant": ["hermes-homeassistant"],
-    "teams": ["hermes-teams"],
-    "google_chat": ["hermes-google_chat"],
+    "photon": ["hermes-photon"],
+    "a2a": ["hermes-a2a"],
+    "whatsapp": ["hermes-whatsapp"],
+    "signal": ["hermes-signal"],
+    "qqbot": ["hermes-qqbot"],
 }
 
 
@@ -52,12 +56,12 @@ def test_invalid_plugin_platform_row_still_warns(caplog):
     from hermes_constants import get_hermes_home
     from tools.kanban_tools import _profile_has_kanban_toolset
 
-    _write_config(get_hermes_home(), {"cli": ["hermes-cli"], "teams": ["hermes-tems"]})
+    _write_config(get_hermes_home(), {"cli": ["hermes-cli"], "photon": ["hermes-photn"]})
     with caplog.at_level(logging.WARNING, logger="hermes_cli.tools_config"):
         _profile_has_kanban_toolset()
 
     errors = _toolset_errors(caplog)
-    assert len(errors) == 1 and "'teams'" in errors[0] and "hermes-tems" in errors[0], errors
+    assert len(errors) == 1 and "'photon'" in errors[0] and "hermes-photn" in errors[0], errors
 
 
 def test_seeded_config_rows_need_no_plugin():

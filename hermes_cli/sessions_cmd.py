@@ -1410,7 +1410,7 @@ def _cmd_stats(args, *, persistence=None):
     from persistence_assembly import store_location
     reader = _surface_reader(persistence)
     print(f"Total sessions: {persistence.sessions.count_sessions()}\nTotal messages: {persistence.messages.count_all()}")
-    for src in ("cli", "telegram", "discord", "whatsapp", "slack"):
+    for src in ("cli", "telegram", "discord", "slack"):
         if (c := reader.session_count(source=src)) > 0:
             print(f"  {src}: {c} sessions")
     db_path = store_location(persistence.scope)

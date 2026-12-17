@@ -603,8 +603,7 @@ async def test_typed_voice_note_reply_answers_a_clarify_with_every_merged_chunk(
 
     merged = adapter.handle_message.call_args[0][0]
     assert "saved at:" in merged.text  # the note still reaches the agent as context
-    from gateway.session_envelope import _native_metadata
-    assert _native_metadata(merged) is not None  # an unknown metadata key refuses the message
+    assert not merged.metadata
     runner = object.__new__(GatewayRunner)
     runner._transcribe_pending_audio_event_once = AsyncMock(return_value=("", ["replied-to speech"]))
     assert await runner._prepare_clarify_reply_text(merged) == "option B\nand keep the logs"
@@ -624,7 +623,6 @@ async def test_merged_replies_answer_a_clarify_with_typed_text_and_pass_native_a
     from types import SimpleNamespace
 
     from gateway.run import GatewayRunner
-    from gateway.session_envelope import _native_metadata
 
     adapter = _make_adapter()
     texts = ["option B", "and keep the logs", "and the cache"][:len(replies)]
@@ -645,7 +643,7 @@ async def test_merged_replies_answer_a_clarify_with_typed_text_and_pass_native_a
 
     merged = adapter.handle_message.call_args[0][0]
     assert "cache/images/p.jpg" in merged.text  # the agent still sees the photo
-    assert _native_metadata(merged) is not None
+    assert not merged.metadata
     runner = object.__new__(GatewayRunner)
     runner._transcribe_pending_audio_event_once = AsyncMock(return_value=("", ["replied-to speech"]))
     assert await runner._prepare_clarify_reply_text(merged) == "\n".join(texts)

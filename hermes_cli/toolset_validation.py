@@ -4,6 +4,7 @@ import ast
 from functools import cache
 from typing import Callable, List, Optional
 
+from gateway.retired_platforms import RETIRED_PLATFORMS
 from hermes_cli.platforms import PLATFORMS
 from hermes_cli.toolset_scope import toolset_allowed_for_platform
 
@@ -52,7 +53,7 @@ def is_known_platform_bundle(platform: object, name: str) -> bool:
     if name != _platform_default_toolset(platform):
         return False
     key = str(platform)
-    if key in PLATFORMS or key in _bundled_platform_names():
+    if key in PLATFORMS or key in _bundled_platform_names() or key in RETIRED_PLATFORMS:
         return True
     from hermes_cli.left_core_migration import LEFT_CORE
 
