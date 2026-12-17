@@ -4,7 +4,24 @@ from unittest.mock import AsyncMock, MagicMock
 
 import pytest
 
+from gateway.config import Platform
+from gateway.platforms.event import MessageEvent, MessageType
+from gateway.session import SessionSource
 from tests.gateway.test_unknown_command import _make_event, _make_runner
+
+ADMIN, MEMBER = "111", "222"
+
+
+def _event(uid, text, chat_id="c1"):
+    return MessageEvent(text=text, message_type=MessageType.TEXT, message_id="m1",
+                        source=SessionSource(platform=Platform.TELEGRAM, chat_id=chat_id, chat_type="dm",
+                                             user_id=uid, user_name=f"u{uid}"))
+
+
+def _gated_runner(extra):
+    runner = _make_runner()
+    runner.config.platforms[Platform.TELEGRAM].extra.update(extra)
+    return runner
 
 
 @pytest.mark.asyncio
@@ -109,12 +126,11 @@ def test_a_member_allowed_reload_answers_the_reload_mcp_confirm(monkeypatch, gra
     non-admin who may type ``/reload mcp`` may also answer its confirmation."""
     import asyncio
 
-    from tests.gateway.test_approval_answer_slash_gate import ADMIN, MEMBER, _event, _runner
     from approval import slash_confirm
 
     monkeypatch.setenv("TELEGRAM_ALLOWED_USERS", "*")
     slash_confirm._pending.clear()
-    runner = _runner({"allow_admin_from": [ADMIN], "user_allowed_commands": [grant]})
+    runner = _gated_runner({"allow_admin_from": [ADMIN], "user_allowed_commands": [grant]})
     runner._read_user_config = dict
     runner._execute_mcp_reload = AsyncMock(return_value="reloaded")
     key = runner._session_key_for_source(_event(MEMBER, "").source)
@@ -132,12 +148,11 @@ def test_a_typed_answer_settles_an_earlier_reload_mcp_prompt(monkeypatch):
     "yes" reloads nothing a second time."""
     import asyncio
 
-    from tests.gateway.test_approval_answer_slash_gate import ADMIN, _event, _runner
     from approval import slash_confirm
 
     monkeypatch.setenv("TELEGRAM_ALLOWED_USERS", "*")
     slash_confirm._pending.clear()
-    runner = _runner({"allow_admin_from": [ADMIN]})
+    runner = _gated_runner({"allow_admin_from": [ADMIN]})
     runner._read_user_config = dict
     runner._execute_mcp_reload = AsyncMock(return_value="reloaded")
     key = runner._session_key_for_source(_event(ADMIN, "").source)
@@ -157,12 +172,11 @@ def test_a_reload_skills_grant_does_not_answer_a_reload_mcp_confirm(monkeypatch)
     another member opened."""
     import asyncio
 
-    from tests.gateway.test_approval_answer_slash_gate import ADMIN, MEMBER, _event, _runner
     from approval import slash_confirm
 
     monkeypatch.setenv("TELEGRAM_ALLOWED_USERS", "*")
     slash_confirm._pending.clear()
-    runner = _runner({"allow_admin_from": [ADMIN], "user_allowed_commands": ["reload-skills"]})
+    runner = _gated_runner({"allow_admin_from": [ADMIN], "user_allowed_commands": ["reload-skills"]})
     runner._read_user_config = dict
     runner._execute_mcp_reload = AsyncMock(return_value="reloaded")
     key = runner._session_key_for_source(_event(ADMIN, "").source)

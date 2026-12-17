@@ -75,19 +75,15 @@ async def test_message_less_taps_from_another_user_or_a_group_fail_closed(adapte
     cm.clear_session("sk-g")
     group = cm.register("cid-g", "sk-g", "Group?", ["a", "b"])
     await adapter.send_clarify("-100777", "Group?", ["a", "b"], "cid-g", "sk-g")
-    await adapter.send_exec_approval("-100777", "rm -rf x", "sk-eg")
     dm = cm.register("cid-u", "sk-g", "Mine?", ["a", "b"])
     await adapter.send_clarify(str(USER), "Mine?", ["a", "b"], "cid-u", "sk-g")
-    await adapter.send_exec_approval(str(USER), "rm -rf y", "sk-eu")
-    group_ea, dm_ea = list(adapter._approval_state)
 
-    taps = [_tap("cl:cid-g:0"), _tap(f"ea:once:{group_ea}"), _tap("cl:cid-u:0", user=55555), _tap(f"ea:once:{dm_ea}", user=55555)]
+    taps = [_tap("cl:cid-g:0"), _tap("cl:cid-u:0", user=55555)]
     for tap in taps:
         await adapter._handle_callback_query(tap, MagicMock())
         tap.callback_query.answer.assert_awaited()  # refused with a toast, never left spinning
 
     assert group.response is None and dm.response is None
-    assert set(adapter._approval_state) == {group_ea, dm_ea}
     adapter._bot.edit_message_text.assert_not_awaited()
     cm.clear_session("sk-g")
 

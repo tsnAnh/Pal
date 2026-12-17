@@ -1,5 +1,5 @@
-"""A Slack document the 20 MB size gate skips is still named in the turn, beside the user's text,
-so the agent can tell the user why "see attached" arrived with nothing attached."""
+"""A Slack document the 20 MB size gate skips is still named in the turn's attachment notices, beside
+the user's text, so the agent can tell the user why "see attached" arrived with nothing attached."""
 
 from unittest.mock import AsyncMock, MagicMock, patch
 
@@ -36,13 +36,13 @@ async def test_document_skipped_by_size_gate_is_named_to_the_agent(adapter):
     dl.assert_not_called()
     msg_event = adapter.handle_message.call_args[0][0]
     assert msg_event.media_urls == []
-    assert "q3-report.pdf (25.0 MB, application/pdf)" in msg_event.text
-    assert "summarize the attached report" in msg_event.text
+    assert msg_event.attachment_notices == ["I can't open q3-report.pdf: it is larger than the 20 MB limit."]
+    assert msg_event.text == "summarize the attached report"
 
 
 @pytest.mark.asyncio
 async def test_a_failed_attachments_name_carries_no_reference(adapter):
-    """A download failure names the file in a notice that joins the turn text: the uploader's
+    """A download failure names the file in a notice that joins the turn: the uploader's
     filename must not put a live ``@`` reference there."""
     event = {
         "text": "look", "user": "U_USER", "channel": "D123", "channel_type": "im",
@@ -56,5 +56,6 @@ async def test_a_failed_attachments_name_carries_no_reference(adapter):
         await adapter._handle_slack_message(event)
 
     msg_event = adapter.handle_message.call_args[0][0]
-    assert "Slack attachment access failed" in msg_event.text
-    assert "@file:" not in msg_event.text
+    [notice] = msg_event.attachment_notices
+    assert notice.startswith("I can't open x _file_notes.txt.pdf: ") and "files:read" in notice
+    assert "@file:" not in notice and "@file:" not in msg_event.text
