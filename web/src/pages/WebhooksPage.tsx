@@ -62,7 +62,6 @@ const DELIVER_OPTIONS: ReadonlyArray<readonly [string, string]> = [
   ["telegram", "Telegram"],
   ["discord", "Discord"],
   ["slack", "Slack"],
-  ["email", "Email"],
   ["github_comment", "GitHub comment"],
 ];
 
