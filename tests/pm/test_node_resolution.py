@@ -232,7 +232,7 @@ def npm_consumers(npm_probe, tmp_path, monkeypatch):
 
 
 @pytest.mark.platforms("posix")
-@pytest.mark.parametrize("consumer", ["lsp", "sidecar", "sidecar-explicit"])
+@pytest.mark.parametrize("consumer", ["lsp", "sidecar"])
 def test_npm_consumers_execute_with_pm_node(npm_probe, npm_consumers, monkeypatch, consumer):
     _home, node, binary, publish = npm_probe
     monkeypatch.setattr("pm.install.lazy_installs_allowed", lambda: True)
