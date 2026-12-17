@@ -31,7 +31,7 @@ def _desktop_agent(home: Path, title: str = "New chat"):
         tools=[{"type": "function", "function": {"name": "read_file"}}], valid_tool_names={"read_file"},
         persistence=types.SimpleNamespace(
             scope=types.SimpleNamespace(profile_dir=home),
-            sessions=types.SimpleNamespace(get_title=lambda _sid: title)),
+            sessions=types.SimpleNamespace(get_title=lambda _sid: title, get=lambda _sid: None)),
         session_id="s1", platform="tui", _session_title_hint=None, _bot_mode_protocol=True,
         _configured_disabled_toolsets=None, warnings=[])
     built._emit_warning = built.warnings.append
@@ -74,7 +74,7 @@ def test_desktop_message_agent_survives_a_tool_surface_rebuild(tmp_path):
 def test_a_forged_call_from_an_unauthorized_session_still_gets_the_structured_error(tmp_path):
     agent = types.SimpleNamespace(
         persistence=types.SimpleNamespace(scope=types.SimpleNamespace(profile_dir=_managed(tmp_path)),
-                                          sessions=types.SimpleNamespace(get_title=lambda _s: "Group: room-1"),
+                                          sessions=types.SimpleNamespace(get_title=lambda _s: "Group: room-1", get=lambda _s: None),
                                           bindings=types.SimpleNamespace(conversation_ids=lambda sid: [sid])),
         session_id="s1", _session_title_hint=None, _bot_mode_protocol=True, tools=[], valid_tool_names=set())
     assert not message_agent_authorized(agent)
@@ -148,7 +148,7 @@ def _surface_agent(home: Path, surface: str):
 
     agent = types.SimpleNamespace(
         persistence=types.SimpleNamespace(scope=types.SimpleNamespace(profile_dir=home),
-                                          sessions=types.SimpleNamespace(get_title=lambda _s: "Untitled")),
+                                          sessions=types.SimpleNamespace(get_title=lambda _s: "Untitled", get=lambda _s: None)),
         session_id="s1", platform=surface, _session_title_hint=None, _bot_mode_protocol=True,
         _configured_disabled_toolsets=None, tools=[{"type": "function", "function": {"name": "read_file"}}],
         valid_tool_names={"read_file"}, warnings=[])

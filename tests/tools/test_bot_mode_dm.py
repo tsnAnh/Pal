@@ -61,6 +61,9 @@ class _FakeSessions:
     def get_title(self, _sid):
         return self._title
 
+    def get(self, _sid):
+        return None
+
 
 class _FakePersistence:
     """The agent's storage interface handle: its profile scope and the session title verb."""

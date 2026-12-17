@@ -88,7 +88,7 @@ def bot_chat(tmp_path, monkeypatch):
     monkeypatch.setenv("HERMES_HOME", str(home))
     db_path = home / "state.db"
     return SimpleNamespace(_bot_mode_protocol=True, _session_title_hint="Bot Chat", session_id="s",
-                           _session_db=SimpleNamespace(db_path=db_path))
+                           _session_db=SimpleNamespace(db_path=db_path, get_session_title=lambda _sid: None))
 
 
 @pytest.mark.parametrize("config, expected", [

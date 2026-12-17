@@ -128,7 +128,7 @@ def test_display_only_chat_rename_refreshes_without_enabling_teammate_dms(tmp_pa
 
     home = tmp_path / "profiles" / "kevin"
     home.mkdir(parents=True)
-    agent = SimpleNamespace(_session_title_hint="Bot Chat", _session_db=SimpleNamespace(db_path=home / "state.db"))
+    agent = SimpleNamespace(_session_title_hint="Bot Chat", _session_db=SimpleNamespace(db_path=home / "state.db", get_session_title=lambda _sid: None))
     meta = home / "profile.yaml"
     meta.write_text("display_name: Kevin\n", encoding="utf-8")
     assert bot_mode_probe.stored_bot_chat_prompt_needs_upgrade("old prompt", home)
@@ -242,7 +242,7 @@ def test_a_saved_job_reaches_the_rebuilt_bot_chat_prompt(tmp_path):
     home.mkdir()
     d = _make_bot_profile(home, "scout", managed=True)
     _write_profile_yaml(d, "Scout", "Scout")
-    agent = MagicMock()
+    agent = MagicMock(persistence=None, _session_db=None)
     agent._session_title_hint = "Bot Chat"
 
     with patch("agent.system_prompt._agent_home", return_value=str(d)):

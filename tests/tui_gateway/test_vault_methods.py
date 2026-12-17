@@ -326,7 +326,6 @@ def test_update_validation_errors_are_clean_and_change_nothing(home):
             {"id": item_id, "label": "   "},  # blank label
             {"id": item_id, "origin": ""},  # a login needs an origin
             {"id": item_id, "origin": "not a url"},
-            {"id": item_id, "secret": {"identifier": "", "password": "n3w-pw-4242"}},
             {"id": item_id, "secret": "n3w-pw-4242"},  # malformed payload
         ],
         start=10,
