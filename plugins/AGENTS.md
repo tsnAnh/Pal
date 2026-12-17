@@ -1,8 +1,6 @@
 # plugins/ — plugin kinds, compat contract, in-tree policy
 
-Applies on top of the root `AGENTS.md`. Authoring guide + canonical compat contract:
-`website/docs/developer-guide/plugins/index.md`. Per-kind guides: `memory-provider-plugin.md`,
-`model-provider-plugin.md`, `context-engine-plugin.md`, `image-gen-provider-plugin.md`, ...
+Applies on top of the root `AGENTS.md`.
 
 ## Plugins never touch core (Teknium, May 2026)
 
@@ -17,7 +15,7 @@ command. A hook with no concrete consumer is speculative infrastructure and is r
 ## What may live in this tree (policy)
 
 - **No new in-tree memory providers (May 2026).** `plugins/memory/` is closed (byterover,
-  retaindb stay until their Oct 15 2026 removal). hindsight (Sep 2026), honcho, supermemory,
+  retaindb were removed Oct 2026). hindsight (Sep 2026), honcho, supermemory,
   mem0, openviking and holographic (Oct 2026) moved to the plugin catalog — `plugin-catalog/<name>.yaml`, auto-installed by
   `hermes_cli/memory_provider_migration.py` for homes still configured for them. Core keeps no
   provider-specific code for them: a provider owns its profile setup through
@@ -55,7 +53,7 @@ command. A hook with no concrete consumer is speculative infrastructure and is r
   connectors, analytics dashboards, paid-service tie-ins ship as standalone plugin repos
   (`~/.hermes/plugins/` or pip entry point) promoted in Discord `#plugins-skills-and-skins`. Reason:
   every absorbed product is our maintenance burden against a fast-moving core for a backend we don't
-  own. `kanban/`, `disk-cleanup/` are precedent, not an invitation (Langfuse already moved out to the
+  own. `kanban/` is precedent, not an invitation (Langfuse already moved out to the
   official catalog plugin). Closing such a
   PR is a coupling decision, not a quality judgment.
 - Reference/docs-companion plugins (`example-dashboard`, `strike-freedom-cockpit`,
@@ -65,8 +63,7 @@ command. A hook with no concrete consumer is speculative infrastructure and is r
 ## Plugin catalog (`plugin-catalog/`, Sep 2026)
 
 The ONLY discovery system for out-of-tree plugins. One YAML per entry, 40-hex SHA pin mandatory,
-human-merged via PR (`plugin-catalog/README.md` = admission policy, mirrored word for word in
-`website/docs/developer-guide/plugins/catalog-submission.md` with the submission guide). `removed.yaml` is the kill list —
+human-merged via PR (`plugin-catalog/README.md` = admission policy). `removed.yaml` is the kill list —
 every install path (CLI, dashboard, TUI) refuses matches (repo URLs compared by canonical
 `host/owner/repo`, so `git@`/`ssh://`/`www.` spellings match); only the CLI has a loud
 `--allow-removed`, which is recorded on the install record and is the only thing that exempts an
@@ -130,8 +127,7 @@ Invariants:
   import. A new user-code loader MUST do the same.
 - **What cannot cross is one table:** `plugin_isolation.HOST_UNSUPPORTED_CTX_METHODS` (live gateway /
   adapter objects). The runtime refusal and the static audit (`plugin_isolation_audit.py`, shown by
-  `hermes plugins validate/show`) both read it; `evals/plugin_isolation/audit_catalog.py` re-measures
-  the catalog.
+  `hermes plugins validate/show`) both read it.
 - **Values keep the provider ABC's declared types across the wire:** JSON carries dicts, lists and
   scalars, so `plugin_host_wire.restore` rebuilds arguments (child) and results (parent) from the ABC's
   annotations (`FetchResult`, `Path`, enums, a returned engine as a proxy). A value a core consumer
@@ -170,8 +166,7 @@ CI fails when a bundled plugin imports a core name that is not in `hermes_cli/da
 or core imports a specific bundled plugin, more often than the committed baseline records. Fix it
 with a name already on that list, a `ctx` method or discovery. If nothing listed fits, add the seam
 in its own PR first, naming the plugin that needs it: prefer a `ctx` method or hook; otherwise list
-the name in `plugin_api.json` (`module:Name`), regenerate `public-api.md` with
-`scripts/gen_plugin_api_docs.py`, document it and add a behavior test. A listed name is published to
+the name in `plugin_api.json` (`module:Name`) and add a behavior test. A listed name is published to
 every plugin author: never list one just to pass the lint.
 `--update` rewrites the whole baseline from the tree, so check that its diff holds only the lines
 you meant. Run it for an intended crossing (say why in the PR body), for an import moved to

@@ -430,7 +430,11 @@ def cmd_status(args) -> None:
         else:
             print("\n  Plugin:    NOT installed ✗")
             install = _catalog_install_hint(provider_name)
-            if install:
+            from hermes_cli.memory_provider_migration import removed_provider_notice
+            removed = removed_provider_notice(provider_name)
+            if removed:
+                print(f"  {removed}")
+            elif install:
                 print(f"  Install it with: {install}")
             else:
                 print(f"  Install the '{provider_name}' memory plugin to ~/.hermes/plugins/")

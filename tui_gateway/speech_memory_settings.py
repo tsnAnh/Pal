@@ -2,7 +2,6 @@ from __future__ import annotations
 
 TTS_KEYS = ("ELEVENLABS_API_KEY", "VOICE_TOOLS_OPENAI_KEY", "XAI_API_KEY", "MINIMAX_API_KEY", "MISTRAL_API_KEY",
             "GEMINI_API_KEY")
-MEMORY_KEYS = ("RETAINDB_API_KEY", "BRV_API_KEY")
 
 _DEFAULT_TTS = "edge"
 _XAI = (("XAI_API_KEY",), "XAI_API_KEY")
@@ -68,11 +67,6 @@ def _tts_selected(config: dict) -> str:
     return str(tts.get("provider") or _DEFAULT_TTS)
 
 
-def _memory_key_field(provider) -> dict | None:
-    schema = provider.get_config_schema() if hasattr(provider, "get_config_schema") else []
-    return next((f for f in schema if f.get("secret") and f.get("env_var") in MEMORY_KEYS), None)
-
-
 def _memory_providers() -> list[dict]:
     from plugins.memory import discover_memory_providers, load_memory_provider
     rows = []
@@ -80,15 +74,8 @@ def _memory_providers() -> list[dict]:
         provider = load_memory_provider(name)
         if provider is None:
             continue
-        field = _memory_key_field(provider)
-        owns_setup = hasattr(provider, "post_setup")
-        row = {"id": name, "name": name, "description": description or None, "ready": bool(available),
-               "selectable": not owns_setup}
-        if field is not None:
-            env_var = field["env_var"]
-            row |= {"key_name": env_var, "key_required": bool(field.get("required")), "key_set": _key_set([env_var]),
-                    "can_remove": _in_env_file(env_var)}
-        rows.append(row)
+        rows.append({"id": name, "name": name, "description": description or None, "ready": bool(available),
+                     "selectable": not hasattr(provider, "post_setup")})
     return rows
 
 

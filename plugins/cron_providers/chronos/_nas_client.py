@@ -1,6 +1,5 @@
 """Thin HTTP client for the agent -> NAS ``agent-cron`` endpoints (Chronos): arm one-shot / cancel /
-list, authenticated with the existing Nous Portal token.
-Wire contract: ``website/docs/developer-guide/chronos-managed-cron-contract.md``."""
+list, authenticated with the existing Nous Portal token."""
 
 from __future__ import annotations
 

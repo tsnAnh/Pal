@@ -25,7 +25,7 @@ MAX_STREAM_CONTENT_LENGTH = 20480  # WeCom server-enforced byte limit per frame
 # SDK queue is 100 frames per reqId; cap intermediates (openclaw uses 85) so finalize has room.
 MAX_INTERMEDIATE_FRAMES = 85
 
-# Two defences against the 6-min window (docs/wecom-stream-keepalive-*.md): Layer 2 clock
+# Two defences against the 6-min window: Layer 2 clock
 # fallback (always on) declines finish=true past STREAM_SAFE_DURATION_SECONDS so the consumer's
 # send() delivers; Layer 1 keep-alive (OFF by default) re-sends accumulated text as finish=false
 # every interval — off because an extra frame widens the ack race double-send relies on.

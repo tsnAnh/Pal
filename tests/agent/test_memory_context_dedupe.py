@@ -21,7 +21,7 @@ def _body(block: str) -> str:
 
 def test_a_repeated_bullet_is_kept_once_in_first_position():
     """Within a section a repeat is dropped; a section is delimited by a heading of ANY style.
-    RetainDB writes prose headings (``Profile:`` / ``Relevant memories:``); other providers write
+    Some providers write prose headings (``Profile:`` / ``Relevant memories:``); others write
     markdown ones. In both shapes a placeholder bullet repeated under the second heading belongs to
     that heading and must stay, or the heading is left claiming nothing."""
     raw = "- alpha\n- beta\n- alpha\n- gamma\n"

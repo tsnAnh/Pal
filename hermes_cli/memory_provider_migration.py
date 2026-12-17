@@ -33,7 +33,9 @@ _attempted: set[tuple[str, str]] = set()
 # Providers that shipped bundled in core. Unattended consent covers only these: their users already
 # accepted the deps when they picked the built-in. Any other catalog plugin named in memory.provider
 # (a synced config, a cloned profile) still needs an explicit install.
-_LEFT_CORE = frozenset({"hindsight", "honcho", "mem0", "supermemory", "openviking", "retaindb", "byterover", "holographic"})
+_LEFT_CORE = frozenset({"hindsight", "honcho", "mem0", "supermemory", "openviking", "holographic"})
+
+_REMOVED = frozenset({"retaindb", "byterover"})
 
 # The startup retry window doubles with each consecutive failure, up to a week: a flat window had a
 # home whose install can never succeed (a version gate, a root-owned plugins dir, no route to GitHub)
@@ -126,12 +128,25 @@ def catalog_install_hint(name: str, *, category: Optional[str] = None) -> Option
     return _install_command(name, get_hermes_home())
 
 
+def removed_provider_notice(name: str) -> Optional[str]:
+    """What to tell a user whose ``memory.provider`` names a provider Hermes dropped without a
+    catalog successor, else None."""
+    if name not in _REMOVED:
+        return None
+    return (f"Memory provider '{name}' was removed from Hermes, so external memory is off (built-in memory "
+            f"still works). Pick another provider with `hermes memory setup` or run `hermes memory off`.")
+
+
 def _pending_provider(home: Path, *, say: Callable[[str], None]) -> Optional[str]:
     """The provider *home* needs from the catalog, or None (nothing to do, or a catalog miss already
     reported through *say*). Read-only."""
     name = configured_provider(home)
     from agent.memory_provider import is_core_memory_provider
     if is_core_memory_provider(name) or provider_present(name, home):
+        return None
+    removed = removed_provider_notice(name)
+    if removed:
+        say(f"  ⚠ {removed}")
         return None
     if catalog_source(name) is None:
         say(f"  ⚠ Memory provider '{name}' is configured but not installed and not in the plugin catalog. "

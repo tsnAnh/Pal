@@ -1,7 +1,7 @@
 """Importing a platform adapter or a gateway/cron core module must not reorder ``sys.path``.
 
 These modules used to run ``sys.path.insert(0, <checkout root>)`` at import, so checkout-level
-packages (``evals``, ``utils``, ``tests``, ...) shadowed same-named installed packages for every later
+packages (``utils``, ``tests``, ...) shadowed same-named installed packages for every later
 import in the process. ``sys.path`` is process-global, so each import runs in a fresh interpreter.
 
 ``gateway.run`` is not listed: it imports ``hermes_bootstrap``, whose ``harden_import_path`` relocates
@@ -33,8 +33,8 @@ MODULES = [
 def test_import_keeps_installed_package_ahead_of_checkout(module, tmp_path):
     """A same-named installed package still wins after the import, and sys.path is unchanged."""
     site = tmp_path / "site"
-    (site / "evals").mkdir(parents=True)
-    (site / "evals" / "__init__.py").write_text("MARKER = 'installed'\n", encoding="utf-8")
+    (site / "tests").mkdir(parents=True)
+    (site / "tests" / "__init__.py").write_text("MARKER = 'installed'\n", encoding="utf-8")
     script = textwrap.dedent(f"""
         import importlib, os, sys
         repo = {str(REPO_ROOT)!r}
@@ -43,8 +43,8 @@ def test_import_keeps_installed_package_ahead_of_checkout(module, tmp_path):
         before = list(sys.path)
         importlib.import_module({module!r})
         assert sys.path[:len(before)] == before, sys.path[:4]
-        import evals
-        assert getattr(evals, "MARKER", None) == "installed", evals.__file__
+        import tests
+        assert getattr(tests, "MARKER", None) == "installed", tests.__file__
     """)
     env = dict(os.environ, HERMES_HOME=str(tmp_path / "home"))
     env.pop("PYTHONPATH", None)

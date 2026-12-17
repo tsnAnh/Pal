@@ -15,9 +15,9 @@ import hermes_yaml as yaml
 from hermes_cli.profiles import create_profile, get_profile_dir
 from tui_gateway import server
 from tui_gateway.contracts import METHODS
-from tui_gateway.speech_memory_settings import MEMORY_KEYS, TTS_KEYS, _tts_key_table
+from tui_gateway.speech_memory_settings import TTS_KEYS, _tts_key_table
 
-NEW_KEYS = [*TTS_KEYS, *MEMORY_KEYS]
+NEW_KEYS = list(TTS_KEYS)
 OTHER_KEYS = ["OPENAI_API_KEY", "GOOGLE_API_KEY", *NEW_KEYS]
 
 
@@ -32,7 +32,23 @@ def bots(tmp_path, monkeypatch) -> Path:
         monkeypatch.delenv(key, raising=False)
     create_profile("scout", no_alias=True, no_skills=True)
     create_profile("pilot", no_alias=True, no_skills=True)
+    for profile in ("scout", "pilot"):
+        _install_memory_provider(get_profile_dir(profile), "shelf")
     return home
+
+
+def _install_memory_provider(home: Path, name: str) -> None:
+    plugin_dir = home / "plugins" / name
+    plugin_dir.mkdir(parents=True)
+    (plugin_dir / "__init__.py").write_text(
+        "from agent.memory_provider import MemoryProvider\n"
+        "class Shelf(MemoryProvider):\n"
+        "    @property\n"
+        f"    def name(self): return {name!r}\n"
+        "    def is_available(self): return True\n"
+        "    def initialize(self, *a, **kw): pass\n"
+        "    def get_tool_schemas(self): return []\n", encoding="utf-8")
+    (plugin_dir / "plugin.yaml").write_text(f"name: {name}\ndescription: Test memory provider\n", encoding="utf-8")
 
 
 def _canary() -> str:
@@ -79,10 +95,7 @@ def _config(profile: str) -> dict:
 
 
 def _key_provider(key: str) -> tuple[str, str]:
-    for provider_id, (_env_vars, save_var) in _tts_key_table().items():
-        if save_var == key:
-            return "tts", provider_id
-    return "memory", {"RETAINDB_API_KEY": "retaindb", "BRV_API_KEY": "byterover"}[key]
+    return "tts", next(pid for pid, (_env_vars, save_var) in _tts_key_table().items() if save_var == key)
 
 
 def test_the_key_table_and_the_allowlist_agree():
@@ -98,8 +111,7 @@ def test_lists_providers_with_status_only(bots):
     assert tts["elevenlabs"]["key_name"] == "ELEVENLABS_API_KEY" and tts["elevenlabs"]["key_set"] is False
     assert settings["tts"]["selected"] == "edge" and settings["tts"]["voice"]["options"]
     memory = {p["id"]: p for p in settings["memory"]["providers"]}
-    assert memory["retaindb"]["key_name"] == "RETAINDB_API_KEY" and memory["retaindb"]["key_required"] is True
-    assert memory["byterover"]["key_name"] == "BRV_API_KEY" and memory["byterover"]["key_required"] is False
+    assert memory["shelf"]["ready"] is True and memory["shelf"].get("key_name") is None
     assert settings["memory"]["selected"] == ""
 
 
@@ -136,7 +148,7 @@ def test_a_value_that_cannot_be_a_key_is_refused_and_nothing_is_written(bots, va
     assert _env("scout") == {}
 
 
-@pytest.mark.parametrize("key", ["OPENAI_API_KEY", "GOOGLE_API_KEY", "ELEVENLABS_API_KEY_2", "LD_PRELOAD", "retaindb_api_key"])
+@pytest.mark.parametrize("key", ["OPENAI_API_KEY", "GOOGLE_API_KEY", "ELEVENLABS_API_KEY_2", "LD_PRELOAD", "elevenlabs_api_key"])
 def test_a_key_outside_the_allowlist_is_refused_and_nothing_is_written(bots, key):
     response = _call("capabilities.set_key", {"profile": "scout", "key_name": key, "value": _canary()})
     assert "error" in response
@@ -144,7 +156,7 @@ def test_a_key_outside_the_allowlist_is_refused_and_nothing_is_written(bots, key
 
 
 def test_an_unknown_bot_is_refused_and_nothing_is_stored(bots):
-    response = _call("capabilities.set_key", {"profile": "ghost", "key_name": "RETAINDB_API_KEY", "value": _canary()})
+    response = _call("capabilities.set_key", {"profile": "ghost", "key_name": "ELEVENLABS_API_KEY", "value": _canary()})
     assert "error" in response
     assert not (get_profile_dir("ghost") / ".env").exists()
     assert _env("scout") == {} and _env("pilot") == {}
@@ -152,7 +164,7 @@ def test_an_unknown_bot_is_refused_and_nothing_is_stored(bots):
     assert "error" in _call("speech_memory.settings.set", {"profile": "ghost", "area": "tts", "provider": "edge"})
 
 
-@pytest.mark.parametrize("key", ["ELEVENLABS_API_KEY", "RETAINDB_API_KEY"])
+@pytest.mark.parametrize("key", ["ELEVENLABS_API_KEY", "GEMINI_API_KEY"])
 def test_a_failed_write_keeps_the_old_value(bots, monkeypatch, caplog, key):
     old, new = _canary(), _canary()
     _set_key("scout", key, old)
@@ -226,22 +238,19 @@ def test_an_unavailable_provider_is_refused_and_nothing_is_written(bots, area, p
 
 
 def test_the_memory_provider_is_chosen_and_cleared(bots):
-    assert _choose("scout", "memory", "retaindb")["outcome"] == "needs_key"
-    _set_key("scout", "RETAINDB_API_KEY", _canary())
-    assert _choose("scout", "memory", "retaindb")["settings"]["memory"]["selected"] == "retaindb"
-    assert _config("scout")["memory"]["provider"] == "retaindb"
-    assert _choose("scout", "memory", "byterover")["outcome"] == "saved"
+    assert _choose("scout", "memory", "shelf")["settings"]["memory"]["selected"] == "shelf"
+    assert _config("scout")["memory"]["provider"] == "shelf"
     cleared = _choose("scout", "memory", "")
     assert cleared["outcome"] == "saved" and cleared["settings"]["memory"]["selected"] == ""
     assert _config("pilot") == {}
 
 
 def test_a_failed_save_keeps_the_previous_choice(bots, monkeypatch):
-    _choose("scout", "memory", "byterover")
+    _choose("scout", "memory", "shelf")
     monkeypatch.setattr("hermes_cli.config.save_config", lambda *a, **k: (_ for _ in ()).throw(OSError("disk refused")))
     result = _choose("scout", "memory", "")
     assert result["outcome"] == "failed" and "settings" not in result or result["settings"] is None
-    assert _config("scout")["memory"]["provider"] == "byterover"
+    assert _config("scout")["memory"]["provider"] == "shelf"
 
 
 def test_the_value_appears_nowhere_but_the_bots_env_file(bots, caplog, capsys):

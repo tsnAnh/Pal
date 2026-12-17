@@ -315,3 +315,20 @@ def test_startup_recovery_backs_off_after_a_failed_install(tmp_path, monkeypatch
     monkeypatch.setattr(mig, "_attempted", set())
     mig.recover_at_startup("hindsight")
     assert attempts == ["hindsight", "hindsight"]
+
+
+@pytest.mark.parametrize("name", ["retaindb", "byterover"])
+def test_a_removed_provider_is_reported_removed_every_start_and_never_fetched(home, monkeypatch, name):
+    from pm import install as pm_install
+
+    (home / "config.yaml").write_text(f"memory:\n  provider: {name}\n")
+    monkeypatch.setattr(mig, "catalog_source", lambda n: pytest.fail("a removed provider has no catalog entry"))
+    monkeypatch.setattr(mig, "_install_into", lambda *a, **k: pytest.fail("must not install"))
+    monkeypatch.setattr(pm_install, "lazy_installs_allowed", lambda: True)
+    said: list[str] = []
+    for _start in range(2):
+        monkeypatch.setattr(mig, "_attempted", set())
+        assert mig.recover_at_startup(name, say=said.append) is False
+    assert len(said) == 2 and all(f"'{name}' was removed from Hermes" in line for line in said)
+    assert "hermes memory off" in said[0]
+    assert not mig._failure_stamp(home, name).exists()
