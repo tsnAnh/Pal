@@ -13,6 +13,7 @@ from gateway.config import GatewayConfig, Platform, PlatformConfig
 from gateway.platforms.base import _thread_metadata_for_event
 from hermes_constants import get_hermes_home
 from plugins.platforms.slack.adapter import SlackAdapter
+from plugins.platforms.slack.adapter_slash_reply import reply_owner_bound
 
 APPROVED, STRANGER, THREAD = "U_OK", "U_BAD", "1700.000050"
 
@@ -241,7 +242,8 @@ async def response_url(monkeypatch):
 
 def _answers(adapter):
     async def answer(event):
-        await adapter.send(event.source.chat_id, "ANSWER", metadata=_thread_metadata_for_event(event))
+        with reply_owner_bound(event):
+            await adapter.send(event.source.chat_id, "ANSWER", metadata=_thread_metadata_for_event(event))
 
     adapter.handle_message = AsyncMock(side_effect=answer)
     return adapter
