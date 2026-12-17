@@ -3,10 +3,10 @@
 A job without ``JOB_OBJECT_LIMIT_BREAKAWAY_OK`` (an IDE or agent host, Task Scheduler, the Desktop
 app's) refuses ``CREATE_BREAKAWAY_FROM_JOB`` with WinError 5. Two kinds of child meet it:
 
-* an OWNED child (the WhatsApp bridge, ``spawn_owned``) must not outlive its gateway, so it never
+* an OWNED child (``spawn_owned``) must not outlive its gateway, so it never
   breaks away: it stays in the gateway's jobs and their teardown takes it down. Breaking away made
   it fail to start under a no-breakaway parent (every reconnect) and, under a breakaway-OK parent,
-  escape that parent's teardown and keep the port and the WhatsApp session.
+  escape that parent's teardown and keep its resources.
 * a DETACHED child (``popen_detached``: the Desktop launch, ``/update``) must outlive its parent,
   so it breaks away when the parent allows it and starts inside the job when the parent does not.
 
@@ -54,9 +54,11 @@ _PRELUDE = (
 _OWNER = _PRELUDE + (
     "from hermes_cli.process_identity import attach_self_to_kill_on_close_job\n"
     "attach_self_to_kill_on_close_job()\n"  # the owner's boot step (gateway/run.py)
-    "from plugins.platforms.whatsapp.adapter import _spawn_bridge_process\n"
+    "from hermes_cli.process_identity import spawn_owned\n"
+    "from hermes_cli._subprocess_compat import windows_detach_flags\n"
     "try:\n"
-    "    report(_spawn_bridge_process(SLEEPER, subprocess.DEVNULL, dict(os.environ)).pid)\n"
+    "    report(spawn_owned(SLEEPER, purpose='owned-child', stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,\n"
+    "                       stderr=subprocess.DEVNULL, env=dict(os.environ), creationflags=windows_detach_flags()).pid)\n"
     "except PermissionError:\n"
     f"    raise SystemExit({_DENIED})\n"
 )
@@ -129,7 +131,7 @@ def _kill(pid: int | None) -> None:
 
 
 @_JOBS
-def test_whatsapp_bridge_starts_in_the_gateway_job_and_dies_with_it(tmp_path, job_flags):
+def test_owned_child_starts_in_the_gateway_job_and_dies_with_it(tmp_path, job_flags):
     k = _kernel32()
     job = _job(job_flags)
     closed = False

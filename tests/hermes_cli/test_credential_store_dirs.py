@@ -25,17 +25,12 @@ def home(tmp_path, monkeypatch):
 def _written_stores(home: Path) -> list[Path]:
     from agent.vault_store import VaultStore
     from gateway import pairing
-    from hermes_cli.web_server_messaging import _whatsapp_session_path
-    from plugins.platforms.matrix.adapter import MatrixAdapter
 
     assert pairing.PAIRING_DIR is None
     vault = VaultStore()
-    matrix_store = MatrixAdapter.__new__(MatrixAdapter)._resolve_store_dir()
     return [
         vault._key_path, vault._vault_path,
         pairing._default_pairing_dir() / "telegram-approved.json",
-        _whatsapp_session_path() / "creds.json",
-        matrix_store / "crypto.db",
         home / ".op.env",
     ]
 

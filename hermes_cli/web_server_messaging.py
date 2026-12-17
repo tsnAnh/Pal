@@ -1,5 +1,5 @@
-"""Messaging-platform catalog and onboarding helpers: platform overrides/env discovery, WhatsApp
-and Telegram onboarding state.
+"""Messaging-platform catalog and onboarding helpers: platform overrides/env discovery and Telegram
+onboarding state.
 """
 
 import functools
@@ -58,8 +58,7 @@ _PLATFORM_OVERRIDES: dict[str, dict[str, Any]] = {
 # Display order: well-known platforms surface first; unknown plugins fall to
 # the end alphabetically.
 _PLATFORM_ORDER: tuple[str, ...] = (
-    "telegram", "discord", "slack", "mattermost", "matrix", "whatsapp", "signal", "bluebubbles",
-    "email", "sms", "google_chat",
+    "telegram", "discord", "slack",
     "api_server", "webhook",
 )
 
@@ -91,7 +90,7 @@ def _messaging_platform_catalog() -> tuple[dict[str, Any], ...]:
 
     # Resolve plugin entries FIRST: plugin platforms leak into ``Platform.__members__`` as
     # pseudo-members once anything calls ``Platform("<plugin id>")``, and iterating the enum
-    # first would claim them with no plugin metadata (nameless "Irc"/"Ntfy" cards).
+    # first would claim them with no plugin metadata (nameless cards).
     plugin_map: dict[str, Any] = {}
     try:
         # This server process does not import model_tools (whose import discovers plugins), and it
@@ -134,7 +133,7 @@ def _channel_managed_env_keys() -> frozenset[str]:
 
 # Cross-cutting gateway / relay knobs stay on the Keys → Settings tab even though
 # they use the ``messaging`` category in OPTIONAL_ENV_VARS. Platform-scoped vars
-# (``DISCORD_*``, ``MATRIX_*``, …) are owned by the Messaging UI instead.
+# (``DISCORD_*``, ``SLACK_*``, …) are owned by the Messaging UI instead.
 _MESSAGING_KEYS_PAGE_KEYS = frozenset({
     "GATEWAY_ALLOW_ALL_USERS", "GATEWAY_PROXY_KEY", "GATEWAY_PROXY_URL"})
 
@@ -209,51 +208,6 @@ def _build_catalog_entry(platform_id: str, plugin_entry: Any | None = None,
 
 def _write_platform_enabled(platform_id: str, enabled: bool) -> None:
     write_platform_config_field(platform_id, "enabled", enabled)
-
-
-@dataclass
-class _WhatsAppOnboardingSession:
-    proc: subprocess.Popen | None
-    mode: str
-    allowed_users: str
-    session_path: str
-    expires_at: str
-    expires_at_ts: float
-    profile: str | None = None
-    status: str = "starting"
-    qr_payload: str | None = None
-    account_id: str | None = None
-    account_name: str | None = None
-    account_phone: str | None = None
-    error: str | None = None
-    starting_process: bool = False
-    session_reserved: bool = False
-    expiry_timer: threading.Timer | None = None
-    web_version: str = ""  # whatsapp.web_version, validated by the start route before the worker launches
-
-
-_whatsapp_onboarding_sessions: dict[str, _WhatsAppOnboardingSession] = {}
-
-
-def _whatsapp_session_path() -> Path:
-    from hermes_cli.home_layout import HomeLayout
-
-    return HomeLayout.active().whatsapp_session_dir
-
-
-_WHATSAPP_PAYLOAD_FIELDS = (
-    "status", "qr_payload", "expires_at", "mode", "allowed_users", "account_id", "account_name",
-    "account_phone", "error",
-)
-
-
-def _whatsapp_onboarding_payload(pairing_id: str, record: _WhatsAppOnboardingSession) -> dict[str, Any]:
-    return {"pairing_id": pairing_id, **{f: getattr(record, f) for f in _WHATSAPP_PAYLOAD_FIELDS}}
-
-
-def _restart_gateway_after_whatsapp_onboarding(profile: Optional[str] = None) -> dict[str, Any]:
-    from hermes_cli.web_server_gateway import _restart_gateway_after
-    return _restart_gateway_after(profile, what="WhatsApp onboarding", label="WhatsApp onboarding")
 
 
 _TELEGRAM_ONBOARDING_DEFAULT_URL = "https://setup.hermes-agent.nousresearch.com"

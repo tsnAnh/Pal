@@ -81,9 +81,6 @@ class HomeLayout:
     # Durable platform/credential stores resolved via ``get_hermes_dir(new_subpath, old_name)``.
     PLATFORM_STORE_PAIRS: ClassVar[dict[str, tuple[str, str]]] = {
         "pairing": ("platforms/pairing", "pairing"),
-        "whatsapp_session": ("platforms/whatsapp/session", "whatsapp/session"),
-        "whatsapp_cloud_media": ("platforms/whatsapp_cloud/media", "whatsapp_cloud/media"),
-        "matrix_store": ("platforms/matrix/store", "matrix/store"),
     }
     LEGACY_DIR_PAIRS: ClassVar[dict[str, tuple[str, str]]] = {
         **CACHE_DIR_PAIRS,
@@ -223,14 +220,6 @@ class HomeLayout:
     @property
     def pairing_dir(self) -> Path:
         return self.dir_for("pairing")
-
-    @property
-    def whatsapp_session_dir(self) -> Path:
-        return self.dir_for("whatsapp_session")
-
-    @property
-    def matrix_store_dir(self) -> Path:
-        return self.dir_for("matrix_store")
 
     # ---- 2. Durable user data ----------------------------------------------------------------
 

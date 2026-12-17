@@ -255,8 +255,7 @@ def _configured_features_missing_deps() -> list[tuple[str, str, str]]:
     PM preserves recorded extras atomically, but configuration can reference an
     unselected SDK. Never call this in the updater's stale import graph (#10651).
     Rows are ``(label, hint, candidate extra)``: a platform's SDK is the extra named after it, or
-    one row per unavailable extra its ``extra_names_fn`` names for the platform's loaded config
-    (Matrix adds ``matrix-e2ee`` when that config, the one its adapter connects with, turns E2EE on).
+    one row per unavailable extra its ``extra_names_fn`` names for the platform's loaded config.
     """
     missing: list[tuple[str, str, str]] = []
     try:
@@ -270,7 +269,7 @@ def _configured_features_missing_deps() -> list[tuple[str, str, str]]:
             if entry is None:
                 continue
             if entry.extra_names_fn is not None:
-                # Each row names the extra it is for: [matrix-e2ee] missing is not fixed by [matrix].
+                # Each row names the extra it is for: a missing secondary extra is not fixed by the base one.
                 missing.extend((entry.label, install_hint(name), name)
                                for name in entry.extra_names_fn(config.platforms[platform]) if not available(name))
             elif not entry.check_fn():

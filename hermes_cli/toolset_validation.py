@@ -4,6 +4,7 @@ import ast
 from functools import cache
 from typing import Callable, List, Optional
 
+from gateway.retired_platforms import RETIRED_PLATFORMS
 from hermes_cli.platforms import PLATFORMS
 from hermes_cli.toolset_scope import toolset_allowed_for_platform
 
@@ -45,14 +46,14 @@ def _bundled_platform_names() -> frozenset:
 
 def is_known_platform_bundle(platform: object, name: str) -> bool:
     """True when ``name`` is the ``hermes-<platform>`` bundle of a platform Hermes knows: builtin, shipped
-    under ``plugins/platforms``, a platform that left core for a catalog plugin, or one a loaded plugin
+    under ``plugins/platforms``, a retired platform, a platform that left core for a catalog plugin, or one a loaded plugin
     registered. Installs seeded from cli-config.yaml.example carry such rows for platforms nobody set up
-    (teams, google_chat, homeassistant), inert until the plugin loads. A misspelt platform key naming its
+    (homeassistant), inert until the plugin loads. A misspelt platform key naming its
     own bundle (``telegarm: [hermes-telegarm]``) is not known, so it is still reported."""
     if name != _platform_default_toolset(platform):
         return False
     key = str(platform)
-    if key in PLATFORMS or key in _bundled_platform_names():
+    if key in PLATFORMS or key in _bundled_platform_names() or key in RETIRED_PLATFORMS:
         return True
     from hermes_cli.left_core_migration import LEFT_CORE
 

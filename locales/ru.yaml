@@ -340,10 +340,6 @@ gateway:
   resume:
     db_unavailable: "База данных сеансов недоступна."
     parse_error: "⚠️ Could not parse `/resume` arguments: {error}. Use quotes around titles with spaces, for example: `/resume \"Project A Plan\"`."
-    matrix_no_named_sessions: "No named sessions found for this Matrix room. Use `/title My Session` to name the current room session, `/resume --all` to list all Matrix sessions, or `/resume --cross-room <session name>` to explicitly cross room boundaries."
-    matrix_blocked_no_origin: "⚠️ Matrix /resume заблокирован: у этого именованного сеанса нет записанной исходной комнаты, поэтому Hermes по умолчанию не возобновит его в текущей комнате. Используйте `/resume --cross-room {name}`, если вы намеренно хотите выйти за границы комнаты."
-    matrix_blocked_other_room: "⚠️ Matrix /resume заблокирован: этот сеанс принадлежит другой комнате Matrix ({room}). Используйте `/resume --cross-room {name}`, если вы намеренно хотите возобновить его здесь."
-    matrix_cross_room_success: "⚠️ Cross-room resume: resumed **{title}** inside Matrix room **{room}**. Future messages in this room will use that transcript until `/reset` or another `/resume`.{msg_part}"
     blocked_not_owner: "⚠️ /resume заблокирован: '**{name}**' принадлежит другому пользователю или чату. Возобновлять можно только сеансы этого чата."
     no_named_sessions: "Именованных сеансов не найдено.\nИспользуйте `/title Мой сеанс`, чтобы назвать текущий сеанс, затем `/resume Мой сеанс`, чтобы вернуться к нему позже."
     all_requires_admin: "_Примечание: `--all` (список по всем чатам) требует настроенного администратора; показаны только сеансы этого чата._"
@@ -361,8 +357,6 @@ gateway:
     resumed_one: "↻ Сеанс **{title}** возобновлён ({count} сообщение). Беседа восстановлена."
     resumed_many: "↻ Сеанс **{title}** возобновлён ({count} сообщений). Беседа восстановлена."
     resumed_no_count: "↻ Сеанс **{title}** возобновлён. Беседа восстановлена."
-    msg_count_one: " ({count} сообщение)"
-    msg_count_other: " (сообщений: {count})"
   retry:
     no_previous: "Нет предыдущего сообщения для повтора."
     unsafe: "Невозможно безопасно повторить это сообщение: {error}"
@@ -454,12 +448,6 @@ gateway:
       assumed: "предположительно"
   status:
     header: "📊 **Состояние Hermes Gateway**"
-    matrix_scope_header: "**Область Matrix:**"
-    matrix_scope_room: "  room: {room}"
-    matrix_scope_room_id: "  room_id: {room_id}"
-    matrix_scope_thread: "  thread_id: {thread_id}"
-    matrix_scope_mode: "  session_scope: {scope}"
-    matrix_scope_key: "  session_key: {session_key}"
     session_id: "**ID сеанса:** `{session_id}`"
     title: "**Название:** {title}"
     created: "**Создано:** {timestamp}"
@@ -1008,20 +996,6 @@ gateway:
   login:
     free_tier_remaining: "\nНекоторые чаты всё ещё на бесплатном тарифе; используйте /model в этих чатах, чтобы переключиться."
 platform:
-  whatsapp:
-    clarify_other_title: "✏️ Другое"
-    clarify_other_description: "Введите свой ответ"
-    clarify_list_button: "Выбрать"
-    clarify_list_section: "Варианты"
-    approve_button: "✅ Одобрить"
-    deny_button: "❌ Отклонить"
-    slash_confirm_once: "✅ Одобрить один раз"
-    slash_confirm_always: "🔒 Всегда"
-    slash_confirm_cancel: "❌ Отмена"
-    clarify_type_answer: "✏️ Введите свой ответ:"
-    approved: "✅ Одобрено."
-    denied: "❌ Отклонено."
-    approval_expired: "⌛ Срок одобрения истёк — команда не выполнена (уже сработал тайм-аут или решение принято в другом месте)."
   shared:
     clarify:
       answer_title: "Твой ответ"
@@ -1052,10 +1026,6 @@ platform:
       video_failed: "⚠️ Не удалось доставить вложенное видео."
       file_failed: "⚠️ Не удалось доставить вложенный файл ({name})."
       attachment_failed: "⚠️ Не удалось доставить вложение."
-  signal:
-    batch_pacing_notice: "(Ещё изображения на подходе — пауза ~{wait} из-за ограничения частоты Signal, пакет {batch}/{total}.)"
-    wait_seconds: "{count} с"
-    wait_minutes: "{count} мин"
   api_server:
     provider_auth_failed: "Ошибка аутентификации у провайдера"
     provider_rate_limited: "Провайдер ограничил частоту запросов"
@@ -1409,68 +1379,6 @@ platform:
       skill_thread_hint: "Slack не разрешает слеш-команды в тредах. Чтобы запустить этот навык в треде, упомяните меня там и введите `!{name}`."
     handoff:
       seed: ":thread: Передача Hermes — *{name}*"
-  matrix:
-    handoff:
-      default_name: "Сеанс Hermes"
-    media:
-      image_download_failed: "Не удалось скачать и загрузить изображение в Matrix. Исходный URL не показан, так как может содержать приватные токены."
-    approval:
-      typed_hint_once: "Ответьте `!approve`, чтобы выполнить один раз, или `!deny`, чтобы отменить."
-      typed_hint_session: "Ответьте `!approve session`, чтобы одобрить этот шаблон на сеанс, `!approve`, чтобы выполнить один раз, или `!deny`, чтобы отменить."
-      typed_hint_always: "Ответьте `!approve session`, чтобы одобрить этот шаблон на сеанс, `!approve always`, чтобы одобрить навсегда, `!approve`, чтобы выполнить один раз, или `!deny`, чтобы отменить."
-      legend_intro: "Также можно одобрить, нажав на реакцию:"
-      legend_once: "✅ = одобрить один раз"
-      legend_session: "🌀 = одобрить на этот сеанс"
-      legend_always: "♾️ = одобрять всегда"
-      legend_deny: "❎ = отклонить"
-      invalid_reaction: "Эта реакция не подходит для данного запроса на одобрение."
-      expired: "Срок этого запроса на одобрение истёк. Выполните команду ещё раз, если всё ещё хотите её одобрить."
-    picker:
-      no_models: "Для этого сеанса нет доступных моделей с авторизацией."
-      title: "⚙ **Настройка модели**"
-      current_model: "Текущая модель: `{model}`"
-      provider: "Провайдер: {provider}"
-      react_model: "Поставьте реакцию, чтобы выбрать модель:"
-      react_choice: "Поставьте реакцию, чтобы выбрать."
-      current_suffix: "{label} ← текущая"
-      invalid_model_reaction: "Эта реакция не соответствует ни одной из доступных моделей."
-      invalid_choice_reaction: "Эта реакция не соответствует ни одному из доступных вариантов."
-      verb_switch_model: "переключить модель"
-      verb_apply_selection: "применить выбор"
-      failed: "Не удалось {action}: {error}"
-    reaction:
-      unauthorized: "Этими элементами управления может пользоваться только авторизованный пользователь Matrix."
-      not_requester: "Этими элементами управления может пользоваться только тот, кто запросил это действие."
-  google_chat:
-    clarify:
-      other_button: "Другое / ввести ответ"
-      header: "Вопрос"
-      question: "❓ {question}"
-    typing:
-      thinking: "Hermes думает…"
-      interrupted: "(прервано)"
-      no_reply: "(нет ответа)"
-    attachment_fallback:
-      header: "⚠️ Не удалось прикрепить **{filename}**."
-      explain: "Google Chat разрешает прикреплять файлы, только если бот получил ваше явное разрешение (OAuth пользователя). Согласие даётся один раз прямо из этого чата."
-      activate: "**Чтобы включить:** отправьте `/setup-files` и следуйте инструкциям."
-      host_path: "Пока что файл лежит на хосте: `{path}`"
-    setup_files:
-      not_configured: "🔧 Нативная доставка вложений **не настроена**.\n**Шаг 1 (один раз, на хосте):** создайте учётные данные OAuth-клиента на https://console.cloud.google.com/apis/credentials → *Create credentials* → *OAuth client ID* → *Desktop app*. Скачайте JSON. Затем на хосте выполните:\n```\npython -m plugins.platforms.google_chat.oauth --client-secret /path/to/client_secret.json\n```\n**Шаг 2:** вернитесь сюда и отправьте `/setup-files start`."
-      start_instructions: "1. Откройте этот URL в браузере и авторизуйтесь:\n{auth_url}\n\n2. После нажатия *Allow* браузер не сможет загрузить `http://localhost:1/?...&code=...`. Так и должно быть.\n\n3. Скопируйте весь незагрузившийся URL из адресной строки браузера и отправьте его сюда в виде: `/setup-files <PASTE_URL>` (или только значение `code=...`).\n\nСовет: URL содержит ваш токен доступа — не передавайте его никому."
-      start_failed: "❌ Не удалось сгенерировать OAuth URL. Проверьте логи шлюза и убедитесь, что client_secret.json корректен."
-      exchange_failed: "❌ Не удалось обменять код на токен. Возможно, код истёк или URL повреждён. Отправьте `/setup-files start`, чтобы получить новый OAuth URL."
-      revoke_completed: "Отзыв завершён (некоторые шаги могли быть пропущены)."
-      revoked: "Отозвано."
-      helper_error: "❌ Ошибка: {error}"
-      revoke_error: "❌ Ошибка при отзыве: {error}"
-      who_shared: "общий (устаревший)"
-      active: "✅ Нативная доставка вложений **активна** для `{who}`.\nТокен: `{token_path}`\nОтправьте `/setup-files revoke`, чтобы отключить."
-      not_authorized_yet: "🔧 Учётные данные клиента сохранены, но вы ещё не авторизовались. Отправьте `/setup-files start`, чтобы начать."
-      no_client_credentials: "⚠️ Для этого профиля не сохранены учётные данные клиента. Отправьте `/setup-files` (без аргументов), чтобы получить инструкции по настройке."
-      done_output: "✅ Готово.\n```\n{output}\n```"
-      authorized: "✅ Авторизация выполнена! Нативная доставка вложений теперь активна. Попробуйте попросить меня отправить вам PDF."
-      exchanged_not_loaded: "⚠️ Токен получен, но шлюз не смог загрузить новые учётные данные в память. Перезапустите шлюз — токен из `{token_path}` будет подхвачен.\nВывод хелпера:\n```\n{output}\n```"
   teams:
     approval:
       resolved_once: "✅ Разрешено (один раз)"

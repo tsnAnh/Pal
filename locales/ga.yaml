@@ -340,10 +340,6 @@ gateway:
   resume:
     db_unavailable: "Níl bunachar sonraí na seisiún ar fáil."
     parse_error: "⚠️ Could not parse `/resume` arguments: {error}. Use quotes around titles with spaces, for example: `/resume \"Project A Plan\"`."
-    matrix_no_named_sessions: "No named sessions found for this Matrix room. Use `/title My Session` to name the current room session, `/resume --all` to list all Matrix sessions, or `/resume --cross-room <session name>` to explicitly cross room boundaries."
-    matrix_blocked_no_origin: "⚠️ Cuireadh cosc ar /resume Matrix: níl aon bhunús seomra taifeadta ag an seisiún ainmnithe seo, mar sin ní atosóidh Hermes é laistigh den seomra reatha de réir réamhshocraithe. Úsáid `/resume --cross-room {name}` más mian leat d'aon ghnó teorainneacha seomraí a thrasnú."
-    matrix_blocked_other_room: "⚠️ Cuireadh cosc ar /resume Matrix: baineann an seisiún sin le seomra Matrix eile ({room}). Úsáid `/resume --cross-room {name}` más mian leat d'aon ghnó é a atosú anseo."
-    matrix_cross_room_success: "⚠️ Cross-room resume: resumed **{title}** inside Matrix room **{room}**. Future messages in this room will use that transcript until `/reset` or another `/resume`.{msg_part}"
     blocked_not_owner: "⚠️ Cuireadh cosc ar /resume: baineann '**{name}**' le húsáideoir nó comhrá eile. Ní féidir leat ach seisiúin ón gcomhrá seo a atosú."
     no_named_sessions: "Níor aimsíodh aon seisiún ainmnithe.\nÚsáid `/title M'Ainm Seisiúin` chun do sheisiún reatha a ainmniú, ansin `/resume M'Ainm Seisiúin` chun filleadh air níos déanaí."
     all_requires_admin: "_Nóta: teastaíonn riarthóir cumraithe le `--all` (liostú traschomhrá); ní thaispeántar ach seisiúin an chomhrá seo._"
@@ -361,8 +357,6 @@ gateway:
     resumed_one: "↻ Seisiún **{title}** atosaithe ({count} teachtaireacht). Comhrá aischurtha."
     resumed_many: "↻ Seisiún **{title}** atosaithe ({count} teachtaireacht). Comhrá aischurtha."
     resumed_no_count: "↻ Seisiún **{title}** atosaithe. Comhrá aischurtha."
-    msg_count_one: " ({count} teachtaireacht)"
-    msg_count_other: " ({count} teachtaireacht)"
   retry:
     no_previous: "Níl aon teachtaireacht roimhe seo le hath-iarraidh."
     unsafe: "Ní féidir an teachtaireacht sin a ath-iarraidh go sábháilte: {error}"
@@ -454,12 +448,6 @@ gateway:
       assumed: "glactha leis"
   status:
     header: "📊 **Stádas Hermes Gateway**"
-    matrix_scope_header: "**Scóip Matrix:**"
-    matrix_scope_room: "  room: {room}"
-    matrix_scope_room_id: "  room_id: {room_id}"
-    matrix_scope_thread: "  thread_id: {thread_id}"
-    matrix_scope_mode: "  session_scope: {scope}"
-    matrix_scope_key: "  session_key: {session_key}"
     session_id: "**ID Seisiúin:** `{session_id}`"
     title: "**Teideal:** {title}"
     created: "**Cruthaithe:** {timestamp}"
@@ -1008,20 +996,6 @@ gateway:
   login:
     free_tier_remaining: "\nTá roinnt comhráite fós ar an bplean saor in aisce; úsáid /model sna comhráite sin chun athrú."
 platform:
-  whatsapp:
-    clarify_other_title: "✏️ Eile"
-    clarify_other_description: "Clóscríobh do fhreagra féin"
-    clarify_list_button: "Roghnaigh"
-    clarify_list_section: "Roghanna"
-    approve_button: "✅ Ceadaigh"
-    deny_button: "❌ Diúltaigh"
-    slash_confirm_once: "✅ Ceadaigh uair amháin"
-    slash_confirm_always: "🔒 I gcónaí"
-    slash_confirm_cancel: "❌ Cealaigh"
-    clarify_type_answer: "✏️ Clóscríobh do fhreagra:"
-    approved: "✅ Ceadaithe."
-    denied: "❌ Diúltaithe."
-    approval_expired: "⌛ Tá an cead imithe in éag — níor ritheadh an t-ordú (chuaigh sé thar am cheana nó réitíodh é in áit eile)."
   shared:
     clarify:
       answer_title: "Do fhreagra"
@@ -1052,10 +1026,6 @@ platform:
       video_failed: "⚠️ Níorbh fhéidir an ceangaltán físe a sheachadadh."
       file_failed: "⚠️ Níorbh fhéidir an ceangaltán comhaid a sheachadadh ({name})."
       attachment_failed: "⚠️ Níorbh fhéidir an ceangaltán a sheachadadh."
-  signal:
-    batch_pacing_notice: "(Tuilleadh íomhánna ag teacht — ag stad ~{wait} de bharr teorainn ráta Signal, baisc {batch}/{total}.)"
-    wait_seconds: "{count}s"
-    wait_minutes: "{count} nóim"
   api_server:
     provider_auth_failed: "Theip ar fhíordheimhniú an tsoláthraí"
     provider_rate_limited: "Soláthraí faoi theorainn ráta"
@@ -1409,68 +1379,6 @@ platform:
       skill_thread_hint: "Ní cheadaíonn Slack orduithe slaise i snáitheanna. Chun an scil seo a rith i snáithe, luaigh mé ansin agus clóscríobh `!{name}`."
     handoff:
       seed: ":thread: Aistriú Hermes — *{name}*"
-  matrix:
-    handoff:
-      default_name: "Seisiún Hermes"
-    media:
-      image_download_failed: "Níorbh fhéidir liom an íomhá a íoslódáil agus a uaslódáil go Matrix. Níor taispeánadh an URL foinseach mar go bhféadfadh tokens príobháideacha a bheith ann."
-    approval:
-      typed_hint_once: "Freagair le `!approve` chun é a rith uair amháin, nó `!deny` chun cealú."
-      typed_hint_session: "Freagair le `!approve session` chun an patrún seo a cheadú don seisiún, `!approve` chun é a rith uair amháin, nó `!deny` chun cealú."
-      typed_hint_always: "Freagair le `!approve session` chun an patrún seo a cheadú don seisiún, `!approve always` chun é a cheadú go buan, `!approve` chun é a rith uair amháin, nó `!deny` chun cealú."
-      legend_intro: "Is féidir leat cliceáil ar an bhfrithghníomh chun ceadú freisin:"
-      legend_once: "✅ = ceadaigh uair amháin"
-      legend_session: "🌀 = ceadaigh don seisiún seo"
-      legend_always: "♾️ = ceadaigh i gcónaí"
-      legend_deny: "❎ = diúltaigh"
-      invalid_reaction: "Níl an frithghníomh sin bailí don leid cheada seo."
-      expired: "Tá an leid cheada seo imithe in éag. Rith an t-ordú arís má tá tú fós ag iarraidh é a cheadú."
-    picker:
-      no_models: "Níl aon samhail fhíordheimhnithe ar fáil don seisiún seo."
-      title: "⚙ **Cumraíocht Samhla**"
-      current_model: "Samhail reatha: `{model}`"
-      provider: "Soláthraí: {provider}"
-      react_model: "Frithghníomhaigh chun samhail a roghnú:"
-      react_choice: "Frithghníomhaigh chun roghnú."
-      current_suffix: "{label} ← reatha"
-      invalid_model_reaction: "Ní hé an frithghníomh sin ceann de na roghanna samhla atá ar fáil."
-      invalid_choice_reaction: "Ní hé an frithghníomh sin ceann de na roghanna atá ar fáil."
-      verb_switch_model: "an tsamhail a athrú"
-      verb_apply_selection: "an rogha a chur i bhfeidhm"
-      failed: "Theip ar {action}: {error}"
-    reaction:
-      unauthorized: "Ní féidir ach le húsáideoir Matrix údaraithe na rialtáin seo a úsáid."
-      not_requester: "Ní féidir ach leis an úsáideoir a d'iarr an gníomh seo na rialtáin seo a úsáid."
-  google_chat:
-    clarify:
-      other_button: "Eile / clóscríobh freagra"
-      header: "Ceist"
-      question: "❓ {question}"
-    typing:
-      thinking: "Tá Hermes ag smaoineamh…"
-      interrupted: "(briseadh isteach air)"
-      no_reply: "(gan freagra)"
-    attachment_fallback:
-      header: "⚠️ Níorbh fhéidir liom **{filename}** a cheangal."
-      explain: "Ní cheadaíonn Google Chat ceangaltáin chomhaid ach nuair a bhíonn do chead sainráite ag an mbot (OAuth úsáideora). Toiliú aonuaire atá ann a dhéantar ón gcomhrá seo."
-      activate: "**Chun é a chumasú:** seol `/setup-files` agus lean na treoracha."
-      host_path: "Idir an dá linn tá an comhad ar an óstríomhaire: `{path}`"
-    setup_files:
-      not_configured: "🔧 **Níl** seachadadh dúchasach ceangaltán cumraithe.\n**Céim 1 (aonuaire, ar an óstríomhaire):** cruthaigh dintiúir chliaint OAuth ag https://console.cloud.google.com/apis/credentials → *Create credentials* → *OAuth client ID* → *Desktop app*. Íoslódáil an JSON. Ansin rith ar an óstríomhaire:\n```\npython -m plugins.platforms.google_chat.oauth --client-secret /path/to/client_secret.json\n```\n**Céim 2:** tar ar ais anseo agus seol `/setup-files start`."
-      start_instructions: "1. Oscail an URL seo i do bhrabhsálaí agus údaraigh:\n{auth_url}\n\n2. Tar éis *Allow* a chliceáil, teipfidh ar do bhrabhsálaí `http://localhost:1/?...&code=...` a lódáil. Tá sin ceart.\n\n3. Cóipeáil an URL teipthe ina iomláine ó bharra URL an bhrabhsálaí agus greamaigh é ar ais anseo mar: `/setup-files <PASTE_URL>` (nó an luach `code=...` amháin).\n\nLeid: tá do dheonú rochtana san URL — coinnigh príobháideach é."
-      start_failed: "❌ Níorbh fhéidir an URL OAuth a ghiniúint. Seiceáil logaí an gateway agus deimhnigh go bhfuil an client_secret.json bailí."
-      exchange_failed: "❌ Theip ar mhalartú an token. B'fhéidir go bhfuil an cód imithe in éag nó go bhfuil an URL míchumtha. Seol `/setup-files start` chun URL OAuth úr a fháil."
-      revoke_completed: "Cúlghairm curtha i gcrích (b'fhéidir gur léimeadh thar chéimeanna áirithe)."
-      revoked: "Cúlghairthe."
-      helper_error: "❌ Earráid: {error}"
-      revoke_error: "❌ Earráid agus á chúlghairm: {error}"
-      who_shared: "roinnte (oidhreacht)"
-      active: "✅ Tá seachadadh dúchasach ceangaltán **gníomhach** do `{who}`.\nToken: `{token_path}`\nSeol `/setup-files revoke` chun é a dhíchumasú."
-      not_authorized_yet: "🔧 Tá dintiúir chliaint stóráilte ach níor údaraigh tú fós. Seol `/setup-files start` chun tosú."
-      no_client_credentials: "⚠️ Níl aon dintiúir chliaint stóráilte don phróifíl seo. Seol `/setup-files` (gan argóintí) le haghaidh treoracha suiteála."
-      done_output: "✅ Déanta.\n```\n{output}\n```"
-      authorized: "✅ Údaraithe! Tá seachadadh dúchasach ceangaltán gníomhach anois. Iarr orm PDF a sheoladh chugat mar thriail."
-      exchanged_not_loaded: "⚠️ Malartaíodh an token ach níorbh fhéidir leis an gateway na dintiúir nua a lódáil sa chuimhne. Atosaigh an gateway agus glacfar leis an token ag `{token_path}`.\nAschur an chúntóra:\n```\n{output}\n```"
   teams:
     approval:
       resolved_once: "✅ Ceadaithe (uair amháin)"
