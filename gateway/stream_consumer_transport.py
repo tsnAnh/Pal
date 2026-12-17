@@ -430,8 +430,7 @@ class StreamTransportMixin:
 
         # Mark a finalize frame delivered OPTIMISTICALLY, before the ack wait: WeCom
         # renders the bytes before the ack, so a gateway join-cancel mid-wait must not
-        # strand final_content_delivered=False and duplicate the send (docs/rca-wecom-
-        # stream-final-ack-timeout-duplicate.md).  A definitive failure rolls it back.
+        # strand final_content_delivered=False and duplicate the send.  A definitive failure rolls it back.
         if finalize:
             self._mark_final_delivered(record=text)  # recorded: stale frame can't suppress
         if await self._try_frame(self._send_frame(text, finalize=finalize),

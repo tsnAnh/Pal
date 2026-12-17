@@ -2,7 +2,7 @@
 setup.py — wheel/sdist build guard.
 
 pip/PyPI and Homebrew are no longer supported distribution methods for
-Hermes Agent (see website/docs/getting-started/platform-support.md). The
+Hermes Agent. The
 wheel would ship without bundled assets (locales, skills, optional-mcps,
 web_dist, tui_dist, plugin manifests) since those are resolved at runtime
 via env-var overrides set by the nix wrapper or the source-checkout layout.
@@ -16,7 +16,7 @@ fires for ``uv build``, ``pip wheel``, ``python -m build``, and direct
 
 The one legitimate consumer of ``build_wheel`` is uv2nix, which calls
 ``setuptools.build_meta.build_wheel`` (→ ``bdist_wheel``) inside a Nix
-build sandbox. ``nix/python.nix`` sets ``HERMES_NIX_BUILD=1`` on the
+build sandbox. The Nix packaging sets ``HERMES_NIX_BUILD=1`` on the
 Hermes package derivation, so only that build may create an artifact.
 
 Editable installs (``uv sync``, ``pip install -e .``, ``nix develop``)
@@ -82,8 +82,8 @@ except ImportError:
 # ``setup()`` kwargs merge with ``pyproject.toml``, and this file is the only
 # legitimate wheel/sdist builder, so the derived value is the single source.
 # Editable installs do not read it: ``build_editable`` never runs
-# ``bdist_wheel``. The filter source (``nix/lib.nix`` ``pythonSrc``) keeps
-# every root ``.py`` file, so the build sandbox sees the same set of files.
+# ``bdist_wheel``. The Nix filter source keeps every root ``.py`` file, so
+# the build sandbox sees the same set of files.
 def _root_py_modules():
     try:
         names = os.listdir(_ROOT)

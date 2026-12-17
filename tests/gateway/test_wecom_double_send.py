@@ -1,7 +1,6 @@
 """Repro tests for the WeCom native-streaming "同一回复发两条" duplicate.
 
-Root cause (see docs/rca-wecom-stream-final-ack-timeout-duplicate.md and
-/tmp/claude-wecom-dup-report.md): a **timeout inversion race** between two
+Root cause: a **timeout inversion race** between two
 independent timers.
 
   * The consumer's got_done finalize blocks on the finalize frame's ack,

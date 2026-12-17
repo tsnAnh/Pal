@@ -1,6 +1,6 @@
 """Invariant: the relay path sheds platform crypto — it re-validates nothing.
 
-Under the A2 trust model (see website/docs/developer-guide/relay-connector-contract.md §6), the
+Under the A2 trust model, the
 *connector* is the sole crypto/identity boundary: it verifies/decrypts every
 inbound platform payload at the edge (it holds the tenant secrets), normalizes
 it to a tenant-scoped ``MessageEvent``, and forwards only the sanitized event.
@@ -67,8 +67,7 @@ def test_relay_package_calls_no_signature_verification():
     signature checks). The connector⇄gateway channel authenticator (``auth.py``)
     is exempt: its HMAC is over the connector's own per-gateway/per-tenant
     secrets to authenticate the relay channel itself — the gateway holds NO
-    platform secret and re-validates NO platform payload. See ``auth.py`` and
-    docs/connector-gateway-auth-design.md.
+    platform secret and re-validates NO platform payload. See ``auth.py``.
     """
     offenders: list[str] = []
     for path in _relay_py_files():

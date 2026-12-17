@@ -9,8 +9,7 @@ directory (#70552), so this check, not an ignore rule, enforces the policy.
 
 It matches on the IMAGE, not on a directory name: keying it to ``infographic/`` is what let
 ``infograficos/`` through in #70552. It finds tracked raster images whose path contains an
-infographic-ish segment, in any spelling, at any depth. ``docs/assets`` and ``website/``
-legitimately hold product imagery referenced from shipped docs pages and never match.
+infographic-ish segment, in any spelling, at any depth.
 
 Exit codes: 0 = none tracked, 1 = at least one tracked infographic image.
 """

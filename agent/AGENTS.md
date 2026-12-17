@@ -88,13 +88,11 @@ id; native Responses/Codex compaction paths are provider-specific. A stalled sum
 once on `auxiliary.compression.fallback_chain`, and a repeated stall (a stall-class failure already on
 the cooldown ladder) ends with the deterministic fallback summary through the same pipeline — never a
 prune committed outside the lease/fence. Compression is the sanctioned
-cache break — keep it the only one. Full detail:
-`website/docs/developer-guide/context-compression-and-caching.md`.
+cache break — keep it the only one.
 
 ## Model and provider resolution
 
-- Runtime provider/model resolution and its precedence: `website/docs/developer-guide/provider-runtime.md`.
-  Provider profiles are plugins (`plugins/model-providers/<name>/`, see `plugins/AGENTS.md`);
+- Provider profiles are plugins (`plugins/model-providers/<name>/`, see `plugins/AGENTS.md`);
   `agent/model_metadata.py` holds context lengths and capabilities.
 - **Auxiliary (side-LLM) work** — curator, vision, embedding, title generation, session_search,
   compression — resolves through `agent/auxiliary_client.py::_resolve_auto_route`; each task can pin
@@ -145,7 +143,3 @@ providers intentionally do not run during cron.
 Loop/phase tests go in `tests/agent/`; patch the binding the phase actually reads. Assert
 message-shape invariants (alternation, byte-stable system prompt) rather than snapshotting prompt
 text.
-
-Long-form: `website/docs/developer-guide/agent-loop.md`, `prompt-assembly.md`,
-`context-compression-and-caching.md`, `provider-runtime.md`, `session-storage.md`,
-`subagent-lifecycle-api.md`.

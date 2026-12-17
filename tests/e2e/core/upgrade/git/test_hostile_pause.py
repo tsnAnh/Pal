@@ -547,9 +547,9 @@ def test_desktop_handoff_update_pauses_and_restarts_through_the_same_path(w):
 
 def test_failed_move_restarts_exactly_the_paused_set_on_the_old_code(w):
     w.reset_clean()
-    blocked = w.checkout / "website"
-    assert blocked.is_dir(), "premise: website/ is tracked"
-    target = w.publish("release: e2e hostile pause i", {"website/e2e-hostile-pause-i.txt": "release i\n"})
+    blocked = w.checkout / "contributors"
+    assert blocked.is_dir(), "premise: contributors/ is tracked"
+    target = w.publish("release: e2e hostile pause i", {"contributors/e2e-hostile-pause-i.txt": "release i\n"})
 
     def failing_update(host):
         blocked.chmod(0o555)

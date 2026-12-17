@@ -165,8 +165,7 @@ def _launchd_plists() -> dict[str, tuple[str, Optional[str], list[str]]]:
 
 
 def _nix_launcher_jobs(plists) -> list[tuple[str, str, list[str], Optional[int]]]:
-    """Loaded jobs running the Nix ``backend.waitFor`` launcher (``nix/moduleCommon.nix``
-    ``backendLauncher``), which ``exec``s hermes but names no hermes command, so
+    """Loaded jobs running the Nix module's ``backend.waitFor`` launcher (``backendLauncher``), which ``exec``s hermes but names no hermes command, so
     ``_loaded_launchd_backend_jobs`` skips it."""
     from hermes_cli.gateway import _launchd_print_service_pid
     from hermes_cli.main_dashboard import _SYSTEMCTL_ERRORS

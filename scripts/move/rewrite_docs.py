@@ -55,15 +55,12 @@ from pathlib import Path, PurePosixPath
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from renames import config_keys, current_name, emptied_folders, git, module_renames, renamed_paths
 
-#: Files and trees the rewrite never touches. Frozen surfaces keep the old names on purpose, generated pages
-#: are regenerated, third-party docs name other projects' modules, locale values are runtime strings
+#: Files and trees the rewrite never touches. Frozen surfaces keep the old names on purpose, third-party docs name other projects' modules, locale values are runtime strings
 #: (by hand), and ``hermes_agent/compat`` and the move scripts hold the old names as data.
 EXCLUDED = (
-    "tests/compat/**", "hermes_agent/compat/**", "plugin-catalog/**", "evals/**/results/**", "**/SCORECARD*",
+    "tests/compat/**", "hermes_agent/compat/**", "plugin-catalog/**", "**/SCORECARD*",
     "tests/install/KNOWN_FAILURES.md", "scripts/update-test/HANDOFF.md", "hermes_cli/observability/schemas/**",
-    "**/vendor/conformance/**", "website/docs/user-guide/skills/bundled/**",
-    "website/docs/user-guide/skills/optional/**", "website/docs/reference/*skills-catalog.md",
-    "website/docs/developer-guide/plugins/public-api.md", "website/docs/developer-guide/gateway-command-parity.md",
+    "**/vendor/conformance/**",
     "optional-skills/mlops/**", "skills/mlops/**", "locales/**", "contributors/**",
     "scripts/move/**", "tests/scripts/test_move_*", "node_modules/**", "**/node_modules/**",
 )

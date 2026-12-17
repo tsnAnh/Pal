@@ -83,13 +83,12 @@ def test_inline_marker_on_same_or_previous_line_allows_one_hit():
     )
     assert _hits(src, ".md") == [4]
 
-def test_scan_skips_tests_lockfiles_ci_and_translations(tmp_path):
+def test_scan_skips_tests_lockfiles_and_ci(tmp_path):
     mod = _load()
     files = {
         "tools/a.py": 'X = "/tmp/a"\n',
         "skills/x/SKILL.md": "save to /tmp/out\n",
-        "website/docs/guide.md": "cd /tmp\n",
-        "website/i18n/zh/guide.md": "cd /tmp\n",
+        "guides/guide.md": "cd /tmp\n",
         "tests/test_a.py": 'X = "/tmp/a"\n',
         "tools/test_inline.py": 'X = "/tmp/a"\n',
         "tools/conftest.py": 'X = "/tmp/a"\n',
@@ -100,7 +99,6 @@ def test_scan_skips_tests_lockfiles_ci_and_translations(tmp_path):
         "Dockerfile": "RUN tar -C /tmp\n",
         "package-lock.json": '"resolved": "/tmp"\n',
         "node_modules/x/index.js": "'/tmp'\n",
-        "evals/e.py": '"/tmp"\n',
         "vendor.rs": 'let p = "/tmp";\n',
     }
     for rel, text in files.items():
@@ -108,7 +106,7 @@ def test_scan_skips_tests_lockfiles_ci_and_translations(tmp_path):
         p.parent.mkdir(parents=True, exist_ok=True)
         p.write_text(text, encoding="utf-8")
     hits = mod.scan(root=tmp_path)
-    assert sorted(hits) == ["app/src/a.ts", "skills/x/SKILL.md", "tools/a.py", "website/docs/guide.md"]
+    assert sorted(hits) == ["app/src/a.ts", "guides/guide.md", "skills/x/SKILL.md", "tools/a.py"]
     assert all(len(v) == 1 for v in hits.values())
 
 def test_baseline_entries_are_burned_down_not_grown(tmp_path, monkeypatch, capsys):

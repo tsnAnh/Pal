@@ -35,11 +35,10 @@ TESTS_ROOT = REPO_ROOT / "tests"
 # "persistence_sqlite": the SQLite backend, persistence/sqlite/.
 _NON_MIRROR_DIRS = {
     "compat", "installation", "_fixtures", "contracts", "neutral", "persistence_sqlite",
-    "ci", "conformance", "dashboard", "desktop", "docker", "e2e", "evals",
+    "ci", "conformance", "dashboard", "desktop", "docker", "e2e",
     "fakes", "fixtures", "install", "integration", "manual",
     "monitoring", "perf_guards", "scripts", "secret_sources",
-    "security", "skills", "verify", "website", "computer_use", "hermes_state",
-    "memory_bench",
+    "security", "skills", "verify", "computer_use", "hermes_state",
 }
 
 # Root-level modules whose tests sit directly in tests/ (no package to mirror).

@@ -88,9 +88,6 @@ apps/**/node_modules
 # Test suite — not shipped in production images
 tests/
 
-# Documentation site (Docusaurus)
-website/
-
 # Keep the source artwork needed by web's icon-generation prebuild.
 assets/
 !assets/
@@ -102,13 +99,7 @@ assets/*
 !assets/backgrounds/**
 infographic/
 
-# Plugin-level docs (hermes-achievements ships docs/ but the runtime doesn't read them)
-plugins/hermes-achievements/docs/
-
-# Nix / Homebrew / AUR packaging metadata — irrelevant to Docker
-nix/
-flake.nix
-flake.lock
+# Homebrew / AUR packaging metadata — irrelevant to Docker
 packaging/
 
 # Design and planning documents

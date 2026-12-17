@@ -8,8 +8,8 @@ recovery ``load_config()`` gained. This module is that one primitive.
 
 Order matches ``_load_config_impl``: the user layer is expanded BEFORE the managed overlay so a
 managed ``${VAR}`` resolves against the process environment only (``apply_managed_overlay``
-expands it) and can never be re-resolved through a profile's secret scope
-(docs/design/managed-scope.md §4.1). ``read_user_config_raw`` stays the write-back primitive.
+expands it) and can never be re-resolved through a profile's secret scope.
+``read_user_config_raw`` stays the write-back primitive.
 """
 
 from __future__ import annotations

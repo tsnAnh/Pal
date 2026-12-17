@@ -136,7 +136,7 @@ def _relay_info_lines(lines) -> None:
 
 def managed_scope_check() -> None:
     """Report the active managed scope (resolved dir + pinned key counts); silent when none. A HERMES_MANAGED_DIR
-    override is surfaced too — a redirected scope is the documented foot-gun (docs/design/managed-scope.md §7)."""
+    override is surfaced too — a redirected scope is the documented foot-gun."""
     managed_dir = None
     with warn_on_error(""):  # diagnostics must never crash
         from hermes_cli import managed_scope

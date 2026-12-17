@@ -55,7 +55,7 @@ HELPER_FILES = {"hermes_cli/process_identity.py"}
 SCAN_TREES = ("agent", "cron", "gateway", "hermes_cli", "plugins", "tools", "tui_gateway", "acp_adapter", "pm", "utils",
               "persistence")
 SCAN_ROOT_FILES = ("cli.py", "run_agent.py", "hermes_constants.py")
-SKIP_PARTS = {"tests", "__pycache__", "evals", "node_modules"}
+SKIP_PARTS = {"tests", "__pycache__", "node_modules"}
 _DETACH_OS_ATTRS = {"setsid", "setpgid", "setpgrp"}
 # Helpers that return detaching Popen kwargs (``start_new_session=True`` on POSIX).
 _DETACH_HELPERS = {"windows_detach_popen_kwargs"}

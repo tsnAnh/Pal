@@ -51,9 +51,6 @@ process tree (by its argv), the held filter plus ``index.lock``, HEAD read strai
 the ref files, the hand-off's ``hermes update``
 child past its lock acquisition (its banner in update.log) plus the claimed marker. Each waits with a bounded timeout and an update that
 exits before its kill point is a harness verdict, never a pass.
-
-The crash-cell matrix (cell -> file -> fixing lane) is in
-website/docs/developer-guide/source-update-completion.md.
 """
 
 from __future__ import annotations

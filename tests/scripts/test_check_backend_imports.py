@@ -48,12 +48,12 @@ def test_clean_root_passes(tmp_path):
     "import importlib\nbackend = importlib.import_module('persistence.sqlite.gateway')\n",
 ])
 def test_backend_import_outside_the_storage_layer_fails(tmp_path, source):
-    _write(tmp_path, {"evals/probe.py": source})
+    _write(tmp_path, {"agent/probe.py": source})
 
     result = _run(tmp_path)
 
     assert result.returncode == 1, result.stdout
-    assert "evals/probe.py:" in result.stdout
+    assert "agent/probe.py:" in result.stdout
     assert "persistence_assembly" in result.stdout
 
 
@@ -84,12 +84,12 @@ def test_mentions_and_neighbouring_names_pass(tmp_path, source):
 
 def test_each_offending_line_is_named(tmp_path):
     _write(tmp_path, {
-        "evals/a.py": "import os\nfrom persistence.sqlite import _holder\n",
+        "agent/a.py": "import os\nfrom persistence.sqlite import _holder\n",
         "tools/b.py": "import persistence.sqlite\n",
     })
 
     result = _run(tmp_path)
 
     assert result.returncode == 1
-    assert "evals/a.py:2" in result.stdout
+    assert "agent/a.py:2" in result.stdout
     assert "tools/b.py:1" in result.stdout

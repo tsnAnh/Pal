@@ -1,8 +1,7 @@
 #!/usr/bin/env python3
 """iso-certify — AC-4 dashboard turn-isolation certify harness.
 
-Certifies Mechanism-B process isolation
-(``docs/desktop/2026-07-04-dashboard-process-isolation-PRD.md``, AC-4): under
+Certifies Mechanism-B process isolation (AC-4): under
 6 concurrent heavy agent turns, the dashboard's HTTP/ws SERVING plane must stay
 responsive (p99 < 1s) with zero event-loop stalls.
 

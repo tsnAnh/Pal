@@ -232,8 +232,8 @@ class TestClawHubSource(unittest.TestCase):
 
         Regression for the silent 200-skill truncation: ClawHub's listing
         endpoint caps any single page at 200 items + returns a `nextCursor`.
-        The build_skills_index.py crawler calls `search("", limit=N)` with a
-        large N to dump the full catalog. Before the fix, that hit a single
+        A bulk crawler calls `search("", limit=N)` with a large N to dump
+        the full catalog. Before the fix, that hit a single
         unpaginated request and silently dropped 99% of the catalog.
         """
         # Three pages: 200 + 200 + 50 items, then no cursor → stop.

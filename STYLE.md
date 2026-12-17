@@ -29,7 +29,7 @@ Rules the team enforces in review because no tool enforces them yet. Each entry 
 ### S2. A moved symbol takes its docs with it
 
 - Why: internal moves leave no re-export shim, so stale paths in docs and skills mislead agents.
-- Bad: moving `foo` to a sibling module and leaving `website/docs` pointing at the old path.
-- Good: grep `website/docs`, `skills/` and every `AGENTS.md` for the old path in the same change.
+- Bad: moving `foo` to a sibling module and leaving a skill pointing at the old path.
+- Good: grep `skills/` and every `AGENTS.md` for the old path in the same change.
 - Promotion: review
 - Source: AGENTS.md "Facade + siblings layout"

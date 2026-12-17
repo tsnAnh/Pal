@@ -2,8 +2,7 @@
 
 This root file is a hub: what applies everywhere, then a routing table. Each area's `AGENTS.md`
 loads when you work in that directory; read it before editing there.
-`python scripts/check` caps this file at 12k chars and every root-to-area chain at 30k: long form
-goes in `website/docs/developer-guide/`.
+`python scripts/check` caps this file at 12k chars and every root-to-area chain at 30k.
 
 **Never give up on the right solution.**
 
@@ -30,7 +29,7 @@ A change to the stock system prompt or `tools[]` fails `tests/ci/test_prompt_sur
 
 Intent layer for contributors and the triage sweeper (closes only on `implemented_on_main`,
 `cannot_reproduce`, `incoherent`; taste-based closes are a maintainer's call; when in doubt a PR
-stays open). Long form: `website/docs/developer-guide/contributing.md` § Contribution rubric.
+stays open).
 
 **Wanted:** real bug fixes (repro on `main`, the exact line, the whole class incl. sibling paths);
 reach at the edges (adapters, providers, models, UI features) wired into the existing setup UX;
@@ -61,8 +60,7 @@ otherwise).
 ## Development Environment
 
 `source ./activate` (or `activate.fish`/`.ps1`) provisions the PM
-environment; pick an isolated `HERMES_HOME`/`HERMES_RUNTIME_DIR` first
-(`website/docs/reference/package-management.md#developer-workflow`). Tests need the separate test
+environment; pick an isolated `HERMES_HOME`/`HERMES_RUNTIME_DIR` first. Tests need the separate test
 environment in `CONTRIBUTING.md`. **`python scripts/check`** runs every blocking lint check CI runs, with CI's pinned tools; `--install-hook pre-push` runs it
 on every push (re-run after pulling to refresh the hook). `# noqa` does not waive a ratchet finding:
 `# health: allow <RULE> -- <why>` does.
@@ -79,8 +77,7 @@ hermes-agent/
 ├── cli.py                # HermesCLI (REPL, slash dispatch) + hermes_cli/cli_*_mixin.py
 ├── persistence/          # storage interface and its sqlite/ backend
 ├── hermes_constants.py   # get_hermes_home(), display_hermes_home() — profile-aware paths
-├── scripts/              # check, run_tests.sh, code_health/, ci/
-└── website/              # Docusaurus docs
+└── scripts/              # check, run_tests.sh, code_health/, ci/
 ```
 
 **User state:** `~/.hermes/config.yaml` (settings), `.env` (secrets only), `logs/` (`hermes logs`);
@@ -108,7 +105,7 @@ per variant and a name → variant table (`tools/environments/`, its table still
   dispatch by table, not `if name ==` ladders; collaborators are objects, not mixins; no module
   constant kept only for tests to patch.
 - **No re-export shims for internal moves;** internal paths are not API. Moving a symbol means
-  fixing its docs in the same PR (grep `website/docs`, `skills/`, every `AGENTS.md`).
+  fixing its docs in the same PR (grep `skills/`, every `AGENTS.md`).
 
 ## Rules that apply everywhere
 
@@ -154,7 +151,7 @@ per variant and a name → variant table (`tools/environments/`, its table still
 | `plugins/platforms/` new adapter | `gateway/platforms/ADDING_A_PLATFORM.md` | step-by-step adapter guide |
 | `tools/`, `toolsets.py`, `model_tools.py` | `tools/AGENTS.md` | adding tools, registry, toolsets, delegation, session-scoped tools |
 | `plugins/`, `hermes_cli/plugins*.py` | `plugins/AGENTS.md` | plugin kinds, compat contract, in-tree policy, boundary lint |
-| `plugin-catalog/` | `plugin-catalog/README.md` | catalog admission rules (mirrored in the developer guide) |
+| `plugin-catalog/` | `plugin-catalog/README.md` | catalog admission rules |
 | `tui_gateway/`, `ui-tui/` | `tui_gateway/AGENTS.md` | process model, JSON-RPC transport, slash flow |
 | `web/`, `hermes_cli/web_routers/` | `web/AGENTS.md` | dashboard embeds the real TUI |
 | `skills/`, `optional-skills/`, `agent/curator*.py` | `skills/AGENTS.md` | frontmatter, authoring standards, curator |
@@ -162,7 +159,7 @@ per variant and a name → variant table (`tools/environments/`, its table still
 | `tests/` | `tests/AGENTS.md` | runner, placement, OS markers, `wine2e`, banned test shapes |
 | `pm/`, `pyproject.toml` | `pm/AGENTS.md` | pinning policy, PM-owned environments, release-age rule |
 | `hermes_platform/` | `hermes_platform/AGENTS.md` | host facts, resolvers |
-| `acp_adapter/` | `website/docs/developer-guide/acp-internals.md` | ACP server for editors |
+| `acp_adapter/` | `acp_adapter/` (code) | ACP server for editors |
 | `providers/` | `providers/README.md` | `ProviderProfile` registry and ABC |
 
 PR process: the `hermes-agent-dev` skill.

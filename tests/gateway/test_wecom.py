@@ -1237,7 +1237,7 @@ class TestFireAndForgetFrameFlow:
 class TestFinalFrameAckTimeoutSemantics:
     """Regression: final-frame ack timeout must not raise / trigger fallback.
 
-    See docs/rca-wecom-stream-final-ack-timeout-duplicate.md — when WeCom's
+    When WeCom's
     ack returns past the 5s window but the frame *was* delivered, raising
     causes the upper layer to fall back to a normal markdown send and the
     user sees the same content twice.  The fix: treat ack timeout as

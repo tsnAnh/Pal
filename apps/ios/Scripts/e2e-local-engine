@@ -113,7 +113,7 @@ destination = sys.argv[1]
 listed = subprocess.run(["git", "ls-files", "-co", "--exclude-standard", "-z"], capture_output=True, check=True).stdout.split(b"\0")
 for raw in listed:
     path = raw.decode()
-    if not path or path.startswith(("apps/ios/", "website/")) or not os.path.lexists(path):
+    if not path or path.startswith("apps/ios/") or not os.path.lexists(path):
         continue
     target = os.path.join(destination, path)
     os.makedirs(os.path.dirname(target), exist_ok=True)

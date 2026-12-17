@@ -30,7 +30,6 @@
   "tests/scripts/test_baked_bytecode.py": 2.3,
   "tests/scripts/test_bootstrap_mirror.py": 3.7,
   "tests/scripts/test_boundary_lint.py": 56.6,
-  "tests/scripts/test_build_skills_index_health.py": 2.8,
   "tests/scripts/test_bundle_native.py": 22.8,
   "tests/scripts/test_check_backend_imports.py": 2.6,
   "tests/scripts/test_check_detached_spawns.py": 3.4,

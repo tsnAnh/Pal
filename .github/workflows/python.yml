@@ -140,13 +140,11 @@ jobs:
 
       # Subset, not the full suite: the full suite is sized for three 32-vCPU runners and does not
       # finish on a hosted 4-vCPU one. tests/ci and tests/scripts cover the repo's own guards and
-      # tooling (about 8 min on 4 vCPU). Excluded: two tests red on main today, test_docs_drift
-      # (undocumented config keys, /reach) and test_prompt_surface (stale snapshot), and
-      # test_code_health_identity, which exceeded its 300 s file timeout on a 4-vCPU sandbox.
+      # tooling (about 8 min on 4 vCPU). Excluded: test_prompt_surface (red on main today, stale
+      # snapshot) and test_code_health_identity, which exceeded its 300 s file timeout on a 4-vCPU sandbox.
       - name: Tests (tests/ci, tests/scripts, slice ${{ matrix.slice }} of 12)
         run: >-
           scripts/run_tests.sh tests/ci tests/scripts --slice ${{ matrix.slice }}/12 --
-          --deselect=tests/ci/test_docs_drift.py::test_no_new_undocumented_config_keys_or_slash_commands
           --deselect=tests/ci/test_prompt_surface.py::test_committed_prompt_surface_is_current
           --ignore=tests/scripts/test_code_health_identity.py
         env:
