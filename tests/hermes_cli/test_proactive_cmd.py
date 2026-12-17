@@ -119,10 +119,11 @@ def test_age_units(text, seconds):
     assert proactive_cmd.parse_since(text) == seconds
 
 
-def test_the_slash_command_is_reach_and_the_loop_alias_proactive_is_untouched():
-    from hermes_cli.commands import resolve_command
+def test_the_slash_command_is_reach_and_the_retired_proactive_name_points_at_loop():
+    from hermes_cli.commands import resolve_command, retired_command
     assert resolve_command("reach").name == "reach"
-    assert resolve_command("proactive").name == "loop"
+    assert resolve_command("proactive") is None
+    assert retired_command("proactive") == "loop"
 
 
 def test_the_cli_slash_handler_runs_the_shared_command(home):

@@ -168,7 +168,7 @@ def test_run_now_is_handed_to_the_gateway_and_nothing_runs_here(monkeypatch, wor
     # The job's own profile's live bot delivers it.
     assert scheduler.fired_with == {"job": job["id"], "adapters": runner._profile_adapters["worker_alpha"]}
     # Today's answer: the refreshed job.
-    assert answer["id"] == job["id"] and answer["name"] == "run-now-job"
+    assert answer["id"] == job["id"] and answer["name"] == "Run now job"
 
 
 def test_a_paused_job_is_resumed_and_claimed_atomically_by_the_gateway(monkeypatch, worker_home, in_process):

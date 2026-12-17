@@ -60,7 +60,7 @@ def test_oneshot_tool_build_drops_clarify_and_delegate_live_control(monkeypatch,
 
 
 @pytest.mark.parametrize("config_disables_clarify", [False, True])
-def test_oneshot_resume_keeps_the_pinned_interactive_tool_bytes(monkeypatch, config_disables_clarify):
+def test_oneshot_resume_keeps_the_pinned_interactive_tool_bytes(monkeypatch, delegate_task_eager, config_disables_clarify):
     # `hermes -z --resume <interactive session>`: the same-code pin's bytes head every request (prompt cache), so
     # neither the one-shot delegate_task variant nor the one-shot clarify gate may rewrite or drop a pinned tool;
     # a clarify the user's config disables since the pin still drops, as it would for an interactive resume. That

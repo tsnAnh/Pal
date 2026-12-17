@@ -10,10 +10,20 @@ import copy
 import json
 import types
 
+import pytest
+
+from tools import deferral as tool_search
 from tools import schemas as tool_schemas
 from agent import tool_snapshot as mcp_tool_agent
 
 PINNED = ["terminal", "file", "code_execution"]
+
+
+@pytest.fixture(autouse=True)
+def delegate_task_eager(monkeypatch):
+    off = tool_search.ToolSearchConfig.from_raw({"enabled": "off"})
+    monkeypatch.setattr(tool_search, "load_config", lambda: off)
+    monkeypatch.setattr(tool_search, "load_config_readonly", lambda: off)
 
 
 def _agent(toolsets):

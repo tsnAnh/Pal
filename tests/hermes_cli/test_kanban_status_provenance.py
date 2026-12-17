@@ -22,7 +22,7 @@ def status_api(monkeypatch):
     def api(endpoint, *, query=None, paginate=False, profile_home=None):
         if endpoint == "graphql":
             return {"data": {"repository": {"pullRequest": {
-                "headRefOid": head, "baseRefName": "main", "state": "MERGED",
+                "headRefOid": head, "baseRefName": "main", "state": "OPEN",
                 "baseRef": {"branchProtectionRule": {"requiredStatusChecks": [
                     {"context": "required", "app": {"databaseId": 17}},
                 ]}},
