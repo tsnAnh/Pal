@@ -14,6 +14,7 @@ from gateway.session_automation import pending_display_kind
 from session_rules.automation import automation_descriptor
 from tests.gateway.test_session_bot_retry import _settle_quietly
 from tests.tools.test_bot_mode_dm import _FakeAgent, _capture_spawn, _fresh_probe_cache
+from tools.message_agent_tool import message_agent_tool
 from bots import live_delivery as bot_live_delivery
 from bots import dm_delivery as bot_mode_dm
 from bots import dm_coordination as bot_mode_dm_coordination
@@ -82,7 +83,7 @@ async def _send_from_the_run(world):
     world.loop = asyncio.get_running_loop()
     agent = bot_mode_dm_coordination.mark_scheduled_run(_FakeAgent(world.sender, title=""), JOB)
     ack = json.loads(await asyncio.to_thread(
-        bot_mode_dm.message_agent_tool, target="researcher", message="Report the build status.", agent=agent))
+        message_agent_tool, target="researcher", message="Report the build status.", agent=agent))
     assert ack["status"] == "queued", ack
     argv = shlex.split(world.spawned[-1]["command"])
     return argv[argv.index("--reply-wake"):]

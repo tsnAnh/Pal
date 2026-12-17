@@ -27,7 +27,7 @@ class _Coordination:
 
 
 async def _executor_hops(monkeypatch, profile_count: int) -> int:
-    from hermes_cli import goals
+    from hermes_cli.goals import manager as goals
 
     scopes = [(None, None), *((f"p{i}", Path(f"/h/profiles/p{i}")) for i in range(profile_count))]
     monkeypatch.setattr(run, "_handoff_watch_scopes", lambda _runner: scopes)
@@ -69,7 +69,7 @@ async def test_idle_poll_hops_do_not_grow_with_the_profile_count(monkeypatch):
 
 @pytest.mark.asyncio
 async def test_a_profile_with_a_pending_handoff_is_still_polled(monkeypatch):
-    from hermes_cli import goals
+    from hermes_cli.goals import manager as goals
 
     polled = []
 
@@ -110,7 +110,7 @@ async def test_a_profile_with_a_pending_handoff_is_still_polled(monkeypatch):
 @pytest.mark.asyncio
 @pytest.mark.parametrize("launch_store_busy", [False, True])
 async def test_the_launch_profile_scope_is_entered_only_while_its_store_holds_a_handoff(monkeypatch, launch_store_busy):
-    from hermes_cli import goals
+    from hermes_cli.goals import manager as goals
     from tui_gateway import launch_profile_policy
 
     entered = []

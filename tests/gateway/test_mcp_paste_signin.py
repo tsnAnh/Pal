@@ -10,7 +10,7 @@ from gateway import auth_prompts
 from tests.gateway.device_tools_harness import connect_phone, home_of
 from tests.gateway.test_auth_prompts import _in_home, _required, _wait_for
 from tools import auth_required
-from tools.mcp_dashboard_oauth import DashboardOAuthFlow
+from tools.mcp.auth.flows import DashboardOAuthFlow
 from tui_gateway import mcp_oauth_sessions
 
 pytest_plugins = ('tests.gateway.device_tools_harness',)
