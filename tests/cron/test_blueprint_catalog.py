@@ -2,7 +2,7 @@
 
 Covers the core catalog/slot schema/renderers/fill (cron/blueprint_catalog.py),
 the shared /blueprint command handler (hermes_cli/blueprint_cmd.py), and
-the docs generator. Uses an isolated HERMES_HOME for anything that touches the
+the catalog entries the web API serves. Uses an isolated HERMES_HOME for anything that touches the
 cron job store.
 """
 
@@ -210,21 +210,10 @@ class TestCommandHandler:
         assert isolated_home.load_jobs() == []
 
 
-class TestDocsGenerator:
-    def test_generator_emits_valid_index(self, tmp_path):
-        # The generator imports the catalog and writes a flat JSON array.
-        import importlib.util
+class TestCatalogEntry:
+    def test_every_entry_serializes_with_its_surfaces(self):
+        from cron.blueprint_catalog import blueprint_catalog_entry
 
-        script = (
-            Path(__file__).resolve().parents[2]
-            / "apps" / "docs" / "scripts" / "extract-automation-blueprints.py"
-        )
-        spec = importlib.util.spec_from_file_location("extract_cron_blueprints", script)
-        assert spec is not None and spec.loader is not None
-        mod = importlib.util.module_from_spec(spec)
-        spec.loader.exec_module(mod)
-        index = mod.build_index()
-        assert isinstance(index, list) and len(index) == len(CATALOG)
-        # Each entry must round-trip through json and carry the surfaces.
+        index = [blueprint_catalog_entry(item) for item in CATALOG]
         json.dumps(index)
         assert all("command" in e and "appUrl" in e for e in index)
