@@ -14,7 +14,6 @@ from evals.intent.fixture import call, result, say, seed_session
 from evals.intent.transcripts import read_conversations
 from gateway.session_timeline import _display_rows
 from gateway.session_timeline_entries import reply_entries, timeline_entries
-from hermes_cli.home_layout import HomeLayout
 from hermes_state import SessionDB
 from persistence.conversation.messages import NewMessage
 from persistence.conversation.sessions import SessionId
@@ -240,7 +239,7 @@ def test_the_script_reports_on_real_stdout_leaks_nothing_and_writes_nothing(tmp_
     assert str(home) not in run.stdout
     assert hashlib.sha256(database.read_bytes()).hexdigest() == digest
     assert files <= tree(home)
-    assert tree(home) - files <= {"state.db-shm", "state.db-wal", "SOUL.md", *HomeLayout.REQUIRED_SUBDIRS}
+    assert tree(home) - files <= {"state.db-shm", "state.db-wal"}
 
 
 def test_the_store_is_opened_read_only(home, monkeypatch, capsys):
