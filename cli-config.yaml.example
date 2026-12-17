@@ -1474,7 +1474,7 @@ gateway:
 #   - A preset like "hermes-cli" or "hermes-telegram" (curated tool set)
 #   - A list of individual toolsets to compose your own (see list below)
 #
-# Supported platform keys: cli, telegram, discord, whatsapp, slack, teams, google_chat
+# Supported platform keys: cli, telegram, discord, slack, a2a
 #
 # Examples:
 #
@@ -1499,20 +1499,14 @@ gateway:
 #   cli:           hermes-cli            (everything + cronjob management)
 #   telegram:      hermes-telegram       (terminal, file, web, vision, image, tts, browser, skills, todo, cronjob, messaging)
 #   discord:       hermes-discord        (same as telegram)
-#   whatsapp:      hermes-whatsapp       (same as telegram)
 #   slack:         hermes-slack          (same as telegram)
-#   signal:        hermes-signal         (same as telegram)
-#   teams:            hermes-teams            (same as telegram)
-#   google_chat:      hermes-google_chat      (same as telegram)
 #
 platform_toolsets:
   cli: [hermes-cli]
   telegram: [hermes-telegram]
   discord: [hermes-discord]
-  whatsapp: [hermes-whatsapp]
   slack: [hermes-slack]
-  signal: [hermes-signal]
-  # Plugin platforms (teams, google_chat, ...) need no row: they default to hermes-<platform> once loaded.
+  # Plugin platforms (a2a, ...) need no row: they default to hermes-<platform> once loaded.
 
 # =============================================================================
 # Gateway Platform Settings
@@ -1548,13 +1542,13 @@ platform_toolsets:
 #         priority:
 #           - my_plugin_command
 #           - my-important-skill
-#   matrix:
+#   discord:
 #     # Platform-wide: successful explicit NO_REPLY/[SILENT] finals stay silent in every
 #     # chat on this platform (DMs included), even when addressed. A room's own
 #     # allow_silence (true or false) overrides it; omitted/null inherits.
 #     # allow_silence: true
 #     channel_overrides:
-#       "!exampleTeamRoom:example.org":
+#       "123456789012345678":
 #         # Successful explicit NO_REPLY/[SILENT] finals stay silent, even when addressed.
 #         # Omitted/null takes the platform's allow_silence; false keeps the current
 #         # reply policy. Failures remain visible.
@@ -1621,7 +1615,6 @@ platform_toolsets:
 #   hermes-telegram  - terminal, file, web, vision, image_gen, tts, browser,
 #                      skills, todo, cronjob, send_message
 #   hermes-discord   - Same as hermes-telegram
-#   hermes-whatsapp  - Same as hermes-telegram
 #   hermes-slack     - Same as hermes-telegram
 #
 # COMPOSITE:

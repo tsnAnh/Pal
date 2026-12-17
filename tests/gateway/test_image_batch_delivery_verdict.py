@@ -8,32 +8,24 @@ import pytest
 
 from gateway.config import Platform, PlatformConfig
 from gateway.platforms.base import BasePlatformAdapter, SendResult
-from plugins.platforms.mattermost.adapter import MattermostAdapter
 from plugins.platforms.slack.adapter import SlackAdapter
 
 
 @pytest.mark.asyncio
-@pytest.mark.parametrize("platform", ["slack", "mattermost"])
 @pytest.mark.parametrize("with_image", [False, True])
-async def test_batch_success_requires_image_delivery(platform, with_image, monkeypatch, tmp_path):
+async def test_batch_success_requires_image_delivery(with_image, monkeypatch, tmp_path):
     from utils import url_safety
 
     monkeypatch.setattr(url_safety, "is_safe_url", lambda _url: False)
     config = PlatformConfig(enabled=True, token="test-token")
-    if platform == "slack":
-        adapter = SlackAdapter(config)
-        adapter._app = MagicMock()
-        adapter._dm_target = AsyncMock(return_value="channel")
-        upload = AsyncMock()
-        client = MagicMock()
-        client.files_upload_v2 = upload
-        adapter._client_for = MagicMock(return_value=client)
-        adapter._record_uploaded_file_thread = MagicMock()
-    else:
-        adapter = MattermostAdapter(config)
-        upload = AsyncMock(return_value="image-id")
-        adapter._upload_file = upload
-        adapter._post_message = AsyncMock(return_value={"id": "image-post"})
+    adapter = SlackAdapter(config)
+    adapter._app = MagicMock()
+    adapter._dm_target = AsyncMock(return_value="channel")
+    upload = AsyncMock()
+    client = MagicMock()
+    client.files_upload_v2 = upload
+    adapter._client_for = MagicMock(return_value=client)
+    adapter._record_uploaded_file_thread = MagicMock()
     adapter.send = AsyncMock(return_value=SendResult(success=True, message_id="link"))
     url = "http://169.254.169.254/latest/meta-data/"
 
@@ -80,7 +72,7 @@ class _NativeAdapter(_LinkOnlyAdapter):
 @pytest.mark.asyncio
 @pytest.mark.parametrize("adapter_cls, delivered", [(_NativeAdapter, False), (_LinkOnlyAdapter, True)])
 async def test_base_batch_counts_a_link_only_where_it_is_the_image(adapter_cls, delivered):
-    adapter = adapter_cls(PlatformConfig(enabled=True, token="t"), Platform.SIGNAL)
+    adapter = adapter_cls(PlatformConfig(enabled=True, token="t"), Platform.TELEGRAM)
 
     sent = await adapter.send_image("chat", "https://example.com/cat.png", "cat")
     result = await adapter.send_multiple_images("chat", [("https://example.com/cat.png", "cat")])

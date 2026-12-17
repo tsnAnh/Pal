@@ -15,8 +15,6 @@ from dataclasses import dataclass, field, replace
 from pathlib import Path
 from typing import Any, Callable, FrozenSet, Iterable, Optional
 
-from gateway.session_identity import receiving_bridge_home
-from gateway.whatsapp_identity import whatsapp_principals
 
 # Read-only floor every allowed user keeps under gating, so a non-admin can still discover what
 # they can do. ``user_allowed_commands`` only adds to this set, never restricts it.
@@ -75,11 +73,6 @@ class SlashAccessPolicy:
     enabled: bool  # gating active for this scope?
     admin_user_ids: frozenset[str]
     user_allowed_commands: frozenset[str]
-    # (sender id, admin ids) -> same principal under another form of the id, for platforms whose
-    # senders arrive under a different id than operators list (WhatsApp LID vs phone). None: the raw
-    # id must be listed as-is.
-    same_principal: Optional[Callable[[str, frozenset[str]], bool]] = field(
-        default=None, compare=False, repr=False)
 
     def is_admin(self, user_id: Optional[str]) -> bool:
         # Gating disabled -> everyone is admin so callers can use is_admin/can_run uniformly.
@@ -87,9 +80,7 @@ class SlashAccessPolicy:
             return True
         if not user_id:
             return False
-        uid = str(user_id)
-        return uid in self.admin_user_ids or (
-            self.same_principal is not None and self.same_principal(uid, self.admin_user_ids))
+        return str(user_id) in self.admin_user_ids
 
     @property
     def user_runnable_commands(self) -> frozenset[str]:
@@ -175,25 +166,7 @@ def policy_for_source(gateway_config: Any, source: Any) -> SlashAccessPolicy:
     extra = getattr(platform_config, "extra", None)
     if not isinstance(extra, dict):
         extra = platform_config if isinstance(platform_config, dict) else {}
-    policy = policy_for_chat_type(extra, getattr(source, "chat_type", None))
-    platform = getattr(source, "platform", None)
-    if policy.enabled and str(getattr(platform, "value", platform)) in _WHATSAPP_PLATFORMS:
-        return replace(policy, same_principal=_whatsapp_principal_matcher(receiving_bridge_home(source)))
-    return policy
-
-
-_WHATSAPP_PLATFORMS = frozenset({"whatsapp", "whatsapp_cloud"})
-
-
-def _whatsapp_principal_matcher(bridge_home: Optional[Path]) -> Callable[[str, frozenset[str]], bool]:
-    """WhatsApp hands a group sender over as a LID (``<id>@lid``) and a DM sender as a phone JID,
-    while operators list phone numbers: a LID is that admin only when the bridge that received the
-    message mapped it to the listed phone. Digits alone never cross from LID to phone, since an
-    unmapped LID can spell a listed number."""
-    def matches(user_id: str, admin_ids: frozenset[str]) -> bool:
-        sender = whatsapp_principals(user_id, bridge_home)
-        return bool(sender) and any(sender & whatsapp_principals(a, bridge_home) for a in admin_ids)
-    return matches
+    return policy_for_chat_type(extra, getattr(source, "chat_type", None))
 
 
 def policy_for_chat_type(extra: Any, chat_type: Any) -> SlashAccessPolicy:

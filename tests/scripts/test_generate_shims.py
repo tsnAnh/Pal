@@ -162,8 +162,11 @@ def test_platform_folders_a_release_scans_keep_their_marker_and_manifest():
     # loads <name>/gateway_env.py. A gateway_env.py row without the other two does nothing.
     from hermes_agent.compat.required_names import REQUIRED_NAMES
 
+    root = Path(__file__).resolve().parents[2]
+    on_disk = {path.parent.relative_to(root).as_posix() for path in (root / "plugins/platforms").glob("*/plugin.yaml")
+               if (path.parent / "__init__.py").is_file()}
     folders = {name.rsplit("/", 1)[0] for name in REQUIRED_NAMES if name.startswith("plugins/platforms/")}
-    assert len(folders) >= 16
+    assert on_disk and on_disk <= folders, sorted(on_disk - folders)
     for folder in sorted(folders):
         assert REQUIRED_NAMES.get(f"{folder}/__init__.py") == "exists", folder
         assert REQUIRED_NAMES.get(f"{folder}/plugin.yaml") == "copy", folder

@@ -14,7 +14,7 @@ _KNOWN = {
     "hermes-cli",
     "hermes-telegram",
     "hermes-discord",
-    "hermes-whatsapp",
+    "hermes-api-server",
     "discord",
     "terminal",
     "web",
@@ -117,12 +117,12 @@ def test_null_platform_warns_even_when_others_are_valid():
 
 
 def test_null_platform_uses_canonical_default_for_alias():
-    cfg = {"whatsapp_cloud": None, "telegram": ["hermes-telegram"]}
+    cfg = {"api_server": None, "telegram": ["hermes-telegram"]}
     warnings = validate_platform_toolsets(cfg, _is_valid)
 
     assert any(
-        "platform 'whatsapp_cloud'" in w
-        and "falling back to 'hermes-whatsapp'" in w
+        "platform 'api_server'" in w
+        and "falling back to 'hermes-api-server'" in w
         for w in warnings
     )
     assert not any("zero valid toolsets" in w for w in warnings)

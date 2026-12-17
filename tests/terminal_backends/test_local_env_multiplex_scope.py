@@ -51,14 +51,6 @@ def test_scope_values_pass_the_same_credential_scrub(monkeypatch):
     assert _PROVIDER_KEY not in env
 
 
-def test_first_party_context_values_keep_the_process_value(monkeypatch):
-    monkeypatch.setenv("BUZZ_MANAGED_AGENT", "1")  # the Buzz context entitles BUZZ_* names
-    monkeypatch.setenv("BUZZ_WORKSPACE_ID", "from-context")
-    _multiplex(monkeypatch, {"BUZZ_WORKSPACE_ID": "from-routed-dotenv"})
-    env = _make_run_env({})
-    assert env["BUZZ_WORKSPACE_ID"] == "from-context"
-
-
 def test_managed_policy_keys_beat_the_routed_scope(monkeypatch):
     monkeypatch.setenv("ORG_POLICY_FLAG", "policy-value")
     monkeypatch.setattr(

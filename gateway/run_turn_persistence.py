@@ -265,13 +265,10 @@ class GatewayTurnPersistenceMixin:
             return _resolve_gateway_display_bool(
                 _load_gateway_config(), _platform_config_key(source.platform), "show_reasoning",
                 default=bool(getattr(self, "_show_reasoning", False)), platform=source.platform,
-                require_platform_override_for={Platform.MATTERMOST},
             )
         except Exception:
             logger.debug("show_reasoning resolution failed; using the gateway default", exc_info=True)
-            return (
-                False if source.platform == Platform.MATTERMOST else bool(getattr(self, "_show_reasoning", False))
-            )
+            return bool(getattr(self, "_show_reasoning", False))
 
     def _hmwa_reasoning_block(self, agent_result, response, source, _intentional_silence) -> str:
         """The rendered reasoning block for this turn's reply, or "" when none is shown."""

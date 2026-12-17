@@ -17,7 +17,6 @@ from gateway.session import (
     build_session_context,
     build_session_context_prompt,
     build_session_key,
-    canonical_whatsapp_identifier,
     neutralize_untrusted_inline_text,
 )
 from persistence.conversation.lineage import CompressionChild
@@ -26,12 +25,6 @@ from persistence.conversation.sessions import SessionQuery, SessionWindow
 from tests.fixtures.storage_read import conversation, session_row
 from tests.fixtures.storage_seed import seed_messages, seed_session
 from tests.gateway.fixtures.storage_handles import close_storage_handles, storage_handle
-
-# Legacy name preserved for these tests; product renamed the function to
-# canonical_whatsapp_identifier.  Keep the tests referencing the old name
-# working without duplicating the suite.
-normalize_whatsapp_identifier = canonical_whatsapp_identifier
-
 
 class TestSessionSourceRoundtrip:
     def test_full_roundtrip(self):
@@ -366,7 +359,7 @@ class TestSessionStoreSwitchSession:
         store._loaded = True
 
         source = SessionSource(
-            platform=Platform.MATTERMOST,
+            platform=Platform.SLACK,
             chat_id="chat-1",
             chat_type="dm",
             user_id="user-1",
@@ -376,7 +369,7 @@ class TestSessionStoreSwitchSession:
         current_session_id = current_entry.session_id
 
         target_session_id = "old_session_abc"
-        seed_session(db, target_session_id, "mattermost", user_id="user-1")
+        seed_session(db, target_session_id, "slack", user_id="user-1")
         db.sessions.end(target_session_id, "user_exit")
         assert session_row(db, target_session_id)["ended_at"] is not None
 
@@ -396,7 +389,7 @@ class TestSessionStoreSwitchSession:
         with patch("gateway.session.SessionStore._ensure_loaded"):
             store = SessionStore(sessions_dir=tmp_path / "sessions", config=GatewayConfig())
         store._loaded = True
-        source = SessionSource(platform=Platform.MATTERMOST, chat_id="chat-2", chat_type="dm", user_id="user-2")
+        source = SessionSource(platform=Platform.SLACK, chat_id="chat-2", chat_type="dm", user_id="user-2")
         entry = store.get_or_create_session(source)
 
         assert store.switch_session(entry.session_key, "target", expected_session_id="someone-else") is None
@@ -466,10 +459,10 @@ class TestSessionStoreLookup:
 
     def test_returns_active_entry_for_persisted_session_id(self, store):
         source = SessionSource(
-            platform=Platform.MATRIX,
-            chat_id="!room:example.org",
+            platform=Platform.SLACK,
+            chat_id="C0ROOM",
             chat_type="group",
-            user_id="@alice:example.org",
+            user_id="U_ALICE",
         )
         entry = store.get_or_create_session(source)
 
@@ -493,9 +486,7 @@ class TestSessionStoreLookup:
 
 
 
-class TestWhatsAppSessionKeyConsistency:
-    """Regression: WhatsApp session keys must collapse JID/LID aliases to a
-    single stable identity for both DM chat_ids and group participant_ids."""
+class TestSessionKeyConsistency:
 
     @pytest.fixture()
     def store(self, tmp_path):
@@ -505,39 +496,6 @@ class TestWhatsAppSessionKeyConsistency:
         s._db = None
         s._loaded = True
         return s
-
-
-    def test_whatsapp_group_participant_aliases_share_session_key(self, tmp_path, monkeypatch):
-        """With group_sessions_per_user, the same human flipping between
-        phone-JID and LID inside a group must not produce two isolated
-        per-user sessions."""
-        tmp_home = tmp_path / "hermes-home"
-        mapping_dir = tmp_home / "whatsapp" / "session"
-        mapping_dir.mkdir(parents=True, exist_ok=True)
-        (mapping_dir / "lid-mapping-999999999999999.json").write_text(
-            json.dumps("15551234567@s.whatsapp.net"),
-            encoding="utf-8",
-        )
-        monkeypatch.setenv("HERMES_HOME", str(tmp_home))
-
-        lid_source = SessionSource(
-            platform=Platform.WHATSAPP,
-            chat_id="120363000000000000@g.us",
-            chat_type="group",
-            user_id="999999999999999@lid",
-            user_name="Group Member",
-        )
-        phone_source = SessionSource(
-            platform=Platform.WHATSAPP,
-            chat_id="120363000000000000@g.us",
-            chat_type="group",
-            user_id="15551234567@s.whatsapp.net",
-            user_name="Group Member",
-        )
-
-        expected = "agent:main:whatsapp:group:120363000000000000@g.us:15551234567"
-        assert build_session_key(lid_source, group_sessions_per_user=True) == expected
-        assert build_session_key(phone_source, group_sessions_per_user=True) == expected
 
 
     def test_store_shares_group_sessions_when_disabled_in_config(self, store):
@@ -830,38 +788,6 @@ class TestSlackWorkspaceSessionKeys:
         assert recovered.session_id == "legacy-db-session"
         assert recovered.session_key == "agent:main:slack:channel:T_ALPHA:C123:1700000000.000001"
         assert session_row(restarted.persistence, "legacy-db-session")["session_key"] == recovered.session_key
-
-
-class TestWhatsAppIdentifierPublicHelpers:
-    """Contract tests for the public WhatsApp identifier helpers.
-
-    These helpers are part of the public API for plugins that need
-    WhatsApp identity awareness. Breaking these contracts is a
-    breaking change for downstream plugins.
-    """
-
-    def test_normalize_strips_jid_suffix(self):
-        assert normalize_whatsapp_identifier("60123456789@s.whatsapp.net") == "60123456789"
-
-
-    def test_normalize_handles_empty_and_none(self):
-        assert normalize_whatsapp_identifier("") == ""
-        assert normalize_whatsapp_identifier(None) == ""  # type: ignore[arg-type]
-
-
-    def test_canonical_walks_lid_mapping(self, tmp_path, monkeypatch):
-        """LID is resolved to its paired phone identity via lid-mapping files."""
-        mapping_dir = tmp_path / "whatsapp" / "session"
-        mapping_dir.mkdir(parents=True, exist_ok=True)
-        (mapping_dir / "lid-mapping-999999999999999.json").write_text(
-            json.dumps("15551234567@s.whatsapp.net"),
-            encoding="utf-8",
-        )
-        monkeypatch.setenv("HERMES_HOME", str(tmp_path))
-
-        canonical = canonical_whatsapp_identifier("999999999999999@lid")
-        assert canonical == "15551234567"
-        assert canonical_whatsapp_identifier("15551234567@s.whatsapp.net") == "15551234567"
 
 
 class TestSessionEntryFromDictTraversalValidation:

@@ -28,7 +28,7 @@ real_loop = recovery.real_loop
 ANSWER = "Your meeting is at 3pm."
 DIAGNOSTIC = "The model returned only a silence marker"
 
-NON_PAL = [Platform.DISCORD, Platform.SLACK, Platform.WHATSAPP, Platform.API_SERVER, Platform.MATRIX]
+NON_PAL = [Platform.DISCORD, Platform.SLACK, Platform.API_SERVER]
 OVERRIDES = {
     "profile-defaults": {},
     "profile-explicit-visible": {"display": {

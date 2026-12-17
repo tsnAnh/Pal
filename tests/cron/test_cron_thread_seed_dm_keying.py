@@ -83,30 +83,6 @@ def test_channel_thread_seed_key_matches_thread_reply_key():
     )
 
 
-def test_matrix_room_thread_seed_key_matches_room_reply_key():
-    """The Matrix adapter keys an in-thread reply on the ROOM's type (``group``), so a
-    cron ``attach_to_session`` seed typed ``thread`` is a row no reply ever hits (#112918)."""
-    store = MagicMock()
-    adapter = MagicMock()
-    adapter._session_store = store
-
-    with patch("gateway.mirror.mirror_to_session", return_value=True):
-        _seed_cron_thread_session(
-            {"id": "j7", "name": "alert"}, adapter, "matrix",
-            "!ops:example.org", "$seed_event", "Three bullets",
-            chat_name="ops", is_dm=False,
-        )
-
-    reply_source = SessionSource(
-        platform=Platform.MATRIX,
-        chat_id="!ops:example.org",
-        chat_type="group",
-        user_id="@alice:example.org",
-        thread_id="$seed_event",
-    )
-    assert build_session_key(_seeded_source(store)) == build_session_key(reply_source)
-
-
 def test_dm_seed_default_is_backward_compatible():
     """Callers that don't pass is_dm keep today's thread-keyed behavior —
     the new parameter must not silently rekey non-DM call sites (Discord

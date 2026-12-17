@@ -340,10 +340,6 @@ gateway:
   resume:
     db_unavailable: "قاعدة بيانات الجلسات غير متاحة."
     parse_error: "⚠️ تعذّر تحليل وسائط `/resume`: {error}.\nاستخدم علامات اقتباس حول العناوين التي تحتوي مسافات، مثال: `/resume \"Project A Plan\"`."
-    matrix_no_named_sessions: "لم يُعثر على جلسات مُسمّاة لغرفة Matrix هذه.\nاستخدم `/title My Session` لتسمية جلسة الغرفة الحالية، أو `/resume --all` لسرد كل جلسات Matrix، أو `/resume --cross-room <session name>` لتجاوز حدود الغرفة صراحةً."
-    matrix_blocked_no_origin: "⚠️ حُجب /resume في Matrix: هذه الجلسة المُسمّاة لا تملك أصل غرفة مُسجّلًا، لذا لن يستأنفها Hermes داخل الغرفة الحالية افتراضيًا. استخدم `/resume --cross-room {name}` إن كنت تريد عمدًا تجاوز حدود الغرفة."
-    matrix_blocked_other_room: "⚠️ حُجب /resume في Matrix: تلك الجلسة تخصّ غرفة Matrix مختلفة ({room}). استخدم `/resume --cross-room {name}` إن كنت تريد عمدًا استئنافها هنا."
-    matrix_cross_room_success: "⚠️ استئناف عبر الغرف: استُؤنفت **{title}** داخل غرفة Matrix ‏**{room}**.\nستستخدم الرسائل المستقبلية في هذه الغرفة ذلك النص حتى `/reset` أو `/resume` آخر.{msg_part}"
     blocked_not_owner: "⚠️ حُجب /resume: '**{name}**' تخصّ مستخدمًا أو محادثة مختلفة. يمكنك فقط استئناف جلسات هذه المحادثة."
     no_named_sessions: "لم يُعثر على جلسات مُسمّاة.\nاستخدم `/title My Session` لتسمية جلستك الحالية، ثم `/resume My Session` للعودة إليها لاحقًا."
     all_requires_admin: "_ملاحظة: يتطلب `--all` (سرد عبر الدردشات) مسؤولاً مُهيأً؛ تُعرض جلسات هذه الدردشة فقط._"
@@ -361,8 +357,6 @@ gateway:
     resumed_one: "↻ استُؤنفت الجلسة **{title}** ({count} رسالة). استُعيدت المحادثة."
     resumed_many: "↻ استُؤنفت الجلسة **{title}** ({count} رسالة). استُعيدت المحادثة."
     resumed_no_count: "↻ استُؤنفت الجلسة **{title}**. استُعيدت المحادثة."
-    msg_count_one: " ({count} رسالة)"
-    msg_count_other: " ({count} رسائل)"
   retry:
     no_previous: "لا توجد رسالة سابقة لإعادة المحاولة."
     unsafe: "لا يمكن إعادة محاولة تلك الرسالة بأمان: {error}"
@@ -454,12 +448,6 @@ gateway:
       assumed: "مُفترَض"
   status:
     header: "📊 **حالة بوابة Hermes**"
-    matrix_scope_header: "**نطاق Matrix:**"
-    matrix_scope_room: "  الغرفة: {room}"
-    matrix_scope_room_id: "  معرّف الغرفة: {room_id}"
-    matrix_scope_thread: "  معرّف الخيط: {thread_id}"
-    matrix_scope_mode: "  نطاق الجلسة: {scope}"
-    matrix_scope_key: "  مفتاح الجلسة: {session_key}"
     session_id: "**معرّف الجلسة:** `{session_id}`"
     title: "**العنوان:** {title}"
     created: "**أُنشئت:** {timestamp}"
@@ -1008,20 +996,6 @@ gateway:
   login:
     free_tier_remaining: "\nما زالت بعض المحادثات على المستوى المجاني؛ استخدم /model في تلك المحادثات للتبديل."
 platform:
-  whatsapp:
-    clarify_other_title: "✏️ أخرى"
-    clarify_other_description: "اكتب إجابتك بنفسك"
-    clarify_list_button: "اختر"
-    clarify_list_section: "الخيارات"
-    approve_button: "✅ موافقة"
-    deny_button: "❌ رفض"
-    slash_confirm_once: "✅ موافقة مرة واحدة"
-    slash_confirm_always: "🔒 دائمًا"
-    slash_confirm_cancel: "❌ إلغاء"
-    clarify_type_answer: "✏️ اكتب إجابتك:"
-    approved: "✅ تمت الموافقة."
-    denied: "❌ تم الرفض."
-    approval_expired: "⌛ انتهت صلاحية الموافقة — لم يُنفَّذ الأمر (انتهت مهلته أو حُسم في مكان آخر)."
   shared:
     clarify:
       answer_title: "إجابتك"
@@ -1052,10 +1026,6 @@ platform:
       video_failed: "⚠️ تعذّر إيصال مرفق الفيديو."
       file_failed: "⚠️ تعذّر إيصال مرفق الملف ({name})."
       attachment_failed: "⚠️ تعذّر إيصال المرفق."
-  signal:
-    batch_pacing_notice: "(مزيد من الصور قادمة — توقّف مؤقت ~{wait} بسبب حد المعدّل في Signal، الدفعة {batch}/{total}.)"
-    wait_seconds: "{count} ث"
-    wait_minutes: "{count} د"
   api_server:
     provider_auth_failed: "فشلت مصادقة المزوّد"
     provider_rate_limited: "المزوّد قيّد المعدّل"
@@ -1409,68 +1379,6 @@ platform:
       skill_thread_hint: "لا يسمح Slack بأوامر الشرطة المائلة داخل سلاسل الرسائل، لذا لتشغيل هذه المهارة في سلسلة، أشِر إليّ هناك واكتب `!{name}`."
     handoff:
       seed: ":thread: تسليم Hermes — *{name}*"
-  matrix:
-    handoff:
-      default_name: "جلسة Hermes"
-    media:
-      image_download_failed: "تعذّر عليّ تنزيل الصورة ورفعها إلى Matrix. لم يُعرض عنوان المصدر لأنه قد يحتوي على رموز وصول خاصة."
-    approval:
-      typed_hint_once: "ردّ بـ `!approve` للتنفيذ مرة واحدة، أو `!deny` للإلغاء."
-      typed_hint_session: "ردّ بـ `!approve session` للموافقة على هذا النمط طوال الجلسة، أو `!approve` للتنفيذ مرة واحدة، أو `!deny` للإلغاء."
-      typed_hint_always: "ردّ بـ `!approve session` للموافقة على هذا النمط طوال الجلسة، أو `!approve always` للموافقة الدائمة، أو `!approve` للتنفيذ مرة واحدة، أو `!deny` للإلغاء."
-      legend_intro: "يمكنك أيضًا النقر على التفاعل للموافقة:"
-      legend_once: "✅ = موافقة مرة واحدة"
-      legend_session: "🌀 = موافقة لهذه الجلسة"
-      legend_always: "♾️ = موافقة دائمة"
-      legend_deny: "❎ = رفض"
-      invalid_reaction: "هذا التفاعل غير صالح لطلب الموافقة هذا."
-      expired: "انتهت صلاحية طلب الموافقة هذا. شغّل الأمر من جديد إن كنت لا تزال تريد الموافقة عليه."
-    picker:
-      no_models: "لا توجد نماذج مصادَق عليها متاحة لهذه الجلسة."
-      title: "⚙ **إعدادات النموذج**"
-      current_model: "النموذج الحالي: `{model}`"
-      provider: "المزوّد: {provider}"
-      react_model: "تفاعل لاختيار نموذج:"
-      react_choice: "تفاعل للاختيار."
-      current_suffix: "{label} ← الحالي"
-      invalid_model_reaction: "هذا التفاعل ليس من خيارات النماذج المتاحة."
-      invalid_choice_reaction: "هذا التفاعل ليس من الخيارات المتاحة."
-      verb_switch_model: "تبديل النموذج"
-      verb_apply_selection: "تطبيق الاختيار"
-      failed: "فشل {action}: {error}"
-    reaction:
-      unauthorized: "لا يمكن استخدام عناصر التحكم هذه إلا لمستخدم Matrix مصرّح له."
-      not_requester: "لا يمكن استخدام عناصر التحكم هذه إلا للمستخدم الذي طلب هذا الإجراء."
-  google_chat:
-    clarify:
-      other_button: "غير ذلك / اكتب إجابة"
-      header: "سؤال"
-      question: "❓ {question}"
-    typing:
-      thinking: "Hermes يفكّر…"
-      interrupted: "(قُطع)"
-      no_reply: "(لا ردّ)"
-    attachment_fallback:
-      header: "⚠️ تعذّر عليّ إرفاق **{filename}**."
-      explain: "لا يسمح Google Chat بإرفاق الملفات إلا إذا حصل البوت على إذنك الصريح (OAuth للمستخدم). إنها موافقة لمرة واحدة تتم من هذه المحادثة."
-      activate: "**للتفعيل:** أرسل `/setup-files` واتبع التعليمات."
-      host_path: "في هذه الأثناء، الملف موجود على المضيف: `{path}`"
-    setup_files:
-      not_configured: "🔧 تسليم المرفقات الأصلي **غير مهيّأ**.\n**الخطوة 1 (مرة واحدة، على المضيف):** أنشئ بيانات اعتماد عميل OAuth من https://console.cloud.google.com/apis/credentials ← *Create credentials* ← *OAuth client ID* ← *Desktop app*. نزّل ملف JSON. ثم شغّل على المضيف:\n```\npython -m plugins.platforms.google_chat.oauth --client-secret /path/to/client_secret.json\n```\n**الخطوة 2:** عد إلى هنا وأرسل `/setup-files start`."
-      start_instructions: "1. افتح هذا الرابط في متصفحك وامنح التصريح:\n{auth_url}\n\n2. بعد النقر على *Allow*، سيفشل متصفحك في تحميل `http://localhost:1/?...&code=...`. هذا متوقع.\n\n3. انسخ عنوان URL الفاشل كاملًا من شريط عناوين المتصفح وألصقه هنا بالصيغة: `/setup-files <PASTE_URL>` (أو قيمة `code=...` فقط).\n\nنصيحة: يحتوي الرابط على منحة وصولك — أبقه سريًا."
-      start_failed: "❌ تعذّر إنشاء رابط OAuth. راجع سجلات البوّابة وتحقق من صلاحية ملف client_secret.json."
-      exchange_failed: "❌ فشل تبادل رمز الوصول. ربما انتهت صلاحية الرمز أو أن الرابط غير سليم. أرسل `/setup-files start` للحصول على رابط OAuth جديد."
-      revoke_completed: "اكتمل الإلغاء (ربما تم تخطّي بعض الخطوات)."
-      revoked: "تم الإلغاء."
-      helper_error: "❌ خطأ: {error}"
-      revoke_error: "❌ خطأ أثناء الإلغاء: {error}"
-      who_shared: "مشترك (قديم)"
-      active: "✅ تسليم المرفقات الأصلي **نشط** لـ `{who}`.\nرمز الوصول: `{token_path}`\nأرسل `/setup-files revoke` للتعطيل."
-      not_authorized_yet: "🔧 بيانات اعتماد العميل محفوظة لكنك لم تمنح التصريح بعد. أرسل `/setup-files start` للبدء."
-      no_client_credentials: "⚠️ لا توجد بيانات اعتماد عميل محفوظة لهذا الملف التعريفي. أرسل `/setup-files` (بدون وسائط) للحصول على تعليمات الإعداد."
-      done_output: "✅ تم.\n```\n{output}\n```"
-      authorized: "✅ تم التصريح! تسليم المرفقات الأصلي نشط الآن. جرّب أن تطلب مني إرسال ملف PDF إليك."
-      exchanged_not_loaded: "⚠️ تم تبادل رمز الوصول لكن البوّابة لم تتمكن من تحميل بيانات الاعتماد الجديدة في الذاكرة. أعد تشغيل البوّابة وسيُلتقط رمز الوصول من `{token_path}`.\nمخرجات الأداة المساعدة:\n```\n{output}\n```"
   teams:
     approval:
       resolved_once: "✅ مسموح (مرة واحدة)"

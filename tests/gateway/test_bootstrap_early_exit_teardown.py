@@ -6,7 +6,7 @@ import pytest
 
 
 @pytest.mark.asyncio
-async def test_refused_startup_keeps_startup_failed_and_crash_recovery(monkeypatch):
+async def test_refused_startup_keeps_startup_failed_and_crash_recovery(monkeypatch, own_policy_platform):
     from gateway import run as gateway_run
     from gateway.config import GatewayConfig, Platform, PlatformConfig
     from gateway.run_bootstrap import start_gateway
@@ -16,10 +16,10 @@ async def test_refused_startup_keeps_startup_failed_and_crash_recovery(monkeypat
     home = get_hermes_home()
     home.chmod(0o700)
     monkeypatch.setattr(gateway_run, '_hermes_home', home)
-    for name in ('GATEWAY_ALLOW_ALL_USERS', 'WHATSAPP_ALLOW_ALL_USERS', 'WHATSAPP_DM_POLICY'):
+    for name in ('GATEWAY_ALLOW_ALL_USERS', 'OWNPOLICY_ALLOW_ALL_USERS', 'OWNPOLICY_DM_POLICY'):
         monkeypatch.delenv(name, raising=False)
     # The open-DM refusal: start() writes startup_failed and requests a clean exit before recovery.
-    config = GatewayConfig(platforms={Platform.WHATSAPP: PlatformConfig(
+    config = GatewayConfig(platforms={own_policy_platform: PlatformConfig(
         enabled=True, extra={'dm_policy': 'open'})})
 
     assert await asyncio.wait_for(start_gateway(config), 30) is True

@@ -107,7 +107,6 @@ from agent.redact import redact_sensitive_text
 from agent.interrupt_compat import request_hard_interrupt
 from gateway.readiness import collect_runtime_readiness
 
-from gateway.parked_route_refusal import ParkedRouteRefused
 from gateway.platforms._shared import coerce_port as _coerce_port, get_scoped_secret as _get_scoped_secret
 from gateway.platforms._shared import bearer_token, secrets_match
 from gateway.platforms.tcp_site import start_tcp_site
@@ -1378,68 +1377,6 @@ class APIServerAdapter(OpenAICompatRoutesMixin, BasePlatformAdapter):
         logger.warning("API server rejected invalid API key: %s", self._request_audit_log_suffix(request))
         return self._auth_failed_response()
 
-    @staticmethod
-    def _normalize_callback_platform(value: str) -> str:
-        normalized = (value or "").strip().lower().replace("-", "_")
-        return normalized if re.fullmatch(r"[a-z0-9_]+", normalized) else ""
-
-    def _get_platform_callback_adapter(
-        self, request: web.Request, platform_name: str) -> Optional[Any]:
-        injected = request.app.get("platform_event_adapters")
-        adapter = injected.get(platform_name) if isinstance(injected, dict) else None
-        if adapter is None:
-            adapter = request.app.get(f"{platform_name}_adapter")
-        if adapter is not None:
-            return adapter
-        runner = self.gateway_runner or request.app.get("gateway_runner")
-        if runner is None:
-            return None
-        # ``/p/<profile>/`` binds the callback to that profile's adapter map; a missing adapter there is a
-        # 503, never the primary profile's adapter (verifying/dispatching a secondary's events under the
-        # default bot's credentials, #84266). ``_authorization_adapter`` is the shared fail-closed resolver.
-        try:
-            platform = Platform(platform_name)
-        except Exception:
-            return None
-        return runner._authorization_adapter(platform, _api_request_profile.get())
-
-    async def _handle_platform_event_callback(self, request: web.Request) -> web.Response:
-        platform_name = self._normalize_callback_platform(request.match_info.get("platform", ""))
-        if not platform_name:
-            return _error_response("Invalid platform name", 400, code="invalid_platform")
-        adapter = self._get_platform_callback_adapter(request, platform_name)
-        if adapter is None:
-            return _error_response("Platform adapter is not connected", 503, code="platform_unavailable")
-        verifier = getattr(adapter, "verify_http_event_request", None)
-        dispatcher = getattr(adapter, "dispatch_http_event", None)
-        if verifier is None or dispatcher is None:
-            return _error_response(
-                "Platform adapter does not support HTTP events", 503, code="platform_http_events_unsupported")
-        auth_header = request.headers.get("Authorization", "")
-        try:
-            ok, code = await _call_verifier(verifier, auth_header)
-        except Exception:
-            # Fail closed: a crashing verifier must never admit the event.
-            logger.exception("Platform HTTP event verifier failed for %s", platform_name)
-            ok, code = False, "platform_event_verifier_error"
-        if not ok:
-            return _error_response(
-                "Invalid platform event authorization", 401, code=code or "invalid_platform_event_authorization")
-        try:
-            payload = await request.json()
-        except Exception:
-            return _error_response("Invalid JSON in platform event", 400, code="invalid_json")
-        if not isinstance(payload, dict):
-            return _error_response("Platform event must be a JSON object", 400, code="invalid_request")
-        try:
-            result = await dispatcher(payload)
-        except ParkedRouteRefused as exc:  # nothing admitted, nothing acknowledged: the platform retries it
-            return _error_response(str(exc), exc.status, err_type="server_error", code=exc.code, headers=exc.headers)
-        except Exception:
-            logger.exception("Platform HTTP event dispatch failed for %s", platform_name)
-            return _error_response("Platform event dispatch failed", 500, err_type="server_error", code="platform_event_dispatch_failed")
-        return web.json_response(result if isinstance(result, dict) else {})
-
     # -- Multi-profile multiplexing (/p/<profile>/...) --------------------------------
 
     def _resolve_request_profile(self, request: web.Request):
@@ -1519,9 +1456,6 @@ class APIServerAdapter(OpenAICompatRoutesMixin, BasePlatformAdapter):
             ("POST", "/v1/responses", self._handle_responses),
             ("GET", "/v1/responses/{response_id}", self._handle_get_response),
             ("DELETE", "/v1/responses/{response_id}", self._handle_delete_response),
-            # Platform event ingress: authenticated by the target adapter's own verifier,
-            # NOT API_SERVER_KEY (external platforms hold no API server key).
-            ("POST", "/api/platforms/{platform}/events", self._handle_platform_event_callback),
             ("GET", "/api/jobs", self._handle_list_jobs),
             ("POST", "/api/jobs", self._handle_create_job),
             ("GET", "/api/jobs/{job_id}", self._handle_get_job),

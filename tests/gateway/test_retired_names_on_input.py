@@ -23,13 +23,6 @@ def test_slack_bang_retired_name_is_a_command():
     assert _slack_mod._rewrite_known_bang_command("!wow nice") == "!wow nice"
 
 
-def test_matrix_bang_retired_name_is_a_command():
-    from plugins.platforms.matrix.adapter import _normalize_matrix_bang_command
-    assert _normalize_matrix_bang_command("!commands 2") == "/commands 2"
-    assert _normalize_matrix_bang_command("!topup") == "/topup"
-    assert _normalize_matrix_bang_command("!wow nice") == "!wow nice"
-
-
 def test_relayed_slack_hermes_parent_keeps_a_retired_name_a_command():
     from gateway.platforms.event import MessageType
     from gateway.relay.ws_transport import _normalize_slack_parent_command

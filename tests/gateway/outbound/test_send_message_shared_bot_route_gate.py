@@ -210,14 +210,13 @@ def test_shared_channel_origin_matches_on_the_turn_sender(satellite):
 # Platforms whose thread is a sub-conversation of a chat that keeps its own id: a thread-less target
 # is that chat's top level, not the origin thread (unlike Discord, where the thread's chat id IS it).
 _GROUP_PLUS_THREAD = {
-    "mattermost": ("chan1", "post7"),
-    "google_chat": ("spaces/AAA", "spaces/AAA/threads/T7"),
+    "slack": ("C0SHARED", "1700000000.000700"),
 }
 
 
 @pytest.mark.parametrize("platform_name", sorted(_GROUP_PLUS_THREAD))
 def test_thread_pinned_origin_does_not_admit_its_groups_top_level(satellite, platform_name):
-    """A route pinned to one Mattermost/Google Chat thread dispatches only that thread to ``sec``; its
+    """A route pinned to one Slack thread dispatches only that thread to ``sec``; its
     group's top level (a thread-less send) is not ``sec``'s conversation."""
     from gateway.profile_routing import match_profile_route
     from gateway.session_context import clear_session_vars, set_session_vars
@@ -255,14 +254,12 @@ def test_discord_thread_origin_still_admits_itself_without_a_thread_id(satellite
         clear_session_vars(tokens)
 
 
-# Chat-scoped thread ids (Telegram topic, Slack thread_ts, Matrix thread root, Mattermost root post):
+# Chat-scoped thread ids (Telegram topic, Slack thread_ts):
 # a chat-only route matches every thread of its chat, so only dispatch's most specific pick says
 # whose a pinned thread is.
 _CHAT_SCOPED = {
     "telegram": ("-100333", "7", "8"),
     "slack": ("C0SHARED", "1700000000.000100", "1700000000.000200"),
-    "matrix": ("!room:hs", "$root1", "$root2"),
-    "mattermost": ("chan1", "post1", "post2"),
 }
 
 
@@ -395,30 +392,6 @@ def test_cron_shared_view_is_built_from_one_route_read(tmp_path, monkeypatch):
     assert failed.get(Platform.TELEGRAM, {"chat_id": chat, "thread_id": own}) is None
 
 
-@pytest.mark.parametrize("in_turn", [True, False], ids=["in-turn", "no-origin"])
-def test_google_chat_space_top_level_refused_when_another_profile_owns_a_thread(satellite, in_turn):
-    """Outside cron, a thread-less Google Chat send replies under the space's last inbound thread
-    (``_resolve_thread_id``), which may be the thread pinned to ``other``: the gate cannot vouch for
-    it. An explicit thread of ``sec``'s still goes, and a space with no foreign thread is unaffected."""
-    from gateway.session_context import clear_session_vars, set_session_vars
-
-    space, pinned = "spaces/AAA", "spaces/AAA/threads/T2"
-    satellite.runner.config.profile_routes = parse_profile_routes([
-        {"name": "s", "platform": "google_chat", "chat_id": space, "profile": "sec"},
-        {"name": "b", "platform": "google_chat", "chat_id": "spaces/BBB", "profile": "sec"},
-        {"name": "t", "platform": "google_chat", "chat_id": space, "thread_id": pinned, "profile": "other"}])
-    allowed = satellite.runner._shared_bot_target_allowed
-    gchat = Platform("google_chat")
-    tokens = (set_session_vars(profile="sec", platform="google_chat", chat_id=space) if in_turn else None)
-    try:
-        assert allowed(gchat, "sec", space, None) is False
-        assert allowed(gchat, "sec", space, pinned) is False
-        assert allowed(gchat, "sec", "spaces/BBB", None) is True
-    finally:
-        if tokens is not None:
-            clear_session_vars(tokens)
-
-
 @pytest.mark.parametrize("platform_name,routes,chat", [
     # A Telegram DM's chat id is its sender's id: dispatch hands U's DM to the ``user_id`` route.
     ("telegram", [{"name": "dm", "platform": "telegram", "chat_id": "4242", "profile": "sec"},
@@ -440,17 +413,3 @@ def test_more_specific_route_of_another_profile_wins_without_an_origin(satellite
     assert satellite.runner._shared_bot_target_allowed(Platform(platform_name), "sec", chat, None) is False
 
 
-def test_google_chat_space_guard_ignores_own_threads_and_matches_thread_only_routes(satellite):
-    """The satellite's own thread routes don't close its space's top level; another profile's
-    ``thread_id``-only route (no ``chat_id``) does."""
-    gchat = Platform("google_chat")
-    allowed = satellite.runner._shared_bot_target_allowed
-    satellite.runner.config.profile_routes = parse_profile_routes([
-        {"name": "s", "platform": "google_chat", "chat_id": "spaces/AAA", "profile": "sec"},
-        {"name": "st", "platform": "google_chat", "chat_id": "spaces/AAA",
-         "thread_id": "spaces/AAA/threads/T1", "profile": "sec"}])
-    assert allowed(gchat, "sec", "spaces/AAA", None) is True
-    satellite.runner.config.profile_routes = parse_profile_routes([
-        {"name": "s", "platform": "google_chat", "chat_id": "spaces/AAA", "profile": "sec"},
-        {"name": "t", "platform": "google_chat", "thread_id": "spaces/AAA/threads/T2", "profile": "other"}])
-    assert allowed(gchat, "sec", "spaces/AAA", None) is False

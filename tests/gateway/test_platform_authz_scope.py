@@ -8,8 +8,7 @@ profile's own allowlists (fail-closed no-replies) and (b) leak the default
 profile's ``GATEWAY_ALLOW_ALL_USERS`` / allowlists into secondary profiles
 (fail-open admissions).
 
-Covers the scoped env helpers of signal plus the
-``_open_dm_opted_in`` gates built on them. Canonical shape reference:
+Covers the own-policy startup gate. Canonical scoped-helper shape:
 QQ's ``_resolve_qq_secret``.
 """
 
@@ -31,38 +30,6 @@ def _scope(secrets):
 
 
 @pytest.fixture
-def profile_scope():
-    """Install a secondary-profile secret scope; os.environ stays 'default'."""
-    with _scope(
-        {
-            "SIGNAL_ALLOWED_USERS": "sig-bob",
-        }
-    ):
-        yield
-
-
-# ─────────────────────────────────────────────────────────────────────
-# Scoped helpers: read the scope, never leak os.environ past it
-# ─────────────────────────────────────────────────────────────────────
-
-
-@pytest.mark.parametrize(
-    "module_path,helper_name,var",
-    [
-        ("plugins.platforms.signal.adapter", "_sig_secret", "SIGNAL_ALLOWED_USERS"),
-    ],
-)
-def test_helper_reads_profile_scope_first(module_path, helper_name, var, monkeypatch):
-    """Scope value wins over anything in os.environ."""
-    monkeypatch.setenv(var, "FROM-DEFAULT-ENV")
-    module = __import__(module_path, fromlist=[helper_name])
-    helper = getattr(module, helper_name)
-
-    with _scope({var: "from-profile-scope"}):
-        assert helper(var, "") == "from-profile-scope"
-
-
-@pytest.fixture
 def multiplex_on(monkeypatch):
     """Simulate a multiplexed deployment: scoped misses fail closed.
 
@@ -74,56 +41,9 @@ def multiplex_on(monkeypatch):
     monkeypatch.setattr("agent.secret_scope._MULTIPLEX_ACTIVE", True)
 
 
-@pytest.mark.parametrize(
-    "module_path,helper_name",
-    [
-        ("plugins.platforms.signal.adapter", "_sig_secret"),
-    ],
-)
-def test_helper_does_not_leak_default_env_into_scoped_miss(
-    module_path, helper_name, multiplex_on, monkeypatch
-):
-    """Scoped miss must return the default, NOT fall through to os.environ.
-
-    This is the fail-closed half of #93522: the default profile's
-    ``*_ALLOW_ALL_USERS=true`` in process env must not answer a secondary
-    profile's gate.
-    """
-    monkeypatch.setenv("SIGNAL_ALLOWED_USERS", "*")
-
-    module = __import__(module_path, fromlist=[helper_name])
-    helper = getattr(module, helper_name)
-
-    with _scope({}):  # scope installed, keys absent
-        assert helper("WEIXIN_ALLOW_ALL_USERS", "") == ""
-        # signal's "*" default means open at adapter level — the scoped
-        # read must still not see the unscoped value:
-        assert helper("SIGNAL_ALLOWED_USERS", "restricted-default") == "restricted-default"
-
-
-@pytest.mark.parametrize(
-    "module_path,helper_name,var",
-    [
-        ("plugins.platforms.signal.adapter", "_sig_secret", "SIGNAL_ALLOWED_USERS"),
-    ],
-)
-def test_helper_falls_back_to_environ_without_scope(module_path, helper_name, var, monkeypatch):
-    """Single-profile (no scope installed): os.environ remains authoritative."""
-    monkeypatch.setenv(var, "legacy-env-value")
-    module = __import__(module_path, fromlist=[helper_name])
-    helper = getattr(module, helper_name)
-    assert helper(var, "") == "legacy-env-value"
-
-
-# ─────────────────────────────────────────────────────────────────────
-# Admission gates built on the helpers
-# ─────────────────────────────────────────────────────────────────────
-
-
-def test_startup_guard_uses_scoped_gateway_flag(multiplex_on):
+def test_startup_guard_uses_scoped_gateway_flag(multiplex_on, own_policy_platform):
     """_own_policy_open_startup_violation must consult the scope for
     GATEWAY_ALLOW_ALL_USERS, not raw os.environ (#93522)."""
-    from gateway.platforms.base import Platform
     from gateway.run import _own_policy_open_startup_violation
 
     class _PlatformConfig:
@@ -131,7 +51,7 @@ def test_startup_guard_uses_scoped_gateway_flag(multiplex_on):
         extra = {"dm_policy": "open"}
 
     class _Config:
-        platforms = {Platform.WHATSAPP: _PlatformConfig()}
+        platforms = {own_policy_platform: _PlatformConfig()}
 
     cfg = _Config()
     with _scope({"GATEWAY_ALLOW_ALL_USERS": "true"}):
@@ -145,7 +65,7 @@ def test_startup_guard_uses_scoped_gateway_flag(multiplex_on):
         os.environ["GATEWAY_ALLOW_ALL_USERS"] = "true"
         try:
             reason = _own_policy_open_startup_violation(cfg)
-            assert reason is not None and "whatsapp" in reason.lower()
+            assert reason is not None and "ownpolicy" in reason.lower()
         finally:
             if monkey_env_backup is None:
                 os.environ.pop("GATEWAY_ALLOW_ALL_USERS", None)

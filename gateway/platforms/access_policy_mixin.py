@@ -1,5 +1,5 @@
 """Config-driven DM / group intake policy shared by the adapters that gate access themselves
-(WeCom, WhatsApp; plugin adapters (Weixin, QQ Bot, Yuanbao's ``AccessPolicy``) use it too).
+(plugin adapters such as Weixin, QQ Bot and Yuanbao's ``AccessPolicy``).
 
 Host contract — the adapter sets these on ``self`` before any predicate runs: ``_dm_policy`` /
 ``_group_policy`` (``open`` | ``allowlist`` | ``disabled`` | ``pairing``), ``_allow_from`` /

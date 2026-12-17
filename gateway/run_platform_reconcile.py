@@ -822,13 +822,11 @@ class GatewayPlatformReconcileMixin:
             self._ensure_reconnect_watcher_running()
 
     def _primary_claim_refused(self, platform, adapter) -> bool:
-        """A secondary profile already polls this bot / binds this listener: never a second consumer."""
+        """A secondary profile already polls this bot: never a second consumer."""
         primary = getattr(self, "_primary_profile_name", None) or "default"
         owners = {c: n for c, n in self._current_claim_owners().items() if n != primary}
-        for kind, claim in zip(("credential", "listener"), self._adapter_claims(platform, adapter)):
-            if claim is not None and self._refuse_duplicate_claim(claim, owners, primary, platform, kind):
-                return True
-        return False
+        return any(claim is not None and self._refuse_duplicate_claim(claim, owners, primary, platform)
+                   for claim in self._adapter_claims(platform, adapter))
 
     async def _retire_primary_platform(self, platform) -> None:
         """Take one primary platform down: drop its reconnect slot (an attempt already in flight finds

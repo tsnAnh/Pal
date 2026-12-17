@@ -70,32 +70,6 @@ def test_direct_overrides_preserve_the_declared_exact_version():
         assert versions and all(version in requirement.specifier for version in versions)
 
 
-def test_matrix_extra_not_in_all():
-    """The [matrix] extra pulls `mautrix[encryption]` -> `python-olm`,
-    which has Linux-only wheels and no native build path on Windows or
-    modern macOS (archived libolm, C++ errors with Clang 21+).
-
-    With matrix in [all], `uv sync --locked` on Windows tried to build
-    python-olm from sdist and failed on `make`. As of 2026-05-12 the
-    [matrix] extra is excluded from [all] entirely and installs on first
-    use (pm.ensure_import("matrix")), where the user is expected to have
-    a toolchain.
-    """
-    optional_dependencies = _load_optional_dependencies()
-
-    assert "matrix" in optional_dependencies, "[matrix] extra must still exist for `uv sync --extra matrix`"
-    # Must NOT appear in [all] in any form — neither unconditional nor
-    # platform-gated. Lazy-install handles it.
-    matrix_in_all = [
-        dep for dep in optional_dependencies["all"]
-        if "matrix" in dep
-    ]
-    assert not matrix_in_all, (
-        "matrix must not appear in [all] — it installs on first use via "
-        f"pm.ensure_import('matrix'). Found: {matrix_in_all}"
-    )
-
-
 def test_lazy_installable_extras_excluded_from_all():
     """Policy (2026-05-12): opt-in backends stay out of [all].
 
@@ -118,10 +92,9 @@ def test_lazy_installable_extras_excluded_from_all():
         "voice",  # faster-whisper / sounddevice / numpy (composes stt-whisper + audio-io)
         "stt-whisper",
         "modal", "daytona", "vercel",
-        "messaging", "slack", "matrix", "matrix-e2ee", "feishu",
+        "messaging", "slack", "socks", "feishu",
         "telegram", "discord",
         "wake", "wake-openwakeword", "wake-sherpa", "wake-porcupine",
-        "google-chat",
         "keychain",  # keyring — vault key in the OS keychain, installed by `hermes vault key migrate`
         "apns",  # h2 — HTTP/2 for Apple push notifications, lazy-installed by the push sender
         "mistral",  # mistralai — Voxtral STT/TTS, lazy-installed (stt.mistral / tts.mistral)

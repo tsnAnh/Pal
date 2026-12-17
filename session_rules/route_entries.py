@@ -1,6 +1,6 @@
 """The routing-entry rules the store applies when a branch or a reset publishes a local route: the message source, the routing-index entry and its JSON codec, the session key and the clock.
 
-``Platform`` has no plugin-platform lookup (it reads no plugin registry or manifest), so only a member's exact value converts to a ``Platform``. ``build_session_key`` and ``_canonical_participant`` read no WhatsApp bridge mapping files, so a WhatsApp source keys by its ids as given. No ``from __future__ import annotations``: the dataclass field types are evaluated objects, not strings. Standard library only.
+``Platform`` has no plugin-platform lookup (it reads no plugin registry or manifest), so only a member's exact value converts to a ``Platform``. No ``from __future__ import annotations``: the dataclass field types are evaluated objects, not strings. Standard library only.
 """
 
 import logging
@@ -18,14 +18,7 @@ class Platform(Enum):
     LOCAL = "local"
     TELEGRAM = "telegram"
     DISCORD = "discord"
-    WHATSAPP = "whatsapp"
-    WHATSAPP_CLOUD = "whatsapp_cloud"
     SLACK = "slack"
-    SIGNAL = "signal"
-    MATTERMOST = "mattermost"
-    MATRIX = "matrix"
-    EMAIL = "email"
-    SMS = "sms"
     DINGTALK = "dingtalk"
     API_SERVER = "api_server"
     WEBHOOK = "webhook"
@@ -34,7 +27,6 @@ class Platform(Enum):
     WECOM = "wecom"
     WECOM_CALLBACK = "wecom_callback"
     WEIXIN = "weixin"
-    BLUEBUBBLES = "bluebubbles"
     QQBOT = "qqbot"
     YUANBAO = "yuanbao"
     RELAY = "relay"  # generic relay adapter fronted by the connector (EXPERIMENTAL)

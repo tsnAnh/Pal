@@ -20,10 +20,10 @@ class TestPlatformEnumDynamic:
 
     def test_dynamic_member_case_normalised(self):
         """Mixed case normalised to lowercase."""
-        a = Platform("IRC")
-        b = Platform("irc")
+        a = Platform("A2A")
+        b = Platform("a2a")
         assert a is b
-        assert a.value == "irc"
+        assert a.value == "a2a"
 
     def test_dynamic_member_with_hyphens(self):
         """Registered plugin platforms with hyphens work once registered."""
@@ -652,11 +652,7 @@ class TestMigratedPlatformWiring:
     renames don't churn this test. One discovery pass covers every platform.
     """
 
-    _LAZY_INSTALLABLE = (
-        "teams", "telegram", "discord", "slack",
-        "matrix",
-        "google_chat",
-    )
+    _LAZY_INSTALLABLE = ("telegram", "discord", "slack")
 
     def test_lazy_installable_platforms_have_split_wiring(self):
         from hermes_cli.plugins import discover_plugins

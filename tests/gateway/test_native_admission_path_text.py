@@ -10,16 +10,15 @@ from gateway.session_envelope import restore_native
 from gateway.session_ingress import admit_message
 from persistence_assembly import close_stores_under
 
-CHAT = '15551234567@s.whatsapp.net'
+CHAT = 'peer-15551234567'
 
 
 @pytest.mark.asyncio
 async def test_path_text_typed_command_is_admitted_as_text(tmp_path, monkeypatch):
-    from plugins.platforms.whatsapp.adapter import WhatsAppAdapter
-    monkeypatch.setenv('WHATSAPP_ALLOWED_USERS', '15551234567')
+    from plugins.platforms.a2a.adapter import A2AAdapter
     runner = GatewayRunner(GatewayConfig(sessions_dir=tmp_path / 'sessions'))
-    adapter = WhatsAppAdapter(PlatformConfig(enabled=True, extra={'session_path': str(tmp_path / 'wa')}))
-    adapter.gateway_runner, runner.adapters = runner, {Platform.WHATSAPP: adapter}
+    adapter = A2AAdapter(PlatformConfig(enabled=True))
+    adapter.gateway_runner, runner.adapters = runner, {Platform('a2a'): adapter}
     authority = await initialize_session_authority(runner, profile_id='default', instance_id='path')
     runner._wire_adapter_handlers(adapter)
     source = adapter.build_source(chat_id=CHAT, user_id=CHAT, chat_type='dm')

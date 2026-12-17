@@ -17,7 +17,7 @@ import random
 import pytest
 
 _CASES = 80
-_PLATFORMS = ("telegram", "irc")
+_PLATFORMS = ("telegram", "a2a")
 _DM = ("pair", "ignore", "bogus")
 
 

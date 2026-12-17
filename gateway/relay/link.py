@@ -58,13 +58,6 @@ def shared_bot_url(platform: str, code: Optional[str] = None) -> Optional[str]:
     if platform == "discord":
         bot_id = str(entry.get("botId") or "").strip()
         return f"https://discord.com/users/{bot_id}" if bot_id else None
-    if platform == "whatsapp":
-        number = "".join(ch for ch in str(entry.get("waNumber") or entry.get("botId") or "") if ch.isdigit())
-        if not number:
-            return None
-        from urllib.parse import quote
-
-        return f"https://wa.me/{number}?text={quote(f'/link {code}' if code else '/link')}"
     return None
 
 

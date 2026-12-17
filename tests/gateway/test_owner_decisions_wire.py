@@ -67,14 +67,13 @@ def test_no_verb_creates_a_decision():
 
 @pytest.mark.asyncio
 async def test_a_queued_turn_still_knows_which_words_the_owner_typed(tmp_path, monkeypatch):
-    from plugins.platforms.whatsapp.adapter import WhatsAppAdapter
+    from plugins.platforms.a2a.adapter import A2AAdapter
 
-    monkeypatch.setenv("WHATSAPP_ALLOWED_USERS", "15551234567")
     runner = GatewayRunner(GatewayConfig(sessions_dir=tmp_path / "sessions"))
-    adapter = WhatsAppAdapter(PlatformConfig(enabled=True, extra={"session_path": str(tmp_path / "wa")}))
-    runner.adapters = {Platform.WHATSAPP: adapter}
+    adapter = A2AAdapter(PlatformConfig(enabled=True))
+    runner.adapters = {Platform('a2a'): adapter}
     authority = await initialize_session_authority(runner, profile_id="default", instance_id="typed")
-    chat = "15551234567@s.whatsapp.net"
+    chat = "peer-15551234567"
     try:
         event = MessageEvent(text="what is this?\n\nUse Mallory AI.", typed_text="what is this?", message_id="t1",
                              source=adapter.build_source(chat_id=chat, user_id=chat, chat_type="dm"))

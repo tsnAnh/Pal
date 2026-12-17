@@ -18,49 +18,10 @@ def _gw():
     return gateway
 
 
-# Built-in per-platform setup config (env vars, instructions, prompts). Telegram, WhatsApp, Email,
-# SMS, etc. live in plugins/platforms/<name>/ and are discovered via the platform registry.
-_PLATFORMS = [
-    {
-        "key": "mattermost", "label": "Mattermost", "emoji": "💬", "token_var": "MATTERMOST_TOKEN",
-        "setup_instructions": [
-            "1. In Mattermost: Integrations → Bot Accounts → Add Bot Account",
-            "   (System Console → Integrations → Bot Accounts must be enabled)",
-            "2. Give it a username (e.g. hermes) and copy the bot token",
-            "3. Works with any self-hosted Mattermost instance — enter your server URL",
-            "4. Find your user ID (the profile dialog does not show it):",
-            "   Admins: System Console → User Management → Users → open your user.",
-            "   Anyone: while logged in, open <server>/api/v4/users/me in a browser tab.",
-            "   With the bot token: GET <server>/api/v4/users/username/<your-username>.",
-            "   Copy the \"id\" field. /users/me with the bot token returns the bot's ID.",
-            "   ⚠ This is NOT your username — it's a 26-character alphanumeric ID.",
-            "5. To get a channel ID: click the channel name → View Info → copy the ID",
-        ],
-        "vars": [
-            {"name": "MATTERMOST_URL", "prompt": "Server URL (e.g. https://mm.example.com)",
-             "password": False, "help": "Your Mattermost server URL. Works with any self-hosted instance."},
-            {"name": "MATTERMOST_TOKEN", "prompt": "Bot token", "password": True,
-             "help": "Paste the bot token from step 2 above."},
-            {"name": "MATTERMOST_ALLOWED_USERS", "prompt": "Allowed user IDs (comma-separated)",
-             "password": False, "is_allowlist": True,
-             "help": "Your user ID from step 4 above (26 characters, not your @username)."},
-            {"name": "MATTERMOST_HOME_CHANNEL",
-             "prompt": "Home channel ID (for cron/notification delivery, or empty to set later with /sethome)",
-             "password": False, "help": "Channel ID where Hermes delivers cron results and notifications."},
-            {"name": "MATTERMOST_REPLY_MODE",
-             "prompt": "Reply mode — 'off' for flat messages, 'thread' for threaded replies (default: off)",
-             "password": False,
-             "help": "off = flat channel messages, thread = replies nest under your message."},
-        ],
-    },
-]
-
-
 def _all_platforms(catalog: bool = False) -> list[dict]:
-    """Built-in ``_PLATFORMS`` plus registry plugin platforms (same dict shape, source in
-    ``_registry_entry``). Plugins are discovered here (idempotent) so the setup menu works without a
-    running gateway; user-installed ones still need ``plugins.enabled`` (untrusted code). Matrix is
-    hidden on Windows: python-olm has no wheel or native build (use WSL). ``catalog`` (the pick menus)
+    """Registry platforms (one dict per platform, source in ``_registry_entry``). Plugins are
+    discovered here (idempotent) so the setup menu works without a running gateway; user-installed ones
+    still need ``plugins.enabled`` (untrusted code). ``catalog`` (the pick menus)
     appends the catalog platforms nothing loaded provides yet (``_catalog_platform``): picking one
     installs it first. Status summaries leave it off: a row that is not installed is no progress."""
     try:
@@ -69,19 +30,13 @@ def _all_platforms(catalog: bool = False) -> list[dict]:
     except Exception as e:
         _gw().logger.debug("plugin discovery failed during platform enumeration: %s", e)
 
-    hide_matrix = sys.platform == "win32"
-    platforms = [dict(p) for p in _gw()._PLATFORMS if not (hide_matrix and p.get("key") == "matrix")]
-    by_key = {p["key"]: p for p in platforms}
-
+    platforms: list[dict] = []
     try:
         from gateway.platform_registry import platform_registry
     except Exception:
         return platforms
 
-    for entry in platform_registry.all_entries():
-        if entry.name in by_key or (hide_matrix and entry.name == "matrix"):
-            continue
-        platforms.append(_registry_row(entry))
+    platforms.extend(_registry_row(entry) for entry in platform_registry.all_entries())
     if catalog:
         from hermes_cli.catalog_platform_listing import available_catalog_platforms
         provided = {name for p in platforms for name in (p["key"], getattr(p.get("_registry_entry"), "plugin_name", ""))}
@@ -127,11 +82,6 @@ def _platform_status(platform: dict) -> str:
     return "configured" if _gw().get_env_value(token_var) else "not configured"
 
 
-def _set_platform_unauthorized_dm_behavior(platform_key: str, behavior: str) -> None:
-    """Persist a platform-specific unauthorized-DM policy in config.yaml."""
-    _gw().write_platform_config_field(platform_key, "unauthorized_dm_behavior", behavior, raw=True)
-
-
 def print_setup_header(title: str) -> None:
     print()
     print(_gw().color(f"  ─── {title} Setup ───", _gw().Colors.CYAN))
@@ -163,195 +113,17 @@ def prompt_csv(prompt_text: str, default: str) -> str:
     return _gw().prompt(prompt_text, default, password=False).replace(" ", "")
 
 
-# (default index, *choices) for the no-allowlist access prompt, keyed by is_email.
-_UNAUTHORIZED_ACCESS_CHOICES = {
-    True: (3,
-        "Enable open access (any email sender can message the bot)",
-        "Use DM pairing (unknown email senders receive a pairing code)",
-        "Politely decline unknown senders (one-time message, then silence)",
-        "Keep unknown senders silent"),
-    False: (1,
-        "Enable open access (anyone can message the bot)",
-        "Use DM pairing (unknown users request access, you approve with 'hermes pairing approve')",
-        "Politely decline unknown senders (one-time message, then silence)",
-        "Skip for now (bot will deny all users until configured)"),
-}
-
-
-def _prompt_unauthorized_access(platform_key: str) -> None:
-    """No allowlist was given — ask open access vs DM pairing vs decline vs skip/silent, and persist."""
-    is_email = platform_key == "email"
-    print()
-    default_idx, *access_choices = _UNAUTHORIZED_ACCESS_CHOICES[is_email]
-    access_idx = _gw().prompt_choice("  How should unauthorized users be handled?", access_choices, default_idx)
-    if access_idx == 0:
-        _gw().save_env_value("EMAIL_ALLOW_ALL_USERS" if is_email else "GATEWAY_ALLOW_ALL_USERS", "true")
-        _gw().print_warning("  Open access enabled — anyone can use your bot!")
-    elif access_idx == 1:
-        if is_email:
-            _set_platform_unauthorized_dm_behavior("email", "pair")
-        _gw().print_success("  DM pairing mode — users will receive a code to request access.")
-        _gw().print_info("  Approve with: hermes pairing approve <platform> <code>")
-    elif access_idx == 2:
-        _set_platform_unauthorized_dm_behavior(platform_key, "decline")
-        _gw().print_success("  Unknown senders get one polite decline, then silence (unauthorized_dm_behavior: decline).")
-    elif is_email:
-        _gw().print_success("  Unknown email senders will be ignored.")
-    else:
-        _gw().print_info("  Skipped — configure later with 'hermes gateway setup'")
-
-
-def _telegram_auto_setup(token_var: str) -> tuple[bool, object]:
-    """Offer the managed-bot QR flow. Returns (token_saved, owner_user_id)."""
-    print()
-    _gw()._print_info_lines(
-        "  Telegram can be configured automatically with a managed bot:",
-        "  [1] Automatic (scan QR → confirm in Telegram → done)", "  [2] Manual BotFather token",
-    )
-    if _gw().prompt("  Choice [1/2]", default="1").strip() != "1":
-        return False, None
-    try:
-        from hermes_cli.telegram_managed_bot import (
-            auto_setup_telegram_bot_result, is_valid_telegram_bot_token,
-        )
-    except ImportError:
-        _gw().print_warning("  Automatic setup is unavailable in this install.")
-        return False, None
-    result = auto_setup_telegram_bot_result()
-    if result and is_valid_telegram_bot_token(result.token):
-        _gw().save_env_value(token_var, result.token)
-        _gw().print_success("  Saved TELEGRAM_BOT_TOKEN")
-        return True, result.owner_user_id
-    if result:
-        _gw().print_warning("  Automatic setup returned an invalid Telegram token.")
-    print()
-    _gw().print_info("  Falling back to manual setup...")
-    return False, None
-
-
-def _clean_discord_ids(cleaned: str) -> str:
-    """Strip common Discord prefixes (user:123, <@123>, <@!123>) from a comma-separated list."""
-    parts = []
-    for uid in cleaned.split(","):
-        uid = uid.strip()
-        if uid.startswith("<@") and uid.endswith(">"):
-            uid = uid.lstrip("<@!").rstrip(">")
-        if uid.lower().startswith("user:"):
-            uid = uid[5:]
-        if uid:
-            parts.append(uid)
-    return ",".join(parts)
-
-
-def _prompt_allowlist_var(var: dict, platform_key: str, auto_owner_user_id) -> str | None:
-    """Allowlist prompt for one var; returns the saved value or None (open-access prompt shown)."""
-    if "TELEGRAM" in var["name"] and auto_owner_user_id:
-        detected_id = str(auto_owner_user_id)
-        _gw().print_success(f"  Detected your Telegram user ID: {detected_id}")
-        if _gw().prompt_yes_no("  Allow this Telegram account to use the bot?", True):
-            extra = _gw().prompt("  Additional allowed user IDs (comma-separated, optional)", password=False)
-            ids = [detected_id]
-            for uid in extra.replace(" ", "").split(","):
-                if uid and uid not in ids:
-                    ids.append(uid)
-            cleaned = ",".join(ids)
-            _gw().save_env_value(var["name"], cleaned)
-            _gw().print_success("  Saved — only these users can interact with the bot.")
-            return cleaned
-
-    _gw()._print_info_lines(
-        "  The gateway DENIES all users by default for security.",
-        "  Enter user IDs to create an allowlist, or leave empty",
-        "  and you'll be asked about open access next.",
-    )
-    value = _gw().prompt(f"  {var['prompt']}", password=False)
-    if not value:
-        _prompt_unauthorized_access(platform_key)
-        return None
-    cleaned = value.replace(" ", "")
-    if "DISCORD" in var["name"]:
-        cleaned = _clean_discord_ids(cleaned)
-    _gw().save_env_value(var["name"], cleaned)
-    _gw().print_success("  Saved — only these users can interact with the bot.")
-    return cleaned
-
-
-def _setup_standard_platform(platform: dict):
-    """Interactive setup for Telegram, Discord, or Slack."""
-    from hermes_cli.setup_hidden_env import is_setup_hidden_env as _is_setup_hidden_env
-    emoji, label, token_var = platform["emoji"], platform["label"], platform["token_var"]
-    print_setup_header(f"{emoji} {label}")
-
-    instructions = platform.get("setup_instructions")
-    if instructions:
-        print()
-        _gw()._print_info_lines(*(f"  {line}" for line in instructions))
-
-    if not confirm_reconfigure(label, token_var):
-        return
-
-    auto_token_saved, auto_owner_user_id = False, None
-    if platform.get("key") == "telegram":
-        auto_token_saved, auto_owner_user_id = _telegram_auto_setup(token_var)
-
-    allowed_val_set = None  # Track if user set an allowlist (for home channel offer)
-
-    # Skip knobs the setup forms hide (home channel, reply mode, proxy...): they're self-configuring.
-    setup_vars = [
-        v for v in platform["vars"]
-        if v["name"] == token_var or v.get("is_allowlist") or not _is_setup_hidden_env(v["name"])
-    ]
-
-    for var in setup_vars:
-        print()
-        _gw().print_info(f"  {var['help']}")
-        existing = _gw().get_env_value(var["name"])
-        if existing and var["name"] != token_var:
-            _gw().print_info(f"  Current: {existing}")
-
-        if auto_token_saved and var["name"] == token_var:
-            _gw().print_info("  Token saved by automatic setup.")
-            continue
-
-        if var.get("is_allowlist"):
-            saved = _prompt_allowlist_var(var, platform.get("key"), auto_owner_user_id)
-            if saved is not None:
-                allowed_val_set = saved
-            continue
-
-        value = _gw().prompt(f"  {var['prompt']}", password=var.get("password", False))
-        if value:
-            _gw().save_env_value(var["name"], value)
-            _gw().print_success(f"  Saved {var['name']}")
-        elif var["name"] == token_var:
-            _gw().print_warning(f"  Skipped — {label} won't work without this.")
-            return
-        else:
-            _gw().print_info("  Skipped (can configure later)")
-
-    # Offer the first allowlisted user ID as home channel when none is set (Telegram DMs).
-    home_var = f"{label.upper()}_HOME_CHANNEL"
-    home_val = _gw().get_env_value(home_var)
-    if allowed_val_set and not home_val and label == "Telegram":
-        first_id = allowed_val_set.split(",")[0].strip()
-        if first_id:
-            offer_home_channel(home_var, first_id, "your user ID")
-
-    print()
-    _gw().print_success(f"{emoji} {label} configured!")
-
-
 def _builtin_setup_fn(key: str):
     """Resolve a built-in platform's setup function; late-bound to dodge the hermes_cli.setup cycle."""
     from hermes_cli import setup as _s
     return {
-        # telegram/discord/slack/whatsapp/feishu setup_fns come from their plugins.
+        # telegram/discord/slack/feishu setup_fns come from their plugins.
         "webhooks": _gw().setup_platforms._setup_webhooks,
     }.get(key)
 
 
 def _configure_platform(platform: dict) -> None:
-    """Plugin ``setup_fn`` -> built-in by key -> ``_setup_standard_platform`` (``vars``) -> env-var hint.
+    """Plugin ``setup_fn`` -> built-in by key -> env-var hint.
     Bundled plugins auto-load; user plugins must already be in ``plugins.enabled``. A catalog row
     installs its plugin first (:func:`_install_catalog_pick`), then configures what it registered."""
     if (row := platform.get("_catalog_platform")) is not None:
@@ -364,9 +136,6 @@ def _configure_platform(platform: dict) -> None:
         fn = _builtin_setup_fn(platform["key"])
     if fn is not None:
         fn()
-        return
-    if platform.get("vars"):
-        _gw()._setup_standard_platform(platform)
         return
 
     label = platform.get("label", platform["key"])

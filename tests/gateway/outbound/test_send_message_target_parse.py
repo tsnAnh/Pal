@@ -18,16 +18,10 @@ def _run_async_immediately(coro):
     return asyncio.run(coro)
 
 
-def test_buzz_uuid_target_is_explicit() -> None:
-    channel_id = "31b543d5-80d4-4df5-8a5c-cefca1a58fdd"
-
-    assert _parse_target_ref("buzz", channel_id) == (channel_id, None, True)
-
-
-def test_live_buzz_media_delivers_every_file_with_reply_metadata(tmp_path) -> None:
+def test_live_plugin_media_delivers_every_file_with_reply_metadata(tmp_path) -> None:
     from gateway.platforms.base import SendResult
 
-    platform = Platform("buzz")
+    platform = Platform("a2a")
     first = tmp_path / "first.txt"
     second = tmp_path / "second.pdf"
     first.write_text("first", encoding="utf-8")
@@ -65,10 +59,10 @@ def test_live_buzz_media_delivers_every_file_with_reply_metadata(tmp_path) -> No
     ]
 
 
-def test_live_buzz_single_image_uses_caption_without_duplicate_text(tmp_path) -> None:
+def test_live_plugin_single_image_uses_caption_without_duplicate_text(tmp_path) -> None:
     from gateway.platforms.base import SendResult
 
-    platform = Platform("buzz")
+    platform = Platform("a2a")
     image = tmp_path / "shot.png"
     image.write_bytes(b"png")
     calls = []
@@ -105,10 +99,10 @@ def test_live_buzz_single_image_uses_caption_without_duplicate_text(tmp_path) ->
     ]
 
 
-def test_live_buzz_media_failure_is_explicit_not_omitted(tmp_path) -> None:
+def test_live_plugin_media_failure_is_explicit_not_omitted(tmp_path) -> None:
     from gateway.platforms.base import SendResult
 
-    platform = Platform("buzz")
+    platform = Platform("a2a")
     first = tmp_path / "first.txt"
     second = tmp_path / "second.txt"
     first.write_text("first", encoding="utf-8")
@@ -142,47 +136,10 @@ def test_live_buzz_media_failure_is_explicit_not_omitted(tmp_path) -> None:
     assert "media_delivered" not in result
 
 
-def test_live_buzz_media_only_send_reaches_adapter(tmp_path) -> None:
+def test_live_plugin_media_exception_reports_partial_delivery(tmp_path) -> None:
     from gateway.platforms.base import SendResult
 
-    platform = Platform("buzz")
-    document = tmp_path / "report.txt"
-    document.write_text("report", encoding="utf-8")
-    media_calls = []
-
-    class Adapter:
-        async def send(self, **kwargs):
-            raise AssertionError("media-only send must not emit an empty text message")
-
-        async def send_document(self, chat_id, file_path, **kwargs):
-            media_calls.append((chat_id, file_path, kwargs))
-            return SendResult(success=True, message_id="evt-document")
-
-    runner = SimpleNamespace(adapters={platform: Adapter()})
-    with patch("gateway.run._gateway_runner_ref", return_value=runner):
-        result = asyncio.run(
-            _send_to_platform(
-                platform,
-                SimpleNamespace(enabled=True, token=None, extra={}),
-                "31b543d5-80d4-4df5-8a5c-cefca1a58fdd",
-                "",
-                media_files=[(str(document), False)],
-            )
-        )
-
-    assert result == {
-        "success": True,
-        "message_id": "evt-document",
-        "media_delivered": True,
-    }
-    assert len(media_calls) == 1
-    assert media_calls[0][1] == str(document)
-
-
-def test_live_buzz_media_exception_reports_partial_delivery(tmp_path) -> None:
-    from gateway.platforms.base import SendResult
-
-    platform = Platform("buzz")
+    platform = Platform("a2a")
     first = tmp_path / "first.txt"
     second = tmp_path / "second.txt"
     first.write_text("first", encoding="utf-8")
@@ -217,7 +174,7 @@ def test_live_buzz_media_exception_reports_partial_delivery(tmp_path) -> None:
 def test_live_adapter_inherited_media_fallback_is_not_claimed_as_delivery(tmp_path) -> None:
     from gateway.platforms.base import BasePlatformAdapter, SendResult
 
-    platform = Platform("buzz")
+    platform = Platform("a2a")
     document = tmp_path / "report.txt"
     document.write_text("report", encoding="utf-8")
 
@@ -244,8 +201,8 @@ def test_live_adapter_inherited_media_fallback_is_not_claimed_as_delivery(tmp_pa
     assert "media_delivered" not in result
 
 
-def test_live_buzz_adapter_exception_is_bounded() -> None:
-    platform = Platform("buzz")
+def test_live_plugin_adapter_exception_is_bounded() -> None:
+    platform = Platform("a2a")
 
     class Adapter:
         async def send(self, **kwargs):
@@ -265,52 +222,6 @@ def test_live_buzz_adapter_exception_is_bounded() -> None:
     assert len(result["error"]) <= 1024
 
 
-def test_send_message_routes_buzz_uuid_without_home_fallback() -> None:
-    buzz_platform = Platform("buzz")
-    buzz_cfg = SimpleNamespace(enabled=True, token=None, extra={})
-    config = SimpleNamespace(
-        platforms={buzz_platform: buzz_cfg},
-        get_home_channel=lambda _platform: SimpleNamespace(chat_id="home-channel"),
-    )
-    channel_id = "31b543d5-80d4-4df5-8a5c-cefca1a58fdd"
-
-    with patch("gateway.config.load_gateway_config", return_value=config), \
-         patch("tools.context.is_interrupted", return_value=False), \
-         patch("gateway.channel_directory.resolve_channel_name", side_effect=AssertionError("raw UUID should not resolve via directory")), \
-         patch("gateway.outbound.send.run_async", side_effect=_run_async_immediately), \
-         patch("gateway.outbound.send._send_to_platform", new=AsyncMock(return_value={"success": True})) as send_mock, \
-         patch("gateway.mirror.mirror_to_session", return_value=True):
-        result = json.loads(
-            send_message_tool(
-                {
-                    "action": "send",
-                    "target": f"buzz:{channel_id}",
-                    "message": "hello group",
-                }
-            )
-        )
-
-    assert result["success"] is True
-    assert "note" not in result
-    send_mock.assert_awaited_once_with(
-        buzz_platform,
-        buzz_cfg,
-        channel_id,
-        "hello group",
-        thread_id=None,
-        media_files=[],
-        force_document=False,
-    )
-
-
-def test_photon_e164_target_is_explicit() -> None:
-    chat_id, thread_id, is_explicit = _parse_target_ref("photon", "+15551234567")
-
-    assert chat_id == "+15551234567"
-    assert thread_id is None
-    assert is_explicit is True
-
-
 def test_telegram_named_private_dm_topic_is_parsed() -> None:
     """``telegram:<positive_chat_id>:<topic_name>`` splits into chat + topic name (#80483);
     numeric topics keep their shape and a named topic on a group id stays unparsed."""
@@ -324,46 +235,6 @@ def test_telegram_named_private_dm_topic_is_parsed() -> None:
             patch("plugins.platforms.telegram.standalone._telegram_format", return_value=("hi", None, False)):
         result = asyncio.run(_send_to_platform(Platform.TELEGRAM, pconfig, "722341991", "hi", thread_id="Debug"))
     assert "numeric thread id" in result["error"] and not bot.send_message.called
-
-
-def test_e164_target_still_requires_phone_platform() -> None:
-    assert _parse_target_ref("matrix", "+15551234567")[2] is False
-
-
-def test_send_message_routes_whatsapp_group_jid_without_home_fallback() -> None:
-    whatsapp_cfg = SimpleNamespace(enabled=True, token=None, extra={"api_url": "http://bridge"})
-    config = SimpleNamespace(
-        platforms={Platform.WHATSAPP: whatsapp_cfg},
-        get_home_channel=lambda _platform: SimpleNamespace(chat_id="15551234567@s.whatsapp.net"),
-    )
-
-    with patch("gateway.config.load_gateway_config", return_value=config), \
-         patch("tools.context.is_interrupted", return_value=False), \
-         patch("gateway.channel_directory.resolve_channel_name", side_effect=AssertionError("raw JID should not resolve via directory")), \
-         patch("gateway.outbound.send.run_async", side_effect=_run_async_immediately), \
-         patch("gateway.outbound.send._send_to_platform", new=AsyncMock(return_value={"success": True})) as send_mock, \
-         patch("gateway.mirror.mirror_to_session", return_value=True):
-        result = json.loads(
-            send_message_tool(
-                {
-                    "action": "send",
-                    "target": "whatsapp:120363408391911677@g.us",
-                    "message": "hello group",
-                }
-            )
-        )
-
-    assert result["success"] is True
-    assert "note" not in result
-    send_mock.assert_awaited_once_with(
-        Platform.WHATSAPP,
-        whatsapp_cfg,
-        "120363408391911677@g.us",
-        "hello group",
-        thread_id=None,
-        media_files=[],
-        force_document=False,
-    )
 
 
 def test_resolved_opaque_plugin_target_uses_directory_id() -> None:
@@ -521,27 +392,6 @@ def test_unresolved_builtin_target_passes_through_when_requested() -> None:
     assert thread_id is None
 
 
-
-
-def test_photon_group_guid_passes_through_when_requested() -> None:
-    """The reported regression case: a photon group GUID matches no parser
-    pattern (only DM GUIDs have an explicit rule) and no directory entry.
-    Photon registers as a parser-less plugin platform, so the pass-through
-    applies once platforms are prepared."""
-    from gateway.outbound.send import (
-        prepare_send_message_platforms,
-        resolve_send_target,
-    )
-
-    prepare_send_message_platforms()
-    with patch("gateway.channel_directory.resolve_channel_name", return_value=None):
-        chat_id, thread_id, error = resolve_send_target(
-            "photon", "iMessage;+;chat527148912345", pass_unresolved_references=True
-        )
-
-    assert error is None
-    assert chat_id == "iMessage;+;chat527148912345"
-    assert thread_id is None
 
 
 def test_parserless_plugin_target_passes_through_when_requested() -> None:

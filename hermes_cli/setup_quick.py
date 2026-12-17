@@ -180,7 +180,7 @@ def first_run_power_rows(config: dict, imported_from: str = "") -> list[tuple[st
 
 _PRIMER_ROWS = (
     ("hermes model", "switch model or provider (your own key, a subscription, local models)"),
-    ("hermes setup gateway", "chat from Telegram, Discord, Slack, WhatsApp…"),
+    ("hermes setup gateway", "chat from Telegram, Discord, Slack…"),
     ("hermes tools", "turn tools on or off"),
     ("hermes desktop", "open the desktop app"),
     ("hermes setup", "the full wizard, any time"),

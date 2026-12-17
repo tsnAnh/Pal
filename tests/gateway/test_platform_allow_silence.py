@@ -4,7 +4,7 @@ The first room entry along chat -> thread -> parent decides when it sets ``allow
 false); an entry that sets only other keys still matches first (as on main), so it falls to the
 platform value, not to a parent entry. Driven through the
 real config loader and the real turn path (live, queued first response, crash recovery), with the
-real Slack, WhatsApp and relay inbound builders where they decide ``reply_expected``.
+real Slack and relay inbound builders where they decide ``reply_expected``.
 """
 
 import json
@@ -24,7 +24,7 @@ from tests.gateway.test_gateway_silence_tokens import _runner
 from tests.gateway.test_slack_ignore_other_user_mentions import BOT_USER_ID, CHANNEL_ID
 
 THREAD = "1700000000.000010"
-WA_GROUP = "120363001234567890@g.us"
+TG_GROUP = "-1001234567890"
 
 
 def _write(home, raw):
@@ -43,9 +43,9 @@ def _slack_source(chat_id=CHANNEL_ID, thread_id=THREAD):
                          user_id="U_HUMAN", thread_id=thread_id)
 
 
-def _wa_source(chat_id=WA_GROUP):
-    return SessionSource(platform=Platform.WHATSAPP, chat_id=chat_id, chat_type="group",
-                         user_id="6281234567890@s.whatsapp.net")
+def _telegram_source(chat_id=TG_GROUP):
+    return SessionSource(platform=Platform.TELEGRAM, chat_id=chat_id, chat_type="group",
+                         user_id="6281234567")
 
 
 def _result(**changes):
@@ -134,18 +134,6 @@ async def _slack_followup_event(adapter):
     return event
 
 
-async def _whatsapp_group_event():
-    """The real WhatsApp adapter's event for group chatter in a free-response group."""
-    from tests.gateway.test_whatsapp_group_gating import _group_message, _make_adapter
-    wa = _make_adapter(require_mention=False, group_policy="open")
-    wa.gateway_runner = None
-    wa._owner_profile = None
-    event = await wa._build_message_event(_group_message("did anyone book the venue"))
-    assert event is not None and event.reply_expected is None
-    assert event.source.platform is Platform.WHATSAPP and event.source.chat_id == WA_GROUP
-    return event
-
-
 # --- the customer paths ---------------------------------------------------------------------
 
 
@@ -158,20 +146,6 @@ async def test_slack_thread_followup_follows_the_platform_setting(
     block = {} if setting is None else {"allow_silence": setting}
     runner = _runner(monkeypatch, tmp_path)
     runner.config = _loaded({"platforms": {"slack": block}} if layout == "platforms" else {"slack": block})
-
-    response = await _live(runner, event)
-
-    assert response == ("" if silent else _unexpected_silence_reply())
-
-
-@pytest.mark.asyncio
-@pytest.mark.parametrize("layout", ["platforms", "top-level"])
-@pytest.mark.parametrize("setting,silent", [(True, True), (False, False), (None, False)])
-async def test_whatsapp_group_chatter_follows_the_platform_setting(monkeypatch, tmp_path, layout, setting, silent):
-    event = await _whatsapp_group_event()
-    block = {} if setting is None else {"allow_silence": setting}
-    runner = _runner(monkeypatch, tmp_path)
-    runner.config = _loaded({"platforms": {"whatsapp": block}} if layout == "platforms" else {"whatsapp": block})
 
     response = await _live(runner, event)
 
@@ -234,15 +208,15 @@ def test_first_entry_that_sets_allow_silence_wins_then_the_platform(
 
 
 @pytest.mark.asyncio
-@pytest.mark.parametrize("chat_id,silent", [(WA_GROUP, False), ("120363000000000001@g.us", True),
-                                            ("120363000000000002@g.us", True)],
+@pytest.mark.parametrize("chat_id,silent", [(TG_GROUP, False), ("-1001234567891", True),
+                                            ("-1001234567892", True)],
                          ids=["explicit-false", "model-only-entry", "no-entry"])
-async def test_whatsapp_group_entries_under_a_platform_true(monkeypatch, tmp_path, chat_id, silent):
+async def test_telegram_group_entries_under_a_platform_true(monkeypatch, tmp_path, chat_id, silent):
     runner = _runner(monkeypatch, tmp_path)
-    runner.config = _loaded({"whatsapp": {"allow_silence": True, "channel_overrides": {
-        WA_GROUP: {"allow_silence": False}, "120363000000000001@g.us": {"model": "openai/gpt-5-mini"}}}})
+    runner.config = _loaded({"telegram": {"allow_silence": True, "channel_overrides": {
+        TG_GROUP: {"allow_silence": False}, "-1001234567891": {"model": "openai/gpt-5-mini"}}}})
 
-    response = await _live(runner, _event(_wa_source(chat_id)))
+    response = await _live(runner, _event(_telegram_source(chat_id)))
 
     assert response == ("" if silent else _unexpected_silence_reply())
 
@@ -272,9 +246,9 @@ async def test_platform_opt_in_does_not_hide_unhealthy_or_empty_results(monkeypa
 @pytest.mark.parametrize("setting,sent", [(True, None), (None, "warning")])
 async def test_queued_first_response_follows_the_platform_setting(monkeypatch, tmp_path, setting, sent):
     runner = _runner(monkeypatch, tmp_path)
-    runner.config = _loaded({"platforms": {"whatsapp": {} if setting is None else {"allow_silence": setting}}})
+    runner.config = _loaded({"platforms": {"telegram": {} if setting is None else {"allow_silence": setting}}})
 
-    text = await _queued(runner, _wa_source())
+    text = await _queued(runner, _telegram_source())
 
     assert text == (None if sent is None else _unexpected_silence_reply())
 
@@ -290,9 +264,9 @@ async def test_crash_recovery_honours_the_platform_decision(monkeypatch, tmp_pat
 
 @pytest.mark.asyncio
 @pytest.mark.parametrize("source,reply_expected,silent", [
-    (_slack_source(), None, False), (_slack_source(), True, False), (_wa_source(), None, False),
+    (_slack_source(), None, False), (_slack_source(), True, False), (_telegram_source(), None, False),
     (_slack_source(), False, True),
-], ids=["slack-unknown", "slack-addressed", "whatsapp-unknown", "slack-unaddressed"])
+], ids=["slack-unknown", "slack-addressed", "telegram-unknown", "slack-unaddressed"])
 async def test_unconfigured_profile_keeps_main_behaviour(monkeypatch, tmp_path, source, reply_expected, silent):
     runner = _runner(monkeypatch, tmp_path)
     runner.config = _loaded({"platforms": {"slack": {"channel_overrides": {CHANNEL_ID: {"model": "m"}}}}})

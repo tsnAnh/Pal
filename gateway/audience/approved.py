@@ -9,7 +9,7 @@ from hermes_constants import get_hermes_home
 from bots.roster_probe import is_bot_mode_managed
 
 _NOT_A_CHAT = frozenset(
-    {Platform.LOCAL, Platform.EMAIL, Platform.API_SERVER, Platform.WEBHOOK, Platform.MSGRAPH_WEBHOOK})
+    {Platform.LOCAL, Platform.API_SERVER, Platform.WEBHOOK, Platform.MSGRAPH_WEBHOOK})
 _UNLISTED_SENDER = "hermes-unlisted-sender"
 
 

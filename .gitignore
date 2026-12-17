@@ -69,9 +69,8 @@ node_modules
 # a new standalone npm project must add its own `!` line here, or git silently skips its lock.
 **/package-lock.json
 **/npm-shrinkwrap.json
-!/scripts/whatsapp-bridge/package-lock.json
-/scripts/whatsapp-bridge/.hermes-npm-install.lock
-!/plugins/platforms/photon/sidecar/package-lock.json
+/scripts/whatsapp-bridge/
+/plugins/platforms/photon/
 browser-use/
 agent-browser/
 # Private keys
