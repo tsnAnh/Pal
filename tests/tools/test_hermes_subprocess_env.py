@@ -65,19 +65,18 @@ class TestStripByDefault:
         for var in _TIER1_SAMPLE:
             assert var not in result, f"{var} leaked (Tier-1) with inherit_credentials=False"
 
-    def test_buzz_platform_vars_stripped_by_default(self):
-        """BUZZ_* first-party platform credentials must NOT reach the
-        non-terminal spawn surface (browser / TUI host / copilot-executor),
-        even though they pass through to terminal children (issue #78026)."""
-        buzz_sample = {
+    def test_retired_platform_secrets_stripped_by_default(self):
+        """A platform that left the tree keeps its credentials off the non-terminal spawn surface,
+        for installs whose .env still carries them."""
+        retired_sample = {
             "BUZZ_PRIVATE_KEY": "nsec1fake",
             "BUZZ_AUTH_TAG": '["tag","data","kind","sig"]',
-            "BUZZ_RELAY_URL": "https://mycommunity.communities.buzz.xyz",
+            "MATRIX_ACCESS_TOKEN": "syt_fake",
+            "TWILIO_AUTH_TOKEN": "twilio-fake",
         }
-        result = _build(buzz_sample)
-        for var in buzz_sample:
+        result = _build(retired_sample)
+        for var in retired_sample:
             assert var not in result, f"{var} leaked via hermes_subprocess_env"
-
 
     def test_pythonutf8_set(self):
         result = _build()
