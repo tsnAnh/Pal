@@ -1,14 +1,14 @@
 ---
-title: "Youtube Content — YouTube transcripts to summaries, threads, blogs"
+title: "Youtube Content — YouTube search, channel stats, video details, transcripts"
 sidebar_label: "Youtube Content"
-description: "YouTube transcripts to summaries, threads, blogs"
+description: "YouTube search, channel stats, video details, transcripts"
 ---
 
 <!-- This page is auto-generated from the skill's SKILL.md by apps/docs/scripts/generate-skill-docs.py. Edit the source SKILL.md, not this page. -->
 
 # Youtube Content
 
-YouTube transcripts to summaries, threads, blogs.
+YouTube search, channel stats, video details, transcripts.
 
 ## Skill metadata
 
@@ -16,7 +16,7 @@ YouTube transcripts to summaries, threads, blogs.
 |---|---|
 | Source | Bundled (installed by default) |
 | Path | `skills/media/youtube-content` |
-| Version | `1.0.0` |
+| Version | `1.1.0` |
 | Author | Teknium (teknium1), Hermes Agent |
 | License | MIT |
 | Platforms | linux, macos, windows |
@@ -32,13 +32,21 @@ The following is the complete skill definition that Hermes loads when this skill
 
 ## When to use
 
-Use when the user shares a YouTube URL or video link, asks to summarize a video, requests a transcript, or wants to extract and reformat content from any YouTube video. Transforms transcripts into structured content (chapters, summaries, threads, blog posts).
+Use when the user shares a YouTube URL or video link, asks to summarize a video, requests a transcript, wants to find YouTube videos on a topic, or asks for a channel's subscriber, view or video counts. Transforms transcripts into structured content (chapters, summaries, threads, blog posts).
 
-Extract transcripts from YouTube videos and convert them into useful formats.
+Transcripts need no key. Search, channel statistics and video metadata use the official YouTube Data API v3 and need `YOUTUBE_API_KEY`.
 
 ## Setup
 
-Use `terminal` with the Python from a PM-prepared Hermes source checkout. The
+**Search, channel stats, video metadata** need only the `YOUTUBE_API_KEY` secret and the system Python (standard library only). The owner sets it once from their terminal:
+
+```bash
+hermes config set YOUTUBE_API_KEY <key>
+```
+
+If it is not set the helper prints `YouTube search needs YOUTUBE_API_KEY; not set`. Relay that to the user and do not guess results. Do not ask the user to paste the key into chat.
+
+**Transcripts** (keyless) need the `youtube` extra. Use `terminal` with the Python from a PM-prepared Hermes source checkout. The
 `youtube` extra declares the helper's dependency; do not install packages into
 Hermes with raw pip or project-discovering `uv run`.
 
@@ -58,7 +66,19 @@ runs on a different host or in a sandbox, use an explicitly isolated helper
 environment there, not the agent's production environment. Run every command
 below with the interpreter whose import check succeeded.
 
-## Helper Script
+## API Helper
+
+`youtube_api.py` prints one JSON document. Results are bounded (`--max-results` 1-25, transcripts capped at 20,000 characters with `transcript_truncated`).
+
+```bash
+python SKILL_DIR/scripts/youtube_api.py search "query" --max-results 10
+python SKILL_DIR/scripts/youtube_api.py channel @handle          # or UC... id, or channel URL
+python SKILL_DIR/scripts/youtube_api.py video "URL_OR_ID" --transcript
+```
+
+Errors come back as `{"error": "..."}` with exit 1. A quota error means the key hit its daily 10,000 units (each search costs 100, other calls 1); tell the user, do not retry in a loop. Without the key, `video --transcript` still returns the transcript with `metadata_error` set.
+
+## Transcript Helper
 
 `SKILL_DIR` is the directory containing this SKILL.md file. The script accepts any standard YouTube URL format, short links (youtu.be), shorts, embeds, live links, or a raw 11-character video ID.
 

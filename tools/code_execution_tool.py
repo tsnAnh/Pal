@@ -799,7 +799,7 @@ def execute_code(
     _child_cwd, _missing_cwd = _child_cwd_ladder(_mode, "", task_id=task_id or "")
     with owner_create_grant(code, is_code=True):
         cell = execute_in_session_kernel(
-            code, task_id=task_id or "", mode=_mode, child_python=_resolve_child_python(_mode),
+            code, task_id=task_id or "", mode=_mode, child_python=_resolve_child_python(_mode, _child_cwd),
             child_cwd=_child_cwd, missing_cwd=_missing_cwd,
             sandbox_tools=frozenset(_sandbox_tools_for(enabled_tools)),
             timeout=_cfg.get("timeout", DEFAULT_TIMEOUT),

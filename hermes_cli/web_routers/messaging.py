@@ -40,8 +40,8 @@ from hermes_cli.web_server_messaging import (
     _TelegramOnboardingPairing, _WhatsAppOnboardingSession, _messaging_platform_catalog, _telegram_onboarding_error_message, _telegram_onboarding_lock, _telegram_onboarding_pairings, _whatsapp_onboarding_payload, _whatsapp_onboarding_sessions,
 )
 from hermes_cli.web_routers._common import (
-    REDACTED_CREDENTIAL_WRITE_DETAIL, http_failure, is_redacted_credential_preview,
-    redacted_credential_preview,
+    REDACTED_CREDENTIAL_WRITE_DETAIL, config_write_allowed_or_409, env_write_allowed_or_409,
+    http_failure, is_redacted_credential_preview, redacted_credential_preview,
 )
 from hermes_cli.web_models import (
     MessagingCatalogInstall, MessagingPlatformUpdate, TelegramOnboardingApply, TelegramOnboardingStart,
@@ -776,6 +776,12 @@ async def apply_whatsapp_onboarding(pairing_id: str, body: WhatsAppOnboardingApp
     effective_profile = body.profile or profile or record_profile
     with _onboarding_save_errors("WhatsApp onboarding apply failed", "Failed to save WhatsApp setup."):
         with _config_profile_scope(effective_profile):
+            config_write_allowed_or_409("save WhatsApp setup")
+            keys = ["WHATSAPP_MODE", "WHATSAPP_DM_POLICY", "WHATSAPP_ENABLED"]
+            if allowed_users:
+                keys.append("WHATSAPP_ALLOWED_USERS")
+            for key in keys:
+                env_write_allowed_or_409(key, "set")
             save_env_value("WHATSAPP_MODE", mode)
             save_env_value("WHATSAPP_DM_POLICY", "pairing")
             # Blank means "keep the existing allowlist"; explicit clearing
@@ -958,6 +964,9 @@ async def apply_telegram_onboarding(pairing_id: str, body: TelegramOnboardingApp
 
     def _apply():
         with _profile_scope(effective_profile):
+            config_write_allowed_or_409("save Telegram setup")
+            env_write_allowed_or_409("TELEGRAM_BOT_TOKEN", "set")
+            env_write_allowed_or_409("TELEGRAM_ALLOWED_USERS", "set")
             save_env_value("TELEGRAM_BOT_TOKEN", bot_token)
             save_env_value("TELEGRAM_ALLOWED_USERS", ",".join(allowed_user_ids))
             _write_platform_enabled("telegram", True)
@@ -1090,6 +1099,7 @@ def _apply_platform_update(
         if key not in allowed_env:
             raise HTTPException(status_code=400, detail=f"{key} is not configurable for {entry['name']}")
 
+    config_write_allowed_or_409(f"save messaging platform {platform_id}")
     updates: dict[str, str] = {}
     for key in clear_env:
         _check_allowed(key)
@@ -1102,6 +1112,12 @@ def _apply_platform_update(
             raise HTTPException(status_code=400, detail=REDACTED_CREDENTIAL_WRITE_DETAIL)
         _validate_messaging_env_value(env_value_rules, key, trimmed)
         updates[key] = trimmed
+    # Every target `.env` key is checked before the first write, so a
+    # locked key refuses the whole update instead of a partial save.
+    for key in clear_env:
+        env_write_allowed_or_409(key, "remove")
+    for key in updates:
+        env_write_allowed_or_409(key, "set")
     for key in clear_env:
         remove_env_value(key)
     for key, value in updates.items():
