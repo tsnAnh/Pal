@@ -330,42 +330,42 @@ def test_guards_reuse_real_selectors_for_extensionless_shebangs_and_suffix_docke
 
 def test_rename_sources_and_mts_cts_select_workspaces(tmp_path):
     repo = _init_repo(tmp_path)
-    (repo / "apps/bootstrap-installer/src").mkdir(parents=True)
-    (repo / "apps/bootstrap-installer/src/mod.ts").write_text("export const v = 1;\n", encoding="utf-8")
+    (repo / "tests-js/src").mkdir(parents=True)
+    (repo / "tests-js/src/mod.ts").write_text("export const v = 1;\n", encoding="utf-8")
     (repo / "node_modules/oxlint/bin").mkdir(parents=True)
     (repo / "node_modules/oxlint/bin/oxlint").write_text("", encoding="utf-8")
     (repo / ".gitignore").write_text("node_modules/\n", encoding="utf-8")
     _git(repo, "add", "--all")
-    _git(repo, "commit", "-q", "-m", "base installer module")
+    _git(repo, "commit", "-q", "-m", "base tests-js module")
     base = _git(repo, "rev-parse", "HEAD")
 
-    # Pure R100 move out of apps/bootstrap-installer must still trigger bootstrap-installer typecheck.
+    # Pure R100 move out of tests-js must still trigger tests-js typecheck.
     (repo / "other").mkdir()
-    _git(repo, "mv", "apps/bootstrap-installer/src/mod.ts", "other/mod.ts")
-    _git(repo, "commit", "-q", "-m", "R100 move out of bootstrap-installer")
+    _git(repo, "mv", "tests-js/src/mod.ts", "other/mod.ts")
+    _git(repo, "commit", "-q", "-m", "R100 move out of tests-js")
     changed = pre_push._changed_files(repo, base, "HEAD")
-    assert "apps/bootstrap-installer/src/mod.ts" in changed
+    assert "tests-js/src/mod.ts" in changed
     assert "other/mod.ts" in changed
     jobs, _ = pre_push.plan_checks(repo, changed, base, "HEAD", ruff_cmd=["ruff"], has_js_tools=True)
     labels = [j.label for j in jobs]
-    assert "typecheck (bootstrap-installer)" in labels
-    assert not any(label.startswith("oxlint (bootstrap-installer") for label in labels)
+    assert "typecheck (tests-js)" in labels
+    assert not any(label.startswith("oxlint (tests-js") for label in labels)
 
     # .mts and .cts files must trigger both oxlint and typecheck (and health).
-    (repo / "apps/bootstrap-installer/src/helper.mts").write_text("export const m: number = 1;\n", encoding="utf-8")
-    (repo / "apps/bootstrap-installer/src/cfg.cts").write_text("export const c: number = 2;\n", encoding="utf-8")
+    (repo / "tests-js/src/helper.mts").write_text("export const m: number = 1;\n", encoding="utf-8")
+    (repo / "tests-js/src/cfg.cts").write_text("export const c: number = 2;\n", encoding="utf-8")
     mts_jobs, _ = pre_push.plan_checks(
         repo,
-        ["apps/bootstrap-installer/src/helper.mts", "apps/bootstrap-installer/src/cfg.cts"],
+        ["tests-js/src/helper.mts", "tests-js/src/cfg.cts"],
         base,
         "HEAD",
         ruff_cmd=["ruff"],
         has_js_tools=True,
     )
     mts_labels = [j.label for j in mts_jobs]
-    assert "oxlint (bootstrap-installer, 2 file(s))" in mts_labels
-    assert "typecheck (bootstrap-installer)" in mts_labels
-    assert "health" in pre_push._select_fast_guards(["apps/bootstrap-installer/src/helper.mts"])
+    assert "oxlint (tests-js, 2 file(s))" in mts_labels
+    assert "typecheck (tests-js)" in mts_labels
+    assert "health" in pre_push._select_fast_guards(["tests-js/src/helper.mts"])
 
 
 def test_empty_stdin_does_nothing_and_head_other_uses_snapshot(tmp_path, monkeypatch):

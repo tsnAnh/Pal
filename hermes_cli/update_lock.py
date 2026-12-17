@@ -3,8 +3,7 @@
 Two artifacts, one authority each:
 
 * The update marker ``<root hermes home>/.hermes-update-in-progress`` (contract C1, format v2)
-  is shared with the Tauri updater (``UpdateMarkerGuard`` in
-  ``apps/bootstrap-installer/src-tauri/src/update.rs``), the Electron gate
+  is shared with the Tauri bootstrap installer's updater (``UpdateMarkerGuard``), the Electron gate
   (``electron/update-marker.ts``) and the Desktop hand-off scripts. Body::
 
       <pid>\\n<started_at>\\nct:<owner creation time, 3 decimals>\\n[delegate:<pid> ct:<ct>\\n]
@@ -63,8 +62,8 @@ GIT_CHECKOUT_LOCK_NAME = "hermes-update.lock"
 
 # Set by an orchestrating updater (Tauri `hermes-setup --update`) to its own pid before
 # spawning `hermes update` as a child stage; the parent holds the marker for its whole run,
-# so without this the child would refuse its own parent's lock. Keep in sync with
-# update_child_env in apps/bootstrap-installer/src-tauri/src/update.rs.
+# so without this the child would refuse its own parent's lock. Released Tauri installers set it
+# from their update_child_env.
 HANDOFF_PID_ENV = "HERMES_UPDATE_HANDOFF_PID"
 
 # Bound on the parent chain walked by _is_ancestor_pid. Real ancestries are a

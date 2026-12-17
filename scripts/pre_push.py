@@ -114,12 +114,6 @@ WORKSPACES: tuple[WorkspaceSpec, ...] = (
         dependents=("ui-tui",),
     ),
     WorkspaceSpec(
-        name="bootstrap-installer",
-        root="apps/bootstrap-installer",
-        lint_roots=("src/",),
-        diff_scoped_oxlint=False,
-    ),
-    WorkspaceSpec(
         name="shared",
         root="apps/shared",
         lint_roots=("src/",),
