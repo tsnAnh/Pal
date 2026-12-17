@@ -14,7 +14,7 @@ from gateway import device_registry
 from gateway.device_presence import live_attention, served_authorities, transports_of
 from gateway.push_apns import load_config
 from gateway.reach_presence import Attention, slot_of
-from hermes_state_runtime import RuntimeStoreError
+from persistence.core.errors import AuthorityRefusal as RuntimeStoreError
 
 logger = logging.getLogger(__name__)
 

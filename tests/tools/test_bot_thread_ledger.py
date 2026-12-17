@@ -3,7 +3,7 @@ import sqlite3
 import pytest
 
 from hermes_state import SessionDB
-from hermes_state_common import SCHEMA_VERSION
+from persistence.sqlite._schema_ddl import SCHEMA_VERSION
 from tools import bot_thread_identity as identity
 from tools import bot_thread_ledger as ledger
 from tools.bot_thread_ledger import Direction, ExchangeKey, Outcome, PageRequest, Status

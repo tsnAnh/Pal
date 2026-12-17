@@ -3,7 +3,7 @@ import json
 import pytest
 
 from tests.bot_desktop_lease import reset_lease
-from tools.bot_desktop import lease
+from bots.desktop import lease
 
 
 @pytest.fixture
@@ -111,10 +111,10 @@ def test_a_fresh_ask_waits_for_the_person_and_an_old_one_does_not(fresh_lease, m
 
 
 def test_an_ask_keeps_only_the_tab_of_the_task_that_asked(fresh_lease, managed, monkeypatch):
-    from tools import browser_session
+    from browser import session as browser_session
 
     monkeypatch.setattr(managed.runtime, "ensure_started_for_tool", lambda: None)
-    monkeypatch.setattr(managed.browser, "open_ask_page", lambda: None)
+    monkeypatch.setattr(managed.desktop_profile, "open_ask_page", lambda: None)
     monkeypatch.setattr(browser_session, "shares_bot_desktop_browser", lambda info: True)
     managed.registry.dispatch("request_handback", {"reason": "Sign in"}, task_id="asking")
     assert "ask_task" not in fresh_lease.public_view(fresh_lease.get())
@@ -126,7 +126,8 @@ def test_an_ask_keeps_only_the_tab_of_the_task_that_asked(fresh_lease, managed, 
 
 @pytest.mark.parametrize("running, opened", [(False, 1), (True, 0)])
 def test_the_asked_page_is_opened_only_on_a_closed_browser(fresh_lease, monkeypatch, running, opened):
-    from tools.bot_desktop import browser, chrome_profile, runtime
+    from bots.desktop import chrome_profile, runtime
+    from browser import desktop_profile as browser
 
     spawned = []
     monkeypatch.setattr(runtime, "host_published_env", lambda: {"DISPLAY": ":20"})
@@ -152,7 +153,7 @@ def test_tool_refuses_an_empty_reason(fresh_lease, managed):
 
 def test_tool_is_offered_only_to_bot_profiles(monkeypatch, tmp_path):
     import tools.bot_handback_tool as tool
-    from toolsets import _HERMES_CORE_TOOLS, TOOLSETS
+    from tools.toolsets import _HERMES_CORE_TOOLS, TOOLSETS
 
     assert "request_handback" in _HERMES_CORE_TOOLS, "a bot signs in from its routines and chat platforms too"
     assert "request_handback" in TOOLSETS["browser"]["tools"]
@@ -170,7 +171,7 @@ def test_tool_is_offered_only_to_bot_profiles(monkeypatch, tmp_path):
 
 
 def test_bot_prompt_says_to_hand_back_instead_of_bypassing():
-    from tools.bot_mode_probe import _HANDBACK_PARAGRAPH
+    from bots.roster_probe import _HANDBACK_PARAGRAPH
 
     assert "request_handback" in _HANDBACK_PARAGRAPH
     assert "CAPTCHA" in _HANDBACK_PARAGRAPH and "Never try" in _HANDBACK_PARAGRAPH

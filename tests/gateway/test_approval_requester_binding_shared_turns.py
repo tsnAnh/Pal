@@ -19,7 +19,7 @@ from tests.gateway.test_telegram_group_gating import _group_message, _make_adapt
 
 @pytest.fixture(autouse=True)
 def _clean_state():
-    from tools import approval as approval_mod
+    from approval import gate as approval_mod
 
     approval_mod._gateway_queues.clear()
     yield
@@ -37,8 +37,8 @@ def _observed_event(adapter, uid, name, body):
 def _approval_raised_in(event):
     """The approval the agent raises inside *event*'s turn, through the gateway's real session binding."""
     from gateway.run import GatewayRunner
-    from tools import approval as approval_mod
-    from tools.approval_gateway_wait import _ApprovalEntry
+    from approval import gate as approval_mod
+    from approval.gateway_wait import _ApprovalEntry
 
     key = build_session_key(event.source)
     runner = object.__new__(GatewayRunner)

@@ -216,7 +216,7 @@ class TestPluginDiscovery:
         # fits the 64-char provider cap with the tool verb intact instead of being hash-clamped.
         [internal_name] = manager.get_portable_mcp_servers()
         assert internal_name == "worker"
-        from tools.mcp_tool_schema import mcp_prefixed_tool_name
+        from tools.mcp.schema import mcp_prefixed_tool_name
         wire = mcp_prefixed_tool_name(internal_name, "nvapp_client_get_driver_status")
         assert wire.endswith("__nvapp_client_get_driver_status") and len(wire) <= 64
         assert manager._plugins["portable.test"].enabled is True
@@ -1630,8 +1630,8 @@ class TestForceReloadSymmetry:
         mock_registry = MagicMock()
         mock_registry.dispatch.side_effect = _dispatch
 
-        with patch("model_tools.registry", mock_registry):
-            from model_tools import handle_function_call
+        with patch("tools.calls.registry", mock_registry):
+            from tools.calls import handle_function_call
 
             result = handle_function_call(
                 "web_search",
@@ -2201,7 +2201,7 @@ class TestPluginToolVisibility:
         mgr.discover_and_load()
         monkeypatch.setattr(plugins_mod, "_plugin_manager", mgr)
 
-        from model_tools import get_tool_definitions
+        from tools.schemas import get_tool_definitions
 
         def _reachable(tools):
             names = [t["function"]["name"] for t in tools]

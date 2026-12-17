@@ -20,7 +20,8 @@ from gateway.reach_presence import (
     report_attention,
     slot_of,
 )
-from hermes_state_runtime import RuntimeStoreError
+from gateway.session_hello import hello as folded_handshake
+from persistence.core.errors import AuthorityRefusal as RuntimeStoreError
 
 logger = logging.getLogger(__name__)
 
@@ -56,6 +57,8 @@ async def _persist(connection, call, *args, **kwargs) -> None:
 
 
 async def hello(connection, ref, params):
+    if 'device_id' not in params:
+        return await folded_handshake(connection, ref, params)
     from tui_gateway.contracts.canonical_reach import ClientHelloParams
     _require_actor(connection)
     try:

@@ -49,7 +49,7 @@ def test_turn_in_a_runner_served_profile_broadcasts_sessions_changed(canonical_w
     _write_session(bot_home / "state.db", "created")
     server._broadcast_watched_changes(now=10.0)
 
-    assert ("sessions.changed", {}) in events
+    assert [payload["profiles"] for event, payload in events if event == "sessions.changed"] == [["bot"]]
 
 
 @pytest.mark.asyncio

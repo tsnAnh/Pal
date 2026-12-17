@@ -6,7 +6,7 @@ from pathlib import Path
 import pytest
 
 from tools import bot_dm_wire as wire
-from tools import bot_relay
+from bots import relay as bot_relay
 
 REPO = Path(__file__).resolve().parents[2]
 

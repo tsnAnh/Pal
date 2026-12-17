@@ -2,9 +2,10 @@ import json
 
 import pytest
 
-from tools import bot_mode_dm
-from tools.approval import check_all_command_guards, register_gateway_notify, unregister_gateway_notify
-from tools.approval_context import reset_current_session_key, set_current_session_key
+from bots import dm_delivery as bot_mode_dm
+from tools.message_agent_tool import message_agent_tool
+from approval.gate import check_all_command_guards, register_gateway_notify, unregister_gateway_notify
+from approval.context import reset_current_session_key, set_current_session_key
 
 # _fresh_probe_cache is the autouse probe-cache reset; importing it applies it here too.
 from tests.tools.test_bot_mode_dm import (
@@ -18,7 +19,7 @@ def delivery_command(tmp_path, monkeypatch):
     monkeypatch.setattr(bot_mode_dm, "_dm_dir", lambda: tmp_path)
     home = _managed_home(tmp_path, teammates=("researcher",))
     _canonical_target(monkeypatch, home / "profiles" / "researcher")
-    result = json.loads(bot_mode_dm.message_agent_tool(
+    result = json.loads(message_agent_tool(
         target="@researcher", message="status?", agent=_FakeAgent(home, title="Bot Chat")))
     assert result["status"] == "queued"
     return calls[0]["command"]

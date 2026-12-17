@@ -169,7 +169,7 @@ _PRIMARY_ONLY_OAUTH_HINTS = ("401 unauthorized", "unauthorized", "oauth", "auth 
 
 _OAUTH_REAUTH_HINT = (
     "Codex authentication failed — your ChatGPT/Codex login looks expired or invalid. Run `codex login` to refresh, "
-    "then retry. (Fall back to default runtime with `/codex-runtime auto` if the issue persists.)"
+    "then retry. (Fall back to default runtime with `/model --runtime auto` if the issue persists.)"
 )
 
 
@@ -716,7 +716,7 @@ class CodexAppServerSession:
     def _decide_exec(self, params: dict) -> str:
         """Nobody is asked: codex's exec request goes through the same command guard as the terminal tool,
         so hardline, runtime self-delete, ``sudo -S``, ``approvals.deny`` and the unattended modes refuse it."""
-        from tools.approval import check_all_command_guards
+        from approval.gate import check_all_command_guards
         verdict = check_all_command_guards(params.get("command") or "", "local")
         if verdict["approved"]:
             return "accept"
@@ -728,7 +728,7 @@ class CodexAppServerSession:
         file that steers the agent, is declined. Params carry only ``grantRoot``; the changeset paths come
         from the tracked ``item/started`` notification."""
         from agent.file_safety import get_write_denied_error
-        from tools.file_tools_write_guards import check_unattended_write
+        from tools.builtin.files.guards import check_unattended_write
         paths = list(self._pending_file_change_paths.get(params.get("itemId") or "", ()))
         if params.get("grantRoot"):
             paths.append(params["grantRoot"])

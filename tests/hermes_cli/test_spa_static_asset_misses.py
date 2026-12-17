@@ -1,5 +1,5 @@
-"""Asset requests never get the SPA shell. The SPA's brand fonts load on the Webapp surface too,
-whose bundle carries no ``fonts/`` dir, and a missing file under a static asset prefix is a
+"""Asset requests never get the SPA shell. The dashboard's bundled fonts load on the Webapp surface
+too, whose bundle carries no ``fonts/`` dir, and a missing file under a static asset prefix is a
 404 on both surfaces instead of ``index.html`` served as 200 ``text/html``."""
 from pathlib import Path
 
@@ -27,14 +27,23 @@ def _spa(monkeypatch, dist: Path, *, surface) -> TestClient:
     return TestClient(app)
 
 
-_FONT_URLS = ["/fonts/Collapse-Regular.woff2", "/fonts/RulesCompressed-Medium.woff2"]
+def _login_font_urls() -> list[str]:
+    """The fonts the dashboard ships under ``web/public`` (the terminal face). The
+    sign-in page itself loads Oswald and Mona Sans from Google Fonts and names none of them."""
+    from hermes_cli.dashboard_auth.login_page import render_login_html
+
+    assert "/fonts/" not in render_login_html()
+    urls = [f"/{path.relative_to(WEB_PUBLIC).as_posix()}"
+            for folder in ("fonts", "fonts-terminal") for path in (WEB_PUBLIC / folder).glob("*.woff2")]
+    assert urls
+    return sorted(urls)
 
 
 @pytest.mark.parametrize("surface", ["webapp", None], ids=["webapp", "dashboard"])
 def test_spa_fonts_load_as_fonts(monkeypatch, tmp_path, surface):
     client = _spa(monkeypatch, tmp_path, surface=surface)
 
-    for url in _FONT_URLS:
+    for url in _login_font_urls():
         response = client.get(url)
         assert response.status_code == 200, url
         assert response.headers["content-type"] == "font/woff2", url
@@ -43,9 +52,9 @@ def test_spa_fonts_load_as_fonts(monkeypatch, tmp_path, surface):
 
 def test_a_font_in_the_served_bundle_wins(monkeypatch, tmp_path):
     (tmp_path / "fonts").mkdir()
-    (tmp_path / "fonts" / "Collapse-Regular.woff2").write_bytes(b"bundle copy")
+    (tmp_path / "fonts" / "Bundled-Regular.woff2").write_bytes(b"bundle copy")
 
-    response = _spa(monkeypatch, tmp_path, surface="webapp").get("/fonts/Collapse-Regular.woff2")
+    response = _spa(monkeypatch, tmp_path, surface="webapp").get("/fonts/Bundled-Regular.woff2")
 
     assert response.status_code == 200
     assert response.content == b"bundle copy"
@@ -57,10 +66,11 @@ def test_fonts_load_from_the_packaged_dashboard_without_a_source_tree(monkeypatc
     from hermes_cli import web_server_static_assets as static_assets
 
     dashboard = tmp_path / "dashboard"
-    (dashboard / "fonts").mkdir(parents=True)
-    urls = _FONT_URLS
+    urls = _login_font_urls()
     for url in urls:
-        (dashboard / url.lstrip("/")).write_bytes(b"packaged " + url.encode())
+        packaged = dashboard / url.lstrip("/")
+        packaged.parent.mkdir(parents=True, exist_ok=True)
+        packaged.write_bytes(b"packaged " + url.encode())
     webapp = tmp_path / "webapp"
     webapp.mkdir()
     monkeypatch.setattr(static_assets, "_WEB_PUBLIC", tmp_path / "no-source-tree" / "web" / "public")

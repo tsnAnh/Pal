@@ -9,7 +9,7 @@ import psutil
 import pytest
 
 from hermes_constants import reset_hermes_home_override, set_hermes_home_override
-from tools.bot_desktop import runtime
+from bots.desktop import runtime
 
 DEAD_PID = 2 ** 22 + 12345
 

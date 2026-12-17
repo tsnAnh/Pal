@@ -73,7 +73,7 @@ def spend_call_grant(tool_name: str, args: Optional[Mapping] = None, *, prefix: 
 
 
 def _owner_approves(tool_name: str, args: Mapping) -> Optional[str]:
-    from tools import approval
+    from approval import gate as approval
     from tools.mcp_action_gate import build_card
     card = build_card(GATE_SERVER, tool_name, args)
     result = approval.request_draft_approval(
@@ -105,7 +105,7 @@ def admit_tainted_call(tool_name: str, args: Optional[Mapping]) -> tuple[Optiona
 
 
 def _exempt(tool_name: str) -> bool:
-    from toolsets import CONVERSATION_BOUND_TOOLS, UNTRUSTED_SENDER_SAFE_TOOLS
+    from tools.toolsets import CONVERSATION_BOUND_TOOLS, UNTRUSTED_SENDER_SAFE_TOOLS
     return tool_name in UNTRUSTED_SENDER_SAFE_TOOLS or tool_name in CONVERSATION_BOUND_TOOLS
 
 

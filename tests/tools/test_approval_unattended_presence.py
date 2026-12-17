@@ -6,8 +6,8 @@ it runs, so without this a webhook run posted its card to the route's delivery c
 
 import pytest
 
-import tools.approval as approval_mod
-from tools import approval_context
+import approval.gate as approval_mod
+from approval import context as approval_context
 
 SESSION = "test-unattended-presence"
 

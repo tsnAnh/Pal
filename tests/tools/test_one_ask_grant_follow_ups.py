@@ -126,7 +126,7 @@ class TestAnythingThatChangesWhoOrWhatStillAsks:
         assert not outbound_send_grant.redeem("mcp__upwork__upwork__submit_proposal", UPWORK_ARGS)
 
     def test_another_chat(self, bot_home, owner_app):
-        from tools import approval_context
+        from approval import context as approval_context
         _pick()
         token = approval_context.set_current_session_key("some-other-chat")
         try:
@@ -158,7 +158,7 @@ class TestOneLogLineReadsTheOutcome:
         return [r.getMessage() for r in caplog.records if r.getMessage().startswith("send_grant")]
 
     def test_issued_redeemed_and_each_miss_reason(self, bot_home, owner_app, caplog, monkeypatch):
-        from tools import approval_context
+        from approval import context as approval_context
         caplog.set_level(logging.WARNING)
         assert not outbound_send_grant.redeem(WIRE_TOOL, UPWORK_ARGS)
         _pick()

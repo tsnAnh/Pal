@@ -201,7 +201,7 @@ def _approved_once(tool: str, shown: dict, send: Callable[[], dict], identity: d
 
 def _stored_rule_covers(tool: str, shown: dict, identity: dict) -> bool:
     from tools import send_rules
-    from tools.mcp_tool_schema import mcp_prefixed_tool_name
+    from tools.mcp.schema import mcp_prefixed_tool_name
     prefixed = mcp_prefixed_tool_name(SERVER, tool)
     return send_rules.covered_unattended(prefixed, shown, identity)
 
@@ -209,7 +209,7 @@ def _stored_rule_covers(tool: str, shown: dict, identity: dict) -> bool:
 def _rule_offer(tool: str, shown: dict, identity: dict):
     """Always allow is offered only for one fixed channel or thread, and only on a turn the owner's bot runs."""
     from tools import send_rules
-    from tools.mcp_tool_schema import mcp_prefixed_tool_name
+    from tools.mcp.schema import mcp_prefixed_tool_name
     if not _PINNABLE_CHANNEL_ID.fullmatch(identity["channel_id"]):
         return None
     prefixed = mcp_prefixed_tool_name(SERVER, tool)

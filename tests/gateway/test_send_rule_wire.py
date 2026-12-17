@@ -9,8 +9,8 @@ from gateway.session_pending_controls import PendingControls
 from hermes_cli.profiles import get_profile_dir
 from tests.gateway.bots_harness import FULL, READ, bots_state, call, failure, install_state
 from tools import send_rules
-from tools.approval import _gateway_queues
-from tools.approval_gateway_wait import _ApprovalEntry
+from approval.gate import _gateway_queues
+from approval.gateway_wait import _ApprovalEntry
 from tui_gateway import server
 from tui_gateway.contracts.registry import CANONICAL_METHODS, METHODS
 from tui_gateway.contracts.server_requests import ApprovalResult

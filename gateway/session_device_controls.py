@@ -8,7 +8,7 @@ from pydantic import ValidationError
 
 from gateway import device_connectors, device_tools
 from gateway.reach_presence import slot_of
-from hermes_state_runtime import RuntimeStoreError
+from persistence.core.errors import AuthorityRefusal as RuntimeStoreError
 from tui_gateway.contracts.canonical_device import (
     DeviceConnectorId,
     DeviceConnectorsListParams,

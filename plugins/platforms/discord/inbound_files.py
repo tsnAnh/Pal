@@ -21,8 +21,8 @@ class InboundMedia:
     notices: list[str] = field(default_factory=list)
 
 
-async def collect_attachment_media(adapter: Any, attachments: list) -> InboundMedia:
-    """Cache every attachment; ``inlined[i]`` is True only when attachment ``i``'s text was injected."""
+async def collect_attachment_media(adapter: Any, attachments: list, files_only: tuple | list = ()) -> InboundMedia:
+    """Cache every attachment; ``inlined[i]`` is True only when attachment ``i``'s text was injected. ``files_only`` attachments are cached but never injected."""
     media = InboundMedia()
     for att in attachments:
         content_type = att.content_type or "unknown"
@@ -37,11 +37,11 @@ async def collect_attachment_media(adapter: Any, attachments: list) -> InboundMe
             media.types.append(content_type)
             media.inlined.append(False)
         else:
-            await _add_document(adapter, att, content_type, media)
+            await _add_document(adapter, att, content_type, media, inject=not any(att is f for f in files_only))
     return media
 
 
-async def _add_document(adapter: Any, att: Any, content_type: str, media: InboundMedia) -> None:
+async def _add_document(adapter: Any, att: Any, content_type: str, media: InboundMedia, *, inject: bool = True) -> None:
     ext = ""
     if att.filename:
         _, ext = os.path.splitext(att.filename)
@@ -77,7 +77,7 @@ async def _add_document(adapter: Any, att: Any, content_type: str, media: Inboun
     # extension/MIME, NOT a blind UTF-8 decode (PDF/zip/docx have ASCII headers); other
     # types rely on ``gateway/run.py`` emitting a (sandbox-translated) path note.
     is_text = ext in _TEXT_INJECT_EXTENSIONS or (content_type or "").startswith("text/")
-    if is_text and len(raw_bytes) <= MAX_INLINE_TEXT_BYTES:
+    if inject and is_text and len(raw_bytes) <= MAX_INLINE_TEXT_BYTES:
         try:
             text_content = raw_bytes.decode("utf-8")
         except UnicodeDecodeError:

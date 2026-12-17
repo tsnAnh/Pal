@@ -16,8 +16,8 @@ from PIL import Image
 
 import tools.browser_use_cli as bu_cli
 import tools.browser_use_shot as shot
-from tools import browser_session as bs
-from tools import browser_session_cloud as bs_cloud
+from browser import session as bs
+from browser import session_cloud as bs_cloud
 
 # sitecustomize on the harness's PYTHONPATH: the real browser_harness CLI runs, only its daemon transport is
 # faked. A png Page.captureScreenshot on a hidden target raises the harness's own IPC timeout.
@@ -81,8 +81,8 @@ def run_exec(monkeypatch, tmp_path):
     """browser_exec on the local or cloud-provider route; the real harness CLI with the fake transport above."""
     monkeypatch.delenv("BU_NAME", raising=False)
     monkeypatch.delenv("BU_AUTOSPAWN", raising=False)
-    monkeypatch.setattr("tools.browser_session_cdp.get_cdp_override", lambda: "")
-    monkeypatch.setattr("tools.browser_session_cdp.get_cdp_override_raw", lambda: "")
+    monkeypatch.setattr("browser.session_cdp.get_cdp_override", lambda: "")
+    monkeypatch.setattr("browser.session_cdp.get_cdp_override_raw", lambda: "")
     monkeypatch.setattr(bu_cli, "_attach_vault_supervisor", lambda env, task_id: None)
     monkeypatch.setattr(bu_cli, "_exec_route_is_sidecar", {}, raising=False)
     monkeypatch.setattr(bu_cli, "_driven_daemons", {})
@@ -228,7 +228,7 @@ def _front_before_each_navigation(calls):
 
 @pytest.mark.parametrize("on_screen_in", ["this host", "the sandbox"])
 def test_a_tab_the_agent_works_in_is_shown_on_the_bots_own_screen(run_exec, monkeypatch, on_screen_in):
-    from tools.bot_desktop import runtime
+    from bots.desktop import runtime
     monkeypatch.setattr(runtime, "published_env", lambda: {"DISPLAY": ":20"})
     monkeypatch.setattr(runtime, "host_published_env",
                         (lambda: {"DISPLAY": ":20"}) if on_screen_in == "this host" else dict)
@@ -241,7 +241,7 @@ def test_a_tab_the_agent_works_in_is_shown_on_the_bots_own_screen(run_exec, monk
 
 
 def test_a_tab_the_agent_works_in_is_left_alone_on_a_browser_without_the_bots_screen(run_exec, monkeypatch):
-    from tools.bot_desktop import runtime
+    from bots.desktop import runtime
     monkeypatch.setattr(runtime, "published_env", dict)
     monkeypatch.setattr(runtime, "host_published_env", dict)
     result, _, calls = run_exec(True, code=_WORK_ON_TWO_TABS, shared_profile=True)

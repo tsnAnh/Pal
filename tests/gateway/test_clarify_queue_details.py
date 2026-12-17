@@ -24,7 +24,7 @@ from tests.fixtures.storage_read import transcript_rows
 from tests.gateway import test_peer_dm_bot_chat_headless as _headless_gateway
 from tests.gateway.test_bot_chat_unadoptable_local_title import _deliver
 from tests.waiting import async_wait_until
-from tools.bot_mode_dm_coordination import ScheduledRun
+from bots.dm_coordination import ScheduledRun
 
 headless = _headless_gateway.headless
 pytestmark = pytest.mark.usefixtures("authority_cwd_in_tmp")

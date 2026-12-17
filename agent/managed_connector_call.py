@@ -15,8 +15,8 @@ from agent.tool_executor import (
     _tool_search_scoped_names,
 )
 from tools.connectors.data_use import record_data_use
-from tools.interrupt import is_interrupted
-from tools.mcp_tool_schema import MCP_TOOL_NAME_PREFIX
+from tools.context import is_interrupted
+from tools.mcp.schema import MCP_TOOL_NAME_PREFIX
 from tools.registry import ToolEntry, registry
 from tools.tainted_turn_gate import bound_call_grant
 

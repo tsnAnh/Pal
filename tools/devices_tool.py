@@ -195,7 +195,7 @@ def _typing_device():
 def _user_wrote_turn() -> bool:
     from agent.delegation_context import is_delegated_child_context
     from gateway.session_ingress import viewer_turn
-    from tools import approval_context
+    from approval import context as approval_context
     return (viewer_turn.get() is not None and not is_delegated_child_context()
             and not approval_context._no_user_can_answer())
 

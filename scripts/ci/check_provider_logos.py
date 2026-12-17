@@ -98,7 +98,7 @@ def painted_colors(svg: str) -> set[str]:
         for child in element:
             walk(child, fill, paints and tag not in PAINTLESS)
 
-    walk(ET.fromstring(svg), "#000000", True)
+    walk(ET.fromstring(svg), "#000000", True)  # noqa: S314 -- CI tooling on stdlib-only Python parsing the repo's own checked-in SVGs
     found.discard("#ffffff")
     return found
 

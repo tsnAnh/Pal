@@ -6,6 +6,9 @@ import shutil
 from dataclasses import dataclass
 from itertools import chain
 from pathlib import Path
+from approval import gate as approval
+from approval import context as approval_context
+from tools import outbound_send_grant
 
 logger = logging.getLogger(__name__)
 
@@ -64,7 +67,7 @@ class Policy:
 
 def profile_is_bot_managed(home: str | Path | None = None) -> bool:
     from hermes_constants import get_hermes_home
-    from tools.bot_mode_probe import _is_bot_managed
+    from bots.roster_probe import _is_bot_managed
     try:
         return _is_bot_managed(Path(home) if home else get_hermes_home())
     except OSError:
@@ -381,7 +384,7 @@ def _listed(outbound: Outbound, owned: list) -> bool:
 
 
 def _inline_capable(approval) -> bool:
-    from tools import approval_context
+    from approval import context as approval_context
     if approval_context.approval_client_attached():
         return True
     callback, is_cli, _is_gateway, _is_ask = approval._presence()
@@ -405,7 +408,7 @@ def card_description(outbound: Outbound) -> str:
 
 
 def _ask_owner(outbound: Outbound, args: dict, destination=None) -> tuple[str | None, dict | None]:
-    from tools import approval, send_rules
+    from tools import send_rules  # health: allow PLC0415 -- tools.send_rules imports this module at its top; import-time cycle
     result = approval.request_draft_approval(
         text=outbound.text, description=card_description(outbound), pattern_key=outbound.pattern_key,
         draft=_card(outbound), details=details_payload(outbound), subject=outbound.subject,
@@ -479,7 +482,7 @@ def _review(outbound: Outbound, args: dict) -> tuple[str | None, dict | None]:
     policy = policy_for_profile()
     if policy is None:
         return None, None
-    from tools import send_rules
+    from tools import send_rules  # health: allow PLC0415 -- tools.send_rules imports this module at its top; import-time cycle
     granted = send_rules.platform_granted(outbound.tool, args)
     if (blocked := content_block(outbound, args, mask_secrets=granted)) is not None:
         return blocked, None
@@ -489,11 +492,10 @@ def _review(outbound: Outbound, args: dict) -> tuple[str | None, dict | None]:
     if recipient_class(outbound) == OWN_AGENT:
         logger.info("outbound send to an own agent went through: tool=%s class=%s", outbound.tool, OWN_AGENT)
         return None, None
-    from tools import approval, approval_context, routine_send
+    from tools import routine_send  # health: allow PLC0415 -- tools.routine_send imports this module at its top; import-time cycle
     if reason := routine_send.reason_for_tool(outbound.tool, args):
         logger.info(reason)
         return None, None
-    from tools import outbound_send_grant
     unattended = (approval_context._no_user_can_answer() or (policy.ask and (
         not outbound.viewable or not _inline_capable(approval))))
     if unattended:

@@ -8,7 +8,7 @@ from types import SimpleNamespace
 import pytest
 
 from tools import bot_handoff_ledger
-from tools.process_registry import process_registry
+from terminal_backends.process_registry import process_registry
 from tui_gateway.hosted_room_service import HostedRoomService
 from tests.gateway.fixtures.storage_handles import close_storage_handles, storage_handle
 from tests.tui_gateway.test_hosted_room_service import _FakeRPC, _server
@@ -44,9 +44,9 @@ def room_service(tmp_path: Path):
 def _capture(monkeypatch):
     stopped, interrupted = [], []
     monkeypatch.setattr(
-        "tools.bot_live_delivery.authority_stop", lambda home, params: stopped.append((home, params)) or {})
+        "bots.live_delivery.authority_stop", lambda home, params: stopped.append((home, params)) or {})
     monkeypatch.setattr(
-        "tools.async_delegation.interrupt_for_session", lambda **kw: interrupted.append(kw) or 1)
+        "agent.subagents.background.interrupt_for_session", lambda **kw: interrupted.append(kw) or 1)
     return stopped, interrupted
 
 
@@ -87,7 +87,7 @@ def test_stop_now_survives_an_unreachable_handoff_target(room_service, monkeypat
         attempts.append(params["id"])
         raise ConnectionError("authority is not ready")
 
-    monkeypatch.setattr("tools.bot_live_delivery.authority_stop", refuse)
+    monkeypatch.setattr("bots.live_delivery.authority_stop", refuse)
     for member in ("default", "ops"):
         bot_handoff_ledger.record_handoff(
             f"{member}-room-session", delivery_id=member[0] * 32, profile_home="/h", profile="docs")

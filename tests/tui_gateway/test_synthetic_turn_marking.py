@@ -15,7 +15,8 @@ from unittest.mock import MagicMock, patch
 
 import pytest
 
-from hermes_state import SessionDB
+from persistence.conversation.messages import NewMessage
+from persistence_assembly import open_persistence, profile_scope
 from tui_gateway import server as srv
 from tui_gateway.compute_host import ComputeHost
 
@@ -215,8 +216,12 @@ def test_the_shared_gateway_preview_restart_agent_runs_a_synthetic_turn(monkeypa
     assert seen["synthetic_turn"] is True
 
 
+def _stored_rows(db, key):
+    return [message.as_openai_message() for message in db.messages.read_conversation(key)]
+
+
 def test_a_hidden_prompt_queued_before_a_backend_restart_is_retired_and_never_replayed_as_typed_text(monkeypatch, tmp_path):
-    db = SessionDB(db_path=tmp_path / "state.db")
+    db = open_persistence(profile_scope(home=tmp_path), eager=True)
     monkeypatch.setattr(srv, "_get_db", lambda: db)
     monkeypatch.setattr(srv, "_schedule_agent_build", lambda _sid: None)
     monkeypatch.setattr(srv, "_start_agent_build", lambda *args: None)
@@ -235,11 +240,11 @@ def test_a_hidden_prompt_queued_before_a_backend_restart_is_retired_and_never_re
         with session["history_lock"]:
             session["running"] = True
             srv._start_inflight_turn(session, "turn in flight")
-        db.append_message(key, "user", content="turn in flight")
+        db.messages.append(key, NewMessage(role="user", content="turn in flight"))
         assert srv._handle_busy_submit("r", sid, session, "approve: merge #7", "ws", queued=True,
                                        display_kind="hidden")["result"]["status"] == "queued"
         assert session["queued_prompt"]["synthetic_turn"] is True
-        assert any("merge #7" in str(row["content"]) for row in db.get_messages_as_conversation(key))
+        assert any("merge #7" in str(row["content"]) for row in _stored_rows(db, key))
 
         srv._sessions.pop(sid)
         resumed = srv.handle_request({"id": "r2", "method": "session.resume", "params": {"session_id": key, "source": "desktop"}})
@@ -248,7 +253,7 @@ def test_a_hidden_prompt_queued_before_a_backend_restart_is_retired_and_never_re
 
         assert not revived.get("queued_prompt")
         assert srv._drain_queued_prompt("d", resumed_sid, revived) is False
-        assert not any("merge #7" in str(row["content"]) for row in db.get_messages_as_conversation(key))
+        assert not any("merge #7" in str(row["content"]) for row in _stored_rows(db, key))
     finally:
         srv._sessions.pop(sid, None)
         srv._sessions.pop(resumed_sid, None)

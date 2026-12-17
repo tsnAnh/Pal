@@ -5,7 +5,9 @@ import threading
 import pytest
 
 from agent import bot_chain
-from tools import bot_dm_language, bot_mode_dm
+from tools import bot_dm_language
+from bots import dm_delivery as bot_mode_dm
+from tools.message_agent_tool import message_agent_tool
 from tools.bot_dm_language import COUNTER_FILE, is_english
 
 from tests.fixtures.bot_dm_translator import (
@@ -257,7 +259,7 @@ def _sender(tmp_path, monkeypatch, teammates=("scribe",)):
 
 
 def _send(agent, message, target="scribe", **kwargs):
-    return json.loads(bot_mode_dm.message_agent_tool(target, message, agent=agent, **kwargs))
+    return json.loads(message_agent_tool(target, message, agent=agent, **kwargs))
 
 
 @pytest.mark.usefixtures("chains")

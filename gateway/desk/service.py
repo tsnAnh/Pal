@@ -94,7 +94,7 @@ class Desk:
         return cls(home, profile=profile_name_for_home(home) or "default")
 
     def origin_of_turn(self) -> Origin:
-        from tools.approval_context import get_current_session_key
+        from approval.context import get_current_session_key
         return Origin(get_current_session_key(default=""), self.profile)
 
     def begin_ask(self, *, item_id: str, origin: Origin, contact: OwnerContact, target: Recipient, question: str,

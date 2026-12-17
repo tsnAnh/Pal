@@ -1,6 +1,6 @@
-import tools.process_registry as module
+import terminal_backends.process_registry as module
 from hermes_cli.goals import gather_background_processes
-from tools.process_registry import ProcessRegistry, ProcessSession
+from terminal_backends.process_registry import ProcessRegistry, ProcessSession
 
 
 def _runner(owner: str) -> ProcessSession:

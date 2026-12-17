@@ -138,7 +138,7 @@ class TestSlackSlashConfirmAction:
         mock_client.chat_update = AsyncMock()
         mock_client.chat_postMessage = AsyncMock()
 
-        with patch("tools.slash_confirm.resolve", new=AsyncMock(return_value="ok")):
+        with patch("approval.slash_confirm.resolve", new=AsyncMock(return_value="ok")):
             await adapter._handle_slash_confirm_action(ack, body, action)
 
         update_kwargs = mock_client.chat_update.call_args[1]

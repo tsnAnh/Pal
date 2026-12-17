@@ -12,7 +12,7 @@ from gateway.session_queued_controls import (
 )
 from persistence.authority.vocabulary import STEERING
 from persistence.core.errors import AuthorityRefusal
-from tools.interrupt import YieldReason
+from tools.context import YieldReason
 
 Outcome = Literal['absorbed', 'idle', 'no_agent', 'missed']
 
@@ -33,7 +33,7 @@ def is_owner_input(payload) -> bool:
 
 
 async def is_bot_chat(authority, session_id) -> bool:
-    from tools.bot_mode_probe import BOT_CHAT_TITLE, is_bot_mode_managed
+    from bots.roster_probe import BOT_CHAT_TITLE, is_bot_mode_managed
     store = authority_persistence(authority)
     if store.sessions.get_title(session_id) != BOT_CHAT_TITLE:
         return False

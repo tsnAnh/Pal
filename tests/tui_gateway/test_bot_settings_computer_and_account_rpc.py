@@ -12,7 +12,7 @@ from hermes_cli.dashboard_auth import clear_providers, register_provider
 from hermes_cli.profiles import create_profile, get_profile_dir
 from tests.bot_desktop_lease import reset_lease
 from tests.hermes_cli.conftest_dashboard_auth import StubAuthProvider
-from tools.bot_desktop import disk, lease
+from bots.desktop import disk, lease
 from tui_gateway import server
 
 REFRESH = "refresh-token-SECRET-0123456789abcdef"
@@ -103,7 +103,7 @@ def test_reset_is_refused_while_a_human_holds_the_screen_unless_forced(two_bots)
 
 def test_reset_is_refused_for_a_screen_that_runs_in_a_sandbox(two_bots, monkeypatch):
     state = _desktop_state("scout")
-    from tools.bot_desktop import sandbox_host
+    from bots.desktop import sandbox_host
 
     monkeypatch.setattr(sandbox_host, "_read_marker", lambda: {"sandbox": "docker"})
     refused = _rpc("display.reset", {"profile": "scout"})

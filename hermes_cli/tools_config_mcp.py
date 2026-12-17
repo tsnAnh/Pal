@@ -14,11 +14,11 @@ from hermes_cli.toolset_scope import (
 
 def _mcp_match_filter():
     """Runtime name-filter matcher (exact names or fnmatch globs), with a literal fallback.
-    Must use the SAME semantics as tools/mcp_tool.py registration — a literal ``in`` check renders glob
+    Must use the SAME semantics as tools/mcp/client.py registration — a literal ``in`` check renders glob
     excludes (e.g. ``*team_member*`` from catalog default_excluded manifests) as if nothing were
     excluded."""
     try:
-        from tools.mcp_tool_schema import matches_name_filter
+        from tools.mcp.schema import matches_name_filter
         return matches_name_filter
     except ImportError:  # pragma: no cover — defensive fallback
         return lambda tool_name, patterns: tool_name in patterns
@@ -39,14 +39,9 @@ def _apply_mcp_checklist(server_name: str, tools_cfg: dict, tool_names: list[str
     exclude_mode = bool(exclude_set) and include_set is None
 
     if len(chosen) == len(tool_names) and not exclude_mode:
-        # All tools enabled — clear filters so tools the server adds later are auto-enabled.
         tools_cfg.pop("exclude", None)
         tools_cfg.pop("include", None)
     elif exclude_mode:
-        # Exclude-mode server (catalog default_excluded / hand-written tools.exclude): stay in exclude
-        # mode — do NOT demote the dynamic filter to a frozen include list. Unchecked tools become literal
-        # excludes; re-checked literals are dropped; glob patterns are preserved (they intentionally keep
-        # matching tools the vendor ships later).
         old_exclude = sorted(exclude_set or set())
         glob_entries = [p for p in old_exclude if "*" in p or "?" in p or "[" in p]
         literal_entries = {p for p in old_exclude if p not in glob_entries}
@@ -69,7 +64,7 @@ def _apply_mcp_checklist(server_name: str, tools_cfg: dict, tool_names: list[str
         tools_cfg.pop("include", None)
     else:
         tools_cfg["include"] = [tool_names[i] for i in sorted(chosen)]
-        tools_cfg.pop("exclude", None)  # include-mode now; drop any legacy exclude block
+        tools_cfg.pop("exclude", None)
 
 
 def _edit_root_owned(name: str, edit) -> bool:
@@ -89,20 +84,21 @@ def _edit_root_owned(name: str, edit) -> bool:
 
 
 def _configure_mcp_tools_interactive(config: dict):
-    """Probe each MCP server for its tools, show a per-server curses checklist, and write the result
-    back as ``tools.exclude`` / ``tools.include`` entries in config.yaml."""
+    """Probe each MCP server (config and plugin) for its tools, show a per-server curses checklist,
+    and persist changes via ``save_mcp_server_tools_filter``."""
     from hermes_cli.curses_ui import curses_checklist
+    from hermes_cli.mcp_config import save_mcp_server_tools_filter, server_configs_with_sources
     from hermes_cli.tools_config import save_config
 
     from hermes_cli.shared_catalog import with_root_connectors
 
-    own_servers = config.get("mcp_servers") or {}
-    mcp_servers = with_root_connectors(own_servers)
+    own_servers = config.get("mcp_servers") if isinstance(config.get("mcp_servers"), dict) else {}
+    mcp_servers, plugins = server_configs_with_sources(with_root_connectors(own_servers))
     if not mcp_servers:
         _print_info("No MCP servers configured.")
         return
 
-    from tools.mcp_tool_common import mcp_server_enabled
+    from tools.mcp.models import mcp_server_enabled
 
     enabled_names = [k for k, v in mcp_servers.items() if isinstance(v, dict) and mcp_server_enabled(v)]
     if not enabled_names:
@@ -114,7 +110,7 @@ def _configure_mcp_tools_interactive(config: dict):
     print(color(f"  Connecting to {len(enabled_names)} server(s): {', '.join(enabled_names)}", Colors.DIM))
 
     try:
-        from tools.mcp_tool_discovery import probe_mcp_server_tools
+        from tools.mcp.manager import probe_mcp_server_tools
         server_tools = probe_mcp_server_tools()
     except Exception as exc:
         _print_error(f"Failed to probe MCP servers: {exc}")
@@ -133,13 +129,13 @@ def _configure_mcp_tools_interactive(config: dict):
     print()
 
     any_changes = False
-    saved_in_root = False
+    native_changes = False
     for server_name, tools in server_tools.items():
         if not tools:
             _print_info(f"  {server_name}: no tools found")
             continue
 
-        tools_cfg = (mcp_servers.get(server_name) or {}).get("tools") or {}
+        tools_cfg = dict((mcp_servers.get(server_name) or {}).get("tools") or {})
         # ``include: []`` is an explicit block-all whitelist, not "unfiltered" (#12865).
         include_raw, exclude_raw = tools_cfg.get("include"), tools_cfg.get("exclude")
         include_set = {str(p) for p in include_raw} if isinstance(include_raw, list) else None
@@ -160,22 +156,41 @@ def _configure_mcp_tools_interactive(config: dict):
             _print_info(f"  {server_name}: no changes")
             continue
 
-        def apply_checklist(entry: dict) -> None:
-            _apply_mcp_checklist(
-                server_name, entry.setdefault("tools", {}), tool_names, chosen, include_set, exclude_set, match)
+        if plugins.get(server_name):
+            _apply_mcp_checklist(server_name, tools_cfg, tool_names, chosen, include_set, exclude_set, match)
+            saved_filter = save_mcp_server_tools_filter(
+                server_name,
+                include=tools_cfg.get("include"),
+                exclude=tools_cfg.get("exclude"),
+            )
+            plugins_cfg = config.setdefault("plugins", {})
+            tools_map = plugins_cfg.setdefault("mcp_tools", {})
+            if saved_filter:
+                existing = dict(tools_map.get(server_name) or {}) if isinstance(tools_map.get(server_name), dict) else {}
+                existing.pop("include", None)
+                existing.pop("exclude", None)
+                tools_map[server_name] = {**existing, **saved_filter}
+            elif isinstance(tools_map.get(server_name), dict):
+                tools_map[server_name].pop("include", None)
+                tools_map[server_name].pop("exclude", None)
+                if not tools_map[server_name]:
+                    tools_map.pop(server_name, None)
+        else:
+            def apply_checklist(entry: dict) -> None:
+                _apply_mcp_checklist(
+                    server_name, entry.setdefault("tools", {}), tool_names, chosen, include_set, exclude_set, match)
 
-        in_root = _edit_root_owned(server_name, apply_checklist)
-        if not in_root:
-            apply_checklist(own_servers.setdefault(server_name, {}))
-        saved_in_root = saved_in_root or in_root
-        any_changes = any_changes or not in_root
+            if not _edit_root_owned(server_name, apply_checklist):
+                apply_checklist(own_servers.setdefault(server_name, {}))
+                native_changes = True
+        any_changes = True
 
         _print_success(f"  {server_name}: {len(chosen)} enabled, {len(tools) - len(chosen)} disabled")
 
-    if any_changes or saved_in_root:
-        if any_changes:
-            config["mcp_servers"] = own_servers
-            save_config(config)
+    if native_changes:
+        config["mcp_servers"] = own_servers
+        save_config(config)
+    if any_changes:
         print()
         print(color("  ✓ MCP tool configuration saved", Colors.GREEN))
     else:
@@ -184,7 +199,8 @@ def _configure_mcp_tools_interactive(config: dict):
 
 def _apply_toolset_change(config: dict, platform: str, toolset_names: list[str], action: str):
     """Add or remove built-in toolsets for a platform."""
-    from hermes_cli.tools_config import _get_platform_tools, _save_platform_tools
+    from hermes_cli.tools_config import _save_platform_tools
+    from tools.toolsets import _get_platform_tools
 
     enabled = _get_platform_tools(config, platform, include_default_mcp_servers=False)
     updated = enabled - set(toolset_names) if action == "disable" else enabled | set(toolset_names)
@@ -221,7 +237,8 @@ def _apply_mcp_change(config: dict, targets: list[str], action: str) -> set[str]
 def _print_tools_list(enabled_toolsets: set, mcp_servers: dict, platform: str = "cli", stripped: dict | None = None):
     """Print a summary of enabled/disabled toolsets and MCP tool filters. ``stripped`` is
     ``tools_config.toolsets_partially_stripped`` output: enabled rows that agent.disabled_toolsets cuts down."""
-    from hermes_cli.tools_config import CONFIGURABLE_TOOLSETS, _get_effective_configurable_toolsets
+    from hermes_cli.tools_config import _get_effective_configurable_toolsets
+    from tools.toolsets import CONFIGURABLE_TOOLSETS
 
     effective_all = _get_effective_configurable_toolsets()
     effective = [(k, l, d) for (k, l, d) in effective_all if _toolset_allowed_for_platform(k, platform)]
@@ -231,7 +248,7 @@ def _print_tools_list(enabled_toolsets: set, mcp_servers: dict, platform: str = 
         for ts_key, label in entries:
             status = color("✓ enabled", Colors.GREEN) if ts_key in enabled_toolsets else color("✗ disabled", Colors.RED)
             print(f"  {status}  {ts_key}  {color(label, Colors.DIM)}")
-            if ts_key in (stripped or {}) and ts_key in enabled_toolsets:
+            if stripped and ts_key in stripped and ts_key in enabled_toolsets:
                 tools, by, hint = stripped[ts_key]
                 print(color(f"      ⚠ {', '.join(tools)} removed by agent.disabled_toolsets: {', '.join(by)} ({hint})",
                             Colors.YELLOW))
@@ -263,30 +280,30 @@ def _known_tool_platforms() -> set[str]:
     """Return built-in plus discovered plugin platform names. Plugin platforms register at runtime, not
     in the static CLI display registry, and must be recognized so an active plugin platform can audit
     its authority."""
-    from hermes_cli.tools_config import PLATFORMS
+    from tools.toolsets import PLATFORMS
 
     known = set(PLATFORMS)
     try:
         from hermes_cli.plugins import discover_plugins
         from gateway.platform_registry import platform_registry
-        discover_plugins()  # idempotent
+        discover_plugins()
         known.update(platform_registry.registered_names())
     except Exception:
-        # Plugin discovery is optional: keep the built-in path when a plugin is malformed or deps are missing.
         pass
     return known
 
 
 def tools_disable_enable_command(args):
     """Enable, disable, or list tools for a platform."""
-    from hermes_cli.tools_config import CONFIGURABLE_TOOLSETS, _get_platform_tools, _get_plugin_toolset_keys, load_config, save_config
+    from hermes_cli.tools_config import load_config, save_config
+    from tools.toolsets import CONFIGURABLE_TOOLSETS, UNLISTED_TOOLSETS, _get_platform_tools, _get_plugin_toolset_keys
 
     action = args.tools_action
     platform = getattr(args, "platform", "cli")
     config = load_config()
 
-    from hermes_cli.tools_config import PLATFORMS
-    valid_platforms = PLATFORMS if platform in PLATFORMS else _known_tool_platforms()  # built-ins load no plugin
+    from tools.toolsets import PLATFORMS
+    valid_platforms = PLATFORMS if platform in PLATFORMS else _known_tool_platforms()
     if platform not in valid_platforms:
         _print_error(f"Unknown platform '{platform}'. Valid: {', '.join(sorted(valid_platforms))}")
         return
@@ -301,11 +318,11 @@ def tools_disable_enable_command(args):
     toolset_targets = [t for t in targets if ":" not in t]
     mcp_targets = [t for t in targets if ":" in t]
 
-    valid_toolsets = {ts_key for ts_key, _, _ in CONFIGURABLE_TOOLSETS} | _get_plugin_toolset_keys()
+    # Unlisted toolsets (context_engine, discord) are not switches: naming one is an unknown toolset here.
+    valid_toolsets = ({ts_key for ts_key, _, _ in CONFIGURABLE_TOOLSETS} - UNLISTED_TOOLSETS) | _get_plugin_toolset_keys()
     unknown_toolsets = [t for t in toolset_targets if t not in valid_toolsets]
     for name in unknown_toolsets:
         _print_error(f"Unknown toolset '{name}'")
-    # Reject platform-scoped toolsets on platforms that don't allow them.
     restricted_targets = [t for t in toolset_targets
                           if t in valid_toolsets and not _toolset_allowed_for_platform(t, platform)]
     for name in restricted_targets:

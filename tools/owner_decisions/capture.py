@@ -16,7 +16,7 @@ from gateway.desk.owner import owner_contact
 from gateway.message_timestamps import strip_leading_message_timestamps
 from gateway.session_context import bound_session_key, get_session_env
 from tools.bot_dm_wire import DeliveryKey, split_sender_stamp
-from tools.bot_mode_probe import NO_REPLY_MARKER
+from bots.roster_probe import NO_REPLY_MARKER
 from tools.owner_decisions.matching import (
     MAX_TOPIC_WORDS, asks_permission, content_words, names_action, topic_from,
 )

@@ -3,7 +3,7 @@
 import pytest
 
 from agent.stream_delivery import StreamDeliveryMixin
-from tools import approval
+from approval import gate as approval
 from tools.details_bubble import bound_details_sink, post_details
 
 

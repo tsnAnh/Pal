@@ -13,7 +13,7 @@ from pathlib import Path
 from gateway import device_registry, push_apns, push_health
 from gateway.device_presence import anyone_attentive, served_authorities
 from gateway.response_filters import is_intentional_silence_response
-from hermes_state_keys import CRON_PRINCIPAL_ID
+from persistence.authority.vocabulary import CRON_PRINCIPAL_ID
 
 logger = logging.getLogger(__name__)
 

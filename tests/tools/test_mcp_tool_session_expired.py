@@ -17,7 +17,9 @@ import time
 from unittest.mock import MagicMock
 
 import pytest
-from tools import mcp_tool_loop as _mcp_loop
+from tools.mcp import runtime as _mcp_loop
+from tools.mcp.models import get_runtime_store
+from tools.mcp import models as _mcp_models
 
 
 # ---------------------------------------------------------------------------
@@ -27,7 +29,7 @@ from tools import mcp_tool_loop as _mcp_loop
 
 def test_is_session_expired_detects_invalid_or_expired_session():
     """Reporter's exact wpcom-mcp error message (#13383)."""
-    from tools.mcp_tool_errors import _is_session_expired_error
+    from tools.mcp.errors import _is_session_expired_error
     exc = RuntimeError("Invalid params: Invalid or expired session")
     assert _is_session_expired_error(exc) is True
 
@@ -35,7 +37,7 @@ def test_is_session_expired_detects_invalid_or_expired_session():
 def test_is_session_expired_detects_expired_session_variant():
     """Generic ``session expired`` / ``expired session`` phrasings used
     by other SDK servers."""
-    from tools.mcp_tool_errors import _is_session_expired_error
+    from tools.mcp.errors import _is_session_expired_error
     assert _is_session_expired_error(RuntimeError("Session expired")) is True
     assert _is_session_expired_error(RuntimeError("expired session: abc")) is True
 
@@ -43,15 +45,15 @@ def test_is_session_expired_detects_expired_session_variant():
 def test_is_session_expired_detects_session_not_found():
     """Server-side GC produces ``session not found`` / ``unknown session``
     on some implementations."""
-    from tools.mcp_tool_errors import _is_session_expired_error
+    from tools.mcp.errors import _is_session_expired_error
     assert _is_session_expired_error(RuntimeError("session not found")) is True
     assert _is_session_expired_error(RuntimeError("Unknown session: abc123")) is True
 
 
 def test_is_session_expired_traversal_is_budget_bounded():
     """Pathologically long chains stop at the node budget without spinning."""
-    from tools import mcp_tool_errors as _mcp_errors
-    from tools.mcp_tool_errors import _is_session_expired_error
+    from tools.mcp import errors as _mcp_errors
+    from tools.mcp.errors import _is_session_expired_error
 
     exc: BaseException = RuntimeError("leaf")
     for i in range(_mcp_errors._EXC_TRAVERSAL_MAX_NODES * 2):
@@ -68,7 +70,7 @@ def test_is_session_expired_traversal_is_budget_bounded():
 def test_is_session_expired_walks_group_chain():
     """A group's own ``__cause__``/``__context__`` are inspected like any node's: a marker there classifies
     as expired, and an InterruptedError there still overrides a marker inside the group."""
-    from tools.mcp_tool_errors import _is_session_expired_error
+    from tools.mcp.errors import _is_session_expired_error
 
     group = ExceptionGroup("task group", [ValueError("unrelated")])
     group.__context__ = RuntimeError("session terminated")
@@ -155,9 +157,9 @@ def test_call_tool_handler_rebuilds_configured_server_transport(
 ):
     """The real server run loop selects and rebuilds its configured transport."""
     from anyio import ClosedResourceError
-    from tools import mcp_tool
-    from tools.mcp_tool import MCPServerTask
-    from tools.mcp_tool_handlers import _make_tool_handler
+    from tools.mcp import connection as mcp_tool
+    from tools.mcp.connection import MCPServerTask
+    from tools.mcp.handlers import _make_tool_handler
 
     monkeypatch.setenv("HERMES_HOME", str(tmp_path))
     _mcp_loop._ensure_mcp_loop()
@@ -184,6 +186,7 @@ def test_call_tool_handler_rebuilds_configured_server_transport(
             configs.append(dict(config))
             self.session = _Session()
             sessions.append(self.session)
+            self._in_connect_attempt = False
             self._ready.set()
             transport_ready.set()
             return await self._wait_for_lifecycle_event()
@@ -195,14 +198,14 @@ def test_call_tool_handler_rebuilds_configured_server_transport(
             return await self._serve_transport("http", config)
 
     server = _LifecycleTask("resumed")
-    mcp_tool._servers["resumed"] = server
-    mcp_tool._server_error_counts.pop("resumed", None)
-    mcp_tool._server_breaker_opened_at.pop("resumed", None)
+    get_runtime_store().servers["resumed"] = server
+    get_runtime_store().error_counts.pop("resumed", None)
+    get_runtime_store().breaker_opened_at.pop("resumed", None)
     # Auto-retry after session expiry is only safe (and only performed) for
     # tools positively annotated read-only; a write may already have
     # executed server-side (#88821).
-    mcp_tool._tool_read_only_hints.setdefault("resumed", {})["health"] = True
-    loop = mcp_tool._mcp_loop
+    get_runtime_store().tool_read_only_hints.setdefault("resumed", {})["health"] = True
+    loop = get_runtime_store().loop
     assert loop is not None
     run_future = asyncio.run_coroutine_threadsafe(
         server.run(transport_config), loop
@@ -222,7 +225,7 @@ def test_call_tool_handler_rebuilds_configured_server_transport(
             assert parsed == {"error" if application_error else "result": "reconnected"}
             # The recovered result is the tool's real answer either way; an application error is
             # still one breaker strike (#10447), a success resets the counter.
-            assert mcp_tool._server_error_counts.get("resumed", 0) == (1 if application_error else 0)
+            assert get_runtime_store().error_counts.get("resumed", 0) == (1 if application_error else 0)
             assert call_count["n"] == 2
         assert routes == [expected_route, expected_route]
         assert configs == [transport_config, transport_config]
@@ -231,10 +234,10 @@ def test_call_tool_handler_rebuilds_configured_server_transport(
     finally:
         loop.call_soon_threadsafe(server._shutdown_event.set)
         run_future.result(timeout=5)
-        mcp_tool._servers.pop("resumed", None)
-        mcp_tool._server_error_counts.pop("resumed", None)
-        mcp_tool._server_breaker_opened_at.pop("resumed", None)
-        mcp_tool._tool_read_only_hints.pop("resumed", None)
+        get_runtime_store().servers.pop("resumed", None)
+        get_runtime_store().error_counts.pop("resumed", None)
+        get_runtime_store().breaker_opened_at.pop("resumed", None)
+        get_runtime_store().tool_read_only_hints.pop("resumed", None)
 
 
 def test_session_expired_retry_waits_for_new_session(monkeypatch, tmp_path):
@@ -248,9 +251,9 @@ def test_session_expired_retry_waits_for_new_session(monkeypatch, tmp_path):
     """
     monkeypatch.setenv("HERMES_HOME", str(tmp_path))
 
-    from tools import mcp_tool
-    from tools import mcp_tool_loop as _mcp_loop
-    from tools.mcp_tool_handlers import _make_tool_handler
+    from tools.mcp import connection as mcp_tool
+    from tools.mcp import runtime as _mcp_loop
+    from tools.mcp.handlers import _make_tool_handler
 
     _mcp_loop._ensure_mcp_loop()
     server = MagicMock()
@@ -293,40 +296,40 @@ def test_session_expired_retry_waits_for_new_session(monkeypatch, tmp_path):
             ready_flag.set()
 
     server._reconnect_event = _ReconnectAdapter()
-    mcp_tool._servers["hindsight"] = server
-    mcp_tool._server_error_counts["hindsight"] = 7
+    get_runtime_store().servers["hindsight"] = server
+    get_runtime_store().error_counts["hindsight"] = 7
     # Read-only annotation: the session-expired auto-retry now only fires
     # for tools positively marked readOnlyHint=True (write-capable calls
     # get the outcome-unknown path instead).
-    mcp_tool._tool_read_only_hints.setdefault("hindsight", {})["get_bank"] = True
+    get_runtime_store().tool_read_only_hints.setdefault("hindsight", {})["get_bank"] = True
     # Stamp the breaker "open" far enough in the past that the cooldown has
     # provably elapsed, so this call is a half-open probe. The breaker compares
     # against time.monotonic() (tools/mcp_tool.py), whose origin is arbitrary and
     # small on a freshly-booted CI container — a hardcoded literal like 123.0
     # only looked "elapsed" on a long-uptime dev box and flaked under CI.
-    mcp_tool._server_breaker_opened_at["hindsight"] = (
-        time.monotonic() - mcp_tool._CIRCUIT_BREAKER_COOLDOWN_SEC - 1.0
+    get_runtime_store().breaker_opened_at["hindsight"] = (
+        time.monotonic() - _mcp_models._CIRCUIT_BREAKER_COOLDOWN_SEC - 1.0
     )
 
     try:
         handler = _make_tool_handler("hindsight", "get_bank", 10.0)
         parsed = json.loads(handler({}))
         assert parsed.get("result") == "bank ok", parsed
-        assert mcp_tool._server_error_counts.get("hindsight", 0) == 0
-        assert "hindsight" not in mcp_tool._server_breaker_opened_at
+        assert get_runtime_store().error_counts.get("hindsight", 0) == 0
+        assert "hindsight" not in get_runtime_store().breaker_opened_at
     finally:
-        mcp_tool._servers.pop("hindsight", None)
-        mcp_tool._server_error_counts.pop("hindsight", None)
-        mcp_tool._server_breaker_opened_at.pop("hindsight", None)
-        mcp_tool._tool_read_only_hints.pop("hindsight", None)
+        get_runtime_store().servers.pop("hindsight", None)
+        get_runtime_store().error_counts.pop("hindsight", None)
+        get_runtime_store().breaker_opened_at.pop("hindsight", None)
+        get_runtime_store().tool_read_only_hints.pop("hindsight", None)
 
 
 def test_session_expired_handler_returns_none_without_loop(monkeypatch):
     """Defensive: if the MCP loop isn't running (cold start / shutdown
     race), the handler must fall through cleanly instead of hanging
     or raising."""
-    from tools import mcp_tool
-    from tools.mcp_tool_handlers import _handle_session_expired_and_retry
+    from tools.mcp import connection as mcp_tool
+    from tools.mcp.handlers import _handle_session_expired_and_retry
 
     # Install a server stub but make the event loop unavailable.
     server = MagicMock()
@@ -334,9 +337,9 @@ def test_session_expired_handler_returns_none_without_loop(monkeypatch):
     server._ready = MagicMock()
     server._ready.is_set = MagicMock(return_value=True)
     server.session = MagicMock()
-    mcp_tool._servers["srv-noloop"] = server
+    get_runtime_store().servers["srv-noloop"] = server
 
-    monkeypatch.setattr(mcp_tool, "_mcp_loop", None)
+    monkeypatch.setattr(get_runtime_store(), "loop", None)
 
     try:
         out = _handle_session_expired_and_retry(
@@ -357,13 +360,13 @@ def test_session_expired_handler_returns_none_without_loop(monkeypatch):
         )
         assert out is not None and json.loads(out).get("outcome_uncertain") is True
     finally:
-        mcp_tool._servers.pop("srv-noloop", None)
+        get_runtime_store().servers.pop("srv-noloop", None)
 
 
 def test_session_expired_handler_returns_none_without_server_record():
     """If the server has been torn down / isn't in _servers, fall
     through cleanly — nothing to reconnect to."""
-    from tools.mcp_tool_handlers import _handle_session_expired_and_retry
+    from tools.mcp.handlers import _handle_session_expired_and_retry
     out = _handle_session_expired_and_retry(
         "does-not-exist",
         RuntimeError("Invalid or expired session"),
@@ -395,11 +398,11 @@ def test_non_tool_handlers_also_reconnect_on_session_expired(
     pattern and must reconnect the same way on session-expired."""
     monkeypatch.setenv("HERMES_HOME", str(tmp_path))
 
-    from tools import mcp_tool
+    from tools.mcp import connection as mcp_tool
 
     server, reconnect_flag = _install_stub_server(f"srv-{op_label}")
-    mcp_tool._servers[f"srv-{op_label}"] = server
-    mcp_tool._server_error_counts.pop(f"srv-{op_label}", None)
+    get_runtime_store().servers[f"srv-{op_label}"] = server
+    get_runtime_store().error_counts.pop(f"srv-{op_label}", None)
 
     call_count = {"n": 0}
 
@@ -421,7 +424,7 @@ def test_non_tool_handlers_also_reconnect_on_session_expired(
 
     setattr(server.session, session_method, _sequence)
 
-    from tools import mcp_tool_handlers as _mcp_handlers
+    from tools.mcp import handlers as _mcp_handlers
     factory = getattr(_mcp_handlers, handler_factory)
     # list_resources / list_prompts take (server_name, timeout).
     # read_resource / get_prompt take the same signature.
@@ -444,8 +447,8 @@ def test_non_tool_handlers_also_reconnect_on_session_expired(
             f"{op_label}: expected 1 original + 1 retry"
         )
     finally:
-        mcp_tool._servers.pop(f"srv-{op_label}", None)
-        mcp_tool._server_error_counts.pop(f"srv-{op_label}", None)
+        get_runtime_store().servers.pop(f"srv-{op_label}", None)
+        get_runtime_store().error_counts.pop(f"srv-{op_label}", None)
 
 
 # ---------------------------------------------------------------------------
@@ -460,8 +463,8 @@ def test_non_tool_handlers_also_reconnect_on_session_expired(
 def test_session_expired_retry_only_for_read_only_tools(monkeypatch, tmp_path, read_only):
     monkeypatch.setenv("HERMES_HOME", str(tmp_path))
 
-    from tools import mcp_tool
-    from tools.mcp_tool_handlers import _make_tool_handler
+    from tools.mcp import connection as mcp_tool
+    from tools.mcp.handlers import _make_tool_handler
 
     _mcp_loop._ensure_mcp_loop()
     server, reconnect_flag = _install_stub_server("srv")
@@ -478,10 +481,10 @@ def test_session_expired_retry_only_for_read_only_tools(monkeypatch, tmp_path, r
         return result
 
     server.session.call_tool = _sequence
-    mcp_tool._servers["srv"] = server
-    mcp_tool._server_error_counts.pop("srv", None)
+    get_runtime_store().servers["srv"] = server
+    get_runtime_store().error_counts.pop("srv", None)
     if read_only:
-        mcp_tool._tool_read_only_hints.setdefault("srv", {})["tool"] = True
+        get_runtime_store().tool_read_only_hints.setdefault("srv", {})["tool"] = True
     # else: no readOnlyHint entry -> fails safe to write-capable.
 
     try:
@@ -494,24 +497,24 @@ def test_session_expired_retry_only_for_read_only_tools(monkeypatch, tmp_path, r
             assert parsed.get("outcome_uncertain") is True, parsed
             assert call_count["n"] == 1  # exactly one dispatch
             # Successful reconnect clears breaker state (session-state failure, not server health).
-            assert mcp_tool._server_error_counts.get("srv", 0) == 0
+            assert get_runtime_store().error_counts.get("srv", 0) == 0
     finally:
-        mcp_tool._servers.pop("srv", None)
-        mcp_tool._server_error_counts.pop("srv", None)
-        mcp_tool._server_breaker_opened_at.pop("srv", None)
-        mcp_tool._tool_read_only_hints.pop("srv", None)
+        get_runtime_store().servers.pop("srv", None)
+        get_runtime_store().error_counts.pop("srv", None)
+        get_runtime_store().breaker_opened_at.pop("srv", None)
+        get_runtime_store().tool_read_only_hints.pop("srv", None)
 
 
 def test_tool_is_read_only_fails_safe():
     """Unknown server/tool metadata classifies as write-capable (False)."""
-    from tools import mcp_tool
-    from tools.mcp_tool_handlers import _tool_is_read_only
+    from tools.mcp import connection as mcp_tool
+    from tools.mcp.policy import _raw_tool_read_only_hint as _tool_is_read_only
 
     assert _tool_is_read_only("no-such-server", "tool") is False
-    mcp_tool._tool_read_only_hints["known"] = {"reader": True, "writer": False}
+    get_runtime_store().tool_read_only_hints["known"] = {"reader": True, "writer": False}
     try:
         assert _tool_is_read_only("known", "reader") is True
         assert _tool_is_read_only("known", "writer") is False
         assert _tool_is_read_only("known", "unlisted") is False
     finally:
-        mcp_tool._tool_read_only_hints.pop("known", None)
+        get_runtime_store().tool_read_only_hints.pop("known", None)

@@ -11,9 +11,11 @@ from unittest.mock import patch
 
 import pytest
 
-from tools import approval as approval_module
-from tools import approval_context, approval_gateway_wait, terminal_tool, terminal_tool_sudo
-from tools.approval_prompt import prompt_dangerous_approval
+from approval import gate as approval_module
+from approval import context as approval_context, gateway_wait as approval_gateway_wait
+from tools import terminal_tool
+from terminal_backends import sudo as terminal_tool_sudo
+from approval.prompt import prompt_dangerous_approval
 from tools.clarify_tool import clarify_tool
 
 PASSWORD = "hunter2-do-not-leak"

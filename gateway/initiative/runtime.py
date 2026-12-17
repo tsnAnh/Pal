@@ -10,7 +10,7 @@ from gateway.initiative.collectors import registry
 from gateway.initiative.engine import Engine
 from gateway.initiative.settings import load_settings
 from gateway.initiative.turns import BotChat
-from tools.daemon_pool import DaemonThreadPoolExecutor
+from agent.daemon_pool import DaemonThreadPoolExecutor
 
 logger = logging.getLogger(__name__)
 

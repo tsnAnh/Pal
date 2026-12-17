@@ -12,8 +12,9 @@ from pathlib import Path
 import pytest
 
 from hermes_constants import reset_hermes_home_override, set_hermes_home_override
-from tools.bot_desktop import browser, runtime
-from tools.bot_desktop import chrome_profile as cp
+from bots.desktop import runtime
+from browser import desktop_profile as browser
+from bots.desktop import chrome_profile as cp
 
 _PY = getattr(sys, "_base_executable", sys.executable)
 _SLEEP = "import time; time.sleep(60)"
@@ -99,7 +100,7 @@ def test_two_bots_get_their_own_screen_state_and_their_own_chrome(root, monkeypa
 
 
 def test_a_pinned_user_data_dir_is_never_synced_with_master(root, monkeypatch, tmp_path):
-    from tools import browser_session_cloud
+    from browser import session_cloud as browser_session_cloud
     pinned = tmp_path / "pinned"
     monkeypatch.setattr(browser, "executable", lambda: "/usr/bin/chromium")
     monkeypatch.setattr(browser_session_cloud, "user_data_dir", lambda: str(pinned))
@@ -190,7 +191,7 @@ def test_status_reports_screen_chrome_sync_and_shared_files(root, spawn):
 
 def test_display_rpcs_reach_only_the_addressed_bot(root, monkeypatch):
     from hermes_constants import get_hermes_home
-    from tools.bot_desktop import thumbnail
+    from bots.desktop import thumbnail
     from tui_gateway import server
     homes = {name: root / "profiles" / name for name in ("alpha", "beta")}
     monkeypatch.setattr(server, "_profile_home", lambda name: str(homes[name]) if name in homes else None)
@@ -209,7 +210,7 @@ def test_display_rpcs_reach_only_the_addressed_bot(root, monkeypatch):
 
 @pytest.mark.platforms("posix")
 def test_a_bot_that_needs_a_screen_takes_the_place_of_the_longest_unused_one(root, spawn, monkeypatch):
-    from tools.bot_desktop import lease
+    from bots.desktop import lease
     now = time.time()
 
     def unused_for(name: str, seconds: float) -> None:

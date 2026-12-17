@@ -266,7 +266,7 @@ def test_call_tool_restarts_a_dead_session(monkeypatch):
     ("", None, None),
 ])
 def test_input_on_the_bots_own_screen_is_foreground_unless_asked(monkeypatch, display, asked, used):
-    from tools.bot_desktop import runtime
+    from bots.desktop import runtime
     from tools.computer_use import tool as cu
 
     monkeypatch.setattr(runtime, "published_env", lambda: {"DISPLAY": display} if display else {})

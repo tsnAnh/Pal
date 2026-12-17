@@ -12,7 +12,8 @@ from pathlib import Path
 from types import SimpleNamespace
 from typing import Literal
 
-from tools.bot_mode_dm import FAN_OUT_MAX, _LOCAL_TARGET_RE
+from bots.dm_delivery import _LOCAL_TARGET_RE
+from tools.message_agent_tool import FAN_OUT_MAX
 
 logger = logging.getLogger(__name__)
 
@@ -64,7 +65,7 @@ def delivery_id(submission_id: str | None, bot: str) -> str:
 
 
 def self_bot_id(home: Path) -> str:
-    from tools.bot_mode_probe import _profile_name
+    from bots.roster_probe import _profile_name
 
     return _profile_name(home)
 
@@ -93,8 +94,8 @@ def _send(home: Path, bot: str, text: str, session_id: str | None, pinned_id: st
     import json
 
     from tools.bot_dm_wire import BOT_REPLY_RULE, format_sender_stamp
-    from tools.bot_mode_dm import Sender, _dispatch
-    from tools.bot_mode_probe import _display_name, _handle, _hermes_root, _profile_name, _roster, is_bot_mode_managed
+    from bots.dm_delivery import Sender, _dispatch
+    from bots.roster_probe import _display_name, _handle, _hermes_root, _profile_name, _roster, is_bot_mode_managed
 
     if not is_bot_mode_managed(home):
         return "failed"
@@ -122,7 +123,7 @@ def _settle_in_background(target_home: Path, delivery: str, ledger_home: Path) -
         _SETTLING.add(key)
 
     def wait() -> None:
-        from tools.bot_mode_dm import live_delivery_outcome
+        from bots.dm_delivery import live_delivery_outcome
 
         try:
             live_delivery_outcome(str(target_home), delivery, ledger_home=ledger_home)

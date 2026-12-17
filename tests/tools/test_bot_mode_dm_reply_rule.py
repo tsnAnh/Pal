@@ -2,7 +2,9 @@
 
 import pytest
 
-from tools import bot_mode_dm, bot_mode_probe
+from bots import dm_delivery as bot_mode_dm
+from tools.message_agent_tool import message_agent_tool, message_agent_tool_schema
+from bots import roster_probe as bot_mode_probe
 
 from tests.tools.test_bot_mode_dm import _FakeAgent, _canonical_target, _capture_spawn, _fresh_probe_cache, _managed_home
 
@@ -24,7 +26,7 @@ def test_delivered_wrapper_carries_the_rule_after_the_body(tmp_path, monkeypatch
     authority = _canonical_target(monkeypatch, home / "profiles" / "researcher")
     _capture_spawn(monkeypatch)
 
-    bot_mode_dm.message_agent_tool("researcher", "Summarize the Q3 report.", agent=_FakeAgent(home))
+    message_agent_tool("researcher", "Summarize the Q3 report.", agent=_FakeAgent(home))
 
     delivered = authority.calls[0][1]["message"]
     _assert_rule(delivered)
@@ -36,13 +38,13 @@ def test_notify_only_wrapper_has_no_reply_rule(tmp_path, monkeypatch):
     authority = _canonical_target(monkeypatch, home / "profiles" / "researcher")
     _capture_spawn(monkeypatch)
 
-    bot_mode_dm.message_agent_tool("researcher", "FYI deploy done.", agent=_FakeAgent(home), expects_reply=False)
+    message_agent_tool("researcher", "FYI deploy done.", agent=_FakeAgent(home), expects_reply=False)
 
     assert "Replying to a bot" not in authority.calls[0][1]["message"]
 
 
 def test_message_agent_description_carries_the_rule():
-    _assert_rule(bot_mode_dm.message_agent_tool_schema()["function"]["description"])
+    _assert_rule(message_agent_tool_schema()["function"]["description"])
 
 
 @pytest.mark.usefixtures("_fresh_probe_cache")

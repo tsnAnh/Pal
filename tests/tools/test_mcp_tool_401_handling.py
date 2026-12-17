@@ -14,11 +14,12 @@ import pytest
 
 
 pytest.importorskip("mcp.client.auth.oauth2")
-from tools import mcp_tool_loop as _mcp_loop
+from tools.mcp import runtime as _mcp_loop
+from tools.mcp.models import get_runtime_store
 
 
 def test_is_auth_error_detects_oauth_flow_error():
-    from tools.mcp_tool_errors import _is_auth_error
+    from tools.mcp.errors import _is_auth_error
     from mcp.client.auth import OAuthFlowError
 
     assert _is_auth_error(OAuthFlowError("expired")) is True
@@ -29,8 +30,8 @@ def test_call_tool_handler_returns_needs_reauth_on_unrecoverable_401(monkeypatch
     handler returns a structured needs_reauth error (not a generic failure)."""
     monkeypatch.setenv("HERMES_HOME", str(tmp_path))
 
-    from tools.mcp_tool_handlers import _make_tool_handler
-    from tools.mcp_oauth_manager import get_manager, reset_manager_for_tests
+    from tools.mcp.handlers import _make_tool_handler
+    from tools.mcp.auth.coordinator import get_manager, reset_manager_for_tests
     from mcp.client.auth import OAuthFlowError
 
     reset_manager_for_tests()
@@ -49,9 +50,9 @@ def test_call_tool_handler_returns_needs_reauth_on_unrecoverable_401(monkeypatch
     server._ready = MagicMock()
     server._ready.is_set.return_value = True
 
-    from tools import mcp_tool
-    mcp_tool._servers["srv"] = server
-    mcp_tool._server_error_counts.pop("srv", None)
+    from tools.mcp import connection as mcp_tool
+    get_runtime_store().servers["srv"] = server
+    get_runtime_store().error_counts.pop("srv", None)
 
     # Ensure the MCP loop exists (run_on_mcp_loop needs it)
     _mcp_loop._ensure_mcp_loop()
@@ -72,14 +73,14 @@ def test_call_tool_handler_returns_needs_reauth_on_unrecoverable_401(monkeypatch
         assert parsed.get("server") == "srv"
         assert "re-auth" in parsed.get("error", "").lower() or "reauth" in parsed.get("error", "").lower()
     finally:
-        mcp_tool._servers.pop("srv", None)
-        mcp_tool._server_error_counts.pop("srv", None)
+        get_runtime_store().servers.pop("srv", None)
+        get_runtime_store().error_counts.pop("srv", None)
 
 
 def test_call_tool_handler_non_auth_error_still_generic(monkeypatch, tmp_path):
     """Non-auth exceptions still surface via the generic error path, not needs_reauth."""
     monkeypatch.setenv("HERMES_HOME", str(tmp_path))
-    from tools.mcp_tool_handlers import _make_tool_handler
+    from tools.mcp.handlers import _make_tool_handler
 
     server = MagicMock()
     server.name = "srv"
@@ -91,10 +92,10 @@ def test_call_tool_handler_non_auth_error_still_generic(monkeypatch, tmp_path):
     session.call_tool = _raises
     server.session = session
 
-    from tools import mcp_tool
-    from tools import mcp_tool_loop as _mcp_loop
-    mcp_tool._servers["srv"] = server
-    mcp_tool._server_error_counts.pop("srv", None)
+    from tools.mcp import connection as mcp_tool
+    from tools.mcp import runtime as _mcp_loop
+    get_runtime_store().servers["srv"] = server
+    get_runtime_store().error_counts.pop("srv", None)
     _mcp_loop._ensure_mcp_loop()
 
     try:
@@ -104,5 +105,5 @@ def test_call_tool_handler_non_auth_error_still_generic(monkeypatch, tmp_path):
         assert "needs_reauth" not in parsed
         assert parsed.get("error")
     finally:
-        mcp_tool._servers.pop("srv", None)
-        mcp_tool._server_error_counts.pop("srv", None)
+        get_runtime_store().servers.pop("srv", None)
+        get_runtime_store().error_counts.pop("srv", None)

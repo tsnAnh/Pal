@@ -9,7 +9,7 @@ from typing import Optional
 from pydantic import ValidationError
 
 from gateway.session_contract import SessionRef
-from hermes_state_runtime import RuntimeStoreError
+from persistence.core.errors import AuthorityRefusal as RuntimeStoreError
 from tools.bot_thread_identity import CounterpartRef, Lane
 from tools.bot_thread_ledger import Direction, Part, Status, ThreadMessage
 
@@ -57,8 +57,8 @@ def _authorize_bot_chat(connection, params) -> None:
 class _Roster:
     def __init__(self, home: Path):
         from gateway.session_authorities import served_profile_name
-        from tools.bot_mode_probe import _hermes_root, _roster
-        from tools.bot_relay import read_remote_roster
+        from bots.roster_probe import _hermes_root, _roster
+        from bots.relay import read_remote_roster
         self.home = home
         self.self_profile = served_profile_name(home)
         self.homes = dict(_roster(_hermes_root(home)))
@@ -66,7 +66,7 @@ class _Roster:
         self.remote = read_remote_roster(home)
 
     def _local(self, profile: str, key: str, is_self: bool) -> Optional[dict]:
-        from tools.bot_mode_probe import _display_name, _handle
+        from bots.roster_probe import _display_name, _handle
         home = self.homes.get(profile)
         if home is None:
             return None

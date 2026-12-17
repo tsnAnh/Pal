@@ -41,7 +41,7 @@ from hermes_cli.backup import (
 from persistence import StoreContention
 from persistence.sqlite import _registry
 from persistence.sqlite._holder import StoreHolder
-import hermes_state_repair as repair_module
+from persistence.sqlite._state import repair as repair_module
 from persistence.sqlite.admin import SQLiteStoreAdmin
 from persistence.sqlite.admin._maintenance import _optimize_fts
 from persistence.sqlite.conversation._store.messages import append_message
@@ -173,7 +173,7 @@ def _claims_no_work(result) -> bool:
 
 @pytest.mark.requires_wal
 @pytest.mark.parametrize("op_name", sorted(_IN_PLACE_OPS))
-def test_in_place_op_refuses_or_degrades_under_live_writer(tmp_path, op_name):
+def test_in_place_op_refuses_or_degrades_under_live_writer(tmp_path, monkeypatch, op_name):
     """#91839/#88235 class: structural work must not proceed under a holder.
 
     With a real second connection holding BEGIN IMMEDIATE, each in-place
@@ -181,6 +181,9 @@ def test_in_place_op_refuses_or_degrades_under_live_writer(tmp_path, op_name):
     the contract's ``StoreContention`` an admin operation raises it as, naming the lock) or degrade to no work (never report success) and the
     database must be integrity-clean and row-identical afterwards.
     """
+    # A write op retries BEGIN IMMEDIATE for the holder's write patience (20 s) before refusing;
+    # the patience decides only how long the refusal takes, not what it is.
+    monkeypatch.setattr(StoreHolder, "_WRITE_PATIENCE_S", 1.0)
     db = _make_state_db(tmp_path)
     _require_wal(db)
     handle = _registry.acquire(db)

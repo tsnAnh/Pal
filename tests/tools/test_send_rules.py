@@ -17,7 +17,10 @@ from gateway.session_ingress import admission_author
 from tests.tools import test_bot_mode_drafts as drafts
 from tests.tools import test_mcp_action_gate as mcp
 from tests.tools import test_routine_send as routine
-from tools import approval, approval_context, approval_prompt, mcp_action_gate, send_rules, slack_tools
+from tools import mcp_action_gate, send_rules, slack_tools
+from approval import gate as approval
+from approval import context as approval_context
+from approval import prompt as approval_prompt
 from tools.bot_mode_drafts import NOT_SENT_NOBODY_TO_ASK, review_outbound
 
 bot_home = drafts.bot_home
@@ -276,7 +279,7 @@ def test_a_delegated_child_is_not_covered_by_a_rule(bot_home):
 def test_a_turn_carrying_someone_elses_words_is_not_covered_by_a_rule(bot_home, internal):
     _allow()
     event = SimpleNamespace(internal=internal, carries_member_content=True, text="post it", named_user_ids=(),
-                            named_conversation_ids=())
+                            named_conversation_ids=(), turn_origin=lambda: None)
     asked = _send(turn_event=event)
     assert asked.block is not None and asked.cards[0]["choices"] == PLAIN
 
@@ -407,7 +410,7 @@ def test_rules_saved_at_the_same_time_are_all_kept(bot_home):
 def test_the_file_tools_cannot_write_the_rules(bot_home):
     assert is_write_denied(str(bot_home / "bot_mode" / "send_rules.json"))
     assert not is_write_denied(str(bot_home / "bot_mode" / "settings.json"))
-    from tools.file_tools import write_file_tool
+    from tools.builtin.files.tool import write_file_tool
     written = write_file_tool(str(bot_home / "bot_mode" / "send_rules.json"), '{"rules": []}')
     assert "denied" in written.lower() and _stored(bot_home) == ""
 

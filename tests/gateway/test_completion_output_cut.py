@@ -7,7 +7,7 @@ from types import SimpleNamespace
 import pytest
 
 from gateway.run_notifications import GatewayNotificationsMixin
-from tools.process_registry_notifications import format_process_notification
+from agent.completion_notices.rendering import format_process_notification
 
 
 def _completion(output: str) -> dict:

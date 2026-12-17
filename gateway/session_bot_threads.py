@@ -24,7 +24,7 @@ def mirror_receipt(home: Path | str, previous: Optional[dict], receipt: dict) ->
     if key is None or not receipt.get("admission_id"):
         return
     if not (previous or {}).get("admission_id"):
-        from tools.bot_relay import read_remote_roster
+        from bots.relay import read_remote_roster
         message = str(receipt.get("message") or "")
         stamp = split_sender_stamp(message)
         counterpart = inbound(receipt.get("author"), stamp, read_remote_roster(home))

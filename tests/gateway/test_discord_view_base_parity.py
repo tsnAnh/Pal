@@ -89,7 +89,7 @@ async def test_unauthorized_click_uses_the_shared_notice(monkeypatch, name, call
 async def test_answered_view_is_released(monkeypatch, tmp_path, name, call):
     """An answer stops the view: its timeout can't later stamp "expired" over the answer, and
     a long ``discord_prompt_timeout`` doesn't keep answered views registered)."""
-    from tools import slash_confirm
+    from approval import slash_confirm
 
     monkeypatch.setenv("HERMES_HOME", str(tmp_path))
     monkeypatch.setattr(slash_confirm, "resolve", AsyncMock(return_value=None))

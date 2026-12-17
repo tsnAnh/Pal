@@ -154,7 +154,9 @@ def contacts_answer(payload: dict) -> dict:
 
 class Approvals:
     def __init__(self, monkeypatch, choice: str):
-        from tools import approval, approval_context, approval_prompt
+        from approval import gate as approval
+        from approval import context as approval_context
+        from approval import prompt as approval_prompt
         self.prompts: list[tuple] = []
         monkeypatch.setattr(approval, '_is_interactive_cli', lambda: True)
         monkeypatch.setattr(approval, '_is_gateway_approval_context', lambda: False)

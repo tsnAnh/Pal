@@ -8,7 +8,6 @@ from pathlib import Path
 
 import pytest
 
-import hermes_state
 from gateway import reach, reach_log, reach_routes
 from gateway.reach_policy import Attention, load_policy
 from gateway.run import _profile_runtime_scope
@@ -30,7 +29,6 @@ def two_profiles(tmp_path, monkeypatch):
     home_a = make_home(root / "profiles", "alpha", DISABLED)
     home_b = make_home(root / "profiles", "beta", ENABLED)
     monkeypatch.setenv("HERMES_HOME", str(root))
-    monkeypatch.setattr(hermes_state, "DEFAULT_DB_PATH", hermes_state._IMPORT_DEFAULT_DB_PATH)
     set_multiplex_active(True)
     reach_log._recovered.clear()
     try:

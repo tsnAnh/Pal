@@ -11,6 +11,7 @@ Failure cases this file pins:
 """
 import pytest
 
+from persistence_assembly import open_persistence, profile_scope
 from tests.fixtures.storage_seed import seed_messages, seed_session
 from tests.gateway.fixtures.storage_handles import close_storage_handles, storage_handle
 from tools.bot_dm_wire import _EARLIER_REPLY_RULE_SUFFIX, BOT_REPLY_RULE
@@ -39,9 +40,8 @@ CASES = [
 
 @pytest.fixture
 def db(tmp_path):
-    from hermes_state import SessionDB
-    store = SessionDB(tmp_path / 'state.db')
-    store.create_session('s1', source='tui')
+    store = open_persistence(profile_scope(home=tmp_path))
+    seed_session(store, 's1', 'tui')
     yield store
     store.close()
 
@@ -52,14 +52,14 @@ def _rows(role, stored):
 
 def _seed(db, role, stored):
     for row in _rows(role, stored):
-        db.append_message('s1', row['role'], row['content'])
+        seed_messages(db, 's1', {'role': row['role'], 'content': row['content']})
 
 
 @pytest.mark.parametrize('role, stored, shown', CASES)
 def test_the_timeline_shows_a_row_as_a_person_reads_it(db, tmp_path, role, stored, shown):
     from gateway.session_timeline import load_timeline
     _seed(db, role, stored)
-    entries = list(load_timeline(str(tmp_path), db, 's1', None).entries)
+    entries = list(load_timeline(str(tmp_path), db.messages, 's1', None).entries)
     assert [e['text'] for e in entries if e['role'] == role and e['text'] != 'before'] == ([shown] if shown else [])
 
 

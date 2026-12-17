@@ -8,9 +8,9 @@ import pytest
 from gateway.config import Platform
 from gateway.platforms.event import MessageEvent
 from gateway.session import SessionEntry, SessionSource, build_session_key
-from tools import approval as approval_mod
-from tools import slash_confirm as slash_confirm_mod
-from tools.approval_gateway_wait import _ApprovalEntry
+from approval import gate as approval_mod
+from approval import slash_confirm as slash_confirm_mod
+from approval.gateway_wait import _ApprovalEntry
 
 
 @pytest.fixture(autouse=True)

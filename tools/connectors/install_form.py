@@ -66,8 +66,8 @@ def _question(name: str) -> str:
 
 
 def _asker() -> Optional[Any]:
-    from tools.approval_context import _no_user_can_answer
-    from tools.mcp_elicitation_form import current_form_asker
+    from approval.context import _no_user_can_answer
+    from tools.mcp.elicitation import current_form_asker
 
     return None if _no_user_can_answer() else current_form_asker()
 

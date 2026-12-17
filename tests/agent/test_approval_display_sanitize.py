@@ -27,7 +27,7 @@ def test_hidden_content_becomes_visible_and_clean_text_is_untouched():
 
 def test_cli_and_gateway_prompts_render_the_sanitized_copy():
     from gateway.run import _redact_approval_command
-    from tools.approval_prompt import prompt_dangerous_approval
+    from approval.prompt import prompt_dangerous_approval
 
     raw = "rm -rf ./build\u200b\u202e; " + _TAIL
     seen = []

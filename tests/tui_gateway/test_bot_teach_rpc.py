@@ -9,7 +9,7 @@ import pytest
 
 from hermes_cli.config import load_config
 from tests.bot_desktop_lease import reset_lease
-from tools.bot_desktop import lease, teach, teach_capture, teach_log
+from bots.desktop import lease, teach, teach_capture, teach_log
 from tools.skill_manager_tool import skill_manage
 from tools.skills_tool import find_all_skills
 
@@ -30,7 +30,7 @@ SKILL = textwrap.dedent("""\
 
 @pytest.fixture
 def rpc(monkeypatch, tmp_path):
-    from tools.bot_desktop import runtime
+    from bots.desktop import runtime
     from tui_gateway import server
 
     reset_lease()

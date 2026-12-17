@@ -459,7 +459,7 @@ async def test_the_legacy_iphone_tool_still_reaches_a_mac_for_apple_actions_but_
 @pytest.mark.asyncio
 async def test_the_device_tools_are_in_the_toolset_and_their_text_tells_the_bot_how_to_choose(authorities):
     from model_tools import get_tool_definitions
-    from toolsets import resolve_toolset
+    from tools.toolsets import resolve_toolset
     assert {'iphone', 'devices_list', 'device'} <= set(resolve_toolset('iphone'))
     authority = await authorities()
     work = await mac_with(authority, 'Work Mac', shell_answer)

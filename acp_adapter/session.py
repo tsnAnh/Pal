@@ -19,7 +19,6 @@ import time
 import uuid
 from datetime import datetime, timezone, UTC
 from dataclasses import dataclass, field
-from pathlib import Path
 from typing import Any, Dict, List, Optional
 
 logger = logging.getLogger(__name__)
@@ -135,17 +134,10 @@ def _first_user_preview(history: list[dict[str, Any]], default: str) -> str:
                  if m.get("role") == "user" and str(m.get("content") or "").strip()), default)
 
 
-def _open_beside(db: Any) -> Any:
-    """A storage interface handle on ``db``'s store file: ``db`` itself when it is one; None without one (no store, a
-    store without a path, or a file other than its folder's ``state.db``, the one file a handle opens)."""
+def _store_handle(db: Any) -> Any:
+    """The storage interface handle of ``db``: ``db`` itself when it is one, else None."""
     from persistence_assembly import Persistence
-    from persistence_beside import open_beside
-    if isinstance(db, Persistence):
-        return db
-    path = getattr(db, "db_path", None)
-    if not isinstance(path, (str, Path)) or Path(path).name != "state.db":
-        return None
-    return open_beside(Path(path).parent)
+    return db if isinstance(db, Persistence) else None
 
 
 # Message-dict key -> ``NewMessage`` field for the keys a transcript write persists.
@@ -234,7 +226,7 @@ class SessionManager:
         self._agent_factory = agent_factory
         self._db_instance = db  # None → lazy-init on first use
         # The storage interface handle on the same store file; every session read and write goes through it.
-        self._persistence = _open_beside(db)
+        self._persistence = _store_handle(db)
         self._cwd_backfilled = False
 
     # ---- public API ---------------------------------------------------------
@@ -410,7 +402,7 @@ class SessionManager:
             except Exception:
                 logger.debug("Session store unavailable for ACP persistence", exc_info=True)
         if self._db_instance is not None and self._persistence is None:
-            self._persistence = _open_beside(self._db_instance)
+            self._persistence = _store_handle(self._db_instance)
         if self._persistence is not None and not self._cwd_backfilled:
             # Rows minted before the adapter wrote the cwd column still carry the workspace
             # in model_config; one idempotent UPDATE per process repairs them (#115705).
@@ -424,7 +416,7 @@ class SessionManager:
         return self._db_instance
 
     def _get_persistence(self):
-        """The storage interface handle beside the store ``_get_db`` holds; ``None`` while there is none."""
+        """The storage interface handle of the store ``_get_db`` holds; ``None`` while there is none."""
         return self._persistence if self._get_db() is not None else None
 
     def _persist(self, state: SessionState) -> None:
@@ -604,7 +596,7 @@ class SessionManager:
         from agent.skill_utils import parse_config_string_list
         from hermes_cli.config import load_config
         from hermes_cli.runtime_provider import resolve_runtime_provider
-        from hermes_cli.tools_config import _get_platform_tools, enabled_mcp_server_names
+        from tools.toolsets import _get_platform_tools, enabled_mcp_server_names
         from hermes_constants import resolve_reasoning_config
 
         config = load_config()
@@ -643,9 +635,14 @@ class SessionManager:
         # those rows then restore onto the endpoint they used instead of failing closed.
         requested = requested_provider or config_provider
         if requested == "custom" and base_url:
-            from hermes_cli.runtime_provider_custom import find_custom_provider_identity
+            from agent.custom_entry_pool import bare_custom_withheld
+            from hermes_cli.runtime_provider_custom import find_custom_provider_identity, routed_custom_identity
             try:
-                requested = find_custom_provider_identity(base_url) or requested
+                # Entries sharing one relay URL differ by key and model: the one serving the row's
+                # model owns it, not the first on the URL (#143568). A bare block with its own key
+                # beside another account's entry stays bare.
+                if not bare_custom_withheld(base_url) and (owner := find_custom_provider_identity(base_url)):
+                    requested = routed_custom_identity(base_url, model or default_model) or owner
             except Exception:
                 logger.debug("ACP session could not map its recorded base_url back to a "
                              "named custom provider", exc_info=True)
@@ -659,7 +656,9 @@ class SessionManager:
                                "endpoint %s; using the resolved one", session_id, base_url, runtime["base_url"])
                 base_url, api_mode = None, None
             kwargs.update({
-                "provider": runtime.get("provider"), "api_mode": api_mode or runtime.get("api_mode"),
+                # The healed entry, so construction gates its pool and headers by it, not the URL's first entry.
+                "provider": runtime.get("provider"), "requested_provider": runtime.get("requested_provider"),
+                "api_mode": api_mode or runtime.get("api_mode"),
                 "base_url": base_url or runtime.get("base_url"), "api_key": runtime.get("api_key"),
                 "credential_pool": runtime.get("credential_pool"),
                 "command": runtime.get("command"), "args": list(runtime.get("args") or []),

@@ -16,7 +16,7 @@ from tests.fakes.fake_llm_provider import FakeLLMServer, Text, ToolCall
 from tests.gateway.test_run_progress_topics import _make_runner
 from tests.gateway.test_slack_clarify_buttons import _attach_auth_runner, _make_adapter
 from tests.waiting import async_wait_until
-from tools import clarify_gateway
+from approval import clarify_gateway
 from tools.clarify_tool import clarify_tool
 
 THREAD = "100.000"

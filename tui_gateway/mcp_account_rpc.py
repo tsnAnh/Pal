@@ -84,7 +84,7 @@ def aggregate_status(rows: list[dict]) -> str | None:
 
 def connector_reason(slug: str, rows: list[dict] | None = None) -> str | None:
     from hermes_cli.mcp_accounts import CONNECTED
-    from tools.mcp_oauth import pending_reauth_reason
+    from tools.mcp.auth.flows import pending_reauth_reason
 
     rows = account_rows(slug) if rows is None else rows
     if not rows:
@@ -95,7 +95,7 @@ def connector_reason(slug: str, rows: list[dict] | None = None) -> str | None:
 
 
 def status_rows(configured: Mapping[str, Any], plugins: Mapping[str, str | None], include_runtime: bool) -> list[dict]:
-    from tools.mcp_tool_discovery import get_mcp_status
+    from tools.mcp.manager import get_mcp_status
 
     out = []
     for entry in get_mcp_status(expand(configured), include_runtime=include_runtime):

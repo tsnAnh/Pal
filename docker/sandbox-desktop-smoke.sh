@@ -4,7 +4,7 @@
 #   docker/sandbox-desktop-smoke.sh <image>
 #
 # Proves, as the unprivileged `pn` user the gateway will exec desktop processes as:
-#   1. every binary tools/bot_desktop/launcher.sh and computer_use look for exists
+#   1. every binary bots/desktop/launcher.sh and computer_use look for exists
 #   2. the real launcher.sh brings up Xvnc + Xfce and publishes its env file
 #   3. the RFB socket answers the protocol handshake when relayed over `docker exec -i`
 #      stdio, which is exactly how the gateway bridge will reach it
@@ -36,8 +36,8 @@ docker exec -u pn "$CONTAINER" bash -c '
 
 echo "== 2. launcher.sh publishes a display"
 RUN_DIR=$(docker exec -u pn "$CONTAINER" mktemp -d)
-docker cp "$HERE/tools/bot_desktop/launcher.sh" "$CONTAINER:$RUN_DIR/launcher.sh"
-docker cp "$HERE/tools/bot_desktop/wallpaper.png" "$CONTAINER:$RUN_DIR/wallpaper.png"
+docker cp "$HERE/bots/desktop/launcher.sh" "$CONTAINER:$RUN_DIR/launcher.sh"
+docker cp "$HERE/bots/desktop/wallpaper.png" "$CONTAINER:$RUN_DIR/wallpaper.png"
 docker exec -u pn -w "$RUN_DIR" -d "$CONTAINER" bash -c '
   HERMES_BD_PROFILE=smoke HERMES_BD_DISPLAY_NUM=20 HERMES_BD_SOCKET="$PWD/rfb.sock" \
   HERMES_BD_XAUTH="$PWD/Xauthority" HERMES_BD_ENV_FILE="$PWD/env" HERMES_BD_CONFIG_HOME="$PWD/xdg" \
@@ -81,7 +81,7 @@ EOF
 echo "== 4. headed Chromium opens on the display"
 # Docker's default seccomp profile denies unprivileged user namespaces, so Chromium's own
 # layer-2 sandbox cannot start in any container; the container is the sandbox. The gateway's
-# launcher already injects this (tools/browser_launcher.needs_chromium_sandbox_bypass).
+# launcher already injects this (browser/launcher.needs_chromium_sandbox_bypass).
 docker exec -u pn -w "$RUN_DIR" "$CONTAINER" bash -c '
   set -e; set -a; . ./env; set +a
   chrome=$(ls /opt/playwright/chromium-*/chrome-linux*/chrome | head -1)

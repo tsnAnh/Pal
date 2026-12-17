@@ -10,7 +10,7 @@ from gateway.response_filters import (ROUTINE_OUTPUT_DISPLAY_KIND, is_intentiona
                                       strip_trailing_silence_marker)
 from session_rules.turns import FAILED_TURN_DISPLAY_KIND
 from tools.bot_dm_wire import without_reply_rule
-from tools.bot_mode_probe import NO_REPLY_MARKER
+from bots.roster_probe import NO_REPLY_MARKER
 
 Role = Literal["user", "assistant"]
 

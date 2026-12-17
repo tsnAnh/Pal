@@ -22,8 +22,9 @@ from gateway.desk.service import DecideStatus, Desk
 from gateway.platforms.event import MessageEvent
 from gateway.session import SessionSource, build_session_key
 from gateway.session_context import clear_session_vars, set_session_vars
-from tools import approval, mcp_action_gate, send_rules, slack_tools
-from tools.approval_context import set_current_observability_context
+from tools import mcp_action_gate, send_rules, slack_tools
+from approval import gate as approval
+from approval.context import set_current_observability_context
 from tui_gateway.desk_wire import item_wire
 
 TOKEN = "fake-token-do-not-use"

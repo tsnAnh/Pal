@@ -14,6 +14,8 @@ import re
 from hermes_time import now as _hermes_now
 from typing import Optional
 
+from cron.scheduler_failure_copy import script_failure_summary
+
 # Log-record parity with the origin module.
 logger = logging.getLogger("cron.scheduler")
 
@@ -200,8 +202,10 @@ def _inject_context_from(job: dict, prompt: str) -> tuple[str, bool]:
                 continue  # silent skip — no archive with a usable answer
             latest_output = _clip_to_context_budget(latest_output)
             if is_self:
+                from cron.delivery_outcome import previous_output_delivery_note
+                intro = f"{_SELF_CONTEXT_INTRO} {previous_output_delivery_note(job)}".rstrip()
                 prompt = _prepend_context_block(
-                    prompt, "Your previous run's output", _SELF_CONTEXT_INTRO, latest_output)
+                    prompt, "Your previous run's output", intro, latest_output)
             else:
                 prompt = _prepend_context_block(
                     prompt, f"Output from job '{source_job_id}'", _UPSTREAM_CONTEXT_INTRO,
@@ -375,13 +379,17 @@ def _per_run_tail(
                 interpreter=job.get("interpreter")))
         if success and not script_output:
             return None, False
-        heading, intro = (
-            ("Script Output", "The following data was collected by a pre-run script. "
-                              "Use it as context for your analysis.")
-            if success
-            else ("Script Error", "The data-collection script failed. Report this to the user.")
-        )
-        script_block = _prepend_context_block("", heading, intro, script_output)
+        if success:
+            heading, intro, body = (
+                "Script Output", "The following data was collected by a pre-run script. "
+                                 "Use it as context for your analysis.", script_output)
+        else:
+            logger.warning("Cron job '%s': pre-run script failed: %s", job.get("id"), script_output)
+            heading, intro, body = (
+                "Script Error", "The data-collection script failed. Report this to the user; its "
+                                "full output is in the Hermes log on this machine (`hermes logs errors`).",
+                script_failure_summary(script_output))
+        script_block = _prepend_context_block("", heading, intro, body)
     earlier_output, context_injected = _inject_context_from(job, "")
     # Durable per-job notepad; empty renders as "" so unused → byte-identical prompt.
     from cron import notepad as cron_notepad
@@ -400,7 +408,7 @@ def _per_run_tail(
 def _build_job_prompt(
     job: dict, prerun_script: Optional[tuple] = None, extra_prompt: Optional[str] = None,
     runtime_data_prompt: Optional[str] = None,
-) -> str:
+) -> Optional[str]:
     """Build the effective prompt for a cron job, optionally loading skills first.
     ``prerun_script``: cached ``(success, stdout)`` from a script the caller already ran (wake-gate
     check) — skips re-execution. ``extra_prompt``: user-authored per-run ``## Run Context`` for this

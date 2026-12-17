@@ -2,7 +2,7 @@ import pytest
 import pytest_asyncio
 
 from tests.gateway.bots_harness import FULL, READ, bots_state, call, failure, install_state
-from tools.bot_desktop import lease as bot_lease
+from bots.desktop import lease as bot_lease
 
 install = pytest.fixture(install_state)
 bots = pytest_asyncio.fixture(bots_state)

@@ -27,7 +27,7 @@ def _teach_failure(rid, exc) -> dict:
 
 
 def _teach_call(rid, fn, *args, **kwargs) -> dict:
-    from tools.bot_desktop import teach, teach_draft
+    from bots.desktop import teach, teach_draft
     try:
         return _ok(rid, fn(*args, **kwargs))
     except (teach.TeachError, teach_draft.DraftError) as exc:
@@ -44,14 +44,14 @@ def _teach_id(params: dict) -> str:
 @method("bot.teach.status")
 @_profile_scoped
 def _(rid, params: dict) -> dict:
-    from tools.bot_desktop import teach
+    from bots.desktop import teach
     return _teach_call(rid, teach.status)
 
 
 @method("bot.teach.start")
 @_profile_scoped
 def _(rid, params: dict) -> dict:
-    from tools.bot_desktop import teach
+    from bots.desktop import teach
     viewer_id = str(params.get("viewer_id") or "").strip()
     if not viewer_id:
         return _err(rid, _TEACH_ERR, "viewer_id required", data={"code": "not_in_control"})
@@ -63,35 +63,35 @@ def _(rid, params: dict) -> dict:
 @method("bot.teach.stop")
 @_profile_scoped
 def _(rid, params: dict) -> dict:
-    from tools.bot_desktop import teach
+    from bots.desktop import teach
     return _teach_call(rid, teach.stop, discard=bool(params.get("discard")))
 
 
 @method("bot.teach.prompt")
 @_profile_scoped
 def _(rid, params: dict) -> dict:
-    from tools.bot_desktop import teach_draft
+    from bots.desktop import teach_draft
     return _teach_call(rid, lambda: {"prompt": teach_draft.build_prompt(_teach_id(params))})
 
 
 @method("bot.teach.draft")
 @_profile_scoped
 def _(rid, params: dict) -> dict:
-    from tools.bot_desktop import teach_draft
+    from bots.desktop import teach_draft
     return _teach_call(rid, teach_draft.get, _teach_id(params))
 
 
 @method("bot.teach.draft.save")
 @_profile_scoped
 def _(rid, params: dict) -> dict:
-    from tools.bot_desktop import teach_draft
+    from bots.desktop import teach_draft
     return _teach_call(rid, teach_draft.save, _teach_id(params), str(params.get("content") or ""))
 
 
 @method("bot.teach.approve")
 @_profile_scoped
 def _(rid, params: dict) -> dict:
-    from tools.bot_desktop import teach_draft
+    from bots.desktop import teach_draft
     content, reviewed = params.get("content"), params.get("content_hash")
     return _teach_call(rid, teach_draft.approve, _teach_id(params), content if isinstance(content, str) else None,
                        reviewed if isinstance(reviewed, str) else None)
@@ -100,7 +100,7 @@ def _(rid, params: dict) -> dict:
 @method("bot.teach.discard")
 @_profile_scoped
 def _(rid, params: dict) -> dict:
-    from tools.bot_desktop import teach_draft
+    from bots.desktop import teach_draft
     return _teach_call(rid, teach_draft.discard, _teach_id(params))
 
 

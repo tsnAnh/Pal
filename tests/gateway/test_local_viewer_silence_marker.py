@@ -46,7 +46,8 @@ async def _streamed(monkeypatch, *responses):
             execution_result.reset(token)
             plugins._reset_plugin_managers_for_tests()
     frames = [(c.args[2], c.args[3]) for c in authority.publish_execution.call_args_list]
-    return "".join(payload.get("text") or "" for kind, payload in frames if kind in ("message.delta", "message.interim"))
+    return "".join(payload.get("text") or "" for kind, payload in frames
+                   if kind == "message.delta" or (kind == "message.interim" and not payload.get("already_streamed")))
 
 
 @pytest.mark.asyncio

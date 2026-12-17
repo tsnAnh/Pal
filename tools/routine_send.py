@@ -9,7 +9,7 @@ from typing import Any, Optional
 from cron.execution_identity import current_cron_job
 from cron.job_args import _normalize_deliver_param
 from cron.job_provenance import set_by_owner, written_by_owner
-from tools.approval_context import _is_cron_approval_context
+from approval.context import _is_cron_approval_context
 from tools.bot_mode_drafts import _carries_secret, _strings, classify_outbound, flatten_args
 
 _SIGILS = ("#", "@")

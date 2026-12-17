@@ -23,7 +23,7 @@ from typing import Optional
 from persistence.conversation.messages import (
     CONTENT_REFUSED_DISPLAY_KIND, CONTENT_REFUSED_METADATA_KEY, CONTENT_REFUSED_NOTICE,
 )
-from persistence.sqlite._schema_ddl import _ephemeral_child_sql, _sql_json_extract
+from persistence.sqlite._schema_ddl import _ephemeral_child_sql, _non_continuation_child_sql, _sql_json_extract
 
 logger = logging.getLogger("hermes_state")
 
@@ -82,7 +82,6 @@ def _is_final_reply(row) -> bool:
 
 
 def _continued_parent_sql() -> str:
-    from persistence.sqlite.conversation._store.sql_common import _non_continuation_child_sql
     return ("SELECT p.id FROM sessions c JOIN sessions p ON p.id = c.parent_session_id "
             "WHERE c.id = ? AND p.end_reason = 'compression'\n" + _non_continuation_child_sql("c.", "p.id"))
 
@@ -161,7 +160,7 @@ def _locked_tail(rows) -> Optional[list[tuple[Optional[int], list[int]]]]:
 def _repair_session(holder, conn, session_id: str, notice: str) -> str:
     """``"repaired"`` / ``"skipped"`` / ``"deferred"`` (live lease or compression lock) for one session,
     inside the caller's write transaction."""
-    from hermes_state_errors import SessionCompressionInProgressError, SessionTurnLeaseLostError
+    from persistence.sqlite._state.errors import SessionCompressionInProgressError, SessionTurnLeaseLostError
     from persistence.sqlite.conversation._store.messages import (
         _active_transcript_counts, _check_transcript_write_guards, _decode_display_metadata, _encode_display_metadata,
     )

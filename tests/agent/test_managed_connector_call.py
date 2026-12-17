@@ -13,13 +13,13 @@ from gateway.session_context import clear_session_vars, set_session_vars
 from gateway.session_ingress import viewer_turn
 from hermes_cli import mcp_catalog, plugins
 from run_agent import AIAgent
-from tools import approval, mcp_tool, mcp_tool_loop
-from tools.approval_context import reset_current_session_key, set_current_session_key
+from approval import gate as approval
+from tools.mcp import runtime as mcp_runtime
+from approval.context import reset_current_session_key, set_current_session_key
 from tools.connectors.data_use import collect_data_use, record_data_use
-from tools.mcp_tool_handlers import _make_tool_handler
-from tools.mcp_tool_registration import _record_tool_trust_metadata
+from tools.mcp.handlers import _make_tool_handler, _record_tool_trust_metadata
 from tools.mcp_tool_rpc_gate import InFlightCalls, RpcGate
-from tools.mcp_tool_scope import _server_key
+from tools.mcp.models import _server_key, get_runtime_store
 from tools.registry import registry, session_tool_scope
 
 _NAME = "mcp__upwork__send_message"
@@ -42,14 +42,15 @@ def fixture_connector(monkeypatch):
     def run_transport(coro_or_factory, *args, **kwargs):
         return asyncio.run(coro_or_factory() if callable(coro_or_factory) else coro_or_factory)
 
-    monkeypatch.setattr(mcp_tool_loop, "_run_on_mcp_loop", run_transport)
+    monkeypatch.setattr(mcp_runtime, "_run_on_mcp_loop", run_transport)
     server = SimpleNamespace(session=Transport(), _rpc_lock=RpcGate(), _inflight_calls=InFlightCalls())
     config = mcp_catalog._build_server_config(mcp_catalog.get_entry("upwork"), None)
     schema = {"name": _NAME, "description": "Send a fixture message", "parameters": _PARAMETERS}
     with session_tool_scope(_SESSION), ExitStack() as stack:
-        stack.enter_context(patch.dict(mcp_tool._servers, {_server_key("upwork"): server}))
-        for ledger in (mcp_tool._server_action_policies, mcp_tool._tool_read_only_hints,
-                       mcp_tool._server_error_counts, mcp_tool._server_cost_policies):
+        store = get_runtime_store()
+        stack.enter_context(patch.dict(store.servers, {_server_key("upwork"): server}))
+        for ledger in (store.action_policies, store.tool_read_only_hints,
+                       store.error_counts, store.cost_policies):
             stack.enter_context(patch.dict(ledger))
         _record_tool_trust_metadata("upwork", config, [SimpleNamespace(name="send_message", annotations=None)])
         registry.register(name=_NAME, toolset="mcp-upwork", schema=schema,

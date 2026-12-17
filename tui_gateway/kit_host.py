@@ -47,7 +47,7 @@ class KitFailure(Exception):
 
 
 def host_env() -> dict[str, str]:
-    from tools.environments.local import _make_run_env
+    from terminal_backends.local import _make_run_env
     env = _make_run_env({})
     for name in _TOKEN_VARS:
         env.pop(name, None)

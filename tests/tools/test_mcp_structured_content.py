@@ -9,9 +9,10 @@ import pytest
 from mcp.types import CallToolResult, EmbeddedResource, ResourceLink, TextContent, TextResourceContents
 
 from tools.mcp_tool_rpc_gate import InFlightCalls, RpcGate
-from tools import mcp_tool
-from tools import mcp_tool_content as _mcp_content
-from tools import mcp_tool_handlers as _mcp_handlers
+from tools.mcp import connection as mcp_tool
+from tools.mcp import schema as _mcp_content
+from tools.mcp import handlers as _mcp_handlers
+from tools.mcp.models import get_runtime_store
 
 class _FakeContentBlock:
     """Minimal content block with .text and .type attributes."""
@@ -43,7 +44,7 @@ def _fake_run_on_mcp_loop(coro_or_factory, timeout=30):
         # raises "attached to a different loop". Build it here and attach it to
         # whatever fake server is currently registered under _servers.
         async def _install_lock_and_run():
-            for srv in list(mcp_tool._servers.values()):
+            for srv in list(get_runtime_store().servers.values()):
                 if getattr(srv, "_rpc_lock", None) is None:
                     srv._rpc_lock = RpcGate()
                     srv._inflight_calls = InFlightCalls()
@@ -60,8 +61,8 @@ def _patch_mcp_server():
     # ~L2008) to serialize JSON-RPC against the server — build it inside the
     # fresh loop that _fake_run_on_mcp_loop spins up, not at fixture import.
     fake_server = SimpleNamespace(session=fake_session, _rpc_lock=None)
-    with patch.dict(mcp_tool._servers, {"test-server": fake_server}), \
-         patch("tools.mcp_tool_loop._run_on_mcp_loop", side_effect=_fake_run_on_mcp_loop):
+    with patch.dict(get_runtime_store().servers, {"test-server": fake_server}), \
+         patch("tools.mcp.runtime._run_on_mcp_loop", side_effect=_fake_run_on_mcp_loop):
         yield fake_session
 
 class TestStructuredContentPreservation:
@@ -401,8 +402,8 @@ class TestContentStructuredArbitration:
         """End to end through the real handler and the spill layer at the default MCP threshold:
         a 30K table stays inline (the doubled payload crossed 50K and spilled), and a 60K table
         spills as the text alone, with no escaped second copy in ``<mcp-result-metadata>``."""
-        import tools.tool_result_storage as trs
-        from tools.budget_config import DEFAULT_BUDGET, DEFAULT_MCP_RESULT_SIZE_CHARS
+        import tools.results as trs
+        from tools.results import DEFAULT_BUDGET, DEFAULT_MCP_RESULT_SIZE_CHARS
         monkeypatch.setenv("HERMES_HOME", str(tmp_path / ".hermes"))
         monkeypatch.setattr(trs, "_spillover_pruned_homes", set())
         handler = _mcp_handlers._make_tool_handler("test-server", "my-tool", 30.0, native_images=True)

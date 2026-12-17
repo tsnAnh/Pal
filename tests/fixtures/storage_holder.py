@@ -19,6 +19,68 @@ def raw_holder(store):
     return _sqlite_store(store).holder()
 
 
+def while_writer_mutex_held(store, monkeypatch, read):
+    """Run ``read()`` while another thread holds *store*'s writer mutex, with the holder's shared read pool
+    exhausted so a read served from the store's own handle would wait on that mutex; assert it did not wait and return
+    ``read()``'s result."""
+    import threading
+
+    holder = raw_holder(store)
+    monkeypatch.setattr(holder, "_checkout_read_conn", lambda: None)
+    held, read_done, timed_out = threading.Event(), threading.Event(), threading.Event()
+
+    def hold_writer():
+        with holder._lock:
+            held.set()
+            if not read_done.wait(10):
+                timed_out.set()
+
+    writer = threading.Thread(target=hold_writer, daemon=True)
+    writer.start()
+    try:
+        assert held.wait(10)
+        result = read()
+    finally:
+        read_done.set()
+        writer.join(10)
+    assert not timed_out.is_set(), "the read waited for the writer mutex"
+    return result
+
+
+def long_reads_held(store) -> int:
+    """How many long-read slots are held on *store*'s file."""
+    import persistence_assembly
+    from persistence.sqlite._state import readpool
+
+    path = persistence_assembly.store_location(store.scope)
+    assert path is not None
+    return readpool._read_budget_for(path).long_reads()
+
+
+def count_reader_opens(monkeypatch):
+    """Record each ``open_persistence_reader`` call's target; returns the list it appends to."""
+    import persistence_assembly
+
+    opens = []
+    real = persistence_assembly.open_persistence_reader
+
+    def counting(target, *args, **kwargs):
+        opens.append(target)
+        return real(target, *args, **kwargs)
+
+    monkeypatch.setattr(persistence_assembly, "open_persistence_reader", counting)
+    return opens
+
+
+def omit_session_list_revision(conn):
+    """Make a test store predate the derived list revision before simulating old schema."""
+    from persistence.sqlite._schema_ddl import SESSIONS_LIST_REVISION_KEY, SESSIONS_LIST_REVISION_TRIGGERS
+
+    for trigger in SESSIONS_LIST_REVISION_TRIGGERS:
+        conn.execute(f"DROP TRIGGER IF EXISTS {trigger}")
+    conn.execute("DELETE FROM state_meta WHERE key = ?", (SESSIONS_LIST_REVISION_KEY,))
+
+
 def holder_type():
     """The SQLite backend's holder class, for a test that wraps every holder's writes."""
     from persistence.sqlite._holder import StoreHolder
@@ -190,6 +252,14 @@ def read_busy_timeout_seam():
     return _holder, "_READ_BUSY_TIMEOUT_S"
 
 
+def drift_probe_seam():
+    """``(module, name)``: the backend's holder module and the name of the declared-schema probe a browse's read-only
+    open runs on its connection (``name(conn, home)``: the missing table or column, or None), for a stub patched
+    where the holder looks it up."""
+    from persistence.sqlite import _holder
+    return _holder, "declared_schema_drift"
+
+
 def store_copy_seam():
     """``(module, name)``: the backend's backup module and the name of the WAL-safe file copy the store admin's
     ``backup_to`` runs (``name(src, dst, *, timeout_seconds)``, False when no snapshot could be made), for a stub
@@ -250,13 +320,13 @@ def hosted_attachment_setup_seam():
 def header_probe_fds():
     """``(lock, fds)``: the backend's open ``state.db`` header probes by path (``fds[path]`` is ``(fd, dev, ino)``)
     and the lock guarding them, for a fixture that closes the probes its own test opened."""
-    import hermes_state_dbfile as dbfile
+    from persistence.sqlite._state import dbfile
     return dbfile._HEADER_PROBE_LOCK, dbfile._HEADER_PROBE_FDS
 
 
 def state_db_replaced_error():
     """The error the backend raises on a read or write of a ``state.db`` replaced under the open store."""
-    from hermes_state_errors import StateDbReplacedError
+    from persistence.sqlite._state.errors import StateDbReplacedError
     return StateDbReplacedError
 
 

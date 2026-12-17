@@ -6,7 +6,7 @@ from __future__ import annotations
 import os
 import subprocess
 
-from tools.bot_desktop import x11_browser
+from bots.desktop import x11_browser
 
 
 def test_child_gets_only_the_profiles_display_and_the_gateway_env_is_untouched(monkeypatch):

@@ -7,7 +7,7 @@ import pytest
 def test_unsupported_launch_options_fail_before_connection(monkeypatch, capsys):
     from hermes_cli import gateway_chat
     calls = []
-    monkeypatch.setattr(gateway_chat, "connect_gateway", lambda: calls.append(True))
+    monkeypatch.setattr(gateway_chat, "connect_gateway", lambda **_kw: calls.append(True))
     for option in ("image", "worktree", "run_budget"):
         args = argparse.Namespace(**{option: True})
         assert gateway_chat.launch_from_args(args) == 2
@@ -42,7 +42,7 @@ def test_refusals_name_the_replacement_and_a_runnable_safe_mode_example(monkeypa
     """An exit-2 refusal tells the user where every refused flag went; the safe-mode
     refusal prints a command they can run as-is."""
     from hermes_cli import gateway_chat
-    monkeypatch.setattr(gateway_chat, "connect_gateway", lambda: pytest.fail("connected"))
+    monkeypatch.setattr(gateway_chat, "connect_gateway", lambda **_kw: pytest.fail("connected"))
     assert gateway_chat.launch_from_args(argparse.Namespace(worktree=True, run_budget=30.0)) == 2
     err = capsys.readouterr().err
     assert "--worktree: use" in err and "hermes --tui -w" in err
@@ -75,7 +75,7 @@ async def test_creation_preserves_advertised_cwd_model_and_toolsets(monkeypatch,
             return {"stored_session_id": "stored"}
 
     @asynccontextmanager
-    async def connected():
+    async def connected(**_kw):
         yield Peer()
 
     async def rendered(self, query, *, oneshot):
@@ -107,7 +107,7 @@ async def test_finite_runs_create_oneshot_sessions_and_explicit_source_wins(monk
     from contextlib import asynccontextmanager
     from hermes_cli import gateway_chat
     from hermes_cli.gateway_chat_view import GatewayChatView
-    created, sources = [], ["cli", "tool", "oneshot"]
+    created, sources, dials = [], ["cli", "tool", "oneshot"], []
 
     class Peer:
         async def rpc(self, method, **params):
@@ -117,7 +117,8 @@ async def test_finite_runs_create_oneshot_sessions_and_explicit_source_wins(monk
             return {"stored_session_id": "stored"}
 
     @asynccontextmanager
-    async def connected():
+    async def connected(**kw):
+        dials.append(kw)
         yield Peer()
 
     async def rendered(self, query, *, oneshot):
@@ -132,6 +133,12 @@ async def test_finite_runs_create_oneshot_sessions_and_explicit_source_wins(monk
     sources.remove("oneshot")
     assert await gateway_chat.run_gateway_chat(argparse.Namespace(query="q", quiet=True)) == 0
     assert created == ["oneshot", "oneshot", "tool", "cli"]
+    # A finite run that has to start the gateway starts a sessions-only one (no bot, no cron ticker).
+    assert dials == [{"sessions_only": True}] * 4
+    monkeypatch.setattr(gateway_chat.sys.stdin, "isatty", lambda: True, raising=False)
+    monkeypatch.setattr(gateway_chat.sys.stdout, "isatty", lambda: True, raising=False)
+    assert await gateway_chat.run_gateway_chat(argparse.Namespace()) == 0
+    assert dials[-1] == {"sessions_only": False}, "an interactive chat keeps starting the full gateway"
 
 
 @pytest.mark.asyncio
@@ -158,6 +165,29 @@ async def test_rpc_preserves_notifications_and_errors():
                 assert event["params"]["text"] == "reply"
 
 
+def test_every_relocation_hint_names_a_command_that_parses():
+    """A refusal that points at `hermes --tui --checkpoints` / `hermes --tui -v` must not send the
+    user to a command argparse rejects."""
+    import re
+    import shlex
+    from hermes_cli import gateway_chat
+    from hermes_cli.main import _build_cli_parser
+    parser = _build_cli_parser()
+    parser = parser[0] if isinstance(parser, tuple) else parser
+    for hint in gateway_chat._RELOCATED.values():
+        for command in re.findall(r"`(hermes [^`]*)`", hint):
+            parser.parse_args([arg for arg in shlex.split(command)[1:] if not arg.startswith("<")])
+
+
+def test_one_letter_alias_refusal_names_a_flag_the_user_can_type(monkeypatch, capsys):
+    """`cli.main(w=True)` (`python cli.py -w`) is refused as `-w`; `--w` is not an option anywhere."""
+    from hermes_cli import gateway_chat
+    monkeypatch.setattr(gateway_chat, "connect_gateway", lambda **_kw: pytest.fail("connected"))
+    assert gateway_chat.launch_from_args(argparse.Namespace(w=True)) == 2
+    err = capsys.readouterr().err
+    assert "options: -w." in err and "\n  -w: use `hermes --tui -w`" in err and "--w" not in err
+
+
 @pytest.mark.asyncio
 async def test_documented_env_opt_ins_ride_the_classic_create_and_bypass_needs_a_model(monkeypatch, tmp_path, capsys):
     """N24: the auto-started owner no longer inherits the environment, so HERMES_IGNORE_RULES / HERMES_SAFE_MODE / HERMES_IGNORE_USER_CONFIG / HERMES_ACCEPT_HOOKS
@@ -178,7 +208,7 @@ async def test_documented_env_opt_ins_ride_the_classic_create_and_bypass_needs_a
             return {"stored_session_id": "stored"}
 
     @asynccontextmanager
-    async def connected():
+    async def connected(**_kw):
         yield Peer()
 
     async def rendered(self, query, *, oneshot):
@@ -192,7 +222,7 @@ async def test_documented_env_opt_ins_ride_the_classic_create_and_bypass_needs_a
     monkeypatch.setenv("HERMES_IGNORE_USER_CONFIG", "true")
     assert await gateway_chat.run_gateway_chat(argparse.Namespace(query="q", quiet=True, model="m")) == 0
     assert all(created[0].get(flag) is True for flag in flags), created[0]
-    monkeypatch.setattr(gateway_chat, "connect_gateway", lambda: pytest.fail("connected"))
+    monkeypatch.setattr(gateway_chat, "connect_gateway", lambda **_kw: pytest.fail("connected"))
     for name in ("HERMES_IGNORE_RULES", "HERMES_SAFE_MODE", "HERMES_ACCEPT_HOOKS"):
         monkeypatch.delenv(name)
     assert gateway_chat.launch_from_args(argparse.Namespace(query="q")) == 1
@@ -225,7 +255,7 @@ async def test_launch_key_flags_are_never_silently_dropped(monkeypatch, tmp_path
                     "info": {"launch_request": {"source": "cli", "model": "m"}}}
 
     @asynccontextmanager
-    async def connected():
+    async def connected(**_kw):
         yield Peer()
 
     async def rendered(self, query, *, oneshot):
@@ -292,7 +322,7 @@ async def test_oneshot_z_writes_no_session_lines_to_stderr_like_main(monkeypatch
             return {"stored_session_id": "stored-z"}
 
     @asynccontextmanager
-    async def connected():
+    async def connected(**_kw):
         yield Peer()
 
     async def rendered(self, query, *, oneshot):

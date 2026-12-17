@@ -8,9 +8,10 @@ from typing import Optional
 
 from gateway.session_context import current_turn_event, get_session_env
 from hermes_constants import get_hermes_home
-from tools import approval_context, outbound_send_grant
+from approval import context as approval_context
+from tools import outbound_send_grant
 from tools.approval_card_text import owner_language, rule_line
-from tools.approval_context import get_current_session_key
+from approval.context import get_current_session_key
 from tools.details_bubble import post_line
 from tools.mcp_action_gate import approver_present
 from tools.owner_decisions.capture import is_owner_actor

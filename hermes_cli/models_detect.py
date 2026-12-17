@@ -49,7 +49,7 @@ def _single_native_vendor(provider: str) -> Optional[str]:
     endpoints, multi-vendor resellers and providers without a catalog. An id the classifier cannot
     place (Bedrock ``us.anthropic.claude-…``) is evidence the provider is NOT single-vendor."""
     from hermes_cli.model_normalize import detect_vendor
-    from hermes_cli.models import _AGGREGATOR_PROVIDERS, _PROVIDER_MODELS, normalize_provider
+    from hermes_cli.models import _AGGREGATOR_PROVIDERS, normalize_provider, static_catalog
 
     provider = (provider or "").strip().lower()
     if provider in _SKIP or provider.startswith("custom:"):
@@ -57,7 +57,7 @@ def _single_native_vendor(provider: str) -> Optional[str]:
     normalized = normalize_provider(provider)
     if normalized in _SKIP or normalized in _AGGREGATOR_PROVIDERS:
         return None
-    native = {detect_vendor(mid) for mid in _PROVIDER_MODELS.get(normalized, ())}
+    native = {detect_vendor(mid) for mid in static_catalog(normalized)}
     return native.pop() if len(native) == 1 else None
 
 

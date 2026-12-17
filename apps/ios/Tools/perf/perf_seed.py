@@ -45,25 +45,14 @@ async def find_or_create_chat(rpc, profile, title=BOT_CHAT_TITLE):
 
 
 def write_corpus(profile_dir, session_id, corpus, reset):
-    from hermes_state import SessionDB
-
-    database = SessionDB(db_path=profile_dir / "state.db")
-    try:
-        existing = database.get_session(session_id)
-        if existing and int(existing.get("message_count") or 0) > 0:
-            if not reset:
-                return int(existing["message_count"])
-            database._write_sql("DELETE FROM messages WHERE session_id = ?", (session_id,))
-            database._write_sql("UPDATE sessions SET message_count = 0, tool_call_count = 0 WHERE id = ?", (session_id,))
-        for row in corpus.rows:
-            database.append_message(
-                session_id, row.role, row.content, tool_name=row.tool_name, tool_calls=row.tool_calls,
-                tool_call_id=row.tool_call_id, timestamp=row.timestamp, display_kind=row.display_kind)
-        database._write_sql(
-            "UPDATE sessions SET started_at = ?, last_activity_at = ? WHERE id = ?",
-            (corpus.rows[0].timestamp, corpus.rows[-1].timestamp, session_id))
-    finally:
-        database.close()
+    existing = perf_common.stored_message_count(profile_dir, session_id)
+    if existing and not reset:
+        return existing
+    perf_common.append_rows(profile_dir, session_id, [
+        {"role": row.role, "content": row.content, "tool_name": row.tool_name, "tool_calls": row.tool_calls,
+         "tool_call_id": row.tool_call_id, "timestamp": row.timestamp, "display_kind": row.display_kind}
+        for row in corpus.rows], reset=bool(existing))
+    perf_common.stamp_session_times(profile_dir, session_id, corpus.rows[0].timestamp, corpus.rows[-1].timestamp)
     return 0
 
 
@@ -82,23 +71,15 @@ async def seed_profile(rpc, home, profile, rows, now, reset, marked):
 
 
 def write_library_backlog(profile_dir, session_id, count, now):
-    from hermes_state import SessionDB
-
-    database = SessionDB(db_path=profile_dir / "state.db")
-    try:
-        existing = database.get_session(session_id)
-        if existing and int(existing.get("message_count") or 0) > 0:
-            return int(existing["message_count"])
-        oldest = now - LIBRARY_BACKLOG_AGE_SECONDS
-        for number in range(count):
-            database.append_message(
-                session_id, "assistant", f"Saved https://example.com/library/item-{number:03d} for later.",
-                timestamp=oldest + number * 60)
-        database._write_sql(
-            "UPDATE sessions SET started_at = ?, last_activity_at = ? WHERE id = ?",
-            (oldest, oldest + count * 60, session_id))
-    finally:
-        database.close()
+    existing = perf_common.stored_message_count(profile_dir, session_id)
+    if existing:
+        return existing
+    oldest = now - LIBRARY_BACKLOG_AGE_SECONDS
+    perf_common.append_rows(profile_dir, session_id, [
+        {"role": "assistant", "content": f"Saved https://example.com/library/item-{number:03d} for later.",
+         "timestamp": oldest + number * 60}
+        for number in range(count)])
+    perf_common.stamp_session_times(profile_dir, session_id, oldest, oldest + count * 60)
     return 0
 
 

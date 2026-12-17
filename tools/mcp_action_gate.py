@@ -20,6 +20,8 @@ from typing import TYPE_CHECKING, Any, Callable, Mapping, Optional
 
 from tools.mcp_accounts import display_name
 from tools.registry import tool_error
+from tools.mcp.models import _key_name, _key_visible_in_scope, get_runtime_store
+from tools.mcp.schema import mcp_prefixed_tool_name
 
 if TYPE_CHECKING:
     from tools.send_rules import Destination
@@ -206,7 +208,7 @@ def build_card(server_name: str, tool_name: str, args: Mapping) -> dict:
     """The approval card, built from the call alone. Tool output never reaches it. A call that carries a chat
     message reads as the message, its recipient's name and its attachment names; any other call lists its fields."""
     from tools.bot_mode_drafts import DRAFT_KIND, flatten_args
-    from tools.mcp_tool_handlers import _mask_secret_fields
+    from tools.mcp.policy import _mask_secret_fields
     shown = _mask_secret_fields(dict(args))
     flat = flatten_args(shown)
     message = _full_text(_nested(shown, _TEXT_KEYS))
@@ -231,7 +233,8 @@ def build_card(server_name: str, tool_name: str, args: Mapping) -> dict:
 
 def _approve(server_name: str, tool_name: str, args: Mapping, prefixed: str,
              destination: Optional[Destination]) -> Optional[str]:
-    from tools import approval, send_rules
+    from approval import gate as approval  # health: allow PLC0415 -- approval.gate reaches tools.mcp_action_gate while it is initializing; import-time cycle
+    from tools import send_rules  # health: allow PLC0415 -- tools.send_rules reaches tools.mcp_action_gate while it is initializing; import-time cycle
     card = build_card(server_name, tool_name, args)
     draft = card["draft"]
     result = approval.request_draft_approval(
@@ -251,16 +254,15 @@ def prompting_call(prefixed: str) -> Optional[tuple[str, str]]:
     """``(server, tool)`` when a call to the connector tool registered as ``prefixed`` raises the owner's card in
     ``gate``: an action, or a read of a connector whose reads ask. None for a read, a refused step and any tool
     this process holds no action policy for."""
-    from tools import mcp_connector_policy
-    from tools.mcp_tool_common import _core
-    from tools.mcp_tool_schema import mcp_prefixed_tool_name
-    from tools.mcp_tool_scope import _key_name, _key_visible_in_scope
-    scope = _core._mcp_registry_scope()
-    for key, policy in list(_core._server_action_policies.items()):
+    from tools.mcp.models import _mcp_registry_scope  # health: allow PLC0415 -- tests patch `tools.mcp.models._mcp_registry_scope` at its source; the call-time lookup keeps that patch effective
+    from tools import mcp_connector_policy  # health: allow PLC0415 -- tools.mcp_connector_policy imports ACTION from this module; import-time cycle
+    store = get_runtime_store()
+    scope = _mcp_registry_scope()
+    for key, policy in list(store.action_policies.items()):
         if not _key_visible_in_scope(key, scope):
             continue
         server = _key_name(key)
-        tools = {*_core._tool_read_only_hints.get(key, ()), *policy.read_tools}
+        tools = {*store.tool_read_only_hints.get(key, ()), *policy.read_tools}
         tool = next((t for t in sorted(tools) if mcp_prefixed_tool_name(server, t) == prefixed), None)
         if tool is None:
             continue
@@ -275,7 +277,7 @@ def approver_present() -> bool:
     """True only on a turn the owner's own app submitted, with that app attached and able to answer. A delegated
     child, a cron or single-query run and a finite one-shot turn never qualify, even inside such a chat."""
     from agent.delegation_context import is_delegated_child_context
-    from tools import approval_context
+    from approval import context as approval_context
     return (not is_delegated_child_context() and not approval_context._no_user_can_answer()
             and approval_context.is_viewer_turn_with_approver())
 
@@ -290,13 +292,13 @@ def _gate(policy: ActionPolicy, server_name: str, tool_name: str, args: Optional
         return None, None
     if kind == REFUSED:
         return tool_error(policy.refused_message, code=ACTION_REFUSED), None
-    from tools.approval_context import get_current_session_key
+    from approval.context import get_current_session_key
     from tools.tainted_turn_gate import spend_call_grant
     if spend_call_grant("mcp_", prefix=True):
         return None, ActionGrant(call_digest(server_name, tool_name, dict(args or {})))
     from tools import routine_send
     from tools.bot_mode_drafts import policy_for_profile
-    from tools.mcp_tool_schema import mcp_prefixed_tool_name
+    from tools.mcp.schema import mcp_prefixed_tool_name
     prefixed = mcp_prefixed_tool_name(server_name, tool_name)
     if reason := routine_send.reason_for_tool(prefixed, args or {}):
         if policy_for_profile() is None:

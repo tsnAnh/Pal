@@ -96,7 +96,7 @@ def _lone_call_id(row: ChatRow) -> Optional[str]:
 
 
 def _index(rows: Sequence[ChatRow]) -> _RowIndex:
-    from tools.process_registry_notifications import completion_process_id
+    from agent.completion_notices.rendering import completion_process_id
     index = _RowIndex()
     for row in rows:
         if row.role == "tool" and row.probe:

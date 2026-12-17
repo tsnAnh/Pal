@@ -31,7 +31,7 @@ def _live_records(server, durable_id: str) -> list[tuple[str, dict]]:
 
 
 def _kill_session_processes(session_keys: set[str], owners: set[str]) -> int:
-    from tools.process_registry import process_registry
+    from terminal_backends.process_registry import process_registry
     with process_registry._lock:
         ids = [
             proc.id for proc in process_registry._running.values()
@@ -44,9 +44,9 @@ def _kill_session_processes(session_keys: set[str], owners: set[str]) -> int:
 
 def stop_session_work(durable_id: str, live: list[tuple[str, dict]], *, reason: str) -> dict[str, int]:
     """Explicit-stop one local session's leftovers and the handoffs it started."""
-    from tools.async_delegation import interrupt_for_session
+    from agent.subagents.background import interrupt_for_session
     from tools.bot_handoff_ledger import take_handoffs
-    from tools.bot_live_delivery import authority_stop
+    from bots.live_delivery import authority_stop
 
     keys = {durable_id} | {str(record.get("session_key") or "") for _, record in live}
     owners = {durable_id} | {str(getattr(record.get("agent"), "session_id", "") or "") for _, record in live}

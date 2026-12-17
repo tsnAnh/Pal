@@ -101,7 +101,7 @@ def _read_bounded(stream: Any, keep: int, keep_tail: bool, read_limit: int) -> t
 def child_env(home: Path, secret_keys: Iterable[str] = (), *, pin_gh_config: bool = False) -> dict[str, str]:
     # the launch profile's credentials must not reach a CLI that acts for another profile
     from agent.secret_scope import build_profile_secret_scope
-    from tools.environments.local import _is_routed_home, hermes_subprocess_env, served_profile_child_env
+    from terminal_backends.local import _is_routed_home, hermes_subprocess_env, served_profile_child_env
 
     env = served_profile_child_env(
         base=hermes_subprocess_env(inherit_credentials=False), target_home=str(home), inherit_credentials=False)

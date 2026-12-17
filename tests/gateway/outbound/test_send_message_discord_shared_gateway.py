@@ -92,7 +92,7 @@ def _call_tool(args):
     profile_config = SimpleNamespace(platforms={}, get_home_channel=lambda _platform: None)
     with patch("gateway.config.load_gateway_config", return_value=profile_config), \
             patch("gateway.outbound.send._authorize_relay_target", return_value=None), \
-            patch("tools.interrupt.is_interrupted", return_value=False), \
+            patch("tools.context.is_interrupted", return_value=False), \
             patch("model_tools._run_async", side_effect=lambda coro: asyncio.run(coro)), \
             patch("gateway.mirror.mirror_to_session", return_value=False):
         return json.loads(send_message_tool(args))
@@ -210,7 +210,7 @@ def test_a_profile_that_owns_a_token_keeps_its_own_standalone_send(world):
     from gateway.outbound.send import send_message_tool
     with _in_the_gateway(world), patch("gateway.config.load_gateway_config", return_value=owned), \
             patch("gateway.outbound.send._authorize_relay_target", return_value=None), \
-            patch("tools.interrupt.is_interrupted", return_value=False), \
+            patch("tools.context.is_interrupted", return_value=False), \
             patch("model_tools._run_async", side_effect=lambda coro: asyncio.run(coro)), \
             patch("gateway.mirror.mirror_to_session", return_value=False), \
             patch("gateway.outbound.send._plugin_standalone_sender", return_value=(own_sender, None)):

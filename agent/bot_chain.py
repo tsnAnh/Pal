@@ -83,7 +83,7 @@ def on_turn_start(agent: Any, turn_author: Optional[dict], display_kind: Optiona
         return
     from gateway.response_filters import is_machinery_display_kind
     from tools.bot_dm_wire import is_reply_wake
-    from tools.bot_mode_probe import NO_REPLY_MARKER
+    from bots.roster_probe import NO_REPLY_MARKER
     now = time.monotonic()
     with _LOCK:
         key = _bound_key(agent)
@@ -148,7 +148,7 @@ class Admission:
 def admit_send(agent: Any, recipients: list[str], body: str) -> Admission:
     """Check one ``message_agent`` call to ``recipients`` (resolved identities, see the module doc).
     Admitted recipients reserve their ask and the call's hop until ``Admission.release``."""
-    from tools.bot_mode_dm_coordination import scheduled_run
+    from bots.dm_coordination import scheduled_run
 
     settings = _settings()
     if not settings.enabled:

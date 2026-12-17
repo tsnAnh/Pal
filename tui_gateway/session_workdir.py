@@ -86,7 +86,7 @@ def _profile_terminal_policy(profile_home) -> dict:
     unreadable profile."""
     if not profile_home:
         return {}
-    from tools.terminal_scope import TerminalPolicyUnavailable, build_profile_terminal_scope
+    from terminal_backends.terminal_scope import TerminalPolicyUnavailable, build_profile_terminal_scope
     try:
         return build_profile_terminal_scope(Path(profile_home))
     except TerminalPolicyUnavailable:
@@ -294,7 +294,7 @@ def _host_cwd_is_terminal_cwd(profile_home) -> bool:
     backend = _bound_terminal_backend(profile_home)
     if backend in {"local", "docker"}:
         return True
-    from tools.terminal_tool_config import _BUILTIN_BACKENDS
+    from terminal_backends.config import _BUILTIN_BACKENDS
     if backend in _BUILTIN_BACKENDS:
         return False
     # An unknown or unloaded plugin is treated as remote: sending it a host path is the failure this guards. The
@@ -511,14 +511,14 @@ def _register_session_cwd(session: dict | None) -> None:
         hints.rebind_working_dir(str(session.get("cwd")))
     with contextlib.suppress(Exception):
         from tools.terminal_tool import _ensure_terminal_env_bridged, register_task_env_overrides
-        from tools.terminal_tool_config import _tenv, _tenv_bool
+        from terminal_backends.config import _tenv, _tenv_bool
         cwd, cwd_source = _terminal_task_cwd_with_source(session)
         # The cwd/override record is keyed by the ROUTED home (#123989). session.create is a plain
         # @method, so bind the session's own profile home here or the record lands under the raw key
         # and the scoped turn (`profile:<p>:<key>`) misses it until the first `cd`. Callers already
         # inside the session's scope (the turn) bind nothing: the routed home is theirs already.
         import hermes_constants as hc
-        from tools.terminal_scope import TerminalPolicyUnavailable, install_and_reset_profile_terminal_scope
+        from terminal_backends.terminal_scope import TerminalPolicyUnavailable, install_and_reset_profile_terminal_scope
 
         with contextlib.ExitStack() as stack:
             profile_home = session.get("profile_home")
@@ -597,7 +597,7 @@ def _ensure_session_db_row(session: dict) -> bool:
     See #98924.
     """
     if not (key := session.get("session_key")):
-        return
+        return True
     # Persist into the session's own profile db (global remote mode), not the launch profile's — otherwise the unified
     # list mis-tags the row and resume 404s ("session not found").
     profile_home = session.get("profile_home")
@@ -630,6 +630,10 @@ def _ensure_session_db_row(session: dict) -> bool:
                 # backfill ran stayed NULL forever: profile-keyed matching then drops them from the sidebar
                 # and deep links can't resolve them (#99222).
                 profile_name=profile_name_for_home(profile_home) or _current_profile_name()))
+            # The first prompt and teammate tools check persisted ownership, not the draft hint.
+            # Use the same title claim as session.title; a duplicate must not authorize this chat.
+            if session.get("pending_title") == "Bot Chat" and not session.get("parent_session_id"):
+                _title_read(session, persistence, key)  # ty: ignore[unresolved-reference]  # bound by method_ctx
             # Born hidden (session.create hidden=true, or set_hidden before the row existed): apply the deferred intent.
             if session.get("pending_hidden"):
                 try:
@@ -680,7 +684,7 @@ def _workdir_reraise_disk_full(exc: BaseException, log_msg: str) -> None:
     from storage_errors import is_disk_full_error
     if is_disk_full_error(exc):
         raise exc
-    logger.debug(log_msg, exc_info=True)
+    logger.debug(log_msg, exc_info=exc)
 
 
 # Seed row fields copied from the parent transcript. display_kind/metadata: timeline markers ride as role=user;
@@ -736,6 +740,8 @@ def _persist_branch_seed(session: dict) -> None:
             # Bounded-chunk transactions (see #23254): a branch seed can be hundreds of rows; chunking keeps
             # each BEGIN IMMEDIATE short so concurrent writers aren't starved.
             batch = persistence.messages.append_batch(key, [_new_message(row) for row in seed], chunk_rows=500)
+            if session.get("parent_session_id") and (patch_cfg := getattr(persistence.sessions, "patch_model_config", None)):
+                patch_cfg(key, {"_fork_after_row_id": max((int(o.id) for o in batch.outcomes if o.id is not None), default=0)})
             for row, outcome in zip(seed, batch.outcomes):  # the row state the write gave each seed row
                 row.update({k: v for k, v in outcome.as_row_annotation().items() if v is not None})
             with session["history_lock"]:
@@ -1013,7 +1019,7 @@ def _set_session_cwd(session: dict, cwd: str) -> str:
     # The synchronous DB write claims ordering authority; git probes may publish only for that exact generation.
     _persist_session_cwd_and_schedule_git_meta(session, resolved)
     with contextlib.suppress(Exception):
-        from tools.terminal_tool_lifecycle import cleanup_vm
+        from terminal_backends.lifecycle import cleanup_vm
         cleanup_vm(session["session_key"])
     return resolved
 

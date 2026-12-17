@@ -4,7 +4,7 @@ from types import SimpleNamespace
 
 import pytest
 
-from hermes_state_runtime import RuntimeStoreError
+from persistence.core.errors import AuthorityRefusal as RuntimeStoreError
 
 GATEWAY_ID = 'gw-instance'
 PROFILE_ID = '/profiles/owner'
@@ -119,7 +119,8 @@ async def test_real_api_ws_dial_reads_board_and_refuses_writes(seeded, capsys):
     from gateway.config import GatewayConfig
     from gateway.control_socket import GatewayControlServer
     from gateway.run import GatewayRunner
-    from gateway.run_runtime import initialize_gateway_runtime, publish_gateway_runtime_ready, start_gateway_runtime_api
+    from gateway.run_runtime import initialize_gateway_runtime, publish_gateway_runtime_ready
+    from gateway.run_runtime_listener import start_gateway_runtime_api
     from gateway.runtime_ownership import process_ownership
     from hermes_cli import web_server as web
     from hermes_constants import get_hermes_home

@@ -1,5 +1,6 @@
 """GatewaySessionStore: main's ``_session_db`` facade over gateway verbs (scripted gateway, no live one)."""
 import asyncio
+import os
 import types
 from contextlib import asynccontextmanager
 
@@ -781,6 +782,7 @@ def test_new_session_keeps_the_runs_launch_policy(store, monkeypatch):
             params["skills"], params["toolsets"]) == (3, True, 60.0, True, ["arxiv"], ["file"]), params
     assert "model" not in params and "provider" not in params
 
+
 def test_exported_ignore_rules_never_refuses_a_bare_resume(store, monkeypatch):
     """CLI-2: an exported HERMES_IGNORE_RULES is creation policy only, so a bare `hermes -c` continues a
     session created without it (Desktop, Ink, before the export); a typed --ignore-rules is still refused,
@@ -844,7 +846,7 @@ def test_clear_banner_shows_the_new_gateway_sessions_tools_and_short_label(store
     monkeypatch.setattr("hermes_cli.banner.build_welcome_banner", lambda **kw: banners.append(kw))
     monkeypatch.setattr(cli_mod, "get_tool_definitions", lambda **_kw: pytest.fail("walked the CLI's registry"))
     monkeypatch.setattr(cli_mod, "_cprint", lambda *_a: None)
-    monkeypatch.setattr("shutil.get_terminal_size", lambda *_a: types.SimpleNamespace(columns=200, lines=50))
+    monkeypatch.setattr("shutil.get_terminal_size", lambda *_a, **_kw: os.terminal_size((200, 50)))
     shell = HermesCLI.__new__(HermesCLI)
     shell.__dict__.update(
         _session_db=db, session_id="local-old", compact=False, model="fake-model", provider="custom",

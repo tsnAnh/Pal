@@ -4,7 +4,7 @@ import stat
 import pytest
 
 import tools.browser_use_cli as bu_cli
-from tools import browser_session as bs
+from browser import session as bs
 from tools.auth_required import AuthNeed, detect
 from tools.browser_use_login_wall import SENTINEL
 
@@ -13,7 +13,7 @@ from tools.browser_use_login_wall import SENTINEL
 def _local_browser(monkeypatch):
     monkeypatch.setattr(bs, "get_session_info", lambda key: {
         "cdp_url": f"ws://127.0.0.1:47000/devtools/browser/{key}", "features": {"local": True}})
-    from tools import browser_supervisor
+    from browser import supervisor as browser_supervisor
 
     class _Registry:
         def get_or_start(self, *a, **kw):

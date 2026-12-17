@@ -23,9 +23,9 @@ def double():
 
 @pytest.fixture(autouse=True)
 def _clean_runtime():
-    from tools import mcp_tool_loop as loop
-    from tools.mcp_oauth_manager import reset_manager_for_tests
-    from tools.mcp_tool_lifecycle import shutdown_mcp_servers
+    from tools.mcp import runtime as loop
+    from tools.mcp.auth.coordinator import reset_manager_for_tests
+    from tools.mcp.runtime import shutdown_mcp_servers
     reset_manager_for_tests()
     yield
     shutdown_mcp_servers()
@@ -33,7 +33,7 @@ def _clean_runtime():
 
 
 def connect(double, accounts, **extra):
-    from tools.mcp_tool_discovery import discover_mcp_tools
+    from tools.mcp.manager import discover_mcp_tools
     for alias in accounts:
         store_account_tokens(double, f"{SLUG}@{alias}", alias)
     write_servers(get_hermes_home(), double, SLUG, accounts, **extra)
@@ -51,7 +51,7 @@ def served_account(result):
 
 def test_tool_definitions_are_byte_identical_for_one_and_for_two_accounts(double):
     from model_tools import get_tool_definitions
-    from tools.mcp_tool_lifecycle import shutdown_mcp_servers
+    from tools.mcp.runtime import shutdown_mcp_servers
 
     def rendered():
         sent = get_tool_definitions(enabled_toolsets=[f"mcp-{SLUG}"], quiet_mode=True)
@@ -105,9 +105,9 @@ def test_one_account_works_without_an_alias(double):
 
 
 def test_a_legacy_connection_becomes_account_main_and_keeps_working(double):
-    from tools.mcp_oauth import HermesTokenStorage
-    from tools.mcp_tool_config import _load_mcp_config
-    from tools.mcp_tool_discovery import discover_mcp_tools
+    from tools.mcp.auth.flows import HermesTokenStorage
+    from tools.mcp.transport import _load_mcp_config
+    from tools.mcp.manager import discover_mcp_tools
 
     token = store_account_tokens(double, SLUG, "default")
     home = get_hermes_home()
@@ -135,7 +135,7 @@ def test_a_legacy_connection_becomes_account_main_and_keeps_working(double):
 
 
 def test_an_interrupted_migration_loses_nothing_and_the_moved_copy_wins(double):
-    from tools.mcp_tool_config import _load_mcp_config
+    from tools.mcp.transport import _load_mcp_config
 
     home = get_hermes_home()
     token_dir = home / "mcp-tokens"
@@ -159,7 +159,7 @@ def test_an_interrupted_migration_loses_nothing_and_the_moved_copy_wins(double):
 
 def test_reauth_of_one_account_leaves_the_other_connected(double):
     from tools.auth_required import detect
-    from tools.mcp_oauth import HermesTokenStorage, pending_reauth_reason
+    from tools.mcp.auth.flows import HermesTokenStorage, pending_reauth_reason
 
     connect(double, ["work", "home"])
     HermesTokenStorage(f"{SLUG}@work").mark_reauth_required()
@@ -185,8 +185,8 @@ class Owner:
     def __init__(self, key="chat-a"):
         from gateway.session_context import set_session_vars
         from gateway.session_ingress import viewer_turn
-        from tools import approval
-        from tools.approval_context import set_current_session_key
+        from approval import gate as approval
+        from approval.context import set_current_session_key
         self.key, self.cards = key, []
         live = SimpleNamespace(event_stream=SimpleNamespace(lock=threading.RLock()), route=key,
                                subscribers={"app": SimpleNamespace(capabilities={"session:approve"})})
@@ -196,15 +196,15 @@ class Owner:
         approval.register_gateway_notify(key, self._answer)
 
     def _answer(self, data):
-        from tools import approval
+        from approval import gate as approval
         self.cards.append(dict(data))
         approval.resolve_gateway_approval(self.key, "once", request_id=data["request_id"])
 
     def close(self):
         from gateway.session_context import clear_session_vars
         from gateway.session_ingress import viewer_turn
-        from tools import approval
-        from tools.approval_context import reset_current_session_key
+        from approval import gate as approval
+        from approval.context import reset_current_session_key
         approval.unregister_gateway_notify(self.key)
         reset_current_session_key(self._key)
         clear_session_vars(self._vars)

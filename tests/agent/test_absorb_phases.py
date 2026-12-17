@@ -7,8 +7,8 @@ import pytest
 
 from agent.interrupt_control import InterruptControlMixin
 from agent.steer_absorb import deliver_steer_row
-from tools import interrupt as interrupt_mod
-from tools.interrupt import YieldReason
+from tools import context as interrupt_mod
+from tools.context import YieldReason
 
 
 class Agent(InterruptControlMixin):
@@ -79,7 +79,7 @@ def test_two_absorbs_before_a_drain_become_one_user_row_that_names_both_admissio
     prefix = json.dumps(messages, sort_keys=True)
     agent.absorb("first", ticket="adm_1")
     agent.absorb("second", ticket="adm_2")
-    deliver_steer_row(agent, messages, agent._drain_pending_steer(), index=len(messages))
+    deliver_steer_row(agent, messages, agent._drain_pending_steer())
 
     assert [m["role"] for m in messages] == ["assistant", "tool", "user"]
     assert json.dumps(messages[:2], sort_keys=True) == prefix, "the cached prefix must not change"

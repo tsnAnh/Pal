@@ -118,7 +118,7 @@ def test_canary_not_in_failure_text_or_display_name():
 def _load_real_skill(tmp_path, monkeypatch, callback):
     import shutil
     from pathlib import Path
-    from tools import env_passthrough
+    from terminal_backends import env_passthrough
     dest = tmp_path / "email" / "himalaya"
     shutil.copytree(Path(__file__).parents[2] / "skills/email/himalaya", dest)
     monkeypatch.setattr("tools.skills_tool.SKILLS_DIR", tmp_path)
@@ -142,7 +142,7 @@ def test_loading_himalaya_without_a_password_opens_the_masked_prompt(tmp_path, m
 
 
 def test_loading_himalaya_with_a_password_does_not_prompt_and_forwards_it(tmp_path, monkeypatch):
-    from tools.env_passthrough import is_env_passthrough
+    from terminal_backends.env_passthrough import is_env_passthrough
     monkeypatch.setenv("HIMALAYA_PASSWORD", CANARY)
     result = _load_real_skill(tmp_path, monkeypatch, lambda *a, **k: pytest.fail("prompted"))
     assert result["success"] is True

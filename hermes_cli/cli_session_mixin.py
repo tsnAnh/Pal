@@ -305,7 +305,7 @@ class CLISessionMixin:
 
     def _show_session_status(self):
         """Show gateway-style status for the current CLI session."""
-        from hermes_cli.status_report import build_status_fields, status_lines
+        from hermes_cli.status_report import build_status_fields, status_lines, status_sections
         session_meta = {}
         if self._session_db:
             with contextlib.suppress(Exception):
@@ -352,6 +352,7 @@ class CLISessionMixin:
             if value:
                 lines.append(t("cli.shared.label_value", label=label, value=value))
         lines.extend(status_lines(fields, "created", "last_activity", "tokens", "agent_running"))
+        lines.extend(status_sections(fields["provider"]))
         self._console_print("\n".join(lines), highlight=False, markup=False)
 
     def _list_recent_sessions(self, limit: int = 10) -> list[dict[str, Any]]:
@@ -547,6 +548,9 @@ class CLISessionMixin:
         old_session_id = self.session_id
         _boundary_snapshot = None
         if self.agent:
+            # The user ended this chat: its prepared summary must not be saved for it at the boundary below.
+            from agent.prepared_compaction import forget_for_agent
+            forget_for_agent(getattr(self, "agent", None))
             if self.conversation_history:
                 # Context-engine boundary now; provider extraction is queued below (after
                 # rotation) so /new never blocks on the LLM-bound call.
@@ -576,11 +580,11 @@ class CLISessionMixin:
         self.session_start = datetime.now()
         # The gateway's new session; getattr: tests drive new_session unbound (main's mint then).
         self.session_id = getattr(self, "_new_session_id", lambda now: new_session_id(now))(self.session_start)
-        # getattr: tests drive new_session unbound against a SimpleNamespace stand-in.
-        getattr(self, "_write_terminal_breadcrumb", lambda: None)()
         self.conversation_history = []
         self._pending_title = None
         self._resumed = False
+        # getattr: tests drive new_session unbound against a SimpleNamespace stand-in.
+        getattr(self, "_write_terminal_breadcrumb", lambda: None)()
         # An explicit -m/--model was for the previous session only.
         self._explicit_model_override = False
         # Session-scoped overrides (/model --session, /fast, one-turn restores) don't carry over.
@@ -621,6 +625,8 @@ class CLISessionMixin:
                     self.agent._session_db_created = True
                 if title:
                     title = _apply_new_session_title(self, title)
+                    if title:
+                        getattr(self, "_sync_program_resume", lambda: None)()
             # Tell memory providers the session_id rotated (reset=True flushes per-session
             # state) BEFORE the plugin on_session_reset hook. With old history, end-of-session
             # extraction and this switch are queued as ONE task on the serialized worker —
@@ -891,6 +897,10 @@ class CLISessionMixin:
             from hermes_cli.terminal_breadcrumbs import write_breadcrumb
 
             write_breadcrumb(self.session_id)
+        sync_resume = getattr(self, "_sync_program_resume", None)
+        if callable(sync_resume):
+            with contextlib.suppress(Exception):
+                sync_resume()
 
     def _title_session_id(self) -> str:
         """The row holding this conversation's title: its compression tip. A gateway-backed CLI keeps
@@ -955,7 +965,7 @@ class CLISessionMixin:
                 # generation point at the live continuation, not the ended parent.
                 agent_sid = getattr(self.agent, "session_id", None)
                 if agent_sid and agent_sid != self.session_id:
-                    from tools.mcp_tool_costs import transfer_session
+                    from tools.mcp.policy import transfer_session
                     transfer_session(self.session_id, agent_sid)
                     self.session_id = self.agent.session_id
                     self._write_terminal_breadcrumb()
@@ -963,7 +973,7 @@ class CLISessionMixin:
                     # Persist the new handoff from offset 0 so resume can recover it after exit.
                     self.agent._flush_messages_to_session_db(self.conversation_history, None)
                 finalize_context_engine_compression_notification(self.agent, committed=True)
-                summary = result.summary
+                summary = result.summary or {}
                 if summary.get("aborted") or summary.get("fallback_used") or summary.get("refused_would_grow"):
                     icon = "⚠️"
                 else:
@@ -1152,21 +1162,32 @@ class CLISessionMixin:
             with contextlib.suppress(Exception):
                 session_title = self._session_db.get_session_title(self._title_session_id())
 
-        print(t("cli.session.exit_resume_hint"))
-        # Session IDs are profile-constrained: non-default profiles need `-p <profile>` in
-        # the hint ("default"/"custom" use the standard HERMES_HOME).
-        try:
-            from hermes_cli.profiles import get_active_profile_name
-            _active_profile = get_active_profile_name()
-        except Exception:
-            _active_profile = "default"
-        profile_flag = "" if _active_profile in ("default", "custom") else f" -p {_active_profile}"
-        print(f"  hermes --resume {self.session_id}{profile_flag}")
-        if session_title:
-            print(f"  hermes -c \"{session_title}\"{profile_flag}")
+        _print_resume_hint(self, session_title)
         print()
         print(t("cli.session.exit_label_session", session_id=self.session_id))
         if session_title:
             print(t("cli.session.exit_label_title", title=session_title))
         print(t("cli.session.exit_label_duration", duration=duration_str))
         print(t("cli.session.exit_label_messages", count=msg_count, user=user_msgs, tool_calls=tool_calls))
+
+
+def _print_resume_hint(cli, session_title):
+    """How to resume this session, unless one of its replies never reached the store: then
+    resuming would not bring it back, and saying so replaces the command."""
+    sid, cause = getattr(cli, "_unsaved_reply", None) or (None, None)
+    if cause and sid == cli.session_id:
+        from storage_user_copy import unsaved_exit_notice
+        print(unsaved_exit_notice(cause))
+        return
+    print(t("cli.session.exit_resume_hint"))
+    # Session IDs are profile-constrained: non-default profiles need `-p <profile>` in
+    # the hint ("default"/"custom" use the standard HERMES_HOME).
+    try:
+        from hermes_cli.profiles import get_active_profile_name
+        _active_profile = get_active_profile_name()
+    except Exception:  # health: allow BLE001 -- moved from _print_exit_summary: the epilogue never fails on it
+        _active_profile = "default"
+    profile_flag = "" if _active_profile in ("default", "custom") else f" -p {_active_profile}"
+    print(f"  hermes --resume {cli.session_id}{profile_flag}")
+    if session_title:
+        print(f"  hermes -c \"{session_title}\"{profile_flag}")

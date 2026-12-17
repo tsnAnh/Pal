@@ -36,6 +36,47 @@ def profile_directory(home, profile):
     return home if profile == "default" else home / "profiles" / profile
 
 
+def open_profile_store(profile_dir):
+    from persistence_assembly import open_persistence, profile_scope
+
+    return open_persistence(profile_scope(home=Path(profile_dir)), eager=True)
+
+
+def stored_message_count(profile_dir, session_id):
+    from persistence_assembly import open_persistence_reader
+
+    with open_persistence_reader(Path(profile_dir)) as store:
+        record = store.sessions.get(session_id)
+    return int(record.as_session_row().get("message_count") or 0) if record is not None else 0
+
+
+def append_rows(profile_dir, session_id, rows, *, reset=False):
+    from persistence.conversation.messages import NewMessage
+
+    store = open_profile_store(profile_dir)
+    try:
+        if reset:
+            store.messages.clear_transcript(session_id)
+        for row in rows:
+            store.messages.append(session_id, NewMessage.from_live(row))
+    finally:
+        store.close()
+
+
+def stamp_session_times(profile_dir, session_id, started_at, last_activity_at):
+    from hermes_cli.sqlite_safe_read import connect_tracked
+
+    path = Path(profile_dir) / "state.db"
+    conn = connect_tracked(path, tracking_path=path)
+    try:
+        with conn:
+            conn.execute(
+                "UPDATE sessions SET started_at = ?, last_activity_at = ? WHERE id = ?",
+                (started_at, last_activity_at, session_id))
+    finally:
+        conn.close()
+
+
 def summarize(values):
     ordered = sorted(values)
     return {

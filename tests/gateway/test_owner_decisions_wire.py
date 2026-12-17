@@ -12,7 +12,7 @@ from hermes_cli.profiles import get_profile_dir
 from persistence_assembly import close_stores_under
 from tests.gateway.bots_harness import FULL, READ, bots_state, call, failure, install_state
 from tests.gateway.test_plain_question_guard import SESSION_KEY, ButtonAdapter, _run_turn, scripted_agent
-from tools import clarify_gateway
+from approval import clarify_gateway
 from tools.owner_decisions import DecisionStore, NewDecision
 from tui_gateway.contracts.registry import CANONICAL_METHODS, METHODS
 

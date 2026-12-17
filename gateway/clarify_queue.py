@@ -28,9 +28,9 @@ from hermes_cli.config_effective import load_user_config_effective
 from hermes_dir_acl import make_user_dir
 from persistence.core.errors import AuthorityRefusal
 from tools import owner_decisions
-from tools.bot_mode_probe import BOT_CHAT_TITLE
-from tools.clarify_gateway import labelled_answer, resolve_clarify_timeout
-from tools.bot_mode_dm_coordination import ScheduledRun, scheduled_run
+from bots.roster_probe import BOT_CHAT_TITLE
+from approval.clarify_gateway import labelled_answer, resolve_clarify_timeout
+from bots.dm_coordination import ScheduledRun, scheduled_run
 from tools.clarify_tool import clean_answer
 from utils import atomic_json_write
 
@@ -244,8 +244,8 @@ def _publish(authority, event_type: str, payload) -> None:
     for session_id, live in list(authority.sessions.items()):
         if not _in_chat(authority, chat, session_id):
             continue
+        handle = authority._handle(SessionRef(authority.profile_id, session_id))
         with live.event_stream.lock:
-            handle = authority._handle(SessionRef(authority.profile_id, session_id))
             live.event_stream.publish(session_id, payload(handle.execution_generation or 0), event_type=event_type)
 
 

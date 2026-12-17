@@ -5,7 +5,7 @@ toolset that non-iOS platforms drop, so a rebuild or a platform pick can leave a
 of a session without any error. ``ensure_core_tools`` runs at every turn start and, per tool in
 ``CORE_TOOLS``, adds what an authorized session lacks; if it still lacks it, the owner gets one
 plain line (``agent._emit_warning``) instead of a debug log. A session the gate does not authorize
-is never touched, so containment stays with the gate (``tools.bot_mode_dm``).
+is never touched, so containment stays with the gate (``bots.dm_delivery``).
 """
 
 from __future__ import annotations
@@ -31,19 +31,19 @@ class CoreTool:
 
 
 def _message_agent_expected(agent: Any) -> bool:
-    from tools.bot_mode_dm import message_agent_authorized
+    from tools.message_agent_tool import message_agent_authorized
 
     return message_agent_authorized(agent)
 
 
 def _message_agent_schemas(_agent: Any) -> list[dict]:
-    from tools.bot_mode_dm import message_agent_tool_schema
+    from tools.message_agent_tool import message_agent_tool_schema
 
     return [message_agent_tool_schema()]
 
 
 def _device_expected(agent: Any) -> bool:
-    from tools.bot_mode_dm_coordination import owner_surface
+    from bots.dm_coordination import owner_surface
     from tools.devices_tool import devices_available
 
     if DEVICE_TOOLSET in (getattr(agent, "_configured_disabled_toolsets", None) or ()):
@@ -54,23 +54,23 @@ def _device_expected(agent: Any) -> bool:
 
 
 def _device_schemas(_agent: Any) -> list[dict]:
-    import model_tools
+    from tools.schemas import get_tool_definitions  # health: allow PLC0415 -- importing tools.schemas at module top raises `import tools.core_tool_guarantee` from 91 to 1934 modules; loaded only when the guarantee is evaluated
 
-    return model_tools.get_tool_definitions(enabled_toolsets=[DEVICE_TOOLSET], quiet_mode=True) or []
+    return get_tool_definitions(enabled_toolsets=[DEVICE_TOOLSET], quiet_mode=True) or []
 
 
 def _chat_capability(label: str, toolset: str, names: tuple[str, ...], *, needs_asker: bool = False) -> CoreTool:
     def expected(agent: Any) -> bool:
-        from tools.bot_mode_dm_coordination import approved_chat
+        from bots.dm_coordination import approved_chat
 
         if toolset in (getattr(agent, "_configured_disabled_toolsets", None) or ()):
             return False
         return approved_chat(agent) and (not needs_asker or getattr(agent, "clarify_callback", None) is not None)
 
     def schemas(_agent: Any) -> list[dict]:
-        import model_tools
+        from tools.schemas import get_tool_definitions  # health: allow PLC0415 -- importing tools.schemas at module top raises `import tools.core_tool_guarantee` from 91 to 1934 modules; loaded only when the guarantee is evaluated
 
-        defs = model_tools.get_tool_definitions(enabled_toolsets=[toolset], quiet_mode=True) or []
+        defs = get_tool_definitions(enabled_toolsets=[toolset], quiet_mode=True) or []
         return [entry for entry in defs if _def_name(entry) in names]
 
     return CoreTool(label, names, expected, schemas, injected=False)

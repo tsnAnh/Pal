@@ -9,8 +9,8 @@ import time
 
 import pytest
 
-from tools.bot_desktop import teach_log
-from tools.bot_desktop.teach_log import SECRET_MARKER, TeachLog, sanitize, strip_url
+from bots.desktop import teach_log
+from bots.desktop.teach_log import SECRET_MARKER, TeachLog, sanitize, strip_url
 
 
 def _type(value, **field):

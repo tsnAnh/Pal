@@ -4,7 +4,7 @@ import shlex
 from typing import Optional
 
 from tools.bot_dm_wire import format_delivery_report, parse_delivery_report
-from tools.bot_mode_dm import MESSAGE_MAX_CHARS, _runner_argv
+from bots.dm_delivery import MESSAGE_MAX_CHARS, _runner_argv
 
 
 def delivery_wake_text(command: str, output: str) -> Optional[str]:

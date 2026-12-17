@@ -6,35 +6,91 @@ bodies in methods_tools resolve it.
 
 from __future__ import annotations
 
+import logging
 import re
-from typing import Any, Mapping
+from typing import Any, Dict, Mapping
 
 from tui_gateway import mcp_header_secrets as hs
 
+logger = logging.getLogger(__name__)
+
 
 def server_configs_with_sources(config_servers: Mapping[str, dict]) -> tuple[dict[str, dict], dict[str, str | None]]:
-    servers = {name: dict(cfg) for name, cfg in config_servers.items() if isinstance(cfg, dict)}
-    plugins: dict[str, str | None] = {name: None for name in servers}
+    from hermes_cli.mcp_config import server_configs_with_sources as _merge_sources
+
+    return _merge_sources(config_servers)
+
+
+def plugin_server_descriptions() -> dict[str, str]:
+    """Return owning plugin descriptions for portable MCP servers in the active profile."""
     try:
         from hermes_cli.plugins import discover_plugins, get_plugin_manager
-        from tools.mcp_tool_config import _filter_suspicious_mcp_servers
 
         discover_plugins()
         manager = get_plugin_manager()
-        portable = _filter_suspicious_mcp_servers(manager.get_portable_mcp_servers())
-        owners = manager.get_portable_mcp_server_plugins()
-        for name, cfg in portable.items():
-            if name not in servers:
-                servers[name] = dict(cfg)
-                plugins[name] = owners.get(name)
+        desc_fn = getattr(manager, "get_portable_mcp_server_descriptions", None)
+        return desc_fn() if callable(desc_fn) else {}
     except Exception:
-        pass
-    return servers, plugins
+        logger.debug("Failed to load portable MCP server descriptions", exc_info=True)
+        return {}
 
 
-def summarize_server(name: str, cfg: dict, plugin: str | None = None) -> dict[str, Any]:
+def test_mcp_server_rpc(name: str, cfg: dict, *, refresh: bool = False) -> dict[str, Any]:
+    """Run live-first MCP test for ``mcp.servers.test`` and normalize error responses."""
+    from hermes_cli import mcp_config as mc
+
+    needs_oauth_token = cfg.get("auth") == "oauth"
+    try:
+        return mc.probe_or_live_mcp_server(name, cfg, refresh=refresh)
+    except Exception as exc:
+        logger.debug("mcp.servers.test probe failed for '%s'", name, exc_info=True)
+        return {
+            "ok": False,
+            "error": str(exc),
+            "tools": [],
+            "oauth_needed": needs_oauth_token,
+            "oauth_tokens_present": mc._oauth_tokens_present(name) if needs_oauth_token else None,
+        }
+
+
+def start_mcp_oauth_rpc(
+    name: str,
+    servers: Mapping[str, dict],
+    plugins: Mapping[str, str | None],
+    *,
+    client_redirect_uri: str | None = None,
+) -> tuple[dict[str, Any] | None, tuple[int, str] | None]:
+    """Validate and start an MCP OAuth flow for ``mcp.servers.oauth.start``."""
+    from hermes_cli.config_backend import ConfigIgnoredError, user_config_ignored
+    from hermes_constants import get_hermes_home
+    from tui_gateway import mcp_oauth_sessions
+
+    if name not in servers:
+        return None, (4064, f"server '{name}' not found")
+    plugin = plugins.get(name)
+    if plugin is None and user_config_ignored():
+        return None, (4001, str(ConfigIgnoredError()))
+    cfg = dict(servers[name])
+    if not cfg.get("url"):
+        return None, (4001, "stdio servers authenticate via env keys, not OAuth")
+    if cfg.get("headers") and cfg.get("auth") != "oauth":
+        return None, (4001, "this server uses header/API-key auth, not OAuth")
+    cfg["auth"] = "oauth"
+    hermes_home = str(get_hermes_home().expanduser().resolve(strict=False))
+    try:
+        result = mcp_oauth_sessions.start_flow(
+            hermes_home, name, cfg, persist_config=plugin is None, client_redirect_uri=client_redirect_uri
+        )
+    except ValueError as exc:
+        return None, (4001, str(exc))
+    return {"ok": True, **{k: result[k] for k in ("session_id", "auth_url", "flow")}}, None
+
+
+def summarize_server(
+    name: str, cfg: dict, plugin: str | None = None, *, description: str | None = None
+) -> dict[str, Any]:
     from hermes_cli.mcp_config import _oauth_tokens_present
-    from tools.mcp_tool_common import mcp_server_enabled
+    from tools.mcp.models import mcp_server_enabled
 
     cfg = cfg if isinstance(cfg, dict) else {}
     if cfg.get("url"):
@@ -45,7 +101,7 @@ def summarize_server(name: str, cfg: dict, plugin: str | None = None) -> dict[st
     headers = cfg.get("headers") or {}
     if not auth and isinstance(headers, dict) and any(str(key).lower() == "authorization" for key in headers):
         auth = "header"
-    return {
+    out: dict[str, Any] = {
         "name": name,
         "transport": transport,
         "url": cfg.get("url"),
@@ -59,13 +115,17 @@ def summarize_server(name: str, cfg: dict, plugin: str | None = None) -> dict[st
         "enabled": mcp_server_enabled(cfg),
         "tools": cfg.get("tools"),
         "source": "plugin" if plugin is not None else "config",
-        "plugin": plugin}
+        "plugin": plugin,
+    }
+    if description:
+        out["description"] = description
+    return out
 
 
-def record_mcp_add(entry: Any, server_config: Mapping[str, Any], saved: bool) -> None:
+def record_mcp_add(server_config: Mapping[str, Any], saved: bool, entry: Any = None) -> None:
     """Count an ``mcp.servers.add`` as an MCP extension install. A save fails only on a suspicious
     command/args configuration (``_save_mcp_server`` returns False)."""
-    from hermes_cli.mcp_catalog import record_mcp_install
+    from hermes_cli.mcp_config import record_mcp_install
 
     source = "catalog" if entry is not None else ("url" if server_config.get("url") else "local")
     record_mcp_install(source, entry.name if entry is not None else None, "success" if saved else "failed",
@@ -84,7 +144,7 @@ Failure = tuple[int, str]
 
 def endpoint_error(cfg: Mapping[str, Any]) -> str | None:
     """Plain client message for a url server's bad ``url`` / ``transport``; ``None`` for anything else."""
-    from tools.mcp_tool_errors import InvalidMcpUrlError, _validate_remote_mcp_url
+    from tools.mcp.errors import InvalidMcpUrlError, _validate_remote_mcp_url
 
     if not cfg.get("url"):
         return None
@@ -168,7 +228,7 @@ def _has_endpoint(cfg: Mapping[str, Any]) -> bool:
 
 def needs_repair(entry: Mapping[str, Any]) -> bool:
     """The app's rollback after a failed sign-in removes the bot entry but the shared definition stays, so a retry finds an off or endpointless entry."""
-    from tools.mcp_tool_common import mcp_server_enabled
+    from tools.mcp.models import mcp_server_enabled
 
     return not _has_endpoint(entry) or not mcp_server_enabled(dict(entry))
 
@@ -277,7 +337,7 @@ def _answers_without_mcp(nodes: list[BaseException]) -> bool:
     """A web page in place of MCP, or the SDK's no-session 404, which it reports as JSON-RPC method not found."""
     from mcp.shared.exceptions import MCPError
     from mcp.types import METHOD_NOT_FOUND
-    from tools.mcp_tool_errors import NonMcpEndpointError
+    from tools.mcp.errors import NonMcpEndpointError
 
     return any(isinstance(node, NonMcpEndpointError) or (isinstance(node, MCPError) and node.code == METHOD_NOT_FOUND)
                for node in nodes)
@@ -288,7 +348,7 @@ def classify_probe_failure(exc: BaseException) -> str:
     page or a 404 instead of MCP, else ``server_error`` for any other HTTP status, ``unreachable`` for a
     connect/DNS/TLS/timeout failure, ``server_error`` for the rest. The transport wraps a rejection in a plain
     ``ConnectionError``, so the status is read from the text too."""
-    from tools.mcp_tool_errors import _iter_exception_nodes
+    from tools.mcp.errors import _iter_exception_nodes
 
     nodes = _iter_exception_nodes(exc)
     statuses = _http_statuses(nodes)
@@ -312,7 +372,7 @@ def _bearer_challenged(nodes: list[BaseException]) -> bool:
 
 
 def oauth_challenged(exc: BaseException, cfg: Mapping[str, Any]) -> bool:
-    from tools.mcp_tool_errors import _iter_exception_nodes
+    from tools.mcp.errors import _iter_exception_nodes
 
     nodes = _iter_exception_nodes(exc)
     headers = cfg.get("headers")

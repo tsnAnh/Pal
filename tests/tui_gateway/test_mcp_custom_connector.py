@@ -21,7 +21,7 @@ import uvicorn
 from mcp.server import MCPServer
 
 from tests.waiting import wait_until
-from tools.mcp_tool_common import mcp_server_enabled
+from tools.mcp.models import mcp_server_enabled
 from tui_gateway import server
 
 PROFILE = "work"
@@ -160,7 +160,7 @@ def _env_text(home: Path) -> str:
 
 @contextlib.contextmanager
 def _as_bot(home: Path):
-    from tools.mcp_tool_lifecycle import shutdown_mcp_servers
+    from tools.mcp.runtime import shutdown_mcp_servers
 
     with server._session_profile_runtime_scope({"profile_home": str(home)}):
         try:
@@ -170,7 +170,7 @@ def _as_bot(home: Path):
 
 
 def _bot_calls_echo(home: Path, text: str) -> str:
-    from tools.mcp_tool_discovery import discover_mcp_tools
+    from tools.mcp.manager import discover_mcp_tools
     from tools.registry import registry
 
     with _as_bot(home):
@@ -180,7 +180,7 @@ def _bot_calls_echo(home: Path, text: str) -> str:
 
 
 def _bot_tool_names(home: Path) -> list[str]:
-    from tools.mcp_tool_discovery import discover_mcp_tools
+    from tools.mcp.manager import discover_mcp_tools
 
     with _as_bot(home):
         return [n for n in discover_mcp_tools() if n.endswith("echo")]
@@ -486,8 +486,8 @@ def header_mcp():
         return started[-1]
 
     yield make
-    for server in started:
-        server.stop()
+    for started_server in started:
+        started_server.stop()
 
 
 def _secret() -> str:

@@ -6,11 +6,11 @@ import pytest
 
 from tests.e2e.core.bots._world import World, write_skill
 
-FINGERPRINT = "from tools.bot_mode_probe import capability_fingerprint\nemit(capability_fingerprint())\n"
+FINGERPRINT = "from bots.roster_probe import capability_fingerprint\nemit(capability_fingerprint())\n"
 
 REREAD = """
 from tools import skills_tool
-from tools.bot_mode_probe import capability_fingerprint
+from bots.roster_probe import capability_fingerprint
 
 reads = []
 original = skills_tool._read_skill_text

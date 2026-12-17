@@ -25,7 +25,7 @@ from tools.connectors.mcp_oauth_redirect import (
     is_registration_refusal,
 )
 from tests.waiting import wait_until
-from tools.mcp_oauth import HermesTokenStorage
+from tools.mcp.auth.flows import HermesTokenStorage
 from tui_gateway import mcp_oauth_sessions as sessions
 
 PUBLIC = "https://pal.example.com"

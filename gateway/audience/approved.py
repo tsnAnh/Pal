@@ -6,7 +6,7 @@ from gateway.config import Platform
 from gateway.session import SessionSource
 from hermes_cli.tools_config import _get_platform_tools
 from hermes_constants import get_hermes_home
-from tools.bot_mode_probe import is_bot_mode_managed
+from bots.roster_probe import is_bot_mode_managed
 
 _NOT_A_CHAT = frozenset(
     {Platform.LOCAL, Platform.EMAIL, Platform.API_SERVER, Platform.WEBHOOK, Platform.MSGRAPH_WEBHOOK})

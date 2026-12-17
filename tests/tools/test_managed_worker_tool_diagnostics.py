@@ -5,22 +5,21 @@
 is reported as unavailability. In a managed worker (every Kanban card) ``delegate_task`` works
 through owner-reserved children (#141793), so a turn whose toolsets leave delegation off gets the
 same ordinary answer, never a claim that the worker boundary itself forbids delegation. The tests
-drive the real ``tool_call`` bridge in ``model_tools``.
+drive the real ``tool_call`` bridge in ``tools.calls``.
 """
 import json
 
 import pytest
 
-import model_tools
-import tools.delegate_tool  # registers delegate_task in the global registry
+from tools import calls as call_path
+import agent.subagents.spawn  # registers delegate_task in the global registry
 from agent import runtime_session_store
 from agent.conversation_loop import _invalid_tool_name_error_content
-from tools import tool_search
-from tools.tool_search import ToolSearchConfig, dispatch_tool_describe
+from tools.deferral import ToolSearchConfig, dispatch_tool_describe
 
 
 def _bridge(name: str, toolsets: list[str]) -> str:
-    result = model_tools.handle_function_call(
+    result = call_path.handle_function_call(
         "tool_call", {"calls": [{"name": name, "arguments": {}}]}, enabled_toolsets=toolsets)
     return json.loads(result).get("error", "")
 
@@ -51,7 +50,7 @@ def test_core_tool_guidance_follows_the_session(monkeypatch, name, toolsets, exp
 def test_a_deferred_tool_absent_from_the_session_is_not_sent_to_tool_search(monkeypatch):
     """Deferral is a property of the tool, availability one of the session (``delegate_task`` is deferred)."""
     monkeypatch.setattr(runtime_session_store, "_worker_process", False)
-    described = json.loads(model_tools.handle_function_call(
+    described = json.loads(call_path.handle_function_call(
         "tool_describe", {"names": ["delegate_task"]}, enabled_toolsets=["file"]))
     for message in (_bridge("delegate_task", ["file"]), described["errors"]["delegate_task"]):
         assert "not available in this execution context" in message and "tool_search" not in message, message

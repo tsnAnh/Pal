@@ -2,9 +2,10 @@ import json
 from pathlib import Path
 from urllib.parse import urlsplit
 
+from bots.desktop import lease, runtime
+from bots.roster_probe import _is_bot_managed
+from browser import desktop_profile
 from hermes_constants import get_hermes_home
-from tools.bot_desktop import browser, lease, runtime
-from tools.bot_mode_probe import _is_bot_managed
 from tools.registry import registry, tool_error
 
 
@@ -18,7 +19,7 @@ def request_handback_tool(reason: str, url: str = "", task_id: str = "") -> str:
     if (not_started := runtime.ensure_started_for_tool()) is not None:
         return tool_error(f"Your computer's screen could not start, so the person cannot take it over now: {not_started}")
     pending = lease.request_handback(cleaned, url=page, task_id=task_id)
-    browser.open_ask_page()
+    desktop_profile.open_ask_page()
     return json.dumps({
         "success": True,
         "status": "waiting_for_person",

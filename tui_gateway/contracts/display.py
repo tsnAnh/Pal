@@ -23,7 +23,7 @@ class LeaseHolder(WireEnum):
 
 
 class DisplayLease(Result):
-    """``tools/bot_desktop/lease.py::Lease`` as clients may see it: the holder's viewer id is a
+    """``bots/desktop/lease.py::Lease`` as clients may see it: the holder's viewer id is a
     capability and never leaves the gateway; ``viewer_hash`` lets the holder recognise itself."""
 
     holder: LeaseHolder
@@ -72,7 +72,7 @@ class DisplayChromeState(WireEnum):
 
 
 class DisplayStatus(Result):
-    """``tools/bot_desktop/runtime.py::DesktopStatus`` plus the lease and the profile it speaks for.
+    """``bots/desktop/runtime.py::DesktopStatus`` plus the lease and the profile it speaks for.
 
     Each bot has its own screen and its own Chrome, which runs on a copy of the machine's one master Chrome
     profile: refreshed from master when that Chrome starts, written back when it exits.

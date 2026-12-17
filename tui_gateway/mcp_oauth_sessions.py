@@ -32,7 +32,7 @@ from tools.connectors.mcp_oauth_redirect import (
     is_registration_refusal,
 )
 from tools.mcp_accounts import registration_name
-from tools.mcp_oauth import device_sign_in_connector
+from tools.mcp.auth import device_sign_in_connector
 from tui_gateway import mcp_oauth_redirects
 
 
@@ -47,12 +47,11 @@ class DeviceSignInRequired(RuntimeError):
 DEVICE_SIGNIN_MESSAGE = "This app signs in on your own device. Sign in from the Pal app on your phone, tablet or Mac."
 
 
-# session_id -> record wrapping the shared DashboardOAuthFlow bridge plus bookkeeping.
 _sessions: dict[str, dict[str, Any]] = {}
 _sessions_lock = threading.Lock()
 
-_SESSION_TTL_SECONDS = 900  # completed/abandoned session lingers this long before GC
-_MAX_PENDING = 12  # cap in-flight flows so a runaway client can't exhaust ports/threads
+_SESSION_TTL_SECONDS = 900
+_MAX_PENDING = 12
 
 
 def _shutdown_listener(rec: dict[str, Any]) -> None:
@@ -111,13 +110,15 @@ def _remember_approval(rec: dict[str, Any]) -> None:
 
 def _launch(
     hermes_home: str, server_name: str, cfg: dict, reconnect_live: bool, kind: str,
-    redirect_uri: Optional[str], app_scheme: AppScheme = AppScheme.release) -> dict[str, Any]:
+    redirect_uri: Optional[str], app_scheme: AppScheme = AppScheme.release,
+    persist_config: bool = True) -> dict[str, Any]:
     """Start one fresh flow on one redirect. ``redirect_uri`` None means the gateway-hosted loopback receiver."""
-    from tools.mcp_dashboard_oauth import DashboardOAuthFlow
+    from tools.mcp.auth.flows import DashboardOAuthFlow
     session_id = secrets.token_urlsafe(24)
     flow = DashboardOAuthFlow(
         flow_id=session_id, server_name=server_name, hermes_home=hermes_home,
-        redirect_uri=redirect_uri if kind == KIND_GATEWAY else "", reconnect_live=reconnect_live)
+        redirect_uri=redirect_uri if kind == KIND_GATEWAY else "", reconnect_live=reconnect_live,
+        persist_config=persist_config)
     httpd = None if kind == KIND_GATEWAY else choose_callback_receiver(flow, cfg, redirect_uri)
     rec = register_flow(flow, httpd=httpd, app_scheme=app_scheme)
     rec["redirect"] = kind
@@ -145,8 +146,8 @@ def _publish(rec: dict[str, Any], url_timeout: float) -> dict[str, Any]:
         if not auth_url:
             raise TimeoutError("Timed out waiting for MCP authorization URL")
     except Exception as exc:
-        from tools.mcp_dashboard_oauth import exception_message
-        flow.mark_error(exception_message(exc))  # no-op when the worker already recorded the cause
+        from tools.mcp.auth.flows import exception_message
+        flow.mark_error(exception_message(exc))
         _shutdown_listener(rec)
         if flow.reason:
             raise AdminApprovalPending(ADMIN_APPROVAL_MESSAGE) from None
@@ -186,7 +187,7 @@ def _supersede_active(server_name: str, hermes_home: str) -> None:
 
 def _run_chain(
     hermes_home: str, server_name: str, cfg: dict, reconnect_live: bool, url_timeout: float,
-    app_redirect_uri: str, fallback: Optional[str]) -> dict[str, Any]:
+    app_redirect_uri: str, fallback: Optional[str], persist_config: bool = True) -> dict[str, Any]:
     pref = mcp_oauth_redirects.load_pref(hermes_home, server_name)
     gateway = mcp_oauth_redirects.gateway_redirect_uri(hermes_home)
     app_scheme = AppScheme.of_uri(app_redirect_uri) or AppScheme.release
@@ -196,7 +197,7 @@ def _run_chain(
         if kind == KIND_GATEWAY and gateway is None:
             notice = mcp_oauth_redirects.NOTICE
             continue
-        rec = _launch(hermes_home, server_name, cfg, reconnect_live, kind, uris[kind], app_scheme)
+        rec = _launch(hermes_home, server_name, cfg, reconnect_live, kind, uris[kind], app_scheme, persist_config)
         try:
             result = _publish(rec, url_timeout)
         except Exception as exc:
@@ -213,7 +214,7 @@ def _run_chain(
 
 def start_flow(
     hermes_home: str, server_name: str, cfg: dict, *, reconnect_live: bool = False,
-    url_timeout: float = 30.0, client_redirect_uri: Optional[str] = None,
+    persist_config: bool = True, url_timeout: float = 30.0, client_redirect_uri: Optional[str] = None,
     fallback_redirect_uri: Optional[str] = None) -> dict[str, Any]:
     """Begin an MCP OAuth flow and return ``{session_id, auth_url, flow, redirect, redirect_uri}`` (plus a
     ``notice`` when the gateway has no https address); blocks up to ``url_timeout`` for the authorization
@@ -221,7 +222,7 @@ def start_flow(
     listener is bound. With the Pal app's redirect the chain app, gateway https, loopback runs, moving on
     only when the server refuses the registered redirect; ``fallback_redirect_uri`` is the client-hosted
     loopback for the last step."""
-    from tools.mcp_oauth import signs_in_on_owner_app
+    from tools.mcp.auth import signs_in_on_owner_app
     if signs_in_on_owner_app(cfg):
         raise RuntimeError(f"'{server_name}' signs in on your own computer, not on this host. Sign in from the Pal app on your phone, tablet or Mac.")
     if (client_redirect_uri is None or is_app_redirect(client_redirect_uri)) and device_sign_in_connector(server_name):
@@ -232,23 +233,26 @@ def start_flow(
         fallback_redirect_uri = validate_loopback_redirect_uri(fallback_redirect_uri)
     app_scheme = AppScheme.of_uri(client_redirect_uri) or AppScheme.release
     if gateway_client_id.entry_for(server_name, cfg) is not None:
-        return _start_gateway_only(hermes_home, server_name, cfg, reconnect_live, url_timeout, app_scheme)
+        return _start_gateway_only(
+            hermes_home, server_name, cfg, reconnect_live, url_timeout, app_scheme, persist_config)
     _supersede_active(server_name, hermes_home)
     _gc_and_check_capacity(server_name, hermes_home)
     if client_redirect_uri is not None and is_app_redirect(client_redirect_uri) and not _pinned_loopback(cfg):
         return _run_chain(
-            hermes_home, server_name, cfg, reconnect_live, url_timeout, client_redirect_uri, fallback_redirect_uri)
-    rec = _launch(hermes_home, server_name, cfg, reconnect_live, KIND_LOOPBACK, client_redirect_uri)
+            hermes_home, server_name, cfg, reconnect_live, url_timeout, client_redirect_uri, fallback_redirect_uri,
+            persist_config)
+    rec = _launch(
+        hermes_home, server_name, cfg, reconnect_live, KIND_LOOPBACK, client_redirect_uri, persist_config=persist_config)
     return _publish(rec, url_timeout)
 
 
 def _start_gateway_only(
     hermes_home: str, server_name: str, cfg: dict, reconnect_live: bool, url_timeout: float,
-    app_scheme: AppScheme) -> dict[str, Any]:
+    app_scheme: AppScheme, persist_config: bool = True) -> dict[str, Any]:
     gateway = gateway_client_id.callback_url(hermes_home)
     _supersede_active(server_name, hermes_home)
     _gc_and_check_capacity(server_name, hermes_home)
-    rec = _launch(hermes_home, server_name, cfg, reconnect_live, KIND_GATEWAY, gateway, app_scheme)
+    rec = _launch(hermes_home, server_name, cfg, reconnect_live, KIND_GATEWAY, gateway, app_scheme, persist_config)
     return _publish(rec, url_timeout)
 
 

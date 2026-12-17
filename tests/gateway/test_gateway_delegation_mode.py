@@ -36,7 +36,7 @@ from tests.fixtures.storage_seed import seed_session
 from tests.gateway.fixtures.storage_handles import close_storage_handles, storage_handle
 from tests.gateway.test_run_progress_topics import _make_runner
 from tests.waiting import wait_until
-from tools.process_registry_notifications import format_process_notification
+from agent.completion_notices.rendering import format_process_notification
 
 GOAL = "Audit the billing module for stale invoices"
 FINDING = "BILLING-OK-7731"
@@ -122,7 +122,7 @@ def _delegate_def(request: dict) -> dict:
 @pytest.fixture
 def dispatches(monkeypatch):
     """Every hand-off to the async completion registry (the background path)."""
-    from tools import async_delegation
+    from agent.subagents import background as async_delegation
 
     calls = []
     real = async_delegation.dispatch_async_delegation_batch
@@ -137,7 +137,7 @@ def dispatches(monkeypatch):
 
 def _completions() -> list[dict]:
     """Drain the completion events the async registry queued for the gateway's watcher."""
-    from tools.process_registry import process_registry
+    from terminal_backends.process_registry import process_registry
 
     events = []
     while not process_registry.completion_queue.empty():
@@ -152,7 +152,7 @@ async def _turn(monkeypatch, config: dict, *, platform=Platform.WHATSAPP, model=
 
     ``resume`` replays each completion the background children pushed as the turn the gateway's watcher starts."""
     import gateway.run as gateway_run
-    from tools import async_delegation
+    from agent.subagents import background as async_delegation
 
     home = Path(os.environ["HERMES_HOME"])
     chat = _Chat(platform)
@@ -247,13 +247,13 @@ async def test_a_failed_child_is_reported_once_in_the_result_message(monkeypatch
 
 @pytest.mark.asyncio
 async def test_the_background_schema_is_byte_identical_to_the_registry_default(monkeypatch, dispatches):
-    import model_tools
+    from tools import schemas as tool_schemas
 
     chat, requests = await _turn(monkeypatch, _interim(True))
 
     assert chat.sent == [PAUSE]  # the status is the turn's answer; the result follows as its own message
     delegate = _delegate_def(requests[0])
-    registry_delegate = next(t["function"] for t in model_tools.get_tool_definitions(
+    registry_delegate = next(t["function"] for t in tool_schemas.get_tool_definitions(
         enabled_toolsets=["delegation", "todo"], quiet_mode=True) if t["function"]["name"] == "delegate_task")
     assert delegate == registry_delegate
 
@@ -282,7 +282,7 @@ async def test_stop_during_the_inline_wait_cancels_the_children(monkeypatch, dis
     """``/stop`` hard-interrupts the running parent and a follow-up message under the default
     ``busy_input_mode: interrupt`` soft-interrupts it; inline children are attached to the parent, so either
     reaches the child's in-flight request and the turn ends without waiting for the provider."""
-    from tools import delegate_tool
+    from agent.subagents import spawn as delegate_tool
 
     parents, stops = [], []
     real_build = delegate_tool._build_child_agent
@@ -331,7 +331,7 @@ def test_each_profile_resolves_its_own_mode_under_the_multiplexer(monkeypatch, t
     """A -> B -> A through ``_profile_scope_for_source`` (the seam every turn enters): the mode comes from the
     routed profile's own config, never from whichever profile resolved last."""
     from agent import secret_scope
-    from tools.delegate_tool_config import gateway_delegation_inline
+    from agent.subagents.config import gateway_delegation_inline
 
     root = tmp_path / "hermes"
     beta = root / "profiles" / "beta"
@@ -365,7 +365,7 @@ async def _two_turns(monkeypatch, config: dict, *, first_heartbeat: bool, restar
 
     import gateway.run as gateway_run
     from gateway.run import _SESSION_DB_UNPINNED
-    from tools import async_delegation
+    from agent.subagents import background as async_delegation
 
     home = Path(os.environ["HERMES_HOME"])
     platform = Platform.TELEGRAM

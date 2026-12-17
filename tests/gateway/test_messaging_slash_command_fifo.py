@@ -190,7 +190,7 @@ async def test_an_admitted_turn_never_answers_a_pending_prompt(monkeypatch, prom
     """A prompt that opened after ``/queue yes`` was admitted (a destructive slash-confirm, an
     /update prompt, a clarify) never takes the executing turn as its answer: the turn runs. A
     restart replays the row as a plain restored event, which is checked directly."""
-    from tools import clarify_gateway, slash_confirm
+    from approval import clarify_gateway, slash_confirm
     from gateway.platforms.event import MessageEvent
     from gateway.session_ingress import executing_admission
 

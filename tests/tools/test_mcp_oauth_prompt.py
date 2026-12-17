@@ -5,7 +5,7 @@ import asyncio
 import pytest
 
 from tests.tools.mcp_accounts_double import AccountsDouble, follow_authorization
-from tools.mcp_oauth import HermesTokenStorage, _authorization_code_result
+from tools.mcp.auth.flows import HermesTokenStorage, _authorization_code_result
 
 pytest.importorskip("mcp.client.auth.oauth2")
 
@@ -19,9 +19,9 @@ def double():
 
 
 async def sign_in(double: AccountsDouble, name: str, oauth_config: dict | None) -> str:
-    from tools.mcp_oauth_manager import _HERMES_PROVIDER_CLS, reset_manager_for_tests
-    from tools.mcp_oauth_provider import build_provider_kwargs, prepare_oauth_config
-    from tools.mcp_tool import sdk_httpx
+    from tools.mcp.auth.coordinator import _HERMES_PROVIDER_CLS, reset_manager_for_tests
+    from tools.mcp.auth.coordinator import build_provider_kwargs, prepare_oauth_config
+    from tools.mcp.connection import sdk_httpx
 
     reset_manager_for_tests()
     cfg, storage = prepare_oauth_config(name, double.mcp_url, oauth_config)
@@ -62,7 +62,7 @@ async def test_no_prompt_is_sent_unless_one_is_configured(double):
 
 @pytest.mark.asyncio
 async def test_a_prompt_already_on_the_authorization_url_is_never_overridden():
-    from tools.mcp_oauth_manager import _HERMES_PROVIDER_CLS
+    from tools.mcp.auth.coordinator import _HERMES_PROVIDER_CLS
     from mcp.shared.auth import OAuthClientMetadata
     from pydantic import AnyUrl
 

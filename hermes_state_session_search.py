@@ -11,6 +11,7 @@ import re
 import time
 from typing import Any, Optional
 
+from persistence.conversation.sessions import SessionOrder, SessionQuery, SessionWindow
 from session_rules.turns import strip_steer_markers
 
 logger = logging.getLogger(__name__)
@@ -47,10 +48,10 @@ def _hit_payload(row: dict, snippet: str, role, session_started, timestamp=None)
 
 
 class SessionSearch:
-    def __init__(self, db, query: str, *, limit: int, profile: str, source: Optional[str] = None,
+    def __init__(self, store, query: str, *, limit: int, profile: str, source: Optional[str] = None,
                  sources: Optional[list[str]] = None, exclude_sources: Optional[list[str]] = None,
                  include_hidden: bool = True, visible_hidden_title: Optional[str] = None):
-        self.db = db
+        self.store = store
         self.query = query
         self.limit = limit
         self.profile = profile
@@ -75,9 +76,14 @@ class SessionSearch:
             self._title_lane()
         return list(self.seen.values())
 
+    def _sources(self):
+        requested = [self.source] if self.source else self.sources
+        return tuple(requested) if requested else None
+
     def _session(self, session_id):
         try:
-            return self.db.get_session(session_id)
+            record = self.store.sessions.get(session_id)
+            return None if record is None else record.as_session_row()
         except Exception:  # health: allow BLE001 -- a chain walk over a half-deleted lineage must degrade to "this id is its own root", never fail the search
             return None
 
@@ -108,14 +114,15 @@ class SessionSearch:
         live tip (#125041)."""
         if session_id not in self._tips:
             try:
-                self._tips[session_id] = self.db.get_compression_tip(session_id) or session_id
+                self._tips[session_id] = str(self.store.lineage.tip(session_id))
             except Exception:  # health: allow BLE001 -- an unresolvable tip falls back to the matched id, which still resumes
                 self._tips[session_id] = session_id
         return self._tips[session_id]
 
     def _enrich(self, sid: str, payload: dict) -> Optional[dict]:
         try:
-            row = self.db.get_session_rich_row(sid)
+            entry = self.store.sessions.summary(sid)
+            row = None if entry is None else entry.as_list_row()
         except Exception:  # health: allow BLE001 -- a hit whose row cannot be hydrated is still a hit, shown by id
             row = None
         if not row:
@@ -155,21 +162,20 @@ class SessionSearch:
 
     def _id_lane(self) -> None:
         """Direct ID matches first (pasted ids never appear in message text)."""
-        for row in self.db.search_sessions_by_id(
-                self.query, limit=self.limit, include_archived=True, source=self.source,
-                sources=self.sources, exclude_sources=self.exclude_sources):
+        for entry in self.store.sessions.search_by_id(
+                self.query, limit=self.limit, include_archived=True, sources=self._sources(),
+                exclude_sources=tuple(self.exclude_sources or ())):
+            row = entry.as_list_row()
             sid = row.get("id")
             preview = (row.get("preview") or "").strip()
             self._add(sid, _hit_payload(row, preview or f"Session ID: {sid}", None, row.get("started_at")))
 
     def _content_lane(self) -> None:
-        include_sources = [self.source] if self.source else self.sources
-        # Over-fetch so lineage dedup can still surface `limit` distinct conversations when several
-        # hits collapse onto one root.
-        matches = self.db.search_messages(
-            query=prefix_match_query(self.query), source_filter=include_sources,
+        hits = self.store.search.search_messages(
+            prefix_match_query(self.query), source_filter=self._sources(),
             exclude_sources=self.exclude_sources, limit=max(self.limit * 5, 50), fields=_HIT_FIELDS)
-        for match in matches:
+        for hit in hits:
+            match = {name: getattr(hit, name) for name in _HIT_FIELDS}
             if self.full:
                 break
             self._add(match["session_id"], _hit_payload(
@@ -183,10 +189,12 @@ class SessionSearch:
         (list_sessions_rich(search_query=), the sidebar listing's helper), so reuse it. Best-effort:
         an old/odd store that rejects the call just skips the lane."""
         try:
-            rows = self.db.list_sessions_rich(
-                search_query=self.query.strip(), include_archived=True, order_by_last_active=True,
-                source=self.source, sources=self.sources, exclude_sources=self.exclude_sources,
-                limit=self.limit)
+            entries = self.store.sessions.list_sessions(
+                SessionQuery(
+                    sources=self._sources(), exclude_sources=tuple(self.exclude_sources or ()),
+                    search_text=self.query.strip(), include_archived=True, order=SessionOrder.LAST_ACTIVE),
+                SessionWindow(limit=self.limit))
+            rows = [entry.as_list_row() for entry in entries]
         except Exception:  # health: allow BLE001 -- best-effort supplement lane: an old/odd store that rejects the search_query read must not fail the id+content results already collected
             logger.debug("Title-match supplement skipped for %r", self.query[:200])
             return
@@ -201,7 +209,7 @@ class SessionSearch:
                 row, preview or f"Session title matched: {self.query.strip()}", None, row.get("started_at")))
 
 
-def search_sessions(db, query: str, *, limit: int, profile: str, **filters) -> list[dict[str, Any]]:
+def search_sessions(store, query: str, *, limit: int, profile: str, **filters) -> list[dict[str, Any]]:
     """Lineage-deduped session hits for *query* (id, message content, then title); ``limit`` is
     already clamped by the caller."""
-    return SessionSearch(db, query, limit=limit, profile=profile, **filters).run()
+    return SessionSearch(store, query, limit=limit, profile=profile, **filters).run()
