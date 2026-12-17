@@ -1,6 +1,6 @@
 """SQLite helpers shared by the storage backend and the other SQLite stores.
 
-Opening a connection with the journal-mode policy (WAL, its DELETE fallbacks and the never-live-downgrade rule), column migration, file permissions, the writability preflight, durability barriers, and the diagnostics callers print about SQLite builds, filesystems and lock holders.
+Opening a connection with the journal-mode policy (WAL, its DELETE fallbacks and the never-live-downgrade rule), the configured PRAGMAs and ``sessions.*`` settings, column migration, file permissions, the writability preflight, durability barriers, and the diagnostics callers print about SQLite builds, filesystems and lock holders.
 """
 
 from __future__ import annotations
@@ -167,12 +167,31 @@ def resolve_journal_mode() -> str:
     durability: macOS virtiofs, NFS, SMB). Invalid values fail safe to ``wal``."""
     try:
         from hermes_cli.config import load_config_readonly
-        database = (load_config_readonly() or {}).get("database", {})
-        raw = database.get("journal_mode", "wal") if isinstance(database, dict) else "wal"
+        from hermes_cli.config_schema import DatabaseSection
+
+        return DatabaseSection.from_config(load_config_readonly()).journal_mode
     except Exception:  # health: allow BLE001 -- an unreadable config means the WAL default
         return "wal"
-    mode = raw.strip().lower() if isinstance(raw, str) else ""
-    return mode if mode in ("wal", "delete") else "wal"
+
+
+def routed_sessions_setting(key: str, env_var: str) -> Any:
+    """``sessions.<key>`` for the profile whose state.db this process is touching.
+
+    ``gateway/run.py`` bridges the LAUNCH profile's ``sessions.*`` into ``env_var`` (the cross-process
+    carrier CLI/cron children read). Under a multiplexer a routed turn runs with a HERMES_HOME override
+    and that env slot holds the default profile's value, so a served profile with different
+    ``sessions.*`` settings must read its own config.yaml. Unscoped: the env bridge, as before.
+    Returns ``None`` when neither source sets the key.
+    """
+    from hermes_constants import get_hermes_home_override
+
+    if get_hermes_home_override():
+        try:
+            from hermes_cli.config import load_config_readonly
+            return (load_config_readonly().get("sessions") or {}).get(key)
+        except Exception:
+            return None
+    return os.environ.get(env_var)
 
 
 class WalUnsupportedError(sqlite3.OperationalError):
@@ -745,16 +764,37 @@ def _apply_synchronous_pragma(conn: sqlite3.Connection, raw_value: Any, *, db_la
 
 
 def apply_database_pragmas(conn: sqlite3.Connection, *, db_label: str = "state.db") -> None:
-    """Apply optional performance and WAL-sizing PRAGMAs from ``config.yaml`` (``hermes_state_wal``'s)."""
-    from hermes_state_wal import apply_database_pragmas as apply
+    """Apply optional performance and WAL-sizing PRAGMAs from ``config.yaml``.
 
-    apply(conn, db_label=db_label)
+    Journal mode is NOT handled here (owned by :func:`apply_wal_with_fallback`). ``database:`` keys: ``cache_size``
+    (negative = KiB, positive = pages), ``mmap_size`` (bytes, 0 = off), ``temp_store`` (0-3), ``wal_autocheckpoint``
+    (pages), ``journal_size_limit`` (bytes), ``synchronous`` (unset leaves the compile-time default, which differs
+    between bundled/distro/Homebrew builds). Best-effort: failures are ignored so DB init never breaks on a
+    malformed section. Applied to ALL connection types: writer, read_only, WAL readers."""
+    try:
+        from hermes_cli.config import cfg_get, load_config_readonly  # local: avoids a circular import
+        cfg = load_config_readonly()
+    except Exception:
+        return
+    for pragma_name in ("cache_size", "mmap_size", "temp_store", "wal_autocheckpoint", "journal_size_limit"):
+        if (raw_value := cfg_get(cfg, "database", pragma_name, default=None)) is None:
+            continue
+        try:
+            value = int(str(raw_value).strip())
+        except (TypeError, ValueError):
+            logger.warning("%s: ignoring non-integer database.%s=%r", db_label, pragma_name, raw_value)
+            continue
+        with contextlib.suppress(sqlite3.OperationalError):
+            conn.execute(f"PRAGMA {pragma_name}={value}")
+    # Last: sizing pragmas cannot change durability (see _apply_synchronous_pragma).
+    if (raw_synchronous := cfg_get(cfg, "database", "synchronous", default=None)) is not None:
+        _apply_synchronous_pragma(conn, raw_synchronous, db_label=db_label)
 
 
 def _version_tuple(parts: Iterable[object]) -> tuple[int, int, int]:
     values = [int(part) for part in parts]
     values.extend([0] * (3 - len(values)))
-    return tuple(values[:3])
+    return (values[0], values[1], values[2])
 
 
 def _is_sqlite_wal_reset_vulnerable(version_info: tuple[int, ...]) -> bool:
@@ -866,9 +906,12 @@ def describe_holder_pid(pid: int) -> str:
     return f"PID {pid} ({who})"
 
 
-def secure_db_files(db_path: Path, *, create_main: bool = False) -> None:
+def secure_db_files(
+    db_path: Path, *, create_main: bool = False, best_effort_log: logging.Logger | None = None,
+) -> None:
     """Create/tighten a writable state database and its sidecars to 0600.
 
+    With ``best_effort_log``, log per-file inspection or ``chmod`` failures and continue to the remaining files.
     SQLite otherwise creates ``state.db``, ``-wal``, and ``-shm`` according to
     the process umask (commonly 0644 under 0022). Read-only store
     opens never call this helper and remain observational.
@@ -914,15 +957,16 @@ def secure_db_files(db_path: Path, *, create_main: bool = False) -> None:
         # locks of any live SQLite connection to the same database. chmod(2)
         # never opens the file, so it leaves the lock state untouched.
         try:
-            st = os.lstat(path)
-        except FileNotFoundError:
-            continue
-        if stat.S_ISLNK(st.st_mode):
-            # Refuse a planted symlink exactly like O_NOFOLLOW would.
-            continue
-        if not stat.S_ISREG(st.st_mode):
-            continue
-        os.chmod(path, 0o600)
+            try:
+                st = os.lstat(path)
+            except FileNotFoundError:
+                continue
+            if stat.S_ISREG(st.st_mode):  # lstat excludes symlinks here.
+                os.chmod(path, 0o600)
+        except OSError:
+            if best_effort_log is None:
+                raise
+            best_effort_log.debug("Failed to restrict SQLite file permissions", exc_info=True)
 
 
 def _rw_or_vanished(p: Path) -> bool:
@@ -1007,3 +1051,26 @@ def schema_not_built(exc: BaseException) -> bool:
 
 
 RETIRED_GENERATION_DIR_SUFFIX = ".retired-wal-"
+
+
+def is_zeroed_sqlite_file(path: Path, *, probe_bytes: int = 100, force: bool = False) -> bool:
+    """True when *path* looks like the #68474 zeroed-state.db signature.
+
+    Only regular files qualify: probing a FIFO/device/socket could block indefinitely.
+
+    Signature: no ``SQLite format 3`` header and no data — either empty (size 0, the total-loss case,
+    #97568) or first *probe_bytes* all NUL. Used at SessionDB open and for snapshot diagnostics so a silent
+    all-zero file becomes a guided recovery instead of a generic failure.
+    """
+    try:
+        if not path.is_file():
+            return False
+    except OSError:
+        return False
+    from hermes_cli.sqlite_safe_read import has_live_connection, read_header_bytes_preopen
+    if not force and has_live_connection(path):
+        return False
+
+    head = read_header_bytes_preopen(path, length=max(16, probe_bytes), force=force)
+    # Empty or all-NUL header => zeroed; a real header (or unreadable) => not.
+    return head is not None and not head.startswith(b"SQLite format 3") and not any(head)

@@ -41,17 +41,17 @@ def _write_home(home: Path, pool: dict, *, provider: str) -> None:
 
 
 def _record_spend(home: Path, provider: str, *, usd: float, input_tokens: int, output_tokens: int) -> None:
-    from hermes_state import SessionDB
+    from persistence.conversation.usage import BillingRoute, TokenCounts, UsageDelta
+    from persistence_assembly import open_persistence, profile_scope
+    from tests.fixtures.storage_seed import seed_session
 
-    db = SessionDB(db_path=home / "state.db")
-    try:
-        db.create_session(f"session-{provider}", "cli", model="fixture-model")
-        db.update_token_counts(
-            f"session-{provider}", input_tokens=input_tokens, output_tokens=output_tokens, model="fixture-model",
-            estimated_cost_usd=usd, cost_status="estimated", cost_source="fixture", billing_provider=provider,
-            api_call_count=1)
-    finally:
-        db.close()
+    with open_persistence(profile_scope(home=home)) as db:
+        seed_session(db, f"session-{provider}", "cli", model="fixture-model")
+        db.usage.queue_usage(f"session-{provider}", UsageDelta(
+            tokens=TokenCounts(input_tokens=input_tokens, output_tokens=output_tokens), api_call_count=1,
+            estimated_cost_usd=usd, cost_status="estimated", cost_source="fixture",
+            route=BillingRoute(model="fixture-model", billing_provider=provider)))
+        assert db.usage.flush_usage()
 
 
 def _codex_usage_body() -> dict:

@@ -14,7 +14,7 @@ from pathlib import Path
 
 import pytest
 
-from tools.approval import check_all_command_guards, check_execute_code_guard
+from approval.gate import check_all_command_guards, check_execute_code_guard
 from tools.terminal_tool import set_approval_callback
 
 

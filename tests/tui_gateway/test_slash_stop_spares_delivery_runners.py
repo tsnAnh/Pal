@@ -2,8 +2,8 @@ import sys
 
 import pytest
 
-import tools.process_registry as module
-from tools.process_registry import InternalProcessPolicy, ProcessRegistry
+import terminal_backends.process_registry as module
+from terminal_backends.process_registry import InternalProcessPolicy, ProcessRegistry
 from tui_gateway import server
 
 

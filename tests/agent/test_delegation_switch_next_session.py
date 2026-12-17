@@ -27,7 +27,7 @@ def options_backend(monkeypatch):
     from hermes_cli import plugins as plugins_mod
     from hermes_cli.plugins import PluginManager
 
-    from tools import tool_search
+    from tools import deferral as tool_search
 
     off = tool_search.ToolSearchConfig.from_raw({"enabled": "off"})
     monkeypatch.setattr(tool_search, "load_config", lambda: off)
@@ -69,8 +69,8 @@ def _sent_task_fields(srv) -> set[str]:
 
 def _routed_on(agent) -> str:
     """The backend a task naming no option routes on for ``agent``'s session."""
-    from tools.delegate_tool_config import _load_config
-    from tools.delegate_tool_routes import resolve_task_routes
+    from agent.subagents.config import _load_config
+    from agent.subagents.routes import resolve_task_routes
     routes, error = resolve_task_routes([{"goal": "a plain task"}], _load_config(), agent)
     assert error is None
     return routes[0].backend

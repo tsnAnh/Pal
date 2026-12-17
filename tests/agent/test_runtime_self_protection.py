@@ -136,7 +136,7 @@ def test_file_safety_allows_unrelated_paths(fake_runtime, tmp_path):
 
 
 def test_approval_floor_blocks_runtime_delete(fake_runtime):
-    from tools import approval
+    from approval import gate as approval
 
     result = approval._floor_block(f'rm -rf "{fake_runtime["venv"]}"')
     assert result is not None
@@ -144,14 +144,14 @@ def test_approval_floor_blocks_runtime_delete(fake_runtime):
 
 
 def test_check_all_guards_blocks_runtime_delete(fake_runtime):
-    from tools import approval
+    from approval import gate as approval
 
     result = approval.check_all_command_guards(f'rm "{fake_runtime["exe"]}"', "local")
     assert result.get("approved") is False
 
 
 def test_normal_command_unaffected(fake_runtime):
-    from tools import approval
+    from approval import gate as approval
 
     assert approval.check_all_command_guards("ls /tmp", "local").get("approved") is True
 

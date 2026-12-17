@@ -9,7 +9,7 @@ import pytest
 
 import hermes_yaml as yaml
 from gateway import oauth_client_setup as setup_mod
-from tools.mcp_oauth import HermesTokenStorage
+from tools.mcp.auth.flows import HermesTokenStorage
 from tui_gateway import server
 
 OWNER_SECRET = "fake-token-do-not-use"

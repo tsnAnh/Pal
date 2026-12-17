@@ -31,6 +31,7 @@ CRON_FIRE_TIMEOUT = 240.0
 IOS_SIGNATURE = OriginSignature("ios", "iPhone", False)
 DESKTOP_SIGNATURE = OriginSignature("desktop", "Desktop (macOS)", False)
 USERNAME = "tester"
+PUBLIC_HOST = "reach-e2e.example.ts.net"
 
 
 def load_module(name: str, path: Path):
@@ -155,7 +156,7 @@ def stack(tmp_path):
         for name in (PROFILE, OTHER_PROFILE):
             write_config(create_profile(reach.home, name, env) / "config.yaml", stub_url)
         write_config(reach.home / "config.yaml", stub_url, (
-            f"webapp:\n  enabled: true\n  host: 127.0.0.1\n  port: {port}\n  public_url: https://reach-e2e.example.ts.net\n"
+            f"webapp:\n  enabled: true\n  host: 127.0.0.1\n  port: {port}\n  public_url: https://{PUBLIC_HOST}\n"
             f"dashboard:\n  basic_auth:\n    username: {USERNAME}\n    password: {reach.password}\n"
             f"    secret: {uuid.uuid4().hex * 2}\n"))
         seed_offline_models_dev(reach.home)
@@ -336,6 +337,7 @@ async def answered_turn(stack: ReachStack, peer: Peer, session_id: str, marker: 
 
 async def scenario(stack: ReachStack, report: Report, nonce: str) -> None:
     gateway = gateway_client.Gateway(stack.base_url, USERNAME, stack.password)
+    gateway.opener.addheaders.append(("X-Forwarded-Host", PUBLIC_HOST))
     desktop_id, ios_id = "desktop-" + uuid.uuid4().hex[:12], "ios-" + uuid.uuid4().hex[:12]
     desktop = await Peer(gateway, "desktop", hello_for("desktop", "Desktop (macOS)", desktop_id)).open()
     ios = await Peer(gateway, "ios", hello_for("ios", "iPhone", ios_id, accepts_offers=False)).open()

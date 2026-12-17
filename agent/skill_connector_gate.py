@@ -33,9 +33,9 @@ def _mcp_connected(names: Iterable[str], home: Path) -> frozenset[str]:
     if not wanted:
         return frozenset()
     try:
-        from tools.mcp_oauth import HermesTokenStorage
-        from tools.mcp_tool_common import mcp_server_enabled
-        from tools.mcp_tool_config import _load_mcp_config
+        from tools.mcp.auth.flows import HermesTokenStorage
+        from tools.mcp.models import mcp_server_enabled
+        from tools.mcp.transport import _load_mcp_config
         servers = _load_mcp_config(interpolate=False)
     except Exception:
         logger.debug("MCP connector state unavailable", exc_info=True)

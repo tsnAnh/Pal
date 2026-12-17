@@ -49,7 +49,7 @@ from gateway.platforms.whatsapp_common import WhatsAppBehaviorMixin, _get_wsecre
 from gateway.platforms.access_policy_mixin import OPTIN_TRUTHY as _OPTIN_TRUTHY
 from gateway.platforms.media_cache import ext_for_mime
 from gateway import rich_sent_store
-from hermes_constants import get_hermes_dir
+from hermes_constants import get_hermes_dir, mkdir_under_hermes_home
 
 logger = logging.getLogger(__name__)
 
@@ -686,9 +686,9 @@ class WhatsAppCloudAdapter(WhatsAppBehaviorMixin, BasePlatformAdapter):
         blob_resp = await self._graph_get(temp_url, headers, "bytes", media_id)
         if blob_resp is None:
             return None, None
-        _INBOUND_MEDIA_CACHE.mkdir(parents=True, exist_ok=True)
         out_path = _INBOUND_MEDIA_CACHE / f"{media_id}{ext_hint or _ext_for_mime(mime) or '.bin'}"
         try:
+            mkdir_under_hermes_home(_INBOUND_MEDIA_CACHE)  # a dead profile home drops the media
             out_path.write_bytes(blob_resp.content)
         except OSError:
             logger.exception("[whatsapp_cloud] failed to write cached media (id=%s)", media_id)
@@ -888,7 +888,7 @@ class WhatsAppCloudAdapter(WhatsAppBehaviorMixin, BasePlatformAdapter):
         if not session_key:
             return False
         clarify_gateway = _optional_module(
-            "tools.clarify_gateway", "[whatsapp_cloud] clarify resolver unavailable; falling back to text dispatch"
+            "approval.clarify_gateway", "[whatsapp_cloud] clarify resolver unavailable; falling back to text dispatch"
         )
         if clarify_gateway is None:
             return False
@@ -934,7 +934,7 @@ class WhatsAppCloudAdapter(WhatsAppBehaviorMixin, BasePlatformAdapter):
         )
         if not session_key:
             return False
-        slash_confirm = _optional_module("tools.slash_confirm", "[whatsapp_cloud] slash_confirm resolver unavailable")
+        slash_confirm = _optional_module("approval.slash_confirm", "[whatsapp_cloud] slash_confirm resolver unavailable")
         if slash_confirm is None:
             return False
         try:
@@ -1045,8 +1045,11 @@ class WhatsAppCloudAdapter(WhatsAppBehaviorMixin, BasePlatformAdapter):
                 if path not in media_urls:
                     media_urls.append(path)
                     media_types.append(mime)
+        message_type = _MESSAGE_TYPE_BY_KIND.get(msg_type_str, MessageType.TEXT)
+        if msg_type_str == "audio" and (raw_message.get("audio") or {}).get("voice") is False:
+            message_type = MessageType.AUDIO  # an attached audio file, not a recorded voice message
         return MessageEvent(
-            text=body, message_type=_MESSAGE_TYPE_BY_KIND.get(msg_type_str, MessageType.TEXT),
+            text=body, message_type=message_type,
             source=self.build_source(
                 chat_id=chat_id, chat_name=sender_name or chat_id, chat_type="dm",
                 user_id=sender_id, user_name=sender_name or None,

@@ -41,7 +41,7 @@ def cell_value(cell):
 
 def parse_table(text):
     try:
-        root = ET.fromstring(text)
+        root = ET.fromstring(text)  # noqa: S314 -- parses our own xctrace export on a stdlib-only dev machine
     except ET.ParseError as error:
         raise SignpostError(f"not an xctrace export: {error}") from None
     schema = root.find(".//schema")

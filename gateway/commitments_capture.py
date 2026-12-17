@@ -13,7 +13,7 @@ from types import MappingProxyType
 from gateway import commitments as ledger
 from gateway.commitments import Actor, Details, Route, State
 from gateway.session_context import get_session_env
-from tools.daemon_pool import DaemonThreadPoolExecutor
+from agent.daemon_pool import DaemonThreadPoolExecutor
 
 logger = logging.getLogger(__name__)
 
@@ -183,7 +183,7 @@ def settle(home, subject_key: str, evidence: str, now: float) -> bool:
 
 
 def _settled_subject(evt: dict) -> tuple[Subject, str] | None:
-    from tools.process_registry_notifications import delegation_wakes_parent
+    from agent.completion_notices.rendering import delegation_wakes_parent
     kind = evt.get("type", "completion")
     if kind == "async_delegation":
         ref = evt.get("delegation_id")

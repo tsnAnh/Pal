@@ -108,6 +108,6 @@ async def publish_slash_skill(adapter: Any, command: dict, event: MessageEvent) 
     response_url = command.get("response_url", "")
     if response_url and slash_thread_id(command) is None:
         hint = t("platform.slack.slash.skill_thread_hint", name=skill.key.lstrip("/"))
-        await adapter._send_slash_ephemeral({"response_url": response_url}, hint)
+        await adapter._send_slash_ephemeral({"response_url": response_url, "posts": 0}, [hint])
     return True
 

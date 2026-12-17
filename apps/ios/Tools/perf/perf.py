@@ -40,7 +40,7 @@ def owner():
 def state_root():
     if configured := os.environ.get("VERIFY_IOS_STATE_ROOT"):
         return Path(configured)
-    digest = hashlib.sha1(str(REPO).encode()).hexdigest()[:12]
+    digest = hashlib.sha1(str(REPO).encode(), usedforsecurity=False).hexdigest()[:12]
     return Path(f"/tmp/verify-ios-state-{os.getuid()}/{digest}")  # no-tmp: ok — verify-ios keeps its state here
 
 

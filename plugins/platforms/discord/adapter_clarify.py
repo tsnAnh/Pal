@@ -7,7 +7,7 @@ from typing import Any, Optional
 from gateway.approval_actor import clarify_refusal
 from gateway.platforms.base import SendResult, utf16_len
 from gateway.platforms.helpers import bounded_put, numbered_clarify_choices
-from tools.clarify_gateway import (
+from approval.clarify_gateway import (
     SKIPPED, get_clarify_timeout, get_pending, mark_awaiting_text, resolve_gateway_clarify)
 
 logger = logging.getLogger("plugins.platforms.discord.adapter")

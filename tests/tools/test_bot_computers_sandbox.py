@@ -22,8 +22,8 @@ from pathlib import Path
 import pytest
 
 from hermes_constants import reset_hermes_home_override, set_hermes_home_override
-from tools.bot_desktop import chrome_profile as cp
-from tools.bot_desktop import runtime, sandbox_computer, sandbox_host
+from bots.desktop import chrome_profile as cp
+from bots.desktop import runtime, sandbox_computer, sandbox_host
 
 DOCKER = "/nonexistent/fake-docker"
 
@@ -156,7 +156,7 @@ class FakeDockerHost:
             self.chrome_exit(c, pid)
             return "", 0
         if "setsid" in joined and "--user-data-dir=" in joined:
-            udd = next(t.split("=", 1)[1] for t in shlex.split(argv[-1]) if t.startswith("--user-data-dir="))
+            udd = [t.split("=", 1)[1] for t in shlex.split(argv[-1]) if t.startswith("--user-data-dir=")][-1]
             return f"{self.chrome_start(c, udd)} 4242\n", 0
         if "pgrep -f" in joined and "launcher.pid" in joined:
             was = c.screen_up
@@ -253,7 +253,7 @@ def bot(root: Path, name: str):
 @pytest.fixture
 def docker(monkeypatch):
     from websockets.sync import client as websocket_client
-    from tools.environments import docker as docker_env, streams
+    from terminal_backends import docker as docker_env, streams
     fake = FakeDockerHost(subprocess.run)
     monkeypatch.setattr(websocket_client, "connect", fake.connect_cdp)
     monkeypatch.setattr(streams, "forward_port", lambda env, port, **kwargs: port)
@@ -270,7 +270,7 @@ def docker(monkeypatch):
 @pytest.fixture
 def computers(root, docker, monkeypatch):
     """Each bot's terminal container, built through the real Docker backend builder in that bot's scope."""
-    from tools.terminal_tool_backends import _build_docker_env
+    from terminal_backends.backends import _build_docker_env
     envs = {}
     for name in ("alpha", "beta"):
         with bot(root, name) as home:
@@ -319,7 +319,7 @@ def test_two_bots_get_two_containers_with_only_their_copy_and_the_shared_files(r
 
 
 def test_a_container_shared_across_profiles_gets_no_copy(root, docker, monkeypatch):
-    from tools.terminal_tool_backends import _build_docker_env
+    from terminal_backends.backends import _build_docker_env
     monkeypatch.setenv("TERMINAL_DOCKER_SHARED_CONTAINER_KEY", "team")
     with bot(root, "alpha"):
         _build_docker_env(image="hermes-sandbox:desktop", cwd="/root", timeout=60,
@@ -330,7 +330,7 @@ def test_a_container_shared_across_profiles_gets_no_copy(root, docker, monkeypat
 
 
 def test_a_container_running_as_the_host_user_gets_the_desktop_users_home_in_its_spec(root, docker):
-    from tools.terminal_tool_backends import _build_docker_env
+    from terminal_backends.backends import _build_docker_env
     for name, as_host_user in (("alpha", True), ("beta", False)):
         with bot(root, name):
             _build_docker_env(image="hermes-sandbox:desktop", cwd="/root", timeout=60,
@@ -343,7 +343,7 @@ def test_a_container_running_as_the_host_user_gets_the_desktop_users_home_in_its
 
 def test_each_bots_browser_starts_in_its_own_container_seeded_from_master_and_writes_back_on_exit(
         root, docker, computers):
-    from tools import browser_session_sandbox as sbx
+    from browser import session_sandbox as sbx
     master_cookies = root / "bot-computers" / "chrome-master" / "Default" / "Cookies"
     _write_cookies(master_cookies, "sid=master")
     keys = {}
@@ -369,7 +369,7 @@ def test_each_bots_browser_starts_in_its_own_container_seeded_from_master_and_wr
 
 
 def test_no_sync_while_the_containers_chrome_holds_the_copy_and_a_crash_is_reconciled(root, docker, computers):
-    from tools import browser_session_sandbox as sbx
+    from browser import session_sandbox as sbx
     master_cookies = root / "bot-computers" / "chrome-master" / "Default" / "Cookies"
     _write_cookies(master_cookies, "sid=v1")
     env = computers["alpha"]
@@ -437,7 +437,7 @@ def test_the_screen_cap_counts_sandboxed_screens(root, docker, computers, monkey
 
 
 def test_idle_stop_closes_the_containers_chrome_and_writes_its_copy_back(root, docker, computers, monkeypatch):
-    from tools import browser_session_sandbox as sbx
+    from browser import session_sandbox as sbx
     master_cookies = root / "bot-computers" / "chrome-master" / "Default" / "Cookies"
     env = computers["alpha"]
     c = _container(docker, env)
@@ -459,7 +459,7 @@ def test_idle_stop_closes_the_containers_chrome_and_writes_its_copy_back(root, d
 
 
 def test_stop_preserves_the_running_screen_if_chromium_cannot_flush(root, docker, computers):
-    from tools import browser_session_sandbox as sbx
+    from browser import session_sandbox as sbx
     env = computers["alpha"]
     c = _container(docker, env)
     with bot(root, "alpha") as home:
@@ -516,7 +516,7 @@ def test_reset_wipes_only_this_bots_container_state_and_copy(root, docker, compu
 
 
 def test_status_reports_screen_chrome_sync_and_shared_files_for_a_sandboxed_screen(root, docker, computers):
-    from tools import browser_session_sandbox as sbx
+    from browser import session_sandbox as sbx
     env = computers["alpha"]
     with bot(root, "alpha") as home:
         before = runtime.status().as_dict()

@@ -3,7 +3,8 @@ import logging
 import pytest
 
 from tests.tools import test_bot_mode_drafts as drafts
-from tools import approval, approval_context
+from approval import gate as approval
+from approval import context as approval_context
 from tools.bot_mode_drafts import NOT_SENT_NOBODY_TO_ASK, review_outbound
 
 EMAIL, EMAIL_ARGS, _write_config = drafts.EMAIL, drafts.EMAIL_ARGS, drafts._write_config

@@ -1,8 +1,8 @@
 import pytest
 
 from hermes_cli.reply_mode import ReplyMode, write_reply_mode
-from tools import bot_mode_probe
-from tests.tools.test_bot_mode_probe import _make_bot_profile
+from bots import roster_probe as bot_mode_probe
+from tests.bots.test_bot_mode_probe import _make_bot_profile
 
 SHORT_LINE = "one or two short sentences"
 NORMAL_LINE = "short paragraph or a few bullets"

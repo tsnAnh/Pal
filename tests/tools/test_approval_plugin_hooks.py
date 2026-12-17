@@ -1,6 +1,6 @@
 """Tests for pre_approval_request / post_approval_response plugin hooks.
 
-These hooks fire in tools/approval.py::request_draft_approval and in elicitation consent whenever the owner
+These hooks fire in approval/gate.py::request_draft_approval and in elicitation consent whenever the owner
 is asked. They are observer-only (return values ignored) and must fire on BOTH the CLI-interactive path and
 the async gateway path, so external tools like macOS notifiers can be alerted regardless of which surface the
 owner is on.
@@ -9,11 +9,11 @@ from unittest.mock import patch
 
 import pytest
 
-import tools.approval as approval_module
-from tools import approval_context
-from tools.approval import clear_session, request_draft_approval
-from tools.approval_context import set_current_session_key
-from tools.approval_prompt import request_elicitation_consent
+import approval.gate as approval_module
+from approval import context as approval_context
+from approval.context import set_current_session_key
+from approval.gate import clear_session, request_draft_approval
+from approval.prompt import request_elicitation_consent
 
 DRAFT = "Dinner at 7?"
 

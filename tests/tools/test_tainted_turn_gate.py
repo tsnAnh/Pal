@@ -7,7 +7,7 @@ from gateway.config import Platform
 from gateway.platforms.event import MessageEvent
 from gateway.session import SessionSource, build_session_key
 from gateway.session_context import clear_session_vars, set_session_vars
-from tools import approval
+from approval import gate as approval
 from tools.tainted_turn_gate import (
     GATE_FAILED,
     OWNER_DENIED,

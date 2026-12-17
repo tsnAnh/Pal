@@ -21,8 +21,27 @@ NEW_KEYS = [*TTS_KEYS, *MEMORY_KEYS]
 OTHER_KEYS = ["OPENAI_API_KEY", "GOOGLE_API_KEY", *NEW_KEYS]
 
 
+class _StubMemoryProvider:
+    def __init__(self, name: str, env_var: str, *, required: bool) -> None:
+        self.name = name
+        self._schema = [{"key": "api_key", "description": name, "secret": True, "env_var": env_var,
+                         "required": required}]
+
+    def get_config_schema(self) -> list[dict]:
+        return self._schema
+
+
+_INSTALLED_MEMORY = {
+    "retaindb": _StubMemoryProvider("retaindb", "RETAINDB_API_KEY", required=True),
+    "byterover": _StubMemoryProvider("byterover", "BRV_API_KEY", required=False),
+}
+
+
 @pytest.fixture
 def bots(tmp_path, monkeypatch) -> Path:
+    monkeypatch.setattr("plugins.memory.discover_memory_providers",
+                        lambda: [(name, "", True) for name in _INSTALLED_MEMORY])
+    monkeypatch.setattr("plugins.memory.load_memory_provider", _INSTALLED_MEMORY.get)
     home = tmp_path / ".hermes"
     home.mkdir()
     monkeypatch.setattr(Path, "home", lambda: tmp_path)

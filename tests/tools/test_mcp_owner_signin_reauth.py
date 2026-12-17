@@ -18,7 +18,8 @@ import pytest
 from tests.tools.test_mcp_action_gate import Owner, _call as _call_server, _register
 from tests.tools.test_mcp_oauth_import import ACCESS, CONNECTION, REFRESH, TOKEN_ENDPOINT, URL, _tokens
 from tools import auth_required, mcp_oauth_import as imp
-from tools.mcp_oauth import HermesTokenStorage, OwnerSigninRequired
+from tools.mcp.auth.flows import HermesTokenStorage, OwnerSigninRequired
+from tools.mcp.models import get_runtime_store
 
 REASON = "Sign in again: Upwork stopped accepting the saved sign-in"
 ACCOUNT_REASON = "Sign in again: Upwork (default) stopped accepting the saved sign-in"
@@ -29,7 +30,7 @@ pytest_plugins = ("tests.tools.test_mcp_action_gate",)
 
 @pytest.fixture(autouse=True)
 def fresh_manager():
-    from tools.mcp_oauth_manager import reset_manager_for_tests
+    from tools.mcp.auth.coordinator import reset_manager_for_tests
     reset_manager_for_tests()
     yield
     reset_manager_for_tests()
@@ -61,8 +62,8 @@ def through_the_provider(session, answer_token_endpoint):
     """Make ``session.call_tool`` send its request through the real OAuth provider, with a fake token endpoint."""
     from urllib.parse import parse_qs
 
-    from tools.mcp_oauth_manager import get_manager
-    from tools.mcp_tool import sdk_httpx
+    from tools.mcp.auth.coordinator import get_manager
+    from tools.mcp.connection import sdk_httpx
     httpx = sdk_httpx()
     token_requests, bearers = [], []
 
@@ -96,8 +97,8 @@ def signed_in(home, server):
 
 
 def register_account_server():
-    from tools import mcp_tool
-    mcp_tool._servers[CONNECTION] = mcp_tool._servers["upwork"]
+    from tools.mcp import connection as mcp_tool
+    get_runtime_store().servers[CONNECTION] = get_runtime_store().servers["upwork"]
     _register(CONNECTION)
 
 
@@ -139,7 +140,7 @@ def test_a_gated_action_is_refused_before_a_card_is_shown_while_sign_in_is_dead(
 
 
 def test_the_refusal_survives_a_restart_and_a_reconnect(signed_in):
-    from tools.mcp_oauth_manager import get_manager
+    from tools.mcp.auth.coordinator import get_manager
     token_requests, _ = through_the_provider(signed_in, invalid_grant)
     expire_access_token()
     _call("upwork__find_jobs")
@@ -151,8 +152,8 @@ def test_the_refusal_survives_a_restart_and_a_reconnect(signed_in):
 def test_the_provider_stops_before_the_network_and_opens_no_browser_flow(signed_in):
     import asyncio
 
-    from tools.mcp_oauth_manager import get_manager
-    from tools.mcp_tool import sdk_httpx
+    from tools.mcp.auth.coordinator import get_manager
+    from tools.mcp.connection import sdk_httpx
     httpx = sdk_httpx()
     through_the_provider(signed_in, invalid_grant)
     expire_access_token()
@@ -180,9 +181,9 @@ def test_a_server_error_from_the_token_endpoint_is_not_a_dead_sign_in(signed_in)
 def _rows():
     from unittest.mock import patch
 
-    from tools import mcp_tool
+    from tools.mcp import connection as mcp_tool
     from tui_gateway import server as rpc
-    with patch.dict(mcp_tool._servers, {}, clear=True):
+    with patch.dict(get_runtime_store().servers, {}, clear=True):
         replies = [rpc._methods[method](1, {}) for method in ("mcp.catalog", "mcp.servers.status")]
     assert all("error" not in reply for reply in replies), replies
     catalog, status = (reply["result"]["servers"] for reply in replies)

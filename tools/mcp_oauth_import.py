@@ -110,7 +110,7 @@ def _catalog_fields(wanted: dict) -> dict:
 
 
 async def _write_state(storage: Any, tokens: OwnerTokens) -> None:
-    from tools.mcp_oauth import _sdk_class
+    from tools.mcp.auth.storage import _sdk_class
     client_cls, meta_cls, token_cls = (_sdk_class(n) for n in ("OAuthClientInformationFull", "OAuthMetadata", "OAuthToken"))
     if None in (client_cls, meta_cls, token_cls):
         raise RuntimeError("MCP OAuth support is unavailable")
@@ -124,7 +124,7 @@ async def _write_state(storage: Any, tokens: OwnerTokens) -> None:
     storage.save_oauth_metadata(meta_cls.model_validate({
         "issuer": tokens.issuer, "authorization_endpoint": tokens.issuer, "token_endpoint": tokens.token_endpoint,
         "response_types_supported": ["code"], "grant_types_supported": ["authorization_code", "refresh_token"],
-        "token_endpoint_auth_methods_supported": ["none"], "code_challenge_methods_supported": ["S256"]}))
+        "token_endpoint_auth_methods_supported": ["none"], "code_challenge_methods_supported": ["S256"]}), server=None)
     storage.bind_issuer(tokens.issuer)
     await storage.set_tokens(token_cls.model_validate({
         "access_token": tokens.access_token, "token_type": "Bearer",
@@ -134,8 +134,8 @@ async def _write_state(storage: Any, tokens: OwnerTokens) -> None:
 
 
 def _wake_connection(server_name: str, home: Path) -> None:
-    from tools.mcp_oauth_manager import get_manager
-    from tools.mcp_tool_loop import reconnect_mcp_server_and_wait
+    from tools.mcp.auth.coordinator import get_manager
+    from tools.mcp.runtime import reconnect_mcp_server_and_wait
     get_manager().evict(server_name, hermes_home=home)
     reconnect_mcp_server_and_wait(server_name)
 
@@ -166,7 +166,7 @@ async def import_owner_tokens(home: Path, server_name: str, tokens: OwnerTokens,
     from hermes_cli.mcp_catalog import _build_server_config
     from hermes_constants import reset_hermes_home_override, set_hermes_home_override
     from tools.mcp_accounts import server_name as account_server_name
-    from tools.mcp_oauth import HermesTokenStorage
+    from tools.mcp.auth.flows import HermesTokenStorage
     if (entry := catalog_entry(server_name)) is None:
         return NOT_OAUTH_SERVICE
     if validate(tokens) is not None:

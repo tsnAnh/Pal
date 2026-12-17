@@ -9,12 +9,14 @@ import copy
 import json
 import logging
 import re
-import threading
-from collections import Counter, OrderedDict
-from collections.abc import Mapping, MutableMapping
+from collections import Counter
+from collections.abc import Callable, Mapping, MutableMapping
 from typing import Any, Optional
 from uuid import uuid4
 
+from session_rules.auto_load_scaffold import (
+    _AUTO_LOAD_HEADER_RE, _AUTO_LOAD_PREFIX, _AUTO_LOAD_SUFFIX_RE, _SKILL_DIR_NOTE_END, _SUPPORTING_FILES_END,
+    _TRAILING_BLOCK_ENDS, _auto_load_typed_text, _describe_auto_loaded_skill_turn, register_auto_load_scaffold)
 from persistence.conversation.messages import CONTENT_JSON_PREFIX, CONTENT_REFUSED_DISPLAY_KIND
 
 logger = logging.getLogger(__name__)
@@ -85,10 +87,129 @@ def is_content_blank(content: Any) -> bool:
     return False
 
 
-def drop_stale_api_content(msg: dict[str, Any]) -> None:
-    """Drop the ``api_content`` sidecar from a message whose content was rewritten
-    (replaying it would resend what the rewrite removed; cost is one cache miss)."""
+# Ordered provider replay sidecars the native converters send INSTEAD of ``content``:
+# key -> (is a text block, build a text block, is a tool block).
+_ORDERED_REPLAY_SIDECARS = {
+    "anthropic_content_blocks": (
+        lambda b: b.get("type") == "text", lambda text: {"type": "text", "text": text},
+        lambda b: b.get("type") == "tool_use",
+    ),
+    "bedrock_content_blocks": (
+        lambda b: "text" in b, lambda text: {"text": text}, lambda b: "toolUse" in b,
+    ),
+}
+
+
+def _resync_ordered_sidecar(blocks: list[Any], text: str, spec: tuple) -> list[Any]:
+    """*blocks* with every text block replaced by one block of *text*, at the first text block's
+    slot (else before the first tool block). Thinking and tool blocks keep their order, so signed
+    interleaved thinking still replays exactly."""
+    is_text, make_text, is_tool = spec
+    kept, slot = [], None
+    for block in blocks:
+        if isinstance(block, dict) and is_text(block):
+            slot = len(kept) if slot is None else slot
+            continue
+        kept.append(block)
+    if slot is None:
+        slot = next((i for i, b in enumerate(kept) if isinstance(b, dict) and is_tool(b)), len(kept))
+    if text:
+        kept.insert(slot, make_text(text))
+    return kept
+
+
+def _carry_into_ordered_sidecar(blocks: list[Any], prefix: str, suffix: str, spec: tuple) -> list[Any]:
+    """*blocks* with *prefix* before the first text block and *suffix* after the last. A plain text
+    block at that edge takes the text; any richer one (citations, cache markers) stays byte-identical
+    beside a new block. No text block: one block before the first tool block."""
+    is_text, make_text, is_tool = spec
+    blocks, plain_keys = list(blocks), set(make_text(""))
+    texts = [i for i, b in enumerate(blocks) if isinstance(b, dict) and is_text(b)]
+    if not texts:
+        slot = next((i for i, b in enumerate(blocks) if isinstance(b, dict) and is_tool(b)), len(blocks))
+        return blocks[:slot] + [make_text(prefix + suffix)] + blocks[slot:] if prefix + suffix else blocks
+
+    def plain(i: int) -> bool:
+        return set(blocks[i]) <= plain_keys and isinstance(blocks[i].get("text"), str)
+
+    if suffix:
+        last = texts[-1]
+        if plain(last):
+            blocks[last] = make_text(blocks[last]["text"] + suffix)
+        else:
+            blocks.insert(last + 1, make_text(suffix))
+    if prefix:
+        first = texts[0]
+        if plain(first):
+            blocks[first] = make_text(prefix + blocks[first]["text"])
+        else:
+            blocks.insert(first, make_text(prefix))
+    return blocks
+
+
+def _carry_into_codex_items(items: list[Any], prefix: str, suffix: str) -> Optional[list[Any]]:
+    """*items* with *prefix* on the first assistant message's first text part and *suffix* on the
+    last one's last; other items (commentary, phases) stay byte-identical. A changed item loses
+    its ``id``, which names the bytes the model sent. ``None`` when no item can carry text."""
+    def text_parts(item: Any) -> list[int]:
+        if not (isinstance(item, dict) and item.get("type") == "message" and item.get("role") == "assistant"):
+            return []
+        return [j for j, p in enumerate(item.get("content") or []) if isinstance(p, dict)
+                and p.get("type") in ("output_text", "text") and isinstance(p.get("text"), str)]
+
+    carriers = [i for i, item in enumerate(items) if text_parts(item)]
+    if not carriers:
+        return None
+    out = list(items)
+    for idx, text, at_start in ((carriers[0], prefix, True), (carriers[-1], suffix, False)):
+        if not text:
+            continue
+        parts = list(out[idx]["content"])
+        j = text_parts(out[idx])[0 if at_start else -1]
+        parts[j] = {**parts[j], "text": text + parts[j]["text"] if at_start else parts[j]["text"] + text}
+        out[idx] = {k: v for k, v in out[idx].items() if k != "id"} | {"content": parts}
+    return out
+
+
+def carry_summary_into_replay_sidecars(msg: dict[str, Any], *, prefix: str = "", suffix: str = "") -> None:
+    """Mirror compaction text added around a row's unchanged content (``prefix``/``suffix``) into
+    its replay sidecars, which the converters send instead of ``content``. Unlike
+    ``drop_stale_api_content`` (arbitrary rewrites) every native block, Codex commentary item and
+    phase the row already carried replays unchanged; only the added text is new."""
     msg.pop("api_content", None)
+    for key, spec in _ORDERED_REPLAY_SIDECARS.items():
+        if isinstance(msg.get(key), list):
+            msg[key] = _carry_into_ordered_sidecar(msg[key], prefix, suffix, spec)
+    if isinstance(msg.get("codex_message_items"), list):
+        carried = _carry_into_codex_items(msg["codex_message_items"], prefix, suffix)
+        if carried is None:
+            msg.pop("codex_message_items")
+        else:
+            msg["codex_message_items"] = carried
+
+
+def drop_stale_api_content(msg: dict[str, Any]) -> None:
+    """Invalidate the replay sidecars of a message whose content was rewritten: the converters
+    send them instead of ``content``, so a stale one resends what the rewrite changed (cost is one
+    cache miss). ``api_content`` and ``codex_message_items`` (its reasoning replays from the
+    separate ``codex_reasoning_items``) are dropped; the ordered Anthropic/Bedrock blocks keep
+    their thinking and tool blocks in order and take the new text, since rebuilding them from the
+    parallel lists can invalidate interleaved thinking signatures."""
+    msg.pop("api_content", None)
+    msg.pop("codex_message_items", None)
+    content = msg.get("content")
+    representable = isinstance(content, str) or (
+        isinstance(content, list) and not any(
+            str(_field(p, "type") or "").strip().lower() in _NON_TEXT_PART_TYPES for p in content))
+    text = flatten_message_text(content) if representable else ""
+    for key, spec in _ORDERED_REPLAY_SIDECARS.items():
+        blocks = msg.get(key)
+        if not isinstance(blocks, list):
+            continue
+        if representable:
+            msg[key] = _resync_ordered_sidecar(blocks, text, spec)
+        else:
+            msg.pop(key)
 
 
 STEER_DISPLAY_KIND = "steer"
@@ -133,6 +254,51 @@ def strip_steer_wrappers(text: str) -> str:
 def strip_steer_markers(text: str) -> str:
     """*text* without whole marker strings, for search snippets that cut a window out of a stored steer row."""
     return text.replace(STEER_MARKER_OPEN, "").replace(STEER_MARKER_CLOSE, "")
+
+
+_STEER_MARKER_LEAD = STEER_MARKER_PREFIX
+
+
+def steer_marker_text(text: Any) -> Optional[str]:
+    """The user's words inside the steer marker in *text*, else None."""
+    if not isinstance(text, str) or not text:
+        return None
+    start = text.find(STEER_MARKER_OPEN)
+    if start == -1:
+        # Fallback: marker wording may evolve; look for the stable prefix, then skip to the end of the opening line.
+        start = text.find(_STEER_MARKER_LEAD)
+        if start == -1:
+            return None
+        nl = text.find("\n", start)
+        start = nl + 1 if nl != -1 else start + len(_STEER_MARKER_LEAD)
+    else:
+        start += len(STEER_MARKER_OPEN)
+    end = text.find(STEER_MARKER_CLOSE, start)
+    if end == -1:
+        return None
+    return text[start:end].strip() or None
+
+
+def steer_display_text(message: Mapping[str, Any]) -> Optional[str]:
+    """The user's words in a stored steer row: from the marker in its ``content``, else from its sidecar.
+
+    Rows written while the current-turn anchor sat on the steer (#132165) hold the turn's prompt in ``content``
+    and the marker only in the ``api_content`` sidecar."""
+    sidecar = message.get("api_content")
+    return steer_marker_text(flatten_message_text(message.get("content"))) or (
+        steer_marker_text(sidecar) if isinstance(sidecar, str) else None)
+
+
+def sidecar_steer_text(message: Mapping[str, Any]) -> Optional[str]:
+    """The words of a steer row whose ``content`` holds the turn's prompt, read from its sidecar; None for every
+    other row. Such a row shares the prompt's text and timestamp, so the display identity and the replay dedupe
+    key it on these words instead."""
+    if message.get("role") != "user" or message.get("display_kind") != STEER_DISPLAY_KIND:
+        return None
+    sidecar = message.get("api_content")
+    if not isinstance(sidecar, str) or steer_marker_text(flatten_message_text(message.get("content"))) is not None:
+        return None
+    return steer_marker_text(sidecar)
 
 
 PARTIAL_FAILED_TURN_NOTICE = (
@@ -208,6 +374,12 @@ _EMPTY_TOOL_RESPONSE_NUDGE = (
 
 
 HISTORICAL_TASK_HEADING = "## Historical Task Snapshot"
+# Pre-#44454 alias. A summarizer that still emits it must be replaced, not prepended.
+_LEGACY_ACTIVE_TASK_HEADING = "## Active Task"
+_TASK_SNAPSHOT_HEADINGS = (HISTORICAL_TASK_HEADING, _LEGACY_ACTIVE_TASK_HEADING)
+_HISTORICAL_TASK_SECTION_RE = re.compile(
+    rf"(?ms)^(?:{'|'.join(re.escape(heading) for heading in _TASK_SNAPSHOT_HEADINGS)})\s*\n.*?(?=^## |\Z)"
+)
 
 
 SUMMARY_PREFIX = (
@@ -260,6 +432,10 @@ MICRO_COMPACT_MARKER_KEY = "_micro_compact_marker"
 # ``display_metadata`` flag on a row the model reads but nobody typed as one message (micro-compaction's
 # merge of adjacent user turns). Its source rows stay in display history, so display projections skip it.
 MODEL_ONLY_DISPLAY_METADATA_KEY = "model_only"
+# ``display_metadata`` flag on a user row that is something the user said to a voice chat while a
+# task ran (agent/voice_turn_route.py ``VOICE_ASIDE_NOTE``): the mid-turn steer row, or the turn its
+# leftover became. Clients keep speaking the voice turn it continues instead of starting a new one.
+VOICE_ASIDE_DISPLAY_METADATA_KEY = "voice_aside"
 # What the user typed on a turn a ``pre_llm_call`` hook vetoed, kept inside ``display_metadata``. The row's
 # ``content`` is the withheld placeholder, so every reader that hands transcript text to a model only ever sees
 # that; transcript views render this key instead.
@@ -333,18 +509,26 @@ _SUMMARY_END_MARKER = "--- END OF CONTEXT SUMMARY — respond to the message bel
 _MERGED_PRIOR_CONTEXT_HEADER = "[PRIOR CONTEXT — for reference only; not a new message]"
 _MERGED_SUMMARY_DELIMITER = "[END OF PRIOR CONTEXT — COMPACTION SUMMARY BELOW]"
 
-# Opens the copy of a still-running request that compaction restates after the handoff (#100818): on a
-# carrier right after the end marker, or on a standalone row stamped ``INFLIGHT_TASK_RESTATEMENT``.
+# Prefixes the copy of a still-running request that compaction re-states after the handoff boundary
+# (#100818): SUMMARY_PREFIX tells the model to do nothing when no user message follows the summary.
+# The copy is its own user row (flagged INFLIGHT_TASK_RESTATEMENT in display_metadata, so a human
+# pasting the text is never mistaken for it) or sits right after a carrier's LAST end marker, where
+# only the compressor writes. The frame is for the model: transcripts show the request once, as typed.
 _INFLIGHT_TASK_REPLAY_HEADER = (
     "[STILL IN PROGRESS — this is the active request, restated after the "
     "compaction boundary because it was not finished yet. Continue it; do not "
     "start over.]"
 )
-
-# Producer-owned provenance for the compressor's standalone restatement row. It rides in display_metadata
-# (persisted by the session store, popped from every wire copy) so gateway replay can send the row unstamped,
-# as the compaction turn did, and every display read can tell it from a user pasting the header text.
 INFLIGHT_TASK_RESTATEMENT = "compaction_inflight_task_restatement"
+
+# Bracketed head every shipped handoff prefix opens with. When the model re-emits the
+# handoff as an assistant reply it keeps this marker but paraphrases the boilerplate
+# after it (#132934), defeating the byte-exact match; the classifier falls back to a
+# marker + compaction-vocabulary check so those rows still classify as handoffs.
+_HANDOFF_MARKER_PREFIX = "[CONTEXT COMPACTION — REFERENCE ONLY]"
+# Opening window the confirmation tokens must land in, and the tokens themselves.
+_PARAPHRASED_HANDOFF_WINDOW = 400
+_PARAPHRASED_HANDOFF_TOKENS = ("compacted", "handoff")
 
 
 # Exact wire text of every shipped prefix, newest-first; stale directives must
@@ -458,25 +642,48 @@ def _content_text_for_contains(content: Any) -> str:
     return "" if content is None else content if isinstance(content, str) else str(content)
 
 
-def _starts_with_summary_prefix(text: str) -> bool:
-    """Return True if *text* begins with any known handoff prefix."""
-    return text.startswith((SUMMARY_PREFIX, LEGACY_SUMMARY_PREFIX, *_HISTORICAL_SUMMARY_PREFIXES))
+def _starts_with_summary_prefix(text: str, paraphrased: bool = False) -> bool:
+    """Return True if *text* begins with any known handoff prefix, or (when
+    *paraphrased*) with the bracketed compaction marker followed by compaction
+    vocabulary in the opening window (model-paraphrased handoff, #132934)."""
+    if text.startswith((
+        SUMMARY_PREFIX,
+        LEGACY_SUMMARY_PREFIX,
+        *_HISTORICAL_SUMMARY_PREFIXES,
+    )):
+        return True
+    return paraphrased and _is_paraphrased_handoff_head(text)
 
 
-def classify_summary_content(content: Any) -> Optional[str]:
+def _is_paraphrased_handoff_head(text: str) -> bool:
+    """Recognize a handoff the model paraphrased behind the bracketed marker.
+
+    The marker alone is not enough (a reply could quote it while discussing
+    compaction), so the boilerplate AFTER the marker must carry compaction
+    vocabulary (the marker's own words never count) and the body must keep the
+    task-snapshot section every committed summary is grounded with."""
+    if not text.startswith(_HANDOFF_MARKER_PREFIX):
+        return False
+    head_end = len(_HANDOFF_MARKER_PREFIX)
+    window = text[head_end:head_end + _PARAPHRASED_HANDOFF_WINDOW].lower()
+    return any(token in window for token in _PARAPHRASED_HANDOFF_TOKENS) and bool(_HISTORICAL_TASK_SECTION_RE.search(text))
+
+
+def classify_summary_content(content: Any, paraphrased: bool = False) -> Optional[str]:
     """Classify how *content* relates to a compaction summary.
     Returns ``"standalone"`` (whole message is a handoff), ``"merged"`` (preserved content +
-    delimiter + summary body), or None."""
+    delimiter + summary body), or None. *paraphrased* enables the marker+vocabulary fallback;
+    pass it only for rows known to be model output (a user may paste the marker)."""
     text = _content_text_for_contains(content).lstrip()
     # Merged summaries carry the handoff prefix after the delimiter; detect it there too.
     if _MERGED_SUMMARY_DELIMITER in text:
         after = text.split(_MERGED_SUMMARY_DELIMITER, 1)[1].lstrip()
-        return "merged" if _starts_with_summary_prefix(after) else None
-    return "standalone" if _starts_with_summary_prefix(text) else None
+        return "merged" if _starts_with_summary_prefix(after, paraphrased) else None
+    return "standalone" if _starts_with_summary_prefix(text, paraphrased) else None
 
 
-def _is_context_summary_content(content: Any) -> bool:
-    return classify_summary_content(content) is not None
+def _is_context_summary_content(content: Any, paraphrased: bool = False) -> bool:
+    return classify_summary_content(content, paraphrased) is not None
 
 
 def _has_compressed_summary_metadata(message: Any) -> bool:
@@ -506,7 +713,19 @@ def _is_context_summary_message(message: Any) -> bool:
     """Return True for summary handoff messages by metadata or content."""
     if not isinstance(message, dict):
         return False
-    return _has_compressed_summary_metadata(message) or _is_context_summary_content(message.get("content"))
+    # Paraphrased echoes are model output; a user pasting the marker stays a user turn.
+    return _has_compressed_summary_metadata(message) or _is_context_summary_content(
+        message.get("content"), paraphrased=_may_carry_paraphrased_handoff(message)
+    )
+
+
+def _may_carry_paraphrased_handoff(message: Mapping[str, Any]) -> bool:
+    """Only a finished assistant text reply can be a paraphrased handoff echo (#132934).
+
+    A user may paste the marker, and a tool result may quote it. An assistant row that
+    issued tool calls is live work: classifying it as a handoff drops the row and orphans
+    its tool results."""
+    return message.get("role") == "assistant" and not message.get("tool_calls")
 
 
 def _is_blank_user_turn(message: Any) -> bool:
@@ -775,60 +994,131 @@ _COMPACTION_INTERNAL_FIELDS = (
 )
 
 
-def _carries_restatement_stamp(message: Any) -> bool:
-    """Only the producer's stamp decides, so a user pasting the replay header is never taken for a restatement."""
-    metadata = message.get("display_metadata") if isinstance(message, dict) else None
-    return (isinstance(message, dict) and message.get("role") == "user"
-            and isinstance(metadata, dict) and metadata.get(INFLIGHT_TASK_RESTATEMENT) is True)
+def carrier_restates_inflight_request(message: Any) -> bool:
+    """A compaction carrier whose text after its LAST end marker is a framed in-flight request.
+
+    The last marker is the real handoff boundary: a merged-into-tail carrier can embed an older carrier
+    (marker + replay) in its prior context; a request quoted inside the summary does not count."""
+    if not _is_context_summary_message(message):
+        return False
+    _, boundary, remainder = _content_text_for_contains(message.get("content")).rpartition(_SUMMARY_END_MARKER)
+    rest = remainder.lstrip()
+    return bool(boundary and rest.startswith(_INFLIGHT_TASK_REPLAY_HEADER)
+                and rest.removeprefix(_INFLIGHT_TASK_REPLAY_HEADER).strip())
 
 
-def is_inflight_restatement_row(message: Any) -> bool:
-    """A standalone row the compressor wrote to restate an unfinished request after a handoff."""
-    return _carries_restatement_stamp(message) and not is_compaction_summary_message(message)
+def _opens_with_replay_frame(content: Any) -> bool:
+    return _content_text_for_contains(content).lstrip().startswith(_INFLIGHT_TASK_REPLAY_HEADER)
 
 
-def _leads_with_restatement(content: Any) -> bool:
-    return flatten_message_text(content).lstrip().startswith(_INFLIGHT_TASK_REPLAY_HEADER)
+def restates_inflight_request(message: Any, *, unstamped_frame: bool = False) -> bool:
+    """Whether a transcript shows *message* as the compressor's re-statement of an unfinished request.
+
+    Display-side only: a user row stamped as the re-statement, or a carrier whose shown part is (its live
+    tail, or the prior content of a carrier merged into an earlier re-statement row). A user who pastes the
+    frame keeps their message, so a user row counts by its frame alone only when the caller knows it repeats
+    an earlier row of the same ``message_uid`` (*unstamped_frame*): rows written before the
+    INFLIGHT_TASK_RESTATEMENT flag existed carry just the frame."""
+    if not isinstance(message, dict):
+        return False
+    if _is_context_summary_message(message):
+        shown = _strip_context_summary_handoff_message(message)
+        return shown is not None and _opens_with_replay_frame(shown.get("content"))
+    metadata = message.get("display_metadata")
+    return message.get("role") == "user" and (
+        (isinstance(metadata, Mapping) and metadata.get(INFLIGHT_TASK_RESTATEMENT) is True)
+        or (unstamped_frame and _opens_with_replay_frame(message.get("content"))))
 
 
-def _restated_request_words(message: dict[str, Any], content: Any) -> Optional[str]:
-    """What a later compaction's carrier shows when it is a copy of a restatement row: it keeps that row's
-    ``message_uid``, so the display dedupe shows it in place of the request's own row. Its words are the
-    request's, without the replay header and the steer wrapper; ``None`` when they are not plain text."""
-    if not (_carries_restatement_stamp(message) and isinstance(content, str)):
-        return None
-    words = content.lstrip().removeprefix(_INFLIGHT_TASK_REPLAY_HEADER).strip()
-    if message.get("display_kind") == STEER_DISPLAY_KIND:
-        words = unwrap_steer_text(words)
-    return words or None
+def _without_replay_frame(content: Any) -> Any:
+    """*content* with a leading in-flight replay frame removed (first non-blank text part for a list)."""
+    if isinstance(content, str):
+        text = content.lstrip()
+        # The frame and the one newline ending it: the request after it is verbatim, indentation included.
+        return text.removeprefix(_INFLIGHT_TASK_REPLAY_HEADER).removeprefix("\n") if text.startswith(
+            _INFLIGHT_TASK_REPLAY_HEADER) else content
+    if not isinstance(content, list):
+        return content
+    for index, part in enumerate(content):
+        text = _part_text(part)
+        if not isinstance(text, str) or not text.strip():
+            continue
+        if not text.lstrip().startswith(_INFLIGHT_TASK_REPLAY_HEADER):
+            return content
+        rest = text.lstrip().removeprefix(_INFLIGHT_TASK_REPLAY_HEADER).removeprefix("\n")
+        return [*content[:index], *([_with_part_text(part, rest)] if rest.strip() else []), *content[index + 1:]]
+    return content
+
+
+def _without_merged_continuation_marker(content: Any) -> Any:
+    """*content* without a continuation marker an alternation repair merged in front of it (first non-blank
+    text part for a list). Older builds wrote the marker after a finished reply; the next row then got
+    stored as ``marker\\n\\n<row>``."""
+    if isinstance(content, str):
+        text = content.lstrip()
+        for marker in (COMPRESSION_CONTINUATION_USER_CONTENT, _LEGACY_COMPRESSION_CONTINUATION_USER_CONTENT):
+            rest = text.removeprefix(marker)
+            if rest != text and rest[:1] == "\n":
+                # Only the merge separator: the message's own indentation (a code block) stays.
+                return rest.lstrip("\n")
+        return content
+    if not isinstance(content, list):
+        return content
+    for index, part in enumerate(content):
+        text = _part_text(part)
+        if not isinstance(text, str) or not text.strip():
+            continue
+        rest = _without_merged_continuation_marker(text)
+        if rest == text:
+            return content
+        return [*content[:index], *([_with_part_text(part, rest)] if rest.strip() else []), *content[index + 1:]]
+    return content
+
+
+def shown_without_replay_frame(message: Any, shown: dict[str, Any]) -> dict[str, Any]:
+    """*shown* (a display projection of *message*) without the model-only text in front of what was sent:
+    the replay frame of a re-statement, or a continuation marker merged into the row.
+
+    The re-statement is the same message as the request it repeats (its uid, or a carrier's absorbed uid),
+    so the display reads fold the two into one row; this is what that row shows."""
+    if restates_inflight_request(message):
+        content = _without_replay_frame(shown.get("content"))
+        keeps_steer_kind = not _is_context_summary_message(message) and shown.get("display_kind") == STEER_DISPLAY_KIND
+        shown["content"] = unwrap_steer_text(content) if isinstance(content, str) and not keeps_steer_kind else content
+    if message.get("role") == "user":
+        shown["content"] = _without_merged_continuation_marker(shown.get("content"))
+    return shown
+
+
+def is_compression_continuation_marker(message: Any) -> bool:
+    """A user row that is only the compactor's continuation marker, in either wording: written for the
+    model and typed by nobody, so no transcript shows it."""
+    return (
+        isinstance(message, Mapping) and message.get("role") == "user"
+        and _content_text_for_contains(message.get("content")).strip()
+        in (COMPRESSION_CONTINUATION_USER_CONTENT, _LEGACY_COMPRESSION_CONTINUATION_USER_CONTENT)
+    )
 
 
 def project_compaction_message_for_display(message: dict[str, Any]) -> Optional[dict[str, Any]]:
-    """Return authentic transcript content, or ``None`` for a pure handoff.
+    """Return authentic transcript content, or ``None`` for a row only the model reads (a pure
+    handoff, the continuation marker).
 
     Model-facing recovery history retains the complete carrier. Display
     projections instead remove the handoff, inherited tool state, and internal
     reasoning while preserving any real prior-tail content or live user ask
-    embedded in the carrier. A request the compressor restated after the handoff
-    (a standalone row, or the live remainder of a carrier) is dropped as well: the
-    request is already shown once as its own row, and the restatement is the replay
-    header plus the model-facing wrapper, never the owner's words. The one exception
-    is a carrier that is a copy of a restatement row (``_restated_request_words``).
+    embedded in the carrier.
     """
-    if not isinstance(message, dict) or is_inflight_restatement_row(message):
+    if not isinstance(message, dict) or is_compression_continuation_marker(message):
         return None
     if not is_compaction_summary_message(message):
-        return message.copy()
+        return shown_without_replay_frame(message, message.copy())
 
     projected = _strip_context_summary_handoff_message(message)
     if projected is None:
         return None
-    if _leads_with_restatement(projected.get("content")):
-        if (words := _restated_request_words(message, projected["content"])) is None:
-            return None
-        projected = {**projected, "content": words}
 
-    projected = projected.copy()
+    projected = shown_without_replay_frame(message, projected.copy())
     for key in _COMPACTION_INTERNAL_FIELDS:
         projected.pop(key, None)
     # A safety-refused ask embedded in a composite carrier keeps its ``content_refused`` tag through
@@ -1113,15 +1403,15 @@ def _is_ephemeral_scaffolding(msg: Any) -> bool:
 
 
 def _durable_content(content: Any) -> Any:
-    """Text-only DB projection: multimodal envelopes → summary; part lists keep text, images → ``[screenshot]``."""
+    """Text-only DB projection: multimodal envelopes → summary; part lists keep text, images → ``[screenshot]``,
+    audio → an omission marker (the clip is not stored, and a resumed model must not answer as if it heard it)."""
     if _is_multimodal_tool_result(content):
         return _multimodal_text_summary(content)
     if not isinstance(content, list):
         return content
     txt = [
-        str(p.get("text", "")) if p.get("type") == "text" else _image_marker(p)
-        for p in content
-        if isinstance(p, dict) and (p.get("type") == "text" or p.get("type") in _IMAGE_PART_TYPES)
+        render(p) for p in content
+        if isinstance(p, dict) and (render := _DURABLE_PART_TEXT.get(str(p.get("type")))) is not None
     ]
     return "\n".join(txt) if txt else None
 
@@ -1132,6 +1422,13 @@ def _image_marker(part: dict) -> str:
     url = part.get("image_url")
     detail = part.get("detail") or (url.get("detail") if isinstance(url, dict) else None)
     return f"[screenshot detail={detail}]" if detail in ("low", "high", "auto") else "[screenshot]"
+
+
+_DURABLE_PART_TEXT: dict[str, Callable[[dict], str]] = {
+    "text": lambda part: str(part.get("text", "")),
+    **dict.fromkeys(_IMAGE_PART_TYPES, _image_marker),
+    **dict.fromkeys(("audio", "input_audio"), lambda _part: "[audio omitted: not kept in saved history]"),
+}
 
 
 _CONTENT_JSON_PREFIX = CONTENT_JSON_PREFIX
@@ -1607,19 +1904,6 @@ _BUNDLE_FIRST_SKILL_BLOCK = "\n\n[Loaded as part of the "
 _SKILL_NAME_RE = re.compile(re.escape(_SKILL_INVOCATION_PREFIX) + r'"([^"]*)"')
 
 
-# Gateway auto-load scaffold (gateway/run_turn.py ``_hmwa_auto_load_skills``): a channel-bound
-# skill prepended to the user's text on a NEW session. Unlike the invocation scaffolds above it
-# carries no instruction marker — the user's text simply follows the payload blocks — so the
-# describer strips the header + body and renders the typed request (session previews, titles).
-_AUTO_LOAD_PREFIX = '[IMPORTANT: The "'
-_AUTO_LOAD_SUFFIX_RE = re.compile(r'" skill is auto-loaded\. Follow its instructions for this session\.\]')
-# Closing sentence of the skill-directory footer note (see _SKILL_DIR_NOTE in this module):
-# the last thing in every built payload, so it marks where an auto-load payload ends and the
-# next payload or the user's typed text begins.
-_SKILL_DIR_NOTE_END = "then run them with the terminal tool using the absolute path."
-_AUTO_LOAD_HEADER_RE = re.compile(re.escape(_AUTO_LOAD_PREFIX) + r'([^"]*)' + _AUTO_LOAD_SUFFIX_RE.pattern)
-
-
 # Marks where a preview query joined the head and tail of a long scaffolded
 # message; ``describe_skill_invocation`` cuts there rather than show the body.
 SKILL_EXCERPT_JOINT = "\x1e"
@@ -1647,69 +1931,6 @@ def extract_user_instruction_from_skill_message(content: Any) -> Optional[str]:
         # The instruction follows the skill body (which may quote the marker): LAST marker is the user's.
         return _cut_after(content, _SINGLE_SKILL_INSTRUCTION, _RUNTIME_NOTE, content.rfind)
     return None
-
-
-def _describe_auto_loaded_skill_turn(content: str) -> Optional[str]:
-    """``[IMPORTANT: The "X" skill is auto-loaded. …]`` + payload(s) + typed text
-    -> the typed text.
-
-    ``_hmwa_auto_load_skills`` builds each payload with ``_build_skill_message``
-    (activation header, body, then the skill-directory footer note) and appends the
-    user's text as the final block. The footer's closing sentence is the reliable
-    payload-end marker: the user's text is what follows the LAST footer. A header
-    quoted inside a body (a skill embedding the scaffold in an example) carries no
-    footer, so it cannot end the payload early. ``/<skill>`` renders when no user
-    text follows, matching the single-skill describer's bare-invocation shape."""
-    if not content.startswith(_AUTO_LOAD_PREFIX):
-        return None
-    name_match = re.match(re.escape(_AUTO_LOAD_PREFIX) + r'([^"]*)"', content)
-    name = name_match.group(1) if name_match else ""
-    tail = _auto_load_typed_text(content)
-    if not tail:
-        return f"/{name}" if name else None
-    return " ".join(tail.split())
-
-
-_AUTO_LOAD_SCAFFOLDS: OrderedDict[str, None] = OrderedDict()
-_AUTO_LOAD_SCAFFOLDS_MAX = 32
-_AUTO_LOAD_SCAFFOLDS_LOCK = threading.Lock()
-
-
-def register_auto_load_scaffold(scaffold: str) -> None:
-    """Record the exact payload text the gateway prepended to a turn's typed text, so the
-    boundary is known rather than guessed from prose the user may also have typed or pasted."""
-    if not scaffold:
-        return
-    with _AUTO_LOAD_SCAFFOLDS_LOCK:
-        _AUTO_LOAD_SCAFFOLDS[scaffold] = None
-        _AUTO_LOAD_SCAFFOLDS.move_to_end(scaffold)
-        while len(_AUTO_LOAD_SCAFFOLDS) > _AUTO_LOAD_SCAFFOLDS_MAX:
-            _AUTO_LOAD_SCAFFOLDS.popitem(last=False)
-
-
-def _registered_auto_load_tail(content: str) -> Optional[str]:
-    """Text after the longest registered scaffold *content* starts with; None on a miss."""
-    with _AUTO_LOAD_SCAFFOLDS_LOCK:
-        best = max((s for s in _AUTO_LOAD_SCAFFOLDS if content.startswith(s)), key=len, default=None)
-    return None if best is None else content[len(best):]
-
-
-def _auto_load_typed_text(content: str) -> str:
-    """The user's text after the auto-load payloads of a turn, stripped (``""`` when none).
-    The boundary the gateway registered wins; a turn built in another process (an old session
-    row) falls back to the FINAL payload footer, which ends with this exact sentence
-    (_build_skill_message)."""
-    registered = _registered_auto_load_tail(content)
-    if registered is not None:
-        return registered.strip()
-    footer_end = content.rfind(_SKILL_DIR_NOTE_END)
-    if footer_end == -1:
-        return ""
-    tail = content[footer_end + len(_SKILL_DIR_NOTE_END):].lstrip()
-    while block_end := next((end for start, end in _TRAILING_BLOCK_ENDS if tail.startswith(start)), None):
-        cut = tail.find(block_end)
-        tail = tail[cut + len(block_end):].lstrip() if cut >= 0 else ""
-    return tail.strip()
 
 
 def describe_skill_invocation(content: Any, separator: str = " — ") -> Optional[str]:
@@ -1748,13 +1969,6 @@ def _cut_after(message: str, marker: str, stop_marker: str, find) -> Optional[st
     if marker_idx < 0:
         return None
     return message[marker_idx + len(marker):].split(stop_marker, 1)[0].strip() or None
-
-
-# Closing text of the optional blocks _build_skill_message appends after the directory note; the
-# auto-load describer skips them so they are never read as the user's typed request.
-_SUPPORTING_FILES_END = "/scripts/foo.js`)."
-_TRAILING_BLOCK_ENDS = (("[Skill config (", "\n]"), ("[Skill setup note: ", "]\n\n"),
-                        ("[This skill has supporting files", _SUPPORTING_FILES_END))
 
 
 STALE_TOOL_CALL_MARKER_RE = re.compile(r"^\[[A-Za-z_][A-Za-z0-9_.-]*\]$")

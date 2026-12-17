@@ -17,8 +17,8 @@ from hermes_cli.shared_catalog_connectors import adopt_profile_connectors_if_due
 from tools.mcp_accounts import (
     ACCOUNTS_KEY, API_KEY_ENV_ATTR, DEFAULT_ACCOUNT, AccountError, AccountRef, account_config, has_accounts, parse_alias,
     parse_slug, registration_name, server_name, template_accounts, without_attempt_hints)
-from tools.mcp_oauth import HermesTokenStorage
-from tools.mcp_tool_common import mcp_server_enabled
+from tools.mcp.auth.flows import HermesTokenStorage
+from tools.mcp.models import mcp_server_enabled
 
 logger = logging.getLogger(__name__)
 
@@ -193,7 +193,7 @@ def _secret_vars(slug: str, template: Mapping | None, leaving: set[str]) -> list
 
 
 def forget_accounts(slug: str, aliases: list[str], secrets: list[str]) -> None:
-    from tools.mcp_oauth_manager import get_manager
+    from tools.mcp.auth.coordinator import get_manager
 
     for alias in aliases:
         name = server_name(slug, alias)
@@ -204,7 +204,7 @@ def forget_accounts(slug: str, aliases: list[str], secrets: list[str]) -> None:
 
 
 def _reconcile_live_servers() -> None:
-    from tools.mcp_tool_discovery import reconcile_mcp_servers_with_config
+    from tools.mcp.manager import reconcile_mcp_servers_with_config
 
     try:
         reconcile_mcp_servers_with_config()
@@ -241,7 +241,7 @@ def rename_account(slug: str, old: str, new: str) -> None:
         return
     if new in accounts:
         raise AccountError("account_exists", f"There is already an account named '{new}' on this connector.")
-    from tools.mcp_oauth_manager import get_manager
+    from tools.mcp.auth.coordinator import get_manager
 
     HermesTokenStorage(server_name(slug, new)).absorb(HermesTokenStorage(server_name(slug, old)))
 
@@ -267,7 +267,7 @@ def connection_state(connection: str, cfg: Mapping | None) -> tuple[str, str | N
     if not isinstance(cfg, Mapping) or not mcp_server_enabled(cfg):
         return NOT_CONNECTED, None
     if cfg.get("auth") == "oauth" or registration_name(connection) in oauth_slugs():
-        from tools.mcp_oauth import pending_reauth_reason
+        from tools.mcp.auth.flows import pending_reauth_reason
 
         if reason := pending_reauth_reason(connection):
             return NEEDS_RECONNECT, reason

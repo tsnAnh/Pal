@@ -127,7 +127,7 @@ BROWSER_ENV_KEYS = ("BROWSER_USE_API_KEY", "BROWSERBASE_API_KEY", "BROWSERBASE_P
 
 @pytest.fixture
 def browser_host(bots, web_provider, disabled_skills, monkeypatch) -> dict:
-    from tools import browser_session_cloud
+    from browser import session_cloud as browser_session_cloud
 
     state = {"engine": True}
     for key in BROWSER_ENV_KEYS:

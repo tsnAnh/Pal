@@ -144,7 +144,7 @@ def _fingerprint(session_key: str) -> str:
 
 def _identity() -> tuple[Scope, str]:
     from hermes_constants import get_hermes_home
-    from tools.approval_context import get_current_session_key, get_current_tool_call_id
+    from approval.context import get_current_session_key, get_current_tool_call_id
     return (get_current_session_key(), str(get_hermes_home())), get_current_tool_call_id()
 
 

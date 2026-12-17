@@ -12,6 +12,8 @@ import json
 
 import pytest
 
+from tests.fixtures.storage_seed import seed_messages, seed_session
+
 from gateway.clarify_queue import Origin, Question, _answer_line, _message
 from gateway.response_filters import INTERNAL_NOTIFICATION_DISPLAY_KIND
 
@@ -19,18 +21,27 @@ PROMPT = "cq-0123456789abcdef"
 EXPIRED = "none. The question expired before the owner answered."
 
 
+class _Transcript:
+    def __init__(self, store):
+        self.messages = store.messages
+        self._store = store
+
+    def append_message(self, session_id, role, content, **fields):
+        return seed_messages(self._store, session_id, {"role": role, "content": content, **fields})[0]
+
+
 @pytest.fixture
 def db(tmp_path):
-    from hermes_state import SessionDB
-    store = SessionDB(tmp_path / "state.db")
-    store.create_session("s1", source="tui")
-    yield store
+    from persistence_assembly import open_persistence, profile_scope
+    store = open_persistence(profile_scope(home=tmp_path))
+    seed_session(store, "s1", "tui")
+    yield _Transcript(store)
     store.close()
 
 
 def _timeline(db, tmp_path):
     from gateway.session_timeline import load_timeline
-    return list(load_timeline(str(tmp_path), db, "s1", str(tmp_path)).entries)
+    return list(load_timeline(str(tmp_path), db.messages, "s1", str(tmp_path)).entries)
 
 
 def _record(question="Which color?", choices=("blue", "green"), multi=False, origin=Origin.CRON):

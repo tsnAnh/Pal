@@ -44,7 +44,7 @@ def state_path() -> Path:
 
 def update_env() -> dict[str, str]:
     from hermes_constants import get_hermes_home
-    from tools.environments.local import _make_run_env
+    from terminal_backends.local import _make_run_env
     env = _make_run_env({})
     for name in _TOKEN_VARS:
         env.pop(name, None)

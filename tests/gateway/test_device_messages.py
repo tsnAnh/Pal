@@ -39,7 +39,8 @@ async def mac(authority, label='Work Mac', responder=answer):
 
 class Owner:
     def __init__(self, monkeypatch, *, approved=True, viewer=True, unattended=False, edited=None, boom=False):
-        from tools import approval, approval_context
+        from approval import gate as approval
+        from approval import context as approval_context
         self.cards = []
         self.approved, self.edited, self.boom = approved, edited, boom
         monkeypatch.setattr(approval_context, 'is_viewer_turn_with_approver', lambda: viewer)

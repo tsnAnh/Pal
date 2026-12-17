@@ -118,7 +118,7 @@ def slack_cdn(monkeypatch):
         return served[request.url.path.rsplit("/", 1)[-1]]
 
     monkeypatch.setattr(
-        "tools.url_safety.create_ssrf_safe_async_client",
+        "utils.url_safety.create_ssrf_safe_async_client",
         lambda **kwargs: httpx.AsyncClient(**kwargs, transport=httpx.MockTransport(handler), trust_env=False))
     return install
 
@@ -178,7 +178,7 @@ async def test_a_shared_document_is_read_without_any_tool(slack, slack_cdn, name
         assert fragment in told
     assert "included below" in told
     assert "not inlined" not in told
-    from tools.file_tools import read_file_tool
+    from tools.builtin.files.tool import read_file_tool
     opened = json.loads(read_file_tool(event.media_urls[0], task_id="shared-file"))
     assert expected[-1].split("\t")[0] in opened["content"]
 
@@ -319,7 +319,7 @@ async def test_a_mention_under_a_shared_file_gets_an_approved_persons_file(slack
 @pytest.mark.asyncio
 @pytest.mark.parametrize("caption", ["", "here is the file"])
 async def test_a_file_sent_while_a_question_waits_is_not_swallowed_by_it(slack, slack_cdn, caption):
-    from tools import clarify_gateway
+    from approval import clarify_gateway
 
     slack_cdn("data.csv", httpx.Response(200, headers={"content-type": "text/csv"}, content=b"a,b\n"))
     event = await _slack_turn(slack, _dm([_file("data.csv", "text/csv", 4)], caption))

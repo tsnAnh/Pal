@@ -33,7 +33,7 @@ index, not a label, and is excluded so the id= label wins. Group 1 index, group 
 def _mcp_field(obj, snake: str, camel: str, default=None):
     """Read an MCP model field across the 1.x -> 2.x rename: mcp 2.0 exposes snake_case attributes and keeps
     camelCase only as a serialization alias, so ``getattr(result, "isError", False)`` is False for every 2.x result
-    and a denied call looks like success. Deliberately duplicated from ``tools.mcp_tool.mcp_field`` so computer_use
+    and a denied call looks like success. Deliberately duplicated from ``tools.mcp.client.mcp_field`` so computer_use
     never loads the much larger config-driven MCP client module."""
     return getattr(obj, snake, getattr(obj, camel, default))
 
@@ -124,7 +124,7 @@ def _parse_elements_from_structured(raw_elements: list[dict[str, Any]], screensh
         bounds: tuple[int, int, int, int] = (0, 0, 0, 0)
         with contextlib.suppress(TypeError, ValueError):
             if isinstance(frame := _clickable_frame(raw, screenshot), dict) and frame:
-                bounds = tuple(int(frame.get(k, 0)) for k in ("x", "y", "w", "h"))  # type: ignore[assignment]
+                bounds = (int(frame.get("x", 0)), int(frame.get("y", 0)), int(frame.get("w", 0)), int(frame.get("h", 0)))
         elements.append(UIElement(
             index=idx, role=role if isinstance(role, str) else "", label=label if isinstance(label, str) else "",
             bounds=bounds,

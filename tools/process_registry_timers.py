@@ -6,7 +6,7 @@ import time
 from contextvars import copy_context
 from dataclasses import dataclass
 
-from tools.process_registry_notifications import heartbeat_output_tail
+from agent.completion_notices.rendering import heartbeat_output_tail
 
 logger = logging.getLogger(__name__)
 
@@ -29,7 +29,7 @@ class ProcessTimerMixin:
 
     def arm_heartbeat(self, session, seconds: int) -> int:
         """Enable periodic heartbeat events for ``session``; returns the effective interval."""
-        from tools import process_registry as facade
+        from terminal_backends import process_registry as facade
 
         seconds = max(int(seconds), facade.HEARTBEAT_MIN_SECONDS)
         session.heartbeat_seconds = seconds
@@ -49,7 +49,7 @@ class ProcessTimerMixin:
             self._heartbeat_thread.start()
 
     def _heartbeat_loop(self) -> None:
-        from tools import process_registry as facade
+        from terminal_backends import process_registry as facade
 
         while True:
             time.sleep(facade.HEARTBEAT_TICK_SECONDS)
@@ -69,7 +69,7 @@ class ProcessTimerMixin:
         """Queue a heartbeat carrying the output since the last one. A tick with nothing new is
         skipped outright: every queued event costs the owner a full model turn, and "still running,
         no output" is already visible on the process surfaces (status stack, /agents dock)."""
-        from tools.process_registry import _redact_process_result
+        from terminal_backends.process_registry import _redact_process_result
 
         session._heartbeat_last = now
         with session._lock:
@@ -96,8 +96,8 @@ class ProcessTimerMixin:
     @staticmethod
     def _listing_expired(session, now: float) -> bool:
         """A finished entry past ``FINISHED_LISTING_RETENTION_SECONDS``, unless its notice is still due."""
-        from tools import process_registry as facade
-        from tools.process_registry_awaiting import retained_for_delivery
+        from terminal_backends import process_registry as facade
+        from agent.completion_notices.awaiting import retained_for_delivery
 
         if not session.exited or retained_for_delivery(session):
             return False

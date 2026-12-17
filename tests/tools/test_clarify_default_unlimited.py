@@ -4,8 +4,8 @@ import threading
 import pytest
 
 from hermes_cli.config_defaults import DEFAULT_CONFIG
-from tools import clarify_gateway as cm
-from tools.environments import base as env_base
+from approval import clarify_gateway as cm
+from terminal_backends import environment as env_base
 
 
 class _FakeClock:

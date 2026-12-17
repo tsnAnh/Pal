@@ -12,7 +12,8 @@ import pytest
 from tests.tools import test_bot_mode_drafts as drafts
 from tests.tools import test_mcp_action_gate as mcp
 from tests.tools import test_routine_send as routine
-from tools import approval_context, send_rules
+from tools import send_rules
+from approval import context as approval_context
 
 bot_home = drafts.bot_home
 slack = routine.slack

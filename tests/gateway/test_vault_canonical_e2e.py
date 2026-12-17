@@ -24,21 +24,21 @@ CASES = {
     'login': dict(
         add=dict(kind='login', label='Example', origin='https://example.com',
                  secret={'identifier_type': 'email', 'identifier': 'a@example.com', 'password': PASSWORD}),
-        keep={'password': ''}, kept={'password': PASSWORD},
+        keep={}, kept={'password': PASSWORD},
         replace={'password': KEY, 'identifier': 'b@example.com'}, replaced={'password': KEY}),
     'payment': dict(
         add=dict(kind='payment', label='Visa', origin='https://shop.example',
                  secret={'card_number': PASSWORD, 'exp_month': '07', 'exp_year': '2030', 'cvc': KEY}),
-        keep={'card_number': '', 'cvc': ''}, kept={'card_number': PASSWORD, 'exp_month': '07', 'exp_year': '2030', 'cvc': KEY},
+        keep={}, kept={'card_number': PASSWORD, 'exp_month': '07', 'exp_year': '2030', 'cvc': KEY},
         replace={'cvc': PASSWORD}, replaced={'card_number': PASSWORD, 'exp_month': '07', 'exp_year': '2030', 'cvc': PASSWORD}),
     'address': dict(
         add=dict(kind='address', label='Home',
                  secret={'address_line1': '1 Main St', 'city': 'Hanoi', 'postal_code': '10000', 'country': 'Vietnam'}),
-        keep={'city': ''}, kept={'address_line1': '1 Main St', 'city': 'Hanoi', 'postal_code': '10000', 'country': 'Vietnam'},
+        keep={}, kept={'address_line1': '1 Main St', 'city': 'Hanoi', 'postal_code': '10000', 'country': 'Vietnam'},
         replace={'city': 'Da Nang'}, replaced={'address_line1': '1 Main St', 'city': 'Da Nang', 'postal_code': '10000', 'country': 'Vietnam'}),
     'api_key': dict(
         add=dict(kind='api_key', label='OpenAI', secret={'api_key': KEY}),
-        keep={'api_key': ''}, kept={'api_key': KEY},
+        keep={}, kept={'api_key': KEY},
         replace={'api_key': PASSWORD}, replaced={'api_key': PASSWORD}),
 }
 

@@ -125,10 +125,11 @@ def test_per_run_inputs_stay_in_the_tail_and_reach_the_model(cron_env):
 
 def test_failed_script_report_stays_in_the_tail():
     job = {"id": "abc123", "prompt": "Check the feed.", "script": "gate.py"}
-    message = _render(job, FIRE_1, prerun_script=(False, "boom: exit 2"))
+    message = _render(job, FIRE_1, prerun_script=(False, "Script exited with code 2\nboom: captured stderr"))
 
     tail = message[len(_boundary(message)):]
-    assert "Script Error" in tail and "boom: exit 2" in tail
+    assert "Script Error" in tail and "Script exited with code 2" in tail
+    assert "boom: captured stderr" not in message
 
 
 def test_script_with_no_output_still_skips_the_model_call():

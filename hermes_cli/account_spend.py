@@ -1,26 +1,11 @@
 from __future__ import annotations
 
 import logging
-import sqlite3
 import time
-from contextlib import closing
 from dataclasses import dataclass
 from typing import Optional
 
 logger = logging.getLogger(__name__)
-
-_SPEND_BY_PROVIDER_SQL = """
-    SELECT u.billing_provider AS provider,
-           COALESCE(SUM(u.input_tokens), 0) AS input_tokens,
-           COALESCE(SUM(u.output_tokens), 0) AS output_tokens,
-           COALESCE(SUM(CASE WHEN u.actual_cost_usd > 0 THEN u.actual_cost_usd
-                             ELSE u.estimated_cost_usd END), 0) AS usd,
-           COALESCE(SUM(CASE WHEN u.cost_status IS NOT NULL AND u.cost_status != 'unknown' THEN 1 ELSE 0 END), 0) AS priced_rows
-    FROM session_model_usage u
-    JOIN sessions s ON s.id = u.session_id
-    WHERE s.started_at > ? AND u.billing_provider != ''
-    GROUP BY u.billing_provider
-"""
 
 
 @dataclass(frozen=True)
@@ -43,7 +28,8 @@ def _state_db_path():
 
 def spend_by_provider(period_days: int, *, now: Optional[float] = None) -> Optional[dict[str, ProviderSpend]]:
     from hermes_cli.models import normalize_provider
-    from hermes_state import SessionDB
+    from persistence.core.errors import STORE_FAILURES
+    from persistence_assembly import open_persistence_reader
 
     db_path = _state_db_path()
     try:
@@ -53,9 +39,9 @@ def spend_by_provider(period_days: int, *, now: Optional[float] = None) -> Optio
         return None
     cutoff = (time.time() if now is None else now) - period_days * 86400
     try:
-        with closing(SessionDB(db_path=db_path, read_only=True)) as db:
-            rows = db._conn.execute(_SPEND_BY_PROVIDER_SQL, (cutoff,)).fetchall()
-    except (sqlite3.Error, OSError):
+        with open_persistence_reader(db_path) as reader:
+            rows = _spend_rows(reader.usage_analytics.insight_model_usage(started_since=cutoff))
+    except (*STORE_FAILURES, OSError):
         logger.debug("Provider spend read failed", exc_info=True)
         return None
     spend: dict[str, ProviderSpend] = {}
@@ -70,6 +56,22 @@ def spend_by_provider(period_days: int, *, now: Optional[float] = None) -> Optio
             output_tokens=int(row["output_tokens"]) + (previous.output_tokens if previous else 0),
         )
     return spend
+
+
+def _spend_rows(usage: list[dict]) -> list[dict]:
+    by_provider: dict[str, dict] = {}
+    for row in usage:
+        provider = row.get("billing_provider") or ""
+        if not provider:
+            continue
+        total = by_provider.setdefault(
+            provider, {"provider": provider, "input_tokens": 0, "output_tokens": 0, "usd": 0.0, "priced_rows": 0})
+        total["input_tokens"] += int(row.get("input_tokens") or 0)
+        total["output_tokens"] += int(row.get("output_tokens") or 0)
+        actual, estimated = row.get("actual_cost_usd") or 0, row.get("estimated_cost_usd") or 0
+        total["usd"] += actual if actual > 0 else estimated
+        total["priced_rows"] += 1 if row.get("cost_status") not in (None, "unknown") else 0
+    return list(by_provider.values())
 
 
 def _sum_usd(first: Optional[float], second: Optional[float]) -> Optional[float]:

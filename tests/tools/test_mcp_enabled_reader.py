@@ -12,6 +12,7 @@ import json
 from pathlib import Path
 
 import pytest
+from tools.mcp.models import get_runtime_store
 
 CASES = json.loads(
     (Path(__file__).resolve().parents[2] / "tests/fixtures/mcp_enabled_cases.json").read_text(encoding="utf-8"))
@@ -20,7 +21,7 @@ CASES = json.loads(
 def _readers():
     from hermes_cli.mcp_catalog import server_enabled
     from hermes_cli.tools_config import enabled_mcp_server_names
-    from tools.mcp_tool_common import mcp_server_enabled
+    from tools.mcp.models import mcp_server_enabled
     from tui_gateway.mcp_rpc_helpers import summarize_server
     from tui_gateway.methods_profiles import _mcp_entry_enabled
 
@@ -42,8 +43,8 @@ def test_every_reader_agrees_with_the_shared_table(case):
 
 
 def _spawned(monkeypatch) -> list:
-    import tools.mcp_tool as core
-    from tools import mcp_tool_discovery as discovery
+    import tools.mcp.connection as core
+    from tools.mcp import manager as discovery
 
     spawned: list = []
     monkeypatch.setattr(core, "_ensure_mcp_sdk", lambda: True)
@@ -51,8 +52,9 @@ def _spawned(monkeypatch) -> list:
     monkeypatch.setattr(discovery, "_run_discovery_pass", lambda servers: spawned.extend(sorted(servers)))
     monkeypatch.setattr(discovery, "_acquire_discovery_lock_with_retry", lambda: None)
     monkeypatch.setattr(discovery, "_register_lazy_from_cache", lambda s: (s, 0, 0))
-    for state in ("_servers", "_server_connecting", "_lazy_server_configs", "_server_scope_keys"):
-        monkeypatch.setattr(core, state, type(getattr(core, state))())
+    store = get_runtime_store()
+    for state in ("servers", "connecting", "lazy_configs", "scope_keys"):
+        monkeypatch.setattr(store, state, type(getattr(store, state))())
     discovery.discover_mcp_tools()
     return spawned
 
@@ -91,7 +93,7 @@ def test_enable_clears_a_legacy_disabled_so_the_server_spawns(enable, tmp_path, 
     `enabled` reported success and left the server off. Every enable writer drops the key."""
     import hermes_yaml as yaml
     from hermes_cli.config import DEFAULT_CONFIG, load_config
-    from tools.mcp_tool_common import mcp_server_enabled
+    from tools.mcp.models import mcp_server_enabled
 
     config_path = tmp_path / "config.yaml"
     config_path.write_text(yaml.safe_dump({
@@ -121,8 +123,9 @@ def test_v46_turns_off_exactly_what_the_reader_reads_as_off(case, tmp_path, monk
         "_config_version": 45, "mcp_servers": {"s": {"command": "x", "disabled": case["disabled"]}},
     }), encoding="utf-8")
     monkeypatch.setenv("HERMES_HOME", str(tmp_path))
-    run_migrations(45, {"env_added": [], "config_added": [], "warnings": []}, quiet=True)
-    entry = yaml.safe_load(config_path.read_text(encoding="utf-8"))["mcp_servers"]["s"]
+    migrated = run_migrations(45, {"env_added": [], "config_added": [], "warnings": []}, quiet=True,
+                              config=yaml.safe_load(config_path.read_text(encoding="utf-8")), effects=[])
+    entry = migrated["mcp_servers"]["s"]
 
     assert (entry.get("enabled") is False) is (not case["on"])
 
@@ -134,7 +137,7 @@ def test_config_set_enable_clears_disabled_on_a_dotted_server_name(key, tmp_path
     same entry, or the server stays off after a printed success."""
     import hermes_yaml as yaml
     from hermes_cli.config import DEFAULT_CONFIG, load_config, set_config_value
-    from tools.mcp_tool_common import mcp_server_enabled
+    from tools.mcp.models import mcp_server_enabled
 
     config_path = tmp_path / "config.yaml"
     config_path.write_text(yaml.safe_dump({

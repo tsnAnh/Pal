@@ -26,12 +26,12 @@ def _terminal(**args):
 
 
 def _wait_exit(session_id):
-    from tools.process_registry import process_registry
+    from terminal_backends.process_registry import process_registry
     return process_registry.wait(session_id, timeout=30)
 
 
 def test_background_command_is_pending_until_it_really_exits():
-    from tools.process_registry import process_registry
+    from terminal_backends.process_registry import process_registry
     spawned = _terminal(command="sleep 2; echo done-canary; exit 4", background=True)
     assert spawned["status"] == "running"
     assert spawned["pending"]["kind"] == "background_command"
@@ -52,7 +52,7 @@ def test_background_command_is_pending_until_it_really_exits():
 
 
 def test_wait_window_elapsing_is_pending_not_a_failure():
-    from tools.process_registry import process_registry
+    from terminal_backends.process_registry import process_registry
     spawned = _terminal(command="sleep 3; exit 0", background=True)
     timed_out = process_registry.wait(spawned["session_id"], timeout=1)
     assert timed_out["status"] == "timeout" and timed_out["pending"]["kind"] == "background_command"

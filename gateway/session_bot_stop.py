@@ -9,8 +9,8 @@ import logging
 from gateway.session_bot import _home
 from gateway.session_bot_mailbox import read_receipt
 from gateway.session_contract import SessionRef
-from hermes_state_runtime import RuntimeStoreError, get_session_admission
-from tools.bot_live_delivery import _delivery_id
+from persistence.core.errors import AuthorityRefusal as RuntimeStoreError
+from bots.live_delivery import _delivery_id
 
 logger = logging.getLogger(__name__)
 
@@ -37,7 +37,9 @@ async def stop_delivery(connection, params):
 
 async def _stop_admission(connection, ref, admission_id):
     authority, actor = connection.authority, connection.actor
-    row = get_session_admission(authority.db, admission_id=admission_id)
+    from gateway.session_authority import admission_row
+    from gateway.session_persistence import authority_persistence
+    row = admission_row(authority_persistence(authority).admissions.get(admission_id=admission_id))
     if row is None or row['status'] == 'terminal':
         return 'finished', 0
     if row['status'] == 'queued':
@@ -59,7 +61,7 @@ async def stop_handed_on(authority, ref):
     """Stop every delivery the session ``ref`` handed to another Bot Chat, and what those turns handed on."""
     from gateway.session_ancillary import physical_target
     from tools.bot_handoff_ledger import take_handoffs
-    from tools.bot_live_delivery import authority_stop
+    from bots.live_delivery import authority_stop
     stopped = 0
     for handoff in take_handoffs({ref.session_id, physical_target(authority, ref)}):
         try:

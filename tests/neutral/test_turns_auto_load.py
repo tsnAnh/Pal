@@ -11,7 +11,7 @@ from collections import OrderedDict
 
 import pytest
 
-from session_rules import turns
+from session_rules import auto_load_scaffold, turns
 from session_rules.turns import (
     _SKILL_DIR_NOTE_END,
     describe_skill_invocation,
@@ -40,7 +40,7 @@ _PASTED_FOOTER = f"it said {_SKILL_DIR_NOTE_END} what does that mean"
 
 @pytest.fixture(autouse=True)
 def _empty_registry(monkeypatch):
-    monkeypatch.setattr(turns, "_AUTO_LOAD_SCAFFOLDS", OrderedDict(), raising=False)
+    monkeypatch.setattr(auto_load_scaffold, "_AUTO_LOAD_SCAFFOLDS", OrderedDict())
 
 
 class TestExtractUserInstruction:
@@ -84,10 +84,10 @@ class TestDescribeSkillInvocation:
 class TestScaffoldRegistry:
     def test_empty_scaffold_is_not_registered(self):
         turns.register_auto_load_scaffold("")
-        assert list(turns._AUTO_LOAD_SCAFFOLDS) == []
+        assert list(auto_load_scaffold._AUTO_LOAD_SCAFFOLDS) == []
 
     def test_oldest_scaffold_evicted_past_the_cap(self):
-        scaffolds = [f"{_SCAFFOLD}#{i}\n" for i in range(turns._AUTO_LOAD_SCAFFOLDS_MAX + 1)]
+        scaffolds = [f"{_SCAFFOLD}#{i}\n" for i in range(auto_load_scaffold._AUTO_LOAD_SCAFFOLDS_MAX + 1)]
         for scaffold in scaffolds:
             turns.register_auto_load_scaffold(scaffold)
-        assert list(turns._AUTO_LOAD_SCAFFOLDS) == scaffolds[1:]
+        assert list(auto_load_scaffold._AUTO_LOAD_SCAFFOLDS) == scaffolds[1:]

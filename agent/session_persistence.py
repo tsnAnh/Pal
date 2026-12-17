@@ -6,7 +6,6 @@ import hashlib
 import logging
 import re
 from contextlib import nullcontext
-from pathlib import Path
 
 from typing import Any, Dict, List, Optional, Tuple
 
@@ -264,6 +263,7 @@ def sync_rewritten_tool_rows(agent, batch: list[dict], contents_before: list[Any
                         replacement[DB_ROW_SNAPSHOT] = snapshot
                 written = result.rewritten
             else:
+                assert callable(rewrite)
                 written = rewrite(session_id, rows, **lease)
     except (PruneRowUnresolved, TurnLeaseLost) as exc:  # another writer owns the row or turn
         logger.info("Tool-result rewrite not persisted; the stored row keeps the full body: %s", exc)
@@ -366,25 +366,9 @@ def _db_flush_write(agent, batch_rows: list[dict[str, Any]], batch_msgs: list[di
                 continue
             row.update((key, value) for key, value in outcome.as_row_annotation().items() if value is not None)
     else:
-        # A ``SessionDB`` passed as ``session_db=`` raises its own classes; raise them as the contract's, so the
-        # rescue and the compression adoption in ``_db_flush_failed`` fire on either store. The agent resolves the
-        # tip itself (``_db_flush_adopt_compression_tip``), so the closed session stands in for it here.
-        from hermes_state_errors import (
-            CompressionSessionClosedError, DeletedWalGenerationError, StateDbCorruptError, StateDbReplacedError,
-        )
-        from persistence import CompressionClosed, DeletedWalGeneration, StoreQuarantined, StoreReplaced
-        try:
-            agent._session_db.append_messages_batch(
-                session_id=agent.session_id, messages=batch_rows,
-                compression_lock_holder=getattr(agent, "_active_compression_lock_holder", None), **guards)
-        except DeletedWalGenerationError as exc:
-            raise DeletedWalGeneration(str(exc)) from exc
-        except StateDbReplacedError as exc:
-            raise StoreReplaced(str(exc)) from exc
-        except StateDbCorruptError as exc:
-            raise StoreQuarantined(str(exc)) from exc
-        except CompressionSessionClosedError as exc:
-            raise CompressionClosed(exc.session_id, exc.session_id) from exc
+        agent._session_db.append_messages_batch(
+            session_id=agent.session_id, messages=batch_rows,
+            compression_lock_holder=getattr(agent, "_active_compression_lock_holder", None), **guards)
     sync_flushed_message_markers(batch_msgs, batch_rows)
     _db_flush_store_uids(agent).update(uid for msg in batch_msgs if (uid := message_uid_or_none(msg)) is not None)
     if _newest_checkpoint_carrier(batch_msgs, "codex_reasoning_items") >= 0:
@@ -486,13 +470,11 @@ def _db_flush_failed(agent, e: Exception, batch_rows: list[dict[str, Any]], adop
     if isinstance(e, (StoreReplaced, StoreQuarantined)):
         # A replaced/quarantined handle will not take this batch again — keep it on disk, beside its store.
         try:
-            store = agent_interface(agent)
-            profile_dir = store.scope.profile_dir if store is not None else Path(agent._session_db.db_path).parent
             # The CAS digest / adopted row are local repair bookkeeping, not transcript payload.
             divert_session_transcript_jsonl(getattr(agent, "session_id", "") or "",
                                             [{k: v for k, v in r.items() if k not in REPAIR_BOOKKEEPING_FIELDS}
                                              for r in batch_rows],
-                                            sessions_dir=profile_dir / "sessions")
+                                            sessions_dir=agent_interface(agent).scope.profile_dir / "sessions")
         except Exception:
             logger.warning("JSONL divert failed after state.db %s for %s",
                            agent._last_persistence_error_cause, getattr(agent, "session_id", None), exc_info=True)
@@ -529,8 +511,10 @@ class SessionPersistenceMixin:
             msg["platform_message_id"] = platform_id
 
     def _persist_session(self, messages: list[dict], conversation_history: list[dict] | None = None):
-        """Save to SQLite on any exit path. Trailing empty-response scaffolding is dropped from
-        the live list; the persist override is applied to the DB row only.
+        """Save to SQLite on any exit path -> the flush's answer: False when rows could not be written
+        (they stay unmarked, so the next flush retries them), None when this agent does not persist.
+        Trailing empty-response scaffolding is dropped from the live list; the persist override is
+        applied to the DB row only.
 
         The persist user-message *override* is NOT applied here — it is resolved inside
         ``_flush_messages_to_session_db`` and written only to the DB row, never mutating the live message
@@ -544,13 +528,14 @@ class SessionPersistenceMixin:
             # the reason to record.
             self._drop_trailing_empty_response_scaffolding(messages)
             self._session_messages = messages
-            self._flush_messages_to_session_db(messages, conversation_history)
+            saved = self._flush_messages_to_session_db(messages, conversation_history)
             # Drain async token-accounting deltas at every persist point; cheap no-op when nothing queued.
             if (store := agent_interface(self)) is not None:
                 store.usage.flush_usage()
             elif self._session_db is not None:
                 self._session_db.flush_token_counts()
             note_turn_persisted(self)
+            return saved
 
     def _drop_trailing_empty_response_scaffolding(self, messages: list[dict]) -> None:
         """Pop empty-response retry scaffolding from the tail. The
@@ -623,7 +608,7 @@ class SessionPersistenceMixin:
 
     def _save_trajectory(self, messages: list[dict[str, Any]], user_query: str, completed: bool):
         """Save conversation trajectory to JSONL file."""
-        from tools.hosted_tool_policy import host_feature_enabled
+        from tools.context import host_feature_enabled
         if not self.save_trajectories or not host_feature_enabled("trajectory_export"):
             return  # hosted: no host file for a tenant's transcript
         trajectory = self._convert_to_trajectory_format(messages, user_query, completed)

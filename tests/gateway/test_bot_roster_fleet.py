@@ -75,9 +75,9 @@ async def fleet(tmp_path, monkeypatch, request):
             with owner_scope(connection.authority):
                 await connection.close()
         from gateway.session_persistence import authority_persistence
-        from persistence_beside import close_beside
         for authority in list(getattr(runner, 'session_authorities', []) or []):
-            close_beside(authority_persistence(authority))
+            if (handle := authority_persistence(authority)) is not None:
+                handle.close()
         for _, home in homes:
             process_ownership.release(Path(home))
 
@@ -93,7 +93,7 @@ class _Fleet:
     async def bot_chats(self):
         """Mint each bot's Bot Chat the way its creator does; return ``{profile: Bot Chat id}``."""
         from tests.waiting import async_wait_until
-        from tools.bot_live_delivery import read_delivery_result
+        from bots.live_delivery import read_delivery_result
         desktop = self.connect('default', scope='host')
         # default: created by the pre-upgrade CLI, adopted by the Desktop's first open of the bot.
         legacy = self.db('default')

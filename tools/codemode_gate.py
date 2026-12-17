@@ -13,7 +13,7 @@ import logging
 from pathlib import Path
 from typing import Callable
 
-from tools.mcp_tool_schema import MCP_TOOL_NAME_PREFIX
+from tools.mcp.schema import MCP_TOOL_NAME_PREFIX
 
 logger = logging.getLogger(__name__)
 

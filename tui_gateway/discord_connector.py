@@ -241,7 +241,7 @@ def _restore(previous: dict | None) -> None:
 
 def _restart_live() -> None:
     from agent.memory_provider import spawn_context_thread
-    from tools import mcp_tool_discovery as discovery
+    from tools.mcp import manager as discovery
     spawn_context_thread(discovery.restart_mcp_servers_with_new_inputs, args=({SLUG},),
                          name="discord-connector-restart").start()
 

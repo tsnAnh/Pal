@@ -23,7 +23,7 @@ from session_rules.turns import (
     TYPED_ASK, extract_user_instruction_from_skill_message, strip_steer_markers, user_originated_turn_view,
 )
 from tools.bot_dm_wire import parse_relay_output, split_sender_stamp
-from tools.tool_search import TOOL_CALL_NAME, normalize_tool_call_entries
+from tools.deferral import TOOL_CALL_NAME, normalize_tool_call_entries
 
 MACHINE_SOURCES = (NOT_CLIENT_LABELS - {"local", "unknown", "recovered"}) | frozenset(DEFAULT_EXCLUDED_SOURCES) | {
     "msgraph_webhook", "wecom_callback", "ntfy", "oneshot"}

@@ -59,9 +59,9 @@ def _trello(httpx, seen, *, hint):
 @pytest.mark.asyncio
 @pytest.mark.parametrize("hint", [True, False], ids=["www-authenticate-hint", "well-known-fallback"])
 async def test_trello_signs_in_through_path_suffixed_discovery_and_dynamic_registration(tmp_path, monkeypatch, hint):
-    from tools.mcp_oauth import HermesTokenStorage, _authorization_code_result, _build_client_metadata
-    from tools.mcp_oauth_manager import _HERMES_PROVIDER_CLS, reset_manager_for_tests
-    from tools.mcp_tool import sdk_httpx
+    from tools.mcp.auth.flows import HermesTokenStorage, _authorization_code_result, _build_client_metadata
+    from tools.mcp.auth.coordinator import _HERMES_PROVIDER_CLS, reset_manager_for_tests
+    from tools.mcp.connection import sdk_httpx
 
     httpx = sdk_httpx()
     monkeypatch.setenv("HERMES_HOME", str(tmp_path))

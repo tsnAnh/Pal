@@ -136,7 +136,12 @@ def service_tier_config(connection, ref, params):
     authorize(connection, ref, params, 'session:control')
     live = connection.authority.sessions[ref.session_id]
     connection.authority.runner._set_session_service_tier_override(live.route, tier or None)
-    live.event_stream.publish(ref.session_id, {'service_tier': tier or ''}, event_type='session.info')
+    from gateway.session_local import publish_local_session_info, service_tier_fast
+    publish_local_session_info(
+        connection.authority,
+        ref,
+        {'service_tier': tier or '', 'fast': service_tier_fast(connection.authority, ref, tier or '')},
+    )
     return {'key': 'service_tier', 'value': tier or 'normal', 'scope': 'session'}
 
 
@@ -155,11 +160,29 @@ def adopts_owner_agent(authority, ref):
         return False
 
 
+def person_input_joined(authority, ref):
+    """An accepted ``session.steer``/``session.redirect`` joined the running turn: its event no
+    longer answers only a Hermes producer, so ``turn_origin()`` reads ``None`` for the rest of it."""
+    from gateway.session_detached import running_key
+    runner = authority.runner
+    peek = getattr(runner, '_peek_session_state', None)
+    state = peek(running_key(runner, authority.sessions[ref.session_id].route, ref.session_id)) if peek else None
+    running = state.turn.running_event() if state is not None else None
+    if running is not None:
+        running.clear_turn_origin()
+
+
 async def correct(connection, ref, params, *, verb):
-    if (set(params) - {'session_id', 'profile', 'text', 'execution_generation'}
+    if (set(params) - {'session_id', 'profile', 'text', 'execution_generation', 'voice_aside'}
             or not isinstance(params.get('text'), str) or not params['text'].strip()
             or type(params.get('execution_generation')) is not int):
         raise AuthorityRefusal('invalid_params')
+    from agent.voice_turn_route import parse_voice_aside
+    try:
+        voice = parse_voice_aside(params.get('voice_aside'))  # said aloud, per the client that heard it
+    except ValueError:
+        raise AuthorityRefusal('invalid_params') from None
+    spoken = {'voice': voice} if voice else {}
     authorize(connection, ref, params, 'session:control')
     # TUI-26: text typed during a running turn in Ink's interrupt/steer busy modes arrives here, not
     # at prompt.submit. A bare stop phrase in a LOCAL voice chat ends the chat and reaches no agent,
@@ -169,17 +192,16 @@ async def correct(connection, ref, params, *, verb):
         return {'voice_stopped': True}
     authority = connection.authority
     generation = params['execution_generation']
-    live = authority.sessions[ref.session_id]
-    with live.event_stream.lock:
-        authority.check_approval_generation(ref.session_id, generation)
+    def apply():
         # Managed workers have a separate control channel, not a cached owner
         # agent. Refuse explicitly instead of acknowledging undeliverable text.
         if ref.session_id in getattr(authority, '_managed_workers', {}):
             raise AuthorityRefusal('unsupported_control')
         # Accepted for this exact claim before its turn built an agent: steer_agent latches it for
         # the agent this generation adopts, never a later one.
-        agent, latched = authority.steer_agent(ref, generation, params['text'] if verb == 'steer' else None)
+        agent, latched = authority.steer_agent(ref, generation, params['text'] if verb == 'steer' else None, voice)
         if latched:
+            person_input_joined(authority, ref)
             return {'status': 'queued', 'text': params['text'], 'execution_generation': generation,
                     'authority_epoch': authority.epoch}
         # A claim can outlive the agent that carried it (a reaped turn the client still believes is
@@ -194,7 +216,11 @@ async def correct(connection, ref, params, *, verb):
         method = getattr(agent, verb, None)
         if not callable(method):
             raise AuthorityRefusal('execution_not_ready')
-        accepted = method(params['text'])
+        accepted = method(params['text'], **spoken)
+        if accepted:
+            person_input_joined(authority, ref)
         return {'status': ({'steer': 'queued', 'redirect': 'redirected'}[verb] if accepted else 'rejected'),
                 'text': params['text'], 'execution_generation': generation,
                 'authority_epoch': authority.epoch}
+
+    return await authority.with_running_generation_async(ref.session_id, generation, apply)

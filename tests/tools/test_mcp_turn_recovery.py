@@ -13,6 +13,7 @@ import uvicorn
 
 import hermes_yaml as yaml
 from tests.waiting import wait_until
+from tools.mcp.models import get_runtime_store
 
 PING = "mcp__t3code__ping"
 SECRET = "Bearer fixture-secret-token"
@@ -60,8 +61,9 @@ class ToggleServer:
 
 @pytest.fixture
 def world(tmp_path, monkeypatch):
-    import tools.mcp_tool as core
-    from tools.mcp_tool_lifecycle import shutdown_mcp_servers
+    import tools.mcp.connection as core
+    import tools.mcp.models as _mcp_models
+    from tools.mcp.runtime import shutdown_mcp_servers
 
     root = tmp_path / ".hermes"
     homes = {name: root / "profiles" / name for name in ("chief", "titox")}
@@ -72,11 +74,13 @@ def world(tmp_path, monkeypatch):
     monkeypatch.setenv("HERMES_HOME", str(root))
     monkeypatch.setenv("NO_PROXY", "*")
     monkeypatch.setattr("agent.secret_scope._MULTIPLEX_ACTIVE", True)
-    monkeypatch.setattr("tools.mcp_tool_health._KEEPALIVE_RPC_TIMEOUT", 1.0)
+    monkeypatch.setattr("tools.mcp.connection._KEEPALIVE_RPC_TIMEOUT", 1.0)
     for name, value in (("_MAX_BACKOFF_SECONDS", 0.05), ("_MAX_RECONNECT_RETRIES", 0),
                         ("_MAX_INITIAL_CONNECT_RETRIES", 0), ("_MIN_KEEPALIVE_INTERVAL", 0.1),
                         ("_PARKED_RETRY_INTERVAL", 3600), ("_CONNECT_RETRY_BASE_BACKOFF_SEC", 0.05)):
-        monkeypatch.setattr(core, name, value)
+        monkeypatch.setattr(_mcp_models, name, value)
+        if hasattr(core, name):
+            monkeypatch.setattr(core, name, value)
     attempts: list[str] = []
     run_http = core.MCPServerTask._run_http
 
@@ -106,7 +110,7 @@ def _scope(world, profile):
 
 
 def _discover(world, profile):
-    from tools.mcp_tool_discovery import discover_mcp_tools
+    from tools.mcp.manager import discover_mcp_tools
     with _scope(world, profile):
         discover_mcp_tools()
 
@@ -126,16 +130,16 @@ def _new_turn(world, profile, toolsets=("t3code",)):
 
 
 def _parked(world, profile):
-    from tools.mcp_tool_discovery import get_mcp_status
+    from tools.mcp.manager import get_mcp_status
     with _scope(world, profile):
         return get_mcp_status()[0]["status"] == "failed"
 
 
 def _lapse_cooldowns():
-    import tools.mcp_tool as core
-    with core._lock:
-        for key in core._server_connect_retry_after:
-            core._server_connect_retry_after[key] = time.monotonic()
+    import tools.mcp.connection as core
+    with get_runtime_store().lock:
+        for key in get_runtime_store().connect_retry_after:
+            get_runtime_store().connect_retry_after[key] = time.monotonic()
 
 
 def _drop(world, profile):
@@ -165,40 +169,40 @@ def test_dropped_server_is_back_in_a_later_turn(world):
 
 
 def test_borrowed_connection_that_revives_serves_the_borrowing_profile_again(world):
-    import tools.mcp_tool as core
+    import tools.mcp.connection as core
 
     world.server.start()
     _discover(world, "chief")
     _discover(world, "titox")
     assert _new_turn(world, "chief") and _new_turn(world, "titox")
-    assert len(core._servers) == 1
+    assert len(get_runtime_store().servers) == 1
     _drop(world, "chief")
 
     world.server.start()
     wait_until(lambda: _new_turn(world, "chief"), interval=0.1, what="owner's tools back")
 
     assert _new_turn(world, "titox")
-    assert len(core._servers) == 1
+    assert len(get_runtime_store().servers) == 1
 
 
 def test_dead_server_gets_one_attempt_per_capped_cooldown_not_one_per_turn(world, monkeypatch):
-    import tools.mcp_tool as core
+    import tools.mcp.models as _mcp_models
 
-    monkeypatch.setattr(core, "_CONNECT_RETRY_BASE_BACKOFF_SEC", 30.0)
+    monkeypatch.setattr(_mcp_models, "_CONNECT_RETRY_BASE_BACKOFF_SEC", 30.0)
     _discover(world, "titox")
     for _ in range(3):
         _new_turn(world, "titox")
     assert len(world.attempts) == 1
 
-    with core._lock:
-        for key in core._server_connect_failures:
-            core._server_connect_failures[key] = 20
+    with get_runtime_store().lock:
+        for key in get_runtime_store().connect_failures:
+            get_runtime_store().connect_failures[key] = 20
     _lapse_cooldowns()
     for _ in range(3):
         _new_turn(world, "titox")
 
     wait_until(lambda: len(world.attempts) == 2, what="one retry after the cooldown")
-    assert max(core._server_connect_retry_after.values()) - time.monotonic() <= 60
+    assert max(get_runtime_store().connect_retry_after.values()) - time.monotonic() <= 60
 
 
 @pytest.mark.parametrize("order", [("chief", "titox"), ("titox", "chief")])
@@ -214,7 +218,7 @@ def test_one_profiles_failing_server_does_not_shadow_the_others_healthy_one(worl
 
 
 def test_revival_with_changed_credentials_does_not_serve_the_borrower_the_owners_account(world):
-    import tools.mcp_tool as core
+    import tools.mcp.connection as core
 
     world.server.start()
     _discover(world, "chief")
@@ -226,11 +230,11 @@ def test_revival_with_changed_credentials_does_not_serve_the_borrower_the_owners
     wait_until(lambda: _new_turn(world, "chief"), interval=0.1, what="owner's tools back")
     wait_until(lambda: _new_turn(world, "titox"), interval=0.1, what="borrower's tools back")
 
-    assert len(core._servers) == 2
+    assert len(get_runtime_store().servers) == 2
 
 
 def test_turn_does_not_connect_disabled_or_unselected_servers_or_nudge_parked_oauth(world):
-    import tools.mcp_tool as core
+    import tools.mcp.connection as core
 
     world.configure("chief", enabled=False)
     world.server.start()
@@ -240,7 +244,7 @@ def test_turn_does_not_connect_disabled_or_unselected_servers_or_nudge_parked_oa
 
     _discover(world, "titox")
     _drop(world, "titox")
-    next(iter(core._servers.values()))._auth_type = "oauth"
+    next(iter(get_runtime_store().servers.values()))._auth_type = "oauth"
     before = len(world.attempts)
     world.server.start()
     _lapse_cooldowns()
@@ -251,7 +255,7 @@ def test_turn_does_not_connect_disabled_or_unselected_servers_or_nudge_parked_oa
 
 
 def test_state_names_a_tool_less_profile_without_connecting_or_printing_secrets(world):
-    from tools.mcp_tool_discovery import mcp_server_state
+    from tools.mcp.manager import mcp_server_state
 
     _discover(world, "titox")
     before = len(world.attempts)

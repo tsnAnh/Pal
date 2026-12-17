@@ -7,7 +7,7 @@ from pathlib import Path
 from pydantic import ValidationError
 
 from gateway import auth_prompts
-from hermes_state_runtime import RuntimeStoreError
+from persistence.core.errors import AuthorityRefusal as RuntimeStoreError
 from tui_gateway.contracts.canonical_auth import (
     AuthBeginParams, AuthDeclineParams, AuthSigninParams, AuthSubmitCallbackParams, AuthSubmitCredentialParams,
     AuthSubmitOauthTokensParams)

@@ -177,7 +177,9 @@ class GatewayTopicThreadsMixin:
         if not self._is_telegram_topic_lane(source):
             return
         try:
-            self._record_telegram_topic_binding(source, session_entry)
+            # Only while the route still names the entry, under the lock /resume's own bind takes: a
+            # /resume landing while a compaction committed owns the topic.
+            self._bind_telegram_topic_if_route_holds(source, session_entry, reason=reason)
         except Exception:
             # Not silent: a stale binding makes the next message's heal switch the topic back.
             logger.warning("telegram topic binding refresh failed (%s)", reason, exc_info=True)
@@ -243,7 +245,7 @@ class GatewayTopicThreadsMixin:
         rename would otherwise land its title after a newer switch renamed the topic."""
         if not title or not await asyncio.to_thread(self._is_telegram_topic_lane, source):
             return
-        from gateway.session_authority import keyed_turn
+        from gateway.keyed_turn import keyed_turn
         locks = self.__dict__.setdefault("_topic_switch_locks", {})
         async with keyed_turn(locks, self._telegram_topic_key(source)):
             route = await asyncio.to_thread(self.session_store.peek_session_id, session_entry.session_key)

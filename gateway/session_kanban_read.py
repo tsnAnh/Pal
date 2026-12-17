@@ -4,7 +4,7 @@ from functools import partial
 
 from gateway.session_busy_controls import authorize_profile
 from hermes_cli import kanban_native_read as read
-from hermes_state_runtime import RuntimeStoreError
+from persistence.core.errors import AuthorityRefusal as RuntimeStoreError
 from tui_gateway.contracts import canonical_kanban as wire
 
 _ABSENT = {'absent': 'board_absent', 'archived': 'board_archived'}

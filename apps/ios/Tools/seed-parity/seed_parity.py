@@ -372,28 +372,36 @@ def write_library_media(profile_dir, name):
 
 
 def write_transcript(profile_dir, session_id, bot, now):
-    from hermes_state import SessionDB
+    from hermes_cli.sqlite_safe_read import connect_tracked
+    from persistence.conversation.messages import NewMessage
+    from persistence_assembly import open_persistence, profile_scope
 
     times = message_times(bot, now)
-    database = SessionDB(db_path=profile_dir / "state.db")
+    started = times[0]
+    store = open_persistence(profile_scope(home=profile_dir), eager=True)
     try:
-        started = times[0]
         for item in bot.shared:
             moment = shared_time(item, now)
             text = item.text
             if item.media:
                 text = text.format(media=write_library_media(profile_dir, item.media))
-            database.append_message(session_id, item.role, text, timestamp=moment)
+            store.messages.append(session_id, NewMessage(role=item.role, content=text, timestamp=moment))
             started = min(started, moment)
         for entry, moment in zip(bot.conversation, times, strict=True):
             turn = as_turn(entry)
-            database.append_message(session_id, turn.role, turn.text, timestamp=moment, display_kind=turn.display_kind)
-        database._write_sql(
-            "UPDATE sessions SET started_at = ?, last_activity_at = ? WHERE id = ?",
-            (started, times[-1], session_id),
-        )
+            store.messages.append(session_id, NewMessage(
+                role=turn.role, content=turn.text, timestamp=moment, display_kind=turn.display_kind))
     finally:
-        database.close()
+        store.close()
+    path = profile_dir / "state.db"
+    conn = connect_tracked(path, tracking_path=path)
+    try:
+        with conn:
+            conn.execute(
+                "UPDATE sessions SET started_at = ?, last_activity_at = ? WHERE id = ?",
+                (started, times[-1], session_id))
+    finally:
+        conn.close()
 
 
 def write_dm_replies(path, exchanges):
@@ -461,7 +469,8 @@ def provider_root(stub_url):
 
 def seed_provider_accounts(home, stub_url):
     from hermes_cli.auth import write_credential_pool
-    from hermes_state import SessionDB
+    from persistence.conversation.usage import BillingRoute, TokenCounts, UsageDelta
+    from persistence_assembly import open_persistence, profile_scope
 
     root = provider_root(stub_url)
     for account in PROVIDER_ACCOUNTS:
@@ -472,18 +481,20 @@ def seed_provider_accounts(home, stub_url):
         if account.base_path:
             entry["base_url"] = root + account.base_path
         write_credential_pool(account.provider, [entry])
-    database = SessionDB(db_path=home / "state.db")
+    store = open_persistence(profile_scope(home=home), eager=True)
     try:
         for account in PROVIDER_ACCOUNTS:
             if account.spend is None:
                 continue
             input_tokens, output_tokens, usd = account.spend
-            database.update_token_counts(
-                f"e2e-spend-{account.provider}", input_tokens=input_tokens, output_tokens=output_tokens,
-                model="e2e-model", actual_cost_usd=usd, cost_status="actual", cost_source="provider_response",
-                billing_provider=account.provider, billing_mode="api", api_call_count=12, source=SPEND_SOURCE)
+            store.usage.queue_usage(f"e2e-spend-{account.provider}", UsageDelta(
+                tokens=TokenCounts(input_tokens=input_tokens, output_tokens=output_tokens), api_call_count=12,
+                actual_cost_usd=usd, cost_status="actual", cost_source="provider_response",
+                route=BillingRoute(model="e2e-model", billing_provider=account.provider, billing_mode="api"),
+                source=SPEND_SOURCE))
+        store.usage.flush_usage()
     finally:
-        database.close()
+        store.close()
 
 
 def seed_other_devices(home, now, devices):

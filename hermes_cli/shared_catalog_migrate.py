@@ -168,7 +168,7 @@ def _plan_skills(sources: list[BotSource]) -> list[SkillEntry]:
 
 def _server_enabled(entry: dict) -> bool:
     from hermes_cli.tools_config import _parse_enabled_flag
-    from tools.mcp_tool_common import mcp_server_enabled
+    from tools.mcp.models import mcp_server_enabled
 
     return mcp_server_enabled(entry) and not _parse_enabled_flag(entry.get("disabled", False), default=False)
 

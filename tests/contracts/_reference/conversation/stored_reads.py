@@ -14,7 +14,7 @@ from persistence.core.identity import JsonValue, MessageId, SessionId
 
 from .messages_base import MessageBase
 from .transcript_store import (
-    _display_key, _placed, _StoredRow, conversation_dicts, dedupe_display, display_slots, rows_of,
+    _display_key, _placed, _StoredRow, conversation_dicts, dedupe_display, display_slots, resume_lineage, rows_of,
 )
 
 # The text markers a stored row that can hold a compaction handoff carries (the store's ``instr`` probes).
@@ -174,3 +174,25 @@ class StoredReadsMixin(MessageBase):
         sessions = self._sessions(scope)
         revision = sum(int(sessions[sid].get("transcript_revision", 0)) for sid in dict.fromkeys(ids) if sid in sessions)
         return live, inactive, revision
+
+    def display_tail(self, session_id: SessionId, from_row_id: MessageId) -> Optional[tuple[list[dict[str, Any]], set[int]]]:
+        first = int(from_row_id)
+        ids = resume_lineage(self._backend, self._backend.scope, str(session_id))
+        pairs = rows_of(self._backend, self._backend.scope, ids)
+        earlier = {row.message.timestamp for _sid, row in pairs if row.id < first}
+        visible = [(sid, row) for sid, row in pairs if row.visibility is not RowVisibility.REWOUND and row.id >= first]
+        if any(row.message.timestamp is None or row.message.compressed_summary or row.message.timestamp in earlier
+               for _sid, row in visible):
+            return None
+
+        def copies(row: _StoredRow) -> set[str]:
+            return {uid for uid in (row.message.message_uid, *row.message.absorbed_message_uids) if uid}
+        gone = set().union(*(copies(row) for _sid, row in pairs if row.visibility is RowVisibility.REWOUND))
+        if any(copies(row) & gone for _sid, row in visible):
+            return None
+        shown = [(sid, row) for sid, row in dedupe_display(
+            [(sid, row) for sid, row in pairs if row.visibility is RowVisibility.REWOUND or row.id >= first])
+            if row.visibility is not RowVisibility.REWOUND]
+        messages = conversation_dicts([row for _sid, row in shown], include_lineage=True, repair_alternation=False,
+                                      include_row_ids=True, include_summary_markers=False)
+        return messages, {row.id for sid, row in shown if sid == session_id and row.visibility is RowVisibility.ACTIVE}

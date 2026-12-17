@@ -68,7 +68,7 @@ def test_a_custom_server_added_from_a_bots_connect_apps_is_owned_by_the_root_and
 def test_the_oauth_tokens_of_a_custom_server_added_from_a_bot_land_in_the_root_and_another_bot_uses_them(world):
     from mcp.shared.auth import OAuthToken
 
-    from tools.mcp_oauth import HermesTokenStorage
+    from tools.mcp.auth.flows import HermesTokenStorage
 
     rpc("mcp.servers.add", name="mine", profile="bot", config={"url": "https://mine.example/mcp", "transport": "http"})
     asyncio.run(HermesTokenStorage("mine", hermes_home=home_of(world, "bot")).set_tokens(

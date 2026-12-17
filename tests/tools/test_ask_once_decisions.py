@@ -14,7 +14,8 @@ from gateway.session_operator import native_typed_words, typed_words
 from tests.tools import test_bot_mode_drafts as drafts
 from tests.tools import test_mcp_action_gate as mcp
 from tests.tools import test_routine_send as routine
-from tools import approval_context, mcp_action_gate, outbound_send_grant, send_rules
+from tools import mcp_action_gate, outbound_send_grant, send_rules
+from approval import context as approval_context
 from tools.bot_mode_drafts import NOT_SENT_NOBODY_TO_ASK, review_outbound
 from tools.send_rules import turn_order
 
@@ -121,7 +122,7 @@ def test_an_order_never_covers_a_turn_someone_else_steers(bot_home, floor):
     from agent.delegation_context import delegated_child_context
     from gateway.session_ingress import admission_author
     event = SimpleNamespace(internal=False, carries_member_content=floor == "member-words", text="send it",
-                            named_user_ids=(), named_conversation_ids=())
+                            named_user_ids=(), named_conversation_ids=(), turn_origin=lambda: None)
     author = admission_author.set({"id": "peer", "name": "peer", "is_bot": True} if floor == "peer-agent" else None)
     try:
         with _order("gửi luôn"), delegated_child_context("child") if floor == "delegated-child" else _nothing():
@@ -142,7 +143,7 @@ def _nothing():
 def discord_owner(monkeypatch):
     monkeypatch.setenv("DISCORD_ALLOWED_USERS", "owner-1,guest-2")
     return SimpleNamespace(internal=False, carries_member_content=False, text="send it",
-                           named_user_ids=(), named_conversation_ids=())
+                           named_user_ids=(), named_conversation_ids=(), turn_origin=lambda: None)
 
 
 def _typed_on_discord(event, actor):

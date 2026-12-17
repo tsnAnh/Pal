@@ -165,7 +165,7 @@ async def test_text_at_the_caps_is_accepted_and_control_characters_are_stripped(
     result = await call_device(authority, 'Work Mac', 'notify.post', {
         'title': 'x' * 80, 'body': 'y' * 240, 'subtitle': 'z' * 80})
     assert result['success'] is True
-    await call_device(authority, 'Work Mac', 'notify.post', {'title': 'a\x07b‮', 'body': 'c\x00d'})
+    await call_device(authority, 'Work Mac', 'notify.post', {'title': 'a\x07b\u202e', 'body': 'c\x00d'})
     assert work.requests()[1]['args'] == {'title': 'ab', 'body': 'cd', 'sound': False}
     await work.connection.close()
 

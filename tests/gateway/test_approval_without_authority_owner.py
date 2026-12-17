@@ -1,9 +1,9 @@
 import pytest
 
 from gateway.run_turn_runner import TurnRunner
-from tools import approval
-from tools.approval_context import reset_current_session_key, set_current_session_key
-from tools.approval_prompt import request_elicitation_consent
+from approval import gate as approval
+from approval.context import reset_current_session_key, set_current_session_key
+from approval.prompt import request_elicitation_consent
 
 SESSION_KEY = "agent:main:telegram:dm:42"
 

@@ -472,7 +472,7 @@ class _ClarifyCardAdapter(ProgressCaptureAdapter):
     cards: list = []
 
     async def send_clarify(self, chat_id, question, choices, clarify_id, session_key, metadata=None):
-        from tools.clarify_gateway import resolve_gateway_clarify
+        from approval.clarify_gateway import resolve_gateway_clarify
 
         type(self).cards.append(question)
         asyncio.get_running_loop().call_soon(resolve_gateway_clarify, clarify_id, "dev")
@@ -704,7 +704,7 @@ async def test_home_channel_prompt_is_sent_only_when_status_notices_are_on(home,
 
 @pytest.fixture
 def exited_process(monkeypatch):
-    import tools.process_registry as process_registry_module
+    import terminal_backends.process_registry as process_registry_module
 
     real_sleep = asyncio.sleep
 

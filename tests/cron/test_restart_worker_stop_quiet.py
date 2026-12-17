@@ -47,7 +47,7 @@ class _OpenLoop:
 def fire(tmp_path, monkeypatch):
     from cron import executions, scheduler
     from cron.jobs import claim_job_for_fire, create_job, get_job, use_cron_store
-    from tools.process_registry import GatewayChildDispatch
+    from gateway.systemd_scope import GatewayChildDispatch
 
     home = tmp_path / "profile"
     home.mkdir()
@@ -59,7 +59,7 @@ def fire(tmp_path, monkeypatch):
     worker = tmp_path / "worker.py"
     worker.write_text(WORKER, encoding="utf-8")
     monkeypatch.setattr(
-        "tools.process_registry.restart_safe_gateway_child_argv",
+        "gateway.systemd_scope.restart_safe_gateway_child_argv",
         lambda command, **_: GatewayChildDispatch(
             "degraded", [sys.executable, str(worker), *command[command.index("--external-worker-file"):]]),
     )

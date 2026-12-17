@@ -21,7 +21,7 @@ from tools.owner_decisions.model import (
     MAX_TEXT_CHARS, MAX_TOPIC_CHARS, Decision, DecisionRefused, NewDecision, Scope, Status,
 )
 from tools.skill_usage import skill_file_lock
-from tools.threat_patterns import scan_for_threats
+from approval.threat_patterns import scan_for_threats
 from utils import atomic_json_write
 
 logger = logging.getLogger(__name__)

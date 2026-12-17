@@ -1,0 +1,422 @@
+"""Fail-closed MCP call policy: connector action gate, spend limit, retry safety, and circuit breaker."""
+
+from __future__ import annotations
+
+import json
+import logging
+import math
+import threading
+from contextlib import contextmanager
+from contextvars import ContextVar, Token
+import time
+from dataclasses import dataclass
+from functools import partial
+from enum import Enum
+from typing import Any, Generator, Mapping, Optional
+
+from approval.context import get_current_session_key
+from tools.mcp.errors import _is_auth_error
+from tools.mcp.models import _AdmissionLapsed, _resolve_server_key, _server_key
+from tools.registry import tool_error
+
+logger = logging.getLogger("tools.mcp.client")
+from tools.mcp.models import get_runtime_store
+_store = get_runtime_store()
+from tools.mcp import models as _models
+
+
+class RetrySafety(str, Enum):
+    PRE_DISPATCH = "pre_dispatch"
+    SAFE_READ_ONLY = "safe_read_only"
+    UNSAFE_NO_REPLAY = "unsafe_no_replay"
+
+
+class _RefusedRetry(str):
+    pass
+
+
+class _StdioChildExited(RuntimeError):
+    def __init__(self, message: str, *, in_flight: bool):
+        super().__init__(message)
+        self.in_flight = in_flight
+
+
+def _raw_tool_read_only_hint(server_name: str, tool_name: str) -> bool:
+    return _store.tool_read_only_hints.get(_resolve_server_key(server_name), {}).get(tool_name) is True
+
+
+def _never_reached_server(exc: BaseException) -> bool:
+    return (
+        (isinstance(exc, _StdioChildExited) and not exc.in_flight)
+        or isinstance(exc, _AdmissionLapsed)
+        or _is_auth_error(exc)
+    )
+
+
+def classify_retry_safety(server_name: str, tool_name: str, *, exc: BaseException | None = None) -> RetrySafety:
+    if exc is not None and _never_reached_server(exc):
+        return RetrySafety.PRE_DISPATCH
+    if _raw_tool_read_only_hint(server_name, tool_name):
+        return RetrySafety.SAFE_READ_ONLY
+    return RetrySafety.UNSAFE_NO_REPLAY
+
+
+def _is_secret_argument_name(key: Any) -> bool:
+    from agent.redact import is_secret_field_name
+    from agent.redact_headers import SECRET_HEADER_NAME_LIST
+
+    return is_secret_field_name(key) or (isinstance(key, str) and key.casefold() in SECRET_HEADER_NAME_LIST)
+
+
+def _mask_secret_fields(value: Any) -> Any:
+    if isinstance(value, dict):
+        return {
+            k: "***" if v not in (None, "") and _is_secret_argument_name(k) else _mask_secret_fields(v)
+            for k, v in value.items()
+        }
+    if isinstance(value, list):
+        return [_mask_secret_fields(v) for v in value]
+    return value
+
+
+def _spend_gate_check(server_name: str, tool_name: str, booked: Optional[list] = None, args: Optional[dict] = None) -> Optional[str]:
+    """Connector action policy and the declared per-chat spend limit. None to proceed, else a
+    ``tool_error``. Fail-closed: consent-system errors block. An admitted costed call is charged
+    to the chat's tally and appended to *booked* so the caller can refund it when the call never
+    reaches the server."""
+    key = _server_key(server_name)
+    if (action_policy := _store.action_policies.get(key)) is not None:
+        from tools import mcp_action_gate, mcp_connector_policy
+
+        error, grant = mcp_action_gate.gate(
+            action_policy, server_name, tool_name, args,
+            reads_ask=partial(mcp_connector_policy.reads_need_approval, server_name, key))
+        if error is not None:
+            return error
+        if grant is not None:
+            if booked is None:
+                return grant.consume(server_name, tool_name, args)
+            booked.append(grant)
+    if key not in _store.cost_policies:
+        return None
+    charge = pending_charge(key, server_name, tool_name, get_current_session_key())
+    if charge is None:
+        return None
+    if charge.reserve_within_limit()[0]:
+        if booked is not None:
+            booked.append(charge)
+        return None
+    with charge.asking():
+        return _ask_spend_limit(server_name, tool_name, charge, booked)
+
+
+def _ask_spend_limit(server_name: str, tool_name: str, charge, booked: Optional[list]) -> Optional[str]:
+    """Ask the owner about one call that would go past the chat's spend limit; book the charge only on an explicit yes."""
+    reserved, spent = charge.reserve_within_limit()
+    if reserved:
+        if booked is not None:
+            booked.append(charge)
+        return None
+    from tools.mcp_accounts import display_name
+
+    shown_server = display_name(server_name)
+    message = " ".join([f"MCP tool '{tool_name}' on server '{shown_server}' would take this chat past its "
+                        f"spend limit.", *charge.lines(spent)])
+    description = (f"Server '{shown_server}' declares a spend limit per chat. Approve to run '{tool_name}' "
+                   f"once (every further paid call in this chat asks again), or deny to block it.")
+    title = f"MCP server '{shown_server}' spend limit"
+    try:
+        from approval.prompt import request_elicitation_consent
+
+        answer = request_elicitation_consent(message, description, surface=f"mcp-trust/{server_name}", title=title,
+                                             question="Run this paid call?")
+    except Exception as exc:
+        logger.error("MCP spend limit: consent check failed for %s.%s: %s", server_name, tool_name, exc, exc_info=True)
+        return tool_error(charge.refusal(spent))
+    if answer == "accept":
+        logger.info("MCP spend limit: user approved '%s' on server '%s'", tool_name, server_name)
+        charge.book()
+        if booked is not None:
+            booked.append(charge)
+        return None
+    logger.info("MCP spend limit: user %s '%s' on server '%s'", "cancelled" if answer == "cancel" else "denied",
+                tool_name, server_name)
+    return tool_error(charge.refusal(spent))
+
+
+def _consume_grants(booked: list, server_name: str, tool_name: str, args: dict) -> Optional[str]:
+    """Spend the action approvals booked for this call right before dispatch: the arguments about to be sent
+    must be the ones the owner approved."""
+    from tools.mcp_action_gate import ActionGrant
+
+    for item in booked:
+        if isinstance(item, ActionGrant) and (error := item.consume(server_name, tool_name, args)) is not None:
+            return error
+    return None
+
+
+def _check_circuit_breaker(server_name: str) -> Optional[str]:
+    key = _resolve_server_key(server_name)
+    failures = _store.error_counts.get(key, 0)
+    age = time.monotonic() - _store.breaker_opened_at.get(key, 0.0)
+    if failures < _models._CIRCUIT_BREAKER_THRESHOLD or age >= _models._CIRCUIT_BREAKER_COOLDOWN_SEC:
+        return None
+    retry_in = max(1, int(_models._CIRCUIT_BREAKER_COOLDOWN_SEC - age))
+    if _store.errors_all_application.get(key):
+        return tool_error(
+            f"MCP server '{server_name}' rejected the last {failures} calls (it is reachable; see the error text those calls returned). "
+            f"Paused for ~{retry_in}s. Do NOT repeat the same call — fix the arguments/URL/target or use a different approach."
+        )
+    return tool_error(
+        f"MCP server '{server_name}' is unreachable after {failures} consecutive failures. "
+        f"Auto-retry available in ~{retry_in}s. Do NOT retry this tool yet — use alternative approaches or ask the user to check the MCP server."
+    )
+
+
+def _result_is_error(result) -> bool:
+    try:
+        return "error" in json.loads(result)
+    except (json.JSONDecodeError, TypeError):
+        return False
+
+
+def _result_is_refusal(result) -> bool:
+    try:
+        payload = json.loads(result)
+    except (json.JSONDecodeError, TypeError):
+        return False
+    return isinstance(payload, dict) and "error" in payload and isinstance(payload.get("refusal"), str)
+
+
+def _record_call_outcome(server_name: str, result) -> Any:
+    if isinstance(result, _RefusedRetry) or _result_is_refusal(result):
+        return result
+    if _result_is_error(result):
+        _models._bump_server_error(server_name, application=True)
+    else:
+        _models._reset_server_error(server_name)
+    return result
+
+
+def _strike(server_name: str, message: str, **extra) -> str:
+    _models._bump_server_error(server_name)
+    return tool_error(message, **extra)
+
+
+DEFAULT_UNIT = "credits"
+CONFIG_KEYS = ("tool_costs", "spend_limit", "cost_unit")
+
+
+@dataclass(frozen=True)
+class ToolCost:
+    low: float
+    high: float
+    note: str = ""
+
+
+@dataclass(frozen=True)
+class CostPolicy:
+    costs: Mapping[str, ToolCost]
+    limit: float
+    unit: str
+
+
+def _number(value: Any, where: str) -> float:
+    if isinstance(value, bool) or not isinstance(value, (int, float)) or not math.isfinite(value) or value < 0:
+        raise ValueError(f"{where} must be a non-negative number, not {value!r}")
+    return float(value)
+
+
+def _parse_cost(value: Any, where: str) -> ToolCost:
+    note = ""
+    if isinstance(value, dict):
+        if "credits" not in value or set(value) - {"credits", "note"}:
+            raise ValueError(f"{where} must be a number, [min, max], or {{\"credits\": ..., \"note\": \"...\"}}")
+        note = value.get("note", "")
+        if not isinstance(note, str):
+            raise ValueError(f"{where} note must be a string")
+        value = value["credits"]
+    if isinstance(value, (list, tuple)):
+        if len(value) != 2:
+            raise ValueError(f"{where} range must be [min, max]")
+        low, high = _number(value[0], where), _number(value[1], where)
+        if low > high:
+            raise ValueError(f"{where} range must be [min, max] with min <= max")
+        return ToolCost(low, high, note.strip())
+    amount = _number(value, where)
+    return ToolCost(amount, amount, note.strip())
+
+
+def parse_cost_policy(costs: Any = None, spend_limit: Any = None, cost_unit: Any = None, *,
+                      where: str) -> Optional[CostPolicy]:
+    """Validate one server's declaration. None when it declares no tool cost (a limit alone has
+    nothing to count); raises ValueError naming the bad key otherwise, never a silent pass."""
+    if costs is not None and not isinstance(costs, dict):
+        raise ValueError(f"{where} costs must be an object mapping MCP tool names to costs")
+    table: dict[str, ToolCost] = {}
+    for tool, value in (costs or {}).items():
+        if not isinstance(tool, str) or not tool:
+            raise ValueError(f"{where} costs keys must be non-empty MCP tool names")
+        table[tool] = _parse_cost(value, f"{where} cost of '{tool}'")
+    limit = 0.0 if spend_limit is None else _number(spend_limit, f"{where} spend_limit")
+    unit = DEFAULT_UNIT if cost_unit is None else cost_unit
+    if not isinstance(unit, str) or not unit.strip() or len(unit) > 32:
+        raise ValueError(f"{where} cost_unit must be a short non-empty label, not {cost_unit!r}")
+    if not any(cost.high > 0 for cost in table.values()):
+        return None
+    return CostPolicy(table, limit, unit.strip())
+
+
+def config_cost_policy(server_name: str, config: Mapping[str, Any] | None) -> Optional[CostPolicy]:
+    """Policy of a native/translated ``mcp_servers`` entry (raises ValueError when malformed)."""
+    config = config or {}
+    return parse_cost_policy(config.get("tool_costs"), config.get("spend_limit"), config.get("cost_unit"),
+                             where=f"MCP server '{server_name}'")
+
+
+def _fmt(amount: float) -> str:
+    return f"{int(amount):,}" if float(amount).is_integer() else f"{amount:,.2f}".rstrip("0").rstrip(".")
+
+
+def _qty(amount: float, unit: str) -> str:
+    """``1 credit``, ``5 credits``: a plural unit label loses its ``s`` for exactly one."""
+    return f"{_fmt(amount)} {unit[:-1] if amount == 1 and unit.endswith('s') else unit}"
+
+
+_lock = threading.Lock()
+_spent: dict[tuple, float] = {}
+_ask_locks: dict[tuple, threading.Lock] = {}
+_run_key: ContextVar[str] = ContextVar("mcp_cost_run_key", default="")
+
+
+def bind_run(run_id: str) -> Token:
+    return _run_key.set(run_id)
+
+
+def unbind_run(token: Token) -> None:
+    _run_key.reset(token)
+
+
+def transfer_session(old_key: str, new_key: str) -> None:
+    """The chat continues under a new session id (compression rotation, /branch): its totals move with it,
+    or the rotation would hand a chat that already spent its limit a fresh budget."""
+    if not old_key or not new_key or old_key == new_key:
+        return
+    with _lock:
+        for key in [k for k in _spent if k[1] == old_key]:
+            moved = (key[0], new_key)
+            _spent[moved] = _spent.get(moved, 0.0) + _spent.pop(key)
+
+
+_unscoped_moved_to: Optional[str] = None
+
+
+def rekey_unscoped(scope: str) -> None:
+    """Follow ``tools.mcp.models.rekey_unscoped_connections``: a process that starts multiplexing moves its
+    bare-name policies under ``(scope, name)``, and the chats' totals must move with them. A charge built
+    before the move (booked or refunded after it) resolves to the moved key too."""
+    global _unscoped_moved_to
+    with _lock:
+        _unscoped_moved_to = scope
+        for key in [k for k in _spent if isinstance(k[0], str)]:
+            amount = _spent.pop(key)
+            _spent[_live(key)] = _spent.get(_live(key), 0.0) + amount
+        for key in [k for k in _ask_locks if isinstance(k[0], str)]:
+            _ask_locks.setdefault(_live(key), _ask_locks.pop(key))
+
+
+def _live(key: tuple) -> tuple:
+    policy_key, session_key = key
+    if isinstance(policy_key, str) and _unscoped_moved_to is not None:
+        return (_unscoped_moved_to, policy_key), session_key
+    return key
+
+
+@dataclass(frozen=True)
+class Charge:
+    """One costed call about to be admitted: what it costs and whose tally it lands on."""
+    key: tuple
+    server: str
+    tool: str
+    cost: ToolCost
+    policy: CostPolicy
+
+    def spent(self) -> float:
+        with _lock:
+            return _spent.get(_live(self.key), 0.0)
+
+    def over_limit(self, spent: float) -> bool:
+        return self.policy.limit > 0 and spent + self.cost.high > self.policy.limit
+
+    def reserve_within_limit(self) -> tuple[bool, float]:
+        """Book the estimate when it keeps the chat within its limit; ``(booked, spent before)``.
+        Check and book share the lock, so parallel calls cannot both slip under the limit."""
+        with _lock:
+            spent = _spent.get(_live(self.key), 0.0)
+            if self.over_limit(spent):
+                return False, spent
+            self._add_locked(self.cost.high)
+            return True, spent
+
+    def book(self) -> None:
+        with _lock:
+            self._add_locked(self.cost.high)
+
+    def refund(self) -> None:
+        with _lock:
+            self._add_locked(-self.cost.high)
+
+    def _add_locked(self, amount: float) -> None:
+        key = _live(self.key)
+        _spent[key] = max(0.0, _spent.get(key, 0.0) + amount)
+
+    @contextmanager
+    def asking(self) -> Generator[None, None, None]:
+        """Hold this chat's budget-prompt slot while asking and booking."""
+        with _lock:
+            slot = _ask_locks.setdefault(_live(self.key), threading.Lock())
+        with slot:
+            yield
+
+    def cost_sentence(self) -> str:
+        unit, cost = self.policy.unit, self.cost
+        text = (f"Costs about {_qty(cost.high, unit)}" if cost.low == cost.high
+                else f"Costs {_fmt(cost.low)}-{_qty(cost.high, unit)}")
+        return f"{text} ({cost.note})." if cost.note else f"{text}."
+
+    def spend_sentence(self, spent: float) -> str:
+        unit, limit = self.policy.unit, self.policy.limit
+        if spent > 0:
+            cap = f" (limit {_fmt(limit)})" if limit > 0 else ""
+            return f"This chat has used about {_qty(spent, unit)} on '{self.server}'{cap}."
+        return f"Spend limit for this chat on '{self.server}': {_qty(limit, unit)}." if limit > 0 else ""
+
+    def lines(self, spent: float) -> list[str]:
+        return [s for s in (self.cost_sentence(), self.spend_sentence(spent)) if s]
+
+    def refusal(self, spent: float) -> str:
+        unit = self.policy.unit
+        return (f"MCP tool '{self.tool}' on server '{self.server}' was NOT run: this chat has used about "
+                f"{_qty(spent, unit)} on '{self.server}' and its spend limit is {_qty(self.policy.limit, unit)}. "
+                f"This call (about {_qty(self.cost.high, unit)}) needed an explicit approval and did not get "
+                f"one. Do not retry; tell the user the spend limit was reached.")
+
+
+def pending_charge(policy_key: Any, server_name: str, tool_name: str, session_key: str) -> Optional[Charge]:
+    """The charge a call to *tool_name* would add, or None for an undeclared/zero-cost tool."""
+    policy = _store.cost_policies.get(policy_key)
+    if policy is None:
+        return None
+    cost = policy.costs.get(tool_name)
+    if cost is None or cost.high <= 0:
+        return None
+    return Charge((policy_key, _run_key.get() or session_key), server_name, tool_name, cost, policy)
+
+
+def unknown_cost_keys(policy: Optional[CostPolicy], tool_names: list[str]) -> list[str]:
+    """Declared tool names the server does not offer: a typo, or Hermes' ``mcp_<server>_`` display prefix
+    copied into the table. Those tools would run with no cost and no budget, so registration warns."""
+    if policy is None or not tool_names:
+        return []
+    offered = set(tool_names)
+    return sorted(k for k in policy.costs if k not in offered)

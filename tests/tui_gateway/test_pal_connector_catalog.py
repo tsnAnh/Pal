@@ -98,7 +98,7 @@ def test_an_oauth_entry_with_a_rejected_token_needs_reconnect_and_a_disabled_one
         root_home, monkeypatch):
     entry = _first(ConnectionMethod.MCP_OAUTH)
     _ok("mcp.servers.add", name=entry.id, config={"url": entry.mcp_url, "transport": "http"})
-    monkeypatch.setattr("tools.mcp_oauth.pending_reauth_reason", lambda name: "expired" if name == entry.id else None)
+    monkeypatch.setattr("tools.mcp.auth.flows.pending_reauth_reason", lambda name: "expired" if name == entry.id else None)
 
     assert _rows()[entry.id]["status"] == "needs_reconnect"
 
@@ -123,7 +123,7 @@ def test_t3code_is_connected_once_signed_in_and_needs_reconnect_when_sign_in_exp
 
     from mcp.shared.auth import OAuthToken
 
-    from tools.mcp_oauth import HermesTokenStorage
+    from tools.mcp.auth.flows import HermesTokenStorage
 
     _ok("mcp.servers.add", name="t3code", config={"url": T3_URL, "transport": "http"})
 
@@ -134,7 +134,7 @@ def test_t3code_is_connected_once_signed_in_and_needs_reconnect_when_sign_in_exp
 
     assert _rows()["t3code"]["status"] == "connected"
 
-    monkeypatch.setattr("tools.mcp_oauth.pending_reauth_reason", lambda name: "expired" if name == "t3code" else None)
+    monkeypatch.setattr("tools.mcp.auth.flows.pending_reauth_reason", lambda name: "expired" if name == "t3code" else None)
 
     assert _rows()["t3code"]["status"] == "needs_reconnect"
 

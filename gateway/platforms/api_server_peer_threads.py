@@ -24,7 +24,7 @@ class DirectPeerExchange:
 
     def settle(self, result: Any) -> None:
         from gateway.response_filters import is_intentional_silence_response, strip_silence_marker_lines
-        from tools.bot_failure_reasons import classify_agent_error
+        from bots.failure_reasons import classify_agent_error
         from tools.bot_thread_ledger import Outcome, record_outcome
         if not isinstance(result, dict) or result.get("failed"):
             error = str(result.get("error") or "") if isinstance(result, dict) else ""
@@ -39,7 +39,7 @@ async def open_direct_peer_exchange(
     store: Any, session_id: str, message: str, author: Any,
 ) -> Optional[DirectPeerExchange]:
     from tools.bot_dm_wire import split_sender_stamp
-    from tools.bot_relay import read_remote_roster
+    from bots.relay import read_remote_roster
     from tools.bot_thread_identity import inbound
     from tools.bot_thread_ledger import Direction, Status, record_message
     if store is None:
@@ -64,7 +64,7 @@ async def open_direct_peer_exchange(
 
 
 async def run_session_chat_turn(adapter: Any, ctx: dict) -> tuple[Any, Any]:
-    from tools.bot_failure_reasons import RETRY_NONE, result_retry_action
+    from bots.failure_reasons import RETRY_NONE, result_retry_action
     session_id = ctx["session_id"]
     store = adapter._store_beside(await adapter._ensure_store_async())
     exchange = await open_direct_peer_exchange(store, session_id, ctx["user_message"],
@@ -72,7 +72,7 @@ async def run_session_chat_turn(adapter: Any, ctx: dict) -> tuple[Any, Any]:
     history = await adapter._conversation_history_for_session(session_id)
     result, usage = await adapter._run_agent(conversation_history=history, **ctx["run_kwargs"])
     # One policy-gated re-run of a transiently failed turn — the peer-DM transport's half of the
-    # retry the local (``tools.bot_mode_dm``) and relayed (``tui_gateway.methods_bot_relay``)
+    # retry the local (``bots.dm_delivery``) and relayed (``tui_gateway.methods_bot_relay``)
     # delivery lanes already apply (#93091 item 5, #115325). Same policy, same gate: transient
     # classes (429 / 5xx) re-run the SAME session once, a context overflow lets the re-run's
     # pre-API compaction shrink the transcript first, and auth/quota/config/model never re-run. The

@@ -46,7 +46,7 @@ def _dm_turn(db, key: DeliveryKey) -> Optional[tuple[float, str]]:
 
 
 def _receipts(home: Path) -> Iterator[dict]:
-    from tools.bot_live_delivery import _root
+    from bots.live_delivery import _root
     for path in sorted(_root(home).glob("*.json")):
         try:
             receipt = json.loads(path.read_text(encoding="utf-8-sig"))
@@ -77,8 +77,8 @@ def import_receipt(home: Path, db, receipt: dict, roster: list) -> bool:
 
 
 def _local_counterpart(home: Path, handle: str) -> Optional[CounterpartRef]:
-    from tools.bot_mode_dm import _resolve_local_name
-    from tools.bot_mode_probe import _display_name, _handle, _hermes_root, _roster
+    from bots.dm_delivery import _resolve_local_name
+    from bots.roster_probe import _display_name, _handle, _hermes_root, _roster
     root = _hermes_root(home)
     homes = dict(_roster(root))
     names = list(homes)
@@ -125,7 +125,7 @@ def _calls(rows) -> dict[str, dict]:
 
 
 def _completions(rows) -> dict[str, str]:
-    from tools.process_registry_notifications import completion_output, completion_process_id
+    from agent.completion_notices.rendering import completion_output, completion_process_id
     outputs = {}
     for row in rows:
         if row["role"] == "user" and (process_id := completion_process_id(row["content"] or "")):
@@ -191,7 +191,7 @@ def _slices(items: list) -> Iterator[list]:
 
 
 async def backfill(home: Path, db) -> bool:
-    from tools.bot_relay import read_remote_roster
+    from bots.relay import read_remote_roster
     if await asyncio.to_thread(_done, db):
         return False
     roster = await asyncio.to_thread(read_remote_roster, home)

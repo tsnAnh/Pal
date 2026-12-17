@@ -244,20 +244,32 @@ def _(rid, _params):
     unavailable_message="Connector policy is unavailable.",
 )
 def _(rid, request):
+    from tools.connectors.gateway.config import set_connector_allowed
     from tools.connectors.gateway.errors import GatewayAuthError, ToolGatewayError
     from tools.connectors.portal.client import PortalConnectorClient
-    from tools.connectors.portal.policy import InvalidMemberPolicy, compose_connector_write, compose_tools_write
+    from tools.connectors.portal.policy import (
+        InvalidMemberPolicy, compose_connector_write, compose_tools_write, member_allows)
     from tui_gateway.contracts.connectors import ConnectorErrorReason, ConnectorPolicySetResult, ToolsChange
 
+    change = request.change
     try:
         client = PortalConnectorClient()
         client.require_authentication()
         policy = client.policy()
-        member = next((layer.body for layer in policy.layers if layer.kind == "member"), None)
-        compose = compose_tools_write if isinstance(request.change, ToolsChange) else compose_connector_write
-        body = compose(member, request.change)
-        body["expectedRevision"] = request.expected_revision
-        result = client.set_policy(body)
+        layer = next((layer for layer in policy.layers if layer.kind == "member"), None)
+        member = layer.body if layer is not None else None
+        revision, effective = layer.revision if layer is not None else request.expected_revision, policy.effective
+        if isinstance(change, ToolsChange):
+            body = compose_tools_write(member, change)
+        else:
+            lift = change.enabled and not member_allows(member, change.connector)
+            body = compose_connector_write(member, change) if lift else None
+        if body is not None:
+            body["expectedRevision"] = request.expected_revision
+            result = client.set_policy(body)
+            revision, effective = result.revision, result.effective
+        if not isinstance(change, ToolsChange):
+            set_connector_allowed(change.connector, change.enabled)
     except GatewayAuthError as exc:
         return _connector_rpc_error(rid, *_policy_auth_error(exc, ConnectorErrorReason))
     except InvalidMemberPolicy:
@@ -265,7 +277,7 @@ def _(rid, request):
     except ToolGatewayError as exc:
         return _connector_rpc_error(rid, *_policy_error(exc, ConnectorErrorReason))
     return _ok(rid, ConnectorPolicySetResult(
-        revision=result.revision, effective=_contract_policy_effective(result.effective)
+        revision=revision, effective=_contract_policy_effective(effective)
     ).model_dump(mode="json"))
 
 
@@ -345,13 +357,13 @@ def _account_identity_error(rid):
 
 
 def _session_connector_gate(rid, session, action):
-    import model_tools
     from tools.connectors import connectors_available
+    from tools.toolsets import _select_tool_names
 
     agent = session.get("agent")
     enabled = agent.enabled_toolsets if agent is not None else _load_enabled_toolsets(_resolve_agent_platform(_session_source(session)))
     disabled = agent.disabled_toolsets if agent is not None else None
-    if "manage_connections" not in model_tools._select_tool_names(enabled, disabled, quiet_mode=True) or not connectors_available():
+    if "manage_connections" not in _select_tool_names(enabled, disabled, quiet_mode=True) or not connectors_available():
         if action == "status":
             return enabled, disabled, _ok(rid, {"available": False, "connectors": []})
         return enabled, disabled, _connector_rpc_error(
@@ -362,9 +374,9 @@ def _session_connector_gate(rid, session, action):
 
 def _session_connector_rpc(rid, request, session, action):
     import json
-    import model_tools
     import uuid
 
+    from tools.calls import handle_function_call
     from tools.connectors import live
     from tui_gateway.connector_payload import connector_ui_payload
     from tui_gateway.contracts.connectors import ConnectorErrorReason
@@ -392,7 +404,7 @@ def _session_connector_rpc(rid, request, session, action):
                 for name in request.connectors):
             return _connector_rpc_error(rid, *_refusals().UNKNOWN_TARGET_REFUSAL)
         return _reissue(rid, operation, args)
-    raw = model_tools.handle_function_call(
+    raw = handle_function_call(
         "manage_connections",
         args,
         task_id=session["session_key"],

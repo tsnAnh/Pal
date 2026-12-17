@@ -15,8 +15,9 @@ import pytest
 from agent import secret_scope
 from gateway import device_registry, push_apns, push_notify
 from gateway.reach_presence import AttentionState, slot_of
+from gateway.session_authorities import SessionAuthorities
 from gateway.session_controls import AuthorityConnection
-from hermes_state_keys import CRON_PRINCIPAL_ID
+from persistence.authority.vocabulary import CRON_PRINCIPAL_ID
 from tests.gateway.devices_harness import (
     APNS_TOKEN, IPHONE, KEY_ID, MAC, MAC_APP, TEAM_ID, TOPIC, call, configure_apns, drain_push, install_apns_stub,
     make_authority, new_apns_stub, transport, write_profile_config,
@@ -405,10 +406,12 @@ async def test_one_bots_toggle_never_decides_another_bots_alert(tmp_path, monkey
     write_profile_config(beta_home, "bot_mode:\n  notifications: false\n")
     (alpha_home / "profile.yaml").write_text("ui_meta:\n  hermes-bots:\n    title: Alpha Bot\n", encoding="utf-8")
     (beta_home / ".env").write_text("OPENAI_API_KEY=beta-only\n", encoding="utf-8")
-    runner = SimpleNamespace(config=SimpleNamespace(multiplex_profiles=multiplexed), session_authorities=[])
+    runner = SimpleNamespace(config=SimpleNamespace(multiplex_profiles=multiplexed),
+                             session_authorities=SessionAuthorities(tmp_path, multiplexed=True))
     alpha = await make_authority(alpha_home, runner, register=False)
     beta = await make_authority(beta_home, runner, register=False)
-    runner.session_authorities.extend([alpha, beta])
+    runner.session_authorities.add(alpha.profile_id, alpha, "alpha")
+    runner.session_authorities.add(beta.profile_id, beta, "beta")
     phone = connect(alpha)
     await call(phone, "client.hello", IPHONE)
     await call(phone, "push.register", {"device_id": IPHONE["device_id"], "apns_token": APNS_TOKEN,
@@ -434,10 +437,12 @@ async def test_each_bot_keeps_its_own_notification_toggle(tmp_path, monkeypatch)
     alpha_home, beta_home = tmp_path / "profiles" / "alpha", tmp_path / "profiles" / "beta"
     write_profile_config(alpha_home, "bot_mode:\n  notifications: false\n")
     write_profile_config(beta_home)
-    runner = SimpleNamespace(config=SimpleNamespace(multiplex_profiles=False), session_authorities=[])
+    runner = SimpleNamespace(config=SimpleNamespace(multiplex_profiles=False),
+                             session_authorities=SessionAuthorities(tmp_path, multiplexed=True))
     alpha = await make_authority(alpha_home, runner, register=False)
     beta = await make_authority(beta_home, runner, register=False)
-    runner.session_authorities.extend([alpha, beta])
+    runner.session_authorities.add(alpha.profile_id, alpha, "alpha")
+    runner.session_authorities.add(beta.profile_id, beta, "beta")
     on_alpha = connect(alpha)
     on_beta = connect(beta)
 

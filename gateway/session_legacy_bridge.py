@@ -6,7 +6,7 @@ from pathlib import Path
 from typing import Callable
 
 from gateway.session_busy_controls import authorize_profile
-from hermes_state_runtime import RuntimeStoreError
+from persistence.core.errors import AuthorityRefusal as RuntimeStoreError
 
 SIBLINGS = (
     'gateway.session_account_controls', 'gateway.session_library_controls',

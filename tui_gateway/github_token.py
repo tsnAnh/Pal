@@ -47,7 +47,7 @@ class Probe:
 def host_env() -> dict[str, str]:
     """The host user's normal terminal environment: reuses the terminal tool's builder, so the Bot Desktop's
     XDG overrides stay out, then drops any token variable so gh answers from its own store only."""
-    from tools.environments.local import _make_run_env
+    from terminal_backends.local import _make_run_env
     env = _make_run_env({})
     for name in _TOKEN_VARS:
         env.pop(name, None)

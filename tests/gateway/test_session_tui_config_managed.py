@@ -100,3 +100,37 @@ def test_owner_global_reasoning_level_is_refused_before_anything_changes(home, m
     else:
         assert run() == {"key": "reasoning", "value": "high", "scope": scope}
         assert calls == [("commit", scope == "global"), ("apply", scope == "global")]
+
+
+@pytest.mark.parametrize(("key", "value"), [("reasoning", "high"), ("reasoning", "show")])
+def test_owner_global_command_setting_under_ignore_user_config_changes_nothing(home, monkeypatch, key, value):
+    """A ``scope=global`` command setting saves config.yaml, which the run refuses: it is refused
+    before the session commits, not answered as a global success the file never got."""
+    import asyncio
+    from gateway import session_setting_commands, session_tui_config
+    before, calls = (home / "config.yaml").read_text(), []
+
+    async def commit(*_a):
+        calls.append("commit")
+    monkeypatch.setenv("HERMES_IGNORE_USER_CONFIG", "1")
+    monkeypatch.setattr(session_tui_config, "_authorize_write", lambda *a: None)
+    monkeypatch.setattr(session_setting_commands, "commit_reasoning_command", commit)
+    runner = SimpleNamespace(_apply_reasoning_selection=lambda *a, **k: calls.append("apply"))
+    authority = SimpleNamespace(profile_id=str(home), authorize=lambda *a: None, runner=runner,
+                                sessions={"s": SimpleNamespace(route="s")})
+    connection = SimpleNamespace(authority=authority, actor=SimpleNamespace(subject="owner"))
+    params = {"session_id": "s", "key": key, "value": value, "scope": "global"}
+    with pytest.raises(AuthorityRefusal) as refused:
+        asyncio.run(session_tui_config._set_command_setting(connection, SimpleNamespace(session_id="s"), params))
+    assert (refused.value.reason, refused.value.field) == ("permission_denied", "config")
+    assert calls == [] and (home / "config.yaml").read_text() == before
+
+
+def test_owner_config_set_under_ignore_user_config_names_the_flag(home, monkeypatch):
+    monkeypatch.setenv("HERMES_IGNORE_USER_CONFIG", "1")
+    before = (home / "config.yaml").read_text()
+    with pytest.raises(AuthorityRefusal) as refused:
+        _owner_write(home, "theme", "light")
+    assert (refused.value.reason, refused.value.field) == ("permission_denied", "config")
+    assert "--ignore-user-config" in refused.value.detail
+    assert (home / "config.yaml").read_text() == before

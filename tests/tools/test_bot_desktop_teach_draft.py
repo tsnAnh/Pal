@@ -8,8 +8,8 @@ import textwrap
 import pytest
 
 from hermes_cli.config import load_config, save_config
-from tools.bot_desktop import teach_draft, teach_log
-from tools.bot_desktop.teach_draft import DraftError
+from bots.desktop import teach_draft, teach_log
+from bots.desktop.teach_draft import DraftError
 from tools.skill_manager_tool import skill_manage
 from tools.skills_tool import find_all_skills
 

@@ -2,7 +2,7 @@ import subprocess
 
 import pytest
 
-from tools.environments import docker as docker_env
+from terminal_backends import docker as docker_env
 
 
 def _docker_with_one_stale_container(monkeypatch, *, state: str, network_mode: str):
@@ -20,6 +20,8 @@ def _docker_with_one_stale_container(monkeypatch, *, state: str, network_mode: s
             out = f"reused-cid\t{state}\n"
         elif sub == "inspect" and "NetworkMode" in cmd[3]:
             out = f"{network_mode}\n"
+        elif sub == "inspect" and "Mounts" in cmd[3]:
+            out = "[]\n"
         elif sub == "run":
             out = "fresh-cid\n"
         return subprocess.CompletedProcess(cmd, 0, stdout=out, stderr="")

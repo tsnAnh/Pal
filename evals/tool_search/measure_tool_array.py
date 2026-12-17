@@ -2,7 +2,7 @@
 
     HERMES_HOME=$(mktemp -d) python evals/tool_search/measure_tool_array.py [--json]
 
-Approximation: the repo's chars/4 rule (tools.tool_search.estimate_tokens_from_schemas) over the
+Approximation: the repo's chars/4 rule (tools.deferral.estimate_tokens_from_schemas) over the
 compact JSON of every schema the model receives. Session kinds: a Pal bot chat runs the
 ``hermes-cli`` bundle, an iPhone chat adds the ``iphone`` toolset to it, with and without a
 registered device connector. Every other service-gated tool (kanban, slack, connections) is
@@ -18,7 +18,7 @@ from gateway import device_connectors
 import model_tools
 from model_tools import get_tool_definitions
 from tools.registry import registry
-from tools.tool_search import estimate_tokens_from_schemas
+from tools.deferral import estimate_tokens_from_schemas
 
 DEVICE_TOOLSET = "iphone"
 SESSION_KINDS = {

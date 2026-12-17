@@ -29,16 +29,23 @@ import json
 
 import pytest
 
+from persistence.conversation.lineage import CompressionChild
+from persistence.conversation.messages import ConversationRequest, NewMessage
+from persistence_assembly import open_persistence, profile_scope
+from tests.fixtures.storage_read import conversation
+from tests.fixtures.storage_seed import seed_messages, seed_session
 from tests.gateway.test_session_mutation_model_busy import _owner
 
 
-class _SeedThroughHandle:
-    def __init__(self, handle):
-        self._handle = handle
+def _append(db, session_id, role, content=None, **fields):
+    seed_messages(db, session_id, dict(role=role, content=content, **fields))
 
-    def append_message(self, session_id, role, content=None, **fields):
-        from tests.fixtures.storage_seed import seed_messages
-        seed_messages(self._handle, session_id, dict(role=role, content=content, **fields))
+
+def _compact(db, target, summary_prefix):
+    tail = conversation(db, target)[-4:]
+    messages = [{'role': 'user', 'content': f'{summary_prefix}\n## Goal\nship'}, *tail]
+    db.messages.compact(target, [NewMessage.from_live(message) for message in messages],
+                        watermark=db.messages.active_watermark(target), carried_tail_count=len(tail))
 
 
 def _call_ids(prefix, count):
@@ -53,37 +60,37 @@ def _tool_calls(names_and_ids):
 def _seed_plain(db, target, turns, start=0):
     expected = []
     for n in range(start, start + turns):
-        db.append_message(target, 'user', f'Q{n}')
-        db.append_message(target, 'assistant', f'A{n}')
+        _append(db, target, 'user', f'Q{n}')
+        _append(db, target, 'assistant', f'A{n}')
         expected += [('user', f'Q{n}'), ('assistant', f'A{n}')]
     return expected
 
 
 def _seed_tools(db, target, tag, calls):
-    db.append_message(target, 'user', f'{tag} go')
+    _append(db, target, 'user', f'{tag} go')
     ids = _call_ids(f'{tag}-', calls)
-    db.append_message(target, 'assistant', '', tool_calls=_tool_calls([('terminal', i) for i in ids]))
+    _append(db, target, 'assistant', '', tool_calls=_tool_calls([('terminal', i) for i in ids]))
     for call_id in ids:
-        db.append_message(target, 'tool', f'out {call_id}', tool_call_id=call_id, tool_name='terminal')
-    db.append_message(target, 'assistant', f'{tag} done')
+        _append(db, target, 'tool', f'out {call_id}', tool_call_id=call_id, tool_name='terminal')
+    _append(db, target, 'assistant', f'{tag} done')
     return [('user', f'{tag} go'), ('assistant', f'{tag} done')]
 
 
 def _seed_image(db, target):
-    db.append_message(target, 'user', 'draw a cat')
-    db.append_message(target, 'assistant', 'drawing', tool_calls=_tool_calls([('image_generate', 'img-1')]))
-    db.append_message(target, 'tool', json.dumps({'success': True, 'image': '/tmp/cat.png'}),
+    _append(db, target, 'user', 'draw a cat')
+    _append(db, target, 'assistant', 'drawing', tool_calls=_tool_calls([('image_generate', 'img-1')]))
+    _append(db, target, 'tool', json.dumps({'success': True, 'image': '/tmp/cat.png'}),
                       tool_call_id='img-1', tool_name='image_generate')
     return [('user', 'draw a cat'), ('assistant', 'drawing')]
 
 
 def _seed_hidden(db, target):
-    db.append_message(target, 'user', 'scaffold for the model', display_kind='hidden')
-    db.append_message(target, 'assistant', 'internal reply', display_kind='hidden')
-    db.append_message(target, 'user', '[System: model switched to frozen]')
-    db.append_message(target, 'assistant', 'merged reply', display_metadata={'model_only': True})
-    db.append_message(target, 'user', 'visible after hidden')
-    db.append_message(target, 'assistant', 'visible answer')
+    _append(db, target, 'user', 'scaffold for the model', display_kind='hidden')
+    _append(db, target, 'assistant', 'internal reply', display_kind='hidden')
+    _append(db, target, 'user', '[System: model switched to frozen]')
+    _append(db, target, 'assistant', 'merged reply', display_metadata={'model_only': True})
+    _append(db, target, 'user', 'visible after hidden')
+    _append(db, target, 'assistant', 'visible answer')
     return [('user', 'visible after hidden'), ('assistant', 'visible answer')]
 
 
@@ -99,7 +106,7 @@ def _rich(db, target):
 
 def _timeline(db, target, profile='owned'):
     from gateway.session_timeline import load_timeline
-    return load_timeline(profile, db, target, None)
+    return load_timeline(profile, db.messages, target, None)
 
 
 def _walk(db, target, limit, between=None, profile='owned'):
@@ -122,9 +129,8 @@ def _shape(entries):
 
 @pytest.fixture
 def db(tmp_path):
-    from hermes_state import SessionDB
-    store = SessionDB(tmp_path / 'state.db')
-    store.create_session('s1', source='tui')
+    store = open_persistence(profile_scope(home=tmp_path))
+    seed_session(store, 's1', 'tui')
     yield store
     store.close()
 
@@ -155,10 +161,10 @@ def test_a_tool_result_rides_with_its_call_and_carries_its_name(db):
 
 
 def test_a_tool_only_unit_paints_only_when_it_holds_a_rendered_tool(db):
-    db.append_message('s1', 'user', 'make two')
-    db.append_message('s1', 'assistant', '', tool_calls=_tool_calls([('terminal', 't1'), ('image_generate', 'g1')]))
-    db.append_message('s1', 'tool', 'ok', tool_call_id='t1', tool_name='terminal')
-    db.append_message('s1', 'tool', '{"success": true}', tool_call_id='g1', tool_name='image_generate')
+    _append(db, 's1', 'user', 'make two')
+    _append(db, 's1', 'assistant', '', tool_calls=_tool_calls([('terminal', 't1'), ('image_generate', 'g1')]))
+    _append(db, 's1', 'tool', 'ok', tool_call_id='t1', tool_name='terminal')
+    _append(db, 's1', 'tool', '{"success": true}', tool_call_id='g1', tool_name='image_generate')
     entries = list(_timeline(db, 's1').entries)
     assert _shape(entries) == [('user', 'make two'), ('assistant', '')]
     assert [tool['name'] for tool in entries[1]['tools']] == ['terminal', 'image_generate']
@@ -168,10 +174,10 @@ def test_a_tool_only_unit_paints_only_when_it_holds_a_rendered_tool(db):
 def test_a_settled_connection_request_keeps_its_result_so_the_card_survives_reopen(db, tmp_path):
     settled = json.dumps({'op_id': 'op-1', 'status': 'settled',
                           'targets': [{'name': 'fixture-tools', 'state': 'skipped'}]})
-    db.append_message('s1', 'user', 'turn it on')
-    db.append_message('s1', 'assistant', '', tool_calls=_tool_calls([('manage_connections', 'c1')]))
-    db.append_message('s1', 'tool', settled, tool_call_id='c1', tool_name='manage_connections')
-    db.append_message('s1', 'assistant', 'skipped')
+    _append(db, 's1', 'user', 'turn it on')
+    _append(db, 's1', 'assistant', '', tool_calls=_tool_calls([('manage_connections', 'c1')]))
+    _append(db, 's1', 'tool', settled, tool_call_id='c1', tool_name='manage_connections')
+    _append(db, 's1', 'assistant', 'skipped')
     entries = list(_timeline(db, 's1', profile=str(tmp_path)).entries)
     [card] = [tool for entry in entries for tool in entry.get('tools', ()) if tool['name'] == 'manage_connections']
     assert card['call_id'] == 'c1' and json.loads(card['result']) == json.loads(settled)
@@ -183,14 +189,14 @@ def test_a_settled_connection_request_keeps_its_result_so_the_card_survives_reop
     ('Reply NO_REPLY when there is nothing to add.', 'Reply NO_REPLY when there is nothing to add.'),
 ])
 def test_a_stored_silence_marker_never_paints(db, tmp_path, stored, shown):
-    db.append_message('s1', 'user', 'anything new?')
-    db.append_message('s1', 'assistant', stored)
+    _append(db, 's1', 'user', 'anything new?')
+    _append(db, 's1', 'assistant', stored)
     entries = list(_timeline(db, 's1', profile=str(tmp_path)).entries)
     assert [entry['text'] for entry in entries if entry['role'] == 'assistant'] == ([shown] if shown else [])
 
 def test_a_user_turn_with_an_inline_image_keeps_its_text_and_image(db):
     uri = 'data:image/jpeg;base64,/9j/4AAQSkZJRg=='
-    db.append_message('s1', 'user', [{'type': 'text', 'text': 'What do you make of this screenshot?'},
+    _append(db, 's1', 'user', [{'type': 'text', 'text': 'What do you make of this screenshot?'},
                                      {'type': 'image_url', 'image_url': {'url': uri}}])
     entries = list(_timeline(db, 's1').entries)
     assert [entry['text'] for entry in entries] == [f'What do you make of this screenshot?\n{uri}']
@@ -206,24 +212,24 @@ _VISION_NOTE = ("[The user sent an image~ Here's what I can see:\nA field of pin
 ])
 def test_a_pre_analyzed_photo_turn_shows_the_authored_text_and_the_photo(db, caption, shown):
     stored = f'{_VISION_NOTE}\n\n{caption}' if caption else _VISION_NOTE
-    db.append_message('s1', 'user', stored, display_metadata={'vision_notes': True})
-    db.append_message('s1', 'assistant', 'Peonies.')
+    _append(db, 's1', 'user', stored, display_metadata={'vision_notes': True})
+    _append(db, 's1', 'assistant', 'Peonies.')
     assert _shape(_timeline(db, 's1', profile=f'vision-{bool(caption)}').entries) == [('user', shown), ('assistant', 'Peonies.')]
 
 
 def test_typed_vision_note_wording_without_the_gateway_stamp_stays_verbatim(db):
-    db.append_message('s1', 'user', _VISION_NOTE)
+    _append(db, 's1', 'user', _VISION_NOTE)
     assert _shape(_timeline(db, 's1', profile='typed-note').entries) == [('user', _VISION_NOTE)]
 
 
 def test_pages_heavy_with_inline_images_stay_under_the_page_byte_budget(db):
     from gateway.session_timeline import PAGE_BYTES
-    shot = 'data:image/png;base64,' + 'A' * (PAGE_BYTES // 3)
+    shot = 'data:image/png;base64,' + 'A' * (PAGE_BYTES // 9)
     expected = []
-    for n in range(8):
-        db.append_message('s1', 'user', [{'type': 'text', 'text': f'shot {n}'},
+    for n in range(12):
+        _append(db, 's1', 'user', [{'type': 'text', 'text': f'shot {n}'},
                                          {'type': 'image_url', 'image_url': {'url': shot}}])
-        db.append_message('s1', 'assistant', f'seen {n}')
+        _append(db, 's1', 'assistant', f'seen {n}')
         expected += [f'shot {n}\n{shot}', f'seen {n}']
     pages = _walk(db, 's1', 40)
     assert len(pages) > 1
@@ -234,18 +240,17 @@ def test_pages_heavy_with_inline_images_stay_under_the_page_byte_budget(db):
 
 def test_one_entry_larger_than_the_budget_still_pages_alone(db):
     from gateway.session_timeline import PAGE_BYTES
-    huge = 'data:image/png;base64,' + 'B' * (PAGE_BYTES + 10)
-    db.append_message('s1', 'user', [{'type': 'text', 'text': 'big'},
-                                     {'type': 'image_url', 'image_url': {'url': huge}}])
-    db.append_message('s1', 'assistant', 'ok')
+    huge = 'B' * (PAGE_BYTES + 10)
+    _append(db, 's1', 'user', huge)
+    _append(db, 's1', 'assistant', 'ok')
     pages = _walk(db, 's1', 40)
     assert [len(result['entries']) for result in pages] == [1, 1]
-    assert [entry['text'] for entry in _flat(pages)] == [f'big\n{huge}', 'ok']
+    assert [entry['text'] for entry in _flat(pages)] == [huge, 'ok']
 
 
 def test_entry_ids_are_the_stored_message_uids(db):
     _seed_plain(db, 's1', 3)
-    uids = [row['message_uid'] for row in db.get_messages_as_conversation('s1')]
+    uids = [row['message_uid'] for row in conversation(db, 's1')]
     assert [entry['id'] for entry in _timeline(db, 's1').entries] == uids
 
 
@@ -260,9 +265,7 @@ def test_a_cursor_survives_a_compaction_between_pages(db):
     expected = _seed_plain(db, 's1', 10)
 
     def compact():
-        tail = db.get_messages_as_conversation('s1')[-4:]
-        db.archive_and_compact('s1', [{'role': 'user', 'content': f'{SUMMARY_PREFIX}\n## Goal\nship'}, *tail],
-                               watermark=db.get_active_message_watermark('s1'), tail_count=len(tail))
+        _compact(db, 's1', SUMMARY_PREFIX)
     pages = _walk(db, 's1', 3, between=compact)
     assert _shape(_flat(pages)) == expected
     assert _shape(_timeline(db, 's1').entries) == expected
@@ -270,19 +273,17 @@ def test_a_cursor_survives_a_compaction_between_pages(db):
 
 def test_a_compacted_rotated_lineage_pages_whole_without_summaries(tmp_path):
     from agent.context_compressor import SUMMARY_PREFIX
-    from hermes_state import SessionDB
-    db = SessionDB(tmp_path / 'rotated.db')
-    db.create_session('root', source='tui', model='m')
+    db = open_persistence(profile_scope(home=tmp_path))
+    seed_session(db, 'root', 'tui', model='m')
     expected = _seed_plain(db, 'root', 6)
-    assert db.try_acquire_compression_lock('root', 'fixture')
-    try:
-        db.publish_compression_child(parent_session_id='root', child_session_id='tip', source='tui', model='m',
-            messages=[{'role': 'user', 'content': f'{SUMMARY_PREFIX}\n## Goal\nship it'},
-                      {'role': 'user', 'content': 'after rotation'},
-                      {'role': 'assistant', 'content': 'rotated answer'}],
-            compression_lock_holder='fixture')
-    finally:
-        db.release_compression_lock('root', 'fixture')
+    assert db.coordination.try_acquire_compression_lock(session_id='root', holder='fixture', ttl_seconds=60)
+    db.lineage.publish_compression_child(
+        'root', CompressionChild(session_id='tip', source='tui', model='m'),
+        [NewMessage.from_live(message) for message in (
+            {'role': 'user', 'content': f'{SUMMARY_PREFIX}\n## Goal\nship it'},
+            {'role': 'user', 'content': 'after rotation'},
+            {'role': 'assistant', 'content': 'rotated answer'})],
+        compression_lock_holder='fixture')
     expected += [('user', 'after rotation'), ('assistant', 'rotated answer')]
     assert _shape(_flat(_walk(db, 'tip', 4))) == expected
     archived = [entry['text'] for entry in _timeline(db, 'tip').entries if entry.get('archived')]
@@ -292,11 +293,10 @@ def test_a_compacted_rotated_lineage_pages_whole_without_summaries(tmp_path):
 
 def test_a_rewound_cursor_is_stale_and_the_rest_pages_clean(db):
     from gateway.session_timeline import page
-    from hermes_state_runtime import RuntimeStoreError
+    from gateway.session_timeline import RuntimeStoreError
     _seed_plain(db, 's1', 10)
     first = page(_timeline(db, 's1'), None, 4)
-    newest_user = next(entry for entry in first['entries'] if entry['role'] == 'user')
-    db.rewind_to_message('s1', newest_user['row_id'])
+    db.messages.rewind_user_turn('s1', 8)
     with pytest.raises(RuntimeStoreError) as refused:
         page(_timeline(db, 's1'), first['older'], 4)
     assert refused.value.reason == 'cursor_stale'
@@ -310,7 +310,7 @@ def _seed_expected(turns):
 
 def test_a_cursor_of_another_session_or_garbage_is_refused(db):
     from gateway.session_timeline import page
-    from hermes_state_runtime import RuntimeStoreError
+    from gateway.session_timeline import RuntimeStoreError
     _seed_plain(db, 's1', 3)
     for cursor, reason in (('tl1.' + 'Zm9yZWlnbg', 'cursor_stale'), ('nope', 'invalid_params'),
                            ('tl1.!!', 'invalid_params')):
@@ -323,18 +323,18 @@ def test_a_repeat_page_reads_no_lineage_and_a_new_turn_invalidates(db, monkeypat
     from gateway.session_timeline import page
     _rich(db, 's1')
     reads = []
-    real = db.get_messages_as_conversation
+    real = db.messages.read_conversation
 
-    def counting(*args, **kwargs):
-        reads.append(kwargs.get('include_ancestors', False))
-        return real(*args, **kwargs)
-    monkeypatch.setattr(db, 'get_messages_as_conversation', counting)
+    def counting(session_id, request=ConversationRequest()):
+        reads.append(request.include_lineage)
+        return real(session_id, request)
+    monkeypatch.setattr(db.messages, 'read_conversation', counting)
     first = page(_timeline(db, 's1'), None, 10)
     cold = len(reads)
     assert cold >= 1
     second = page(_timeline(db, 's1'), first['older'], 10)
     assert len(reads) == cold and second['revision'] == first['revision']
-    db.append_message('s1', 'user', 'fresh question')
+    _append(db, 's1', 'user', 'fresh question')
     fresh = page(_timeline(db, 's1'), None, 1)
     assert fresh['revision'] != first['revision']
     assert _shape(fresh['entries']) == [('user', 'fresh question')]
@@ -347,9 +347,7 @@ _PROCESS = ('[IMPORTANT: Background process proc_a completed normally (exit code
 
 def _compact_in_place(db, target='s1'):
     from agent.context_compressor import SUMMARY_PREFIX
-    tail = db.get_messages_as_conversation(target)[-4:]
-    db.archive_and_compact(target, [{'role': 'user', 'content': f'{SUMMARY_PREFIX}\n## Goal\nship'}, *tail],
-                           watermark=db.get_active_message_watermark(target), tail_count=len(tail))
+    _compact(db, target, SUMMARY_PREFIX)
 
 
 def _everything(db, target, profile):
@@ -367,18 +365,18 @@ def test_a_new_turn_extends_the_cached_timeline_without_rereading_the_lineage(db
     _seed_plain(db, 's1', 2, start=200)
     _everything(db, 's1', 'owned')
     reads = []
-    real = db.get_messages_as_conversation
+    real = db.messages.read_conversation
 
-    def counting(*args, **kwargs):
-        reads.append(kwargs.get('include_ancestors', False))
-        return real(*args, **kwargs)
-    monkeypatch.setattr(db, 'get_messages_as_conversation', counting)
+    def counting(session_id, request=ConversationRequest()):
+        reads.append(request.include_lineage)
+        return real(session_id, request)
+    monkeypatch.setattr(db.messages, 'read_conversation', counting)
     steps = [lambda: _seed_plain(db, 's1', 1, start=300),
-             lambda: (db.append_message('s1', 'user', _PROCESS, display_kind='process_complete',
+             lambda: (_append(db, 's1', 'user', _PROCESS, display_kind='process_complete',
                                         display_metadata={'display_text': 'Finished'}),
-                      db.append_message('s1', 'assistant', 'Build passed.')),
+                      _append(db, 's1', 'assistant', 'Build passed.')),
              lambda: _seed_tools(db, 's1', 'late', 2),
-             lambda: db.append_message('s1', 'assistant', 'Which one?\n- staging\n- production')]
+             lambda: _append(db, 's1', 'assistant', 'Which one?\n- staging\n- production')]
     for step in steps:
         step()
         assert _everything(db, 's1', 'owned') == _everything(db, 's1', 'rebuilt')
@@ -395,17 +393,16 @@ def test_a_change_that_is_not_an_append_rebuilds_the_timeline_exactly(db, monkey
     _rich(db, 's1')
     _everything(db, 's1', 'owned')
     reads = []
-    real = db.get_messages_as_conversation
+    real = db.messages.read_conversation
 
-    def counting(*args, **kwargs):
-        reads.append(kwargs.get('include_ancestors', False))
-        return real(*args, **kwargs)
-    monkeypatch.setattr(db, 'get_messages_as_conversation', counting)
-    newest = [entry for entry in _timeline(db, 's1').entries if entry['role'] == 'user'][-1]
-    reused = db.get_messages_as_conversation('s1')[3]['message_uid']
-    changes = [lambda: db.set_message_reaction('s1', _timeline(db, 's1').entries[2]['row_id'], '👍'),
-               lambda: db.append_message('s1', 'user', 'late question', message_uid=reused),
-               lambda: db.rewind_to_message('s1', newest['row_id']),
+    def counting(session_id, request=ConversationRequest()):
+        reads.append(request.include_lineage)
+        return real(session_id, request)
+    monkeypatch.setattr(db.messages, 'read_conversation', counting)
+    reused = conversation(db, 's1')[3]['message_uid']
+    changes = [lambda: db.messages.set_reaction('s1', _timeline(db, 's1').entries[2]['row_id'], '👍', author='user'),
+               lambda: _append(db, 's1', 'user', 'late question', message_uid=reused),
+               lambda: db.messages.rewind_user_turn('s1', -1),
                lambda: _compact_in_place(db)]
     for change in changes:
         _seed_plain(db, 's1', 1, start=500)
@@ -418,13 +415,12 @@ def test_a_change_that_is_not_an_append_rebuilds_the_timeline_exactly(db, monkey
 
 
 def test_profiles_with_the_same_session_id_never_share_a_projection(tmp_path):
-    from hermes_state import SessionDB
     stores = {}
     for profile in ('alpha', 'beta'):
         (tmp_path / profile).mkdir()
-        stores[profile] = SessionDB(tmp_path / profile / 'state.db')
-        stores[profile].create_session('s1', source='tui')
-        stores[profile].append_message('s1', 'user', f'{profile} question')
+        stores[profile] = open_persistence(profile_scope(home=tmp_path / profile))
+        seed_session(stores[profile], 's1', 'tui')
+        _append(stores[profile], 's1', 'user', f'{profile} question')
     for profile, store in stores.items():
         assert _shape(_timeline(store, 's1', profile=str(tmp_path / profile)).entries) == [('user', f'{profile} question')]
         store.close()
@@ -444,7 +440,7 @@ async def test_rpc_pages_resume_carries_the_newest_page_and_capability_is_advert
         return await connection.dispatch({'jsonrpc': '2.0', 'id': 1, 'method': method, 'params': params})
     try:
         target = transcript_target(authority, ref)
-        expected = _rich(_SeedThroughHandle(db), target)
+        expected = _rich(db, target)
         described = await call(owner, 'runtime.describe')
         assert 'session-timeline-v1' in described['result']['capabilities']
         assert 'session-history-page-v1' not in described['result']['capabilities']

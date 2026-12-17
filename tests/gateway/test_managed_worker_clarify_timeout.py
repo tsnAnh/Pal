@@ -56,7 +56,7 @@ def test_nonpositive_clarify_timeout_waits_unbounded(tmp_path, monkeypatch, body
 
 def test_a_bot_chat_question_waits_unbounded_whatever_the_configured_timeout(tmp_path, monkeypatch):
     from agent import managed_worker as worker
-    from tools.bot_mode_probe import BOT_CHAT_TITLE
+    from bots.roster_probe import BOT_CHAT_TITLE
     _config(tmp_path, monkeypatch, 'agent:\n  clarify_timeout: 1\n')
     waits = []
 

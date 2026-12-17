@@ -9,7 +9,7 @@ from argparse import Namespace
 import pytest
 
 from tools import bot_mode_about_you as about
-from tools import bot_mode_probe
+from bots import roster_probe as bot_mode_probe
 
 
 @pytest.fixture

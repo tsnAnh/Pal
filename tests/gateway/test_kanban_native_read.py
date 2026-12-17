@@ -374,7 +374,7 @@ async def test_events_after_a_snapshot_are_gapless_while_another_process_writes(
 @pytest.mark.asyncio
 async def test_capability_matrix_with_stand_in_connections():
     from gateway import session_kanban_read as handlers_module
-    from hermes_state_runtime import RuntimeStoreError
+    from persistence.core.errors import AuthorityRefusal as RuntimeStoreError
 
     def connection(*, native, capabilities, profile='p', actor_profile='p'):
         authority = SimpleNamespace(profile_id=profile, instance_id='gw', retiring=False, runner=None)

@@ -6,7 +6,7 @@ import pytest
 from mcp.shared.auth import OAuthToken
 
 from hermes_cli.pal_connectors import load_pal_connectors
-from tools.mcp_oauth import HermesTokenStorage
+from tools.mcp.auth.flows import HermesTokenStorage
 from tui_gateway import server
 
 PROFILE = "work"

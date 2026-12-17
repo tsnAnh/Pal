@@ -5,7 +5,7 @@ import os
 import re
 import shlex
 
-from tools.approval_detection import (
+from approval.detection.patterns import (
     _SHELL_NAMES,
     _command_parser_limit_exceeded,
     _env_split_payload,

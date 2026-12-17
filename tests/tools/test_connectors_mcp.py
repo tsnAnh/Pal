@@ -176,7 +176,7 @@ class FormAsker:
 @contextlib.contextmanager
 def _asking(asker):
     from tools.details_bubble import bound_details_sink
-    from tools.mcp_elicitation_form import bound_form_asker
+    from tools.mcp.elicitation import bound_form_asker
 
     with bound_form_asker(asker), bound_details_sink(getattr(asker, "sink", None)):
         yield
@@ -184,7 +184,7 @@ def _asking(asker):
 
 @pytest.fixture(autouse=True)
 def _attended():
-    with patch("tools.approval_context._no_user_can_answer", return_value=False), \
+    with patch("approval.context._no_user_can_answer", return_value=False), \
          patch("tools.connectors.install_form._entry", return_value=SimpleNamespace(
              description="Issue tracking. Plans and tracks work.",
              auth=SimpleNamespace(type="api_key", env=[SimpleNamespace(name="LINEAR_API_KEY", prompt="a Linear API key",
@@ -240,8 +240,9 @@ def test_install_waits_for_the_credentials_it_declares_and_installs_with_them():
     assert ("install", "figma", {"FIGMA_TOKEN": "tok-1"}) in backend.calls
     (settled,) = out["targets"]
     assert settled["state"] == TargetState.connected.value
-    assert settled["tools"] == ["mcp__figma__get_file", "mcp__figma__list_files"]
-    assert all(name in settled["tools_listing"] for name in settled["tools"])
+    assert "tools" not in settled
+    assert settled["tool_count"] == 2
+    assert all(name in settled["tools_listing"] for name in ("mcp__figma__get_file", "mcp__figma__list_files"))
     assert "tool_describe" in settled["tools_listing"] and "tool_call" in settled["tools_listing"]
 
 
@@ -274,7 +275,7 @@ def test_mcp_secrets_never_reach_the_model():
     assert "sk-secret" not in payload
     assert "[REDACTED]" in payload
     assert out["targets"][0]["state"] == TargetState.connected.value
-    assert out["targets"][0]["tools"] == []
+    assert "tools" not in out["targets"][0]
     assert out["targets"][0]["discovery_error"] == "[REDACTED] was rejected"
 
 
@@ -382,7 +383,7 @@ def test_an_unattended_run_settles_not_installed_with_a_reason_and_never_install
 
 def test_a_run_nobody_can_answer_never_asks_even_when_a_form_is_bound(backend):
     asker = FormAsker()
-    with patch("tools.approval_context._no_user_can_answer", return_value=True), _asking(asker):
+    with patch("approval.context._no_user_can_answer", return_value=True), _asking(asker):
         out = _mcp({"action": "install", "connectors": [_linear()]}, _answering(None), mcp_backend=backend)
 
     assert asker.asked == []
@@ -632,7 +633,7 @@ def _adopt_as(home, agent=None, session_id="s1"):
     registered = []
     agent = agent or SimpleNamespace(session_id=session_id, enabled_toolsets=[])
     with _as_home(home), \
-         patch("tools.mcp_tool_discovery.register_mcp_servers",
+         patch("tools.mcp.manager.register_mcp_servers",
                side_effect=lambda servers: registered.extend(servers) or list(servers)):
         adopted = mcp.adopt_late_connections(agent)
     return adopted, registered, agent
@@ -705,7 +706,7 @@ def test_e2e_carded_oauth_park_and_adopt_stay_inside_their_profile(tmp_path):
     backend.attempts["linear"].approve(["read"])  # the browser flow lands after the card closed
 
     registered = []
-    with patch("tools.mcp_tool_discovery.register_mcp_servers",
+    with patch("tools.mcp.manager.register_mcp_servers",
                side_effect=lambda servers: registered.extend(servers) or list(servers)):
         agent_b = SimpleNamespace(session_id="s1", enabled_toolsets=[])
         with _as_home(home_b):

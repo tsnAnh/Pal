@@ -15,7 +15,7 @@ from hermes_cli.mcp_config import _get_mcp_servers
 from tests.tools.t3code_double import T3CodeDouble
 from tests.waiting import wait_until
 from tools.connectors import mcp_oauth as connector_oauth
-from tools.mcp_oauth import _maybe_use_cimd
+from tools.mcp.auth.flows import _maybe_use_cimd
 from tui_gateway import mcp_oauth_sessions as sessions
 from tui_gateway import server
 
@@ -26,7 +26,7 @@ NAME = "t3code"
 
 @pytest.fixture(autouse=True)
 def _fresh_state(monkeypatch):
-    from tools.mcp_oauth_manager import reset_manager_for_tests
+    from tools.mcp.auth.coordinator import reset_manager_for_tests
     reset_manager_for_tests()
     monkeypatch.setattr(sessions, "_sessions", {})
 

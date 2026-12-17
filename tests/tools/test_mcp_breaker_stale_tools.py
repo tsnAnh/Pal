@@ -5,6 +5,8 @@ import sys
 import time
 
 import pytest
+from tools.mcp.models import get_runtime_store
+from tools.mcp import models as _mcp_models
 
 SERVER = '''import json, os, sys, time
 STATE = sys.argv[1]
@@ -56,8 +58,8 @@ for line in sys.stdin:
 
 @pytest.fixture
 def fake_t3(tmp_path, request):
-    from tools.mcp_tool_discovery import register_mcp_servers
-    from tools.mcp_tool_lifecycle import shutdown_mcp_servers
+    from tools.mcp.manager import register_mcp_servers
+    from tools.mcp.runtime import shutdown_mcp_servers
 
     path, state = tmp_path / "fake_t3_server.py", tmp_path / "state"
     path.write_text(SERVER, encoding="utf-8")
@@ -82,9 +84,9 @@ def _call(tool):
 
 
 def _breaker_state():
-    from tools import mcp_tool
+    from tools.mcp import connection as mcp_tool
 
-    return {k: v for k, v in mcp_tool._server_error_counts.items() if v}, dict(mcp_tool._server_breaker_opened_at)
+    return {k: v for k, v in get_runtime_store().error_counts.items() if v}, dict(get_runtime_store().breaker_opened_at)
 
 
 def _restart(state, gen):
@@ -138,7 +140,7 @@ def test_reconnect_registers_an_added_tool(fake_t3):
 
 
 def test_transport_failures_still_open_the_breaker(fake_t3, monkeypatch):
-    from tools import mcp_tool
+    from tools.mcp import connection as mcp_tool
 
     monkeypatch.setattr(mcp_tool, "_STDIO_RESPAWN_WAIT_SEC", 2)
     names = _names()
@@ -148,5 +150,5 @@ def test_transport_failures_still_open_the_breaker(fake_t3, monkeypatch):
         assert "error" in _call(names["t3_thread_list"])
     counts, opened = _breaker_state()
     assert list(counts.values()) == [3] and len(opened) == 1
-    assert mcp_tool._CIRCUIT_BREAKER_COOLDOWN_SEC == 60.0
+    assert _mcp_models._CIRCUIT_BREAKER_COOLDOWN_SEC == 60.0
     assert "unreachable after 3 consecutive failures" in _call(names["t3_thread_list"])["error"]

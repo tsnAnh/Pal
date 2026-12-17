@@ -7,9 +7,9 @@ import time
 import psutil
 import pytest
 
-from tools import interrupt as interrupt_mod
-from tools.interrupt import YieldReason
-from tools.process_registry import process_registry
+from tools import context as interrupt_mod
+from tools.context import YieldReason
+from terminal_backends.process_registry import process_registry
 from tools.terminal_tool import terminal_tool
 from tests.waiting import wait_until
 

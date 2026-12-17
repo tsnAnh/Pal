@@ -28,7 +28,8 @@ def _draft(parsed) -> dict:
 
 def approve_send(parsed, label: str) -> tuple[str, str] | None:
     try:
-        from tools import approval, approval_context
+        from approval import gate as approval
+        from approval import context as approval_context
         if approval_context._no_user_can_answer() or not approval_context.is_viewer_turn_with_approver():
             return APPROVAL_UNAVAILABLE, _REFUSALS[APPROVAL_UNAVAILABLE]
         draft = _draft(parsed)

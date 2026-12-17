@@ -400,7 +400,7 @@ def test_a_remote_sandbox_receives_only_the_skills_enabled_for_that_bot(shared_w
     w.catalog_skill("off-bundled", bundled=True)
     w.disable_skill("alice", "off-bundled")
     probe = """
-from tools.credential_files import get_skills_directory_mount, iter_skills_files
+from terminal_backends.credential_files import get_skills_directory_mount, iter_skills_files
 emit({
     "dirs": sorted(m["container_path"] for m in get_skills_directory_mount()),
     "files": sorted(m["container_path"] for m in iter_skills_files()),

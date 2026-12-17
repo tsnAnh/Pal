@@ -29,7 +29,7 @@ from tools.connectors.mcp_oauth_redirect import (
     GATEWAY_CALLBACK_PATH,
     is_registration_refusal,
 )
-from tools.mcp_oauth import HermesTokenStorage
+from tools.mcp.auth.flows import HermesTokenStorage
 from tui_gateway import mcp_oauth_sessions as sessions
 from tui_gateway import server
 
@@ -87,7 +87,7 @@ def finish_in_app(double, started) -> None:
 
 @pytest.fixture(autouse=True)
 def _fresh_state(monkeypatch):
-    from tools.mcp_oauth_manager import reset_manager_for_tests
+    from tools.mcp.auth.coordinator import reset_manager_for_tests
     reset_manager_for_tests()
     monkeypatch.setattr(sessions, "_sessions", {})
 
@@ -264,8 +264,8 @@ def test_probe_after_sign_in_is_ok_and_lists_the_tools(double):
 
 @pytest.fixture
 def mcp_discovery():
-    from tools.mcp_tool_discovery import discover_mcp_tools
-    from tools.mcp_tool_lifecycle import shutdown_mcp_servers
+    from tools.mcp.manager import discover_mcp_tools
+    from tools.mcp.runtime import shutdown_mcp_servers
     yield discover_mcp_tools
     shutdown_mcp_servers()
 

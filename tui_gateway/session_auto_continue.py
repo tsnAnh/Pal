@@ -417,7 +417,7 @@ def _handle_busy_submit(rid, sid: str, session: dict, text: Any, transport: Any,
         mode = "queue"
     # A message typed under a pending approval card must not withdraw it: only the card's own answer, Stop or its
     # expiry resolves it. The message runs as the next turn.
-    from tools.approval import has_blocking_approval
+    from approval.gate import has_blocking_approval
     if mode == "interrupt" and has_blocking_approval(str(session.get("session_key") or "")):
         mode = "queue"
     with session["history_lock"]:
@@ -425,9 +425,15 @@ def _handle_busy_submit(rid, sid: str, session: dict, text: Any, transport: Any,
             return None  # turn ended since prompt.submit's busy check; caller retries on the idle session
         # Typed while the turn ran, in any busy mode: the running turn no longer counts as unattended.
         session["_turn_user_input"] = True
-        image_paths = list(session.get("attached_images", []))
-        if image_paths:
-            session["attached_images"] = []  # claim now so a later paste isn't consumed when the turn yields
+        # Claim images AND staged audio/video together so a later paste isn't consumed when the turn yields
+        # and a clip never stays pending for the next, unrelated prompt.
+        claimed_images = list(session.get("attached_images") or [])
+        claimed_media = list(session.get("attached_media") or [])
+        image_paths = claimed_images + claimed_media
+        if claimed_images:
+            session["attached_images"] = []
+        if claimed_media:
+            session["attached_media"] = []
     owner_typed = not turn_author and not display_kind
     plain_text = (
         _coerce_message_text(text).strip()
@@ -446,8 +452,10 @@ def _handle_busy_submit(rid, sid: str, session: dict, text: Any, transport: Any,
     # interrupt can wait behind the op it cancels.
     with session["history_lock"]:
         if not session.get("running"):
-            if image_paths:
-                session["attached_images"] = image_paths + list(session.get("attached_images", []))
+            if claimed_images:
+                session["attached_images"] = claimed_images + list(session.get("attached_images") or [])
+            if claimed_media:
+                session["attached_media"] = claimed_media + list(session.get("attached_media") or [])
             return None
         envelope = _enqueue_prompt(session, text, transport, image_paths=image_paths, turn_author=turn_author,
                                    synthetic_turn=bool(display_kind), turn_context=turn_context)

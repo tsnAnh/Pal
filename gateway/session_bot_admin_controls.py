@@ -5,7 +5,7 @@ from pydantic import ValidationError
 
 from gateway.session_busy_controls import authorize_profile
 from gateway.session_legacy_bridge import Verb, administers_install, bridged
-from hermes_state_runtime import RuntimeStoreError
+from persistence.core.errors import AuthorityRefusal as RuntimeStoreError
 
 
 def _owner_turn_create(params):

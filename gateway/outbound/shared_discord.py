@@ -13,7 +13,7 @@ from gateway.config import Platform, PlatformConfig
 from gateway.outbound.senders import (
     SharedBotTargetRefused, _dispatch_on_gateway_loop, _live_adapter, _sanitize_error_text)
 
-logger = logging.getLogger("tools.send_message_tool")
+logger = logging.getLogger("gateway.outbound.send")
 
 VERB = "discord-send"
 NO_GATEWAY = ("No running gateway answered. A bot without its own Discord token sends through the gateway's shared "

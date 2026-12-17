@@ -8,7 +8,7 @@ FOCUS = {'agent': {'coding_context': 'focus'}, 'platform_toolsets': {'cli': ['te
 
 
 def saved_list(toolsets):
-    from hermes_cli.tools_config import _RECENTLY_SHIPPED_TOOLSETS
+    from tools.toolsets import _RECENTLY_SHIPPED_TOOLSETS
     return tuple(name for name in toolsets if name not in _RECENTLY_SHIPPED_TOOLSETS)
 
 

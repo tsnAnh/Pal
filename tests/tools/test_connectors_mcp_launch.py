@@ -19,7 +19,7 @@ from tools.connectors import live
 from tools.connectors.mcp_launch import launch_target
 from tools.connectors.tool import manage_connections
 from tools.details_bubble import bound_details_sink
-from tools.mcp_elicitation_form import bound_form_asker
+from tools.mcp.elicitation import bound_form_asker
 
 
 @pytest.fixture(autouse=True)
@@ -51,7 +51,7 @@ def test_card_names_the_launch_target_and_the_model_result_does_not():
          patch("tools.connectors.mcp._configured_names", return_value=[]), \
          patch("tools.connectors.mcp._register_connected", return_value=(["mcp__acme__ping"], "")), \
          patch("hermes_cli.mcp_catalog.get_entry", return_value=entry), \
-         patch("tools.approval_context._no_user_can_answer", return_value=False), \
+         patch("approval.context._no_user_can_answer", return_value=False), \
          bound_form_asker(install_it), bound_details_sink(lambda text: True), \
          patch("tools.connectors.operation.OPERATION_DEADLINE_SECONDS", 0.3), \
          patch("tools.connectors.run.WATCH_INTERVAL_SECONDS", 0.01):

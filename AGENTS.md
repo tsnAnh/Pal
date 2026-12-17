@@ -22,7 +22,7 @@ Two invariants shape every design and review:
 
 Intent layer for contributors and the triage sweeper (closes only on `implemented_on_main`,
 `cannot_reproduce`, `incoherent`; taste-based closes are a maintainer's call; when in doubt a PR
-stays open). Long form: `website/docs/developer-guide/contributing.md` § Contribution rubric.
+stays open). Long form: `apps/docs/content/en/developer-guide/contributing.md` § Contribution rubric.
 
 **Wanted:** real bug fixes (repro on `main`, the exact line, the whole class incl. sibling paths);
 reach at the edges (adapters, providers, models, UI features) wired into the existing setup UX;
@@ -55,10 +55,10 @@ A topic that outgrows its file becomes a folder: `<stem>/__init__.py` is the **f
 docstring names each module's job, `__all__` is the surface, PEP 562 `__getattr__` only for a
 measured startup cost or import hazard it names; no behaviour; `tools/connectors/` is the model),
 `<stem>/<topic>.py` holds the code. Flat `<stem>_<topic>.py` siblings (`gateway/run.py`,
-`tools/mcp_tool.py`) stay until touched; add none unless an area AGENTS.md still prescribes one
+`cron/scheduler.py`) stay until touched; add none unless an area AGENTS.md still prescribes one
 (`tui_gateway` RPC methods, `tools/` backends). A family folder keeps its ABC/Protocol, one module
-per variant and a name → variant table (`tools/environments/`, its table still in
-`terminal_tool_backends.py`). Tool folders register from `tool.py`; tests mirror folders.
+per variant and a name → variant table (`terminal_backends/`, its table still in
+`backends.py`). Tool folders register from `tool.py`; tests mirror folders.
 
 - **Imports go at module top:** topic modules import one another, never the facade; a cycle means
   a shared name belongs in a lower module. Patch where the name is looked up.
@@ -95,7 +95,7 @@ per variant and a name → variant table (`tools/environments/`, its table still
 |---|---|---|
 | `plugins/platforms/` new adapter | `gateway/platforms/ADDING_A_PLATFORM.md` | step-by-step adapter guide |
 | `plugin-catalog/` | `plugin-catalog/README.md` | catalog admission rules (mirrored in the developer guide) |
-| `acp_adapter/` | `website/docs/developer-guide/acp-internals.md` | ACP server for editors |
+| `acp_adapter/` | `apps/docs/content/en/developer-guide/acp-internals.md` | ACP server for editors |
 | `providers/` | `providers/README.md` | `ProviderProfile` registry and ABC |
 
 ## Learned

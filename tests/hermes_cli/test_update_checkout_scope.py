@@ -120,8 +120,10 @@ def test_ancestor_gateway_of_another_checkout_is_never_signalled(tmp_path, monke
                                 str(code_root / "hermes_cli" / "main.py")], executable=sys.executable)
     real_kill = os.kill  # the test records os.kill below; the stand-in gateway still has to die
     try:
-        source = str(code_root / "hermes_cli" / "main.py")
-        wait_until(lambda: source in psutil.Process(gateway.pid).cmdline(), what="the gateway's argv to be readable")
+        # Popen returns at fork; until exec the child still shows pytest's argv, which names no
+        # checkout, so the scope check would read the stand-in as this update's own gateway.
+        wait_until(lambda: str(code_root / "hermes_cli" / "main.py") in psutil.Process(gateway.pid).cmdline(),
+                   what="the stand-in gateway to exec its argv")
         signalled: list[int] = []
         monkeypatch.setattr(gateway_cli, "_is_pid_ancestor_of_current_process", lambda pid: pid == gateway.pid)
         monkeypatch.setattr(gateway_cli, "_request_gateway_self_restart", lambda pid: signalled.append(pid) or True)

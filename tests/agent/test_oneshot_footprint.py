@@ -48,7 +48,7 @@ def interactive_prompt(tmp_path, monkeypatch):
 
 
 def test_oneshot_delegation_budget_charges_total_children_then_refuses(oneshot, monkeypatch):
-    from tools import delegate_tool
+    from agent.subagents import spawn as delegate_tool
 
     monkeypatch.setattr(delegate_tool, "_get_oneshot_max_children", lambda: 2)
     parent = type("P", (), {})()
@@ -68,7 +68,7 @@ def test_gateway_owned_oneshot_session_keeps_skill_manage_and_takes_its_prompt_f
     marker, keeping its system prompt (the prompt-cache prefix) unchanged."""
     from gateway.session_local_inventory import _policy_tools
     from gateway.session_policy import build_policy, policy_scope
-    from tools import tool_search
+    from tools import deferral as tool_search
 
     off = tool_search.ToolSearchConfig.from_raw({"enabled": "off"})
     monkeypatch.setattr(tool_search, "load_config", lambda: off)

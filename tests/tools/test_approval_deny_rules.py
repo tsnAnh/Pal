@@ -8,9 +8,9 @@ import shlex
 
 import pytest
 
-from tools import approval as mod
-from tools import approval_floors
-from tools import approval_context
+from approval import gate as mod
+from approval import floors as approval_floors
+from approval import context as approval_context
 
 @pytest.fixture
 def deny_config(monkeypatch):
@@ -41,11 +41,15 @@ class TestMatchUserDenyRule:
         monkeypatch.setattr(approval_context, "_get_approval_config", lambda: {"mode": "manual"})
         assert mod._match_user_deny_rule("rm -rf build/") is None
 
-    def test_config_load_failure_fails_open(self, monkeypatch):
-        def boom():
+    def test_malformed_approvals_section_fails_closed(self, monkeypatch):
+        monkeypatch.setattr(approval_context, "_get_approval_config", list)
+        assert mod._match_user_deny_rule("ls -la") == approval_floors._POLICY_UNVERIFIED_DESCRIPTION
+
+    def test_config_load_failure_fails_closed(self, monkeypatch):
+        def boom(*_a, **_k):
             raise RuntimeError("config unavailable")
-        monkeypatch.setattr(approval_context, "_get_approval_config", boom)
-        assert mod._match_user_deny_rule("git push --force") is None
+        monkeypatch.setattr("hermes_cli.config.load_config_readonly", boom)
+        assert mod._match_user_deny_rule("ls -la") == approval_floors._POLICY_UNVERIFIED_DESCRIPTION
 
     def test_quote_obfuscation_still_matches(self, deny_config):
         """Deobfuscation variants from the detector also feed deny matching."""
@@ -145,7 +149,7 @@ def test_deny_projection_preserves_data_and_path_rules(deny_config):
     assert approval_floors._match_user_deny_rule('env printf "a  b"')
     assert approval_floors._match_user_deny_rule('env printf "a b"') is None
     # The argv projection must retain GNU escapes as data, not shell syntax.
-    from tools.approval_env_split import _split_env_string
+    from approval.detection.env_split import _split_env_string
 
     for literal, expected in (
         (r'a\_b', ['a', 'b']), (r'"a\_b"', ['a b']),

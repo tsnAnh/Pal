@@ -5,7 +5,6 @@ A delete or prune verb returns the ids it removed; its caller runs ``after_sessi
 
 from __future__ import annotations
 
-import glob
 import logging
 import os
 import time
@@ -16,6 +15,8 @@ from typing import Any, Callable, Optional, Sequence
 from hermes_startup_watchdog import report_startup_progress
 from persistence.authority.admissions import SETTLED_RESULT_PRUNE_BATCH, SETTLED_RESULT_PRUNE_BUDGET_S, SettledResultPrune
 from persistence.core.admin import AdminUnsupported, StoreAdmin
+from persistence.core.artifacts import SessionArtifacts
+from persistence.core.identity import SessionId
 from persistence.housekeeping.maintenance import AUTO_PRUNE_STALE_OPEN_SOURCES, PruneCriteria
 
 # caplog tests pin the "hermes_state" logger name.
@@ -70,41 +71,34 @@ def emit_session_deleted(store_home, deleted_ids, *, reason, primary=None, sessi
         logger.warning("on_session_delete dispatch failed", exc_info=True)
 
 
-def remove_session_files(sessions_dir: Optional[Path], session_id: str) -> None:
-    """Remove ``<id>.json``/``.jsonl``, the legacy ``session_<id>.json`` snapshot, and gateway ``request_dump_<id>_*.json``; OSError is swallowed so a filesystem hiccup never blocks a store operation. Every historical writer name is swept because a deleted session's snapshot can carry plaintext secrets."""
-    if sessions_dir is None:
-        return
-    targets = [sessions_dir / f"{session_id}{suffix}" for suffix in (".json", ".jsonl")]
-    targets.append(sessions_dir / f"session_{session_id}.json")
-    try:
-        # glob.escape: a session id carrying ``[`` / ``?`` / ``*`` is a PATTERN otherwise, so the
-        # dump sweep either matches nothing or matches another session's files.
-        targets.extend(sessions_dir.glob(f"request_dump_{glob.escape(session_id)}_*.json"))
-    except OSError:
-        pass
-    for p in targets:
-        try:
-            p.unlink(missing_ok=True)
-        except OSError:
-            pass
+def remove_session_files(sessions_dir: Optional[Path], session_ids: Sequence[str]) -> None:
+    """Remove each id's ``<id>.json``/``.jsonl``, the legacy ``session_<id>.json`` snapshot, and gateway ``request_dump_<id>_*.json``, listing the directory once for the whole batch; OSError is swallowed so a filesystem hiccup never blocks a store operation. Every historical writer name is swept because a deleted session's snapshot can carry plaintext secrets."""
+    if sessions_dir is not None:
+        SessionArtifacts(Path(sessions_dir)).remove_for(SessionId(sid) for sid in session_ids)
 
 
 def collect_retired_spillover(store, store_home) -> None:
-    """Unlink retired spillover archives no surviving message references (a branch or compression sibling sharing the pointer keeps it until it dies too), then drop the collected candidates. Unknown reference set: keep files and candidates."""
-    from tools.tool_result_storage import referenced_spillover_names
-    rows = store.admissions.retired_candidates("spillover")
-    spill_dir = Path(store_home) / "cache" / "spillover"
-    if not rows or (referenced := referenced_spillover_names(spill_dir)) is None:
-        return
+    """Unlink retired archives (spillover, and the proactive prune's originals) no surviving message references (a branch or compression sibling sharing the pointer keeps it until it dies too), then drop the collected candidates. A candidate is a spillover basename or a ``cache/pruned/<name>`` reference. Unknown reference set for a directory: keep its files and candidates."""
+    from session_rules.media import PRUNED_SUBDIR, SPILLOVER_SUBDIR
+    from tools.results import referenced_spillover_names
+    by_dir: dict[str, list[tuple[str, str]]] = {}
+    for key, ref in store.admissions.retired_candidates("spillover"):
+        subdir, name = (PRUNED_SUBDIR, ref[len(PRUNED_SUBDIR) + 1:]) if ref.startswith(PRUNED_SUBDIR + "/") else (SPILLOVER_SUBDIR, ref)
+        by_dir.setdefault(subdir, []).append((key, name))
     done = []
-    for key, name in rows:
-        try:
-            if name not in referenced:
-                (spill_dir / name).unlink(missing_ok=True)
-        except OSError:
-            continue  # stays a candidate for the next delete/prune pass
-        done.append(key)
-    store.admissions.drop_retired_candidates(done)
+    for subdir, rows in by_dir.items():
+        archive_dir = Path(store_home) / subdir
+        if (referenced := referenced_spillover_names(archive_dir)) is None:
+            continue
+        for key, name in rows:
+            try:
+                if name not in referenced:
+                    (archive_dir / name).unlink(missing_ok=True)
+            except OSError:
+                continue  # stays a candidate for the next delete/prune pass
+            done.append(key)
+    if done:
+        store.admissions.drop_retired_candidates(done)
 
 
 def collect_retired_media(store, store_home) -> None:
@@ -122,10 +116,35 @@ def collect_retired_media(store, store_home) -> None:
 def after_sessions_removed(store, store_home, removed_ids: Sequence[str], *, reason: str, primary: Optional[str] = None,
                            sessions_dir: Optional[Path] = None) -> None:
     """The work a delete or prune runs after its write commits, in order: the plugin hook over *removed_ids*, retired-media collection (also when nothing was removed), then the transcript files of every removed id under *sessions_dir*."""
-    emit_session_deleted(store_home, removed_ids, reason=reason, primary=primary, sessions_dir=sessions_dir)
-    collect_retired_media(store, store_home)
-    for session_id in removed_ids:
-        remove_session_files(sessions_dir, session_id)
+    try:
+        emit_session_deleted(store_home, removed_ids, reason=reason, primary=primary, sessions_dir=sessions_dir)
+        collect_retired_media(store, store_home)
+    finally:
+        if removed_ids:
+            remove_session_files(sessions_dir, removed_ids)
+
+
+def _finish_prune(store, store_home, sessions_dir, ids):
+    try:
+        after_sessions_removed(store, store_home, ids, reason="prune", sessions_dir=sessions_dir)
+    except Exception as exc:
+        exc.__dict__["committed_ids"] = ids
+        raise
+
+
+def prune_with_cleanup(store, store_home, sessions_dir, *args, **kwargs):
+    """Finish committed batches even when a later write fails; retry cannot rediscover them."""
+    try:
+        outcome = store.maintenance.prune_sessions(*args, **kwargs)
+    except BaseException as exc:
+        if committed := getattr(exc, "committed_ids", ()):
+            try:
+                _finish_prune(store, store_home, sessions_dir, committed)
+            except Exception as cleanup_error:  # health: allow BLE001 -- preserve the original prune error
+                logger.warning("Cleanup after partial session prune failed: %s", cleanup_error)
+        raise
+    _finish_prune(store, store_home, sessions_dir, outcome.deleted_ids)
+    return outcome
 
 
 def archive_sessions(store, store_home, older_than_days: Optional[float] = None, source: Optional[str] = None, *,
@@ -266,21 +285,46 @@ def _retention_passes(auto_prune: bool, retention_days: Optional[int], cron_days
     return tuple(passes)
 
 
-def _run_retention_pass(store, retention: RetentionPass, *, store_home, media_root: str, sessions_dir: Optional[Path]) -> tuple[int, int]:
-    """Prune then reap one pass; returns ``(pruned, closed)``. Orphans closed after the prune get a full retention window."""
+@dataclass(frozen=True, slots=True)
+class RetentionCounts:
+    pruned: int
+    closed: int
+    reaped: int
+    incomplete: bool
+
+
+def _run_retention_pass(store, retention: RetentionPass, *, store_home, media_root: str, sessions_dir: Optional[Path]) -> RetentionCounts:
+    """Prune, reap empty open rows, then sweep one pass. Orphans closed after the prune get a full retention window."""
     # Startup-watchdog leases: each long step is I/O-bound (near-zero CPU), which the
     # watchdog's CPU fallback misreads as a parked deadlock; the lease is renewed per step.
     report_startup_progress(900.0, phase="state_db_auto_prune")
-    outcome = store.maintenance.prune_sessions(
-        older_than_days=retention.retention_days, source=retention.source, exclude_active_write_guards=True, media_root=media_root)
-    after_sessions_removed(store, store_home, outcome.deleted_ids, reason="prune", sessions_dir=sessions_dir)
+    outcome = prune_with_cleanup(store, store_home, sessions_dir, older_than_days=retention.retention_days,
+                                 source=retention.source, exclude_active_write_guards=True, media_root=media_root)
+    reaped = _reap_stale_open_empty(store, store_home, sessions_dir, media_root) if retention.source is None else 0
     report_startup_progress(900.0, phase="state_db_auto_sweep")
     closed = store.maintenance.sweep_orphaned_sessions(
         max_idle_seconds=float(retention.retention_days) * 86400.0,
         sources=retention.stale_open_sources, exclude_pinned=True,
         respect_gateway_heartbeats=False,  # state-owned lifecycles, not gateway heartbeats
     )
-    return outcome.count, len(closed)
+    return RetentionCounts(outcome.count, len(closed), reaped, bool(outcome.incomplete))
+
+
+def _reap_stale_open_empty(store, store_home, sessions_dir: Optional[Path], media_root: str) -> int:
+    """Delete untitled, message-less open rows of fire-driven sources outright, isolated so a failing reap never starves the sweep or the throttle stamp."""
+    report_startup_progress(900.0, phase="state_db_auto_open_empty_reap")
+    try:
+        reaped = store.maintenance.prune_stale_open_empty_sessions(media_root=media_root)
+    except Exception as exc:  # health: allow BLE001 -- a failing reap never blocks the sweep
+        reaped = getattr(exc, "committed_ids", ())
+        logger.warning("state.db stale open-empty reap failed: %s", exc)
+    if reaped:
+        logger.info("state.db auto-maintenance: deleted %d stale open empty session(s)", len(reaped))
+        try:
+            _finish_prune(store, store_home, sessions_dir, reaped)
+        except Exception as exc:  # health: allow BLE001 -- cleanup must not block the orphan sweep
+            logger.warning("state.db stale open-empty reap failed: %s", exc)
+    return len(reaped)
 
 
 def _vacuum_after_prune(store, admin, result: dict[str, Any], now: float, *, min_vacuum_interval_days: int, min_vacuum_freelist_ratio: float) -> None:
@@ -314,12 +358,12 @@ def _vacuum_after_prune(store, admin, result: dict[str, Any], now: float, *, min
                      ratio * 100.0, min_vacuum_freelist_ratio * 100.0)
 
 
-def _log_retention_pass(retention: RetentionPass, pruned: int, closed: int, vacuumed: bool) -> None:
-    if not (closed or pruned):
+def _log_retention_pass(retention: RetentionPass, counts: RetentionCounts, vacuumed: bool) -> None:
+    if not (counts.closed or counts.pruned or counts.reaped):
         return
     scope = "" if retention.source is None else f"{retention.source} "
     logger.info("state.db auto-maintenance: closed %d stale open %ssession(s), pruned %d %ssession(s) inactive for %d days%s",
-                closed, scope, pruned, scope, retention.retention_days, " + VACUUM" if vacuumed else "")
+                counts.closed, scope, counts.pruned, scope, retention.retention_days, " + VACUUM" if vacuumed else "")
 
 
 def run_auto_prune_and_vacuum(
@@ -329,13 +373,13 @@ def run_auto_prune_and_vacuum(
 ) -> dict[str, Any]:
     """Idempotent startup auto-maintenance (never raises): prune inactive sessions, reap stale open state-owned rows, optional VACUUM.
 
-    With *auto_prune*, runs at most once per ``min_interval_hours`` (the ``last_auto_prune`` state key). Stale-open reconciliation: cron, kanban, subagent and one-shot CLI rows never set ``ended_at`` when their process dies and prune only deletes ended rows, so after pruning, open rows from ``AUTO_PRUNE_STALE_OPEN_SOURCES`` older than ``retention_days`` are closed (``startup_orphan_reap``); they stay resumable and age from their close. Transcript files of pruned sessions under *sessions_dir* are removed in the same sweep. Messaging and UI sources are never touched here.
+    With *auto_prune*, only a completed regular prune stamps ``last_auto_prune`` to start the ``min_interval_hours`` throttle. Stale-open reconciliation: cron, kanban, subagent and one-shot CLI rows never set ``ended_at`` when their process dies and prune only deletes ended rows, so after pruning, open rows from ``AUTO_PRUNE_STALE_OPEN_SOURCES`` older than ``retention_days`` are closed (``startup_orphan_reap``); they stay resumable and age from their close. Untitled, message-less open rows of the fire-driven subset ``STALE_OPEN_EMPTY_SOURCES`` hold nothing to resume, so they are deleted outright once ``STALE_OPEN_EMPTY_MIN_AGE`` old and equally idle (``reaped_open_empty``) instead of waiting out the sweep. Transcript files of pruned sessions under *sessions_dir* are removed in the same sweep. Messaging and UI sources are never touched here.
 
     A positive *cron_retention_days* (see :func:`parse_cron_retention_days`) adds a second pass over ended ``cron`` sessions alone, gated by its own ``last_cron_run_prune`` key and independent of *auto_prune*, at the shorter of the two bounds; its stale open ``cron`` rows are closed the same way. Both passes share one lock and at most one VACUUM, taken after the last prune.
 
-    *admin* is the store's physical admin handle, or ``AdminUnsupported`` (or None) when the backend has none. With it, the pass holds the auto-maintenance lock (held elsewhere: skipped) and may VACUUM: only when rows were freed, ``min_vacuum_interval_days`` passed since ``last_vacuum``, no other holder blocks it and the freelist ratio is above ``min_vacuum_freelist_ratio``. Without it, the lock and VACUUM steps are skipped. Returns ``{"skipped", "pruned", "closed", "vacuumed"}`` plus ``"freelist_ratio"`` when a VACUUM was considered, ``"vacuum_skipped_holders"`` when holders blocked it and ``"error"`` on failure.
+    *admin* is the store's physical admin handle, or ``AdminUnsupported`` (or None) when the backend has none. With it, the pass holds the auto-maintenance lock (held elsewhere: skipped) and may VACUUM: only when rows were freed, ``min_vacuum_interval_days`` passed since ``last_vacuum``, no other holder blocks it and the freelist ratio is above ``min_vacuum_freelist_ratio``. Without it, the lock and VACUUM steps are skipped. Returns ``{"skipped", "pruned", "reaped_open_empty", "closed", "vacuumed"}`` plus ``"freelist_ratio"`` when a VACUUM was considered, ``"vacuum_skipped_holders"`` when holders blocked it and ``"error"`` on failure.
     """
-    result: dict[str, Any] = {"skipped": False, "pruned": 0, "closed": 0, "vacuumed": False}
+    result: dict[str, Any] = {"skipped": False, "pruned": 0, "reaped_open_empty": 0, "closed": 0, "vacuumed": False}
     passes = _retention_passes(auto_prune, retention_days, cron_retention_days)
     if not passes:
         result["skipped"] = True
@@ -355,17 +399,25 @@ def run_auto_prune_and_vacuum(
         if not due:
             result["skipped"] = True
             return result
-        counts = [_run_retention_pass(store, p, store_home=store_home, media_root=media_root, sessions_dir=sessions_dir) for p in due]
-        result["pruned"] = pruned = sum(count[0] for count in counts)
-        result["closed"] = sum(count[1] for count in counts)
-        if admin is not None and vacuum and pruned > 0:
+        counts = []
+        for p in due:
+            try:
+                counts.append(_run_retention_pass(
+                    store, p, store_home=store_home, media_root=media_root, sessions_dir=sessions_dir))
+            except Exception as exc:
+                result["pruned"] += len(getattr(exc, "committed_ids", ()))
+                raise
+        result["pruned"] = pruned = sum(count.pruned for count in counts)
+        result["reaped_open_empty"] = reaped = sum(count.reaped for count in counts)
+        result["closed"] = sum(count.closed for count in counts)
+        if admin is not None and vacuum and pruned + reaped > 0:
             _vacuum_after_prune(store, admin, result, now, min_vacuum_interval_days=min_vacuum_interval_days,
                                 min_vacuum_freelist_ratio=min_vacuum_freelist_ratio)
-        # Record even when pruned == 0 so the throttle holds.
-        for p in due:
-            store.state_meta.set(p.gate_key, str(now))
-        for p, (pass_pruned, pass_closed) in zip(due, counts):
-            _log_retention_pass(p, pass_pruned, pass_closed, result["vacuumed"])
+        # Throttle completed passes, including empty ones, but not a deferred batch or cleanup.
+        for p, count in zip(due, counts):
+            if not count.incomplete:
+                store.state_meta.set(p.gate_key, str(now))
+            _log_retention_pass(p, count, result["vacuumed"])
     except Exception as exc:  # health: allow BLE001 -- maintenance never blocks startup; the error rides in the result
         # Maintenance must never block startup.
         logger.warning("state.db auto-maintenance failed: %s", exc)

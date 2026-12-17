@@ -64,7 +64,7 @@ def _prepared(tmp_path, monkeypatch):
     monkeypatch.setattr(server, "_hermes_home", str(home))
     monkeypatch.setattr(server, "_cfg_cache", None)
     for name in ("_change_sigs", "_change_checked_at", "_change_broadcast_at", "_sessions_db_sig_cache",
-                 "_bot_threads_sig_cache", "_resolve_memo", "_CHANGE_BROADCAST_FLOOR_S"):
+                 "_bot_threads_sig_cache", "_resolve_memo", "_CHANGE_BROADCAST_FLOOR_S", "_IDLE_BACKOFF_MAX_S"):
         monkeypatch.setattr(server, name, {})
     monkeypatch.setattr(server, "_homes_view_cache", None, raising=False)
     monkeypatch.setattr(server, "_live_transports", {_Client()})

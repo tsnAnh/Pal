@@ -52,7 +52,8 @@ def _run_state_db_auto_maintenance(session_db) -> None:
 
         cfg = (_load_full_config().get("sessions") or {})
 
-        session_db.maybe_prune_settled_admissions(min_interval_hours=int(cfg.get("min_interval_hours", 24)))
+        from session_retention import run_settled_admission_retention
+        run_settled_admission_retention(session_db._store, min_interval_hours=int(cfg.get("min_interval_hours", 24)))
 
         # Auto-archive is independent of auto_prune: run it before prune's early return.
         if cfg.get("auto_archive", False):

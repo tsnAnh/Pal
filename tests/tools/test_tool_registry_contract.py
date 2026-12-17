@@ -4,7 +4,7 @@ import re
 
 import pytest
 
-import toolsets
+from tools import toolsets
 from tools.registry import ToolRegistry, discover_builtin_tools, registry
 
 INSTRUCTIONAL_TOOLS = ("skills_list", "skill_view")
@@ -41,10 +41,6 @@ TLS002_BASELINE = {
     ("skill_manage", "memory"),
     ("skill_manage", "patch"),
     ("skill_manage", "write_file"),
-    ("terminal", "patch"),
-    ("terminal", "read_file"),
-    ("terminal", "search_files"),
-    ("terminal", "write_file"),
     ("video_analyze", "vision_analyze"),
     ("web_extract", "read_file"),
     ("write_file", "terminal"),

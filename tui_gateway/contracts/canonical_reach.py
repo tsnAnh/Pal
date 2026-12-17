@@ -29,14 +29,6 @@ class ClientHelloResult(Result):
     same_host: bool
 
 
-canonical_method("client.hello", params=ClientHelloParams, result=ClientHelloResult,
-                 doc="Declare this connection's client device; resent on every reconnect, replaces the "
-                     "previous declaration. same_host is derived by the server, never claimed. With "
-                     "device_tools, profile enrolls this one connection as the device host of that served "
-                     "profile too, under the same grant rule as every profile-scoped call: a connection "
-                     "bound to its own profile is refused with profile_mismatch.")
-
-
 class ClientAttentionParams(Params):
     state: AttentionState
 

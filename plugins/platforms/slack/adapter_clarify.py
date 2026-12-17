@@ -8,7 +8,7 @@ from typing import Any, Optional
 from gateway.approval_actor import clarify_refusal, refusal_text
 from gateway.platforms.base import SendResult
 from gateway.platforms.helpers import clarify_text_with_choices
-from tools.clarify_gateway import SKIPPED, get_pending, mark_awaiting_text, resolve_gateway_clarify
+from approval.clarify_gateway import SKIPPED, get_pending, mark_awaiting_text, resolve_gateway_clarify
 from tools.clarify_tool import strip_recommended
 
 logger = logging.getLogger("plugins.platforms.slack.adapter")

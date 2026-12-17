@@ -11,7 +11,7 @@ from hermes_cli.config import get_env_value
 from hermes_constants import get_hermes_home
 from tests.tools.mcp_accounts_double import AccountsDouble, follow_authorization, store_account_tokens, write_servers
 from tests.waiting import wait_until
-from tools.mcp_oauth import HermesTokenStorage
+from tools.mcp.auth.flows import HermesTokenStorage
 from tui_gateway import mcp_oauth_sessions as sessions
 from tui_gateway import server
 
@@ -31,7 +31,7 @@ def double():
 
 @pytest.fixture(autouse=True)
 def _fresh_state(monkeypatch):
-    from tools.mcp_oauth_manager import reset_manager_for_tests
+    from tools.mcp.auth.coordinator import reset_manager_for_tests
     reset_manager_for_tests()
     monkeypatch.setattr(sessions, "_sessions", {})
     from hermes_cli import mcp_accounts

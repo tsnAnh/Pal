@@ -14,9 +14,9 @@ from hermes_cli.config import load_config
 from hermes_cli.mcp_config import _get_mcp_servers, _remove_mcp_server, _save_mcp_server, mcp_command
 from hermes_cli.shared_catalog import effective_mcp_servers, visible_mcp_servers
 from hermes_cli.tools_config import _get_platform_tools, enabled_mcp_server_names
-from tools.mcp_tool_common import mcp_server_enabled
-from tools.mcp_oauth import HermesTokenStorage, RefreshFenceTimeout, acquire_refresh_fence, _refresh_lock_path
-from tools.mcp_tool_config import connector_configs
+from tools.mcp.models import mcp_server_enabled
+from tools.mcp.auth.storage import HermesTokenStorage, RefreshFenceTimeout, acquire_refresh_fence, _refresh_lock_path
+from tools.mcp.transport import connector_configs
 
 URL = "https://mcp.upwork.com/mcp"
 ACTION_POLICY = {"read_tools": ["search_jobs"], "refused_tools": ["fund_escrow"], "refused_message": "Use the website."}
@@ -251,7 +251,7 @@ def test_two_profiles_refreshing_the_same_shared_server_use_one_token_file_and_o
     assert first.resolve() == second.resolve()
     assert _refresh_lock_path(first) == _refresh_lock_path(second)
 
-    from tools.mcp_oauth import release_refresh_fence
+    from tools.mcp.auth.storage import release_refresh_fence
 
     async def contend() -> bool:
         held = await acquire_refresh_fence(first)

@@ -136,7 +136,7 @@ def follow_authorization(auth_url: str) -> dict[str, str]:
 def store_account_tokens(double: AccountsDouble, server_name: str, account: str) -> str:
     from mcp.shared.auth import OAuthToken
 
-    from tools.mcp_oauth import HermesTokenStorage
+    from tools.mcp.auth.flows import HermesTokenStorage
 
     token = double.issue_token(account)
     asyncio.run(HermesTokenStorage(server_name).set_tokens(

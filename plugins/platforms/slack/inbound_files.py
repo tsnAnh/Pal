@@ -14,9 +14,11 @@ from gateway.platforms.helpers import inline_document_text
 
 try:
     from .adapter_audience import context_trust_tag
+    from .adapter_authorship import attachment_label, not_senders_file
     from .adapter_forwarded import files_with_forwarded
 except ImportError:  # pragma: no cover - plugin loaded outside package context
     from adapter_audience import context_trust_tag  # type: ignore
+    from adapter_authorship import attachment_label, not_senders_file  # type: ignore
     from adapter_forwarded import files_with_forwarded  # type: ignore
 
 logger = logging.getLogger(__name__)
@@ -232,7 +234,8 @@ async def collect_inbound_media(
     own_files = files_with_forwarded(event.get("files"), event.get("attachments"))
     media = InboundMedia(text, shares_files=any(file_kind(f) not in _AUDIO_KINDS for f in own_files))
     root_taken = 0
-    for file_obj, own in [*((f, False) for f in root.files), *((f, True) for f in own_files)]:
+    not_senders = not_senders_file(event)
+    for position, (file_obj, own) in enumerate([*((f, False) for f in root.files), *((f, True) for f in own_files)]):
         if not own and root_taken >= MAX_THREAD_ROOT_FILES:
             continue
         try:
@@ -248,11 +251,12 @@ async def collect_inbound_media(
                 error_code(exc) or type(exc).__name__, exc_info=True)
             if own or (root.trusted and file_kind(file_obj) != "image"):
                 limit = exc.limit_bytes if isinstance(exc, AttachmentRejected) else 0
-                media.notices.append(attachment_notice(file_obj.get("name"), problem, limit))
+                media.notices.append(attachment_notice(file_obj.get("name") and attachment_label(file_obj), problem, limit))
             continue
         root_taken += not own
+        injection = "" if own and not_senders(position - len(root.files), file_obj) else cached.injection
         media.urls.append(cached.path)
         media.types.append(cached.media_type)
-        media.text, (inlined,) = inline_document_text(media.text, cached.injection, [bool(cached.injection)])
+        media.text, (inlined,) = inline_document_text(media.text, injection, [bool(injection)])
         media.inlined.append(inlined)
     return media

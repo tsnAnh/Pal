@@ -80,14 +80,14 @@ def _platform_default_is_valid(
 
 def saved_toolset_resolver(config: dict) -> Callable[[str], bool]:
     """``is_valid_toolset`` for a saved ``platform_toolsets`` list, mirroring what
-    ``tools_config._get_platform_tools`` lets through: registered toolsets, any configured MCP server by
+    ``toolsets._get_platform_tools`` lets through: registered toolsets, any configured MCP server by
     its ``mcp-<server>`` toolset name or bare alias (neither is registered before MCP discovery; a
     disabled server is inactive, not a typo), ``hermes-<platform>`` plugin-platform bundles and the
     ``no_mcp`` sentinel. The manifest scan and the plugin lookup (which may run plugin discovery)
     happen only for a name the cheaper checks cannot place."""
     from functools import cache
 
-    from toolsets import validate_toolset
+    from tools.toolsets import validate_toolset
 
     from hermes_cli.shared_catalog import with_root_connectors
 
@@ -108,8 +108,15 @@ def saved_toolset_resolver(config: dict) -> Callable[[str], bool]:
         portable = get_portable_mcp_server_names_nowait()
         return frozenset(get_plugin_toolset_keys_nowait() | portable | {f"mcp-{name}" for name in portable})
 
+    def registered_platform_bundle(name: str) -> bool:
+        # A plugin may register a platform under a name other than its manifest dir
+        # (``wecom_callback`` from ``wecom/``): its ``hermes-<platform>`` bundle resolves too.
+        from tools.toolsets import _plugin_platform_bundle
+        return name.startswith("hermes-") and bool(_plugin_platform_bundle(name))
+
     return lambda name: (validate_toolset(name) or name in known
-                         or name in platform_bundles() or name in plugin_names())
+                         or name in platform_bundles() or name in plugin_names()
+                         or registered_platform_bundle(name))
 
 
 def validate_platform_toolsets(

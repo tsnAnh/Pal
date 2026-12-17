@@ -14,7 +14,11 @@ from gateway.session_automation import pending_display_kind
 from session_rules.automation import automation_descriptor
 from tests.gateway.test_session_bot_retry import _settle_quietly
 from tests.tools.test_bot_mode_dm import _FakeAgent, _capture_spawn, _fresh_probe_cache
-from tools import bot_live_delivery, bot_mode_dm, bot_mode_dm_coordination
+from tools.message_agent_tool import message_agent_tool
+from bots import live_delivery as bot_live_delivery
+from bots import dm_delivery as bot_mode_dm
+from bots import dm_coordination as bot_mode_dm_coordination
+from tools.message_agent_tool import message_agent_tool
 
 pytest_plugins = ["tests.gateway.test_session_bot_retry"]
 
@@ -80,7 +84,7 @@ async def _send_from_the_run(world):
     world.loop = asyncio.get_running_loop()
     agent = bot_mode_dm_coordination.mark_scheduled_run(_FakeAgent(world.sender, title=""), JOB)
     ack = json.loads(await asyncio.to_thread(
-        bot_mode_dm.message_agent_tool, target="researcher", message="Report the build status.", agent=agent))
+        message_agent_tool, target="researcher", message="Report the build status.", agent=agent))
     assert ack["status"] == "queued", ack
     argv = shlex.split(world.spawned[-1]["command"])
     return argv[argv.index("--reply-wake"):]
@@ -121,7 +125,7 @@ async def test_the_reply_wakes_the_sender_bot_chat_once_attributed_to_the_job(wo
 
 @pytest.mark.asyncio
 async def test_a_long_reply_is_admitted_and_the_owner_facing_answer_is_not_screened(world, monkeypatch):
-    from tools.bot_live_delivery import read_delivery_result
+    from bots.live_delivery import read_delivery_result
 
     answer = "Anh ơi, bản dựng đã xanh, em đã kiểm tra kết quả."
 

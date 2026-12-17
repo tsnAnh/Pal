@@ -107,7 +107,7 @@ def reads_need_approval(server_name: str, key: Any) -> bool:
         from hermes_cli.config_backend import read_config_doc_readonly
         from hermes_constants import get_hermes_home
         from tools.mcp_accounts import registration_name
-        from tools.mcp_tool_scope import _key_scope
+        from tools.mcp.models import _key_scope
         scope = _key_scope(key)
         home = Path(scope) if scope and Path(scope).is_absolute() else get_hermes_home()
         try:

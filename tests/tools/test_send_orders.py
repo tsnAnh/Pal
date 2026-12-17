@@ -337,9 +337,9 @@ def _live(order_words):
 def test_a_steer_latched_before_the_turn_opened_withdraws_the_order(bot_home):
     live, opened = _live("send it")
     authority = SimpleNamespace(sessions={"s": live}, adopted={}, delivered_stops={}, pending_stops={},
-                                pending_steers={"s": (1, ["do not send it"])}, latched_transfers={})
+                                pending_steers={"s": (1, [("do not send it", None)])}, latched_transfers={})
     with opened:
-        SessionAuthority.adopt_agent(authority, "s", 1, SimpleNamespace(steer=lambda text: True))
+        SessionAuthority.adopt_agent(authority, "s", 1, SimpleNamespace(steer=lambda text, **_: True))
         assert len(_send().cards) == 1
 
 
@@ -357,8 +357,12 @@ def test_an_answer_to_any_prompt_withdraws_the_order(bot_home, kind):
     live, opened = _live("send it")
     actor = object()
     live.subscribers, live.controls = {"app": actor}, SimpleNamespace(respond=lambda *a, **k: {})
+
+    async def with_running_generation_async(session_id, generation, apply):
+        return apply()
+
     authority = SimpleNamespace(sessions={"s": live}, authorize=lambda *a: None,
-                                check_approval_generation=lambda *a: None)
+                                with_running_generation_async=with_running_generation_async)
     with opened:
         asyncio.run(SessionAuthority.respond(authority, actor, SimpleNamespace(session_id="s"), 1, "p", {}, kind=kind))
         assert len(_send().cards) == 1

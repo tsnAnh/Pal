@@ -8,6 +8,7 @@ import run_agent
 from gateway.config import Platform
 from gateway.platforms.event import MessageEvent
 from gateway.session import SessionSource
+from persistence_assembly import open_persistence, profile_scope
 from tests.agent import test_empty_response_recovery_persistence as recovery
 from tests.gateway.test_gateway_silence_tokens import _runner
 from tests.gateway.test_run_progress_topics import ProgressCaptureAdapter
@@ -91,14 +92,13 @@ async def test_a_bare_marker_reacts_to_nothing_and_only_the_pal_app_gets_the_not
 @pytest.mark.asyncio
 async def test_a_pal_chat_stores_the_reaction_on_the_owners_message_and_shows_no_bubble(monkeypatch, tmp_path, real_loop):
     from gateway.session_timeline import load_timeline
-    from hermes_state import SessionDB
     monkeypatch.setenv("HERMES_HOME", str(tmp_path))
     adapter, _event, reply = await _turn(
         monkeypatch, tmp_path, real_loop, "NO_REPLY", reaction_works=True, platform=Platform.LOCAL)
     assert adapter.sent == [] and not reply
-    store = SessionDB(tmp_path / "state.db")
+    store = open_persistence(profile_scope(home=tmp_path))
     try:
-        entries = list(load_timeline(str(tmp_path), store, real_loop.sid, str(tmp_path)).entries)
+        entries = list(load_timeline(str(tmp_path), store.messages, real_loop.sid, str(tmp_path)).entries)
     finally:
         store.close()
     assert [entry["role"] for entry in entries] == ["user"]

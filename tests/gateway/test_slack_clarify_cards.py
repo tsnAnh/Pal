@@ -7,7 +7,7 @@ import pytest
 
 from agent.i18n import SUPPORTED_LANGUAGES
 from tests.gateway.test_slack_clarify_buttons import _attach_auth_runner, _clear_clarify_state, _make_adapter
-from tools import clarify_gateway as cm
+from approval import clarify_gateway as cm
 
 OWNER, MEMBER, STRANGER = "U_OWNER", "U_MEMBER", "U_STRANGER"
 OWNER_ONLY = {"requester_id": OWNER, "requester_name": "olive", "chat_type": "group", "approvers": []}

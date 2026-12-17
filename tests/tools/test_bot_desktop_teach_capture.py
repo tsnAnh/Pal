@@ -15,8 +15,9 @@ import pytest
 from hermes_constants import get_hermes_home
 from tests.bot_desktop_lease import reset_lease
 from tests.waiting import async_wait_until, wait_until
-from tools.bot_desktop import browser, lease, teach, teach_capture, teach_log
-from tools.bot_desktop.teach_capture import TeachRecorder
+from bots.desktop import lease, teach, teach_capture, teach_log
+from browser import desktop_profile as browser
+from bots.desktop.teach_capture import TeachRecorder
 
 
 @pytest.fixture(autouse=True)

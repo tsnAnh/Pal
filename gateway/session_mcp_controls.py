@@ -1,5 +1,5 @@
 from gateway.session_legacy_bridge import Verb, bridged
-from hermes_state_runtime import RuntimeStoreError
+from persistence.core.errors import AuthorityRefusal as RuntimeStoreError
 
 
 _URL_SERVER_KEYS = frozenset({'url', 'transport'})

@@ -16,7 +16,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from hermes_cli._startup_fast import project_root_str
-from tools.environments.local import build_subprocess_env
+from terminal_backends.local import build_subprocess_env
 
 BOT_CHAT_TITLE = "Bot Chat"
 BIRTH_TIMEOUT_SECONDS = 180

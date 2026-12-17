@@ -23,6 +23,7 @@ from __future__ import annotations
 import json
 import logging
 import os
+import ipaddress
 import re
 import threading
 import uuid
@@ -87,6 +88,10 @@ class VaultError(Exception):
     """Vault failure that is safe to surface (never contains secret values)."""
 
 
+class VaultRevisionConflict(VaultError):
+    """The item changed after the caller opened it."""
+
+
 _OTP_ALGOS = {"SHA1": "sha1", "SHA256": "sha256", "SHA512": "sha512"}
 
 
@@ -94,12 +99,21 @@ def normalize_otp_secret(value: str) -> str:
     """Accept a raw base32 seed or an ``otpauth://totp/...`` URI. Returns the canonical stored form:
     the bare uppercase base32 seed, followed by ``|digits|period|algo`` ONLY when the URI departs from
     the RFC 6238 defaults (6 / 30 / SHA1), so a plain seed stays a plain seed. Non-default parameters
-    are honoured, not dropped: an 8-digit or 60-second authenticator would otherwise get wrong codes."""
+    are honoured, not dropped: an 8-digit or 60-second authenticator would otherwise get wrong codes.
+    The canonical form itself is accepted too (idempotent), so re-validating a stored item on edit
+    keeps its non-default parameters."""
     value = (value or "").strip()
     if not value:
         return ""
     digits, period, algo = 6, 30, "SHA1"
-    if value.lower().startswith("otpauth://"):
+    if "|" in value:
+        canonical = re.fullmatch(r"([A-Za-z2-7]+)\|([0-9]+)\|([0-9]+)\|([A-Za-z0-9]+)", value)
+        if not canonical:
+            raise VaultError("authenticator key must be a base32 secret or an otpauth:// URI")
+        value, digits, period, algo = canonical[1], int(canonical[2]), int(canonical[3]), canonical[4].upper()
+        if digits not in (6, 7, 8) or period <= 0 or algo not in _OTP_ALGOS:
+            raise VaultError("unsupported authenticator parameters (digits 6-8, period > 0, SHA1/SHA256/SHA512)")
+    elif value.lower().startswith("otpauth://"):
         from urllib.parse import parse_qs, urlparse
         parsed = urlparse(value)
         if parsed.netloc.lower() != "totp":
@@ -155,6 +169,31 @@ def _require_fields(kind: str, secret: dict[str, Any]) -> None:
         raise VaultError(f"{kind} items require {', '.join(missing)}")
 
 
+def _serialized_ipv6(host: str) -> str:
+    """An IPv6 host the way a browser serializes it in ``location.origin`` (the URL standard): lowercase
+    hex groups without leading zeros, the first longest run of two or more zero groups as ``::``, and
+    never a dotted IPv4 tail (Python prints IPv4-mapped addresses dotted, a browser does not). So the
+    same address saved as ``[FD00:0DB8:0:0::1]`` and read from the page as ``[fd00:db8::1]`` compare
+    equal. A host that is not an address (a zone id) is kept as given."""
+    try:
+        packed = ipaddress.IPv6Address(host).packed
+    except ValueError:
+        return host
+    groups = [int.from_bytes(packed[i:i + 2], "big") for i in range(0, 16, 2)]
+    start, length, i = -1, 1, 0
+    while i < 8:
+        j = i
+        while j < 8 and groups[j] == 0:
+            j += 1
+        if j - i > length:
+            start, length = i, j - i
+        i = max(j, i + 1)
+    text = [f"{g:x}" for g in groups]
+    if start < 0:
+        return ":".join(text)
+    return ":".join(text[:start]) + "::" + ":".join(text[start + length:])
+
+
 def normalize_origin(url_or_origin: str) -> str:
     """Normalize a URL or origin to ``scheme://host[:port]``.
 
@@ -172,6 +211,11 @@ def normalize_origin(url_or_origin: str) -> str:
     host = (parts.hostname or "").lower()
     if not scheme or not host:
         raise VaultError(f"could not parse origin from {value!r}")
+    if ":" in host:
+        # urlsplit().hostname strips IPv6 brackets; a bare host like
+        # http://fd00:db8::1 is not a serialized origin and never matches
+        # the browser's location.origin, so put the brackets back.
+        host = f"[{_serialized_ipv6(host)}]"
     try:
         port = parts.port
     except ValueError as exc:
@@ -202,6 +246,7 @@ class VaultItemMeta:
     # ``origin`` is the first/primary one). Fill matching stays exact-origin against
     # this list — no wildcard or subdomain inference is ever derived from it.
     allowed_origins: tuple = ()
+    revision: int | None = None
 
     def to_dict(self) -> dict[str, Any]:
         out = {
@@ -211,6 +256,8 @@ class VaultItemMeta:
             "origin": self.origin,
             "created_at": self.created_at,
         }
+        if self.revision is not None:
+            out["revision"] = self.revision
         if self.identifier is not None:
             out["identifier"] = self.identifier
             out["identifier_type"] = self.identifier_type
@@ -576,53 +623,13 @@ class VaultStore:
         ``password`` stays in the encrypted secret payload. ``payment`` and
         ``address`` payloads remain fully secret.
         """
-        if kind not in VAULT_KINDS:
-            raise VaultError(f"unknown vault kind {kind!r} (expected one of {VAULT_KINDS})")
-        label = (label or "").strip()
-        if not label:
-            raise VaultError("label is required")
-        norm_origin: Optional[str] = None
-        identifier: Optional[str] = None
-        identifier_type: Optional[str] = None
-        secret = dict(secret)
-        if kind == "login":
-            if not origin:
-                raise VaultError("origin is required for login items")
-            norm_origin = normalize_origin(origin)
-            id_type = secret.pop("identifier_type", None)
-            if id_type not in LOGIN_IDENTIFIER_TYPES:
-                raise VaultError(
-                    f"identifier_type must be one of {LOGIN_IDENTIFIER_TYPES}"
-                )
-            identifier = str(secret.pop("identifier", "") or "").strip()
-            if not identifier or not secret.get("password"):
-                raise VaultError("login items require identifier and password")
-            identifier_type = str(id_type)
-            # Login secret payload is password (+ optional TOTP seed); identifier lives in
-            # metadata and any stray origin echo is dropped.
-            otp_secret = normalize_otp_secret(str(secret.get("otp_secret") or ""))
-            secret = {"password": secret["password"], **({"otp_secret": otp_secret} if otp_secret else {})}
-        elif kind == "api_key":
-            _reject_unknown_fields(kind, secret, SECRET_FIELDS[kind])
-            secret = {k: v.strip() for k, v in secret.items() if isinstance(v, str) and v.strip()}
-            _require_fields(kind, secret)
-        else:
-            allowed = PAYMENT_FIELDS if kind == "payment" else ADDRESS_FIELDS
-            secret = {k: str(v) for k, v in secret.items() if k in allowed and str(v or "").strip()}
-            _require_fields(kind, secret)
-            if origin:
-                norm_origin = normalize_origin(origin)
-
+        fields = self._validated(kind, label, secret, origin)
         item_id = f"vault_{uuid.uuid4().hex[:12]}"
         record = {
             "id": item_id,
             "kind": kind,
-            "label": label,
-            "origin": norm_origin,
+            **fields,
             "created_at": datetime.now(UTC).isoformat(),
-            "identifier_type": identifier_type,
-            "identifier": identifier,
-            "secret": dict(secret),
         }
         with self._locked():
             items = self._read_all()
@@ -637,11 +644,14 @@ class VaultStore:
         label: Optional[str] = None,
         origin: Optional[str] = None,
         secret: Optional[dict[str, Any]] = None,
+        expected_revision: int | None = None,
     ) -> VaultItemMeta:
         """Edit an item in place; the kind never changes. ``secret`` maps field names to new values: a
         missing or blank field keeps the stored value, a non-blank one replaces it (a login's
         ``identifier`` / ``identifier_type`` are metadata, the rest is encrypted payload). An
-        unknown field or a result that fails ``add_item``'s rules raises and writes nothing."""
+        unknown field or a result that fails ``add_item``'s rules raises and writes nothing. With
+        ``expected_revision`` the edit is refused (``VaultRevisionConflict``) when the item changed
+        since that revision was listed; every successful edit advances the revision."""
         if secret is not None and not isinstance(secret, dict):
             raise VaultError("secret must be an object of fields")
         with self._locked():
@@ -649,7 +659,15 @@ class VaultStore:
             index = next((i for i, rec in enumerate(items) if rec.get("id") == item_id), None)
             if index is None:
                 raise VaultError(f"no vault item with id {item_id!r}")
-            items[index] = self._updated(items[index], label, origin, secret or {})
+            rec = items[index]
+            revision = rec.get("revision", 0)
+            if expected_revision is not None and revision != expected_revision:
+                raise VaultRevisionConflict("This item changed. Reopen it before saving.")
+            items[index] = {
+                **self._updated(rec, label, origin, secret or {}),
+                "revision": revision + 1,
+                "updated_at": datetime.now(UTC).isoformat(),
+            }
             self._write_all(items)
             return self._meta(items[index])
 
@@ -714,6 +732,13 @@ class VaultStore:
                     return self._meta(rec)
         return None
 
+    def snapshot(self) -> dict[str, tuple[VaultItemMeta, dict[str, Any]]]:
+        """Every item's metadata and secret payload from ONE locked read, by id (server-side only, like
+        ``resolve_secret``): a fill checks the origin and resolves the secret from the same edit."""
+        with self._locked():
+            return {str(rec.get("id")): (self._meta(rec), dict(rec.get("secret") or {}))
+                    for rec in self._read_all()}
+
     def resolve_secret(self, item_id: str) -> dict[str, Any]:
         """Resolve the decrypted secret payload for server-side use ONLY.
 
@@ -727,6 +752,57 @@ class VaultStore:
         raise VaultError(f"no vault item with id {item_id!r}")
 
     @staticmethod
+    def _validated(
+        kind: str, label: str, secret: dict[str, Any], origin: Optional[str]
+    ) -> dict[str, Any]:
+        """The stored fields (label, origin, identifier_type, identifier, secret) for a full item,
+        or ``VaultError`` — the one validation path ``add_item`` and ``update_item`` share."""
+        if kind not in VAULT_KINDS:
+            raise VaultError(f"unknown vault kind {kind!r} (expected one of {VAULT_KINDS})")
+        label = (label or "").strip()
+        if not label:
+            raise VaultError("label is required")
+        norm_origin: Optional[str] = None
+        identifier: Optional[str] = None
+        identifier_type: Optional[str] = None
+        secret = dict(secret)
+        if kind == "login":
+            if not origin:
+                raise VaultError("origin is required for login items")
+            norm_origin = normalize_origin(origin)
+            id_type = secret.pop("identifier_type", None)
+            if id_type not in LOGIN_IDENTIFIER_TYPES:
+                raise VaultError(
+                    f"identifier_type must be one of {LOGIN_IDENTIFIER_TYPES}"
+                )
+            identifier = str(secret.pop("identifier", "") or "").strip()
+            if not identifier or not secret.get("password"):
+                raise VaultError("login items require identifier and password")
+            identifier_type = str(id_type)
+            # Login secret payload is password (+ optional TOTP seed); identifier lives in
+            # metadata and any stray origin echo is dropped.
+            otp_secret = normalize_otp_secret(str(secret.get("otp_secret") or ""))
+            secret = {"password": secret["password"], **({"otp_secret": otp_secret} if otp_secret else {})}
+        elif kind == "api_key":
+            _reject_unknown_fields(kind, secret, SECRET_FIELDS[kind])
+            secret = {k: v.strip() for k, v in secret.items() if isinstance(v, str) and v.strip()}
+            _require_fields(kind, secret)
+        else:
+            allowed = PAYMENT_FIELDS if kind == "payment" else ADDRESS_FIELDS
+            secret = {k: str(v) for k, v in secret.items() if k in allowed and str(v or "").strip()}
+            _require_fields(kind, secret)
+            if origin:
+                norm_origin = normalize_origin(origin)
+
+        return {
+            "label": label,
+            "origin": norm_origin,
+            "identifier_type": identifier_type,
+            "identifier": identifier,
+            "secret": dict(secret),
+        }
+
+    @staticmethod
     def _meta(rec: dict[str, Any]) -> VaultItemMeta:
         identifier = rec.get("identifier")
         return VaultItemMeta(
@@ -735,6 +811,7 @@ class VaultStore:
             label=str(rec.get("label", "")),
             origin=rec.get("origin"),
             created_at=str(rec.get("created_at", "")),
+            revision=rec.get("revision", 0),
             identifier_type=rec.get("identifier_type") if identifier else None,
             identifier=identifier or None,
             has_otp=bool((rec.get("secret") or {}).get("otp_secret")),

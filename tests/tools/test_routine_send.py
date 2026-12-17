@@ -26,9 +26,11 @@ from gateway.session_cron import _run_identified
 from tests.fakes.fake_llm_provider import FakeLLMServer, Text, ToolCall, write_hermes_home
 from tests.tools import test_bot_mode_drafts as drafts
 from tests.tools import test_mcp_action_gate as action_gate
-from tools import approval, approval_context, mcp_action_gate, slack_tools
-from tools import mcp_tool_handlers as handlers
-from tools import mcp_tool_registration as registration
+from tools import mcp_action_gate, slack_tools
+from approval import gate as approval
+from approval import context as approval_context
+from tools.mcp import handlers
+from tools.mcp import handlers as registration
 from tools.bot_mode_drafts import NOT_SENT_NOBODY_TO_ASK, review_outbound
 from tools.cronjob_tools import _cronjob_handler
 
