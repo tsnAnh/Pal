@@ -33,7 +33,7 @@ Sources of truth — two axes, composed per target:
 Desktop build identity comes from HERMES_PAYLOAD_TAG / HERMES_BUILD_COMMIT:
 Canary uses yellow/dark-yellow backgrounds. Commit builds use red/dark-red
 and a seven-character SHA badge. The girl and tile geometry do not change.
-Only apps/desktop outputs use this identity. Website, bootstrap, dashboard,
+Only apps/desktop outputs use this identity. Dashboard
 and the shared master SVGs retain the default brand.
 
 The girl's position and uniform scale are registered to the reference artwork.
@@ -65,28 +65,12 @@ Outputs (99 files):
   apps/desktop/assets/icon.icon/icon.json             Icon Composer manifest (macOS 26)
   apps/desktop/assets/icon.icon/Assets/art-*.png      1024 girl (+ commit badge), light/dark
   apps/desktop/assets/icon.icon/Assets/mono.png       1024 Clear/Tinted material (grayscale + opacity)
-  apps/bootstrap-installer/src-tauri/icons/icon.icon/**  same package, unbranded (Tauri bundle.icon)
   apps/desktop/assets/appx/<Logo>[.scale-N].png       MSIX logos at 100/125/150/200/400% (wide: squircle centered)
   apps/desktop/assets/appx/Square44x44Logo.targetsize-N[_altform-(light)unplated].png
                                                       taskbar/Start bitmaps 16..256; unplated = dark tile
   apps/desktop/public/apple-touch-icon.png            1024x1024 squircle
   apps/desktop/public/nous-girl.png                   256x256 squircle, black girl (light mark)
   apps/desktop/public/nous-girl-dark.png              256x256 squircle, white girl (dark mark)
-  apps/bootstrap-installer/src-tauri/icons/32x32.png       32x32
-  apps/bootstrap-installer/src-tauri/icons/128x128.png     128x128
-  apps/bootstrap-installer/src-tauri/icons/128x128@2x.png  256x256
-  apps/bootstrap-installer/src-tauri/icons/icon.ico        16,32,64,128,256
-  apps/bootstrap-installer/src-tauri/icons/icon.icns       16..1024
-  apps/bootstrap-installer/public/nous-girl.png   256x256 squircle mark (light)
-  website/static/img/logo.png                     1772x1799 girl alone, transparent (light)
-  website/static/img/logo-dark.png                1772x1799 girl alone, transparent (dark)
-  website/static/img/nous-logo.png                150x150 on white (opaque)
-  website/static/img/nous-logo-dark.png           150x150 on #0d1117 (opaque)
-  website/static/img/favicon-16x16.png            16x16
-  website/static/img/favicon-32x32.png            32x32
-  website/static/img/apple-touch-icon.png         180x180
-  website/static/img/favicon.ico                  16,32,48
-  website/static/img/favicon.svg                  copy of the light master
   web/public/favicon.ico                          16,32,48
 """
 
@@ -221,25 +205,11 @@ CHECK_SIZES: dict[str, tuple[str, tuple[int, int]]] = {
     **({"apps/desktop/assets/icon.icon/Assets/border-light.png": ("PNG", (1024, 1024)),
         "apps/desktop/assets/icon.icon/Assets/border-dark.png": ("PNG", (1024, 1024))} if BORDER_ENABLED else {}),
     "apps/desktop/assets/icon.icon/Assets/mono.png": ("PNG", (1024, 1024)),
-    "apps/bootstrap-installer/src-tauri/icons/icon.icon/Assets/art-light.png": ("PNG", (1024, 1024)),
-    "apps/bootstrap-installer/src-tauri/icons/icon.icon/Assets/art-dark.png": ("PNG", (1024, 1024)),
-    "apps/bootstrap-installer/src-tauri/icons/icon.icon/Assets/mono.png": ("PNG", (1024, 1024)),
     "apps/desktop/assets/icon.icon/Assets/art-light.png": ("PNG", (1024, 1024)),
     "apps/desktop/assets/icon.icon/Assets/art-dark.png": ("PNG", (1024, 1024)),
     "apps/desktop/public/apple-touch-icon.png": ("PNG", (1024, 1024)),
     "apps/desktop/public/nous-girl.png": ("PNG", (256, 256)),
     "apps/desktop/public/nous-girl-dark.png": ("PNG", (256, 256)),
-    "apps/bootstrap-installer/src-tauri/icons/32x32.png": ("PNG", (32, 32)),
-    "apps/bootstrap-installer/src-tauri/icons/128x128.png": ("PNG", (128, 128)),
-    "apps/bootstrap-installer/src-tauri/icons/128x128@2x.png": ("PNG", (256, 256)),
-    "apps/bootstrap-installer/public/nous-girl.png": ("PNG", (256, 256)),
-    "website/static/img/logo.png": ("PNG", (1772, 1799)),
-    "website/static/img/logo-dark.png": ("PNG", (1772, 1799)),
-    "website/static/img/nous-logo.png": ("PNG", (150, 150)),
-    "website/static/img/nous-logo-dark.png": ("PNG", (150, 150)),
-    "website/static/img/favicon-16x16.png": ("PNG", (16, 16)),
-    "website/static/img/favicon-32x32.png": ("PNG", (32, 32)),
-    "website/static/img/apple-touch-icon.png": ("PNG", (180, 180)),
 }
 
 # (relpath, kind, arg)
@@ -267,27 +237,6 @@ TARGETS: list[tuple[str, str, object]] = [
     ("apps/desktop/assets/icon-mac.png", "png_mac", 1024),
     ("apps/desktop/public/nous-girl.png", "girl_light", 256),
     ("apps/desktop/public/nous-girl-dark.png", "girl_dark", 256),
-    ("apps/bootstrap-installer/src-tauri/icons/32x32.png", "png", 32),
-    ("apps/bootstrap-installer/src-tauri/icons/128x128.png", "png", 128),
-    ("apps/bootstrap-installer/src-tauri/icons/128x128@2x.png", "png", 256),
-    ("apps/bootstrap-installer/src-tauri/icons/icon.ico", "ico", [16, 32, 64, 128, 256]),
-    ("apps/bootstrap-installer/src-tauri/icons/icon.icns", "icns", None),
-    # Tauri's bundler compiles an Icon Composer package from `bundle.icon`
-    # (actool >= 26) into Assets.car; the unbranded twin of the desktop package.
-    ("apps/bootstrap-installer/src-tauri/icons/icon.icon/icon.json", "icon_manifest", None),
-    ("apps/bootstrap-installer/src-tauri/icons/icon.icon/Assets/art-light.png", "icon_art", "black"),
-    ("apps/bootstrap-installer/src-tauri/icons/icon.icon/Assets/art-dark.png", "icon_art", "white"),
-    ("apps/bootstrap-installer/src-tauri/icons/icon.icon/Assets/mono.png", "icon_mono", None),
-    ("apps/bootstrap-installer/public/nous-girl.png", "girl_light", 256),
-    ("website/static/img/logo.png", "logo", None),
-    ("website/static/img/logo-dark.png", "logo_dark", None),
-    ("website/static/img/nous-logo.png", "png_white", 150),
-    ("website/static/img/nous-logo-dark.png", "png_dark_white", 150),
-    ("website/static/img/favicon-16x16.png", "png", 16),
-    ("website/static/img/favicon-32x32.png", "png", 32),
-    ("website/static/img/apple-touch-icon.png", "png", 180),
-    ("website/static/img/favicon.ico", "ico", [16, 32, 48]),
-    ("website/static/img/favicon.svg", "svg_copy", None),
     ("web/public/favicon.ico", "ico", [16, 32, 48]),
 ]
 
@@ -732,10 +681,10 @@ def icon_manifest(art: IconArt) -> str:
 
 # ─── rendering ──────────────────────────────────────────────────────────────
 
-def render(master: str, size: int, *, background: str | None = None) -> Image.Image:
+def render(master: str, size: int) -> Image.Image:
     """Render a master to an RGBA PNG of `size`x`size`."""
     data = resvg_py.svg_to_bytes(
-        svg_string=master, width=size, height=size, background=background
+        svg_string=master, width=size, height=size
     )
     return Image.open(io.BytesIO(data)).convert("RGBA")
 
@@ -780,15 +729,6 @@ def girl_mark(art: IconArt, kind: str, size: int) -> Image.Image:
     return render_svg(compose_svg(art, girl, bg), size)
 
 
-def build_logo_image(art: IconArt, dark: bool = False) -> Image.Image:
-    """1772x1799 wordmark: the girl alone on transparency (no frame), centered.
-    Light = black girl, dark = white girl — the consuming surface's background
-    (navbar light/dark) shows through."""
-    W, H = 1772, 1799
-    svg = f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {W} {H}">\n  {girl_layer(art, "white" if dark else "black", (0, 0, W, H))}\n</svg>\n'
-    return render_svg(svg, (W, H))
-
-
 def target_bytes(art: IconArt, kind: str, arg: object) -> bytes:
     """Produce the exact bytes for one target. Shared by write + check."""
     if kind == "svg":
@@ -807,10 +747,6 @@ def target_bytes(art: IconArt, kind: str, arg: object) -> bytes:
         save_png(render(art.master_mac, arg), buf)
     elif kind == "png_dark":
         save_png(render(art.master_dark if arg >= BADGE_MIN_SIZE else art.master_dark_small, arg), buf)
-    elif kind == "png_white":
-        render(art.master, arg, background="#ffffff").convert("RGB").save(buf, "PNG", optimize=True)
-    elif kind == "png_dark_white":
-        render(art.master_dark, arg, background=DARK_HEX).convert("RGB").save(buf, "PNG", optimize=True)
     elif kind in ("girl_light", "girl_dark"):
         save_png(girl_mark(art, kind, arg), buf)
     elif kind == "icon_border":
@@ -844,10 +780,6 @@ def target_bytes(art: IconArt, kind: str, arg: object) -> bytes:
         canvas = Image.new("RGBA", (w, h), (0, 0, 0, 0))
         paste_centered(canvas, render(art.master, tile))
         canvas.save(buf, "PNG")
-    elif kind == "logo":
-        build_logo_image(art, dark=False).save(buf, "PNG")
-    elif kind == "logo_dark":
-        build_logo_image(art, dark=True).save(buf, "PNG")
     else:
         raise ValueError(f"unknown kind {kind!r}")
     return buf.getvalue()
@@ -973,7 +905,6 @@ def cmd_check(source: Path, out: Path) -> int:
     for rel, sizes in (
         ("apps/desktop/assets/icon.ico", [16, 24, 32, 48, 64, 128, 256]),
         ("apps/desktop/assets/icon-dark.ico", [16, 24, 32, 48, 64, 128, 256]),
-        ("apps/bootstrap-installer/src-tauri/icons/icon.ico", [16, 32, 64, 128, 256]),
     ):
         path = out / rel
         if not path.exists():

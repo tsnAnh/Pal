@@ -1,14 +1,13 @@
 # tools/ + toolsets.py + model_tools.py — model tools
 
 Applies on top of the root `AGENTS.md`: settle the **Footprint Ladder** before adding anything here.
-Most capabilities should NOT be core tools. Long-form: `website/docs/developer-guide/adding-tools.md`,
-`tools-runtime.md`.
+Most capabilities should NOT be core tools.
 
 ## Registry and discovery
 
 `tools/registry.py` has no deps and is imported by every tool file; each `tools/*.py` calls
 `registry.register()` at import time; `model_tools.py` imports the registry and triggers discovery
-(`discover_builtin_tools()`), then `run_agent.py`, `cli.py`, `batch_runner.py`, `environments/`
+(`discover_builtin_tools()`), then `run_agent.py`, `cli.py`, `environments/`
 consume it. Any `tools/*.py` with a top-level `registry.register()` is imported automatically — no
 manual import list. A tool that is a whole package (`tools/connectors/`) registers from
 `tools/<pkg>/tool.py`, the only file discovery scans inside a package; every sibling in the package
@@ -178,7 +177,7 @@ Esc, the Desktop/TUI Stop button, a message that interrupts, `session.interrupt`
 `async_delegation.interrupt_for_session`. Only the explicit `/stop` command (gateway busy AND idle paths, CLI
 and Desktop process stop) and session close/reset end them. Depth>0 delegations are always synchronous
 (`_model_background_value`), so a stop recurses through the child's own `_active_children` fan-out; an
-interrupted entry's `summary` is the child's last real assistant text (`_build_result_entry`). API: `website/docs/developer-guide/subagent-lifecycle-api.md`.
+interrupted entry's `summary` is the child's last real assistant text (`_build_result_entry`).
 
 ## Tests
 

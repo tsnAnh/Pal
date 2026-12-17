@@ -1,7 +1,3 @@
-<p align="center">
-  <img src="assets/pal/icon.png" alt="Pal app icon: a white blob face on black" width="128" height="128">
-</p>
-
 <h1 align="center">Pal: your own AI agents on iPhone and Mac</h1>
 
 <p align="center">
@@ -14,13 +10,6 @@
   <img src="https://img.shields.io/badge/iOS%20%7C%20macOS-26%2B-black?style=for-the-badge&logo=swift" alt="iOS and macOS 26 or later">
   <a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT-green?style=for-the-badge" alt="MIT License"></a>
   <a href="README.hermes-agent.md"><img src="https://img.shields.io/badge/Built%20on-Hermes%20Agent-blueviolet?style=for-the-badge" alt="Built on Hermes Agent by Nous Research"></a>
-</p>
-
-<p align="center">
-  <img src="assets/pal/home.png" width="23%" alt="Pal home screen: a roster of personal AI bots with animated blob avatars">
-  <img src="assets/pal/chat.png" width="23%" alt="Chatting with an AI agent bot in Pal on iPhone">
-  <img src="assets/pal/bot-profile.png" width="23%" alt="Bot profile with library, model, Slack, Telegram, vault and routines settings">
-  <img src="assets/pal/connect-apps.png" width="23%" alt="Connect apps: give your AI bots access to Calendar, Reminders, GitHub, Linear and Notion">
 </p>
 
 > [!WARNING]
