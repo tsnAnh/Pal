@@ -252,7 +252,7 @@ async def test_local_viewer_silence(case, tmp_path, monkeypatch, record_property
             else:
                 # Suppressible automation replies wait for their final disposition;
                 # ordinary human controls still stream exactly as before.
-                assert "".join(t for t in deltas if t) == (answer if human else ""), receipt
+                assert "".join(t for t in deltas if t) == (answer if human and answer != SILENT else ""), receipt
                 if human:
                     assert "needed a reply" in complete["text"], receipt
                 else:
