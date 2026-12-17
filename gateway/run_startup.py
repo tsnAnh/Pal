@@ -83,7 +83,6 @@ def recover_left_core_at_gateway_start() -> bool:
     return any(name not in moved for name in installed)  # every catalog platform install ships one
 
 
-
 def _own_policy_envs(platform) -> Optional[tuple]:
     """``(dm_policy_env, group_policy_env, allow_all_env)`` for a platform that declares
     ``own_policy_env``, else None. The live entry wins; a bundled platform whose entry is absent

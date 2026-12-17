@@ -140,8 +140,6 @@ def run_remote(
             code="TOOL_NOT_FOUND",
         )
 
-    from tools.connectors.gateway.files import execute_with_files  # health: allow PLC0415 -- files pulls the device-transfer stack: `import tools.connectors.gateway.bridge` is 114 modules lazy, 1325 eager, and evals/brevity imports it through the gateway
-
     # Try the conventional prefix first; only confirmed misses get a literal retry.
     sent = [dataclass_replace(plan, tool=vendor_slug_candidates(plan.connector, plan.tool)[0]) for plan in planned]
     connect = functools.cache(client_factory or functools.partial(
@@ -156,6 +154,7 @@ def run_remote(
 
 def _execute(connect: Callable[[], Any], planned: list, task_id: Optional[str],
              dispatch_id: Optional[str]) -> list[dict[str, Any]]:
+    from tools.connectors.gateway.files import execute_with_files  # health: allow PLC0415 -- files pulls the device-transfer stack: `import tools.connectors.gateway.bridge` is 114 modules lazy, 1325 eager, and evals/brevity imports it through the gateway
     try:
         return splice_remote_results(planned, execute_with_files(connect(), planned, task_id))
     except ToolGatewayError as exc:
