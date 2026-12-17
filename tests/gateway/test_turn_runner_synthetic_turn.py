@@ -3,13 +3,14 @@ from types import SimpleNamespace
 
 import pytest
 
+from gateway.config import Platform
 from gateway.run_turn_runner import TurnRunner
 from gateway.turn_context import TurnContext
 
 
 def _run(display_kind, run_conversation):
     ctx = TurnContext(message="hello", session_id="s", session_key="k", persist_user_display_kind=display_kind,
-                      source=SimpleNamespace(user_id="u", user_name="U", is_bot=False))
+                      source=SimpleNamespace(platform=Platform.TELEGRAM, user_id="u", user_name="U", is_bot=False))
     runner = TurnRunner(SimpleNamespace(session_authority=None, _consume_pending_native_image_paths=lambda key: []), ctx)
     runner._run_conversation_with_approval(SimpleNamespace(run_conversation=run_conversation), [], None, None, None)
 
