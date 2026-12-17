@@ -200,6 +200,8 @@ def test_unknown_or_empty_selector_is_a_usage_error(selector):
 
 def test_valid_selector_runs_its_check_and_keeps_its_status(tmp_path):
     repo = _engine_repo(tmp_path)
+    switch = (repo / _SWITCH).read_text(encoding="utf-8")
+    _commit(repo, {_SWITCH: re.sub(r'(?m)^ENFORCEMENT = ".*"$', 'ENFORCEMENT = "blocking"', switch)})
     _write(repo, {"pkg/c.py": _SWALLOW})
     _git(repo, "add", "--", "pkg/c.py")
     proc = _check(repo, "--staged", "--only", "health,shebangs", "--base", "HEAD")
