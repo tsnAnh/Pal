@@ -43,12 +43,12 @@ METRIC_FIX = {
     " judged); fix the syntax, or report the measurer bug",
 }
 
-PY_EXCLUDE = ("apps/docs/*", "*/node_modules/*", "node_modules/*")
+PY_EXCLUDE = ("*/node_modules/*", "node_modules/*")
 TS_EXCLUDE = PY_EXCLUDE + ("*.d.ts", "*/dist/*", "*/build/*", "*/generated/*", "*.generated.ts")
 TESTS = ("tests/*", "*/tests/*", "tests-js/*", "*/conftest.py")
 # One-shot processes that serve a single profile (CI/release scripts, skill scripts run as a
 # child with a scoped env, installers): the profile-scope rules don't apply to them.
-SINGLE_PROFILE = TESTS + ("scripts/*", "skills/*", "optional-skills/*", "evals/*", "setup.py")
+SINGLE_PROFILE = TESTS + ("scripts/*", "skills/*", "optional-skills/*", "setup.py")
 
 
 @dataclass(frozen=True)
@@ -165,7 +165,7 @@ RULES: tuple[Rule, ...] = (
          " `hermes_cli.sqlite_safe_read.connect_tracked(..., tracking_path=<the db path>)`"
          " so `has_live_connection()` / `offline_file_access()` see the fd; a deliberately offline"
          " file (snapshot, scratch copy, quarantined file) takes `# health: allow HX015 -- <why>`",
-         "ast", blocking=WARN_UNTIL_REPLAYED, exclude=TESTS + ("evals/*",)),
+         "ast", blocking=WARN_UNTIL_REPLAYED, exclude=TESTS),
     # Tests: a fixed delay is a race against the runner's load (the usual flake).
     Rule("HX013", "wall-clock sleep in a test", "wait for the condition, not the clock: an"
          " Event the code under test sets (`threading.Event` / `asyncio.Event`, `.wait(timeout=)`),"

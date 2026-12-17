@@ -90,7 +90,7 @@ def test_usage_is_queued_through_the_writer_handle_with_every_keyword(tmp_path, 
 
 
 def test_forensics_parser_reads_the_new_fields(tmp_path):
-    from evals.postmortem.forensics.logcalls import parse_logs
+    from tests.fixtures.eval_probes.logcalls import parse_logs
     log = tmp_path / "agent.log"
     log.write_text(
         "2026-09-06 19:32:08,549 INFO [s1] agent.conversation_loop: API call #3: model=anthropic/claude-fable-5.1 provider=nous "

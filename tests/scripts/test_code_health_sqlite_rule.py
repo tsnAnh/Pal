@@ -53,9 +53,9 @@ def test_untracked_state_connect_shapes(src, flagged):
 
 @pytest.mark.parametrize("path, applies", [
     ("hermes_cli/backup.py", True), ("gateway/x.py", True),
-    ("tests/test_x.py", False), ("evals/run.py", False),
+    ("tests/test_x.py", False),
 ])
-def test_scope_skips_tests_and_evals(path, applies):
+def test_scope_skips_tests(path, applies):
     assert rule_applies(RULES_BY_ID["HX015"], path) is applies
 
 

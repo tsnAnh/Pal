@@ -37,7 +37,7 @@ from pathlib import Path
 REPO = Path(__file__).resolve().parents[2]
 PIN_FILE = ".github/codeql/trusted-functions.json"
 # codeql.yml's paths-ignore for Python, plus dependency and cache dirs: a lookalike there is never scanned.
-_UNSCANNED_PATHS = frozenset({"tests", "tests-js", "evals", "contributors", ".github/codeql/canaries"})
+_UNSCANNED_PATHS = frozenset({"tests", "tests-js", "contributors", ".github/codeql/canaries"})
 _UNSCANNED_DIRS = frozenset({"__tests__", "node_modules", "__pycache__"})
 
 

@@ -22,7 +22,7 @@ def test_gateway_failure_writer_preserves_accepted_turn_identity(tmp_path):
     result = subprocess.run(
         [
             sys.executable,
-            str(root / "evals/gateway_failure_ownership/probe.py"),
+            str(root / "tests/fixtures/eval_probes/failure_ownership_probe.py"),
             str(root),
             str(receipt),
         ],

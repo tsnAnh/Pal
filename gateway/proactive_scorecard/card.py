@@ -71,8 +71,7 @@ _SPEC: Mapping[str, Spec] = MappingProxyType({spec.key: spec for spec in SPECS})
 _LEDGER_KEYS = ("kept_rate", "follow_through")
 _REACH_KEYS = ("idle_reach_acted_share",)
 _ALWAYS_NA = MappingProxyType({
-    "missed_needed_asks": "n/a: replay only; a live transcript has no counterfactual "
-                          "(python -m evals.proactive_eval replay)",
+    "missed_needed_asks": "n/a: replay only; a live transcript has no counterfactual",
 })
 
 
