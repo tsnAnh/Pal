@@ -11,7 +11,6 @@ NOTE = '[@mentions resolved from the Bot Mode roster: @faker-kit = agent profile
 @pytest.mark.asyncio
 async def test_the_note_is_committed_cleaned_and_refused_when_malformed(tmp_path, monkeypatch):
     from gateway.session_controls import AuthorityConnection
-    from hermes_state_runtime import list_session_admissions
 
     async def answer(event):
         return 'ok'
@@ -29,10 +28,10 @@ async def test_the_note_is_committed_cleaned_and_refused_when_malformed(tmp_path
         assert refused['error']['message'] == 'invalid_params'
     finally:
         await connection.close()
-    rows = {row['request_id']: row for row in list_session_admissions(authority.db, session_id='s', pending_only=False)}
-    assert rows['padded']['payload']['cli_turn_v1'] == {'turn_context': NOTE}
-    assert 'cli_turn_v1' not in rows['blank']['payload']
-    assert rows['huge']['payload']['cli_turn_v1'] == {'turn_context': 'x' * 4000}
+    rows = {row.request_id: row for row in authority.persistence.admissions.list(session_id='s', pending_only=False)}
+    assert rows['padded'].payload['cli_turn_v1'] == {'turn_context': NOTE}
+    assert 'cli_turn_v1' not in rows['blank'].payload
+    assert rows['huge'].payload['cli_turn_v1'] == {'turn_context': 'x' * 4000}
     assert 'bad' not in rows
 
 
