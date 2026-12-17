@@ -1072,7 +1072,7 @@ def main(argv=None) -> int:
                    help="enable a declared dependency extra in the venv (repeatable)")
     p.add_argument("--without", action="append", default=[], metavar="NAME",
                    help="leave an optional default package (chromium, cua-driver) or a recorded extra outside "
-                        "[all] (matrix, ...) out of this and every later default install and update; "
+                        "[all] (feishu, ...) out of this and every later default install and update; "
                         "`hermes pm install NAME` / `--extra NAME` opts back in (repeatable)")
     p.add_argument("--tools-only", action="store_true",
                    help="install the tool closure, put it on PATH, and stop before the venv sync")

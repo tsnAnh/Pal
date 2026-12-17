@@ -70,9 +70,8 @@ node_modules
 **/package-lock.json
 **/npm-shrinkwrap.json
 !/apps/docs/package-lock.json
-!/scripts/whatsapp-bridge/package-lock.json
-/scripts/whatsapp-bridge/.hermes-npm-install.lock
-!/plugins/platforms/photon/sidecar/package-lock.json
+/scripts/whatsapp-bridge/
+/plugins/platforms/photon/
 browser-use/
 agent-browser/
 # Private keys

@@ -111,31 +111,6 @@ def setup_path(request, tmp_path, monkeypatch):
         json.dumps({"name": "synthetic-sidecar", "version": "1.0.0"}), encoding="utf-8"
     )
     name = request.param
-    if name == "whatsapp_gateway":
-        from plugins.platforms.whatsapp.adapter import WhatsAppAdapter
-
-        adapter = Mock(name="whatsapp", _set_fatal_error=Mock())
-        return lambda: WhatsAppAdapter._ensure_bridge_deps(adapter, bridge)
-    if name == "whatsapp_cli":
-        from hermes_cli.main_platform_setup import _whatsapp_install_bridge
-
-        return lambda: _whatsapp_install_bridge(bridge)
-    if name == "whatsapp_web":
-        from hermes_cli.web_routers.messaging import (
-            _ensure_whatsapp_bridge_dependencies,
-        )
-
-        return lambda: _ensure_whatsapp_bridge_dependencies(bridge)
-    if name.startswith("photon_"):
-        module = importlib.import_module(
-            "plugins.platforms.photon." + ("cli" if name == "photon_cli" else "adapter")
-        )
-        monkeypatch.setattr(module, "_sidecar_dir", lambda: bridge)
-        return (
-            module._install_sidecar
-            if name == "photon_cli"
-            else module._reinstall_sidecar_deps
-        )
     if name == "lsp_npm":
         from agent.lsp import install as lsp_install
 
@@ -150,11 +125,6 @@ def setup_path(request, tmp_path, monkeypatch):
 
 
 SETUP_PATHS = [
-    "whatsapp_gateway",
-    "whatsapp_cli",
-    "whatsapp_web",
-    "photon_gateway",
-    "photon_cli",
     "plugin_sidecar",
     "lsp_npm",
 ]

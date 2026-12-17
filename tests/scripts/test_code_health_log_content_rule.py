@@ -51,8 +51,8 @@ def test_ignores_metadata_debug_and_transport_payloads(src):
 
 @pytest.mark.parametrize("path, applies", [
     ("gateway/run_turn.py", True), ("gateway/platforms/webhook.py", True),
-    ("plugins/platforms/email/adapter.py", True), ("agent/turn_x.py", False),
-    ("tests/gateway/test_x.py", False), ("plugins/platforms/email/tests/test_x.py", False),
+    ("plugins/platforms/telegram/adapter.py", True), ("agent/turn_x.py", False),
+    ("tests/gateway/test_x.py", False), ("plugins/platforms/telegram/tests/test_x.py", False),
 ])
 def test_scope_is_gateway_and_platform_plugins(path, applies):
     assert rule_applies(RULES_BY_ID["HX017"], path) is applies

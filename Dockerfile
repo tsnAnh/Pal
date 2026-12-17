@@ -256,7 +256,7 @@ FROM runtime_base AS python_deps
 # except its `opt-in-extras` (kittentts, whose closure pulls torch): the same set
 # a native bundle builds (scripts/bundles/native.py). The image used to bake a
 # hand-picked --extra list and fell behind the bundles whenever an extra was
-# missing from it: google-chat, fal and documents were added one at a time, and
+# missing from it: fal and documents were added one at a time, and
 # firecrawl never was, so web_extract on hosted agents depended on installing
 # it at first use, which is refused wherever lazy installs are off.
 #
@@ -325,22 +325,6 @@ FROM python_deps AS runtime
 COPY --from=frontend_build /opt/products/typescript /opt/hermes/node_modules/typescript
 RUN mkdir -p /opt/hermes/node_modules/.bin && \
     ln -s ../typescript/bin/tsc /opt/hermes/node_modules/.bin/tsc
-
-# ---------- Photon iMessage sidecar deps (baked, NS-606) ----------
-# The photon plugin's Node sidecar needs its own node_modules
-# (spectrum-ts). The install tree is immutable at runtime, so a lazy
-# `npm ci` on first connect would hit EROFS — bake the deps here instead
-# (deterministic installs, NS-559). The patch script is copied alongside
-# the manifests because package.json's postinstall runs it, which also
-# means the spectrum-ts patch is applied at build time. Layer-cached:
-# only re-runs when the sidecar manifests/patch change.
-COPY plugins/platforms/photon/sidecar/package.json \
-     plugins/platforms/photon/sidecar/package-lock.json \
-     plugins/platforms/photon/sidecar/patch-spectrum-mixed-attachments.mjs \
-     plugins/platforms/photon/sidecar/
-RUN cd plugins/platforms/photon/sidecar && \
-    npm ci --no-audit --fetch-retries=5 && \
-    npm cache clean --force
 
 # Shared product outputs are independent of application dependency assembly.
 COPY --from=frontend_build /opt/products/tui /opt/hermes/ui-tui

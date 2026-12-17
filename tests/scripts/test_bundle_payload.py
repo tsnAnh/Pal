@@ -17,17 +17,8 @@ from scripts.build.launchers import posix_launcher
 from scripts.bundles.desktop import release_version
 
 
-def test_sealed_snapshot_keeps_the_whatsapp_bridge(tmp_path):
-    """Desktop and Store payloads exclude scripts/ but still run the WhatsApp bridge."""
-    root = Path(__file__).resolve().parents[2]
-    destination = tmp_path / "agent"
-    snapshot(root, "HEAD", destination, exclude=INERT_SNAPSHOT_DIRS)
-    assert (destination / "scripts/whatsapp-bridge/bridge.js").is_file()
-    assert not (destination / "scripts/bundles/payload.py").exists()
-
-
 def test_sealed_snapshot_excludes_contributors_tree(tmp_path):
-    """CI-only repository-root contributors/ stays out of sealed payloads while runtime trees survive."""
+    """CI-only repository-root contributors/ and scripts/ stay out of sealed payloads."""
     repo = tmp_path / "repo"
     repo.mkdir()
     git = ["git", "-c", "user.name=Fixture", "-c", "user.email=fixture@example.test"]
@@ -36,8 +27,8 @@ def test_sealed_snapshot_excludes_contributors_tree(tmp_path):
     (repo / "contributors/emails/someone@example.test").write_text("someone\n", encoding="utf-8")
     (repo / "hermes_cli").mkdir()
     (repo / "hermes_cli/main.py").write_text("VALUE = 1\n", encoding="utf-8")
-    (repo / "scripts/whatsapp-bridge").mkdir(parents=True)
-    (repo / "scripts/whatsapp-bridge/bridge.js").write_text("// bridge\n", encoding="utf-8")
+    (repo / "scripts/bundles").mkdir(parents=True)
+    (repo / "scripts/bundles/payload.py").write_text("VALUE = 2\n", encoding="utf-8")
     subprocess.run([*git, "add", "."], cwd=repo, check=True, capture_output=True)
     subprocess.run([*git, "commit", "-qm", "fixture"], cwd=repo, check=True)
 
@@ -46,7 +37,7 @@ def test_sealed_snapshot_excludes_contributors_tree(tmp_path):
 
     assert not (destination / "contributors").exists()
     assert (destination / "hermes_cli/main.py").is_file()
-    assert (destination / "scripts/whatsapp-bridge/bridge.js").is_file()
+    assert not (destination / "scripts").exists()
     # Source checkout is never mutated by snapshotting.
     assert (repo / "contributors/emails/someone@example.test").is_file()
 
@@ -68,15 +59,11 @@ def test_snapshot_carries_revision_bytes_regardless_of_builder_eol_config(tmp_pa
     (repo / ".gitattributes").write_bytes(b"*.ps1 text eol=crlf\n")
     (repo / "plain.json").write_bytes(b'{\n"a": 1\n}\n')
     (repo / "script.ps1").write_bytes(b"one\ntwo\n")
-    # Archived by the second, runtime-tree pass after scripts/ is excluded.
-    (repo / "scripts/whatsapp-bridge").mkdir(parents=True)
-    (repo / "scripts/whatsapp-bridge/notes.txt").write_bytes(b"one\ntwo\n")
     subprocess.run([*git, "add", "."], cwd=repo, check=True, capture_output=True)
     subprocess.run([*git, "commit", "-qm", "fixture"], cwd=repo, check=True)
     out = tmp_path / "out"
     snapshot(repo, "HEAD", out, exclude=INERT_SNAPSHOT_DIRS)
     assert (out / "plain.json").read_bytes() == b'{\n"a": 1\n}\n'
-    assert (out / "scripts/whatsapp-bridge/notes.txt").read_bytes() == b"one\ntwo\n"
     # Committed eol attributes still apply: only builder config is ignored.
     assert (out / "script.ps1").read_bytes() == b"one\r\ntwo\r\n"
 
