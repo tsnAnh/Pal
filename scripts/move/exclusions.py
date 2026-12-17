@@ -33,7 +33,6 @@ EXCLUDED: tuple[tuple[str, str, str], ...] = (
     ("hermes_cli/_launchers.py", "def print_runtime_command(", PERSISTED),
     ("hermes_bootstrap.py", "def _settle_interrupted_update(", TORN_UPDATE),
     (".github/actions/plugin-validate/action.yml", '"$_VALIDATOR_PYTHON" -I -m hermes_cli.main plugins validate "$_PLUGIN_PATH"', SHIPPED),
-    ("apps/bootstrap-installer/src-tauri/src/update.rs", 'if install_root.join("hermes_cli/_launchers.py").is_file() {', SHIPPED),
     ("apps/desktop/electron/desktop-uninstall.ts", "return ['-m', 'hermes_cli.uninstall', '--mode', mode]", SHIPPED),
     ("apps/desktop/electron/main.ts", "return directoryExists(root) && fileExists(path.join(root, 'hermes_cli', 'main.py'))", SHIPPED),
     ("apps/desktop/electron/main.ts", "script: path.join(root, 'hermes_cli', 'backup_sqlite.py'),", SHIPPED),

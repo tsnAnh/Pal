@@ -1,6 +1,0 @@
-{
- "config": [
-  "sessions.cron_retention_days"
- ],
- "slash_commands": []
-}

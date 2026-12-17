@@ -32,9 +32,8 @@ it with ``--print-baseline`` (``--strict-baseline`` turns those advisories into 
 
 Scope: every first-party ``.py .sh .ts .tsx .js .mjs .cjs .md .mdx .txt .yaml .yml .json .toml``
 file except tests (``tests/``, ``tests-js/``, ``__tests__/``, ``e2e/``, ``test_*.py``,
-``*.test.ts`` ...), ``evals/``, CI workflows (``.github/`` runs on Linux runners), container
-build files (``Dockerfile*``, ``docker/``), generated lockfiles and the translated docs mirror
-(``apps/docs/content/zh-Hans/``, regenerated from the English source).
+``*.test.ts`` ...), CI workflows (``.github/`` runs on Linux runners), container
+build files (``Dockerfile*``, ``docker/``) and generated lockfiles.
 
 Run: python scripts/check_no_tmp_literals.py [--all] [--print-baseline] [paths...]
   --all              ignore ``_BASELINE`` and report every hit (burn-down view)
@@ -65,19 +64,11 @@ SCAN_SUFFIXES = {
 # Pruned at every depth.
 SKIP_DIRS = {
     ".git", ".venv", "venv", "node_modules", "__pycache__", "build", "dist", ".worktrees",
-    "tests", "tests-js", "__tests__", "e2e", "evals", "docker", "MagicMock",
+    "tests", "tests-js", "__tests__", "e2e", "docker", "MagicMock",
     ".pytest_cache", ".ruff_cache", ".mypy_cache", "coverage", "target",
 }
 # Pruned only directly under the repo root.
 ROOT_SKIP_DIRS = {".github"}
-# Pruned as repo-relative paths. The zh-Hans content is regenerated from the
-# English source; the docs app's Next export/cache dirs only exist after a
-# local build ("build"/"dist" names are pruned above already).
-SKIP_REL_DIRS = {
-    Path("apps/docs/content/zh-Hans"),
-    Path("apps/docs/out"),
-    Path("apps/docs/.next"),
-}
 
 SKIP_FILE_NAMES = {"package-lock.json", "yarn.lock", "pnpm-lock.yaml", "uv.lock", "poetry.lock", ".swiftlint-baseline.json"}
 SKIP_FILE_PATTERNS = (
@@ -198,11 +189,8 @@ def iter_files(root: Path | None = None):
     ignored = _git_ignored(root)
     for dirpath, dirnames, filenames in os.walk(root):
         here = Path(dirpath)
-        rel_here = here.relative_to(root) if here != root else Path()
         excluded = SKIP_DIRS | (ROOT_SKIP_DIRS if here == root else set())
-        dirnames[:] = sorted(
-            d for d in dirnames if d not in excluded and (rel_here / d) not in SKIP_REL_DIRS
-        )
+        dirnames[:] = sorted(d for d in dirnames if d not in excluded)
         for filename in sorted(filenames):
             path = here / filename
             if path not in ignored and not _skip_file(path):
@@ -215,12 +203,7 @@ def _is_excluded_rel(rel: Path) -> bool:
         return True
     if parts[0] in ROOT_SKIP_DIRS:
         return True
-    if any(part in SKIP_DIRS for part in parts[:-1]):
-        return True
-    for skip in SKIP_REL_DIRS:
-        if rel == skip or skip in rel.parents:
-            return True
-    return False
+    return any(part in SKIP_DIRS for part in parts[:-1])
 
 
 def _changed_files(root: Path, base: str) -> list[Path] | None:
@@ -266,10 +249,7 @@ def scan(paths=None, root: Path | None = None) -> dict[str, list[tuple[int, str]
 
 # Files that carried literal /tmp paths when this check landed, with their hit counts.
 # Burn-down list: fix or mark, then delete the entry. Regenerate with --print-baseline.
-_BASELINE: dict[str, int] = {
-    # a tree listing inside a fenced code block; an inline marker would render on the page
-    "apps/docs/content/en/getting-started/nix-setup.md": 1,
-}
+_BASELINE: dict[str, int] = {}
 
 
 def _format_baseline(hits: dict[str, list]) -> str:

@@ -11,8 +11,6 @@ from hermes_cli import gateway_migrate_backends_plan as plan_mod
 from hermes_cli.web_server_boundary import public_hosts_engage_gate, public_url_hosts
 from tests.hermes_cli.test_gateway_migrate_backends_apply import FakeHost
 
-_GUIDE = Path(__file__).resolve().parents[3] / "apps" / "docs" / "content" / "en" / "user-guide" / "features" / "web-dashboard.md"
-
 
 def _write_config(home: Path, body: str) -> None:
     (home / "config.yaml").write_text("model:\n  default: fake-model\n" + body, encoding="utf-8")
@@ -173,9 +171,3 @@ def test_secret_source_blocker_keeps_fail_closed_and_url_validation_invariants(h
         assert ok.exit_code() == plan_mod.EXIT_OK, valid_url
         assert ok.blockers == [], valid_url
 
-
-def test_migration_docs_explain_secret_source_public_url_guidance():
-    text = " ".join(_GUIDE.read_text(encoding="utf-8-sig").split())
-    assert "when an external secret source is enabled under `secrets:`" in text
-    assert "the planner never reads vault values" in text
-    assert "without exposing anything to the internet" in text

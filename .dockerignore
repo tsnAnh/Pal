@@ -91,9 +91,8 @@ apps/**/node_modules
 # Test suite — not shipped in production images
 tests/
 
-# Documentation site — apps/docs/ is excluded by the `apps/` pattern above
+# Legacy docs locations: apps/docs/ is excluded by the `apps/` pattern above
 # (only apps/shared and apps/desktop are re-included for the Webapp build).
-# Exclude the legacy compatibility copy and old local build outputs too.
 website/
 
 # Keep the source artwork needed by web's icon-generation prebuild.
@@ -107,13 +106,7 @@ assets/*
 !assets/backgrounds/**
 infographic/
 
-# Plugin-level docs (hermes-achievements ships docs/ but the runtime doesn't read them)
-plugins/hermes-achievements/docs/
-
-# Nix / Homebrew / AUR packaging metadata — irrelevant to Docker
-nix/
-flake.nix
-flake.lock
+# Homebrew / AUR packaging metadata — irrelevant to Docker
 packaging/
 
 # Design and planning documents

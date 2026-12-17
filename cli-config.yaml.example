@@ -717,9 +717,7 @@ compression:
   # there). Not covered: a plugin context engine that removes or rewrites
   # host-transcript messages outside compress() (from on_turn_complete(),
   # say); the host cannot checkpoint that path and does not refuse such an
-  # engine yet. Only enable it with a checkpoint-capable provider configured
-  # — see apps/docs/content/en/developer-guide/memory-provider-plugin.md
-  # ("Pre-Compress Checkpoints").
+  # engine yet. Only enable it with a checkpoint-capable provider configured.
   checkpoint_required: false
 
   # Opt-in compression progress notices on chat platforms (default: false).
@@ -1048,7 +1046,6 @@ compression:
 # Two stores: MEMORY.md (agent's notes) and USER.md (user profile).
 # Character limits keep the memory small and focused. The agent manages
 # pruning -- when at the limit, it must consolidate or replace entries.
-# Disabled by default in batch_runner.
 #
 memory:
   # Agent's personal notes: environment facts, conventions, things learned
@@ -1661,7 +1658,6 @@ platform_toolsets:
 # =============================================================================
 # Connect to external MCP servers to add tools from the MCP ecosystem.
 # Each server's tools are automatically discovered and registered.
-# See apps/docs/content/en/user-guide/features/mcp.md for full documentation.
 #
 # Stdio servers (spawn a subprocess):
 #   command: the executable to run
@@ -2272,9 +2268,6 @@ display:
 # is persisted to ~/.hermes/shell-hooks-allowlist.json.  Non-interactive
 # runs (gateway, cron) need --accept-hooks, HERMES_ACCEPT_HOOKS=1, or the
 # hooks_auto_accept key below.
-#
-# See apps/docs/content/en/user-guide/features/hooks.md for the full JSON wire
-# protocol and worked examples.
 #
 # hooks:
 #   pre_tool_call:

@@ -109,8 +109,6 @@ def _install_plugin_debug_handler(force: bool = False) -> None:
 
 _install_plugin_debug_handler()
 
-# The function that fires each name is listed in apps/docs/content/en/developer-guide/plugins/index.md
-# ("Where each hook fires"); add a row there when you add a hook.
 VALID_HOOKS: set[str] = {
     # on_tool_start: non-blocking fail-open observer right after pre_tool_call/guardrails approve execution.
     "pre_tool_call", "on_tool_start", "post_tool_call", "transform_terminal_output", "transform_tool_result",

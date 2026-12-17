@@ -458,7 +458,7 @@ def main():
         )
         # IMPORTANT: do NOT write OUTPUT_PATH on failure. The index file is
         # gitignored, so a fresh deploy checkout has no copy on disk — leaving
-        # it absent lets apps/docs/scripts/extract-skills.py fall back to the
+        # it absent lets the docs build fall back to the
         # legacy snapshot cache (or skip the unified index) instead of reading
         # a degenerate file. Writing-then-exiting-2 was the bug that shipped an
         # index with every GitHub-API source dropped to zero: deploy-site.yml

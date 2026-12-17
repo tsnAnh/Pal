@@ -52,8 +52,8 @@ _KNOWN_PATH_FRAGMENTS = (
 _MANAGED_COMMANDS = frozenset({"uv", "node", "npm", "npx", "pnpm"})
 
 # Directories that are not Hermes-owned subprocess code: plugins ship their own
-# resolution policy, tests assert against PATH deliberately, and skills/scripts/
-# evals run as standalone user-invoked programs.
+# resolution policy, tests assert against PATH deliberately, and skills/scripts
+# run as standalone user-invoked programs.
 _EXEMPT_DIRS = (
     "tests",
     "plugins",
@@ -61,8 +61,6 @@ _EXEMPT_DIRS = (
     "optional-skills",
     "scripts",
     ".agents",
-    "evals",
-    "apps/docs",
     "node_modules",
     ".build",
     ".cache",
@@ -284,26 +282,6 @@ def _format_resolution_sites(sites: set[tuple[str, str, str]]) -> str:
     return "\n".join(
         f"  {path}::{symbol} ({kind})" for path, symbol, kind in sorted(sites)
     )
-
-
-def test_source_scan_excludes_standalone_docs_but_not_product_apps(tmp_path, monkeypatch):
-    paths = {
-        "apps/docs/scripts/generate.py",
-        "apps/docs-extra/runtime.py",
-        "apps/desktop/runtime.py",
-        "hermes_cli/runtime.py",
-    }
-    for relative in paths:
-        target = tmp_path / relative
-        target.parent.mkdir(parents=True, exist_ok=True)
-        target.touch()
-    monkeypatch.setitem(globals(), "REPO_ROOT", tmp_path)
-    _is_packaging_copy.cache_clear()
-    try:
-        actual = {path.relative_to(tmp_path).as_posix() for path in _source_files()}
-        assert actual == paths - {"apps/docs/scripts/generate.py"}
-    finally:
-        _is_packaging_copy.cache_clear()
 
 
 def test_bare_which_and_known_path_tables_are_allowlisted():

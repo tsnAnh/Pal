@@ -274,8 +274,7 @@ def _tools_text(info):
     return '\n'.join(lines)
 
 
-# What ACP answers itself: command -> (the parity table's ACP cell, handler). Dispatch reads this and
-# ``scripts/gen_gateway_command_parity.py`` documents it, so a route cannot change without the table.
+# What ACP answers itself: command -> (the parity table's ACP cell, handler). Dispatch reads this.
 # Any command not here goes to the owner's ``slash.exec`` (``_forward``). ``/clear`` is main's
 # "new session + clear screen"; here it is ``/new``'s reset of this session.
 ROUTES = {

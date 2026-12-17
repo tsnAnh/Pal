@@ -72,7 +72,7 @@ Esto no es una barra de calidad — es una decisión de acoplamiento y mantenimi
 ### Preparar el entorno
 
 Se requieren Git y git-lfs. PM proporciona Python 3.14 (`>=3.14,<3.15`) y las herramientas fijadas.
-Sigue el [flujo de desarrollo de PM](apps/docs/content/en/reference/package-management.md#developer-workflow).
+Sigue el [flujo de desarrollo de PM](https://hermes-agent.nousresearch.com/docs/reference/package-management#developer-workflow).
 Selecciona un `HERMES_HOME` de desarrollo antes de preparar el checkout.
 
 En Bash, desde la raíz del repositorio:
@@ -124,7 +124,6 @@ hermes-agent/
 ├── cli.py                    # Clase HermesCLI — TUI interactiva, integración prompt_toolkit
 ├── persistence/              # Contratos de almacenamiento; persistence/sqlite/ es el backend SQLite (búsqueda FTS5, títulos de sesión)
 ├── persistence_assembly.py   # open_persistence(): la única entrada al almacén de un perfil
-├── batch_runner.py           # Procesamiento en lote paralelo para generación de trayectorias
 │
 ├── agent/                    # Internos del agente (módulos extraídos)
 │   ├── prompt_builder.py         # Ensamblaje del prompt del sistema (identidad, habilidades, archivos de contexto, memoria)
@@ -178,7 +177,6 @@ hermes-agent/
 ├── skills/                   # Habilidades incluidas (copiadas a ~/.hermes/skills/ en la instalación)
 ├── optional-skills/          # Habilidades opcionales oficiales (descubribles vía hub, no activadas por defecto)
 ├── tests/                    # Suite de tests
-├── apps/docs/                # Sitio de documentación, instalación propia (hermes-agent.nousresearch.com)
 │
 ├── cli-config.yaml.example   # Configuración de ejemplo (copiada a ~/.hermes/config.yaml)
 └── AGENTS.md                 # Guía de desarrollo para asistentes de codificación IA

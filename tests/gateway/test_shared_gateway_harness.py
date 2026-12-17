@@ -1,18 +1,11 @@
 """Acceptance reports must cover the required manifest, not only successes."""
-import importlib.util
-from pathlib import Path
-
 import pytest
+
+from tests.fixtures.eval_probes.shared_gateway_verify_receipt import verify as _verify
 
 
 def verifier():
-    path = Path(__file__).resolve().parents[2] / 'evals/shared_gateway/verify_receipt.py'
-    assert path.is_file(), 'shared gateway acceptance verifier missing'
-    spec = importlib.util.spec_from_file_location('shared_gateway_verifier', path)
-    assert spec is not None and spec.loader is not None
-    module = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(module)
-    return module.verify
+    return _verify
 
 
 def fixture(tmp_path):

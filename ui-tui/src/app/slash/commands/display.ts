@@ -9,8 +9,7 @@ import type { SlashCommand, SlashRunCtx } from '../types.js'
 // Display-preference handlers run only through their umbrella commands: `/verbose
 // focus|details|density` (session.ts) and `/statusbar battery|indicator` (core.ts). Their old bare
 // names are retired (`retiredSlashNotice`), so no slash table lists these entries. Living below both
-// keeps core.ts and session.ts from importing each other. The entries stay literal array blocks:
-// scripts/gen_gateway_command_parity.py reads each block's RPC calls.
+// keeps core.ts and session.ts from importing each other.
 
 // Client display preferences: written to the profile's config.yaml by either backend (the shared
 // owner's config.set serves them profile-wide, like the sidecar). `/verbose focus` names the session on the

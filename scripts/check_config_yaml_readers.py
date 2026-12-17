@@ -44,7 +44,7 @@ from hermes_agent.compat.paths import current_path, original_path
 DEFAULT_TREES = (
     "hermes_cli", "agent", "gateway", "tui_gateway", "cron", "plugins", "tools", "browser", "speech", "approval", "bots", "terminal_backends", "acp_adapter", "pm",
     "cli.py", "utils", "hermes_constants.py", "hermes_logging.py", "hermes_time.py", "run_agent.py",
-    "model_tools.py", "batch_runner.py")
+    "model_tools.py")
 # The backend module itself, and the on-disk primitives it wraps.
 ALLOWED_FILES = {ROOT / current_path("hermes_cli/config_backend.py"), ROOT / current_path("utils/files.py")}
 # Modules whose ``config_path`` / ``path`` names are their OWN config file, never a hermes

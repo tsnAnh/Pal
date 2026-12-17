@@ -39,8 +39,7 @@ WATCHDOGS = {
 **Detail:** {detail}
 
 The Hermes Marketplace and the CLI depend on `/docs/api/skills-index.json`.
-The unified index is rebuilt by `.github/workflows/skills-index.yml` (cron 6/18 UTC)
-and `.github/workflows/deploy-site.yml` (on every push affecting apps/docs/skills).
+The unified index is rebuilt by `.github/workflows/skills-index.yml` (cron 6/18 UTC).
 If this issue keeps reopening, check the latest runs:
 
 - https://github.com/{repository}/actions/workflows/skills-index.yml

@@ -70,7 +70,6 @@ COMPAT_ONLY_ALLOWED_SITES: frozenset[tuple[str, str]] = frozenset({
 })
 CALLERS_EXEMPT = (
     "tests/",
-    "evals/",
     "scripts/move/",
     "scripts/ci/",
     "hermes_agent/compat/",

@@ -9,7 +9,7 @@ import json
 import pytest
 
 from agent.prompt_builder import OWNER_PROACTIVE_GUIDANCE
-from evals.proactive_eval import prompt_surface as ps
+from tests.fixtures.eval_probes import prompt_surface as ps
 from tools.clarify_tool import (
     CLARIFY_SCHEMA,
     MAX_CHOICES,
