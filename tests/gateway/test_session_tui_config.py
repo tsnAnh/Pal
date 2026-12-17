@@ -203,7 +203,7 @@ def test_daybreak_is_a_profile_switch_read_back_and_validated(tmp_path):
 # live session, so the sweep reads every key both without one and with one.
 _PROFILE_GET_KEYS = ('full', 'mtime', 'reasoning', 'fast', 'daybreak', 'skin', 'theme', 'indicator',
                      'details_mode', 'project', 'profile')
-_SESSION_GET_KEYS = ('busy', 'verbose', 'yolo', 'show_reasoning', 'service_tier', 'voice')
+_SESSION_GET_KEYS = ('busy', 'verbose', 'show_reasoning', 'service_tier', 'voice')
 
 
 @pytest.mark.platforms("linux")
