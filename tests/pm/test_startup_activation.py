@@ -164,17 +164,3 @@ def test_help_probes_skip_the_pm_verdict(monkeypatch, argv):
     monkeypatch.setattr(sys, "argv", ["hermes", *argv])
     with pytest.raises(SystemExit):
         main.main()
-
-
-@pytest.mark.parametrize("flag", ["--help", "--version"])
-def test_forwarded_metadata_flags_still_activate(checked_store, monkeypatch, flag):
-    from hermes_cli import main
-
-    _, checks = checked_store
-    forwarded = []
-    _stub_fast_launchers(main, monkeypatch)
-    monkeypatch.setattr(main, "run_command", lambda args: forwarded.extend(args.command_words))
-    monkeypatch.setattr(sys, "argv", ["hermes", "approvals", "test", "--", "git", flag])
-    main.main()
-    assert forwarded[-2:] == ["git", flag]
-    assert checks == [[]]

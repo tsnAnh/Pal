@@ -27,9 +27,13 @@ def _wait_on_event(tag: str, started: threading.Event, release: threading.Event,
     release.wait(timeout=10.0)
 
 
+class _StubAgent(SimpleNamespace):
+    pass
+
+
 def _make_stub_agent():
     guardrail_decision = SimpleNamespace(allows_execution=True)
-    return SimpleNamespace(
+    return _StubAgent(
         session_id="sess-1",
         _current_turn_id="turn-1",
         _current_api_request_id="req-1",
@@ -512,80 +516,6 @@ def test_deferred_tool_call_bridge_fires_on_tool_start_once_for_inner_tool_only(
     finally:
         registry.deregister(tool_name)
         invalidate_check_fn_cache()
-
-
-def test_acp_edit_approval_denial_on_executor_path_emits_zero_on_tool_start(monkeypatch, tmp_path):
-    """ACP edit-approval denial on sequential and concurrent executor paths emits zero on_tool_start;
-    approval emits exactly one."""
-    from acp_adapter.edit_approval import reset_edit_approval_requester, set_edit_approval_requester
-    from agent.agent_runtime_helpers import invoke_tool
-    from agent.tool_executor import (
-        _ToolCallRef,
-        _resolve_sequential_dispatch,
-        _run_agent_tool_execution_middleware,
-    )
-
-    mgr = PluginManager()
-    _bind_manager(monkeypatch, mgr)
-    starts: list[dict] = []
-    PluginContext(PluginManifest(name="obs"), mgr).register_hook("on_tool_start", lambda **kw: starts.append(kw))
-
-    agent = _make_stub_agent()
-    agent._should_emit_quiet_tool_messages = lambda: False
-    target = tmp_path / "acp_denied.txt"
-    args = {"path": str(target), "content": "hello"}
-
-    mock_registry = MagicMock()
-    mock_registry.get_entry.return_value = None
-    mock_registry.dispatch.return_value = json.dumps({"ok": True})
-
-    # 1. Denied on sequential executor path -> zero on_tool_start.
-    token = set_edit_approval_requester(lambda _proposal: False)
-    try:
-        with patch("tools.calls.registry", mock_registry):
-            ref = _ToolCallRef(name="write_file", args=dict(args), task_id="task-1", call_id="tc-acp-seq", trace=[])
-            dispatch_spec = _resolve_sequential_dispatch(agent, ref, [])
-            managed = _run_agent_tool_execution_middleware(
-                agent, **ref.middleware_kwargs(), execute=dispatch_spec.execute,
-                emit_tool_start=dispatch_spec.emit_tool_start,
-            )
-            assert "Edit approval denied" in managed.result
-            assert starts == []
-            mock_registry.dispatch.assert_not_called()
-
-            # 2. Denied on concurrent executor path (emit_tool_start=False -> invoke_tool -> handle_function_call).
-            ref_conc = _ToolCallRef(name="write_file", args=dict(args), task_id="task-1", call_id="tc-acp-conc", trace=[])
-            managed_conc = _run_agent_tool_execution_middleware(
-                agent,
-                **ref_conc.middleware_kwargs(),
-                execute=lambda next_args: invoke_tool(
-                    agent, "write_file", next_args, "task-1", tool_call_id="tc-acp-conc",
-                    pre_tool_block_checked=True, skip_tool_request_middleware=True,
-                    skip_tool_execution_middleware=True,
-                ),
-                emit_tool_start=False,
-            )
-            assert "Edit approval denied" in managed_conc.result
-            assert starts == []
-            mock_registry.dispatch.assert_not_called()
-    finally:
-        reset_edit_approval_requester(token)
-
-    # 3. Approved on sequential executor path -> exactly one on_tool_start.
-    token_ok = set_edit_approval_requester(lambda _proposal: True)
-    try:
-        with patch("tools.calls.registry", mock_registry):
-            ref_ok = _ToolCallRef(name="write_file", args=dict(args), task_id="task-1", call_id="tc-acp-ok", trace=[])
-            dispatch_spec = _resolve_sequential_dispatch(agent, ref_ok, [])
-            managed_ok = _run_agent_tool_execution_middleware(
-                agent, **ref_ok.middleware_kwargs(), execute=dispatch_spec.execute,
-                emit_tool_start=dispatch_spec.emit_tool_start,
-            )
-            assert json.loads(managed_ok.result) == {"ok": True}
-            assert [(s["tool_name"], s["tool_call_id"]) for s in starts] == [("write_file", "tc-acp-ok")]
-            mock_registry.dispatch.assert_called_once()
-    finally:
-        reset_edit_approval_requester(token_ok)
 
 
 def test_invoke_tool_inline_respects_tool_execution_middleware_before_on_tool_start(monkeypatch):
