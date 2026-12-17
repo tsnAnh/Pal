@@ -11,6 +11,7 @@ INSTRUCTIONAL_TOOLS = ("skills_list", "skill_view")
 PAGINATION_PARAMS = ("offset", "limit")
 
 TLS002_BASELINE = {
+    ("browser_exec", "request_handback"),
     ("browser_vault", "device"),
     ("clarify", "terminal"),
     ("close_terminal", "terminal"),
@@ -34,6 +35,7 @@ TLS002_BASELINE = {
     ("read_file", "terminal"),
     ("read_file", "vision_analyze"),
     ("read_terminal", "terminal"),
+    ("request_handback", "device"),
     ("search_files", "terminal"),
     ("set_theme", "terminal"),
     ("skill_manage", "memory"),
