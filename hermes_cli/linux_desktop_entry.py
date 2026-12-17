@@ -30,6 +30,10 @@ def desktop_entry_path() -> Path:
     return _xdg_data_home() / "applications" / DESKTOP_ENTRY_NAME
 
 
+def icon_path(project_root: Path) -> Path:
+    return project_root / "apps" / "desktop" / "assets" / "icon.png"
+
+
 def _shebang_tokens(shebang: str) -> list[str]:
     return shebang[2:].strip().split()
 
@@ -88,6 +92,13 @@ def _shebang_escapes_running_env(shebang: str) -> bool:
     return str(interp.parent).lower() != running_dir
 
 
+def _quote_exec_arg(arg: str) -> str:
+    if not any(c in arg for c in " \t\n\"'\\><~|&;$*?#()`"):
+        return arg
+    escaped = arg.replace("\\", "\\\\").replace('"', '\\"')
+    return f'"{escaped}"'
+
+
 def render_desktop_entry(exec_command: str, icon: str) -> str:
     """The app-id entry: identity lives in the file name and ``StartupWMClass``."""
     return (
@@ -103,6 +114,10 @@ def render_desktop_entry(exec_command: str, icon: str) -> str:
         "StartupNotify=true\n"
         f"StartupWMClass={APP_ID}\n"
     )
+
+
+def _render_legacy_alias_entry(exec_command: str, icon: str) -> str:
+    return render_desktop_entry(exec_command, icon) + "NoDisplay=true\n"
 
 
 def refresh_desktop_databases(applications_dir: Path) -> list[str]:
