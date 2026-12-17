@@ -646,51 +646,63 @@ class VaultStore:
         secret: Optional[dict[str, Any]] = None,
         expected_revision: int | None = None,
     ) -> VaultItemMeta:
-        """Edit a local item in place. ``None`` (or a secret key left out) keeps the stored value.
-
-        ``secret`` is a partial payload of the same shape ``add_item`` takes: for a login,
-        ``identifier_type`` / ``identifier`` (metadata) and ``password`` / ``otp_secret``;
-        otherwise the kind's canonical fields. An empty value removes an optional field
-        (``otp_secret``, ``address_line2``, ...); the merged item is re-validated exactly as
-        ``add_item`` validates a new one, so a required field can never end up empty. ``id``,
-        ``kind`` and ``created_at`` never change; the write is one read-modify-write under the
-        store lock.
-        """
+        """Edit an item in place; the kind never changes. ``secret`` maps field names to new values: a
+        missing or blank field keeps the stored value, a non-blank one replaces it (a login's
+        ``identifier`` / ``identifier_type`` are metadata, the rest is encrypted payload). An
+        unknown field or a result that fails ``add_item``'s rules raises and writes nothing. With
+        ``expected_revision`` the edit is refused (``VaultRevisionConflict``) when the item changed
+        since that revision was listed; every successful edit advances the revision."""
         if secret is not None and not isinstance(secret, dict):
-            raise VaultError("secret must be an object")
+            raise VaultError("secret must be an object of fields")
         with self._locked():
             items = self._read_all()
             index = next((i for i, rec in enumerate(items) if rec.get("id") == item_id), None)
             if index is None:
                 raise VaultError(f"no vault item with id {item_id!r}")
             rec = items[index]
-            # Both new and pre-revision items start at zero until their first edit.
             revision = rec.get("revision", 0)
             if expected_revision is not None and revision != expected_revision:
                 raise VaultRevisionConflict("This item changed. Reopen it before saving.")
-            kind = str(rec.get("kind", ""))
-            merged: dict[str, Any] = dict(rec.get("secret") or {})
-            if kind == "login":
-                merged["identifier_type"] = rec.get("identifier_type")
-                merged["identifier"] = rec.get("identifier")
-            for key, value in (secret or {}).items():
-                if value is None or str(value) == "":
-                    if key in ("identifier", "password"):
-                        merged[key] = ""  # re-validation rejects it: required for a login
-                    else:
-                        merged.pop(key, None)
-                else:
-                    merged[key] = value
-            fields = self._validated(
-                kind,
-                rec.get("label", "") if label is None else label,
-                merged,
-                rec.get("origin") if origin is None else origin,
-            )
-            updated = {**rec, **fields, "revision": revision + 1, "updated_at": datetime.now(UTC).isoformat()}
-            items[index] = updated
+            items[index] = {
+                **self._updated(rec, label, origin, secret or {}),
+                "revision": revision + 1,
+                "updated_at": datetime.now(UTC).isoformat(),
+            }
             self._write_all(items)
-        return self._meta(updated)
+            return self._meta(items[index])
+
+    @staticmethod
+    def _updated(rec: dict[str, Any], label: Optional[str], origin: Optional[str], secret: dict[str, Any]) -> dict[str, Any]:
+        kind = str(rec.get("kind", ""))
+        rec = {**rec, "secret": dict(rec.get("secret") or {})}
+        if label is not None:
+            rec["label"] = (label or "").strip()
+            if not rec["label"]:
+                raise VaultError("label is required")
+        if origin is not None and kind != "api_key":
+            if not origin.strip() and kind == "login":
+                raise VaultError("origin is required for login items")
+            rec["origin"] = normalize_origin(origin) if origin.strip() else None
+        metadata = ("identifier", "identifier_type") if kind == "login" else ()
+        _reject_unknown_fields(kind, secret, SECRET_FIELDS.get(kind, ()) + metadata)
+        changes = {k: str(v) for k, v in secret.items() if v is not None and str(v).strip()}
+        if "identifier_type" in changes:
+            if changes["identifier_type"] not in LOGIN_IDENTIFIER_TYPES:
+                raise VaultError(f"identifier_type must be one of {LOGIN_IDENTIFIER_TYPES}")
+            rec["identifier_type"] = changes.pop("identifier_type")
+        if "identifier" in changes:
+            rec["identifier"] = changes.pop("identifier").strip()
+        if "otp_secret" in changes:
+            changes["otp_secret"] = normalize_otp_secret(changes["otp_secret"])
+        if "api_key" in changes:
+            changes["api_key"] = changes["api_key"].strip()
+        rec["secret"].update(changes)
+        if kind == "login":
+            if not (rec["secret"].get("password") and rec.get("identifier")):
+                raise VaultError("login items require identifier and password")
+        else:
+            _require_fields(kind, rec["secret"])
+        return rec
 
     def list_items(self) -> list[VaultItemMeta]:
         """Metadata-only listing. Secret payloads are never included."""
