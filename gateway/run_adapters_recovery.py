@@ -27,10 +27,6 @@ from gateway.restart import is_foreign_startup_conflict
 from gateway.run_shutdown import _log_suppressed
 
 logger = logging.getLogger("gateway.run")
-# One adapter of each of these platforms per connect wave, in profile order, as the serial sweep connected
-# them. A WhatsApp secondary allocates its bridge port by probing which ports are bound, so a sibling's
-# configured port it has not bound yet would read as free and be recorded for this profile too.
-_ONE_PER_WAVE_PLATFORMS = frozenset({Platform.WHATSAPP})
 _MAX_PLUGIN_LOAD_REARMS = 3  # per queued platform: transient load failures heal, a broken plugin stops re-importing
 
 
@@ -89,17 +85,11 @@ class _StagedProfileAdapter:
     profile_home: Path
     platform: Platform
     adapter: BasePlatformAdapter
-    claims: tuple[Optional[tuple], Optional[tuple]] = (None, None)
+    claims: tuple[Optional[tuple], ...] = (None,)
 
     @property
     def non_none_claims(self) -> tuple[tuple, ...]:
         return tuple(c for c in self.claims if c is not None)
-
-    @property
-    def wave_keys(self) -> tuple[tuple, ...]:
-        """Claims plus a wave-only key: a pending match defers the adapter to a later wave, never refuses it."""
-        one_per_wave = (("wave", self.platform),) if self.platform in _ONE_PER_WAVE_PLATFORMS else ()
-        return self.non_none_claims + one_per_wave
 
 
 @dataclass
@@ -123,11 +113,11 @@ class _SecondaryConnectBatch:
     def stage(self, item: _StagedProfileAdapter) -> None:
         self.staged.append(item)
         self.staged_owners.add(id(item.adapter))
-        self.pending_claims.update(item.wave_keys)
+        self.pending_claims.update(item.non_none_claims)
 
     def defer(self, item: _StagedProfileAdapter) -> None:
         self.deferred.append(item)
-        self.pending_claims.update(item.wave_keys)
+        self.pending_claims.update(item.non_none_claims)
 
     def staged_platforms(self) -> list[Platform]:
         return [item.platform for item in self.staged]
@@ -158,9 +148,9 @@ class _SecondaryConnectBatch:
         del self.deferred[deferred_start:]
         self.pending_claims.clear()
         for item in self.staged:
-            self.pending_claims.update(item.wave_keys)
+            self.pending_claims.update(item.non_none_claims)
         for item in self.deferred:
-            self.pending_claims.update(item.wave_keys)
+            self.pending_claims.update(item.non_none_claims)
 
 
 class GatewaySecondaryReconnectMixin:
@@ -230,10 +220,10 @@ class GatewaySecondaryReconnectMixin:
         self, profile_name: str, profile_home, platform: Platform, adapter: BasePlatformAdapter,
         claimed: dict[tuple, str],
     ) -> Optional[tuple]:
-        """Refuse a secondary adapter whose credential/listener another profile owns (a second poller on
-        one bot, a second bind on one port); otherwise record the profile as the bot's owner and return
-        its ``(credential_claim, listener_claim)``. None = refused (parked fatal)."""
-        credential_claim, listener_claim = self._adapter_claims(platform, adapter)
+        """Refuse a secondary adapter whose credential another profile owns (a second poller on one bot);
+        otherwise record the profile as the bot's owner and return its ``(credential_claim,)``. None =
+        refused (parked fatal)."""
+        (credential_claim,) = self._adapter_claims(platform, adapter)
         owner_name = claimed.get(credential_claim) if credential_claim is not None else None
         owner_origin, incoming_origin = (None, None)
         if owner_name:
@@ -241,9 +231,9 @@ class GatewaySecondaryReconnectMixin:
                 owner_name, profile_name, profile_home, platform, adapter,
             )
         if self._refuse_duplicate_claim(
-            credential_claim, claimed, profile_name, platform, "credential",
+            credential_claim, claimed, profile_name, platform,
             owner_origin=owner_origin, incoming_origin=incoming_origin,
-        ) or self._refuse_duplicate_claim(listener_claim, claimed, profile_name, platform, "listener"):
+        ):
             return None
         # The profile owns this bot from here on, connected or not: cron and the delivery drain read
         # ownership here from another thread, never from the live map a fatal error rewrites.
@@ -251,20 +241,20 @@ class GatewaySecondaryReconnectMixin:
         if bot_platforms is None:
             bot_platforms = self._profile_bot_platforms = {}
         bot_platforms.setdefault(profile_name, set()).add(platform)
-        return credential_claim, listener_claim
+        return (credential_claim,)
 
     def _disown_secondary_platform(self, profile_name: str, platform: Platform) -> None:
         """Undo ``_claim_secondary_platform``'s ownership record for a never-built platform that gave up for good:
         cron and the delivery drain read it to decide that the profile owns the bot."""
         (getattr(self, "_profile_bot_platforms", None) or {}).get(profile_name, set()).discard(platform)
 
-    def _adapter_claims(self, platform: Platform, adapter: BasePlatformAdapter) -> tuple[Optional[tuple], Optional[tuple]]:
-        """``(credential_claim, listener_claim)`` of one adapter; either may be None. Never raises: unserve and a
+    def _adapter_claims(self, platform: Platform, adapter: BasePlatformAdapter) -> tuple[Optional[tuple]]:
+        """``(credential_claim,)`` of one adapter; the claim may be None. Never raises: unserve and a
         fatal teardown compute it after the adapter left the map."""
-        return self._adapter_credential_claim(platform, adapter), self._adapter_listener_claim(platform, adapter)
+        return (self._adapter_credential_claim(platform, adapter),)
 
     def _hold_secondary_claims(self, profile_name: str, platform: Platform, owner, claims: tuple) -> None:
-        """Hold a secondary platform's credential/listener claims while it is not in ``_profile_adapters``
+        """Hold a secondary platform's credential claim while it is not in ``_profile_adapters``
         (initial connect, failed boot connect awaiting the handoff, fatal teardown, unserve teardown, queued
         to reconnect, or mid-heal), so no other profile takes the same bot meanwhile. A task owner's hold is
         released when that task finishes, however it finishes (cancelled before it ever ran included); an
@@ -353,7 +343,7 @@ class GatewaySecondaryReconnectMixin:
                 candidate.profile_name, candidate.profile_home, candidate.platform, candidate.adapter, external,
             )
             return False
-        if batch.has_pending_conflict(candidate.wave_keys):
+        if batch.has_pending_conflict(candidate.non_none_claims):
             batch.defer(candidate)
             return True
         claims = self._claim_secondary_platform(

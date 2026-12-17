@@ -55,7 +55,7 @@ def tracker(tmp_path, monkeypatch):
     monkeypatch.setattr(
         ThreadParticipationTracker, "_state_path", lambda self: path, raising=True
     )
-    obj = ThreadParticipationTracker("matrix")
+    obj = ThreadParticipationTracker("discord")
     obj.state_path = path  # convenience for assertions
     return obj
 

@@ -680,35 +680,6 @@ def apply_yaml_bridge(cfg: dict, spec: Iterable[tuple[str, str, str]]) -> dict |
     return seeded or None
 
 
-# --------------------------------------------------------------------------- env → extra seeding
-# (env_enablement_fn)
-# ---------------------------------------------------------------------------
-
-def seed_extra_from_env(spec: Iterable[tuple[str, str, Callable[[str], Any] | None]], *,
-                        home_env: str | None = None, home_default: str = "") -> dict:
-    """Table-driven ``env_enablement_fn`` body: for each ``(ENV_VAR, extra_key, conv)`` row read the
-    profile-scoped value, skip it when blank or when ``conv`` raises ``ValueError``, else seed
-    ``conv(value)`` (``None`` conv keeps the stripped string).
-
-    ``home_env`` seeds ``home_channel`` as ``{"chat_id", "name"}`` from ``<home_env>`` (else
-    ``home_default``) with ``<home_env>_NAME`` naming it — the core hook lifts that dict into a
-    ``HomeChannel``. The name falls back to the literal ``"Home"``, the same rule the built-in
-    platforms use.
-    """
-    seed: dict = {}
-    for env, key, conv in spec:
-        raw = str(get_scoped_secret(env, "") or "").strip()
-        if not raw:
-            continue
-        with contextlib.suppress(ValueError):
-            seed[key] = conv(raw) if conv else raw
-    if home_env:
-        home = str(get_scoped_secret(home_env, "") or "").strip() or home_default
-        if home:
-            seed["home_channel"] = {"chat_id": home, "name": get_scoped_secret(f"{home_env}_NAME", "Home")}
-    return seed
-
-
 def env_is_connected(*names: str) -> Callable[[Any], bool]:
     """``is_connected`` for platforms whose only configuration is env: True when every ``names`` var is
     non-blank. Resolves ``hermes_cli.gateway.get_env_value`` at call time (scope-aware, .env-backed) so
@@ -719,16 +690,6 @@ def env_is_connected(*names: str) -> Callable[[Any], bool]:
         return all((gateway_mod.get_env_value(name) or "").strip() for name in names)
 
     return is_connected
-
-
-def config_connected_extra(*keys: str) -> Callable[[Any], bool]:
-    """``PlatformEntry.config_connected_fn``: connected when the merged PlatformConfig carries a
-    token/api_key or every ``extra`` key (no env fallback; that is ``is_connected``'s job)."""
-
-    def config_connected(config: Any) -> bool:
-        return bool(config.token or config.api_key) or all(config.extra.get(k) for k in keys)
-
-    return config_connected
 
 
 def coerce_port(value: Any, default: int) -> int:

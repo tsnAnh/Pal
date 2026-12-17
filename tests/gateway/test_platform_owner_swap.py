@@ -195,11 +195,11 @@ def test_a_deferred_platform_keeps_its_print_once_its_plugin_loads(tmp_path, mon
     plugins._reset_plugin_managers_for_tests()
     try:
         plugins.discover_plugins()
-        platform, config = Platform("ntfy"), PlatformConfig(enabled=True)
+        platform, config = Platform("a2a"), PlatformConfig(enabled=True)
         deferred = platform_build_print(platform, config, None)
-        assert "ntfy" in platform_registry.pending_names()  # taking the print imported nothing
-        entry = platform_registry.get("ntfy")
-        assert entry is not None and entry.plugin_name and "ntfy" not in platform_registry.pending_names()
+        assert "a2a" in platform_registry.pending_names()  # taking the print imported nothing
+        entry = platform_registry.get("a2a")
+        assert entry is not None and entry.plugin_name and "a2a" not in platform_registry.pending_names()
         assert platform_build_print(platform, config, None) == deferred
     finally:
         plugins._reset_plugin_managers_for_tests()

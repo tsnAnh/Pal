@@ -161,7 +161,7 @@ def test_available_missing_module():
 
 
 @pytest.mark.parametrize(("extra", "module"), [
-    ("teams", "microsoft_teams.apps"),
+    ("feishu", "lark_oapi"),
 ])
 def test_available_counts_sys_modules_fakes(monkeypatch, extra, module):
     monkeypatch.setitem(sys.modules, module, SimpleNamespace())

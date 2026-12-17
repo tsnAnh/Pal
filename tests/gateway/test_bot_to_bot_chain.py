@@ -1,7 +1,7 @@
 """Bot-to-bot exchanges end (#137027): the messaging gateway's chain rules (``BotLoopGuard.chain_admit``).
 The Bot Mode hop cap is ``tests/agent/test_bot_chain.py``; the tool entry ``tests/tools/test_bot_mode_dm_chain.py``.
 
-Two Hermes gateways DMing each other on Mattermost ran 17 h because every inbound bot message
+Two Hermes gateways DMing each other on Slack ran 17 h because every inbound bot message
 produced an outbound one (runtime notices included) and nothing counted the exchange.
 """
 
@@ -92,7 +92,7 @@ async def test_ingress_drops_the_bot_reply_and_still_admits_the_human(monkeypatc
     runner._adapter_profile_for_source = lambda source: ""
 
     def _event(user, text, is_bot):
-        source = SessionSource(platform=Platform.MATTERMOST, chat_id=CHAT, chat_type="dm", user_id=user, is_bot=is_bot)
+        source = SessionSource(platform=Platform.SLACK, chat_id=CHAT, chat_type="dm", user_id=user, is_bot=is_bot)
         return MessageEvent(text=text, message_id=text, source=source)
 
     from gateway.session_ingress import executing_admission
@@ -134,7 +134,7 @@ async def test_a_billing_or_auth_failure_holds_bot_turns_until_a_human_writes(mo
     runner._hmwa_deliver_turn_response = _delivered
 
     def _event(user, text, is_bot):
-        source = SessionSource(platform=Platform.MATTERMOST, chat_id=CHAT, chat_type="group", user_id=user, is_bot=is_bot)
+        source = SessionSource(platform=Platform.SLACK, chat_id=CHAT, chat_type="group", user_id=user, is_bot=is_bot)
         return MessageEvent(text=text, message_id=text, source=source)
 
     asked = _event(HUMAN, "summarise the thread", False)

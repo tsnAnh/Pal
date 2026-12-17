@@ -47,8 +47,7 @@ _NON_PUSH_ORIGIN_PLATFORMS = frozenset({"api_server"})
 # ``cron_deliver_env_var``. Other plugin platforms follow by name (a fresh process loads deferred
 # entries in name order, so this is the order they had when they trailed a static table).
 _HOME_TARGET_PRIORITY = (
-    "matrix", "telegram", "discord", "slack", "signal", "mattermost", "sms", "email", "dingtalk",
-    "feishu", "wecom", "weixin", "bluebubbles", "qqbot", "whatsapp", "whatsapp_cloud",
+    "telegram", "discord", "slack", "dingtalk", "feishu", "wecom", "weixin", "qqbot",
 )
 
 # Back-compat: primary env var -> previous name, consulted when the primary is unset.
@@ -258,10 +257,10 @@ def _maybe_mirror_cron_delivery(
 
 
 # chat_type slot a platform's adapter puts on a NON-DM in-thread reply. Discord (and the default)
-# key the shared "thread" lane; Slack, Matrix and Telegram (forum topics: ``_build_message_event``
-# types every supergroup "group") keep the parent channel/room's "group" — a seed on the wrong slot
+# key the shared "thread" lane; Slack and Telegram (forum topics: ``_build_message_event``
+# types every supergroup "group") keep the parent channel's "group" — a seed on the wrong slot
 # is a row no reply ever resolves to (#111896, #112918).
-_THREAD_REPLY_CHAT_TYPE = {"slack": "group", "matrix": "group", "telegram": "group"}
+_THREAD_REPLY_CHAT_TYPE = {"slack": "group", "telegram": "group"}
 
 
 def _open_continuable_cron_thread(job: dict, adapter, chat_id: str, loop) -> Optional[str]:

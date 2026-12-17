@@ -108,16 +108,11 @@ with socket.create_connection(("127.0.0.1", int(sys.argv[1]))) as hold:
 """
 
 
-_SMS = ("TWILIO_ACCOUNT_SID=AC0\nTWILIO_AUTH_TOKEN=token\nTWILIO_PHONE_NUMBER=+15550000000\n"
-        "SMS_INSECURE_NO_SIGNATURE=true\nSMS_WEBHOOK_HOST=127.0.0.1\n")
-
-
 @pytest.mark.platforms("linux")
 @pytest.mark.spawns_gateway_lookalike
 @pytest.mark.parametrize("before, after", [
     ("", "WEBHOOK_ENABLED=true\nWEBHOOK_PORT={port}\n"),
-    # SMS reads its port from os.environ when built: boot's adapter has the old one.
-    (_SMS + "SMS_WEBHOOK_PORT={old}\n", _SMS + "SMS_WEBHOOK_PORT={port}\n"),
+    ("WEBHOOK_ENABLED=true\nWEBHOOK_PORT={old}\n", "WEBHOOK_ENABLED=true\nWEBHOOK_PORT={port}\n"),
 ], ids=["platform enabled", "port of a running platform moved"])
 def test_an_edit_while_the_gateway_boots_is_applied_once_it_runs(tmp_path, before, after):
     """The start reads its config, then still discovers MCP tools (up to the servers' connect timeout)
@@ -164,8 +159,13 @@ def _closed_port():
 
 
 def _default_listener_env() -> dict:
-    """The default profile's webhook listener: a named profile's LINE is served at /p/<profile>/ on it."""
+    """The default profile's webhook listener: a named profile's Graph webhook is served at /p/<profile>/ on it."""
     return {"WEBHOOK_ENABLED": "true", "WEBHOOK_PORT": str(_free_port())}
+
+
+def _msgraph_yaml(client_state: str) -> str:
+    return ("platforms:\n  msgraph_webhook:\n    enabled: true\n    token: same-token\n"
+            f"    extra:\n      client_state: {client_state}\n      host: 127.0.0.1\n")
 
 
 @pytest.mark.platforms("linux")
@@ -179,10 +179,9 @@ def test_named_profile_restart_with_the_same_token_comes_back_up_live(tmp_path):
     (root / "config.yaml").write_text("gateway:\n  multiplex_profiles: true\n", encoding="utf-8")
     named = root / "profiles" / "b"
     named.mkdir(parents=True, mode=0o700)
-    # ``config.token`` gives the adapter a credential claim; the .env pair is what the adapter reads.
-    (named / "config.yaml").write_text("platforms:\n  line:\n    token: same-token\n", encoding="utf-8")
-    dotenv = named / ".env"
-    dotenv.write_text("LINE_CHANNEL_ACCESS_TOKEN=same-token\nLINE_CHANNEL_SECRET=first\n", encoding="utf-8")
+    # ``config.token`` gives the adapter a credential claim; ``client_state`` is the setting that changes.
+    named_config = named / "config.yaml"
+    named_config.write_text(_msgraph_yaml("first"), encoding="utf-8")
     repo = Path(__file__).resolve().parents[2]
     env = hermes_child_env(("PATH", "LANG", "TZ"))
     closed = _closed_port()
@@ -194,11 +193,11 @@ def test_named_profile_restart_with_the_same_token_comes_back_up_live(tmp_path):
     proc, _desc = start_daemon(mux)
     try:
         first = _reconcile(root, {"home": str(named)})
-        assert first["profile"] == "b" and first["platforms"].get("line") == "connected", (first, tail(mux))
-        dotenv.write_text("LINE_CHANNEL_ACCESS_TOKEN=same-token\nLINE_CHANNEL_SECRET=second\n", encoding="utf-8")
+        assert first["profile"] == "b" and first["platforms"].get("msgraph_webhook") == "connected", (first, tail(mux))
+        named_config.write_text(_msgraph_yaml("second"), encoding="utf-8")
         answer = _reconcile(root, {"home": str(named)})
-        assert answer["restarted"] == ["line"], (answer, tail(mux))
-        assert answer["platforms"]["line"] == "connected", (answer, tail(mux))
+        assert answer["restarted"] == ["msgraph_webhook"], (answer, tail(mux))
+        assert answer["platforms"]["msgraph_webhook"] == "connected", (answer, tail(mux))
         assert "with the same credential" not in tail(mux)
         assert proc.poll() is None, tail(mux)
     finally:
@@ -216,9 +215,8 @@ def test_a_named_profile_rescan_leaves_its_restart_for_the_next_answer(tmp_path)
     (root / "config.yaml").write_text("gateway:\n  multiplex_profiles: true\n", encoding="utf-8")
     named = root / "profiles" / "b"
     named.mkdir(parents=True, mode=0o700)
-    (named / "config.yaml").write_text("platforms:\n  line:\n    token: same-token\n", encoding="utf-8")
-    dotenv = named / ".env"
-    dotenv.write_text("LINE_CHANNEL_ACCESS_TOKEN=same-token\nLINE_CHANNEL_SECRET=first\n", encoding="utf-8")
+    named_config = named / "config.yaml"
+    named_config.write_text(_msgraph_yaml("first"), encoding="utf-8")
     env = hermes_child_env(("PATH", "LANG", "TZ"))
     closed = _closed_port()
     env.update(HOME=str(user), HERMES_HOME=str(root), PYTHONPATH=str(Path(__file__).resolve().parents[2]),
@@ -229,15 +227,15 @@ def test_a_named_profile_rescan_leaves_its_restart_for_the_next_answer(tmp_path)
     proc, _desc = start_daemon(mux)
     try:
         first = _reconcile(root, {"home": str(named)})
-        assert first["platforms"].get("line") == "connected", (first, tail(mux))
-        dotenv.write_text("LINE_CHANNEL_ACCESS_TOKEN=same-token\nLINE_CHANNEL_SECRET=second\n", encoding="utf-8")
+        assert first["platforms"].get("msgraph_webhook") == "connected", (first, tail(mux))
+        named_config.write_text(_msgraph_yaml("second"), encoding="utf-8")
         scan = control(root, "rescan-profiles", timeout=30)
         # A loaded host outlasts the rescan's 5 s window: it answers ``pending`` and applies on; either
         # way the restart is the next answer's.
         assert scan.get("pending") is True or "b" in scan["rescanned"], (scan, tail(mux))
         answer = _reconcile(root, {"home": str(named)})
-        assert answer["restarted"] == ["line"] and answer["changed"] is True, (answer, tail(mux))
-        assert answer["platforms"]["line"] == "connected", (answer, tail(mux))
+        assert answer["restarted"] == ["msgraph_webhook"] and answer["changed"] is True, (answer, tail(mux))
+        assert answer["platforms"]["msgraph_webhook"] == "connected", (answer, tail(mux))
         again = _reconcile(root, {"home": str(named)})
         assert again["restarted"] == [] and again["changed"] is False, (again, tail(mux))
     finally:
@@ -636,7 +634,7 @@ def _assert_reported_once(gw, answers):
 
 
 _FRESH = [p.value.upper() for p in (Platform.TELEGRAM, Platform.DISCORD, Platform.SLACK, Platform.WEBHOOK,
-                                    Platform.MATRIX, Platform.MATTERMOST, Platform.SIGNAL, Platform.EMAIL)]
+                                    Platform.API_SERVER, Platform.MSGRAPH_WEBHOOK, Platform("a2a"))]
 
 
 @pytest.mark.parametrize("script", [
@@ -693,7 +691,7 @@ def test_racing_reconciles_report_each_change_to_exactly_one_ask(tmp_path, monke
     for step in range(14):
         op = rng.choice(["edit", "install", "plugin", "watcher", "ask", "pending"])
         if op == "edit" or (op == "install" and rng.random() < 0.5):
-            gw.edit(f"START_{next(fresh, 'SMS')}=1")
+            gw.edit(f"START_{next(fresh, 'A2A')}=1")
         elif op == "install":
             gw.edit(f"INSTALL_{seed}n{step}=1")
         elif op in ("plugin", "watcher"):
@@ -712,8 +710,8 @@ def test_racing_reconciles_report_each_change_to_exactly_one_ask(tmp_path, monke
     assert gw.settled_ask()["started"] == []  # taken: asked again about the same files, nothing is new
 
 
-_NAMED_FRESH = [p.value.upper() for p in (Platform.TELEGRAM, Platform.WHATSAPP_CLOUD, Platform.SMS, Platform.BLUEBUBBLES,
-                                          Platform.DISCORD, Platform.WHATSAPP)]
+_NAMED_FRESH = [p.value.upper() for p in (Platform.TELEGRAM, Platform.API_SERVER, Platform.MSGRAPH_WEBHOOK,
+                                          Platform("a2a"), Platform.DISCORD, Platform.SLACK)]
 
 
 def _named_steps(gw, monkeypatch, answers, running, fresh):
@@ -802,7 +800,7 @@ def test_racing_named_and_launch_reconciles_report_each_change_once(tmp_path, mo
         if not answer.get("pending"):
             answers.append(answer)
     ops = {
-        "edit": lambda step: gw.edit(f"START_{next(fresh, 'SMS')}=1"),
+        "edit": lambda step: gw.edit(f"START_{next(fresh, 'A2A')}=1"),
         "edit_b": lambda step: gw.edit(f"START_{next(named_fresh, 'WEIXIN')}=1", "b"),
         "install_b": lambda step: gw.edit(f"INSTALL_{seed}b{step}=1", "b"),
         "secret_b": lambda step: gw.edit(f"SECRET={next(secrets)}", "b"),
@@ -962,7 +960,7 @@ def test_an_unreadable_config_keeps_the_running_platforms_until_it_is_fixed(tmp_
 @pytest.mark.platforms("linux")
 @pytest.mark.spawns_gateway_lookalike
 def test_a_named_profile_port_binder_with_no_default_listener_is_not_started_live(tmp_path):
-    """Under multiplex a named profile's LINE binds no port: it is served at /p/b/ on the default's
+    """Under multiplex a named profile's Graph webhook binds no port: it is served at /p/b/ on the default's
     api_server or webhook listener. With neither on the default, the live reconcile does not start it
     as "connected" while nothing listens; it reports why it is not served."""
     user, root = tmp_path / "user", tmp_path / "state"
@@ -971,8 +969,7 @@ def test_a_named_profile_port_binder_with_no_default_listener_is_not_started_liv
     (root / "config.yaml").write_text("gateway:\n  multiplex_profiles: true\n", encoding="utf-8")
     named = root / "profiles" / "b"
     named.mkdir(parents=True, mode=0o700)
-    (named / "config.yaml").write_text("platforms:\n  line:\n    token: same-token\n", encoding="utf-8")
-    (named / ".env").write_text("LINE_CHANNEL_ACCESS_TOKEN=same-token\nLINE_CHANNEL_SECRET=s\n", encoding="utf-8")
+    (named / "config.yaml").write_text(_msgraph_yaml("s"), encoding="utf-8")
     repo = Path(__file__).resolve().parents[2]
     env = {k: os.environ[k] for k in ("PATH", "LANG", "TZ") if k in os.environ}
     closed = _closed_port()
@@ -984,9 +981,9 @@ def test_a_named_profile_port_binder_with_no_default_listener_is_not_started_liv
     try:
         answer = control(root, "reconcile-platforms", {"home": str(named)}, timeout=20)
         assert answer["profile"] == "b" and answer["started"] == [], (answer, tail(mux))
-        assert answer["platforms"].get("line") != "connected", (answer, tail(mux))
+        assert answer["platforms"].get("msgraph_webhook") != "connected", (answer, tail(mux))
         assert "the default runs neither. Not starting it" in tail(mux), tail(mux)
-        assert "line connected (profile: b)" not in tail(mux), tail(mux)
+        assert "msgraph_webhook connected (profile: b)" not in tail(mux), tail(mux)
         assert proc.poll() is None, tail(mux)
     finally:
         stop(proc, expect=None)
@@ -1002,9 +999,8 @@ def test_an_unreadable_named_profile_config_keeps_its_platforms(tmp_path):
     (root / "config.yaml").write_text("gateway:\n  multiplex_profiles: true\n", encoding="utf-8")
     named = root / "profiles" / "b"
     named.mkdir(parents=True, mode=0o700)
-    good = "platforms:\n  line:\n    token: same-token\n"
+    good = _msgraph_yaml("s")
     (named / "config.yaml").write_text(good, encoding="utf-8")
-    (named / ".env").write_text("LINE_CHANNEL_ACCESS_TOKEN=same-token\nLINE_CHANNEL_SECRET=s\n", encoding="utf-8")
     repo = Path(__file__).resolve().parents[2]
     env = hermes_child_env(("PATH", "LANG", "TZ"))
     closed = _closed_port()
@@ -1016,15 +1012,15 @@ def test_an_unreadable_named_profile_config_keeps_its_platforms(tmp_path):
     proc, _desc = start_daemon(mux)
     try:
         first = _reconcile(root, {"home": str(named)})
-        assert first["platforms"].get("line") == "connected", (first, tail(mux))
+        assert first["platforms"].get("msgraph_webhook") == "connected", (first, tail(mux))
         (named / "config.yaml").write_text("platforms: [\n", encoding="utf-8")
         answer = _reconcile(root, {"home": str(named)})
         assert answer["applied"] is False and answer["reason"] == "config_unreadable", (answer, tail(mux))
-        assert answer["stopped"] == [] and answer["platforms"].get("line") == "connected", (answer, tail(mux))
+        assert answer["stopped"] == [] and answer["platforms"].get("msgraph_webhook") == "connected", (answer, tail(mux))
         (named / "config.yaml").write_text(good, encoding="utf-8")
         answer = _reconcile(root, {"home": str(named)})
         assert answer["applied"] is True and answer["changed"] is False, (answer, tail(mux))
-        assert answer["platforms"].get("line") == "connected", (answer, tail(mux))
+        assert answer["platforms"].get("msgraph_webhook") == "connected", (answer, tail(mux))
         assert proc.poll() is None, tail(mux)
     finally:
         stop(proc, expect=None)

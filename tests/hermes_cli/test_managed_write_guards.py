@@ -353,25 +353,6 @@ def test_messaging_platform_env_refuses_administrator_pinned_key(
     assert key in response.json()["detail"]
 
 
-def test_whatsapp_onboarding_apply_refuses_managed_install(
-    monkeypatch, managed, _isolate_hermes_home
-):
-    from types import SimpleNamespace
-
-    from hermes_cli.web_routers import messaging
-
-    async def _flush(_pairing_id):
-        return None
-
-    monkeypatch.setattr(messaging, "_wait_whatsapp_pairing_flush", _flush)
-    monkeypatch.setattr(messaging, "_whatsapp_record_or_404", lambda _pairing_id: SimpleNamespace(
-        status="connected", mode="bot", allowed_users="", account_phone="15550001",
-        account_id="15550001", profile=None, proc=None))
-    client = _client()
-    _assert_managed_refusal(client.post(
-        "/api/messaging/whatsapp/onboarding/pair-1/apply", json={}))
-
-
 def test_telegram_onboarding_apply_refuses_managed_install(
     monkeypatch, managed, _isolate_hermes_home
 ):

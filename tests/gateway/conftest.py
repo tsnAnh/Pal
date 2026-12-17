@@ -754,3 +754,20 @@ def hosted_owner(tmp_path, monkeypatch):
     thread.join()
     loop.close()
     close_stores_under(store.persistence.scope.profile_dir)
+
+
+@pytest.fixture
+def own_policy_platform():
+    """A registered plugin platform that gates DMs itself (``own_policy_env``)."""
+    from gateway.config import Platform
+    from gateway.platform_registry import PlatformEntry, platform_registry
+    platform_registry.register(PlatformEntry(
+        name="ownpolicy", label="Own Policy", adapter_factory=lambda config: None, check_fn=lambda: True,
+        own_policy_env=("OWNPOLICY_DM_POLICY", "OWNPOLICY_GROUP_POLICY"), allow_all_env="OWNPOLICY_ALLOW_ALL_USERS"))
+    try:
+        yield Platform("ownpolicy")
+    finally:
+        platform_registry.unregister("ownpolicy")
+        member = Platform._value2member_map_.pop("ownpolicy", None)
+        if member is not None:
+            Platform._member_map_.pop(member._name_, None)

@@ -166,7 +166,7 @@ def _get_provider(tts_config: dict[str, Any]) -> str:
 
 
 # Platforms whose native voice-bubble delivery requires Ogg/Opus (MP3 renders broken there).
-OPUS_VOICE_PLATFORMS = frozenset({"telegram", "matrix", "whatsapp", "signal"})
+OPUS_VOICE_PLATFORMS = frozenset({"telegram"})
 
 
 def wants_opus_voice(platform: str) -> bool:

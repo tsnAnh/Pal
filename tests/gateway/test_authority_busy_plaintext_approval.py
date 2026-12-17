@@ -10,7 +10,7 @@ from gateway.run import GatewayRunner
 from gateway.session_authority import SessionAuthority, initialize_session_authority
 from tests.waiting import async_wait_until
 
-CHAT = '15551234567@s.whatsapp.net'
+CHAT = 'peer-15551234567'
 
 
 class _RunningAgent:
@@ -25,15 +25,14 @@ class _RunningAgent:
 @pytest.mark.parametrize('mode,interrupts', [('interrupt', []), ('queue', [])])
 async def test_busy_plaintext_yes_follows_the_busy_mode_and_never_answers_a_blocking_approval(
         tmp_path, monkeypatch, mode, interrupts):
-    from plugins.platforms.whatsapp.adapter import WhatsAppAdapter
+    from plugins.platforms.a2a.adapter import A2AAdapter
     from approval.gate import _gateway_queues
     from approval.gateway_wait import _ApprovalEntry
-    monkeypatch.setenv('WHATSAPP_ALLOWED_USERS', '15551234567')
     # No drain: the admitted "yes" stays queued so the assertions see it.
     monkeypatch.setattr(SessionAuthority, '_schedule', lambda self, ref: None)
     runner = GatewayRunner(GatewayConfig(sessions_dir=tmp_path / 'sessions'))
-    adapter = WhatsAppAdapter(PlatformConfig(enabled=True, extra={'session_path': str(tmp_path / 'wa')}))
-    adapter.gateway_runner, runner.adapters = runner, {Platform.WHATSAPP: adapter}
+    adapter = A2AAdapter(PlatformConfig(enabled=True))
+    adapter.gateway_runner, runner.adapters = runner, {Platform('a2a'): adapter}
     authority = await initialize_session_authority(runner, profile_id='default', instance_id='approval')
     runner._wire_adapter_handlers(adapter)
     sent = []

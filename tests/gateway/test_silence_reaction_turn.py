@@ -93,6 +93,7 @@ async def test_a_bare_marker_reacts_to_nothing_and_only_the_pal_app_gets_the_not
 async def test_a_pal_chat_stores_the_reaction_on_the_owners_message_and_shows_no_bubble(monkeypatch, tmp_path, real_loop):
     from gateway.session_timeline import load_timeline
     monkeypatch.setenv("HERMES_HOME", str(tmp_path))
+    (tmp_path / "config.yaml").write_text("display:\n  platforms:\n    cli:\n      tool_progress: 'off'\n")
     adapter, _event, reply = await _turn(
         monkeypatch, tmp_path, real_loop, "NO_REPLY", reaction_works=True, platform=Platform.LOCAL)
     assert adapter.sent == [] and not reply

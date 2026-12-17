@@ -183,7 +183,6 @@ class TestInstallerSeededConfigThroughGatewayResolver:
         # ...and through the resolver the gateway turn actually calls (same arguments as gateway/run_turn.py).
         assert _resolve_gateway_display_bool(
             seeded, "telegram", "show_reasoning", default=False, platform=Platform.TELEGRAM,
-            require_platform_override_for={Platform.MATTERMOST},
         ) is False
 
     def test_explicit_global_opt_in_still_reaches_gateway_platforms(self, tmp_path):
@@ -195,7 +194,6 @@ class TestInstallerSeededConfigThroughGatewayResolver:
         cfg = _load_gateway_config(tmp_path / "config.yaml")
         assert _resolve_gateway_display_bool(
             cfg, "telegram", "show_reasoning", default=False, platform=Platform.TELEGRAM,
-            require_platform_override_for={Platform.MATTERMOST},
         ) is True
 
 

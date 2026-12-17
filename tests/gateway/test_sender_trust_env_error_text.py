@@ -1,5 +1,5 @@
 """``gateway.trust_env: false`` builds aiohttp sessions that never read the proxy environment, so a
-LINE send goes direct and its real API error (status, errcode) is kept even when an
+Discord send goes direct and its real API error (status, body) is kept even when an
 inherited ``HTTPS_PROXY`` holds a secret. With the default ``trust_env: true`` the same send goes
 through that proxy and only ``<ExceptionType> via <host:port>`` is shown.
 
@@ -15,7 +15,7 @@ import pytest
 web = pytest.importorskip("aiohttp.web")
 
 _SECRET = "http://bob:qzxqzxqzx@127.0.0.1:1"
-_LINE_BODY = '{"message":"Authentication failed due to invalid access token"}'
+_DISCORD_BODY = '{"message": "401: Unauthorized", "code": 0}'
 
 
 async def _serve(status, body, send):
@@ -35,18 +35,18 @@ async def _serve(status, body, send):
         await runner.cleanup()
 
 
-def _line(monkeypatch):
-    from plugins.platforms.line import adapter as line
+def _discord(monkeypatch):
+    from plugins.platforms.discord import adapter as discord
 
     async def send(base):
-        monkeypatch.setattr(line, "LINE_PUSH_URL", f"{base}/v2/bot/message/push")
-        return await line._standalone_send(SimpleNamespace(extra={"channel_access_token": "tok"}), "U123", "hi")
+        monkeypatch.setattr(discord, "_rest_url", lambda path: f"{base}/api/v10/{path}")
+        return await discord._standalone_send(SimpleNamespace(token="tok", extra={}), "123", "hi")
 
-    return _serve(401, _LINE_BODY, send), "LINE push 401: " + _LINE_BODY
+    return _serve(401, _DISCORD_BODY, send), "Discord API error (401): " + _DISCORD_BODY
 
 
 @pytest.mark.parametrize("trust_env", [False, True])
-@pytest.mark.parametrize("sender", [_line], ids=["line"])
+@pytest.mark.parametrize("sender", [_discord], ids=["discord"])
 def test_trust_env_false_keeps_the_real_api_error(tmp_path, monkeypatch, sender, trust_env):
     monkeypatch.setenv("HERMES_HOME", str(tmp_path))
     (tmp_path / "config.yaml").write_text(f"gateway:\n  trust_env: {str(trust_env).lower()}\n")

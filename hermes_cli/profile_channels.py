@@ -12,8 +12,7 @@ keys it declares outright (``required_env``, allowlist / allow-all / home-channe
 under its canonical ``<PLATFORM>_`` prefix and its historical alias prefixes. Gateway-wide channel
 policy (``GATEWAY_ALLOW_ALL_USERS`` / ``GATEWAY_ALLOWED_USERS``) and relay enrollment identity
 (``GATEWAY_RELAY_*``) are channel settings too. A prefix an adapter SHARES with a non-channel
-capability (``TWILIO_*`` is also the telephony skill, ``EMAIL_*`` mail-sending scripts, and a plugin
-platform's ``shared_env_prefixes`` its own tools) is stripped only when the source actually runs that adapter — the credential is
+capability (a plugin platform's ``shared_env_prefixes``, read by its own tools) is stripped only when the source actually runs that adapter — the credential is
 then the bot's identity; otherwise it is a tool key and survives. Model/provider keys, tool keys,
 memory and general config are never touched.
 """
@@ -30,12 +29,10 @@ from typing import Dict, Iterable, List, Optional, Set, Tuple
 logger = logging.getLogger(__name__)
 
 # Historical env prefixes that do not match a platform's config id. They SUPPLEMENT the canonical
-# ``<PLATFORM>_`` prefix (``SMS_WEBHOOK_PORT`` is an sms key too).
+# ``<PLATFORM>_`` prefix.
 _PLATFORM_ENV_PREFIX_ALIASES: dict[str, tuple[str, ...]] = {
-    "email": ("EMAIL_",),
     "qqbot": ("QQ_",),
     "relay": ("GATEWAY_RELAY_",),
-    "sms": ("TWILIO_",),
 }
 
 # Pseudo-platform for gateway-wide channel policy: not an adapter, but a clone that inherits the
@@ -43,12 +40,6 @@ _PLATFORM_ENV_PREFIX_ALIASES: dict[str, tuple[str, ...]] = {
 GATEWAY_POLICY_ID = "gateway"
 _GATEWAY_POLICY_KEYS = ("GATEWAY_ALLOW_ALL_USERS", "GATEWAY_ALLOWED_USERS")
 
-# Prefixes a messaging adapter shares with a NON-channel capability. Their credentials belong to the
-# channel only while the source runs that adapter; the adapter's policy keys are channel-only always.
-_SHARED_WITH_TOOLS: dict[str, tuple[str, ...]] = {
-    "sms": ("TWILIO_",),           # telephony skill reads TWILIO_ACCOUNT_SID / TWILIO_AUTH_TOKEN
-    "email": ("EMAIL_",),          # mail-sending skills read EMAIL_ADDRESS / EMAIL_PASSWORD / EMAIL_SMTP_*
-}
 _POLICY_MARKERS = ("_ALLOWED_USERS", "_ALLOW_ALL_USERS", "_ALLOWED_CHATS", "_HOME_CHANNEL", "_HOME_ADDRESS")
 
 # Multiplexer-owner settings: a clone of the default that inherits them and is then started
@@ -96,10 +87,11 @@ def _left_core_platforms() -> list:
 
 
 def _shared_with_tools(source_dir: Optional[Path] = None) -> dict[str, tuple[str, ...]]:
-    """``_SHARED_WITH_TOOLS``, left-core platforms' prefixes, and every plugin platform's
-    ``shared_env_prefixes`` in ``source_dir``'s scope."""
-    shared = dict(_SHARED_WITH_TOOLS)
-    shared.update({f.platform: f.channel_env_prefixes for f in _left_core_platforms() if f.channel_env_prefixes})
+    """Prefixes a messaging adapter shares with a NON-channel capability: left-core platforms'
+    prefixes and every plugin platform's ``shared_env_prefixes`` in ``source_dir``'s scope. Their
+    credentials belong to the channel only while the source runs that adapter; the adapter's policy
+    keys are channel-only always."""
+    shared = {f.platform: f.channel_env_prefixes for f in _left_core_platforms() if f.channel_env_prefixes}
     with _plugin_scope(source_dir):
         for entry in _registry_entries():
             prefixes = tuple(getattr(entry, "shared_env_prefixes", ()) or ())
@@ -234,7 +226,7 @@ _CREDENTIAL_SUFFIXES = (
 def credential_env_keys() -> dict[str, str]:
     """``{ENV_KEY: platform_id}`` for the keys that make an adapter CONNECT AS a bot (token / app id /
     client id / secret — the shape ``GatewayRunner._adapter_credential_fingerprint`` hashes). Enable
-    flags, URLs and hosts are excluded: two profiles pointing at one Mattermost server collide only
+    flags, URLs and hosts are excluded: two profiles pointing at one server collide only
     when they also share the token."""
     keys: dict[str, str] = {}
     for feature in _left_core_platforms():
@@ -433,9 +425,9 @@ def strip_channel_config(config_path: Path, index: Optional[ChannelKeyIndex] = N
 
 def channel_state_entries(root: Path, index: Optional[ChannelKeyIndex] = None) -> list[Path]:
     """Root entries of a profile that hold per-bot runtime identity: pairing approvals and the
-    WhatsApp device session (``platforms/`` + legacy dirs), the gateway's per-platform ledgers,
+    legacy device-session dirs (``platforms/`` + ``whatsapp/``), the gateway's per-platform ledgers,
     channel directories and every ``<platform>_*`` file OR directory an adapter writes beside
-    config.yaml (Google Chat keeps user tokens in ``google_chat_user_tokens/``)."""
+    config.yaml (``<platform>_user_tokens/`` and the like)."""
     if not root.is_dir():
         return []
     index = index or ChannelKeyIndex()

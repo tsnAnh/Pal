@@ -85,7 +85,7 @@ class PlatformEntry:
     # only with E2EE on). The updater's configured-features pass installs each one not yet
     # available; None falls back to ``[name]`` gated on ``check_fn``.
     extra_names_fn: Optional[Callable[[Any], Sequence[str]]] = None
-    setup_fn: Optional[Callable[[], None]] = None  # None = _setup_standard_platform / env display
+    setup_fn: Optional[Callable[[], None]] = None  # None = env display
     source: str = "plugin"  # "builtin" or "plugin"
     plugin_name: str = ""  # owning manifest so ``hermes gateway setup`` can auto-enable it
     allowed_users_env: str = ""  # comma-separated allowed user IDs (_is_user_authorized)

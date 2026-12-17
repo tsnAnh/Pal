@@ -714,7 +714,7 @@ async def test_shutdown_notification_uses_persisted_origin_for_colon_ids():
     runner, adapter = make_restart_runner(PalRestartAdapter())
     adapter.send = AsyncMock()
     source = make_restart_source(chat_id="!room123:example.org", chat_type="group")
-    source.platform = gateway_run.Platform.MATRIX
+    source.platform = gateway_run.Platform.SLACK
     session_key = build_session_key(source)
     runner._running_agents[session_key] = MagicMock()
     runner.session_store._entries = {
@@ -728,8 +728,8 @@ async def test_shutdown_notification_uses_persisted_origin_for_colon_ids():
             chat_type=source.chat_type,
         )
     }
-    runner.adapters = {gateway_run.Platform.MATRIX: adapter}
-    runner.config.platforms[gateway_run.Platform.MATRIX] = PlatformConfig(
+    runner.adapters = {gateway_run.Platform.SLACK: adapter}
+    runner.config.platforms[gateway_run.Platform.SLACK] = PlatformConfig(
         enabled=True, gateway_restart_notification=True)
 
     await runner._notify_active_sessions_of_shutdown()

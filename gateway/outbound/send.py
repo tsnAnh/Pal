@@ -14,13 +14,13 @@ logger = logging.getLogger(__name__)
 from gateway.config import PlatformConfig
 from gateway.outbound import shared_discord
 from gateway.outbound.targets import (
-    _HOME_CHANNEL_ENV_OVERRIDES, resolve_send_target, unknown_platform_error,
+    resolve_send_target, unknown_platform_error,
 )
 from gateway.outbound.senders import (
     _AUDIO_EXTS, _DEFAULT_CAPTION_LIMIT, _IMAGE_EXTS, _NO_DELIVERABLE, _VIDEO_EXTS, _VOICE_EXTS,
     SharedBotTargetRefused, _adapter_media_method, _dispatch_on_gateway_loop, _error, _live_adapter, _media_caption_split,
     _optional_sender_kwargs, _plugin_standalone_sender, _registry_standalone_send, _resolve_slack_user_target,
-    _sanitize_error_text, _send_matrix_via_adapter)
+    _sanitize_error_text)
 from tools.context import run_async
 from tools.registry import tool_error
 from hermes_cli.profile_env import load_env_file
@@ -215,7 +215,7 @@ def _handle_send(args):
 
     try:
         # Only custom plugin handlers receive the complete typed request. ``mentions`` is only for platforms
-        # whose StandaloneSendPolicy declares it (WhatsApp; the CLI rejects it elsewhere); other platforms'
+        # whose StandaloneSendPolicy declares it; other platforms'
         # standalone senders don't accept the kwarg.
         handler_args = {"args": args} if entry is not None and entry.send_message_handler is not None else {}
         mentions = args.get("mentions")
@@ -367,7 +367,7 @@ def _home_chat_id(config, platform, platform_name):
     home = config.get_home_channel(platform)
     if home:
         return home.chat_id, getattr(home, "thread_id", None) or None, None
-    home_env = _HOME_CHANNEL_ENV_OVERRIDES.get(platform_name, f"{platform_name.upper()}_HOME_CHANNEL")
+    home_env = f"{platform_name.upper()}_HOME_CHANNEL"
     return None, None, (f"No home channel set for {platform_name} to determine where to send the message. "
                   f"Either specify a channel directly with '{platform_name}:CHANNEL_NAME', "
                   f"or set a home channel via: hermes config set {home_env} <channel_id>")
@@ -494,8 +494,7 @@ async def _send_via_adapter(platform, pconfig, chat_id, chunk, *, thread_id=None
         return {"error": str(e)}  # no standalone fallback: that would be the same refusal's bypass
     if adapter is not None:
         try:
-            metadata = {**({"thread_id": thread_id} if thread_id else {}),
-                        **({"publish_topic": chat_id} if platform_name == "ntfy" and chat_id else {})} or None
+            metadata = {"thread_id": thread_id} if thread_id else None
             if media_files:  # always a dict result, returned as-is below
                 make_coro = lambda: _send_live_adapter_media(
                     adapter, chat_id, chunk, media_files, thread_id=thread_id, metadata=metadata,
@@ -544,10 +543,6 @@ async def _send_chunks(chunks, send_one):
     from gateway.platforms._shared import DeliveryOutcome
     outcome = DeliveryOutcome()
     result = None
-    # --- Matrix: route ALL sends through the native adapter so text is encrypted in E2EE rooms too (issue:
-    # text-only sends arrived with a red padlock because they took the raw-HTTP standalone path). The
-    # adapter reuses the live gateway's E2EE session when available (#46310) and falls back to an
-    # encryption-aware ephemeral adapter for standalone/cron. ---
     for i, chunk in enumerate(chunks):
         result = await send_one(chunk, i == len(chunks) - 1)
         if isinstance(result, dict) and result.get("error"):
@@ -648,18 +643,15 @@ def _via_adapter_route(p, pc, cid, chunk, media, tid, fd):
 
 # Native-media chunked routes for built-in platforms; media rides on the final chunk, non-final
 # chunks get the sentinel. platform -> (media required, sentinel, sender(platform, pconfig,
-# chat_id, chunk, media, thread_id, force_document)). Matrix: ALL sends use the native adapter
-# (E2EE text). Slack text: live adapter (multi-workspace, ignored_channels gates) else the plugin's
+# chat_id, chunk, media, thread_id, force_document)). Slack text: live adapter (multi-workspace, ignored_channels gates) else the plugin's
 # standalone sender. A plugin whose media needs the running gateway declares
 # ``StandaloneSendPolicy.media_via_adapter`` (WeCom). Names resolve at call time so tests can
 # monkeypatch the senders.
 _CHUNKED_ROUTES = {
-    "matrix": (False, [], lambda p, pc, cid, chunk, media, tid, fd: _send_matrix_via_adapter(
-        pc, cid, chunk, media_files=media, thread_id=tid)),
     "slack": (False, [], _via_adapter_route)}
 _MEDIA_VIA_ADAPTER_ROUTE = (True, None, _via_adapter_route)
 
-_MEDIA_PLATFORMS_NOTE = "telegram, discord, matrix, weixin, signal, feishu, whatsapp and slack"
+_MEDIA_PLATFORMS_NOTE = "telegram, discord, weixin, feishu and slack"
 
 
 async def _send_to_platform(platform, pconfig, chat_id, message, thread_id=None, media_files=None,
@@ -697,9 +689,9 @@ async def _send_to_platform(platform, pconfig, chat_id, message, thread_id=None,
         return await _send_chunks(chunks, lambda chunk, is_last: sender(
             platform, pconfig, chat_id, chunk, media_files if is_last else empty_media, thread_id, force_document))
 
-    # Generic path: text only. Buzz delivers media natively via _send_via_adapter, so no warning.
+    # Generic path: text only.
     warning = None
-    if media_files and platform_name != "buzz":
+    if media_files:
         if not message.strip():
             return {"error": (f"send_message MEDIA delivery is currently only supported for {_MEDIA_PLATFORMS_NOTE}; "
                               f"target {platform_name} had only media attachments")}

@@ -306,40 +306,6 @@ class _MautrixClient:
         target[handler] = (wait_sync, sync_stream)
 
 
-def test_matrix_reload_retires_prior_mautrix_event_handlers():
-    """#166360: Matrix connect() hands plugins a mautrix Client; repeated reloads must leave exactly one
-    plugin callback per event type (the newest module's) beside core's, never stacked generations."""
-    from plugins.platforms.matrix.adapter import MatrixAdapter
-
-    home = Path(os.environ["HERMES_HOME"])
-    d = home / "plugins" / "matrix_demo"
-    d.mkdir(parents=True)
-    (d / "plugin.yaml").write_text("name: matrix_demo\nversion: '0.1'\ndescription: t\n")
-    (d / "__init__.py").write_text(textwrap.dedent('''
-        async def _on_reaction(evt):
-            return globals()
-        async def _on_any(evt):
-            return globals()
-        def register(ctx):
-            ctx.register_platform_handler("matrix", lambda client, adapter: (
-                client.add_event_handler("m.reaction", _on_reaction), client.add_event_handler("ALL", _on_any)))
-    '''))
-    (home / "config.yaml").write_text("plugins:\n  enabled: [matrix_demo]\n")
-    discover_plugins(force=True)
-    client = _MautrixClient()
-    adapter = MatrixAdapter(PlatformConfig(enabled=True, token="syt_test_token", extra={
-        "homeserver": "https://matrix.example.org", "user_id": "@bot:example.org"}))
-    adapter._wire_plugin_handlers(client)
-    core = object()
-    client.add_event_handler("m.reaction", core)
-    for _ in range(2):
-        discover_plugins(force=True)
-        adapter.rewire_plugin_handlers()
-    mod = sys.modules["hermes_plugins.matrix_demo"]
-    assert list(client.event_handlers["m.reaction"]) == [core, mod._on_reaction]
-    assert list(client.global_event_handlers) == [mod._on_any]
-
-
 def _write_state_capture_plugin(home: Path, name: str = "capture_demo") -> None:
     d = home / "plugins" / name
     d.mkdir(parents=True)

@@ -48,21 +48,11 @@ def test_bounded_put_refreshes_and_caps():
     assert list(store) == ["k3", "k4", "k2"]
 
 
-def test_dedup_sites_keep_their_own_window(monkeypatch):
-    from plugins.platforms.photon import adapter as photon
-
-    import plugins.platforms.line.adapter as line
-
-    windows = {
-        "photon": (photon._DEDUP_MAX_SIZE, photon._DEDUP_WINDOW_SECONDS),
-        "line": (1000, float("inf")),
-    }
-    # The helper honours ttl exactly: a stale id is admitted again, a fresh one is not.
+def test_dedup_honours_its_ttl_exactly(monkeypatch):
     now = [1000.0]
     monkeypatch.setattr(helpers.time, "time", lambda: now[0])
-    for name, (cap, ttl) in windows.items():
+    for cap, ttl in ((2000, 300.0), (1000, float("inf"))):
         d = helpers.MessageDeduplicator(max_size=cap, ttl_seconds=ttl)
-        assert d.is_duplicate("m") is False and d.is_duplicate("m") is True, name
+        assert d.is_duplicate("m") is False and d.is_duplicate("m") is True, ttl
         now[0] += ttl if ttl != float("inf") else 10 ** 9
-        assert d.is_duplicate("m") is (ttl == float("inf")), name
-    assert line.MessageDeduplicator is helpers.MessageDeduplicator
+        assert d.is_duplicate("m") is (ttl == float("inf")), ttl

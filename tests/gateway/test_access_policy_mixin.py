@@ -1,6 +1,6 @@
 """Every own-policy adapter must reach the same allow/deny verdict for the same policy inputs.
 
-The predicates used to be hand-copied per-adapter bodies (weixin, qqbot, whatsapp, ...) that
+The predicates used to be hand-copied per-adapter bodies (weixin, qqbot, ...) that
 drifted on blank principals and scoped env reads; ``OwnAccessPolicyMixin`` is the single rule.
 """
 
@@ -27,18 +27,12 @@ def _scope(secrets):
         reset_secret_scope(token)
 
 
-def _hosts():
-    """One bare instance per own-policy class, attributes set exactly as the adapters do."""
-    from plugins.platforms.whatsapp_cloud.adapter import WhatsAppCloudAdapter
-    from gateway.platforms.whatsapp_common import WhatsAppBehaviorMixin
+class _DemoHost(OwnAccessPolicyMixin):
+    ALLOW_ALL_ENV_PREFIX = "DEMO"
 
-    hosts = {
-        "whatsapp": WhatsAppBehaviorMixin(),
-        "whatsapp_cloud": object.__new__(WhatsAppCloudAdapter),
-    }
-    hosts["whatsapp"]._dm_allowlist_source = "config"
-    hosts["whatsapp_cloud"]._dm_allowlist_source = "config"
-    return hosts
+
+def _hosts():
+    return {"demo": _DemoHost()}
 
 
 def _verdicts(host, name, dm_policy, group_policy):
@@ -56,10 +50,7 @@ def _verdicts(host, name, dm_policy, group_policy):
 
 # Per-host opt-in var (the one ``hermes gateway setup`` writes). Setting only GATEWAY_ALLOW_ALL_USERS
 # would pass with a host whose prefix is missing — that is exactly how an adapter regressed once.
-PLATFORM_OPT_IN = {"whatsapp": "WHATSAPP_ALLOW_ALL_USERS",
-                   "whatsapp_cloud": "WHATSAPP_CLOUD_ALLOW_ALL_USERS"}
-# Hosts whose allowlists document ``*``.
-WILDCARD_HOSTS = ("whatsapp", "whatsapp_cloud")
+PLATFORM_OPT_IN = {"demo": "DEMO_ALLOW_ALL_USERS"}
 
 
 def _all_agree(hosts, opt_in_for, label):
@@ -69,11 +60,11 @@ def _all_agree(hosts, opt_in_for, label):
             with _scope(opt_in_for(name)):
                 table[name] = _verdicts(host, name, dm_policy, group_policy)
         for name, verdicts in table.items():
-            assert verdicts == table["whatsapp"], (name, dm_policy, group_policy, label)
-        expected_open = bool(opt_in_for("whatsapp")) and dm_policy == "open"
-        assert table["whatsapp"][("dm", "stranger")] is expected_open
-        assert table["whatsapp"][("intake", "   ")] is False  # blank principal never admitted
-        assert table["whatsapp"][("intake", "stranger")] is (dm_policy == "pairing" or expected_open)
+            assert verdicts == table["demo"], (name, dm_policy, group_policy, label)
+        expected_open = bool(opt_in_for("demo")) and dm_policy == "open"
+        assert table["demo"][("dm", "stranger")] is expected_open
+        assert table["demo"][("intake", "   ")] is False  # blank principal never admitted
+        assert table["demo"][("intake", "stranger")] is (dm_policy == "pairing" or expected_open)
 
 
 @pytest.mark.parametrize("mode", ["none", "gateway", "platform"])
@@ -86,20 +77,6 @@ def test_all_own_policy_adapters_agree(monkeypatch, mode):
         "platform": lambda name: {PLATFORM_OPT_IN[name]: "true"},
     }[mode]
     _all_agree(_hosts(), opt_in_for, mode)
-
-
-@pytest.mark.parametrize("name", WILDCARD_HOSTS)
-def test_wildcard_allowlist_admits_strangers_on_every_path(name):
-    """``*`` must open strict DM auth, DM intake AND group intake alike — whatsapp_cloud once
-    honoured it on intake only, then on neither."""
-    host = _hosts()[name]
-    host._dm_policy = host._group_policy = "allowlist"
-    host._allow_from, host._group_allow_from = ["*"], ["*"]
-    group_args = ("room-2",)
-    assert host._is_dm_allowed("stranger") is True
-    assert host._is_dm_intake_allowed("stranger") is True
-    assert host._is_group_allowed(*group_args) is True
-    assert host._is_dm_intake_allowed("   ") is False
 
 
 def test_mixin_host_without_prefix_is_rejected_at_class_creation():

@@ -272,8 +272,7 @@ class GatewayStreamConsumer(StreamTransportMixin, StreamFallbackMixin, StreamThi
         return "\n\n---\n".join(p for p in (text, progress) if p)
 
     def _metadata_for_send(self, *, final: bool = False, expect_edits: bool = False) -> dict | None:
-        """Per-send metadata.  ``final`` → notify=True (Mattermost treats notify-worthy sends
-        as final when a broken thread root may fall back flat); ``expect_edits`` keeps
+        """Per-send metadata.  ``final`` → notify=True; ``expect_edits`` keeps
         editable previews on Telegram's legacy send path."""
         meta = dict(self.metadata) if self.metadata else {}
         if self._initial_reply_to_id:

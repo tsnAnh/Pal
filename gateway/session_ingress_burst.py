@@ -6,7 +6,7 @@ turn. The authority FIFO admits each input as it arrives, so the burst is held h
 bounded window first, then committed once through ``dispatch_shared_busy``. Every absorbed caller
 returns only after that commit, with its acceptance copied from it (committed before ACK), and
 input that arrives later never commits before the burst. An adapter declaring
-``serial_receive_loop`` (Signal, IRC, ...) delivers a chat's next input only after this returns, and
+``serial_receive_loop`` delivers a chat's next input only after this returns, and
 returning triggers no acknowledgement, so its caller returns once the input is held, as main
 returned once merged. Its reader still never runs ahead of what it returned on: a chat holds at
 most one uncommitted burst (the next one waits for that commit, main's backpressure), and a

@@ -403,7 +403,7 @@ def apply_plugin_yaml_hooks(
     entries: Optional[list] = None,
 ) -> None:
     """Plugin-owned YAML→env config bridges (``PlatformEntry.apply_yaml_config_fn``). Order: shared-key
-    loop → this dispatch → core-only bridges (require_mention/signal) → ``_apply_env_overrides()``.
+    loop → this dispatch → core-only bridges (require_mention) → ``_apply_env_overrides()``.
     *entries* limits the dispatch to those platforms (None = every registered entry)."""
     if registry is None:
         return
@@ -444,7 +444,7 @@ def bridge_core_env_settings(yaml_cfg: dict, platforms_data: dict) -> None:
 
     Top-level ``require_mention`` → Telegram when the ``telegram:`` section has none: users write it
     alongside ``group_sessions_per_user`` expecting it to work, and the telegram plugin's hook only
-    runs when a telegram block exists. Signal ``require_mention`` → ``SIGNAL_REQUIRE_MENTION`` (env wins).
+    runs when a telegram block exists.
     ``allow_all_users`` (top-level or ``gateway.allow_all_users``) → ``GATEWAY_ALLOW_ALL_USERS``: every
     allow-all reader (authz mixin, startup access check, own-policy adapters, plugin gates) consults
     that env var, so the bridge is the one seam that makes the YAML key reach all of them (#110690).
@@ -484,7 +484,7 @@ def bridge_core_env_settings(yaml_cfg: dict, platforms_data: dict) -> None:
 
 
 def seed_core_bridge_extra(yaml_cfg: dict, platforms_data: dict, set_env: Callable[[str, str], Any]) -> None:
-    """``bridge_core_env_settings``' platform part: seed the top-level / Signal ``require_mention`` into
+    """``bridge_core_env_settings``' platform part: seed the top-level ``require_mention`` into
     the platform's ``extra`` in *platforms_data* and hand each env value to *set_env*. Raises where that
     bridge does (a non-mapping ``telegram:`` section, a legacy platform slot or ``extra`` that is not a
     mapping), which falls the gateway loader back to gateway.json; ``read_systemd_watchdog_setting`` runs
@@ -503,13 +503,6 @@ def seed_core_bridge_extra(yaml_cfg: dict, platforms_data: dict, set_env: Callab
 
     # Telegram settings → env vars / extra: migrated to the telegram plugin's apply_yaml_config_fn hook
     # (plugins/platforms/telegram/adapter.py). #41112 / #3823.
-    # WhatsApp settings → env vars: migrated to the whatsapp plugin's apply_yaml_config_fn hook
-    # (plugins/platforms/whatsapp/adapter.py). #41112 / #3823.
-    signal_cfg = yaml_cfg.get("signal", {})
-    if isinstance(signal_cfg, dict) and "require_mention" in signal_cfg:
-        sig_plat = platforms_data.setdefault(Platform.SIGNAL.value, {})
-        sig_plat.setdefault("extra", {}).setdefault("require_mention", signal_cfg["require_mention"])
-        set_env("SIGNAL_REQUIRE_MENTION", str(signal_cfg["require_mention"]).lower())
 
 
 def read_yaml_layers(home: Path, *, strict_managed: bool = False, local_file: bool = False) -> dict:

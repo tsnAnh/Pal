@@ -11,7 +11,6 @@ import pytest
 from aiohttp import web
 from aiohttp.abc import AbstractResolver
 
-from gateway.config import PlatformConfig
 from gateway.platforms.helpers import ssrf_checked_aiohttp_get
 from utils import url_safety
 
@@ -30,32 +29,18 @@ class _LoopbackResolver(AbstractResolver):
         pass
 
 
-async def _mattermost_fetch(session, url):
-    from plugins.platforms.mattermost.adapter import MattermostAdapter
-    adapter = MattermostAdapter(PlatformConfig(enabled=True, token="t", extra={"url": "http://127.0.0.1:9"}))
-    adapter._session, uploaded = session, []
-
-    async def upload(channel_id, data, filename, content_type):
-        uploaded.append(data)
-        return "file-id"
-
-    async def post_with_file(*args, **kwargs):
-        from gateway.platforms.base import SendResult
-        return SendResult(success=True, message_id="post-id")
-
-    async def send(*args, **kwargs):
-        from gateway.platforms.base import SendResult
-        return SendResult(success=True, message_id="text-fallback")
-    adapter._upload_file, adapter._post_with_file, adapter.send = upload, post_with_file, send
-    await adapter.send_image("channel", url)
-    loaded = await adapter._load_batch_image(url, 0)
-    return uploaded + ([loaded[0]] if loaded else [])
+async def _helper_fetch(session, url):
+    try:
+        async with ssrf_checked_aiohttp_get(session, url) as response:
+            return [await response.read()]
+    except ValueError:
+        return []
 
 
 @pytest.mark.asyncio
 @pytest.mark.parametrize(("fetch", "public_host"), [
-    (_mattermost_fetch, PUBLIC_HOST),
-], ids=["mattermost"])
+    (_helper_fetch, PUBLIC_HOST),
+], ids=["helper"])
 async def test_redirect_to_private_address_is_not_followed(fetch, public_host, monkeypatch):
     internal_hits = []
 

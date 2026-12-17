@@ -1,10 +1,8 @@
 """A sender the authorization gate will drop never sees a typing indicator (#149024).
 
 ``BasePlatformAdapter._process_message_background`` starts the typing refresh *before*
-``_handle_message``, and the runner authorizes inside that handler. With Signal linked as
-a secondary device on the owner's own number, every contact who messages the owner reaches
-the adapter, so ``sendTyping`` went out to that contact — as the owner — and only then was
-the message dropped. These tests drive the real turn path with a stubbed refresh loop, so
+``_handle_message``, and the runner authorizes inside that handler, so a typing indicator
+went out to a sender the runner then dropped. These tests drive the real turn path with a stubbed refresh loop, so
 they assert "was the indicator started", not timing.
 """
 
@@ -20,8 +18,8 @@ from gateway.platforms.base import BasePlatformAdapter
 from gateway.platforms.event import MessageEvent, MessageType
 from gateway.session import SessionSource, build_session_key
 
-_OWNER = "signal-owner-uuid"
-_STRANGER = "signal-contact-uuid"
+_OWNER = "15550001"
+_STRANGER = "15550009"
 
 
 class _StubAdapter(BasePlatformAdapter):
@@ -62,7 +60,7 @@ class _MessageHandlerRunner(_StubRunner):
 
 def _event(*, internal=False, user_id=_STRANGER):
     source = SessionSource(
-        platform=Platform.SIGNAL, chat_id=user_id, chat_type="dm", user_id=user_id,
+        platform=Platform.TELEGRAM, chat_id=user_id, chat_type="dm", user_id=user_id,
     )
     return MessageEvent(text="hello", message_type=MessageType.TEXT, source=source, internal=internal)
 
@@ -74,7 +72,7 @@ async def _turn_body(_event):
 
 def _adapter(*, runner=None, handler=None):
     adapter = _StubAdapter(
-        PlatformConfig(enabled=True, token="t", typing_indicator=True), Platform.SIGNAL,
+        PlatformConfig(enabled=True, token="t", typing_indicator=True), Platform.TELEGRAM,
     )
     adapter._message_handler = handler or AsyncMock(side_effect=_turn_body)
     adapter._keep_typing = AsyncMock(return_value=None)  # the refresh loop itself: not under test
@@ -118,7 +116,7 @@ async def test_authorized_sender_still_gets_typing():
 @pytest.mark.asyncio
 @pytest.mark.parametrize("follow_up", [False, True])
 async def test_unauthorized_sender_gets_no_typing_stop_either(follow_up):
-    """The turn's cleanup stops typing too (Signal: ``sendTyping`` with ``stop``): none for a dropped sender,
+    """The turn's cleanup stops typing too: none for a dropped sender,
     including the queued follow-up hand-off."""
     adapter = _adapter(runner=_StubRunner(authorized=False))
     adapter.stop_typing = AsyncMock()
@@ -192,7 +190,7 @@ async def test_authorization_probe_error_keeps_typing():
 
 
 class _ReactingAdapter(_StubAdapter):
-    """Records the processing hooks: Signal/Telegram/Discord send 👀/✅ reactions from them."""
+    """Records the processing hooks: Telegram/Discord send 👀/✅ reactions from them."""
 
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
@@ -207,7 +205,7 @@ class _ReactingAdapter(_StubAdapter):
 
 def _reacting_adapter(runner):
     adapter = _ReactingAdapter(
-        PlatformConfig(enabled=True, token="t", typing_indicator=True), Platform.SIGNAL,
+        PlatformConfig(enabled=True, token="t", typing_indicator=True), Platform.TELEGRAM,
     )
     adapter._message_handler = AsyncMock(side_effect=_turn_body)
     adapter._keep_typing = AsyncMock(return_value=None)

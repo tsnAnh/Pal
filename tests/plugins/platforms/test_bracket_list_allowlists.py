@@ -22,21 +22,10 @@ def _discord(extra):
     return adapter
 
 
-def _whatsapp(extra):
-    from plugins.platforms.whatsapp.adapter import WhatsAppAdapter
-
-    adapter = object.__new__(WhatsAppAdapter)
-    adapter.platform = Platform.WHATSAPP
-    adapter.config = PlatformConfig(enabled=True, extra=dict(extra))
-    return adapter
-
-
 def test_bracket_list_string_is_decoded_by_every_platform_gate():
     assert _discord({"ignored_channels": BRACKET_LIST})._get_ignored_channels() == {"-100", "-200"}
-    assert _whatsapp({"free_response_chats": BRACKET_LIST})._whatsapp_free_response_chats() == {"-100", "-200"}
 
 
 def test_plain_csv_and_yaml_lists_keep_their_meaning():
     assert _discord({"ignored_channels": "-100, -200"})._get_ignored_channels() == {"-100", "-200"}
     assert _discord({"ignored_channels": ["-100", "-200"]})._get_ignored_channels() == {"-100", "-200"}
-    assert _whatsapp({"free_response_chats": "a,b"})._whatsapp_free_response_chats() == {"a", "b"}
