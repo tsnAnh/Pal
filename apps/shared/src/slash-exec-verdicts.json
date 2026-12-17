@@ -1,7 +1,5 @@
 {
   "/agents": false,
-  "/approvals": true,
-  "/approve": true,
   "/autoprune": true,
   "/backup": false,
   "/bg": false,
@@ -24,7 +22,6 @@
   "/ctx": true,
   "/curator": true,
   "/debug": true,
-  "/deny": true,
   "/diff": true,
   "/discard": false,
   "/exit": false,
@@ -64,6 +61,7 @@
   "/q": false,
   "/queue": false,
   "/quit": false,
+  "/reach": false,
   "/reasoning": true,
   "/redraw": false,
   "/refine": true,
@@ -104,6 +102,5 @@
   "/voice": true,
   "/wake": false,
   "/whoami": true,
-  "/worktree": false,
-  "/yolo": true
+  "/worktree": false
 }
