@@ -100,7 +100,6 @@
   "tests/hermes_cli/test_web_server.py": 1,
   "tests/hermes_cli/test_worktree_lock_old_git.py": 1,
   "tests/persistence_sqlite/core/test_holder_open_close.py": 3,
-  "tests/plugins/test_disk_cleanup_plugin.py": 3,
   "tests/pm/test_installed_package.py": 1,
   "tests/test_hermes_bootstrap.py": 1,
   "tests/tools/test_bot_mode_about_you.py": 1,

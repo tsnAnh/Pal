@@ -110,7 +110,7 @@ def _assert_stays_inert(dash, imported, name):
     assert dash.listed().get(name, {"source": "bundled"})["source"] == "bundled"
 
 
-@pytest.mark.parametrize("bundled_owner", ["disk-cleanup", "kanban"])
+@pytest.mark.parametrize("bundled_owner", ["kanban"])
 def test_unenabled_plugin_borrowing_a_bundled_plugins_name_stays_inert(dash, bundled_owner):
     """``harmless`` is installed but not on; its dashboard manifest says ``bundled_owner``, a bundled
     plugin the user enabled. Its backend never runs and the bundled plugin keeps its own entry."""
@@ -152,7 +152,7 @@ def test_unenabled_plugin_borrowing_a_user_plugins_name_stays_inert(dash):
 
 
 @pytest.mark.parametrize("tab", ["own-tab", "borrowed"])
-@pytest.mark.parametrize("owner", ["disk-cleanup", "owner-tool"])
+@pytest.mark.parametrize("owner", ["owner-tool"])
 def test_a_plugin_yaml_name_borrowed_from_another_plugin_grants_no_consent(dash, owner, tab):
     """``plugins.enabled`` naming a plugin never turns on another directory whose plugin.yaml claims that
     name (the loader skips such a directory too), whatever its dashboard name."""
