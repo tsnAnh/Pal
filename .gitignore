@@ -69,7 +69,6 @@ node_modules
 **/package-lock.json
 **/npm-shrinkwrap.json
 !/website/package-lock.json
-!/scripts/whatsapp-bridge/package-lock.json
 !/plugins/platforms/photon/sidecar/package-lock.json
 browser-use/
 agent-browser/
