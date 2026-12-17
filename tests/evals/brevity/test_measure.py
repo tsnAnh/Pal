@@ -14,7 +14,11 @@ from evals.intent.fixture import call, result, say, seed_session
 from evals.intent.transcripts import read_conversations
 from gateway.session_timeline import _display_rows
 from gateway.session_timeline_entries import reply_entries, timeline_entries
+from hermes_cli.home_layout import HomeLayout
 from hermes_state import SessionDB
+from persistence.conversation.messages import NewMessage
+from persistence.conversation.sessions import SessionId
+from persistence_assembly import open_persistence, profile_scope
 
 NOW = 1_900_000_000.0
 HOUR = 3600.0
@@ -188,12 +192,16 @@ def test_the_rows_fed_to_the_projection_paint_what_the_gateway_paints(home):
         call("c", "image_generate", {"prompt": "x"}, "drawing"), result("c", "image_generate", {"success": True}),
         say("assistant", "drawn"),
     ], at=NOW - 3 * HOUR, parent_session_id="root")
+    with open_persistence(profile_scope(home=home), eager=True) as store:
+        tip = SessionId("tip")
+        store.messages.compact(
+            tip, [NewMessage.from_live(say("user", "[CONTEXT COMPACTION — REFERENCE ONLY] earlier work"))],
+            watermark=store.messages.active_watermark(tip))
     with SessionDB(home / "state.db") as db:
-        db.archive_and_compact("tip", [say("user", "[CONTEXT COMPACTION — REFERENCE ONLY] earlier work")],
-                               watermark=db.get_active_message_watermark("tip"), tail_count=0)
         db.append_message("tip", "user", PROCESS, display_kind="process_complete", timestamp=NOW - 2 * HOUR)
         db.append_message("tip", "assistant", "all done", timestamp=NOW - 2 * HOUR + 1)
-        gateway = _display_rows(db, "tip")
+    with open_persistence(profile_scope(home=home), eager=True) as store:
+        gateway = _display_rows(store.messages, "tip")
     [conversation] = read_conversations(home, 0.0).conversations
     fed = measure.projection_rows(conversation)
     for project in (reply_entries, timeline_entries):
@@ -232,7 +240,7 @@ def test_the_script_reports_on_real_stdout_leaks_nothing_and_writes_nothing(tmp_
     assert str(home) not in run.stdout
     assert hashlib.sha256(database.read_bytes()).hexdigest() == digest
     assert files <= tree(home)
-    assert tree(home) - files <= {"state.db-shm", "state.db-wal"}
+    assert tree(home) - files <= {"state.db-shm", "state.db-wal", "SOUL.md", *HomeLayout.REQUIRED_SUBDIRS}
 
 
 def test_the_store_is_opened_read_only(home, monkeypatch, capsys):
