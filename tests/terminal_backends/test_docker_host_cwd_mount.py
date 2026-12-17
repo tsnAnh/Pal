@@ -381,7 +381,7 @@ def test_a_cwd_the_container_reported_under_the_refused_spelling_is_kept(docker_
     finalize_foreground_result(
         command="cd proj", result=result, env=env, env_type="docker", effective_task_id="svc-session",
         task_id="svc-session", session_id="svc-session", session_key="svc-session",
-        workdir=None, command_cwd="/workspace", approval_note=None,
+        workdir=None, command_cwd="/workspace",
     )
 
     assert terminal_tool._resolve_command_cwd(

@@ -5,6 +5,7 @@ import json
 import pytest
 
 from tools.calls import handle_function_call
+from tools.devices_tool import DEVICE_TOOL_NAME
 from tools.registry import registry
 from tools.user_device.dispatch import device_dispatch
 
@@ -96,7 +97,7 @@ def test_closed_plugin_refuses_undeclared_device_before_invocation():
 
 
 def test_unavailable_device_never_reaches_a_builtin():
-    names = {entry.name for entry in registry.get_all_entries() if registry.is_builtin(entry)}
+    names = {entry.name for entry in registry.get_all_entries() if registry.is_builtin(entry)} - {DEVICE_TOOL_NAME}
     assert "web_search" in names
     for name in names:
         for device in ("user", "phone-42"):

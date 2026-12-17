@@ -6,6 +6,7 @@ import pytest
 
 from tests.tools.test_bot_mode_dm import _capture_spawn, _FakeAgent, _managed_home, _runner_parts
 from bots import dm_delivery as bot_mode_dm
+from tools.message_agent_tool import message_agent_tool
 from bots import roster_probe as bot_mode_probe
 from bots import relay as bot_relay
 from tools import bot_thread_identity as identity
@@ -30,7 +31,7 @@ def test_relay_send_is_pending_until_the_first_reply_lands_and_joins_the_inbound
     home = _managed_home(tmp_path)
     row = {"profile": "scout", "handle": "scout", "connection_id": "mini", "connection_label": "Mini"}
     bot_relay.write_remote_roster(home, [row])
-    ack = json.loads(bot_mode_dm.message_agent_tool(target="scout@mini", message="ping", agent=_FakeAgent(home)))
+    ack = json.loads(message_agent_tool(target="scout@mini", message="ping", agent=_FakeAgent(home)))
     counterpart = identity.outbound_relay(bot_relay.read_remote_roster(home)[0])
     assert _messages(home, counterpart.thread_id) == [("message", "ping", "pending")]
 
@@ -62,7 +63,7 @@ def test_peer_send_learns_the_peer_origin_from_the_result_file(tmp_path, monkeyp
     monkeypatch.setattr(bot_relay, "_hermes_cli", lambda: "hermes")
     home = _managed_home(tmp_path, peers=("spark",))
     monkeypatch.setattr(bot_mode_dm, "_dm_dir", lambda: tmp_path)
-    ack = json.loads(bot_mode_dm.message_agent_tool(target="spark/researcher", message="status?",
+    ack = json.loads(message_agent_tool(target="spark/researcher", message="status?",
                                                     agent=_FakeAgent(home)))
     provisional = identity.outbound_peer("spark", "researcher", None)
     assert _messages(home, provisional.thread_id) == [("message", "status?", "pending")]

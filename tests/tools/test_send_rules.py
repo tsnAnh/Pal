@@ -279,7 +279,7 @@ def test_a_delegated_child_is_not_covered_by_a_rule(bot_home):
 def test_a_turn_carrying_someone_elses_words_is_not_covered_by_a_rule(bot_home, internal):
     _allow()
     event = SimpleNamespace(internal=internal, carries_member_content=True, text="post it", named_user_ids=(),
-                            named_conversation_ids=())
+                            named_conversation_ids=(), turn_origin=lambda: None)
     asked = _send(turn_event=event)
     assert asked.block is not None and asked.cards[0]["choices"] == PLAIN
 
