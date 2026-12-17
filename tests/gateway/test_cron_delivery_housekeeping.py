@@ -381,7 +381,7 @@ def test_drain_lends_routed_platform_to_profile_with_own_bot_on_another_platform
 
     root = tmp_path / "root"
     sat_home = root / "profiles" / "sat"
-    (sat_home / "cron").mkdir(parents=True)
+    _queue_in(sat_home)
     (root / "config.yaml").write_text(yaml.safe_dump({
         "gateway": {"multiplex_profiles": True, "profile_routes": [
             {"platform": "discord", "chat_id": "C1", "profile": "sat"}]},

@@ -543,6 +543,7 @@ class TestSecondaryConnectedStatus:
         runner = _secondary_recovery_runner()
         adapter = _SecondaryRecoveryAdapter()
         adapter.send_path_degraded = degraded
+        adapter.DEGRADED_STATUS_CODE = "waiting_first_receive"
         adapter.DEGRADED_STATUS_MESSAGE = "waiting for the first receive"
         _install_secondary_reconnect_context(monkeypatch, runner, adapter)
         _stub_secondary_start(monkeypatch, runner)

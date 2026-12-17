@@ -6,6 +6,7 @@ from types import SimpleNamespace
 import pytest
 
 from gateway import device_registry
+from gateway.session_authorities import SessionAuthorities
 from gateway.session_controls import AuthorityConnection
 from tests.gateway.devices_harness import (
     APNS_TOKEN, IPHONE, MAC, MAC_APP, call, configure_apns, make_authority, new_apns_stub, transport, write_profile_config,
@@ -92,10 +93,12 @@ async def test_a_mac_app_registers_as_its_own_kind_next_to_an_iphone(root):
 async def test_a_second_profile_sees_every_device_and_its_live_presence(tmp_path, monkeypatch):
     monkeypatch.setenv("HERMES_HOME", str(tmp_path))
     write_profile_config(tmp_path)
-    runner = SimpleNamespace(config=SimpleNamespace(multiplex_profiles=False), session_authorities=[])
+    runner = SimpleNamespace(config=SimpleNamespace(multiplex_profiles=False),
+                             session_authorities=SessionAuthorities(tmp_path, multiplexed=True))
     alpha = await make_authority(tmp_path / "profiles" / "alpha", runner, register=False)
     beta = await make_authority(tmp_path / "profiles" / "beta", runner, register=False)
-    runner.session_authorities.extend([alpha, beta])
+    runner.session_authorities.add(alpha.profile_id, alpha, "alpha")
+    runner.session_authorities.add(beta.profile_id, beta, "beta")
     phone, _ = connect(alpha)
     laptop, _ = connect(beta)
     await call(phone, "client.hello", IPHONE)

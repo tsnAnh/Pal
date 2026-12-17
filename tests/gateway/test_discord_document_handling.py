@@ -223,7 +223,7 @@ class TestIncomingDocumentHandling:
 
     @pytest.mark.asyncio
     async def test_replied_to_oversized_files_name_carries_no_reference(self, adapter):
-        """Someone else's file over the size cap is only named in a notice, and that notice joins
+        """Someone else's file over the size cap is only named in a notice the event carries beside
         the sender's text: a reference in its filename must not stay live."""
         cap = adapter._discord_max_attachment_bytes()
         replied = SimpleNamespace(
@@ -235,7 +235,9 @@ class TestIncomingDocumentHandling:
         await adapter._handle_message(msg)
 
         event = adapter.handle_message.call_args[0][0]
-        assert "was not downloaded" in event.text
+        notices = " ".join(event.attachment_notices)
+        assert "larger than the" in notices
+        assert "@file:" not in notices
         assert "@file:" not in event.text
 
     @pytest.mark.asyncio
@@ -368,7 +370,7 @@ class TestAllowAnyAttachment:
 
     @pytest.mark.asyncio
     async def test_attachment_over_cap_is_named_to_the_agent(self, adapter):
-        """A document skipped by the size cap is still named in the turn, next to the user's text."""
+        """A document skipped by the size cap is still named in the turn's notices, next to the user's text."""
         adapter.config.extra["max_attachment_bytes"] = 1024
 
         msg = make_message(
@@ -379,8 +381,8 @@ class TestAllowAnyAttachment:
 
         event = adapter.handle_message.call_args[0][0]
         assert event.media_urls == []
-        assert "q3-report.pdf" in event.text
-        assert "(2.0 KB, application/pdf)" in event.text and "the 1.0 KB attachment limit" in event.text
+        assert len(event.attachment_notices) == 1
+        assert "q3-report.pdf" in event.attachment_notices[0] and "larger than" in event.attachment_notices[0]
         assert "summarize the attached report" in event.text
 
     @pytest.mark.asyncio

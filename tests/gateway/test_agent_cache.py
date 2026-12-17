@@ -31,24 +31,29 @@ def _make_runner():
 
 def test_cached_desktop_agent_adopts_native_settings_without_rebuilding(tmp_path, monkeypatch):
     from agent.native_compaction import native_compaction_context_management
+    from gateway.config import Platform
     from gateway.run_turn_runner import TurnRunner
+    from gateway.session import SessionSource
     from gateway.session_policy import build_policy, policy_scope
 
     monkeypatch.setenv("HERMES_HOME", str(tmp_path))
     path = tmp_path / "config.yaml"
     frozen = {"compression": {"codex_responses_native": False}}
     policy = build_policy({"source": "gui", "cwd": str(tmp_path)}, frozen)
+    source = SessionSource(platform=Platform.LOCAL, chat_id="chat", user_id="u", chat_type="dm")
     runner = _make_runner()
     runner._refresh_fallback_model = lambda: None
     runner._idle_compact_after_for_source = lambda *_: 0
-    ctx = SimpleNamespace(session_key="desktop", session_id="chat", source=None, _interrupt_depth=0,
-                          user_config=frozen, enabled_toolsets=[])
+    ctx = SimpleNamespace(session_key="desktop", session_id="chat", source=source, _interrupt_depth=0,
+                          user_config=frozen, enabled_toolsets=[], posture=None)
     turn = TurnRunner(runner, ctx)
     runtime = {"api_mode": "codex_responses", "provider": "openai-codex", "base_url": "https://chatgpt.com/backend-api/codex"}
     route = {"model": "gpt-6.3-astra-900k", "runtime": runtime}
     agent = SimpleNamespace(model=route["model"], **runtime, codex_responses_native_compaction=False,
                             context_compressor=SimpleNamespace(threshold_tokens=436_000))
-    sig = runner._agent_config_signature(agent.model, runtime, [], "", cache_keys=runner._extract_cache_busting_config(frozen))
+    sig = runner._agent_config_signature(
+        agent.model, runtime, [], "", user_id=source.user_id,
+        cache_keys={**runner._extract_cache_busting_config(frozen), "approved_bot_chat": False})
     runner._agent_cache[ctx.session_key] = (agent, sig, None, ctx.session_id)
 
     def after_edit(text):

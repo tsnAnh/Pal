@@ -76,10 +76,11 @@ def test_a_hidden_widget_intent_lists_hidden_and_an_owner_message_lists_no_kind(
 
 
 def test_an_absorbed_steer_names_the_kind_of_the_row_it_became():
+    from agent.interrupt_control import SteerPart
     from agent.steer_absorb import deliver_steer_row
     from types import SimpleNamespace
     seen = []
-    agent = SimpleNamespace(_steer_last_drain=('also check totals', [('adm-1', 'also check totals')]),
+    agent = SimpleNamespace(_steer_last_drain=('also check totals', [SteerPart('adm-1', 'also check totals')]),
                             input_absorbed_callback=lambda **event: seen.append(event))
     messages = []
     deliver_steer_row(agent, messages, 'also check totals')
