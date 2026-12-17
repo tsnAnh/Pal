@@ -55715,6 +55715,26 @@
         "title": "PromptSubmitStatus",
         "type": "string"
       },
+      "PromptSuggestionPayload": {
+        "additionalProperties": false,
+        "description": "``gateway/session_prompt_suggestion.publish_suggestion``: the likely next message after the\nturn whose ``message.start`` carried ``turn_id``; published only while the session is idle on it.",
+        "properties": {
+          "text": {
+            "title": "Text",
+            "type": "string"
+          },
+          "turn_id": {
+            "title": "Turn Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "text",
+          "turn_id"
+        ],
+        "title": "PromptSuggestionPayload",
+        "type": "object"
+      },
       "ProviderCapability": {
         "enum": [
           "set_icon",
@@ -80012,6 +80032,18 @@
           "name": "payload",
           "schema": {
             "$ref": "#/components/schemas/ProjectsChangedPayload"
+          }
+        }
+      ]
+    },
+    {
+      "name": "prompt.suggestion",
+      "summary": "Ghost text for an empty composer after a finished turn; accepting it fills the draft, never sends.",
+      "params": [
+        {
+          "name": "payload",
+          "schema": {
+            "$ref": "#/components/schemas/PromptSuggestionPayload"
           }
         }
       ]

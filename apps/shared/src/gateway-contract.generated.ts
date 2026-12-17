@@ -9310,6 +9310,11 @@ export interface SideAgentCompletePayload {
   text: string
   question?: string | null
 }
+/** ``gateway/session_prompt_suggestion.publish_suggestion``: the likely next message after the turn whose ``message.start`` carried ``turn_id``; published only while the session is idle on it. */
+export interface PromptSuggestionPayload {
+  text: string
+  turn_id: string
+}
 /** ``methods_prompt`` restart body + ``agent_callbacks._preview_restart_callbacks``. */
 export interface PreviewRestartProgressPayload {
   task_id: string
@@ -11544,6 +11549,8 @@ export interface BackendGatewayEventMap {
   'preview.restart.progress': PreviewRestartProgressPayload
   /** projects.db moved; names affected profile(s) (empty {} = legacy full refresh). */
   'projects.changed': ProjectsChangedPayload
+  /** Ghost text for an empty composer after a finished turn; accepting it fills the draft, never sends. */
+  'prompt.suggestion': PromptSuggestionPayload
   /** A proactive offer to alert on; answer reach.outcome shown within 15s once presented. */
   'reach.offer': ReachOfferPayload
   /** Affection reaction detected in the user's message (hearts etc.). */
@@ -11674,6 +11681,7 @@ export const GATEWAY_EVENT_TYPES = [
   'preview.restart.complete',
   'preview.restart.progress',
   'projects.changed',
+  'prompt.suggestion',
   'reach.offer',
   'reaction',
   'reasoning.available',
