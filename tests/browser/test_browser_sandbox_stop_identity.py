@@ -140,11 +140,16 @@ def test_start_clears_stale_singleton_files_from_replaced_container(local_sandbo
         _kill_if_ours(pid, tmp_path)
 
 
-def test_start_preserves_singleton_lock_held_by_live_local_chromium(local_sandbox, tmp_path):
-    """If a live Chromium on this host holds SingletonLock with --user-data-dir=<profile>, launch
-    must not unlink its Singleton* files."""
+def test_start_preserves_singleton_lock_held_by_live_local_chromium(local_sandbox, tmp_path, monkeypatch):
+    """A live Chromium on this host holds SingletonLock with --user-data-dir=<profile> and a person is
+    working in it: the launch is refused (any other holder with no DevTools endpoint is closed and
+    reclaimed first) and its Singleton* files stay."""
     import os
     import socket
+
+    from bots.desktop import lease
+
+    monkeypatch.setattr(lease, "human_holds", lambda profile_key=None: True)
 
     profile = tmp_path / "profile"
     profile.mkdir()
@@ -159,13 +164,12 @@ def test_start_preserves_singleton_lock_held_by_live_local_chromium(local_sandbo
         os.symlink("1234567890", profile / "SingletonCookie")
         os.symlink("/tmp/live-chromium/SingletonSocket", profile / "SingletonSocket")
 
-        info = local_sandbox.create_sandbox_session("task-A")
-        pid = _launched_pid(local_sandbox, info)
-        try:
-            for name in ("SingletonLock", "SingletonCookie", "SingletonSocket"):
-                assert os.path.lexists(profile / name), f"live local browser's {name} was deleted"
-        finally:
-            _kill_if_ours(pid, tmp_path)
+        with pytest.raises(local_sandbox.SandboxBrowserError, match="person is using"):
+            local_sandbox.create_sandbox_session("task-A")
+        assert local_sandbox._launched == {}
+        assert holder.poll() is None
+        for name in ("SingletonLock", "SingletonCookie", "SingletonSocket"):
+            assert os.path.lexists(profile / name), f"live local browser's {name} was deleted"
     finally:
         holder.kill()
         holder.wait()
