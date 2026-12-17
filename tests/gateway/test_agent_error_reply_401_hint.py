@@ -9,10 +9,12 @@ from gateway.config import Platform
 from gateway.platforms.event import MessageEvent
 from gateway.run import GatewayRunner
 from gateway.session import SessionSource
+from gateway.session_local import LocalSessionAdapter
 
 
-def _reply_for_401(provider):
+def _reply_for_401(provider, adapter=None):
     runner = object.__new__(GatewayRunner)
+    runner._delivery_adapter_for = lambda source: adapter
 
     async def stop_typing(event, source):
         return None
@@ -35,11 +37,19 @@ def test_gateway_401_reply_names_the_provider_and_the_profile(monkeypatch, tmp_p
     monkeypatch.setenv("HOME", str(tmp_path))
     monkeypatch.setenv("HERMES_HOME", str(profile_home))
 
-    known = _reply_for_401("openai-codex")
+    pal = LocalSessionAdapter(SimpleNamespace(runner=None, sessions={}))
+    known = _reply_for_401("openai-codex", pal)
     assert "/login" in known
     assert "`hermes -p codex auth add openai-codex --type oauth`" in known, known
     assert "<provider>" not in known and "{relogin}" not in known
 
     # No agent yet (failure before the turn claimed one): keep the placeholder, still profile-pinned.
-    unknown = _reply_for_401(None)
+    unknown = _reply_for_401(None, pal)
     assert "`hermes -p codex auth add <provider>`" in unknown, unknown
+
+
+def test_a_chat_that_is_not_the_pal_app_gets_no_401_reply(monkeypatch, tmp_path):
+    monkeypatch.setenv("HOME", str(tmp_path))
+    monkeypatch.setenv("HERMES_HOME", str(tmp_path / ".hermes"))
+    assert _reply_for_401("openai-codex", SimpleNamespace(platform=Platform.TELEGRAM)) is None
+    assert _reply_for_401("openai-codex", None) is None

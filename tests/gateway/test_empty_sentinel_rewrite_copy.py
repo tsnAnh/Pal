@@ -10,6 +10,9 @@ from agent.turn_explainers import EMPTY_RESPONSE_EXPLANATION
 from gateway.run_turn import GatewayTurnMixin
 
 class _Runner(GatewayTurnMixin):
+    def _diagnostic_egress_allowed(self, source):
+        return True
+
     def __init__(self):
         self.async_session_store = SimpleNamespace(clear_resume_pending=self._noop)
 

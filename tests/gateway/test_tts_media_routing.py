@@ -161,8 +161,8 @@ class _DiscordMediaFailureAdapter(BasePlatformAdapter):
 
 
 @pytest.mark.asyncio
-async def test_non_streaming_media_failure_notifies_user(tmp_path, monkeypatch):
-    """Attachmentless send_video results must surface a user-visible notice (#66797)."""
+async def test_non_streaming_media_failure_posts_no_notice_to_a_non_pal_chat(tmp_path, monkeypatch):
+    """Attachmentless send_video results keep the failed result; no diagnostic notice reaches a non-Pal chat (#66797)."""
     adapter = _DiscordMediaFailureAdapter()
     event = _event()
     media_file = _allowed_media_path(tmp_path, monkeypatch, "clip.mp4")
@@ -180,7 +180,7 @@ async def test_non_streaming_media_failure_notifies_user(tmp_path, monkeypatch):
     await adapter._process_message_background(event, build_session_key(event.source))
 
     adapter.send_video.assert_awaited_once()
-    assert adapter.notices == ["⚠️ Couldn't deliver the video attachment."]
+    assert adapter.notices == []
 
 
 class _DiscordMediaFailureAdapter(BasePlatformAdapter):

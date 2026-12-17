@@ -32,7 +32,7 @@ from gateway.response_filters import (
     is_intentional_silence_response as _is_intentional_silence_response,
     is_partial_silence_marker as _is_partial_silence_marker,
     ends_with_partial_silence_marker as _ends_with_partial_silence_marker,
-    strip_trailing_silence_marker as _strip_trailing_silence_marker)
+    strip_silence_marker_lines as _strip_silence_marker_lines)
 from gateway.stream_consumer_directives import has_pending_media_directive, strip_image_tags_for_display
 from gateway.stream_consumer_fences import ensure_closed_code_fences
 from gateway.stream_consumer_redact import redact_settled, redact_to_fixpoint
@@ -610,7 +610,7 @@ class GatewayStreamConsumer(StreamTransportMixin, StreamFallbackMixin, StreamThi
                         return
                     # Drop a closing marker before any overflow split: cut off on its own, it
                     # would read as a bare marker the cleaner keeps. The transcript keeps it.
-                    self._accumulated = _strip_trailing_silence_marker(self._accumulated)
+                    self._accumulated = _strip_silence_marker_lines(self._accumulated)
 
                 if self._should_edit(tick) and (
                     self._accumulated or (self._use_native_streaming and self._tool_progress_active)
@@ -1139,7 +1139,7 @@ class GatewayStreamConsumer(StreamTransportMixin, StreamFallbackMixin, StreamThi
         tag becomes an attachment it must not also render as text — on Discord ``![alt](url)``
         shows as ``!alt`` plus an unfurl (#141806). The tag is removed without trimming the text
         around it, so interim frames stay prefix-stable. A silence marker closing the reply on its own
-        line is dropped (``strip_trailing_silence_marker``); a bare marker is left for the silence check.
+        line is dropped (``strip_silence_marker_lines``); a bare marker is left for the silence check.
 
         Every consumer egress (preview, edit, sealed head, native/draft frame, fallback send) passes
         through here, so this is where streamed text gets the same forced secret redaction the
@@ -1151,5 +1151,5 @@ class GatewayStreamConsumer(StreamTransportMixin, StreamFallbackMixin, StreamThi
     def _display_text(text: str) -> str:
         """``_clean_for_display`` without the redaction: for per-tick checks and for frames
         already redacted incrementally (``_redact_settled_text``)."""
-        return _strip_trailing_silence_marker(
+        return _strip_silence_marker_lines(
             strip_image_tags_for_display(_BasePlatformAdapter.strip_media_directives_for_display(text)))

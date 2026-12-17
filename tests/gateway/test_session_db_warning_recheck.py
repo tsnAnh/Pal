@@ -67,8 +67,9 @@ def test_lock_that_cleared_before_connect_is_not_broadcast(monkeypatch, tmp_path
     assert runner._session_db_init_error is None
 
 
-def test_still_unavailable_store_is_still_broadcast(monkeypatch):
+def test_still_unavailable_store_is_never_broadcast_to_a_non_pal_home_channel(monkeypatch):
     clock = _Clock()
     runner, sent = _runner_with_startup_failure(monkeypatch, clock, heals=False)
     asyncio.run(runner._send_session_db_warning_notifications())
-    assert len(sent) == 1 and "Session database unavailable" in sent[0]
+    assert sent == []
+    assert runner._session_db_init_error

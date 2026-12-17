@@ -8,6 +8,7 @@ import contextlib
 import json
 
 from gateway.session_context import get_session_env
+from gateway.silent_reaction import record_accepted_reaction
 from tools import desktop_ui
 from tools.registry import registry, tool_error
 
@@ -58,6 +59,7 @@ def react_to_message_tool(emoji: str, message_row_id=None, messages_back=None) -
         # persisted. `role` lets the renderer match a live message without a durable row id.
         with contextlib.suppress(Exception):
             desktop_ui.emit("message.reaction", {"row_id": int(row_id), "reactions": reactions, "role": target_role})
+        record_accepted_reaction(get_session_env("HERMES_SESSION_KEY", ""), emoji)
         return json.dumps({"success": True, "row_id": int(row_id), "reactions": reactions}, ensure_ascii=False)
     finally:
         with contextlib.suppress(Exception):

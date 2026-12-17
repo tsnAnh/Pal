@@ -7,7 +7,7 @@ from typing import Any, Callable, Literal, Optional
 
 from agent.error_surface import PREVIEW_COPY_BY_CODE
 from gateway.response_filters import (ROUTINE_OUTPUT_DISPLAY_KIND, is_intentional_silence_response,
-                                      strip_trailing_silence_marker)
+                                      strip_silence_marker_lines)
 from session_rules.turns import FAILED_TURN_DISPLAY_KIND
 from tools.bot_dm_wire import without_reply_rule
 from bots.roster_probe import NO_REPLY_MARKER
@@ -41,7 +41,7 @@ def _opens_with(prefix: str) -> Callable[[str], bool]:
 
 MARKER_RULES: tuple[MarkerRule, ...] = (
     MarkerRule("silence_reply", "assistant", _hide_when(is_intentional_silence_response)),
-    MarkerRule("closing_silence_marker", "assistant", strip_trailing_silence_marker),
+    MarkerRule("silence_marker_lines", "assistant", strip_silence_marker_lines),
     MarkerRule("system_notice", "user", _hide_when(_opens_with(SYSTEM_NOTICE_PREFIX))),
     MarkerRule("mcp_reload_notice", "user", _hide_when(_opens_with(MCP_RELOAD_NOTICE_PREFIX))),
     MarkerRule("discord_triggering_note", "user", lambda text: _DISCORD_TRIGGERING_NOTE_RE.sub(r"\1", text)),

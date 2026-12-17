@@ -43,7 +43,7 @@ class _Runner:
         return True
 
 
-def test_an_expiring_grant_warns_the_home_channel_once_a_day(tmp_path, monkeypatch) -> None:
+def test_an_expiring_grant_never_warns_a_non_pal_home_channel(tmp_path, monkeypatch) -> None:
     monkeypatch.setenv("HERMES_HOME", str(tmp_path))
     runner = _Runner(tmp_path)
 
@@ -54,11 +54,10 @@ def test_an_expiring_grant_warns_the_home_channel_once_a_day(tmp_path, monkeypat
     _sign_in(tmp_path, approved_days_ago=28)
     asyncio.run(send_nous_grant_notices(runner))
     asyncio.run(send_nous_grant_notices(runner))  # the hourly re-check, or a restart, the same day
-    assert len(runner.sent) == 1
-    assert "/login" in runner.sent[0] and "hermes auth add nous" in runner.sent[0]
+    assert runner.sent == []  # a home channel is never Pal delivery, so the warning is dropped
 
 
-def test_the_portal_reported_horizon_decides_whether_to_warn(tmp_path, monkeypatch) -> None:
+def test_a_near_portal_horizon_never_warns_a_non_pal_home_channel(tmp_path, monkeypatch) -> None:
     """A Portal horizon that slid past the fixed estimate keeps the gateway silent, and a sign-in
     from before approval times were recorded is still warned once its reported horizon is near."""
     monkeypatch.setenv("HERMES_HOME", str(tmp_path))
@@ -71,4 +70,4 @@ def test_the_portal_reported_horizon_decides_whether_to_warn(tmp_path, monkeypat
     _sign_in(tmp_path, horizon_days=2)  # no recorded approval time
     asyncio.run(send_nous_grant_notices(runner))
     asyncio.run(send_nous_grant_notices(runner))
-    assert len(runner.sent) == 1
+    assert runner.sent == []

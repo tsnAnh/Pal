@@ -179,7 +179,7 @@ async def run_process_watcher_case(monkeypatch, tmp_path, request, surface_a, ow
             if owner == "live_handoff" and ticks == 2:
                 _transfer_to_parent(rig, leg)
             if ticks >= 2 or (path == "agent" and owner != "live_handoff"):
-                leg.proc.mark_exited(2)
+                leg.proc.mark_exited(0 if path == "raw" else 2)
 
         with monkeypatch.context() as clock:
             clock.setattr(asyncio, "sleep", tick)
@@ -191,7 +191,7 @@ async def run_process_watcher_case(monkeypatch, tmp_path, request, surface_a, ow
             if mode == "all":
                 expected_sends = 1 if owner == "live_handoff" and not own_profile_surfaces else 2
             else:
-                expected_sends = int(mode != "off")
+                expected_sends = int(mode not in {"off", "error"})
         assert len(rig.admitted) == expected_admissions
         assert rig.adapter.send.await_count == expected_sends
 

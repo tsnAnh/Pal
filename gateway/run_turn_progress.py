@@ -285,7 +285,7 @@ class GatewayTurnProgressMixin:
                 )
                 render_notification(
                     lambda: self._schedule(self._runner._deliver_platform_notice(ctx.source, line), "subagent failure notice scheduling error"),
-                    platform=ctx.source.platform, user_config=ctx.user_config)
+                    platform=ctx.source.platform, user_config=ctx.user_config, adapter=ctx._status_adapter)
         except Exception:
             logger.debug("subagent failure notice failed", exc_info=True)
 
@@ -1155,7 +1155,8 @@ class GatewayTurnProgressMixin:
         render_notification(lambda: self._publish_execution("notification.show", {
             "text": str(notice.text).strip(), "level": notice.level, "kind": notice.kind,
             "ttl_ms": notice.ttl_ms, "key": notice.key, "id": notice.id}),
-            platform=ctx.source.platform, user_config=ctx.user_config, diagnostic=is_diagnostic_notice(notice))
+            platform=ctx.source.platform, user_config=ctx.user_config, adapter=ctx._status_adapter,
+            diagnostic=is_diagnostic_notice(notice))
 
     def _local_notice_clear_callback_sync(self, key, scope=None) -> None:
         """Recovery -> ``notification.clear`` for local viewers (main's TUI payload); ``scope`` per
@@ -1265,7 +1266,7 @@ class GatewayTurnProgressMixin:
             if fut is not None and ctx._cleanup_progress:
                 fut.add_done_callback(self._track_future_cleanup_id)
         render_notification(present, platform=ctx.source.platform, user_config=ctx.user_config,
-                            diagnostic=is_warning_status(event_type, message))
+                            adapter=ctx._status_adapter, diagnostic=is_warning_status(event_type, message))
 
 
 def local_viewer_turn(runner) -> bool:

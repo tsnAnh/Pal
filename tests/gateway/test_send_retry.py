@@ -162,8 +162,7 @@ class TestSendWithRetryFallback:
         mock_sleep.assert_not_called()
         assert result.success
         assert len(adapter._send_calls) == 2
-        # Fallback content should be plain-text notice
-        assert "plain text" in adapter._send_calls[1][1].lower()
+        assert adapter._send_calls[1][1] == "**bold**"
 
 
 # ---------------------------------------------------------------------------
@@ -284,7 +283,7 @@ class TestSendWithRetryFailureTypeTransitions:
         assert len(adapter._send_calls) == 3
         # The permanent formatting error switched attempts to non-transient:
         # we fall through to (and return) the plain-text fallback.
-        assert "plain text" in adapter._send_calls[-1][1].lower()
+        assert adapter._send_calls[-1][1] == "**bold**"
         assert result.success  # fallback succeeded
         # No delivery-failure notice was sent (this is a formatting fallback, not network exhaustion)
         assert "delivery failed" not in adapter._send_calls[-1][1].lower()

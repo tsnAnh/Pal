@@ -235,9 +235,9 @@ async def test_upload_failing_every_retry_reports_failure_with_one_notice(connec
 
 
 @pytest.mark.asyncio
-async def test_turn_dispatch_posts_one_notice_for_a_dropped_attachment(connector, tmp_path):
-    """The interactive path posts its own failure notice for a failed media result.
-    The relay fallback already posted one, so the result must say so."""
+async def test_turn_dispatch_posts_no_notice_for_a_dropped_attachment(connector, tmp_path):
+    """A dropped attachment fails its result, and neither the relay fallback nor the interactive path
+    posts a diagnostic into a non-Pal chat."""
     from gateway.platforms.base import MessageEvent
     from gateway.session import SessionSource
 
@@ -254,7 +254,7 @@ async def test_turn_dispatch_posts_one_notice_for_a_dropped_attachment(connector
     finally:
         await adapter.disconnect()
     assert [r.success for r in recorded] == [False]
-    assert len(connector.ops("send")) == 1
+    assert connector.ops("send") == []
 
 
 # ─────────────────────────── review follow-ups ───────────────────────────

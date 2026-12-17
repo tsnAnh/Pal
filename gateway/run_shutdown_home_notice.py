@@ -143,4 +143,4 @@ class GatewayHomeShutdownNoticeMixin:
             # present_notification reads the ACTIVE profile's display settings: bind the served one's.
             profile_home = (getattr(self, "_served_profile_homes", None) or {}).get(profile) if profile else None
             async with _async_profile_runtime_scope(profile_home) if profile_home else nullcontext():
-                await present_notification(_send_home, platform=platform)
+                await present_notification(_send_home, platform=platform, adapter=adapter)

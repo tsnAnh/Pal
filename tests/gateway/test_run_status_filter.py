@@ -25,9 +25,13 @@ def test_blocked_overflow_warning_is_suppressed_in_multi_user_chats(chat_type):
     )
 
 
+@pytest.mark.parametrize("pal", [True, False], ids=["pal", "other-chat"])
 @pytest.mark.parametrize("chat_type", ["group", "dm"])
-def test_blocked_overflow_warning_through_production_callback(chat_type):
+def test_blocked_overflow_warning_through_production_callback(chat_type, pal):
     import asyncio
+    from types import SimpleNamespace
+
+    from gateway.session_local import LocalSessionAdapter
 
     from gateway.run_turn_runner import TurnRunner
     from gateway.session import SessionSource
@@ -38,7 +42,7 @@ def test_blocked_overflow_warning_through_production_callback(chat_type):
     )
     delivered = []
 
-    class Transport:
+    class Transport(LocalSessionAdapter if pal else object):
         async def send(self, chat_id, text, metadata=None):
             delivered.append((chat_id, text, metadata))
 
@@ -48,7 +52,7 @@ def test_blocked_overflow_warning_through_production_callback(chat_type):
             source=SessionSource(platform=Platform.TELEGRAM, chat_id="destination", chat_type=chat_type),
             user_config={}, _run_still_current=lambda: True, _loop_for_step=loop,
         )
-        ctx._status_adapter = Transport()
+        ctx._status_adapter = Transport(SimpleNamespace(runner=None, sessions={})) if pal else Transport()
         ctx._status_chat_id = "destination"
         ctx._status_thread_metadata = {"thread_id": "topic"}
         runner = TurnRunner(None, ctx)
@@ -62,7 +66,7 @@ def test_blocked_overflow_warning_through_production_callback(chat_type):
 
     asyncio.run(exercise())
     assert delivered == (
-        [] if chat_type == "group" else
+        [] if chat_type == "group" or not pal else
         [("destination", warning, {"thread_id": "topic"})]
     )
 

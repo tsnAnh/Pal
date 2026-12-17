@@ -26,6 +26,7 @@ import gateway.run as gateway_run
 from gateway.config import GatewayConfig, Platform
 from gateway.platforms.event import MessageEvent
 from gateway.session import SessionEntry, SessionSource
+from gateway.session_local import LocalSessionAdapter
 from gateway.session_transcript import TranscriptReadError
 
 
@@ -133,6 +134,7 @@ async def test_agent_failed_early_skip_db_when_agent_has_session_db(
     monkeypatch, tmp_path
 ):
     runner = _bootstrap(monkeypatch, tmp_path)
+    runner.adapters = {Platform.TELEGRAM: MagicMock(spec=LocalSessionAdapter)}
 
     # Agent fails with transient 429
     runner._run_agent = AsyncMock(
@@ -214,6 +216,7 @@ async def test_failed_turn_with_tool_activity_does_not_recommend_blind_retry(
     monkeypatch, tmp_path
 ):
     runner = _bootstrap(monkeypatch, tmp_path)
+    runner.adapters = {Platform.TELEGRAM: MagicMock(spec=LocalSessionAdapter)}
     runner._run_agent = AsyncMock(
         return_value={
             "failed": True,

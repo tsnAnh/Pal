@@ -19,6 +19,15 @@ The fix adds:
 
 
 
+def _present_to_a_home_channel(monkeypatch):
+    """The recovery text is what these tests pin; the Pal-only egress gate has its own tests."""
+    async def present(send, **_kw):
+        await send()
+        return True
+
+    monkeypatch.setattr("gateway.warning_notifications.present_notification", present)
+
+
 def test_gateway_corruption_banner_backups_dir_follows_hermes_home(monkeypatch, tmp_path):
     """The gateway broadcast's step 3 must name the live backups dir, not ~/.hermes (#104250).
 
@@ -44,6 +53,7 @@ def test_gateway_corruption_banner_backups_dir_follows_hermes_home(monkeypatch, 
         sent.append(message)
 
     monkeypatch.setattr(runner, "_send_home_channel_message", _capture_send)
+    _present_to_a_home_channel(monkeypatch)
     asyncio.run(runner._send_session_db_warning_notifications())
 
     assert sent, "warning must be broadcast to home channels"
@@ -132,6 +142,7 @@ def test_corrupt_guidance_pins_the_failing_profile(tmp_path, monkeypatch):
         sent.append(message)
 
     monkeypatch.setattr(runner, "_send_home_channel_message", _capture_send)
+    _present_to_a_home_channel(monkeypatch)
     asyncio.run(runner._send_session_db_warning_notifications())
     notice_commands = [line.strip() for line in sent[0].splitlines() if "hermes " in line]
     assert notice_commands and all("hermes -p research " in line for line in notice_commands), notice_commands

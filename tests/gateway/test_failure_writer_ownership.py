@@ -117,7 +117,7 @@ def test_failure_owner_follows_only_live_lineage_markers(tmp_path):
             # leaves an open user tail on the live route — never anything else.
             assert db.messages.count_all() == before + (not owned) + ((not owned) or open_tail), location
             assert store.has_input_owner(sid, owner), location
-            assert PARTIAL_FAILED_TURN_NOTICE in reply
+            assert reply is None
             live_messages = transcript_rows(db, child)
             assert not live_messages or live_messages[-1]["role"] != "user", location
             assert sum(m["role"] == "assistant" for m in live_messages) <= 1, location

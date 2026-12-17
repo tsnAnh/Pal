@@ -3611,7 +3611,7 @@ class DiscordAdapter(DiscordChannelSettingsMixin, DiscordLiveGatesMixin, Discord
                 async def send_alert():
                     nonlocal result
                     result = await adapter.send(str(home.chat_id), msg)
-                if not await present_notification(send_alert, platform=target,
+                if not await present_notification(send_alert, platform=target, adapter=adapter,
                                                   diagnostic=True):
                     return
                 # Only return on confirmed delivery.

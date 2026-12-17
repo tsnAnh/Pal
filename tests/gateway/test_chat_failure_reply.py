@@ -1,4 +1,5 @@
-"""A chat sender whose bot cannot reach its model gets a short product-language reply, never operator copy.
+"""A chat sender whose bot cannot reach its model gets no automatic failure copy at all: only the Pal app
+shows it, so a Slack coworker or owner sees neither product language nor operator words.
 
 Drives the real runner, session authority and turn loop with a temp ``HERMES_HOME`` that holds no
 provider credentials; only the Slack transport is a recording stand-in.
@@ -20,8 +21,6 @@ from persistence_assembly import close_stores_under
 from tests.waiting import async_wait_until
 from tui_gateway.contracts.chat_provider import Installation, InstallationStatus
 
-MEMBER_REPLY = "I can't answer right now."
-OPERATOR_WORDS = ("/login", "/retry", "/new", "hermes", "provider", "openai", "openrouter", "codex", "api key", "http")
 NO_LOGIN_PROVIDERS = ("openai-codex", "openrouter")
 
 
@@ -80,8 +79,7 @@ async def reply_to(monkeypatch, tmp_path, *, provider, audience, pal_install, pa
                                            is_restricted=False, display_name="Alice")
     try:
         await adapter.handle_message(MessageEvent(text="hello", source=source, message_id="1"))
-        await async_wait_until(lambda: any("⚠" in text or text.startswith("I can't") for text in adapter.sent),
-                               timeout=60, what="the failure reply")
+        await async_wait_until(lambda: not adapter._active_sessions, timeout=60, what="the turn to end")
         await asyncio.gather(*adapter._background_tasks)
         return [text for text in adapter.sent if "home channel" not in text]
     finally:
@@ -90,31 +88,19 @@ async def reply_to(monkeypatch, tmp_path, *, provider, audience, pal_install, pa
 
 @pytest.mark.asyncio
 @pytest.mark.parametrize("provider", NO_LOGIN_PROVIDERS)
-async def test_a_coworker_gets_a_generic_line_that_names_no_provider_or_command(monkeypatch, tmp_path, provider):
-    sent = await reply_to(monkeypatch, tmp_path, provider=provider, audience=Audience.MEMBER, pal_install=True)
-    assert sent == [MEMBER_REPLY]
-    assert not [word for word in OPERATOR_WORDS if word in sent[0].lower()]
-
-
-@pytest.mark.asyncio
-@pytest.mark.parametrize("provider", NO_LOGIN_PROVIDERS)
+@pytest.mark.parametrize("audience", [Audience.MEMBER, Audience.OWNER])
 @pytest.mark.parametrize("pal_install, pal_profile", [(True, False), (False, True), (False, False)])
-async def test_the_owner_of_a_pal_bot_gets_a_plain_failure_and_other_owners_keep_the_host_copy(
-        monkeypatch, tmp_path, provider, pal_install, pal_profile):
-    sent = await reply_to(monkeypatch, tmp_path, provider=provider, audience=Audience.OWNER,
+async def test_a_slack_sender_gets_no_failure_copy_whoever_they_are(
+        monkeypatch, tmp_path, provider, audience, pal_install, pal_profile):
+    sent = await reply_to(monkeypatch, tmp_path, provider=provider, audience=audience,
                           pal_install=pal_install, pal_profile=pal_profile)
-    assert len(sent) == 1
-    if pal_install or pal_profile:
-        assert sent == [MEMBER_REPLY]
-    else:
-        assert sent[0].startswith("⚠️")
+    assert sent == []
 
 
 @pytest.mark.asyncio
-@pytest.mark.parametrize("audience, expected_start", [(Audience.MEMBER, MEMBER_REPLY), (Audience.OWNER, "⚠️")])
-async def test_the_last_resort_turn_error_notice_is_generic_for_a_coworker(audience, expected_start):
+@pytest.mark.parametrize("audience", [Audience.MEMBER, Audience.OWNER])
+async def test_the_last_resort_turn_error_notice_stays_off_a_non_pal_chat(audience):
     adapter = SlackStandIn()
     source = replace(adapter.build_source(chat_id="D1", user_id="U1", chat_type="dm"), audience=audience)
     await adapter._notify_turn_error(MessageEvent(text="hello", source=source, message_id="1"), RuntimeError("boom"))
-    assert len(adapter.sent) == 1 and adapter.sent[0].startswith(expected_start)
-    assert audience is not Audience.MEMBER or adapter.sent == [MEMBER_REPLY]
+    assert adapter.sent == []

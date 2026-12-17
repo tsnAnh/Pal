@@ -40,7 +40,7 @@ async def test_warning_and_media_failure_do_not_seal_requested_final(tmp_path, m
     await asyncio.to_thread(agent._warn_uncompressed_context_overflow, 200, 100)
     await asyncio.gather(*(asyncio.wrap_future(f) for f in scheduled))
     assert bool(agent._last_ctx_overflow_warn)
-    assert client.chat_postMessage.await_count == (0 if setting is True else 1)
+    assert client.chat_postMessage.await_count == 0
     assert client.chat_stopStream.await_count == 0
     # Actual upload producer; only Slack SDK rejects the local file.
     client.files_upload_v2 = AsyncMock(side_effect=RuntimeError("fixture upload failure"))
@@ -49,8 +49,8 @@ async def test_warning_and_media_failure_do_not_seal_requested_final(tmp_path, m
     document = tmp_path / "fixture.pdf"
     document.write_bytes(b"fixture document")
     media = await adapter.send_document("D1", str(document), metadata={**META, "_interim_send": True})
-    assert media.success is not (setting is True)  # legacy text fallback receipt
-    assert client.chat_postMessage.await_count == (0 if setting is True else 2)
+    assert media.success is False
+    assert client.chat_postMessage.await_count == 0
     assert client.chat_stopStream.await_count == 0
     assert _open_streams(adapter, "D1")  # keyed per (team, chat, thread)
     await adapter.send_draft("D1", 7, "Requested final", metadata=META)
@@ -59,4 +59,4 @@ async def test_warning_and_media_failure_do_not_seal_requested_final(tmp_path, m
     assert client.chat_startStream.await_count == 1
     assert client.chat_stopStream.await_count == 1
     assert not _open_streams(adapter, "D1")
-    assert client.chat_postMessage.await_count == (0 if setting is True else 2)
+    assert client.chat_postMessage.await_count == 0

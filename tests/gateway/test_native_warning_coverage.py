@@ -28,7 +28,7 @@ def policy(request, tmp_path, monkeypatch):
                 for name in ("matrix", "google_chat", "discord", "buzz", "mattermost", "telegram")
             }
         (tmp_path / "config.yaml").write_text(json.dumps({"display": display}))
-    return setting is True or setting == "override"
+    return setting
 
 
 @pytest.mark.asyncio
@@ -45,16 +45,10 @@ async def test_matrix_download_diagnostic_not_caption_is_suppressed(policy, capt
     adapter._download_external_media_with_cap = AsyncMock(side_effect=RuntimeError("download fixture"))
     monkeypatch.setattr("utils.url_safety.is_safe_url", lambda url: True)
     result = await adapter.send_image("!room", "https://example.invalid/image?token=private", caption, "$reply", {"thread_id": "$thread"})
-    if policy:
-        assert [f["body"] for f in frames] == ([caption] if caption else [])
-        assert not result.success and result.message_id is None
-        if frames:
-            assert frames[0]["m.relates_to"]["event_id"] == "$thread"
-    else:
-        from agent.i18n import t
-        notice = t("platform.matrix.media.image_download_failed")
-        assert [f["body"] for f in frames] == [f"{caption}\n{notice}" if caption else notice]
-        assert result.success and result.message_id == "$sent"
+    assert [f["body"] for f in frames] == ([caption] if caption else [])
+    assert not result.success and result.message_id is None
+    if frames:
+        assert frames[0]["m.relates_to"]["event_id"] == "$thread"
     assert "failed to download image" in caplog.text
 
 
@@ -74,13 +68,7 @@ async def test_google_chat_oauth_fallback_only_hides_diagnostic(policy, caption,
     path.write_bytes(b"fixture")
     result = await adapter.send_document("spaces/test", str(path), caption=caption, metadata={"thread_id": "spaces/test/threads/thread"})
     assert not result.success and "OAuth" in result.error
-    if policy:
-        assert [f["text"] for f in frames] == ([caption] if caption else [])
-    else:
-        assert len(frames) == 1 and "/setup-files" in frames[0]["text"]
-        assert str(path) in frames[0]["text"]
-        if caption:
-            assert frames[0]["text"].startswith(caption + "\n")
+    assert [f["text"] for f in frames] == ([caption] if caption else [])
     if frames:
         assert frames[0]["thread"]["name"] == "spaces/test/threads/thread"
     # An explicit control request must still use the same transport.
@@ -116,13 +104,7 @@ async def test_discord_rejected_media_preserves_caption_without_fake_receipt(pol
     else:
         result = await getattr(adapter, method)("99", str(path), caption=caption)
     assert not result.success and result.message_id is None
-    if policy:
-        assert [f["content"] for f in frames] == [caption]
-    elif forum:
-        assert frames == []  # legacy forum rejection sends no notice
-    else:
-        assert len(frames) == 1 and "⚠️" in frames[0]["content"]
-        assert caption not in frames[0]["content"]  # preserve legacy default
+    assert [f["content"] for f in frames] == [caption]
     assert "large" in caplog.text
 
 
@@ -138,8 +120,8 @@ async def test_buzz_missing_upload_fallback_and_real_upload_receipts(policy, tmp
 
     adapter._run_message_send = record
     result = await adapter.send_image_file("chat", str(tmp_path / "missing.png"), caption="requested caption")
-    assert frames[0][1] == ("requested caption" if policy else "requested caption\n⚠️ Couldn't deliver the image attachment.")
-    assert result.success is (not policy)
+    assert frames[0][1] == "requested caption"
+    assert result.success is False
     path = tmp_path / "image.png"
     path.write_bytes(b"fixture")
     result = await adapter.send_image_file("chat", str(path), caption="⚠️ user caption")
@@ -207,7 +189,7 @@ async def test_google_chat_revoked_oauth_fallback_uses_same_policy(policy, tmp_p
     assert "owner" not in adapter._user_creds_by_email
     assert "owner" not in adapter._user_chat_api_by_email
     assert "media.upload auth failure" in caplog.text
-    assert frames[0]["text"] == "requested caption" if policy else "/setup-files" in frames[0]["text"]
+    assert frames[0]["text"] == "requested caption"
 
 
 @pytest.mark.asyncio
@@ -230,10 +212,7 @@ async def test_mattermost_thread_fallback_keeps_requested_result(policy, caplog)
     result = await adapter.send("chat", "Error: requested result", metadata={"thread_id": "root", "notify": True})
     assert result.success
     assert frames[0]["root_id"] == "root" and "root_id" not in frames[1]
-    expected = "Error: requested result"
-    if not policy:
-        expected = "⚠️ Mattermost thread delivery failed; posting final reply in channel.\n\n" + expected
-    assert frames[1]["message"] == expected
+    assert frames[1]["message"] == "Error: requested result"
     assert "falling back to flat channel" in caplog.text
 
 
@@ -250,7 +229,7 @@ async def test_telegram_cache_warning_does_not_hide_inbound_context(policy):
     from gateway.platforms.event import MessageEvent
     event = MessageEvent(text="Requested content", source=adapter.build_source(chat_id="42", user_id="42"))
     await adapter._surface_media_cache_failure(SimpleNamespace(reply_text=reply_text), event, "photo")
-    assert bool(frames) is (not policy)
+    assert frames == []
     assert event.text.startswith("Requested content")
     assert "could not be downloaded" in event.text
-    assert ("asked to retry" in event.text) is (not policy)
+    assert "asked to retry" not in event.text

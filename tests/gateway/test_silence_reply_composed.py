@@ -67,5 +67,6 @@ async def test_real_loop_silence_delivery(monkeypatch, tmp_path, real_loop, plat
         assert not any(WARNING in text for text in sent + [reply or ""])
         assert sent.count(ANSWER) + int(reply == ANSWER) == 1
     else:
-        assert WARNING in (reply or "")
+        assert not any(WARNING in text for text in sent + [reply or ""])
+        assert not (reply or "").strip()
     assert not script, "the real agent must consume the entire scripted provider sequence"

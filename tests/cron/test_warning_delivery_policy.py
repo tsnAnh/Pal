@@ -27,8 +27,8 @@ def test_failure_queue_settles_without_claiming_a_suppressed_send(tmp_path, monk
     with patch("cron.scheduler_delivery._deliver_standalone") as send:
         assert scheduler.drain_delivery_queue({}, None) == 1
     row = delivery_queue.get_status("run")
-    assert row["status"] == ("suppressed" if suppress else "delivered")
-    assert send.call_count == (0 if suppress else 1)
+    assert row["status"] == "suppressed"
+    assert send.call_count == 0
     assert scheduler.drain_delivery_queue({}, None) == 0
 
 
@@ -39,16 +39,19 @@ def test_success_content_and_explicit_destination_override_survive(tmp_path, mon
     with patch("cron.scheduler_delivery._deliver_standalone") as send:
         assert _deliver_result(job, "warning quoted in requested result", for_failure=False) is None
         assert _deliver_result(job, "diagnostic", for_failure=True) is None
-        assert send.call_count == 2
+        assert send.call_count == 1
+        assert send.call_args.args[1] == "warning quoted in requested result"
 
 
 def test_mixed_target_queue_is_not_reported_wholly_suppressed(tmp_path, monkeypatch):
     monkeypatch.setenv("HERMES_HOME", str(tmp_path))
     monkeypatch.setattr(delivery_queue, "DELIVERY_DB", tmp_path / "queue.db")
     (tmp_path / "config.yaml").write_text("display:\n  suppress_warning_notifications: true\n  platforms:\n    telegram:\n      suppress_warning_notifications: false\n")
-    job = {"id": "fixture", "deliver": ["slack:muted", "telegram:allowed"]}
+    job = {"id": "fixture", "deliver": ["slack:muted", "local:chat"]}
     delivery_queue.enqueue("mixed", job, "diagnostic", for_failure=True)
-    with patch("cron.scheduler_delivery._deliver_standalone") as send:
+    with patch("cron.scheduler_delivery._deliver_standalone") as send, \
+            patch("gateway.session_cron.deliver_to_local_chat", return_value=None) as local:
         assert scheduler.drain_delivery_queue({}, None) == 1
-    assert send.call_count == 1
+    assert send.call_count == 0
+    assert local.call_count == 1 and local.call_args.kwargs["diagnostic"] is True
     assert delivery_queue.get_status("mixed")["status"] == "delivered"

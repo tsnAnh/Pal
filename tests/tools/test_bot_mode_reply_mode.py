@@ -48,7 +48,8 @@ def test_an_unknown_saved_mode_is_prompted_short(tmp_path, raw):
 @pytest.mark.parametrize("mode", list(ReplyMode))
 def test_every_mode_may_stay_silent_with_a_reaction(tmp_path, mode):
     section = _section(tmp_path / ".hermes", mode)
-    assert "[SILENT] 👍" in section
+    assert "react_to_message" in section and "[SILENT]" in section
+    assert "[SILENT] 👍" not in section
     assert "Never write filler" in section
 
 

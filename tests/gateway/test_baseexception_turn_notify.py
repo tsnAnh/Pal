@@ -15,6 +15,8 @@ semantics are preserved, while other BaseExceptions stay contained.
 
 from __future__ import annotations
 
+from types import SimpleNamespace
+
 import pytest
 
 from agent.i18n import t
@@ -22,6 +24,7 @@ from gateway.config import Platform, PlatformConfig
 from gateway.platforms.base import BasePlatformAdapter
 from gateway.platforms.event import MessageEvent, MessageType
 from gateway.session import SessionSource, build_session_key
+from gateway.session_local import LocalSessionAdapter
 
 
 class _ProbeAdapter(BasePlatformAdapter):
@@ -59,9 +62,26 @@ class _ProbeAdapter(BasePlatformAdapter):
         pass
 
 
-def _source() -> SessionSource:
+class _PalProbe(LocalSessionAdapter):
+    """The real Pal adapter type with a recorded send."""
+
+    def __init__(self) -> None:
+        super().__init__(SimpleNamespace(runner=None, sessions={}))
+        self.sent: list[str] = []
+
+    async def send(self, chat_id, content, reply_to=None, metadata=None):
+        self.sent.append(content)
+
+        class _R:
+            success = True
+            message_id = "m1"
+
+        return _R()
+
+
+def _source(platform=Platform.SLACK) -> SessionSource:
     return SessionSource(
-        platform=Platform.SLACK,
+        platform=platform,
         user_id="U1",
         chat_id="C1",
         user_name="tester",
@@ -69,8 +89,8 @@ def _source() -> SessionSource:
     )
 
 
-def _make_adapter(handler) -> _ProbeAdapter:
-    adapter = _ProbeAdapter()
+def _make_adapter(handler, pal=False):
+    adapter = _PalProbe() if pal else _ProbeAdapter()
     adapter.set_message_handler(handler)
     return adapter
 
@@ -82,58 +102,62 @@ def _raising_handler(exc: BaseException):
     return handler
 
 
-def _event() -> MessageEvent:
-    return MessageEvent(text="hello", message_type=MessageType.TEXT, source=_source())
+def _event(pal=False) -> MessageEvent:
+    source = _source(Platform.LOCAL if pal else Platform.SLACK)
+    return MessageEvent(text="hello", message_type=MessageType.TEXT, source=source)
 
 
 @pytest.mark.asyncio
-async def test_system_exit_from_turn_notifies_user_and_is_reraised():
-    """A SystemExit escaping a turn must still deliver the user-facing
-    failure notification AND propagate (shutdown semantics preserved)."""
-    adapter = _make_adapter(_raising_handler(SystemExit(1)))
-    event = _event()
+@pytest.mark.parametrize("pal", [True, False])
+async def test_system_exit_from_turn_notifies_user_and_is_reraised(pal):
+    """A SystemExit escaping a turn must still deliver the failure notification to the Pal app
+    (never to another chat) AND propagate (shutdown semantics preserved)."""
+    adapter = _make_adapter(_raising_handler(SystemExit(1)), pal)
+    event = _event(pal)
 
     with pytest.raises(SystemExit):
         await adapter._process_message_background(event, build_session_key(event.source))
 
-    assert adapter.sent, "platform send must be called on SystemExit"
+    assert bool(adapter.sent) is pal
 
 
 @pytest.mark.asyncio
-async def test_keyboard_interrupt_from_turn_notifies_user_and_is_reraised():
-    """KeyboardInterrupt is handled like SystemExit: notify, then re-raise."""
-    adapter = _make_adapter(_raising_handler(KeyboardInterrupt()))
-    event = _event()
+@pytest.mark.parametrize("pal", [True, False])
+async def test_keyboard_interrupt_from_turn_notifies_user_and_is_reraised(pal):
+    """KeyboardInterrupt is handled like SystemExit: notify the Pal app only, then re-raise."""
+    adapter = _make_adapter(_raising_handler(KeyboardInterrupt()), pal)
+    event = _event(pal)
 
     with pytest.raises(KeyboardInterrupt):
         await adapter._process_message_background(event, build_session_key(event.source))
 
-    assert adapter.sent, "platform send must be called on KeyboardInterrupt"
+    assert bool(adapter.sent) is pal
 
 
 @pytest.mark.asyncio
-async def test_plain_exception_still_notifies_without_propagating():
-    """Ordinary Exception behavior is unchanged: notify, do NOT propagate."""
-    adapter = _make_adapter(_raising_handler(RuntimeError("boom")))
-    event = _event()
+@pytest.mark.parametrize("pal", [True, False])
+async def test_plain_exception_still_notifies_without_propagating(pal):
+    """Ordinary Exception behavior is unchanged: notify the Pal app only, do NOT propagate."""
+    adapter = _make_adapter(_raising_handler(RuntimeError("boom")), pal)
+    event = _event(pal)
 
     await adapter._process_message_background(event, build_session_key(event.source))
 
-    assert adapter.sent, "platform send must be called on a plain Exception"
+    assert bool(adapter.sent) is pal
 
 
 @pytest.mark.asyncio
 @pytest.mark.parametrize("suppressed", [False, True])
 async def test_turn_exception_text_stays_in_log_not_chat(tmp_path, monkeypatch, caplog, suppressed):
     """Exception text can carry provider credentials (#38012): the traceback stays
-    server-side and chat gets only a generic notice, whatever the warning policy."""
+    server-side and the Pal app gets only a generic notice, whatever the warning policy."""
     monkeypatch.setenv("HERMES_HOME", str(tmp_path))
     (tmp_path / "config.yaml").write_text(
         f"display: {{suppress_warning_notifications: {str(suppressed).lower()}}}")
     secret = "sk-proj-" + "A1b2C3d4E5f6G7h8I9j0" * 2
     adapter = _make_adapter(_raising_handler(
-        PermissionError(f"Incorrect API key provided: {secret}")))
-    event = _event()
+        PermissionError(f"Incorrect API key provided: {secret}")), pal=True)
+    event = _event(pal=True)
 
     await adapter._process_message_background(event, build_session_key(event.source))
 

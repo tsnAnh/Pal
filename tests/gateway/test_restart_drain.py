@@ -3,6 +3,7 @@ import subprocess
 import sys
 import time
 from datetime import datetime
+from types import SimpleNamespace
 from unittest.mock import AsyncMock, MagicMock
 
 import pytest
@@ -10,12 +11,26 @@ import pytest
 import gateway.run as gateway_run
 from agent.i18n import t
 from gateway.config import PlatformConfig
+from gateway.platforms.base import SendResult
 from gateway.platforms.event import MessageEvent, MessageType
 from gateway.restart import (
     DEFAULT_GATEWAY_SIGNAL_INTERRUPT_GRACE_TIMEOUT,
 )
 from gateway.session import SessionEntry, build_session_key
+from gateway.session_local import LocalSessionAdapter
 from tests.gateway.restart_test_helpers import make_restart_runner, make_restart_source
+
+
+class PalRestartAdapter(LocalSessionAdapter):
+    def __init__(self):
+        super().__init__(SimpleNamespace(runner=None, sessions={}))
+        self.sent = []
+        self.sent_calls = []
+
+    async def send(self, chat_id, content, reply_to=None, metadata=None):
+        self.sent.append(content)
+        self.sent_calls.append((chat_id, content, metadata))
+        return SendResult(success=True, message_id="1")
 
 
 @pytest.mark.asyncio
@@ -696,7 +711,7 @@ async def test_posix_detached_restart_logs_helper_output_and_exit_status(monkeyp
 @pytest.mark.asyncio
 async def test_shutdown_notification_uses_persisted_origin_for_colon_ids():
     """Shutdown notifications should route from persisted origin, not reparsed keys."""
-    runner, adapter = make_restart_runner()
+    runner, adapter = make_restart_runner(PalRestartAdapter())
     adapter.send = AsyncMock()
     source = make_restart_source(chat_id="!room123:example.org", chat_type="group")
     source.platform = gateway_run.Platform.MATRIX
@@ -735,7 +750,7 @@ async def test_drain_suppress_skips_home_channel_keeps_session_ping(tmp_path, mo
 
     monkeypatch.setenv("HERMES_HOME", str(tmp_path))
 
-    runner, adapter = make_restart_runner()
+    runner, adapter = make_restart_runner(PalRestartAdapter())
     runner.config.platforms[Platform.TELEGRAM].gateway_restart_notification = True
     # A home channel distinct from the active session's chat.
     runner.config.platforms[Platform.TELEGRAM].home_channel = HomeChannel(

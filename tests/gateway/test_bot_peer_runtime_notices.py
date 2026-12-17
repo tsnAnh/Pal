@@ -36,6 +36,11 @@ async def test_every_busy_path_reply_skips_a_bot_peer(is_bot, sent):
 
 
 class _Runner(GatewayTurnMixin):
+    pal_destination = True
+
+    def _diagnostic_egress_allowed(self, source):
+        return self.pal_destination
+
     def _silence_allowed_for_source(self, source, display_kind, reply_expected, agent_result):
         from gateway.response_filters import silence_allowed
         return silence_allowed(display_kind, reply_expected)
@@ -68,6 +73,13 @@ async def test_runtime_failure_copy_is_not_the_reply_to_a_bot(agent_result):
     assert response == ""
     human, _silent, _messages = await _shape(dict(agent_result), _source(False))
     assert human  # the human control still gets the explanation
+    elsewhere = _Runner()
+    elsewhere.pal_destination = False
+    response, _silent, _messages = await elsewhere._hmwa_shape_agent_response(
+        dict(agent_result), _source(False), history=[], session_entry=SimpleNamespace(session_id="s"),
+        session_key=None, _quick_key=None, run_generation=0, _run_start_session_id="s",
+        _platform_name="mattermost", _msg_start_time=0.0)
+    assert response == ""  # no chat but the Pal app gets the explanation
 
 
 @pytest.mark.asyncio

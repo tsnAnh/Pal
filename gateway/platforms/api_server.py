@@ -3544,7 +3544,7 @@ class APIServerAdapter(OpenAICompatRoutesMixin, BasePlatformAdapter):
                 agent = None
                 from agent.notification_presentation import notification_turn
                 from gateway.warning_notifications import diagnostic_turn_muted
-                muted = diagnostic_turn_muted({"notification_category": notification_category}, "api_server")
+                muted = diagnostic_turn_muted({"notification_category": notification_category}, "api_server", adapter=self)
                 try:
                     agent = self._create_agent(
                         ephemeral_system_prompt=ephemeral_system_prompt, session_id=session_id,

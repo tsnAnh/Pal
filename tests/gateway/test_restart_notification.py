@@ -2,6 +2,7 @@
 
 import json
 from pathlib import Path
+from types import SimpleNamespace
 from unittest.mock import AsyncMock, MagicMock
 
 import pytest
@@ -11,6 +12,7 @@ from gateway.config import HomeChannel, Platform, PlatformConfig
 from gateway.platforms.base import SendResult
 from gateway.platforms.event import MessageEvent, MessageType
 from gateway.session import build_session_key
+from gateway.session_local import LocalSessionAdapter
 from tests.gateway.restart_test_helpers import (
     make_restart_runner,
     make_restart_source,
@@ -322,9 +324,21 @@ async def test_send_restart_notification_logs_warning_on_sendresult_failure(
 
 
 
+class PalRestartAdapter(LocalSessionAdapter):
+    def __init__(self):
+        super().__init__(SimpleNamespace(runner=None, sessions={}))
+        self.sent = []
+        self.sent_calls = []
+
+    async def send(self, chat_id, content, reply_to=None, metadata=None):
+        self.sent.append(content)
+        self.sent_calls.append((chat_id, content, metadata))
+        return SendResult(success=True, message_id="1")
+
+
 @pytest.mark.asyncio
 async def test_shutdown_notifications_use_cached_live_thread_source_when_origin_missing():
-    runner, adapter = make_restart_runner()
+    runner, adapter = make_restart_runner(PalRestartAdapter())
     runner.config.platforms[Platform.TELEGRAM].gateway_restart_notification = True
     source = make_restart_source(chat_id="parent-42", chat_type="group", thread_id="topic-7")
     session_key = build_session_key(source)
@@ -348,7 +362,7 @@ async def test_shutdown_home_channel_broadcast_carries_interim_marker():
     """Active-chat and home-channel shutdown sends are interim sends (#98432): a
     stream-is-the-message adapter must not seal an in-flight answer with the advisory,
     including when the home channel has no thread routing metadata."""
-    runner, adapter = make_restart_runner()
+    runner, adapter = make_restart_runner(PalRestartAdapter())
     runner.config.platforms[Platform.TELEGRAM].gateway_restart_notification = True
     source = make_restart_source(chat_id="active-42", chat_type="dm")
     session_key = build_session_key(source)

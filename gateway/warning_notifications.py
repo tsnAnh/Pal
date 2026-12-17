@@ -18,6 +18,32 @@ class TerminalFailureText(DiagnosticText):
     surfaces drop this copy whatever its length or shape (#72131)."""
 
 
+LOCAL_CONSOLE = object()
+_pal_egress_types: tuple[type, ...] = ()
+
+
+def register_pal_egress(adapter_type: type) -> type:
+    """Declare *adapter_type* the Pal app's own canonical-stream adapter (``LocalSessionAdapter``)."""
+    global _pal_egress_types
+    _pal_egress_types += (adapter_type,)
+    return adapter_type
+
+
+def is_pal_egress(adapter) -> bool:
+    """The Pal app's own adapter is the only chat destination that may carry a diagnostic.
+
+    Trust is the adapter's type: never a platform string, relay metadata, API input or a flag a
+    caller supplies. ``None`` (no adapter found) is an unknown destination and fails closed.
+    """
+    return isinstance(adapter, _pal_egress_types)
+
+
+def diagnostic_egress_blocked(adapter) -> bool:
+    """True when a diagnostic bound for *adapter* must not leave the gateway, whatever the display
+    config says. ``LOCAL_CONSOLE`` marks an in-process operator console that is no chat egress."""
+    return adapter is not LOCAL_CONSOLE and not is_pal_egress(adapter)
+
+
 def is_warning_status(event_type: str, message: str) -> bool:
     return event_type == "warn" or isinstance(message, DiagnosticText)
 
@@ -57,46 +83,50 @@ def status_notices_visible(platform) -> bool:
     return status_notices_enabled(effective_user_config(), platform)
 
 
-def diagnostic_turn_muted(display_metadata, platform, user_config=None) -> bool:
+def diagnostic_turn_muted(display_metadata, platform, user_config=None, *, adapter=LOCAL_CONSOLE) -> bool:
     """One admission rule for every surface: a diagnostic-category wake mutes its turn's
-    presentation only when the owning policy hides diagnostics. Human content never mutes."""
+    presentation when the destination is not the Pal app or the owning policy hides diagnostics.
+    Human content never mutes."""
     return ((display_metadata or {}).get("notification_category") == "diagnostic"
-            and not warning_notifications_enabled(platform, user_config))
+            and (diagnostic_egress_blocked(adapter) or not warning_notifications_enabled(platform, user_config)))
 
 
-def diagnostic_wake_muted(event, user_config=None) -> bool:
+def diagnostic_wake_muted(event, user_config=None, *, adapter=LOCAL_CONSOLE) -> bool:
     """Only trusted diagnostic-only wakes can mute a turn, never human content."""
     snapshot = getattr(event, "_notification_reply_muted", None)
     if isinstance(snapshot, bool):
         return snapshot
     return bool(getattr(event, "internal", False)) and diagnostic_turn_muted(
-        getattr(event, "metadata", None), event.source.platform, user_config)
+        getattr(event, "metadata", None), event.source.platform, user_config, adapter=adapter)
 
 
 def turn_error_text(source) -> str:
     return t("gateway.errors.member_failed" if getattr(source, "audience", None) is Audience.MEMBER else "gateway.errors.generic_failed")
 
 
-def render_notification(render, *, platform, diagnostic=True, user_config=None) -> bool:
+def render_notification(render, *, platform, diagnostic=True, user_config=None, adapter=LOCAL_CONSOLE) -> bool:
     """Invoke a synchronous UI renderer only when its classified content is visible.
 
     Return whether the renderer ran, not whether a transport delivered anything.
     Call only at a presentation sink, never around producer callbacks or persistence.
-    The caller supplies the owning scope/turn snapshot; exceptions remain its policy.
+    The caller supplies the owning scope/turn snapshot; exceptions remain its policy. A renderer
+    that delivers to a chat passes its ``adapter``: a diagnostic only renders for the Pal app.
     """
-    if diagnostic and not warning_notifications_enabled(platform, user_config):
+    if diagnostic and (diagnostic_egress_blocked(adapter) or not warning_notifications_enabled(platform, user_config)):
         return False
     render()
     return True
 
 
-async def present_notification(present, *, platform, diagnostic=True, user_config=None) -> bool:
+async def present_notification(present, *, platform, diagnostic=True, user_config=None, adapter=None) -> bool:
     """Async twin of :func:`render_notification` for lifecycle emitters that await a send.
 
     Return whether the presenter ran; its own receipt/exception is the caller's to interpret.
     The caller binds the owning profile scope BEFORE calling (watchers/shutdown fan-outs).
+    Every awaited send goes to a chat adapter, so a diagnostic runs only for the Pal app's own
+    adapter; the default ``adapter=None`` is an unknown destination and stays silent.
     """
-    if diagnostic and not warning_notifications_enabled(platform, user_config):
+    if diagnostic and (diagnostic_egress_blocked(adapter) or not warning_notifications_enabled(platform, user_config)):
         return False
     await present()
     return True

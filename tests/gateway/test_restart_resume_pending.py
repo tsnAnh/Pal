@@ -28,6 +28,7 @@ import asyncio
 import os
 import time
 from datetime import datetime, timedelta, timezone, UTC
+from types import SimpleNamespace
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
@@ -46,6 +47,7 @@ from gateway.run import (
     build_resume_recovery_note,
 )
 from gateway.session import SessionEntry, SessionSource, SessionStore
+from gateway.session_local import LocalSessionAdapter
 from tests.gateway.restart_test_helpers import (
     RestartTestAdapter,
     make_restart_runner,
@@ -1029,9 +1031,21 @@ async def test_warmup_disabled_by_nonpositive_timeout(monkeypatch):
 # ---------------------------------------------------------------------------
 
 
+class PalRestartAdapter(LocalSessionAdapter):
+    def __init__(self):
+        super().__init__(SimpleNamespace(runner=None, sessions={}))
+        self.sent = []
+        self.sent_calls = []
+
+    async def send(self, chat_id, content, reply_to=None, metadata=None):
+        self.sent.append(content)
+        self.sent_calls.append((chat_id, content, metadata))
+        return SendResult(success=True, message_id="1")
+
+
 @pytest.mark.asyncio
 async def test_restart_notifies_home_channel_even_without_active_sessions():
-    runner, adapter = make_restart_runner()
+    runner, adapter = make_restart_runner(PalRestartAdapter())
     runner.config.platforms[Platform.TELEGRAM].gateway_restart_notification = True
     runner._restart_requested = True
     runner.config.platforms[Platform.TELEGRAM].home_channel = HomeChannel(
@@ -1048,7 +1062,7 @@ async def test_restart_notifies_home_channel_even_without_active_sessions():
 
 @pytest.mark.asyncio
 async def test_restart_home_channel_notification_not_deduped_across_threads():
-    runner, adapter = make_restart_runner()
+    runner, adapter = make_restart_runner(PalRestartAdapter())
     runner.config.platforms[Platform.TELEGRAM].gateway_restart_notification = True
     runner._restart_requested = True
     session_key = "agent:main:telegram:group:999"

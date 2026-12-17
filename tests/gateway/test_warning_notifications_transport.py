@@ -67,11 +67,11 @@ def test_warning_policy_reaches_slack_transport(tmp_path, monkeypatch, relay, th
     agent.status_callback = turn._status_callback_sync
     for _ in range(2):
         agent._emit_warning("⚠ Context is over the limit; compression blocked")
-    assert len(sent) == (2 if enabled else 0)
+    assert len(sent) == 0
     # A warning-looking real answer remains deliverable through the identical adapter.
     result = asyncio.run(adapter.send("D1", "⚠ The requested task failed", metadata=metadata))
     assert result.success
-    assert len(sent) == (2 if enabled else 0) + 1
+    assert len(sent) == 1
     if relay:
         assert sent[-1]["metadata"].get("thread_id") == thread_id
     else:

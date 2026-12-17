@@ -131,7 +131,7 @@ class GatewayTurnPersistenceMixin:
         # A queued (/queue) chain's TERMINAL turn owns the silence verdict, not the event that
         # opened the chain: an internal follow-up, or a message not addressed to the bot, may go
         # silent; any other human one must not.
-        from gateway.response_filters import is_machinery_display_kind, strip_trailing_silence_marker
+        from gateway.response_filters import is_machinery_display_kind, strip_silence_marker_lines
         from gateway.run_turn import _unexpected_silence_reply
         _silence_kind = agent_result.get("queued_terminal_display_kind", persist_user_display_kind)
         _silence_reply_expected = agent_result.get("queued_terminal_reply_expected", reply_expected)
@@ -140,6 +140,8 @@ class GatewayTurnPersistenceMixin:
         # the exchange in silence, and the visible fallback would be runtime text it answers (#137027).
         if not automatic_notices_allowed(_silence_source):
             _silence_reply_expected = False
+        # Failure, empty and rejected-silence copy is an automatic diagnostic: only the Pal app gets it.
+        _diagnostic_reply_ok = automatic_notices_allowed(source) and self._diagnostic_egress_allowed(source)
         if _intentional_silence and not self._silence_allowed_for_source(
             _silence_source, _silence_kind, _silence_reply_expected, agent_result,
         ):
@@ -148,7 +150,7 @@ class GatewayTurnPersistenceMixin:
                 _platform_name, source.chat_id or "unknown",
             )
             _intentional_silence = False
-            response = _unexpected_silence_reply()
+            response = _unexpected_silence_reply() if self._diagnostic_egress_allowed(_silence_source) else ""
         elif _intentional_silence and not is_machinery_display_kind(_silence_kind):
             logger.debug(
                 "silence marker suppressed on an unaddressed or opted-in turn: platform=%s chat=%s",
@@ -158,9 +160,9 @@ class GatewayTurnPersistenceMixin:
         # "(empty)" = the model produced no visible content after exhausting all retries. One
         # text with the CLI explainer and the desktop (agent/turn_explainers.py) so the user
         # reads the same words on every surface.
-        if not automatic_notices_allowed(source) and (response == "(empty)" or agent_result.get("failed")):
+        if not _diagnostic_reply_ok and (response == "(empty)" or agent_result.get("failed")):
             # A failed or empty turn's text is runtime failure copy, never the model's answer: a bot
-            # peer would take it as a message to answer (#137027).
+            # peer would take it as a message to answer (#137027), and no chat but Pal's gets it.
             response = ""
         if response == "(empty)" and not _intentional_silence:
             from agent.turn_explainers import EMPTY_RESPONSE_EXPLANATION
@@ -192,10 +194,10 @@ class GatewayTurnPersistenceMixin:
                 response = ''  # a failed marker-only turn needs the ordinary failure explanation
             _intentional_silence = local_silent
         if not _intentional_silence:
-            response = strip_trailing_silence_marker(response)
+            response = strip_silence_marker_lines(response)
             # A bot peer gets the model's own words only: the runtime's retry hints and "not
             # processed" lines are new inbound messages for its turn loop (#137027).
-            if automatic_notices_allowed(source):
+            if _diagnostic_reply_ok:
                 response = _normalize_empty_agent_response(agent_result, response, history_len=len(history))
             response = _sanitize_gateway_final_response(source.platform, response)
 
@@ -235,7 +237,7 @@ class GatewayTurnPersistenceMixin:
                     _silence_source, _silence_kind, _silence_reply_expected, agent_result,
                 ):
                     # Only eligible receipts drop a closing marker; keep their transform origin.
-                    receipt['final_response'] = strip_trailing_silence_marker(receipt.get('final_response'))
+                    receipt['final_response'] = strip_silence_marker_lines(receipt.get('final_response'))
         return response, _intentional_silence, agent_messages
 
     # reasoning_style → (header catalog key, per-line quote prefix for blank / non-blank lines)
@@ -967,8 +969,9 @@ class GatewayTurnPersistenceMixin:
         elif status_code == 400:
             status_hint = t("gateway.errors.hint_rejected")
         from gateway.session_results import record_unexecuted_failure
-        if not automatic_notices_allowed(source):
-            # The failure is recorded for the operator; the bot peer gets no apology to answer (#137027).
+        if not (automatic_notices_allowed(source) and self._diagnostic_egress_allowed(source)):
+            # The failure is recorded for the operator; a bot peer gets no apology to answer (#137027)
+            # and no chat but Pal's receives one.
             record_unexecuted_failure(t("gateway.errors.generic_failed"))
             return None
         if (reply := chat_failure_reply(self, source, model_login=is_model_login_failure(e))) is not None:

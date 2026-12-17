@@ -100,7 +100,7 @@ async def test_busy_follow_up_returns_after_commit_and_is_answered_once(monkeypa
 
 
 @pytest.mark.asyncio
-async def test_detached_busy_completion_failure_still_tells_the_user(monkeypatch):
+async def test_detached_busy_completion_failure_is_contained_and_never_posts_a_notice_to_a_non_pal_chat(monkeypatch):
     first_gate = asyncio.Event()
     unhandled = []
     asyncio.get_running_loop().set_exception_handler(lambda loop, ctx: unhandled.append(ctx))
@@ -124,11 +124,9 @@ async def test_detached_busy_completion_failure_still_tells_the_user(monkeypatch
     # The receive loop must neither park nor see the later delivery failure.
     await asyncio.wait_for(adapter.handle_message(MessageEvent(text='two', source=source, message_id='m2')), 3)
     first_gate.set()
-    await _wait_for(lambda: len(adapter.sent) == 2 and not adapter._background_tasks)
-    # Exactly one reply per input; the error notice may race the first turn's own delivery.
-    assert 'FIRST_REPLY' in adapter.sent
-    # One generic failure notice for the second input; the exception text stays in the log (#38012).
-    assert sum(text != 'FIRST_REPLY' for text in adapter.sent) == 1, adapter.sent
-    assert not any('render exploded' in text for text in adapter.sent), adapter.sent
-    assert _statuses(authority) == {'one': 'terminal', 'two': 'terminal'}
+    await _wait_for(lambda: 'FIRST_REPLY' in adapter.sent and not adapter._background_tasks
+                    and _statuses(authority) == {'one': 'terminal', 'two': 'terminal'})
+    # The failed second delivery is an automatic diagnostic: a non-Pal chat gets no notice for it,
+    # and the exception text stays in the log (#38012).
+    assert adapter.sent == ['FIRST_REPLY']
     assert unhandled == []

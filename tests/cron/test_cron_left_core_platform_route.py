@@ -290,11 +290,9 @@ def test_preflight_is_a_dry_run_of_delivery_for_a_moved_platform(tmp_path, monke
         verdict = "install" if preflight and install in preflight else ("pass" if preflight is None else "blocked")
         if len(case) > 7 and case[7]:
             # A failure-only destination the move leaves unreachable never blocks the run (``origin``/``all`` pass
-            # as main skipped them; an explicit platform keeps main's NS-788 credential check); the failed run's
-            # delivery is what names the install.
-            if verdict == "install" or (case[0] in ("origin", "all") and verdict != "pass") or (
-                    # (an origin-less job's ``origin`` names no platform: nothing to report for this one)
-                    not case[3] and sent == [] and delivered is None and not (case[0] == "origin" and case[1] is None)):
+            # as main skipped them; an explicit platform keeps main's NS-788 credential check), and a failure
+            # notice is a diagnostic, so no non-Pal platform ever receives it.
+            if verdict == "install" or (case[0] in ("origin", "all") and verdict != "pass") or sent:
                 counterexamples.append((case, preflight, delivered, sent))
             continue
         outcome = ("install" if delivered and install in delivered else

@@ -52,12 +52,11 @@ async def test_inbound_cache_failure_keeps_owner_policy_and_context(
         msg.reply_text = AsyncMock(side_effect=reply)
         await adapter._handle_media_message(_make_update(msg), SimpleNamespace())
         event = adapter.handle_message.call_args.args[0]
-        suppressed = setting is True if name == "a" else not bool(setting)
         assert event.source.profile == name
-        assert msg.reply_text.await_count == (0 if suppressed else 1)
-        assert sent_homes == ([] if suppressed else [root / "profiles" / name])
+        assert msg.reply_text.await_count == 0
+        assert sent_homes == []
         assert "could not be downloaded" in event.text
-        assert ("asked to retry" in event.text) is not suppressed
+        assert "asked to retry" not in event.text
         assert not event.media_urls
         assert get_hermes_home() == root
     assert "download failure retained" in caplog.text

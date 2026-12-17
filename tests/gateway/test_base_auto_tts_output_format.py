@@ -118,9 +118,9 @@ async def test_base_auto_tts_logs_and_skips_playback_when_tool_reports_failure(c
 
 
 @pytest.mark.asyncio
-async def test_failed_voice_reply_is_explained_once_per_failure_streak():
-    """A rejected TTS key fails every voice reply the same way: the chat is told why ONCE (the text
-    reply still goes out each time), and a voice reply that works re-arms the notice."""
+async def test_failed_voice_reply_is_never_explained_to_a_non_pal_chat():
+    """A rejected TTS key fails voice replies; the text reply still goes out each time and the
+    technical failure reason never reaches a non-Pal chat."""
     adapter = _DummyAdapter(Platform.TELEGRAM)
     adapter._keep_typing = _hold_typing()
     adapter._should_auto_tts_for_chat = lambda _chat_id: True
@@ -143,6 +143,5 @@ async def test_failed_voice_reply_is_explained_once_per_failure_streak():
         for _ in range(4):
             await adapter._process_message_background(event, build_session_key(event.source))
 
-    notices = [sent["content"] for sent in adapter.sent if sent["content"] != "reply text"]
-    assert notices == ["Voice reply failed: ElevenLabs TTS error (HTTP 401): Invalid API key"] * 2
+    assert [sent["content"] for sent in adapter.sent] == ["reply text"] * 3
     assert adapter.play_tts.await_count == 1

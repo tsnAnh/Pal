@@ -18,6 +18,13 @@ from unittest.mock import AsyncMock, MagicMock
 import pytest
 
 from gateway.config import PlatformConfig
+from gateway.session_local import LocalSessionAdapter
+
+
+def _pal_adapter(send):
+    pal = LocalSessionAdapter(SimpleNamespace(runner=None, sessions={}))
+    pal.send = send
+    return pal
 
 
 # ---------------------------------------------------------------------------
@@ -318,7 +325,7 @@ async def test_channel_not_in_allowlist_rejected(adapter, monkeypatch, caplog):
 async def test_unauthorized_attempt_notifies_telegram(adapter):
     from gateway.session import Platform
 
-    telegram_adapter = SimpleNamespace(send=AsyncMock())
+    telegram_adapter = _pal_adapter(AsyncMock())
     home = SimpleNamespace(chat_id="987654321")
     runner = SimpleNamespace(
         adapters={Platform.TELEGRAM: telegram_adapter},
@@ -433,8 +440,8 @@ async def test_notify_falls_back_to_slack_on_telegram_soft_fail(adapter):
     from gateway.session import Platform
 
     soft_fail = SimpleNamespace(success=False, error="rate limited")
-    telegram_adapter = SimpleNamespace(send=AsyncMock(return_value=soft_fail))
-    slack_adapter = SimpleNamespace(send=AsyncMock())
+    telegram_adapter = _pal_adapter(AsyncMock(return_value=soft_fail))
+    slack_adapter = _pal_adapter(AsyncMock())
     home_tg = SimpleNamespace(chat_id="987654321")
     home_sl = SimpleNamespace(chat_id="C12345")
     homes = {Platform.TELEGRAM: home_tg, Platform.SLACK: home_sl}
@@ -451,6 +458,24 @@ async def test_notify_falls_back_to_slack_on_telegram_soft_fail(adapter):
 
     telegram_adapter.send.assert_awaited_once()
     slack_adapter.send.assert_awaited_once()
+
+
+@pytest.mark.asyncio
+async def test_notify_never_reaches_non_pal_destinations(adapter):
+    from gateway.session import Platform
+
+    telegram_adapter = SimpleNamespace(send=AsyncMock())
+    slack_adapter = SimpleNamespace(send=AsyncMock())
+    homes = {Platform.TELEGRAM: SimpleNamespace(chat_id="987654321"), Platform.SLACK: SimpleNamespace(chat_id="C12345")}
+    adapter.gateway_runner = SimpleNamespace(
+        adapters={Platform.TELEGRAM: telegram_adapter, Platform.SLACK: slack_adapter},
+        config=SimpleNamespace(get_home_channel=lambda p: homes.get(p)),
+    )
+
+    await adapter._notify_unauthorized_slash("u", "1", 2, 3, "/x", "reason")
+
+    telegram_adapter.send.assert_not_awaited()
+    slack_adapter.send.assert_not_awaited()
 
 
 # ---------------------------------------------------------------------------

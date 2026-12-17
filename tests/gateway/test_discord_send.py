@@ -451,7 +451,8 @@ def test_discord_upload_limit_uses_guild_filesize_limit():
 ])
 async def test_oversized_upload_rejected_before_send(tmp_path, monkeypatch, method, path_kw, name):
     """Oversized local files never reach channel.send(file(s)=...) (#50846): the caller gets an
-    actionable error (name, size, limit), the user a notice, and the base fallback never runs."""
+    actionable error (name, size, limit), the requested caption still goes out, the diagnostic notice
+    stays out of a non-Pal chat, and the base fallback never runs."""
     from plugins.platforms.discord.adapter_media import _DISCORD_DEFAULT_UPLOAD_LIMIT_BYTES
 
     big = tmp_path / name
@@ -467,7 +468,7 @@ async def test_oversized_upload_rejected_before_send(tmp_path, monkeypatch, meth
     adapter = _preflight_adapter(SimpleNamespace(id=555, guild=None, send=send))
     adapter._client.http = http
 
-    result = await getattr(adapter, method)("555", **{path_kw: str(big)})
+    result = await getattr(adapter, method)("555", caption="the caption", **{path_kw: str(big)})
 
     assert result.success is False
     assert "too large" in result.error.lower()
@@ -475,7 +476,7 @@ async def test_oversized_upload_rejected_before_send(tmp_path, monkeypatch, meth
     assert send.await_count == 1
     kwargs = send.await_args.kwargs
     assert "file" not in kwargs and "files" not in kwargs
-    assert "Could not attach" in kwargs["content"] and name in kwargs["content"]
+    assert kwargs["content"] == "the caption"
 
 
 @pytest.mark.asyncio
@@ -502,7 +503,7 @@ async def test_send_video_under_guild_boost_limit_uploads(tmp_path, monkeypatch)
 async def test_send_multiple_images_skips_oversized_local_file(tmp_path, monkeypatch):
     """Sibling site of #50846: an oversized local image used to 413 the whole chunk and dump
     its siblings into the per-image fallback. It is skipped up front, the rest of the chunk is
-    delivered with a notice appended; an all-oversized chunk still sends the notice alone."""
+    delivered with no diagnostic appended; an all-oversized chunk sends nothing."""
     from plugins.platforms.discord.adapter_media import _DISCORD_DEFAULT_UPLOAD_LIMIT_BYTES
 
     small = tmp_path / "small.png"
@@ -517,14 +518,12 @@ async def test_send_multiple_images_skips_oversized_local_file(tmp_path, monkeyp
     assert mixed.success is True
     kwargs = send.await_args.kwargs
     assert len(kwargs["files"]) == 1  # only the small image made it
-    assert "big.png" in kwargs["content"] and "exceeds" in kwargs["content"]
+    assert kwargs["content"] is None
 
     send.reset_mock()
     only_big = await adapter.send_multiple_images("9", [(f"file://{big}", "")])
     assert only_big.success is False
-    assert send.await_count == 1
-    kwargs = send.await_args.kwargs
-    assert not kwargs.get("files") and "big.png" in kwargs["content"]
+    assert send.await_count == 0
 
 
 @pytest.mark.asyncio

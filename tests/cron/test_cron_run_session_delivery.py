@@ -69,7 +69,7 @@ class _Adapter:
 
 @pytest.mark.parametrize('job_extra, for_failure, expected', [
     ({'_run_session_id': 'local-run'}, False, 'local-run'),
-    ({'_run_session_id': 'local-run'}, True, None),  # a failure notice is not the run's own text
+    ({'_run_session_id': 'local-run'}, True, None),  # a failure notice is a diagnostic: a non-Pal channel gets none
     ({}, False, None),  # no_agent jobs have no run session: the channel keeps its own transcript
 ])
 def test_live_delivery_names_the_run_session(job_extra, for_failure, expected, tmp_path):
@@ -90,5 +90,8 @@ def test_live_delivery_names_the_run_session(job_extra, for_failure, expected, t
         thread.join(5)
         loop.close()
     assert error is None
+    if for_failure:
+        assert adapter.sent == []
+        return
     assert adapter.sent == [('', expected)]
     assert adapter.media_session == ''

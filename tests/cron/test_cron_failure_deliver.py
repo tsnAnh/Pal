@@ -140,15 +140,16 @@ class TestFailureDeliverRouting:
     def test_failure_without_failure_deliver_goes_to_deliver_targets(
         self, run_env, monkeypatch
     ):
-        """(a) Unset failure_deliver = today's behavior: failure summary to
-        the job's deliver targets."""
+        """(a) Unset failure_deliver falls back to the job's deliver targets; a non-Pal
+        target never receives the failure diagnostic."""
         monkeypatch.setattr(s, "run_job", _failing_run_job())
 
         s.run_one_job({"id": "j1", "name": "scout", "deliver": "slack:D0MAIN"})
 
-        run_env["drain"](for_failure=True)
-        assert [c["chat_id"] for c in run_env["send"]] == ["D0MAIN"]
-        assert "failed" in run_env["send"][0]["message"].lower()
+        assert s.drain_delivery_queue(adapters={}, loop=None) == 1
+        assert run_env["send"] == []
+        assert TestOutcomeBookkeeping._outcome(run_env) == "suppressed"
+        assert s.drain_delivery_queue(adapters={}, loop=None) == 0
 
     def test_failure_deliver_local_is_silent_but_state_is_recorded(
         self, run_env, monkeypatch
@@ -173,8 +174,8 @@ class TestFailureDeliverRouting:
     def test_failure_deliver_explicit_target_wins_over_deliver(
         self, run_env, monkeypatch
     ):
-        """(c) failure_deliver set to a different target: the failure notice
-        goes THERE, and nothing goes to the deliver target."""
+        """(c) failure_deliver set to a different target: the deliver target gets nothing, and a
+        non-Pal failure target never receives the diagnostic either."""
         monkeypatch.setattr(s, "run_job", _failing_run_job())
 
         s.run_one_job({
@@ -182,9 +183,10 @@ class TestFailureDeliverRouting:
             "deliver": "slack:D0MAIN", "failure_deliver": "slack:D0ALERTS",
         })
 
-        run_env["drain"](for_failure=True)
-        assert [c["chat_id"] for c in run_env["send"]] == ["D0ALERTS"]
-        assert "failed" in run_env["send"][0]["message"].lower()
+        assert s.drain_delivery_queue(adapters={}, loop=None) == 1
+        assert run_env["send"] == []
+        assert TestOutcomeBookkeeping._outcome(run_env) == "suppressed"
+        assert s.drain_delivery_queue(adapters={}, loop=None) == 0
 
     def test_success_ignores_failure_deliver(self, run_env, monkeypatch):
         """(d) Success output still goes to deliver — failure_deliver is
@@ -225,7 +227,8 @@ class TestEscapedExceptionPath:
         })
 
         assert ok is False
-        assert [c["chat_id"] for c in run_env["send"]] == ["D0ALERTS"]
+        assert s.drain_delivery_queue(adapters={}, loop=None) == 0
+        assert run_env["send"] == []
 
     def test_escaped_failure_with_failure_deliver_local_is_silent(
         self, run_env, monkeypatch
@@ -410,8 +413,8 @@ class TestOutcomeBookkeeping:
     def test_fd_explicit_target_failure_records_delivered(
         self, run_env, monkeypatch, transport_success
     ):
-        """deliver=origin (unresolvable) + failure_deliver=explicit target:
-        the notice is queued then delivered, never 'not_configured'."""
+        """deliver=origin (unresolvable) + failure_deliver=explicit non-Pal target: the failure
+        diagnostic is never sent, and the outcome is 'suppressed', never 'not_configured'."""
         alerted = []
         monkeypatch.setattr(s, "_mark_incident_alerted", lambda incident_id, execution_id=None: alerted.append(incident_id))
         monkeypatch.setattr(
@@ -426,14 +429,11 @@ class TestOutcomeBookkeeping:
 
         run_env["transport"]["success"] = transport_success
         assert self._outcome(run_env) == "queued"
-        assert alerted == [], "admission alone must NOT mark incident alerted"
-        run_env["drain"](for_failure=True)
-        assert [c["chat_id"] for c in run_env["send"]] == ["D0OPS"]
-        assert "failed" in run_env["send"][0]["message"].lower()
-        assert self._outcome(run_env) == ("delivered" if transport_success else "failed")
-        assert alerted == (["inc-b1"] if transport_success else []), (
-            "only a delivered failure ping may mark the incident alerted"
-        )
+        assert s.drain_delivery_queue(adapters={}, loop=None) == 1
+        assert run_env["send"] == []
+        assert self._outcome(run_env) == "suppressed"
+        assert s.drain_delivery_queue(adapters={}, loop=None) == 0
+        assert alerted == [], "a suppressed failure must NOT mark the incident alerted"
 
     def test_success_outcome_still_reads_deliver_lane(self, run_env, monkeypatch):
         """Success bookkeeping is untouched: fd set, success delivers to
@@ -519,7 +519,7 @@ def _drain_failed_delivery(mode, monkeypatch):
 
 @pytest.mark.parametrize("mode", ["direct", "queued", "abandoned"])
 @pytest.mark.parametrize("notice_success", [True, False])
-def test_output_delivery_failure_notifies_once_without_recursing(run_env, monkeypatch, mode, notice_success):
+def test_output_delivery_failure_notice_never_reaches_a_non_pal_lane(run_env, monkeypatch, mode, notice_success):
     from cron import delivery_queue
 
     monkeypatch.setattr(delivery_queue, "_ACTIVE_DELIVERIES", set())
@@ -533,19 +533,12 @@ def test_output_delivery_failure_notifies_once_without_recursing(run_env, monkey
     if mode != "direct":
         _drain_failed_delivery(mode, monkeypatch)
     primary = [] if mode == "abandoned" else ["report"]
-    assert [call["chat_id"] for call in run_env["send"]] == primary + ["alerts"]
-    notice = run_env["send"][-1]["message"]
-    assert ("unknown" if mode == "abandoned" else "transport refused") in notice
-    # A send whose owner died mid-send may have arrived: never claim it failed.
-    assert ("may not have been delivered" if mode == "abandoned"
-            else "delivering its result failed") in notice
-    assert delivery_queue.get_status("exec-t:delivery-failure")["status"] == (
-        "delivered" if notice_success else "failed")
+    assert [call["chat_id"] for call in run_env["send"]] == primary
     assert s.drain_delivery_queue(adapters={}, loop=None) == 0
 
 
 @pytest.mark.parametrize("mode", ["direct", "queued", "abandoned"])
-def test_failed_run_notice_delivery_does_not_create_another_notice(run_env, monkeypatch, mode):
+def test_failed_run_notice_is_not_sent_to_a_non_pal_lane_and_creates_no_other_notice(run_env, monkeypatch, mode):
     from cron import delivery_queue
 
     monkeypatch.setattr(delivery_queue, "_ACTIVE_DELIVERIES", set())
@@ -558,14 +551,13 @@ def test_failed_run_notice_delivery_does_not_create_another_notice(run_env, monk
     })
     if mode != "direct":
         _drain_failed_delivery(mode, monkeypatch)
-    assert [call["chat_id"] for call in run_env["send"]] == ([] if mode == "abandoned" else ["alerts"])
+    assert run_env["send"] == []
     assert delivery_queue.get_status("exec-t:delivery-failure") is None
     assert s.drain_delivery_queue(adapters={}, loop=None) == 0
 
 
-def test_refusing_lane_notifies_once_per_incident_not_once_per_run(run_env, monkeypatch):
-    """A lane that refuses every run raises ONE notice; a clean send resolves it, so the next
-    refusal is news again (cron/incidents.py throttle, #158538)."""
+def test_refusing_lane_sends_no_notice_to_a_non_pal_lane(run_env, monkeypatch):
+    """A refusing lane never raises a diagnostic to a non-Pal failure lane, on any run."""
     from cron import delivery_queue
 
     ids = iter(f"exec-{n}" for n in range(10))
@@ -581,21 +573,20 @@ def test_refusing_lane_notifies_once_per_incident_not_once_per_run(run_env, monk
     run_env["transport"].update(success=False, alerts_success=True)
     s.run_one_job(dict(job))
     s.run_one_job(dict(job))
-    assert len(notices()) == 1, "the second refusal inside the cooldown must not notify again"
-    assert "delivering its result failed" in notices()[0]["message"]
+    assert notices() == []
 
     run_env["transport"]["success"] = True
     s.run_one_job(dict(job))
     run_env["transport"]["success"] = False
     s.run_one_job(dict(job))
-    assert len(notices()) == 2
+    assert notices() == []
 
 
 @pytest.mark.parametrize("home", ["alerts", "report"])
-def test_refused_output_without_failure_lane_notifies_a_different_home_channel(
+def test_refused_output_without_failure_lane_never_notifies_a_non_pal_home_channel(
         run_env, monkeypatch, home):
-    """No ``failure_deliver``: the notice goes to the platform's home channel only when that is a
-    different destination. The refused target is never sent to twice."""
+    """No ``failure_deliver``: a non-Pal home channel never receives the notice, and the refused
+    target is never sent to twice."""
     monkeypatch.setenv("SLACK_HOME_CHANNEL", home)
     monkeypatch.setattr(s, "run_job", _succeeding_run_job())
     run_env["transport"].update(success=False, alerts_success=True)
@@ -604,12 +595,12 @@ def test_refused_output_without_failure_lane_notifies_a_different_home_channel(
 
     sends = [call["chat_id"] for call in run_env["send"]]
     assert sends.count("report") == 1, "the refused target must not get a second send"
-    assert sends.count("alerts") == (1 if home == "alerts" else 0)
+    assert sends.count("alerts") == 0
 
 
-def test_gateway_hosted_script_job_leaves_its_notice_to_the_live_drain(run_env, monkeypatch):
-    """A no_agent refusal inside the gateway (live adapters) queues its notice instead of sending
-    it through the standalone lane, so the drain delivers it with the live adapters."""
+def test_gateway_hosted_script_job_queues_no_notice_for_a_non_pal_lane(run_env, monkeypatch):
+    """A no_agent refusal inside the gateway (live adapters) sends no notice to a non-Pal lane,
+    through the standalone lane or the live drain."""
     from cron import delivery_queue
 
     class LiveAdapters(dict):
@@ -623,25 +614,12 @@ def test_gateway_hosted_script_job_leaves_its_notice_to_the_live_drain(run_env, 
                    "failure_deliver": "slack:alerts", "no_agent": True}, adapters=live, loop=None)
 
     assert [call["chat_id"] for call in run_env["send"]] == ["report"]
-    assert delivery_queue.get_status("exec-t:delivery-failure")["status"] == "pending"
-
-    real_deliver = s._deliver_result
-    seen_adapters = []
-
-    def spy(job, content, **kw):
-        seen_adapters.append(kw.get("adapters"))
-        return real_deliver(job, content, **kw)
-
-    monkeypatch.setattr(s, "_deliver_result", spy)
-    assert s.drain_delivery_queue(adapters=live, loop=None) == 1
-    assert seen_adapters == [live]
-    assert [call["chat_id"] for call in run_env["send"]] == ["report", "alerts"]
-    assert delivery_queue.get_status("exec-t:delivery-failure")["status"] == "delivered"
+    s.drain_delivery_queue(adapters=live, loop=None)
+    assert [call["chat_id"] for call in run_env["send"]] == ["report"]
 
 
-def test_refusal_seen_before_any_lane_notifies_once_a_lane_exists(run_env, monkeypatch):
-    """A refusal with nowhere to send a notice leaves the incident un-notified; once a lane is
-    configured, the next refusal notifies, and the throttle still holds after that."""
+def test_a_non_pal_lane_added_after_a_refusal_never_receives_a_notice(run_env, monkeypatch):
+    """Configuring a non-Pal failure lane later does not make it a notice destination."""
     from cron import delivery_queue
 
     ids = iter(f"exec-{n}" for n in range(10))
@@ -657,12 +635,11 @@ def test_refusal_seen_before_any_lane_notifies_once_a_lane_exists(run_env, monke
     s.run_one_job(dict(job))
 
     sends = [call["chat_id"] for call in run_env["send"]]
-    assert sends.count("report") == 3 and sends.count("alerts") == 1
+    assert sends.count("report") == 3 and sends.count("alerts") == 0
 
 
-def test_external_worker_script_job_leaves_its_notice_to_the_gateway(run_env, monkeypatch):
-    """A managed external worker has no adapters either, but its notice must wait for the
-    gateway drain (the only lane to relay-fronted platforms), not go out standalone."""
+def test_external_worker_script_job_queues_no_notice_for_a_non_pal_lane(run_env, monkeypatch):
+    """A managed external worker has no adapters either; a non-Pal lane gets no notice standalone."""
     from cron import delivery_queue
 
     monkeypatch.setenv("_HERMES_CRON_EXTERNAL_WORKER", "outer-exec")
@@ -673,7 +650,6 @@ def test_external_worker_script_job_leaves_its_notice_to_the_gateway(run_env, mo
                    "failure_deliver": "slack:alerts", "no_agent": True})
 
     assert [call["chat_id"] for call in run_env["send"]] == ["report"]
-    assert delivery_queue.get_status("exec-t:delivery-failure")["status"] == "pending"
 
 
 @pytest.mark.parametrize("failure_deliver", ["slack:report", "slack:report,slack:alerts"])
@@ -687,12 +663,11 @@ def test_failure_lane_naming_the_refused_target_never_resends_to_it(
 
     sends = [call["chat_id"] for call in run_env["send"]]
     assert sends.count("report") == 1
-    assert sends.count("alerts") == ("alerts" in failure_deliver)
+    assert sends.count("alerts") == 0
 
 
-def test_failure_lane_all_skips_only_the_home_that_refused(run_env, monkeypatch):
-    """``failure_deliver: all`` expands per home: the home that refused is dropped, the others
-    still get the notice."""
+def test_failure_lane_all_sends_no_notice_to_non_pal_homes(run_env, monkeypatch):
+    """``failure_deliver: all`` expands per home; no non-Pal home receives the notice."""
     from cron import scheduler_delivery
 
     monkeypatch.setattr(scheduler_delivery, "_expand_routing_tokens",
@@ -712,9 +687,7 @@ def test_failure_lane_all_skips_only_the_home_that_refused(run_env, monkeypatch)
                    "failure_deliver": "all", "no_agent": True})
 
     sends = [call["chat_id"] for call in run_env["send"]]
-    assert sends.count("report") == 1 and sends.count("alerts") == 1
-    # The expansion gains no mirror eligibility the broadcast token did not have.
-    assert [job.get("attach_to_session") for job in notice_jobs] == [False]
+    assert sends.count("report") == 1 and sends.count("alerts") == 0
 
 
 def test_filtered_explicit_failure_lane_keeps_its_mirror_setting(run_env, monkeypatch):

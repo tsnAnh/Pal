@@ -12,6 +12,7 @@ from agent.i18n import t
 from gateway.config import Platform
 from gateway.control_socket import GatewayControlServer
 from storage_user_copy import error_type_name
+from gateway.session_local import LocalSessionAdapter
 from gateway.parked_route_refusal import ParkedProfileRefusal
 from persistence.core.errors import AuthorityRefusal, FenceStale, StaleFenceKind, UnknownExecution
 from persistence.sqlite._backend import translated
@@ -68,13 +69,14 @@ def test_viewer_automation_error(monkeypatch, exc, name):
     assert out == {"error": {"type": name, "message": str(exc)}, "state": None}
 
 
+@pytest.mark.parametrize("pal", [True, False], ids=["pal", "other-chat"])
 @pytest.mark.parametrize("exc,name", CASES + STORE_CASES, ids=IDS + STORE_IDS)
 @pytest.mark.asyncio
-async def test_turn_failure_notice(exc, name):
+async def test_turn_failure_notice(exc, name, pal):
     from gateway.platforms.base import BasePlatformAdapter
     sent = []
 
-    class _Adapter:
+    class _Adapter(LocalSessionAdapter if pal else object):
         name = "fake"
 
         def _media_delivery_scope(self, _source):
@@ -88,9 +90,11 @@ async def test_turn_failure_notice(exc, name):
 
     event = SimpleNamespace(source=SimpleNamespace(platform=Platform.TELEGRAM, chat_id="c1", thread_id=None),
                             raw_message=None, internal=False, metadata=None)
-    await BasePlatformAdapter._notify_turn_error(_Adapter(), event, exc)
-    # The chat notice carries no exception text (it can hold credentials); the type and detail are logged.
-    assert sent == [t("gateway.errors.generic_failed")]
+    adapter = _Adapter(SimpleNamespace(runner=None, sessions={})) if pal else _Adapter()
+    await BasePlatformAdapter._notify_turn_error(adapter, event, exc)
+    # The Pal app's notice carries no exception text (it can hold credentials); the type and detail are
+    # logged, and no other chat gets a notice.
+    assert sent == ([t("gateway.errors.generic_failed")] if pal else [])
 
 
 @pytest.mark.parametrize("exc,name", CASES + STORE_CASES, ids=IDS + STORE_IDS)
@@ -105,6 +109,9 @@ async def test_local_turn_error(exc, name):
 
         def _hmwa_add_failed_turn_notice(self, text, _notice):
             return text
+
+        def _diagnostic_egress_allowed(self, _source):
+            return True
 
     source = SimpleNamespace(platform=Platform.LOCAL, chat_id="c1")
     prepared = SimpleNamespace(history=[], message_text=None)

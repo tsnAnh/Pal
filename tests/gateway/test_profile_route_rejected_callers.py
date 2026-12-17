@@ -7,6 +7,7 @@ skip that one item and keep serving every other profile, without a retry storm.
 
 import queue
 from pathlib import Path
+from types import SimpleNamespace
 from unittest.mock import AsyncMock, MagicMock
 
 import pytest
@@ -14,6 +15,7 @@ import pytest
 from gateway.config import GatewayConfig, Platform
 from gateway.platforms.base import SendResult
 from gateway.session import SessionSource, build_session_key
+from gateway.session_local import LocalSessionAdapter
 from tests.gateway.restart_test_helpers import make_restart_runner, make_restart_source
 
 
@@ -53,7 +55,8 @@ def test_title_cased_served_profile_still_resolves(homes):
 
 @pytest.mark.asyncio
 async def test_shutdown_notice_skips_only_the_unserved_profile_chat(homes):
-    runner, adapter = make_restart_runner()
+    adapter = LocalSessionAdapter(SimpleNamespace(runner=None, sessions={}))
+    runner, adapter = make_restart_runner(adapter)
     runner.config.platforms[Platform.TELEGRAM].gateway_restart_notification = True
     runner.config.multiplex_profiles = True
     runner._primary_profile_name = "default"

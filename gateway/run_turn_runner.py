@@ -30,6 +30,7 @@ from gateway.config import Platform
 from gateway.display_config import is_external_chat, status_notices_enabled, uses_compact_slack_replies
 from gateway.display_markers import display_text
 from gateway.media_repair import repair_explicit_computer_use_media_paths
+from gateway.silent_reaction import take_accepted_reaction
 from gateway.platforms.base import _AUDIO_EXTS, BasePlatformAdapter
 from gateway.turn_context import TurnContext
 from gateway.viewer_reply_stream import ViewerReplyStream
@@ -553,7 +554,7 @@ class TurnRunner(GatewayTurnProgressMixin, GatewaySessionAgentMixin):
                 return
             if line:
                 self._schedule(self._runner._deliver_platform_notice(self._ctx.source, line), "notice_callback delivery scheduling error")
-        render_notification(present, platform=self._ctx.source.platform,
+        render_notification(present, platform=self._ctx.source.platform, adapter=self._ctx._status_adapter,
                             user_config=self._ctx.user_config, diagnostic=diagnostic)
 
     def _make_bg_review_callbacks(self):
@@ -1617,6 +1618,7 @@ class TurnRunner(GatewayTurnProgressMixin, GatewaySessionAgentMixin):
         # persistence). compression_deferred (soft lock-contention defer) is distinct from
         # compression_exhausted so the gateway never auto-resets a session a concurrent compressor is
         # about to shrink.
+        reaction = take_accepted_reaction(ctx.session_key)
         common = {
             "messages": result.get("messages", []), "api_calls": result.get("api_calls", 0),
             "failed": result.get("failed", False), "failure_reason": result.get("failure_reason"),
@@ -1626,6 +1628,7 @@ class TurnRunner(GatewayTurnProgressMixin, GatewaySessionAgentMixin):
             "partial": result.get("partial", False), "completed": result.get("completed"),
             "interrupted": result.get("interrupted", False), "interrupt_message": result.get("interrupt_message"),
             "error": result.get("error"),
+            "reaction": reaction,
             **{key: result[key] for key in ("silence_turn_id",) if key in result},
             **{key: result[key] for key in _FAILURE_DESCRIPTOR_KEYS if key in result},
             "compression_exhausted": result.get("compression_exhausted", False),
@@ -1656,7 +1659,9 @@ class TurnRunner(GatewayTurnProgressMixin, GatewaySessionAgentMixin):
         # A machinery turn the model chose to leave unanswered (``notification_no_reply``) stays
         # empty: the delivery seam gates that silence by turn kind, and a "no response" notice
         # filled in here would reach the chat for a turn no human started (#135816).
-        if not final_response and not is_intentional_silence_agent_result(result, final_response):
+        final_response = final_response or ""
+        if (not final_response and not is_intentional_silence_agent_result({**result, "reaction": reaction}, final_response)
+                and self._runner._diagnostic_egress_allowed(ctx.source)):
             final_response = _normalize_empty_agent_response(result, final_response or "", history_len=len(agent_history))
             final_response = _sanitize_gateway_final_response(ctx.source.platform, final_response)
             if not final_response:

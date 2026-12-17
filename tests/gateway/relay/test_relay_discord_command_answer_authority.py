@@ -181,12 +181,11 @@ async def test_a_follow_up_rebuilt_from_a_discord_interaction_does_not_approve(g
     entry = _alice_approval(key)
     monkeypatch.setattr(runner, "_is_session_running", lambda _session_key: True)
     monkeypatch.setattr(adapter, "_interaction_admitted", lambda _event: True)
-    replies = adapter.send.await_count
 
     await transport._handle_frame(json.dumps(_frame(3, "mallory", {"custom_id": command})))
 
-    # The queued acknowledgement, then the rebuilt /approve's own answer.
-    await async_wait_until(lambda: adapter.send.await_count >= replies + 2 or entry.event.is_set(), timeout=15)
+    await async_wait_until(lambda: not adapter._background_tasks and not adapter._active_sessions, timeout=15)
+    assert not entry.event.is_set()
     assert entry.result is None
 
 

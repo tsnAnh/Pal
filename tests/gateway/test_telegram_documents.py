@@ -222,13 +222,13 @@ class TestDocumentDownloadBlock:
 
 
     @pytest.mark.asyncio
-    async def test_document_cache_failure_replies_and_signals_agent(self, adapter):
+    async def test_document_cache_failure_signals_agent_without_replying(self, adapter):
         """A failed document download must surface on BOTH ends, not silently.
 
         Regression for #23045 Bug 2: a CDN download/cache failure used to log a
         warning and fall through to an empty agent turn — user thinks the file
-        arrived, agent sees nothing. Now the user gets a Telegram reply AND the
-        agent's event.text carries an attempted-attachment notice.
+        arrived, agent sees nothing. Now the agent's event.text carries an attempted-attachment
+        notice; the technical diagnostic is never replied into a non-Pal chat.
         """
         doc = _make_document(file_name="notes.md", mime_type="text/markdown", file_size=100)
         doc.get_file = AsyncMock(side_effect=RuntimeError("Telegram CDN down"))
@@ -237,11 +237,7 @@ class TestDocumentDownloadBlock:
 
         await adapter._handle_media_message(update, MagicMock())
 
-        # 1. User is told the download failed, with the filename + exception type.
-        msg.reply_text.assert_awaited_once()
-        reply = msg.reply_text.await_args.args[0]
-        assert "notes.md" in reply
-        assert "RuntimeError" not in reply
+        msg.reply_text.assert_not_awaited()
 
         # 2. The agent still gets a turn, but event.text now carries a notice so
         #    it knows an attachment was attempted and failed (not a silent empty turn).
@@ -253,7 +249,7 @@ class TestDocumentDownloadBlock:
 
 
     @pytest.mark.asyncio
-    async def test_voice_cache_failure_replies_and_signals_agent(self, adapter):
+    async def test_voice_cache_failure_signals_agent_without_replying(self, adapter):
         """Same fail-closed contract applies to the voice site (#23045 Bug 2 class)."""
         msg = _make_message()
         msg.voice = MagicMock()
@@ -263,13 +259,13 @@ class TestDocumentDownloadBlock:
 
         await adapter._handle_media_message(update, MagicMock())
 
-        msg.reply_text.assert_awaited_once()
+        msg.reply_text.assert_not_awaited()
         adapter.handle_message.assert_called_once()
         event = adapter.handle_message.call_args[0][0]
         assert "could not be downloaded" in (event.text or "")
 
     @pytest.mark.asyncio
-    async def test_video_note_failure_reply_is_localized(self, adapter, monkeypatch):
+    async def test_video_note_failure_signals_agent_without_replying(self, adapter, monkeypatch):
         monkeypatch.setenv("HERMES_LANGUAGE", "de")
         msg = _make_message()
         msg.video_note = _make_video()
@@ -278,8 +274,7 @@ class TestDocumentDownloadBlock:
 
         await adapter._handle_media_message(_make_update(msg), MagicMock())
 
-        reply = str(msg.reply_text.await_args)
-        assert "Videodatei" in reply and "video note" not in reply
+        msg.reply_text.assert_not_awaited()
         assert "send a video note" in adapter.handle_message.call_args[0][0].text
 
 
@@ -562,11 +557,12 @@ class TestSendDocument:
         result = await connected_adapter.send_document(
             chat_id="12345",
             file_path=str(test_file),
+            caption="the report",
         )
 
-        # Should have fallen back to base class
-        assert result.success is True
-        assert result.message_id == "fallback"
+        assert result.success is False
+        connected_adapter.send.assert_awaited_once()
+        assert connected_adapter.send.await_args.args[1] == "the report"
 
 
 class TestTelegramPhotoBatching:

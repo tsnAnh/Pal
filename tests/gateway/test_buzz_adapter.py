@@ -2283,7 +2283,7 @@ class TestBuzzAdapterSend:
         assert cli.calls[1][1] == "See @\u200bsession:default/example."
 
     @pytest.mark.asyncio
-    async def test_send_image_file_missing_local_path_uses_base_fallback_notice(self, tmp_path):
+    async def test_send_image_file_missing_local_path_sends_caption_only(self, tmp_path):
         missing = tmp_path / "missing.png"
         adapter = _make_adapter()
         cli = _ScriptedCli()
@@ -2292,13 +2292,12 @@ class TestBuzzAdapterSend:
 
         result = await adapter.send_image_file(CHANNEL, str(missing), caption="screenshot")
 
-        assert result.success is True
+        assert result.success is False
         args, stdin_text = cli.calls[0]
         assert args[:2] == ["messages", "send"]
         assert "--file" not in args
         assert str(missing) not in args
-        assert stdin_text.startswith("screenshot\n")
-        assert str(missing) not in stdin_text
+        assert stdin_text == "screenshot"
 
     @pytest.mark.asyncio
     async def test_send_multiple_images_file_url_uses_native_file_send(self, tmp_path):

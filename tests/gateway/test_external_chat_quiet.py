@@ -595,7 +595,7 @@ class _ChattyAgent:
         return {"final_response": "done", "messages": [], "api_calls": 1}
 
 
-async def _chatty_turn(monkeypatch, home, platform, config):
+async def _chatty_turn(monkeypatch, home, platform, config, until=None):
     monkeypatch.setattr(_ChattyAgent, "memory_modes", [])
     monkeypatch.setenv("HERMES_AGENT_NOTIFY_INTERVAL", "0.2")
     adapter, result = await _run_with_agent(
@@ -606,8 +606,10 @@ async def _chatty_turn(monkeypatch, home, platform, config):
     def seen():
         return "\n".join([*_sent(adapter), *(edit["content"] for edit in adapter.edits)])
 
-    await async_wait_until(
-        lambda: WARNING in seen() and ERROR_NOTICE in seen(), timeout=60, what="the warning and error")
+    if until:
+        await async_wait_until(lambda: until in seen(), timeout=60, what="the opted-in chatter")
+    for _ in range(50):
+        await asyncio.sleep(0)
     delivered = seen()
     heartbeat = t("gateway.progress.working_heartbeat", minutes=0, detail="").split("0")[0].strip()
     return {
@@ -618,20 +620,21 @@ async def _chatty_turn(monkeypatch, home, platform, config):
     }
 
 
-QUIET_TURN = {"lifecycle": False, "warn": True, "compaction": False, "info_notice": False, "error_notice": True,
+QUIET_TURN = {"lifecycle": False, "warn": False, "compaction": False, "info_notice": False, "error_notice": False,
               "subagent": False, "heartbeat": False, "memory": "off"}
 
 
 @pytest.mark.asyncio
 @pytest.mark.parametrize("platform", EXTERNAL)
-async def test_turn_chatter_is_off_but_warnings_and_errors_arrive(monkeypatch, home, platform):
+async def test_turn_chatter_is_off_and_warnings_and_errors_stay_in_the_pal_app(monkeypatch, home, platform):
     assert await _chatty_turn(monkeypatch, home, platform, None) == QUIET_TURN
 
 
 @pytest.mark.asyncio
 @pytest.mark.parametrize("platform", EXTERNAL)
 async def test_compression_progress_opt_in_still_delivers(monkeypatch, home, platform):
-    outcome = await _chatty_turn(monkeypatch, home, platform, {"compression": {"progress_notices": True}})
+    outcome = await _chatty_turn(monkeypatch, home, platform, {"compression": {"progress_notices": True}},
+                                until=COMPACTION_STATUS)
 
     assert outcome == {**QUIET_TURN, "compaction": True}
 
@@ -640,10 +643,10 @@ async def test_compression_progress_opt_in_still_delivers(monkeypatch, home, pla
 @pytest.mark.parametrize("platform", EXTERNAL)
 async def test_long_running_notifications_restores_lifecycle_chatter(monkeypatch, home, platform):
     outcome = await _chatty_turn(
-        monkeypatch, home, platform, _platform_display(platform, long_running_notifications=True))
+        monkeypatch, home, platform, _platform_display(platform, long_running_notifications=True), until=INFO_NOTICE)
 
-    assert outcome == {"lifecycle": True, "warn": True, "compaction": False, "info_notice": True,
-                       "error_notice": True, "subagent": True, "heartbeat": True, "memory": "off"}
+    assert outcome == {"lifecycle": True, "warn": False, "compaction": False, "info_notice": True,
+                       "error_notice": False, "subagent": False, "heartbeat": True, "memory": "off"}
 
 
 @pytest.mark.asyncio
@@ -734,12 +737,10 @@ async def _watch(platform, *, agent_notify, busy):
 @pytest.mark.asyncio
 @pytest.mark.parametrize("platform", EXTERNAL)
 @pytest.mark.parametrize(("agent_notify", "busy"), [(True, True), (False, False)])
-async def test_failed_background_process_is_still_reported(home, exited_process, platform, agent_notify, busy):
+async def test_failed_background_process_stays_out_of_external_chat(home, exited_process, platform, agent_notify, busy):
     exited_process(2)
 
-    (notice,) = await _watch(platform, agent_notify=agent_notify, busy=busy)
-
-    assert "make build" in notice
+    assert await _watch(platform, agent_notify=agent_notify, busy=busy) == []
 
 
 @pytest.mark.asyncio
@@ -779,7 +780,7 @@ async def test_restart_requester_is_answered_unless_turned_off(home, platform, e
 @pytest.mark.asyncio
 @pytest.mark.parametrize("platform", EXTERNAL)
 @pytest.mark.parametrize("explicit", [None, False, True])
-async def test_interrupted_cron_job_is_reported_unless_turned_off(home, monkeypatch, platform, explicit):
+async def test_interrupted_cron_job_stays_out_of_external_chat(home, monkeypatch, platform, explicit):
     runner, adapter = _lifecycle_runner(platform, explicit)
     monkeypatch.setattr("cron.jobs.get_job", lambda job_id: {"id": job_id, "name": "daily-digest"})
     monkeypatch.setattr("cron.scheduler._resolve_delivery_targets", lambda job, for_failure=False: [
@@ -787,21 +788,20 @@ async def test_interrupted_cron_job_is_reported_unless_turned_off(home, monkeypa
 
     sent = await runner._notify_interrupted_cron_jobs(["job-1"])
 
-    assert sent == len(adapter.sent) == (0 if explicit is False else 1)
+    assert sent == len(adapter.sent) == 0
 
 
 @pytest.mark.asyncio
 @pytest.mark.parametrize("platform", EXTERNAL)
 @pytest.mark.parametrize("explicit", [None, False, True])
-async def test_online_and_restarting_pings_need_an_explicit_opt_in(home, platform, explicit):
+async def test_only_an_opted_in_online_ping_reaches_external_chat(home, platform, explicit):
     runner, adapter = _lifecycle_runner(platform, explicit)
     _occupy(runner, _event(platform, "working"))
 
     await runner._notify_active_sessions_of_shutdown()
     await runner._send_home_channel_startup_notifications()
 
-    assert {call["chat_id"] for call in adapter.sent} == ({"C100", "HOME"} if explicit else set())
-    assert len(adapter.sent) == (3 if explicit else 0)
+    assert [call["chat_id"] for call in adapter.sent] == (["HOME"] if explicit else [])
 
 
 @pytest.mark.asyncio
@@ -857,7 +857,7 @@ def test_voice_transcript_echo_defaults_off_on_external_chat(explicit):
 @pytest.mark.asyncio
 @pytest.mark.parametrize("platform", EXTERNAL)
 @pytest.mark.parametrize("enabled", [False, True])
-async def test_cron_store_recovery_is_chatter_but_the_outage_is_not(home, platform, enabled):
+async def test_cron_store_notices_stay_out_of_external_chat(home, platform, enabled):
     from cron.store_health import store_key
     from gateway.cron_store_notices import send_cron_store_notice
 
@@ -879,13 +879,13 @@ async def test_cron_store_recovery_is_chatter_but_the_outage_is_not(home, platfo
     await send_cron_store_notice(runner, "unwritable", record)
     await send_cron_store_notice(runner, "recovered", record)
 
-    assert len(delivered) == (2 if enabled else 1)
+    assert delivered == []
 
 
 @pytest.mark.asyncio
 @pytest.mark.parametrize("platform", EXTERNAL)
 @pytest.mark.parametrize("enabled", [False, True])
-async def test_auto_prune_prompt_is_posted_only_when_status_notices_are_on(home, monkeypatch, platform, enabled):
+async def test_auto_prune_prompt_stays_out_of_external_chat(home, monkeypatch, platform, enabled):
     from gateway.run_housekeeping_disk import maybe_post_auto_prune_prompt
     from hermes_cli import prune_advisor
 
@@ -910,12 +910,12 @@ async def test_auto_prune_prompt_is_posted_only_when_status_notices_are_on(home,
 
     await asyncio.to_thread(maybe_post_auto_prune_prompt, runner, asyncio.get_running_loop())
 
-    assert [len(delivered), len(advised), len(snoozed)] == [int(enabled)] * 3
+    assert delivered == []
 
 
 @pytest.mark.asyncio
 @pytest.mark.parametrize("enabled", [False, True])
-async def test_signal_batch_pacing_notice(home, enabled):
+async def test_signal_batch_pacing_notice_stays_out_of_the_chat(home, enabled):
     from plugins.platforms.signal.adapter import SignalAdapter
 
     if enabled:
@@ -926,7 +926,7 @@ async def test_signal_batch_pacing_notice(home, enabled):
 
     await adapter._notify_batch_pacing("group", 2, 3, 120.0)
 
-    assert adapter.send.await_count == int(enabled)
+    assert adapter.send.await_count == 0
 
 
 @pytest.mark.asyncio

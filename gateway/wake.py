@@ -191,9 +191,7 @@ def _delegation_display_metadata(evt: dict) -> dict:
     if evt.get("task_failure_notice"):
         metadata["delivery_notice"] = f"task_failure:{results[0].get('task_index', '') if results else ''}"
         metadata["notification_category"] = "diagnostic"
-        from gateway.warning_notifications import warning_notifications_enabled
-        if not warning_notifications_enabled("api_server"):
-            metadata["presentation_suppressed"] = True
+        metadata["presentation_suppressed"] = True
     duration = evt.get("total_duration_seconds") or evt.get("duration_seconds")
     if isinstance(duration, (int, float)):
         metadata["duration_seconds"] = duration

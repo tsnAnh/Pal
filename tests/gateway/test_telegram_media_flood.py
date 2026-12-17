@@ -64,16 +64,16 @@ async def test_flood_refused_document_is_reuploaded_natively_after_the_window(fl
 
 
 @pytest.mark.asyncio
-async def test_document_still_flooded_after_the_window_reports_once(flooded):
+async def test_document_still_flooded_after_the_window_is_not_retried_or_announced(flooded):
     adapter, doc = flooded
     adapter._bot.send_document.side_effect = RetryAfter(0.2)
 
     await _deliver(adapter, doc)
-    await async_wait_until(lambda: adapter.send.await_count, timeout=5, what="failure notice after the second window")
+    await async_wait_until(lambda: adapter._bot.send_document.await_count == 2, timeout=5, what="second window upload")
+    await async_wait_until(lambda: not adapter._background_tasks, timeout=5, what="deferred task done")
 
     assert adapter._bot.send_document.await_count == 2  # never a third request
-    adapter.send.assert_awaited_once()  # the failure notice, once, after the second window
-    assert "Couldn't deliver" in adapter.send.await_args.args[1]
+    adapter.send.assert_not_awaited()  # no failure notice into a non-Pal chat
 
 
 def _ok(message_id=1):
@@ -325,9 +325,9 @@ async def test_cancel_during_the_private_copy_leaves_no_orphaned_attachment(floo
 
 
 @pytest.mark.asyncio
-async def test_failed_private_copy_still_posts_the_promised_notice(flooded, tmp_path, monkeypatch):
+async def test_failed_private_copy_posts_no_notice_and_uploads_nothing(flooded, tmp_path, monkeypatch):
     """The private copy fails (disk full) and the caller deletes its temp file on return: nothing is
-    left to re-upload, so the failure notice the result promised is posted once after the window."""
+    left to re-upload, and no failure notice is posted into a non-Pal chat."""
     from plugins.platforms.telegram import telegram_media_flood as flood
 
     adapter, _doc = flooded
@@ -345,18 +345,15 @@ async def test_failed_private_copy_still_posts_the_promised_notice(flooded, tmp_
     clip.unlink()  # what auto-TTS does as soon as send_voice returns
 
     assert result.raw_response["failure_notice_sent"]
-    await async_wait_until(lambda: adapter.send.await_count, timeout=5, what="post-window failure notice")
     await async_wait_until(lambda: not adapter._background_tasks, timeout=5, what="deferred task done")
-    adapter.send.assert_awaited_once()
-    assert "Couldn't deliver" in adapter.send.await_args.args[1]
-    assert adapter.send.await_args.kwargs["metadata"] == {"thread_id": "7"}
+    adapter.send.assert_not_awaited()
     assert adapter._bot.send_voice.await_count == 1  # no upload of a file that no longer exists
 
 
 @pytest.mark.asyncio
-async def test_every_lost_file_in_a_flooded_batch_gets_its_notice(flooded, tmp_path):
+async def test_every_lost_file_in_a_flooded_batch_posts_no_notice(flooded, tmp_path):
     """A batch of documents still refused after the window: no request goes out inside a known
-    window, and each lost file gets exactly one notice through the real send()."""
+    window, and no lost file gets a notice into a non-Pal chat."""
     adapter, _doc = flooded
     del adapter.send  # the real send(): a notice refused by a re-armed window must not be lost
     loop = asyncio.get_running_loop()
@@ -378,54 +375,16 @@ async def test_every_lost_file_in_a_flooded_batch_gets_its_notice(flooded, tmp_p
     await async_wait_until(lambda: not adapter._background_tasks, timeout=60, what="every deferred upload settled")
 
     assert all(uploads), "a request went out inside a known flood window"
-    assert len(notices) == 5
+    assert notices == []
 
 
 @pytest.mark.asyncio
-async def test_promised_notice_survives_a_sibling_refused_as_it_goes_out(flooded, tmp_path, monkeypatch):
-    """The deferred task owes a notice (its file is gone); a sibling send is refused by Telegram right
-    as that notice goes out. The notice must wait out the new window, not be refused locally and lost."""
-    from plugins.platforms.telegram import telegram_media_flood as flood
-
-    adapter, _doc = flooded
-    del adapter.send  # the real send(): its local refusal inside a window is what loses the notice
-    clip = tmp_path / "reply.ogg"
-    clip.write_bytes(b"OggS-voice")
-
-    def disk_full(*_args, **_kwargs):
-        raise OSError("No space left on device")
-
-    monkeypatch.setattr(flood.shutil, "copy2", disk_full)
-    notices = []
-
-    async def send_message(**kwargs):
-        if kwargs["text"] == "sibling":
-            raise RetryAfter(1.0)
-        notices.append(kwargs["text"])
-        return _ok(len(notices))
-
-    adapter._bot = SimpleNamespace(send_voice=AsyncMock(side_effect=RetryAfter(0.2)), send_message=send_message)
-    notify = adapter._notify_media_delivery_failure
-
-    async def notify_as_a_sibling_is_refused(*args, **kwargs):
-        sibling = asyncio.create_task(adapter.send("12345", "sibling"))
-        await asyncio.wait([sibling], timeout=0.5)  # holding the chat lock, the notice keeps it from going first
-        await notify(*args, **kwargs)
-
-    monkeypatch.setattr(adapter, "_notify_media_delivery_failure", notify_as_a_sibling_is_refused)
-    await adapter.send_voice("12345", str(clip))
-    clip.unlink()  # what auto-TTS does as soon as send_voice returns
-    await async_wait_until(lambda: not adapter._background_tasks, timeout=10, what="deferred task done")
-
-    assert len(notices) == 1 and "Couldn't deliver" in notices[0]
-
-
-@pytest.mark.asyncio
-@pytest.mark.parametrize("open_checks,notices", [(4, 1), (5, 0)], ids=["clears-in-last-wait", "still-open"])
+@pytest.mark.parametrize("open_checks", [4, 5], ids=["clears-in-last-wait", "still-open"])
 async def test_lost_upload_notice_checks_the_window_after_its_last_wait(flooded, tmp_path, monkeypatch,
-                                                                        open_checks, notices):
+                                                                        open_checks):
     """The notice loop is capped at _MAX_WINDOW_WAITS waits, but a window that clears during the last
-    wait still gets its notice; only a window open on the check after it gives up."""
+    wait is still checked after it; only a window open on the check after it gives up. No notice is
+    ever posted into a non-Pal chat."""
     from plugins.platforms.telegram import telegram_media_flood as flood
 
     adapter, _doc = flooded
@@ -452,6 +411,6 @@ async def test_lost_upload_notice_checks_the_window_after_its_last_wait(flooded,
     clip.unlink()  # the caller deletes its file: only the notice is left to deliver
     await async_wait_until(lambda: not adapter._background_tasks, timeout=10, what="deferred task done")
 
-    assert adapter.send.await_count == notices
+    adapter.send.assert_not_awaited()
     assert len(checks) == min(open_checks + 1, flood._MAX_WINDOW_WAITS + 2)
 

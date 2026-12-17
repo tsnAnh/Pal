@@ -806,7 +806,7 @@ class GatewayStartupMixin:
         from gateway.platforms.base import _strip_media_directives
         from gateway.response_filters import (
             is_intentional_silence_response, is_machinery_display_kind, silence_allowed,
-            strip_trailing_silence_marker,
+            strip_silence_marker_lines,
         )
         from gateway.run import _sanitize_gateway_final_response
         from gateway.run_turn import _unexpected_silence_reply
@@ -825,7 +825,7 @@ class GatewayStartupMixin:
                 logger.debug("Crash-left reply: no routed scope for %s", origin.chat_id, exc_info=True)
                 scope = nullcontext()
             with scope:
-                if diagnostic_turn_muted(prompt.get("display_metadata"), origin.platform):
+                if diagnostic_turn_muted(prompt.get("display_metadata"), origin.platform, adapter=self._delivery_adapter_for(origin)):
                     return ""
         if is_intentional_silence_response(last["content"]):
             decision = silence_decision or {}
@@ -835,8 +835,8 @@ class GatewayStartupMixin:
             silent_ok = silence_allowed(
                 prompt.get("display_kind"), (prompt.get("display_metadata") or {}).get("reply_expected"),
                 allow_silence=proven_silent, agent_result={})
-            return "" if silent_ok else _unexpected_silence_reply()
-        reply = strip_trailing_silence_marker(last["content"])
+            return "" if silent_ok or not self._diagnostic_egress_allowed(origin) else _unexpected_silence_reply()
+        reply = strip_silence_marker_lines(last["content"])
         return _strip_media_directives(_sanitize_gateway_final_response(origin.platform, reply)).strip() or None
 
     @staticmethod

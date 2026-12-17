@@ -17,7 +17,18 @@ from gateway.config import Platform
 from gateway.run import GatewayRunner, _load_gateway_config
 from gateway.run_turn_runner import TurnRunner
 from gateway.session import SessionSource
+from gateway.session_local import LocalSessionAdapter
 from gateway.turn_context import TurnContext
+
+
+class PalWire(LocalSessionAdapter):
+    def __init__(self, sent):
+        super().__init__(SimpleNamespace(runner=None, sessions={}))
+        self.sent = sent
+
+    async def send(self, chat_id, content, reply_to=None, metadata=None):
+        self.sent.append(content)
+        return SimpleNamespace(success=True)
 
 
 class Agent(StatusOutputMixin):
@@ -54,12 +65,10 @@ def test_real_retry_producers_keep_final_failure_and_persistence(tmp_path, monke
         "platforms: {slack: {long_running_notifications: true}}}")
     monkeypatch.setattr(run, "_hermes_home", tmp_path)
     sent = []
-    async def send(chat_id, text, **kwargs):
-        sent.append(text)
-        return SimpleNamespace(success=True)
-    adapter = SimpleNamespace(send=send)
+    adapter = PalWire(sent)
     source = SessionSource(platform=Platform.SLACK, chat_id="D1", user_id="U1")
     gateway = object.__new__(GatewayRunner)
+    gateway._delivery_adapter_for = lambda _source: adapter
     ctx = TurnContext(source=source, user_config=_load_gateway_config(), _run_still_current=lambda: True,
                       _status_adapter_pinned=adapter, _status_chat_id="D1", _status_thread_metadata={})
     agent = Agent()
@@ -87,12 +96,11 @@ def test_real_retry_producers_keep_final_failure_and_persistence(tmp_path, monke
     assert not agent._retry_status_buffer
 
 
-@pytest.mark.parametrize("yaml_text,expected", [
-    ("display: broken", True), ("display: [broken]", True),
-    ("display: {platforms: broken}", True),
-    ("display: {suppress_warning_notifications: true, platforms: broken}", False),
+@pytest.mark.parametrize("yaml_text", [
+    "display: broken", "display: [broken]", "display: {platforms: broken}",
+    "display: {suppress_warning_notifications: true, platforms: broken}",
 ])
-def test_bad_config_containers_do_not_abort_startup_warning(tmp_path, monkeypatch, yaml_text, expected):
+def test_bad_config_containers_do_not_abort_startup_warning(tmp_path, monkeypatch, yaml_text):
     from gateway import run
 
     (tmp_path / "config.yaml").write_text(yaml_text)
@@ -104,4 +112,4 @@ def test_bad_config_containers_do_not_abort_startup_warning(tmp_path, monkeypatc
     gateway._home_channel_transports = lambda: [(Platform.SLACK, None, None, None)]
     gateway._send_home_channel_message = AsyncMock()
     asyncio.run(gateway._send_session_db_warning_notifications())
-    assert gateway._send_home_channel_message.await_count == int(expected)
+    assert gateway._send_home_channel_message.await_count == 0

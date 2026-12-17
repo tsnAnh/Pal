@@ -190,11 +190,13 @@ def test_the_limit_line_and_the_heads_up_stay_off_messaging():
 
     from gateway.run_turn_runner import TurnRunner
     from gateway.session import SessionSource
+    from gateway.session_local import LocalSessionAdapter
     from gateway.turn_context import TurnContext
 
     scheduled = []
     ctx = TurnContext(source=SessionSource(platform=Platform.TELEGRAM, chat_id="c1"), user_config={},
                       mute_notification_reply=False)
+    ctx._status_adapter = LocalSessionAdapter(SimpleNamespace(runner=None, sessions={}))
     holder = SimpleNamespace(_ctx=ctx, _status_live=lambda: True,
                              _schedule=lambda coro, *args: scheduled.append(coro),
                              _runner=SimpleNamespace(_deliver_platform_notice=lambda *args: "notice-send"))
@@ -202,6 +204,9 @@ def test_the_limit_line_and_the_heads_up_stay_off_messaging():
         TurnRunner._notice_callback_sync(holder, SimpleNamespace(level="error", text="limit", key="credits.window_limit"))
         TurnRunner._notice_callback_sync(holder, SimpleNamespace(level="warn", text="91%", key="credits.window.day"))
         assert scheduled == []
+        TurnRunner._notice_callback_sync(holder, SimpleNamespace(level="error", text="paused", key="credits.depleted"))
+        assert len(scheduled) == 1
+        ctx._status_adapter = SimpleNamespace()
         TurnRunner._notice_callback_sync(holder, SimpleNamespace(level="error", text="paused", key="credits.depleted"))
     assert len(scheduled) == 1
 

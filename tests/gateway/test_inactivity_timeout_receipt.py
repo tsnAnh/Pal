@@ -8,6 +8,7 @@ from gateway.config import Platform
 from gateway.session import SessionSource
 from gateway.session_authority import LiveSession, admission_row
 from gateway.session_contract import SessionRef
+from gateway.session_local import LocalSessionAdapter
 from gateway.session_persistence import authority_persistence
 from tests.fixtures.storage_seed import seed_session
 
@@ -24,7 +25,10 @@ async def test_timeout_diagnostic_keeps_failed_receipt_after_string_projection(o
     seed_session(owner.persistence, 's', 'cli')
     source = SessionSource(platform, 's', user_id='human')
     owner.sessions['s'] = LiveSession(source, 'route')
+    pal = LocalSessionAdapter(SimpleNamespace(runner=None, sessions={}))
     owner.runner._adapter_for_source = lambda source: None
+    owner.runner._delivery_adapter_for = lambda source: pal if source.platform is Platform.LOCAL else None
+    owner.runner._diagnostic_egress_allowed = GatewayRunner._diagnostic_egress_allowed.__get__(owner.runner)
     owner.runner._agent_activity_summary = lambda agent: {'seconds_since_activity': 1800}
     owner.runner._is_intentional_silence = lambda *args: False
     diagnostic = []
@@ -52,7 +56,11 @@ async def test_timeout_diagnostic_keeps_failed_receipt_after_string_projection(o
     saved = admission_result(authority_persistence(owner), admitted.admission_id)['result']
     assert owner.persistence.admissions.get(admission_id=admitted.admission_id).outcome == 'failed'
     assert saved['failed'] is True and saved['completed'] is False
-    assert saved['final_response'] == response == diagnostic[0]
+    if platform is Platform.LOCAL:
+        assert saved['final_response'] == response == diagnostic[0]
+    else:
+        assert response == diagnostic[0] == ''
+        assert 'Agent inactive for 30 min' in saved['final_response']
 
 
 @pytest.mark.asyncio

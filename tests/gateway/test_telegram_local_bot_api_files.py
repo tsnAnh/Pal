@@ -81,7 +81,7 @@ async def test_local_server_file_is_read_from_the_mounted_root(tmp_path, as_docu
 
 @pytest.mark.asyncio
 async def test_without_the_root_the_download_path_is_unchanged(tmp_path):
-    """No ``local_bot_api_root``: the PTB download runs as before (and its failure is surfaced)."""
+    """No ``local_bot_api_root``: the PTB download runs as before (its failure reaches the agent, not the chat)."""
     _stored(tmp_path / "mount")
     adapter = _adapter({"base_url": "http://127.0.0.1:8081/bot", "local_mode": True})
     msg, file_obj = _message(f"/var/lib/telegram-bot-api/{TOKEN}/videos/file_7.MOV", as_document=False)
@@ -89,7 +89,8 @@ async def test_without_the_root_the_download_path_is_unchanged(tmp_path):
     await adapter._handle_media_message(MagicMock(message=msg, effective_message=msg), MagicMock())
 
     file_obj.download_as_bytearray.assert_awaited()
-    msg.reply_text.assert_awaited_once()
+    msg.reply_text.assert_not_awaited()
+    assert "could not be downloaded" in adapter.handle_message.call_args[0][0].text
 
 
 def test_mapping_bounds(tmp_path):

@@ -13,10 +13,12 @@ did. Now:
 """
 
 import asyncio
+from types import SimpleNamespace
 from unittest.mock import MagicMock
 
 import pytest
 
+from gateway.session_local import LocalSessionAdapter
 from gateway.turn_context import TurnContext
 from agent.subagents.spawn import (
     SUBAGENT_FAILURE_STATUSES,
@@ -83,7 +85,7 @@ class TestFormatSubagentFailureLine:
 
 
 
-def _make_runner_and_captured(monkeypatch, run_still_current=True):
+def _make_runner_and_captured(monkeypatch, run_still_current=True, adapter=None):
     """TurnRunner with a stub gateway runner; captures scheduled notices."""
     from gateway import run as run_mod
 
@@ -107,6 +109,7 @@ def _make_runner_and_captured(monkeypatch, run_still_current=True):
         progress_queue=None,
         _loop_for_step=None,
     )
+    ctx._status_adapter = adapter or LocalSessionAdapter(SimpleNamespace(runner=None, sessions={}))
     from gateway.run_turn_runner import TurnRunner
     return TurnRunner(_StubGatewayRunner(), ctx), captured
 
@@ -137,6 +140,13 @@ class TestGatewayFailureNotice:
         runner, captured = _make_runner_and_captured(monkeypatch)
         runner.progress_callback(
             "subagent.complete", preview="all done", status=status, goal="g"
+        )
+        assert captured == []
+
+    def test_a_non_pal_chat_never_gets_the_notice(self, monkeypatch):
+        runner, captured = _make_runner_and_captured(monkeypatch, adapter=SimpleNamespace())
+        runner.progress_callback(
+            "subagent.complete", preview="boom", status="failed", goal="g"
         )
         assert captured == []
 
