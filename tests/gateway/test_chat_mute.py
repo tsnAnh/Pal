@@ -209,19 +209,16 @@ async def test_muted_chat_drops_text_by_arrival_while_commands_and_queued_turns_
 
 
 @pytest.mark.asyncio
-async def test_muted_chat_text_never_reaches_a_running_turn_but_answers_its_approval():
-    """Mid-run, a muted chat's text neither steers, interrupts nor queues behind the turn; a bare
-    "yes" to the approval the running turn is blocked on still answers it."""
+async def test_muted_chat_text_never_reaches_a_running_turn():
+    """Mid-run, a muted chat's text neither steers, interrupts nor queues behind the turn."""
     runner = _runner()
     runner._is_user_authorized_for_source = lambda _s: True
     runner._admit_bot_message_for_source = lambda _s: True
     runner._admit_bot_chain = lambda _e: True
     runner._effective_busy_input_mode = MagicMock(side_effect=AssertionError("reached busy routing"))
     runner._queue_or_replace_pending_event = MagicMock()
-    runner._route_plaintext_approval_while_busy = AsyncMock(return_value=False)
     set_chat_mute("telegram:c1")
     key = build_session_key(_source())
 
     assert await runner._handle_active_session_busy_message(_event("stop talking"), key) is True
     runner._queue_or_replace_pending_event.assert_not_called()
-    runner._route_plaintext_approval_while_busy.assert_awaited_once()

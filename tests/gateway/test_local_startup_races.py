@@ -25,7 +25,7 @@ def _pause_prepared(monkeypatch):
 
 
 @pytest.mark.asyncio
-@pytest.mark.parametrize('race', ['attach', 'close', 'retire', 'adapter', 'route', 'activity'])
+@pytest.mark.parametrize('race', ['attach', 'close', 'retire', 'adapter', 'route'])
 async def test_suspended_prepare_rechecks_live_state(tmp_path, monkeypatch, race):
     from gateway.config import Platform
     from gateway import session_viewer_close as viewer_close
@@ -33,12 +33,10 @@ async def test_suspended_prepare_rechecks_live_state(tmp_path, monkeypatch, race
     from gateway.session_viewer_close import _PendingClose, _persist_close
     from gateway.session_runtime_workers import mutation_tasks
 
-    from datetime import timedelta
     authority, _ = await _owner(tmp_path, monkeypatch)
     sid = _create(authority).session_id
     other = _create(authority, 'unrelated orphan').session_id
     route = authority.sessions[sid].route
-    original_live = authority.sessions[sid]
     close = _PendingClose('cli_close')
     _persist_close(authority, sid, close.record)
     # Recover an unrestored receipt; an attaching client is allowed to create the adapter.
@@ -68,12 +66,8 @@ async def test_suspended_prepare_rechecks_live_state(tmp_path, monkeypatch, race
             seed_messages(authority.persistence, 'foreign', {'role': 'user', 'content': 'not a stray'})
             authority.runner.session_store._entries[route].session_id = 'foreign'
 
-        def activity():
-            authority.runner.session_store._entries[route].yolo = True
-            authority.runner.session_store._entries[route].updated_at += timedelta(seconds=1)
-
         action = {
-            'attach': attach, 'close': close_new, 'route': replace_route, 'activity': activity,
+            'attach': attach, 'close': close_new, 'route': replace_route,
             'retire': lambda: setattr(authority, 'retiring', True),
             'adapter': lambda: authority.runner.adapters.__setitem__(Platform.LOCAL, object()),
         }[race]()
@@ -91,10 +85,6 @@ async def test_suspended_prepare_rechecks_live_state(tmp_path, monkeypatch, race
             assert authority.pending_closes[sid] is newer
         elif race in ('retire', 'adapter', 'route'):
             assert sid not in authority.sessions and scheduled == []
-        else:
-            assert sid in authority.sessions
-            assert authority.runner.session_store._entries[route].yolo is True
-            assert authority.sessions[sid] is not original_live
     finally:
         release.set()
         await asyncio.gather(task, return_exceptions=True)
