@@ -8,19 +8,42 @@ import pytest
 from gateway.config import GatewayConfig, Platform, PlatformConfig
 from gateway.session import SessionSource
 
+_PHOTON = Platform("photon")
+
 
 def _clear_auth_env(monkeypatch) -> None:
     for key in (
-        "WECOM_ALLOWED_USERS",
+        "PHOTON_ALLOWED_USERS",
         "GATEWAY_ALLOWED_USERS",
         "GATEWAY_ALLOW_ALL_USERS",
-        "WECOM_ALLOW_ALL_USERS",
+        "PHOTON_ALLOW_ALL_USERS",
     ):
         monkeypatch.delenv(key, raising=False)
 
 
+def _patch_photon_registry(monkeypatch, **fields):
+    from gateway.platform_registry import platform_registry
+
+    real_get = platform_registry.get
+
+    def _get(key):
+        if key == "photon":
+            return SimpleNamespace(**fields)
+        return real_get(key)
+
+    monkeypatch.setattr(platform_registry, "get", _get)
+
+
+def _declare_photon_own_policy(monkeypatch):
+    _patch_photon_registry(
+        monkeypatch,
+        own_policy_env=("PHOTON_DM_POLICY", "PHOTON_GROUP_POLICY"),
+        allow_all_env="PHOTON_ALLOW_ALL_USERS",
+    )
+
+
 def _make_multiplex_runner(monkeypatch):
-    """Runner with default allowlist WeCom and secondary open-policy WeCom."""
+    """Runner with a default allowlist own-policy adapter and a secondary open-policy one."""
     from gateway.run import GatewayRunner
 
     _clear_auth_env(monkeypatch)
@@ -41,9 +64,9 @@ def _make_multiplex_runner(monkeypatch):
         _group_policy="open",
     )
 
-    runner.adapters = {Platform.WECOM: default_adapter}
+    runner.adapters = {_PHOTON: default_adapter}
     runner._profile_adapters = {
-        "coder": {Platform.WECOM: secondary_adapter},
+        "coder": {_PHOTON: secondary_adapter},
     }
     runner.pairing_store = MagicMock()
     runner.pairing_store.is_approved.return_value = False
@@ -55,7 +78,7 @@ def test_default_profile_still_trusts_own_allowlist(monkeypatch):
     runner, _default_adapter, _secondary_adapter = _make_multiplex_runner(monkeypatch)
 
     source = SessionSource(
-        platform=Platform.WECOM,
+        platform=_PHOTON,
         user_id="allowed-user",
         chat_id="dm-chat",
         user_name="allowed-user",
@@ -71,7 +94,7 @@ def test_active_profile_stamp_resolves_primary_adapter(monkeypatch):
     runner, default_adapter, _secondary_adapter = _make_multiplex_runner(monkeypatch)
     runner._active_profile_name = lambda: "dev"
 
-    assert runner._authorization_adapter(Platform.WECOM, profile="dev") is default_adapter
+    assert runner._authorization_adapter(_PHOTON, profile="dev") is default_adapter
 
 
 def test_scoped_secondary_profile_still_uses_profile_adapters(monkeypatch):
@@ -126,10 +149,10 @@ def test_secondary_allowlist_dm_behavior_ignores_unauthorized(monkeypatch):
     secondary_adapter._dm_policy = "allowlist"
 
     assert runner._get_unauthorized_dm_behavior(
-        Platform.WECOM,
+        _PHOTON,
         profile="coder",
     ) == "ignore"
-    assert runner._get_unauthorized_dm_behavior(Platform.WECOM) == "ignore"
+    assert runner._get_unauthorized_dm_behavior(_PHOTON) == "ignore"
 
 
 def test_adapter_auth_check_stamps_secondary_profile(monkeypatch):
@@ -155,7 +178,7 @@ def test_adapter_auth_check_stamps_secondary_profile(monkeypatch):
 
     runner._is_user_authorized = fake_is_user_authorized
 
-    check = runner._make_adapter_auth_check(Platform.WECOM, profile_name="coder")
+    check = runner._make_adapter_auth_check(_PHOTON, profile_name="coder")
     assert check("some-user", "dm", "dm-chat") is True
     assert captured["profile"] == "coder"
 
@@ -170,9 +193,10 @@ def test_startup_guard_gateway_allow_all_reads_scope_not_environ(monkeypatch):
     from gateway.run import _own_policy_open_startup_violation
 
     _clear_auth_env(monkeypatch)
+    _declare_photon_own_policy(monkeypatch)
     cfg = GatewayConfig(multiplex_profiles=True)
     cfg.platforms = {
-        Platform.WECOM: PlatformConfig(enabled=True, extra={"dm_policy": "open"}),
+        _PHOTON: PlatformConfig(enabled=True, extra={"dm_policy": "open"}),
     }
 
     previous_multiplex = secret_scope.is_multiplex_active()
@@ -201,10 +225,11 @@ def test_secondary_open_policy_fails_startup_guard(monkeypatch):
     from gateway.run import _own_policy_open_startup_violation
 
     _clear_auth_env(monkeypatch)
+    _declare_photon_own_policy(monkeypatch)
 
     secondary_cfg = GatewayConfig(multiplex_profiles=True)
     secondary_cfg.platforms = {
-        Platform.WECOM: PlatformConfig(
+        _PHOTON: PlatformConfig(
             enabled=True,
             extra={"dm_policy": "open"},
         ),
@@ -212,7 +237,7 @@ def test_secondary_open_policy_fails_startup_guard(monkeypatch):
 
     violation = _own_policy_open_startup_violation(secondary_cfg)
     assert violation is not None
-    assert "wecom" in violation
+    assert "photon" in violation
     assert "open policy" in violation
 
 
@@ -220,45 +245,32 @@ def test_secondary_open_policy_fails_startup_guard(monkeypatch):
 # Plugin-platform extra.allowed_users fallback (#98738 / #82871)
 # ─────────────────────────────────────────────────────────────────────
 
-# Buzz has no static Platform member: plugin platforms get a dynamic
-# member created on demand by Platform._missing_ (value lookup). Resolve
-# it that way — attribute access only works after an earlier lookup in
-# the same process, which a fresh CI shard cannot rely on.
-_BUZZ = Platform("buzz")
+ALICE = "alice@example.com"
 
 
-def _make_buzz_multiplex_runner(monkeypatch, extra):
-    """Runner whose secondary 'coder' profile runs a live Buzz adapter."""
+def _make_plugin_multiplex_runner(monkeypatch, extra):
+    """Runner whose secondary 'coder' profile runs a live plugin-platform adapter."""
     from gateway.run import GatewayRunner
-    from tests.gateway.test_buzz_adapter import _normalize_user_ref
 
-    for key in (
-        "BUZZ_ALLOWED_USERS",
-        "BUZZ_ALLOW_ALL_USERS",
-        "GATEWAY_ALLOWED_USERS",
-        "GATEWAY_ALLOW_ALL_USERS",
-    ):
-        monkeypatch.delenv(key, raising=False)
+    _clear_auth_env(monkeypatch)
 
     runner = object.__new__(GatewayRunner)
     runner.config = GatewayConfig(multiplex_profiles=True)
 
     adapter = SimpleNamespace(
         config=PlatformConfig(enabled=True, extra=extra),
-        # The Buzz adapter exposes this hook so npub allowlist entries match
-        # the hex-pubkey user ids the gateway authorizes.
-        normalize_user_id=_normalize_user_ref,
+        normalize_user_id=lambda entry: entry.strip().lower(),
     )
     runner.adapters = {}
-    runner._profile_adapters = {"coder": {_BUZZ: adapter}}
+    runner._profile_adapters = {"coder": {_PHOTON: adapter}}
     runner.pairing_store = MagicMock()
     runner.pairing_store.is_approved.return_value = False
     return runner
 
 
-def _buzz_source(user_id):
+def _plugin_source(user_id):
     return SessionSource(
-        platform=_BUZZ,
+        platform=_PHOTON,
         user_id=user_id,
         chat_id="chat-1",
         user_name="member",
@@ -267,146 +279,66 @@ def _buzz_source(user_id):
     )
 
 
-def _patch_buzz_registry(monkeypatch, allowed_users_env="BUZZ_ALLOWED_USERS"):
-    from gateway.platform_registry import platform_registry
-
-    real_get = platform_registry.get
-
-    def _get(key):
-        if key == "buzz":
-            return SimpleNamespace(allowed_users_env=allowed_users_env)
-        return real_get(key)
-
-    monkeypatch.setattr(platform_registry, "get", _get)
-
-
-def test_secondary_buzz_extra_allowed_users_authorizes_listed_user(monkeypatch):
+def test_secondary_extra_allowed_users_authorizes_listed_user(monkeypatch):
     """A secondary profile's extra.allowed_users must authorize its users when
     the env var only ever carried the default profile's list (#98738/#82871)."""
-    from tests.gateway.test_buzz_adapter import SELF_NPUB, SELF_PUBKEY
+    runner = _make_plugin_multiplex_runner(monkeypatch, extra={"allowed_users": [ALICE]})
+    _patch_photon_registry(monkeypatch, allowed_users_env="PHOTON_ALLOWED_USERS")
 
-    runner = _make_buzz_multiplex_runner(
-        monkeypatch, extra={"allowed_users": [SELF_NPUB]}
-    )
-    _patch_buzz_registry(monkeypatch)
-
-    # user_id arrives as the hex pubkey while the allowlist entry is an npub.
-    assert runner._is_user_authorized(_buzz_source(SELF_PUBKEY)) is True
+    assert runner._is_user_authorized(_plugin_source(ALICE)) is True
 
 
-def test_secondary_buzz_extra_allowed_users_denies_unlisted_sender(monkeypatch):
+def test_secondary_extra_allowed_users_denies_unlisted_sender(monkeypatch):
     """Default-deny is preserved: a sender not in the profile's allowlist
     stays denied even though the adapter-level list admitted the message."""
-    from tests.gateway.test_buzz_adapter import SELF_PUBKEY
+    runner = _make_plugin_multiplex_runner(monkeypatch, extra={"allowed_users": ["bob@example.com"]})
+    _patch_photon_registry(monkeypatch, allowed_users_env="PHOTON_ALLOWED_USERS")
 
-    runner = _make_buzz_multiplex_runner(
-        monkeypatch, extra={"allowed_users": ["npub1" + "b" * 56]}
-    )
-    _patch_buzz_registry(monkeypatch)
-
-    assert runner._is_user_authorized(_buzz_source(SELF_PUBKEY)) is False
+    assert runner._is_user_authorized(_plugin_source(ALICE)) is False
 
 
-def test_secondary_buzz_without_extra_allowlist_stays_default_deny(monkeypatch):
+def test_secondary_without_extra_allowlist_stays_default_deny(monkeypatch):
     """No extra.allowed_users configured: nothing changes, the default-deny
     path applies (no fail-open via an empty list)."""
-    from tests.gateway.test_buzz_adapter import SELF_PUBKEY
+    runner = _make_plugin_multiplex_runner(monkeypatch, extra={})
+    _patch_photon_registry(monkeypatch, allowed_users_env="PHOTON_ALLOWED_USERS")
 
-    runner = _make_buzz_multiplex_runner(monkeypatch, extra={})
-    _patch_buzz_registry(monkeypatch)
-
-    assert runner._is_user_authorized(_buzz_source(SELF_PUBKEY)) is False
+    assert runner._is_user_authorized(_plugin_source(ALICE)) is False
 
 
 def test_extra_allowed_users_not_consulted_without_registry_declaration(monkeypatch):
     """The fallback is gated on the platform's registry entry declaring
     allowed_users_env — a platform without that contract keeps the previous
     behavior even if its extra happens to hold an allowed_users key."""
-    from tests.gateway.test_buzz_adapter import SELF_PUBKEY
+    runner = _make_plugin_multiplex_runner(monkeypatch, extra={"allowed_users": ["someone"]})
+    _patch_photon_registry(monkeypatch, allowed_users_env="")
 
-    runner = _make_buzz_multiplex_runner(
-        monkeypatch, extra={"allowed_users": ["someone"]}
-    )
-    _patch_buzz_registry(monkeypatch, allowed_users_env="")
-
-    assert runner._is_user_authorized(_buzz_source("someone")) is False
+    assert runner._is_user_authorized(_plugin_source("someone")) is False
 
 
 def test_extra_allowed_users_wildcard_authorizes_any_sender(monkeypatch):
     """\"*\" in the profile's extra.allowed_users keeps the env-var wildcard
     semantics: any sender is authorized (still gated on the registry
     declaration)."""
-    from tests.gateway.test_buzz_adapter import SELF_PUBKEY
+    runner = _make_plugin_multiplex_runner(monkeypatch, extra={"allowed_users": ["*"]})
+    _patch_photon_registry(monkeypatch, allowed_users_env="PHOTON_ALLOWED_USERS")
 
-    runner = _make_buzz_multiplex_runner(monkeypatch, extra={"allowed_users": ["*"]})
-    _patch_buzz_registry(monkeypatch)
-
-    assert runner._is_user_authorized(_buzz_source(SELF_PUBKEY)) is True
+    assert runner._is_user_authorized(_plugin_source(ALICE)) is True
 
 
 def test_extra_allowed_users_blank_entries_are_dropped_not_denials(monkeypatch):
     """Blank/whitespace entries are dropped at parse; an otherwise-empty
     list behaves like the absent case (default-deny), not like a wildcard."""
-    from tests.gateway.test_buzz_adapter import SELF_PUBKEY
+    runner = _make_plugin_multiplex_runner(monkeypatch, extra={"allowed_users": ["", "   ", ","]})
+    _patch_photon_registry(monkeypatch, allowed_users_env="PHOTON_ALLOWED_USERS")
 
-    runner = _make_buzz_multiplex_runner(
-        monkeypatch, extra={"allowed_users": ["", "   ", ","]}
-    )
-    _patch_buzz_registry(monkeypatch)
-
-    assert runner._is_user_authorized(_buzz_source(SELF_PUBKEY)) is False
+    assert runner._is_user_authorized(_plugin_source(ALICE)) is False
 
 
-def test_extra_allowed_users_case_insensitive_hex_and_uppercase_npub(monkeypatch):
-    """Entry spellings normalize to the same principal: upper-case hex and
-    upper-case npub entries both match the hex user id Buzz dispatches
-    (entries are normalized; the inbound id is already hex)."""
-    from tests.gateway.test_buzz_adapter import SELF_NPUB, SELF_PUBKEY
+def test_extra_allowed_users_entries_go_through_adapter_normalization(monkeypatch):
+    """Entry spellings normalize to the same principal through the adapter's
+    normalize_user_id hook (the inbound id is already normalized)."""
+    runner = _make_plugin_multiplex_runner(monkeypatch, extra={"allowed_users": [ALICE.upper()]})
+    _patch_photon_registry(monkeypatch, allowed_users_env="PHOTON_ALLOWED_USERS")
 
-    runner = _make_buzz_multiplex_runner(
-        monkeypatch, extra={"allowed_users": [SELF_PUBKEY.upper(), SELF_NPUB.upper()]}
-    )
-    _patch_buzz_registry(monkeypatch)
-
-    assert runner._is_user_authorized(_buzz_source(SELF_PUBKEY)) is True
-
-
-def test_adapter_intake_and_central_authz_agree_on_the_same_list(monkeypatch):
-    """Policy-layer agreement (#98738): a sender admitted by the adapter's
-    construction-time intake allowlist (extra.allowed_users normalized to
-    hex) is exactly the sender the central check authorizes, and an
-    unlisted sender is rejected at BOTH layers."""
-    from gateway.session import SessionSource as _SessionSource
-
-    from tests.gateway.test_buzz_adapter import SELF_NPUB, SELF_PUBKEY
-
-    monkeypatch.delenv("BUZZ_ALLOWED_USERS", raising=False)
-    monkeypatch.delenv("BUZZ_ALLOW_ALL_USERS", raising=False)
-
-    other_hex = "b" * 64
-    adapter_extra = {"allowed_users": [SELF_NPUB]}
-
-    # Layer 1 — adapter intake: construction normalizes npub entries to hex.
-    from tests.gateway.test_buzz_adapter import _make_adapter as _base_adapter
-
-    adapter = _base_adapter(adapter_extra)
-    assert adapter._allowed_pubkeys == {SELF_PUBKEY}
-
-    # Layer 2 — central authz over the same adapter config.
-    runner = _make_buzz_multiplex_runner(monkeypatch, extra=adapter_extra)
-    _patch_buzz_registry(monkeypatch)
-
-    for sender, admitted in ((SELF_PUBKEY, True), (other_hex, False)):
-        # Adapter layer: intake filter admits/denies...
-        assert (sender in adapter._allowed_pubkeys) is admitted
-        # ...and central authz returns the SAME verdict for that sender.
-        assert runner._is_user_authorized(
-            _SessionSource(
-                platform=_BUZZ,
-                user_id=sender,
-                chat_id="chat-1",
-                user_name="member",
-                chat_type="dm",
-                profile="coder",
-            )
-        ) is admitted
+    assert runner._is_user_authorized(_plugin_source(ALICE)) is True

@@ -277,32 +277,32 @@ class TestResolveDeliveryTarget:
         }
 
     def test_human_friendly_label_resolved_via_channel_directory(self):
-        """deliver: 'whatsapp:Alice (dm)' resolves to the real JID."""
-        job = {"deliver": "whatsapp:Alice (dm)"}
+        """deliver: 'slack:Alice (dm)' resolves to the real channel id."""
+        job = {"deliver": "slack:Alice (dm)"}
         with patch(
             "gateway.channel_directory.resolve_channel_name",
-            return_value="12345678901234@lid",
+            return_value="D0123ABCDEF",
         ) as resolve_mock:
             result = _resolve_delivery_target(job)
-        resolve_mock.assert_called_once_with("whatsapp", "Alice (dm)")
+        resolve_mock.assert_called_once_with("slack", "Alice (dm)")
         assert result == {
-            "platform": "whatsapp",
-            "chat_id": "12345678901234@lid",
+            "platform": "slack",
+            "chat_id": "D0123ABCDEF",
             "thread_id": None,
             "_resolved_from": "explicit",
         }
 
     def test_raw_id_not_mangled_when_directory_returns_none(self):
-        """deliver: 'whatsapp:12345@lid' passes through when directory has no match."""
-        job = {"deliver": "whatsapp:12345@lid"}
+        """deliver: 'slack:C0RAW12345' passes through when directory has no match."""
+        job = {"deliver": "slack:C0RAW12345"}
         with patch(
             "gateway.channel_directory.resolve_channel_name",
             return_value=None,
         ):
             result = _resolve_delivery_target(job)
         assert result == {
-            "platform": "whatsapp",
-            "chat_id": "12345@lid",
+            "platform": "slack",
+            "chat_id": "C0RAW12345",
             "thread_id": None,
             "_resolved_from": "explicit",
         }
@@ -2067,8 +2067,8 @@ class TestCronDeliveryTargets:
     def test_lists_configured_platforms_flagging_missing_home_channel(self, monkeypatch):
         from cron.scheduler_delivery import cron_delivery_targets
 
-        self._patch_connected(monkeypatch, ["matrix", "telegram"])
-        monkeypatch.delenv("MATRIX_HOME_ROOM", raising=False)
+        self._patch_connected(monkeypatch, ["discord", "telegram"])
+        monkeypatch.delenv("DISCORD_HOME_CHANNEL", raising=False)
         monkeypatch.delenv("TELEGRAM_HOME_CHANNEL", raising=False)
 
         targets = {t["id"]: t for t in cron_delivery_targets()}
@@ -2078,10 +2078,10 @@ class TestCronDeliveryTargets:
         # platform assertions to the gateway entries.
         platform_targets = {k: v for k, v in targets.items() if not k.startswith("bot-chat")}
 
-        assert set(platform_targets) == {"matrix", "telegram"}
+        assert set(platform_targets) == {"discord", "telegram"}
         # Configured but no home channel → surfaced, flagged for the UI.
-        assert platform_targets["matrix"]["home_target_set"] is False
-        assert platform_targets["matrix"]["home_env_var"] == "MATRIX_HOME_ROOM"
+        assert platform_targets["discord"]["home_target_set"] is False
+        assert platform_targets["discord"]["home_env_var"] == "DISCORD_HOME_CHANNEL"
         assert platform_targets["telegram"]["home_target_set"] is False
         # Bot Chat targets need no home channel: whatever profiles exist on
         # this machine must all be listed as ready.
@@ -2525,29 +2525,29 @@ class TestMultiTargetDeliveryContinuesOnFailure:
     fallback, the loop must continue to the remaining targets (#47163).
 
     The fallback runs inside the `except RuntimeError` block of
-    `_deliver_result`. Before the fix, an exception raised there (SMTP
+    `_deliver_result`. Before the fix, an exception raised there (a
     ConnectionError, future.result timeout) escaped the function entirely —
     it is NOT caught by the sibling `except Exception` — crashing the loop
     and silently dropping every subsequent target.
     """
 
-    def _email_cfg(self):
+    def _telegram_cfg(self):
         from gateway.config import Platform
 
         pconfig = MagicMock()
         pconfig.enabled = True
         mock_cfg = MagicMock()
-        mock_cfg.platforms = {Platform.EMAIL: pconfig}
+        mock_cfg.platforms = {Platform.TELEGRAM: pconfig}
         return mock_cfg
 
     def test_first_target_failure_does_not_crash_loop(self):
-        """First email target fails in the fallback; the second is still attempted."""
+        """First telegram target fails in the fallback; the second is still attempted."""
         job = {
-            "id": "multi-email-job",
-            "deliver": "email:a@example.com,email:b@example.com",
+            "id": "multi-target-job",
+            "deliver": "telegram:-1001111111111,telegram:-1002222222222",
         }
 
-        with patch("gateway.config.load_gateway_config", return_value=self._email_cfg()), \
+        with patch("gateway.config.load_gateway_config", return_value=self._telegram_cfg()), \
              patch("cron.scheduler.load_config", return_value={"cron": {"wrap_response": False}}), \
              patch("asyncio.run", side_effect=RuntimeError("no running loop")), \
              patch("concurrent.futures.ThreadPoolExecutor") as mock_pool_cls:
@@ -2555,7 +2555,7 @@ class TestMultiTargetDeliveryContinuesOnFailure:
             mock_pool_cls.return_value = mock_pool
 
             fail_future = MagicMock()
-            fail_future.result.side_effect = ConnectionError("SMTP connection refused")
+            fail_future.result.side_effect = ConnectionError("upstream connection refused")
             ok_future = MagicMock()
             ok_future.result.return_value = {"success": True}
             mock_pool.submit.side_effect = [fail_future, ok_future]
@@ -2568,17 +2568,17 @@ class TestMultiTargetDeliveryContinuesOnFailure:
         )
         # First target's failure is surfaced in the returned error string.
         assert result is not None
-        assert "a@example.com" in result
-        assert "SMTP connection refused" in result
+        assert "-1001111111111" in result
+        assert "upstream connection refused" in result
 
     def test_all_targets_fail_returns_combined_errors(self):
         """When every target fails, the result reports all of them."""
         job = {
             "id": "all-fail-job",
-            "deliver": "email:a@example.com,email:b@example.com",
+            "deliver": "telegram:-1001111111111,telegram:-1002222222222",
         }
 
-        with patch("gateway.config.load_gateway_config", return_value=self._email_cfg()), \
+        with patch("gateway.config.load_gateway_config", return_value=self._telegram_cfg()), \
              patch("cron.scheduler.load_config", return_value={"cron": {"wrap_response": False}}), \
              patch("asyncio.run", side_effect=RuntimeError("no running loop")), \
              patch("concurrent.futures.ThreadPoolExecutor") as mock_pool_cls:
@@ -2592,8 +2592,8 @@ class TestMultiTargetDeliveryContinuesOnFailure:
             result = _deliver_result(job, "Report content")
 
         assert result is not None
-        assert "a@example.com" in result
-        assert "b@example.com" in result
+        assert "-1001111111111" in result
+        assert "-1002222222222" in result
         assert mock_pool.submit.call_count == 2
 
 class TestBuildJobPromptExtraPrompt:

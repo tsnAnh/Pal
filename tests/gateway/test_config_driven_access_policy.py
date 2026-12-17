@@ -1,6 +1,6 @@
 """Tests for config-driven platform access policies at the gateway layer.
 
-Background (#34515): WeCom, Weixin, QQBot, and WhatsApp expose a
+Background (#34515): own-policy adapters (``OwnAccessPolicyMixin`` hosts) expose a
 documented config-driven access surface (``dm_policy`` / ``group_policy`` /
 ``allow_from`` / ``group_allow_from`` in ``PlatformConfig.extra``) and enforce
 it at intake —
@@ -36,27 +36,21 @@ from gateway.session import SessionSource
 
 # Platforms whose adapters own their access policy at intake.
 _OWN_POLICY_PLATFORMS = [
-    Platform.WECOM,
-    Platform.WEIXIN,
-    Platform.QQBOT,
-    Platform.WHATSAPP,
+    Platform.SLACK,
+    Platform.TELEGRAM,
 ]
 
 
 def _clear_auth_env(monkeypatch) -> None:
     for key in (
-        "WECOM_ALLOWED_USERS",
-        "WEIXIN_ALLOWED_USERS",
-        "QQ_ALLOWED_USERS",
-        "QQ_GROUP_ALLOWED_USERS",
-        "WHATSAPP_ALLOWED_USERS",
+        "SLACK_ALLOWED_USERS",
         "TELEGRAM_ALLOWED_USERS",
+        "TELEGRAM_GROUP_ALLOWED_USERS",
+        "TELEGRAM_GROUP_ALLOWED_CHATS",
         "GATEWAY_ALLOWED_USERS",
         "GATEWAY_ALLOW_ALL_USERS",
-        "WECOM_ALLOW_ALL_USERS",
-        "WEIXIN_ALLOW_ALL_USERS",
-        "QQ_ALLOW_ALL_USERS",
-        "WHATSAPP_ALLOW_ALL_USERS",
+        "SLACK_ALLOW_ALL_USERS",
+        "TELEGRAM_ALLOW_ALL_USERS",
     ):
         monkeypatch.delenv(key, raising=False)
 
@@ -100,27 +94,6 @@ def test_base_adapter_defaults_to_not_owning_access_policy():
 
     # The default lives on the base property descriptor.
     assert BasePlatformAdapter.enforces_own_access_policy.fget(object()) is False
-
-
-@pytest.mark.parametrize(
-    "module_path, class_name",
-    [
-        ("plugins.platforms.wecom.adapter", "WeComAdapter"),
-        ("plugins.platforms.weixin.adapter", "WeixinAdapter"),
-        ("plugins.platforms.qqbot.adapter", "QQAdapter"),
-        ("plugins.platforms.whatsapp.adapter", "WhatsAppAdapter"),
-    ],
-)
-def test_own_policy_adapters_declare_the_flag(module_path, class_name):
-    """The config-policy adapters override the flag to True."""
-    import importlib
-
-    module = importlib.import_module(module_path)
-    adapter_cls = getattr(module, class_name)
-    # Property is overridden on the subclass and returns True regardless of
-    # instance state (it reflects a static capability, not runtime config).
-    value = adapter_cls.enforces_own_access_policy.fget(object.__new__(adapter_cls))
-    assert value is True
 
 
 # ---------------------------------------------------------------------------
@@ -235,32 +208,8 @@ def test_own_policy_open_group_not_authorized_without_allowlist(monkeypatch, pla
     assert runner._is_user_authorized(_source(platform, chat_type="group")) is False
 
 
-@pytest.mark.parametrize(
-    "module_path, class_name, dm_helper",
-    [
-        ("plugins.platforms.whatsapp.adapter", "WhatsAppAdapter", "_is_dm_allowed"),
-        ("plugins.platforms.wecom.adapter", "WeComAdapter", "_is_dm_allowed"),
-        ("plugins.platforms.weixin.adapter", "WeixinAdapter", "_is_dm_allowed"),
-        ("plugins.platforms.qqbot.adapter", "QQAdapter", "_is_dm_allowed"),
-    ],
-)
-def test_pairing_dm_policy_strict_intake_auth_denies_unknown(
-    monkeypatch, module_path, class_name, dm_helper,
-):
-    """Default ``dm_policy: pairing`` must not admit senders via strict auth."""
-    _clear_auth_env(monkeypatch)
-    import importlib
-
-    from gateway.config import PlatformConfig
-
-    module = importlib.import_module(module_path)
-    adapter_cls = getattr(module, class_name)
-    adapter = adapter_cls(PlatformConfig(enabled=True, extra={"dm_policy": "pairing"}))
-    assert getattr(adapter, dm_helper)("unknown-user") is False
-
-
-def test_wecom_open_group_with_per_group_sender_allowlist_is_authorized(monkeypatch):
-    """WeCom ``groups.<id>.allow_from`` is an adapter-enforced restriction.
+def test_open_group_with_per_group_sender_allowlist_is_authorized(monkeypatch):
+    """``groups.<id>.allow_from`` is an adapter-enforced restriction.
 
     The top-level group policy is still ``open`` for the chat ID, but the
     adapter has already checked the sender allowlist before dispatching to the
@@ -269,7 +218,7 @@ def test_wecom_open_group_with_per_group_sender_allowlist_is_authorized(monkeypa
     _clear_auth_env(monkeypatch)
     config = GatewayConfig(
         platforms={
-            Platform.WECOM: PlatformConfig(
+            Platform.SLACK: PlatformConfig(
                 enabled=True,
                 extra={
                     "group_policy": "open",
@@ -278,16 +227,16 @@ def test_wecom_open_group_with_per_group_sender_allowlist_is_authorized(monkeypa
             )
         }
     )
-    runner, _adapter = _make_runner(Platform.WECOM, config, enforces=True)
+    runner, _adapter = _make_runner(Platform.SLACK, config, enforces=True)
 
-    assert runner._is_user_authorized(_source(Platform.WECOM, chat_type="group")) is True
+    assert runner._is_user_authorized(_source(Platform.SLACK, chat_type="group")) is True
 
 
 # ---------------------------------------------------------------------------
 # Layer 2b: `dm_policy: pairing` is NOT blanket-trusted
 # ---------------------------------------------------------------------------
 #
-# Regression: WeCom/Weixin document ``dm_policy: pairing`` and declare
+# Regression: own-policy adapters document ``dm_policy: pairing`` and declare
 # ``enforces_own_access_policy=True``, but their intake helper only special-cases
 # ``disabled`` / ``allowlist`` — ``pairing`` falls through and forwards the DM so
 # the gateway can run its pairing handshake. With no env allowlist, the
@@ -313,20 +262,20 @@ def test_unauthorized_dm_behavior_follows_config_dm_policy(monkeypatch, dm_polic
     """A restrictive dm_policy drops unauthorized DMs; pairing opts back in."""
     _clear_auth_env(monkeypatch)
     config = GatewayConfig(
-        platforms={Platform.WECOM: PlatformConfig(enabled=True, extra={"dm_policy": dm_policy})}
+        platforms={Platform.SLACK: PlatformConfig(enabled=True, extra={"dm_policy": dm_policy})}
     )
-    runner, _adapter = _make_runner(Platform.WECOM, config, enforces=True)
+    runner, _adapter = _make_runner(Platform.SLACK, config, enforces=True)
 
-    assert runner._get_unauthorized_dm_behavior(Platform.WECOM) == expected
+    assert runner._get_unauthorized_dm_behavior(Platform.SLACK) == expected
 
 
 def test_unauthorized_dm_behavior_open_policy_keeps_default(monkeypatch):
     """``dm_policy: open`` is not restrictive → falls through to the default."""
     _clear_auth_env(monkeypatch)
     config = GatewayConfig(
-        platforms={Platform.WECOM: PlatformConfig(enabled=True, extra={"dm_policy": "open"})}
+        platforms={Platform.SLACK: PlatformConfig(enabled=True, extra={"dm_policy": "open"})}
     )
-    runner, _adapter = _make_runner(Platform.WECOM, config, enforces=True)
+    runner, _adapter = _make_runner(Platform.SLACK, config, enforces=True)
 
     # No allowlist + no restrictive policy → open-gateway pairing default.
-    assert runner._get_unauthorized_dm_behavior(Platform.WECOM) == "pair"
+    assert runner._get_unauthorized_dm_behavior(Platform.SLACK) == "pair"

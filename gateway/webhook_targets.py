@@ -3,10 +3,7 @@ webhook adapter (route load) and ``hermes webhook`` (subscribe / list). Plugin d
 
 from contextlib import suppress
 
-BUILTIN_DELIVER_PLATFORMS = frozenset({
-    "telegram", "discord", "slack", "signal", "sms", "whatsapp", "matrix", "mattermost",
-    "email", "dingtalk", "feishu", "wecom", "wecom_callback", "weixin",
-    "bluebubbles", "qqbot"})
+BUILTIN_DELIVER_PLATFORMS = frozenset({"telegram", "discord", "slack"})
 _NON_PLATFORM_TARGETS = frozenset({"log", "github_comment"})
 
 

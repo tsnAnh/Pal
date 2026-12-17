@@ -328,7 +328,7 @@ def test_api_server_display_defaults_are_unchanged():
                         "interim_assistant_messages": True}
 
 
-@pytest.mark.parametrize("platform", [*(p.value for p in EXTERNAL), "signal", "whatsapp", "matrix", "relay", "irc"])
+@pytest.mark.parametrize("platform", [*(p.value for p in EXTERNAL), "photon", "relay"])
 def test_external_chat_defaults_are_quiet_and_operator_values_still_win(platform):
     quiet = {"tool_progress": "off", "long_running_notifications": False, "busy_ack_detail": False,
              "busy_ack_enabled": False, "busy_steer_ack_enabled": False, "interim_assistant_messages": False}
@@ -910,22 +910,6 @@ async def test_auto_prune_prompt_is_posted_only_when_status_notices_are_on(home,
     await asyncio.to_thread(maybe_post_auto_prune_prompt, runner, asyncio.get_running_loop())
 
     assert [len(delivered), len(advised), len(snoozed)] == [int(enabled)] * 3
-
-
-@pytest.mark.asyncio
-@pytest.mark.parametrize("enabled", [False, True])
-async def test_signal_batch_pacing_notice(home, enabled):
-    from plugins.platforms.signal.adapter import SignalAdapter
-
-    if enabled:
-        _configure(home, _platform_display(Platform.SIGNAL, long_running_notifications=True))
-    adapter = object.__new__(SignalAdapter)
-    adapter.platform = Platform.SIGNAL
-    adapter.send = AsyncMock(return_value=SendResult(success=True))
-
-    await adapter._notify_batch_pacing("group", 2, 3, 120.0)
-
-    assert adapter.send.await_count == int(enabled)
 
 
 @pytest.mark.asyncio

@@ -62,9 +62,9 @@ def test_retired_ensure_reports_unavailable_without_installing(prompt, no_extern
         ensure("memory.honcho", prompt=prompt)
 
 
-def test_live_dingtalk_dependencies_use_pm_not_retired_installer(monkeypatch):
-    from plugins.platforms.dingtalk import adapter
-    from pm import extras
+def test_live_telegram_dependencies_use_pm_not_retired_installer(monkeypatch):
+    import pm
+    from plugins.platforms.telegram import adapter
 
     requested = []
 
@@ -72,10 +72,10 @@ def test_live_dingtalk_dependencies_use_pm_not_retired_installer(monkeypatch):
         requested.append(extra)
         raise ImportError("dependency unavailable")
 
-    monkeypatch.setattr(adapter, "DINGTALK_STREAM_AVAILABLE", False)
-    monkeypatch.setattr(extras, "ensure_import", unavailable)
-    assert adapter.ensure_dingtalk_deps() is False
-    assert requested == ["dingtalk"]
+    monkeypatch.setattr(adapter, "TELEGRAM_AVAILABLE", False)
+    monkeypatch.setattr(pm, "ensure_import", unavailable, raising=False)
+    assert adapter.check_telegram_requirements() is False
+    assert requested == ["telegram"]
 
 
 @pytest.mark.parametrize("handled", [False, True], ids=["unacknowledged", "child-completed"])

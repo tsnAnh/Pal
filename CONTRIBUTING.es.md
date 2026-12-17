@@ -169,12 +169,11 @@ hermes-agent/
 │   ├── config.py                 # Resolución de configuración de plataformas
 │   ├── session.py                # Almacén de sesiones, prompts de contexto, políticas de reset
 │   └── platforms/                # Adaptadores de plataformas
-│       ├── telegram.py, discord_adapter.py, slack.py, whatsapp.py
+│       ├── telegram.py, discord_adapter.py, slack.py
 │
-├── scripts/                  # Scripts del instalador y puente
+├── scripts/                  # Scripts del instalador
 │   ├── install.sh                # Instalador Linux/macOS
-│   ├── install.ps1               # Instalador Windows PowerShell
-│   └── whatsapp-bridge/          # Puente WhatsApp Node.js (Baileys)
+│   └── install.ps1               # Instalador Windows PowerShell
 │
 ├── skills/                   # Habilidades incluidas (copiadas a ~/.hermes/skills/ en la instalación)
 ├── optional-skills/          # Habilidades opcionales oficiales (descubribles vía hub, no activadas por defecto)
@@ -196,7 +195,6 @@ hermes-agent/
 | `~/.hermes/state.db` | Base de datos de sesiones SQLite |
 | `~/.hermes/sessions/` | Índice de enrutamiento del gateway (`sessions.json`), migas de pan de solicitudes, transcripciones `*.jsonl` del gateway y exportaciones explícitas con `/save`. Ya no se escriben snapshots JSON automáticos; los archivos existentes se conservan y state.db es canónica. |
 | `~/.hermes/cron/` | Datos de trabajos programados |
-| `~/.hermes/whatsapp/session/` | Credenciales del puente WhatsApp |
 
 ---
 
@@ -551,12 +549,12 @@ Usamos [Conventional Commits](https://www.conventionalcommits.org/):
 | `refactor` | Reestructuración de código (sin cambio de comportamiento) |
 | `chore` | Build, CI, actualizaciones de dependencias |
 
-Alcances: `cli`, `gateway`, `tools`, `skills`, `agent`, `install`, `whatsapp`, `security`, etc.
+Alcances: `cli`, `gateway`, `tools`, `skills`, `agent`, `install`, `security`, etc.
 
 Ejemplos:
 ```
 fix(cli): prevenir bloqueo en save_config_value cuando el modelo es una cadena
-feat(gateway): añadir aislamiento de sesión multi-usuario de WhatsApp
+feat(gateway): añadir aislamiento de sesión multi-usuario de Slack
 fix(security): prevenir inyección de shell en el piping de contraseña sudo
 test(tools): añadir tests unitarios para file_operations
 ```

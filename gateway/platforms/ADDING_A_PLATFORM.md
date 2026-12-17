@@ -50,34 +50,28 @@ status display, gateway setup, and more.
   wizard surfaces proper descriptions, prompts, password flags, and URLs.
 
 **Subclassing for platform-specific UX.** When a platform has a hard
-time-window constraint that the base adapter can't anticipate (LINE's
-60s single-use reply token, WhatsApp's 24h session window, etc.), an
+time-window constraint that the base adapter can't anticipate (a
+short-lived single-use reply token, a session window, etc.), an
 adapter can override `_keep_typing` to layer a mid-flight bubble at a
 threshold without expanding the kwarg surface. Always
 `await super()._keep_typing(...)` so the typing heartbeat keeps running,
-and tear down your side task in `finally`. See `plugins/platforms/line/`
-for the full pattern (Template Buttons postback at 45s, `RequestCache`
-state machine, `interrupt_session_activity` override for `/stop`
-orphans) and the developer-guide page for the prose walkthrough.
+and tear down your side task in `finally`.
 
 **Sibling adapters that share behavior.** When a single platform has
 two transport modes the user picks between — unofficial vs official
 APIs, polling vs websocket, library A vs library B — the right
-structure is two adapters that share a behavior mixin. WhatsApp does
-this: `plugins/platforms/whatsapp/adapter.py` (Baileys bridge) and
-`plugins/platforms/whatsapp_cloud/adapter.py` (Meta Cloud API) both inherit
-from `WhatsAppBehaviorMixin` in `gateway/platforms/whatsapp_common.py`.
-The mixin owns gating, allow-lists, mention parsing, broadcast
-filters, and the WhatsApp-flavored markdown conversion — everything
-that's platform-protocol-agnostic. Each adapter owns its transport.
-Both register distinct `Platform.*` enum values so the gateway can run
-both simultaneously against different phone numbers. The mixin must
-come **first** in the bases list — `class WhatsAppAdapter(Mixin,
+structure is two adapters that share a behavior mixin. The mixin owns
+gating, allow-lists, mention parsing, broadcast filters, and the
+platform-flavored markdown conversion — everything that's
+platform-protocol-agnostic. Each adapter owns its transport. Both
+register distinct `Platform.*` enum values so the gateway can run
+both simultaneously against different accounts. The mixin must
+come **first** in the bases list — `class MyAdapter(Mixin,
 BasePlatformAdapter)` — so the mixin's `format_message` overrides
 `BasePlatformAdapter`'s generic default.
 
-See `plugins/platforms/irc/`, `plugins/platforms/teams/`, and
-`plugins/platforms/google_chat/` for complete working examples.
+See `plugins/platforms/telegram/`, `plugins/platforms/discord/`, and
+`plugins/platforms/slack/` for complete working examples.
 
 ---
 
@@ -132,9 +126,9 @@ If your platform supports interactive button/menu messages, implement these for 
 | `send_clarify(chat_id, question, choices, clarify_id, session_key, ...)` | Render the `clarify` tool's multi-choice question as tappable buttons. Pair with inbound dispatch that routes button taps to `tools.clarify_gateway.resolve_gateway_clarify`. |
 | `send_slash_confirm(chat_id, title, message, session_key, confirm_id, ...)` | Render slash-command confirmations (e.g. `/reload-mcp`) as Once/Always/Cancel buttons. Inbound dispatch routes to `tools.slash_confirm.resolve`. |
 | `send_model_picker(...)` | Interactive `/model` picker. Used by Telegram, Discord, and Slack (Socket Mode). |
-| `send_choice_picker(...)` | Flat single-level picker for finite-choice commands (`/reasoning`, `/fast`). Implemented by Telegram (inline keyboard), Discord (select menu), Matrix (reactions), and Feishu (interactive card buttons). Platforms without it fall back to the text status card automatically. |
+| `send_choice_picker(...)` | Flat single-level picker for finite-choice commands (`/reasoning`, `/fast`). Implemented by Telegram (inline keyboard) and Discord (select menu). Platforms without it fall back to the text status card automatically. |
 
-See `plugins/platforms/telegram/adapter.py`, `plugins/platforms/discord/adapter.py`, and `plugins/platforms/whatsapp_cloud/adapter.py` for reference implementations. The button-callback id convention (`cl:<id>:<idx>`, `appr:<id>:<choice>`, `sc:<choice>:<id>`) is shared across adapters — match it so the gateway-side resolvers work without modification.
+See `plugins/platforms/telegram/adapter.py` and `plugins/platforms/discord/adapter.py` for reference implementations. The button-callback id convention (`cl:<id>:<idx>`, `appr:<id>:<choice>`, `sc:<choice>:<id>`) is shared across adapters — match it so the gateway-side resolvers work without modification.
 
 ### Required function
 
@@ -199,8 +193,8 @@ platform for the wrong profile with the wrong credentials, and a write pins one 
 process-wide (first profile wins). Adapter-side reads use `gateway.platforms._shared.get_scoped_secret`
 / `extra_or_secret`.
 
-If your platform is "configured" without a token/api_key (WhatsApp uses the `enabled` flag,
-Signal the `extra` dict), declare `config_connected_fn` on the entry; `get_connected_platforms()`
+If your platform is "configured" without a token/api_key (for example an `enabled` flag
+or an `extra` dict), declare `config_connected_fn` on the entry; `get_connected_platforms()`
 reads it.
 
 ---
@@ -248,7 +242,7 @@ answers from the routed profile's secret scope under multiplex — never add an 
 
 ## 5. Session Source (`gateway/session.py`)
 
-If your platform needs extra identity fields (e.g., Signal's UUID alongside
+If your platform needs extra identity fields (e.g., a stable UUID alongside
 phone number), add them to the `SessionSource` dataclass with `Optional` defaults,
 and update `to_dict()`, `from_dict()`, and `build_source()` in base.py.
 
@@ -348,7 +342,7 @@ If your platform can't enumerate chats (most can't), add it to the
 session-based discovery list:
 
 ```python
-for plat_name in ("telegram", "whatsapp", "signal", "your_platform"):
+for plat_name in ("telegram", "your_platform"):
 ```
 
 ---
@@ -436,7 +430,7 @@ After implementing everything, verify with:
 python -m pytest tests/ -q
 
 # Grep for your platform name to find any missed integration points
-grep -r "telegram\|discord\|whatsapp\|slack" gateway/ tools/ agent/ cron/ hermes_cli/ toolsets.py \
+grep -r "telegram\|discord\|slack" gateway/ tools/ agent/ cron/ hermes_cli/ toolsets.py \
   --include="*.py" -l | sort -u
 # Check each file in the output — if it mentions other platforms but not yours, you missed it
 ```

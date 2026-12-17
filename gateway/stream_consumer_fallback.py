@@ -547,7 +547,7 @@ class StreamFallbackMixin:
             # thread_id metadata and reply_to on every commentary is spam.
             _plat = getattr(getattr(self.adapter, "platform", None), "value", None)
             _platform_name = str(_plat or getattr(self.adapter, "name", "")).lower()
-            _needs_reply_anchor = _platform_name in ("buzz", "slack", "mattermost", "feishu")
+            _needs_reply_anchor = _platform_name == "slack"
             with reply_file_off(False):  # a complete message: past the cap it goes out as one file (#152012)
                 result = await self.adapter.send(
                     chat_id=self.chat_id, content=text,

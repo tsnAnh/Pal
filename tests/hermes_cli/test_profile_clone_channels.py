@@ -30,7 +30,7 @@ _SOURCE_ENV = (
     "TELEGRAM_GROUP_ALLOWED_CHATS=-100999\n"
     "DISCORD_BOT_TOKEN=default-discord-token-abcdef\n"
     "DISCORD_ALLOWED_USERS=777\n"
-    "WHATSAPP_ENABLED=true\n"
+    "SLACK_BOT_TOKEN=xoxb-default-slack-token\n"
     "API_SERVER_KEY=default-api-server-key-0123456789\n"
 )
 _SOURCE_CONFIG = {
@@ -52,7 +52,7 @@ def home(tmp_path, monkeypatch):
     monkeypatch.setattr(Path, "home", lambda: tmp_path)
     monkeypatch.setenv("HERMES_HOME", str(root))
     monkeypatch.setattr(hermes_constants, "_default_hermes_root_memo", None)
-    for name in ("TELEGRAM_BOT_TOKEN", "DISCORD_BOT_TOKEN", "API_SERVER_KEY", "WHATSAPP_ENABLED",
+    for name in ("TELEGRAM_BOT_TOKEN", "DISCORD_BOT_TOKEN", "API_SERVER_KEY", "SLACK_BOT_TOKEN",
                  "GATEWAY_MULTIPLEX_PROFILES", "TELEGRAM_ALLOWED_USERS"):
         monkeypatch.delenv(name, raising=False)
     (root / ".env").write_text(_SOURCE_ENV, encoding="utf-8")
@@ -80,7 +80,7 @@ def test_clone_strips_every_channel_credential_but_keeps_model_and_tool_keys(hom
     env_text = (profile_dir / ".env").read_text(encoding="utf-8")
     assert "OPENAI_API_KEY=sk-model-key" in env_text and "FIRECRAWL_API_KEY=fc-tool-key" in env_text
     assert "TELEGRAM" not in env_text and "DISCORD" not in env_text
-    assert "WHATSAPP_ENABLED" not in env_text and "API_SERVER_KEY" not in env_text
+    assert "SLACK_BOT_TOKEN" not in env_text and "API_SERVER_KEY" not in env_text
     cfg = yaml.safe_load((profile_dir / "config.yaml").read_text(encoding="utf-8"))
     assert cfg["model"] == _SOURCE_CONFIG["model"] and cfg["memory"] == _SOURCE_CONFIG["memory"]
     assert (profile_dir / "SOUL.md").read_text(encoding="utf-8") == "Be helpful."
@@ -98,7 +98,7 @@ def test_clone_channels_opt_in_keeps_the_source_channels(home):
     profile_dir = create_profile("twin", clone_config=True, no_alias=True, clone_channels=True)
     assert _fingerprints(profile_dir) == _fingerprints(home)
     assert set(shared_channel_credentials(profile_dir, home)) >= {"telegram", "discord"}
-    assert set(channel_platforms_configured(profile_dir)) >= {"telegram", "discord", "whatsapp", "api_server"}
+    assert set(channel_platforms_configured(profile_dir)) >= {"telegram", "discord", "slack", "api_server"}
     assert gm.build_migration_plan().blocked
 
 
@@ -272,28 +272,22 @@ _SHARED_ENV = (
     "OPENAI_API_KEY=sk\n"
     "GATEWAY_ALLOW_ALL_USERS=true\nGATEWAY_ALLOWED_USERS=1,2\n"
     "GATEWAY_RELAY_ID=gw-1\nGATEWAY_RELAY_SECRET=s\nGATEWAY_RELAY_DELIVERY_KEY=k\n"
-    "WECOM_DM_POLICY=open\nSMS_WEBHOOK_PORT=8700\n"
-    "TWILIO_ACCOUNT_SID=AC1\nTWILIO_AUTH_TOKEN=tw\nTWILIO_PHONE_NUMBER=+1\n"
-    "EMAIL_ADDRESS=a@b\nEMAIL_PASSWORD=p\nEMAIL_SMTP_HOST=smtp\nEMAIL_IMAP_HOST=imap\nEMAIL_ALLOWED_USERS=x@y\n"
+    "MY_CUSTOM_THING=1\n"
 )
 
 
-def test_ownership_inventory_strips_policy_relay_and_aliases_but_keeps_tool_credentials(home):
-    """Gateway-wide policy, relay identity and alias-prefixed keys are channel settings. TWILIO/EMAIL
-    credentials are shared with tools: they leave with the channel only when the source's gateway would
-    run that adapter (email here — complete creds, not disabled); an explicitly disabled channel means
-    the key is a tool credential and stays. Its policy keys (allowlists, ports) go regardless."""
+def test_ownership_inventory_strips_gateway_policy_and_relay_identity(home):
+    """Gateway-wide policy and relay identity (``GATEWAY_RELAY_*``, an alias prefix) are channel
+    settings; model keys and unknown keys stay."""
     (home / ".env").write_text(_SHARED_ENV, encoding="utf-8")
     (home / "config.yaml").write_text(
-        yaml.safe_dump({"model": {"default": "gpt-5", "provider": "openai"},
-                        "platforms": {"sms": {"enabled": False}}}),
-        encoding="utf-8")
+        yaml.safe_dump({"model": {"default": "gpt-5", "provider": "openai"}}), encoding="utf-8")
 
     profile_dir = create_profile("bot3", clone_config=True, no_alias=True)
 
     keys = {line.split("=", 1)[0] for line in (profile_dir / ".env").read_text(encoding="utf-8").splitlines()
             if "=" in line and not line.startswith("#")}
-    assert keys == {"OPENAI_API_KEY", "TWILIO_ACCOUNT_SID", "TWILIO_AUTH_TOKEN", "TWILIO_PHONE_NUMBER"}
+    assert keys == {"OPENAI_API_KEY", "MY_CUSTOM_THING"}
 
 
 @pytest.mark.parametrize(("config", "stripped"), [
@@ -348,7 +342,7 @@ def test_plugin_platform_shared_env_prefixes_follow_the_ownership_rule(home, ena
 
 
 def test_clone_all_drops_directory_shaped_channel_state(home):
-    (home / "google_chat_user_tokens").mkdir()
-    (home / "google_chat_user_tokens" / "u@x.json").write_text("{}", encoding="utf-8")
+    (home / "slack_workspace_tokens").mkdir()
+    (home / "slack_workspace_tokens" / "T1.json").write_text("{}", encoding="utf-8")
     profile_dir = create_profile("full", clone_all=True, no_alias=True)
-    assert not (profile_dir / "google_chat_user_tokens").exists()
+    assert not (profile_dir / "slack_workspace_tokens").exists()

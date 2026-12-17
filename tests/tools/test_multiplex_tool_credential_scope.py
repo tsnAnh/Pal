@@ -38,19 +38,18 @@ def test_scoped_tool_credential_gates_ignore_default_profile_environ(monkeypatch
     assert browser_use_cli.is_legacy_browser_use_cloud_config({"cloud_provider": "browser-use"}) is False
 
 
-def test_weixin_home_channel_resolves_from_profile_scope_not_environ(monkeypatch, secondary_scope):
+def test_home_channel_resolves_from_profile_scope_not_environ(monkeypatch, secondary_scope):
+    from gateway.config import Platform, load_gateway_config
     from gateway.outbound import send as send_message_tool
 
-    class _NoHome:
-        def get_home_channel(self, platform):
-            return None
-
-    monkeypatch.setenv("WEIXIN_HOME_CHANNEL", "wx-default-chat")
-    chat_id, _thread, err = send_message_tool._home_chat_id(_NoHome(), None, "weixin")
+    monkeypatch.setenv("TELEGRAM_BOT_TOKEN", "1:default-token")
+    monkeypatch.setenv("TELEGRAM_HOME_CHANNEL", "tg-default-chat")
+    chat_id, _thread, err = send_message_tool._home_chat_id(load_gateway_config(), Platform.TELEGRAM, "telegram")
     assert chat_id is None and err
-    # The secondary's own .env value is honoured.
-    token = secret_scope.set_secret_scope({"WEIXIN_HOME_CHANNEL": "wx-secondary-chat"})
+    token = secret_scope.set_secret_scope(
+        {"TELEGRAM_BOT_TOKEN": "1:secondary-token", "TELEGRAM_HOME_CHANNEL": "tg-secondary-chat"})
     try:
-        assert send_message_tool._home_chat_id(_NoHome(), None, "weixin") == ("wx-secondary-chat", None, None)
+        assert send_message_tool._home_chat_id(load_gateway_config(), Platform.TELEGRAM, "telegram") == (
+            "tg-secondary-chat", None, None)
     finally:
         secret_scope.reset_secret_scope(token)

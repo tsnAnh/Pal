@@ -12,16 +12,16 @@ from gateway.session_ingress import admit_message
 from gateway.session_results import execution_result
 from persistence_assembly import close_stores_under
 
-CHAT = '15551234567@s.whatsapp.net'
+CHAT = '42'
 
 
 @pytest.mark.asyncio
 async def test_epoch_zero_producer_timestamp_runs_with_local_time_and_keeps_retry_identity(tmp_path, monkeypatch):
-    from plugins.platforms.whatsapp.adapter import WhatsAppAdapter
-    monkeypatch.setenv('WHATSAPP_ALLOWED_USERS', '15551234567')
+    from plugins.platforms.discord.adapter import DiscordAdapter
+    monkeypatch.setenv('DISCORD_ALLOWED_USERS', '42')
     runner = GatewayRunner(GatewayConfig(sessions_dir=tmp_path / 'sessions'))
-    adapter = WhatsAppAdapter(PlatformConfig(enabled=True, extra={'session_path': str(tmp_path / 'wa')}))
-    adapter.gateway_runner, runner.adapters = runner, {Platform.WHATSAPP: adapter}
+    adapter = DiscordAdapter(PlatformConfig(enabled=True, token='fixture-token'))
+    adapter.gateway_runner, runner.adapters = runner, {Platform.DISCORD: adapter}
     authority = await initialize_session_authority(runner, profile_id='default', instance_id='stamp')
     runner._wire_adapter_handlers(adapter)
     stamps = []

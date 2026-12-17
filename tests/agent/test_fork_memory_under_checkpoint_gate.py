@@ -46,14 +46,6 @@ def _fork_site(site):
         import run_agent
 
         return run_agent, (lambda: curator._run_llm_review("prompt")), ()
-    if site == "feishu_comment":
-        from plugins.platforms.feishu import feishu_comment
-        import run_agent
-
-        return run_agent, (lambda: feishu_comment._run_comment_agent("p", client=object(), session_key="")), (
-            patch.object(feishu_comment, "_resolve_model_and_runtime", return_value=("m", {})),
-            patch.object(feishu_comment, "_load_session_history", return_value=[]),
-        )
     raise AssertionError(f"unknown fork site: {site}")
 
 
@@ -79,7 +71,6 @@ def _capture_fork_kwargs(site, *, checkpoint_required):
     return captured
 
 
-_FORK_SITES = ("delegate", "curator", "feishu_comment")
 
 
 @pytest.mark.parametrize("site", _FORK_SITES)

@@ -20,8 +20,8 @@ from gateway.platforms.base import BasePlatformAdapter
 from gateway.platforms.event import MessageEvent, MessageType
 from gateway.session import SessionSource, build_session_key
 
-_OWNER = "signal-owner-uuid"
-_STRANGER = "signal-contact-uuid"
+_OWNER = "owner-id"
+_STRANGER = "contact-id"
 
 
 class _StubAdapter(BasePlatformAdapter):
@@ -62,7 +62,7 @@ class _MessageHandlerRunner(_StubRunner):
 
 def _event(*, internal=False, user_id=_STRANGER):
     source = SessionSource(
-        platform=Platform.SIGNAL, chat_id=user_id, chat_type="dm", user_id=user_id,
+        platform=Platform.TELEGRAM, chat_id=user_id, chat_type="dm", user_id=user_id,
     )
     return MessageEvent(text="hello", message_type=MessageType.TEXT, source=source, internal=internal)
 
@@ -74,7 +74,7 @@ async def _turn_body(_event):
 
 def _adapter(*, runner=None, handler=None):
     adapter = _StubAdapter(
-        PlatformConfig(enabled=True, token="t", typing_indicator=True), Platform.SIGNAL,
+        PlatformConfig(enabled=True, token="t", typing_indicator=True), Platform.TELEGRAM,
     )
     adapter._message_handler = handler or AsyncMock(side_effect=_turn_body)
     adapter._keep_typing = AsyncMock(return_value=None)  # the refresh loop itself: not under test
@@ -207,7 +207,7 @@ class _ReactingAdapter(_StubAdapter):
 
 def _reacting_adapter(runner):
     adapter = _ReactingAdapter(
-        PlatformConfig(enabled=True, token="t", typing_indicator=True), Platform.SIGNAL,
+        PlatformConfig(enabled=True, token="t", typing_indicator=True), Platform.TELEGRAM,
     )
     adapter._message_handler = AsyncMock(side_effect=_turn_body)
     adapter._keep_typing = AsyncMock(return_value=None)

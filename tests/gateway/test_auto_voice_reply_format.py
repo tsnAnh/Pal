@@ -16,18 +16,10 @@ class TestAutoVoiceReplyFormat:
 
 
     @pytest.mark.asyncio
-    @pytest.mark.parametrize(
-        "platform",
-        [Platform.MATRIX, Platform.FEISHU, Platform.WHATSAPP, Platform.SIGNAL],
-    )
+    @pytest.mark.parametrize("platform", [Platform.TELEGRAM])
     async def test_opus_platform_auto_voice_reply_requests_ogg(self, platform):
-        """Every OPUS_VOICE_PLATFORMS member gets an explicit .ogg output path.
-
-        Regression for #14841 (Matrix) / #45557 (Feishu): _send_voice_reply
-        hardcoded .ogg for Telegram only, so Matrix/Feishu voice replies were
-        synthesized as MP3 and delivered as plain attachments instead of
-        native voice bubbles.
-        """
+        """Every OPUS_VOICE_PLATFORMS member gets an explicit .ogg output path, so its voice
+        replies arrive as native voice bubbles instead of plain MP3 attachments."""
         runner = _make_runner()
         adapter = _make_adapter(platform)
         runner.adapters[platform] = adapter

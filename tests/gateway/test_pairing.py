@@ -37,15 +37,15 @@ class TestSplitPairingDirMigration:
         new = home / "platforms" / "pairing"
         legacy.mkdir(parents=True)
         new.mkdir(parents=True)
-        (new / "feishu-approved.json").write_text(json.dumps({
+        (new / "telegram-approved.json").write_text(json.dumps({
             "ou_user": {"user_name": "Alice", "approved_at": 123.0}
         }))
 
         with patch("gateway.pairing.PAIRING_DIR", legacy), patch("gateway.pairing.get_hermes_home", return_value=home):
             store = PairingStore()
-            assert store.is_approved("feishu", "ou_user") is True
+            assert store.is_approved("telegram", "ou_user") is True
 
-        migrated = json.loads((legacy / "feishu-approved.json").read_text())
+        migrated = json.loads((legacy / "telegram-approved.json").read_text())
         assert "ou_user" in migrated
 
 
@@ -372,34 +372,6 @@ class TestApprovalFlow:
             assert code != next_code
 
 
-    def test_whatsapp_legacy_raw_jid_approval_survives_alias_flip(self, tmp_path, monkeypatch):
-        mapping_dir = tmp_path / "whatsapp" / "session"
-        mapping_dir.mkdir(parents=True, exist_ok=True)
-        (mapping_dir / "lid-mapping-999999999999999.json").write_text(
-            json.dumps("15551234567@s.whatsapp.net"),
-            encoding="utf-8",
-        )
-        monkeypatch.setenv("HERMES_HOME", str(tmp_path))
-
-        approved_path = tmp_path / "whatsapp-approved.json"
-        approved_path.write_text(
-            json.dumps(
-                {
-                    "15551234567@s.whatsapp.net": {
-                        "user_name": "Legacy Alice",
-                        "approved_at": time.time(),
-                    }
-                },
-                indent=2,
-            ),
-            encoding="utf-8",
-        )
-
-        with patch("gateway.pairing.PAIRING_DIR", tmp_path):
-            store = PairingStore()
-            assert store.is_approved("whatsapp", "999999999999999@lid") is True
-
-
 # ---------------------------------------------------------------------------
 # Lockout after failed attempts
 # ---------------------------------------------------------------------------
@@ -637,17 +609,17 @@ class TestRevoke:
         with patch("gateway.pairing.PAIRING_DIR", tmp_path), \
                 patch("gateway.pairing._sync_allowlist_add"), patch("gateway.pairing._sync_allowlist_remove"):
             gateway = PairingStore()
-            gateway._approve_user("whatsapp", "15551234567")
-            stale_code = gateway.generate_code("whatsapp", "15551234567@s.whatsapp.net", "Alice")
+            gateway._approve_user("telegram", "user1")
+            stale_code = gateway.generate_code("telegram", "user1", "Alice")
             dashboard, cli = PairingStore(), PairingStore()
-            [request] = dashboard.list_pending("whatsapp")
+            [request] = dashboard.list_pending("telegram")
 
-            assert cli.revoke("whatsapp", "15551234567@s.whatsapp.net") is True
+            assert cli.revoke("telegram", "user1") is True
             if approve_via == "code":
-                assert dashboard.approve_code("whatsapp", stale_code) is None
+                assert dashboard.approve_code("telegram", stale_code) is None
             else:
-                assert dashboard.approve_request("whatsapp", request["request_id"]) is None
-            assert gateway.is_approved("whatsapp", "15551234567") is False
+                assert dashboard.approve_request("telegram", request["request_id"]) is None
+            assert gateway.is_approved("telegram", "user1") is False
 
 
 # ---------------------------------------------------------------------------
@@ -679,9 +651,9 @@ class TestUnreadablePairingFile:
     def test_permission_error_logs_warning_and_returns_empty(self, tmp_path, caplog):
         import logging
 
-        approved_path = tmp_path / "weixin-approved.json"
+        approved_path = tmp_path / "telegram-approved.json"
         approved_path.write_text(
-            '{"o9cq80fake@im.wechat": {"user_name": "x", "approved_at": 0}}'
+            '{"123456789": {"user_name": "x", "approved_at": 0}}'
         )
 
         def fake_read_text(self, *a, **kw):
@@ -728,7 +700,7 @@ class TestProfileScopedStorage:
             store = PairingStore()
         assert store.profile is None
         assert store._dir == tmp_path
-        assert store._approved_path("weixin") == tmp_path / "weixin-approved.json"
+        assert store._approved_path("telegram") == tmp_path / "telegram-approved.json"
 
     def test_default_store_is_not_frozen_at_first_use(self, tmp_path, monkeypatch):
         """Regression test for #93449.
@@ -762,7 +734,7 @@ class TestProfileScopedStorage:
         assert store.profile == "yangyang"
         expected = tmp_path / "profiles" / "yangyang" / "platforms" / "pairing"
         assert store._dir == expected
-        assert store._approved_path("weixin") == expected / "weixin-approved.json"
+        assert store._approved_path("telegram") == expected / "telegram-approved.json"
         # Auto-creates the directory
         assert expected.is_dir()
 
@@ -830,15 +802,15 @@ class TestProfileScopedStorage:
             profile_store = PairingStore(profile="yangyang")
 
         # Approve in the profile store
-        profile_store._approve_user("weixin", "yangyang_user", "杨洋")
+        profile_store._approve_user("telegram", "yangyang_user", "杨洋")
         # And in the global store, a different user
-        global_store._approve_user("weixin", "global_user", "Default")
+        global_store._approve_user("telegram", "global_user", "Default")
 
         # Cross-isolation: each store only sees its own user
-        assert profile_store.is_approved("weixin", "yangyang_user") is True
-        assert profile_store.is_approved("weixin", "global_user") is False
-        assert global_store.is_approved("weixin", "global_user") is True
-        assert global_store.is_approved("weixin", "yangyang_user") is False
+        assert profile_store.is_approved("telegram", "yangyang_user") is True
+        assert profile_store.is_approved("telegram", "global_user") is False
+        assert global_store.is_approved("telegram", "global_user") is True
+        assert global_store.is_approved("telegram", "yangyang_user") is False
 
     def test_profile_uses_distinct_rate_limit_file(self, tmp_path, monkeypatch):
         """Rate-limit state is per-profile, not shared globally — otherwise

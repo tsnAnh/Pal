@@ -200,9 +200,32 @@ def _draft_adapter():
     return adapter
 
 
-def _native_adapter():
-    from tests.gateway.test_stream_consumer_wecom_native import _make_native_streaming_adapter
+def _make_native_streaming_adapter():
+    from gateway.platforms.base import BasePlatformAdapter
 
+    native_type = type(
+        "NativeStreamingAdapter",
+        (BasePlatformAdapter,),
+        {"MAX_MESSAGE_LENGTH": 4096, "SUPPORTS_MESSAGE_EDITING": False, "SUPPORTS_NATIVE_STREAMING": True},
+    )
+    native_type.__abstractmethods__ = frozenset()
+    adapter = native_type.__new__(native_type)
+    adapter._typing_paused = set()
+    adapter._fatal_error_message = None
+    adapter.frames = []
+    adapter.supports_native_streaming = lambda chat_type=None, metadata=None: True
+
+    async def _send_stream_frame(text, *, finalize=False, chat_id=None, reply_to=None, **kwargs):
+        adapter.frames.append({"text": text, "finalize": finalize, "chat_id": chat_id, "reply_to": reply_to})
+        return True
+
+    adapter.send_stream_frame = _send_stream_frame
+    adapter.send = AsyncMock(return_value=SimpleNamespace(success=True, message_id="fallback_msg"))
+    adapter.edit_message = AsyncMock(return_value=SimpleNamespace(success=True))
+    return adapter
+
+
+def _native_adapter():
     adapter = _make_native_streaming_adapter()
     adapter.answer_copies = lambda: sum(1 for f in adapter.frames if f["finalize"] and f["text"] == ANSWER)
     adapter.marker_shown = lambda: any("NO_REPLY" in f["text"] for f in adapter.frames)

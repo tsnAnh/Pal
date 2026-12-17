@@ -9,7 +9,7 @@ from gateway.platforms.event import MessageEvent, MessageType
 from gateway.run import GatewayRunner
 from gateway.session_authority import SessionAuthority, initialize_session_authority
 
-CHAT = '15551234567@s.whatsapp.net'
+CHAT = '15551234567'
 
 
 class _RunningAgent:
@@ -28,14 +28,14 @@ class _RunningAgent:
 
 
 async def _setup(tmp_path, monkeypatch, mode):
-    from plugins.platforms.whatsapp.adapter import WhatsAppAdapter
-    monkeypatch.setenv('WHATSAPP_ALLOWED_USERS', '15551234567')
+    from plugins.platforms.telegram.adapter import TelegramAdapter
+    monkeypatch.setenv('TELEGRAM_ALLOWED_USERS', '15551234567')
     monkeypatch.setenv('HERMES_GATEWAY_BUSY_ACK_ENABLED', 'true')
     monkeypatch.setenv('HERMES_GATEWAY_BUSY_STEER_ACK_ENABLED', 'true')
     monkeypatch.setattr(SessionAuthority, '_schedule', lambda self, ref: None)
     runner = GatewayRunner(GatewayConfig(sessions_dir=tmp_path / 'sessions'))
-    adapter = WhatsAppAdapter(PlatformConfig(enabled=True, extra={'session_path': str(tmp_path / 'wa')}))
-    adapter.gateway_runner, runner.adapters = runner, {Platform.WHATSAPP: adapter}
+    adapter = TelegramAdapter(PlatformConfig(enabled=True, token='t'))
+    adapter.gateway_runner, runner.adapters = runner, {Platform.TELEGRAM: adapter}
     authority = await initialize_session_authority(runner, profile_id='default', instance_id='busy')
     runner._wire_adapter_handlers(adapter)
     sent = []

@@ -218,9 +218,9 @@ def _delivery_platform_routed_from_primary_gateway(platform_name: str) -> bool:
     )
 
 
-# Platforms whose send scopes a thread/topic id to the target chat (Telegram topic, Slack thread_ts,
-# Matrix thread root, Mattermost root post): a chat-only route may authorize a thread in its chat.
-_CHAT_SCOPED_THREAD_PLATFORMS = frozenset({"telegram", "slack", "matrix", "mattermost"})
+# Platforms whose send scopes a thread/topic id to the target chat (Telegram topic, Slack thread_ts):
+# a chat-only route may authorize a thread in its chat.
+_CHAT_SCOPED_THREAD_PLATFORMS = frozenset({"telegram", "slack"})
 
 
 _READ_DISPATCH_ROUTES = object()  # default: read the primary home's table; None means the read failed

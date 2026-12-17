@@ -55,7 +55,7 @@ def test_valid_platform_toolsets_no_runtime_warning(caplog):
     assert not any("#38798" in r.getMessage() for r in caplog.records)
 
 
-@pytest.mark.parametrize("platform", ["teams", "google_chat", "homeassistant"])
+@pytest.mark.parametrize("platform", ["photon", "a2a", "homeassistant"])
 def test_unloaded_plugin_platform_toolset_no_runtime_warning(caplog, platform):
     """Bundled and catalog plugin-platform entries are valid before plugin loading."""
     import hermes_cli.tools_config as _tc
