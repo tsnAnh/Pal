@@ -464,7 +464,7 @@ def _release_shared_session_tabs(cache_key: str, session_info: dict[str, Any]) -
         driven.add(sup_tid)
     for _, info in siblings:
         other_owned.update(_session_explicit_targets(info))
-    if bs.human_holds_shared_browser(session_info):
+    if bs.human_holds_shared_browser(session_info, bs.owner_task_id(cache_key)):
         return
     daemons = _daemons_for_session(cache_key, session_info, exclusive=True)
     current = _daemon_current_targets(daemons)
@@ -486,8 +486,9 @@ def _release_shared_session_tabs(cache_key: str, session_info: dict[str, Any]) -
 
 
 def _human_holds_in_scope(cache_key: str, session_info: dict[str, Any]) -> bool:
+    bs = _bs()
     with _session_owner_scope(cache_key):
-        return _bs().human_holds_shared_browser(session_info)
+        return bs.human_holds_shared_browser(session_info, bs.owner_task_id(cache_key))
 
 
 def _sweep_shared_browser_tabs() -> None:

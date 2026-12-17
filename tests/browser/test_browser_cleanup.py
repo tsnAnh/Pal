@@ -235,44 +235,56 @@ class _FakeSandbox:
         self.browser_id = "abc"  # a relaunch on the same port gets a new /devtools/browser/<id>
         self.launches = 0
         self.port_published = True  # False: the launched Chromium never writes DevToolsActivePort
-        self.timeouts = set()  # argv[0] of execs ("cat", "kill") whose docker/ssh exec times out
+        self.launch_probe_times_out = False
+        self.stop_times_out = False
         self.probe_barrier = None  # holds each liveness probe until a rival session probes too
 
     def run_in(self, env, argv, **kw):
         cmd = " ".join(argv)
-        if _stop_target(argv) is not None and "kill" in self.timeouts:
-            raise subprocess.TimeoutExpired(argv, kw.get("timeout"))
-        if argv[0] in self.timeouts:
-            raise subprocess.TimeoutExpired(argv, kw.get("timeout"))
+        command = _sandbox_command(argv)
+        stop_pid = _stop_target(argv)
+        if stop_pid is not None:
+            if self.stop_times_out:
+                raise subprocess.TimeoutExpired(argv, kw.get("timeout"))
+            self.killed.append(stop_pid)
+            self.running = None
+            return _Completed(0)
         if "setsid" in cmd:
             self.running = 4242
             self.launches += 1
             return _Completed(0, b"4242 777\n")  # pid, start time
-        if argv[0] == "cat" and not self.port_published:
+        if command == "hermes-sandbox-browser-holder":
             return _Completed(1)
-        if "/dev/tcp" in cmd:
+        launch_probe = command == "hermes-sandbox-browser-probe"
+        if launch_probe:
+            if self.launch_probe_times_out:
+                raise subprocess.TimeoutExpired(argv, kw.get("timeout"))
+            if not self.port_published:
+                return _Completed(3)
+        liveness = "/dev/tcp" in cmd
+        if liveness:
             self.probes += 1
             if self.probe_failure == "exit-255":
                 return _Completed(255)
             if self.probe_failure == "timeout":
                 raise subprocess.TimeoutExpired(argv, kw.get("timeout"))
-        if "/dev/tcp" in cmd or argv[0] == "cat":
+        if liveness or launch_probe:
             found = f"9222\n/devtools/browser/{self.browser_id}\n".encode()
             answer = _Completed(0, found) if self.running else _Completed(3)
-            if "/dev/tcp" in cmd and self.probe_barrier is not None:  # answered, then held until the rival probes
+            if liveness and self.probe_barrier is not None:  # answered, then held until the rival probes
                 with contextlib.suppress(threading.BrokenBarrierError):
                     self.probe_barrier.wait(timeout=1.0)
             return answer
-        if _stop_target(argv) is not None:
-            self.killed.append(_stop_target(argv))
-            self.running = None
-            return _Completed(0)
-        return _Completed(1)
+        raise AssertionError(f"unexpected sandbox exec: {argv!r}")
+
+
+def _sandbox_command(argv):
+    return argv[3] if len(argv) > 3 and argv[:2] == ["bash", "-c"] else None
 
 
 def _stop_target(argv):
     """The pid a ``stop_sandbox_browser`` exec signals (its identity check passed), else None."""
-    if argv[:2] == ["bash", "-c"] and "kill -TERM" in argv[2] and len(argv) > 4:
+    if _sandbox_command(argv) == "hermes-sandbox-browser-stop":
         return int(argv[4])
     return None
 
@@ -377,7 +389,7 @@ class TestSandboxBrowserOwnership:
         from terminal_backends import streams
         if failure == "never-ready":
             fake_sandbox.port_published = False
-            monkeypatch.setattr(browser_session_sandbox, "_LAUNCH_TIMEOUT_S", 0.0)
+            monkeypatch.setattr(browser_session_sandbox, "_LAUNCH_TIMEOUT_S", 0.01)
             expected = RuntimeError
         else:
             def interrupted(env, port, user=None):
@@ -392,16 +404,16 @@ class TestSandboxBrowserOwnership:
     def test_a_timed_out_port_wait_is_a_readiness_failure(self, fake_sandbox, monkeypatch):
         from browser import session_sandbox as browser_session_sandbox
         from browser.session_sandbox import create_sandbox_session
-        fake_sandbox.timeouts.add("cat")
+        fake_sandbox.launch_probe_times_out = True
         monkeypatch.setattr(browser_session_sandbox, "_LAUNCH_TIMEOUT_S", 0.01)
-        with pytest.raises(RuntimeError, match="did not expose a DevTools endpoint"):
+        with pytest.raises(RuntimeError, match="never opened its remote-control port"):
             create_sandbox_session("task-A")
         assert fake_sandbox.killed == [4242]
 
     def test_a_timed_out_stop_does_not_crash_the_teardown(self, fake_sandbox, isolated_sessions):
         from browser.session_sandbox import create_sandbox_session
         isolated_sessions["task-A"] = create_sandbox_session("task-A")
-        fake_sandbox.timeouts.add("kill")
+        fake_sandbox.stop_times_out = True
         lifecycle.cleanup_single_session("task-A")
         assert "task-A" not in isolated_sessions
 
@@ -440,16 +452,19 @@ class _FakeContainers:
             self._next_pid += 1
             self.running.setdefault(env, self._next_pid)
             return _Completed(0, f"{self._next_pid} 777\n".encode())
-        if "/dev/tcp" in cmd or argv[0] == "cat":
+        command = _sandbox_command(argv)
+        if command == "hermes-sandbox-browser-holder":
+            return _Completed(1)
+        if "/dev/tcp" in cmd or command == "hermes-sandbox-browser-probe":
             pid = self.running.get(env)
             return _Completed(0, f"9222\n/devtools/browser/{pid}\n".encode()) if pid else _Completed(3)
-        if _stop_target(argv) is not None:
-            pid = _stop_target(argv)
+        pid = _stop_target(argv)
+        if pid is not None:
             self.killed.append((env, pid))
             if self.running.get(env) == pid:
                 del self.running[env]
             return _Completed(0)
-        return _Completed(1)
+        raise AssertionError(f"unexpected sandbox exec: {argv!r}")
 
 
 @pytest.fixture
@@ -579,7 +594,7 @@ class TestSharedBrowserTabCleanup:
         monkeypatch.setattr(lifecycle, "_session_targets", {}, raising=False)
         monkeypatch.setattr(lifecycle, "_hermes_created_tabs", {}, raising=False)
         monkeypatch.setattr(lifecycle, "_browser_prune_locks", {}, raising=False)
-        monkeypatch.setattr(bs, "human_holds_shared_browser", lambda _info: False)
+        monkeypatch.setattr(bs, "human_holds_shared_browser", lambda _info, _task_id: False)
 
     def test_non_last_shared_session_teardown_closes_its_tabs_and_preserves_siblings(
             self, fake_sandbox, isolated_sessions, monkeypatch):
@@ -891,7 +906,7 @@ class TestSharedBrowserTabCleanup:
     def test_human_lease_prevents_shared_tab_closing(self, fake_sandbox, isolated_sessions, monkeypatch):
         from browser.session_sandbox import create_sandbox_session
 
-        monkeypatch.setattr(bs, "human_holds_shared_browser", lambda _info: True)
+        monkeypatch.setattr(bs, "human_holds_shared_browser", lambda _info, _task_id: True)
         monkeypatch.setattr(lifecycle, "MAX_SHARED_BROWSER_TABS", 1, raising=False)
         with _FakeCdpBrowser([_page("T0"), _page("T-A"), _page("T-B")]) as cdp:
             isolated_sessions["task-A"] = {
