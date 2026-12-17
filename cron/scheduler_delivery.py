@@ -652,6 +652,66 @@ def _home_target(platform_name: str, chat_id: str, resolved_from: Optional[str] 
     return target
 
 
+def _origin_delivery_target(job: dict, origin: Optional[dict], skipped: Optional[list]) -> Optional[dict]:
+    if origin:
+        return {"platform": origin["platform"], "chat_id": str(origin["chat_id"]),
+                "thread_id": _origin_delivery_thread(origin), "_resolved_from": "origin"}
+    # No origin (API/script job): fall back to a home channel instead of silently dropping. A saved
+    # home ranked ahead of the one chosen but whose plugin is not loaded is reported, not skipped silently.
+    deliverable = list(_iter_home_target_platforms())
+    unloaded = [n for n in _unloaded._unloaded_home_platforms() if n not in deliverable]
+    for platform_name in _home_target_order(deliverable + unloaded):
+        if platform_name in unloaded:
+            _unloaded._note_unloaded_homes([platform_name], skipped)
+            continue
+        chat_id = _get_home_target_chat_id(platform_name)
+        if chat_id:
+            logger.info(
+                "Job '%s' has deliver=origin but no origin; falling back to %s home channel",
+                job.get("name", job.get("id", "?")), platform_name)
+            # Stands in for the primary conversation (NOT a broadcast): mirror-eligible.
+            return _home_target(platform_name, chat_id, "origin_fallback")
+    return None
+
+
+def _explicit_delivery_target(deliver_value: str, origin: Optional[dict], skipped: Optional[list]) -> Optional[dict]:
+    platform_name, rest = deliver_value.split(":", 1)
+    platform_key = platform_name.lower()
+    from gateway.outbound.send import prepare_send_message_platforms, resolve_send_target
+    prepare_send_message_platforms()
+    # pass_unresolved_references: no model in the loop to react; an unknown-to-directory target
+    # must reach the adapter as written or the job's output is silently lost.
+    chat_id, thread_id, resolution_error = resolve_send_target(
+        platform_key, rest, pass_unresolved_references=True)
+    if resolution_error and _unloaded.moved_platform_hint(platform_key):
+        # No plugin here to parse it; resolve_cron_destination sends it only where a route serves it.
+        chat_id, thread_id, resolution_error = _unloaded._moved_platform_ref(platform_key, rest)
+    if resolution_error:
+        # Recorded in the run result, not only logged: another target reaching its chat must not
+        # hide this one (a saved route to a platform that left core carries its install command).
+        logger.warning("Invalid cron delivery target '%s': %s", deliver_value, resolution_error)
+        if skipped is not None:
+            skipped.append(f"delivery target '{deliver_value}' skipped: {resolution_error}")
+        return None
+    # Chat-only target on the origin chat adopts the origin lane where it is a durable place
+    # (Telegram topic, Slack thread); Matrix/Mattermost threads are per-message ids -> top-level.
+    if (
+        thread_id is None and platform_key in ("telegram", "slack")
+        and origin
+        and str(origin.get("platform") or "").lower() == platform_key
+        and str(origin.get("chat_id")) == str(chat_id)
+        and origin.get("thread_id")
+        and not _origin_thread_is_stale(origin)
+    ):
+        thread_id = origin.get("thread_id")
+    return {
+        "platform": platform_name,
+        "chat_id": chat_id,
+        "thread_id": thread_id,
+        "_resolved_from": "explicit",  # mirror-eligible only under attach_to_session opt-in
+    }
+
+
 def _resolve_single_delivery_target(
     job: dict, deliver_value: str, *, from_broadcast: bool = False, skipped: Optional[list] = None
 ) -> Optional[dict]:
@@ -678,66 +738,10 @@ def _resolve_single_delivery_target(
         return _resolve_bot_chat_target(job, bot_chat_profile)
 
     if deliver_value == "origin":
-        if origin:
-            return {
-                "platform": origin["platform"],
-                "chat_id": str(origin["chat_id"]),
-                "thread_id": _origin_delivery_thread(origin),
-                "_resolved_from": "origin",  # provenance for _target_mirror_eligible
-            }
-        # No origin (API/script job): fall back to a home channel instead of silently dropping. A saved
-        # home ranked ahead of the one chosen but whose plugin is not loaded is reported, not skipped silently.
-        deliverable = list(_iter_home_target_platforms())
-        unloaded = [n for n in _unloaded._unloaded_home_platforms() if n not in deliverable]
-        for platform_name in _home_target_order(deliverable + unloaded):
-            if platform_name in unloaded:
-                _unloaded._note_unloaded_homes([platform_name], skipped)
-                continue
-            chat_id = _get_home_target_chat_id(platform_name)
-            if chat_id:
-                logger.info(
-                    "Job '%s' has deliver=origin but no origin; falling back to %s home channel",
-                    job.get("name", job.get("id", "?")), platform_name)
-                # Stands in for the primary conversation (NOT a broadcast): mirror-eligible.
-                return _home_target(platform_name, chat_id, "origin_fallback")
-        return None
+        return _origin_delivery_target(job, origin, skipped)
 
     if ":" in deliver_value:
-        platform_name, rest = deliver_value.split(":", 1)
-        platform_key = platform_name.lower()
-        from gateway.outbound.send import prepare_send_message_platforms, resolve_send_target
-        prepare_send_message_platforms()
-        # pass_unresolved_references: no model in the loop to react; an unknown-to-directory target
-        # must reach the adapter as written or the job's output is silently lost.
-        chat_id, thread_id, resolution_error = resolve_send_target(
-            platform_key, rest, pass_unresolved_references=True)
-        if resolution_error and _unloaded.moved_platform_hint(platform_key):
-            # No plugin here to parse it; resolve_cron_destination sends it only where a route serves it.
-            chat_id, thread_id, resolution_error = _unloaded._moved_platform_ref(platform_key, rest)
-        if resolution_error:
-            # Recorded in the run result, not only logged: another target reaching its chat must not
-            # hide this one (a saved route to a platform that left core carries its install command).
-            logger.warning("Invalid cron delivery target '%s': %s", deliver_value, resolution_error)
-            if skipped is not None:
-                skipped.append(f"delivery target '{deliver_value}' skipped: {resolution_error}")
-            return None
-        # Chat-only target on the origin chat adopts the origin lane where it is a durable place
-        # (Telegram topic, Slack thread); Matrix/Mattermost threads are per-message ids -> top-level.
-        if (
-            thread_id is None and platform_key in ("telegram", "slack")
-            and origin
-            and str(origin.get("platform") or "").lower() == platform_key
-            and str(origin.get("chat_id")) == str(chat_id)
-            and origin.get("thread_id")
-            and not _origin_thread_is_stale(origin)
-        ):
-            thread_id = origin.get("thread_id")
-        return {
-            "platform": platform_name,
-            "chat_id": chat_id,
-            "thread_id": thread_id,
-            "_resolved_from": "explicit",  # mirror-eligible only under attach_to_session opt-in
-        }
+        return _explicit_delivery_target(deliver_value, origin, skipped)
     platform_name = deliver_value
     home_provenance = None if from_broadcast else "home"
     if origin and origin.get("platform") == platform_name:

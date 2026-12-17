@@ -34,7 +34,7 @@ def session_action_allowed(session, task_id: str, session_key: str) -> bool:
         return True
     if session_key and session_key == session.session_key:
         return True
-    from terminal_backends.process_registry_results import _owns_result
+    from terminal_backends.process_registry_results import _owns_result  # health: allow PLC0415 -- the import raises `import tools.process_registry_access` from 49 to 323 modules; loaded only when a session action is checked
     # Compression continuations: the CLI and TUI rotate the session key, /v1/runs the task id
     # (its session key is a fresh run id per run), so either lineage ties the caller to its process.
     if (task_id and _owns_result(task_id, owner)) or (session_key and _owns_result(session_key, session.session_key)):

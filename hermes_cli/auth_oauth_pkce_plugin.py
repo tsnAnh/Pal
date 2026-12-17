@@ -692,7 +692,7 @@ def login(
     if open_browser and _can_open_graphical_browser():
         try:
             webbrowser.open(session.auth_url)
-        except Exception:
+        except (webbrowser.Error, OSError):
             print("Could not open the browser automatically; use the URL above.")
     try:
         tokens = session.wait_for_callback(

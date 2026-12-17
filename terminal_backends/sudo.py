@@ -21,6 +21,7 @@ from agent.redact_secret_sources import MIN_KNOWN_SECRET_CHARS, publish_secret_s
 from hermes_constants import get_hermes_home
 from terminal_backends.sudo_askpass import SUDO_ASKPASS_PREFIX, SUDO_ASKPASS_SUFFIX
 from utils import env_var_enabled
+from terminal_backends.sudo_askpass import SUDO_ASKPASS_TIMEOUT_TOKEN, build_prologue, has_background_sudo, has_own_stdin_or_askpass, sudo_command_words
 
 # Log-record parity with the origin module.
 logger = logging.getLogger("tools.terminal_tool")
@@ -513,7 +514,8 @@ def _transform_sudo_command(
     the result is ``terminal_tool_sudo_askpass.build_prologue`` + the askpass rewrite, with ONE
     password line as ``sudo_stdin``; the prologue reads that line so the rest of stdin reaches
     the command untouched, and hands the password to each sudo through an askpass helper."""
-    from tools.terminal_tool import _get_sudo_password_callback
+    from agent.secret_scope import get_secret  # health: allow PLC0415 -- tests patch `agent.secret_scope.get_secret` at its source; the call-time lookup keeps that patch effective
+    from tools.terminal_tool import _get_sudo_password_callback  # health: allow PLC0415 -- tools.terminal_tool imports terminal_backends.environment, which imports this module at its top; import-time cycle
     if command is None:
         return None, None
     transformed, sudo_count = _rewrite_real_sudo_invocations(command)
@@ -523,7 +525,6 @@ def _transform_sudo_command(
     # Scope-aware read: under multiplex the process env may hold another profile's SUDO_PASSWORD;
     # unscoped callers (UnscopedSecretError) keep the os.environ read.
     try:
-        from agent.secret_scope import get_secret
         _configured_password = get_secret("SUDO_PASSWORD")
     except Exception:
         _configured_password = os.environ.get("SUDO_PASSWORD")
@@ -550,10 +551,6 @@ def _transform_sudo_command(
     if has_configured_password or sudo_password:
         # Registered before the line reaches stdin, so no output of this command can carry it unmasked.
         _register_piped_sudo_password(sudo_password)
-        from terminal_backends.sudo_askpass import (
-            SUDO_ASKPASS_TIMEOUT_TOKEN, build_prologue, has_background_sudo, has_own_stdin_or_askpass,
-            sudo_command_words,
-        )
         # sudo -S reads one line per invocation: compound `sudo a && sudo b` needs one line each.
         # The askpass form gets the same lines: its prologue takes them off stdin once the helper
         # is set up, and leaves them for ``-S`` when setup fails at run time.

@@ -7,6 +7,7 @@ import pytest
 from tools.calls import handle_function_call
 from tools.devices_tool import DEVICE_TOOL_NAME
 from tools.registry import registry
+from tools.devices_tool import DEVICE_TOOL_NAME
 from tools.user_device.dispatch import device_dispatch
 
 _SKILL = "---\nname: flat-shape-skill\ndescription: Use when probing. Does nothing.\n---\n# Probe\nbody\n"

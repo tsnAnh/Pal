@@ -23,6 +23,7 @@ from terminal_backends.remote_common import (
     bash_argv, client_env_with, exec_group_kill_script, launch_remote_kill, load_hermes_env_vars, prepend_unset,
     record_exec_group, resolve_passthrough_env, run_capture, wait_remote_kills)
 from utils.spill_safety import ensure_owned_private_dir
+from terminal_backends.config import coerce_ssh_remote_cwd
 
 logger = logging.getLogger(__name__)
 
@@ -134,7 +135,6 @@ class SSHEnvironment(BaseEnvironment):
                  timeout: int = 60, port: int = 22, key_path: str = "",
                  probe_only: bool = False, sync_files: bool = True, persistent: bool = True,
                  passthrough_env: bool = True):
-        from terminal_backends.config import coerce_ssh_remote_cwd
 
         # cwd may be a raw terminal.cwd naming a directory on the machine running Hermes; coercion is
         # idempotent, so callers that already coerced are unaffected.

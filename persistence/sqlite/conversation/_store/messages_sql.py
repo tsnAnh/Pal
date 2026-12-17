@@ -5,11 +5,12 @@ from __future__ import annotations
 import json
 import logging
 import re
-from typing import Any
+from typing import Any, Optional
 from session_rules.turns import (
     MODEL_ONLY_DISPLAY_METADATA_KEY,
 )
 from persistence.sqlite._schema_ddl import _sql_json_extract
+from persistence.sqlite._state.common import _json_or
 from persistence.sqlite.conversation._store.rules import (
     _sanitize_surrogates, coerce_epoch,
 )
@@ -147,3 +148,38 @@ def _stale_holder(row, now: float) -> bool:
     """A lock/lease row whose holder is expired or a provably dead local process."""
     from process_identity import holder_process_is_dead
     return float(row["expires_at"]) <= now or holder_process_is_dead(row["holder"])
+
+
+def _encode_display_metadata(display_metadata: Any) -> Optional[str]:
+    """Serialize ``display_metadata`` for its TEXT column; an already-serialized JSON string
+    (import/replace paths) is not double-encoded."""
+    if not display_metadata:
+        return None
+    if isinstance(display_metadata, str):
+        display_metadata = _json_or(display_metadata, _INVALID, "Ignoring non-JSON display metadata on write")
+        if display_metadata is _INVALID:
+            return None
+        if not isinstance(display_metadata, dict):
+            logger.warning("Ignoring non-object display metadata on write")
+            return None
+    elif not isinstance(display_metadata, dict):
+        logger.warning("Ignoring unexpected display metadata type on write: %s", type(display_metadata).__name__)
+        return None
+    return json.dumps(display_metadata)
+
+
+def _decode_display_metadata(raw: Any) -> Optional[dict[str, Any]]:
+    """Decode a ``display_metadata`` column to a dict (never raw TEXT: the desktop does ``'task_count'
+    in meta``). Pre-guard rows are double-encoded, so a second string layer is unwrapped."""
+    if raw is None:
+        return None
+    meta = raw
+    for _ in range(2):  # pre-guard rows carry a second string layer
+        if isinstance(meta, str):
+            meta = _json_or(meta, _INVALID, "Ignoring invalid display metadata on message row")
+    if meta is _INVALID:
+        return None
+    if not isinstance(meta, dict):
+        logger.warning("Ignoring non-object display metadata on message row")
+        return None
+    return meta

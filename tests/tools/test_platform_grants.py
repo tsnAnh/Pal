@@ -265,7 +265,7 @@ def _bot_authored(stack, monkeypatch, owner):
 
 
 def _kit_wake(stack, monkeypatch, owner):
-    owner.update(platform="webhook", turn_event=SimpleNamespace(internal=True, carries_member_content=False))
+    owner.update(platform="webhook", turn_event=SimpleNamespace(internal=True, carries_member_content=False, turn_origin=lambda: None))
 
 
 def _delegated(stack, monkeypatch, owner):
@@ -277,12 +277,12 @@ def _background(stack, monkeypatch, owner):
 
 
 def _member_content(stack, monkeypatch, owner):
-    owner["turn_event"] = SimpleNamespace(internal=False, carries_member_content=True)
+    owner["turn_event"] = SimpleNamespace(internal=False, carries_member_content=True, turn_origin=lambda: None)
 
 
 def _non_owner_human(stack, monkeypatch, owner):
     owner.update(platform="slack", actor_id="U0MEMBER",
-                 turn_event=SimpleNamespace(internal=False, carries_member_content=False))
+                 turn_event=SimpleNamespace(internal=False, carries_member_content=False, turn_origin=lambda: None))
 
 
 def _member_lane(stack, monkeypatch, owner):

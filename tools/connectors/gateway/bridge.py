@@ -7,7 +7,6 @@ from typing import Any, Callable, Optional, Sequence
 
 from tools.connectors.gateway.config import connectors_available, guest_identity_pending
 from tools.connectors.gateway.errors import GatewayAuthError, GatewayUnavailable, ToolGatewayError
-from tools.connectors.gateway.files import execute_with_files, model_parameters
 from tools.connectors.gateway.merge import fill_remote_failure, splice_remote_results
 from tools.connectors.gateway.names import parse_connector_name, vendor_slug_candidates
 from tools.managed_gateway_identity import CallRef
@@ -98,6 +97,8 @@ def connector_describe(
                   for parsed in map(parse_connector_name, names) if parsed is not None}
         if not wanted:
             return ConnectorLeg()
+        from tools.connectors.gateway.files import model_parameters  # health: allow PLC0415 -- files pulls the device-transfer stack: `import tools.connectors.gateway.bridge` is 114 modules lazy, 1325 eager, and evals/brevity imports it through the gateway
+
         client = client_factory() if client_factory else _default_client_factory(call)
         schemas = client.schemas(list(dict.fromkeys(slug for slugs in wanted.values() for slug in slugs)))["schemas"]
         tools: dict[str, Any] = {}
@@ -153,6 +154,7 @@ def run_remote(
 
 def _execute(connect: Callable[[], Any], planned: list, task_id: Optional[str],
              dispatch_id: Optional[str]) -> list[dict[str, Any]]:
+    from tools.connectors.gateway.files import execute_with_files  # health: allow PLC0415 -- files pulls the device-transfer stack: `import tools.connectors.gateway.bridge` is 114 modules lazy, 1325 eager, and evals/brevity imports it through the gateway
     try:
         return splice_remote_results(planned, execute_with_files(connect(), planned, task_id))
     except ToolGatewayError as exc:

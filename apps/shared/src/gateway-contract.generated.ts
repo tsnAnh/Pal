@@ -9953,11 +9953,11 @@ export interface RpcMethods {
   'llm.oneshot': { params: LlmOneshotParams; result: LlmOneshotResult }
   /** Facts about the machine running this backend and its OS account, for the desktop first run. */
   'machine.facts': { params: Params; result: MachineFactsResult }
-  /** Deprecated: always ``{servers: []}`` (the bundled MCP catalog is gone); removed next release. */
+  /** Curated MCP presets with per-profile installed/enabled state and the env keys each needs. */
   'mcp.catalog': { params: ProfileParams; result: McpCatalogResult }
   /** Rename one account of a connector; its sign-in moves with it. An unknown account is 4064, a name that is taken 4090, an invalid name 4063. */
   'mcp.servers.accounts.rename': { params: McpAccountRenameParams; result: McpAccountRenameResult }
-  /** Add a server to the profile's config from a CLI preset and/or an explicit config. */
+  /** Add a server to the profile's config from a catalog preset and/or an explicit config. */
   'mcp.servers.add': { params: McpServersAddParams; result: McpServersAddResult }
   /** Configured MCP servers for the (scoped) profile, secrets redacted to env-key names. */
   'mcp.servers.list': { params: ProfileParams; result: McpServersListResult }
@@ -11003,11 +11003,11 @@ export interface CanonicalRpcMethods {
   'mcp.actions.auto_approve.get': { params: McpAutoApproveGetParams; result: McpAutoApproveGetResult }
   /** Turn the per-chat auto-approve switch on or off. Off by default, kept in memory for this chat only (a new chat, a reset or a gateway restart starts off), and the only way to set it. Refused with permission_denied unless the caller may approve in this chat and the chat is eligible (see mcp.actions.auto_approve.get). Money steps are never auto-approved. */
   'mcp.actions.auto_approve.set': { params: McpAutoApproveSetParams; result: McpAutoApproveSetResult }
-  /** Deprecated: always ``{servers: []}`` (the bundled MCP catalog is gone); removed next release. */
+  /** Curated MCP presets with per-profile installed/enabled state and the env keys each needs. */
   'mcp.catalog': { params: ProfileParams; result: McpCatalogResult }
   /** Rename one account of a connector; its sign-in moves with it. An unknown account is 4064, a name that is taken 4090, an invalid name 4063. */
   'mcp.servers.accounts.rename': { params: McpAccountRenameParams; result: McpAccountRenameResult }
-  /** Add a server to the profile's config from a CLI preset and/or an explicit config. */
+  /** Add a server to the profile's config from a catalog preset and/or an explicit config. */
   'mcp.servers.add': { params: McpServersAddParams; result: McpServersAddResult }
   /** Relay a client-captured redirect into a client_redirect_uri flow. */
   'mcp.servers.oauth.callback': { params: McpOauthCallbackParams; result: McpOauthCallbackResult }

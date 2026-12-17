@@ -10,6 +10,7 @@ from tools.message_agent_tool import message_agent_tool
 from bots import roster_probe as bot_mode_probe
 from bots import relay as bot_relay
 from tools import bot_thread_identity as identity
+from tools.message_agent_tool import message_agent_tool
 from tools import bot_thread_ledger as ledger
 from tools.bot_thread_ledger import PageRequest
 

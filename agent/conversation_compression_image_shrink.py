@@ -406,8 +406,8 @@ def _shrink_data_url(
             # accept an unverifiable byte-larger blob.
             ok = len(resized) < len(url)
         return (resized, False) if ok else (None, True)
-    except Exception as exc:
-        logger.warning("image-shrink recovery: re-encode failed — %s", exc)
+    except Exception:
+        logger.warning("image-shrink recovery: re-encode failed", exc_info=True)
         return None, triggered_by is not None
 
 
@@ -451,7 +451,7 @@ def try_shrink_image_parts_in_messages(
         return False
     try:
         from tools.vision_tools import _resize_image_for_vision
-    except Exception as exc:
+    except ImportError as exc:
         logger.warning("image-shrink recovery: vision_tools unavailable — %s", exc)
         return False
     effective_target = (

@@ -328,9 +328,9 @@ def _refresh_name_dependent_defs(merged: list, dropped: set, fresh: dict) -> lis
     not build is rewritten from its registry schema against the final names. Nothing dropped: bytes untouched."""
     if not dropped:
         return merged
-    from tools.schemas import _DYNAMIC_SCHEMA_REWRITERS
-    from tools.registry import registry
-    from tools.schema_sanitizer import sanitize_tool_schemas
+    from tools.schemas import _DYNAMIC_SCHEMA_REWRITERS  # health: allow PLC0415 -- importing the tool stack at module top raises `import agent.tool_snapshot` from 288 to 1934 modules; loaded only when a drop rewrites schemas
+    from tools.registry import registry  # health: allow PLC0415 -- importing the tool stack at module top raises `import agent.tool_snapshot` from 288 to 1934 modules; loaded only when a drop rewrites schemas
+    from tools.schema_sanitizer import sanitize_tool_schemas  # health: allow PLC0415 -- importing the tool stack at module top raises `import agent.tool_snapshot` from 288 to 1934 modules; loaded only when a drop rewrites schemas
     available = {_def_name(t) for t in merged}
 
     def _current(tool):

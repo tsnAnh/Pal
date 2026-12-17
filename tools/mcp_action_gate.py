@@ -20,6 +20,8 @@ from typing import TYPE_CHECKING, Any, Callable, Mapping, Optional
 
 from tools.mcp_accounts import display_name
 from tools.registry import tool_error
+from tools.mcp.models import _key_name, _key_visible_in_scope, get_runtime_store
+from tools.mcp.schema import mcp_prefixed_tool_name
 
 if TYPE_CHECKING:
     from tools.send_rules import Destination
@@ -231,8 +233,8 @@ def build_card(server_name: str, tool_name: str, args: Mapping) -> dict:
 
 def _approve(server_name: str, tool_name: str, args: Mapping, prefixed: str,
              destination: Optional[Destination]) -> Optional[str]:
-    from approval import gate as approval
-    from tools import send_rules
+    from approval import gate as approval  # health: allow PLC0415 -- approval.gate reaches tools.mcp_action_gate while it is initializing; import-time cycle
+    from tools import send_rules  # health: allow PLC0415 -- tools.send_rules reaches tools.mcp_action_gate while it is initializing; import-time cycle
     card = build_card(server_name, tool_name, args)
     draft = card["draft"]
     result = approval.request_draft_approval(
@@ -252,9 +254,8 @@ def prompting_call(prefixed: str) -> Optional[tuple[str, str]]:
     """``(server, tool)`` when a call to the connector tool registered as ``prefixed`` raises the owner's card in
     ``gate``: an action, or a read of a connector whose reads ask. None for a read, a refused step and any tool
     this process holds no action policy for."""
-    from tools import mcp_connector_policy
-    from tools.mcp.models import _key_name, _key_visible_in_scope, _mcp_registry_scope, get_runtime_store
-    from tools.mcp.schema import mcp_prefixed_tool_name
+    from tools.mcp.models import _mcp_registry_scope  # health: allow PLC0415 -- tests patch `tools.mcp.models._mcp_registry_scope` at its source; the call-time lookup keeps that patch effective
+    from tools import mcp_connector_policy  # health: allow PLC0415 -- tools.mcp_connector_policy imports ACTION from this module; import-time cycle
     store = get_runtime_store()
     scope = _mcp_registry_scope()
     for key, policy in list(store.action_policies.items()):

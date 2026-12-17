@@ -32,6 +32,7 @@ from tools.mcp.models import (
 )
 from utils import is_truthy_value
 from utils.text import strip_tool_metadata_text, strip_unicode_tags
+from approval import context as _ctx
 
 logger = logging.getLogger("tools.mcp.client")
 
@@ -697,9 +698,8 @@ class ElicitationHandler:
         return _invoke
 
     def _ask(self, message: str, schema: dict, ended: Callable[[], bool] = lambda: False) -> FormOutcome:
-        from approval import context as _ctx
-        from approval.prompt import request_elicitation_consent
 
+        from approval.prompt import request_elicitation_consent  # health: allow PLC0415 -- tests patch `approval.prompt.request_elicitation_consent` at its source; the call-time lookup keeps that patch effective
         asker = current_form_asker()
         if asker is not None and not _ctx._no_user_can_answer():
             return ask_form(asker, self.server_name, message, schema, ended)

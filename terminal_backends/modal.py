@@ -23,6 +23,7 @@ from terminal_backends.file_sync import (
     FileSyncManager, iter_sync_files, quoted_mkdir_command, quoted_rm_command, unique_parent_dirs)
 from terminal_backends.remote_common import bash_argv, ensure_lazy_dep
 from utils import read_json_or_empty
+from agent.secret_scope import serves_routed_profile
 
 logger = logging.getLogger(__name__)
 
@@ -169,8 +170,8 @@ def _routed_token_pair() -> tuple[str, str] | None:
     profile, else None: a single-profile process keeps the SDK's own resolution (process env, then
     the ``modal`` CLI login in ``~/.modal.toml``). Without an explicit client the SDK uses one
     process-wide client built from ``os.environ``, which holds the launch profile's tokens."""
-    from agent.secret_scope import get_secret, serves_routed_profile
 
+    from agent.secret_scope import get_secret  # health: allow PLC0415 -- tests patch `agent.secret_scope.get_secret` at its source; the call-time lookup keeps that patch effective
     if not serves_routed_profile():
         return None
     token_id, token_secret = ((get_secret(name) or "").strip()

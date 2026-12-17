@@ -984,8 +984,7 @@ def _make_check_fn(server_name: str):
     stale connection lingers. With no declaration registered the check is the connection check
     alone. Returns a plain bool: the registry caches ``bool(fn())``.
     """
-    from tools.mcp.models import _resolve_server_key
-    from tools.mcp_accounts import split
+    from tools.mcp_accounts import split  # health: allow PLC0415 -- tests patch `tools.mcp_accounts.split` at its source; the call-time lookup keeps that patch effective
     if (ref := split(server_name)) is not None:
         return _make_account_check_fn(ref.slug)
 
@@ -1192,7 +1191,6 @@ def _restore_server_toolset_alias(key) -> None:
 
 def _remove_server_scope(key, scope: Optional[str]) -> None:
     """Remove one profile's MCP overlay for a shared live connection."""
-    from tools.registry import registry
 
     server_name = _key_name(key)
     registered_as = registration_name(server_name)

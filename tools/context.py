@@ -67,6 +67,7 @@ from dataclasses import dataclass
 from typing import Optional, TypedDict
 
 from utils import env_var_enabled
+from agent.vault_backends import unlock as vault_unlock
 
 logger = logging.getLogger(__name__)
 
@@ -276,8 +277,8 @@ def hosted_tool_refusal(tool_name: str) -> Optional[str]:
 def _home_elsewhere() -> bool:
     """Whether a plugin runs this process's profile elsewhere (the home a multi-profile host has
     bound for the caller). Kept per home, so asking at every hook event is cheap."""
-    from hermes_cli.profiles_run_elsewhere import home_runs_elsewhere
-    from hermes_constants import get_hermes_home
+    from hermes_constants import get_hermes_home  # health: allow PLC0415 -- tests patch `hermes_constants.get_hermes_home` at its source; the call-time lookup keeps that patch effective
+    from hermes_cli.profiles_run_elsewhere import home_runs_elsewhere  # health: allow PLC0415 -- tests patch `hermes_cli.profiles_run_elsewhere.home_runs_elsewhere` at its source; the call-time lookup keeps that patch effective
     return home_runs_elsewhere(get_hermes_home())
 
 
@@ -293,11 +294,11 @@ def host_feature_enabled(feature: str) -> bool:
 def host_feature_refusal(feature: str, what: str) -> Optional[str]:
     """:func:`host_feature_enabled` as a message for *what*: the refusal in a hosted scope, the
     run-elsewhere message for a profile a plugin runs elsewhere, else ``None``."""
+    from hermes_cli.profiles_run_elsewhere import run_elsewhere_for_home  # health: allow PLC0415 -- tests patch `hermes_cli.profiles_run_elsewhere.run_elsewhere_for_home` at its source; the call-time lookup keeps that patch effective
+    from hermes_constants import get_hermes_home  # health: allow PLC0415 -- tests patch `hermes_constants.get_hermes_home` at its source; the call-time lookup keeps that patch effective
     if host_feature_enabled(feature):
         return None
     if not _hosted():
-        from hermes_cli.profiles_run_elsewhere import run_elsewhere_for_home
-        from hermes_constants import get_hermes_home
         if (elsewhere := run_elsewhere_for_home(get_hermes_home())) is not None:
             return elsewhere.message()
     return _message(what, f"it uses this host's {feature.replace('_', ' ')}")
@@ -316,8 +317,7 @@ def prompt_callback_accessors():
     (lazy: terminal_tool imports approval.gate at load, so a top-level import risks a cycle).
     Add a new per-thread prompt here — a callback missing from this table is silently absent on
     every parallel/timeout worker, so the tool believes nobody can answer."""
-    from agent.vault_backends import unlock as vault_unlock
-    from tools import terminal_tool as tt
+    from tools import terminal_tool as tt  # health: allow PLC0415 -- terminal_tool imports approval.gate at load, so a top-level import is an import-time cycle
 
     return ((tt._get_approval_callback, tt.set_approval_callback),
             (tt._get_sudo_password_callback, tt.set_sudo_password_callback),

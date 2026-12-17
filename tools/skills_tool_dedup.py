@@ -43,7 +43,7 @@ def dedup_skill_view(task_id, name, file_path, payload: dict, result: str) -> st
     if (not task_id or payload.get("setup_needed")
             or payload.get("readiness_status") == "setup_needed"):
         return None
-    from approval.context import _approval_tool_call_id
+    from approval.context import _approval_tool_call_id  # health: allow PLC0415 -- the import raises `import tools.skills_tool_dedup` from 66 to 330 modules; loaded only when a skill view is deduplicated
 
     resolved = str(payload.get("name") or name)
     key = (resolved, file_path or "")

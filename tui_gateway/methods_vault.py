@@ -190,6 +190,8 @@ def _(rid, params: dict) -> dict:
     if secret is not None and not isinstance(secret, dict):
         return _err(rid, 5095, "secret must be an object")  # ty: ignore[unresolved-reference]  # rebound onto server.py globals
     secret = secret or {}
+    if "identifier" in secret and not str(secret["identifier"] or "").strip():
+        return _err(rid, 5095, "identifier cannot be blank")  # ty: ignore[unresolved-reference]  # rebound onto server.py globals
     try:
         meta = get_vault_store().update_item(
             item_id,

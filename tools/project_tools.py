@@ -12,6 +12,7 @@ import logging
 import os
 from typing import Callable, Optional
 
+from hermes_cli import projects_db as pdb
 from tools.registry import registry
 
 logger = logging.getLogger(__name__)
@@ -65,7 +66,6 @@ def _apply_workspace(task_id: Optional[str], path: Optional[str], name: str) -> 
 
 
 def _resolve(conn, token: str):
-    from hermes_cli import projects_db as pdb
     token = (token or "").strip()
     if not token:
         return None
@@ -86,7 +86,6 @@ def _activated(proj, task_id: Optional[str]) -> str:
     no session found) switches the profile-global pointer instead. A live session that moves owns
     its workspace, so it leaves the pointer alone (a background chat would otherwise redirect the
     sidebar)."""
-    from hermes_cli import projects_db as pdb
     primary = _primary_path(proj)
     moved, reason = _apply_workspace(task_id, primary, proj.name)
     if not moved:
@@ -107,14 +106,13 @@ def _calling_session_project_id(conn, task_id: Optional[str]) -> tuple[bool, Opt
     workspace (``cwd_source``) in the terminal override table, and a Desktop or TUI chat the gateway
     owns runs its turn with its frozen policy bound (its ``cwd`` is the workspace); any other caller
     (CLI, scripts, kanban) is unscoped and falls back to the profile-global pointer."""
-    from hermes_cli import projects_db as pdb
-    from tools.terminal_tool import resolve_task_overrides
+    from tools.terminal_tool import resolve_task_overrides  # health: allow PLC0415 -- importing tools.terminal_tool at module top raises `import tools.project_tools` from 247 to 901 modules
     overrides = resolve_task_overrides(task_id) if task_id else {}
     if "cwd_source" in overrides:
         cwd = overrides.get("cwd") if overrides["cwd_source"] == "session" else overrides.get("host_workspace")
     else:
         try:
-            from gateway.session_policy import active_policy
+            from gateway.session_policy import active_policy  # health: allow PLC0415 -- the gateway package is absent in some installs; the ImportError fallback needs the import to stay lazy
         except ImportError:  # install without the gateway package: no gateway turn can be running
             return False, None
         policy = active_policy()
@@ -126,7 +124,6 @@ def _calling_session_project_id(conn, task_id: Optional[str]) -> tuple[bool, Opt
 
 
 def project_list(task_id: Optional[str] = None) -> str:
-    from hermes_cli import projects_db as pdb
     with pdb.connect_closing() as conn:
         # Another tab's switch moves the profile-global pointer; this chat's project is its own cwd.
         scoped, active = _calling_session_project_id(conn, task_id)
@@ -146,7 +143,6 @@ def project_create(name: str, path: Optional[str] = None, task_id: Optional[str]
     name = (name or "").strip()
     if not name:
         return json.dumps({"success": False, "error": "name is required"})
-    from hermes_cli import projects_db as pdb
     folder = (path or "").strip()
     if folder:
         folder = os.path.abspath(os.path.expanduser(folder))
@@ -170,7 +166,6 @@ def project_create(name: str, path: Optional[str] = None, task_id: Optional[str]
 
 
 def project_switch(project: str, task_id: Optional[str] = None) -> str:
-    from hermes_cli import projects_db as pdb
     with pdb.connect_closing() as conn:
         proj = _resolve(conn, project)
         if proj is None:

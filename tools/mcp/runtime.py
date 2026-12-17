@@ -546,6 +546,7 @@ def shutdown_mcp_servers(*, scope: Optional[str] = None, names: Optional[set] = 
     Passing ``scope=None`` with ``names={...}`` stops only the named unscoped servers;
     passing a concrete ``scope`` restricts shutdown to that profile scope.
     """
+    from agent.async_utils import safe_schedule_threadsafe  # health: allow PLC0415 -- tests patch `agent.async_utils.safe_schedule_threadsafe` at its source; the call-time lookup keeps that patch effective
     wildcard = scope is None and names is None
     with _store.lock:
         selected = [key for key in _store.servers if wildcard or _store.scope_keys.get(key) == scope]
@@ -595,14 +596,13 @@ def shutdown_mcp_servers(*, scope: Optional[str] = None, names: Optional[set] = 
         with _store.lock:
             loop = _store.loop
         if loop is not None and loop.is_running():
-            from agent.async_utils import safe_schedule_threadsafe
 
             future = safe_schedule_threadsafe(_shutdown(), loop, logger=logger, log_message="MCP shutdown: failed to schedule")
             if future is not None:
                 try:
                     future.result(timeout=timeout)
                 except BaseException as exc:
-                    logger.debug("Error during MCP shutdown: %s", exc)
+                    logger.debug("Error during MCP shutdown: %s", exc, exc_info=True)
 
     with _store.lock:
         if not servers_snapshot:
@@ -610,7 +610,7 @@ def shutdown_mcp_servers(*, scope: Optional[str] = None, names: Optional[set] = 
         _clear_connect_cooldowns(None if wildcard else selected_status)
     _stop_mcp_loop(only_if_idle=not wildcard)
     if names is None:
-        from tools.mcp.transport import _close_mcp_stderr_logs
+        from tools.mcp.transport import _close_mcp_stderr_logs  # health: allow PLC0415 -- tools.mcp.transport is still initializing when it reaches this module; a top-level import is an import-time cycle
 
         _close_mcp_stderr_logs(scope=scope)
 

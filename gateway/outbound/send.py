@@ -2,6 +2,7 @@
 gateway contexts."""
 
 import asyncio
+import dataclasses
 import json
 import logging
 import os
@@ -10,6 +11,7 @@ import re
 
 logger = logging.getLogger(__name__)
 
+from gateway.config import PlatformConfig
 from gateway.outbound import shared_discord
 from gateway.outbound.targets import (
     _HOME_CHANNEL_ENV_OVERRIDES, resolve_send_target, unknown_platform_error,
@@ -278,8 +280,6 @@ def _send_only_pconfig(entry, pconfig):
     """The disabled/absent platform's own config, enabled, for a plugin whose policy sends while disabled
     and routes every send through its registered standalone sender (``all_sends``), when its
     ``is_connected`` sees credentials (config or the profile's env); else None."""
-    import dataclasses
-    from gateway.config import PlatformConfig
     policy = getattr(entry, "standalone_send", None)
     if not (policy is not None and policy.sends_while_disabled and policy.all_sends
             and entry.standalone_sender_fn is not None and entry.is_connected is not None):

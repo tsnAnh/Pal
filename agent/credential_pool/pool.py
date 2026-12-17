@@ -643,7 +643,7 @@ class CredentialPool(CredentialPoolSelectionMixin, CredentialPoolAdminMixin, Cre
                 self._replace_entry(entry, stored)
                 return stored
         except Exception as exc:
-            logger.debug("Failed to sync %s OAuth entry from credential pool: %s", display, exc)
+            logger.debug("Failed to sync %s OAuth entry from credential pool: %s", display, exc, exc_info=True)
         return entry
 
     _sync_anthropic_entry_from_pool_store = _sync_entry_from_pool_store
@@ -803,7 +803,7 @@ class CredentialPool(CredentialPoolSelectionMixin, CredentialPoolAdminMixin, Cre
                     _store_provider_state(auth_store, self.provider, state, set_active=False)
                     _save_auth_store(auth_store)
         except Exception as exc:
-            logger.debug("Failed to sync %s pool entry back to auth store: %s", self.provider, exc)
+            logger.debug("Failed to sync %s pool entry back to auth store: %s", self.provider, exc, exc_info=True)
         return True
 
     def _apply_entry_to_singleton_state(self, entry: PooledCredential, state: dict[str, Any]) -> bool:
@@ -1304,7 +1304,7 @@ class CredentialPool(CredentialPoolSelectionMixin, CredentialPoolAdminMixin, Cre
             row = persisted_row(read_credential_pool(self.provider), entry.id)
             cleared = _parse_absolute_timestamp(row.get("status_cleared_at"))
         except Exception as exc:
-            logger.debug("Pool entry %s: could not read reset marker: %s", entry.id, exc)
+            logger.debug("Pool entry %s: could not read reset marker: %s", entry.id, exc, exc_info=True)
             return None
         if not cleared or cleared <= (entry.last_status_at or 0.0):
             return None

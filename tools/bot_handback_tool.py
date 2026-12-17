@@ -2,10 +2,10 @@ import json
 from pathlib import Path
 from urllib.parse import urlsplit
 
-from hermes_constants import get_hermes_home
 from bots.desktop import lease, runtime
-from browser import desktop_profile
 from bots.roster_probe import _is_bot_managed
+from browser import desktop_profile
+from hermes_constants import get_hermes_home
 from tools.registry import registry, tool_error
 
 

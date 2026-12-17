@@ -10,6 +10,7 @@ import asyncio
 import pytest
 import pytest_asyncio
 
+from agent.interrupt_control import SteerPart
 from tests.gateway.test_local_producer_admission import _Gateway
 
 

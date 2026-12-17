@@ -40,7 +40,7 @@ def status_api(monkeypatch):
             }]]
         if "/pulls/" in endpoint:
             return {"head": {"sha": state["head"]}, "base": {"ref": "main"},
-                    "state": "closed", "merged": True}
+                    "state": "open", "merged": False}
         raise AssertionError(f"Unexpected GitHub endpoint: {endpoint}")
 
     monkeypatch.setattr(acceptance, "_api", api)

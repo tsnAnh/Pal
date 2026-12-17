@@ -312,6 +312,7 @@ def _pending(home: Path, *, say: Callable[[str], None], process_env: bool = Fals
         try:
             _record_migration(home, feature)
         except Exception as exc:
+            logger.warning("left-core scope migration for %s failed", feature.plugin, exc_info=True)
             state = "kept-off" if kept_off else "present" if present else "absent"  # a new state is said anew
             _say_once(home, feature, f"unscoped-{state}", say, f"  ⚠ {feature.label} moved out of core into the "
                       f"'{feature.plugin}' plugin: its per-platform toolset selection could not be kept ({exc}). "

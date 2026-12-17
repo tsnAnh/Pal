@@ -51,7 +51,7 @@ def _terminal_backend() -> str:
 
 
 def _plugin_streams(backend: str) -> bool:
-    from terminal_backends.config import _plugin_env_flag
+    from terminal_backends.config import _plugin_env_flag  # health: allow PLC0415 -- tests patch `terminal_backends.config._plugin_env_flag` at its source; the call-time lookup keeps that patch effective
     return _plugin_env_flag(backend, "supports_streams") is True
 
 

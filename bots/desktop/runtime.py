@@ -33,6 +33,8 @@ from typing import Callable, Dict, Optional
 from agent.deadline import poll_until
 from hermes_constants import get_hermes_home
 from bots.desktop import placement
+from bots.desktop import chrome_profile
+from browser import desktop_profile as browser
 
 
 def _noop_reap_in_background(_proc: subprocess.Popen) -> None:
@@ -1160,8 +1162,6 @@ def _reset_sandbox() -> list[str]:
 
 
 def _stop_locked(sd: Path, *, write_back: bool = True) -> bool:
-    from bots.desktop import chrome_profile
-    from browser import desktop_profile as browser
     if display_env := host_published_env():
         browser.close_for_screen_stop(display_env)
     _drop_snap_cookie()

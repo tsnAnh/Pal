@@ -18,6 +18,9 @@ from tools.connectors.operation import ConnectionOperation, DetachedOperation, I
 from tools.connectors.run import Kind, run_operation
 from tools.connectors.targets import misrouted_to_mcp_error
 from tools.registry import tool_error
+from tools.mcp.models import _resolve_server_key, get_runtime_store
+from tools.mcp.runtime import reconnect_mcp_server
+from tools.mcp.transport import connector_configs
 
 logger = logging.getLogger(__name__)
 
@@ -381,6 +384,7 @@ def adopt_late_connections(agent: Any) -> list[str]:
     """Register the servers whose authorization committed after their card had closed, and add
     them to the agent's toolset selection. Runs between turns, so the result that said "not
     connected" is followed by a turn in which the tools are there."""
+    from tools.mcp.manager import register_mcp_servers  # health: allow PLC0415 -- tests patch `tools.mcp.manager.register_mcp_servers` at its source; the call-time lookup keeps that patch effective
     session_key = operation_session_key(getattr(agent, "session_id", None))
     key = (hermes_home_key(), session_key)
     attempts = _LATE_ATTEMPTS.get(key)
@@ -395,9 +399,6 @@ def adopt_late_connections(agent: Any) -> list[str]:
         if snapshot["status"] != "approved" or snapshot.get("discovery_error"):
             continue
         try:
-            from tools.mcp.manager import register_mcp_servers
-            from tools.mcp.transport import connector_configs
-
             if configs := connector_configs(name):
                 register_mcp_servers(configs)
                 adopted.append(name)
@@ -482,10 +483,8 @@ def _fail(operation: ConnectionOperation, target: Target, detail: str) -> None:
 
 def _register_connected(runner: _Runner, target: Target, name: str) -> tuple[list[str], str]:
     """Register one committed server in the current profile scope and report its callable names."""
+    from tools.mcp.manager import register_mcp_servers  # health: allow PLC0415 -- tests patch `tools.mcp.manager.register_mcp_servers` at its source; the call-time lookup keeps that patch effective
     try:
-        from tools.mcp.manager import register_mcp_servers
-        from tools.mcp.transport import connector_configs
-
         configs = connector_configs(name)
         if not configs:
             raise RuntimeError(f"no committed MCP configuration for '{name}'")
@@ -503,11 +502,8 @@ def _registered_tool_names(name: str, wait_seconds: float = 30.0) -> list[str]:
     own connect, so a large server (hundreds of tools) was reported with no tools three seconds
     before they were registered. A server that failed discovery earlier is parked with no tools
     and is woken once. A server that finished registering with no tools is a valid empty list."""
-    from tools.mcp.models import _resolve_server_key, get_runtime_store
-    from tools.mcp.runtime import reconnect_mcp_server
-    from tools.mcp.transport import connector_configs
-    from tools.registry import registry
 
+    from tools.registry import registry  # health: allow PLC0415 -- tests patch `tools.registry.registry` at its source; the call-time lookup keeps that patch effective
     store = get_runtime_store()
 
     connections = list(connector_configs(name, interpolate=False)) or [name]

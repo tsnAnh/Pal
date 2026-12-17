@@ -18,6 +18,7 @@ from tools.message_agent_tool import message_agent_tool
 from bots import live_delivery as bot_live_delivery
 from bots import dm_delivery as bot_mode_dm
 from bots import dm_coordination as bot_mode_dm_coordination
+from tools.message_agent_tool import message_agent_tool
 
 pytest_plugins = ["tests.gateway.test_session_bot_retry"]
 
