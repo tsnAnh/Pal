@@ -31,6 +31,7 @@ from agent import prompt_builder as _pb
 from gateway.autonomy import load_autonomy, prompt_line as autonomy_prompt_line
 from gateway.display_config import is_external_chat
 from agent.runtime_cwd import resolve_agent_cwd, resolve_context_cwd
+from tools.toolsets import _select_tool_names
 from hermes_constants import get_default_hermes_root, get_hermes_home, get_skills_dir
 from utils import is_truthy_value
 
@@ -317,6 +318,17 @@ def _tool_guidance_block(agent: Any) -> Optional[str]:
     return " ".join(g for g in tool_guidance if g) or None
 
 
+def gateway_guides_in_reach(agent: Any) -> bool:
+    """Whether this session lists managed gateway guides: it can load skills and call ``manage_connections``,
+    in ``tools[]`` or deferred behind ``tool_call``. The second test is the one ``tools.calls`` applies to every
+    connector call, so a guide is listed exactly where the tools it names can be reached."""
+    names = set(agent.valid_tool_names or ())
+    if not names & {"skills_list", "skill_view", "skill_manage"}:
+        return False
+    return "manage_connections" in names or ("tool_call" in names and "manage_connections" in _select_tool_names(
+        getattr(agent, "enabled_toolsets", None), getattr(agent, "disabled_toolsets", None), quiet_mode=True))
+
+
 def _skills_prompt(agent: Any) -> str:
     """Skills index (empty without skills tools).  Focus mode demotes non-coding
     categories to names-only — never hidden, every name stays visible."""
@@ -333,7 +345,8 @@ def _skills_prompt(agent: Any) -> str:
     except Exception:
         _compact_cats = frozenset()
     return _pb.build_skills_system_prompt(available_tools=agent.valid_tool_names, available_toolsets=avail_toolsets,
-                                         compact_categories=_compact_cats or None, skills_dir_override=_agent_skills_dir(agent), home_override=_agent_home(agent))
+                                         compact_categories=_compact_cats or None, skills_dir_override=_agent_skills_dir(agent),
+                                         home_override=_agent_home(agent), include_gateway_guides=gateway_guides_in_reach(agent))
 
 
 def _auto_load_parts(agent: Any) -> list[str]:

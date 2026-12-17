@@ -16,13 +16,15 @@ def external_worker_execution(job: dict, adapters, targets: list) -> str:
     return ""
 
 
-def deliver_via_external_queue(job: dict, content: str, external_execution: str, for_failure: bool) -> Optional[str]:
-    from cron.delivery_queue import enqueue_and_wait, get_status
+def deliver_via_external_queue(job: dict, content: str, external_execution: str, for_failure: bool,
+                               target_count: int) -> Optional[str]:
+    from cron.delivery_queue import enqueue_worker_delivery, get_status
     from cron.jobs import get_job
     from cron.scheduler_delivery import _record_delivery_verification
 
     _record_delivery_verification(job, [])
-    error = enqueue_and_wait(external_execution, job, content, for_failure=for_failure)
+    error = enqueue_worker_delivery(
+        external_execution, job, content, for_failure=for_failure, target_count=target_count)
     delivery_status = get_status(external_execution)
     if delivery_status and delivery_status["status"] == "suppressed":
         job["_notification_all_targets_suppressed"] = True

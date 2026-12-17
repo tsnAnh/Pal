@@ -43873,6 +43873,11 @@
             "default": null,
             "title": "Efforts"
           },
+          "persistent_reasoning": {
+            "default": false,
+            "title": "Persistent Reasoning",
+            "type": "boolean"
+          },
           "reasoning_efforts": {
             "anyOf": [
               {
