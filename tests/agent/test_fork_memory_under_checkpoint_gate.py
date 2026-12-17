@@ -71,6 +71,7 @@ def _capture_fork_kwargs(site, *, checkpoint_required):
     return captured
 
 
+_FORK_SITES = ("delegate", "curator")
 
 
 @pytest.mark.parametrize("site", _FORK_SITES)
