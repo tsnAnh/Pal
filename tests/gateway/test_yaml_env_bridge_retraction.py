@@ -124,14 +124,6 @@ def test_core_fallback_retains_ownership_after_platform_block_is_removed(tmp_pat
     assert "TELEGRAM_REQUIRE_MENTION" not in os.environ
 
 
-def test_signal_core_key_uses_the_same_refresh_and_retraction_contract(tmp_path):
-    _load(tmp_path, "signal:\n  require_mention: true\n")
-    _load(tmp_path, "signal:\n  require_mention: false\n")
-    assert os.environ["SIGNAL_REQUIRE_MENTION"] == "false"
-    _load(tmp_path, "{}\n")
-    assert "SIGNAL_REQUIRE_MENTION" not in os.environ
-
-
 def test_missing_config_file_also_retracts_a_previous_bridge_value(tmp_path):
     _load(tmp_path, "telegram:\n  reactions: false\n")
     (tmp_path / "config.yaml").unlink()

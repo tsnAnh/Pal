@@ -18,7 +18,7 @@ from gateway.session import SessionSource
 from gateway.session_context_refs import managed_turn_text
 from hermes_constants import reset_hermes_home_override, set_hermes_home_override
 
-MESSAGING = SessionSource(platform=Platform.WHATSAPP, chat_id="123")
+MESSAGING = SessionSource(platform=Platform.TELEGRAM, chat_id="123")
 LOCAL = SessionSource(platform=Platform.LOCAL, chat_id="local-chat")
 A2A = SessionSource(platform=Platform.LOCAL, chat_id="a2a-chat")
 

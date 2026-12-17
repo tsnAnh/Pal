@@ -20,23 +20,23 @@ from tests.fixtures.storage_holder import raw_holder
 def _clear_auth_env(monkeypatch) -> None:
     for key in (
         "TELEGRAM_ALLOWED_USERS",
-        "WHATSAPP_ALLOWED_USERS",
+        "SLACK_ALLOWED_USERS",
         "GATEWAY_ALLOWED_USERS",
         "TELEGRAM_ALLOW_ALL_USERS",
-        "WHATSAPP_ALLOW_ALL_USERS",
+        "SLACK_ALLOW_ALL_USERS",
         "GATEWAY_ALLOW_ALL_USERS",
     ):
         monkeypatch.delenv(key, raising=False)
 
 
-def _make_event(text: str = "hello", platform: Platform = Platform.WHATSAPP) -> MessageEvent:
+def _make_event(text: str = "hello", platform: Platform = Platform.SLACK) -> MessageEvent:
     return MessageEvent(
         text=text,
         message_id="m1",
         source=SessionSource(
             platform=platform,
-            user_id="15551234567@s.whatsapp.net",
-            chat_id="15551234567@s.whatsapp.net",
+            user_id="U015551234567",
+            chat_id="U015551234567",
             user_name="tester",
             chat_type="dm",
         ),
@@ -65,7 +65,7 @@ def _make_runner(platform: Platform):
 async def test_internal_events_bypass_hook(monkeypatch):
     """Internal events (event.internal=True) skip the plugin hook entirely."""
     _clear_auth_env(monkeypatch)
-    monkeypatch.setenv("WHATSAPP_ALLOWED_USERS", "*")
+    monkeypatch.setenv("SLACK_ALLOWED_USERS", "*")
 
     called = {"count": 0}
 
@@ -78,7 +78,7 @@ async def test_internal_events_bypass_hook(monkeypatch):
 
     monkeypatch.setattr("hermes_cli.plugins.invoke_hook", _fake_hook)
 
-    runner, _adapter = _make_runner(Platform.WHATSAPP)
+    runner, _adapter = _make_runner(Platform.SLACK)
     runner._handle_message_with_agent = _capture
 
     event = _make_event("hi")
@@ -112,7 +112,7 @@ async def test_hook_fires_without_session_store_attribute(monkeypatch):
     # The inbound path awaits the hook, so the seam is the async entry point.
     monkeypatch.setattr("hermes_cli.plugins.ainvoke_hook", _fake_hook)
 
-    runner, adapter = _make_runner(Platform.WHATSAPP)
+    runner, adapter = _make_runner(Platform.SLACK)
     del runner.session_store
 
     result = await runner._handle_message(_make_event("hi"))
@@ -149,7 +149,7 @@ async def test_async_hook_callback_is_awaited_on_the_gateway_loop(monkeypatch):
         await asyncio.sleep(0)
         gate.set()
 
-    runner, adapter = _make_runner(Platform.WHATSAPP)
+    runner, adapter = _make_runner(Platform.SLACK)
     asyncio.create_task(_release())
     result = await asyncio.wait_for(runner._handle_message(_make_event("hi")), timeout=5)
     assert result is None
@@ -223,7 +223,7 @@ async def test_hook_fires_once_at_messaging_ingress_and_never_when_an_admission_
     monkeypatch.setattr("hermes_cli.lifecycle.ainvoke_hook", hook)
     monkeypatch.setattr(authorities, "active_authority", lambda _runner: SimpleNamespace(route_epoch=lambda _route: 0))
     monkeypatch.setattr(ingress, "admit_message", admit)
-    runner, adapter = _make_runner(Platform.WHATSAPP)
+    runner, adapter = _make_runner(Platform.SLACK)
     runner._is_user_authorized_for_source = lambda _s: True
     runner._admit_bot_message_for_source = lambda _s: True
     runner._delivery_adapter_for = runner._intake_adapter_for = lambda _s: adapter

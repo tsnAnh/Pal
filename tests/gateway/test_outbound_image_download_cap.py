@@ -119,32 +119,11 @@ def _telegram(uploaded):
     return a
 
 
-def _mattermost(uploaded):
-    import aiohttp
-    from plugins.platforms.mattermost.adapter import MattermostAdapter
-    a = MattermostAdapter(PlatformConfig(enabled=True, token="t", extra={"url": "https://mm.example.com"}))
-    a._session = aiohttp.ClientSession()
-    a.send = _ok
-
-    async def _upload_file(_chat_id, data, *_args):
-        uploaded.append(len(data))
-        return "fid"
-
-    async def _post(*_args, **_kwargs):
-        return {"id": "post"}
-
-    a._upload_file, a._post_message, a._post_with_file = _upload_file, _post, _ok
-    return a
-
-
 # path id -> (adapter factory, how the reply's image URL reaches the adapter)
 SENDS = {
     "slack-send_image": (_slack, lambda a, url: a.send_image("C1", url)),
     "slack-send_multiple_images": (_slack, lambda a, url: a.send_multiple_images("C1", [(url, "")])),
     "telegram-send_image": (_telegram, lambda a, url: a.send_image("42", url)),
-    "mattermost-send_image": (_mattermost, lambda a, url: a.send_image("ch", url)),
-    "mattermost-send_multiple_images": (
-        _mattermost, lambda a, url: a.send_multiple_images("ch", [(url, "")])),
 }
 
 
@@ -184,16 +163,13 @@ def _failing_batch(make):
         async def _boom(*_args, **_kwargs):
             raise RuntimeError("batch post failed")
 
-        if hasattr(adapter, "_post_message"):  # Mattermost
-            adapter._post_message = _boom
-        else:  # Slack
-            adapter._client_for = lambda *_a: SimpleNamespace(files_upload_v2=_boom)
+        adapter._client_for = lambda *_a: SimpleNamespace(files_upload_v2=_boom)
         return adapter
     return factory
 
 
 @pytest.mark.asyncio
-@pytest.mark.parametrize("make", [_slack, _mattermost], ids=["slack", "mattermost"])
+@pytest.mark.parametrize("make", [_slack], ids=["slack"])
 async def test_batch_fallback_does_not_resend_links_already_sent_as_text(image_host, make):
     """A refused image's link goes out as text once; when the batch post then fails, the
     per-image fallback retries only the images that are still owed."""

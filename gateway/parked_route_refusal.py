@@ -2,7 +2,7 @@
 
 A parked profile comes back on a rescan, so its traffic is temporarily unavailable. Webhooks are
 answered 503 for the provider to redeliver (``webhook_ingress``). A direct bot (Telegram's PTB
-``Updater``, Slack Socket Mode, Discord's gateway, Google Chat Pub/Sub) has already confirmed the
+``Updater``, Slack Socket Mode, Discord's gateway) has already confirmed the
 update to its platform before the gateway sees it, so the platform never redelivers it (Discord's own
 missed-message backfill, when enabled, can still pick it up after recovery). Holding it here would be
 a second inbound queue outside the one durable queue, kept for a profile whose store is the one that
@@ -12,16 +12,10 @@ A relay frame is refused the same way (:class:`ParkedProfileRefusal`), and ackno
 lasts until a rescan or a restart, and the connector drains its per-instance buffer in order,
 ack-gated, so a withheld frame would hold back every later frame for every profile on that instance;
 a live frame has no redelivery at all. Only transient refusals (a busy store, a drain) withhold it.
-
-A transport that answers only after an awaited dispatch (Google Chat HTTP events) has not acknowledged
-the delivery yet: it runs that dispatch in :func:`retryable_ingress` and answers the named, retryable
-:class:`ParkedRouteRefused` instead, so the platform redelivers it.
 """
 import asyncio
-import contextvars
 import logging
 import time
-from contextlib import contextmanager
 
 from persistence.core.errors import AuthorityRefusal
 
@@ -45,27 +39,6 @@ class ParkedProfileRefusal(AuthorityRefusal):
         super().__init__('runtime_draining', field='profile', detail='the routed profile is parked')
         self.profile = profile
 
-
-class _RetryableIngress:
-    def __init__(self):
-        self.open, self.refused = True, False
-
-
-_retryable_ingress = contextvars.ContextVar('parked_route_retryable_ingress', default=None)
-
-
-@contextmanager
-def retryable_ingress():
-    """Scope an awaited dispatch its transport has not acknowledged. A parked route inside it is only
-    recorded (``scope.refused``) for the caller to raise :class:`ParkedRouteRefused`; no in-chat notice.
-    Closed on exit, so a task that outlives the dispatch still refuses in-channel."""
-    scope = _RetryableIngress()
-    token = _retryable_ingress.set(scope)
-    try:
-        yield scope
-    finally:
-        scope.open = False
-        _retryable_ingress.reset(token)
 
 # Generic on purpose: the chat is not told which profile the route targets or why it is parked.
 # Worded as an outage notice Discord's backfill recognises (``_is_down_notice_content``): the reply
@@ -110,19 +83,11 @@ def drop_rejected_route(adapter, source):
 
 
 def refuse_parked_route(adapter, source, profile, reply_to=None):
-    """Refuse an event routed to the parked *profile*, nothing admitted: answered retryably inside
-    :func:`retryable_ingress`, else told to the sender in-channel, in reply to *reply_to* (default:
-    the source's message), off the caller, which may be the transport reader a relay send waits on."""
+    """Refuse an event routed to the parked *profile*, nothing admitted: told to the sender in-channel,
+    in reply to *reply_to* (default: the source's message), off the caller, which may be the transport reader a relay send waits on."""
     name = getattr(adapter, 'name', None) or getattr(getattr(source, 'platform', None), 'value', '?')
     chat_id = getattr(source, 'chat_id', '?')
     platform = getattr(getattr(source, 'platform', None), 'value', None) or '?'
-    scope = _retryable_ingress.get()
-    if scope is not None and scope.open:
-        scope.refused = True
-        logger.warning(
-            '[%s] Refusing inbound event for %s: routed profile %r on %s is parked (reason=profile_parked); '
-            'nothing was admitted, the delivery is answered retryably', name, chat_id, profile, platform)
-        return
     if not _notice_due(adapter, profile, platform, chat_id):
         logger.info(
             '[%s] Refusing inbound event for %s: routed profile %r on %s is parked (reason=profile_parked); '

@@ -1,6 +1,6 @@
 """Tests for config-driven platform access policies at the gateway layer.
 
-Background (#34515): WhatsApp (and the Weixin and QQ Bot plugins) expose a
+Background (#34515): plugin adapters such as Weixin and QQ Bot expose a
 documented config-driven access surface (``dm_policy`` / ``group_policy`` /
 ``allow_from`` / ``group_allow_from`` in ``PlatformConfig.extra``) and enforce
 it at intake —
@@ -34,19 +34,19 @@ from gateway.config import GatewayConfig, Platform, PlatformConfig
 from gateway.session import SessionSource
 
 
-# Platforms whose adapters own their access policy at intake.
-_OWN_POLICY_PLATFORMS = [
-    Platform.WHATSAPP,
-]
+@pytest.fixture
+def platform(own_policy_platform):
+    """A platform whose adapter owns its access policy at intake."""
+    return own_policy_platform
 
 
 def _clear_auth_env(monkeypatch) -> None:
     for key in (
-        "WHATSAPP_ALLOWED_USERS",
+        "OWNPOLICY_ALLOWED_USERS",
         "TELEGRAM_ALLOWED_USERS",
         "GATEWAY_ALLOWED_USERS",
         "GATEWAY_ALLOW_ALL_USERS",
-        "WHATSAPP_ALLOW_ALL_USERS",
+        "OWNPOLICY_ALLOW_ALL_USERS",
     ):
         monkeypatch.delenv(key, raising=False)
 
@@ -92,30 +92,11 @@ def test_base_adapter_defaults_to_not_owning_access_policy():
     assert BasePlatformAdapter.enforces_own_access_policy.fget(object()) is False
 
 
-@pytest.mark.parametrize(
-    "module_path, class_name",
-    [
-        ("plugins.platforms.whatsapp.adapter", "WhatsAppAdapter"),
-    ],
-)
-def test_own_policy_adapters_declare_the_flag(module_path, class_name):
-    """The config-policy adapters override the flag to True."""
-    import importlib
-
-    module = importlib.import_module(module_path)
-    adapter_cls = getattr(module, class_name)
-    # Property is overridden on the subclass and returns True regardless of
-    # instance state (it reflects a static capability, not runtime config).
-    value = adapter_cls.enforces_own_access_policy.fget(object.__new__(adapter_cls))
-    assert value is True
-
-
 # ---------------------------------------------------------------------------
 # Layer 2: gateway trusts the adapter-enforced flag
 # ---------------------------------------------------------------------------
 
 
-@pytest.mark.parametrize("platform", _OWN_POLICY_PLATFORMS)
 def test_own_policy_allowlist_authorized_without_env_allowlist(monkeypatch, platform):
     """A config-only ``dm_policy: allowlist`` is trusted without an env allowlist.
 
@@ -132,7 +113,6 @@ def test_own_policy_allowlist_authorized_without_env_allowlist(monkeypatch, plat
     assert runner._is_user_authorized(_source(platform)) is True
 
 
-@pytest.mark.parametrize("platform", _OWN_POLICY_PLATFORMS)
 def test_stored_route_cannot_reuse_prior_adapter_authorization(monkeypatch, platform):
     _clear_auth_env(monkeypatch)
     config = GatewayConfig(
@@ -151,7 +131,6 @@ def test_stored_route_cannot_reuse_prior_adapter_authorization(monkeypatch, plat
     ) is False
 
 
-@pytest.mark.parametrize("platform", _OWN_POLICY_PLATFORMS)
 def test_own_policy_open_dm_authorized_with_gateway_allow_all(monkeypatch, platform):
     """Explicit ``GATEWAY_ALLOW_ALL_USERS`` unlocks ``dm_policy: open``."""
     _clear_auth_env(monkeypatch)
@@ -164,7 +143,6 @@ def test_own_policy_open_dm_authorized_with_gateway_allow_all(monkeypatch, platf
     assert runner._is_user_authorized(_source(platform)) is True
 
 
-@pytest.mark.parametrize("platform", _OWN_POLICY_PLATFORMS)
 def test_own_policy_open_dm_not_authorized_without_allowlist(monkeypatch, platform):
     """``dm_policy: open`` forwards everyone → NOT authorization (SECURITY.md §2.6).
 
@@ -181,7 +159,6 @@ def test_own_policy_open_dm_not_authorized_without_allowlist(monkeypatch, platfo
     assert runner._is_user_authorized(_source(platform)) is False
 
 
-@pytest.mark.parametrize("platform", _OWN_POLICY_PLATFORMS)
 def test_own_policy_default_open_dm_is_fail_closed(monkeypatch, platform):
     """The adapters' *default* ``open`` policy (no config at all) fails closed.
 
@@ -198,7 +175,6 @@ def test_own_policy_default_open_dm_is_fail_closed(monkeypatch, platform):
     assert runner._is_user_authorized(_source(platform)) is False
 
 
-@pytest.mark.parametrize("platform", _OWN_POLICY_PLATFORMS)
 def test_own_policy_allowlist_authorized_for_group_chat(monkeypatch, platform):
     """A config-only ``group_policy: allowlist`` is trusted for group traffic."""
     _clear_auth_env(monkeypatch)
@@ -210,7 +186,6 @@ def test_own_policy_allowlist_authorized_for_group_chat(monkeypatch, platform):
     assert runner._is_user_authorized(_source(platform, chat_type="group")) is True
 
 
-@pytest.mark.parametrize("platform", _OWN_POLICY_PLATFORMS)
 def test_own_policy_open_group_not_authorized_without_allowlist(monkeypatch, platform):
     """``group_policy: open`` is the same fail-open class as DM open → deny."""
     _clear_auth_env(monkeypatch)
@@ -220,27 +195,6 @@ def test_own_policy_open_group_not_authorized_without_allowlist(monkeypatch, pla
     runner, _adapter = _make_runner(platform, config, enforces=True)
 
     assert runner._is_user_authorized(_source(platform, chat_type="group")) is False
-
-
-@pytest.mark.parametrize(
-    "module_path, class_name, dm_helper",
-    [
-        ("plugins.platforms.whatsapp.adapter", "WhatsAppAdapter", "_is_dm_allowed"),
-    ],
-)
-def test_pairing_dm_policy_strict_intake_auth_denies_unknown(
-    monkeypatch, module_path, class_name, dm_helper,
-):
-    """Default ``dm_policy: pairing`` must not admit senders via strict auth."""
-    _clear_auth_env(monkeypatch)
-    import importlib
-
-    from gateway.config import PlatformConfig
-
-    module = importlib.import_module(module_path)
-    adapter_cls = getattr(module, class_name)
-    adapter = adapter_cls(PlatformConfig(enabled=True, extra={"dm_policy": "pairing"}))
-    assert getattr(adapter, dm_helper)("unknown-user") is False
 
 
 # ---------------------------------------------------------------------------
@@ -269,24 +223,24 @@ def test_pairing_dm_policy_strict_intake_auth_denies_unknown(
         ("pairing", "pair"),
     ],
 )
-def test_unauthorized_dm_behavior_follows_config_dm_policy(monkeypatch, dm_policy, expected):
+def test_unauthorized_dm_behavior_follows_config_dm_policy(monkeypatch, platform, dm_policy, expected):
     """A restrictive dm_policy drops unauthorized DMs; pairing opts back in."""
     _clear_auth_env(monkeypatch)
     config = GatewayConfig(
-        platforms={Platform.WHATSAPP: PlatformConfig(enabled=True, extra={"dm_policy": dm_policy})}
+        platforms={platform: PlatformConfig(enabled=True, extra={"dm_policy": dm_policy})}
     )
-    runner, _adapter = _make_runner(Platform.WHATSAPP, config, enforces=True)
+    runner, _adapter = _make_runner(platform, config, enforces=True)
 
-    assert runner._get_unauthorized_dm_behavior(Platform.WHATSAPP) == expected
+    assert runner._get_unauthorized_dm_behavior(platform) == expected
 
 
-def test_unauthorized_dm_behavior_open_policy_keeps_default(monkeypatch):
+def test_unauthorized_dm_behavior_open_policy_keeps_default(monkeypatch, platform):
     """``dm_policy: open`` is not restrictive → falls through to the default."""
     _clear_auth_env(monkeypatch)
     config = GatewayConfig(
-        platforms={Platform.WHATSAPP: PlatformConfig(enabled=True, extra={"dm_policy": "open"})}
+        platforms={platform: PlatformConfig(enabled=True, extra={"dm_policy": "open"})}
     )
-    runner, _adapter = _make_runner(Platform.WHATSAPP, config, enforces=True)
+    runner, _adapter = _make_runner(platform, config, enforces=True)
 
     # No allowlist + no restrictive policy → open-gateway pairing default.
-    assert runner._get_unauthorized_dm_behavior(Platform.WHATSAPP) == "pair"
+    assert runner._get_unauthorized_dm_behavior(platform) == "pair"

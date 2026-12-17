@@ -21,9 +21,10 @@ from aiohttp import web
 from aiohttp.test_utils import TestClient, TestServer
 
 from gateway.config import GatewayConfig, Platform, PlatformConfig
+from gateway.platforms.base import BasePlatformAdapter, SendResult
 
 
-def _line_sig(body: bytes, secret: str) -> str:
+def _sig(body: bytes, secret: str) -> str:
     return base64.b64encode(hmac.new(secret.encode(), body, hashlib.sha256).digest()).decode()
 
 
@@ -36,32 +37,47 @@ class _Runner:
         self.adapters: dict = {}
 
 
-def _line_adapter(secret: str, profile: str):
-    from plugins.platforms.line.adapter import LineAdapter
-    adapter = LineAdapter(PlatformConfig(enabled=True, extra={
-        "channel_access_token": f"tok-{profile}", "channel_secret": secret, "port": 1}))
-    adapter._shared_listener_profile = profile
-    adapter.set_owner_profile(profile)
-    return adapter
+class _SignedAdapter(BasePlatformAdapter):
+    """A port-binding adapter that verifies an HMAC signature with its own profile's secret."""
+
+    webhook_path = "/signed/webhook"
+
+    def __init__(self, secret: str, profile: str):
+        super().__init__(PlatformConfig(enabled=True), Platform.MSGRAPH_WEBHOOK)
+        self._secret = secret
+        self._shared_listener_profile = profile
+        self.set_owner_profile(profile)
+        self.seen: list[Path] = []
+
+    async def connect(self, *, is_reconnect=False):
+        return True
+
+    async def disconnect(self):
+        return None
+
+    async def get_chat_info(self, chat_id):
+        return {"id": chat_id}
+
+    async def send(self, chat_id, content, reply_to=None, metadata=None):
+        return SendResult(success=True, message_id="m")
+
+    async def _handle_webhook(self, request):
+        from hermes_constants import get_hermes_home
+        body = await request.read()
+        if not hmac.compare_digest(request.headers.get("X-Signature", ""), _sig(body, self._secret)):
+            return web.Response(status=401)
+        self.seen.append(Path(get_hermes_home()))
+        return web.Response(status=200)
 
 
-async def _publish_line(adapter, runner) -> list[tuple[str, Path]]:
-    """Wire the LINE webhook app the way ``connect()`` does, without the LINE API or a bind, and
-    record the HERMES_HOME the handler ran under."""
+async def _publish(adapter, runner) -> None:
+    """Wire the adapter's webhook app the way ``connect()`` does, without a bind."""
     from gateway.platforms.shared_ingress import bind_listener
-    from hermes_constants import get_hermes_home
-    seen: list[tuple[str, Path]] = []
     adapter.gateway_runner = runner
-
-    async def dispatch(event):
-        seen.append((event.get("type"), Path(get_hermes_home())))
-
-    adapter._dispatch_event = dispatch
     app = web.Application(client_max_size=1024)
     app.router.add_post(adapter.webhook_path, adapter._handle_webhook)
     bound = await bind_listener(adapter, app, "127.0.0.1", 1, adapter.webhook_path)
     assert bound is None  # shared-listener mode never binds
-    return seen
 
 
 @pytest.fixture
@@ -69,7 +85,7 @@ def mux_home(tmp_path, monkeypatch):
     root = tmp_path / "hermes"
     for name in ("coder", "ops"):
         (root / "profiles" / name).mkdir(parents=True)
-        (root / "profiles" / name / ".env").write_text(f"LINE_CHANNEL_SECRET=secret-{name}\n")
+        (root / "profiles" / name / ".env").write_text(f"SIGNED_SECRET=secret-{name}\n")
     monkeypatch.setenv("HERMES_HOME", str(root))
     import hermes_constants
     monkeypatch.setattr(hermes_constants, "_default_hermes_root_memo", None)
@@ -95,30 +111,30 @@ async def _shared_listener(runner) -> TestClient:
 
 
 @pytest.mark.asyncio
-async def test_prefixed_line_webhook_is_verified_by_the_named_profiles_secret_under_its_scope(mux_home):
-    coder, ops = _line_adapter("secret-coder", "coder"), _line_adapter("secret-ops", "ops")
-    runner = _Runner({"coder": {Platform("line"): coder}, "ops": {Platform("line"): ops}})
-    coder_seen, ops_seen = await _publish_line(coder, runner), await _publish_line(ops, runner)
+async def test_prefixed_webhook_is_verified_by_the_named_profiles_secret_under_its_scope(mux_home):
+    coder, ops = _SignedAdapter("secret-coder", "coder"), _SignedAdapter("secret-ops", "ops")
+    platform = Platform.MSGRAPH_WEBHOOK
+    runner = _Runner({"coder": {platform: coder}, "ops": {platform: ops}})
+    await _publish(coder, runner)
+    await _publish(ops, runner)
     body = b'{"events":[{"type":"probe"}]}'
     async with await _shared_listener(runner) as client:
-        ok = await client.post("/p/coder/line/webhook", data=body,
-                               headers={"X-Line-Signature": _line_sig(body, "secret-coder")})
+        ok = await client.post("/p/coder/signed/webhook", data=body,
+                               headers={"X-Signature": _sig(body, "secret-coder")})
         assert ok.status == 200
         # ops' secret is rejected at coder's URL — the adapter is per profile, so is the secret.
-        wrong = await client.post("/p/coder/line/webhook", data=body,
-                                  headers={"X-Line-Signature": _line_sig(body, "secret-ops")})
+        wrong = await client.post("/p/coder/signed/webhook", data=body,
+                                  headers={"X-Signature": _sig(body, "secret-ops")})
         assert wrong.status == 401
         # The un-prefixed path keeps serving only the default profile's own routes.
-        bare = await client.post("/line/webhook", data=body,
-                                 headers={"X-Line-Signature": _line_sig(body, "secret-coder")})
+        bare = await client.post("/signed/webhook", data=body, headers={"X-Signature": _sig(body, "secret-coder")})
         assert bare.status == 404
         # An unserved profile, and a served profile without that platform, are 404 — never another adapter.
-        assert (await client.post("/p/nope/line/webhook", data=body)).status == 404
+        assert (await client.post("/p/nope/signed/webhook", data=body)).status == 404
         runner._profile_adapters["ops"] = {}
-        assert (await client.post("/p/ops/line/webhook", data=body,
-                                  headers={"X-Line-Signature": _line_sig(body, "secret-ops")})).status == 404
-    assert [t for t, _ in coder_seen] == ["probe"] and ops_seen == []
-    assert coder_seen[0][1] == mux_home / "profiles" / "coder"
+        assert (await client.post("/p/ops/signed/webhook", data=body,
+                                  headers={"X-Signature": _sig(body, "secret-ops")})).status == 404
+    assert coder.seen == [mux_home / "profiles" / "coder"] and ops.seen == []
 
 
 @pytest.mark.asyncio
@@ -126,12 +142,11 @@ async def test_shared_listener_adapter_records_its_public_ingress_url(mux_home, 
     """Runtime status carries the /p/<profile>/ URL so `gateway status` / the dashboard can show it."""
     writes: list[dict] = []
     monkeypatch.setattr("gateway.status.publish_runtime_status", lambda **kw: writes.append(kw))
-    coder = _line_adapter("secret-coder", "coder")
-    coder._runtime_status_platform_key = "coder:line"
-    runner = _Runner({"coder": {Platform("line"): coder}})
+    coder = _SignedAdapter("secret-coder", "coder")
+    coder._runtime_status_platform_key = "coder:msgraph_webhook"
+    runner = _Runner({"coder": {Platform.MSGRAPH_WEBHOOK: coder}})
     runner.adapters = {Platform.API_SERVER: type("L", (), {"_host": "0.0.0.0", "_port": 8642})()}
-    await _publish_line(coder, runner)
-    assert coder._shared_ingress_url == "http://127.0.0.1:8642/p/coder/line/webhook"
-    assert {"platform": "coder:line", "ingress_url": coder._shared_ingress_url} == {
+    await _publish(coder, runner)
+    assert coder._shared_ingress_url == "http://127.0.0.1:8642/p/coder/signed/webhook"
+    assert {"platform": "coder:msgraph_webhook", "ingress_url": coder._shared_ingress_url} == {
         k: v for k, v in writes[-1].items() if k in ("platform", "ingress_url")}
-    assert coder._media_url("tok", "a.png").startswith("http://127.0.0.1:8642/p/coder/line/media/")

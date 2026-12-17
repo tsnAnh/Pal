@@ -26,33 +26,6 @@ def test_inline_document_text_keeps_a_command_caption_first(caption, injection, 
     assert inline_document_text(caption, injection, [True]) == expected
 
 
-@pytest.mark.asyncio
-async def test_whatsapp_cloud_command_caption_on_a_text_file_stays_a_command(tmp_path, monkeypatch):
-    from plugins.platforms.whatsapp_cloud import adapter as wac
-    from tests.gateway.test_whatsapp_cloud import _make_adapter
-
-    monkeypatch.setenv("WHATSAPP_ALLOW_ALL_USERS", "true")  # the dispatch-mechanics opt-in its test file uses
-    adapter = _make_adapter(app_secret="key")
-    adapter._http_client = MagicMock()
-    adapter._http_client.get = AsyncMock(side_effect=[
-        MagicMock(status_code=200, json=MagicMock(return_value={
-            "url": "https://lookaside.fbsbx.com/whatsapp/m/doc", "mime_type": "text/plain"})),
-        MagicMock(status_code=200, content=b"quarterly numbers: 42"),
-    ])
-    raw_message = {
-        "from": "1555", "id": "wamid.doc3", "timestamp": "0", "type": "document",
-        "document": {"id": "media_doc_abc", "mime_type": "text/plain", "filename": "report.txt",
-                     "caption": "/goal summarize the report"},
-    }
-    with patch.object(wac, "_INBOUND_MEDIA_CACHE", tmp_path):
-        event = await adapter._build_message_event_from_cloud(raw_message, {"1555": "U"}, {"phone_number_id": "1"})
-
-    assert event is not None
-    assert event.get_command() == "goal"
-    assert event.get_command_args() == "summarize the report"
-    assert len(event.media_urls) == 1 and event.media_text_inlined in ([], [False])
-
-
 async def _telegram_album(tmp_path, monkeypatch, captions):
     from tests.gateway.test_telegram_documents import _make_document, _make_file_obj, _make_message, _make_update
     from tests.waiting import async_wait_until

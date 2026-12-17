@@ -63,22 +63,12 @@ class _FakeAsyncAdapter(BasePlatformAdapter):
         platform: Platform,
         config: PlatformConfig,
         connect_impl,
-        *,
-        sidecar_bind: str | None = None,
-        sidecar_port: int | None = None,
-        project_secret: str | None = None,
     ):
         super().__init__(config, platform)
         self.token = config.token
         self._connect_impl = connect_impl
         self.connect_calls = 0
         self.disconnect_calls = 0
-        if sidecar_bind is not None:
-            self._sidecar_bind = sidecar_bind
-        if sidecar_port is not None:
-            self._sidecar_port = sidecar_port
-        if project_secret is not None:
-            self._project_secret = project_secret
 
     async def connect(self, *, is_reconnect: bool = False) -> bool:
         self.connect_calls += 1
@@ -277,124 +267,14 @@ async def test_duplicate_credential_refused_before_concurrent_connect(tmp_path, 
 
 
 @pytest.mark.asyncio
-async def test_whatsapp_secondaries_connect_one_per_wave_in_profile_order(tmp_path, monkeypatch):
-    """A WhatsApp secondary picks its bridge port from the ports bound when it connects, so a sibling's
-    configured port is safe only once that sibling's bridge is up. WhatsApp adapters carry no credential or
-    listener claim, so they connect one per wave in profile order, as the serial sweep did, while other
-    platforms keep connecting in the first wave."""
-    runner, home = _make_runner(tmp_path, monkeypatch)
-    for name in ("alpha", "beta", "gamma"):
-        session = _mkprofile(home, name, "") / "platforms" / "whatsapp" / "session"
-        session.mkdir(parents=True)
-        (session / "creds.json").write_text("{}", encoding="utf-8")
-
-    def load_cfg():
-        name = Path(get_hermes_home()).name
-        cfg = GatewayConfig(multiplex_profiles=True)
-        cfg.platforms = {Platform.WHATSAPP: PlatformConfig(enabled=True)}
-        if name == "beta":
-            cfg.platforms[Platform.TELEGRAM] = PlatformConfig(enabled=True, token="tok-beta")
-        return cfg
-
-    monkeypatch.setattr("gateway.config.load_gateway_config", load_cfg)
-    started: list[str] = []
-    in_flight = {"whatsapp": 0, "max": 0}
-
-    async def connect(adapter: _FakeAsyncAdapter, *, is_reconnect: bool = False) -> bool:
-        started.append(f"{adapter.profile}:{adapter.platform.value}")
-        if adapter.platform is Platform.WHATSAPP:
-            in_flight["whatsapp"] += 1
-            in_flight["max"] = max(in_flight["max"], in_flight["whatsapp"])
-        for _ in range(20):  # yield so every other connect in this wave starts meanwhile
-            await asyncio.sleep(0)
-        if adapter.platform is Platform.WHATSAPP:
-            in_flight["whatsapp"] -= 1
-        return True
-
-    def make_adapter(platform, cfg):
-        adapter = _FakeAsyncAdapter(platform, cfg, connect)
-        adapter.profile = Path(get_hermes_home()).name
-        return adapter
-
-    runner._create_adapter = make_adapter
-
-    try:
-        connected = await runner._start_secondary_profile_adapters()
-    finally:
-        await _drain_background_tasks(runner)
-
-    assert connected == 4
-    assert in_flight["max"] == 1
-    assert [s for s in started if s.endswith(":whatsapp")] == ["alpha:whatsapp", "beta:whatsapp", "gamma:whatsapp"]
-    assert started.index("beta:telegram") < started.index("beta:whatsapp")  # not held back behind alpha
-
-
-@pytest.mark.asyncio
-async def test_duplicate_listener_refused_before_concurrent_connect(tmp_path, monkeypatch):
-    """Two secondary Photon adapters on the same bind:port with distinct secrets collide
-    deterministically before connect()."""
-    runner, home = _make_runner(tmp_path, monkeypatch)
-    photon = Platform("photon")
-    _mkprofile(home, "alpha", "")
-    _mkprofile(home, "beta", "")
-
-    def load_cfg():
-        name = Path(get_hermes_home()).name
-        cfg = GatewayConfig(multiplex_profiles=True)
-        cfg.platforms = {photon: PlatformConfig(enabled=True, token=f"secret-{name}")}
-        return cfg
-
-    monkeypatch.setattr("gateway.config.load_gateway_config", load_cfg)
-
-    created: dict[str, _FakeAsyncAdapter] = {}
-
-    async def ok_connect(adapter: _FakeAsyncAdapter, *, is_reconnect: bool = False) -> bool:
-        return True
-
-    def make_adapter(platform, cfg):
-        name = Path(get_hermes_home()).name
-        adapter = _FakeAsyncAdapter(
-            platform,
-            cfg,
-            ok_connect,
-            sidecar_bind="127.0.0.1",
-            sidecar_port=8789,
-            project_secret=f"secret-{name}",
-        )
-        created[name] = adapter
-        return adapter
-
-    runner._create_adapter = make_adapter
-
-    try:
-        connected = await runner._start_secondary_profile_adapters()
-    finally:
-        await _drain_background_tasks(runner)
-
-    assert connected == 1
-    assert created["alpha"].connect_calls == 1
-    assert created["beta"].connect_calls == 0
-    assert photon in runner._profile_adapters["alpha"]
-    assert photon not in runner._profile_adapters.get("beta", {})
-
-    flush_runtime_status()
-    state = read_runtime_status(home / "gateway_state.json")
-    beta_status = (state.get("platforms") or {}).get("beta:photon") or {}
-    assert beta_status.get("state") == "fatal"
-    assert beta_status.get("error_code") == "duplicate_listener"
-
-
-@pytest.mark.asyncio
-async def test_multiplex_config_error_raises_and_releases_staged_claims(tmp_path, monkeypatch):
+async def test_multiplex_config_error_raises_and_releases_staged_claims(tmp_path, monkeypatch,
+                                                                       own_policy_platform):
     """A MultiplexConfigError in a later profile aborts boot before any staged adapter
     connects and releases already-held secondary claims."""
     runner, home = _make_runner(tmp_path, monkeypatch)
     _mkprofile(home, "alpha", "TELEGRAM_BOT_TOKEN=tok-alpha\n")
-    _mkprofile(
-        home,
-        "beta",
-        "WHATSAPP_ENABLED=true\nWHATSAPP_DM_POLICY=open\n",
-    )
+    _mkprofile(home, "beta", "OWNPOLICY_DM_POLICY=open\n",
+               "model: {default: m}\nplatforms:\n  ownpolicy:\n    enabled: true\n")
 
     connect_calls = []
 
@@ -405,7 +285,7 @@ async def test_multiplex_config_error_raises_and_releases_staged_claims(tmp_path
     runner._create_adapter = lambda platform, cfg: _FakeAsyncAdapter(platform, cfg, unexpected_connect)
 
     try:
-        with pytest.raises(MultiplexConfigError, match="beta"):
+        with pytest.raises(MultiplexConfigError, match="beta.*ownpolicy"):
             await runner._start_secondary_profile_adapters()
     finally:
         await _drain_background_tasks(runner)
@@ -933,41 +813,38 @@ async def test_cancellation_during_handshake_disconnects_untracked_and_preserves
 
 @pytest.mark.asyncio
 async def test_provisional_claim_released_on_permanent_failure_lets_sibling_connect(tmp_path, monkeypatch):
-    """A provisional listener/credential conflict is deferred instead of stamped fatal upfront:
+    """A provisional credential conflict is deferred instead of stamped fatal upfront:
     if alpha fails permanently (non-retryable) and releases its hold, beta connects in the next
     wave; if alpha fails retryably and keeps a reconnect hold, beta is refused as duplicate."""
-    photon = Platform("photon")
+    telegram = Platform.TELEGRAM
 
-    # 1. Permanent failure on alpha releases the shared listener -> beta connects.
+    # 1. Permanent failure on alpha releases the shared credential -> beta connects.
     runner, home = _make_runner(tmp_path / "perm", monkeypatch)
     for name in ("alpha", "beta"):
         _mkprofile(home, name)
 
     def load_cfg():
-        name = Path(get_hermes_home()).name
         cfg = GatewayConfig(multiplex_profiles=True)
-        cfg.platforms = {photon: PlatformConfig(enabled=True, token=f"key-{name}")}
+        cfg.platforms = {telegram: PlatformConfig(enabled=True, token="shared-token")}
         return cfg
 
     monkeypatch.setattr("gateway.config.load_gateway_config", load_cfg)
 
     async def perm_handshake(adapter: _FakeAsyncAdapter, *, is_reconnect: bool = False) -> bool:
         if adapter._hermes_profile_name == "alpha":
-            adapter._set_fatal_error("MISSING_CREDENTIALS", "missing project ID", retryable=False)
+            adapter._set_fatal_error("MISSING_CREDENTIALS", "missing bot token", retryable=False)
             return False
         return True
 
-    runner._create_adapter = lambda p, c: _FakeAsyncAdapter(
-        p, c, perm_handshake, sidecar_bind="127.0.0.1", sidecar_port=8789, project_secret=c.token,
-    )
+    runner._create_adapter = lambda p, c: _FakeAsyncAdapter(p, c, perm_handshake)
     try:
         connected = await runner._start_secondary_profile_adapters()
     finally:
         await _drain_background_tasks(runner)
 
     assert connected == 1
-    assert photon not in runner._profile_adapters.get("alpha", {})
-    assert photon in runner._profile_adapters["beta"]
+    assert telegram not in runner._profile_adapters.get("alpha", {})
+    assert telegram in runner._profile_adapters["beta"]
 
     # 2. Retryable failure on alpha transfers hold to reconnect bridge -> beta is refused fatal.
     retry_runner, retry_home = _make_runner(tmp_path / "retry", monkeypatch)
@@ -979,9 +856,7 @@ async def test_provisional_claim_released_on_permanent_failure_lets_sibling_conn
         return adapter._hermes_profile_name != "alpha"
 
     def make_retry_adapter(p, c):
-        adapter = _FakeAsyncAdapter(
-            p, c, retry_handshake, sidecar_bind="127.0.0.1", sidecar_port=8789, project_secret=c.token,
-        )
+        adapter = _FakeAsyncAdapter(p, c, retry_handshake)
         created_retry[Path(get_hermes_home()).name] = adapter
         return adapter
 
@@ -993,9 +868,9 @@ async def test_provisional_claim_released_on_permanent_failure_lets_sibling_conn
 
     assert retry_connected == 0
     assert created_retry["beta"].connect_calls == 0
-    assert photon not in retry_runner._profile_adapters.get("beta", {})
+    assert telegram not in retry_runner._profile_adapters.get("beta", {})
     flush_runtime_status()
     state = read_runtime_status(retry_home / "gateway_state.json")
-    beta_status = (state.get("platforms") or {}).get("beta:photon") or {}
+    beta_status = (state.get("platforms") or {}).get("beta:telegram") or {}
     assert beta_status.get("state") == "fatal"
-    assert beta_status.get("error_code") == "duplicate_listener"
+    assert beta_status.get("error_code") == "duplicate_credential"

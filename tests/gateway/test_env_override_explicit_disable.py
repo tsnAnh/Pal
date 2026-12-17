@@ -2,11 +2,9 @@
 in config.yaml must survive ``_apply_env_overrides`` when that platform's
 credentials are present in the environment.
 
-Before the fix, twelve credential-presence branches (weixin, whatsapp_cloud,
-email, sms, bluebubbles)
-force-set ``enabled = True`` unconditionally, while Telegram /
-Discord / Slack routed through ``_enable_from_env`` and honored the
-``_enabled_explicit`` marker.  These tests drive the real ``load_gateway_config``
+Before the fix, twelve credential-presence branches force-set
+``enabled = True`` unconditionally, while Telegram / Discord / Slack routed
+through ``_enable_from_env`` and honored the ``_enabled_explicit`` marker.  These tests drive the real ``load_gateway_config``
 against a temp HERMES_HOME — real YAML I/O, no mocks of the code under test.
 """
 
@@ -19,31 +17,13 @@ from gateway.config import Platform, load_gateway_config
 
 # platform -> env credentials that trigger its env-enable branch
 CRED_ENV = {
-    "whatsapp_cloud": {
-        "WHATSAPP_CLOUD_PHONE_NUMBER_ID": "1234567890",
-        "WHATSAPP_CLOUD_ACCESS_TOKEN": "EAAB-test-access-token",
-    },
-    # flag-driven, not credential-driven: WHATSAPP_ENABLED=true must not beat an explicit YAML disable (#73289)
-    "whatsapp": {"WHATSAPP_ENABLED": "true"},
-    "email": {
-        "EMAIL_ADDRESS": "bot@example.com",
-        "EMAIL_PASSWORD": "app-password",
-        "EMAIL_IMAP_HOST": "imap.example.com",
-        "EMAIL_SMTP_HOST": "smtp.example.com",
-    },
-    "sms": {"TWILIO_ACCOUNT_SID": "ACxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"},
-    "bluebubbles": {
-        "BLUEBUBBLES_SERVER_URL": "http://127.0.0.1:1234",
-        "BLUEBUBBLES_PASSWORD": "bb-password",
-    },
-    # control: the pattern that always honored the explicit disable
+    "discord": {"DISCORD_BOT_TOKEN": "discord-bot-token-1234567890"},
+    "slack": {"SLACK_BOT_TOKEN": "xoxb-1234567890-test"},
     "telegram": {"TELEGRAM_BOT_TOKEN": "123456:ABC-DEF1234ghIkl-zyx57W2v1u123ew11"},
 }
 
 _PLATFORM_ENV_PREFIXES = (
-    "TELEGRAM_", "DISCORD_", "SLACK_", "WEIXIN_", "WHATSAPP_", "HASS_", "EMAIL_",
-    "TWILIO_", "BLUEBUBBLES_",
-    "GATEWAY_RELAY", "SIGNAL_", "MATTERMOST_", "MATRIX_",
+    "TELEGRAM_", "DISCORD_", "SLACK_", "WEIXIN_", "HASS_", "GATEWAY_RELAY",
 )
 
 def _isolate(monkeypatch, tmp_path, env):
@@ -92,18 +72,17 @@ def test_env_credentials_still_enable_without_yaml_opinion(platform, tmp_path, m
 def test_env_credentials_still_populate_extra_when_yaml_disables(tmp_path, monkeypatch):
     """The disable only gates ``enabled``; credentials are still wired through
     (mirrors the Slack/API-server contract so send-only tooling keeps working)."""
-    env = {"MATTERMOST_TOKEN": "mm-token-1234567890", "MATTERMOST_URL": "https://mm.example.com"}
+    env = CRED_ENV["discord"]
     hermes_home = _isolate(monkeypatch, tmp_path, env)
     (hermes_home / "config.yaml").write_text(
-        "platforms:\n  mattermost:\n    enabled: false\n", encoding="utf-8"
+        "platforms:\n  discord:\n    enabled: false\n", encoding="utf-8"
     )
 
     config = load_gateway_config()
 
-    cfg = config.platforms[Platform.MATTERMOST]
+    cfg = config.platforms[Platform.DISCORD]
     assert cfg.enabled is False
-    assert cfg.token == env["MATTERMOST_TOKEN"]
-    assert cfg.extra.get("url") == "https://mm.example.com"
+    assert cfg.token == env["DISCORD_BOT_TOKEN"]
     # marker never leaks out of config load
     assert "_enabled_explicit" not in cfg.extra
 
@@ -138,16 +117,16 @@ def test_explicit_disable_with_env_credentials_warns_once(platform, tmp_path, mo
 
 @pytest.mark.usefixtures("_fresh_warn_dedup")
 def test_no_warning_when_yaml_has_no_opinion_or_is_enabled(tmp_path, monkeypatch, caplog):
-    hermes_home = _isolate(monkeypatch, tmp_path, {**CRED_ENV["whatsapp_cloud"], **CRED_ENV["bluebubbles"]})
+    hermes_home = _isolate(monkeypatch, tmp_path, {**CRED_ENV["discord"], **CRED_ENV["telegram"]})
     (hermes_home / "config.yaml").write_text(
-        "platforms:\n  bluebubbles:\n    enabled: true\n", encoding="utf-8"
+        "platforms:\n  telegram:\n    enabled: true\n", encoding="utf-8"
     )
 
     with caplog.at_level(logging.WARNING, logger="gateway.config"):
         config = load_gateway_config()
 
-    assert config.platforms[Platform.WHATSAPP_CLOUD].enabled is True
-    assert config.platforms[Platform.BLUEBUBBLES].enabled is True
+    assert config.platforms[Platform.DISCORD].enabled is True
+    assert config.platforms[Platform.TELEGRAM].enabled is True
     assert not [r for r in caplog.records if "explicitly disabled" in r.getMessage()]
 
 @pytest.mark.usefixtures("_fresh_warn_dedup")
@@ -155,11 +134,11 @@ def test_no_warning_when_disabled_and_no_env_credentials(tmp_path, monkeypatch, 
     """The notice is about credentials being IGNORED; a plain disable is silent."""
     hermes_home = _isolate(monkeypatch, tmp_path, {})
     (hermes_home / "config.yaml").write_text(
-        "platforms:\n  mattermost:\n    enabled: false\n", encoding="utf-8"
+        "platforms:\n  slack:\n    enabled: false\n", encoding="utf-8"
     )
 
     with caplog.at_level(logging.WARNING, logger="gateway.config"):
         config = load_gateway_config()
 
-    assert config.platforms[Platform.MATTERMOST].enabled is False
+    assert config.platforms[Platform.SLACK].enabled is False
     assert not [r for r in caplog.records if "explicitly disabled" in r.getMessage()]

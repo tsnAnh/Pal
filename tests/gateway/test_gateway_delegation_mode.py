@@ -147,7 +147,7 @@ def _completions() -> list[dict]:
     return events
 
 
-async def _turn(monkeypatch, config: dict, *, platform=Platform.WHATSAPP, model=None, during=None, resume=False):
+async def _turn(monkeypatch, config: dict, *, platform=Platform.SLACK, model=None, during=None, resume=False):
     """One inbound message through the real gateway turn; returns (chat, the parent's model requests).
 
     ``resume`` replays each completion the background children pushed as the turn the gateway's watcher starts."""
@@ -214,16 +214,16 @@ def _held_model(child_reply=None):
 
 @pytest.mark.asyncio
 @pytest.mark.parametrize(("platform", "config"), [
-    (Platform.WHATSAPP, _interim(False)),
-    (Platform.WHATSAPP, _interim(True)),
-    (Platform.WHATSAPP, _platform_interim("whatsapp", False, globally=True)),
+    (Platform.SLACK, _interim(False)),
+    (Platform.SLACK, _interim(True)),
+    (Platform.SLACK, _platform_interim("slack", False, globally=True)),
     (Platform.SLACK, {}),
     (Platform.DISCORD, {}),
     (Platform.TELEGRAM, {}),
     (Platform.TELEGRAM, {"delegation": {"gateway_mode": "auto"}}),
     (Platform.TELEGRAM, {**_interim(False), "delegation": {"gateway_mode": "background"}}),
     (Platform.TELEGRAM, {**_interim(False), "delegation": {"gateway_mode": "async"}}),
-], ids=["whatsapp-interim-off", "whatsapp-interim-on", "whatsapp-platform-override-off", "slack", "discord",
+], ids=["slack-interim-off", "slack-interim-on", "slack-platform-override-off", "slack", "discord",
         "telegram", "explicit-auto", "explicit-background", "async-alias"])
 async def test_a_long_task_posts_one_start_line_then_one_result_and_no_narration(
         monkeypatch, dispatches, platform, config):
@@ -343,10 +343,10 @@ def test_each_profile_resolves_its_own_mode_under_the_multiplexer(monkeypatch, t
     prev = secret_scope.is_multiplex_active()
     secret_scope.set_multiplex_active(True)
     try:
-        runner = _make_runner(_Chat(Platform.WHATSAPP))
+        runner = _make_runner(_Chat(Platform.SLACK))
         runner.config.multiplex_profiles = True
-        source_a = SessionSource(platform=Platform.WHATSAPP, chat_id="D1", chat_type="dm", profile="default")
-        source_b = SessionSource(platform=Platform.WHATSAPP, chat_id="D2", chat_type="dm", profile="beta")
+        source_a = SessionSource(platform=Platform.SLACK, chat_id="D1", chat_type="dm", profile="default")
+        source_b = SessionSource(platform=Platform.SLACK, chat_id="D2", chat_type="dm", profile="beta")
         seen = []
         for source in (source_a, source_b, source_a):
             with runner._profile_scope_for_source(source):  # the inputs a fresh agent's build resolves from

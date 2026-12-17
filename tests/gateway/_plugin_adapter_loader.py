@@ -3,11 +3,11 @@
 Every platform plugin under ``plugins/platforms/<name>/`` ships its own
 ``adapter.py``. If two tests independently do::
 
-    sys.path.insert(0, "plugins/platforms/irc")
-    from adapter import IRCAdapter
+    sys.path.insert(0, "plugins/platforms/telegram")
+    from adapter import TelegramAdapter
 
-    sys.path.insert(0, "plugins/platforms/teams")
-    from adapter import TeamsAdapter
+    sys.path.insert(0, "plugins/platforms/discord")
+    from adapter import DiscordAdapter
 
 …then whichever collects first in a shared process wins
 ``sys.modules["adapter"]``, and the other raises ``ImportError`` at

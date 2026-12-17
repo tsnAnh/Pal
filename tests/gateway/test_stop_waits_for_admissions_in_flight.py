@@ -14,18 +14,17 @@ from gateway.session_authority import SessionAuthority, initialize_session_autho
 from persistence_assembly import close_stores_under, store_location
 from tests.waiting import async_wait_until
 
-X = '15551234567@s.whatsapp.net'
+X = 'peer-15551234567'
 
 
 @pytest.mark.asyncio
 async def test_stop_cancels_an_input_that_passed_the_fence_and_waits_on_the_writer(tmp_path, monkeypatch):
     from gateway.session_ingress import admit_message
-    from plugins.platforms.whatsapp.adapter import WhatsAppAdapter
-    monkeypatch.setenv('WHATSAPP_ALLOWED_USERS', '15551234567')
+    from plugins.platforms.a2a.adapter import A2AAdapter
     monkeypatch.setattr(SessionAuthority, '_schedule', lambda self, ref: None)  # no drain: rows stay as admitted
     runner = GatewayRunner(GatewayConfig(sessions_dir=tmp_path / 'sessions'))
-    adapter = WhatsAppAdapter(PlatformConfig(enabled=True, extra={'session_path': str(tmp_path / 'wa')}))
-    runner.adapters = {Platform.WHATSAPP: adapter}
+    adapter = A2AAdapter(PlatformConfig(enabled=True))
+    runner.adapters = {Platform('a2a'): adapter}
     authority = await initialize_session_authority(runner, profile_id='default', instance_id='stop-wait')
     source = adapter.build_source(chat_id=X, user_id=X, chat_type='dm')
     route = runner._session_key_for_source(source)
