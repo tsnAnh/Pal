@@ -166,6 +166,11 @@ def strip_silence_marker_lines(response: Any) -> Any:
     return re.sub(r"\n{3,}", "\n\n", "\n".join(kept)).strip()
 
 
+def strip_trailing_silence_marker(response: Any) -> Any:
+    """Plugin-facing name for :func:`strip_silence_marker_lines`; every standalone marker line goes."""
+    return strip_silence_marker_lines(response)
+
+
 class SilenceMarkerStreamHold:
     """Delta gate for a live reply stream whose lines may be silence markers.
 

@@ -1,11 +1,13 @@
 """Terminal admission evidence repairs only silence-owned presentation across restart."""
+from unittest.mock import MagicMock
+
 import pytest
 
 from gateway.config import GatewayConfig, StreamingConfig
 from gateway.run import GatewayRunner
 from gateway.session_authority import initialize_session_authority
 from gateway.session_contract import SessionActor
-from gateway.session_local import create_local_session
+from gateway.session_local import LocalSessionAdapter, create_local_session
 from gateway.session_local_recovery import prepare_history, local_history
 from persistence.conversation.messages import NewMessage
 from persistence_assembly import open_persistence, profile_scope
@@ -88,6 +90,7 @@ async def test_queued_first_response_keeps_one_local_disposition(case, tmp_path,
     from gateway.config import Platform
     from gateway.session import SessionSource
     runner = GatewayRunner(GatewayConfig(sessions_dir=tmp_path / 'sessions', streaming=StreamingConfig()))
+    runner.adapters = {Platform.LOCAL: MagicMock(spec=LocalSessionAdapter)}
     sent = []
     async def deliver(text, **kwargs):
         sent.append(text)
