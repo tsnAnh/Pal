@@ -1374,7 +1374,7 @@ def _reauth_oauth_server(
     approval. Both verify a token landed. Shared by ``login`` and ``reauth``.
     """
     from hermes_cli.profiles_run_elsewhere import run_elsewhere_for_home
-    if (elsewhere := run_elsewhere_for_home(get_hermes_home())) is not None:
+    if (elsewhere := run_elsewhere_for_home(requested_profile_home())) is not None:
         _error(elsewhere.message())
         return False
     url = server_config.get("url")
