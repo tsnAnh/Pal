@@ -135,8 +135,11 @@ def test_stop_never_drops_ownership_of_a_daemon_still_listening(private_tmp):
     marker across repeated stop() calls, the lock is released with no fd leak, and the next start reaps it."""
     owners = daemon._owner_dir()
     owned, driver = [], _driver(private_tmp, rc=0)  # `stop` claims success, stops nothing
+    manifest = os.path.join(private_tmp, "capabilities.json")
+    with open(manifest, "w", encoding="utf-8") as handle:
+        handle.write("{}")
     for _ in range(2):
-        d = daemon._EmbeddedCuaDaemon(driver, "unrestricted")
+        d = daemon._EmbeddedCuaDaemon(driver, "bounded", manifest)
         d._command = driver
         d._take_ownership({})
         owned.append((d, _spawn(_SERVE, d.socket_path)))
