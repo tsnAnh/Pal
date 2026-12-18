@@ -3,7 +3,9 @@
 
 Only files changed against the merge-base are judged, and SwiftLint reads
 ``apps/apple/.swiftlint-baseline.json``, so violations already on main never fail; a new one in a
-changed file does. The pinned binary is found in the cache or downloaded and checked by sha256.
+changed file does. A file_length, type_body_length or function_body_length finding also passes while its count
+stays at or below the baselined count for the same file, rule and declaration, so a shrinking oversized unit never
+needs a re-baseline; growth fails. The pinned binary is found in the cache or downloaded and checked by sha256.
 
     python scripts/ci/swift_lint.py                          # working tree vs merge-base with origin/main
     python scripts/ci/swift_lint.py --base A --head B        # any two revisions (scripts/check passes these)
@@ -20,6 +22,7 @@ import hashlib
 import json
 import os
 import platform
+import re
 import shutil
 import subprocess
 import sys
@@ -56,6 +59,8 @@ GUARDS = ("scripts/ci/check_swift_brand.py", "scripts/ci/check_swift_nav_chrome.
           "scripts/ci/check_swift_image_viewer.py", "scripts/ci/check_swift_media_preview.py", "scripts/ci/check_swift_force_binding.py", "scripts/ci/check_swift_connection_card.py", "scripts/ci/check_swift_bot_settings.py", "scripts/ci/check_swift_perf.py", "scripts/ci/check_swift_fault_details.py",
           "scripts/ci/check_swift_icon_tint.py", "scripts/ci/check_swift_connect_palette.py", "scripts/ci/check_swift_glass_input.py")
 FIX = "python scripts/ci/swift_lint.py --fetch"
+COUNTED_RULES = frozenset({"file_length", "type_body_length", "function_body_length"})
+COUNT = re.compile(r"currently (?:contains|spans) (\d+)")
 
 
 class NotRun(RuntimeError):
@@ -135,13 +140,68 @@ def _swiftlint(binary: Path, root: Path, args: list[str]) -> subprocess.Complete
                           timeout=600, check=False)
 
 
+def _declaration(rule: str, text: str) -> str:
+    return "" if rule == "file_length" else text.strip()
+
+
+def _count(reason: str) -> int | None:
+    match = COUNT.search(reason)
+    return int(match.group(1)) if match else None
+
+
+def _relative(ios: Path, file: str) -> str:
+    path = Path(file)
+    return path.resolve().relative_to(ios.resolve()).as_posix() if path.is_absolute() else path.as_posix()
+
+
+def _baselined_counts(ios: Path) -> dict[tuple[str, str, str], int]:
+    path = ios / BASELINE
+    entries = json.loads(path.read_text(encoding="utf-8-sig")) if path.is_file() else []
+    counts: dict[tuple[str, str, str], int] = {}
+    for entry in entries:
+        violation = entry["violation"]
+        rule, count = violation["ruleIdentifier"], _count(violation["reason"])
+        if rule in COUNTED_RULES and count is not None:
+            key = (_relative(ios, violation["location"]["file"]), rule, _declaration(rule, entry.get("text", "")))
+            counts[key] = max(count, counts.get(key, 0))
+    return counts
+
+
+def _line_text(path: Path, line: int) -> str:
+    lines = path.read_text(encoding="utf-8-sig").splitlines() if path.is_file() else []
+    return lines[line - 1] if 0 < line <= len(lines) else ""
+
+
+def _within_baseline(ios: Path, violation: dict, counts: dict[tuple[str, str, str], int]) -> bool:
+    rule, count = violation["rule_id"], _count(violation["reason"])
+    if rule not in COUNTED_RULES or count is None:
+        return False
+    path = ios / violation["file"]
+    rel = _relative(ios, str(path))
+    declaration = _declaration(rule, _line_text(path, violation["line"]))
+    baselined = counts.get((rel, rule, declaration), counts.get((rel, rule, "")))
+    return baselined is not None and count <= baselined
+
+
+def _format(ios: Path, violation: dict) -> str:
+    rel = _relative(ios, str(ios / violation["file"]))
+    return (f"{IOS}/{rel}:{violation['line']}:{violation.get('character') or 1}: {violation['severity'].lower()}: "
+            f"{violation['type']} Violation: {violation['reason']} ({violation['rule_id']})")
+
+
+def _swiftlint_findings(root: Path, rel: list[str], binary: Path) -> tuple[bool, list[str]]:
+    proc = _swiftlint(binary, root, ["--reporter", "json", "--baseline", BASELINE, *rel])
+    if proc.returncode not in (0, 2):
+        return True, [proc.stdout.strip(), proc.stderr.strip()]
+    ios = root / IOS
+    counts = _baselined_counts(ios)
+    left = [_format(ios, v) for v in json.loads(proc.stdout or "[]") if not _within_baseline(ios, v, counts)]
+    return bool(left), left
+
+
 def lint(root: Path, files: list[str], binary: Path) -> tuple[int, str]:
     rel = [p[len(IOS) + 1:] for p in files]
-    proc = _swiftlint(binary, root, ["--baseline", BASELINE, *rel])
-    report = [proc.stdout.strip()]
-    failed = proc.returncode != 0
-    if proc.returncode not in (0, 2):
-        report.append(proc.stderr.strip())
+    failed, report = _swiftlint_findings(root, rel, binary)
     for guard in GUARDS:
         argv = [sys.executable, str(root / guard), str(root / IOS)]
         g = subprocess.run(argv, capture_output=True, text=True, encoding="utf-8", errors="replace",
