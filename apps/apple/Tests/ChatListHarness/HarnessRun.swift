@@ -90,6 +90,14 @@ final class HarnessStage {
         return try await quiesce()
     }
 
+    func readUpToFullRow(points: Double) async throws -> HarnessSample {
+        var sample = try await readUp(points: points)
+        for _ in 0..<Int(size.height / 50) where sample.topmostFullyVisible == nil {
+            sample = try await readUp(points: 50)
+        }
+        return sample
+    }
+
     func close() {
         guard !closed else { return }
         closed = true
