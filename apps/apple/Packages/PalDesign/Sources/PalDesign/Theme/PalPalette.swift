@@ -49,7 +49,13 @@ extension PalPalette {
     public static let derivedLight = tokenPalette(isDark: false)
 
     private static func tokenPalette(isDark: Bool) -> PalPalette {
+        #if os(macOS)
         let canvas = RGB(hex: PalSwatches.content.ink(isDark: isDark).hex)
+        let sheet = canvas
+        #else
+        let canvas = RGB(hex: PalSwatches.page.ink(isDark: isDark).hex)
+        let sheet = RGB(hex: PalSwatches.grouped.ink(isDark: isDark).hex)
+        #endif
         let elevated = RGB(hex: PalSwatches.elevated.ink(isDark: isDark).hex)
         func solid(_ swatch: PalSwatch, over base: RGB? = nil) -> RGB {
             swatch.solid(isDark: isDark, over: base ?? canvas)
@@ -58,7 +64,7 @@ extension PalPalette {
         let inverseText = solid(PalSwatches.inverseText)
         return PalPalette(
             canvas: canvas,
-            sheetBackground: canvas,
+            sheetBackground: sheet,
             groupedCard: elevated,
             cardStroke: solid(PalSwatches.panelBorder, over: elevated),
             separator: solid(PalSwatches.divider, over: elevated),
@@ -68,7 +74,7 @@ extension PalPalette {
             chipText: solid(PalSwatches.textPrimary),
             chipSelectedFill: inverseFill,
             chipSelectedText: inverseText,
-            accentBlue: RGB(hex: 0x1c65cb),
+            accentBlue: RGB(hex: PalSwatches.link.ink(isDark: isDark).hex),
             destructive: RGB(hex: isDark ? 0xe88b96 : 0xd70015),
             textPrimary: solid(PalSwatches.textPrimary),
             textSecondary: solid(PalSwatches.textSecondary),

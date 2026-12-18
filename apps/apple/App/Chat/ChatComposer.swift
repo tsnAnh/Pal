@@ -95,8 +95,8 @@ struct ChatComposer: View {
         prompt ?? (answersQuestion ? String(localized: "Or type your own answer") : String(localized: "Message \(botName)"))
     }
 
-    private var actionFill: Color { BubblePalette.ink(accent: accent) }
-    private var actionInk: Color { BubblePalette.inkText(accent: accent) }
+    private var actionFill: Color { PalTokens.inverseFill }
+    private var actionInk: Color { PalTokens.inverseText }
 
     var body: some View {
         VStack(spacing: 8) {

@@ -27,23 +27,10 @@ public enum BubblePalette {
         return PalSwatch(dark: (blended(hue: hue, isDark: true), 1), light: (blended(hue: hue, isDark: false), 1)).color
     }
 
-    public static func inkText(accent: BotAccent?) -> Color {
-        inkHue(accent) == nil ? PalTokens.inverseText : userText
-    }
-
     static func inkHue(_ accent: BotAccent?) -> Double? {
         guard let accent, let hsl = hueAndSaturation(of: accent.accentHex), hsl.saturation >= minimumSaturation else { return nil }
         return hsl.hue
     }
-
-    public static func userFill(accent: BotAccent?, isDark: Bool) -> Color {
-        guard let accent, let hsl = hueAndSaturation(of: accent.accentHex), hsl.saturation >= minimumSaturation else {
-            return PalTokens.userBubble
-        }
-        return Color(rgb: blended(hue: hsl.hue, isDark: isDark))
-    }
-
-    public static let userText = Color.white
 
     static func blended(hue: Double, isDark: Bool) -> UInt32 {
         let wrapped = anchors + [Anchor(hue: anchors[0].hue + 360, light: anchors[0].light, dark: anchors[0].dark)]

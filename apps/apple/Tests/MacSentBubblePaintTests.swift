@@ -27,7 +27,7 @@ struct MacSentBubblePaintTests {
 
     private func pixels(_ delivery: BubbleDelivery, after wait: Duration) async throws -> [UInt32] {
         let bubble = UserBubble(
-            text: "see it?", delivery: delivery, accent: nil, highlight: "", isCurrentMatch: false, retry: { _ in }
+            text: "see it?", delivery: delivery, highlight: "", isCurrentMatch: false, retry: { _ in }
         )
         let host = MacChatBenchHost(root: bubble.frame(width: Self.pane.width, height: Self.pane.height), size: Self.pane)
         defer { host.close() }

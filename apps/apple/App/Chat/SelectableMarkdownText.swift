@@ -31,7 +31,7 @@ struct SelectableMarkdownText: View {
     }
 
     private var spec: SelectableTextSpec {
-        let mark = FindMark(surface: .agent, accent: chatAccent, isCurrent: isCurrentMatch)
+        let mark = FindMark(accent: chatAccent, isCurrent: isCurrentMatch)
         return SelectableTextSpec(
             text: text,
             style: SelectableTextStyle(
@@ -171,7 +171,6 @@ enum SelectableAttributedBuilder {
         if intent.contains(.strikethrough) { attributes[.strikethroughStyle] = NSUnderlineStyle.single.rawValue }
         if let link = run.link {
             attributes[.link] = link
-            attributes[.underlineStyle] = NSUnderlineStyle.single.rawValue
         }
         return attributes
     }
@@ -279,8 +278,7 @@ private final class SelectableTextCoordinator: NSObject, NSTextViewDelegate {
             }
         }
         view.linkTextAttributes = [
-            .foregroundColor: palette.ink,
-            .underlineStyle: NSUnderlineStyle.single.rawValue,
+            .foregroundColor: NSColor(PalTokens.link),
             .cursor: NSCursor.pointingHand,
         ]
         appliedAttributed = attributed

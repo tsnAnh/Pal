@@ -235,7 +235,7 @@ struct InlineText: View {
             .chatText(style)
             .fontWeight(weight)
             .foregroundStyle(foreground ?? defaultInk)
-            .tint(foreground ?? defaultInk)
+            .tint(foreground ?? PalTokens.link)
             .fixedSize(horizontal: false, vertical: true)
     }
 
@@ -251,7 +251,7 @@ struct InlineText: View {
     }
 
     private var composed: Text {
-        let mark = FindMark(surface: foreground == nil ? .agent : .user, accent: chatAccent, isCurrent: isCurrentMatch)
+        let mark = FindMark(accent: chatAccent, isCurrent: isCurrentMatch)
         let highlighted = codeStyled(InlineTextComposer.highlight(text, query: highlight, fill: mark.fill, ink: mark.ink))
         let line = ChatLineBox(fontSize: style.size * textScale)
         let iconOffset = InlineIconMetrics.baselineOffset(iconHeight: iconSize, line: line)

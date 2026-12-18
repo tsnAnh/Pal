@@ -59,28 +59,31 @@ enum PalSwatches {
     static let elevated = PalSwatch(dark: (0x1F1F1F, 1), light: (0xFFFFFF, 1))
     static let control = PalSwatch(dark: (0x272727, 1), light: (0xF0F0F0, 1))
 
-    static let textPrimary = PalSwatch(dark: (0xF5F5F5, 1), light: (0x1C1C1C, 1))
-    static let textSecondary = PalSwatch(dark: (0xF5F5F5, 0.66), light: (0x1C1C1C, 0.68))
-    static let textTertiary = PalSwatch(dark: (0xF5F5F5, 0.54), light: (0x1C1C1C, 0.56))
+    static let textPrimary = PalSwatch(dark: (0xEDEDED, 1), light: (0x1C1C1C, 1))
+    static let textSecondary = PalSwatch(dark: (0xA8A8A8, 1), light: (0x646464, 1))
+    static let textTertiary = PalSwatch(dark: (0x8C8C8C, 1), light: (0x7F7F7F, 1))
 
     static let hover = PalSwatch(dark: (0xF5F5F5, 0.06), light: (0x1C1C1C, 0.06))
     static let chipFill = PalSwatch(dark: (0xF5F5F5, 0.042), light: (0x1C1C1C, 0.05))
     static let selected = PalSwatch(dark: (0xF5F5F5, 0.08), light: (0x1C1C1C, 0.08))
     static let borderStrong = PalSwatch(dark: (0xF5F5F5, 0.10), light: (0x1C1C1C, 0.12))
-    static let divider = PalSwatch(dark: (0xF5F5F5, 0.06), light: (0x1C1C1C, 0.08))
+    static let divider = PalSwatch(dark: (0xF5F5F5, 0.08), light: (0x1C1C1C, 0.08))
     static let hairline = PalSwatch(dark: (0xF5F5F5, 0.03), light: (0x1C1C1C, 0.05))
 
     static let panelBorder = PalSwatch(dark: (0x252525, 1), light: (0x1C1C1C, 0.12))
     static let fieldBorder = PalSwatch(dark: (0x292929, 1), light: (0x1C1C1C, 0.14))
 
-    static let agentBubble = PalSwatch(dark: (0x212121, 1), light: (0xF1F1F2, 1))
-    static let userBubble = PalSwatch(dark: (0xF5F5F5, 0.18), light: (0x1C1C1C, 1))
+    static let agentBubble = PalSwatch(dark: (0x242424, 1), light: (0xF1F1F2, 1))
+
+    static let link = PalSwatch(dark: (0x0A84FF, 1), light: (0x007AFF, 1))
+    static let page = PalSwatch(dark: (0x121212, 1), light: (0xFFFFFF, 1))
+    static let grouped = PalSwatch(dark: (0x161616, 1), light: (0xF2F2F7, 1))
 
     static let scrim = PalSwatch(dark: (0x000000, 0.70), light: (0x000000, 0.50))
 
     static let toggleOn = PalSwatch(dark: (0x326CCB, 1), light: (0x326CCB, 1))
     static let toggleOff = PalSwatch(dark: (0xF5F5F5, 0.14), light: (0x1C1C1C, 0.14))
-    static let inverseFill = PalSwatch(dark: (0xF5F5F5, 1), light: (0x1C1C1C, 1))
+    static let inverseFill = PalSwatch(dark: (0xEDEDED, 1), light: (0x1C1C1C, 1))
     static let inverseText = PalSwatch(dark: (0x1C1C1C, 1), light: (0xF5F5F5, 1))
 }
 
@@ -105,7 +108,8 @@ public enum PalTokens {
     public static let fieldBorder = PalSwatches.fieldBorder.color
 
     public static let agentBubble = PalSwatches.agentBubble.color
-    public static let userBubble = PalSwatches.userBubble.color
+
+    public static let link = PalSwatches.link.color
 
     public static let scrim = PalSwatches.scrim.color
 
