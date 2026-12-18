@@ -26,8 +26,9 @@ extension View {
         focusComposer: @escaping () -> Void
     ) -> some View {
         #if os(macOS)
-        palSafeAreaBar(edge: .top) {
+        VStack(spacing: 0) {
             ChatMacHeaderHost(model: model)
+            self
         }
         .modifier(MacChatActions(find: find, focusComposer: focusComposer))
         #else
