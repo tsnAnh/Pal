@@ -30,7 +30,7 @@ extension ConnectAppsList {
             ClearGlassSearchField(
                 text: $model.query, prompt: String(localized: "Search across apps and skills"),
                 accessibilityLabel: String(localized: "Search apps and skills"), accessibilityIdentifier: "connectAppsSearch",
-                height: 46, fontSize: 15
+                height: 46
             )
         }
         .shadow(color: Color.black.opacity(0.16), radius: 14, y: 4)
@@ -59,13 +59,13 @@ extension ConnectAppsList {
     private var phoneEmpty: some View {
         VStack(spacing: 6) {
             PalIcon("magnifyingglass", ink: .tertiary)
-                .font(.system(size: 30))
+                .font(.title)
                 .padding(.bottom, 4)
             Text("No results for “\(model.trimmedQuery)”")
-                .font(.system(size: 15, weight: .semibold))
+                .font(.headline)
                 .foregroundStyle(PalTokens.textPrimary)
             Text("Try another name or clear the search.")
-                .font(.system(size: 12))
+                .font(.caption)
                 .foregroundStyle(PalTokens.textSecondary)
         }
         .multilineTextAlignment(.center)

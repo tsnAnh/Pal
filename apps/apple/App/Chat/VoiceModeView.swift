@@ -111,7 +111,7 @@ struct VoiceModeView: View {
     private func voiceButton(_ systemName: String, label: LocalizedStringKey, id: String, action: @escaping () -> Void) -> some View {
         Button(action: action) {
             PalIcon(systemName)
-                .font(.system(size: 22, weight: .medium))
+                .font(.ramp(iOS: .title2, mac: .title, weight: .medium))
                 .frame(width: 64, height: 64)
                 .background(Color(theme.palette.circleButtonFill), in: Circle())
         }

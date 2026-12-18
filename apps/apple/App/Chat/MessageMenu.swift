@@ -5,10 +5,10 @@ enum MessageMenuMetrics {
     static let width: CGFloat = PlatformVariant.pick(mac: 205, iOS: 268)
     static let rowHeight: CGFloat = PlatformVariant.pick(mac: 30, iOS: 44)
     static let cellWidth: CGFloat = PlatformVariant.pick(mac: 32, iOS: 42)
-    static let emojiSize: CGFloat = PlatformVariant.pick(mac: 17, iOS: 23)
-    static let glyphSize: CGFloat = PlatformVariant.pick(mac: 12, iOS: 15)
+    static let emojiFont: Font = .title2
+    static let glyphFont: Font = .ramp(iOS: .subheadline, mac: .callout)
     static let glyphWidth: CGFloat = PlatformVariant.pick(mac: 16, iOS: 22)
-    static let textSize: CGFloat = PlatformVariant.pick(mac: 13, iOS: 16)
+    static let textFont: Font = .body
     static let radius: CGFloat = PlatformVariant.pick(mac: 12, iOS: 16)
 }
 
@@ -40,15 +40,15 @@ struct MessageMenuRow: View {
         Button(action: action) {
             HStack(spacing: 8) {
                 PalIcon(symbol, ink: .secondary)
-                    .font(.system(size: MessageMenuMetrics.glyphSize))
+                    .font(MessageMenuMetrics.glyphFont)
                     .frame(width: MessageMenuMetrics.glyphWidth)
                 Text(title)
-                    .font(.system(size: MessageMenuMetrics.textSize))
+                    .font(MessageMenuMetrics.textFont)
                     .foregroundStyle(PalTokens.textPrimary)
                 Spacer(minLength: 0)
             }
             .padding(.horizontal, 8)
-            .frame(height: MessageMenuMetrics.rowHeight)
+            .frame(minHeight: MessageMenuMetrics.rowHeight)
             .background(hovering ? PalTokens.hover : Color.clear, in: RoundedRectangle(cornerRadius: 6, style: .continuous))
             .contentShape(Rectangle())
         }

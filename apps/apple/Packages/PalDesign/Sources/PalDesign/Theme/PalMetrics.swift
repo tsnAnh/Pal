@@ -104,75 +104,102 @@ public enum PalTextStyle: CaseIterable, Sendable {
     case composerField
     case chatCode
 
-    public var size: CGFloat {
+    public var textStyle: Font.TextStyle {
         #if os(macOS)
-        switch self {
-        case .chatBody: 15
-        case .composerField: 15
-        case .chatStatus: 13
-        case .botName: 14
-        case .botPreview: 13
-        case .timestamp: 12
-        case .unreadLabel: 12
-        case .chatCode: 12
-        case .heroName: 11
-        default: iosSize
-        }
+        macTextStyle
         #else
-        iosSize
+        iosTextStyle
         #endif
     }
 
-    private var iosSize: CGFloat {
+    private var iosTextStyle: Font.TextStyle {
         switch self {
-        case .rowTitle, .rowValue, .sheetTitle: 15
-        case .rowSubtitle, .version: 11
-        case .sectionCaption, .footnoteCaption: 10.5
-        case .timestamp: 12
-        case .botName: 16
-        case .botPreview: 13.5
-        case .heroName: 11
-        case .chip: 13
-        case .pill: 12.5
-        case .largePill: 16
-        case .nameField: 20
-        case .searchPrompt: 17.5
-        case .chatBody: 15
-        case .chatStatus: 15
-        case .composerField: 16
-        case .unreadLabel: 12
-        case .chatCode: 13
+        case .rowTitle, .rowValue, .searchPrompt, .largePill, .chatBody, .composerField: .body
+        case .sheetTitle, .botName: .headline
+        case .rowSubtitle, .sectionCaption, .footnoteCaption, .timestamp, .heroName, .pill, .version, .chatCode: .footnote
+        case .botPreview, .chip, .chatStatus: .subheadline
+        case .unreadLabel: .caption
+        case .nameField: .title3
         }
     }
 
-    public var weight: Font.Weight {
+    private var macTextStyle: Font.TextStyle {
         switch self {
-        case .largePill, .nameField: .medium
-        default: .regular
+        case .rowTitle, .rowValue, .searchPrompt, .largePill, .chatBody, .composerField, .botName, .botPreview, .chip,
+             .pill, .chatStatus:
+            .body
+        case .sheetTitle, .nameField: .title3
+        case .rowSubtitle, .sectionCaption, .footnoteCaption: .subheadline
+        case .timestamp, .heroName, .version, .unreadLabel: .caption
+        case .chatCode: .callout
         }
     }
 
-    var relativeTextStyle: Font.TextStyle {
+    public var size: CGFloat { PalTypeRamp.size(of: textStyle) }
+
+    public var weight: Font.Weight? {
         switch self {
-        case .rowTitle, .rowValue, .sheetTitle, .botName, .searchPrompt, .largePill, .nameField, .chatBody, .chatStatus, .composerField: .body
-        case .rowSubtitle, .botPreview, .heroName, .chip, .pill, .version: .footnote
-        case .sectionCaption, .footnoteCaption, .timestamp, .unreadLabel: .caption
-        case .chatCode: .footnote
+        case .largePill, .sheetTitle: .semibold
+        case .nameField: .medium
+        default: nil
         }
     }
+
+    public var font: Font { .ramp(iOS: iosTextStyle, mac: macTextStyle, weight: weight) }
+}
+
+extension Font {
+    public static func ramp(
+        iOS: Font.TextStyle, mac: Font.TextStyle, weight: Font.Weight? = nil, design: Font.Design? = nil
+    ) -> Font {
+        #if os(macOS)
+        .system(mac, design: design, weight: weight)
+        #else
+        .system(iOS, design: design, weight: weight)
+        #endif
+    }
+}
+
+public enum PalTypeRamp {
+    public static func size(of style: Font.TextStyle) -> CGFloat {
+        #if os(macOS)
+        NSFont.preferredFont(forTextStyle: platformStyle(style)).pointSize
+        #else
+        UIFont.preferredFont(
+            forTextStyle: platformStyle(style),
+            compatibleWith: UITraitCollection(preferredContentSizeCategory: .large)
+        ).pointSize
+        #endif
+    }
+
+    #if os(macOS)
+    private static func platformStyle(_ style: Font.TextStyle) -> NSFont.TextStyle {
+        platformStyles[style] ?? .body
+    }
+
+    private static let platformStyles: [Font.TextStyle: NSFont.TextStyle] = [
+        .largeTitle: .largeTitle, .title: .title1, .title2: .title2, .title3: .title3, .headline: .headline,
+        .subheadline: .subheadline, .body: .body, .callout: .callout, .footnote: .footnote, .caption: .caption1,
+        .caption2: .caption2,
+    ]
+    #else
+    private static func platformStyle(_ style: Font.TextStyle) -> UIFont.TextStyle {
+        platformStyles[style] ?? .body
+    }
+
+    private static let platformStyles: [Font.TextStyle: UIFont.TextStyle] = [
+        .largeTitle: .largeTitle, .title: .title1, .title2: .title2, .title3: .title3, .headline: .headline,
+        .subheadline: .subheadline, .body: .body, .callout: .callout, .footnote: .footnote, .caption: .caption1,
+        .caption2: .caption2,
+    ]
+    #endif
 }
 
 struct PalTextModifier: ViewModifier {
     let style: PalTextStyle
-    @ScaledMetric private var size: CGFloat
-
-    init(style: PalTextStyle) {
-        self.style = style
-        _size = ScaledMetric(wrappedValue: style.size, relativeTo: style.relativeTextStyle)
-    }
 
     func body(content: Content) -> some View {
-        content.font(.system(size: size, weight: style.weight))
+        content.font(style.font)
     }
 }
 
@@ -210,12 +237,12 @@ struct ChatTextModifier: ViewModifier {
 
     init(style: PalTextStyle) {
         self.style = style
-        _size = ScaledMetric(wrappedValue: style.size, relativeTo: style.relativeTextStyle)
+        _size = ScaledMetric(wrappedValue: style.size, relativeTo: style.textStyle)
     }
 
     func body(content: Content) -> some View {
         let line = ChatLineBox(fontSize: size)
-        let text = content.font(.system(size: size, weight: style.weight))
+        let text = content.font(style.font)
         #if os(macOS)
         if #available(macOS 26, *) {
             text
@@ -287,10 +314,10 @@ public enum ChatMetrics {
     public static let bubbleTrailingGap: CGFloat = 60
     public static let rowSpacing: CGFloat = 12
     #if os(macOS)
-    public static let bodyLineHeight: CGFloat = 23
+    public static let bodyLineHeight: CGFloat = 20
     public static let composerClearance: CGFloat = 24
     #else
-    public static let bodyLineHeight: CGFloat = 22
+    public static let bodyLineHeight: CGFloat = 23
     public static let composerClearance: CGFloat = 16
     #endif
     public static let blockSpacing: CGFloat = 10
@@ -301,7 +328,6 @@ public enum ChatMetrics {
     public static let unreadBottomPadding: CGFloat = 8
     public static let unreadLabelGap: CGFloat = 12
     public static let unreadLineThickness: CGFloat = 1
-    public static let statusIconSize: CGFloat = 12
     public static let statusLeadingInset: CGFloat = 24
     public static let statusTextGap: CGFloat = 8
     public static let composerHeight: CGFloat = 44

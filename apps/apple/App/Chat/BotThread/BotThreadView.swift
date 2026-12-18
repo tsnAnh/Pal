@@ -204,7 +204,7 @@ private struct ReadOnlyPill: View {
             .hermesText(.chip)
             .foregroundStyle(Color(theme.palette.textPrimary))
             .padding(.horizontal, 16)
-            .frame(height: ChatMetrics.threadPillHeight)
+            .frame(minHeight: ChatMetrics.threadPillHeight)
             .palGlass(Capsule(), interactive: false)
             .accessibilityElement(children: .combine)
             .accessibilityIdentifier("threadReadOnlyPill")

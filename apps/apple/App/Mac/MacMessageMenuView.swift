@@ -92,7 +92,7 @@ struct MacMessageMenuView: View {
             }
             Button { page = .emoji } label: {
                 PalIcon("plus", ink: .secondary)
-                    .font(.system(size: MessageMenuMetrics.glyphSize + 1))
+                    .font(.body)
                     .frame(width: MessageMenuMetrics.cellWidth, height: MessageMenuMetrics.rowHeight)
                     .contentShape(Rectangle())
             }
@@ -108,7 +108,7 @@ struct MacMessageMenuView: View {
             actions.react(emoji)
         } label: {
             Text(emoji)
-                .font(.system(size: MessageMenuMetrics.emojiSize))
+                .font(MessageMenuMetrics.emojiFont)
                 .frame(width: MessageMenuMetrics.cellWidth, height: MessageMenuMetrics.rowHeight)
                 .overlay {
                     if actions.reaction == emoji {
@@ -174,15 +174,15 @@ private struct MacMenuRowLabel: View {
     var body: some View {
         HStack(spacing: 8) {
             PalIcon(symbol, ink: .secondary)
-                .font(.system(size: MessageMenuMetrics.glyphSize))
+                .font(MessageMenuMetrics.glyphFont)
                 .frame(width: MessageMenuMetrics.glyphWidth)
             Text(title)
-                .font(.system(size: MessageMenuMetrics.textSize))
+                .font(MessageMenuMetrics.textFont)
                 .foregroundStyle(PalTokens.textPrimary)
             Spacer(minLength: 0)
         }
         .padding(.horizontal, 8)
-        .frame(height: MessageMenuMetrics.rowHeight)
+        .frame(minHeight: MessageMenuMetrics.rowHeight)
         .background(hovering ? PalTokens.hover : Color.clear, in: RoundedRectangle(cornerRadius: 6, style: .continuous))
         .contentShape(Rectangle())
         .onHover { hovering = $0 }

@@ -170,7 +170,7 @@ struct RoomView: View {
     #if os(macOS)
     private var titleLabel: some View {
         HStack(spacing: 8) {
-            PalIcon("person.2.fill").font(.system(size: 13))
+            PalIcon("person.2.fill").font(.body)
             Text(model.room.name).hermesText(.botName).lineLimit(1)
         }
         .foregroundStyle(PalTokens.textPrimary)
@@ -203,7 +203,7 @@ struct RoomView: View {
     #else
     private var titleLabel: some View {
         HStack(spacing: 9) {
-            PalIcon("person.2.fill").font(.system(size: 13))
+            PalIcon("person.2.fill").font(.footnote)
             Text(model.room.name).hermesText(.botName).lineLimit(1)
         }
         .foregroundStyle(Color(theme.palette.textPrimary))

@@ -47,7 +47,7 @@ public struct SheetGlassButton: View {
     public var body: some View {
         Button(action: action) {
             PalIcon(leading.systemName, ink: .secondary)
-                .font(.system(size: 14, weight: .regular))
+                .font(.ramp(iOS: .subheadline, mac: .title3))
                 .frame(width: PalMetrics.sheetGlassButtonSize, height: PalMetrics.sheetGlassButtonSize)
                 .modifier(SheetGlassSurface(clear: clear))
                 .contentShape(Circle())

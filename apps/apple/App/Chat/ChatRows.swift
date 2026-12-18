@@ -200,7 +200,7 @@ struct NoticeRow: View {
 
     var body: some View {
         HStack(spacing: 6) {
-            PalIcon("arrow.down.left.circle", ink: .secondary).font(.system(size: 12))
+            PalIcon("arrow.down.left.circle", ink: .secondary).font(.ramp(iOS: .caption, mac: .callout))
             Text(title).hermesText(.chip)
         }
         .foregroundStyle(highlightMark?.ink ?? Color(theme.palette.textSecondary))

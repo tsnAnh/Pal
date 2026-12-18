@@ -72,7 +72,7 @@ struct MacUsageAccount: View {
                             }
                             if let spend = account.spend {
                                 MacRow(title: spend.title, subtitle: spend.detailText, identifier: "usageSpend-\(account.id)") {
-                                    Text(spend.valueText()).font(.system(size: 11.5)).foregroundStyle(PalTokens.textSecondary)
+                                    Text(spend.valueText()).font(.subheadline).foregroundStyle(PalTokens.textSecondary)
                                 }
                             }
                             if let note = account.note {
@@ -98,10 +98,10 @@ struct MacMeterCard: View {
     var body: some View {
         MacCard {
             VStack(alignment: .leading, spacing: 0) {
-                Text(meter.title).font(.system(size: 12)).foregroundStyle(PalTokens.textPrimary)
+                Text(meter.title).font(.body).foregroundStyle(PalTokens.textPrimary)
                 HStack(alignment: .firstTextBaseline, spacing: 4) {
-                    Text(meter.percentText).font(.system(size: 20)).foregroundStyle(PalTokens.textPrimary)
-                    Text("used").font(.system(size: 11)).foregroundStyle(PalTokens.textSecondary)
+                    Text(meter.percentText).font(.title2).foregroundStyle(PalTokens.textPrimary)
+                    Text("used").font(.subheadline).foregroundStyle(PalTokens.textSecondary)
                 }
                 .padding(.top, 10)
                 Capsule()
@@ -116,7 +116,7 @@ struct MacMeterCard: View {
                     }
                     .padding(.top, 10)
                 if let resetText {
-                    Text(resetText).font(.system(size: 11)).foregroundStyle(PalTokens.textSecondary).padding(.top, 8)
+                    Text(resetText).font(.subheadline).foregroundStyle(PalTokens.textSecondary).padding(.top, 8)
                 }
             }
             .padding(.horizontal, 13)

@@ -61,9 +61,9 @@ extension ConnectAppsList {
     private var macEmpty: some View {
         VStack(spacing: 4) {
             Text("No apps match “\(model.trimmedQuery)”.")
-                .font(.system(size: 14))
+                .font(.body)
             Text("Try another word, or add a custom connector below.")
-                .font(.system(size: 12))
+                .font(.body)
         }
         .foregroundStyle(PalTokens.textSecondary)
         .frame(maxWidth: .infinity)
@@ -79,7 +79,7 @@ extension ConnectAppsList {
         return VStack(alignment: .leading, spacing: 4) {
             HStack(alignment: .firstTextBaseline) {
                 Text(section.title)
-                    .font(.system(size: 14, weight: .semibold))
+                    .font(.headline)
                     .foregroundStyle(PalTokens.textPrimary)
                     .accessibilityAddTraits(.isHeader)
                     .accessibilityIdentifier(section.identifier)
@@ -87,7 +87,7 @@ extension ConnectAppsList {
                 if section.hasViewAll {
                     Button(expanded ? String(localized: "Show fewer") : String(localized: "View all")) { model.toggleExpanded(section) }
                         .buttonStyle(.plain)
-                        .font(.system(size: 13))
+                        .font(.body)
                         .foregroundStyle(PalTokens.textSecondary)
                         .accessibilityIdentifier("connectAppsViewAll-\(section.id)")
                 }
@@ -187,12 +187,12 @@ struct ConnectMacRow<Icon: View, Trailing: View>: View {
             icon
             VStack(alignment: .leading, spacing: 1) {
                 Text(title)
-                    .font(.system(size: 14, weight: .semibold))
+                    .font(.headline)
                     .foregroundStyle(PalTokens.textPrimary)
                     .lineLimit(1)
                 if !subtitle.isEmpty {
                     Text(subtitle)
-                        .font(.system(size: 12))
+                        .font(.subheadline)
                         .foregroundStyle(problem ? Color.red : PalTokens.textSecondary)
                         .lineLimit(1)
                 }

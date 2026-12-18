@@ -15,7 +15,7 @@ struct KanbanRefChip: View {
                 .textSelection(.enabled)
                 .lineLimit(1)
                 .padding(.horizontal, 10)
-                .frame(height: 28)
+                .frame(minHeight: 28)
                 .background(PalTokens.chipFill, in: Capsule())
                 .accessibilityIdentifier("kanbanRef")
             Button(action: copy) {

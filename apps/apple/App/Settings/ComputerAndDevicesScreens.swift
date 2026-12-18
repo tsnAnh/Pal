@@ -209,7 +209,7 @@ private struct SignedInDeviceRow: View {
             HStack(spacing: 8) {
                 StatusDot(isOn: device.isOnline)
                 PalIcon(device.symbolName, ink: .secondary)
-                    .font(.system(size: 20, weight: .light))
+                    .font(.ramp(iOS: .title3, mac: .title, weight: .light))
                     .frame(width: 26)
                     .accessibilityHidden(true)
             }

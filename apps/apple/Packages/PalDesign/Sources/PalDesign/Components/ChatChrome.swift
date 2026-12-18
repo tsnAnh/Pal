@@ -96,7 +96,7 @@ public struct ChatStatusLine: View {
     public var body: some View {
         HStack(spacing: ChatMetrics.statusTextGap) {
             PalIcon(symbol, ink: .secondary)
-                .font(.system(size: ChatMetrics.statusIconSize, weight: .medium))
+                .font(.ramp(iOS: .caption, mac: .callout, weight: .medium))
                 .accessibilityHidden(true)
             Text(text)
                 .hermesText(.chatStatus)
@@ -169,10 +169,10 @@ public struct ScrollToBottomButton: View {
         Button(action: action) {
             HStack(spacing: 6) {
                 PalIcon("chevron.down")
-                    .font(.system(size: 13, weight: .semibold))
+                    .font(.ramp(iOS: .footnote, mac: .body, weight: .semibold))
                 if newCount > 0 {
                     Text("\(newCount) new")
-                        .font(.system(size: 13, weight: .semibold))
+                        .font(.ramp(iOS: .footnote, mac: .headline, weight: .semibold))
                         .monospacedDigit()
                         .contentTransition(.numericText(value: Double(newCount)))
                         .fixedSize()

@@ -90,7 +90,7 @@ struct ChannelListRow: View {
                         .accessibilityHidden(true)
                 }
                 #if os(iOS)
-                PalIcon("chevron.right", ink: .tertiary).font(.system(size: 14)).accessibilityHidden(true)
+                PalIcon("chevron.right", ink: .tertiary).font(.subheadline).accessibilityHidden(true)
                 #endif
             }
             .padding(.horizontal, PalMetrics.rowInset)
@@ -117,7 +117,7 @@ struct ChannelListRow: View {
         case .hash:
             Text("#").hermesText(.rowTitle).foregroundStyle(Color(theme.palette.textTertiary))
         case .symbol(let name):
-            PalIcon(name, ink: .secondary).font(.system(size: 15, weight: .light))
+            PalIcon(name, ink: .secondary).font(.ramp(iOS: .subheadline, mac: .title3, weight: .light))
         }
     }
 

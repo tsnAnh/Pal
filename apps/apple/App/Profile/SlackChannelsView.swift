@@ -74,7 +74,7 @@ struct SlackChannelsView: View {
             .fill(isOn ? PalTokens.inverseFill : Color.clear)
             .overlay {
                 RoundedRectangle(cornerRadius: 6, style: .continuous).strokeBorder(isOn ? PalTokens.inverseFill : PalTokens.borderStrong, lineWidth: 1.5)
-                if isOn { PalIcon("checkmark", ink: .onInverseFill).font(.system(size: 11, weight: .bold)) }
+                if isOn { PalIcon("checkmark", ink: .onInverseFill).font(.ramp(iOS: .caption2, mac: .subheadline, weight: .bold)) }
             }
             .frame(width: 20, height: 20)
             .accessibilityHidden(true)

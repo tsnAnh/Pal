@@ -67,7 +67,7 @@ private struct MoveToGroupSheet: View {
         let current = model.groups.groupID(of: bot.name)
         VStack(spacing: 0) {
             Text("Move \(bot.displayName) to group")
-                .font(.system(size: 12.5))
+                .font(.footnote)
                 .foregroundStyle(PalTokens.textSecondary)
                 .padding(.vertical, 14)
                 .accessibilityAddTraits(.isHeader)
@@ -96,10 +96,10 @@ private struct MoveToGroupSheet: View {
             dismiss()
         } label: {
             Text(title)
-                .font(.system(size: 17, weight: isCurrent ? .semibold : .regular))
+                .font(.body.weight(isCurrent ? .semibold : .regular))
                 .foregroundStyle(Color(theme.palette.accentBlue))
                 .frame(maxWidth: .infinity)
-                .frame(height: Self.optionHeight)
+                .frame(minHeight: Self.optionHeight)
                 .overlay(alignment: .top) { PalHairline() }
                 .contentShape(Rectangle())
         }

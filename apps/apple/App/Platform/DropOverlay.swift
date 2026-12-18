@@ -61,7 +61,7 @@ struct DropOverlay: View {
     private func card(tint: DropOverlayTint) -> some View {
         VStack(spacing: 10) {
             PalIcon(Self.glyph, ink: .custom(tint.glyph))
-                .font(.system(size: 34, weight: .regular))
+                .font(.largeTitle)
                 .overlay(alignment: .topTrailing) { countBadge(tint: tint) }
             VStack(spacing: 2) {
                 Text(DropOverlayCopy.title(count: targeting.itemCount, botName: botName))

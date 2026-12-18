@@ -46,7 +46,7 @@ private struct MacDialogPanel: View {
     private func stack(_ content: MacDialogContent, scrolls: Bool) -> some View {
         VStack(spacing: 14) {
             Text(content.title)
-                .font(.system(size: 17, weight: .semibold))
+                .font(.title3.weight(.semibold))
                 .foregroundStyle(PalTokens.textPrimary)
                 .multilineTextAlignment(.center)
                 .frame(maxWidth: MacModalSizing.alertTextWidth)
@@ -70,7 +70,7 @@ private struct MacDialogPanel: View {
     @ViewBuilder
     private func messageView(_ message: String, scrolls: Bool) -> some View {
         let text = Text(message)
-            .font(.system(size: 13))
+            .font(.body)
             .foregroundStyle(PalTokens.textSecondary)
             .multilineTextAlignment(.center)
             .frame(maxWidth: MacModalSizing.alertTextWidth)
@@ -103,7 +103,7 @@ private struct MacDialogCheckboxRow: View {
     var body: some View {
         Toggle(isOn: $checkbox.isOn) {
             Text(checkbox.title)
-                .font(.system(size: 13))
+                .font(.body)
                 .foregroundStyle(PalTokens.textPrimary)
         }
         .toggleStyle(.checkbox)

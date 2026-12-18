@@ -44,7 +44,7 @@ struct MediaPlaybackStage<Player: View>: View {
 
     private func failure(_ message: String, retryable: Bool) -> some View {
         VStack(spacing: 10) {
-            PalIcon("film", ink: .secondary).font(.system(size: 32))
+            PalIcon("film", ink: .secondary).font(.largeTitle)
             Text(message)
                 .multilineTextAlignment(.center)
                 .foregroundStyle(PalTokens.textSecondary)

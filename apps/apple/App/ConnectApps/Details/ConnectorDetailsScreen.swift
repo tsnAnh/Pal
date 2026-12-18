@@ -55,7 +55,7 @@ struct ConnectorDetailsScreen: View {
                     .scaleEffect(56 / ConnectRowMetrics.tileSize)
                     .frame(width: 56, height: 56)
                 Text(app.name)
-                    .font(.system(size: 22, weight: .semibold))
+                    .font(.title2.weight(.semibold))
                     .foregroundStyle(PalTokens.textPrimary)
                     .lineLimit(1)
                     .truncationMode(.tail)
@@ -68,7 +68,7 @@ struct ConnectorDetailsScreen: View {
             .padding(.top, 6)
             if case .catalog(let entry) = app.source, !entry.description.isEmpty {
                 Text(entry.description)
-                    .font(.system(size: 15))
+                    .font(.ramp(iOS: .subheadline, mac: .body))
                     .foregroundStyle(PalTokens.textSecondary)
                     .lineSpacing(2)
                     .fixedSize(horizontal: false, vertical: true)
@@ -114,14 +114,14 @@ struct ConnectorDetailsScreen: View {
     private var unavailable: some View {
         VStack(spacing: 14) {
             PalIcon("exclamationmark.triangle", ink: .secondary)
-                .font(.system(size: 24))
+                .font(.ramp(iOS: .title2, mac: .largeTitle))
                 .frame(width: 54, height: 54)
                 .background(PalTokens.control, in: Circle())
             Text("Couldn't load this app")
-                .font(.system(size: 15, weight: .semibold))
+                .font(.ramp(iOS: .headline, mac: .title3, weight: .semibold))
                 .foregroundStyle(PalTokens.textPrimary)
             Text("Check your connection to Pal and try again.")
-                .font(.system(size: 15))
+                .font(.ramp(iOS: .subheadline, mac: .body))
                 .foregroundStyle(PalTokens.textSecondary)
                 .multilineTextAlignment(.center)
             Button("Try again") { Task { await model.retryApp() } }

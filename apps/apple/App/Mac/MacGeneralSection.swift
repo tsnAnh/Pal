@@ -77,7 +77,7 @@ struct MacGeneralSection: View {
                     InitialAvatar(initial: hub.owner.initial(fallback: connection.userInitial), diameter: 40, photo: hub.owner.photo)
                     HStack(spacing: 6) {
                         Text(accountName)
-                            .font(.system(size: 12, weight: .medium))
+                            .font(.body.weight(.medium))
                             .foregroundStyle(PalTokens.textPrimary)
                             .accessibilityElement(children: .ignore)
                             .accessibilityLabel(Text(verbatim: accountName))
@@ -88,7 +88,7 @@ struct MacGeneralSection: View {
                                 NSPasteboard.general.setString(connection.userName, forType: .string)
                             } label: {
                                 PalIcon("doc.on.doc", ink: .secondary)
-                                    .font(.system(size: 10))
+                                    .font(.caption)
                                     .frame(width: 18, height: 18)
                                     .contentShape(Rectangle())
                             }
@@ -175,7 +175,7 @@ struct MacGeneralSection: View {
                 MacRow(title: String(localized: "Time Zone"), identifier: "settingsTimeZoneRow") {
                     if hub.timeZoneIsAutomatic {
                         Text(TimeZoneNames.display(hub.timeZoneDisplay))
-                            .font(.system(size: 11.5))
+                            .font(.subheadline)
                             .foregroundStyle(PalTokens.textSecondary)
                     } else {
                         MacMenuValue(current: TimeZoneNames.display(hub.timeZoneDisplay), selection: zoneSelection, identifier: "macTimeZoneMenu") {

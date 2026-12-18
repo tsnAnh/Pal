@@ -74,7 +74,7 @@ struct MacComputerSection: View {
         MacGroup(title: "Bot's computer") {
             MacCard(identifier: "botComputerResetCard") {
                 MacRow(title: String(localized: "Disk space"), identifier: "botComputerDisk") {
-                    Text(diskText).font(.system(size: 11.5)).foregroundStyle(PalTokens.textSecondary)
+                    Text(diskText).font(.subheadline).foregroundStyle(PalTokens.textSecondary)
                 }
                 MacRow(
                     title: String(localized: "Reset Computer"),
@@ -110,13 +110,13 @@ struct MacComputerSection: View {
     private func deviceRow(_ device: DeviceEntry) -> some View {
         HStack(spacing: 10) {
             PalIcon(device.symbolName, ink: .secondary)
-                .font(.system(size: 12, weight: .light))
+                .font(.callout.weight(.light))
                 .frame(width: 20)
             VStack(alignment: .leading, spacing: 2) {
-                Text(device.name).font(.system(size: 12, weight: .medium)).foregroundStyle(PalTokens.textPrimary)
+                Text(device.name).font(.body.weight(.medium)).foregroundStyle(PalTokens.textPrimary)
                 HStack(spacing: 5) {
                     StatusDot(isOn: device.isOnline)
-                    Text(device.subtitle(now: Date())).font(.system(size: 11)).foregroundStyle(PalTokens.textSecondary)
+                    Text(device.subtitle(now: Date())).font(.subheadline).foregroundStyle(PalTokens.textSecondary)
                 }
             }
             Spacer()

@@ -229,7 +229,6 @@ struct InlineText: View {
     @Environment(\.displayScale) private var displayScale
     @ScaledMetric(relativeTo: .body) private var iconSize: CGFloat = InlineIconMetrics.pointSize
     @ScaledMetric(relativeTo: .body) private var textScale: CGFloat = 1
-    @ScaledMetric(relativeTo: .footnote) private var codeSize: CGFloat = PalTextStyle.chatCode.size
 
     var body: some View {
         composed
@@ -244,7 +243,7 @@ struct InlineText: View {
 
     private func codeStyled(_ text: AttributedString) -> AttributedString {
         var styled = text
-        let code = Font.system(size: codeSize, weight: weight ?? .regular, design: .monospaced)
+        let code = Font.system(PalTextStyle.chatCode.textStyle, design: .monospaced, weight: weight ?? .regular)
         for run in text.runs where run.inlinePresentationIntent?.contains(.code) == true {
             styled[run.range].font = code
         }

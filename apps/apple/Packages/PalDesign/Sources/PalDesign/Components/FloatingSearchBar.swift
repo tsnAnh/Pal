@@ -81,7 +81,7 @@ public struct FloatingSearchBar: View {
     private var field: some View {
         HStack(spacing: 10) {
             PalIcon("magnifyingglass")
-                .font(.system(size: 19, weight: .regular))
+                .font(.ramp(iOS: .title3, mac: .title2))
                 .accessibilityHidden(true)
             PalTextField(accessibilityLabel, text: $text, prompt: Text(prompt))
                 .hermesText(.searchPrompt)
@@ -98,7 +98,7 @@ public struct FloatingSearchBar: View {
     private func glassCircle(systemName: String, label: String, identifier: String, action: @escaping () -> Void) -> some View {
         Button(action: action) {
             PalIcon(systemName)
-                .font(.system(size: 19, weight: .regular))
+                .font(.ramp(iOS: .title3, mac: .title2))
                 .frame(width: PalMetrics.searchBarHeight, height: PalMetrics.searchBarHeight)
                 .contentShape(Circle())
         }
@@ -150,7 +150,7 @@ public struct FloatingSearchLauncher: View {
                 if let leadingButton {
                     Button(action: leadingButton.action) {
                         PalIcon(leadingButton.systemName)
-                            .font(.system(size: 19, weight: .regular))
+                            .font(.ramp(iOS: .title3, mac: .title2))
                             .frame(width: PalMetrics.searchBarHeight, height: PalMetrics.searchBarHeight)
                             .contentShape(Circle())
                     }
@@ -162,7 +162,7 @@ public struct FloatingSearchLauncher: View {
                 Button(action: action) {
                     HStack(spacing: 10) {
                         PalIcon("magnifyingglass")
-                            .font(.system(size: 19, weight: .regular))
+                            .font(.ramp(iOS: .title3, mac: .title2))
                         Text(prompt)
                             .hermesText(.searchPrompt)
                             .foregroundStyle(Color(theme.palette.textSecondary))

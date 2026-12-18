@@ -17,7 +17,7 @@ struct StepCopyCard: View {
                     .hermesText(.rowSubtitle)
                     .foregroundStyle(PalTokens.textTertiary)
                 Text(value)
-                    .font(.system(size: 12, design: .monospaced))
+                    .font(.ramp(iOS: .caption, mac: .body, design: .monospaced))
                     .foregroundStyle(PalTokens.textPrimary)
                     .textSelection(.enabled)
                     .lineLimit(8)
@@ -117,7 +117,7 @@ struct StepPasteFields: View {
                 }
         } else {
             PalTextField(field.label, text: binding(field))
-                .font(.system(size: 13, design: .monospaced))
+                .font(.ramp(iOS: .footnote, mac: .body, design: .monospaced))
                 .autocorrectionDisabled()
                 #if os(iOS)
                 .textInputAutocapitalization(.never)

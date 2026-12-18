@@ -42,7 +42,7 @@ struct ConnectorDetailsSection<Content: View>: View {
                 Text(title)
                 if let count { Text("\(count)").fontWeight(.regular) }
             }
-            .font(.system(size: 13, weight: .medium))
+            .font(.ramp(iOS: .footnote, mac: .body, weight: .medium))
             .foregroundStyle(PalTokens.textTertiary)
             .padding(.horizontal, margin + 4)
             .accessibilityElement(children: .combine)
@@ -65,7 +65,7 @@ struct ConnectorDetailsFootnote: View {
 
     var body: some View {
         Text(text)
-            .font(.system(size: ConnectRowMetrics.captionSize))
+            .font(ConnectRowMetrics.subtitleFont)
             .foregroundStyle(PalTokens.textTertiary)
             .fixedSize(horizontal: false, vertical: true)
             .padding(.horizontal, margin + 4)
@@ -99,23 +99,23 @@ struct ConnectorInformationCard: View {
     private func informationRow(_ row: ConnectorInformationRow) -> some View {
         HStack(spacing: 16) {
             Text(row.title)
-                .font(.system(size: 16))
+                .font(.body)
                 .foregroundStyle(PalTokens.textPrimary)
             Spacer(minLength: 0)
             if let link = row.link {
                 Button { ExternalLink.open(link) } label: {
                     HStack(spacing: 6) {
                         Text(row.value).underline()
-                        PalIcon("arrow.up.right", ink: .secondary).font(.system(size: 11, weight: .semibold))
+                        PalIcon("arrow.up.right", ink: .secondary).font(.ramp(iOS: .caption2, mac: .subheadline, weight: .semibold))
                     }
-                    .font(.system(size: 15))
+                    .font(.ramp(iOS: .subheadline, mac: .body))
                     .foregroundStyle(PalTokens.textSecondary)
                 }
                 .buttonStyle(.plain)
                 .accessibilityIdentifier("connectorDetailsInfo-\(row.kind.rawValue)")
             } else {
                 Text(row.value)
-                    .font(.system(size: 15))
+                    .font(.ramp(iOS: .subheadline, mac: .body))
                     .foregroundStyle(PalTokens.textSecondary)
                     .multilineTextAlignment(.trailing)
                     .lineLimit(2)
@@ -137,16 +137,16 @@ struct ConnectorSkillsCard: View {
                     if index > 0 { ConnectorDetailsDivider() }
                     HStack(alignment: .top, spacing: 14) {
                         PalIcon("sparkles", ink: .secondary)
-                            .font(.system(size: 18))
+                            .font(.ramp(iOS: .body, mac: .title2))
                             .frame(width: 22, height: 22)
                             .padding(.top, 1)
                         VStack(alignment: .leading, spacing: 2) {
                             Text(skill.title)
-                                .font(.system(size: 16))
+                                .font(.body)
                                 .foregroundStyle(PalTokens.textPrimary)
                             if !skill.description.isEmpty {
                                 Text(skill.description)
-                                    .font(.system(size: 13))
+                                    .font(.ramp(iOS: .footnote, mac: .body))
                                     .foregroundStyle(PalTokens.textSecondary)
                                     .lineLimit(2)
                             }

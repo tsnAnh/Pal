@@ -106,7 +106,7 @@ private struct RoomChip: ViewModifier {
             .hermesText(.chip)
             .foregroundStyle(Color(theme.palette.chipText))
             .padding(.horizontal, PalMetrics.chipHorizontalPadding)
-            .frame(height: PalMetrics.chipHeight)
+            .frame(minHeight: PalMetrics.chipHeight)
             .background(Color(theme.palette.chipFill), in: Capsule())
             .contentShape(Capsule())
     }

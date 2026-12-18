@@ -146,7 +146,7 @@ extension LibraryView {
         switch item {
         case .header(let header):
             Text(header.title)
-                .font(.system(size: 12))
+                .font(.ramp(iOS: .caption, mac: .subheadline))
                 .foregroundStyle(PalTokens.textSecondary)
                 .padding(.horizontal, 11)
                 .padding(.top, 24)
@@ -171,7 +171,7 @@ private struct MacLibraryChips: View {
                 let isSelected = selection == filter
                 Button { selection = filter } label: {
                     Text(filter.title)
-                        .font(.system(size: 12))
+                        .font(.ramp(iOS: .caption, mac: .subheadline))
                         .foregroundStyle(isSelected ? PalTokens.inverseText : PalTokens.textSecondary)
                         .padding(.horizontal, 11)
                         .frame(height: 24)

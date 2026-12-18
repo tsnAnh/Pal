@@ -21,7 +21,7 @@ struct MacGroupName: View {
     var body: some View {
         VStack(spacing: 0) {
             Text(GroupNameForm.title(prompt))
-                .font(.system(size: 13))
+                .font(.body)
                 .foregroundStyle(PalTokens.textPrimary)
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .padding(.horizontal, 15)
@@ -30,7 +30,7 @@ struct MacGroupName: View {
                 .accessibilityAddTraits(.isHeader)
             PalHairline(color: PalTokens.panelBorder)
             PalTextField("", text: $name)
-                .font(.system(size: 13))
+                .font(.body)
                 .foregroundStyle(PalTokens.textPrimary)
                 .focused($focused)
                 .onSubmit(save)

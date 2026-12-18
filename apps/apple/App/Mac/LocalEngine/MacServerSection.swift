@@ -83,7 +83,7 @@ struct MacServerSection: View {
 
     private func value(_ text: Text) -> some View {
         text
-            .font(.system(size: 11.5))
+            .font(.subheadline)
             .foregroundStyle(PalTokens.textSecondary)
     }
 }

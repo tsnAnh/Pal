@@ -126,10 +126,10 @@ struct MacVaultSection: View {
             MacOverflowScroll(.horizontal) { HStack(spacing: 4) { ForEach(MacVaultFilter.allCases) { tab($0, count: entries.filter($0.includes).count) } } }
             .frame(maxWidth: .infinity, alignment: .leading)
             HStack(spacing: 6) {
-                PalIcon("magnifyingglass", ink: .secondary).font(.system(size: 11))
+                PalIcon("magnifyingglass", ink: .secondary).font(.subheadline)
                 PalTextField("Search Vault",
                              text: $query)
-                    .font(.system(size: 12))
+                    .font(.body)
                     .accessibilityIdentifier("vaultSearchField")
             }
             .padding(.horizontal, 12)
@@ -163,7 +163,7 @@ struct MacVaultSection: View {
                 Text(item.title)
                 Text("\(count)").foregroundStyle(PalTokens.textTertiary)
             }
-            .font(.system(size: 12))
+            .font(.subheadline)
             .foregroundStyle(selected ? PalTokens.textPrimary : PalTokens.textSecondary)
             .padding(.horizontal, 9)
             .frame(height: 24)
@@ -179,13 +179,13 @@ struct MacVaultSection: View {
     private func row(_ entry: VaultEntry) -> some View {
         HStack(spacing: 10) {
             PalIcon(entry.kind.symbolName, ink: .secondary)
-                .font(.system(size: 11))
+                .font(.subheadline)
                 .frame(width: 24, height: 24)
                 .background(PalTokens.control, in: RoundedRectangle(cornerRadius: 6, style: .continuous))
             VStack(alignment: .leading, spacing: 1) {
-                Text(entry.title).font(.system(size: 12, weight: .medium)).foregroundStyle(PalTokens.textPrimary).lineLimit(1)
+                Text(entry.title).font(.body.weight(.medium)).foregroundStyle(PalTokens.textPrimary).lineLimit(1)
                 if let subtitle = entry.subtitle {
-                    Text(subtitle).font(.system(size: 11)).foregroundStyle(PalTokens.textSecondary).lineLimit(1)
+                    Text(subtitle).font(.subheadline).foregroundStyle(PalTokens.textSecondary).lineLimit(1)
                 }
             }
             Spacer()

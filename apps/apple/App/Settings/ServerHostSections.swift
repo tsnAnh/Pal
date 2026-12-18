@@ -176,7 +176,7 @@ struct ServerLogSection: View {
     private var logText: some View {
         ScrollView {
             Text(host.logText)
-                .settingsText(.rowSubtitle).monospaced()
+                .hermesText(.rowSubtitle).monospaced()
                 .foregroundStyle(Color(theme.palette.textPrimary))
                 .textSelection(.enabled)
                 .frame(maxWidth: .infinity, alignment: .leading)

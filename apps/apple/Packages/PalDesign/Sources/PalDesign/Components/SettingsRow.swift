@@ -4,7 +4,7 @@ public struct RowIcon {
     let content: AnyView
 
     public static func symbol(_ name: String) -> RowIcon {
-        RowIcon(content: AnyView(PalIcon(name, ink: .secondary).font(.system(size: 17, weight: .light))))
+        RowIcon(content: AnyView(PalIcon(name, ink: .secondary).font(.ramp(iOS: .body, mac: .title2, weight: .light))))
     }
 
     public static func custom<Content: View>(_ view: Content) -> RowIcon {
@@ -191,11 +191,11 @@ public struct SettingsRow: View {
             EmptyView()
         case .chevron:
             PalIcon("chevron.right", ink: .tertiary)
-                .font(.system(size: 14, weight: .regular))
+                .font(.ramp(iOS: .subheadline, mac: .title3))
                 .accessibilityHidden(true)
         case .external:
             PalIcon("arrow.up.right", ink: .tertiary)
-                .font(.system(size: 14, weight: .regular))
+                .font(.ramp(iOS: .subheadline, mac: .title3))
                 .accessibilityHidden(true)
         case .toggle(let isOn):
             Toggle(title, isOn: isOn)

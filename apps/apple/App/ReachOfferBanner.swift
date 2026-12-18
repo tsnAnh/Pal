@@ -51,7 +51,7 @@ private struct ReachOfferBanner: View {
             .accessibilityIdentifier("reach-offer-banner")
             Button(action: dismiss) {
                 PalIcon("xmark", ink: .secondary)
-                    .font(.system(size: 16, weight: .medium))
+                    .font(.ramp(iOS: .callout, mac: .title2, weight: .medium))
                     .frame(width: 32, height: 32)
                     .contentShape(Rectangle())
             }

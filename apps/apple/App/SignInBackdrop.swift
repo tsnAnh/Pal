@@ -178,17 +178,13 @@ enum SignInMetrics {
     static let bodyFill: CGFloat = 0.76
     static let columnWidth: CGFloat = 430
     static let margin: CGFloat = 36
-    static let titleSize: CGFloat = 38
-    static let subtitleSize: CGFloat = 15
     static let subtitleWidth: CGFloat = 240
     static let titleToSubtitle: CGFloat = 12
     static let headingLift: CGFloat = 40
     static let buttonHeight: CGFloat = 47
-    static let buttonTextSize: CGFloat = 15
     static let buttonGlyphSize: CGFloat = 24
     static let buttonGlyphInset: CGFloat = 14
     static let buttonToFootnote: CGFloat = 22
-    static let compactTitleSize: CGFloat = 32
     static let compactHeadingTop: CGFloat = 28
     static let compactTitleToSubtitle: CGFloat = 6
     static let lineupDiameter: CGFloat = 38
@@ -198,19 +194,14 @@ enum SignInMetrics {
     static let cardRadius: CGFloat = 24
     static let cardToMessage: CGFloat = 10
     static let messageToButton: CGFloat = 12
-    static let errorSize: CGFloat = 13
     static let rowHeight: CGFloat = 47
     static let rowInset: CGFloat = 16
     static let rowSpacing: CGFloat = 10
-    static let rowGlyphSize: CGFloat = 15
     static let rowGlyphWidth: CGFloat = 20
-    static let rowTextSize: CGFloat = 15
-    static let checkingSize: CGFloat = 13
     static let checkingSpacing: CGFloat = 6
     static let busyOpacity: Double = 0.6
     static let secondarySpacing: CGFloat = 8
     static let orTop: CGFloat = 16
-    static let footnoteSize: CGFloat = 11
     static let footnoteWidth: CGFloat = 300
     static let bottomPadding: CGFloat = 24
 }

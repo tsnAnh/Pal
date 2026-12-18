@@ -123,7 +123,7 @@ struct MacMessageHoverBar: View {
 
     private func glyph(_ name: String) -> some View {
         PalIcon(name, ink: .primary)
-            .font(.system(size: 13, weight: .regular))
+            .font(.body)
             .frame(width: MessageBarLayout.pitch, height: MessageBarLayout.height)
             .contentShape(Rectangle())
     }

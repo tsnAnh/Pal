@@ -164,7 +164,7 @@ struct PublicAccessContent: View {
         case .finished(let probe)?: PublicProbeResultView(probe: probe, identifier: route.name)
         case .failed?:
             Text("We couldn't run the check. Please try again.")
-                .settingsText(.rowSubtitle)
+                .hermesText(.rowSubtitle)
                 .foregroundStyle(PalTokens.textSecondary)
                 .padding(.horizontal, SettingsSurface.rowInset)
                 .padding(.vertical, 8)
@@ -190,28 +190,28 @@ private struct PublicProbeResultView: View {
                 PalIcon(symbol, ink: .custom(tint))
                     .accessibilityHidden(true)
                 Text(probe.diagnosis.headline)
-                    .settingsText(.rowTitle)
+                    .hermesText(.rowTitle)
                     .foregroundStyle(PalTokens.textPrimary)
             }
             if !probe.diagnosis.message.isEmpty {
                 Text(probe.diagnosis.message)
-                    .settingsText(.rowSubtitle)
+                    .hermesText(.rowSubtitle)
                     .foregroundStyle(PalTokens.textSecondary)
             }
             Text("On your computer: \(probe.local.summary)")
-                .settingsText(.rowSubtitle)
+                .hermesText(.rowSubtitle)
                 .foregroundStyle(PalTokens.textSecondary)
             Text("Public address: \(probe.publicHop.summary)")
-                .settingsText(.rowSubtitle)
+                .hermesText(.rowSubtitle)
                 .foregroundStyle(PalTokens.textSecondary)
             if let resolves = probe.resolves {
                 Text(resolves ? "The address resolves." : "The address doesn't resolve.")
-                    .settingsText(.rowSubtitle)
+                    .hermesText(.rowSubtitle)
                     .foregroundStyle(PalTokens.textSecondary)
             }
             if let expires = probe.certificateExpiresAt {
                 Text("Certificate valid until \(expires)")
-                    .settingsText(.rowSubtitle)
+                    .hermesText(.rowSubtitle)
                     .foregroundStyle(PalTokens.textSecondary)
             }
         }

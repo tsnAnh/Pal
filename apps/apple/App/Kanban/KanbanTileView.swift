@@ -24,7 +24,7 @@ struct KanbanChip: View {
 
     var body: some View {
         HStack(spacing: size.spacing) {
-            if let symbol { PalIcon(symbol, ink: .custom(tone)).font(.system(size: size.iconSize, weight: .semibold)) }
+            if let symbol { PalIcon(symbol, ink: .custom(tone)).font(.system(size.iconStyle, weight: .semibold)) }
             Text(text).lineLimit(1)
         }
         .hermesText(size.textStyle)
@@ -173,7 +173,7 @@ struct KanbanPullRequestChip: View {
 
     var body: some View {
         HStack(spacing: size.spacing) {
-            PalIcon(symbol, ink: .custom(tone)).font(.system(size: size.iconSize, weight: .semibold))
+            PalIcon(symbol, ink: .custom(tone)).font(.system(size.iconStyle, weight: .semibold))
             Text(showsState ? "\(number) \(stateTitle)" : number).lineLimit(1)
         }
         .hermesText(size.textStyle)
@@ -200,7 +200,7 @@ struct KanbanTile: View {
             VStack(alignment: .leading, spacing: 6) {
                 if let project = row.project, !project.isEmpty {
                     Text(project.uppercased())
-                        .font(.system(size: 10.5, weight: .semibold))
+                        .font(.caption.weight(.semibold))
                         .tracking(0.4)
                         .foregroundStyle(PalTokens.textTertiary)
                         .lineLimit(1)
@@ -214,7 +214,7 @@ struct KanbanTile: View {
                     .frame(maxWidth: .infinity, alignment: .leading)
                 if let ref = row.ref {
                     Text(ref)
-                        .font(.system(size: 10.5, design: .monospaced))
+                        .font(.system(.caption, design: .monospaced))
                         .foregroundStyle(PalTokens.textTertiary)
                         .lineLimit(1)
                 }

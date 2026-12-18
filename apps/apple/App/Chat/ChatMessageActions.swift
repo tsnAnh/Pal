@@ -97,7 +97,7 @@ private struct SwipeReplyGlyph: View {
     var body: some View {
         PalGlassContainer {
             PalIcon("arrow.uturn.left")
-                .font(.system(size: 15, weight: .semibold))
+                .font(.subheadline.weight(.semibold))
                 .frame(width: 32, height: 32)
                 .palGlass(Circle(), interactive: false)
         }
@@ -170,7 +170,7 @@ struct MessageReactionBadge: View {
 
     var body: some View {
         Text(emoji)
-            .font(.system(size: 13))
+            .font(.ramp(iOS: .footnote, mac: .body))
             .frame(width: 24, height: 24)
             .background(PalTokens.elevated, in: Circle())
             .overlay(Circle().strokeBorder(PalTokens.panelBorder, lineWidth: 1))

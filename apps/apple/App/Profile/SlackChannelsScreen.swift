@@ -65,7 +65,7 @@ struct SlackChannelsScreen: View {
     private var searchField: some View {
         ClearGlassSearchField(
             text: $search, prompt: String(localized: "Search channels"), accessibilityLabel: String(localized: "Search channels"),
-            accessibilityIdentifier: "slackChannelSearch", height: 44, fontSize: 15
+            accessibilityIdentifier: "slackChannelSearch", height: 44
         )
     }
 
@@ -96,7 +96,7 @@ struct SlackChannelsScreen: View {
     private var failed: some View {
         SlackCard {
             VStack(spacing: 10) {
-                PalIcon("number", ink: .tertiary).font(.system(size: 28, weight: .light)).accessibilityHidden(true)
+                PalIcon("number", ink: .tertiary).font(.ramp(iOS: .title, mac: .largeTitle, weight: .light)).accessibilityHidden(true)
                 Text("Couldn't load channels from Slack").hermesText(.rowTitle).foregroundStyle(PalTokens.textPrimary)
                 Text("Check your connection and try again. \(name) stays in the channels it's already in.")
                     .hermesText(.rowSubtitle)

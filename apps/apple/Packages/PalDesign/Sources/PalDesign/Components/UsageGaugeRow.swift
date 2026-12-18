@@ -42,7 +42,7 @@ public struct UsageGaugeRow: View {
             }
             .frame(height: 6)
             Text(valueText)
-                .font(.system(size: 13, weight: .regular))
+                .font(.ramp(iOS: .footnote, mac: .body))
                 .foregroundStyle(Color(theme.palette.textSecondary))
         }
         .padding(.horizontal, PalMetrics.rowInset)

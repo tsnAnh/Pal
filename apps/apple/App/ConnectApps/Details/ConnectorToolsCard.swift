@@ -57,10 +57,10 @@ struct ConnectorToolsCard: View {
         ConnectorDetailsCard {
             VStack(alignment: .leading, spacing: 6) {
                 Text("Couldn't load the tools")
-                    .font(.system(size: 15, weight: .semibold))
+                    .font(.ramp(iOS: .headline, mac: .title3, weight: .semibold))
                     .foregroundStyle(PalTokens.textPrimary)
                 Text("Your accounts are fine. Try again in a moment.")
-                    .font(.system(size: 14))
+                    .font(.ramp(iOS: .subheadline, mac: .body))
                     .foregroundStyle(PalTokens.textSecondary)
                     .padding(.bottom, 6)
                 Button("Try again") { Task { await model.refresh() } }
@@ -85,7 +85,7 @@ struct ConnectorToolsCard: View {
             if !showingAll, ConnectorDetailsLayout.hasMore(group.tools) {
                 Button { model.showAll(group.group) } label: {
                     Text("Show all \(group.count)")
-                        .font(.system(size: 14))
+                        .font(.ramp(iOS: .subheadline, mac: .body))
                         .foregroundStyle(PalTokens.textSecondary)
                         .frame(maxWidth: .infinity, alignment: .leading)
                         .padding(.leading, 44)
@@ -105,13 +105,13 @@ struct ConnectorToolsCard: View {
             Button { model.toggle(group.group) } label: {
                 HStack(spacing: 10) {
                     PalIcon(open ? "chevron.down" : "chevron.right", ink: .secondary)
-                        .font(.system(size: 12, weight: .semibold))
+                        .font(.ramp(iOS: .caption, mac: .callout, weight: .semibold))
                         .frame(width: 14)
                     Text(group.title)
-                        .font(.system(size: 16))
+                        .font(.body)
                         .foregroundStyle(PalTokens.textPrimary)
                     Text("\(group.count)")
-                        .font(.system(size: 13))
+                        .font(.ramp(iOS: .footnote, mac: .body))
                         .foregroundStyle(PalTokens.textTertiary)
                     Spacer(minLength: 0)
                 }
@@ -146,9 +146,9 @@ struct ConnectorToolsCard: View {
             } label: {
                 HStack(spacing: 5) {
                     Text(mode.title)
-                    PalIcon("chevron.down", ink: .secondary).font(.system(size: 10, weight: .semibold))
+                    PalIcon("chevron.down", ink: .secondary).font(.ramp(iOS: .caption2, mac: .caption, weight: .semibold))
                 }
-                .font(.system(size: 15))
+                .font(.ramp(iOS: .subheadline, mac: .body))
                 .foregroundStyle(PalTokens.textSecondary)
                 .contentShape(Rectangle())
             }
@@ -164,17 +164,17 @@ struct ConnectorToolsCard: View {
 
     private var fixedLabel: some View {
         HStack(spacing: 5) {
-            PalIcon("lock", ink: .tertiary).font(.system(size: 12))
+            PalIcon("lock", ink: .tertiary).font(.ramp(iOS: .caption, mac: .callout))
             Text("Never")
         }
-        .font(.system(size: 15))
+        .font(.ramp(iOS: .subheadline, mac: .body))
         .foregroundStyle(PalTokens.textTertiary)
     }
 
     private func toolRow(_ tool: ConnectorDetailTool, group: ConnectorToolSection) -> some View {
         HStack(spacing: 10) {
             Text(tool.title)
-                .font(.system(size: 16))
+                .font(.ramp(iOS: .subheadline, mac: .body))
                 .foregroundStyle(group.isFixed ? PalTokens.textSecondary : PalTokens.textPrimary)
                 .lineLimit(1)
                 .truncationMode(.tail)
@@ -183,7 +183,7 @@ struct ConnectorToolsCard: View {
                 fixedLabel
             } else if let mode = group.mode {
                 Text(mode.title)
-                    .font(.system(size: 15))
+                    .font(.ramp(iOS: .subheadline, mac: .body))
                     .foregroundStyle(PalTokens.textSecondary)
                     .lineLimit(1)
             }

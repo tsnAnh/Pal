@@ -40,7 +40,7 @@ struct MacCreateBot: View {
     private var content: some View {
         VStack(spacing: Self.sectionSpacing) {
             Text("Create New Bot")
-                .font(.system(size: 16, weight: .semibold))
+                .font(.title3.weight(.semibold))
                 .foregroundStyle(PalTokens.textPrimary)
                 .multilineTextAlignment(.center)
                 .frame(maxWidth: .infinity)
@@ -100,7 +100,7 @@ private struct MacCreateBotNameField: View {
     var body: some View {
         VStack(spacing: 6) {
             PalTextField("", text: $model.name)
-                .font(.system(size: 14))
+                .font(.body)
                 .foregroundStyle(PalTokens.textPrimary)
                 .multilineTextAlignment(.center)
                 .focused(focus, equals: .name)
@@ -111,7 +111,7 @@ private struct MacCreateBotNameField: View {
                 .overlay {
                     if model.name.isEmpty {
                         Text("Name your Bot")
-                            .font(.system(size: 14))
+                            .font(.body)
                             .foregroundStyle(PalTokens.textTertiary)
                             .frame(maxWidth: .infinity)
                             .padding(.horizontal, 12)
@@ -141,7 +141,7 @@ private struct MacCreateBotNameField: View {
 
     private func hintText(_ text: LocalizedStringKey) -> some View {
         Text(text)
-            .font(.system(size: 12.5))
+            .font(.body)
             .multilineTextAlignment(.center)
             .fixedSize(horizontal: false, vertical: true)
     }
@@ -182,7 +182,7 @@ private struct MacCreateBotBanner: View {
 
     var body: some View {
         Text(message)
-            .font(.system(size: 12.5))
+            .font(.body)
             .foregroundStyle(PalTokens.textPrimary)
             .frame(maxWidth: .infinity, alignment: .leading)
             .padding(.horizontal, 12)

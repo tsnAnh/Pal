@@ -11,7 +11,7 @@ struct ConnectAppsMacHeader: View {
         let installed = model.macState.installed
         HStack {
             Text("Connect Apps")
-                .font(.system(size: 15, weight: .medium))
+                .font(.body.weight(.medium))
                 .foregroundStyle(PalTokens.textPrimary)
                 .accessibilityAddTraits(.isHeader)
                 .padding(.leading, PalMetrics.macPanelTitleClearance)
@@ -31,7 +31,7 @@ struct ConnectAppsMacHeader: View {
                     }
                 }
                 Text("\(installed.count) connected")
-                PalIcon("chevron.down").font(.system(size: 9, weight: .semibold))
+                PalIcon("chevron.down").font(.caption.weight(.semibold))
             }
         }
         .glassButtonStyle()
@@ -53,7 +53,7 @@ struct ConnectAppsMacInstalled: View {
         VStack(spacing: 0) {
             HStack {
                 Text("Connect Apps")
-                    .font(.system(size: 15, weight: .medium))
+                    .font(.body.weight(.medium))
                     .foregroundStyle(PalTokens.textPrimary)
                     .accessibilityAddTraits(.isHeader)
                     .padding(.leading, PalMetrics.macPanelTitleClearance)
@@ -64,13 +64,13 @@ struct ConnectAppsMacInstalled: View {
             ScrollView {
                 LazyVStack(alignment: .leading, spacing: 0) {
                     Text("Manage plugins and skills")
-                        .font(.system(size: 20, weight: .bold))
+                        .font(.title2.weight(.bold))
                         .foregroundStyle(PalTokens.textPrimary)
                         .padding(.top, 10)
                         .padding(.horizontal, PalMetrics.screenMargin + 2)
                         .accessibilityAddTraits(.isHeader)
                     Text("Installed")
-                        .font(.system(size: 14, weight: .semibold))
+                        .font(.headline)
                         .foregroundStyle(PalTokens.textPrimary)
                         .padding(.top, 14)
                         .padding(.horizontal, PalMetrics.screenMargin + 2)
@@ -84,7 +84,7 @@ struct ConnectAppsMacInstalled: View {
                             model.showsAllInstalled.toggle()
                         }
                         .buttonStyle(.plain)
-                        .font(.system(size: 13))
+                        .font(.body)
                         .foregroundStyle(PalTokens.textSecondary)
                         .padding(.top, 8)
                         .padding(.horizontal, PalMetrics.screenMargin + 6)
@@ -108,7 +108,7 @@ struct ConnectAppsMacInstalled: View {
     private func privateSkills(_ skills: [InstalledSkill]) -> some View {
         Group {
             Text("Private skills")
-                .font(.system(size: 14, weight: .semibold))
+                .font(.headline)
                 .foregroundStyle(PalTokens.textPrimary)
                 .padding(.top, 14)
                 .padding(.horizontal, PalMetrics.screenMargin + 2)
@@ -140,7 +140,7 @@ struct ConnectAppsMacInstalled: View {
                     ConnectOpenMark(state: .connected)
                 } else {
                     Text("Connected")
-                        .font(.system(size: 13, weight: .semibold))
+                        .font(.headline)
                         .foregroundStyle(Color.green)
                         .lineLimit(1)
                         .fixedSize()

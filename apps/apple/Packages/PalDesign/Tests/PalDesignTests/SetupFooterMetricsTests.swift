@@ -4,11 +4,9 @@ import Testing
 
 @Suite("Setup footer metrics")
 struct SetupFooterMetricsTests {
-    @Test func theMacFooterIsThirtyEightHighWithFifteenPointText() {
+    @Test func theMacFooterIsThirtyEightHigh() {
         let mac = SetupFooterMetrics.mac
         #expect(mac.buttonHeight == 38)
-        #expect(mac.buttonTextSize == 15)
-        #expect(mac.buttonTextSize == PalTextStyle.rowTitle.size)
         #expect(mac.buttonSidePadding == 22)
         #expect(mac.primarySidePadding == 26)
         #expect(mac.backMinimumWidth == 96)
@@ -23,10 +21,9 @@ struct SetupFooterMetricsTests {
         #expect(insets.bottom == 20)
     }
 
-    @Test func thePhoneFooterIsFiftyTwoHighWithSeventeenPointText() {
+    @Test func thePhoneFooterIsFiftyTwoHigh() {
         let phone = SetupFooterMetrics.phone
         #expect(phone.buttonHeight == 52)
-        #expect(phone.buttonTextSize == 17)
         #expect(phone.insets.leading == 20)
         #expect(phone.insets.trailing == 20)
         #expect(phone.insets.bottom == 28)

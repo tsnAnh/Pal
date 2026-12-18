@@ -49,7 +49,7 @@ struct ViewerShell<Content: View, Composer: View>: View {
     private var topBar: some View {
         ZStack {
             Text(title)
-                .font(.system(size: 13, weight: .semibold))
+                .font(.headline)
                 .foregroundStyle(PalTokens.textPrimary)
                 .lineLimit(1)
                 .padding(.horizontal, 16)

@@ -95,7 +95,7 @@ struct BotProfileView: View {
             .accessibilityIdentifier("profileAvatar")
             .padding(.top, ProfileMetrics.avatarTop)
             Text(model.displayName)
-                .font(.system(size: ProfileMetrics.nameSize))
+                .font(.title3)
                 .foregroundStyle(Color(theme.palette.textPrimary))
                 .lineLimit(2)
                 .multilineTextAlignment(.center)
@@ -210,7 +210,6 @@ enum ProfileMetrics {
     static let avatarDiameter: CGFloat = 88
     static let avatarTop: CGFloat = 19
     static let avatarToName: CGFloat = 18
-    static let nameSize: CGFloat = 20
     static let nameToEdit: CGFloat = 11
     static let editToCards: CGFloat = 25
     static let cardToCaption: CGFloat = 25

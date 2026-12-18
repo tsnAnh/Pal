@@ -5,21 +5,17 @@ import Testing
 
 @Suite("Capability metrics")
 struct CapabilityMetricsTests {
-    @Test func theMacSetKeyCapsuleIsThirtyTwoHighWithFourteenPointText() {
+    @Test func theMacSetKeyCapsuleIsThirtyTwoHigh() {
         #expect(CapabilityMetrics.mac.setKeyHeight == 32)
-        #expect(CapabilityMetrics.mac.setKeyTextSize == 14)
     }
 
-    @Test func thePhoneSetKeyCapsuleIsThirtySixHighWithFifteenPointText() {
+    @Test func thePhoneSetKeyCapsuleIsThirtySixHigh() {
         #expect(CapabilityMetrics.phone.setKeyHeight == 36)
-        #expect(CapabilityMetrics.phone.setKeyTextSize == 15)
     }
 
     @Test func theAddButtonIsFortySixHighOnMacAndFiftyTwoOnPhone() {
         #expect(CapabilityMetrics.mac.addButtonHeight == 46)
-        #expect(CapabilityMetrics.mac.addButtonTextSize == 15)
         #expect(CapabilityMetrics.phone.addButtonHeight == 52)
-        #expect(CapabilityMetrics.phone.addButtonTextSize == 17)
         #expect(CapabilityMetrics.phone.addButtonHeight == SetupFooterMetrics.phone.buttonHeight)
     }
 
@@ -34,9 +30,7 @@ struct CapabilityMetricsTests {
         #expect(CapabilityMetrics.addIconSize == 18)
         #expect(CapabilityMetrics.addIconGap == 8)
         #expect(CapabilityMetrics.addTopGap == 14)
-        #expect(CapabilityMetrics.reasonSize == 13)
         #expect(CapabilityMetrics.reasonLineLimit == 3)
-        #expect(CapabilityMetrics.groupCaptionSize == 12)
         #expect(CapabilityMetrics.groupCaptionLeadingInset == 6)
         #expect(CapabilityMetrics.groupCaptionTopGap == 14)
         #expect(CapabilityMetrics.groupCaptionBottomGap == 6)
@@ -48,8 +42,6 @@ struct CapabilityMetricsTests {
     }
 
     @Test func theConnectRowTokensStayAsTheyWere() {
-        #expect(ConnectRowMetrics.titleSize == 16)
-        #expect(ConnectRowMetrics.captionSize == 12.5)
         #expect(ConnectRowMetrics.tileSize == 40)
     }
 

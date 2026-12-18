@@ -6,10 +6,10 @@ struct ConnectConnectedMark: View {
     var body: some View {
         HStack(spacing: 5) {
             PalIcon("checkmark", ink: .secondary)
-                .font(.system(size: 12, weight: .semibold))
+                .font(.ramp(iOS: .caption, mac: .callout, weight: .semibold))
             Text("Connected")
         }
-        .font(.system(size: ConnectRowMetrics.subtitleSize))
+        .font(ConnectRowMetrics.subtitleFont)
         .foregroundStyle(PalTokens.textSecondary)
         .lineLimit(1)
         .fixedSize()
@@ -42,7 +42,7 @@ struct ConnectCapsule: View {
                     ProgressView().controlSize(.small)
                     Text("Connecting")
                 }
-                .font(.system(size: ConnectRowMetrics.subtitleSize))
+                .font(ConnectRowMetrics.subtitleFont)
                 .foregroundStyle(PalTokens.textSecondary)
                 .accessibilityElement(children: .combine)
                 .accessibilityIdentifier(identifier)
@@ -72,7 +72,7 @@ struct ConnectOpenMark: View {
         HStack(spacing: 8) {
             if case .needsAttention = state {
                 Text("Needs sign-in")
-                    .font(.system(size: ConnectRowMetrics.subtitleSize))
+                    .font(ConnectRowMetrics.subtitleFont)
                     .foregroundStyle(Color(theme.palette.destructive))
                     .lineLimit(1)
                     .fixedSize()
@@ -80,7 +80,7 @@ struct ConnectOpenMark: View {
                 ConnectConnectedMark()
             }
             PalIcon("chevron.right", ink: .tertiary)
-                .font(.system(size: 12, weight: .semibold))
+                .font(.ramp(iOS: .caption, mac: .callout, weight: .semibold))
                 .accessibilityHidden(true)
         }
     }

@@ -32,7 +32,7 @@ private struct MentionNoticeLine: View {
 
     var body: some View {
         (name + rest)
-            .font(.system(size: 12))
+            .font(.ramp(iOS: .caption, mac: .subheadline))
             .foregroundStyle(PalTokens.textTertiary)
             .multilineTextAlignment(.center)
             .frame(maxWidth: .infinity)

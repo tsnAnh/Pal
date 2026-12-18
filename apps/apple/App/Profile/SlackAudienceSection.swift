@@ -103,7 +103,7 @@ struct SlackAudienceSection: View {
                     .accessibilityIdentifier("slackAudienceFullAccessBadge-\(member.id)")
             }
             Button { Task { await members.removeMember(member.id) } } label: {
-                PalIcon("xmark", ink: .tertiary).font(.system(size: 10, weight: .semibold)).frame(width: 22, height: 22)
+                PalIcon("xmark", ink: .tertiary).font(.ramp(iOS: .caption2, mac: .caption, weight: .semibold)).frame(width: 22, height: 22)
             }
             .buttonStyle(.plain)
             .accessibilityLabel(Text("Remove \(member.name)"))

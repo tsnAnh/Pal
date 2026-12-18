@@ -68,11 +68,11 @@ public enum AppearanceTileIcon: View {
     func glyph(ink: PalIconInk) -> some View {
         switch self {
         case .followSystem:
-            PalIcon("circle.lefthalf.filled", ink: ink).font(.system(size: 26))
+            PalIcon("circle.lefthalf.filled", ink: ink).font(.ramp(iOS: .title, mac: .largeTitle))
         case .light:
-            PalIcon("sun.max.fill", ink: ink).font(.system(size: 26))
+            PalIcon("sun.max.fill", ink: ink).font(.ramp(iOS: .title, mac: .largeTitle))
         case .dark:
-            PalIcon("moon.fill", ink: ink).font(.system(size: 24))
+            PalIcon("moon.fill", ink: ink).font(.ramp(iOS: .title2, mac: .largeTitle))
         case .black:
             Circle().frame(width: 26, height: 26)
         }

@@ -144,7 +144,7 @@ struct ServiceSignInCodeCard: View {
     var body: some View {
         VStack(spacing: 10) {
             Text(code)
-                .font(.system(size: 30, weight: .semibold, design: .monospaced))
+                .font(.system(.largeTitle, design: .monospaced, weight: .semibold))
                 .foregroundStyle(PalTokens.textPrimary)
                 .textSelection(.enabled)
                 .accessibilityIdentifier("service-signin-code")

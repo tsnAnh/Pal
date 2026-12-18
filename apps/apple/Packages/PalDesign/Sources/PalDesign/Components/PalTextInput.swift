@@ -75,32 +75,31 @@ public struct PalGlassTextField: View {
     private let identifier: String?
     private let minHeight: CGFloat
 
-    @ScaledMetric(relativeTo: .body) private var fontSize: CGFloat = 14
     @FocusState private var isFocused: Bool
 
     public init(
         _ label: LocalizedStringKey, text: Binding<String>, prompt: Text? = nil, icon: String? = nil,
-        isSecure: Bool = false, identifier: String? = nil, minHeight: CGFloat = 38, fontSize: CGFloat = 14
+        isSecure: Bool = false, identifier: String? = nil, minHeight: CGFloat = 38
     ) {
         self.init(
             label: Text(label), text: text, prompt: prompt, icon: icon, isSecure: isSecure,
-            identifier: identifier, minHeight: minHeight, fontSize: fontSize
+            identifier: identifier, minHeight: minHeight
         )
     }
 
     public init<S: StringProtocol>(
         _ label: S, text: Binding<String>, prompt: Text? = nil, icon: String? = nil,
-        isSecure: Bool = false, identifier: String? = nil, minHeight: CGFloat = 38, fontSize: CGFloat = 14
+        isSecure: Bool = false, identifier: String? = nil, minHeight: CGFloat = 38
     ) {
         self.init(
             label: Text(label), text: text, prompt: prompt, icon: icon, isSecure: isSecure,
-            identifier: identifier, minHeight: minHeight, fontSize: fontSize
+            identifier: identifier, minHeight: minHeight
         )
     }
 
     private init(
         label: Text, text: Binding<String>, prompt: Text?, icon: String?,
-        isSecure: Bool, identifier: String?, minHeight: CGFloat, fontSize: CGFloat
+        isSecure: Bool, identifier: String?, minHeight: CGFloat
     ) {
         _text = text
         self.label = label
@@ -109,14 +108,13 @@ public struct PalGlassTextField: View {
         self.isSecure = isSecure
         self.identifier = identifier
         self.minHeight = minHeight
-        _fontSize = ScaledMetric(wrappedValue: fontSize, relativeTo: .body)
     }
 
     public var body: some View {
         HStack(spacing: 8) {
             if let icon {
                 PalIcon(icon, ink: .secondary)
-                    .font(.system(size: fontSize))
+                    .font(.body)
                     .accessibilityHidden(true)
             }
             input
@@ -128,7 +126,7 @@ public struct PalGlassTextField: View {
 
     private var input: some View {
         PalTextField(label: label, text: $text, prompt: prompt, isSecure: isSecure)
-            .font(.system(size: fontSize))
+            .font(.body)
             .foregroundStyle(PalTokens.textPrimary)
             .autocorrectionDisabled()
             .focused($isFocused)

@@ -165,7 +165,7 @@ private struct VaultEntryRow: View {
             accessibilityIdentifier: "vaultItem-\(entry.id)", action: entry.isRemovable ? open : nil
         ) {
             PalIcon(entry.kind.symbolName, ink: .secondary)
-                .font(.system(size: 17))
+                .font(.ramp(iOS: .body, mac: .title2))
                 .frame(width: 24)
                 .accessibilityHidden(true)
         }

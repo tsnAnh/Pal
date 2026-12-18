@@ -35,7 +35,7 @@ struct StepConfirmList: View {
         return Button { model.setConfirmed(item.id, !ticked) } label: {
             HStack(spacing: 12) {
                 PalIcon(ticked ? "checkmark.square.fill" : "square", ink: ticked ? .primary : .tertiary)
-                    .font(.system(size: 20))
+                    .font(.ramp(iOS: .title3, mac: .title))
                     .accessibilityHidden(true)
                 VStack(alignment: .leading, spacing: PalMetrics.rowTextSpacing) {
                     Text(item.title)

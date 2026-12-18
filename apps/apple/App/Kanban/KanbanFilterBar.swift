@@ -80,7 +80,7 @@ struct KanbanFilterBar: View {
     private var searchField: some View {
         HStack(spacing: 8) {
             PalIcon("magnifyingglass", ink: .secondary)
-                .font(.system(size: 13, weight: .regular))
+                .font(.ramp(iOS: .footnote, mac: .body))
                 .accessibilityHidden(true)
             PalTextField("", text: $filter.text, prompt: Text("Search cards"))
                 .hermesText(.chip)
@@ -123,7 +123,7 @@ struct KanbanFilterBar: View {
         } label: {
             HStack(spacing: 4) {
                 Text(selection.wrappedValue.map(label) ?? title)
-                PalIcon("chevron.down").font(.system(size: 9, weight: .semibold))
+                PalIcon("chevron.down").font(.ramp(iOS: .caption2, mac: .caption, weight: .semibold))
             }
             .hermesText(.chip)
             .foregroundStyle(PalTokens.textPrimary)

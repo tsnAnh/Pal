@@ -113,7 +113,7 @@ struct KanbanBoardPicker: View {
         } label: {
             HStack(spacing: 4) {
                 Text(current).lineLimit(1)
-                PalIcon("chevron.down").font(.system(size: 9, weight: .semibold))
+                PalIcon("chevron.down").font(.ramp(iOS: .caption2, mac: .caption, weight: .semibold))
             }
             .hermesText(.chip)
             .foregroundStyle(PalTokens.textPrimary)
