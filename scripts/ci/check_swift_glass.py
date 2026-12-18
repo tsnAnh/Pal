@@ -6,11 +6,12 @@ scanner, so it sees shapes, not types. Findings already on main are listed in
 ``apps/apple/.glass-lint-baseline.json`` (matched by rule, file and line text, so edits above a
 line do not break it); only a NEW finding fails. Fixing one leaves a stale baseline entry that is
 reported and harmless; ``--write-baseline`` rewrites the file. A justified exception carries
-``glass-lint: ok`` on the flagged line.
+``glass-lint: ok`` on the flagged line. A ``type-fixed-size`` exception is listed with its reason in
+``apps/apple/.type-lint-allowlist.json`` (rule, file, line text, reason).
 
 Rules: glass-dark-tint, glass-hand-rolled, glass-raw-glass-api, glass-pill-button, glass-button-size, glass-button-tint, glass-prominent-direct,
 glass-custom-button-style, glass-container, glass-toolbar-availability, glass-sheet-chrome, glass-close-chrome,
-glass-search-field, glass-floating-bar, glass-raw-color, glass-system-tint.
+glass-search-field, glass-floating-bar, glass-raw-color, glass-system-tint, type-fixed-size.
 
 Run: python scripts/ci/check_swift_glass.py [apps_ios_root] [--write-baseline] [--no-baseline]
 """
@@ -32,6 +33,8 @@ from swift_files import swift_files
 OPT_OUT = "glass-lint: ok"
 SKIP_DIRS = {"Tests", "UITests", "Fixtures", ".build", "build"}
 BASELINE_NAME = ".glass-lint-baseline.json"
+ALLOWLIST_NAME = ".type-lint-allowlist.json"
+ALLOWLISTED_RULES = ("type-fixed-size",)
 PAL_DESIGN = ("Packages", "PalDesign")
 CLOSERS = {"(": ")", "{": "}", "[": "]"}
 
@@ -472,6 +475,42 @@ def _resolve(src: Source, name: str) -> str:
     return src.text[open_index:src.close.get(open_index, open_index) + 1]
 
 
+FIXED_SIZE = re.compile(r"\.system\(\s*size:")
+SCALED_METRIC = re.compile(r"@ScaledMetric\b[^\n]*?\bvar\s+(\w+)")
+NUMBER = re.compile(r"(?<![A-Za-z_.])\d")
+
+
+def _size_argument(src: Source, start: int) -> str:
+    depth, i = 0, start
+    while i < len(src.text):
+        ch = src.text[i]
+        if ch in "([{":
+            depth += 1
+        elif ch in ")]}":
+            if depth == 0:
+                break
+            depth -= 1
+        elif ch == "," and depth == 0:
+            break
+        i += 1
+    return src.text[start:i]
+
+
+def type_fixed_size(src: Source) -> Iterator[tuple[int, str]]:
+    scaled = set(SCALED_METRIC.findall(src.text))
+    for m in FIXED_SIZE.finditer(src.text):
+        size = _size_argument(src, m.end())
+        names = set(re.findall(r"[A-Za-z_]\w*", size))
+        if names & scaled and not NUMBER.search(size):
+            continue
+        yield src.line_of(m.start()), (
+            "fixed font size. Text takes a text style that follows the system text size (.font(.body), "
+            ".hermesText(role), or .font(.ramp(iOS:mac:)) when the platforms differ); a glyph takes the text style it "
+            "sits beside or an @ScaledMetric size. A glyph drawn to its shape goes in "
+            f"apps/apple/{ALLOWLIST_NAME} with a reason"
+        )
+
+
 BLOCK_RULES: tuple[tuple[str, Scope, Callable[..., Iterator[tuple[int, str]]]], ...] = (
     ("glass-container", EVERYWHERE, glass_container),
     ("glass-toolbar-availability", EVERYWHERE, glass_toolbar_availability),
@@ -480,6 +519,7 @@ BLOCK_RULES: tuple[tuple[str, Scope, Callable[..., Iterator[tuple[int, str]]]], 
     ("glass-close-chrome", SCREENS, glass_close_chrome),
     ("glass-search-field", EVERYWHERE, glass_search_field),
     ("glass-floating-bar", SCREENS, glass_floating_bar),
+    ("type-fixed-size", EVERYWHERE, type_fixed_size),
 )
 
 
@@ -505,13 +545,26 @@ def violations(rel: Path, source: str) -> list[Finding]:
     return found
 
 
+def load_allowlist(path: Path) -> set[tuple[str, str, str]]:
+    if not path.is_file():
+        return set()
+    allowed = set()
+    for entry in json.loads(path.read_text(encoding="utf-8-sig")):
+        rule, file, text, reason = (entry.get(k, "") for k in ("rule", "file", "text", "reason"))
+        if rule not in ALLOWLISTED_RULES or not file or not text or not reason.strip():
+            raise SystemExit(f"{path.name}: every entry needs a rule in {ALLOWLISTED_RULES}, a file, a text and a reason: {entry}")
+        allowed.add((rule, file, text))
+    return allowed
+
+
 def scan(root: Path) -> list[Finding]:
+    allowed = load_allowlist(root / ALLOWLIST_NAME)
     found: list[Finding] = []
     for path in swift_files(root):
         rel = path.relative_to(root)
         if SKIP_DIRS.intersection(rel.parts):
             continue
-        found += violations(rel, path.read_text(encoding="utf-8-sig"))
+        found += [f for f in violations(rel, path.read_text(encoding="utf-8-sig")) if f.key() not in allowed]
     return found
 
 
