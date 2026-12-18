@@ -110,7 +110,11 @@ final class SettingsE2ETests: SettingsE2ETestCase {
         for identifier in identifiers {
             waitFor(element(app, identifier), timeout: 15, identifier)
         }
-        for identifier in ["settingsBotComputerRow", "settingsDevicesRow", "settingsImportMemoryRow", "settingsNotificationsToggle", "settingsAppearanceRow", "settingsLanguageRow", "settingsHapticsRow", "settingsDataSharingRow", "settingsFeedbackRow", "settingsSignOutRow"] {
+        let belowTheFold = [
+            "settingsImportMemoryRow", "settingsBotComputerRow", "settingsDevicesRow", "settingsNotificationsToggle", "settingsAppearanceRow",
+            "settingsLanguageRow", "settingsHapticsRow", "settingsDataSharingRow", "settingsFeedbackRow", "settingsSignOutRow",
+        ]
+        for identifier in belowTheFold {
             _ = scrollTo(app, identifier)
         }
         waitFor(element(app, "settingsVersion"), timeout: 5, "version footer")

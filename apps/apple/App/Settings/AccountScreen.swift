@@ -39,7 +39,7 @@ struct AccountScreen: View {
                     leading: {
                         PalIcon("photo")
                             .font(.ramp(iOS: .body, mac: .title2, weight: .light))
-                            .frame(width: 22)
+                            .frame(minWidth: 22)
                             .accessibilityHidden(true)
                     }
                 )
@@ -51,7 +51,7 @@ struct AccountScreen: View {
                         leading: {
                             PalIcon("trash")
                                 .font(.ramp(iOS: .body, mac: .title2, weight: .light))
-                                .frame(width: 22)
+                                .frame(minWidth: 22)
                                 .accessibilityHidden(true)
                         }
                     )
@@ -67,7 +67,7 @@ struct AccountScreen: View {
                         leading: {
                             PalIcon("key")
                                 .font(.ramp(iOS: .body, mac: .title2, weight: .light))
-                                .frame(width: 22)
+                                .frame(minWidth: 22)
                                 .accessibilityHidden(true)
                         }
                     )
@@ -91,7 +91,7 @@ struct AccountScreen: View {
                     ) {
                         PalIcon("plus")
                             .font(.ramp(iOS: .title3, mac: .title, weight: .light))
-                            .frame(width: 22)
+                            .frame(minWidth: 22)
                             .accessibilityHidden(true)
                     }
                 }
