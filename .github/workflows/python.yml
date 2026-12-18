@@ -63,7 +63,7 @@ jobs:
             git fetch --no-tags --depth=1 --filter=blob:none origin "$BASE"
           fi
 
-      - name: Guards that read apps/ios (python scripts/check --only)
+      - name: Guards that read apps/apple (python scripts/check --only)
         env:
           BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
         run: |
@@ -178,7 +178,7 @@ jobs:
             scheme: PalDesign
     defaults:
       run:
-        working-directory: apps/ios
+        working-directory: apps/apple
     steps:
       - uses: actions/checkout@f548e57e544e1ff5a4c46bf1e1b8685f8e4a348a # v7.0.1
 
@@ -226,7 +226,7 @@ jobs:
 
       - name: Build the package and its tests
         if: matrix.kind == 'package'
-        working-directory: apps/ios/${{ matrix.package_dir }}
+        working-directory: apps/apple/${{ matrix.package_dir }}
         run: >-
           xcodebuild build-for-testing -scheme ${{ matrix.scheme }}
           -derivedDataPath ../../build/DerivedData -destination 'generic/platform=macOS'
@@ -258,7 +258,7 @@ jobs:
         id: test_package
         continue-on-error: true
         timeout-minutes: 30
-        working-directory: apps/ios/${{ matrix.package_dir }}
+        working-directory: apps/apple/${{ matrix.package_dir }}
         run: >-
           xcodebuild test-without-building -scheme ${{ matrix.scheme }}
           -derivedDataPath ../../build/DerivedData -destination 'platform=macOS'
@@ -269,7 +269,7 @@ jobs:
         if: matrix.kind == 'swiftpm'
         id: test_swiftpm
         timeout-minutes: 25
-        working-directory: apps/ios/Packages/PalKit
+        working-directory: apps/apple/Packages/PalKit
         env:
           SWT_EXPERIMENTAL_MAXIMUM_PARALLELIZATION_WIDTH: 4
         run: |
@@ -280,14 +280,14 @@ jobs:
       - name: Summarise the test results
         if: ${{ !cancelled() && (steps.test.outcome != 'skipped' || steps.test_package.outcome != 'skipped' || steps.test_swiftpm.outcome != 'skipped') }}
         working-directory: .
-        run: python3 scripts/ci/swift_test.py report apps/ios/build/results/${{ matrix.name }}*
+        run: python3 scripts/ci/swift_test.py report apps/apple/build/results/${{ matrix.name }}*
 
       - name: Keep the results of a failed run
         if: ${{ failure() && (steps.test.outcome != 'skipped' || steps.test_package.outcome != 'skipped' || steps.test_swiftpm.outcome != 'skipped') }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: test-results-${{ matrix.name }}
-          path: apps/ios/build/results/${{ matrix.name }}*
+          path: apps/apple/build/results/${{ matrix.name }}*
           retention-days: 7
           if-no-files-found: ignore
 

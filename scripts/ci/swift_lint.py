@@ -2,7 +2,7 @@
 """Lint the Swift files a change touches: the pinned SwiftLint plus the Swift guards.
 
 Only files changed against the merge-base are judged, and SwiftLint reads
-``apps/ios/.swiftlint-baseline.json``, so violations already on main never fail; a new one in a
+``apps/apple/.swiftlint-baseline.json``, so violations already on main never fail; a new one in a
 changed file does. The pinned binary is found in the cache or downloaded and checked by sha256.
 
     python scripts/ci/swift_lint.py                          # working tree vs merge-base with origin/main
@@ -48,7 +48,7 @@ PINS = {
     ("Darwin", "arm64"): ("portable_swiftlint.zip",
                           "c59a405c85f95b92ced677a500804e081596a4cae4a6a485af76065557d6ed29", "swiftlint"),
 }
-IOS = "apps/ios"
+IOS = "apps/apple"
 CONFIG = ".swiftlint.yml"
 BASELINE = ".swiftlint-baseline.json"
 GUARDS = ("scripts/ci/check_swift_brand.py", "scripts/ci/check_swift_nav_chrome.py",

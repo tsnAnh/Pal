@@ -10,7 +10,7 @@ Writes App/Assets.xcassets/ProviderLogos/<id>.imageset/{logo.svg,Contents.json} 
 Design/ProviderLogos/manifest.json, and removes imagesets of ids no longer in the table.
 scripts/ci/check_provider_logos.py fails CI when a catalogue provider is missing from the manifest.
 
-Run: python apps/ios/Tools/provider-logos/vendor_provider_logos.py
+Run: python apps/apple/Tools/provider-logos/vendor_provider_logos.py
 """
 
 from __future__ import annotations

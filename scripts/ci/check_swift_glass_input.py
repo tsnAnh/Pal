@@ -12,7 +12,7 @@ glass-input-bare (a bare ``TextField(``, ``SecureField(`` or ``TextEditor(``), g
 initialisers such as ``NSTextField(labelWithString:)`` are not inputs), glass-input-chrome (a rounded
 ``.background(`` or ``.overlay(`` applied directly on an input call).
 
-An exception is one line of ``scripts/ci/glass_input_allowlist.txt``: ``<path relative to apps/ios>:<pattern>``,
+An exception is one line of ``scripts/ci/glass_input_allowlist.txt``: ``<path relative to apps/apple>:<pattern>``,
 two spaces, then the reason. The pattern is a plain substring of the flagged source line (stripped). An
 entry that waives nothing is itself a finding.
 
@@ -35,7 +35,7 @@ ALLOWLIST_RULE = "glass-input-allowlist"
 SEPARATOR = "  "
 FIX = (
     "use PalTextField / PalTextEditor / PalGlassTextField "
-    "(apps/ios/Packages/PalDesign/Sources/PalDesign/Components/PalTextInput.swift): plain style, no bezel, "
+    "(apps/apple/Packages/PalDesign/Sources/PalDesign/Components/PalTextInput.swift): plain style, no bezel, "
     "no second surface; replace TextField(...) with PalTextField(label, text:, prompt: Text(...))"
 )
 BORDERED = re.compile(r"\.textFieldStyle\(\s*\.(?:roundedBorder|squareBorder|bordered)\b")
@@ -175,7 +175,7 @@ def scan(root: Path, allowlist: Path = ALLOWLIST) -> list[Finding]:
 
 def main(argv: list[str]) -> int:
     args = argv[1:]
-    root = Path(args[0]) if args else Path(__file__).resolve().parents[2] / "apps" / "ios"
+    root = Path(args[0]) if args else Path(__file__).resolve().parents[2] / "apps" / "apple"
     allowlist = Path(args[1]) if len(args) > 1 else ALLOWLIST
     found = scan(root, allowlist)
     for finding in found:

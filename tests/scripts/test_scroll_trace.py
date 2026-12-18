@@ -1,11 +1,11 @@
-"""apps/ios/Tools/perf/scroll_trace.py: jump detection over a PAL_SCROLL_TRACE CSV."""
+"""apps/apple/Tools/perf/scroll_trace.py: jump detection over a PAL_SCROLL_TRACE CSV."""
 
 import importlib.util
 from pathlib import Path
 
 import pytest
 
-PERF_DIR = Path(__file__).resolve().parents[2] / "apps" / "ios" / "Tools" / "perf"
+PERF_DIR = Path(__file__).resolve().parents[2] / "apps" / "apple" / "Tools" / "perf"
 
 
 def _load(name):

@@ -115,7 +115,7 @@ def test_every_rule_is_exercised() -> None:
 
 
 def test_real_tree_is_clean() -> None:
-    assert csm.scan(REPO / "apps" / "ios") == []
+    assert csm.scan(REPO / "apps" / "apple") == []
 
 
 def test_planted_violation_exits_one_with_fix_text(tmp_path: Path) -> None:

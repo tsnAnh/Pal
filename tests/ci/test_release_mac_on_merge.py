@@ -14,7 +14,7 @@ def test_push_to_main_builds_and_publishes_the_mac_app():
 
 
 def test_main_builds_only_when_the_app_or_this_workflow_changed():
-    assert set(_push()["paths"]) == {"apps/ios/**", ".github/workflows/release-mac.yml"}
+    assert set(_push()["paths"]) == {"apps/apple/**", ".github/workflows/release-mac.yml"}
 
 
 def test_tag_releases_still_trigger():

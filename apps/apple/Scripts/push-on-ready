@@ -11,7 +11,7 @@ usage() {
 usage: push-on-ready --udid UDID --home SANDBOX_HOME --marker-glob GLOB --profile SLUG --name DISPLAY_NAME
                      [--reply TEXT] [--timeout SECONDS] [--out DIR]
 Waits for a UI test to drop its ready marker (a file matching GLOB, for example
-apps/ios/Artifacts/verify-ios/<run>/drive-*-push/shots/ready-for-push) and for the simulator's APNs token to be
+apps/apple/Artifacts/verify-ios/<run>/drive-*-push/shots/ready-for-push) and for the simulator's APNs token to be
 stored in the sandbox gateway's device registry, then delivers the payload gateway/push_notify.py builds with
 xcrun simctl push. Prints the registered device (token length only, never the token). Exits 0 once delivered.
 USAGE

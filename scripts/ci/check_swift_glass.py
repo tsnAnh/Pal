@@ -3,7 +3,7 @@
 
 Text matching only (no Swift toolchain): each rule reads source with a small bracket-aware
 scanner, so it sees shapes, not types. Findings already on main are listed in
-``apps/ios/.glass-lint-baseline.json`` (matched by rule, file and line text, so edits above a
+``apps/apple/.glass-lint-baseline.json`` (matched by rule, file and line text, so edits above a
 line do not break it); only a NEW finding fails. Fixing one leaves a stale baseline entry that is
 reported and harmless; ``--write-baseline`` rewrites the file. A justified exception carries
 ``glass-lint: ok`` on the flagged line.
@@ -539,7 +539,7 @@ def new_findings(found: list[Finding], baseline: Counter[tuple[str, str, str]]) 
 
 def main(argv: list[str]) -> int:
     args = [a for a in argv[1:] if not a.startswith("--")]
-    root = Path(args[0]) if args else Path(__file__).resolve().parents[2] / "apps" / "ios"
+    root = Path(args[0]) if args else Path(__file__).resolve().parents[2] / "apps" / "apple"
     baseline_path = root / BASELINE_NAME
     found = scan(root)
     if "--write-baseline" in argv:

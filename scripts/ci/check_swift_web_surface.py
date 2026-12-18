@@ -116,7 +116,7 @@ def scan(root: Path) -> list[Finding]:
 
 def main(argv: list[str]) -> int:
     args = [a for a in argv[1:] if not a.startswith("--")]
-    root = Path(args[0]) if args else Path(__file__).resolve().parents[2] / "apps" / "ios"
+    root = Path(args[0]) if args else Path(__file__).resolve().parents[2] / "apps" / "apple"
     found = scan(root)
     for finding in found:
         print(finding.render())

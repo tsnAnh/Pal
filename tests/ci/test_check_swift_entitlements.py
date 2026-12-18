@@ -64,7 +64,7 @@ def test_an_app_with_the_capability_and_an_extension_without_it_passes(tmp_path)
 
 
 def test_the_real_pal_project_passes():
-    assert cse.scan(REPO / "apps" / "ios") == []
+    assert cse.scan(REPO / "apps" / "apple") == []
 
 
 def test_a_tree_without_a_project_spec_is_not_scanned(tmp_path):

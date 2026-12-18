@@ -3,8 +3,8 @@ from pathlib import Path
 
 from hermes_cli.pal_connectors import load_pal_connectors
 
-LOGOS = Path(__file__).resolve().parents[2] / "apps" / "ios" / "App" / "Assets.xcassets" / "ConnectorLogos"
-MANIFEST = Path(__file__).resolve().parents[2] / "apps" / "ios" / "Design" / "ConnectorLogos" / "manifest.json"
+LOGOS = Path(__file__).resolve().parents[2] / "apps" / "apple" / "App" / "Assets.xcassets" / "ConnectorLogos"
+MANIFEST = Path(__file__).resolve().parents[2] / "apps" / "apple" / "Design" / "ConnectorLogos" / "manifest.json"
 CATEGORIES = (
     "Developer tools", "Hosting and infrastructure", "Monitoring and analytics", "Work management", "Docs and files",
     "Design and web", "Sales and support", "Finance", "Communication", "Other",

@@ -1,4 +1,4 @@
-"""apps/ios/Tools/perf/perf_tour.py: per-surface frame pacing from a perf-mac-tour run directory."""
+"""apps/apple/Tools/perf/perf_tour.py: per-surface frame pacing from a perf-mac-tour run directory."""
 
 import importlib.util
 import json
@@ -8,7 +8,7 @@ from pathlib import Path
 
 import pytest
 
-PERF_DIR = Path(__file__).resolve().parents[2] / "apps" / "ios" / "Tools" / "perf"
+PERF_DIR = Path(__file__).resolve().parents[2] / "apps" / "apple" / "Tools" / "perf"
 
 
 def _load(name):

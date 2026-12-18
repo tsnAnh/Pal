@@ -7,8 +7,8 @@ an agent after code that is gone, and no reviewer re-reads the prose when the co
 
 Checked, in backticks only:
   * a repo-relative path whose first segment is a top-level tracked entry (``tools/registry.py``,
-    ``apps/ios/UITests``). ``tools/x`` also passes when ``tools/x.py`` or the directory exists.
-  * ``Class/testName`` in the verify-ios skill, which must be a ``func`` in apps/ios/UITests.
+    ``apps/apple/UITests``). ``tools/x`` also passes when ``tools/x.py`` or the directory exists.
+  * ``Class/testName`` in the verify-ios skill, which must be a ``func`` in apps/apple/UITests.
   * a skill ``features/*.md`` file (README excluded) keeps the entry contract its README states:
     four H2 sections in a fixed order.
 
@@ -55,7 +55,7 @@ def main(repo: Path) -> int:
     dirs = {str(p) for f in files for p in PurePosixPath(f).parents if str(p) != "."}
     top = {f.split("/", 1)[0] for f in files}
     ui_tests = "\n".join(
-        (repo / f).read_text(encoding="utf-8-sig") for f in files if f.startswith("apps/ios/UITests/") and f.endswith(".swift")
+        (repo / f).read_text(encoding="utf-8-sig") for f in files if f.startswith("apps/apple/UITests/") and f.endswith(".swift")
     )
     problems = []
     for doc in filter(AGENT_TEXT.search, files):
@@ -68,7 +68,7 @@ def main(repo: Path) -> int:
             for match in TEST_REF.finditer(line):
                 cls, name = match.groups()
                 if not re.search(rf"\bfunc {name}\b", ui_tests):
-                    problems.append(f"{doc}:{number}: test `{cls}/{name}` is not a func in apps/ios/UITests")
+                    problems.append(f"{doc}:{number}: test `{cls}/{name}` is not a func in apps/apple/UITests")
             for match in TOKEN.finditer(line):
                 token = match.group(1)
                 path = token.removeprefix("./").rstrip("/")

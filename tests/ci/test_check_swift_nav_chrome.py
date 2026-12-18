@@ -87,7 +87,7 @@ def test_planted_example_fails_the_cli(tmp_path: Path) -> None:
 
 
 def test_real_apps_ios_tree_is_clean() -> None:
-    assert cnc.scan(REPO / "apps" / "ios") == []
+    assert cnc.scan(REPO / "apps" / "apple") == []
 
 
 PRE_FIX_MAC_TOOLBAR = '''

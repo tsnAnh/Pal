@@ -133,4 +133,4 @@ def add_arguments(parser):
     parser.add_argument("--dir", help="output directory (default Artifacts/perf-mac-tour/<timestamp>)")
     parser.add_argument("--phases", help="comma list of surface names to run instead of the whole tour (names are in phases.jsonl)")
     parser.add_argument("--build", choices=("optimized", "debug"), default="optimized", help="optimized: the Pal Dev app with Release code generation, what users feel; debug: the -Onone Debug build (default %(default)s)")
-    parser.add_argument("--derived", help="Mac DerivedData path to build into and run from (default build/DerivedDataMac under apps/ios)")
+    parser.add_argument("--derived", help="Mac DerivedData path to build into and run from (default build/DerivedDataMac under apps/apple)")

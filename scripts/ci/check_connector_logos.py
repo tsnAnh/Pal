@@ -4,7 +4,7 @@
 The Connect Apps list draws every catalogued connector on the shared white ``BrandLogoTile`` with the imageset its
 ``icon`` names in ``hermes_cli/data/pal_connectors.yaml``. Only custom and non-catalogued rows keep the puzzle. This
 check reads the catalog line by line (no YAML library on the bare CI interpreter) and the manifest
-``apps/ios/Design/ConnectorLogos/manifest.json`` written by ``apps/ios/Tools/connector-logos/vendor_connector_logos.py``.
+``apps/apple/Design/ConnectorLogos/manifest.json`` written by ``apps/apple/Tools/connector-logos/vendor_connector_logos.py``.
 
 Rules: missing-icon, missing-entry, bad-entry, missing-imageset, low-contrast, unflagged-monogram, dark-variant,
 orphan-imageset, puzzle-misuse. Contrast is measured exactly as ``check_provider_logos.py`` does (darkest paint
@@ -29,11 +29,11 @@ from check_provider_logos import MIN_CONTRAST, Finding, dominant_contrast
 
 REPO = Path(__file__).resolve().parents[2]
 CATALOG = Path("hermes_cli") / "data" / "pal_connectors.yaml"
-IOS = Path("apps") / "ios"
+IOS = Path("apps") / "apple"
 MANIFEST = IOS / "Design" / "ConnectorLogos" / "manifest.json"
 IMAGESET_DIR = IOS / "App" / "Assets.xcassets" / "ConnectorLogos"
 CONNECT_APPS = IOS / "App" / "ConnectApps"
-VENDOR_TOOL = "apps/ios/Tools/connector-logos/vendor_connector_logos.py"
+VENDOR_TOOL = "apps/apple/Tools/connector-logos/vendor_connector_logos.py"
 
 PLACEHOLDER_ICON = "plugin_glyph"
 IMAGE_VARIANTS = ("color", "mono-dark")

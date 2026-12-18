@@ -10,7 +10,7 @@ final class ChatOpenPerfE2ETests: E2ETestCase {
 
     override func setUp() async throws {
         let seed = ProcessInfo.processInfo.environment["HERMES_UITEST_SEED"] ?? ""
-        try XCTSkipUnless(seed == "perf", "needs the long Bot Chats seeded by apps/ios/Tools/perf/run-baseline and HERMES_UITEST_SEED=perf")
+        try XCTSkipUnless(seed == "perf", "needs the long Bot Chats seeded by apps/apple/Tools/perf/run-baseline and HERMES_UITEST_SEED=perf")
         #if os(macOS)
         throw XCTSkip("the perf harness drives the iOS simulator")
         #endif

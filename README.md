@@ -96,12 +96,12 @@ Requirements: Xcode 26 or later, [XcodeGen](https://github.com/yonaskolb/XcodeGe
 
 ```bash
 git clone https://github.com/tsnAnh/Pal.git
-cd Pal/apps/ios
+cd Pal/apps/apple
 xcodegen generate
 open Pal.xcodeproj
 ```
 
-Pick the `Pal` scheme, choose an iPhone simulator or **My Mac**, and run. The app code lives in [`apps/ios`](apps/ios), with shared packages in [`PalKit`](apps/ios/Packages/PalKit) (networking, gateway client, connectors) and [`PalDesign`](apps/ios/Packages/PalDesign) (Liquid Glass components, animated bot avatars).
+Pick the `Pal` scheme, choose an iPhone simulator or **My Mac**, and run. The app code lives in [`apps/apple`](apps/apple), with shared packages in [`PalKit`](apps/apple/Packages/PalKit) (networking, gateway client, connectors) and [`PalDesign`](apps/apple/Packages/PalDesign) (Liquid Glass components, animated bot avatars).
 
 The agent engine, gateway and CLI are Python and live at the repository root. See [README.hermes-agent.md](README.hermes-agent.md) and the [Hermes docs](https://hermes-agent.nousresearch.com/docs/) for engine setup, providers, skills and plugins.
 

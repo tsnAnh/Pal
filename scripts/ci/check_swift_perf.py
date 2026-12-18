@@ -3,10 +3,10 @@
 
 Same mechanism as ``check_swift_glass.py`` (text only, no Swift toolchain; its bracket-aware
 ``Source`` scanner and baseline helpers are reused). Findings already on main sit in
-``apps/ios/.perf-lint-baseline.json`` (matched by rule, file and line text); only a NEW finding
+``apps/apple/.perf-lint-baseline.json`` (matched by rule, file and line text); only a NEW finding
 fails, and a fix that removes one leaves a stale entry that is reported and harmless
 (``--write-baseline`` rewrites the file). Files that may use ``TimelineView``, ``onContinuousHover``, a
-single-instance ``NSEvent`` monitor or an observed still image are listed with a reason in ``apps/ios/.perf-lint-allowlist.json``. A justified
+single-instance ``NSEvent`` monitor or an observed still image are listed with a reason in ``apps/apple/.perf-lint-allowlist.json``. A justified
 exception carries ``perf-lint: ok`` on the flagged line.
 
 Rules: perf-body-parse, perf-body-format, perf-redraw-per-call, perf-main-disk-read, perf-main-json,
@@ -356,7 +356,7 @@ LINE_RULES = (
         re.compile(r"\bTimelineView\("),
         anywhere,
         f"TimelineView outside the allowlist. A ticking view re-renders its subtree on every tick: add the file to "
-        f"apps/ios/{ALLOWLIST_NAME} with a reason, or drive the change from state instead",
+        f"apps/apple/{ALLOWLIST_NAME} with a reason, or drive the change from state instead",
         allowlisted=True,
     ),
     LineRule(
@@ -380,7 +380,7 @@ LINE_RULES = (
         re.compile(r"\.onContinuousHover\b"),
         anywhere,
         f"onContinuousHover outside the allowlist. Continuous tracking fires per mouse move for every row: use .onHover, "
-        f"or add the file to apps/ios/{ALLOWLIST_NAME} with a reason",
+        f"or add the file to apps/apple/{ALLOWLIST_NAME} with a reason",
         allowlisted=True,
     ),
     LineRule(
@@ -396,7 +396,7 @@ LINE_RULES = (
         in_app,
         f"one NSEvent local monitor per view runs for every event and every bubble. Install one shared monitor "
         f"(MacMessageMenuHost owns it) and route events to the view that wants them; a single-instance, window-scoped "
-        f"monitor goes in apps/ios/{ALLOWLIST_NAME} with a reason",
+        f"monitor goes in apps/apple/{ALLOWLIST_NAME} with a reason",
         allowlisted=True,
     ),
     LineRule(
@@ -749,7 +749,7 @@ def scan(root: Path, allowlist: Allowlist | None = None) -> list[Finding]:
 
 def main(argv: list[str]) -> int:
     args = [a for a in argv[1:] if not a.startswith("--")]
-    root = Path(args[0]) if args else Path(__file__).resolve().parents[2] / "apps" / "ios"
+    root = Path(args[0]) if args else Path(__file__).resolve().parents[2] / "apps" / "apple"
     baseline_path = root / BASELINE_NAME
     found = scan(root)
     if "--write-baseline" in argv:

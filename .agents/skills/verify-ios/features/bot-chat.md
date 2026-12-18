@@ -12,7 +12,7 @@ Sign in, open a bot from the roster, type in the composer and send.
 
 ## Driving it with verify-ios
 
-Drive the classes in `apps/ios/UITests/` named for the sub-feature (`BotChatE2ETests`, `ClarifyFormFlowE2ETests`, `ChatHistoryPagingE2ETests`, `SeededChatE2ETests`, `ChatPolishShotsE2ETests`). A chat proof shows the typed message and the reply in run.mov and shots/, and the fake-LLM and DB artifacts confirm the turn reached the gateway.
+Drive the classes in `apps/apple/UITests/` named for the sub-feature (`BotChatE2ETests`, `ClarifyFormFlowE2ETests`, `ChatHistoryPagingE2ETests`, `SeededChatE2ETests`, `ChatPolishShotsE2ETests`). A chat proof shows the typed message and the reply in run.mov and shots/, and the fake-LLM and DB artifacts confirm the turn reached the gateway.
 
 ## Gotchas
 

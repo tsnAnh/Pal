@@ -1,6 +1,6 @@
 # Pal iOS verification map
 
-User-facing behavior of the Pal iOS app (`apps/ios`, bundle `dev.tsnanh.pal`), one file per feature; read the SKILL.md first, then drive the matching feature file.
+User-facing behavior of the Pal iOS app (`apps/apple`, bundle `dev.tsnanh.pal`), one file per feature; read the SKILL.md first, then drive the matching feature file.
 
 ## Proof and skip reporting
 

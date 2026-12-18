@@ -1,4 +1,4 @@
-"""apps/ios/Tools/perf/perf_signpost.py: xctrace signpost exports to the Connect Apps interval report."""
+"""apps/apple/Tools/perf/perf_signpost.py: xctrace signpost exports to the Connect Apps interval report."""
 
 import importlib.util
 import sys
@@ -6,7 +6,7 @@ from pathlib import Path
 
 import pytest
 
-PERF_DIR = Path(__file__).resolve().parents[2] / "apps" / "ios" / "Tools" / "perf"
+PERF_DIR = Path(__file__).resolve().parents[2] / "apps" / "apple" / "Tools" / "perf"
 sys.path.insert(0, str(PERF_DIR))
 
 

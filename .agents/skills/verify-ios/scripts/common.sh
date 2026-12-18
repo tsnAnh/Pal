@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 SKILL_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 REPO="$(cd "$SKILL_DIR/../../.." && pwd)"
-IOS_DIR="$REPO/apps/ios"
+IOS_DIR="$REPO/apps/apple"
 EVIDENCE_ROOT="$IOS_DIR/Artifacts/verify-ios"
 STATE_ROOT="${VERIFY_IOS_STATE_ROOT:-/tmp/verify-ios-state-$(id -u)/$(printf %s "$REPO" | shasum | cut -c1-12)}"
 RUN_ENV="$STATE_ROOT/run.env"

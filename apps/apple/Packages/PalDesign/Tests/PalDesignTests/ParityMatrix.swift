@@ -90,7 +90,7 @@ struct ParityMatrix: Decodable {
 
     private static func load<Value: Decodable>(_ name: String) -> Value {
         guard let url = Bundle.module.url(forResource: name, withExtension: "json", subdirectory: "Parity") else {
-            fatalError("Parity/\(name).json missing from test bundle; run apps/ios/Tools/avatar-parity/regenerate.sh")
+            fatalError("Parity/\(name).json missing from test bundle; run apps/apple/Tools/avatar-parity/regenerate.sh")
         }
         do {
             return try JSONDecoder().decode(Value.self, from: Data(contentsOf: url))

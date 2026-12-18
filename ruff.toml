@@ -517,7 +517,7 @@ select = [
 "optional-skills/**" = ["PLW1514"]
 "plugins/**" = ["PLW1514"]
 # Pal: the Swift app's macOS-only developer tools (perf, roster bench, scroll spike) never run on Windows.
-"apps/ios/**" = ["PLW1514"]
+"apps/apple/**" = ["PLW1514"]
 # The CodeQL canaries are deliberately insecure (each EXPECT ALERT case must keep the flaw CodeQL should
 # report) and are never imported or run.
 ".github/codeql/canaries/**" = ["S"]

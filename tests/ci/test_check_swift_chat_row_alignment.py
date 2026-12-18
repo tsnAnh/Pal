@@ -116,4 +116,4 @@ def test_the_opt_out_marker_waives_the_line(tmp_path):
 
 
 def test_the_real_tree_is_clean():
-    assert cra.scan(REPO / "apps" / "ios") == []
+    assert cra.scan(REPO / "apps" / "apple") == []

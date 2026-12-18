@@ -21,7 +21,7 @@ from tests.gateway.fixtures.local_recovery_probe import child_env, daemon, seed_
 from tests.waiting import async_wait_until, wait_until
 
 ROOT = Path(__file__).resolve().parents[2]
-IOS_TOOLS = ROOT / "apps" / "ios" / "Tools"
+IOS_TOOLS = ROOT / "apps" / "apple" / "Tools"
 ARTIFACT_NAME = "reach-e2e-two-clients.json"
 ARTIFACT_DIR_ENV = "HERMES_REACH_E2E_ARTIFACT_DIR"
 PROFILE = "alpha"

@@ -66,4 +66,4 @@ def test_cli_exits_nonzero_on_a_finding(tmp_path: Path) -> None:
 
 
 def test_repo_tree_is_clean() -> None:
-    assert cfb.scan(REPO / "apps" / "ios") == []
+    assert cfb.scan(REPO / "apps" / "apple") == []

@@ -4,8 +4,8 @@
 The ids are the non-virtual providers of ``hermes_cli.provider_catalog`` (what
 ``hermes_cli/model_provider_control.py`` serves to the apps), the pre-release ones the catalogue hides
 until a user opts in, and ``EXTRA_IDS``. They are read from source (the ``CANONICAL_PROVIDERS`` table and the
-provider profiles declared under ``plugins/model-providers``) so the check runs on the bare CI interpreter, without the YAML library. Each needs an entry in ``apps/ios/Design/ProviderLogos/manifest.json``
-(written by ``apps/ios/Tools/provider-logos/vendor_provider_logos.py``) and, unless its variant is
+provider profiles declared under ``plugins/model-providers``) so the check runs on the bare CI interpreter, without the YAML library. Each needs an entry in ``apps/apple/Design/ProviderLogos/manifest.json``
+(written by ``apps/apple/Tools/provider-logos/vendor_provider_logos.py``) and, unless its variant is
 ``monogram`` or ``symbol``, a vendored imageset under ``App/Assets.xcassets/ProviderLogos``.
 
 Rules: missing-entry, bad-entry, missing-imageset, low-contrast, unflagged-monogram.
@@ -31,10 +31,10 @@ from pathlib import Path
 from typing import NamedTuple
 
 REPO = Path(__file__).resolve().parents[2]
-IOS = REPO / "apps" / "ios"
+IOS = REPO / "apps" / "apple"
 MANIFEST = IOS / "Design" / "ProviderLogos" / "manifest.json"
 IMAGESET_DIR = IOS / "App" / "Assets.xcassets" / "ProviderLogos"
-VENDOR_TOOL = "apps/ios/Tools/provider-logos/vendor_provider_logos.py"
+VENDOR_TOOL = "apps/apple/Tools/provider-logos/vendor_provider_logos.py"
 
 MIN_CONTRAST = 1.6
 FAINT = 0.5

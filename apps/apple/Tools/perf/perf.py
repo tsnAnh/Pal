@@ -76,7 +76,7 @@ class Run:
         self.out = IOS_DIR / "Artifacts" / "perf" / self.run_id
         self.out.mkdir(parents=True, exist_ok=False)
         self.results = {
-            "run_id": self.run_id, "commit": git("rev-parse", "--short", "HEAD"), "dirty": bool(git("status", "--porcelain", "--", "apps/ios", "tui_gateway", "gateway", "hermes_state.py")),
+            "run_id": self.run_id, "commit": git("rev-parse", "--short", "HEAD"), "dirty": bool(git("status", "--porcelain", "--", "apps/apple", "tui_gateway", "gateway", "hermes_state.py")),
             "load": {"before": machine_load()}, "errors": {}, "notes": [], "parameters": {
                 "backend_rounds": args.backend_rounds, "send_rounds": args.send_rounds, "host_iterations": args.host_iterations,
                 "ios_iterations": args.ios_iterations, "rtt_ms": args.rtt_ms, "profile_sizes": PROFILE_SIZES},

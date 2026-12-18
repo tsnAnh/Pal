@@ -1,6 +1,10 @@
-# Pal (apps/ios)
+# Pal (apps/apple)
 
-Pal is the SwiftUI iPhone and macOS app (`apps/ios`). Read `.agents/skills/verify-ios/SKILL.md` before running UI tests.
+Pal is one SwiftUI target (`supportedDestinations: [iOS, macOS]` in `project.yml`) that ships the iPhone and the Mac app. Read `.agents/skills/verify-ios/SKILL.md` before running UI tests.
+
+## Rule 0: every change ships on iPhone and Mac
+
+A feature, fix or UI change in `apps/apple` lands for both platforms in the same change: the shared code, the iPhone surface and the Mac surface (`App/Mac/`). Build both destinations before calling it done (`xcodebuild -scheme Pal -destination 'generic/platform=iOS Simulator'` and `-destination 'platform=macOS'`). A change that is truly one-platform (a Mac menu command, an iPhone-only gesture) says so and why in the PR body.
 
 ## Rule 1: service suggestions follow Connected apps
 

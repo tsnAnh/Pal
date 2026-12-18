@@ -10,7 +10,7 @@ case "${1:-}" in
 usage: HERMES_IOS_SIM_UDID=<existing simulator> e2e-presence
 Cross-client reach E2E: the real Desktop app (Playwright, attached to the running gateway of the same HERMES_HOME) and the real iOS app
 (XCUITest) on one e2e-gateway with a recording stub LLM. Artifacts land in
-apps/ios/Artifacts/presence-e2e/<run-id>/ (report.json is the verdict). Exits non-zero on any failed assertion.
+apps/apple/Artifacts/presence-e2e/<run-id>/ (report.json is the verdict). Exits non-zero on any failed assertion.
 Env: HERMES_PRESENCE_E2E_RUN_ID, HERMES_PRESENCE_E2E_ARTIFACTS, HERMES_PRESENCE_E2E_SKIP_DESKTOP_BUILD=1.
 USAGE
     exit 0 ;;

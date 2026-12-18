@@ -7,7 +7,7 @@ usage() {
 usage: drive-control [--label NAME] TEST
 For UI tests that need the control channel (kill and restart the gateway, external turns, DB count):
 RosterLiveE2ETests/..., BotChatE2ETests/test5OfflineSendDeliversOnce.
-Delegates to apps/ios/Scripts/run-ui-e2e, which starts its own sandbox gateway and fake LLM, so it does not
+Delegates to apps/apple/Scripts/run-ui-e2e, which starts its own sandbox gateway and fake LLM, so it does not
 use the backend from scripts/launch. It reuses the simulator claimed by launch and never boots or claims one.
 Env is credential-stripped. Evidence goes to the run's evidence dir.
 USAGE
