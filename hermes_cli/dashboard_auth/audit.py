@@ -42,6 +42,8 @@ class AuditEvent(enum.Enum):
     REFRESH_SUCCESS = "refresh_success"
     REFRESH_FAILURE = "refresh_failure"
     REVOKE = "revoke"
+    PASSWORD_CHANGE_SUCCESS = "password_change_success"
+    PASSWORD_CHANGE_FAILURE = "password_change_failure"
     SESSION_VERIFY_FAILURE = "session_verify_failure"
     SESSION_REJECTED = "session_rejected"
     WS_TICKET_MINTED = "ws_ticket_minted"

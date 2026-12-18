@@ -18,6 +18,8 @@ public actor AuthSession: AccessTokenProvider {
     private let deviceID: String?
     private var credentials: StoredCredentials?
     private var inflightRefresh: Task<TokenSet, any Error>?
+    private var inflightPasswordChange: Task<TokenSet, any Error>?
+    private var changingPassword = false
 
     public init(
         store: any CredentialStore,
@@ -106,8 +108,75 @@ public actor AuthSession: AccessTokenProvider {
         throw SignInError.sessionExpired
     }
 
-    private func refresh() async throws -> TokenSet {
+    public func canChangePassword() async -> Bool {
+        guard let current = credentials, current.localHome == nil,
+              let provider = current.tokens.provider?.trimmingCharacters(in: .whitespacesAndNewlines), !provider.isEmpty
+        else { return false }
+        let client = RESTClient(baseURL: current.baseURL, transport: transport, diagnostics: diagnostics)
+        guard let list = try? await client.get("/api/auth/providers", as: ProviderList.self) else { return false }
+        return list.allowsPasswordChange(for: provider)
+    }
+
+    public func changePassword(current currentPassword: String, to newPassword: String) async throws {
+        guard !changingPassword else { throw PasswordChangeError.inProgress }
+        guard let signedIn = credentials else { throw SignInError.notSignedIn }
+        guard signedIn.localHome == nil else { throw PasswordChangeError.notSupported }
+        changingPassword = true
+        defer { changingPassword = false }
+        if let inflightRefresh { _ = try? await inflightRefresh.value }
+        var bearer = try await accessToken()
+        for attempt in 0..<2 {
+            guard let snapshot = credentials else { throw SignInError.notSignedIn }
+            let api = NativeAuthAPI(baseURL: snapshot.baseURL, transport: transport, diagnostics: diagnostics, now: now, deviceID: deviceID)
+            let refreshToken = snapshot.tokens.refreshToken
+            let token = bearer
+            let task = Task { try await api.changePassword(current: currentPassword, new: newPassword, refreshToken: refreshToken, bearer: token) }
+            inflightPasswordChange = task
+            do {
+                let tokens = try await task.value
+                inflightPasswordChange = nil
+                try adoptChangedPassword(tokens, replacing: snapshot)
+                return
+            } catch PasswordChangeError.sessionExpired where attempt == 0 {
+                inflightPasswordChange = nil
+                diagnostics.info("auth", "password change rejected the access token; refreshing")
+                bearer = try await refreshAccessToken(rejecting: token)
+            } catch {
+                inflightPasswordChange = nil
+                throw error
+            }
+        }
+        throw PasswordChangeError.sessionExpired
+    }
+
+    private func adoptChangedPassword(_ tokens: TokenSet, replacing snapshot: StoredCredentials) throws {
+        guard var latest = credentials, latest.baseURL == snapshot.baseURL, latest.tokens.refreshToken == snapshot.tokens.refreshToken else {
+            diagnostics.info("auth", "password changed but credentials changed meanwhile; new tokens discarded")
+            throw SignInError.notSignedIn
+        }
+        var replacement = tokens
+        if replacement.provider == nil { replacement.provider = snapshot.tokens.provider }
+        if replacement.userID == nil { replacement.userID = snapshot.tokens.userID }
+        latest.tokens = replacement
+        credentials = latest
+        do {
+            try store.save(latest)
+            diagnostics.info("auth", "password changed; tokens replaced")
+        } catch {
+            diagnostics.warning("auth", "password changed; new tokens kept in memory only: \(Diagnostics.describe(error))")
+        }
+    }
+
+    private func joinInflightRotation() async throws -> TokenSet? {
         if let inflightRefresh { return try await inflightRefresh.value }
+        guard let pending = inflightPasswordChange else { return nil }
+        if let tokens = try? await pending.value { return tokens }
+        if let inflightRefresh { return try await inflightRefresh.value }
+        return nil
+    }
+
+    private func refresh() async throws -> TokenSet {
+        if let joined = try await joinInflightRotation() { return joined }
         guard let current = credentials else { throw SignInError.notSignedIn }
         let api = NativeAuthAPI(baseURL: current.baseURL, transport: transport, diagnostics: diagnostics, now: now, deviceID: deviceID)
         let refreshToken = current.tokens.refreshToken
