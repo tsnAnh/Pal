@@ -1,14 +1,14 @@
 from __future__ import annotations
 
-import time
 from collections.abc import Mapping
+from datetime import date, datetime, time
 from pathlib import Path
 
 from gateway.initiative.engine import Engine
 from gateway.initiative.signals import Collected, Signal
 from gateway.initiative.turns import NotAdmitted, Outcome, Result
 
-BASE = time.time()
+BASE = datetime.combine(date.today(), time(12)).timestamp()
 MINUTE = 60.0
 HOUR = 3600.0
 ON = "proactive:\n  initiative: true\n  quiet_hours: null\n  min_gap_minutes: 0\n  daily_budget: 50\n"
