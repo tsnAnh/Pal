@@ -25,12 +25,9 @@ import threading
 import time
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any, Optional
+from typing import Optional
 
-from hermes_cli.config import (
-    atomic_config_replace, cfg_get, get_config_path, read_user_config_raw, require_readable_config_before_write)
-from hermes_cli import managed_scope
-from hermes_cli.config_backend import CONFIG_MUTATION_LOCK, config_cache_version_or_none
+from hermes_cli.config import ConfigLayer, ConfigStore, ConfigWriteError, OnReadError, cfg_get, get_config_path
 from hermes_cli.dashboard_auth import (
     DashboardAuthProvider, InvalidCredentialsError, PasswordChangeUnavailableError, PasswordPolicyError,
     ProviderError, RefreshExpiredError, Session)
@@ -172,17 +169,13 @@ def _bind_credential(secret: bytes, username: str, password_hash: str, credentia
     return _Credential(username, password_hash, hmac.new(secret, binding, hashlib.sha256).digest())
 
 
-def _outside_control_reason() -> str:
-    if any(os.environ.get(name, "").strip() for name in _ENV_PASSWORD_NAMES):
-        return "This password is set by the server's environment, so it can't be changed here."
-    if any(key == "dashboard.basic_auth" or key.startswith("dashboard.basic_auth.")
-           for key in managed_scope.managed_config_keys()):
-        return "This sign-in is managed by your administrator, so its password can't be changed here."
-    return ""
+_ENV_MANAGED_DETAIL = "This password is set by the server's environment, so it can't be changed here."
+_ADMIN_MANAGED_DETAIL = "This sign-in is managed by your administrator, so its password can't be changed here."
 
 
-def _raw_basic_auth_section(path: Path) -> dict:
-    section = cfg_get(read_user_config_raw(path), "dashboard", "basic_auth", default=None)
+def _basic_auth_section(store: ConfigStore) -> dict:
+    section = cfg_get(store.read(ConfigLayer.EFFECTIVE, on_error=OnReadError.RAISE), "dashboard", "basic_auth",
+                      default=None)
     return dict(section) if isinstance(section, dict) else {}
 
 
@@ -237,10 +230,10 @@ class BasicAuthProvider(NonInteractiveMixin, DashboardAuthProvider):
         self._revoked_path = get_hermes_home() / _REVOKED_PATH
         self._revoked: dict[str, int] = {}
         self._unsaved_revoked = process_unsaved_revocations(hermes_home_key())
-        self._config_path = get_config_path()
-        self._managed_reason = _outside_control_reason()
+        self._store = ConfigStore.for_path(get_config_path())
+        self._env_managed = any(os.environ.get(name, "").strip() for name in _ENV_PASSWORD_NAMES)
         self._lock = threading.Lock()
-        self._config_seen = config_cache_version_or_none(self._config_path)
+        self._config_seen = self._store.version_or_none()
         self._config_section = self._read_config_section()
 
     @property
@@ -256,10 +249,10 @@ class BasicAuthProvider(NonInteractiveMixin, DashboardAuthProvider):
         return self._mint_session(cred, cred.username)
 
     def change_password(self, *, user_id: str, current_password: str, new_password: str) -> Session:
-        if self._managed_reason:
-            raise PasswordChangeUnavailableError(self._managed_reason)
+        if self._env_managed:
+            raise PasswordChangeUnavailableError(_ENV_MANAGED_DETAIL)
         with self._lock:
-            self._sync_with_config_locked(config_cache_version_or_none(self._config_path))
+            self._sync_with_config_locked(self._store.version_or_none())
             cred = self._cred
             if not self._credentials_match(cred, user_id, current_password):
                 raise InvalidCredentialsError("current password is wrong")
@@ -270,7 +263,7 @@ class BasicAuthProvider(NonInteractiveMixin, DashboardAuthProvider):
             section = self._persist_password_hash(new_hash)
             self._cred = _bind_credential(self._base_secret, cred.username, new_hash, "")
             self._config_section = section
-            self._config_seen = config_cache_version_or_none(self._config_path)
+            self._config_seen = self._store.version_or_none()
             fresh = self._cred
         logger.info("dashboard-auth-basic: password changed; every earlier session has ended")
         return self._mint_session(fresh, fresh.username)
@@ -312,9 +305,7 @@ class BasicAuthProvider(NonInteractiveMixin, DashboardAuthProvider):
         return username_ok and password_ok
 
     def _current_credential(self) -> _Credential:
-        if self._managed_reason:
-            return self._cred
-        version = config_cache_version_or_none(self._config_path)
+        version = self._store.version_or_none()
         if version != self._config_seen:
             with self._lock:
                 self._sync_with_config_locked(version)
@@ -343,31 +334,28 @@ class BasicAuthProvider(NonInteractiveMixin, DashboardAuthProvider):
 
     def _read_config_section(self) -> Optional[dict]:
         try:
-            return _raw_basic_auth_section(self._config_path)
+            return _basic_auth_section(self._store)
         # health: allow BLE001 -- an unreadable or malformed config.yaml keeps the current credential; logged
         except Exception as exc:
             logger.warning("dashboard-auth-basic: could not read %s (%s); keeping the current credential",
-                           self._config_path, type(exc).__name__)
+                           self._store.config_path, type(exc).__name__)
             return None
 
     def _persist_password_hash(self, new_hash: str) -> dict:
         try:
-            with CONFIG_MUTATION_LOCK:
-                doc: dict[str, Any] = require_readable_config_before_write(self._config_path)
-                dashboard = doc.get("dashboard")
-                if not isinstance(dashboard, dict):
-                    dashboard = doc["dashboard"] = {}
-                section = dashboard.get("basic_auth")
-                if not isinstance(section, dict):
-                    section = dashboard["basic_auth"] = {}
-                section["password_hash"] = new_hash
-                section.pop("password", None)
-                atomic_config_replace(self._config_path, doc)
-        except (OSError, RuntimeError, ValueError) as exc:
+            self._store.patch_keys(set_keys={"dashboard.basic_auth.password_hash": new_hash},
+                                   unset_keys=("dashboard.basic_auth.password",))
+        except ConfigWriteError as exc:
+            if exc.code == "config_key_locked":
+                raise PasswordChangeUnavailableError(_ADMIN_MANAGED_DETAIL) from exc
             logger.warning("dashboard-auth-basic: could not save the new password to %s (%s)",
-                           self._config_path, type(exc).__name__)
+                           self._store.config_path, exc.code)
             raise ProviderError("the new password could not be saved") from exc
-        return dict(section)
+        except OSError as exc:
+            logger.warning("dashboard-auth-basic: could not save the new password to %s (%s)",
+                           self._store.config_path, type(exc).__name__)
+            raise ProviderError("the new password could not be saved") from exc
+        return self._read_config_section() or {}
 
     def _revoke(self, payload: Optional[dict]) -> None:
         if payload is None or not payload.get("sid"):
