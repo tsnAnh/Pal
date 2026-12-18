@@ -185,7 +185,7 @@ def _layer_findings(root: Path) -> list[str]:
 
 
 def scan(root: Path, allowlist: Path | None = None) -> list[str]:
-    if not (root / "App" / "Mac").is_dir():
+    if not (root / "App").is_dir():
         return []
     entries, problems = load_allowlist(ALLOWLIST if allowlist is None else allowlist)
     found = list(problems) + _layer_findings(root)

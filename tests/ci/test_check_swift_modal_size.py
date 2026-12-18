@@ -193,3 +193,11 @@ def test_every_registered_overflow_surface_exists_in_the_real_tree():
         text = (root / rel).read_text(encoding="utf-8")
         for struct in structs:
             assert re.search(rf"\bstruct {struct}\b", text), f"{rel} no longer declares {struct}; update OVERFLOW_SURFACES"
+
+
+def test_a_system_alert_in_a_feature_mac_folder_fails_after_app_mac_dissolves(tmp_path):
+    path = tmp_path / "App/Settings/Mac/MacAbout.swift"
+    path.parent.mkdir(parents=True)
+    path.write_text('struct MacAbout: View {\n    var body: some View {\n        Text("x").alert("t", isPresented: $a) {}\n    }\n}\n', encoding="utf-8")
+    found = cms.scan(tmp_path)
+    assert any(entry.startswith("App/Settings/Mac/MacAbout.swift:3: modal-system-alert") for entry in found), found

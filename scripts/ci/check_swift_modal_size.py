@@ -235,7 +235,7 @@ def _overflow_findings(root: Path) -> list[str]:
 
 
 def scan(root: Path) -> list[str]:
-    if not (root / "App" / "Mac").is_dir():
+    if not (root / "App").is_dir():
         return []
     return _panel_findings(root) + _root_findings(root) + _alert_findings(root) + _env_scope_findings(root) + _overflow_findings(root)
 
