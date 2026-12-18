@@ -30,11 +30,18 @@ struct SettingsSheet: View {
             SettingsRootView(hub: hub, connection: model, openConnectApps: openConnectApps, onClose: onClose) { path.append($0) }
                 .environment(\.sheetChromeHostedInNavigation, true)
                 .navigationDestination(for: SettingsRoute.self) { route in
-                    SettingsDestination(route: route, hub: hub, connection: model) { path.removeLast() }
+                    SettingsDestination(route: route, hub: hub, connection: model, open: { path.append($0) }, back: { path.removeLast() })
                         .environment(\.sheetChromeHostedInNavigation, true)
                 }
         }
         .environment(\.groupedCardDividers, true)
+        .macAlert(isPresented: Binding(get: { hub.message != nil }, set: { if !$0 { hub.message = nil } })) {
+            MacDialogContent(
+                String(localized: "Settings"),
+                message: hub.message ?? "",
+                actions: [MacDialogAction("OK", role: .cancel)]
+            )
+        }
         .task { await hub.refresh() }
     }
 }
@@ -43,11 +50,13 @@ private struct SettingsDestination: View {
     let route: SettingsRoute
     let hub: SettingsHub
     let connection: ConnectionModel
+    let open: (SettingsRoute) -> Void
     let back: () -> Void
 
     var body: some View {
         switch route {
-        case .account: AccountScreen(hub: hub, connection: connection, back: back)
+        case .account: AccountScreen(hub: hub, connection: connection, open: open, back: back)
+        case .changePassword: ChangePasswordScreen(hub: hub, connection: connection, back: back)
         case .usage: UsageScreen(hub: hub, back: back)
         case .vault: VaultScreen(hub: hub, back: back)
         case .timeZone: TimeZoneScreen(hub: hub, back: back)
@@ -116,13 +125,6 @@ struct SettingsRootView: View {
                     MacDialogAction("Sign Out", role: .destructive) { Task { await connection.signOut() } },
                     MacDialogAction("Cancel", role: .cancel),
                 ]
-            )
-        }
-        .macAlert(isPresented: Binding(get: { hub.message != nil }, set: { if !$0 { hub.message = nil } })) {
-            MacDialogContent(
-                String(localized: "Settings"),
-                message: hub.message ?? "",
-                actions: [MacDialogAction("OK", role: .cancel)]
             )
         }
     }

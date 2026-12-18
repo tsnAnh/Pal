@@ -20,7 +20,7 @@ extension ConnectionView {
             Button {
                 model.localEngine.presentSetup()
             } label: {
-                capsuleLabel(String(localized: "Set up Pal on this Mac"), leading: PalIcon("laptopcomputer", ink: .onInverseFill))
+                CapsuleButtonLabel(title: String(localized: "Set up Pal on this Mac"), leading: PalIcon("laptopcomputer", ink: .onInverseFill))
             }
             .glassButtonStyle()
             .buttonBorderShape(.capsule)

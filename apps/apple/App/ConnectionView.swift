@@ -246,35 +246,9 @@ extension ConnectionView {
     }
 
     private var primaryButton: some View {
-        Button(action: submit) {
-            capsuleLabel(primaryTitle, leading: primaryLeading)
-                .foregroundStyle(tone.background)
-        }
-        .glassButtonStyle(prominent: true, tint: tone.primaryText)
-        .buttonBorderShape(.capsule)
-        .disabled(!primaryEnabled)
-        .accessibilityIdentifier("signInButton")
-    }
-
-    @ViewBuilder
-    private var primaryLeading: some View {
-        if model.isBusy {
-            ProgressView().controlSize(.small).tint(tone.background)
-        }
-    }
-
-    func capsuleLabel<Leading: View>(_ title: String, leading: Leading) -> some View {
-        Text(title)
-            .font(.body)
-            .lineLimit(1)
-            .padding(.horizontal, SignInMetrics.buttonGlyphInset * 2 + SignInMetrics.buttonGlyphSize)
-            .frame(maxWidth: .infinity, minHeight: SignInMetrics.buttonHeight)
-            .overlay(alignment: .leading) {
-                leading
-                    .font(.body.weight(.medium))
-                    .frame(width: SignInMetrics.buttonGlyphSize, height: SignInMetrics.buttonGlyphSize)
-                    .padding(.leading, SignInMetrics.buttonGlyphInset)
-            }
+        PrimaryCapsuleButton(title: primaryTitle, isBusy: model.isBusy, action: submit)
+            .disabled(!primaryEnabled)
+            .accessibilityIdentifier("signInButton")
     }
 
     var orDivider: some View {

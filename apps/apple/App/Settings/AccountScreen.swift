@@ -6,6 +6,7 @@ import SwiftUI
 struct AccountScreen: View {
     let hub: SettingsHub
     let connection: ConnectionModel
+    let open: (SettingsRoute) -> Void
     let back: () -> Void
 
     @Environment(\.hermesTheme) private var theme
@@ -57,6 +58,21 @@ struct AccountScreen: View {
                     .disabled(isWorking)
                 }
             }
+            if hub.canChangePassword {
+                GroupedCard(accessibilityIdentifier: "accountPasswordCard") {
+                    LeadingSettingsRow(
+                        title: String(localized: "Change password"), trailing: .chevron, leadingSpacing: 14,
+                        accessibilityIdentifier: "accountChangePasswordRow",
+                        action: { open(.changePassword) },
+                        leading: {
+                            PalIcon("key")
+                                .font(.ramp(iOS: .body, mac: .title2, weight: .light))
+                                .frame(width: 22)
+                                .accessibilityHidden(true)
+                        }
+                    )
+                }
+            }
             VStack(alignment: .leading, spacing: PalMetrics.captionToCardGap) {
                 SectionCaption("Switch Account", accessibilityIdentifier: "accountSwitchCaption")
                 GroupedCard(accessibilityIdentifier: "accountSwitchCard") {
@@ -84,6 +100,7 @@ struct AccountScreen: View {
                 SettingsRow.destructive("Sign Out", accessibilityIdentifier: "accountSignOutRow", action: { confirmingSignOut = true })
             }
         }
+        .task { await hub.refreshPasswordChange() }
         .photosPicker(isPresented: $choosingPhoto, selection: $pickedPhoto, matching: .images)
         .onChange(of: pickedPhoto) { _, item in
             guard let item else { return }

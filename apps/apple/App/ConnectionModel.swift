@@ -54,7 +54,7 @@ final class ConnectionModel {
     @ObservationIgnored private(set) lazy var localEngine = LocalEngineModel(connection: self, diagnostics: diagnostics)
     #endif
 
-    private var auth: AuthSession
+    private(set) var auth: AuthSession
     private var keychainUnavailable: Bool
     private let transport: any HTTPTransport
     private let diagnostics: Diagnostics

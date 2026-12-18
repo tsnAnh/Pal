@@ -17,18 +17,28 @@ public enum SignInDiscovery: Sendable, Equatable {
     case noMethods
 }
 
-private struct ProviderEntry: Decodable, Sendable {
+struct ProviderEntry: Decodable, Sendable {
     var name: String
     var supportsPassword: Bool?
+    var supportsPasswordChange: Bool?
 
     enum CodingKeys: String, CodingKey {
         case name
         case supportsPassword = "supports_password"
+        case supportsPasswordChange = "supports_password_change"
     }
 }
 
-private struct ProviderList: Decodable, Sendable {
+struct ProviderList: Decodable, Sendable {
     var providers: [ProviderEntry]
+
+    func allowsPasswordChange(for provider: String) -> Bool {
+        providers.contains { entry in
+            entry.name.trimmingCharacters(in: .whitespacesAndNewlines) == provider
+                && entry.supportsPassword == true
+                && entry.supportsPasswordChange == true
+        }
+    }
 }
 
 extension NativeSignIn {

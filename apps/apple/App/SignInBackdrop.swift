@@ -205,3 +205,65 @@ enum SignInMetrics {
     static let footnoteWidth: CGFloat = 300
     static let bottomPadding: CGFloat = 24
 }
+
+struct CapsuleButtonLabel<Leading: View>: View {
+    let title: String
+    let leading: Leading
+
+    var body: some View {
+        Text(title)
+            .font(.body)
+            .lineLimit(1)
+            .padding(.horizontal, SignInMetrics.buttonGlyphInset * 2 + SignInMetrics.buttonGlyphSize)
+            .frame(maxWidth: .infinity, minHeight: SignInMetrics.buttonHeight)
+            .overlay(alignment: .leading) {
+                leading
+                    .font(.body.weight(.medium))
+                    .frame(width: SignInMetrics.buttonGlyphSize, height: SignInMetrics.buttonGlyphSize)
+                    .padding(.leading, SignInMetrics.buttonGlyphInset)
+            }
+    }
+}
+
+struct PrimaryCapsuleButton: View {
+    let title: String
+    let isBusy: Bool
+    var fillsWidth = true
+    let action: () -> Void
+
+    @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.isEnabled) private var isEnabled
+
+    private var tone: SignInTone { colorScheme == .dark ? .dark : .light }
+    private var muted: Bool { !isEnabled && !isBusy }
+    private var ink: Color { muted ? tone.secondaryText : tone.background }
+
+    var body: some View {
+        Button(action: action) {
+            label.foregroundStyle(ink)
+        }
+        .glassButtonStyle(prominent: true, tint: muted ? tone.buttonFill : tone.primaryText)
+        .buttonBorderShape(.capsule)
+    }
+
+    @ViewBuilder
+    private var label: some View {
+        if fillsWidth {
+            CapsuleButtonLabel(title: title, leading: spinner)
+        } else {
+            HStack(spacing: 6) {
+                spinner
+                Text(title)
+            }
+            .padding(.horizontal, 6)
+            .frame(minHeight: 22)
+        }
+    }
+
+    @ViewBuilder
+    private var spinner: some View {
+        if isBusy {
+            ProgressView().controlSize(.small).tint(ink)
+        }
+    }
+}
