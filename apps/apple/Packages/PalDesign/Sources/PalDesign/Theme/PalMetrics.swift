@@ -20,6 +20,9 @@ public enum PalMetrics {
     public static let smallRadius: CGFloat = 6
     public static let cardRadius: CGFloat = 12
     public static let tileRadius: CGFloat = 15
+    public static let insetGroupRadius: CGFloat = 26
+    public static let insetGroupMargin: CGFloat = 20
+    public static let insetGroupRowHeight: CGFloat = 52
 
     public static let circleButtonDiameter: CGFloat = 44
     public static let circleButtonStrokeWidth: CGFloat = 0.7
