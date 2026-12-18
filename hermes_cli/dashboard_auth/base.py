@@ -53,6 +53,14 @@ class InvalidCredentialsError(Exception):
     """Username/password rejected. The route answers a generic 401 (no username oracle)."""
 
 
+class PasswordPolicyError(Exception):
+    pass
+
+
+class PasswordChangeUnavailableError(Exception):
+    pass
+
+
 class RefreshExpiredError(Exception):
     """This provider rejects the refresh token. Not proof of ownership in a multi-provider
     deployment: middleware tries the rest and forces re-login only after every reachable one
@@ -114,6 +122,7 @@ class DashboardAuthProvider(ABC):
     ``supports_password`` (credential form + ``complete_password_login``; OAuth methods may be
     ``NotImplementedError`` stubs), ``supports_token`` (``verify_token`` for the token-auth seam),
     ``supports_peer_pass`` (``verify_peer_pass`` for the ``/api/peer`` route),
+    ``supports_password_change`` (``change_password`` for the signed-in user),
     ``supports_session`` (False for token-only credentials such as drain, never offered a login),
     ``interactive_login`` (False for a provider that verifies credentials but has no browser
     sign-in flow — kept out of the login page, ``/api/auth/providers`` and the auto-SSO redirect
@@ -131,6 +140,7 @@ class DashboardAuthProvider(ABC):
     name: str = ""
     display_name: str = ""
     supports_password: bool = False
+    supports_password_change: bool = False
     supports_token: bool = False
     supports_peer_pass: bool = False
     supports_session: bool = True
@@ -181,6 +191,11 @@ class DashboardAuthProvider(ABC):
         raise NotImplementedError(
             f"{type(self).__name__} does not support password login "
             "(set supports_password = True and override complete_password_login)")
+
+    def change_password(self, *, user_id: str, current_password: str, new_password: str) -> Session:
+        raise NotImplementedError(
+            f"{type(self).__name__} does not support password change "
+            "(set supports_password_change = True and override change_password)")
 
     def verify_token(self, *, token: str) -> Optional[TokenPrincipal]:
         """Verify a non-interactive bearer token; return its principal. Mirrors ``verify_session``:

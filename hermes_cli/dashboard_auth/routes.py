@@ -16,6 +16,7 @@ allowlists the public ones.
   GET  /api/auth/me            Session as JSON (gated: verified session; loopback:
                                 token-validated synthetic loopback identity)
   POST /api/auth/ws-ticket     single-use WS upgrade ticket (auth-required)
+  POST /api/auth/password      change the signed-in user's password (auth-required)
 """
 from __future__ import annotations
 
@@ -38,7 +39,8 @@ from hermes_cli.dashboard_auth import (
 from hermes_cli.dashboard_auth import prefix as _prefix_mod
 from hermes_cli.dashboard_auth.audit import AuditEvent, audit_log
 from hermes_cli.dashboard_auth.base import (
-    InvalidCodeError, InvalidCredentialsError, ProviderError, Session)
+    InvalidCodeError, InvalidCredentialsError, PasswordChangeUnavailableError, PasswordPolicyError, ProviderError,
+    Session)
 from hermes_cli.dashboard_auth.cookies import (
     clear_pkce_cookie, clear_session_cookies, clear_sso_attempt_cookie, detect_https,
     parse_pkce_payload, read_pkce_cookie, read_session_cookies, set_pkce_cookie,
@@ -50,7 +52,8 @@ from hermes_cli.dashboard_auth.refresh_singleflight import forget as forget_refr
 from hermes_cli.dashboard_auth.revoke import revoke_refresh_token
 from hermes_cli.dashboard_auth.registry import ProviderEntry, list_interactive_entries, list_provider_entries
 from hermes_cli.dashboard_auth.request_utils import (
-    access_token_max_age, client_ip as _client_ip, is_safe_next_path, is_same_origin_path, keyed_identity)
+    access_token_max_age, client_ip as _client_ip, extract_bearer, is_safe_next_path, is_same_origin_path,
+    keyed_identity)
 from hermes_cli.web_server_surface import private_launch, surface
 
 _log = logging.getLogger(__name__)
@@ -304,7 +307,8 @@ async def api_auth_providers(request: Request = None) -> Any:  # type: ignore[as
     # Named by registry key: a provider's ``name`` read now may differ from the one it registered under.
     return {"providers": [
         {"name": name, "display_name": p.display_name,
-         "supports_password": bool(getattr(p, "supports_password", False))}
+         "supports_password": bool(getattr(p, "supports_password", False)),
+         "supports_password_change": bool(getattr(p, "supports_password_change", False))}
         for name, p in list_interactive_entries()]}
 
 
@@ -805,3 +809,59 @@ async def auth_native_refresh(request: Request, body: _NativeRefreshBody):
     return JSONResponse(
         {"error": "session_expired",
          "detail": "Refresh token expired or invalid; start a new sign-in."}, status_code=401)
+
+
+class _PasswordChangeBody(BaseModel):
+    current_password: str = Field(max_length=4096)
+    new_password: str = Field(max_length=4096)
+    device_id: str = Field(default="", pattern=r"^$|" + DEVICE_ID_PATTERN)
+    refresh_token: str = Field(default="", max_length=8192)
+
+
+_NOT_SUPPORTED_DETAIL = "This sign-in's password can't be changed here."
+
+
+def _password_change_error(request: Request, sess: Session, status: int, error: str, reason: str,
+                           detail: str) -> JSONResponse:
+    _audit(request, AuditEvent.PASSWORD_CHANGE_FAILURE, provider=sess.provider, user_id=sess.user_id, reason=reason)
+    return JSONResponse({"error": error, "detail": detail}, status_code=status, headers=_NO_STORE)
+
+
+@router.post("/api/auth/password", name="auth_change_password")
+async def api_auth_change_password(request: Request, body: _PasswordChangeBody):
+    sess = getattr(request.state, "session", None)
+    if sess is None:
+        return JSONResponse({"error": "unauthorized", "detail": "Unauthorized"}, status_code=401)
+    bearer = bool(extract_bearer(request))
+    p = get_provider(sess.provider)
+    if p is None or not getattr(p, "supports_password_change", False) or (
+            not bearer and private_launch(request.app.state)):
+        return _password_change_error(request, sess, 409, "not_supported", "not_supported", _NOT_SUPPORTED_DETAIL)
+    if _password_rate_limited(_client_ip(request)):
+        return _password_change_error(request, sess, 429, "rate_limited", "rate_limited",
+                                      "Too many attempts. Try again shortly.")
+    try:
+        session = keyed_identity(await run_in_threadpool(
+            lambda: p.change_password(
+                user_id=sess.user_id, current_password=body.current_password, new_password=body.new_password)),
+            sess.provider)
+    except InvalidCredentialsError:
+        return _password_change_error(request, sess, 403, "invalid_current_password", "invalid_current_password",
+                                      "The current password is wrong.")
+    except PasswordPolicyError as e:
+        return _password_change_error(request, sess, 400, "weak_password", "weak_password", str(e))
+    except PasswordChangeUnavailableError as e:
+        return _password_change_error(request, sess, 409, "not_supported", "unavailable_here",
+                                      str(e) or _NOT_SUPPORTED_DETAIL)
+    except ProviderError:
+        return _password_change_error(request, sess, 503, "unavailable", "provider_unavailable",
+                                      "Your password could not be changed right now. Try again later.")
+    _audit(request, AuditEvent.PASSWORD_CHANGE_SUCCESS, provider=session.provider, user_id=session.user_id)
+    if bearer:
+        webapp_sign_in.gave_native_app(request, session)
+        await _bind_device_grant(session, body.device_id, previous_refresh_token=body.refresh_token)
+        return JSONResponse({"ok": True, **_bearer_payload(session)}, headers=_NO_STORE)
+    resp = JSONResponse({"ok": True}, headers=_NO_STORE)
+    _set_session(resp, request, session)
+    request.state.session_replaced = True
+    return resp
