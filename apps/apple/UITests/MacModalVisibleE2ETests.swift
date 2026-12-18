@@ -4,7 +4,7 @@ import XCTest
 
 @MainActor
 final class MacModalVisibleE2ETests: BotProfileTestCase {
-    private static let windowWidth: CGFloat = 1280
+    private static let windowWidth = MacLayoutMetrics.defaultWindowWidth
 
     private func any(_ app: XCUIApplication, _ identifier: String) -> XCUIElement {
         app.descendants(matching: .any)[identifier]
@@ -41,7 +41,7 @@ final class MacModalVisibleE2ETests: BotProfileTestCase {
         }
     }
 
-    func test1ConnectAppsOpensAsAVisiblePanelInsideA1280Window() throws {
+    func test1ConnectAppsOpensAsAVisiblePanelInsideTheDefaultWindow() throws {
         let app = signedInApp()
         resizeWindow(app, toWidth: Self.windowWidth)
         app.typeKey("m", modifierFlags: [.command, .shift])

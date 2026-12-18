@@ -4,7 +4,7 @@ import XCTest
 
 @MainActor
 final class MacShellE2ETests: BotProfileTestCase {
-    private func rail(_ app: XCUIApplication) -> XCUIElement { element(app, "sidebarRail") }
+    private func collapsedSidebar(_ app: XCUIApplication) -> XCUIElement { element(app, "sidebarCollapsed") }
     private func expandedSidebar(_ app: XCUIApplication) -> XCUIElement { element(app, "sidebarExpanded") }
 
     private func botRows(_ app: XCUIApplication) -> [XCUIElement] {
@@ -13,36 +13,35 @@ final class MacShellE2ETests: BotProfileTestCase {
     }
 
     private func ensureExpandedSidebar(_ app: XCUIApplication) {
-        if rail(app).exists {
+        if collapsedSidebar(app).exists {
             app.typeKey("b", modifierFlags: .command)
             waitFor(expandedSidebar(app), timeout: 10, "expanded sidebar")
         }
     }
 
-    func test1CompactSidebarTogglesWithCommandBAndPersistsAfterRelaunch() throws {
+    func test1SidebarHidesWithCommandBAndPersistsAfterRelaunch() throws {
         var app = signedInApp()
         ensureExpandedSidebar(app)
         app.typeKey("b", modifierFlags: .command)
-        waitFor(rail(app), timeout: 10, "compact rail after Command-B")
-        waitGone(expandedSidebar(app), timeout: 10, "expanded sidebar hidden")
-        XCTAssertLessThanOrEqual(rail(app).frame.width, 80, "the rail is avatar-only")
+        waitFor(collapsedSidebar(app), timeout: 10, "window controls after Command-B")
+        waitGone(expandedSidebar(app), timeout: 10, "sidebar hidden")
+        XCTAssertTrue(element(app, "sidebarToggle").exists, "the toolbar offers the sidebar toggle")
 
         app.terminate()
         app = launch(extraArguments: ["-\(AppearanceStore.defaultsKey)", AppearanceMode.dark.rawValue])
-        signInIfNeeded(app)
-        waitFor(rail(app), timeout: 20, "compact rail after relaunch")
+        waitFor(collapsedSidebar(app), timeout: 30, "sidebar still hidden after relaunch")
         XCTAssertFalse(expandedSidebar(app).exists)
 
-        app.typeKey("b", modifierFlags: .command)
-        waitFor(expandedSidebar(app), timeout: 10, "expanded sidebar restored")
-        waitGone(rail(app), timeout: 10, "rail hidden after expanding")
+        element(app, "sidebarToggle").hit()
+        waitFor(expandedSidebar(app), timeout: 10, "sidebar restored by the toolbar toggle")
+        waitGone(collapsedSidebar(app), timeout: 10, "window controls gone once the sidebar docks")
     }
 
     func test2DetailsShortcutOpensInspectorWithNameAndRoutines() throws {
         let app = signedInApp()
         ensureExpandedSidebar(app)
         openBot(app, "bot-alpha")
-        XCTAssertFalse(element(app, "botProfileScreen").exists)
+        hideDetailsIfShown(app)
         app.typeKey("i", modifierFlags: [.command, .shift])
         waitFor(element(app, "botProfileScreen"), timeout: 15, "inspector")
         let name = element(app, "profileName")
@@ -56,6 +55,17 @@ final class MacShellE2ETests: BotProfileTestCase {
         waitFor(element(app, "inspectorClose"), timeout: 10, "close button")
         element(app, "inspectorClose").hit()
         waitGone(element(app, "botProfileScreen"), timeout: 10, "inspector closes with its button")
+        let toggle = element(app, "detailsToggle")
+        toggle.hit()
+        waitFor(element(app, "botProfileScreen"), timeout: 10, "the toolbar toggle opens the details pane")
+        XCTAssertEqual(element(app, "botProfileScreen").frame.width, MacLayoutMetrics.inspectorWidth, accuracy: 1, "the inspector is 280 wide")
+        toggle.hit()
+        waitGone(element(app, "botProfileScreen"), timeout: 10, "the toolbar toggle closes the details pane")
+        element(app, "chatTitle").hit()
+        waitFor(element(app, "botProfileScreen"), timeout: 10, "the chat title opens the profile")
+        XCTAssertEqual(element(app, "botProfileScreen").frame.width, MacLayoutMetrics.profileWidth, accuracy: 1, "the profile pane is 320 wide")
+        app.typeKey("i", modifierFlags: [.command, .shift])
+        waitGone(element(app, "botProfileScreen"), timeout: 10, "the shortcut closes the profile")
     }
 
     func test3CommandNumberSelectsThatBot() throws {
@@ -80,7 +90,7 @@ final class MacShellE2ETests: BotProfileTestCase {
         app.typeKey("/", modifierFlags: .command)
         waitFor(element(app, "shortcutsSheet"), timeout: 10, "shortcuts sheet")
         waitFor(app.staticTexts["Keyboard shortcuts"], timeout: 5, "sheet title")
-        waitFor(element(app, "shortcut-compactSidebar"), timeout: 5, "compact sidebar row")
+        waitFor(element(app, "shortcut-compactSidebar"), timeout: 5, "sidebar row")
         app.buttons["shortcutsClose"].hit()
         waitGone(element(app, "shortcutsSheet"), timeout: 10, "sheet closes")
     }
@@ -129,6 +139,7 @@ final class MacShellE2ETests: BotProfileTestCase {
             signInIfNeeded(app)
             ensureExpandedSidebar(app)
             openBot(app, "bot-beta")
+            hideDetailsIfShown(app)
             send(app, "hello beta")
             waitFor(bubbles(app, "assistantBubble", containing: "stub-").firstMatch, timeout: 60, "reply")
             Thread.sleep(forTimeInterval: 1)
@@ -147,9 +158,9 @@ final class MacShellE2ETests: BotProfileTestCase {
             waitGone(element(app, "botProfileScreen"), timeout: 10, "inspector closed")
 
             app.typeKey("b", modifierFlags: .command)
-            waitFor(rail(app), timeout: 10, "rail")
+            waitFor(collapsedSidebar(app), timeout: 10, "sidebar hidden")
             Thread.sleep(forTimeInterval: 0.6)
-            shot(app, "mac-compact-\(suffix)")
+            shot(app, "mac-sidebar-hidden-\(suffix)")
             app.typeKey("b", modifierFlags: .command)
             waitFor(expandedSidebar(app), timeout: 10, "sidebar restored")
 
@@ -173,7 +184,7 @@ final class MacShellE2ETests: BotProfileTestCase {
             let linkMessage = "links https://example.com/guide and https://www.apple.com/swift \(suffix)"
             send(app, linkMessage)
             waitForReply(app, below: "links https://example.com/guide", timeout: 90)
-            app.typeKey("i", modifierFlags: [.command, .shift])
+            if !element(app, "botProfileScreen").exists { app.typeKey("i", modifierFlags: [.command, .shift]) }
             waitFor(element(app, "botProfileScreen"), timeout: 15, "inspector")
             element(app, "inspectorTab-library").hit()
             waitFor(element(app, "libraryFilter-all"), timeout: 15, "All chip")
@@ -186,6 +197,58 @@ final class MacShellE2ETests: BotProfileTestCase {
             waitUntil(60, "library settles into groups or the empty state") { today.exists || older.exists || empty.exists }
             Thread.sleep(forTimeInterval: 1.5)
             shot(app, "mac-inspector-library-groups-\(suffix)")
+            app.terminate()
+        }
+    }
+
+    private func hideDetailsIfShown(_ app: XCUIApplication) {
+        if element(app, "botProfileScreen").waitForExistence(timeout: 2) { app.typeKey("i", modifierFlags: [.command, .shift]) }
+        waitGone(element(app, "botProfileScreen"), timeout: 10, "details pane starts hidden")
+    }
+
+    private func assertInsideWindow(_ app: XCUIApplication, _ identifiers: [String], _ moment: String) {
+        let window = app.windows.firstMatch.frame
+        for identifier in identifiers {
+            let item = element(app, identifier)
+            XCTAssertTrue(item.exists, "\(moment): \(identifier) is on screen")
+            XCTAssertGreaterThanOrEqual(item.frame.minX, window.minX - 1, "\(moment): \(identifier) is clipped on the left")
+            XCTAssertLessThanOrEqual(item.frame.maxX, window.maxX + 1, "\(moment): \(identifier) is clipped on the right")
+            XCTAssertLessThanOrEqual(item.frame.maxY, window.maxY + 1, "\(moment): \(identifier) is clipped at the bottom")
+        }
+    }
+
+    func test8WindowLayoutAtTheDefaultSize() throws {
+        for mode in [AppearanceMode.light, .dark] {
+            let suffix = mode.rawValue
+            let app = launch(extraArguments: ["-\(AppearanceStore.defaultsKey)", mode.rawValue])
+            signInIfNeeded(app)
+            ensureExpandedSidebar(app)
+            openBot(app, "bot-beta")
+            hideDetailsIfShown(app)
+            send(app, "layout \(suffix)")
+            _ = waitForReply(app, below: "layout \(suffix)", timeout: 90)
+
+            let window = app.windows.firstMatch.frame
+            XCTAssertEqual(window.width, MacLayoutMetrics.defaultWindowWidth, accuracy: 1, "the window opens 1100 wide")
+            XCTAssertEqual(window.height, MacLayoutMetrics.defaultWindowHeight, accuracy: 1, "the window opens 760 tall")
+            waitFor(element(app, "pinnedHero"), timeout: 10, "the roster hero")
+            assertInsideWindow(
+                app, ["chatTitle", "detailsToggle", "composerField", "sidebarExpanded", "pinnedHero", "kanbanButton", "connectAppsButton"],
+                "1100 \(suffix)"
+            )
+            XCTAssertEqual(expandedSidebar(app).frame.width, MacLayoutMetrics.sidebarWidth, accuracy: 1, "the sidebar is 260 wide")
+            XCTAssertLessThanOrEqual(element(app, "chatTitle").frame.maxY, window.minY + MacLayoutMetrics.toolbarHeight, "the title sits in the toolbar")
+            Thread.sleep(forTimeInterval: 0.6)
+            shot(app, "mac-shell-1100-details-hidden-\(suffix)")
+
+            app.typeKey("i", modifierFlags: [.command, .shift])
+            waitFor(element(app, "botProfileScreen"), timeout: 15, "the details pane at the default width")
+            XCTAssertFalse(element(app, "detailsOverlay").exists, "the details pane docks beside the chat at 1100")
+            assertInsideWindow(app, ["chatTitle", "detailsToggle", "composerField", "botProfileScreen"], "1100 details \(suffix)")
+            Thread.sleep(forTimeInterval: 1.5)
+            shot(app, "mac-shell-1100-details-shown-\(suffix)")
+            app.typeKey("i", modifierFlags: [.command, .shift])
+            waitGone(element(app, "botProfileScreen"), timeout: 10, "the details pane closes")
             app.terminate()
         }
     }

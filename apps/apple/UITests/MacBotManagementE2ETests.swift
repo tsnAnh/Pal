@@ -10,7 +10,7 @@ final class MacBotManagementE2ETests: BotProfileTestCase {
     private func openExpandedSidebar() -> XCUIApplication {
         let app = signedInApp()
         app.activate()
-        if element(app, "sidebarRail").exists {
+        if element(app, "sidebarCollapsed").exists {
             app.typeKey("b", modifierFlags: .command)
             waitFor(element(app, "sidebarExpanded"), timeout: 10, "expanded sidebar")
         }
