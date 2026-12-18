@@ -6,6 +6,7 @@ import SwiftUI
 
 enum SettingsRoute: Hashable {
     case account
+    case changePassword
     case usage
     case vault
     case timeZone
@@ -55,6 +56,7 @@ final class SettingsHub {
     private var usageDismissals = 0
     private var lastUsageRefresh: Date?
     private(set) var aboutYou: SettingsWire.AboutYou?
+    private(set) var canChangePassword = false
     var message: String?
 
     init(connection: ConnectionModel, roster: RosterModel) {
@@ -108,7 +110,12 @@ final class SettingsHub {
     func refresh() async {
         async let headline: Void = refreshUsageHeadline()
         async let state: Void = refreshAccountState()
-        _ = await (headline, state)
+        async let password: Void = refreshPasswordChange()
+        _ = await (headline, state, password)
+    }
+
+    func refreshPasswordChange() async {
+        canChangePassword = await connection.canChangePassword()
     }
 
     private func refreshUsageHeadline() async {
