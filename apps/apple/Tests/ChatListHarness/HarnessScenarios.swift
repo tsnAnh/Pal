@@ -25,7 +25,10 @@ enum HarnessScenarios {
         _ name: String, world: RebuildWorld, viewports: Double = 1.5, accessibility: Bool = false
     ) async throws -> HarnessRun {
         let run = try await open(name, world: world, accessibility: accessibility)
-        let away = try await run.stage.readUp(points: viewports * run.stage.size.height)
+        var away = try await run.stage.readUp(points: viewports * run.stage.size.height)
+        for _ in 0..<Int(run.stage.size.height / 50) where away.topmostFullyVisible == nil {
+            away = try await run.stage.readUp(points: 50)
+        }
         if away.distanceFromBottom < run.stage.size.height / 2 {
             run.failures.append("the list pulled the reader back to \(Int(away.distanceFromBottom)) pt from the newest row before any event")
         }
