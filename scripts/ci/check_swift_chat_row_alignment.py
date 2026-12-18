@@ -26,7 +26,6 @@ ROW_FILES = (
     "App/Chat/ClarifyFormCard.swift",
     "App/Chat/ClarifyCards.swift",
     "App/Chat/GeneratedImageRow.swift",
-    "App/Chat/RoutineOutputRow.swift",
     "App/Chat/OlderHistoryRow.swift",
     "App/Chat/ChatFileCard.swift",
     "App/Chat/ChatImages.swift",
