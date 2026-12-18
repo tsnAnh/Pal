@@ -13,16 +13,16 @@ struct UsageBanner: View {
         VStack(alignment: .leading, spacing: 4) {
             HStack(alignment: .firstTextBaseline, spacing: 9) {
                 PalIcon("exclamationmark.triangle.fill", ink: .custom(.orange))
-                    .font(.system(size: 12))
+                    .font(.ramp(iOS: .caption, mac: .callout))
                     .accessibilityHidden(true)
                 Text(notice.headline())
-                    .font(.system(size: 13))
+                    .font(.ramp(iOS: .footnote, mac: .body))
                     .foregroundStyle(PalTokens.textPrimary)
                     .accessibilityIdentifier("usageBannerTitle")
                 Spacer(minLength: 8)
                 Button(action: dismiss) {
                     PalIcon("xmark", ink: .secondary)
-                        .font(.system(size: 10))
+                        .font(.ramp(iOS: .caption2, mac: .caption))
                         .frame(width: 28, height: 28)
                         .contentShape(Rectangle())
                 }
@@ -33,7 +33,7 @@ struct UsageBanner: View {
             }
             if let reset = notice.resetLine(now: Date()) {
                 Text(reset)
-                    .font(.system(size: 12))
+                    .font(.ramp(iOS: .caption, mac: .subheadline))
                     .foregroundStyle(PalTokens.textSecondary)
                     .padding(.leading, 21)
                     .accessibilityIdentifier("usageBannerReset")

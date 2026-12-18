@@ -64,13 +64,13 @@ public struct FilterChipLabel: View {
                 .hermesText(.chip)
             if let trailingSymbol {
                 PalIcon(trailingSymbol, ink: isSelected ? .onInverseFill : .primary)
-                    .font(.system(size: 9, weight: .semibold))
+                    .font(.ramp(iOS: .caption2, mac: .caption, weight: .semibold))
                     .accessibilityHidden(true)
             }
         }
         .foregroundStyle(ink)
         .padding(.horizontal, PalMetrics.chipHorizontalPadding)
-        .frame(height: PalMetrics.chipHeight)
+        .frame(minHeight: PalMetrics.chipHeight)
         .background(Color(isSelected ? theme.palette.chipSelectedFill : theme.palette.chipFill), in: Capsule())
         .contentShape(Capsule())
     }

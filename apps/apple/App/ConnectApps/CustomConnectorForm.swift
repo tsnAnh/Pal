@@ -30,8 +30,8 @@ struct CustomConnectorStyle {
     static let mac = CustomConnectorStyle(
         primary: PalTokens.textPrimary, secondary: PalTokens.textSecondary, field: PalTokens.control, divider: PalTokens.divider,
         fieldRadius: 10, fieldHeight: 32, margin: 29, spacing: 16, maxWidth: 440,
-        titleFont: .system(size: 15, weight: .medium), labelFont: .system(size: 11, weight: .medium),
-        bodyFont: .system(size: 12), captionFont: .system(size: 11)
+        titleFont: .title3.weight(.semibold), labelFont: .subheadline.weight(.medium),
+        bodyFont: .body, captionFont: .subheadline
     )
 }
 
@@ -104,7 +104,7 @@ struct CustomConnectorBody: View {
                 RoundedRectangle(cornerRadius: 14, style: .continuous)
                     .fill(Color(RGB(hexString: BotLookCatalog.tealHex) ?? RGB(hex: 0x0ec79b)))
                     .frame(width: 56, height: 56)
-                    .overlay(PalIcon("powerplug.fill", ink: .onFill).font(.system(size: 24, weight: .semibold)))
+                    .overlay(PalIcon("powerplug.fill", ink: .onFill).font(.ramp(iOS: .title2, mac: .largeTitle, weight: .semibold)))
                     .accessibilityHidden(true)
                 Text(model.heading)
                     .font(style.titleFont)

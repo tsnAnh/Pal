@@ -14,10 +14,10 @@ struct AutoApproveBanner: View {
             VStack(alignment: .leading, spacing: 4) {
                 HStack(spacing: 9) {
                     PalIcon("checkmark.shield", ink: .secondary)
-                        .font(.system(size: 12))
+                        .font(.ramp(iOS: .caption, mac: .callout))
                         .accessibilityHidden(true)
                     Text("Upwork actions are approved automatically in this chat")
-                        .font(.system(size: 13))
+                        .font(.ramp(iOS: .footnote, mac: .body))
                         .foregroundStyle(PalTokens.textPrimary)
                         .accessibilityIdentifier("autoApproveBannerTitle")
                     Spacer(minLength: 8)
@@ -28,7 +28,7 @@ struct AutoApproveBanner: View {
                 }
                 if autoApprove.didFail(sessionID) {
                     Text("Couldn't turn it off. Try again.")
-                        .font(.system(size: 12))
+                        .font(.ramp(iOS: .caption, mac: .subheadline))
                         .foregroundStyle(PalTokens.textSecondary)
                         .padding(.leading, 21)
                         .accessibilityIdentifier("autoApproveBannerError")

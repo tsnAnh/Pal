@@ -24,11 +24,11 @@ public struct SectionHeader<Trailing: View>: View {
         HStack(alignment: .center, spacing: 12) {
             VStack(alignment: .leading, spacing: 3) {
                 Text(title)
-                    .font(.system(size: 13, weight: .regular))
+                    .font(.ramp(iOS: .footnote, mac: .body))
                     .foregroundStyle(Color(theme.palette.textSecondary).opacity(0.8))
                 if let subtitle {
                     Text(subtitle)
-                        .font(.system(size: 13, weight: .regular))
+                        .font(.ramp(iOS: .footnote, mac: .body))
                         .foregroundStyle(Color(theme.palette.sectionCaption))
                         .fixedSize(horizontal: false, vertical: true)
                 }
@@ -110,7 +110,7 @@ public struct BrandMarkFooter: View {
                 .accessibilityHidden(true)
             VStack(spacing: 4) {
                 Text(name)
-                    .font(.system(size: 18, weight: .regular))
+                    .font(.body)
                     .foregroundStyle(Color(theme.palette.textPrimary))
                 Text(version)
                     .hermesText(.rowValue)

@@ -164,13 +164,13 @@ struct OwnerIntroSheet: View {
             SetupStepBar(step: 2, total: 2, identifier: "ownerIntroStep")
                 .padding(.bottom, 14)
             Text("What should your bots call you?")
-                .font(.system(size: 17, weight: .semibold))
+                .font(.title3.weight(.semibold))
                 .foregroundStyle(PalTokens.textPrimary)
                 .multilineTextAlignment(.center)
                 .accessibilityAddTraits(.isHeader)
                 .accessibilityIdentifier("ownerIntroTitle")
             Text("They'll use this name when they talk to you. A photo is optional, and you can change both in Settings.")
-                .font(.system(size: 13))
+                .font(.body)
                 .foregroundStyle(PalTokens.textSecondary)
                 .multilineTextAlignment(.center)
                 .frame(maxWidth: 380)
@@ -183,7 +183,7 @@ struct OwnerIntroSheet: View {
             photoPills
                 .padding(.top, 10)
             Text(model.photoProblem ?? " ")
-                .font(.system(size: 11.5))
+                .font(.subheadline)
                 .foregroundStyle(Color(theme.palette.destructive))
                 .multilineTextAlignment(.center)
                 .frame(minHeight: 18)
@@ -192,7 +192,7 @@ struct OwnerIntroSheet: View {
                 .accessibilityIdentifier("ownerIntroPhotoError")
             nameField
             Text(model.saveProblem ?? " ")
-                .font(.system(size: 11.5))
+                .font(.subheadline)
                 .foregroundStyle(Color(theme.palette.destructive))
                 .frame(maxWidth: .infinity, minHeight: 18, alignment: .leading)
                 .padding(.top, 6)
@@ -215,7 +215,7 @@ struct OwnerIntroSheet: View {
             .accessibilityIdentifier("ownerIntroContinue")
             Button("Not now") { model.notNow() }
                 .buttonStyle(.plain)
-                .font(.system(size: 13))
+                .font(.body)
                 .foregroundStyle(PalTokens.textSecondary)
                 .frame(height: 32)
                 .padding(.top, 6)
@@ -246,8 +246,8 @@ struct OwnerIntroSheet: View {
     private func pill(_ title: LocalizedStringKey, icon: String, identifier: String, action: @escaping () -> Void) -> some View {
         Button(action: action) {
             HStack(spacing: 6) {
-                PalIcon(icon, ink: .onInverseFill).font(.system(size: 13))
-                Text(title).font(.system(size: 12.5))
+                PalIcon(icon, ink: .onInverseFill).font(.body)
+                Text(title).font(.body)
             }
         }
         .glassButtonStyle()
@@ -259,7 +259,7 @@ struct OwnerIntroSheet: View {
     private var nameField: some View {
         @Bindable var model = model
         return PalTextField("Your name", text: $model.name)
-            .font(.system(size: 14))
+            .font(.body)
             .foregroundStyle(PalTokens.textPrimary)
             .focused($nameFocused)
             .disabled(model.isSaving)
@@ -287,11 +287,11 @@ struct OwnerIntroSheet: View {
             .padding(.top, 14)
             .padding(.bottom, 18)
             Text(model.greeting)
-                .font(.system(size: 17, weight: .semibold))
+                .font(.title3.weight(.semibold))
                 .foregroundStyle(PalTokens.textPrimary)
                 .accessibilityIdentifier("ownerIntroGreeting")
             Text("Let's get started.")
-                .font(.system(size: 13))
+                .font(.body)
                 .foregroundStyle(PalTokens.textSecondary)
                 .padding(.top, 8)
             Spacer(minLength: 0)

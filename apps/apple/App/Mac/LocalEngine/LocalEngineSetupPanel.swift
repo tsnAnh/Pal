@@ -97,7 +97,7 @@ struct LocalEngineSetupPanel: View {
     private var elapsed: some View {
         if let start = engine.installStartedAt {
             Text("\(Text(timerInterval: start...Date.distantFuture, countsDown: false, showsHours: false)) elapsed. This can take a few minutes.")
-                .font(.system(size: 12))
+                .font(.subheadline)
                 .foregroundStyle(PalTokens.textTertiary)
                 .accessibilityIdentifier("localEngineElapsed")
         }
@@ -134,7 +134,7 @@ struct LocalEngineSetupPanel: View {
                     ProgressView().controlSize(.small)
                     Text("Signing you in")
                 }
-                .font(.system(size: 13))
+                .font(.body)
                 .foregroundStyle(PalTokens.textSecondary)
                 .padding(.top, 10)
                 .accessibilityElement(children: .combine)
@@ -175,7 +175,7 @@ private struct PanelHero: View {
 
     var body: some View {
         PalIcon(symbol, ink: ink)
-            .font(.system(size: 26, weight: .regular))
+            .font(.largeTitle)
             .frame(width: 64, height: 64)
             .background(PalTokens.control, in: Circle())
             .accessibilityHidden(true)
@@ -189,10 +189,10 @@ private struct FactRow: View {
     var body: some View {
         HStack(spacing: 12) {
             PalIcon(symbol, ink: .secondary)
-                .font(.system(size: 14))
+                .font(.title3)
                 .frame(width: 22)
             Text(text)
-                .font(.system(size: 13))
+                .font(.body)
                 .foregroundStyle(PalTokens.textPrimary)
                 .fixedSize(horizontal: false, vertical: true)
             Spacer(minLength: 0)
@@ -213,12 +213,12 @@ private struct StepRow: View {
             indicator
                 .frame(width: 22, height: 22)
             Text(step.title)
-                .font(.system(size: 13))
+                .font(.body)
                 .foregroundStyle(status == .pending ? PalTokens.textTertiary : PalTokens.textPrimary)
             Spacer(minLength: 0)
             if status == .current || status == .actionNeeded {
                 Text(valueText)
-                    .font(.system(size: 12))
+                    .font(.subheadline)
                     .foregroundStyle(PalTokens.textSecondary)
             }
         }
@@ -233,10 +233,10 @@ private struct StepRow: View {
     @ViewBuilder
     private var indicator: some View {
         switch status {
-        case .done: PalIcon("checkmark.circle.fill", ink: .success).font(.system(size: 17))
+        case .done: PalIcon("checkmark.circle.fill", ink: .success).font(.title2)
         case .current: ProgressView().controlSize(.small)
-        case .actionNeeded: PalIcon("exclamationmark.circle", ink: .secondary).font(.system(size: 17))
-        case .pending: PalIcon("circle", ink: .tertiary).font(.system(size: 17))
+        case .actionNeeded: PalIcon("exclamationmark.circle", ink: .secondary).font(.title2)
+        case .pending: PalIcon("circle", ink: .tertiary).font(.title2)
         }
     }
 

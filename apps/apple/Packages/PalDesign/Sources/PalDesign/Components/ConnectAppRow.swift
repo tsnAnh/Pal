@@ -6,10 +6,8 @@ public enum ConnectRowMetrics {
     public static let tileRadius: CGFloat = 10
     public static let tileToTextGap: CGFloat = 14
     public static let verticalPadding: CGFloat = 13
-    public static let titleSize: CGFloat = 16
-    public static let subtitleSize: CGFloat = 12.5
-    public static let sectionTitleSize: CGFloat = 16
-    public static let captionSize: CGFloat = 12.5
+    public static let titleFont: Font = .body
+    public static let subtitleFont: Font = .ramp(iOS: .footnote, mac: .subheadline)
     public static let summaryLineLimit = 2
 }
 
@@ -96,7 +94,7 @@ public struct ConnectStatusChip: View {
             Circle().fill(tint).frame(width: 5, height: 5)
             Text(status.title).lineLimit(1)
         }
-        .font(.system(size: 10.5, weight: .semibold))
+        .font(.caption.weight(.semibold))
         .foregroundStyle(status.tone == .neutral ? PalTokens.textTertiary : tint)
         .padding(.horizontal, 7)
         .padding(.vertical, 2.5)
@@ -151,14 +149,14 @@ public struct ConnectAppRow<Icon: View>: View {
             VStack(alignment: .leading, spacing: 2) {
                 HStack(spacing: 6) {
                     Text(title)
-                        .font(.system(size: ConnectRowMetrics.titleSize))
+                        .font(ConnectRowMetrics.titleFont)
                         .foregroundStyle(Color(theme.palette.textPrimary))
                         .lineLimit(1)
                     if let status { ConnectStatusChip(status) }
                 }
                 if !summary.isEmpty {
                     Text(summary)
-                        .font(.system(size: ConnectRowMetrics.subtitleSize))
+                        .font(ConnectRowMetrics.subtitleFont)
                         .foregroundStyle(Color(theme.palette.textSecondary))
                         .lineLimit(ConnectRowMetrics.summaryLineLimit)
                         .multilineTextAlignment(.leading)
@@ -214,11 +212,11 @@ public struct ConnectSectionHeader: View {
     private func label(showsChevron: Bool) -> some View {
         HStack(spacing: 8) {
             Text(title)
-                .font(.system(size: 13, weight: .semibold))
+                .font(.ramp(iOS: .footnote, mac: .headline, weight: .semibold))
                 .foregroundStyle(PalTokens.textSecondary)
             if showsChevron {
                 PalIcon("chevron.right", ink: .tertiary)
-                    .font(.system(size: 10, weight: .semibold))
+                    .font(.ramp(iOS: .caption2, mac: .caption, weight: .semibold))
             }
             Spacer(minLength: 0)
         }

@@ -86,11 +86,11 @@ public struct LeadingSettingsRow<Leading: View>: View {
         switch trailing {
         case .chevron:
             PalIcon("chevron.right", ink: .tertiary)
-                .font(.system(size: 14, weight: .regular))
+                .font(.ramp(iOS: .subheadline, mac: .title3))
                 .accessibilityHidden(true)
         case .external:
             PalIcon("arrow.up.right", ink: .tertiary)
-                .font(.system(size: 14, weight: .regular))
+                .font(.ramp(iOS: .subheadline, mac: .title3))
                 .accessibilityHidden(true)
         case .none, .toggle:
             EmptyView()

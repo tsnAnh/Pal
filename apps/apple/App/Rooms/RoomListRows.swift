@@ -51,7 +51,7 @@ struct RoomsHomeSection: View {
                         Spacer(minLength: 0)
                     }
                     .padding(.horizontal, PalMetrics.homeRowInset - 8)
-                    .frame(height: PalMetrics.homeRowPitch)
+                    .frame(minHeight: PalMetrics.homeRowPitch)
                     .contentShape(Rectangle())
                     .accessibilityElement(children: .ignore)
                     .accessibilityLabel(Text("\(room.name), group chat with \(memberLine(room))"))
@@ -104,7 +104,7 @@ private struct MacRoomRow: View {
                 Spacer(minLength: 0)
             }
             .padding(.horizontal, MacMetrics.rowInset)
-            .frame(height: MacMetrics.rowHeight)
+            .frame(minHeight: MacMetrics.rowHeight)
             .background(
                 isSelected ? PalTokens.selected : hovering ? PalTokens.hover : Color.clear,
                 in: RoundedRectangle(cornerRadius: 10, style: .continuous)

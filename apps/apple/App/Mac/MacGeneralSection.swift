@@ -113,7 +113,7 @@ struct MacGeneralSection: View {
                 MacRow(title: String(localized: "Time Zone"), identifier: "settingsTimeZoneRow") {
                     if hub.timeZoneIsAutomatic {
                         Text(TimeZoneNames.display(hub.timeZoneDisplay))
-                            .font(.system(size: 11.5))
+                            .font(.subheadline)
                             .foregroundStyle(PalTokens.textSecondary)
                     } else {
                         MacMenuValue(current: TimeZoneNames.display(hub.timeZoneDisplay), selection: zoneSelection, identifier: "macTimeZoneMenu") {

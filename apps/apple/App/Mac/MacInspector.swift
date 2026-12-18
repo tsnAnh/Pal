@@ -126,7 +126,7 @@ private struct InspectorCloseButton: View {
 
     private func inspectorGlyph(_ name: String) -> some View {
         PalIcon(name, ink: .secondary)
-            .font(.system(size: 12, weight: .regular))
+            .font(.callout)
             .frame(width: 32, height: 32)
             .palGlass(Circle())
             .contentShape(Circle())
@@ -150,7 +150,7 @@ private struct InspectorHero: View {
             .accessibilityIdentifier("profileAvatar")
             .padding(.top, 64)
             Text(profile.displayName)
-                .font(.system(size: 16, weight: .medium))
+                .font(.body.weight(.medium))
                 .foregroundStyle(PalTokens.textPrimary)
                 .lineLimit(2)
                 .multilineTextAlignment(.center)
@@ -204,10 +204,10 @@ private struct InspectorTabs: View {
             ForEach(InspectorTab.allCases) { item in
                 Button { withAnimation(.snappy(duration: 0.18)) { tab = item } } label: {
                     Text(item.title)
-                        .font(.system(size: 12, weight: tab == item ? .medium : .regular))
+                        .font(.body.weight(tab == item ? .medium : .regular))
                         .foregroundStyle(tab == item ? PalTokens.textPrimary : PalTokens.textSecondary)
                         .padding(.horizontal, 11)
-                        .frame(height: 24)
+                        .frame(minHeight: 24)
                         .background(tab == item ? PalTokens.elevated : Color.clear, in: Capsule())
                         .contentShape(Capsule())
                 }

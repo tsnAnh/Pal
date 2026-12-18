@@ -73,7 +73,7 @@ struct MentionMenu: View {
             VStack(spacing: 0) {
                 if let empty {
                     Text(empty.title)
-                        .font(.system(size: 14))
+                        .font(.ramp(iOS: .subheadline, mac: .body))
                         .foregroundStyle(PalTokens.textTertiary)
                         .frame(maxWidth: .infinity)
                         .padding(.horizontal, 12)
@@ -127,7 +127,7 @@ private struct MentionRow: View {
             BotAvatarView(spec: bot.spec, size: avatarSize * 1.15, animated: false)
                 .frame(width: avatarSize, height: avatarSize)
             Text(verbatim: bot.candidate.displayName)
-                .font(.system(size: PlatformVariant.pick(mac: 14, iOS: 15), weight: .medium))
+                .font(.body.weight(.medium))
                 .foregroundStyle(PalTokens.textPrimary)
                 .lineLimit(1)
                 .truncationMode(.tail)

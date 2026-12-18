@@ -96,7 +96,7 @@ struct MacIconButton: View {
     var body: some View {
         Button(action: action) {
             PalIcon(systemName, ink: .secondary)
-                .font(.system(size: 14, weight: .regular))
+                .font(.title3)
                 .frame(width: diameter, height: diameter)
                 .palGlass(Circle())
                 .contentShape(Circle())
@@ -159,7 +159,7 @@ private struct MacBotRow: View {
                 MacUnreadDot(bot: bot)
             }
             .padding(.horizontal, MacMetrics.rowInset)
-            .frame(height: dense ? MacMetrics.denseRowHeight : MacMetrics.rowHeight)
+            .frame(minHeight: dense ? MacMetrics.denseRowHeight : MacMetrics.rowHeight)
             .background(
                 isSelected ? PalTokens.selected : hovering ? PalTokens.hover : Color.clear,
                 in: RoundedRectangle(cornerRadius: 10, style: .continuous)
@@ -204,19 +204,20 @@ private struct MacHiddenBots: View {
             Button { withAnimation(.snappy(duration: 0.18)) { expanded.toggle() } } label: {
                 HStack(spacing: 6) {
                     Text("Hidden Bots")
-                        .font(.system(size: 11.5))
+                        .font(.subheadline)
                         .foregroundStyle(PalTokens.textTertiary)
                     Spacer(minLength: 0)
                     Text("\(roster.hiddenBots.count)")
-                        .font(.system(size: 11.5))
+                        .font(.subheadline)
                         .foregroundStyle(PalTokens.textTertiary)
                     PalIcon("chevron.right", ink: .tertiary)
-                        .font(.system(size: 8.5, weight: .semibold))
+                        .font(.caption.weight(.semibold))
+                        .imageScale(.small)
                         .rotationEffect(.degrees(expanded ? 90 : 0))
                         .opacity(hovering || expanded ? 1 : 0)
                 }
                 .padding(.horizontal, 10)
-                .frame(height: 28)
+                .frame(minHeight: 28)
                 .background(hovering ? PalTokens.hover : Color.clear, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
                 .contentShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
             }
@@ -347,7 +348,7 @@ private struct MacSidebarFooter: View {
                 HStack(spacing: 7) {
                     MacAccountAvatar(connection: connection, roster: roster)
                     Text(connection.userName.isEmpty ? String(localized: "Account") : connection.userName)
-                        .font(.system(size: 13, weight: .medium))
+                        .font(.body.weight(.medium))
                         .foregroundStyle(PalTokens.textSecondary)
                         .lineLimit(1)
                     Spacer(minLength: 0)
@@ -373,7 +374,7 @@ private struct MacSidebarFooter: View {
             if router.capabilities.contains(.kanban) {
                 Button { router.presentKanban() } label: {
                     PalIcon("rectangle.split.3x1", ink: .secondary)
-                        .font(.system(size: 15))
+                        .font(.title3)
                         .frame(width: 34, height: 34)
                         .palGlass(Circle())
                         .contentShape(Circle())

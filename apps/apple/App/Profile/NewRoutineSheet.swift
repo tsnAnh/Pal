@@ -63,7 +63,7 @@ struct NewRoutineSheet: View {
             .autocapitalization(sentences: identifier != "newRoutineSchedule")
             .autocorrectionDisabled(identifier == "newRoutineSchedule")
             .padding(.horizontal, PalMetrics.rowInset)
-            .frame(height: PalMetrics.rowMinimumHeight)
+            .frame(minHeight: PalMetrics.rowMinimumHeight)
             .background(Color(theme.palette.groupedCard), in: RoundedRectangle(cornerRadius: PalMetrics.cardRadius, style: .continuous))
             .padding(.horizontal, PalMetrics.screenMargin)
             .accessibilityLabel(Text(label))

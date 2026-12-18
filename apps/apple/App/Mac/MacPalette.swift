@@ -80,7 +80,7 @@ struct MacPalette: View {
             searchField
             if rows.isEmpty, !model.isIdleQuery, !model.isLoading {
                 Text("No results for “\(model.query)”")
-                    .font(.system(size: 13))
+                    .font(.body)
                     .foregroundStyle(PalTokens.textSecondary)
                     .frame(maxWidth: .infinity)
                     .padding(.vertical, 30)
@@ -101,9 +101,9 @@ struct MacPalette: View {
     private var searchField: some View {
         HStack(spacing: 12) {
             PalIcon("magnifyingglass", ink: .secondary)
-                .font(.system(size: 14))
+                .font(.title3)
             PalTextField("", text: Bindable(model).query, prompt: Text("Search Bots, Chats, Settings…"))
-                .font(.system(size: 17))
+                .font(.body)
                 .foregroundStyle(PalTokens.textPrimary)
                 .focused($focused)
                 .onSubmit(openSelected)
@@ -128,7 +128,7 @@ struct MacPalette: View {
                 LazyVStack(alignment: .leading, spacing: 2) {
                     ForEach(sections) { section in
                         Text(section.title)
-                            .font(.system(size: 11))
+                            .font(.subheadline)
                             .foregroundStyle(PalTokens.textTertiary)
                             .padding(.horizontal, 11)
                             .padding(.top, 9)
@@ -139,7 +139,7 @@ struct MacPalette: View {
                     }
                     if model.hasFailures {
                         Text("Some results couldn't load.")
-                            .font(.system(size: 11))
+                            .font(.subheadline)
                             .foregroundStyle(PalTokens.textSecondary)
                             .padding(12)
                             .accessibilityIdentifier("searchPartial")
@@ -161,12 +161,12 @@ struct MacPalette: View {
                 leading(row)
                 VStack(alignment: .leading, spacing: 1) {
                     Text(row.title)
-                        .font(.system(size: 13))
+                        .font(.body)
                         .foregroundStyle(PalTokens.textPrimary)
                         .lineLimit(1)
                     if let subtitle = row.subtitle {
                         Text(subtitle)
-                            .font(.system(size: 12))
+                            .font(.subheadline)
                             .foregroundStyle(PalTokens.textSecondary)
                             .lineLimit(1)
                     }
@@ -196,7 +196,7 @@ struct MacPalette: View {
             }
         case .setting(let section):
             PalIcon(section.symbol, ink: .secondary)
-                .font(.system(size: 12))
+                .font(.callout)
                 .frame(width: 26, height: 26)
         }
     }

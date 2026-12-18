@@ -98,7 +98,7 @@ private struct MacProviderGroupCard: View {
     private func toggle(_ title: LocalizedStringKey, identifier: String, action: @escaping () -> Void) -> some View {
         Button(action: action) {
             Text(title)
-                .font(.system(size: 11))
+                .font(.subheadline)
                 .foregroundStyle(PalTokens.textSecondary)
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .padding(.horizontal, 13)
@@ -133,7 +133,7 @@ private struct MacProviderRow: View {
             HStack(spacing: 6) {
                 if let label = face.stateLabel {
                     Text(label)
-                        .font(.system(size: 11))
+                        .font(.subheadline)
                         .foregroundStyle(attention)
                         .accessibilityIdentifier("modelProvider-\(provider.id)-state")
                 }
@@ -176,18 +176,18 @@ private struct MacProviderAddressEditor: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
             Text("Address")
-                .font(.system(size: 12, weight: .medium))
+                .font(.body.weight(.medium))
                 .foregroundStyle(PalTokens.textPrimary)
             PalTextField(
                 "Address",
                 text: Binding(get: { model.address(for: provider) }, set: { model.setAddress($0, for: provider) }),
                 prompt: Text(provider.defaultBaseURL ?? "Address")
             )
-            .font(.system(size: 12))
+            .font(.body)
             .foregroundStyle(PalTokens.textPrimary)
             .autocorrectionDisabled()
             .padding(.horizontal, 10)
-            .frame(height: 28)
+            .frame(minHeight: 28)
             .background(PalTokens.control, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
             .onSubmit(save)
             .disabled(model.isWorking(provider.id))
@@ -226,14 +226,14 @@ private struct MacProviderSearchField: View {
 
     var body: some View {
         HStack(spacing: 8) {
-            PalIcon("magnifyingglass", ink: .secondary).font(.system(size: 11))
+            PalIcon("magnifyingglass", ink: .secondary).font(.subheadline)
             PalTextField("Search providers", text: $text)
-                .font(.system(size: 12))
+                .font(.body)
                 .foregroundStyle(PalTokens.textPrimary)
                 .accessibilityIdentifier("providersSearchField")
         }
         .padding(.horizontal, 12)
-        .frame(height: 28)
+        .frame(minHeight: 28)
         .background(PalTokens.elevated, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
     }
 }

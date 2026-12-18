@@ -8,7 +8,7 @@ struct DeviceTile: View {
     var body: some View {
         AppTile(style: .filled(color)) {
             PalIcon(symbol, ink: .onFill)
-                .font(.system(size: 19, weight: .semibold))
+                .font(.ramp(iOS: .title3, mac: .title2, weight: .semibold))
         }
     }
 

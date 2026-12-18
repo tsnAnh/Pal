@@ -20,7 +20,7 @@ struct MacAboutYouCard: View {
                 MacRow(title: String(localized: "Name"), identifier: "settingsAboutYouNameRow") {
                     PalTextField("Your name", text: $nameDraft)
                         .multilineTextAlignment(.leading)
-                        .font(.system(size: 13))
+                        .font(.body)
                         .foregroundStyle(PalTokens.textPrimary)
                         .focused($nameFocused)
                         .onSubmit(commitName)
@@ -73,8 +73,8 @@ struct MacAboutYouCard: View {
     private func pill(_ title: LocalizedStringKey, icon: String, identifier: String, action: @escaping () -> Void) -> some View {
         Button(action: action) {
             HStack(spacing: 6) {
-                PalIcon(icon, ink: .onInverseFill).font(.system(size: 13))
-                Text(title).font(.system(size: 12.5))
+                PalIcon(icon, ink: .onInverseFill).font(.body)
+                Text(title).font(.body)
             }
         }
         .glassButtonStyle()

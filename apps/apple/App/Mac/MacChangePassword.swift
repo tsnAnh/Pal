@@ -19,11 +19,11 @@ struct MacChangePassword: View {
         @Bindable var model = model
         VStack(spacing: 0) {
             Text(ChangePasswordCopy.title)
-                .font(.system(size: 13))
+                .font(.body)
                 .foregroundStyle(PalTokens.textPrimary)
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .padding(.horizontal, 15)
-                .frame(height: 49)
+                .frame(minHeight: 49)
                 .accessibilityAddTraits(.isHeader)
             PalHairline(color: PalTokens.panelBorder)
             VStack(alignment: .leading, spacing: 16) {
@@ -42,7 +42,7 @@ struct MacChangePassword: View {
                     issue(failure, identifier: "changePasswordFailure")
                 }
                 Text(ChangePasswordCopy.otherDevices)
-                    .font(.system(size: 11))
+                    .font(.subheadline)
                     .foregroundStyle(PalTokens.textTertiary)
                     .fixedSize(horizontal: false, vertical: true)
                     .accessibilityIdentifier("changePasswordFootnote")
@@ -85,11 +85,11 @@ struct MacChangePassword: View {
             .accessibilityIdentifier("changePasswordSubmit")
         }
         .padding(.trailing, 11)
-        .frame(height: 52)
+        .frame(minHeight: 52)
     }
 
     private func field(_ title: String, text: Binding<String>, identifier: String) -> some View {
-        PalGlassTextField(title, text: text, isSecure: true, identifier: identifier, minHeight: 34, fontSize: 13)
+        PalGlassTextField(title, text: text, isSecure: true, identifier: identifier, minHeight: 34)
             .textContentType(.password)
             .privacySensitive()
             .disabled(model.isSubmitting)
@@ -102,7 +102,7 @@ struct MacChangePassword: View {
 
     private func hint(_ text: String, identifier: String) -> some View {
         Text(text)
-            .font(.system(size: 11))
+            .font(.subheadline)
             .fixedSize(horizontal: false, vertical: true)
             .padding(.horizontal, 14)
             .accessibilityIdentifier(identifier)

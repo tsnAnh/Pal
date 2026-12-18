@@ -45,7 +45,7 @@ struct MacRail: View {
                     if router.capabilities.contains(.kanban) {
                         Button { router.presentKanban() } label: {
                             PalIcon("rectangle.split.3x1", ink: .secondary)
-                                .font(.system(size: 15))
+                                .font(.title3)
                                 .frame(width: 28, height: 28)
                                 .contentShape(Rectangle())
                         }
@@ -80,7 +80,7 @@ private struct MacRailAction: View {
     var body: some View {
         Button(action: action) {
             PalIcon(systemName, ink: .secondary)
-                .font(.system(size: 15, weight: .regular))
+                .font(.title3)
                 .frame(width: 28, height: 28)
                 .contentShape(Rectangle())
         }

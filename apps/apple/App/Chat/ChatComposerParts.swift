@@ -24,7 +24,7 @@ struct CompletionList: View {
                 LazyVStack(alignment: .leading, spacing: 0) {
                     if rows.isEmpty, let emptyText {
                         Text(emptyText)
-                            .font(.system(size: 13))
+                            .font(.ramp(iOS: .footnote, mac: .body))
                             .foregroundStyle(PalTokens.textTertiary)
                             .padding(.horizontal, 14)
                             .padding(.vertical, 8)
@@ -33,7 +33,7 @@ struct CompletionList: View {
                     ForEach(rows) { row in
                         if let header = row.header {
                             Text(header)
-                                .font(.system(size: 11, weight: .semibold))
+                                .font(.ramp(iOS: .caption, mac: .subheadline, weight: .semibold))
                                 .foregroundStyle(PalTokens.textTertiary)
                                 .padding(.horizontal, 14)
                                 .padding(.top, 8)
@@ -62,12 +62,12 @@ struct CompletionList: View {
     private func rowView(_ row: CompletionRow) -> some View {
         VStack(alignment: .leading, spacing: 1) {
             Text(row.title)
-                .font(.system(size: 14, weight: .medium))
+                .font(.ramp(iOS: .subheadline, mac: .body, weight: .medium))
                 .foregroundStyle(PalTokens.textPrimary)
                 .lineLimit(1)
             if !row.subtitle.isEmpty {
                 Text(row.subtitle)
-                    .font(.system(size: 12))
+                    .font(.ramp(iOS: .caption, mac: .subheadline))
                     .foregroundStyle(PalTokens.textSecondary)
                     .lineLimit(1)
                     .truncationMode(.head)
@@ -102,17 +102,17 @@ struct ReplyBar: View {
                 .frame(width: 3, height: 30)
             VStack(alignment: .leading, spacing: 1) {
                 title
-                    .font(.system(size: 12, weight: .medium))
+                    .font(.ramp(iOS: .caption, mac: .body, weight: .medium))
                     .foregroundStyle(PalTokens.textPrimary)
                 Text(target.quote)
-                    .font(.system(size: 12))
+                    .font(.ramp(iOS: .caption, mac: .subheadline))
                     .foregroundStyle(PalTokens.textSecondary)
                     .lineLimit(1)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             Button(action: cancel) {
                 PalIcon("xmark", ink: .secondary)
-                    .font(.system(size: 11, weight: .semibold))
+                    .font(.ramp(iOS: .caption2, mac: .subheadline, weight: .semibold))
                     .frame(width: 32, height: 32)
                     .minimumHitTarget(visual: 32)
             }
@@ -157,9 +157,9 @@ struct AttachmentTray: View {
             Button { remove(attachment.id) } label: {
                 ZStack {
                     PalIcon("circle.fill", ink: .custom(Color(theme.palette.circleButtonFill)))
-                        .font(.system(size: 20))
+                        .font(.ramp(iOS: .title3, mac: .title))
                     PalIcon("xmark")
-                        .font(.system(size: 9, weight: .bold))
+                        .font(.ramp(iOS: .caption2, mac: .caption, weight: .bold))
                 }
             }
             .buttonStyle(.plain)
@@ -179,7 +179,7 @@ struct AttachmentTray: View {
                 .accessibilityIdentifier("attachmentThumbnail")
         } else {
             VStack(spacing: 4) {
-                PalIcon("doc", ink: .secondary).font(.system(size: 20))
+                PalIcon("doc", ink: .secondary).font(.ramp(iOS: .title3, mac: .title))
                 Text(attachment.name).font(.caption2).lineLimit(1).padding(.horizontal, 4)
             }
             .foregroundStyle(Color(theme.palette.textSecondary))
@@ -199,7 +199,7 @@ struct AttachmentTray: View {
             ZStack {
                 PalTokens.content.opacity(0.75)
                 PalIcon("exclamationmark.circle")
-                    .font(.system(size: 17, weight: .medium))
+                    .font(.ramp(iOS: .body, mac: .title2, weight: .medium))
             }
             .accessibilityLabel(Text(reason))
             .accessibilityIdentifier("attachmentFailed")

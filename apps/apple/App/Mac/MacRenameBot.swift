@@ -30,7 +30,7 @@ struct MacRenameBot: View {
     var body: some View {
         VStack(spacing: 0) {
             Text("Rename Bot")
-                .font(.system(size: 13))
+                .font(.body)
                 .foregroundStyle(PalTokens.textPrimary)
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .padding(.horizontal, 15)
@@ -40,7 +40,7 @@ struct MacRenameBot: View {
             PalHairline(color: PalTokens.panelBorder)
             VStack(alignment: .leading, spacing: 8) {
                 PalTextField("", text: $name)
-                    .font(.system(size: 13))
+                    .font(.body)
                     .foregroundStyle(PalTokens.textPrimary)
                     .focused($focused)
                     .onSubmit(save)
@@ -51,7 +51,7 @@ struct MacRenameBot: View {
                     .accessibilityIdentifier("renameBotField")
                 if let message = errorMessage {
                     Text(message)
-                        .font(.system(size: 11))
+                        .font(.subheadline)
                         .foregroundStyle(Color(theme.palette.destructive))
                         .accessibilityIdentifier("renameBotError")
                 }

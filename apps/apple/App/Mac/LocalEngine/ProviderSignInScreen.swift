@@ -96,7 +96,7 @@ struct ProviderSignInScreen: View {
     private func codeCard(_ code: String) -> some View {
         VStack(spacing: 12) {
             Text(code)
-                .font(.system(size: 30, weight: .semibold, design: .monospaced))
+                .font(.system(.largeTitle, design: .monospaced, weight: .semibold))
                 .foregroundStyle(PalTokens.textPrimary)
                 .textSelection(.enabled)
                 .accessibilityIdentifier("providerSignInCode")

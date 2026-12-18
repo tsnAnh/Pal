@@ -107,7 +107,7 @@ struct ConnectAppsList: View {
             sectionHeader(String(localized: "Capabilities"), identifier: "capabilitiesTitle")
             VStack(spacing: 10) {
                 Text("Couldn't load capabilities")
-                    .font(.system(size: ConnectRowMetrics.captionSize))
+                    .font(ConnectRowMetrics.subtitleFont)
                     .foregroundStyle(PalTokens.textSecondary)
                     .accessibilityIdentifier("capabilitiesError")
                 CapabilityActionButton(title: String(localized: "Try again"), identifier: "capabilitiesRetry") {

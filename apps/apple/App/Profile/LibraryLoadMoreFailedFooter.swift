@@ -26,7 +26,7 @@ struct LibraryLoadMoreFailedFooter: View {
         if showsChrome {
             text.hermesText(.rowSubtitle).foregroundStyle(Color(theme.palette.textSecondary))
         } else {
-            text.font(.system(size: 12)).foregroundStyle(PalTokens.textSecondary)
+            text.font(.ramp(iOS: .caption, mac: .subheadline)).foregroundStyle(PalTokens.textSecondary)
         }
     }
 }

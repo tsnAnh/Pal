@@ -13,7 +13,7 @@ struct SlackHeader: View {
                     BotAvatarView(spec: spec, size: 64, animated: false)
                 }
                 PalIcon("number", ink: .secondary)
-                    .font(.system(size: 14, weight: .bold))
+                    .font(.ramp(iOS: .subheadline, mac: .title3, weight: .bold))
                     .frame(width: 26, height: 26)
                     .background(PalTokens.control, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
                     .overlay {

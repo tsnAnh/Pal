@@ -105,7 +105,7 @@ struct MessageSheet: View {
                     .font(.title2)
                     .overlay(alignment: .topTrailing) {
                         PalIcon("plus")
-                            .font(.system(size: 9, weight: .heavy))
+                            .font(.caption2.weight(.heavy))
                             .offset(x: 6, y: -3)
                     }
                     .frame(maxWidth: .infinity, minHeight: 48)

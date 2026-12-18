@@ -88,7 +88,7 @@ struct AudioBar: View {
                     .tint(PalTokens.textPrimary)
             } else {
                 PalIcon(playback.isPlaying ? "pause.fill" : "play.fill", ink: .primary)
-                    .font(.system(size: 16))
+                    .font(.ramp(iOS: .callout, mac: .title2))
             }
         }
         .frame(width: 32, height: 32)

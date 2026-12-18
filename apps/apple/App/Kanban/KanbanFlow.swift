@@ -47,7 +47,7 @@ enum KanbanChipSize {
     case header
 
     var textStyle: PalTextStyle { self == .tile ? .footnoteCaption : .chip }
-    var iconSize: CGFloat { self == .tile ? 9 : 11 }
+    var iconStyle: Font.TextStyle { self == .tile ? .caption2 : .caption }
     var spacing: CGFloat { self == .tile ? 3 : 5 }
 }
 

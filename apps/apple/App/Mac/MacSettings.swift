@@ -82,9 +82,9 @@ struct MacSettingsModal: View {
                 Button { section = item } label: {
                     HStack(spacing: 8) {
                         PalIcon(item.symbol)
-                            .font(.system(size: 12))
+                            .font(.callout)
                             .frame(width: 14)
-                        Text(item.title).font(.system(size: 12))
+                        Text(item.title).font(.body)
                         Spacer(minLength: 0)
                     }
                     .foregroundStyle(PalTokens.textPrimary)
@@ -114,7 +114,7 @@ struct MacSectionPage<Accessory: View, Content: View>: View {
         VStack(spacing: 0) {
             HStack {
                 Text(section.title)
-                    .font(.system(size: 16, weight: .medium))
+                    .font(.body.weight(.medium))
                     .foregroundStyle(PalTokens.textPrimary)
                     .frame(height: 22)
                     .accessibilityAddTraits(.isHeader)

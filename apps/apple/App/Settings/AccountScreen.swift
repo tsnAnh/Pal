@@ -38,7 +38,7 @@ struct AccountScreen: View {
                     action: { choosingPhoto = true },
                     leading: {
                         PalIcon("photo")
-                            .font(.system(size: 17, weight: .light))
+                            .font(.ramp(iOS: .body, mac: .title2, weight: .light))
                             .frame(width: 22)
                             .accessibilityHidden(true)
                     }
@@ -50,7 +50,7 @@ struct AccountScreen: View {
                         action: removePhoto,
                         leading: {
                             PalIcon("trash")
-                                .font(.system(size: 17, weight: .light))
+                                .font(.ramp(iOS: .body, mac: .title2, weight: .light))
                                 .frame(width: 22)
                                 .accessibilityHidden(true)
                         }
@@ -66,7 +66,7 @@ struct AccountScreen: View {
                         action: { open(.changePassword) },
                         leading: {
                             PalIcon("key")
-                                .font(.system(size: 17, weight: .light))
+                                .font(.ramp(iOS: .body, mac: .title2, weight: .light))
                                 .frame(width: 22)
                                 .accessibilityHidden(true)
                         }
@@ -81,7 +81,7 @@ struct AccountScreen: View {
                     )
                     .overlay(alignment: .trailing) {
                         PalIcon("checkmark")
-                            .font(.system(size: 16, weight: .medium))
+                            .font(.ramp(iOS: .callout, mac: .title2, weight: .medium))
                             .padding(.trailing, PalMetrics.rowInset)
                             .accessibilityHidden(true)
                     }
@@ -90,7 +90,7 @@ struct AccountScreen: View {
                         action: { confirmingAdd = true }
                     ) {
                         PalIcon("plus")
-                            .font(.system(size: 20, weight: .light))
+                            .font(.ramp(iOS: .title3, mac: .title, weight: .light))
                             .frame(width: 22)
                             .accessibilityHidden(true)
                     }

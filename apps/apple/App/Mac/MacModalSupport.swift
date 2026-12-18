@@ -141,7 +141,7 @@ struct MacCaption: View {
 
     var body: some View {
         text
-            .font(.system(size: 11))
+            .font(.subheadline)
             .foregroundStyle(PalTokens.textSecondary)
             .padding(.leading, 13)
             .padding(.bottom, 8)
@@ -154,7 +154,7 @@ struct MacFootnote: View {
 
     var body: some View {
         Text(text)
-            .font(.system(size: 11))
+            .font(.subheadline)
             .foregroundStyle(PalTokens.textTertiary)
             .fixedSize(horizontal: false, vertical: true)
             .padding(.horizontal, 13)
@@ -188,12 +188,12 @@ struct MacRow<Trailing: View>: View {
         HStack(spacing: 12) {
             VStack(alignment: .leading, spacing: 1) {
                 Text(title)
-                    .font(.system(size: 12))
+                    .font(.body)
                     .foregroundStyle(PalTokens.textPrimary)
                     .lineLimit(2)
                 if let subtitle {
                     Text(subtitle)
-                        .font(.system(size: 11))
+                        .font(.subheadline)
                         .foregroundStyle(subtitleColor)
                         .lineLimit(3)
                         .fixedSize(horizontal: false, vertical: true)
@@ -238,12 +238,12 @@ struct MacValueLabel: View {
     var body: some View {
         HStack(spacing: 4) {
             Text(text)
-            PalIcon("chevron.down", ink: .secondary).font(.system(size: 7, weight: .semibold))
+            PalIcon("chevron.down", ink: .secondary).font(.caption.weight(.semibold)).imageScale(.small)
         }
-        .font(.system(size: 11.5))
+        .font(.subheadline)
         .foregroundStyle(PalTokens.textPrimary)
         .padding(.horizontal, 12)
-        .frame(height: 27)
+        .frame(minHeight: 27)
         .overlay(Capsule().strokeBorder(PalTokens.hairline, lineWidth: 1))
         .contentShape(Capsule())
     }
@@ -262,7 +262,7 @@ struct MacFailure: View {
     var body: some View {
         MacCard {
             VStack(alignment: .leading, spacing: 10) {
-                Text(message).font(.system(size: 12)).foregroundStyle(PalTokens.textSecondary)
+                Text(message).font(.subheadline).foregroundStyle(PalTokens.textSecondary)
                 Button("Try Again", action: retry).glassButtonStyle()
             }
             .padding(13)
@@ -276,7 +276,7 @@ struct MacEmptyRow: View {
 
     var body: some View {
         Text(text)
-            .font(.system(size: 12))
+            .font(.subheadline)
             .foregroundStyle(PalTokens.textSecondary)
             .frame(maxWidth: .infinity, alignment: .leading)
             .padding(13)
@@ -296,11 +296,11 @@ struct MacRowAction {
         if checked {
             Button(action: action) {
                 HStack(spacing: 4) {
-                    PalIcon("checkmark", ink: .tertiary).font(.system(size: 8, weight: .semibold))
-                    Text(title).font(.system(size: 11))
+                    PalIcon("checkmark", ink: .tertiary).font(.caption.weight(.semibold)).imageScale(.small)
+                    Text(title).font(.subheadline)
                 }
                 .foregroundStyle(PalTokens.textTertiary)
-                .frame(height: 22)
+                .frame(minHeight: 22)
                 .contentShape(Rectangle())
             }
             .buttonStyle(.plain)

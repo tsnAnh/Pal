@@ -61,12 +61,12 @@ struct ConnectionView: View {
             SignInLineupSlot(gathered: isCompact)
                 .padding(.bottom, isCompact ? SignInMetrics.lineupToTitle : 0)
             Text(verbatim: "Pal")
-                .font(.system(size: isCompact ? SignInMetrics.compactTitleSize : SignInMetrics.titleSize))
+                .font(.largeTitle)
                 .foregroundStyle(tone.primaryText)
                 .accessibilityAddTraits(.isHeader)
                 .accessibilityIdentifier("signInTitle")
             Text("Your team of always-on Pals that finish the work")
-                .font(.system(size: SignInMetrics.subtitleSize))
+                .font(.ramp(iOS: .subheadline, mac: .body))
                 .foregroundStyle(tone.secondaryText)
                 .multilineTextAlignment(.center)
                 .frame(maxWidth: SignInMetrics.subtitleWidth)
@@ -81,7 +81,7 @@ struct ConnectionView: View {
             card
             if let errorMessage {
                 Text(errorMessage)
-                    .font(.system(size: SignInMetrics.errorSize))
+                    .font(.ramp(iOS: .footnote, mac: .body))
                     .foregroundStyle(tone.errorText)
                     .multilineTextAlignment(.center)
                     .padding(.top, SignInMetrics.cardToMessage)
@@ -96,7 +96,7 @@ struct ConnectionView: View {
             }
             if !isCompact {
                 Text("By continuing, you connect Pal to your own server and sign in with your Pal account.")
-                    .font(.system(size: SignInMetrics.footnoteSize))
+                    .font(.ramp(iOS: .caption, mac: .subheadline))
                     .foregroundStyle(tone.footnoteText)
                     .multilineTextAlignment(.center)
                     .frame(maxWidth: SignInMetrics.footnoteWidth)
@@ -132,10 +132,10 @@ struct ConnectionView: View {
     ) -> some View {
         HStack(spacing: SignInMetrics.rowSpacing) {
             PalIcon(icon, ink: .custom(tone.secondaryText))
-                .font(.system(size: SignInMetrics.rowGlyphSize))
+                .font(.body)
                 .frame(width: SignInMetrics.rowGlyphWidth)
             field()
-                .font(.system(size: SignInMetrics.rowTextSize))
+                .font(.body)
                 .foregroundStyle(tone.primaryText)
             trailing()
         }
@@ -160,11 +160,11 @@ struct ConnectionView: View {
                     ProgressView().controlSize(.small)
                     Text("Checking")
                 }
-                .font(.system(size: SignInMetrics.checkingSize))
+                .font(.ramp(iOS: .footnote, mac: .body))
                 .foregroundStyle(tone.secondaryText)
             case .ready:
                 PalIcon("checkmark", ink: .custom(tone.secondaryText))
-                    .font(.system(size: SignInMetrics.checkingSize, weight: .semibold))
+                    .font(.ramp(iOS: .footnote, mac: .body, weight: .semibold))
             default:
                 EmptyView()
             }
@@ -255,7 +255,7 @@ extension ConnectionView {
         HStack(spacing: SignInMetrics.rowSpacing) {
             Rectangle().fill(tone.buttonRim).frame(height: 1)
             Text("or")
-                .font(.system(size: SignInMetrics.footnoteSize + 1))
+                .font(.ramp(iOS: .caption, mac: .subheadline))
                 .foregroundStyle(tone.footnoteText)
             Rectangle().fill(tone.buttonRim).frame(height: 1)
         }

@@ -10,36 +10,19 @@ struct FindMarkTests {
     private static let minimumSeparation = 1.15
 
     private struct Case {
-        let surface: FindMark.Surface
         let accent: BotAccent?
         let isDark: Bool
 
-        var bubble: RGB {
-            switch surface {
-            case .agent:
-                return RGB(hex: PalSwatches.agentBubble.ink(isDark: isDark).hex)
-            case .user:
-                if let hue = BubblePalette.inkHue(accent) { return RGB(hex: BubblePalette.blended(hue: hue, isDark: isDark)) }
-                return PalSwatches.userBubble.solid(isDark: isDark, over: RGB(hex: PalSwatches.content.ink(isDark: isDark).hex))
-            }
-        }
-
-        var bodyText: RGB {
-            switch surface {
-            case .agent: RGB(hex: PalSwatches.textPrimary.ink(isDark: isDark).hex)
-            case .user: RGB(hex: 0xFFFFFF)
-            }
-        }
+        var bubble: RGB { RGB(hex: PalSwatches.agentBubble.ink(isDark: isDark).hex) }
+        var bodyText: RGB { RGB(hex: PalSwatches.textPrimary.ink(isDark: isDark).hex) }
 
         func marked(isCurrent: Bool) -> (fill: RGB, text: RGB) {
-            let paint = FindMark.paint(surface: surface, accent: accent, isCurrent: isCurrent, isDark: isDark)
+            let paint = FindMark.paint(accent: accent, isCurrent: isCurrent, isDark: isDark)
             return (bubble.mixed(with: paint.fill, fraction: paint.fillOpacity), paint.ink ?? bodyText)
         }
     }
 
-    private static let cases: [Case] = [FindMark.Surface.agent, .user].flatMap { surface in
-        accents.flatMap { accent in [false, true].map { Case(surface: surface, accent: accent, isDark: $0) } }
-    }
+    private static let cases: [Case] = accents.flatMap { accent in [false, true].map { Case(accent: accent, isDark: $0) } }
 
     private static func contrast(_ a: RGB, _ b: RGB) -> Double {
         let high = max(a.luminance, b.luminance)
@@ -47,7 +30,7 @@ struct FindMarkTests {
         return (high + 0.05) / (low + 0.05)
     }
 
-    @Test("every match is readable in both bubble kinds, both modes and every bot accent")
+    @Test("every match is readable in both modes and every bot accent")
     func matchesAreReadable() {
         #expect(Self.accents.count == Self.names.count + 1)
         for item in Self.cases {

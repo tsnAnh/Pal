@@ -13,7 +13,6 @@ enum MacComputerMetrics {
     static let barBottom: CGFloat = 12
     static let screenBottom: CGFloat = barHeight + barBottom * 2
     static let segmentPadding: CGFloat = 14
-    static let textSize: CGFloat = 13
 }
 
 struct MacComputerBar: View {
@@ -50,7 +49,7 @@ struct MacComputerBar: View {
         }
         .labelStyle(.titleAndIcon)
         .fixedSize()
-        .font(.system(size: MacComputerMetrics.textSize))
+        .font(.body)
         .foregroundStyle(PalTokens.textSecondary)
         .padding(.horizontal, MacComputerMetrics.segmentPadding)
         .accessibilityElement(children: .combine)
@@ -65,7 +64,7 @@ struct MacComputerBar: View {
                 .accessibilityIdentifier("computerPasteFromPhone")
         } label: {
             PalIcon("list.clipboard")
-                .font(.system(size: MacComputerMetrics.textSize))
+                .font(.body)
         }
         .menuStyle(.button)
         .glassButtonStyle()

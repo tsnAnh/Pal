@@ -4,11 +4,11 @@ import SwiftUI
 
 struct SidebarGroupMetrics {
     let headerHeight: CGFloat
-    let titleSize: CGFloat
+    let titleStyle: Font.TextStyle
     let horizontalInset: CGFloat
 
-    static let mac = SidebarGroupMetrics(headerHeight: 24, titleSize: 11, horizontalInset: 6)
-    static let phone = SidebarGroupMetrics(headerHeight: 30, titleSize: 13, horizontalInset: 16)
+    static let mac = SidebarGroupMetrics(headerHeight: 24, titleStyle: .subheadline, horizontalInset: 6)
+    static let phone = SidebarGroupMetrics(headerHeight: 30, titleStyle: .footnote, horizontalInset: 16)
 }
 
 extension SidebarSection {
@@ -28,11 +28,11 @@ struct SidebarGroupHeader: View {
         } label: {
             HStack(spacing: 4) {
                 PalIcon("chevron.down", ink: .tertiary)
-                    .font(.system(size: metrics.titleSize - 2, weight: .bold))
+                    .font(.system(metrics.titleStyle, weight: .bold))
+                    .imageScale(.small)
                     .rotationEffect(.degrees(section.isCollapsed ? -90 : 0))
-                    .frame(width: metrics.titleSize)
                 Text(section.title)
-                    .font(.system(size: metrics.titleSize, weight: .semibold))
+                    .font(.system(metrics.titleStyle, weight: .semibold))
                     .foregroundStyle(PalTokens.textSecondary)
                     .lineLimit(1)
                 if section.isCollapsed, section.hasUnread {
@@ -44,11 +44,11 @@ struct SidebarGroupHeader: View {
                 }
                 Spacer(minLength: 0)
                 Text("\(section.bots.count)")
-                    .font(.system(size: metrics.titleSize, weight: .medium).monospacedDigit())
+                    .font(.system(metrics.titleStyle, weight: .medium).monospacedDigit())
                     .foregroundStyle(PalTokens.textTertiary)
             }
             .padding(.horizontal, metrics.horizontalInset)
-            .frame(height: metrics.headerHeight)
+            .frame(minHeight: metrics.headerHeight)
             .background(hovering ? PalTokens.hover : Color.clear, in: RoundedRectangle(cornerRadius: 6, style: .continuous))
             .contentShape(Rectangle())
         }

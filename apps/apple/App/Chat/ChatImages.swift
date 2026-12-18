@@ -222,7 +222,7 @@ private struct ChatImageTile: View {
             Button(action: retry) {
                 VStack(spacing: 4) {
                     PalIcon("photo", ink: .tertiary)
-                        .font(.system(size: 17))
+                        .font(.ramp(iOS: .body, mac: .title2))
                     Text("Couldn't load · Retry")
                         .hermesText(.timestamp)
                         .foregroundStyle(PalTokens.textSecondary)
@@ -309,14 +309,14 @@ struct ChatImageViewer: View {
     private func stepButtons(_ state: ImageViewerState) -> some View {
         HStack {
             Button { _ = go(-1) } label: {
-                PalIcon("chevron.left.circle.fill", ink: .secondary).font(.system(size: 32))
+                PalIcon("chevron.left.circle.fill", ink: .secondary).font(.largeTitle)
             }
             .disabled(!state.canGoPrevious)
             .accessibilityLabel(Text("Previous image"))
             .accessibilityIdentifier("imageViewerPrevious")
             Spacer()
             Button { _ = go(1) } label: {
-                PalIcon("chevron.right.circle.fill", ink: .secondary).font(.system(size: 32))
+                PalIcon("chevron.right.circle.fill", ink: .secondary).font(.largeTitle)
             }
             .disabled(!state.canGoNext)
             .accessibilityLabel(Text("Next image"))
@@ -363,7 +363,7 @@ struct ChatImageViewer: View {
         case .failed(let message):
             Button(action: retry) {
                 VStack(spacing: 8) {
-                    PalIcon("photo.badge.exclamationmark", ink: .secondary).font(.system(size: 32))
+                    PalIcon("photo.badge.exclamationmark", ink: .secondary).font(.largeTitle)
                     Text(message).multilineTextAlignment(.center)
                 }
                 .foregroundStyle(Color(theme.palette.textSecondary))

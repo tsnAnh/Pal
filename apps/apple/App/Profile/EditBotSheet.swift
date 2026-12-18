@@ -42,7 +42,7 @@ struct EditBotSheet: View {
                             .submitLabel(.done)
                             .onSubmit { nameFocused = false }
                             .padding(.horizontal, PalMetrics.rowInset)
-                            .frame(height: PalMetrics.rowMinimumHeight)
+                            .frame(minHeight: PalMetrics.rowMinimumHeight)
                             .background(Color(theme.palette.groupedCard), in: RoundedRectangle(cornerRadius: PalMetrics.cardRadius, style: .continuous))
                             .padding(.horizontal, PalMetrics.screenMargin)
                             .accessibilityLabel(Text("Name"))

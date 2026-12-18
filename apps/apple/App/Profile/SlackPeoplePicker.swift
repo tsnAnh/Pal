@@ -54,7 +54,7 @@ struct SlackPeoplePicker: View {
     private var field: some View {
         ClearGlassSearchField(
             text: $search.query, prompt: String(localized: "Search people in \(workspace)"),
-            accessibilityLabel: String(localized: "Search people"), accessibilityIdentifier: "slackPeopleSearch", height: 44, fontSize: 15
+            accessibilityLabel: String(localized: "Search people"), accessibilityIdentifier: "slackPeopleSearch", height: 44
         )
     }
 
@@ -125,7 +125,7 @@ struct SlackPeoplePicker: View {
 
     private func message(symbol: String, title: String, detail: String, identifier: String, retry: Bool) -> some View {
         VStack(spacing: 10) {
-            PalIcon(symbol, ink: .tertiary).font(.system(size: 30, weight: .light)).accessibilityHidden(true)
+            PalIcon(symbol, ink: .tertiary).font(.ramp(iOS: .title, mac: .largeTitle, weight: .light)).accessibilityHidden(true)
             Text(title).hermesText(.rowTitle).foregroundStyle(PalTokens.textPrimary).multilineTextAlignment(.center)
             Text(detail).hermesText(.rowSubtitle).foregroundStyle(PalTokens.textTertiary).multilineTextAlignment(.center)
             if retry {

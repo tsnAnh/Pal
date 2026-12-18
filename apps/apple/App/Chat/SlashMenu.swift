@@ -52,7 +52,7 @@ struct SlashMenu: View {
             VStack(spacing: 0) {
                 if items.isEmpty {
                     Text("No skills match")
-                        .font(.system(size: 14))
+                        .font(.ramp(iOS: .subheadline, mac: .body))
                         .foregroundStyle(PalTokens.textTertiary)
                         .frame(maxWidth: .infinity)
                         .padding(.horizontal, 12)
@@ -110,7 +110,7 @@ struct SlashMenu: View {
     private var detailCard: some View {
         if let detail, !detail.description.isEmpty {
             Text(detail.description)
-                .font(.system(size: 14))
+                .font(.ramp(iOS: .subheadline, mac: .body))
                 .foregroundStyle(PalTokens.textPrimary)
                 .padding(.horizontal, 16)
                 .padding(.vertical, 14)
@@ -153,7 +153,7 @@ private struct SlashRow: View {
                 HStack(spacing: 12) {
                     VStack(alignment: .leading, spacing: 1) {
                         name
-                        description.font(.system(size: 13))
+                        description.font(.ramp(iOS: .footnote, mac: .body))
                     }
                     Spacer(minLength: 0)
                     SlashSourceTag(source: item.source, isSelected: isSelected)
@@ -182,21 +182,21 @@ private struct SlashRow: View {
     }
 
     private var name: some View {
-        (Text("/skill:").font(.system(size: nameSize)).foregroundStyle(PalTokens.textSecondary)
-            + Text(item.name).font(.system(size: nameSize, weight: .medium)).foregroundStyle(PalTokens.textPrimary))
+        (Text("/skill:").foregroundStyle(PalTokens.textSecondary)
+            + Text(item.name).fontWeight(.medium).foregroundStyle(PalTokens.textPrimary))
+            .font(.body)
             .lineLimit(1)
             .truncationMode(.tail)
     }
 
     private var description: some View {
         Text(item.description)
-            .font(.system(size: nameSize))
+            .font(.ramp(iOS: .subheadline, mac: .body))
             .foregroundStyle(PalTokens.textSecondary)
             .lineLimit(1)
             .truncationMode(.tail)
     }
 
-    private var nameSize: CGFloat { PlatformVariant.pick(mac: 14, iOS: 15) }
 }
 
 private struct SlashSourceTag: View {
@@ -207,9 +207,9 @@ private struct SlashSourceTag: View {
         if let source {
             HStack(spacing: 6) {
                 PalIcon(source == .plugin ? "square.grid.2x2" : "sparkles", ink: .secondary)
-                    .font(.system(size: 12))
+                    .font(.ramp(iOS: .caption, mac: .callout))
                 Text(source == .plugin ? "Plugin" : "Built-in")
-                    .font(.system(size: 13))
+                    .font(.ramp(iOS: .footnote, mac: .body))
                     .foregroundStyle(PalTokens.textPrimary)
             }
             .padding(.leading, 6)
@@ -231,7 +231,7 @@ struct KeyHints: View {
             ForEach(hints, id: \.key) { hint($0.key, $0.title) }
             Spacer(minLength: 0)
         }
-        .font(.system(size: 11))
+        .font(.ramp(iOS: .caption, mac: .subheadline))
         .foregroundStyle(PalTokens.textTertiary)
         .padding(.horizontal, 10)
         .padding(.top, 8)

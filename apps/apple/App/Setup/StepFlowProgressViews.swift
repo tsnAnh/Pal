@@ -91,7 +91,7 @@ struct StepFlowChecklist: View {
                     .lineLimit(2)
                 if row.isAutomatic {
                     Text("Pal does this")
-                        .font(.system(size: 11))
+                        .font(.ramp(iOS: .caption, mac: .subheadline))
                         .foregroundStyle(PalTokens.textTertiary)
                 }
             }
@@ -114,9 +114,11 @@ struct StepFlowChecklist: View {
                     )
                 }
             if row.state == .done {
-                PalIcon("checkmark", ink: .onInverseFill).font(.system(size: 10, weight: .bold))
+                PalIcon("checkmark", ink: .onInverseFill).font(.ramp(iOS: .caption2, mac: .caption, weight: .bold))
             } else {
-                Text("\(row.number)").font(.system(size: 11)).foregroundStyle(row.state == .current ? PalTokens.textPrimary : PalTokens.textTertiary)
+                Text("\(row.number)")
+                    .font(.ramp(iOS: .caption, mac: .subheadline))
+                    .foregroundStyle(row.state == .current ? PalTokens.textPrimary : PalTokens.textTertiary)
             }
         }
         .frame(width: 20, height: 20)
@@ -154,13 +156,13 @@ struct StepFlowCalmView: View {
                 ProgressView().controlSize(.extraLarge)
             case .success:
                 PalIcon("checkmark", ink: .success)
-                    .font(.system(size: 24))
+                    .font(.ramp(iOS: .title2, mac: .largeTitle))
                     .frame(width: 54, height: 54)
                     .background(PalTokens.control, in: Circle())
                     .accessibilityHidden(true)
             case .pending:
                 PalIcon("clock", ink: .secondary)
-                    .font(.system(size: 24))
+                    .font(.ramp(iOS: .title2, mac: .largeTitle))
                     .frame(width: 54, height: 54)
                     .background(PalTokens.control, in: Circle())
                     .accessibilityHidden(true)

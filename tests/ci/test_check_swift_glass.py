@@ -123,6 +123,11 @@ CASES = [
      "        if #available(macOS 26, *) { sharedBackgroundVisibility(.hidden) } else { self }\n    }\n}\n",
      "public extension View {\n    @ViewBuilder\n    func title() -> some View {\n"
      "        if #available(macOS 26, *) { toolbar { item.sharedBackgroundVisibility(.hidden) } } else { toolbar { item } }\n    }\n}\n"),
+    ("type-fixed-size", SCREEN, "Text(t)\n    .font(.system(size: 13, weight: .semibold))\n", "Text(t)\n    .font(.footnote.weight(.semibold))\n"),
+    ("type-fixed-size", DESIGN, "let code = Font.system(size: Metrics.codeSize, design: .monospaced)\n",
+     "let code = Font.ramp(iOS: .footnote, mac: .callout, design: .monospaced)\n"),
+    ("type-fixed-size", SCREEN, "PalIcon(\"film\").font(.system(size: compact ? 17 : glyph))\n",
+     "@ScaledMetric(relativeTo: .body) private var glyph = 22\nPalIcon(\"film\").font(.system(size: glyph))\n"),
 ]
 
 
@@ -203,3 +208,20 @@ def test_real_tree_fails_without_baseline_and_passes_with_it() -> None:
     assert csg.new_findings(without, csg.load_baseline(root / csg.BASELINE_NAME))[0] == []
     entries = json.loads((root / csg.BASELINE_NAME).read_text(encoding="utf-8-sig"))
     assert all(set(e) == {"rule", "file", "text"} for e in entries)
+
+
+def test_a_fixed_size_listed_with_a_reason_passes_and_one_without_a_reason_is_refused(tmp_path: Path) -> None:
+    line = "Text(initial).font(.system(size: diameter * 0.42))"
+    root = _tree(tmp_path, {SCREEN: line + "\n"})
+    assert [f.rule for f in csg.scan(root)] == ["type-fixed-size"]
+    entry = {"rule": "type-fixed-size", "file": SCREEN, "text": line, "reason": "monogram drawn to its avatar circle"}
+    (root / csg.ALLOWLIST_NAME).write_text(json.dumps([entry]), encoding="utf-8")
+    assert csg.scan(root) == []
+    (root / csg.ALLOWLIST_NAME).write_text(json.dumps([{**entry, "reason": " "}]), encoding="utf-8")
+    with pytest.raises(SystemExit):
+        csg.scan(root)
+
+
+def test_real_tree_has_no_unlisted_fixed_font_size() -> None:
+    root = REPO / "apps" / "apple"
+    assert [f.render() for f in csg.scan(root) if f.rule == "type-fixed-size"] == []

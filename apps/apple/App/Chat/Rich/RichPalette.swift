@@ -85,7 +85,7 @@ struct RichPalette {
 
 enum RichCode {
     static var font: Font {
-        PlatformVariant.pick(mac: .system(size: 12, design: .monospaced), iOS: .system(.footnote, design: .monospaced))
+        .ramp(iOS: .footnote, mac: .callout, design: .monospaced)
     }
 
     static let collapseLines = 12

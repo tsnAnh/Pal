@@ -55,7 +55,7 @@ struct SlackReportSection: View {
             } label: {
                 HStack(spacing: 4) {
                     Text(isSelected ? "# \(report?.name ?? "")" : String(localized: "Choose")).lineLimit(1)
-                    PalIcon("chevron.up.chevron.down", ink: .tertiary).font(.system(size: 11, weight: .semibold))
+                    PalIcon("chevron.up.chevron.down", ink: .tertiary).font(.ramp(iOS: .caption2, mac: .subheadline, weight: .semibold))
                 }
                 .hermesText(.rowValue)
                 .foregroundStyle(PalTokens.textSecondary)

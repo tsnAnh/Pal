@@ -228,7 +228,7 @@ struct TeachReviewSheet: View {
         if let body = draft.content, draft.isReady {
             GroupedCard(accessibilityIdentifier: "teachDraftContent") {
                 Text(body)
-                    .font(.system(size: ConnectRowMetrics.subtitleSize, design: .monospaced))
+                    .font(.ramp(iOS: .footnote, mac: .body, design: .monospaced))
                     .foregroundStyle(Color(theme.palette.textPrimary))
                     .textSelection(.enabled)
                     .frame(maxWidth: .infinity, alignment: .leading)

@@ -150,18 +150,18 @@ private struct HiddenBotsSection: View {
             Button { withAnimation(.snappy(duration: 0.18)) { expanded.toggle() } } label: {
                 HStack(spacing: 6) {
                     Text("Hidden Bots")
-                        .font(.system(size: 13))
+                        .font(.ramp(iOS: .footnote, mac: .body))
                         .foregroundStyle(PalTokens.textTertiary)
                     Spacer(minLength: 0)
                     Text("\(roster.hiddenBots.count)")
-                        .font(.system(size: 13))
+                        .font(.ramp(iOS: .footnote, mac: .body))
                         .foregroundStyle(PalTokens.textTertiary)
                     PalIcon("chevron.right", ink: .tertiary)
-                        .font(.system(size: 10, weight: .semibold))
+                        .font(.ramp(iOS: .caption2, mac: .caption, weight: .semibold))
                         .rotationEffect(.degrees(expanded ? 90 : 0))
                 }
                 .padding(.horizontal, PalMetrics.homeRowInset - 8)
-                .frame(height: 44)
+                .frame(minHeight: 44)
                 .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
@@ -238,6 +238,7 @@ private struct HeroCell: View {
     let mood: AvatarMood
 
     @Environment(\.hermesTheme) private var theme
+    @Environment(\.dynamicTypeSize) private var typeSize
 
     private var heroLabel: String {
         let base = bot.isPrimary ? "\(bot.displayName), primary bot" : "\(bot.displayName), pinned"
@@ -258,10 +259,11 @@ private struct HeroCell: View {
             Text(bot.displayName)
                 .hermesText(.heroName)
                 .foregroundStyle(PalTokens.textPrimary.opacity(0.9))
-                .lineLimit(1)
+                .lineLimit(typeSize.isAccessibilitySize ? 3 : 1)
+                .multilineTextAlignment(.center)
         }
         .padding(.vertical, 8)
-        .frame(width: 112)
+        .frame(minWidth: 112, maxWidth: typeSize.isAccessibilitySize ? 260 : 112)
         .overlay(alignment: .topTrailing) {
             if bot.isUnread {
                 Circle()
@@ -284,17 +286,27 @@ struct HomeRow: View {
     var dense = false
 
     @Environment(\.hermesTheme) private var theme
+    @Environment(\.dynamicTypeSize) private var typeSize
+
+    private var stacks: Bool { typeSize.isAccessibilitySize }
+    private var rowLayout: AnyLayout {
+        stacks ? AnyLayout(VStackLayout(alignment: .leading, spacing: 8)) : AnyLayout(HStackLayout(spacing: 12))
+    }
+    private var headerLayout: AnyLayout {
+        stacks ? AnyLayout(VStackLayout(alignment: .leading, spacing: 4)) : AnyLayout(HStackLayout(alignment: .firstTextBaseline))
+    }
 
     var body: some View {
-        HStack(spacing: 12) {
+        rowLayout {
             BotRowAvatar(bot: bot, activity: activity, mood: mood, dense: dense)
             VStack(alignment: .leading, spacing: PalMetrics.homeRowTextGap) {
-                HStack(alignment: .firstTextBaseline) {
+                headerLayout {
                     Text(bot.displayName)
                         .hermesText(.botName)
                         .foregroundStyle(PalTokens.textPrimary)
-                        .lineLimit(1)
-                    Spacer(minLength: 8)
+                        .lineLimit(stacks ? nil : 1)
+                        .fixedSize(horizontal: false, vertical: stacks)
+                    if !stacks { Spacer(minLength: 8) }
                     if let lastActive = bot.lastActive {
                         Text(RosterTimestamp.label(for: lastActive))
                             .hermesText(.timestamp)
@@ -308,12 +320,13 @@ struct HomeRow: View {
                     }
                 }
                 if PreviewLine.hasContent(bot: bot, activity: activity) {
-                    PreviewLine(bot: bot, activity: activity)
+                    PreviewLine(bot: bot, activity: activity, lineLimit: stacks ? 3 : 2)
                 }
             }
         }
         .padding(.horizontal, PalMetrics.homeRowInset - 8)
-        .frame(height: dense ? PalMetrics.denseHomeRowPitch : PalMetrics.homeRowPitch)
+        .padding(.vertical, stacks ? 12 : 8)
+        .frame(maxWidth: .infinity, minHeight: dense ? PalMetrics.denseHomeRowPitch : PalMetrics.homeRowPitch, alignment: .leading)
         .contentShape(Rectangle())
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(Text(accessibilityText))
@@ -365,6 +378,7 @@ struct BotRowAvatar: View {
 struct PreviewLine: View {
     let bot: BotRow
     let activity: BotActivity
+    var lineLimit = 1
 
     @Environment(\.hermesTheme) private var theme
 
@@ -381,16 +395,16 @@ struct PreviewLine: View {
     }
 
     var body: some View {
-        HStack(spacing: 8) {
+        HStack(alignment: .firstTextBaseline, spacing: 8) {
             if let glyph {
                 PalIcon(glyph.name, ink: .custom(glyph.color))
-                    .font(.system(size: 14, weight: .regular))
+                    .hermesText(.botPreview)
                     .accessibilityLabel(Text(glyph.label))
             }
             Text(bot.preview.text.isEmpty ? " " : bot.preview.text)
                 .hermesText(.botPreview)
                 .foregroundStyle(PalTokens.textSecondary)
-                .lineLimit(1)
+                .lineLimit(lineLimit)
         }
     }
 }

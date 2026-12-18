@@ -18,7 +18,7 @@ struct ConnectorAccountField: View {
         let shape = RoundedRectangle(cornerRadius: 10, style: .continuous)
         let border = failed ? Color(theme.palette.destructive) : PalTokens.fieldBorder
         PalTextField("", text: $text, prompt: Text(prompt))
-            .font(.system(size: 15))
+            .font(.body)
             .foregroundStyle(PalTokens.textPrimary)
             .focused($focused)
             .submitLabel(.done)
@@ -66,13 +66,13 @@ struct ConnectorAccountsCard: View {
             HStack(spacing: 10) {
                 HStack(spacing: 8) {
                     Text(row.name)
-                        .font(.system(size: 16))
+                        .font(.body)
                         .foregroundStyle(PalTokens.textPrimary)
                         .lineLimit(1)
                         .truncationMode(.tail)
                     if row.canEdit, !row.isPending {
                         Button { model.beginRename(row.name) } label: {
-                            PalIcon("pencil", ink: .tertiary).font(.system(size: 13))
+                            PalIcon("pencil", ink: .tertiary).font(.ramp(iOS: .footnote, mac: .body))
                         }
                         .buttonStyle(.plain)
                         .accessibilityLabel(Text("Rename \(row.name)"))
@@ -105,7 +105,7 @@ struct ConnectorAccountsCard: View {
             if signingIn { ProgressView().controlSize(.mini) }
             Text(title)
         }
-        .font(.system(size: 14))
+        .font(.ramp(iOS: .subheadline, mac: .body))
         .foregroundStyle(color)
         .lineLimit(1)
         .fixedSize()
@@ -121,7 +121,7 @@ struct ConnectorAccountsCard: View {
                 .accessibilityIdentifier("connectorAccountRemove-\(row.name)")
         } label: {
             PalIcon("ellipsis", ink: .secondary)
-                .font(.system(size: 15))
+                .font(.ramp(iOS: .subheadline, mac: .title3))
                 .frame(width: 30, height: 30)
                 .contentShape(Circle())
         }
@@ -152,7 +152,7 @@ struct ConnectorAccountsCard: View {
             }
             if let problem {
                 Text(problem)
-                    .font(.system(size: ConnectRowMetrics.captionSize))
+                    .font(ConnectRowMetrics.subtitleFont)
                     .foregroundStyle(Color(theme.palette.destructive))
                     .padding(.horizontal, 4)
                     .accessibilityIdentifier("connectorAccountRenameProblem-\(row.name)")
@@ -165,7 +165,7 @@ struct ConnectorAccountsCard: View {
     private func editButton(_ icon: String, label: LocalizedStringKey, identifier: String, enabled: Bool, action: @escaping () -> Void) -> some View {
         Button(action: action) {
             PalIcon(icon, ink: .secondary)
-                .font(.system(size: 13, weight: .semibold))
+                .font(.ramp(iOS: .footnote, mac: .body, weight: .semibold))
                 .frame(width: 30, height: 30)
                 .palClearGlass(Circle())
         }
@@ -188,7 +188,7 @@ struct ConnectorAccountsCard: View {
                 )
                 if let problem {
                     Text(problem.message)
-                        .font(.system(size: ConnectRowMetrics.captionSize))
+                        .font(ConnectRowMetrics.subtitleFont)
                         .foregroundStyle(Color(theme.palette.destructive))
                         .padding(.horizontal, 4)
                         .accessibilityIdentifier("connectorAccountAddProblem")
@@ -197,7 +197,7 @@ struct ConnectorAccountsCard: View {
                     Spacer(minLength: 0)
                     Button("Cancel") { model.cancelAdd() }
                         .buttonStyle(.plain)
-                        .font(.system(size: 13, weight: .semibold))
+                        .font(.ramp(iOS: .footnote, mac: .headline, weight: .semibold))
                         .foregroundStyle(PalTokens.textSecondary)
                         .padding(.horizontal, 14)
                         .frame(height: 32)
@@ -212,9 +212,9 @@ struct ConnectorAccountsCard: View {
         } else {
             Button { model.beginAdd() } label: {
                 HStack(spacing: 10) {
-                    PalIcon("plus", ink: .secondary).font(.system(size: 14))
+                    PalIcon("plus", ink: .secondary).font(.ramp(iOS: .subheadline, mac: .title3))
                     Text("Add another account")
-                        .font(.system(size: 16))
+                        .font(.body)
                         .foregroundStyle(PalTokens.textPrimary)
                     Spacer(minLength: 0)
                 }

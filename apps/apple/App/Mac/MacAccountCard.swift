@@ -39,7 +39,7 @@ struct MacAccountCard: View {
                     InitialAvatar(initial: hub.owner.initial(fallback: connection.userInitial), diameter: 40, photo: hub.owner.photo)
                     HStack(spacing: 6) {
                         Text(accountName)
-                            .font(.system(size: 12, weight: .medium))
+                            .font(.body.weight(.medium))
                             .foregroundStyle(PalTokens.textPrimary)
                             .accessibilityElement(children: .ignore)
                             .accessibilityLabel(Text(verbatim: accountName))
@@ -50,7 +50,7 @@ struct MacAccountCard: View {
                                 NSPasteboard.general.setString(connection.userName, forType: .string)
                             } label: {
                                 PalIcon("doc.on.doc", ink: .secondary)
-                                    .font(.system(size: 10))
+                                    .font(.caption)
                                     .frame(width: 18, height: 18)
                                     .contentShape(Rectangle())
                             }

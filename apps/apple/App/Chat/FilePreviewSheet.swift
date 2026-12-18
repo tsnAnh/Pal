@@ -70,7 +70,7 @@ struct FilePreviewSheet: View {
                 .accessibilityIdentifier("filePreviewContent")
         case .saveOnly(let url, let size):
             VStack(spacing: 12) {
-                PalIcon("doc", ink: .secondary).font(.system(size: 44))
+                PalIcon("doc", ink: .secondary).font(.largeTitle)
                 Text(file.name).font(.headline).multilineTextAlignment(.center)
                 Text("\(file.typeLabel) · \(ByteCountFormatter.string(fromByteCount: Int64(size), countStyle: .file))")
                     .hermesText(.timestamp)
@@ -84,7 +84,7 @@ struct FilePreviewSheet: View {
         case .failed(let message):
             Button { attempt += 1 } label: {
                 VStack(spacing: 8) {
-                    PalIcon("doc.badge.ellipsis", ink: .secondary).font(.system(size: 32))
+                    PalIcon("doc.badge.ellipsis", ink: .secondary).font(.largeTitle)
                     Text(message).multilineTextAlignment(.center)
                     Text("Retry")
                 }

@@ -228,21 +228,21 @@ private struct MacMenuItem: View {
         Button(action: action) {
             HStack(spacing: 8) {
                 PalIcon(symbol, ink: .secondary)
-                    .font(.system(size: 12))
+                    .font(.callout)
                     .frame(width: 12)
                 Text(title)
-                    .font(.system(size: 13))
+                    .font(.body)
                     .foregroundStyle(PalTokens.textPrimary)
                 Spacer(minLength: 8)
                 if let value {
                     Text(value)
-                        .font(.system(size: 12))
+                        .font(.subheadline)
                         .foregroundStyle(PalTokens.textTertiary)
                         .lineLimit(1)
                 }
                 if showsChevron {
                     PalIcon("chevron.right", ink: .tertiary)
-                        .font(.system(size: 9, weight: .medium))
+                        .font(.caption.weight(.medium))
                 }
             }
             .padding(.horizontal, 11)

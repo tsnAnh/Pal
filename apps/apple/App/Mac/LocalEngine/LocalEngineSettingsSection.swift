@@ -54,7 +54,7 @@ struct LocalEngineSettingsSection: View {
             }
             if let failure = engine.settingsFailure {
                 Text(failure.reason)
-                    .font(.system(size: 11))
+                    .font(.subheadline)
                     .foregroundStyle(Color(theme.palette.destructive))
                     .fixedSize(horizontal: false, vertical: true)
                     .padding(.horizontal, 13)
@@ -63,7 +63,7 @@ struct LocalEngineSettingsSection: View {
             }
             if let message = engine.tailnetFailure {
                 Text(message)
-                    .font(.system(size: 11))
+                    .font(.subheadline)
                     .foregroundStyle(Color(theme.palette.destructive))
                     .fixedSize(horizontal: false, vertical: true)
                     .padding(.horizontal, 13)

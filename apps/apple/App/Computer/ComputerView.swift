@@ -86,7 +86,7 @@ struct ComputerView: View {
         HStack(spacing: ComputerMetrics.avatarToName) {
             if let spec { BotAvatarView(spec: spec, size: ComputerMetrics.avatarSize) }
             Text(title)
-                .font(.system(size: ComputerMetrics.titleSize))
+                .font(.body)
                 .foregroundStyle(.white)
                 .lineLimit(1)
         }
@@ -111,7 +111,7 @@ struct ComputerView: View {
                         .controlSize(.regular)
                         .tint(Color(white: 0.45))
                     Text("Connecting…")
-                        .font(.system(size: ComputerMetrics.statusSize))
+                        .font(.ramp(iOS: .footnote, mac: .body))
                         .foregroundStyle(.white)
                 }
                 .accessibilityElement(children: .combine)
@@ -127,7 +127,7 @@ struct ComputerView: View {
     private func failureState(message: String, retry: Bool) -> some View {
         VStack(spacing: 18) {
             Text(message)
-                .font(.system(size: ComputerMetrics.statusSize))
+                .font(.ramp(iOS: .footnote, mac: .body))
                 .foregroundStyle(.white)
                 .multilineTextAlignment(.center)
                 .accessibilityIdentifier("computerFailureMessage")
@@ -221,8 +221,6 @@ struct ComputerView: View {
 enum ComputerMetrics {
     static let avatarSize: CGFloat = 26
     static let avatarToName: CGFloat = 9
-    static let titleSize: CGFloat = 15
-    static let statusSize: CGFloat = 12.5
     static let spinnerToText: CGFloat = 14
     static let pillHeight: CGFloat = 38
     static let barMargin: CGFloat = 30
@@ -244,7 +242,7 @@ struct ComputerToolIcon: View {
 
     var body: some View {
         PalIcon(systemName, ink: .onFill)
-            .font(.system(size: 17, weight: .regular))
+            .font(.ramp(iOS: .body, mac: .title2))
             .frame(width: ComputerMetrics.pillHeight + 8, height: ComputerMetrics.pillHeight)
             .background(ComputerChrome.fill, in: Capsule())
             .contentShape(Capsule())

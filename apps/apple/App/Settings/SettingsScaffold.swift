@@ -64,7 +64,7 @@ struct FailureCard: View {
         SettingsCard(identifier: identifier) {
             VStack(alignment: .leading, spacing: 12) {
                 Text(message)
-                    .settingsText(.rowTitle)
+                    .hermesText(.rowTitle)
                     .foregroundStyle(Color(theme.palette.textSecondary))
                     .fixedSize(horizontal: false, vertical: true)
                 Button("Try Again", action: retry)
@@ -126,17 +126,6 @@ enum SettingsSurface {
     #endif
 }
 
-extension View {
-    @ViewBuilder
-    func settingsText(_ style: PalTextStyle) -> some View {
-        #if os(macOS)
-        font(.system(size: style == .rowTitle ? 12 : 11))
-        #else
-        hermesText(style)
-        #endif
-    }
-}
-
 struct SettingsCard<Content: View>: View {
     let identifier: String
     @ViewBuilder let content: Content
@@ -162,7 +151,7 @@ struct SettingsCaption: View {
     var body: some View {
         #if os(macOS)
         Text(text)
-            .font(.system(size: 11))
+            .font(.subheadline)
             .foregroundStyle(PalTokens.textSecondary)
             .padding(.leading, SettingsSurface.rowInset)
             .accessibilityIdentifier(identifier)
@@ -184,7 +173,7 @@ struct SettingsFootnote: View {
     var body: some View {
         #if os(macOS)
         Text(text)
-            .font(.system(size: 11))
+            .font(.subheadline)
             .foregroundStyle(PalTokens.textTertiary)
             .fixedSize(horizontal: false, vertical: true)
             .padding(.horizontal, SettingsSurface.rowInset)
@@ -212,7 +201,7 @@ struct SettingsValueRow: View {
         #if os(macOS)
         MacRow(title: title, subtitle: subtitle, identifier: identifier) {
             Text(value ?? "")
-                .font(.system(size: 11.5))
+                .font(.subheadline)
                 .foregroundStyle(PalTokens.textSecondary)
                 .multilineTextAlignment(.trailing)
         }

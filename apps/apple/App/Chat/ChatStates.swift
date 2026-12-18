@@ -41,7 +41,7 @@ struct ComposerNotice: View {
     var body: some View {
         HStack(spacing: 8) {
             PalIcon("exclamationmark.circle", ink: .secondary)
-                .font(.system(size: ChatMetrics.statusIconSize, weight: .medium))
+                .font(.ramp(iOS: .caption, mac: .callout, weight: .medium))
                 .accessibilityHidden(true)
             Text(text)
                 .hermesText(.timestamp)
@@ -49,7 +49,7 @@ struct ComposerNotice: View {
                 .accessibilityIdentifier("composerNoticeText")
             Button(action: dismiss) {
                 PalIcon("xmark", ink: .secondary)
-                    .font(.system(size: 11, weight: .semibold))
+                    .font(.ramp(iOS: .caption2, mac: .subheadline, weight: .semibold))
                     .frame(width: ChatMetrics.minimumHitTarget, height: ChatMetrics.minimumHitTarget)
                     .contentShape(Rectangle())
             }

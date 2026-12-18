@@ -15,7 +15,7 @@ private struct ToastModifier: ViewModifier {
                         .hermesText(.rowTitle)
                         .foregroundStyle(Color(theme.palette.textPrimary))
                         .padding(.horizontal, 20)
-                        .frame(height: PalMetrics.pillHeight + 8)
+                        .frame(minHeight: PalMetrics.pillHeight + 8)
                         .palGlass(Capsule(), interactive: false)
                         .overlay(Capsule().strokeBorder(Color(theme.palette.circleButtonStroke), lineWidth: PalMetrics.circleButtonStrokeWidth))
                         .padding(.bottom, 28)

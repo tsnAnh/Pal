@@ -16,7 +16,7 @@ struct TelegramView: View {
             VStack(spacing: 0) {
                 logoTile
                 Text("Bring \(model.displayName) to Telegram")
-                    .font(.system(size: TelegramMetrics.titleSize, weight: .medium))
+                    .font(.title3.weight(.medium))
                     .foregroundStyle(Color(theme.palette.textPrimary))
                     .multilineTextAlignment(.center)
                     .padding(.top, TelegramMetrics.logoToTitle)
@@ -238,7 +238,7 @@ private struct TelegramTokenSheet: View {
                             .padding(.bottom, PalMetrics.captionToCardGap)
                         SecretField(String(localized: "Bot token"), prompt: String(localized: "123456:ABC-DEF…"), text: $model.botToken, identifier: "telegramBotToken")
                             .padding(.horizontal, PalMetrics.rowInset)
-                            .frame(height: PalMetrics.rowMinimumHeight)
+                            .frame(minHeight: PalMetrics.rowMinimumHeight)
                             .background(Color(theme.palette.groupedCard), in: RoundedRectangle(cornerRadius: PalMetrics.cardRadius, style: .continuous))
                             .padding(.horizontal, PalMetrics.screenMargin)
                     }
@@ -261,7 +261,6 @@ enum TelegramMetrics {
     static let tileSize: CGFloat = 56
     static let tileRadius: CGFloat = 14
     static let markSize: CGFloat = 26
-    static let titleSize: CGFloat = 18
     static let topPadding: CGFloat = 18
     static let logoToTitle: CGFloat = 22
     static let subtitleToBody: CGFloat = 24

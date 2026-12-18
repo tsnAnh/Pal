@@ -229,14 +229,13 @@ struct InlineText: View {
     @Environment(\.displayScale) private var displayScale
     @ScaledMetric(relativeTo: .body) private var iconSize: CGFloat = InlineIconMetrics.pointSize
     @ScaledMetric(relativeTo: .body) private var textScale: CGFloat = 1
-    @ScaledMetric(relativeTo: .footnote) private var codeSize: CGFloat = PalTextStyle.chatCode.size
 
     var body: some View {
         composed
             .chatText(style)
             .fontWeight(weight)
             .foregroundStyle(foreground ?? defaultInk)
-            .tint(foreground ?? defaultInk)
+            .tint(foreground ?? PalTokens.link)
             .fixedSize(horizontal: false, vertical: true)
     }
 
@@ -244,7 +243,7 @@ struct InlineText: View {
 
     private func codeStyled(_ text: AttributedString) -> AttributedString {
         var styled = text
-        let code = Font.system(size: codeSize, weight: weight ?? .regular, design: .monospaced)
+        let code = Font.system(PalTextStyle.chatCode.textStyle, design: .monospaced, weight: weight ?? .regular)
         for run in text.runs where run.inlinePresentationIntent?.contains(.code) == true {
             styled[run.range].font = code
         }
@@ -252,7 +251,7 @@ struct InlineText: View {
     }
 
     private var composed: Text {
-        let mark = FindMark(surface: foreground == nil ? .agent : .user, accent: chatAccent, isCurrent: isCurrentMatch)
+        let mark = FindMark(accent: chatAccent, isCurrent: isCurrentMatch)
         let highlighted = codeStyled(InlineTextComposer.highlight(text, query: highlight, fill: mark.fill, ink: mark.ink))
         let line = ChatLineBox(fontSize: style.size * textScale)
         let iconOffset = InlineIconMetrics.baselineOffset(iconHeight: iconSize, line: line)

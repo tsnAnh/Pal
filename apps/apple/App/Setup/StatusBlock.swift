@@ -51,7 +51,7 @@ struct StatusBlock: View {
     private func block(showsAction: Bool) -> some View {
         VStack(spacing: 14) {
             PalIcon(status.symbol, ink: .destructive)
-                .font(.system(size: 24))
+                .font(.ramp(iOS: .title2, mac: .largeTitle))
                 .frame(width: 54, height: 54)
                 .background(PalTokens.control, in: Circle())
                 .accessibilityHidden(true)
@@ -92,7 +92,7 @@ struct StatusBlock: View {
                 HStack(spacing: 5) {
                     Text("Details")
                     PalIcon("chevron.right", ink: .tertiary)
-                        .font(.system(size: 9, weight: .semibold))
+                        .font(.ramp(iOS: .caption2, mac: .caption, weight: .semibold))
                         .rotationEffect(.degrees(showsDetails ? 90 : 0))
                 }
                 .hermesText(.rowSubtitle)
@@ -105,7 +105,7 @@ struct StatusBlock: View {
             .accessibilityIdentifier("\(identifierPrefix)Details")
             if showsDetails {
                 Text(status.detailsText(appBuild: AppBuild.label))
-                    .font(.system(size: 11, design: .monospaced))
+                    .font(.ramp(iOS: .caption, mac: .subheadline, design: .monospaced))
                     .foregroundStyle(PalTokens.textSecondary)
                     .textSelection(.enabled)
                     .frame(maxWidth: .infinity, alignment: .leading)

@@ -57,7 +57,7 @@ struct MacLibraryRow: View, Equatable {
             LibraryIcon(entry: item.entry, model: model, size: 20, glyph: 12)
                 .frame(width: 20, height: 20)
             Text(item.entry.title)
-                .font(.system(size: 12))
+                .font(.ramp(iOS: .caption, mac: .body))
                 .foregroundStyle(PalTokens.textPrimary)
                 .lineLimit(1)
             Spacer(minLength: 0)

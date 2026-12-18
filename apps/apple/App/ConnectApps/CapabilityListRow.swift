@@ -9,9 +9,6 @@ struct CapabilityListRow: View {
 
     @Environment(\.horizontalSizeClass) private var sizeClass
     @Environment(\.dynamicTypeSize) private var typeSize
-    @ScaledMetric(relativeTo: .body) private var titleSize = ConnectRowMetrics.titleSize
-    @ScaledMetric(relativeTo: .body) private var stateSize = ConnectRowMetrics.captionSize
-    @ScaledMetric(relativeTo: .body) private var reasonSize = CapabilityMetrics.reasonSize
     @ScaledMetric(relativeTo: .body) private var onHeight = CapabilityMetrics.onRowMinHeight
     @ScaledMetric(relativeTo: .body) private var limitedHeight = CapabilityMetrics.limitedRowMinHeight
 
@@ -42,7 +39,7 @@ struct CapabilityListRow: View {
             nameLine
             if let reason = row.reason {
                 Text(reason)
-                    .font(.system(size: reasonSize))
+                    .font(ConnectRowMetrics.subtitleFont)
                     .foregroundStyle(PalTokens.textSecondary)
                     .lineLimit(CapabilityMetrics.reasonLineLimit)
                     .fixedSize(horizontal: false, vertical: true)
@@ -69,13 +66,13 @@ struct CapabilityListRow: View {
 
     private var name: some View {
         Text(row.label)
-            .font(.system(size: titleSize))
+            .font(ConnectRowMetrics.titleFont)
             .foregroundStyle(PalTokens.textPrimary)
     }
 
     private var stateLabel: some View {
         Text(row.stateWord)
-            .font(.system(size: stateSize))
+            .font(ConnectRowMetrics.subtitleFont)
             .foregroundStyle(row.indicator == .limited ? PalTokens.textSecondary : PalTokens.textTertiary)
             .lineLimit(1)
     }
@@ -114,11 +111,9 @@ struct CapabilityStatusIcon: View {
 struct CapabilityGroupCaption: View {
     let group: CapabilityGroup
 
-    @ScaledMetric(relativeTo: .caption) private var size = CapabilityMetrics.groupCaptionSize
-
     var body: some View {
         Text(group.title)
-            .font(.system(size: size, weight: .semibold))
+            .font(.caption.weight(.semibold))
             .foregroundStyle(group.kind == .off ? PalTokens.textTertiary : PalTokens.textSecondary)
             .padding(.leading, PalMetrics.screenMargin + CapabilityMetrics.groupCaptionLeadingInset)
             .padding(.top, CapabilityMetrics.groupCaptionTopGap)

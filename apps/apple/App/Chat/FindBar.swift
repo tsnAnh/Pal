@@ -16,7 +16,7 @@ struct FindBar: View {
     var body: some View {
         HStack(spacing: 8) {
             PalIcon("magnifyingglass", ink: .secondary)
-                .font(.system(size: 17))
+                .font(.ramp(iOS: .body, mac: .title2))
                 .accessibilityHidden(true)
             PalTextField("", text: $model.findQuery, prompt: Text("Find in Chat"))
                 .hermesText(.composerField)
@@ -57,7 +57,7 @@ struct FindBar: View {
     private func stepButton(_ systemName: String, label: LocalizedStringKey, id: String, action: @escaping () -> Void) -> some View {
         Button(action: action) {
             PalIcon(systemName)
-                .font(.system(size: 15, weight: .semibold))
+                .font(.ramp(iOS: .subheadline, mac: .title3, weight: .semibold))
                 .frame(width: 30, height: 30)
                 .minimumHitTarget(visual: 30)
         }

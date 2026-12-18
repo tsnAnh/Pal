@@ -73,7 +73,7 @@ struct DiscordIDSection: View {
             if kind == .person { PersonBadge(name: label, size: 22) }
             Text(label).hermesText(.rowSubtitle).foregroundStyle(PalTokens.textPrimary).lineLimit(1)
             Button { Task { await access.remove(kind, id: id) } } label: {
-                PalIcon("xmark", ink: .tertiary).font(.system(size: 10, weight: .semibold)).frame(width: 22, height: 22)
+                PalIcon("xmark", ink: .tertiary).font(.ramp(iOS: .caption2, mac: .caption, weight: .semibold)).frame(width: 22, height: 22)
             }
             .buttonStyle(.plain)
             .accessibilityLabel(Text("Remove \(label)"))

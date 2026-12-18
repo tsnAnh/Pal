@@ -53,7 +53,7 @@ struct ChatRowView: View {
         case .user(let text, let delivery):
             let actions = userActions(text: text, delivery: delivery)
             UserBubble(
-                text: text, images: row.images, files: row.files, delivery: delivery, accent: context.accent,
+                text: text, images: row.images, files: row.files, delivery: delivery,
                 highlight: findQuery, isCurrentMatch: isCurrentMatch
             ) { id in
                 model.retry(id)
@@ -114,17 +114,13 @@ struct UserBubble: View {
     var images: [ImageReference] = []
     var files: [FileReference] = []
     let delivery: BubbleDelivery
-    let accent: BotAccent?
     let highlight: String
     let isCurrentMatch: Bool
     let retry: (String) -> Void
 
     @Environment(\.hermesTheme) private var theme
-    @Environment(\.colorScheme) private var colorScheme
 
-    private var paint: (foreground: Color, background: Color) {
-        (BubblePalette.userText, BubblePalette.userFill(accent: accent, isDark: colorScheme == .dark))
-    }
+    private var paint: (foreground: Color, background: Color) { (PalTokens.textPrimary, PalTokens.agentBubble) }
 
     var body: some View {
         let message = UserMessageParts.cached(text)
@@ -200,7 +196,7 @@ struct NoticeRow: View {
 
     var body: some View {
         HStack(spacing: 6) {
-            PalIcon("arrow.down.left.circle", ink: .secondary).font(.system(size: 12))
+            PalIcon("arrow.down.left.circle", ink: .secondary).font(.ramp(iOS: .caption, mac: .callout))
             Text(title).hermesText(.chip)
         }
         .foregroundStyle(highlightMark?.ink ?? Color(theme.palette.textSecondary))
@@ -217,7 +213,7 @@ struct NoticeRow: View {
         guard !highlight.isEmpty, case .botMessage(let name, let body) = notice,
               (name + " " + body).range(of: highlight, options: [.caseInsensitive, .diacriticInsensitive]) != nil
         else { return nil }
-        return FindMark(surface: .agent, accent: chatAccent, isCurrent: isCurrentMatch)
+        return FindMark(accent: chatAccent, isCurrent: isCurrentMatch)
     }
 }
 

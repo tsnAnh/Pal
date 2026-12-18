@@ -144,12 +144,12 @@ private struct ViewerDocumentStage: View {
 
     private func failure(_ message: String) -> some View {
         VStack(spacing: 10) {
-            PalIcon("doc.badge.ellipsis", ink: .secondary).font(.system(size: 32))
+            PalIcon("doc.badge.ellipsis", ink: .secondary).font(.largeTitle)
             Text("This file couldn't be loaded.")
-            Text(message).font(.system(size: 12))
+            Text(message).font(.body)
             Button { attempt += 1 } label: {
                 Text("Retry")
-                    .font(.system(size: 13))
+                    .font(.body)
                     .foregroundStyle(PalTokens.textPrimary)
                     .padding(.horizontal, 16)
                     .padding(.vertical, 6)
@@ -261,7 +261,7 @@ private struct ViewerDocumentNote: View {
 
     var body: some View {
         Text(text)
-            .font(.system(size: 12))
+            .font(.subheadline)
             .foregroundStyle(PalTokens.textSecondary)
             .padding(.horizontal, 14)
             .padding(.vertical, 8)

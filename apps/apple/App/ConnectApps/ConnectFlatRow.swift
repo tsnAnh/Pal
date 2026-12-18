@@ -33,12 +33,12 @@ struct ConnectFlatRow<Icon: View, Trailing: View>: View {
             icon
             VStack(alignment: .leading, spacing: 2) {
                 Text(title)
-                    .font(.system(size: ConnectRowMetrics.titleSize))
+                    .font(ConnectRowMetrics.titleFont)
                     .foregroundStyle(PalTokens.textPrimary)
                     .lineLimit(1)
                 if !subtitle.isEmpty {
                     Text(subtitle)
-                        .font(.system(size: ConnectRowMetrics.subtitleSize))
+                        .font(ConnectRowMetrics.subtitleFont)
                         .foregroundStyle(problem ? Color(theme.palette.destructive) : PalTokens.textSecondary)
                         .lineLimit(ConnectRowMetrics.summaryLineLimit)
                         .multilineTextAlignment(.leading)
@@ -131,12 +131,12 @@ struct ConnectFlatSectionHeader: View {
     private func label(showsChevron: Bool) -> some View {
         HStack(spacing: 8) {
             Text(title)
-                .font(.system(size: 15, weight: .semibold))
+                .font(.ramp(iOS: .headline, mac: .title3, weight: .semibold))
                 .foregroundStyle(PalTokens.textPrimary)
             Spacer(minLength: 0)
             if showsChevron {
                 PalIcon("chevron.right", ink: .tertiary)
-                    .font(.system(size: 12, weight: .semibold))
+                    .font(.ramp(iOS: .caption, mac: .callout, weight: .semibold))
                     .accessibilityHidden(true)
             }
         }

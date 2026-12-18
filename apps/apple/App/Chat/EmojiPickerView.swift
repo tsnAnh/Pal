@@ -15,13 +15,13 @@ struct EmojiPickerView: View {
     var body: some View {
         VStack(spacing: 8) {
             PalTextField(String(localized: "Search emoji"), text: $query)
-                .font(.system(size: MessageMenuMetrics.textSize))
+                .font(MessageMenuMetrics.textFont)
                 .padding(.horizontal, 10)
                 .frame(height: PlatformVariant.pick(mac: 28, iOS: 36))
                 .accessibilityIdentifier("emojiSearch")
             if results.isEmpty {
                 Text("No emoji found")
-                    .font(.system(size: MessageMenuMetrics.textSize))
+                    .font(MessageMenuMetrics.textFont)
                     .foregroundStyle(PalTokens.textSecondary)
                     .frame(maxWidth: .infinity, minHeight: 60)
             } else {
@@ -39,7 +39,7 @@ struct EmojiPickerView: View {
     private func cell(_ emoji: String) -> some View {
         Button { pick(emoji) } label: {
             Text(emoji)
-                .font(.system(size: MessageMenuMetrics.emojiSize))
+                .font(MessageMenuMetrics.emojiFont)
                 .frame(maxWidth: .infinity, minHeight: PlatformVariant.pick(mac: 30, iOS: 40))
                 .overlay {
                     if selected == emoji {

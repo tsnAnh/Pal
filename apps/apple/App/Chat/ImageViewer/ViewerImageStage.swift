@@ -48,14 +48,14 @@ private struct ViewerImageStage: View {
         VStack(spacing: 2) {
             if let loaded, loaded.id == image.id {
                 Text(ViewerCaption.text(name: image.reference.name, pixelSize: pixelSize(of: loaded.image)))
-                    .font(.system(size: 12))
+                    .font(.subheadline)
                     .foregroundStyle(PalTokens.textTertiary)
                     .lineLimit(1)
                     .accessibilityIdentifier("imageViewerCaption")
             }
             if let position = state.positionLabel {
                 Text(position)
-                    .font(.system(size: 11))
+                    .font(.subheadline)
                     .foregroundStyle(PalTokens.textTertiary)
                     .accessibilityIdentifier("imageViewerPosition")
             }
@@ -120,11 +120,11 @@ private struct ViewerImagePhase: View {
 
     private func failure(_ message: String) -> some View {
         VStack(spacing: 10) {
-            PalIcon("photo.badge.exclamationmark", ink: .secondary).font(.system(size: 32))
+            PalIcon("photo.badge.exclamationmark", ink: .secondary).font(.largeTitle)
             Text(message).multilineTextAlignment(.center)
             Button(action: retry) {
                 Text("Retry")
-                    .font(.system(size: 13))
+                    .font(.body)
                     .foregroundStyle(PalTokens.textPrimary)
                     .padding(.horizontal, 16)
                     .padding(.vertical, 6)

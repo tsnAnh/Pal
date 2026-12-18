@@ -8,7 +8,7 @@ struct MacKeycap: View {
 
     var body: some View {
         Text(glyph)
-            .font(.system(size: 10, weight: .medium))
+            .font(.caption.weight(.medium))
             .foregroundStyle(PalTokens.textSecondary)
             .padding(.horizontal, 4)
             .frame(minWidth: 19, minHeight: 19)
@@ -77,12 +77,12 @@ struct MacShortcutSettingsSection: View {
         VStack(alignment: .leading, spacing: 6) {
             HStack(spacing: 8) {
                 Text(String(localized: action.localizedTitle))
-                    .font(.system(size: 12))
+                    .font(.body)
                     .foregroundStyle(PalTokens.textPrimary)
                 Spacer(minLength: 8)
                 if !store.bindings.isDefault(action) {
                     Button { reset(action) } label: {
-                        PalIcon("arrow.counterclockwise", ink: .secondary).font(.system(size: 11))
+                        PalIcon("arrow.counterclockwise", ink: .secondary).font(.subheadline)
                     }
                     .buttonStyle(.plain)
                     .foregroundStyle(PalTokens.textSecondary)
@@ -94,7 +94,7 @@ struct MacShortcutSettingsSection: View {
             }
             if let message = refusal, message.action == action {
                 Text(message.message)
-                    .font(.system(size: 11))
+                    .font(.subheadline)
                     .foregroundStyle(Color(theme.palette.destructive))
                     .accessibilityIdentifier("shortcutRefusal-\(action.rawValue)")
             }
@@ -112,11 +112,11 @@ struct MacShortcutSettingsSection: View {
         return Button { toggleRecording(action) } label: {
             Group {
                 if isRecording {
-                    Text("Type shortcut").font(.system(size: 11)).foregroundStyle(PalTokens.textSecondary)
+                    Text("Type shortcut").font(.subheadline).foregroundStyle(PalTokens.textSecondary)
                 } else if let chord = store.chord(for: action) {
                     HStack(spacing: 2) { ForEach(Array(chord.glyphs.enumerated()), id: \.offset) { MacKeycap(glyph: $0.element) } }
                 } else {
-                    Text("None").font(.system(size: 11)).foregroundStyle(PalTokens.textTertiary)
+                    Text("None").font(.subheadline).foregroundStyle(PalTokens.textTertiary)
                 }
             }
             .padding(.horizontal, 8)
@@ -147,7 +147,7 @@ struct MacShortcutSettingsSection: View {
             confirm = String(localized: "Use Anyway")
         }
         return HStack(spacing: 8) {
-            Text(message).font(.system(size: 11)).foregroundStyle(PalTokens.textSecondary)
+            Text(message).font(.subheadline).foregroundStyle(PalTokens.textSecondary)
             Spacer(minLength: 8)
             Button("Cancel") { stopRecording() }.glassButtonStyle()
                 .accessibilityIdentifier("shortcutConflictCancel")

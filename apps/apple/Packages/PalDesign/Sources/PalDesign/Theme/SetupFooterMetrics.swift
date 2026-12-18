@@ -9,7 +9,6 @@ public enum SetupButtonRole: Sendable {
 
 public struct SetupFooterMetrics: Equatable, Sendable {
     public let buttonHeight: CGFloat
-    public let buttonTextSize: CGFloat
     public let buttonSidePadding: CGFloat
     public let primarySidePadding: CGFloat
     public let backMinimumWidth: CGFloat
@@ -20,13 +19,13 @@ public struct SetupFooterMetrics: Equatable, Sendable {
     public static let fadeHeight: CGFloat = 24
 
     public static let mac = SetupFooterMetrics(
-        buttonHeight: 38, buttonTextSize: PalTextStyle.rowTitle.size, buttonSidePadding: 22, primarySidePadding: 26,
+        buttonHeight: 38, buttonSidePadding: 22, primarySidePadding: 26,
         backMinimumWidth: 96, primaryMinimumWidth: 160, buttonSpacing: 10,
         insets: EdgeInsets(top: 16, leading: 24, bottom: 20, trailing: 24)
     )
 
     public static let phone = SetupFooterMetrics(
-        buttonHeight: 52, buttonTextSize: 17, buttonSidePadding: 22, primarySidePadding: 26,
+        buttonHeight: 52, buttonSidePadding: 22, primarySidePadding: 26,
         backMinimumWidth: 96, primaryMinimumWidth: 160, buttonSpacing: 10,
         insets: EdgeInsets(top: 16, leading: 20, bottom: 28, trailing: 20)
     )
@@ -63,19 +62,17 @@ private struct SetupButtonLabelModifier: ViewModifier {
     let role: SetupButtonRole
     let fillsWidth: Bool
     @ScaledMetric private var height: CGFloat
-    @ScaledMetric private var textSize: CGFloat
 
     init(metrics: SetupFooterMetrics, role: SetupButtonRole, fillsWidth: Bool) {
         self.metrics = metrics
         self.role = role
         self.fillsWidth = fillsWidth
         _height = ScaledMetric(wrappedValue: metrics.buttonHeight, relativeTo: .body)
-        _textSize = ScaledMetric(wrappedValue: metrics.buttonTextSize, relativeTo: .body)
     }
 
     func body(content: Content) -> some View {
         content
-            .font(.system(size: textSize))
+            .font(.body)
             .padding(.horizontal, metrics.sidePadding(for: role))
             .frame(minWidth: metrics.minimumWidth(for: role), maxWidth: fillsWidth ? .infinity : nil, minHeight: height)
     }

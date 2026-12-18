@@ -139,7 +139,7 @@ struct MacShortcutsSheet: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             Text("Keyboard shortcuts")
-                .font(.system(size: 14, weight: .medium))
+                .font(.body.weight(.medium))
                 .foregroundStyle(PalTokens.textPrimary)
                 .accessibilityAddTraits(.isHeader)
                 .padding(.leading, PalMetrics.macPanelTitleClearance)
@@ -162,7 +162,7 @@ struct MacShortcutsSheet: View {
             ForEach(sections) { section in
                 VStack(alignment: .leading, spacing: 3) {
                     Text(section.title)
-                        .font(.system(size: 12))
+                        .font(.body)
                         .foregroundStyle(PalTokens.textPrimary)
                         .frame(height: 16)
                     VStack(spacing: 0) {
@@ -182,18 +182,18 @@ struct MacShortcutsSheet: View {
     private func rowView(_ row: MacShortcutRow) -> some View {
         HStack(spacing: 8) {
             Text(row.title)
-                .font(.system(size: 13))
+                .font(.body)
                 .foregroundStyle(PalTokens.textPrimary)
             if let caption = row.caption {
                 Text(caption)
-                    .font(.system(size: 11))
+                    .font(.subheadline)
                     .foregroundStyle(PalTokens.textTertiary)
             }
             Spacer(minLength: 8)
             HStack(spacing: 5) {
                 ForEach(Array(row.chords.enumerated()), id: \.offset) { index, chord in
                     if index > 0 {
-                        Text(row.joiner).font(.system(size: 10)).foregroundStyle(PalTokens.textTertiary)
+                        Text(row.joiner).font(.caption).foregroundStyle(PalTokens.textTertiary)
                     }
                     HStack(spacing: 2) {
                         ForEach(Array(chord.enumerated()), id: \.offset) { _, glyph in MacKeycap(glyph: glyph) }

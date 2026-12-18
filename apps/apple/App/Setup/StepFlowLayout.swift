@@ -39,7 +39,6 @@ enum StepperMetrics {
     static let contentMargin: CGFloat = 24
     static let contentTop: CGFloat = 22
     static let logoSize: CGFloat = 28
-    static let stepTitleSize: CGFloat = 20
 }
 
 private struct StepTitleStyle: ViewModifier {
@@ -47,7 +46,7 @@ private struct StepTitleStyle: ViewModifier {
 
     func body(content: Content) -> some View {
         switch layout {
-        case .stepper: content.font(.system(size: StepperMetrics.stepTitleSize, weight: .semibold))
+        case .stepper: content.font(.title3.weight(.semibold))
         case .stacked, .rail: content.hermesText(.sheetTitle)
         }
     }

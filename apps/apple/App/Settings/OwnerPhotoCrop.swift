@@ -111,14 +111,14 @@ struct OwnerPhotoZoomRow: View {
 
     var body: some View {
         HStack(spacing: 12) {
-            PalIcon("photo", ink: .secondary).font(.system(size: 12))
+            PalIcon("photo", ink: .secondary).font(.ramp(iOS: .caption, mac: .callout))
             Slider(
                 value: Binding(get: { model.crop.zoom }, set: { model.zoom(to: $0) }),
                 in: PhotoCrop.zoomRange
             )
             .accessibilityLabel(Text("Zoom"))
             .accessibilityIdentifier("ownerPhotoZoom")
-            PalIcon("photo", ink: .secondary).font(.system(size: 19))
+            PalIcon("photo", ink: .secondary).font(.ramp(iOS: .title3, mac: .title2))
         }
         .accessibilityElement(children: .contain)
     }
@@ -142,11 +142,11 @@ struct OwnerPhotoCropStep: View {
         VStack(spacing: 0) {
             if showsHeading {
                 Text("Position your photo")
-                    .font(.system(size: 17, weight: .semibold))
+                    .font(.ramp(iOS: .headline, mac: .title3, weight: .semibold))
                     .foregroundStyle(PalTokens.textPrimary)
                     .accessibilityAddTraits(.isHeader)
                 Text("This is how it will look next to your name.")
-                    .font(.system(size: 13))
+                    .font(.ramp(iOS: .footnote, mac: .body))
                     .foregroundStyle(PalTokens.textSecondary)
                     .padding(.top, 8)
             }
@@ -157,7 +157,7 @@ struct OwnerPhotoCropStep: View {
                 .padding(.top, 18)
             if let failure = model.failure {
                 Text(failure)
-                    .font(.system(size: 11.5))
+                    .font(.ramp(iOS: .caption, mac: .subheadline))
                     .foregroundStyle(Color(theme.palette.destructive))
                     .multilineTextAlignment(.center)
                     .padding(.top, 10)
@@ -179,7 +179,7 @@ struct OwnerPhotoCropStep: View {
             if showsCancel {
                 Button("Cancel", action: cancel)
                     .buttonStyle(.plain)
-                    .font(.system(size: 13))
+                    .font(.ramp(iOS: .footnote, mac: .body))
                     .foregroundStyle(PalTokens.textSecondary)
                     .frame(height: 32)
                     .padding(.top, 6)

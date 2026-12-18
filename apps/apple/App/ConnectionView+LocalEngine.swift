@@ -35,7 +35,7 @@ extension ConnectionView {
         #if os(macOS)
         if showsLocalEngineSetup {
             Text("No server? Run Pal on this Mac.")
-                .font(.system(size: SignInMetrics.footnoteSize + 1))
+                .font(.ramp(iOS: .caption, mac: .subheadline))
                 .foregroundStyle(tone.secondaryText)
                 .multilineTextAlignment(.center)
                 .padding(.top, SignInMetrics.cardToMessage)
@@ -71,10 +71,10 @@ private struct LocalEngineRunningCard: View {
                 .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 1) {
                 Text("Pal is running on this Mac")
-                    .font(.system(size: SignInMetrics.rowTextSize, weight: .semibold))
+                    .font(.headline)
                     .foregroundStyle(tone.primaryText)
                 Text("Ready to sign in")
-                    .font(.system(size: SignInMetrics.checkingSize))
+                    .font(.ramp(iOS: .footnote, mac: .body))
                     .foregroundStyle(tone.secondaryText)
             }
             Spacer(minLength: 8)
@@ -82,7 +82,7 @@ private struct LocalEngineRunningCard: View {
                 Task { await engine.continueWithRunningEngine() }
             } label: {
                 Text("Continue")
-                    .font(.system(size: SignInMetrics.checkingSize + 1))
+                    .font(.ramp(iOS: .subheadline, mac: .body))
                     .foregroundStyle(tone.primaryText)
                     .padding(.horizontal, 6)
                     .frame(minHeight: 22)

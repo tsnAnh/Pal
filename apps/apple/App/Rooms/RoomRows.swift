@@ -27,7 +27,7 @@ struct RoomEventRow: View {
                     .padding(.top, 10)
                 if !event.text.isEmpty { AssistantBubble(text: event.text, parsed: ParsedMarkdown.cached(event.text), highlight: "", isCurrentMatch: false) }
             } else if !event.text.isEmpty {
-                UserBubble(text: event.text, delivery: .sent, accent: nil, highlight: "", isCurrentMatch: false, retry: { _ in })
+                UserBubble(text: event.text, delivery: .sent, highlight: "", isCurrentMatch: false, retry: { _ in })
                     .padding(.top, 10)
             }
             ForEach(event.attachments) { attachment in
@@ -106,7 +106,7 @@ private struct RoomChip: ViewModifier {
             .hermesText(.chip)
             .foregroundStyle(Color(theme.palette.chipText))
             .padding(.horizontal, PalMetrics.chipHorizontalPadding)
-            .frame(height: PalMetrics.chipHeight)
+            .frame(minHeight: PalMetrics.chipHeight)
             .background(Color(theme.palette.chipFill), in: Capsule())
             .contentShape(Capsule())
     }
