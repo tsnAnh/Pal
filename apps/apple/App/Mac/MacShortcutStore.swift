@@ -93,7 +93,7 @@ extension ShortcutAction {
         case .findInChat: "Find in Chat"
         case .previousBot: "Previous Bot"
         case .nextBot: "Next Bot"
-        case .compactSidebar: "Compact Sidebar"
+        case .toggleSidebar: "Toggle Sidebar"
         case .details: "Bot Details"
         case .connectApps: "Connect Apps"
         }

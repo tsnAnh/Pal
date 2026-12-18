@@ -33,8 +33,8 @@ struct MacCommands: Commands {
             item(.searchAlternate) { router.openSearch() }
         }
         CommandGroup(replacing: .sidebar) {
-            item(.compactSidebar) { shell.toggleCompact() }
-            item(.details) { shell.toggleInspector() }
+            item(.toggleSidebar) { shell.toggleSidebar() }
+            item(.details) { shell.toggleDetails() }
             item(.connectApps) { router.presentConnectApps() }
         }
         CommandMenu("Bots") {
@@ -110,7 +110,7 @@ struct MacShortcutsSheet: View {
                 row(.newBot, "New Bot"),
                 MacShortcutRow(id: "send", title: "Send", caption: "⇧↩ for new line", chords: [["↩"]]),
                 MacShortcutRow(id: "goToBot", title: "Go to Bot", chords: [["⌘", "1–9"]]),
-                row(.compactSidebar, "Compact sidebar"),
+                row(.toggleSidebar, "Show or hide sidebar"),
                 row(.settings, "Settings"),
                 row(.shortcuts, "Keyboard shortcuts")
             ]),

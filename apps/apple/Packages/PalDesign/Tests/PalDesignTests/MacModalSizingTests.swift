@@ -13,12 +13,11 @@ struct MacModalSizingTests {
         #expect(MacModalSizing.frame(window: window) == expected)
     }
 
-    @Test func theWindowMinimumGetsTheFloorWhichIsAboveSeventyAndBelowNinetyPercent() {
+    @Test func theWindowMinimumGetsTheHeightFloorAndAWidthInsideTheNinetyPercentCeiling() {
         let minimum = CGSize(width: MacLayoutMetrics.windowMin, height: MacLayoutMetrics.windowMinHeight)
         let frame = MacModalSizing.frame(window: minimum)
-        #expect(frame == MacModalSizing.floorSize)
-        #expect(frame.width > minimum.width * MacModalSizing.windowFraction && frame.height > minimum.height * MacModalSizing.windowFraction)
-        #expect(frame.width < minimum.width * MacModalSizing.ceilingFraction && frame.height < minimum.height * MacModalSizing.ceilingFraction)
+        #expect(frame == CGSize(width: 612, height: MacModalSizing.floorSize.height))
+        #expect(frame.width <= minimum.width * MacModalSizing.ceilingFraction && frame.height <= minimum.height * MacModalSizing.ceilingFraction)
     }
 
     @Test func aWindowSmallerThanTheFloorKeepsThePanelAtTheNinetyPercentCeiling() {

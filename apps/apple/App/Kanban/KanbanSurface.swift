@@ -100,7 +100,6 @@ struct KanbanPage<Content: View>: View {
         }
         #if os(macOS)
         .navigationBarBackButtonHidden(true)
-        .toolbar(.hidden, for: .windowToolbar)
         #endif
     }
 

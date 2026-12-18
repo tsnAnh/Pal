@@ -41,7 +41,7 @@ struct MacInspector: View {
         .overlay(alignment: .topTrailing) {
             InspectorCloseButton(profile: profile, routines: routines, suggestions: suggestions, creation: $creation)
         }
-        .background(PalTokens.content)
+        .background(PalTokens.sidebar)
         .overlay(alignment: .leading) { PalHairline(axis: .vertical) }
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("botProfileScreen")
@@ -117,7 +117,7 @@ private struct InspectorCloseButton: View {
                 .fixedSize()
                 .accessibilityLabel(Text("More"))
                 .accessibilityIdentifier("profileMoreButton")
-                SheetGlassButton(escapes: false, accessibilityIdentifier: "inspectorClose") { shell.showsInspector = false }
+                SheetGlassButton(escapes: false, accessibilityIdentifier: "inspectorClose") { shell.hideDetails() }
             }
         }
         .padding(.top, 12)
