@@ -11,10 +11,7 @@ final class ClaudeLoginE2ETests: E2ETestCase {
     private func rejectMalformedToken(_ mode: AppearanceMode, _ name: String) {
         let app = launch(resetCredentials: true, extraArguments: ["-\(AppearanceStore.defaultsKey)", mode.rawValue])
         signInIfNeeded(app)
-        let avatar = app.buttons["userAvatarButton"]
-        waitFor(avatar, timeout: 30, "avatar button")
-        avatar.tap()
-        waitFor(element(app, "settingsSheet"), timeout: 15, "settings sheet")
+        openSettingsFromAccount(app)
         let row = element(app, "settingsClaudeLoginRow")
         for _ in 0..<8 where !(row.exists && row.isHittable) { app.swipeUp() }
         waitFor(row, timeout: 5, "Claude login row")

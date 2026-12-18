@@ -158,14 +158,7 @@ final class ChangePasswordE2ETests: E2ETestCase {
     }
 
     private func openAccount(_ app: XCUIApplication) {
-        let avatar = app.buttons["userAvatarButton"]
-        waitFor(avatar, timeout: 30, "avatar button")
-        let sheet = element(app, "settingsSheet")
-        for _ in 0..<3 where !sheet.exists {
-            avatar.tap()
-            _ = sheet.waitForExistence(timeout: 5)
-        }
-        waitFor(sheet, timeout: 10, "settings sheet")
+        openSettingsFromAccount(app)
         let account = app.buttons["settingsAccountRow"]
         waitFor(account, timeout: 15, "account row")
         account.tap()
