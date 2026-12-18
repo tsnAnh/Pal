@@ -45,24 +45,37 @@ public enum PalMetrics {
     public static let largePillHorizontalPadding: CGFloat = 40
 
     public static let searchBarHeight: CGFloat = 48
-    public static let searchBarHorizontalMargin: CGFloat = 28
+    public static let searchBarHorizontalMargin: CGFloat = screenMargin
     public static let searchBarBottomPadding: CGFloat = -4
-    public static let searchBarLeadingButtonGap: CGFloat = 12
+    public static let searchBarButtonGap: CGFloat = 8
+    public static let searchBarPromptLine: CGFloat = 22
+    public static let searchBarPromptPadding: CGFloat = 12
 
     public static let homeHeaderTopPadding: CGFloat = 0
     public static let heroDiameter: CGFloat = 88
     public static let heroAvatarFrame: CGFloat = 127
-    public static let heroNameGap: CGFloat = 10
-    public static let heroRowSpacing: CGFloat = 22
-    public static let heroTopPadding: CGFloat = 36
-    public static let homeRowPitch: CGFloat = 66
-    public static let denseHomeRowPitch: CGFloat = 58
+    public static let heroNameGap: CGFloat = 8
+    public static let heroCellWidth: CGFloat = 96
+    public static let heroAccessibilityCellWidth: CGFloat = 260
+    public static let heroSpacing: CGFloat = 20
+    public static let heroRowSpacing: CGFloat = 16
+    public static let heroTopPadding: CGFloat = 10
+    public static let homeRowPitch: CGFloat = 64
+    public static let denseHomeRowPitch: CGFloat = 56
     public static let denseHomeRowAvatarSlot: CGFloat = 36
     public static let denseHomeRowAvatarFrame: CGFloat = 43
-    public static let homeRowAvatarFrame: CGFloat = 53
-    public static let homeRowAvatarSlot: CGFloat = 44
-    public static let homeRowInset: CGFloat = 16
+    public static let homeRowAvatarFrame: CGFloat = 48
+    public static let homeRowAvatarSlot: CGFloat = 40
+    public static let homeRowInset: CGFloat = screenMargin
+    public static let homeRowGap: CGFloat = 12
+    public static let homeRowVerticalPadding: CGFloat = 12
     public static let homeRowTextGap: CGFloat = 2
+    public static let homeRowDividerInset: CGFloat = homeRowInset + homeRowAvatarSlot + homeRowGap
+    public static let unreadDotDiameter: CGFloat = 8
+    public static let homeEmptyTopGap: CGFloat = 24
+    public static let homeEmptyHorizontalPadding: CGFloat = 32
+    public static let homeEmptyPillHeight: CGFloat = 44
+    public static let homeEmptyPillHorizontalPadding: CGFloat = 20
 
     public static let pickerCell: CGFloat = 60
     public static let pickerShapeFrame: CGFloat = 51
