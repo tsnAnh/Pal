@@ -96,6 +96,17 @@ def test_baselined_violation_in_unchanged_file_does_not_fail(repo: Path, binary:
 
 
 @pytest.mark.allow_network
+def test_moved_file_is_judged_only_when_its_content_changed(repo: Path, binary: Path) -> None:
+    (repo / sl.IOS / "Feature").mkdir()
+    _git(repo, "mv", f"{sl.IOS}/App/Legacy.swift", f"{sl.IOS}/Feature/Legacy.swift")
+    code, report = sl.run(repo, None, None, binary)
+    assert code == 0, report
+    _write(repo, f"{sl.IOS}/Feature/Legacy.swift", BAD + "let moved = 1\n")
+    code, report = sl.run(repo, None, None, binary)
+    assert code == 1 and "Legacy.swift" in report, report
+
+
+@pytest.mark.allow_network
 def test_new_violation_in_changed_baselined_file_fails(repo: Path, binary: Path) -> None:
     _write(repo, f"{sl.IOS}/App/Legacy.swift", BAD + "let x = 1;\n")
     code, report = sl.run(repo, None, None, binary)

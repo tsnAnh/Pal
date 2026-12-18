@@ -105,9 +105,26 @@ def resolve_binary(cache: Path | None = None) -> Path:
 
 def changed_swift(root: Path, base: str | None, head: str | None) -> list[str]:
     base = base or gitio.default_base(root, head if head and gitio.commit_or_none(root, head) else "HEAD")
-    paths = {c.new for c in gitio.changed_files(root, base, head) if c.new}
-    return sorted(p for p in paths if p.startswith(IOS + "/") and p.endswith(".swift")
-                  and (root / p).is_file() and "/.build/" not in p)
+    changes = [c for c in gitio.changed_files(root, base, head)
+               if c.new and c.new.startswith(IOS + "/") and c.new.endswith(".swift")
+               and (root / c.new).is_file() and "/.build/" not in c.new]
+    renamed = [c for c in changes if c.status == "R" and c.old]
+    unchanged = {c.new for c, before, after in zip(renamed, _blob_ids(root, base, [c.old for c in renamed]),
+                                                    _blob_ids(root, head, [c.new for c in renamed]))
+                 if before == after}
+    return sorted({c.new for c in changes} - unchanged)
+
+
+def _blob_ids(root: Path, tree: str | None, paths: list[str]) -> list[str]:
+    if not paths:
+        return []
+    if tree is None:
+        cmd, lines = ["git", "hash-object", "--stdin-paths"], paths
+    else:
+        cmd, lines = ["git", "cat-file", "--batch-check=%(objectname)"], [f"{tree}:{p}" for p in paths]
+    out = subprocess.run(cmd, cwd=root, input="\n".join(lines) + "\n", capture_output=True, text=True, encoding="utf-8",
+                         timeout=120, check=True).stdout
+    return out.splitlines()
 
 
 def _swiftlint(binary: Path, root: Path, args: list[str]) -> subprocess.CompletedProcess[str]:
