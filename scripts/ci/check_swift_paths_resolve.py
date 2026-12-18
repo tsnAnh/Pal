@@ -42,7 +42,7 @@ def resolves(root: Path, rel: str) -> bool:
     return _has_file(root / rel)
 
 
-def _text_paths(text: str) -> Iterator[str]:
+def text_paths(text: str) -> Iterator[str]:
     for match in APP_PATH.finditer(text):
         yield match.group(0)
 
@@ -71,7 +71,7 @@ def _json_findings(root: Path) -> Iterator[tuple[str, int, str]]:
     for path in sorted(root.glob(".*.json")):
         text = path.read_text(encoding="utf-8-sig")
         for value in _json_file_values(json.loads(text)):
-            for rel in _text_paths(value):
+            for rel in text_paths(value):
                 yield f"apps/apple/{path.name}", _json_line(text, value), rel
 
 
@@ -79,7 +79,7 @@ def _allowlist_findings(ci: Path) -> Iterator[tuple[str, int, str]]:
     for path in sorted(ci.glob("*_allowlist.txt")):
         for number, line in enumerate(path.read_text(encoding="utf-8-sig").splitlines(), 1):
             if not line.lstrip().startswith("#"):
-                for rel in _text_paths(line):
+                for rel in text_paths(line):
                     yield f"scripts/ci/{path.name}", number, rel
 
 
@@ -117,7 +117,7 @@ def _parts_path(root: Path, nodes: list[ast.expr]) -> str | None:
     return "/".join(parts)
 
 
-def _script_paths(root: Path, tree: ast.Module) -> Iterator[tuple[int, str]]:
+def script_paths(root: Path, tree: ast.Module) -> Iterator[tuple[int, str, bool]]:
     consumed = {id(value) for node in ast.walk(tree) if isinstance(node, ast.JoinedStr) for value in node.values}
     joined: set[int] = set()
     for node in ast.walk(tree):
@@ -130,18 +130,18 @@ def _script_paths(root: Path, tree: ast.Module) -> Iterator[tuple[int, str]]:
             path, members = _parts_path(root, node.elts), node.elts
         if path is not None:
             consumed.update(id(n) for n in members)
-            yield node.lineno, path
+            yield node.lineno, path, True
     for node in ast.walk(tree):
         value = _literal(node) if isinstance(node, ast.expr) else None
         if value is not None and id(node) not in consumed:
-            for rel in _text_paths(value):
-                yield node.lineno, rel
+            for rel in text_paths(value):
+                yield node.lineno, rel, False
 
 
 def _script_findings(root: Path, ci: Path) -> Iterator[tuple[str, int, str]]:
     for path in sorted(ci.glob("check_swift_*.py")):
         tree = ast.parse(path.read_text(encoding="utf-8-sig"), filename=str(path))
-        for line, rel in _script_paths(root, tree):
+        for line, rel, _ in script_paths(root, tree):
             yield f"scripts/ci/{path.name}", line, rel
 
 

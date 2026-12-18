@@ -156,6 +156,7 @@ _GUARDS = {
     "swift-entitlements": ["scripts/ci/check_swift_entitlements.py"],
     "swift-paths-resolve": ["scripts/ci/check_swift_paths_resolve.py"],
     "swift-platform-homes": ["scripts/ci/check_swift_platform_homes.py"],
+    "swift-split-maps": ["apps/apple/Scripts/split/split.py", "check"],
     "provider-logos": ["scripts/ci/check_provider_logos.py"],
     "connector-logos": ["scripts/ci/check_connector_logos.py"],
     "backend-imports": ["scripts/ci/check_backend_imports.py"],
