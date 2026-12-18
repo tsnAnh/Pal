@@ -85,10 +85,10 @@ final class AppRouter {
     }
 
     func presentKanban() {
-        if Self.pushesKanban {
-            if path.last != .kanban { push(.kanban) }
-        } else {
-            sheet = .kanban
+        switch Self.kanbanPlacement {
+        case .pushed: if path.last != .kanban { push(.kanban) }
+        case .mainColumn: path = [.kanban]
+        case .cover: sheet = .kanban
         }
     }
 
@@ -97,11 +97,13 @@ final class AppRouter {
         set { if !newValue, sheet == .kanban { dismissSheet() } }
     }
 
-    private static var pushesKanban: Bool {
+    private enum KanbanPlacement { case pushed, mainColumn, cover }
+
+    private static var kanbanPlacement: KanbanPlacement {
         #if os(iOS)
-        UIDevice.current.userInterfaceIdiom == .phone
+        UIDevice.current.userInterfaceIdiom == .phone ? .pushed : .cover
         #else
-        false
+        .mainColumn
         #endif
     }
 

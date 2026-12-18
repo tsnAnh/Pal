@@ -72,7 +72,7 @@ class E2ETestCase: XCTestCase {
         let app = XCUIApplication()
         let reset = resetCredentials || !Self.credentialsResetThisRun
         Self.credentialsResetThisRun = true
-        app.launchArguments = (reset ? ["-hermes-reset-credentials"] : []) + extraArguments
+        app.launchArguments = (reset ? ["-hermes-reset-credentials"] : []) + Self.platformLaunchArguments + extraArguments
         app.launchEnvironment = environment
         app.launch()
         #if os(macOS)
@@ -83,6 +83,12 @@ class E2ETestCase: XCTestCase {
 
     #if os(macOS)
     private static let macAppBundleID = "dev.tsnanh.pal.development"
+    private static let platformLaunchArguments = ["-ApplePersistenceIgnoreState", "YES"]
+    #else
+    private static let platformLaunchArguments: [String] = []
+    #endif
+
+    #if os(macOS)
 
     private func presentMainWindow(_ app: XCUIApplication) {
         guard !app.windows.firstMatch.waitForExistence(timeout: 3) else { return }
@@ -117,11 +123,15 @@ class E2ETestCase: XCTestCase {
     }
 
     private func signInThenSettle(_ app: XCUIApplication) {
-        if roster(app).waitForExistence(timeout: 15) { return }
+        if workspace(app).waitForExistence(timeout: 15) {
+            showSidebarIfHidden(app)
+            return
+        }
         enterAddress(app)
         enterNativeCredentials(app, password: env.password)
         app.buttons["signInButton"].hit()
-        XCTAssertTrue(roster(app).waitForExistence(timeout: 40), app.debugDescription)
+        XCTAssertTrue(workspace(app).waitForExistence(timeout: 40), app.debugDescription)
+        showSidebarIfHidden(app)
     }
 
     func enterAddress(_ app: XCUIApplication) {
@@ -147,6 +157,18 @@ class E2ETestCase: XCTestCase {
 
     func roster(_ app: XCUIApplication) -> XCUIElement {
         app.descendants(matching: .any)["rosterScreen"]
+    }
+
+    private func workspace(_ app: XCUIApplication) -> XCUIElement {
+        app.descendants(matching: .any).matching(NSPredicate(format: "identifier IN %@", ["rosterScreen", "sidebarCollapsed"])).firstMatch
+    }
+
+    private func showSidebarIfHidden(_ app: XCUIApplication) {
+        #if os(macOS)
+        guard !roster(app).exists, app.descendants(matching: .any)["sidebarCollapsed"].exists else { return }
+        app.buttons["sidebarToggle"].firstMatch.hit()
+        XCTAssertTrue(roster(app).waitForExistence(timeout: 10), "the hidden sidebar comes back for the test")
+        #endif
     }
 
     func openBot(_ app: XCUIApplication, _ name: String) {

@@ -121,7 +121,7 @@ class MacPerfTourCase: BotProfileTestCase {
     }
 
     func ensureExpandedSidebar() {
-        guard el("sidebarRail").exists else { return }
+        guard el("sidebarCollapsed").exists else { return }
         app.typeKey("b", modifierFlags: .command)
         waitFor(el("sidebarExpanded"), timeout: 10, "expanded sidebar")
     }

@@ -11,7 +11,8 @@ Rules (each finding names the file, line and the fix):
 
 * mac-metric-literal: a window, sidebar, rail, inspector or chat-column width declared as a literal outside MacLayoutMetrics.
 * mac-window-literal: ``defaultSize(width:)`` or a ``minWidth``/``idealWidth``/``frame(width:)`` literal of 100 or more in the shell files.
-* mac-window-min: ``MacLayoutMetrics.windowMin`` is not derived from the widest sidebar plus the minimum chat column.
+* mac-window-min: ``MacLayoutMetrics.windowMin`` is narrower than the minimum chat column (below its dock width the
+  sidebar collapses, so the narrowest window only has to hold the chat column).
 * mac-shell-stack: ``MacShellView`` lays the shell out with a stack instead of ``MacShellLayout``.
 * mac-row-unbounded: a ``LazyVStack`` of sidebar rows or a ``Mac*Row`` view that is not bounded with ``.boundedToColumn()``.
 * mac-row-fixed-size: ``fixedSize()`` or ``fixedSize(horizontal: true)`` inside a ``Mac*Row`` view.
@@ -37,8 +38,8 @@ APP_FILE = "App/PalApp.swift"
 CHAT_PLATFORM = "App/Platform/ChatPlatform.swift"
 ROOM_ROWS = "App/Rooms/RoomListRows.swift"
 MAC_SHELL = "MacShell.swift"
-MAC_SHELL_NAMES = (MAC_SHELL, "MacSidebar.swift", "MacSidebarRail.swift", "MacSidebarHero.swift", "MacInspector.swift")
-MAC_ROW_NAMES = ("MacSidebar.swift", "MacSidebarRail.swift")
+MAC_SHELL_NAMES = (MAC_SHELL, "MacSidebar.swift", "MacSidebarHero.swift", "MacInspector.swift")
+MAC_ROW_NAMES = ("MacSidebar.swift",)
 METRIC_LITERAL = re.compile(
     r"\b(?:let|var)\s+(sidebarWidth\w*|railWidth|inspectorWidth|chatColumn\w*|windowMin\w*|defaultWindow\w*)\b[^=\n]*=\s*\d"
 )
@@ -84,19 +85,29 @@ def _literal_findings(root: Path) -> list[str]:
     return found
 
 
+def _declared_width(lines: list[str], name: str) -> tuple[int, float] | None:
+    pattern = re.compile(rf"\b{name}\b[^=\n]*=\s*([\d_]+(?:\.\d+)?)\s*$")
+    for i, line in enumerate(lines):
+        match = pattern.search(line)
+        if match:
+            return i, float(match.group(1).replace("_", ""))
+    return None
+
+
 def _window_min_findings(root: Path) -> list[str]:
     lines = _read(root, METRICS)
     if lines is None:
         return [f"{METRICS}:1: mac-window-min: MacLayoutMetrics is missing; the Mac window fit has no owner"]
-    for i, line in enumerate(lines):
-        if re.search(r"\bwindowMin\b[^=\n]*=", line):
-            if "sidebarWidthRange.upperBound" in line and "chatColumnMin" in line:
-                return []
-            return [
-                f"{METRICS}:{i + 1}: mac-window-min: windowMin must be sidebarWidthRange.upperBound + chatColumnMin "
-                "so the window always holds the widest sidebar and a usable column"
-            ]
-    return [f"{METRICS}:1: mac-window-min: windowMin is not declared in MacLayoutMetrics"]
+    window = _declared_width(lines, "windowMin")
+    column = _declared_width(lines, "chatColumnMin")
+    if window is None or column is None:
+        return [f"{METRICS}:1: mac-window-min: windowMin and chatColumnMin must be declared as literals in MacLayoutMetrics"]
+    if window[1] < column[1]:
+        return [
+            f"{METRICS}:{window[0] + 1}: mac-window-min: windowMin must be at least chatColumnMin so the narrowest "
+            "window, with the sidebar collapsed, still holds a usable chat column"
+        ]
+    return []
 
 
 def _shell_stack_findings(root: Path) -> list[str]:

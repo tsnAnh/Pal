@@ -9,37 +9,71 @@ struct MacChatHeader: View {
     let mood: AvatarMood
 
     @Environment(MacShell.self) private var shell
+    @Environment(\.macWindowControlsInset) private var leadingInset
 
     var body: some View {
-        PalGlassContainer(spacing: 24) {
-            Button { shell.toggleInspector() } label: {
+        HStack(spacing: 12) {
+            Button { shell.showProfile() } label: {
                 HStack(spacing: 8) {
-                    BotAvatarView(spec: bot.spec, size: 22 * 1.15, mood: mood)
-                        .frame(width: 22, height: 22)
+                    BotAvatarView(spec: bot.spec, size: 20 * 1.15, mood: mood)
+                        .frame(width: 20, height: 20)
                         .opacity(activity.avatarOpacity)
-                    Text(bot.displayName)
-                        .hermesText(.botName)
-                        .foregroundStyle(PalTokens.textPrimary)
-                        .lineLimit(1)
+                    VStack(alignment: .leading, spacing: 0) {
+                        Text(bot.displayName)
+                            .font(.headline)
+                            .foregroundStyle(PalTokens.textPrimary)
+                            .lineLimit(1)
+                        MacChatStatus(activity: activity)
+                    }
                 }
-                .padding(.leading, 8)
-                .padding(.trailing, 12)
-                .frame(height: 34)
-                .palGlass(Capsule())
-                .contentShape(Capsule())
+                .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
-            .help(String(localized: "Bot details"))
+            .help(String(localized: "Bot profile"))
             .accessibilityElement(children: .ignore)
             .accessibilityLabel(Text(bot.displayName))
             .accessibilityValue(Text(activity.accessibilityValue))
-            .accessibilityHint(Text("Shows details for this bot"))
+            .accessibilityHint(Text("Shows this bot's profile"))
             .accessibilityIdentifier("chatTitle")
+            Spacer(minLength: 0)
+            MacToolbarButton(
+                systemName: "sidebar.right", label: String(localized: "Details"), identifier: "detailsToggle",
+                isOn: shell.showsDetails
+            ) { shell.toggleDetails() }
         }
-        .frame(maxWidth: .infinity)
-        .padding(.horizontal, 12)
+        .padding(.leading, 20 + leadingInset)
+        .padding(.trailing, 12)
         .frame(height: MacMetrics.topBarHeight)
+        .background(PalTokens.content)
         .paneOverflowProbe("chat.header")
+    }
+}
+
+private struct MacChatStatus: View {
+    let activity: BotActivity
+
+    @Environment(\.hermesTheme) private var theme
+
+    private var label: LocalizedStringKey {
+        switch activity {
+        case .offline: "Offline"
+        case .idle: "Online"
+        case .working: "Working"
+        case .needsInput: "Waiting for your answer"
+        }
+    }
+
+    var body: some View {
+        HStack(spacing: 4) {
+            Circle()
+                .fill(activity == .offline ? PalTokens.textTertiary : Color(theme.palette.workingDot))
+                .frame(width: 6, height: 6)
+            Text(label)
+                .font(.subheadline)
+                .foregroundStyle(PalTokens.textSecondary)
+                .lineLimit(1)
+        }
+        .accessibilityHidden(true)
     }
 }
 
