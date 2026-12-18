@@ -27,7 +27,7 @@ struct NativeAuthAPI: Sendable {
     let now: @Sendable () -> Date
     var deviceID: String?
 
-    private var boundDeviceID: String? {
+    var boundDeviceID: String? {
         deviceID.flatMap { DeviceIdentity.isValid(deviceID: $0) ? $0 : nil }
     }
 

@@ -21,11 +21,16 @@ import logging
 import os
 import secrets
 import sys
+import threading
 import time
+from dataclasses import dataclass
 from pathlib import Path
 from typing import Optional
 
-from hermes_cli.dashboard_auth import DashboardAuthProvider, InvalidCredentialsError, RefreshExpiredError, Session
+from hermes_cli.config import ConfigLayer, ConfigStore, ConfigWriteError, OnReadError, cfg_get, get_config_path
+from hermes_cli.dashboard_auth import (
+    DashboardAuthProvider, InvalidCredentialsError, PasswordChangeUnavailableError, PasswordPolicyError,
+    ProviderError, RefreshExpiredError, Session)
 from hermes_constants import get_hermes_home, hermes_home_key
 from plugins.dashboard_auth._shared import (
     NonInteractiveMixin, SkipRegistration, load_config_section, process_fallback_secret, process_unsaved_revocations,
@@ -52,6 +57,10 @@ _SCRYPT_SALT_BYTES = 16
 _SIG_LEN = hashlib.sha256().digest_size
 
 _REVOKED_PATH = Path("dashboard_auth") / "basic-revoked-sessions.json"
+
+_MIN_PASSWORD_CHARS = 12
+_MAX_PASSWORD_CHARS = 1024
+_ENV_PASSWORD_NAMES = ("HERMES_DASHBOARD_BASIC_AUTH_PASSWORD", "HERMES_DASHBOARD_BASIC_AUTH_PASSWORD_HASH")
 
 LAST_SKIP_REASON: str = ""
 
@@ -148,6 +157,40 @@ def _unsign(token: str, secret: bytes, kind: str) -> Optional[dict]:
 
 # ---- Provider ----
 
+@dataclass(frozen=True)
+class _Credential:
+    username: str
+    password_hash: str
+    key: bytes
+
+
+def _bind_credential(secret: bytes, username: str, password_hash: str, credential_id: str) -> _Credential:
+    binding = b"\0".join((b"hermes-dashboard-basic-session", username.encode(), (credential_id or password_hash).encode()))
+    return _Credential(username, password_hash, hmac.new(secret, binding, hashlib.sha256).digest())
+
+
+_ENV_MANAGED_DETAIL = "This password is set by the server's environment, so it can't be changed here."
+_ADMIN_MANAGED_DETAIL = "This sign-in is managed by your administrator, so its password can't be changed here."
+
+
+def _basic_auth_section(store: ConfigStore) -> dict:
+    section = cfg_get(store.read(ConfigLayer.EFFECTIVE, on_error=OnReadError.RAISE), "dashboard", "basic_auth",
+                      default=None)
+    return dict(section) if isinstance(section, dict) else {}
+
+
+def _password_policy_problem(new_password: str, *, current_password: str, username: str) -> str:
+    if len(new_password) < _MIN_PASSWORD_CHARS:
+        return f"Choose a password with at least {_MIN_PASSWORD_CHARS} characters."
+    if len(new_password) > _MAX_PASSWORD_CHARS:
+        return f"Choose a password with at most {_MAX_PASSWORD_CHARS} characters."
+    if hmac.compare_digest(new_password.encode("utf-8"), current_password.encode("utf-8")):
+        return "Choose a password that is different from your current one."
+    if hmac.compare_digest(new_password.casefold().encode("utf-8"), username.casefold().encode("utf-8")):
+        return "Choose a password that is not your username."
+    return ""
+
+
 class BasicAuthProvider(NonInteractiveMixin, DashboardAuthProvider):
     """Username/password provider with stateless HMAC-signed sessions."""
 
@@ -155,6 +198,7 @@ class BasicAuthProvider(NonInteractiveMixin, DashboardAuthProvider):
     display_name = "Username & Password"
     supports_password = True
     single_account = True  # one configured username
+    supports_password_change = True
     # Used refresh tokens stay valid (stateless, no reuse detection), so the gate's replay cache
     # would only let a cached rotation outlive a logout: every replay goes to the sid check.
     refresh_reuse_detection = False
@@ -180,31 +224,54 @@ class BasicAuthProvider(NonInteractiveMixin, DashboardAuthProvider):
             )
         if len(secret) < 16:
             raise ValueError("secret must be at least 16 bytes")
-        self._username = username
-        self._password_hash = password_hash
-        binding = b"\0".join((b"hermes-dashboard-basic-session", username.encode(), (credential_id or password_hash).encode()))
-        self._secret = hmac.new(secret, binding, hashlib.sha256).digest()
+        self._base_secret = secret
+        self._cred = _bind_credential(secret, username, password_hash, credential_id)
         self._ttl = max(60, int(ttl_seconds))
         self._revoked_path = get_hermes_home() / _REVOKED_PATH
         self._revoked: dict[str, int] = {}
         self._unsaved_revoked = process_unsaved_revocations(hermes_home_key())
+        self._store = ConfigStore.for_path(get_config_path())
+        self._env_managed = any(os.environ.get(name, "").strip() for name in _ENV_PASSWORD_NAMES)
+        self._lock = threading.Lock()
+        self._config_seen = self._store.version_or_none()
+        self._config_section = self._read_config_section()
+
+    @property
+    def _password_hash(self) -> str:
+        return self._cred.password_hash
 
     # ---- password login ----------------------------------------------------
 
     def complete_password_login(self, *, username: str, password: str) -> Session:
-        # Always run a scrypt verify (real hash if the username matches, else the dummy)
-        # and compare the username with compare_digest too, so neither the username nor
-        # its length leaks via timing.
-        username_ok = hmac.compare_digest(username.encode("utf-8"), self._username.encode("utf-8"))
-        password_ok = _verify_password(password, self._password_hash if username_ok else _DUMMY_HASH)
-        if not (username_ok and password_ok):
+        cred = self._current_credential()
+        if not self._credentials_match(cred, username, password):
             raise InvalidCredentialsError("invalid username or password")
-        return self._mint_session(self._username)
+        return self._mint_session(cred, cred.username)
+
+    def change_password(self, *, user_id: str, current_password: str, new_password: str) -> Session:
+        if self._env_managed:
+            raise PasswordChangeUnavailableError(_ENV_MANAGED_DETAIL)
+        with self._lock:
+            self._sync_with_config_locked(self._store.version_or_none())
+            cred = self._cred
+            if not self._credentials_match(cred, user_id, current_password):
+                raise InvalidCredentialsError("current password is wrong")
+            problem = _password_policy_problem(new_password, current_password=current_password, username=cred.username)
+            if problem:
+                raise PasswordPolicyError(problem)
+            new_hash = hash_password(new_password)
+            section = self._persist_password_hash(new_hash)
+            self._cred = _bind_credential(self._base_secret, cred.username, new_hash, "")
+            self._config_section = section
+            self._config_seen = self._store.version_or_none()
+            fresh = self._cred
+        logger.info("dashboard-auth-basic: password changed; every earlier session has ended")
+        return self._mint_session(fresh, fresh.username)
 
     # ---- session lifecycle -------------------------------------------------
 
     def verify_session(self, *, access_token: str) -> Optional[Session]:
-        payload = _unsign(access_token, self._secret, "access")
+        payload = _unsign(access_token, self._current_credential().key, "access")
         if payload is None or self._is_revoked(payload):
             return None
         return self._session(str(payload.get("sub", "")), int(payload["exp"]), access_token, "")
@@ -212,21 +279,83 @@ class BasicAuthProvider(NonInteractiveMixin, DashboardAuthProvider):
     def refresh_session(self, *, refresh_token: str) -> Session:
         if not refresh_token:
             raise RefreshExpiredError("no refresh token present in session")
-        payload = _unsign(refresh_token, self._secret, "refresh")
+        cred = self._current_credential()
+        payload = _unsign(refresh_token, cred.key, "refresh")
         if payload is None or self._is_revoked(payload):
             raise RefreshExpiredError("refresh token expired or invalid")
-        return self._mint_session(str(payload.get("sub", self._username)), str(payload["sid"]))
+        return self._mint_session(cred, str(payload.get("sub", cred.username)), str(payload["sid"]))
 
     def revoke_session(self, *, refresh_token: str) -> None:
         # Ends this login and every token renewed from it (they share its ``sid``); other logins
         # stay. Must not raise: a failed write still revokes in this process.
-        self._revoke(_unsign(refresh_token, self._secret, "refresh") if refresh_token else None)
+        self._revoke(_unsign(refresh_token, self._current_credential().key, "refresh") if refresh_token else None)
 
     def revoke_access_session(self, *, access_token: str) -> None:
         # With ``session_ttl_seconds`` above the refresh TTL, the access token is all a late logout has.
-        self._revoke(_unsign(access_token, self._secret, "access") if access_token else None)
+        self._revoke(_unsign(access_token, self._current_credential().key, "access") if access_token else None)
 
     # ---- internals ---------------------------------------------------------
+
+    @staticmethod
+    def _credentials_match(cred: _Credential, username: str, password: str) -> bool:
+        # Always run a scrypt verify (real hash if the username matches, else the dummy) and compare
+        # the username with compare_digest too, so neither the username nor its length leaks via timing.
+        username_ok = hmac.compare_digest(username.encode("utf-8"), cred.username.encode("utf-8"))
+        password_ok = _verify_password(password, cred.password_hash if username_ok else _DUMMY_HASH)
+        return username_ok and password_ok
+
+    def _current_credential(self) -> _Credential:
+        version = self._store.version_or_none()
+        if version != self._config_seen:
+            with self._lock:
+                self._sync_with_config_locked(version)
+        return self._cred
+
+    def _sync_with_config_locked(self, version: Optional[tuple]) -> None:
+        if version == self._config_seen:
+            return
+        self._config_seen = version
+        section = self._read_config_section()
+        if section is None or section == self._config_section:
+            return
+        try:
+            settings = _settings(section)
+        except SkipRegistration as skip:
+            logger.warning("dashboard-auth-basic: config.yaml no longer holds a usable credential (%s); "
+                           "keeping the current one until restart", skip.reason)
+            return
+        if str(section.get("secret") or "") != str((self._config_section or {}).get("secret") or ""):
+            self._base_secret = settings["secret"]
+        self._cred = _bind_credential(
+            self._base_secret, settings["username"], settings["password_hash"], settings["credential_id"])
+        self._ttl = max(60, int(settings["ttl_seconds"]))
+        self._config_section = section
+        logger.info("dashboard-auth-basic: reloaded the credential from config.yaml")
+
+    def _read_config_section(self) -> Optional[dict]:
+        try:
+            return _basic_auth_section(self._store)
+        # health: allow BLE001 -- an unreadable or malformed config.yaml keeps the current credential; logged
+        except Exception as exc:
+            logger.warning("dashboard-auth-basic: could not read %s (%s); keeping the current credential",
+                           self._store.config_path, type(exc).__name__)
+            return None
+
+    def _persist_password_hash(self, new_hash: str) -> dict:
+        try:
+            self._store.patch_keys(set_keys={"dashboard.basic_auth.password_hash": new_hash},
+                                   unset_keys=("dashboard.basic_auth.password",))
+        except ConfigWriteError as exc:
+            if exc.code == "config_key_locked":
+                raise PasswordChangeUnavailableError(_ADMIN_MANAGED_DETAIL) from exc
+            logger.warning("dashboard-auth-basic: could not save the new password to %s (%s)",
+                           self._store.config_path, exc.code)
+            raise ProviderError("the new password could not be saved") from exc
+        except OSError as exc:
+            logger.warning("dashboard-auth-basic: could not save the new password to %s (%s)",
+                           self._store.config_path, type(exc).__name__)
+            raise ProviderError("the new password could not be saved") from exc
+        return self._read_config_section() or {}
 
     def _revoke(self, payload: Optional[dict]) -> None:
         if payload is None or not payload.get("sid"):
@@ -266,7 +395,7 @@ class BasicAuthProvider(NonInteractiveMixin, DashboardAuthProvider):
         self._load_revoked()
         return self._revoked.get(str(sid), 0) > int(time.time())
 
-    def _mint_session(self, user_id: str, sid: str = "") -> Session:
+    def _mint_session(self, cred: _Credential, user_id: str, sid: str = "") -> Session:
         # ``jti`` gives every session its own tokens, even two minted in one second: a listener that
         # drops a session's tokens (the Webapp's sign-out) must not get them back from a later login.
         # ``sid`` names the login and survives renewals, so logout can revoke the whole chain.
@@ -277,8 +406,8 @@ class BasicAuthProvider(NonInteractiveMixin, DashboardAuthProvider):
         claims = {"sub": user_id, "jti": jti, "sid": sid}
         return self._session(
             user_id, exp,
-            _sign({**claims, "kind": "access", "exp": exp}, self._secret),
-            _sign({**claims, "kind": "refresh", "exp": now + _REFRESH_TTL_SECONDS}, self._secret))
+            _sign({**claims, "kind": "access", "exp": exp}, cred.key),
+            _sign({**claims, "kind": "refresh", "exp": now + _REFRESH_TTL_SECONDS}, cred.key))
 
     def _session(self, user_id: str, exp: int, access_token: str, refresh_token: str) -> Session:
         return Session(
@@ -342,9 +471,11 @@ def _resolve_secret(cfg_section: dict) -> bytes:
     return raw.encode("utf-8")
 
 
-def _settings() -> dict:
-    """Resolve BasicAuthProvider kwargs from env/config; raises ``SkipRegistration``."""
-    section = _load_config_basic_auth_section()
+def _settings(section: Optional[dict] = None) -> dict:
+    """Resolve BasicAuthProvider kwargs from env and *section* (default: the loaded config's
+    ``dashboard.basic_auth``); raises ``SkipRegistration``."""
+    if section is None:
+        section = _load_config_basic_auth_section()
 
     def setting(env_name: str, cfg_key: str) -> str:
         return resolve_env_or_cfg(env_name, section.get(cfg_key, ""))

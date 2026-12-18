@@ -12,8 +12,6 @@ struct MacGeneralSection: View {
     @Environment(\.openURL) private var openURL
     @State private var notifications = SystemNotifications()
     @LazyState private var sharing: DataSharingModel
-    @State private var confirmingSignOut = false
-    @State private var confirmingAdd = false
 
     init(hub: SettingsHub, connection: ConnectionModel) {
         self.hub = hub
@@ -38,11 +36,9 @@ struct MacGeneralSection: View {
         )
     }
 
-    private var accountName: String { connection.userName.isEmpty ? String(localized: "Account") : connection.userName }
-
     var body: some View {
         MacSectionPage(section: .general) {
-            accountCard
+            MacAccountCard(hub: hub, connection: connection)
             MacAboutYouCard(hub: hub)
             appearanceCard
             systemCard
@@ -51,68 +47,10 @@ struct MacGeneralSection: View {
         }
         .task { await notifications.refresh() }
         .task { await sharing.load(api: hub.api) }
-        .macConfirm(isPresented: $confirmingSignOut) {
-            MacDialogContent(String(localized: "Sign out of Pal on this device?"), actions: [
-                MacDialogAction("Sign Out", role: .destructive) { Task { await connection.signOut() } },
-                MacDialogAction("Cancel", role: .cancel)
-            ])
-        }
-        .macConfirm(isPresented: $confirmingAdd) {
-            MacDialogContent(String(localized: "Signing in with another account replaces this one on this device."), actions: [
-                MacDialogAction("Continue", role: .destructive) { Task { await connection.signOut() } },
-                MacDialogAction("Cancel", role: .cancel)
-            ])
-        }
         .macAlert(isPresented: Binding(get: { hub.message != nil }, set: { if !$0 { hub.message = nil } })) {
             MacDialogContent(String(localized: "Settings"), message: hub.message ?? "", actions: [
                 MacDialogAction("OK", role: .cancel)
             ])
-        }
-    }
-
-    private var accountCard: some View {
-        MacGroup(title: "Account") {
-            MacCard(identifier: "settingsAccountCard") {
-                HStack(spacing: 12) {
-                    InitialAvatar(initial: hub.owner.initial(fallback: connection.userInitial), diameter: 40, photo: hub.owner.photo)
-                    HStack(spacing: 6) {
-                        Text(accountName)
-                            .font(.system(size: 12, weight: .medium))
-                            .foregroundStyle(PalTokens.textPrimary)
-                            .accessibilityElement(children: .ignore)
-                            .accessibilityLabel(Text(verbatim: accountName))
-                            .accessibilityIdentifier("settingsAccountRow")
-                        if !connection.userName.isEmpty {
-                            Button {
-                                NSPasteboard.general.clearContents()
-                                NSPasteboard.general.setString(connection.userName, forType: .string)
-                            } label: {
-                                PalIcon("doc.on.doc", ink: .secondary)
-                                    .font(.system(size: 10))
-                                    .frame(width: 18, height: 18)
-                                    .contentShape(Rectangle())
-                            }
-                            .buttonStyle(.plain)
-                            .help(String(localized: "Copy"))
-                            .accessibilityLabel(Text("Copy account name"))
-                            .accessibilityIdentifier("settingsAccountCopy")
-                        }
-                    }
-                    Spacer()
-                    PalGlassContainer(spacing: 6) {
-                        HStack(spacing: 6) {
-                            Button("Add account") { confirmingAdd = true }
-                                .glassButtonStyle()
-                                .accessibilityIdentifier("accountAddRow")
-                            Button("Sign Out") { confirmingSignOut = true }
-                                .glassButtonStyle()
-                                .accessibilityIdentifier("settingsSignOutRow")
-                        }
-                    }
-                }
-                .padding(.horizontal, 15)
-                .padding(.vertical, 14)
-            }
         }
     }
 

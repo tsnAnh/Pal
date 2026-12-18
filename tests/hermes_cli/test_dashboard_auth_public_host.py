@@ -87,3 +87,15 @@ def test_a_proxy_that_rewrites_host_goes_to_the_idp_without_looping(agent, heade
 
     assert started.status_code == 302
     assert started.headers["location"].startswith(f"{PUBLIC}/auth/callback?code=")
+
+
+def test_a_native_password_sign_in_stays_on_the_host_the_app_called(agent):
+    from tests.hermes_cli.test_dashboard_auth_password_login import PasswordProvider
+
+    register_provider(PasswordProvider())
+    native = {"provider": "testpw", "code_challenge": "challenge", "code_challenge_method": "S256",
+              "redirect_uri": "http://127.0.0.1:1/callback", "state": "app-state"}
+    started = agent.get("/auth/native/authorize", params=native, follow_redirects=False)
+
+    assert (started.status_code, started.headers["location"]) == (302, "/login")
+    assert "set-cookie" in started.headers
