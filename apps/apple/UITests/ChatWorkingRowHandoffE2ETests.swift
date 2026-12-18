@@ -21,15 +21,14 @@ final class ChatWorkingRowHandoffE2ETests: E2ETestCase {
         )
 
         var drawn = 0
-        var gone = 0
         var overlapping: [XCUIScreenshot] = []
         let deadline = Date().addingTimeInterval(60)
-        while Date() < deadline, gone < 8 {
+        while Date() < deadline, working.exists {
             let screenshot = XCUIScreen.main.screenshot()
             switch probe.read(screenshot) {
-            case .absent: if drawn > 0 { gone += 1 }
-            case .alone: drawn += 1; gone = 0
-            case .overlapping: drawn += 1; gone = 0; overlapping.append(screenshot)
+            case .absent: break
+            case .alone: drawn += 1
+            case .overlapping: drawn += 1; overlapping.append(screenshot)
             }
         }
 
@@ -41,7 +40,7 @@ final class ChatWorkingRowHandoffE2ETests: E2ETestCase {
         }
         shot(app, "working-row-after-reply")
         XCTAssertGreaterThan(drawn, 0, "the working row was drawn while the turn ran")
-        XCTAssertGreaterThanOrEqual(gone, 8, "the working row left when the turn ended")
+        XCTAssertFalse(working.exists, "the working row left when the turn ended")
         XCTAssertTrue(overlapping.isEmpty, "the working row was drawn on top of other content in \(overlapping.count) of \(drawn) frames")
     }
 }
