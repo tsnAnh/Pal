@@ -182,12 +182,14 @@ struct ComposerTextRepresentable: UIViewRepresentable {
         view.autocorrectionType = .default
         view.delegate = context.coordinator
         view.accessibilityIdentifier = "composerField"
-        view.placeholderLabel.numberOfLines = 1
+        view.placeholderLabel.numberOfLines = 0
+        view.placeholderLabel.lineBreakMode = .byWordWrapping
         view.placeholderLabel.translatesAutoresizingMaskIntoConstraints = false
         view.addSubview(view.placeholderLabel)
         NSLayoutConstraint.activate([
-            view.placeholderLabel.leadingAnchor.constraint(equalTo: view.leadingAnchor),
-            view.placeholderLabel.topAnchor.constraint(equalTo: view.topAnchor),
+            view.placeholderLabel.leadingAnchor.constraint(equalTo: view.contentLayoutGuide.leadingAnchor),
+            view.placeholderLabel.topAnchor.constraint(equalTo: view.contentLayoutGuide.topAnchor),
+            view.placeholderLabel.widthAnchor.constraint(equalTo: view.frameLayoutGuide.widthAnchor),
         ])
         view.addInteraction(UIContextMenuInteraction(delegate: view))
         let tap = UITapGestureRecognizer(target: view, action: #selector(ComposerUITextView.handleTap(_:)))
@@ -246,7 +248,9 @@ final class ComposerTextCoordinator: NSObject, UITextViewDelegate {
     func size(forWidth width: CGFloat, lineLimit: ClosedRange<Int>) -> CGSize {
         guard let view else { return .zero }
         let line = ceil(view.composerFont.lineHeight)
-        let used = ceil(view.sizeThatFits(CGSize(width: width, height: CGFloat.greatestFiniteMagnitude)).height)
+        let fitting = CGSize(width: width, height: CGFloat.greatestFiniteMagnitude)
+        let typed = ceil(view.sizeThatFits(fitting).height)
+        let used = view.textStorage.length == 0 ? max(typed, ceil(view.placeholderLabel.sizeThatFits(fitting).height)) : typed
         let height = min(max(used, line * CGFloat(lineLimit.lowerBound)), line * CGFloat(lineLimit.upperBound))
         view.isScrollEnabled = used > height
         return CGSize(width: width, height: height)
