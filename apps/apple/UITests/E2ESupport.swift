@@ -232,6 +232,10 @@ class E2ETestCase: XCTestCase {
         #endif
     }
 
+    func shot(_ element: XCUIElement, named name: String) {
+        store(element.screenshot(), named: name)
+    }
+
     func screenShot(_ name: String) {
         store(XCUIScreen.main.screenshot(), named: name)
     }
