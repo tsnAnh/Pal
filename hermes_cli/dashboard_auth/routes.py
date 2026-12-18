@@ -402,14 +402,15 @@ async def auth_native_authorize(
     opaque ``broker_state`` riding in the gateway's own PKCE cookie (the desktop's
     challenge/state never touch it), then run the normal upstream round trip. Password providers
     go to the ``/login`` form instead."""
-    if (moved := _public_host_redirect(request)) is not None:
+    selected = _select_native_provider(provider)
+    password_start = selected is not None and getattr(selected.provider, "supports_password", False)
+    if not password_start and (moved := _public_host_redirect(request)) is not None:
         return moved
     if code_challenge_method.upper() != "S256":
         raise _http(400, "code_challenge_method must be S256")
     if not code_challenge:
         raise _http(400, "code_challenge required")
     redirect_uri = _validate_loopback_redirect_uri(redirect_uri)
-    selected = _select_native_provider(provider)
     if selected is None and not provider:
         candidates = list_interactive_entries()
         if len(candidates) > 1:
