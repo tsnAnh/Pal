@@ -1,6 +1,6 @@
 ---
 name: verify-ios
-description: Drive and prove the Pal iOS app (apps/ios, native Bot Mode client, bundle dev.tsnanh.pal) on an iOS Simulator against an isolated local Hermes gateway with a fake LLM. Use after any change under apps/ios (App/, Packages/PalKit, Packages/PalDesign, UITests/) to sign in, list bots, chat, and check avatars with real XCUITest runs, video, screenshots, and logs.
+description: Drive and prove the Pal iOS app (apps/apple, native Bot Mode client, bundle dev.tsnanh.pal) on an iOS Simulator against an isolated local Hermes gateway with a fake LLM. Use after any change under apps/apple (App/, Packages/PalKit, Packages/PalDesign, UITests/) to sign in, list bots, chat, and check avatars with real XCUITest runs, video, screenshots, and logs.
 ---
 
 # verify-ios
@@ -26,7 +26,7 @@ $S/drive --label roster BotChatE2ETests/test1RosterShowsBothBots
 $S/drive-control RosterLiveE2ETests/test1ExternalTurnShowsWorkingThenIdleWithNewPreview
 ```
 
-`drive` exits 0 only if the xcresult summary shows at least one pass, no failure and no skip (a skipped test is not a proof). Tests that need the control channel (kill and restart the gateway, external turns) run under `drive-control`, which `drive` refuses with the exact commands to run. To drive something the shipped tests do not cover, add a test to `apps/ios/UITests/` using the `E2ETestCase` helpers in `E2ESupport.swift`; do not tap by coordinates.
+`drive` exits 0 only if the xcresult summary shows at least one pass, no failure and no skip (a skipped test is not a proof). Tests that need the control channel (kill and restart the gateway, external turns) run under `drive-control`, which `drive` refuses with the exact commands to run. To drive something the shipped tests do not cover, add a test to `apps/apple/UITests/` using the `E2ETestCase` helpers in `E2ESupport.swift`; do not tap by coordinates.
 
 ### Iterating
 
@@ -41,7 +41,7 @@ Host-only package tests need no simulator or launch: `$S/swift-test PalDesign [-
 
 ## Evidence
 
-Each drive writes an evidence directory (gitignored, under apps/ios Artifacts) with the video, screenshots, result summary, app log, gateway log, fake-llm-requests.jsonl, sandbox-db-messages.txt and verdict.txt.
+Each drive writes an evidence directory (gitignored, under apps/apple Artifacts) with the video, screenshots, result summary, app log, gateway log, fake-llm-requests.jsonl, sandbox-db-messages.txt and verdict.txt.
 
 Proof standards:
 

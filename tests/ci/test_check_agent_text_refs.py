@@ -22,9 +22,9 @@ def _git(repo: Path, *args: str) -> None:
 def _repo(tmp_path: Path, agents_md: str) -> Path:
     repo = tmp_path / "repo"
     (repo / "tools").mkdir(parents=True)
-    (repo / "apps/ios/UITests").mkdir(parents=True)
+    (repo / "apps/apple/UITests").mkdir(parents=True)
     (repo / "tools/registry.py").write_text("")
-    (repo / "apps/ios/UITests/SignInTests.swift").write_text("func testSignIn() {}\n")
+    (repo / "apps/apple/UITests/SignInTests.swift").write_text("func testSignIn() {}\n")
     (repo / "AGENTS.md").write_text(agents_md)
     _git(repo, "init", "-q")
     _git(repo, "add", ".")

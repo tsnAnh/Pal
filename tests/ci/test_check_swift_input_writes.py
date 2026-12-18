@@ -220,4 +220,4 @@ def test_a_ternary_that_consumes_the_event_is_a_steal(tmp_path):
 
 
 def test_the_real_tree_has_no_findings():
-    assert iw.scan(REPO / "apps" / "ios") == []
+    assert iw.scan(REPO / "apps" / "apple") == []

@@ -21,7 +21,7 @@ following its own growth is not one), written by the system anchor or by nobody 
 v2 mode programmatic is an intended move and never a jump. A v2 machine line for jumpToNewest, send,
 revealRow or revealRetry opens the settle window like a v1 jump/reveal write.
 
-Run: python3 apps/ios/Tools/perf/scroll_trace.py TRACE.csv [--threshold 1.0] [--settle 0.4] [--hide-distance 24]
+Run: python3 apps/apple/Tools/perf/scroll_trace.py TRACE.csv [--threshold 1.0] [--settle 0.4] [--hide-distance 24]
      [--max-jumps N] [--max-button-faults N] [--idle-threshold 2.0] [--max-idle-swings N] [--max-streaming-shrinks N]
 """
 

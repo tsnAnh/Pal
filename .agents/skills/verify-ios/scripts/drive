@@ -6,7 +6,7 @@ usage() {
   cat <<USAGE
 usage: drive [--label NAME] [--no-video] TEST...
        drive [--label NAME] [--no-video] --rerun-failed
-TEST is a UI test class or Class/testMethod from apps/ios/UITests, for example
+TEST is a UI test class or Class/testMethod from apps/apple/UITests, for example
   BotChatE2ETests/test2SendStreamsReply   SignInFlowTests
 Tests that call control(...) or read HERMES_UITEST_CTL are refused here; run each with drive-control.
 --rerun-failed reruns only the tests that failed in the previous drive of this run.

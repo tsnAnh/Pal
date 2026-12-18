@@ -14,7 +14,7 @@ Design/ConnectorLogos/manifest.json, and removes imagesets of ids no longer in t
 scripts/ci/check_connector_logos.py fails CI when a catalog icon has no entry or imageset, a logo is too pale
 on white, or a dark variant comes back.
 
-Run: python apps/ios/Tools/connector-logos/vendor_connector_logos.py
+Run: python apps/apple/Tools/connector-logos/vendor_connector_logos.py
 """
 
 from __future__ import annotations

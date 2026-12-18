@@ -66,4 +66,4 @@ def test_an_allowlisted_card_is_skipped_and_others_are_not(tmp_path):
 
 
 def test_the_real_tree_is_clean():
-    assert cc.scan(REPO / "apps" / "ios") == []
+    assert cc.scan(REPO / "apps" / "apple") == []

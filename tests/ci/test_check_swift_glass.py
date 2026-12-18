@@ -196,7 +196,7 @@ def test_planted_violation_is_reported_with_file_line_rule_and_fix(tmp_path: Pat
 
 
 def test_real_tree_fails_without_baseline_and_passes_with_it() -> None:
-    root = REPO / "apps" / "ios"
+    root = REPO / "apps" / "apple"
     without = csg.scan(root)
     assert without
     assert not any(f.rule == "glass-pill-button" for f in without)

@@ -211,4 +211,4 @@ def test_a_tree_without_the_chat_code_has_nothing_to_judge(tmp_path):
 
 
 def test_the_real_tree_is_clean():
-    assert writer.scan(REPO / "apps" / "ios") == []
+    assert writer.scan(REPO / "apps" / "apple") == []

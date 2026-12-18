@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Fail when a user-visible string in the Pal Swift apps says "Hermes".
 
-The apps/ios product is branded Pal. Code names (modules, types, bundle ids, Keychain
+The apps/apple product is branded Pal. Code names (modules, types, bundle ids, Keychain
 services, RPC methods) keep "Hermes"; anything a person reads must not. A Swift string
 literal outside the test targets that contains the whole word ``Hermes`` fails this
 check, unless its line carries ``brand: ok`` or the literal is on the allowlist below
@@ -101,7 +101,7 @@ def scan(root: Path) -> list[str]:
 
 
 def main(argv: list[str]) -> int:
-    root = Path(argv[1]) if len(argv) > 1 else Path(__file__).resolve().parents[2] / "apps" / "ios"
+    root = Path(argv[1]) if len(argv) > 1 else Path(__file__).resolve().parents[2] / "apps" / "apple"
     found = scan(root)
     for entry in found:
         print(entry)

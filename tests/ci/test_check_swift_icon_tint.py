@@ -102,7 +102,7 @@ def test_repository_allowlist_has_a_reason_per_entry() -> None:
 
 
 def test_repository_passes() -> None:
-    assert csi.scan(REPO / "apps" / "ios") == []
+    assert csi.scan(REPO / "apps" / "apple") == []
 
 
 def test_planted_violation_is_reported_with_file_line_rule_and_the_component(tmp_path: Path) -> None:

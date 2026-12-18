@@ -4,7 +4,7 @@ Three workflows, all on GitHub-hosted runners. `python.yml` (named CI) holds one
 
 | Workflow | Runs on | Starts on | Check name |
 |---|---|---|---|
-| `python.yml` | `ubuntu-latest`, `xcode-27` | every pull request, push to `main` | `changes`, `ios-guards`, `python`, `ios-test` (the aggregator of `ios-test-suite`, only when `apps/ios/**`, `scripts/ci/swift_test.py` or this workflow changed; it fails when `ios-guards` fails), `ci` |
+| `python.yml` | `ubuntu-latest`, `xcode-27` | every pull request, push to `main` | `changes`, `ios-guards`, `python`, `ios-test` (the aggregator of `ios-test-suite`, only when `apps/apple/**`, `scripts/ci/swift_test.py` or this workflow changed; it fails when `ios-guards` fails), `ci` |
 | `faker-kit-checks.yml` | `ubuntu-latest` | every pull request | `kit` |
 
 - `python`: `python scripts/check` (guards, pinned ruff, code-health ratchet); `tests`: `scripts/run_tests.sh tests --slice I/N`
@@ -20,14 +20,14 @@ Three workflows, all on GitHub-hosted runners. `python.yml` (named CI) holds one
   have a per-test time allowance (120 s default, 600 s cap), `swift test` is bounded by its 25-minute step; nothing retries. Every xcodebuild build reads and writes Xcode's
   content-addressed compile cache (`COMPILATION_CACHE_CAS_PATH`, restored from the latest cache of the week, saved on
   pushes to `main`), which needs the fixed `-derivedDataPath` the jobs pass.
-- `ios-test`: the check to require for `apps/ios` changes. It is green when no iOS path changed (nothing ran), and
+- `ios-test`: the check to require for `apps/apple` changes. It is green when no iOS path changed (nothing ran), and
   otherwise when `ios-guards` and the `ios-simulator`, `palkit` and `paldesign` suites passed. The `macos` suite is
   advisory (`continue-on-error`) and reports in the job summary without gating: `MacChatOpenJumpTests` and
   `MacChatScrollStressTests/streamingWhileReading` still fail on a loaded machine, where a reader's rows move with content that
   appears or goes below them (a fault in how the list holds a reader still). `scripts/ci/swift_test.py report` reads each
   `.xcresult`, prints the per-suite table in the job summary and fails on any new failure (the xcodebuild step itself never gates: a known-red test makes it exit non-zero, so the report is the verdict), a run with zero tests, or a
   failure without a named test. A failed run uploads its result files as the `test-results-<suite>` artifact for 7 days.
-- `apps/ios/.swift-test-baseline.json`: tests already red on `main`, per suite, each with its cause. They run and
+- `apps/apple/.swift-test-baseline.json`: tests already red on `main`, per suite, each with its cause. They run and
   show in the summary as known red but do not fail the check. Never add to it; delete an entry when its test is fixed
   (the report warns when a listed test passes).
 - `kit`: `scripts/link-skills.sh --check .`.

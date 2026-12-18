@@ -15,7 +15,7 @@ Rules (each finding is ``path:line: rule-id: message``):
 * esc-layer-missing: a shared layer file lost the hook that gives its popups ESC.
 * esc-allowlist-stale / esc-allowlist-reason: an allowlist entry whose file or pattern is gone, or with no reason.
 
-An exception is one line in ``scripts/ci/esc_dismiss_allowlist.txt``: ``<path relative to apps/ios>:<pattern>  <reason>``.
+An exception is one line in ``scripts/ci/esc_dismiss_allowlist.txt``: ``<path relative to apps/apple>:<pattern>  <reason>``.
 It covers every occurrence of the literal pattern in that file.
 
 Run: python scripts/ci/check_swift_esc_dismiss.py [apps_ios_root]
@@ -208,7 +208,7 @@ def scan(root: Path, allowlist: Path | None = None) -> list[str]:
 
 
 def main(argv: list[str]) -> int:
-    root = Path(argv[1]) if len(argv) > 1 else Path(__file__).resolve().parents[2] / "apps" / "ios"
+    root = Path(argv[1]) if len(argv) > 1 else Path(__file__).resolve().parents[2] / "apps" / "apple"
     found = scan(root)
     for entry in found:
         print(entry)

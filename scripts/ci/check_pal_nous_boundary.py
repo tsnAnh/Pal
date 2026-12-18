@@ -66,7 +66,7 @@ FIXED_ROOTS = (
     "gateway/oauth_client_setup.py",
 )
 
-SWIFT_ROOT = "apps/ios/Packages/PalKit/Sources/PalConnect"
+SWIFT_ROOT = "apps/apple/Packages/PalKit/Sources/PalConnect"
 
 ALLOWED: dict[tuple[str, str], str] = {}
 

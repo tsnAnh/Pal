@@ -4,7 +4,7 @@ on:
   push:
     branches: [main]
     paths:
-      - 'apps/ios/**'
+      - 'apps/apple/**'
       - '.github/workflows/release-mac.yml'
     tags: ['mac-v*']
 
@@ -134,12 +134,12 @@ jobs:
           if [[ -n "${NOTES_FILE:-}" ]]; then
             args+=(--notes "$NOTES_FILE")
           fi
-          apps/ios/Scripts/release-mac "${args[@]}"
+          apps/apple/Scripts/release-mac "${args[@]}"
 
       - name: Show release logs
         if: failure()
         run: |
-          for dir in apps/ios/build/release-mac/*/; do
+          for dir in apps/apple/build/release-mac/*/; do
             for name in archive.log export.log dmg.log appcast.log notarize-log.json; do
               if [[ -f "$dir$name" ]]; then
                 echo "::group::$dir$name"

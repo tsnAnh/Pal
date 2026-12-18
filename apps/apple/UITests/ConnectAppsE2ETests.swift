@@ -296,7 +296,7 @@ final class ConnectAppsE2ETests: ConnectAppsTestCase {
     func test2TheBotReadsTodaysEventsWithNoSwitch() async throws {
         let store = EKEventStore()
         let granted = try await store.requestFullAccessToEvents()
-        try XCTSkipUnless(granted, "run apps/ios/Scripts/device-tools-fixture grant first")
+        try XCTSkipUnless(granted, "run apps/apple/Scripts/device-tools-fixture grant first")
         let event = EKEvent(eventStore: store)
         event.title = "Hermes sync review"
         event.startDate = Date().addingTimeInterval(3600)

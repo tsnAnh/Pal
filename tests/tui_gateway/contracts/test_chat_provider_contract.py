@@ -18,8 +18,8 @@ from tui_gateway import chat_install as ci
 from tui_gateway.contracts import chat_provider as wire
 
 REPO = Path(__file__).resolve().parents[3]
-FIXTURE = REPO / "apps/ios/Fixtures/chat-provider/wire.json"
-SWIFT = REPO / "apps/ios/Packages/PalKit/Sources/PalProtocol/ChatProviderWire.swift"
+FIXTURE = REPO / "apps/apple/Fixtures/chat-provider/wire.json"
+SWIFT = REPO / "apps/apple/Packages/PalKit/Sources/PalProtocol/ChatProviderWire.swift"
 SCRIPT = (
     wire.SetupEventKind.begin, wire.SetupEventKind.credential_saved, wire.SetupEventKind.app_created,
     wire.SetupEventKind.manual_step_done, wire.SetupEventKind.allow_granted, wire.SetupEventKind.installed,

@@ -370,7 +370,7 @@ REAL_SITES = [
 
 
 def test_real_tree_fails_without_baseline_and_passes_with_it() -> None:
-    root = REPO / "apps" / "ios"
+    root = REPO / "apps" / "apple"
     without = {(f.rule, f.path) for f in csp.scan(root)}
     for site in REAL_SITES:
         assert site in without, site
@@ -413,7 +413,7 @@ struct MacShellView: View {
 
 
 def test_pre_fix_mac_shell_fails_and_the_real_file_passes_with_no_baseline_entries() -> None:
-    ios = REPO / "apps" / "ios"
+    ios = REPO / "apps" / "apple"
     allow = csp.load_allowlist(ios / csp.ALLOWLIST_NAME)
     old = [f for f in csp.violations(Path(MAC_SHELL), PRE_FIX_SHELL, allow)]
     assert {f.rule for f in old} == {"perf-drag-writes-binding", "perf-animation-container"}
@@ -445,17 +445,17 @@ PRE_FIX_ROSTER_APPLY = """    private func apply(_ snapshot: RosterSnapshot) asy
 def test_pre_fix_roster_apply_fails_and_the_real_roster_model_passes(tmp_path: Path) -> None:
     old = [f for f in csp.scan(_tree(tmp_path / "old", {ROSTER: PRE_FIX_ROSTER_APPLY})) if f.rule == "perf-unguarded-write"]
     assert [f.text.split("=")[0].strip() for f in old] == ["live", "capabilities", "isLoaded", "bots"]
-    current = (REPO / "apps" / "ios" / ROSTER).read_text(encoding="utf-8")
+    current = (REPO / "apps" / "apple" / ROSTER).read_text(encoding="utf-8")
     assert not [f for f in csp.scan(_tree(tmp_path / "new", {ROSTER: current})) if f.rule == "perf-unguarded-write"]
 
 
 def test_roster_publish_that_drops_its_list_fails_and_the_real_roster_model_passes(tmp_path: Path) -> None:
     dropped = "    private func publish() {\n        let next = combined.sorted()\n    }\n"
     assert [f.rule for f in csp.scan(_tree(tmp_path / "old", {ROSTER: dropped}))] == ["perf-dropped-value", "perf-dropped-value"]
-    current = (REPO / "apps" / "ios" / ROSTER).read_text(encoding="utf-8")
+    current = (REPO / "apps" / "apple" / ROSTER).read_text(encoding="utf-8")
     assert not [f for f in csp.scan(_tree(tmp_path / "new", {ROSTER: current})) if f.rule == "perf-dropped-value"]
     parent = subprocess.run(
-        ["git", "show", f"1a45067c:apps/ios/{ROSTER}"], cwd=REPO, capture_output=True, text=True, check=False
+        ["git", "show", f"1a45067c:apps/apple/{ROSTER}"], cwd=REPO, capture_output=True, text=True, check=False
     )
     if parent.returncode == 0:
         found = [f.line for f in csp.scan(_tree(tmp_path / "main", {ROSTER: parent.stdout})) if f.rule == "perf-dropped-value"]
@@ -478,7 +478,7 @@ PRE_FIX_CHAT_OPEN = """    private func consumeTimeline(_ session: ChatSession) 
 def test_pre_fix_chat_open_fails_and_the_real_chat_model_passes(tmp_path: Path) -> None:
     old = [f for f in csp.scan(_tree(tmp_path / "old", {"App/ChatModel.swift": PRE_FIX_CHAT_OPEN})) if f.rule == "perf-open-ungated"]
     assert [f.line for f in old] == [2]
-    current = (REPO / "apps" / "ios" / "App" / "ChatModel.swift").read_text(encoding="utf-8")
+    current = (REPO / "apps" / "apple" / "App" / "ChatModel.swift").read_text(encoding="utf-8")
     assert not [f for f in csp.scan(_tree(tmp_path / "new", {"App/ChatModel.swift": current})) if f.rule == "perf-open-ungated"]
 
 
@@ -513,7 +513,7 @@ PRE_FIX_CHAT_OPEN_CACHE = """    private var lastCached: CachedTimeline?
 def test_pre_fix_chat_open_cache_work_fails_and_the_real_chat_model_passes(tmp_path: Path) -> None:
     old = [f for f in csp.scan(_tree(tmp_path / "old", {CHAT_MODEL: PRE_FIX_CHAT_OPEN_CACHE})) if f.rule == "perf-open-main-work"]
     assert [f.line for f in old] == [1, 5, 8, 11]
-    current = (REPO / "apps" / "ios" / CHAT_MODEL).read_text(encoding="utf-8")
+    current = (REPO / "apps" / "apple" / CHAT_MODEL).read_text(encoding="utf-8")
     assert not [f for f in csp.scan(_tree(tmp_path / "new", {CHAT_MODEL: current})) if f.rule == "perf-open-main-work"]
 
 
@@ -559,7 +559,7 @@ PRE_FIX_SIDEBAR = """struct MacSidebar: View {
 
 
 def test_pre_fix_avatar_and_sidebar_fail_and_the_real_files_pass() -> None:
-    ios = REPO / "apps" / "ios"
+    ios = REPO / "apps" / "apple"
     allow = csp.load_allowlist(ios / csp.ALLOWLIST_NAME)
     old = {f.rule for f in csp.violations(Path(AVATAR), PRE_FIX_AVATAR, None)}
     assert {"perf-timeline-unlisted", "perf-timeline-interval", "perf-hover-unlisted"} <= old
@@ -582,7 +582,7 @@ PRE_FIX_ROW_AVATARS = {
 
 
 def test_pre_fix_row_avatars_fail_and_the_real_files_pass(tmp_path: Path) -> None:
-    ios = REPO / "apps" / "ios"
+    ios = REPO / "apps" / "apple"
     for rel, body in PRE_FIX_ROW_AVATARS.items():
         assert [f.rule for f in csp.violations(Path(rel), body)] == ["perf-avatar-row-slot"], rel
         opted = body.replace("mood: mood)", "mood: mood, sharesSlot: true)").replace("bot.name))", "bot.name), sharesSlot: true)")
@@ -658,7 +658,7 @@ PRE_FIX_MESSAGE_ACTIONS = """final class TrackingView: NSView {
 
 
 def test_pre_fix_chat_view_rows_favicons_and_monitors_fail_and_the_real_files_pass() -> None:
-    ios = REPO / "apps" / "ios"
+    ios = REPO / "apps" / "apple"
     allow = csp.load_allowlist(ios / csp.ALLOWLIST_NAME)
     pre_fix = {
         CHAT_VIEW: (PRE_FIX_CHAT_VIEW, {"perf-geometry-per-row", "perf-body-array-work"}),
@@ -705,7 +705,7 @@ struct AssistantBubble: View {
 
 
 def test_pre_fix_assistant_bubble_fails_and_the_real_rows_file_passes() -> None:
-    ios = REPO / "apps" / "ios"
+    ios = REPO / "apps" / "apple"
     rules = {f.rule for f in csp.violations(Path(ROWS), PRE_FIX_ASSISTANT_BUBBLE)}
     assert {"perf-selection-island", "perf-table-in-text-bubble"} <= rules
     for rel in (ROWS, "App/Chat/AssistantBubble.swift"):
@@ -755,7 +755,7 @@ def test_pre_fix_hover_pill_fails_naming_the_placement_function_and_the_real_fil
         ".alignmentGuide(.trailing) { $0[.leading] - messageBarGap }",
     ]
     assert all("MessageChromePlacement.place" in f.message for f in old)
-    ios = REPO / "apps" / "ios"
+    ios = REPO / "apps" / "apple"
     current = (ios / rel).read_text(encoding="utf-8")
     assert not csp.violations(rel, current, csp.load_allowlist(ios / csp.ALLOWLIST_NAME))
     entries = json.loads((ios / csp.BASELINE_NAME).read_text(encoding="utf-8-sig"))
@@ -838,7 +838,7 @@ def test_a_test_reading_a_process_wide_cache_counter_fails_and_the_real_tests_pa
     rel = "Packages/PalDesign/Tests/PalDesignTests/SolidFrameCacheTests.swift"
     root = _tree(tmp_path, {rel: PRE_FIX_SHARED_COUNTER_TEST})
     assert [(f.rule, f.line) for f in csp.scan(root)] == [("perf-test-shared-counter", 3), ("perf-test-shared-counter", 5)]
-    real = REPO / "apps" / "ios" / rel
+    real = REPO / "apps" / "apple" / rel
     assert csp.violations(Path(rel), real.read_text(encoding="utf-8"), None, csp.TEST_LINE_RULES, ()) == []
 
 

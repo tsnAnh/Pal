@@ -99,7 +99,7 @@ per variant and a name → variant table (`terminal_backends/`, its table still 
 
 ## Learned
 
-- Pal=apps/ios, tsnAnh/Pal, no review bot; learnings: apps/ios/AGENTS.md
+- Pal=apps/apple, tsnAnh/Pal, no review bot; learnings: apps/apple/AGENTS.md
 - Hermes=Pi (gateway-connections.json); Pal→hermes.tsnanh.dev (cloudflared→:9120); auth: logs/dashboard-auth.log; deploy: PATH+=~/.local/bin, hermes update --yes, sudo systemctl restart hermes-backend (:9119); subs: $=API-equiv
 - faker-kit ~/AIProjects/faker-kit: Pi ~/.hermes/faker-kit/kit/hermes/install.sh --ref <sha> --no-gateway (resets kit edits); routines: event babysit only
 - Bot chats: reply to owner now, never queue; long work async

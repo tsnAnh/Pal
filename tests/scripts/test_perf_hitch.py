@@ -1,4 +1,4 @@
-"""apps/ios/Tools/perf/perf_hitch.py: hitch report validation, summary maths, compare table, PAL_HITCH capture parsing."""
+"""apps/apple/Tools/perf/perf_hitch.py: hitch report validation, summary maths, compare table, PAL_HITCH capture parsing."""
 
 import importlib.util
 import json
@@ -9,7 +9,7 @@ from pathlib import Path
 
 import pytest
 
-PERF_DIR = Path(__file__).resolve().parents[2] / "apps" / "ios" / "Tools" / "perf"
+PERF_DIR = Path(__file__).resolve().parents[2] / "apps" / "apple" / "Tools" / "perf"
 
 
 def _load(name):

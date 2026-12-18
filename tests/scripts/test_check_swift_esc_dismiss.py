@@ -111,4 +111,4 @@ def test_removed_layer_hook_fails(tmp_path):
 
 
 def test_real_tree_is_clean():
-    assert ced.scan(REPO / "apps" / "ios") == []
+    assert ced.scan(REPO / "apps" / "apple") == []

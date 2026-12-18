@@ -2,4 +2,4 @@
 set -euo pipefail
 repo="$(cd "$(dirname "${BASH_SOURCE[0]}")/../../../.." && pwd)"
 cd "$repo"
-exec node apps/ios/Tools/avatar-parity/generate.mjs
+exec node apps/apple/Tools/avatar-parity/generate.mjs

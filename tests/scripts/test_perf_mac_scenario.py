@@ -1,4 +1,4 @@
-"""apps/ios/Tools/perf/perf_mac_scenario.py and the fixture pieces it drives: stub_llm's stream trigger and seed_parity's roster size."""
+"""apps/apple/Tools/perf/perf_mac_scenario.py and the fixture pieces it drives: stub_llm's stream trigger and seed_parity's roster size."""
 
 import importlib.util
 import re
@@ -6,7 +6,7 @@ from pathlib import Path
 
 import pytest
 
-IOS_DIR = Path(__file__).resolve().parents[2] / "apps" / "ios"
+IOS_DIR = Path(__file__).resolve().parents[2] / "apps" / "apple"
 INTERVALS = (
     "roster.apply", "roster.refetch", "chat.rebuild", "chat.timeline.apply", "markdown.parse",
     "avatar.frame", "avatar.canvas.draw", "shell.body", "disk.cache.load", "disk.sync.main", "roster.row.body", "roster.apply.skipped",

@@ -69,4 +69,4 @@ def test_planted_example_fails_the_cli(tmp_path: Path) -> None:
 
 
 def test_real_apps_ios_tree_is_clean() -> None:
-    assert csb.scan(REPO / "apps" / "ios") == []
+    assert csb.scan(REPO / "apps" / "apple") == []

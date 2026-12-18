@@ -191,7 +191,7 @@ preflight() {
   done
   if [[ $dry_run -eq 0 ]]; then
     gh auth status >/dev/null 2>&1 || die "gh is not authenticated (gh auth login)"
-    [[ -z "$(git -C "$ios_dir" status --porcelain -- "$ios_dir")" ]] || die "apps/ios has uncommitted changes; commit or stash them first"
+    [[ -z "$(git -C "$ios_dir" status --porcelain -- "$ios_dir")" ]] || die "apps/apple has uncommitted changes; commit or stash them first"
     git -C "$ios_dir" fetch --quiet origin main || die "could not fetch origin/main"
     git -C "$ios_dir" merge-base --is-ancestor HEAD origin/main || die "HEAD is not contained in origin/main; merge first"
     if [[ -n "$release_tag" ]]; then

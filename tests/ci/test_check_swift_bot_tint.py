@@ -66,4 +66,4 @@ def test_cli_exit_codes(tmp_path: Path) -> None:
 
 
 def test_pal_tree_is_clean() -> None:
-    assert cbt.scan(REPO / "apps" / "ios") == []
+    assert cbt.scan(REPO / "apps" / "apple") == []

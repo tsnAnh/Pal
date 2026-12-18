@@ -17,12 +17,12 @@ const iosRoot = path.resolve(here, '../..')
 const repoRoot = path.resolve(iosRoot, '../..')
 const fixturesDir = path.join(iosRoot, 'Fixtures')
 const ASSETS_DIR = path.join(os.tmpdir(), 'ios-fixture-assets')
-const RERUN = 'node apps/ios/Tools/record-fixtures/record.mjs'
+const RERUN = 'node apps/apple/Tools/record-fixtures/record.mjs'
 
 const USAGE = `usage: ${RERUN} [options]
 
 Records real Hermes desktop <-> gateway traffic for one Bot Mode session into
-apps/ios/Fixtures/<scenario>.jsonl plus manifest.json. Needs /Applications/Hermes.app
+apps/apple/Fixtures/<scenario>.jsonl plus manifest.json. Needs /Applications/Hermes.app
 and the live gateway. Creates, then deletes, only the "${PROFILE}" profile.
 
 options:

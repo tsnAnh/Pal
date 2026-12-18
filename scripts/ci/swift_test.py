@@ -11,7 +11,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 RUNTIME_VERSION = re.compile(r"\.iOS-(\d+(?:-\d+)*)$")
-DEFAULT_BASELINE = Path(__file__).resolve().parents[2] / "apps" / "ios" / ".swift-test-baseline.json"
+DEFAULT_BASELINE = Path(__file__).resolve().parents[2] / "apps" / "apple" / ".swift-test-baseline.json"
 
 
 @dataclass(frozen=True)
@@ -136,7 +136,7 @@ def render(outcomes: list[Outcome]) -> str:
                 lines.append(f"- {o.unattributed} failed without a named test (host crash or build step)")
         if o.known_failures:
             lines.append("")
-            lines.append(f"Known red in {o.name} (apps/ios/.swift-test-baseline.json):")
+            lines.append(f"Known red in {o.name} (apps/apple/.swift-test-baseline.json):")
             lines.extend(f"- {f.test_id}: {o.known[f.test_id]}" for f in o.known_failures)
         if o.fixed_known:
             lines.append("")
@@ -158,7 +158,7 @@ def report(bundles: list[Path], baseline_path: Path) -> int:
         if o.ran == 0:
             print(f"::error::no test ran in {o.name}")
         for test_id in o.fixed_known:
-            print(f"::warning::{test_id} passes in {o.name}; delete it from apps/ios/.swift-test-baseline.json")
+            print(f"::warning::{test_id} passes in {o.name}; delete it from apps/apple/.swift-test-baseline.json")
     return 0 if all(o.ok for o in outcomes) else 1
 
 

@@ -140,7 +140,7 @@ async def test_a_fault_row_names_the_device_that_said_hello(bots):
 
 @pytest.mark.asyncio
 async def test_diag_report_records_every_payload_the_app_sends_after_a_restart(bots):
-    fixture = Path(__file__).resolve().parents[2] / 'apps/ios/Fixtures/diag-report/app-payloads.json'
+    fixture = Path(__file__).resolve().parents[2] / 'apps/apple/Fixtures/diag-report/app-payloads.json'
     payloads = json.loads(fixture.read_text())
     assert set(payloads) == {'offline', 'timeout', 'decode'}
     owner = bots.connect('default', host=True, capabilities=FULL)

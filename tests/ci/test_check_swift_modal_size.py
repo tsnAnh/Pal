@@ -135,7 +135,7 @@ def test_the_opt_out_marker_waives_the_line(tmp_path):
 
 
 def test_the_real_tree_is_clean():
-    assert cms.scan(REPO / "apps" / "ios") == []
+    assert cms.scan(REPO / "apps" / "apple") == []
 
 
 def test_an_overlay_after_the_modal_environment_is_a_finding_and_applying_it_last_is_clean(tmp_path: Path) -> None:
@@ -188,7 +188,7 @@ def test_the_scroll_container_in_another_struct_of_the_file_does_not_count(tmp_p
 
 
 def test_every_registered_overflow_surface_exists_in_the_real_tree():
-    root = REPO / "apps" / "ios"
+    root = REPO / "apps" / "apple"
     for rel, structs in cms.OVERFLOW_SURFACES.items():
         text = (root / rel).read_text(encoding="utf-8")
         for struct in structs:

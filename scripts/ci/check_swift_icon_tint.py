@@ -13,7 +13,7 @@ Rules: icon-raw-image (``Image(systemName:``), icon-raw-label (``systemImage:``)
 or ``.palette``), icon-custom-ink (``ink: .custom(`` hides a colour from the palette).
 
 An exception is one line in ``scripts/ci/swift_icon_tint_allowlist.txt``:
-``<path relative to apps/ios>:<rule>: <reason>``. It covers that rule in that file, and the reason
+``<path relative to apps/apple>:<rule>: <reason>``. It covers that rule in that file, and the reason
 is required. An ``Image(systemName:)`` inside a ``Text`` (interpolation or initialiser) inherits the text's ink and is
 not a finding.
 
@@ -121,7 +121,7 @@ def scan(root: Path, allowlist: Path = ALLOWLIST) -> list[Finding]:
 
 def main(argv: list[str]) -> int:
     args = argv[1:]
-    root = Path(args[0]) if args else Path(__file__).resolve().parents[2] / "apps" / "ios"
+    root = Path(args[0]) if args else Path(__file__).resolve().parents[2] / "apps" / "apple"
     allowlist = Path(args[1]) if len(args) > 1 else ALLOWLIST
     found = scan(root, allowlist)
     for finding in found:

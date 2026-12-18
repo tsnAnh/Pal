@@ -3,7 +3,7 @@
 
 A screen shows a failure through the shared status layout, whose Details button needs the
 ``GatewayFault`` (method, code, reason, trace). An ``enum ...Error`` or ``enum ...Failure`` under
-``apps/ios/Packages/PalKit/Sources`` whose body reads ``GatewayTransportError`` or ``RPCError`` wraps
+``apps/apple/Packages/PalKit/Sources`` whose body reads ``GatewayTransportError`` or ``RPCError`` wraps
 gateway calls, so it must declare ``var fault: GatewayFault?`` or conform to ``FaultCarrying``. An
 enum that legitimately cannot is listed with its reason in ``swift_fault_details_allowlist.txt``.
 
@@ -68,7 +68,7 @@ def scan(ios_root: Path, allowed: dict[str, str]) -> list[str]:
 
 
 def main(argv: list[str]) -> int:
-    root = Path(argv[1]) if len(argv) > 1 else HERE.parents[1] / "apps" / "ios"
+    root = Path(argv[1]) if len(argv) > 1 else HERE.parents[1] / "apps" / "apple"
     found = scan(root, load_allowlist())
     for entry in found:
         print(entry)

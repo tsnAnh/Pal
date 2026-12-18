@@ -9,7 +9,7 @@ Scans ``App/ConnectApps/*.swift`` and ``App/Setup/SetupButtons.swift``, plus ``A
 a raw blue, accent, hex, tint, bordered text field or regular glass there is a regression.
 
 Rules: connect-blue, connect-accent, connect-red, connect-green, connect-toggle-blue, connect-hex, connect-tint,
-connect-bordered-field, connect-glass-regular. An exception is one entry of ALLOWLIST, keyed by (file relative to apps/ios,
+connect-bordered-field, connect-glass-regular. An exception is one entry of ALLOWLIST, keyed by (file relative to apps/apple,
 rule) with a reason; an entry that matches nothing is itself a finding.
 
 Run: python scripts/ci/check_swift_connect_palette.py [apps_ios_root]
@@ -139,7 +139,7 @@ def scan(root: Path, allowlist: dict[tuple[str, str], str] | None = None) -> lis
 
 def main(argv: list[str]) -> int:
     args = argv[1:]
-    root = Path(args[0]) if args else Path(__file__).resolve().parents[2] / "apps" / "ios"
+    root = Path(args[0]) if args else Path(__file__).resolve().parents[2] / "apps" / "apple"
     found = scan(root)
     for finding in found:
         print(finding.render())

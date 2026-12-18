@@ -99,12 +99,12 @@ def _run(cwd: Path, base: str) -> dict[str, str]:
 
 
 @pytest.mark.parametrize(("changed", "expected"), [
-    ("apps/ios/App/View.swift",
+    ("apps/apple/App/View.swift",
      {"python": "false", "python_tests": "true", "ios_guards": "true", "swift": "true"}),
-    ("apps/ios/Tools/probe.py",
+    ("apps/apple/Tools/probe.py",
      {"python": "true", "python_tests": "true", "ios_guards": "true", "swift": "true"}),
-    ("apps/ios/project.yml", {"swift": "true", "ios_guards": "true"}),
-    ("apps/ios/NotificationService/NotificationService.entitlements",
+    ("apps/apple/project.yml", {"swift": "true", "ios_guards": "true"}),
+    ("apps/apple/NotificationService/NotificationService.entitlements",
      {"swift": "true", "ios_guards": "true"}),
     (".github/workflows/python.yml", {"swift": "true"}),
     ("gateway/run.py",
@@ -122,7 +122,7 @@ def test_changed_paths_select_jobs(tmp_path, changed, expected):
 
 @pytest.mark.parametrize("base", ["", "0" * 40, "not-a-revision"])
 def test_unknown_change_set_runs_everything(tmp_path, base):
-    repo, _ = _repo_with_change(tmp_path, "apps/ios/App/View.swift")
+    repo, _ = _repo_with_change(tmp_path, "apps/apple/App/View.swift")
     selected = _run(repo, base)
     jobs = {key: value for key, value in selected.items() if not key.startswith("python_test_slice")}
     assert set(jobs.values()) == {"true"}

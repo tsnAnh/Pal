@@ -2,7 +2,7 @@
 """Lint the Swift files a change touches: the pinned SwiftLint plus the Swift guards.
 
 Only files changed against the merge-base are judged, and SwiftLint reads
-``apps/ios/.swiftlint-baseline.json``, so violations already on main never fail; a new one in a
+``apps/apple/.swiftlint-baseline.json``, so violations already on main never fail; a new one in a
 changed file does. The pinned binary is found in the cache or downloaded and checked by sha256.
 
     python scripts/ci/swift_lint.py                          # working tree vs merge-base with origin/main
@@ -48,7 +48,7 @@ PINS = {
     ("Darwin", "arm64"): ("portable_swiftlint.zip",
                           "c59a405c85f95b92ced677a500804e081596a4cae4a6a485af76065557d6ed29", "swiftlint"),
 }
-IOS = "apps/ios"
+IOS = "apps/apple"
 CONFIG = ".swiftlint.yml"
 BASELINE = ".swiftlint-baseline.json"
 GUARDS = ("scripts/ci/check_swift_brand.py", "scripts/ci/check_swift_nav_chrome.py",
@@ -105,9 +105,26 @@ def resolve_binary(cache: Path | None = None) -> Path:
 
 def changed_swift(root: Path, base: str | None, head: str | None) -> list[str]:
     base = base or gitio.default_base(root, head if head and gitio.commit_or_none(root, head) else "HEAD")
-    paths = {c.new for c in gitio.changed_files(root, base, head) if c.new}
-    return sorted(p for p in paths if p.startswith(IOS + "/") and p.endswith(".swift")
-                  and (root / p).is_file() and "/.build/" not in p)
+    changes = [c for c in gitio.changed_files(root, base, head)
+               if c.new and c.new.startswith(IOS + "/") and c.new.endswith(".swift")
+               and (root / c.new).is_file() and "/.build/" not in c.new]
+    renamed = [c for c in changes if c.status == "R" and c.old]
+    unchanged = {c.new for c, before, after in zip(renamed, _blob_ids(root, base, [c.old for c in renamed]),
+                                                    _blob_ids(root, head, [c.new for c in renamed]))
+                 if before == after}
+    return sorted({c.new for c in changes} - unchanged)
+
+
+def _blob_ids(root: Path, tree: str | None, paths: list[str]) -> list[str]:
+    if not paths:
+        return []
+    if tree is None:
+        cmd, lines = ["git", "hash-object", "--stdin-paths"], paths
+    else:
+        cmd, lines = ["git", "cat-file", "--batch-check=%(objectname)"], [f"{tree}:{p}" for p in paths]
+    out = subprocess.run(cmd, cwd=root, input="\n".join(lines) + "\n", capture_output=True, text=True, encoding="utf-8",
+                         timeout=120, check=True).stdout
+    return out.splitlines()
 
 
 def _swiftlint(binary: Path, root: Path, args: list[str]) -> subprocess.CompletedProcess[str]:

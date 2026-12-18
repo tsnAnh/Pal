@@ -1,4 +1,4 @@
-"""apps/ios/Tools/perf/perf_chat_open.py: pal-chat-open.jsonl traces to the chat-open report."""
+"""apps/apple/Tools/perf/perf_chat_open.py: pal-chat-open.jsonl traces to the chat-open report."""
 
 import importlib.util
 import json
@@ -7,7 +7,7 @@ from pathlib import Path
 
 import pytest
 
-PERF_DIR = Path(__file__).resolve().parents[2] / "apps" / "ios" / "Tools" / "perf"
+PERF_DIR = Path(__file__).resolve().parents[2] / "apps" / "apple" / "Tools" / "perf"
 sys.path.insert(0, str(PERF_DIR))
 
 
