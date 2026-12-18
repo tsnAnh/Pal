@@ -15,6 +15,10 @@ import re
 import sys
 from pathlib import Path
 
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+
+from swift_files import swift_files
+
 ALLOWLIST = {
     "App/Chat/ChatDeskCardView.swift": "held-draft approval for an outbound Slack send; the held-draft-approval-ui unit moves it to the question form",
 }
@@ -26,10 +30,6 @@ DECISION_CASE = re.compile(r"\bcase\s+(?:allow|deny)\b")
 DECISION_FILE = "Packages/PalKit/Sources/PalChat/ConnectionCard.swift"
 FIX = ("Remove the Allow / Deny label: an installed connector turns on silently and a new one asks through the "
        "question form. A card that cannot move yet goes in ALLOWLIST with its reason.")
-
-
-def swift_files(root: Path, base: str) -> list[Path]:
-    return sorted(path for path in (root / base).rglob("*.swift") if ".build" not in path.parts)
 
 
 def scan(root: Path) -> list[str]:

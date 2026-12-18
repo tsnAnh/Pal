@@ -32,6 +32,10 @@ import sys
 from dataclasses import dataclass
 from pathlib import Path
 
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+
+from swift_files import swift_files
+
 SURFACE = "App/Chat/ChatListSurface.swift"
 COORDINATOR = "App/Chat/ChatListCoordinator.swift"
 LIST_VIEW = "App/Chat/ChatTranscriptList.swift"
@@ -101,7 +105,7 @@ def parse_allowlist(path: Path) -> tuple[list[Waiver], list[str]]:
 
 
 def chat_files(root: Path) -> list[Path]:
-    found = set((root / "App" / "Chat").rglob("*.swift"))
+    found = set(swift_files(root, "App/Chat"))
     found.update((root / "App").glob("ChatView*.swift"))
     platform = root / PLATFORM
     if platform.is_file():

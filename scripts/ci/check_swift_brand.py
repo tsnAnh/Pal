@@ -16,6 +16,10 @@ import re
 import sys
 from pathlib import Path
 
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+
+from swift_files import swift_files
+
 OPT_OUT = "brand: ok"
 SKIP_DIRS = {"Tests", "UITests", "Fixtures", ".build"}
 WORD = re.compile(r"(?<![A-Za-z0-9_])Hermes(?![A-Za-z0-9_])")
@@ -92,7 +96,7 @@ def violations(path: Path, source: str) -> list[str]:
 
 def scan(root: Path) -> list[str]:
     found = []
-    for path in sorted(root.rglob("*.swift")):
+    for path in swift_files(root):
         rel = path.relative_to(root)
         if SKIP_DIRS.intersection(rel.parts):
             continue

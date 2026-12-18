@@ -29,6 +29,10 @@ import re
 import sys
 from pathlib import Path
 
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+
+from swift_files import swift_files
+
 OPT_OUT = "drop-target: ok"
 PANE_FILES = ("App/ChatView.swift", "App/Mac/MacChat.swift", "App/Mac/MacShell.swift")
 PANE_DIRS = ("App/Chat",)
@@ -46,7 +50,7 @@ FIX = ("Keep one drop target: apply the shared attachmentIntake(intake:) modifie
 def pane_files(root: Path) -> list[Path]:
     files = [root / name for name in PANE_FILES]
     for directory in PANE_DIRS:
-        files += sorted((root / directory).rglob("*.swift"))
+        files += swift_files(root, directory)
     return [path for path in files if path.is_file()]
 
 
@@ -60,7 +64,7 @@ def scan_core(root: Path) -> list[str]:
         return []
     found = []
     anchors = []
-    for path in sorted((root / "App").rglob("*.swift")):
+    for path in swift_files(root, "App"):
         rel = path.relative_to(root).as_posix()
         for number, line in _lines(path):
             if CLASS_SWAP.search(line):

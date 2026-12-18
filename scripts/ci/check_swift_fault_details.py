@@ -16,6 +16,10 @@ import re
 import sys
 from pathlib import Path
 
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+
+from swift_files import swift_files
+
 HERE = Path(__file__).resolve().parent
 SOURCES = Path("Packages/PalKit/Sources")
 ALLOWLIST = HERE / "swift_fault_details_allowlist.txt"
@@ -62,7 +66,7 @@ def violations(path: Path, source: str, allowed: dict[str, str]) -> list[str]:
 def scan(ios_root: Path, allowed: dict[str, str]) -> list[str]:
     root = ios_root / SOURCES
     found = []
-    for path in sorted(root.rglob("*.swift")):
+    for path in swift_files(root):
         found += violations(path.relative_to(root), path.read_text(encoding="utf-8-sig"), allowed)
     return found
 

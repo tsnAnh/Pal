@@ -25,6 +25,10 @@ from collections.abc import Callable, Iterator
 from dataclasses import dataclass
 from pathlib import Path
 
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+
+from swift_files import swift_files
+
 OPT_OUT = "glass-lint: ok"
 SKIP_DIRS = {"Tests", "UITests", "Fixtures", ".build", "build"}
 BASELINE_NAME = ".glass-lint-baseline.json"
@@ -503,7 +507,7 @@ def violations(rel: Path, source: str) -> list[Finding]:
 
 def scan(root: Path) -> list[Finding]:
     found: list[Finding] = []
-    for path in sorted(root.rglob("*.swift")):
+    for path in swift_files(root):
         rel = path.relative_to(root)
         if SKIP_DIRS.intersection(rel.parts):
             continue

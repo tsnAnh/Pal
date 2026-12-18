@@ -27,6 +27,10 @@ import sys
 from dataclasses import dataclass
 from pathlib import Path
 
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+
+from swift_files import swift_files
+
 SKIP_DIRS = {"Tests", "UITests", "Fixtures", ".build"}
 COMPONENT = Path("Packages/PalDesign/Sources/PalDesign/Components/PalIcon.swift")
 ALLOWLIST = Path(__file__).with_name("swift_icon_tint_allowlist.txt")
@@ -103,17 +107,16 @@ def scan(root: Path, allowlist: Path = ALLOWLIST) -> list[Finding]:
     allowed, problems = load_allowlist(allowlist)
     found = [Finding("icon-allowlist", allowlist.name, 0, p, p) for p in problems]
     used: set[tuple[str, str]] = set()
-    for base in (root / "App", root / "Packages"):
-        for path in sorted(base.rglob("*.swift")):
-            rel = path.relative_to(root)
-            if SKIP_DIRS.intersection(rel.parts):
-                continue
-            for finding in violations(rel, path.read_text(encoding="utf-8-sig")):
-                key = (finding.path, finding.rule)
-                if key in allowed:
-                    used.add(key)
-                else:
-                    found.append(finding)
+    for path in swift_files(root, "App", "Packages"):
+        rel = path.relative_to(root)
+        if SKIP_DIRS.intersection(rel.parts):
+            continue
+        for finding in violations(rel, path.read_text(encoding="utf-8-sig")):
+            key = (finding.path, finding.rule)
+            if key in allowed:
+                used.add(key)
+            else:
+                found.append(finding)
     for path, rule in sorted(set(allowed) - used):
         found.append(Finding("icon-allowlist", allowlist.name, 0, f"{path}:{rule}", f"stale allowlist entry {path}:{rule}; delete it"))
     return found
