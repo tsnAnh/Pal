@@ -72,3 +72,10 @@ def test_the_cli_fails_on_a_finding_and_passes_on_todays_tree(tmp_path):
     failing = run(str(_tree(tmp_path, NO_FAULT)))
     assert failing.returncode == 1 and "VaultFailure" in failing.stdout
     assert run().returncode == 0
+
+
+def test_a_swiftpm_checkout_under_dot_build_is_not_read(tmp_path):
+    path = tmp_path / csf.SOURCES / ".build" / "checkouts" / "Vendor" / "Vault.swift"
+    path.parent.mkdir(parents=True)
+    path.write_text(NO_FAULT, encoding="utf-8")
+    assert csf.scan(tmp_path, {}) == []

@@ -31,4 +31,4 @@ Any unit that adds or changes what a person sees in the Pal app (macOS, iPhone, 
 - Avatars: 15 blobs (heart = primary bot, 🩷 #E05CAC), 1:1:1 3D, unlit; black eyes (white→gray in light); body turns to pointer with eyes (no eyes-only/1-eye anims), upright on hover; rest eyes up-right, slanted; review render pre-build
 - iPhone screenshot (device): `pymobiledevice3 developer dvt screenshot <out.png>`
 - Push: Pi APNs key DDRHGPZC24 sandbox-only, topic dev.tsnanh.pal (key limit hit); TF/App Store need a prod key; env from signature (`SignedPushEnvironment`); gateway: `hermes pm install --extra apns`
-- swift-lint baseline (`.swiftlint-baseline.json`) matches messages incl. counts: growing an oversized file/type re-fails it; offset lines, never re-baseline
+- swift-lint baseline (`.swiftlint-baseline.json`) matches messages incl. counts: growing an oversized file/type/func re-fails it, shrinking passes; offset lines, never re-baseline

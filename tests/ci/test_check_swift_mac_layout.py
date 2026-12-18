@@ -113,3 +113,17 @@ def test_the_opt_out_marker_waives_the_line(tmp_path):
 
 def test_the_real_tree_is_clean():
     assert cml.scan(REPO / "apps" / "apple") == []
+
+
+def test_a_mac_folder_inside_a_feature_is_still_scanned_after_app_mac_dissolves(tmp_path):
+    files = {
+        "Packages/PalDesign/Sources/PalDesign/Theme/MacLayoutMetrics.swift": METRICS,
+        "App/PalApp.swift": APP,
+        "App/Shell/Mac/MacShell.swift": SHELL,
+        "App/Shell/Mac/MacSidebar.swift": SIDEBAR.replace('Text("x")', 'Text("x").fixedSize()'),
+    }
+    for name, body in files.items():
+        (tmp_path / name).parent.mkdir(parents=True, exist_ok=True)
+        (tmp_path / name).write_text(body, encoding="utf-8")
+    found = cml.scan(tmp_path)
+    assert len(found) == 1 and found[0].startswith("App/Shell/Mac/MacSidebar.swift:") and "mac-row-fixed-size" in found[0]

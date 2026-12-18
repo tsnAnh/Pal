@@ -9,10 +9,12 @@ import os
 import shutil
 import subprocess
 import sys
+import tempfile
 import threading
 import zipfile
 from functools import partial
 from http.server import HTTPServer, SimpleHTTPRequestHandler
+from collections.abc import Iterator
 from pathlib import Path
 
 import pytest
@@ -25,6 +27,14 @@ import swift_lint as sl
 
 CLEAN = "let greeting = \"hi\"\n"
 BAD = "let greeting = \"hi\"   \n"
+
+
+def _long(lines: int) -> str:
+    return "".join(f"let value{i} = {i}\n" for i in range(lines))
+
+
+def _wide_type(lines: int) -> str:
+    return "struct Wide {\n" + "".join(f"    let value{i} = {i}\n" for i in range(lines)) + "}\n"
 
 
 def _env() -> dict[str, str]:
@@ -53,22 +63,35 @@ def binary() -> Path:
     return sl.resolve_binary()
 
 
+def _scratch_parent(tmp_path: Path) -> Path:
+    if sys.platform != "darwin":
+        return tmp_path
+    parent = sl._cache_dir().parent / "test-repos"
+    parent.mkdir(parents=True, exist_ok=True)
+    return parent
+
+
 @pytest.fixture
-def repo(tmp_path: Path, binary: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
+def repo(tmp_path: Path, binary: Path, monkeypatch: pytest.MonkeyPatch) -> Iterator[Path]:
     for key in [k for k in os.environ if k.startswith("GIT_")] + ["GITHUB_ACTIONS"]:
         monkeypatch.delenv(key, raising=False)
     monkeypatch.setenv("GIT_CONFIG_GLOBAL", os.devnull)
     monkeypatch.setenv("GIT_CONFIG_NOSYSTEM", "1")
-    root = tmp_path / "repo"
+    scratch = Path(tempfile.mkdtemp(dir=_scratch_parent(tmp_path)))
+    root = scratch / "repo"
     root.mkdir()
     _git(root, "init", "-q", "-b", "main")
     _git(root, "config", "user.email", "t@example.invalid")
     _git(root, "config", "user.name", "t")
-    for guard in (*sl.GUARDS, "scripts/ci/swift_fault_details_allowlist.txt"):
+    for guard in (*sl.GUARDS, "scripts/ci/swift_files.py", "scripts/ci/swift_fault_details_allowlist.txt"):
         _write(root, guard, (REPO / guard).read_text(encoding="utf-8"))
     _write(root, f"{sl.IOS}/{sl.CONFIG}", (REPO / sl.IOS / sl.CONFIG).read_text(encoding="utf-8"))
+    metrics = f"{sl.IOS}/Packages/PalDesign/Sources/PalDesign/Theme/MacLayoutMetrics.swift"
+    _write(root, metrics, (REPO / metrics).read_text(encoding="utf-8"))
     _write(root, f"{sl.IOS}/App/Legacy.swift", BAD)
     _write(root, f"{sl.IOS}/App/Other.swift", CLEAN)
+    _write(root, f"{sl.IOS}/App/Long.swift", _long(450))
+    _write(root, f"{sl.IOS}/App/Wide.swift", _wide_type(270))
     subprocess.run([str(binary), "lint", "--quiet", "--strict", "--no-cache", "--config", sl.CONFIG,
                     "--write-baseline", sl.BASELINE, "."], cwd=root / sl.IOS, capture_output=True,
                    env={**os.environ, "SWIFTLINT_DISABLE_SOURCEKIT": "1"}, timeout=120, check=False)
@@ -76,7 +99,8 @@ def repo(tmp_path: Path, binary: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     _git(root, "add", "-A")
     _git(root, "commit", "-qm", "base")
     _git(root, "checkout", "-qb", "feature")
-    return root
+    yield root
+    shutil.rmtree(scratch, ignore_errors=True)
 
 
 @pytest.mark.allow_network
@@ -178,3 +202,23 @@ def test_download_is_checked_by_sha256(tmp_path: Path, monkeypatch: pytest.Monke
     finally:
         server.shutdown()
     shutil.rmtree(tmp_path / "good")
+
+
+@pytest.mark.allow_network
+def test_an_oversized_file_that_shrinks_passes_and_one_that_grows_fails(repo: Path, binary: Path) -> None:
+    _write(repo, f"{sl.IOS}/App/Long.swift", _long(430))
+    code, report = sl.run(repo, None, None, binary)
+    assert code == 0, report
+    _write(repo, f"{sl.IOS}/App/Long.swift", _long(460))
+    code, report = sl.run(repo, None, None, binary)
+    assert code == 1 and "App/Long.swift" in report and "file_length" in report, report
+
+
+@pytest.mark.allow_network
+def test_an_oversized_type_that_shrinks_passes_and_one_that_grows_fails(repo: Path, binary: Path) -> None:
+    _write(repo, f"{sl.IOS}/App/Wide.swift", "import Foundation\n\n" + _wide_type(260))
+    code, report = sl.run(repo, None, None, binary)
+    assert code == 0, report
+    _write(repo, f"{sl.IOS}/App/Wide.swift", _wide_type(280))
+    code, report = sl.run(repo, None, None, binary)
+    assert code == 1 and "App/Wide.swift" in report and "type_body_length" in report, report

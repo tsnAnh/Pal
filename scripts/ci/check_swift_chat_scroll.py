@@ -26,6 +26,10 @@ import re
 import sys
 from pathlib import Path
 
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+
+from swift_files import swift_files
+
 OPT_OUT = "chat-scroll: ok"
 ROWS_OPT_OUT = "chat-rows: ok"
 MODEL_CACHE = "App/Chat/ChatModelCache.swift"
@@ -149,7 +153,7 @@ def _horizontal_axis(text: str) -> list[str]:
 
 def _rows_kept(root: Path) -> list[str]:
     found = []
-    for path in sorted((root / "App").rglob("*.swift")):
+    for path in swift_files(root, "App"):
         rel = path.relative_to(root).as_posix()
         text = path.read_text(encoding="utf-8-sig")
         is_model = path.name.startswith("ChatModel") and rel != MODEL_CACHE

@@ -37,7 +37,10 @@ import sys
 from collections import Counter
 from pathlib import Path
 
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+
 from check_swift_glass import SKIP_DIRS, Finding, Source
+from swift_files import swift_files
 
 INPUT_OPT_OUT = "input-write: ok"
 KEY_OPT_OUT = "key-steal: ok"
@@ -208,7 +211,7 @@ def violations(rel: str, source: str) -> list[Finding]:
 
 def scoped_files(root: Path) -> list[Path]:
     files = []
-    for path in sorted(root.rglob("*.swift")):
+    for path in swift_files(root):
         parts = path.relative_to(root).parts
         in_app = parts[0] == "App"
         in_package = len(parts) > 3 and parts[0] == "Packages" and parts[2] == "Sources"

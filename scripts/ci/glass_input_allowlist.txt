@@ -5,7 +5,6 @@ App/Chat/ClarifyCards.swift:PalTextField(  chipFill card is the only surface, no
 App/ConnectApps/McpSignInSheet.swift:SecretField(  control fill is the only surface, no glass behind the field
 App/ConnectApps/PasteAddressEntry.swift:SecretField(  control fill is the only surface, no glass behind the field
 App/CreateBotSheet.swift:PalTextField(  elevated fill is the only surface, no glass behind the field
-App/Mac/LocalEngine/LocalEngineProviderStep.swift:SecretField(  content fill is the only surface, no glass behind the field
 App/Mac/MacAboutYou.swift:PalTextField("Your name", text: $nameDraft)  control fill inside MacCard is the only surface
 App/Mac/MacCreateBot.swift:PalTextField("", text: $model.name)  chipFill field shape is the only surface
 App/Mac/MacModelProviders.swift:PalTextField(  control fill in the popover is the only surface

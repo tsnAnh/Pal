@@ -99,6 +99,7 @@ def test_scan_skips_tests_lockfiles_and_ci(tmp_path):
         "Dockerfile": "RUN tar -C /tmp\n",
         "package-lock.json": '"resolved": "/tmp"\n',
         "node_modules/x/index.js": "'/tmp'\n",
+        "apps/apple/Tools/split-access/.build/checkouts/dep/run.sh": "cd /tmp\n",
         "vendor.rs": 'let p = "/tmp";\n',
     }
     for rel, text in files.items():

@@ -22,6 +22,8 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
+from swift_files import swift_files
+
 from check_swift_chat_scroll import active_lines
 
 OPT_OUT = "scroll-gesture: ok"
@@ -32,13 +34,9 @@ FIX = ("Attach a row drag on iOS through ScrollSafePan (PalDesign) with a begin 
        f"'{OPT_OUT}' on the line.")
 
 
-def swift_files(root: Path) -> list[Path]:
-    return sorted(path for name in ROOTS for path in (root / name).rglob("*.swift"))
-
-
 def scan(root: Path) -> list[str]:
     found = []
-    for path in swift_files(root):
+    for path in swift_files(root, *ROOTS):
         rel = path.relative_to(root).as_posix()
         for number, line in active_lines(path.read_text(encoding="utf-8-sig"), "iOS"):
             if OPT_OUT in line or line.lstrip().startswith("//"):

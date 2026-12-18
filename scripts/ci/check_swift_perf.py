@@ -36,6 +36,8 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
+from swift_files import swift_files
+
 from check_swift_glass import (
     DECL,
     SKIP_DIRS,
@@ -736,7 +738,7 @@ def violations(
 def scan(root: Path, allowlist: Allowlist | None = None) -> list[Finding]:
     allowlist = allowlist if allowlist is not None else load_allowlist(root / ALLOWLIST_NAME)
     found: list[Finding] = []
-    for path in sorted(root.rglob("*.swift")):
+    for path in swift_files(root):
         rel = path.relative_to(root)
         if TEST_DIR in rel.parts and not (SKIP - {TEST_DIR}).intersection(rel.parts):
             found += violations(rel, path.read_text(encoding="utf-8-sig"), allowlist, TEST_LINE_RULES, ())

@@ -27,18 +27,18 @@ import re
 import sys
 from pathlib import Path
 
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+
+from swift_files import mac_swift_files
+
 OPT_OUT = "mac-layout: ok"
 METRICS = "Packages/PalDesign/Sources/PalDesign/Theme/MacLayoutMetrics.swift"
-SHELL_FILES = (
-    "App/PalApp.swift",
-    "App/Mac/MacShell.swift",
-    "App/Mac/MacSidebar.swift",
-    "App/Mac/MacSidebarRail.swift",
-    "App/Mac/MacSidebarHero.swift",
-    "App/Mac/MacInspector.swift",
-    "App/Platform/ChatPlatform.swift",
-)
-ROW_FILES = ("App/Mac/MacSidebar.swift", "App/Mac/MacSidebarRail.swift", "App/Rooms/RoomListRows.swift")
+APP_FILE = "App/PalApp.swift"
+CHAT_PLATFORM = "App/Platform/ChatPlatform.swift"
+ROOM_ROWS = "App/Rooms/RoomListRows.swift"
+MAC_SHELL = "MacShell.swift"
+MAC_SHELL_NAMES = (MAC_SHELL, "MacSidebar.swift", "MacSidebarRail.swift", "MacSidebarHero.swift", "MacInspector.swift")
+MAC_ROW_NAMES = ("MacSidebar.swift", "MacSidebarRail.swift")
 METRIC_LITERAL = re.compile(
     r"\b(?:let|var)\s+(sidebarWidth\w*|railWidth|inspectorWidth|chatColumn\w*|windowMin\w*|defaultWindow\w*)\b[^=\n]*=\s*\d"
 )
@@ -66,9 +66,14 @@ def _block_end(lines: list[str], start: int) -> int:
     return len(lines) - 1
 
 
+def _in_mac_folders(root: Path, names: tuple[str, ...]) -> list[str]:
+    mac = mac_swift_files(root)
+    return [path.relative_to(root).as_posix() for name in names for path in mac if path.name == name]
+
+
 def _literal_findings(root: Path) -> list[str]:
     found = []
-    for rel in SHELL_FILES:
+    for rel in (APP_FILE, *_in_mac_folders(root, MAC_SHELL_NAMES), CHAT_PLATFORM):
         for i, line in enumerate(_read(root, rel) or []):
             if OPT_OUT in line:
                 continue
@@ -95,7 +100,11 @@ def _window_min_findings(root: Path) -> list[str]:
 
 
 def _shell_stack_findings(root: Path) -> list[str]:
-    lines = _read(root, "App/Mac/MacShell.swift")
+    return [entry for rel in _in_mac_folders(root, (MAC_SHELL,)) for entry in _shell_file_findings(root, rel)]
+
+
+def _shell_file_findings(root: Path, rel: str) -> list[str]:
+    lines = _read(root, rel)
     start = next((i for i, line in enumerate(lines or []) if "struct MacShellView" in line), None)
     if lines is None or start is None:
         return []
@@ -104,22 +113,22 @@ def _shell_stack_findings(root: Path) -> list[str]:
     for i in body:
         if OPT_OUT not in lines[i] and re.search(r"\b(?:HStack|ZStack)\(spacing: 0\)\s*\{", lines[i]):
             found.append(
-                f"App/Mac/MacShell.swift:{i + 1}: mac-shell-stack: the shell is laid out by a stack, so a wide child "
+                f"{rel}:{i + 1}: mac-shell-stack: the shell is laid out by a stack, so a wide child "
                 "widens the window and crops the sidebar; use MacShellLayout"
             )
     if not any("MacShellLayout" in lines[i] for i in body):
-        found.append("App/Mac/MacShell.swift:1: mac-shell-stack: MacShellView does not use MacShellLayout")
+        found.append(f"{rel}:1: mac-shell-stack: MacShellView does not use MacShellLayout")
     return found
 
 
 def _row_findings(root: Path) -> list[str]:
     found = []
-    for rel in ROW_FILES:
+    for rel in (*_in_mac_folders(root, MAC_ROW_NAMES), ROOM_ROWS):
         lines = _read(root, rel)
         if lines is None:
             continue
         for i, line in enumerate(lines):
-            if "LazyVStack(" in line and OPT_OUT not in line and not rel.startswith("App/Rooms/"):
+            if "LazyVStack(" in line and OPT_OUT not in line and rel != ROOM_ROWS:
                 end = _block_end(lines, i)
                 follow = next((lines[j].strip() for j in range(end + 1, min(end + 4, len(lines))) if lines[j].strip()), "")
                 if not follow.startswith(BOUND):
@@ -140,7 +149,7 @@ def _row_findings(root: Path) -> list[str]:
 
 
 def scan(root: Path) -> list[str]:
-    if not (root / "App" / "Mac").is_dir():
+    if not (root / "App").is_dir():
         return []
     return _literal_findings(root) + _window_min_findings(root) + _shell_stack_findings(root) + _row_findings(root)
 

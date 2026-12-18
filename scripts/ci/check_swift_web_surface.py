@@ -26,6 +26,8 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
+from swift_files import swift_files
+
 from check_swift_glass import SKIP_DIRS, Finding, Source
 
 OPT_OUT = "web-surface-lint: ok"
@@ -106,7 +108,7 @@ def violations(rel: Path, source: str) -> list[Finding]:
 
 def scan(root: Path) -> list[Finding]:
     found: list[Finding] = []
-    for path in sorted(root.rglob("*.swift")):
+    for path in swift_files(root):
         rel = path.relative_to(root)
         if SKIP_DIRS.intersection(rel.parts):
             continue

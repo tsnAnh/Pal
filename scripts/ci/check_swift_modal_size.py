@@ -37,6 +37,10 @@ import re
 import sys
 from pathlib import Path
 
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+
+from swift_files import swift_files
+
 OPT_OUT = "modal-size: ok"
 SKIP_DIRS = {"Tests", "UITests", "Fixtures", ".build", "Tools"}
 DIALOG_IMPLEMENTATION = "Packages/PalDesign/Sources/PalDesign/Components/MacDialog.swift"
@@ -73,12 +77,7 @@ FIX_ALERT = "use .macAlert(...) or .macConfirm(...) (PalDesign MacDialog) so Mac
 
 
 def _swift_files(root: Path) -> list[Path]:
-    found = []
-    for base in (root / "App", root / "Packages"):
-        for path in sorted(base.rglob("*.swift")):
-            if not SKIP_DIRS.intersection(path.relative_to(root).parts):
-                found.append(path)
-    return found
+    return [path for path in swift_files(root, "App", "Packages") if not SKIP_DIRS.intersection(path.relative_to(root).parts)]
 
 
 def _read(path: Path) -> list[str]:
@@ -236,7 +235,7 @@ def _overflow_findings(root: Path) -> list[str]:
 
 
 def scan(root: Path) -> list[str]:
-    if not (root / "App" / "Mac").is_dir():
+    if not (root / "App").is_dir():
         return []
     return _panel_findings(root) + _root_findings(root) + _alert_findings(root) + _env_scope_findings(root) + _overflow_findings(root)
 

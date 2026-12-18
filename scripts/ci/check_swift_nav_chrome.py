@@ -31,6 +31,10 @@ import re
 import sys
 from pathlib import Path
 
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+
+from swift_files import swift_files
+
 OPT_OUT = "nav-chrome: ok"
 SKIP_DIRS = {"Tests", "UITests", "Fixtures", ".build"}
 GLYPH = re.compile(r'(?:Image\(systemName:|\b\w+\()\s*"(chevron\.left|xmark)"')
@@ -116,7 +120,7 @@ def sheet_chrome_violations(path: Path, source: str) -> list[str]:
 
 def scan(root: Path) -> list[str]:
     found = []
-    for path in sorted(root.rglob("*.swift")):
+    for path in swift_files(root):
         rel = path.relative_to(root)
         if SKIP_DIRS.intersection(rel.parts):
             continue

@@ -27,7 +27,10 @@ from collections import Counter
 from dataclasses import dataclass
 from pathlib import Path
 
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+
 from check_swift_glass import SKIP_DIRS, Finding, Source, blank_comments
+from swift_files import swift_files
 
 COMPONENT = Path("Packages/PalDesign/Sources/PalDesign/Components/PalTextInput.swift")
 ALLOWLIST = Path(__file__).with_name("glass_input_allowlist.txt")
@@ -147,7 +150,7 @@ def load_allowlist(path: Path) -> tuple[list[Waiver], list[Finding]]:
 
 def scoped_files(root: Path) -> list[Path]:
     files = []
-    for path in sorted(root.rglob("*.swift")):
+    for path in swift_files(root):
         rel = path.relative_to(root)
         if rel != COMPONENT and not SKIP_DIRS.intersection(rel.parts):
             files.append(path)

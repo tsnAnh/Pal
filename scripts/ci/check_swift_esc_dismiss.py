@@ -27,6 +27,10 @@ import re
 import sys
 from pathlib import Path
 
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+
+from swift_files import swift_files
+
 SKIP_DIRS = {"Tests", "UITests", "Fixtures", ".build", "Tools"}
 ALLOWLIST = Path(__file__).with_name("esc_dismiss_allowlist.txt")
 ALLOWLIST_NAME = "scripts/ci/esc_dismiss_allowlist.txt"
@@ -59,12 +63,7 @@ FIX = (
 
 
 def _swift_files(root: Path) -> list[Path]:
-    found = []
-    for base in (root / "App", root / "Packages"):
-        for path in sorted(base.rglob("*.swift")):
-            if not SKIP_DIRS.intersection(path.relative_to(root).parts):
-                found.append(path)
-    return found
+    return [path for path in swift_files(root, "App", "Packages") if not SKIP_DIRS.intersection(path.relative_to(root).parts)]
 
 
 def _mask(text: str) -> str:
@@ -186,7 +185,7 @@ def _layer_findings(root: Path) -> list[str]:
 
 
 def scan(root: Path, allowlist: Path | None = None) -> list[str]:
-    if not (root / "App" / "Mac").is_dir():
+    if not (root / "App").is_dir():
         return []
     entries, problems = load_allowlist(ALLOWLIST if allowlist is None else allowlist)
     found = list(problems) + _layer_findings(root)
