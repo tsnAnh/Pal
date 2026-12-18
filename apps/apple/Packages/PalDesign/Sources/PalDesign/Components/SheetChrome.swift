@@ -129,7 +129,7 @@ public enum SheetHeaderStyle: Sendable {
     public var topPadding: CGFloat {
         switch self {
         case .standard: PalMetrics.sheetHeaderTopPadding
-        case .toolbarRow: 0
+        case .toolbarRow: Self.toolbarRowTopPadding
         case .stepper: PalMetrics.stepperHeaderTopPadding
         }
     }
@@ -143,6 +143,12 @@ public enum SheetHeaderStyle: Sendable {
     }
 
     public var rowHeight: CGFloat? { self == .toolbarRow ? PalMetrics.sheetCloseControlSize : nil }
+
+    #if os(macOS)
+    private static let toolbarRowTopPadding = (MacLayoutMetrics.toolbarHeight - PalMetrics.sheetCloseControlSize) / 2
+    #else
+    private static let toolbarRowTopPadding: CGFloat = 0
+    #endif
     public var titleFollowsLeadingButton: Bool { self != .standard }
     public var trailingFollowsTitle: Bool { self != .standard }
 }
