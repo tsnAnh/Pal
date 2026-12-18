@@ -2,7 +2,7 @@ import PalDesign
 import SwiftUI
 
 extension ConnectionView {
-    var showsLocalEngineSetup: Bool {
+    private var showsLocalEngineSetup: Bool {
         #if os(macOS)
         switch model.localEngine.state {
         case .detecting, .removing, .ready: false
@@ -14,31 +14,15 @@ extension ConnectionView {
     }
 
     @ViewBuilder
-    var localEngineSetupButton: some View {
+    var localEngineLink: some View {
         #if os(macOS)
         if showsLocalEngineSetup {
-            Button {
-                model.localEngine.presentSetup()
-            } label: {
-                CapsuleButtonLabel(title: String(localized: "Set up Pal on this Mac"), leading: PalIcon("laptopcomputer", ink: .onInverseFill))
-            }
-            .glassButtonStyle()
-            .buttonBorderShape(.capsule)
-            .disabled(model.isBusy)
-            .accessibilityIdentifier("localEngineSetupButton")
-        }
-        #endif
-    }
-
-    @ViewBuilder
-    var localEngineHelper: some View {
-        #if os(macOS)
-        if showsLocalEngineSetup {
-            Text("No server? Run Pal on this Mac.")
-                .font(.ramp(iOS: .caption, mac: .subheadline))
-                .foregroundStyle(tone.secondaryText)
-                .multilineTextAlignment(.center)
-                .padding(.top, SignInMetrics.cardToMessage)
+            Button("No server? Run Pal on this Mac.") { model.localEngine.presentSetup() }
+                .buttonStyle(.link)
+                .font(.body)
+                .disabled(model.isBusy)
+                .padding(.top, SignInMetrics.linkTop)
+                .accessibilityIdentifier("localEngineSetupButton")
         }
         #endif
     }
@@ -47,8 +31,8 @@ extension ConnectionView {
     var localEngineRunningCard: some View {
         #if os(macOS)
         if case .ready = model.localEngine.state {
-            LocalEngineRunningCard(engine: model.localEngine, tone: tone, isBusy: model.isBusy)
-                .padding(.bottom, SignInMetrics.messageToButton)
+            LocalEngineRunningCard(engine: model.localEngine, isBusy: model.isBusy)
+                .padding(.bottom, SignInMetrics.headingBottom)
         }
         #endif
     }
@@ -57,7 +41,6 @@ extension ConnectionView {
 #if os(macOS)
 private struct LocalEngineRunningCard: View {
     let engine: LocalEngineModel
-    let tone: SignInTone
     let isBusy: Bool
 
     @Environment(\.hermesTheme) private var theme
@@ -67,35 +50,25 @@ private struct LocalEngineRunningCard: View {
             Circle()
                 .fill(Color(theme.palette.workingDot))
                 .frame(width: 8, height: 8)
-                .frame(width: SignInMetrics.rowGlyphWidth)
                 .accessibilityHidden(true)
-            VStack(alignment: .leading, spacing: 1) {
+            VStack(alignment: .leading, spacing: 2) {
                 Text("Pal is running on this Mac")
-                    .font(.headline)
-                    .foregroundStyle(tone.primaryText)
+                    .font(.body.weight(.semibold))
+                    .foregroundStyle(PalTokens.textPrimary)
                 Text("Ready to sign in")
-                    .font(.ramp(iOS: .footnote, mac: .body))
-                    .foregroundStyle(tone.secondaryText)
+                    .font(.subheadline)
+                    .foregroundStyle(PalTokens.textSecondary)
             }
             Spacer(minLength: 8)
-            Button {
+            PrimaryCapsuleButton(title: String(localized: "Continue"), isBusy: engine.isSigningIn, fillsWidth: false) {
                 Task { await engine.continueWithRunningEngine() }
-            } label: {
-                Text("Continue")
-                    .font(.ramp(iOS: .subheadline, mac: .body))
-                    .foregroundStyle(tone.primaryText)
-                    .padding(.horizontal, 6)
-                    .frame(minHeight: 22)
             }
-            .glassButtonStyle()
-            .buttonBorderShape(.capsule)
             .disabled(isBusy || engine.isSigningIn)
             .accessibilityIdentifier("localEngineContinue")
         }
-        .padding(.horizontal, SignInMetrics.rowInset)
-        .frame(minHeight: SignInMetrics.rowHeight)
-        .background(tone.buttonFill, in: RoundedRectangle(cornerRadius: SignInMetrics.cardRadius))
-        .overlay(RoundedRectangle(cornerRadius: SignInMetrics.cardRadius).strokeBorder(tone.buttonRim, lineWidth: 1))
+        .padding(12)
+        .background(PalTokens.elevated, in: RoundedRectangle(cornerRadius: PalMetrics.cardRadius, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: PalMetrics.cardRadius, style: .continuous).strokeBorder(PalTokens.panelBorder, lineWidth: 1))
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("localEngineRunningCard")
     }
