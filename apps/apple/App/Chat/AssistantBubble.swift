@@ -54,14 +54,13 @@ struct AssistantBubble: View {
     }
 
     private func textBubble(_ segment: TextSegment, carries: Bool, label: String) -> some View {
-        let bubble = ChatBubble(style: BubblePalette.agentBubble) {
-            MarkdownView(
-                segment: segment, wholeBubbleSelection: wholeBubbleSelection,
-                highlight: highlight, isCurrentMatch: isCurrentMatch, isStreaming: isStreaming
-            )
-        }
+        let page = MarkdownView(
+            segment: segment, wholeBubbleSelection: wholeBubbleSelection,
+            highlight: highlight, isCurrentMatch: isCurrentMatch, isStreaming: isStreaming
+        )
+        .frame(maxWidth: .infinity, alignment: .leading)
         .bubbleAccessibility(text: label, identifier: "assistantBubble")
-        return withActions(bubble, carries).bubbleWidth(.leading)
+        return withActions(page, carries, placement: .insideBubble)
     }
 }
 

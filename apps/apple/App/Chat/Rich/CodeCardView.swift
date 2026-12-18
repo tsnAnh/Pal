@@ -50,7 +50,7 @@ struct RichCardFrame<Accessory: View, Content: View>: View {
             .padding(.top, 4)
             content
         }
-        .background(PalTokens.textPrimary.opacity(0.04), in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+        .chatPageCard()
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier(identifier)
         .task(id: copied) {
@@ -58,6 +58,15 @@ struct RichCardFrame<Accessory: View, Content: View>: View {
             try? await Task.sleep(for: .seconds(1.5))
             copied = false
         }
+    }
+}
+
+extension View {
+    func chatPageCard() -> some View {
+        let shape = RoundedRectangle(cornerRadius: PalMetrics.cardRadius, style: .continuous)
+        return background(PalTokens.textPrimary.opacity(0.04), in: shape)
+            .clipShape(shape)
+            .overlay(shape.strokeBorder(PalTokens.borderStrong, lineWidth: 1))
     }
 }
 

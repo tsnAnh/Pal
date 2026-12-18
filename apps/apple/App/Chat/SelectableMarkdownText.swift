@@ -94,16 +94,19 @@ enum SelectableAttributedBuilder {
         var textRanges: [NSRange] = []
         let lastIndex = text.paragraphs.count - 1
         for (index, paragraph) in text.paragraphs.enumerated() {
-            textRanges.append(append(paragraph, isLast: index == lastIndex, inks: inks, to: result))
+            let next = index < lastIndex ? text.paragraphs[index + 1] : nil
+            let spacing = next.map { ChatMetrics.spacing(betweenListItems: paragraph.listDepth > 0 && $0.listDepth > 0) }
+            textRanges.append(append(paragraph, spacingAfter: spacing, inks: inks, to: result))
         }
         applyHighlight(highlight, fill: palette.highlightFill, ink: isCurrent ? palette.highlightInk : nil, in: textRanges, of: result)
         return result
     }
 
-    private static func append(_ paragraph: SelectableParagraph, isLast: Bool, inks: Inks, to result: NSMutableAttributedString) -> NSRange {
+    private static func append(_ paragraph: SelectableParagraph, spacingAfter: CGFloat?, inks: Inks, to result: NSMutableAttributedString) -> NSRange {
+        let isLast = spacingAfter == nil
         let sizing = metrics(for: paragraph.style)
         let line = ChatLineBox(fontSize: sizing.size)
-        let style = paragraphStyle(for: paragraph, line: line, isLast: isLast)
+        let style = paragraphStyle(for: paragraph, line: line, spacingAfter: spacingAfter ?? 0)
         let baseFont = inks.fonts.font(size: sizing.size, bold: sizing.bold, italic: false, monospaced: false)
         if !paragraph.marker.isEmpty {
             let markerAttributes: [NSAttributedString.Key: Any] = [
@@ -183,11 +186,11 @@ enum SelectableAttributedBuilder {
         return NSFont(descriptor: descriptor, size: size) ?? base
     }
 
-    private static func paragraphStyle(for paragraph: SelectableParagraph, line: ChatLineBox, isLast: Bool) -> NSParagraphStyle {
+    private static func paragraphStyle(for paragraph: SelectableParagraph, line: ChatLineBox, spacingAfter: CGFloat) -> NSParagraphStyle {
         let style = NSMutableParagraphStyle()
         style.minimumLineHeight = line.height
         style.maximumLineHeight = line.height
-        style.paragraphSpacing = isLast ? 0 : ChatMetrics.blockSpacing
+        style.paragraphSpacing = spacingAfter
         guard paragraph.listDepth > 0 else { return style }
         let textIndent = CGFloat(paragraph.listDepth) * indentStep
         let markerIndent = CGFloat(paragraph.listDepth - 1) * indentStep

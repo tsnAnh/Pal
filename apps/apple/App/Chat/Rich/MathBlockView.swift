@@ -52,7 +52,7 @@ struct RichSourceFallback: View {
                     .padding(10)
             }
             .scrollBounceBehavior(.basedOnSize, axes: .horizontal)
-            .background(PalTokens.textPrimary.opacity(0.04), in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+            .chatPageCard()
             if offersCopy {
                 Button("Copy source") { Pasteboard.string = source }
                     .glassButtonStyle()

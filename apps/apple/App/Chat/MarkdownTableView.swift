@@ -151,8 +151,7 @@ struct TableBubbleView: View {
             MarkdownTableView(table: table, highlight: highlight, isCurrentMatch: isCurrentMatch, showsChrome: false)
             footer
         }
-        .background(BubblePalette.agentBubble, in: ChatBubbleShape())
-        .clipShape(ChatBubbleShape())
+        .chatPageCard()
         .frame(maxWidth: .infinity, alignment: .leading)
     }
 

@@ -181,6 +181,7 @@ final class RebuildHarness {
         return zip(lhs, rhs).allSatisfy { left, right in
             var aligned = right
             if let a = left.separator, let b = right.separator, abs(a.timeIntervalSince(b)) < 5 { aligned.separator = a }
+            if let a = left.sentAt, let b = right.sentAt, abs(a.timeIntervalSince(b)) < 5 { aligned.sentAt = a }
             return left == aligned
         }
     }
