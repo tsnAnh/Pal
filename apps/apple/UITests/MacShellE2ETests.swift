@@ -211,6 +211,7 @@ final class MacShellE2ETests: BotProfileTestCase {
         for identifier in identifiers {
             let item = element(app, identifier)
             XCTAssertTrue(item.exists, "\(moment): \(identifier) is on screen")
+            XCTAssertGreaterThanOrEqual(item.frame.minY, window.minY - 1, "\(moment): \(identifier) is clipped at the top")
             XCTAssertGreaterThanOrEqual(item.frame.minX, window.minX - 1, "\(moment): \(identifier) is clipped on the left")
             XCTAssertLessThanOrEqual(item.frame.maxX, window.maxX + 1, "\(moment): \(identifier) is clipped on the right")
             XCTAssertLessThanOrEqual(item.frame.maxY, window.maxY + 1, "\(moment): \(identifier) is clipped at the bottom")
@@ -249,8 +250,23 @@ final class MacShellE2ETests: BotProfileTestCase {
             shot(app, "mac-shell-1100-details-shown-\(suffix)")
             app.typeKey("i", modifierFlags: [.command, .shift])
             waitGone(element(app, "botProfileScreen"), timeout: 10, "the details pane closes")
+            assertKanbanHeaderSitsInTheToolbar(app, suffix)
             app.terminate()
         }
+    }
+
+    private func assertKanbanHeaderSitsInTheToolbar(_ app: XCUIApplication, _ suffix: String) {
+        element(app, "kanbanButton").click()
+        let backIdentifiers = ["kanbanBoard-back", "kanbanBoards-back", "kanbanBoardUnavailable-back"]
+        let back = app.buttons.matching(NSPredicate(format: "identifier IN %@", backIdentifiers)).firstMatch
+        waitFor(back, timeout: 15, "the Kanban back button")
+        let window = app.windows.firstMatch.frame
+        XCTAssertGreaterThanOrEqual(back.frame.minY, window.minY, "Kanban \(suffix): the back button is clipped at the top")
+        XCTAssertEqual(back.frame.midY, window.minY + MacLayoutMetrics.toolbarHeight / 2, accuracy: 2, "Kanban \(suffix): the header is centred in the toolbar")
+        Thread.sleep(forTimeInterval: 0.6)
+        shot(app, "mac-shell-1100-kanban-\(suffix)")
+        back.click()
+        waitGone(back, timeout: 10, "Kanban closes")
     }
 }
 #endif
