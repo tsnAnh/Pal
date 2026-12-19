@@ -128,7 +128,7 @@ extension ToolbarItemPlacement {
 extension View {
     func macWindowSizing() -> some View {
         #if os(macOS)
-        frame(minWidth: 760, minHeight: 520)
+        frame(minWidth: MacLayoutMetrics.windowMin, minHeight: MacLayoutMetrics.windowMinHeight)
         #else
         self
         #endif

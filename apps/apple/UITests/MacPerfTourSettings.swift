@@ -137,24 +137,18 @@ extension MacPerfTourTests {
         }
     }
 
-    func sidebarRail() throws {
-        let rows = botRows()
-        guard !rows.isEmpty else { throw TourSkip(reason: "no bot rows to compare against the rail") }
-        app.typeKey("b", modifierFlags: .command)
-        _ = try need("sidebarRail", 10)
-        idle(1)
-        let railRows = botRows().prefix(8)
-        let frames = railRows.map(\.frame)
+    func sidebarToggle() throws {
+        _ = try need("sidebarExpanded", 10)
         try measuring {
-            idle(2)
-            hoverSweep(frames, stepsBetween: 2)
-            for row in railRows.prefix(4) {
-                tap(row)
+            for _ in 0..<3 {
+                app.typeKey("b", modifierFlags: .command)
+                _ = try need("sidebarCollapsed", 10)
+                idle(1)
+                app.typeKey("b", modifierFlags: .command)
+                _ = try need("sidebarExpanded", 10)
                 idle(1)
             }
         }
-        app.typeKey("b", modifierFlags: .command)
-        _ = try need("sidebarExpanded", 10)
     }
 
     func sidebarDrag() throws {

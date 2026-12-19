@@ -17,7 +17,7 @@ final class MacChatDetailsE2ETests: BotProfileTestCase {
             app.activate()
             let anyBotRow = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@", "botRow-")).firstMatch
             waitFor(anyBotRow, timeout: 30, "roster rows")
-            if element(app, "sidebarRail").exists {
+            if element(app, "sidebarCollapsed").exists {
                 app.typeKey("b", modifierFlags: .command)
                 waitFor(expandedSidebar(app), timeout: 10, "expanded sidebar")
             }

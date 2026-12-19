@@ -9,12 +9,12 @@ struct MacHeroGrid: View {
     let roster: RosterModel
     let router: AppRouter
 
-    private static let perRow = 2
+    private static let perRow = 3
 
     var body: some View {
         VStack(spacing: 8) {
             ForEach(Array(stride(from: 0, to: bots.count, by: Self.perRow)), id: \.self) { start in
-                HStack(spacing: 8) {
+                HStack(alignment: .top, spacing: 12) {
                     ForEach(bots[start..<min(start + Self.perRow, bots.count)]) { bot in
                         MacPrimaryTile(bot: bot, roster: roster, router: router)
                     }
@@ -47,21 +47,20 @@ private struct MacPrimaryTile: View {
                         .opacity(activity.avatarOpacity)
                 }
                 .frame(width: MacMetrics.heroAvatar, height: MacMetrics.heroAvatar)
+                .overlay(alignment: .topTrailing) { MacUnreadDot(bot: bot) }
                 Text(bot.displayName)
                     .hermesText(.heroName)
-                    .foregroundStyle(PalTokens.textPrimary.opacity(0.9))
+                    .fontWeight(isSelected ? .semibold : .regular)
+                    .foregroundStyle(isSelected ? PalTokens.textPrimary : PalTokens.textSecondary)
                     .lineLimit(1)
             }
-            .padding(.horizontal, 6)
-            .frame(width: 87, height: 84)
-            .overlay(alignment: .topTrailing) { MacUnreadDot(bot: bot).padding(8) }
-            .background(
-                isSelected ? PalTokens.selected : hovering ? PalTokens.hover : Color.clear,
-                in: RoundedRectangle(cornerRadius: 12, style: .continuous)
-            )
-            .contentShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+            .padding(.vertical, 4)
+            .frame(width: MacMetrics.heroTileWidth)
+            .background(hovering ? PalTokens.hover : Color.clear, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+            .contentShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
             .accessibilityElement(children: .ignore)
             .accessibilityLabel(Text(MacBotAccessibility.label(bot)))
+            .accessibilityAddTraits(isSelected ? .isSelected : [])
         }
         .buttonStyle(.plain)
         .onHover { hovering = $0 }

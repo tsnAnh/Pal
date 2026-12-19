@@ -49,7 +49,7 @@ final class MacPerfTourTests: MacPerfTourCase {
             ("settings-usage", { try self.settingsPane("usage") }),
             ("settings-updates", { try self.settingsPane("updates") }),
             ("modals-dialogs", modalsDialogs),
-            ("sidebar-rail", sidebarRail),
+            ("sidebar-toggle", sidebarToggle),
             ("sidebar-drag", sidebarDrag),
             ("sidebar-drag-long-chat", sidebarDragLongChat),
             ("window-resize", windowResize),

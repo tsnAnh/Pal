@@ -7,7 +7,7 @@ final class MacChatPaneFitE2ETests: BotProfileTestCase {
     private static let tolerance: CGFloat = 1
     private static let resizeAccuracy: CGFloat = 8
     private static let sidebarAccuracy: CGFloat = 6
-    private static let headerCentreAccuracy: CGFloat = 24
+    private static let headerLeadingAccuracy: CGFloat = 4
     private static let windowWidth: CGFloat = MacLayoutMetrics.defaultWindowWidth
     private static let widestSidebar = MacLayoutMetrics.sidebarWidthRange.upperBound
 
@@ -23,7 +23,7 @@ final class MacChatPaneFitE2ETests: BotProfileTestCase {
     }
 
     private func ensureExpandedSidebar(_ app: XCUIApplication) {
-        if any(app, "sidebarRail").exists {
+        if any(app, "sidebarCollapsed").exists {
             app.typeKey("b", modifierFlags: .command)
         }
         waitFor(any(app, "sidebarExpanded"), timeout: 10, "expanded sidebar")
@@ -91,8 +91,8 @@ final class MacChatPaneFitE2ETests: BotProfileTestCase {
         )
 
         let title = any(app, "chatTitle")
-        assertInside(title, pane, "the header pill", moment)
-        XCTAssertEqual(title.frame.midX, pane.midX, accuracy: Self.headerCentreAccuracy, "\(moment): the header pill is centred in the chat pane")
+        assertInside(title, pane, "the chat title", moment)
+        XCTAssertEqual(title.frame.minX, pane.minX + 20, accuracy: Self.headerLeadingAccuracy, "\(moment): the title leads the chat toolbar")
         assertInside(any(app, "composerField"), pane, "the composer", moment)
 
         let onScreen: (XCUIElement) -> Bool = { $0.frame.width > 0 && $0.frame.intersects(pane) }

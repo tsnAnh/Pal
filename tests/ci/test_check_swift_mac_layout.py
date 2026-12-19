@@ -13,9 +13,9 @@ import check_swift_mac_layout as cml
 
 METRICS = (
     "public enum MacLayoutMetrics {\n"
-    "    public static let sidebarWidthRange: ClosedRange<CGFloat> = 240...400\n"
-    "    public static let chatColumnMin: CGFloat = 500\n"
-    "    public static let windowMin: CGFloat = sidebarWidthRange.upperBound + chatColumnMin\n"
+    "    public static let sidebarWidthRange: ClosedRange<CGFloat> = 240...360\n"
+    "    public static let chatColumnMin: CGFloat = 520\n"
+    "    public static let windowMin: CGFloat = 680\n"
     "}\n"
 )
 SHELL = (
@@ -81,8 +81,14 @@ def test_sidebar_and_chat_widths_declared_outside_the_metrics_fail(tmp_path):
     assert [entry.split(":")[1] for entry in found] == ["7", "8", "9"]
 
 
-def test_a_window_minimum_that_ignores_the_sidebar_fails(tmp_path):
-    metrics = METRICS.replace("sidebarWidthRange.upperBound + chatColumnMin", "chatColumnMin")
+def test_a_window_minimum_narrower_than_the_chat_column_fails(tmp_path):
+    metrics = METRICS.replace("windowMin: CGFloat = 680", "windowMin: CGFloat = 480")
+    found = cml.scan(_tree(tmp_path, {"Packages/PalDesign/Sources/PalDesign/Theme/MacLayoutMetrics.swift": metrics}))
+    assert len(found) == 1 and "mac-window-min" in found[0] and ":4:" in found[0]
+
+
+def test_a_window_minimum_that_is_not_a_literal_fails(tmp_path):
+    metrics = METRICS.replace("windowMin: CGFloat = 680", "windowMin: CGFloat = sidebarWidthRange.upperBound + chatColumnMin")
     found = cml.scan(_tree(tmp_path, {"Packages/PalDesign/Sources/PalDesign/Theme/MacLayoutMetrics.swift": metrics}))
     assert len(found) == 1 and "mac-window-min" in found[0]
 

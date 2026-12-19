@@ -23,7 +23,7 @@ final class MacSidebarFitE2ETests: BotProfileTestCase {
     }
 
     private func ensureExpandedSidebar(_ app: XCUIApplication) {
-        if any(app, "sidebarRail").exists {
+        if any(app, "sidebarCollapsed").exists {
             app.typeKey("b", modifierFlags: .command)
         }
         waitFor(any(app, "sidebarExpanded"), timeout: 10, "expanded sidebar")

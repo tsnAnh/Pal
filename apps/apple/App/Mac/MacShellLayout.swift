@@ -4,6 +4,8 @@ import PalDiagnostics
 import SwiftUI
 
 struct MacShellLayout: Layout {
+    let allocation: MacShellAllocation
+
     func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
         PalPerf.event("shell.layout.size")
         return CGSize(
@@ -15,23 +17,19 @@ struct MacShellLayout: Layout {
     func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
         guard subviews.count >= 2 else { return }
         PalPerf.event("shell.layout.place")
-        let allocation = MacLayoutMetrics.allocate(
-            window: bounds.width,
-            sidebar: subviews[0].sizeThatFits(ProposedViewSize(width: nil, height: bounds.height)).width,
-            inspectorRequested: subviews.count > 2
-        )
+        let chat = max(0, bounds.width - allocation.dockedSidebar - (subviews.count > 2 ? allocation.dockedDetails : 0))
         subviews[0].place(
             at: bounds.origin, anchor: .topLeading,
-            proposal: ProposedViewSize(width: allocation.sidebar, height: bounds.height)
+            proposal: ProposedViewSize(width: allocation.sidebarWidth, height: bounds.height)
         )
         subviews[1].place(
             at: CGPoint(x: bounds.minX + allocation.chatOriginX, y: bounds.minY), anchor: .topLeading,
-            proposal: ProposedViewSize(width: allocation.chat, height: bounds.height)
+            proposal: ProposedViewSize(width: chat, height: bounds.height)
         )
         if subviews.count > 2 {
             subviews[2].place(
-                at: CGPoint(x: bounds.minX + allocation.inspectorOriginX, y: bounds.minY), anchor: .topLeading,
-                proposal: ProposedViewSize(width: allocation.inspector, height: bounds.height)
+                at: CGPoint(x: bounds.minX + allocation.chatOriginX + chat, y: bounds.minY), anchor: .topLeading,
+                proposal: ProposedViewSize(width: allocation.dockedDetails, height: bounds.height)
             )
         }
     }

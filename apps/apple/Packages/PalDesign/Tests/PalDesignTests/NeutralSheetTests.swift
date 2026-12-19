@@ -20,7 +20,11 @@ struct NeutralSheetTests {
     func toolbarRowMetrics() {
         let row = SheetHeaderStyle.toolbarRow
         #expect(row.rowHeight == PalMetrics.sheetCloseControlSize)
+        #if os(macOS)
+        #expect(row.topPadding + PalMetrics.sheetCloseControlSize / 2 == MacLayoutMetrics.toolbarHeight / 2)
+        #else
         #expect(row.topPadding == 0)
+        #endif
         #expect(row.bottomGap == 0)
         #expect(row.titleFollowsLeadingButton)
         #expect(row.trailingFollowsTitle)

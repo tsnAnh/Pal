@@ -51,7 +51,7 @@ final class MacPinnedHeroE2ETests: BotProfileTestCase {
             signInIfNeeded(app)
             app.activate()
             waitFor(app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@", "botRow-")).firstMatch, timeout: 30, "roster rows")
-            if element(app, "sidebarRail").exists {
+            if element(app, "sidebarCollapsed").exists {
                 app.typeKey("b", modifierFlags: .command)
                 waitFor(element(app, "sidebarExpanded"), timeout: 10, "expanded sidebar")
             }

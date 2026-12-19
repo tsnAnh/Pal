@@ -97,7 +97,7 @@ public enum ShortcutAction: String, CaseIterable, Sendable, Identifiable, Codabl
     case findInChat
     case previousBot
     case nextBot
-    case compactSidebar
+    case toggleSidebar = "compactSidebar"
     case details
     case connectApps
 
@@ -108,7 +108,7 @@ public enum ShortcutAction: String, CaseIterable, Sendable, Identifiable, Codabl
         case .newBot, .search, .searchAlternate, .settings, .shortcuts: .general
         case .focusComposer, .findInChat: .chat
         case .previousBot, .nextBot: .bots
-        case .compactSidebar, .details, .connectApps: .view
+        case .toggleSidebar, .details, .connectApps: .view
         }
     }
 
@@ -123,7 +123,7 @@ public enum ShortcutAction: String, CaseIterable, Sendable, Identifiable, Codabl
         case .findInChat: "Find in Chat"
         case .previousBot: "Previous Bot"
         case .nextBot: "Next Bot"
-        case .compactSidebar: "Compact Sidebar"
+        case .toggleSidebar: "Toggle Sidebar"
         case .details: "Bot Details"
         case .connectApps: "Connect Apps"
         }
@@ -140,7 +140,7 @@ public enum ShortcutAction: String, CaseIterable, Sendable, Identifiable, Codabl
         case .findInChat: KeyChord(key: "f", modifiers: .command)
         case .previousBot: KeyChord(key: "up", modifiers: .option)
         case .nextBot: KeyChord(key: "down", modifiers: .option)
-        case .compactSidebar: KeyChord(key: "b", modifiers: .command)
+        case .toggleSidebar: KeyChord(key: "b", modifiers: .command)
         case .details: KeyChord(key: "i", modifiers: [.command, .shift])
         case .connectApps: KeyChord(key: "m", modifiers: [.command, .shift])
         }

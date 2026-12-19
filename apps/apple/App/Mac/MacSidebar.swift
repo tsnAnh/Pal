@@ -13,28 +13,22 @@ struct MacSidebar: View {
     @Environment(RoomsModel.self) private var rooms
 
     var body: some View {
-        Group {
-            if shell.isCompact {
-                MacRail(roster: roster, connection: connection, router: router)
-            } else {
-                expanded
-            }
-        }
-        .background(PalTokens.sidebar)
-        .overlay(alignment: .trailing) { PalHairline(axis: .vertical) }
-    }
-
-    private var expanded: some View {
+        let hero = MacShell.hero(in: roster)
         VStack(spacing: 0) {
-            let hero = MacShell.hero(in: roster)
+            topBar
+            if !hero.isEmpty {
+                MacHeroGrid(bots: hero, roster: roster, router: router)
+                    .padding(.top, 4)
+                    .padding(.horizontal, 12)
+                    .padding(.bottom, 12)
+            }
+            MacSidebarSearchButton { router.openSearch() }
+                .padding(.horizontal, 12)
+                .padding(.bottom, 8)
             ScrollView {
-                LazyVStack(spacing: 3) {
-                    if !hero.isEmpty {
-                        MacHeroGrid(bots: hero, roster: roster, router: router)
-                            .padding(.bottom, 11)
-                    }
-                    SidebarRows(roster: roster, metrics: .mac, rowSpacing: 3, flat: Array(MacShell.ordered(roster).dropFirst(hero.count))) { bot, dense in
-                        MacBotRow(bot: bot, roster: roster, router: router, dense: dense)
+                LazyVStack(spacing: 0) {
+                    SidebarRows(roster: roster, metrics: .mac, rowSpacing: 0, flat: Array(MacShell.ordered(roster).dropFirst(hero.count))) { bot, _ in
+                        MacBotRow(bot: bot, roster: roster, router: router)
                     }
                     if rooms.isAvailable, !rooms.rooms.isEmpty {
                         MacRoomRows(rooms: rooms, roster: roster, router: router)
@@ -45,8 +39,7 @@ struct MacSidebar: View {
                     }
                 }
                 .boundedToColumn()
-                .padding(.horizontal, 11)
-                .padding(.top, MacMetrics.topBarHeight + 7)
+                .padding(.horizontal, 8)
                 .padding(.bottom, 8)
             }
             .scrollIndicators(.never)
@@ -61,28 +54,110 @@ struct MacSidebar: View {
                     }
                 }
             }
-            .overlay(alignment: .top) { topBar }
             MacSidebarFooter(connection: connection, roster: roster, router: router)
         }
+        .background(PalTokens.sidebar)
+        .overlay(alignment: .trailing) { PalHairline(axis: .vertical) }
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("sidebarExpanded")
     }
 
     private var topBar: some View {
-        HStack(spacing: 9) {
-            Spacer()
-            PalGlassContainer(spacing: 10) {
-                HStack(spacing: 9) {
-                    MacIconButton(systemName: "magnifyingglass", label: String(localized: "Search"), identifier: "rosterSearchField") { router.openSearch() }
-                    if rooms.canCreate {
-                        MacIconButton(systemName: "person.2", label: String(localized: "New Group Chat"), identifier: "createRoomButton") { rooms.showsCreate = true }
-                    }
-                    MacIconButton(systemName: "plus", label: String(localized: "Create New Bot"), identifier: "createBotButton") { router.present(.createBot) }
+        HStack(spacing: 4) {
+            Color.clear.frame(width: MacMetrics.trafficLightCenter.x + 2 * MacMetrics.trafficLightPitch)
+            Spacer(minLength: 0)
+            if rooms.canCreate {
+                MacToolbarButton(systemName: "person.2", label: String(localized: "New Group Chat"), identifier: "createRoomButton") {
+                    rooms.showsCreate = true
                 }
             }
+            MacToolbarButton(systemName: "plus", label: String(localized: "Create New Bot"), identifier: "createBotButton") { router.present(.createBot) }
+            MacToolbarButton(systemName: "sidebar.left", label: String(localized: "Hide Sidebar"), identifier: "sidebarToggle") { shell.toggleSidebar() }
         }
-        .padding(.trailing, 14)
+        .padding(.trailing, 12)
         .frame(height: MacMetrics.topBarHeight)
+    }
+}
+
+struct MacToolbarButton<Glyph: View>: View {
+    let label: String
+    let identifier: String
+    var isOn = false
+    let action: () -> Void
+    @ViewBuilder let glyph: (PalIconInk) -> Glyph
+
+    @State private var hovering = false
+
+    var body: some View {
+        Button(action: action) {
+            glyph(isOn ? .primary : .secondary)
+                .frame(width: MacMetrics.toolbarButton, height: MacMetrics.toolbarButton)
+                .background(isOn ? PalTokens.selected : hovering ? PalTokens.hover : Color.clear, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+                .contentShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
+        }
+        .buttonStyle(.plain)
+        .onHover { hovering = $0 }
+        .help(label)
+        .accessibilityLabel(Text(label))
+        .accessibilityAddTraits(isOn ? .isSelected : [])
+        .accessibilityIdentifier(identifier)
+    }
+}
+
+extension MacToolbarButton where Glyph == PalToolbarGlyph {
+    init(systemName: String, label: String, identifier: String, isOn: Bool = false, action: @escaping () -> Void) {
+        self.init(label: label, identifier: identifier, isOn: isOn, action: action) { PalToolbarGlyph(systemName: systemName, ink: $0) }
+    }
+}
+
+struct PalToolbarGlyph: View {
+    let systemName: String
+    let ink: PalIconInk
+
+    var body: some View {
+        PalIcon(systemName, ink: ink).font(.body)
+    }
+}
+
+struct MacWindowControls: View {
+    @Environment(MacShell.self) private var shell
+
+    var body: some View {
+        HStack(spacing: 0) {
+            Color.clear.frame(width: MacMetrics.trafficLightCenter.x + 2 * MacMetrics.trafficLightPitch + 14)
+            MacToolbarButton(systemName: "sidebar.left", label: String(localized: "Show Sidebar"), identifier: "sidebarToggle") { shell.toggleSidebar() }
+        }
+        .frame(height: MacMetrics.topBarHeight)
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier("sidebarCollapsed")
+    }
+}
+
+private struct MacSidebarSearchButton: View {
+    let action: () -> Void
+
+    @State private var hovering = false
+
+    var body: some View {
+        Button(action: action) {
+            HStack(spacing: 8) {
+                PalIcon("magnifyingglass", ink: .tertiary)
+                    .font(.callout)
+                Text("Search")
+                    .hermesText(.searchPrompt)
+                    .foregroundStyle(PalTokens.textTertiary)
+                Spacer(minLength: 0)
+            }
+            .padding(.horizontal, 8)
+            .frame(height: 28)
+            .background(hovering ? PalTokens.selected : PalTokens.hover, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+            .contentShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
+        }
+        .buttonStyle(.plain)
+        .onHover { hovering = $0 }
+        .help(String(localized: "Search"))
+        .accessibilityLabel(Text("Search"))
+        .accessibilityIdentifier("rosterSearchField")
     }
 }
 
@@ -110,6 +185,9 @@ struct MacIconButton: View {
 
 struct MacConnectAppsGlyph: View {
     var size: CGFloat = 16
+    var ink: PalIconInk = .secondary
+
+    @Environment(\.hermesTheme) private var theme
 
     var body: some View {
         let cell = size * 0.4
@@ -121,12 +199,13 @@ struct MacConnectAppsGlyph: View {
                     .frame(width: cell, height: cell)
                     .offset(x: CGFloat(index % 2) * (cell + gap), y: CGFloat(index / 2) * (cell + gap))
             }
-            PalIcon("plus", ink: .secondary)
+            PalIcon("plus", ink: ink)
                 .font(.system(size: size * 0.5, weight: .semibold))
                 .frame(width: cell, height: cell)
                 .offset(x: cell + gap, y: cell + gap)
         }
         .frame(width: size, height: size, alignment: .topLeading)
+        .foregroundStyle(Color(ink.resolvedRGB(in: theme.palette) ?? theme.palette.textSecondary))
         .accessibilityHidden(true)
     }
 }
@@ -135,7 +214,6 @@ private struct MacBotRow: View {
     let bot: BotRow
     let roster: RosterModel
     let router: AppRouter
-    var dense = false
 
     @State private var hovering = false
 
@@ -147,24 +225,27 @@ private struct MacBotRow: View {
         let activity = roster.activity(for: bot.name)
         Button { router.openChat(botName: bot.name) } label: {
             HStack(spacing: MacMetrics.rowSpacing) {
-                MacBotAvatar(bot: bot, roster: roster, diameter: dense ? MacMetrics.denseRowAvatar : MacMetrics.rowAvatar, showsPrimaryBadge: true)
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(bot.displayName)
-                        .hermesText(.botName)
-                        .foregroundStyle(PalTokens.textPrimary)
-                        .lineLimit(1)
+                MacBotAvatar(bot: bot, roster: roster, diameter: MacMetrics.rowAvatar)
+                Text(bot.displayName)
+                    .hermesText(.botName)
+                    .foregroundStyle(PalTokens.textPrimary)
+                    .lineLimit(1)
+                    .layoutPriority(1)
+                if isSelected, PreviewLine.hasContent(bot: bot, activity: activity) {
                     PreviewLine(bot: bot, activity: activity)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                } else {
+                    Spacer(minLength: 0)
                 }
-                Spacer(minLength: 0)
-                MacUnreadDot(bot: bot)
+                if !isSelected { MacUnreadDot(bot: bot) }
             }
             .padding(.horizontal, MacMetrics.rowInset)
-            .frame(minHeight: dense ? MacMetrics.denseRowHeight : MacMetrics.rowHeight)
+            .frame(height: MacMetrics.rowHeight)
             .background(
                 isSelected ? PalTokens.selected : hovering ? PalTokens.hover : Color.clear,
-                in: RoundedRectangle(cornerRadius: 10, style: .continuous)
+                in: RoundedRectangle(cornerRadius: 8, style: .continuous)
             )
-            .contentShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+            .contentShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
             .accessibilityElement(children: .ignore)
             .accessibilityLabel(Text(MacBotAccessibility.label(bot)))
         }
@@ -343,13 +424,13 @@ private struct MacSidebarFooter: View {
     @Environment(MacShell.self) private var shell
 
     var body: some View {
-        HStack(spacing: 7) {
+        HStack(spacing: 4) {
             Button { shell.showsAccountMenu.toggle() } label: {
-                HStack(spacing: 7) {
-                    MacAccountAvatar(connection: connection, roster: roster)
+                HStack(spacing: 8) {
+                    MacAccountAvatar(connection: connection, roster: roster, diameter: 24)
                     Text(connection.userName.isEmpty ? String(localized: "Account") : connection.userName)
-                        .font(.body.weight(.medium))
-                        .foregroundStyle(PalTokens.textSecondary)
+                        .hermesText(.rowTitle)
+                        .foregroundStyle(PalTokens.textPrimary)
                         .lineLimit(1)
                     Spacer(minLength: 0)
                 }
@@ -359,34 +440,24 @@ private struct MacSidebarFooter: View {
             .accessibilityLabel(Text("Account and settings"))
             .accessibilityIdentifier("userAvatarButton")
             if router.capabilities.contains(.connectApps) {
-                Button { router.presentConnectApps() } label: {
-                    MacConnectAppsGlyph(size: 15)
-                        .foregroundStyle(PalTokens.textSecondary)
-                        .frame(width: 34, height: 34)
-                        .palGlass(Circle())
-                        .contentShape(Circle())
+                MacToolbarButton(label: String(localized: "Connect apps"), identifier: "connectAppsButton", isOn: router.sheet == .connectApps) {
+                    router.presentConnectApps()
+                } glyph: { ink in
+                    MacConnectAppsGlyph(size: 14, ink: ink)
                 }
-                .buttonStyle(.plain)
-                .help(String(localized: "Connect apps"))
-                .accessibilityLabel(Text("Connect apps"))
-                .accessibilityIdentifier("connectAppsButton")
             }
             if router.capabilities.contains(.kanban) {
-                Button { router.presentKanban() } label: {
-                    PalIcon("rectangle.split.3x1", ink: .secondary)
-                        .font(.title3)
-                        .frame(width: 34, height: 34)
-                        .palGlass(Circle())
-                        .contentShape(Circle())
-                }
-                .buttonStyle(.plain)
-                .help(String(localized: "Pal Kanban"))
-                .accessibilityLabel(Text("Pal Kanban"))
-                .accessibilityIdentifier("kanbanButton")
+                MacToolbarButton(
+                    systemName: "rectangle.split.3x1", label: String(localized: "Pal Kanban"), identifier: "kanbanButton",
+                    isOn: router.path.first == .kanban
+                ) { router.presentKanban() }
+            }
+            MacToolbarButton(systemName: "gearshape", label: String(localized: "Settings"), identifier: "sidebarSettingsButton") {
+                router.present(.settings)
             }
         }
-        .padding(.leading, 15)
-        .padding(.trailing, 14)
+        .padding(.leading, 16)
+        .padding(.trailing, 12)
         .frame(height: MacMetrics.footerHeight)
         .background(PalTokens.sidebar)
         .overlay(alignment: .top) { PalHairline() }
