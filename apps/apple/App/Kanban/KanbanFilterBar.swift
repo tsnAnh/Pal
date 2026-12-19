@@ -5,44 +5,22 @@ import SwiftUI
 struct KanbanFilterBar: View {
     @Binding var filter: KanbanFilter
     let layout: KanbanBoardLayout
-    let compact: Bool
 
     @Environment(\.kanbanRoster) private var roster
 
     var body: some View {
-        Group {
-            if compact {
-                VStack(alignment: .leading, spacing: 10) {
-                    searchField
-                    chips
-                }
-                .padding(12)
-            } else {
-                HStack(spacing: 12) {
-                    chips
-                    searchField.frame(width: 220)
-                }
-                .padding(.leading, 16)
-                .padding(.trailing, 8)
-                .frame(height: 48)
-            }
-        }
-        .kanbanGlass(RoundedRectangle(cornerRadius: 20, style: .continuous))
-        .padding(.horizontal, PalMetrics.screenMargin)
-        .padding(.vertical, 10)
-    }
-
-    private var chips: some View {
         ScrollView(.horizontal) {
-            HStack(spacing: 6) {
+            HStack(spacing: 8) {
+                searchField.frame(width: 220)
                 if layout.bots.count > 1 || filter.bot != nil {
-                    botChip(nil)
-                    ForEach(roster.names.sorted(layout.bots), id: \.self) { botChip($0) }
+                    menu(String(localized: "All bots"), identifier: "kanbanFilterBot", selection: $filter.bot, options: roster.names.sorted(layout.bots)) {
+                        roster.names.name(for: $0) ?? $0
+                    }
                 }
-                menu(String(localized: "State"), identifier: "kanbanFilterState", selection: $filter.column, options: KanbanColumn.allCases) { $0.title }
                 if layout.projects.count > 1 || filter.project != nil {
-                    menu(String(localized: "Project"), identifier: "kanbanFilterProject", selection: $filter.project, options: layout.projects) { $0 }
+                    menu(String(localized: "All projects"), identifier: "kanbanFilterProject", selection: $filter.project, options: layout.projects) { $0 }
                 }
+                menu(String(localized: "All states"), identifier: "kanbanFilterState", selection: $filter.column, options: KanbanColumn.allCases) { $0.title }
                 if filter.isActive {
                     Button(String(localized: "Clear")) { filter = KanbanFilter() }
                         .buttonStyle(.plain)
@@ -51,30 +29,11 @@ struct KanbanFilterBar: View {
                         .accessibilityIdentifier("kanbanFilterClear")
                 }
             }
+            .padding(.horizontal, PalMetrics.screenMargin)
         }
         .scrollIndicators(.hidden)
-    }
-
-    private func botChip(_ handle: String?) -> some View {
-        let isSet = filter.bot == handle
-        return Button { filter.bot = handle } label: {
-            HStack(spacing: 6) {
-                if let handle {
-                    BotAvatarView(spec: roster.spec(handle), size: 18, animated: false)
-                        .frame(width: 18, height: 18)
-                }
-                Text(handle.flatMap { roster.names.name(for: $0) } ?? String(localized: "All bots")).lineLimit(1)
-            }
-            .hermesText(.chip)
-            .foregroundStyle(isSet ? PalTokens.inverseText : PalTokens.textPrimary)
-            .padding(.horizontal, 11)
-            .frame(height: 30)
-            .background(isSet ? PalTokens.inverseFill : PalTokens.chipFill, in: Capsule())
-            .contentShape(Capsule())
-        }
-        .buttonStyle(.plain)
-        .accessibilityAddTraits(isSet ? .isSelected : [])
-        .accessibilityIdentifier("kanbanFilterBot-\(handle ?? "all")")
+        .padding(.top, 4)
+        .padding(.bottom, 12)
     }
 
     private var searchField: some View {
@@ -104,9 +63,9 @@ struct KanbanFilterBar: View {
                 .accessibilityIdentifier("kanbanSearch-clear")
             }
         }
-        .padding(.horizontal, 12)
-        .frame(height: 32)
-        .background(PalTokens.chipFill, in: Capsule())
+        .padding(.horizontal, 10)
+        .frame(minHeight: KanbanFilterMetrics.controlHeight)
+        .background(PalTokens.control, in: RoundedRectangle(cornerRadius: KanbanFilterMetrics.radius, style: .continuous))
     }
 
     private func menu<Value: Hashable>(
@@ -115,26 +74,36 @@ struct KanbanFilterBar: View {
         let isSet = selection.wrappedValue != nil
         return Menu {
             Picker(title, selection: selection) {
-                Text("All").tag(Value?.none)
+                Text(title).tag(Value?.none)
                 ForEach(options, id: \.self) { option in
                     Text(label(option)).tag(Value?.some(option))
                 }
             }
         } label: {
-            HStack(spacing: 4) {
-                Text(selection.wrappedValue.map(label) ?? title)
-                PalIcon("chevron.down").font(.ramp(iOS: .caption2, mac: .caption, weight: .semibold))
+            HStack(spacing: 6) {
+                Text(selection.wrappedValue.map(label) ?? title).lineLimit(1)
+                PalIcon("chevron.up.chevron.down").font(.ramp(iOS: .caption2, mac: .caption2, weight: .semibold))
             }
             .hermesText(.chip)
             .foregroundStyle(PalTokens.textPrimary)
-            .padding(.horizontal, 11)
-            .frame(height: 30)
-            .background(isSet ? PalTokens.selected : PalTokens.chipFill, in: Capsule())
-            .contentShape(Capsule())
+            .padding(.horizontal, 10)
+            .frame(minHeight: KanbanFilterMetrics.controlHeight)
+            .background(isSet ? PalTokens.selected : PalTokens.control, in: RoundedRectangle(cornerRadius: KanbanFilterMetrics.radius, style: .continuous))
+            .contentShape(RoundedRectangle(cornerRadius: KanbanFilterMetrics.radius, style: .continuous))
         }
         .menuStyle(.borderlessButton)
         .menuIndicator(.hidden)
         .fixedSize()
         .accessibilityIdentifier(identifier)
     }
+}
+
+enum KanbanFilterMetrics {
+    #if os(macOS)
+    static let controlHeight: CGFloat = 28
+    static let radius: CGFloat = 8
+    #else
+    static let controlHeight: CGFloat = 36
+    static let radius: CGFloat = 10
+    #endif
 }

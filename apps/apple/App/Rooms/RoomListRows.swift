@@ -19,7 +19,7 @@ private struct RoomFace: View {
     }
 }
 
-private func memberLine(_ room: Room) -> String {
+func memberLine(_ room: Room) -> String {
     room.members.map(\.displayName).formatted(.list(type: .and, width: .narrow))
 }
 
@@ -74,10 +74,57 @@ struct MacRoomRows: View {
     let roster: RosterModel
     let router: AppRouter
 
+    @State private var collapsed = false
+
     var body: some View {
-        ForEach(rooms.rooms) { room in
-            MacRoomRow(room: room, roster: roster, router: router)
+        MacRoomsHeader(count: rooms.rooms.count, collapsed: $collapsed)
+            .padding(.top, 8)
+        if !collapsed {
+            ForEach(rooms.rooms) { room in
+                MacRoomRow(room: room, roster: roster, router: router)
+            }
         }
+    }
+}
+
+private struct MacRoomsHeader: View {
+    let count: Int
+    @Binding var collapsed: Bool
+
+    @State private var hovering = false
+
+    private let metrics = SidebarGroupMetrics.mac
+
+    var body: some View {
+        Button {
+            withAnimation(.snappy(duration: 0.22)) { collapsed.toggle() }
+        } label: {
+            HStack(spacing: 4) {
+                PalIcon("chevron.down", ink: .tertiary)
+                    .font(.system(metrics.titleStyle, weight: .bold))
+                    .imageScale(.small)
+                    .rotationEffect(.degrees(collapsed ? -90 : 0))
+                Text("Group chats")
+                    .font(.system(metrics.titleStyle, weight: .semibold))
+                    .foregroundStyle(PalTokens.textSecondary)
+                    .lineLimit(1)
+                Spacer(minLength: 0)
+                Text("\(count)")
+                    .font(.system(metrics.titleStyle, weight: .medium).monospacedDigit())
+                    .foregroundStyle(PalTokens.textTertiary)
+            }
+            .padding(.horizontal, metrics.horizontalInset)
+            .frame(minHeight: metrics.headerHeight)
+            .background(hovering ? PalTokens.hover : Color.clear, in: RoundedRectangle(cornerRadius: 6, style: .continuous))
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .onHover { hovering = $0 }
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(Text("Group chats, \(count)"))
+        .accessibilityValue(Text(collapsed ? "Collapsed" : "Expanded"))
+        .accessibilityAddTraits(.isHeader)
+        .accessibilityIdentifier("roomsHeader")
     }
 }
 
@@ -93,26 +140,21 @@ private struct MacRoomRow: View {
     var body: some View {
         Button { router.openRoom(id: room.roomID) } label: {
             HStack(spacing: MacMetrics.rowSpacing) {
-                RoomFace(room: room, roster: roster, diameter: MacMetrics.rowAvatar)
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(room.name)
-                        .hermesText(.botName)
-                        .foregroundStyle(PalTokens.textPrimary)
-                        .lineLimit(1)
-                    Text(memberLine(room))
-                        .hermesText(.botPreview)
-                        .foregroundStyle(PalTokens.textSecondary)
-                        .lineLimit(1)
-                }
+                RoomMemberCluster(room: room, roster: roster, size: MacRoomMetrics.rowBlob, overlap: MacRoomMetrics.rowOverlap, limit: 2)
+                    .frame(minWidth: MacMetrics.rowAvatar, alignment: .leading)
+                Text(room.name)
+                    .hermesText(.botName)
+                    .foregroundStyle(PalTokens.textPrimary)
+                    .lineLimit(1)
                 Spacer(minLength: 0)
             }
             .padding(.horizontal, MacMetrics.rowInset)
             .frame(minHeight: MacMetrics.rowHeight)
             .background(
                 isSelected ? PalTokens.selected : hovering ? PalTokens.hover : Color.clear,
-                in: RoundedRectangle(cornerRadius: 10, style: .continuous)
+                in: RoundedRectangle(cornerRadius: 8, style: .continuous)
             )
-            .contentShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+            .contentShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
             .accessibilityElement(children: .ignore)
             .accessibilityLabel(Text("\(room.name), group chat with \(memberLine(room))"))
         }
@@ -121,5 +163,12 @@ private struct MacRoomRow: View {
         .onHover { hovering = $0 }
         .accessibilityIdentifier("roomRow-\(room.roomID)")
     }
+}
+
+enum MacRoomMetrics {
+    static let rowBlob: CGFloat = 16
+    static let rowOverlap: CGFloat = 5
+    static let headerBlob: CGFloat = 20
+    static let headerOverlap: CGFloat = 7
 }
 #endif

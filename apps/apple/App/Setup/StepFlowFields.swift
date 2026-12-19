@@ -11,32 +11,63 @@ struct StepCopyCard: View {
     @State private var copied = false
 
     var body: some View {
-        HStack(spacing: 10) {
-            VStack(alignment: .leading, spacing: 2) {
-                Text(label)
-                    .hermesText(.rowSubtitle)
-                    .foregroundStyle(PalTokens.textTertiary)
+        VStack(alignment: .leading, spacing: StepFieldMetrics.labelGap) {
+            Text(label)
+                .hermesText(.rowSubtitle)
+                .fontWeight(.semibold)
+                .foregroundStyle(PalTokens.textSecondary)
+            HStack(spacing: 10) {
                 Text(value)
-                    .font(.ramp(iOS: .caption, mac: .body, design: .monospaced))
+                    .font(.ramp(iOS: .footnote, mac: .body, design: .monospaced))
                     .foregroundStyle(PalTokens.textPrimary)
                     .textSelection(.enabled)
                     .lineLimit(8)
+                    .frame(maxWidth: .infinity, alignment: .leading)
                     .accessibilityIdentifier("\(identifier)Value")
+                copyButton
             }
-            .frame(maxWidth: .infinity, alignment: .leading)
-            SetupButton(
-                title: copied ? String(localized: "Copied") : String(localized: "Copy"), symbol: copied ? "checkmark" : "doc.on.doc",
-                identifier: "\(identifier)Button"
-            ) {
-                Pasteboard.string = value
-                copied = true
-            }
+            .padding(.leading, StepFieldMetrics.horizontalPadding)
+            .padding(.trailing, 6)
+            .padding(.vertical, 6)
+            .frame(minHeight: StepFieldMetrics.minHeight)
+            .background(PalTokens.control, in: RoundedRectangle(cornerRadius: StepFieldMetrics.radius, style: .continuous))
         }
-        .padding(PalMetrics.screenMargin)
-        .background(PalTokens.control, in: RoundedRectangle(cornerRadius: PalMetrics.cardRadius, style: .continuous))
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier(identifier)
     }
+
+    private var copyButton: some View {
+        Button {
+            Pasteboard.string = value
+            copied = true
+        } label: {
+            #if os(macOS)
+            Label(copied ? String(localized: "Copied") : String(localized: "Copy"), palIcon: copied ? "checkmark" : "doc.on.doc")
+            #else
+            PalIcon(copied ? "checkmark" : "doc.on.doc")
+                .frame(minWidth: 28, minHeight: 28)
+            #endif
+        }
+        .glassButtonStyle()
+        .buttonBorderShape(.capsule)
+        .accessibilityLabel(Text(copied ? String(localized: "Copied") : String(localized: "Copy")))
+        .accessibilityIdentifier("\(identifier)Button")
+    }
+}
+
+enum StepFieldMetrics {
+    static let labelGap: CGFloat = 6
+    #if os(macOS)
+    static let minHeight: CGFloat = 32
+    static let radius: CGFloat = 8
+    static let horizontalPadding: CGFloat = 10
+    static let verticalPadding: CGFloat = 6
+    #else
+    static let minHeight: CGFloat = 48
+    static let radius: CGFloat = PalMetrics.cardRadius
+    static let horizontalPadding: CGFloat = 16
+    static let verticalPadding: CGFloat = 12
+    #endif
 }
 
 struct StepPasteFields: View {
@@ -78,16 +109,18 @@ struct StepPasteFields: View {
 
     private func entry(_ field: SetupField) -> some View {
         let shape = model.engine.shape(of: field.id)
-        return VStack(alignment: .leading, spacing: 5) {
+        return VStack(alignment: .leading, spacing: StepFieldMetrics.labelGap) {
             Text(field.label)
                 .hermesText(.rowSubtitle)
                 .fontWeight(.semibold)
                 .foregroundStyle(PalTokens.textSecondary)
             input(field)
-                .padding(PalMetrics.screenMargin)
-                .background(PalTokens.control, in: RoundedRectangle(cornerRadius: PalMetrics.cardRadius, style: .continuous))
+                .padding(.horizontal, StepFieldMetrics.horizontalPadding)
+                .padding(.vertical, StepFieldMetrics.verticalPadding)
+                .frame(minHeight: StepFieldMetrics.minHeight)
+                .background(PalTokens.control, in: RoundedRectangle(cornerRadius: StepFieldMetrics.radius, style: .continuous))
                 .overlay {
-                    RoundedRectangle(cornerRadius: PalMetrics.cardRadius, style: .continuous)
+                    RoundedRectangle(cornerRadius: StepFieldMetrics.radius, style: .continuous)
                         .strokeBorder(refusal == nil ? border(shape) : Color(theme.palette.destructive), lineWidth: 1.5)
                 }
             if refusal == nil, let message = shape.message(label: field.label) {

@@ -42,7 +42,7 @@ private struct OwnerIntroPresenter: ViewModifier {
             .task(id: GreetingTrigger(run: connection.localFirstRun, introPending: connection.ownerIntroPending, rosterLoaded: hub.roster.isLoaded)) {
                 greetIfFirstRunIsDone()
             }
-            .macSheet(isPresented: Binding(get: { intro != nil }, set: { if !$0 { intro?.escape() } }), size: .full) {
+            .macSheet(isPresented: Binding(get: { intro != nil }, set: { if !$0 { intro?.escape() } }), size: .stepper) {
                 if let intro { OwnerIntroSheet(model: intro) }
             }
     }

@@ -4,27 +4,32 @@ import PalTransport
 import SwiftUI
 
 extension KanbanCardView {
-    func lifecycle(_ detail: KanbanCardDetail) -> some View {
+    func facts(_ detail: KanbanCardDetail, row: KanbanCardRow) -> some View {
         let state = detail.lifecycle
-        return section("Lifecycle", identifier: "kanbanLifecycle") {
-            SettingsRow.value("Status", value: KanbanPresentation.statusTitle(state.status), accessibilityIdentifier: "kanbanLifecycleStatus")
+        return section("Card", identifier: "kanbanLifecycle") {
+            KanbanFactRow("Status", value: KanbanPresentation.statusTitle(state.status), identifier: "kanbanLifecycleStatus")
             if let assignee = state.assignee, !assignee.isEmpty {
-                SettingsRow.value("Assignee", value: roster.names.name(for: assignee) ?? assignee, accessibilityIdentifier: "kanbanLifecycleAssignee")
+                KanbanFactRow("Assignee", identifier: nil) {
+                    KanbanAssignee(handle: assignee, size: 18)
+                }
+            }
+            if let project = row.project, !project.isEmpty {
+                KanbanFactRow("Project", value: project, identifier: "kanbanLifecycleProject")
             }
             if let kind = state.blockKind, !kind.isEmpty {
-                SettingsRow.value("Blocked by", value: kind, accessibilityIdentifier: "kanbanLifecycleBlock")
+                KanbanFactRow("Blocked by", value: kind, identifier: "kanbanLifecycleBlock")
             }
             if let branch = detail.branchName, !branch.isEmpty {
-                SettingsRow.value("Branch", value: branch, accessibilityIdentifier: "kanbanLifecycleBranch")
+                KanbanFactRow("Branch", value: branch, identifier: "kanbanLifecycleBranch")
             }
             if let created = KanbanTime.text(state.createdAt) {
-                SettingsRow.value("Created", value: created, accessibilityIdentifier: "kanbanLifecycleCreated")
+                KanbanFactRow("Created", value: created, identifier: "kanbanLifecycleCreated")
             }
             if let started = KanbanTime.text(state.startedAt) {
-                SettingsRow.value("Started", value: started, accessibilityIdentifier: "kanbanLifecycleStarted")
+                KanbanFactRow("Started", value: started, identifier: "kanbanLifecycleStarted")
             }
             if let completed = KanbanTime.text(state.completedAt) {
-                SettingsRow.value("Completed", value: completed, accessibilityIdentifier: "kanbanLifecycleCompleted")
+                KanbanFactRow("Completed", value: completed, identifier: "kanbanLifecycleCompleted")
             }
         }
     }
@@ -121,23 +126,102 @@ extension KanbanCardView {
     }
 
     @ViewBuilder
-    var activity: some View {
+    func activity(_ detail: KanbanCardDetail) -> some View {
         let events = store.events(board: board, taskID: taskID)
         if !events.isEmpty {
+            let live = KanbanColumn(status: detail.card.status) == .inProgress
             section("Timeline", identifier: "kanbanActivity") {
-                ForEach(events) { event in
-                    SettingsRow.value(
-                        KanbanPresentation.eventTitle(event.kind),
-                        value: KanbanTime.text(event.createdAt) ?? "",
-                        subtitle: event.note,
-                        accessibilityIdentifier: "kanbanEvent-\(event.eventID)"
+                ForEach(Array(events.enumerated()), id: \.element.id) { index, event in
+                    KanbanTimelineRow(
+                        title: KanbanPresentation.eventTitle(event.kind),
+                        detail: [event.note, KanbanTime.text(event.createdAt)].compactMap { $0?.nonEmpty }.joined(separator: " · ").nonEmpty,
+                        isLive: live && index == 0
                     )
+                    .accessibilityIdentifier("kanbanEvent-\(event.eventID)")
                 }
             }
         }
     }
 }
 
+private struct KanbanTimelineRow: View {
+    let title: String
+    let detail: String?
+    let isLive: Bool
+
+    @Environment(\.hermesTheme) private var theme
+
+    var body: some View {
+        HStack(alignment: .firstTextBaseline, spacing: 10) {
+            Circle()
+                .fill(isLive ? Color(theme.palette.workingDot) : PalTokens.textTertiary)
+                .frame(width: 7, height: 7)
+                .alignmentGuide(.firstTextBaseline) { $0[VerticalAlignment.center] + 4 }
+            VStack(alignment: .leading, spacing: 2) {
+                Text(title)
+                    .hermesText(.rowTitle)
+                    .foregroundStyle(PalTokens.textPrimary)
+                if let detail {
+                    Text(detail)
+                        .hermesText(.rowSubtitle)
+                        .foregroundStyle(PalTokens.textSecondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+        }
+        .padding(.horizontal, PalMetrics.rowInset)
+        .padding(.vertical, PalMetrics.rowVerticalPadding)
+        .accessibilityElement(children: .combine)
+    }
+}
+
 extension String {
     var nonEmpty: String? { isEmpty ? nil : self }
+}
+
+private struct KanbanFactRow<Value: View>: View {
+    let title: String
+    let identifier: String?
+    let value: Value
+
+    @Environment(\.dynamicTypeSize) private var typeSize
+
+    init(_ title: String, identifier: String?, @ViewBuilder value: () -> Value) {
+        self.title = title
+        self.identifier = identifier
+        self.value = value()
+    }
+
+    var body: some View {
+        let stacked = typeSize.isAccessibilitySize
+        let layout = stacked ? AnyLayout(VStackLayout(alignment: .leading, spacing: 4)) : AnyLayout(HStackLayout(spacing: 12))
+        let row = layout {
+            Text(title)
+                .hermesText(.rowTitle)
+                .foregroundStyle(PalTokens.textPrimary)
+            if !stacked { Spacer(minLength: 8) }
+            value
+                .hermesText(.rowTitle)
+                .foregroundStyle(PalTokens.textSecondary)
+                .multilineTextAlignment(stacked ? .leading : .trailing)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(.horizontal, PalMetrics.rowInset)
+        .padding(.vertical, PalMetrics.rowVerticalPadding)
+        .frame(minHeight: PalMetrics.rowMinimumHeight)
+        if let identifier {
+            row
+                .accessibilityElement(children: .combine)
+                .accessibilityIdentifier(identifier)
+        } else {
+            row
+        }
+    }
+}
+
+extension KanbanFactRow where Value == Text {
+    init(_ title: String, value: String, identifier: String) {
+        self.init(title, identifier: identifier) { Text(value) }
+    }
 }

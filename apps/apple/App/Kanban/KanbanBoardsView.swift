@@ -8,7 +8,6 @@ struct KanbanBoardsView: View {
     @Binding var selected: String?
     let close: (() -> Void)?
     var back: (() -> Void)?
-    let openCard: (String, String) -> Void
 
     @State private var last: String?
     @State private var lastLoaded = false
@@ -28,7 +27,7 @@ struct KanbanBoardsView: View {
                 }
             } else if let board = selected {
                 KanbanBoardView(
-                    store: store, board: board, openCard: { openCard(board, $0) }, close: close, back: back,
+                    store: store, board: board, close: close, back: back,
                     picker: KanbanBoardChoice.showsPicker(boards: slugs) ? KanbanBoardPicker(boards: boards, selected: $selected) : nil
                 )
                 .id(board)
@@ -117,12 +116,10 @@ struct KanbanBoardPicker: View {
             }
             .hermesText(.chip)
             .foregroundStyle(PalTokens.textPrimary)
-            #if os(macOS)
-            .padding(.horizontal, 12)
-            .frame(height: PalMetrics.sheetCloseControlSize)
+            .padding(.horizontal, 14)
+            .frame(minHeight: Self.height)
             .palGlass(Capsule(), interactive: false)
             .contentShape(Capsule())
-            #endif
         }
         .menuStyle(.borderlessButton)
         .menuIndicator(.hidden)
@@ -131,6 +128,12 @@ struct KanbanBoardPicker: View {
         .accessibilityValue(Text(current))
         .accessibilityIdentifier("kanbanBoardPicker")
     }
+
+    #if os(macOS)
+    private static let height = PalMetrics.sheetCloseControlSize
+    #else
+    private static let height: CGFloat = 40
+    #endif
 
     static func detail(_ board: KanbanBoard) -> String? {
         var parts: [String] = []

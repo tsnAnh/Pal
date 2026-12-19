@@ -54,7 +54,7 @@ final class KanbanE2ETests: KanbanE2ETestCase {
         let merged = any(app, "kanbanColumn-done").buttons
             .matching(NSPredicate(format: "label CONTAINS %@", "Publish the docs")).firstMatch
         waitFor(merged, timeout: 20, "the merged card in Done")
-        XCTAssertTrue(merged.label.contains("bot-alpha"), "the card names its assignee")
+        XCTAssertTrue(merged.label.contains("Bot Alpha"), "the card names its assignee")
         XCTAssertTrue(merged.label.contains("Pull request #42, Merged"), "the card carries the merged PR chip")
         screenShot("kanban-glass-board")
 

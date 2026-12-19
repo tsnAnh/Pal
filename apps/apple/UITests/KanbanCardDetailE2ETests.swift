@@ -8,11 +8,14 @@ final class KanbanCardDetailE2ETests: KanbanE2ETestCase {
         let entry = revealKanbanEntry(app)
         entry.hit()
         openSeededBoard(app)
-        show(app, column: "ready")
-        let row = card(app, in: "ready")
-        waitFor(row, timeout: 20, "the card in Ready")
+        let row = seededCard(app)
+        waitFor(row, timeout: 20, "the seeded card")
         row.hit()
         waitFor(any(app, "kanbanBody"), timeout: 20, "card detail ticket")
+    }
+
+    private func seededCard(_ app: XCUIApplication) -> XCUIElement {
+        any(app, "kanbanBoard").buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@ AND label CONTAINS %@", "kanbanCard-", readyTitle)).firstMatch
     }
 
     private func text(of element: XCUIElement) -> String {
@@ -144,18 +147,12 @@ final class KanbanCardDetailE2ETests: KanbanE2ETestCase {
         signInIfNeeded(app)
         openReadyCard(app)
 
-        #if os(macOS)
         let close = any(app, "kanbanCard-close")
-        waitFor(close, timeout: 10, "the pane close control")
+        waitFor(close, timeout: 10, "the card close control")
+        XCTAssertEqual(close.label, "Close", "the card close is the system close")
         close.hit()
-        waitUntilGone(any(app, "kanbanBody"), "closing the pane clears the card")
-        #else
-        XCTAssertFalse(any(app, "kanbanCard-close").exists, "the pushed page has no second close control")
-        let back = systemBack(app)
-        let heading = app.navigationBars.staticTexts[readyTitle]
-        waitFor(heading, timeout: 10, "the page title sits in the navigation bar")
-        XCTAssertLessThan(back.frame.minX, heading.frame.minX, "the system Back is the leading control")
-        #endif
+        waitUntilGone(any(app, "kanbanBody"), "closing the card clears it")
+        XCTAssertTrue(any(app, "kanbanBoard").exists, "closing the card lands on the board")
     }
 
     #if os(iOS)
@@ -167,7 +164,7 @@ final class KanbanCardDetailE2ETests: KanbanE2ETestCase {
         let entry = revealKanbanEntry(app)
         entry.hit()
         openSeededBoard(app)
-        try XCTSkipIf(app.buttons["kanbanColumns-ready"].exists, "this device is compact: no side pane")
+        try XCTSkipIf(pushesKanban, "this device is compact: the card opens as a sheet, not a side pane")
         let row = any(app, "kanbanColumn-backlog").buttons.firstMatch
         waitFor(row, timeout: 20, "a card in Backlog")
         let close = app.buttons["kanbanCard-close"]
@@ -203,18 +200,18 @@ final class KanbanCardDetailE2ETests: KanbanE2ETestCase {
         entry.hit()
         openSeededBoard(app)
         assertOneWayOut(app, close: !pushesKanban, "board")
-        show(app, column: "ready")
-        let row = card(app, in: "ready")
-        waitFor(row, timeout: 20, "the card in Ready")
+        let row = seededCard(app)
+        waitFor(row, timeout: 20, "the seeded card")
 
         #if os(iOS)
         row.hit()
         waitFor(any(app, "kanbanBody"), timeout: 20, "card detail")
-        assertOneWayOut(app, close: false, "card detail")
-
-        systemBack(app).hit()
-        waitFor(any(app, "kanbanBoard"), timeout: 20, "back from the card lands on the board")
-        XCTAssertFalse(any(app, "kanbanBody").exists, "the card detail is gone")
+        let close = app.buttons["kanbanCard-close"]
+        waitFor(close, timeout: 10, "the card sheet close")
+        XCTAssertEqual(app.buttons.matching(NSPredicate(format: "label == 'Close'")).count, 1, "card detail has one close")
+        close.hit()
+        waitFor(any(app, "kanbanBoard"), timeout: 20, "closing the card lands on the board")
+        waitUntilGone(any(app, "kanbanBody"), "the card detail is gone")
         #endif
 
         #if os(iOS)
