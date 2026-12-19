@@ -36,6 +36,7 @@ public enum PalMetrics {
     public static let macPanelTitleClearance: CGFloat = sheetGlassButtonSize + 10
 
     public static let chipHeight: CGFloat = 34
+    public static let chipCompactHeight: CGFloat = 28
     public static let chipHorizontalPadding: CGFloat = 13
     public static let chipSpacing: CGFloat = 8
 

@@ -60,6 +60,7 @@ public struct BrandLogoTile: View {
 
     private let content: Content
     private let size: BrandLogoTileSize
+    private var cornerRadiusOverride: CGFloat?
 
     public init(asset: String?, monogram: String, size: BrandLogoTileSize = .row) {
         content = .asset(asset ?? "", monogram: monogram)
@@ -71,13 +72,19 @@ public struct BrandLogoTile: View {
         self.size = size
     }
 
+    public func cornerRadius(_ radius: CGFloat) -> BrandLogoTile {
+        var tile = self
+        tile.cornerRadiusOverride = radius
+        return tile
+    }
+
     private static let ink = Color(red: Double((BrandLogoTileMetrics.inkHex >> 16) & 255) / 255,
                                    green: Double((BrandLogoTileMetrics.inkHex >> 8) & 255) / 255,
                                    blue: Double(BrandLogoTileMetrics.inkHex & 255) / 255)
 
     public var body: some View {
         let points = size.points
-        let shape = RoundedRectangle(cornerRadius: BrandLogoTileMetrics.cornerRadius(for: points), style: .continuous)
+        let shape = RoundedRectangle(cornerRadius: cornerRadiusOverride ?? BrandLogoTileMetrics.cornerRadius(for: points), style: .continuous)
         glyph(points)
             .frame(width: points, height: points)
             .background(Color.white, in: shape)

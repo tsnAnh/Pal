@@ -18,15 +18,19 @@ public enum ConnectTileStyle: Sendable {
 
 public struct AppTile<Content: View>: View {
     public let style: ConnectTileStyle
+    public let cornerRadius: CGFloat
     private let content: Content
 
-    public init(style: ConnectTileStyle = .plain, @ViewBuilder content: () -> Content) {
+    public init(
+        style: ConnectTileStyle = .plain, cornerRadius: CGFloat = ConnectRowMetrics.tileRadius, @ViewBuilder content: () -> Content
+    ) {
         self.style = style
+        self.cornerRadius = cornerRadius
         self.content = content()
     }
 
     public var body: some View {
-        let shape = RoundedRectangle(cornerRadius: ConnectRowMetrics.tileRadius, style: .continuous)
+        let shape = RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
         content
             .frame(width: ConnectRowMetrics.tileSize, height: ConnectRowMetrics.tileSize)
             .background(fill, in: shape)
