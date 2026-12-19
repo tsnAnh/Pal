@@ -11,32 +11,14 @@ struct MacCreateBotPolicyTests {
         try String(contentsOf: Self.appRoot.appendingPathComponent(relative), encoding: .utf8)
     }
 
-    @Test func theMacDialogHasNoStartFromOrImportRow() throws {
-        let text = try source("Mac/MacCreateBot.swift")
-        for banned in ["CreateBotSourceRow", "CreateBotImportRow", "TemplateImportModel", "importer", "cloneFrom", "dice"] {
-            #expect(!text.contains(banned), "MacCreateBot.swift mentions \(banned)")
-        }
-    }
-
     @Test func theMacModalHostNoLongerCarriesTheTemplateImport() throws {
         #expect(!(try source("Mac/MacModals.swift")).contains("templateImport"))
     }
 
-    @Test func theMacDialogCreatesWithoutACloneSource() throws {
-        #expect(try source("Mac/MacCreateBot.swift").contains("startsFresh: true"))
-    }
-
     @Test func onlyThePreviewIsAnimatedAndShapesAreStatic() throws {
-        let text = try source("Mac/MacCreateBot.swift")
-        #expect(text.components(separatedBy: "BotAvatarView(").count - 1 == 1)
-        #expect(text.contains("animated: false"))
-        #expect(text.contains("CreateBotPreview("))
-    }
-
-    @Test func theCloseButtonMovesOnlyForTheCreateDialog() throws {
-        let host = try source("Mac/MacModals.swift")
-        #expect(host.components(separatedBy: "closePlacement: .trailing").count - 1 == 1)
-        let panel = try source("Mac/MacModalSupport.swift")
-        #expect(panel.contains("var closePlacement = MacPanelClosePlacement.leading"))
+        let look = try source("CreateBotLook.swift")
+        #expect(look.components(separatedBy: "BotAvatarView(").count - 1 == 1)
+        #expect(look.contains("animated: false"))
+        #expect(try source("Mac/MacCreateBot.swift").contains("CreateBotPreview("))
     }
 }

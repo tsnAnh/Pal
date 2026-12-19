@@ -4,15 +4,15 @@ public enum CreateBotGate: Equatable, Sendable {
     case needsName
     case pickAnotherName
 
-    public init(identity: BotIdentity, nameRefused: Bool, isCreating: Bool) {
+    public init(name: BotNameState, isCreating: Bool) {
         if isCreating {
             self = .creating
-        } else if identity.displayName.isEmpty {
-            self = .needsName
-        } else if !identity.isValid || nameRefused {
-            self = .pickAnotherName
         } else {
-            self = .ready
+            switch name {
+            case .valid: self = .ready
+            case .empty, .unchanged: self = .needsName
+            case .taken, .invalid, .tooLong: self = .pickAnotherName
+            }
         }
     }
 
