@@ -9,6 +9,7 @@ import Observation
 @Observable
 final class BotProfileModel {
     private(set) var profile: BotProfile?
+    private(set) var about: String?
     private(set) var computer: ComputerStatus?
     private(set) var notificationsOn = true
     private(set) var lookOverride: BotAvatarSpec?
@@ -30,6 +31,7 @@ final class BotProfileModel {
     private struct Snapshot: Codable, Sendable {
         let profile: BotProfile
         let notificationsOn: Bool
+        let about: String?
     }
 
     private var snapshotKey: SurfaceKey { .screen("bot-profile", bot: botName) }
@@ -50,6 +52,8 @@ final class BotProfileModel {
 
     var spec: BotAvatarSpec? { lookOverride ?? row?.spec }
 
+    var activity: BotActivity { roster.activity(for: botName) }
+
     var routinesText: String? {
         guard let profile else { return nil }
         return String(localized: "\(profile.routinesEnabled) on")
@@ -60,8 +64,10 @@ final class BotProfileModel {
         async let loadedProfile = try? services.profiles.profile(named: botName)
         async let loadedNotifications = try? services.profiles.notificationsEnabled(for: botName)
         async let loadedComputer = try? services.profiles.computerStatus(for: botName)
-        let (profile, notifications, computer) = await (loadedProfile, loadedNotifications, loadedComputer)
+        async let loadedPersona = try? services.persona(botName).load()
+        let (profile, notifications, computer, persona) = await (loadedProfile, loadedNotifications, loadedComputer, loadedPersona)
         if let profile { self.profile = profile }
+        if let persona { about = Self.about(persona) }
         if let notifications, notificationsWrite == nil { notificationsOn = notifications }
         if let computer {
             self.computer = computer
@@ -111,11 +117,21 @@ final class BotProfileModel {
         if computer == nil { computer = services.surfaces.remembered(ComputerStatus.self, computerKey) }
         guard profile == nil, let cached = await services.surfaces.value(Snapshot.self, snapshotKey), profile == nil else { return }
         profile = cached.profile
+        if about == nil { about = cached.about }
         if notificationsWrite == nil { notificationsOn = cached.notificationsOn }
     }
 
+    private static func about(_ persona: BotPersona) -> String? {
+        let text = BotPersonaEdit.normalized(persona.description)
+        return text.isEmpty ? nil : text
+    }
+
     func reloadProfile() async {
-        if let profile = try? await services.profiles.profile(named: botName) {
+        async let loadedProfile = try? services.profiles.profile(named: botName)
+        async let loadedPersona = try? services.persona(botName).load()
+        let (profile, persona) = await (loadedProfile, loadedPersona)
+        if let persona { about = Self.about(persona) }
+        if let profile {
             self.profile = profile
             persistSnapshot()
         }
@@ -123,7 +139,7 @@ final class BotProfileModel {
 
     private func persistSnapshot() {
         guard let profile else { return }
-        services.surfaces.persist(Snapshot(profile: profile, notificationsOn: notificationsOn), snapshotKey)
+        services.surfaces.persist(Snapshot(profile: profile, notificationsOn: notificationsOn, about: about), snapshotKey)
     }
 
     func setNotifications(_ enabled: Bool) {

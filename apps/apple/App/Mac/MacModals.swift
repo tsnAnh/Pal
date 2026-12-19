@@ -142,10 +142,12 @@ struct MacModalHost: View {
                 size: .full, clearClose: true, identifier: "connectAppsPanel", closeIdentifier: "connectApps-close",
                 close: { router.dismissSheet() },
                 content: {
-                    MacConnectAppsPanel(connection: connection, hostPool: hostPool, roster: roster, profile: router.connectAppsProfile) {
+                    MacConnectAppsPanel(
+                        connection: connection, hostPool: hostPool, roster: roster, profile: router.connectAppsProfile, focus: router.connectAppsFocus
+                    ) {
                         router.dismissSheet()
                     }
-                    .id(router.connectAppsProfile ?? "")
+                    .id((router.connectAppsProfile ?? "") + (router.connectAppsFocus ?? ""))
                 }
             )
         case .kanban:

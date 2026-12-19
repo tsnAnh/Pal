@@ -74,6 +74,11 @@ extension ConnectAppsModel {
         if navigation.screen == .installed { installedDetails = route } else { rootDetails = route }
     }
 
+    func openDetails(appID: String?) {
+        guard let appID, let app = catalog.apps.first(where: { $0.id == appID }) else { return }
+        openDetails(app)
+    }
+
     func closeDetails() {
         if navigation.screen == .installed { installedDetails = nil } else { rootDetails = nil }
         releaseUnusedDetailsModels()

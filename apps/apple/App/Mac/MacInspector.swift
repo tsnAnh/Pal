@@ -27,7 +27,7 @@ struct MacInspector: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            InspectorHero(profile: profile)
+            InspectorHero(profile: profile, routines: routines, creation: $creation)
             InspectorTabs(
                 botName: botName,
                 router: router,
@@ -37,9 +37,6 @@ struct MacInspector: View {
                 suggestions: suggestions,
                 creation: $creation
             )
-        }
-        .overlay(alignment: .topTrailing) {
-            InspectorCloseButton(profile: profile, routines: routines, suggestions: suggestions, creation: $creation)
         }
         .background(PalTokens.sidebar)
         .overlay(alignment: .leading) { PalHairline(axis: .vertical) }
@@ -84,85 +81,6 @@ private struct InspectorPresentations: ViewModifier {
     }
 }
 
-private struct InspectorCloseButton: View {
-    let profile: BotProfileModel
-    let routines: RoutinesModel
-    let suggestions: ConnectedServicesModel
-    @Binding var creation: NewRoutineModel?
-
-    @Environment(MacShell.self) private var shell
-
-    var body: some View {
-        PalGlassContainer(spacing: 10) {
-            HStack(spacing: 8) {
-                Menu {
-                    Button { profile.beginEditing() } label: { Label("Edit…", palIcon: "square.and.pencil") }
-                        .disabled(profile.profile == nil)
-                        .accessibilityIdentifier("profileEditButton")
-                    Button { creation = routines.creationModel() } label: { Label("New Routine…", palIcon: "plus") }
-                        .accessibilityIdentifier("routinesNewButton")
-                    Divider()
-                    if !profile.isPrimary {
-                        Button { profile.confirmsReplacePrimary = true } label: { Label("Replace Primary Bot…", palIcon: "star") }
-                            .accessibilityIdentifier("profileReplacePrimary")
-                    }
-                    Button { profile.copyID() } label: { Label("Copy ID", palIcon: "doc.on.doc") }
-                        .accessibilityIdentifier("profileCopyID")
-                } label: {
-                    inspectorGlyph("ellipsis")
-                }
-                .menuStyle(.button)
-                .buttonStyle(.plain)
-                .menuIndicator(.hidden)
-                .fixedSize()
-                .accessibilityLabel(Text("More"))
-                .accessibilityIdentifier("profileMoreButton")
-                SheetGlassButton(escapes: false, accessibilityIdentifier: "inspectorClose") { shell.hideDetails() }
-            }
-        }
-        .padding(.top, 12)
-        .padding(.trailing, 12)
-    }
-
-    private func inspectorGlyph(_ name: String) -> some View {
-        PalIcon(name, ink: .secondary)
-            .font(.callout)
-            .frame(width: 32, height: 32)
-            .palGlass(Circle())
-            .contentShape(Circle())
-    }
-}
-
-private struct InspectorHero: View {
-    let profile: BotProfileModel
-
-    var body: some View {
-        VStack(spacing: 0) {
-            AvatarBadge(diameter: 55, showsPrimaryBadge: profile.isPrimary, accessibilityIdentifier: "profileAvatarArtwork") {
-                if let spec = profile.spec {
-                    BotAvatarView(spec: spec, size: 55 * 1.44)
-                } else {
-                    Color.clear
-                }
-            }
-            .accessibilityElement(children: .ignore)
-            .accessibilityLabel(Text(profile.displayName))
-            .accessibilityIdentifier("profileAvatar")
-            .padding(.top, 64)
-            Text(profile.displayName)
-                .font(.body.weight(.medium))
-                .foregroundStyle(PalTokens.textPrimary)
-                .lineLimit(2)
-                .multilineTextAlignment(.center)
-                .padding(.top, 21)
-                .padding(.horizontal, 24)
-                .accessibilityAddTraits(.isHeader)
-                .accessibilityIdentifier("profileName")
-        }
-        .frame(maxWidth: .infinity)
-    }
-}
-
 private struct InspectorTabs: View {
     let botName: String
     let router: AppRouter
@@ -176,7 +94,19 @@ private struct InspectorTabs: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            tabBar.padding(.top, 18).padding(.bottom, 8)
+            Picker("Show", selection: $tab) {
+                ForEach(InspectorTab.allCases) { item in
+                    Text(item.title)
+                        .tag(item)
+                        .accessibilityIdentifier("inspectorTab-\(item.rawValue)")
+                }
+            }
+            .pickerStyle(.segmented)
+            .labelsHidden()
+            .padding(.horizontal, InspectorMetrics.margin)
+            .padding(.top, InspectorMetrics.heroToTabs)
+            .padding(.bottom, InspectorMetrics.tabsToContent)
+            .accessibilityIdentifier("inspectorTabs")
             switch tab {
             case .activity:
                 ScrollView {
@@ -188,8 +118,7 @@ private struct InspectorTabs: View {
                         suggestions: suggestions,
                         creation: $creation
                     )
-                    .padding(.leading, 12)
-                    .padding(.trailing, 15)
+                    .padding(.horizontal, InspectorMetrics.margin)
                     .padding(.bottom, 24)
                 }
                 .scrollIndicators(.never)
@@ -198,24 +127,13 @@ private struct InspectorTabs: View {
             }
         }
     }
+}
 
-    private var tabBar: some View {
-        HStack(spacing: 4) {
-            ForEach(InspectorTab.allCases) { item in
-                Button { withAnimation(.snappy(duration: 0.18)) { tab = item } } label: {
-                    Text(item.title)
-                        .font(.body.weight(tab == item ? .medium : .regular))
-                        .foregroundStyle(tab == item ? PalTokens.textPrimary : PalTokens.textSecondary)
-                        .padding(.horizontal, 11)
-                        .frame(minHeight: 24)
-                        .background(tab == item ? PalTokens.elevated : Color.clear, in: Capsule())
-                        .contentShape(Capsule())
-                }
-                .buttonStyle(.plain)
-                .accessibilityAddTraits(tab == item ? .isSelected : [])
-                .accessibilityIdentifier("inspectorTab-\(item.rawValue)")
-            }
-        }
-    }
+enum InspectorMetrics {
+    static let margin: CGFloat = 16
+    static let heroTop: CGFloat = 64
+    static let avatar: CGFloat = 56
+    static let heroToTabs: CGFloat = 16
+    static let tabsToContent: CGFloat = 4
 }
 #endif

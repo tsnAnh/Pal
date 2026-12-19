@@ -6,18 +6,23 @@ import SwiftUI
 
 struct ConnectAppsScreen: View {
     @State var model: ConnectAppsModel
+    let focus: String?
     let close: () -> Void
 
     @Environment(\.scenePhase) private var scenePhase
 
-    init(model: ConnectAppsModel, close: @escaping () -> Void) {
+    init(model: ConnectAppsModel, focus: String? = nil, close: @escaping () -> Void) {
         _model = State(initialValue: model)
+        self.focus = focus
         self.close = close
     }
 
     var body: some View {
         chrome
-            .task { await model.start() }
+            .task {
+                await model.start()
+                model.openDetails(appID: focus)
+            }
             .googleSignInReload(model)
             .onDisappear { Task { await model.stop() } }
             .onChange(of: scenePhase) { _, phase in

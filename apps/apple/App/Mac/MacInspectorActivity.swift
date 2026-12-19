@@ -15,50 +15,36 @@ struct InspectorActivity: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            InspectorRoutinesSection(routines: routines, creation: $creation)
-            InspectorSlackSection(botName: botName, router: router, profile: profile)
-            InspectorDiscordSection(botName: botName, router: router, profile: profile)
-            InspectorComputerSection(botName: botName, router: router, profile: profile)
-            InspectorSection(title: String(localized: "Channels"), identifier: "inspectorChannels") {
-                InspectorLinkRow(identifier: "profileChannelsRow", router: router, route: .channels(botName: botName)) {
-                    PalIcon("number", ink: .secondary).font(.body).frame(width: 18)
-                    Text("Channels").font(.body).foregroundStyle(PalTokens.textPrimary)
-                    Spacer(minLength: 0)
-                    PalIcon("chevron.right", ink: .tertiary).font(.caption.weight(.semibold))
-                }
+            if suggestions.hasExpiredSignIn {
+                InspectorAppsSection(profile: profile, suggestions: suggestions, router: router, first: true)
+                InspectorRoutinesSection(routines: routines, creation: $creation, first: false)
+            } else {
+                InspectorRoutinesSection(routines: routines, creation: $creation, first: true)
+                InspectorAppsSection(profile: profile, suggestions: suggestions, router: router, first: false)
             }
             InspectorSection(title: String(localized: "Model"), identifier: "inspectorModel") {
                 InspectorLinkRow(identifier: "profileModelRow", router: router, route: .botModel(botName: botName)) {
-                    PalIcon("cpu", ink: .secondary).font(.body).frame(width: 18)
-                    Text("Model, effort and backups").font(.body).foregroundStyle(PalTokens.textPrimary)
-                    Spacer(minLength: 0)
-                    PalIcon("chevron.right", ink: .tertiary).font(.caption.weight(.semibold))
+                    InspectorRowIcon("cpu")
+                    InspectorRowText(title: String(localized: "Model, effort and backups"), subtitle: profile.profile?.model)
+                    InspectorChevron()
                 }
             }
-            InspectorSection(title: String(localized: "Messaging"), identifier: "inspectorMessaging") {
-                InspectorLinkRow(identifier: "profileMessagingRow", router: router, route: .messagingSettings(botName: botName)) {
-                    PalIcon("bubble.left.and.bubble.right", ink: .secondary).font(.body).frame(width: 18)
-                    Text("Messaging settings").font(.body).foregroundStyle(PalTokens.textPrimary)
-                    Spacer(minLength: 0)
-                    PalIcon("chevron.right", ink: .tertiary).font(.caption.weight(.semibold))
+            InspectorMessagingSection(botName: botName, router: router, profile: profile)
+            InspectorSection(title: String(localized: "Configure bot"), identifier: "inspectorConfigure") {
+                InspectorLinkRow(identifier: "profileComputerRow", router: router, route: .computer(botName: botName)) {
+                    InspectorRowIcon("display")
+                    InspectorRowText(title: String(localized: "Bot's computer"), subtitle: profile.computer?.text)
+                    InspectorChevron()
                 }
                 InspectorLinkRow(identifier: "profileKeysRow", router: router, route: .botKeys(botName: botName)) {
-                    PalIcon("key", ink: .secondary).font(.body).frame(width: 18)
-                    Text("Keys").font(.body).foregroundStyle(PalTokens.textPrimary)
-                    Spacer(minLength: 0)
-                    PalIcon("chevron.right", ink: .tertiary).font(.caption.weight(.semibold))
+                    InspectorRowIcon("key")
+                    InspectorRowText(title: String(localized: "Keys"))
+                    InspectorChevron()
                 }
                 InspectorLinkRow(identifier: "profileVaultRow", router: router, route: .botVault(botName: botName)) {
-                    PalIcon("lock", ink: .secondary).font(.body).frame(width: 18)
-                    Text("Vault").font(.body).foregroundStyle(PalTokens.textPrimary)
-                    Spacer(minLength: 0)
-                    PalIcon("chevron.right", ink: .tertiary).font(.caption.weight(.semibold))
-                }
-                InspectorLinkRow(identifier: "profileTelegramRow", router: router, route: .telegram(botName: botName)) {
-                    PalIcon("paperplane.fill", ink: .secondary).font(.body).frame(width: 18)
-                    Text("Connect Telegram").font(.body).foregroundStyle(PalTokens.textPrimary)
-                    Spacer(minLength: 0)
-                    PalIcon("chevron.right", ink: .tertiary).font(.caption.weight(.semibold))
+                    InspectorRowIcon("lock")
+                    InspectorRowText(title: String(localized: "Vault"))
+                    InspectorChevron()
                 }
             }
             InspectorNotificationsSection(profile: profile)
@@ -67,28 +53,32 @@ struct InspectorActivity: View {
     }
 }
 
-private struct InspectorSlackSection: View {
+private struct InspectorMessagingSection: View {
     let botName: String
     let router: AppRouter
     let profile: BotProfileModel
 
     var body: some View {
-        InspectorSection(title: String(localized: "Slack"), identifier: "inspectorSlack") {
+        InspectorSection(title: String(localized: "Messaging"), identifier: "inspectorMessaging") {
             InspectorMessagingRow(provider: .slack, botName: botName, router: router, profile: profile)
+            InspectorMessagingRow(provider: .discord, botName: botName, router: router, profile: profile)
+            InspectorLinkRow(identifier: "profileTelegramRow", router: router, route: .telegram(botName: botName)) {
+                InspectorRowIcon("paperplane")
+                InspectorRowText(title: String(localized: "Connect Telegram"))
+                InspectorChevron()
+            }
+            InspectorLinkRow(identifier: "profileChannelsRow", router: router, route: .channels(botName: botName)) {
+                InspectorRowIcon("number")
+                InspectorRowText(title: String(localized: "Channels"))
+                InspectorChevron()
+            }
+            InspectorLinkRow(identifier: "profileMessagingRow", router: router, route: .messagingSettings(botName: botName)) {
+                InspectorRowIcon("text.bubble")
+                InspectorRowText(title: String(localized: "Messaging settings"))
+                InspectorChevron()
+            }
         }
         .onAppear { Task { await profile.refreshMessaging() } }
-    }
-}
-
-private struct InspectorDiscordSection: View {
-    let botName: String
-    let router: AppRouter
-    let profile: BotProfileModel
-
-    var body: some View {
-        InspectorSection(title: String(localized: "Discord"), identifier: "inspectorDiscord") {
-            InspectorMessagingRow(provider: .discord, botName: botName, router: router, profile: profile)
-        }
     }
 }
 
@@ -112,36 +102,16 @@ private struct InspectorMessagingRow: View {
     @ViewBuilder
     private var rowContent: some View {
         if provider == .slack {
-            SlackMark().frame(width: 14, height: 14)
+            SlackMark(style: .mono(PalTokens.textSecondary)).frame(width: 14, height: 14).frame(width: InspectorRowIcon.width)
         } else {
-            PalIcon("bubble.left.and.bubble.right", ink: .secondary).font(.body).frame(width: 18)
+            InspectorRowIcon("bubble.left.and.bubble.right")
         }
         VStack(alignment: .leading, spacing: 1) {
             Text(provider.rowTitle(status)).font(.body).foregroundStyle(PalTokens.textPrimary)
             ProfileMessagingValue(provider: provider, status: status).font(.subheadline)
         }
-        Spacer(minLength: 0)
-        PalIcon("chevron.right", ink: .tertiary).font(.caption.weight(.semibold))
-    }
-}
-
-private struct InspectorComputerSection: View {
-    let botName: String
-    let router: AppRouter
-    let profile: BotProfileModel
-
-    var body: some View {
-        InspectorSection(title: String(localized: "Computer"), identifier: "inspectorComputer") {
-            InspectorLinkRow(identifier: "profileComputerRow", router: router, route: .computer(botName: botName)) {
-                PalIcon("display", ink: .secondary).font(.body).frame(width: 18)
-                VStack(alignment: .leading, spacing: 1) {
-                    Text("Bot's computer").font(.body).foregroundStyle(PalTokens.textPrimary)
-                    Text(profile.computer?.text ?? " ").font(.subheadline).foregroundStyle(PalTokens.textSecondary)
-                }
-                Spacer(minLength: 0)
-                PalIcon("chevron.right", ink: .tertiary).font(.caption.weight(.semibold))
-            }
-        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        InspectorChevron()
     }
 }
 
@@ -201,8 +171,10 @@ private struct InspectorRoutinesSection: View {
     let routines: RoutinesModel
     @Binding var creation: NewRoutineModel?
 
+    var first = true
+
     var body: some View {
-        InspectorSection(title: String(localized: "Upcoming"), identifier: "inspectorRoutines", first: true) {
+        InspectorSection(title: String(localized: "Upcoming"), identifier: "inspectorRoutines", first: first) {
             routinesList
         }
     }
@@ -246,12 +218,12 @@ private struct InspectorRoutineRow: View, Equatable {
     var body: some View {
         let _ = PalPerf.event("inspector.routine-row.body") // swiftlint:disable:this redundant_discardable_let
         InspectorRow(identifier: "routine-\(routine.id)", action: nil) {
-            PalIcon("clock", ink: .tertiary).font(.body).frame(width: 18)
+            InspectorRowIcon("clock")
             VStack(alignment: .leading, spacing: 1) {
                 Text(routine.title).font(.body).foregroundStyle(PalTokens.textPrimary).lineLimit(1)
                 Text(routine.caption()).font(.subheadline).foregroundStyle(PalTokens.textSecondary).lineLimit(1)
             }
-            Spacer(minLength: 6)
+            .frame(maxWidth: .infinity, alignment: .leading)
             Toggle(routine.title, isOn: Binding(get: { routine.isEnabled }, set: setEnabled))
                 .labelsHidden()
                 .palSwitch()
@@ -275,22 +247,67 @@ struct InspectorSection<Accessory: View, Content: View>: View {
     @ViewBuilder let content: Content
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
+        let shape = RoundedRectangle(cornerRadius: 12, style: .continuous)
+        VStack(alignment: .leading, spacing: 8) {
             HStack {
                 Text(title)
                     .font(.subheadline)
                     .foregroundStyle(PalTokens.textSecondary)
+                    .accessibilityAddTraits(.isHeader)
                 Spacer()
                 accessory
             }
-            .padding(.horizontal, 11)
-            VStack(spacing: 0) { content }
-                .frame(maxWidth: .infinity)
-                .background(PalTokens.elevated, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+            VStack(spacing: 0) {
+                Group(subviews: content) { rows in
+                    ForEach(Array(rows.enumerated()), id: \.element.id) { index, row in
+                        if index > 0 { PalHairline().padding(.leading, 12) }
+                        row
+                    }
+                }
+            }
+            .frame(maxWidth: .infinity)
+            .background(PalTokens.elevated, in: shape)
+            .overlay(shape.strokeBorder(PalTokens.hairline))
+            .clipShape(shape)
         }
-        .padding(.top, first ? 11 : 24)
+        .padding(.top, first ? 12 : 20)
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier(identifier)
+    }
+}
+
+struct InspectorRowIcon: View {
+    static let width: CGFloat = 18
+
+    let name: String
+
+    init(_ name: String) {
+        self.name = name
+    }
+
+    var body: some View {
+        PalIcon(name, ink: .secondary).font(.body).frame(width: Self.width).accessibilityHidden(true)
+    }
+}
+
+struct InspectorRowText: View {
+    let title: String
+    var subtitle: String?
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 1) {
+            Text(title).font(.body).foregroundStyle(PalTokens.textPrimary)
+            if let subtitle, !subtitle.isEmpty {
+                Text(subtitle).font(.subheadline).foregroundStyle(PalTokens.textSecondary).lineLimit(1)
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+}
+
+struct InspectorChevron: View {
+    var body: some View {
+        PalIcon("chevron.right", ink: .tertiary).font(.caption.weight(.semibold)).accessibilityHidden(true)
     }
 }
 
@@ -322,9 +339,9 @@ struct InspectorRow<Content: View>: View {
 
     private var row: some View {
         HStack(spacing: 8) { content }
-            .padding(.horizontal, 13)
-            .padding(.vertical, 8)
-            .frame(minHeight: 42)
+            .padding(.horizontal, 12)
+            .padding(.vertical, 6)
+            .frame(minHeight: 32)
             .contentShape(Rectangle())
     }
 }

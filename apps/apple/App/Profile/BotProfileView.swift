@@ -21,7 +21,7 @@ struct BotProfileView: View {
     var body: some View {
         ScrollView {
             VStack(spacing: 0) {
-                hero
+                BotProfileHero(model: model)
                 configureCards
             }
             .padding(.bottom, 32)
@@ -80,111 +80,52 @@ struct BotProfileView: View {
         }
     }
 
-    private var hero: some View {
-        VStack(spacing: 0) {
-            AvatarBadge(diameter: ProfileMetrics.avatarDiameter, showsPrimaryBadge: model.isPrimary, accessibilityIdentifier: "profileAvatarArtwork") {
-                if let spec = model.spec {
-                    BotAvatarView(spec: spec, size: ProfileMetrics.avatarDiameter)
-                } else {
-                    Color.clear
-                }
-            }
-            .accessibilityElement(children: .ignore)
-            .accessibilityLabel(Text(model.displayName))
-            .accessibilityValue(Text(model.isPrimary ? "Primary bot" : ""))
-            .accessibilityIdentifier("profileAvatar")
-            .padding(.top, ProfileMetrics.avatarTop)
-            Text(model.displayName)
-                .font(.title3)
-                .foregroundStyle(Color(theme.palette.textPrimary))
-                .lineLimit(2)
-                .multilineTextAlignment(.center)
-                .padding(.horizontal, 32)
-                .padding(.top, ProfileMetrics.avatarToName)
-                .accessibilityAddTraits(.isHeader)
-                .accessibilityIdentifier("profileName")
-            Button("Edit") { model.beginEditing() }
-                .glassButtonStyle()
-                .disabled(model.profile == nil)
-                .padding(.top, ProfileMetrics.nameToEdit)
-                .accessibilityIdentifier("profileEditButton")
-        }
-        .frame(maxWidth: .infinity)
-    }
-
     private func openMessaging(_ provider: MessagingProvider, route: AppRoute) {
         Task { await model.tapMessaging(provider) { router.push(route) } }
     }
 
+    private var libraryCard: some View {
+        GroupedCard(accessibilityIdentifier: "profileLibraryCard") {
+            SettingsRow.navigate(
+                String(localized: "Library"),
+                icon: .symbol("books.vertical"),
+                accessibilityIdentifier: "profileLibraryRow"
+            ) { router.push(.library(botName: model.botName)) }
+            SettingsRow.navigate(
+                String(localized: "Computer"),
+                value: model.computer?.text ?? "",
+                icon: .symbol("display"),
+                accessibilityIdentifier: "profileComputerRow"
+            ) { router.push(.computer(botName: model.botName)) }
+        }
+    }
+
+    private var connectedApps: some View {
+        ProfileConnectedApps(apps: services.apps) { app in
+            router.presentConnectApps(profile: model.botName, focus: app.id)
+        }
+    }
+
+    private var leadingCards: some View {
+        VStack(spacing: 0) {
+            if services.hasExpiredSignIn {
+                connectedApps
+                libraryCard.padding(.top, ProfileMetrics.cardGap)
+            } else {
+                libraryCard
+                connectedApps.padding(.top, services.apps.isEmpty ? 0 : ProfileMetrics.cardToCaption)
+            }
+        }
+    }
+
     private var configureCards: some View {
         VStack(spacing: 0) {
-            GroupedCard(accessibilityIdentifier: "profileLibraryCard") {
-                SettingsRow.navigate(
-                    String(localized: "Library"),
-                    icon: .symbol("books.vertical"),
-                    accessibilityIdentifier: "profileLibraryRow"
-                ) { router.push(.library(botName: model.botName)) }
-                SettingsRow.navigate(
-                    String(localized: "Computer"),
-                    value: model.computer?.text ?? "",
-                    icon: .symbol("display"),
-                    accessibilityIdentifier: "profileComputerRow"
-                ) { router.push(.computer(botName: model.botName)) }
-            }
-            .padding(.top, ProfileMetrics.editToCards)
+            leadingCards
+                .padding(.top, ProfileMetrics.editToCards)
             SectionCaption(String(localized: "Configure bot"), accessibilityIdentifier: "profileConfigureCaption")
                 .padding(.top, ProfileMetrics.cardToCaption)
                 .padding(.bottom, ProfileMetrics.captionToCard)
-            GroupedCard(accessibilityIdentifier: "profileConfigureCard") {
-                SettingsRow.navigate(
-                    MessagingProvider.slack.rowTitle(model.slack),
-                    valueView: AnyView(ProfileMessagingValue(provider: .slack, status: model.slack)),
-                    icon: .custom(SlackMark(style: .mono(Color(theme.palette.textSecondary))).frame(width: 18, height: 18)),
-                    accessibilityIdentifier: "profileSlackRow"
-                ) { openMessaging(.slack, route: .slack(botName: model.botName)) }
-                SettingsRow.navigate(
-                    MessagingProvider.discord.rowTitle(model.discord),
-                    valueView: AnyView(ProfileMessagingValue(provider: .discord, status: model.discord)),
-                    icon: .symbol("bubble.left.and.bubble.right"),
-                    accessibilityIdentifier: "profileDiscordRow"
-                ) { openMessaging(.discord, route: .discord(botName: model.botName)) }
-                SettingsRow.navigate(
-                    String(localized: "Channels"),
-                    icon: .symbol("number"),
-                    accessibilityIdentifier: "profileChannelsRow"
-                ) { router.push(.channels(botName: model.botName)) }
-                SettingsRow.navigate(
-                    String(localized: "Model"),
-                    icon: .symbol("cpu"),
-                    accessibilityIdentifier: "profileModelRow"
-                ) { router.push(.botModel(botName: model.botName)) }
-                SettingsRow.navigate(
-                    String(localized: "Connect Telegram"),
-                    icon: .symbol("paperplane.fill"),
-                    accessibilityIdentifier: "profileTelegramRow"
-                ) { router.push(.telegram(botName: model.botName)) }
-                SettingsRow.navigate(
-                    String(localized: "Messaging"),
-                    icon: .symbol("text.bubble"),
-                    accessibilityIdentifier: "profileMessagingRow"
-                ) { router.push(.messagingSettings(botName: model.botName)) }
-                SettingsRow.navigate(
-                    String(localized: "Keys"),
-                    icon: .symbol("key"),
-                    accessibilityIdentifier: "profileKeysRow"
-                ) { router.push(.botKeys(botName: model.botName)) }
-                SettingsRow.navigate(
-                    String(localized: "Vault"),
-                    icon: .symbol("lock"),
-                    accessibilityIdentifier: "profileVaultRow"
-                ) { router.push(.botVault(botName: model.botName)) }
-                SettingsRow.navigate(
-                    String(localized: "Routines"),
-                    value: model.routinesText,
-                    icon: .symbol("clock"),
-                    accessibilityIdentifier: "profileRoutinesRow"
-                ) { router.push(.routines(botName: model.botName)) }
-            }
+            ProfileConfigureCard(model: model, router: router, openMessaging: openMessaging)
             GroupedCard(accessibilityIdentifier: "profileNotificationsCard") {
                 SettingsRow.toggle(
                     String(localized: "Notifications"),
@@ -208,13 +149,22 @@ struct BotProfileView: View {
 
 enum ProfileMetrics {
     static let avatarDiameter: CGFloat = 88
-    static let avatarTop: CGFloat = 19
-    static let avatarToName: CGFloat = 18
-    static let nameToEdit: CGFloat = 11
-    static let editToCards: CGFloat = 25
-    static let cardToCaption: CGFloat = 25
-    static let captionToCard: CGFloat = 10
-    static let cardGap: CGFloat = 25
-    static let toggleRowHeight: CGFloat = 57
-    static let toggleToFooter: CGFloat = 11
+    static let avatarTop: CGFloat = 12
+    static let avatarToName: CGFloat = 16
+    static let nameToStatus: CGFloat = 4
+    static let statusToAbout: CGFloat = 8
+    static let aboutToEdit: CGFloat = 12
+    static let aboutLineLimit = 3
+    static let heroMargin: CGFloat = 32
+    static let editToCards: CGFloat = 28
+    static let cardToCaption: CGFloat = 24
+    static let captionToCard: CGFloat = 8
+    static let cardGap: CGFloat = 20
+    static let toggleRowHeight: CGFloat = 52
+    static let toggleToFooter: CGFloat = 8
+    static let appTile: CGFloat = 30
+    static let appTileRadius: CGFloat = 8
+    static let appTileGap: CGFloat = 12
+    static let appRowPadding: CGFloat = 10
+    static let appRowMinHeight: CGFloat = 52
 }
