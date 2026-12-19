@@ -3,10 +3,6 @@ import PalKanban
 import PalTransport
 import SwiftUI
 
-enum KanbanRoute: Hashable {
-    case card(board: String, taskID: String)
-}
-
 extension KanbanStore {
     static func live(connection: ConnectionModel) -> KanbanStore {
         KanbanStore(
@@ -27,7 +23,6 @@ extension RosterModel {
 
 struct KanbanSurface: View {
     @LazyState private var store: KanbanStore
-    @State private var path: [KanbanRoute] = []
     @State private var selected: String?
     let roster: RosterModel
     let close: (() -> Void)?
@@ -42,13 +37,9 @@ struct KanbanSurface: View {
 
     var body: some View {
         let target = KanbanFollowTarget(board: selected, isActive: scenePhase == .active)
-        NavigationStack(path: $path) {
-            KanbanBoardsView(store: store, selected: $selected, close: close) { path.append(.card(board: $0, taskID: $1)) }
+        NavigationStack {
+            KanbanBoardsView(store: store, selected: $selected, close: close)
                 .environment(\.sheetChromeHostedInNavigation, true)
-                .navigationDestination(for: KanbanRoute.self) { route in
-                    destination(route)
-                        .environment(\.sheetChromeHostedInNavigation, true)
-                }
         }
         .tint(.primary)
         .environment(\.kanbanRoster, roster.kanbanRoster)
@@ -56,18 +47,6 @@ struct KanbanSurface: View {
             guard let board = target.followedBoard else { return }
             await store.poll(board: board)
         }
-    }
-
-    @ViewBuilder
-    private func destination(_ route: KanbanRoute) -> some View {
-        switch route {
-        case .card(let board, let taskID):
-            KanbanCardView(store: store, board: board, taskID: taskID, openCard: { path.append(.card(board: board, taskID: $0)) }, back: pop)
-        }
-    }
-
-    private func pop() {
-        if !path.isEmpty { path.removeLast() }
     }
 }
 

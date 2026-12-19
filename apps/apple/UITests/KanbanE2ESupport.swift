@@ -42,11 +42,12 @@ class KanbanE2ETestCase: E2ETestCase {
     }
 
     func show(_ app: XCUIApplication, column: String) {
-        let chip = app.buttons["kanbanColumns-\(column)"]
-        guard chip.exists else { return }
-        let bar = any(app, "kanbanColumns")
-        let screen = app.windows.firstMatch.frame
-        for _ in 0..<3 where chip.frame.maxX > screen.maxX - 8 { bar.swipeLeft() }
-        chip.hit()
+        guard pushesKanban else { return }
+        let section = any(app, "kanbanColumn-\(column)")
+        let board = any(app, "kanbanBoard")
+        let screen = app.windows.firstMatch.frame.insetBy(dx: 0, dy: 140)
+        let onScreen = { section.exists && screen.contains(CGPoint(x: section.frame.midX, y: section.frame.minY + 8)) }
+        for _ in 0..<4 where !onScreen() { board.swipeUp() }
+        for _ in 0..<6 where !onScreen() { board.swipeDown() }
     }
 }

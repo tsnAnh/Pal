@@ -67,11 +67,11 @@ private struct KanbanChipFrame: ViewModifier {
             content
                 .padding(.horizontal, 7)
                 .padding(.vertical, tileHeight == nil ? 3 : 0)
-                .frame(height: tileHeight)
+                .frame(minHeight: tileHeight)
         case .header:
             content
                 .padding(.horizontal, 10)
-                .frame(height: 28)
+                .frame(minHeight: 28)
         }
     }
 }

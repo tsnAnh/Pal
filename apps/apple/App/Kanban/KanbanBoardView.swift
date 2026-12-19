@@ -6,13 +6,11 @@ import SwiftUI
 struct KanbanBoardView: View {
     let store: KanbanStore
     let board: String
-    let openCard: (String) -> Void
     let close: (() -> Void)?
     var back: (() -> Void)?
     let picker: KanbanBoardPicker?
 
     @State private var filter = KanbanFilter()
-    @State private var pagerColumn: KanbanColumn = .backlog
     @State private var selected: String?
     #if os(iOS)
     @Environment(\.horizontalSizeClass) private var sizeClass
@@ -31,12 +29,51 @@ struct KanbanBoardView: View {
     }
 
     var body: some View {
+        page
+            .refreshable { await store.refreshSnapshot(board: board) }
+            .task(id: cache?.generation) { await store.prefetchDetails(board: board) }
+            #if os(macOS)
+            .macSheet(item: $selected, size: .wide) { taskID in
+                KanbanCardView(store: store, board: board, taskID: taskID, mode: .panel, openCard: { selected = $0 }, back: { selected = nil })
+            }
+            #else
+            .sheet(item: phoneCard) { card in
+                KanbanCardSheet(store: store, board: board, taskID: card.id) { selected = nil }
+            }
+            #endif
+    }
+
+    @ViewBuilder
+    private var page: some View {
+        #if os(iOS)
+        if !showsColumns {
+            KanbanPhonePage(identifier: "kanbanBoard", close: close, picker: picker, filter: $filter, layout: loadedLayout) { content }
+        } else {
+            columnsPage
+        }
+        #else
+        columnsPage
+        #endif
+    }
+
+    private var columnsPage: some View {
         KanbanPage(title: KanbanPresentation.surfaceTitle, identifier: "kanbanBoard", back: back, close: close, scrolls: rows == nil, picker: picker) {
             content
         }
-        .refreshable { await store.refreshSnapshot(board: board) }
-        .task(id: cache?.generation) { await store.prefetchDetails(board: board) }
     }
+
+    private var loadedLayout: KanbanBoardLayout? {
+        rows.map { KanbanBoardLayout(rows: $0, filter: filter) }
+    }
+
+    #if os(iOS)
+    private var phoneCard: Binding<KanbanCardSelection?> {
+        Binding(
+            get: { showsColumns ? nil : selected.map(KanbanCardSelection.init) },
+            set: { selected = $0?.id }
+        )
+    }
+    #endif
 
     @ViewBuilder
     private var content: some View {
@@ -72,11 +109,15 @@ struct KanbanBoardView: View {
                 }
                     .accessibilityIdentifier("kanbanBoardEmpty")
             } else {
-                KanbanFilterBar(filter: $filter, layout: layout, compact: !showsColumns)
+                if showsColumns { KanbanFilterBar(filter: $filter, layout: layout) }
                 if layout.matchingCards == 0 {
                     noMatches
+                } else if showsColumns {
+                    wide(layout)
                 } else {
-                    columns(layout)
+                    #if os(iOS)
+                    KanbanBoardList(layout: layout, open: { selected = $0 })
+                    #endif
                 }
             }
         }
@@ -111,39 +152,14 @@ struct KanbanBoardView: View {
         .accessibilityIdentifier("kanbanNoMatches")
     }
 
-    @ViewBuilder
-    private func columns(_ layout: KanbanBoardLayout) -> some View {
-        if showsColumns {
-            wide(layout)
-        } else {
-            #if os(iOS)
-            pager(layout)
-            #endif
-        }
-    }
-
-    private func select(_ taskID: String) {
-        if showsColumns { selected = selected == taskID ? nil : taskID } else { openCard(taskID) }
+    private func toggle(_ taskID: String) {
+        selected = selected == taskID ? nil : taskID
     }
 
     private func wide(_ layout: KanbanBoardLayout) -> some View {
         HStack(spacing: 0) {
-            GeometryReader { proxy in
-                let inset = PalMetrics.screenMargin
-                let gaps = CGFloat(max(layout.columns.count - 1, 0)) * 10
-                let fit = (proxy.size.width - inset * 2 - gaps) / CGFloat(max(layout.columns.count, 1))
-                ScrollView(.horizontal) {
-                    HStack(alignment: .top, spacing: 10) {
-                        ForEach(layout.columns) { column in
-                            KanbanColumnView(layout: column, selected: selected, width: max(fit, 220), open: select)
-                        }
-                    }
-                    .padding(.horizontal, inset)
-                    .padding(.bottom, 12)
-                    .frame(height: proxy.size.height)
-                }
-                .scrollIndicators(.hidden)
-            }
+            KanbanColumns(layout: layout, selected: selected, open: toggle)
+            #if os(iOS)
             if let selected {
                 Divider()
                 KanbanCardView(
@@ -152,46 +168,35 @@ struct KanbanBoardView: View {
                 )
                 .frame(width: 360)
             }
+            #endif
         }
     }
+}
 
-    #if os(iOS)
-    private func pager(_ layout: KanbanBoardLayout) -> some View {
-        let current = Binding<KanbanColumn>(
-            get: { layout.columns.contains { $0.column == pagerColumn } ? pagerColumn : .backlog },
-            set: { pagerColumn = $0 }
-        )
-        return VStack(spacing: 8) {
-            FilterChipBar(
-                items: layout.columns.map { FilterChipItem(id: $0.column, title: "\($0.column.title) \($0.rows.count)") },
-                selection: current,
-                accessibilityIdentifier: "kanbanColumns"
-            )
-            TabView(selection: current) {
-                ForEach(layout.columns) { column in
-                    KanbanColumnView(layout: column, selected: nil, width: nil, open: select)
-                        .padding(.horizontal, PalMetrics.screenMargin)
-                        .padding(.bottom, 8)
-                        .tag(column.column)
-                }
-            }
-            .tabViewStyle(.page(indexDisplayMode: .never))
-        }
-    }
-    #endif
+struct KanbanCardSelection: Identifiable {
+    let id: String
 }
 
 struct KanbanBoardSkeleton: View {
     let wide: Bool
 
     var body: some View {
-        Group {
+        VStack(alignment: .leading, spacing: 16) {
             if wide {
-                HStack(alignment: .top, spacing: 10) {
+                HStack(alignment: .top, spacing: KanbanBoardMetrics.columnGap) {
                     ForEach(0..<4, id: \.self) { _ in column }
                 }
             } else {
-                column
+                ForEach(0..<2, id: \.self) { _ in section }
+            }
+            DelayedReveal(after: .milliseconds(300)) {
+                HStack(spacing: 8) {
+                    ProgressView().controlSize(.small)
+                    Text("Loading cards")
+                        .hermesText(.rowSubtitle)
+                        .foregroundStyle(PalTokens.textSecondary)
+                }
+                .frame(maxWidth: .infinity)
             }
         }
         .padding(.horizontal, PalMetrics.screenMargin)
@@ -202,14 +207,52 @@ struct KanbanBoardSkeleton: View {
         .accessibilityIdentifier("kanbanBoardLoading")
     }
 
+    private func bar(_ width: CGFloat?, height: CGFloat = 10) -> some View {
+        RoundedRectangle(cornerRadius: height / 2, style: .continuous)
+            .fill(PalTokens.textSecondary.opacity(0.12))
+            .frame(maxWidth: width, minHeight: height, maxHeight: height)
+    }
+
     private var column: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            RoundedRectangle(cornerRadius: 6).frame(width: 90, height: 14)
+        VStack(alignment: .leading, spacing: 8) {
+            bar(72)
             ForEach(0..<3, id: \.self) { _ in
-                RoundedRectangle(cornerRadius: 14).frame(height: 76)
+                VStack(alignment: .leading, spacing: 8) {
+                    bar(nil)
+                    bar(110)
+                    bar(70, height: 8)
+                }
+                .padding(12)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .background(PalTokens.elevated, in: RoundedRectangle(cornerRadius: PalMetrics.cardRadius, style: .continuous))
+                .overlay(RoundedRectangle(cornerRadius: PalMetrics.cardRadius, style: .continuous).strokeBorder(PalTokens.borderStrong, lineWidth: 0.5))
             }
         }
-        .foregroundStyle(PalTokens.textSecondary.opacity(0.12))
         .frame(maxWidth: .infinity, alignment: .topLeading)
     }
+
+    private var section: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            bar(90).padding(.leading, PalMetrics.rowInset)
+            VStack(alignment: .leading, spacing: 18) {
+                ForEach(0..<2, id: \.self) { _ in
+                    HStack(alignment: .top, spacing: 12) {
+                        Circle().fill(PalTokens.textSecondary.opacity(0.12)).frame(width: 28, height: 28)
+                        VStack(alignment: .leading, spacing: 8) {
+                            bar(nil, height: 12)
+                            bar(140)
+                        }
+                    }
+                }
+            }
+            .padding(PalMetrics.rowInset)
+            .background(PalTokens.elevated, in: RoundedRectangle(cornerRadius: KanbanBoardMetrics.listRadius, style: .continuous))
+        }
+    }
+}
+
+enum KanbanBoardMetrics {
+    static let columnGap: CGFloat = 12
+    static let columnMinWidth: CGFloat = 200
+    static let listRadius: CGFloat = 26
 }
