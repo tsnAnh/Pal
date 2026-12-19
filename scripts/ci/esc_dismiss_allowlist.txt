@@ -15,3 +15,4 @@ App/Mac/MacModelProviders.swift:.popover(  Mac popover; its MacProviderAddressEd
 App/Platform/MediaFileActions.swift:NSAlert  owned by the media preview units, migrate to PalAlert after they merge
 App/SidebarGroupDialogs.swift:.alert(  iOS-only system alert inside .iOSOnly; Mac uses MacGroupName, and a system alert Cancel button closes on ESC
 App/SidebarGroupDialogs.swift:.sheet(  iOS-only Move to Group sheet inside .iOSOnly; Mac uses the Move to Group menu, and the sheet closes by drag or by choosing an option
+App/Kanban/KanbanBoardView.swift:.sheet(  iOS-only card sheet (#if os(iOS)); it closes by drag or its role-close button, and Mac opens the card through .macSheet
