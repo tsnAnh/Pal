@@ -83,6 +83,10 @@ final class ConnectorDetailsModel {
         return rows
     }
 
+    var accountNeedingSignIn: ConnectorAccountRow? {
+        accountRows.first { $0.state == .needsReconnect && !$0.isPending }
+    }
+
     var supportsAccounts: Bool { current.supportsAccounts }
 
     var isBusy: Bool { parent.busy.contains(appID) }

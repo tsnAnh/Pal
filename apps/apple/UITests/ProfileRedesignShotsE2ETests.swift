@@ -105,6 +105,7 @@ final class ProfileRedesignShotsE2ETests: BotProfileTestCase {
             if mode == .light {
                 signIn.hit()
                 waitFor(element(app, "connectorDetailsName"), timeout: 30, "Sign in opens the app's page")
+                waitFor(element(app, "connectorDetailsSignInAgain"), timeout: 10, "an expired app's main button signs in again")
                 settle()
                 shot(app, "profile-light-expired-sign-in")
             }

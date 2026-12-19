@@ -121,7 +121,20 @@ struct ConnectorDetailsScreen: View {
 
     @ViewBuilder
     private var primaryAction: some View {
-        if model.isConnected {
+        if model.isConnected, let expired = model.accountNeedingSignIn {
+            VStack(spacing: 10) {
+                ConnectorInkButton(
+                    title: String(localized: "Sign in again"),
+                    identifier: "connectorDetailsSignInAgain",
+                    isBusy: model.accountBusy.contains(expired.name)
+                ) { model.signInAgain(expired.name) }
+                    .disabled(model.isWorking)
+                Button("Disconnect", role: .destructive) { model.disconnect() }
+                    .buttonStyle(.borderless)
+                    .disabled(model.isWorking)
+                    .accessibilityIdentifier("connectorDetailsDisconnect")
+            }
+        } else if model.isConnected {
             Button { model.disconnect() } label: {
                 Text("Disconnect").frame(maxWidth: ConnectMetrics.inkButtonWidth, minHeight: ConnectMetrics.inkButtonHeight)
             }

@@ -100,7 +100,7 @@ struct MacCreateBot: View {
         guard model.gate.canCreate else { return }
         focus = nil
         Task {
-            guard let created = await model.create(in: roster) else { return }
+            guard let created = await model.create(in: roster, startsFresh: true) else { return }
             router.openChat(botName: created.name)
         }
     }
