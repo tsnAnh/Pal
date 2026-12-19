@@ -14,13 +14,15 @@ public struct BotProfile: Sendable, Equatable, Codable {
     public var isPrimary: Bool
     public var routinesEnabled: Int
     public var meta: BotMeta
+    public var model: String?
 
-    public init(name: String, displayName: String, isPrimary: Bool, routinesEnabled: Int, meta: BotMeta) {
+    public init(name: String, displayName: String, isPrimary: Bool, routinesEnabled: Int, meta: BotMeta, model: String? = nil) {
         self.name = name
         self.displayName = displayName
         self.isPrimary = isPrimary
         self.routinesEnabled = routinesEnabled
         self.meta = meta
+        self.model = model
     }
 
     init(row: ProfileRowWire) {
@@ -30,6 +32,7 @@ public struct BotProfile: Sendable, Equatable, Codable {
         isPrimary = row.isPrimary ?? false
         routinesEnabled = row.routinesEnabled ?? 0
         self.meta = meta
+        model = row.model.map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }.flatMap { $0.isEmpty ? nil : $0 }
     }
 
     private static func label(_ row: ProfileRowWire) -> String {
