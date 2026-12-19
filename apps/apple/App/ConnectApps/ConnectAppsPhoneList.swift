@@ -14,7 +14,7 @@ extension ConnectAppsList {
             LazyVStack(alignment: .leading, spacing: 0) {
                 resumeBanner
                 content { phoneLoaded(state) }
-                AddCustomConnectorButton { model.addCustomConnector() }
+                if !isEmptySearch { AddCustomConnectorButton { model.addCustomConnector() } }
             }
             .padding(.bottom, PalMetrics.cardGap)
         }
@@ -57,30 +57,14 @@ extension ConnectAppsList {
     }
 
     private var phoneEmpty: some View {
-        VStack(spacing: 6) {
-            PalIcon("magnifyingglass", ink: .tertiary)
-                .font(.title)
-                .padding(.bottom, 4)
-            Text("No results for “\(model.trimmedQuery)”")
-                .font(.headline)
-                .foregroundStyle(PalTokens.textPrimary)
-            Text("Try another name or clear the search.")
-                .font(.caption)
-                .foregroundStyle(PalTokens.textSecondary)
-        }
-        .multilineTextAlignment(.center)
-        .frame(maxWidth: .infinity)
-        .padding(.top, 48)
-        .padding(.horizontal, PalMetrics.screenMargin)
-        .accessibilityElement(children: .combine)
-        .accessibilityIdentifier("connectAppsNoMatches")
+        ConnectNoResults(query: model.trimmedQuery) { model.addCustomConnector() }
     }
 
     private func phoneSection(_ group: ConnectMacSectionEntries, deviceRows: [DeviceConnectorRow]) -> some View {
         let section = group.section
         let open: (() -> Void)? = section.kind.chip == nil ? nil : { model.showSection(section) }
         return VStack(alignment: .leading, spacing: 0) {
-            ConnectFlatSectionHeader(title: section.title, identifier: section.identifier, action: open)
+            ConnectSectionTitle(title: section.title, identifier: section.identifier, action: open)
             if section.kind == .thisDevice {
                 rowBlock(deviceRows) { phoneDeviceRow($0) }
             } else {
@@ -92,15 +76,15 @@ extension ConnectAppsList {
     private func phoneAppRow(_ entry: ConnectListEntry) -> some View {
         let opens = entry.app.opensDetails
         let wholeRow = opens && entry.row.state.showsOpenMark
-        return ConnectFlatRow(
+        return ConnectRow(
             title: entry.row.name, subtitle: entry.row.summary, problem: entry.row.hasProblem, identifier: "connectApp-\(entry.app.id)",
             open: opens ? { model.openDetails(entry.app) } : nil, opensWholeRow: wholeRow,
-            icon: { ConnectorLogoTile(app: entry.app) },
+            icon: { ConnectorLogoTile.row(entry.app) },
             trailing: {
                 if wholeRow {
                     ConnectOpenMark(state: entry.row.state)
                 } else {
-                    ConnectCapsule(state: entry.row.state, identifier: "connectApp-\(entry.app.id)-action", quiet: true) {
+                    ConnectCapsule(state: entry.row.state, identifier: "connectApp-\(entry.app.id)-action") {
                         model.performRowAction(entry.app, state: entry.row.state)
                     }
                 }
@@ -111,7 +95,7 @@ extension ConnectAppsList {
     private func phoneDeviceRow(_ row: DeviceConnectorRow) -> some View {
         let look = DeviceRowPresentation(row: row)
         let identifier = "deviceConnector-\(row.id.rawValue)"
-        return ConnectFlatRow(
+        return ConnectRow(
             title: row.entry.title, subtitle: look.summary, identifier: identifier,
             icon: { DeviceTile(connector: row.id) },
             trailing: { phoneDeviceTrailing(look, id: row.id, identifier: identifier) }

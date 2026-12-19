@@ -127,7 +127,7 @@ private struct ConnectAppsPresentations: ViewModifier {
             .macSheet(isPresented: $model.showsSkills, size: .wide) {
                 SkillsCatalogSheet(model: model.makeSkillsModel(), botName: model.botName) { model.showsSkills = false }
             }
-            .macSheet(item: $model.mcpSignIn, onDismiss: { Task { await model.reload() } }, size: .stepper, content: mcpSignInSheet)
+            .macSheet(item: $model.sheetSignIn, onDismiss: { Task { await model.reload() } }, size: .stepper, content: mcpSignInSheet)
             .macSheet(
                 isPresented: $model.showsSlack,
                 onDismiss: { Task { await model.loadSlack() } },

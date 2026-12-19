@@ -40,10 +40,7 @@ IMAGE_VARIANTS = ("color", "mono-dark")
 VARIANTS = (*IMAGE_VARIANTS, "monogram")
 PUZZLE = re.compile(r"\bPluginGlyphTile\b")
 PUZZLE_ALLOWLIST: dict[str, str] = {
-    "ConnectorLogo.swift": "draws the puzzle for custom and non-catalogued rows, chosen by ConnectApp.tileMark",
-    "ConnectAppsList.swift": "Skills rows are not connectors and have no brand logo",
-    "ConnectAppsMacInstalled.swift": "Private skills rows are not connectors and have no brand logo",
-    "ConnectAppsPhoneInstalled.swift": "Private skills rows are not connectors and have no brand logo",
+    "ConnectorLogo.swift": "draws the puzzle for custom and non-catalogued rows, chosen by ConnectApp.tileMark, and for skills rows via ConnectGlyphTile, which are not connectors and have no brand logo",
     "SkillsCatalogSheet.swift": "Skills rows are not connectors and have no brand logo",
 }
 

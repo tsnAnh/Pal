@@ -213,6 +213,8 @@ public final class McpSignInController: Identifiable {
 
     public var engine: StepFlowEngine? { McpSignInSteps.engine(vendor: app.name) }
 
+    public var canReopen: Bool { pasteSession != nil }
+
     public func start() async {
         guard !started else { return }
         started = true

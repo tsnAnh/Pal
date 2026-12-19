@@ -88,9 +88,7 @@ struct McpSignInSheet: View {
     }
 
     private var pasteScreen: some View {
-        let shape = McpPasteShape.of(address)
-        let problem = controller.pasteProblem
-        return ScrollView {
+        ScrollView {
             VStack(alignment: .leading, spacing: PalMetrics.screenMargin) {
                 Text("Paste the address")
                     .stepTitleStyle(layout)
@@ -110,45 +108,13 @@ struct McpSignInSheet: View {
                         .fixedSize(horizontal: false, vertical: true)
                         .accessibilityIdentifier("mcpSignInPasteManualNote")
                 }
-                VStack(alignment: .leading, spacing: 5) {
-                    SecretField(
-                        String(localized: "Address"), prompt: String(localized: "Paste the address here"), text: $address,
-                        identifier: "mcpSignInPasteField"
-                    )
-                    .disabled(controller.isSubmitting)
-                    .onSubmit(submit)
-                    .onChange(of: address) { old, new in
-                        if old.isEmpty, new.count > 8 { clipboardMark = PasteboardScrub(SystemPasteboard()).mark() }
-                    }
-                    .padding(PalMetrics.screenMargin)
-                    .background(PalTokens.control, in: RoundedRectangle(cornerRadius: PalMetrics.cardRadius, style: .continuous))
-                    .overlay {
-                        RoundedRectangle(cornerRadius: PalMetrics.cardRadius, style: .continuous)
-                            .strokeBorder(border(shape: shape, problem: problem), lineWidth: 1.5)
-                    }
-                    if let message = problem ?? shape.message {
-                        Text(message)
-                            .hermesText(.rowSubtitle)
-                            .foregroundStyle(problem == nil && shape == .valid ? Color.green : Color.red)
-                            .fixedSize(horizontal: false, vertical: true)
-                            .accessibilityIdentifier("mcpSignInPasteStatus")
-                    }
-                }
+                McpPasteField(controller: controller, address: $address, clipboardMark: $clipboardMark, submit: submit)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             .padding(layout.contentInsets)
         }
         .scrollIndicators(.hidden)
         .scrollDismissesKeyboard(.interactively)
-    }
-
-    private func border(shape: McpPasteShape, problem: String?) -> Color {
-        if problem != nil { return Color.red }
-        switch shape {
-        case .empty: return Color.clear
-        case .valid: return Color.green.opacity(0.5)
-        case .notAnAddress, .missingCode: return Color.red
-        }
     }
 
     @ViewBuilder
@@ -243,5 +209,50 @@ struct McpSignInSheet: View {
         guard let mark = clipboardMark else { return }
         PasteboardScrub(SystemPasteboard()).clear(ifUnchangedSince: mark)
         clipboardMark = nil
+    }
+}
+
+struct McpPasteField: View {
+    let controller: McpSignInController
+    @Binding var address: String
+    @Binding var clipboardMark: Int?
+    let submit: () -> Void
+
+    var body: some View {
+        let shape = McpPasteShape.of(address)
+        let problem = controller.pasteProblem
+        VStack(alignment: .leading, spacing: 5) {
+            SecretField(
+                String(localized: "Address"), prompt: String(localized: "Paste the address here"), text: $address,
+                identifier: "mcpSignInPasteField"
+            )
+            .disabled(controller.isSubmitting)
+            .onSubmit(submit)
+            .onChange(of: address) { old, new in
+                if old.isEmpty, new.count > 8 { clipboardMark = PasteboardScrub(SystemPasteboard()).mark() }
+            }
+            .padding(PalMetrics.screenMargin)
+            .background(PalTokens.control, in: RoundedRectangle(cornerRadius: PalMetrics.cardRadius, style: .continuous))
+            .overlay {
+                RoundedRectangle(cornerRadius: PalMetrics.cardRadius, style: .continuous)
+                    .strokeBorder(border(shape: shape, problem: problem), lineWidth: 1.5)
+            }
+            if let message = problem ?? shape.message {
+                Text(message)
+                    .hermesText(.rowSubtitle)
+                    .foregroundStyle(problem == nil && shape == .valid ? Color.green : Color.red)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .accessibilityIdentifier("mcpSignInPasteStatus")
+            }
+        }
+    }
+
+    private func border(shape: McpPasteShape, problem: String?) -> Color {
+        if problem != nil { return Color.red }
+        switch shape {
+        case .empty: return Color.clear
+        case .valid: return Color.green.opacity(0.5)
+        case .notAnAddress, .missingCode: return Color.red
+        }
     }
 }

@@ -3,60 +3,50 @@ import PalDesign
 import SwiftUI
 
 struct ConnectConnectedMark: View {
+    var title = ConnectMetrics.connectedTitle
+
     var body: some View {
-        HStack(spacing: 5) {
-            PalIcon("checkmark", ink: .secondary)
-                .font(.ramp(iOS: .caption, mac: .callout, weight: .semibold))
-            Text("Connected")
+        HStack(spacing: 6) {
+            Circle()
+                .fill(Color.green)
+                .frame(width: 6, height: 6)
+                .accessibilityHidden(true)
+            Text(title)
         }
-        .font(ConnectRowMetrics.subtitleFont)
+        .font(ConnectMetrics.statusFont)
         .foregroundStyle(PalTokens.textSecondary)
         .lineLimit(1)
         .fixedSize()
+        .accessibilityElement(children: .combine)
+        .accessibilityLabel(Text("Connected"))
     }
 }
 
 struct ConnectCapsule: View {
     let state: ConnectRowState
     let identifier: String
-    var quiet = false
     let perform: () -> Void
 
     var body: some View {
         switch state {
-        case .connect, .setUp, .needsAttention, .connected:
-            if quiet, state == .connected {
-                Button(action: perform) { ConnectConnectedMark() }
-                    .buttonStyle(.plain)
-                    .accessibilityLabel(Text(verbatim: state.actionTitle ?? ""))
-                    .accessibilityIdentifier(identifier)
-            } else {
-                Button(action: perform) { Text(verbatim: state.actionTitle ?? "") }
-                    .glassButtonStyle()
-                    .opacity(state == .connected ? 0.7 : 1)
-                    .accessibilityIdentifier(identifier)
-            }
-        case .waiting:
-            if quiet {
-                HStack(spacing: 6) {
-                    ProgressView().controlSize(.small)
-                    Text("Connecting")
-                }
-                .font(ConnectRowMetrics.subtitleFont)
-                .foregroundStyle(PalTokens.textSecondary)
-                .accessibilityElement(children: .combine)
+        case .connected:
+            Button(action: perform) { ConnectConnectedMark() }
+                .buttonStyle(.plain)
+                .accessibilityLabel(Text(verbatim: state.actionTitle ?? ""))
                 .accessibilityIdentifier(identifier)
-            } else {
-                Button {} label: {
-                    HStack(spacing: 6) {
-                        ProgressView().controlSize(.small)
-                        Text("Connecting")
-                    }
-                }
+        case .connect, .setUp, .needsAttention:
+            Button(action: perform) { Text(verbatim: state.actionTitle ?? "") }
                 .glassButtonStyle()
-                .disabled(true)
                 .accessibilityIdentifier(identifier)
+        case .waiting:
+            HStack(spacing: 6) {
+                ProgressView().controlSize(.small)
+                Text("Connecting")
             }
+            .font(ConnectMetrics.statusFont)
+            .foregroundStyle(PalTokens.textSecondary)
+            .accessibilityElement(children: .combine)
+            .accessibilityIdentifier(identifier)
         case .unavailable:
             EmptyView()
         }
@@ -69,19 +59,14 @@ struct ConnectOpenMark: View {
     @Environment(\.hermesTheme) private var theme
 
     var body: some View {
-        HStack(spacing: 8) {
-            if case .needsAttention = state {
-                Text("Needs sign-in")
-                    .font(ConnectRowMetrics.subtitleFont)
-                    .foregroundStyle(Color(theme.palette.destructive))
-                    .lineLimit(1)
-                    .fixedSize()
-            } else {
-                ConnectConnectedMark()
-            }
-            PalIcon("chevron.right", ink: .tertiary)
-                .font(.ramp(iOS: .caption, mac: .callout, weight: .semibold))
-                .accessibilityHidden(true)
+        if case .needsAttention = state {
+            Text("Needs sign-in")
+                .font(ConnectMetrics.statusFont)
+                .foregroundStyle(Color(theme.palette.destructive))
+                .lineLimit(1)
+                .fixedSize()
+        } else {
+            ConnectConnectedMark()
         }
     }
 }

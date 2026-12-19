@@ -18,12 +18,14 @@ struct ConnectorDetailsCard<Content: View>: View {
     @ViewBuilder let content: Content
 
     @Environment(\.detailsMargin) private var margin
+    @Environment(\.hermesTheme) private var theme
 
     var body: some View {
-        let shape = RoundedRectangle(cornerRadius: PalMetrics.cardRadius, style: .continuous)
+        let shape = RoundedRectangle(cornerRadius: ConnectMetrics.groupRadius, style: .continuous)
         VStack(spacing: 0) { content }
-            .background(PalTokens.elevated, in: shape)
-            .overlay(shape.strokeBorder(PalTokens.panelBorder, lineWidth: 1))
+            .background(ConnectMetrics.cardFill(theme), in: shape)
+            .overlay(shape.strokeBorder(ConnectMetrics.cardStroke(theme), lineWidth: 1))
+            .clipShape(shape)
             .padding(.horizontal, margin)
     }
 }
@@ -42,15 +44,15 @@ struct ConnectorDetailsSection<Content: View>: View {
                 Text(title)
                 if let count { Text("\(count)").fontWeight(.regular) }
             }
-            .font(.ramp(iOS: .footnote, mac: .body, weight: .medium))
-            .foregroundStyle(PalTokens.textTertiary)
-            .padding(.horizontal, margin + 4)
+            .font(ConnectMetrics.sectionTitleFont)
+            .foregroundStyle(ConnectMetrics.sectionTitleInk)
+            .padding(.horizontal, margin + ConnectMetrics.detailTitleInset)
             .accessibilityElement(children: .combine)
             .accessibilityAddTraits(.isHeader)
             .accessibilityIdentifier("\(identifier)-title")
             content
         }
-        .padding(.top, 26)
+        .padding(.top, ConnectMetrics.detailSectionTop)
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier(identifier)
     }
@@ -75,7 +77,7 @@ struct ConnectorDetailsFootnote: View {
 }
 
 struct ConnectorDetailsDivider: View {
-    var inset: CGFloat = PalMetrics.screenMargin
+    var inset: CGFloat = ConnectMetrics.cardRowInset
 
     var body: some View {
         PalHairline().padding(.leading, inset)
@@ -122,8 +124,8 @@ struct ConnectorInformationCard: View {
                     .accessibilityIdentifier("connectorDetailsInfo-\(row.kind.rawValue)")
             }
         }
-        .padding(.horizontal, PalMetrics.screenMargin)
-        .frame(minHeight: 52)
+        .padding(.horizontal, ConnectMetrics.cardRowInset)
+        .frame(minHeight: ConnectMetrics.infoRowMinHeight)
     }
 }
 

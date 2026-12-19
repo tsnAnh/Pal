@@ -43,17 +43,39 @@ enum ConnectorLogo {
 
 struct ConnectorLogoTile: View {
     let app: ConnectApp
+    var size = ConnectMetrics.sourceTileSize
+    var radius = ConnectRowMetrics.tileRadius
 
     var body: some View {
         switch app.tileMark {
         case .logo(let id):
             let name = ConnectorLogo.assetName(id)
-            BrandLogoTile(
-                asset: ConnectorLogoCache.shared.hasImage(named: name) ? name : nil,
-                monogram: BrandMonogram.initials(from: app.name), size: .connector
-            )
+            ConnectTile(size: size, radius: radius) { sourceRadius in
+                BrandLogoTile(
+                    asset: ConnectorLogoCache.shared.hasImage(named: name) ? name : nil,
+                    monogram: BrandMonogram.initials(from: app.name), size: .connector
+                )
+                .cornerRadius(sourceRadius)
+            }
         case .puzzle:
-            PluginGlyphTile()
+            ConnectGlyphTile(size: size, radius: radius)
+        }
+    }
+}
+
+extension ConnectorLogoTile {
+    static func row(_ app: ConnectApp) -> ConnectorLogoTile {
+        ConnectorLogoTile(app: app, size: ConnectMetrics.tileSize, radius: ConnectMetrics.tileRadius)
+    }
+}
+
+struct ConnectGlyphTile: View {
+    var size = ConnectMetrics.tileSize
+    var radius = ConnectMetrics.tileRadius
+
+    var body: some View {
+        ConnectTile(size: size, radius: radius) { sourceRadius in
+            BrandLogoTile(symbol: PluginGlyphTile.symbol, size: .connector).cornerRadius(sourceRadius)
         }
     }
 }

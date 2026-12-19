@@ -31,11 +31,11 @@ struct ConnectMacLayoutTests {
         let sections = ConnectMacLayout.sections(
             rows: all, categories: ["Developer tools", "Work management", "Finance", "Communication"], chip: .all, isSearching: false, device: device
         )
-        #expect(sections.map(\.title) == ["Needs attention", "This Mac", "Developer tools", "Finance"])
-        #expect(!sections.flatMap(\.rows).contains { $0.id == "slack" })
+        #expect(sections.map(\.title) == ["Connected", "Needs attention", "This Mac", "Developer tools", "Finance"])
+        #expect(sections.first?.rows.map(\.id) == ["slack"])
+        #expect(!sections.dropFirst().flatMap(\.rows).contains { $0.id == "slack" })
         #expect(!sections.map(\.title).contains("Recommended for you"))
         #expect(!sections.map(\.title).contains("Bot templates"))
-        #expect(!sections.map(\.title).contains("Connected"))
     }
 
     @Test func aConnectedRowThatJustFinishedStaysInItsCategoryUntilTheScreenCloses() {
@@ -173,11 +173,13 @@ struct ConnectMacLayoutTests {
         #expect(phoneSections(plain + [featuredRow("github", "Developer tools")]).map(\.kind).contains(.featured))
     }
 
-    @Test func aConnectedFeaturedRowStaysInFeaturedAndEveryFeaturedRowLeavesItsCategory() throws {
+    @Test func aConnectedFeaturedRowMovesToConnectedAndEveryFeaturedRowLeavesItsCategory() throws {
         let all = [featuredRow("github", "Developer tools", .connected), featuredRow("sentry", "Developer tools"), row("vercel", "Developer tools")]
         let sections = phoneSections(all)
+        let connected = try #require(sections.first { $0.kind == .connected })
+        #expect(connected.rows.map(\.id) == ["github"])
         let featured = try #require(sections.first { $0.kind == .featured })
-        #expect(featured.rows.map(\.id) == ["github", "sentry"])
+        #expect(featured.rows.map(\.id) == ["sentry"])
         let category = try #require(sections.first { $0.kind == .category("Developer tools") })
         #expect(category.rows.map(\.id) == ["vercel"])
         let ids = sections.flatMap(\.rows).map(\.id)

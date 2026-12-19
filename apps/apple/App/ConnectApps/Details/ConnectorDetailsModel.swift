@@ -28,7 +28,7 @@ final class ConnectorDetailsModel {
     }
 
     let appID: String
-    private let parent: ConnectAppsModel
+    let parent: ConnectAppsModel
     private(set) var snapshot: ConnectApp
     private(set) var load: Load = .loading
     private(set) var policyBusy: Set<ConnectorToolGroup> = []

@@ -9,33 +9,50 @@ struct ConnectAppsMacHeader: View {
 
     var body: some View {
         let installed = model.macState.installed
-        HStack {
-            Text("Connect Apps")
-                .font(.body.weight(.medium))
-                .foregroundStyle(PalTokens.textPrimary)
-                .accessibilityAddTraits(.isHeader)
-                .padding(.leading, PalMetrics.macPanelTitleClearance)
-            Spacer()
+        ConnectMacTitleBar(title: String(localized: "Connect apps")) {
             if !installed.isEmpty { installedButton(installed) }
         }
-        .padding(.horizontal, PalMetrics.cardGap)
-        .frame(height: MacMetrics.topBarHeight)
     }
 
     private func installedButton(_ installed: [ConnectInstalledItem]) -> some View {
         Button { model.showInstalled() } label: {
-            HStack(spacing: 8) {
-                HStack(spacing: -7) {
-                    ForEach(installed.prefix(3)) { item in
-                        ConnectInstalledIcon(item: item).scaleEffect(0.5).frame(width: 20, height: 20)
-                    }
-                }
+            HStack(spacing: 6) {
                 Text("\(installed.count) connected")
-                PalIcon("chevron.down").font(.caption.weight(.semibold))
+                PalIcon("chevron.down", ink: .secondary).font(.caption.weight(.semibold))
+            }
+            .font(.body)
+            .foregroundStyle(PalTokens.textPrimary)
+            .padding(.horizontal, 8)
+            .frame(minHeight: 24)
+            .background(PalTokens.control, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+            .contentShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(Text("\(installed.count) connected"))
+        .accessibilityIdentifier("connectAppsInstalledButton")
+    }
+}
+
+struct ConnectMacTitleBar<Trailing: View>: View {
+    let title: String
+    @ViewBuilder let trailing: Trailing
+
+    var body: some View {
+        ZStack {
+            Text(title)
+                .font(ConnectMetrics.paneTitleFont)
+                .foregroundStyle(PalTokens.textPrimary)
+                .lineLimit(1)
+                .accessibilityAddTraits(.isHeader)
+                .padding(.horizontal, PalMetrics.macPanelTitleClearance + 90)
+            HStack {
+                Spacer(minLength: 0)
+                trailing
             }
         }
-        .glassButtonStyle()
-        .accessibilityIdentifier("connectAppsInstalledButton")
+        .padding(.horizontal, PalMetrics.cardGap)
+        .frame(maxWidth: .infinity)
+        .frame(height: MacMetrics.topBarHeight)
     }
 }
 
@@ -51,16 +68,7 @@ struct ConnectAppsMacInstalled: View {
         let installed = state.installed
         let count = ConnectMacLayout.visibleCount(total: installed.count, expanded: model.showsAllInstalled)
         VStack(spacing: 0) {
-            HStack {
-                Text("Connect Apps")
-                    .font(.body.weight(.medium))
-                    .foregroundStyle(PalTokens.textPrimary)
-                    .accessibilityAddTraits(.isHeader)
-                    .padding(.leading, PalMetrics.macPanelTitleClearance)
-                Spacer()
-            }
-            .padding(.horizontal, PalMetrics.cardGap)
-            .frame(height: MacMetrics.topBarHeight)
+            ConnectMacTitleBar(title: String(localized: "Connect apps")) { EmptyView() }
             ScrollView {
                 LazyVStack(alignment: .leading, spacing: 0) {
                     Text("Manage plugins and skills")
@@ -107,44 +115,31 @@ struct ConnectAppsMacInstalled: View {
 
     private func privateSkills(_ skills: [InstalledSkill]) -> some View {
         Group {
-            Text("Private skills")
-                .font(.headline)
-                .foregroundStyle(PalTokens.textPrimary)
-                .padding(.top, 14)
-                .padding(.horizontal, PalMetrics.screenMargin + 2)
-                .accessibilityAddTraits(.isHeader)
-                .accessibilityIdentifier("connectAppsPrivateSkillsTitle")
-            LazyVStack(alignment: .leading, spacing: 2) {
+            ConnectSectionTitle(title: String(localized: "Private skills"), identifier: "connectAppsPrivateSkillsTitle")
+                .padding(.horizontal, ConnectMetrics.paneMargin - ConnectMetrics.sectionTitleInset)
+            LazyVStack(alignment: .leading, spacing: 0) {
                 ForEach(skills) { skill in
-                    ConnectMacRow(
+                    ConnectRow(
                         title: skill.name,
                         subtitle: skill.description.isEmpty
                             ? String(localized: "Created locally") : String(localized: "Created locally · \(skill.description)"),
-                        problem: false, identifier: "connectPrivateSkill-\(skill.id)",
-                        icon: { PluginGlyphTile() }, trailing: { EmptyView() }
+                        identifier: "connectPrivateSkill-\(skill.id)",
+                        icon: { ConnectGlyphTile() }, trailing: { EmptyView() }
                     )
                 }
             }
-            .padding(.horizontal, PalMetrics.screenMargin)
+            .padding(.horizontal, ConnectMetrics.paneMargin)
         }
     }
 
     private func installedRow(_ item: ConnectInstalledItem) -> some View {
         let app = item.app.flatMap { $0.opensDetails ? $0 : nil }
-        return ConnectMacRow(
-            title: item.name, subtitle: item.subtitle, problem: false, identifier: "connectInstalled-\(item.id)",
+        return ConnectRow(
+            title: item.name, subtitle: item.subtitle, identifier: "connectInstalled-\(item.id)",
             open: app.map { target in { model.openDetails(target) } }, opensWholeRow: app != nil,
             icon: { ConnectInstalledIcon(item: item) },
             trailing: {
-                if app != nil {
-                    ConnectOpenMark(state: .connected)
-                } else {
-                    Text("Connected")
-                        .font(.headline)
-                        .foregroundStyle(Color.green)
-                        .lineLimit(1)
-                        .fixedSize()
-                }
+                if app != nil { ConnectOpenMark(state: .connected) } else { ConnectConnectedMark() }
             }
         )
     }

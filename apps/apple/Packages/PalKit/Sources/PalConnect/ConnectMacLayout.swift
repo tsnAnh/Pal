@@ -35,6 +35,7 @@ public struct ConnectChipBar: Equatable, Sendable {
 
 public struct ConnectMacSection: Identifiable, Equatable, Sendable {
     public enum Kind: Hashable, Sendable {
+        case connected
         case needsAttention
         case thisDevice
         case featured
@@ -43,7 +44,7 @@ public struct ConnectMacSection: Identifiable, Equatable, Sendable {
 
         public var chip: ConnectChip? {
             switch self {
-            case .needsAttention, .results: nil
+            case .connected, .needsAttention, .results: nil
             case .thisDevice: .thisDevice
             case .featured: .featured
             case .category(let name): .category(name)
@@ -65,6 +66,7 @@ public struct ConnectMacSection: Identifiable, Equatable, Sendable {
 
     public var id: String {
         switch kind {
+        case .connected: "connected"
         case .needsAttention: "needs-attention"
         case .thisDevice: "this-device"
         case .featured: "featured"
@@ -93,12 +95,15 @@ public enum ConnectMacLayout {
         rows: [ConnectListRow], categories: [String], chip: ConnectChip, isSearching: Bool,
         device: (title: String, count: Int), keeping: Set<String> = [], includesFeatured: Bool = false
     ) -> [ConnectMacSection] {
+        let connectedRows = rows.filter { $0.state == .connected && !keeping.contains($0.id) }
+        let connectedSection = chip == .all && !isSearching && !connectedRows.isEmpty
+            ? ConnectMacSection(kind: .connected, title: String(localized: "Connected"), rows: connectedRows) : nil
         let gridded = rows.filter { $0.state != .connected || keeping.contains($0.id) }
         if isSearching {
             return gridded.isEmpty ? [] : [ConnectMacSection(kind: .results, title: String(localized: "Results"), rows: gridded)]
         }
         let deviceSection = device.count > 0 ? ConnectMacSection(kind: .thisDevice, title: device.title, total: device.count) : nil
-        let featuredSection = includesFeatured ? featured(rows) : nil
+        let featuredSection = includesFeatured ? featured(connectedSection == nil || chip != .all ? rows : gridded) : nil
         switch chip {
         case .thisDevice:
             return deviceSection.map { [$0] } ?? []
@@ -106,7 +111,8 @@ public enum ConnectMacLayout {
             guard includesFeatured else { return grouped(gridded, categories: categories, device: deviceSection, featured: nil) }
             return featuredSection.map { [$0] } ?? []
         case .all:
-            return grouped(gridded, categories: categories, device: deviceSection, featured: featuredSection)
+            return (connectedSection.map { [$0] } ?? [])
+                + grouped(gridded, categories: categories, device: deviceSection, featured: featuredSection)
         case .category(let name):
             return grouped(gridded.filter { $0.category == name }, categories: categories, device: nil, featured: nil)
         }

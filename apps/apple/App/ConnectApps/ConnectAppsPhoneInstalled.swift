@@ -17,8 +17,8 @@ struct ConnectAppsPhoneInstalled: View {
             content: {
                 ScrollView {
                     LazyVStack(alignment: .leading, spacing: 0) {
-                        ConnectFlatSectionHeader(title: String(localized: "Connected"), identifier: "connectAppsInstalledTitle")
-                        ConnectFlatRows(state.installed) { installedRow($0) }
+                        ConnectSectionTitle(title: String(localized: "Connected"), identifier: "connectAppsInstalledTitle")
+                        ConnectGroup { ConnectRows(state.installed) { installedRow($0) } }
                         if !state.privateSkills.isEmpty { privateSkills(state.privateSkills) }
                     }
                     .padding(.bottom, PalMetrics.cardGap)
@@ -31,7 +31,7 @@ struct ConnectAppsPhoneInstalled: View {
 
     private func installedRow(_ item: ConnectInstalledItem) -> some View {
         let app = item.app.flatMap { $0.opensDetails ? $0 : nil }
-        return ConnectFlatRow(
+        return ConnectRow(
             title: item.name, subtitle: item.subtitle, identifier: "connectInstalled-\(item.id)",
             open: app.map { target in { model.openDetails(target) } }, opensWholeRow: app != nil,
             icon: { ConnectInstalledIcon(item: item) },
@@ -43,16 +43,18 @@ struct ConnectAppsPhoneInstalled: View {
 
     private func privateSkills(_ skills: [InstalledSkill]) -> some View {
         Group {
-            ConnectFlatSectionHeader(title: String(localized: "Private skills"), identifier: "connectAppsPrivateSkillsTitle")
-            ConnectFlatRows(skills) { skill in
-                ConnectFlatRow(
-                    title: skill.name,
-                    subtitle: skill.description.isEmpty
-                        ? String(localized: "Created locally") : String(localized: "Created locally · \(skill.description)"),
-                    identifier: "connectPrivateSkill-\(skill.id)",
-                    icon: { PluginGlyphTile() },
-                    trailing: { EmptyView() }
-                )
+            ConnectSectionTitle(title: String(localized: "Private skills"), identifier: "connectAppsPrivateSkillsTitle")
+            ConnectGroup {
+                ConnectRows(skills) { skill in
+                    ConnectRow(
+                        title: skill.name,
+                        subtitle: skill.description.isEmpty
+                            ? String(localized: "Created locally") : String(localized: "Created locally · \(skill.description)"),
+                        identifier: "connectPrivateSkill-\(skill.id)",
+                        icon: { ConnectGlyphTile() },
+                        trailing: { EmptyView() }
+                    )
+                }
             }
         }
     }
