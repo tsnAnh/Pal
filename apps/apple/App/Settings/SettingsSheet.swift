@@ -35,6 +35,7 @@ struct SettingsSheet: View {
                 }
         }
         .environment(\.groupedCardDividers, true)
+        .environment(\.groupedCardStyle, .insetGrouped)
         .macAlert(isPresented: Binding(get: { hub.message != nil }, set: { if !$0 { hub.message = nil } })) {
             MacDialogContent(
                 String(localized: "Settings"),
@@ -95,26 +96,36 @@ struct SettingsRootView: View {
     @State private var confirmingSignOut = false
     @State private var sharingFeedback = false
     @State private var codemode = CodemodeModel()
+    @State private var query = ""
+
+    private var visibleGroups: [SettingsGroup] {
+        groups.compactMap { $0.filtered(by: query) }
+    }
 
     var body: some View {
-        SheetChrome(accessibilityIdentifier: "settingsSheet", onLeading: onClose) {
+        SheetChrome(title: String(localized: "Settings"), leading: .done, accessibilityIdentifier: "settingsSheet", onLeading: onClose) {
             ScrollView {
-                VStack(spacing: PalMetrics.cardGap) {
-                    accountCard
-                    connectAppsCard
-                    botCard
-                    preferencesCard
-                    feedbackCard
-                    signOutCard
-                    BrandMarkFooter(name: "Pal", version: AppVersion.display, avatar: hub.roster.primaryBot?.spec)
-                        .padding(.top, 8)
-                        .padding(.bottom, 24)
+                VStack(spacing: PalMetrics.cardGap) { // perf-lint: ok
+                    ForEach(visibleGroups) { group in
+                        SettingsGroupView(group: group)
+                    }
+                    if query.isEmpty {
+                        signOutCard
+                        BrandMarkFooter(name: "Pal", version: AppVersion.display, avatar: hub.roster.primaryBot?.spec)
+                            .padding(.top, 8)
+                            .padding(.bottom, 24)
+                    } else if visibleGroups.isEmpty {
+                        ContentUnavailableView.search(text: query)
+                            .accessibilityIdentifier("settingsSearchEmpty")
+                    }
                 }
-                .padding(.top, PalMetrics.screenMargin)
+                .padding(.top, 8)
             }
             .scrollIndicators(.hidden)
+            .scrollDismissesKeyboard(.interactively)
             .accessibilityIdentifier("settingsScroll")
         }
+        .searchable(text: $query, placement: .settingsSearch, prompt: Text("Search settings"))
         .task { await notifications.refresh() }
         .task { await codemode.load(api: hub.api) }
         .shareSheet(isPresented: $sharingFeedback) { [FeedbackReport.text(connection: connection)] }
@@ -129,126 +140,110 @@ struct SettingsRootView: View {
         }
     }
 
-    private var accountCard: some View {
-        GroupedCard(accessibilityIdentifier: "settingsAccountCard") {
-            LeadingSettingsRow(
-                title: connection.userName.isEmpty ? "Account" : connection.userName,
-                subtitle: connection.gatewayHost,
-                trailing: .chevron,
-                accessibilityIdentifier: "settingsAccountRow",
-                action: { open(.account) }
-            ) {
-                InitialAvatar(initial: hub.owner.initial(fallback: connection.userInitial), photo: hub.owner.photo)
-            }
-            .frame(minHeight: 70)
-            SettingsRow.navigate(
-                "Usage", value: hub.usageHeadline, accessibilityIdentifier: "settingsUsageRow", action: { open(.usage) }
-            )
-            SettingsRow.navigate(
-                "Vault", subtitle: SettingsCopy.vaultSubtitle, accessibilityIdentifier: "settingsVaultRow", action: { open(.vault) }
-            )
-        }
+    private var groups: [SettingsGroup] {
+        [accountGroup, botsGroup, serverGroup, appGroup]
     }
 
-    private var connectAppsCard: some View {
-        GroupedCard(accessibilityIdentifier: "settingsConnectAppsCard") {
-            SettingsRow.navigate(
-                "Connect apps", subtitle: "Search plugins", accessibilityIdentifier: "settingsConnectAppsRow", action: openConnectApps
-            )
-        }
+    private var accountGroup: SettingsGroup {
+        let title = connection.userName.isEmpty ? String(localized: "Account") : connection.userName
+        return SettingsGroup(id: "settingsAccountCard", caption: String(localized: "Account"), entries: [
+            SettingsEntry(title, keywords: [String(localized: "Account"), String(localized: "Password"), String(localized: "Photo")]) {
+                LeadingSettingsRow(
+                    title: title,
+                    subtitle: connection.gatewayHost,
+                    trailing: .chevron,
+                    leadingSpacing: 12,
+                    accessibilityIdentifier: "settingsAccountRow",
+                    action: { open(.account) },
+                    leading: { InitialAvatar(initial: hub.owner.initial(fallback: connection.userInitial), photo: hub.owner.photo) }
+                )
+                .frame(minHeight: 64)
+            },
+        ])
     }
 
-    private var botCard: some View {
-        VStack(alignment: .leading, spacing: PalMetrics.captionToCardGap) {
-            SectionCaption("Bot", accessibilityIdentifier: "settingsBotCaption")
-            GroupedCard(accessibilityIdentifier: "settingsBotCard") {
-                SettingsRow.toggle(
-                    SettingsCopy.timeZoneAutoTitle, subtitle: SettingsCopy.timeZoneAutoSubtitle,
-                    isOn: Binding(
-                        get: { hub.timeZoneIsAutomatic },
-                        set: { enabled in Task { await hub.setTimeZoneAutomatic(enabled) } }
-                    ),
-                    accessibilityIdentifier: "settingsTimeZoneAutoToggle"
-                )
-                timeZoneRow
-                SettingsRow.navigate("Bot Computer", accessibilityIdentifier: "settingsBotComputerRow", action: { open(.botComputer) })
-                SettingsRow.navigate("Model providers", accessibilityIdentifier: "settingsModelProvidersRow", action: { open(.modelProviders) })
-                SettingsRow.navigate(
-                    GitHubTokenCopy.title, subtitle: GitHubTokenCopy.rowSubtitle,
-                    accessibilityIdentifier: "settingsGitHubTokenRow", action: { open(.githubToken) }
-                )
-                SettingsRow.navigate(
-                    ClaudeLoginCopy.title, subtitle: ClaudeLoginCopy.rowSubtitle,
-                    accessibilityIdentifier: "settingsClaudeLoginRow", action: { open(.claudeLogin) }
-                )
-                SettingsRow.navigate(
-                    PublicAccessCopy.title, subtitle: PublicAccessCopy.rowSubtitle,
-                    accessibilityIdentifier: "settingsPublicAccessRow", action: { open(.publicAccess) }
-                )
-                SettingsRow.navigate("Bot models", accessibilityIdentifier: "settingsBotModelsRow", action: { open(.botModels) })
-                SettingsRow.navigate("Voice and memory", accessibilityIdentifier: "settingsSpeechMemoryRow", action: { open(.speechMemory) })
-                SettingsRow.navigate("Server", accessibilityIdentifier: "settingsHermesServiceRow", action: { open(.hermesService) })
-                SettingsRow.navigate("Kit", subtitle: HostKitCopy.rowSubtitle, accessibilityIdentifier: "settingsHostKitRow", action: { open(.hostKit) })
-                SettingsRow.navigate("Update", accessibilityIdentifier: "settingsHostUpdateRow", action: { open(.hostUpdate) })
-                SettingsRow.navigate("Manage your devices", accessibilityIdentifier: "settingsDevicesRow", action: { open(.devices) })
-                SettingsRow.navigate("Import Memory", accessibilityIdentifier: "settingsImportMemoryRow", action: { open(.importMemory) })
-                if codemode.phase != .hidden {
-                    CodemodeRow(model: codemode, api: hub.api)
-                }
-            }
-            CodemodeFailureFootnote(model: codemode)
-        }
+    private var botsGroup: SettingsGroup {
+        SettingsGroup(id: "settingsBotCard", caption: String(localized: "Bots"), entries: [
+            navigate("Providers", icon: "cube", id: "settingsModelProvidersRow") { open(.modelProviders) },
+            navigate("Usage", icon: "chart.bar", value: hub.usageHeadline, id: "settingsUsageRow") { open(.usage) },
+            navigate("Bot models", icon: "cpu", id: "settingsBotModelsRow") { open(.botModels) },
+            navigate("Voice and memory", icon: "waveform", id: "settingsSpeechMemoryRow") { open(.speechMemory) },
+            navigate(ClaudeLoginCopy.title, icon: "key", subtitle: ClaudeLoginCopy.rowSubtitle, id: "settingsClaudeLoginRow") {
+                open(.claudeLogin)
+            },
+            navigate(
+                GitHubTokenCopy.title, icon: "chevron.left.forwardslash.chevron.right", subtitle: GitHubTokenCopy.rowSubtitle,
+                id: "settingsGitHubTokenRow"
+            ) { open(.githubToken) },
+            navigate("Connect apps", icon: "square.grid.2x2", subtitle: "Search plugins", id: "settingsConnectAppsRow", action: openConnectApps),
+            navigate("Import Memory", icon: "square.and.arrow.down", id: "settingsImportMemoryRow") { open(.importMemory) },
+        ])
     }
 
-    @ViewBuilder
-    private var timeZoneRow: some View {
+    private var serverGroup: SettingsGroup {
+        var entries = [
+            navigate("Computer", icon: "desktopcomputer", id: "settingsBotComputerRow") { open(.botComputer) },
+            navigate("Vault", icon: "lock", subtitle: SettingsCopy.vaultSubtitle, id: "settingsVaultRow") { open(.vault) },
+            navigate("Server", icon: "server.rack", id: "settingsHermesServiceRow") { open(.hermesService) },
+            navigate(PublicAccessCopy.title, icon: "globe", subtitle: PublicAccessCopy.rowSubtitle, id: "settingsPublicAccessRow") {
+                open(.publicAccess)
+            },
+            navigate("Kit", icon: "shippingbox", subtitle: HostKitCopy.rowSubtitle, id: "settingsHostKitRow") { open(.hostKit) },
+            navigate("Update", icon: "arrow.down.circle", id: "settingsHostUpdateRow") { open(.hostUpdate) },
+            navigate("Manage your devices", icon: "iphone", id: "settingsDevicesRow") { open(.devices) },
+            toggle(
+                SettingsCopy.timeZoneAutoTitle, icon: "clock", subtitle: SettingsCopy.timeZoneAutoSubtitle, id: "settingsTimeZoneAutoToggle",
+                isOn: Binding(get: { hub.timeZoneIsAutomatic }, set: { enabled in Task { await hub.setTimeZoneAutomatic(enabled) } })
+            ),
+            timeZoneEntry,
+        ]
+        if codemode.phase != .hidden {
+            entries.append(SettingsEntry("Codemode") { CodemodeRow(model: codemode, api: hub.api) })
+        }
+        return SettingsGroup(
+            id: "settingsServerCard", caption: String(localized: "Your server"), entries: entries,
+            footer: AnyView(CodemodeFailureFootnote(model: codemode))
+        )
+    }
+
+    private var timeZoneEntry: SettingsEntry {
+        let value = TimeZoneNames.display(hub.timeZoneDisplay)
         if hub.timeZoneIsAutomatic {
-            SettingsRow.value("Time Zone", value: TimeZoneNames.display(hub.timeZoneDisplay), accessibilityIdentifier: "settingsTimeZoneRow")
-        } else {
-            SettingsRow.navigate(
-                "Time Zone", value: TimeZoneNames.display(hub.timeZoneDisplay),
-                accessibilityIdentifier: "settingsTimeZoneRow", action: { open(.timeZone) }
-            )
+            return SettingsEntry("Time Zone") {
+                SettingsRow.value("Time Zone", value: value, icon: .symbol("globe.americas"), accessibilityIdentifier: "settingsTimeZoneRow")
+            }
         }
+        return navigate("Time Zone", icon: "globe.americas", value: value, id: "settingsTimeZoneRow") { open(.timeZone) }
     }
 
-    private var preferencesCard: some View {
-        GroupedCard(accessibilityIdentifier: "settingsPreferencesCard") {
-            SettingsRow.toggle(
-                "Notifications",
+    private var appGroup: SettingsGroup {
+        var entries = [
+            toggle(
+                "Notifications", icon: "bell", id: "settingsNotificationsToggle",
                 isOn: Binding(
                     get: { notifications.isOn },
                     set: { enabled in Task { await notifications.set(enabled, hub: hub, openSettings: openSystemSettings) } }
-                ),
-                accessibilityIdentifier: "settingsNotificationsToggle"
-            )
-            if notifications.isOn {
-                SettingsRow.navigate(
-                    "Notifications by Bot", subtitle: "Choose which Bots can notify you",
-                    accessibilityIdentifier: "settingsBotNotificationsRow", action: { open(.botNotifications) }
                 )
-            }
-            SettingsRow.navigate(
-                "Appearance", value: appearance.mode.title, accessibilityIdentifier: "settingsAppearanceRow", action: { open(.appearance) }
-            )
-            SettingsRow.navigate(
-                "Language", value: LanguageName.current, accessibilityIdentifier: "settingsLanguageRow", action: openSystemSettings
-            )
-            SettingsRow.navigate(
-                "Haptics", value: hapticsEnabled ? "On" : "Off", accessibilityIdentifier: "settingsHapticsRow", action: { open(.haptics) }
-            )
-            SettingsRow.navigate("Data sharing", accessibilityIdentifier: "settingsDataSharingRow", action: { open(.dataSharing) })
-        }
-    }
-
-    private var feedbackCard: some View {
-        GroupedCard(accessibilityIdentifier: "settingsFeedbackCard") {
-            SettingsRow.navigate("Send Feedback", accessibilityIdentifier: "settingsFeedbackRow", action: { sharingFeedback = true })
-            SettingsRow.navigate(
-                DiagnosticsCopy.title, subtitle: DiagnosticsCopy.rowSubtitle, accessibilityIdentifier: "settingsDiagnosticsRow",
-                action: { open(.diagnostics) }
+            ),
+        ]
+        if notifications.isOn {
+            entries.append(
+                navigate("Notifications by Bot", icon: "bell.badge", subtitle: "Choose which Bots can notify you", id: "settingsBotNotificationsRow") {
+                    open(.botNotifications)
+                }
             )
         }
+        entries += [
+            navigate("Appearance", icon: "circle.lefthalf.filled", value: appearance.mode.title, id: "settingsAppearanceRow") { open(.appearance) },
+            navigate("Language", icon: "character.bubble", value: LanguageName.current, id: "settingsLanguageRow", action: openSystemSettings),
+            navigate("Haptics", icon: "hand.tap", value: hapticsEnabled ? "On" : "Off", id: "settingsHapticsRow") { open(.haptics) },
+            navigate("Data sharing", icon: "hand.raised", id: "settingsDataSharingRow") { open(.dataSharing) },
+            navigate("Send Feedback", icon: "envelope", id: "settingsFeedbackRow") { sharingFeedback = true },
+            navigate(DiagnosticsCopy.title, icon: "stethoscope", subtitle: DiagnosticsCopy.rowSubtitle, id: "settingsDiagnosticsRow") {
+                open(.diagnostics)
+            },
+        ]
+        return SettingsGroup(id: "settingsPreferencesCard", caption: String(localized: "App"), entries: entries)
     }
 
     private var signOutCard: some View {
@@ -257,7 +252,78 @@ struct SettingsRootView: View {
         }
     }
 
+    private func navigate(
+        _ title: String, icon: String, subtitle: String? = nil, value: String? = nil, id: String, action: @escaping () -> Void
+    ) -> SettingsEntry {
+        SettingsEntry(title, keywords: subtitle.map { [$0] } ?? []) {
+            SettingsRow.navigate(title, subtitle: subtitle, value: value, icon: .symbol(icon), accessibilityIdentifier: id, action: action)
+        }
+    }
+
+    private func toggle(_ title: String, icon: String, subtitle: String? = nil, id: String, isOn: Binding<Bool>) -> SettingsEntry {
+        SettingsEntry(title, keywords: subtitle.map { [$0] } ?? []) {
+            SettingsRow(title: title, subtitle: subtitle, trailing: .toggle(isOn), icon: .symbol(icon), accessibilityIdentifier: id)
+        }
+    }
+
     private func openSystemSettings() {
         if let url = SystemSettings.notificationSettingsURL { openURL(url) }
+    }
+}
+
+struct SettingsEntry: Identifiable {
+    let title: String
+    let keywords: [String]
+    let row: AnyView
+
+    var id: String { title }
+
+    init<Row: View>(_ title: String, keywords: [String] = [], @ViewBuilder row: () -> Row) {
+        self.title = title
+        self.keywords = keywords
+        self.row = AnyView(row())
+    }
+
+    func matches(_ query: String) -> Bool {
+        ([title] + keywords).contains { $0.localizedStandardContains(query) }
+    }
+}
+
+struct SettingsGroup: Identifiable {
+    let id: String
+    let caption: String
+    let entries: [SettingsEntry]
+    var footer: AnyView?
+
+    func filtered(by query: String) -> SettingsGroup? {
+        let needle = query.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !needle.isEmpty else { return self }
+        if caption.localizedStandardContains(needle) { return self }
+        let kept = entries.filter { $0.matches(needle) }
+        return kept.isEmpty ? nil : SettingsGroup(id: id, caption: caption, entries: kept)
+    }
+}
+
+private struct SettingsGroupView: View {
+    let group: SettingsGroup
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: PalMetrics.captionToCardGap) {
+            SectionCaption(group.caption, accessibilityIdentifier: "\(group.id)-caption")
+            GroupedCard(accessibilityIdentifier: group.id) {
+                ForEach(group.entries) { $0.row }
+            }
+            if let footer = group.footer { footer }
+        }
+    }
+}
+
+private extension SearchFieldPlacement {
+    static var settingsSearch: SearchFieldPlacement {
+        #if os(iOS)
+        .navigationBarDrawer(displayMode: .always)
+        #else
+        .automatic
+        #endif
     }
 }

@@ -53,10 +53,9 @@ final class MacModalVisibleE2ETests: BotProfileTestCase {
         waitGone(any(app, "connectAppsPanel"), timeout: 10, "Connect Apps closes")
     }
 
-    func test2SettingsShortcutsAndSearchOpenAsVisiblePanels() throws {
+    func test2ShortcutsAndSearchOpenAsVisiblePanels() throws {
         let app = signedInApp()
         let cases = [
-            PanelCase(key: ",", panel: "settingsSheetPanel", label: nil, inside: "settingsSheet", size: .full),
             PanelCase(key: "/", panel: "shortcutsSheet", label: "Keyboard shortcuts", inside: "shortcut-compactSidebar", size: .wide),
             PanelCase(key: "k", panel: "searchPanel", label: nil, inside: "searchField", size: .palette),
         ]
@@ -104,9 +103,9 @@ final class MacModalVisibleE2ETests: BotProfileTestCase {
     func test4SheetsTakeTheirClassFromTheCallSite() throws {
         let app = signedInApp()
         resizeWindow(app, toWidth: Self.windowWidth)
-        let window = app.windows.firstMatch.frame
         app.typeKey(",", modifierFlags: .command)
-        waitFor(any(app, "settingsSheet"), timeout: 15, "settings modal")
+        waitFor(any(app, "settingsSheet"), timeout: 15, "settings window")
+        let window = app.windows.containing(.any, identifier: "settingsSheet").firstMatch.frame
         let vault = app.buttons["macSettingsSection-vault"]
         waitFor(vault, timeout: 10, "vault section")
         vault.hit()

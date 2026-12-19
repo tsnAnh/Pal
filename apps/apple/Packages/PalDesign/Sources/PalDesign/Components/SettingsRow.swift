@@ -43,6 +43,9 @@ public struct SettingsRow: View {
     public let action: (() -> Void)?
 
     @Environment(\.hermesTheme) private var theme
+    @Environment(\.groupedCardStyle) private var cardStyle
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+    @ScaledMetric(relativeTo: .body) private var iconWidth = PalMetrics.rowIconWidth
 
     public init(
         title: String,
@@ -137,6 +140,10 @@ public struct SettingsRow: View {
         }
     }
 
+    private var visibleIcon: RowIcon? {
+        dynamicTypeSize.isAccessibilitySize ? nil : icon
+    }
+
     private var isToggle: Bool {
         if case .toggle = trailing { return true }
         return false
@@ -147,11 +154,11 @@ public struct SettingsRow: View {
     }
 
     private var rowContent: some View {
-        HStack(spacing: icon == nil ? 12 : PalMetrics.rowIconSpacing) {
-            if let icon {
+        HStack(spacing: visibleIcon == nil ? 12 : PalMetrics.rowIconSpacing) {
+            if let icon = visibleIcon {
                 icon.content
                     .foregroundStyle(Color(theme.palette.textSecondary))
-                    .frame(width: PalMetrics.rowIconWidth)
+                    .frame(width: iconWidth)
                     .accessibilityHidden(true)
             }
             VStack(alignment: .leading, spacing: PalMetrics.rowTextSpacing) {
@@ -177,10 +184,10 @@ public struct SettingsRow: View {
             }
             trailingAccessory
         }
-        .padding(.leading, icon == nil ? PalMetrics.rowInset : PalMetrics.rowIconLeadingInset)
+        .padding(.leading, visibleIcon == nil ? PalMetrics.rowInset : PalMetrics.rowIconLeadingInset)
         .padding(.trailing, PalMetrics.rowInset)
         .padding(.vertical, subtitle == nil ? 0 : PalMetrics.rowVerticalPadding)
-        .frame(minHeight: minimumHeight)
+        .frame(minHeight: max(minimumHeight, cardStyle.rowMinimumHeight))
         .contentShape(Rectangle())
     }
 

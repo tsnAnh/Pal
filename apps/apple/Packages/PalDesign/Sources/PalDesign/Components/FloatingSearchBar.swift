@@ -1,6 +1,6 @@
 import SwiftUI
 
-public struct FloatingSearchBarLeadingButton {
+public struct FloatingSearchBarButton {
     public let systemName: String
     public let accessibilityLabel: String
     public let accessibilityIdentifier: String
@@ -19,7 +19,6 @@ public struct FloatingSearchBar: View {
     public let prompt: String
     public let accessibilityLabel: String
     public let accessibilityIdentifier: String
-    public let leadingButton: FloatingSearchBarLeadingButton?
     public let autoFocus: Bool
 
     @Environment(\.hermesTheme) private var theme
@@ -30,30 +29,20 @@ public struct FloatingSearchBar: View {
         prompt: String = "Search",
         accessibilityLabel: String,
         accessibilityIdentifier: String,
-        leadingButton: FloatingSearchBarLeadingButton? = nil,
         autoFocus: Bool = false
     ) {
         _text = text
         self.prompt = prompt
         self.accessibilityLabel = accessibilityLabel
         self.accessibilityIdentifier = accessibilityIdentifier
-        self.leadingButton = leadingButton
         self.autoFocus = autoFocus
     }
 
     private var hasText: Bool { !text.isEmpty }
 
     public var body: some View {
-        PalGlassContainer(spacing: PalMetrics.searchBarLeadingButtonGap) {
-            HStack(spacing: PalMetrics.searchBarLeadingButtonGap) {
-                if let leadingButton {
-                    glassCircle(
-                        systemName: leadingButton.systemName,
-                        label: leadingButton.accessibilityLabel,
-                        identifier: leadingButton.accessibilityIdentifier,
-                        action: leadingButton.action
-                    )
-                }
+        PalGlassContainer(spacing: PalMetrics.searchBarButtonGap) {
+            HStack(spacing: PalMetrics.searchBarButtonGap) {
                 field
                 if hasText {
                     glassCircle(
@@ -125,57 +114,64 @@ public struct FloatingSearchLauncher: View {
     public let prompt: String
     public let accessibilityLabel: String
     public let accessibilityIdentifier: String
-    public let leadingButton: FloatingSearchBarLeadingButton?
+    public let trailingButton: FloatingSearchBarButton?
     public let action: () -> Void
 
     @Environment(\.hermesTheme) private var theme
+    @ScaledMetric(relativeTo: .body) private var promptLine = PalMetrics.searchBarPromptLine
+
+    private var height: CGFloat { max(PalMetrics.searchBarHeight, promptLine + PalMetrics.searchBarPromptPadding) }
 
     public init(
         prompt: String = "Search",
         accessibilityLabel: String,
         accessibilityIdentifier: String,
-        leadingButton: FloatingSearchBarLeadingButton? = nil,
+        trailingButton: FloatingSearchBarButton? = nil,
         action: @escaping () -> Void
     ) {
         self.prompt = prompt
         self.accessibilityLabel = accessibilityLabel
         self.accessibilityIdentifier = accessibilityIdentifier
-        self.leadingButton = leadingButton
+        self.trailingButton = trailingButton
         self.action = action
     }
 
     public var body: some View {
-        PalGlassContainer(spacing: PalMetrics.searchBarLeadingButtonGap) {
-            HStack(spacing: PalMetrics.searchBarLeadingButtonGap) {
-                if let leadingButton {
-                    Button(action: leadingButton.action) {
-                        PalIcon(leadingButton.systemName)
-                            .font(.ramp(iOS: .title3, mac: .title2))
-                            .frame(width: PalMetrics.searchBarHeight, height: PalMetrics.searchBarHeight)
-                            .contentShape(Circle())
-                    }
-                    .buttonStyle(.plain)
-        .palGlass(Circle())
-                    .accessibilityLabel(Text(leadingButton.accessibilityLabel))
-                    .accessibilityIdentifier(leadingButton.accessibilityIdentifier)
-                }
+        PalGlassContainer(spacing: PalMetrics.searchBarButtonGap) {
+            HStack(spacing: PalMetrics.searchBarButtonGap) {
                 Button(action: action) {
-                    HStack(spacing: 10) {
+                    HStack(spacing: 8) {
                         PalIcon("magnifyingglass")
-                            .font(.ramp(iOS: .title3, mac: .title2))
+                            .font(.ramp(iOS: .body, mac: .title2))
                         Text(prompt)
                             .hermesText(.searchPrompt)
                             .foregroundStyle(Color(theme.palette.textSecondary))
+                            .lineLimit(1)
                         Spacer(minLength: 0)
                     }
-                    .padding(.horizontal, 18)
-                    .frame(maxWidth: .infinity, minHeight: PalMetrics.searchBarHeight, maxHeight: PalMetrics.searchBarHeight)
+                    .foregroundStyle(Color(theme.palette.textSecondary))
+                    .padding(.horizontal, PalMetrics.screenMargin)
+                    .frame(maxWidth: .infinity, minHeight: height, maxHeight: height)
                     .contentShape(Capsule())
                 }
                 .buttonStyle(.plain)
                 .palGlass(Capsule())
                 .accessibilityLabel(Text(accessibilityLabel))
                 .accessibilityIdentifier(accessibilityIdentifier)
+                if let trailingButton {
+                    Button(action: trailingButton.action) {
+                        PalIcon(trailingButton.systemName)
+                            .font(.ramp(iOS: .title3, mac: .title2))
+                            .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
+                            .frame(width: height, height: height)
+                            .contentShape(Circle())
+                    }
+                    .buttonStyle(.plain)
+                    .palGlass(Circle())
+                    .accessibilityLabel(Text(trailingButton.accessibilityLabel))
+                    .accessibilityIdentifier(trailingButton.accessibilityIdentifier)
+                    .accessibilityShowsLargeContentViewer()
+                }
             }
         }
         .padding(.horizontal, PalMetrics.searchBarHorizontalMargin)

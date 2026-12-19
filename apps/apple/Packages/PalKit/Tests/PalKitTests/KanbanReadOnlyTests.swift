@@ -76,7 +76,7 @@ struct KanbanReadOnlyTests {
         let app = Self.iosRoot.appendingPathComponent("App")
         for file in ["HomeView.swift", "Mac/MacSidebar.swift"] {
             let text = try String(contentsOf: app.appendingPathComponent(file), encoding: .utf8)
-            #expect(text.contains("router.capabilities.contains(.kanban)"), "\(file)")
+            #expect(text.contains("capabilities.contains(.kanban)"), "\(file)")
             #expect(text.contains("kanbanButton"), "\(file)")
         }
         let store = try String(contentsOf: app.appendingPathComponent("Mac/MacShortcutStore.swift"), encoding: .utf8)

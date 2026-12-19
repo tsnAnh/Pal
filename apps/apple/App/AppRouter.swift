@@ -60,6 +60,7 @@ final class AppRouter {
     private(set) var connectAppsProfile: String?
     private(set) var connectAppsFocus: String?
     private(set) var settingsRoute: SettingsRoute?
+    private(set) var settingsWindowRequests = 0
     @ObservationIgnored private var shareAsTemplateHandler: ((String) -> Void)?
 
     init(capabilities: Set<AppCapability> = []) {
@@ -71,13 +72,20 @@ final class AppRouter {
     }
 
     func present(_ sheet: AppSheet) {
-        if sheet == .settings { settingsRoute = nil }
-        self.sheet = sheet
+        if sheet == .settings {
+            presentSettings(route: nil)
+        } else {
+            self.sheet = sheet
+        }
     }
 
-    func presentSettings(route: SettingsRoute) {
+    func presentSettings(route: SettingsRoute?) {
         settingsRoute = route
+        #if os(macOS)
+        settingsWindowRequests += 1
+        #else
         sheet = .settings
+        #endif
     }
 
     func presentConnectApps(profile: String? = nil, focus appID: String? = nil) {

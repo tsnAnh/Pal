@@ -12,6 +12,8 @@ public struct LeadingSettingsRow<Leading: View>: View {
     private let leading: Leading
 
     @Environment(\.hermesTheme) private var theme
+    @Environment(\.groupedCardStyle) private var cardStyle
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
     public init(
         title: String,
@@ -47,6 +49,10 @@ public struct LeadingSettingsRow<Leading: View>: View {
         }
     }
 
+    private var textLineLimit: Int? {
+        dynamicTypeSize.isAccessibilitySize ? nil : 1
+    }
+
     private var titleColor: Color {
         Color(role == .destructive ? theme.palette.destructive : theme.palette.textPrimary)
     }
@@ -58,12 +64,12 @@ public struct LeadingSettingsRow<Leading: View>: View {
                 Text(title)
                     .hermesText(.rowTitle)
                     .foregroundStyle(titleColor)
-                    .lineLimit(1)
+                    .lineLimit(textLineLimit)
                 if let subtitle {
                     Text(subtitle)
                         .hermesText(.rowSubtitle)
                         .foregroundStyle(Color(theme.palette.textSecondary))
-                        .lineLimit(1)
+                        .lineLimit(textLineLimit)
                 }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
@@ -77,7 +83,7 @@ public struct LeadingSettingsRow<Leading: View>: View {
         }
         .padding(.horizontal, PalMetrics.rowInset)
         .padding(.vertical, subtitle == nil ? 0 : PalMetrics.rowVerticalPadding)
-        .frame(minHeight: PalMetrics.rowMinimumHeight)
+        .frame(minHeight: cardStyle.rowMinimumHeight)
         .contentShape(Rectangle())
     }
 
