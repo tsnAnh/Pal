@@ -28,13 +28,6 @@ struct MacPanelCloseKey: PreferenceKey {
     }
 }
 
-enum MacPanelClosePlacement {
-    case leading
-    case trailing
-
-    var alignment: Alignment { self == .leading ? .topLeading : .topTrailing }
-}
-
 struct MacModalHugging: Layout {
     let frame: MacModalFrame
 
@@ -62,7 +55,6 @@ extension View {
 struct MacModalPanel<Content: View>: View {
     let size: MacModalSize
     var clearClose = false
-    var closePlacement = MacPanelClosePlacement.leading
     var layer = EscapeLayer.panel
     let identifier: String
     let closeIdentifier: String
@@ -83,12 +75,12 @@ struct MacModalPanel<Content: View>: View {
             .paneOverflowProbe(identifier)
             .background(PalTokens.content, in: shape)
             .overlay(shape.strokeBorder(PalTokens.panelBorder, lineWidth: 1))
-            .overlayPreferenceValue(MacPanelCloseKey.self, alignment: closePlacement.alignment) { override in
+            .overlayPreferenceValue(MacPanelCloseKey.self, alignment: .topLeading) { override in
                 if !override.hidden {
                     SheetGlassButton(clear: clearClose, escapes: false, accessibilityIdentifier: override.identifier ?? closeIdentifier, action: close)
                         .disabled(!escape.allowsClose)
                         .padding(.top, PalMetrics.macPanelCloseTopInset)
-                        .padding(closePlacement == .leading ? .leading : .trailing, PalMetrics.macPanelCloseLeadingInset)
+                        .padding(.leading, PalMetrics.macPanelCloseLeadingInset)
                 }
             }
             .clipShape(shape)

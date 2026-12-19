@@ -131,7 +131,6 @@ struct MacModalHost: View {
         case .createBot:
             MacModalPanel(
                 size: .form,
-                closePlacement: .trailing,
                 identifier: "createBotSheet",
                 closeIdentifier: "createBotClose",
                 close: { router.dismissSheet() },

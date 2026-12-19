@@ -40,13 +40,23 @@ final class CreateBotModel {
 
     private(set) var identity = BotIdentity(entered: "")
 
-    var canCreate: Bool { identity.isValid && !isCreating }
+    var takenSlugs: Set<String> = []
 
-    var gate: CreateBotGate {
-        CreateBotGate(identity: identity, nameRefused: failure == .nameTaken || failure == .invalidName, isCreating: isCreating)
+    var nameState: BotNameState {
+        BotNameState(creating: name, takenSlugs: takenSlugs, refusal: refusal)
     }
 
-    var isNameRejected: Bool { !identity.displayName.isEmpty && !identity.isValid }
+    var gate: CreateBotGate { CreateBotGate(name: nameState, isCreating: isCreating) }
+
+    var canCreate: Bool { gate.canCreate }
+
+    private var refusal: BotNameState.Refusal? {
+        switch failure {
+        case .nameTaken: .taken
+        case .invalidName: .invalid
+        case .permissionDenied, .unavailable, nil: nil
+        }
+    }
 
     var spec: BotAvatarSpec {
         BotAvatarSpec(
@@ -60,12 +70,12 @@ final class CreateBotModel {
         )
     }
 
-    func create(in roster: RosterModel, startsFresh: Bool = false) async -> CreatedBot? {
+    func create(in roster: RosterModel) async -> CreatedBot? {
         guard canCreate else { return nil }
         isCreating = true
         failure = nil
         defer { isCreating = false }
-        let request = NewBotRequest(name: name, kind: shape.rawValue, colorHex: colorHex, seed: seed, cloneFrom: startsFresh ? nil : cloneFrom)
+        let request = NewBotRequest(name: name, kind: shape.rawValue, colorHex: colorHex, seed: seed, cloneFrom: cloneFrom)
         do {
             return try await roster.create(request, spec: spec)
         } catch BotAdminError.incomplete(let profile) {
