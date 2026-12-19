@@ -94,7 +94,7 @@ final class MacSidebarFitE2ETests: BotProfileTestCase {
         let screen = any(app, "chatScreen").frame
         XCTAssertGreaterThanOrEqual(screen.minX, sidebar.maxX - Self.tolerance, "\(moment): the chat pane starts after the sidebar")
         let edge = ChatMetrics.edgeMargin
-        let column = min(screen.width, MacLayoutMetrics.chatColumnMax + 2 * edge)
+        let column = min(screen.width, ChatMetrics.readingColumn + 2 * edge)
         let columnMinX = screen.minX + (screen.width - column) / 2
 
         let onScreen: (XCUIElement) -> Bool = { $0.frame.width > 0 && $0.frame.intersects(screen) }
