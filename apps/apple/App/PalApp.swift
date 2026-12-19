@@ -97,6 +97,7 @@ struct PalApp: App {
                 #if os(macOS)
                 .environment(shell)
                 .environment(shortcuts)
+                .modifier(MacSettingsOpener(router: router, shell: shell))
                 #endif
                 .macWindowSizing()
                 .onOpenURL { url in
@@ -124,6 +125,22 @@ struct PalApp: App {
         .windowResizability(.contentMinSize)
         .windowStyle(.hiddenTitleBar)
         .commands { MacCommands(shell: shell, roster: roster, router: router, connection: model, shortcuts: shortcuts, updater: appDelegate.updater) }
+        #endif
+        #if os(macOS)
+        Window("Settings", id: MacSettingsWindow.sceneID) {
+            MacSettingsWindow(hub: hub, connection: model)
+                .hermesTheme(mode: appearance.mode)
+                .environment(appearance)
+                .environment(signIn)
+                .environment(autoApprove)
+                .environment(shell)
+                .environment(shortcuts)
+        }
+        .windowStyle(.hiddenTitleBar)
+        .defaultSize(width: MacSettingsMetrics.windowWidth, height: MacSettingsMetrics.windowHeight)
+        .windowResizability(.contentSize)
+        .restorationBehavior(.disabled)
+        .commandsRemoved()
         #endif
     }
 }

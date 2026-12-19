@@ -21,7 +21,7 @@ final class MacChangePasswordE2ETests: BotProfileTestCase {
 
     func test1LightChangesPasswordAndOnlyTheNewOneSignsIn() throws {
         let app = signedInApp(appearance: .light)
-        openGeneral(app)
+        openAccount(app)
         let submit = openSheet(app, shots: "light")
         checkValidation(app, submit, shots: "light")
         checkWrongCurrent(app, submit, shots: "light")
@@ -32,7 +32,7 @@ final class MacChangePasswordE2ETests: BotProfileTestCase {
 
     func test2DarkEscapeCancelsThenChangesAndRestores() throws {
         let app = signedInApp(appearance: .dark)
-        openGeneral(app)
+        openAccount(app)
         checkEscapeCancels(app)
         let submit = openSheet(app, shots: "dark")
         checkValidation(app, submit, shots: "dark")
@@ -41,29 +41,33 @@ final class MacChangePasswordE2ETests: BotProfileTestCase {
         restore(app)
     }
 
-    private func openGeneral(_ app: XCUIApplication) {
+    private func openAccount(_ app: XCUIApplication) {
         let sheet = element(app, "settingsSheet")
         if !sheet.exists {
             app.typeKey(",", modifierFlags: .command)
-            waitFor(sheet, timeout: 15, "settings modal")
+            waitFor(sheet, timeout: 15, "settings window")
         }
-        let general = app.buttons["macSettingsSection-general"]
-        waitFor(general, timeout: 10, "General in the section list")
-        general.hit()
-        waitFor(element(app, "macSettingsPage-general"), timeout: 10, "General page")
+        let account = app.buttons["macSettingsSection-account"]
+        waitFor(account, timeout: 10, "Account in the section list")
+        account.hit()
+        waitFor(element(app, "macSettingsPage-account"), timeout: 10, "Account page")
+    }
+
+    private func settingsShot(_ app: XCUIApplication, _ name: String) {
+        shot(app.windows.containing(.any, identifier: "settingsSheet").firstMatch, named: name)
     }
 
     private func openSheet(_ app: XCUIApplication, shots prefix: String) -> XCUIElement {
         let button = app.buttons["macChangePasswordButton"]
         waitFor(button, timeout: 20, "change password button")
-        shot(app, "\(prefix)-01-general-row")
+        settingsShot(app, "\(prefix)-01-account-row")
         button.hit()
         waitFor(element(app, "macSheet"), timeout: 10, "change password sheet")
         let submit = app.buttons["changePasswordSubmit"]
         waitFor(submit, timeout: 10, "submit button")
         XCTAssertFalse(submit.isEnabled, "submit stays disabled on an empty form")
         XCTAssertTrue(element(app, "changePasswordPolicy").exists, "policy hint shows on an empty form")
-        shot(app, "\(prefix)-02-empty")
+        settingsShot(app, "\(prefix)-02-empty")
         return submit
     }
 
@@ -86,7 +90,7 @@ final class MacChangePasswordE2ETests: BotProfileTestCase {
         waitFor(newIssue, timeout: 10, "too short issue")
         XCTAssertEqual(shownText(newIssue), "Use at least 12 characters.")
         XCTAssertFalse(submit.isEnabled, "submit stays disabled while the new password is too short")
-        shot(app, "\(prefix)-03-too-short")
+        settingsShot(app, "\(prefix)-03-too-short")
 
         replace(app, "changePasswordNewField", with: newPassword)
         waitGone(newIssue, timeout: 10, "too short issue clears")
@@ -95,7 +99,7 @@ final class MacChangePasswordE2ETests: BotProfileTestCase {
         waitFor(confirmIssue, timeout: 10, "mismatch issue")
         XCTAssertEqual(shownText(confirmIssue), "The passwords don't match.")
         XCTAssertFalse(submit.isEnabled, "submit stays disabled while the confirmation differs")
-        shot(app, "\(prefix)-04-mismatch")
+        settingsShot(app, "\(prefix)-04-mismatch")
 
         replace(app, "changePasswordConfirmField", with: newPassword)
         waitGone(confirmIssue, timeout: 10, "mismatch issue clears")
@@ -111,7 +115,7 @@ final class MacChangePasswordE2ETests: BotProfileTestCase {
         XCTAssertTrue(element(app, "macSheet").exists, "the sheet stays open")
         XCTAssertFalse(app.textFields["baseURLField"].exists, "a wrong current password keeps the session")
         XCTAssertFalse(submit.isEnabled, "submit waits for a different current password")
-        shot(app, "\(prefix)-05-wrong-current")
+        settingsShot(app, "\(prefix)-05-wrong-current")
         replace(app, "changePasswordCurrentField", with: env.password)
         waitGone(currentIssue, timeout: 10, "incorrect current clears once edited")
     }
@@ -125,7 +129,7 @@ final class MacChangePasswordE2ETests: BotProfileTestCase {
         waitFor(message, timeout: 5, "success message")
         XCTAssertTrue(shownText(message).hasPrefix("Your password was changed"), shownText(message))
         XCTAssertFalse(element(app, "macSheet").exists, "the sheet closes on success")
-        if let prefix { shot(app, "\(prefix)-06-success-alert") }
+        if let prefix { settingsShot(app, "\(prefix)-06-success-alert") }
         app.buttons["macDialogAction-OK"].hit()
         waitGone(dialog, timeout: 10, "alert closes")
         XCTAssertTrue(app.buttons["settingsSignOutRow"].exists, "this device stays signed in")
@@ -152,7 +156,7 @@ final class MacChangePasswordE2ETests: BotProfileTestCase {
     }
 
     private func restore(_ app: XCUIApplication) {
-        openGeneral(app)
+        openAccount(app)
         let button = app.buttons["macChangePasswordButton"]
         waitFor(button, timeout: 20, "change password button for restore")
         button.hit()

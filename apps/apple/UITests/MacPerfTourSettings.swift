@@ -91,7 +91,7 @@ extension MacPerfTourTests {
     func modalsDialogs() throws {
         holdsSettingsOpen = false
         if el("settingsSheet").exists {
-            tap(button("settingsClose"))
+            escape()
             waitGone(el("settingsSheet"), timeout: 10, "settings closes")
         }
         let slug = try firstTwoSlugs().1
@@ -132,7 +132,7 @@ extension MacPerfTourTests {
             let cancel = button("Cancel")
             if cancel.exists { tap(cancel) } else { escape() }
             idle(0.8)
-            tap(button("settingsClose"))
+            escape()
             idle(0.8)
         }
     }

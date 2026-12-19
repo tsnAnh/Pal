@@ -7,6 +7,7 @@ public struct SectionHeader<Trailing: View>: View {
     private let trailing: Trailing
 
     @Environment(\.hermesTheme) private var theme
+    @Environment(\.groupedCardStyle) private var style
 
     public init(
         _ title: String,
@@ -36,7 +37,7 @@ public struct SectionHeader<Trailing: View>: View {
             .frame(maxWidth: .infinity, alignment: .leading)
             trailing
         }
-        .padding(.horizontal, PalMetrics.screenMargin + PalMetrics.rowInset - 3)
+        .padding(.horizontal, style.margin + PalMetrics.rowInset - 3)
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier(accessibilityIdentifier)
     }
@@ -74,6 +75,7 @@ public struct CardFootnote: View {
     public let accessibilityIdentifier: String
 
     @Environment(\.hermesTheme) private var theme
+    @Environment(\.groupedCardStyle) private var style
 
     public init(_ text: String, accessibilityIdentifier: String) {
         self.text = text
@@ -85,7 +87,7 @@ public struct CardFootnote: View {
             .hermesText(.rowSubtitle)
             .foregroundStyle(Color(theme.palette.sectionCaption))
             .frame(maxWidth: .infinity, alignment: .leading)
-            .padding(.horizontal, PalMetrics.screenMargin + PalMetrics.rowInset - 3)
+            .padding(.horizontal, style.margin + PalMetrics.rowInset - 3)
             .accessibilityIdentifier(accessibilityIdentifier)
     }
 }
