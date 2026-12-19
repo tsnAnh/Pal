@@ -7,8 +7,7 @@ final class KanbanE2ETests: KanbanE2ETestCase {
         let app = launch()
         signInIfNeeded(app)
 
-        let entry = app.buttons["kanbanButton"]
-        waitFor(entry, timeout: 20, "work boards button")
+        let entry = revealKanbanEntry(app)
         entry.hit()
         openSeededBoard(app)
 
@@ -38,8 +37,7 @@ final class KanbanE2ETests: KanbanE2ETestCase {
         let app = launch()
         signInIfNeeded(app)
 
-        let entry = app.buttons["kanbanButton"]
-        waitFor(entry, timeout: 20, "work boards button")
+        let entry = revealKanbanEntry(app)
         XCTAssertEqual(entry.label, "Pal Kanban", "the entry is labelled Pal Kanban")
         entry.hit()
         openSeededBoard(app)
@@ -71,8 +69,7 @@ final class KanbanE2ETests: KanbanE2ETestCase {
         try control("kanban-seed")
         let app = launch()
         signInIfNeeded(app)
-        let entry = app.buttons["kanbanButton"]
-        waitFor(entry, timeout: 20, "work boards button")
+        let entry = revealKanbanEntry(app)
         let search = any(app, "rosterSearchField").frame
         entry.hit()
         openSeededBoard(app)
@@ -109,8 +106,7 @@ final class KanbanE2ETests: KanbanE2ETestCase {
         try control("kanban-seed")
         let app = launch()
         signInIfNeeded(app)
-        let entry = app.buttons["kanbanButton"]
-        waitFor(entry, timeout: 20, "work boards button")
+        let entry = revealKanbanEntry(app)
         entry.hit()
         openSeededBoard(app)
         show(app, column: "ready")

@@ -122,9 +122,7 @@ struct MacVaultSection: View {
 
     @ViewBuilder
     private func loaded(_ entries: [VaultEntry]) -> some View {
-        HStack(spacing: 4) {
-            MacOverflowScroll(.horizontal) { HStack(spacing: 4) { ForEach(MacVaultFilter.allCases) { tab($0, count: entries.filter($0.includes).count) } } }
-            .frame(maxWidth: .infinity, alignment: .leading)
+        VStack(alignment: .leading, spacing: 8) {
             HStack(spacing: 6) {
                 PalIcon("magnifyingglass", ink: .secondary).font(.subheadline)
                 PalTextField("Search Vault",
@@ -133,8 +131,10 @@ struct MacVaultSection: View {
                     .accessibilityIdentifier("vaultSearchField")
             }
             .padding(.horizontal, 12)
-            .frame(width: 165, height: 28)
+            .frame(maxWidth: .infinity, minHeight: 28)
             .palGlass(Capsule(), interactive: false)
+            MacOverflowScroll(.horizontal) { HStack(spacing: 4) { ForEach(MacVaultFilter.allCases) { tab($0, count: entries.filter($0.includes).count) } } }
+                .frame(maxWidth: .infinity, alignment: .leading)
         }
         .padding(.top, 6)
         let shown = visible(entries)

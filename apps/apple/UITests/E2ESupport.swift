@@ -197,6 +197,21 @@ class E2ETestCase: XCTestCase {
             .containing(NSPredicate(format: "label CONTAINS %@", text))
     }
 
+    func openSettingsFromAccount(_ app: XCUIApplication) {
+        let avatar = app.buttons["userAvatarButton"]
+        waitFor(avatar, timeout: 30, "avatar button")
+        let sheet = app.descendants(matching: .any)["settingsSheet"]
+        let menuItem = app.buttons["accountMenuSettings"]
+        for _ in 0..<3 where !sheet.exists {
+            avatar.hit()
+            let shown = NSPredicate { _, _ in sheet.exists || menuItem.exists }
+            _ = XCTWaiter.wait(for: [XCTNSPredicateExpectation(predicate: shown, object: nil)], timeout: 5)
+            if menuItem.exists { menuItem.hit() }
+            _ = sheet.waitForExistence(timeout: 5)
+        }
+        waitFor(sheet, timeout: 15, "settings sheet")
+    }
+
     func waitFor(_ element: XCUIElement, timeout: TimeInterval = 30, _ message: String = "", file: StaticString = #filePath, line: UInt = #line) {
         XCTAssertTrue(element.waitForExistence(timeout: timeout), message + "\n" + XCUIApplication().debugDescription, file: file, line: line)
     }
@@ -230,6 +245,10 @@ class E2ETestCase: XCTestCase {
         #else
         store(app.screenshot(), named: name)
         #endif
+    }
+
+    func shot(_ element: XCUIElement, named name: String) {
+        store(element.screenshot(), named: name)
     }
 
     func screenShot(_ name: String) {

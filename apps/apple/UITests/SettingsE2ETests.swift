@@ -21,10 +21,7 @@ class SettingsE2ETestCase: E2ETestCase {
     }
 
     func openSettings(_ app: XCUIApplication) {
-        let avatar = app.buttons["userAvatarButton"]
-        waitFor(avatar, timeout: 30, "avatar button")
-        avatar.tap()
-        waitFor(element(app, "settingsSheet"), timeout: 15, "settings sheet")
+        openSettingsFromAccount(app)
     }
 
     func scrollTo(_ app: XCUIApplication, _ identifier: String, attempts: Int = 8) -> XCUIElement {
@@ -110,7 +107,11 @@ final class SettingsE2ETests: SettingsE2ETestCase {
         for identifier in identifiers {
             waitFor(element(app, identifier), timeout: 15, identifier)
         }
-        for identifier in ["settingsBotComputerRow", "settingsDevicesRow", "settingsImportMemoryRow", "settingsNotificationsToggle", "settingsAppearanceRow", "settingsLanguageRow", "settingsHapticsRow", "settingsDataSharingRow", "settingsFeedbackRow", "settingsSignOutRow"] {
+        let belowTheFold = [
+            "settingsImportMemoryRow", "settingsBotComputerRow", "settingsDevicesRow", "settingsNotificationsToggle", "settingsAppearanceRow",
+            "settingsLanguageRow", "settingsHapticsRow", "settingsDataSharingRow", "settingsFeedbackRow", "settingsSignOutRow",
+        ]
+        for identifier in belowTheFold {
             _ = scrollTo(app, identifier)
         }
         waitFor(element(app, "settingsVersion"), timeout: 5, "version footer")

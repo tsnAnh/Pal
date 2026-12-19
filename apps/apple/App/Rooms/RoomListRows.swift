@@ -27,6 +27,7 @@ struct RoomsHomeSection: View {
     let rooms: RoomsModel
     let roster: RosterModel
     let router: AppRouter
+    let leadsList: Bool
 
     var body: some View {
         VStack(spacing: 0) {
@@ -36,7 +37,7 @@ struct RoomsHomeSection: View {
                     isSelected: router.path.first == .room(roomID: room.roomID),
                     select: { router.openRoom(id: room.roomID) }
                 ) {
-                    HStack(spacing: 12) {
+                    HStack(spacing: PalMetrics.homeRowGap) {
                         RoomFace(room: room, roster: roster, diameter: PalMetrics.homeRowAvatarSlot)
                         VStack(alignment: .leading, spacing: PalMetrics.homeRowTextGap) {
                             Text(room.name)
@@ -50,13 +51,15 @@ struct RoomsHomeSection: View {
                         }
                         Spacer(minLength: 0)
                     }
-                    .padding(.horizontal, PalMetrics.homeRowInset - 8)
+                    .padding(.horizontal, PalMetrics.homeRowInset)
+                    .padding(.vertical, PalMetrics.homeRowVerticalPadding)
                     .frame(minHeight: PalMetrics.homeRowPitch)
                     .contentShape(Rectangle())
                     .accessibilityElement(children: .ignore)
                     .accessibilityLabel(Text("\(room.name), group chat with \(memberLine(room))"))
                 }
-                .buttonStyle(HomeRowButtonStyle(radius: 10))
+                .buttonStyle(HomeRowButtonStyle())
+                .homeRowDivider(!(leadsList && room.id == rooms.rooms.first?.id))
                 .accessibilityIdentifier("roomRow-\(room.roomID)")
             }
         }

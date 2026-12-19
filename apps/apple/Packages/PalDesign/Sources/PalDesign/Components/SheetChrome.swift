@@ -3,11 +3,13 @@ import SwiftUI
 public enum SheetLeadingButton: Sendable {
     case close
     case back
+    case done
 
     var systemName: String {
         switch self {
         case .close: "xmark"
         case .back: "chevron.left"
+        case .done: "checkmark"
         }
     }
 
@@ -15,12 +17,13 @@ public enum SheetLeadingButton: Sendable {
         switch self {
         case .close: "Close"
         case .back: "Back"
+        case .done: "Done"
         }
     }
 
     var identifierSuffix: String {
         switch self {
-        case .close: "close"
+        case .close, .done: "close"
         case .back: "back"
         }
     }
@@ -96,15 +99,17 @@ private struct SheetGlassSurface: ViewModifier {
 #if os(iOS)
 public struct SheetCloseButton: View {
     public let accessibilityIdentifier: String
+    public let role: ButtonRole
     public let action: () -> Void
 
-    public init(accessibilityIdentifier: String, action: @escaping () -> Void) {
+    public init(accessibilityIdentifier: String, role: ButtonRole = .close, action: @escaping () -> Void) {
         self.accessibilityIdentifier = accessibilityIdentifier
+        self.role = role
         self.action = action
     }
 
     public var body: some View {
-        Button(role: .close, action: action)
+        Button(role: role, action: action)
             .accessibilityIdentifier(accessibilityIdentifier)
             .tint(.primary)
     }
@@ -229,12 +234,20 @@ public struct SheetChrome<Trailing: View, Content: View>: View {
             .palScreenBackground(background)
             .navigationTitle(title ?? "")
             .navigationBarTitleDisplayMode(.inline)
-            .navigationBarBackButtonHidden(leading == .close)
+            .navigationBarBackButtonHidden(leading != .back)
             .toolbar {
                 if leading == .close {
                     ToolbarItem(placement: .topBarLeading) {
                         SheetCloseButton(
                             accessibilityIdentifier: leadingAccessibilityIdentifier ?? "\(accessibilityIdentifier)-close", action: onLeading
+                        )
+                    }
+                }
+                if leading == .done {
+                    ToolbarItem(placement: .topBarTrailing) {
+                        SheetCloseButton(
+                            accessibilityIdentifier: leadingAccessibilityIdentifier ?? "\(accessibilityIdentifier)-close", role: .confirm,
+                            action: onLeading
                         )
                     }
                 }

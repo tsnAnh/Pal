@@ -38,7 +38,7 @@ struct MacGeneralSection: View {
 
     var body: some View {
         MacSectionPage(section: .general) {
-            MacAccountCard(hub: hub, connection: connection)
+            MacAccountSummary(hub: hub, connection: connection)
             MacAboutYouCard(hub: hub)
             appearanceCard
             systemCard
@@ -47,11 +47,6 @@ struct MacGeneralSection: View {
         }
         .task { await notifications.refresh() }
         .task { await sharing.load(api: hub.api) }
-        .macAlert(isPresented: Binding(get: { hub.message != nil }, set: { if !$0 { hub.message = nil } })) {
-            MacDialogContent(String(localized: "Settings"), message: hub.message ?? "", actions: [
-                MacDialogAction("OK", role: .cancel)
-            ])
-        }
     }
 
     private var appearanceCard: some View {

@@ -90,9 +90,6 @@ struct MacModalHost: View {
         .botManagementDialogs(roster: roster, router: router)
         .animation(.snappy(duration: 0.18), value: shell.showsAccountMenu)
         .task { await hub.refresh() }
-        .onChange(of: router.sheet) { _, sheet in
-            if sheet == .settings { Task { await hub.refresh() } }
-        }
         .onChange(of: shell.showsAccountMenu) { _, shows in
             if shows { Task { await hub.refresh() } }
         }
@@ -123,11 +120,6 @@ struct MacModalHost: View {
     @ViewBuilder
     private func panel(for sheet: AppSheet) -> some View {
         switch sheet {
-        case .settings:
-            MacModalPanel(
-                size: .full, identifier: "settingsSheetPanel", closeIdentifier: "settingsClose", close: { router.dismissSheet() },
-                content: { MacSettingsModal(hub: hub, connection: connection, section: Bindable(shell).settingsSection) }
-            )
         case .createBot:
             MacModalPanel(
                 size: .form,
@@ -148,7 +140,7 @@ struct MacModalHost: View {
                     .id(router.connectAppsProfile ?? "")
                 }
             )
-        case .kanban:
+        case .settings, .kanban:
             EmptyView()
         }
     }

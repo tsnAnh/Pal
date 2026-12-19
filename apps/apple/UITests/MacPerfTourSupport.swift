@@ -138,7 +138,7 @@ class MacPerfTourCase: BotProfileTestCase {
 
     func recover() {
         let overlays: [(String, () -> Void)] = [
-            ("settingsSheet", { self.tap(self.button("settingsClose")) }),
+            ("settingsSheet", escape),
             ("createBotSheet", { self.tap(self.button("createBotCancel")) }),
             ("renameBotSheet", { self.tap(self.button("renameBotCancel")) }),
             ("shortcutsSheet", { self.tap(self.button("shortcutsClose")) }),

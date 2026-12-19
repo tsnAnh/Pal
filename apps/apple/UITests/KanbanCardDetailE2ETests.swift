@@ -5,8 +5,7 @@ final class KanbanCardDetailE2ETests: KanbanE2ETestCase {
     private let readyTitle = "Write release notes"
 
     private func openReadyCard(_ app: XCUIApplication) {
-        let entry = app.buttons["kanbanButton"]
-        waitFor(entry, timeout: 20, "work boards button")
+        let entry = revealKanbanEntry(app)
         entry.hit()
         openSeededBoard(app)
         let row = seededCard(app)
@@ -98,8 +97,7 @@ final class KanbanCardDetailE2ETests: KanbanE2ETestCase {
         let app = launch()
         signInIfNeeded(app)
 
-        let entry = app.buttons["kanbanButton"]
-        waitFor(entry, timeout: 20, "work boards button")
+        let entry = revealKanbanEntry(app)
         entry.hit()
         openSeededBoard(app)
         show(app, column: "done")
@@ -125,8 +123,7 @@ final class KanbanCardDetailE2ETests: KanbanE2ETestCase {
         let app = launch()
         signInIfNeeded(app)
 
-        let entry = app.buttons["kanbanButton"]
-        waitFor(entry, timeout: 20, "work boards button")
+        let entry = revealKanbanEntry(app)
         entry.hit()
         openSeededBoard(app)
         show(app, column: "ready")
@@ -164,8 +161,7 @@ final class KanbanCardDetailE2ETests: KanbanE2ETestCase {
         let app = launch()
         signInIfNeeded(app)
 
-        let entry = app.buttons["kanbanButton"]
-        waitFor(entry, timeout: 20, "work boards button")
+        let entry = revealKanbanEntry(app)
         entry.hit()
         openSeededBoard(app)
         try XCTSkipIf(pushesKanban, "this device is compact: the card opens as a sheet, not a side pane")
@@ -200,8 +196,7 @@ final class KanbanCardDetailE2ETests: KanbanE2ETestCase {
         let app = launch()
         signInIfNeeded(app)
 
-        let entry = app.buttons["kanbanButton"]
-        waitFor(entry, timeout: 20, "work boards button")
+        let entry = revealKanbanEntry(app)
         entry.hit()
         openSeededBoard(app)
         assertOneWayOut(app, close: !pushesKanban, "board")

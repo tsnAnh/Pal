@@ -4,30 +4,10 @@ import XCTest
 
 @MainActor
 final class MacModalsE2ETests: BotProfileTestCase {
-    private static let sections: [(id: String, title: String)] = [
-        ("general", "General"), ("computer", "Computer"),
-        ("vault", "Vault"), ("providers", "Model providers"), ("usage", "Usage & Billing"), ("updates", "Updates"),
+    static let sections: [(id: String, title: String)] = [
+        ("general", "General"), ("account", "Account"), ("computer", "Computer"),
+        ("vault", "Vault"), ("providers", "Providers"), ("usage", "Usage"), ("updates", "Updates"),
     ]
-
-    private static func section(_ id: String) -> (id: String, title: String) {
-        guard let match = sections.first(where: { $0.id == id }) else { preconditionFailure("unknown settings section \(id)") }
-        return match
-    }
-
-    private func openSettings(_ app: XCUIApplication) {
-        app.typeKey(",", modifierFlags: .command)
-        waitFor(element(app, "settingsSheet"), timeout: 15, "settings modal")
-    }
-
-    private func select(_ app: XCUIApplication, section: (id: String, title: String)) {
-        let row = app.buttons["macSettingsSection-\(section.id)"]
-        waitFor(row, timeout: 10, "\(section.title) in the section list")
-        row.hit()
-        let title = app.staticTexts["macSettingsTitle"]
-        waitFor(title, timeout: 10, "\(section.title) title")
-        waitUntil(10, "title reads \(section.title)") { title.exists && title.label == section.title }
-        waitFor(element(app, "macSettingsPage-\(section.id)"), timeout: 10, "\(section.title) page")
-    }
 
     private func closeModal(_ app: XCUIApplication, _ identifier: String, gone: String) {
         app.buttons[identifier].hit()
@@ -36,14 +16,21 @@ final class MacModalsE2ETests: BotProfileTestCase {
 
     func test1CommandCommaOpensSettingsAndEverySectionIsReachable() throws {
         let app = signedInApp()
+        let main = app.windows.firstMatch.frame
         openSettings(app)
+        let window = settingsWindow(app)
+        waitFor(window, timeout: 10, "settings opens in its own window")
+        XCTAssertNotEqual(window.frame, main, "settings is a separate window, not a panel in the main window")
+        XCTAssertEqual(window.frame.size, CGSize(width: 760, height: 620), "settings window keeps the mockup size")
+        app.typeKey(",", modifierFlags: .command)
+        XCTAssertEqual(app.windows.containing(.any, identifier: "settingsSheet").count, 1, "Command-comma again keeps one settings window")
         for section in Self.sections { select(app, section: section) }
         select(app, section: Self.section("general"))
         waitFor(element(app, "settingsAccountRow"), timeout: 10, "account row")
         waitFor(app.buttons["settingsSignOutRow"], timeout: 10, "sign out button")
         select(app, section: Self.section("updates"))
         XCTAssertFalse(app.buttons["updatesCheckButton"].isEnabled, "no update flow exists yet")
-        closeModal(app, "settingsClose", gone: "settingsSheet")
+        closeSettings(app)
     }
 
     func test1bModelProvidersPaneListsGroupsAndSearchNarrows() throws {
@@ -57,7 +44,7 @@ final class MacModalsE2ETests: BotProfileTestCase {
         search.hit()
         search.typeText("zzzz-no-such-provider")
         waitFor(element(app, "providersNoMatchRow"), timeout: 10, "no match row")
-        closeModal(app, "settingsClose", gone: "settingsSheet")
+        closeSettings(app)
     }
 
     func test2VaultTabsFilterTheList() throws {
@@ -98,7 +85,7 @@ final class MacModalsE2ETests: BotProfileTestCase {
         search.hit()
         search.typeText("zzz-no-match")
         waitFor(element(app, "vaultEmptyRow"), timeout: 10, "search narrows the list")
-        closeModal(app, "settingsClose", gone: "settingsSheet")
+        closeSettings(app)
     }
 
     func test3CommandNCreatesAndSelectsABot() throws {
@@ -212,7 +199,7 @@ final class MacModalsE2ETests: BotProfileTestCase {
         app.buttons["accountMenuUsage"].hit()
         waitFor(element(app, "settingsSheet"), timeout: 10, "settings from the account menu")
         let title = app.staticTexts["macSettingsTitle"]
-        waitUntil(10, "usage section is open") { title.exists && title.label == "Usage & Billing" }
+        waitUntil(10, "usage section is open") { title.exists && title.label == "Usage" }
     }
 
     func test7WindowShotsInBothAppearances() throws {
@@ -227,12 +214,12 @@ final class MacModalsE2ETests: BotProfileTestCase {
             shot(app, "mac-glass-main-\(suffix)")
 
             openSettings(app)
-            for section in Self.sections {
+            for section in Self.everySection {
                 select(app, section: section)
                 Thread.sleep(forTimeInterval: 1.2)
-                shot(app, "mac-settings-\(section.id)-\(suffix)")
+                shot(settingsWindow(app), named: "mac-settings-\(section.id)-\(suffix)")
             }
-            closeModal(app, "settingsClose", gone: "settingsSheet")
+            closeSettings(app)
 
             app.typeKey("m", modifierFlags: [.command, .shift])
             waitFor(element(app, "connectApps"), timeout: 15, "connect apps")
@@ -268,6 +255,43 @@ final class MacModalsE2ETests: BotProfileTestCase {
             waitGone(element(app, "accountMenu"), timeout: 10, "account menu closed")
             app.terminate()
         }
+    }
+}
+
+private extension MacModalsE2ETests {
+    static let everySection: [(id: String, title: String)] = [
+        ("general", "General"), ("account", "Account"), ("providers", "Providers"), ("claude", "Claude"), ("usage", "Usage"),
+        ("computer", "Computer"), ("vault", "Vault"), ("server", "Server"), ("publicAccess", "Public access"),
+        ("shortcuts", "Shortcuts"), ("updates", "Updates"), ("diagnostics", "Diagnostics"),
+    ]
+
+    static func section(_ id: String) -> (id: String, title: String) {
+        guard let match = sections.first(where: { $0.id == id }) else { preconditionFailure("unknown settings section \(id)") }
+        return match
+    }
+
+    func openSettings(_ app: XCUIApplication) {
+        app.typeKey(",", modifierFlags: .command)
+        waitFor(element(app, "settingsSheet"), timeout: 15, "settings modal")
+    }
+
+    func select(_ app: XCUIApplication, section: (id: String, title: String)) {
+        let row = app.buttons["macSettingsSection-\(section.id)"]
+        waitFor(row, timeout: 10, "\(section.title) in the section list")
+        row.hit()
+        let title = app.staticTexts["macSettingsTitle"]
+        waitFor(title, timeout: 10, "\(section.title) title")
+        waitUntil(10, "title reads \(section.title)") { title.exists && title.label == section.title }
+        waitFor(element(app, "macSettingsPage-\(section.id)"), timeout: 10, "\(section.title) page")
+    }
+
+    func settingsWindow(_ app: XCUIApplication) -> XCUIElement {
+        app.windows.containing(.any, identifier: "settingsSheet").firstMatch
+    }
+
+    func closeSettings(_ app: XCUIApplication) {
+        app.typeKey("w", modifierFlags: .command)
+        waitGone(element(app, "settingsSheet"), timeout: 10, "the settings window closes with Command-W")
     }
 }
 #endif
