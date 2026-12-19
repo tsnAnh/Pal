@@ -37,8 +37,7 @@ final class AppearanceE2ETests: E2ETestCase {
             app.navigationBars.buttons.element(boundBy: 0).tap()
 
             waitFor(roster(app), timeout: 15, "roster again")
-            app.buttons["userAvatarButton"].tap()
-            waitFor(app.descendants(matching: .any)["settingsSheet"], timeout: 15, "settings")
+            openSettingsFromAccount(app)
             shot(app, "appearance-\(appearance.name)-settings")
             app.buttons["settingsSheet-close"].tap()
         }

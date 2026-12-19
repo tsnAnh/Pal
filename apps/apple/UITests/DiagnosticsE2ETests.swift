@@ -31,10 +31,7 @@ final class DiagnosticsE2ETests: BotProfileTestCase {
         app.buttons["macSettingsSection-diagnostics"].hit()
         waitFor(element(app, "macSettingsPage-diagnostics"), timeout: 10, "diagnostics page")
         #else
-        let avatar = app.buttons["userAvatarButton"]
-        waitFor(avatar, timeout: 30, "avatar button")
-        avatar.tap()
-        waitFor(element(app, "settingsSheet"), timeout: 15, "settings")
+        openSettingsFromAccount(app)
         let entry = element(app, "settingsDiagnosticsRow")
         for _ in 0..<8 where !(entry.exists && entry.isHittable) { app.swipeUp() }
         entry.tap()

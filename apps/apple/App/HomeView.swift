@@ -1,3 +1,4 @@
+import PalBotProfile
 import PalDesign
 import PalRoster
 import SwiftUI
@@ -12,26 +13,13 @@ struct HomeView: View {
     @Environment(RoomsModel.self) private var rooms
     @Environment(SettingsHub.self) private var hub
 
+    private var shownRooms: [Room] { rooms.isAvailable ? rooms.rooms : [] }
+
     var body: some View {
         ScrollView {
             LazyVStack(spacing: 0) {
-                if !roster.pinned.isEmpty {
-                    PinnedHero(roster: roster, router: router)
-                        .padding(.top, PalMetrics.heroTopPadding)
-                        .padding(.bottom, PalMetrics.heroRowSpacing)
-                }
-                SidebarRows(roster: roster, metrics: .phone, rowSpacing: 0, flat: roster.rows) { bot, dense in
-                    HomeBotLink(bot: bot, roster: roster, router: router, dense: dense)
-                }
-                if rooms.isAvailable, !rooms.rooms.isEmpty {
-                    RoomsHomeSection(rooms: rooms, roster: roster, router: router)
-                        .padding(.top, 6)
-                }
-                if !roster.hiddenBots.isEmpty {
-                    HiddenBotsSection(roster: roster, router: router)
-                }
+                content(roster.homeContent(roomCount: shownRooms.count))
             }
-            .padding(.horizontal, 8)
             .padding(.bottom, 24)
         }
         .palSoftScrollEdge(for: .top)
@@ -39,25 +27,13 @@ struct HomeView: View {
         .accessibilityIdentifier("rosterScreen")
         .toolbar {
             ToolbarItem(placement: .leadingBar) {
-                Button { router.present(.settings) } label: {
-                    UserAvatarView(
-                        initial: hub.owner.initial(fallback: connection.userInitial), photo: hub.owner.photo, link: roster.link
-                    )
-                }
-                .accessibilityLabel(Text("Account and settings"))
-                .accessibilityIdentifier("userAvatarButton")
-            }
-            if router.capabilities.contains(.kanban) {
-                ToolbarItem(placement: .trailingBar) {
-                    Button { router.presentKanban() } label: {
-                        PalIcon("rectangle.split.3x1")
-                    }
-                    .accessibilityLabel(Text("Pal Kanban"))
-                    .accessibilityIdentifier("kanbanButton")
-                }
-                #if os(iOS)
-                PalToolbarSpacer(placement: .trailingBar)
-                #endif
+                HomeAccountButton(
+                    entries: HomeAccountEntry.entries(for: router.capabilities),
+                    initial: hub.owner.initial(fallback: connection.userInitial),
+                    photo: hub.owner.photo,
+                    link: roster.link,
+                    open: open
+                )
             }
             if rooms.canCreate {
                 ToolbarItem(placement: .trailingBar) {
@@ -67,6 +43,9 @@ struct HomeView: View {
                     .accessibilityLabel(Text("New Group Chat"))
                     .accessibilityIdentifier("createRoomButton")
                 }
+                #if os(iOS)
+                PalToolbarSpacer(placement: .trailingBar)
+                #endif
             }
             ToolbarItem(placement: .trailingBar) {
                 Button { router.present(.createBot) } label: {
@@ -82,8 +61,8 @@ struct HomeView: View {
             FloatingSearchLauncher(
                 accessibilityLabel: String(localized: "Search"),
                 accessibilityIdentifier: "rosterSearchField",
-                leadingButton: router.capabilities.contains(.connectApps)
-                    ? FloatingSearchBarLeadingButton(
+                trailingButton: router.capabilities.contains(.connectApps)
+                    ? FloatingSearchBarButton(
                         systemName: "square.grid.2x2",
                         accessibilityLabel: String(localized: "Connect apps"),
                         accessibilityIdentifier: "connectAppsButton"
@@ -94,14 +73,125 @@ struct HomeView: View {
         .onChange(of: scenePhase) { _, phase in
             if phase == .active { roster.nudge() }
         }
-        .overlay {
-            if roster.isLoaded, roster.bots.isEmpty {
-                ContentUnavailableView {
-                    Label("No bots yet", palIcon: "face.smiling")
-                } description: { Text("Bots you create appear here.") }
+        .botManagementDialogs(roster: roster, router: router)
+    }
+
+    @ViewBuilder
+    private func content(_ state: HomeContent) -> some View {
+        switch state {
+        case .loading:
+            DelayedReveal(after: ChatLoading.delay) { HomeLoadingSkeleton() }
+        case .unreachable:
+            HomeOfflineCard(hasContent: false)
+                .padding(.top, PalMetrics.heroTopPadding)
+        case .empty(let heroBots):
+            hero(heroBots)
+            HomeEmptyBlock(hero: heroBots) { router.present(.createBot) }
+        case .roster(let heroBots, let offline):
+            hero(heroBots)
+            if offline { HomeOfflineCard(hasContent: true) }
+            list
+        }
+    }
+
+    @ViewBuilder
+    private func hero(_ bots: [BotRow]) -> some View {
+        if !bots.isEmpty {
+            PinnedHero(bots: bots, roster: roster, router: router)
+                .padding(.top, PalMetrics.heroTopPadding)
+                .padding(.bottom, PalMetrics.heroRowSpacing)
+        }
+    }
+
+    @ViewBuilder
+    private var list: some View {
+        let leads = roster.homeRunLeads
+        SidebarRows(roster: roster, metrics: .phone, rowSpacing: 0, flat: roster.rows) { bot, dense in
+            HomeBotLink(bot: bot, roster: roster, router: router, dense: dense, showsDivider: !leads.contains(bot.name))
+        }
+        if !shownRooms.isEmpty {
+            RoomsHomeSection(rooms: rooms, roster: roster, router: router, leadsList: roster.rows.isEmpty)
+        }
+        if !roster.hiddenBots.isEmpty {
+            HiddenBotsSection(roster: roster, router: router)
+        }
+    }
+
+    private func open(_ entry: HomeAccountEntry) {
+        switch entry {
+        case .settings: router.present(.settings)
+        case .kanban: router.presentKanban()
+        }
+    }
+}
+
+enum HomeAccountEntry: CaseIterable, Identifiable {
+    case settings
+    case kanban
+
+    var id: Self { self }
+
+    static func entries(for capabilities: Set<AppCapability>) -> [HomeAccountEntry] {
+        allCases.filter { $0.isOffered(by: capabilities) }
+    }
+
+    private func isOffered(by capabilities: Set<AppCapability>) -> Bool {
+        switch self {
+        case .settings: true
+        case .kanban: capabilities.contains(.kanban)
+        }
+    }
+
+    var title: LocalizedStringKey {
+        switch self {
+        case .settings: "Settings"
+        case .kanban: "Pal Kanban"
+        }
+    }
+
+    var symbol: String {
+        switch self {
+        case .settings: "gearshape"
+        case .kanban: "rectangle.split.3x1"
+        }
+    }
+
+    var accessibilityIdentifier: String {
+        switch self {
+        case .settings: "accountMenuSettings"
+        case .kanban: "kanbanButton"
+        }
+    }
+}
+
+private struct HomeAccountButton: View {
+    let entries: [HomeAccountEntry]
+    let initial: String
+    let photo: CGImage?
+    let link: GatewayLink
+    let open: (HomeAccountEntry) -> Void
+
+    var body: some View {
+        Group {
+            if entries.count > 1 {
+                Menu {
+                    ForEach(entries) { entry in
+                        Button { open(entry) } label: { Label(entry.title, palIcon: entry.symbol) }
+                            .accessibilityIdentifier(entry.accessibilityIdentifier)
+                    }
+                } label: {
+                    face
+                }
+            } else {
+                Button { open(.settings) } label: { face }
             }
         }
-        .botManagementDialogs(roster: roster, router: router)
+        .accessibilityLabel(Text("Account and settings"))
+        .accessibilityIdentifier("userAvatarButton")
+    }
+
+    private var face: some View {
+        UserAvatarView(initial: initial, photo: photo, link: link)
     }
 }
 
@@ -110,6 +200,7 @@ private struct HomeBotLink: View {
     let roster: RosterModel
     let router: AppRouter
     var dense = false
+    var showsDivider = true
 
     var body: some View {
         RouteLink(
@@ -120,22 +211,10 @@ private struct HomeBotLink: View {
             HomeRow(bot: bot, activity: roster.activity(for: bot.name), mood: roster.avatarMood(for: bot.name), dense: dense)
                 .botContextMenu(bot, roster: roster, router: router)
         }
-        .buttonStyle(HomeRowButtonStyle(radius: 10))
+        .buttonStyle(HomeRowButtonStyle())
+        .homeRowDivider(showsDivider)
         .accessibilityIdentifier("botRow-\(bot.name)")
         .accessibilityValue(Text(roster.activity(for: bot.name).accessibilityValue))
-    }
-}
-
-struct HomeRowButtonStyle: ButtonStyle { // glass-lint: ok
-    let radius: CGFloat
-
-    func makeBody(configuration: Configuration) -> some View {
-        configuration.label
-            .background(
-                configuration.isPressed ? PalTokens.selected : Color.clear,
-                in: RoundedRectangle(cornerRadius: radius, style: .continuous)
-            )
-            .contentShape(RoundedRectangle(cornerRadius: radius, style: .continuous))
     }
 }
 
@@ -160,7 +239,7 @@ private struct HiddenBotsSection: View {
                         .font(.ramp(iOS: .caption2, mac: .caption, weight: .semibold))
                         .rotationEffect(.degrees(expanded ? 90 : 0))
                 }
-                .padding(.horizontal, PalMetrics.homeRowInset - 8)
+                .padding(.horizontal, PalMetrics.homeRowInset)
                 .frame(minHeight: 44)
                 .contentShape(Rectangle())
             }
@@ -172,7 +251,7 @@ private struct HiddenBotsSection: View {
             if expanded {
                 VStack(spacing: 0) {
                     ForEach(roster.hiddenBots) { bot in
-                        HomeBotLink(bot: bot, roster: roster, router: router)
+                        HomeBotLink(bot: bot, roster: roster, router: router, showsDivider: bot.id != roster.hiddenBots.first?.id)
                     }
                 }
                 .accessibilityElement(children: .contain)
@@ -199,6 +278,7 @@ enum AdminErrorCopy {
 }
 
 private struct PinnedHero: View {
+    let bots: [BotRow]
     let roster: RosterModel
     let router: AppRouter
 
@@ -206,7 +286,7 @@ private struct PinnedHero: View {
         ViewThatFits(in: .horizontal) {
             cells.frame(maxWidth: .infinity)
             ScrollView(.horizontal, showsIndicators: false) {
-                cells.padding(.horizontal, 8)
+                cells.padding(.horizontal, PalMetrics.screenMargin)
             }
         }
         .accessibilityElement(children: .contain)
@@ -214,8 +294,8 @@ private struct PinnedHero: View {
     }
 
     private var cells: some View {
-        HStack(alignment: .top, spacing: 12) {
-            ForEach(roster.pinned) { bot in
+        HStack(alignment: .top, spacing: PalMetrics.heroSpacing) {
+            ForEach(bots) { bot in
                 RouteLink(
                     value: AppRoute.chat(botName: bot.name),
                     isSelected: router.path.first == .chat(botName: bot.name),
@@ -224,7 +304,7 @@ private struct PinnedHero: View {
                     HeroCell(bot: bot, activity: roster.activity(for: bot.name), mood: roster.avatarMood(for: bot.name))
                         .botContextMenu(bot, roster: roster, router: router)
                 }
-                .buttonStyle(HomeRowButtonStyle(radius: 12))
+                .buttonStyle(HomeRowButtonStyle(radius: PalMetrics.cardRadius))
                 .accessibilityIdentifier("botRow-\(bot.name)")
                 .accessibilityValue(Text(roster.activity(for: bot.name).accessibilityValue))
             }
@@ -245,8 +325,10 @@ private struct HeroCell: View {
         return bot.isUnread ? "\(base), unread" : base
     }
 
+    private var stacks: Bool { typeSize.isAccessibilitySize }
+
     var body: some View {
-        VStack(spacing: PalMetrics.heroNameGap) {
+        VStack(alignment: stacks ? .leading : .center, spacing: PalMetrics.heroNameGap) {
             AvatarBadge(
                 diameter: PalMetrics.heroDiameter,
                 showsPrimaryBadge: bot.isPrimary,
@@ -256,155 +338,26 @@ private struct HeroCell: View {
                     .opacity(activity.avatarOpacity)
             }
             .frame(width: PalMetrics.heroDiameter, height: PalMetrics.heroDiameter)
+            .overlay(alignment: .topTrailing) {
+                if bot.isUnread {
+                    Circle()
+                        .fill(Color(theme.palette.accentBlue))
+                        .frame(width: PalMetrics.unreadDotDiameter + 2, height: PalMetrics.unreadDotDiameter + 2)
+                        .accessibilityHidden(true)
+                }
+            }
             Text(bot.displayName)
                 .hermesText(.heroName)
-                .foregroundStyle(PalTokens.textPrimary.opacity(0.9))
-                .lineLimit(typeSize.isAccessibilitySize ? 3 : 1)
-                .multilineTextAlignment(.center)
+                .foregroundStyle(PalTokens.textPrimary)
+                .lineLimit(stacks ? 3 : 1)
+                .multilineTextAlignment(stacks ? .leading : .center)
+                .fixedSize(horizontal: false, vertical: stacks)
         }
-        .padding(.vertical, 8)
-        .frame(minWidth: 112, maxWidth: typeSize.isAccessibilitySize ? 260 : 112)
-        .overlay(alignment: .topTrailing) {
-            if bot.isUnread {
-                Circle()
-                    .fill(Color(theme.palette.accentBlue))
-                    .frame(width: 10, height: 10)
-                    .padding(8)
-                    .accessibilityHidden(true)
-            }
-        }
-        .contentShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+        .padding(.vertical, 4)
+        .frame(width: stacks ? nil : PalMetrics.heroCellWidth, alignment: stacks ? .leading : .center)
+        .frame(maxWidth: stacks ? PalMetrics.heroAccessibilityCellWidth : nil, alignment: .leading)
+        .contentShape(RoundedRectangle(cornerRadius: PalMetrics.cardRadius, style: .continuous))
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(Text(heroLabel))
-    }
-}
-
-struct HomeRow: View {
-    let bot: BotRow
-    let activity: BotActivity
-    let mood: AvatarMood
-    var dense = false
-
-    @Environment(\.hermesTheme) private var theme
-    @Environment(\.dynamicTypeSize) private var typeSize
-
-    private var stacks: Bool { typeSize.isAccessibilitySize }
-    private var rowLayout: AnyLayout {
-        stacks ? AnyLayout(VStackLayout(alignment: .leading, spacing: 8)) : AnyLayout(HStackLayout(spacing: 12))
-    }
-    private var headerLayout: AnyLayout {
-        stacks ? AnyLayout(VStackLayout(alignment: .leading, spacing: 4)) : AnyLayout(HStackLayout(alignment: .firstTextBaseline))
-    }
-
-    var body: some View {
-        rowLayout {
-            BotRowAvatar(bot: bot, activity: activity, mood: mood, dense: dense)
-            VStack(alignment: .leading, spacing: PalMetrics.homeRowTextGap) {
-                headerLayout {
-                    Text(bot.displayName)
-                        .hermesText(.botName)
-                        .foregroundStyle(PalTokens.textPrimary)
-                        .lineLimit(stacks ? nil : 1)
-                        .fixedSize(horizontal: false, vertical: stacks)
-                    if !stacks { Spacer(minLength: 8) }
-                    if let lastActive = bot.lastActive {
-                        Text(RosterTimestamp.label(for: lastActive))
-                            .hermesText(.timestamp)
-                            .foregroundStyle(PalTokens.textTertiary)
-                    }
-                    if bot.isUnread {
-                        Circle()
-                            .fill(Color(theme.palette.accentBlue))
-                            .frame(width: 9, height: 9)
-                            .accessibilityHidden(true)
-                    }
-                }
-                if PreviewLine.hasContent(bot: bot, activity: activity) {
-                    PreviewLine(bot: bot, activity: activity, lineLimit: stacks ? 3 : 2)
-                }
-            }
-        }
-        .padding(.horizontal, PalMetrics.homeRowInset - 8)
-        .padding(.vertical, stacks ? 12 : 8)
-        .frame(maxWidth: .infinity, minHeight: dense ? PalMetrics.denseHomeRowPitch : PalMetrics.homeRowPitch, alignment: .leading)
-        .contentShape(Rectangle())
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel(Text(accessibilityText))
-    }
-
-    private var accessibilityText: String {
-        var parts = [bot.displayName]
-        if bot.isUnread { parts.append(String(localized: "unread")) }
-        if bot.isPrimary { parts.append(String(localized: "primary bot")) }
-        if !bot.preview.text.isEmpty { parts.append(bot.preview.text) }
-        if let lastActive = bot.lastActive { parts.append(RosterTimestamp.label(for: lastActive)) }
-        return parts.joined(separator: ", ")
-    }
-}
-
-struct BotRowAvatar: View {
-    let bot: BotRow
-    let activity: BotActivity
-    let mood: AvatarMood
-    var showsPrimaryBadge = true
-    var dense = false
-
-    @Environment(\.hermesTheme) private var theme
-
-    private var slot: CGFloat { dense ? PalMetrics.denseHomeRowAvatarSlot : PalMetrics.homeRowAvatarSlot }
-    private var frame: CGFloat { dense ? PalMetrics.denseHomeRowAvatarFrame : PalMetrics.homeRowAvatarFrame }
-
-    var body: some View {
-        AvatarBadge(
-            diameter: slot,
-            showsPrimaryBadge: bot.isPrimary && showsPrimaryBadge,
-            accessibilityIdentifier: "rowAvatar-\(bot.name)"
-        ) {
-            BotAvatarView(spec: bot.spec, size: frame, mood: mood, sharesSlot: true)
-                .opacity(activity.avatarOpacity)
-        }
-        .frame(width: slot, height: slot)
-        .overlay(alignment: .bottomTrailing) {
-            if activity == .working {
-                Circle()
-                    .fill(Color(theme.palette.workingDot))
-                    .frame(width: 13, height: 13)
-                    .accessibilityHidden(true)
-            }
-        }
-    }
-}
-
-struct PreviewLine: View {
-    let bot: BotRow
-    let activity: BotActivity
-    var lineLimit = 1
-
-    @Environment(\.hermesTheme) private var theme
-
-    static func hasContent(bot: BotRow, activity: BotActivity) -> Bool {
-        if activity.glyph != nil || !bot.preview.text.isEmpty { return true }
-        if case .fromBot = bot.preview.kind { return true }
-        return false
-    }
-
-    private var glyph: (name: String, color: Color, label: LocalizedStringKey)? {
-        if let glyph = activity.glyph { return (glyph.systemName, glyph.color, glyph.label) }
-        if case .fromBot = bot.preview.kind { return ("person.bubble", Color(theme.palette.textSecondary), "Message from another bot") }
-        return nil
-    }
-
-    var body: some View {
-        HStack(alignment: .firstTextBaseline, spacing: 8) {
-            if let glyph {
-                PalIcon(glyph.name, ink: .custom(glyph.color))
-                    .hermesText(.botPreview)
-                    .accessibilityLabel(Text(glyph.label))
-            }
-            Text(bot.preview.text.isEmpty ? " " : bot.preview.text)
-                .hermesText(.botPreview)
-                .foregroundStyle(PalTokens.textSecondary)
-                .lineLimit(lineLimit)
-        }
     }
 }

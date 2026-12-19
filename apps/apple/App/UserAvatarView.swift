@@ -9,9 +9,9 @@ struct UserAvatarView: View {
 
     @Environment(\.hermesTheme) private var theme
 
-    private var presenceColor: Color {
+    private var presenceColor: Color? {
         switch link {
-        case .connected: Color(theme.palette.accentBlue)
+        case .connected: nil
         case .reconnecting: .orange
         case .offline: Color(theme.palette.textTertiary)
         }
@@ -28,10 +28,12 @@ struct UserAvatarView: View {
     var body: some View {
         face
             .overlay(alignment: .bottomTrailing) {
-                Circle()
-                    .fill(presenceColor)
-                    .frame(width: 8, height: 8)
-                    .offset(x: photo == nil ? 6 : 2, y: photo == nil ? 4 : 2)
+                if let presenceColor {
+                    Circle()
+                        .fill(presenceColor)
+                        .frame(width: 8, height: 8)
+                        .offset(x: photo == nil ? 6 : 2, y: photo == nil ? 4 : 2)
+                }
             }
             .accessibilityElement(children: .ignore)
             .accessibilityValue(Text(presenceLabel))
