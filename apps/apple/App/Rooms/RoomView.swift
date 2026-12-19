@@ -18,6 +18,9 @@ struct RoomView: View {
     let router: AppRouter
 
     @Environment(\.hermesTheme) private var theme
+    #if os(macOS)
+    @Environment(\.macWindowControlsInset) private var leadingInset
+    #endif
 
     init(model: RoomModel, roster: RosterModel, router: AppRouter) {
         _model = State(initialValue: model)
@@ -61,7 +64,7 @@ struct RoomView: View {
         .palScreenBackground(Color(theme.palette.canvas))
         .palPrincipalToolbarItem { titleCapsule }
         .toolbar {
-            ToolbarItem(placement: .trailingBar) { stopButton }
+            ToolbarItem(placement: .trailingBar) { trailingButton }
         }
         .toolbarTitleDisplayMode(.inline)
         #endif
@@ -144,9 +147,18 @@ struct RoomView: View {
                 removeAttachment: { model.removeUpload($0) },
                 attachPhotos: { items in Task { await AttachmentStager.stage(photos: items, into: sink) } },
                 attachCapture: { image in Task { await AttachmentStager.stage(image: image, into: sink) } },
-                attach: attach
+                attach: attach,
+                prompt: Self.composerPrompt
             )
         }
+    }
+
+    private static var composerPrompt: String {
+        #if os(macOS)
+        String(localized: "Message the group, @ to ask one bot")
+        #else
+        String(localized: "Message the group")
+        #endif
     }
 
     private var stopButton: some View {
@@ -154,7 +166,6 @@ struct RoomView: View {
             PalIcon("stop.fill")
         }
         .disabled(!model.canStop)
-        .opacity(model.canStop ? 1 : 0)
         .accessibilityLabel(Text("Stop"))
         .accessibilityIdentifier("roomStopButton")
     }
@@ -170,46 +181,61 @@ struct RoomView: View {
     #if os(macOS)
     private var titleLabel: some View {
         HStack(spacing: 8) {
-            PalIcon("person.2.fill").font(.body)
-            Text(model.room.name).hermesText(.botName).lineLimit(1)
+            RoomMemberCluster(room: model.room, roster: roster, size: MacRoomMetrics.headerBlob, overlap: MacRoomMetrics.headerOverlap, limit: 3)
+            VStack(alignment: .leading, spacing: 0) {
+                Text(model.room.name)
+                    .font(.headline)
+                    .foregroundStyle(PalTokens.textPrimary)
+                    .lineLimit(1)
+                Text(memberLine(model.room))
+                    .font(.subheadline)
+                    .foregroundStyle(PalTokens.textSecondary)
+                    .lineLimit(1)
+            }
         }
-        .foregroundStyle(PalTokens.textPrimary)
-        .padding(.horizontal, 12)
-        .frame(height: 34)
-        .palGlass(Capsule())
-        .contentShape(Capsule())
+        .contentShape(Rectangle())
     }
 
     private var header: some View {
-        PalGlassContainer(spacing: 24) {
-            ZStack {
-                titleCapsule
-                HStack {
-                    Spacer()
-                    if model.canStop {
-                        stopButton
-                            .buttonStyle(.plain)
-                            .foregroundStyle(PalTokens.textPrimary)
-                            .frame(width: 33, height: 33)
-                            .palGlass(Circle())
-                            .contentShape(Circle())
-                    }
-                }
+        HStack(spacing: 12) {
+            titleCapsule
+            Spacer(minLength: 0)
+            if model.canStop {
+                stopButton
+                    .buttonStyle(.plain)
+                    .foregroundStyle(PalTokens.textPrimary)
+                    .frame(width: 33, height: 33)
+                    .palGlass(Circle())
+                    .contentShape(Circle())
             }
-            .padding(.horizontal, 12)
-            .frame(height: MacMetrics.topBarHeight)
         }
+        .padding(.leading, 20 + leadingInset)
+        .padding(.trailing, 12)
+        .frame(minHeight: MacMetrics.topBarHeight)
+        .background(PalTokens.content)
     }
     #else
     private var titleLabel: some View {
-        HStack(spacing: 9) {
-            PalIcon("person.2.fill").font(.footnote)
+        HStack(spacing: 8) {
+            RoomMemberCluster(room: model.room, roster: roster, size: 24, overlap: 8, limit: 3)
             Text(model.room.name).hermesText(.botName).lineLimit(1)
         }
         .foregroundStyle(Color(theme.palette.textPrimary))
-        .padding(.horizontal, 13)
-        .frame(height: ChatMetrics.headerButtonDiameter)
+        .padding(.leading, 8)
+        .padding(.trailing, 14)
+        .frame(minHeight: ChatMetrics.headerButtonDiameter)
         .palGlass(Capsule(), interactive: false)
+    }
+
+    @ViewBuilder
+    private var trailingButton: some View {
+        if model.canStop {
+            stopButton
+        } else {
+            Button { showsDetails = true } label: { PalIcon("ellipsis") }
+                .accessibilityLabel(Text("Group chat details"))
+                .accessibilityIdentifier("roomMoreButton")
+        }
     }
     #endif
 
