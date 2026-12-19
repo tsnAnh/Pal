@@ -4,6 +4,22 @@ import XCTest
 private let largestText = ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXXXL"]
 
 @MainActor
+private func reportClippedText(_ app: XCUIApplication, _ name: String) {
+    guard let root = try? app.snapshot() else { return }
+    let window = app.windows.firstMatch.frame
+    var clipped: [String] = []
+    func walk(_ node: XCUIElementSnapshot) {
+        if node.elementType == .staticText, !node.frame.isEmpty, node.frame.intersects(window),
+           node.frame.minX < window.minX - 1 || node.frame.maxX > window.maxX + 1 {
+            clipped.append("\(node.label) \(node.frame)")
+        }
+        node.children.forEach(walk)
+    }
+    walk(root)
+    print("CLIP \(name): \(clipped.count) \(clipped.joined(separator: " | "))")
+}
+
+@MainActor
 private struct ShotPass {
     let mode: AppearanceMode
     let extra: [String]
@@ -23,6 +39,11 @@ private struct ShotPass {
 @MainActor
 final class AreasRedesignShotsE2ETests: KanbanE2ETestCase {
     private func settle() { Thread.sleep(forTimeInterval: 1.5) }
+
+    private func capture(_ app: XCUIApplication, _ name: String) {
+        reportClippedText(app, name)
+        shot(app, name)
+    }
 
     private func open(_ pass: ShotPass) -> XCUIApplication {
         let app = launch(extraArguments: pass.launchArguments)
@@ -52,7 +73,7 @@ final class AreasRedesignShotsE2ETests: KanbanE2ETestCase {
             show(app, column: "done")
             waitFor(any(app, "kanbanColumn-done"), timeout: 20, "Done column")
             settle()
-            shot(app, "kanban-\(pass.label)-board")
+            capture(app, "kanban-\(pass.label)-board")
             let merged = any(app, "kanbanColumn-done").buttons.matching(NSPredicate(format: "label CONTAINS %@", "Publish the docs")).firstMatch
             waitFor(merged, timeout: 20, "the merged card")
             reveal(app, merged)
@@ -63,14 +84,14 @@ final class AreasRedesignShotsE2ETests: KanbanE2ETestCase {
             merged.hit()
             waitFor(any(app, "kanbanLifecycle"), timeout: 20, "card detail")
             settle()
-            shot(app, "kanban-\(pass.label)-card")
+            capture(app, "kanban-\(pass.label)-card")
             #if os(iOS)
             let grabber = app.buttons["SheetGrabber"]
             waitFor(grabber, timeout: 10, "sheet grabber")
             grabber.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
                 .press(forDuration: 0.1, thenDragTo: app.windows.firstMatch.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.05)))
             settle()
-            shot(app, "kanban-\(pass.label)-card-large")
+            capture(app, "kanban-\(pass.label)-card-large")
             #endif
             app.terminate()
         }
@@ -90,17 +111,17 @@ final class AreasRedesignShotsE2ETests: KanbanE2ETestCase {
             app.buttons["roomPick-bot-alpha"].hit()
             app.buttons["roomPick-bot-beta"].hit()
             settle()
-            shot(app, "rooms-\(pass.label)-create")
+            capture(app, "rooms-\(pass.label)-create")
             app.buttons["roomCreateButton"].hit()
             waitFor(any(app, "roomScreen"), timeout: 60, "the new group chat opens")
             settle()
-            shot(app, "rooms-\(pass.label)-room")
+            capture(app, "rooms-\(pass.label)-room")
             #if os(iOS)
             app.navigationBars.buttons.element(boundBy: 0).hit()
             waitFor(app.buttons["createRoomButton"], timeout: 20, "back on Home")
             #endif
             settle()
-            shot(app, "rooms-\(pass.label)-list")
+            capture(app, "rooms-\(pass.label)-list")
             app.terminate()
         }
     }
@@ -109,6 +130,11 @@ final class AreasRedesignShotsE2ETests: KanbanE2ETestCase {
 @MainActor
 final class SetupRedesignShotsE2ETests: ConnectAppsTestCase {
     private func settle() { Thread.sleep(forTimeInterval: 1.5) }
+
+    private func capture(_ app: XCUIApplication, _ name: String) {
+        reportClippedText(app, name)
+        shot(app, name)
+    }
 
     func test0ClientGuide() throws {
         let apps = [
@@ -121,15 +147,15 @@ final class SetupRedesignShotsE2ETests: ConnectAppsTestCase {
             _ = setup.open(name, slug: slug)
             setup.expectIntro("Set up \(name)")
             settle()
-            shot(app, "setup-\(pass.label)-intro")
+            capture(app, "setup-\(pass.label)-intro")
             setup.primary("Start")
             setup.expectStep("app", openTitle, number: 1)
             settle()
-            shot(app, "setup-\(pass.label)-open")
+            capture(app, "setup-\(pass.label)-open")
             setup.primary(openTitle)
             setup.expectStep("app-copy", "Create the app and paste the redirect address", number: 2)
             settle()
-            shot(app, "setup-\(pass.label)-redirect")
+            capture(app, "setup-\(pass.label)-redirect")
             setup.primary("Next")
             setup.expectStep("client", "Paste the two values \(name) shows", number: 3)
             setup.enter("client_id", "fake-client-id")
@@ -141,16 +167,16 @@ final class SetupRedesignShotsE2ETests: ConnectAppsTestCase {
             setup.el("stepFlowField-client_secret").typeText("\n")
             #endif
             settle()
-            shot(app, "setup-\(pass.label)-client")
+            capture(app, "setup-\(pass.label)-client")
             setup.primary("Check and save")
             setup.expectStep("signin", "Sign in to \(name)", number: 4)
             settle()
-            shot(app, "setup-\(pass.label)-signin")
+            capture(app, "setup-\(pass.label)-signin")
             setup.primary("Sign in with \(name)")
             setup.returnFromBrowser()
             setup.expectConnected("\(name) is connected")
             settle()
-            shot(app, "setup-\(pass.label)-connected")
+            capture(app, "setup-\(pass.label)-connected")
             app.terminate()
         }
     }
@@ -162,7 +188,7 @@ final class SetupRedesignShotsE2ETests: ConnectAppsTestCase {
             signInIfNeeded(app)
             waitFor(app.descendants(matching: .any)["ownerIntro"], timeout: 30, "owner intro")
             settle()
-            shot(app, "setup-\(pass.label)-owner")
+            capture(app, "setup-\(pass.label)-owner")
             app.terminate()
         }
     }

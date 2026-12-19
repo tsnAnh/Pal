@@ -9,11 +9,14 @@ final class KanbanCardDetailE2ETests: KanbanE2ETestCase {
         waitFor(entry, timeout: 20, "work boards button")
         entry.hit()
         openSeededBoard(app)
-        show(app, column: "ready")
-        let row = card(app, in: "ready")
-        waitFor(row, timeout: 20, "the card in Ready")
+        let row = seededCard(app)
+        waitFor(row, timeout: 20, "the seeded card")
         row.hit()
         waitFor(any(app, "kanbanBody"), timeout: 20, "card detail ticket")
+    }
+
+    private func seededCard(_ app: XCUIApplication) -> XCUIElement {
+        any(app, "kanbanBoard").buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@ AND label CONTAINS %@", "kanbanCard-", readyTitle)).firstMatch
     }
 
     private func text(of element: XCUIElement) -> String {
@@ -202,9 +205,8 @@ final class KanbanCardDetailE2ETests: KanbanE2ETestCase {
         entry.hit()
         openSeededBoard(app)
         assertOneWayOut(app, close: !pushesKanban, "board")
-        show(app, column: "ready")
-        let row = card(app, in: "ready")
-        waitFor(row, timeout: 20, "the card in Ready")
+        let row = seededCard(app)
+        waitFor(row, timeout: 20, "the seeded card")
 
         #if os(iOS)
         row.hit()
