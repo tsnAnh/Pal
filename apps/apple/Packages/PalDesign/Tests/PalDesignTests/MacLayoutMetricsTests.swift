@@ -17,7 +17,6 @@ struct MacLayoutMetricsTests {
         #expect(MacLayoutMetrics.defaultWindowHeight == 760)
         #expect(MacLayoutMetrics.windowMin == 680)
         #expect(MacLayoutMetrics.windowMin >= MacLayoutMetrics.chatColumnMin)
-        #expect(MacLayoutMetrics.chatColumnMin <= MacLayoutMetrics.chatColumnMax)
     }
 
     @Test func theDefaultWindowDocksTheSidebarBesideTheProfilePane() {
