@@ -6,6 +6,7 @@ import Observation
 @Observable
 final class ConnectedServicesModel {
     private(set) var services = ConnectedServices.unknown
+    private(set) var apps: [BotConnectedApp] = []
 
     private let botName: String
     private let loadCatalog: @Sendable (String) async throws -> ConnectCatalog
@@ -14,6 +15,8 @@ final class ConnectedServicesModel {
         self.botName = botName
         loadCatalog = services.connectCatalog
     }
+
+    var hasExpiredSignIn: Bool { apps.contains { $0.health == .signInExpired } }
 
     static let assumedConnectedArgument = "-hermes-test-connected-services"
 
@@ -24,6 +27,7 @@ final class ConnectedServicesModel {
         }
         guard let catalog = try? await loadCatalog(botName) else { return }
         services = ConnectedServices(catalog: catalog)
+        apps = catalog.botApps
     }
 
     private static func assumedConnected() -> Set<ServiceKind>? {

@@ -283,7 +283,7 @@ struct RootView: View {
                                 currentBot: roster.currentBotName(forProfile: router.connectAppsProfile)
                             )
                         } content: {
-                            ConnectAppsScreen(model: $0) { router.dismissSheet() }
+                            ConnectAppsScreen(model: $0, focus: router.connectAppsFocus) { router.dismissSheet() }
                         }
                     case .kanban:
                         EmptyView()

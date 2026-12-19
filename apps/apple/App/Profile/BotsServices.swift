@@ -46,7 +46,7 @@ struct BotsServices: Sendable {
         messagingSettings = MessagingSettingsService(gateway: gateway)
         gatewayService = GatewayServiceClient(gateway: gateway)
         connectCatalog = { profile in
-            try await ConnectAppsService(rpc: ConnectionRPC(model: connection), profile: profile).load()
+            try await ConnectAppsService(rpc: ConnectorDetailsScript.wrap(ConnectionRPC(model: connection)), profile: profile).load()
         }
         ownerConnectService = { ConnectAppsService(rpc: ConnectionRPC(model: connection), profile: nil) }
         computer = ComputerService(gateway: gateway)

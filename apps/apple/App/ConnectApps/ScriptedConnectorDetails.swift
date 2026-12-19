@@ -5,6 +5,9 @@ import PalTransport
 
 enum ConnectorDetailsScript {
     static let argument = "-hermes-test-connector-details"
+    static let expiredArgument = "-hermes-test-connector-expired"
+
+    static var signInExpired: Bool { ProcessInfo.processInfo.arguments.contains(expiredArgument) }
 
     static var isActive: Bool { ProcessInfo.processInfo.arguments.contains(argument) }
 
@@ -57,7 +60,9 @@ actor ScriptedConnectorDetailsRPC: ConnectRPC {
 
     init(base: any ConnectRPC) {
         self.base = base
-        connectors = [Self.linear, Self.upwork, Self.github, Self.notion]
+        var linear = Self.linear
+        if ConnectorDetailsScript.signInExpired { linear.accounts = [Account(name: "default", status: "needs_reconnect")] }
+        connectors = [linear, Self.upwork, Self.github, Self.notion]
     }
 
     func call(_ method: String, _ params: JSONValue) async throws -> JSONValue {

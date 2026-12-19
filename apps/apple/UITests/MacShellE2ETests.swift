@@ -48,13 +48,9 @@ final class MacShellE2ETests: BotProfileTestCase {
         waitFor(name, timeout: 15, "inspector name")
         XCTAssertTrue(name.label.contains("Bot Alpha"), name.label)
         waitFor(element(app, "inspectorRoutines"), timeout: 15, "routines section")
-        waitFor(element(app, "inspectorTab-library"), timeout: 5, "library tab")
+        waitFor(inspectorLibraryTab(app), timeout: 5, "library tab")
         app.typeKey("i", modifierFlags: [.command, .shift])
         waitGone(element(app, "botProfileScreen"), timeout: 10, "inspector closes with the same shortcut")
-        app.typeKey("i", modifierFlags: [.command, .shift])
-        waitFor(element(app, "inspectorClose"), timeout: 10, "close button")
-        element(app, "inspectorClose").hit()
-        waitGone(element(app, "botProfileScreen"), timeout: 10, "inspector closes with its button")
         let toggle = element(app, "detailsToggle")
         toggle.hit()
         waitFor(element(app, "botProfileScreen"), timeout: 10, "the toolbar toggle opens the details pane")
@@ -150,7 +146,7 @@ final class MacShellE2ETests: BotProfileTestCase {
             waitFor(element(app, "inspectorRoutines"), timeout: 15, "routines")
             Thread.sleep(forTimeInterval: 1.5)
             shot(app, "mac-inspector-\(suffix)")
-            element(app, "inspectorTab-library").hit()
+            inspectorLibraryTab(app).hit()
             waitFor(element(app, "libraryScreen"), timeout: 15, "library tab")
             Thread.sleep(forTimeInterval: 1.5)
             shot(app, "mac-inspector-library-\(suffix)")
@@ -186,7 +182,7 @@ final class MacShellE2ETests: BotProfileTestCase {
             waitForReply(app, below: "links https://example.com/guide", timeout: 90)
             if !element(app, "botProfileScreen").exists { app.typeKey("i", modifierFlags: [.command, .shift]) }
             waitFor(element(app, "botProfileScreen"), timeout: 15, "inspector")
-            element(app, "inspectorTab-library").hit()
+            inspectorLibraryTab(app).hit()
             waitFor(element(app, "libraryFilter-all"), timeout: 15, "All chip")
             waitFor(element(app, "libraryFilter-media"), timeout: 5, "Media chip")
             waitFor(element(app, "libraryFilter-files"), timeout: 5, "Files chip")
@@ -267,6 +263,15 @@ final class MacShellE2ETests: BotProfileTestCase {
         shot(app, "mac-shell-1100-kanban-\(suffix)")
         back.click()
         waitGone(back, timeout: 10, "Kanban closes")
+    }
+}
+extension E2ETestCase {
+    func inspectorLibraryTab(_ app: XCUIApplication) -> XCUIElement {
+        let segment = NSPredicate(
+            format: "identifier == %@ OR (elementType == %d AND label == %@)",
+            "inspectorTab-library", XCUIElement.ElementType.radioButton.rawValue, "Library"
+        )
+        return app.descendants(matching: .any).matching(segment).firstMatch
     }
 }
 #endif

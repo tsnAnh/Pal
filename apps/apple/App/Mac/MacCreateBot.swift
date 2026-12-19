@@ -13,9 +13,10 @@ struct MacCreateBot: View {
 
     var body: some View {
         ViewThatFits(in: .vertical) {
-            layout(scrolls: false)
-            layout(scrolls: true)
+            panel(scrolls: false)
+            panel(scrolls: true)
         }
+        .trackingTakenNames(of: roster, in: model)
         .task {
             for _ in 0..<10 where focus != .name {
                 focus = .name
@@ -24,41 +25,75 @@ struct MacCreateBot: View {
         }
     }
 
-    private static let inset: CGFloat = 24
-    private static let sectionSpacing: CGFloat = 18
+    private static let previewSize: CGFloat = 104
+    private static let fieldWidth: CGFloat = 320
+    private static let shapePitch: CGFloat = 52
+    private static let swatchPitch: CGFloat = 36
 
-    @ViewBuilder
-    private func layout(scrolls: Bool) -> some View {
-        if scrolls {
-            ScrollView { content }
-                .scrollIndicators(.never)
-        } else {
-            content
+    private func panel(scrolls: Bool) -> some View {
+        MacBotFormPanel(title: "Create New Bot", scrolls: scrolls) {
+            form.disabled(model.isCreating)
+        } footer: {
+            MacModalActions(
+                isBusy: model.isCreating,
+                canConfirm: model.gate.canCreate,
+                confirmTitle: "Create",
+                busyTitle: "Creating…",
+                cancelIdentifier: "createBotCancel",
+                confirmIdentifier: "createBotConfirm",
+                onCancel: { router.dismissSheet() },
+                onConfirm: create
+            )
         }
     }
 
-    private var content: some View {
-        VStack(spacing: Self.sectionSpacing) {
-            Text("Create New Bot")
-                .font(.title3.weight(.semibold))
-                .foregroundStyle(PalTokens.textPrimary)
-                .multilineTextAlignment(.center)
-                .frame(maxWidth: .infinity)
-                .padding(.horizontal, PalMetrics.macPanelTitleClearance + PalMetrics.macPanelCloseLeadingInset - Self.inset)
-                .accessibilityAddTraits(.isHeader)
-            Group {
-                MacCreateBotPreview(model: model)
-                MacCreateBotNameField(model: model, focus: $focus, onSubmit: create)
-                MacCreateBotShapeGrid(model: model, focus: $focus, onSubmit: create)
-                MacCreateBotSwatches(model: model, focus: $focus, onSubmit: create)
-                if let message = MacCreateBotNameField.failureBanner(model.failure) {
-                    MacCreateBotBanner(message: message)
-                }
-            }
-            .disabled(model.isCreating)
-            MacCreateBotActions(model: model, router: router, onCreate: create)
+    private var form: some View {
+        VStack(spacing: 0) {
+            CreateBotPreview(spec: model.spec, size: Self.previewSize)
+                .padding(.top, 8)
+                .padding(.bottom, 24)
+            BotNameField(
+                text: $model.name, isFocused: nameFocus, state: model.nameState, failure: model.failure?.message,
+                style: .panel, onSubmit: create
+            )
+            .frame(width: Self.fieldWidth)
+            BotLookCaption(title: "Shape", style: .panel, alignment: .center)
+                .padding(.top, 20)
+                .padding(.bottom, 8)
+            CreateBotShapeGrid(model: model, metrics: .mac, showsKeyboardFocus: focus == .shapes)
+                .frame(width: Self.shapePitch * 5)
+                .lookKeys(focus: $focus, field: .shapes, onMove: moveShape, onSubmit: create)
+            BotLookCaption(title: "Colour", style: .panel, alignment: .center)
+                .padding(.top, 16)
+                .padding(.bottom, 8)
+            CreateBotSwatchGrid(model: model, metrics: .mac, columns: BotLookCatalog.swatches.count, showsKeyboardFocus: focus == .colors)
+                .frame(width: Self.swatchPitch * CGFloat(BotLookCatalog.swatches.count))
+                .lookKeys(focus: $focus, field: .colors, onMove: moveSwatch, onSubmit: create)
+            CreateBotSourceRow(model: model, roster: roster, style: .panel)
+                .padding(.top, 24)
         }
-        .padding(Self.inset)
+        .padding(.horizontal, 24)
+        .padding(.bottom, 20)
+    }
+
+    private var nameFocus: Binding<Bool> {
+        Binding(
+            get: { focus == .name },
+            set: { wants in
+                if wants { focus = .name } else if focus == .name { focus = nil }
+            }
+        )
+    }
+
+    private func moveShape(_ direction: LookDirection) {
+        let current = BotLookCatalog.shapes.firstIndex(of: model.shape) ?? 0
+        model.shape = BotLookCatalog.shapes[BotLookCatalog.move(current, direction, rowLengths: BotLookCatalog.shapeRowLengths)]
+    }
+
+    private func moveSwatch(_ direction: LookDirection) {
+        let current = BotLookCatalog.swatches.firstIndex { $0.hex.caseInsensitiveCompare(model.colorHex) == .orderedSame } ?? 0
+        let next = BotLookCatalog.move(current, direction, rowLengths: [BotLookCatalog.swatches.count])
+        model.colorHex = BotLookCatalog.swatches[next].hex
     }
 
     private func create() {
@@ -77,122 +112,6 @@ enum MacCreateBotField: Hashable {
     case colors
 }
 
-private struct MacCreateBotPreview: View {
-    let model: CreateBotModel
-
-    var body: some View {
-        CreateBotPreview(spec: model.spec)
-            .frame(width: PalMetrics.createPreviewFrame, height: PalMetrics.createPreviewFrame)
-            .scaleEffect(0.55)
-            .frame(width: 110, height: 110)
-    }
-}
-
-private struct MacCreateBotNameField: View {
-    @Bindable var model: CreateBotModel
-    var focus: FocusState<MacCreateBotField?>.Binding
-    let onSubmit: () -> Void
-
-    @Environment(\.hermesTheme) private var theme
-
-    private var fieldShape: RoundedRectangle { RoundedRectangle(cornerRadius: 12, style: .continuous) }
-
-    var body: some View {
-        VStack(spacing: 6) {
-            PalTextField("", text: $model.name)
-                .font(.body)
-                .foregroundStyle(PalTokens.textPrimary)
-                .multilineTextAlignment(.center)
-                .focused(focus, equals: .name)
-                .onSubmit(onSubmit)
-                .padding(.horizontal, 12)
-                .frame(height: 38)
-                .background(PalTokens.chipFill, in: fieldShape)
-                .overlay {
-                    if model.name.isEmpty {
-                        Text("Name your Bot")
-                            .font(.body)
-                            .foregroundStyle(PalTokens.textTertiary)
-                            .frame(maxWidth: .infinity)
-                            .padding(.horizontal, 12)
-                            .allowsHitTesting(false)
-                            .accessibilityHidden(true)
-                    }
-                }
-                .overlay(fieldShape.strokeBorder(borderColor, lineWidth: 1))
-                .accessibilityLabel(Text("Bot name"))
-                .accessibilityIdentifier("botNameField")
-            hint
-        }
-    }
-
-    @ViewBuilder
-    private var hint: some View {
-        if let message = Self.inlineError(model) {
-            hintText(message)
-                .foregroundStyle(Color(theme.palette.destructive))
-                .accessibilityIdentifier("createBotError")
-        } else if let reason = Self.gateReason(model.gate) {
-            hintText(reason)
-                .foregroundStyle(PalTokens.textTertiary)
-                .accessibilityIdentifier("createBotReason")
-        }
-    }
-
-    private func hintText(_ text: LocalizedStringKey) -> some View {
-        Text(text)
-            .font(.body)
-            .multilineTextAlignment(.center)
-            .fixedSize(horizontal: false, vertical: true)
-    }
-
-    static func gateReason(_ gate: CreateBotGate) -> LocalizedStringKey? {
-        switch gate {
-        case .pickAnotherName: "Pick another name"
-        case .needsName, .ready, .creating: nil
-        }
-    }
-
-    private var borderColor: Color {
-        Self.inlineError(model) == nil ? PalTokens.fieldBorder : Color(theme.palette.destructive)
-    }
-
-    static func inlineError(_ model: CreateBotModel) -> LocalizedStringKey? {
-        if model.isNameRejected { return "Use letters or numbers, and a name that isn't reserved." }
-        switch model.failure {
-        case .nameTaken: return "A bot with that name already exists."
-        case .invalidName: return "That name can't be used."
-        case .permissionDenied, .unavailable, nil: return nil
-        }
-    }
-
-    static func failureBanner(_ failure: CreateBotModel.Failure?) -> LocalizedStringKey? {
-        switch failure {
-        case .permissionDenied: "This device isn't allowed to create bots."
-        case .unavailable: "Couldn't create the bot. Your choices are kept; try again."
-        case .nameTaken, .invalidName, nil: nil
-        }
-    }
-}
-
-private struct MacCreateBotBanner: View {
-    let message: LocalizedStringKey
-
-    @Environment(\.hermesTheme) private var theme
-
-    var body: some View {
-        Text(message)
-            .font(.body)
-            .foregroundStyle(PalTokens.textPrimary)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .padding(.horizontal, 12)
-            .padding(.vertical, 8)
-            .background(Color(theme.palette.destructive).opacity(0.13), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
-            .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous).strokeBorder(Color(theme.palette.destructive).opacity(0.45), lineWidth: 1))
-            .accessibilityIdentifier("createBotFailure")
-    }
-}
-
 private extension View {
     func lookKeys(
         focus: FocusState<MacCreateBotField?>.Binding,
@@ -208,132 +127,6 @@ private extension View {
             .onKeyPress(.upArrow) { onMove(.up); return .handled }
             .onKeyPress(.downArrow) { onMove(.down); return .handled }
             .onKeyPress(.return) { onSubmit(); return .handled }
-    }
-}
-
-private struct MacCreateBotShapeGrid: View {
-    let model: CreateBotModel
-    var focus: FocusState<MacCreateBotField?>.Binding
-    let onSubmit: () -> Void
-
-    private static let cell: CGFloat = 54
-    private static let avatar: CGFloat = 42
-    private static let spacing: CGFloat = 6
-
-    private var chosenColor: Color { AvatarColor(css: model.colorHex)?.swiftUIColor ?? .gray }
-
-    var body: some View {
-        VStack(spacing: Self.spacing) {
-            ForEach(Array(BotLookCatalog.shapeRows.enumerated()), id: \.offset) { _, row in
-                HStack(spacing: Self.spacing) {
-                    ForEach(row, id: \.self) { kind in shapeCell(kind) }
-                }
-            }
-        }
-        .lookKeys(focus: focus, field: .shapes, onMove: move, onSubmit: onSubmit)
-        .accessibilityElement(children: .contain)
-        .accessibilityLabel(Text("Shape"))
-        .accessibilityIdentifier("botLookPicker")
-    }
-
-    private func move(_ direction: LookDirection) {
-        let current = BotLookCatalog.shapes.firstIndex(of: model.shape) ?? 0
-        model.shape = BotLookCatalog.shapes[BotLookCatalog.move(current, direction, rowLengths: BotLookCatalog.shapeRowLengths)]
-    }
-
-    private func shapeCell(_ kind: BlobKind) -> some View {
-        let selected = kind == model.shape
-        let spec = BotAvatarSpec(
-            name: model.seed,
-            meta: BotAvatarMeta(shape: BotLookCatalog.shapeString(seed: model.seed, kind: kind), color: model.colorHex, custom: true)
-        )
-        let frame = RoundedRectangle(cornerRadius: 14, style: .continuous)
-        return Button { model.shape = kind } label: {
-            BotAvatarView(spec: spec, size: Self.avatar, animated: false)
-                .frame(width: Self.cell, height: Self.cell)
-                .overlay {
-                    if selected { frame.strokeBorder(chosenColor, lineWidth: 2) }
-                }
-                .overlay {
-                    if selected, focus.wrappedValue == .shapes {
-                        frame.inset(by: -3).strokeBorder(PalTokens.textPrimary.opacity(0.9), lineWidth: 2)
-                    }
-                }
-                .contentShape(frame)
-        }
-        .buttonStyle(.plain)
-        .accessibilityLabel(Text(BotLookCatalog.shapeAccessibilityLabel(kind, isSelected: selected)))
-        .accessibilityIdentifier("botShape-\(kind.rawValue)")
-    }
-}
-
-private struct MacCreateBotSwatches: View {
-    let model: CreateBotModel
-    var focus: FocusState<MacCreateBotField?>.Binding
-    let onSubmit: () -> Void
-
-    private func isSelected(_ option: BotLookCatalog.Swatch) -> Bool {
-        option.hex.caseInsensitiveCompare(model.colorHex) == .orderedSame
-    }
-
-    var body: some View {
-        VStack(spacing: 4) {
-            ForEach(Array(BotLookCatalog.swatchRows.enumerated()), id: \.offset) { _, row in
-                HStack(spacing: 4) {
-                    ForEach(row) { option in swatch(option) }
-                }
-            }
-        }
-        .lookKeys(focus: focus, field: .colors, onMove: move, onSubmit: onSubmit)
-        .accessibilityElement(children: .contain)
-        .accessibilityLabel(Text("Color"))
-        .accessibilityIdentifier("botColourPicker")
-    }
-
-    private func move(_ direction: LookDirection) {
-        let current = BotLookCatalog.swatches.firstIndex(where: isSelected) ?? 0
-        model.colorHex = BotLookCatalog.swatches[BotLookCatalog.move(current, direction, rowLengths: BotLookCatalog.swatchRowLengths)].hex
-    }
-
-    private func swatch(_ option: BotLookCatalog.Swatch) -> some View {
-        let selected = isSelected(option)
-        let color = AvatarColor(css: option.hex)?.swiftUIColor ?? .gray
-        return Button { model.colorHex = option.hex } label: {
-            ZStack {
-                Circle().fill(color).frame(width: 32, height: 32)
-                Circle().strokeBorder(PalTokens.borderStrong, lineWidth: 1).frame(width: 32, height: 32)
-                if selected {
-                    Circle().strokeBorder(color, lineWidth: 2).frame(width: 40, height: 40)
-                }
-                if selected, focus.wrappedValue == .colors {
-                    Circle().strokeBorder(PalTokens.textPrimary.opacity(0.9), lineWidth: 2).frame(width: 46, height: 46)
-                }
-            }
-            .frame(width: 46, height: 46)
-            .contentShape(Circle())
-        }
-        .buttonStyle(.plain)
-        .accessibilityLabel(Text(BotLookCatalog.swatchAccessibilityLabel(option, isSelected: selected)))
-        .accessibilityIdentifier("botSwatch-\(option.hex.dropFirst())")
-    }
-}
-
-private struct MacCreateBotActions: View {
-    let model: CreateBotModel
-    let router: AppRouter
-    let onCreate: () -> Void
-
-    var body: some View {
-        MacModalActions(
-            isBusy: model.isCreating,
-            canConfirm: model.gate.canCreate,
-            confirmTitle: "Create",
-            busyTitle: "Creating…",
-            cancelIdentifier: "createBotCancel",
-            confirmIdentifier: "createBotConfirm",
-            onCancel: { router.dismissSheet() },
-            onConfirm: onCreate
-        )
     }
 }
 #endif

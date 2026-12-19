@@ -3,11 +3,13 @@ import PalBotProfile
 import SwiftUI
 
 struct MacConnectAppsPanel: View {
+    let focus: String?
     let close: () -> Void
 
     @LazyState private var model: ConnectAppsModel
 
-    init(connection: ConnectionModel, hostPool: DeviceHostPool, roster: RosterModel, profile: String?, close: @escaping () -> Void) {
+    init(connection: ConnectionModel, hostPool: DeviceHostPool, roster: RosterModel, profile: String?, focus: String?, close: @escaping () -> Void) {
+        self.focus = focus
         self.close = close
         _model = LazyState {
             ConnectAppsModel(
@@ -23,7 +25,7 @@ struct MacConnectAppsPanel: View {
     }
 
     var body: some View {
-        ConnectAppsScreen(model: model, close: close)
+        ConnectAppsScreen(model: model, focus: focus, close: close)
     }
 }
 #endif

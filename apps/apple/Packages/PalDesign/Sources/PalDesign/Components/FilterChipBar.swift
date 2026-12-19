@@ -44,34 +44,59 @@ public struct FilterChipBar<ID: Hashable & Sendable>: View {
     }
 }
 
+public enum FilterChipSelection: Sendable, Equatable {
+    case filled
+    case ringed
+}
+
 public struct FilterChipLabel: View {
     public let title: String
     public let isSelected: Bool
     public let trailingSymbol: String?
+    public let selection: FilterChipSelection
+    public let isCompact: Bool
 
     @Environment(\.hermesTheme) private var theme
 
-    public init(title: String, isSelected: Bool, trailingSymbol: String? = nil) {
+    public init(
+        title: String, isSelected: Bool, trailingSymbol: String? = nil, selection: FilterChipSelection = .filled, isCompact: Bool = false
+    ) {
         self.title = title
         self.isSelected = isSelected
         self.trailingSymbol = trailingSymbol
+        self.selection = selection
+        self.isCompact = isCompact
+    }
+
+    private var isFilled: Bool { isSelected && selection == .filled }
+
+    private var fill: Color {
+        if isFilled { return Color(theme.palette.chipSelectedFill) }
+        if isSelected { return PalTokens.elevated }
+        return Color(theme.palette.chipFill)
     }
 
     public var body: some View {
-        let ink = Color(isSelected ? theme.palette.chipSelectedText : theme.palette.chipText)
+        let ink = isFilled ? Color(theme.palette.chipSelectedText) : Color(theme.palette.chipText)
         HStack(spacing: 6) {
             Text(title)
                 .hermesText(.chip)
+                .fontWeight(isSelected && selection == .ringed ? .semibold : nil)
             if let trailingSymbol {
-                PalIcon(trailingSymbol, ink: isSelected ? .onInverseFill : .primary)
+                PalIcon(trailingSymbol, ink: isFilled ? .onInverseFill : .primary)
                     .font(.ramp(iOS: .caption2, mac: .caption, weight: .semibold))
                     .accessibilityHidden(true)
             }
         }
         .foregroundStyle(ink)
         .padding(.horizontal, PalMetrics.chipHorizontalPadding)
-        .frame(minHeight: PalMetrics.chipHeight)
-        .background(Color(isSelected ? theme.palette.chipSelectedFill : theme.palette.chipFill), in: Capsule())
+        .frame(minHeight: isCompact ? PalMetrics.chipCompactHeight : PalMetrics.chipHeight)
+        .background(fill, in: Capsule())
+        .overlay {
+            if isSelected, selection == .ringed {
+                Capsule().strokeBorder(PalTokens.textPrimary, lineWidth: 1.5)
+            }
+        }
         .contentShape(Capsule())
     }
 }
@@ -80,18 +105,25 @@ public struct FilterChip: View {
     public let title: String
     public let isSelected: Bool
     public let accessibilityIdentifier: String
+    public let selection: FilterChipSelection
+    public let isCompact: Bool
     public let action: () -> Void
 
-    public init(title: String, isSelected: Bool, accessibilityIdentifier: String, action: @escaping () -> Void) {
+    public init(
+        title: String, isSelected: Bool, selection: FilterChipSelection = .filled, isCompact: Bool = false,
+        accessibilityIdentifier: String, action: @escaping () -> Void
+    ) {
         self.title = title
         self.isSelected = isSelected
+        self.selection = selection
+        self.isCompact = isCompact
         self.accessibilityIdentifier = accessibilityIdentifier
         self.action = action
     }
 
     public var body: some View {
         Button(action: action) {
-            FilterChipLabel(title: title, isSelected: isSelected)
+            FilterChipLabel(title: title, isSelected: isSelected, selection: selection, isCompact: isCompact)
         }
         .buttonStyle(.plain)
         .accessibilityAddTraits(isSelected ? .isSelected : [])

@@ -4,122 +4,67 @@ import PalRoster
 import SwiftUI
 
 struct MacRenameBot: View {
-    let bot: BotRow
-    let roster: RosterModel
     let router: AppRouter
 
-    @Environment(\.hermesTheme) private var theme
-    @FocusState private var focused: Bool
-    @State private var name: String
-    @State private var isSaving = false
-    @State private var failure: BotAdminError?
+    @LazyState private var model: RenameBotModel
+    @State private var isFocused = false
 
     init(bot: BotRow, roster: RosterModel, router: AppRouter) {
-        self.bot = bot
-        self.roster = roster
         self.router = router
-        _name = State(initialValue: bot.displayName)
-    }
-
-    private var trimmed: String { name.trimmingCharacters(in: .whitespacesAndNewlines) }
-
-    private var canSave: Bool {
-        !isSaving && !trimmed.isEmpty && trimmed.count <= BotAdmin.maximumTitleLength && trimmed != bot.displayName
+        _model = LazyState { RenameBotModel(bot: bot, roster: roster) }
     }
 
     var body: some View {
-        VStack(spacing: 0) {
-            Text("Rename Bot")
-                .font(.body)
-                .foregroundStyle(PalTokens.textPrimary)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .padding(.horizontal, 15)
-                .padding(.leading, PalMetrics.macPanelTitleClearance)
-                .frame(height: 49)
-                .accessibilityAddTraits(.isHeader)
-            PalHairline(color: PalTokens.panelBorder)
-            VStack(alignment: .leading, spacing: 8) {
-                PalTextField("", text: $name)
-                    .font(.body)
-                    .foregroundStyle(PalTokens.textPrimary)
-                    .focused($focused)
-                    .onSubmit(save)
-                    .padding(.horizontal, 12)
-                    .frame(height: 34)
-                    .overlay(RoundedRectangle(cornerRadius: 8, style: .continuous).strokeBorder(PalTokens.fieldBorder, lineWidth: 1))
-                    .accessibilityLabel(Text("Bot name"))
-                    .accessibilityIdentifier("renameBotField")
-                if let message = errorMessage {
-                    Text(message)
-                        .font(.subheadline)
-                        .foregroundStyle(Color(theme.palette.destructive))
-                        .accessibilityIdentifier("renameBotError")
+        MacBotFormPanel(title: "Rename Bot") {
+            VStack(alignment: .leading, spacing: 10) {
+                HStack(alignment: .top, spacing: 12) {
+                    Color.clear
+                        .frame(width: Self.avatarSize, height: BotFormStyle.panel.fieldMinHeight)
+                        .overlay {
+                            BotAvatarView(spec: model.bot.spec, size: Self.avatarSize, animated: false)
+                                .accessibilityHidden(true)
+                        }
+                    BotNameField(
+                        text: $model.name, isFocused: $isFocused, state: model.nameState, failure: model.failureMessage,
+                        style: .panel, alignment: .leading, fieldIdentifier: "renameBotField", errorIdentifier: "renameBotError",
+                        onSubmit: save
+                    )
                 }
+                Text("Chats, files and routines stay with the bot.")
+                    .hermesText(.footnoteCaption)
+                    .foregroundStyle(PalTokens.textSecondary)
+                    .padding(.leading, Self.avatarSize + 12)
+                    .frame(maxWidth: .infinity, alignment: .leading)
             }
-            .padding(.horizontal, 15)
-            .padding(.top, 16)
-            .padding(.bottom, 16)
-            PalHairline(color: PalTokens.panelBorder)
-            footer
+            .padding(.horizontal, 24)
+            .padding(.top, 8)
+            .padding(.bottom, 20)
+            .disabled(model.isSaving)
+        } footer: {
+            MacModalActions(
+                isBusy: model.isSaving,
+                canConfirm: model.canSave,
+                confirmTitle: "Save",
+                busyTitle: "Saving…",
+                cancelIdentifier: "renameBotCancel",
+                confirmIdentifier: "renameBotSave",
+                onCancel: { router.renamingBot = nil },
+                onConfirm: save
+            )
         }
         .task {
-            for _ in 0..<10 where !focused {
-                focused = true
+            for _ in 0..<10 where !isFocused {
+                isFocused = true
                 try? await Task.sleep(for: .milliseconds(120))
             }
         }
-        .palEscapePolicy(EscapePolicy(blocking: .inFlight, when: isSaving))
+        .palEscapePolicy(EscapePolicy(blocking: .inFlight, when: model.isSaving))
     }
 
-    private var errorMessage: LocalizedStringKey? {
-        switch failure {
-        case .invalidName: "Choose a name between 1 and 60 characters."
-        case .permissionDenied: "This device isn't allowed to change bots."
-        case .botNotFound: "That bot no longer exists."
-        case .conflict: "Another device changed this bot at the same time. Try again."
-        case nil: nil
-        default: "Couldn't rename the bot. Try again."
-        }
-    }
-
-    private var footer: some View {
-        HStack(spacing: 7) {
-            Spacer()
-            Button("Cancel") { router.renamingBot = nil }
-                .glassButtonStyle()
-                .palCancelShortcut()
-                .accessibilityIdentifier("renameBotCancel")
-            Button {
-                save()
-            } label: {
-                HStack(spacing: 6) {
-                    if isSaving { ProgressView().controlSize(.small) }
-                    Text("Save")
-                }
-            }
-            .glassButtonStyle(prominent: true)
-            .disabled(!canSave)
-            .accessibilityIdentifier("renameBotSave")
-        }
-        .padding(.trailing, 11)
-        .frame(height: 52)
-    }
+    private static let avatarSize: CGFloat = 44
 
     private func save() {
-        guard canSave else { return }
-        isSaving = true
-        failure = nil
-        Task {
-            defer { isSaving = false }
-            do {
-                try await roster.rename(bot, to: trimmed)
-                roster.pushChatIcon(for: bot.name, spec: bot.spec)
-                router.renamingBot = nil
-            } catch is CancellationError {
-            } catch {
-                failure = BotAdminError.classify(error)
-            }
-        }
+        Task { if await model.save() { router.renamingBot = nil } }
     }
 }
 #endif

@@ -58,6 +58,7 @@ final class AppRouter {
     let searchScopes: [SearchScope] = [.all, .messages, .bots]
     private(set) var capabilities: Set<AppCapability>
     private(set) var connectAppsProfile: String?
+    private(set) var connectAppsFocus: String?
     private(set) var settingsRoute: SettingsRoute?
     private(set) var settingsWindowRequests = 0
     @ObservationIgnored private var shareAsTemplateHandler: ((String) -> Void)?
@@ -87,8 +88,9 @@ final class AppRouter {
         #endif
     }
 
-    func presentConnectApps(profile: String? = nil) {
+    func presentConnectApps(profile: String? = nil, focus appID: String? = nil) {
         connectAppsProfile = profile
+        connectAppsFocus = appID
         sheet = .connectApps
     }
 

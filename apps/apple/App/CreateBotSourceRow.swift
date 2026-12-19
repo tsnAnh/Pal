@@ -4,6 +4,7 @@ import SwiftUI
 struct CreateBotSourceRow: View {
     @Bindable var model: CreateBotModel
     let roster: RosterModel
+    let style: BotFormStyle
 
     @Environment(\.hermesTheme) private var theme
 
@@ -27,6 +28,7 @@ struct CreateBotSourceRow: View {
             Text("Start from")
                 .hermesText(.rowTitle)
                 .foregroundStyle(Color(theme.palette.textPrimary))
+                .fixedSize(horizontal: false, vertical: true)
             Spacer(minLength: 12)
             Picker("Start from", selection: $model.cloneFrom) {
                 ForEach(sources) { source in Text(source.title).tag(source.name) }
@@ -37,6 +39,14 @@ struct CreateBotSourceRow: View {
             .accessibilityLabel(Text("Start from"))
             .accessibilityIdentifier("createBotStartFrom")
         }
-        .padding(.horizontal, PalMetrics.nameFieldHorizontalMargin)
+        .padding(.horizontal, 16)
+        .frame(minHeight: PalMetrics.rowMinimumHeight)
+        .background(cardFill, in: shape)
+        .overlay(shape.strokeBorder(style == .panel ? PalTokens.panelBorder : Color.clear, lineWidth: 1))
+        .accessibilityElement(children: .contain)
     }
+
+    private var shape: RoundedRectangle { RoundedRectangle(cornerRadius: style.fieldRadius, style: .continuous) }
+
+    private var cardFill: Color { style == .panel ? PalTokens.content : PalTokens.elevated }
 }

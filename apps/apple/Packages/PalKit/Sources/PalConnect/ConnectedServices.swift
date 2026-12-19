@@ -47,3 +47,30 @@ public struct ConnectedServices: Sendable, Equatable {
         }
     }
 }
+
+public struct BotConnectedApp: Identifiable, Sendable, Equatable {
+    public enum Health: Sendable, Equatable {
+        case connected
+        case signInExpired
+    }
+
+    public let app: ConnectApp
+    public let health: Health
+
+    public var id: String { app.id }
+
+    public var line: String { app.accountLine ?? app.category }
+}
+
+extension ConnectCatalog {
+    public var botApps: [BotConnectedApp] {
+        let apps = apps.compactMap { app -> BotConnectedApp? in
+            switch app.state {
+            case .connected: BotConnectedApp(app: app, health: .connected)
+            case .needsAuthorization: BotConnectedApp(app: app, health: .signInExpired)
+            case .disconnected, .needsSetup: nil
+            }
+        }
+        return apps.filter { $0.health == .signInExpired } + apps.filter { $0.health == .connected }
+    }
+}

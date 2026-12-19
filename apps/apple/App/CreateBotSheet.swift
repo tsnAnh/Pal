@@ -9,7 +9,9 @@ struct CreateBotSheet: View {
     let roster: RosterModel
     let router: AppRouter
 
-    @FocusState private var nameFocused: Bool
+    @State private var nameFocused = false
+
+    private static let margin: CGFloat = 20
 
     var body: some View {
         SheetChrome(
@@ -20,15 +22,29 @@ struct CreateBotSheet: View {
             content: {
                 ScrollView {
                     VStack(spacing: 0) {
-                        CreateBotPreview(spec: model.spec)
-                            .frame(width: PalMetrics.createPreviewBox, height: PalMetrics.createPreviewBox)
-                            .padding(.top, 33)
-                        CreateBotNameField(model: model, focused: $nameFocused)
-                            .padding(.top, 60)
-                        BotLookPicker(shape: $model.shape, colorHex: $model.colorHex, seed: model.seed)
-                            .padding(.top, 26)
-                        CreateBotSourceRow(model: model, roster: roster)
-                            .padding(.top, 20)
+                        CreateBotPreview(spec: model.spec, size: Self.previewSize)
+                            .padding(.top, 4)
+                        BotNameField(
+                            text: $model.name, isFocused: $nameFocused, state: model.nameState, failure: failureMessage,
+                            style: .sheet, onSubmit: { nameFocused = false }
+                        )
+                        .padding(.horizontal, Self.margin)
+                        .padding(.top, 16)
+                        BotLookCaption(title: "Shape", style: .sheet)
+                            .padding(.horizontal, Self.margin + 4)
+                            .padding(.top, 16)
+                        CreateBotShapeGrid(model: model, metrics: .phone)
+                            .padding(.horizontal, Self.margin)
+                            .padding(.top, 8)
+                        BotLookCaption(title: "Colour", style: .sheet)
+                            .padding(.horizontal, Self.margin + 4)
+                            .padding(.top, 16)
+                        CreateBotSwatchGrid(model: model, metrics: .phone, columns: 6)
+                            .padding(.horizontal, Self.margin)
+                            .padding(.top, 8)
+                        CreateBotSourceRow(model: model, roster: roster, style: .sheet)
+                            .padding(.horizontal, Self.margin)
+                            .padding(.top, 24)
                         CreateBotImportRow(importer: importer, roster: roster, router: router)
                             .padding(.top, 14)
                     }
@@ -36,62 +52,25 @@ struct CreateBotSheet: View {
                 }
                 .scrollBounceBehavior(.basedOnSize)
                 .scrollDismissesKeyboard(.interactively)
+                .palHardScrollEdge(for: .bottom)
+                .disabled(model.isCreating)
                 .sheetBottomAction(keyboardUp: nameFocused) {
                     CreateBotConfirmButton(model: model, roster: roster, router: router) { nameFocused = false }
                 }
             }
         )
         .interactiveDismissDisabled(model.isCreating)
+        .trackingTakenNames(of: roster, in: model)
     }
+
+    static let previewSize: CGFloat = 124
+
+    private var failureMessage: LocalizedStringKey? { model.failure?.message }
 }
 
-private struct CreateBotNameField: View {
-    @Bindable var model: CreateBotModel
-    var focused: FocusState<Bool>.Binding
-
-    @Environment(\.hermesTheme) private var theme
-
-    private var shape: RoundedRectangle { RoundedRectangle(cornerRadius: 12, style: .continuous) }
-
-    var body: some View {
-        VStack(spacing: 8) {
-            PalTextField(
-                "",
-                text: $model.name,
-                prompt: Text("Name your Bot")
-            )
-            .hermesText(.nameField)
-            .multilineTextAlignment(.center)
-            .foregroundStyle(PalTokens.textPrimary)
-            .focused(focused)
-            .submitLabel(.done)
-            .onSubmit { focused.wrappedValue = false }
-            .frame(height: PalMetrics.nameFieldHeight)
-            .background(PalTokens.elevated, in: shape)
-            .overlay(shape.strokeBorder(PalTokens.fieldBorder, lineWidth: 1))
-            .contentShape(shape)
-            .onTapGesture { focused.wrappedValue = true }
-            .accessibilityLabel(Text("Bot name"))
-            .accessibilityIdentifier("botNameField")
-            if let message = errorMessage {
-                Text(message)
-                    .hermesText(.footnoteCaption)
-                    .foregroundStyle(Color(theme.palette.destructive))
-                    .accessibilityIdentifier("createBotError")
-            }
-        }
-        .padding(.horizontal, PalMetrics.nameFieldHorizontalMargin)
-    }
-
-    private var errorMessage: LocalizedStringKey? {
-        if model.isNameRejected { return "Use letters or numbers, and a name that isn't reserved." }
-        switch model.failure {
-        case .nameTaken: return "A bot with that name already exists."
-        case .invalidName: return "That name can't be used."
-        case .permissionDenied: return "This device isn't allowed to create bots."
-        case .unavailable: return "Couldn't create the bot. Try again."
-        case nil: return nil
-        }
+extension View {
+    func trackingTakenNames(of roster: RosterModel, in model: CreateBotModel) -> some View {
+        onChange(of: roster.bots.map(\.name), initial: true) { _, names in model.takenSlugs = Set(names) }
     }
 }
 
@@ -117,6 +96,7 @@ private struct CreateBotConfirmButton: View {
 
 struct CreateBotPreview: View {
     let spec: BotAvatarSpec
+    var size: CGFloat = PalMetrics.createPreviewBox
 
     private enum Phase { case entering, live }
 
@@ -136,11 +116,12 @@ struct CreateBotPreview: View {
                     .transition(.opacity)
             case .live:
                 BotAvatarView(spec: spec, size: PalMetrics.createPreviewFrame, mood: mood)
+                    .scaleEffect(size / PalMetrics.createPreviewFrame)
                     .transition(.scale(scale: 0.2).combined(with: .opacity))
             }
         }
         .animation(.spring(response: 0.45, dampingFraction: 0.62), value: phase)
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .frame(width: size, height: size)
         .task(id: bounce) { await run() }
         .onChange(of: spec) { bounce += 1 }
         .accessibilityElement(children: .ignore)

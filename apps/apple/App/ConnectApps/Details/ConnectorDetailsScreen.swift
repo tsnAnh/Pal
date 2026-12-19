@@ -19,9 +19,9 @@ struct ConnectorDetailsScreen: View {
 
     private var margin: CGFloat {
         #if os(macOS)
-        28
+        ConnectMetrics.paneMargin
         #else
-        sizeClass == .regular ? 40 : PalMetrics.screenMargin
+        sizeClass == .regular ? 40 : ConnectMetrics.groupMargin
         #endif
     }
 
@@ -32,7 +32,10 @@ struct ConnectorDetailsScreen: View {
             .background(surface.ignoresSafeArea())
             .environment(\.detailsMargin, margin)
             .task { await model.refresh() }
+            .task(id: model.signIn?.id) { await model.signIn?.start() }
             .onChange(of: model.current.state) { _, _ in Task { await model.refresh() } }
+            .onChange(of: model.signIn?.phase) { _, phase in model.signInPhaseChanged(phase) }
+            .onDisappear { Task { await model.endSignIn() } }
             .modifier(ConnectorDetailsChrome(back: back))
     }
 
@@ -40,40 +43,77 @@ struct ConnectorDetailsScreen: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 0) {
                 header
-                if model.app == nil { unavailable } else { sections }
+                if model.app == nil {
+                    unavailable
+                } else {
+                    ConnectorStatusBlock(model: model)
+                    sections
+                }
             }
             .padding(.bottom, PalMetrics.cardGap)
         }
         .scrollDismissesKeyboard(.interactively)
     }
 
+    private var tile: some View {
+        ConnectorLogoTile(app: model.current, size: ConnectMetrics.heroTileSize, radius: ConnectMetrics.heroTileRadius)
+    }
+
+    private var nameText: some View {
+        Text(model.current.name)
+            .font(.ramp(iOS: .title2, mac: .title2, weight: .semibold))
+            .foregroundStyle(PalTokens.textPrimary)
+            .accessibilityAddTraits(.isHeader)
+            .accessibilityIdentifier("connectorDetailsName")
+    }
+
+    @ViewBuilder
+    private var sublineText: some View {
+        if !model.subline.isEmpty {
+            Text(model.subline)
+                .font(.subheadline)
+                .foregroundStyle(PalTokens.textSecondary)
+                .accessibilityIdentifier("connectorDetailsSubline")
+        }
+    }
+
+    @ViewBuilder
     private var header: some View {
-        let app = model.current
-        return VStack(alignment: .leading, spacing: 0) {
+        VStack(alignment: .leading, spacing: 0) {
+            #if os(macOS)
             HStack(spacing: 14) {
-                ConnectorLogoTile(app: app)
-                    .scaleEffect(56 / ConnectRowMetrics.tileSize)
-                    .frame(width: 56, height: 56)
-                Text(app.name)
-                    .font(.title2.weight(.semibold))
-                    .foregroundStyle(PalTokens.textPrimary)
-                    .lineLimit(1)
-                    .truncationMode(.tail)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .accessibilityAddTraits(.isHeader)
-                    .accessibilityIdentifier("connectorDetailsName")
+                tile
+                VStack(alignment: .leading, spacing: 2) {
+                    nameText.lineLimit(1).truncationMode(.tail)
+                    sublineText.lineLimit(1)
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
                 if model.app != nil { primaryAction }
             }
             .padding(.horizontal, margin)
-            .padding(.top, 6)
-            if case .catalog(let entry) = app.source, !entry.description.isEmpty {
+            .padding(.top, 8)
+            #else
+            VStack(spacing: 6) {
+                tile
+                    .padding(.bottom, 6)
+                nameText.multilineTextAlignment(.center)
+                sublineText.multilineTextAlignment(.center)
+                if model.app != nil { primaryAction.padding(.top, 14) }
+            }
+            .frame(maxWidth: .infinity)
+            .padding(.horizontal, margin)
+            .padding(.top, 8)
+            #endif
+            if case .catalog(let entry) = model.current.source, !entry.description.isEmpty {
                 Text(entry.description)
                     .font(.ramp(iOS: .subheadline, mac: .body))
                     .foregroundStyle(PalTokens.textSecondary)
                     .lineSpacing(2)
+                    .multilineTextAlignment(ConnectMetrics.detailTextAlignment)
                     .fixedSize(horizontal: false, vertical: true)
+                    .frame(maxWidth: .infinity, alignment: ConnectMetrics.detailFrameAlignment)
                     .padding(.horizontal, margin)
-                    .padding(.top, 12)
+                    .padding(.top, 14)
                     .accessibilityIdentifier("connectorDetailsDescription")
             }
         }
@@ -81,16 +121,32 @@ struct ConnectorDetailsScreen: View {
 
     @ViewBuilder
     private var primaryAction: some View {
-        if model.isConnected {
-            Button("Disconnect") { model.disconnect() }
-                .glassButtonStyle()
-                .disabled(model.isBusy)
-                .accessibilityIdentifier("connectorDetailsDisconnect")
+        if model.isConnected, let expired = model.accountNeedingSignIn {
+            VStack(spacing: 10) {
+                ConnectorInkButton(
+                    title: String(localized: "Sign in again"),
+                    identifier: "connectorDetailsSignInAgain",
+                    isBusy: model.accountBusy.contains(expired.name)
+                ) { model.signInAgain(expired.name) }
+                    .disabled(model.isWorking)
+                Button("Disconnect", role: .destructive) { model.disconnect() }
+                    .buttonStyle(.borderless)
+                    .disabled(model.isWorking)
+                    .accessibilityIdentifier("connectorDetailsDisconnect")
+            }
+        } else if model.isConnected {
+            Button { model.disconnect() } label: {
+                Text("Disconnect").frame(maxWidth: ConnectMetrics.inkButtonWidth, minHeight: ConnectMetrics.inkButtonHeight)
+            }
+            .glassButtonStyle()
+            .buttonBorderShape(.capsule)
+            .disabled(model.isWorking)
+            .accessibilityIdentifier("connectorDetailsDisconnect")
+        } else if model.signInInProgress, ConnectMetrics.waitsInHeader {
+            ConnectorWaitingCapsule()
         } else if let title = model.rowState.actionTitle {
-            Button(title) { model.connect() }
-                .glassButtonStyle(prominent: true)
-                .disabled(model.isBusy)
-                .accessibilityIdentifier("connectorDetailsConnect")
+            ConnectorInkButton(title: title, identifier: "connectorDetailsConnect", isBusy: false) { model.connect() }
+                .disabled(model.isWorking)
         }
     }
 
@@ -103,12 +159,6 @@ struct ConnectorDetailsScreen: View {
         }
         let information = ConnectorInformation.rows(for: model.current)
         if !information.isEmpty { ConnectorInformationCard(rows: information) }
-        if !model.isConnected {
-            ConnectorDetailsFootnote(
-                text: String(localized: "Accounts, tools and skills appear after you connect."),
-                identifier: "connectorDetailsNotConnectedNote", solo: true
-            )
-        }
     }
 
     private var unavailable: some View {
@@ -146,6 +196,9 @@ private struct ConnectorDetailsChrome: ViewModifier {
             .accessibilityElement(children: .contain)
             .accessibilityIdentifier("connectorDetails")
             .padding(.top, MacMetrics.topBarHeight)
+            .overlay(alignment: .top) {
+                ConnectMacTitleBar(title: String(localized: "Connect apps"), trailing: { EmptyView() })
+            }
             .overlay(alignment: .topLeading) {
                 SheetGlassButton(leading: .back, clear: true, accessibilityIdentifier: "connectorDetailsBack", action: back)
                     .padding(.top, PalMetrics.macPanelCloseTopInset)

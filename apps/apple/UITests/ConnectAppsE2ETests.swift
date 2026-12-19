@@ -108,11 +108,7 @@ final class ConnectAppsE2ETests: ConnectAppsTestCase {
     func test1SectionsSearchAndNoDeviceSwitches() throws {
         let app = launchConnectApps()
         waitForCatalog(app)
-        #if os(macOS)
-        XCTAssertTrue(app.staticTexts["Connect Apps"].exists)
-        #else
         XCTAssertTrue(app.staticTexts["Connect apps"].exists)
-        #endif
         XCTAssertFalse(app.buttons["connectedCountButton"].exists, "the Connected section replaces the count button")
         XCTAssertFalse(app.buttons["connectAppsChips-all"].exists, "sections replace the filter chips")
         let deviceSection = app.descendants(matching: .any)["connectAppsSection-device-this-device"]
@@ -183,7 +179,9 @@ final class ConnectAppsE2ETests: ConnectAppsTestCase {
         if keyboard.exists { XCTAssertLessThanOrEqual(add.frame.maxY, keyboard.frame.minY, "add button not under the keyboard") }
 
         search.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: "zzzz no such app".count))
-        for _ in 0..<20 where !(add.exists && add.isHittable) { app.swipeUp() }
+        let from = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
+        let to = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.25))
+        for _ in 0..<40 where !(add.exists && add.isHittable) { from.press(forDuration: 0.05, thenDragTo: to) }
         XCTAssertTrue(add.isHittable, "long list scrolls to the add button with search focused")
         if keyboard.exists { XCTAssertLessThanOrEqual(add.frame.maxY, keyboard.frame.minY, "add button not under the keyboard") }
         add.tap()

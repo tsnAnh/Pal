@@ -9,7 +9,6 @@ App/Chat/MessageMenu.swift:.sheet(  iOS-only message action sheet (#if os(iOS)),
 App/PalApp.swift:.sheet(  iOS system sheet; its SheetChrome Close carries the shared cancel shortcut (iPad hardware keyboard)
 App/Platform/InAppBrowser.swift:.fullScreenCover(  iOS-only Safari view controller, Done is owned by SFSafariViewController
 App/Platform/InAppBrowser.swift:.sheet(  Mac browser sheet; its BrowserFrame content registers .palEscape(.native)
-App/Profile/BotManagementDialogs.swift:.alert(  iOS-only system alert inside .iOSOnly; Mac uses macAlert, and a system alert's Cancel button closes on ESC
 App/Profile/BotModelView.swift:.sheet(  iOS system sheets; BotModelPicker's SheetChrome Close carries the shared cancel shortcut and the key-entry sheet closes through its page back
 App/Mac/MacModelProviders.swift:.popover(  Mac popover; its MacProviderAddressEditor content registers .palEscape(.native)
 App/Platform/MediaFileActions.swift:NSAlert  owned by the media preview units, migrate to PalAlert after they merge

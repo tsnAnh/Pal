@@ -192,8 +192,9 @@ final class EditBotModel: Identifiable {
             return false
         }
         original = BotProfileEditSeed(name: trimmedName, look: look, photo: photo)
+        let personaSaved = await savePersona(profile.name)
         await onSaved(looksChanged || photoTouched ? previewSpec : nil, photo, photoTouched)
-        return await savePersona(profile.name)
+        return personaSaved
     }
 
     private func savePersona(_ profileName: String) async -> Bool {

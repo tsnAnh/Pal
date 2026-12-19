@@ -79,7 +79,7 @@ final class ConnectAppsPhoneE2ETests: ConnectAppsTestCase {
     private func searchAndConnect(_ app: XCUIApplication, _ text: String) {
         search(app, text)
         waitFor(element(app, id: "connectApp-connector:deepwiki"), timeout: 30, "Deepwiki result")
-        XCTAssertFalse(app.buttons["connectAppsChip-all"].isSelected, "no chip is selected while searching")
+        XCTAssertFalse(app.buttons["connectAppsChip-all"].exists, "the chips step aside while searching")
         let connect = action(app, "deepwiki")
         waitFor(connect, timeout: 30, "Deepwiki action")
         XCTAssertEqual(connect.label, "Connect")
