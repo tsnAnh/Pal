@@ -52,6 +52,7 @@ struct CreateBotSheet: View {
                 }
                 .scrollBounceBehavior(.basedOnSize)
                 .scrollDismissesKeyboard(.interactively)
+                .palHardScrollEdge(for: .bottom)
                 .disabled(model.isCreating)
                 .sheetBottomAction(keyboardUp: nameFocused) {
                     CreateBotConfirmButton(model: model, roster: roster, router: router) { nameFocused = false }
