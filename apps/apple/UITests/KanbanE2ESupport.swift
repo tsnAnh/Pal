@@ -21,6 +21,17 @@ class KanbanE2ETestCase: E2ETestCase {
     }
     #endif
 
+    func revealKanbanEntry(_ app: XCUIApplication) -> XCUIElement {
+        #if os(iOS)
+        let account = app.buttons["userAvatarButton"]
+        waitFor(account, timeout: 20, "account button")
+        account.hit()
+        #endif
+        let entry = app.buttons["kanbanButton"]
+        waitFor(entry, timeout: 20, "Pal Kanban entry")
+        return entry
+    }
+
     func any(_ app: XCUIApplication, _ identifier: String) -> XCUIElement {
         app.descendants(matching: .any)[identifier]
     }

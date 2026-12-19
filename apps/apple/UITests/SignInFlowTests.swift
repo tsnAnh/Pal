@@ -17,12 +17,7 @@ final class SignInFlowTests: E2ETestCase {
         XCTAssertFalse(consent.exists, "sign-in must not ask to open a web authentication session")
         #endif
 
-        app.buttons["userAvatarButton"].hit()
-        #if os(macOS)
-        waitFor(app.buttons["accountMenuSettings"], timeout: 10, "account menu")
-        app.buttons["accountMenuSettings"].hit()
-        #endif
-        waitFor(app.descendants(matching: .any)["settingsSheet"], timeout: 15, "settings sheet")
+        openSettingsFromAccount(app)
         #if os(macOS)
         let account = app.descendants(matching: .any)["settingsAccountRow"]
         #else
