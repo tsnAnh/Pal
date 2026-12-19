@@ -15,7 +15,7 @@ enum StepFlowLayout {
     var showsChecklist: Bool { self == .rail }
     var showsSegments: Bool { self != .rail }
     var fillsWidth: Bool { self == .stacked }
-    var keepsLinksInContent: Bool { self == .stepper }
+    var keepsLinksInContent: Bool { self != .rail }
 
     func footerLayout(at size: DynamicTypeSize) -> StepFlowLayout {
         size.isAccessibilitySize ? .stacked : self
@@ -35,10 +35,8 @@ enum StepFlowLayout {
 }
 
 enum StepperMetrics {
-    static let barMargin: CGFloat = 20
     static let contentMargin: CGFloat = 24
     static let contentTop: CGFloat = 22
-    static let logoSize: CGFloat = 28
 }
 
 private struct StepTitleStyle: ViewModifier {
@@ -46,8 +44,8 @@ private struct StepTitleStyle: ViewModifier {
 
     func body(content: Content) -> some View {
         switch layout {
-        case .stepper: content.font(.title3.weight(.semibold))
-        case .stacked, .rail: content.hermesText(.sheetTitle)
+        case .stepper, .stacked: content.font(.title2.weight(.semibold))
+        case .rail: content.hermesText(.sheetTitle)
         }
     }
 }

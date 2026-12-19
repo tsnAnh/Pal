@@ -138,89 +138,67 @@ struct OwnerIntroSheet: View {
     @FocusState private var nameFocused: Bool
 
     var body: some View {
-        MacOverflowScroll {
-            VStack(spacing: 0) {
-                switch model.step {
-                case .form: form
-                case .crop(let crop):
+        SheetChrome(
+            title: String(localized: "Welcome to Pal"),
+            accessibilityIdentifier: "ownerIntro",
+            leadingAccessibilityIdentifier: "ownerIntroClose",
+            onLeading: model.escape
+        ) {
+            switch model.step {
+            case .form: form
+            case .crop(let crop):
+                MacOverflowScroll {
                     OwnerPhotoCropStep(model: crop, cancel: model.cancelCrop)
                         .padding(.top, 8)
-                case .saved: saved
+                        .frame(maxWidth: .infinity)
                 }
+            case .saved: saved
             }
-            .frame(maxWidth: 480)
-            .padding(.top, 28)
-            .padding(.bottom, 16)
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
         .palEscapePolicy(EscapePolicy(blocking: .inFlight, when: model.isSaving))
-        .accessibilityElement(children: .contain)
-        .accessibilityIdentifier("ownerIntro")
     }
 
     private var form: some View {
         VStack(spacing: 0) {
-            Spacer(minLength: 0)
-            SetupStepBar(step: 2, total: 2, identifier: "ownerIntroStep")
-                .padding(.bottom, 14)
-            Text("What should your bots call you?")
-                .font(.title3.weight(.semibold))
-                .foregroundStyle(PalTokens.textPrimary)
-                .multilineTextAlignment(.center)
-                .accessibilityAddTraits(.isHeader)
-                .accessibilityIdentifier("ownerIntroTitle")
-            Text("They'll use this name when they talk to you. A photo is optional, and you can change both in Settings.")
-                .font(.body)
-                .foregroundStyle(PalTokens.textSecondary)
-                .multilineTextAlignment(.center)
-                .frame(maxWidth: 380)
-                .padding(.top, 8)
-            InitialAvatar(initial: model.letter, diameter: 96, photo: model.photo)
-                .padding(.top, 18)
-                .accessibilityElement(children: .ignore)
-                .accessibilityLabel(Text("Your picture"))
-                .accessibilityIdentifier("ownerIntroAvatar")
-            photoPills
-                .padding(.top, 10)
-            Text(model.photoProblem ?? " ")
-                .font(.subheadline)
-                .foregroundStyle(Color(theme.palette.destructive))
-                .multilineTextAlignment(.center)
-                .frame(minHeight: 18)
-                .padding(.vertical, 4)
-                .opacity(model.photoProblem == nil ? 0 : 1)
-                .accessibilityIdentifier("ownerIntroPhotoError")
-            nameField
-            Text(model.saveProblem ?? " ")
-                .font(.subheadline)
-                .foregroundStyle(Color(theme.palette.destructive))
-                .frame(maxWidth: .infinity, minHeight: 18, alignment: .leading)
-                .padding(.top, 6)
-                .padding(.leading, 2)
-                .opacity(model.saveProblem == nil ? 0 : 1)
-                .accessibilityIdentifier("ownerIntroSaveError")
-            Spacer(minLength: 12)
-            Button { Task { await model.save() } } label: {
-                HStack(spacing: 8) {
-                    if model.isSaving { ProgressView().controlSize(.small) }
-                    Text(model.saveProblem == nil ? "Continue" : "Try again")
+            MacOverflowScroll {
+                VStack(alignment: .leading, spacing: 0) {
+                    SetupStepBar(step: 2, total: 2, identifier: "ownerIntroStep", maxWidth: .infinity)
+                    Text("Step 2 of 2")
+                        .font(.caption)
+                        .foregroundStyle(PalTokens.textSecondary)
+                        .padding(.top, 6)
+                        .accessibilityHidden(true)
+                    Text("What should your bots call you?")
+                        .font(.title.weight(.bold))
+                        .foregroundStyle(PalTokens.textPrimary)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .padding(.top, 20)
+                        .accessibilityAddTraits(.isHeader)
+                        .accessibilityIdentifier("ownerIntroTitle")
+                    Text("They'll use this name when they talk to you. A photo is optional, and you can change both in Settings.")
+                        .font(.body)
+                        .foregroundStyle(PalTokens.textSecondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .padding(.top, 8)
+                    caption("Your name").padding(.top, 20)
+                    nameField
+                    problem(model.saveProblem, identifier: "ownerIntroSaveError")
+                    caption("Your picture").padding(.top, 10)
+                    HStack(spacing: 12) {
+                        InitialAvatar(initial: model.letter, diameter: 44, photo: model.photo)
+                            .accessibilityElement(children: .ignore)
+                            .accessibilityLabel(Text("Your picture"))
+                            .accessibilityIdentifier("ownerIntroAvatar")
+                        photoPills
+                    }
+                    problem(model.photoProblem, identifier: "ownerIntroPhotoError")
                 }
-                .foregroundStyle(PalTokens.inverseText)
-                .frame(maxWidth: .infinity, minHeight: 40)
+                .padding(.horizontal, StepperMetrics.contentMargin)
+                .padding(.top, 4)
+                .padding(.bottom, 16)
+                .frame(maxWidth: .infinity, alignment: .leading)
             }
-            .glassButtonStyle(prominent: true, tint: PalTokens.inverseFill)
-            .buttonBorderShape(.capsule)
-            .disabled(!model.canContinue)
-            .keyboardShortcut(.defaultAction)
-            .accessibilityIdentifier("ownerIntroContinue")
-            Button("Not now") { model.notNow() }
-                .buttonStyle(.plain)
-                .font(.body)
-                .foregroundStyle(PalTokens.textSecondary)
-                .frame(height: 32)
-                .padding(.top, 6)
-                .disabled(model.isSaving)
-                .accessibilityIdentifier("ownerIntroNotNow")
+            footer
         }
         .task {
             for _ in 0..<10 where !nameFocused {
@@ -230,25 +208,58 @@ struct OwnerIntroSheet: View {
         }
     }
 
+    private var footer: some View {
+        HStack(spacing: SetupFooterMetrics.mac.buttonSpacing) {
+            SetupQuietButton(title: String(localized: "Not now"), identifier: "ownerIntroNotNow") { model.notNow() }
+                .disabled(model.isSaving)
+            Spacer(minLength: 0)
+            SetupButton(
+                title: model.saveProblem == nil ? String(localized: "Continue") : String(localized: "Try again"),
+                kind: .primary,
+                isBusy: model.isSaving,
+                identifier: "ownerIntroContinue"
+            ) { Task { await model.save() } }
+            .disabled(!model.canContinue)
+            .keyboardShortcut(.defaultAction)
+        }
+        .setupFooter(fillsWidth: false)
+        .overlay(alignment: .top) { PalHairline(axis: .horizontal) }
+    }
+
+    private func caption(_ title: LocalizedStringKey) -> some View {
+        Text(title)
+            .font(.subheadline.weight(.semibold))
+            .foregroundStyle(PalTokens.textSecondary)
+            .padding(.bottom, 6)
+            .accessibilityHidden(true)
+    }
+
+    private func problem(_ message: String?, identifier: String) -> some View {
+        Text(message ?? " ")
+            .font(.subheadline)
+            .foregroundStyle(Color(theme.palette.destructive))
+            .fixedSize(horizontal: false, vertical: true)
+            .frame(maxWidth: .infinity, minHeight: 18, alignment: .leading)
+            .padding(.vertical, 4)
+            .opacity(message == nil ? 0 : 1)
+            .accessibilityHidden(message == nil)
+            .accessibilityIdentifier(identifier)
+    }
+
     private var photoPills: some View {
-        PalGlassContainer(spacing: 8) {
-            HStack(spacing: 8) {
-                if model.photo == nil {
-                    pill("Add photo", icon: "camera", identifier: "ownerIntroAddPhoto", action: model.choosePhoto)
-                } else {
-                    pill("Change photo", icon: "photo", identifier: "ownerIntroChangePhoto", action: model.choosePhoto)
-                    pill("Remove photo", icon: "trash", identifier: "ownerIntroRemovePhoto", action: model.removePhoto)
-                }
+        HStack(spacing: 8) {
+            if model.photo == nil {
+                pill("Add photo", icon: "camera", identifier: "ownerIntroAddPhoto", action: model.choosePhoto)
+            } else {
+                pill("Change photo", icon: "photo", identifier: "ownerIntroChangePhoto", action: model.choosePhoto)
+                pill("Remove photo", icon: "trash", identifier: "ownerIntroRemovePhoto", action: model.removePhoto)
             }
         }
     }
 
     private func pill(_ title: LocalizedStringKey, icon: String, identifier: String, action: @escaping () -> Void) -> some View {
         Button(action: action) {
-            HStack(spacing: 6) {
-                PalIcon(icon, ink: .onInverseFill).font(.body)
-                Text(title).font(.body)
-            }
+            Label(title, palIcon: icon)
         }
         .glassButtonStyle()
         .buttonBorderShape(.capsule)
@@ -263,11 +274,12 @@ struct OwnerIntroSheet: View {
             .foregroundStyle(PalTokens.textPrimary)
             .focused($nameFocused)
             .disabled(model.isSaving)
-            .padding(.horizontal, 12)
-            .frame(height: 38)
-            .background(PalTokens.control, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+            .padding(.horizontal, StepFieldMetrics.horizontalPadding)
+            .padding(.vertical, StepFieldMetrics.verticalPadding)
+            .frame(minHeight: StepFieldMetrics.minHeight)
+            .background(PalTokens.control, in: RoundedRectangle(cornerRadius: StepFieldMetrics.radius, style: .continuous))
             .overlay(
-                RoundedRectangle(cornerRadius: 12, style: .continuous)
+                RoundedRectangle(cornerRadius: StepFieldMetrics.radius, style: .continuous)
                     .strokeBorder(nameFocused ? PalTokens.textTertiary : PalTokens.fieldBorder, lineWidth: 1)
             )
             .opacity(model.isSaving ? 0.5 : 1)

@@ -14,12 +14,10 @@ struct StepFlowSegments: View {
             .accessibilityElement(children: .ignore)
             .accessibilityLabel(Text([engine.positionLabel, engine.automaticStepsNote].compactMap { $0 }.joined(separator: ". ")))
             .accessibilityIdentifier("stepFlowSegments")
-            if layout == .stacked {
-                Text(engine.positionLabel)
-                    .hermesText(.rowSubtitle)
-                    .foregroundStyle(PalTokens.textTertiary)
-                    .accessibilityIdentifier("stepFlowPosition")
-            }
+            Text(engine.positionLabel)
+                .font(.caption)
+                .foregroundStyle(PalTokens.textSecondary)
+                .accessibilityIdentifier("stepFlowPosition")
             if let note = engine.automaticStepsNote {
                 Text(note)
                     .hermesText(.rowSubtitle)
@@ -28,14 +26,13 @@ struct StepFlowSegments: View {
                     .accessibilityHidden(true)
             }
         }
-        .padding(.horizontal, layout == .stepper ? StepperMetrics.barMargin : PalMetrics.screenMargin)
+        .padding(.horizontal, layout == .stepper ? StepperMetrics.contentMargin : PalMetrics.screenMargin)
         .padding(.bottom, layout == .stepper ? 0 : PalMetrics.captionToCardGap)
     }
 
     private func segment(_ row: StepFlowEngine.Row) -> some View {
         Capsule()
             .fill(fill(row.state))
-            .opacity(layout != .stepper && row.state == .current ? 0.55 : 1)
             .overlay {
                 if row.isAutomatic {
                     Capsule().strokeBorder(PalTokens.textTertiary, style: StrokeStyle(lineWidth: 1, dash: [3, 2]))
@@ -46,8 +43,7 @@ struct StepFlowSegments: View {
 
     private func fill(_ state: StepFlowEngine.RowState) -> Color {
         switch state {
-        case .done: PalTokens.textSecondary
-        case .current: PalTokens.textPrimary
+        case .done, .current: PalTokens.textPrimary
         case .upcoming: PalTokens.control
         }
     }
@@ -150,16 +146,21 @@ struct StepFlowCalmView: View {
     }
 
     var body: some View {
+        ViewThatFits(in: .vertical) {
+            stack
+            ScrollView { stack.frame(maxWidth: .infinity) }
+        }
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier(identifier)
+    }
+
+    private var stack: some View {
         VStack(spacing: 14) {
             switch copy.mark {
             case .spinner:
                 ProgressView().controlSize(.extraLarge)
             case .success:
-                PalIcon("checkmark", ink: .success)
-                    .font(.ramp(iOS: .title2, mac: .largeTitle))
-                    .frame(width: 54, height: 54)
-                    .background(PalTokens.control, in: Circle())
-                    .accessibilityHidden(true)
+                StepFlowSuccessMark()
             case .pending:
                 PalIcon("clock", ink: .secondary)
                     .font(.ramp(iOS: .title2, mac: .largeTitle))
@@ -168,9 +169,10 @@ struct StepFlowCalmView: View {
                     .accessibilityHidden(true)
             }
             Text(copy.title)
-                .hermesText(.sheetTitle)
+                .font(.title2.weight(.bold))
                 .foregroundStyle(PalTokens.textPrimary)
                 .multilineTextAlignment(.center)
+                .fixedSize(horizontal: false, vertical: true)
                 .accessibilityAddTraits(.isHeader)
                 .accessibilityIdentifier("stepFlowCalmTitle")
             if !copy.body.isEmpty {
@@ -184,15 +186,11 @@ struct StepFlowCalmView: View {
         }
         .frame(maxWidth: 420)
         .padding(PalMetrics.screenMargin)
-        .accessibilityElement(children: .contain)
-        .accessibilityIdentifier(identifier)
     }
 }
 
 struct SetupChrome<Content: View>: View {
     let title: String
-    let app: ConnectApp?
-    let progress: StepFlowEngine?
     let accessibilityIdentifier: String
     let closeIdentifier: String
     let close: () -> Void
@@ -205,8 +203,6 @@ struct SetupChrome<Content: View>: View {
         closeIdentifier: String = "stepFlowClose", close: @escaping () -> Void, @ViewBuilder content: () -> Content
     ) {
         self.title = title
-        self.app = app
-        self.progress = progress
         self.accessibilityIdentifier = accessibilityIdentifier
         self.closeIdentifier = closeIdentifier
         self.close = close
@@ -214,17 +210,6 @@ struct SetupChrome<Content: View>: View {
     }
 
     var body: some View {
-        #if os(macOS)
-        SheetChrome(
-            leading: pushed ? .back : .close,
-            headerStyle: .stepper,
-            accessibilityIdentifier: accessibilityIdentifier,
-            leadingAccessibilityIdentifier: pushed ? "stepFlowBack" : closeIdentifier,
-            onLeading: close,
-            trailing: { StepperHeaderTitle(title: title, app: app, progress: progress, identifier: "\(accessibilityIdentifier)-title") },
-            content: { content }
-        )
-        #else
         SheetChrome(
             title: title,
             leading: pushed ? .back : .close,
@@ -233,48 +218,24 @@ struct SetupChrome<Content: View>: View {
             onLeading: close,
             content: { content }
         )
-        #endif
     }
 }
 
-private struct StepperHeaderTitle: View {
-    let title: String
-    let app: ConnectApp?
-    let progress: StepFlowEngine?
-    let identifier: String
+private struct StepFlowSuccessMark: View {
+    @Environment(\.hermesTheme) private var theme
+    @ScaledMetric(relativeTo: .title) private var diameter: CGFloat = StepFlowSuccessMark.baseDiameter
+
+    #if os(macOS)
+    private static let baseDiameter: CGFloat = 56
+    #else
+    private static let baseDiameter: CGFloat = 72
+    #endif
 
     var body: some View {
-        HStack(spacing: 10) {
-            if let app {
-                ConnectorLogoTile(app: app)
-                    .scaleEffect(StepperMetrics.logoSize / ConnectRowMetrics.tileSize)
-                    .frame(width: StepperMetrics.logoSize, height: StepperMetrics.logoSize)
-                    .accessibilityHidden(true)
-            }
-            VStack(alignment: .leading, spacing: 2) {
-                Text(title)
-                    .hermesText(.sheetTitle)
-                    .fontWeight(.semibold)
-                    .foregroundStyle(PalTokens.textPrimary)
-                    .lineLimit(1)
-                    .accessibilityAddTraits(.isHeader)
-                    .accessibilityIdentifier(identifier)
-                if let progress { position(progress) }
-            }
-        }
-    }
-
-    private func position(_ engine: StepFlowEngine) -> some View {
-        HStack(spacing: 0) {
-            Text(engine.positionLabel)
-                .accessibilityIdentifier("stepFlowPosition")
-            if engine.current.isAutomatic {
-                Text(" · Pal does this part")
-                    .accessibilityIdentifier("stepFlowPositionAutomatic")
-            }
-        }
-        .hermesText(.rowSubtitle)
-        .foregroundStyle(PalTokens.textTertiary)
-        .lineLimit(1)
+        PalIcon("checkmark", ink: .success)
+            .font(.ramp(iOS: .title, mac: .title, weight: .semibold))
+            .frame(width: diameter, height: diameter)
+            .background(Color(theme.palette.workingDot).opacity(0.16), in: Circle())
+            .accessibilityHidden(true)
     }
 }
