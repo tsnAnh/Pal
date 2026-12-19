@@ -184,7 +184,6 @@ private struct ChatListFooter: View, Equatable {
         VStack(spacing: 0) {
             if connectionIsSlow {
                 connectionStatus
-                    .padding(.top, 12)
             }
             ChatWorkingSlot(isShown: showsWorkingRow) {
                 ChatWorkingRow(status: workingStatus, ink: ink, avatar: avatar)
@@ -198,11 +197,13 @@ private struct ChatListFooter: View, Equatable {
     private var connectionStatus: some View {
         switch connection {
         case .reconnecting:
-            ChatStatusLine(text: String(localized: "Reconnecting…"), symbol: "clock")
-                .accessibilityIdentifier("reconnectingIndicator")
+            ChatOfflineCard()
+                .padding(.top, ChatMetrics.senderSwitchGap)
+                .transition(.identity)
         case .connecting, .live:
             if isCatchingUp {
                 ChatStatusLine(text: String(localized: "Checking for new messages…"), symbol: "clock")
+                    .padding(.top, 12)
                     .accessibilityIdentifier("chatStatusLine")
             }
         }
@@ -216,10 +217,9 @@ private struct ChatOpeningOverlay: View {
     var body: some View {
         if model.isOpening {
             DelayedReveal(after: ChatLoading.delay) {
-                Text("Loading…")
-                    .hermesText(.chatStatus)
-                    .foregroundStyle(PalTokens.textSecondary)
-                    .accessibilityIdentifier("chatLoading")
+                ChatLoadingSkeleton()
+                    .chatListRow()
+                    .frame(maxHeight: .infinity, alignment: .top)
             }
         } else if model.rows.isEmpty, model.hasSession, !model.isRunning, !hidesIntro {
             NewChatIntro(bot: model.bot, mood: model.avatarMood, suggestion: Self.firstSuggestion) {

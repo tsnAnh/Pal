@@ -68,3 +68,115 @@ struct ComposerNotice: View {
 extension EnvironmentValues {
     @Entry var chatAccent: BotAccent?
 }
+
+struct ChatLoadingSkeleton: View {
+    private static let firstReply: [CGFloat] = [0.94, 0.88, 0.62]
+    private static let secondReply: [CGFloat] = [0.9, 0.96, 0.84, 0.4]
+
+    private var barHeight: CGFloat { PlatformVariant.pick(mac: 12, iOS: 14) }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            HStack(spacing: 8) {
+                ProgressView().controlSize(.small)
+                Text("Loading messages")
+                    .font(.ramp(iOS: .caption, mac: .caption))
+                    .foregroundStyle(PalTokens.textTertiary)
+            }
+            .frame(maxWidth: .infinity)
+            .padding(.bottom, ChatMetrics.senderSwitchGap)
+            reply(Self.firstReply)
+            HStack(spacing: 0) {
+                Spacer(minLength: 0)
+                bar(fraction: 0.46, height: PlatformVariant.pick(mac: 36, iOS: 40), radius: ChatMetrics.bubbleRadius)
+            }
+            .padding(.top, ChatMetrics.senderSwitchGap)
+            reply(Self.secondReply)
+                .padding(.top, ChatMetrics.senderSwitchGap)
+        }
+        .padding(.top, ChatMetrics.senderSwitchGap)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(Text("Loading messages"))
+        .accessibilityIdentifier("chatLoading")
+    }
+
+    private func reply(_ lines: [CGFloat]) -> some View {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack(spacing: 8) {
+                Circle().fill(PalTokens.hover).frame(width: ChatMetrics.runAvatarSize, height: ChatMetrics.runAvatarSize)
+                RoundedRectangle(cornerRadius: 6, style: .continuous).fill(PalTokens.hover).frame(width: 96, height: barHeight)
+            }
+            ForEach(lines.indices, id: \.self) { index in
+                bar(fraction: lines[index], height: barHeight, radius: 6)
+            }
+        }
+    }
+
+    private func bar(fraction: CGFloat, height: CGFloat, radius: CGFloat) -> some View {
+        RoundedRectangle(cornerRadius: radius, style: .continuous)
+            .fill(PalTokens.hover)
+            .frame(height: height)
+            .containerRelativeFrame(.horizontal, alignment: .leading) { width, _ in width * fraction }
+    }
+}
+
+struct ChatOfflineCard: View {
+    private var shape: RoundedRectangle { RoundedRectangle(cornerRadius: PalMetrics.cardRadius, style: .continuous) }
+
+    var body: some View {
+        content
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(PalTokens.elevated, in: shape)
+            .overlay(shape.strokeBorder(PalTokens.borderStrong, lineWidth: 1))
+            .accessibilityElement(children: .combine)
+            .accessibilityIdentifier("reconnectingIndicator")
+    }
+
+    @ViewBuilder
+    private var content: some View {
+        #if os(macOS)
+        HStack(alignment: .top, spacing: 12) {
+            icon
+            VStack(alignment: .leading, spacing: 2) {
+                title(String(localized: "Can't reach your server"))
+                detail(String(localized: "Pal keeps trying. Messages you write now will send when it's back."))
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            ProgressView().controlSize(.small)
+        }
+        .padding(.vertical, 12)
+        .padding(.horizontal, 16)
+        #else
+        VStack(alignment: .leading, spacing: 4) {
+            HStack(spacing: 8) {
+                icon
+                title(String(localized: "You're offline"))
+                Spacer(minLength: 0)
+                ProgressView().controlSize(.small)
+            }
+            detail(String(localized: "Pal can't reach your server and keeps trying. Messages you write now will send when you're back."))
+        }
+        .padding(16)
+        #endif
+    }
+
+    private var icon: some View {
+        PalIcon("wifi.slash", ink: .destructive)
+            .font(.ramp(iOS: .body, mac: .body))
+            .accessibilityHidden(true)
+    }
+
+    private func title(_ text: String) -> some View {
+        Text(text)
+            .font(.ramp(iOS: .headline, mac: .headline))
+            .foregroundStyle(PalTokens.textPrimary)
+            .fixedSize(horizontal: false, vertical: true)
+    }
+
+    private func detail(_ text: String) -> some View {
+        Text(text)
+            .font(.ramp(iOS: .subheadline, mac: .body))
+            .foregroundStyle(PalTokens.textSecondary)
+            .fixedSize(horizontal: false, vertical: true)
+    }
+}

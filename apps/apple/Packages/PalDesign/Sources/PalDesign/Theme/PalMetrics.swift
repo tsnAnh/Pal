@@ -292,12 +292,17 @@ public enum ChatMetrics {
     public static func bubbleColumnAlignment(_ side: HorizontalAlignment) -> Alignment {
         rowAlignment(for: side == .trailing ? .user : .bot)
     }
+    #if os(macOS)
+    public static let edgeMargin: CGFloat = 24
+    #else
     public static let edgeMargin: CGFloat = 16
-    public static let bubbleHorizontalPadding: CGFloat = 14
-    public static let bubbleVerticalPadding: CGFloat = 9
+    #endif
+    public static let bubbleHorizontalPadding: CGFloat = 12
+    public static let bubbleVerticalPadding: CGFloat = 8
     public static let bubbleRadius: CGFloat = 18
     #if os(macOS)
-    public static let bubbleMaxWidth: CGFloat = 640
+    public static let readingColumn: CGFloat = 680
+    public static let bubbleMaxWidth: CGFloat = 530
     #else
     public static let bubbleWidthFraction: CGFloat = 0.78
     public static let padColumn: CGFloat = 720
@@ -309,7 +314,7 @@ public enum ChatMetrics {
         column * bubbleWidthFraction
         #endif
     }
-    public static let sameSenderGap: CGFloat = 10
+    public static let sameSenderGap: CGFloat = 12
     public static let senderSwitchGap: CGFloat = 24
     public static let bubbleTrailingGap: CGFloat = 60
     public static let rowSpacing: CGFloat = 12
@@ -320,19 +325,34 @@ public enum ChatMetrics {
     public static let bodyLineHeight: CGFloat = 23
     public static let composerClearance: CGFloat = 16
     #endif
-    public static let blockSpacing: CGFloat = 10
-    public static let bubbleCapsuleRadius: CGFloat = bodyLineHeight / 2 + bubbleVerticalPadding
-    public static let separatorTopPadding: CGFloat = 20
-    public static let separatorBottomPadding: CGFloat = 12
+    public static let blockSpacing: CGFloat = 12
+    public static let listItemSpacing: CGFloat = 4
+    public static func spacing(betweenListItems: Bool) -> CGFloat {
+        betweenListItems ? listItemSpacing : blockSpacing
+    }
+    public static let separatorTopPadding: CGFloat = 24
+    public static let separatorBottomPadding: CGFloat = 16
+    public static let runHeaderGap: CGFloat = 8
+    public static let runHeaderBottomGap: CGFloat = 4
+    #if os(macOS)
+    public static let runAvatarSize: CGFloat = 20
+    #else
+    public static let runAvatarSize: CGFloat = 24
+    #endif
+    public static let runAvatarMaxSize: CGFloat = runAvatarSize * 2
     public static let unreadTopPadding: CGFloat = 24
     public static let unreadBottomPadding: CGFloat = 8
     public static let unreadLabelGap: CGFloat = 12
     public static let unreadLineThickness: CGFloat = 1
     public static let statusLeadingInset: CGFloat = 24
     public static let statusTextGap: CGFloat = 8
+    #if os(macOS)
     public static let composerHeight: CGFloat = 44
+    #else
+    public static let composerHeight: CGFloat = 48
+    #endif
     public static let composerButtonDiameter: CGFloat = 34
-    public static let composerInset: CGFloat = 8
+    public static let composerInset: CGFloat = 7
     public static let headerButtonDiameter: CGFloat = 44
     public static let headerAvatarSize: CGFloat = 26
     public static let scrollButtonDiameter: CGFloat = 36

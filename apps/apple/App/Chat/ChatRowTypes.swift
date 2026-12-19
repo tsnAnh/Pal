@@ -55,7 +55,8 @@ struct ChatRow: Identifiable, Equatable {
     let kind: Kind
     var separator: Date?
     var showsUnreadDivider = false
-    var gap: ChatRowGap = .none
+    var run = ChatRowRun()
+    var sentAt: Date?
     var images: [ImageReference] = []
     var files: [FileReference] = []
     var isStreaming = false

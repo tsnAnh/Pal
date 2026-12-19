@@ -76,7 +76,6 @@ public enum MacLayoutMetrics {
     public static let profileWidth: CGFloat = 320
     public static let toolbarHeight: CGFloat = 52
     public static let chatColumnMin: CGFloat = 520
-    public static let chatColumnMax: CGFloat = 960
     public static let settingsColumnWidth: CGFloat = 560
     public static let windowMin: CGFloat = 680
     public static let windowMinHeight: CGFloat = 560

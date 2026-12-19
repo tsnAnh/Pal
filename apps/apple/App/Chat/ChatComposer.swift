@@ -383,7 +383,9 @@ extension ChatComposer {
     private func plainIcon(_ systemName: String) -> some View {
         PalIcon(systemName, ink: .secondary)
             .font(.body)
+            .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
             .frame(width: PlatformVariant.pick(mac: 28, iOS: ComposerGeometry.buttonDiameter), height: ComposerGeometry.buttonDiameter)
+            .accessibilityShowsLargeContentViewer()
             .minimumHitTarget(visual: ComposerGeometry.buttonDiameter)
     }
 

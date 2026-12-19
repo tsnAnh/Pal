@@ -17,7 +17,7 @@ struct ChatRowView: View {
     private var isCurrentMatch: Bool { context.isCurrentMatch }
 
     private var leadingGap: CGFloat {
-        switch row.gap {
+        switch row.run.gap {
         case .none: 0
         case .sameSender: ChatMetrics.sameSenderGap
         case .senderSwitch: ChatMetrics.senderSwitchGap
@@ -64,6 +64,9 @@ struct ChatRowView: View {
             .rowHoverWiring(actions)
         case .assistant(let parsed):
             let actions = messageActions(for: parsed.source, tables: { parsed.document.tables })
+            if let speaker = context.speaker, case .head = row.run.role {
+                ChatRunHeader(speaker: speaker, sentAt: row.sentAt)
+            }
             AssistantBubble(
                 text: parsed.source, parsed: parsed, images: row.images, files: row.files, filesPending: row.isStreaming,
                 highlight: findQuery, isCurrentMatch: isCurrentMatch, isStreaming: row.isStreaming, wholeBubbleSelection: !row.isStreaming
@@ -342,6 +345,15 @@ extension ChatRow {
         case .user: .user
         case .assistant: .assistant
         default: nil
+        }
+    }
+}
+
+extension ChatRow.Sender {
+    var surface: ChatMessageSurface {
+        switch self {
+        case .user: .bubble
+        case .assistant: .page
         }
     }
 }

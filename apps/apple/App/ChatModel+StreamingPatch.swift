@@ -34,7 +34,8 @@ extension ChatModel {
         let made = build(newest.item, outbox: nil, generated: generatedImageIDs, reuse: built[sourceID])
         guard let kind = made.kind, !Self.isEmpty(kind, images: made.images, files: made.files) else { return nil }
         var row = ChatRow(id: sourceID, kind: kind, separator: tail.separator, showsUnreadDivider: tail.showsUnreadDivider)
-        row.gap = tail.gap
+        row.run = tail.run
+        row.sentAt = tail.sentAt
         row.images = made.images
         row.files = made.files
         if case .assistant(_, _, let streaming) = made.item.content { row.isStreaming = streaming }

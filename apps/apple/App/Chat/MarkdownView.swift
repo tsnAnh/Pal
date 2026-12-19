@@ -37,18 +37,20 @@ struct MarkdownView: View {
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: ChatMetrics.blockSpacing) {
+        VStack(alignment: .leading, spacing: 0) {
             switch content {
             case .items(let items):
-                ForEach(items) { item in
-                    MarkdownItemView(item: item, highlight: highlight, isCurrentMatch: isCurrentMatch, isStreaming: isStreaming)
+                ForEach(SpacedMarkdownItem.spaced(items)) { spaced in
+                    MarkdownItemView(item: spaced.item, highlight: highlight, isCurrentMatch: isCurrentMatch, isStreaming: isStreaming)
                         .equatable()
+                        .padding(.top, spaced.gap)
                 }
             #if os(macOS)
             case .runs(let runs):
                 ForEach(runs) { run in
                     MarkdownRunView(run: run, highlight: highlight, isCurrentMatch: isCurrentMatch, isStreaming: isStreaming)
                         .equatable()
+                        .padding(.top, run.id == runs.first?.id ? 0 : ChatMetrics.blockSpacing)
                 }
             #endif
             }
@@ -56,6 +58,23 @@ struct MarkdownView: View {
         .modifier(PerBlockSelection(isOn: perBlockSelection))
     }
 
+}
+
+private struct SpacedMarkdownItem: Identifiable {
+    let item: MarkdownLayoutItem
+    let gap: CGFloat
+
+    var id: String { item.id }
+
+    static func spaced(_ items: [MarkdownLayoutItem]) -> [SpacedMarkdownItem] {
+        var previousIsList: Bool?
+        return items.map { item in
+            let isList = if case .block(let block) = item { !block.lists.isEmpty } else { false }
+            defer { previousIsList = isList }
+            guard let previousIsList else { return SpacedMarkdownItem(item: item, gap: 0) }
+            return SpacedMarkdownItem(item: item, gap: ChatMetrics.spacing(betweenListItems: previousIsList && isList))
+        }
+    }
 }
 
 struct MarkdownItemView: View, Equatable {
@@ -210,7 +229,7 @@ struct CodeBlockView: View {
                 .fixedSize(horizontal: true, vertical: true)
                 .padding(10)
         }
-        .background(PalTokens.textPrimary.opacity(0.04), in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+        .chatPageCard()
         .accessibilityIdentifier("codeBlock")
     }
 }

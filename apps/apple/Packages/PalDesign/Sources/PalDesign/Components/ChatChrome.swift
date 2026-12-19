@@ -26,7 +26,7 @@ public struct ChatBubbleShape: Shape {
     public init() {}
 
     public func path(in rect: CGRect) -> Path {
-        RoundedRectangle(cornerRadius: min(rect.height / 2, ChatMetrics.bubbleCapsuleRadius), style: .continuous).path(in: rect)
+        RoundedRectangle(cornerRadius: min(rect.height / 2, ChatMetrics.bubbleRadius), style: .continuous).path(in: rect)
     }
 }
 

@@ -717,15 +717,15 @@ final class ChatModel {
             nextBuilt[source.id] = made
             guard let kind = made.kind, !Self.isEmpty(kind, images: made.images, files: made.files) else { continue }
             var row = ChatRow(id: source.id, kind: kind, separator: entry.separator, showsUnreadDivider: entry.showsNewDivider)
-            row.images = made.images
-            row.files = made.files
+            row.sentAt = source.item.timestamp ?? arrivals[source.item.id]
+            (row.images, row.files) = (made.images, made.files)
             if case .assistant(_, _, let streaming) = made.item.content { row.isStreaming = streaming }
             row.storedRowID = source.stored; row.agentReaction = source.agentReaction
             next.append(row)
         }
         (built, next) = (nextBuilt, ChatRow.mergingClarifyAnswers(next, sources: sources.map { ($0.id, $0.item.id) }))
         for index in next.indices {
-            next[index].gap = Self.gap(for: next[index], after: index > 0 ? next[index - 1] : nil)
+            next[index].run = Self.run(for: next[index], after: index > 0 ? next[index - 1] : nil)
         }
         Self.flagDuplicateIDs(in: next)
         return next
