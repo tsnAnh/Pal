@@ -3,9 +3,9 @@
 For every declared id the pack must ship ``locales/<id>.yaml`` that parses and is text-only (a number,
 list or null leaf is an error: ``t()`` would silently drop it). Keys the English catalogs do not have
 are a WARNING naming them — a pack written against a newer or older Hermes still installs, it just
-carries dead keys. Core keys come from the bundled ``locales/en.yaml``; TUI/Desktop keys from
-``locales/_keys.tui.json`` / ``locales/_keys.desktop.json`` (exported by the TS packages' build
-scripts). When an export is absent the key check for that surface is skipped, never failed.
+carries dead keys. Core keys come from the bundled ``locales/en.yaml``; Desktop keys from
+``locales/_keys.desktop.json`` (exported by the desktop build script). A surface without an export
+skips the key check, never fails it.
 """
 
 from __future__ import annotations
@@ -19,7 +19,7 @@ from agent.i18n_layers import CORE_SURFACE, flatten, non_text_leaves, scan_local
 
 logger = logging.getLogger(__name__)
 
-_KEY_EXPORTS = {"tui": "_keys.tui.json", "desktop": "_keys.desktop.json"}
+_KEY_EXPORTS = {"desktop": "_keys.desktop.json"}
 
 
 def _bundled_locales_dir() -> Path:
@@ -28,15 +28,15 @@ def _bundled_locales_dir() -> Path:
 
 
 def reference_keys(surface: str) -> Optional[set[str]]:
-    """English key set for *surface*: flattened ``en.yaml`` for core, the JSON export for tui/desktop.
+    """English key set for *surface*: flattened ``en.yaml`` for core, the JSON export for desktop.
     ``None`` when the reference is unavailable (the check is then skipped)."""
     locales = _bundled_locales_dir()
     try:
         if surface == CORE_SURFACE:
             from agent.i18n_layers import parse_locale_file
             return set(parse_locale_file(locales / "en.yaml"))
-        export = locales / _KEY_EXPORTS[surface]
-        if not export.is_file():
+        export_name = _KEY_EXPORTS.get(surface)
+        if export_name is None or not (export := locales / export_name).is_file():
             return None
         data = json.loads(export.read_text(encoding="utf-8-sig"))
         keys = data.get("keys") if isinstance(data, dict) else data

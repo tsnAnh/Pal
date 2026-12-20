@@ -91,9 +91,9 @@ test('native toolchain admission rejects a changed compiler without breaking ord
 test('one locked preparation retains the requested union without provisioning desktop', () => {
   const { env, source } = fixture()
   const lock = readFileSync(join(source, 'pnpm-lock.yaml'))
-  prepareNodeDependencies({ env, source, workspaces: ['ui-tui', 'web', 'ui-tui'] })
+  prepareNodeDependencies({ env, source, workspaces: ['kit', 'web', 'kit'] })
 
-  for (const [workspace, name] of [['ui-tui', 'tui-only'], ['web', 'web-only']]) {
+  for (const [workspace, name] of [['kit', 'kit-only'], ['web', 'web-only']]) {
     expect(createRequire(join(source, workspace, 'package.json'))(name)).toBe(name)
   }
 
@@ -101,7 +101,7 @@ test('one locked preparation retains the requested union without provisioning de
   expect(existsSync(join(source, 'apps/desktop/node_modules'))).toBe(false)
   expect(existsSync(join(source, 'apps/desktop/electron-provisioned'))).toBe(false)
   expect(readFileSync(join(source, 'pnpm-lock.yaml'))).toEqual(lock)
-  execFileSync(process.execPath, cli(source, '--workspace', 'ui-tui', '--workspace', 'web'), { cwd: tmpdir(), env, stdio: 'pipe' })
+  execFileSync(process.execPath, cli(source, '--workspace', 'kit', '--workspace', 'web'), { cwd: tmpdir(), env, stdio: 'pipe' })
   expect(createRequire(join(source, 'web/package.json'))('web-only')).toBe('web-only')
 }, 30000)
 
@@ -123,7 +123,7 @@ test('web-only selection excludes siblings and rejects stale locks without rewri
   const { env, source } = fixture()
   rmSync(join(source, 'apps/desktop'), { recursive: true })
   prepareNodeDependencies({ env, source, workspaces: ['web'] })
-  expect(existsSync(join(source, 'ui-tui/node_modules'))).toBe(false)
+  expect(existsSync(join(source, 'kit/node_modules'))).toBe(false)
   expect(existsSync(join(source, 'apps/desktop/electron-provisioned'))).toBe(false)
   const lock = readFileSync(join(source, 'pnpm-lock.yaml'))
   json(join(source, 'web/package.json'), { dependencies: { 'web-only': '9.0.0' }, name: 'web', version: '1.0.0' })
@@ -133,21 +133,21 @@ test('web-only selection excludes siblings and rejects stale locks without rewri
 
 test('a restored completed install retains postinstall outputs only for matching inputs', () => {
   const { env, source } = fixture()
-  prepareNodeDependencies({ env, reuse: true, source, workspaces: ['ui-tui', 'web'] })
+  prepareNodeDependencies({ env, reuse: true, source, workspaces: ['kit', 'web'] })
   const artifact = 'node_modules/postinstall-output'
   writeFileSync(join(source, artifact), 'built')
   const restored = join(mkdtempSync(join(tmpdir(), 'restored node union-')), 'source')
   roots.push(dirname(restored))
   cpSync(source, restored, { recursive: true, verbatimSymlinks: true })
-  prepareNodeDependencies({ env, reuse: true, source: restored, workspaces: ['web', 'ui-tui'] })
+  prepareNodeDependencies({ env, reuse: true, source: restored, workspaces: ['web', 'kit'] })
   expect(readFileSync(join(restored, artifact), 'utf8')).toBe('built')
-  execFileSync(process.execPath, cli(restored, '--workspace', 'web', '--workspace', 'ui-tui', '--reuse'), { cwd: tmpdir(), env, stdio: 'pipe' })
+  execFileSync(process.execPath, cli(restored, '--workspace', 'web', '--workspace', 'kit', '--reuse'), { cwd: tmpdir(), env, stdio: 'pipe' })
   expect(readFileSync(join(restored, artifact), 'utf8')).toBe('built')
   expect(createRequire(join(restored, 'web/package.json'))('web-only')).toBe('web-only')
 
   prepareNodeDependencies({ env, reuse: true, source: restored, workspaces: ['web'] })
   expect(existsSync(join(restored, artifact))).toBe(false)
-  expect(existsSync(join(restored, 'ui-tui/node_modules'))).toBe(false)
+  expect(existsSync(join(restored, 'kit/node_modules'))).toBe(false)
   writeFileSync(join(restored, artifact), 'built again')
   json(join(restored, 'web/package.json'), { dependencies: { 'web-only': '9.0.0' }, name: 'web', version: '1.0.0' })
   expect(() => prepareNodeDependencies({ env, reuse: true, source: restored, workspaces: ['web'] })).toThrow()
@@ -226,7 +226,7 @@ test('an npm-installed tree is removed before the first pnpm install', () => {
 // #150031: an update onto a new lockfile while the registry is unreachable must keep the previous install.
 test('a failed install restores the previously installed trees', () => {
   const { env, source } = fixture()
-  const options = { env, reuse: true, source, workspaces: ['ui-tui', 'web'] }
+  const options = { env, reuse: true, source, workspaces: ['kit', 'web'] }
   prepareNodeDependencies(options)
   const receipt = readFileSync(join(source, 'node_modules/.hermes-node-deps'))
   const lock = readFileSync(join(source, 'pnpm-lock.yaml'), 'utf8')
@@ -250,9 +250,9 @@ test('a failed install restores the previously installed trees', () => {
     pnpm_config_registry: 'http://127.0.0.1:9/',
     pnpm_config_store_dir: join(dirname(source), 'empty-store')
   }
-  expect(() => execFileSync(process.execPath, cli(source, '--workspace', 'ui-tui', '--workspace', 'web', '--reuse'), { env: dead, stdio: 'pipe' })).toThrow(/ERR_PNPM_TARBALL_FETCH/)
+  expect(() => execFileSync(process.execPath, cli(source, '--workspace', 'kit', '--workspace', 'web', '--reuse'), { env: dead, stdio: 'pipe' })).toThrow(/ERR_PNPM_TARBALL_FETCH/)
 
-  for (const [workspace, name] of [['ui-tui', 'tui-only'], ['web', 'web-only']]) {
+  for (const [workspace, name] of [['kit', 'kit-only'], ['web', 'web-only']]) {
     expect(createRequire(join(source, workspace, 'package.json'))(name)).toBe(name)
   }
 

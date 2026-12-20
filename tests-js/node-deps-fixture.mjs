@@ -132,12 +132,12 @@ function getTemplate() {
   }
 
   vendor(source, 'root-only')
-  vendor(source, 'tui-only')
+  vendor(source, 'kit-only')
   vendor(source, 'web-only', {
     install: `node -e "require('node:fs').writeFileSync('built', require('node:crypto').randomUUID())"`
   })
 
-  for (const name of ['tui-only', 'web-only']) {
+  for (const name of ['kit-only', 'web-only']) {
     execFileSync(pnpmCommand(), ['pack', '--pack-destination', join(source, 'vendor')], {
       cwd: join(source, 'vendor', name),
       env,
@@ -155,7 +155,7 @@ function getTemplate() {
     join(source, 'pnpm-workspace.yaml'),
     [
       'packages:',
-      '  - ui-tui',
+      '  - kit',
       '  - web',
       '  - apps/desktop',
       'sideEffectsCache: false',
@@ -164,9 +164,9 @@ function getTemplate() {
       ''
     ].join('\n')
   )
-  json(join(source, 'ui-tui/package.json'), {
-    dependencies: { 'tui-only': 'file:../vendor/tui-only-1.0.0.tgz' },
-    name: 'tui',
+  json(join(source, 'kit/package.json'), {
+    dependencies: { 'kit-only': 'file:../vendor/kit-only-1.0.0.tgz' },
+    name: 'kit',
     version: '1.0.0'
   })
   json(join(source, 'web/package.json'), {
