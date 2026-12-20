@@ -533,7 +533,7 @@ def test_non_root_start_hands_hermes_the_hermes_path(tmp_path: Path, case: str) 
     script, args, env, rewrite, argv = {
         "main-wrapper": (DOCKER / "main-wrapper.sh", (), {}, home, ""),
         "dashboard-run": (DOCKER / "s6-rc.d" / "dashboard" / "run", (), {"HERMES_DASHBOARD": "1"}, home,
-                          "dashboard --host 0.0.0.0 --port 9119 --no-open --external-supervisor"),
+                          "dashboard --host 0.0.0.0 --port 9119 --external-supervisor"),
         "exec-shim": (DOCKER / "hermes-exec-shim.sh", ("--version",), {},
                       {"REAL=/opt/hermes/.venv/bin/hermes": f"REAL={real}"}, "--version"),
     }[case]
