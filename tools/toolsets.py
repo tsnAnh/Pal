@@ -112,7 +112,7 @@ TOOLSETS = {
         "(prompt only) and image-to-video (prompt + image_url), plus "
         "reference-to-video. Provider-specific edit/extend workflows may appear as "
         "separate tools. Configure via ``hermes tools`` → Video Generation.",
-        ["video_generate", "xai_video_edit", "xai_video_extend"],
+        ["video_generate"],
     ),
     "computer_use": _ts(
         "Background desktop control via cua-driver (macOS/Windows/Linux) — "

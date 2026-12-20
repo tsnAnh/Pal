@@ -222,13 +222,8 @@ TOOL_CATEGORIES: dict[str, dict[str, Any]] = {
     },
     "video_gen": {
         "name": "Video Generation", "icon": "🎬",
-        # Mirrors image_gen: managed FAL video billed via the Nous Portal. Plugin-backed rows (FAL BYOK, xAI, …)
-        # are injected at runtime by ``_plugin_video_gen_providers()`` in ``_visible_providers``. Picking this row
-        # sets video_gen.provider = "fal" + use_gateway so the FAL plugin routes through the managed queue gateway.
-        "providers": [
-            _row("Nous Subscription", "subscription", "Managed FAL video generation billed to your subscription", **_NOUS,
-                 managed_nous_feature="video_gen", override_env_vars=["FAL_KEY"], video_gen_plugin_name="fal"),
-        ],
+        # Every row is a plugin-registered video backend, injected by ``_plugin_video_gen_providers()``.
+        "providers": [],
     },
     "x_search": {
         "name": "X (Twitter) Search", "setup_title": "Select xAI Credential Source",

@@ -2242,7 +2242,6 @@
   "tests/tools/test_vercel_sandbox_environment.py": 8.8,
   "tests/tools/test_video_generation_dispatch.py": 4.2,
   "tests/tools/test_video_generation_dynamic_schema.py": 4.8,
-  "tests/tools/test_video_generation_tool_surface_matrix.py": 12.8,
   "tests/tools/test_vision_history_budget.py": 7.2,
   "tests/tools/test_vision_native_fast_path.py": 6.2,
   "tests/tools/test_vision_scale_disclosure.py": 9.4,

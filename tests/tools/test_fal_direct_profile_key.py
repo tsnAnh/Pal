@@ -59,13 +59,7 @@ def _submit_image(module, monkeypatch):
     return image_tool._submit_fal_request("fal-ai/flux-2/klein/9b", {"prompt": "x"})
 
 
-def _submit_video(module, monkeypatch):
-    from plugins.video_gen import fal as fal_plugin
-    monkeypatch.setattr(fal_plugin, "_fal_client", module)
-    return fal_plugin._submit_fal_video_request("fal-ai/veo3.1", {"prompt": "x"})
-
-
-@pytest.mark.parametrize("submit", [_submit_image, _submit_video], ids=["image", "video"])
+@pytest.mark.parametrize("submit", [_submit_image], ids=["image"])
 def test_routed_turns_sign_with_their_own_profile_key(two_profiles, monkeypatch, submit):
     from agent.runtime_scope import bind_profile_scope
 
@@ -80,7 +74,7 @@ def test_routed_turns_sign_with_their_own_profile_key(two_profiles, monkeypatch,
     assert constructed == ["B", "A"]
 
 
-@pytest.mark.parametrize("submit", [_submit_image, _submit_video], ids=["image", "video"])
+@pytest.mark.parametrize("submit", [_submit_image], ids=["image"])
 def test_single_profile_run_keeps_its_env_key(tmp_path, monkeypatch, submit):
     from tools import fal_common
 
@@ -94,7 +88,7 @@ def test_single_profile_run_keeps_its_env_key(tmp_path, monkeypatch, submit):
     assert constructed == ["shell"] and signed == ["shell"]
 
 
-@pytest.mark.parametrize("submit", [_submit_image, _submit_video], ids=["image", "video"])
+@pytest.mark.parametrize("submit", [_submit_image], ids=["image"])
 def test_rotated_key_replaces_the_profiles_client(tmp_path, monkeypatch, submit):
     """A key rotation rebuilds the profile's client in place: the cache holds one entry per
     profile, not one per key ever seen."""

@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """``video_generate``: one tool dispatching to a plugin-registered :class:`VideoGenProvider`
-(``agent/video_gen_provider.py`` ABC, ``agent/video_gen_registry.py``, ``plugins/video_gen/<name>/``).
+(``agent/video_gen_provider.py`` ABC, ``agent/video_gen_registry.py``).
 
 Ships **no in-tree provider**: enable a plugin and select it in ``hermes tools`` → Video
 Generation. The tool layer only does lightweight validation; each provider clamps/ignores
