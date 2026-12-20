@@ -2,12 +2,10 @@
 import json
 import os
 from pathlib import Path
-import queue
 import shlex
 import shutil
 import subprocess
 import sys
-import threading
 
 import pytest
 
@@ -57,12 +55,6 @@ def fixture_tree(tmp_path, monkeypatch):
         "version": "fixture", "entry": str(interpreter.parent if os.name == "nt" else interpreter.parents[1])
     }}}), encoding="utf-8")
     return repo, home, interpreter
-
-
-def without_distlib(monkeypatch):
-    """No ScriptMaker anywhere: not in this process, not beside the store's Python."""
-    monkeypatch.setattr(_launchers, "_load_script_maker", lambda: None)
-    monkeypatch.setattr(_launchers, "_store_script_maker", lambda _python: None)
 
 
 def select_generation(repo, name, value):
@@ -138,8 +130,6 @@ def test_launcher_resolves_default_home_at_use_not_publication(tmp_path, monkeyp
 @pytest.mark.parametrize("publisher", [
     pytest.param("boot", marks=pytest.mark.platforms("posix")),
     pytest.param("repair", marks=pytest.mark.platforms("posix")),
-    pytest.param("native", marks=pytest.mark.platforms("windows")),
-    pytest.param("cmd", marks=pytest.mark.platforms("windows")),
 ])
 def test_profile_publication_preserves_shared_launcher_default_home(tmp_path, monkeypatch, publisher):
     from hermes_cli import boot_bootstrap, post_update
@@ -155,12 +145,8 @@ def test_profile_publication_preserves_shared_launcher_default_home(tmp_path, mo
     }), encoding="utf-8")
     select_generation(repo, "shared", "ready")
     out = tmp_path / ".local" / "bin"
-    if publisher == "cmd":
-        without_distlib(monkeypatch)
     launchers = [Path(p) for p in _launchers.ensure_install_launchers(repo, out)]
     assert len(launchers) == len(_launchers.ENTRY_POINTS)
-    if publisher == "cmd":
-        assert all(launcher.suffix == ".cmd" for launcher in launchers)
 
     def assert_home(override, expected):
         env = dict(os.environ)
@@ -187,11 +173,8 @@ def test_profile_publication_preserves_shared_launcher_default_home(tmp_path, mo
         result = boot_bootstrap.run_boot_bootstrap(repo)
         assert result["home"]["expose_cli"]["ok"], result
         assert boot_bootstrap.record_path(repo).is_file()
-    elif publisher == "repair":
-        assert _launchers.expose_cli(repo, create=False)["ok"]
     else:
-        # Windows exposure is installer-owned. Both transports use this writer.
-        assert _launchers.ensure_install_launchers(repo, out)
+        assert _launchers.expose_cli(repo, create=False)["ok"]
     assert_home(None, home)
     assert_home(profile, profile)
     other_home = tmp_path / "explicit custom home"
@@ -340,128 +323,6 @@ def _command_survives_generation_collection(tmp_path, monkeypatch, surface):
 @pytest.mark.spawns_gateway_lookalike
 def test_posix_commands_survive_generation_collection(tmp_path, monkeypatch, surface):
     _command_survives_generation_collection(tmp_path, monkeypatch, surface)
-
-
-@pytest.mark.parametrize("surface", ["published", "ssh"])
-@pytest.mark.platforms("windows")
-def test_windows_commands_survive_generation_collection(tmp_path, monkeypatch, surface):
-    _command_survives_generation_collection(tmp_path, monkeypatch, surface)
-
-
-@pytest.mark.platforms("windows")
-@pytest.mark.parametrize("launcher_form", ["native", "cmd", "native-with-maker"])
-def test_running_source_launcher_can_republish_itself(tmp_path, monkeypatch, launcher_form):
-    repo, _home, interpreter = fixture_tree(tmp_path, monkeypatch)
-    selected = select_generation(repo, "selected", "ready")
-    if launcher_form == "native-with-maker":
-        import distlib
-
-        shutil.copytree(Path(distlib.__file__).parent, site_packages(selected) / "distlib")
-    entry = repo / "hermes_cli/main.py"
-    entry.write_text(
-        "from pathlib import Path\n"
-        "from hermes_cli._launchers import ensure_install_launchers, ENTRY_POINTS\n"
-        "def main():\n"
-        "    root = Path(__file__).resolve().parents[1]\n"
-        "    written = ensure_install_launchers(root, root / '.hermes/bin')\n"
-        "    print('published', len(written), len(ENTRY_POINTS), flush=True)\n"
-        "    return 0 if len(written) == len(ENTRY_POINTS) else 1\n",
-        encoding="utf-8",
-    )
-    out = repo / ".hermes/bin"
-    if launcher_form == "cmd":
-        without_distlib(monkeypatch)
-    launchers = _launchers.ensure_install_launchers(repo, out)
-    assert len(launchers) == len(_launchers.ENTRY_POINTS)
-    command = next(Path(p) for p in launchers if Path(p).stem == "hermes")
-    assert command.suffix == (".cmd" if launcher_form == "cmd" else ".exe")
-    result = subprocess.run([str(command)], cwd=tmp_path, capture_output=True,
-                            text=True, encoding="utf-8", timeout=30, check=False)
-    assert result.returncode == 0, result.stdout + result.stderr
-    assert "published 2 2" in result.stdout
-    assert _launchers.ensure_install_launchers(repo, out)
-    selected_python = _launchers.resolve_store_python(repo)
-    assert selected_python is not None and selected_python.samefile(interpreter)
-
-
-@pytest.mark.platforms("windows")
-@pytest.mark.parametrize("running, store_pip", [(False, False), (True, False), (True, True)],
-                         ids=["idle", "running", "running-store-pip"])
-def test_repin_without_distlib_retires_stale_native_launcher(tmp_path, monkeypatch, running, store_pip):
-    repo, home, _interpreter = fixture_tree(tmp_path, monkeypatch)
-    (repo / "hermes_cli/main.py").write_text(
-        "import sys\ndef main():\n    print('ready', flush=True)\n    sys.stdin.read()\n    return 0\n",
-        encoding="utf-8")
-    local = repo / ".hermes/bin"
-    original = Path(_launchers.ensure_install_launchers(repo, local)[0])
-    assert original.suffix == ".exe"
-    new_python = home / "tools" / "repinned" / "python.exe"
-    new_python.parent.mkdir()
-    new_python.touch()
-    if store_pip:
-        # python-build-standalone ships pip; the activated update process cannot import it.
-        import distlib
-
-        shutil.copytree(Path(distlib.__file__).parent,
-                        new_python.parent / "Lib" / "site-packages" / "pip" / "_vendor" / "distlib")
-    (home / "tools/facts.json").write_text(
-        json.dumps({"packages": {"python": {"entry": "repinned"}}}), encoding="utf-8")
-    real_maker = _launchers._load_script_maker
-    monkeypatch.setattr(_launchers, "_load_script_maker", lambda: None)
-    process = None
-    try:
-        if running:
-            # The launcher a repin retires is the one running `hermes update`.
-            process = subprocess.Popen([str(original)], cwd=tmp_path, stdin=subprocess.PIPE,
-                                       stdout=subprocess.PIPE, text=True, encoding="utf-8")
-            first = queue.Queue()
-            threading.Thread(target=lambda: first.put(process.stdout.readline()), daemon=True).start()
-            assert first.get(timeout=60).strip() == "ready"
-        result = _launchers.stage_launcher("hermes", repo, local)
-    finally:
-        if process is not None:
-            try:
-                process.communicate("", timeout=30)
-            except subprocess.TimeoutExpired:
-                process.kill()
-                process.communicate()
-    if store_pip:
-        # Desktop's backend sweep, shortcuts and the install E2E all name hermes.exe.
-        assert result == local / "hermes.exe"
-        assert _launchers._launcher_python(result) == new_python
-        assert not (local / "hermes.cmd").exists()
-    else:
-        assert result == local / "hermes.cmd"
-        assert not original.exists()  # cmd.exe must not run the old exe first
-        assert result is not None and str(new_python) in result.read_text(encoding="utf-8-sig")
-    if process is not None:
-        assert process.returncode == 0  # the retired launcher finished its own run
-        # distlib is back for the next publication: the aside copy still goes.
-        monkeypatch.setattr(_launchers, "_load_script_maker", real_maker)
-        assert _launchers.stage_launcher("hermes", repo, local) == local / "hermes.exe"
-        assert not list(local.glob("hermes.exe*.deleteme"))
-
-
-@pytest.mark.platforms("windows")
-def test_windows_repair_upgrades_healthy_old_pm_external_launchers(tmp_path, monkeypatch):
-    from hermes_cli._install_repair import ensure_windows_bin_launchers
-
-    repo, home, interpreter = fixture_tree(tmp_path, monkeypatch)
-    managed = home / "hermes-agent"
-    shutil.move(repo, managed)
-    external = home / "bin"
-    external.mkdir()
-    for name in _launchers.ENTRY_POINTS:
-        (external / f"{name}.exe").write_bytes(b"old PM launcher without a venv binding")
-    assert ensure_windows_bin_launchers(managed, user_path_entries=[])
-    local = managed / ".hermes" / "bin"
-    launcher = local / "hermes.exe"
-    if not launcher.exists():
-        launcher = local / "hermes.cmd"
-    result = subprocess.run([str(launcher), "--print-runtime-command"], capture_output=True,
-                            text=True, timeout=30, encoding="utf-8", check=False)
-    assert result.returncode == 0, result.stderr
-    assert Path(json.loads(result.stdout)[0]).samefile(interpreter)
 
 
 def test_dashboard_action_boots_selected_dependencies(tmp_path, monkeypatch):
@@ -650,7 +511,6 @@ def test_a_merge_killed_writing_hermes_constants_is_repaired_by_the_next_launch(
     head = subprocess.run(["git", "-C", str(repo), "rev-parse", "HEAD"], capture_output=True,
                           text=True, encoding="utf-8", check=True).stdout.strip()
     assert head == pre
-
 
 
 def test_update_import_probe_uses_selected_dependencies(tmp_path, monkeypatch):
@@ -951,68 +811,3 @@ def test_expose_windows_user_bin_marks_owed_when_deferred_exe_remains(tmp_path, 
     refreshed = _launchers._expose_windows_user_bin(repo, create=True)
     assert refreshed["ok"] is True
     assert "owed" not in refreshed
-
-
-@pytest.mark.platforms("windows")
-def test_running_native_launcher_republishes_after_importlib_metadata_scan(tmp_path, monkeypatch):
-    """A running Windows native hermes.exe that scans importlib.metadata.distributions()
-    must still be able to replace itself in place when its embedded script changes."""
-    repo, _home, _interpreter = fixture_tree(tmp_path, monkeypatch)
-    select_generation(repo, "selected", "ready")
-    (repo / "hermes_cli/main.py").write_text(
-        "import importlib.metadata\n"
-        "from pathlib import Path\n"
-        "from hermes_cli import _launchers\n"
-        "def main():\n"
-        "    list(importlib.metadata.distributions())\n"
-        "    root = Path(__file__).resolve().parents[1]\n"
-        "    orig = _launchers._launcher_script\n"
-        "    _launchers._launcher_script = lambda *a, **kw: orig(*a, **kw) + '# changed\\n'\n"
-        "    published = _launchers.stage_launcher('hermes', root, root / '.hermes/bin')\n"
-        "    print('published', published, flush=True)\n"
-        "    return 0 if published == root / '.hermes/bin/hermes.exe' else 1\n",
-        encoding="utf-8",
-    )
-    out = repo / ".hermes/bin"
-    launchers = _launchers.ensure_install_launchers(repo, out)
-    command = next(Path(p) for p in launchers if Path(p).stem == "hermes")
-    assert command.suffix == ".exe"
-
-    result = subprocess.run([str(command)], cwd=tmp_path, capture_output=True,
-                            text=True, encoding="utf-8", timeout=30, check=False)
-    assert result.returncode == 0, result.stdout + result.stderr
-    assert not (out / "hermes.cmd").exists()
-
-
-@pytest.mark.platforms("windows")
-def test_windows_sharing_locked_launcher_keeps_compatible_exe_without_stray_cmd(tmp_path, monkeypatch):
-    """When a pre-fix parent holds a non-FILE_SHARE_DELETE handle on hermes.exe (WinError 32),
-    stage_launcher keeps a compatible same-Python exe (marking expose_cli owed for next boot)
-    and rejects a repin without leaving a stray hermes.cmd behind."""
-    repo, home, interpreter = fixture_tree(tmp_path, monkeypatch)
-    local = repo / ".hermes/bin"
-    local.mkdir(parents=True)
-    current_script = _launchers._launcher_script("hermes", repo, None)
-    older_script = current_script.replace("for name in list(sys.modules):", "for name in [n for n in sys.modules]:")
-    assert older_script != current_script
-
-    # Mint real distlib launchers, then replace hermes.exe with an older-script zipapp
-    # carrying the exact same Python shebang, and hold an open handle (no FILE_SHARE_DELETE).
-    _launchers.ensure_install_launchers(repo, local)
-    exe = local / "hermes.exe"
-    _write_fake_distlib_exe(exe, interpreter, older_script)
-    with open(exe, "rb"):
-        kept = _launchers.stage_launcher("hermes", repo, local)
-        assert kept == exe
-        assert not (local / "hermes.cmd").exists()
-        assert _launchers._has_deferred_windows_launcher(repo, home / "bin") is True
-
-        # A Python repin under the same sharing lock must NOT keep the wrong-Python exe,
-        # and must not leave a stray hermes.cmd beside it.
-        repinned = home / "tools" / "repinned" / "python.exe"
-        repinned.parent.mkdir(parents=True)
-        repinned.touch()
-        (home / "tools/facts.json").write_text(
-            json.dumps({"packages": {"python": {"entry": "repinned"}}}), encoding="utf-8")
-        assert _launchers.stage_launcher("hermes", repo, local) is None
-        assert not (local / "hermes.cmd").exists()

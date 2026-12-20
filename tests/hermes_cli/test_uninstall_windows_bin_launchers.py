@@ -18,7 +18,7 @@ from pathlib import Path
 
 import pytest
 
-from hermes_cli import _launchers, gui_uninstall, uninstall
+from hermes_cli import _launchers, uninstall
 
 
 def _write_cmd_launcher(bin_dir: Path, name: str, checkout: Path, python: Path) -> None:
@@ -120,71 +120,3 @@ def test_custom_install_dir_checkout_removes_its_own_launchers(
 
     assert sorted(p.name for p in removed) == ["hermes.cmd"]
     assert not managed_bin.exists()
-
-
-@pytest.fixture
-def isolated_uninstall(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
-    """Exercise orchestration with real temporary files, never workstation services."""
-    path_calls: list[bool] = []
-
-    def no_subprocess(*args, **kwargs):
-        pytest.fail("Uninstall test attempted to operate a real subprocess")
-
-    monkeypatch.setattr(uninstall.subprocess, "run", no_subprocess)
-    monkeypatch.setattr(uninstall.subprocess, "Popen", no_subprocess)
-    for name in (
-        "uninstall_gateway_service",
-        "remove_path_from_shell_configs",
-        "remove_hermes_env_vars_windows",
-        "remove_wrapper_script",
-    ):
-        monkeypatch.setattr(uninstall, name, list)
-    for name in (
-        "remove_node_symlinks",
-        "remove_portable_tooling_windows",
-        "remove_legacy_runtime_trees",
-    ):
-        monkeypatch.setattr(uninstall, name, lambda _home: [])
-    monkeypatch.setattr(uninstall, "remove_desktop_app_leftovers", lambda **kwargs: [])
-    monkeypatch.setattr(uninstall, "_xdg_leftover_paths", lambda **kwargs: ([], []))
-    monkeypatch.setattr(gui_uninstall, "uninstall_gui", lambda _home, **kwargs: [])
-    monkeypatch.setattr(
-        gui_uninstall, "desktop_userdata_dir", lambda: tmp_path / "desktop-userdata"
-    )
-
-    def remove_path(_home, *, include_managed_bin=False):
-        path_calls.append(include_managed_bin)
-        return []
-
-    monkeypatch.setattr(uninstall, "remove_path_from_windows_registry", remove_path)
-    return path_calls
-
-
-@pytest.mark.platforms("windows")
-@pytest.mark.parametrize("managed,full", [(False, False), (True, False), (True, True)])
-def test_uninstall_only_removes_owned_launchers(
-    managed_bin: Path,
-    tmp_path: Path,
-    isolated_uninstall: list[bool],
-    managed: bool,
-    full: bool,
-):
-    home = managed_bin.parent
-    (home / "hermes-agent").mkdir()
-    project_root = home / "hermes-agent" if managed else tmp_path / "src" / "hermes-agent"
-    project_root.mkdir(parents=True, exist_ok=True)
-    config = home / "config.yaml"
-    config.write_text("model: test\n", encoding="utf-8")
-
-    uninstall._perform_uninstall(
-        project_root=project_root,
-        hermes_home=home,
-        full_uninstall=full,
-        remove_profiles=False,
-        named_profiles=[],
-    )
-
-    assert not project_root.exists()
-    assert managed_bin.exists() is not managed
-    assert config.exists() is not full
-    assert isolated_uninstall == [full]

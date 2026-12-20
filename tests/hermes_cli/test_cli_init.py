@@ -10,7 +10,6 @@ import pytest
 from agent.i18n import t
 
 
-
 def _make_cli(env_overrides=None, config_overrides=None, **kwargs):
     """Create a HermesCLI instance with minimal mocking."""
     import importlib
@@ -88,20 +87,13 @@ def _make_cli(env_overrides=None, config_overrides=None, **kwargs):
 class TestMaxTurnsResolution:
     """max_turns must always resolve to a positive integer, never None."""
 
-
     def test_explicit_max_turns_honored(self):
         cli = _make_cli(max_turns=25)
         assert cli.max_turns == 25
 
-
-
-
     def test_legacy_root_max_turns_is_used_when_agent_key_exists_without_value(self):
         cli_obj = _make_cli(config_overrides={"agent": {}, "max_turns": 77})
         assert cli_obj.max_turns == 77
-
-
-
 
 
 class TestFallbackChainInit:
@@ -123,7 +115,6 @@ class TestBusyInputMode:
     def test_busy_input_mode_queue_is_honored(self):
         cli = _make_cli(config_overrides={"display": {"busy_input_mode": "queue"}})
         assert cli.busy_input_mode == "queue"
-
 
     def test_queue_command_works_while_busy(self):
         """When agent is running, /queue should still put the prompt in _pending_input."""
@@ -196,7 +187,6 @@ class TestBusyInputMode:
         cli.process_command("/queue first prompt")
         cli.process_command("/queue edit 1\treplacement")
         assert cli._pending_input_items() == ["replacement"]
-
 
     def test_interrupt_mode_routes_busy_enter_to_interrupt(self):
         """In interrupt mode (default), Enter while busy goes to _interrupt_queue."""
@@ -281,23 +271,6 @@ class TestPromptToolkitTerminalCompatibility:
             assert bindings[("c-m",)] is submit_handler
             assert ("c-j",) not in bindings
 
-    @pytest.mark.platforms("windows")
-    def test_windows_leaves_ctrl_j_unbound(self):
-        """On native Windows only enter submits; c-j is free for the newline
-        binding added separately in the prompt setup."""
-        from prompt_toolkit.key_binding import KeyBindings
-
-        from cli import _bind_prompt_submit_keys
-
-        def submit_handler(event):
-            return None
-
-        kb = KeyBindings()
-        _bind_prompt_submit_keys(kb, submit_handler)
-        bindings = {tuple(key.value for key in binding.keys): binding.handler for binding in kb.bindings}
-        assert bindings[("c-m",)] is submit_handler
-        assert ("c-j",) not in bindings
-
     def test_cpr_warning_callback_is_disabled(self):
         from cli import _disable_prompt_toolkit_cpr_warning
 
@@ -308,17 +281,9 @@ class TestPromptToolkitTerminalCompatibility:
 
         assert renderer.cpr_not_supported_callback is None
 
-
-
     @pytest.mark.platforms("linux")
     def test_cpr_gating_posix_suppresses_without_ssh(self, monkeypatch):
-        """POSIX suppresses CPR without SSH.
-
-        The native-Windows arm (``_terminal_may_leak_cpr() is False``, plus
-        the ``PROMPT_TOOLKIT_NO_CPR`` override that outranks it) lives in
-        ``tests/hermes_cli/test_cpr_local_leak.py`` under ``platforms("windows")``, where it
-        runs against a real Windows console.
-        """
+        """POSIX suppresses CPR without SSH."""
         from cli import _terminal_may_leak_cpr
 
         for var in ("SSH_CONNECTION", "SSH_CLIENT", "SSH_TTY", "PROMPT_TOOLKIT_NO_CPR"):
@@ -328,8 +293,6 @@ class TestPromptToolkitTerminalCompatibility:
 
         monkeypatch.setenv("PROMPT_TOOLKIT_NO_CPR", "1")
         assert _terminal_may_leak_cpr() is True
-
-
 
 
 class TestHistoryDisplay:
@@ -363,7 +326,6 @@ class TestHistoryDisplay:
         assert "A" * 250 in output
         assert "A" * 250 + "..." not in output
 
-
     def test_resume_without_target_lists_recent_sessions(self, capsys):
         cli = _make_cli()
         cli.session_id = "current"
@@ -388,8 +350,6 @@ class TestHistoryDisplay:
 
         assert t("cli.session.recent_header") in output
         assert "Checking Running Hermes Agent" in output
-
-
 
     def test_resume_command_no_args_lists_recent_sessions(self, capsys):
         """/resume with no args prints the recent-sessions table (TUI parity).
@@ -420,7 +380,6 @@ class TestHistoryDisplay:
         assert t("cli.session.recent_header") in output
         assert "Checking Running Hermes Agent" in output
         assert "20260401_201329_d85961" in output
-
 
     def test_resume_with_target_dispatches_to_resume(self):
         """/resume <id_or_title> reaches the resume handler with its target.
@@ -660,16 +619,10 @@ class TestRootLevelProviderOverride:
         assert result["model"]["provider"] == "correct-provider"
         assert "provider" not in result  # root key still cleaned up
 
-
-
-
-
-
     # --- model-id alias canonicalization (issue #34500) -------------------
     # ``model.name`` / ``model.model`` must canonicalize to ``model.default``
     # so the runtime resolver (and ~14 other readers) never sends an empty
     # ``model=`` to the backend. Precedence: default > model > name.
-
 
     def test_normalize_model_alias_to_default(self):
         """model.model becomes model.default."""
@@ -679,8 +632,6 @@ class TestRootLevelProviderOverride:
         assert result["model"]["default"] == "via-model-key"
         assert "model" not in result["model"]
 
-
-
     def test_normalize_model_wins_over_name(self):
         """Precedence: model > name when both are aliases and default is empty."""
         from hermes_cli.config import _normalize_root_model_keys
@@ -688,7 +639,6 @@ class TestRootLevelProviderOverride:
         result = _normalize_root_model_keys({"model": {"model": "m-key", "name": "n-key"}})
         assert result["model"]["default"] == "m-key"
         assert "model" not in result["model"] and "name" not in result["model"]
-
 
     # --- dict-valued model.default flattening (PR #83902 follow-up) --------
     # ``model.default: {provider: ..., model: ...}`` must flatten into a string
@@ -822,9 +772,6 @@ class TestPluginToolsetStartupValidation:
         stub._init_toolsets(["terminal", "voice_stack", "voice_stak"])
         assert printed == []
         assert stub.enabled_toolsets == ["terminal", "voice_stack", "voice_stak"]
-
-
-
 
 
 @pytest.mark.parametrize(

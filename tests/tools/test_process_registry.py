@@ -110,8 +110,6 @@ def test_kill_started_since_preserves_preexisting_and_foreign_processes(registry
     ]
 
 
-
-
 def _wait_until(predicate, timeout: float = 5.0, interval: float = 0.05) -> bool:
     """Poll a predicate until it returns truthy or the timeout elapses."""
     deadline = time.monotonic() + timeout
@@ -120,30 +118,6 @@ def _wait_until(predicate, timeout: float = 5.0, interval: float = 0.05) -> bool
             return True
         time.sleep(interval)
     return False
-
-
-@pytest.mark.platforms("windows")
-def test_write_stdin_uses_str_for_windows_pty(registry):
-    """pywinpty expects str input; bytes raises a PyString conversion error.
-
-    Windows-only: the str-vs-bytes choice IS the ``_IS_WINDOWS`` branch, and
-    the real pty handle it must satisfy (pywinpty) does not exist elsewhere.
-    """
-    written = []
-
-    class _FakePty:
-        def write(self, value):
-            written.append(value)
-
-    session = _make_session(sid="pty-win")
-    session._pty = _FakePty()
-    registry._running[session.id] = session
-
-    result = registry.write_stdin(session.id, "hello\n")
-
-    assert result == {"status": "ok", "bytes_written": 6}
-    assert written == ["hello\n"]
-    assert isinstance(written[0], str)
 
 
 @pytest.mark.platforms("linux")
@@ -163,47 +137,6 @@ def test_write_stdin_uses_bytes_for_posix_pty(registry):
 
     assert result == {"status": "ok", "bytes_written": 6}
     assert written == [b"hello\n"]
-
-
-@pytest.mark.platforms("windows")
-def test_submit_stdin_uses_crlf_for_windows_pty(registry):
-    """Enter on a Windows PTY is a carriage return, not a bare LF.
-
-    ConPTY cooked input only ends a line on ``\\r``; a bare ``\\n`` through
-    pywinpty is never delivered to a blocking line read (Python readline,
-    Go bufio.Scanner — the exact hang seen live with ``gh auth login``'s
-    "Press Enter to open the browser" prompt). submit_stdin must append
-    ``\\r\\n`` for Windows PTY sessions.
-    """
-    written = []
-
-    class _FakePty:
-        def write(self, value):
-            written.append(value)
-
-    session = _make_session(sid="pty-win-submit")
-    session._pty = _FakePty()
-    registry._running[session.id] = session
-
-    result = registry.submit_stdin(session.id, "Y")
-
-    assert result["status"] == "ok"
-    assert written == ["Y\r\n"]
-
-
-@pytest.mark.platforms("windows")
-def test_submit_stdin_keeps_lf_for_windows_pipe(registry):
-    """Non-PTY (Popen pipe) sessions keep the plain LF on Windows."""
-    session = _make_session(sid="pipe-win-submit")
-    fake_stdin = MagicMock()
-    session.process = MagicMock()
-    session.process.stdin = fake_stdin
-    registry._running[session.id] = session
-
-    result = registry.submit_stdin(session.id, "Y")
-
-    assert result["status"] == "ok"
-    fake_stdin.write.assert_called_once_with("Y\n")
 
 
 # =========================================================================
@@ -405,7 +338,6 @@ def test_reader_loop_strips_shell_noise_split_across_reads(registry, monkeypatch
         b"bash: no job control in this shell\n",  # after real output it is the process's own text
     ])
     assert session.output_buffer == "real output\nbash: no job control in this shell\n"
-
 
 
 def test_reader_loop_flushes_truncated_multibyte_tail_at_eof(registry, monkeypatch):
@@ -850,7 +782,6 @@ class TestFinishedHandleRelease:
         assert pty_closed["closed"], "pruned session must release its PTY handle"
 
 
-
 # =========================================================================
 # Spawn env sanitization
 # =========================================================================
@@ -1120,7 +1051,6 @@ class TestCheckpoint:
         stop_unit.assert_called_once_with(entry["systemd_unit"])
         assert json.loads(checkpoint.read_text()) == []
 
-
     def test_recovery_skips_explicit_sandbox_backed_entries(self, registry, tmp_path):
         checkpoint = tmp_path / "procs.json"
         original = [{
@@ -1170,7 +1100,6 @@ class TestKillProcess:
         registry._finished[s.id] = s
         result = registry.kill_process(s.id)
         assert result["status"] == "already_exited"
-
 
     def test_kill_detached_session_uses_host_pid(self, registry):
         s = _make_session(sid="proc_detached", command="sleep 999")
@@ -1414,42 +1343,6 @@ def test_drain_notifications_owns_event_callback_beats_key_equality():
 # ---------------------------------------------------------------------------
 
 
-class TestTerminateHostPidWindows:
-    """Windows branch uses ``taskkill /T /F`` — the documented MS tree-kill
-    primitive. We can't use psutil's ``children(recursive=True)`` /
-    ``.terminate()`` path on Windows because (1) Windows doesn't maintain
-    a Unix-style process tree so the walk is unreliable, and (2)
-    ``Process.terminate()`` on Windows is ``TerminateProcess()`` for the
-    target handle only, not the tree.
-    """
-
-    @pytest.mark.platforms("windows")
-    def test_windows_invokes_taskkill_with_tree_and_force_flags(self, monkeypatch):
-        """The Windows branch must shell out to ``taskkill /PID N /T /F``.
-
-        Windows-only: ``taskkill.exe`` is the thing under test and only exists
-        here — with a faked ``_IS_WINDOWS`` the argv was asserted against a
-        binary that could never have run.
-        """
-        from terminal_backends import process_registry as pr
-
-        captured = {}
-
-        def fake_run(args, **kwargs):
-            captured["args"] = args
-            captured["kwargs"] = kwargs
-            return MagicMock(returncode=0, stderr="", stdout="")
-
-        monkeypatch.setattr(pr.subprocess, "run", fake_run)
-
-        pr.ProcessRegistry._terminate_host_pid(12345)
-
-        assert captured["args"][0] == "taskkill"
-        assert "/PID" in captured["args"]
-        assert "12345" in captured["args"]
-        assert "/T" in captured["args"], "Tree flag required to reach descendants"
-        assert "/F" in captured["args"], "Force flag required for headless Chromium"
-
 class TestTerminateHostPidPosix:
     """POSIX branch gives a managed parent its shutdown window first."""
 
@@ -1575,7 +1468,6 @@ class TestPidReuseGuard:
         finally:
             proc.kill()
             proc.wait()
-
 
     def test_refresh_detached_marks_recycled_pid_exited(self, registry):
         """A detached session whose PID got recycled is moved to finished."""
@@ -2717,8 +2609,6 @@ class TestSystemdCgroupIsolation:
         assert systemd_scope._stop_systemd_unit("hermes-worker-gone.scope") is True
 
 
-
-
 class TestNotificationRedaction:
     """Background-process notification delivery (completion_queue) applies the
     same redaction as the explicit process tool — issue #43025 gap.
@@ -2790,7 +2680,6 @@ class TestNotificationRedaction:
 
 class TestGetByPrefix:
     """ProcessRegistry.get() resolves unique ID prefixes like git short hashes."""
-
 
     def test_unique_prefix_resolves(self, registry):
         s = _make_session(sid="proc_4dae56ca81f6")

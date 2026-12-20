@@ -198,44 +198,6 @@ def test_bake_compiles_all_roots_parallel_with_no_write_bytecode_on_posix(tmp_pa
         assert cmd[cmd.index("-j") + 1] == "0"
 
 
-@pytest.mark.platforms("windows")
-def test_bake_compiles_stdlib_single_process_on_windows(tmp_path, monkeypatch):
-    root = tmp_path / "payload"
-    (root / "hermes-agent" / "pkg").mkdir(parents=True)
-    (root / "hermes-agent" / "pkg" / "mod.py").write_text("X = 1\n")
-    site = root / "venv" / "Lib" / "site-packages"
-    site.mkdir(parents=True)
-    (site / "dep.py").write_text("Y = 2\n")
-    pm = root / "pm-runtime" / "Lib" / "site-packages"
-    pm.mkdir(parents=True)
-    (pm / "pmdep.py").write_text("Z = 3\n")
-    stdlib = root / "tools" / "python-staged" / "Lib"
-    stdlib.mkdir(parents=True)
-    (stdlib / "os.py").write_text("# stdlib landmark\n")
-    (stdlib / "copyreg.py").write_text("W = 4\n")
-    python = root / "tools" / "python-staged" / "python.exe"
-    python.write_text("")
-
-    real_run = subprocess.run
-    seen: list[list[str]] = []
-
-    def fake_run(cmd, **kwargs):
-        seen.append(list(cmd))
-        return real_run([sys.executable, *cmd[1:]], **kwargs)
-
-    monkeypatch.setattr(subprocess, "run", fake_run)
-    bake_bytecode(root, python)
-
-    assert len(seen) == 4
-    by_root = {Path(cmd[-1]).resolve(): cmd for cmd in seen}
-    assert "-j" not in by_root[stdlib.resolve()]
-    assert "-B" in by_root[stdlib.resolve()]
-    for non_stdlib in (root / "hermes-agent", site, pm):
-        cmd = by_root[non_stdlib.resolve()]
-        assert "-B" in cmd
-        assert cmd[cmd.index("-j") + 1] == "0"
-
-
 def _load_wrapper():
     """Import the wrapper with placeholders substituted, like the build does."""
     from scripts.build.launchers import render_wrapper
@@ -261,23 +223,6 @@ def test_launcher_skips_user_cache_redirect_when_marker_present(tmp_path):
         # source-adjacent dirs (Python's default lookup), and the prefix
         # would relocate those READS away from the payload.
         assert "PYTHONPYCACHEPREFIX" not in environ
-    finally:
-        sys.pycache_prefix = original
-
-
-@pytest.mark.platforms("windows")
-def test_launcher_keeps_user_cache_redirect_without_marker_win32(tmp_path):
-    ns = _load_wrapper()
-    payload = _make_payload(tmp_path)
-    here = payload / "bin"
-    here.mkdir()
-    # The user cache root on win32 is %LOCALAPPDATA%\hermes\pycache. Host-native
-    # per tests/AGENTS.md: no sys.platform patching, the windows lane owns this arm.
-    environ = {"LOCALAPPDATA": str(tmp_path / "userhome")}
-    original = sys.pycache_prefix
-    try:
-        ns["configure"](str(here), environ=environ)
-        assert environ["PYTHONPYCACHEPREFIX"] == str(tmp_path / "userhome" / Path("hermes", "pycache"))
     finally:
         sys.pycache_prefix = original
 

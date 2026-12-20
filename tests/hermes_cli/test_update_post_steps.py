@@ -176,7 +176,7 @@ def test_the_update_tail_runs_declared_steps_before_the_completion_line(root, tm
     _declare(root, kit={"command": [command, "refresh"]})
     monkeypatch.setattr("hermes_cli.venv_sync.publish_launchers", lambda checkout: None)
     monkeypatch.setattr("hermes_cli.source_build.build_update_products",
-                        lambda checkout, *, desktop, after_dependencies=None: None)
+                        lambda checkout, *, after_dependencies=None: None)
     checkout = tmp_path / "checkout"
     checkout.mkdir()
     update_receipt.begin_update_receipt()

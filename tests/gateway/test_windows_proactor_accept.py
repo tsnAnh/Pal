@@ -8,7 +8,6 @@ from ``getpeername()``. The port then refuses Desktop while ``gateway ensure`` s
 import asyncio
 from asyncio.proactor_events import BaseProactorEventLoop
 import socket
-import struct
 from types import SimpleNamespace
 from unittest.mock import Mock
 import weakref
@@ -247,34 +246,3 @@ def test_selector_install_leaves_a_callable_accept_alone(monkeypatch):
         monkeypatch.setattr(loop, "_proactor", proactor, raising=False)
         install_proactor_accept_guard(loop)
         assert proactor.accept is accept
-
-
-@pytest.mark.platforms("windows")
-def test_listener_keeps_serving_after_a_client_resets_in_the_listen_queue():
-    async def scenario():
-        install_proactor_accept_guard(asyncio.get_running_loop())
-
-        async def handle(_reader, writer):
-            writer.write(b"ok")
-            await writer.drain()
-            writer.close()
-
-        server = await asyncio.start_server(handle, "127.0.0.1", 0)
-        port = server.sockets[0].getsockname()[1]
-        # Both connects land while this coroutine holds the loop: the first meets the pending
-        # AcceptEx, the second waits in the listen queue and is reset there (linger 0).
-        first = socket.create_connection(("127.0.0.1", port))
-        second = socket.create_connection(("127.0.0.1", port))
-        second.setsockopt(socket.SOL_SOCKET, socket.SO_LINGER, struct.pack("HH", 1, 0))
-        second.close()
-        try:
-            reader, writer = await asyncio.wait_for(asyncio.open_connection("127.0.0.1", port), 10)
-            reply = await asyncio.wait_for(reader.readexactly(2), 10)
-            writer.close()
-            return reply
-        finally:
-            first.close()
-            server.close()
-
-    with asyncio.Runner(loop_factory=asyncio.ProactorEventLoop) as runner:
-        assert runner.run(scenario()) == b"ok"

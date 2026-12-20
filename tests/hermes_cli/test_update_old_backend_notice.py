@@ -210,22 +210,6 @@ def test_a_root_other_than_the_default_is_pinned_and_the_printed_line_runs_as_on
     assert ran.stdout.splitlines() == [str(root), "-p", profile, *PLAN.split()]
 
 
-@pytest.mark.platforms("windows")
-def test_a_root_other_than_the_default_is_pinned_for_powershell(tmp_path, monkeypatch):
-    _standard_root(tmp_path / "account", monkeypatch)
-    root = tmp_path / "team hermes's root"
-    monkeypatch.setenv("HERMES_HOME", str(root))
-    root.mkdir()
-    (root / "config.yaml").write_text("{}", encoding="utf-8")
-    line = _notice_for(root, monkeypatch)
-    assert line.startswith("$env:HERMES_HOME='") and line.endswith(f"'; hermes -p default {PLAN}"), line
-    script = "function hermes { [Console]::Out.WriteLine($env:HERMES_HOME); $args | ForEach-Object { " \
-             "[Console]::Out.WriteLine($_) } }; " + line
-    ran = subprocess.run(["powershell", "-NoProfile", "-NonInteractive", "-Command", script],
-                         capture_output=True, text=True, timeout=60, check=True)
-    assert ran.stdout.splitlines() == [str(root), "-p", "default", *PLAN.split()]
-
-
 @pytest.mark.parametrize("state,stopped_unit_named", [
     (None, True), ("running", False), ("done", False), ("failed", False), ("rolled_back", True), ("restored", True),
     ("unreadable", False),

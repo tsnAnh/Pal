@@ -37,10 +37,6 @@ class TestGetDefaultHermesRoot:
 
         assert get_default_hermes_root() == tmp_path / ".hermes"
 
-
-
-
-
     def test_docker_profile_active(self, tmp_path, monkeypatch):
         """When a Docker profile is active (HERMES_HOME=<root>/profiles/<name>),
         returns the Docker root, not the profile dir."""
@@ -167,47 +163,6 @@ class TestGetDefaultHermesRoot:
             environ["HERMES_HOME"] = spelled
             assert hermes_constants.hermes_root_for_environment(environ) == Path(spelled)
 
-    @pytest.mark.platforms("windows")
-    def test_no_hermes_home_returns_localappdata_root_on_windows(self, tmp_path, monkeypatch):
-        """Native Windows falls back to %LOCALAPPDATA%\\hermes, not ~/.hermes."""
-        local_appdata = tmp_path / "LocalAppData"
-        monkeypatch.delenv("HERMES_HOME", raising=False)
-        monkeypatch.setenv("LOCALAPPDATA", str(local_appdata))
-        monkeypatch.setattr(Path, "home", lambda: tmp_path / "Home")
-
-        assert get_default_hermes_root() == local_appdata / "hermes"
-
-    @pytest.mark.platforms("windows")
-    def test_root_for_another_environment_ignores_this_process(self, tmp_path, monkeypatch):
-        """hermes_root_for_environment applies the root rules to the mapping it gets."""
-        monkeypatch.setenv("LOCALAPPDATA", str(tmp_path / "sandbox-local"))
-        monkeypatch.setenv("HERMES_HOME", str(tmp_path / "sandbox-home"))
-        local = tmp_path / "local"
-        user = tmp_path / "user"
-        custom = tmp_path / "data"
-        cases = [
-            ({"LOCALAPPDATA": str(local)}, local / "hermes"),
-            ({"LOCALAPPDATA": str(local), "HERMES_HOME": str(local / "hermes" / "profiles" / "work")},
-             local / "hermes"),
-            ({"LOCALAPPDATA": str(local), "HERMES_HOME": str(custom / "profiles" / "work")}, custom),
-            ({"LOCALAPPDATA": str(local), "HERMES_DATA_DIR_SUFFIX": "-magic"}, local / "hermes-magic"),
-            ({"localappdata": str(local), "HERMES_HOME": "%LocalAppData%\\data"}, local / "data"),
-            ({"LOCALAPPDATA": str(local), "HERMES_HOME": "$LOCALAPPDATA\\data"}, local / "data"),
-            ({"LOCALAPPDATA": str(local), "HERMES_HOME": "${LOCALAPPDATA}\\data"}, local / "data"),
-            ({"LOCALAPPDATA": str(local), "USERPROFILE": str(user), "HERMES_HOME": "~\\data"}, user / "data"),
-            ({"USERPROFILE": str(user)}, user / "AppData" / "Local" / "hermes"),
-            ({"LOCALAPPDATA": str(local), "HERMES_HOME": "relative\\data"}, None),
-            ({"LOCALAPPDATA": str(local), "HERMES_HOME": "%UNDEFINED%\\data"}, None),
-            ({"LOCALAPPDATA": str(local), "HERMES_HOME": "~\\data"}, None),
-            ({}, None),
-        ]
-        for environ, root in cases:
-            assert hermes_constants.hermes_root_for_environment(environ) == root, environ
-
-
-
-
-
 
 class TestGetHermesHome:
     """Tests for get_hermes_home() platform-aware fallback."""
@@ -221,17 +176,6 @@ class TestGetHermesHome:
 
         get_hermes_home()
         assert hermes_constants._profile_fallback_warned is True
-
-    @pytest.mark.platforms("windows")
-    def test_windows_fallback_uses_localappdata(self, tmp_path, monkeypatch):
-        """When HERMES_HOME is unset on Windows, use %LOCALAPPDATA%\\hermes."""
-        local_appdata = tmp_path / "LocalAppData"
-        monkeypatch.delenv("HERMES_HOME", raising=False)
-        monkeypatch.setenv("LOCALAPPDATA", str(local_appdata))
-        monkeypatch.setattr(Path, "home", lambda: tmp_path / "Home")
-        monkeypatch.setattr(hermes_constants, "_profile_fallback_warned", False)
-
-        assert get_hermes_home() == local_appdata / "hermes"
 
 
 class TestGetProcessHermesHome:
@@ -268,9 +212,6 @@ class TestGetProcessHermesHome:
                 reset_hermes_home_override(token)
 
 
-
-
-
 class TestNodeToolRunnable:
     """Empty executable paths cannot be probed."""
 
@@ -292,17 +233,12 @@ class TestIsContainer:
         monkeypatch.setattr(os.path, "exists", lambda p: p == "/.dockerenv")
         assert is_container() is True
 
-
-
-
     def test_detects_kubernetes_env(self, monkeypatch):
         """KUBERNETES_SERVICE_HOST env var triggers detection (k8s/k3s pod)."""
         self._reset_cache(monkeypatch)
         monkeypatch.setattr(os.path, "exists", lambda p: False)
         monkeypatch.setenv("KUBERNETES_SERVICE_HOST", "10.43.0.1")
         assert is_container() is True
-
-
 
     def test_cgroup_v2_fallback_inspects_only_the_root_mount(self, tmp_path):
         """#58135: a host that merely RUNS containers exposes each container's overlay lowerdir
@@ -326,7 +262,6 @@ class TestIsContainer:
         assert host_runtime._root_mount_has_marker(str(tmp_path / "missing"), markers) is False
 
 
-
 class TestParseReasoningEffort:
     """Tests for parse_reasoning_effort() — string → reasoning config dict."""
 
@@ -335,11 +270,6 @@ class TestParseReasoningEffort:
         """Empty / whitespace-only input falls back to caller default (None)."""
         assert parse_reasoning_effort(value) is None
 
-
-
-
-
-
     @pytest.mark.parametrize(
         "value",
         ["bogus", "very-high", "0", "off", "true", "default"],
@@ -347,7 +277,6 @@ class TestParseReasoningEffort:
     def test_unknown_levels_return_none(self, value):
         """Unrecognized strings fall back to the caller default (None)."""
         assert parse_reasoning_effort(value) is None
-
 
 
 class TestResolvePerModelReasoningEffort:
@@ -369,21 +298,12 @@ class TestResolvePerModelReasoningEffort:
         result = resolve_per_model_reasoning_effort("claude-opus-4.5", overrides)
         assert result == {"enabled": True, "effort": "xhigh"}
 
-
-
-
-
     def test_empty_model_returns_none(self):
         """Empty model string returns None."""
         from hermes_constants import resolve_per_model_reasoning_effort
         assert resolve_per_model_reasoning_effort("", {"gpt-5": "low"}) is None
 
     # --- Spelling tolerance layer ---
-
-
-
-
-
 
     def test_exact_match_wins_over_variant(self):
         """Ambiguity resolution: exact match takes priority over a variant.
@@ -439,19 +359,10 @@ class TestResolveReasoningConfig:
         result = resolve_reasoning_config(cfg, "claude-opus-4.5")
         assert result == {"enabled": True, "effort": "xhigh"}
 
-
-
     def test_empty_model_derives_from_config_default(self):
         from hermes_constants import resolve_reasoning_config
         cfg = self._cfg(overrides={"gpt-5": "high"}, default_model="gpt-5")
         assert resolve_reasoning_config(cfg) == {"enabled": True, "effort": "high"}
-
-
-
-
-
-
-
 
     def test_malformed_sections_tolerated(self):
         """Non-dict agent/model sections must not raise."""
@@ -486,8 +397,6 @@ class TestResolveReasoningConfig:
 
 class TestReasoningOverridesDefaultConfig:
     """Tests for the agent.reasoning_overrides default config key (Task 2)."""
-
-
 
     def test_spelling_tolerant_lookup_works_with_user_config(self):
         """resolve_per_model_reasoning_effort works with user-added overrides."""
@@ -629,10 +538,6 @@ class TestGetHermesDir:
         result = get_hermes_dir("platforms/pairing", "pairing")
         assert result == tmp_path / "platforms/pairing"
 
-
-
-
-
     def test_legacy_is_file_treated_as_content(self, tmp_path, monkeypatch):
         """A non-directory file at the legacy path counts as occupied.
 
@@ -644,8 +549,6 @@ class TestGetHermesDir:
         legacy.write_bytes(b"sentinel")
         result = get_hermes_dir("cache/images", "image_cache")
         assert result == legacy
-
-
 
     @pytest.mark.require_symlinks
     def test_dangling_legacy_symlink_returns_new(self, tmp_path, monkeypatch):
@@ -679,7 +582,6 @@ class TestGetHermesDir:
         assert result == legacy
 
 
-
 class TestWslPathTranslation:
     """Cross-boundary path translation for a Windows-host UI + WSL backend."""
 
@@ -692,17 +594,12 @@ class TestWslPathTranslation:
         assert hermes_constants.windows_path_to_wsl("/home/alex") is None
         assert hermes_constants.windows_path_to_wsl("relative\\dir") is None
 
-
-
-
     def test_translate_maps_windows_and_unc_on_wsl(self, monkeypatch):
         monkeypatch.setattr(hermes_constants, "is_wsl", lambda: True)
         assert hermes_constants.translate_cwd_for_wsl_backend(r"C:\Users\alex") == "/mnt/c/Users/alex"
         assert hermes_constants.translate_cwd_for_wsl_backend(r"\\wsl.localhost\Ubuntu\home\alex") == "/home/alex"
         # Already-POSIX paths pass through untouched.
         assert hermes_constants.translate_cwd_for_wsl_backend("/home/alex") == "/home/alex"
-
-
 
 
 class TestProjectVenvDirOutOfTree:

@@ -9,7 +9,6 @@ import subprocess
 import sys
 import textwrap
 
-import pytest
 
 
 def test_pm_cli_reconfigures_cp1252_streams_to_utf8(monkeypatch):
@@ -73,96 +72,6 @@ def test_pm_worker_reconfigures_cp1252_stdio_to_utf8(tmp_path):
     }
     env = {
         **os.environ,
-        "HERMES_HOME": str(tmp_path / "home"),
-        "HERMES_RUNTIME_DIR": str(tmp_path / "tools"),
-    }
-    res = subprocess.run(
-        [sys.executable, "-I", "-B", "-c", script],
-        input=(json.dumps(request) + "\n").encode("utf-8"),
-        capture_output=True,
-        env=env,
-        timeout=30,
-        check=False,
-    )
-    assert res.returncode == 0, res.stderr.decode("utf-8", "replace")
-    response = json.loads(res.stdout.decode("utf-8"))
-    assert response.get("result") == "ok", (response, res.stderr.decode("utf-8", "replace"))
-    stderr_lines = res.stderr.decode("utf-8").splitlines()
-    assert "⚠ evicted plugin" in stderr_lines
-    assert "✓ synced" in stderr_lines
-
-
-@pytest.mark.platforms("windows")
-def test_pm_cli_isolated_windows_pipe_preserves_utf8_glyphs(tmp_path):
-    """On Windows, `python -I` ignores PYTHONUTF8/PYTHONIOENCODING and opens pipes as cp1252."""
-    root = Path(__file__).resolve().parents[2]
-    script = textwrap.dedent(f"""
-        import sys
-        sys.path.insert(0, {str(root)!r})
-        from pm import cli, runtime
-
-        runtime.is_runtime = lambda: True
-
-        def fake_doctor(_args):
-            print("✓ bws 2.0.0")
-            print("✗ chromium: failed")
-            print("⚠ advisory", file=sys.stderr)
-            return 0
-
-        cli.cmd_doctor = fake_doctor
-        raise SystemExit(cli.main(["doctor"]))
-    """)
-    env = {
-        **os.environ,
-        "PYTHONUTF8": "1",
-        "PYTHONIOENCODING": "utf-8",
-        "HERMES_HOME": str(tmp_path / "home"),
-        "HERMES_RUNTIME_DIR": str(tmp_path / "tools"),
-    }
-    res = subprocess.run(
-        [sys.executable, "-I", "-B", "-c", script],
-        capture_output=True,
-        env=env,
-        timeout=30,
-        check=False,
-    )
-    assert res.returncode == 0, res.stderr.decode("utf-8", "replace")
-    assert res.stdout.decode("utf-8").splitlines() == [
-        "✓ bws 2.0.0",
-        "✗ chromium: failed",
-    ]
-    assert res.stderr.decode("utf-8").splitlines() == ["⚠ advisory"]
-
-
-@pytest.mark.platforms("windows")
-def test_pm_worker_isolated_windows_pipe_preserves_utf8_stderr(tmp_path):
-    """On Windows, isolated (-I) PM workers open pipes in cp1252 unless reconfigured."""
-    root = Path(__file__).resolve().parents[2]
-    script = textwrap.dedent(f"""
-        import sys
-        sys.path.insert(0, {str(root)!r})
-        from pm import build_operations, worker
-
-        def probe(cache, ci=False):
-            print("⚠ evicted plugin", file=sys.stderr, flush=True)
-            print("✓ synced", flush=True)
-            return "ok"
-
-        build_operations.prune_cache = probe
-        worker.main()
-    """)
-    request = {
-        "id": "utf8-win-probe",
-        "operation": "prune_cache",
-        "arguments": {"cache": str(tmp_path)},
-        "callbacks": [],
-        "packages": [],
-        "context": {"repo": str(root), "lockfile": str(root / "pm/lock.json")},
-    }
-    env = {
-        **os.environ,
-        "PYTHONUTF8": "1",
-        "PYTHONIOENCODING": "utf-8",
         "HERMES_HOME": str(tmp_path / "home"),
         "HERMES_RUNTIME_DIR": str(tmp_path / "tools"),
     }

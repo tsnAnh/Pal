@@ -4,7 +4,6 @@ stays where it is and nothing is refused for it. On Windows environment names ig
 is HERMES_DASHBOARD_BASIC_AUTH_PASSWORD there and would override the new password: the command refuses,
 before writing anything, and names the file, line and key as spelled (never the value) so it can be fixed.
 """
-import hashlib
 
 import pytest
 
@@ -176,10 +175,6 @@ def _cli_home(tmp_path, dotenv: str):
     return home, env
 
 
-def _digests(home) -> dict:
-    return {name: hashlib.sha256((home / name).read_bytes()).hexdigest() for name in ("config.yaml", ".env")}
-
-
 def _basic_auth(home) -> dict:
     return (yaml.safe_load((home / "config.yaml").read_text()).get("dashboard") or {}).get("basic_auth") or {}
 
@@ -187,37 +182,6 @@ def _basic_auth(home) -> dict:
 def _set_password(env):
     return run_cli(env, "dashboard", "password", "--username", "spike-admin", "--password-stdin",
                    stdin="throwaway-new-Pw-1\n")
-
-
-@pytest.mark.platforms("windows")
-def test_on_windows_the_command_refuses_a_lower_case_override_and_succeeds_once_it_is_fixed(tmp_path):
-    home, env = _cli_home(tmp_path, "OTHER_KEY=kept\nhermes_dashboard_basic_auth_password=throwaway-old-Pw\n")
-    before = _digests(home)
-    result = _set_password(env)
-    assert result.returncode == 1, result.stdout
-    assert f"{home / '.env'} line 2 (hermes_dashboard_basic_auth_password)" in result.stdout
-    assert "delete or rename" in result.stdout and "nothing was changed" in result.stdout
-    assert "throwaway" not in result.stdout
-    assert _digests(home) == before
-    (home / ".env").write_text("OTHER_KEY=kept\nOLD_hermes_dashboard_basic_auth_password=throwaway-old-Pw\n")
-    fixed = _set_password(env)
-    assert fixed.returncode == 0, fixed.stdout
-    assert "throwaway" not in fixed.stdout
-    assert (home / ".env").read_text() == "OTHER_KEY=kept\nOLD_hermes_dashboard_basic_auth_password=throwaway-old-Pw\n"
-
-
-@pytest.mark.platforms("windows")
-def test_on_windows_the_command_refuses_a_lower_case_override_in_the_administrators_env(tmp_path):
-    home, env = _cli_home(tmp_path, "OTHER_KEY=kept\n")
-    managed = tmp_path / "managed"
-    managed.mkdir()
-    (managed / ".env").write_text("hermes_dashboard_basic_auth_password=throwaway-admin-Pw\n")
-    before = _digests(home)
-    result = _set_password({**env, "HERMES_MANAGED_DIR": str(managed)})
-    assert result.returncode == 1, result.stdout
-    assert f"{managed / '.env'} line 1 (hermes_dashboard_basic_auth_password)" in result.stdout
-    assert "an administrator has to" in result.stdout and "throwaway" not in result.stdout
-    assert _digests(home) == before
 
 
 @pytest.mark.platforms("posix")

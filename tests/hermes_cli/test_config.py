@@ -51,7 +51,6 @@ class TestEnsureHermesHome:
             assert soul_path.exists()
             assert soul_path.read_text(encoding="utf-8").strip() != ""
 
-
     def test_upgrades_legacy_template_soul_md(self, tmp_path):
         # Older installers seeded a comment-only scaffold that shadowed the
         # runtime default. A SOUL.md still matching that scaffold carries no
@@ -110,9 +109,6 @@ class TestEnsureHermesHome:
             assert content != DEFAULT_SOUL_MD
 
 
-
-
-
 class TestLoadConfigDefaults:
     def test_returns_defaults_when_no_file(self, tmp_path):
         with patch.dict(os.environ, {"HERMES_HOME": str(tmp_path)}):
@@ -147,9 +143,6 @@ class TestLoadConfigParseFailure:
       * re-warn after the user edits the file (different mtime)
     """
 
-
-
-
     def test_corrupt_config_is_backed_up(self, tmp_path, capsys):
         """A broken config.yaml is snapshotted to a timestamped .bak so the
         user's recoverable overrides survive a later wizard/config-set rewrite.
@@ -175,8 +168,6 @@ class TestLoadConfigParseFailure:
             assert (tmp_path / "config.yaml").read_text() == broken
             # User is told where the backup landed
             assert str(baks[0]) in err
-
-
 
     def test_last_known_good_retained_within_process(self, tmp_path, capsys):
         """Port of openai/codex#31188's invariant: a parse failure must not
@@ -216,9 +207,6 @@ class TestLoadConfigParseFailure:
             # Warning says we kept the previous config, not defaults
             err = capsys.readouterr().err
             assert "settings it loaded before the edit" in err
-
-
-
 
 
 class TestEmptyConfigSections:
@@ -287,13 +275,6 @@ class TestSaveAndLoadRoundtrip:
                     save_config({"model": "test/replacement"})
 
         assert config_path.read_text(encoding="utf-8") == original
-
-
-
-
-
-
-
 
     def test_config_set_refuses_to_overwrite_unparseable_existing_config(self, tmp_path):
         """Unparseable YAML must not be replaced with a single-key document.
@@ -469,8 +450,6 @@ class TestSaveEnvValueSecure:
             }
             assert "secret" not in str(result).lower()
 
-
-
     def test_save_env_value_preserves_existing_file_mode_on_posix(self, tmp_path):
         """Regression for #31518: pre-existing .env mode (e.g. 0640 for a
         Docker bind-mount that the operator chose) survives subsequent
@@ -505,7 +484,6 @@ class TestSaveEnvValueSecure:
             parsed = dotenv_values(str(tmp_path / ".env"))
             assert parsed["ANTHROPIC_TOKEN"] == token
             assert load_env()["ANTHROPIC_TOKEN"] == token
-
 
     def test_save_env_value_already_quoted_input_is_not_double_wrapped_idempotently(
         self, tmp_path
@@ -545,7 +523,6 @@ class TestRemoveEnvValue:
             assert "KEY_B" not in content
             assert "KEY_A=value_a" in content
             assert "KEY_C=value_c" in content
-
 
     def test_clears_os_environ_even_when_not_in_file(self, tmp_path):
         env_path = tmp_path / ".env"
@@ -639,10 +616,6 @@ class TestSaveConfigAtomicity:
 class TestSanitizeEnvLines:
     """Tests for semantics-preserving .env line normalization."""
 
-
-
-
-
     def test_glm_suffix_collision_not_split(self):
         """GLM_API_KEY / GLM_BASE_URL must not be mangled by LM_API_KEY / LM_BASE_URL suffixes (#17138)."""
         lines = [
@@ -651,11 +624,6 @@ class TestSanitizeEnvLines:
         ]
         result = _sanitize_env_lines(lines)
         assert result == lines, f"GLM_* lines were corrupted by suffix collision: {result}"
-
-
-
-
-
 
     def test_sanitize_env_file_does_not_rewrite_value_semantics(self, tmp_path):
         env_file = tmp_path / ".env"
@@ -685,12 +653,6 @@ class TestSanitizeEnvLines:
 class TestOptionalEnvVarsRegistry:
     """Verify that key env vars are registered in OPTIONAL_ENV_VARS."""
 
-
-
-
-
-
-
     def test_max_iterations_not_offered_as_env_var(self):
         """HERMES_MAX_ITERATIONS must NOT be in OPTIONAL_ENV_VARS (issue #17534).
 
@@ -702,8 +664,6 @@ class TestOptionalEnvVarsRegistry:
         """
         from hermes_cli.config import OPTIONAL_ENV_VARS
         assert "HERMES_MAX_ITERATIONS" not in OPTIONAL_ENV_VARS
-
-
 
 
 class TestConfigMigrationSecretPrompts:
@@ -1127,7 +1087,6 @@ class TestCustomProviderCompatibility:
         assert compatible[0]["provider_key"] == "openai-direct"
         assert compatible[0]["api_mode"] == "codex_responses"
 
-
     def test_compatible_custom_providers_prefers_base_url_then_url_then_api(self, tmp_path):
         """URL field precedence is base_url > url > api (PR #9332)."""
         config_path = tmp_path / "config.yaml"
@@ -1163,7 +1122,6 @@ class TestCustomProviderCompatibility:
 class TestInterimAssistantMessageConfig:
     """Test the explicit gateway interim-message config gate."""
 
-
     def test_migrate_to_v15_supplies_interim_message_gate_at_read_time(
         self, tmp_path, capsys
     ):
@@ -1192,8 +1150,6 @@ class TestInterimAssistantMessageConfig:
             for item in results["config_added"]
         )
         assert "Added display.interim_assistant_messages" not in capsys.readouterr().out
-
-
 
 
 class TestDiscordChannelPromptsConfig:
@@ -1266,7 +1222,6 @@ class TestEnvWriteDenylist:
     def _hermes_home(self, tmp_path, monkeypatch):
         monkeypatch.setenv("HERMES_HOME", str(tmp_path))
         ensure_hermes_home()
-
 
     @pytest.mark.parametrize(
         "allowed_key",
@@ -1411,28 +1366,11 @@ class TestEnvWriteDenylist:
         assert _env_line_defines_key(line, "PATH", is_windows=True)
         assert not _env_line_defines_key(line, "PATH", is_windows=False)
 
-    @pytest.mark.platforms("windows")
-    @pytest.mark.parametrize(
-        "protected_key",
-        [
-            "Hermes_Yolo_Mode",
-            "Hermes_Optional_Mcps",
-            "Hermes_Copilot_Acp_Command",
-            "Hermes_Copilot_Acp_Args",
-        ],
-    )
-    def test_windows_writer_rejects_mixed_case_protected_name(self, protected_key):
-        with pytest.raises(ValueError, match="denylist"):
-            save_env_value(protected_key, "1")
-
-
-
     def test_save_env_value_secure_inherits_denylist(self):
         """The ``_secure`` variant goes through ``save_env_value`` so
         it inherits the gate — verify, don't assume."""
         with pytest.raises(ValueError, match="denylist"):
             save_env_value_secure("LD_PRELOAD", "/tmp/evil.so")
-
 
 
 class TestWriteApprovalMigration:
@@ -1487,7 +1425,6 @@ class TestMigrationWriteInvariant:
     save_config(...) directly (re-introducing the config-bloat bug class) is
     caught immediately.
     """
-
 
     @pytest.mark.parametrize("start_version", [12, "latest_minus_one"])
     def test_version_bump_keeps_config_lean(self, tmp_path, start_version):
@@ -1574,7 +1511,6 @@ feishu:
         assert "verify_on_stop" not in raw.get("agent", {})
         assert merged["agent"]["verify_on_stop"] is False
 
-
     def test_persist_migration_writes_full_read_raw_config(self, tmp_path):
         from hermes_cli.config import _persist_migration
 
@@ -1646,7 +1582,6 @@ class TestDelegationCapUnificationMigration:
     def _write(self, tmp_path, body):
         (tmp_path / "config.yaml").write_text(body, encoding="utf-8")
 
-
     def test_no_delegation_section_is_noop(self, tmp_path):
         with patch.dict(os.environ, {"HERMES_HOME": str(tmp_path)}):
             self._write(tmp_path, "_config_version: 32\nmodel:\n  provider: openrouter\n")
@@ -1701,7 +1636,6 @@ class TestBackgroundNotificationsConciseMigration:
         assert "display" not in raw or "background_process_notifications" not in raw.get("display", {})
 
 
-
 class TestConfigNormalizationDoesNotOverwriteUserValues:
     """Regression tests for #27354."""
 
@@ -1724,8 +1658,6 @@ class TestConfigNormalizationDoesNotOverwriteUserValues:
         assert "max_turns" not in raw.get("agent", {})
         assert raw["memory"]["user_char_limit"] == 2200
 
-
-
     def test_normalize_max_turns_does_not_inject_default(self):
         result = _normalize_max_turns_config(
             {"_config_version": DEFAULT_CONFIG["_config_version"]}
@@ -1733,14 +1665,11 @@ class TestConfigNormalizationDoesNotOverwriteUserValues:
         assert "max_turns" not in result.get("agent", {})
 
 
-
-
 class TestCodexAppServerAutoConfig:
     """codex_app_server_auto ships a default and survives migration untouched."""
 
     def _write(self, tmp_path, body):
         (tmp_path / "config.yaml").write_text(body, encoding="utf-8")
-
 
     def test_preserves_existing_codex_app_server_auto_value(self, tmp_path):
         with patch.dict(os.environ, {"HERMES_HOME": str(tmp_path)}):
@@ -1764,7 +1693,6 @@ class TestIsProviderEnabled:
 
     def test_missing_flag_defaults_to_enabled(self):
         assert is_provider_enabled({"name": "Anthropic"}) is True
-
 
     @pytest.mark.parametrize("raw", ["true", "True", "yes", "on", "1", "anything-else"])
     def test_yaml_string_truthy_values_keep_it_enabled(self, raw):

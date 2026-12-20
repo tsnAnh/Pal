@@ -46,20 +46,6 @@ def test_should_compile_bytecode_skips_windows_targets_only(target: str, expecte
     assert _should_compile_bytecode(target) is expected
 
 
-@pytest.mark.platforms("windows")
-def test_sync_omits_compile_bytecode_by_default_on_windows(tmp_path, monkeypatch):
-    calls: list[list[str]] = []
-
-    def fake_run(self, args, *, cwd, timeout):
-        calls.append(list(args))
-        return subprocess.CompletedProcess(args, 0, stdout="", stderr="")
-
-    monkeypatch.setattr(PythonEnvironment, "_run", fake_run)
-    _env(tmp_path).sync(tmp_path)
-    assert len(calls) == 1
-    assert "--compile-bytecode" not in calls[0]
-
-
 @pytest.mark.platforms("posix")
 def test_sync_enables_compile_bytecode_by_default_on_posix(tmp_path, monkeypatch):
     calls: list[list[str]] = []

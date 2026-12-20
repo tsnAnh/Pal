@@ -1,8 +1,7 @@
 """``hermes update`` rewrites the launch files it owns before it starts or restarts any gateway.
 
 A service manager starts a gateway from the definition it holds, so the rewrite has to land
-after the update steps that change what the generators write (the Node dependency preparation
-recreates ``node_modules/.bin``, which the unit's ``PATH`` names) and before the first start.
+before the first start.
 """
 
 from __future__ import annotations
@@ -12,7 +11,7 @@ from pathlib import Path
 import pytest
 
 import hermes_cli.gateway as gateway_cli
-from hermes_cli import gateway_windows, source_build, update_cmd, update_completion
+from hermes_cli import gateway_windows, update_cmd, update_completion
 
 STALE_UNIT = "[Service]\nEnvironment=\"PATH=/usr/bin:/bin\"\nRestartSec=30\n"
 
@@ -49,14 +48,7 @@ def systemd_update(tmp_path, monkeypatch):
     monkeypatch.setattr("hermes_cli.main_install_repair._install_configured_features_missing_deps", lambda r: None)
     monkeypatch.setattr("hermes_cli.memory_provider_migration.migrate_all_homes", lambda: None)
     monkeypatch.setattr("hermes_cli.left_core_migration.migrate_all_homes", lambda: None)
-    monkeypatch.setattr(source_build, "source_build_env", lambda **kw: {"PATH": ""})
-
-    def prepare_node(project_root, workspaces, **kw):
-        (project_root / "node_modules" / ".bin").mkdir(parents=True)
-        events.append(("node dependencies",))
-
-    monkeypatch.setattr(source_build, "prepare_source_dependencies", prepare_node)
-    monkeypatch.setattr(source_build, "_build_desktop_product", lambda r, env, stage: events.append(("desktop build",)))
+    (root / "node_modules" / ".bin").mkdir(parents=True)
     monkeypatch.setattr("hermes_cli.venv_sync.publish_launchers", lambda r: None)
     monkeypatch.setattr("hermes_cli.update_cmd_maint._run_post_update_maintenance", lambda **kw: True)
     monkeypatch.setattr(update_cmd, "_sweep_bytecode_after_update", lambda branch: None)
@@ -73,7 +65,7 @@ def systemd_update(tmp_path, monkeypatch):
     monkeypatch.setattr(update_cmd, "_resume_windows_gateways_and_merge_outcome", lambda *a: None)
     monkeypatch.setattr(update_cmd, "_verify_fleet_after_update", lambda *a, **kw: None)
 
-    request = {"source": str(root), "branch": "main", "desktop": True, "assume_yes": True,
+    request = {"source": str(root), "branch": "main", "desktop": False, "assume_yes": True,
                "gateway_mode": False, "snapshot_id": None, "pre_update_version": None,
                "sibling_snapshots": {}, "plan": None,
                "windows_resume": {"platform": "posix", "resume_needed": True}}
@@ -81,9 +73,9 @@ def systemd_update(tmp_path, monkeypatch):
 
 
 @pytest.mark.platforms("linux")
-def test_the_paused_gateway_starts_under_the_unit_generated_after_the_node_dependencies(systemd_update):
-    """A stale unit is rewritten (and reloaded) once ``node_modules/.bin`` exists, before the gateway
-    starts; the start sees exactly what the generator writes for the finished checkout."""
+def test_the_paused_gateway_starts_under_the_regenerated_unit(systemd_update):
+    """A stale unit is rewritten (and reloaded) before the gateway starts; the start sees exactly
+    what the generator writes for the finished checkout."""
     _root, unit, events, request = systemd_update
 
     update_completion._complete_selected(request)
@@ -93,8 +85,7 @@ def test_the_paused_gateway_starts_under_the_unit_generated_after_the_node_depen
     started_under = next(event[1] for event in events if event[0] == "start gateway")
     assert started_under == final == unit.read_text(encoding="utf-8"), events
     names = [event[0] for event in events]
-    assert names.index("node dependencies") < names.index("systemctl") < names.index("start gateway")
-    assert names.index("start gateway") < names.index("desktop build")
+    assert names.index("systemctl") < names.index("start gateway")
     assert next(event for event in events if event[0] == "systemctl")[1] == "daemon-reload"
 
 

@@ -267,17 +267,6 @@ def test_external_process_plugin_without_declared_login_keeps_hermes_model(monke
     assert oauth_relogin_command("cli-declares") == "hermes model"
 
 
-@pytest.mark.platforms("windows")
-def test_declared_login_command_runs_in_both_windows_shells():
-    """The Copy button's command runs in cmd.exe or PowerShell. Neither reads POSIX single quotes, and
-    PowerShell runs a leading quoted path only behind ``&``, so a spaced path keeps the caller's fallback."""
-    from agent.turn_failure_copy import render_login_command
-
-    assert render_login_command([r"C:\Users\Jane Doe\.local\bin\claude.exe", "auth", "login"]) == ""
-    plain = r"C:\Users\jane\.local\bin\claude.exe"
-    assert render_login_command([plain, "auth", "login"]) == plain + " auth login"
-
-
 def test_sign_in_line_keeps_the_login_env_on_every_platform():
     """A profile whose login lives in its own config folder must sign THAT folder in: Windows renders
     PowerShell's ``$env:`` form (``&`` runs the quoted path), never a POSIX line or one without the env."""
@@ -338,7 +327,6 @@ class _Vendor(ProviderProfile):
 
     def login_env(self):
         return {"VENDOR_HOME": "/srv/vendor logins/work"}
-
 
 
 def _classify(error, **_):

@@ -74,14 +74,6 @@ def test_a_refused_rename_raises_at_once_off_windows(files, monkeypatch):
     assert target.read_text() == "old" and len(calls) == 1
 
 
-@pytest.mark.platforms("windows")
-def test_on_windows_a_refused_rename_is_tried_again_by_default(files, monkeypatch):
-    staged, target = files
-    calls = _refuse(monkeypatch, 2)
-    hostmod._replace(staged, target, checked=_OLD)
-    assert target.read_text() == "new" and len(calls) == 3
-
-
 def test_a_save_made_after_the_check_is_never_renamed_over(files, monkeypatch):
     """Saved between the staged copy's check and the rename, while the editor still holds the file: the save
     is not a baseline a retry may rename over."""

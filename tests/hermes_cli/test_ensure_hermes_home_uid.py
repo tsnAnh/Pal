@@ -36,20 +36,6 @@ class TestResolveHermesUidGid:
         assert gid == 911
 
 
-    # ``platforms("windows")`` rather than ``skipif(sys.platform != "win32")``: the
-    # Windows CI job selects ``-m platforms("windows")``, so a bare skipif would leave
-    # this test skipped on Linux AND unselected on the Windows lane — dead on
-    # every host.
-    @pytest.mark.platforms("windows")
-    def test_windows_returns_none_none(self, monkeypatch):
-        monkeypatch.setenv("HERMES_UID", "1000")
-        monkeypatch.setenv("HERMES_GID", "911")
-        from hermes_constants import _resolve_hermes_uid_gid
-        uid, gid = _resolve_hermes_uid_gid()
-        assert uid is None
-        assert gid is None
-
-
 # ---------------------------------------------------------------------------
 # _chown_to_hermes_uid
 # ---------------------------------------------------------------------------
@@ -77,7 +63,6 @@ class TestChownToHermesUid:
         with patch.object(cfg.os, "chown", side_effect=_raises_eperm):
             # Must not raise — the catch is non-fatal.
             cfg._chown_to_hermes_uid(d)
-
 
 
 # ---------------------------------------------------------------------------

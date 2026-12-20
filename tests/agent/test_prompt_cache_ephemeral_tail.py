@@ -83,7 +83,7 @@ def test_real_agent_keeps_one_split_and_marks_the_session_prompt_on_the_first_ca
     from persistence_assembly import open_persistence, profile_scope
     from run_agent import AIAgent
     from tests.agent.test_prompt_cache_prefix_contract import _prefix_breaks
-    from tests.e2e.core.history._helpers import NO_BACKGROUND_REVIEW, OFFLINE_CONFIG
+    from tests.fixtures.request_prefix import NO_BACKGROUND_REVIEW, OFFLINE_CONFIG
     from tests.fakes.fake_llm_provider import FakeLLMServer, Text, ToolCall, write_hermes_home
 
     home = Path(os.environ["HERMES_HOME"])

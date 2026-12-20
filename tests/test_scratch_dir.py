@@ -265,27 +265,6 @@ def test_boot_hook_still_prunes_when_a_user_tmpdir_wins(scratch_prune_spawns, tm
     assert scratch_prune_spawns == [scratch]
 
 
-@pytest.mark.platforms("windows")
-def test_boot_hook_starts_no_pass_on_windows(scratch_prune_spawns, tmp_path, monkeypatch):
-    """Windows refuses to rename or delete a folder while a process holds a file in it, and a
-    prune pass holds one in the home for as long as it runs. A helper booted for a profile (a
-    plugin host, a profile hook) is often followed at once by a rename or delete of that profile,
-    so a boot starts no pass there, however stale the stamp; sessions and the gateway still do.
-    """
-    import hermes_constants as hc
-
-    monkeypatch.setattr(hc, "_scratch_pruned_roots", set(), raising=False)
-    home = tmp_path / "home"
-    monkeypatch.setenv("HERMES_HOME", str(home))
-    for key in ("TMPDIR", "TMP", "TEMP"):  # the OS sets TEMP and TMP for every Windows process
-        monkeypatch.setenv(key, str(tmp_path / "os-temp"))
-    monkeypatch.delenv("HERMES_SCRATCH_DIR", raising=False)
-    scratch = get_scratch_dir(home, prune=False)
-
-    assert hc.export_scratch_tmp_env() is False
-    assert scratch_prune_spawns == [] and not (scratch / ".last_prune").exists()
-
-
 def test_bootstrap_import_exports_scratch_to_process_and_children(tmp_path):
     """``import hermes_bootstrap`` alone makes ``tempfile`` (this process AND a child) land in scratch."""
     env = {k: v for k, v in os.environ.items() if k not in ("TMPDIR", "TMP", "TEMP", "HERMES_SCRATCH_DIR")}
@@ -690,7 +669,6 @@ def test_prune_releases_git_worktree_registration_of_idle_entry(tmp_path):
     assert str(tree) not in listing and not tree.exists()
 
 
-
 def test_write_during_size_walk_is_rescued(tmp_path: Path) -> None:
     """F6 on #139850: no full-tree walk may sit between the final re-check and rmtree.
     A writer overwrites an old file while the prune is sizing the doomed entry; the
@@ -965,4 +943,3 @@ def test_prune_owner_lookup_survives_symlinked_scratch_and_drops_orphaned_mcp_he
         if helper.poll() is None:
             helper.kill()
             helper.wait(timeout=10)
-

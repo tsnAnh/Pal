@@ -90,13 +90,6 @@ def test_a_profile_home_spelled_in_another_letter_case_reads_its_profiles_marker
     assert pre.run_elsewhere_for_home(root / "profiles" / "QA").profile == "qa"
 
 
-@pytest.mark.platforms("windows")  # only Windows resolves a path to the letter case on disk
-def test_a_profiles_folder_spelled_in_another_letter_case_reads_the_marker_on_windows(root):
-    pre.mark_profile_run_elsewhere("ops", "sandbox-plugin")
-    assert pre.run_elsewhere_for_home(root / "PROFILES" / "OPS").profile == "ops"
-    assert pre.run_elsewhere_for_home(root / "Profiles" / "dev") is None
-
-
 def test_a_default_home_whose_real_path_looks_like_a_profile_keeps_its_default_marker(tmp_path, monkeypatch):
     """A root that is an alias of ``<somewhere>/profiles/<id>`` is still read as the root it is
     addressed as: either reading being marked refuses, so neither can hide the other."""

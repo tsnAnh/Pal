@@ -29,7 +29,7 @@ from gateway.config import Platform, PlatformConfig, StreamingConfig
 from gateway.platforms.base import BasePlatformAdapter, SendResult
 from gateway.platforms.event import MessageEvent, MessageType
 from gateway.session import SessionSource
-from tests.e2e.core.history._helpers import NO_BACKGROUND_REVIEW, OFFLINE_CONFIG
+from tests.fixtures.request_prefix import NO_BACKGROUND_REVIEW, OFFLINE_CONFIG
 from tests.fakes.fake_llm_provider import Error, FakeLLMServer, Hang, Text, ToolCall, write_hermes_home
 from tests.fixtures.storage_read import session_row
 from tests.fixtures.storage_seed import seed_session

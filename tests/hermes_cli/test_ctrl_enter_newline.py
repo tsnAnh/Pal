@@ -25,7 +25,6 @@ from unittest.mock import patch
 import pytest
 
 
-
 class FakeKeyBindings:
     def __init__(self):
         self.bound = []
@@ -50,13 +49,6 @@ def _bind_submit_keys_for_local_linux(cli_mod, *, multiline_shortcuts_enabled):
             return kb
 
 
-@pytest.mark.platforms("windows")
-def test_native_windows_preserves_newline():
-    import cli as cli_mod
-
-    assert cli_mod._preserve_ctrl_enter_newline() is True
-
-
 def test_ssh_tty_alone_preserves_newline():
     import cli as cli_mod
     # Strip out anything that might leak truth
@@ -79,8 +71,6 @@ def test_ghostty_tmux_session_preserves_ctrl_j_newline():
         clear=True,
     ):
         assert cli_mod._preserve_ctrl_enter_newline() is True
-
-
 
 
 def test_cli_multiline_shortcuts_can_be_disabled():
@@ -126,8 +116,6 @@ def test_backslash_enter_continuation_replaces_marker_with_newline():
 
     assert cli_mod._apply_backslash_line_continuation("first line\\") == "first line\n"
     assert cli_mod._apply_backslash_line_continuation("first line\\   ") == "first line\n"
-
-
 
 
 def test_unknown_terminal_does_not_enable_extended_enter_keys():

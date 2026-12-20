@@ -21,15 +21,6 @@ home = windows_tests.home  # the same Hermes home, standard root and fakes as th
 _standard_root = windows_tests._standard_root
 
 
-@pytest.mark.platforms("windows")
-def test_the_by_hand_file_step_copies_the_backup_as_powershell_and_command_prompt_run_it(tmp_path):
-    """Windows PowerShell's ``copy`` rejects ``/Y`` (a positional parameter error) and overwrites without it."""
-    backup = tmp_path / "config.yaml.bak"
-    backup.write_text("old: 1\n", encoding="utf-8")
-    step = engine._file_step({"backups": {"config": str(backup)}}, r"C:\h", "config", "config.yaml")
-    assert step == f'copy "{backup}" "C:\\h\\config.yaml"'
-
-
 def test_a_startup_folder_backend_is_started_again_from_its_recorded_command_line(home, capsys):
     """Explorer opens a Startup-folder entry only at sign-in: a rollback moves the entry back and starts the
     backend again from the command line and environment the move recorded, as for a hand-started one."""

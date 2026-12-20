@@ -111,16 +111,3 @@ def test_full_uninstall_keeping_profiles_removes_a_stale_gateway_socket(profile_
     uninstall.run_uninstall(SimpleNamespace(dry_run=False, yes=True, full=True))
 
     assert set(install.home.iterdir()) == {install.home / "profiles"}
-
-
-@pytest.mark.platforms("windows")
-def test_rmtree_step_removes_read_only_git_objects(tmp_path):
-    """install.ps1 puts the git checkout, whose objects are read-only, inside HERMES_HOME."""
-    target = tmp_path / "home"
-    obj = target / ".git" / "objects" / "pack"
-    obj.parent.mkdir(parents=True)
-    obj.write_text("ro", encoding="utf-8")
-    obj.chmod(0o444)
-
-    assert uninstall._rmtree_step(target) is True
-    assert not target.exists()

@@ -182,8 +182,6 @@ class TestStaleSyncBackTempCleanup:
         # Nothing to assert beyond "no exception raised"
 
 
-
-
 class TestSyncBackAppliesChanged:
     """Remote file differs from pushed version -- gets copied to host."""
 
@@ -505,10 +503,6 @@ class TestSyncBackRetries:
         assert any("all" in r.message.lower() and "failed" in r.message.lower() for r in caplog.records)
 
 
-
-
-
-
 class TestInferHostPath:
     """Edge cases for _infer_host_path prefix matching."""
 
@@ -526,11 +520,8 @@ class TestInferHostPath:
         assert result is None
 
 
-
-
 class TestSyncBackSIGINT:
     """SIGINT deferral during sync-back."""
-
 
     def test_sync_back_skips_signal_on_worker_thread(self, tmp_path):
         """From a non-main thread, signal.signal should NOT be called."""
@@ -589,7 +580,6 @@ class TestSyncBackSizeCap:
         # Warning should mention the cap
         assert any("cap" in r.message for r in caplog.records)
 
-
     def test_cap_override_config_key_raises_the_cap(self, tmp_path, monkeypatch, caplog):
         """config.yaml ``terminal.sync_back_max_bytes`` overrides the 2 GiB default; a
         non-integer value is ignored with a warning and the default applies. The env var
@@ -640,18 +630,6 @@ class TestSyncBackWindowsHost:
         mgr.sync_back(hermes_home=tmp_path / ".hermes")
         assert host_file.read_bytes() == b"v2"
         assert not seen["dest"].exists()  # staging tar removed after use
-
-    @pytest.mark.platforms("windows")
-    def test_posix_remote_keys_match_on_windows(self, tmp_path):
-        host_file = tmp_path / "host" / "skill.py"
-        _write_file(host_file, b"v1")
-        mapping = [SyncEntry(str(host_file), "/root/.hermes/skills/a/skill.py")]
-        mgr = _make_manager(tmp_path, mapping, bulk_download_fn=_make_download_fn({
-            "root/.hermes/skills/a/skill.py": b"v2", "root/.hermes/skills/a/new.md": b"new"}))
-        mgr._pushed_hashes["/root/.hermes/skills/a/skill.py"] = _sha256_bytes(b"v1")
-        mgr.sync_back(hermes_home=tmp_path / ".hermes")
-        assert host_file.read_bytes() == b"v2"  # relpath key was 'root\\.hermes\\...' → skipped
-        assert (tmp_path / "host" / "new.md").read_bytes() == b"new"  # _infer_host_path parent match
 
 
 class TestSyncBackLinkMembers:

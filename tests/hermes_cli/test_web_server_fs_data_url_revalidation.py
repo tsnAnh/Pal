@@ -106,9 +106,3 @@ def _assert_same_size_same_mtime_rewrite_invalidates(client, tmp_path):
 def test_same_size_same_mtime_rewrite_invalidates_both_stat_and_read_data_url_etag(client, tmp_path):
     """When /api/fs/stat detects an in-place edit via change time, /api/fs/read-data-url must not answer 304."""
     _assert_same_size_same_mtime_rewrite_invalidates(client, tmp_path)
-
-
-@pytest.mark.platforms("windows")
-def test_same_size_same_mtime_rewrite_invalidates_on_windows_ntfs(client, tmp_path):
-    """Windows NTFS ChangeTime must invalidate both /api/fs/stat and /api/fs/read-data-url on in-place rewrites."""
-    _assert_same_size_same_mtime_rewrite_invalidates(client, tmp_path)

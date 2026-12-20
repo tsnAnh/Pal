@@ -80,26 +80,6 @@ def test_version_writes_the_profile(tmp_path: Path):
     assert pstats.Stats(str(target)).total_calls > 0
 
 
-def test_termux_interactive_fast_launch_still_writes_the_profile(tmp_path: Path):
-    """Termux's interactive fast path defers agent startup; ``--cpu-profile`` must still profile."""
-    hermes_home = tmp_path / "home"
-    hermes_home.mkdir()
-    target = tmp_path / "termux.prof"
-    code = (
-        "import os, sys\n"
-        "import hermes_cli.main as main\n"
-        "main.cmd_chat = lambda args: None  # the interactive REPL needs a TTY\n"
-        f"sys.argv = ['hermes', '--cpu-profile', {str(target)!r}]\n"
-        "assert main._try_termux_fast_cli_launch()\n"
-        "assert os.environ.get('HERMES_DEFER_AGENT_STARTUP') == '1'  # lazy start kept\n"
-    )
-
-    result = _run(["-c", code], hermes_home, TERMUX_VERSION="0.118")
-
-    assert result.returncode == 0, result.stderr[-1000:]
-    assert pstats.Stats(str(target)).total_calls > 0
-
-
 def test_in_place_relaunch_still_writes_the_profile(tmp_path: Path):
     """``relaunch`` replaces the process with ``exec`` on POSIX (atexit skipped); the profile must still be written."""
     hermes_home = tmp_path / "home"

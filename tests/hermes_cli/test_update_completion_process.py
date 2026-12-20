@@ -99,9 +99,9 @@ def transition(tmp_path):
     )
     (package / "source_build.py").write_text(
         "from hermes_cli.probe import event\n"
-        "def build_update_products(root, *, desktop, after_dependencies=None):\n"
+        "def build_update_products(root, *, after_dependencies=None):\n"
         "    after_dependencies()\n"
-        "    event('build', desktop=desktop)\n"
+        "    event('build')\n"
     )
     (package / "update_launch_files.py").write_text(
         "from hermes_cli.probe import event\n"
@@ -314,8 +314,6 @@ def test_missing_child_result_is_an_owed_completion_and_releases_lock(transition
     assert receipt["exit_code"] == 0
     assert [row["step"] for row in receipt["followups"]] == ["completion"]
     assert "Update failed" not in out
-    # The Desktop hand-off scripts must not read this as a plain "Update complete." (review P4).
-    assert "Desktop app build owed: the update completion did not finish" in out
     # This process resumes what the lost child never did, and the gateway watcher hears success.
     assert request["windows_resume"]["resume_needed"] is False
     assert (Path(request["home"]) / ".update_exit_code").read_text(encoding="utf-8-sig").strip() == "0"
@@ -356,39 +354,6 @@ def test_lost_completion_with_parked_local_changes_stays_partial(transition, mon
     assert receipt["outcome"] == "partial"
     assert [row["step"] for row in receipt["followups"]] == ["completion"]
     assert notice in out
-
-
-@pytest.mark.platforms("posix")
-@pytest.mark.parametrize("never_built", ["dependencies", "refused", "died"])
-@pytest.mark.parametrize("desktop", [True, False])
-def test_desktop_build_that_never_ran_is_named_for_the_handoff(transition, capsys, never_built, desktop):
-    """Review P4 (F6): the hand-off scripts read ``Desktop app build owed:`` to tell the user the app is
-    stale. The builder prints it only when the build fails; a run whose build never ran (dependency
-    sync failed, the tail refused by the update lock, the prepared child died) must print it too."""
-    scripts = Path(update_completion.__file__).parents[1] / "scripts/desktop-update"
-    for script in ("posix.sh", "windows.ps1"):  # the exact prefix the hand-off scripts match
-        assert "Desktop app build owed: " in (scripts / script).read_text(encoding="utf-8-sig")
-    assert update_completion.DESKTOP_BUILD_OWED == "Desktop app build owed:"
-    root, _git, _old, _new, request = transition
-    request["desktop"] = desktop
-    shutil.copy2(update_completion.__file__, root / "hermes_cli/update_completion.py")
-    if never_built == "dependencies":
-        (root / "pm/__init__.py").write_text("def sync_venv(*a, **kw): raise RuntimeError('dependency refused')\n",
-                                            encoding="utf-8")
-    elif never_built == "refused":
-        (root / "hermes_cli/source_completion.py").write_text(
-            "def complete_source_checkout(*args, **kwargs):\n"
-            "    raise RuntimeError('an update is still running (pid 1); wait for it to exit')\n", encoding="utf-8")
-    else:
-        (root / "hermes_cli/source_completion.py").write_text(
-            "import os\n"
-            "def complete_source_checkout(*args, **kwargs): os.kill(os.getpid(), 9)  # posix-only test\n",
-            encoding="utf-8")
-    result = update_completion.run_completion(request)
-    out = capsys.readouterr().out
-    assert result["exit_code"] == 0, out
-    owed = [line.strip() for line in out.splitlines() if line.strip().startswith("Desktop app build owed: ")]
-    assert len(owed) == (1 if desktop else 0), out
 
 
 def test_unwritable_gateway_status_never_fails_a_settled_commit(tmp_path, monkeypatch):
@@ -692,105 +657,6 @@ def test_interactive_configuration_keeps_terminal_input(transition):
         os.close(master)
 
 
-@pytest.mark.platforms("windows")
-def test_windows_completion_child_gets_a_non_interactive_stdin(transition):
-    """#125437: `hermes update` from a terminal runs the completion tail in a CREATE_NO_WINDOW
-    child whose own windowless console supplies the stdin an inherited one points at -- isatty()
-    there reports a TTY while no keystroke can ever arrive, so a tail prompt (memory-provider
-    dependency consent, config migration) is displayed but never answerable and the update
-    wedges with its lock held. The tail child must get a non-interactive stdin so every prompt
-    takes its documented non-interactive path."""
-    from hermes_cli import update_completion
-
-    root, _git, _old, _new, request = transition
-    shutil.copy2(update_completion.__file__, root / "hermes_cli/update_completion.py")
-    # The maintenance step stands in for the tail's prompt sites (the memory-provider consent
-    # and the config-migration ask share the sys.stdin/sys.stdout isatty() gate). It records
-    # what such a prompt would see and whether a read resolves -- bounded, so that a wedge
-    # fails this test instead of hanging it: the watchdog reports the block and exits.
-    (root / "hermes_cli/update_cmd_maint.py").write_text(
-        "import os, sys, threading\n"
-        "from hermes_cli.probe import event\n"
-        "\n"
-        "def _run_post_update_maintenance(**kwargs):\n"
-        "    stdin_isatty = bool(sys.stdin is not None and sys.stdin.isatty())\n"
-        "    interactive = stdin_isatty and sys.stdout.isatty()\n"
-        "    got = []\n"
-        "    def report(value):\n"
-        "        event('maintenance', stdin_isatty=stdin_isatty,\n"
-        "              interactive=interactive, input=value, **kwargs)\n"
-        "    def watchdog():\n"
-        "        if not got:\n"
-        "            report('blocked')\n"
-        "            os._exit(0)  # a console read that never returns cannot be unwound\n"
-        "    timer = threading.Timer(5.0, watchdog)\n"
-        "    timer.daemon = True\n"
-        "    timer.start()\n"
-        "    try:\n"
-        "        got.append('line:' + input())\n"
-        "    except BaseException as exc:\n"
-        "        got.append('exc:' + type(exc).__name__)\n"
-        "    finally:\n"
-        "        timer.cancel()\n"
-        "    report(got[0])\n"
-        "    return True\n",
-        encoding="utf-8",
-    )
-    request_path = root / "completion-request.json"
-    request_path.write_text(json.dumps(request), encoding="utf-8")
-    exit_file = root / "driver-exit.txt"
-    driver = (
-        "import json, runpy, sys\n"
-        "try:\n"
-        "    transport = runpy.run_path(sys.argv[1])\n"
-        "    request = json.loads(open(sys.argv[2], encoding='utf-8').read())\n"
-        "    code = transport['run_completion'](request)['exit_code']\n"
-        "except BaseException as exc:\n"
-        "    code = f'{type(exc).__name__}: {exc}'\n"
-        "with open(sys.argv[3], 'w', encoding='utf-8') as fh:\n"
-        "    fh.write(str(code))\n"
-    )
-    startup = subprocess.STARTUPINFO()
-    startup.dwFlags |= subprocess.STARTF_USESHOWWINDOW
-    startup.wShowWindow = 0  # SW_HIDE: a real console, standing in for the user's terminal
-    try:
-        # No stdio redirection: with all three streams left to their defaults the driver adopts
-        # the new console's, like the terminal that ran `hermes update`.
-        driver_proc = subprocess.Popen(
-            [sys.executable, "-c", driver, str(Path(update_completion.__file__).resolve()),
-             str(request_path), str(exit_file)],
-            cwd=root, env={**os.environ, "PYTHONPATH": str(root), "HERMES_HOME": request["home"]},
-            creationflags=subprocess.CREATE_NEW_CONSOLE, startupinfo=startup,
-        )
-    except OSError as exc:
-        pytest.skip(f"this host cannot create a console for the update driver: {exc}")
-    try:
-        driver_proc.wait(timeout=120)
-    except subprocess.TimeoutExpired:
-        pytest.fail("the completion driver did not finish within 120s")
-    finally:
-        if driver_proc.poll() is None:
-            driver_proc.kill()
-            driver_proc.wait(timeout=10)
-    events_path = root / "events.jsonl"
-    driver_result = exit_file.read_text(encoding="utf-8") if exit_file.is_file() else "driver died"
-    assert events_path.is_file(), driver_result
-    events = [json.loads(line) for line in events_path.read_text().splitlines()]
-    maintenance = [event for event in events if event["name"] == "maintenance"]
-    assert maintenance, (driver_result, events)
-    maintenance = maintenance[0]
-    assert maintenance["stdin_isatty"] is False, (
-        "the Windows completion child's stdin claims a TTY: a tail prompt would be displayed "
-        f"and never answerable (#125437): {maintenance}"
-    )
-    assert maintenance["interactive"] is False, maintenance
-    assert maintenance["input"].startswith("exc:"), (
-        f"a read at the tail's prompt must resolve, not block: {maintenance}"
-    )
-    assert driver_result == "0", f"the tail must complete on its own: {driver_result}"
-    assert not (Path(request["home"]) / "completion-pending").exists()
-
-
 @pytest.mark.platforms("posix")
 @pytest.mark.live_system_guard_bypass
 def test_interrupt_reaps_completion_descendants_before_return(transition, monkeypatch):
@@ -830,77 +696,6 @@ def test_interrupt_reaps_completion_descendants_before_return(transition, monkey
     finally:
         for pid in pids:
             kill_if_alive(pid)
-
-
-@pytest.mark.platforms("windows")
-@pytest.mark.parametrize("failure", ["launch", "timeout", "nonzero"])
-def test_taskkill_failure_still_reaps_child_and_preserves_interrupt(tmp_path, monkeypatch, failure):
-    """Only native Windows exercises taskkill dispatch and retained-handle kill."""
-    import io
-    from hermes_cli import update_completion
-
-    package = tmp_path / "hermes_cli"
-    package.mkdir()
-    (package / "update_completion.py").write_text(
-        "import time\nprint('READY', flush=True)\ntime.sleep(60)\n"
-    )
-    request = {"source": str(tmp_path), "home": str(tmp_path), "receipt": {"update_id": "test"}}
-    interrupted = KeyboardInterrupt("cancel completion")
-    child = None
-    waits = []
-    popen, run = subprocess.Popen, subprocess.run
-
-    def capture_child(*args, **kwargs):
-        nonlocal child
-        proc = popen(*args, **kwargs)
-        # The nonzero fault uses a real command, but it is not the completion child.
-        if child is None:
-            child = proc
-            wait = proc.wait
-
-            def bounded_wait(timeout=None):
-                waits.append(timeout)
-                return wait(timeout=timeout)
-
-            monkeypatch.setattr(proc, "wait", bounded_wait)
-        return proc
-
-    def failed_taskkill(command, **kwargs):
-        assert child is not None
-        assert command == ["taskkill", "/T", "/F", "/PID", str(child.pid)]
-        if failure == "launch":
-            raise FileNotFoundError("taskkill unavailable")
-        if failure == "timeout":
-            raise subprocess.TimeoutExpired(command, kwargs["timeout"])
-        # Keep subprocess.run's real nonzero/check behavior, without killing a tree.
-        return run([sys.executable, "-c", "raise SystemExit(9)"], **kwargs)
-
-    class Interrupt(io.StringIO):
-        def write(self, value):
-            result = super().write(value)
-            if "READY" in self.getvalue():
-                raise interrupted
-            return result
-
-    monkeypatch.setattr(subprocess, "Popen", capture_child)
-    monkeypatch.setattr(subprocess, "run", failed_taskkill)
-    monkeypatch.setattr(sys, "stdout", Interrupt())
-    try:
-        with pytest.raises(KeyboardInterrupt) as error:
-            update_completion.run_completion(request)
-        assert error.value is interrupted
-        expected = {"launch": FileNotFoundError, "timeout": subprocess.TimeoutExpired,
-                    "nonzero": subprocess.CalledProcessError}[failure]
-        assert isinstance(error.value.__cause__, expected)
-        assert child is not None
-        assert child.poll() is not None, "retained completion child survived failed taskkill"
-        assert child.stdout.closed
-        assert waits and all(timeout is not None and timeout > 0 for timeout in waits)
-    finally:
-        # Only this disposable child is ours; no service or process scan is involved.
-        if child is not None:
-            child.kill()
-            child.wait(timeout=5)
 
 
 @pytest.mark.parametrize("encoding", ["utf-8", "utf-8-sig"])

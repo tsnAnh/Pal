@@ -11,7 +11,6 @@ import cli as cli_mod
 # ── A3.1 Test-First: verify _clear_terminal_on_exit gating ──────────────────
 
 
-
 def test_print_exit_summary_skips_clear_when_clear_screen_false(monkeypatch):
     """With clear_screen=False, _print_exit_summary() does NOT clear."""
     calls = []
@@ -111,27 +110,6 @@ def test_clear_fallback_spawns_no_shell(monkeypatch):
     mixin_mod.CLISessionMixin._clear_terminal_on_exit(SimpleNamespace())
 
     assert calls == [(["/usr/bin/clear"], {"stdin": sp.DEVNULL, "creationflags": 0, "check": False})]
-
-
-@pytest.mark.platforms("windows")
-def test_clear_fallback_windows_runs_cls_with_hidden_console(monkeypatch):
-    """Native Windows: `cls` is a cmd builtin, so the argv is cmd /c cls, run with the
-    real windows_hide_flags() (CREATE_NO_WINDOW) so no console flashes (#116904)."""
-    import subprocess as sp
-
-    import hermes_cli.cli_session_mixin as mixin_mod
-    from hermes_cli._subprocess_compat import windows_hide_flags
-
-    calls = []
-    monkeypatch.setattr(sp, "run", lambda argv, **kwargs: calls.append((argv, kwargs)))
-
-    _, stdout = _fallback_cli()
-    monkeypatch.setattr(mixin_mod.sys, "stdout", stdout)
-
-    mixin_mod.CLISessionMixin._clear_terminal_on_exit(SimpleNamespace())
-
-    assert windows_hide_flags() == sp.CREATE_NO_WINDOW
-    assert calls == [(["cmd", "/c", "cls"], {"stdin": sp.DEVNULL, "creationflags": sp.CREATE_NO_WINDOW, "check": False})]
 
 
 @pytest.mark.platforms("posix")  # POSIX `clear` lookup

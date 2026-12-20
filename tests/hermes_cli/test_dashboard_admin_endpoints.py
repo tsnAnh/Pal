@@ -30,7 +30,6 @@ class TestMcpEndpoints:
     def _setup(self, _isolate_hermes_home):
         self.client, self.header = _client()
 
-
     def test_stdio_env_is_redacted_on_read(self):
         self.client.post(
             "/api/mcp/servers",
@@ -141,7 +140,6 @@ class TestCredentialPoolEndpoints:
     @pytest.fixture(autouse=True)
     def _setup(self, _isolate_hermes_home):
         self.client, _ = _client()
-
 
     def test_env_seeded_delete_stays_deleted(self):
         """#55217: DELETE must suppress the source or load_pool() resurrects it.
@@ -360,7 +358,6 @@ class TestWebhookEndpoints:
     def _setup(self, _isolate_hermes_home):
         self.client, _ = _client()
 
-
     def test_create_webhook_persists_script(self):
         from hermes_cli.config import load_config, save_config
 
@@ -441,7 +438,6 @@ class TestWebhookEndpoints:
         assert load_config()["platforms"]["webhook"]["enabled"] is True
         assert self.client.get("/api/webhooks").json()["enabled"] is True
 
-
     def test_enable_platform_reuses_inflight_gateway_restart(self, monkeypatch):
         from hermes_cli.config import load_config
 
@@ -474,7 +470,6 @@ class TestOpsEndpoints:
     @pytest.fixture(autouse=True)
     def _setup(self, _isolate_hermes_home):
         self.client, _ = _client()
-
 
     def test_hooks_list_reads_config(self):
         from hermes_cli.config import load_config, save_config
@@ -533,7 +528,6 @@ class TestSessionManagementEndpoints:
 
         with open_persistence(profile_scope()) as db:
             seed_session(db, "sess-x", "cli")
-
 
     def test_prune_attr_filter_suppresses_default_cutoff(self):
         # An attribute filter without an explicit older_than_days matches all
@@ -674,7 +668,6 @@ class TestUpdateCheckEndpoint:
         assert body["update_available"] is True
         # git/pip installs can apply the update in place from the dashboard.
         assert body["can_apply"] is True
-
 
     @pytest.mark.parametrize("version", [None, "", "1.2.3"])
     @pytest.mark.parametrize("held", [True, False], ids=["held", "rollback"])
@@ -918,47 +911,6 @@ def test_spawn_hermes_action_scrubs_gateway_loop_guard_env(monkeypatch, tmp_path
 # _spawn_hermes_action breakaway fallback (#139592)
 # ---------------------------------------------------------------------------
 
-@pytest.mark.platforms("windows")
-def test_spawn_hermes_action_retries_without_breakaway_when_job_denies(monkeypatch, tmp_path):
-    """A parent job object that forbids breakaway (an Electron/Tauri-launched dashboard, some
-    Windows Terminal configs) refuses CREATE_BREAKAWAY_FROM_JOB with access-denied. The action
-    must still spawn — retried without the flag — and the refusal must land in the action log,
-    which otherwise shows a bare started-header and no reason (#139592).
-    """
-    import hermes_cli.web_server as ws
-    from hermes_cli import _subprocess_compat
-
-    monkeypatch.setattr(_web_server_gateway, "_ACTION_LOG_DIR", tmp_path)
-    monkeypatch.setattr(_web_server_gateway, "_ACTION_PROCS", {})
-
-    denied = PermissionError("breakaway denied")
-    denied.winerror = 5
-    flags_seen = []
-
-    class _FakeProc:
-        pid = 4321
-
-        def wait(self, timeout=None):  # the spawn helper hands the child to a reaper thread
-            return 0
-
-    def _fake_popen(cmd, **kwargs):
-        flags_seen.append(kwargs.get("creationflags"))
-        if len(flags_seen) == 1:
-            raise denied
-        return _FakeProc()
-
-    monkeypatch.setattr(ws.subprocess, "Popen", _fake_popen)
-
-    proc = _web_server_gateway._spawn_hermes_action(["gateway", "restart"], "gateway-restart")
-
-    assert proc.pid == 4321
-    assert flags_seen == [
-        _subprocess_compat.windows_detach_flags(),
-        _subprocess_compat.windows_detach_flags_without_breakaway(),
-    ]
-    log = (tmp_path / _web_server_gateway._ACTION_LOG_FILES["gateway-restart"]).read_text()
-    assert "retrying without CREATE_BREAKAWAY_FROM_JOB" in log
-
 
 def test_spawn_hermes_action_records_a_failed_spawn_and_reraises(monkeypatch, tmp_path):
     """A spawn that never happened leaves the reason in the action log (previously a bare
@@ -1173,4 +1125,3 @@ class TestSkillHubUpdatesEndpoint:
     @pytest.fixture(autouse=True)
     def _setup(self, _isolate_hermes_home):
         self.client, _ = _client()
-

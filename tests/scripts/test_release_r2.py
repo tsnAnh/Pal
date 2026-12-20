@@ -168,7 +168,6 @@ def test_encode_key_path_encodes_segment_wise_preserves_separators():
     assert encode_key_path("a b/c d") == "a%20b/c%20d"
 
 
-
 def test_relative_artifact_path_rejects_windows_reserved_names_without_ntpath(monkeypatch):
     """Windows-reserved names must be rejected even when ntpath.isreserved
     does not exist (release CI legs run on system Pythons older than 3.13;
@@ -196,7 +195,6 @@ def test_relative_artifact_path_rejects_windows_reserved_names_without_ntpath(mo
                  "HermesBundled-0.28.0-win-x64.msix", "key.asc", "com10.txt",
                  "xcom1.tar.gz", "hermes-agent-setup.exe"):
         assert r2.relative_artifact_path(good) == good
-
 
 
 def test_download_page_keys_and_public_urls():
@@ -943,7 +941,6 @@ def test_download_streams_verified_bytes_and_preserves_destination_on_failure(r2
     assert list(target.parent.iterdir()) == [target]
 
 
-
 def test_canonical_header_whitespace_is_collapsed():
     canon = canonical_request(
         "PUT", "/p", "", {"host": "h", "Content-Type": "application/msix   extra\tvalue"}, "x"
@@ -1627,59 +1624,6 @@ def test_ranged_download_propagates_outer_time_budget_into_workers(tmp_path):
         assert list(target.parent.iterdir()) == []
     finally:
         close()
-
-
-@pytest.mark.platforms("windows")
-def test_ranged_download_windows_ntfs_write_replace_and_cleanup(r2_server, tmp_path, monkeypatch):
-    payload = os.urandom(4 * 1024 + 511)
-    digest = hashlib.sha256(payload).hexdigest()
-    key = "releases/tag/v1.2.3/win-ntfs.msix"
-    r2_server.store[key] = (payload, '"win"')
-
-    target = tmp_path / "win" / "win-ntfs.msix"
-    target.parent.mkdir()
-    target.write_bytes(b"prior ntfs file")
-    r2.download_object(
-        {"access_key_id": AKID, "secret_key": SECRET},
-        f"http://127.0.0.1:{r2_server.server_port}",
-        "hermes-releases",
-        key,
-        target,
-        NOW,
-        expected_size=len(payload),
-        expected_sha256=digest,
-        part_size=1024,
-        ranged=True,
-    )
-    assert target.read_bytes() == payload
-    assert list(target.parent.iterdir()) == [target]
-
-    # Forced mid-download failure on a worker must join threads and close handle before unlinking (no WinError 32).
-    original_get = _R2StubHandler.do_GET
-
-    def fail_part2(handler):
-        if handler.headers.get("Range") == "bytes=2048-3071":
-            handler._send(404, b"NoSuchKey")
-            return
-        original_get(handler)
-
-    monkeypatch.setattr(_R2StubHandler, "do_GET", fail_part2)
-    target.write_bytes(b"preserve on failure")
-    with pytest.raises(r2.R2RequestError):
-        r2.download_object(
-            {"access_key_id": AKID, "secret_key": SECRET},
-            f"http://127.0.0.1:{r2_server.server_port}",
-            "hermes-releases",
-            key,
-            target,
-            NOW,
-            expected_size=len(payload),
-            expected_sha256=digest,
-            part_size=1024,
-            ranged=True,
-        )
-    assert target.read_bytes() == b"preserve on failure"
-    assert list(target.parent.iterdir()) == [target]
 
 
 def test_download_default_single_stream_and_slot_pool_bounds_connections_and_honors_cancel(

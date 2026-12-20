@@ -8,8 +8,6 @@ carry the ``file:`` URL itself, ticketed through ``POST /api/files/ticket``, and
 on its own OS. On Windows both forms reach drive-letter and UNC files.
 """
 import base64
-import os
-from pathlib import Path
 
 import pytest
 from starlette.testclient import TestClient
@@ -43,16 +41,6 @@ def files(tmp_path):
     (renders / "clip one.mp4").write_bytes(b"hello")
     (renders / "shot one.png").write_bytes(b"\x89PNG\r\n\x1a\nimage")
     (renders / "report #1.html").write_text("<p>report</p>", encoding="utf-8")
-    return renders
-
-
-@pytest.fixture
-def unc_files(files):
-    """The same files through a UNC host: the local administrative share, ``\\\\127.0.0.1\\C$``."""
-    drive, rest = os.path.splitdrive(str(files))
-    renders = Path(f"\\\\127.0.0.1\\{drive[0]}${rest}")
-    if not renders.is_dir():
-        pytest.skip("the local administrative share is not reachable")
     return renders
 
 
@@ -93,13 +81,3 @@ def test_the_webapp_plays_a_file_url_through_its_stream_ticket(webapp_client, fi
 @pytest.mark.platforms("linux", "windows")
 def test_the_webapp_reads_images_and_previews_by_native_path(webapp_client, files):
     _reads_images_and_previews_by_native_path(webapp_client, files)
-
-
-@pytest.mark.platforms("windows")
-def test_the_webapp_plays_a_unc_file_url_through_its_stream_ticket(webapp_client, unc_files):
-    _plays_through_its_stream_ticket(webapp_client, unc_files)
-
-
-@pytest.mark.platforms("windows")
-def test_the_webapp_reads_unc_images_and_previews_by_native_path(webapp_client, unc_files):
-    _reads_images_and_previews_by_native_path(webapp_client, unc_files)

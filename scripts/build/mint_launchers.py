@@ -29,9 +29,6 @@ Layout facts arrive via environment from scripts/build/launchers.py:
                         prefix is resolved by the launcher at run time
                         relative to its own directory (relocatability is
                         live-proved: the placeholder survives minting)
-
-Testable standalone: tests/scripts/test_mint_launchers.py drives main()
-against a temp tree with a stub module and RUNS the minted exe.
 """
 
 from __future__ import annotations

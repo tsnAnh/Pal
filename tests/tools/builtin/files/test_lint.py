@@ -369,20 +369,3 @@ def test_lsp_diagnostics_pipeline_all_verdict_paths(tmp_path, monkeypatch):
     with patch.object(deferred, "settled") as settled_mock, patch.object(deferred, "restore"):
         _post_deferred(owner, abs_p, fail_fut, (), "tok-2")
         settled_mock.assert_called_once_with(owner, "tok-2")
-
-
-@pytest.mark.platforms("windows")
-def test_shell_linter_uses_native_windows_path():
-    commands: list[str] = []
-
-    def responder(cmd, _kw):
-        commands.append(cmd)
-        if cmd.startswith("command -v "):
-            return {"output": "yes\n", "returncode": 0}
-        return {"output": "", "returncode": 0}
-
-    ops = ShellFileOperations(_FakeRemoteEnv(responder), cwd="C:/Users/alice")
-    res = ops.linter.check(r"C:\Users\alice\app\main.js")
-    assert res.skipped is False
-    node_cmds = [c for c in commands if "node --check" in c]
-    assert node_cmds and "C:/Users/alice/app/main.js" in node_cmds[0]

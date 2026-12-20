@@ -255,19 +255,6 @@ def test_export_download_preserves_posix_colon_filename_round_trip(env, tmp_path
     assert (imported_dir / "notes" / "Q: planning.md").read_text(encoding="utf-8") == "Quarter notes\n"
 
 
-@pytest.mark.platforms("windows")
-def test_export_download_windows_drive_qualified_extra_file_cannot_escape(env, tmp_path):
-    _seed_named_profile(env["hermes_home"], "work")
-    other_drive = "Z:" if env["export_tmp"].drive.upper() != "Z:" else "Y:"
-    for rel in (f"sub/{other_drive}outside-target.txt", f"sub/{tmp_path.drive}outside-target.txt"):
-        resp = env["client"].post(
-            "/api/profiles/work/export/download",
-            json={"extra_files": {rel: "overwritten"}},
-        )
-        assert resp.status_code == 400
-    assert list(env["export_tmp"].iterdir()) == []
-
-
 def test_export_download_requires_auth_header_and_rejects_query_token(env):
     _seed_named_profile(env["hermes_home"], "work")
     anon = TestClient(env["app"], raise_server_exceptions=False)

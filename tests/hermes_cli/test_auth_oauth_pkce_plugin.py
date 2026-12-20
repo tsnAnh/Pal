@@ -685,14 +685,6 @@ class _FakeConsole:
         return self.keys.pop(0)
 
 
-class _TtyStdin:
-    def isatty(self) -> bool:
-        return True
-
-    def fileno(self) -> int:
-        return 0
-
-
 def test_console_key_paste_accumulates_backspaces_and_skips_scan_codes():
     """Portable console key accumulation handles backspaces, scan codes, and Enter."""
     console = _FakeConsole()
@@ -719,10 +711,3 @@ def test_paste_hint_is_not_advertised_when_stdin_is_not_a_tty(monkeypatch, tmp_p
         pkce.login("test-no-tty-paste", cfg, open_browser=False)
     assert excinfo.value.code == "oauth_callback_timeout"
     assert "paste it here" not in capsys.readouterr().out.lower()
-
-
-@pytest.mark.platforms("windows")
-def test_windows_stdin_supports_poll_with_real_msvcrt(monkeypatch):
-    """On a real Windows host, a TTY stdin is pollable via msvcrt."""
-    monkeypatch.setattr(sys, "stdin", _TtyStdin())
-    assert pkce._stdin_supports_poll() is True

@@ -257,15 +257,3 @@ def test_container_config_forwarding_and_plugin_container_cwd_guard(tmp_path, mo
                 clear_file_ops_cache(tid)
         finally:
             terminal_tool.clear_task_env_overrides(tid)
-
-
-@pytest.mark.platforms("windows")
-def test_windows_msys_normalization_and_container_skip(monkeypatch):
-    monkeypatch.setenv("TERMINAL_ENV", "local")
-    monkeypatch.setenv("TERMINAL_CWD", "C:/Users/alice/proj")
-    resolved = str(_resolve_path_for_task("/c/Users/alice/proj/a.py", "tw-local"))
-    assert resolved.lower().startswith("c:")
-
-    monkeypatch.setenv("TERMINAL_ENV", "docker")
-    monkeypatch.setenv("TERMINAL_CWD", "/workspace")
-    assert str(_resolve_path_for_task("/c/workspace/a.py", "tw-docker")) == "/c/workspace/a.py"

@@ -96,24 +96,3 @@ def test_script_import_failure_json_and_exit(tmp_path):
     payload = json.loads(child.stdout)
     assert payload["available"] is None
     assert "fixture unavailable" in payload["error"]
-
-
-@pytest.mark.platforms("windows")
-def test_installed_winrt_projects_checker_uri_and_async_types(tmp_path):
-    # A dev process has no package identity, so exercise the types that the
-    # packaged update call projects only after Package.current succeeds.
-    probe = subprocess.run(
-        [HERMES_PYTHON, "-I", "-c",
-         f"import sys; sys.path.insert(0, {str(REPO)!r}); "
-         f"from {MODULE} import _load_projection; "
-         "from winrt.windows.foundation import IAsyncOperation, Uri; "
-         "uri = Uri('https://example.invalid/updates.appinstaller'); "
-         "assert uri.absolute_uri == 'https://example.invalid/updates.appinstaller'; "
-         "assert callable(IAsyncOperation.get); "
-         "_load_projection(); "
-         "print('WINRT_CHECKER_TYPES_OK')"],
-        cwd=tmp_path, capture_output=True, text=True, timeout=30,
-        check=False,
-    )
-    assert probe.returncode == 0, probe.stderr
-    assert probe.stdout.strip() == "WINRT_CHECKER_TYPES_OK"

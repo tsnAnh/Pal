@@ -525,6 +525,8 @@ from hermes_cli.main_provider_setup import (
 from hermes_cli.old_updater_main import (
     ShimQuarantineError,
     _BYTECODE_FINGERPRINT_FILE,
+    _desktop_dist_exists,
+    _desktop_packaged_executable,
     _desktop_stamp_path,
     _detect_broken_lazy_refresh_imports,
     _expected_windows_pe_machines,
@@ -565,14 +567,6 @@ from hermes_cli.main_install_repair import (  # frozen updater surface: update_c
     _resolve_update_branch,
     _update_marker_path,
     _venv_scripts_dir,
-)
-from hermes_cli.main_desktop import (  # frozen updater surface: update_cmd*.py resolve these via _m()
-    _desktop_build_needed,
-    _desktop_dist_exists,
-    _desktop_macos_relaunchable_fixup,
-    _desktop_packaged_executable,
-    _install_rebuilt_desktop_app,
-    _installed_desktop_apps,
 )
 from hermes_cli.main_web_build import (
     _sweep_stale_bytecode_if_checkout_changed,
@@ -683,71 +677,10 @@ def _read_git_revision_fingerprint(repo_root: Path) -> str | None:
         return None
 
 
-def _termux_bundled_skills_fingerprint() -> str:
-    """Cheap invalidation key for Termux bundled-skill startup sync."""
-    git_fp = _read_git_revision_fingerprint(PROJECT_ROOT)
-    if git_fp:
-        return git_fp
-    from hermes_cli.version_info import get_version_info
-
-    version_info = get_version_info()
-    code_identity = version_info.commit or version_info.derived_version
-    skills_dir = PROJECT_ROOT / "skills"
-    try:
-        stat = skills_dir.stat()
-        return f"skills:{code_identity}:{stat.st_mtime_ns}:{stat.st_size}"
-    except OSError:
-        return f"skills:{code_identity}:missing"
-
-
-def _termux_bundled_skills_stamp_path() -> Path:
-    return get_hermes_home() / "skills" / ".termux_bundled_sync_stamp"
-
-
-def _termux_bundled_skills_sync_needed() -> bool:
-    if not _is_termux_startup_environment():
-        return True
-    if os.environ.get("HERMES_TERMUX_FORCE_SKILLS_SYNC") == "1":
-        return True
-    try:
-        stamp = _termux_bundled_skills_stamp_path()
-        return stamp.read_text(encoding="utf-8-sig").strip() != _termux_bundled_skills_fingerprint()
-    except OSError:
-        return True
-
-
-def _mark_termux_bundled_skills_synced() -> None:
-    if not _is_termux_startup_environment():
-        return
-    try:
-        stamp = _termux_bundled_skills_stamp_path()
-        stamp.parent.mkdir(parents=True, exist_ok=True)
-        stamp.write_text(_termux_bundled_skills_fingerprint() + "\n", encoding="utf-8")
-    except OSError:
-        pass
-
-
-def _sync_bundled_skills_for_startup() -> bool:
-    """Sync bundled skills, but skip unchanged Termux checkouts cheaply.
-
-    Hashing every bundled skill is safe but expensive on older Android
-    storage. The git/ref stamp keeps post-update correctness: a changed
-    checkout revision forces one real sync, then later starts skip it.
-    """
-    if _is_termux_startup_environment() and not _termux_bundled_skills_sync_needed():
-        return False
-
+def _sync_bundled_skills_for_startup() -> None:
     from tools.skills_sync import sync_skills
 
     sync_skills(quiet=True)
-    _mark_termux_bundled_skills_synced()
-    return True
-
-
-def _termux_should_prefetch_update_check() -> bool:
-    if not _is_termux_startup_environment():
-        return True
-    return os.environ.get("HERMES_TERMUX_PREFETCH_UPDATES") == "1"
 
 
 def _dotenv_has_provider_key(env_file: Path, provider_env_vars: set) -> bool:
@@ -1213,8 +1146,7 @@ def _warn_retired_xai_models() -> None:
 def _start_chat_background_prefetch() -> None:
     """Kick off the update-check/banner prefetch and the bundled-skills sync.
 
-    Update check is opt-in on Termux (it imports rich/prompt_toolkit in the
-    foreground and competes for CPU on single-core devices). The skills sync
+    The skills sync
     is idempotent and hash-gated (~120-170ms of rglob/hashing) so it normally
     runs in a daemon thread — skill loading happens at agent init, long after.
     The ONE exception is an unseeded ~/.hermes/skills: there the banner
@@ -1222,14 +1154,13 @@ def _start_chat_background_prefetch() -> None:
     on the very first launch), so the first run syncs in the foreground and
     drops the banner's skills cache.
     """
-    if _termux_should_prefetch_update_check():
-        try:
-            from hermes_cli.banner import prefetch_banner_data, prefetch_update_check
+    try:
+        from hermes_cli.banner import prefetch_banner_data, prefetch_update_check
 
-            prefetch_update_check()
-            prefetch_banner_data()  # git banner state + skills index off-thread
-        except Exception:
-            pass
+        prefetch_update_check()
+        prefetch_banner_data()  # git banner state + skills index off-thread
+    except Exception:
+        pass
 
     def _skills_dir_is_unseeded() -> bool:
         try:
@@ -2529,9 +2460,7 @@ def _try_fast_chat_launch() -> bool:
 
     Building all ~40 subcommand parsers costs ~140ms the chat path never
     uses. Bails out (False) whenever the invocation is not certainly a chat
-    launch — subcommand positional, ``--help``, unknown flags. Mirrors
-    ``_try_termux_fast_cli_launch`` minus the Termux deferred startup; kept
-    separate so phone-tuned behavior doesn't leak to desktops.
+    launch — subcommand positional, ``--help``, unknown flags.
     """
     if os.environ.get("HERMES_DISABLE_FAST_CHAT_LAUNCH") == "1":
         return False
@@ -2570,59 +2499,6 @@ def _try_fast_chat_launch() -> bool:
     _set_chat_arg_defaults(args)
     cmd_chat(args)
     return True
-
-
-def _try_termux_fast_cli_launch() -> bool:
-    """Run obvious Termux chat/oneshot/version paths on a light parser."""
-    if not _is_termux_startup_environment():
-        return False
-    if os.environ.get("HERMES_TERMUX_DISABLE_FAST_CLI") == "1":
-        return False
-
-    argv = sys.argv[1:]
-    if "-h" in argv or "--help" in argv:
-        return False
-
-    if _startup_fast.is_global_fast_version_argv(argv):
-        _print_version_info(check_updates=True)
-        return True
-
-    first = _first_positional_argv()
-    has_oneshot = any(
-        arg == "-z" or arg == "--oneshot" or arg.startswith("--oneshot=")
-        for arg in argv
-    )
-    if not has_oneshot and first not in {None, "chat"}:
-        return False
-
-    parser = _light_chat_parser()
-    args = parser.parse_args(_coalesce_session_name_args(argv))
-    _enable_cpu_profile(args)  # before any branch: the interactive one defers agent startup
-
-    if getattr(args, "version", False):
-        _print_version_info(check_updates=True)
-        return True
-
-    if getattr(args, "oneshot", None):
-        _prepare_agent_startup(args)
-        _run_oneshot_from_args(args)
-
-    _promote_top_level_resume(args)
-    if args.command in {None, "chat"}:
-        _set_chat_arg_defaults(args)
-        if not getattr(args, "query", None) and not getattr(args, "image", None):  # interactive prompt
-            # Reach the prompt first; agent-only discovery on the first turn.
-            args.compact = True
-            os.environ["HERMES_DEFER_AGENT_STARTUP"] = "1"
-            os.environ["HERMES_FAST_STARTUP_BANNER"] = "1"
-            if getattr(args, "accept_hooks", False):
-                os.environ["HERMES_ACCEPT_HOOKS"] = "1"
-        else:
-            _prepare_agent_startup(args)
-        cmd_chat(args)
-        return True
-
-    return False
 
 
 def _advertise_agent_env() -> None:
@@ -2841,8 +2717,6 @@ def main():
         exec_in_container(container_info, sys.argv[1:], explicit_profile=explicit_cli_profile())
         sys.exit(1)  # unreachable: execve replaces the process or raises
 
-    if _try_termux_fast_cli_launch():
-        return
     if _try_fast_serve_launch():
         return
     if _try_fast_chat_launch():

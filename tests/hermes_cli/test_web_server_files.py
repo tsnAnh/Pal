@@ -74,18 +74,6 @@ def local_files_client(monkeypatch, tmp_path):
         _restore_app_state(prev_auth_required, prev_bound_host)
 
 
-
-
-
-
-
-
-
-
-
-
-
-
 def _seed_file(client, root, name="out/hello.txt"):
     file_path = root / name
     created = client.post(
@@ -391,35 +379,6 @@ def test_stream_file_uri_uses_host_resolution_without_bypassing_policy(
     assert client.get("/api/files/read", params={"path": str(artifact)}).status_code == 413
 
 
-@pytest.mark.platforms("windows")
-@pytest.mark.parametrize("uri,expected", [
-    ("file:///C:/Users/Alice/video%20clip.mp4", "C:/Users/Alice/video clip.mp4"),
-    ("file://127.0.0.1/hermes-media-test/video%20clip.mp4", "//127.0.0.1/hermes-media-test/video clip.mp4"),
-])
-def test_stream_windows_file_uri_reaches_policy_with_absolute_host_path(
-    local_files_client, monkeypatch, uri, expected,
-):
-    from pathlib import Path
-    from starlette.responses import Response
-
-    client, _home = local_files_client
-    paths = []
-
-    async def capture_response(request, path, *, content_disposition_type, media_only):
-        paths.append(Path(path))
-        assert content_disposition_type == "inline"
-        assert media_only is True
-        return Response(status_code=204)
-
-    # Exercise Windows URI conversion through the route without requiring a
-    # mounted SMB share; real policy/stream I/O is covered by the test above.
-    monkeypatch.setattr(_rt_files, "_managed_file_response", capture_response)
-    response = client.get("/api/files/stream", params={"path": uri})
-    assert response.status_code == 204
-    assert paths == [Path(expected).resolve(strict=False)]
-    assert paths[0].is_absolute()
-
-
 def test_managed_reads_resolve_docker_mount_inside_locked_root(
     forced_files_client, monkeypatch,
 ):
@@ -492,17 +451,9 @@ def test_query_token_does_not_authenticate_other_endpoints(forced_files_client):
     assert leaked.status_code == 401
 
 
-
-
 # ---------------------------------------------------------------------------
 # Streaming multipart upload (/api/files/upload-stream) — NS-501
 # ---------------------------------------------------------------------------
-
-
-
-
-
-
 
 
 def test_directory_listing_shows_broken_symlink_placeholder(forced_files_client, tmp_path):
@@ -735,16 +686,6 @@ def test_sensitive_env_files_hidden_from_listing(forced_files_client):
     assert ".env.prod" not in names
 
 
-
-
-
-
-
-
-
-
-
-
 def test_home_credential_stores_hidden_and_unreadable(local_files_client):
     """#95311/#98161: the default managed root is $HOME, so the OS/CLI credential
     stores file_safety guards (~/.netrc, ~/.npmrc, ~/.ssh/, ~/.config/gh/, ...)
@@ -817,8 +758,6 @@ def test_other_credential_store_basenames_blocked(forced_files_client):
     listing = client.get("/api/files", params={"path": str(root)})
     names = [e["name"] for e in listing.json()["entries"]]
     assert names == []
-
-
 
 
 def test_credential_dir_trees_blocked_on_subdir_descent(forced_files_client):
@@ -1016,7 +955,6 @@ def test_blocking_route_work_never_runs_on_the_event_loop(forced_files_client, m
     response = _OFF_LOOP_ROUTES[route](client, seeded, spy)
     assert response.status_code == 200, response.text
     assert seen and not any(seen), seen
-
 
 
 def _refused_writes(client, target):

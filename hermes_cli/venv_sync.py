@@ -83,9 +83,8 @@ def publish_launchers(project_root: Path, *, create: bool = True) -> None:
         log.info("launchers: external runtime at %s keeps its own", root)
         return
     if resolve_store_python(root) is None:
-        # A PM tree promises its launchers (tests/install/e2e-assets/
-        # source-driver.sh refuses to let --version paper over the gap), so
-        # this skip is a half-finished update, never a quiet no-op.
+        # A PM tree promises its launchers, so this skip is a half-finished
+        # update, never a quiet no-op.
         log.warning("launchers: no managed interpreter under %s; %s not published",
                     root, root / ".hermes" / "bin")
         return

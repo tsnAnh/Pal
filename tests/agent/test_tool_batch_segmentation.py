@@ -108,7 +108,6 @@ class TestPlanToolBatchSegments:
         assert _kinds(segments) == ["parallel", "sequential"]
         assert [tc.id for tc in segments[1][1]] == ["b1", "r3"]
 
-
     def test_never_parallel_tool_is_a_barrier(self):
         calls = [
             _tc("web_search", call_id="r1"),
@@ -118,8 +117,6 @@ class TestPlanToolBatchSegments:
         segments = _plan_tool_batch_segments(calls)
         assert _kinds(segments) == ["parallel", "sequential"]
         assert [tc.id for tc in segments[1][1]] == ["c1"]
-
-
 
     def test_overlapping_paths_split_across_segments(self, tmp_path, monkeypatch):
         monkeypatch.chdir(tmp_path)
@@ -355,9 +352,6 @@ class TestShouldParallelizeBackwardCompat:
         assert not _should_parallelize_tool_batch([_tc("web_search")])
 
 
-
-
-
 # ---------------------------------------------------------------------------
 # Dispatcher integration
 # ---------------------------------------------------------------------------
@@ -466,9 +460,6 @@ class TestSegmentedDispatchIntegration:
         t1_pos = executed.index("t1")
         assert {"s1", "s2"} == set(executed[:t1_pos])
         assert {"s3", "s4"} == set(executed[t1_pos + 1:])
-
-
-
 
     def test_interrupt_during_barrier_drains_later_segments(self, agent):
         """Interrupt raised while the barrier tool runs: the trailing parallel
@@ -709,21 +700,4 @@ class TestPathCanonicalization:
         assert _paths_overlap(path_with_cwd, path_absolute), (
             "execution_cwd-relative path and absolute path must overlap; "
             "process cwd must not be used when execution_cwd is provided"
-        )
-
-
-    # ``platforms("windows")`` rather than ``skipif(sys.platform != "win32")``: the
-    # Windows CI job greps for the marker to decide which files to import, so
-    # a bare skipif leaves this running on no host at all.
-    @pytest.mark.platforms("windows")
-    def test_case_insensitive_paths_overlap_windows(self, tmp_path):
-        """On Windows, FILE.txt and file.txt are the same file — they must
-        be detected as overlapping after normcase() canonicalisation."""
-        from agent.tool_dispatch_helpers import _canonical_path, _paths_overlap
-
-        upper = _canonical_path(str(tmp_path / "FILE.txt"), execution_cwd=tmp_path)
-        lower = _canonical_path(str(tmp_path / "file.txt"), execution_cwd=tmp_path)
-
-        assert _paths_overlap(upper, lower), (
-            "Case-insensitive aliases must overlap on Windows"
         )

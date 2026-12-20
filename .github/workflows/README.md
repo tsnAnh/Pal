@@ -10,7 +10,7 @@ Three workflows, all on GitHub-hosted runners. `python.yml` (named CI) holds one
 - `python`: `python scripts/check` (guards, pinned ruff, code-health ratchet); `tests`: `scripts/run_tests.sh tests --slice I/N`
   for each of the `N` slices in `scripts/ci/python_test_slices.py` (the `changes` job emits the matrix; the slice partition is
   computed from the checkout and the committed `tests/ci/slice_weights.json`, so every file runs in exactly one slice).
-  `tests/docker`, `tests/e2e` and `tests/integration` need infrastructure no hosted job provides; they are declared with
+  `tests/docker` and `tests/integration` need infrastructure no hosted job provides; they are declared with
   their reason in `NOT_RUN` there, and `tests/ci/test_python_test_slices.py` fails when any other test file runs in no slice.
   `tests/ci/known_failures.json` lists tests red on `main` with their root cause: `--known-failures` lets those fail,
   fails any other failure, and fails when a listed test passes again (delete its entry). Never add to it.

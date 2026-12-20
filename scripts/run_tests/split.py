@@ -1,8 +1,8 @@
 """Split one slow test file into ``-k`` chunks the runner starts in parallel.
 
 The runner is file-granular: a file is one pytest process, so its wall time is
-the floor of any shard that holds it (tests/e2e/core/upgrade/git/test_hostile_commit.py
-ran 15-22 min alone while the other workers of its shard sat idle). A file whose
+the floor of any shard that holds it while the other workers of its shard sit
+idle. A file whose
 committed slice weight exceeds ``--split-over`` is run as several processes
 instead, each selecting part of the file with ``-k``.
 

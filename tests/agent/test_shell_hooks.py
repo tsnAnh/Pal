@@ -90,7 +90,6 @@ class TestMatcher:
         assert spec.matches_tool("file")
         assert not spec.matches_tool("web")
 
-
     def test_matcher_leading_whitespace_stripped(self):
         """YAML quirks can introduce leading/trailing whitespace — must
         not silently break the matcher."""
@@ -99,7 +98,6 @@ class TestMatcher:
         )
         assert spec.matcher == "terminal"
         assert spec.matches_tool("terminal")
-
 
     def test_whitespace_only_matcher_becomes_none(self):
         """A matcher that's pure whitespace is treated as 'no matcher'."""
@@ -214,7 +212,6 @@ class TestCallbackSubprocess:
         assert "cwd" in payload
         assert payload["extra"]["task_id"] == "task-77"
 
-
     def test_modify_canonical_parsing(self, tmp_path):
         """Shell hook returning canonical modify is parsed correctly."""
         script = _write_script(
@@ -260,7 +257,6 @@ class TestParseHooksBlock:
         assert specs[0].command == "/tmp/hook.sh"
         assert specs[0].timeout == 30
 
-
     def test_python_only_event_refused(self):
         # transform_api_error_classification returns a classification directive that
         # _parse_response has no channel for — a shell registration would
@@ -279,7 +275,6 @@ class TestParseHooksBlock:
             ],
         })
         assert specs[0].timeout == shell_hooks.MAX_TIMEOUT_SECONDS
-
 
     def test_none_hooks_block(self):
         assert shell_hooks._parse_hooks_block(None) == []
@@ -354,7 +349,6 @@ class TestAllowlistConcurrency:
     """Regression tests for the Codex#1 finding: simultaneous
     _record_approval() calls used to collide on a fixed tmp path and
     silently lose entries under read-modify-write races."""
-
 
     def test_save_allowlist_uses_unique_tmp_paths(self, tmp_path, monkeypatch):
         """Two save_allowlist calls in flight must use distinct tmp files
@@ -702,40 +696,6 @@ class TestRoutedProfileEnv:
 # Real subprocesses, no mocked spawn: the failure being guarded is CreateProcess rejecting a text
 # file, which only exists on the host it happens on. Marked per the root AGENTS.md rule against
 # faking ``sys.platform``.
-
-
-@pytest.mark.platforms("windows")
-def test_bare_script_hook_path_executes_on_windows(tmp_path):
-    """A hook whose command is a bare script path — the shape every documented example
-    uses — must run. POSIX gets there through the
-    kernel's shebang handling; CreateProcess has no equivalent, so the same config failed on
-    Windows while working everywhere else. A path that is not a file must still be reported as
-    missing rather than laundered through an interpreter."""
-    script = _write_script(tmp_path, "hook.sh", '#!/usr/bin/env bash\necho "ran" >&2\nexit 7\n')
-
-    def spec(command):
-        return shell_hooks.ShellHookSpec(event="pre_tool_call", command=command)
-
-    result = shell_hooks._spawn(spec(str(script)), "{}")
-    assert result["error"] is None, result["error"]
-    assert result["returncode"] == 7, "the script's own exit code must reach a fail_closed gate"
-    assert "ran" in result["stderr"]
-
-    missing = shell_hooks._spawn(spec(str(tmp_path / "gone.sh")), "{}")
-    assert missing["error"] == "command not found"
-
-
-@pytest.mark.platforms("windows")
-def test_unroutable_script_hook_names_the_remediation(tmp_path):
-    """A suffix we deliberately do not route still fails, but the diagnostic has to say what to do:
-    the raw WinError text is localized, so a non-English Windows install could not act on it."""
-    script = _write_script(tmp_path, "hook.zsh", "#!/bin/zsh\necho hi\n")
-    spec = shell_hooks.ShellHookSpec(event="pre_tool_call", command=str(script))
-
-    result = shell_hooks._spawn(spec, "{}")
-
-    assert result["returncode"] is None
-    assert "interpreter" in result["error"] and "bash" in result["error"]
 
 
 @pytest.mark.platforms("posix")

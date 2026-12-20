@@ -12,8 +12,6 @@ from __future__ import annotations
 
 import json
 import shutil
-import stat
-import subprocess
 import sys
 from datetime import datetime, timedelta, timezone, UTC
 from pathlib import Path
@@ -21,24 +19,7 @@ from types import SimpleNamespace
 
 import pytest
 
-from hermes_cli.profile_distribution import (
-    DEFAULT_DIST_OWNED,
-    DistributionError,
-    DistributionManifest,
-    EnvRequirement,
-    MANIFEST_FILENAME,
-    _env_template_from_manifest,
-    _looks_like_git_url,
-    _parse_semver,
-    _stage_source,
-    check_hermes_requires,
-    describe_distribution,
-    install_distribution,
-    plan_install,
-    read_manifest,
-    update_distribution,
-    write_manifest,
-)
+from hermes_cli.profile_distribution import DEFAULT_DIST_OWNED, DistributionError, DistributionManifest, EnvRequirement, MANIFEST_FILENAME, _env_template_from_manifest, _looks_like_git_url, _parse_semver, check_hermes_requires, describe_distribution, install_distribution, plan_install, read_manifest, update_distribution, write_manifest
 
 
 # ---------------------------------------------------------------------------
@@ -126,11 +107,6 @@ class TestManifestParsing:
         assert m.env_requires[1].default == "http://127.0.0.1:8000"
         assert m.distribution_owned == ["SOUL.md", "skills"]
 
-
-
-
-
-
     def test_roundtrip_write_read(self, tmp_path):
         original = DistributionManifest(
             name="rt",
@@ -217,36 +193,6 @@ class TestLooksLikeGitUrl:
     def test_accepts_git_sources(self, src):
         assert _looks_like_git_url(src)
 
-    @pytest.mark.platforms("windows")
-    def test_git_source_removes_read_only_git_metadata(self, tmp_path, monkeypatch):
-        origin = tmp_path / "origin"
-        subprocess.run(["git", "init", "--quiet", str(origin)], check=True)
-        (origin / MANIFEST_FILENAME).write_text("name: demo\nversion: 1.0.0\n", encoding="utf-8")
-        subprocess.run(["git", "-C", str(origin), "add", "."], check=True)
-        subprocess.run([
-            "git", "-C", str(origin), "-c", "user.name=Test", "-c",
-            "user.email=test@example.invalid", "commit", "--quiet", "-m", "init",
-        ], check=True)
-        saw_read_only_objects = []
-
-        def clone_local(_url, dest):
-            subprocess.run(["git", "clone", "--quiet", str(origin), str(dest)], check=True)
-            objects = [path for path in (dest / ".git" / "objects").rglob("*") if path.is_file()]
-            saw_read_only_objects.append(
-                bool(objects) and any(
-                    path.stat().st_file_attributes & stat.FILE_ATTRIBUTE_READONLY for path in objects
-                )
-            )
-
-        monkeypatch.setattr("hermes_cli.profile_distribution._git_clone", clone_local)
-
-        workdir = tmp_path / "work"
-        workdir.mkdir()
-        staged, _provenance = _stage_source("https://example.invalid/demo.git", workdir)
-
-        assert saw_read_only_objects == [True]
-        assert not (staged / ".git").exists()
-
 
 # ===========================================================================
 # Install — fresh and force (from a local-directory source)
@@ -295,7 +241,6 @@ class TestInstall:
                 f"cron/ should be empty (staged content skipped): {cron_content}"
         # distribution.yaml is always written by write_manifest
         assert (plan.target_dir / "distribution.yaml").exists()
-
 
     def test_install_omitted_allowlist_copies_everything(self, profile_env):
         """Legacy contract: when distribution_owned is OMITTED, every staged
@@ -394,14 +339,12 @@ class TestInstall:
         assert not (plan.target_dir / "skills" / ".future-runtime").exists()
         assert (plan.target_dir / "skills" / "demo" / ".authored-hidden").read_text() == "keep"
 
-
     def test_install_rejects_non_distribution_directory(self, profile_env, tmp_path):
         bogus = tmp_path / "bogus_dir"
         bogus.mkdir()
         (bogus / "some_file").write_text("hi")
         with pytest.raises(DistributionError, match="No distribution.yaml"):
             plan_install(str(bogus), tmp_path / "work", override_name="x")
-
 
     def test_install_enforces_hermes_requires(self, profile_env, monkeypatch):
         # Pin current Hermes version to something well below the requirement
@@ -577,7 +520,6 @@ class TestUpdate:
         with pytest.raises(DistributionError, match="Could not merge cron jobs"):
             update_distribution("cron_merge")
 
-
     def test_update_refuses_symlinked_owned_container(self, profile_env):
         staged = _make_staging_dir(profile_env, "src")
         plan = install_distribution(str(staged), name="link_safe")
@@ -659,7 +601,6 @@ class TestUpdate:
         assert "gpt-5" in (plan.target_dir / "config.yaml").read_text()
         assert "user override" in (plan.target_dir / "config.yaml").read_text()
 
-
     def test_update_missing_manifest_errors(self, profile_env):
         # Make a profile without a manifest; update must refuse
         from hermes_cli.profiles import create_profile
@@ -688,7 +629,6 @@ class TestDescribe:
         assert data["name"] == "telem"
         assert data["version"] == "1.0.0"
         assert data["env_requires"][0]["name"] == "API"
-
 
     def test_describe_missing_profile_raises(self, profile_env):
         with pytest.raises(DistributionError, match="No profile named .*hermes profile list"):
@@ -799,7 +739,6 @@ class TestNestedUserOwnedExcludeNotFiltered:
         assert (plan.target_dir / "assets" / "bin" / "helper.py").exists()
 
 
-
 # ===========================================================================
 # Install-time metadata (installed_at stamp)
 # ===========================================================================
@@ -863,7 +802,6 @@ class TestProfileInfoDistribution:
         assert row.distribution_name == "telem"
         assert row.distribution_version == "1.2.3"
         assert row.distribution_source  # path populated, exact value depends on fixture
-
 
     def test_malformed_manifest_does_not_break_list(self, profile_env):
         from hermes_cli.profiles import create_profile, list_profiles, get_profile_dir

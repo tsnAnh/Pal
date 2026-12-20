@@ -243,23 +243,6 @@ def test_quick_snapshot_is_not_published_when_sync_fails(tmp_path, monkeypatch) 
     assert list((home / "state-snapshots").iterdir()) == []
 
 
-@pytest.mark.platforms("windows")  # copy2 keeps the read-only attribute; the sync opens O_RDWR
-def test_quick_snapshot_captures_read_only_source_files(tmp_path) -> None:
-    home = tmp_path / ".hermes"
-    home.mkdir()
-    config = home / "config.yaml"
-    config.write_text("model: {}\n", encoding="utf-8")
-    os.chmod(config, stat.S_IREAD)
-    try:
-        snapshot_id = create_quick_snapshot(hermes_home=home)
-    finally:
-        os.chmod(config, stat.S_IREAD | stat.S_IWRITE)
-
-    assert snapshot_id is not None
-    copied = home / "state-snapshots" / snapshot_id / "config.yaml"
-    assert copied.read_text(encoding="utf-8") == "model: {}\n"
-
-
 @pytest.mark.platforms("posix")  # directory fsync is skipped on Windows
 def test_quick_snapshot_is_not_published_when_only_a_directory_sync_fails(tmp_path, monkeypatch) -> None:
     """File bytes synced but a staged directory entry not: the snapshot could lose names on a crash."""

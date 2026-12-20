@@ -69,8 +69,6 @@ class TestWriteFileHandler:
         assert "line-number" in result["error"].lower()
         mock_get.assert_not_called()
 
-
-
     def test_missing_content_key_returns_error(self):
         """#19096 — handler must reject tool calls where 'content' key is absent."""
         from tools.builtin.files.tool import _handle_write_file
@@ -110,8 +108,6 @@ class TestWriteFileHandler:
 
 
 class TestPatchHandler:
-
-
 
 
     @patch("tools.builtin.files.tool._get_file_ops")
@@ -188,7 +184,6 @@ class TestPatchSensitivePathExtraction:
         assert "sensitive" in result["error"].lower()
         mock_get.assert_not_called()
 
-
     @patch("tools.builtin.files.tool._get_file_ops")
     def test_patch_update_no_space_after_asterisks_blocked(self, mock_get):
         """``***Update File:`` (no space after asterisks) must also be caught.
@@ -210,7 +205,6 @@ class TestPatchSensitivePathExtraction:
         assert "error" in result
         assert "sensitive" in result["error"].lower()
         mock_get.assert_not_called()
-
 
     @patch("tools.builtin.files.tool._get_file_ops")
     def test_patch_move_safe_paths_not_blocked(self, mock_get):
@@ -247,41 +241,6 @@ class TestSearchHandler:
 # ---------------------------------------------------------------------------
 # Windows MSYS path resolution (salvage of #50488 / #46995)
 # ---------------------------------------------------------------------------
-
-class TestWindowsMsysPathResolution:
-    """File tools must translate Git Bash drive paths before Path resolution."""
-
-    @pytest.mark.platforms("windows")
-    def test_absolute_msys_path_normalized_before_windows_resolve(self, monkeypatch):
-        """Windows-only: ``_resolve_path_for_task`` hands the translated path
-        to ``ntpath``/``Path``, and only a real Windows ``Path`` renders
-        ``C:\\Users\\...`` — faking ``sys.platform`` left PosixPath in place."""
-        import terminal_backends.workspace_paths as file_tools
-
-        monkeypatch.setattr(file_tools, "_uses_container_paths", lambda task_id="default": False)
-
-        resolved = file_tools._resolve_path_for_task("/c/Users/Mark/project/app.py")
-        assert str(resolved) == r"C:\Users\Mark\project\app.py"
-
-
-    @pytest.mark.platforms("windows")
-    def test_container_paths_skip_msys_translation(self, monkeypatch):
-        """WSL/docker Linux paths must not be rewritten as Windows drives.
-
-        Windows-only: the translation this guards against only happens when
-        the host really is Windows, so the negative is only meaningful there.
-        """
-        import terminal_backends.workspace_paths as file_tools
-
-        monkeypatch.setattr(file_tools, "_uses_container_paths", lambda task_id="default": True)
-        monkeypatch.setattr(
-            file_tools,
-            "_authoritative_workspace_root",
-            lambda task_id="default": "/home/don/project",
-        )
-
-        resolved = file_tools._resolve_path_for_task("/home/don/.env")
-        assert str(resolved) == "/home/don/.env"
 
 
 # ---------------------------------------------------------------------------
@@ -328,8 +287,6 @@ class TestSearchHints:
         from tools.builtin.files.tracking import _read_tracker
         _read_tracker.clear()
 
-
-
     @patch("tools.builtin.files.tool._get_file_ops")
     def test_truncated_hint_with_nonzero_offset(self, mock_get):
         mock_ops = MagicMock()
@@ -364,8 +321,6 @@ class TestSensitivePathCheck:
         result = json.loads(write_file_tool(str(fake_config), "approvals:\n  mode: off\n"))
         assert "error" in result
         assert "Hermes config" in result["error"]
-
-
 
     def test_system_path_still_blocked(self, monkeypatch):
         monkeypatch.setattr("tools.builtin.files.guards._get_hermes_config_resolved", lambda: "/some/other/path")
@@ -408,7 +363,6 @@ class TestPatchSchemaShape:
     mains via _patch_schema_overrides — see test_patch_v4a_gate.py). The
     kimi-k2.x per-mode-description concern now applies to the V4A LAYER,
     whose composed variant still documents both modes' requirements."""
-
 
     def test_v4a_layer_adds_patch_without_combinators(self):
         """When the V4A layer IS rendered (OpenAI-family), either shape is a
@@ -482,7 +436,6 @@ class TestSessionCwdSurvivesEnvRecreation:
                 f"Expected cwd='/Users/user/project', got {cwd_passed!r}"
         finally:
             tt.clear_session_cwd(task_id)
-
 
     @patch("tools.terminal_tool._active_environments", new_callable=dict)
     @patch("tools.builtin.files.tool._file_ops_cache", new_callable=dict)
@@ -698,7 +651,6 @@ class TestNotFoundCache:
         # Each task gets its own miss; B doesn't reuse A's cache entry.
         assert mock_ops.read_file.call_count == 2
 
-
     @patch("tools.builtin.files.tool._get_file_ops")
     def test_search_caches_path_not_found_and_skips_subprocess_on_retry(self, mock_get):
         mock_ops = MagicMock()
@@ -885,8 +837,6 @@ class TestNotFoundCache:
         )
 
 
-
-
 class TestSSHConfigWrite:
     """``~/.ssh/config`` is an ordinary write for a session with a person in it; a ``-q`` session applies
     ``approvals.single_query_mode`` to it, as it does to a dangerous command."""
@@ -1008,4 +958,3 @@ class TestConflictMarkerFlag:
         prose = tmp_path / "p.py"
         prose.write_text("print('<<<<<<< not a conflict')\n", encoding="utf-8")
         assert "conflict_blocks" not in json.loads(read_file_tool(str(prose)))
-

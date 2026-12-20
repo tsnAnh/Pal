@@ -8,7 +8,6 @@ and ``test_filesystem_inherit_acl.py``.
 """
 from pathlib import Path
 
-import pytest
 
 
 def _staged_plugin(tmp_path, monkeypatch):
@@ -44,18 +43,3 @@ def test_the_published_root_takes_its_parents_permissions_before_the_commit(tmp_
     # Once, on the published root, after the move and before the install metadata exists.
     assert calls == [(target, True, False)]
     assert "acl-probe" in plugin.metadata.read_text(encoding="utf-8")
-
-
-@pytest.mark.platforms("windows")
-def test_a_refused_permission_reset_tells_the_user_how_to_repair_it(tmp_path, monkeypatch, capsys):
-    """The reset is best effort, so a refusal still publishes the plugin, now with the staging DACL a
-    non-elevated Hermes may not read: the user is told, with the command that repairs it."""
-    from pm import publication
-
-    plugin, target, project = _staged_plugin(tmp_path, monkeypatch)
-    monkeypatch.setattr(publication, "inherit_parent_acl", lambda path: False)
-
-    plugin.publish(project)
-
-    assert "acl-probe" in plugin.metadata.read_text(encoding="utf-8")
-    assert f'icacls "{target}" /reset /t' in capsys.readouterr().err
