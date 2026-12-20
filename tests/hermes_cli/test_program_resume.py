@@ -71,8 +71,8 @@ def test_resume_argv_pins_the_profile_and_surface(monkeypatch):
     assert pr.resume_argv("sess-1", "cli") == ("/usr/local/bin/hermes", "-p", "default", "--cli", "--resume", "sess-1")
 
     pr = _resume_env(monkeypatch, profile="work")
-    assert pr.resume_argv("sess-2", "tui", "--tui-native", "--dev") == (
-        "/usr/local/bin/hermes", "-p", "work", "--tui", "--tui-native", "--dev", "--resume", "sess-2"
+    assert pr.resume_argv("sess-2", "cli", "--yolo") == (
+        "/usr/local/bin/hermes", "-p", "work", "--cli", "--yolo", "--resume", "sess-2"
     )
 
 
@@ -204,7 +204,7 @@ def test_keep_closes_without_clearing(written):
     reporter.sync(("hermes", "--cli"))
     reporter.keep()
     reporter.clear()
-    reporter.sync(("hermes", "--tui"))
+    reporter.sync(("hermes", "--cli", "--resume", "s"))
     assert len(written) == 1
     assert not reporter.active
 
@@ -266,58 +266,6 @@ def test_a_config_file_opt_out_writes_no_report(written, monkeypatch, tmp_path):
     assert enabled is False and written == []
 
 
-def _launch_tui_env(monkeypatch, *, profile):
-    import sys
-    from pathlib import Path
-
-    import hermes_cli.main as main_mod
-    import hermes_cli.profiles as profiles_mod
-    from hermes_cli import main_tui_launch, program_resume
-
-    program_resume._cached_prefix.cache_clear()
-    monkeypatch.setattr(main_mod, "_has_any_provider_configured", lambda: True)
-    monkeypatch.setattr(profiles_mod, "get_active_profile_name", lambda: profile)
-    monkeypatch.setattr(profiles_mod, "profile_matches_home", lambda name, home=None: name != "custom")
-    monkeypatch.setenv("HERMES_PYTHON", sys.executable)
-    captured = {}
-    monkeypatch.setattr(main_tui_launch, "_make_tui_argv",
-                        lambda tui_dir, tui_dev, notices=None: (["node", "dist/entry.js"], Path(".")))
-    monkeypatch.setattr(main_mod.subprocess, "call", lambda argv, cwd=None, env=None: captured.update(env=env) or 1)
-    with pytest.raises(SystemExit):
-        main_mod._launch_tui()
-    program_resume._cached_prefix.cache_clear()
-    return captured["env"]
-
-
-def test_tui_launch_hands_the_token_only_with_a_reachable_resume_command(written, monkeypatch):
-    env = _launch_tui_env(monkeypatch, profile="work")
-    assert env["OSC7577_TOKEN"] == _TOKEN
-    assert '"-p", "work", "--tui"' in env["HERMES_TUI_RESUME_ARGV"]
-
-    assert "HERMES_TUI_RESUME_SESSION_ONLY" not in env
-
-    env = _launch_tui_env(monkeypatch, profile="custom")
-    assert "OSC7577_TOKEN" not in env
-    assert "HERMES_TUI_RESUME_ARGV" not in env and "HERMES_TUI_OWNER_PID" not in env
-
-    monkeypatch.setenv("HERMES_SAFE_MODE", "1")
-    monkeypatch.setenv("HERMES_MODEL", "test/model")  # a bypass launch names its model
-    env = _launch_tui_env(monkeypatch, profile="work")
-    assert env["HERMES_TUI_RESUME_SESSION_ONLY"] == "1"
-    assert '"--tui", "--safe-mode"' in env["HERMES_TUI_RESUME_ARGV"]
-
-
-def test_tui_launch_without_a_token_resolves_nothing(monkeypatch):
-    from hermes_cli import program_resume
-
-    monkeypatch.delenv("OSC7577_TOKEN", raising=False)
-    calls = []
-    monkeypatch.setattr(program_resume, "_profile_args", lambda: calls.append(1) or ["-p", "default"])
-    env = _launch_tui_env(monkeypatch, profile="default")
-    assert calls == []
-    assert "HERMES_TUI_RESUME_ARGV" not in env and "HERMES_TUI_OWNER_PID" not in env
-
-
 def test_session_saved_separates_no_row_from_unreadable():
     from hermes_cli.program_resume import session_saved
 
@@ -336,7 +284,7 @@ def test_session_saved_separates_no_row_from_unreadable():
     assert session_saved(None, "s") is False
 
 
-# Same table as ui-tui/src/__tests__/programResume.test.ts ("argv[0] rules match the Python reporter").
+# The argv[0] rules the Python reporter applies.
 ARGV0_CASES = [
     ("/usr/local/bin/hermes", True),
     ("hermes", True),

@@ -10,7 +10,7 @@ import pytest
 def _args(**kw):
     base = dict(command="chat", query=None, model=None, provider=None, toolsets=None, skills=None,
                 verbose=None, quiet=False, image=None, resume=None, worktree=False, checkpoints=False,
-                pass_session_id=False, max_turns=None, output_format="text", tui=False, cli=True,
+                pass_session_id=False, max_turns=None, output_format="text", cli=True,
                 safe_mode=False, ignore_user_config=False, continue_last=None, yolo=False,
                 ignore_rules=False, source=None, query_file=None, oneshot_exit=False, compact=False,
                 run_budget=None, reasoning=None, accept_hooks=False)
@@ -31,7 +31,6 @@ def routed(monkeypatch):
                  "_pin_kanban_board_env", "_confirm_startup_expensive_model_override",
                  "_guard_noninteractive_user_config"):
         monkeypatch.setattr(m, name, lambda *a, **k: None)
-    monkeypatch.setattr(m, "_resolve_use_tui", lambda args: False)
     monkeypatch.setattr(m, "_has_any_provider_configured", lambda: True)
     import hermes_cli.free_tier_bootstrap as boot
     monkeypatch.setattr(boot, "run_bootstrap", lambda **k: None)

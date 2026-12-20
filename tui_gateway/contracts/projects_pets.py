@@ -384,7 +384,7 @@ class PetCellsParams(ProfileParams):
     state: str | None = None
     cols: int | None = None
     graphics: bool = False
-    # The client's own ``auto`` pick from its terminal's env (ui-tui lib/terminalGraphics.ts).
+    # The client's own ``auto`` pick from its terminal's env.
     terminal: Literal["kitty", "unicode"] = "unicode"
 
 

@@ -14,7 +14,7 @@ import pytest
 
 def _args(command):
     return Namespace(accept_hooks=True, command=command, cron_command=None, gateway_command=None,
-                     mcp_action=None, tui=False, yolo=False, safe_mode=False, ignore_user_config=False)
+                     mcp_action=None, yolo=False, safe_mode=False, ignore_user_config=False)
 
 
 @pytest.mark.parametrize("command", [None, "chat"])
@@ -25,7 +25,6 @@ def test_chat_launch_registers_no_shell_hooks_or_webhooks(monkeypatch, command):
     calls = []
     monkeypatch.setenv("HERMES_ACCEPT_HOOKS", "")  # recorded, so the export below is undone at teardown
     monkeypatch.delenv("HERMES_ACCEPT_HOOKS")
-    monkeypatch.setattr(main_mod, "_resolve_use_tui", lambda _a: False)
     monkeypatch.setattr(main_mod, "_bypass_chat_launch", lambda _a: False, raising=False)
     monkeypatch.setattr(main_mod, "_guard_noninteractive_user_config", lambda _a: None)
     monkeypatch.setitem(sys.modules, "hermes_cli.plugins", types.SimpleNamespace(

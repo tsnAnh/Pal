@@ -152,98 +152,6 @@ def _set_process_title() -> None:
         pass
 
 
-# Cheap read of `display.interface` for the earliest hot-path decisions
-# (mouse-residue suppression, Termux fast launch) that run before
-# hermes_cli.config is importable. Cached per config path so early callers
-# don't re-parse YAML, and so the answer follows the home the process ends up
-# in: mouse-residue suppression reads this BEFORE `_apply_profile_override()`
-# sets HERMES_HOME, and a cache keyed on nothing pinned every later caller to
-# the default home's interface for the whole run (#116902).
-_EARLY_INTERFACE_CACHE: tuple[str, str] | None = None
-
-
-def _early_interface_config_path() -> str:
-    """config.yaml of the home this process is currently pointed at."""
-    home = os.environ.get("HERMES_HOME")
-    if home:
-        return os.path.join(home, "config.yaml")
-    return os.path.join(os.path.expanduser("~"), ".hermes", "config.yaml")
-
-
-def _config_default_interface_early() -> str:
-    """Return the configured default interface ("cli"/"tui") via a minimal
-    YAML read. Best-effort: any error falls back to "cli" (legacy behavior)."""
-    global _EARLY_INTERFACE_CACHE
-    from hermes_cli.config_backend import config_exists, read_config_doc
-    cfg_path = _early_interface_config_path()
-    if _EARLY_INTERFACE_CACHE is not None and _EARLY_INTERFACE_CACHE[0] == cfg_path:
-        return _EARLY_INTERFACE_CACHE[1]
-    value = "cli"
-    try:
-        if config_exists(cfg_path):
-            raw = read_config_doc(cfg_path) or {}
-            disp = raw.get("display", {})
-            if isinstance(disp, dict):
-                iface = disp.get("interface")
-                if isinstance(iface, str) and iface.strip().lower() == "tui":
-                    value = "tui"
-    except Exception:
-        value = "cli"  # best-effort — default to classic REPL on any error
-    _EARLY_INTERFACE_CACHE = (cfg_path, value)
-    return value
-
-
-def _wants_tui_early(argv: list[str] | None = None) -> bool:
-    """Earliest TUI decision, usable before argparse/config imports.
-
-    Precedence: ``--cli`` wins, then ``--tui``/``HERMES_TUI=1``, then a
-    real-TTY gate, then ``display.interface``. The TTY gate is load-bearing
-    for headless spawners (kanban workers, cron, pipes running ``chat -q``):
-    a ``display.interface: tui`` default used to boot the TUI here, whose
-    no-TTY bail-out exits 0 without doing the task. An explicit ``--tui``
-    still reaches that informative bail-out.
-    """
-    if argv is None:
-        argv = sys.argv[1:]
-    if "--cli" in argv:
-        return False
-    if os.environ.get("HERMES_TUI") == "1" or any(flag in argv for flag in ("--tui", "--native", "--tui-native")):
-        return True
-    try:
-        if not (sys.stdin.isatty() and sys.stdout.isatty()):
-            return False
-    except Exception:
-        return False
-    return _config_default_interface_early() == "tui"
-
-
-# Mouse-tracking residue suppression — runs BEFORE every other import on the
-# TUI hot path: while the launcher is still importing (~100-300ms, cooked+echo
-# mode, before the Node TUI takes stdin raw) incoming SGR/X10 mouse reports
-# echo into the shell scrollback as ``^[[<…M``. entry.tsx's
-# `resetTerminalModes()` is the later cousin. ``HERMES_TUI_NO_EARLY_DISABLE``
-# escapes the behaviour for diagnostics.
-def _suppress_mouse_residue_early() -> None:
-    if os.environ.get("HERMES_TUI_NO_EARLY_DISABLE") == "1":
-        return
-    if not _wants_tui_early():
-        return
-    try:
-        if not os.isatty(1):  # redirected stdout: raw CSI would pollute the log
-            return
-        # Every mouse-tracking variant we know about; idempotent.
-        os.write(
-            1,
-            b"\x1b[?1003l\x1b[?1002l\x1b[?1001l\x1b[?1000l\x1b[?9l"
-            b"\x1b[?1006l\x1b[?1005l\x1b[?1015l\x1b[?1016l\x1b[?2029l",
-        )
-    except OSError:
-        pass
-
-
-_suppress_mouse_residue_early()
-
-
 _startup_fast.ensure_project_root_on_path()
 
 # ``hermes --version`` is answered before config/logging imports.
@@ -676,14 +584,30 @@ from hermes_cli.main_web_build import (  # frozen updater surface: update_cmd*.p
     _record_bytecode_fingerprint,
     _run_npm_install_deterministic,
 )
-from hermes_cli.main_tui_launch import (
-    _bypass_chat_launch,
-    _launch_tui,
-    _pin_kanban_board_env,
-    _refuse_unforwarded_tui_flags,
-    _resolve_use_tui,
-    _sync_bundled_skills_quietly,
-)
+
+
+def _bypass_chat_launch(args) -> bool:
+    """--safe-mode / --ignore-user-config chat: the gateway owner freezes code defaults and runs
+    the turn out of process, so the client performs no discovery."""
+    return bool(getattr(args, "safe_mode", False) or getattr(args, "ignore_user_config", False))
+
+
+def _pin_kanban_board_env() -> None:
+    """Pin the active kanban board into ``HERMES_KANBAN_BOARD`` so in-process tools and shelled-out
+    ``hermes kanban`` calls agree even if a concurrent ``boards switch`` flips the file mid-turn (#20074)."""
+    if os.environ.get("HERMES_KANBAN_BOARD"):
+        return
+    with contextlib.suppress(Exception):
+        from hermes_cli.kanban_db import get_current_board
+        os.environ["HERMES_KANBAN_BOARD"] = get_current_board()
+
+
+def _sync_bundled_skills_quietly() -> None:
+    """Seed ``~/.hermes/skills/`` with the bundled library (idempotent, milliseconds when synced).
+    Failures are swallowed: skills are an enhancement, not a hard dependency."""
+    with contextlib.suppress(Exception):
+        from tools.skills_sync import sync_skills
+        sync_skills(quiet=True)
 
 
 def _is_termux_startup_environment(env: dict[str, str] | None = None) -> bool:
@@ -1062,7 +986,7 @@ def _session_db():
         from persistence_assembly import open_persistence_reader
         store = handles.enter_context(open_persistence_reader(get_hermes_home()))
         store.ready()
-        # Gateway rows the CLI/TUI created are labelled ``local``; source-scoped lookups read main's labels.
+        # Gateway rows the CLI created are labelled ``local``; source-scoped lookups read main's labels.
         from hermes_cli.gateway_session_store import SurfaceLabelReader
         reader = SurfaceLabelReader(store)
     except Exception:
@@ -1075,12 +999,9 @@ def _session_db():
         handles.close()
 
 
-def _latest_session_id(use_tui: bool) -> Optional[str]:
-    """MRU session for the active interface; a TUI launch falls back to the CLI MRU."""
-    last_id = _resolve_last_session(source="tui" if use_tui else "cli")
-    if not last_id and use_tui:
-        last_id = _resolve_last_session(source="cli")
-    return last_id
+def _latest_session_id() -> Optional[str]:
+    """MRU classic CLI session."""
+    return _resolve_last_session(source="cli")
 
 
 def _resolve_last_session(source: str | list[str] = "cli") -> Optional[str]:
@@ -1119,7 +1040,7 @@ def _resolve_session_by_name_or_id(name_or_id: str) -> Optional[str]:
         session = store.sessions.get(name_or_id)
         resolved_id = session.session_id if session else store.sessions.resolve_by_title(name_or_id)
         if not resolved_id and name_or_id.startswith("local-"):
-            # The TUI epilogue prints a canonical session's unique 22-char prefix.
+            # The exit epilogue prints a canonical session's unique 22-char prefix.
             resolved_id = store.sessions.resolve_id(name_or_id)
         if resolved_id:
             # Project forward through compression chain so resumes land on
@@ -1154,7 +1075,7 @@ def _create_titled_session(title: str) -> Optional[str]:
         return None
 
 
-def _resolve_continue_arg(args, *, use_tui: bool) -> None:
+def _resolve_continue_arg(args) -> None:
     """Resolve ``-c/--continue`` into ``args.resume``.
 
     ``-c <name>``: resolve by title/ID; on miss fail loudly on **stderr** (exit
@@ -1174,13 +1095,8 @@ def _resolve_continue_arg(args, *, use_tui: bool) -> None:
                 # "send to this named thread, making it if needed" — without it
                 # a quiet send to a not-yet-existing session silently no-ops.
                 # --create-if-missing: no session matches the title — create a new session with that title
-                # and proceed. See #86794. The classic CLI's gateway writes it (the single writer);
-                # the TUI keeps main's local row.
-                if use_tui:
-                    new_sid = _create_titled_session(continue_val)
-                else:
-                    from hermes_cli.gateway_session_store import create_titled_session
-                    new_sid = create_titled_session(continue_val)
+                # and proceed. See #86794. The classic CLI's gateway writes it (the single writer).
+                new_sid = _create_titled_session(continue_val)
                 if new_sid:
                     args.resume = new_sid
                 else:
@@ -1219,20 +1135,19 @@ def _resolve_continue_arg(args, *, use_tui: bool) -> None:
                 args.resume = _crumb_id
             else:
                 # No valid breadcrumb — continue the most recent session
-                last_id = _latest_session_id(use_tui)
+                last_id = _latest_session_id()
                 if last_id:
                     args.resume = last_id
                 else:
-                    kind = "TUI" if use_tui else "CLI"
                     print(
-                        f"No previous {kind} session to continue. Start a new one with "
+                        "No previous CLI session to continue. Start a new one with "
                         "`hermes`, or list sessions with `hermes sessions list`.",
                         file=sys.stderr,
                     )
                     sys.exit(1)
 
 
-def _resolve_chat_session_args(args, use_tui: bool) -> None:
+def _resolve_chat_session_args(args) -> None:
     """Normalize --in / --resume / --continue on ``args`` before agent init.
 
     Order matters: ``--in DIR`` chdirs first so workspace-scoped "latest"/-c
@@ -1248,18 +1163,17 @@ def _resolve_chat_session_args(args, use_tui: bool) -> None:
     # session literally titled "latest" (still reachable by ID or `-c latest`).
     _resume_raw = getattr(args, "resume", None)
     if isinstance(_resume_raw, str) and _resume_raw.strip().lower() == "latest":
-        _last_id = _latest_session_id(use_tui)
+        _last_id = _latest_session_id()
         if _last_id:
             args.resume = _last_id
         else:
-            kind = "TUI" if use_tui else "CLI"
-            print(f"No previous {kind} session found to resume.")
+            print("No previous CLI session found to resume.")
             print("Use 'hermes sessions list' to see available sessions.")
             sys.exit(1)
 
-    _resolve_continue_arg(args, use_tui=use_tui)
+    _resolve_continue_arg(args)
 
-    from hermes_cli.main_resume_args import import_foreign_resume, recreate_resumed_tui_worktree
+    from hermes_cli.main_resume_args import import_foreign_resume, recreate_resumed_worktree
     import_foreign_resume(args)
 
     resume_val = getattr(args, "resume", None)
@@ -1267,7 +1181,7 @@ def _resolve_chat_session_args(args, use_tui: bool) -> None:
         # On miss keep the original so _init_agent reports "Session not found" with it.
         args.resume = _resolve_session_by_name_or_id(resume_val) or resume_val
 
-    recreate_resumed_tui_worktree(args)
+    recreate_resumed_worktree(args)
 
     # cd back into a resumed session's recorded cwd (opt out: --no-restore-cwd;
     # --worktree owns its own dir). A missing dir warns and stays put.
@@ -1377,7 +1291,7 @@ def _first_run_setup_guard(args) -> None:
     sys.exit(1)
 
 
-# args attr -> (kwarg, default) passed through to _launch_tui / cli.main; only cli.main takes --api-key/--base-url.
+# args attr -> (kwarg, default) passed through to cli.main.
 _CHAT_PASSTHROUGH = (
     ("provider", None), ("toolsets", None), ("skills", None), ("verbose", None),
     ("quiet", False), ("query", None), ("image", None), ("resume", None),
@@ -1397,18 +1311,12 @@ def cmd_chat(args):
     _apply_safe_mode(args)
     _apply_user_config_bypass(args)
     _guard_noninteractive_user_config(args)
-    use_tui = _resolve_use_tui(args)
-    if use_tui:
-        _refuse_unforwarded_tui_flags(args)
-
-    _resolve_chat_session_args(args, use_tui)
+    _resolve_chat_session_args(args)
 
     _warn_retired_xai_models()
 
-    # The TUI owns its first-run state: it renders "Setup Required" with in-place /setup.
-    # The classic prompt only fronts the classic CLI.
     provider_configured = _has_any_provider_configured()
-    if not use_tui and not provider_configured and not user_config_ignored():  # setup is refused under the flag
+    if not provider_configured and not user_config_ignored():  # setup is refused under the flag
         _first_run_setup_guard(args)
         return
 
@@ -1433,17 +1341,6 @@ def cmd_chat(args):
     if provider_configured:
         offer_consent_before_chat(args)
     _confirm_startup_expensive_model_override(args)
-
-    passthrough = {k: getattr(args, k, d) for k, d in _CHAT_PASSTHROUGH}
-    if use_tui:
-        _launch_tui(
-            passthrough.pop("resume"),
-            tui_dev=getattr(args, "tui_dev", False),
-            native_mode=getattr(args, "tui_native", False) or None,
-            model=getattr(args, "model", None),
-            accept_hooks=getattr(args, "accept_hooks", False),
-            **passthrough,
-        )
 
     from hermes_cli.main_query_file import _read_query_file
     _read_query_file(args)
@@ -2402,24 +2299,6 @@ _AGENT_SUBCOMMANDS = {"cron": ("cron_command", {"run", "tick"}), "gateway": ("ga
                       "curator": ("curator_command", {"run"})}  # curator run fires post_curator_run
 
 
-def _is_tui_chat_launch(args) -> bool:
-    if _bypass_chat_launch(args):
-        return False
-    if getattr(args, "tui", False) or os.environ.get("HERMES_TUI") == "1":
-        return True
-    # The chat path decides TUI-vs-classic via _resolve_use_tui (--cli/--tui
-    # flags, TTY gate, HERMES_TUI env, display.interface config). Bare
-    # `hermes`/`hermes chat` with a TUI display config was previously missed
-    # here, so the wrapper pre-warmed its own MCP discovery while the TUI
-    # gateway (spawned moments later) ran a second one — an idle stdio MCP
-    # server copy held dead for the whole session. Only chat commands can
-    # launch the TUI; other commands (gateway, acp, cron) keep
-    # their own discovery behavior untouched.
-    if getattr(args, "command", None) not in {None, "chat"}:
-        return False
-    return _resolve_use_tui(args)
-
-
 def _agent_subcommand_selected(args) -> bool:
     """True for ``cron run/tick``, ``gateway run``, ``curator run`` (see _AGENT_SUBCOMMANDS)."""
     _sub_attr, _sub_set = _AGENT_SUBCOMMANDS.get(args.command, (None, None))
@@ -2427,11 +2306,11 @@ def _agent_subcommand_selected(args) -> bool:
 
 
 def _should_background_mcp_startup(args) -> bool:
-    return not _is_tui_chat_launch(args) and args.command in {None, "chat", "rl"}
+    return args.command in {None, "chat", "rl"}
 
 
 def _chat_runs_at_gateway(args) -> bool:
-    """Every ``hermes`` / ``hermes chat`` turn (classic view, ``-q``, ``-z``, TUI) executes in the
+    """Every ``hermes`` / ``hermes chat`` turn (classic view, ``-q``, ``-z``) executes in the
     gateway, which discovers and owns MCP servers itself. Discovery in this client only spawns a
     second copy of every server and holds the cross-process discovery lock the cold-starting gateway
     then waits on (measured 2.0 s with one stdio server) for tools nothing here ever calls."""
@@ -2451,7 +2330,7 @@ def _prepare_agent_startup(args) -> None:
 
     if not (args.command in _AGENT_COMMANDS or _agent_subcommand_selected(args)):
         return
-    # Before any banner, TUI, discovery or gateway contact. `gateway run` gets the gateway's own refusal here (exit 78,
+    # Before any banner, discovery or gateway contact. `gateway run` gets the gateway's own refusal here (exit 78,
     # EX_CONFIG, and the verdict in the profile's logs): in gateway.run_bootstrap it only comes after the discovery
     # below and run_gateway's host-gateway guards.
     from hermes_cli.profiles_run_elsewhere import exit_if_profile_runs_elsewhere, run_elsewhere_for_home
@@ -2462,8 +2341,8 @@ def _prepare_agent_startup(args) -> None:
     exit_if_profile_runs_elsewhere(args.command)  # returns for `gateway`, handled above
 
     _accept_hooks = bool(getattr(args, "accept_hooks", False))
-    if not (_is_tui_chat_launch(args) or _chat_runs_at_gateway(args)):
-        # The TUI backend and the gateway (chat turns, plugin commands, pre_command) discover their own.
+    if not _chat_runs_at_gateway(args):
+        # The gateway (chat turns, plugin commands, pre_command) discovers its own.
         try:
             from hermes_cli.plugins import start_background_plugin_discovery
 
@@ -2474,7 +2353,7 @@ def _prepare_agent_startup(args) -> None:
         except Exception:
             logger.warning("plugin discovery failed at CLI startup", exc_info=True)
     # -t/--toolsets narrows which configured MCP servers get spawned, on
-    # every discovery path (background thread, TUI/desktop
+    # every discovery path (background thread, desktop
     # deferred start). Built-in toolset names never match a server key, so
     # `-t terminal` simply spawns nothing; `-t all` keeps the full set.
     try:
@@ -2484,7 +2363,6 @@ def _prepare_agent_startup(args) -> None:
     except Exception:
         logger.debug("MCP server filter setup failed", exc_info=True)
 
-    # TUI launches background MCP discovery with a bounded join; acp/gateway/cron do their own.
     if _chat_runs_at_gateway(args):  # chat turns run in the gateway: it owns MCP, hooks, webhooks
         if _accept_hooks:  # rides session.create (env_launch_flags) and the classic CLI's consent check
             os.environ["HERMES_ACCEPT_HOOKS"] = "1"
@@ -2668,9 +2546,6 @@ def _try_fast_chat_launch() -> bool:
             return False
     except Exception:
         return False
-    # TUI launches keep full dispatch outside Termux (own startup path).
-    if _wants_tui_early(argv):
-        return False
     if _first_positional_argv() not in {None, "chat"}:
         return False
 
@@ -2699,7 +2574,7 @@ def _try_fast_chat_launch() -> bool:
 
 
 def _try_termux_fast_cli_launch() -> bool:
-    """Run obvious Termux non-TUI chat/oneshot/version paths on a light parser."""
+    """Run obvious Termux chat/oneshot/version paths on a light parser."""
     if not _is_termux_startup_environment():
         return False
     if os.environ.get("HERMES_TERMUX_DISABLE_FAST_CLI") == "1":
@@ -2707,8 +2582,6 @@ def _try_termux_fast_cli_launch() -> bool:
 
     argv = sys.argv[1:]
     if "-h" in argv or "--help" in argv:
-        return False
-    if _wants_tui_early(argv):  # TUI fast path / full dispatch owns those
         return False
 
     if _startup_fast.is_global_fast_version_argv(argv):
@@ -2751,42 +2624,6 @@ def _try_termux_fast_cli_launch() -> bool:
         return True
 
     return False
-
-
-def _try_termux_fast_tui_launch() -> bool:
-    """Launch obvious Termux TUI invocations before building every subparser.
-
-    `hermes --tui` is the hot path on phones and the TUI immediately execs
-    Node, so the full parser's command-module imports are pure waste there.
-    """
-    if not _is_termux_startup_environment():
-        return False
-
-    if "-h" in sys.argv[1:] or "--help" in sys.argv[1:]:
-        return False
-
-    wants_tui = _wants_tui_early(sys.argv[1:])
-    if not wants_tui:
-        return False
-
-    first = _first_positional_argv()
-    if first not in {None, "chat"}:
-        return False
-
-    parser = _light_chat_parser()
-    args = parser.parse_args(_coalesce_session_name_args(sys.argv[1:]))
-
-    # Preserve top-level behaviours whose semantics are not "launch chat/TUI".
-    if getattr(args, "version", False) or getattr(args, "oneshot", None):
-        return False
-    if getattr(args, "command", None) not in {None, "chat"}:
-        return False
-    if not _resolve_use_tui(args):
-        return False
-
-    _enable_cpu_profile(args)
-    cmd_chat(args)
-    return True
 
 
 def _advertise_agent_env() -> None:
@@ -3005,8 +2842,6 @@ def main():
         exec_in_container(container_info, sys.argv[1:], explicit_profile=explicit_cli_profile())
         sys.exit(1)  # unreachable: execve replaces the process or raises
 
-    if _try_termux_fast_tui_launch():
-        return
     if _try_termux_fast_cli_launch():
         return
     if _try_fast_serve_launch():

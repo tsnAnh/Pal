@@ -1,5 +1,5 @@
 """``hermes chat`` session-argument steps split out of ``hermes_cli.main``: ``--in DIR``, ``--resume
-@claude/@codex`` imports, and recreating a removed ``--tui -w`` worktree a resumed session needs (N8)."""
+@claude/@codex`` imports, and recreating a removed ``-w`` worktree a resumed session needs (N8)."""
 
 import os
 import sys
@@ -55,8 +55,8 @@ def import_foreign_resume(args) -> None:
     args.resume = _imported_id
 
 
-def recreate_resumed_tui_worktree(args) -> None:
-    """A resumed session whose frozen cwd is a ``-w`` / ``--tui -w`` tree that quit removed gets that
+def recreate_resumed_worktree(args) -> None:
+    """A resumed session whose frozen cwd is a ``-w`` tree that quit removed gets that
     tree back before attaching, or the owner refuses every turn ``workspace_unavailable`` (N8)."""
     if not getattr(args, "resume", None) or getattr(args, "worktree", False):
         return

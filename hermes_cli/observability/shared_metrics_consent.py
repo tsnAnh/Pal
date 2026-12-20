@@ -10,8 +10,7 @@ the reason, and any response (Esc or dismiss included) settles it for good. A co
 from before the offer dropped that choice stays decided: nothing is sent, and it is not asked again.
 Desktop paints the offer as a composer strip (``consent-strip.tsx`` over the ``shared_metrics.*``
 RPCs). The terminal asks at the end of every ``hermes setup`` flow and, for a profile that never
-answered, once before an interactive ``hermes`` / ``hermes --tui`` chat (which also covers the
-dashboard's Chat tab, a PTY-hosted TUI). The messaging gateway never asks: a chat participant is
+answered, once before an interactive ``hermes`` chat. The messaging gateway never asks: a chat participant is
 not the install owner.
 """
 

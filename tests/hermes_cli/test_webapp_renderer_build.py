@@ -16,13 +16,11 @@ from hermes_cli import webapp
 def _workspace_tree(root: Path) -> None:
     (root / "apps" / "desktop").mkdir(parents=True)
     (root / "apps" / "shared").mkdir(parents=True)
-    (root / "ui-tui").mkdir()
     (root / "package.json").write_text('{"private":true}', encoding="utf-8")
     (root / "package-lock.json").write_text("locked\n", encoding="utf-8")
     for path in (
         root / "apps" / "desktop" / "package.json",
         root / "apps" / "shared" / "package.json",
-        root / "ui-tui" / "package.json",
     ):
         path.write_text("{}", encoding="utf-8")
 

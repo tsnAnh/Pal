@@ -693,7 +693,7 @@ def _check_resume_launch(launch, snapshot):
 def move_cli_workspace(cli, wt_info):
     """``/worktree new``: the session's tools run in the gateway under the cwd frozen in its policy, so
     move that first (``session.mutate workspace``, Desktop's Move to project; a refusal raises before
-    anything moved). The moved session resumes in the tree, so it is recorded as a ``--tui -w`` tree is:
+    anything moved). The moved session resumes in the tree, so it is recorded as a ``-w`` tree is:
     quit removes it when clean and a resume recreates it (N8). Then this process's cwd and TERMINAL_CWD
     follow, so a later /new creates its session from the tree; a chdir OSError leaves both where they
     were (the gateway session has moved by then)."""

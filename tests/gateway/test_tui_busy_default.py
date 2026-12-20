@@ -1,5 +1,4 @@
-"""A TUI session with no explicit ``display.busy_input_mode`` reports main's TUI default ``queue``
-(``ui-tui/src/app/useConfigSync.ts`` TUI_BUSY_DEFAULT): typing while the agent works queues the next
+"""A TUI session with no explicit ``display.busy_input_mode`` reports main's TUI default ``queue``: typing while the agent works queues the next
 prompt instead of redirecting the running turn (FINDINGS row 11). An explicit setting still wins, and
 every other surface keeps the framework default ``interrupt``."""
 import json

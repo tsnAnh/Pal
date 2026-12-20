@@ -1,6 +1,6 @@
 """One client attach: find (or start) the profile's owner, then mint its single-use session ticket.
 
-Shared by ``hermes gateway attach`` (any local client) and Ink's ``ui-tui/scripts/gateway_bootstrap.py``.
+Used by ``hermes gateway attach`` (any local client).
 The ticket is a credential for the one process that dials: never log it, never put it in a repr.
 """
 from __future__ import annotations
@@ -14,7 +14,7 @@ if TYPE_CHECKING:
     from hermes_cli.gateway_runtime import GatewayDiscovery
 
 # Launch policy travels in session.create, not into daemon-wide defaults. That includes the Kanban
-# board `hermes --tui` pins at launch (_pin_kanban_board_env): a daemon started from here would
+# board `hermes` pins at launch (_pin_kanban_board_env): a daemon started from here would
 # otherwise resolve every later chat's, Desktop window's and cron job's board to this terminal's
 # launch-time board instead of the profile's `kanban/current`.
 CLIENT_LAUNCH_ENV = (
@@ -53,8 +53,7 @@ def windows_service_session() -> bool:
 
 def scrub_client_launch_env() -> None:
     """Drop ``CLIENT_LAUNCH_ENV`` from this process before an attach that may start a daemon (it
-    inherits ``os.environ``). Only for a process that exists to attach: the CLI command and Ink's
-    bootstrap."""
+    inherits ``os.environ``). Only for a process that exists to attach: the CLI command."""
     for key in CLIENT_LAUNCH_ENV:
         os.environ.pop(key, None)
 

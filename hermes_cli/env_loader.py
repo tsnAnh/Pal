@@ -543,7 +543,7 @@ def launch_supplied(name: str) -> bool:
     dotenv load; credential cleanup by ``_sanitize_loaded_credentials`` included). A value set or replaced
     since — by a dotenv file, a save, or code — is not. Neither is a name a non-managed dotenv file
     defined (``_LOADED_DOTENV_KEYS``): ``.env`` owns it, even when the launch environment already held the
-    same value, as in the ``hermes --tui`` gateway child, which inherits its parent's loaded ``.env``."""
+    same value, as in a gateway child, which inherits its parent's loaded ``.env``."""
     with _DOTENV_LOCK:
         if name in _LOADED_DOTENV_KEYS:
             return False

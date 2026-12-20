@@ -84,11 +84,11 @@ def test_installed_pnpm_does_not_authorize_missing_workspace_dependencies(source
     env = source_build_env()
     monkeypatch.setenv("HERMES_DISABLE_LAZY_INSTALLS", "1")
     with pytest.raises(subprocess.CalledProcessError):
-        prepare_source_dependencies(root, ("ui-tui", "web"), env=env)
+        prepare_source_dependencies(root, ("apps/shared", "web"), env=env)
     assert _events(root) == []
-    prepare_source_dependencies(root, ("ui-tui", "web"), env=env, explicit=True)
+    prepare_source_dependencies(root, ("apps/shared", "web"), env=env, explicit=True)
     events = _events(root)
-    prepare_source_dependencies(root, ("ui-tui", "web"), env=env)
+    prepare_source_dependencies(root, ("apps/shared", "web"), env=env)
     assert _events(root) == events
 
 
@@ -124,7 +124,7 @@ def source_checkout(tmp_path, monkeypatch):
     use_host_node_as_pm_node(monkeypatch)
     root = tmp_path / "source with spaces"
     root.mkdir()
-    workspaces = ["ui-tui", "web", "apps/desktop", "unrelated"]
+    workspaces = ["apps/shared", "web", "apps/desktop", "unrelated"]
     manifest = {"name": "build-fixture", "private": True, "version": "1.0.0",
                 "scripts": {"postinstall": "node log.mjs deps"}}
     (root / "package.json").write_text(json.dumps(manifest), encoding="utf-8")
@@ -202,7 +202,6 @@ def source_products(source_checkout):
     )
     for script, step, output in [
         ("generate-icons.mjs", "icons", "never-rendered-at-install"),
-        ("build/tui.mjs", "tui", "ui-tui/dist/entry.js"),
     ]:
         relative = "../../" if script.startswith("build/") else "../"
         (root / "scripts" / script).write_text(
@@ -236,7 +235,7 @@ def test_preparation_reuses_only_the_exact_completed_workspace_union(source_chec
     root, acquired = source_checkout
     before = (root / "pnpm-lock.yaml").read_bytes()
     env = source_build_env()
-    prepare_source_dependencies(root, ("ui-tui", "web"), env=env)
+    prepare_source_dependencies(root, ("apps/shared", "web"), env=env)
     first = _events(root)
     assert [event["step"] for event in first] == ["deps"]
     assert first[0]["python"] == env["HERMES_PYTHON"]
@@ -253,14 +252,14 @@ def test_preparation_reuses_only_the_exact_completed_workspace_union(source_chec
     # pnpm's store lives under the Hermes root, never the user's XDG data dir.
     assert first[0]["store"] == str(Path(os.environ["HERMES_HOME"]) / "cache/pnpm/store")
     assert (Path(os.environ["HERMES_HOME"]) / "cache/pnpm/store").is_dir()
-    assert (root / "ui-tui/node_modules/fixture-dep").exists()
+    assert (root / "apps/shared/node_modules/fixture-dep").exists()
     assert (root / "web/node_modules/fixture-dep").exists()
     assert not (root / "apps/desktop/node_modules").exists()
     assert not (root / "unrelated/node_modules").exists()
 
-    prepare_source_dependencies(root, ("ui-tui", "web"), env=env)
+    prepare_source_dependencies(root, ("apps/shared", "web"), env=env)
     assert _events(root) == first
-    prepare_source_dependencies(root, ("ui-tui", "web", "apps/desktop"), env=env)
+    prepare_source_dependencies(root, ("apps/shared", "web", "apps/desktop"), env=env)
     assert len(_events(root)) == 2
     assert (root / "apps/desktop/node_modules/fixture-dep").exists()
     assert not (root / "unrelated/node_modules").exists()
@@ -270,7 +269,7 @@ def test_preparation_reuses_only_the_exact_completed_workspace_union(source_chec
     # A lock failure must not fall back to an unlocked install that rewrites the lock.
     (root / "pnpm-lock.yaml").write_text("not yaml", encoding="utf-8")
     with pytest.raises(subprocess.CalledProcessError):
-        prepare_source_dependencies(root, ("ui-tui", "web"), env=env)
+        prepare_source_dependencies(root, ("apps/shared", "web"), env=env)
     assert (root / "pnpm-lock.yaml").read_text() == "not yaml"
     assert len(_events(root)) == 2
     assert acquired == ["pnpm"]
@@ -285,7 +284,7 @@ def test_preparation_reuses_only_the_exact_completed_workspace_union(source_chec
 
 @pytest.mark.platforms("linux")
 @pytest.mark.parametrize("desktop", [False, True])
-def test_update_builds_selected_products_after_one_union_preparation(source_products, desktop):
+def test_update_builds_the_desktop_app_only_when_selected(source_products, desktop):
     from hermes_cli.source_build import build_update_products
 
     root, acquired = source_products
@@ -294,9 +293,8 @@ def test_update_builds_selected_products_after_one_union_preparation(source_prod
     app.write_text("previous app")
     build_update_products(root, desktop=desktop)
     steps = [event["step"] for event in _events(root)]
-    assert steps == ["deps", "tui"] + (["desktop"] if desktop else [])
-    assert acquired == ["pnpm"]
-    assert (root / "ui-tui/dist/entry.js").read_text() == "tui"
+    assert steps == (["deps", "desktop"] if desktop else [])
+    assert acquired == (["pnpm"] if desktop else [])
     assert (root / "apps/desktop/node_modules").exists() == desktop
     assert not (root / "unrelated/node_modules").exists()
     assert app.read_text() == ("desktop" if desktop else "previous app")
@@ -304,49 +302,25 @@ def test_update_builds_selected_products_after_one_union_preparation(source_prod
 
 
 @pytest.mark.platforms("linux")
-def test_update_recompiles_only_products_whose_inputs_changed(source_products):
-    from hermes_cli.source_build import build_update_products
-
-    root, _ = source_products
-
-    def products():
-        return [event["step"] for event in _events(root) if event["step"] != "deps"]
-
-    build_update_products(root, desktop=True)
-    (root / "events.jsonl").unlink()
-    build_update_products(root, desktop=True)
-    assert products() == ["desktop"]
-
-    (root / "events.jsonl").unlink()
-    (root / "ui-tui/src").mkdir(parents=True, exist_ok=True)
-    (root / "ui-tui/src/changed.ts").write_text("export {}\n", encoding="utf-8")
-    build_update_products(root, desktop=False)
-    assert products() == ["tui"]
-
-
-@pytest.mark.platforms("linux")
-@pytest.mark.parametrize("step", ["tui", "desktop"])
-def test_update_failure_raises_without_retries_or_replacing_live_app(source_products, step):
+def test_update_failure_raises_without_retries_or_replacing_live_app(source_products):
     from hermes_cli.source_build import ProductBuildError, build_update_products
 
     root, acquired = source_products
     app = root / "apps/desktop/release/linux-unpacked/hermes"
     app.parent.mkdir(parents=True)
     app.write_text("previous app")
-    (root / f"fail-{step}").touch()
+    (root / "fail-desktop").touch()
     with pytest.raises(ProductBuildError) as failure:
         build_update_products(root, desktop=True)
-    # The failure is still raised, naming the one product that failed (no retries) ...
+    # The failure is raised, naming the one product that failed (no retries).
     assert len(failure.value.failures) == 1
     assert isinstance(failure.value.failures[0][1], subprocess.CalledProcessError)
-    # ... but it no longer skips the independent products after it (was order[:index + 1]).
-    assert [event["step"] for event in _events(root)] == ["deps", "tui", "desktop"]
+    assert [event["step"] for event in _events(root)] == ["deps", "desktop"]
     assert acquired == ["pnpm"]
     assert not list((root / "apps/desktop").glob(".staging-*"))
-    if step == "desktop":
-        # A failed desktop build never replaces the live app nor stamps it.
-        assert app.read_text() == "previous app"
-        assert not (Path(os.environ["HERMES_HOME"]) / "desktop-build-stamp.json").exists()
+    # A failed desktop build never replaces the live app nor stamps it.
+    assert app.read_text() == "previous app"
+    assert not (Path(os.environ["HERMES_HOME"]) / "desktop-build-stamp.json").exists()
 
 
 @pytest.mark.platforms("linux")
@@ -379,26 +353,6 @@ def test_unbuilt_desktop_is_named_on_one_whole_line(source_products, monkeypatch
 
 
 @pytest.mark.platforms("linux")
-def test_desktop_dependency_failure_still_builds_the_tui(source_products, capsys):
-    # A host whose compiler rejects a Desktop-only native addon (node-pty on g++ 9) used to lose
-    # every frontend with it: the union install failed and nothing was built.
-    from hermes_cli.source_build import ProductBuildError, build_update_products
-
-    root, _ = source_products
-    manifest = root / "apps/desktop/package.json"
-    manifest.write_text(json.dumps({**json.loads(manifest.read_text()), "scripts": {"postinstall": "exit 1"}}))
-    with pytest.raises(ProductBuildError) as failure:
-        build_update_products(root, desktop=True)
-    assert [name for name, _ in failure.value.failures] == ["desktop dependencies"]
-    # pnpm may run the root's postinstall before the desktop workspace's fails; only products count.
-    assert [event["step"] for event in _events(root) if event["step"] != "deps"] == ["tui"]
-    assert not (root / "apps/desktop/node_modules").exists()
-    out = capsys.readouterr().out
-    assert "Desktop app build owed: desktop dependencies failed" in out
-    assert "hermes uninstall --gui" in out
-
-
-@pytest.mark.platforms("linux")
 @pytest.mark.parametrize("desktop", [False, True])
 def test_module_cli_builds_the_requested_products(source_products, desktop, monkeypatch):
     import runpy
@@ -414,8 +368,7 @@ def test_module_cli_builds_the_requested_products(source_products, desktop, monk
     monkeypatch.setattr(hermes_cli, "source_build", hermes_cli.source_build)
     monkeypatch.delitem(sys.modules, "hermes_cli.source_build", raising=False)
     runpy.run_module("hermes_cli.source_build", run_name="__main__")
-    assert acquired == ["pnpm"]
-    assert (root / "ui-tui/dist/entry.js").is_file()
+    assert acquired == (["pnpm"] if desktop else [])
     assert (root / "apps/desktop/release/linux-unpacked/hermes").exists() == desktop
 
 

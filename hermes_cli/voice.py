@@ -14,7 +14,7 @@ import threading
 import time
 from typing import Any, Callable, Optional
 
-# Modifier aliases mirrored from the TUI parser (``ui-tui/src/lib/platform.ts`` ``_MOD_ALIASES``)
+# Modifier aliases shared with the gateway clients' shortcut parser
 # so one config value binds the same shortcut in both runtimes. ``super``/``win``/``windows`` are
 # deliberately absent: prompt_toolkit has no super/meta modifier, so those spellings are TUI-only
 # and normalize to the default (a silent fallback beats a hard startup crash; cli.py warns).
@@ -30,12 +30,12 @@ _VOICE_NAMED_KEYS = {
 
 # ``useInputHandlers()`` intercepts ctrl+c/d/l (interrupt/quit/clear) before the voice check, so
 # such a binding would be advertised but never fire (same blocklist as the TUI parser). On macOS
-# the CLI's copy/exit/clear bindings also claim ``a-c``/``a-d``/``a-l`` (hermes-ink reports Alt as
+# the CLI's copy/exit/clear bindings also claim ``a-c``/``a-d``/``a-l`` (terminal clients report Alt as
 # ``key.meta``), mirroring the TUI's darwin-only reservation — alt is reserved on darwin only.
 _VOICE_RESERVED_CHARS = frozenset({"c", "d", "l"})
 
 # On macOS the classic CLI's prompt_toolkit bindings for copy / exit / clear also claim ``a-c`` / ``a-d`` /
-# ``a-l`` via the action-modifier lookup, and hermes-ink reports Alt as ``key.meta`` on many terminals.
+# ``a-l`` via the action-modifier lookup, and terminal clients report Alt as ``key.meta`` on many terminals.
 # Mirror the TUI parser's darwin-only reservation so ``option+c`` etc. don't bind Alt+C in the CLI while the
 # TUI silently falls back to Ctrl+B (review round-14 on #19835).
 _DEFAULT_PT_KEY = "c-b"
@@ -58,11 +58,11 @@ def voice_record_key_from_config(cfg: Any) -> Any:
 def normalize_voice_record_key_for_prompt_toolkit(raw: Any) -> str:
     """Coerce ``voice.record_key`` into prompt_toolkit's ``c-x`` / ``a-x`` format.
 
-    Mirrors the TUI parser contract (``ui-tui/src/lib/platform.ts``): non-string / empty / typo'd /
+    Parser contract: non-string / empty / typo'd /
     bare-char / multi-modifier / reserved ``ctrl+c|d|l`` / ``super``-family → the documented default
     ``c-b``; named keys collapse to canonical spelling (``ctrl+return`` → ``c-enter``). Exactly one
     modifier: multi-modifier chords bind different shortcuts in prompt_toolkit (a-c-r) and
-    hermes-ink rejects them; a bare key is refused by the TUI parser.
+    terminal clients reject them; a bare key is refused by the shortcut parser.
 
     * ``super`` / ``win`` / ``windows`` → ``c-b`` (TUI-only modifiers — prompt_toolkit has no super mod; the
     CLI binding site is expected to warn when this fallback fires so users see the cross-runtime split,

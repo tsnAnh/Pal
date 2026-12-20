@@ -48,7 +48,7 @@ def completion(tmp_path, monkeypatch):
                  "persistence", "session_rules", "browser", "speech", "approval", "bots",
                  "terminal_backends"):
         shutil.copytree(ROOT / name, source / name,
-                        ignore=shutil.ignore_patterns("__pycache__", "web_dist", "tui_dist"))
+                        ignore=shutil.ignore_patterns("__pycache__", "web_dist"))
     shutil.copytree(ROOT / "scripts/build", source / "scripts/build",
                     ignore=shutil.ignore_patterns("__pycache__"))
     _put(source, "pyproject.toml", '[project]\nname="takeover-fixture"\nversion="2.0"\n')
@@ -381,7 +381,7 @@ def _pnpm_graph(source):
     node, pnpm = shutil.which("node"), shutil.which("pnpm")
     assert node and pnpm, "source completion acceptance requires Node and pnpm"
     # Each compiler resolves from the workspace that declares it, as the builders resolve it.
-    for name, workspace in (("esbuild", "ui-tui"), ("typescript", "web"), ("vite", "web")):
+    for name, workspace in (("typescript", "web"), ("vite", "web")):
         probe = subprocess.run([node, "-p", f"require.resolve('{name}/package.json')"],
                                cwd=ROOT / workspace, capture_output=True, text=True, check=False)
         if probe.returncode:
@@ -391,9 +391,8 @@ def _pnpm_graph(source):
         tools[name] = str(Path(probe.stdout.strip()).parent)
     root = {"name": "completion-graph", "version": "1.0.0", "private": True, "type": "module",
             "scripts": {"postinstall": "node prepare-tools.mjs"}}
-    _put(source, "pnpm-workspace.yaml", "packages:\n  - ui-tui\n  - web\n  - packages/value\n")
-    for directory, name in (("ui-tui", "fixture-tui"), ("web", "fixture-web"),
-                            ("packages/value", "fixture-value")):
+    _put(source, "pnpm-workspace.yaml", "packages:\n  - web\n  - packages/value\n")
+    for directory, name in (("web", "fixture-web"), ("packages/value", "fixture-value")):
         manifest = {"name": name, "version": "1.0.0", "type": "module"}
         if name == "fixture-value":
             manifest["exports"] = "./index.js"
@@ -409,9 +408,8 @@ def _pnpm_graph(source):
         import {{ execFileSync }} from 'node:child_process';
         const tools = {json.dumps(tools)};
         for (const [name, target] of Object.entries(tools)) {{
-          const workspace = name === 'esbuild' ? 'ui-tui' : 'web';
-          mkdirSync(workspace + '/node_modules', {{recursive: true}});
-          symlinkSync(target, workspace + '/node_modules/' + name, 'dir');
+          mkdirSync('web/node_modules', {{recursive: true}});
+          symlinkSync(target, 'web/node_modules/' + name, 'dir');
         }}
         // A real pnpm lifecycle child, not an assertion about a constructed env.
         writeFileSync('lifecycle-python.json', execFileSync(process.env.HERMES_PYTHON,
@@ -419,10 +417,6 @@ def _pnpm_graph(source):
     '''))
     _put(source, "packages/value/index.js", "export const value = 'compiled local graph';\n")
     _put(source, "packages/value/index.d.ts", "export const value: string;\n")
-    _put(source, "ui-tui/src/entry.tsx", "import { value } from 'fixture-value'; console.log(value);\n")
-    # Runtime Python helpers the TUI product ships beside its bundle.
-    for helper in ("gateway_bootstrap.py", "clipboard_image.py"):
-        _put(source, f"ui-tui/scripts/{helper}", "")
     _put(source, "web/src/main.ts", "import { value } from 'fixture-value'; document.body.textContent = value;\n")
     _put(source, "web/index.html", '<html><body><script type="module" src="/src/main.ts"></script></body></html>')
     _put(source, "web/tsconfig.json", json.dumps({"compilerOptions": {
@@ -440,7 +434,7 @@ def test_selected_child_builds_and_finalizes_under_parent_lock(completion):
     import hermes_yaml
 
     source, home, request, context, result, run = completion
-    node = _pnpm_graph(source)
+    _pnpm_graph(source)
     before = context.read_bytes()
     with UpdateLock() as lock:
         assert lock.acquired
@@ -448,9 +442,6 @@ def test_selected_child_builds_and_finalizes_under_parent_lock(completion):
         child = run()
         assert child.returncode == 0, child.stdout + child.stderr
         assert lock.path.read_bytes() == marker, "completion must not release its parent's lock"
-    built = subprocess.run([node, str(source / "ui-tui/dist/entry.js")],
-                           capture_output=True, text=True, check=True)
-    assert built.stdout.strip() == "compiled local graph"
     assert (source / "hermes_cli/web_dist/index.html").is_file()
     assert any("compiled local graph" in p.read_text() for p in (source / "hermes_cli/web_dist/assets").glob("*.js"))
     assert (source / "node_modules/.hermes-node-deps").is_file()
@@ -489,14 +480,13 @@ def test_real_compiler_failure_is_owed_build_and_completion_continues(completion
 
     source, home, request, context, result, run = completion
     _pnpm_graph(source)
-    # A real TypeScript error: dependency installation and TUI succeed; the web product fails.
+    # A real TypeScript error: dependency installation succeeds; the web product fails.
     _put(source, "web/src/main.ts", "const broken: string = 42; document.body.textContent = broken;\n")
     context_before = context.read_bytes()
     child = run()
     assert child.returncode == 0, child.stdout + child.stderr
     assert "TypeScript build failed" in child.stdout + child.stderr
     assert (source / "lifecycle-python.json").is_file()
-    assert (source / "ui-tui/dist/entry.js").is_file()
     assert not (source / "hermes_cli/web_dist/index.html").exists()
     # Maintenance and the fleet restart were not skipped by the build failure.
     config = hermes_yaml.safe_load((home / "config.yaml").read_text())

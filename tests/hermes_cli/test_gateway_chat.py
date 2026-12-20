@@ -45,7 +45,7 @@ def test_refusals_name_the_replacement_and_a_runnable_safe_mode_example(monkeypa
     monkeypatch.setattr(gateway_chat, "connect_gateway", lambda **_kw: pytest.fail("connected"))
     assert gateway_chat.launch_from_args(argparse.Namespace(worktree=True, run_budget=30.0)) == 2
     err = capsys.readouterr().err
-    assert "--worktree: use" in err and "hermes --tui -w" in err
+    assert "--worktree: use" in err and "`hermes -w`" in err
     assert "--run-budget: use" in err and "run_budget_seconds" in err
     for name in gateway_chat._UNSUPPORTED:
         assert name in gateway_chat._RELOCATED, f"{name} refused without saying where it went"
@@ -166,7 +166,7 @@ async def test_rpc_preserves_notifications_and_errors():
 
 
 def test_every_relocation_hint_names_a_command_that_parses():
-    """A refusal that points at `hermes --tui --checkpoints` / `hermes --tui -v` must not send the
+    """A refusal that points at `hermes -w` / `hermes chat -v` must not send the
     user to a command argparse rejects."""
     import re
     import shlex
@@ -185,7 +185,7 @@ def test_one_letter_alias_refusal_names_a_flag_the_user_can_type(monkeypatch, ca
     monkeypatch.setattr(gateway_chat, "connect_gateway", lambda **_kw: pytest.fail("connected"))
     assert gateway_chat.launch_from_args(argparse.Namespace(w=True)) == 2
     err = capsys.readouterr().err
-    assert "options: -w." in err and "\n  -w: use `hermes --tui -w`" in err and "--w" not in err
+    assert "options: -w." in err and "\n  -w: use `hermes -w`" in err and "--w" not in err
 
 
 @pytest.mark.asyncio
@@ -230,18 +230,12 @@ async def test_documented_env_opt_ins_ride_the_classic_create_and_bypass_needs_a
 
 
 @pytest.mark.asyncio
-async def test_launch_key_flags_are_never_silently_dropped(monkeypatch, tmp_path, capsys):
-    """N23: `--tui` cannot carry --api-key/--base-url/--reasoning into Ink's create yet, so it
-    refuses them (exit 2) instead of running on the profile's endpoint; classic chat re-supplies
-    the launch key on resume (an owner restart revoked it) and `/new` keeps it."""
+async def test_launch_key_flags_are_never_silently_dropped(monkeypatch, tmp_path):
+    """N23: classic chat re-supplies the launch key on resume (an owner restart revoked it) and
+    `/new` keeps it."""
     from contextlib import asynccontextmanager
-    from hermes_cli import gateway_chat, gateway_chat_commands, main as main_mod
+    from hermes_cli import gateway_chat, gateway_chat_commands
     from hermes_cli.gateway_chat_view import GatewayChatView
-    monkeypatch.setattr(main_mod, "_launch_tui", lambda *_a, **_k: pytest.fail("TUI launched without the flags"))
-    for flag in ("api_key", "base_url", "reasoning"):
-        with pytest.raises(SystemExit) as refused:
-            main_mod.cmd_chat(argparse.Namespace(tui=True, **{flag: "x"}))
-        assert refused.value.code == 2 and "--" + flag.replace("_", "-") in capsys.readouterr().err
     calls = []
 
     class Peer:

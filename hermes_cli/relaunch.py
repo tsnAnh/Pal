@@ -1,4 +1,4 @@
-"""Unified self-relaunch for Hermes CLI: preserves inherited flags (--tui, --dev, --profile, --model…)
+"""Unified self-relaunch for Hermes CLI: preserves inherited flags (--profile, --model…)
 across process replacement so ``hermes sessions browse`` / post-setup relaunch keep the user's mode."""
 
 import os

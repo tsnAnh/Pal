@@ -32,7 +32,7 @@ from agent.terminal_image import (
 )
 
 _INDENT = "  "
-# Mirrors ui-tui/src/config/limits.ts INLINE_IMAGE_MAX_COLS/ROWS (the TUI's budget); keep them equal.
+# Equal to tui_gateway.methods_images' preview budget.
 _MAX_COLS = 64
 _MAX_ROWS = 16
 # Odds per launch of the "VS Code can show full images" hint: occasional, never every start.

@@ -4,8 +4,7 @@ Enabled once after argument parsing and written from ``atexit``, so short comman
 long-running ones (``gateway run``) are covered without wrapping every handler. The one-shot
 (``-z``) exit skips ``atexit`` on purpose (``main._exit_after_oneshot``) and calls
 :func:`write_cpu_profile` itself. A relative PATH lands in the active profile's
-``logs/profiles/``. Profiles cover THIS process only: under ``--tui`` that is the launcher,
-while the agent runs in the TUI's own backend process.
+``logs/profiles/``. Profiles cover THIS process only, not the gateway that runs the agent.
 """
 
 from __future__ import annotations

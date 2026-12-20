@@ -4,7 +4,7 @@ from datetime import datetime
 from unittest.mock import MagicMock, patch
 
 from cli import HermesCLI
-from hermes_cli.main_tui_launch import _print_tui_exit_summary
+from hermes_cli.chat_launch import print_exit_summary
 
 import hermes_cli.main
 
@@ -86,8 +86,8 @@ class TestExitSummaryResumeHint:
         assert " -p " not in out
 
 
-def _tui_session_store():
-    """A TUI session with three messages and a title, in the test's home store."""
+def _launcher_session_store():
+    """A session with three messages and a title, in the test's home store."""
     from persistence_assembly import open_persistence, profile_scope
     from tests.fixtures.storage_seed import seed_messages, seed_session
     with open_persistence(profile_scope()) as store:
@@ -97,26 +97,26 @@ def _tui_session_store():
         store.sessions.set_title("20260524_000001_abc123", "My TUI Session")
 
 
-class TestTuiExitSummaryResumeHint:
-    """``_print_tui_exit_summary`` (hermes_cli/main_tui_launch.py) is a separate entry
+class TestLauncherExitSummaryResumeHint:
+    """``chat_launch.print_exit_summary`` (the plugin launcher epilogue) is a separate entry
     point from the classic CLI summary above and must carry the same ``-p`` flag (#125078)."""
 
-    def test_tui_hints_include_profile_flag_for_named_profile(self, capsys):
-        _tui_session_store()
+    def test_launcher_hints_include_profile_flag_for_named_profile(self, capsys):
+        _launcher_session_store()
         with patch(
             "hermes_cli.profiles.get_active_profile_name", return_value="dev"
         ):
-            _print_tui_exit_summary("20260524_000001_abc123")
+            print_exit_summary("20260524_000001_abc123", command="hermes --cli")
         out = capsys.readouterr().out
-        assert "hermes --tui --resume 20260524_000001_abc123 -p dev" in out
-        assert 'hermes --tui -c "My TUI Session" -p dev' in out
+        assert "hermes --cli --resume 20260524_000001_abc123 -p dev" in out
+        assert 'hermes --cli -c "My TUI Session" -p dev' in out
 
-    def test_tui_hints_no_profile_flag_on_default(self, capsys):
-        _tui_session_store()
+    def test_launcher_hints_no_profile_flag_on_default(self, capsys):
+        _launcher_session_store()
         with patch(
             "hermes_cli.profiles.get_active_profile_name", return_value="default"
         ):
-            _print_tui_exit_summary("20260524_000001_abc123")
+            print_exit_summary("20260524_000001_abc123", command="hermes --cli")
         out = capsys.readouterr().out
-        assert "hermes --tui --resume 20260524_000001_abc123" in out
+        assert "hermes --cli --resume 20260524_000001_abc123" in out
         assert " -p " not in out
