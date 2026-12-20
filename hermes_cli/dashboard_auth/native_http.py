@@ -244,6 +244,8 @@ def redeem_native_ws(conn):
     except PermissionError:
         return None
     return grant
+
+
 def authenticate_native_ws(ws):
     """The grant :func:`redeem_native_ws` admitted for this plugin socket, or None (refused).
 
