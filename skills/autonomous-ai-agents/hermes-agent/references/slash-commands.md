@@ -40,7 +40,7 @@ it. New commands land often; `/help` in-session is always authoritative.
 /reasoning [level|show|hide] Reasoning effort/display (none..xhigh|max|ultra)
 /fast [normal|fast]      Priority/fast processing tier
 /verbose                 Cycle tool progress: off → new → all → verbose → log (CLI); /verbose focus = focus view
-/voice [on|off|tts]      Voice mode
+/voice [on|off|tts]      Voice replies (gateway)
 /busy [queue|steer|interrupt] How messages behave while working (CLI + gateway)
 /footer [on|off]         Gateway runtime-metadata footer on replies
 /skin [name]             Change theme (CLI)
