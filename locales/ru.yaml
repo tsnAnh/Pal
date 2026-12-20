@@ -1562,8 +1562,6 @@ slash:
     description: "Показать или сменить скин/тему оформления"
   voice:
     description: "Переключить голосовой режим"
-  wake:
-    description: "Переключить прослушивание пробуждающей фразы 'Hey Hermes'"
   busy:
     description: "Настроить поведение сообщений, пока Hermes работает"
   tools:
@@ -2147,32 +2145,9 @@ cli:
     disable_hint: "/voice off  — выключить голосовой режим"
     stop_phrase_typed: "Введена стоп-фраза — завершаю голосовой чат."
     disabled: "Голосовой режим выключен."
-    wake_unavailable: "Слово пробуждения недоступно: {error}"
-    wake_already: "Прослушивание слова пробуждения уже запущено."
-    wake_requirements_header: "Требования для слова пробуждения не выполнены:"
-    wake_installing: "Установка движка слова пробуждения (первый запуск — может занять около минуты)..."
-    wake_start_failed: "Не удалось запустить прослушивание слова пробуждения: {error}"
-    wake_listening: "Ожидание слова пробуждения"
-    wake_listening_hint: "(скажите \"{phrase}\" — /wake off, чтобы остановить)"
-    wake_stopped: "Прослушивание слова пробуждения остановлено."
-    wake_not_running: "Прослушивание слова пробуждения не запущено."
-    wake_profile_hint: "Фраза пробуждения для профиля '{profile}' — выполните: hermes -p {profile}"
-    wake_detected: "✦ Слово пробуждения обнаружено — слушаю..."
-    wake_capture_failed: "Не удалось захватить звук после пробуждения: {error}"
-    state_listening: "СЛУШАЕТ"
-    state_paused: "ПРИОСТАНОВЛЕНО"
     state_off: "OFF"
     state_on: "ON"
     state_yes: "ДА"
-    wake_status_title: "Состояние слова пробуждения"
-    label_state: "  Состояние:   {state}"
-    label_phrase: "  Фраза:       \"{phrase}\""
-    label_provider: "  Провайдер:   {provider}"
-    label_surface: "  Поверхность: {surface}"
-    label_new_session: "  Новый сеанс: {value}"
-    mic_silent_warning: "⚠ Микрофон передаёт только тишину — слушатель ничего не слышит."
-    mic_silent_macos_hint: "На macOS: Системные настройки > Конфиденциальность и безопасность > Микрофон — разрешите доступ терминалу/Hermes, затем /wake off + /wake on."
-    wake_enable_hint: "Включите командой /wake on"
     enable_first_hint: "Сначала включите голосовой режим: /voice on"
     tts_no_provider: "Предупреждение: нет доступного TTS-провайдера. Установите edge-tts или задайте API-ключи."
     tts_status: "Голосовой TTS {status}."
@@ -3103,11 +3078,6 @@ cli:
     voice:
       unknown_subcommand: "Неизвестная подкоманда voice: {subcommand}"
       usage: "Использование: /voice [on|off|tts|status]"
-    wake:
-      unknown_subcommand: "Неизвестная подкоманда wake: {subcommand}"
-      usage: "Использование: /wake [on|off|status]"
-      enabled_in_config: "Слово пробуждения включено в конфигурации (wake_word.enabled: true)."
-      disabled_in_config: "Слово пробуждения выключено в конфигурации (wake_word.enabled: false)."
   tip_line: "✦ Совет: {tip}"
   banner:
     context_too_low: "⚠️  Длина контекста всего {tokens} токенов — этого, скорее всего, слишком мало для работы агента с инструментами."

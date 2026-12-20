@@ -18,7 +18,6 @@ GROUPS = (
         ("KEENABLE_API_KEY", "Keenable search"),
         ("FAL_KEY", "Image generation (fal)"),
         ("KREA_API_KEY", "Image generation (Krea)"),
-        ("PORCUPINE_ACCESS_KEY", "Voice wake word"),
     )),
     _Group("memory", "Memory", (
         ("HONCHO_API_KEY", "Honcho"),

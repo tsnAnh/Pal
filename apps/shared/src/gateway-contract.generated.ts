@@ -4938,7 +4938,6 @@ export interface VoiceRecordParams {
 export type VoiceRecordAction = 'start' | 'stop'
 export interface VoiceRecordResult {
   status: VoiceRecordStatus
-  reason?: string | null
 }
 export type VoiceRecordStatus = 'recording' | 'stopped' | 'busy'
 /** ``text`` is spoken; ``stop`` cuts what this host is reading instead (read-aloud turned off). */
@@ -4949,105 +4948,6 @@ export interface VoiceTtsParams {
 }
 export interface VoiceTtsResult {
   status: string
-}
-/** ``surface`` names the caller ("tui" | "gui"); ``persist`` is the explicit gesture that also flips ``wake_word.enabled`` on; ``client_capture`` asks for PCM streamed via wake.feed. */
-export interface WakeStartParams {
-  surface?: string | null
-  persist?: boolean | null
-  client_capture?: boolean | null
-  session_id?: string | null
-  profile?: string | null
-  persist_if?: string | null
-}
-/** ``started: false`` carries ``reason`` (unavailable / disabled / disabled_for_surface / owned / unheard: no phrase can be heard, each listed in ``unheard`` / disabled_elsewhere: another surface turned wake_word.enabled off while this gesture armed); ``sample_rate`` / ``frame_length`` describe the PCM frames the armed detector expects. */
-export interface WakeStartResult {
-  started: boolean
-  reason?: string | null
-  hint?: string | null
-  phrase?: string | null
-  provider?: string | null
-  owner_surface?: string | null
-  enabled_persisted?: boolean | null
-  persist_error?: string | null
-  persist_if?: string | null
-  capture?: string | null
-  sample_rate?: number | null
-  frame_length?: number | null
-  unheard?: WakeUnheardPhrase[] | null
-}
-/** ``speech/wake_word/phrases.py::UnheardPhrase`` — an agent's wake phrase the listener will not answer to. ``reason``: ``cannot_spell`` (the keyword model has no pieces for it) or ``taken_by`` (another agent, named in ``taken_by``, keeps the same keyword). */
-export interface WakeUnheardPhrase {
-  phrase: string
-  profile: string
-  reason: string
-  taken_by?: string | null
-}
-export interface WakeStopParams {
-  persist?: boolean | null
-  profile?: string | null
-}
-export interface WakeStopResult {
-  reason?: string | null
-  stopped: boolean
-  disabled_persisted: boolean
-}
-export interface WakeControlParams {
-  profile?: string | null
-}
-export interface WakePauseResult {
-  reason?: string | null
-  paused: boolean
-}
-export interface WakeResumeResult {
-  reason?: string | null
-  resumed: boolean
-}
-export interface WakeStatusParams {
-  surface?: string | null
-  client_capture?: boolean | null
-  profile?: string | null
-}
-/** ``enabled`` is config truth; ``listening`` is this caller's armed detector; ``audio_silent`` means armed but deaf (see ``hint``); ``engine_error`` is the armed engine's current failure. */
-export interface WakeStatusResult {
-  listening: boolean
-  owned_by_caller: boolean
-  owner_surface?: string | null
-  phrase: string
-  provider: string
-  configured_surface: string
-  input_device: WakeInputDevice
-  available: boolean
-  hint: string
-  enabled: boolean
-  audio_silent: boolean
-  engine_error?: string
-  capture: string
-  local_input_available: boolean
-  sample_rate: number
-  frame_length: number
-  unheard?: WakeUnheardPhrase[] | null
-}
-/** ``speech/wake_word/listener.py::_describe_input_device`` — PortAudio diagnostics for the configured mic. */
-export interface WakeInputDevice {
-  selector?: number | string | null
-  name?: string | null
-  error?: string | null
-  max_input_channels?: number | null
-  default_samplerate?: number | null
-  hostapi_index?: number | null
-  hostapi?: string | null
-  [key: string]: unknown
-}
-/** ``pcm`` (or the ``pcm_b64`` alias): base64 int16 mono little-endian, 16 kHz only. */
-export interface WakeFeedParams {
-  pcm?: string | null
-  pcm_b64?: string | null
-  sample_rate?: number | null
-  profile?: string | null
-}
-export interface WakeFeedResult {
-  reason?: string | null
-  fed: boolean
 }
 export interface SessionCreateParams {
   profile?: string | null
@@ -9244,12 +9144,6 @@ export interface VoiceTranscriptPayload {
   typed?: boolean | null
   no_speech_limit?: boolean | null
 }
-/** ``methods_voice`` wake detector ``_on_detect``. */
-export interface WakeDetectedPayload {
-  phrase: string
-  profile?: string | null
-  start_new_session: boolean
-}
 /** ``change_watcher._CHANGE_WATCHES`` payload fn — ``{}`` for every watch except groups/sessions/projects. */
 export type ChangeSignalPayload = Record<string, unknown>
 /** ``change_watcher._sessions_changed_payload``: names affected profile(s), monotonic per-profile ``seq``, and changed/deleted ``session_id``s (or ``full_refresh: true`` when rows cannot be attributed individually). All fields are optional so legacy empty ``{}`` payloads remain valid in both directions. */
@@ -10102,18 +9996,6 @@ export interface RpcMethods {
   'voice.toggle': { params: VoiceToggleParams; result: VoiceToggleResult }
   /** Speak text through the backend TTS engine (barge-in aware). */
   'voice.tts': { params: VoiceTtsParams; result: VoiceTtsResult }
-  /** Push client-captured PCM into the armed detector (mic-less remote backends). */
-  'wake.feed': { params: WakeFeedParams; result: WakeFeedResult }
-  /** Release the mic (e.g. while the desktop's browser captures audio). */
-  'wake.pause': { params: WakeControlParams; result: WakePauseResult }
-  /** Reclaim the mic after a pause; no-op if the listener isn't armed. */
-  'wake.resume': { params: WakeControlParams; result: WakeResumeResult }
-  /** Arm the wake-word listener for the calling surface; refusals explain why. */
-  'wake.start': { params: WakeStartParams; result: WakeStartResult }
-  /** Everything a client needs to draw the wake-word state and decide whether to (re)arm. */
-  'wake.status': { params: WakeStatusParams; result: WakeStatusResult }
-  /** Stop this surface's listener; persist also writes wake_word.enabled: false. */
-  'wake.stop': { params: WakeStopParams; result: WakeStopResult }
   /** Owner only. One request from the gateway to <public_url>/webapp/mcp-oauth/callback with a state nobody issued; Pal's own route answers 400. outcome says reachable, not_reachable, wrong_service or no_address. */
   'webapp.public_url.check': { params: PublicUrlGetParams; result: PublicUrlCheckResult }
   /** Owner only. The gateway's saved public https address (webapp.public_url), whether the Webapp routes that serve the sign-in callbacks are enabled, and a read-only suggestion from the tailnet (null when the Tailscale CLI is absent or fails). */
@@ -10518,12 +10400,6 @@ export const RPC_METHODS = [
   'voice.record',
   'voice.toggle',
   'voice.tts',
-  'wake.feed',
-  'wake.pause',
-  'wake.resume',
-  'wake.start',
-  'wake.status',
-  'wake.stop',
   'webapp.public_url.check',
   'webapp.public_url.get',
   'webapp.public_url.set',
@@ -11367,8 +11243,6 @@ export interface BackendGatewayEventMap {
   'voice.status': VoiceStatusPayload
   /** A voice capture produced text (or a stop phrase / silence limit). */
   'voice.transcript': VoiceTranscriptPayload
-  /** A wake phrase fired. */
-  'wake.detected': WakeDetectedPayload
 }
 export type BackendGatewayEventName = keyof BackendGatewayEventMap
 export const GATEWAY_EVENT_TYPES = [
@@ -11458,6 +11332,5 @@ export const GATEWAY_EVENT_TYPES = [
   'voice.interrupted',
   'voice.partial',
   'voice.status',
-  'voice.transcript',
-  'wake.detected'
+  'voice.transcript'
 ] as const satisfies readonly BackendGatewayEventName[]

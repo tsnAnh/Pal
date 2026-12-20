@@ -884,18 +884,9 @@ class VoiceTranscriptPayload(Payload):
     no_speech_limit: bool | None = None
 
 
-class WakeDetectedPayload(Payload):
-    """``methods_voice`` wake detector ``_on_detect``."""
-
-    phrase: str
-    profile: str | None = None
-    start_new_session: bool
-
-
 event("voice.status", VoiceStatusPayload, doc="Voice recorder state changed.")
 event("voice.partial", VoicePartialPayload, doc="Live STT text so far while the user is still speaking.")
 event("voice.transcript", VoiceTranscriptPayload, doc="A voice capture produced text (or a stop phrase / silence limit).")
-event("wake.detected", WakeDetectedPayload, doc="A wake phrase fired.")
 
 
 # ── change watcher signals (payload is {} today) ─────────────────────────────────────────────
@@ -986,5 +977,5 @@ __all__ = [
     "ToolGeneratingPayload", "ToolLabel", "ToolLabelKind", "ToolOutputRiskPayload", "ToolProgressPayload",
     "ToolStartPayload",
     "TurnStatus", "VoicePartialPayload", "VoiceStatusPayload",
-    "VoiceTranscriptPayload", "WakeDetectedPayload",
+    "VoiceTranscriptPayload",
 ]

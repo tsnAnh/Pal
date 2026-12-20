@@ -1562,8 +1562,6 @@ slash:
     description: "Görüntü görünümünü/temasını göster veya değiştir"
   voice:
     description: "Ses modunu aç/kapat"
-  wake:
-    description: "'Hey Hermes' uyandırma sözcüğü dinleyicisini aç/kapat"
   busy:
     description: "Hermes çalışırken mesajların nasıl işleneceğini denetle"
   tools:
@@ -2147,32 +2145,9 @@ cli:
     disable_hint: "/voice off  ses modunu devre dışı bırakır"
     stop_phrase_typed: "Durdurma ifadesi yazıldı — sesli sohbet sonlandırılıyor."
     disabled: "Ses modu devre dışı bırakıldı."
-    wake_unavailable: "Uyandırma sözcüğü kullanılamıyor: {error}"
-    wake_already: "Uyandırma sözcüğü zaten dinliyor."
-    wake_requirements_header: "Uyandırma sözcüğü gereksinimleri karşılanmıyor:"
-    wake_installing: "Uyandırma sözcüğü motoru kuruluyor (ilk kullanım — bir dakika sürebilir)..."
-    wake_start_failed: "Uyandırma sözcüğü başlatılamadı: {error}"
-    wake_listening: "Uyandırma sözcüğü dinliyor"
-    wake_listening_hint: "(\"{phrase}\" deyin — durdurmak için /wake off)"
-    wake_stopped: "Uyandırma sözcüğü durduruldu."
-    wake_not_running: "Uyandırma sözcüğü çalışmıyor."
-    wake_profile_hint: "'{profile}' profili için uyandırma ifadesi — çalıştırın: hermes -p {profile}"
-    wake_detected: "✦ Uyandırma sözcüğü algılandı — dinleniyor..."
-    wake_capture_failed: "Uyandırma yakalaması başarısız oldu: {error}"
-    state_listening: "DİNLİYOR"
-    state_paused: "DURAKLATILDI"
     state_off: "KAPALI"
     state_on: "AÇIK"
     state_yes: "EVET"
-    wake_status_title: "Uyandırma Sözcüğü Durumu"
-    label_state: "  Durum:       {state}"
-    label_phrase: "  İfade:       \"{phrase}\""
-    label_provider: "  Sağlayıcı:   {provider}"
-    label_surface: "  Yüzey:       {surface}"
-    label_new_session: "  Yeni oturum: {value}"
-    mic_silent_warning: "⚠ Mikrofon yalnızca sessizlik iletiyor — dinleyici hiçbir şey duyamıyor."
-    mic_silent_macos_hint: "macOS'ta: Sistem Ayarları > Gizlilik ve Güvenlik > Mikrofon — terminalinize/Hermes'e izin verin, ardından /wake off + /wake on."
-    wake_enable_hint: "Etkinleştirmek için: /wake on"
     enable_first_hint: "Önce ses modunu etkinleştirin: /voice on"
     tts_no_provider: "Uyarı: Kullanılabilir TTS sağlayıcısı yok. edge-tts kurun veya API anahtarlarını ayarlayın."
     tts_status: "Ses TTS {status}."
@@ -3103,11 +3078,6 @@ cli:
     voice:
       unknown_subcommand: "Bilinmeyen voice alt komutu: {subcommand}"
       usage: "Kullanım: /voice [on|off|tts|status]"
-    wake:
-      unknown_subcommand: "Bilinmeyen wake alt komutu: {subcommand}"
-      usage: "Kullanım: /wake [on|off|status]"
-      enabled_in_config: "Uyandırma sözcüğü yapılandırmada etkinleştirildi (wake_word.enabled: true)."
-      disabled_in_config: "Uyandırma sözcüğü yapılandırmada devre dışı bırakıldı (wake_word.enabled: false)."
   tip_line: "✦ İpucu: {tip}"
   banner:
     context_too_low: "⚠️  Bağlam uzunluğu yalnızca {tokens} token — bu, araçlarla ajan kullanımı için büyük olasılıkla çok düşük."

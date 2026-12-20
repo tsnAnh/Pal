@@ -1562,8 +1562,6 @@ slash:
     description: "显示或更换显示主题"
   voice:
     description: "开关语音模式"
-  wake:
-    description: "开关 'Hey Hermes' 唤醒词监听"
   busy:
     description: "控制 Hermes 工作期间收到消息时的处理方式"
   tools:
@@ -2147,32 +2145,9 @@ cli:
     disable_hint: "/voice off  关闭语音模式"
     stop_phrase_typed: "已输入停止短语 — 结束语音聊天。"
     disabled: "语音模式已关闭。"
-    wake_unavailable: "唤醒词不可用：{error}"
-    wake_already: "唤醒词已在监听中。"
-    wake_requirements_header: "唤醒词的依赖未满足："
-    wake_installing: "正在安装唤醒词引擎（首次使用 — 可能需要一分钟）..."
-    wake_start_failed: "启动唤醒词失败：{error}"
-    wake_listening: "唤醒词监听中"
-    wake_listening_hint: "（说出 \"{phrase}\" — /wake off 停止）"
-    wake_stopped: "唤醒词已停止。"
-    wake_not_running: "唤醒词未在运行。"
-    wake_profile_hint: "配置档 '{profile}' 的唤醒短语 — 请运行：hermes -p {profile}"
-    wake_detected: "✦ 检测到唤醒词 — 正在聆听..."
-    wake_capture_failed: "唤醒采集失败：{error}"
-    state_listening: "监听中"
-    state_paused: "已暂停"
     state_off: "关"
     state_on: "开"
     state_yes: "是"
-    wake_status_title: "唤醒词状态"
-    label_state: "  状态：       {state}"
-    label_phrase: "  短语：      \"{phrase}\""
-    label_provider: "  提供方：    {provider}"
-    label_surface: "  界面：     {surface}"
-    label_new_session: "  新建会话： {value}"
-    mic_silent_warning: "⚠ 麦克风只输入了静音 — 监听器什么都听不到。"
-    mic_silent_macos_hint: "macOS 上：系统设置 > 隐私与安全性 > 麦克风 — 允许你的终端/Hermes，然后执行 /wake off + /wake on。"
-    wake_enable_hint: "使用 /wake on 启用"
     enable_first_hint: "请先启用语音模式：/voice on"
     tts_no_provider: "警告：没有可用的 TTS 提供方。请安装 edge-tts 或设置 API 密钥。"
     tts_status: "语音 TTS {status}。"
@@ -3103,11 +3078,6 @@ cli:
     voice:
       unknown_subcommand: "未知的 voice 子命令：{subcommand}"
       usage: "用法：/voice [on|off|tts|status]"
-    wake:
-      unknown_subcommand: "未知的 wake 子命令：{subcommand}"
-      usage: "用法：/wake [on|off|status]"
-      enabled_in_config: "已在配置中启用唤醒词（wake_word.enabled: true）。"
-      disabled_in_config: "已在配置中禁用唤醒词（wake_word.enabled: false）。"
   tip_line: "✦ 提示：{tip}"
   banner:
     context_too_low: "⚠️  上下文长度仅有 {tokens} tokens — 对于使用工具的代理来说可能太小了。"

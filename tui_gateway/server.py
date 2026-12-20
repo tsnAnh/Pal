@@ -179,7 +179,7 @@ _DETAIL_MODES = frozenset({"hidden", "collapsed", "expanded"})
 # mcp.servers.* = rediscovery, cold npx spawn, ~30s OAuth wait; profiles.* = skill-tree walk + state.db
 # open; bot_relay.* = a FULL one-turn agent conversation (600s); setup.* / session.active_list =
 # Desktop-polled and under GIL pressure block the WS read loop (false "needs setup", stalled
-# interrupts); voice.*/wake.* = SYNCHRONOUS faster-whisper install (300s); session.workspace.move =
+# interrupts); voice.* = SYNCHRONOUS faster-whisper install (300s); session.workspace.move =
 # git subprocess probes on an arbitrary (maybe slow) mount; session.save = a full stored-session read + JSON
 # render (up to sessions.max_export_messages rows, ~0.8s at the default cap); onboarding.start = session
 # creation + a prompt.submit; onboarding.state = a bounded wait on the boot-time due answer (classic);
@@ -198,8 +198,8 @@ _LONG_HANDLERS = frozenset({
     "bot_relay.roster.sync", "bot_relay.outbox.drain",
     "bot_relay.deliver", "bot_relay.reply", "image.generate", "projects.discover_repos",
     "projects.record_repos", "projects.for_cwd", "projects.tree", "projects.project_sessions",
-    "setup.runtime_check", "setup.status", "free_tier.provision", "voice.toggle", "voice.record", "voice.tts", "wake.start",
-    "wake.status", "session.active_list", "session.branch", "session.compress", "session.list",
+    "setup.runtime_check", "setup.status", "free_tier.provision", "voice.toggle", "voice.record", "voice.tts",
+    "session.active_list", "session.branch", "session.compress", "session.list",
     "session.resume", "session.save", "session.undo", "session.workspace.move", "shell.exec", "skills.manage", "slash.exec",
     "subagent.list", "subagent.tail",
     "onboarding.start", "onboarding.state", "onboarding.set_run", "library.list", "library.asset", "workspace.file",
@@ -264,7 +264,7 @@ def _load_interim_assistant_messages() -> bool:
 
 def _shutdown_sessions() -> None:
     # Durable-first: flush transcripts (bounded budget) BEFORE the slow teardown so a supervisor SIGKILL can't lose them.
-    for step in (_release_fd_listener_owner, _flush_sessions_before_exit, _release_gateway_wake_owner, _stop_turns_before_exit):  # ty: ignore[unresolved-reference]  # rebound from methods_voice_listener
+    for step in (_release_fd_listener_owner, _flush_sessions_before_exit, _stop_turns_before_exit):  # ty: ignore[unresolved-reference]  # rebound from methods_voice_listener
         with contextlib.suppress(Exception):
             step()
     with _sessions_lock:

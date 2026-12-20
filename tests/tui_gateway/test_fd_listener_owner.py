@@ -306,8 +306,7 @@ def test_shutdown_cancels_a_pending_hand_off(mic, tmp_path, monkeypatch):
 def _stub_shutdown_steps(monkeypatch, flush=None):
     """``_shutdown_sessions`` runs for real; only its other steps are stubbed (*flush* replaces the flush)."""
     monkeypatch.setattr(server, "_flush_sessions_before_exit", flush or (lambda *_a, **_k: None))
-    for step in ("_release_gateway_wake_owner", "_stop_turns_before_exit"):
-        monkeypatch.setattr(server, step, lambda *_a, **_k: None)
+    monkeypatch.setattr(server, "_stop_turns_before_exit", lambda *_a, **_k: None)
     monkeypatch.setattr(server, "_close_session_by_id", lambda sid, **kw: None)
 
 

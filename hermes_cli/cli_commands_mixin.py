@@ -1758,7 +1758,7 @@ class CLICommandsMixin(CLICommandsSessionToolsMixin, CLIHandoffMixin):
         outcome = _scope_outcome(explicit_global, saved)
         _cp(_accent_line(_t("fast.set_to", feature=feature_name, value=saved_value.upper(), scope=outcome)))
 
-    # ---- /debug, /update, /voice, /wake ---------------------------------------------------
+    # ---- /debug, /update, /voice --------------------------------------------------------
     def _handle_debug_command(self, cmd_original: str = ""):
         """Handle /debug [upload|nous upload|local] (see ``hermes_cli.debug.run_debug_slash``)."""
         from hermes_cli.debug import run_debug_slash
@@ -1795,28 +1795,3 @@ class CLICommandsMixin(CLICommandsSessionToolsMixin, CLIHandoffMixin):
             actions[subcommand]()
         else:
             _cp(_t("voice.unknown_subcommand", subcommand=subcommand), _t("voice.usage"))
-
-    def _handle_wake_command(self, command: str):
-        """Handle /wake [on|off|status] — the 'Hey Hermes' hotword listener. The toggle IS the
-        config: on/off also writes ``wake_word.enabled`` so the choice persists; startup
-        auto-arm only reads it."""
-        subcommand = _command_arg(command, lower=True) or (
-            "off" if getattr(self, "_wake_word_active", False) else "on")  # bare /wake toggles
-        if subcommand == "on":
-            if self._start_wake_word_listener(announce=True):
-                self._persist_wake_word_enabled(True)
-        elif subcommand == "off":
-            self._stop_wake_word_listener(announce=True)
-            self._persist_wake_word_enabled(False)
-        elif subcommand == "status":
-            self._show_wake_word_status()
-        else:
-            _cp(_t("wake.unknown_subcommand", subcommand=subcommand), _t("wake.usage"))
-
-    def _persist_wake_word_enabled(self, enabled: bool):
-        """Save ``wake_word.enabled`` so the /wake toggle sticks for future sessions."""
-        persisted = _probe("speech.wake_word.listener", "load_wake_word_config", None)
-        if isinstance(persisted, dict) and bool(persisted.get("enabled")) == enabled:
-            return  # already persisted — don't rewrite config or re-announce
-        if _save("wake_word.enabled", enabled):
-            _cp(_dim(_t("wake.enabled_in_config" if enabled else "wake.disabled_in_config")))

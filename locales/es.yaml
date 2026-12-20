@@ -1562,8 +1562,6 @@ slash:
     description: "Mostrar o cambiar el skin/tema de la interfaz"
   voice:
     description: "Activar/desactivar el modo de voz"
-  wake:
-    description: "Alternar la escucha de la palabra de activación 'Hey Hermes'"
   busy:
     description: "Controlar cómo se tratan los mensajes mientras Hermes está trabajando"
   tools:
@@ -2147,32 +2145,9 @@ cli:
     disable_hint: "/voice off  para desactivar el modo de voz"
     stop_phrase_typed: "Frase de parada escrita — finalizando el chat de voz."
     disabled: "Modo de voz desactivado."
-    wake_unavailable: "Palabra de activación no disponible: {error}"
-    wake_already: "La palabra de activación ya está escuchando."
-    wake_requirements_header: "Faltan requisitos de la palabra de activación:"
-    wake_installing: "Instalando el motor de palabra de activación (primer uso — puede tardar un minuto)..."
-    wake_start_failed: "No se pudo iniciar la palabra de activación: {error}"
-    wake_listening: "Palabra de activación escuchando"
-    wake_listening_hint: "(di \"{phrase}\" — /wake off para detener)"
-    wake_stopped: "Palabra de activación detenida."
-    wake_not_running: "Palabra de activación inactiva."
-    wake_profile_hint: "Frase de activación del perfil '{profile}' — ejecuta: hermes -p {profile}"
-    wake_detected: "✦ Palabra de activación detectada — escuchando..."
-    wake_capture_failed: "Falló la captura de activación: {error}"
-    state_listening: "ESCUCHANDO"
-    state_paused: "EN PAUSA"
     state_off: "DESACTIVADO"
     state_on: "ACTIVADO"
     state_yes: "SÍ"
-    wake_status_title: "Estado de la palabra de activación"
-    label_state: "  Estado:        {state}"
-    label_phrase: "  Frase:         \"{phrase}\""
-    label_provider: "  Proveedor:     {provider}"
-    label_surface: "  Superficie:    {surface}"
-    label_new_session: "  Nueva sesión:  {value}"
-    mic_silent_warning: "⚠ El micrófono solo entrega silencio — el detector no puede oír nada."
-    mic_silent_macos_hint: "En macOS: Configuración del Sistema > Privacidad y seguridad > Micrófono — permite tu terminal/Hermes y luego /wake off + /wake on."
-    wake_enable_hint: "Activa con /wake on"
     enable_first_hint: "Activa primero el modo de voz: /voice on"
     tts_no_provider: "Advertencia: no hay ningún proveedor TTS disponible. Instala edge-tts o configura las claves de API."
     tts_status: "TTS de voz {status}."
@@ -3103,11 +3078,6 @@ cli:
     voice:
       unknown_subcommand: "Subcomando de voz desconocido: {subcommand}"
       usage: "Uso: /voice [on|off|tts|status]"
-    wake:
-      unknown_subcommand: "Subcomando de wake desconocido: {subcommand}"
-      usage: "Uso: /wake [on|off|status]"
-      enabled_in_config: "Palabra de activación activada en la configuración (wake_word.enabled: true)."
-      disabled_in_config: "Palabra de activación desactivada en la configuración (wake_word.enabled: false)."
   tip_line: "✦ Consejo: {tip}"
   banner:
     context_too_low: "⚠️  La longitud de contexto es de solo {tokens} tokens — probablemente es demasiado baja para usar el agente con herramientas."

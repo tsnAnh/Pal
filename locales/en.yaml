@@ -1625,8 +1625,6 @@ slash:
     description: "Show or change the display skin/theme"
   voice:
     description: "Toggle voice mode"
-  wake:
-    description: "Toggle the 'Hey Hermes' wake word listener"
   busy:
     description: "Control how messages behave while Hermes is working"
   tools:
@@ -2236,32 +2234,9 @@ cli:
     disable_hint: "/voice off  to disable voice mode"
     stop_phrase_typed: "Stop phrase typed — ending voice chat."
     disabled: "Voice mode disabled."
-    wake_unavailable: "Wake word unavailable: {error}"
-    wake_already: "Wake word is already listening."
-    wake_requirements_header: "Wake word requirements not met:"
-    wake_installing: "Installing wake word engine (first use — this may take a minute)..."
-    wake_start_failed: "Failed to start wake word: {error}"
-    wake_listening: "Wake word listening"
-    wake_listening_hint: "(say \"{phrase}\" — /wake off to stop)"
-    wake_stopped: "Wake word stopped."
-    wake_not_running: "Wake word is not running."
-    wake_profile_hint: "Wake phrase for profile '{profile}' — run: hermes -p {profile}"
-    wake_detected: "✦ Wake word detected — listening..."
-    wake_capture_failed: "Wake capture failed: {error}"
-    state_listening: "LISTENING"
-    state_paused: "PAUSED"
     state_off: "OFF"
     state_on: "ON"
     state_yes: "YES"
-    wake_status_title: "Wake Word Status"
-    label_state: "  State:       {state}"
-    label_phrase: "  Phrase:      \"{phrase}\""
-    label_provider: "  Provider:    {provider}"
-    label_surface: "  Surface:     {surface}"
-    label_new_session: "  New session: {value}"
-    mic_silent_warning: "⚠ Microphone delivers only silence — the listener can't hear anything."
-    mic_silent_macos_hint: "On macOS: System Settings > Privacy & Security > Microphone — allow your terminal/Hermes, then /wake off + /wake on."
-    wake_enable_hint: "Enable with /wake on"
     enable_first_hint: "Enable voice mode first: /voice on"
     tts_no_provider: "Warning: No TTS provider available. Install edge-tts or set API keys."
     tts_status: "Voice TTS {status}."
@@ -3195,11 +3170,6 @@ cli:
     voice:
       unknown_subcommand: "Unknown voice subcommand: {subcommand}"
       usage: "Usage: /voice [on|off|tts|status]"
-    wake:
-      unknown_subcommand: "Unknown wake subcommand: {subcommand}"
-      usage: "Usage: /wake [on|off|status]"
-      enabled_in_config: "Wake word enabled in config (wake_word.enabled: true)."
-      disabled_in_config: "Wake word disabled in config (wake_word.enabled: false)."
   tip_line: "✦ Tip: {tip}"
   banner:
     context_too_low: "⚠️  Context length is only {tokens} tokens — this is likely too low for agent use with tools."

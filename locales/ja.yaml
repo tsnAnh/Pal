@@ -1562,8 +1562,6 @@ slash:
     description: "表示スキン/テーマを表示または変更"
   voice:
     description: "音声モードを切り替え"
-  wake:
-    description: "'Hey Hermes' ウェイクワードのリスナーを切り替え"
   busy:
     description: "Hermes の作業中にメッセージをどう扱うかを制御"
   tools:
@@ -2147,32 +2145,9 @@ cli:
     disable_hint: "/voice off  で音声モードを無効化"
     stop_phrase_typed: "停止フレーズが入力されました — 音声チャットを終了します。"
     disabled: "音声モードを無効にしました。"
-    wake_unavailable: "ウェイクワードを利用できません: {error}"
-    wake_already: "ウェイクワードはすでに待ち受け中です。"
-    wake_requirements_header: "ウェイクワードの要件が満たされていません:"
-    wake_installing: "ウェイクワードエンジンをインストールしています (初回のみ — 1 分ほどかかる場合があります)..."
-    wake_start_failed: "ウェイクワードの開始に失敗しました: {error}"
-    wake_listening: "ウェイクワードを待ち受け中"
-    wake_listening_hint: "(\"{phrase}\" と話してください — /wake off で停止)"
-    wake_stopped: "ウェイクワードを停止しました。"
-    wake_not_running: "ウェイクワードは実行されていません。"
-    wake_profile_hint: "プロファイル '{profile}' のウェイクフレーズ — 実行: hermes -p {profile}"
-    wake_detected: "✦ ウェイクワードを検出しました — 聞き取り中..."
-    wake_capture_failed: "ウェイクキャプチャに失敗しました: {error}"
-    state_listening: "待ち受け中"
-    state_paused: "一時停止"
     state_off: "オフ"
     state_on: "オン"
     state_yes: "はい"
-    wake_status_title: "ウェイクワードの状態"
-    label_state: "  状態:       {state}"
-    label_phrase: "  フレーズ:      \"{phrase}\""
-    label_provider: "  プロバイダー:    {provider}"
-    label_surface: "  サーフェス:     {surface}"
-    label_new_session: "  新規セッション: {value}"
-    mic_silent_warning: "⚠ マイクから無音しか届いていません — リスナーには何も聞こえていません。"
-    mic_silent_macos_hint: "macOS の場合: システム設定 > プライバシーとセキュリティ > マイク — ターミナル/Hermes を許可してから、/wake off と /wake on を実行してください。"
-    wake_enable_hint: "/wake on で有効化"
     enable_first_hint: "まず音声モードを有効にしてください: /voice on"
     tts_no_provider: "警告: 利用可能な TTS プロバイダーがありません。edge-tts をインストールするか、API キーを設定してください。"
     tts_status: "音声 TTS は{status}です。"
@@ -3103,11 +3078,6 @@ cli:
     voice:
       unknown_subcommand: "不明な voice サブコマンド: {subcommand}"
       usage: "使い方: /voice [on|off|tts|status]"
-    wake:
-      unknown_subcommand: "不明な wake サブコマンド: {subcommand}"
-      usage: "使い方: /wake [on|off|status]"
-      enabled_in_config: "設定でウェイクワードが有効になっています (wake_word.enabled: true)。"
-      disabled_in_config: "設定でウェイクワードが無効になっています (wake_word.enabled: false)。"
   tip_line: "✦ ヒント: {tip}"
   banner:
     context_too_low: "⚠️  コンテキスト長がわずか {tokens} トークンです — ツールを使うエージェント用途には低すぎる可能性があります。"

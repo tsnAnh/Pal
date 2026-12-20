@@ -71,7 +71,6 @@ from hermes_cli.cli_shutdown import (
     _shutdown_agent_memory_provider,
     _shutdown_cached_aux_clients,
     _shutdown_mcp_servers,
-    _stop_cli_wake_word,
     _sync_process_session_id,
     _wait_for_oneshot_background_completions,
 )
@@ -412,7 +411,6 @@ _cleanup_all_browsers = _lazy_shim("browser.session_lifecycle", "emergency_clean
 _cleanup_done = False  # _run_cleanup runs exactly once
 _cleanup_in_progress = False
 _session_end_messages: list[str] = []  # plugin on_session_finalize text awaiting the exit summary
-_cli_wake_owner = None
 # One-shot finalization runs before process cleanup (plugins see the boundary while the
 # agent is attached); atexit cleanup must not finalize those sessions again.
 _single_query_finalize_attempted_session_ids: set[str | None] = set()
@@ -1491,8 +1489,6 @@ class HermesCLI(CLIBacktrackMixin, CLIInitMixin, CLITuiRuntimeMixin, CLIProcessN
 
         threading.Thread(target=self._tui_spinner_loop, daemon=True).start()
         threading.Thread(target=self._tui_process_loop, daemon=True).start()
-        # Wake word listener off-thread so a first-run engine install never blocks the prompt.
-        threading.Thread(target=self._tui_wake_startup, daemon=True, name="wake-startup").start()
 
         atexit.register(_run_cleanup)
         self._tui_install_signal_handlers()

@@ -1562,8 +1562,6 @@ slash:
     description: "Wys of verander die vertoon-skin/tema"
   voice:
     description: "Wissel stemmodus"
-  wake:
-    description: "Wissel die 'Hey Hermes'-wekwoordluisteraar"
   busy:
     description: "Beheer hoe boodskappe hanteer word terwyl Hermes werk"
   tools:
@@ -2147,32 +2145,9 @@ cli:
     disable_hint: "/voice off  om stemmodus te deaktiveer"
     stop_phrase_typed: "Stopfrase getik — stemgesprek word beëindig."
     disabled: "Stemmodus gedeaktiveer."
-    wake_unavailable: "Wekwoord nie beskikbaar nie: {error}"
-    wake_already: "Wekwoord luister reeds."
-    wake_requirements_header: "Vereistes vir wekwoord nie nagekom nie:"
-    wake_installing: "Installeer wekwoord-enjin (eerste gebruik — dit kan 'n minuut neem)..."
-    wake_start_failed: "Kon nie wekwoord begin nie: {error}"
-    wake_listening: "Wekwoord luister"
-    wake_listening_hint: "(sê \"{phrase}\" — /wake off om te stop)"
-    wake_stopped: "Wekwoord gestop."
-    wake_not_running: "Wekwoord loop nie."
-    wake_profile_hint: "Wekfrase vir profiel '{profile}' — voer uit: hermes -p {profile}"
-    wake_detected: "✦ Wekwoord bespeur — luister..."
-    wake_capture_failed: "Wek-opname het misluk: {error}"
-    state_listening: "LUISTER"
-    state_paused: "GEPOUSEER"
     state_off: "AF"
     state_on: "AAN"
     state_yes: "JA"
-    wake_status_title: "Wekwoord-status"
-    label_state: "  Toestand:    {state}"
-    label_phrase: "  Frase:       \"{phrase}\""
-    label_provider: "  Verskaffer:  {provider}"
-    label_surface: "  Oppervlak:   {surface}"
-    label_new_session: "  Nuwe sessie: {value}"
-    mic_silent_warning: "⚠ Mikrofoon lewer net stilte — die luisteraar kan niks hoor nie."
-    mic_silent_macos_hint: "Op macOS: System Settings > Privacy & Security > Microphone — laat jou terminaal/Hermes toe, dan /wake off + /wake on."
-    wake_enable_hint: "Aktiveer met /wake on"
     enable_first_hint: "Aktiveer eers stemmodus: /voice on"
     tts_no_provider: "Waarskuwing: Geen TTS-verskaffer beskikbaar nie. Installeer edge-tts of stel API-sleutels."
     tts_status: "Stem-TTS {status}."
@@ -3103,11 +3078,6 @@ cli:
     voice:
       unknown_subcommand: "Onbekende voice-subopdrag: {subcommand}"
       usage: "Gebruik: /voice [on|off|tts|status]"
-    wake:
-      unknown_subcommand: "Onbekende wake-subopdrag: {subcommand}"
-      usage: "Gebruik: /wake [on|off|status]"
-      enabled_in_config: "Wekwoord in konfigurasie geaktiveer (wake_word.enabled: true)."
-      disabled_in_config: "Wekwoord in konfigurasie gedeaktiveer (wake_word.enabled: false)."
   tip_line: "✦ Wenk: {tip}"
   banner:
     context_too_low: "⚠️  Kontekslengte is slegs {tokens} tokens — dit is waarskynlik te laag vir agentgebruik met gereedskap."

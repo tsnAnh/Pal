@@ -1562,8 +1562,6 @@ slash:
     description: "顯示或變更顯示外觀／主題"
   voice:
     description: "切換語音模式"
-  wake:
-    description: "切換「Hey Hermes」喚醒詞監聽"
   busy:
     description: "控制 Hermes 工作中時訊息的處理方式"
   tools:
@@ -2147,32 +2145,9 @@ cli:
     disable_hint: "/voice off  停用語音模式"
     stop_phrase_typed: "已輸入停止語句 — 結束語音聊天。"
     disabled: "語音模式已停用。"
-    wake_unavailable: "喚醒詞無法使用：{error}"
-    wake_already: "喚醒詞已在聆聽中。"
-    wake_requirements_header: "喚醒詞需求未滿足："
-    wake_installing: "正在安裝喚醒詞引擎（首次使用 — 可能需要一分鐘）..."
-    wake_start_failed: "啟動喚醒詞失敗：{error}"
-    wake_listening: "喚醒詞聆聽中"
-    wake_listening_hint: "（說出「{phrase}」 — /wake off 可停止）"
-    wake_stopped: "喚醒詞已停止。"
-    wake_not_running: "喚醒詞未在執行。"
-    wake_profile_hint: "設定檔「{profile}」的喚醒語句 — 請執行：hermes -p {profile}"
-    wake_detected: "✦ 偵測到喚醒詞 — 聆聽中..."
-    wake_capture_failed: "喚醒擷取失敗：{error}"
-    state_listening: "聆聽中"
-    state_paused: "已暫停"
     state_off: "關閉"
     state_on: "開啟"
     state_yes: "是"
-    wake_status_title: "喚醒詞狀態"
-    label_state: "  狀態：       {state}"
-    label_phrase: "  語句：      「{phrase}」"
-    label_provider: "  提供方：     {provider}"
-    label_surface: "  介面：       {surface}"
-    label_new_session: "  新工作階段：{value}"
-    mic_silent_warning: "⚠ 麥克風只傳回靜音 — 聆聽程式聽不到任何聲音。"
-    mic_silent_macos_hint: "macOS：系統設定 > 隱私權與安全性 > 麥克風 — 允許你的終端機／Hermes，然後執行 /wake off 再 /wake on。"
-    wake_enable_hint: "使用 /wake on 啟用"
     enable_first_hint: "請先啟用語音模式：/voice on"
     tts_no_provider: "警告：沒有可用的 TTS 提供方。請安裝 edge-tts 或設定 API 金鑰。"
     tts_status: "語音 TTS {status}。"
@@ -3103,11 +3078,6 @@ cli:
     voice:
       unknown_subcommand: "未知的 voice 子指令：{subcommand}"
       usage: "用法：/voice [on|off|tts|status]"
-    wake:
-      unknown_subcommand: "未知的 wake 子指令：{subcommand}"
-      usage: "用法：/wake [on|off|status]"
-      enabled_in_config: "已在設定中啟用喚醒詞（wake_word.enabled: true）。"
-      disabled_in_config: "已在設定中停用喚醒詞（wake_word.enabled: false）。"
   tip_line: "✦ 提示：{tip}"
   banner:
     context_too_low: "⚠️  上下文長度只有 {tokens} tokens — 對於搭配工具使用的代理而言可能太低。"

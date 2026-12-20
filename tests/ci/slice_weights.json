@@ -2247,7 +2247,6 @@
   "tests/tools/test_vision_scale_disclosure.py": 9.4,
   "tests/tools/test_vision_tools.py": 7.2,
   "tests/tools/test_voice_cli_integration.py": 4.2,
-  "tests/tools/test_wake_word.py": 8.7,
   "tests/tools/test_watch_patterns.py": 4.7,
   "tests/tools/test_web_free_fast_search.py": 7.2,
   "tests/tools/test_web_managed_routing.py": 9.6,

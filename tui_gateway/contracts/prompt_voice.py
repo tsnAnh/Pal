@@ -1,5 +1,5 @@
 """Prompt submission, attachments, side agents, approvals, batch-clarify locks (``methods_prompt.py``)
-and voice / wake-word control (``methods_voice.py``).
+and voice control (``methods_voice.py``).
 
 ``profile`` rides on every method here: the desktop routes session-scoped calls through
 ``requestForOwnedSession`` / ``requestForBot`` / ``requestGatewayForProfile``, which stamp it.
@@ -12,7 +12,7 @@ from typing import Literal
 from pydantic import Field
 
 from .base import JsonValue, Params, Result, WireEnum
-from .common import MentionDelivery, OpenModel, PendingApproval, ProfileParams, SessionParams, VoiceAside
+from .common import MentionDelivery, PendingApproval, ProfileParams, SessionParams, VoiceAside
 from .registry import method
 
 # ── prompt.submit ─────────────────────────────────────────────────────────────────────────────
@@ -484,7 +484,6 @@ class VoiceRecordStatus(WireEnum):
 
 class VoiceRecordResult(Result):
     status: VoiceRecordStatus
-    reason: str | None = None  # "wake_owned" when another surface holds the mic
 
 
 method("voice.record", params=VoiceRecordParams, result=VoiceRecordResult,
@@ -504,161 +503,3 @@ class VoiceTtsResult(Result):
 
 method("voice.tts", params=VoiceTtsParams, result=VoiceTtsResult,
        doc="Speak text through the backend TTS engine (barge-in aware).")
-
-
-# ── wake word ─────────────────────────────────────────────────────────────────────────────────
-
-
-class WakeStartParams(Params):
-    """``surface`` names the caller ("tui" | "gui"); ``persist`` is the explicit gesture that also
-    flips ``wake_word.enabled`` on; ``client_capture`` asks for PCM streamed via wake.feed."""
-
-    surface: str | None = None
-    persist: bool | None = None
-    client_capture: bool | None = None
-    session_id: str | None = None  # session the wake.detected event is addressed to
-    profile: str | None = None
-    #: Retry of an enable that could not be saved: the ``persist_if`` its reply carried; the
-    #: start is refused (``disabled_elsewhere``) if config changed since.
-    persist_if: str | None = None
-
-
-class WakeUnheardPhrase(Result):
-    """``speech/wake_word/phrases.py::UnheardPhrase`` — an agent's wake phrase the listener will
-    not answer to. ``reason``: ``cannot_spell`` (the keyword model has no pieces for it) or
-    ``taken_by`` (another agent, named in ``taken_by``, keeps the same keyword)."""
-
-    phrase: str
-    profile: str
-    reason: str
-    taken_by: str | None = None
-
-
-class WakeStartResult(Result):
-    """``started: false`` carries ``reason`` (unavailable / disabled / disabled_for_surface / owned /
-    unheard: no phrase can be heard, each listed in ``unheard`` / disabled_elsewhere: another
-    surface turned wake_word.enabled off while this gesture armed);
-    ``sample_rate`` / ``frame_length`` describe the PCM frames the armed detector expects."""
-
-    started: bool
-    reason: str | None = None
-    hint: str | None = None
-    phrase: str | None = None
-    provider: str | None = None
-    owner_surface: str | None = None
-    enabled_persisted: bool | None = None
-    #: The listener started but ``wake_word.enabled: true`` could not be written: why.
-    persist_error: str | None = None
-    #: With ``persist_error``: the saved state to retry the save over (echo as ``persist_if``).
-    persist_if: str | None = None
-    capture: str | None = None
-    sample_rate: int | None = None
-    frame_length: int | None = None
-    unheard: list[WakeUnheardPhrase] | None = None
-
-
-method("wake.start", params=WakeStartParams, result=WakeStartResult,
-       doc="Arm the wake-word listener for the calling surface; refusals explain why.")
-
-
-class WakeStopParams(Params):
-    persist: bool | None = None
-    profile: str | None = None
-
-
-class WakeOwnerResult(Result):
-    """``methods_voice.py::_owner_result`` — ``reason: "not_owner"`` when the caller does not hold
-    the listener."""
-
-    reason: str | None = None
-
-
-class WakeStopResult(WakeOwnerResult):
-    stopped: bool
-    disabled_persisted: bool
-
-
-method("wake.stop", params=WakeStopParams, result=WakeStopResult,
-       doc="Stop this surface's listener; persist also writes wake_word.enabled: false.")
-
-
-class WakeControlParams(Params):
-    profile: str | None = None
-
-
-class WakePauseResult(WakeOwnerResult):
-    paused: bool
-
-
-method("wake.pause", params=WakeControlParams, result=WakePauseResult,
-       doc="Release the mic (e.g. while the desktop's browser captures audio).")
-
-
-class WakeResumeResult(WakeOwnerResult):
-    resumed: bool
-
-
-method("wake.resume", params=WakeControlParams, result=WakeResumeResult,
-       doc="Reclaim the mic after a pause; no-op if the listener isn't armed.")
-
-
-class WakeStatusParams(Params):
-    surface: str | None = None
-    client_capture: bool | None = None
-    profile: str | None = None
-
-
-class WakeInputDevice(OpenModel):
-    """``speech/wake_word/listener.py::_describe_input_device`` — PortAudio diagnostics for the configured mic."""
-
-    selector: int | str | None = None
-    name: str | None = None
-    error: str | None = None
-    max_input_channels: int | None = None
-    default_samplerate: float | None = None
-    hostapi_index: int | None = None
-    hostapi: str | None = None
-
-
-class WakeStatusResult(Result):
-    """``enabled`` is config truth; ``listening`` is this caller's armed detector; ``audio_silent``
-    means armed but deaf (see ``hint``); ``engine_error`` is the armed engine's current failure."""
-
-    listening: bool
-    owned_by_caller: bool
-    owner_surface: str | None = None
-    phrase: str
-    provider: str
-    configured_surface: str
-    input_device: WakeInputDevice
-    available: bool
-    hint: str
-    enabled: bool
-    audio_silent: bool
-    engine_error: str = ""
-    capture: str
-    local_input_available: bool
-    sample_rate: int
-    frame_length: int
-    unheard: list[WakeUnheardPhrase] | None = None
-
-
-method("wake.status", params=WakeStatusParams, result=WakeStatusResult,
-       doc="Everything a client needs to draw the wake-word state and decide whether to (re)arm.")
-
-
-class WakeFeedParams(Params):
-    """``pcm`` (or the ``pcm_b64`` alias): base64 int16 mono little-endian, 16 kHz only."""
-
-    pcm: str | None = None
-    pcm_b64: str | None = None
-    sample_rate: int | None = None
-    profile: str | None = None
-
-
-class WakeFeedResult(WakeOwnerResult):
-    fed: bool  # false with reason "empty" / "not_owner"
-
-
-method("wake.feed", params=WakeFeedParams, result=WakeFeedResult,
-       doc="Push client-captured PCM into the armed detector (mic-less remote backends).")

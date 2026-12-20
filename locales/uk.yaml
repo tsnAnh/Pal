@@ -1562,8 +1562,6 @@ slash:
     description: "Показати або змінити оформлення (тему) інтерфейсу"
   voice:
     description: "Перемкнути голосовий режим"
-  wake:
-    description: "Перемкнути слухач слова активації 'Hey Hermes'"
   busy:
     description: "Керувати поведінкою повідомлень, поки Hermes працює"
   tools:
@@ -2147,32 +2145,9 @@ cli:
     disable_hint: "/voice off  — вимкнути голосовий режим"
     stop_phrase_typed: "Введено фразу зупинки — завершення голосового чату."
     disabled: "Голосовий режим вимкнено."
-    wake_unavailable: "Слово активації недоступне: {error}"
-    wake_already: "Прослуховування слова активації вже триває."
-    wake_requirements_header: "Вимоги для слова активації не виконано:"
-    wake_installing: "Встановлення рушія слова активації (перше використання — це може зайняти хвилину)..."
-    wake_start_failed: "Не вдалося запустити слово активації: {error}"
-    wake_listening: "Слово активації прослуховується"
-    wake_listening_hint: "(скажіть \"{phrase}\" — /wake off, щоб зупинити)"
-    wake_stopped: "Слово активації зупинено."
-    wake_not_running: "Слово активації не запущено."
-    wake_profile_hint: "Фраза активації для профілю '{profile}' — виконайте: hermes -p {profile}"
-    wake_detected: "✦ Виявлено слово активації — слухаю..."
-    wake_capture_failed: "Не вдалося захопити звук після активації: {error}"
-    state_listening: "СЛУХАЄ"
-    state_paused: "ПРИЗУПИНЕНО"
     state_off: "ВИМК"
     state_on: "УВІМК"
     state_yes: "ТАК"
-    wake_status_title: "Стан слова активації"
-    label_state: "  Стан:        {state}"
-    label_phrase: "  Фраза:       \"{phrase}\""
-    label_provider: "  Провайдер:   {provider}"
-    label_surface: "  Інтерфейс:   {surface}"
-    label_new_session: "  Новий сеанс: {value}"
-    mic_silent_warning: "⚠ Мікрофон передає лише тишу — слухач нічого не чує."
-    mic_silent_macos_hint: "На macOS: System Settings > Privacy & Security > Microphone — дозвольте доступ вашому терміналу/Hermes, а потім виконайте /wake off + /wake on."
-    wake_enable_hint: "Увімкнути: /wake on"
     enable_first_hint: "Спочатку увімкніть голосовий режим: /voice on"
     tts_no_provider: "Попередження: немає доступного TTS-провайдера. Встановіть edge-tts або задайте API-ключі."
     tts_status: "Голосовий TTS {status}."
@@ -3103,11 +3078,6 @@ cli:
     voice:
       unknown_subcommand: "Невідома підкоманда voice: {subcommand}"
       usage: "Використання: /voice [on|off|tts|status]"
-    wake:
-      unknown_subcommand: "Невідома підкоманда wake: {subcommand}"
-      usage: "Використання: /wake [on|off|status]"
-      enabled_in_config: "Слово активації увімкнено в конфігурації (wake_word.enabled: true)."
-      disabled_in_config: "Слово активації вимкнено в конфігурації (wake_word.enabled: false)."
   tip_line: "✦ Порада: {tip}"
   banner:
     context_too_low: "⚠️  Довжина контексту лише {tokens} токенів — цього, ймовірно, надто мало для роботи агента з інструментами."

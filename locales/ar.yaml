@@ -1562,8 +1562,6 @@ slash:
     description: "عرض سمة العرض أو تغييرها"
   voice:
     description: "تبديل وضع الصوت"
-  wake:
-    description: "تبديل مستمع كلمة التنبيه 'Hey Hermes'"
   busy:
     description: "التحكم في سلوك الرسائل أثناء عمل Hermes"
   tools:
@@ -2147,32 +2145,9 @@ cli:
     disable_hint: "/voice off  لتعطيل وضع الصوت"
     stop_phrase_typed: "كُتبت عبارة الإيقاف — إنهاء المحادثة الصوتية."
     disabled: "وضع الصوت معطّل."
-    wake_unavailable: "كلمة التنبيه غير متاحة: {error}"
-    wake_already: "كلمة التنبيه قيد الاستماع بالفعل."
-    wake_requirements_header: "متطلبات كلمة التنبيه غير مستوفاة:"
-    wake_installing: "جارٍ تثبيت محرك كلمة التنبيه (أول استخدام — قد يستغرق دقيقة)..."
-    wake_start_failed: "فشل بدء كلمة التنبيه: {error}"
-    wake_listening: "كلمة التنبيه قيد الاستماع"
-    wake_listening_hint: "(قل \"{phrase}\" — /wake off للإيقاف)"
-    wake_stopped: "توقّفت كلمة التنبيه."
-    wake_not_running: "كلمة التنبيه غير قيد التشغيل."
-    wake_profile_hint: "عبارة التنبيه للملف التعريفي '{profile}' — شغّل: hermes -p {profile}"
-    wake_detected: "✦ تم اكتشاف كلمة التنبيه — جارٍ الاستماع..."
-    wake_capture_failed: "فشل التقاط التنبيه: {error}"
-    state_listening: "قيد الاستماع"
-    state_paused: "متوقّف مؤقتًا"
     state_off: "معطّل"
     state_on: "مفعّل"
     state_yes: "نعم"
-    wake_status_title: "حالة كلمة التنبيه"
-    label_state: "  الحالة:       {state}"
-    label_phrase: "  العبارة:      \"{phrase}\""
-    label_provider: "  المزوّد:      {provider}"
-    label_surface: "  الواجهة:      {surface}"
-    label_new_session: "  جلسة جديدة:  {value}"
-    mic_silent_warning: "⚠ الميكروفون لا يُرسل سوى الصمت — المستمع لا يسمع شيئًا."
-    mic_silent_macos_hint: "على macOS: System Settings > Privacy & Security > Microphone — اسمح للطرفية/Hermes، ثم /wake off ثم /wake on."
-    wake_enable_hint: "فعّل عبر /wake on"
     enable_first_hint: "فعّل وضع الصوت أولًا: /voice on"
     tts_no_provider: "تحذير: لا يوجد مزوّد TTS متاح. ثبّت edge-tts أو اضبط مفاتيح API."
     tts_status: "TTS الصوتي {status}."
@@ -3103,11 +3078,6 @@ cli:
     voice:
       unknown_subcommand: "أمر فرعي غير معروف لـ voice: {subcommand}"
       usage: "الاستخدام: /voice [on|off|tts|status]"
-    wake:
-      unknown_subcommand: "أمر فرعي غير معروف لـ wake: {subcommand}"
-      usage: "الاستخدام: /wake [on|off|status]"
-      enabled_in_config: "كلمة التنبيه مفعّلة في الإعدادات (wake_word.enabled: true)."
-      disabled_in_config: "كلمة التنبيه معطّلة في الإعدادات (wake_word.enabled: false)."
   tip_line: "✦ نصيحة: {tip}"
   banner:
     context_too_low: "⚠️  طول السياق {tokens} رمزًا فقط — وهذا على الأرجح أقل مما يلزم لاستخدام الوكيل مع الأدوات."

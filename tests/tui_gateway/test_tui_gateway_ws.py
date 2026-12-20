@@ -13,8 +13,6 @@ from tests.gateway.fixtures.storage_handles import close_storage_handles, storag
 from tests.waiting import wait_until
 
 
-
-
 def _run_disconnect(monkeypatch, seed):
     """Drive handle_ws to its disconnect `finally`, seeding sessions against the
     live WSTransport the moment it exists. Returns nothing; inspect _sessions."""
@@ -86,8 +84,6 @@ def test_ws_disconnect_reaps_flagged_session_and_closes_worker(monkeypatch):
         server._sessions.clear()
 
 
-
-
 def test_ws_connection_registers_then_disconnect_unregisters_live_transport(monkeypatch):
     """A connected client must be tracked in the live-transport registry so a
     session-less global broadcast (skin.changed from the background watcher)
@@ -108,24 +104,6 @@ def test_ws_connection_registers_then_disconnect_unregisters_live_transport(monk
     finally:
         server._sessions.clear()
         server._live_transports.clear()
-
-
-def test_ws_disconnect_releases_wake_word_owner(monkeypatch):
-    released = []
-    created = []
-    monkeypatch.setattr(
-        server,
-        "_release_wake_for_transport",
-        lambda transport: released.append(transport) or True,
-    )
-
-    _run_disconnect(monkeypatch, lambda transport: created.append(transport))
-
-    assert released == created
-
-
-
-
 
 
 def test_ws_ready_advertises_heartbeat_and_ping_is_inline(monkeypatch):

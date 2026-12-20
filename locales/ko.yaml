@@ -1562,8 +1562,6 @@ slash:
     description: "화면 스킨/테마 표시 또는 변경"
   voice:
     description: "음성 모드 전환"
-  wake:
-    description: "'Hey Hermes' 웨이크 워드 감지 전환"
   busy:
     description: "Hermes가 작업 중일 때 메시지 처리 방식 제어"
   tools:
@@ -2147,32 +2145,9 @@ cli:
     disable_hint: "/voice off  음성 모드 비활성화"
     stop_phrase_typed: "종료 문구가 입력되어 음성 채팅을 종료해요."
     disabled: "음성 모드가 비활성화됐어요."
-    wake_unavailable: "웨이크 워드를 사용할 수 없어요: {error}"
-    wake_already: "웨이크 워드가 이미 듣고 있어요."
-    wake_requirements_header: "웨이크 워드 요구 사항이 충족되지 않았어요:"
-    wake_installing: "웨이크 워드 엔진을 설치하고 있어요 (처음 사용 시 1분 정도 걸릴 수 있어요)..."
-    wake_start_failed: "웨이크 워드 시작 실패: {error}"
-    wake_listening: "웨이크 워드 듣는 중"
-    wake_listening_hint: "(\"{phrase}\"라고 말해 보세요 — 중지는 /wake off)"
-    wake_stopped: "웨이크 워드를 중지했어요."
-    wake_not_running: "웨이크 워드가 실행 중이 아니에요."
-    wake_profile_hint: "'{profile}' 프로필의 웨이크 문구 — 실행: hermes -p {profile}"
-    wake_detected: "✦ 웨이크 워드 감지 — 듣는 중..."
-    wake_capture_failed: "웨이크 캡처 실패: {error}"
-    state_listening: "LISTENING"
-    state_paused: "PAUSED"
     state_off: "OFF"
     state_on: "ON"
     state_yes: "YES"
-    wake_status_title: "웨이크 워드 상태"
-    label_state: "  상태:       {state}"
-    label_phrase: "  문구:       \"{phrase}\""
-    label_provider: "  제공자:     {provider}"
-    label_surface: "  표면:       {surface}"
-    label_new_session: "  새 세션:    {value}"
-    mic_silent_warning: "⚠ 마이크에서 무음만 들어와요 — 리스너가 아무것도 들을 수 없어요."
-    mic_silent_macos_hint: "macOS: 시스템 설정 > 개인정보 보호 및 보안 > 마이크에서 터미널/Hermes를 허용한 뒤 /wake off + /wake on을 실행해 주세요."
-    wake_enable_hint: "/wake on으로 활성화"
     enable_first_hint: "먼저 음성 모드를 활성화해 주세요: /voice on"
     tts_no_provider: "경고: 사용할 수 있는 음성 합성 제공자가 없어요. edge-tts를 설치하거나 API 키를 설정해 주세요."
     tts_status: "음성 합성 {status}."
@@ -3103,11 +3078,6 @@ cli:
     voice:
       unknown_subcommand: "알 수 없는 voice 하위 명령이에요: {subcommand}"
       usage: "사용법: /voice [on|off|tts|status]"
-    wake:
-      unknown_subcommand: "알 수 없는 wake 하위 명령이에요: {subcommand}"
-      usage: "사용법: /wake [on|off|status]"
-      enabled_in_config: "설정에서 웨이크 워드가 활성화됐어요 (wake_word.enabled: true)."
-      disabled_in_config: "설정에서 웨이크 워드가 비활성화됐어요 (wake_word.enabled: false)."
   tip_line: "✦ 팁: {tip}"
   banner:
     context_too_low: "⚠️  컨텍스트 길이가 {tokens} 토큰뿐이에요 — 도구를 사용하는 에이전트 용도로는 너무 낮을 가능성이 커요."
