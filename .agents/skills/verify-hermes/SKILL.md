@@ -1,6 +1,6 @@
 ---
 name: verify-hermes
-description: Drive the real Hermes engine from this checkout (the `hermes` CLI and classic REPL, one-shot `-z` and `chat -q`, `hermes serve` with its JSON-RPC gateway, slash commands, sessions, config) in an isolated sandbox against the repo's fake LLM, and capture proof. Use after any change under cli.py, hermes_cli/, agent/, tui_gateway/, gateway/ or hermes_state*.py that a CLI user or a gateway client can see, before reporting the change done. Not for apps/apple (verify-ios), the Ink TUI, or real providers.
+description: Drive the real Hermes engine from this checkout (the `hermes` CLI and classic REPL, one-shot `-z` and `chat -q`, `hermes serve` with its JSON-RPC gateway, slash commands, sessions, config) in an isolated sandbox against the repo's fake LLM, and capture proof. Use after any change under cli.py, hermes_cli/, agent/, tui_gateway/, gateway/ or hermes_state*.py that a CLI user or a gateway client can see, before reporting the change done. Not for apps/apple (verify-ios) or real providers.
 ---
 
 # verify-hermes
@@ -35,4 +35,4 @@ Report a path you could not drive with the command you tried and the unmet preco
 
 ## Not covered
 
-The Ink TUI (`hermes --tui`), messaging gateway platforms (`hermes gateway run`), cron and kanban execution, the dashboard web UI, real model providers, and tool-calling turns beyond the mock's scripted triggers. Desktop and iOS have their own skills. For the cron scheduler's restart-safe dispatch use `verify-cron-occurrences`.
+Messaging gateway platforms (`hermes gateway run`), cron and kanban execution, the dashboard web UI, real model providers, and tool-calling turns beyond the mock's scripted triggers. Desktop and iOS have their own skills. For the cron scheduler's restart-safe dispatch use `verify-cron-occurrences`.

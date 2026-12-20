@@ -23,7 +23,3 @@ Preconditions:
 - **Capture.** Run `hv tmux $R capture after-history`. The saved screen shows the banner, the turn and the history.
 - **Quit.** Run `hv tmux $R send "/quit"` then `hv tmux $R wait 'Resume this session with' --timeout 30`. The pane shows `Messages: 2 (1 user, 0 tool calls)`. `hv doctor $R` reports the tmux process as exited.
 - **Stored session.** Run `hv hermes $R -- sessions list`. One row has Preview `hello repl` and Src `cli→local`.
-
-## Gotchas
-
-- `hermes --tui` does not start under this harness. The sandbox disables lazy installs, and the TUI needs the PM-managed `node`. Report the Ink TUI as unverified, do not substitute the REPL.
