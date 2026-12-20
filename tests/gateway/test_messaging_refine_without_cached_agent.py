@@ -18,7 +18,7 @@ from pathlib import Path
 
 import pytest
 
-from tests.e2e.core.chaos._gateway_harness import GatewayProc
+from tests.gateway.fixtures.gateway_proc import GatewayProc
 
 REVIEW_MARK = 'Review the conversation above'
 

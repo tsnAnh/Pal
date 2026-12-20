@@ -15,7 +15,7 @@ import pytest
 
 from agent.i18n import t
 from tests.agent.test_credits_view import _make_gateway_stub
-from tests.fakes.providers.catalog_oauth import make_jwt
+from tests.fakes.providers.oauth_jwt import make_jwt
 
 _ACCOUNT = {"user": {"email": "alice@example.test"}, "organisation": {"id": "org_me", "name": "Alice", "slug": "alice"},
             "paid_service_access": {"allowed": True, "purchased_credits_remaining": 12.34, "total_usable_credits": 12.34}}

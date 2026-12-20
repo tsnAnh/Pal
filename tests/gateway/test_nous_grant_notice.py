@@ -9,7 +9,7 @@ from types import SimpleNamespace
 
 from gateway.config import Platform
 from gateway.nous_grant_notice import send_nous_grant_notices
-from tests.fakes.providers.catalog_oauth import make_jwt
+from tests.fakes.providers.oauth_jwt import make_jwt
 
 
 def _sign_in(home, approved_days_ago: float | None = None, *, horizon_days: float | None = None) -> None:

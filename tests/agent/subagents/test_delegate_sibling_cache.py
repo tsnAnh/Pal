@@ -14,7 +14,7 @@ import pytest
 def test_siblings_send_one_system_prompt_and_get_their_context_in_the_user_turn():
     from persistence_assembly import open_persistence, profile_scope
     from run_agent import AIAgent
-    from tests.e2e.core.history._helpers import NO_BACKGROUND_REVIEW, OFFLINE_CONFIG
+    from tests.fixtures.request_prefix import NO_BACKGROUND_REVIEW, OFFLINE_CONFIG
     from tests.fakes.fake_llm_provider import FakeLLMServer, Text, write_hermes_home
     from agent.subagents.spawn import delegate_task
 
@@ -46,7 +46,7 @@ def test_schema_correction_turn_carries_the_contract_even_after_a_compaction():
 
     from persistence_assembly import open_persistence, profile_scope
     from run_agent import AIAgent
-    from tests.e2e.core.history._helpers import NO_BACKGROUND_REVIEW, OFFLINE_CONFIG
+    from tests.fixtures.request_prefix import NO_BACKGROUND_REVIEW, OFFLINE_CONFIG
     from tests.fakes.fake_llm_provider import FakeLLMServer, Text, ToolCall, write_hermes_home
     from agent.subagents.spawn import delegate_task
 

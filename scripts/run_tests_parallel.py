@@ -2,7 +2,7 @@
 """Per-file parallel test runner.
 
 The minimum-viable replacement for pytest-xdist + a subprocess-isolation
-plugin. Discovers test files under ``tests/`` (excluding integration/e2e
+plugin. Discovers test files under ``tests/`` (excluding integration/docker
 unless explicitly requested), then runs one ``python -m pytest <file>``
 subprocess per file, with bounded parallelism (default: ``os.cpu_count()``).
 
@@ -122,7 +122,6 @@ _DEFAULT_ROOTS = ["tests"]
 # external services (a model gateway, a docker daemon with a prebuilt
 # image, etc.) and are run in their own dedicated CI jobs:
 #
-#   tests/e2e/         — run on demand with --include-integration
 #   tests/integration/ — historical; legacy --ignore flags
 #   tests/docker/      — run on demand (runs against the freshly-loaded
 #                        nousresearch/hermes-agent:test image, via
@@ -133,7 +132,7 @@ _DEFAULT_ROOTS = ["tests"]
 #                        ``docker build``,
 #                        so the build is guaranteed to die in fixture
 #                        setup. The dedicated job sidesteps both costs.
-_SKIP_PARTS = {"integration", "e2e", "docker"}
+_SKIP_PARTS = {"integration", "docker"}
 
 # Per-file wall-clock cap. Override
 # via --file-timeout or HERMES_TEST_FILE_TIMEOUT.
@@ -1495,7 +1494,7 @@ def main() -> int:
     parser.add_argument(
         "--include-integration",
         action="store_true",
-        help="Don't skip integration/ e2e/ during discovery",
+        help="Don't skip integration/ during discovery",
     )
     parser.add_argument(
         "--file-timeout",

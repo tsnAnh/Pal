@@ -1228,7 +1228,7 @@ class TestDeviceCodeGrantLifetime:
         while the token clock moves, and a state without one must not gain one from obtained_at."""
         from hermes_cli import auth
         from hermes_cli.auth_nous import refresh_nous_oauth_from_state
-        from tests.fakes.providers.catalog_oauth import make_jwt
+        from tests.fakes.providers.oauth_jwt import make_jwt
 
         monkeypatch.setattr(auth, "_refresh_access_token", lambda **_kw: {
             "access_token": make_jwt("fresh"), "refresh_token": "r2", "expires_in": 3600})
@@ -1249,7 +1249,7 @@ class TestDeviceCodeGrantLifetime:
 
         from hermes_cli import auth
         from hermes_cli.auth_nous import nous_grant_expiring, refresh_nous_oauth_from_state
-        from tests.fakes.providers.catalog_oauth import make_jwt
+        from tests.fakes.providers.oauth_jwt import make_jwt
 
         payload = {"access_token": make_jwt("fresh"), "refresh_token": "r2", "expires_in": 3600,
                    "refresh_token_expires_in": 30 * 86400}
@@ -1277,7 +1277,7 @@ class TestDeviceCodeGrantLifetime:
         from datetime import timedelta
 
         from hermes_cli import auth, auth_nous
-        from tests.fakes.providers.catalog_oauth import make_jwt
+        from tests.fakes.providers.oauth_jwt import make_jwt
 
         home = tmp_path / "hermes"
         home.mkdir()

@@ -116,7 +116,7 @@ def test_native_room_service_local_member_and_restart(tmp_path):
 
 def test_existing_room_member_switches_off_exhausted_provider(tmp_path):
     from tests.fakes.fake_llm_provider import Error, FakeLLMServer, Raw, Text
-    from tests.fakes.providers.catalog_oauth import make_jwt
+    from tests.fakes.providers.oauth_jwt import make_jwt
 
     root = Path(__file__).resolve().parents[2]
     home, user = tmp_path / 'state', tmp_path / 'user'

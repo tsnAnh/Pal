@@ -91,7 +91,7 @@ class FakeIdP:
             import ssl
             from pathlib import Path
 
-            from tests.fakes.providers.oauth_token_server import make_test_ca
+            from tests.fakes.providers.tls_ca import make_test_ca
 
             host, port = self.server.server_address[:2]
             ca = make_test_ca(Path(tls_dir), [name or host])
