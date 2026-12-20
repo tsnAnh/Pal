@@ -3835,7 +3835,7 @@ tips:
   t204: "Slash commands support prefix matching: /h resolves to /help, /mod to /model."
   t205: "Dragging a file path into the terminal auto-attaches images or sends as context."
   t206: ".worktreeinclude in your repo root lists gitignored files to copy into worktrees."
-  t207: "hermes acp runs Hermes as an ACP server for VS Code, Zed, and JetBrains integration."
+  t207: "--source tool chats are excluded from hermes sessions list by default — set --source explicitly to see them."
   t208: "Custom providers: save named endpoints in config.yaml under custom_providers."
   t209: "HERMES_EPHEMERAL_SYSTEM_PROMPT injects a system prompt that's never persisted to history."
   t210: "credential_pool_strategies supports fill_first, round_robin, least_used, and random rotation."
@@ -4003,7 +4003,6 @@ tips:
   t372: "AUXILIARY_VISION_BASE_URL + AUXILIARY_VISION_API_KEY point vision analysis at any OpenAI-compatible endpoint."
   t373: "API_SERVER_MODEL_NAME customizes the model name on /v1/models — essential for multi-profile Open WebUI setups."
   t374: "Dashboard plugins are served from /dashboard-plugins/<name>/ — drop files into ~/.hermes/dashboard-plugins/."
-  t375: "--source tool chats are excluded from hermes sessions list by default — set --source explicitly to see them."
   # Empty-composer example prompts (TUI). Generic on purpose: Hermes is not coding-only.
   placeholder:
     p01: "Ask anything, or type / for commands…"

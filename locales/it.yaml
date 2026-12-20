@@ -3729,7 +3729,7 @@ tips:
   t204: "I comandi slash supportano la corrispondenza per prefisso: /h corrisponde a /help, /mod a /model."
   t205: "Trascinare il percorso di un file nel terminale allega automaticamente le immagini o lo invia come contesto."
   t206: ".worktreeinclude nella radice del repository elenca i file ignorati da git da copiare nei worktree."
-  t207: "hermes acp esegue Hermes come server ACP per l'integrazione con VS Code, Zed e JetBrains."
+  t207: "Le chat --source tool sono escluse da hermes sessions list per impostazione predefinita — imposta --source esplicitamente per vederle."
   t208: "Provider personalizzati: salva endpoint con nome in config.yaml sotto custom_providers."
   t209: "HERMES_EPHEMERAL_SYSTEM_PROMPT inietta un prompt di sistema che non viene mai salvato nella cronologia."
   t210: "credential_pool_strategies supporta le rotazioni fill_first, round_robin, least_used e random."
@@ -3897,7 +3897,6 @@ tips:
   t372: "AUXILIARY_VISION_BASE_URL + AUXILIARY_VISION_API_KEY puntano l'analisi visiva a qualsiasi endpoint compatibile OpenAI."
   t373: "API_SERVER_MODEL_NAME personalizza il nome del modello su /v1/models — essenziale per configurazioni Open WebUI multi-profilo."
   t374: "I plugin della dashboard vengono serviti da /dashboard-plugins/<name>/ — metti i file in ~/.hermes/dashboard-plugins/."
-  t375: "Le chat --source tool sono escluse da hermes sessions list per impostazione predefinita — imposta --source esplicitamente per vederle."
   placeholder:
     p01: "Chiedi qualsiasi cosa, o digita / per i comandi…"
     p02: "Riassumi cosa c'è in questa cartella"

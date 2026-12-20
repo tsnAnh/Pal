@@ -3729,7 +3729,7 @@ tips:
   t204: "슬래시 명령은 접두어 일치를 지원해요: /h는 /help로, /mod는 /model로 해석돼요."
   t205: "파일 경로를 터미널로 드래그하면 이미지는 자동 첨부되고 그 외 파일은 컨텍스트로 전송돼요."
   t206: "저장소 루트의 .worktreeinclude에는 워크트리로 복사할 gitignore된 파일을 나열해요."
-  t207: "hermes acp는 VS Code, Zed, JetBrains 연동을 위해 Hermes를 ACP 서버로 실행해요."
+  t207: "--source tool 채팅은 기본적으로 hermes sessions list에서 제외돼요 — 보려면 --source를 명시적으로 지정하세요."
   t208: "사용자 정의 제공자: config.yaml의 custom_providers 아래에 이름 붙인 엔드포인트를 저장해요."
   t209: "HERMES_EPHEMERAL_SYSTEM_PROMPT는 기록에 절대 저장되지 않는 시스템 프롬프트를 주입해요."
   t210: "credential_pool_strategies는 fill_first, round_robin, least_used, random 순환 방식을 지원해요."
@@ -3897,7 +3897,6 @@ tips:
   t372: "AUXILIARY_VISION_BASE_URL + AUXILIARY_VISION_API_KEY는 비전 분석을 어떤 OpenAI 호환 엔드포인트로든 연결해요."
   t373: "API_SERVER_MODEL_NAME은 /v1/models에 표시되는 모델 이름을 바꿔요 — 다중 프로필 Open WebUI 구성에 꼭 필요해요."
   t374: "대시보드 플러그인은 /dashboard-plugins/<name>/에서 제공돼요 — 파일을 ~/.hermes/dashboard-plugins/에 넣으세요."
-  t375: "--source tool 채팅은 기본적으로 hermes sessions list에서 제외돼요 — 보려면 --source를 명시적으로 지정하세요."
   placeholder:
     p01: "무엇이든 물어보세요. 명령은 / 를 입력하세요…"
     p02: "이 폴더에 무엇이 있는지 요약해 줘"

@@ -3729,7 +3729,7 @@ tips:
   t204: "Slash-команди підтримують збіг за префіксом: /h розгортається в /help, /mod — у /model."
   t205: "Перетягування шляху до файлу в термінал автоматично прикріплює зображення або надсилає його як контекст."
   t206: ".worktreeinclude у корені репозиторію перелічує ігноровані git файли, які копіювати в робочі дерева."
-  t207: "hermes acp запускає Hermes як ACP-сервер для інтеграції з VS Code, Zed і JetBrains."
+  t207: "Чати з --source tool типово не показуються в hermes sessions list — вкажіть --source явно, щоб їх побачити."
   t208: "Власні провайдери: зберігайте іменовані ендпоінти в config.yaml у розділі custom_providers."
   t209: "HERMES_EPHEMERAL_SYSTEM_PROMPT вставляє системний промпт, який ніколи не зберігається в історії."
   t210: "credential_pool_strategies підтримує ротацію fill_first, round_robin, least_used і random."
@@ -3897,7 +3897,6 @@ tips:
   t372: "AUXILIARY_VISION_BASE_URL + AUXILIARY_VISION_API_KEY спрямовують аналіз зображень на будь-який OpenAI-сумісний ендпоінт."
   t373: "API_SERVER_MODEL_NAME задає назву моделі в /v1/models — необхідно для багатопрофільних конфігурацій Open WebUI."
   t374: "Плагіни панелі керування роздаються з /dashboard-plugins/<name>/ — просто покладіть файли в ~/.hermes/dashboard-plugins/."
-  t375: "Чати з --source tool типово не показуються в hermes sessions list — вкажіть --source явно, щоб їх побачити."
   placeholder:
     p01: "Запитайте будь-що або введіть / для команд…"
     p02: "Підсумуй, що є в цій теці"

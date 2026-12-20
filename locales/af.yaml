@@ -3729,7 +3729,7 @@ tips:
   t204: "Slash-opdragte ondersteun voorvoegselpassing: /h word /help, /mod word /model."
   t205: "Om 'n lêerpad in die terminal in te sleep heg beelde outomaties aan of stuur dit as konteks."
   t206: ".worktreeinclude in jou bewaarplek se wortel lys gitignored lêers om na worktrees te kopieer."
-  t207: "hermes acp laat Hermes as 'n ACP-bediener loop vir integrasie met VS Code, Zed en JetBrains."
+  t207: "--source tool-kletse word by verstek uit hermes sessions list uitgesluit — stel --source eksplisiet om hulle te sien."
   t208: "Eie verskaffers: stoor benoemde eindpunte in config.yaml onder custom_providers."
   t209: "HERMES_EPHEMERAL_SYSTEM_PROMPT spuit 'n stelselprompt in wat nooit in die geskiedenis bewaar word nie."
   t210: "credential_pool_strategies ondersteun fill_first-, round_robin-, least_used- en random-rotasie."
@@ -3897,7 +3897,6 @@ tips:
   t372: "AUXILIARY_VISION_BASE_URL + AUXILIARY_VISION_API_KEY rig visie-ontleding op enige OpenAI-versoenbare eindpunt."
   t373: "API_SERVER_MODEL_NAME pas die modelnaam op /v1/models aan — noodsaaklik vir Open WebUI-opstellings met verskeie profiele."
   t374: "Dashboard-plugins word vanaf /dashboard-plugins/<name>/ bedien — plaas lêers in ~/.hermes/dashboard-plugins/."
-  t375: "--source tool-kletse word by verstek uit hermes sessions list uitgesluit — stel --source eksplisiet om hulle te sien."
   placeholder:
     p01: "Vra enigiets, of tik / vir opdragte…"
     p02: "Som op wat in hierdie vouer is"

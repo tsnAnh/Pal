@@ -3746,7 +3746,7 @@ tips:
   t204: "A slash parancsok előtag-egyezést támogatnak: a /h a /help, a /mod a /model parancsra oldódik fel."
   t205: "Ha egy fájl elérési útját a terminálba húzod, a képek automatikusan csatolódnak, más fájlok kontextusként mennek."
   t206: "A repó gyökerében lévő .worktreeinclude felsorolja, mely gitignore-olt fájlok kerüljenek át a worktree-kbe."
-  t207: "A hermes acp ACP-szerverként futtatja a Hermest VS Code, Zed és JetBrains integrációhoz."
+  t207: "A --source tool chatek alapból nem szerepelnek a hermes sessions list kimenetében — add meg a --source kapcsolót kifejezetten, hogy lásd őket."
   t208: "Egyedi szolgáltatók: nevesített végpontokat menthetsz a config.yaml custom_providers szekciójában."
   t209: "A HERMES_EPHEMERAL_SYSTEM_PROMPT olyan rendszerpromptot injektál, amely soha nem kerül az előzményekbe."
   t210: "A credential_pool_strategies támogatja a fill_first, round_robin, least_used és random rotációt."
@@ -3914,7 +3914,6 @@ tips:
   t372: "Az AUXILIARY_VISION_BASE_URL + AUXILIARY_VISION_API_KEY bármely OpenAI-kompatibilis végpontra irányítja a képelemzést."
   t373: "Az API_SERVER_MODEL_NAME testreszabja a modellnevet a /v1/models végponton — többprofilos Open WebUI felállásoknál elengedhetetlen."
   t374: "A dashboard-pluginok a /dashboard-plugins/<name>/ útvonalról szolgálódnak ki — másold a fájlokat a ~/.hermes/dashboard-plugins/ mappába."
-  t375: "A --source tool chatek alapból nem szerepelnek a hermes sessions list kimenetében — add meg a --source kapcsolót kifejezetten, hogy lásd őket."
   placeholder:
     p01: "Kérdezz bármit, vagy írj / jelet a parancsokhoz…"
     p02: "Foglald össze, mi van ebben a mappában"

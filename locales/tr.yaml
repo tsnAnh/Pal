@@ -3729,7 +3729,7 @@ tips:
   t204: "Slash komutları önek eşleşmesini destekler: /h, /help'e; /mod, /model'e çözümlenir."
   t205: "Terminale bir dosya yolu sürüklemek görüntüleri otomatik ekler veya dosyayı bağlam olarak gönderir."
   t206: "Depo kökünüzdeki .worktreeinclude, worktree'lere kopyalanacak gitignore'lu dosyaları listeler."
-  t207: "hermes acp, VS Code, Zed ve JetBrains entegrasyonu için Hermes'i bir ACP sunucusu olarak çalıştırır."
+  t207: "--source tool sohbetleri varsayılan olarak hermes sessions list çıktısında yer almaz — görmek için --source değerini açıkça belirtin."
   t208: "Özel sağlayıcılar: adlandırılmış uç noktaları config.yaml içinde custom_providers altına kaydedin."
   t209: "HERMES_EPHEMERAL_SYSTEM_PROMPT, geçmişe hiç kaydedilmeyen bir sistem istemi enjekte eder."
   t210: "credential_pool_strategies; fill_first, round_robin, least_used ve random rotasyonunu destekler."
@@ -3897,7 +3897,6 @@ tips:
   t372: "AUXILIARY_VISION_BASE_URL + AUXILIARY_VISION_API_KEY, görüntü analizini OpenAI uyumlu herhangi bir uç noktaya yönlendirir."
   t373: "API_SERVER_MODEL_NAME, /v1/models üzerindeki model adını özelleştirir — çok profilli Open WebUI kurulumları için şarttır."
   t374: "Panel eklentileri /dashboard-plugins/<name>/ yolundan sunulur — dosyaları ~/.hermes/dashboard-plugins/ içine koyun."
-  t375: "--source tool sohbetleri varsayılan olarak hermes sessions list çıktısında yer almaz — görmek için --source değerini açıkça belirtin."
   placeholder:
     p01: "Bir şey sorun veya komutlar için / yazın…"
     p02: "Bu klasördekileri özetle"

@@ -3729,7 +3729,7 @@ tips:
   t204: "スラッシュコマンドは前方一致に対応しています。/h は /help に、/mod は /model に解決されます。"
   t205: "ファイルパスをターミナルにドラッグすると、画像は自動的に添付され、それ以外はコンテキストとして送信されます。"
   t206: "リポジトリのルートに置いた .worktreeinclude に、ワークツリーへコピーする gitignore 済みファイルを列挙できます。"
-  t207: "hermes acp は Hermes を ACP サーバーとして起動し、VS Code、Zed、JetBrains と連携できます。"
+  t207: "--source tool のチャットはデフォルトで hermes sessions list から除外されます。表示するには --source を明示的に指定してください。"
   t208: "カスタムプロバイダー: config.yaml の custom_providers に名前付きエンドポイントを保存できます。"
   t209: "HERMES_EPHEMERAL_SYSTEM_PROMPT は、履歴に一切保存されないシステムプロンプトを注入します。"
   t210: "credential_pool_strategies は fill_first、round_robin、least_used、random のローテーションに対応しています。"
@@ -3897,7 +3897,6 @@ tips:
   t372: "AUXILIARY_VISION_BASE_URL と AUXILIARY_VISION_API_KEY で、画像解析を任意の OpenAI 互換エンドポイントに向けられます。"
   t373: "API_SERVER_MODEL_NAME は /v1/models に表示されるモデル名をカスタマイズします。複数プロファイルの Open WebUI 構成では必須です。"
   t374: "ダッシュボードプラグインは /dashboard-plugins/<name>/ から配信されます。ファイルを ~/.hermes/dashboard-plugins/ に置いてください。"
-  t375: "--source tool のチャットはデフォルトで hermes sessions list から除外されます。表示するには --source を明示的に指定してください。"
   placeholder:
     p01: "何でも質問するか、/ を入力してコマンドを表示…"
     p02: "このフォルダーの内容を要約して"

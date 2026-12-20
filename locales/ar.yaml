@@ -3729,7 +3729,7 @@ tips:
   t204: "تدعم أوامر الشرطة المائلة مطابقة البادئة: /h يعني /help، و/mod يعني /model."
   t205: "سحب مسار ملف إلى الطرفية يرفق الصور تلقائيًا أو يرسل الملف كسياق."
   t206: "يسرد ملف .worktreeinclude في جذر مستودعك الملفات المتجاهلة في git التي تُنسخ إلى worktrees."
-  t207: "يشغّل hermes acp نظام Hermes كخادم ACP للتكامل مع VS Code وZed وJetBrains."
+  t207: "المحادثات ذات --source tool مستثناة من hermes sessions list افتراضيًا — حدد --source صراحةً لعرضها."
   t208: "المزوّدون المخصصون: احفظ نقاط نهاية مسمّاة في config.yaml تحت custom_providers."
   t209: "يحقن HERMES_EPHEMERAL_SYSTEM_PROMPT موجّه نظام لا يُحفظ في السجل أبدًا."
   t210: "يدعم credential_pool_strategies استراتيجيات التدوير fill_first وround_robin وleast_used وrandom."
@@ -3897,7 +3897,6 @@ tips:
   t372: "AUXILIARY_VISION_BASE_URL + AUXILIARY_VISION_API_KEY يوجّهان تحليل الرؤية إلى أي نقطة نهاية متوافقة مع OpenAI."
   t373: "API_SERVER_MODEL_NAME يخصص اسم النموذج في /v1/models — ضروري لإعدادات Open WebUI متعددة الملفات التعريفية."
   t374: "تُقدَّم إضافات لوحة التحكم من /dashboard-plugins/<name>/ — ضع الملفات في ~/.hermes/dashboard-plugins/."
-  t375: "المحادثات ذات --source tool مستثناة من hermes sessions list افتراضيًا — حدد --source صراحةً لعرضها."
   placeholder:
     p01: "اسأل أي شيء، أو اكتب / للأوامر…"
     p02: "لخّص محتوى هذا المجلد"

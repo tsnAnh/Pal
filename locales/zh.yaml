@@ -3729,7 +3729,7 @@ tips:
   t204: "斜杠命令支持前缀匹配：/h 会解析为 /help，/mod 解析为 /model。"
   t205: "把文件路径拖进终端，图片会自动附加，其他文件会作为上下文发送。"
   t206: "仓库根目录下的 .worktreeinclude 列出需要复制到工作树里的被 gitignore 忽略的文件。"
-  t207: "hermes acp 以 ACP 服务器方式运行 Hermes，用于集成 VS Code、Zed 和 JetBrains。"
+  t207: "--source tool 的聊天默认不出现在 hermes sessions list 中——显式指定 --source 才能看到。"
   t208: "自定义提供方：在 config.yaml 的 custom_providers 下保存命名端点。"
   t209: "HERMES_EPHEMERAL_SYSTEM_PROMPT 注入一段永不写入历史记录的系统提示词。"
   t210: "credential_pool_strategies 支持 fill_first、round_robin、least_used 和 random 轮换策略。"
@@ -3897,7 +3897,6 @@ tips:
   t372: "AUXILIARY_VISION_BASE_URL + AUXILIARY_VISION_API_KEY 可把视觉分析指向任意 OpenAI 兼容端点。"
   t373: "API_SERVER_MODEL_NAME 自定义 /v1/models 返回的模型名——多配置档的 Open WebUI 部署必不可少。"
   t374: "控制台插件从 /dashboard-plugins/<name>/ 提供服务——把文件放进 ~/.hermes/dashboard-plugins/ 即可。"
-  t375: "--source tool 的聊天默认不出现在 hermes sessions list 中——显式指定 --source 才能看到。"
   placeholder:
     p01: "随便问点什么，或输入 / 查看命令…"
     p02: "总结这个文件夹里的内容"
