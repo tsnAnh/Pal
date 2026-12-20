@@ -355,12 +355,6 @@ def _reg_curator(sp, _p, _h: CliHandlers) -> None:
     build_curator_parser(sp)
 
 
-def _reg_pets(sp, _p, _h: CliHandlers) -> None:
-    from hermes_cli.subcommands.pets import build_pets_parser
-
-    build_pets_parser(sp)
-
-
 def _reg_clipboard(sp, _p, _h: CliHandlers) -> None:
     from hermes_cli.subcommands.clipboard import build_clipboard_parser
 
@@ -527,7 +521,6 @@ SUBCOMMAND_ENTRIES: tuple[SubcommandEntry, ...] = (
     SubcommandEntry(("machines",), _reg_machines),
     SubcommandEntry(("plugins",), _reg_plugins),
     SubcommandEntry(("curator",), _reg_curator),
-    SubcommandEntry(("pets",), _reg_pets),
     SubcommandEntry(("clipboard",), _reg_clipboard),
     SubcommandEntry(("journey", "learning", "memory-graph"), _reg_journey),
     SubcommandEntry(("memory",), _reg_memory),

@@ -73,13 +73,6 @@ def _sitemap_catalog(url: str, monkeypatch):
     return src._sitemap_catalog(limit=5)
 
 
-def _fetch_manifest(url: str, monkeypatch):
-    from agent.pet import manifest
-
-    monkeypatch.setattr(manifest, "MANIFEST_URL", url)
-    return manifest.fetch_manifest(timeout=5, force=True)
-
-
 SITES = {
     "provider_media.save_url(image)": lambda u, mp, tmp: importlib.import_module(
         "agent.image_gen_provider").save_url_image(u, timeout=5),
@@ -89,10 +82,6 @@ SITES = {
         "plugins.image_gen.openai")._load_image_bytes(u),
     "image_gen/openai-codex::_remote_image_to_data_url": lambda u, mp, tmp: importlib.import_module(
         "plugins.image_gen.openai-codex")._remote_image_to_data_url(u),
-    "pet/store::_http_get": lambda u, mp, tmp: importlib.import_module("agent.pet.store")._http_get(u, 5),
-    "pet/store::_download": lambda u, mp, tmp: importlib.import_module("agent.pet.store")._download(
-        u, tmp / "sheet.png", timeout=5),
-    "pet/manifest::fetch_manifest": lambda u, mp, tmp: _fetch_manifest(u, mp),
     "tui_gateway/methods_images::_image_to_data_url": lambda u, mp, tmp: importlib.import_module(
         "tui_gateway.methods_images")._image_to_data_url(u, 1_000_000),
     "skills_hub_skillssh::_sitemap_catalog": lambda u, mp, tmp: _sitemap_catalog(u, mp),
