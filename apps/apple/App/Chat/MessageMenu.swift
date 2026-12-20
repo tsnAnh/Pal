@@ -2,30 +2,12 @@ import PalDesign
 import SwiftUI
 
 enum MessageMenuMetrics {
-    static let width: CGFloat = PlatformVariant.pick(mac: 205, iOS: 268)
     static let rowHeight: CGFloat = PlatformVariant.pick(mac: 30, iOS: 44)
     static let cellWidth: CGFloat = PlatformVariant.pick(mac: 32, iOS: 42)
     static let emojiFont: Font = .title2
     static let glyphFont: Font = .ramp(iOS: .subheadline, mac: .callout)
     static let glyphWidth: CGFloat = PlatformVariant.pick(mac: 16, iOS: 22)
     static let textFont: Font = .body
-    static let radius: CGFloat = PlatformVariant.pick(mac: 12, iOS: 16)
-}
-
-struct MessageMenuSurface: ViewModifier {
-    let identifier: String
-
-    private var shape: RoundedRectangle { RoundedRectangle(cornerRadius: MessageMenuMetrics.radius, style: .continuous) }
-
-    func body(content: Content) -> some View {
-        content
-            .padding(5)
-            .palGlass(shape, interactive: false)
-            .overlay(shape.strokeBorder(PalTokens.panelBorder, lineWidth: 1))
-            .shadow(color: .black.opacity(0.35), radius: 22, y: 10)
-            .accessibilityElement(children: .contain)
-            .accessibilityIdentifier(identifier)
-    }
 }
 
 struct MessageMenuRow: View {
@@ -60,9 +42,15 @@ struct MessageMenuRow: View {
 }
 
 #if os(iOS)
+enum MessageSheetPage {
+    case reactions
+    case selectText
+}
+
 struct MessageMenuRequest: Identifiable {
     let id = UUID()
     let actions: MessageActions
+    let page: MessageSheetPage
 }
 
 private struct MessageMenuPresenterKey: EnvironmentKey {
@@ -83,7 +71,7 @@ private struct MessageMenuPresenter: ViewModifier {
         content
             .environment(\.presentMessageMenu) { request = $0 }
             .sheet(item: $request) { current in
-                MessageSheet(actions: current.actions) { request = nil }
+                MessageSheet(actions: current.actions, page: current.page) { request = nil }
             }
     }
 }
