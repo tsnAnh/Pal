@@ -3,19 +3,6 @@ import PalKanban
 import PalTransport
 import SwiftUI
 
-extension KanbanColumn {
-    var tone: Color {
-        switch self {
-        case .backlog: .gray
-        case .ready: .blue
-        case .inProgress: .orange
-        case .blocked: .red
-        case .review: .purple
-        case .done: .green
-        }
-    }
-}
-
 struct KanbanChip: View {
     let text: String
     var symbol: String?
@@ -37,32 +24,22 @@ struct KanbanChip: View {
 
 struct KanbanBadges: View {
     let row: KanbanCardRow
-    let now: Date
 
     var body: some View {
-        KanbanFlow(spacing: 8) {
-            KanbanChip(text: KanbanPresentation.statusTitle(row.card.status), tone: row.column.tone, size: .header)
-                .accessibilityIdentifier("kanbanState-\(row.card.taskID)")
-            if let ref = row.ref { KanbanRefChip(ref: ref) }
-            if let project = row.project { KanbanChip(text: project, symbol: "folder", size: .header) }
-            if row.bot != nil {
-                KanbanAssignee(handle: row.bot, size: 18)
-                    .hermesText(.chip)
-                    .fontWeight(.medium)
-                    .foregroundStyle(PalTokens.textSecondary)
-                    .kanbanChipFrame(.header)
-                    .background(PalTokens.chipFill, in: Capsule())
-            }
-            if let kind = row.card.blockKind, !kind.isEmpty {
-                KanbanChip(text: kind, symbol: "exclamationmark.circle", tone: .red, size: .header)
-            }
-            if let pullRequest = row.pullRequest { KanbanPullRequestChip(pullRequest: pullRequest, showsState: true, size: .header) }
-            if row.evidenceCount > 0 { KanbanChip(text: "\(row.evidenceCount)", symbol: "paperclip", size: .header) }
-            if let proof { KanbanChip(text: proof.text, symbol: proof.symbol, tone: proof.tone, size: .header) }
-            if let age = KanbanPresentation.age(since: KanbanPresentation.ageSource(row.card), now: now) {
-                KanbanChip(text: age, symbol: "clock", size: .header).opacity(0.8)
+        if hasBadges {
+            KanbanFlow(spacing: 8) {
+                if let ref = row.ref { KanbanRefChip(ref: ref) }
+                if let kind = row.card.blockKind, !kind.isEmpty {
+                    KanbanChip(text: kind, symbol: "exclamationmark.circle", tone: .red, size: .header)
+                }
+                if let pullRequest = row.pullRequest { KanbanPullRequestChip(pullRequest: pullRequest, showsState: true, size: .header) }
+                if let proof { KanbanChip(text: proof.text, symbol: proof.symbol, tone: proof.tone, size: .header) }
             }
         }
+    }
+
+    private var hasBadges: Bool {
+        row.ref != nil || !(row.card.blockKind ?? "").isEmpty || row.pullRequest != nil || proof != nil
     }
 
     private struct Proof {
@@ -159,22 +136,10 @@ struct KanbanPullRequestChip: View {
         }
     }
 
-    private var stateTitle: String {
-        switch pullRequest.state {
-        case .open: String(localized: "Open")
-        case .merged: String(localized: "Merged")
-        case .checksFailing: String(localized: "Checks failing")
-        }
-    }
-
-    private var number: String {
-        pullRequest.number.map { "#\($0)" } ?? String(localized: "PR")
-    }
-
     var body: some View {
         HStack(spacing: size.spacing) {
             PalIcon(symbol, ink: .custom(tone)).font(.system(size.iconStyle, weight: .semibold))
-            Text(showsState ? "\(number) \(stateTitle)" : number).lineLimit(1)
+            Text(showsState ? "\(pullRequest.numberText) \(pullRequest.stateTitle)" : pullRequest.numberText).lineLimit(1)
         }
         .hermesText(size.textStyle)
         .fontWeight(.semibold)
@@ -183,8 +148,26 @@ struct KanbanPullRequestChip: View {
         .background(tone.opacity(0.14), in: Capsule())
         .overlay(Capsule().strokeBorder(tone.opacity(0.35), lineWidth: 0.5))
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel(Text("Pull request \(number), \(stateTitle)"))
+        .accessibilityLabel(Text(pullRequest.spokenLabel))
         .accessibilityIdentifier("kanbanPullRequest")
+    }
+}
+
+extension KanbanPullRequest {
+    var stateTitle: String {
+        switch state {
+        case .open: String(localized: "Open")
+        case .merged: String(localized: "Merged")
+        case .checksFailing: String(localized: "Checks failing")
+        }
+    }
+
+    var numberText: String {
+        number.map { "#\($0)" } ?? String(localized: "PR")
+    }
+
+    var spokenLabel: String {
+        String(localized: "Pull request \(numberText), \(stateTitle)")
     }
 }
 
@@ -193,82 +176,109 @@ struct KanbanTile: View {
     let isSelected: Bool
     let action: () -> Void
 
-    @Environment(\.hermesTheme) private var theme
+    @Environment(\.kanbanRoster) private var roster
 
     var body: some View {
         Button(action: action) {
-            VStack(alignment: .leading, spacing: 6) {
-                if let project = row.project, !project.isEmpty {
-                    Text(project.uppercased())
-                        .font(.caption.weight(.semibold))
-                        .tracking(0.4)
-                        .foregroundStyle(PalTokens.textTertiary)
-                        .lineLimit(1)
-                }
+            VStack(alignment: .leading, spacing: 8) {
                 Text(row.displayTitle)
-                    .hermesText(.chip)
-                    .fontWeight(.medium)
+                    .font(.ramp(iOS: .subheadline, mac: .body, weight: .semibold))
                     .foregroundStyle(row.column == .done ? PalTokens.textSecondary : PalTokens.textPrimary)
                     .multilineTextAlignment(.leading)
                     .lineLimit(2)
                     .frame(maxWidth: .infinity, alignment: .leading)
-                if let ref = row.ref {
-                    Text(ref)
-                        .font(.system(.caption, design: .monospaced))
-                        .foregroundStyle(PalTokens.textTertiary)
-                        .lineLimit(1)
+                HStack(spacing: 6) {
+                    KanbanAssignee(handle: row.bot, size: 16)
+                    Spacer(minLength: 4)
+                    KanbanAge(row: row)
                 }
-                blockedNote
-                footer
+                .font(.ramp(iOS: .footnote, mac: .subheadline))
+                .foregroundStyle(PalTokens.textSecondary)
+                KanbanStatusBadge(row: row)
             }
-            .padding(.horizontal, 12)
-            .padding(.vertical, 10)
+            .padding(12)
             .frame(maxWidth: .infinity, alignment: .leading)
             .background(PalTokens.elevated, in: RoundedRectangle(cornerRadius: PalMetrics.cardRadius, style: .continuous))
             .overlay {
                 RoundedRectangle(cornerRadius: PalMetrics.cardRadius, style: .continuous)
-                    .strokeBorder(isSelected ? PalTokens.textSecondary : PalTokens.borderStrong, lineWidth: isSelected ? 1.5 : 0.5)
+                    .strokeBorder(isSelected ? PalTokens.textPrimary : PalTokens.borderStrong, lineWidth: isSelected ? 2 : 0.5)
             }
             .contentShape(RoundedRectangle(cornerRadius: PalMetrics.cardRadius, style: .continuous))
         }
         .buttonStyle(.plain)
+        .accessibilityLabel(Text(KanbanCardSpeech.label(row, roster: roster)))
+        .accessibilityAddTraits(isSelected ? .isSelected : [])
         .accessibilityIdentifier("kanbanCard-\(row.card.taskID)")
-    }
-
-    @ViewBuilder
-    private var blockedNote: some View {
-        if row.column == .blocked, let kind = row.card.blockKind, !kind.isEmpty {
-            Label(kind, palIcon: "exclamationmark.circle", ink: .destructive)
-                .labelStyle(KanbanNoteLabelStyle())
-                .hermesText(.footnoteCaption)
-                .foregroundStyle(Color(theme.palette.destructive))
-                .lineLimit(2)
-        }
-    }
-
-    private var footer: some View {
-        HStack(spacing: 6) {
-            KanbanAssignee(handle: row.bot)
-            Spacer(minLength: 0)
-            if row.column == .inProgress {
-                Circle()
-                    .fill(Color(theme.palette.workingDot))
-                    .frame(width: 6, height: 6)
-                    .accessibilityLabel(Text("Running"))
-            }
-            if let pullRequest = row.pullRequest { KanbanPullRequestChip(pullRequest: pullRequest) }
-        }
-        .hermesText(.footnoteCaption)
-        .foregroundStyle(PalTokens.textSecondary)
-        .padding(.top, 2)
     }
 }
 
-private struct KanbanNoteLabelStyle: LabelStyle {
-    func makeBody(configuration: Configuration) -> some View {
-        HStack(alignment: .firstTextBaseline, spacing: 5) {
-            configuration.icon
-            configuration.title
+struct KanbanAge: View {
+    let row: KanbanCardRow
+
+    var body: some View {
+        if let age = KanbanPresentation.age(since: KanbanPresentation.ageSource(row.card), now: .now) {
+            Text(age).monospacedDigit().lineLimit(1)
+        }
+    }
+}
+
+struct KanbanStatusBadge: View {
+    let row: KanbanCardRow
+
+    @Environment(\.hermesTheme) private var theme
+
+    var body: some View {
+        if let pullRequest = row.pullRequest {
+            KanbanPullRequestChip(pullRequest: pullRequest)
+        } else if row.column == .blocked, let kind = row.card.blockKind, !kind.isEmpty {
+            KanbanChip(text: kind, symbol: "exclamationmark.circle", tone: Color(theme.palette.destructive))
+        } else if row.column == .inProgress {
+            HStack(spacing: 4) {
+                Circle().fill(Color(theme.palette.workingDot)).frame(width: 6, height: 6)
+                Text("Running").lineLimit(1)
+            }
+            .hermesText(.footnoteCaption)
+            .foregroundStyle(PalTokens.textSecondary)
+            .kanbanChipFrame(.tile)
+            .background(PalTokens.chipFill, in: Capsule())
+        } else if row.evidenceCount > 0 {
+            KanbanChip(text: String(localized: "\(row.evidenceCount) evidence"))
+        }
+    }
+}
+
+enum KanbanCardSpeech {
+    static func label(_ row: KanbanCardRow, roster: KanbanRoster) -> String {
+        var parts = [row.displayTitle]
+        if let ref = row.ref { parts.append(ref) }
+        if let name = roster.names.name(for: row.bot) { parts.append(name) }
+        parts.append(KanbanPresentation.statusTitle(row.card.status))
+        if let pullRequest = row.pullRequest { parts.append(pullRequest.spokenLabel) }
+        if let age = KanbanPresentation.age(since: KanbanPresentation.ageSource(row.card), now: .now) { parts.append(age) }
+        return parts.joined(separator: ", ")
+    }
+}
+
+struct KanbanColumns: View {
+    let layout: KanbanBoardLayout
+    let selected: String?
+    let open: (String) -> Void
+
+    var body: some View {
+        GeometryReader { proxy in
+            let inset = PalMetrics.screenMargin
+            let count = CGFloat(max(layout.columns.count, 1))
+            let fit = (proxy.size.width - inset * 2 - (count - 1) * KanbanBoardMetrics.columnGap) / count
+            ScrollView(.horizontal) {
+                HStack(alignment: .top, spacing: KanbanBoardMetrics.columnGap) {
+                    ForEach(layout.columns) { column in
+                        KanbanColumnView(layout: column, selected: selected, width: max(fit, KanbanBoardMetrics.columnMinWidth), open: open)
+                    }
+                }
+                .padding(.horizontal, inset)
+                .frame(minHeight: proxy.size.height, alignment: .top)
+            }
+            .scrollIndicators(.hidden)
         }
     }
 }
@@ -276,24 +286,20 @@ private struct KanbanNoteLabelStyle: LabelStyle {
 struct KanbanColumnView: View {
     let layout: KanbanColumnLayout
     let selected: String?
-    let width: CGFloat?
+    let width: CGFloat
     let open: (String) -> Void
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            HStack(spacing: 8) {
-                Circle().fill(layout.column.tone).frame(width: 8, height: 8)
-                Text(layout.column.title).hermesText(.rowTitle).foregroundStyle(PalTokens.textPrimary)
-                Spacer(minLength: 0)
-                Text("\(layout.rows.count)")
-                    .hermesText(.footnoteCaption)
+        VStack(alignment: .leading, spacing: 8) {
+            HStack(spacing: 6) {
+                Text(layout.column.title)
+                    .font(.ramp(iOS: .footnote, mac: .subheadline, weight: .semibold))
                     .foregroundStyle(PalTokens.textSecondary)
-                    .padding(.horizontal, 7)
-                    .frame(minWidth: 22, minHeight: 18)
-                    .background(PalTokens.chipFill, in: Capsule())
+                Text("\(layout.rows.count)")
+                    .font(.ramp(iOS: .footnote, mac: .subheadline).monospacedDigit())
+                    .foregroundStyle(PalTokens.textTertiary)
             }
             .padding(.horizontal, 4)
-            .padding(.top, 4)
             .accessibilityElement(children: .combine)
             .accessibilityIdentifier("kanbanColumnHeader-\(layout.column.id)")
             ScrollView {
@@ -301,29 +307,28 @@ struct KanbanColumnView: View {
                     ForEach(layout.rows) { row in
                         KanbanTile(row: row, isSelected: selected == row.card.taskID) { open(row.card.taskID) }
                     }
-                    if layout.rows.isEmpty {
-                        emptyLabel
-                            .hermesText(.rowSubtitle)
-                            .foregroundStyle(PalTokens.textTertiary)
-                            .frame(maxWidth: .infinity)
-                            .padding(.vertical, 24)
-                    }
+                    if layout.rows.isEmpty { empty }
                 }
                 .padding(.bottom, 12)
             }
             .scrollIndicators(.hidden)
         }
-        .padding(8)
         .frame(width: width)
-        .frame(maxWidth: width == nil ? .infinity : nil, maxHeight: .infinity, alignment: .top)
-        .background(PalTokens.sidebar, in: RoundedRectangle(cornerRadius: PalMetrics.tileRadius, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: PalMetrics.tileRadius, style: .continuous).stroke(PalTokens.borderStrong, lineWidth: 0.5))
+        .frame(maxHeight: .infinity, alignment: .top)
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("kanbanColumn-\(layout.column.id)")
     }
 
-    @ViewBuilder
-    private var emptyLabel: some View {
-        if layout.total == 0 { Text("No cards") } else { Text("No matches") }
+    private var empty: some View {
+        Group {
+            if layout.total == 0 { Text("No cards") } else { Text("No matches") }
+        }
+        .font(.ramp(iOS: .footnote, mac: .subheadline))
+        .foregroundStyle(PalTokens.textTertiary)
+        .frame(maxWidth: .infinity, minHeight: 60)
+        .overlay {
+            RoundedRectangle(cornerRadius: PalMetrics.cardRadius, style: .continuous)
+                .strokeBorder(PalTokens.borderStrong, style: StrokeStyle(lineWidth: 1, dash: [4, 3]))
+        }
     }
 }

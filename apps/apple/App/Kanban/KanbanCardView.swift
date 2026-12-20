@@ -5,73 +5,40 @@ import SwiftUI
 
 struct KanbanCardView: View {
     enum Mode {
-        case page
+        case sheet
         case pane
+        case panel
     }
 
     let store: KanbanStore
     let board: String
     let taskID: String
-    var mode: Mode = .page
+    var mode: Mode = .sheet
     let openCard: (String) -> Void
     let back: () -> Void
 
     @Environment(\.kanbanRoster) var roster
-    @State private var showsAllEvidence = false
+    @State var showsAllEvidence = false
 
-    private var detail: KanbanCardDetail? { store.session.detail(board: board, taskID: taskID) }
-    private var load: KanbanLoad { store.cardLoad(board: board, taskID: taskID) }
-    private var title: String {
+    var detail: KanbanCardDetail? { store.session.detail(board: board, taskID: taskID) }
+    var load: KanbanLoad { store.cardLoad(board: board, taskID: taskID) }
+    var title: String {
         guard let detail else { return String(localized: "Card") }
         return KanbanCardRow(card: detail.card, project: nil, detail: detail).displayTitle
     }
 
     var body: some View {
-        Group {
-            switch mode {
-            case .page:
-                KanbanPage(title: title, identifier: "kanbanCard", back: back, close: nil) { content }
-            case .pane:
-                pane
-            }
-        }
-        .task(id: taskID) { await store.loadCard(board: board, taskID: taskID) }
-        .onChange(of: taskID) { showsAllEvidence = false }
-        .refreshable { await store.loadCard(board: board, taskID: taskID) }
-    }
-
-    private var pane: some View {
-        SheetChrome(
-            surface: .canvas,
-            headerStyle: .toolbarRow,
-            escapes: false,
-            accessibilityIdentifier: "kanbanCard",
-            leadingAccessibilityIdentifier: "kanbanCard-close",
-            onLeading: back
-        ) {
-            ScrollView {
-                VStack(alignment: .leading, spacing: PalMetrics.cardGap) {
-                    Text(title)
-                        .hermesText(.rowTitle)
-                        .foregroundStyle(PalTokens.textPrimary)
-                        .lineLimit(3)
-                        .multilineTextAlignment(.leading)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        .padding(.horizontal, PalMetrics.screenMargin)
-                        .accessibilityAddTraits(.isHeader)
-                    content
-                }
-            }
-            .scrollIndicators(.hidden)
-        }
-        .frame(maxHeight: .infinity, alignment: .top)
+        chrome
+            .task(id: taskID) { await store.loadCard(board: board, taskID: taskID) }
+            .onChange(of: taskID) { showsAllEvidence = false }
+            .refreshable { await store.loadCard(board: board, taskID: taskID) }
     }
 
     @ViewBuilder
-    private var content: some View {
+    var content: some View {
         if let detail {
             if load == .failed { failure }
-            sections(detail)
+            if mode == .panel { panelSections(detail) } else { sections(detail) }
         } else {
             switch load {
             case .idle, .loading, .ready:
@@ -90,33 +57,8 @@ struct KanbanCardView: View {
         }
     }
 
-    @ViewBuilder
-    private func sections(_ detail: KanbanCardDetail) -> some View {
-        let row = cardRow(detail)
-        let document = KanbanBody.parse(detail.body, title: row.displayTitle)
-        header(row)
-        ticket(document)
-        text("Result", detail.result, identifier: "kanbanResult")
-        evidence(detail)
-        activity
-        lifecycle(detail)
-        runs(detail)
-        ciAcceptance(detail)
-        outcome(detail)
-        earlierProofs(detail)
-        links("Prerequisites", detail.prerequisites, identifier: "kanbanPrerequisites")
-        links("Dependents", detail.dependents, identifier: "kanbanDependents")
-    }
-
-    private func cardRow(_ detail: KanbanCardDetail) -> KanbanCardRow {
+    func cardRow(_ detail: KanbanCardDetail) -> KanbanCardRow {
         KanbanCardRow(card: detail.card, project: store.session.cache(board)?.board?.projectID, detail: detail)
-    }
-
-    private func header(_ row: KanbanCardRow) -> some View {
-        TimelineView(.periodic(from: .now, by: 30)) { context in
-            KanbanBadges(row: row, now: context.date)
-        }
-        .padding(.horizontal, PalMetrics.screenMargin)
     }
 
     private var knownRefs: [String: String] {
@@ -125,7 +67,7 @@ struct KanbanCardView: View {
     }
 
     @ViewBuilder
-    private func ticket(_ document: KanbanBodyDocument) -> some View {
+    func ticket(_ document: KanbanBodyDocument) -> some View {
         if !document.isEmpty {
             let refs = knownRefs
             VStack(alignment: .leading, spacing: PalMetrics.cardGap) {
@@ -168,7 +110,7 @@ struct KanbanCardView: View {
     }
 
     @ViewBuilder
-    private func text(_ title: String, _ value: String?, identifier: String) -> some View {
+    func text(_ title: String, _ value: String?, identifier: String) -> some View {
         if let value, !value.isEmpty {
             section(title, identifier: identifier) {
                 Text(value)
@@ -182,7 +124,7 @@ struct KanbanCardView: View {
     }
 
     @ViewBuilder
-    private func evidence(_ detail: KanbanCardDetail) -> some View {
+    func evidence(_ detail: KanbanCardDetail) -> some View {
         let groups = KanbanEvidenceGroup.groups(detail.evidence)
         if !groups.isEmpty {
             let hidden = showsAllEvidence ? 0 : max(groups.count - KanbanEvidenceGroup.visibleLimit, 0)

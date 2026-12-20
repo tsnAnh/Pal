@@ -10,6 +10,7 @@ struct SetupStepBar: View {
     let step: Int
     let total: Int
     var identifier = "setupStepBar"
+    var maxWidth: CGFloat = SetupStepBar.maxWidth
 
     var body: some View {
         HStack(spacing: Self.spacing) {
@@ -19,7 +20,7 @@ struct SetupStepBar: View {
                     .frame(height: Self.height)
             }
         }
-        .frame(maxWidth: Self.maxWidth)
+        .frame(maxWidth: maxWidth)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(Text("Step \(step) of \(total)"))
         .accessibilityIdentifier(identifier)

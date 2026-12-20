@@ -28,7 +28,7 @@ struct StepFlowView<Accessory: View>: View {
         self.accessory = accessory
     }
 
-    private var engine: StepFlowEngine { model.engine }
+    var engine: StepFlowEngine { model.engine }
 
     func header(_ content: some View) -> Self {
         var copy = self
@@ -91,7 +91,7 @@ struct StepFlowView<Accessory: View>: View {
                             .fixedSize(horizontal: false, vertical: true)
                             .accessibilityIdentifier("stepFlowStepBody")
                     }
-                    if layout.keepsLinksInContent { pageLink }
+                    if layout.keepsLinksInContent { contentPageLink }
                     if let continuation = model.continuation, continuation.stepID == engine.current.id {
                         SetupBanner(title: continuation.title, detail: continuation.detail, identifier: "stepFlowContinued")
                     }
@@ -176,7 +176,7 @@ struct StepFlowView<Accessory: View>: View {
                     primary
                     back
                     quiet
-                    pageLink
+                    if !layout.keepsLinksInContent { pageLink }
                 }
             case .rail:
                 HStack(spacing: SetupFooterMetrics.mac.buttonSpacing) {
@@ -196,6 +196,9 @@ struct StepFlowView<Accessory: View>: View {
             }
         }
         .setupFooter(fillsWidth: footerLayout.fillsWidth)
+        #if os(macOS)
+        .overlay(alignment: .top) { PalHairline(axis: .horizontal) }
+        #endif
     }
 
     @ViewBuilder
@@ -223,13 +226,6 @@ struct StepFlowView<Accessory: View>: View {
             SetupQuietButton(title: open.recheckTitle, fillsWidth: footerLayout.fillsWidth, identifier: "stepFlowRecheck") {
                 Task { await model.recheck() }
             }
-        }
-    }
-
-    @ViewBuilder
-    private var pageLink: some View {
-        if let link = engine.current.pageLink, engine.failure == nil, engine.phase != .working {
-            SetupButton(title: link.label, fillsWidth: footerLayout.fillsWidth, identifier: "stepFlowPage") { model.openPage(link.url) }
         }
     }
 
@@ -269,6 +265,31 @@ struct StepFlowView<Accessory: View>: View {
     private static func inlineMarkdown(_ text: String) -> AttributedString {
         let options = AttributedString.MarkdownParsingOptions(interpretedSyntax: .inlineOnlyPreservingWhitespace)
         return (try? AttributedString(markdown: text, options: options)) ?? AttributedString(text)
+    }
+}
+
+extension StepFlowView {
+    @ViewBuilder
+    var pageLink: some View {
+        if let link = engine.current.pageLink, engine.failure == nil, engine.phase != .working {
+            SetupButton(title: link.label, fillsWidth: footerLayout.fillsWidth, identifier: "stepFlowPage") { model.openPage(link.url) }
+        }
+    }
+
+    @ViewBuilder
+    var contentPageLink: some View {
+        if let link = engine.current.pageLink, engine.failure == nil, engine.phase != .working {
+            Button { model.openPage(link.url) } label: {
+                HStack(alignment: .firstTextBaseline, spacing: 6) {
+                    Text(link.label).multilineTextAlignment(.leading)
+                    PalIcon("arrow.up.forward.square").imageScale(.small)
+                }
+                .padding(.horizontal, 4)
+            }
+            .glassButtonStyle()
+            .buttonBorderShape(.capsule)
+            .accessibilityIdentifier("stepFlowPage")
+        }
     }
 }
 

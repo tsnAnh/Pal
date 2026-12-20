@@ -31,13 +31,18 @@ private struct RoomActionButton: View {
 
     var body: some View {
         Button(action: action) {
+            #if os(macOS)
             HStack(spacing: 8) {
                 if isBusy { ProgressView().controlSize(.small) }
                 Text(title)
             }
+            #else
+            if isBusy { ProgressView() } else { PalIcon("checkmark", ink: .onInverseFill).fontWeight(.semibold) }
+            #endif
         }
         .glassButtonStyle(prominent: true)
         .disabled(isBusy || !isEnabled)
+        .accessibilityLabel(Text(title))
         .accessibilityIdentifier(identifier)
     }
 }
@@ -75,6 +80,8 @@ struct CreateRoomSheet: View {
         #if os(macOS)
         ScrollView {
             VStack(alignment: .leading, spacing: 0) {
+                SectionCaption(String(localized: "Name"), accessibilityIdentifier: "createRoomNameCaption")
+                    .padding(.bottom, PalMetrics.captionToCardGap)
                 RoomNameField(
                     label: String(localized: "Group chat name"), prompt: String(localized: "Group chat name"),
                     text: $model.name, identifier: "roomNameField"
@@ -90,7 +97,7 @@ struct CreateRoomSheet: View {
                             .frame(minHeight: PalMetrics.rowMinimumHeight)
                     }
                 }
-                failureNote
+                pickNote
                     .padding(.horizontal, PalMetrics.screenMargin)
                     .padding(.top, PalMetrics.captionToCardGap)
             }
@@ -116,7 +123,7 @@ struct CreateRoomSheet: View {
                     .textCase(nil)
                     .accessibilityIdentifier("createRoomBotsCaption")
             } footer: {
-                failureNote
+                pickNote
             }
         }
         .listStyle(.insetGrouped)
@@ -126,13 +133,24 @@ struct CreateRoomSheet: View {
     }
 
     @ViewBuilder
-    private var failureNote: some View {
+    private var pickNote: some View {
         if let failure = model.failure {
             Text(failure)
                 .hermesText(.rowSubtitle)
                 .foregroundStyle(Color(theme.palette.destructive))
                 .accessibilityIdentifier("createRoomFailure")
+        } else {
+            Text(pickCount)
+                .hermesText(.rowSubtitle)
+                .foregroundStyle(PalTokens.textSecondary)
+                .accessibilityIdentifier("createRoomPickNote")
         }
+    }
+
+    private var pickCount: String {
+        let rule = String(localized: "Pick two to six bots.")
+        guard !model.selected.isEmpty else { return rule }
+        return "\(String(localized: "\(model.selected.count) picked.")) \(rule)"
     }
 
     private var rowFill: Color { Color(theme.palette.groupedCard) }
