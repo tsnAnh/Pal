@@ -8,6 +8,5 @@
 - ``plugins``: dispatch to plugin TTS providers.
 - ``text_normalize``: turns assistant Markdown into a spoken script.
 - ``streaming``: streaming providers for voice surfaces.
-- ``speaker``: local playback of streamed speech.
 - ``lifecycle``: warm-up and release leases for local engines.
 """

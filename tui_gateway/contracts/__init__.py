@@ -3,7 +3,7 @@ module is listed here so the generator and the runtime see the same catalog."""
 
 from . import (
     asr,
-    billing_delegation_pets,
+    billing_delegation,
     bot_keys,
     bot_settings,
     bot_teach,
@@ -35,9 +35,9 @@ from . import (
     model_providers,
     profile_templates,
     profiles_vault_complete_foreign_subagents,
-    projects_pets,
+    projects,
     public_url,
-    prompt_voice,
+    prompt,
     server_requests,
     sessions,
     speech_memory,

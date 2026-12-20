@@ -220,10 +220,10 @@ def _relay_compute_host_response(frame: dict) -> bool:
 
 
 def _scrub_preview_vault_reply(session: dict, method: str | None, frame: dict) -> dict:
-    """Redact registered vault secrets from a ``preview.read`` / ``preview.act`` reply before it is
+    """Redact registered vault secrets from a ``preview.act`` reply before it is
     forwarded to the compute-host child, under the request-owning profile's scope. Any other method, or a
     frame with no scrubbable ``result.value``, is returned unchanged."""
-    if method not in ("preview.read", "preview.act"):
+    if method != "preview.act":
         return frame
     result = frame.get("result")
     if not isinstance(result, dict) or not isinstance(result.get("value"), str):

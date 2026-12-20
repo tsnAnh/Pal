@@ -952,19 +952,6 @@ DEFAULT_CONFIG: dict[str, Any] = {
         "status_bar": {
             "fields": [],
         },
-        # Petdex animated mascot (github.com/crafter-station/petdex): cosmetic sprite across
-        # CLI/TUI/desktop, managed with `hermes pets`. No effect on prompt caching.
-        "pet": {
-            "enabled": False,
-            "slug": "",   # active pet slug in get_hermes_home()/pets/; empty → first installed
-            # auto (detect kitty/iTerm2/sixel, else unicode half-blocks) | kitty | iterm | sixel |
-            # unicode | off
-            "render_mode": "auto",
-            # Size scalar relative to native 192×208 frames, shared by desktop canvas and CLI/TUI
-            # column width. Half-block fallback clamps to a legibility floor.
-            "scale": 0.33,
-            "unicode_cols": 0,  # Hard override for terminal column width; 0 = derive from scale.
-        },
     },
     "webapp": {"enabled": False, "host": "127.0.0.1", "port": 9120, "public_url": ""},  # gateway/webapp_listener.py
     "dashboard": {
@@ -1048,7 +1035,7 @@ DEFAULT_CONFIG: dict[str, Any] = {
         # "gemini" | "deepinfra" | "neutts" (local) | "kittentts" (local) | "piper" (local)
         "provider": "edge",
         # Seconds a local engine (Piper, KittenTTS) stays loaded after the last speech toggle
-        # turns off, so a quick re-activation (wake word, voice-chat restart) skips the reload.
+        # turns off, so a quick re-activation (a voice-chat restart) skips the reload.
         # 0 unloads immediately.
         "keep_warm_seconds": 60,
         "streaming": {
@@ -1193,41 +1180,6 @@ DEFAULT_CONFIG: dict[str, Any] = {
         "max_calls_per_image": None,
         "replay_recent_images": 3,  # newest user images re-sent on turns rebuilt from state.db; 0 = off
     },
-    # "Hey Hermes" hands-free wake word: always-on, on-device hotword detection that starts a fresh
-    # voice session. Off by default; toggle with /wake.
-    "wake_word": {
-        "enabled": False,
-        "surface": "auto",  # eligible surface: "auto" (first claimant) | "cli" | "tui" | "gui"
-        "input_device": None,  # PortAudio input device index/name; null = process default
-        "capture": "auto",  # auto | local | client (desktop streams mic via wake.feed)
-        # auto: first platform-supported engine (openwakeword, sherpa, porcupine).
-        # Explicit choices stay pinned. Porcupine needs PORCUPINE_ACCESS_KEY.
-        "provider": "auto",
-        # sherpa: this IS the detected phrase; other engines: cosmetic label (detection is keyed by
-        # the model/keyword below)
-        "phrase": "hey hermes",
-        "sensitivity": 0.6,  # 0.0-1.0 threshold, consistent across engines (higher = stricter)
-        # openWakeWord/pyopen-wakeword only: consecutive over-threshold frames to fire (higher = fewer
-        # false triggers, more latency; 1 = single-frame)
-        "confirmation_frames": 3,
-        "start_new_session": True,  # fresh session on wake vs. continue the current one (detached-spawn: ok — a config key)
-        # sherpa only: listen for every wake-enabled profile's phrase and route to it
-        "profile_routing": True,
-        "openwakeword": {
-            # "hey_hermes" | built-in openWakeWord name ("hey_jarvis", "alexa", ...) | path to a
-            # custom .tflite model
-            "model": "hey_hermes",
-        },
-        "sherpa": {
-            # sherpa-onnx KWS model dir; empty = auto-download the small English zipformer
-            "model_dir": "",
-        },
-        "porcupine": {
-            # built-in keyword ("jarvis", "computer", ...) or path to a custom .ppn
-            "keyword": "jarvis",
-        },
-    },
-
     "human_delay": {"mode": "off", "min_ms": 800, "max_ms": 2500},
 
     # Context engine — how the context window is managed near the token limit. "compressor" =
@@ -2738,10 +2690,6 @@ OPTIONAL_ENV_VARS = OptionalEnvVars({
         tools=["elevenlabs_tts", "voice_transcription"]),
     "MISTRAL_API_KEY": _tool("Mistral API key for Voxtral TTS and transcription (STT)",
         "Mistral API key", "https://console.mistral.ai/"),
-    "PORCUPINE_ACCESS_KEY": _tool(
-        "Picovoice access key for the Porcupine 'Hey Hermes' wake word engine (optional; "
-        "openWakeWord is the free default)", "Picovoice access key",
-        "https://console.picovoice.ai/"),
     "GITHUB_TOKEN": _tool("GitHub token for Skills Hub (higher API rate limits, skill publish)",
         "GitHub Token", "https://github.com/settings/tokens"),
     # ── Bundled skills (opt-in) ── category="skill" (not "tool") so the sandbox env blocklist in

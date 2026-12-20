@@ -434,75 +434,6 @@ export interface MessageReaction {
   seen?: boolean | null
   [key: string]: unknown
 }
-export interface PetCancelParams {
-  profile?: string | null
-  token?: string | null
-}
-export interface PetCancelResult {
-  ok: boolean
-}
-export interface PetGenerateStatusResult {
-  available: boolean
-  providers: PetGenProvider[]
-}
-/** ``agent/pet/generate/imagegen.py::list_sprite_providers`` row. */
-export interface PetGenProvider {
-  name: string
-  label: string
-  default: boolean
-}
-/** ``prompt`` or a ``referenceImage`` data URL is required (the handler answers 4004 without one). */
-export interface PetGenerateParams {
-  profile?: string | null
-  prompt?: string | null
-  referenceImage?: string | null
-  count?: number | null
-  style?: string | null
-  provider?: string | null
-}
-export interface PetGenerateResult {
-  ok: boolean
-  token: string
-  drafts: PetDraft[]
-}
-export interface PetDraft {
-  index: number
-  dataUri: string
-}
-export interface PetHatchParams {
-  profile?: string | null
-  token: string
-  name: string
-  cancelToken?: string | null
-  index?: number | null
-  description?: string | null
-  prompt?: string | null
-  style?: string | null
-  provider?: string | null
-}
-/** The hatched pet is installed but NOT active (``pet.select`` adopts, ``pet.remove`` discards). */
-export interface PetHatchResult {
-  ok: boolean
-  slug: string
-  displayName: string
-  warnings?: unknown[]
-  pet: PetSpritePayload
-}
-export interface PetSpritePayload {
-  slug?: string | null
-  displayName?: string | null
-  mime?: string | null
-  spritesheetBase64?: string | null
-  spritesheetRevision?: string | null
-  frameW?: number | null
-  frameH?: number | null
-  framesPerState?: number | null
-  framesByState?: Record<string, number> | null
-  framesByRow?: Record<string, number> | null
-  loopMs?: number | null
-  scale?: number | null
-  stateRows?: string[] | null
-}
 export interface ProjectFactsParams {
   profile?: string | null
   cwd?: string | null
@@ -4095,53 +4026,6 @@ export interface ProfilesGetAssetResult {
   size?: number | null
   data?: string | null
 }
-/** ``assume_fresh``: the unpackaged desktop's ``--fresh-install`` launch; the backend treats this machine as one that never used Hermes. Packaged builds never send it. */
-export interface OnboardingStateParams {
-  profile?: string | null
-  assume_fresh?: boolean
-  sessionless?: boolean
-}
-/** ``run``: onboarding opens on this launch (root config ``onboarding.run``, else a machine that never used Hermes). ``eligible``: this is the desktop's local backend and the welcome trial or a configured provider can carry the first chat. ``session_id``: the stored id of the onboarding chat still in progress, so a relaunch reopens it; ``run_id``: that run's id, which ``onboarding.ended`` names. */
-export interface OnboardingRunStateResult {
-  run: boolean
-  eligible: boolean
-  session_id?: string | null
-  run_id?: string | null
-  step?: 'preferences' | 'model'
-  started?: boolean
-}
-/** ``mark_profile_offered`` also latches ``onboarding.seen.profile_build_offered`` in the root config, so the first chat after onboarding gets the plain intro instead of the profile offer. */
-export interface OnboardingSetRunParams {
-  profile?: string | null
-  run: boolean
-  mark_profile_offered?: boolean
-  sessionless?: boolean
-  step?: 'preferences' | 'model' | null
-  restart?: boolean
-}
-/** ``rerun``: start a new onboarding chat even when one is in progress (Settings, Run onboarding again; it never claims the welcome trial). ``fresh_launch``: the app's once-per-launch start; a run the app was closed on does not count, so its chat is deleted and the run starts over. ``facts_source``: whether the backend runs on the user's own computer. ``locale``: the desktop's UI language, preferred over the backend OS locale. ``assume_fresh``: as on ``onboarding.state``. A new run on a first install claims the welcome trial before its chat exists; a failed claim is error 5079 and leaves no guest and no chat. A claim that is blocked (another install took the trial) with no trial or provider to run on is error 5080 and opens no chat. */
-export interface OnboardingStartParams {
-  rerun?: boolean
-  fresh_launch?: boolean
-  assume_fresh?: boolean
-  facts_source?: OnboardingFactsSource
-  locale?: string | null
-}
-export type OnboardingFactsSource = 'local' | 'remote'
-/** ``session_id`` is the runtime id the client attaches to; ``resumed`` is true when an onboarding chat already in progress was reopened instead of a new one started. ``run_id`` names the run in ``onboarding.ended``. */
-export interface OnboardingStartResult {
-  session_id: string
-  stored_session_id: string
-  resumed: boolean
-  run_id: string
-}
-export interface OnboardingSkipParams {
-  session_id: string
-  profile?: string | null
-}
-export interface OnboardingSkipResult {
-  skipped: boolean
-}
 export interface VaultListResult {
   items?: VaultItem[]
 }
@@ -4673,116 +4557,6 @@ export interface ProjectsProjectSessionsParams {
 export interface ProjectsProjectSessionsResult {
   project?: ProjectTreeNode | null
 }
-/** ``knownRevision``: the spritesheet revision the caller already holds (send-once bytes). */
-export interface PetInfoParams {
-  profile?: string | null
-  knownRevision?: string | null
-}
-/** ``server._pet_sprite_payload`` behind ``enabled``; every sprite field is absent when the pet display is off, ``spritesheetBase64`` is elided when ``spritesheetUnchanged``. */
-export interface PetInfoResult {
-  enabled: boolean
-  slug?: string | null
-  displayName?: string | null
-  mime?: string | null
-  spritesheetBase64?: string | null
-  spritesheetRevision?: string | null
-  spritesheetUnchanged?: boolean | null
-  frameW?: number | null
-  frameH?: number | null
-  framesPerState?: number | null
-  framesByState?: Record<string, number> | null
-  framesByRow?: Record<string, number> | null
-  loopMs?: number | null
-  scale?: number | null
-  stateRows?: string[] | null
-  [key: string]: unknown
-}
-export interface PetInfoMetaResult {
-  enabled: boolean
-  slug?: string | null
-  displayName?: string | null
-  scale?: number | null
-  spritesheetRevision?: string | null
-}
-/** ``graphics`` opts into the kitty payload when the TTY speaks it; ``cols`` overrides the width. */
-export interface PetCellsParams {
-  profile?: string | null
-  state?: string | null
-  cols?: number | null
-  graphics?: boolean
-  terminal?: 'kitty' | 'unicode'
-}
-/** Unicode: ``frames`` is frame → row → cell ``[tr,tg,tb,ta, br,bg,bb,ba]``; kitty (``graphics`` set): ``frames`` are transmit escapes and ``placeholder`` the text grid. */
-export interface PetCellsResult {
-  enabled: boolean
-  slug?: string | null
-  displayName?: string | null
-  state?: string | null
-  cols?: number | null
-  frameMs?: number | null
-  frames?: number[][][][] | string[] | null
-  scale?: number | null
-  graphics?: string | null
-  imageId?: number | null
-  color?: string | null
-  rows?: number | null
-  placeholder?: string[] | null
-}
-export interface PetGalleryParams {
-  profile?: string | null
-  localOnly?: boolean
-}
-export interface PetGalleryResult {
-  enabled: boolean
-  active?: string
-  pets?: PetGalleryEntry[]
-}
-export interface PetGalleryEntry {
-  slug: string
-  displayName: string
-  installed: boolean
-  spritesheetUrl?: string
-  curated?: boolean | null
-  generated?: boolean
-}
-export interface PetSlugParams {
-  profile?: string | null
-  slug: string
-}
-export interface PetSlugResult {
-  ok: boolean
-  slug: string
-  displayName?: string | null
-}
-export interface PetRenameParams {
-  profile?: string | null
-  slug: string
-  name: string
-}
-export interface PetExportResult {
-  ok: boolean
-  filename: string
-  zipBase64: string
-}
-/** ``url``: spritesheet source for a not-yet-installed pet. */
-export interface PetThumbParams {
-  profile?: string | null
-  slug: string
-  url?: string | null
-}
-export interface PetThumbResult {
-  ok: boolean
-  slug: string
-  dataUri?: string | null
-}
-export interface PetScaleParams {
-  profile?: string | null
-  scale?: unknown
-}
-export interface PetScaleResult {
-  ok: boolean
-  scale: number
-}
 export type PublicUrlGetParams = Record<string, never>
 export interface PublicUrlState {
   url?: string | null
@@ -4826,10 +4600,9 @@ export interface VoiceAside {
   spoken: boolean
   mode?: 'live' | 'chained' | null
 }
-/** ``status`` is absent only on the typed-stop-phrase reply (``voice_stopped``). After a truncation the survivor row ids let the client rebind its cached ``rowId``s (``None`` map entries: drop the cached id). ``turn_isolation`` marks a compute-host dispatch. */
+/** After a truncation the survivor row ids let the client rebind its cached ``rowId``s (``None`` map entries: drop the cached id). ``turn_isolation`` marks a compute-host dispatch. */
 export interface PromptSubmitResult {
   status?: PromptSubmitStatus | null
-  voice_stopped?: boolean | null
   user_row_id?: number | null
   survivor_user_row_ids?: (number | null)[] | null
   survivor_row_id_map?: Record<string, number | null> | null
@@ -5092,141 +4865,6 @@ export interface ApprovalRulesRevokeParams {
 }
 export interface ApprovalRulesRevokeResult {
   ok: boolean
-}
-export interface VoiceToggleParams {
-  action?: VoiceToggleAction
-  profile?: string | null
-}
-export type VoiceToggleAction = 'status' | 'on' | 'off' | 'tts'
-/** ``methods_voice.py::_voice_status_payload`` (+ the requirements probe on ``status``, the spoken stop hint on ``on``). */
-export interface VoiceToggleResult {
-  enabled: boolean
-  record_key: string
-  tts: boolean
-  stop_hint?: string | null
-  available?: boolean | null
-  audio_available?: boolean | null
-  stt_available?: boolean | null
-  details?: string | null
-}
-export interface VoiceRecordParams {
-  action?: VoiceRecordAction
-  session_id?: string | null
-  profile?: string | null
-}
-export type VoiceRecordAction = 'start' | 'stop'
-export interface VoiceRecordResult {
-  status: VoiceRecordStatus
-  reason?: string | null
-}
-export type VoiceRecordStatus = 'recording' | 'stopped' | 'busy'
-/** ``text`` is spoken; ``stop`` cuts what this host is reading instead (read-aloud turned off). */
-export interface VoiceTtsParams {
-  text?: string
-  stop?: boolean
-  profile?: string | null
-}
-export interface VoiceTtsResult {
-  status: string
-}
-/** ``surface`` names the caller ("tui" | "gui"); ``persist`` is the explicit gesture that also flips ``wake_word.enabled`` on; ``client_capture`` asks for PCM streamed via wake.feed. */
-export interface WakeStartParams {
-  surface?: string | null
-  persist?: boolean | null
-  client_capture?: boolean | null
-  session_id?: string | null
-  profile?: string | null
-  persist_if?: string | null
-}
-/** ``started: false`` carries ``reason`` (unavailable / disabled / disabled_for_surface / owned / unheard: no phrase can be heard, each listed in ``unheard`` / disabled_elsewhere: another surface turned wake_word.enabled off while this gesture armed); ``sample_rate`` / ``frame_length`` describe the PCM frames the armed detector expects. */
-export interface WakeStartResult {
-  started: boolean
-  reason?: string | null
-  hint?: string | null
-  phrase?: string | null
-  provider?: string | null
-  owner_surface?: string | null
-  enabled_persisted?: boolean | null
-  persist_error?: string | null
-  persist_if?: string | null
-  capture?: string | null
-  sample_rate?: number | null
-  frame_length?: number | null
-  unheard?: WakeUnheardPhrase[] | null
-}
-/** ``speech/wake_word/phrases.py::UnheardPhrase`` — an agent's wake phrase the listener will not answer to. ``reason``: ``cannot_spell`` (the keyword model has no pieces for it) or ``taken_by`` (another agent, named in ``taken_by``, keeps the same keyword). */
-export interface WakeUnheardPhrase {
-  phrase: string
-  profile: string
-  reason: string
-  taken_by?: string | null
-}
-export interface WakeStopParams {
-  persist?: boolean | null
-  profile?: string | null
-}
-export interface WakeStopResult {
-  reason?: string | null
-  stopped: boolean
-  disabled_persisted: boolean
-}
-export interface WakeControlParams {
-  profile?: string | null
-}
-export interface WakePauseResult {
-  reason?: string | null
-  paused: boolean
-}
-export interface WakeResumeResult {
-  reason?: string | null
-  resumed: boolean
-}
-export interface WakeStatusParams {
-  surface?: string | null
-  client_capture?: boolean | null
-  profile?: string | null
-}
-/** ``enabled`` is config truth; ``listening`` is this caller's armed detector; ``audio_silent`` means armed but deaf (see ``hint``); ``engine_error`` is the armed engine's current failure. */
-export interface WakeStatusResult {
-  listening: boolean
-  owned_by_caller: boolean
-  owner_surface?: string | null
-  phrase: string
-  provider: string
-  configured_surface: string
-  input_device: WakeInputDevice
-  available: boolean
-  hint: string
-  enabled: boolean
-  audio_silent: boolean
-  engine_error?: string
-  capture: string
-  local_input_available: boolean
-  sample_rate: number
-  frame_length: number
-  unheard?: WakeUnheardPhrase[] | null
-}
-/** ``speech/wake_word/listener.py::_describe_input_device`` — PortAudio diagnostics for the configured mic. */
-export interface WakeInputDevice {
-  selector?: number | string | null
-  name?: string | null
-  error?: string | null
-  max_input_channels?: number | null
-  default_samplerate?: number | null
-  hostapi_index?: number | null
-  hostapi?: string | null
-  [key: string]: unknown
-}
-/** ``pcm`` (or the ``pcm_b64`` alias): base64 int16 mono little-endian, 16 kHz only. */
-export interface WakeFeedParams {
-  pcm?: string | null
-  pcm_b64?: string | null
-  sample_rate?: number | null
-  profile?: string | null
-}
-export interface WakeFeedResult {
-  reason?: string | null
-  fed: boolean
 }
 export interface SessionCreateParams {
   profile?: string | null
@@ -7824,18 +7462,12 @@ export interface CanonicalCorrectionParams {
   text: string
   voice_aside?: VoiceAside | null
 }
-/** ``session.steer`` / ``session.redirect``: the correction verdict, or ``{voice_stopped: true}`` when the busy-time text was a bare stop phrase that ended the LOCAL voice chat. */
-export type CanonicalCorrectionResult = CanonicalCorrectionAck | CanonicalVoiceStopped
 export interface CanonicalCorrectionAck {
   status: 'queued' | 'redirected' | 'rejected'
   text: string
   execution_generation: number
   authority_epoch: number
   delivered?: false | null
-}
-/** A bare stop phrase typed while the session's voice chat is on: the chat ended, nothing was admitted (TUI-26). */
-export interface CanonicalVoiceStopped {
-  voice_stopped: true
 }
 export interface CanonicalEventsParams {
   profile?: string | null
@@ -7911,8 +7543,6 @@ export interface CanonicalModelOverride {
   provider?: string | null
   reasoning?: string | null
 }
-/** ``prompt.submit``: the admission receipt, or ``{voice_stopped: true}``. */
-export type CanonicalSubmitResult = CanonicalSubmitReceipt | CanonicalVoiceStopped
 export interface CanonicalSubmitReceipt {
   admission_id: string
   ref: CanonicalSessionRef
@@ -8646,66 +8276,6 @@ export interface ClarifyResult {
   answers?: Record<string, string | null> | null
   outcome?: 'submitted' | 'timed_out' | 'cancelled' | null
 }
-/** ``card`` is the beat's data (``agent/onboarding_flow.py::BEATS``): name, theme, connectors and plugins have their own shape; layout, tour and build carry ``options``. ``tool_call_id`` is the setup_beat call the card belongs to: only that transcript row draws it. */
-export interface SetupBeatRequestParams {
-  session_id: string
-  beat: SetupBeat
-  question?: string | null
-  tool_call_id?: string | null
-  card: SetupNameCard | SetupThemeCard | SetupOptionsCard | SetupConnectorsCard | SetupPluginsCard
-}
-export type SetupBeat = 'name' | 'theme' | 'layout' | 'connectors' | 'plugins' | 'tour' | 'build'
-export interface SetupNameCard {
-  suggested?: string | null
-}
-export interface SetupThemeCard {
-  picker: string
-}
-export interface SetupOptionsCard {
-  options: SetupOption[]
-}
-export interface SetupOption {
-  id: string
-  label: string
-}
-export interface SetupConnectorsCard {
-  suggested: string[]
-}
-export interface SetupPluginsCard {
-  plugins: string[]
-}
-/** ``answer`` holds the shown beat's picks; ids must be one of the card's options (the backend rejects any other answer). ``said`` is composer text typed while the name card waited: the name. ``wrote_instead``: the user sent a message instead of answering; the backend ends the turn and the client sends that message as the next one. A response with none of these, or none within 300 s, closes the card unanswered. */
-export interface SetupBeatResult {
-  answer?: SetupNameAnswer | SetupThemeAnswer | SetupLayoutAnswer | SetupConnectorsAnswer | SetupPluginsAnswer | SetupTourAnswer | SetupBuildAnswer | null
-  said?: string | null
-  wrote_instead?: boolean
-}
-export interface SetupNameAnswer {
-  name: string
-}
-export interface SetupThemeAnswer {
-  accent?: string | null
-  mode?: string | null
-}
-export interface SetupLayoutAnswer {
-  layout: string
-}
-export interface SetupConnectorsAnswer {
-  connected: string[]
-  newly_connected?: string[]
-}
-export interface SetupPluginsAnswer {
-  installed: string[]
-  label?: string | null
-}
-export interface SetupTourAnswer {
-  tour: string
-  label?: string | null
-}
-export interface SetupBuildAnswer {
-  build: string
-  label?: string | null
-}
 /** ``tui_gateway/server.py::_approval_request_payload`` — the command is redacted server-side. ``kind`` selects the card; absent means ``command``. A sandbox asks for a folder with ``access`` (``path``, and ``access`` read or read_write) and for a site with ``network`` (``host``, and an optional display ``label``). ``risk`` is one short line shown under the folder or site. On those two kinds ``once`` allows until the sandbox is switched off and ``always`` saves the rule; a ``deny`` answer may carry the user's ``reason``. An ``access`` request without a ``path`` and a ``network`` request without a ``host`` are refused: the desktop answers with an error and shows no card. A card that outlives its turn stays on screen only while its sender lists it in ``approval.pending``: the desktop removes a card that list does not name. */
 export interface ApprovalRequestParams {
   session_id: string
@@ -8763,15 +8333,7 @@ export interface VaultCodeRequestParams {
   site?: string | null
   hint?: string | null
 }
-export interface ReadRangeRequestParams {
-  session_id: string
-  start?: number | null
-  count?: number | null
-}
-export interface EmptyRequestParams {
-  session_id: string
-}
-/** ``tools/drive_preview_tool.py`` and ``tools/annotate_preview_tool.py`` field sets. */
+/** The in-app browser preview's action fields; ``vault`` is ``browser_vault``'s preview transport. */
 export interface PreviewActRequestParams {
   session_id: string
   action: string
@@ -8792,53 +8354,6 @@ export interface PreviewVaultOperation {
   operation: 'open' | 'evaluate' | 'close'
   target?: string | null
   expression?: string | null
-}
-/** ``tools/tour_tool.py`` field set. */
-export interface TourRequestParams {
-  session_id: string
-  action: string
-  surface?: string | null
-  selector?: string | null
-  title?: string | null
-  text?: string | null
-  side?: string | null
-  steps?: TourStep[] | null
-  step_index?: number | null
-  preset?: TourPreset | null
-}
-export interface TourStep {
-  selector?: string | null
-  title?: string | null
-  text?: string | null
-  side?: string | null
-  [key: string]: unknown
-}
-/** Which built-in tour ``start`` without steps runs. */
-export type TourPreset = 'quick' | 'full'
-/** ``tools/set_theme_tool.py`` values; accent is a swatch id, ``theme`` or ``#rrggbb``. */
-export interface ThemeApplyRequestParams {
-  session_id: string
-  accent?: string | null
-  mode?: ThemeMode | null
-  layout?: string | null
-}
-export type ThemeMode = 'light' | 'dark' | 'system'
-export interface ThemePickRequestParams {
-  session_id: string
-  picker: ThemePicker
-}
-export type ThemePicker = 'accent' | 'layout'
-/** ``picked`` once the user chose (already applied); ``cancelled`` when the card was dismissed. A response with neither is a cancel. */
-export interface ThemePickResult {
-  picked?: ThemeValues | null
-  said?: string | null
-  cancelled?: boolean | null
-}
-/** What the renderer applied. ``accent`` is a swatch id, ``custom:#rrggbb``, or null for the theme's own. */
-export interface ThemeValues {
-  accent?: string | null
-  mode?: ThemeMode | null
-  layout?: string | null
 }
 /** ``ctx.request_client`` (``hermes_cli/plugin_rpc.py``): a plugin's Python half asking its own desktop half. ``plugin`` is the sender's plugin id (the host routes on it, a plugin can only ask its own half); ``payload`` is the plugin's own JSON. */
 export interface PluginRequestParams {
@@ -8991,13 +8506,6 @@ export interface GatewayReadyPayload {
   profile_skins?: Record<string, SkinPayload> | null
   resumed_handshake?: boolean | null
 }
-/** ``agent/onboarding_record.py::_transition``: the run ``run_id`` stopped being in progress. ``stored_session_id`` is its chat at the compression tip. ``done``: the first-task card was answered; ``skipped``: Skip setup; ``replaced``: a rerun opened a new run; ``deleted``: its chat was deleted. */
-export interface OnboardingEndedPayload {
-  run_id: string
-  stored_session_id: string
-  outcome: OnboardingOutcome
-}
-export type OnboardingOutcome = 'done' | 'skipped' | 'replaced' | 'deleted'
 /** ``hermes_cli/free_tier_bootstrap.py::SetupRecord.as_payload``. */
 export interface SetupReadyPayload {
   provider_configured: boolean
@@ -9267,13 +8775,6 @@ export interface NotificationClearPayload {
   key: string
   scope?: 'session' | 'account' | null
 }
-/** ``tools/tip_tool.py``. */
-export interface TipShowPayload {
-  selector: string
-  text: string
-  title?: string | null
-  side?: string | null
-}
 /** ``server._hydrate_resume_history``. */
 export interface SessionResumeProgressPayload {
   phase: string
@@ -9375,87 +8876,17 @@ export interface MoaPhasePayload {
   refs_total?: number | null
   aggregator?: string | null
 }
-/** ``tools/open_preview_tool.py``. */
-export interface PreviewOpenPayload {
-  url: string
-  label?: string
-}
-/** ``tools/preview_tool.py``; ``url`` '' closes every tab. */
-export interface PreviewClosePayload {
-  url?: string
-}
-/** ``tools/focus_pane_tool.py``. */
-export interface PaneRevealPayload {
-  pane: string
-  [key: string]: unknown
-}
-/** ``tools/react_to_message_tool.py``. */
-export interface MessageReactionPayload {
-  row_id: number
-  reactions: MessageReaction[]
-  role: string
-}
 /** ``session_notifications`` process_registry.on_output. */
 export interface TerminalOutputPayload {
   process_id: string
   chunk: string
-}
-export interface TerminalClosePayload {
-  process_id: string
 }
 /** ``methods_browser`` announce(); ``level``: info | warn | error. */
 export interface BrowserProgressPayload {
   message: string
   level: string
 }
-/** ``methods_voice._vr_on_status``; states come from the recorder (idle / listening / transcribing …). */
-export interface VoiceStatusPayload {
-  state: string
-}
-/** ``methods_voice`` voice.record ``on_partial`` — live STT text so far (``stt.streaming``). */
-export interface VoicePartialPayload {
-  text: string
-}
-/** ``methods_voice._vr_transcript`` / ``_deliver_fd_transcript`` / typed stop phrase in methods_prompt. */
-export interface VoiceTranscriptPayload {
-  text?: string | null
-  stop_phrase?: boolean | null
-  typed?: boolean | null
-  no_speech_limit?: boolean | null
-}
-/** ``methods_voice`` wake detector ``_on_detect``. */
-export interface WakeDetectedPayload {
-  phrase: string
-  profile?: string | null
-  start_new_session: boolean
-}
-/** ``change_watcher._pet_changed_payload`` — ``pet.info.meta``-shaped; ``{enabled: false}`` when off. */
-export interface PetChangedPayload {
-  enabled: boolean
-  slug?: string | null
-  displayName?: string | null
-  scale?: number | null
-  spritesheetRevision?: string | null
-  [key: string]: unknown
-}
-/** ``methods_session`` pet.generate: token-only init frame, then one per draft. */
-export interface PetGenerateProgressPayload {
-  token: string
-  count: number
-  index?: number | null
-  dataUri?: string | null
-  [key: string]: unknown
-}
-/** ``methods_session`` pet.hatch ``_on_progress``: ``{event, detail}`` or the parsed row form. */
-export interface PetHatchProgressPayload {
-  event: string
-  detail?: string | null
-  state?: string | null
-  done?: string | null
-  total?: string | null
-  [key: string]: unknown
-}
-/** ``change_watcher._CHANGE_WATCHES`` payload fn — ``{}`` for every watch except pet/groups/sessions/projects. */
+/** ``change_watcher._CHANGE_WATCHES`` payload fn — ``{}`` for every watch except groups/sessions/projects. */
 export type ChangeSignalPayload = Record<string, unknown>
 /** ``change_watcher._sessions_changed_payload``: names affected profile(s), monotonic per-profile ``seq``, and changed/deleted ``session_id``s (or ``full_refresh: true`` when rows cannot be attributed individually). All fields are optional so legacy empty ``{}`` payloads remain valid in both directions. */
 export interface SessionsChangedPayload {
@@ -10031,48 +9462,10 @@ export interface RpcMethods {
   'model.providers.test': { params: ModelProviderTestParams; result: ModelProviderTestResult }
   /** Save an API key for a provider and return its refreshed inventory row. */
   'model.save_key': { params: ModelSaveKeyParams; result: ModelSaveKeyResult }
-  /** Write onboarding.run in the root profile's config.yaml; answers the new state. */
-  'onboarding.set_run': { params: OnboardingSetRunParams; result: OnboardingRunStateResult }
-  /** Skip setup: end the session's onboarding run and close the card that waits. */
-  'onboarding.skip': { params: OnboardingSkipParams; result: OnboardingSkipResult }
-  /** Open the onboarding chat in the default profile: create it, write its run record and play the opening. */
-  'onboarding.start': { params: OnboardingStartParams; result: OnboardingStartResult }
-  /** Whether desktop first-run onboarding is due, and the chat in progress; reads the root profile's config. */
-  'onboarding.state': { params: OnboardingStateParams; result: OnboardingRunStateResult }
   /** Spill a large paste to a file and hand back the inline placeholder. */
   'paste.collapse': { params: PasteCollapseParams; result: PasteCollapseResult }
   /** Render a PDF's pages to PNG and queue them as images for the next turn. */
   'pdf.attach': { params: PdfAttachParams; result: PdfAttachResult }
-  /** Stop an in-flight pet generate/hatch by token (idempotent). */
-  'pet.cancel': { params: PetCancelParams; result: PetCancelResult }
-  /** Half-block cell frames (or a kitty placement) for one pet state. */
-  'pet.cells': { params: PetCellsParams; result: PetCellsResult }
-  /** Turn the pet display off from the desktop picker. */
-  'pet.disable': { params: ProfileParams; result: OkResult }
-  /** Export an installed pet as a re-importable .zip. */
-  'pet.export': { params: PetSlugParams; result: PetExportResult }
-  /** Petdex gallery + local install state (installed-only offline); localOnly skips the remote manifest. */
-  'pet.gallery': { params: PetGalleryParams; result: PetGalleryResult }
-  /** Candidate base looks for a new pet (draft step); drafts also stream via pet.generate.progress. */
-  'pet.generate': { params: PetGenerateParams; result: PetGenerateResult }
-  /** Whether pet generation is possible (a reference-capable image backend) and which providers. */
-  'pet.generate.status': { params: ProfileParams; result: PetGenerateStatusResult }
-  /** Turn a base draft into a full spritesheet pet; progress streams via pet.hatch.progress. */
-  'pet.hatch': { params: PetHatchParams; result: PetHatchResult }
-  /** Active pet for sprite renderers: spritesheet (base64) + frame geometry + state-row taxonomy. */
-  'pet.info': { params: PetInfoParams; result: PetInfoResult }
-  /** Cheap active-pet metadata used to avoid full payload refreshes. */
-  'pet.info.meta': { params: ProfileParams; result: PetInfoMetaResult }
-  /** Uninstall a pet (delete its directory); if it was active, turn the display off. */
-  'pet.remove': { params: PetSlugParams; result: PetSlugResult }
-  /** Rename a pet's display name + realign its slug/dir; follows the active slug in config. */
-  'pet.rename': { params: PetRenameParams; result: PetSlugResult }
-  /** Persist display.pet.scale (clamped to engine bounds) from the desktop slider. */
-  'pet.scale': { params: PetScaleParams; result: PetScaleResult }
-  /** Adopt a pet: install (if needed) + activate; writes display.pet.* to config. */
-  'pet.select': { params: PetSlugParams; result: PetSlugResult }
-  /** Idle-frame PNG data URI for the picker (desktop CSP breaks CDN <img>). */
-  'pet.thumb': { params: PetThumbParams; result: PetThumbResult }
   /** Cheapest liveness probe; answered on the WS reader thread even while every agent is mid-turn. */
   ping: { params: PingParams; result: PingResult }
   /** One curated plugin-catalog entry by name, from the backend's live catalog (cached, with the in-tree fallback and kill list); backs hermes://plugin/install?catalog= deep links. */
@@ -10331,24 +9724,6 @@ export interface RpcMethods {
   'vault.update': { params: VaultUpdateParams; result: VaultUpdateResult }
   /** Best known verification evidence for a cwd/session; read-only, never runs checks. */
   'verification.status': { params: VerificationStatusParams; result: VerificationStatusResult }
-  /** VAD-bounded push-to-talk; the transcript arrives as a voice.transcript event. */
-  'voice.record': { params: VoiceRecordParams; result: VoiceRecordResult }
-  /** /voice parity: report, flip voice mode on/off, or toggle speech output. */
-  'voice.toggle': { params: VoiceToggleParams; result: VoiceToggleResult }
-  /** Speak text through the backend TTS engine (barge-in aware). */
-  'voice.tts': { params: VoiceTtsParams; result: VoiceTtsResult }
-  /** Push client-captured PCM into the armed detector (mic-less remote backends). */
-  'wake.feed': { params: WakeFeedParams; result: WakeFeedResult }
-  /** Release the mic (e.g. while the desktop's browser captures audio). */
-  'wake.pause': { params: WakeControlParams; result: WakePauseResult }
-  /** Reclaim the mic after a pause; no-op if the listener isn't armed. */
-  'wake.resume': { params: WakeControlParams; result: WakeResumeResult }
-  /** Arm the wake-word listener for the calling surface; refusals explain why. */
-  'wake.start': { params: WakeStartParams; result: WakeStartResult }
-  /** Everything a client needs to draw the wake-word state and decide whether to (re)arm. */
-  'wake.status': { params: WakeStatusParams; result: WakeStatusResult }
-  /** Stop this surface's listener; persist also writes wake_word.enabled: false. */
-  'wake.stop': { params: WakeStopParams; result: WakeStopResult }
   /** Owner only. One request from the gateway to <public_url>/webapp/mcp-oauth/callback with a state nobody issued; Pal's own route answers 400. outcome says reachable, not_reachable, wrong_service or no_address. */
   'webapp.public_url.check': { params: PublicUrlGetParams; result: PublicUrlCheckResult }
   /** Owner only. The gateway's saved public https address (webapp.public_url), whether the Webapp routes that serve the sign-in callbacks are enabled, and a read-only suggestion from the tailnet (null when the Tailscale CLI is absent or fails). */
@@ -10615,27 +9990,8 @@ export const RPC_METHODS = [
   'model.providers.set_base_url',
   'model.providers.test',
   'model.save_key',
-  'onboarding.set_run',
-  'onboarding.skip',
-  'onboarding.start',
-  'onboarding.state',
   'paste.collapse',
   'pdf.attach',
-  'pet.cancel',
-  'pet.cells',
-  'pet.disable',
-  'pet.export',
-  'pet.gallery',
-  'pet.generate',
-  'pet.generate.status',
-  'pet.hatch',
-  'pet.info',
-  'pet.info.meta',
-  'pet.remove',
-  'pet.rename',
-  'pet.scale',
-  'pet.select',
-  'pet.thumb',
   'ping',
   'plugins.catalog.lookup',
   'plugins.list',
@@ -10765,15 +10121,6 @@ export const RPC_METHODS = [
   'vault.unlock',
   'vault.update',
   'verification.status',
-  'voice.record',
-  'voice.toggle',
-  'voice.tts',
-  'wake.feed',
-  'wake.pause',
-  'wake.resume',
-  'wake.start',
-  'wake.status',
-  'wake.stop',
   'webapp.public_url.check',
   'webapp.public_url.get',
   'webapp.public_url.set',
@@ -11084,7 +10431,7 @@ export interface CanonicalRpcMethods {
   'prompt.resume_queue': { params: CanonicalSessionParams; result: CanonicalSessionHandle }
   /** Hand a still-queued admission's text to the running turn's agent as a steer. The admission reads 'started' with that turn (pending snapshots mark it 'steering') and never runs on its own; it settles terminal 'steered' when the turn completes with its text, else 'interrupted' (its completion frame says 'cancelled', as an interrupted turn's does); a text the turn never consumed goes back to its queue place. Refusals: admission_started, session_idle, steer_unavailable (no agent to take it: the admission stays queued), unsupported_control, not_found. */
   'prompt.steer_queued': { params: CanonicalSteerQueuedParams; result: AdmissionStatus }
-  'prompt.submit': { params: CanonicalSubmitParams; result: CanonicalSubmitResult }
+  'prompt.submit': { params: CanonicalSubmitParams; result: CanonicalSubmitReceipt }
   /** Store this device's APNs token. device_id must be the id declared by client.hello on this connection. push_enabled is false while the install has no push credentials. */
   'push.register': { params: PushRegisterParams; result: PushRegisterResult }
   /** Remove this device's APNs token; removed is false when none was stored. */
@@ -11113,13 +10460,13 @@ export interface CanonicalRpcMethods {
   'session.mutate': { params: SessionMutateParams; result: SessionMutateResult }
   /** Local operator only: the owner deletes the ended sessions `hermes sessions prune` selected, skipping busy sessions and retained reset owners; or the dashboard's bulk delete of named sessions, or its sweep of empty ones. */
   'session.prune': { params: SessionPruneParams; result: SessionPruneResult }
-  'session.redirect': { params: CanonicalCorrectionParams; result: CanonicalCorrectionResult }
+  'session.redirect': { params: CanonicalCorrectionParams; result: CanonicalCorrectionAck }
   'session.resume': { params: CanonicalResumeParams; result: CanonicalSnapshot }
   /** Search a profile's visible conversations by session id, message text and title: id matches first, then message hits, then title matches, one hit per conversation. Internal sessions and hidden sessions other than the canonical Bot Chat never match. */
   'session.search': { params: SessionSearchParams; result: SessionSearchResult }
   /** The session.usage dict on demand: what main's classic CLI read off its agent. */
   'session.stats': { params: SessionStatsParams; result: SessionStats }
-  'session.steer': { params: CanonicalCorrectionParams; result: CanonicalCorrectionResult }
+  'session.steer': { params: CanonicalCorrectionParams; result: CanonicalCorrectionAck }
   'session.timeline': { params: CanonicalTimelineParams; result: CanonicalTimelinePage }
   /** One page of a stored conversation's display rows across its compression lineage (live rows and rows a compaction archived, each logical message once, and each compaction handoff as a `row_kind: 'compaction'` row at its position), from the oldest or the newest. Never attaches the caller. A page holds at most `limit` (1-500) rows, compaction rows included, plus up to 64 tool results of the call at its edge, and at most 2 MiB of JSON, cut between tool groups (a single larger row keeps only its role, kind, time, ids and the head of its text, and carries `truncated`). Oldest order: read on until a page is empty, then poll with the same `next_cursor` for the rows written since; `reset: true` means the rows the cursor covered changed shape, so the reply starts again from the first page. Latest order: read on until `next_cursor` is null; its cursor stays valid across later compactions and turns. A rotated lineage past `sessions.max_resume_messages` pages only its current segment (a cursor from before it crossed, or a latest-order cursor from before a compaction rotated that segment, answers `reset: true`). With `subagent_id`: a delegated child of the session (running: through the parent's roster; finished: through its stored row, when its ancestry reaches this conversation); a foreign or unknown child is `available: false`. Refusals: invalid_params (a cursor issued for another session, child or order, or not by this read), not_found, permission_denied, profile_mismatch. */
   'session.transcript': { params: StoredTranscriptParams; result: StoredTranscriptResult }
@@ -11391,30 +10738,16 @@ export interface ServerRequestMap {
   'plugin.request': { params: PluginRequestParams; result: PluginRequestResult }
   /** Click / type / scroll / annotate inside the in-app browser preview. */
   'preview.act': { params: PreviewActRequestParams; result: ValueResult }
-  /** Read the in-app browser preview's text (JSON text answer). */
-  'preview.read': { params: ReadRangeRequestParams; result: ValueResult }
   /** Masked value for a named env var (skills / setup flows). */
   secret: { params: SecretRequestParams; result: ValueResult }
-  /** The onboarding chat's card for one beat; blocks setup_beat until answered (300 s). */
-  setup_beat: { params: SetupBeatRequestParams; result: SetupBeatResult }
   /** Masked sudo password for the terminal tool. */
   sudo: { params: SudoRequestParams; result: ValueResult }
-  /** Read the visible in-app terminal buffer (JSON text answer). */
-  'terminal.read': { params: ReadRangeRequestParams; result: ValueResult }
-  /** Apply set_theme values in the window showing the session (JSON text answer). */
-  'theme.apply': { params: ThemeApplyRequestParams; result: ValueResult }
-  /** Show an accent or layout picker card in the chat and wait for the pick. */
-  'theme.pick': { params: ThemePickRequestParams; result: ThemePickResult }
-  /** Drive a guided tour highlight in the desktop renderer. */
-  tour: { params: TourRequestParams; result: ValueResult }
   /** A one-time / 2FA code the user reads from their device. */
   'vault.code': { params: VaultCodeRequestParams; result: ValueResult }
   /** Save a login for a site the agent is about to fill; the answer is JSON {identifier, password}. */
   'vault.save_login': { params: VaultSaveLoginRequestParams; result: ValueResult }
   /** Master password to unlock an external password manager for this session. */
   'vault.unlock_prompt': { params: VaultUnlockRequestParams; result: ValueResult }
-  /** Enumerate the native window below the app (JSON text answer). */
-  'window.read': { params: EmptyRequestParams; result: ValueResult }
 }
 export type ServerRequestMethod = keyof ServerRequestMap
 export const SERVER_REQUEST_METHODS = [
@@ -11427,18 +10760,11 @@ export const SERVER_REQUEST_METHODS = [
   'display.install.sudo',
   'plugin.request',
   'preview.act',
-  'preview.read',
   'secret',
-  'setup_beat',
   'sudo',
-  'terminal.read',
-  'theme.apply',
-  'theme.pick',
-  'tour',
   'vault.code',
   'vault.save_login',
-  'vault.unlock_prompt',
-  'window.read'
+  'vault.unlock_prompt'
 ] as const satisfies readonly ServerRequestMethod[]
 
 // ── Notifications (`event` frames) ──
@@ -11503,8 +10829,6 @@ export interface BackendGatewayEventMap {
   'message.delta': MessageDeltaPayload
   /** Interim assistant commentary (text beside tool calls) sealed as its own segment. */
   'message.interim': MessageInterimPayload
-  /** The agent reacted to a message; paint it live. */
-  'message.reaction': MessageReactionPayload
   /** A turn began streaming; an automation turn carries its async-result card. */
   'message.start': MessageStartPayload
   /** The MoA aggregator started. */
@@ -11523,26 +10847,12 @@ export interface BackendGatewayEventMap {
   'notification.clear': NotificationClearPayload
   /** Show / replace a keyed out-of-band notice (toast or status bar). */
   'notification.show': NotificationShowPayload
-  /** A first-run onboarding run ended; sent to every connected window. */
-  'onboarding.ended': OnboardingEndedPayload
   /** Pairing state moved; refetch pairing. */
   'pairing.changed': ChangeSignalPayload
-  /** Focus / reveal a named desktop pane. */
-  'pane.reveal': PaneRevealPayload
-  /** The active pet / its spritesheet changed (watcher). */
-  'pet.changed': PetChangedPayload
-  /** Pet base-draft generation progress. */
-  'pet.generate.progress': PetGenerateProgressPayload
-  /** Pet hatch (row drawing) progress. */
-  'pet.hatch.progress': PetHatchProgressPayload
   /** gateway_state.json moved; refetch platform status. */
   'platforms.changed': ChangeSignalPayload
   /** A plugin posted a card into the session (a note, no model turn). */
   'plugin.card': PluginCardPayload
-  /** Close the preview pane or one tab. */
-  'preview.close': PreviewClosePayload
-  /** Open a URL / file in the desktop preview pane. */
-  'preview.open': PreviewOpenPayload
   /** The hidden preview-restart agent finished. */
   'preview.restart.complete': SideAgentCompletePayload
   /** Progress line from the preview-restart agent. */
@@ -11597,12 +10907,8 @@ export interface BackendGatewayEventMap {
   'subagent.thinking': SubagentEventPayload
   /** A child called a tool. */
   'subagent.tool': SubagentEventPayload
-  /** An agent-owned background process closed. */
-  'terminal.close': TerminalClosePayload
   /** Legacy thinking-text chunk (thinking_callback). */
   'thinking.delta': StreamDeltaPayload
-  /** Point at a desktop element with a one-line tip bubble. */
-  'tip.show': TipShowPayload
   /** Full todo snapshot after a todo tool ran. */
   'todo.updated': TodoUpdatedPayload
   /** A tool call finished: parsed result, summary, optional diff / todo snapshot. */
@@ -11615,16 +10921,6 @@ export interface BackendGatewayEventMap {
   'tool.progress': ToolProgressPayload
   /** A tool call began (stable id + full args). */
   'tool.start': ToolStartPayload
-  /** Barge-in: the spoken interjection interrupted the turn; no payload. */
-  'voice.interrupted': Record<string, never>
-  /** Live STT text so far while the user is still speaking. */
-  'voice.partial': VoicePartialPayload
-  /** Voice recorder state changed. */
-  'voice.status': VoiceStatusPayload
-  /** A voice capture produced text (or a stop phrase / silence limit). */
-  'voice.transcript': VoiceTranscriptPayload
-  /** A wake phrase fired. */
-  'wake.detected': WakeDetectedPayload
 }
 export type BackendGatewayEventName = keyof BackendGatewayEventMap
 export const GATEWAY_EVENT_TYPES = [
@@ -11658,7 +10954,6 @@ export const GATEWAY_EVENT_TYPES = [
   'message.complete',
   'message.delta',
   'message.interim',
-  'message.reaction',
   'message.start',
   'moa.aggregating',
   'moa.phase',
@@ -11668,16 +10963,9 @@ export const GATEWAY_EVENT_TYPES = [
   'notice',
   'notification.clear',
   'notification.show',
-  'onboarding.ended',
   'pairing.changed',
-  'pane.reveal',
-  'pet.changed',
-  'pet.generate.progress',
-  'pet.hatch.progress',
   'platforms.changed',
   'plugin.card',
-  'preview.close',
-  'preview.open',
   'preview.restart.complete',
   'preview.restart.progress',
   'projects.changed',
@@ -11705,18 +10993,11 @@ export const GATEWAY_EVENT_TYPES = [
   'subagent.start',
   'subagent.thinking',
   'subagent.tool',
-  'terminal.close',
   'thinking.delta',
-  'tip.show',
   'todo.updated',
   'tool.complete',
   'tool.generating',
   'tool.output_risk',
   'tool.progress',
-  'tool.start',
-  'voice.interrupted',
-  'voice.partial',
-  'voice.status',
-  'voice.transcript',
-  'wake.detected'
+  'tool.start'
 ] as const satisfies readonly BackendGatewayEventName[]

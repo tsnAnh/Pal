@@ -93,8 +93,8 @@ def test_live_bot_chat_stream_holds_back_partial_silence_marker(monkeypatch):
         ["NO way,", " here is the answer."], "NO way, here is the answer.")
 
 
-def test_live_bot_chat_stream_never_shows_or_speaks_a_closing_silence_marker(monkeypatch):
-    """A marker closing a real reply is held line-wise: no delta and no TTS chunk carries it,
+def test_live_bot_chat_stream_never_shows_a_closing_silence_marker(monkeypatch):
+    """A marker closing a real reply is held line-wise: no delta carries it,
     while a last line that only starts like one ("NO problem", "NOTE: done", "NO") arrives whole."""
     events = []
     monkeypatch.setattr(srv, "_emit", lambda event, _sid, payload=None: events.append((event, payload)))
@@ -103,7 +103,6 @@ def test_live_bot_chat_stream_never_shows_or_speaks_a_closing_silence_marker(mon
 
     def _run(chunks):
         events.clear()
-        spoken = []
 
         def run_conversation(_message, **kwargs):
             for chunk in chunks:
@@ -113,17 +112,15 @@ def test_live_bot_chat_stream_never_shows_or_speaks_a_closing_silence_marker(mon
         agent = SimpleNamespace(_session_title_hint="Bot Chat", run_conversation=run_conversation)
         session = {"pending_title": None, "session_key": "k", "history_lock": contextlib.nullcontext(), "agent": agent}
         st = srv._TurnRun(agent=agent, one_turn_restore=None, terminal_callback=None, receipt_committed=True)
-        st.tts_queue = SimpleNamespace(put=spoken.append)
         srv._invoke_agent("sid", session, st, "ping", "ping", None, [], None, None)
-        return [p["text"] for e, p in events if e == "message.delta"], spoken
+        return [p["text"] for e, p in events if e == "message.delta"]
 
     for chunks in (["Paris.", "\n\nNO", "_RE", "PLY"], ["Paris.\n", "\n[SIL", "ENT]\n"]):
-        deltas, spoken = _run(chunks)
+        deltas = _run(chunks)
         assert "".join(deltas).strip() == "Paris."
-        assert "".join(spoken).strip() == "Paris."
-        assert not any(c in "".join(deltas + spoken) for c in ("NO", "SIL", "["))
+        assert not any(c in "".join(deltas) for c in ("NO", "SIL", "["))
 
     for tail in ("NO problem", "NOTE: done", "NO"):
         chunks = ["Paris.", "\n\nNO", tail[2:]] if len(tail) > 2 else ["Paris.", "\n\nNO"]
-        deltas, spoken = _run(chunks)
-        assert "".join(deltas) == "".join(spoken) == f"Paris.\n\n{tail}"
+        deltas = _run(chunks)
+        assert "".join(deltas) == f"Paris.\n\n{tail}"

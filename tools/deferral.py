@@ -30,7 +30,7 @@ from typing import Any, Dict, Iterable, List, Optional, Tuple
 
 from hermes_cli import config as hermes_config
 from tools.registry import tool_error
-from tools.toolsets import BUILTIN_TOOL_NAMES, CLIENT_SURFACE_TOOLSETS, CROSS_SURFACE_TOOLSETS, TOOLSET_SESSION_PLATFORMS
+from tools.toolsets import BUILTIN_TOOL_NAMES, CROSS_SURFACE_TOOLSETS, GUI_SESSION_TOOLSETS, TOOLSET_SESSION_PLATFORMS
 from tools.tool_search_catalog import (
     BRIDGE_TOOL_NAMES, CHARS_PER_TOKEN, TOOL_CALL_NAME, TOOL_DESCRIBE_NAME, TOOL_SEARCH_NAME,
     CatalogEntry, Resolution, asks_to_publish, resolve_search, _fn, _listing_group_label, _registry_entry,
@@ -295,7 +295,7 @@ def session_unavailable_error(name: str, session_tool_names: Optional[Iterable[s
     """The unavailability message when a core tool is missing from the session's own tool list,
     whether or not ``defer:`` moved it behind the bridge; None without session context, when
     the session carries it, or for MCP/plugin/unregistered names (an absent one may be a stale
-    catalog that ``tool_search`` can still refresh). A missing GUI surface keeps its own reason."""
+    catalog that ``tool_search`` can still refresh). A missing app surface keeps its own reason."""
     if session_tool_names is None or name in set(session_tool_names):
         return None
     if name not in BUILTIN_TOOL_NAMES or _registry_entry(name) is None:
@@ -434,8 +434,8 @@ EAGER_TOOL_NAMES = frozenset({
     "clarify", "memory", "skills_list", "skill_view", "execute_code", "browser_exec",
 })
 
-# GUI-session toolsets (desktop panes, project, catalog, onboarding); iphone is cross-surface.
-_GUI_SURFACE_TOOLSETS = (CLIENT_SURFACE_TOOLSETS | TOOLSET_SESSION_PLATFORMS.keys()) - CROSS_SURFACE_TOOLSETS
+# Toolsets only an app surface's sessions carry; iphone is cross-surface.
+_SURFACE_GATED_TOOLSETS = (GUI_SESSION_TOOLSETS | TOOLSET_SESSION_PLATFORMS.keys()) - CROSS_SURFACE_TOOLSETS
 
 
 def is_deferrable_tool_name(name: str) -> bool:
@@ -888,15 +888,15 @@ def scoped_deferrable_names(tool_defs: list[dict[str, Any]]) -> frozenset[str]:
 
 
 def out_of_scope_reason(name: str) -> Optional[str]:
-    """Fail-fast reason for a registered session-gated GUI tool outside this session's
+    """Fail-fast reason for a registered surface-gated tool outside this session's
     scope (#120413). The generic scope block ("not available ... Use tool_search") sends
     the model on a round-trip tool_search can never satisfy — the tool is not in this
     session's catalog at all. Name the missing surface instead. None for anything else
     (the generic message still applies). Fail-open: never raises."""
     try:
-        if _registry_toolset(name) in _GUI_SURFACE_TOOLSETS:
-            return (f"'{name}' needs a desktop-app session with a GUI surface (preview/terminal panes). "
-                    "This session has none: use it only from the Hermes desktop app, not via tool_search.")
+        if _registry_toolset(name) in _SURFACE_GATED_TOOLSETS:
+            return (f"'{name}' exists only in sessions of the Hermes app surface it belongs to. "
+                    "This session is not one: do not look for it with tool_search.")
     except Exception:
         pass
     return None

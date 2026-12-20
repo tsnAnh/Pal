@@ -52,7 +52,6 @@
   "/paste": false,
   "/pause": true,
   "/personality": true,
-  "/pet": false,
   "/plan": true,
   "/platforms": true,
   "/plugins": false,
@@ -100,7 +99,6 @@
   "/verbose": true,
   "/version": true,
   "/voice": true,
-  "/wake": false,
   "/whoami": true,
   "/worktree": false
 }

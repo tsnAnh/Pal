@@ -185,7 +185,7 @@ class TestStdioReconfigureErrorHandling:
 
 
 @pytest.mark.parametrize("path", [current_path(entry) for entry in (
-    "hermes_cli/main.py", "run_agent.py", "acp_adapter/entry.py",
+    "hermes_cli/main.py", "run_agent.py",
     "gateway/run.py", "cli.py",
 )])
 def test_entrypoint_executes_bootstrap_before_application_imports(tmp_path, path):
@@ -295,7 +295,7 @@ print('reached-pm')
 
 
 @pytest.mark.parametrize("path", [current_path(entry) for entry in (
-    "hermes_cli/main.py", "run_agent.py", "acp_adapter/entry.py",
+    "hermes_cli/main.py", "run_agent.py",
     "gateway/run.py", "cli.py",
     "agent/managed_worker.py", "hermes_cli/kanban_worker_client.py",
 )])

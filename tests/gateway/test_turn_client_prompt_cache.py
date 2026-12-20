@@ -186,7 +186,6 @@ async def test_queued_reply_follows_the_submitter_not_the_launch_or_last_viewer(
         assert current['messages'][:len(previous['messages'])] == previous['messages']
     hint = video['messages'][-1]['content']
     assert 'Markdown renders' in hint and 'MEDIA:/absolute/path/to/file' in hint
-    assert 'desktop_preview' not in hint
     assert archive['messages'][-1]['content'] == 'archive'
     assert 'terminal UI (TUI)' in tui['messages'][-1]['content']
     assert 'cli' in back['messages'][-1]['content'] and 'superseded' in back['messages'][-1]['content']

@@ -1,12 +1,7 @@
 """video_generate dynamic schema — capability-gated params (#95681 diet).
 
-Mirrors tests/tools/test_image_generate_schema.py (#97057). Coverage is
-guaranteed two ways:
-1. every in-tree video_gen plugin's capabilities() must declare EVERY axis
-   the schema builder reads (a new axis added to the builder without fleet
-   declarations fails here);
-2. every FAL video family must carry the per-family keys the fal provider's
-   active-model capabilities() resolution reads;
+Mirrors tests/tools/test_image_generate_schema.py (#97057): the provider ABC's default
+capabilities() declares every axis the schema builder reads.
 """
 import os
 import sys
@@ -34,46 +29,7 @@ CAPABILITY_AXES = (
     "max_reference_images",
 )
 
-# Per-family keys the FAL provider's capabilities() resolution reads.
-FAL_FAMILY_KEYS = ("durations", "aspect_ratios", "resolutions", "audio",
-                   "negative", "seed")
-
-
-class TestFleetCapabilityCoverage(unittest.TestCase):
-    def test_every_provider_declares_every_axis(self):
-        """Instantiate each in-tree provider class and check the RETURNED
-        capabilities dict — source grep can't see inherited keys."""
-        checked = 0
-        # fal
-        from plugins.video_gen.fal import FALVideoGenProvider
-
-        caps = FALVideoGenProvider().capabilities()
-        for axis in CAPABILITY_AXES:
-            self.assertIn(axis, caps, f"fal missing {axis}")
-        checked += 1
-        # xai
-        from plugins.video_gen.xai import XAIVideoGenProvider
-
-        caps = XAIVideoGenProvider().capabilities()
-        for axis in CAPABILITY_AXES:
-            self.assertIn(axis, caps, f"xai missing {axis}")
-        checked += 1
-        # deepinfra
-        from plugins.video_gen.deepinfra import DeepInfraVideoGenProvider
-
-        caps = DeepInfraVideoGenProvider().capabilities()
-        for axis in CAPABILITY_AXES:
-            self.assertIn(axis, caps, f"deepinfra missing {axis}")
-        checked += 1
-        # openrouter
-        from plugins.video_gen.openrouter import OpenRouterVideoGenProvider
-
-        caps = OpenRouterVideoGenProvider().capabilities()
-        for axis in CAPABILITY_AXES:
-            self.assertIn(axis, caps, f"openrouter missing {axis}")
-        checked += 1
-        self.assertGreaterEqual(checked, 4)
-
+class TestCapabilityDefaults(unittest.TestCase):
     def test_abc_default_fails_closed(self):
         from agent.video_gen_provider import VideoGenProvider
 
@@ -91,27 +47,6 @@ class TestFleetCapabilityCoverage(unittest.TestCase):
             self.assertFalse(caps.get(axis), axis)
         for axis in CAPABILITY_AXES:
             self.assertIn(axis, caps, f"ABC default missing {axis}")
-
-    def test_every_fal_family_declares_per_family_keys(self):
-        from plugins.video_gen.fal import FAL_FAMILIES
-
-        for fam, meta in FAL_FAMILIES.items():
-            with self.subTest(family=fam):
-                for key in FAL_FAMILY_KEYS:
-                    self.assertIn(key, meta, f"{fam} missing {key}")
-                self.assertTrue(
-                    meta.get("text_endpoint") or meta.get("image_endpoint") or (meta.get("audio_input") or {}).get("endpoint"),
-                    f"{fam} declares no endpoint",
-                )
-                # Audio truth model: "audio" means a generate_audio TOGGLE
-                # exists; "audio_native" means audio is ALWAYS ON with no
-                # toggle. A family may have neither (silent model) but
-                # never both — that would be contradictory.
-                self.assertFalse(
-                    meta.get("audio") and meta.get("audio_native"),
-                    f"{fam}: audio toggle and always-on are mutually "
-                    "exclusive",
-                )
 
     def test_always_on_audio_surfaces_in_description_not_param(self):
         """Maintainer catch (H3 has audio!): families whose audio is

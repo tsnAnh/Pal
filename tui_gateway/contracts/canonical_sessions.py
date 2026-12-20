@@ -4,7 +4,7 @@ Reuse upstream authority-only value shapes; these overrides do not widen METHODS
 """
 from typing import Literal
 
-from pydantic import Field, RootModel
+from pydantic import Field
 
 from .base import JsonValue, Params, Result
 from .common import (
@@ -326,22 +326,9 @@ class CanonicalSubmitParams(CanonicalSessionParams):
     mentions: list[str] | None = None
 
 
-class CanonicalVoiceStopped(Result):
-    """A bare stop phrase typed while the session's voice chat is on: the chat ended, nothing was
-    admitted (TUI-26)."""
-
-    voice_stopped: Literal[True]
-
-
 class CanonicalSubmitReceipt(AdmissionStatus):
     status: Literal['queued', 'started', 'unknown', 'terminal', 'turn', 'steered']
     mentions: list[MentionDelivery] | None = None  # one entry per distinct accepted id, in input order
-
-
-class CanonicalSubmitResult(RootModel):
-    """``prompt.submit``: the admission receipt, or ``{voice_stopped: true}``."""
-
-    root: CanonicalSubmitReceipt | CanonicalVoiceStopped
 
 
 class CanonicalSteerQueuedParams(CanonicalSessionParams):
@@ -385,13 +372,6 @@ class CanonicalCorrectionAck(Result):
     delivered: Literal[False] | None = None
 
 
-class CanonicalCorrectionResult(RootModel):
-    """``session.steer`` / ``session.redirect``: the correction verdict, or ``{voice_stopped: true}``
-    when the busy-time text was a bare stop phrase that ended the LOCAL voice chat."""
-
-    root: CanonicalCorrectionAck | CanonicalVoiceStopped
-
-
 class CanonicalApprovalParams(CanonicalSessionParams):
     execution_generation: int | None = None
     prompt_id: str
@@ -433,11 +413,11 @@ for _name, _params, _result in (
     ('session.resume', CanonicalResumeParams, CanonicalSnapshot),
     ('session.list', CanonicalListParams, CanonicalListResult),
     ('session.interrupt', CanonicalInterruptParams, CanonicalSessionHandle),
-    ('session.steer', CanonicalCorrectionParams, CanonicalCorrectionResult),
-    ('session.redirect', CanonicalCorrectionParams, CanonicalCorrectionResult),
+    ('session.steer', CanonicalCorrectionParams, CanonicalCorrectionAck),
+    ('session.redirect', CanonicalCorrectionParams, CanonicalCorrectionAck),
     ('session.events.since', CanonicalEventsParams, CanonicalEventsResult),
     ('session.timeline', CanonicalTimelineParams, CanonicalTimelinePage),
-    ('prompt.submit', CanonicalSubmitParams, CanonicalSubmitResult),
+    ('prompt.submit', CanonicalSubmitParams, CanonicalSubmitReceipt),
     ('approval.respond', CanonicalApprovalParams, PromptResponseResult),
 ):
     canonical_method(_name, params=_params, result=_result)

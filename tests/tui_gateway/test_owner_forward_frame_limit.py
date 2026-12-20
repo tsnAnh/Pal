@@ -126,10 +126,10 @@ def test_a_relay_admits_a_prompt_on_a_chat_whose_transcript_passes_the_frame_bou
             params = request.get("params") or {}
             if request["method"] == "session.resume":
                 messages = [] if params.get("omit_messages") is True else transcript
-                result = {"session_id": "long-chat", "messages": messages}
-            else:  # prompt.submit: a receipt that admits nothing, so the relay has no turn to follow
-                result = {"voice_stopped": True}
-            await ws.send(json.dumps({"jsonrpc": "2.0", "id": request["id"], "result": result}))
+                reply = {"result": {"session_id": "long-chat", "messages": messages}}
+            else:  # prompt.submit: a refusal before commit, so the relay has no turn to follow
+                reply = {"error": {"code": 4009, "message": "queue_full", "data": {"reason": "queue_full"}}}
+            await ws.send(json.dumps({"jsonrpc": "2.0", "id": request["id"], **reply}))
 
     endpoint, stop = _serve(answer, [gateway_client.GATEWAY_WS_PROTOCOL])
     monkeypatch.setattr(gateway_client, "_session_ticket", lambda *_a, **_k: "ticket")
@@ -139,5 +139,6 @@ def test_a_relay_admits_a_prompt_on_a_chat_whose_transcript_passes_the_frame_bou
     finally:
         stop()
 
-    assert relay.admitted.result(timeout=0) == {"voice_stopped": True}
+    with pytest.raises(gateway_client.GatewayRPCError, match="queue_full"):
+        relay.admitted.result(timeout=0)
     assert seen == ["session.resume", "prompt.submit"]

@@ -13,8 +13,6 @@ class _Stub(CLIChatTurnMixin):
     def __init__(self):
         self._interrupt_queue = queue.Queue()
         self._pending_input = queue.Queue()
-        self._voice_tts = None
-        self._voice_continuous = False
         self.agent = MagicMock(max_iterations=500)
         self._chat_print_reasoning_box = lambda turn: None
         self._chat_print_response_panel = lambda turn, response: None
@@ -26,7 +24,6 @@ def _interrupted_turn(payload):
     turn = MagicMock()
     turn.mute_notification_reply = False
     turn.result = {"interrupted": True, "interrupt_message": payload, "final_response": ""}
-    turn.use_streaming_tts = False
     return turn
 
 

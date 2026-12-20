@@ -40,7 +40,7 @@ it. New commands land often; `/help` in-session is always authoritative.
 /reasoning [level|show|hide] Reasoning effort/display (none..xhigh|max|ultra)
 /fast [normal|fast]      Priority/fast processing tier
 /verbose                 Cycle tool progress: off → new → all → verbose → log (CLI); /verbose focus = focus view
-/voice [on|off|tts]      Voice mode
+/voice [on|off|tts]      Voice replies (gateway)
 /busy [queue|steer|interrupt] How messages behave while working (CLI + gateway)
 /footer [on|off]         Gateway runtime-metadata footer on replies
 /skin [name]             Change theme (CLI)
@@ -59,8 +59,6 @@ it. New commands land often; `/help` in-session is always authoritative.
 /bundles                 List skill bundles (/<name> loads several skills)
 /learn <source>          Learn a reusable skill from dirs/URLs/this chat
 /memory [pending|approve|reject] Review pending memory writes / approval gate
-/pet [toggle|list|<slug>] Petdex mascot control (CLI)
-/pet hatch <description> Generate a new pet from a description (CLI)
 /cron [sub]              Manage scheduled tasks (CLI)
 /suggestions (/suggest)  Review suggested automations
 /blueprint (/bp) [name]  Set up an automation from a blueprint

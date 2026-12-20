@@ -21,7 +21,7 @@ def test_refused_notice_prints_the_users_text_and_discard_line_as_written(monkey
     stub = SimpleNamespace(final_response_markdown=mode, _last_turn_interrupted=False, _streamed_text_this_turn="",
                            _stream_started=False, _stream_box_opened=False, _modern_layout=False,
                            _scrollback_box_width=lambda: 200)
-    turn = SimpleNamespace(use_streaming_tts=False, box_opened=False, result={
+    turn = SimpleNamespace(result={
         "failed": True, "failure_reason": "gateway_connection", "error": notice, "final_response": ""})
 
     cli_mod.HermesCLI._chat_print_response_panel(stub, turn, notice)

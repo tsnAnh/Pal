@@ -166,53 +166,6 @@ class TestCLIStatusBar:
         assert cli_obj._spinner_widget_height(width=64) == 2
 
 
-
-
-    # Round-13 Copilot review regressions on #19835. The label in voice
-    # status bar / recording hint / placeholder must render the
-    # configured ``voice.record_key`` — not hardcoded Ctrl+B. Pinning
-    # the cache (``set_voice_record_key_cache``) keeps display in sync
-    # with the prompt_toolkit binding without re-reading config on
-    # every render.
-    def test_voice_status_bar_renders_configured_ctrl_letter(self):
-        cli_obj = _make_cli()
-        cli_obj._voice_mode = True
-        cli_obj._voice_recording = False
-        cli_obj._voice_processing = False
-        cli_obj._voice_tts = False
-        cli_obj._voice_continuous = False
-        cli_obj.set_voice_record_key_cache("ctrl+o")
-
-        wide = cli_obj._get_voice_status_fragments(width=120)
-        assert any("Ctrl+O to record" in text for _cls, text in wide)
-
-        compact = cli_obj._get_voice_status_fragments(width=50)
-        assert compact == [("class:voice-status", " 🎤 Ctrl+O ")]
-
-    def test_live_voice_call_hints_say_the_record_key_pauses(self):
-        """In a live (Grok Voice) call the record key pauses listening and Ctrl+C ends the call;
-        the push-to-talk "to stop" / "Ctrl+C to cancel" hints would tell the user the wrong thing."""
-        cli_obj = _make_cli()
-        cli_obj._voice_mode = cli_obj._voice_recording = True
-        cli_obj._voice_processing = False
-        cli_obj._voice_live_text = ""
-        cli_obj.set_voice_record_key_cache("ctrl+b")
-        cli_obj._voice_rt_session = SimpleNamespace(alive=True)
-
-        bar = "".join(text for _cls, text in cli_obj._get_voice_status_fragments(width=120))
-        hint = cli_obj._tui_placeholder_text()
-        assert "pause" in bar and "to stop" not in bar
-        assert "pause" in hint and "to stop" not in hint
-
-        cli_obj._voice_rt_session = None  # push-to-talk keeps its own hints
-        assert "to stop" in "".join(text for _cls, text in cli_obj._get_voice_status_fragments(width=120))
-
-
-
-
-
-
-
 class TestCLIUsageNoAgentAccountLimits:
     """#42904: `/usage` without a live agent (TUI/Desktop slash-worker) still renders account limits."""
 

@@ -95,7 +95,6 @@ def _cli_renderer(agent, monkeypatch):
     cli = cli_mod.HermesCLI.__new__(cli_mod.HermesCLI)
     cli.agent = agent
     cli.provider, cli.model = "custom", MODEL_ID
-    cli._voice_continuous, cli._voice_tts = True, False
     cli.show_reasoning, cli.show_timestamps = False, False
     cli.final_response_markdown = "raw"
     cli._reset_stream_state()
@@ -113,7 +112,7 @@ def _cli_renderer(agent, monkeypatch):
 
 
 @pytest.mark.asyncio
-async def test_failed_empty_human_receipt_keeps_cli_error_copy_and_stops_voice(tmp_path, monkeypatch, make_agent):  # health: allow F811 -- pytest injects the imported make_agent fixture by parameter name
+async def test_failed_empty_human_receipt_keeps_cli_error_copy(tmp_path, monkeypatch, make_agent):  # health: allow F811 -- pytest injects the imported make_agent fixture by parameter name
     from hermes_cli.cli_chat_error_copy import chat_error_response
 
     receipt, frames = await _classic_receipt(tmp_path, monkeypatch, failed=True)
@@ -121,16 +120,14 @@ async def test_failed_empty_human_receipt_keeps_cli_error_copy_and_stops_voice(t
     agent, client = make_agent([frame("message.complete", complete)], result=receipt,
                                provider="custom", model=MODEL_ID)
     out = agent.run_conversation("Answer the human.")
-    cli, console, printed = _cli_renderer(agent, monkeypatch)
-    turn = SimpleNamespace(result=out, use_streaming_tts=False, box_opened=False)
+    cli, console, _ = _cli_renderer(agent, monkeypatch)
+    turn = SimpleNamespace(result=out)
     response = cli._chat_render_turn(turn, None, None)
     expected = chat_error_response(out["error"], provider="custom", model=MODEL_ID,
                                    failure_reason=out["failure_reason"])
     assert response == expected
-    assert cli._voice_continuous is False
     panel = console.export_text()
     assert "custom" in panel and "fixture invalid API key" in panel
-    assert printed  # continuous voice's stop notice, not another recording cycle
     assert out["failed"] is True and out["final_response"] == ""
     assert any(method == "prompt.receipt" for method, _ in client.calls)
 
@@ -152,7 +149,7 @@ async def test_append_transform_keeps_original_and_renders_only_suffix(tmp_path,
         cli._stream_delta(delta)
     cli._flush_stream()
     boundary = len(printed)
-    turn = SimpleNamespace(result=out, use_streaming_tts=False, box_opened=False)
+    turn = SimpleNamespace(result=out)
     assert cli._chat_render_turn(turn, None, None) == RAW + SUFFIX
     assert printed[boundary:] == [SUFFIX]
     assert out["pre_transform_response"] == RAW and out["response_transformed"] is True

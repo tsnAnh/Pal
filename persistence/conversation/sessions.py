@@ -11,7 +11,7 @@ import json
 import re
 from dataclasses import dataclass
 from enum import Enum
-from typing import Any, Mapping, Optional, Protocol, Sequence, TypeAlias, runtime_checkable
+from typing import Any, Mapping, Optional, Protocol, Sequence, runtime_checkable
 
 from ..authority.vocabulary import OwnerRule
 from ..core.errors import Conflict, TransientStoreError
@@ -34,7 +34,6 @@ __all__ = [
     "INTERNAL_LISTING_SOURCES",
     "LOCAL_CHAT_PREFIX",
     "MAX_TITLE_LENGTH",
-    "ONBOARDING_RUN_KEY",
     "PREVIEW_MAX_CHARS",
     "RECENT_BROWSE_CANDIDATE_CAP",
     "RECENT_BROWSE_LINEAGE_CAP",
@@ -54,9 +53,6 @@ __all__ = [
     "LiveListingFacts",
     "LiveListingRow",
     "NewSession",
-    "OnboardingAdvance",
-    "OnboardingEvent",
-    "OnboardingStep",
     "PendingAdmissionRef",
     "PickerFacts",
     "PickerRoot",
@@ -164,9 +160,6 @@ SESSION_ROW_COLUMNS: tuple[str, ...] = (
 
 #: The columns a ``compact_rows`` listing does not read.
 COMPACT_EXCLUDED_COLUMNS: frozenset[str] = frozenset({"system_prompt", "system_prompt_hash", "git_metadata_generation"})
-
-#: The ``model_config`` key holding a chat's first-run onboarding run (``session_rules.onboarding_flow``'s record).
-ONBOARDING_RUN_KEY = "onboarding_run"
 
 #: Finish reasons of a last transcript row that classify the session ``ERROR``.
 ERROR_FINISH_REASONS: frozenset[str] = frozenset({"error", "agent_error", "content_filter"})
@@ -863,21 +856,6 @@ class PickerFacts:
     last_replies: Mapping[SessionId, Optional[str]]
 
 
-#: One of ``session_rules.onboarding_flow``'s event classes; ``advance_onboarding_run`` hands it to that module's ``apply`` without reading it.
-OnboardingEvent: TypeAlias = Any
-
-#: The ``Step`` that ``session_rules.onboarding_flow.apply`` returns; ``OnboardingAdvance`` carries it back without reading it.
-OnboardingStep: TypeAlias = Any
-
-
-@dataclass(frozen=True, slots=True)
-class OnboardingAdvance:
-    """The outcome of ``advance_onboarding_run``: the compression tip it wrote (``None`` without a row), whether the stored run was in progress before the event, and the step ``session_rules.onboarding_flow.apply`` returned (``None`` when the tip holds no run record)."""
-
-    session_id: Optional[SessionId]
-    was_active: bool
-    step: Optional[OnboardingStep]
-
 
 # ── protocol ───────────────────────────────────────────────────────────────
 
@@ -964,13 +942,6 @@ class SessionRepository(Protocol):
         rows. This resolves the tip inside its write transaction, the same rule the lineage-aware reads
         follow (``project_compression_tips``). No-op for an empty id, an empty patch or a missing row
         (the input id is returned). One transaction per key.
-        """
-        ...
-
-    def advance_onboarding_run(self, session_id: SessionId, event: OnboardingEvent, *, now: float) -> OnboardingAdvance:
-        """Apply one onboarding event to the run stored under :data:`ONBOARDING_RUN_KEY` at the session's compression tip and store the result, in one write: the update ``_transition`` in ``agent/onboarding_record.py`` makes.
-
-        The tip is resolved inside the write. A stored run record (a dict) takes ``session_rules.onboarding_flow.apply(record, event, Facts.from_stored(record["facts"]), now=now)`` and the step's record is stored; the outcome carries the tip, ``was_active`` (``is_active`` of the record before the event) and the step. Any other stored value is left as it is and the outcome has no step. Without a tip row nothing is written and the outcome is ``session_id=None, was_active=False, step=None``. ``event`` is one of ``session_rules.onboarding_flow``'s event classes; an error ``apply`` raises propagates and leaves the row as it was.
         """
         ...
 

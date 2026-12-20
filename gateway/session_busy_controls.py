@@ -184,12 +184,6 @@ async def correct(connection, ref, params, *, verb):
         raise AuthorityRefusal('invalid_params') from None
     spoken = {'voice': voice} if voice else {}
     authorize(connection, ref, params, 'session:control')
-    # TUI-26: text typed during a running turn in Ink's interrupt/steer busy modes arrives here, not
-    # at prompt.submit. A bare stop phrase in a LOCAL voice chat ends the chat and reaches no agent,
-    # whatever generation is running.
-    voice_stop = getattr(connection, '_typed_voice_stop', None)
-    if voice_stop is not None and await voice_stop(ref, params):
-        return {'voice_stopped': True}
     authority = connection.authority
     generation = params['execution_generation']
     def apply():

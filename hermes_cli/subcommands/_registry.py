@@ -21,7 +21,6 @@ logger = logging.getLogger(__name__)
 class CliHandlers:
     """Explicit typed handlers injected from ``hermes_cli.main`` into subcommand builders."""
 
-    cmd_acp: Callable
     cmd_auth: Callable
     cmd_backup: Callable
     cmd_completion: Callable
@@ -356,12 +355,6 @@ def _reg_curator(sp, _p, _h: CliHandlers) -> None:
     build_curator_parser(sp)
 
 
-def _reg_pets(sp, _p, _h: CliHandlers) -> None:
-    from hermes_cli.subcommands.pets import build_pets_parser
-
-    build_pets_parser(sp)
-
-
 def _reg_clipboard(sp, _p, _h: CliHandlers) -> None:
     from hermes_cli.subcommands.clipboard import build_clipboard_parser
 
@@ -446,12 +439,6 @@ def _reg_uninstall(sp, _p, h: CliHandlers) -> None:
     build_uninstall_parser(sp, cmd_uninstall=h.cmd_uninstall)
 
 
-def _reg_acp(sp, _p, h: CliHandlers) -> None:
-    from hermes_cli.subcommands.acp import build_acp_parser
-
-    build_acp_parser(sp, cmd_acp=h.cmd_acp)
-
-
 def _reg_profile(sp, _p, h: CliHandlers) -> None:
     from hermes_cli.subcommands.profile import build_profile_parser
 
@@ -534,7 +521,6 @@ SUBCOMMAND_ENTRIES: tuple[SubcommandEntry, ...] = (
     SubcommandEntry(("machines",), _reg_machines),
     SubcommandEntry(("plugins",), _reg_plugins),
     SubcommandEntry(("curator",), _reg_curator),
-    SubcommandEntry(("pets",), _reg_pets),
     SubcommandEntry(("clipboard",), _reg_clipboard),
     SubcommandEntry(("journey", "learning", "memory-graph"), _reg_journey),
     SubcommandEntry(("memory",), _reg_memory),
@@ -549,7 +535,6 @@ SUBCOMMAND_ENTRIES: tuple[SubcommandEntry, ...] = (
     SubcommandEntry(("vault",), _reg_vault),
     SubcommandEntry(("update",), _reg_update),
     SubcommandEntry(("uninstall",), _reg_uninstall),
-    SubcommandEntry(("acp",), _reg_acp),
     SubcommandEntry(("profile", "bot"), _reg_profile),
     SubcommandEntry(("completion",), _reg_completion),
     SubcommandEntry(("dashboard", "serve", "tailnet"), _reg_dashboard),

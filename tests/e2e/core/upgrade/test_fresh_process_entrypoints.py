@@ -483,7 +483,7 @@ def test_every_shipped_module_imports_from_a_clean_first_party_graph(tmp_path):
     ids = [e["id"] for e in entries]
     # Non-vacuous: the list really is the packaging config (every root module, every package).
     assert len(ids) == len(set(ids)), "duplicate module ids in the enumeration"
-    entry_points = ("hermes_cli.main", "run_agent", "gateway.run", "tui_gateway.entry", "acp_adapter.entry")
+    entry_points = ("hermes_cli.main", "run_agent", "gateway.run", "tui_gateway.entry")
     assert {current_module(name) for name in entry_points} <= set(ids)
     find_tops = {p.split(".")[0] for p in PYPROJECT["tool"]["setuptools"]["packages"]["find"]["include"]}
     covered_tops = {i.split(".")[0] if not i.endswith(".py") else i.split("/")[0] for i in ids}
@@ -648,8 +648,6 @@ _ENTRIES = {
     "module-interactive-cli": Entry("module", (), frozenset({0}), tty=True),
     "hermes-version": Entry("hermes", ("--version",), frozenset({0}), prints_version=True),
     "hermes-help": Entry("hermes", ("--help",), frozenset({0})),
-    "hermes-acp-version": Entry("hermes-acp", ("--version",), frozenset({0}), prints_version=True),
-    "hermes-acp-help": Entry("hermes-acp", ("--help",), frozenset({0})),
     "hermes-agent-help": Entry("hermes-agent", ("--help",), frozenset({0})),
 }
 
@@ -657,11 +655,7 @@ _ENTRIES = {
 def _matches_version(entry: Entry, stdout: str, info: VersionInfo) -> bool:
     if not info.commit:
         return False
-    has_commit = info.commit[:7] in stdout
-    if entry.via == "hermes-acp":
-        # Unlike the CLI banners, ACP prints only the derived version, which omits the SHA at a tag.
-        return stdout == f"{info.derived_version}\n" and (info.distance == 0 or has_commit)
-    return has_commit
+    return info.commit[:7] in stdout
 
 
 _SYSTEMCTL_LEADING_FLAGS = frozenset({
@@ -753,21 +747,6 @@ def _run_on_tty(argv: list[str], *, env: dict[str, str], cwd: Path, writable: li
 
 def test_every_console_script_is_in_the_entrypoint_matrix():
     assert set(PYPROJECT["project"]["scripts"]) <= {e.via for e in _ENTRIES.values()}
-
-
-def test_only_acp_accepts_a_bare_version_at_the_release_tag():
-    release = VersionInfo("1.2.3", "1.2.3", 0, "abcdef0", None, "git")
-    assert {
-        case for case, entry in _ENTRIES.items()
-        if entry.prints_version and _matches_version(entry, "1.2.3\n", release)
-    } == {"hermes-acp-version"}
-
-    acp = _ENTRIES["hermes-acp-version"]
-    assert not _matches_version(acp, "1.2.30\n", release)
-    ahead = VersionInfo("1.2.3", "1.2.3+1.gfedcba0", 1, "fedcba0", None, "git")
-    assert _matches_version(acp, "1.2.3+1.gfedcba0\n", ahead)
-    assert not _matches_version(acp, "1.2.3\n", ahead)
-    assert not _matches_version(acp, "1.2.3+1.gabcdef0\n", ahead)
 
 
 def test_only_doctor_entrypoint_allows_readonly_service_probes():

@@ -395,9 +395,6 @@ async def write_mutation(authority, ref, params, editor_servers, *, principal_id
                     emit_session_deleted(store.scope.profile_dir, outcome.gone.session_ids, reason=outcome.gone.reason,
                                          primary=ref.session_id)
                 return outcome
-            if operation == 'delete':
-                from gateway.session_onboarding import ending_run_on_delete
-                commit = partial(ending_run_on_delete, store, ref.session_id, commit, persistence=store)
             try:
                 from gateway.session_policy import protect_branch_secrets
                 # Branch publication below is synchronous from the moment the commit returns.
@@ -485,9 +482,6 @@ def _project_committed(authority, ref, operation, result):
         # command still waiting for a turn boundary.
         authority.runner._set_session_reasoning_override(authority.sessions[ref.session_id].route, None)
         authority.sessions[ref.session_id].pending_reasoning = None
-    if operation == 'workspace':
-        # The committed folder is newer than a project tool move still waiting for the turn boundary.
-        authority.sessions[ref.session_id].pending_workspace = None
     if operation in {'model', 'reasoning', 'workspace', 'edit_policy'}:
         # Every viewer repaints its model, reasoning pill or workspace from the published policy,
         # as main's _emit_session_info did after the live change.

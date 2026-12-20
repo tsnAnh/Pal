@@ -53,7 +53,6 @@ def probe(surface, scenario, directory):
     cli._session_db = None
     cli._pending_input = queue.Queue()
     cli._pending_resume_sessions = []
-    cli._typed_voice_stop = lambda _text: False
     cli.handle_bang_shell = lambda _text: False
     cli._print_user_message_preview = lambda _text: None
     cli._turn_summary_begin = lambda: None

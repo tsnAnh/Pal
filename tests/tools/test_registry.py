@@ -485,12 +485,12 @@ class TestThreadSafety:
 
 class TestToolsetAvailabilityAggregation:
     def test_mixed_toolset_available_when_general_tool_passes(self):
-        """Desktop-only helpers must not hide general-purpose tools from doctor."""
+        """Gated helpers must not hide general-purpose tools from doctor."""
         reg = ToolRegistry()
         reg.register(
-            name="read_terminal",
+            name="gated_helper",
             toolset="terminal",
-            schema=_make_schema("read_terminal"),
+            schema=_make_schema("gated_helper"),
             handler=_dummy_handler,
             check_fn=lambda: False,
         )
@@ -518,9 +518,9 @@ class TestToolsetAvailabilityAggregation:
     def test_mixed_toolset_unavailable_when_every_tool_is_gated(self):
         reg = ToolRegistry()
         reg.register(
-            name="read_terminal",
+            name="gated_helper",
             toolset="terminal",
-            schema=_make_schema("read_terminal"),
+            schema=_make_schema("gated_helper"),
             handler=_dummy_handler,
             check_fn=lambda: False,
         )

@@ -1,11 +1,11 @@
 """Record of who carries inference, for ``setup.status`` and ``setup.ready``.
 
 It runs once per process on a daemon thread: at ``hermes serve`` boot, and on the gateway when the
-local Desktop first connects (``tui_gateway.methods_onboarding.begin_local_desktop_boot``). It never
+local Desktop first connects (``tui_gateway.methods_free_tier.begin_local_desktop_boot``). It never
 creates an identity: the desktop's welcome-trial claim (``hermes_cli.welcome_trial``) and the first
-hosted connector action are the only creators. For the desktop's local backend it first records a
-fresh install's onboarding decision (``onboarding_run.latch_first_install``) and settles a claim cut
-off before its marker write (``welcome_trial.settle_interrupted_claim``). Then it inventories
+hosted connector action are the only creators. For the desktop's local backend it first reserves a
+fresh install's trial (``install_state.reserve_trial``) and settles a claim cut off before its marker
+write (``welcome_trial.settle_interrupted_claim``). Then it inventories
 credentials cheap-first, resolves which provider carries inference, records the answer in process
 memory, and tells every connected client with one ``setup.ready`` event. ``free_tier.status`` and
 ``setup.status`` read the record; provider resolution never reaches the portal.
@@ -113,7 +113,6 @@ def reconcile_record() -> Optional[SetupRecord]:
         if _record is not record:  # a retry replaced it meanwhile; its inventory is newer
             return _record
         _record = refreshed
-    _due_changed()
     _broadcast(refreshed)
     return refreshed
 
@@ -219,16 +218,16 @@ def run_bootstrap(*, announce: bool = True) -> SetupRecord:
 
 def _settle_install() -> bool:
     """Record a fresh install and settle the guest's claim; True when neither step failed. A failure is
-    logged: onboarding.state still answers live, and the record still says who carries inference."""
+    logged, and the record still says who carries inference."""
     settled = True
     try:
         from hermes_cli import anon_auth
-        from hermes_cli.onboarding_run import latch_first_install
-        if anon_auth.on_local_desktop_backend():
-            latch_first_install()
+        from hermes_cli.install_state import probe, reserve_trial
+        if anon_auth.on_local_desktop_backend() and probe().fresh:
+            reserve_trial()
     except Exception:
         settled = False
-        logger.warning("onboarding: could not record the first-install decision", exc_info=True)
+        logger.warning("free tier: could not reserve the first install's trial", exc_info=True)
     try:
         from hermes_cli.welcome_trial import settle_interrupted_claim
         settle_interrupted_claim()
@@ -265,16 +264,9 @@ def refresh_record(*, announce: bool = True) -> Optional[SetupRecord]:
     record = _build_record(other=_inventory_other_providers())
     with _lock:
         _record = record
-    _due_changed()
     if announce:
         _broadcast(record)
     return record
-
-
-def _due_changed() -> None:
-    from hermes_cli import onboarding_due
-
-    onboarding_due.invalidate()
 
 
 def _broadcast(record: SetupRecord) -> None:

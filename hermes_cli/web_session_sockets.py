@@ -2,7 +2,7 @@
 
 A browser on the loopback Webapp never puts the session token in a socket URL. An authenticated
 request mints a one-use ticket for one socket instead: ``GATEWAY_SOCKET`` (``/api/ws``),
-``HOST_TERMINAL_SOCKET`` (``/api/host-terminal``) or one of ``AUDIO_SOCKETS`` (the voice streams). A
+``HOST_TERMINAL_SOCKET`` (``/api/host-terminal``) and the relay and plugin sockets. A
 ticket named for one socket opens no other, and the host terminal opens only with its own ticket. A
 ticket minted with the session token records that browser credential's generation
 (``hermes_cli.browser_credential``) as ``session_token`` and opens nothing once the credential is
@@ -42,10 +42,6 @@ _log = logging.getLogger(__name__)
 
 GATEWAY_SOCKET = "gateway"
 HOST_TERMINAL_SOCKET = "host-terminal"
-#: The voice streams beside ``/api/ws``, each named for its route ``/api/audio/<name>``.
-SPEAK_STREAM_SOCKET = "speak-stream"
-TRANSCRIBE_STREAM_SOCKET = "transcribe-stream"
-AUDIO_SOCKETS = frozenset({SPEAK_STREAM_SOCKET, TRANSCRIBE_STREAM_SOCKET})
 #: A socket the Webapp's proxy opens to a saved gateway connection (``web_routers.webapp_relay_proxy``).
 RELAY_SOCKET = "relay"
 #: A browser plugin WebSocket under ``/api/plugins/<name>/...`` (``PluginApiWebSocketGate``).
@@ -55,7 +51,7 @@ OWN_TICKET_SOCKETS = frozenset({HOST_TERMINAL_SOCKET, RELAY_SOCKET, PLUGIN_SOCKE
 #: Maximum tickets one batched ``POST /api/webapp/socket-ticket`` request may mint.
 MAX_BATCH_TICKETS = 64
 #: Upper bound on the JSON body for a batched ``POST /api/webapp/socket-ticket`` request.
-#: A 64-entry ``{"sockets": ["transcribe-stream", ...]}`` payload is ~1.4 KiB; 8 KiB leaves
+#: A 64-entry ``{"sockets": ["host-terminal", ...]}`` payload is ~1.4 KiB; 8 KiB leaves
 #: ample headroom without buffering an unbounded request body on either the route or drain gate.
 MAX_BATCH_TICKET_BODY_BYTES = 8 * 1024
 #: What a signed-out tab's sockets are closed with: the same code a refused credential gets.

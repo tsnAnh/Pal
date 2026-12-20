@@ -16,14 +16,13 @@ from persistence.authority.vocabulary import OwnerRule
 from persistence.core.conventions import UNTRUSTED_INSTANT, stored_instant
 from persistence.conversation.sessions import (
     END_REASON_SESSION_RESET, ArchiveChange, CanonicalTitleLocked, CronRunEntry, CronRunIdentity, DeclaredScopeIdentity, DeleteManyOutcome,
-    ONBOARDING_RUN_KEY, LiveListingFacts, LiveListingRow, NewSession, OnboardingAdvance, PendingAdmissionRef, PickerFacts,
+    LiveListingFacts, LiveListingRow, NewSession, PendingAdmissionRef, PickerFacts,
     PickerRoot, PickerSegment, RecentBrowseQuery, RecentBrowseTimeout,
     RecentSessionEntry, ReplaceSessionConfig, RosterSession, RosterSessions, RosterWorker, RuntimeLock,
     SessionCountQuery, SessionCwdUsage, SessionEdge, SessionExists, SessionFacetEntry, SessionLifecycleStatus,
     SessionLineageKind, SessionListEntry, SessionListRow, SessionOrder, SessionQuery, SessionRecencyEntry,
     SessionRecord, SessionWindow, SkillScaffoldedSession, TitleConflict, TitleSource, is_corrupt_model_config,
 )
-from session_rules import onboarding_flow
 from session_rules.legacy_local import same_owner
 
 from .._backend import SQLiteStore, register_repository
@@ -565,23 +564,6 @@ class SQLiteSessionRepository:
                 if written is not None:
                     tip = written
         return SessionId(tip)
-
-    def advance_onboarding_run(self, session_id: SessionId, event: Any, *, now: float) -> OnboardingAdvance:
-        holder = self._store.holder()
-        outcome: dict[str, Any] = {}
-
-        def update(current: Any) -> Any:
-            outcome.clear()
-            if not isinstance(current, dict):
-                return current
-            outcome["was_active"] = onboarding_flow.is_active(current)
-            outcome["step"] = onboarding_flow.apply(
-                current, event, onboarding_flow.Facts.from_stored(current["facts"]), now=now)
-            return outcome["step"].record
-        with refusals(holder, session_id):
-            tip = update_conversation_model_config_value(holder, session_id, ONBOARDING_RUN_KEY, update)
-        return OnboardingAdvance(session_id=None if tip is None else SessionId(tip),
-                                 was_active=outcome.get("was_active", False), step=outcome.get("step"))
 
     def update_model(
         self,

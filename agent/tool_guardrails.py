@@ -512,7 +512,7 @@ class ToolCallGuardrailController:
     def _tracks_successful_replay(self, tool_name: str, args: Mapping[str, Any]) -> bool:
         """Whether an identical-args success counts toward the successful-replay streak.
 
-        Read-only tools (the idempotent set, or no side effect such as ``read_terminal``) have the
+        Read-only tools (the idempotent set, or no side effect such as ``read_file``) have the
         result-based detectors; execution/navigation tools,
         pollers and read-only ``action`` calls legitimately re-run while their subject moves, so
         only identical-result evidence may stop them.

@@ -93,7 +93,7 @@ def _session(mint, on_transcript=lambda text, utterance: None, on_state=None, on
              greeting=True):
     return GrokVoiceSession(load_surface_config({"greeting": greeting}), mint_fn=mint, on_transcript=on_transcript,
                             on_state=on_state, on_function_call=on_function_call, mic_factory=_Mic,
-                            playout_sink_factory=_Sink, require_local_audio=False)
+                            playout_sink_factory=_Sink)
 
 
 def test_call_uses_the_engines_grant_and_queues_forced_speech(standin):

@@ -348,13 +348,13 @@ class CLILoopsMixin:
     # A queued next-turn prompt can be inspected and changed before it is sent.
 
     def _pending_input_items(self) -> list:
-        """Snapshot of queued next-turn prompts (raw items; may include ``_VoiceInputMessage``)."""
+        """Snapshot of queued next-turn prompts (raw items)."""
         with self._pending_input.mutex:
             return list(self._pending_input.queue)
 
     def _mutate_pending_input(self, mutate) -> tuple[list, list]:
         """Apply ``mutate(items) -> items`` to the queued prompts under the queue's own mutex,
-        so a voice/interrupt ``put`` from another thread can't slip between snapshot and
+        so an interrupt ``put`` from another thread can't slip between snapshot and
         write-back. Returns ``(before, after)``."""
         q = self._pending_input
         with q.mutex:
@@ -404,15 +404,14 @@ class CLILoopsMixin:
         _cprint(f"  {t(key, preview=_preview(payload))}")
 
     def _queue_list(self, rest: str) -> None:
-        from cli import _VoiceInputMessage, _cprint
+        from cli import _cprint
         items = self._queue_items()
         if not items:
             _cprint(f"  {t('cli.queue.empty')}" + ("" if rest else "  " + _queue_usage()))
             return
         _cprint(f"  {t('cli.queue.pending_header', count=len(items))}")
         for idx, (_, item) in enumerate(items, 1):
-            tag = " [voice]" if isinstance(item, _VoiceInputMessage) else ""
-            _cprint(f"    {idx}. {_preview(str(item).replace(chr(10), ' '))}{tag}")
+            _cprint(f"    {idx}. {_preview(str(item).replace(chr(10), ' '))}")
 
     def _queue_gateway_call(self, verb, index, *args):
         """One owner verb on queued item ``index``; its refusal is printed (in its own words), never raised."""
@@ -470,7 +469,7 @@ class CLILoopsMixin:
             _cprint(f"  {t('cli.queue.item_not_found', index=idx, size=owned + len(before))}")
 
     def _queue_edit(self, rest: str) -> None:
-        from cli import _VoiceInputMessage, _cprint
+        from cli import _cprint
         # Split on any whitespace, like ``_cmd_queue``'s routing check, so
         # ``edit 1<TAB>text`` doesn't leave "1\ttext" as the index token.
         bits = rest.split(None, 1)
@@ -491,10 +490,7 @@ class CLILoopsMixin:
 
         def _edit(items: list) -> list:
             if 1 <= local <= len(items):
-                # A voice-queued item keeps its sentinel so the concise voice-response
-                # prefix still applies (#65827).
-                voice = isinstance(items[local - 1], _VoiceInputMessage)
-                items[local - 1] = _VoiceInputMessage(new_text) if voice else new_text
+                items[local - 1] = new_text
             return items
 
         before, after = self._mutate_pending_input(_edit)
@@ -569,9 +565,7 @@ class CLILoopsMixin:
             except Exception as exc:
                 _cprint(f"  {t('cli.steer.failed', error=exc)}")
             else:
-                if accepted == "voice_stopped":  # TUI-26: the owner ended the voice chat; consumed
-                    pass
-                elif accepted:
+                if accepted:
                     _cprint(f"  {t('cli.steer.queued', preview=_preview(payload))}")
                 else:
                     _cprint(f"  {t('cli.steer.rejected_empty')}")
@@ -691,12 +685,7 @@ class CLILoopsMixin:
                             mgr.refresh()
                         if mgr is None or not mgr.is_active():
                             continue
-                        busy = (
-                            self._agent_running
-                            or getattr(self, "_voice_recording", False)
-                            or getattr(self, "_voice_processing", False)
-                            or not self._pending_input.empty())
-                        if busy:
+                        if self._agent_running or not self._pending_input.empty():
                             continue
                         prompt = mgr.due_prompt()
                         if prompt:

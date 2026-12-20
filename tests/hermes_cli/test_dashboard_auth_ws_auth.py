@@ -315,7 +315,6 @@ class TestWsAuthOkGated:
 
         for path in (
             "/api/console",
-            "/api/audio/speak-stream",
         ):
             ws = _fake_ws(query={"internal": credential}, path=path)
             assert _web_server_chat._ws_auth_reason(ws) == (
@@ -333,7 +332,7 @@ class TestWsAuthOkGated:
         socket their gate judges, plugin sockets included, as on main."""
         monkeypatch.setattr(web_server.app.state, "ui_surface", surface, raising=False)
         credential = internal_ws_credential()
-        paths = ("/api/console", "/api/audio/speak-stream", "/api/plugins/kanban/events")
+        paths = ("/api/console", "/api/plugins/kanban/events")
         for path in paths:
             assert _web_server_chat._ws_auth_reason(_fake_ws(query={"internal": credential}, path=path)) == (
                 None, "internal"), path

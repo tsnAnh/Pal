@@ -45,14 +45,12 @@ VOICE_DEFAULTS = {
         # Extra sentences appended to the Grok Voice persona (tone, pacing, language).
         "instructions": "",
         # optional "api_key" overrides XAI_API_KEY / the xAI OAuth login for this mode only
-        # The CLI (/voice on) runs Grok Voice when voice_chat_mode is "grok-live" (auto stays
-        # chained in the CLI, so an upgrade never starts a metered live call). The keys below
-        # are for the CLI and Discord; the Desktop renderer ignores them.
+        # The keys below are for the Grok Voice session in Python; the Desktop renderer ignores them.
         # Mic policy while the voice speaks: false mutes the mic so open speakers cannot feed
         # it its own words; true keeps it hot for barge-in (wear headphones).
         "full_duplex": False,
-        # CLI: pause listening after this many silent seconds (a hot mic streams metered
-        # audio). 0 disables.
+        # Pause listening after this many silent seconds (a hot mic streams metered audio).
+        # 0 disables.
         "idle_pause_seconds": 120,
         # Also run Grok Voice in Discord voice channels (/voice join): it converses in the
         # channel and hands real work to Hermes.
@@ -83,13 +81,6 @@ VOICE_DEFAULTS = {
         "instructions": "",
         # optional "api_key" overrides ELEVENLABS_API_KEY for this mode only
     },
-    "record_key": "ctrl+b",
-    "submit_mode": "direct",  # TUI: direct submits immediately; draft = editable transcript
-    "max_recording_seconds": 120,
-    # PortAudio device for CLI/TUI voice: an index or a name substring from `/voice devices`;
-    # null = system default. Wake word has its own wake_word.input_device.
-    "input_device": None,
-    "output_device": None,
     "auto_tts": False,
     "auto_tts_mode": "all",  # all (legacy) | voice_only (audio only after voice input)
     # Desktop remote clients call STT/TTS providers DIRECTLY (config + key fetched over
@@ -100,14 +91,7 @@ VOICE_DEFAULTS = {
     # Your own words for every voice conversation (language, tone, pace): added to each spoken turn
     # (chained mode) and to the GPT-Live persona. Typed turns never see them.
     "instructions": "",
-    "beep_enabled": True,  # record start/stop beeps in CLI voice mode
-    "beep_volume": 0.3,  # beep amplitude multiplier, 0.0-1.0
-    "thinking_sound": True,  # ambient bubble sound while the agent works (volume = beep_volume)
-    "silence_threshold": 200,  # RMS below this = silence (0-32767)
-    "silence_duration": 3.0,  # seconds of silence before auto-stop
     "barge_in": True,  # interrupt the agent / stop TTS when the user starts talking
-    # Trip suppression after TTS onset (mic stays live the whole turn).
-    "barge_in_grace_seconds": 0.5,
     # Speech trigger = quiet-room floor x this (floor calibrated BEFORE playback).
     "barge_in_threshold_multiplier": 3.0,
     # Desktop Voice Chat live STT (/api/audio/transcribe-stream while the user speaks):
@@ -117,10 +101,7 @@ VOICE_DEFAULTS = {
     "streaming_stt": "auto",
     # Desktop Voice Chat end-of-turn hold (ms) while streaming STT: endpoint_ms once the live
     # transcript reads as finished (sentence punctuation, a question or command), up to
-    # endpoint_max_ms while it trails off ("and", "um", "the"). A changed silence_duration wins.
+    # endpoint_max_ms while it trails off ("and", "um", "the").
     "endpoint_ms": 600,
     "endpoint_max_ms": 1400,
-    # Saying EXACTLY one of these (case-insensitive, punctuation ignored) ends the voice chat
-    # instead of going to the agent. [] disables.
-    "stop_phrases": ["stop"],
 }

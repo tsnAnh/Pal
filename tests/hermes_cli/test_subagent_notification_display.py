@@ -29,7 +29,6 @@ def test_completion_display_keeps_payload_separate_across_surfaces(monkeypatch, 
         monkeypatch.setattr("agent.subagents.background.complete_event_delivery", lambda *a: None)
         cli._drain_process_notifications("cli-idle")
         cli._pending_resume_sessions = []
-        cli._typed_voice_stop = lambda text: False
         cli.handle_bang_shell = lambda text: False
         cli._turn_summary_begin = lambda: None
         cli._tui_after_turn = lambda: None

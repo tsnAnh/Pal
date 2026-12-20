@@ -301,8 +301,8 @@ def test_cross_endpoint_and_cross_plugin_scope_isolation(plugin_webapp):
             subprotocols=_plugin_protocols(_mint_plugin(client, "probe")),
         )
 
-    # 3. Other sockets' tickets (gateway, host-terminal, speak-stream, relay, unnamed, display) cannot open a plugin WS.
-    for other_socket in ("gateway", "host-terminal", "speak-stream", "transcribe-stream", "relay"):
+    # 3. Other sockets' tickets (gateway, host-terminal, relay, unnamed, display) cannot open a plugin WS.
+    for other_socket in ("gateway", "host-terminal", "relay"):
         other_ticket = client.post(
             "/api/webapp/socket-ticket", params={"socket": other_socket}, headers=_SESSION
         ).json()["ticket"]
@@ -774,8 +774,6 @@ def test_native_absent_origin_refuses_scoped_query_tickets_and_browser_fetch_sit
             {"socket": "gateway"},
             {"socket": "host-terminal"},
             {"socket": "relay"},
-            {"socket": "speak-stream"},
-            {"socket": "transcribe-stream"},
         )
         for params in scoped_specs:
             scoped = gated.post("/api/webapp/socket-ticket", params=params).json()["ticket"]

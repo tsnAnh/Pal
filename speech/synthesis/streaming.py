@@ -1,8 +1,7 @@
 """Provider-agnostic streaming TTS: sentence text → int16 mono PCM chunk iterator.
 
-``stream_tts_to_speaker`` (``tools.tts_tool``) owns the sentence buffer, sounddevice
-output and stop/queue protocol; this module owns the *provider* half so playback
-starts on sentence one. True streamers (``StreamingTTSProvider.stream``) wrap chunked
+The voice surfaces (``gateway.streaming_tts_consumer``) own the sentence buffer, output
+and stop protocol; this module owns the *provider* half so playback starts on sentence one. True streamers (``StreamingTTSProvider.stream``) wrap chunked
 APIs; providers with no chunked API (edge, the default) get per-sentence playback via
 the sync ``text_to_speech_tool`` path. Adding a streamer is ``@register("name")`` on
 a subclass; the dispatcher, config gate (``tts.<name>.streaming``) and resolver come free.
@@ -85,8 +84,8 @@ _THINK_OPEN_RE = re.compile(rf"<(?:{_THINK_NAMES})(?=[\s>]|$)", flags=re.IGNOREC
 
 
 class SentenceChunker:
-    """Incremental sentence cutter for LLM token deltas, shared by the speaker pipeline and the
-    speak-stream WebSocket so every surface cuts speech identically. Strips ``<think>`` blocks (even
+    """Incremental sentence cutter for LLM token deltas, shared by every speaker pipeline so
+    every surface cuts speech identically. Strips ``<think>`` blocks (even
     split across deltas) and merges fragments shorter than *min_len* into the following sentence."""
 
     def __init__(self, min_len: int = 20):

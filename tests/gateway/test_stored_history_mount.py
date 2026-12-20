@@ -215,17 +215,10 @@ async def test_a_compressed_cron_history_deletes_as_one_chat(tmp_path, monkeypat
 
 
 @pytest.mark.asyncio
-async def test_push_to_talk_reads_voice_off_on_a_mount(tmp_path, monkeypatch):
-    """The TUI's push-to-talk gate on an opened stored chat raised AttributeError on the source-less mount."""
-    from gateway import run_api
-    from gateway.run import GatewayRunner
-    from gateway.session_config import local_voice_enabled
+async def test_voice_mode_reads_off_on_a_mount(tmp_path, monkeypatch):
+    """An opened stored chat is a source-less mount: its ``/voice`` mode reads ``off``, never an AttributeError."""
+    from gateway.session_config import session_voice_mode
     conn, ref = await _connect(tmp_path, monkeypatch, 'cron_job1_20261001_120000')
     await conn.resume(ref, {})
-    runner = conn.authority.runner
-    for name in ('_voice_key_for_source', '_voice_key'):
-        setattr(runner, name, getattr(GatewayRunner, name).__get__(runner))
-    runner._adapter_profile_for_source = lambda source: None
-    runner.session_authority = conn.authority
-    monkeypatch.setattr(run_api, '_ACTIVE_RUNNER', runner)
-    assert local_voice_enabled(ref.session_id) is False
+    assert conn.authority.sessions[ref.session_id].source is None
+    assert session_voice_mode(conn, ref) == 'off'

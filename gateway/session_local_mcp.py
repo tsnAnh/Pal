@@ -40,35 +40,12 @@ def fingerprint(servers):
 
 
 def validate_servers(servers):
-    from acp.schema import McpServerStdio, McpServerHttp, McpServerSse
-    from pydantic import ValidationError
-    kinds = {'stdio': McpServerStdio, 'http': McpServerHttp, 'sse': McpServerSse}
     if not isinstance(servers, list):
         raise AuthorityRefusal('invalid_params', field='editor.mcp_servers',
                                detail=f'must be a list, got {type(servers).__name__}')
-    if len(servers) > 16:
+    if servers:
         raise AuthorityRefusal('invalid_params', field='editor.mcp_servers',
-                               detail=f'at most 16 servers, got {len(servers)}')
-    if len(_json(servers)) > 65536:
-        raise AuthorityRefusal('invalid_params', field='editor.mcp_servers',
-                               detail='the serialized server list exceeds 65536 bytes')
-    names = set()
-    try:
-        for spec in servers:
-            kind = spec.get('type', 'stdio')
-            model = kinds[kind].model_validate(spec)
-            if not model.name or model.name in names:
-                raise ValueError('duplicate server')
-            names.add(model.name)
-    except (ValidationError, KeyError, AttributeError, TypeError, ValueError) as exc:
-        # Never the message: pydantic's carries ``input_value=`` and a server's argv may hold a credential.
-        if isinstance(exc, ValidationError):
-            why = '; '.join(f"{'.'.join(map(str, err['loc']))}: {err['type']}"
-                            for err in exc.errors(include_input=False))
-        else:
-            why = 'duplicate server' if str(exc) == 'duplicate server' else type(exc).__name__
-        raise AuthorityRefusal('invalid_params', field='editor.mcp_servers',
-                               detail=f'unusable server spec: {why}') from exc
+                               detail='editor MCP servers are not accepted')
 
 
 def private_editor_request(request, private):

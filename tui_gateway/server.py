@@ -33,7 +33,6 @@ from hermes_cli.config_backend import ConfigBackendUnavailable, config_exists
 from hermes_cli.env_loader import load_hermes_dotenv
 # The slash-worker client (slash_worker_client.py) runs on these globals; tests patch them here.
 from hermes_cli.process_identity import release_process_group_once_empty, spawn_owned
-from tui_gateway.pet_sheet import _clone_pet_payload, _pet_row_frame_counts, _pet_sheet_revision, _pet_state_rows
 from utils import is_truthy_value
 from session_rules.session_ids import new_session_id
 from terminal_backends.local import hermes_subprocess_env
@@ -176,23 +175,19 @@ _DETAIL_MODES = frozenset({"hidden", "collapsed", "expanded"})
 # billing/subscription/usage = blocking portal (+Stripe) round-trips; complete.* = git ls-files /
 # prompt_toolkit import + skill scan; model.options = credential pool + pricing + provider probe;
 # account.subscriptions = credential pool + state.db spend read + up to 10s of concurrent usage fetches;
-# pet.* = network or PNG decode (generate = several image-model round-trips); reload.mcp /
+# reload.mcp /
 # mcp.servers.* = rediscovery, cold npx spawn, ~30s OAuth wait; profiles.* = skill-tree walk + state.db
 # open; bot_relay.* = a FULL one-turn agent conversation (600s); setup.* / session.active_list =
 # Desktop-polled and under GIL pressure block the WS read loop (false "needs setup", stalled
-# interrupts); voice.*/wake.* = SYNCHRONOUS faster-whisper install (300s); session.workspace.move =
-# git subprocess probes on an arbitrary (maybe slow) mount; session.save = a full stored-session read + JSON
-# render (up to sessions.max_export_messages rows, ~0.8s at the default cap); onboarding.start = session
-# creation + a prompt.submit; onboarding.state = a bounded wait on the boot-time due answer (classic);
-# sessionless onboarding.state/set_run retire legacy setup metadata and read/write the installation's
-# guide progress.
+# interrupts); session.workspace.move = git subprocess probes on an arbitrary (maybe slow) mount;
+# session.save = a full stored-session read + JSON render (up to sessions.max_export_messages rows, ~0.8s at
+# the default cap).
 _LONG_HANDLERS = frozenset({
     "approval.pending", "approval.received", "account.subscriptions",
     "session.foreign.list", "session.foreign.preview", "session.foreign.import",
     "billing.state", "subscription.state", "subscription.preview", "subscription.change",
     "subscription.resume", "subscription.upgrade", "usage.bars", "session.usage", "billing.step_up",
     "browser.manage", "cli.exec", "complete.path", "complete.slash", "llm.oneshot", "model.options",
-    "pet.cells", "pet.gallery", "pet.generate", "pet.hatch", "pet.info", "pet.select", "pet.thumb",
     "image.render", "learning.frames", "plugins.manage", "plugins.catalog.lookup", "reload.mcp", "mcp.servers.test",
     "mcp.servers.oauth.start", "chat.install.begin", "chat.install.advance", "chat.install.reconnect",
     "process.list", "profiles.configure", "profiles.create", "profiles.describe", "profiles.get_asset",
@@ -200,11 +195,11 @@ _LONG_HANDLERS = frozenset({
     "bot_relay.roster.sync", "bot_relay.outbox.drain",
     "bot_relay.deliver", "bot_relay.reply", "image.generate", "projects.discover_repos",
     "projects.record_repos", "projects.for_cwd", "projects.tree", "projects.project_sessions",
-    "setup.runtime_check", "setup.status", "free_tier.provision", "voice.toggle", "voice.record", "voice.tts", "wake.start",
-    "wake.status", "session.active_list", "session.branch", "session.compress", "session.list",
+    "setup.runtime_check", "setup.status", "free_tier.provision",
+    "session.active_list", "session.branch", "session.compress", "session.list",
     "session.resume", "session.save", "session.undo", "session.workspace.move", "shell.exec", "skills.manage", "slash.exec",
     "subagent.list", "subagent.tail",
-    "onboarding.start", "onboarding.state", "onboarding.set_run", "library.list", "library.asset", "workspace.file",
+    "library.list", "library.asset", "workspace.file",
     "subagent.roster",
     "command.dispatch",  # /goal draft invokes the auxiliary model; never block the RPC reader
     "shared_metrics.set",  # consent reconcile waits on the metrics store's write lock
@@ -266,7 +261,7 @@ def _load_interim_assistant_messages() -> bool:
 
 def _shutdown_sessions() -> None:
     # Durable-first: flush transcripts (bounded budget) BEFORE the slow teardown so a supervisor SIGKILL can't lose them.
-    for step in (_release_fd_listener_owner, _flush_sessions_before_exit, _release_gateway_wake_owner, _stop_turns_before_exit):  # ty: ignore[unresolved-reference]  # rebound from methods_voice_listener
+    for step in (_flush_sessions_before_exit, _stop_turns_before_exit):
         with contextlib.suppress(Exception):
             step()
     with _sessions_lock:
@@ -987,49 +982,9 @@ def _clarify_block(sid: str, questions: list[dict]) -> dict:
     return result or {"answers": {}, "outcome": "undelivered"}
 
 
-# A tour action is a DOM op the renderer answers in ms; the generous deadline exists only because a
-# preview tour's first action injects the engine into a live page.
-_TOUR_TIMEOUT_S = 45
-# Until a session's client has proven it answers at all, hold it to a deadline a working renderer cannot miss.
-_TOUR_PROBE_TIMEOUT_S = 10
-
-_TOUR_BRIDGE_UNAVAILABLE = json.dumps({
-    "success": False,
-    "error": ("No Hermes Desktop window answered the tour request. The tour is driven by the desktop app's "
-              "renderer, which updates separately from this backend, so an app build older than the tour tool "
-              "has nothing listening. Update the Hermes Desktop app and start a new session. Do not retry tour "
-              "in this session.")})
-
-
-def _tour_request(sid: str, payload: dict) -> str:
-    """Bridge the tour tool callback onto a ``tour`` server request without paying for a client that cannot answer: against
-    an older app nobody answers ``tour`` and each action would block the full deadline, stacking per
-    turn. First action per session gets the short probe deadline; unanswered → bridge marked unavailable
-    for that session; once answered, the full deadline. Verdict lives on the record, so a new session re-probes.
-
-    The renderer's ``tour`` handler ships in the desktop bundle, but the tool is offered by this
-    backend — and the two update on different clocks. The model then does what the schema tells it to and
-    tries the next action, so a single "give me a tour" turn stacks those waits (the timeouts reported
-    against #89620).
-    """
-    session = _sessions.get(sid)
-    if session is None:  # detached caller: throwaway record, plain bridge, unprobed ({} is falsy but a REAL record)
-        session = {}
-    state = session.get("tour_bridge")
-    if state == "unanswered":
-        return _TOUR_BRIDGE_UNAVAILABLE
-    answer = _ask("tour", sid, dict(payload),
-                  timeout=_TOUR_TIMEOUT_S if state == "answered" else _TOUR_PROBE_TIMEOUT_S)
-    if answer:
-        session["tour_bridge"] = "answered"
-    elif state != "answered":
-        session["tour_bridge"] = "unanswered"
-    return answer or _TOUR_BRIDGE_UNAVAILABLE
-
-
 _PREVIEW_ACTION_TIMEOUT_S = 45
 # Until a session's client has proven it answers preview.act at all, hold it to a
-# deadline a working renderer cannot miss (same ladder as the tour probe).
+# deadline a working renderer cannot miss.
 _PREVIEW_ACTION_PROBE_TIMEOUT_S = 10
 # An unanswered probe condemns the bridge only until the cooldown expires: the
 # renderer may attach late (app launched after the turn started). One caller at
@@ -1038,11 +993,10 @@ _PREVIEW_ACTION_REPROBE_COOLDOWN_S = 30
 
 _PREVIEW_ACTION_BRIDGE_UNAVAILABLE = json.dumps({
     "success": False,
-    "error": ("No Hermes Desktop window answered the preview action request. The drive_preview / "
-              "annotate_preview bridge is served by the desktop app's renderer, which updates "
-              "separately from this backend, so an app build older than the tool has nothing "
-              "listening. Update the Hermes Desktop app, open a page with open_preview, and try "
-              "again in this session after a short cooldown.")})
+    "error": ("No Hermes Desktop window answered the preview action request. The preview bridge is "
+              "served by the desktop app's renderer, which updates separately from this backend, so an "
+              "older app build has nothing listening. Update the Hermes Desktop app, open the page in its "
+              "in-app browser, and try again in this session after a short cooldown.")})
 
 # One in-flight cooldown-expiry reprobe per session: concurrent callers fail fast.
 _preview_action_reprobe: dict[str, object] = {}
@@ -1050,10 +1004,10 @@ _preview_action_reprobe_lock = threading.Lock()
 
 
 def _preview_action_request(sid: str, payload: dict) -> str:
-    """Bridge the drive_preview / annotate_preview callback onto a ``preview.act`` server request
+    """Bridge browser_vault's preview callback onto a ``preview.act`` server request
     without paying for a client that cannot answer: against an older app (or a session no window
     hosts, #94272 / #119333) nobody answers ``preview.act`` and each action would block the full
-    deadline, stacking per turn exactly like the tour timeouts (#89620). First action per session
+    deadline, stacking per turn (#89620). First action per session
     gets the short probe deadline; unanswered → bridge marked unavailable for that session with a
     cooldown-gated reprobe; once answered, the full deadline. The verdict lives on the session
     record, so a new session re-probes. Interrupt ≠ timeout: a cancelled wait (Stop, session close)
@@ -1627,161 +1581,6 @@ def _hydrate_session_cwd(sid: str, key: str, session_db, profile_home: str | Non
                 db.close()
 
 
-
-
-# Pet helpers are fail-open throughout: a decode hiccup degrades to a static fallback rather than
-# breaking the (cosmetic) pet surface.
-_pet_payload_cache_lock = threading.Lock()
-_pet_payload_cache: dict[tuple, dict] = {}
-
-
-def _pet_cfg() -> dict:
-    """``display.pet`` from the canonical config ({} on any failure)."""
-    with contextlib.suppress(Exception):
-        from hermes_cli.config import load_config
-        display = load_config().get("display")
-        pet = display.get("pet") if isinstance(display, dict) else None
-        return pet if isinstance(pet, dict) else {}
-    return {}
-
-
-def _pet_config_scale() -> float:
-    """Configured ``display.pet.scale`` (or the engine default), never raises."""
-    from agent.pet import constants
-    with contextlib.suppress(Exception):
-        return float(_pet_cfg().get("scale", constants.DEFAULT_SCALE) or constants.DEFAULT_SCALE)
-    return constants.DEFAULT_SCALE
-
-
-def _pet_sprite_payload(pet, *, scale: float) -> dict:
-    """Renderer payload (spritesheet bytes + geometry) for *pet* — one shape for ``pet.info`` (active
-    mascot) and ``pet.hatch`` (unadopted preview)."""
-    import base64
-    from agent.pet import constants
-    try:
-        stat = pet.spritesheet.stat()
-        cache_key = (str(pet.spritesheet), stat.st_mtime_ns, stat.st_size, pet.slug, pet.display_name, round(scale, 4))
-    except Exception:
-        cache_key = None
-    if cache_key is not None:
-        with _pet_payload_cache_lock:
-            cached = _pet_payload_cache.get(cache_key)
-        if cached is not None:
-            return _clone_pet_payload(cached)
-    try:  # real (padding-trimmed) frame count per state; {} → the canvas uses the static framesPerState
-        from agent.pet import render
-        frames_by_state = render.state_frame_counts(str(pet.spritesheet))
-    except Exception:
-        frames_by_state = {}
-    raw = pet.spritesheet.read_bytes()
-    mime = "image/png" if pet.spritesheet.suffix.lower() == ".png" else "image/webp"
-    payload = {
-        "slug": pet.slug, "displayName": pet.display_name, "mime": mime,
-        "spritesheetBase64": base64.standard_b64encode(raw).decode("ascii"),
-        "spritesheetRevision": _pet_sheet_revision(pet.spritesheet), "frameW": constants.FRAME_W,
-        "frameH": constants.FRAME_H, "framesPerState": constants.FRAMES_PER_STATE,
-        "framesByState": frames_by_state,
-        "framesByRow": _pet_row_frame_counts(pet.spritesheet), "loopMs": constants.LOOP_MS,
-        "scale": scale, "stateRows": _pet_state_rows(pet.spritesheet),
-    }
-    if cache_key is not None:
-        with _pet_payload_cache_lock:
-            _pet_payload_cache[cache_key] = payload
-            while len(_pet_payload_cache) > 8:
-                _pet_payload_cache.pop(next(iter(_pet_payload_cache)))
-    return _clone_pet_payload(payload)
-
-
-def _pet_active_selection():
-    """Resolve configured active pet + scale from config."""
-    from agent.pet import constants, store
-    pet_cfg = _pet_cfg()
-    enabled = is_truthy_value(pet_cfg.get("enabled"), default=False)
-    pet = store.resolve_active_pet(str(pet_cfg.get("slug", "") or "")) if enabled else None
-    return enabled, pet, float(pet_cfg.get("scale", constants.DEFAULT_SCALE) or constants.DEFAULT_SCALE)
-
-
-def _pet_gen_root():
-    """Profile-scoped staging dir for in-progress generation drafts."""
-    root = get_hermes_home() / "cache" / "pet-gen"
-    root.mkdir(parents=True, exist_ok=True)
-    return root
-
-
-def _pet_gen_sweep(root, *, max_age_s: float = 3600.0) -> None:
-    """Drop stale draft staging dirs so cache never grows unbounded."""
-    import shutil
-    try:
-        now = time.time()
-        for child in (c for c in root.iterdir() if c.is_dir() and now - c.stat().st_mtime > max_age_s):
-            shutil.rmtree(child, ignore_errors=True)
-    except Exception as exc:
-        logger.debug("pet-gen sweep failed: %s", exc)
-
-
-def _pet_png_data_uri(path, *, max_px: int = 160) -> str:
-    """Downscaled PNG data URI for a draft image (small preview payload)."""
-    import base64, io
-    from PIL import Image
-    with Image.open(path) as opened:
-        img = opened.convert("RGBA")
-    img.thumbnail((max_px, max_px), Image.LANCZOS)
-    img.save(buf := io.BytesIO(), format="PNG")
-    return "data:image/png;base64," + base64.standard_b64encode(buf.getvalue()).decode("ascii")
-
-
-# Cooperative cancellation for pet generation: Stop aborts the RPC, but the pool job keeps running unless
-# pet.cancel flips its token (polled between provider calls).
-_pet_cancel_lock = threading.Lock()
-_pet_cancelled: set[str] = set()
-_PET_REFERENCE_MIME_EXT = {"png": "png", "jpeg": "jpg", "jpg": "jpg", "webp": "webp", "gif": "gif"}
-try:
-    _PET_REFERENCE_MAX_BYTES = max(1, int(os.environ.get("HERMES_PET_REFERENCE_MAX_BYTES") or str(16 * 1024 * 1024)))
-except (TypeError, ValueError):
-    _PET_REFERENCE_MAX_BYTES = 16 * 1024 * 1024
-
-
-def _pet_reference_images_from_data_url(ref_raw: str, stage) -> list:
-    """Decode + validate a reference-image data URL into the stage dir."""
-    import base64, binascii
-    import re as _re
-    match = _re.match(r"^data:image/([a-zA-Z0-9.+-]+);base64,(.*)$", ref_raw, _re.DOTALL)
-    if not match:
-        raise ValueError("invalid reference image format")
-    if (ext := _PET_REFERENCE_MIME_EXT.get(match.group(1).lower())) is None:
-        raise ValueError("unsupported reference image type")
-    payload = "".join(match.group(2).split())
-    if (len(payload) * 3) // 4 > _PET_REFERENCE_MAX_BYTES:
-        raise ValueError("reference image too large")
-    try:
-        raw = base64.b64decode(payload, validate=True)
-    except (binascii.Error, ValueError) as exc:
-        raise ValueError("invalid reference image data") from exc
-    if len(raw) > _PET_REFERENCE_MAX_BYTES:
-        raise ValueError("reference image too large")
-    (ref_path := stage / f"reference.{ext}").write_bytes(raw)
-    return [ref_path]
-
-
-def _pet_cancel_arm(token: str) -> None:
-    """Clear a stale cancel flag at the start of a generate/hatch run."""
-    with _pet_cancel_lock:
-        _pet_cancelled.discard(token)
-
-
-_pet_cancel_release = _pet_cancel_arm
-
-
-def _pet_cancel_request(token: str) -> None:
-    with _pet_cancel_lock:
-        _pet_cancelled.add(token)
-
-
-def _pet_is_cancelled(token: str) -> bool:
-    with _pet_cancel_lock:
-        return token in _pet_cancelled
-
-
 # ── Spawn-tree snapshots: the TUI owns subagent state (/agents overlay; registry in agent/subagents/registry.py), posts
 # the final tree on turn-complete and /replay fetches by session_id + filename. Layout: spawn-trees/<sid>/<ts>.json
 
@@ -1944,7 +1743,7 @@ from persistence.gateway.routing import BARE_BILLING_PROVIDERS as _BARE_BILLING_
 
 from . import (
     session_registry as _session_registry, agent_factory as _agent_factory,
-    slash_worker_client as _slash_worker_client, methods_voice as _methods_voice, methods_voice_listener as _methods_voice_listener, methods_browser as _methods_browser, methods_slash as _methods_slash,
+    slash_worker_client as _slash_worker_client, methods_connection as _methods_connection, methods_browser as _methods_browser, methods_slash as _methods_slash,
     methods_complete_helpers as _methods_complete_helpers, session_auto_continue as _session_auto_continue,
     plugin_inject as _plugin_inject, store_handles as _store_handles,
     rpc_dispatch as _rpc_dispatch,
@@ -1972,7 +1771,7 @@ from . import (
     methods_mcp_accounts as _methods_mcp_accounts,
     methods_display as _methods_display, methods_display_watch as _methods_display_watch,
     methods_teach as _methods_teach, methods_library as _methods_library,
-    methods_onboarding as _methods_onboarding, methods_i18n as _methods_i18n, methods_machine as _methods_machine,
+    methods_i18n as _methods_i18n, methods_machine as _methods_machine,
     methods_shared_metrics as _methods_shared_metrics, methods_codemode as _methods_codemode, methods_plugin_catalog as _methods_plugin_catalog,
     methods_account as _methods_account, methods_asr as _methods_asr, methods_gateway_service as _methods_gateway_service, methods_github_token as _methods_github_token, methods_google_workspace as _methods_google_workspace, methods_guards as _methods_guards, methods_webhook_routes as _methods_webhook_routes, methods_bot_keys as _methods_bot_keys, methods_claude_login as _methods_claude_login, methods_chat as _methods_chat, methods_chat_audience as _methods_chat_audience, methods_chat_channels as _methods_chat_channels, methods_diag as _methods_diag, methods_public_url as _methods_public_url, methods_host_kit as _methods_host_kit, methods_host as _methods_host, methods_host_update as _methods_host_update,
     methods_model_providers as _methods_model_providers,
@@ -1983,13 +1782,13 @@ for _m in (
     _session_transports, _session_reaper, _session_lifecycle, _session_workdir, _compute_host_bridge, _model_switch,
     _session_compression, _change_watcher, _tool_progress, _session_notifications,
     _prompt_attachments, _session_history, _agent_callbacks, _session_auto_continue, _plugin_inject, _rpc_dispatch,
-    _methods_complete_helpers, _methods_slash, _methods_voice, _methods_voice_listener, _methods_browser,
+    _methods_complete_helpers, _methods_slash, _methods_connection, _methods_browser,
     _methods_session, _methods_prompt, _methods_config,
     _methods_config_set, _methods_complete, _methods_tools, _methods_tools_plugin_servers, _methods_tools_plugin_activation,
     _methods_tools_processes, _methods_profiles, _methods_profile_templates, _methods_profile_admin, _methods_messaging_slack, _methods_messaging_settings, _methods_messaging_telegram, _methods_capabilities, _methods_memory_import, _methods_account_session, _methods_images,
     _methods_bot_relay, _prompt_turn, _billing_view, _methods_projects, _methods_session_foreign,
     _methods_session_control, _methods_subagents, _methods_vault, _methods_free_tier, _methods_connectors,
-    _methods_connectors_account, _methods_connectors_portal, _methods_mcp_accounts, _methods_display, _methods_display_watch, _methods_teach, _methods_library, _methods_onboarding,
+    _methods_connectors_account, _methods_connectors_portal, _methods_mcp_accounts, _methods_display, _methods_display_watch, _methods_teach, _methods_library,
     _methods_i18n, _methods_machine, _methods_shared_metrics, _methods_codemode, _methods_plugin_catalog, _methods_account, _methods_asr, _methods_gateway_service, _methods_github_token, _methods_google_workspace, _methods_guards, _methods_webhook_routes, _methods_bot_keys, _methods_claude_login, _methods_chat, _methods_chat_audience, _methods_chat_channels, _methods_diag, _methods_public_url, _methods_host_kit, _methods_host, _methods_host_update, _methods_model_providers,
     _methods_speech_memory, _methods_decisions):
     _m.register(sys.modules[__name__])

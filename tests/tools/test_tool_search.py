@@ -110,29 +110,29 @@ class TestClassification:
         for name in BRIDGE_TOOL_NAMES:
             assert not is_deferrable_tool_name(name)
 
-    def test_gui_surface_tools_defer_and_stay_off_the_core_list(self):
-        """Session-gated GUI tools stay off the global core list; where the session carries them
+    def test_surface_gated_tools_defer_and_stay_off_the_core_list(self):
+        """Surface-gated tools stay off the global core list; where the session carries them
         they sit behind the bridge like every other non-eager tool."""
         from tools.registry import discover_builtin_tools, registry
-        from tools.deferral import _GUI_SURFACE_TOOLSETS, is_deferrable_tool_name
+        from tools.deferral import _SURFACE_GATED_TOOLSETS, is_deferrable_tool_name
         from tools.toolsets import _HERMES_CORE_TOOLS
 
         discover_builtin_tools()
         surface = [n for n, ts in registry.get_tool_to_toolset_map().items()
-                   if ts in _GUI_SURFACE_TOOLSETS]
+                   if ts in _SURFACE_GATED_TOOLSETS]
         assert surface
         for name in surface:
             assert is_deferrable_tool_name(name), name
             assert name not in _HERMES_CORE_TOOLS
 
-    def test_gui_only_session_activates_the_bridge(self):
+    def test_surface_only_session_activates_the_bridge(self):
         from tools.registry import discover_builtin_tools
         from tools.deferral import ToolSearchConfig, assemble_tool_defs
 
         discover_builtin_tools()
-        names = {"read_window_below", "set_theme"}
+        names = {"react_to_message", "secure_form"}
         assembled = assemble_tool_defs(
-            [_td(name, f"GUI {name}") for name in names],
+            [_td(name, f"Surface {name}") for name in names],
             context_length=200_000,
             config=ToolSearchConfig.from_raw({"enabled": "on"}),
         )

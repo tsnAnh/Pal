@@ -33,8 +33,7 @@ from prompt_toolkit.layout import (
     ConditionalContainer,
     FormattedTextControl,
     Layout,
-    Window,
-    WindowAlign)
+    Window)
 from prompt_toolkit.layout.dimension import Dimension
 from prompt_toolkit.layout.menus import CompletionsMenu
 from prompt_toolkit.layout.processors import (
@@ -266,16 +265,6 @@ class CLITuiMixin:
         # Icon-only custom prompts should still remain visible in special states.
         return symbol, symbol
 
-    def _audio_level_bar(self) -> str:
-        """One-char audio level indicator from the recorder's current RMS."""
-        rec = getattr(self, "_voice_rt_session", None)
-        if rec is None or not rec.alive:
-            rec = getattr(self, "_voice_recorder", None)
-        if rec is None:
-            return ""
-        # RMS 0-32767 → index 0-7; typical speech is 500-5000, display caps at ~8000.
-        return " ▁▂▃▄▅▆▇"[min(rec.current_rms, 8000) * 7 // 8000]
-
     def _get_tui_prompt_fragments(self):
         """prompt_toolkit fragments for the current interactive state."""
         symbol, state_suffix = self._get_tui_prompt_symbols()
@@ -291,10 +280,6 @@ class CLITuiMixin:
                 return [(style, f"{icon} {extra} {state_suffix}")]
             return [(style, f"{icon} {state_suffix}")]
 
-        if self._voice_recording:
-            return _state_fragment("class:voice-recording", "●", self._audio_level_bar())
-        if self._voice_processing:
-            return _state_fragment("class:voice-processing", "◉")
         if self._sudo_state:
             return _state_fragment("class:sudo-prompt", "🔐")
         if self._secret_state:
@@ -311,8 +296,6 @@ class CLITuiMixin:
             return _state_fragment("class:prompt-working", self._command_spinner_frame())
         if self._agent_running:
             return _state_fragment("class:prompt-working", "☤")
-        if self._voice_mode:
-            return _state_fragment("class:voice-prompt", "🎤")
         return [("class:prompt", symbol)]
 
     def _get_tui_prompt_text(self) -> str:
@@ -381,7 +364,6 @@ class CLITuiMixin:
         image_bar,
         input_area,
         input_rule_bot,
-        voice_status_bar,
         completions_menu) -> list:
         """Ordered children of the root ``HSplit``; override only for full control over ordering
         (wrappers normally override ``_get_extra_tui_widgets`` instead)."""
@@ -398,7 +380,6 @@ class CLITuiMixin:
             spinner_widget,
             spacer,
             *self._get_extra_tui_widgets(),
-            getattr(self, "_pet_widget", None),
             getattr(self, "_stash_panel_widget", None),
             getattr(self, "_subagent_dock_widget", None),
             status_bar,
@@ -406,7 +387,6 @@ class CLITuiMixin:
             image_bar,
             input_area,
             input_rule_bot,
-            voice_status_bar,
             completions_menu]
         if getattr(self, "_modern_layout", False):  # footer under the composer and its completions
             ordered.append(ordered.pop(ordered.index(status_bar)))
@@ -776,13 +756,6 @@ class CLITuiMixin:
         return []
 
     def _tui_placeholder_text(self):
-        if self._voice_recording:  # live STT partial text (stt.streaming) replaces the hint
-            key = self._voice_record_key_label()
-            if self._voice_live_listening():  # ty: ignore[missing-attribute]  # HermesCLI status-bar mixin
-                return self._voice_live_text or t("cli.voice.realtime.record_key_hint", shortcut=key)
-            return self._voice_live_text or t("cli.tui.placeholder_recording", shortcut=key)
-        if self._voice_processing:
-            return self._voice_live_text or t("cli.tui.placeholder_transcribing")
         if self._sudo_state:
             if (self._sudo_state.get("vault_save") or {}).get("step") == "identifier":
                 return t("cli.tui.placeholder_vault_username")
@@ -805,8 +778,6 @@ class CLITuiMixin:
             if getattr(self, "_modern_layout", False):
                 return t(f"cli.modern.placeholder_busy_{self.busy_input_mode}")
             return t("cli.tui.placeholder_busy")
-        if self._voice_mode:
-            return t("cli.tui.placeholder_voice_idle", shortcut=self._voice_record_key_label())
         # Advertise a parked draft so the stash can never be silently forgotten.
         try:
             _stash_hint = self._prompt_stash.placeholder_hint()
@@ -832,83 +803,6 @@ class CLITuiMixin:
                 _stash.panel_rows(), _stash.panel_cursor, self._get_tui_terminal_width())
         except Exception:
             return []
-
-    def _tui_handle_voice_record(self, event):
-        """Toggle voice recording when voice mode is active.
-
-        Runs on prompt_toolkit's event-loop thread: any blocking call here (locks, sd.wait,
-        disk I/O) freezes the whole UI, so all heavy work goes to daemon threads.
-        """
-        from cli import _DIM, _RST, _cprint, logger
-        if not self._voice_mode:
-            return
-        # Realtime: the key toggles pause/resume of the always-on listener.
-        if self._voice_realtime_handle_record_key(event.app):  # ty: ignore[missing-attribute]
-            return
-        if self._voice_recording:
-            # Always allow STOPPING (even while the agent runs); manual stop ends continuous
-            # mode. Flag clearing happens atomically inside _voice_stop_and_transcribe.
-            with self._voice_lock:
-                self._voice_continuous = False
-            event.app.invalidate()
-            threading.Thread(target=self._voice_stop_and_transcribe, daemon=True).start()
-            return
-        # Allow disarming continuous mode while the agent runs or transcribes — otherwise the
-        # user is stuck in an auto-restart loop until /voice off.
-        if self._agent_running or self._voice_processing:
-            with self._voice_lock:
-                self._voice_continuous = False
-            event.app.invalidate()
-            return
-        # Don't START recording during interactive prompts.
-        if (self._clarify_state or self._sudo_state or self._approval_state
-                or self._slash_confirm_state or self._connection_state):
-            return
-        # Cut TTS so the user can start talking: stop_playback() just terminates a subprocess;
-        # the stop event drains the streaming pipeline if one is live.
-        if not self._voice_tts_done.is_set():
-            try:
-                logger.info("TTS CUT: record key handler cutting TTS")
-                from speech.synthesis.streaming import mark_speech_interrupted
-                mark_speech_interrupted()
-                if self._voice_tts_stop is not None:
-                    self._voice_tts_stop.set()
-                from speech.voice.mode import stop_playback
-                stop_playback()
-                self._voice_tts_done.set()
-            except Exception:
-                pass
-        with self._voice_lock:
-            self._voice_continuous = True
-
-        # play_beep(sd.wait), AudioRecorder.start(lock) and config I/O must never block the loop.
-        def _start_recording():
-            try:
-                self._voice_start_recording()
-                if hasattr(self, '_app') and self._app:
-                    self._app.invalidate()
-            except Exception as e:
-                _cprint(f"\n{_DIM}{t('cli.tui.voice_recording_failed', error=e)}{_RST}")
-
-        threading.Thread(target=_start_recording, daemon=True).start()
-        event.app.invalidate()
-
-    def _tui_cancel_voice_recording(self, event) -> bool:
-        """Cancel an active recording; True when one was cancelled (caller stops there)."""
-        from cli import _DIM, _RST, _cprint
-        _recorder_ref = None
-        with self._voice_lock:
-            if self._voice_recording and self._voice_recorder:
-                _recorder_ref = self._voice_recorder
-                self._voice_recording = False
-                self._voice_continuous = False
-        if _recorder_ref is None:
-            return False
-        _cprint(f"\n{_DIM}{t('cli.tui.recording_cancelled')}{_RST}")
-        # cancel() may block on AudioRecorder._lock / CoreAudio — keep it off the event loop.
-        threading.Thread(target=_recorder_ref.cancel, daemon=True).start()
-        event.app.invalidate()
-        return True
 
     def _tui_cancel_foreground_ui(self, event, *, closers) -> bool:
         """Close the first active foreground UI (slash-confirm / picker / palette); True if any."""
@@ -946,12 +840,10 @@ class CLITuiMixin:
             event.app.exit()
 
     def _tui_handle_ctrl_c(self, event):
-        """Ctrl+C priority: cancel voice recording → foreground UI/overlay prompt or the newest wait on the gateway
+        """Ctrl+C priority: foreground UI/overlay prompt or the newest wait on the gateway
         (stop_newest_wait) → clear a typed draft, even mid-run (a correction must never kill the turn) →
         interrupt the running agent → force exit (second press within 2s) → when idle and empty, exit."""
         now = time.time()
-        if self._tui_cancel_voice_recording(event):
-            return
         if self._tui_cancel_foreground_ui(event, closers=(
             ("_slash_confirm_state", lambda: self._submit_slash_confirm_response("cancel")),
             ("_model_picker_state", self._close_model_picker), ("_command_palette_state", self._close_command_palette),
@@ -959,11 +851,6 @@ class CLITuiMixin:
             return
         overlay_cleared = self._tui_clear_blocking_overlays(event)
         if overlay_cleared and not (self._agent_running and self.agent):
-            return
-        # Realtime voice session: Ctrl+C ends the voice chat, not Hermes. Skipped when
-        # this press already cleared an overlay (that press falls through to the
-        # agent interrupt, #14026).
-        if not overlay_cleared and self._voice_realtime_handle_ctrl_c(event.app):  # ty: ignore[missing-attribute]
             return
         if self._agent_running and self.agent and not (event.app.current_buffer.text or self._attached_images):
             if now - self._last_ctrl_c_time < 2.0:
@@ -979,8 +866,6 @@ class CLITuiMixin:
 
     def _tui_handle_ctrl_q(self, event):
         """Ctrl+Q: like Ctrl+C minus the double-press force exit (and it leaves the palette)."""
-        if self._tui_cancel_voice_recording(event):
-            return
         if self._tui_cancel_foreground_ui(event, closers=(
             ("_slash_confirm_state", lambda: self._submit_slash_confirm_response("cancel")),
             ("_model_picker_state", self._close_model_picker))):
@@ -1402,13 +1287,6 @@ class CLITuiMixin:
             st["selected"] = max(0, st["selected"] - 1)
             event.app.invalidate()
 
-    def _tui_wake_startup(self):
-        from cli import logger
-        try:
-            self._maybe_start_wake_word()
-        except Exception as e:
-            logger.debug("wake-word startup skipped: %s", e)
-
     def _tui_suppress_closed_loop_errors(self, loop, context):
         exc = context.get("exception")
         if isinstance(exc, RuntimeError) and "Event loop is closed" in str(exc):
@@ -1499,8 +1377,6 @@ class CLITuiMixin:
                 except Exception as exc:
                     _cprint(f"  {_DIM}{t('cli.tui.steer_failed_queued', error=exc)}{_RST}")
                     accepted = False
-                if accepted == "voice_stopped":  # TUI-26: consumed as a voice stop; nothing to queue
-                    return
                 if accepted:
                     preview = text[:80] + ("..." if len(text) > 80 else "")
                     _cprint(f"  {_ACCENT}{t('cli.tui.steered', preview=preview)}{_RST}")
@@ -1523,8 +1399,6 @@ class CLITuiMixin:
                         redirected = self.agent.redirect(text)
                 except Exception:
                     redirected = False
-            if redirected == "voice_stopped":  # TUI-26: consumed as a voice stop; nothing to queue
-                return
             if redirected:
                 preview = text[:80] + ("..." if len(text) > 80 else "")
                 _cprint(f"  {_ACCENT}{t('cli.tui.redirected_turn', preview=preview)}{_RST}")
@@ -1795,9 +1669,6 @@ class CLITuiMixin:
         badges = _format_image_attachment_badges(self._attached_images, self._image_counter)
         return [("class:image-badge", f" {badges} ")]
 
-    def _tui_voice_status_fragments(self):
-        return self._get_voice_status_fragments()
-
     def _tui_spinner_text(self):
         spinner_line = self._render_spinner_text()
         return [('class:hint', spinner_line)] if spinner_line else []
@@ -1814,7 +1685,7 @@ class CLITuiMixin:
         return self._agent_spacer_height()
 
     def _tui_init_run_state(self):
-        """Reset the per-run REPL state (queues, modal states, voice state, config watcher)."""
+        """Reset the per-run REPL state (queues, modal states, config watcher)."""
         from hermes_cli.config_backend import config_version_or_none
         self._agent_running = False
         self._pending_input = queue.Queue()     # normal input (commands + new queries)
@@ -1864,22 +1735,6 @@ class CLITuiMixin:
 
         self._attached_images: list[Path] = []  # clipboard image attachments
         self._image_counter = 0
-
-        # Voice mode state (protected by _voice_lock for cross-thread access).
-        self._voice_lock = threading.Lock()
-        self._voice_mode = False
-        self._voice_tts = False
-        self._voice_recorder = None     # AudioRecorder (lazy init)
-        self._voice_recording = False
-        self._voice_processing, self._voice_live_text = False, ""  # STT in progress; live partial text
-        self._voice_continuous = False  # auto-restart after the agent responds
-        self._voice_tts_done = threading.Event()  # TTS playback finished
-        self._voice_tts_done.set()  # initially "done" (no TTS pending)
-        self._voice_tts_stop = None  # active streaming pipeline's stop event
-        self._voice_barge_capture = threading.Event()  # barge monitor is capturing the interruption
-        self._voice_last_tts_text = ""  # most recently spoken TTS text (echo guard, #75780)
-        self._voice_barge_phase = None  # "generation" or "playback" phase of the last barge trip
-        self._init_voice_realtime_state()  # ty: ignore[missing-attribute]
 
         if os.environ.get("HERMES_DEFER_AGENT_STARTUP") != "1":
             self._install_tool_callbacks()
@@ -1935,7 +1790,6 @@ class CLITuiMixin:
         kb.add('escape', 'escape', filter=~_modal_prompt_active)(self._tui_handle_double_escape)
         kb.add('c-z')(self._tui_handle_ctrl_z)
 
-        kb.add(*self._tui_voice_record_key_sequence())(self._tui_handle_voice_record)
         kb.add(Keys.BracketedPaste, eager=True)(self._tui_handle_paste)
         kb.add('c-v')(self._tui_handle_ctrl_v)
         kb.add('escape', 'v')(self._tui_handle_alt_v)
@@ -2050,52 +1904,6 @@ class CLITuiMixin:
             _idx = 9 if _num == 0 else _num - 1
             kb.add(str(_num), filter=_slash_confirm)(self._tui_make_slash_confirm_number_handler(_idx))
 
-    def _tui_voice_record_key_sequence(self) -> tuple:
-        """Resolve the push-to-talk key (voice.record_key, default Ctrl+B) to a prompt_toolkit
-        key sequence and cache the UI label.
-
-        Config spellings (ctrl/control/alt/option/opt) are normalized to c-x / a-x so the same
-        value binds identically in TUI and CLI. super/win/windows silently fall back to the
-        default (prompt_toolkit has no super modifier) — warn so users notice the split. The
-        label cache uses the same ``_raw_key`` that drives the binding, so status/placeholder/
-        recording-hint renders can never drift from the live key even if the config is edited
-        mid-session.
-        """
-        from cli import logger
-        # Voice push-to-talk key: configurable via config.yaml (voice.record_key) Default: Ctrl+B (avoids
-        # conflict with Ctrl+R readline reverse-search). Config spellings (ctrl/control/alt/option/opt) are
-        # normalized to prompt_toolkit's c-x / a-x format via
-        # ``normalize_voice_record_key_for_prompt_toolkit`` so the same config value binds identically in
-        # the TUI and CLI (review round-9 on #19835). ``super``/``win``/``windows`` configs silently
-        # fall back to the default here since prompt_toolkit has no super modifier — log a warning so users
-        # notice the TUI/CLI split instead of a silent mismatch (round-11).
-        _raw_key: object = "ctrl+b"
-        try:
-            from hermes_cli.config import load_config
-            from hermes_cli.voice import (
-                normalize_voice_record_key_for_prompt_toolkit,
-                pt_key_to_sequence,
-                voice_record_key_from_config)
-            _raw_key = voice_record_key_from_config(load_config())
-            _voice_key = normalize_voice_record_key_for_prompt_toolkit(_raw_key)
-            if (
-                isinstance(_raw_key, str)
-                and _raw_key.strip().lower().split("+", 1)[0].strip() in {"super", "win", "windows"}
-                and _voice_key == "c-b"):
-                logger.warning(
-                    "voice.record_key %r uses a TUI-only modifier (super/win); "
-                    "CLI fell back to Ctrl+B. Use ctrl+<key> or alt+<key> for "
-                    "cross-runtime parity.",
-                    _raw_key)
-        except Exception:
-            _voice_key = "c-b"
-        # Cache the UI label here — same ``_raw_key`` that drives the prompt_toolkit binding below. Every
-        # status / placeholder / recording-hint render reads this cached value so display can never drift
-        # from the live keybinding even if the user edits voice.record_key mid-session (review round-13 on
-        # #19835).
-        self.set_voice_record_key_cache(_raw_key)
-        return pt_key_to_sequence(_voice_key)
-
     def _tui_overlay_widget(self, fragments_fn, state_attr: str):
         """Wrapped, auto-sized panel shown while ``self.<state_attr>`` is not None."""
         return ConditionalContainer(
@@ -2112,13 +1920,6 @@ class CLITuiMixin:
             content=FormattedTextControl(self._tui_spinner_text),
             height=self._tui_spinner_height,
             wrap_lines=True)
-        # Petdex mascot — right-aligned Kitty placeholder or half-block sprite above the prompt;
-        # height 0 when no pet is enabled. The animation thread queues virtual Kitty frames;
-        # after_render writes them out-of-band while prompt_toolkit owns the placeholder grid.
-        self._pet_widget = Window(
-            content=FormattedTextControl(self._pet_fragments),
-            height=self._pet_widget_height,
-            align=WindowAlign.RIGHT)
         # Hint line above the input: only for interactive prompts that need extra instructions
         # (sudo countdown, approval navigation, clarify); the agent-running hint is the placeholder.
         spacer = Window(content=FormattedTextControl(self._tui_hint_text), height=self._tui_hint_height)
@@ -2147,9 +1948,6 @@ class CLITuiMixin:
         image_bar = Window(
             content=FormattedTextControl(self._tui_image_bar_fragments),
             height=Condition(lambda: bool(cli_ref._attached_images)))
-        voice_status_bar = ConditionalContainer(
-            Window(FormattedTextControl(self._tui_voice_status_fragments), height=1),
-            filter=Condition(lambda: cli_ref._voice_mode))
         status_bar = ConditionalContainer(
             Window(
                 content=FormattedTextControl(lambda: cli_ref._get_status_bar_fragments()),
@@ -2184,7 +1982,6 @@ class CLITuiMixin:
             image_bar=image_bar,
             input_area=input_area,
             input_rule_bot=input_rule_bot,
-            voice_status_bar=voice_status_bar,
             completions_menu=CompletionsMenu(max_height=12, scroll_offset=1))))
         self._tui_set_base_style()
         return layout, PTStyle.from_dict(self._build_tui_style_dict())
@@ -2309,9 +2106,4 @@ class CLITuiMixin:
             'approval-desc': '#FFF8DC bold',
             'approval-cmd': '#AAAAAA italic',
             'approval-choice': '#AAAAAA',
-            'approval-selected': '#FFD700 bold',
-            'voice-prompt': '#87CEEB',
-            'voice-recording': '#FF4444 bold',
-            'voice-processing': '#FFA500 italic',
-            'voice-status': 'bg:#1a1a2e #87CEEB',
-            'voice-status-recording': 'bg:#1a1a2e #FF4444 bold'}
+            'approval-selected': '#FFD700 bold'}

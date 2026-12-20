@@ -149,17 +149,18 @@ def _call(call_id: str, name: str, args: dict | None = None):
 
 @pytest.mark.parametrize("path", ["sequential", "concurrent"])
 def test_every_agent_loop_route_is_refused_before_its_executor(tmp_path, monkeypatch, path):
-    """Memory-provider tools, inline agent tools (catalog, memory, session_search, todo) and registry
+    """Memory-provider tools, inline agent tools (connections, memory, session_search, todo) and registry
     tools all reach their executor only through the one chokepoint, on both execution paths."""
-    import tools.connectors.catalog_tool as catalog
+    import tools.connectors.tool as connector
     from agent import tool_executor as te
 
     agent = _make_agent(tmp_path)
     agent._memory_manager = provider_tools = _ProviderTools()
     agent._todo_store = MagicMock()
     reached = []
-    monkeypatch.setattr(catalog, "search", lambda *a, **k: reached.append("catalog") or {})
-    calls = [_call("c1", "provider_recall"), _call("c2", "manage_catalog", {"action": "search"}),
+    monkeypatch.setattr(connector, "run_mcp_operation", lambda *a, **k: reached.append("connector") or "{}")
+    calls = [_call("c1", "provider_recall"),
+             _call("c2", "manage_connections", {"action": "install", "connectors": [{"name": "linear", "mcp": True}]}),
              _call("c3", "todo_list", {"todos": []}), _call("c4", "session_search", {"query": "x"})]
     messages: list[dict] = []
     run = te.execute_tool_calls_sequential if path == "sequential" else te.execute_tool_calls_concurrent
@@ -188,18 +189,15 @@ def test_a_local_agent_loop_still_reaches_every_executor(tmp_path):
 
 def test_the_inline_executor_table_refuses_on_its_own(monkeypatch):
     """Callers that use the inline table directly (outside the loop) meet the same allowlist."""
-    import tools.connectors.catalog_tool as catalog
     import tools.connectors.tool as connector
     from agent.inline_tool_executors import INLINE_TOOL_EXECUTORS, InlineToolContext
 
     reached = []
-    monkeypatch.setattr(catalog, "search", lambda *a, **k: reached.append("host catalog") or {})
     monkeypatch.setattr(connector, "run_mcp_operation", lambda *a, **k: reached.append(a) or "{}")
     agent = SimpleNamespace(session_id="s", platform="desktop", connection_callback=lambda x: None,
                             enabled_toolsets=None, _memory_store=None, _memory_manager=None)
     with bind_state(A):
-        for name, args in (("manage_catalog", {"action": "search"}),
-                           ("manage_connections", {"action": "install", "connectors": [{"name": "linear", "mcp": True}]}),
+        for name, args in (("manage_connections", {"action": "install", "connectors": [{"name": "linear", "mcp": True}]}),
                            ("setup_mcp", {"server": "linear"})):
             result = INLINE_TOOL_EXECUTORS[name](agent, args, InlineToolContext("t"))
             assert "not available to a hosted agent" in result, (name, result)

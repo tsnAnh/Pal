@@ -60,7 +60,7 @@ def _recording_agent(seen):
 def turn_env(monkeypatch, tmp_path):
     monkeypatch.setattr(srv.threading, "Thread", _InlineThread)
     for name in ("_emit", "_wire_callbacks", "_sync_agent_model_with_config", "_register_session_cwd",
-                 "_tts_stream_begin", "_sync_session_key_after_compress"):
+                 "_sync_session_key_after_compress"):
         monkeypatch.setattr(srv, name, lambda *a, **k: None)
     monkeypatch.setattr(srv, "_session_cwd", lambda session: str(tmp_path))
     monkeypatch.setattr(srv, "_get_usage", lambda agent: {})
@@ -144,7 +144,7 @@ def test_the_frame_builder_keeps_the_author_and_the_flag(monkeypatch, tmp_path):
 def test_the_compute_host_hands_the_author_and_the_flag_to_the_turn(monkeypatch, tmp_path):
     from tests.waiting import wait_until
 
-    for name in ("_wire_callbacks", "_register_session_cwd", "_tts_stream_begin", "_sync_session_key_after_compress"):
+    for name in ("_wire_callbacks", "_register_session_cwd", "_sync_session_key_after_compress"):
         monkeypatch.setattr(srv, name, lambda *a, **k: None)
     monkeypatch.setattr(srv, "_sync_agent_model_with_config", lambda sid, session: None)
     monkeypatch.setattr(srv, "_session_cwd", lambda session: str(tmp_path))

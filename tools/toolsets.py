@@ -26,10 +26,8 @@ logger = logging.getLogger(__name__)
 
 
 # Shared tool list for CLI and all messaging platform toolsets (edit once, all
-# platforms follow). Desktop GUI affordances are deliberately NOT here: they live
-# in `desktop_ui`/`project`, enabled per desktop-sourced session by the GUI gateway
-# (tui_gateway/server.py::_load_enabled_toolsets). HA, kanban and computer_use
-# entries are further gated by their tools' check_fns.
+# platforms follow). HA, kanban and computer_use entries are further gated by
+# their tools' check_fns.
 _HERMES_CORE_TOOLS = [
     "web_search", "web_extract",
     "terminal", "process_manage",
@@ -87,9 +85,8 @@ def _core_without(*excluded, kanban=True):
 # tts, image_gen, cron, kanban and computer-use.
 _CODING_TOOLS = _core_without("image_generate", "text_to_speech", "cronjob_manage", "computer_use", kanban=False)
 
-# Toolsets a CLIENT adds to its own sessions (tui_gateway/server.py::_gui_surface_toolsets), never
-# config: another surface lacking them made no configuration choice.
-CLIENT_SURFACE_TOOLSETS = frozenset({"project", "desktop_ui", "catalog"})
+# Toolsets a gui-sourced session carries whatever its config says (gateway/session_policy.py::_resolve_toolsets).
+GUI_SESSION_TOOLSETS = frozenset({"reactions"})
 
 # Core toolset definitions: individual tools or references to other toolsets.
 TOOLSETS = {
@@ -112,7 +109,7 @@ TOOLSETS = {
         "(prompt only) and image-to-video (prompt + image_url), plus "
         "reference-to-video. Provider-specific edit/extend workflows may appear as "
         "separate tools. Configure via ``hermes tools`` → Video Generation.",
-        ["video_generate", "xai_video_edit", "xai_video_extend"],
+        ["video_generate"],
     ),
     "computer_use": _ts(
         "Background desktop control via cua-driver (macOS/Windows/Linux) — "
@@ -158,27 +155,9 @@ TOOLSETS = {
         posture=True,
     ),
     "connections": _ts("Remote connector discovery, execution, and account authorization", ["manage_connections"]),
-    "project": _ts("Desktop Projects — create/switch named workspaces (GUI sessions only)", ["desktop_project"]),
     "bot_room": _ts("Verified text-only Group Chat turn capabilities"),
-
-    # GUI-renderer affordances, enabled per desktop-sourced SESSION by the GUI
-    # gateway (tui_gateway/server.py::_load_enabled_toolsets) — never by a
-    # process env var, which is blind to a desktop client on a remote backend.
-    "desktop_ui": _ts(
-        "Desktop GUI affordances — in-app terminal/browser panes, pane focus, "
-        "reactions, appearance (GUI sessions only)",
-        ["read_terminal", "close_terminal", "desktop_preview", "drive_preview",
-         "annotate_preview", "read_window_below", "focus_pane", "react_to_message",
-         "gui_tour", "show_tip", "set_theme"],
-    ),
-    "onboarding": _ts("First-run onboarding cards; folded in only for the onboarding chat (tui_gateway/methods_onboarding.py)",
-                      ["setup_beat"], platforms=frozenset({"desktop"})),
-    # ``platforms``: the session platforms this toolset exists for (TOOLSET_SESSION_PLATFORMS).
-    "catalog": _ts(
-        "Desktop catalog plugin/skill install requests through the approval card (GUI sessions only)",
-        ["manage_catalog"],
-        platforms=frozenset({"desktop"}),
-    ),
+    "reactions": _ts("React to the owner's message with one emoji (opt-in: display.message_reactions)",
+                     ["react_to_message"]),
     "iphone": _ts(
         "The user's own iPhone and logged-in devices through the Hermes apps: calendar, reminders, contacts, "
         "location, alarms and timers, Home accessories, and shell and files on a named Mac (iOS app sessions "
@@ -215,7 +194,6 @@ TOOLSETS = {
     "safe": _ts("Safe toolkit without terminal access", [], includes=["web", "vision", "image_gen"]),
 
     # Coding posture, auto-selected in a code workspace (agent/coding_context.py).
-    # `desktop_ui` is folded in separately by the GUI gateway for desktop sessions.
     # posture=True: per-session posture, never auto-recovered into platform tool
     # config (see _recover_platform_native_toolsets below).
     "coding": _ts(

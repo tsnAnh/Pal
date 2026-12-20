@@ -23,7 +23,7 @@ from tests.gateway.test_session_follow_profile_config import _owner
 
 pytestmark = pytest.mark.usefixtures('authority_cwd_in_tmp')  # symbolic profile_id: a relative home
 
-DESKTOP_TOOLSETS = {'project', 'desktop_ui', 'catalog'}
+DESKTOP_TOOLSETS = {'reactions'}
 
 
 @pytest.fixture
@@ -139,7 +139,7 @@ async def test_an_adopted_terminal_chat_that_is_not_the_bot_chat_keeps_its_surfa
         ref = resolve_local_target(authority, owner.actor, 'old-tui')
         live = authority.sessions[ref.session_id]
         assert _surface(runner, live) == ('tui', 'tui')
-        assert 'desktop_ui' not in _policy(runner, live).toolsets
+        assert 'reactions' not in _policy(runner, live).toolsets
         await _open(authority, ref)
         assert _surface(runner, live) == ('tui', 'tui')
     finally:
@@ -171,7 +171,7 @@ async def test_opening_a_bound_terminal_bot_chat_moves_it_to_the_desktop_surface
         ref, params = _frozen_bot_chat(authority, owner.actor, home, source=surface)
         live = authority.sessions[ref.session_id]
         assert _surface(runner, live) == (surface, surface)
-        assert 'desktop_ui' not in _policy(runner, live).toolsets
+        assert 'reactions' not in _policy(runner, live).toolsets
         if relabelled:
             _relabel_local(authority, ref.session_id)
         request = db.bindings.receipt(ref.session_id).policy['request_json']
@@ -205,7 +205,7 @@ async def test_a_moved_bot_chat_keeps_an_explicit_toolset_pick(home):
         picked = _policy(runner, live).toolsets
         await _open(authority, ref)
         assert _surface(runner, live) == ('gui', 'desktop')
-        assert _policy(runner, live).toolsets == picked and 'desktop_ui' not in picked
+        assert _policy(runner, live).toolsets == picked and 'reactions' not in picked
     finally:
         await owner.close()
         store.close_all_db_handles()
@@ -230,7 +230,7 @@ async def test_opening_leaves_other_terminal_chats_and_bypass_launches_on_their_
         await _open(authority, ref)
         assert _surface(runner, live) == ('cli', 'cli')
         assert _stored(authority, ref.session_id) == ('cli', 'cli')
-        assert _policy(runner, live).toolsets == toolsets and 'desktop_ui' not in toolsets
+        assert _policy(runner, live).toolsets == toolsets and 'reactions' not in toolsets
     finally:
         await owner.close()
         store.close_all_db_handles()
@@ -329,7 +329,7 @@ async def test_an_adopted_fork_of_the_bot_chat_keeps_its_surface(home, kind):
         assert _surface(runner, live) == ('cli', 'cli')
         await _open(authority, ref)
         assert _surface(runner, live) == ('cli', 'cli')
-        assert 'desktop_ui' not in _policy(runner, live).toolsets
+        assert 'reactions' not in _policy(runner, live).toolsets
     finally:
         await owner.close()
         store.close_all_db_handles()
@@ -416,11 +416,10 @@ def test_a_move_changes_only_the_surface_and_the_unpicked_toolsets(monkeypatch):
     store = SimpleNamespace(sessions=SimpleNamespace(get=lambda sid: row, get_by_title=lambda title: row))
     monkeypatch.setattr(session_local_migration, 'authority_persistence', lambda authority: store)
     policy = LocalSessionPolicy('tui', 'tui', '/', 'm', ('web',),
-                                json.dumps({'agent': {'disabled_toolsets': ['catalog', 'desktop_ui']}}),
+                                json.dumps({'agent': {'disabled_toolsets': ['reactions']}}),
                                 json.dumps({'source': 'tui'}), '{}')
     moved = session_local_migration.desktop_bot_chat(None, 'sid', policy)
     assert (moved.source, moved.platform) == ('gui', 'desktop')
     assert (moved.request_json, moved.config_json, moved.terminal_json) == (
         policy.request_json, policy.config_json, policy.terminal_json)
-    # ``agent.disabled_toolsets`` still applies; desktop_ui is the client's own control surface.
-    assert set(moved.toolsets) == {'web', 'project', 'desktop_ui'}
+    assert set(moved.toolsets) == {'web'}

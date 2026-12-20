@@ -1,6 +1,6 @@
 """Who counts as the Desktop app on this machine, on the unified gateway.
 
-The welcome trial and first-run onboarding are offered only to the local Desktop. The proof is per
+The welcome trial is offered only to the local Desktop. The proof is per
 connection: the Desktop says it is local (``client.capabilities
 {desktop_local}``), and that counts only on a connection that redeemed a native ticket.
 """
@@ -77,20 +77,17 @@ async def _request(conn, rid, method, params):
 
 
 @pytest.mark.asyncio
-async def test_a_fresh_install_is_offered_onboarding_once_the_desktop_says_it_is_local(tmp_path, monkeypatch):
+async def test_the_desktop_declaration_marks_its_native_connection_local(tmp_path, monkeypatch):
     conn = await _connect(tmp_path, monkeypatch)
     try:
-        before = await _request(conn, 1, "onboarding.state", {"assume_fresh": True})
-        assert before["result"]["eligible"] is False
+        assert conn.transport.desktop_local is False
 
         from tui_gateway import server_requests
-        await _request(conn, 2, "client.capabilities", {"server_requests": True})
-        declared = await _request(conn, 3, "client.capabilities", {"desktop_local": True})
+        await _request(conn, 1, "client.capabilities", {"server_requests": True})
+        declared = await _request(conn, 2, "client.capabilities", {"desktop_local": True})
         assert "result" in declared, declared
         assert server_requests.answers_requests(conn.transport)
-
-        after = await _request(conn, 4, "onboarding.state", {"assume_fresh": True})
-        assert after["result"]["run"] is True and after["result"]["eligible"] is True, after
+        assert conn.transport.desktop_local is True
     finally:
         await conn.connection.close()
 
@@ -102,8 +99,7 @@ async def test_the_declaration_counts_only_on_a_native_ticket(tmp_path, monkeypa
     conn = await _connect(tmp_path, monkeypatch, native=False)
     try:
         await _request(conn, 1, "client.capabilities", {"server_requests": True, "desktop_local": True})
-        state = await _request(conn, 2, "onboarding.state", {"assume_fresh": True})
-        assert state["result"]["eligible"] is False
+        assert conn.transport.desktop_local is False
     finally:
         await conn.connection.close()
 
@@ -162,34 +158,6 @@ async def test_a_trial_users_desktop_chat_runs_on_the_free_model(tmp_path, monke
 
 
 @pytest.mark.asyncio
-async def test_a_fresh_launch_claims_the_trial_and_opens_onboarding_on_it(tmp_path, monkeypatch):
-    """The whole first launch: the claim mints the guest, and the chat it opens runs on the free model."""
-    from hermes_cli import anon_auth, welcome_trial
-    state = {}
-    guest = {"auth_method": anon_auth.ANON_AUTH_METHOD, anon_auth.WELCOME_CLAIM_FLAG: True}
-
-    def claim(**kwargs):
-        if welcome_trial.claim_blocker(assume_fresh=kwargs.get("assume_fresh", False)):
-            return None
-        state.update(guest)
-        return dict(guest)
-
-    monkeypatch.setattr(anon_auth, "current_nous_state", lambda *a, **k: dict(state) if state else None)
-    monkeypatch.setattr(welcome_trial, "claim_desktop_free_tier", claim)
-    monkeypatch.setattr(welcome_trial, "_has_nous_identity", lambda: bool(state))
-    conn = await _connect(tmp_path, monkeypatch)
-    try:
-        await _request(conn, 1, "client.capabilities", {"desktop_local": True})
-        started = await _request(conn, 2, "onboarding.start",
-                                 {"fresh_launch": True, "assume_fresh": True, "facts_source": "local", "locale": "en"})
-        assert "result" in started, started
-        resumed = await _request(conn, 3, "session.resume", {"session_id": started["result"]["stored_session_id"]})
-        assert "error" not in resumed, resumed
-    finally:
-        await conn.connection.close()
-
-
-@pytest.mark.asyncio
 async def test_a_trial_users_desktop_chat_can_be_created_and_resumed(tmp_path, monkeypatch):
     """An explicitly claimed trial supplies the model for a normal resumable Desktop chat."""
     from hermes_cli import anon_auth
@@ -211,10 +179,10 @@ async def test_a_trial_users_desktop_chat_can_be_created_and_resumed(tmp_path, m
 
 @pytest.mark.asyncio
 async def test_the_first_local_desktop_connection_runs_the_desktop_boot_work(tmp_path, monkeypatch):
-    from hermes_cli import anon_auth, free_tier_bootstrap, onboarding_run
+    from hermes_cli import anon_auth, free_tier_bootstrap, install_state
     from tui_gateway import server
     seen = []
-    monkeypatch.setattr(onboarding_run, "latch_first_install", lambda: seen.append(anon_auth.on_local_desktop_backend()))
+    monkeypatch.setattr(install_state, "probe", lambda: seen.append(anon_auth.on_local_desktop_backend()) or SimpleNamespace(fresh=False))
     monkeypatch.setattr(server, "_local_desktop_boot_started", False)
     free_tier_bootstrap.reset_for_tests()
     conn = await _connect(tmp_path, monkeypatch)
@@ -229,18 +197,18 @@ async def test_the_first_local_desktop_connection_runs_the_desktop_boot_work(tmp
 
 
 def test_the_desktop_boot_work_runs_for_the_launch_profile_whichever_profile_connects_first(tmp_path, monkeypatch):
-    """The setup record and the first-install latch belong to the launch profile. On a multiplexing
+    """The setup record and the first install's trial belong to the launch profile. On a multiplexing
     gateway a Desktop connection runs in its own profile's scope, so a first connection for another
     profile must not build the launch record from that profile's home."""
     from agent import secret_scope
-    from hermes_cli import free_tier_bootstrap, onboarding_run
+    from hermes_cli import free_tier_bootstrap, install_state
     from hermes_constants import get_hermes_home, get_process_hermes_home, set_hermes_home_override
     from tui_gateway import server
     launch = get_process_hermes_home()
     secondary = tmp_path / "profiles" / "work"
     secondary.mkdir(parents=True)
     seen = []
-    monkeypatch.setattr(onboarding_run, "latch_first_install", lambda: seen.append(get_hermes_home()))
+    monkeypatch.setattr(install_state, "probe", lambda: seen.append(get_hermes_home()) or SimpleNamespace(fresh=False))
     monkeypatch.setattr(server, "_local_desktop_boot_started", False)
     monkeypatch.setattr(secret_scope, "_MULTIPLEX_ACTIVE", True)
     free_tier_bootstrap.reset_for_tests()
@@ -318,17 +286,17 @@ async def test_a_desktop_boot_that_could_not_record_the_install_tries_again_on_t
         tmp_path, monkeypatch):
     """The gateway outlives app launches. A first boot whose install record failed (a locked
     config.yaml) is retried when the Desktop next connects, as the per-launch ``hermes serve`` did."""
-    from hermes_cli import free_tier_bootstrap, onboarding_run
+    from hermes_cli import free_tier_bootstrap, install_state
     from tui_gateway import server
     attempts = []
 
-    def latch():
+    def probe():
         attempts.append(len(attempts))
         if len(attempts) == 1:
             raise OSError("config.yaml is locked")
-        return True
+        return SimpleNamespace(fresh=False)
 
-    monkeypatch.setattr(onboarding_run, "latch_first_install", latch)
+    monkeypatch.setattr(install_state, "probe", probe)
     monkeypatch.setattr(server, "_local_desktop_boot_started", False)
     free_tier_bootstrap.reset_for_tests()
     conn = await _connect(tmp_path, monkeypatch)

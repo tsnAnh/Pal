@@ -332,27 +332,16 @@ def _load_tool_progress_mode() -> str:
     return mode if mode in _TOOL_PROGRESS_MODES else "all"
 
 
-def _gui_surface_toolsets(platform: str) -> set[str]:
-    """Toolsets that exist because of the CLIENT (off ``_HERMES_CORE_TOOLS``; this is the one gate).
-    ``platform`` is the SESSION's source, never a process env var: the desktop may drive a URL/cloud
-    backend where ``HERMES_DESKTOP`` is unset (AGENTS.md surface rule)."""
-    from tools.toolsets import CLIENT_SURFACE_TOOLSETS
-    return set(CLIENT_SURFACE_TOOLSETS) if platform == "desktop" else {"project"}
-
-
 def _with_session_toolsets(selection, platform: str) -> list[str]:
-    """*selection* plus the client surface's toolsets the session carries whatever its config says.
+    """*selection* plus the toolsets a desktop-sourced session carries whatever its config says
+    (``GUI_SESSION_TOOLSETS``). ``platform`` is the SESSION's source, never a process env var.
 
     The fold-in happens after ``_get_platform_tools`` already subtracted ``agent.disabled_toolsets``,
-    so the same subtraction is applied to the fold-in itself — otherwise ``disabled_toolsets:
-    [project]`` is a no-op on desktop/TUI, the only surfaces where the client toolsets exist
-    (#54433). ``desktop_ui`` is kept regardless: it is the client's own control surface, not a
-    model toolset."""
-    fold_in = _gui_surface_toolsets(platform) - set(selection)
-    disabled = set(_load_disabled_toolsets() or [])
-    if disabled:
-        fold_in -= disabled - {"desktop_ui"}
-    return [*selection, *sorted(fold_in)]
+    so the same subtraction is applied to the fold-in itself, or ``disabled_toolsets`` would be a
+    no-op for it (#54433)."""
+    from tools.toolsets import GUI_SESSION_TOOLSETS
+    fold_in = (set(GUI_SESSION_TOOLSETS) if platform == "desktop" else set()) - set(selection)
+    return [*selection, *sorted(fold_in - set(_load_disabled_toolsets() or []))]
 
 
 def _tui_notice(text: str) -> None:
@@ -500,7 +489,7 @@ def _tool_progress_enabled(sid: str) -> bool:
 
 _TOOL_LIFECYCLE_UI_TOOLS = frozenset({
     "clarify", "manage_connections", "setup_mcp",
-    "image_generate", "manage_catalog", "delegate_task", "setup_beat", "set_theme",
+    "image_generate", "delegate_task",
     "request_handback",
     # File edits are the turn's deliverable — the diff card the user reviews.
     "edit_file", "patch", "write_file",
@@ -514,7 +503,7 @@ def _tool_lifecycle_required_for_ui(name: str) -> bool:
     lifecycle hides the turn's deliverable entirely (`isCardTool` /
     `isFileEditTool` in apps/desktop/src/lib/tool-render-class.ts must stay in
     sync with `_TOOL_LIFECYCLE_UI_TOOLS`): clarify / connection cards are
-    consent surfaces, image_generate / manage_catalog / delegate_task draw the
+    consent surfaces, image_generate / delegate_task draw the
     thing the user asked for, and file edits are the diff the user reviews.
     The start and complete guards both consult this set, so a card's
     `tool.complete` can never arrive without its `tool.start`.
@@ -661,7 +650,6 @@ def _make_agent(
     synthetic = maybe_build_synthetic_agent(session_id or key, model_override)
     if synthetic is not None:
         return synthetic
-    from agent.onboarding_session import onboarding_toolsets
     from run_agent import AIAgent
     # MCP discovery runs in a daemon thread (a dead server can't freeze the shell); the agent snapshots its tool
     # list once, so briefly wait for in-flight discovery. Dashboard /api/ws uses mcp_startup; TUI stdio uses entry.
@@ -692,9 +680,7 @@ def _make_agent(
             reasoning_config=(
                 reasoning_config_override if reasoning_config_override is not None else _load_reasoning_config(str(model or ""))),
             service_tier=service_tier_override if service_tier_override is not None else _load_service_tier(),
-            enabled_toolsets=onboarding_toolsets(_load_enabled_toolsets(platform),
-                                                 session_db if session_db is not None else _get_db(), session_id or key,
-                                                 persistence=persistence if session_db is not None else _launch_persistence()),
+            enabled_toolsets=_load_enabled_toolsets(platform),
             disabled_toolsets=_load_disabled_toolsets(),
             # OpenRouter provider_routing prefs (gateway + CLI parity).
             providers_allowed=_pr.get("only"), providers_ignored=_pr.get("ignore"), providers_order=_pr.get("order"),

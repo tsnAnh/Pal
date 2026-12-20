@@ -211,7 +211,7 @@ def test_real_daemon_accepts_hud_and_voice_live_submits_and_notes_the_model(tmp_
     # Live voice: the delegation contract + the spoken context ride the model input, never the row.
     assert VOICE_LIVE_TURN_NOTE in users['voice'] and 'User: earlier words' in users['voice']
     assert VOICE_LIVE_TURN_NOTE not in users['window'] and VOICE_LIVE_TURN_NOTE not in users['hud']
-    # HUD without read_window_below (toolsets=[]) is accepted and withholds the tool-gated note.
+    # HUD (toolsets=[]) is accepted and withholds the tool-gated note.
     assert 'HUD mode' not in users['hud'] and 'HUD mode' not in users['window']
     assert all(request['messages'][0]['role'] == 'system' for request in model.requests)
     assert len({request['messages'][0]['content'] for request in model.requests}) == 1, 'frozen system prefix must not vary per surface'

@@ -1,15 +1,14 @@
 #!/usr/bin/env python3
-"""Agent emoji reaction in the Hermes desktop app: the counterpart to the user's tapback
-(same store, one-per-author, ``author="agent"``). Lives in the ``desktop_ui`` toolset so it
-costs nothing elsewhere; defaults to the triggering message and emits ``message.reaction``
-for live painting."""
+"""Agent emoji reaction: the counterpart to the user's tapback (same store, one-per-author,
+``author="agent"``). Defaults to the triggering message; the stored reaction is what the Pal apps
+draw, and a messaging adapter delivers it to the original message (``gateway.silent_reaction``)."""
 
 import contextlib
 import json
 
 from gateway.session_context import get_session_env
 from gateway.silent_reaction import record_accepted_reaction
-from tools import desktop_ui
+from hermes_cli.config import load_config_readonly
 from tools.registry import registry, tool_error
 
 
@@ -38,7 +37,7 @@ def react_to_message_tool(emoji: str, message_row_id=None, messages_back=None) -
     if persistence is None:
         return tool_error("Session storage is unavailable.")
     try:
-        row_id, target_role = message_row_id, "user"
+        row_id = message_row_id
         if row_id is None:
             # Default: the latest user message; `messages_back` steps to earlier user turns
             # (ids aren't visible to the model; "two messages ago" is how a person thinks).
@@ -46,8 +45,6 @@ def react_to_message_tool(emoji: str, message_row_id=None, messages_back=None) -
             row_id = persistence.messages.latest_row_id(session_key, role="user", offset=back)
             if row_id is None:
                 return tool_error(f"No user message found {back} back." if back else "No user message to react to yet.")
-        else:
-            target_role = persistence.messages.message_role(session_key, int(row_id)) or "user"
         try:
             reactions = persistence.messages.set_reaction(session_key, int(row_id), emoji or None, author="agent")
         except Exception as exc:
@@ -55,10 +52,6 @@ def react_to_message_tool(emoji: str, message_row_id=None, messages_back=None) -
         if reactions is None:
             return tool_error(f"Message {row_id} is not part of this conversation.")
         reactions = [_reaction_dict(reaction) for reaction in reactions]
-        # Paint it live; a missing bridge (non-desktop) is not an error — the reaction is
-        # persisted. `role` lets the renderer match a live message without a durable row id.
-        with contextlib.suppress(Exception):
-            desktop_ui.emit("message.reaction", {"row_id": int(row_id), "reactions": reactions, "role": target_role})
         record_accepted_reaction(get_session_env("HERMES_SESSION_KEY", ""), emoji)
         return json.dumps({"success": True, "row_id": int(row_id), "reactions": reactions}, ensure_ascii=False)
     finally:
@@ -67,8 +60,9 @@ def react_to_message_tool(emoji: str, message_row_id=None, messages_back=None) -
 
 
 def check_react_requirements() -> bool:
-    """Opt-in flag (Settings → Appearance); ``desktop_ui`` already restricts to GUI sessions."""
-    return desktop_ui.user_enabled("message_reactions", default=False)
+    """Opt-in: ``display.message_reactions``."""
+    display = load_config_readonly().get("display")
+    return isinstance(display, dict) and bool(display.get("message_reactions", False))
 
 
 REACT_TO_MESSAGE_SCHEMA = {
@@ -118,7 +112,7 @@ REACT_TO_MESSAGE_SCHEMA = {
 
 
 registry.register(
-    name="react_to_message", toolset="desktop_ui", schema=REACT_TO_MESSAGE_SCHEMA,
+    name="react_to_message", toolset="reactions", schema=REACT_TO_MESSAGE_SCHEMA,
     handler=lambda args, **kw: react_to_message_tool(
         emoji=args.get("emoji", ""), message_row_id=args.get("message_row_id"),
         messages_back=args.get("messages_back")),

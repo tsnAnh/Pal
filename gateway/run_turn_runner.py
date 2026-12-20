@@ -1157,10 +1157,10 @@ class TurnRunner(GatewayTurnProgressMixin, GatewaySessionAgentMixin):
                 kwargs["persist_user_display_kind"] = ctx.persist_user_display_kind
             if ctx.persist_user_display_metadata:
                 kwargs["persist_user_display_metadata"] = ctx.persist_user_display_metadata
+            from agent.bot_opening import bot_opening_prelude
             from gateway.session_display import HIDDEN
-            from gateway.session_onboarding import arm_onboarding_turn
-            prelude = arm_onboarding_turn(agent, self._approval_owner, agent_history,
-                                          hidden=ctx.persist_user_display_kind == HIDDEN)
+            prelude = None if self._approval_owner is None else bot_opening_prelude(
+                agent, agent_history, hidden=ctx.persist_user_display_kind == HIDDEN)
             if prelude is not None and _accepts_keyword(agent.run_conversation, "prelude"):
                 kwargs["prelude"] = prelude
             if persist_user_timestamp_override is not None:

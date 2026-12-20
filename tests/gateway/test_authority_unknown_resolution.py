@@ -1,7 +1,10 @@
 """An owner restart leaves a started admission `unknown`; a client must be able to acknowledge it."""
 import asyncio
+import json
 import queue
+import threading
 from dataclasses import asdict
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from types import SimpleNamespace
 
 import pytest
@@ -25,6 +28,54 @@ class Peer:
     def write(self, frame):
         self.frames.put(frame)
         return True
+
+
+class LoopbackProvider:
+    """Scripted OpenAI-compatible endpoint: one ``{"finish_reason", "content"}`` per request."""
+
+    def __init__(self):
+        self.script = []
+        self.requests = []
+        provider = self
+
+        class _Handler(BaseHTTPRequestHandler):
+            def log_message(self, *args):
+                pass
+
+            def do_POST(self):
+                body = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
+                provider.requests.append(body)
+                spec = provider.script.pop(0)
+                delta = {"role": "assistant", "content": spec["content"]}
+                usage = {"prompt_tokens": 10, "completion_tokens": 4, "total_tokens": 14}
+                if body.get("stream"):
+                    chunks = [
+                        {"id": "c", "object": "chat.completion.chunk", "created": 1, "model": "fixture-model",
+                         "choices": [{"index": 0, "delta": delta, "finish_reason": None}]},
+                        {"id": "c", "object": "chat.completion.chunk", "created": 1, "model": "fixture-model",
+                         "choices": [{"index": 0, "delta": {}, "finish_reason": spec["finish_reason"]}],
+                         "usage": usage},
+                    ]
+                    mime = "text/event-stream"
+                    payload = ("".join("data: " + json.dumps(c) + "\n\n" for c in chunks) + "data: [DONE]\n\n").encode()
+                else:
+                    mime, payload = "application/json", json.dumps({
+                        "id": "c", "object": "chat.completion", "created": 1, "model": "fixture-model",
+                        "choices": [{"index": 0, "message": delta, "finish_reason": spec["finish_reason"]}],
+                        "usage": usage,
+                    }).encode()
+                self.send_response(200)
+                self.send_header("Content-Type", mime)
+                self.send_header("Content-Length", str(len(payload)))
+                self.end_headers()
+                self.wfile.write(payload)
+
+        self._server = ThreadingHTTPServer(("127.0.0.1", 0), _Handler)
+        threading.Thread(target=self._server.serve_forever, daemon=True).start()
+        self.base_url = f"http://127.0.0.1:{self._server.server_port}/v1"
+
+    def shutdown(self):
+        self._server.shutdown()
 
 
 async def _restarted_owner_with_unknown_head(tmp_path, monkeypatch, executed):
@@ -170,14 +221,13 @@ async def test_discarded_lost_turn_is_closed_and_never_merged_into_the_follower_
     glue it onto the follower (consecutive-user merge): it is closed like a failed turn."""
     from agent.turn_failure_copy import FAILED_TURN_DISPLAY_KIND, PARTIAL_FAILED_TURN_NOTICE
     from run_agent import AIAgent
-    from tests.acp_adapter.test_failed_turn_closure import _LoopbackProvider
     monkeypatch.setenv('HERMES_DISABLE_PLUGINS', '1')
     monkeypatch.setenv('NO_PROXY', '127.0.0.1,localhost')
     store, authority, _ref, unknown, _follower = await _restarted_owner_with_unknown_head(tmp_path, monkeypatch, [])
     db = authority.persistence
     seed_messages(db, 's', {'role': 'user', 'content': 'HEAD lost in restart'})  # the lost turn's turn-start flush
     viewer = AuthorityConnection(authority, Peer(), {'user_id': 'human'})
-    provider = _LoopbackProvider()
+    provider = LoopbackProvider()
     try:
         await viewer.dispatch({'id': 1, 'method': 'session.resume', 'params': {'session_id': 's'}})
         reply = await viewer.dispatch({'id': 2, 'method': 'prompt.resolve_unknown', 'params': {

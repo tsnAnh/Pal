@@ -171,7 +171,7 @@ def _detect_local_backend() -> Optional[str]:
 
     Resolution only — it must never install. Asking a status probe to resolve the provider used
     to run a full dependency sync here (``_try_lazy_install_stt`` → ``pm.ensure_import``) under
-    the per-install lock, so ``wake.status`` and ``/voice status`` could hold a sibling profile's
+    the per-install lock, so ``/voice status`` could hold a sibling profile's
     backend off its port for the length of a venv rebuild. A missing faster-whisper now reports
     unavailable; the install happens on first transcription, in ``_transcribe_local``."""
     if _HAS_FASTER_WHISPER:

@@ -1,13 +1,10 @@
 """A desktop client that cannot answer the ``preview.act`` server request must not
-cost a full bridge timeout per drive_preview / annotate_preview call.
+cost a full bridge timeout per preview action (``browser_vault``'s preview fill).
 
-The renderer's handler ships in the desktop bundle; the tools are offered by the
-backend. An app build older than the tools has no handler for the request, so
-nothing ever answers and the agent blocks for the whole 45s deadline — once per
-action the model tries, stacking per turn exactly like the tour timeouts
-(#94272). Same ladder as ``tui_gateway.server._tour_request``, plus a
-cooldown-gated reprobe: unlike tour support, a preview pane can OPEN later in
-the session, so an unanswered probe condemns the bridge for a cooldown window
+The renderer's handler ships in the desktop bundle. An app build older than the
+backend has no handler for the request, so nothing ever answers and the agent
+blocks for the whole 45s deadline once per action. A preview pane can OPEN later
+in the session, so an unanswered probe condemns the bridge for a cooldown window
 only, with a single in-flight reprobe per session.
 
 A window-owned request nobody can answer settles at once once every attached

@@ -1,4 +1,4 @@
-"""Live STT sessions: wire behaviour over a real socket, and the recorder hand-off."""
+"""Live STT sessions: wire behaviour over a real socket."""
 
 from __future__ import annotations
 
@@ -8,7 +8,6 @@ import threading
 from websockets.sync.server import serve
 
 from speech.transcription import streaming as ts
-from speech.voice import mode as voice_mode
 
 
 def _xai_like_server(received: list):
@@ -57,33 +56,3 @@ def test_live_session_streams_partials_before_end_and_keeps_early_audio():
     assert len(received) == 2
     assert partials[-1] == "w0 w1"
 
-
-class _Session:
-    def __init__(self, result):
-        self.result, self.ended = result, False
-
-    def end_audio(self):
-        self.ended = True
-
-    def finalize(self):
-        return self.result
-
-    def cancel(self):
-        pass
-
-
-def test_recording_uses_the_live_transcript_and_falls_back_to_the_file(tmp_path, monkeypatch):
-    uploads: list = []
-    monkeypatch.setattr("speech.transcription.transcriber.transcribe_audio",
-                        lambda path, **kw: uploads.append(path) or {"success": True, "transcript": "from file"})
-    live_wav, failed_wav = str(tmp_path / "a.wav"), str(tmp_path / "b.wav")
-
-    live = _Session({"success": True, "transcript": "from live", "provider": "xai"})
-    voice_mode._park_live_session(live_wav, live)
-    assert live.ended, "parking ends the audio so the provider flushes while the caller works"
-    assert voice_mode.transcribe_recording(live_wav)["transcript"] == "from live"
-    assert uploads == []
-
-    voice_mode._park_live_session(failed_wav, _Session({"success": False, "transcript": "", "error": "socket"}))
-    assert voice_mode.transcribe_recording(failed_wav)["transcript"] == "from file"
-    assert uploads == [failed_wav]

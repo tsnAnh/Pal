@@ -1,7 +1,7 @@
 """TTS engine leases follow the profile that ACQUIRED them, not the one that releases.
 
-``tui:voice-tts`` and ``desktop:read-aloud`` are process-wide holder names, and ``voice.toggle`` /
-``/api/audio/tts-lease`` run in the caller's profile. So profile B can acquire and profile A (or the
+``tui:voice-tts`` and ``desktop:read-aloud`` are process-wide holder names, and each lease call
+runs in the caller's profile. So profile B can acquire and profile A (or the
 keep-warm timer thread) can drop the last hold. The keep-warm window, the user provider's release
 hook and the secrets that hook forwards must still come from B.
 """
@@ -57,36 +57,6 @@ def hooks(monkeypatch):
         seen.append((command, get_hermes_home().name, get_secret("SRV_TOKEN")))
     monkeypatch.setattr(tts_command_provider, "run_command_provider", run)
     return seen
-
-
-def test_voice_toggle_release_by_another_profile_follows_the_acquirer(
-        tmp_path, monkeypatch, timers, hooks):
-    """Real ``voice.toggle``: ``tts`` on from a profile-B session, off from the launch profile A."""
-    from hermes_cli.config import atomic_config_write
-    from tui_gateway import server
-    launch, home_b = get_hermes_home(), tmp_path / "profiles" / "b"
-    home_b.mkdir(parents=True)
-    atomic_config_write(launch / "config.yaml", {"tts": _srv_config("A", 0)})
-    atomic_config_write(home_b / "config.yaml", {"tts": _srv_config("B", 30)})
-    (home_b / ".env").write_text("SRV_TOKEN=b-token\n")
-    monkeypatch.setenv("SRV_TOKEN", "launch-token")
-    monkeypatch.setenv("HERMES_VOICE", "1")
-    monkeypatch.setenv("HERMES_VOICE_TTS", "0")
-    monkeypatch.setattr(server, "_profile_home", lambda name: home_b if name == "b" else None)
-
-    def toggle(params):
-        resp = server.handle_request({"id": "1", "method": "voice.toggle", "params": params})
-        for worker in [t for t in threading.enumerate() if t.name == "tts-lease-tui:voice-tts"]:
-            worker.join(10)
-        _join_hook_threads()
-        return resp["result"]["tts"]
-
-    assert toggle({"action": "tts", "profile": "b"}) is True
-    assert toggle({"action": "tts"}) is False
-    assert timers() == [30.0]  # B's window, not A's inline unload
-    _join_hook_threads()
-    assert hooks == [("warm-B", "b", "b-token"), ("release-B", "b", "b-token")]
-    assert tts_tool_lifecycle.tts_lease_holders() == []
 
 
 @contextmanager

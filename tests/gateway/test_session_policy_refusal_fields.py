@@ -46,15 +46,10 @@ def _refusal(params, cfg=None, **kwargs):
     ({'source': 'cli', 'reasoning': 'galaxy'}, 'reasoning'),
     ({'source': 'cli', 'toolsets': 'terminal'}, 'toolsets'),                   # not a list
     ({'source': 'cli', 'toolsets': ['terminal', 'gone_plugin']}, 'toolsets'),  # unknown name
-    ({'source': 'cli', 'toolsets': ['desktop_ui']}, 'toolsets'),               # Desktop-only
     ({'source': 'cli', 'skills': []}, 'skills'),                               # empty list
     ({'source': 'cli', 'skills': ['porting'], 'safe_mode': True}, 'skills'),   # bypass launch
-    ({'source': 'cli', 'editor': {}}, 'editor'),                               # ACP-only launch key
-    ({'source': 'acp', 'editor': {'bogus': 1}}, 'editor.bogus'),
-    ({'source': 'acp', 'editor': {'edit_approval_policy': 'always'}}, 'editor.edit_approval_policy'),
-    ({'source': 'acp', 'editor': {'mcp_servers': 'terminal'}}, 'editor.mcp_servers'),
-    ({'source': 'acp', 'editor': {'mcp_servers': [{'type': 'stdio'}]}}, 'editor.mcp_servers'),
-    ({'source': 'acp', 'editor': {'bad\nkey': 1}}, 'editor.bad key'),  # client text: one line, no forged log line
+    ({'source': 'cli', 'editor': {}}, 'editor'),
+    ({'source': 'acp', 'editor': {'mcp_servers': []}}, 'editor'),
     ({'source': 'cli', 'toolsets': [None]}, 'toolsets'),                # a literal None is the bad element
     ({'source': 'cli', 'toolsets': [False]}, 'toolsets'),
 ])
@@ -63,6 +58,11 @@ def test_every_create_check_names_the_field_it_read(tmp_path, extra, field):
     assert refusal.reason == 'invalid_params'
     assert refusal.field == field, refusal.detail
     assert refusal.detail, 'a refusal names why, not only which field'
+
+
+def test_a_pick_naming_a_retired_toolset_is_not_refused(tmp_path):
+    policy = build_policy({'cwd': str(tmp_path), 'source': 'cli', 'toolsets': ['web', 'desktop_ui']}, dict(_CFG))
+    assert 'web' in policy.toolsets
 
 
 def test_the_unknown_field_is_named_with_its_own_key(tmp_path):
@@ -235,14 +235,6 @@ def test_a_server_literally_named_mcp_prefix_keeps_its_own_name(tmp_path):
     policy = build_policy({'source': 'cli', 'cwd': str(tmp_path), 'toolsets': ['terminal', 'mcp-foo']},
                           {**_CFG, 'mcp_servers': servers})
     assert 'mcp-foo' in policy.toolsets and 'foo' not in policy.toolsets, policy.toolsets
-
-
-def test_an_unusable_server_spec_never_echoes_its_values(tmp_path):
-    """pydantic's message carries ``input_value=``, and a server's argv may hold a credential."""
-    spec = {'type': 'stdio', 'name': 'x', 'command': 'srv', 'args': '--token=SECRETSECRET', 'env': []}
-    refusal = _refusal({'cwd': str(tmp_path), 'source': 'acp', 'editor': {'mcp_servers': [spec]}})
-    assert refusal.field == 'editor.mcp_servers' and 'args' in refusal.detail
-    assert 'SECRET' not in refusal.detail and '\n' not in refusal.detail
 
 
 def test_a_bypass_launch_never_reads_profile_plugin_state(tmp_path, monkeypatch):

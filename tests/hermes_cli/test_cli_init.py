@@ -161,19 +161,6 @@ class TestBusyInputMode:
         cli.process_command("/queue add clear the logs after tests")
         assert cli._pending_input.get_nowait() == "clear the logs after tests"
 
-    def test_queue_edit_preserves_voice_sentinel(self):
-        cli = _make_cli()
-        # Import AFTER _make_cli: the harness reloads the cli module, so the
-        # sentinel class must come from the same (reloaded) module the
-        # instance's handler compares against.
-        import cli as _cli_mod
-        cli._pending_input.put(_cli_mod._VoiceInputMessage("spoken prompt"))
-        cli.process_command("/queue edit 1 corrected prompt")
-        items = cli._pending_input_items()
-        assert len(items) == 1
-        assert isinstance(items[0], _cli_mod._VoiceInputMessage)
-        assert str(items[0]) == "corrected prompt"
-
     def test_queue_out_of_range_indices_leave_queue_untouched(self):
         cli = _make_cli()
         cli.process_command("/queue only item")

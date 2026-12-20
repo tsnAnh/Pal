@@ -2,8 +2,6 @@
 
 import importlib.util
 import json
-import os
-import queue
 import sys
 import threading
 import time
@@ -970,58 +968,6 @@ class TestLeaveExceptionHandling:
         assert mock_adapter._voice_input_callback is None
 
 
-class TestStreamTtsToSpeaker:
-    """Functional tests for the streaming TTS pipeline."""
-
-    def test_none_sentinel_flushes_buffer(self):
-        """None sentinel causes remaining buffer to be spoken."""
-        from speech.synthesis.speaker import stream_tts_to_speaker
-        text_q = queue.Queue()
-        stop_evt = threading.Event()
-        done_evt = threading.Event()
-        spoken = []
-
-        def display(text):
-            spoken.append(text)
-
-        text_q.put("Hello world.")
-        text_q.put(None)
-
-        stream_tts_to_speaker(text_q, stop_evt, done_evt, display_callback=display)
-        assert done_evt.is_set()
-        assert any("Hello" in s for s in spoken)
-
-    def test_stop_event_aborts_early(self):
-        """Setting stop_event causes early exit."""
-        from speech.synthesis.speaker import stream_tts_to_speaker
-        text_q = queue.Queue()
-        stop_evt = threading.Event()
-        done_evt = threading.Event()
-        spoken = []
-
-        stop_evt.set()
-        text_q.put("Should not be spoken.")
-        text_q.put(None)
-
-        stream_tts_to_speaker(text_q, stop_evt, done_evt, display_callback=lambda t: spoken.append(t))
-        assert done_evt.is_set()
-        assert len(spoken) == 0
-
-    def test_done_event_set_on_exception(self):
-        """tts_done_event is set even when an exception occurs."""
-        from speech.synthesis.speaker import stream_tts_to_speaker
-        text_q = queue.Queue()
-        stop_evt = threading.Event()
-        done_evt = threading.Event()
-
-        # Put a non-string that will cause concatenation to fail
-        text_q.put(12345)
-        text_q.put(None)
-
-        stream_tts_to_speaker(text_q, stop_evt, done_evt)
-        assert done_evt.is_set()
-
-
 class TestReceiverPauseNesting:
     """Bot speech pauses capture; overlapping speakers (ack + reply) nest their pauses."""
 
@@ -1658,98 +1604,6 @@ class TestShouldAutoTtsForChat:
         """``/voice on`` with config auto_tts=False still fires."""
         fn, adapter = self._make_adapter(default=False, enabled={"chat1"})
         assert fn(adapter, "chat1") is True
-
-
-class TestStreamTtsTempfileFallback:
-    """Regression for the temp-WAV fallback in stream_tts_to_speaker.
-
-    When no sounddevice output stream is available the streaming path falls
-    back to writing each sentence to a temp WAV and playing it via the system
-    player.  ``wave.open()`` given a *file object* flushes but does NOT close
-    it (it only closes files it opened itself, by name), so the OS handle to
-    the temp file stays open.  On Windows that open write handle blocks the
-    player from reading the file and blocks ``os.unlink()`` (WinError 32,
-    silently swallowed), leaving orphaned temp .wav files behind.  The fix
-    closes the handle before playback/cleanup; this test asserts the close
-    happens before the play call.
-    """
-
-    def test_tempfile_handle_closed_before_playback(self, monkeypatch):
-        import wave
-        import tools.tts_tool as tts_mod
-        import speech.voice.mode as vm
-        from speech.synthesis.speaker import stream_tts_to_speaker
-
-        # Fake registry streamer so resolve_streaming_provider yields chunked
-        # PCM regardless of which real providers are configured in the env.
-        class _FakeStreamer:
-            sample_rate = 24000
-            channels = 1
-
-            def stream(self, text):
-                yield b"\x00\x00" * 240
-                yield b"\x00\x00" * 240
-
-        monkeypatch.setattr(
-            "speech.synthesis.streaming.resolve_streaming_provider",
-            lambda tts_config, preferred=None: _FakeStreamer(),
-        )
-
-        # Force sounddevice unavailable → output_stream is None → tempfile fallback.
-        def _no_sounddevice():
-            raise ImportError("sounddevice unavailable in test")
-        monkeypatch.setattr(tts_mod, "_import_sounddevice", _no_sounddevice)
-
-        events = []  # ordered log of ("close", name) / ("play", path)
-
-        # Spy on NamedTemporaryFile to record when the handle is closed.
-        real_ntf = tts_mod.tempfile.NamedTemporaryFile
-
-        def _spy_ntf(*args, **kwargs):
-            f = real_ntf(*args, **kwargs)
-            orig_close = f.close
-
-            def _tracked_close():
-                events.append(("close", f.name))
-                return orig_close()
-
-            f.close = _tracked_close
-            return f
-
-        monkeypatch.setattr(tts_mod.tempfile, "NamedTemporaryFile", _spy_ntf)
-
-        played = []
-
-        def _fake_play(path):
-            events.append(("play", path))
-            played.append(path)
-            # At play time the file must be a fully written, readable WAV.
-            with wave.open(path, "rb") as wf:
-                assert wf.getnframes() > 0
-
-        monkeypatch.setattr(vm, "play_audio_file", _fake_play)
-
-        text_q = queue.Queue()
-        stop_evt = threading.Event()
-        done_evt = threading.Event()
-        text_q.put("This is a spoken sentence for the fallback. ")
-        text_q.put(None)
-
-        stream_tts_to_speaker(text_q, stop_evt, done_evt)
-
-        assert done_evt.is_set()
-        assert played, "temp-file fallback player was never invoked"
-
-        play_idx = next(i for i, e in enumerate(events) if e[0] == "play")
-        closes_before_play = [
-            i for i, e in enumerate(events[:play_idx]) if e[0] == "close"
-        ]
-        assert closes_before_play, (
-            "temp WAV handle must be closed BEFORE play_audio_file — an open "
-            "write handle blocks playback and os.unlink() on Windows"
-        )
-        # And the temp file is cleaned up afterwards.
-        assert not os.path.exists(played[0]), "temp WAV was not unlinked"
 
 
 class TestPcmToWav:

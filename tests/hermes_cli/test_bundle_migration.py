@@ -1191,7 +1191,6 @@ def test_desktop_switch_recognizes_generated_local_launchers_without_permitting_
             assert _launchers.mint_launcher("hermes", root, local, interpreter, None)
 
     mint_hermes(python)
-    assert _launchers.mint_launcher("hermes-acp", root, local, python, None)
     user_bin = fake_home / ".local" / "bin"
     _launchers._publish_conveniences(root, user_bin, commands)
     payload = _fake_bundle_root(tmp_path).parent / "bin"

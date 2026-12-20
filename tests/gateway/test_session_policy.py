@@ -19,10 +19,8 @@ def test_policy_selects_surface_and_isolates_cwd(tmp_path):
         cwd.mkdir()
         policies.append(build_policy({'source': source, 'cwd': str(cwd), 'model': source}, cfg))
     assert policies[2].platform == 'desktop'
-    assert 'desktop_ui' in policies[2].toolsets
-    assert all('desktop_ui' not in p.toolsets for p in policies[:2])
-    # Platform-gated toolsets (catalog) ride on the Desktop surface only, like the native TUI factory.
-    assert 'catalog' in policies[2].toolsets and all('catalog' not in p.toolsets for p in policies[:2])
+    assert 'reactions' in policies[2].toolsets
+    assert all('reactions' not in p.toolsets for p in policies[:2])
     cfg['platform_toolsets']['cli'].clear()
     assert 'terminal' in policies[0].toolsets
 
@@ -34,8 +32,7 @@ def test_policy_selects_surface_and_isolates_cwd(tmp_path):
         list(pool.map(run, policies))
     assert dict(os.environ) == before
     for params in ({'source': 'cron'}, {'toolsets': ['not-a-toolset']}, {'cwd': '.'},
-                   {'provider': 12}, {'skills': 'x'}, {'skills': []}, {'pass_session_id': 1},
-                   {'toolsets': ['desktop_ui'], 'source': 'cli'}):
+                   {'provider': 12}, {'skills': 'x'}, {'skills': []}, {'pass_session_id': 1}):
         with pytest.raises(AuthorityRefusal, match='invalid_params'):
             build_policy(params, {})
 

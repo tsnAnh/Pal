@@ -8,6 +8,7 @@ Bodies are rebound onto server.py's globals (method_ctx.bind_module) and referen
 """
 
 import logging
+import threading
 
 from .method_ctx import HandlerRegistry, bind_module
 
@@ -121,6 +122,30 @@ def _(rid, params: dict) -> dict:
 def _(rid, params: dict) -> dict:
     from hermes_cli.anon_challenge import record_host_outcome
     return _ok(rid, {"accepted": record_host_outcome(params["url"], params.get("attempt", 0), params["outcome"])})
+
+
+_local_desktop_boot_lock = threading.Lock()
+_local_desktop_boot_started = False
+
+
+def begin_local_desktop_boot() -> None:
+    """An accepted local Desktop connection to this process: record a fresh install, settle an
+    interrupted claim and the setup record, once, as work for that Desktop. This process outlives app
+    launches, so a later connection retries the install steps a failed boot left unsettled."""
+    global _local_desktop_boot_started
+    from agent.memory_provider import spawn_context_thread
+    from hermes_cli import free_tier_bootstrap
+    from hermes_cli.process_identity import serving_local_desktop
+    from tui_gateway.launch_profile_policy import launch_profile_scope_if_multiplexed
+
+    with _local_desktop_boot_lock:
+        first, _local_desktop_boot_started = not _local_desktop_boot_started, True
+    # The record and the trial are the launch profile's; the connecting profile may be another one.
+    with launch_profile_scope_if_multiplexed(), serving_local_desktop(True):  # threads copy this context
+        if not first:
+            spawn_context_thread(free_tier_bootstrap.resettle_after_failed_boot, name="free-tier-resettle").start()
+            return
+        free_tier_bootstrap.start_background_bootstrap()
 
 
 def register(server) -> None:

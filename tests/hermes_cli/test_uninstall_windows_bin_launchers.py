@@ -41,7 +41,7 @@ def managed_bin(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     python.parent.mkdir()
     python.write_bytes(b"")
     (bin_dir / "hermes.exe").write_bytes(b"MZ launcher")
-    _write_cmd_launcher(bin_dir, "hermes-acp", home / "hermes-agent", python)
+    _write_cmd_launcher(bin_dir, "hermes", home / "hermes-agent", python)
     monkeypatch.setenv("HERMES_HOME", str(home))
     return bin_dir
 
@@ -52,7 +52,7 @@ def test_removes_the_whole_managed_bin_dir(managed_bin: Path, checkout_name: str
         managed_bin.parent / checkout_name, windows=True
     )
 
-    assert sorted(p.name for p in removed) == ["hermes-acp.cmd", "hermes.exe"]
+    assert sorted(p.name for p in removed) == ["hermes.cmd", "hermes.exe"]
     assert not managed_bin.exists()
 
 
@@ -68,7 +68,7 @@ def test_anchors_on_default_root_not_profile_home(
         home / "hermes-agent", windows=True
     )
 
-    assert sorted(p.name for p in removed) == ["hermes-acp.cmd", "hermes.exe"]
+    assert sorted(p.name for p in removed) == ["hermes.cmd", "hermes.exe"]
     assert not (managed_bin / "hermes.exe").exists()
 
 
@@ -95,14 +95,14 @@ def test_noop_when_no_bin_dir(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
 
 def test_unrelated_checkout_preserves_managed_bin(managed_bin: Path, tmp_path: Path):
     (managed_bin.parent / "hermes-agent").mkdir()
+    (managed_bin / "hermes.exe").unlink()
     assert (
         uninstall.remove_windows_bin_launchers(
             tmp_path / "src" / "hermes-agent", windows=True
         )
         == []
     )
-    assert (managed_bin / "hermes.exe").read_bytes() == b"MZ launcher"
-    assert (managed_bin / "hermes-acp.cmd").exists()
+    assert (managed_bin / "hermes.cmd").exists()
 
 
 def test_custom_install_dir_checkout_removes_its_own_launchers(
@@ -118,7 +118,7 @@ def test_custom_install_dir_checkout_removes_its_own_launchers(
 
     removed = uninstall.remove_windows_bin_launchers(custom, windows=True)
 
-    assert sorted(p.name for p in removed) == ["hermes-acp.cmd", "hermes.cmd"]
+    assert sorted(p.name for p in removed) == ["hermes.cmd"]
     assert not managed_bin.exists()
 
 

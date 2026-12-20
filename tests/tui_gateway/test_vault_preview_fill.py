@@ -143,8 +143,7 @@ def _forward_preview_read(monkeypatch, method, echoed_value):
     return captured["frame"]["result"]["value"]
 
 
-@pytest.mark.parametrize("method", ["preview.read", "preview.act"])
-def test_isolated_preview_read_is_redacted_in_the_owning_profile_before_the_child(monkeypatch, method):
+def test_isolated_preview_reply_is_redacted_in_the_owning_profile_before_the_child(monkeypatch):
     """#150283 P1-5: a UI key-button fill registers the password in the PARENT's redaction registry; a
     compute-host child's separate registry has no record, so the parent must scrub a forwarded preview
     reply that echoes the filled value. The echo can land in text, a nested label, or a diagnostic field."""
@@ -155,7 +154,7 @@ def test_isolated_preview_read_is_redacted_in_the_owning_profile_before_the_chil
     try:
         echoed = json.dumps({"success": True, "text": secret, "elements": [{"label": secret}],
                              "error": f"login failed for {secret}"})
-        forwarded = _forward_preview_read(monkeypatch, method, echoed)
+        forwarded = _forward_preview_read(monkeypatch, "preview.act", echoed)
     finally:
         clear_vault_redaction_values()
     srv._sessions.pop("preview-read-isolation", None)

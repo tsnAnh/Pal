@@ -484,7 +484,6 @@ from hermes_cli.model_setup_flows import (
 from hermes_cli.model_setup_flows_local import _model_flow_local
 logger = logging.getLogger(__name__)
 from hermes_cli.main_agent_cmds import (
-    cmd_acp,
     cmd_insights,
     cmd_memory,
     cmd_monitoring,
@@ -2294,7 +2293,7 @@ def _resolve_deferred_platform_cli_command(command_name: str | None) -> None:
         )
 
 
-_AGENT_COMMANDS = {None, "chat", "acp", "rl"}
+_AGENT_COMMANDS = {None, "chat", "rl"}
 _AGENT_SUBCOMMANDS = {"cron": ("cron_command", {"run", "tick"}), "gateway": ("gateway_command", {"run"}),
                       "curator": ("curator_command", {"run"})}  # curator run fires post_curator_run
 
@@ -2685,7 +2684,7 @@ def _register_plugin_cli_commands(subparsers) -> None:
 
 def _cli_handlers() -> _CliHandlers:
     return _CliHandlers(
-        cmd_acp=cmd_acp, cmd_auth=cmd_auth, cmd_backup=cmd_backup,
+        cmd_auth=cmd_auth, cmd_backup=cmd_backup,
         cmd_completion=cmd_completion, cmd_config=cmd_config, cmd_console=cmd_console, cmd_cron=cmd_cron,
         cmd_dashboard=cmd_dashboard, cmd_dashboard_register=cmd_dashboard_register, cmd_debug=cmd_debug,
         cmd_doctor=cmd_doctor, cmd_dump=cmd_dump, cmd_gateway=cmd_gateway, cmd_gateway_enroll=cmd_gateway_enroll,

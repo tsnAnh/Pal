@@ -145,16 +145,6 @@ def _emit_reasoning_delta(sid: str, text: str) -> None:
 
 
 def _agent_cbs(sid: str) -> dict:
-    # Late import: bind_module rebinds this function to server.py's globals and skips plain imports.
-    from tui_gateway.theme_bridge import theme_request
-
-    def _read_block(method: str, timeout: int):
-        # read_terminal / read_preview (desktop GUI): server request like clarify; the preview
-        # read gets longer since a URL tab extracts text from a live page.
-        return lambda start=None, count=None: _ask(
-            method, sid, {k: v for k, v in (("start", start), ("count", count)) if v is not None},
-            timeout=timeout)
-
     callbacks = {
         "tool_start_callback": lambda tc_id, name, args: _on_tool_start(sid, tc_id, name, args),
         "tool_complete_callback": lambda tc_id, name, args, result: _on_tool_complete(sid, tc_id, name, args, result),
@@ -173,22 +163,12 @@ def _agent_cbs(sid: str) -> dict:
         "notice_clear_callback": lambda key, scope=None: _emit(
             "notification.clear", sid, {"key": key, **({"scope": scope} if scope else {})}),
         "clarify_callback": lambda questions: _clarify_block(sid, questions),
-        "read_terminal_callback": _read_block("terminal.read", 30),
-        "read_preview_callback": _read_block("preview.read", 45),
-        # drive_preview / annotate_preview (desktop GUI): same budget as the preview read it ends with.
-        # The probe ladder lives in server.py (_preview_action_request) so an
-        # absent renderer fails fast instead of burning 45s per action (#94272).
+        # browser_vault's preview target (the in-app browser). The probe ladder lives in server.py
+        # (_preview_action_request) so an absent renderer fails fast instead of burning 45s per action (#94272).
         "drive_preview_callback": lambda payload: _preview_action_request(sid, dict(payload)),
-        # read_window_below (desktop GUI): main process enumerates native windows.
-        "read_window_below_callback": lambda: _ask("window.read", sid, {}, timeout=30),
         # manage_connections card. Fire-and-forget: the tool thread waits on its own operation
         # (tools/connectors/run.py), and the card drives it through connection.respond by op_id.
-        "connection_callback": lambda payload: _emit("connection.request", sid, dict(payload)) and None,
-        # tour (desktop GUI): renderer drives driver.js and answers the ``tour`` request.
-        "tour_callback": lambda payload: _tour_request(sid, payload),
-        # set_theme (desktop GUI): theme.apply with the tour probe ladder, or a theme.pick card.
-        "theme_callback": lambda payload: theme_request(sid, payload),
-        "setup_beat_callback": lambda payload: _setup_beat_request(sid, payload)}
+        "connection_callback": lambda payload: _emit("connection.request", sid, dict(payload)) and None}
 
     # Interim assistant commentary (text alongside tool calls), gated on display.interim_assistant_
     # messages; _run_prompt_submit overwrites it per turn and clears it so a stale closure can't fire.
@@ -198,44 +178,11 @@ def _agent_cbs(sid: str) -> dict:
     return callbacks
 
 
-def _apply_project_workspace(task_id: str, path: str, _name: str = "") -> bool:
-    """Intentional workspace move from the project_* tools: re-anchor the live session's cwd
-    and push session.info. The ONLY auto-cwd path — an explicit tool call, never a `cd`.
-    False when no live session owns *task_id* (the tool then reports ``moved: false``)."""
-    if not path:
-        return False
-    # task_id is the durable session_key; _sessions (and desktop event routing) key by sid.
-    key = str(task_id or "")
-    with _sessions_lock:
-        sid, session = (key, _sessions[key]) if key in _sessions else next(
-            ((s, c) for s, c in _sessions.items()
-             if c.get("session_key") == key or getattr(c.get("agent"), "session_id", None) == key),
-            ("", None))
-    resolved = os.path.abspath(os.path.expanduser(str(path)))
-    if session is None or not os.path.isdir(resolved):
-        return False
-    # explicit switch supersedes a settle-adopted cwd
-    session.update(cwd=resolved, explicit_cwd=True, cwd_from_settle=False)
-    _register_session_cwd(session)
-    _persist_session_cwd_and_schedule_git_meta(session, resolved)
-    try:
-        agent = session.get("agent")
-        info = _session_info(agent, session) if agent is not None else {
-            "cwd": resolved, "branch": git_probe.branch(resolved),
-            "project": _project_info_for_cwd(resolved), "lazy": True,
-            "desktop_contract": DESKTOP_BACKEND_CONTRACT}
-        _emit("session.info", sid, info)
-    except Exception:
-        logger.debug("failed to emit session.info after project workspace move", exc_info=True)
-    return True
-
-
 def _wire_callbacks(sid: str):
     from tools.terminal_tool import set_sudo_password_callback
     from terminal_backends.sudo import get_sudo_prompt_command
     from gateway.run import _redact_approval_command
     from tools.skills_tool import set_secret_capture_callback
-    from tools.project_tools import set_project_workspace_callback
 
     def secret_cb(env_var, prompt, metadata=None):
         pl = {"prompt": prompt, "env_var": env_var, **({"metadata": metadata} if metadata else {})}
@@ -264,7 +211,6 @@ def _wire_callbacks(sid: str):
 
     set_sudo_password_callback(lambda: _ask(
         "sudo", sid, {"command": _redact_approval_command(get_sudo_prompt_command())}, timeout=120))
-    set_project_workspace_callback(_apply_project_workspace)
     set_secret_capture_callback(secret_cb)
     # External password-manager unlock: the renderer shows a masked master-password card; the
     # answer is consumed by the manager CLI on stdin and only a session token stays in memory.

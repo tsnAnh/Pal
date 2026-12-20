@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import pytest
 
-from agent.onboarding_session import opening_prelude
+from agent.bot_opening import bot_opening_prelude
 from tests.fixtures.bot_opening_world import MODEL_REPLY, BotWorld
 
 CHOICES = ["Everyday personal assistant", "Help with my apps and work", "A specific new job"]
@@ -29,7 +29,7 @@ def world_factory(tmp_path, monkeypatch):
 def test_the_first_hidden_turn_opens_with_the_greeting_card_and_waits_for_the_owner(world_factory, owner, greeting):
     world = world_factory(owner=owner)
 
-    result = world.play(opening_prelude(world.agent, [], hidden=True))
+    result = world.play(bot_opening_prelude(world.agent, [], hidden=True))
 
     assistant = next(row for row in world.rows() if row["role"] == "assistant")
     assert assistant["content"] == greeting
@@ -48,7 +48,7 @@ def test_the_first_hidden_turn_opens_with_the_greeting_card_and_waits_for_the_ow
 def test_a_card_nobody_answered_keeps_the_flag(world_factory, answer):
     world = world_factory(answer=answer)
 
-    world.play(opening_prelude(world.agent, [], hidden=True))
+    world.play(bot_opening_prelude(world.agent, [], hidden=True))
 
     assert world.events == ["card", "model"]
     assert world.pending
@@ -58,19 +58,19 @@ def test_a_card_nobody_answered_keeps_the_flag(world_factory, answer):
 def test_nothing_plays_after_the_first_turn_or_for_a_typed_message(world_factory, history, hidden):
     world = world_factory()
 
-    assert opening_prelude(world.agent, history, hidden=hidden) is None
+    assert bot_opening_prelude(world.agent, history, hidden=hidden) is None
     assert world.pending
 
 
 def test_a_bot_that_already_has_a_job_gets_no_opening_and_its_flag_clears(world_factory):
     world = world_factory(role=True)
 
-    assert opening_prelude(world.agent, [], hidden=True) is None
+    assert bot_opening_prelude(world.agent, [], hidden=True) is None
     assert not world.pending
 
 
 def test_a_profile_without_the_flag_gets_no_opening(world_factory):
     world = world_factory(pending=False)
 
-    assert opening_prelude(world.agent, [], hidden=True) is None
+    assert bot_opening_prelude(world.agent, [], hidden=True) is None
     assert world.asked == []

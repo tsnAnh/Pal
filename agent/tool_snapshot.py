@@ -8,6 +8,7 @@ import threading
 from collections import OrderedDict
 from typing import Optional
 
+from tools.toolsets import GUI_SESSION_TOOLSETS, _select_tool_names
 from tools.user_device.schema import apply_device_parameter
 
 logger = logging.getLogger("tools.mcp.client")
@@ -274,14 +275,12 @@ def _pin_restore_held(agent, registered: set) -> tuple[bool, frozenset]:
 
 def _config_permitted_names(agent) -> set:
     """Tool names this agent's toolset selection allows before ``check_fn``: all a pin may carry
-    forward. A client-surface toolset counts as allowed (only its client can add it, so its absence
-    here is no config choice); ``disabled_toolsets`` still strips it."""
+    forward. A gui-session toolset counts as allowed (only the session's surface can add it, so its
+    absence here is no config choice); ``disabled_toolsets`` still strips it."""
     from agent.oneshot_footprint import ONESHOT_DISABLED_TOOLSETS, agent_is_oneshot
-    from tools.toolsets import _select_tool_names
-    from tools.toolsets import CLIENT_SURFACE_TOOLSETS
     enabled = getattr(agent, "enabled_toolsets", None)
     if enabled is not None:
-        enabled = [*enabled, *CLIENT_SURFACE_TOOLSETS]
+        enabled = [*enabled, *GUI_SESSION_TOOLSETS]
     disabled = getattr(agent, "disabled_toolsets", None)
     if disabled and agent_is_oneshot(agent):  # the one-shot gate is no config choice either: a pinned clarify stays,
         configured = set(getattr(agent, "_configured_disabled_toolsets", None) or ())  # unless config disables it

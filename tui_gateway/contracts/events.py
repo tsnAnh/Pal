@@ -7,7 +7,7 @@ emitter it was typed from — that emitter is the source of truth, the hand-writ
 anything conditional is ``X | None = None``.
 
 A handful of payloads stay ``extra="allow"`` on purpose: their closed shape is owned by another
-module (the skin engine, the pet store, the goal/loop/heartbeat state files, the free-tier bootstrap
+module (the skin engine, the goal/loop/heartbeat state files, the free-tier bootstrap
 record) or they are watcher signals whose payload is ``{}`` today and may grow. Everything else is
 closed, so a drifted emitter fails the suite (``registry.check_payload`` raises under
 ``HERMES_TEST_ISOLATION``).
@@ -105,25 +105,6 @@ class SetupReadyPayload(OpenPayload):
     finished_at: float
 
 
-class OnboardingOutcome(WireEnum):
-    done = "done"
-    skipped = "skipped"
-    replaced = "replaced"
-    deleted = "deleted"
-
-
-class OnboardingEndedPayload(Payload):
-    """``agent/onboarding_record.py::_transition``: the run ``run_id`` stopped being in progress.
-    ``stored_session_id`` is its chat at the compression tip. ``done``: the first-task card was answered;
-    ``skipped``: Skip setup; ``replaced``: a rerun opened a new run; ``deleted``: its chat was deleted."""
-
-    run_id: str
-    stored_session_id: str
-    outcome: OnboardingOutcome
-
-
-event("onboarding.ended", OnboardingEndedPayload,
-      doc="A first-run onboarding run ended; sent to every connected window.")
 event("setup.ready", SetupReadyPayload,
       doc="The free-tier bootstrap finished (broadcast); the desktop's setup gate reads the record.")
 
@@ -578,18 +559,6 @@ event("notification.show", NotificationShowPayload, doc="Show / replace a keyed 
 event("notification.clear", NotificationClearPayload, doc="Withdraw the notice with this key.")
 
 
-class TipShowPayload(Payload):
-    """``tools/tip_tool.py``."""
-
-    selector: str
-    text: str
-    title: str | None = None
-    side: str | None = None
-
-
-event("tip.show", TipShowPayload, doc="Point at a desktop element with a one-line tip bubble.")
-
-
 # ── session lifecycle ─────────────────────────────────────────────────────────────────────────
 
 
@@ -792,44 +761,7 @@ event("moa.progress", MoaProgressPayload, doc="MoA reference fan-out progress (n
 event("moa.phase", MoaPhasePayload, doc="MoA phase transition (currently only ``aggregator``).")
 
 
-# ── desktop GUI (tools/desktop_ui emitters) ──────────────────────────────────────────────────
-
-
-class PreviewOpenPayload(Payload):
-    """``tools/open_preview_tool.py``."""
-
-    url: str
-    label: str = ""
-
-
-class PreviewClosePayload(Payload):
-    """``tools/preview_tool.py``; ``url`` '' closes every tab."""
-
-    url: str = ""
-
-
-event("preview.open", PreviewOpenPayload, doc="Open a URL / file in the desktop preview pane.")
-event("preview.close", PreviewClosePayload, doc="Close the preview pane or one tab.")
-
-
-class PaneRevealPayload(OpenPayload):
-    """``tools/focus_pane_tool.py``."""
-
-    pane: str
-
-
-event("pane.reveal", PaneRevealPayload, doc="Focus / reveal a named desktop pane.")
-
-
-class MessageReactionPayload(Payload):
-    """``tools/react_to_message_tool.py``."""
-
-    row_id: int
-    reactions: list[MessageReaction]
-    role: str
-
-
-event("message.reaction", MessageReactionPayload, doc="The agent reacted to a message; paint it live.")
+# ── agent background processes ──────────────────────────────────────────────────────────────
 
 
 class TerminalOutputPayload(Payload):
@@ -839,12 +771,7 @@ class TerminalOutputPayload(Payload):
     chunk: str
 
 
-class TerminalClosePayload(Payload):
-    process_id: str
-
-
 event("agent.terminal.output", TerminalOutputPayload, doc="Output chunk from an agent-owned background process.")
-event("terminal.close", TerminalClosePayload, doc="An agent-owned background process closed.")
 
 
 class BrowserProgressPayload(Payload):
@@ -857,89 +784,11 @@ class BrowserProgressPayload(Payload):
 event("browser.progress", BrowserProgressPayload, doc="Browser (CDP) connect / install progress line.")
 
 
-# ── voice ─────────────────────────────────────────────────────────────────────────────────────
-
-
-event("voice.interrupted", None, doc="Barge-in: the spoken interjection interrupted the turn; no payload.")
-
-
-class VoiceStatusPayload(Payload):
-    """``methods_voice._vr_on_status``; states come from the recorder (idle / listening / transcribing …)."""
-
-    state: str
-
-
-class VoicePartialPayload(Payload):
-    """``methods_voice`` voice.record ``on_partial`` — live STT text so far (``stt.streaming``)."""
-
-    text: str
-
-
-class VoiceTranscriptPayload(Payload):
-    """``methods_voice._vr_transcript`` / ``_deliver_fd_transcript`` / typed stop phrase in methods_prompt."""
-
-    text: str | None = None
-    stop_phrase: bool | None = None
-    typed: bool | None = None
-    no_speech_limit: bool | None = None
-
-
-class WakeDetectedPayload(Payload):
-    """``methods_voice`` wake detector ``_on_detect``."""
-
-    phrase: str
-    profile: str | None = None
-    start_new_session: bool
-
-
-event("voice.status", VoiceStatusPayload, doc="Voice recorder state changed.")
-event("voice.partial", VoicePartialPayload, doc="Live STT text so far while the user is still speaking.")
-event("voice.transcript", VoiceTranscriptPayload, doc="A voice capture produced text (or a stop phrase / silence limit).")
-event("wake.detected", WakeDetectedPayload, doc="A wake phrase fired.")
-
-
-# ── pets ──────────────────────────────────────────────────────────────────────────────────────
-
-
-class PetChangedPayload(OpenPayload):
-    """``change_watcher._pet_changed_payload`` — ``pet.info.meta``-shaped; ``{enabled: false}`` when off."""
-
-    enabled: bool
-    slug: str | None = None
-    displayName: str | None = None
-    scale: float | None = None
-    spritesheetRevision: str | None = None
-
-
-class PetGenerateProgressPayload(OpenPayload):
-    """``methods_session`` pet.generate: token-only init frame, then one per draft."""
-
-    token: str
-    count: int
-    index: int | None = None
-    dataUri: str | None = None
-
-
-class PetHatchProgressPayload(OpenPayload):
-    """``methods_session`` pet.hatch ``_on_progress``: ``{event, detail}`` or the parsed row form."""
-
-    event: str
-    detail: str | None = None
-    state: str | None = None
-    done: str | None = None
-    total: str | None = None
-
-
-event("pet.changed", PetChangedPayload, doc="The active pet / its spritesheet changed (watcher).")
-event("pet.generate.progress", PetGenerateProgressPayload, doc="Pet base-draft generation progress.")
-event("pet.hatch.progress", PetHatchProgressPayload, doc="Pet hatch (row drawing) progress.")
-
-
 # ── change watcher signals (payload is {} today) ─────────────────────────────────────────────
 
 
 class ChangeSignalPayload(OpenPayload):
-    """``change_watcher._CHANGE_WATCHES`` payload fn — ``{}`` for every watch except pet/groups/sessions/projects."""
+    """``change_watcher._CHANGE_WATCHES`` payload fn — ``{}`` for every watch except groups/sessions/projects."""
 
 
 class ProfileSessionsChangePayload(Payload):
@@ -1008,20 +857,18 @@ event("groups.changed", GroupsChangedPayload,
 __all__ = [
     "BillingBlock", "BillingStepUpVerificationPayload", "BrowserProgressPayload", "ChangeSignalPayload", "ErrorPayload",
     "ErrorSurface", "FreeTierChallengePayload", "GatewayReadyPayload", "GroupsChangedPayload",
-    "MessageCompletePayload", "MessageInterimPayload", "MessageReaction", "MessageReactionPayload", "MoaAggregatingPayload",
+    "MessageCompletePayload", "MessageInterimPayload", "MessageReaction", "MoaAggregatingPayload",
     "MoaPhasePayload", "MoaProgressPayload", "MoaReferencePayload", "NoticePayload",
-    "NotificationClearPayload", "NotificationShowPayload", "OpenPayload", "PaneRevealPayload",
-    "PetChangedPayload", "PetGenerateProgressPayload", "PetHatchProgressPayload", "PreviewClosePayload",
-    "PreviewOpenPayload", "PreviewRestartProgressPayload", "ProfileSessionsChangePayload",
+    "NotificationClearPayload", "NotificationShowPayload", "OpenPayload",
+    "PreviewRestartProgressPayload", "ProfileSessionsChangePayload",
     "ProjectsChangedPayload", "ReactionPayload", "ResumePhaseStatus",
     "ReviewSummaryPayload", "SessionControlSnapshot", "SessionControlUpdatePayload",
     "SessionReclaimedPayload", "SessionResumeProgressPayload", "SessionTitlePayload",
     "SessionUsagePayload", "SessionsChangedPayload",
     "SetupReadyPayload", "SideAgentCompletePayload", "SkinPayload", "StatusUpdatePayload",
-    "StreamDeltaPayload", "SubagentEventPayload", "SubagentOutputTailEntry", "TerminalClosePayload",
-    "TerminalOutputPayload", "TipShowPayload", "TodoUpdatedPayload", "ToolCompletePayload",
+    "StreamDeltaPayload", "SubagentEventPayload", "SubagentOutputTailEntry",
+    "TerminalOutputPayload", "TodoUpdatedPayload", "ToolCompletePayload",
     "ToolGeneratingPayload", "ToolLabel", "ToolLabelKind", "ToolOutputRiskPayload", "ToolProgressPayload",
     "ToolStartPayload",
-    "TurnStatus", "VoicePartialPayload", "VoiceStatusPayload",
-    "VoiceTranscriptPayload", "WakeDetectedPayload",
+    "TurnStatus",
 ]

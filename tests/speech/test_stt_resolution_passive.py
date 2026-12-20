@@ -86,7 +86,7 @@ def test_chosen_cloud_provider_without_a_key_names_that_key(no_faster_whisper, m
     assert "No STT provider available" not in result["error"]
 
 
-def test_a_failed_install_reports_its_reason_and_runs_once_per_dictation(monkeypatch, clip):
+def test_a_failed_install_reports_its_reason(monkeypatch, clip):
     """An install that ran but needs a restart (or was refused) must say so, not "not installed"."""
     from pm.package import InstallError
     from speech.transcription import local

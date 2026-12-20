@@ -5,7 +5,7 @@ import asyncio
 
 import pytest
 
-from tests.gateway.test_onboarding_on_the_authority import _desktop, _request
+from tests.gateway.fixtures.desktop_authority import connect_desktop, request
 from tests.waiting import async_wait_until, wait_until
 
 
@@ -15,14 +15,14 @@ async def test_request_client_returns_the_desktop_halfs_answer_and_raises_on_non
     from hermes_cli.plugin_rpc import PluginClientRequestError
     from hermes_cli.plugins import PluginContext, PluginManager, PluginManifest
 
-    desktop = await _desktop(tmp_path, monkeypatch, [])
+    desktop = await connect_desktop(tmp_path, monkeypatch, [])
     monkeypatch.setattr(run_api, "_ACTIVE_RUNNER", desktop.authority.runner)
     ctx = PluginContext(PluginManifest(name="pen-canvas"), PluginManager())
     loop = asyncio.get_running_loop()
     try:
-        created = await _request(desktop, 1, "session.create", {"source": "gui", "request_id": "plugin-request"})
+        created = await request(desktop, 1, "session.create", {"source": "gui", "request_id": "plugin-request"})
         stored = created["result"]["stored_session_id"]
-        assert "result" in await _request(desktop, 2, "session.resume", {"session_id": stored})
+        assert "result" in await request(desktop, 2, "session.resume", {"session_id": stored})
 
         async def ask_and_answer(reply):
             asked = loop.run_in_executor(None, lambda: ctx.request_client(stored, "canvas.run", {"n": 1}, timeout=20))

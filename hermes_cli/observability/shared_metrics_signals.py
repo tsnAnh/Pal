@@ -88,7 +88,6 @@ _FEATURE_RULES: dict[str, tuple[tuple[str, Callable[[dict[str, str]], bool]], ..
         ("browser", _tool(prefix="browser_")),
         ("voice", _tool("text_to_speech")),
         ("kanban", _tool(prefix="kanban_")),
-        ("projects", _tool("desktop_project")),
     ),
     contract.SLASH_COMMAND_METRIC: (
         ("voice", lambda d: d.get("command") == "voice"),

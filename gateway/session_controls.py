@@ -405,8 +405,6 @@ class AuthorityConnection:
         handlers.update(handoff_handlers(self))
         from gateway.session_control_actions import control
         handlers['session.control'] = partial(control, self)
-        from gateway.session_onboarding import handlers as onboarding_handlers
-        handlers.update(onboarding_handlers(self))
         from gateway.session_legacy_bridge import handlers as bridge_handlers
         handlers.update(bridge_handlers(self))
         from gateway.session_stored_reads import handlers as stored_read_handlers
@@ -1032,7 +1030,7 @@ class AuthorityConnection:
         except InvalidMentions as exc:
             raise AuthorityRefusal('invalid_params') from exc
         answer = await self._submit_prompt(ref, {key: value for key, value in params.items() if key != 'mentions'})
-        if mentions.bots and 'voice_stopped' not in answer:
+        if mentions.bots:
             results = await asyncio.to_thread(
                 deliver_all, home, mentions, params.get('text'), session_id=ref.session_id,
                 submission_id=params.get('submission_id') or params.get('input_id'))
@@ -1040,9 +1038,6 @@ class AuthorityConnection:
         return answer
 
     async def _submit_prompt(self, ref, params):
-        if self._voice_stop_replay(ref, params) or await self._typed_voice_stop(ref, params):
-            self._record_voice_stop(ref, params)
-            return {'voice_stopped': True}
         submission = self.submission(ref, params)  # an attached viewer's well-formed input only
         explicit_attachments = 'attachments' in params
         staged_key = (ref.session_id, submission.request_id)
@@ -1071,57 +1066,6 @@ class AuthorityConnection:
             while len(self._admitted_staged) > 64:
                 self._admitted_staged.pop(next(iter(self._admitted_staged)))
         return {**asdict(receipt), **disposition}
-
-    def _voice_stop_key(self, ref, params):
-        request_id = params.get('submission_id') or params.get('input_id')
-        if not isinstance(request_id, str) or not request_id:
-            return None
-        return (self.actor.subject, ref.profile_id, ref.session_id, request_id)
-
-    def _voice_stop_replay(self, ref, params):
-        """A retry of a stop this owner already consumed (its reply was lost; Ink offers Alt+K on the
-        same submission id). Voice is off by then, so the phrase check alone would admit ``stop`` as a
-        turn: the request identity answers it again, as an admission's replay would."""
-        key = self._voice_stop_key(ref, params)
-        if key is None or key not in getattr(self.authority, '_consumed_voice_stops', {}):
-            return False
-        if ref.session_id not in self.subscriptions:
-            return False  # submission() refuses it as permission_denied
-        self.authority.authorize(self.actor, ref, 'session:submit')
-        return True
-
-    def _record_voice_stop(self, ref, params):
-        from collections import OrderedDict
-        key = self._voice_stop_key(ref, params)
-        if key is None:
-            return
-        consumed = self.authority.__dict__.setdefault('_consumed_voice_stops', OrderedDict())
-        consumed[key] = True
-        consumed.move_to_end(key)
-        while len(consumed) > 256:
-            consumed.popitem(last=False)
-
-    async def _typed_voice_stop(self, ref, params):
-        """TUI-26: a bare stop phrase typed while the session's voice chat is on ends the chat
-        (the sidecar's ``methods_prompt._consume_typed_stop_phrase``, its typed twin of the spoken
-        stop) and is never admitted. Only a submitter attached to the session may end it, and only
-        on a LOCAL session: a messaging lane's own ``/voice`` mode belongs to that chat, so a
-        viewer's typed text there is admitted untouched."""
-        text = params.get('text')
-        if not isinstance(text, str):
-            return False
-        if ref.session_id not in self.subscriptions:
-            return False  # submission() refuses it as permission_denied
-        self.authority.authorize(self.actor, ref, 'session:submit')
-        live = self.authority.sessions.get(ref.session_id)
-        source = getattr(live, 'source', None)
-        if source is None or source.platform != Platform.LOCAL:
-            return False
-        from gateway.session_config import local_voice_enabled
-        if not local_voice_enabled(ref.session_id):
-            return False
-        from tui_gateway import server
-        return await asyncio.to_thread(server._consume_typed_stop_phrase, text, ref.session_id, emit=False)
 
     def submission(self, ref, params, *, use_staged_images=True):
         """The admission a ``prompt.submit``-shaped request asks for (``prompt.replace_queued`` too)."""

@@ -47,7 +47,6 @@ Full enumeration: `TOOLSETS` dict in `tools/toolsets.py` (`_HERMES_CORE_TOOLS` i
 | `memory` | Persistent cross-session memory |
 | `session_search` | Search past conversations |
 | `context_engine` | Pluggable context-engine hooks |
-| `project` | Named multi-folder workspace tools |
 | `delegation` | Subagent task delegation |
 | `cronjob` | Scheduled task management |
 | `clarify` | Ask user clarifying questions |
@@ -89,4 +88,4 @@ Auto-detect priority: local faster-whisper (`python -c "import pm; pm.sync_venv(
 | Gemini | `GOOGLE_API_KEY` | Free tier |
 | NeuTTS / Piper / KittenTTS (local) | None | Free |
 
-Voice commands: `/voice on` (voice-to-voice), `/voice tts` (always voice), `/voice off`.
+Voice commands in messaging chats: `/voice on` (voice-to-voice), `/voice tts` (always voice), `/voice off`.

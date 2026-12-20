@@ -51,7 +51,6 @@ ANCHORS: dict[str, str | tuple[str, ...]] = {
     "vercel": "vercel",
     "google": ("googleapiclient", "google.auth", "google_auth_oauthlib.flow", "google_auth_httplib2"),
     "youtube": "youtube_transcript_api",
-    "acp": "acp",
     "apns": "h2",
     "web": "fastapi",
     "doc-extract": "anydoc",

@@ -30,12 +30,11 @@ def wired(monkeypatch):
     monkeypatch.setattr(threading, "excepthook", threading.excepthook)
     from tui_gateway import server, server_requests
     from agent.vault_backends import unlock
-    from tools import project_tools, skills_tool, terminal_tool
+    from tools import skills_tool, terminal_tool
 
     monkeypatch.setattr(terminal_tool, "_callback_tls", threading.local())
     monkeypatch.setattr(unlock, "_callback_tls", threading.local())
     monkeypatch.setattr(unlock, "_current_session_tls", threading.local())
-    monkeypatch.setattr(project_tools, "_workspace_callback", None)
     monkeypatch.setattr(skills_tool, "_secret_capture_callback", None)
 
     sid = "vault-prompt-unanswered"

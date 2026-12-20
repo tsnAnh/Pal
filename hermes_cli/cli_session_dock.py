@@ -79,7 +79,7 @@ def loop_row(cli, now: float | None = None) -> tuple[str, str, str]:
 def _prompt_text(item) -> str:
     if isinstance(item, tuple):  # (text, images) from an image-attached submit
         item = item[0]
-    # TimelineNotification carries a compact title; voice/seeded sentinels wrap their text.
+    # TimelineNotification carries a compact title; seeded sentinels wrap their text.
     text = getattr(item, "display_text", None) or getattr(item, "text", None) or str(item)
     return " ".join(str(text).split())
 

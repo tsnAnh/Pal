@@ -33,7 +33,7 @@ from agent.message_metadata import message_identity
 from agent.turn_context import extract_api_content_sidecar
 from hermes_cli.cli_agent_setup_mixin import _gateway_open, _retire_agent
 from hermes_cli.cli_commands_session_tools import (
-    CLICommandsSessionToolsMixin, _TTYBuf, _accent, _accent_line, _command_arg, _cp, _dim,
+    CLICommandsSessionToolsMixin, _TTYBuf, _accent, _accent_line, _command_arg, _cp,
     _dim_line, _gt, _lines, _pr, _probe, _rollback_kept, _save, _say_block, _shlex_args, _t, _tn)
 from hermes_cli.cli_session_switch import (
     _end_current_session, _sync_agent_to_session)
@@ -123,8 +123,6 @@ _WORKTREE_SUBCOMMANDS = {
 _BRANCH_COPY_KEYS = ("content", "tool_calls", "tool_call_id", "reasoning", "reasoning_content", "reasoning_details",
                      "codex_reasoning_items", "codex_message_items", "timestamp", "data_use")
 
-# /hatch progress event -> catalog key (``cli.commands.hatch.*``).
-_HATCH_PROGRESS = {"compose": "hatch.progress_compose", "save": "hatch.progress_save"}
 
 # /diff argument -> mode (anything else is a path; --stat/stat is the stat flag).
 _DIFF_MODES = {
@@ -897,7 +895,7 @@ class CLICommandsMixin(CLICommandsSessionToolsMixin, CLIHandoffMixin):
         _pr(f"  {_t('worktree.ready', path=wt_info['path'])}",
             f"  {_t('worktree.branch', branch=wt_info['branch'])}", f"  {_t('worktree.tools_in_worktree')}")
 
-    # ---- /personality, /pet, /hatch -------------------------------------------------------
+    # ---- /personality -------------------------------------------------------
     def _handle_personality_command(self, cmd: str):
         """Handle /personality [name] — list or set a predefined personality. All resolution and
         persistence goes through hermes_cli.personality, the single owner of personality state."""
@@ -942,90 +940,6 @@ class CLICommandsMixin(CLICommandsSessionToolsMixin, CLIHandoffMixin):
             _retire_agent(self)  # Force re-init
             _pr(_t("personality.set_to", face=face, name=name, scope=scope),
                 f"  \"{_ellipsize(personality_prompt, 60)}\"")
-
-    def _handle_pet_command(self, cmd: str):
-        """Handle /pet [toggle|list|scale <n>|off|hatch <description>|<slug>] — the petdex mascot. Writes
-        ``display.pet.*`` to config; pet surfaces pick it up on their next poll."""
-        from agent.pet import store
-        from agent.pet.manifest import ManifestError
-        from hermes_cli.pets import (
-            _set_active, _set_enabled, print_pet_gallery, set_pet_scale, toggle_pet_display)
-        arg = _command_arg(cmd)
-        low = arg.lower()
-        if not arg or low == "toggle":
-            enabled, name, err = toggle_pet_display()
-            print(_t("pet.error", error=err) if err else _t("pet.is_out", name=name) if enabled
-                  else _t("pet.put_away_named", name=name) if name else _t("pet.put_away"))
-        elif low in ("list", "gallery", "browse", "all"):
-            print_pet_gallery()
-        elif low == "scale" or low.startswith("scale "):
-            value = arg[len("scale"):].strip()
-            if not value:
-                return print(_t("pet.usage_scale"))
-            scale, err = set_pet_scale(value)
-            print(_t("pet.error", error=err) if err else _t("pet.scale_set", scale=f"{scale:g}"))
-        elif low == "off":
-            _set_enabled(False)
-            print(_t("pet.put_away"))
-        elif low.split(None, 1)[0] == "hatch":
-            return self._handle_hatch_command(f"/hatch {arg[len('hatch'):].strip()}".strip())
-        else:
-            print(_t("pet.fetching", name=arg))
-            try:
-                pet = store.install_pet(arg)
-            except (store.PetStoreError, ManifestError) as exc:
-                return print(_t("pet.adopt_failed", name=arg, error=exc))
-            _set_active(arg)
-            print(_t("pet.is_out", name=pet.display_name))
-
-    def _handle_hatch_command(self, cmd: str):
-        """Generate ("hatch") a new petdex pet from a description: base look, one animation row
-        per state, spritesheet, then adopt. Progress streams inline (~a minute of image calls).
-        The desktop app opens a richer overlay for this command instead."""
-        from agent.pet import store
-        from agent.pet.generate import orchestrate
-        from agent.pet.generate.imagegen import GenerationError
-        from hermes_cli.pets import _set_active
-        concept = _command_arg(cmd)
-        if not concept:
-            # Bare /hatch is dispatched from the process_loop daemon thread while prompt_toolkit owns stdin
-            # — a raw input() here types into a prompt that never renders and swallows the next keystrokes
-            # (same class as #23185; found in the Aug 2026 full-surface CLI QA sweep: bare /hatch left the
-            # session eating input until Ctrl+C). Route through the thread-aware prompt helper, which uses
-            # run_in_terminal on the main thread and cancels cleanly (None) when prompting isn't safe.
-            prompt_helper = getattr(self, "_prompt_text_input", None)
-            try:
-                concept = ((prompt_helper or input)(_t("hatch.describe_prompt")) or "").strip()
-            except (EOFError, KeyboardInterrupt):
-                return print()
-        if not concept:
-            return print(_t("hatch.usage"))
-        # A short, friendly display name from the first few words of the concept.
-        display_name = (" ".join(w.capitalize() for w in concept.split()[:3])[:28].strip()
-                        or _t("hatch.default_name"))
-        slug = store.slugify(display_name) or store.slugify(concept) or "pet"
-        print(_t("hatch.designing", concept=concept))
-        try:
-            drafts = orchestrate.generate_base_drafts(concept, n=1)
-        except GenerationError as exc:
-            return print(_t("hatch.base_failed", error=exc))
-        if not drafts:
-            return print(_t("hatch.no_base_draft"))
-
-        def _progress(event: str, detail: str) -> None:
-            if event == "row":  # detail is "<state>:<done>:<total>"; show the state name.
-                print(f"  {_t('hatch.progress_drawing', state=detail.split(':', 1)[0])}")
-            elif event in _HATCH_PROGRESS:
-                print(f"  {_t(_HATCH_PROGRESS[event])}")
-
-        try:
-            result = orchestrate.hatch_pet(
-                base_image=drafts[0], slug=slug, display_name=display_name, concept=concept,
-                on_progress=_progress)
-        except GenerationError as exc:
-            return print(_t("hatch.failed", error=exc))
-        _set_active(result.slug)
-        print(_t("hatch.hatched", name=result.display_name))
 
     # ---- /cron ----------------------------------------------------------------------------
     def _handle_cron_command(self, cmd: str):
@@ -1844,7 +1758,7 @@ class CLICommandsMixin(CLICommandsSessionToolsMixin, CLIHandoffMixin):
         outcome = _scope_outcome(explicit_global, saved)
         _cp(_accent_line(_t("fast.set_to", feature=feature_name, value=saved_value.upper(), scope=outcome)))
 
-    # ---- /debug, /update, /voice, /wake ---------------------------------------------------
+    # ---- /debug, /update ---------------------------------------------------------------
     def _handle_debug_command(self, cmd_original: str = ""):
         """Handle /debug [upload|nous upload|local] (see ``hermes_cli.debug.run_debug_slash``)."""
         from hermes_cli.debug import run_debug_slash
@@ -1871,38 +1785,3 @@ class CLICommandsMixin(CLICommandsSessionToolsMixin, CLIHandoffMixin):
         # relaunching from this daemon thread would skip cleanup (POSIX) / only end the thread (Windows).
         self._pending_relaunch = ["update"]
         return True
-
-    def _handle_voice_command(self, command: str):
-        """Handle /voice [on|off|tts|status] command."""
-        subcommand = _command_arg(command, lower=True) or ("off" if self._voice_mode else "on")
-        actions = {"on": self._enable_voice_mode, "off": self._disable_voice_mode,
-                   "tts": self._toggle_voice_tts, "status": self._show_voice_status}
-        if subcommand in actions:
-            actions[subcommand]()
-        else:
-            _cp(_t("voice.unknown_subcommand", subcommand=subcommand), _t("voice.usage"))
-
-    def _handle_wake_command(self, command: str):
-        """Handle /wake [on|off|status] — the 'Hey Hermes' hotword listener. The toggle IS the
-        config: on/off also writes ``wake_word.enabled`` so the choice persists; startup
-        auto-arm only reads it."""
-        subcommand = _command_arg(command, lower=True) or (
-            "off" if getattr(self, "_wake_word_active", False) else "on")  # bare /wake toggles
-        if subcommand == "on":
-            if self._start_wake_word_listener(announce=True):
-                self._persist_wake_word_enabled(True)
-        elif subcommand == "off":
-            self._stop_wake_word_listener(announce=True)
-            self._persist_wake_word_enabled(False)
-        elif subcommand == "status":
-            self._show_wake_word_status()
-        else:
-            _cp(_t("wake.unknown_subcommand", subcommand=subcommand), _t("wake.usage"))
-
-    def _persist_wake_word_enabled(self, enabled: bool):
-        """Save ``wake_word.enabled`` so the /wake toggle sticks for future sessions."""
-        persisted = _probe("speech.wake_word.listener", "load_wake_word_config", None)
-        if isinstance(persisted, dict) and bool(persisted.get("enabled")) == enabled:
-            return  # already persisted — don't rewrite config or re-announce
-        if _save("wake_word.enabled", enabled):
-            _cp(_dim(_t("wake.enabled_in_config" if enabled else "wake.disabled_in_config")))

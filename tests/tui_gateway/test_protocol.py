@@ -127,7 +127,6 @@ def test_session_interrupt_uses_explicit_stop_compatibility(server, monkeypatch,
         "session_key": "session-key",
         "_run_thread": None,
     }
-    monkeypatch.setattr(server, "_tts_stream_stop", lambda: None)
     monkeypatch.setattr(server, "_sess_nowait", lambda _params, _rid: (session, None))
     monkeypatch.setattr(server, "_sess", lambda _params, _rid: (session, None))
     monkeypatch.setattr(server, "_session_uses_compute_host", lambda _session: False)
@@ -432,13 +431,13 @@ def _not_shown(req):
 
 
 def test_window_owned_request_refuses_at_once_when_no_window_shows_the_session(server):
-    """#119333: every attached window says it does not show the session → preview.read resolves with the
+    """#119333: every attached window says it does not show the session → preview.act resolves with the
     distinct not-shown refusal now, instead of the agent waiting out the 45s bridge deadline."""
     from tui_gateway import server_requests
 
     windows = _two_window_session(server, "s-none")
     box = {}
-    thread = threading.Thread(target=lambda: box.setdefault("r", server._ask("preview.read", "s-none", {}, timeout=30)),
+    thread = threading.Thread(target=lambda: box.setdefault("r", server._ask("preview.act", "s-none", {"action": "elements"}, timeout=30)),
                               daemon=True)
     thread.start()
     req = _wait_open(server_requests, windows=windows)
@@ -461,7 +460,7 @@ def test_window_owned_request_decline_does_not_beat_the_owner_window(server):
 
     bystander, owner = _two_window_session(server, "s-own")
     box = {}
-    thread = threading.Thread(target=lambda: box.setdefault("r", server._ask("preview.read", "s-own", {}, timeout=5)),
+    thread = threading.Thread(target=lambda: box.setdefault("r", server._ask("preview.act", "s-own", {"action": "elements"}, timeout=5)),
                               daemon=True)
     thread.start()
     req = _wait_open(server_requests, windows=(bystander, owner))
@@ -486,7 +485,7 @@ def test_client_capabilities_advertises_counting_not_shown_declines(server):
     assert response["result"]["declines_not_shown"] is True
 
 
-@pytest.mark.parametrize("method", ["secret", "sudo", "terminal.read", "tour"])
+@pytest.mark.parametrize("method", ["secret", "sudo", "clarify", "preview.act"])
 def test_server_request_timeout_emits_one_request_cancel(capture, method):
     from tui_gateway import server_requests
     _server, buf = capture
@@ -1772,13 +1771,12 @@ def test_dispatch_runs_short_handlers_inline(server):
 
 @pytest.mark.parametrize(
     "slow_method",
-    ["complete.path", "complete.slash", "voice.toggle", "voice.record", "voice.tts", "wake.start", "wake.status"],
+    ["complete.path", "complete.slash", "asr.transcribe"],
 )
 def test_slow_handlers_run_off_the_reader_thread(slow_method, server, monkeypatch):
     """dispatch() must hand these RPCs to the pool and return at once, so a stalled handler never blocks
     the stdin/WS reader behind it. Completion (#21123: git ls-files / skill scan froze prompt.submit for
-    the 120s RPC timeout) and voice/wake (synchronous faster-whisper lazy install, up to 300s: sent
-    messages never reached the agent) are the same bug class as #50005."""
+    the 120s RPC timeout) and transcription are the same bug class as #50005."""
     release = threading.Event()
     written = []
 
