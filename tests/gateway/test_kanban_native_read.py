@@ -108,7 +108,7 @@ def _board_db(gateway, slug):
 
 
 def _tree(root: Path):
-    return sorted(str(p.relative_to(root)) for p in root.rglob('*'))
+    return sorted(str(p.relative_to(root)) for p in root.rglob('*') if not p.name.endswith(('-wal', '-shm')))
 
 
 def _db_fingerprint(gateway):
