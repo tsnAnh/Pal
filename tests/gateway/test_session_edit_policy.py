@@ -52,8 +52,7 @@ async def test_edit_policy_is_a_durable_session_setting_every_viewer_reads(tmp_p
     other = AuthorityConnection(first, object(), {'user_id': 'human'})
     try:
         created = await editor.dispatch({'id': 1, 'method': 'session.create', 'params': {
-            'request_id': 'acp', 'source': 'acp', 'cwd': str(tmp_path), 'model': 'frozen',
-            'editor': {'mcp_servers': [], 'edit_approval_policy': 'ask'}}})
+            'request_id': 'acp', 'source': 'acp', 'cwd': str(tmp_path), 'model': 'frozen'}})
         sid = created['result']['session_id']
         gui = (await editor.dispatch({'id': 2, 'method': 'session.create', 'params': {
             'request_id': 'gui', 'source': 'gui', 'cwd': str(tmp_path), 'model': 'frozen'}}))['result']['session_id']
@@ -109,8 +108,7 @@ async def test_a_branch_of_a_dont_ask_session_starts_at_ask(tmp_path, monkeypatc
     editor = AuthorityConnection(owner, object(), {'user_id': 'human'})
     try:
         created = await editor.dispatch({'id': 1, 'method': 'session.create', 'params': {
-            'request_id': 'acp', 'source': 'acp', 'cwd': str(tmp_path), 'model': 'frozen',
-            'editor': {'mcp_servers': []}}})
+            'request_id': 'acp', 'source': 'acp', 'cwd': str(tmp_path), 'model': 'frozen'}})
         sid = created['result']['session_id']
         applied = await editor.dispatch(_mutation(db, sid, 'm1', {'policy': 'session'}))
         assert applied['result']['edit_approval_policy'] == 'session', applied
