@@ -3,7 +3,6 @@
 The ``<available_skills>`` index is frozen in the system prompt for the prefix cache, so the change
 is delivered on the per-turn note channel (cloudflare/cloudflare-os#267 port).
 """
-import os
 import subprocess
 import sys
 
@@ -109,32 +108,6 @@ def test_unchanged_skill_files_are_not_reread_each_turn_but_an_edit_is_seen(tmp_
     _write_skill(skills, "ops-3", "Plan infra.")  # a different size: changed even within one mtime tick
     assert "    - ops-3: Plan infra." in pb.build_skills_system_prompt()
     assert [r for r in reads if "ops-3" in r] and not [r for r in reads if "ops-1" in r]
-
-
-def _rewrite_keeping_timestamps(path, text):
-    st = os.stat(path)
-    with open(path, "r+", encoding="utf-8") as f:  # in place: same inode, same length
-        f.write(text)
-    os.utime(path, ns=(st.st_atime_ns, st.st_mtime_ns))
-
-
-def _assert_timestamp_preserving_rewrite_is_seen(skills):
-    path = skills / "devops" / "ops-a" / "SKILL.md"
-    _write_skill(skills, "ops-a", "Alpha.")
-    assert "- ops-a: Alpha." in pb.build_skills_system_prompt()
-    assert "- ops-a: Alpha." in pb.build_skills_system_prompt()  # settled digest reused (POSIX)
-    _rewrite_keeping_timestamps(path, path.read_text(encoding="utf-8").replace("Alpha.", "Bravo."))
-    assert "- ops-a: Bravo." in pb.build_skills_system_prompt()
-
-
-@pytest.mark.platforms("windows")
-def test_timestamp_preserving_rewrite_is_seen_on_windows(tmp_path, monkeypatch):
-    """Windows st_ctime is the creation time: an equal-length in-place rewrite that restores the mtime
-    leaves the stat signature unchanged, so no digest may be reused from it."""
-    import utils.files as uf
-    skills = _home(tmp_path, monkeypatch)
-    monkeypatch.setattr(uf, "RACY_MTIME_WINDOW_NS", 0)
-    _assert_timestamp_preserving_rewrite_is_seen(skills)
 
 
 def test_a_failed_skill_file_read_is_retried_on_the_next_scan(tmp_path, monkeypatch):

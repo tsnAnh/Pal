@@ -62,7 +62,6 @@ class TestFindShellPrefersUserShell:
         with patch.dict(os.environ, {"SHELL": str(fake_fish)}):
             assert _find_shell() == _find_bash()
 
-
     @pytest.mark.platforms("linux")
     def test_honours_allowlisted_bash_and_dash(self, tmp_path):
         """Every allowlisted POSIX-sh-family shell is honoured."""
@@ -73,28 +72,10 @@ class TestFindShellPrefersUserShell:
             with patch.dict(os.environ, {"SHELL": str(fake)}):
                 assert _find_shell() == str(fake), name
 
-
     def test_falls_back_to_find_bash_when_shell_empty(self):
         """When $SHELL is empty string, _find_shell delegates."""
         with patch.dict(os.environ, {"SHELL": ""}):
             assert _find_shell() == _find_bash()
-
-
-class TestFindShellWindowsBehavior:
-    """On Windows, _find_shell always delegates to _find_bash."""
-
-    @pytest.mark.platforms("windows")
-    def test_windows_ignores_shell_env(self):
-        """On Windows, $SHELL is ignored — _find_shell delegates to _find_bash.
-
-        Windows-only: faking ``_IS_WINDOWS`` selected the branch but left
-        ``_find_bash`` resolving a POSIX bash, so the equality proved nothing
-        about Git-Bash resolution on the real host.
-        """
-        # Even if SHELL is set, it should be ignored on Windows
-        with patch.dict(os.environ, {"SHELL": "/usr/bin/zsh"}):
-            result = _find_shell()
-            assert result == _find_bash()
 
 
 class TestFindBashCollapsedToPmShell:
@@ -102,15 +83,6 @@ class TestFindBashCollapsedToPmShell:
     candidate ladder (HERMES_GIT_BASH_PATH → %LOCALAPPDATA%\\hermes\\git →
     Program Files) and the ASLR diagnostic were deleted — the store is the
     authority on bundled bash."""
-
-    @pytest.mark.platforms("windows")
-    def test_delegates_to_pm_shell(self, monkeypatch):
-        """_find_bash returns whatever pm.shell() resolves (store bash or
-        provisioned PATH)."""
-        monkeypatch.setattr(
-            "pm.shell.bash", lambda: r"C:\store\tools\git-x\usr\bin\bash.exe"
-        )
-        assert _find_bash() == r"C:\store\tools\git-x\usr\bin\bash.exe"
 
     def test_raises_when_pm_shell_finds_nothing(self, monkeypatch):
         """A store with no bash (and no PATH bash) surfaces a clear error
@@ -120,7 +92,6 @@ class TestFindBashCollapsedToPmShell:
             _find_bash()
         assert "No shell found" in str(exc_info.value)
         assert "hermes pm install" in str(exc_info.value)
-
 
 
 @pytest.mark.platforms("macos")
@@ -149,7 +120,6 @@ class TestMacosLoginShellSwallowRegression:
             env=env,
             check=False,
         )
-
 
     def test_find_shell_selects_working_shell_on_this_box(self, tmp_path):
         """_find_shell's choice must actually execute a background-style

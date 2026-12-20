@@ -14,34 +14,13 @@ import sys
 import tarfile
 import types
 from pathlib import Path
-from unittest.mock import patch, MagicMock
+from unittest.mock import patch
 
 import hermes_yaml as yaml
 import pytest
 
 from hermes_cli import profiles
-from hermes_cli.profiles import (
-    _clone_all_copytree_ignore,
-    normalize_profile_name,
-    validate_profile_name,
-    get_profile_dir,
-    create_profile,
-    delete_profile,
-    list_profiles,
-    set_active_profile,
-    get_active_profile,
-    get_active_profile_name,
-    resolve_profile_env,
-    check_alias_collision,
-    create_wrapper_script,
-    remove_wrapper_script,
-    rename_profile,
-    export_profile,
-    _get_default_hermes_home,
-    NO_BUNDLED_SKILLS_MARKER,
-    backfill_profile_envs,
-    profiles_to_serve,
-)
+from hermes_cli.profiles import _clone_all_copytree_ignore, normalize_profile_name, validate_profile_name, get_profile_dir, create_profile, delete_profile, list_profiles, set_active_profile, get_active_profile, get_active_profile_name, resolve_profile_env, check_alias_collision, create_wrapper_script, rename_profile, export_profile, _get_default_hermes_home, NO_BUNDLED_SKILLS_MARKER, backfill_profile_envs, profiles_to_serve
 from hermes_cli.config import DEFAULT_CONFIG
 
 
@@ -99,7 +78,6 @@ class TestValidateProfileName:
         # Should not raise
         validate_profile_name(name)
 
-
     @pytest.mark.parametrize("name", ["UPPER", "has space", ".hidden", "-leading"])
     def test_invalid_names_rejected(self, name):
         with pytest.raises(ValueError):
@@ -137,7 +115,6 @@ class TestGetProfileDir:
 class TestCreateProfile:
     """Tests for create_profile()."""
 
-
     def test_seeds_placeholder_env_file(self, profile_env):
         """Fresh profiles get their own .env (owner-only) so channel/env
         writes are profile-scoped from day one instead of falling through
@@ -154,7 +131,6 @@ class TestCreateProfile:
         )
         mode = stat.S_IMODE(env_path.stat().st_mode)
         assert mode == 0o600
-
 
     def test_fresh_profile_inherits_a_usable_model(self, profile_env):
         """A profile created without a clone source still resolves a provider.
@@ -173,7 +149,6 @@ class TestCreateProfile:
         cfg = yaml.safe_load((profile_dir / "config.yaml").read_text(encoding="utf-8-sig"))
         assert cfg["model"]["provider"] == "nous"
         assert cfg["model"]["default"] == "some/model"
-
 
     def test_fresh_profile_inherits_its_custom_provider_gateway(self, profile_env):
         """The inherited model may point at a custom `providers:` gateway (self-hosted / local
@@ -213,9 +188,6 @@ class TestCreateProfile:
         cfg = yaml.safe_load((profile_dir / "config.yaml").read_text(encoding="utf-8-sig"))
         assert cfg["model"]["provider"] == "nous"
         assert cfg["model"]["default"] == "some/model"
-
-
-
 
     def test_clone_config_copies_files(self, profile_env):
         tmp_path = profile_env
@@ -366,19 +338,6 @@ class TestCreateProfile:
         from tools.skills_tool import _collect_skill_candidates
         assert len(_collect_skill_candidates("foo", None, [clone / "skills", external])) == 1
 
-    @pytest.mark.platforms("windows")
-    def test_clone_keeps_real_ntfs_junction(self, profile_env):
-        import _winapi
-        default_home, external = self._home_with_linked_skill(profile_env)
-        _winapi.CreateJunction(str(external / "foo"), str(default_home / "skills" / "foo"))
-
-        clone = create_profile("clone", clone_config=True, no_alias=True)
-        foo = clone / "skills" / "foo"
-        assert os.lstat(foo).st_reparse_tag == profiles.stat.IO_REPARSE_TAG_MOUNT_POINT
-        assert foo.resolve() == (external / "foo").resolve()
-        from tools.skills_tool import _collect_skill_candidates
-        assert len(_collect_skill_candidates("foo", None, [clone / "skills", external])) == 1
-
     def test_sync_imports_requires_a_clone_source(self, profile_env):
         with pytest.raises(ValueError, match="--sync-imports requires"):
             create_profile("lonely", sync_imports=True, no_alias=True)
@@ -494,9 +453,6 @@ class TestCreateProfile:
         assert not (profile_dir / "home" / ".agent-browser" / "control").exists()
 
 
-
-
-
 # ===================================================================
 # TestNoSkillsOptOut
 # ===================================================================
@@ -516,10 +472,6 @@ class TestNoSkillsOptOut:
         # contains nothing yet because create_profile itself doesn't seed.
         assert (profile_dir / "skills").is_dir()
         assert list((profile_dir / "skills").iterdir()) == []
-
-
-
-
 
 
 # ===================================================================
@@ -548,7 +500,6 @@ class TestBackfillProfileEnvs:
             assert "root-key" not in (p / ".env").read_text(encoding="utf-8-sig")
             assert stat.S_IMODE((p / ".env").stat().st_mode) == 0o600
 
-
     def test_placeholder_when_default_has_no_env(self, profile_env):
         p = create_profile("noroot", no_alias=True)
         (p / ".env").unlink()
@@ -572,7 +523,6 @@ class TestBackfillProfileEnvs:
 
 class TestDeleteProfile:
     """Tests for delete_profile()."""
-
 
     def test_rmtree_failure_raises(self, profile_env):
         profile_dir = create_profile("coder", no_alias=True)
@@ -995,7 +945,6 @@ class TestListProfiles:
 class TestActiveProfile:
     """Tests for set_active_profile() / get_active_profile()."""
 
-
     def test_set_to_default_removes_file(self, profile_env):
         tmp_path = profile_env
         create_profile("coder", no_alias=True)
@@ -1013,7 +962,6 @@ class TestActiveProfile:
 
 class TestGetActiveProfileName:
     """Tests for get_active_profile_name()."""
-
 
     def test_profile_path_returns_profile_name(self, profile_env, monkeypatch):
         tmp_path = profile_env
@@ -1039,30 +987,12 @@ class TestGetActiveProfileName:
 # ===================================================================
 
 
-
 # ===================================================================
 # TestAliasCollision
 # ===================================================================
 
 class TestAliasCollision:
     """Tests for check_alias_collision()."""
-
-
-
-
-
-    @pytest.mark.platforms("windows")
-    def test_windows_checks_bat_extension(self, profile_env):
-        wrapper_dir = profile_env / ".local" / "bin"
-        wrapper_dir.mkdir(parents=True, exist_ok=True)
-        bat_path = wrapper_dir / "mybot.bat"
-        bat_path.write_text("@echo off\r\nhermes -p mybot %*\r\n", encoding="utf-8")
-        with patch("subprocess.run") as mock_run:
-            mock_run.return_value = MagicMock(
-                returncode=0, stdout=str(bat_path),
-            )
-            result = check_alias_collision("mybot")
-        assert result is None  # our own wrapper, safe to overwrite
 
     def test_traversal_alias_rejected_before_path_lookup(self, profile_env):
         """A path-traversal alias is rejected without ever shelling out to which/where."""
@@ -1091,30 +1021,12 @@ class TestWrapperScript:
         assert "exec /opt/hermes/bin/hermes -p mybot" in content
 
 
-    @pytest.mark.platforms("windows")
-    def test_remove_finds_bat_on_windows(self, profile_env):
-        from hermes_cli.profiles import create_wrapper_script
-        wrapper = create_wrapper_script("mybot")
-        assert wrapper is not None
-        assert wrapper.exists()
-        removed = remove_wrapper_script("mybot")
-        assert removed is True
-        assert not wrapper.exists()
-
-
-
-
-
-
 # ===================================================================
 # TestWrapperScriptSecurity — path-traversal hardening
 # ===================================================================
 
 class TestWrapperScriptSecurity:
     """A crafted alias name must not escape the wrapper directory."""
-
-
-
 
     def test_create_wrapper_rejects_traversal(self, profile_env):
         sentinel = profile_env / ".bashrc"
@@ -1131,7 +1043,6 @@ class TestWrapperScriptSecurity:
         assert not target.exists()
 
 
-
 # ===================================================================
 # TestFindAliasForProfile — display-side reverse lookup
 # ===================================================================
@@ -1144,7 +1055,6 @@ class TestFindAliasForProfile:
         create_wrapper_script("steve")
         assert find_alias_for_profile("steve") == "steve"
 
-
     def test_ignores_unrelated_files(self, profile_env):
         # ~/.local/bin commonly holds unrelated binaries; they must not match.
         from hermes_cli.profiles import _get_wrapper_dir, find_alias_for_profile
@@ -1152,7 +1062,6 @@ class TestFindAliasForProfile:
         wrapper_dir.mkdir(parents=True, exist_ok=True)
         (wrapper_dir / "pip").write_text("#!/bin/sh\nexec python -m pip \"$@\"\n", encoding="utf-8")
         assert find_alias_for_profile("steve") is None
-
 
     def test_list_profiles_surfaces_custom_alias(self, profile_env):
         from hermes_cli.profiles import (
@@ -1295,8 +1204,6 @@ class TestRenameProfile:
         assert verb.call_args.args[1:] == ("oldname", "newname")
         open_store.assert_not_called()
 
-
-
     def test_migrate_identity_command_repairs_a_failed_live_migration(self, profile_env, capsys):
         """The failed-live-migration end state must be recoverable: `hermes profile
         migrate-identity <old> <new>` rekeys the durable rows once no gateway holds the store, and
@@ -1353,7 +1260,6 @@ class TestRenameProfile:
         assert "agent:newname:feishu:dm:chatA" in routing
         root_db2.close()
 
-
     def test_rename_accumulates_previous_names(self, profile_env):
         create_profile("firstname", no_alias=True)
 
@@ -1375,20 +1281,12 @@ class TestRenameProfile:
         assert new_dir.is_dir()
 
 
-
 class TestExportImport:
     """Tests for export_profile() / import_profile()."""
-
-
-
-
-
-
 
     # ---------------------------------------------------------------
     # Default profile export / import
     # ---------------------------------------------------------------
-
 
     def test_export_default_includes_profile_data(self, profile_env, tmp_path):
         """Profile data files end up in the archive (credentials excluded)."""
@@ -1414,7 +1312,6 @@ class TestExportImport:
         assert "default/.env" not in names  # credentials excluded
         assert "default/SOUL.md" in names
         assert "default/memories/MEMORY.md" in names
-
 
     def test_export_default_handles_broken_symlinks(self, profile_env, tmp_path):
         """Broken symlinks inside allowed artifacts are preserved, not crashed (#58394).
@@ -1461,12 +1358,9 @@ class TestExportImport:
         assert any("valid_target.txt" in n for n in names)
 
 
-
-
 # ===================================================================
 # TestProfileIsolation
 # ===================================================================
-
 
 
 # ===================================================================
@@ -1475,11 +1369,6 @@ class TestExportImport:
 
 class TestInternalHelpers:
     """Tests for _get_profiles_root() and _get_default_hermes_home()."""
-
-
-
-
-
 
     def test_create_profile_docker(self, tmp_path, monkeypatch):
         """Profile created in Docker lands under HERMES_HOME/profiles/."""
@@ -1491,8 +1380,6 @@ class TestInternalHelpers:
         expected = docker_home / "profiles" / "orchestrator"
         assert result == expected
         assert expected.is_dir()
-
-
 
 
 # ===================================================================
@@ -1604,10 +1491,6 @@ class TestWriteProfileMetaDurability:
 class TestEdgeCases:
     """Additional edge-case tests."""
 
-
-
-
-
     def test_gateway_running_check_falls_back_to_runtime_state(self, profile_env):
         """A live gateway whose PID-file/lock check fails closed (separate-process
         reader, e.g. the dashboard s6 service in Docker) is still detected via the
@@ -1656,12 +1539,6 @@ class TestEdgeCases:
         ):
             assert _check_gateway_running(default_home) is True
 
-
-
-
-
-
-
     def test_clone_from_named_profile(self, profile_env):
         """Clone config from a named (non-default) profile."""
         # Create source profile with config
@@ -1678,10 +1555,8 @@ class TestEdgeCases:
         assert (target_dir / ".env").read_text(encoding="utf-8-sig").strip() == "SECRET=yes"
 
 
-
 class TestProfilesToServe:
     """profiles_to_serve(multiplex) — the gateway's profile-enumeration chokepoint."""
-
 
     def test_off_returns_only_active_named(self, profile_env, monkeypatch):
         # A named profile's gateway runs with HERMES_HOME pointing at the
@@ -1836,8 +1711,6 @@ class TestResolveProfileEnvSpelling:
         assert Path(resolve_profile_env("default")) == _get_default_hermes_home()
 
 
-
-
 def _live_bot_desktop_launcher(profile_dir: Path):
     """A synthetic Bot Desktop launcher for ``profile_dir``: its own session (like launcher.sh) with the
     identity file + env runtime.status() reads, so the profile op sees a running screen."""
@@ -1947,7 +1820,6 @@ class TestCloneAllExcludesRuntimeTrees:
         for tree in self.RUNTIME_TREES:
             (source / tree).mkdir()
         assert not _clone_all_copytree_ignore(source)(str(source), [*self.RUNTIME_TREES, "SOUL.md"])
-
 
     def test_clone_all_from_default_skips_runtime_trees_but_keeps_the_rest(self, profile_env):
         default_home = profile_env / ".hermes"

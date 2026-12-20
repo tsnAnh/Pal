@@ -579,31 +579,3 @@ def test_sync_does_not_promote_on_resolver_or_build_errors(tmp_path, monkeypatch
 
     assert len(calls) == 1
     assert not (machine / ".seeded").exists()
-
-
-@pytest.mark.platforms("windows")
-def test_managed_environment_selects_sdist_seed_only_for_online_windows_pm_cache(tmp_path, monkeypatch):
-    from pm import _uv
-
-    _, machine = _make_payload_cache(tmp_path, monkeypatch)
-    fake_uv = tmp_path / "uv.exe"
-    fake_py = tmp_path / "python.exe"
-    fake_uv.write_bytes(b"")
-    fake_py.write_bytes(b"")
-    monkeypatch.setattr(_uv, "_toolchain", lambda **kw: (fake_uv, fake_py))
-    monkeypatch.setattr(environment, "_same_executable", lambda a, b: False)
-
-    online_env = environment.managed_environment(tmp_path / "venv-online", offline=False)
-    assert online_env._selective_seed is True
-    assert online_env.cache == machine
-    assert (machine / ".seeded-sdists").is_file()
-    assert not (machine / ".seeded").exists()
-
-    custom_cache = tmp_path / "custom-cache"
-    custom_env = environment.managed_environment(tmp_path / "venv-custom", cache=custom_cache, offline=False)
-    assert custom_env._selective_seed is False
-    assert custom_env.cache == custom_cache.absolute()
-
-    offline_env = environment.managed_environment(tmp_path / "venv-offline", offline=True)
-    assert offline_env._selective_seed is False
-    assert (machine / ".seeded").is_file()

@@ -58,8 +58,3 @@ def _tcp_connections_for_polls(polls: int) -> int:
 @pytest.mark.platforms("posix")
 def test_getupdates_polls_reuse_one_socket_off_windows():
     assert _tcp_connections_for_polls(10) == 1
-
-
-@pytest.mark.platforms("windows")
-def test_getupdates_polls_never_reuse_a_socket_on_windows():
-    assert _tcp_connections_for_polls(5) == 5

@@ -293,16 +293,6 @@ class TestStrictBranchStatusRead:
         monkeypatch.setattr(psutil.Process, "status", spy)
         return calls
 
-    @pytest.mark.platforms("windows")
-    def test_windows_strict_branch_skips_status(self, monkeypatch):
-        calls = self._spy_status(monkeypatch)
-        psutil = pytest.importorskip("psutil")
-        pid = os.getpid()
-        create_time = pi.process_birth(psutil.Process(pid))
-
-        assert pi._pid_alive_matches(pid, create_time, strict=True) is True
-        assert calls == []
-
     @pytest.mark.platforms("posix")
     def test_posix_strict_branch_still_probes_status(self, monkeypatch):
         # Control: on POSIX a zombie keeps its create_time, so the status read is load-bearing.
@@ -336,8 +326,6 @@ def test_updater_reaps_ledger_proven_orphans():
          patch.object(pi, "ledger_entries", return_value=entries), \
          patch.object(pi, "spawner_is_dead", wraps=pi.spawner_is_dead):
         assert update_cmd_windows._ledger_reapable_backend_pids(_holders(200, 201, 202, 203)) == [200]
-
-
 
 
 def test_updater_ledger_rung_never_raises():

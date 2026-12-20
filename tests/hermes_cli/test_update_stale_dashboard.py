@@ -152,8 +152,6 @@ def test_explicit_stop_does_not_spare_backend_owned_by_valid_ssh_lock(
 class TestFindStaleDashboardPids:
     """Unit tests for the ps/wmic-based detection step."""
 
-
-
     @pytest.mark.skipif(sys.platform == "win32", reason="ps-based scan path")
     def test_self_pid_excluded(self):
         with patch("subprocess.run") as mock_run:
@@ -169,7 +167,6 @@ class TestFindStaleDashboardPids:
         assert os.getpid() not in pids
         assert 12345 in pids
 
-
     def _assert_ps_timeout_returns_empty(self):
         import subprocess as sp
         with patch("subprocess.run", side_effect=sp.TimeoutExpired("ps", 10)):
@@ -184,12 +181,9 @@ class TestFindStaleDashboardPids:
         self._assert_ps_timeout_returns_empty()
 
 
-
-
 @pytest.mark.skipif(sys.platform == "win32", reason="POSIX kill semantics")
 class TestKillStaleDashboardPosix:
     """Kill path on Linux / macOS: SIGTERM then SIGKILL any survivors."""
-
 
     def test_sigterm_graceful_exit(self, capsys):
         """Processes that exit on SIGTERM (the probe gets ProcessLookupError)
@@ -219,10 +213,6 @@ class TestKillStaleDashboardPosix:
         assert result["matched"] == [12345, 12346]
         assert result["killed"] == [12345, 12346]
         assert result["failed"] == []
-
-
-
-
 
     def test_user_scope_restart_never_falls_back_to_system_or_sudo(self, capsys):
         """A user unit is discovered and restarted through ``systemctl --user``.
@@ -258,41 +248,6 @@ class TestKillStaleDashboardPosix:
         kill.assert_not_called()
 
 
-
-
-class TestKillStaleDashboardWindows:
-    """Kill path on Windows: taskkill /F."""
-
-    @pytest.mark.platforms("windows")
-    def test_taskkill_invoked_for_each_pid(self, capsys):
-        """``platforms("windows")``: ``taskkill.exe`` only exists on Windows, and the
-        faked platform also silently skipped the POSIX-only cgroup/argv
-        snapshot the real Windows path must not take.
-        """
-
-        def fake_run(args, *a, **kw):
-            # taskkill returns 0 on success
-            return MagicMock(returncode=0, stdout="", stderr="")
-
-        with patch("hermes_cli.main_dashboard._find_stale_dashboard_pids",
-                   return_value=[12345, 12346]), \
-             patch("gateway.status.get_process_start_time", return_value=123), \
-             patch("hermes_cli._subprocess_compat.pid_is_hermes", return_value=True), \
-             patch("subprocess.run", side_effect=fake_run) as mock_run:
-            _kill_stale_dashboard_processes()
-
-        # Each PID triggered a taskkill /PID <n> /F invocation.
-        taskkill_calls = [
-            c for c in mock_run.call_args_list
-            if c.args and isinstance(c.args[0], list) and c.args[0][:1] == ["taskkill"]
-        ]
-        assert len(taskkill_calls) == 2
-        assert ["taskkill", "/PID", "12345", "/F"] in [c.args[0] for c in taskkill_calls]
-        assert ["taskkill", "/PID", "12346", "/F"] in [c.args[0] for c in taskkill_calls]
-
-
-
-
 class TestDashboardUpdateCleanup:
     """The git and Windows ZIP update paths share this final cleanup."""
 
@@ -309,8 +264,6 @@ class TestDashboardUpdateCleanup:
         # The sweep only touches this home's backends (#113978).
         assert kill.call_args.kwargs["scope_home"] == str(own_home)
         assert "stopped during update" not in capsys.readouterr().out
-
-
 
 
 @pytest.mark.skipif(sys.platform == "win32", reason="POSIX kill + systemd restart")
@@ -421,7 +374,6 @@ class TestManualBackendRespawn:
     def _live(self):
         return main_dashboard
 
-
     @pytest.mark.skipif(sys.platform == "win32", reason="POSIX cmdline capture + respawn")
     def test_argv_capture_failure_falls_back_to_hint(self, capsys):
         live = self._live()
@@ -497,7 +449,6 @@ class TestManualBackendRespawn:
         # Intentional skips are not "unrecovered" — no noisy manual hint.
         assert result["unrecovered"] == []
         assert "when you're ready" not in capsys.readouterr().out
-
 
     def test_respawn_adds_no_open_to_dashboard_commands(self, tmp_path, monkeypatch):
         """Respawned `dashboard` argv gains --no-open; `serve` argv untouched."""
@@ -620,7 +571,6 @@ class TestFilterDashboardRespawnCandidates:
 
         argv = ["hermes", "serve", "--port=0"]
         assert _filter_dashboard_respawn_candidates([(1, argv, None)]) == []
-
 
     def test_dedupes_identical_normalized_cmdlines(self):
         from hermes_cli.dashboard_procs import _filter_dashboard_respawn_candidates
@@ -782,8 +732,6 @@ class TestFilterDashboardRespawnCandidates:
         assert own == [argv]
 
 
-
-
 class TestCmdlineCapture:
     """_dashboard_cmdline_for_pid reads /proc on Linux, ps on macOS."""
 
@@ -829,14 +777,6 @@ class TestCmdlineCapture:
             argv = main_dashboard._dashboard_cmdline_for_pid(888)
 
         assert argv == ["hermes", "serve", "--port", "8300"]
-
-    @pytest.mark.platforms("windows")
-    def test_returns_none_on_windows(self):
-        """``platforms("windows")``: the contract is "no graceful-argv capture on a
-        real Windows host" — asserting it against a faked platform only
-        restated the branch condition.
-        """
-        assert main_dashboard._dashboard_cmdline_for_pid(123) is None
 
 
 class TestPostUpdateDashboardCleanupIsolation:

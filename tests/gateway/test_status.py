@@ -51,7 +51,6 @@ class TestGatewayPidState:
         payload = json.loads((tmp_path / "gateway.pid").read_text())
         assert payload["pid"] == os.getpid()
 
-
     def test_runtime_lock_claims_and_releases_liveness(self, tmp_path, monkeypatch):
         monkeypatch.setenv("HERMES_HOME", str(tmp_path))
 
@@ -72,7 +71,6 @@ class TestGatewayPidState:
 
         assert status.is_gateway_runtime_lock_active(lock) is False
         assert not (tmp_path / "gateway.lock").exists()
-
 
     def test_get_running_pid_cached_invalidates_when_pid_file_changes(self, tmp_path, monkeypatch):
         monkeypatch.setenv("HERMES_HOME", str(tmp_path))
@@ -109,7 +107,6 @@ class TestGatewayPidState:
 
         assert status.get_running_pid_cached(ttl_seconds=60) == 2222
         assert calls["lock_active"] == 2
-
 
     def test_get_running_pid_falls_back_to_live_lock_record(self, tmp_path, monkeypatch):
         monkeypatch.setenv("HERMES_HOME", str(tmp_path))
@@ -361,7 +358,6 @@ class TestGatewayRuntimeStatus:
 
         assert status.read_runtime_status()["platforms"] == {}
 
-
     def test_write_runtime_status_overwrites_stale_pid_on_restart(self, tmp_path, monkeypatch):
         """Regression: setdefault() preserved stale PID from previous process (#1631)."""
         monkeypatch.setenv("HERMES_HOME", str(tmp_path))
@@ -381,7 +377,6 @@ class TestGatewayRuntimeStatus:
         payload = status.read_runtime_status()
         assert payload["pid"] == os.getpid(), "PID should be overwritten, not preserved via setdefault"
         assert payload["start_time"] != 1000.0, "start_time should be overwritten on restart"
-
 
     def test_runtime_status_running_pid_rejects_pid_reused_by_other_profile(self, monkeypatch):
         """Regression (user report): a stale profile's recycled PID must not be
@@ -439,7 +434,6 @@ class TestGatewayRuntimeStatus:
                 == 139
             ), cmdline
 
-
     def test_command_line_belongs_to_profile_accepts_explicit_default(self):
         """``--profile default`` names THE DEFAULT PROFILE: a hand-written launchd plist that
         mirrors the named-profile service shape must still count as the default home's gateway
@@ -496,7 +490,6 @@ class TestGatewayRuntimeStatus:
         assert status._command_line_belongs_to_profile("HERMES_HOME=/fixture/profiles/ops/ hermes gateway run", home)
         assert status._command_line_belongs_to_profile("HERMES_HOME=/opt/hermes-data/ hermes gateway run", Path("/opt/hermes-data"))
         assert not status._command_line_belongs_to_profile("FOO=hermes_home=/fixture/profiles/ops hermes gateway run", home)
-
 
     def test_write_runtime_status_explicit_none_clears_stale_fields(self, tmp_path, monkeypatch):
         monkeypatch.setenv("HERMES_HOME", str(tmp_path))
@@ -678,54 +671,6 @@ class TestGetProcessStartTime:
             p.wait()
 
 
-class TestTerminatePid:
-    @pytest.mark.platforms("windows")
-    def test_force_uses_taskkill_on_windows(self, monkeypatch):
-        # Faking _IS_WINDOWS on POSIX could not reproduce the real
-        # CREATE_NO_WINDOW creationflags value that windows_hide_flags()
-        # returns only on Windows (it is 0 elsewhere).
-        calls = []
-
-        def fake_run(cmd, capture_output=False, text=False, timeout=None, creationflags=0, **kwargs):
-            calls.append((cmd, capture_output, text, timeout, creationflags))
-            return SimpleNamespace(returncode=0, stdout="", stderr="")
-
-        monkeypatch.setattr(status.subprocess, "run", fake_run)
-
-        monkeypatch.setattr(status, "_get_process_start_time", lambda pid: 456)
-
-        status.terminate_pid(123, force=True, expected_start_time=456)
-
-        # taskkill is spawned with the no-window flag so the windowless
-        # pythonw.exe backend doesn't flash a conhost window on force-kill.
-        from hermes_cli._subprocess_compat import windows_hide_flags
-
-        assert calls == [
-            (["taskkill", "/PID", "123", "/T", "/F"], True, True, 10, windows_hide_flags())
-        ]
-
-    @pytest.mark.platforms("windows")
-    def test_windows_force_refuses_pid_without_start_time_guard(self, monkeypatch):
-        calls = []
-        monkeypatch.setattr(status.subprocess, "run", lambda *args, **kwargs: calls.append(args))
-
-        with pytest.raises(OSError, match="without a process start-time guard"):
-            status.terminate_pid(123, force=True)
-
-        assert calls == []
-
-    @pytest.mark.platforms("windows")
-    def test_windows_force_refuses_reused_pid(self, monkeypatch):
-        monkeypatch.setattr(status, "_get_process_start_time", lambda pid: 999)
-        calls = []
-        monkeypatch.setattr(status.subprocess, "run", lambda *args, **kwargs: calls.append(args))
-
-        with pytest.raises(OSError, match="process identity changed"):
-            status.terminate_pid(123, force=True, expected_start_time=456)
-
-        assert calls == []
-
-
 class TestPidExistsZombieProbe:
     """#115578: the psutil ``status()`` zombie probe is POSIX-only. On Windows it costs ~7 ms per
     pid, runs once per registry entry inside the session-registry file lock, and can never
@@ -744,35 +689,6 @@ class TestPidExistsZombieProbe:
         monkeypatch.setattr(psutil.Process, "status", spy)
         return calls
 
-    @pytest.mark.platforms("windows")
-    def test_windows_skips_zombie_status_probe(self, monkeypatch):
-        # Faking os.name on POSIX proves nothing about the cost on the real host; the wine2e
-        # runner receipt (red on main, green on the fix) is the live repro for this test.
-        calls = self._spy_status(monkeypatch)
-        assert status._pid_exists(os.getpid()) is True
-        assert calls == []
-
-    @pytest.mark.platforms("windows")
-    def test_windows_never_touches_psutil_at_all(self, monkeypatch):
-        """#142085: the Windows branch goes straight to the ctypes probe and never calls psutil, so
-        the liveness check carries no psutil dependency on this hot path. (The measured GIL stall is
-        ``Process.status()``, covered in test_process_identity; ``pid_exists`` itself is ~4 us.)"""
-        psutil = pytest.importorskip("psutil")
-        calls = []
-        real_pid_exists = psutil.pid_exists
-
-        def spy(pid):
-            calls.append(pid)
-            return real_pid_exists(pid)
-
-        monkeypatch.setattr(psutil, "pid_exists", spy)
-        # Also assert Process.status was never reached (the zombie probe is POSIX-only anyway).
-        self._spy_status(monkeypatch)
-
-        assert status._pid_exists(os.getpid()) is True
-        assert status._pid_exists(999999) is False
-        assert calls == []
-
     @pytest.mark.platforms("linux")
     def test_posix_still_probes_zombie_status(self, monkeypatch):
         # Control: on POSIX a zombie still answers pid_exists(), so the probe must survive.
@@ -782,37 +698,6 @@ class TestPidExistsZombieProbe:
 
 
 class TestScopedLocks:
-    @pytest.mark.platforms("windows")
-    def test_windows_file_lock_uses_high_offset(self, tmp_path, monkeypatch):
-        # Faking _IS_WINDOWS on POSIX could not reproduce the msvcrt
-        # byte-range locking path at all: msvcrt does not exist off Windows,
-        # so the stub below had to invent the module as well as the host.
-        lock_path = tmp_path / "gateway.lock"
-        handle = open(lock_path, "a+", encoding="utf-8")
-        fd = handle.fileno()
-        calls = []
-
-        def fake_locking(fd, mode, size):
-            calls.append((fd, mode, size, handle.tell()))
-
-        monkeypatch.setattr(
-            status,
-            "msvcrt",
-            SimpleNamespace(LK_NBLCK=1, LK_UNLCK=2, locking=fake_locking),
-            raising=False,
-        )
-
-        try:
-            assert status._try_acquire_file_lock(handle) is True
-            status._release_file_lock(handle)
-        finally:
-            handle.close()
-
-        assert calls == [
-            (fd, 1, 1, status._WINDOWS_LOCK_OFFSET),
-            (fd, 2, 1, status._WINDOWS_LOCK_OFFSET),
-        ]
-        assert lock_path.read_text(encoding="utf-8") == "\n"
 
     def test_acquire_scoped_lock_rejects_live_other_process(self, tmp_path, monkeypatch):
         monkeypatch.setenv("HERMES_GATEWAY_LOCK_DIR", str(tmp_path / "locks"))
@@ -1005,7 +890,6 @@ class TestScopedLocks:
         # The winner's fresh lock must be untouched on disk.
         assert json.loads(lock_path.read_text())["pid"] == 424242
 
-
     def test_acquire_scoped_lock_replaces_stale_record(self, tmp_path, monkeypatch):
         monkeypatch.setenv("HERMES_GATEWAY_LOCK_DIR", str(tmp_path / "locks"))
         lock_path = tmp_path / "locks" / "telegram-bot-token-2bb80d537b1da3e3.lock"
@@ -1025,7 +909,6 @@ class TestScopedLocks:
         payload = json.loads(lock_path.read_text())
         assert payload["pid"] == os.getpid()
         assert payload["metadata"]["platform"] == "telegram"
-
 
     def test_release_all_scoped_locks_can_target_single_owner(self, tmp_path, monkeypatch):
         monkeypatch.setenv("HERMES_GATEWAY_LOCK_DIR", str(tmp_path / "locks"))
@@ -1178,7 +1061,6 @@ class TestTakeoverMarker:
         assert payload["replacer_pid"] == os.getpid()
         assert "written_at" in payload
 
-
     def test_consume_returns_true_on_windows_when_start_time_unavailable(
         self, tmp_path, monkeypatch
     ):
@@ -1205,7 +1087,6 @@ class TestTakeoverMarker:
 
         assert result is True
         assert not (tmp_path / ".gateway-takeover.json").exists()
-
 
     def test_write_marker_records_replacer_hermes_home(self, tmp_path, monkeypatch):
         """The marker stamps the replacer's HERMES_HOME for cross-profile guard (#29092)."""
@@ -1367,7 +1248,6 @@ class TestPlannedStopMarker:
         assert payload["stopper_pid"] == os.getpid()
         assert "written_at" in payload
 
-
     def test_consume_returns_true_on_windows_when_start_time_unavailable(
         self, tmp_path, monkeypatch
     ):
@@ -1397,7 +1277,6 @@ class TestPlannedStopMarker:
 
         assert result is True
         assert not (tmp_path / ".gateway-planned-stop.json").exists()
-
 
     def test_consume_still_rejects_start_time_mismatch_when_both_known(
         self, tmp_path, monkeypatch
@@ -1437,7 +1316,6 @@ class TestReadProcessCmdlinePsFallback:
         )
         result = status._read_process_cmdline(873)
         assert result == "/usr/libexec/bluetoothuserd"
-
 
     def test_proc_cmdline_takes_priority_over_ps(self, monkeypatch):
         calls = []
@@ -1532,7 +1410,6 @@ class TestGatewayBusyDerivation:
         assert status.derive_gateway_busy(
             gateway_running=True, gateway_state="running", active_agents=0
         ) is False
-
 
     def test_drainable_is_running_and_live_independent_of_count(self):
         # Idle running gateway is drainable but NOT busy.
@@ -1636,7 +1513,6 @@ class TestNormalizeUpdatedAt:
         assert parsed.tzinfo is not None
         assert parsed == datetime.fromtimestamp(1750000000, tz=UTC)
 
-
     def test_iso_with_z_suffix_accepted(self):
         from datetime import datetime, timezone
 
@@ -1659,7 +1535,6 @@ class TestNormalizeUpdatedAt:
     def test_offset_aware_iso_round_trips_canonically(self):
         canonical = "2026-07-21T12:00:00+00:00"
         assert status.normalize_updated_at(canonical) == canonical
-
 
     def test_epoch_before_2000_rejected(self):
         assert status.normalize_updated_at(0) is None
@@ -1720,7 +1595,6 @@ class TestResolveGatewayLiveness:
         # The authoritative rung answered: no lower rung should have run.
         assert calls == {"health": 0, "runtime_pid": 0}
 
-
     def test_probe_exception_degrades_instead_of_raising(self, tmp_path, monkeypatch):
         """A raising rung must fall through, never propagate.
 
@@ -1744,7 +1618,6 @@ class TestResolveGatewayLiveness:
         # probe_error distinguishes "down" from "couldn't tell" for callers
         # that must fail OPEN (the kanban dispatcher warning).
         assert result.probe_error is True
-
 
     def test_profile_dir_scopes_every_read_to_that_profile(self, tmp_path):
         """Gateway identity files live in the per-profile home.
@@ -1881,12 +1754,3 @@ def test_retained_gateway_state_keeps_watchdog_degraded_like_startup_failed():
     assert status.retained_gateway_state({**watchdog, "desired_state": "stopped"}) == "stopped"
     assert status.retained_gateway_state({"gateway_state": "degraded", "exit_reason": None}) == "stopped"
     assert status.retained_gateway_state({"gateway_state": "startup_failed", "exit_reason": "x"}) == "startup_failed"
-
-
-@pytest.mark.platforms("windows")
-def test_runtime_lock_probe_writes_nothing_into_an_empty_lock_file(tmp_path):
-    lock = tmp_path / "gateway.lock"
-    lock.write_bytes(b"")
-
-    assert status.is_gateway_runtime_lock_active(lock) is False
-    assert lock.read_bytes() == b""

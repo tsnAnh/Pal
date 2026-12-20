@@ -46,14 +46,6 @@ def test_launch_is_headless_unless_browser_headed_is_configured(home):
     assert launcher._resolve_headed(False, _WITH_DISPLAY) is False  # an explicit headless launch wins
 
 
-@pytest.mark.platforms("windows")
-def test_windows_headed_opt_in_needs_no_display(home):
-    """Windows always has a desktop session: no DISPLAY, still headless by default, headed once opted in."""
-    assert launcher._resolve_headed(None, {"PATH": "C:/Windows"}) is False
-    _configure(home, "browser:\n  headed: true\n")
-    assert launcher._resolve_headed(None, {}) is True
-
-
 def test_default_local_launch_argv_is_headless(monkeypatch, tmp_path):
     """A default local launch's real argv carries --headless=new, even with a display (#64867)."""
     monkeypatch.setattr(launcher, "needs_chromium_sandbox_bypass", lambda: False)

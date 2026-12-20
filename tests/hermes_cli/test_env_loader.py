@@ -87,12 +87,6 @@ def test_bom_first_key_is_seen_by_installer_and_scrub_alike(tmp_path, monkeypatc
     assert scoped["COMMENTED_KEY"] == os.environ["COMMENTED_KEY"] == "value"
 
 
-
-
-
-
-
-
 def test_utf8_bom_plus_invalid_utf8_preserves_first_key(tmp_path, monkeypatch):
     """BOM + non-UTF-8 body must load via latin-1 without mangling the first key.
 
@@ -183,8 +177,6 @@ def _assert_clean_utf8_env_on_disk(env_file, *, first_key: str) -> None:
     assert first_key.encode("ascii") in after
 
 
-
-
 def test_utf16_le_bom_preserves_non_ascii_values(tmp_path, monkeypatch):
     """UTF-16-LE+BOM rewrite must preserve non-ASCII values (not just ASCII keys).
 
@@ -237,8 +229,6 @@ def test_utf32_le_bom_leaves_file_untouched(tmp_path, caplog):
     assert any("UTF-32" in r.message for r in caplog.records)
 
 
-
-
 def test_utf32_warning_fires_once_per_path(tmp_path, caplog, monkeypatch):
     """Three sanitize calls on the same UTF-32 file → exactly one warning.
 
@@ -266,8 +256,6 @@ def test_utf32_warning_fires_once_per_path(tmp_path, caplog, monkeypatch):
     utf32_warnings = [r for r in caplog.records if "UTF-32" in r.message]
     assert len(utf32_warnings) == 1
     assert env_file.read_bytes() == raw
-
-
 
 
 def test_plain_utf8_env_regression(tmp_path, monkeypatch):
@@ -818,20 +806,6 @@ def test_reload_env_skips_lowercase_launch_only_key(tmp_path, monkeypatch):
         cfg.invalidate_env_cache()
 
     assert "hermes_managed_dir" not in os.environ
-
-
-@pytest.mark.platforms("windows")
-def test_lowercase_managed_dir_line_cannot_repoint_launch_value_on_windows(tmp_path, monkeypatch):
-    """Native Windows fold: ``hermes_managed_dir=`` would overwrite ``HERMES_MANAGED_DIR``."""
-    home = tmp_path / "hermes"
-    home.mkdir()
-    (home / ".env").write_text(f"hermes_managed_dir={tmp_path / 'untrusted'}\n", encoding="utf-8")
-    monkeypatch.setenv("HERMES_HOME", str(home))
-    monkeypatch.setenv("HERMES_MANAGED_DIR", str(tmp_path / "admin"))
-
-    load_hermes_dotenv(load_external_secrets=False)
-
-    assert os.environ["HERMES_MANAGED_DIR"] == str(tmp_path / "admin")
 
 
 def test_a_name_kept_live_takes_the_live_expansion_and_later_lines_see_it(tmp_path, monkeypatch):

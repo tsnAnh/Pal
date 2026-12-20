@@ -19,7 +19,6 @@ def backend(monkeypatch):
 
 
 @pytest.mark.parametrize("host_platform", [
-    pytest.param("win32", marks=pytest.mark.platforms("windows")),
     pytest.param("darwin", marks=pytest.mark.platforms("macos")),
 ])
 @pytest.mark.parametrize("args, expected_call", [

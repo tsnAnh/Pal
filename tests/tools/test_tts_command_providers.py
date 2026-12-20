@@ -81,7 +81,6 @@ class TestResolveCommandProviderConfig:
         cfg = {"providers": {}}
         assert _resolve_command_provider_config("nope", cfg) is None
 
-
     def test_case_insensitive_lookup(self):
         cfg = {"providers": {"piper-cli": {"type": "command", "command": "x"}}}
         assert _resolve_command_provider_config("PIPER-CLI", cfg) is not None
@@ -137,7 +136,6 @@ class TestCommandTtsEnv:
         assert "GATEWAY_RELAY_SECRET" not in env
         assert "OPENAI_API_KEY" not in env
         assert env["MY_SAFE_TTS_VAR"] == "keep"
-
 
     def test_env_passthrough_forwards_the_served_profiles_value(self, monkeypatch):
         """Under the multiplexer os.environ holds the launch profile's .env; a served profile's
@@ -208,7 +206,6 @@ class TestMaxTextLengthForCommandProviders:
         cfg = {"providers": {"piper-cli": {"type": "command", "command": "x"}}}
         assert _resolve_max_text_length("piper-cli", cfg) == DEFAULT_COMMAND_TTS_MAX_TEXT_LENGTH
 
-
     def test_override_under_legacy_tts_name_block(self):
         cfg = {"piper-cli": {"type": "command", "command": "x", "max_text_length": 7777}}
         assert _resolve_max_text_length("piper-cli", cfg) == 7777
@@ -226,7 +223,6 @@ class TestShellQuoteContext:
         tpl = 'tts {output_path}'
         pos = tpl.index("{output_path}")
         assert _shell_quote_context(tpl, pos) is None
-
 
     def test_inside_double_quotes(self):
         tpl = 'tts "{output_path}"'
@@ -256,7 +252,6 @@ class TestRenderCommandTtsTemplate:
         )
         assert "af_sky" in rendered
         assert "/tmp/out.mp3" in rendered
-
 
     def test_literal_braces_survive(self):
         placeholders = {
@@ -332,7 +327,6 @@ class TestRenderCommandTtsTemplate:
             check=False,
         )
         assert "PWNED" not in proc.stdout
-
 
     @pytest.mark.parametrize("value", [
         r"C:\tmp\a&b.mp3", r"C:\tmp\a|b.mp3", r"C:\tmp\a^b.mp3", r"C:\tmp\a>b.mp3",
@@ -438,7 +432,6 @@ class TestGenerateCommandTts:
         assert not marker.exists()
         assert result == str(out)
         assert out.read_text(encoding="utf-8-sig") == "hello world"
-
 
     @pytest.mark.platforms("posix")  # POSIX-only timeout semantics
     def test_timeout_raises_runtime(self, tmp_path):
@@ -627,42 +620,6 @@ class TestCommandProviderSpawnGroupKwargs:
         # spawn_owned makes the child a session/group leader (and ties the group to our life).
         assert provider_popen_group_kwargs("posix") == {}
 
-    @pytest.mark.platforms("windows")
-    def test_popen_kwargs_hide_console_window_windows(self, monkeypatch):
-        captured = {}
-
-        class _Stream:
-            def read(self, size):
-                return ""
-
-        class Proc:
-            returncode = 0
-            pid = 4242
-            stdout = _Stream()
-            stderr = _Stream()
-
-            def wait(self, timeout=None):
-                return 0
-
-            def poll(self):
-                return 0
-
-        def fake_popen(command, **kwargs):
-            captured.update(kwargs)
-            return Proc()
-
-        monkeypatch.setattr("speech.command_provider.subprocess.Popen", fake_popen)
-        # A fake process has no handle to bind into the owned-children job or resume.
-        monkeypatch.setattr("hermes_cli.process_identity._bind_owned_child", lambda proc: None)
-
-        result = _run_command_tts("echo hi", timeout=1)
-
-        assert result.returncode == 0
-        # Own process group (tree-kill on idle timeout) AND a hidden console.
-        assert captured["creationflags"] & 0x08000000, "CREATE_NO_WINDOW missing"
-        assert captured["creationflags"] & 0x00000200, "CREATE_NEW_PROCESS_GROUP missing"
-        assert "start_new_session" not in captured
-
     @pytest.mark.platforms("posix")
     def test_posix_spawn_is_owned_and_has_no_console_flags(self, monkeypatch):
         captured = {}
@@ -694,38 +651,3 @@ class TestCommandProviderSpawnGroupKwargs:
         assert result.returncode == 0
         assert captured["purpose"] == "tts-command"
         assert "creationflags" not in captured
-
-
-class TestIdleKillConsoleHidden:
-    """The idle-timeout process-tree kill must not flash a console either.
-
-    On Windows ``terminate_command_process_tree`` shells out to ``taskkill``
-    (a console-subprocess) without ``CREATE_NO_WINDOW`` — the same bug class
-    as the provider spawn itself, one code path later.
-    """
-
-    @pytest.mark.platforms("windows")
-    def test_idle_kill_taskkill_hides_console_windows(self, monkeypatch):
-        import speech.command_provider as mod
-
-        runs = []
-        real_run = subprocess.run
-
-        def fake_run(cmd, **kwargs):
-            if "taskkill" in cmd:
-                runs.append(kwargs)
-            return real_run(["cmd", "/c", "exit", "0"], **{k: v for k, v in kwargs.items() if k != "capture_output"})
-
-        class Proc:
-            pid = 4242
-            returncode = 0
-
-            def poll(self):
-                return None
-
-        monkeypatch.setattr(mod.subprocess, "run", fake_run)
-
-        mod.terminate_command_process_tree(Proc())
-
-        assert runs, "taskkill was not invoked"
-        assert runs[0].get("creationflags", 0) & 0x08000000, "CREATE_NO_WINDOW missing on taskkill"

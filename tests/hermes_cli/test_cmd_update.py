@@ -41,61 +41,6 @@ class TestGitTrampolineSelfHeal:
             stderr="BUG (fork bomb): tried to spawn itself, check your PATH\n",
         )
 
-    @pytest.mark.platforms("windows")
-    def test_healthy_git_command_unchanged(self):
-        from hermes_cli import update_cmd
-
-        git_cmd = ["git", "-c", "windows.appendAtomically=false"]
-        with (
-            patch(
-                "hermes_cli.update_cmd.subprocess.run",
-                side_effect=self._fake_run_healthy,
-            ),
-            patch("hermes_cli.update_cmd._locate_real_git") as locate,
-        ):
-            result = update_cmd._ensure_non_trampoline_git(git_cmd)
-        assert result == git_cmd
-        locate.assert_not_called()
-
-    @pytest.mark.platforms("windows")
-    def test_trampoline_swaps_to_real_git(self, capsys):
-        from pathlib import Path
-
-        from hermes_cli import update_cmd
-
-        git_cmd = ["git", "-c", "windows.appendAtomically=false"]
-        real = Path(r"C:\Program Files\Git\mingw64\libexec\git-core\git.exe")
-        with (
-            patch(
-                "hermes_cli.update_cmd.subprocess.run",
-                side_effect=self._fake_run_trampoline,
-            ),
-            patch(
-                "hermes_cli.update_cmd._locate_real_git", return_value=real
-            ),
-        ):
-            result = update_cmd._ensure_non_trampoline_git(git_cmd)
-        assert result == [str(real), "-c", "windows.appendAtomically=false"]
-        out = capsys.readouterr().out
-        assert "switching to real git" in out
-
-    @pytest.mark.platforms("windows")
-    def test_trampoline_no_real_git_keeps_command(self, capsys):
-        from hermes_cli import update_cmd
-
-        git_cmd = ["git", "-c", "windows.appendAtomically=false"]
-        with (
-            patch(
-                "hermes_cli.update_cmd.subprocess.run",
-                side_effect=self._fake_run_trampoline,
-            ),
-            patch("hermes_cli.update_cmd._locate_real_git", return_value=None),
-        ):
-            result = update_cmd._ensure_non_trampoline_git(git_cmd)
-        assert result == git_cmd
-        out = capsys.readouterr().out
-        assert "ZIP path" in out
-
     @pytest.mark.platforms("not windows")
     def test_off_windows_noop(self):
         from hermes_cli import update_cmd

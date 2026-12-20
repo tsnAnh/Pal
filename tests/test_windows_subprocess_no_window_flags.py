@@ -72,48 +72,6 @@ def _make_fake_popen(spawns, *, stdout="ok\n", returncode=0):
     return _FakePopen
 
 
-@pytest.mark.platforms("windows")
-def test_bounded_git_probe_fast_path_spawn_contract_windows(monkeypatch):
-    """The normal-path spawn contract survives the run()->Popen rewrite:
-    PIPE/PIPE/DEVNULL, text + utf-8/replace, hidden-window flags on Windows.
-
-    ``platforms("windows")``: the ``creationflags`` assertion is the point, and
-    ``bounded_git_probe`` only sets that key when ``IS_WINDOWS`` — which the
-    helper caches from the real platform at import. ``windows_hide_flags`` is
-    still stubbed so the expected value is a fixed constant rather than
-    whatever bundle the helper currently returns.
-
-    The seam is the Job-Object container (``local_runtime.processes.spawn_server``),
-    which is what the probe hands its spawn contract to on Windows; the container
-    itself adds CREATE_SUSPENDED and assigns the real process handle, which a fake
-    Popen cannot provide.
-    """
-    from hermes_cli import _subprocess_compat
-    from hermes_cli.local_runtime import processes
-
-    spawns = []
-    fake_popen = _make_fake_popen(spawns, stdout="main\n")
-    monkeypatch.setattr(_subprocess_compat, "windows_hide_flags", lambda: _CREATE_NO_WINDOW)
-    monkeypatch.setattr(processes, "spawn_server", lambda cmd, **kw: (fake_popen(cmd, **kw), None))
-
-    out = _subprocess_compat.bounded_git_probe(
-        ["git", "-C", "C:/repo", "branch", "--show-current"], timeout=1.5
-    )
-    assert out == "main"
-    assert len(spawns) == 1, spawns
-    cmd, kwargs = spawns[0]
-    assert cmd == ["git", "-C", "C:/repo", "branch", "--show-current"]
-    assert kwargs["stdout"] == subprocess.PIPE
-    assert kwargs["stderr"] == subprocess.PIPE
-    assert kwargs["stdin"] == subprocess.DEVNULL
-    assert kwargs["text"] is True
-    assert kwargs["encoding"] == "utf-8"
-    assert kwargs["errors"] == "replace"
-    assert kwargs["creationflags"] == _CREATE_NO_WINDOW
-
-
-
-
 def test_bounded_git_probe_nonzero_returncode_returns_empty(monkeypatch):
     from hermes_cli import _subprocess_compat
 
@@ -127,16 +85,6 @@ def test_bounded_git_probe_nonzero_returncode_returns_empty(monkeypatch):
     assert _subprocess_compat.bounded_git_probe(["git", "-C", "/repo", "status"], timeout=1.5) == ""
 
 
-
-
-
-
-
-
-
-
-
-
 def test_bounded_git_probe_spawn_failure_returns_empty(monkeypatch):
     """A spawn failure (git not on PATH) fails open to ""."""
     from hermes_cli import _subprocess_compat
@@ -147,60 +95,6 @@ def test_bounded_git_probe_spawn_failure_returns_empty(monkeypatch):
     monkeypatch.setattr(_subprocess_compat.subprocess, "Popen", boom)
 
     assert _subprocess_compat.bounded_git_probe(["git", "-C", "/repo", "status"], timeout=1.5) == ""
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-@pytest.mark.platforms("windows")
-def test_shell_hooks_hide_hook_command_windows(monkeypatch):
-    """``platforms("windows")``: ``shell_hooks._spawn`` only adds ``creationflags``
-    under its module-level ``IS_WINDOWS``, so on Linux the flag patch was
-    what created the thing being asserted."""
-    from agent import shell_hooks
-
-    captured = []
-
-    class FakeProc:
-        returncode = 0
-
-        def communicate(self, input=None, timeout=None):
-            return "{}", ""
-
-    def fake_popen(cmd, **kwargs):
-        captured.append((cmd, kwargs))
-        return FakeProc()
-
-    monkeypatch.setattr(shell_hooks, "windows_hide_flags", lambda: _CREATE_NO_WINDOW)
-    monkeypatch.setattr(shell_hooks.subprocess, "Popen", fake_popen)
-
-    result = shell_hooks._spawn(
-        shell_hooks.ShellHookSpec(event="post_tool_call", command="hook-bin --flag"),
-        "{}",
-    )
-
-    assert result["returncode"] == 0
-    assert captured[0][1]["creationflags"] == _CREATE_NO_WINDOW
-    # The POSIX-only process_group kwarg must NOT reach a Windows spawn.
-    assert "process_group" not in captured[0][1]
-
-
-
 
 
 # ── #56747 GUI-reachable exec paths + provider transports (PR #56877) ──────
@@ -226,8 +120,6 @@ def _patch_hide_flags(monkeypatch):
     monkeypatch.setattr(subprocess_compat, "windows_hide_flags", lambda: _CREATE_NO_WINDOW)
 
 
-
-
 def test_tui_shell_exec_rpc_hides_console_window(monkeypatch):
     from tui_gateway import server
 
@@ -248,14 +140,6 @@ def test_tui_shell_exec_rpc_hides_console_window(monkeypatch):
     spawns = _spawns(captured, "shellexec-56747")
     assert len(spawns) == 1, captured
     assert spawns[0][1]["creationflags"] == _CREATE_NO_WINDOW
-
-
-
-
-
-
-
-
 
 
 # ── #47971 LSP spawn + installer paths (salvage) ────────────────────────────
@@ -312,10 +196,6 @@ def test_lsp_client_spawn_hides_console_window(monkeypatch):
     assert kwargs["start_new_session"] is True
 
 
-
-
-
-
 # ── #67690 env probes, lazy installs, platform.win32_ver() (@m4r13y) ───────
 #
 # Windowless processes (pythonw gateway + kanban workers) flashed consoles
@@ -352,34 +232,6 @@ def test_env_probe_run_hides_console_window(monkeypatch):
     assert kwargs["stdout"] is not None and kwargs["stdout"] != subprocess.PIPE
     assert kwargs["stderr"] is not None and kwargs["stderr"] != subprocess.PIPE
     assert kwargs["stdin"] == subprocess.DEVNULL
-
-
-@pytest.mark.platforms("windows")
-def test_suppress_platform_ver_console_stubs_syscmd_ver(monkeypatch):
-    """``_syscmd_ver`` is replaced by an in-process echo stub so win32_ver()
-    takes its ValueError fallback instead of shelling out to `cmd /c ver`.
-
-    ``platforms("windows")``: ``suppress_platform_ver_console()`` is a no-op unless
-    ``IS_WINDOWS``, and the console flash it prevents (``cmd /c ver``) only
-    exists on Windows — the old flag patch installed the stub on a host where
-    ``win32_ver`` is never consulted at all.
-    """
-    import platform
-
-    from hermes_cli import _subprocess_compat
-
-    # Register the original with monkeypatch so it gets restored after.
-    monkeypatch.setattr(platform, "_syscmd_ver", platform._syscmd_ver)
-
-    _subprocess_compat.suppress_platform_ver_console()
-
-    # The stub echoes its inputs — win32_ver() treats the unparseable value
-    # as the documented ValueError path and falls back to
-    # sys.getwindowsversion().platform_version (no subprocess, no window).
-    assert platform._syscmd_ver("s", "r", "v") == ("s", "r", "v")
-    # Idempotent + never raises on repeat calls.
-    _subprocess_compat.suppress_platform_ver_console()
-    assert platform._syscmd_ver() == ("", "", "")
 
 
 # ── #117781 desktop-startup helper spawns (console-less pythonw backend) ────

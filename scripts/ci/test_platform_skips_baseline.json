@@ -1,7 +1,6 @@
 {
   "tests/cron/test_cron_script.py": 1,
   "tests/gateway/test_host_gateway_lock_refusal.py": 1,
-  "tests/gateway/test_message_timestamps.py": 4,
   "tests/gateway/test_planned_stop_accepted_debt.py": 1,
   "tests/gateway/test_webhook_offloop_delivery.py": 1,
   "tests/hermes_cli/test_auth_lock_timeout_diagnosis.py": 1,

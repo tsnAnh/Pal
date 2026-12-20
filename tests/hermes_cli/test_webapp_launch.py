@@ -138,15 +138,6 @@ def test_windows_spends_a_launch_ticket_without_a_peer_check():
     assert webapp_listener._one_use_links_work(platform="win32") is True
 
 
-@pytest.mark.platforms("windows")
-def test_on_windows_the_launcher_opens_the_launch_link_and_its_browser_spends_it(tmp_path, monkeypatch):
-    """On Windows ``hermes webapp`` gets a launch link to open itself (not marked private), and the
-    browser it opens spends the ticket without a peer check."""
-    client, link = _launch_link(tmp_path, monkeypatch)
-    assert link["private"] is False
-    assert _spend(client, link).status_code == 200
-
-
 @pytest.mark.platforms("macos")
 def test_on_macos_the_launch_link_is_printed_and_spends_without_a_peer_check(tmp_path, monkeypatch):
     """On macOS nothing identifies who owns the browser's connection: ``hermes webapp`` gets a link

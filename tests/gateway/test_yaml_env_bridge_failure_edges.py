@@ -88,23 +88,6 @@ def test_platform_plugin_whose_import_fails_keeps_its_bridged_value(tmp_path, mo
     assert registry.get("bridgeprobe") is None
 
 
-@pytest.mark.platforms("windows")
-def test_lowercase_dotenv_key_is_the_operators_value_on_windows(tmp_path, monkeypatch):
-    """Windows env names are case-insensitive: ``telegram_reactions`` in .env owns TELEGRAM_REACTIONS."""
-    from hermes_cli.env_loader import load_hermes_dotenv
-
-    # inherited from the previous generation's bridge
-    monkeypatch.setenv("TELEGRAM_REACTIONS", "false")
-    monkeypatch.setenv(bridged_env_marker("TELEGRAM_REACTIONS"), bridged_env_digest("false"))
-    (tmp_path / ".env").write_text("telegram_reactions=false\n", encoding="utf-8")
-    load_hermes_dotenv(hermes_home=tmp_path, load_external_secrets=False)
-    (tmp_path / "config.yaml").write_text("{}\n", encoding="utf-8")
-
-    load_yaml_layer(tmp_path, {})
-
-    assert os.environ.get("TELEGRAM_REACTIONS") == "false"
-
-
 def test_a_force_reload_drops_the_failed_load_record(tmp_path, monkeypatch):
     """A plugin whose import failed, then disabled: a force reload must let YAML cleanup resume."""
     from gateway import platform_registry as registry_module

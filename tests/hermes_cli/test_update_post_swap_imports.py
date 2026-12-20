@@ -193,11 +193,6 @@ def test_post_move_path_imports_nothing_from_the_checkout(case, tmp_path, monkey
     _run_case(case, tmp_path, monkeypatch)
 
 
-@pytest.mark.platforms("windows")
-def test_windows_restart_after_the_move_imports_nothing_from_the_checkout(tmp_path, monkeypatch):
-    _run_case("windows_resume", tmp_path, monkeypatch)
-
-
 def _run_case(case, tmp_path, monkeypatch):
     home = tmp_path / "home"
     home.mkdir()

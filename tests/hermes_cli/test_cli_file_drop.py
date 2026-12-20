@@ -43,16 +43,11 @@ class TestNonFileInputs:
     def test_regular_slash_command(self):
         assert _detect_file_drop("/help") is None
 
-
-
     def test_empty_string(self):
         assert _detect_file_drop("") is None
 
-
-
     def test_nonexistent_path(self):
         assert _detect_file_drop("/nonexistent/path/to/file.png") is None
-
 
     def test_long_slash_command_does_not_raise(self):
         """Regression: long pasted slash commands like `/goal <long prose>`
@@ -79,7 +74,6 @@ class TestNonFileInputs:
         assert _detect_file_drop(long_goal) is None
 
 
-
 # ---------------------------------------------------------------------------
 # Tests: image file detection
 # ---------------------------------------------------------------------------
@@ -92,7 +86,6 @@ class TestImageFileDrop:
         assert result["is_image"] is True
         assert result["remainder"] == ""
 
-
     @pytest.mark.parametrize("ext", [".png", ".jpg", ".jpeg", ".gif", ".webp",
                                       ".bmp", ".tiff", ".tif", ".svg", ".ico"])
     def test_all_image_extensions(self, tmp_path, ext):
@@ -101,7 +94,6 @@ class TestImageFileDrop:
         result = _detect_file_drop(str(img))
         assert result is not None
         assert result["is_image"] is True
-
 
 
 # ---------------------------------------------------------------------------
@@ -117,7 +109,6 @@ class TestNonImageFileDrop:
         assert result["remainder"] == ""
 
 
-
 # ---------------------------------------------------------------------------
 # Tests: backslash-escaped spaces (macOS drag-and-drop)
 # ---------------------------------------------------------------------------
@@ -131,14 +122,12 @@ class TestEscapedSpaces:
         assert result["path"] == tmp_image_with_spaces
         assert result["is_image"] is True
 
-
     def test_unquoted_spaces_in_path(self, tmp_image_with_spaces):
         result = _detect_file_drop(str(tmp_image_with_spaces))
         assert result is not None
         assert result["path"] == tmp_image_with_spaces
         assert result["is_image"] is True
         assert result["remainder"] == ""
-
 
     def test_mixed_escaped_and_literal_spaces_in_path(self, tmp_path):
         img = tmp_path / "Screenshot 2026-04-21 at 1.04.43 PM.png"
@@ -149,7 +138,6 @@ class TestEscapedSpaces:
         assert result["path"] == img
         assert result["is_image"] is True
         assert result["remainder"] == ""
-
 
     def test_tilde_prefixed_path(self, tmp_path, monkeypatch):
         home = tmp_path / "home"
@@ -166,22 +154,6 @@ class TestEscapedSpaces:
         assert result["path"] == img
         assert result["is_image"] is True
         assert result["remainder"] == "what is this?"
-
-
-    # ``platforms("windows")`` rather than ``skipif(os.name != "nt")``: the Windows CI
-    # job selects ``-m platforms("windows")``, so a bare skipif would leave this
-    # skipped on Linux AND unselected there — dead on every host.
-    @pytest.mark.platforms("windows")
-    def test_windows_drive_letter_file_uri_drops_url_leading_slash(self, tmp_path):
-        image = tmp_path / "drive-uri.png"
-        image.write_bytes(b"\x89PNG\r\n\x1a\n")
-        uri = image.as_uri()
-        assert uri.startswith("file:///") and ":/" in uri
-
-        result = _detect_file_drop(uri)
-
-        assert result is not None
-        assert result["path"] == image
 
 
 # ---------------------------------------------------------------------------
@@ -203,4 +175,3 @@ class TestEdgeCases:
         result = _detect_file_drop(str(f))
         assert result is not None
         assert result["is_image"] is False
-

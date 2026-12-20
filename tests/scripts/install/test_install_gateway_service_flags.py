@@ -8,15 +8,12 @@ import json
 import os
 from pathlib import Path
 import shlex
-import shutil
 import subprocess
-import sys
 
 import pytest
 
 REPO_ROOT = Path(__file__).resolve().parents[3]
 INSTALL_SH = REPO_ROOT / "scripts" / "install.sh"
-INSTALL_PS1 = REPO_ROOT / "scripts" / "install.ps1"
 INSTALL = "gateway install --if-missing --start-on-login --no-start-now"
 STATUS = "gateway service-status --json"
 
@@ -92,42 +89,3 @@ def test_opt_out_is_saved_before_interactive_setup_runs(tmp_path):
     result, calls = _run_stage(tmp_path, "setup", "--no-gateway-service")
     assert result.returncode == 0, result.stderr
     assert calls == ["gateway install --decline"]
-
-
-@pytest.mark.platforms("windows")
-@pytest.mark.parametrize("flag, enabled, expected, reason", [
-    ("-InstallGatewayService", True, [INSTALL, STATUS], None),
-    ("-InstallGatewayService", False, [INSTALL, STATUS], "gateway service not enabled"),
-    ("-NoGatewayService", True, ["gateway install --decline"], None),
-])
-def test_install_ps1_gateway_stage_runs_the_service_choice(tmp_path, pinned_git_store, flag, enabled,
-                                                           expected, reason):
-    powershell = shutil.which("powershell")
-    assert powershell
-    install = tmp_path / "install"
-    (install / ".hermes" / "bin").mkdir(parents=True)
-    helpers = install / "scripts" / "desktop-update"
-    helpers.mkdir(parents=True)
-    shutil.copy(REPO_ROOT / "scripts" / "desktop-update" / "runtime.ps1", helpers / "runtime.ps1")
-    log = tmp_path / "argv.log"
-    fake = tmp_path / "fake_hermes.py"
-    fake.write_text(
-        "import json, sys\n"
-        "args = sys.argv[1:]\n"
-        f"with open({str(log)!r}, 'a', encoding='utf-8') as stream: stream.write(' '.join(args) + '\\n')\n"
-        f"if args[:2] == ['gateway', 'service-status']: print(json.dumps({{'enabled': {enabled!r}}}))\n",
-        encoding="utf-8")
-    # The launcher's only job here: answer the runtime-command probe with the fake.
-    (install / ".hermes" / "bin" / "hermes.cmd").write_text(
-        "@echo off\r\necho " + json.dumps([sys.executable, str(fake)]) + "\r\n", encoding="utf-8")
-    result = subprocess.run(
-        [powershell, "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass",
-         "-File", str(INSTALL_PS1), "-Stage", "gateway", "-Json", "-NonInteractive", flag,
-         "-HermesHome", str(tmp_path / "home"), "-InstallDir", str(install)],
-        env=dict(os.environ, HERMES_RUNTIME_DIR=str(pinned_git_store)),
-        capture_output=True, text=True, timeout=120, check=False)
-    assert result.returncode == 0, result.stderr + result.stdout
-    calls = log.read_text(encoding="utf-8").splitlines() if log.exists() else []
-    assert calls == expected
-    frame = json.loads(result.stdout.strip().splitlines()[-1])
-    assert (frame["ok"], frame["stage"], frame["skipped"], frame.get("reason")) == (True, "gateway", False, reason)

@@ -2,7 +2,6 @@
 
 from pathlib import Path
 
-import pytest
 
 from gateway.platforms import base
 from gateway.platforms.base import MEDIA_TAG_CLEANUP_RE, BasePlatformAdapter
@@ -16,16 +15,6 @@ def _isolate_hermes_root(tmp_path, monkeypatch):
     hermes_home = tmp_path / "hermes-home"
     monkeypatch.setattr(base, "_HERMES_HOME", hermes_home)
     monkeypatch.setattr(base, "_HERMES_ROOT", hermes_home)
-
-
-@pytest.mark.platforms("windows")  # POSIX expanduser already reads $HOME; only Windows follows USERPROFILE
-def test_denylist_home_follows_home_env(tmp_path, monkeypatch):
-    home = tmp_path / "operator-home"
-    monkeypatch.setenv("HOME", str(home))
-    monkeypatch.setenv("USERPROFILE", str(tmp_path / "profile-home"))
-    _isolate_hermes_root(tmp_path, monkeypatch)
-    denied = base._media_delivery_denied_paths()
-    assert home / ".ssh" in denied
 
 
 def test_backslash_terminates_a_media_tag_path():

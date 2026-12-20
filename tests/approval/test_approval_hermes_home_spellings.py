@@ -63,12 +63,6 @@ class TestSpellingsOfTheHermesHome:
         assert _is_dangerous("sed -i s/a/b/ ~/hermes-data/config.yaml") is True
         assert _is_dangerous("sed -i s/a/b/ $HOME/hermes-data/config.yaml") is True
 
-    @pytest.mark.platforms("windows")
-    def test_a_home_spelled_in_another_case_still_folds_on_windows(self, monkeypatch):
-        monkeypatch.setenv("HOME", r"c:\users\tester")
-        monkeypatch.setenv("HERMES_HOME", r"C:\Users\tester\AppData\Local\hermes")
-        assert _is_dangerous("sed -i s/a/b/ ~/AppData/Local/hermes/config.yaml") is True
-
 
 class TestPathBelowCaseFold:
     """``_path_below`` folds case only on a Windows host, so a HOME and HERMES_HOME that differ

@@ -43,14 +43,11 @@ class TestInboundMediaSizeCap:
 
     _PNG = b"\x89PNG\r\n\x1a\n" + b"x" * 64
 
-
     def test_image_bytes_rejected_when_oversized(self, monkeypatch):
         from gateway.platforms import base
         monkeypatch.setattr(base, "get_inbound_media_max_bytes", lambda: 16)
         with pytest.raises(ValueError, match="Inbound image payload is too large"):
             cache_image_from_bytes(self._PNG, ext=".png")
-
-
 
 
 class TestSafeUrlForLog:
@@ -166,14 +163,12 @@ class TestExtractImages:
         assert images[0][1] == "cat"
         assert "![cat]" not in cleaned
 
-
     def test_fal_media_cdn(self):
         content = "![gen](https://fal.media/files/abc123/output.png)"
         images, _ = BasePlatformAdapter.extract_images(content)
         assert len(images) == 1
         assert images[0][0] == "https://fal.media/files/abc123/output.png"
         assert images[0][1] == "gen"
-
 
     def test_replicate_delivery(self):
         content = "![](https://replicate.delivery/pbxt/abc/output)"
@@ -182,7 +177,6 @@ class TestExtractImages:
         assert images[0][0] == "https://replicate.delivery/pbxt/abc/output"
         assert images[0][1] == ""
 
-
     def test_html_img_tag(self):
         content = 'Check this: <img src="https://example.com/photo.png">'
         images, cleaned = BasePlatformAdapter.extract_images(content)
@@ -190,7 +184,6 @@ class TestExtractImages:
         assert images[0][0] == "https://example.com/photo.png"
         assert images[0][1] == ""  # HTML images have no alt text
         assert "<img" not in cleaned
-
 
     def test_non_image_link_preserved_when_mixed_with_images(self):
         """Regression: non-image markdown links must not be silently removed
@@ -224,7 +217,6 @@ class TestExtractMedia:
         assert media[0][0] == "/path/to/audio.ogg"
         assert media[0][1] is False  # no voice tag
 
-
     def test_voice_directive_only_taints_audio_files(self):
         """[[audio_as_voice]] is message-global but must only flag audio files.
 
@@ -253,12 +245,10 @@ class TestExtractMedia:
         media, _ = BasePlatformAdapter.extract_media(content)
         assert len(media) == 2
 
-
     def test_cleaned_content_trims_excess_newlines(self):
         content = "Before\n\nMEDIA:/audio.ogg\n\n\n\nAfter"
         _, cleaned = BasePlatformAdapter.extract_media(content)
         assert "\n\n\n" not in cleaned
-
 
     def test_duplicate_media_tags_are_deduplicated(self):
         content = "MEDIA:/tmp/test.png\nMEDIA:/tmp/test.png\nMEDIA:/tmp/other.png"
@@ -268,7 +258,6 @@ class TestExtractMedia:
             ("/tmp/other.png", False),
         ]
         assert cleaned == ""
-
 
     def test_dedup_uses_expanded_path_so_tilde_and_absolute_collapse(self):
         import os
@@ -287,7 +276,6 @@ class TestExtractMedia:
         assert "[[as_document]]" not in cleaned
         assert "Here is your infographic" in cleaned
 
-
     def test_both_directives_can_coexist(self):
         """A response could (rarely) contain both [[audio_as_voice]] for an
         ogg file AND [[as_document]] for an attached image. The voice flag
@@ -303,7 +291,6 @@ class TestExtractMedia:
 
     # Windows path support — regression coverage for #34632
 
-
     def test_relative_path_still_ignored(self):
         """Relative Windows-style paths (no drive letter) must not match."""
         media, _ = BasePlatformAdapter.extract_media(
@@ -312,7 +299,6 @@ class TestExtractMedia:
         assert media == []
 
     # --- Code block / inline code / blockquote false-positive guards (#35695) ---
-
 
     def test_media_mixed_code_and_prose(self):
         """Real MEDIA: in prose + example in code block: only prose extracted,
@@ -356,7 +342,6 @@ class TestMediaInsideSerializedJson:
     at line start, indented, or as quoted-path tags keep working.
     """
 
-
     def test_media_in_embedded_serialized_reply_not_extracted(self):
         """A serialized tool result that embeds a prior reply's MEDIA: tag."""
         content = (
@@ -367,7 +352,6 @@ class TestMediaInsideSerializedJson:
         assert media == [], f"embedded serialized reply leaked: {media}"
 
     # --- Legitimate tags must still extract (no regression vs line-start anchor) ---
-
 
     def test_quoted_path_media_still_extracted(self):
         """MEDIA:"..." quoted-path form (a real LLM output) is not JSON-masked."""
@@ -406,7 +390,6 @@ class TestMediaExtensionAllowlistParity:
     was silently dropped. Both extractors now derive from the single
     MEDIA_DELIVERY_EXTS source of truth, and the strip is anchored to that set.
     """
-
 
     def test_unknown_extension_not_black_holed_by_cleanup(self):
         """A MEDIA: tag with an unknown extension is NOT stripped from the
@@ -484,7 +467,6 @@ class TestUniversalMediaEgress:
         assert "MEDIA:" not in cleaned
         assert "Done." in cleaned
 
-
     def test_known_extension_still_unconditional(self):
         # Known extensions keep the pre-#36060 behavior: extracted (and the
         # tag stripped) even when the file does not exist — downstream
@@ -521,7 +503,6 @@ class TestMediaDeliveryPathValidation:
         # specifically cover recency trust re-enable it themselves.
         monkeypatch.setenv("HERMES_MEDIA_TRUST_RECENT_FILES", "0")
 
-
     def test_rejects_symlink_escape_from_safe_root(self, tmp_path, monkeypatch):
         root = tmp_path / "media-cache"
         root.mkdir()
@@ -552,7 +533,6 @@ class TestMediaDeliveryPathValidation:
 
         assert filtered == [(str(safe.resolve()), True)]
 
-
     def test_allows_stale_kanban_attachment_but_not_neighboring_workspace(
         self, tmp_path, monkeypatch,
     ):
@@ -574,7 +554,6 @@ class TestMediaDeliveryPathValidation:
             attachment.resolve()
         )
         assert BasePlatformAdapter.validate_media_delivery_path(str(scratch)) is None
-
 
     def test_recency_trust_denies_system_paths_even_when_fresh(self, tmp_path, monkeypatch):
         """A freshly-touched file under /etc must NOT be uploaded.
@@ -639,7 +618,6 @@ class TestMediaDeliveryDefaultMode:
 
         assert BasePlatformAdapter.validate_media_delivery_path(str(notes)) == str(notes.resolve())
 
-
     @pytest.mark.parametrize(
         "rel",
         [
@@ -689,7 +667,6 @@ class TestMediaDeliveryDefaultMode:
 
         assert BasePlatformAdapter.validate_media_delivery_path(str(secret)) is None
 
-
     def test_denylist_blocks_google_token_default_mode(self, tmp_path, monkeypatch):
         """Integration credentials at the HERMES_HOME root (google_token.json)
         must never be deliverable, even though they aren't the historically
@@ -713,7 +690,6 @@ class TestMediaDeliveryDefaultMode:
         client_secret.write_text('{"installed": {"client_secret": "***"}}')
         monkeypatch.setenv("HERMES_MEDIA_TRUST_RECENT_FILES", "1")  # fresh mtime must not make it deliverable
         assert BasePlatformAdapter.validate_media_delivery_path(str(client_secret)) is None
-
 
     def test_denylist_blocks_non_cache_file_under_hermes_home(self, tmp_path, monkeypatch):
         """A non-credential file the agent wrote directly under ~/.hermes
@@ -811,7 +787,6 @@ class TestMediaDeliveryDefaultMode:
 
         assert BasePlatformAdapter.validate_media_delivery_path(str(stale)) is None
 
-
     def test_root_home_deliverable_is_accepted(self, tmp_path, monkeypatch):
         """The motivating bug (#38106): a root-run gateway has ``$HOME=/root``,
         which is on the system-prefix denylist. A plain deliverable the agent
@@ -838,7 +813,6 @@ class TestMediaDeliveryDefaultMode:
             BasePlatformAdapter.validate_media_delivery_path(str(doc))
             == str(doc.resolve())
         )
-
 
     def test_profile_scoped_cache_delivers_under_symlinked_root(self, tmp_path, monkeypatch):
         """Reopened #31733: a profile gateway whose HERMES_HOME is symlinked
@@ -876,7 +850,6 @@ class TestMediaDeliveryDefaultMode:
             == str(image.resolve())
         )
 
-
     @pytest.mark.require_symlinks
     def test_root_home_workdir_symlink_to_credential_blocked(self, tmp_path, monkeypatch):
         """A symlink in the workdir pointing at a credential is rejected on its
@@ -906,20 +879,6 @@ def test_windows_drive_letter_host_mount_parses(monkeypatch):
     """``C:/data:/workspace`` splits on the container colon, not the drive, and keeps the
     POSIX container root on every gateway (``Path("/workspace").is_absolute()`` is False on
     Windows; the Windows lanes run the marked twin below)."""
-    import json
-
-    from gateway.platforms import base
-
-    monkeypatch.setenv("TERMINAL_DOCKER_VOLUMES", json.dumps(["C:/data:/workspace:ro"]))
-    monkeypatch.setattr(base, "_resolve_path", lambda p, **_k: p)
-
-    assert base._parse_docker_volume_mounts() == [(Path("C:/data"), Path("/workspace"))]
-
-
-@pytest.mark.platforms("windows")
-def test_windows_drive_letter_host_mount_parses_on_windows(monkeypatch):
-    """Windows-lane twin of the parse test: there ``Path("/workspace").is_absolute()`` is
-    False, which is the case the fix is for (the lanes only run ``-m platforms``)."""
     import json
 
     from gateway.platforms import base
@@ -1078,7 +1037,6 @@ class TestShouldSendMediaAsAudio:
         assert should_send_media_as_audio(None, ".png") is False
         assert should_send_media_as_audio("telegram", ".pdf") is False
 
-
     def test_telegram_ogg_opus_only_when_voice_flagged(self):
         from gateway.platforms.base import should_send_media_as_audio
         assert should_send_media_as_audio("telegram", ".ogg", is_voice=True) is True
@@ -1191,7 +1149,6 @@ class TestTruncateMessage:
         chunks = adapter.truncate_message(msg, max_length=100)
         assert chunks == [msg]
 
-
     @staticmethod
     def _truncate_with_timeout(content, max_length, *, len_fn=None, timeout=3.0):
         """Run truncate_message on a worker thread; fail if it doesn't return.
@@ -1230,7 +1187,6 @@ class TestTruncateMessage:
             )
             for ch in "abcdefghij":
                 assert ch in reassembled, f"char {ch!r} lost at max_length={max_length}"
-
 
     def test_code_block_language_tag_carried(self):
         adapter = self._adapter()
@@ -1417,7 +1373,6 @@ class TestPrefixWithinUtf16Limit:
     def test_fits_entirely(self):
         assert _prefix_within_utf16_limit("hello", 10) == "hello"
 
-
     def test_all_emoji(self):
         msg = "😀" * 10  # 20 UTF-16 units
         result = _prefix_within_utf16_limit(msg, 6)
@@ -1490,7 +1445,6 @@ class TestTruncateMessageUtf16:
 
 class TestProxyKwargsForAiohttp:
     """Verify proxy_kwargs_for_aiohttp routes all schemes through ProxyConnector."""
-
 
     def test_http_proxy_uses_connector_when_aiohttp_socks_available(self):
         pytest.importorskip("aiohttp_socks")
@@ -1593,7 +1547,6 @@ class TestMediaFallbackDoesNotLeakHostPath:
 
     SENSITIVE_PATH = "/home/jayne/.hermes/cache/media/sensitive_host_path_abc123.bin"
 
-
     @pytest.mark.asyncio
     async def test_send_document_fallback_includes_explicit_filename_only(self):
         """A caller-supplied file_name is user-facing and may be shown — but
@@ -1609,7 +1562,6 @@ class TestMediaFallbackDoesNotLeakHostPath:
         assert self.SENSITIVE_PATH not in result.error
         assert "/home/" not in result.error
         assert "report.pdf" in result.error
-
 
     @pytest.mark.asyncio
     async def test_caption_is_preserved_in_fallback(self):

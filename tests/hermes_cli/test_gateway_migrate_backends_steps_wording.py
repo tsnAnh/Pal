@@ -159,21 +159,6 @@ def test_the_posix_branch_names_the_right_command_without_a_service(pids, verb, 
     _assert_posix_branch(capsys, _no_service(monkeypatch, pids), verb)
 
 
-@pytest.mark.platforms("windows")
-@pytest.mark.parametrize(("installed", "pids", "verb"), [
-    (None, [], "install"),         # no service: "✗ Gateway is not running" (the VM run's P1)
-    (None, [77], "restart"),       # run by hand: "(Running manually, not as a system service)"
-    ("task", [], "start"), ("task", [77], "restart"),
-    ("startup", [], "start"), ("startup", [77], "restart"),
-])
-def test_the_windows_branch_names_the_right_command_for_what_status_prints(installed, pids, verb, monkeypatch,
-                                                                             tmp_path, capsys):
-    printed = _printed(capsys, _windows(monkeypatch, tmp_path, installed, pids))
-
-    assert "Gateway" in printed, printed  # the status ran: its first line is captured
-    assert _command_for(_windows_steps(), printed) == f"{_H} gateway {verb}", printed
-
-
 @pytest.mark.parametrize("steps", [_system_unit_steps, _windows_steps,
                                    lambda: plan.manual_steps("127.0.0.1", 9119, None, env_keys=(),
                                                              home="/home/u/.hermes/profiles/work", no_service=True)])

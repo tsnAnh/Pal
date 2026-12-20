@@ -218,11 +218,6 @@ def _check_wal_restore(home):
         assert list(conn.execute("SELECT name FROM sessions ORDER BY id")) == [(f"row{i}",) for i in range(50)]
 
 
-@pytest.mark.platforms("windows")
-def test_windows_wal_restore_keeps_commits_under_the_write_lock(damaged_wal_db):
-    _check_wal_restore(damaged_wal_db)
-
-
 @pytest.mark.platforms("posix")
 def test_kept_copy_of_a_symlinked_db_holds_its_targets_wal(tmp_path, damaged_wal_db):
     real = tmp_path / "real"

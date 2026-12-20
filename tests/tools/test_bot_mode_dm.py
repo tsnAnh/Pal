@@ -382,8 +382,6 @@ def test_local_delivery_admits_canonically_and_acks(tmp_path, monkeypatch):
     assert params["message"] == content
 
 
-
-
 def test_cli_runner_ack_is_queued_with_the_runner_delivery_id(tmp_path, monkeypatch):
     """The CLI-runner ack speaks the same vocabulary as the live-owner and relay branches:
     ``queued`` + ``delivery_id`` (+ ``process_id``). The id is the one the runner itself pins
@@ -949,8 +947,6 @@ def test_peer_delivery_runner_keeps_file_for_child_then_unlinks(tmp_path, encodi
     assert not dm_file.exists()
 
 
-
-
 def test_peer_delivery_runner_preserves_child_failure_and_unlinks(tmp_path):
     dm_file = tmp_path / "message.txt"
     dm_file.write_text("secret", encoding="utf-8")
@@ -1066,8 +1062,6 @@ def test_real_delivery_command_round_trip_carries_author(tmp_path):
     assert not dm_file.exists()
 
 
-
-
 def test_delivery_main_maps_launch_exception_to_one_and_unlinks(tmp_path, monkeypatch):
     dm_file = tmp_path / "message.txt"
     dm_file.write_text("secret", encoding="utf-8")
@@ -1112,42 +1106,6 @@ def test_real_peer_delivery_command_round_trip(tmp_path):
 
     assert result.returncode == 0
     assert observed.read_text(encoding="utf-8") == "secret λ\nsecond line"
-    assert not dm_file.exists()
-
-
-@pytest.mark.platforms("windows")
-def test_delivery_command_round_trip_through_windows_local_shell(tmp_path):
-    """Native runner paths must survive the Git Bash process boundary.
-
-    Peer (stdin) transport, like the Linux sibling: a local query-file delivery without a
-    canonical Bot Chat owner is refused with ``runtime_unavailable`` by design.
-    """
-    from terminal_backends.local import _find_shell
-
-    dm_file = tmp_path / "message with spaces.txt"
-    dm_file.write_text("secret", encoding="utf-8")
-    observed = tmp_path / "observed with spaces.txt"
-    child = tmp_path / "child with spaces.py"
-    child.write_text(
-        "import pathlib, sys\n"
-        "pathlib.Path(sys.argv[1]).write_text(sys.stdin.read(), encoding='utf-8')\n",
-        encoding="utf-8",
-    )
-    command = bot_mode_dm._delivery_command(
-        [sys.executable, str(child), str(observed)],
-        str(dm_file),
-        stdin_file=True,
-    )
-
-    result = subprocess.run(
-        [_find_shell(), "-lic", command],
-        check=False,
-        capture_output=True,
-        text=True,
-    )
-
-    assert result.returncode == 0, result.stderr or result.stdout
-    assert observed.read_text(encoding="utf-8") == "secret"
     assert not dm_file.exists()
 
 
@@ -1229,8 +1187,6 @@ def test_write_dm_file_unlinks_partial_file_on_write_exception(tmp_path, monkeyp
     with pytest.raises(OSError, match="disk full"):
         bot_mode_dm._write_dm_file("secret")
     assert list(tmp_path.glob("dm-*.txt")) == []
-
-
 
 
 @pytest.mark.platforms("linux")

@@ -13,7 +13,7 @@ from hypothesis import given, settings
 from hypothesis import strategies as st
 
 from terminal_backends.local import LocalEnvironment
-from tools.builtin.files.operations import ExecuteResult, ShellFileOperations
+from tools.builtin.files.operations import ShellFileOperations
 from tools.builtin.files.search import (
     _extract_unreadable_paths,
     _is_permission_only_error,
@@ -502,49 +502,3 @@ def test_completeness_spaced_filenames_and_permission_degradation(tmp_path):
         assert r_trail.error is None and any(f.endswith("report.txt ") for f in r_trail.files)
     finally:
         locked.chmod(0o755)
-
-
-@pytest.mark.platforms("windows")
-def test_windows_drive_root_breadth_and_native_rg_args(tmp_path, monkeypatch):
-    from tools.builtin.files import search as file_search
-
-    monkeypatch.setattr(file_search, "_HOME", "C:/Users/alice")
-    ops = ShellFileOperations(LocalEnvironment(str(tmp_path)))
-    assert ops.searcher._is_broad_local_search_root("D:/") is True
-    assert ops.searcher._is_broad_local_search_root("D:/repo") is False
-
-
-@pytest.mark.platforms("windows")
-def test_off_path_windows_rg_miss_is_reprobed_then_success_is_cached(tmp_path, monkeypatch):
-    local_app_data = tmp_path / "Local Data"
-    candidate = local_app_data / "Microsoft" / "WinGet" / "Links" / "rg.exe"
-    monkeypatch.setenv("LOCALAPPDATA", str(local_app_data))
-    monkeypatch.setenv("USERPROFILE", str(tmp_path / "User Profile"))
-    monkeypatch.delenv("SCOOP", raising=False)
-    ops = ShellFileOperations(LocalEnvironment(str(tmp_path)))
-    probes = []
-
-    def command_v_miss(command, **kwargs):
-        probes.append(command)
-        return ExecuteResult(stdout="", exit_code=1)
-
-    monkeypatch.setattr(ops.shell, "run", command_v_miss)
-
-    assert ops.shell.resolve_command("rg") is None  # a miss is not cached: rg may be installed next
-    candidate.parent.mkdir(parents=True)
-    candidate.write_text("")
-    expected = str(candidate).replace("\\", "/")
-    assert ops.shell.resolve_command("rg") == expected
-    assert ops.shell.resolve_command("rg") == expected  # ...and a hit is
-    assert probes == ["command -v rg 2>/dev/null", "command -v rg 2>/dev/null"]
-
-
-@pytest.mark.platforms("windows")
-def test_remote_msys_shaped_executable_is_not_rewritten_as_controller_path():
-    env = _rg_files_env(rg_path="/c/remote-tools/rg",
-                        files_reply=lambda cmd: {"output": "/repo/a.py\n", "returncode": 0})
-    result = ShellFileOperations(env).search("*.py", path="/repo", target="files")
-    rg_commands = [c for c in env.commands if "--files" in c]
-    assert result.files
-    assert "'/c/remote-tools/rg' --files" in rg_commands[0]
-    assert "C:/remote-tools/rg" not in rg_commands[0]

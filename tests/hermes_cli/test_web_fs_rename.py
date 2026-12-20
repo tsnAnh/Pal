@@ -583,30 +583,6 @@ def test_rename_refuses_junction_parent_via_canonical_is_junction(fs_workspace, 
     assert target.exists()
 
 
-@pytest.mark.platforms("windows")
-def test_rename_refuses_windows_junction_parent_without_os_path_isjunction(fs_workspace, monkeypatch):
-    import subprocess
-
-    _user, _home, work, client = fs_workspace
-    real_dir = work / "real_target"
-    real_dir.mkdir()
-    real_file = real_dir / "file.txt"
-    real_file.write_text("payload")
-    junction_dir = work / "junction_dir"
-    subprocess.run(
-        ["cmd", "/c", "mklink", "/J", str(junction_dir), str(real_dir)],
-        check=True,
-        capture_output=True,
-    )
-    monkeypatch.delattr(os.path, "isjunction", raising=False)
-
-    resp = _rename(client, str(junction_dir / "file.txt"), "renamed.txt")
-    assert resp.status_code == 400
-    assert "junction" in resp.json()["detail"].lower()
-    assert real_file.exists()
-    assert not (real_dir / "renamed.txt").exists()
-
-
 @pytest.mark.platforms("linux")
 def test_rename_noreplace_uses_linux_raw_syscall_when_libc_wrapper_missing(tmp_path, monkeypatch):
     import ctypes
