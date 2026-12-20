@@ -19,7 +19,7 @@ from persistence_assembly import open_persistence, open_persistence_reader, prof
 from tests.fixtures.storage_holder import drift_probe_seam, holder_type, raw_holder
 from tests.fixtures.storage_read import session_row, transcript_rows
 from tests.fixtures.storage_seed import seed_messages, seed_session
-from tests.gateway.fixtures.storage_handles import close_storage_handles, storage_handle
+from tests.gateway.fixtures.storage_handles import storage_handle
 import hermes_yaml as yaml
 
 from hermes_cli.config import (
@@ -30,14 +30,11 @@ from hermes_cli.config import (
 from hermes_cli.config_secret_refs import provider_name_key_env
 import gateway.status as _gw_status
 import hermes_cli.config as _cfg_mod
-import hermes_cli.web_routers.chat_ws as _rt_chat_ws
-import hermes_cli.web_server_chat as _web_server_chat
 import hermes_cli.web_server_config as _web_server_config
 import hermes_cli.web_server_dashboard as _web_server_dashboard
 import hermes_cli.web_server_files as _web_server_files
 import hermes_cli.web_server_gateway as _web_server_gateway
 import hermes_cli.web_server_lifecycle as _web_server_lifecycle
-import hermes_cli.web_server_memory as _web_server_memory
 import hermes_cli.web_server_messaging as _web_server_messaging
 import hermes_cli.web_server_sessions as _web_server_sessions
 from datetime import UTC
@@ -128,14 +125,9 @@ def _install_example_plugin(_isolate_hermes_home):
     _web_server_dashboard._mount_plugin_api_routes()
 
     # ``include_router`` appends the new routes to the END of
-    # ``app.router.routes``. That works fine at import time — the SPA
-    # catch-all ``mount_spa(app)`` registers AFTER the initial mount
-    # call — but when we mount mid-flight the catch-all is already in
-    # place, so the new ``/api/plugins/example/*`` route loses the
-    # match-order race and we get a 404. Move the newly-appended routes
-    # to the front of the list so FastAPI matches them first. They're
-    # path-prefixed to ``/api/plugins/example/`` and can't shadow
-    # anything else.
+    # ``app.router.routes``; move them to the front so FastAPI matches them
+    # before any earlier route. They're path-prefixed to
+    # ``/api/plugins/example/`` and can't shadow anything else.
     new_routes = [r for r in app.router.routes if r not in original_routes]
     for route in new_routes:
         app.router.routes.remove(route)
@@ -199,8 +191,6 @@ class TestRedactKey:
 
     def test_short_key_fully_masked(self):
         assert redact_key("short") == "***"
-
-
 
 
     def test_session_token_resolution_preserves_loaded_app_auth(self, monkeypatch):
@@ -370,7 +360,6 @@ class TestWebServerEndpoints:
 
 
     def test_get_sessions_leaves_auto_archive_to_owner(self):
-        from hermes_cli import web_server
         from hermes_cli.config import load_config, save_config
         from hermes_constants import get_hermes_home
 
@@ -653,127 +642,6 @@ CONFIG_SCHEMA = ProviderConfigSchema(
         (plugin_dir / "__init__.py").write_text(self._FLATPROV_INIT, encoding="utf-8")
         (plugin_dir / "config_schema.py").write_text(self._FLATPROV_SCHEMA, encoding="utf-8")
         return plugin_dir
-
-    def test_declared_surface_put_writes_config_and_secret(self):
-        from hermes_constants import get_hermes_home
-        from hermes_cli.config import load_env
-
-        self._install_flatprov()
-        resp = self.client.put(
-            "/api/memory/providers/flatprov/config?surface=declared",
-            json={
-                "values": {
-                    "mode": "local_external",
-                    "api_url": "http://localhost:8888",
-                    "api_key": "fp-declared-key",
-                }
-            },
-        )
-
-        assert resp.status_code == 200
-        assert resp.json() == {"ok": True}
-        assert load_env()["FLATPROV_API_KEY"] == "fp-declared-key"
-
-        config_path = get_hermes_home() / "flatprov" / "config.json"
-        provider_config = json.loads(config_path.read_text(encoding="utf-8"))
-        assert provider_config["mode"] == "local_external"
-        assert provider_config["api_url"] == "http://localhost:8888"
-        assert "api_key" not in provider_config
-
-
-    def test_post_memory_provider_setup_routes_python_deps_through_pm(self, monkeypatch):
-        """Dashboard dependency setup publishes through PM, never direct pip."""
-        import subprocess as _subprocess
-
-        from hermes_cli import web_server
-        from hermes_cli import memory_setup
-
-        prepared = []
-        monkeypatch.setattr(
-            memory_setup,
-            "prepare_memory_provider_dependencies",
-            lambda name: (prepared.append(name) or ({}, "installed")),
-        )
-
-        # Any direct pip/uv subprocess from the memory-provider pip path is
-        # a regression; external-dep checks may still run subprocess, so only
-        # trip on pip-flavored commands.
-        real_run = _subprocess.run
-
-        def guarded_run(command, **kwargs):
-            flat = command if isinstance(command, str) else " ".join(map(str, command))
-            assert "pip install" not in flat, f"direct pip call leaked: {flat}"
-            return real_run(command, **kwargs)
-
-        monkeypatch.setattr(web_server.subprocess, "run", guarded_run)
-        self._install_flatprov()
-
-        resp = self.client.post("/api/memory/providers/flatprov/setup", json={"values": {}})
-
-        assert resp.status_code == 200
-        data = resp.json()
-        pip_rows = [row for row in data["results"] if row["kind"] == "pip"]
-        assert pip_rows and pip_rows[0]["status"] == "installed"
-        assert pip_rows[0]["command"] == "hermes pm install"
-        assert prepared == ["flatprov"]
-
-
-    def test_put_memory_provider_config_writes_config_and_secret(self):
-        from hermes_constants import get_hermes_home
-        from hermes_cli.config import load_config, load_env
-
-        self._install_flatprov()
-        resp = self.client.put(
-            "/api/memory/providers/flatprov/config",
-            json={
-                "values": {
-                    "mode": "local_external",
-                    "api_url": "http://localhost:8888",
-                    "api_key": "fp-test-key",
-                    "bank_id": "ben-bank",
-                    "recall_budget": "high",
-                }
-            },
-        )
-
-        assert resp.status_code == 200
-        assert resp.json() == {"ok": True, "active": "flatprov"}
-        assert load_config()["memory"]["provider"] == "flatprov"
-        assert load_env()["FLATPROV_API_KEY"] == "fp-test-key"
-
-        config_path = get_hermes_home() / "flatprov" / "config.json"
-        provider_config = json.loads(config_path.read_text(encoding="utf-8"))
-        assert provider_config["mode"] == "local_external"
-        assert provider_config["api_url"] == "http://localhost:8888"
-        assert provider_config["bank_id"] == "ben-bank"
-        assert provider_config["recall_budget"] == "high"
-        assert "api_key" not in provider_config
-
-
-    def test_get_memory_provider_config_does_not_return_secret(self):
-        self._install_flatprov()
-        self.client.put(
-            "/api/memory/providers/flatprov/config",
-            json={
-                "values": {
-                    "mode": "cloud",
-                    "api_url": "https://api.example.invalid",
-                    "api_key": "secret-value",
-                    "bank_id": "hermes",
-                    "recall_budget": "mid",
-                }
-            },
-        )
-
-        resp = self.client.get("/api/memory/providers/flatprov/config")
-
-        assert resp.status_code == 200
-        data = resp.json()
-        fields = self._provider_field_map(data)
-        assert fields["api_key"]["is_set"] is True
-        assert fields["api_key"]["value"] == ""
-        assert "secret-value" not in json.dumps(data)
-
 
     # ── GET /api/media (remote image display) ───────────────────────────
 
@@ -1119,66 +987,6 @@ CONFIG_SCHEMA = ProviderConfigSchema(
         }
 
 
-    def test_model_set_maps_unknown_vendor_to_aggregator(self, monkeypatch):
-        """A bare vendor name from analytics rows (no billing_provider) is not
-        a Hermes provider — keep the user's aggregator instead of writing a
-        provider that can never resolve credentials."""
-        monkeypatch.setattr(
-            "hermes_cli.model_cost_guard.expensive_model_warning",
-            lambda *_args, **_kwargs: None,
-        )
-        from hermes_cli.config import load_config, save_config
-        cfg = load_config()
-        cfg["model"] = {"provider": "openrouter", "default": "openai/gpt-5.5"}
-        save_config(cfg)
-
-        resp = self.client.post(
-            "/api/model/set",
-            json={
-                "scope": "main",
-                "provider": "moonshotai",  # vendor prefix, not a provider
-                "model": "moonshotai/kimi-k2.6",
-            },
-        )
-        assert resp.status_code == 200
-        data = resp.json()
-        assert data["ok"] is True
-        assert data["provider"] == "openrouter"
-        assert data["model"] == "moonshotai/kimi-k2.6"
-
-
-    def test_model_set_flips_a_stale_setup_record(self, monkeypatch):
-        """POST /api/model/set landed a provider on disk; the serve process's boot record
-        (``provider_configured: false``: nothing carried inference at boot) must follow at once, with
-        the ``setup.ready`` broadcast, or the web chat stays gated on "need setup" until a restart
-        (setup.status answers from the record)."""
-        from hermes_cli import free_tier_bootstrap as fb
-
-        fb.reset_for_tests()
-        monkeypatch.setattr("hermes_cli.model_cost_guard.expensive_model_warning", lambda *_a, **_k: None)
-        monkeypatch.setattr("agent.bedrock_adapter.has_aws_credentials", lambda *_a, **_kw: False)
-        broadcasts = []
-        monkeypatch.setattr(fb, "_broadcast", broadcasts.append)
-        with fb._lock:
-            fb._record = fb.SetupRecord(provider_configured=False, inference_provider="", free_tier_account=False,
-                                        has_identity=False, other_providers=False)
-            fb._started = True
-            fb._done.set()
-        try:
-            resp = self.client.post(
-                "/api/model/set",
-                json={"scope": "main", "provider": "custom", "model": "local-model",
-                      "base_url": "http://127.0.0.1:8081/v1", "api_key": "sk-local"},
-            )
-            assert resp.status_code == 200 and resp.json()["ok"] is True
-            record = fb.current_record()
-            assert record.provider_configured is True and record.other_providers is True
-            assert record.inference_provider == "custom"
-            assert broadcasts == [record]
-        finally:
-            fb.reset_for_tests()
-
-
     def test_reveal_env_var(self, tmp_path):
         """POST /api/env/reveal should return the real unredacted value."""
         from hermes_cli.config import save_env_value
@@ -1376,46 +1184,6 @@ CONFIG_SCHEMA = ProviderConfigSchema(
         assert _parse_model_ids(FakeResp({"data": []}, ok=False)) == []
         assert _parse_model_ids(FakeResp({"nope": 1})) == []
         assert _parse_model_ids(FakeResp(ValueError("bad json"))) == []
-
-
-    def test_set_model_main_custom_persists_api_key_and_registers_provider(self):
-        """A custom endpoint that requires auth must persist model.api_key (where
-        the runtime reads it) AND register a named custom_providers entry so the
-        endpoint reappears as a ready row in the picker — matching the
-        ``hermes model`` custom flow. Regression for the desktop loop where a
-        keyed custom endpoint could never be configured from the GUI."""
-        from hermes_cli.config import load_config
-
-        resp = self.client.post(
-            "/api/model/set",
-            json={
-                "scope": "main",
-                "provider": "custom",
-                "model": "gpt-oss-120b",
-                "base_url": "https://text.example.com/v1",
-                "api_key": "sk-secret",
-            },
-        )
-        assert resp.status_code == 200
-        assert resp.json()["ok"] is True
-
-        cfg = load_config()
-        model_cfg = cfg.get("model")
-        assert isinstance(model_cfg, dict)
-        assert model_cfg["provider"] == "custom"
-        assert model_cfg["base_url"] == "https://text.example.com/v1"
-        assert model_cfg["api_key"] == "sk-secret"
-
-        # Registered in custom_providers (dedup by base_url) so the picker shows a ready row; the
-        # key lives in .env under the row's key_env (#77471).
-        custom = cfg.get("custom_providers") or []
-        assert any(
-            isinstance(e, dict)
-            and e.get("base_url") == "https://text.example.com/v1"
-            and os.environ.get(e.get("key_env") or "") == "sk-secret"
-            and e.get("model") == "gpt-oss-120b"
-            for e in custom
-        )
 
 
     def test_deleting_the_active_custom_endpoint_clears_its_model_mirror(self):
@@ -2614,7 +2382,7 @@ class TestConfigRoundTrip:
 
 
 class TestNewEndpoints:
-    """Tests for session detail, logs, cron, skills, tools, raw config, analytics."""
+    """Tests for session detail, logs, cron and config."""
 
     @pytest.fixture(autouse=True)
     def _setup(self, monkeypatch, _isolate_hermes_home):
@@ -2720,299 +2488,10 @@ class TestNewEndpoints:
     # --- New profiles endpoints: active / description / model / describe-auto ---
 
 
-    def test_the_toolset_list_and_toggle_leave_out_the_context_engine_and_discord(self):
-        """The context engine follows ``context.engine`` and the Discord toolsets serve the Discord adapter's
-        own sessions: none of them is a row in the list Desktop/dashboard switch from, nor toggleable."""
-        from hermes_cli.config import load_config, save_config
-
-        save_config({"context": {"engine": "lcm"}, "platform_toolsets": {"discord": ["hermes-discord"]}})
-        before = load_config().get("platform_toolsets")
-
-        names = {t["name"] for t in self.client.get("/api/tools/toolsets").json()}
-        assert "web" in names
-        assert names.isdisjoint({"context_engine", "discord", "discord_admin"})
-
-        for name in ("context_engine", "discord", "discord_admin"):
-            for enabled in (True, False):
-                resp = self.client.put(f"/api/tools/toolsets/{name}", json={"enabled": enabled})
-                assert resp.status_code == 400, (name, enabled)
-        assert load_config().get("platform_toolsets") == before
-
-
-    def test_get_toolset_config_returns_provider_matrix(self):
-        """GET .../config returns provider rows with structured env_vars."""
-        resp = self.client.get("/api/tools/toolsets/tts/config")
-        assert resp.status_code == 200
-        data = resp.json()
-        assert data["name"] == "tts"
-        assert data["has_category"] is True
-        assert isinstance(data["providers"], list)
-        assert data["providers"], "tts always has at least the built-in providers"
-        # active_provider is part of the contract so the GUI can highlight the
-        # provider actually written to config (else it falls back to the first
-        # keyless one). It's either None or the name of one listed provider.
-        assert "active_provider" in data
-        names = {p["name"] for p in data["providers"]}
-        assert data["active_provider"] is None or data["active_provider"] in names
-        for prov in data["providers"]:
-            assert "name" in prov
-            assert "is_active" in prov
-            assert "env_vars" in prov
-            assert isinstance(prov["env_vars"], list)
-            for ev in prov["env_vars"]:
-                assert "key" in ev
-                assert "is_set" in ev
-        # active_provider summarizes the first provider flagged is_active
-        # (some catalogs list two rows backed by the same config value, e.g.
-        # Firecrawl cloud + self-hosted both map to web.backend=firecrawl).
-        active = [p["name"] for p in data["providers"] if p["is_active"]]
-        if active:
-            assert data["active_provider"] == active[0]
-        else:
-            assert data["active_provider"] is None
-
-    def test_get_toolset_config_reports_truthful_provider_status(self, monkeypatch):
-        """Each provider row carries a server-computed readiness `status`.
-
-        Regression: the GUI pilled every zero-env-var row "Ready" — including
-        logged-out Nous Subscription rows, xAI TTS without Grok OAuth, and
-        never-installed KittenTTS/Piper. The endpoint now reports the honest
-        state so keyless ≠ ready.
-        """
-        from hermes_cli import tools_config
-        from hermes_cli.nous_account import NousPortalAccountInfo
-
-        # Logged out of Nous Portal → managed subscription rows need sign-in.
-        monkeypatch.setattr(
-            "hermes_cli.nous_subscription.get_nous_portal_account_info",
-            lambda *a, **k: NousPortalAccountInfo(
-                logged_in=False, source="none", fresh=False, paid_service_access=None
-            ),
-        )
-        # No xAI credentials → the Grok OAuth-backed row needs sign-in.
-        from hermes_cli import tools_config_post_setup
-
-        monkeypatch.setattr("tools.toolsets._xai_credentials_present", lambda: False)
-        # Local TTS engines not installed → their rows need setup.
-        monkeypatch.setattr(tools_config_post_setup, "_module_installed", lambda name: False)
-        monkeypatch.delenv("ELEVENLABS_API_KEY", raising=False)
-
-        resp = self.client.get("/api/tools/toolsets/tts/config")
-        assert resp.status_code == 200
-        data = resp.json()
-        by_name = {p["name"]: p for p in data["providers"]}
-
-        valid = {"ready", "needs_keys", "needs_auth", "needs_setup"}
-        assert all(p["status"] in valid for p in data["providers"])
-        # Genuinely-free keyless row stays Ready.
-        assert by_name["Microsoft Edge TTS"]["status"] == "ready"
-        # Keyless ≠ ready for gated rows:
-        assert by_name["Nous Subscription"]["status"] == "needs_auth"
-        assert by_name["xAI TTS"]["status"] == "needs_auth"
-        assert by_name["KittenTTS"]["status"] == "needs_setup"
-        assert by_name["Piper"]["status"] == "needs_setup"
-        # Keyed row with the key unset:
-        assert by_name["ElevenLabs"]["status"] == "needs_keys"
-
-
-    def test_select_managed_nous_provider_reports_needs_nous_auth(self, monkeypatch):
-        """Selecting a managed Nous row while logged out flags needs_nous_auth.
-
-        Regression: the GUI PUT wrote browser.cloud_provider + use_gateway
-        but skipped the Portal entitlement handshake the CLI runs inline
-        (ensure_nous_portal_access) — so the row never activated and nothing
-        told the user to sign in. The endpoint now reports the entitlement
-        gap so the client can drive the existing Nous OAuth flow.
-        """
-        from hermes_cli.nous_account import NousPortalAccountInfo
-
-        monkeypatch.setattr(
-            "hermes_cli.nous_subscription.get_nous_portal_account_info",
-            lambda *a, **k: NousPortalAccountInfo(
-                logged_in=False, source="none", fresh=False, paid_service_access=None
-            ),
-        )
-
-        resp = self.client.put(
-            "/api/tools/toolsets/browser/provider",
-            json={"provider": "Nous Subscription (Browser Use cloud)"},
-        )
-        assert resp.status_code == 200
-        data = resp.json()
-        assert data["ok"] is True
-        assert data["needs_nous_auth"] is True
-        assert data["feature"] == "browser"
-        # The selection is still persisted — activation is what's gated.
-        # Managed rows store the single 'nous' provider string (the runtime
-        # maps it to the Browser Use cloud through the Nous Tool Gateway).
-        from hermes_cli.config import load_config
-        cfg = load_config()
-        assert cfg["browser"]["cloud_provider"] == "nous"
-        assert "use_gateway" not in cfg["browser"]
-
-
     # -- Web capability split (search vs extract backends) ------------------
 
 
-    def test_select_web_search_backend_matches_runtime_resolution(self, monkeypatch):
-        """PUT provider with capability=search writes web.search_backend and the
-        runtime search dispatcher resolves to it — while extract is untouched."""
-        # Make SearXNG available so both the endpoint gate and the runtime
-        # availability check agree it's usable.
-        monkeypatch.setenv("SEARXNG_URL", "http://localhost:8888")
-        # Give extract an explicit shared backend so the assertion isn't
-        # hostage to whatever creds exist on the machine running the tests.
-        monkeypatch.setenv("FIRECRAWL_API_URL", "http://localhost:3002")
-        base = self.client.put(
-            "/api/tools/toolsets/web/provider",
-            json={"provider": "Firecrawl Self-Hosted"},
-        )
-        assert base.status_code == 200
-
-        resp = self.client.put(
-            "/api/tools/toolsets/web/provider",
-            json={"provider": "SearXNG", "capability": "search"},
-        )
-        assert resp.status_code == 200
-        body = resp.json()
-        assert body["ok"] is True
-        assert body["capability"] == "search"
-
-        from hermes_cli.config import load_config
-        cfg = load_config()
-        assert cfg["web"]["search_backend"] == "searxng"
-        # The shared backend selected first must be preserved for extract.
-        assert cfg["web"]["backend"] == "firecrawl"
-
-        # The REAL runtime resolution — not a parallel reimplementation.
-        from tools.web_tools import _get_extract_backend, _get_search_backend
-        assert _get_search_backend() == "searxng"
-        assert _get_extract_backend() == "firecrawl"
-
-        # And the config endpoint reports the same split.
-        data = self.client.get("/api/tools/toolsets/web/config").json()
-        assert data["active_search_backend"] == "searxng"
-        assert data["active_extract_backend"] == "firecrawl"
-
-
     # -- Terminal execution backend picker ---------------------------------
-
-
-    def test_terminal_ssh_probe_ready_when_configured(self, monkeypatch):
-        """SSH host + user in config.yaml -> ready."""
-        from hermes_cli.config import load_config, save_config
-
-        monkeypatch.setattr(shutil, "which", lambda name: None)
-        config = load_config()
-        config.setdefault("terminal", {})
-        config["terminal"]["ssh_host"] = "devbox.example.com"
-        config["terminal"]["ssh_user"] = "hermes"
-        save_config(config)
-
-        body = self.client.get("/api/tools/terminal/backends").json()
-        ssh = next(r for r in body["backends"] if r["name"] == "ssh")
-        assert ssh["status"] == "ready"
-        assert "hermes@devbox.example.com" in ssh["detail"]
-
-
-    def test_analytics_usage_includes_skill_breakdown(self):
-        from persistence.conversation.usage import TokenCounts, UsageDelta
-
-        db = open_persistence(profile_scope())
-        try:
-            seed_session(db, "skills-analytics-test", "cli", model="anthropic/claude-sonnet-4")
-            db.usage.queue_usage(
-                "skills-analytics-test",
-                UsageDelta(tokens=TokenCounts(input_tokens=120, output_tokens=45)),
-            )
-            db.usage.flush_usage()
-            seed_messages(db, "skills-analytics-test", {
-                "role": "assistant",
-                "content": "Loading and updating skills.",
-                "tool_calls": [
-                    {
-                        "function": {
-                            "name": "skill_view",
-                            "arguments": '{"name":"github-pr-workflow"}',
-                        }
-                    },
-                    {
-                        "function": {
-                            "name": "skill_manage",
-                            "arguments": '{"name":"github-code-review"}',
-                        }
-                    },
-                ],
-            })
-        finally:
-            db.close()
-
-        resp = self.client.get("/api/analytics/usage?days=7")
-        assert resp.status_code == 200
-
-        data = resp.json()
-        assert data["skills"]["summary"] == {
-            "total_skill_loads": 1,
-            "total_skill_edits": 1,
-            "total_skill_actions": 2,
-            "distinct_skills_used": 2,
-        }
-        assert len(data["skills"]["top_skills"]) == 2
-
-        top_skill = data["skills"]["top_skills"][0]
-        assert top_skill["skill"] == "github-pr-workflow"
-        assert top_skill["view_count"] == 1
-        assert top_skill["manage_count"] == 0
-        assert top_skill["total_count"] == 1
-        assert top_skill["last_used_at"] is not None
-
-    def _daily_for_local_starts(self, tz_name, local_starts):
-        """Seed one session per naive local start in ``tz_name``; return the daily buckets."""
-        from datetime import datetime
-        from zoneinfo import ZoneInfo
-
-        db = open_persistence(profile_scope())
-        try:
-            for i, local in enumerate(local_starts):
-                sid = seed_session(db, f"day-bucket-{i}", "cli")
-                started_at = local.replace(tzinfo=ZoneInfo(tz_name)).timestamp()
-                raw_holder(db)._execute_write(lambda conn: conn.execute(
-                    "UPDATE sessions SET started_at = ? WHERE id = ?", (started_at, sid)))
-        finally:
-            db.close()
-        original_tz = os.environ.get("TZ")
-        try:
-            os.environ["TZ"] = tz_name
-            time.tzset()
-            resp = self.client.get("/api/analytics/usage?days=365")
-        finally:
-            if original_tz is None:
-                os.environ.pop("TZ", None)
-            else:
-                os.environ["TZ"] = original_tz
-            time.tzset()
-        assert resp.status_code == 200
-        return {row["day"]: row["sessions"] for row in resp.json()["daily"]}
-
-    @pytest.mark.skipif(not hasattr(time, "tzset"), reason="needs a POSIX process timezone switch")
-    def test_analytics_daily_buckets_use_local_day(self):
-        """A session at 02:00 IST is counted on that local day, as /insights counts it (not the UTC day before)."""
-        from datetime import datetime, timedelta
-
-        yesterday = (datetime.now() - timedelta(days=1)).replace(hour=2, minute=0, second=0, microsecond=0)
-        daily = self._daily_for_local_starts("Asia/Kolkata", [yesterday])
-        assert daily == {yesterday.strftime("%Y-%m-%d"): 1}
-
-    @pytest.mark.skipif(not hasattr(time, "tzset"), reason="needs a POSIX process timezone switch")
-    def test_analytics_daily_buckets_follow_dst_offset_per_session(self):
-        """23:30 local stays on its own day in both EST and EDT; one fixed offset for the range misplaces one."""
-        from datetime import datetime, timedelta
-
-        # The latest past day in January (EST) and in July (EDT), both inside the 365-day window.
-        recent = [(datetime.now() - timedelta(days=n)).replace(hour=23, minute=30, second=0, microsecond=0) for n in range(2, 360)]
-        starts = [next(d for d in recent if d.month == m) for m in (1, 7)]
-        daily = self._daily_for_local_starts("America/New_York", starts)
-        assert daily == {s.strftime("%Y-%m-%d"): 1 for s in starts}
 
 
 # ---------------------------------------------------------------------------
@@ -3259,12 +2738,12 @@ class TestOrphanedOwnerReclaim:
 
 
 # ---------------------------------------------------------------------------
-# Model context length: normalize/denormalize + /api/model/info
+# Model context length: normalize/denormalize
 # ---------------------------------------------------------------------------
 
 
 class TestModelContextLength:
-    """Tests for model_context_length in normalize/denormalize and /api/model/info."""
+    """Tests for model_context_length in normalize/denormalize."""
 
     def test_normalize_extracts_context_length_from_dict(self):
         """normalize should surface context_length from model dict."""
@@ -3426,55 +2905,6 @@ class TestDenormalizeProviderSwitch:
 
         assert resp.status_code == 400 and "models.dev offline" in resp.json()["detail"]
         assert cfg_path.read_bytes() == before
-
-
-class TestModelInfoEndpoint:
-    """Tests for GET /api/model/info endpoint."""
-
-    @pytest.fixture(autouse=True)
-    def _setup(self):
-        try:
-            from starlette.testclient import TestClient
-        except ImportError:
-            pytest.skip("fastapi/starlette not installed")
-        from hermes_cli.web_server import app
-        self.client = TestClient(app)
-
-
-    def test_model_info_with_dict_config(self, monkeypatch):
-
-        monkeypatch.setattr(_cfg_mod, "load_config", lambda: {
-            "model": {
-                "default": "anthropic/claude-opus-4.6",
-                "provider": "openrouter",
-                "context_length": 100000,
-            }
-        })
-
-        with patch("agent.model_metadata.get_model_context_length", return_value=200000):
-            resp = self.client.get("/api/model/info")
-
-        data = resp.json()
-        assert data["model"] == "anthropic/claude-opus-4.6"
-        assert data["provider"] == "openrouter"
-        assert data["auto_context_length"] == 200000
-        assert data["config_context_length"] == 100000
-        assert data["effective_context_length"] == 100000  # override wins
-
-
-    def test_model_info_graceful_on_metadata_error(self, monkeypatch):
-        """Endpoint should return zeros on import/resolution errors, not 500."""
-
-        monkeypatch.setattr(_cfg_mod, "load_config", lambda: {
-            "model": "some/obscure-model"
-        })
-
-        with patch("agent.model_metadata.get_model_context_length", side_effect=Exception("boom")):
-            resp = self.client.get("/api/model/info")
-
-        assert resp.status_code == 200
-        data = resp.json()
-        assert data["auto_context_length"] == 0
 
 
 # ---------------------------------------------------------------------------
@@ -3761,7 +3191,7 @@ class TestGatewayUpdatedAtContract:
 
     def test_local_runtime_valid_epoch_becomes_iso_string(self, monkeypatch):
         """A plausible legacy epoch value is converted, not dropped."""
-        from datetime import datetime, timezone
+        from datetime import datetime
 
         epoch = 1750000000
         monkeypatch.setattr(_gw_status, "get_running_pid_cached", lambda: 1234)
@@ -3808,63 +3238,6 @@ class TestGatewayUpdatedAtContract:
 # ---------------------------------------------------------------------------
 # Dashboard theme normaliser tests
 # ---------------------------------------------------------------------------
-
-
-class TestThemeBootstrapCSS:
-    """Tests for _render_active_theme_bootstrap_css() and its injection
-    into index.html via _serve_index() — the critical-CSS shim that kills
-    the default-teal first-paint flash for user YAML themes."""
-
-    @staticmethod
-    def _write_theme(hermes_home, name="ocean"):
-        themes_dir = hermes_home / "dashboard-themes"
-        themes_dir.mkdir(exist_ok=True)
-        (themes_dir / f"{name}.yaml").write_text(
-            f"name: {name}\n"
-            "label: Ocean\n"
-            "palette:\n"
-            "  background:\n"
-            "    hex: \"#0a1628\"\n"
-            "  midground:\n"
-            "    hex: \"#dbe4f0\"\n"
-            "typography:\n"
-            "  fontSans: \"Inter, sans-serif\"\n"
-            "  baseSize: \"17px\"\n",
-            encoding="utf-8",
-        )
-
-
-    @staticmethod
-    def _mount_spa_client(tmp_path, monkeypatch):
-        from fastapi import FastAPI
-        from starlette.testclient import TestClient
-        import hermes_cli.web_server as ws
-
-        dist = tmp_path / "web_dist"
-        (dist / "assets").mkdir(parents=True)
-        (dist / "index.html").write_text(
-            "<html><head><title>t</title></head><body>SPA</body></html>",
-            encoding="utf-8",
-        )
-        monkeypatch.setattr(ws, "WEB_DIST", dist)
-        spa_app = FastAPI()
-        _web_server_dashboard.mount_spa(spa_app)
-        return TestClient(spa_app)
-
-    def test_serve_index_injects_bootstrap_for_user_theme(self, tmp_path, monkeypatch):
-        monkeypatch.setenv("HERMES_HOME", str(tmp_path))
-        self._write_theme(tmp_path)
-        monkeypatch.setattr(
-            _cfg_mod, "load_config", lambda: {"dashboard": {"theme": "ocean"}}
-        )
-        client = self._mount_spa_client(tmp_path, monkeypatch)
-        resp = client.get("/chat")
-        assert resp.status_code == 200
-        assert '<style id="hermes-theme-bootstrap">' in resp.text
-        assert "--background-base:#0a1628;" in resp.text
-        # Injected inside <head>, before the closing tag.
-        head = resp.text.split("</head>")[0]
-        assert "hermes-theme-bootstrap" in head
 
 
 class TestNormaliseThemeExtensions:
@@ -4428,169 +3801,6 @@ class TestDashboardPluginManifestExtensions:
         assert "denied" not in {plugin["name"] for plugin in plugins}
 
 
-# ---------------------------------------------------------------------------
-# /api/pty WebSocket — terminal bridge for the dashboard "Chat" tab.
-#
-# These tests drive the endpoint with a tiny fake command (typically ``cat``
-# or ``sh -c 'printf …'``) instead of the real ``hermes --tui`` binary.  The
-# endpoint resolves its argv through ``_resolve_chat_argv``, so tests
-# monkeypatch that hook.
-# ---------------------------------------------------------------------------
-
-from hermes_cli import main as _main_mod, main_tui_launch
-
-
-skip_on_windows = pytest.mark.skipif(
-    sys.platform.startswith("win"), reason="PTY bridge is POSIX-only"
-)
-
-
-@skip_on_windows
-class TestPtyWebSocket:
-    @pytest.fixture(autouse=True)
-    def _setup(self, monkeypatch, _isolate_hermes_home):
-        from starlette.testclient import TestClient
-
-        import hermes_cli.web_server as ws
-
-        # Avoid exec'ing the actual TUI in tests: every test below installs
-        # its own fake argv via ``web_server_chat._resolve_chat_argv``.
-        self.ws_module = ws
-        monkeypatch.setattr(ws, "_DASHBOARD_EMBEDDED_CHAT_ENABLED", True)
-        ws.app.state.pty_active_session_files = {}
-        self.token = ws._SESSION_TOKEN
-        self.client = TestClient(ws.app)
-
-    def _url(self, token: str | None = None, **params: str) -> str:
-        tok = token if token is not None else self.token
-        # TestClient.websocket_connect takes the path; it reconstructs the
-        # query string, so we pass it inline.
-        from urllib.parse import urlencode
-
-        q = {"token": tok, **params}
-        return f"/api/pty?{urlencode(q)}"
-
-
-    def test_tui_python_env_is_this_process_not_the_shell(self, tmp_path):
-        """A dev shell's interpreter and tree never reach the TUI's gateway child."""
-
-        command = f"hermes-review-python{Path(sys.executable).suffix}"
-        bin_dir = tmp_path / "bin"
-        bin_dir.mkdir()
-        executable = bin_dir / command
-        # copy2, not os.link: tmp_path may sit on a different filesystem than
-        # the venv (tmpfs /tmp vs disk home) where hard links raise EXDEV.
-        shutil.copy2(sys.executable, executable)
-        env = {
-            "HERMES_CWD": str(tmp_path), "HERMES_PYTHON_SRC_ROOT": str(tmp_path),
-            "HERMES_PYTHON": str(executable),
-            "PATH": str(bin_dir),
-        }
-
-        main_tui_launch._apply_tui_python_env(env)
-
-        assert (env["HERMES_PYTHON"], env["HERMES_PYTHON_SRC_ROOT"]) == (sys.executable, str(_main_mod.PROJECT_ROOT))
-
-
-    def test_unavailable_platform_closes_with_message(self, monkeypatch):
-        from hermes_cli.pty_bridge import PtyUnavailableError
-
-        def _raise(argv, **kwargs):
-            raise PtyUnavailableError("pty missing for tests")
-
-        monkeypatch.setattr(
-            _web_server_chat,
-            "_resolve_chat_argv",
-            lambda resume=None, sidecar_url=None, profile=None: (["/bin/cat"], None, None),
-        )
-        # Patch PtyBridge.spawn at the web_server_chat module's binding.
-        monkeypatch.setattr(_web_server_chat.PtyBridge, "spawn", classmethod(lambda cls, *a, **k: _raise(*a, **k)))
-
-        with self.client.websocket_connect(self._url()) as conn:
-            # Expect a final text frame with the error message, then close.
-            msg = conn.receive_text()
-            assert "pty missing" in msg or "unavailable" in msg.lower() or "pty" in msg.lower()
-
-
-    def test_pub_broadcasts_to_events_subscribers(self):
-        """A frame handed to _broadcast_event is sent verbatim to every
-        subscriber registered on that channel — and not to subscribers on
-        other channels.
-
-        This drives the broadcast unit directly under asyncio rather than
-        round-tripping through Starlette's TestClient WebSocket portal. The
-        portal version was flaky under heavy parallel CI load: the broadcast
-        had to traverse two nested threaded portals within a 10s wall-clock
-        budget, and a starved ASGI thread occasionally blew that budget even
-        though the server logic was correct. Testing _broadcast_event with
-        fake subscribers removes the scheduling surface entirely while
-        asserting the exact fan-out contract.
-        """
-        import asyncio
-        from hermes_cli import web_server as ws_mod
-
-        class _FakeSub:
-            def __init__(self):
-                self.sent: list[str] = []
-
-            async def send_text(self, payload: str) -> None:
-                self.sent.append(payload)
-
-        app = ws_mod.app
-
-        async def _run():
-            sub_a1 = _FakeSub()
-            sub_a2 = _FakeSub()
-            sub_other = _FakeSub()
-            frame = '{"type":"tool.start","payload":{"tool_id":"t1"}}'
-
-            event_channels, event_lock = _rt_chat_ws._get_event_state(app)
-            # Register two subscribers on the target channel and one on a
-            # different channel, exactly as the /api/events handler does.
-            async with event_lock:
-                event_channels.setdefault("broadcast-test", set()).update(
-                    {sub_a1, sub_a2}
-                )
-                event_channels.setdefault("other-channel", set()).add(sub_other)
-            try:
-                await _rt_chat_ws._broadcast_event(app, "broadcast-test", frame)
-            finally:
-                async with event_lock:
-                    event_channels.pop("broadcast-test", None)
-                    event_channels.pop("other-channel", None)
-
-            return sub_a1, sub_a2, sub_other, frame
-
-        sub_a1, sub_a2, sub_other, frame = asyncio.run(_run())
-
-        # Every subscriber on the channel got the frame verbatim, exactly once.
-        assert sub_a1.sent == [frame]
-        assert sub_a2.sent == [frame]
-        # A subscriber on a different channel got nothing.
-        assert sub_other.sent == []
-
-
-def test_resolve_chat_argv_injects_gateway_ws_url(monkeypatch):
-    import hermes_cli.main_tui_launch as tui_launch
-    import hermes_cli.web_server as ws
-
-    monkeypatch.setenv("PATH", "/run/current-system/sw/bin:/usr/bin")
-    monkeypatch.setattr(
-        tui_launch,
-        "_make_tui_argv",
-        lambda *_args, **_kwargs: (["node", "fake-tui.js"], Path("/tmp")),
-    )
-    monkeypatch.setattr(ws.app.state, "bound_host", "127.0.0.1", raising=False)
-    monkeypatch.setattr(ws.app.state, "bound_port", 9119, raising=False)
-
-    _argv, _cwd, env = _web_server_chat._resolve_chat_argv()
-
-    assert env is not None
-    gateway_url = env.get("HERMES_TUI_GATEWAY_URL", "")
-    assert gateway_url.startswith("ws://127.0.0.1:9119/api/ws?")
-    assert "token=" in gateway_url
-
-
 class TestDashboardPluginStaticAssetAllowlist:
     """``/dashboard-plugins/<name>/<path>`` is unauthenticated by design —
     the SPA loads plugin JS via ``<script src>`` and CSS via
@@ -4885,167 +4095,20 @@ class TestDesktopCronTicker:
             assert called.wait(3.0), "expected cron tick under a Desktop-owned backend"
 
 
-class TestServeIndexMissingIndex:
-    """_serve_index must not raise per-request when index.html vanishes
-    (partial build, wiped dist) after mount_spa saw an existing dist dir.
-    It should return the same JSON 404 payload mount_spa emits for a
-    fully-missing dist."""
-
-    @staticmethod
-    def _client_with_dist(tmp_path, monkeypatch, *, write_index: bool):
-        from fastapi import FastAPI
-        from starlette.testclient import TestClient
-        import hermes_cli.web_server as ws
-
-        dist = tmp_path / "web_dist"
-        (dist / "assets").mkdir(parents=True)
-        if write_index:
-            (dist / "index.html").write_text(
-                "<html><head></head><body>SPA</body></html>", encoding="utf-8"
-            )
-        monkeypatch.setattr(ws, "WEB_DIST", dist)
-        monkeypatch.delenv("HERMES_SERVE_HEADLESS", raising=False)
-        spa_app = FastAPI()
-        _web_server_dashboard.mount_spa(spa_app)
-        return TestClient(spa_app), dist
-
-    def test_missing_index_inside_existing_dist_returns_json_404(
-        self, tmp_path, monkeypatch
-    ):
-        client, _dist = self._client_with_dist(
-            tmp_path, monkeypatch, write_index=False
-        )
-        for route in ("/", "/chat"):
-            resp = client.get(route)
-            assert resp.status_code == 404
-            assert resp.json()["error"]
-
-    def test_index_deleted_after_mount_returns_json_404(self, tmp_path, monkeypatch):
-        client, dist = self._client_with_dist(tmp_path, monkeypatch, write_index=True)
-        assert client.get("/chat").status_code == 200  # healthy first
-        (dist / "index.html").unlink()
-        resp = client.get("/chat")
-        assert resp.status_code == 404
-        assert resp.json()["error"]
-        # And recovers once the index reappears (e.g. a rebuild finished).
-        (dist / "index.html").write_text(
-            "<html><head></head><body>SPA-rebuilt</body></html>", encoding="utf-8"
-        )
-        resp = client.get("/chat")
-        assert resp.status_code == 200
-        assert "SPA-rebuilt" in resp.text
-
-
 class TestHeadlessServeRoot:
-    """Headless `hermes serve` answers every path, `/` included, with the 404 JSON and never its
-    session token: whoever spawned it provisioned the token, and any process that can reach the
-    port could read a page carrying it."""
+    """Every non-API path, `/` included, answers 404 and never carries the session token: whoever
+    spawned the backend provisioned the token, and any process that can reach the port could read a
+    page carrying it."""
 
-    @staticmethod
-    def _headless_client(monkeypatch, *, gated: bool):
-        from fastapi import FastAPI
+    def test_root_and_former_page_paths_are_404_without_the_token(self, monkeypatch):
         from starlette.testclient import TestClient
         import hermes_cli.web_server as ws
 
-        monkeypatch.setenv("HERMES_SERVE_HEADLESS", "1")
-        spa_app = FastAPI()
-        spa_app.state.auth_required = gated
-        _web_server_dashboard.mount_spa(spa_app)
-        return TestClient(spa_app), ws
-
-    def test_root_stays_404_json_when_not_gated(self, monkeypatch):
-        client, ws = self._headless_client(monkeypatch, gated=False)
-        resp = client.get("/")
-        assert resp.status_code == 404
-        assert ws._SESSION_TOKEN not in resp.text
-
-    def test_root_stays_404_json_when_auth_gated(self, monkeypatch):
-        client, ws = self._headless_client(monkeypatch, gated=True)
-        resp = client.get("/")
-        assert resp.status_code == 404
-        assert ws._SESSION_TOKEN not in resp.text
-
-    def test_non_root_paths_stay_404_json(self, monkeypatch):
-        client, ws = self._headless_client(monkeypatch, gated=False)
-        for route in ("/chat", "/api/status-page", "/assets/index-abc.js"):
+        client = TestClient(ws.app)
+        for route in ("/", "/chat", "/index.html", "/assets/index-abc.js"):
             resp = client.get(route)
-            assert resp.status_code == 404
+            assert resp.status_code == 404, route
             assert ws._SESSION_TOKEN not in resp.text
-
-
-class TestHashedAssetCacheHeaders:
-    """Hashed /assets/* responses must be immutable-cacheable; index.html
-    must stay no-store so it always references the current hashes
-    (salvaged from PR #28543)."""
-
-    _IMMUTABLE = "public, max-age=31536000, immutable"
-
-    @staticmethod
-    def _client(tmp_path, monkeypatch):
-        from fastapi import FastAPI
-        from starlette.testclient import TestClient
-        import hermes_cli.web_server as ws
-
-        dist = tmp_path / "web_dist"
-        (dist / "assets").mkdir(parents=True)
-        (dist / "index.html").write_text(
-            "<html><head></head><body>SPA</body></html>", encoding="utf-8"
-        )
-        (dist / "assets" / "index-abc123.js").write_text(
-            "console.log('bundle');", encoding="utf-8"
-        )
-        (dist / "assets" / "index-abc123.css").write_text(
-            "body{background:url(/ds-assets/bg.png);"
-            "font-family:url(/fonts-terminal/x.woff2)}",
-            encoding="utf-8",
-        )
-        monkeypatch.setattr(ws, "WEB_DIST", dist)
-        monkeypatch.delenv("HERMES_SERVE_HEADLESS", raising=False)
-        spa_app = FastAPI()
-        _web_server_dashboard.mount_spa(spa_app)
-        return TestClient(spa_app)
-
-    def test_hashed_js_asset_is_immutable(self, tmp_path, monkeypatch):
-        client = self._client(tmp_path, monkeypatch)
-        resp = client.get("/assets/index-abc123.js")
-        assert resp.status_code == 200
-        assert resp.headers["cache-control"] == self._IMMUTABLE
-
-    def test_serve_css_is_immutable_and_keeps_prefix_rewrites(
-        self, tmp_path, monkeypatch
-    ):
-        client = self._client(tmp_path, monkeypatch)
-        resp = client.get("/assets/index-abc123.css")
-        assert resp.status_code == 200
-        assert resp.headers["cache-control"] == self._IMMUTABLE
-
-        # The proxy-prefix rewrite path (main's ds-assets/fonts-terminal
-        # handling) must survive the header change.
-        prefixed = client.get(
-            "/assets/index-abc123.css",
-            headers={"X-Forwarded-Prefix": "/hermes"},
-        )
-        assert prefixed.status_code == 200
-        assert prefixed.headers["cache-control"] == self._IMMUTABLE
-        assert "url(/hermes/ds-assets/bg.png)" in prefixed.text
-        assert "url(/hermes/fonts-terminal/x.woff2)" in prefixed.text
-
-    def test_index_html_stays_no_store(self, tmp_path, monkeypatch):
-        client = self._client(tmp_path, monkeypatch)
-        for route in ("/", "/chat"):
-            resp = client.get(route)
-            assert resp.status_code == 200
-            cache_control = resp.headers["cache-control"]
-            assert "no-store" in cache_control
-            assert "immutable" not in cache_control
-
-    def test_missing_asset_is_not_marked_immutable(self, tmp_path, monkeypatch):
-        """A 404 must never be cached for a year — a later rebuild can
-        legitimately create the file."""
-        client = self._client(tmp_path, monkeypatch)
-        resp = client.get("/assets/nope-000000.js")
-        assert resp.status_code == 404
-        assert "immutable" not in resp.headers.get("cache-control", "")
 
 
 class TestDashboardComponentHealth:
@@ -5184,31 +4247,6 @@ class TestSessionPatchUnread:
         assert restored.status_code == 200
         rows = self.auth_client.get("/api/sessions?limit=100").json()["sessions"]
         assert bool(next(s for s in rows if s["id"] == "s1")["hidden"]) is False
-
-
-def test_mount_spa_dynamic_web_dist_recheck(tmp_path, monkeypatch):
-    from fastapi import FastAPI
-    from fastapi.testclient import TestClient
-    from hermes_cli import web_server
-
-    app = FastAPI()
-    dist = tmp_path / "web_dist"
-    monkeypatch.setattr(web_server, "WEB_DIST", dist)
-
-    _web_server_dashboard.mount_spa(app)
-    client = TestClient(app)
-
-    # 1. missing build -> 404
-    res1 = client.get("/")
-    assert res1.status_code == 404
-    assert res1.json()["error"]
-
-    # 2. build created dynamically -> 200
-    dist.mkdir(parents=True, exist_ok=True)
-    (dist / "index.html").write_text("<html><body>Test</body></html>")
-    res2 = client.get("/")
-    assert res2.status_code == 200
-    assert "Test" in res2.text
 
 
 class TestSubmittedCustomEndpointSurvivesAssignment:

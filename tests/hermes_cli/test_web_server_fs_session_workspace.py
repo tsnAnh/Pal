@@ -3,7 +3,6 @@ Docker sandbox (#143655's mapping), and refuses a session it cannot see. A sessi
 per-workspace sandbox only with ``docker_mount_cwd_to_workspace`` on; without it every session
 shares the profile sandbox, and a ``*_ws_*`` copy an older build left behind is not its own."""
 
-import shutil
 from pathlib import Path
 
 import pytest
@@ -88,27 +87,6 @@ def sandboxes(monkeypatch, tmp_path):
 
     monkeypatch.setattr("hermes_cli.web_routers.sessions.get_session_detail", detail)
     return {"own": own, "foreign": foreign, "shared": shared, "outside": outside, "lookups": lookups}
-
-
-def test_each_file_route_looks_its_session_up_once(client, sandboxes, monkeypatch):
-    monkeypatch.setattr(web_server.app.state, "ui_surface", "webapp", raising=False)
-    clip = {"path": "file:///workspace/clip.mp4", "session_id": "sess-ws"}
-    note = {"path": "/workspace/note.txt", "session_id": "sess-ws"}
-    requests = [
-        lambda: client.get("/api/files/stream", params=clip),
-        lambda: client.post("/api/files/ticket", json={"route": "stream", **clip}),
-        lambda: client.post("/api/files/ticket", json={"route": "download", **note}),
-        lambda: client.get("/api/fs/read-text", params=note),
-        lambda: client.get("/api/fs/read-data-url", params=note),
-        lambda: client.get("/api/fs/download", params=note),
-        lambda: client.post("/api/fs/write-text", json={**note, "content": "edited"}),
-    ]
-
-    for send in requests:
-        sandboxes["lookups"].clear()
-        response = send()
-        assert response.status_code == 200, response.text
-        assert sandboxes["lookups"] == ["sess-ws"], response.request.url
 
 
 # Part 1: media streams
@@ -230,90 +208,6 @@ def _notes(sandboxes):
     return {name: (sandboxes[name] / "note.txt").read_text(encoding="utf-8") for name in ("own", "foreign", "shared")}
 
 
-@pytest.mark.parametrize("path", ["/workspace/note.txt", "file:///workspace/note.txt"])
-def test_save_writes_the_file_the_preview_read(client, sandboxes, monkeypatch, path):
-    _mount_cwd(monkeypatch)
-    read = client.get("/api/fs/read-text", params={"path": path, "session_id": "sess-ws"})
-    saved = client.post("/api/fs/write-text", json={"path": path, "content": "edited", "session_id": "sess-ws"})
-
-    assert saved.status_code == 200, saved.text
-    assert saved.json()["path"] == read.json()["path"] == str(sandboxes["own"] / "note.txt")
-    assert _notes(sandboxes) == {"own": "edited", "foreign": "foreign note", "shared": "shared note"}
-
-
-@pytest.mark.parametrize("path", ["/workspace/note.txt", "file:///workspace/note.txt"])
-def test_save_never_falls_back_to_the_shared_copy_once_the_sessions_copy_is_gone(
-    client, sandboxes, monkeypatch, path,
-):
-    _mount_cwd(monkeypatch)
-    (sandboxes["shared"] / "note.txt").write_text("session note", encoding="utf-8")  # the same text
-    (sandboxes["own"] / "note.txt").unlink()
-
-    # A read still falls back, so the editor's stale-file check sees the text it opened.
-    read = client.get("/api/fs/read-text", params={"path": path, "session_id": "sess-ws"})
-    saved = client.post("/api/fs/write-text", json={"path": path, "content": "edited", "session_id": "sess-ws"})
-
-    assert (read.status_code, read.json()["text"]) == (200, "session note")
-    assert (saved.status_code, saved.json()) == (409, {"detail": "File is no longer in this session's workspace"})
-    assert (sandboxes["shared"] / "note.txt").read_text(encoding="utf-8") == "session note"
-    assert not (sandboxes["own"] / "note.txt").exists()
-
-
-@pytest.mark.parametrize("path", ["/workspace/note.txt", "file:///workspace/note.txt"])
-def test_save_never_falls_back_to_the_shared_copy_once_the_sessions_sandbox_is_gone(
-    client, sandboxes, monkeypatch, path,
-):
-    _mount_cwd(monkeypatch)
-    read = client.get("/api/fs/read-text", params={"path": path, "session_id": "sess-ws"})
-    assert read.json()["text"] == "session note"
-    shutil.rmtree(sandboxes["own"].parent)  # the session's whole sandbox, not just its file
-
-    reread = client.get("/api/fs/read-text", params={"path": path, "session_id": "sess-ws"})
-    saved = client.post("/api/fs/write-text", json={"path": path, "content": "edited", "session_id": "sess-ws"})
-
-    assert (reread.status_code, reread.json()["text"]) == (200, "shared note")  # reads still fall back
-    assert (saved.status_code, saved.json()) == (409, {"detail": "File is no longer in this session's workspace"})
-    assert (sandboxes["shared"] / "note.txt").read_text(encoding="utf-8") == "shared note"
-    assert not sandboxes["own"].parent.exists()
-
-
-def test_save_without_a_session_writes_where_a_bare_read_reads(client, sandboxes):
-    read = client.get("/api/fs/read-text", params={"path": "/workspace/note.txt"})
-    saved = client.post("/api/fs/write-text", json={"path": "/workspace/note.txt", "content": "edited"})
-
-    assert saved.status_code == 200, saved.text
-    assert saved.json()["path"] == read.json()["path"] == str(sandboxes["shared"] / "note.txt")
-    assert _notes(sandboxes) == {"own": "session note", "foreign": "foreign note", "shared": "edited"}
-
-
-@pytest.mark.parametrize("flag", [None, "on"])  # "on" is not a value the terminal mounts on
-@pytest.mark.parametrize("path", ["/workspace/note.txt", "file:///workspace/note.txt"])
-def test_without_the_cwd_mount_a_session_reads_and_saves_the_profile_sandbox(
-    client, sandboxes, monkeypatch, path, flag,
-):
-    """No cwd mount: the session's container is the profile's, so a leftover ``*_ws_*`` copy is
-    neither previewed nor counted as its own (a Save there would be refused or lost)."""
-    if flag:
-        monkeypatch.setenv("TERMINAL_DOCKER_MOUNT_CWD_TO_WORKSPACE", flag)
-    read = client.get("/api/fs/read-text", params={"path": path, "session_id": "sess-ws"})
-    saved = client.post("/api/fs/write-text", json={"path": path, "content": "edited", "session_id": "sess-ws"})
-
-    assert (read.status_code, read.json()["text"]) == (200, "shared note"), read.text
-    assert saved.status_code == 200, saved.text
-    assert saved.json()["path"] == read.json()["path"] == str(sandboxes["shared"] / "note.txt")
-    assert _notes(sandboxes) == {"own": "session note", "foreign": "foreign note", "shared": "edited"}
-
-
-@pytest.mark.parametrize("session_id", ["sess-work", "missing-session", " "])
-def test_save_refuses_a_session_this_profile_does_not_own(client, sandboxes, session_id):
-    for path in ("/workspace/note.txt", "file:///workspace/note.txt"):
-        response = client.post(
-            "/api/fs/write-text", json={"path": path, "content": "edited", "session_id": session_id},
-        )
-        assert response.status_code == 404, (path, response.text)
-    assert _notes(sandboxes) == {"own": "session note", "foreign": "foreign note", "shared": "shared note"}
-
-
 # Part 4: docker_mount_cwd_to_workspace
 
 
@@ -353,45 +247,6 @@ def _mount_notes(roots):
     return {name: (roots[name] / "note.txt").read_text(encoding="utf-8") for name in ("workspace", "profile_cwd")}
 
 
-@pytest.mark.parametrize("path", ["/workspace/note.txt", "file:///workspace/note.txt"])
-def test_a_cwd_mounted_session_reads_and_saves_its_own_workspace(client, bound, path):
-    read = client.get("/api/fs/read-text", params={"path": path, "session_id": "sess-ws"})
-    saved = client.post("/api/fs/write-text", json={"path": path, "content": "edited", "session_id": "sess-ws"})
-
-    assert (read.status_code, read.json()["text"]) == (200, "workspace note"), read.text
-    assert saved.status_code == 200, saved.text
-    assert saved.json()["path"] == read.json()["path"] == str(bound["workspace"] / "note.txt")
-    assert _mount_notes(bound) == {"workspace": "edited", "profile_cwd": "profile note"}
-
-
-@pytest.mark.parametrize("path", ["/workspace/note.txt", "file:///workspace/note.txt"])
-def test_a_session_on_a_shared_container_never_reads_or_saves_its_unmounted_workspace(
-    client, bound, monkeypatch, path,
-):
-    """``terminal.docker_shared_container_key``: every session reuses ONE ``shared:<key>`` container,
-    which mounts the cwd of the session that created it (P), so ``sess-ws``'s own W is not its
-    ``/workspace``. Nothing records P, so reads keep the profile cwd and Save refuses."""
-    from gateway.session_policy import unbind_turn_workspace
-    from tools.terminal_tool import _resolve_container_task_id, register_task_env_overrides, workspace_key_for
-
-    monkeypatch.setenv("TERMINAL_DOCKER_SHARED_CONTAINER_KEY", "team")
-    first = str(bound["profile_cwd"])
-    register_task_env_overrides("sess-first", {
-        "cwd": first, "cwd_source": "session", "workspace_key": workspace_key_for(first),
-    })
-    try:
-        assert _resolve_container_task_id("sess-first") == _resolve_container_task_id("sess-ws") == "shared:team"
-        read = client.get("/api/fs/read-text", params={"path": path, "session_id": "sess-ws"})
-        saved = client.post("/api/fs/write-text", json={"path": path, "content": "edited", "session_id": "sess-ws"})
-    finally:
-        unbind_turn_workspace("sess-first")
-
-    assert (read.status_code, read.json()["text"]) == (200, "profile note"), read.text
-    assert read.json()["path"] == str(bound["profile_cwd"] / "note.txt")
-    assert (saved.status_code, saved.json()) == (409, {"detail": "File is no longer in this session's workspace"})
-    assert _mount_notes(bound) == {"workspace": "workspace note", "profile_cwd": "profile note"}
-
-
 def test_a_cwd_mounted_session_without_a_workspace_binding_keeps_the_profile_cwd(client, cwd_mount):
     for params in ({"session_id": "sess-container"}, {}):
         read = client.get("/api/fs/read-text", params={"path": "/workspace/note.txt", **params})
@@ -399,27 +254,3 @@ def test_a_cwd_mounted_session_without_a_workspace_binding_keeps_the_profile_cwd
         assert read.json()["path"] == str(cwd_mount["profile_cwd"] / "note.txt")
 
 
-@pytest.mark.parametrize("session_id", ["sess-work", "missing-session", " "])
-def test_a_cwd_mounted_session_this_profile_does_not_own_is_refused(client, cwd_mount, session_id):
-    note = {"path": "/workspace/note.txt", "session_id": session_id}
-
-    read = client.get("/api/fs/read-text", params=note)
-    saved = client.post("/api/fs/write-text", json={**note, "content": "edited"})
-
-    assert (read.status_code, saved.status_code) == (404, 404)
-    assert _mount_notes(cwd_mount) == {"workspace": "workspace note", "profile_cwd": "profile note"}
-
-
-@pytest.mark.parametrize("path", [
-    "/workspace/escape.txt",
-    "file:///workspace/escape.txt",
-    "/workspace/../outside/secret.txt",
-])
-def test_save_refuses_a_file_outside_the_sessions_workspace(client, sandboxes, path):
-    response = client.post(
-        "/api/fs/write-text", json={"path": path, "content": "edited", "session_id": "sess-ws"},
-    )
-
-    assert response.status_code in (400, 403, 404), response.text
-    assert (sandboxes["outside"] / "secret.txt").read_text(encoding="utf-8") == "outside note"
-    assert (sandboxes["own"] / "escape.txt").is_symlink()

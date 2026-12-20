@@ -40,32 +40,21 @@ from hermes_cli.dashboard_auth.request_utils import (
 
 _log = logging.getLogger(__name__)
 
-# Prefix-matched bypass list: auth bootstrap routes and static asset mounts. ``/assets/`` with
-# the trailing slash matches ``/assets/foo.css`` but not ``/assetsleak``.
+# Prefix-matched bypass list: auth bootstrap routes and the dashboard-plugin static mount.
 _GATE_PUBLIC_PREFIXES: tuple[str, ...] = (
     "/auth/login", "/auth/callback", "/auth/native/authorize", "/auth/native/token",
     "/auth/native/refresh", "/auth/password-login", "/auth/logout", "/login",
     "/api/auth/providers", "/api/mcp/oauth/callback/",
-    # A saved gateway's sign-in redirect: its one-use state is the credential (gateway_connections_oauth).
-    "/webapp/gateway-connections/oauth/callback",
     # Chat provider, MCP server and Google redirects: each one-use state is the credential
     # (gateway/chat_install_service.py, tui_gateway/mcp_oauth_sessions.py, gateway/oauth_client_setup.py).
     *OAUTH_CALLBACK_PATHS,
-    "/assets/", "/dashboard-plugins/", "/favicon.ico", "/ds-assets/", "/fonts/", "/fonts-terminal/")
-
-# Root files matched exactly. Browsers fetch the page icons without cookies (the Webapp's page icon and
-# home-screen icon are ``/apple-touch-icon.png``), so behind the gate they hit the sign-in redirect
-# and log an auto-SSO ``login_start`` with no sign-in behind it. The browser fetches the Webapp's
-# notification worker again for each update check, which a notification click can start long after
-# the sign-in expired; a redirect there fails the update and starts the same stray ``login_start``.
-_GATE_PUBLIC_FILES: frozenset[str] = frozenset({"/apple-touch-icon.png", "/notification-worker.js"})
+    "/dashboard-plugins/")
 
 
 def _path_is_public(path: str) -> bool:
-    """:data:`PUBLIC_API_PATHS` (shared with the legacy middleware) and :data:`_GATE_PUBLIC_FILES`
-    matched exactly so ``/api/status`` never exposes ``/api/status/extension``;
-    :data:`_GATE_PUBLIC_PREFIXES` prefix-matched."""
-    return path in PUBLIC_API_PATHS or path in _GATE_PUBLIC_FILES or any(
+    """:data:`PUBLIC_API_PATHS` (shared with the legacy middleware) matched exactly so ``/api/status``
+    never exposes ``/api/status/extension``; :data:`_GATE_PUBLIC_PREFIXES` prefix-matched."""
+    return path in PUBLIC_API_PATHS or any(
         path == p or path.startswith(p) for p in _GATE_PUBLIC_PREFIXES)
 
 
@@ -98,9 +87,6 @@ _OTHER_PAGE_WRITE_DETAIL = "Cookie-authenticated writes must come from this dash
 #: ``Sec-Fetch-Site`` verdicts naming a request another page made. ``same-site`` is a sibling
 #: (another port or subdomain) that ``SameSite=Lax`` still sends the session cookies from.
 _OTHER_PAGE_FETCH_SITES = frozenset({"same-site", "cross-site"})
-#: GET routes that run git with revisions taken from the query string: a cookie request to them
-#: that the browser says another page made is refused like a write.
-_OTHER_PAGE_REFUSED_READS = frozenset({"/api/git/review/list", "/api/git/review/diff", "/api/git/review/rev-parse"})
 
 
 def _own_origin_writes(request: Request) -> bool:
@@ -297,8 +283,6 @@ def _cookie_write_refusal(
     if not has_cookies:
         return None
     if request.method in _SAFE_METHODS:
-        if request.url.path in _OTHER_PAGE_REFUSED_READS and _browser_says_other_page(request):
-            return JSONResponse(status_code=403, content={"detail": _OTHER_PAGE_WRITE_DETAIL})
         return None
     if own_origin and not cookie_origin_is_allowed(request):
         return JSONResponse(status_code=403, content={"detail": _CROSS_ORIGIN_WRITE_DETAIL})

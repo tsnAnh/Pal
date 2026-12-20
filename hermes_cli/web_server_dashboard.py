@@ -1,4 +1,4 @@
-"""Dashboard UI assets: SPA mount, theme normalisation/bootstrap CSS, dashboard-plugin discovery and the plugins-hub merge.
+"""Dashboard themes, dashboard-plugin discovery and the plugins-hub merge.
 """
 
 import asyncio
@@ -9,21 +9,20 @@ import threading
 import time
 from contextlib import contextmanager, nullcontext
 import hermes_yaml as yaml
-from fastapi import Depends, FastAPI, HTTPException, Request, WebSocket, WebSocketException
-from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, Response
-from fastapi.staticfiles import StaticFiles
+from fastapi import Depends, HTTPException, Request, WebSocket, WebSocketException
+from fastapi.responses import JSONResponse, Response
 from starlette import status
 from starlette._utils import get_route_path
 from starlette.requests import HTTPConnection
 from pathlib import Path
-from typing import Any, Dict, List, Optional
+from typing import Any, Optional
 
 from hermes_cli.config import cfg_get, get_process_hermes_home
 from utils import env_var_enabled
 
 # Serve assets with explicit MIME types: the host's map (on Windows the
 # registry can map .js -> text/plain) must not decide the Content-Type of
-# dashboard bundles (#28987). Runs before any StaticFiles/FileResponse below
+# dashboard plugin assets (#28987). Runs before any FileResponse below
 # serves a request, and is idempotent.
 from hermes_cli.web_asset_mime_types import normalize_web_asset_mime_types
 
@@ -35,307 +34,9 @@ _log = logging.getLogger("hermes_cli.web_server")
 
 def _normalise_prefix(raw: Optional[str]) -> str:
     """Normalise an X-Forwarded-Prefix header value (single source of truth lives in
-    ``hermes_cli.dashboard_auth.prefix`` so gate, OAuth, cookies and SPA mount agree)."""
+    ``hermes_cli.dashboard_auth.prefix`` so gate, OAuth and cookies agree)."""
     from hermes_cli.dashboard_auth.prefix import normalise_prefix
     return normalise_prefix(raw)
-
-
-def _layer_hex(palette: dict[str, Any], key: str, default: str) -> str:
-    layer = palette.get(key) or {}
-    return layer.get("hex", default) if isinstance(layer, dict) else default
-
-
-def _render_active_theme_bootstrap_css() -> str:
-    """Critical-CSS ``<style>`` shim for the active *user* theme, so the first paint uses the
-    target palette instead of flashing the bundle's default Hermes Teal until
-    ``ThemeProvider.applyTheme()`` runs. Built-in themes return "" (the bundle owns them).
-
-    Variable names MUST match what the bundle consumes (``layerVars()`` /
-    ``typographyVars()`` in ``web/src/themes/context.tsx``). The ``html,body`` rule
-    references the variables rather than literals so runtime theme switches stay live:
-    ``applyTheme()`` writes inline styles on ``documentElement`` which outrank this block.
-    """
-    from hermes_cli.config import load_config
-    try:
-        active = cfg_get(load_config(), "dashboard", "theme", default="default")
-        if not active or not isinstance(active, str):
-            return ""
-        if any(b["name"] == active for b in _BUILTIN_DASHBOARD_THEMES):
-            return ""
-        for theme in _discover_user_themes():
-            if theme.get("name") != active:
-                continue
-            palette = theme.get("palette") or {}
-            typo = theme.get("typography") or {}
-            font_sans = typo.get("fontSans") or _THEME_DEFAULT_TYPOGRAPHY["fontSans"]
-            base_size = typo.get("baseSize") or _THEME_DEFAULT_TYPOGRAPHY["baseSize"]
-
-            def _esc(s: str) -> str:  # defensive ``</style>`` escape
-                return str(s).replace("</", "<\\/")
-            return (
-                '<style id="hermes-theme-bootstrap">'
-                ":root{"
-                f"--background-base:{_esc(_layer_hex(palette, 'background', '#0a0a0a'))};"
-                f"--midground-base:{_esc(_layer_hex(palette, 'midground', '#e5e5e5'))};"
-                f"--theme-font-sans:{_esc(font_sans)};"
-                f"--theme-base-size:{_esc(base_size)};"
-                "}"
-                "html,body{background-color:var(--background-base);"
-                "color:var(--midground-base);"
-                "font-family:var(--theme-font-sans);"
-                "font-size:var(--theme-base-size);}"
-                "</style>"
-            )
-        return ""
-    except Exception:
-        _log.debug("theme bootstrap render failed", exc_info=True)
-        return ""
-
-
-# Hashed bundle assets are immutable by construction (content hash in the filename; index.html
-# is served ``no-store`` and always references the current hashes).
-_IMMUTABLE_ASSET_CACHE_CONTROL = "public, max-age=31536000, immutable"
-_NO_STORE = {"Cache-Control": "no-store, no-cache, must-revalidate"}
-_HEADLESS_MSG = (
-    "Headless backend (hermes serve): web UI disabled — use "
-    "`hermes dashboard` for the browser UI."
-)
-
-
-def _bundle_unavailable(request: Request, message: str, status_code: int) -> Response:
-    """Why the SPA cannot be served: a readable page for a browser, the JSON error for API clients.
-
-    The Webapp is served to the internet behind a funnel, where the person who signed in may
-    never have seen a terminal; a raw JSON body is all a browser would show them.
-    """
-    if "text/html" not in request.headers.get("accept", ""):
-        return JSONResponse({"error": message}, status_code=status_code, headers=_NO_STORE)
-    from html import escape
-    from hermes_cli.webapp_page_policy import page_headers
-    html = (
-        '<!doctype html><html lang="en"><head><meta charset="utf-8">'
-        '<meta name="viewport" content="width=device-width, initial-scale=1">'
-        "<title>Hermes is unavailable</title><style>"
-        "body{font-family:system-ui,sans-serif;max-width:36rem;margin:15vh auto;padding:0 1rem;"
-        "line-height:1.5;color:#1c1c1c;background:#fafafa}"
-        "@media (prefers-color-scheme:dark){body{color:#e8e8e8;background:#141414}}"
-        "</style></head><body><h1>Hermes is unavailable</h1>"
-        f"<p>{escape(message)}</p>"
-        "<p>Ask whoever runs this Hermes host to run that command, then reload this page.</p>"
-        "</body></html>"
-    )
-    return HTMLResponse(html, status_code=status_code, headers=page_headers(request, html, _NO_STORE))
-
-
-def _should_mount_headless(application: FastAPI) -> bool:
-    """Headless mode applies to ``hermes serve``, never to the gateway's Webapp surface (#158262)."""
-    if getattr(application.state, "ui_surface", None) == "webapp":
-        return False
-    return os.environ.get("HERMES_SERVE_HEADLESS") == "1"
-
-
-def _bundle_css_candidate(dist: Path, filename: str) -> Path | None:
-    """``<dist>/assets/<filename>.css`` if it stays inside ``assets`` lexically, else None.
-
-    Checked before any filesystem call: the CSS route admits ``\\`` (a separator on Windows), so
-    the name can carry ``..`` segments or a drive/UNC path.
-    """
-    assets_dir = os.path.abspath(dist / "assets")
-    candidate = os.path.normpath(os.path.join(assets_dir, f"{filename}.css"))
-    if not candidate.startswith(assets_dir + os.sep):
-        return None
-    return Path(candidate)
-
-
-def mount_spa(application: FastAPI):
-    """Mount the built SPA; unmatched paths fall back to index.html for client-side routing.
-
-    No HTML carries the session token on the dashboard or the Webapp: a browser receives it through
-    an operator-only launch link (``/webapp/launch``). Behind a path-prefix reverse
-    proxy (``X-Forwarded-Prefix: /hermes``) the served index.html is rewritten so absolute
-    asset URLs and the runtime ``__HERMES_BASE_PATH__`` honour that prefix without a rebuild.
-
-    A missing WEB_DIST is deliberately NOT a mount-time terminal state: every route copes
-    with a missing dist per-request (404 JSON / ``check_dir=False``), so a long-lived
-    ``--skip-build`` process recovers the moment a build appears on disk — no restart.
-    The dist is also chosen per request: this mount runs at import, and a host that serves
-    another renderer (the Webapp's ``dist-webapp``) records it on ``application.state.web_dist``
-    later.
-    """
-    from hermes_cli.web_server import WEB_DIST, _DASHBOARD_EMBEDDED_CHAT_ENABLED
-    from hermes_cli.web_deps import _server
-    from hermes_cli.web_server_surface import policy
-    from hermes_cli.web_server_static_assets import (
-        NO_STORE_STATIC_FILES, is_static_asset_path, public_font_file,
-    )
-
-    # `hermes serve` is the headless backend: it must NEVER serve the browser SPA, even if a
-    # dist is lying around, so only the JSON-RPC/WS/API surface is reachable.
-    if _should_mount_headless(application):
-
-        @application.get("/{full_path:path}")
-        async def no_frontend(full_path: str):
-            # Never a token page: the client that spawned this backend provisioned its token, and any
-            # process that can reach the port could read one served here.
-            return JSONResponse({"error": _HEADLESS_MSG}, status_code=404)
-        return
-
-    # A missing WEB_DIST is deliberately NOT a mount-time terminal state (#82614): a long-lived `hermes
-    # dashboard --skip-build` process that survives a `git pull` (or starts before the first build) used to
-    # install a permanent no_frontend catch-all here and could never recover — every route answered 404
-    # "Frontend not built" until the process was restarted, even after `npm run build` completed. The SPA
-    # routes below all cope with a missing dist per-request (`_serve_index` returns the same 404 JSON when
-    # index.html is unreadable; the asset mounts use check_dir=False and 404 on missing files), so mounting
-    # them unconditionally makes the dashboard recover the moment a build appears on disk — no restart
-    # needed.
-    def web_dist() -> Path:
-        return getattr(application.state, "web_dist", None) or WEB_DIST
-
-    def _serve_index(request: Request, prefix: str = ""):
-        """index.html with the base path and the other bootstrap values injected.
-
-        Only a surface whose policy allows it (``html_token``, the gateway listener while it does not
-        withhold it) gets the session token; the dashboard and the Webapp never do. When the OAuth
-        auth gate is active (``app.state.auth_required``) the SPA reads identity from
-        ``/api/auth/me`` over cookie auth; ``__HERMES_AUTH_REQUIRED__`` tells it which scheme to use
-        for /api/pty and /api/ws (ticket vs token).
-        """
-        try:
-            html = (web_dist() / "index.html").read_text(encoding="utf-8-sig")
-        except OSError:
-            # Partial build / wiped dist / permissions: same JSON 404 as a fully-missing dist. The
-            # Webapp's bundle is built by `hermes webapp`, not by the dashboard's web project.
-            webapp = getattr(application.state, "ui_surface", "dashboard") == "webapp"
-            missing = ("The Webapp is not built. Run: hermes webapp" if webapp
-                       else "Frontend not built. Run: pnpm --dir web run build")
-            return _bundle_unavailable(request, missing, 404)
-        if getattr(application.state, "ui_surface", "dashboard") == "webapp":
-            # A bundle `hermes update` could not rebuild was built for the code before the update:
-            # refuse it until `hermes webapp` rebuilds it.
-            from gateway.webapp_listener import bundle_stale_reason
-            stale = bundle_stale_reason(web_dist())
-            if stale:
-                return _bundle_unavailable(request, stale, 503)
-        chat_js = "true" if _DASHBOARD_EMBEDDED_CHAT_ENABLED else "false"
-        gated = bool(getattr(application.state, "auth_required", False))
-        # Only a host that records its surface (the gateway's Webapp) names it to the page.
-        surface = getattr(application.state, "ui_surface", None)
-        surface_js = "" if surface is None else f"window.__HERMES_UI_SURFACE__={json.dumps(surface)};"
-        # The session token must come from the operator (a launch link), never anonymous HTML: any
-        # local account, or a sandbox reaching host loopback, can fetch this page. The
-        # gateway-hosted listener (gateway/run_api.py) never publishes it either: local clients
-        # use tickets.
-        withheld = (gated or bool(getattr(_server().app.state, "withhold_session_token", False))
-                    or not policy(application.state).html_token)
-        token_js = "" if withheld else f'window.__HERMES_SESSION_TOKEN__="{_server()._SESSION_TOKEN}";'
-        # Launcher-preselected profile (``--open-profile``): the SPA's fallback scope when the URL
-        # omits ``?profile=`` (#73085). ``</`` escaped so a hostile name cannot close the script tag.
-        initial_profile_js = json.dumps(str(getattr(application.state, "initial_profile", "") or "")).replace("</", "<\\/")
-        # This backend's OWN profile name (empty when it cannot be named unambiguously). The SPA
-        # falls back to it when neither the URL nor --open-profile names one, so requests carry an
-        # explicit scope from the first paint: destructive routes 400 on an unnamed profile as soon
-        # as the host serves more than one, and the switcher shows the same profile it writes. The
-        # Webapp reads it as the profile its gateway socket and REST answer for when a request names
-        # none, so a tab on any other profile names that profile on every request.
-        from hermes_cli.web_server_profiles import serving_profile_name as _serving_profile_name
-        serving_profile_js = json.dumps(_serving_profile_name()).replace("</", "<\\/")
-        bootstrap_script = (
-            f"<script>{token_js}"
-            f"window.__HERMES_DASHBOARD_EMBEDDED_CHAT__={chat_js};"
-            f'window.__HERMES_BASE_PATH__="{prefix}";'
-            f"window.__HERMES_AUTH_REQUIRED__={'true' if gated else 'false'};"
-            f"window.__HERMES_INITIAL_PROFILE__={initial_profile_js};"
-            f"{surface_js}"
-            f"window.__HERMES_DASHBOARD_PROFILE__={serving_profile_js};"
-            f"</script>"
-        )
-        if prefix:
-            # Rewrite absolute asset URLs baked into the Vite build to go through the proxy.
-            for attr in ('href="/assets/', 'src="/assets/', 'href="/favicon.ico"', 'href="/fonts/',
-                         'href="/ds-assets/', 'src="/ds-assets/'):
-                html = html.replace(attr, attr.replace('"/', f'"{prefix}/', 1))
-        theme_bootstrap = _render_active_theme_bootstrap_css()
-        if theme_bootstrap:
-            html = html.replace("</head>", f"{theme_bootstrap}</head>", 1)
-        html = html.replace("</head>", f"{bootstrap_script}</head>", 1)
-        from hermes_cli.webapp_page_policy import page_headers
-        return HTMLResponse(html, headers=page_headers(request, html, _NO_STORE))
-
-    # Built CSS contains absolute ``url(/fonts/...)`` / ``url(/ds-assets/...)`` references that
-    # browsers resolve against the document origin — wrong under a proxy prefix. Intercept CSS
-    # BEFORE the StaticFiles mount and rewrite when a prefix is in play.
-    @application.get("/assets/{filename}.css")
-    async def serve_css(filename: str, request: Request):
-        dist = web_dist()
-        candidate = _bundle_css_candidate(dist, filename)
-        if candidate is None:
-            return JSONResponse({"error": "not found"}, status_code=404)
-        try:
-            css_path = candidate.resolve(strict=True)
-        except (OSError, RuntimeError, ValueError):
-            return JSONResponse({"error": "not found"}, status_code=404)
-        if not css_path.is_relative_to(dist.resolve()) or not css_path.is_file():
-            return JSONResponse({"error": "not found"}, status_code=404)
-        prefix = _normalise_prefix(request.headers.get("x-forwarded-prefix"))
-        css = css_path.read_text(encoding="utf-8-sig")
-        if prefix:
-            for asset_dir in ("/fonts/", "/fonts-terminal/", "/ds-assets/", "/assets/"):
-                for quote in ("", '"', "'"):
-                    css = css.replace(f"url({quote}{asset_dir}", f"url({quote}{prefix}{asset_dir}")
-        return Response(
-            content=css, media_type="text/css", headers={"Cache-Control": _IMMUTABLE_ASSET_CACHE_CONTROL}
-        )
-
-    class _ImmutableAssetFiles(StaticFiles):
-        """StaticFiles that marks hashed bundle assets immutable so reloads skip revalidation."""
-
-        async def get_response(self, path: str, scope):
-            response = await super().get_response(path, scope)
-            if response.status_code == 200:
-                response.headers["Cache-Control"] = _IMMUTABLE_ASSET_CACHE_CONTROL
-            return response
-
-    asset_files: dict[Path, StaticFiles] = {}
-
-    async def serve_assets(scope, receive, send):
-        # check_dir=False: the dist may not exist yet; StaticFiles 404s per-request until it does.
-        directory = web_dist() / "assets"
-        if directory not in asset_files:
-            asset_files[directory] = _ImmutableAssetFiles(directory=directory, check_dir=False)
-        await asset_files[directory](scope, receive, send)
-
-    from hermes_cli.webapp_previews import mount_preview_assets
-    mount_preview_assets(application)
-    application.mount("/assets", serve_assets, name="assets")
-
-    @application.get("/{full_path:path}")
-    async def serve_spa(full_path: str, request: Request):
-        prefix = _normalise_prefix(request.headers.get("x-forwarded-prefix"))
-        # An unmatched /api/* path is a missing endpoint, not a client-side route: return a
-        # real 404 JSON instead of index.html (which breaks JSON clients with a SyntaxError).
-        if full_path == "api" or full_path.startswith("api/"):
-            return JSONResponse({"detail": f"No such API endpoint: /{full_path}"}, status_code=404)
-        dist = web_dist()
-        file_path = dist / full_path
-        # Prevent path traversal via url-encoded sequences (%2e%2e/)
-        if (
-            full_path
-            and file_path.resolve().is_relative_to(dist.resolve())
-            and file_path.exists()
-            and file_path.is_file()
-        ):
-            index = dist / "index.html"
-            if not policy(application.state).html_token and index.is_file() and file_path.samefile(index):
-                # No spelling of the entry document may bypass bootstrap or policy.
-                return _serve_index(request, prefix)
-            headers = _NO_STORE if full_path in NO_STORE_STATIC_FILES else None
-            return FileResponse(file_path, headers=headers)
-        if is_static_asset_path(full_path):
-            font = public_font_file(dist, WEB_DIST, full_path)
-            if font is not None:
-                return FileResponse(font)
-            return JSONResponse({"error": "not found"}, status_code=404)
-        return _serve_index(request, prefix)
 
 
 # ---------------------------------------------------------------------------

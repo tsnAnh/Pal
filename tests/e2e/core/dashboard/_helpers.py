@@ -1,12 +1,12 @@
 """Lane-private harness for the dashboard (``hermes dashboard``) E2E suite.
 
 Every scenario drives the REAL web server as a child process: ``python -m hermes_cli.main dashboard
---no-open --skip-build --port 0`` with HOME=<tmp>/home and HERMES_HOME=<tmp>/home/.hermes (profiles
+--port 0`` with HOME=<tmp>/home and HERMES_HOME=<tmp>/home/.hermes (profiles
 resolve under $HOME, never the real install), every credential env var stripped, the LLM vendor
-replaced by ``tests.fakes.fake_llm_provider.FakeLLMServer``. The client side speaks only what the SPA
-speaks: it holds the session token the dashboard was started with (``HERMES_DASHBOARD_SESSION_TOKEN``;
+replaced by ``tests.fakes.fake_llm_provider.FakeLLMServer``. The client side speaks only what a
+backend client speaks: it holds the session token the dashboard was started with (``HERMES_DASHBOARD_SESSION_TOKEN``;
 no page carries it), sends it as ``X-Hermes-Session-Token`` on REST and ``?token=`` on WebSocket upgrades, and appends
-``?profile=<name>`` exactly like the profile switcher in ``web/src/lib/api.ts``.
+``?profile=<name>`` to pick a profile.
 """
 
 from __future__ import annotations
@@ -222,10 +222,6 @@ def make_sandbox(root: Path, names: tuple[str, ...] = ("default",),
     sb = Sandbox(root=root, profiles=profiles)
     _select_test_dependencies(sb)
     _assert_profiles_root_under(sb)
-    (root / "web_dist").mkdir(exist_ok=True)
-    (root / "web_dist" / "index.html").write_text(
-        "<!doctype html><html><head><title>hermes</title></head><body><div id=root></div></body></html>",
-        encoding="utf-8")
     return sb
 
 
@@ -261,10 +257,9 @@ class Dashboard:
         self._log = open(log_path, "a", encoding="utf-8")
         # Not the generated form: a provisioned token (Nix sessionTokenFile) may be anything.
         self.token = f"e2e-provisioned.{secrets.token_hex(12)}"
-        env = sb.env({"HERMES_WEB_DIST": str(sb.root / "web_dist"),
-                      "HERMES_DASHBOARD_SESSION_TOKEN": self.token, **(extra_env or {})})
+        env = sb.env({"HERMES_DASHBOARD_SESSION_TOKEN": self.token, **(extra_env or {})})
         self.proc = subprocess.Popen(
-            [sys.executable, "-m", "hermes_cli.main", "dashboard", "--no-open", "--skip-build",
+            [sys.executable, "-m", "hermes_cli.main", "dashboard",
              "--host", "127.0.0.1", "--port", "0", *argv],
             cwd=str(sb.home), env=env, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
             stderr=subprocess.STDOUT, text=True, bufsize=1, start_new_session=True,
@@ -286,7 +281,7 @@ class Dashboard:
         self.base = f"http://127.0.0.1:{self.port}"
         self.http = httpx.Client(base_url=self.base, timeout=60.0, trust_env=False)
         index = self.http.get("/")
-        assert index.status_code == 200 and self.token not in index.text, "index.html carried the session token"
+        assert self.token not in index.text, "the root page carried the session token"
 
     def log_tail(self, n: int = 4000) -> str:
         try:

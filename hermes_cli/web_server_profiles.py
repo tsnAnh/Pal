@@ -44,28 +44,6 @@ def _hermes_home_scope(path) -> Any:
         reset_hermes_home_override(token)
 
 
-def serving_profile_name() -> str:
-    """This process's OWN profile name — but only when that name provably resolves back
-    to the process home.
-
-    The dashboard SPA needs an explicit scope for requests it fires before the profile
-    switcher has resolved: a destructive route now 400s on an unnamed profile as soon as
-    the host serves more than one, and "" would otherwise mean "whichever home this
-    process launched with" anyway. Naming it is only safe if the name cannot resolve
-    ELSEWHERE, so a custom HERMES_HOME outside ``profiles/`` (``get_active_profile_name()``
-    answers ``"custom"``) returns "" and keeps the old unnamed behaviour rather than
-    risking a wrong-profile write.
-    """
-    from hermes_cli import profiles as profiles_mod
-    try:
-        name = (profiles_mod.get_active_profile_name() or "").strip()
-        if not name or name == "custom":
-            return ""
-        return name if profiles_mod.profile_matches_home(name, get_process_hermes_home()) else ""
-    except Exception:
-        return ""
-
-
 def _is_other_profile(profile: Optional[str]) -> bool:
     """True when ``profile`` names a profile other than this process's own."""
     if _is_current_profile(profile):
@@ -290,57 +268,6 @@ def _plugin_terminal_backend_rows() -> list[dict[str, str]]:
 _AUX_COUNTERS = ("input_tokens", "output_tokens", "estimated_cost", "api_calls")
 
 
-def _token_volume(row: dict[str, Any]) -> Any:
-    return (row.get("input_tokens") or 0) + (row.get("output_tokens") or 0)
-
-
-def _aux_usage_rows(persistence, cutoff: float) -> list[dict[str, Any]]:
-    """Per-(model, task) auxiliary usage within the window: the task-dimension rows
-    (task != '') record_auxiliary_usage writes. [] when the store predates the task
-    column (older DB opened read-only by newer code) or the read fails.
-
-    See #23270.
-    """
-    try:
-        return persistence.usage_analytics.auxiliary_usage_by_model_task(started_after=cutoff)
-    except Exception:
-        return []
-
-
-def _merge_aux_into_by_model(
-    by_model: list[dict[str, Any]], aux_rows: list[dict[str, Any]]) -> list[dict[str, Any]]:
-    """Fold aux usage rows into the sessions-derived per-model list. Aux usage lives only in
-    session_model_usage (never in the sessions counters), so this cannot double-count;
-    models that ONLY appear via aux calls (e.g. a vision model) get their own entry."""
-    if not aux_rows:
-        return by_model
-    merged: dict[str, dict[str, Any]] = {row.get("model") or "unknown": row for row in by_model}
-    for aux in aux_rows:
-        model = aux.get("model") or "unknown"
-        target = merged.setdefault(model, {"model": model, "input_tokens": 0, "output_tokens": 0,
-                                           "estimated_cost": 0, "sessions": 0, "api_calls": 0})
-        for key in _AUX_COUNTERS:
-            target[key] = (target.get(key) or 0) + (aux.get(key) or 0)
-        target.setdefault("aux_tasks", []).append(
-            {"task": aux.get("task") or "", **{key: aux.get(key) or 0 for key in _AUX_COUNTERS}})
-    return sorted(merged.values(), key=_token_volume, reverse=True)
-
-
-def _aux_task_summary(aux_rows: list[dict[str, Any]]) -> list[dict[str, Any]]:
-    """Aggregate aux usage rows across models into a per-task summary."""
-    by_task: dict[str, dict[str, Any]] = {}
-    for aux in aux_rows:
-        task = aux.get("task") or ""
-        d = by_task.setdefault(task, {"task": task, "input_tokens": 0, "output_tokens": 0,
-                                      "estimated_cost": 0, "api_calls": 0, "models": []})
-        for key in _AUX_COUNTERS:
-            d[key] += aux.get(key) or 0
-        model = aux.get("model") or "unknown"
-        if model not in d["models"]:
-            d["models"].append(model)
-    return sorted(by_task.values(), key=_token_volume, reverse=True)
-
-
 def _profile_cli_args(profile: Optional[str]) -> list[str]:
     """``["-p", <name>]`` for a validated named profile, else ``[]``. Hub actions run in
     a fresh ``hermes`` subprocess whose ``_apply_profile_override()`` reads ``-p`` from argv —
@@ -368,27 +295,3 @@ def _hub_action_name(verb: str, key: str, profile: Optional[str] = None) -> str:
     return name
 
 
-def _installed_hub_identifiers(profile: Optional[str] = None) -> dict:
-    """identifier -> installed lock entry for hub-installed skills (UI marks installed search
-    results and catalog cards). Scoped to ``profile``'s skills/.hub/lock.json when given —
-    HubLockFile takes an explicit path, sidestepping the import-time LOCK_FILE binding. {} when
-    unreadable.
-
-    Keyed by ``HubLockFile.by_identifier``, so a ClawHub install also answers to the
-    ``clawhub/<slug>`` id a catalog card installs. Search lists a ClawHub skill by its bare
-    slug; a client looks such a hit up under that card id, going by the hit's source."""
-    try:
-        from tools.skills_hub import HubLockFile
-        if _is_current_profile(profile):
-            lock = HubLockFile()
-        else:
-            profile_dir = _resolve_profile_dir(profile.strip())
-            from hermes_constants import get_skills_dir
-            lock = HubLockFile(get_skills_dir(profile_dir) / ".hub" / "lock.json")
-        keys = ("name", "trust_level", "scan_verdict")
-        return {identifier: {k: entry.get(k) for k in keys}
-                for identifier, entry in lock.by_identifier().items()}
-    except HTTPException:
-        raise  # an unknown profile is the scope's 404, not an unreadable lock file
-    except Exception:
-        return {}

@@ -530,21 +530,6 @@ def _plugin_session(provider: str, language: Optional[str], prompt: Optional[str
     return _PluginSession(provider, registered.open_stream_session(language=language, prompt=prompt), on_partial)
 
 
-def streaming_available(stt_config: Optional[dict[str, Any]] = None,
-                        purpose: StreamPurpose = "dictation") -> bool:
-    """Cheap capability probe (no connection): would :func:`open_streaming_session` try a wire?"""
-    from speech.transcription import transcriber as tt
-    cfg = tt._load_stt_config() if stt_config is None else stt_config
-    if not streaming_enabled(cfg, purpose):
-        return False
-    provider = tt._get_provider(cfg)
-    if provider in STREAMING_PROVIDERS:
-        return _builtin_session(provider, cfg, None, None, None) is not None
-    from agent.transcription_registry import get_provider
-    registered = get_provider(provider)
-    return bool(registered is not None and registered.streaming_capable)
-
-
 def open_streaming_session(on_partial: Optional[PartialCallback] = None,
                            stt_config: Optional[dict[str, Any]] = None,
                            purpose: StreamPurpose = "dictation") -> Optional[StreamingSession]:

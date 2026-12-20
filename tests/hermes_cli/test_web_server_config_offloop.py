@@ -121,69 +121,6 @@ class TestRouterOffLoop:
     def _home(self, _isolate_hermes_home):
         pass
 
-    def test_get_skills_loop_stays_responsive_while_profile_lock_held(self):
-        try:
-            import httpx
-        except ImportError:
-            pytest.skip("httpx not installed")
-        from hermes_cli import web_server
-
-        hold_s = 1.0
-        release = threading.Event()
-        acquired = threading.Event()
-
-        def _holder():
-            with _web_server_profiles._SKILLS_PROFILE_LOCK:
-                acquired.set()
-                release.wait(hold_s)
-
-        async def _scenario():
-            holder = threading.Thread(target=_holder)
-            holder.start()
-            # Deterministic gate: wait until the holder has actually taken the
-            # lock before issuing the request (see TestGetConfigOffLoop).
-            loop = asyncio.get_running_loop()
-            assert await loop.run_in_executor(None, acquired.wait, 5), (
-                "holder thread never acquired _SKILLS_PROFILE_LOCK"
-            )
-
-            ticks = 0
-
-            async def _heartbeat(stop: asyncio.Event):
-                nonlocal ticks
-                while not stop.is_set():
-                    await asyncio.sleep(0.02)
-                    ticks += 1
-
-            stop = asyncio.Event()
-            hb = asyncio.create_task(_heartbeat(stop))
-            await asyncio.sleep(0)
-            transport = httpx.ASGITransport(app=web_server.app)
-            try:
-                async with httpx.AsyncClient(
-                    transport=transport, base_url="http://testserver"
-                ) as client:
-                    client.headers[web_server._SESSION_HEADER_NAME] = (
-                        web_server._SESSION_TOKEN
-                    )
-                    resp = await client.get("/api/skills")
-            finally:
-                stop.set()
-                release.set()
-                await hb
-                holder.join()
-
-            assert resp.status_code == 200
-            return ticks
-
-        ticks = asyncio.run(_scenario())
-        assert ticks >= 10, (
-            f"event loop heartbeat only ticked {ticks} time(s) while "
-            "_SKILLS_PROFILE_LOCK was held — GET /api/skills is blocking "
-            "the loop"
-        )
-
-
 class TestConfigMutationLock:
     """Off-loop read-modify-write handlers must not lose concurrent updates.
 

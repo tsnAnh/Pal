@@ -2,7 +2,7 @@
 
 A file committed raw before the repository adopted a clean filter differs from HEAD only through that
 filter. While it is stat-dirty the user's own ``git status`` lists it; a view that wrote back the
-unfiltered refresh would hide it (and the dashboard's ``add -A`` would then skip it)."""
+unfiltered refresh would hide it."""
 
 import os
 import subprocess
@@ -36,18 +36,6 @@ def repo(tmp_path):
     assert "README" in _git(repo, "status", "--porcelain")
     os.utime(repo / "README", (1_000_000_100, 1_000_000_100))
     return repo
-
-
-def test_dashboard_status(repo):
-    from hermes_cli import web_git
-    web_git.repo_status(str(repo))
-    assert "README" in _git(repo, "status", "--porcelain")
-
-
-def test_dashboard_review_list(repo):
-    from hermes_cli import web_git
-    web_git.review_list(str(repo), "working", None)
-    assert "README" in _git(repo, "status", "--porcelain")
 
 
 def test_slash_diff(repo):

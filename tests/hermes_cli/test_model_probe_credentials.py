@@ -34,21 +34,6 @@ def test_model_block_key_is_bound_to_its_own_base_url(monkeypatch):
     assert main_endpoint_key_for("qwen-lab", BASE) == ""
 
 
-def test_model_info_probes_context_length_with_the_configured_key(keyed, monkeypatch):
-    from hermes_cli.web_routers import models as route
-
-    seen = {}
-
-    def probe(**kwargs):
-        seen.update(kwargs)
-        return 262144
-
-    monkeypatch.setattr("agent.model_metadata.get_model_context_length", probe)
-    info = route.get_model_info()
-    assert seen["api_key"] == "lab-key" and seen["config_context_length"] is None
-    assert info["auto_context_length"] == 262144 and info["config_context_length"] == 65536
-
-
 def test_vision_route_fingerprints_the_local_server_with_the_configured_key(keyed, monkeypatch):
     from agent import image_routing
     from hermes_cli.config import load_config
@@ -189,23 +174,12 @@ def _main_endpoint_probe_keys(monkeypatch, provider):
     from hermes_cli.auth_declared_providers import custom_catalog_probe_api_key
     from hermes_cli.config import load_config
     from hermes_cli.runtime_provider import resolve_runtime_provider
-    from hermes_cli.web_routers import models as route
-
     cfg = load_config()
-    seen = {}
-
-    def probe(**kwargs):
-        seen.update(kwargs)
-        return 1
-
-    monkeypatch.setattr("agent.model_metadata.get_model_context_length", probe)
-    route.get_model_info()
     monkeypatch.setattr(image_routing, "_runtime_main", lambda key: "")
     keys = {
         "runtime": resolve_runtime_provider(requested=provider)["api_key"],
         "vision": image_routing._resolve_inference_api_key(cfg, provider),
         "aux": _record_aux_pricing_key(monkeypatch)["api_key"],
-        "model_info": seen["api_key"],
     }
     if provider == "custom":  # the catalog probe serves the bare custom route only
         keys["catalog"] = custom_catalog_probe_api_key(cfg["model"], BASE)
@@ -408,58 +382,3 @@ def test_a_loopback_pool_row_with_a_legacy_short_key_keeps_the_catalog_probe_key
     assert main_endpoint_key_for(cfg["model"], BASE) == ""
     assert custom_catalog_probe_api_key(cfg["model"], BASE) == ""
     assert custom_catalog_probe_api_key(cfg["model"], BASE, minted=False) == ""
-
-
-def test_model_info_probes_a_named_profile_with_that_profiles_key(tmp_path, monkeypatch):
-    """The key lookup runs on the probe worker; it reads the requested profile's ``.env`` and config,
-    not the dashboard process's."""
-    import json
-
-    from hermes_cli import profiles
-    from hermes_cli.web_routers import models as route
-    from hermes_constants import get_hermes_home
-
-    root = get_hermes_home()
-    studio = root / "profiles" / "studio"
-    studio.mkdir(parents=True)
-    (studio / "config.yaml").write_text(json.dumps({"model": dict(MODEL_BLOCK)}), encoding="utf-8")  # JSON is YAML
-    (studio / ".env").write_text("LAB_LLAMA_KEY=studio-key\n", encoding="utf-8")
-    monkeypatch.delenv("LAB_LLAMA_KEY", raising=False)
-    monkeypatch.setattr(profiles, "_get_default_hermes_home", lambda: root)
-    monkeypatch.setattr(profiles, "_get_profiles_root", lambda: root / "profiles")
-    from agent import secret_scope
-    from tui_gateway import launch_profile_policy as lpp
-    monkeypatch.setattr(secret_scope, "_MULTIPLEX_ACTIVE", False)
-    monkeypatch.setattr(lpp, "_snapshot", None)
-
-    seen = {}
-    monkeypatch.setattr("agent.model_metadata.get_model_context_length",
-                        lambda **kwargs: seen.update(kwargs) or 4096)
-    info = route.get_model_info(profile="studio")
-    assert seen["api_key"] == "studio-key" and info["auto_context_length"] == 4096
-
-
-def test_model_info_probes_a_task_local_home_override_with_that_homes_key(monkeypatch):
-    """An unnamed request inside a task-local home override (another profile's) probes that home's
-    endpoint with that home's key, never the launch profile's."""
-    import json
-
-    from hermes_cli.web_routers import models as route
-    from hermes_constants import get_hermes_home, reset_hermes_home_override, set_hermes_home_override
-
-    root = get_hermes_home()
-    studio = root / "profiles" / "studio"
-    studio.mkdir(parents=True)
-    for home, key in ((root, "launch-key"), (studio, "studio-key")):
-        (home / "config.yaml").write_text(json.dumps({"model": dict(MODEL_BLOCK)}), encoding="utf-8")  # JSON is YAML
-        (home / ".env").write_text(f"LAB_LLAMA_KEY={key}\n", encoding="utf-8")
-    monkeypatch.setenv("LAB_LLAMA_KEY", "launch-key")
-    seen = []
-    monkeypatch.setattr("agent.model_metadata.get_model_context_length",
-                        lambda **kwargs: seen.append(kwargs["api_key"]) or 4096)
-    token = set_hermes_home_override(str(studio))
-    try:
-        info = route.get_model_info()
-    finally:
-        reset_hermes_home_override(token)
-    assert seen == ["studio-key"] and info["auto_context_length"] == 4096

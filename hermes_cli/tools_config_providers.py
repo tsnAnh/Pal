@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import copy
 import importlib
 import logging
 from functools import partial
@@ -866,18 +865,6 @@ def config_changes(before: dict, after: dict, prefix: str = "") -> dict:
         if old != new:
             changes[path] = new
     return changes
-
-
-def provider_selection_keys(providers: list, config: dict) -> list:
-    """The config keys picking any of *providers* writes, from the writer itself (each pick dry-run
-    on a copy of *config* and of an empty config, so a key the current config already holds counts)."""
-    keys: set = set()
-    for provider in providers:
-        for base in (config, {}):
-            after = copy.deepcopy(base)
-            _write_provider_selection(provider, after)
-            keys.update(config_changes(base, after))
-    return sorted(keys)
 
 
 def _nous_provider_gate(provider: dict, config: dict, managed_feature, *, force_fresh: bool) -> bool:

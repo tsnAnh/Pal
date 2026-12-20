@@ -210,7 +210,6 @@ def test_clt_stub_never_spawns_web_boot_and_auxiliary_git_callers(tmp_path, monk
         main as hermes_main,
         main_tui_launch,
         source_check,
-        web_git,
     )
     from hermes_cli.web_routers import files as web_files
     from hermes_cli import working_diff
@@ -232,10 +231,6 @@ def test_clt_stub_never_spawns_web_boot_and_auxiliary_git_callers(tmp_path, monk
     doctor_state.check_legacy_desktop_checkout()
 
     assert web_files._fs_git_branch(str(repo)) == ""
-    code, w_out, _w_err = web_git._git(str(repo), ["status"])
-    assert code != 0 and w_out == ""
-    code_w, _wo, _we = web_git._git_write(str(repo), ["status"])
-    assert code_w != 0
 
     monkeypatch.chdir(repo)
     assert hermes_main._resolve_workspace_key() == str(repo)
@@ -340,60 +335,7 @@ def test_clt_stub_plugin_git_falls_back_to_no_git_not_to_the_stub(tmp_path, monk
 
 
 @pytest.mark.platforms("posix")
-def test_clt_stub_skips_gh_calls_that_make_gh_run_git(tmp_path, clt_stub_env):
-    """The review pane's PR refresh, its Create PR and the sidebar's PR badges ask gh about "this
-    repo", which gh answers by running git. With the stub the pane reports gh as not ready, which
-    disables Create PR, and a direct create is refused before gh runs."""
-    from hermes_cli import web_git
-
-    trap_bin, _trap_git, spawn_log = clt_stub_env
-    gh_log = tmp_path / "gh.log"
-    _make_exe(
-        trap_bin / "gh",
-        f"#!/usr/bin/env bash\nprintf '%s\\n' \"$*\" >> {str(gh_log)!r}\n"
-        "[ \"$1\" = auth ] && exit 0\ngit rev-parse --abbrev-ref HEAD >/dev/null 2>&1\nexit 1\n",
-    )
-    repo = tmp_path / "repo"
-    repo.mkdir()
-
-    assert web_git.review_ship_info(str(repo)) == {"ghReady": False, "pr": None}
-    assert web_git.review_pr_list(str(repo), ["main"]) == {"ghReady": False, "prs": []}
-    with pytest.raises(RuntimeError, match="git is not available"):
-        web_git.review_create_pr(str(repo))
-    assert not gh_log.exists(), f"gh was run: {gh_log.read_text()}"
-    assert not spawn_log.exists(), f"git stub was spawned: {spawn_log.read_text()}"
-
-
-@pytest.mark.platforms("posix")
-def test_clt_stub_refuses_direct_review_push(tmp_path, clt_stub_env):
-    from hermes_cli import web_git
-
-    repo = tmp_path / "repo"
-    repo.mkdir()
-    _trap_bin, _trap_git, spawn_log = clt_stub_env
-
-    with pytest.raises(RuntimeError, match="git is not available"):
-        web_git.review_push(str(repo))
-    assert not spawn_log.exists(), f"git stub was spawned: {spawn_log.read_text()}"
-
-
-@pytest.mark.platforms("posix")
-def test_clt_stub_refuses_review_revert(tmp_path, clt_stub_env):
-    from hermes_cli import web_git
-
-    repo = tmp_path / "repo"
-    repo.mkdir()
-    _trap_bin, _trap_git, spawn_log = clt_stub_env
-
-    with pytest.raises(RuntimeError, match="git is not available"):
-        web_git.review_revert(str(repo), "tracked.txt")
-    assert not spawn_log.exists(), f"git stub was spawned: {spawn_log.read_text()}"
-
-
-@pytest.mark.platforms("posix")
 def test_relative_path_entry_is_resolved_against_child_cwd(tmp_path, clt_stub_env, monkeypatch):
-    from hermes_cli import web_git
-
     trap_bin, _trap_git, spawn_log = clt_stub_env
     parent = tmp_path / "parent"
     child = tmp_path / "child"
@@ -403,7 +345,6 @@ def test_relative_path_entry_is_resolved_against_child_cwd(tmp_path, clt_stub_en
     env = {"PATH": f"bin{os.pathsep}{trap_bin}"}
 
     assert _subprocess_compat.bounded_probe_run(["git", "status"], timeout=5, env=env, cwd=child) is None
-    assert web_git._run(["git", "status"], str(child), 5, env) is None
     assert not spawn_log.exists(), f"git stub was spawned: {spawn_log.read_text()}"
 
     _make_exe(child / "bin" / "git", "#!/usr/bin/env bash\necho child-ok\n")
@@ -453,20 +394,6 @@ def test_git_context_reference_resolves_relative_path_entries_from_the_repo(tmp_
     ref = context_references.ContextReference(kind="diff", target="", raw="@diff", start=0, end=5)
     err, block = context_references._expand_git_reference(ref, repo, ["diff"], "git diff")
     assert err == "@diff: git is not available" and block is None
-    assert not spawn_log.exists(), f"git stub was spawned: {spawn_log.read_text()}"
-
-
-@pytest.mark.platforms("posix")
-def test_clt_stub_never_spawns_review_commit_identity_or_commit(tmp_path, clt_stub_env):
-    """The review pane's commit reads the identity with ``git var`` before any ``_git_in`` call."""
-    from hermes_cli import web_git
-
-    repo = tmp_path / "repo"
-    repo.mkdir()
-    _trap_bin, _trap_git, spawn_log = clt_stub_env
-
-    with pytest.raises(RuntimeError):
-        web_git.review_commit(str(repo), "message", False)
     assert not spawn_log.exists(), f"git stub was spawned: {spawn_log.read_text()}"
 
 

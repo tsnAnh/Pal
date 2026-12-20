@@ -6,10 +6,9 @@ to verify it behaves like a PTY you can read/write/resize/close, then a small
 set of platform-fallback assertions (``is_available``, ``PtyUnavailableError``)
 that run on every OS so the import surface stays exercised in CI.
 
-The bridge is the ConPTY backend behind the dashboard ``/chat`` tab — see
-``hermes_cli/web_server.py`` ``/api/pty`` handler — so these tests are the
-unit-level half of the integration check that the dashboard chat pane is
-actually live on native Windows.
+The bridge is the ConPTY backend behind the host terminal (``/api/host-terminal``),
+so these tests are the unit-level half of the check that it is live on native
+Windows.
 """
 
 from __future__ import annotations
@@ -538,9 +537,9 @@ class TestWinPtyBridgeClose:
         assert bridge.is_alive(), f"child pid {pid} not alive before close"
         bridge.close()
         # The bridge itself reports liveness via pywinpty.isalive(), which is
-        # the same probe the dashboard PTY reader uses to decide when to stop
+        # the same probe the PTY reader uses to decide when to stop
         # forwarding bytes — verifying that flips to False is the contract
-        # that matters for /api/pty.
+        # that matters for the host terminal.
         deadline = time.monotonic() + 5.0
         while bridge.is_alive() and time.monotonic() < deadline:
             time.sleep(0.1)

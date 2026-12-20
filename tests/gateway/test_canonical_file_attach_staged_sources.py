@@ -7,11 +7,9 @@ the session's ``attachments/``. The receipt is only a claim: a deleted source pr
 backend's install, a missing source or an oversized file must never be copied, and a failed copy must
 leave the upload in place for a retry.
 """
-import io
 import os
 from pathlib import Path
 import shutil
-import time
 from types import SimpleNamespace
 import uuid
 
@@ -76,10 +74,8 @@ async def owner(tmp_path, monkeypatch):
     assert 'result' in resumed, resumed
 
     def upload(home=tmp_path, payload=b'browser payload'):
-        # Exactly the Webapp upload route: publish into the profile home, return its receipt.
-        from hermes_cli.staged_uploads import publish_staged_upload, staged_upload_descriptor
-        path = publish_staged_upload(io.BytesIO(payload), home, 'notes.txt')
-        return staged_upload_descriptor(path, home)
+        from tests.gateway.staged_upload_harness import staged_receipt
+        return staged_receipt(home, payload, 'notes.txt')
 
     async def attach(receipt, connection=host, **extra):
         reply = await connection.dispatch({'id': 'attach', 'method': 'file.attach', 'params': {
@@ -191,9 +187,8 @@ async def home_in_workspace(request, tmp_path, monkeypatch):
     assert 'result' in resumed, resumed
 
     def upload(payload):
-        from hermes_cli.staged_uploads import publish_staged_upload, staged_upload_descriptor
-        path = publish_staged_upload(io.BytesIO(payload), home, 'notes.txt')
-        return staged_upload_descriptor(path, home)
+        from tests.gateway.staged_upload_harness import staged_receipt
+        return staged_receipt(home, payload, 'notes.txt')
 
     async def attach(params):
         reply = await host.dispatch({'id': 'attach', 'method': 'file.attach', 'params': {
@@ -205,11 +200,11 @@ async def home_in_workspace(request, tmp_path, monkeypatch):
 
 @pytest.mark.asyncio
 @pytest.mark.parametrize('by', ['receipt', 'path'])
-async def test_a_pick_in_a_workspace_holding_the_profile_home_outlives_upload_pruning(home_in_workspace, by):
-    """A staged upload is a temporary copy the upload route prunes after 7 days, never a workspace
-    file: a pick is copied into ``attachments/`` even when the session's workspace holds the profile
-    home, so its ``@file:`` ref still names the file after the next upload prunes ``uploads/``. That
-    holds for the receipt and for the staged path an install without an id attaches instead."""
+async def test_a_pick_in_a_workspace_holding_the_profile_home_outlives_its_staged_copy(home_in_workspace, by):
+    """A staged upload is a temporary copy, never a workspace file: a pick is copied into
+    ``attachments/`` even when the session's workspace holds the profile home, so its ``@file:`` ref
+    still names the file once ``uploads/`` loses the staged copy. That holds for the receipt and for
+    the staged path an install without an id attaches instead."""
     receipt = home_in_workspace.upload(b'what the user picked')
     params = {'staged_upload': receipt} if by == 'receipt' else {'path': receipt['path']}
     attached = await home_in_workspace.attach(params)
@@ -217,12 +212,7 @@ async def test_a_pick_in_a_workspace_holding_the_profile_home_outlives_upload_pr
     stored = Path(attached['path'])
     assert attached['uploaded'] is True and stored.parent == (home_in_workspace.home / 'attachments').resolve(), attached
 
-    # Eight days on, the user picks another file in the browser: the upload prunes stale picks.
-    week_ago = time.time() - 8 * 24 * 60 * 60
-    os.utime(receipt['path'], (week_ago, week_ago))
-    home_in_workspace.upload(b'another pick')
-
-    assert not Path(receipt['path']).exists()
+    Path(receipt['path']).unlink()
     assert stored.read_bytes() == b'what the user picked'
 
 

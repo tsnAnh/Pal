@@ -1,9 +1,7 @@
-"""Best-effort WebSocket publisher transport for the PTY-side gateway.
+"""Best-effort WebSocket publisher transport for a ``tui_gateway.entry`` given a sidecar URL.
 
-The dashboard's `/api/pty` spawns `hermes --tui`, which spawns ``tui_gateway.entry`` — three
-processes from the dashboard server. To surface events in the sidebar (`/api/events`), that gateway
-opens a back-WS to the dashboard at startup and mirrors every emit through this transport as
-newline-framed JSON (no JSON-RPC envelope; ``/api/pub`` rebroadcasts bytes verbatim). Failure mode:
+When launched with one, the gateway opens a back-WS to it at startup and mirrors every emit through
+this transport as newline-framed JSON (no JSON-RPC envelope). Failure mode:
 silent — the agent loop must never block on the sidecar: ``send`` runs on a daemon thread, ``write``
 returns after enqueueing (drop when full), a dead WS short-circuits all later writes.
 """

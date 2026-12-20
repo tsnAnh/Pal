@@ -34,10 +34,6 @@ def gateway(tmp_path_factory):
     # The port check is under test, not the session relay: with ``dashboard.sessions`` unset (gateway),
     # serve's relay dials this home's gateway as soon as it starts, by design.
     with live_gateway(tmp_path_factory.mktemp("gateway-elsewhere"), config={"dashboard": {"sessions": "legacy"}}) as live:
-        dist = live.user / "dist"
-        dist.mkdir()
-        (dist / "index.html").write_text("<!doctype html><title>old dashboard</title>", encoding="utf-8")
-        live.env["HERMES_WEB_DIST"] = str(dist)
         yield live
 
 

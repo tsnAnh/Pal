@@ -113,9 +113,8 @@ class GatewayDashboardMount:
         web.app.state.bound_port = self._state.bound_port
         web.app.state.loopback_companion = getattr(self._state, "loopback_companion", None)
         if webapp is not None:
-            # The browser-hosted Desktop: its bundle at /, its routes (launch handoff, socket tickets,
-            # host terminal) on, and the browser credential kept in the home so tabs survive a restart.
-            # The page itself still never carries the credential (the webapp surface withholds it).
+            # The Webapp surface: its routes (launch handoff, socket tickets, host terminal) on, and the
+            # browser credential kept in the home so it survives a restart (the surface withholds it).
             # Preserve an explicitly provisioned HERMES_DASHBOARD_SESSION_TOKEN so loopback token
             # clients keep working without letting browser sign-out rotate or expose it.
             web.app.state.ui_surface = "webapp"
@@ -163,7 +162,7 @@ class GatewayDashboardMount:
                 raise RuntimeError(f"dashboard web module unavailable: {self._web_import_error}")
             import importlib
             # The gateway is never the headless ``hermes serve`` backend: clear an inherited flag
-            # before importing ``web_server`` so ``mount_spa()`` never disables the Webapp (#158262).
+            # before importing ``web_server`` so the listener never runs as that backend (#158262).
             for key in [k for k in os.environ if k.upper() == "HERMES_SERVE_HEADLESS"]:
                 os.environ.pop(key, None)
             try:

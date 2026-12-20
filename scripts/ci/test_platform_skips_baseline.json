@@ -6,7 +6,6 @@
   "tests/e2e/core/dashboard/test_api_session_chat_limits.py": 1,
   "tests/e2e/core/dashboard/test_dashboard_auth.py": 1,
   "tests/e2e/core/dashboard/test_dashboard_profiles.py": 1,
-  "tests/e2e/core/dashboard/test_dashboard_pty.py": 1,
   "tests/e2e/core/dashboard/test_dashboard_sessions.py": 1,
   "tests/e2e/core/delivery/test_cron_virtual_clock_soak.py": 1,
   "tests/e2e/core/delivery/test_messaging_exactly_once.py": 1,

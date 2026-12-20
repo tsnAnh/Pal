@@ -969,8 +969,7 @@ def _start_gateway_own_process_env() -> None:
 
     Set here (not at import) so incidental ``gateway.run`` imports from CLI code do not poison
     the caller. The gateway is never the headless ``hermes serve`` backend: dropping an inherited
-    ``HERMES_SERVE_HEADLESS`` prevents ``mount_spa()`` from installing the headless 404 catch-all
-    on the Webapp listener and stops the gateway's children from carrying the flag on (#158262).
+    ``HERMES_SERVE_HEADLESS`` stops the gateway's children from carrying the flag on (#158262).
     """
     os.environ["HERMES_EXEC_ASK"] = "1"
     for key in [k for k in os.environ if k.upper() == "HERMES_SERVE_HEADLESS"]:

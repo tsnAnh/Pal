@@ -280,14 +280,12 @@ def test_cross_endpoint_and_cross_plugin_scope_isolation(plugin_webapp):
         subprotocols=_plugin_protocols(probe_ticket),
     )
 
-    # 2. A plugin ticket cannot open /api/ws, /api/host-terminal, voice streams, or /api/events.
+    # 2. A plugin ticket cannot open /api/ws or /api/console.
     for path, subprotocols in (
         ("/api/ws?native_dial=browser", ["hermes-gateway-v1", f"hermes-gateway-ticket.{_mint_plugin(client, 'probe')}"]),
         ("/api/ws?native_dial=browser", _plugin_protocols(_mint_plugin(client, "probe"))),
         (f"/api/ws?ticket={_mint_plugin(client, 'probe')}", None),
-        (f"/api/audio/speak-stream?ticket={_mint_plugin(client, 'probe')}", None),
-        (f"/api/audio/transcribe-stream?ticket={_mint_plugin(client, 'probe')}", None),
-        (f"/api/events?channel=c1&ticket={_mint_plugin(client, 'probe')}", None),
+        (f"/api/console?ticket={_mint_plugin(client, 'probe')}", None),
     ):
         if subprotocols is None:
             _expect_refused(client, f"ws://localhost{path}", headers=_origin())
@@ -498,7 +496,6 @@ def test_real_kanban_plugin_events_ws_opens_with_plugin_ticket_on_webapp(tmp_pat
     """End-to-end check against the real bundled Kanban plugin router (unmodified): its
     ``/api/plugins/kanban/events`` socket opens with a browser plugin ticket and rejects ``?token=``
     on the Webapp surface."""
-    from hermes_cli import web_server
     from hermes_cli.dashboard_auth.ws_tickets import _reset_for_tests
 
     _reset_for_tests()

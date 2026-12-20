@@ -41,7 +41,6 @@ def _stamp(path: Path) -> Optional[tuple[int, int, int]]:
 
 
 def _teardown(changed: list[str], removed: list[str]) -> None:
-    from hermes_cli import gateway_connections_oauth as oauth
     from hermes_cli import gateway_connections_reach as reach
     from hermes_cli import gateway_connections_ssh as ssh
     from hermes_cli.web_routers.webapp_relay_proxy import close_gateway_sockets
@@ -50,7 +49,7 @@ def _teardown(changed: list[str], removed: list[str]) -> None:
     # the rest open or stop the watcher.
     steps = ([(close_gateway_sockets, i) for i in [*changed, *removed]]
              + [(reach.forget, i) for i in removed]
-             + [(ssh.disconnect, i) for i in changed] + [(oauth.cancel_sign_in, i) for i in changed])
+             + [(ssh.disconnect, i) for i in changed])
     for step, connection_id in steps:
         try:
             step(connection_id)

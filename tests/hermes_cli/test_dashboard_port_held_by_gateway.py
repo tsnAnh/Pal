@@ -19,10 +19,6 @@ pytestmark = pytest.mark.platforms("linux")
 @pytest.fixture(scope="module")
 def gateway(tmp_path_factory):
     with live_gateway(tmp_path_factory.mktemp("gateway-holds-port")) as live:
-        dist = live.user / "dist"
-        dist.mkdir()
-        (dist / "index.html").write_text("<!doctype html><title>old dashboard</title>", encoding="utf-8")
-        live.env["HERMES_WEB_DIST"] = str(dist)  # the old dashboard's bundle, so it gets to its bind
         yield live
 
 

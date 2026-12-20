@@ -539,8 +539,8 @@ def recommended_nous_default_model() -> dict[str, Any]:
     then (free tier) to the rows the tier may select, then :func:`pick_silent_default_model`.
     Contacts the Portal for a fresh tier read, so never call it on a hot path. Returns
     ``{"provider": "nous", "model": str, "free_tier": bool}``; ``model`` may be ``""`` when nothing
-    is selectable (callers degrade). Shared by ``GET /api/model/recommended-default`` and the
-    sign-in completion in ``hermes_cli.anon_auth`` so both land on the same model.
+    is selectable (callers degrade). Used by the
+    sign-in completion in ``hermes_cli.anon_auth``.
     """
     from hermes_cli import model_picker_usage, models_pricing as mp
     from hermes_cli.auth import get_provider_auth_state

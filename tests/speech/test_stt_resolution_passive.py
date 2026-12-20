@@ -87,11 +87,9 @@ def test_chosen_cloud_provider_without_a_key_names_that_key(no_faster_whisper, m
 
 
 def test_a_failed_install_reports_its_reason_and_runs_once_per_dictation(monkeypatch, clip):
-    """An install that ran but needs a restart (or was refused) must say so, not "not installed";
-    and one dictation (warm-up at recording start, then transcription) runs it once, not twice."""
+    """An install that ran but needs a restart (or was refused) must say so, not "not installed"."""
     from pm.package import InstallError
     from speech.transcription import local
-    from speech.transcription.lease import warm_stt_provider
 
     installs: list[str] = []
 
@@ -109,12 +107,10 @@ def test_a_failed_install_reports_its_reason_and_runs_once_per_dictation(monkeyp
     monkeypatch.setattr(local._ilu, "find_spec", lambda _name: None)
     _explicit(monkeypatch, transcription_tools, "local")
 
-    warmed = warm_stt_provider()
     result = transcription_tools.transcribe_audio(clip)
 
     assert installs == ["stt-whisper"]
-    for message in (warmed["error"], result["error"]):
-        assert "restart Hermes" in message
+    assert "restart Hermes" in result["error"]
 
 
 def test_an_install_that_succeeded_elsewhere_ends_the_backoff(monkeypatch):
@@ -136,13 +132,3 @@ def test_an_install_that_succeeded_elsewhere_ends_the_backoff(monkeypatch):
     assert transcription_tools._HAS_FASTER_WHISPER is True
 
 
-def test_autodetect_names_the_credential_it_bills_and_an_off_state(monkeypatch):
-    """Unset + OpenAI only ever rides the managed gateway (a direct key is never billed by
-    default), so the report names Nous; with speech-to-text off there is nothing to autodetect."""
-    monkeypatch.setattr(transcription_tools, "_action_provider", lambda _cfg: "openai")
-
-    assert transcription_tools.auto_stt_provider({"enabled": True}) == "nous"
-    monkeypatch.setenv("OPENAI_API_KEY", "sk-direct")
-    assert transcription_tools.auto_stt_provider({"enabled": True}) == "nous"
-    assert transcription_tools.auto_stt_provider({"enabled": False}) == "disabled"
-    assert transcription_tools.auto_stt_provider({"enabled": True, "provider": "groq"}) is None

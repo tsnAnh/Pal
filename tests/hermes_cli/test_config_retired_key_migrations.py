@@ -357,21 +357,3 @@ class TestNewerStamp:
         assert raw["security"]["tirith_enabled"] is True
 
 
-def test_raw_config_editor_maps_an_expected_refusal(tmp_path, monkeypatch):
-    """PUT /api/config/raw says why an expected refusal saved nothing (409 here), not a 500."""
-    from starlette.testclient import TestClient
-    from hermes_cli import config as config_mod
-    from hermes_cli.config_backend import ConfigWriteError
-    from hermes_cli.web_server import _SESSION_HEADER_NAME, _SESSION_TOKEN, app
-
-    monkeypatch.setenv("HERMES_HOME", str(tmp_path))
-
-    def lost_race(*_a, **_kw):
-        raise ConfigWriteError("config.yaml changed underneath this save", code="config_version_conflict")
-
-    monkeypatch.setattr(config_mod, "save_config", lost_race)
-    r = TestClient(app, raise_server_exceptions=False).put(
-        "/api/config/raw", json={"yaml_text": "display:\n  skin: ares\n"},
-        headers={_SESSION_HEADER_NAME: _SESSION_TOKEN})
-    assert r.status_code == 409, (r.status_code, r.text)
-    assert "changed underneath" in r.json()["detail"]

@@ -1,7 +1,7 @@
-"""The ``/api/cloud/agents*`` operations, on the install account.
+"""Start a Cloud machine and mint its pass, on the install account.
 
-Each takes ``account`` (the account id from the Machines snapshot or a row; None = the install
-account; any other id is 404 ``unknown_account``), resolves the install bearer
+Each takes ``account`` (an account id; None = the install account; any other id is
+``unknown_account``), resolves the install bearer
 (:func:`accounts.session_for`) and calls the portal with it.
 """
 
@@ -12,10 +12,6 @@ from typing import Any, Optional
 from hermes_cli.cloud_agents import accounts, machines, passes, portal
 from hermes_cli.cloud_agents.portal import CloudAgentsError
 from hermes_cli.cloud_agents.self_id import SelfIdentity, own_identity
-
-
-def discover(org: Optional[str] = None, account: Optional[str] = None) -> dict[str, Any]:
-    return portal.discover(accounts.session_for(account)[1], org)
 
 
 def start_agent(agent_id: str, account: Optional[str] = None,
@@ -30,13 +26,6 @@ def start_agent(agent_id: str, account: Optional[str] = None,
         raise
     machines.relist(owner, session, is_self or own_identity())
     return started
-
-
-def connect_agent(agent_id: str, account: Optional[str] = None,
-                  is_self: Optional[SelfIdentity] = None) -> dict[str, Any]:
-    """Reconnect a previously disconnected machine: clear suppression and re-save its connection."""
-    owner, session = accounts.session_for(account)
-    return machines.reconnect(owner, session, agent_id, is_self or own_identity())
 
 
 def mint_agent_token(agent_id: str, account: Optional[str] = None, rejected: str = "",

@@ -96,7 +96,7 @@ def _seed_file(client, root, name="out/hello.txt"):
     return file_path
 
 
-@pytest.mark.parametrize("endpoint", ["/api/files/upload", "/api/fs/write-text"])
+@pytest.mark.parametrize("endpoint", ["/api/files/upload"])
 def test_atomic_write_failure_preserves_original(forced_files_client, monkeypatch, endpoint):
     import utils.files
 
@@ -139,40 +139,6 @@ def test_upload_overwrite_keeps_the_file_group(forced_files_client):
     assert response.status_code == 200, response.text
     assert target.read_bytes() == b"new"
     assert target.stat().st_gid == other
-
-
-def test_write_text_does_not_reuse_a_precreated_staging_name(forced_files_client):
-    """The staging file is created exclusively under an unpredictable name: a file another user
-    planted at the old ``.<name>.hermes-tmp-<pid>`` sibling is neither written through nor kept."""
-    import os
-
-    client, root = forced_files_client
-    target = _seed_file(client, root)
-    planted = target.with_name(f".{target.name}.hermes-tmp-{os.getpid()}")
-    planted.write_text("planted", encoding="utf-8")
-
-    response = client.post("/api/fs/write-text", json={"path": str(target), "content": "new"})
-
-    assert response.status_code == 200, response.text
-    assert target.read_text(encoding="utf-8") == "new"
-    assert planted.read_text(encoding="utf-8") == "planted"
-
-
-@pytest.mark.platforms("posix")
-def test_write_text_keeps_the_file_mode(forced_files_client):
-    """The staged temp starts at 0600; an existing file keeps its own bits across the replace."""
-    import stat
-
-    client, root = forced_files_client
-    target = _seed_file(client, root)
-    target.chmod(0o751)
-
-    response = client.post("/api/fs/write-text", json={"path": str(target), "content": "new"})
-
-    assert response.status_code == 200, response.text
-    assert stat.S_IMODE(target.stat().st_mode) == 0o751
-
-
 
 
 @pytest.mark.parametrize("client_fixture", ["local_files_client", "forced_files_client"])
@@ -509,39 +475,6 @@ def test_managed_reads_reject_docker_mount_outside_locked_root(
 
 
 _PNG = base64.b64encode(b"\x89PNG\r\n\x1a\n" + b"\0" * 16).decode()
-
-
-def test_a_locked_root_still_reads_back_the_images_the_browser_just_uploaded(
-    forced_files_client, monkeypatch, tmp_path,
-):
-    """With ``HERMES_DASHBOARD_FILES_ROOT`` naming a folder that does not hold the profile home, a
-    pasted image (``<home>/cache/images``) and a picked file (``<home>/uploads/web-*``) still read
-    back through ``/api/fs/read-data-url`` to be sent: they are files this server wrote for the
-    browser, not part of the managed tree. Every other file in the profile home stays outside the
-    read boundary."""
-    client, _root = forced_files_client
-    # A picked file arrives through the Webapp's upload route, which exists only on the Webapp.
-    monkeypatch.setattr(web_server.app.state, "ui_surface", "webapp", raising=False)
-    home = tmp_path / "hermes-home"
-    home.mkdir()
-    monkeypatch.setenv("HERMES_HOME", str(home))
-    (home / "uploads").mkdir()
-    (home / "uploads" / "notes.txt").write_text("not a staged upload", encoding="utf-8")
-    (home / "memories.md").write_text("profile file", encoding="utf-8")
-
-    pasted = client.post(
-        "/api/chat/image-upload", json={"data_url": f"data:image/png;base64,{_PNG}", "filename": "p.png"},
-    )
-    assert pasted.status_code == 200, pasted.text
-    picked = client.post("/api/chat/file-upload", files={"file": ("shot.png", base64.b64decode(_PNG), "image/png")})
-    assert picked.status_code == 200, picked.text
-
-    for uploaded in (pasted.json()["path"], picked.json()["path"]):
-        read_back = client.get("/api/fs/read-data-url", params={"path": uploaded})
-        assert read_back.status_code == 200, (uploaded, read_back.text)
-        assert read_back.json()["dataUrl"] == f"data:image/png;base64,{_PNG}"
-    for other in (home / "uploads" / "notes.txt", home / "memories.md"):
-        assert client.get("/api/fs/read-data-url", params={"path": str(other)}).status_code == 403
 
 
 def test_query_token_does_not_authenticate_other_endpoints(forced_files_client):
@@ -942,63 +875,6 @@ def _names(client, folder):
     return [e["name"] for e in client.get("/api/files", params={"path": str(folder)}).json().get("entries", [])]
 
 
-def test_the_migration_backups_and_record_are_refused_like_env(forced_files_client, monkeypatch):
-    """A backend migration's backups (the copy of .env, a hand-started backend's environment and command line)
-    and its record, directly under a Hermes home or a profile home, are refused exactly as .env is: never
-    listed, read, streamed, downloaded or written. Matched without regard to case."""
-    client, root = forced_files_client
-    home = root / "hermes-home"
-    monkeypatch.setenv("HERMES_HOME", str(home))
-    profile = home / "profiles" / "work"
-    (home / ".env").parent.mkdir(parents=True)
-    (home / ".env").write_text("OPENAI_API_KEY=fixture-only\n", encoding="utf-8")
-    (home / "notes.txt").write_text("ordinary\n", encoding="utf-8")
-    env = _route_codes(client, home / ".env")
-    assert env == [403, 403, 403]
-    for base, folder_name, record_name in ((home, "backend_migration", "backend_migration.json"),
-                                           (profile, "backend_migration", "backend_migration.json"),
-                                           (home / "profiles" / "case", "Backend_Migration", "BACKEND_MIGRATION.json")):
-        folder = base / folder_name
-        folder.mkdir(parents=True)
-        (base / record_name).write_text('{"state": "done"}\n', encoding="utf-8")
-        for name in _MIGRATION_BACKUPS:
-            (folder / name).write_text("HERMES_DASHBOARD_BASIC_AUTH_PASSWORD=fixture-only\n", encoding="utf-8")
-
-        assert folder_name not in _names(client, base) and record_name not in _names(client, base), base
-        assert _names(client, folder) == []
-        for path in (base / record_name, *(folder / n for n in _MIGRATION_BACKUPS)):
-            assert _route_codes(client, path) == env, path
-            written = client.post("/api/fs/write-text", json={"path": str(path), "content": "x"})
-            assert written.status_code == 403, (path, written.text)
-    assert "notes.txt" in _names(client, home)
-    assert client.get("/api/files/read", params={"path": str(home / "notes.txt")}).status_code == 200
-
-
-def test_an_unrelated_projects_backend_migration_names_are_ordinary_files(forced_files_client, monkeypatch):
-    """Outside a Hermes home the two names are a project's own: listed, read, downloaded and written as any file
-    (nothing changes for a user who never migrated)."""
-    client, root = forced_files_client
-    monkeypatch.setenv("HERMES_HOME", str(root / "hermes-home"))
-    project = root / "work" / "some-project"
-    (project / "backend_migration").mkdir(parents=True)
-    readme = project / "backend_migration" / "README.md"
-    record = project / "backend_migration.json"
-    readme.write_text("# how we migrated our backend\n", encoding="utf-8")
-    record.write_text('{"steps": []}\n', encoding="utf-8")
-
-    (project / "OTHER.md").write_text("# ordinary\n", encoding="utf-8")
-    (project / "other.json").write_text("{}\n", encoding="utf-8")
-
-    assert {"backend_migration", "backend_migration.json"} <= set(_names(client, project))
-    assert _names(client, project / "backend_migration") == ["README.md"]
-    for path, ordinary in ((readme, project / "OTHER.md"), (record, project / "other.json")):
-        assert _route_codes(client, path) == _route_codes(client, ordinary), path
-        assert _route_codes(client, path)[:2] == [200, 200], path
-        written = client.post("/api/fs/write-text", json={"path": str(path), "content": "edited\n"})
-        assert written.status_code == 200, written.text
-        assert path.read_text(encoding="utf-8") == "edited\n"
-
-
 def test_git_branch_decodes_utf8_under_a_gbk_default_codec(tmp_path, monkeypatch):
     """#83851: the Desktop polls ``/api/fs/default-cwd``; on zh-CN Windows the serve process's default
     subprocess codec is cp936, and git's UTF-8 output (branch names, localized stderr) raised
@@ -1289,35 +1165,6 @@ def test_managed_writes_allow_a_plain_chain_of_exactly_the_hop_bound(forced_file
         previous = link
 
     assert _refused_writes(client, previous) == (200, 200)
-
-
-@pytest.mark.require_symlinks
-def test_managed_writes_refuse_a_dangling_symlink_whose_target_is_outside_the_root(forced_files_client, tmp_path):
-    """A dangling link does not exist, so containment must use the path a write would publish."""
-    client, root = forced_files_client
-    root.mkdir(parents=True, exist_ok=True)
-    outside = tmp_path / "outside-secret.txt"
-    link = root / "draft.txt"
-    link.symlink_to(outside)
-
-    assert _refused_writes(client, link) == (403, 403)
-    assert not outside.exists()
-    assert link.is_symlink()
-
-    saved = client.post("/api/fs/write-text", json={"path": str(link), "content": "EVIL"})
-    assert saved.status_code == 403
-    assert not outside.exists()
-    assert link.is_symlink()
-
-    inside = root / "created.txt"
-    alias = root / "alias.txt"
-    alias.symlink_to(inside)
-    created = client.post("/api/files/upload", json={
-        "path": str(alias), "data_url": "data:text/plain;base64,aGVsbG8=", "overwrite": True,
-    })
-    assert created.status_code == 200
-    assert inside.read_text() == "hello"
-    assert alias.is_symlink()
 
 
 @contextlib.contextmanager

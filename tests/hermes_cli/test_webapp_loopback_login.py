@@ -141,10 +141,9 @@ def test_loopback_webapp_login_page_explains_hermes_webapp_without_forms(loopbac
     assert browser.get("/api/auth/providers", headers=token_headers).status_code == 200
     assert browser.get("/api/auth/providers", headers=token_headers).json() == {"providers": []}
 
-    # GET / stays non-redirecting, withholds _SESSION_TOKEN, and stays authRequired=false.
+    # GET / stays non-redirecting and withholds _SESSION_TOKEN.
     root = browser.get("/", follow_redirects=False)
-    assert root.status_code == 200
-    assert "window.__HERMES_AUTH_REQUIRED__=false;" in root.text
+    assert root.status_code == 404
     assert loopback_webapp.server._SESSION_TOKEN not in root.text
 
     clear_providers()
@@ -252,8 +251,7 @@ def test_loopback_webapp_rejects_replayed_session_cookies_across_rest_and_host_t
     assert peer.post("/api/webapp/window-ticket").status_code == 401
 
     root = peer.get("/", follow_redirects=False)
-    assert root.status_code == 200
-    assert "window.__HERMES_AUTH_REQUIRED__=false;" in root.text
+    assert root.status_code == 404
     assert loopback_webapp.server._SESSION_TOKEN not in root.text
 
 
@@ -393,8 +391,7 @@ def test_gateway_dashboard_mount_loopback_webapp_stays_launch_link_only(tmp_path
                 assert (await client.post("/api/webapp/socket-ticket?socket=host-terminal")).status_code == 401
 
                 root = await client.get("/")
-                assert root.status_code == 200
-                assert "window.__HERMES_AUTH_REQUIRED__=false;" in root.text
+                assert root.status_code == 404
                 assert web._SESSION_TOKEN not in root.text
 
                 assert (await client.get("/api/profiles", headers=headers)).status_code == 200

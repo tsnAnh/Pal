@@ -181,8 +181,6 @@ def completion(tmp_path, monkeypatch):
                         }))
                         return Runner(name, base_env)
                     pm.ensure = provision
-                    web = source_build.build_source_web
-                    source_build.build_source_web = lambda root, **kwargs: web(root, icons=root, **kwargs)
                     build = source_build.build_update_products
                     def build_products(root, *, desktop):
                         (root / 'desktop-build.json').write_text(json.dumps(desktop), encoding='utf-8')

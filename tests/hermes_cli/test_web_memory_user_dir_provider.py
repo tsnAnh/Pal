@@ -79,19 +79,6 @@ def user_dir_honcho(monkeypatch, tmp_path, _isolate_hermes_home):
     return plugin_dir
 
 
-def test_user_dir_host_block_provider_serves_its_declared_config(user_dir_honcho):
-    from starlette.testclient import TestClient
-
-    from hermes_cli.web_server import _SESSION_HEADER_NAME, _SESSION_TOKEN, app
-
-    client = TestClient(app, headers={_SESSION_HEADER_NAME: _SESSION_TOKEN})
-    resp = client.get("/api/memory/providers/honcho/config", params={"surface": "declared"})
-
-    assert resp.status_code == 200, resp.text
-    (field,) = resp.json()["fields"]
-    assert (field["key"], field["value"]) == ("workspace", "from-user-dir")
-
-
 def test_user_dir_provider_oauth_flow_resolves_from_its_directory(user_dir_honcho):
     from hermes_cli.memory_oauth import _resolve_flow
 

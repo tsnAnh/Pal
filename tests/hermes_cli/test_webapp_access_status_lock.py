@@ -36,7 +36,7 @@ def test_a_status_poll_waiting_on_the_gateway_does_not_block_a_skills_request(mo
     status.start()
     try:
         assert in_control.wait(timeout=10), "the status route never reached the gateway query"
-        skills = threading.Thread(target=_get, args=("skills", "/api/skills"), daemon=True)
+        skills = threading.Thread(target=_get, args=("skills", "/api/config"), daemon=True)
         skills.start()
         skills.join(timeout=10)
         assert not skills.is_alive(), "a skills request waited on the status poll's gateway query"

@@ -16,14 +16,12 @@ from hermes_cli import webapp
 def _workspace_tree(root: Path) -> None:
     (root / "apps" / "desktop").mkdir(parents=True)
     (root / "apps" / "shared").mkdir(parents=True)
-    (root / "web").mkdir()
     (root / "ui-tui").mkdir()
     (root / "package.json").write_text('{"private":true}', encoding="utf-8")
     (root / "package-lock.json").write_text("locked\n", encoding="utf-8")
     for path in (
         root / "apps" / "desktop" / "package.json",
         root / "apps" / "shared" / "package.json",
-        root / "web" / "package.json",
         root / "ui-tui" / "package.json",
     ):
         path.write_text("{}", encoding="utf-8")
@@ -239,21 +237,3 @@ def test_no_bundle_is_marked_out_of_date_before_one_is_built(tmp_path: Path):
 
     assert webapp.mark_webapp_stale(tmp_path) is False
     assert sorted(tmp_path.rglob("*")) == install_tree
-
-
-def test_dashboard_and_webapp_builds_share_the_workspace_lock(tmp_path: Path, monkeypatch):
-    """While the Dashboard builder holds its lock, the Webapp build lock on the same checkout is taken."""
-    from pm.filesystem import lock_fd
-    from hermes_cli import main_web_build
-
-    _workspace_tree(tmp_path)
-    webapp_lock_free = []
-
-    def build_while_locked(_web_dir, *, fatal=False):
-        with (tmp_path / webapp._LOCK_NAME).open("ab") as contender:
-            webapp_lock_free.append(lock_fd(contender.fileno(), wait=False))
-        return True
-
-    monkeypatch.setattr(main_web_build, "_do_build_web_ui", build_while_locked)
-    assert main_web_build._build_web_ui(tmp_path / "web") is True
-    assert webapp_lock_free == [False]

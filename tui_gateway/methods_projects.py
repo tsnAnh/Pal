@@ -214,16 +214,6 @@ def _repo_discovery_policy_is_default(policy: dict) -> bool:
         _repo_discovery_policy(DEFAULT_CONFIG["desktop"]))
 
 
-def reconcile_repo_discovery_policy(conn, policy: dict) -> bool:
-    """Drop stale cached discovery rows whenever the active repo_scan_* policy changed."""
-    from hermes_cli import projects_db as pdb
-    return pdb.reconcile_discovered_repos_policy(
-        conn,
-        _repo_discovery_policy_key(policy),
-        preserve_unversioned=_repo_discovery_policy_is_default(policy),
-    )
-
-
 def _scan_discovered_repos_remote(conn, policy: dict) -> bool:
     """Backend-side disk scan of the policy roots into the discovery cache. Best-effort:
     failures log and leave the cache untouched. True only when the scan is authoritative

@@ -1122,8 +1122,7 @@ def settle_after_upgrade(account_state: dict[str, Any]) -> dict[str, Any]:
     = welcome host. An account cannot keep either: the welcome host refuses account tokens, and the
     portal host serves ``nous/welcome`` as a paid model. When the config is on the free tier's route,
     ``model.base_url`` becomes the account's inference host and ``model.default`` the recommended
-    default for the account's tier (:func:`hermes_cli.models.recommended_nous_default_model`, the
-    same pick as ``GET /api/model/recommended-default``), through the same config write a plain Nous
+    default for the account's tier (:func:`hermes_cli.models.recommended_nous_default_model`), through the same config write a plain Nous
     login uses. A config on the user's own model and host is left alone.
 
     Every sign-in completion (CLI ``hermes auth upgrade``, the desktop poller) calls this once, after

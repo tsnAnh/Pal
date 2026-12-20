@@ -57,14 +57,3 @@ class TestSessionPaginationClamps:
         assert r.status_code == 200
         assert r.json()["limit"] == 50
         assert [row["id"] for row in r.json()["sessions"]] == ["clamp-session"]
-
-
-class TestAnalyticsDaysClamps:
-    @pytest.mark.parametrize("days", [0, -5, 100_000])
-    def test_out_of_range_days_rejected(self, client, days):
-        r = client.get("/api/analytics/usage", params={"days": days})
-        assert r.status_code == 422
-
-    def test_in_range_days_accepted(self, client):
-        r = client.get("/api/analytics/usage", params={"days": 30})
-        assert r.status_code == 200

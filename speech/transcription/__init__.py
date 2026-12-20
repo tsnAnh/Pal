@@ -9,5 +9,4 @@
 - ``local``: the faster-whisper backend.
 - ``whisper_cpp``: the managed whisper.cpp command.
 - ``streaming``: live transcription sessions.
-- ``lease``: warm-up and release leases for the local engine.
 """

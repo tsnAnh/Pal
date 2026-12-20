@@ -60,7 +60,7 @@ def test_the_mcp_callback_gives_its_own_rejection_for_an_unissued_state(gateway)
 
 
 @pytest.mark.parametrize("path", [
-    "/", "/api/status", "/api/sessions", "/webapp", "/webapp/", "/webapp/gateway-connections/oauth/callback",
+    "/", "/api/status", "/api/sessions", "/webapp", "/webapp/",
     "/api/mcp/oauth/callback/x", "/assets/app.js", "/auth/login"])
 def test_every_other_path_on_the_public_host_is_refused(gateway, path):
     assert _refused(*_call(path, PUBLIC, token=True))

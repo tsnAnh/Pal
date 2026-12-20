@@ -152,9 +152,9 @@ dependencies = [
   "uvicorn>=0.31.0,<1; python_version >= '3.14'",
   "httptools>=0.6.3,<0.9; python_version >= '3.14'",
   "watchfiles>=0.20,<2; python_version >= '3.14'",
-  # Streaming multipart uploads for the dashboard file manager (NS-501).
+  # Streaming multipart uploads for the file routes (NS-501).
   # FastAPI's UploadFile/Form depend on python-multipart; it is NOT pulled in
-  # by fastapi itself, so the dashboard's multipart upload endpoint would 500
+  # by fastapi itself, so the multipart upload endpoint would 500
   # without an explicit dependency here (and in the `web` extra below).
   "python-multipart>=0.0.9,<1; python_version >= '3.14'",
   "ptyprocess>=0.7.0,<1; sys_platform != 'win32' and python_version >= '3.14'",
@@ -480,7 +480,7 @@ youtube = [
   # at first invocation with ModuleNotFoundError (issue #22243).
   "youtube-transcript-api==1.2.4",
 ]
-# `hermes dashboard` (localhost SPA + API).  Not in core to keep the default install lean.
+# `hermes serve` / `hermes dashboard` backend API.  Not in core to keep the default install lean.
 # starlette==1.3.1 pinned for CVE-2026-48710 (BadHost) — fastapi pulls Starlette
 # transitively and pre-1.0.1 is the vulnerable range. See the mcp extra above.
 # uvicorn pin without [standard] — httptools / watchfiles are now core deps,

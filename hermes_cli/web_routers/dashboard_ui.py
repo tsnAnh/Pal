@@ -78,9 +78,8 @@ async def set_dashboard_theme(body: ThemeSetBody, profile: Optional[str] = None)
     return {"ok": True, "theme": body.name}
 
 
-# Curated font-override ids, kept in sync with FONT_CHOICES in web/src/themes/fonts.ts. The
-# frontend owns the stacks + webfont URLs; the backend only needs the id allow-list to reject
-# anything unvetted (the webfont URL is injected as a <link>, so never accept arbitrary ids/URLs).
+# Curated font-override ids: the id allow-list rejects anything unvetted (a client injects the
+# webfont URL as a <link>, so never accept arbitrary ids/URLs).
 _FONT_DEFAULT_ID = "theme"
 _FONT_CHOICES = frozenset({
     "system-sans", "system-serif", "system-mono",

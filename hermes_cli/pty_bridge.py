@@ -1,8 +1,7 @@
-"""PTY bridge for `hermes dashboard` chat tab.
+"""PTY bridge for the host terminal.
 
-Wraps a child process behind a pseudo-terminal so its ANSI output can be streamed to xterm.js and
-keystrokes fed back in; the only caller is the ``/api/pty`` WebSocket endpoint in
-``hermes_cli.web_server``. POSIX-only: depends on ``fcntl``, ``termios`` and ``ptyprocess`` (native
+Wraps a child process behind a pseudo-terminal so its ANSI output can be streamed to a terminal
+client and keystrokes fed back in; the caller is the ``/api/host-terminal`` WebSocket endpoint. POSIX-only: depends on ``fcntl``, ``termios`` and ``ptyprocess`` (native
 Windows would need a separate ConPTY/``pywinpty`` implementation).
 """
 
@@ -65,7 +64,7 @@ class PtyUnavailableError(RuntimeError):
 # Longer than the TUI gateway's own SIGHUP shutdown grace, so a helper that is saving state on
 # SIGHUP finishes before it is SIGKILLed.
 _HELPER_SHUTDOWN_GRACE_S = 1.5
-# Upper bound: PTY_REGISTRY.close_all() runs inside the backend's SIGTERM -> SIGKILL budget
+# Upper bound: host terminal teardown runs inside the backend's SIGTERM -> SIGKILL budget
 # (dashboard_procs._POSIX_TERM_GRACE_SECONDS), so a raised gateway grace cannot stretch it.
 _MAX_HELPER_SHUTDOWN_GRACE_S = 2.0
 

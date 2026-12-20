@@ -590,13 +590,11 @@ from hermes_cli.main_dashboard import (
     _finalize_update_output,
     _find_stale_dashboard_pids,
     _install_hangup_protection,
-    _is_electron_packaged_web_dist,
     _maybe_setup_dashboard_auth_interactively,
     _start_dashboard_server,
     _dashboard_validate_serve_args,
     _read_ssh_session_token_file,
     _report_dashboard_status,
-    _resolve_dashboard_web_dist,
     _route_named_profile_dashboard,
 )
 from hermes_cli.main_dashboard import (  # frozen updater surface: update_cmd*.py resolve these via _m()
@@ -2111,31 +2109,9 @@ def _dashboard_lifecycle_flags(args, token_file) -> None:
 
 
 def _dashboard_sanitize_desktop_env(headless_backend) -> None:
-    """Strip Desktop-inherited env that hijacks a standalone launch.
-
-    Desktop Electron spawns its backend with HERMES_DESKTOP=1 plus
-    HERMES_WEB_DIST=<packaged app.asar[/unpacked]/dist> (and often
-    HERMES_SERVE_HEADLESS=1). A shell inheriting those then running
-    `hermes dashboard` would serve the desktop renderer ("Desktop IPC bridge
-    is unavailable", #52945) or disable the SPA. Only Electron-packaged
-    WEB_DIST contamination is stripped from browser dashboards — caller-managed
-    overrides (dev / custom builds) must still work, while headless `serve`
-    keeps the packaged path used by the Desktop backend. Headless `serve`
-    re-sets HERMES_SERVE_HEADLESS itself.
-
-    The Desktop's legacy fallback spawn (`dashboard --no-open`, taken when the
-    `serve --help` probe times out on a cold host) is not headless yet must keep
-    its packaged dist: it is told apart by the per-spawn
-    HERMES_DASHBOARD_SESSION_TOKEN, which the terminal pane never receives and
-    the terminal tool's env policy strips from agent children.
-    """
-    desktop_owned_child = _is_desktop_owned_backend()
-    if (
-        not headless_backend
-        and not desktop_owned_child
-        and _is_electron_packaged_web_dist(os.environ.get("HERMES_WEB_DIST", ""))
-    ):
-        os.environ.pop("HERMES_WEB_DIST", None)
+    """Drop an inherited ``HERMES_SERVE_HEADLESS`` from a ``hermes dashboard`` launch: a shell that
+    inherited it from a Desktop-spawned backend would otherwise start the dashboard surface as
+    ``serve``. Headless ``serve`` re-sets it itself."""
     if not headless_backend:
         os.environ.pop("HERMES_SERVE_HEADLESS", None)
 
@@ -2197,7 +2173,8 @@ def _dashboard_prepare_runtime(args, headless_backend) -> bool:
         logger.debug("terminal config → env bridge failed for dashboard/serve",
                      exc_info=True)
 
-    _resolve_dashboard_web_dist(args, headless_backend)
+    if headless_backend:
+        os.environ["HERMES_SERVE_HEADLESS"] = "1"
     # Load plugins so any DashboardAuthProvider plugin registers BEFORE
     # start_server's fail-closed gate check. Argparse setup skips discovery
     # for built-in subcommands (~500ms), but the dashboard's server-side
@@ -2280,13 +2257,10 @@ def cmd_dashboard(args):
         from hermes_cli.observability.shared_metrics_process import begin_process
         begin_process("serve")
 
-    # The in-browser Chat tab (embedded TUI over PTY/WebSocket) is always
-    # available — desktop and dashboard both rely on `/api/ws` + `/api/pty`.
     _start_dashboard_server(
         start_server,
         host=args.host,
         port=args.port,
-        open_browser=not args.no_open,
         allow_public=getattr(args, "insecure", False),
         initial_profile=getattr(args, "open_profile", "") or "",
         headless=_headless_backend,

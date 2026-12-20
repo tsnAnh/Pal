@@ -109,7 +109,6 @@ def test_gated_status_is_public(gated_app):
     "/api/health",
     "/api/config/defaults",
     "/api/config/schema",
-    "/api/model/info",
     "/api/dashboard/themes",
     "/api/dashboard/plugins",
 ])

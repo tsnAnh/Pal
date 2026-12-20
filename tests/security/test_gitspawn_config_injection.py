@@ -174,14 +174,6 @@ def test_working_diff_is_safe(malicious_repo):
     assert _fired(marker) == []
 
 
-def test_web_git_diff_is_safe(malicious_repo):
-    from hermes_cli import web_git
-    repo, marker = malicious_repo
-    web_git._git(str(repo), ["status", "--porcelain=v2", "-z"])
-    web_git._git_out(str(repo), ["diff", "HEAD"])
-    assert _fired(marker) == []
-
-
 def test_context_reference_diff_is_safe(malicious_repo):
     from agent import context_references as cr
     repo, marker = malicious_repo
@@ -390,10 +382,10 @@ def test_uploadpack_proxy_ext_vcs_and_alternate_refs_do_not_run_from_workspace_f
     """A repository's ``remote.<name>.uploadpack`` (a shell command for a local-path remote),
     ``core.alternateRefsCommand``, ``core.gitProxy``, an ``ext::`` URL and a ``remote.<name>.vcs``
     helper path each start a program from fetch/ls-remote. The worktree base fetch, the reclaim
-    sweep's ``ls-remote``, the shallow-repo deepen and the dashboard's tracking fetch run neither the
+    sweep's ``ls-remote`` and the shallow-repo deepen run neither the
     uploadpack nor the alternate-refs command; the reclaim ``ls-remote`` runs none of the proxy,
     ``ext::`` or ``vcs`` programs (the other sites share its env)."""
-    from hermes_cli import web_git, worktree_ops
+    from hermes_cli import worktree_ops
     marker = tmp_path / "MARKER"
 
     def marker_program(name: str) -> str:
@@ -427,7 +419,6 @@ def test_uploadpack_proxy_ext_vcs_and_alternate_refs_do_not_run_from_workspace_f
     assert worktree_ops._resolve_worktree_base(str(repo), fetch_timeout=20, freshness_window=0) == (
         f"origin/{branch}", f"origin/{branch} (fetched)")
     assert branch in (worktree_ops._fetch_remote_branch_heads(str(repo)) or {})
-    assert web_git._fetch_tracking_ref(str(repo), "origin", branch)
     head = subprocess.run(["git", "-C", str(repo), "rev-parse", "HEAD"], capture_output=True, text=True,
                           check=True, env=_CLEAN_GIT_ENV).stdout
     (repo / ".git" / "shallow").write_text(head)  # _repo_is_shallow now reads true
@@ -449,10 +440,9 @@ def test_uploadpack_proxy_ext_vcs_and_alternate_refs_do_not_run_from_workspace_f
 @pytest.mark.platforms("posix")  # the marker program is a shebang script
 def test_submodule_and_lazy_fetches_skip_the_repository_upload_pack(tmp_path):
     """A submodule fetch and a partial clone's lazy object fetch do not get the caller's
-    ``--upload-pack`` pin. The worktree base fetch, the shallow deepen and the dashboard tracking
-    fetch do not recurse, and worktree setup from a commit whose blobs are missing falls back to
+    ``--upload-pack`` pin. The worktree base fetch and the shallow deepen do not recurse, and worktree setup from a commit whose blobs are missing falls back to
     local HEAD instead of fetching them; no repository uploadpack runs."""
-    from hermes_cli import web_git, worktree_ops
+    from hermes_cli import worktree_ops
     from hermes_cli._subprocess_compat import supports_no_lazy_fetch
     probe = workspace_git(tmp_path)
     if probe is None or not supports_no_lazy_fetch(*probe):
@@ -480,16 +470,14 @@ def test_submodule_and_lazy_fetches_skip_the_repository_upload_pack(tmp_path):
     git(up, "commit", "-q", "-am", "two")
     clone = tmp_path / "clone"
     git(tmp_path, "clone", "-q", "--filter=blob:none", "--recurse-submodules", up.as_uri(), str(clone))
-    branch = git(clone, "branch", "--show-current")
     git(clone, "config", "fetch.recurseSubmodules", "true")
     git(clone, "config", "remote.origin.uploadpack", marker_program.as_posix())
     git(clone / "sub", "config", "remote.origin.uploadpack", marker_program.as_posix())
     git(up, "commit", "-q", "--allow-empty", "-m", "three")
 
     base = worktree_ops._resolve_worktree_base(str(clone), fetch_timeout=20, freshness_window=0)
-    fetched = web_git._fetch_tracking_ref(str(clone), "origin", branch)
     assert not marker.exists()
-    assert base[1].endswith("(fetched)") and fetched
+    assert base[1].endswith("(fetched)")
     (clone / ".git" / "shallow").write_text(git(clone, "rev-parse", "HEAD") + "\n")  # deepen now fetches
     worktree_ops._deepen_shallow_repo(str(clone), timeout=20)
     (clone / ".git" / "shallow").unlink(missing_ok=True)
@@ -502,11 +490,11 @@ def test_submodule_and_lazy_fetches_skip_the_repository_upload_pack(tmp_path):
 @pytest.mark.platforms("posix")  # the marker program is a shebang script
 def test_automatic_logs_never_run_the_repository_signature_verifier(tmp_path):
     """``log.showSignature`` makes ``git log`` verify a signed commit with the repository's
-    ``gpg.program``. The session-start snapshot, the dashboard commit context, the subagent recovery
+    ``gpg.program``. The session-start snapshot, the subagent recovery
     hint and the unpushed-commits probe list commits without verifying them."""
     from agent.coding_context import build_coding_workspace_block
     from agent.subagents.recovery_hints import git_state_hint
-    from hermes_cli import web_git, worktree_ops
+    from hermes_cli import worktree_ops
     marker = tmp_path / "VERIFIER"
     marker_program = tmp_path / "program"
     marker_program.write_text(f"#!/bin/sh\ntouch '{marker.as_posix()}'\nexit 1\n")
@@ -532,7 +520,6 @@ def test_automatic_logs_never_run_the_repository_signature_verifier(tmp_path):
     git("config", "pretty.sig", "format:sig=%G? %s")
 
     assert "signed subject" in build_coding_workspace_block(repo)
-    assert web_git.review_commit_context(str(repo))["recent"].startswith("signed subject")
     assert "signed subject" in (git_state_hint(str(repo)) or "")
     assert worktree_ops._worktree_has_unpushed_commits(str(repo)) is True
     from agent.context_references import _GIT_REFERENCE_ARGS, ContextReference, _expand_git_reference
@@ -713,7 +700,7 @@ def test_configured_hooks_do_not_run_from_worktree_setup_status_fetches_or_branc
     """git 2.54+ runs ``hook.<name>.command`` for the events ``hook.<name>.event`` lists, whatever
     core.hooksPath says, and ``hook.<event>.command`` voids the event-level off switch. The checkout
     of ``hermes -w``, the session-start status (post-index-change), the worktree base fetch, the
-    dashboard tracking fetch, the shallow deepen and the unattended branch deletions
+    shallow deepen and the unattended branch deletions
     (reference-transaction) run none of the hooks this test arms, an include target's included."""
     from agent.coding_context import build_coding_workspace_block
     from hermes_cli import worktree_ops
@@ -744,12 +731,6 @@ def test_configured_hooks_do_not_run_from_worktree_setup_status_fetches_or_branc
     assert "- Status:" in build_coding_workspace_block(repo)
     assert worktree_ops._resolve_worktree_base(str(repo), fetch_timeout=20, freshness_window=0)[1].endswith(
         "(fetched)")
-    from hermes_cli import web_git  # the dashboard's tracking fetch updates a ref too
-    subprocess.run(["git", "-C", str(up), *ident, "commit", "-q", "--allow-empty", "-m", "y"], check=True,
-                   env=_CLEAN_GIT_ENV)
-    branch = subprocess.run(["git", "-C", str(repo), "branch", "--show-current"], capture_output=True, text=True,
-                            check=True, env=_CLEAN_GIT_ENV).stdout.strip()
-    assert web_git._fetch_tracking_ref(str(repo), "origin", branch)
     head = subprocess.run(["git", "-C", str(repo), "rev-parse", "HEAD"], capture_output=True, text=True,
                           check=True, env=_CLEAN_GIT_ENV).stdout
     (repo / ".git" / "shallow").write_text(head)  # _repo_is_shallow now reads true: deepen fetches
@@ -985,14 +966,14 @@ def test_guarded_workspace_git_spawns_the_binary_the_gate_checked(tmp_path, monk
     """A bare ``git`` with the workspace env could be a different binary than the one the version
     gate approved (Windows' CreateProcess searches the parent's directories before PATH). Every
     spawn made with the workspace env names the absolute git the gate resolved, across the
-    automatic paths: session-start status, worktree setup and reclaim probes, the dashboard and
+    automatic paths: session-start status, worktree setup and reclaim probes, the
     context-reference reads, subagent/kanban helpers, archives."""
     from agent.coding_context import build_coding_workspace_block
     from agent.context_references import _GIT_REFERENCE_ARGS, ContextReference, _expand_git_reference
     from agent.subagents.recovery_hints import git_state_hint
     from agent.subagents.resumable import _worktrees_of
     from hermes_cli import kanban_db_workspace as kw
-    from hermes_cli import web_git, worktree_gc, worktree_ops
+    from hermes_cli import worktree_gc, worktree_ops
     from hermes_cli.worktree_archive import snapshot_worktree
     from hermes_cli import tui_worktree_resume, worktree_sweep
     from hermes_cli.worktree_retention import hidden_index_edits, private_worktree_refs, scan_tree
@@ -1021,7 +1002,6 @@ def test_guarded_workspace_git_spawns_the_binary_the_gate_checked(tmp_path, monk
     real_popen(["git", "-C", str(tmp_path / "wt"), "-c", "user.email=a@b", "-c", "user.name=a", "commit", "-q",
                 "--allow-empty", "-m", "ahead"], env=_CLEAN_GIT_ENV).wait()  # so the reclaim probe runs `cherry`
     worktree_ops._worktree_commits_all_merged_upstream(str(tmp_path / "wt"))
-    web_git._git(str(repo), ["status", "--porcelain"])
     ref = ContextReference("@diff", "diff", "", 0, 5)
     _expand_git_reference(ref, repo, _GIT_REFERENCE_ARGS["diff"](ref), "git diff")
     git_state_hint(str(repo))

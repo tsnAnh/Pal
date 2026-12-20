@@ -1,11 +1,11 @@
 """A persisted alias pick relaunches on the credential its live session used.
 
-``/model <alias> --global`` and the dashboard's main-slot save write the alias's route to
+``/model <alias> --global`` writes the alias's route to
 config.yaml. The live session authenticated the alias host with the alias's OWN key; the next
 launch must resolve the same key — not another ``providers:`` entry registered at the same URL,
 not no key at all for a local-label (ollama / vllm) alias, and not a case-variant alias's key.
 
-Each case saves through the real surface (``POST /api/model/set`` / ``persist_model_selection``)
+Each case saves through the real surface (``persist_model_selection``)
 and then relaunches: a fresh interpreter loads the profile's ``.env`` and resolves the runtime the
 way a new session does, so nothing from the saving process (alias cache, loaded env) leaks in.
 """
@@ -86,35 +86,6 @@ def _same_endpoint_rival(entry_name: str) -> str:
         f"providers:\n  {entry_name}:\n    base_url: {ALIAS_HOST}\n    key_env: RIVAL_KEY\n"
         "model_aliases:\n  theta:\n    model: theta-1\n    provider: custom\n"
         f"    base_url: {ALIAS_HOST}\n    key_env: THETA_API_KEY\n")
-
-
-class TestDashboardSaveThenRelaunch:
-    def _save_alias_pick(self, monkeypatch, entry_name: str) -> Path:
-        pytest.importorskip("fastapi")
-        from fastapi.testclient import TestClient
-
-        home = _write_profile(_same_endpoint_rival(entry_name))
-        _live_alias_pick(monkeypatch, explicit_provider="custom")
-        from hermes_cli import web_server
-
-        with TestClient(web_server.app, raise_server_exceptions=False) as client:
-            client.headers["Authorization"] = f"Bearer {web_server._SESSION_TOKEN}"
-            resp = client.post("/api/model/set", json={
-                "scope": "main", "provider": "custom", "model": "theta", "confirm_expensive_model": True})
-        assert resp.status_code == 200 and resp.json()["ok"], resp.text
-        saved = (home / "config.yaml").read_text(encoding="utf-8")
-        assert ALIAS_SECRET not in saved and RIVAL_SECRET not in saved
-        return home
-
-    def test_another_entry_at_the_alias_endpoint_does_not_take_the_saved_route(self, monkeypatch):
-        home = self._save_alias_pick(monkeypatch, "acct-b")
-        assert _relaunch(home) == (ALIAS_HOST, ALIAS_SECRET)
-
-    def test_a_same_endpoint_custom_block_does_not_overwrite_the_alias_pointer(self, monkeypatch):
-        from hermes_cli.config import read_user_config_raw
-
-        model = read_user_config_raw(self._save_alias_pick(monkeypatch, "custom") / "config.yaml")["model"]
-        assert {k: model[k] for k in ("api_key", "key_env") if k in model} == {"key_env": "THETA_API_KEY"}
 
 
 class TestGlobalPickThenRelaunch:

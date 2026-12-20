@@ -386,7 +386,7 @@ def probe_owner(record: HostRecord, *, timeout: float = PROBE_TIMEOUT_S) -> Opti
     identity GET authenticated with the 0600 token (a foreign listener that inherited the port
     answers the connect but cannot answer as PID N of role R).
 
-    Returns the owner's identity payload (``pid``/``role``/``servesSpa``) on success.
+    Returns the owner's identity payload (``pid``/``role``) on success.
     """
     if not record.port:
         return None

@@ -69,8 +69,8 @@ def test_signing_out_closes_the_terminal_and_streams_the_session_token_opened(we
     other = mint_ticket(user_id="someone-else", provider="stub")
     with TestClient(host) as shells, \
             shells.websocket_connect(f"ws://localhost/api/host-terminal?ticket={_mint(client, 'host-terminal')}") as shell, \
-            client.websocket_connect(f"ws://localhost/api/events?channel=tab-1&token={_TOKEN}") as events, \
-            client.websocket_connect(f"ws://localhost/api/events?channel=kept&ticket={other}") as kept:
+            client.websocket_connect(f"ws://localhost/api/console?token={_TOKEN}") as events, \
+            client.websocket_connect(f"ws://localhost/api/console?ticket={other}") as kept:
         metadata(shell)
         assert _close_code(shell, 0.2) is None and _close_code(events, 0.2) is None
         assert sign_out() == {"signed_out": True, "serving": True, "sign_in_gate": False, "connections_closed": 2}

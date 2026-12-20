@@ -1,9 +1,7 @@
 """``hermes dashboard`` / ``hermes serve`` subcommand parsers.
 
-``dashboard`` is the browser web UI; ``serve`` is the same gateway, headless —
-what the desktop app and remote backends run. ``serve`` also skips the web UI
-build (``headless_backend=True``): pure JSON-RPC/WS clients never load the SPA.
-Both share one handler (``cmd_dashboard`` → ``start_server``).
+Both start the same backend server through one handler (``cmd_dashboard`` → ``start_server``);
+``serve`` is the headless surface (``headless_backend=True``) the apps and remote backends run.
 """
 
 from __future__ import annotations
@@ -20,7 +18,7 @@ from hermes_cli.subcommands.tailnet import build_tailnet_parser
 #: starts for itself) and in --help. The one place to change their wording; the docs and the dashboard's banner
 #: say the same.
 DASHBOARD_DEPRECATION = (
-    "`hermes dashboard` is deprecated: the gateway's Webapp (`hermes webapp`) and Hermes Desktop replace it. "
+    "`hermes dashboard` is deprecated and serves no browser UI: the gateway is the supported backend. "
     "See what a move would do with `hermes gateway migrate --backends`.")
 SERVE_DEPRECATION = (
     "`hermes serve` is deprecated as a way to host chats: the gateway is the supported backend for Hermes "
@@ -48,11 +46,7 @@ def _add_server_runtime_args(parser) -> None:
             "bind. As of the June 2026 hardening it no longer disables "
             "authentication — a public bind always requires an auth provider "
             "(password or OAuth). Bind 127.0.0.1 + tunnel to keep it local.")
-    parser.add_argument(
-        "--skip-build", action="store_true",
-        help="Skip the web UI build step and serve the existing dist directly. "
-            "Useful for non-interactive contexts (Windows Scheduled Tasks, CI) "
-            "where pnpm may not be available. Pre-build with: pnpm --dir web run build")
+    parser.add_argument("--skip-build", action="store_true", help=argparse.SUPPRESS)
     parser.add_argument(
         "--isolated", action="store_true",
         help="When launched from a named profile, run a dedicated server scoped "
@@ -107,15 +101,14 @@ def _cmd_dashboard_password(args):
 
 def build_dashboard_parser(
     subparsers, *, cmd_dashboard: Callable, cmd_dashboard_register: Callable) -> None:
-    """Attach ``dashboard`` (browser UI) and ``serve`` (headless backend the desktop spawns)."""
+    """Attach ``dashboard`` (deprecated backend surface) and ``serve`` (headless backend the apps spawn)."""
     dashboard_parser = subparsers.add_parser(
-        "dashboard", help="Start the web UI dashboard (deprecated)",
-        description="Launch the Hermes Agent web dashboard for managing config, API keys, and sessions",
+        "dashboard", help="Start the Hermes backend server (deprecated)",
+        description="Run the Hermes backend server on the dashboard surface",
         epilog=DASHBOARD_DEPRECATION,
     )
     _add_server_runtime_args(dashboard_parser)
-    dashboard_parser.add_argument(
-        "--no-open", action="store_true", help="Don't open browser automatically")
+    dashboard_parser.add_argument("--no-open", action="store_true", help=argparse.SUPPRESS)
     # Set by a supervisor that restarts the dashboard when it exits (the container's s6 run script):
     # the dashboard may then retire itself, between sessions, to load a newer dependency generation.
     dashboard_parser.add_argument("--external-supervisor", action="store_true", help=argparse.SUPPRESS)

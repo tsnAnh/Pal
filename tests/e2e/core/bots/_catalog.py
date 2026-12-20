@@ -65,6 +65,19 @@ def invisible(row: dict, marker: str) -> list[str]:
     return problems
 
 
+def toggle(w: World, bot: str, name: str, enabled: bool) -> None:
+    w.probe(bot, """
+import os
+from hermes_cli.config import load_config
+from hermes_cli.skills_config import get_disabled_skills, save_disabled_skills
+config = load_config()
+disabled = get_disabled_skills(config)
+(disabled.discard if os.environ["T_ON"] == "1" else disabled.add)(os.environ["T_NAME"])
+save_disabled_skills(config, disabled)
+emit({"ok": True})
+""", {"T_NAME": name, "T_ON": "1" if enabled else "0"})
+
+
 def usable(row: dict, marker: str) -> list[str]:
     problems = []
     if not (row["listed"] and row["indexed"]):
@@ -76,10 +89,3 @@ def usable(row: dict, marker: str) -> list[str]:
     return problems
 
 
-def toggle(w: World, bot: str, name: str, enabled: bool) -> None:
-    w.probe(bot, """
-import asyncio, os
-from hermes_cli.web_models import SkillToggle
-from hermes_cli.web_routers.skills import toggle_skill
-emit(asyncio.run(toggle_skill(SkillToggle(name=os.environ["T_NAME"], enabled=os.environ["T_ON"] == "1"), profile=None)))
-""", {"T_NAME": name, "T_ON": "1" if enabled else "0"})

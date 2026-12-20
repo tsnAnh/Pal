@@ -1,9 +1,9 @@
 """Main-slot model assignment: normalize a (provider, model) pick, validate it through
 ``switch_model``, and apply it to a ``model:`` config block.
 
-Shared by the dashboard (``POST /api/model/set``, the Config page, custom endpoints) and profile
-provisioning, so nothing here knows about HTTP: a rejected pick raises
-:class:`ModelAssignmentRejected` and each surface maps it (the dashboard to a 400).
+Shared by the model switch, the config and local-model routes and profile provisioning, so
+nothing here knows about HTTP: a rejected pick raises :class:`ModelAssignmentRejected` and each
+surface maps it.
 """
 
 from __future__ import annotations

@@ -758,20 +758,6 @@ def is_external_only(skill_name: str) -> bool:
     return (_find_skill_dir(skill_name) is None and _find_external_skill_dir(skill_name) is not None)
 
 
-def _external_skill_names() -> set:
-    """Frontmatter names of all skills under configured external dirs (one scan per call; the
-    router's set-based provenance uses this instead of a per-skill dir lookup)."""
-    from agent.skill_utils import get_all_skills_dirs
-    names: set = set()
-    for base in get_all_skills_dirs()[1:]:
-        if not base.exists():
-            continue
-        for skill_md in base.rglob("SKILL.md"):
-            if not is_excluded_skill_path(skill_md):
-                names.add(read_skill_name(skill_md, fallback=skill_md.parent.name))
-    return names
-
-
 def provenance(skill_name: str) -> str:
     """'hub' | 'bundled' | 'external' | 'agent'.
 

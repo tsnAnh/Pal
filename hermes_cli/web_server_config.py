@@ -2,9 +2,8 @@
 """
 
 import logging
-import os
 from fastapi import HTTPException
-from typing import Any, Dict, List, Optional, Tuple, TYPE_CHECKING
+from typing import Any, Optional, TYPE_CHECKING
 from agent.process_transport import is_local_server
 from hermes_cli.config import (
     DEFAULT_CONFIG,
@@ -567,49 +566,6 @@ def _aux_task_slots() -> tuple[str, ...]:
     plugin-registered keys. The picker in ``hermes model`` (``main_provider_setup._all_aux_tasks``)
     folds plugin tasks in the same way; the dashboard must not disagree with it."""
     return _AUX_TASK_SLOTS + tuple(entry["key"] for entry in _plugin_aux_tasks())
-
-
-def _dashboard_code_skew_guard() -> Optional[str]:
-    """Return a "restart required" message when this process runs stale code, else None.
-
-    Long-lived dashboard / Desktop-owned ``hermes serve`` processes freeze ``sys.modules``
-    at boot; after ``hermes update`` replaces the checkout, a first-time lazy import can
-    resolve a fresh consumer module against a stale cached dependency -> ImportError.
-    Mirrors the gateway's ``_model_switch_skew_guard``: refuse the risky call with an
-    actionable message. Never a false positive (non-git installs return None).
-
-    ``/api/model/options`` 500 after the update added ``agent.model_metadata.is_grok_46_family`` while the
-    running process kept serving the pre-update module (#86207).
-    """
-    from gateway.code_skew import detect_code_skew
-
-    skew = detect_code_skew()
-    if not skew:
-        return None
-    boot_rev, disk_rev = skew
-    return (
-        f"This process is running code from {boot_rev} but the checkout on "
-        f"disk is now {disk_rev}. The model picker would risk a stale-module "
-        f"crash — {_dashboard_skew_restart_hint()}"
-    )
-
-
-def _dashboard_skew_restart_hint() -> str:
-    """Restart advice matching how this process is owned — the same app backs the browser
-    dashboard and Desktop-owned ``hermes serve``; naming a systemd unit would mislead
-    macOS/launchd hosts and Desktop SSH backends.
-
-    See #97046.
-    """
-    if os.environ.get("HERMES_SERVE_HEADLESS") == "1":
-        return (
-            "restart the Desktop-owned backend to load the new code "
-            "(use Restart backend in Hermes Desktop, or quit and reopen the app)"
-        )
-    return (
-        "restart this Hermes process to load the new code "
-        "(hermes dashboard --port <port>, or the equivalent service restart for this install)"
-    )
 
 
 def _resolve_assignment_credentials(model_cfg: dict, provider: str, provider_entry: Any) -> None:

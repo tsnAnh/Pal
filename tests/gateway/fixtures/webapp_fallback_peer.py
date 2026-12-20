@@ -328,15 +328,9 @@ async def probe(spec):
             if not spec.get("built", True):
                 (dist / "index.html").write_text(INDEX, encoding="utf-8")
                 report["status_once_built"] = ask("webapp-status")
-                built = await client.get("/")
-                report["index_once_built"] = {"status": built.status_code,
-                                              "is_webapp": "WEBAPP_BUNDLE" in built.text}
             elif spec.get("update_fails"):
                 _rebuild_webapp(checkout, dist)
                 report["status_once_built"] = ask("webapp-status")
-                built = await client.get("/")
-                report["index_once_built"] = {"status": built.status_code,
-                                              "is_webapp": "WEBAPP_BUNDLE rebuilt" in built.text}
         report["token_rotated"] = _stored_token(home) != SEEDED_TOKEN
     finally:
         await stop_gateway_api(api)

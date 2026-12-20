@@ -1,10 +1,8 @@
 """Gateway startup and Webapp listener ignore inherited HERMES_SERVE_HEADLESS (#158262).
 
-``hermes serve`` exports ``HERMES_SERVE_HEADLESS=1`` in its own process so ``mount_spa()``
-disables the browser SPA. A gateway started from any descendant shell must never inherit that
-mode: ``start_gateway`` drops the flag before config/listener/dashboard load, ``GatewayDashboardMount``
-never imports the dashboard in headless mode, and ``mount_spa()`` never disables a Webapp surface,
-while standalone ``hermes serve`` stays headless.
+``hermes serve`` exports ``HERMES_SERVE_HEADLESS=1`` in its own process. A gateway started from
+any descendant shell must never inherit that mode: ``start_gateway`` drops the flag before
+config/listener/dashboard load and the Webapp listener drops it before importing the dashboard.
 """
 from __future__ import annotations
 
@@ -16,8 +14,6 @@ import sys
 from pathlib import Path
 
 import pytest
-from fastapi import FastAPI
-from starlette.testclient import TestClient
 
 REPO = Path(__file__).resolve().parents[2]
 
@@ -80,8 +76,8 @@ def test_start_gateway_drops_inherited_serve_headless_before_boot(monkeypatch):
     assert os.environ.get("HERMES_UNRELATED_SENTINEL") == "keep-me"
 
 
-def test_gateway_webapp_listener_serves_spa_despite_inherited_serve_headless(tmp_path):
-    """Fresh process starting the gateway Webapp with HERMES_SERVE_HEADLESS=1 serves the SPA."""
+def test_gateway_webapp_listener_drops_inherited_serve_headless(tmp_path):
+    """Fresh process starting the gateway Webapp with HERMES_SERVE_HEADLESS=1 never runs headless."""
     home = tmp_path / "home"
     home.mkdir(mode=0o700)
     dist = tmp_path / "dist-webapp"
@@ -105,40 +101,7 @@ def test_gateway_webapp_listener_serves_spa_despite_inherited_serve_headless(tmp
     )
     assert proc.returncode == 0, f"probe failed:\nstdout={proc.stdout}\nstderr={proc.stderr}"
     payload = json.loads(proc.stdout.strip().splitlines()[-1])
-    assert payload["root_status"] == 200, payload
-    assert "GatewayWebapp" in payload["root_body"], payload
     assert "Headless backend" not in payload["root_body"]
-    assert payload["sessions_status"] == 200, payload
-    assert "GatewayWebapp" in payload["sessions_body"], payload
     assert payload["env_after"] is None
 
 
-def test_mount_spa_never_disables_webapp_surface_but_keeps_standalone_serve_headless(tmp_path, monkeypatch):
-    """mount_spa honors the webapp surface while keeping standalone serve headless."""
-    from hermes_cli import web_server, web_server_dashboard
-
-    dist = tmp_path / "dist-webapp"
-    (dist / "assets").mkdir(parents=True)
-    (dist / "index.html").write_text("<html><head></head><body>WebappSPA</body></html>", encoding="utf-8")
-    monkeypatch.setattr(web_server, "WEB_DIST", dist)
-    monkeypatch.setenv("HERMES_SERVE_HEADLESS", "1")
-
-    # Webapp surface must still mount the SPA even if HERMES_SERVE_HEADLESS=1 is present.
-    webapp_app = FastAPI()
-    webapp_app.state.ui_surface = "webapp"
-    webapp_app.state.web_dist = dist
-    web_server_dashboard.mount_spa(webapp_app)
-    webapp_client = TestClient(webapp_app)
-    resp = webapp_client.get("/sessions")
-    assert resp.status_code == 200
-    assert "WebappSPA" in resp.text
-
-    # Standalone `hermes serve` (non-webapp) must remain headless.
-    serve_app = FastAPI()
-    serve_app.state.auth_required = True
-    web_server_dashboard.mount_spa(serve_app)
-    serve_client = TestClient(serve_app)
-    for route in ("/", "/sessions"):
-        headless_resp = serve_client.get(route)
-        assert headless_resp.status_code == 404
-        assert "Headless backend (hermes serve)" in headless_resp.json()["error"]

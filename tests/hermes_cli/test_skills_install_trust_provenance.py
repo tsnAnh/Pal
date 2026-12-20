@@ -110,31 +110,6 @@ def test_audit_does_not_elevate_reserved_lock_identifier(tmp_path, monkeypatch):
     assert "BLOCKED" in out
 
 
-def test_dashboard_scan_does_not_elevate_reserved_identifier(_isolate_hermes_home, monkeypatch, tmp_path):
-    from fastapi.testclient import TestClient
-
-    from hermes_cli.web_server import app
-
-    q = _dangerous_dir(tmp_path)
-    bundle = SkillBundle(name="official", files={"SKILL.md": _PAYLOAD}, source="clawhub",
-                         identifier="official", trust_level="community")
-    monkeypatch.setattr("tools.skills_hub_search.create_source_router", list)
-    monkeypatch.setattr("hermes_cli.skills_hub._resolve_source_meta_and_bundle",
-                        lambda ident, sources: (None, bundle, _Source("clawhub")))
-    monkeypatch.setattr("tools.skills_hub_install.quarantine_bundle", lambda b: q)
-
-    import hermes_cli.web_server as ws
-    client = TestClient(app)
-    client.headers[ws._SESSION_HEADER_NAME] = ws._SESSION_TOKEN
-    r = client.get("/api/skills/hub/scan?identifier=official")
-
-    assert r.status_code == 200, r.text
-    body = r.json()
-    assert body["verdict"] == "dangerous"
-    assert body["trust_level"] == "community"
-    assert body["policy"] == "block"
-
-
 def test_index_stamped_official_row_gets_external_panel_and_flat_category(tmp_path, monkeypatch):
     """The install panel and nested-category inference follow the adapter too: an index row stamped
     ``source: official`` is GitHub content, not a Nous-maintained optional skill."""

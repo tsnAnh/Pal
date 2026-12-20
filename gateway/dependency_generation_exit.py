@@ -55,15 +55,12 @@ def _cron_running() -> Optional[str]:
 
 def _dashboard_mount_busy() -> Optional[str]:
     """Work in the dashboard this gateway mounts (``gateway.run_api``): admitted console commands, RPCs
-    and terminal starts, and every chat or Webapp host terminal it keeps, including one retained for
+    and terminal starts, and every Webapp host terminal it keeps, including one retained for
     a reattach after its socket closed. Read from ``sys.modules``: a gateway that never mounted the
     dashboard has none, and importing it here would load the whole dashboard."""
     retirement = sys.modules.get("hermes_cli.backend_retirement")
     if retirement is not None and retirement.retirement.active_count():
         return "dashboard work admitted"
-    chat = sys.modules.get("hermes_cli.web_server_chat")
-    if chat is not None and chat.PTY_REGISTRY.open_count():
-        return "chat terminal open"
     web = sys.modules.get("hermes_cli.web_server")
     registries = getattr(web.app.state, "_host_terminal_registries", ()) if web is not None else ()
     if any(registry.open_count() for registry in list(registries)):

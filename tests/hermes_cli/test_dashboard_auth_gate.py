@@ -128,7 +128,7 @@ def test_start_server_loopback_sets_auth_required_false(monkeypatch):
     web_server.app.state.auth_required = None
     web_server.start_server(
         host="127.0.0.1", port=9119,
-        open_browser=False, allow_public=False,
+        allow_public=False,
     )
     assert web_server.app.state.auth_required is False
 
@@ -146,7 +146,7 @@ def test_start_server_insecure_public_no_longer_bypasses_gate(monkeypatch):
     with pytest.raises(SystemExit):
         web_server.start_server(
             host="0.0.0.0", port=9119,
-            open_browser=False, allow_public=True,
+            allow_public=True,
         )
     assert web_server.app.state.auth_required is True
 
@@ -165,7 +165,7 @@ def test_start_server_public_without_insecure_records_auth_required(monkeypatch)
     with pytest.raises(SystemExit):
         web_server.start_server(
             host="0.0.0.0", port=9119,
-            open_browser=False, allow_public=False,
+            allow_public=False,
         )
     assert web_server.app.state.auth_required is True
 
@@ -193,7 +193,7 @@ def test_start_server_gate_with_provider_proceeds_and_sets_proxy_headers(monkeyp
         web_server.app.state.auth_required = None
         web_server.start_server(
             host="0.0.0.0", port=9119,
-            open_browser=False, allow_public=False,
+            allow_public=False,
         )
         assert web_server.app.state.auth_required is True
         assert captured["kwargs"].get("host") == "0.0.0.0"
@@ -223,7 +223,7 @@ def test_start_server_passes_bounded_trusted_proxy_networks(monkeypatch, caplog)
         with caplog.at_level(logging.INFO, logger=web_server._log.name):
             web_server.start_server(
                 host="0.0.0.0", port=9119,
-                open_browser=False, allow_public=False,
+                allow_public=False,
             )
         assert captured["kwargs"]["forwarded_allow_ips"] == [
             "127.0.0.1",
@@ -338,7 +338,7 @@ def test_start_server_loopback_public_url_enables_gate(monkeypatch):
     try:
         web_server.start_server(
             host="127.0.0.1", port=9119,
-            open_browser=False, allow_public=False,
+            allow_public=False,
         )
         assert web_server.app.state.auth_required is True
         assert web_server.app.state.trusted_public_hosts == frozenset(
@@ -371,7 +371,7 @@ def test_start_server_loopback_public_url_without_provider_fails_closed(monkeypa
     with pytest.raises(SystemExit, match=r"no auth providers"):
         web_server.start_server(
             host="127.0.0.1", port=9119,
-            open_browser=False, allow_public=False,
+            allow_public=False,
         )
     assert web_server.app.state.auth_required is True
 
@@ -403,7 +403,7 @@ def test_desktop_ssh_backend_serves_session_token_requests_despite_public_url(mo
     try:
         web_server.start_server(
             host="127.0.0.1", port=0,
-            open_browser=False, allow_public=False,
+            allow_public=False,
             ssh_session_token=ssh_token,
         )
         client = TestClient(web_server.app, base_url="http://127.0.0.1")
@@ -456,7 +456,7 @@ def test_windows_ssh_spawned_backend_serves_session_token_despite_public_url(mon
     ssh_token = "b" * 64
     try:
         web_server.start_server(
-            host="127.0.0.1", port=0, open_browser=False, allow_public=False,
+            host="127.0.0.1", port=0, allow_public=False,
             ssh_session_token=ssh_token, ssh_owner_nonce="0123456789abcdef",
         )
         client = TestClient(web_server.app, base_url="http://127.0.0.1")

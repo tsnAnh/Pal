@@ -485,18 +485,6 @@ def test_a_relayed_socket_opens_only_with_this_gateways_relay_ticket(live_other)
     assert seen["dials"] == []
 
 
-def test_removing_a_connection_closes_its_relayed_socket(live_other):
-    webapp, connection_id, _seen, _stop = live_other
-    url = f"ws://localhost/api/relay/{connection_id}/api/audio/speak-stream?relay_ticket={_relay_ticket(webapp.browser)}"
-    with webapp.browser.websocket_connect(url, headers=_ORIGIN) as ws:
-        ws.send_text(json.dumps({"text": "hi"}))
-        ws.receive_json()
-        assert webapp.browser.delete(f"/api/gateway-connections/{connection_id}").status_code == 200
-        with pytest.raises(WebSocketDisconnect) as closed:
-            ws.receive_text()
-        assert (closed.value.code, closed.value.reason) == (4404, "Gateway removed")
-
-
 def test_a_connection_removed_while_its_socket_dials_does_not_keep_that_socket(live_other, monkeypatch):
     import websockets.asyncio.client
 

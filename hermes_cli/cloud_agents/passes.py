@@ -13,7 +13,7 @@ only a BACKGROUND request (``background``: the Webapp's roster, keeper and sync 
 listing older than ``machines.STALE_AFTER_S`` is re-listed before it is trusted to say a machine
 is awake. A row whose account is not this install's (a previous login) reads as one no account here
 owns. A pass is cached until ~60 s before expiry; the one a remote just rejected (401) is
-re-minted, for the relay and for ``POST /api/cloud/agents/{id}/token`` alike: both read one cache
+re-minted, for the relay and for ``hermes cloud transfer`` alike: both read one cache
 (:func:`machine_pass`), so a looping caller cannot spend the account's exchange budget, and a caller
 that names the pass a machine just refused (``rejectedToken``) never gets that pass back. Every row
 with the machine link is checked the same way whatever it signs in with: a hand-saved token row
@@ -165,7 +165,7 @@ def machine_pass(account: accounts.Account, session: portal.Session, machine_id:
             raise CloudAgentsError(failed.error, 502, failed.error_code or "portal_error")
         raise CloudAgentsError(f"{machine_id} is not in {account.label or account.id}'s machines any more.",
                                404, "invalid_target")
-    # Keyed by the id the listing just settled (an org-less login's team), as the snapshot reads it.
+    # Keyed by the id the listing just settled (an org-less login's team), as the relay reads it.
     held = _cached(session, accounts.listed_id(account), machine_id, rejected, actor_token)
     return {"access_token": held.token, "expires_in": max(0, round(held.expires_at - time.time())),
             "scope": held.scope, "token_type": "Bearer"}

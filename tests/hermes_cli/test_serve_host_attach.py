@@ -34,15 +34,12 @@ def host_dir(tmp_path, monkeypatch):
 @pytest.fixture
 def owner(host_dir):
     """A live backend answering the identity handshake as THIS pid, on a real ephemeral port."""
-    serves_spa = {"value": True}
-
     class _Handler(BaseHTTPRequestHandler):
         def do_GET(self):
             if self.path != hr.HOST_IDENTITY_PATH:
                 self.send_error(404)
                 return
-            body = json.dumps({"ok": True, "pid": os.getpid(), "role": hr.ROLE_SERVE,
-                               "servesSpa": serves_spa["value"]}).encode()
+            body = json.dumps({"ok": True, "pid": os.getpid(), "role": hr.ROLE_SERVE}).encode()
             self.send_response(200)
             self.send_header("Content-Type", "application/json")
             self.send_header("Content-Length", str(len(body)))
@@ -56,7 +53,7 @@ def owner(host_dir):
     thread = threading.Thread(target=server.serve_forever, daemon=True)
     thread.start()
     try:
-        yield SimpleNamespace(port=server.server_port, serves_spa=serves_spa)
+        yield SimpleNamespace(port=server.server_port)
     finally:
         server.shutdown()
         server.server_close()
@@ -169,16 +166,3 @@ def test_an_explicit_endpoint_the_owner_cannot_serve_is_refused(host_dir, owner,
     # Restart=always was an infinite loop with nothing listening (#119824).
     assert exc.value.code == GATEWAY_FATAL_CONFIG_EXIT_CODE
     assert f"PID {os.getpid()}" in capsys.readouterr().out
-
-
-def test_dashboard_is_never_routed_to_a_headless_backend(host_dir, owner, capsys):
-    """`hermes serve` and `hermes dashboard` publish the same host role; only one mounts the SPA,
-    so attaching a dashboard user to a headless backend opens a URL with no UI behind it."""
-    owner.serves_spa["value"] = False
-    _publish(hr.process_create_time(), port=owner.port)
-
-    with pytest.raises(SystemExit) as exc:
-        _attach_to_host_backend(_args(), headless_backend=False)
-
-    assert exc.value.code == GATEWAY_FATAL_CONFIG_EXIT_CODE
-    assert "no dashboard UI" in capsys.readouterr().out
