@@ -11,6 +11,7 @@ struct RoomView: View {
     @State private var dictation = DictationController()
     @State private var scrollPosition = ScrollPosition(edge: .bottom)
     @State private var showsDetails = false
+    @State private var detailsZoom = false
     @State private var exported: RoomExportedFile?
     @FocusState private var composerFocused: Bool
 
@@ -78,7 +79,10 @@ struct RoomView: View {
             model.clearPendingDraft()
             composerFocused = true
         }
-        .macSheet(isPresented: $showsDetails, size: .form) { RoomDetailsSheet(model: model, roster: roster) }
+        .macSheet(isPresented: $showsDetails, size: .form) {
+            RoomDetailsSheet(model: model, roster: roster)
+                .zoomDestination(detailsZoom ? .roomDetails(id: model.room.roomID) : nil)
+        }
         .fileExporter(isPresented: exportBinding, document: exported?.document, contentType: .data, defaultFilename: exported?.name) { _ in
             exported = nil
         }
@@ -170,9 +174,15 @@ struct RoomView: View {
         .accessibilityIdentifier("roomStopButton")
     }
 
+    private func open(details zooms: Bool) {
+        detailsZoom = zooms
+        showsDetails = true
+    }
+
     private var titleCapsule: some View {
-        Button { showsDetails = true } label: { titleLabel }
+        Button { open(details: true) } label: { titleLabel }
             .buttonStyle(.plain)
+            .zoomSource(.roomDetails(id: model.room.roomID))
             .accessibilityLabel(Text(model.room.name))
             .accessibilityHint(Text("Shows details for this group chat"))
             .accessibilityIdentifier("roomTitle")
@@ -232,7 +242,7 @@ struct RoomView: View {
         if model.canStop {
             stopButton
         } else {
-            Button { showsDetails = true } label: { PalIcon("ellipsis") }
+            Button { open(details: false) } label: { PalIcon("ellipsis") }
                 .accessibilityLabel(Text("Group chat details"))
                 .accessibilityIdentifier("roomMoreButton")
         }

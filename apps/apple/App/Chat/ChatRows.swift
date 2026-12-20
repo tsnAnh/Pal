@@ -40,6 +40,7 @@ struct ChatRowView: View {
         .padding(.top, leadingGap)
         .environment(\.chatImageOpener) { reference in model.openImage(reference, inRow: row.id) }
         .environment(\.chatFileOpener) { file in model.openFile(file) }
+        .environment(\.chatDocumentOpener) { file, zoom in model.openFile(file, zoom: zoom) }
         .environment(\.mediaRowID, row.id)
     }
 
@@ -89,6 +90,7 @@ struct ChatRowView: View {
             NoticeRow(notice: notice, highlight: findQuery, isCurrentMatch: isCurrentMatch)
         case .botThread(let link):
             BotThreadLinkRow(link: link, avatars: model.avatars) { openThread(link) }
+                .zoomSource(.thread(id: link.threadID, exchangeID: link.exchangeID))
         case .imageGeneration(let generation):
             GeneratedImageRow(generation: generation)
                 .environment(\.chatImageLoader, model.imageLoader)
