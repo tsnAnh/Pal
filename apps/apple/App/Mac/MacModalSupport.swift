@@ -3,6 +3,7 @@ import PalDesign
 import SwiftUI
 
 struct MacModalScrim: View {
+    var surface = MacMotion.Surface.panel
     let dismiss: () -> Void
 
     var body: some View {
@@ -10,7 +11,7 @@ struct MacModalScrim: View {
             .contentShape(Rectangle())
             .onTapGesture(perform: dismiss)
             .accessibilityHidden(true)
-            .transition(.opacity)
+            .macTransition(surface, scrim: true)
     }
 }
 
@@ -56,6 +57,7 @@ struct MacModalPanel<Content: View>: View {
     let size: MacModalSize
     var clearClose = false
     var layer = EscapeLayer.panel
+    var motion = MacMotion.Surface.panel
     let identifier: String
     let closeIdentifier: String
     let close: () -> Void
@@ -90,7 +92,7 @@ struct MacModalPanel<Content: View>: View {
             .palEscape(layer, policy: escape, dismiss: close)
             .padding(.top, frame.topAnchor ?? 0)
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: frame.topAnchor == nil ? .center : .top)
-            .transition(.scale(scale: 0.97).combined(with: .opacity))
+            .macTransition(motion)
     }
 }
 

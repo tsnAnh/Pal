@@ -41,7 +41,7 @@ final class ChatModel {
     var isFinding = false
     var imageViewer: ImageViewerState?
     var documentViewer: DocumentViewerState?
-    var filePreview: FileReference?
+    var filePreview: FilePreviewRequest?
     var findQuery = "" {
         didSet { findQueryChanged() }
     }

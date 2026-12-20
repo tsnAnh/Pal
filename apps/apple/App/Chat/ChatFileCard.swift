@@ -15,6 +15,10 @@ private struct ChatFileOpenerKey: EnvironmentKey {
     static let defaultValue: (@MainActor (FileReference) -> Void)? = nil
 }
 
+private struct ChatDocumentOpenerKey: EnvironmentKey {
+    static let defaultValue: (@MainActor (FileReference, ZoomSource) -> Void)? = nil
+}
+
 extension EnvironmentValues {
     var chatFileActions: ChatFileActions? {
         get { self[ChatFileActionsKey.self] }
@@ -24,6 +28,11 @@ extension EnvironmentValues {
     var chatFileOpener: (@MainActor (FileReference) -> Void)? {
         get { self[ChatFileOpenerKey.self] }
         set { self[ChatFileOpenerKey.self] = newValue }
+    }
+
+    var chatDocumentOpener: (@MainActor (FileReference, ZoomSource) -> Void)? {
+        get { self[ChatDocumentOpenerKey.self] }
+        set { self[ChatDocumentOpenerKey.self] = newValue }
     }
 }
 

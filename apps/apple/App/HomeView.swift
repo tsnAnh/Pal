@@ -212,6 +212,7 @@ private struct HomeBotLink: View {
                 .botContextMenu(bot, roster: roster, router: router)
         }
         .buttonStyle(HomeRowButtonStyle())
+        .zoomSource(.chat(botName: bot.name))
         .homeRowDivider(showsDivider)
         .accessibilityIdentifier("botRow-\(bot.name)")
         .accessibilityValue(Text(roster.activity(for: bot.name).accessibilityValue))
@@ -305,6 +306,7 @@ private struct PinnedHero: View {
                         .botContextMenu(bot, roster: roster, router: router)
                 }
                 .buttonStyle(HomeRowButtonStyle(radius: PalMetrics.cardRadius))
+                .zoomSource(.chat(botName: bot.name))
                 .accessibilityIdentifier("botRow-\(bot.name)")
                 .accessibilityValue(Text(roster.activity(for: bot.name).accessibilityValue))
             }

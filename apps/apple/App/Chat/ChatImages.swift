@@ -176,6 +176,8 @@ private struct ChatImageTile: View {
     let followsRatio: Bool
     let open: () -> Void
 
+    @Environment(\.mediaRowID) private var rowID
+
     var body: some View {
         ChatImageSource(reference: reference, thumbnail: true, maxPixel: Int(box.width * 3)) { phase, retry in
             let size = displaySize(phase)
@@ -216,6 +218,7 @@ private struct ChatImageTile: View {
                     .background(PalTokens.agentBubble)
             }
             .buttonStyle(.plain)
+            .zoomSource(.image(attachmentID: "\(rowID)/\(reference.id)"))
             .accessibilityLabel(Text("Image \(reference.name). Tap to enlarge"))
             .accessibilityIdentifier("chatImage")
         case .failed(let message):

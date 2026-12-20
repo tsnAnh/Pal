@@ -9,7 +9,6 @@ import SwiftUI
 final class MacShell {
     static let sidebarHiddenKey = "mac.sidebar.hidden"
     static let detailsKey = "mac.details.pane"
-    private static let layoutAnimation = Animation.snappy(duration: 0.22)
 
     private(set) var layout: MacShellLayoutState
     var windowWidth = MacLayoutMetrics.defaultWindowWidth
@@ -48,7 +47,7 @@ final class MacShell {
     }
 
     func toggleSidebar() {
-        withAnimation(Self.layoutAnimation) {
+        withAnimation(MacMotion.systemPane) {
             switch current.sidebar {
             case .docked: layout.sidebarShown = false
             case .overlay: layout.floating = nil
@@ -64,7 +63,7 @@ final class MacShell {
 
     func closeSidebarOverlay() {
         guard layout.floating == .sidebar else { return }
-        withAnimation(Self.layoutAnimation) { layout.floating = nil }
+        withAnimation(MacMotion.systemPane) { layout.floating = nil }
     }
 
     func closeOverlay() {
@@ -84,7 +83,7 @@ final class MacShell {
     }
 
     func hideDetails() {
-        withAnimation(Self.layoutAnimation) {
+        withAnimation(MacMotion.systemPane) {
             layout.details = .hidden
             if layout.floating == .details { layout.floating = nil }
         }
@@ -92,7 +91,7 @@ final class MacShell {
     }
 
     private func present(_ pane: MacDetailsPane) {
-        withAnimation(Self.layoutAnimation) {
+        withAnimation(MacMotion.systemPane) {
             layout.details = pane
             layout.floating = current.detailsPlacement == .docked ? nil : .details
         }

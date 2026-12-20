@@ -14,7 +14,7 @@ struct MacDialogLayer: View {
                     .id(request.id)
             }
         }
-        .animation(.snappy(duration: 0.18), value: center.current?.id)
+        .macMotion(.panel, value: center.current?.id)
     }
 }
 
@@ -40,7 +40,7 @@ private struct MacDialogPanel: View {
         .accessibilityElement(children: .contain)
         .accessibilityAddTraits(.isModal)
         .accessibilityIdentifier("macDialog")
-        .transition(.scale(scale: 0.97).combined(with: .opacity))
+        .macTransition(.panel)
     }
 
     private func stack(_ content: MacDialogContent, scrolls: Bool) -> some View {

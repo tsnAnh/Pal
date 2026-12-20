@@ -204,6 +204,7 @@ struct RootView: View {
             HomeView(roster: roster, connection: model, router: router)
         } destination: { route in
             destination(route)
+                .zoomDestination(router.zoomSource(for: route))
         } placeholder: {
             ContentUnavailableView {
                 Label("Pick a bot", palIcon: "bubble.left.and.bubble.right")
@@ -218,7 +219,7 @@ struct RootView: View {
 
     var body: some View {
         if showsWorkspace {
-            workspace.macModalEnvironment()
+            workspace.macModalEnvironment().zoomScope()
         } else if model.phase == .connecting {
             DelayedReveal { ProgressView("Connecting") }
                 .accessibilityIdentifier("connectingIndicator")
@@ -285,6 +286,7 @@ struct RootView: View {
                         } content: {
                             ConnectAppsScreen(model: $0, focus: router.connectAppsFocus) { router.dismissSheet() }
                         }
+                        .zoomDestination(router.connectAppsZoom)
                     case .kanban:
                         EmptyView()
                     }

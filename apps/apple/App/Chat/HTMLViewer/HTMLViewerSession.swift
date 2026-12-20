@@ -14,9 +14,9 @@ final class HTMLViewerCoordinator {
 
     private(set) var session: HTMLViewerSession?
 
-    func open(_ file: FileReference, source: any MediaAssetSource, owner: ObjectIdentifier) {
+    func open(_ file: FileReference, source: any MediaAssetSource, owner: ObjectIdentifier, zoom: ZoomSource?) {
         close()
-        let next = HTMLViewerSession(file: file, source: source, owner: owner)
+        let next = HTMLViewerSession(file: file, source: source, owner: owner, zoom: zoom)
         session = next
         next.start()
     }
@@ -39,6 +39,7 @@ final class HTMLViewerSession {
 
     let file: FileReference
     let owner: ObjectIdentifier
+    let zoom: ZoomSource?
     private(set) var fetch = Fetch.fetching(nil)
     private(set) var render = HTMLRenderState()
     private(set) var transfer = MediaFilePhase.idle
@@ -51,10 +52,11 @@ final class HTMLViewerSession {
     @ObservationIgnored private var timeout: Task<Void, Never>?
     @ObservationIgnored private var memoryGuard: MemoryGuard?
 
-    init(file: FileReference, source: any MediaAssetSource, owner: ObjectIdentifier) {
+    init(file: FileReference, source: any MediaAssetSource, owner: ObjectIdentifier, zoom: ZoomSource?) {
         self.file = file
         self.source = source
         self.owner = owner
+        self.zoom = zoom
     }
 
     private var media: MediaReference { MediaReference(file: file) }

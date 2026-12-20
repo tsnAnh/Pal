@@ -20,6 +20,7 @@ private struct ViewerPresentation: ViewModifier {
     let sent: () -> Void
 
     @State private var media: MediaViewerState?
+    @State private var shownImageID: String?
 
     func body(content: Content) -> some View {
         let resolver = model.mediaResolver
@@ -32,15 +33,21 @@ private struct ViewerPresentation: ViewModifier {
             .fullCover(isPresented: Binding(get: { media != nil }, set: { if !$0 { closeMedia() } })) {
                 if let current = media {
                     MediaPlayerCover(state: Binding(retaining: $media, fallback: current), source: resolver.source, close: closeMedia)
+                        .zoomDestination(.video(attachmentID: current.current.id))
                 }
             }
             .fullCover(isPresented: Binding(get: { htmlSession != nil }, set: { if !$0 { HTMLViewerCoordinator.shared.close() } })) {
                 if let htmlSession {
                     HTMLViewerCover(session: htmlSession) { HTMLViewerCoordinator.shared.close() }
+                        .zoomDestination(htmlSession.zoom)
                 }
             }
             .fullCover(isPresented: Binding(get: { model.imageViewer != nil }, set: { if !$0 { model.imageViewer = nil } })) {
                 ChatImageViewer(model: model).environment(\.chatImageLoader, model.imageLoader)
+                    .zoomDestination((model.imageViewer?.current.id ?? shownImageID).map { .image(attachmentID: $0) })
+            }
+            .onChange(of: model.imageViewer?.current.id, initial: true) { _, id in
+                if let id { shownImageID = id }
             }
         #else
         wired.overlay {

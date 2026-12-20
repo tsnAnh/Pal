@@ -50,7 +50,12 @@ enum BotMenuAction: CaseIterable, Identifiable {
 @MainActor
 @Observable
 final class AppRouter {
-    var path: [AppRoute] = []
+    var path: [AppRoute] = [] {
+        didSet {
+            let kept = plainRoutes.intersection(path)
+            if kept != plainRoutes { plainRoutes = kept }
+        }
+    }
     var sheet: AppSheet?
     var isSearching = false
     var renamingBot: String?
@@ -61,6 +66,8 @@ final class AppRouter {
     private(set) var connectAppsFocus: String?
     private(set) var settingsRoute: SettingsRoute?
     private(set) var settingsWindowRequests = 0
+    private(set) var plainRoutes: Set<AppRoute> = []
+    private(set) var connectAppsZoom: ZoomSource?
     @ObservationIgnored private var shareAsTemplateHandler: ((String) -> Void)?
 
     init(capabilities: Set<AppCapability> = []) {
@@ -69,6 +76,15 @@ final class AppRouter {
 
     func push(_ route: AppRoute) {
         path.append(route)
+    }
+
+    func zoomSource(for route: AppRoute) -> ZoomSource? {
+        plainRoutes.contains(route) ? nil : ZoomSource(route: route)
+    }
+
+    private func openPlain(_ route: AppRoute, replacing: Bool) {
+        plainRoutes.insert(route)
+        if replacing { path = [route] } else { path.append(route) }
     }
 
     func present(_ sheet: AppSheet) {
@@ -88,9 +104,10 @@ final class AppRouter {
         #endif
     }
 
-    func presentConnectApps(profile: String? = nil, focus appID: String? = nil) {
+    func presentConnectApps(profile: String? = nil, focus appID: String? = nil, zoom: ZoomSource? = nil) {
         connectAppsProfile = profile
         connectAppsFocus = appID
+        connectAppsZoom = zoom
         sheet = .connectApps
     }
 
@@ -140,7 +157,7 @@ final class AppRouter {
     func openChat(botName: String) {
         isSearching = false
         sheet = nil
-        if path.last != .chat(botName: botName) { path = [.chat(botName: botName)] }
+        if path.last != .chat(botName: botName) { openPlain(.chat(botName: botName), replacing: true) }
     }
 
     func openSlack(botName: String) {
@@ -152,7 +169,7 @@ final class AppRouter {
     func openRoom(id roomID: String) {
         isSearching = false
         sheet = nil
-        if path.last != .room(roomID: roomID) { path = [.room(roomID: roomID)] }
+        if path.last != .room(roomID: roomID) { openPlain(.room(roomID: roomID), replacing: true) }
     }
 
     func supports(_ action: BotMenuAction) -> Bool {
@@ -167,10 +184,11 @@ final class AppRouter {
         capabilities.insert(.shareAsTemplate)
     }
 
-    func perform(_ action: BotMenuAction, botName: String) {
+    func perform(_ action: BotMenuAction, botName: String, zooms: Bool = false) {
         guard supports(action) else { return }
         switch action {
-        case .viewProfile: push(.botProfile(botName: botName))
+        case .viewProfile:
+            if zooms { push(.botProfile(botName: botName)) } else { openPlain(.botProfile(botName: botName), replacing: false) }
         case .shareAsTemplate: shareAsTemplateHandler?(botName)
         }
     }
