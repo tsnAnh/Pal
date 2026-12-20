@@ -1,4 +1,4 @@
-"""Agent-facing subcommand handlers: memory, acp, tools, insights, monitoring, skills (+trust).
+"""Agent-facing subcommand handlers: memory, tools, insights, monitoring, skills (+trust).
 
 Split out of ``hermes_cli/main.py``. Names that still live in main (``PROJECT_ROOT``, ...)
 are imported lazily inside the functions that use them (avoids an import cycle).
