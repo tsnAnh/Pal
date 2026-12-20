@@ -9,7 +9,7 @@ platforms: [linux, macos, windows]
 metadata:
   hermes:
     tags: [architecture, diagrams, SVG, HTML, visualization, infrastructure, cloud]
-    related_skills: [concept-diagrams, excalidraw]
+    related_skills: []
 ---
 
 # Architecture Diagram Skill
@@ -29,7 +29,7 @@ Generate professional, dark-themed technical architecture diagrams as standalone
 - Physics, chemistry, math, biology, or other scientific subjects
 - Physical objects (vehicles, hardware, anatomy, cross-sections)
 - Floor plans, narrative journeys, educational / textbook-style visuals
-- Hand-drawn whiteboard sketches (consider `excalidraw`)
+- Hand-drawn whiteboard sketches
 - Animated explainers (consider an animation skill)
 
 If a more specialized skill is available for the subject, prefer that. If none fits, this skill can also serve as a general SVG diagram fallback — the output will just carry the dark tech aesthetic described below.

@@ -62,7 +62,7 @@ EXCLUDED = (
     "tests/compat/**", "hermes_agent/compat/**", "plugin-catalog/**", "**/SCORECARD*",
     "tests/install/KNOWN_FAILURES.md", "scripts/update-test/HANDOFF.md", "hermes_cli/observability/schemas/**",
     "**/vendor/conformance/**",
-    "optional-skills/mlops/**", "skills/mlops/**", "locales/**", "contributors/**",
+    "skills/mlops/**", "locales/**", "contributors/**",
     "scripts/move/**", "tests/scripts/test_move_*", "node_modules/**", "**/node_modules/**",
 )
 #: Root names that also mean something else (HERMES_HOME dirs, MCP methods, other projects' packages).

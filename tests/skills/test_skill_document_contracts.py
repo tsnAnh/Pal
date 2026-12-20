@@ -14,12 +14,10 @@ REPO = Path(__file__).resolve().parents[2]
 GITHUB = "skills/software-development/github"
 QUESTIONNAIRE = "optional-skills/productivity/decision-questionnaire"
 ACTUAL = "optional-skills/devops/actual-setup"
-DARWINIAN = "optional-skills/research/darwinian-evolver"
 EMAIL = "skills/email/email-inbox-triage"
 MEETING = "skills/productivity/meeting-action-items"
 PRICE = "skills/productivity/product-price-monitor"
 WEEKLY = "skills/productivity/weekly-review-planning"
-SOCIAL = "optional-skills/creative/social-media-content-calendar"
 MCP = "optional-skills/mcp/mcp-oauth-remote-gateway"
 OSS_FORENSICS = "optional-skills/security/oss-forensics"
 CLAUDE_CODE = "skills/autonomous-ai-agents/claude-code"
@@ -31,8 +29,8 @@ def _document(skill):
 
 @pytest.mark.parametrize("skill,contributor", [
     (GITHUB, "benbarclay"), (MEETING, "benbarclay"), (PRICE, "benbarclay"),
-    (WEEKLY, "benbarclay"), (EMAIL, "benbarclay"), (SOCIAL, "benbarclay"),
-    (ACTUAL, "shl0ms"), (DARWINIAN, "Bihruze"),
+    (WEEKLY, "benbarclay"), (EMAIL, "benbarclay"),
+    (ACTUAL, "shl0ms"),
     (QUESTIONNAIRE, "mattpocock"), (MCP, None),
 ])
 def test_required_document_and_credit(skill, contributor):
@@ -67,7 +65,6 @@ def test_required_references_are_present_and_routed(skill, references):
     (EMAIL, ("read + draft", "does not imply permission", "Calibrate the user's voice",
              "sent replies", "fall back to matching the incoming thread's register",
              "generic-professional"), ()),
-    (SOCIAL, (), ("image-generation-workflow",)),
     # A git worktree isolates file edits, not the filesystem, network or credentials.
     (CLAUDE_CODE, ("it is not a filesystem, network or credential sandbox", "sandbox runtime",
                    "`bypassPermissions` is the same bypass as `--dangerously-skip-permissions`"),
@@ -79,13 +76,11 @@ def test_document_obligations(skill, required, forbidden):
         assert text in body, text
     for pattern in forbidden:
         assert not re.search(pattern, body, re.IGNORECASE), pattern
-    if skill == SOCIAL:
-        assert "handed-off, not published" in body or "handed-off slots" in body
 
 
 @pytest.mark.parametrize("relative", [
     f"{GITHUB}/references/issue-to-pr.md",
-    *(f"{skill}/SKILL.md" for skill in (MEETING, PRICE, WEEKLY, EMAIL, SOCIAL)),
+    *(f"{skill}/SKILL.md" for skill in (MEETING, PRICE, WEEKLY, EMAIL)),
 ])
 def test_procedure_steps_have_completion_criteria(relative):
     body = (REPO / relative).read_text(encoding="utf-8")
@@ -126,14 +121,11 @@ def test_oss_forensics_raw_secrets_stay_out_of_working_files():
 
 
 def test_optional_platform_declarations():
-    darwinian, _ = _document(DARWINIAN)
-    assert "windows" not in darwinian["platforms"]  # func_timeout relies on POSIX signals.
-    assert {"linux", "macos"} <= set(darwinian["platforms"])
     assert _document(MCP)[0]["platforms"]
 
 
 @pytest.mark.platforms("posix")
-@pytest.mark.parametrize("skill", [QUESTIONNAIRE, DARWINIAN])
+@pytest.mark.parametrize("skill", [QUESTIONNAIRE])
 def test_optional_skill_available_on_posix(skill):
     assert skill_matches_platform(_document(skill)[0])
 
@@ -141,4 +133,3 @@ def test_optional_skill_available_on_posix(skill):
 @pytest.mark.platforms("windows")
 def test_optional_skill_availability_on_windows():
     assert skill_matches_platform(_document(QUESTIONNAIRE)[0])
-    assert not skill_matches_platform(_document(DARWINIAN)[0])

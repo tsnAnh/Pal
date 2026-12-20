@@ -74,9 +74,9 @@ URLs.
 2. If the page is JS-rendered or returns nothing useful, use `browser_exec`: `new_tab(url)` +
    `wait_for_load()`, then `page_info()` / `js()` to read the results (`fill_input()` + a `js()`
    click to run the site's search box).
-3. If blocked by stealth/Cloudflare, use the `scrapling` skill via `terminal`. **If the broker record
+3. If blocked by stealth/Cloudflare: **if the broker record
    has `search.antibot` set (e.g. `datadome`), results are behind a device-check CAPTCHA**: a
-   cloud/stealth browser (Browserbase) or `scrapling` may get through; if none is available, do **not**
+   cloud/stealth browser (Browserbase) may get through; if none is available, do **not**
    burn attempts - `pdd.py record <subject> <broker> blocked` and move on (a re-scan with a stealth
    backend can pick it up later).
 3b. **Operator-browser path (the reliable unblock for anti-bot sites).** Cloudflare/DataDome key on
@@ -311,7 +311,7 @@ the loop stops re-surfacing it.
 Two different jobs need two different browsers. Getting this wrong is the single biggest cause of a
 run stalling in Phase 2.
 
-- **Phase 1 (scan, read-only):** a cloud stealth browser (Browserbase) or the `scrapling` skill is
+- **Phase 1 (scan, read-only):** a cloud stealth browser (Browserbase) is
   ideal. On a residential IP with a real fingerprint it passes managed challenges (Cloudflare
   Turnstile, hCaptcha checkbox) and reads anti-bot people-search pages that `web_extract` and the
   proxyless agent browser cannot. This is what the skill's `browser_backend` setting governs
