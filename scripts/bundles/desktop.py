@@ -115,7 +115,7 @@ def _verify_reusable_assets(prepared, variant: str, products: Path) -> None:
         raise ValueError("shared built assets do not match this preparation; build without --reuse-built-assets")
     required_dirs = [products / "icons"]
     if variant != "light":
-        required_dirs.extend(products / name for name in ("tui", "web", "webapp"))
+        required_dirs.extend(products / name for name in ("tui", "webapp"))
     missing = [str(directory) for directory in required_dirs if not directory.is_dir()]
     if missing:
         raise ValueError(f"shared built assets are incomplete ({', '.join(missing)})")
@@ -160,13 +160,11 @@ def _build_prepared(prepared, builder_args: list[str], variant: str | None,
              "--source", str(repo), "--out", str(icons)], cwd=repo, env=env)
         if variant != "light":
             run([node, "scripts/build/tui.mjs", "--source", str(repo), "--out", str(products / "tui")], cwd=repo, env=env)
-            run([node, "scripts/build/web.mjs", "--source", str(repo), "--icons", str(products / "icons"),
-                 "--out", str(products / "web")], cwd=repo, env=env)
             run([node, "scripts/build/webapp.mjs", "--source", str(repo), "--out", str(products / "webapp")],
                 cwd=repo, env=env)
             if prepared.payload is None:
                 raise ValueError("payload dependencies were not prepared")
-            frontends = {name: products / name for name in ("tui", "web", "webapp")}
+            frontends = {name: products / name for name in ("tui", "webapp")}
             if finish_native(prepared.payload, frontends):
                 raise RuntimeError("prepared payload assembly failed")
         _record_shared_assets(prepared, variant)

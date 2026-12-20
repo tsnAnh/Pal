@@ -64,7 +64,7 @@ def test_standalone_dashboard_refusal_exit_reaches_the_s6_slot(monkeypatch, caps
 
     with pytest.raises(SystemExit) as exit_info:
         _start_dashboard_server(
-            web_server.start_server, host="0.0.0.0", port=9119, open_browser=False, allow_public=False,
+            web_server.start_server, host="0.0.0.0", port=9119, allow_public=False,
         )
 
     assert exit_info.value.code == status

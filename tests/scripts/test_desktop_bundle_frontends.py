@@ -16,7 +16,7 @@ from scripts.bundles import desktop
 def _compile(argv: list[str], **_kwargs) -> None:
     """Stands in for the product compilers: each writes its product, marked with its builder's name."""
     script = Path(argv[1]).name
-    if script not in {"tui.mjs", "web.mjs", "webapp.mjs"}:
+    if script not in {"tui.mjs", "webapp.mjs"}:
         return
     out = Path(argv[argv.index("--out") + 1])
     if script == "tui.mjs":
@@ -58,7 +58,6 @@ def test_every_payload_bundle_plants_the_prebuilt_webapp(tmp_path, monkeypatch, 
     desktop._build_prepared(prepared, [], variant)
 
     assert (payload / "apps/desktop/dist-webapp/index.html").read_text(encoding="utf-8") == "webapp.mjs"
-    assert (payload / "hermes_cli/web_dist/index.html").read_text(encoding="utf-8") == "web.mjs"
     assert (payload / "hermes_cli/tui_dist/entry.js").read_text(encoding="utf-8") == "tui.mjs"
 
 
@@ -89,7 +88,6 @@ def test_source_bundle_staging_plants_the_prebuilt_webapp(tmp_path, monkeypatch)
     assert stage.main(["--out", str(tmp_path / "out")]) == 0
 
     assert (payload / "apps/desktop/dist-webapp/index.html").read_text(encoding="utf-8") == "webapp.mjs"
-    assert (payload / "hermes_cli/web_dist/index.html").read_text(encoding="utf-8") == "web.mjs"
 
 
 def test_reuse_built_assets_skips_shared_frontends_for_store_and_fails_closed_on_mismatch(tmp_path, monkeypatch):
@@ -112,7 +110,7 @@ def test_reuse_built_assets_skips_shared_frontends_for_store_and_fails_closed_on
         if script == "generate_icons.py":
             out = Path(argv[argv.index("--out") + 1])
             out.mkdir(parents=True, exist_ok=True)
-        elif script in {"tui.mjs", "web.mjs", "webapp.mjs"}:
+        elif script in {"tui.mjs", "webapp.mjs"}:
             _compile(argv)
 
     def fake_finish(_prepared_payload, _frontends):
@@ -135,12 +133,12 @@ def test_reuse_built_assets_skips_shared_frontends_for_store_and_fails_closed_on
 
     desktop._build_prepared(prepared, [], "bundled")
     assert finish_calls == 1
-    assert {"node-deps.mjs", "generate_icons.py", "tui.mjs", "web.mjs", "webapp.mjs"} <= set(invoked)
+    assert {"node-deps.mjs", "generate_icons.py", "tui.mjs", "webapp.mjs"} <= set(invoked)
 
     invoked.clear()
     desktop._build_prepared(prepared, [], "store", reuse_built_assets=True)
     assert finish_calls == 1
-    assert not ({"node-deps.mjs", "generate_icons.py", "tui.mjs", "web.mjs", "webapp.mjs"} & set(invoked))
+    assert not ({"node-deps.mjs", "generate_icons.py", "tui.mjs", "webapp.mjs"} & set(invoked))
     assert "write-build-stamp.mjs" in invoked
     assert "desktop.mjs" in invoked
     assert "run-electron-builder.mjs" in invoked

@@ -238,10 +238,10 @@ class _Timeline:
 
 
 def _publish_release(w: G.World, tag: str) -> str:
-    """A release that changes a module the gateway imports lazily plus a web build input."""
+    """A release that changes a module the gateway imports lazily plus a TUI build input."""
     return w.publish(f"release: e2e hostile pause {tag}", {
         f"docs/e2e-hostile-pause-{tag}.txt": f"release {tag}\n",
-        f"web/e2e-hostile-pause-{tag}.txt": f"web input changed by release {tag}\n",
+        f"ui-tui/src/e2e-hostile-pause-{tag}.txt": f"TUI input changed by release {tag}\n",
     })
 
 
@@ -305,7 +305,7 @@ def test_real_release_pauses_before_the_move_and_restarts_after_deps(w):
         assert gone < moved, f"the gateway stopped only after the checkout moved:\n{diag}"
         assert PAUSED in out and RESTARTED in out, f"the pause/restart lines are missing:\n{diag}"
         assert out.index(PAUSED) < out.index(RESTARTED), f"restart printed before the pause:\n{diag}"
-        built = [m.start() for m in re.finditer(r"web UI|Building", out)]
+        built = [m.start() for m in re.finditer(r"TUI|Building", out)]
         assert not built or out.index(RESTARTED) < built[0], \
             f"the paused gateway was restarted only after the product builds:\n{diag}"
         assert after and int(after["pid"]) != old_pid, f"no NEW gateway process serves {target[:12]}:\n{diag}"

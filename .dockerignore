@@ -80,8 +80,7 @@ runtime/
 # ---------- Not needed inside the Docker image ----------
 
 # App sources (the Tauri installer, the Swift app); never installed in the container.
-# apps/shared is the dashboard websocket helper and is linked from
-# web/package.json as a workspace:* dep — keep it in the build context.
+# apps/shared is linked from ui-tui/package.json as a workspace:* dep — keep it in the build context.
 apps/
 !apps/shared/
 !apps/shared/**

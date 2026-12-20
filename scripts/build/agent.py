@@ -36,8 +36,6 @@ def plant_surfaces(repo: Path, frontends: dict[str, Path]) -> None:
         destination = repo / "hermes_cli/tui_dist"
         _copy(tui / "dist", destination, replace=True)
         _copy(tui / "package.json", destination / "package.json")
-    if "web" in frontends:
-        _copy(frontends["web"], repo / "hermes_cli/web_dist", replace=True)
     if "webapp" in frontends:
         _copy(frontends["webapp"], repo / "apps/desktop/dist-webapp", replace=True)
 
@@ -124,7 +122,6 @@ def assemble(inputs: AgentInputs, out: Path) -> dict:
         links = {RESOURCE_ENV[name]: (path, repo / name) for name, path in inputs.resources.items()}
         for name, path in inputs.frontends.items():
             key, destination = {"tui": ("HERMES_TUI_DIR", out / "ui-tui"),
-                                "web": ("HERMES_WEB_DIST", repo / "web_dist"),
                                 "webapp": ("HERMES_WEBAPP_DIST", repo / "webapp_dist")}[name]
             links[key] = (path, destination)
         for key, (source, destination) in links.items():

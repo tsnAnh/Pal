@@ -68,6 +68,6 @@ esac
 # generation the install no longer selects. A foreground `hermes dashboard` never does.
 # Skip the drop when already non-root.
 [ "$(/usr/bin/id -u)" = 0 ] || exec /usr/bin/env PATH="$hermes_path" \
-    hermes dashboard --host "$dash_host" --port "$dash_port" --no-open --external-supervisor
+    hermes dashboard --host "$dash_host" --port "$dash_port" --external-supervisor
 exec /command/s6-setuidgid hermes /usr/bin/env PATH="$hermes_path" \
-    hermes dashboard --host "$dash_host" --port "$dash_port" --no-open --external-supervisor
+    hermes dashboard --host "$dash_host" --port "$dash_port" --external-supervisor

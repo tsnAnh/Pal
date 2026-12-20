@@ -310,7 +310,7 @@ def run(column: str, root: Path) -> SimpleNamespace:
 
             o.dash_port = X.free_port()
             inst.spawn("dashboard", "dashboard", "--no-open", "--host", "127.0.0.1", "--port", str(o.dash_port))
-            try:  # the first ``hermes dashboard`` builds the web UI, as it does for the user
+            try:
                 X.wait_for(lambda: _dashboard_health(o.dash_port), timeout=600, what="the dashboard /api/health")
             except AssertionError as exc:
                 raise AssertionError(f"premise: the dashboard never came up: {exc}\n{inst.diagnostics()}") from None
