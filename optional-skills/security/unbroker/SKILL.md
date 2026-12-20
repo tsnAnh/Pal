@@ -11,7 +11,7 @@ metadata:
   hermes:
     tags: [privacy, data-broker, opt-out, ccpa, gdpr, security, doxxing]
     category: security
-    related_skills: [google-workspace, agentmail, himalaya, scrapling, osint-investigation]
+    related_skills: [google-workspace, agentmail, himalaya]
     homepage: https://github.com/NousResearch/hermes-agent
 ---
 
@@ -96,7 +96,6 @@ verifying re-scan.
       The CLI sends via `send-email` and reads verify links via `poll-verification`. The `agentmail`
       skill (per-broker aliases) also counts.
   - Google Sheets tracker: the `google-workspace` skill.
-  - The `scrapling` skill for stealth/Cloudflare-protected pages.
 
 ## How to Run
 
@@ -229,7 +228,7 @@ recording `found` and before any deletion.
    `delegate_task` subagent per `batch`, in parallel, passing that batch's ready-made `brief`** - do
    not scan all brokers yourself sequentially. For `scan_inline`: scan the few brokers yourself.
    Either way, each broker gets **every** `search_vectors` entry via the `references/methods.md`
-   ladder (`web_extract` → `site:` probe → `browser_exec` → `scrapling`), a 404 is INCONCLUSIVE
+   ladder (`web_extract` → `site:` probe → `browser_exec`), a 404 is INCONCLUSIVE
    (not `not_found`), `blocked` is recorded when `antibot` is set and no stealth browser is available,
    and subject vs namesake/relative is confirmed before recording:
    `$PDD record <subject> <broker> <found|not_found|indirect_exposure|blocked> --found <bool> --evidence '{"listing_urls":[...]}'`.

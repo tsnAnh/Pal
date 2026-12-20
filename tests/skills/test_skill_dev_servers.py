@@ -26,14 +26,9 @@ def _scrollcraft(root: Path, port: int) -> list[str]:
     return ["node", str(script), "--root", str(root), "--port", str(port)]
 
 
-def _gitnexus_proxy(root: Path, port: int) -> list[str]:
-    return ["node", str(REPO / "optional-skills/research/gitnexus-explorer/scripts/proxy.mjs"), str(root), str(port)]
-
-
 SERVERS = [
     pytest.param(_p5js, "python3", id="p5js-serve.sh"),
     pytest.param(_scrollcraft, "node", id="scrollcraft-serve.mjs"),
-    pytest.param(_gitnexus_proxy, "node", id="gitnexus-proxy.mjs"),
 ]
 
 

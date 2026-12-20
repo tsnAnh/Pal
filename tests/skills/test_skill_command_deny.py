@@ -22,13 +22,11 @@ PROSE = "the word appears in code or prose; deletes nothing of the user's"
 EXEMPT = {
     **dict.fromkeys(("ascii-video", "code-wiki", "codex", "grok", "excel-author", "microsoft-office", "pdf",
                      "pptx-author", "watchers"), OWN_FILES),
-    "research-paper-writing": "own build files and optional tool setup",
     **dict.fromkeys(("ast-grep", "shop"), "tool uninstall or upgrade notes"),
     "youtube-content": "optional one-time setup the owner does",
     "jupyter-notebook": "edits inside a document the user asked to edit",
-    **dict.fromkeys(("anatomy", "auteur", "axolotl", "computer-use", "dspy", "ip-as-logo", "p5js",
-                     "pytorch-lightning", "qmd", "segment-anything-model", "simple-english", "unsloth"), PROSE),
-    **dict.fromkeys(("rest-graphql-debug", "scrapling"), "HTTP verb examples"),
+    **dict.fromkeys(("computer-use", "p5js"), PROSE),
+    "rest-graphql-debug": "HTTP verb examples",
 }
 
 
