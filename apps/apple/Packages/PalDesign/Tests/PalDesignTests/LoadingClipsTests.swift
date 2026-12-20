@@ -7,8 +7,8 @@ private let cycle = LoadingClips.cycleDuration
 
 private func canonicalFile(_ path: String = #filePath) -> URL {
     var url = URL(fileURLWithPath: path)
-    for _ in 0..<7 { url.deleteLastPathComponent() }
-    return url.appendingPathComponent("apps/shared/src/avatar-loading-clips.json")
+    for _ in 0..<3 { url.deleteLastPathComponent() }
+    return url.appendingPathComponent("Sources/PalDesign/Resources/avatar-loading-clips.json")
 }
 
 private func sameAsFacing(_ pose: AvatarPose, tolerance: Double = 1e-9) -> Bool {
@@ -70,10 +70,10 @@ struct LoadingClipTests {
         }
     }
 
-    @Test("the bundled clips are byte-identical to the shared file")
-    func bundledMatchesShared() throws {
-        let shared = try Data(contentsOf: canonicalFile())
-        #expect(LoadingClips.bundledData() == shared)
+    @Test("the bundled clips are byte-identical to the source resource")
+    func bundledMatchesSource() throws {
+        let source = try Data(contentsOf: canonicalFile())
+        #expect(LoadingClips.bundledData() == source)
     }
 }
 
