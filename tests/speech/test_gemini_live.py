@@ -299,13 +299,6 @@ class TestModelListingAndCache:
         assert len(calls) == 4
 
 
-class TestFastAPIRoutes:
-    @pytest.fixture
-    def client(self, _isolate_hermes_home):
-        c = TestClient(web_server.app)
-        c.headers[web_server._SESSION_HEADER_NAME] = web_server._SESSION_TOKEN
-        return c
-
 def test_a_cross_origin_redirect_never_carries_the_google_key():
     """Real sockets: a Gemini endpoint redirecting to another origin must not receive the key there,
     the same guard the Grok and GPT-Live mints use."""

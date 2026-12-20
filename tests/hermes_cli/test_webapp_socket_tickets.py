@@ -2,10 +2,9 @@
 
 The browser never puts its session token in a socket URL. An authenticated request mints a one-use,
 short-lived ticket instead, from one route, ``POST /api/webapp/socket-ticket?socket=``: ``gateway`` for
-the chat socket (``/api/ws``), ``host-terminal`` for the host terminal (``/api/host-terminal``),
-``speak-stream`` and ``transcribe-stream`` for the voice streams. A host shell opens only with a
-terminal ticket, a chat ticket opens no host shell, a terminal ticket opens no chat socket, and a
-ticket minted with a session token that has since been replaced opens nothing.
+the chat socket (``/api/ws``), ``host-terminal`` for the host terminal (``/api/host-terminal``). A host
+shell opens only with a terminal ticket, a chat ticket opens no host shell, a terminal ticket opens no
+chat socket, and a ticket minted with a session token that has since been replaced opens nothing.
 """
 import json
 from pathlib import Path
@@ -164,12 +163,12 @@ def test_socket_tickets_are_minted_only_for_the_webapps_sockets_on_the_webapp(we
     standalone dashboard and ``hermes serve`` mint none of them but ``serve``'s host terminal
     (``test_serve_host_terminal``)."""
     server, client = webapp.server, webapp.client
-    for socket in ("display", "events", "speak", ""):
+    for socket in ("display", "events", "speak-stream", "transcribe-stream", ""):
         response = client.post("/api/webapp/socket-ticket", params={"socket": socket}, headers=_SESSION)
         assert response.status_code == 400, socket
     for surface in ("dashboard", "serve"):
         monkeypatch.setattr(server.app.state, "ui_surface", surface)
-        sockets = ("gateway", "speak-stream", "transcribe-stream") + (("host-terminal",) if surface == "dashboard" else ())
+        sockets = ("gateway",) + (("host-terminal",) if surface == "dashboard" else ())
         for socket in sockets:
             response = client.post("/api/webapp/socket-ticket", params={"socket": socket}, headers=_SESSION)
             assert response.status_code == 404, (surface, socket)

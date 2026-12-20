@@ -113,7 +113,7 @@ def _ws_auth_reason(ws: WebSocket, *, allow_internal: bool = False,
     ``token_mismatch``, ``ticket_invalid``, ``internal_invalid``);
     ``credential`` names what was presented so the accept path can log *how*.
     *socket* names the route's socket for its own tickets (``web_session_sockets.GATEWAY_SOCKET``,
-    ``HOST_TERMINAL_SOCKET`` or one of ``AUDIO_SOCKETS``): a ticket minted for
+    or ``HOST_TERMINAL_SOCKET``): a ticket minted for
     one socket opens no other, and the host terminal opens only with its own ticket.
 
     Loopback / ``--insecure``: legacy ``?token=`` (constant-time compared); on the
@@ -134,13 +134,11 @@ def _ws_auth_reason(ws: WebSocket, *, allow_internal: bool = False,
     Either mode: a local Desktop (no static token) presents the private one-use
     ``X-Hermes-Gateway-Ticket`` grant its REST calls use (``authenticate_native_ws``).
     A socket that sends that header is judged by it alone: on a core socket
-    (``/api/ws``, the audio streams) the grant is refused
+    (``/api/ws``) the grant is refused
     (``native_invalid``) even when a valid ``token`` query credential rides along.
-    That is intended; only the plugin WebSocket gate accepts the grant. The audio
-    streams instead take the ``interactive`` grant of the Desktop's ``/api/ws`` dial,
-    in its gateway subprotocol (``redeem_audio_ws``), stamped on ``_hermes_native_grant``.
+    That is intended; only the plugin WebSocket gate accepts the grant.
     """
-    from hermes_cli.dashboard_auth.native_http import HEADER, authenticate_native_ws, redeem_audio_ws
+    from hermes_cli.dashboard_auth.native_http import HEADER, authenticate_native_ws
     from hermes_cli.web_server import _SESSION_TOKEN, app
     from hermes_cli.web_server_boundary import _PLUGIN_WS_PROTOCOL
     from hermes_cli.browser_credential import generation_of
@@ -164,12 +162,6 @@ def _ws_auth_reason(ws: WebSocket, *, allow_internal: bool = False,
         ws._hermes_auth_identity = dict(plugin_principal)
         ws._hermes_ws_subprotocol = _PLUGIN_WS_PROTOCOL
         return None, "plugin-ticket"
-    grant = redeem_audio_ws(ws)
-    if grant is not None:
-        ws._hermes_auth_identity = {"user_id": grant["subject"], "provider": "local"}
-        ws._hermes_native_grant = grant
-        ws._hermes_ws_subprotocol = _GATEWAY_WS_PROTOCOL
-        return None, "native"
     if auth_required:
         # Lazy import — keeps this function importable in test harnesses
         # that don't bring in the dashboard_auth layer.

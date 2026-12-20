@@ -1,7 +1,7 @@
 """TTS engine leases follow the profile that ACQUIRED them, not the one that releases.
 
-``tui:voice-tts`` and ``desktop:read-aloud`` are process-wide holder names, and ``voice.toggle`` /
-``/api/audio/tts-lease`` run in the caller's profile. So profile B can acquire and profile A (or the
+``tui:voice-tts`` and ``desktop:read-aloud`` are process-wide holder names, and ``voice.toggle``
+runs in the caller's profile. So profile B can acquire and profile A (or the
 keep-warm timer thread) can drop the last hold. The keep-warm window, the user provider's release
 hook and the secrets that hook forwards must still come from B.
 """

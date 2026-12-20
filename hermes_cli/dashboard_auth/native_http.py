@@ -244,36 +244,6 @@ def redeem_native_ws(conn):
     except PermissionError:
         return None
     return grant
-
-
-AUDIO_STREAM_PATHS = frozenset({'/api/audio/speak-stream', '/api/audio/transcribe-stream'})
-
-
-def redeem_audio_ws(ws):
-    """Redeem the ``interactive`` grant a local Desktop's audio stream upgrade presents; None when refused.
-
-    The voice sockets are siblings of the Desktop's ``/api/ws`` dial and ride the same one-use
-    grant in the same gateway subprotocol (``gateway/run_api.py``), under the HTTP seam's
-    peer/Origin/served-profile rules. The upgrade's ``profile`` selectors must name the grant's home.
-    """
-    from hermes_cli.web_server_boundary import _gateway_ws_ticket_from_subprotocol
-    ticket, reason = _gateway_ws_ticket_from_subprotocol(ws)
-    gate = _native_store(ws, [ticket]) if reason == 'ok' and ws.url.path in AUDIO_STREAM_PATHS else None
-    if gate is None:
-        return None
-    runner, store = gate
-    from gateway.session_authorities import authority_for_profile_id
-    try:
-        grant = store.redeem(ticket, profile_id=None, purpose='interactive')
-        if authority_for_profile_id(runner, grant['profile_id']) is None:
-            return None
-        for value in ws.query_params.getlist('profile'):
-            _own_profile(value, grant['profile_id'])
-    except PermissionError:
-        return None
-    return grant
-
-
 def authenticate_native_ws(ws):
     """The grant :func:`redeem_native_ws` admitted for this plugin socket, or None (refused).
 

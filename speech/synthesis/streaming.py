@@ -85,8 +85,8 @@ _THINK_OPEN_RE = re.compile(rf"<(?:{_THINK_NAMES})(?=[\s>]|$)", flags=re.IGNOREC
 
 
 class SentenceChunker:
-    """Incremental sentence cutter for LLM token deltas, shared by the speaker pipeline and the
-    speak-stream WebSocket so every surface cuts speech identically. Strips ``<think>`` blocks (even
+    """Incremental sentence cutter for LLM token deltas, shared by every speaker pipeline so
+    every surface cuts speech identically. Strips ``<think>`` blocks (even
     split across deltas) and merges fragments shorter than *min_len* into the following sentence."""
 
     def __init__(self, min_len: int = 20):

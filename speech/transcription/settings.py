@@ -66,7 +66,7 @@ RETIRED_GROQ_MODELS = frozenset({"distil-whisper-large-v3-en"})
 # Providers with native handlers. ``agent.transcription_registry`` rejects plugins registering
 # under these names, and the dispatcher short-circuits them before command/plugin lookup.
 # Each built-in STT provider and the one name users see for it: the Speech-to-Text picker rows
-# (``hermes tools``, the desktop Voice settings) and every transcription error use it.
+# (``hermes tools``) and every transcription error use it.
 BUILTIN_STT_LABELS = {
     "local": "Local Whisper", "local_command": "Local command", "groq": "Groq", "openai": "OpenAI",
     "mistral": "Mistral Voxtral", "xai": "xAI", "elevenlabs": "ElevenLabs Scribe", "deepinfra": "DeepInfra",
