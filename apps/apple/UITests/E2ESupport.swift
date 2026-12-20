@@ -218,20 +218,37 @@ class E2ETestCase: XCTestCase {
 
     @discardableResult
     func waitForReply(_ app: XCUIApplication, below text: String, timeout: TimeInterval = 60) -> XCUIElement? {
-        let userBubble = bubbles(app, "userBubble", containing: text).firstMatch
-        let deadline = Date().addingTimeInterval(timeout)
-        while Date() < deadline {
-            let replies = app.descendants(matching: .any).matching(identifier: "assistantBubble")
-            let replyCount = replies.count
-            let reply = replyCount > 0 ? replies.element(boundBy: replyCount - 1) : nil
-            if let reply, reply.exists, userBubble.exists, reply.frame.minY > userBubble.frame.minY,
-               !app.descendants(matching: .any)["assistantBubble-streaming"].exists {
-                return reply
-            }
-            Thread.sleep(forTimeInterval: 0.25)
+        var label: String?
+        let settled = NSPredicate { _, _ in
+            label = self.settledReplyLabel(app, below: text)
+            return label != nil
         }
-        XCTFail("reply to \(text) did not complete")
-        return nil
+        let outcome = XCTWaiter().wait(for: [XCTNSPredicateExpectation(predicate: settled, object: nil)], timeout: timeout)
+        guard outcome == .completed, let label else {
+            XCTFail("reply to \(text) did not complete")
+            return nil
+        }
+        return app.descendants(matching: .any).matching(identifier: "assistantBubble")
+            .matching(NSPredicate(format: "label == %@", label)).firstMatch
+    }
+
+    private func settledReplyLabel(_ app: XCUIApplication, below text: String) -> String? {
+        guard let root = try? app.snapshot() else { return nil }
+        var users: [XCUIElementSnapshot] = []
+        var replies: [XCUIElementSnapshot] = []
+        var streaming = false
+        var pending = [root]
+        while let node = pending.popLast() {
+            switch node.identifier {
+            case "userBubble" where node.label.contains(text): users.append(node)
+            case "assistantBubble": replies.append(node)
+            case "assistantBubble-streaming": streaming = true
+            default: break
+            }
+            pending.append(contentsOf: node.children)
+        }
+        guard !streaming, let user = users.max(by: { $0.frame.minY < $1.frame.minY }) else { return nil }
+        return replies.filter { $0.frame.minY > user.frame.minY }.max(by: { $0.frame.minY < $1.frame.minY })?.label
     }
 
     func waitGone(_ element: XCUIElement, timeout: TimeInterval = 60, _ message: String = "", file: StaticString = #filePath, line: UInt = #line) {

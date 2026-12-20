@@ -23,10 +23,11 @@ struct ChatTitleButton: View {
     let router: AppRouter
 
     var body: some View {
-        Button { router.perform(.viewProfile, botName: model.bot.name) } label: {
+        Button { router.perform(.viewProfile, botName: model.bot.name, zooms: true) } label: {
             BotCapsule(bot: model.bot, activity: model.activity, mood: model.avatarMood)
         }
         .buttonStyle(.plain)
+        .zoomSource(.botProfile(botName: model.bot.name))
         .disabled(!router.supports(.viewProfile))
         .accessibilityHint(Text("Shows this bot's profile"))
         .accessibilityIdentifier("chatTitle")

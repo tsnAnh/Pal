@@ -65,13 +65,14 @@ private struct MessageActionsModifier: ViewModifier {
         content.modifier(MacMessageActionsModifier(side: side, placement: placement, actions: actions))
         #else
         content
+            .modifier(TouchMessageMenu(actions: actions))
             .overlay(alignment: side == .user ? .topLeading : .topTrailing) {
                 if let reaction = actions?.reaction {
                     MessageReactionBadge(emoji: reaction)
                         .offset(badgeOffset)
                 }
             }
-            .modifier(TouchMessageActions(actions: actions))
+            .modifier(TouchMessageSwipe(actions: actions))
         #endif
     }
 
@@ -108,18 +109,34 @@ private struct SwipeReplyGlyph: View {
     }
 }
 
-private struct TouchMessageActions: ViewModifier {
+private struct TouchMessageMenu: ViewModifier {
     let actions: MessageActions?
 
     @Environment(\.presentMessageMenu) private var presentMenu
-    @State private var swipe = SwipeDrag()
 
-    @MainActor
-    private func open() {
-        guard let actions, let presentMenu else { return }
-        Haptics.impact()
-        presentMenu(MessageMenuRequest(actions: actions))
+    func body(content: Content) -> some View {
+        if let actions {
+            let present: @MainActor (MessageSheetPage) -> Void = { page in
+                presentMenu?(MessageMenuRequest(actions: actions, page: page))
+            }
+            content
+                .contentShape(.contextMenuPreview, ChatBubbleShape())
+                .contextMenu { MessageContextMenu(actions: actions, present: present) }
+                .accessibilityAction(named: Text("Reply")) { actions.reply() }
+                .accessibilityAction(named: Text("Copy")) { Pasteboard.string = actions.text }
+                .accessibilityAction(named: Text("React")) {
+                    if actions.canReact() { present(.reactions) }
+                }
+        } else {
+            content
+        }
     }
+}
+
+private struct TouchMessageSwipe: ViewModifier {
+    let actions: MessageActions?
+
+    @State private var swipe = SwipeDrag()
 
     private var swipeGesture: ScrollSafePan {
         ScrollSafePan { start, velocity in
@@ -144,7 +161,7 @@ private struct TouchMessageActions: ViewModifier {
     }
 
     func body(content: Content) -> some View {
-        if let actions {
+        if actions != nil {
             content
                 .offset(x: swipe.offset)
                 .background(alignment: .leading) {
@@ -154,10 +171,6 @@ private struct TouchMessageActions: ViewModifier {
                     }
                 }
                 .gesture(swipeGesture)
-                .gesture(ScrollSafeLongPress { open() })
-                .accessibilityAction(named: Text("Reply")) { actions.reply() }
-                .accessibilityAction(named: Text("Copy")) { Pasteboard.string = actions.text }
-                .accessibilityAction(named: Text("React")) { open() }
         } else {
             content
         }
