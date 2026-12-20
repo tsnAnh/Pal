@@ -15,7 +15,6 @@ from hermes_cli import webapp_access
 REGISTRATION = webapp_access._REGISTRATION_PATH.as_posix()
 _CLIENT = "HERMES_DASHBOARD_OAUTH_CLIENT_ID"
 
-#: The Web Dashboard's main pages, named as its navigation labels them (``web/src/App.tsx``).
 DASHBOARD_PAGES = ("Sessions", "Analytics", "Logs", "Cron", "Skills", "Plugins", "MCP", "Channels",
                    "Pairing", "Config", "Keys", "System")
 

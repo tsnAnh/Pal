@@ -43,7 +43,6 @@ def _normalise_prefix(raw: Optional[str]) -> str:
 # Dashboard themes
 # ---------------------------------------------------------------------------
 
-# Built-in themes — label + description only; colors live in web/src/themes/presets.ts.
 _BUILTIN_DASHBOARD_THEMES = [
     {"name": "default",       "label": "Hermes Teal",         "description": "Classic dark teal — the canonical Hermes look"},
     {"name": "default-large", "label": "Hermes Teal (Large)", "description": "Hermes Teal with bigger fonts and roomier spacing"},

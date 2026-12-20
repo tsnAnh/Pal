@@ -53,8 +53,7 @@ def _set_dashboard_key(key: str, value, profile: Optional[str] = None) -> None:
 
 @router.get("/api/dashboard/themes")
 async def get_dashboard_themes(profile: Optional[str] = None):
-    """Available themes + the active one. Built-ins ship name/label/description only
-    (the frontend owns their definitions in `web/src/themes/presets.ts`); user themes
+    """Available themes + the active one. Built-ins ship name/label/description only; user themes
     from `~/.hermes/dashboard-themes/*.yaml` ship their normalised `definition`."""
     def _run():
         config = load_config()
