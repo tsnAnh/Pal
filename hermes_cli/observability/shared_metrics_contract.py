@@ -175,7 +175,7 @@ BRIDGE_TOOL_NAMES = frozenset({"tool_call", "tool_describe", "tool_search"})
 # the built-in browser_* tools with agent-browser (the camofox plugin's same-named tools record as ``plugin``);
 # the five browser_vault_* tools folded into one browser_vault; spotify_* / yb_* / feishu_* when Spotify, Yuanbao
 # and Feishu left core for their catalog plugins (Weixin's and QQ Bot's toolsets too); xai_video_* with the bundled
-# video_gen backends. v4 only adds values, and rows older releases saved with these names must still
+# video_gen backends; the Desktop GUI tools and toolsets with the Electron app. v4 only adds values, and rows older releases saved with these names must still
 # package; recording maps through the live sets (tool_metric_name, toolset_metric_name).
 RETIRED_TOOL_NAMES = frozenset({
     "setup_choose", "start_chat",
@@ -187,11 +187,14 @@ RETIRED_TOOL_NAMES = frozenset({
     "spotify_queue", "spotify_search", "yb_query_group_info", "yb_query_group_members", "yb_search_sticker",
     "yb_send_dm", "yb_send_sticker", "feishu_doc_read", "feishu_drive_add_comment",
     "feishu_drive_list_comment_replies", "feishu_drive_list_comments", "feishu_drive_reply_comment",
-    "xai_video_edit", "xai_video_extend"})
+    "xai_video_edit", "xai_video_extend",
+    "annotate_preview", "close_terminal", "desktop_preview", "desktop_project", "drive_preview", "focus_pane",
+    "gui_tour", "manage_catalog", "read_terminal", "read_window_below", "set_theme", "setup_beat", "show_tip"})
 RETIRED_TOOLSET_NAMES = frozenset({"feishu_doc", "feishu_drive", "hermes-bluebubbles", "hermes-dingtalk", "hermes-email",
                                    "hermes-feishu", "hermes-matrix", "hermes-mattermost", "hermes-qqbot", "hermes-signal",
                                    "hermes-sms", "hermes-wecom", "hermes-wecom-callback", "hermes-weixin", "hermes-whatsapp",
-                                   "hermes-yuanbao", "setup", "spotify", "start_chat", "yuanbao"})
+                                   "hermes-yuanbao", "setup", "spotify", "start_chat", "yuanbao",
+                                   "catalog", "desktop_ui", "onboarding", "project"})
 _LIVE_TOOL_NAMES = BUILTIN_TOOL_NAMES | BRIDGE_TOOL_NAMES | {"connector", "mcp", "plugin", "unknown"}
 TOOL_NAMES = _LIVE_TOOL_NAMES | RETIRED_TOOL_NAMES
 TOOL_ERROR_CLASSES = frozenset({

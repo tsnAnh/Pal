@@ -756,8 +756,6 @@ def _resolve_toolsets(params, config, source, safe_mode, coding_posture=False, b
                 # Picking a disabled server must not match nothing and fall through to every enabled one.
                 why = 'is disabled in config' if isinstance(configured[server], dict) else 'has no usable config entry'
                 _refuse('toolsets', f'MCP server {server!r} {why}')
-        if 'desktop_ui' in explicit and source != 'gui':
-            _refuse('toolsets', f'desktop_ui is only available on the Desktop, not on {source}')
         config.setdefault('platform_toolsets', {})['acp' if source == 'acp' else 'cli'] = explicit
     posture = None
     if explicit is None and coding_posture:
@@ -782,16 +780,13 @@ def _resolve_toolsets(params, config, source, safe_mode, coding_posture=False, b
         effective = {t for name in enabled for t in resolve_toolset(name)}
         if not requested <= effective:
             _refuse('toolsets', f"not available on this surface: {', '.join(sorted(requested - effective))}")
-    if explicit is None and source in {'tui', 'gui'}:
+    if explicit is None and source == 'gui':
         # Same surface toolsets as the native TUI factory, without its env inference.
         # The fold-in lands after _get_platform_tools subtracted agent.disabled_toolsets, so
-        # subtract again or `disabled_toolsets: [project]` is a no-op here (#54433).
-        # desktop_ui is the client's own control surface, not a model toolset.
+        # subtract again or `disabled_toolsets` is a no-op here (#54433).
         from agent.skill_utils import parse_config_string_list
-        from tools.toolsets import CLIENT_SURFACE_TOOLSETS
-        disabled = set(parse_config_string_list((config.get('agent') or {}).get('disabled_toolsets')))
-        surface = set(CLIENT_SURFACE_TOOLSETS) if source == 'gui' else {'project'}
-        enabled |= surface - (disabled - {'desktop_ui'})
+        from tools.toolsets import GUI_SESSION_TOOLSETS
+        enabled |= GUI_SESSION_TOOLSETS - set(parse_config_string_list((config.get('agent') or {}).get('disabled_toolsets')))
     if explicit is None and source == 'ios':
         from agent.skill_utils import parse_config_string_list
         enabled |= {'iphone', 'secure_form'} - set(parse_config_string_list((config.get('agent') or {}).get('disabled_toolsets')))
@@ -1299,14 +1294,9 @@ def _valid_client_env(value, kind: type = str):
 
 
 def policy_turn_toolsets(authority, policy, config, session_id):
-    """A local turn's toolsets: the policy's current set, plus ``onboarding`` for an onboarding chat
-    (``agent.onboarding_session.onboarding_chat_toolsets``)."""
-    from agent.onboarding_session import onboarding_chat_toolsets
+    """A local turn's toolsets: the policy's current set."""
     from gateway.session_iphone_toolset import with_iphone
-    from gateway.session_persistence import authority_persistence
-    store = authority_persistence(authority) if authority is not None else None
-    enabled = onboarding_chat_toolsets(list(policy.current_toolsets(config)), store, session_id, persistence=store)
-    return with_iphone(authority, policy, config, enabled, session_id)
+    return with_iphone(authority, policy, config, list(policy.current_toolsets(config)), session_id)
 
 
 def local_desktop_turn(runner, source, scope):

@@ -19,11 +19,11 @@ from tools.registry import registry
 from tools.deferral import BRIDGE_TOOL_NAMES, EAGER_TOOL_NAMES
 
 DEVICE_TOOLS = {"iphone", "devices_list", "device"}
-GUI_TOOLS = {"read_window_below", "set_theme", "focus_pane"}
+GUI_TOOLS = {"react_to_message"}
 SESSIONS = {
     "bot_chat": (["hermes-cli"], False),
     "iphone_chat": (["hermes-cli", "iphone"], True),
-    "desktop_gui": (["hermes-cli", "desktop_ui", "project"], False),
+    "desktop_gui": (["hermes-cli", "reactions"], False),
 }
 
 
@@ -123,12 +123,12 @@ def test_gui_tools_follow_the_session_kind(services):
     assert GUI_TOOLS <= set(_names(gui, assembled=False))
     assert not GUI_TOOLS & set(_names(gui, assembled=True))
     assert all(name in _description(gui) for name in GUI_TOOLS)
-    assert isinstance(_call("read_window_below", gui), tuple)
+    assert isinstance(_call("react_to_message", gui, {"emoji": "👍"}), tuple)
 
     chat = SESSIONS["bot_chat"][0]
     assert not GUI_TOOLS & set(_names(chat, assembled=False))
     assert not any(name in _description(chat) for name in GUI_TOOLS)
-    assert _blocked(_call("read_window_below", chat), "desktop-app session")
+    assert _blocked(_call("react_to_message", chat), "Hermes app surface")
 
 
 def test_a_disabled_toolset_is_neither_eager_nor_listed_nor_callable(services):

@@ -758,11 +758,7 @@ PLATFORM_HINTS = {
         # Every claim verified against the shipping renderer (inline-preview-directive.tsx). Widget text is
         # recipe-first: HOW (an inline widget IS a ::preview'd HTML file) and WHY (the frame injects the theme
         # prelude first; the frame spans the column up to its cap). setup_mcp is taught by its own tool schema.
-        DESKTOP_REPLY_HINT + " A page, app, mockup or game: write a self-contained HTML file with "
-        "its own styling and open it in the preview pane beside the chat with desktop_preview(action=\"open\", "
-        "url=\"/abs/path.html\"), never redrawn in the chat; a file you already made that the user asks to see opens "
-        "there as-is. Small inline widget "
-        "or chart (living IN the chat): write an HTML file, then put "
+        DESKTOP_REPLY_HINT + " Small inline widget or chart (living IN the chat): write an HTML file, then put "
         "::preview{file=\"path.html\"} alone on its own line (plugins can register more ::name{...} directives). The "
         "frame already themes it — the app's live theme arrives as var(--foreground), var(--muted-foreground), "
         "var(--accent), var(--border), var(--card), plus the app font, zero margins, and a transparent background, "

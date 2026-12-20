@@ -104,13 +104,10 @@ def workspace_runtime(monkeypatch, tmp_path):
         return agent
 
     def move(action, session, cwd):
-        if action == "project-tool":
-            server._apply_project_workspace(session["session_key"], str(cwd))
-        else:
-            response = server._methods[action]("move", {
-                "session_id": "ui-session", "session_key": session["session_key"], "cwd": str(cwd),
-            })
-            assert "error" not in response, response
+        response = server._methods[action]("move", {
+            "session_id": "ui-session", "session_key": session["session_key"], "cwd": str(cwd),
+        })
+        assert "error" not in response, response
         assert session["cwd"] == str(cwd)
 
     try:
@@ -124,7 +121,7 @@ def workspace_runtime(monkeypatch, tmp_path):
         assert not network_attempts
 
 
-@pytest.mark.parametrize("action", ["project-tool", "session.cwd.set", "session.workspace.move"])
+@pytest.mark.parametrize("action", ["session.cwd.set", "session.workspace.move"])
 @pytest.mark.parametrize("restart", [False, True], ids=["first-thread", "restarted-thread"])
 def test_explicit_workspace_moves_reach_new_codex_threads(workspace_runtime, action, restart):
     runtime = workspace_runtime

@@ -1,4 +1,4 @@
-"""``manage_catalog`` install targets: catalog plugins and hub skills, installed through the card.
+"""Catalog install targets: catalog plugins and hub skills, installed through the card.
 
 ``prepare`` resolves every id against the plugin catalog (the Plugins tab's resolver) or the skills
 hub and fills the row the card draws; an id that does not resolve, or a plugin this OS cannot run,
@@ -95,7 +95,7 @@ class HostInstaller:
                        on_step: Callable[[InstallPhase], None]) -> dict[str, Any]:
         from hermes_cli.plugins_cmd import dashboard_install_plugin
 
-        with install_origin("agent"):  # manage_catalog: the agent proposed it (the card is its consent)
+        with install_origin("agent"):  # the agent proposed it (the card is its consent)
             return dashboard_install_plugin("", force=force, enable=enable, catalog_name=name, ref=ref, on_step=on_step)
 
     def skill_meta(self, identifier: str) -> Optional[dict[str, Any]]:

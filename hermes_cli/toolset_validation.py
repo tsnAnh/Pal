@@ -10,6 +10,10 @@ from hermes_cli.toolset_scope import toolset_allowed_for_platform
 
 _NO_TOOLS = "the agent will have no tools on this platform. Run `hermes tools` to reconfigure."
 
+# Desktop toolsets core no longer ships. A saved list or a stored session pick naming one still loads:
+# the name resolves to no tools and is neither reported nor counted as a valid toolset.
+RETIRED_TOOLSETS = frozenset({"project", "desktop_ui", "onboarding", "catalog"})
+
 
 def parse_platform_toolsets_value(value: object) -> Optional[list[str]]:
     """The toolset list a saved ``platform_toolsets.<platform>`` value encodes, or None.
@@ -115,7 +119,7 @@ def saved_toolset_resolver(config: dict) -> Callable[[str], bool]:
         from tools.toolsets import _plugin_platform_bundle
         return name.startswith("hermes-") and bool(_plugin_platform_bundle(name))
 
-    return lambda name: (validate_toolset(name) or name in known
+    return lambda name: (validate_toolset(name) or name in known or name in RETIRED_TOOLSETS
                          or name in platform_bundles() or name in plugin_names()
                          or registered_platform_bundle(name))
 
@@ -159,7 +163,7 @@ def validate_platform_toolsets(
             continue
 
         for name in toolsets:
-            if not isinstance(name, str) or not name:
+            if not isinstance(name, str) or not name or name in RETIRED_TOOLSETS:
                 continue
             if not is_valid_toolset(name) and not is_known_platform_bundle(platform, name):
                 hint = f" — did you mean '{default}'?" if default_valid else ""

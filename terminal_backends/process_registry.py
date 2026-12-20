@@ -328,11 +328,9 @@ class ProcessRegistry(ProcessTerminationMixin, ProcessCheckpointMixin, ProcessOu
         self._global_watch_lock = threading.Lock()
         self._global_watch_window_start = self._global_watch_tripped_until = 0.0
         self._global_watch_window_hits = self._global_watch_suppressed_during_trip = 0
-        # Driver-installed sinks (desktop gateway): on_output(session, chunk) streams
-        # live output from reader threads; on_close(session_or_none, process_id) drops
-        # a read-only terminal tab without killing the process.
+        # Driver-installed sink (desktop gateway): on_output(session, chunk) streams
+        # live output from reader threads.
         self.on_output = None
-        self.on_close = None
         self._heartbeat_thread: Optional[threading.Thread] = None
 
     @staticmethod
@@ -1808,24 +1806,6 @@ class ProcessRegistry(ProcessTerminationMixin, ProcessCheckpointMixin, ProcessOu
         session = self.get(session_id)
         pty_enter = "\r\n" if _IS_WINDOWS else "\r"
         return self.write_stdin(session_id, data + (pty_enter if session is not None and session._pty else "\n"))
-
-    def request_close_terminal(self, session_id: str) -> dict:
-        """Ask the desktop GUI to close this process's read-only terminal tab. Does NOT
-        kill the process — output keeps buffering and the tab can be reopened from the
-        status stack. Errors when no UI close sink is wired."""
-        if self.on_close is None:
-            return {"status": "error", "error": "close_terminal is only available in the Hermes desktop app."}
-        # The session may already be finished (or pruned) — the tab can still
-        # linger and be closed, so a missing session is not an error here.
-        try:
-            self.on_close(self.get(session_id), session_id)
-        except Exception as e:
-            return {"status": "error", "error": str(e)}
-        return {
-            "status": "ok", "closed": session_id,
-            "note": "Closed the read-only terminal tab. The process was not killed; "
-                    "its output remains available and the user can reopen the tab "
-                    "from the status stack."}
 
     def close_stdin(self, session_id: str) -> dict:
         """Close a running process's stdin / send EOF without killing the process."""

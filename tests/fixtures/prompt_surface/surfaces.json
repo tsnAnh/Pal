@@ -158,10 +158,10 @@
   "desktop.claude": {
     "prompt_tokens": {
       "context": 0,
-      "stable": 2247,
+      "stable": 2175,
       "volatile": 1280
     },
-    "tool_tokens": 6634,
+    "tool_tokens": 6584,
     "tools": [
       "browser_exec",
       "clarify",

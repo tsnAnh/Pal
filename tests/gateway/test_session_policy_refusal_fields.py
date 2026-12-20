@@ -46,7 +46,6 @@ def _refusal(params, cfg=None, **kwargs):
     ({'source': 'cli', 'reasoning': 'galaxy'}, 'reasoning'),
     ({'source': 'cli', 'toolsets': 'terminal'}, 'toolsets'),                   # not a list
     ({'source': 'cli', 'toolsets': ['terminal', 'gone_plugin']}, 'toolsets'),  # unknown name
-    ({'source': 'cli', 'toolsets': ['desktop_ui']}, 'toolsets'),               # Desktop-only
     ({'source': 'cli', 'skills': []}, 'skills'),                               # empty list
     ({'source': 'cli', 'skills': ['porting'], 'safe_mode': True}, 'skills'),   # bypass launch
     ({'source': 'cli', 'editor': {}}, 'editor'),
@@ -59,6 +58,11 @@ def test_every_create_check_names_the_field_it_read(tmp_path, extra, field):
     assert refusal.reason == 'invalid_params'
     assert refusal.field == field, refusal.detail
     assert refusal.detail, 'a refusal names why, not only which field'
+
+
+def test_a_pick_naming_a_retired_toolset_is_not_refused(tmp_path):
+    policy = build_policy({'cwd': str(tmp_path), 'source': 'cli', 'toolsets': ['web', 'desktop_ui']}, dict(_CFG))
+    assert 'web' in policy.toolsets
 
 
 def test_the_unknown_field_is_named_with_its_own_key(tmp_path):

@@ -208,10 +208,10 @@ def desktop_bot_chat(authority, session_id, policy):
     if 'toolsets' not in json.loads(policy.request_json) and policy.editor_mcp_json is None:
         # The Desktop's own toolsets, under ``_resolve_toolsets``'s rule for an unpicked selection.
         from agent.skill_utils import parse_config_string_list
-        from tools.toolsets import CLIENT_SURFACE_TOOLSETS
+        from tools.toolsets import GUI_SESSION_TOOLSETS
         agent = json.loads(policy.config_json).get('agent')
         disabled = set(parse_config_string_list((agent if isinstance(agent, dict) else {}).get('disabled_toolsets')))
-        toolsets = tuple(sorted(set(toolsets) | (set(CLIENT_SURFACE_TOOLSETS) - (disabled - {'desktop_ui'}))))
+        toolsets = tuple(sorted(set(toolsets) | (GUI_SESSION_TOOLSETS - disabled)))
     return replace(policy, source='gui', platform=SURFACES['gui'], toolsets=toolsets)
 
 

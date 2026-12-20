@@ -2273,37 +2273,34 @@ def test_load_enabled_toolsets_accepts_plugin_env_after_discovery(monkeypatch):
     assert server._load_enabled_toolsets() == ["plugin_demo"]
 
 
-def test_load_enabled_toolsets_folds_project_into_focus_posture(monkeypatch):
-    # Focus-mode coding posture returns before the config fallback, but it's
-    # still a GUI-only resolver — `project` must come along so the desktop keeps
-    # the project tools while sitting in a repo.
+def test_load_enabled_toolsets_folds_the_gui_toolsets_into_focus_posture(monkeypatch):
     monkeypatch.delenv("HERMES_TUI_TOOLSETS", raising=False)
 
     import agent.coding_context as cc
 
     monkeypatch.setattr(cc, "coding_selection", lambda **_: ["coding", "figma"])
+    monkeypatch.setattr(server, "_load_disabled_toolsets", lambda: None)
 
-    assert server._load_enabled_toolsets("tui") == ["coding", "figma", "project"]
+    assert server._load_enabled_toolsets("desktop") == ["coding", "figma", "reactions"]
+    assert server._load_enabled_toolsets("tui") == ["coding", "figma"]
 
 
-def test_load_enabled_toolsets_honors_disabled_project_on_focus_path(monkeypatch):
-    """#54433: focus/coding posture must not re-add `project` when disabled."""
+def test_load_enabled_toolsets_honors_disabled_reactions_on_focus_path(monkeypatch):
+    """#54433: focus/coding posture must not re-add a disabled fold-in toolset."""
     monkeypatch.delenv("HERMES_TUI_TOOLSETS", raising=False)
 
     import agent.coding_context as cc
 
     monkeypatch.setattr(cc, "coding_selection", lambda **_: ["coding", "figma"])
-    monkeypatch.setattr(server, "_load_disabled_toolsets", lambda: ["project"])
+    monkeypatch.setattr(server, "_load_disabled_toolsets", lambda: ["reactions"])
 
-    result = server._load_enabled_toolsets("tui")
-    assert result == ["coding", "figma"]
-    assert "project" not in result
+    assert server._load_enabled_toolsets("desktop") == ["coding", "figma"]
 
 
-def test_load_enabled_toolsets_honors_disabled_project_on_configured_fallback(
+def test_load_enabled_toolsets_honors_disabled_reactions_on_configured_fallback(
     monkeypatch,
 ):
-    """#54433: configured/fallback path must not re-add disabled `project`."""
+    """#54433: configured/fallback path must not re-add a disabled fold-in toolset."""
     monkeypatch.delenv("HERMES_TUI_TOOLSETS", raising=False)
 
     import agent.coding_context as cc
@@ -2315,22 +2312,9 @@ def test_load_enabled_toolsets_honors_disabled_project_on_configured_fallback(
         "_get_platform_tools",
         lambda *_args, **_kwargs: {"memory", "web"},
     )
-    monkeypatch.setattr(server, "_load_disabled_toolsets", lambda: ["project"])
+    monkeypatch.setattr(server, "_load_disabled_toolsets", lambda: ["reactions"])
 
-    result = server._load_enabled_toolsets("tui")
-    assert result == ["memory", "web"]
-    assert "project" not in result
-
-
-def test_with_session_toolsets_keeps_desktop_ui_when_project_disabled(monkeypatch):
-    """#54433: a disabled name is subtracted from the client-surface fold-in, but
-    ``desktop_ui`` — the client's own control surface — survives the subtraction."""
-    monkeypatch.setattr(server, "_load_disabled_toolsets", lambda: ["project"])
-
-    assert server._with_session_toolsets(["memory"], "desktop") == ["memory", "catalog", "desktop_ui"]
-    # Nothing disabled: the fold-in keeps every client-surface toolset.
-    monkeypatch.setattr(server, "_load_disabled_toolsets", lambda: None)
-    assert server._with_session_toolsets(["memory"], "desktop") == ["memory", "catalog", "desktop_ui", "project"]
+    assert server._load_enabled_toolsets("desktop") == ["memory", "web"]
 
 
 def test_load_enabled_toolsets_rejects_disabled_mcp_env(monkeypatch, capsys):
@@ -2352,18 +2336,17 @@ def test_load_enabled_toolsets_rejects_disabled_mcp_env(monkeypatch, capsys):
         config_mod, "load_config", lambda: {"platform_toolsets": {"cli": ["memory"]}}
     )
 
-    # Sorted: ["memory", "project"]. `kanban` is a configurable opt-in and is
-    # never recovered onto a saved list; `project` is GUI-only, folded in by
-    # _load_enabled_toolsets. Toolsets inside their first release
+    # `kanban` is a configurable opt-in and is
+    # never recovered onto a saved list. Toolsets inside their first release
     # (_RECENTLY_SHIPPED_TOOLSETS) are back-filled onto saved lists that never
     # offered them — allow those too.
     from tools.toolsets import _RECENTLY_SHIPPED_TOOLSETS
 
     result = server._load_enabled_toolsets()
     assert result is not None
-    assert {"memory", "project"} <= set(result)
+    assert "memory" in result
     assert "kanban" not in result
-    assert set(result) - {"memory", "project"} <= _RECENTLY_SHIPPED_TOOLSETS
+    assert set(result) - {"memory"} <= _RECENTLY_SHIPPED_TOOLSETS
     err = capsys.readouterr().err
     assert "mcp-off" in err
 
@@ -2386,9 +2369,9 @@ def test_load_enabled_toolsets_falls_back_when_tui_env_invalid(monkeypatch, caps
 
     result = server._load_enabled_toolsets()
     assert result is not None
-    assert {"memory", "project"} <= set(result)
+    assert "memory" in result
     assert "kanban" not in result
-    assert set(result) - {"memory", "project"} <= _RECENTLY_SHIPPED_TOOLSETS
+    assert set(result) - {"memory"} <= _RECENTLY_SHIPPED_TOOLSETS
     assert capsys.readouterr().err.strip()  # a fallback warning is printed
 
 

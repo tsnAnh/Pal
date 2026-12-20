@@ -105,25 +105,6 @@ class SetupReadyPayload(OpenPayload):
     finished_at: float
 
 
-class OnboardingOutcome(WireEnum):
-    done = "done"
-    skipped = "skipped"
-    replaced = "replaced"
-    deleted = "deleted"
-
-
-class OnboardingEndedPayload(Payload):
-    """``agent/onboarding_record.py::_transition``: the run ``run_id`` stopped being in progress.
-    ``stored_session_id`` is its chat at the compression tip. ``done``: the first-task card was answered;
-    ``skipped``: Skip setup; ``replaced``: a rerun opened a new run; ``deleted``: its chat was deleted."""
-
-    run_id: str
-    stored_session_id: str
-    outcome: OnboardingOutcome
-
-
-event("onboarding.ended", OnboardingEndedPayload,
-      doc="A first-run onboarding run ended; sent to every connected window.")
 event("setup.ready", SetupReadyPayload,
       doc="The free-tier bootstrap finished (broadcast); the desktop's setup gate reads the record.")
 
@@ -578,18 +559,6 @@ event("notification.show", NotificationShowPayload, doc="Show / replace a keyed 
 event("notification.clear", NotificationClearPayload, doc="Withdraw the notice with this key.")
 
 
-class TipShowPayload(Payload):
-    """``tools/tip_tool.py``."""
-
-    selector: str
-    text: str
-    title: str | None = None
-    side: str | None = None
-
-
-event("tip.show", TipShowPayload, doc="Point at a desktop element with a one-line tip bubble.")
-
-
 # ── session lifecycle ─────────────────────────────────────────────────────────────────────────
 
 
@@ -792,44 +761,7 @@ event("moa.progress", MoaProgressPayload, doc="MoA reference fan-out progress (n
 event("moa.phase", MoaPhasePayload, doc="MoA phase transition (currently only ``aggregator``).")
 
 
-# ── desktop GUI (tools/desktop_ui emitters) ──────────────────────────────────────────────────
-
-
-class PreviewOpenPayload(Payload):
-    """``tools/open_preview_tool.py``."""
-
-    url: str
-    label: str = ""
-
-
-class PreviewClosePayload(Payload):
-    """``tools/preview_tool.py``; ``url`` '' closes every tab."""
-
-    url: str = ""
-
-
-event("preview.open", PreviewOpenPayload, doc="Open a URL / file in the desktop preview pane.")
-event("preview.close", PreviewClosePayload, doc="Close the preview pane or one tab.")
-
-
-class PaneRevealPayload(OpenPayload):
-    """``tools/focus_pane_tool.py``."""
-
-    pane: str
-
-
-event("pane.reveal", PaneRevealPayload, doc="Focus / reveal a named desktop pane.")
-
-
-class MessageReactionPayload(Payload):
-    """``tools/react_to_message_tool.py``."""
-
-    row_id: int
-    reactions: list[MessageReaction]
-    role: str
-
-
-event("message.reaction", MessageReactionPayload, doc="The agent reacted to a message; paint it live.")
+# ── agent background processes ──────────────────────────────────────────────────────────────
 
 
 class TerminalOutputPayload(Payload):
@@ -839,12 +771,7 @@ class TerminalOutputPayload(Payload):
     chunk: str
 
 
-class TerminalClosePayload(Payload):
-    process_id: str
-
-
 event("agent.terminal.output", TerminalOutputPayload, doc="Output chunk from an agent-owned background process.")
-event("terminal.close", TerminalClosePayload, doc="An agent-owned background process closed.")
 
 
 class BrowserProgressPayload(Payload):
@@ -962,18 +889,17 @@ event("groups.changed", GroupsChangedPayload,
 __all__ = [
     "BillingBlock", "BillingStepUpVerificationPayload", "BrowserProgressPayload", "ChangeSignalPayload", "ErrorPayload",
     "ErrorSurface", "FreeTierChallengePayload", "GatewayReadyPayload", "GroupsChangedPayload",
-    "MessageCompletePayload", "MessageInterimPayload", "MessageReaction", "MessageReactionPayload", "MoaAggregatingPayload",
+    "MessageCompletePayload", "MessageInterimPayload", "MessageReaction", "MoaAggregatingPayload",
     "MoaPhasePayload", "MoaProgressPayload", "MoaReferencePayload", "NoticePayload",
-    "NotificationClearPayload", "NotificationShowPayload", "OpenPayload", "PaneRevealPayload",
-    "PreviewClosePayload",
-    "PreviewOpenPayload", "PreviewRestartProgressPayload", "ProfileSessionsChangePayload",
+    "NotificationClearPayload", "NotificationShowPayload", "OpenPayload",
+    "PreviewRestartProgressPayload", "ProfileSessionsChangePayload",
     "ProjectsChangedPayload", "ReactionPayload", "ResumePhaseStatus",
     "ReviewSummaryPayload", "SessionControlSnapshot", "SessionControlUpdatePayload",
     "SessionReclaimedPayload", "SessionResumeProgressPayload", "SessionTitlePayload",
     "SessionUsagePayload", "SessionsChangedPayload",
     "SetupReadyPayload", "SideAgentCompletePayload", "SkinPayload", "StatusUpdatePayload",
-    "StreamDeltaPayload", "SubagentEventPayload", "SubagentOutputTailEntry", "TerminalClosePayload",
-    "TerminalOutputPayload", "TipShowPayload", "TodoUpdatedPayload", "ToolCompletePayload",
+    "StreamDeltaPayload", "SubagentEventPayload", "SubagentOutputTailEntry",
+    "TerminalOutputPayload", "TodoUpdatedPayload", "ToolCompletePayload",
     "ToolGeneratingPayload", "ToolLabel", "ToolLabelKind", "ToolOutputRiskPayload", "ToolProgressPayload",
     "ToolStartPayload",
     "TurnStatus", "VoicePartialPayload", "VoiceStatusPayload",

@@ -241,7 +241,7 @@ def test_tool_progress_off_keeps_card_tool_lifecycle(monkeypatch):
 
     Desktop's answer-only gate (`message-parts.tsx`) keeps card tools visible via
     `isCardTool` (tool-render-class.ts): clarify, delegate_task, image_generate,
-    manage_catalog, manage_connections. The gateway must emit their full
+    manage_connections. The gateway must emit their full
     lifecycle under answer-only mode too — no event means no part means nothing
     for Desktop to keep. A suppressed `tool.start` would also orphan a failed
     call's `tool.complete`.
@@ -251,7 +251,6 @@ def test_tool_progress_off_keeps_card_tool_lifecycle(monkeypatch):
 
     cases = {
         "tool-image": ("image_generate", {"prompt": "a cat"}),
-        "tool-catalog": ("manage_catalog", {"action": "list"}),
         "tool-delegate": ("delegate_task", {"goal": "do it"}),
     }
     for tool_id, (name, args) in cases.items():

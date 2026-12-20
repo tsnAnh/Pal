@@ -33,9 +33,8 @@ def test_focus_in_a_code_workspace_selects_the_coding_posture(project, source):
 
 
 def test_surface_toolsets_still_fold_in_over_the_posture(project):
-    assert 'project' in create({'source': 'tui', 'cwd': str(project)}, FOCUS).toolsets
     gui = create({'source': 'gui', 'cwd': str(project)}, FOCUS).toolsets
-    assert {'coding', 'desktop_ui', 'catalog'} <= set(gui)
+    assert {'coding', 'reactions'} <= set(gui)
 
 
 def test_profile_default_outside_a_workspace_or_without_focus(project, tmp_path):
@@ -158,4 +157,4 @@ def test_a_cli_session_that_is_not_a_bot_still_honors_the_pin(tmp_path):
 
 def test_a_following_tui_session_still_honors_the_pin(tmp_path):
     pinned = {'platform_toolsets': {'cli': ['file', 'terminal']}}
-    assert saved_list(create({'source': 'tui', 'cwd': str(tmp_path), 'follow_profile_config': True}, pinned).toolsets) == ('file', 'project', 'terminal')
+    assert saved_list(create({'source': 'tui', 'cwd': str(tmp_path), 'follow_profile_config': True}, pinned).toolsets) == ('file', 'terminal')

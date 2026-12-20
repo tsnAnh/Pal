@@ -100,13 +100,10 @@ def test_agent_builds_get_the_handle_beside_their_store(launch, monkeypatch):
     server._make_agent("sid", "launch-key")
     assert captured[-1]["session_db"] is server._db
     assert captured[-1]["persistence"] is server._launch_persistence()
-    reads = []
-    dedicated = types.SimpleNamespace(get_session_model_config_value=lambda *a: reads.append(("store", *a)))
-    handle = types.SimpleNamespace(read_only=False, sessions=types.SimpleNamespace(
-        get_model_config_value=lambda *a: reads.append(("handle", *a))))
+    dedicated = types.SimpleNamespace()
+    handle = types.SimpleNamespace(read_only=False, sessions=types.SimpleNamespace())
     server._make_agent("sid", "profile-key", session_db=dedicated, persistence=handle)
     assert captured[-1]["session_db"] is dedicated and captured[-1]["persistence"] is handle
-    assert reads == [("handle", "profile-key", "onboarding_run")]  # the onboarding read goes through the writer handle
 
 
 def test_rpc_helpers_hand_the_handle_to_cross_area_callees(launch, tmp_path, monkeypatch):

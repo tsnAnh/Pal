@@ -101,7 +101,7 @@ def test_billing_state_answers_the_free_tier_locally(guest, monkeypatch):
 
 def test_status_without_an_identity_is_a_pure_read(nas):
     """The desktop polls ``free_tier.status`` every status round; a poll must never create the identity
-    (claiming the trial is ``onboarding.start``'s and ``free_tier.provision``'s job)."""
+    (claiming the trial is ``free_tier.provision``'s job)."""
     status = _call("free_tier.status")
     assert status["has_guest"] is False and status["available"] is False and status["enabled"] is True
     assert nas.calls == []

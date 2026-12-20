@@ -287,8 +287,7 @@ def test_window_requests_and_unasked_prompts_never_fire(plugin):
     from gateway.session_events import SessionEvents
     from gateway.session_server_requests import ask_viewer
     events, _peer = _viewer_stream()
-    for method in ("theme.apply", "theme.pick", "tour", "preview.act", "preview.read", "window.read",
-                   "terminal.read", "setup_beat"):
+    for method in ("preview.act", "plugin.request"):
         worker, _out = _ask_in_thread(events, method, {}, timeout=0.25)
         worker.join(10)
     worker, _out = _ask_in_thread(events, "sudo", {"command": "x"}, timeout=0.25, replay=False)

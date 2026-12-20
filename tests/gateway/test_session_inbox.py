@@ -61,7 +61,7 @@ async def test_inbox_lists_a_filed_run_unread_and_marks_it_read(owner, tmp_path)
 @pytest.mark.asyncio
 async def test_continuing_a_finished_item_rebuilds_it_once_as_the_desktop_chat(owner, tmp_path, monkeypatch):
     """The first continuation re-resolves the cron policy as a fresh Desktop chat's (desktop platform, the
-    Desktop's own toolsets incl. desktop_ui) and clears the cron prompt snapshot; a second is a no-op."""
+    Desktop's own toolsets incl. reactions) and clears the cron prompt snapshot; a second is a no-op."""
     from gateway.session_contract import SessionRef
     from gateway.session_inbox import continue_if_inbox
     from gateway.session_policy import restore_policy
@@ -74,7 +74,7 @@ async def test_continuing_a_finished_item_rebuilds_it_once_as_the_desktop_chat(o
     await continue_if_inbox(_connection(owner), ref)
     policy = restore_policy(owner.persistence.bindings.receipt(sid).policy)
     assert (policy.source, policy.platform) == ('gui', 'desktop')
-    assert 'desktop_ui' in policy.toolsets
+    assert 'reactions' in policy.toolsets
     assert 'cron_job' not in json.loads(policy.request_json)
     assert owner.persistence.sessions.get(sid).system_prompt is None  # the one cache break
     assert published == [sid]

@@ -22,14 +22,13 @@ def _gateway(monkeypatch):
     monkeypatch.setattr(sys, "excepthook", sys.excepthook)
     monkeypatch.setattr(threading, "excepthook", threading.excepthook)
     from agent.vault_backends import unlock
-    from tools import project_tools, skills_tool, terminal_tool
+    from tools import skills_tool, terminal_tool
     from terminal_backends import sudo as terminal_tool_sudo
     from tui_gateway import server, server_requests
 
     monkeypatch.setattr(terminal_tool, "_callback_tls", threading.local())
     monkeypatch.setattr(unlock, "_callback_tls", threading.local())
     monkeypatch.setattr(unlock, "_current_session_tls", threading.local())
-    monkeypatch.setattr(project_tools, "_workspace_callback", None)
     monkeypatch.setattr(skills_tool, "_secret_capture_callback", None)
     monkeypatch.setattr(terminal_tool_sudo, "_sudo_password_cache", {})
     monkeypatch.delenv("HERMES_UI_SESSION_ID", raising=False)

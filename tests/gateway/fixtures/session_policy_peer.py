@@ -145,11 +145,7 @@ async def probe(peer):
             assert all((('Session ID: ' + stored) in text) == (source == 'tui') for text in systems), (source, systems)
             names = {t['function']['name'] for t in requests[0]['tools']}
             assert 'terminal' in names
-            assert ('desktop_ui' in agent.enabled_toolsets) == (source == 'gui')
-            from tools.toolsets import resolve_toolset
-            desktop_names = resolve_toolset('desktop_ui')
-            surface_on_wire = any(name in json.dumps(requests[0]['tools']) for name in desktop_names)
-            assert surface_on_wire == (source == 'gui'), (source, desktop_names, names)
+            assert ('reactions' in agent.enabled_toolsets) == (source == 'gui')
             await ws.close()
             reconnected = await connect()
             sockets.append(reconnected)

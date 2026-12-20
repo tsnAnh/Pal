@@ -75,8 +75,7 @@ def _login(password, origin=ORIGIN):
 
 def test_preview_fill_writes_through_the_pinned_tab_and_redacts_echoes(home):
     from agent.inline_tool_executors import INLINE_TOOL_EXECUTORS, InlineToolContext
-    from tools.drive_preview_tool import drive_preview_tool
-    from tools.read_preview_tool import read_preview_tool
+    from tools.browser_vault_preview import redact_preview_result
 
     password = 'synthetic-quote"-slash\\-secret'
     meta = _login(password)
@@ -93,9 +92,8 @@ def test_preview_fill_writes_through_the_pinned_tab_and_redacts_echoes(home):
     assert password not in raw
     # A page can echo its input into its text, an element label or an error.
     echoed = json.dumps({"success": True, "text": password, "elements": [{"label": password}], password: 1})
-    for read in (read_preview_tool(callback=lambda **_kw: echoed), drive_preview_tool(action="elements",
-                                                                                       callback=lambda _p: echoed)):
-        assert password not in read and "redacted-vault-secret" in read
+    read = redact_preview_result(echoed)
+    assert password not in read and "redacted-vault-secret" in read
 
 
 @pytest.mark.parametrize("failure", ["wrong_origin", "no_window", "bad_target"])
@@ -126,34 +124,21 @@ def test_saved_code_is_origin_bound_on_the_preview(home, monkeypatch):
     assert window.ops() == ["open", "evaluate", "close"]
 
 
-@pytest.mark.parametrize("surface", ["preview", "preview_deferred", "managed_page", "plugin_page", "no_preview", "explicit"])
-def test_omitted_target_picks_the_preview_only_without_a_managed_page(home, monkeypatch, surface):
-    """Desktop sessions with drive_preview (eager or behind tool_call) and no managed browser page fill
-    the in-app browser; a session that opened a page with browser_exec, OR whose live page is owned by a
-    plugin backend (e.g. Camofox), keeps filling that page."""
-    from agent import tool_executor
+@pytest.mark.parametrize("surface", ["managed_page", "plugin_page", "no_page"])
+def test_an_omitted_target_fills_the_browser_page_never_the_preview(home, monkeypatch, surface):
     from agent.inline_tool_executors import INLINE_TOOL_EXECUTORS, InlineToolContext
     from browser import session as browser_session
 
     managed = []
     monkeypatch.setattr(browser_vault_tool, "_fenced_page_op", lambda tid, _op: managed.append(tid) or "{}")
-    monkeypatch.setattr(tool_executor, "_tool_search_scoped_names", lambda _agent: frozenset({"drive_preview"}))
     monkeypatch.setattr(browser_session, "session_for_task",
                         lambda tid: {"cdp_url": "ws://x"} if surface == "managed_page" else {})
-    # A plugin backend holding the task's live page must win over an omitted target, exactly like a
-    # managed CDP page: browser_vault's own backend selection already picks it (#150283 P1-4).
     import agent.browser_page_registry as page_registry
     monkeypatch.setattr(page_registry, "backend_for_task",
                         lambda tid: object() if surface == "plugin_page" else None)
-    names = {"preview": {"drive_preview"}, "preview_deferred": {"tool_call"}, "managed_page": {"drive_preview"},
-             "plugin_page": {"drive_preview"},
-             "no_preview": set(), "explicit": {"drive_preview"}}[surface]
     window = PreviewWindow()
-    agent = SimpleNamespace(drive_preview_callback=window, valid_tool_names=names)
-    args = {"action": "fill", "handle": _login("synthetic-default").id}
-    if surface == "explicit":
-        args["target"] = "browser"
-    INLINE_TOOL_EXECUTORS["browser_vault"](agent, args, InlineToolContext(effective_task_id="t"))
-    to_preview = surface in ("preview", "preview_deferred")
-    assert (window.ops()[:1] == ["open"]) is to_preview
-    assert managed == ([] if to_preview else ["t"])
+    agent = SimpleNamespace(drive_preview_callback=window, valid_tool_names={"tool_call"})
+    INLINE_TOOL_EXECUTORS["browser_vault"](agent, {"action": "fill", "handle": _login("synthetic-default").id},
+                                           InlineToolContext(effective_task_id="t"))
+    assert window.ops() == []
+    assert managed == ["t"]

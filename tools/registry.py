@@ -85,14 +85,12 @@ def _bound_json_error_result(result: str) -> str:
 # package registers from ``<pkg>/tool.py``. ``scripts/check_tool_discovery.py`` (in ``just check``) fails
 # when a module under ``tools/`` registers a tool and is not listed.
 _TOOL_MODULES: tuple[str, ...] = (
-    "tools.annotate_preview_tool",
     "tools.bot_handback_tool",
     "tools.browser_cdp_tool",
     "tools.browser_dialog_tool",
     "tools.browser_use_cli",
     "tools.browser_vault_tool",
     "tools.clarify_tool",
-    "tools.close_terminal_tool",
     "tools.code_execution_tool",
     "tools.commitment_tool",
     "tools.computer_use_tool",
@@ -101,9 +99,7 @@ _TOOL_MODULES: tuple[str, ...] = (
     "tools.delegate_task_tool",
     "tools.devices_tool",
     "tools.discord_tool",
-    "tools.drive_preview_tool",
     "tools.builtin.files.tool",
-    "tools.focus_pane_tool",
     "tools.image_generation_tool",
     "tools.iphone_tool",
     "tools.kanban_outcome_tools",
@@ -111,23 +107,15 @@ _TOOL_MODULES: tuple[str, ...] = (
     "tools.memory_tool",
     "tools.owner_decisions.tool",
     "tools.owner_handoff_tool",
-    "tools.preview_tool",
     "tools.process_manage_tool",
-    "tools.project_tools",
     "tools.react_to_message_tool",
-    "tools.read_terminal_tool",
-    "tools.read_window_tool",
     "tools.secure_form_tool",
     "tools.session_search_tool",
-    "tools.set_theme_tool",
-    "tools.setup_beat_tool",
     "tools.skill_manager_tool",
     "tools.skills_tool",
     "tools.slack_tools",
     "tools.terminal_tool",
-    "tools.tip_tool",
     "tools.todo_tool",
-    "tools.tour_tool",
     "tools.tts_tool",
     "tools.video_generation_tool",
     "tools.vision_tools",
@@ -602,8 +590,7 @@ class ToolRegistry:
     def _toolset_has_exposable_tools(self, toolset: str, entries: list[ToolEntry]) -> bool:
         """True when at least one tool in *toolset* would be exposed. Mirrors
         :meth:`get_definitions` per-tool filtering so doctor/banners agree with runtime:
-        mixed toolsets (``terminal`` + desktop-only ``read_terminal``) must not be gated
-        by the first ``check_fn``."""
+        a mixed toolset must not be gated by its first ``check_fn``."""
         memo: dict[Callable, bool] = {}
         members = (e for e in entries if e.toolset == toolset)
         return any(not e.check_fn or _memo_check(e.check_fn, memo) for e in members)

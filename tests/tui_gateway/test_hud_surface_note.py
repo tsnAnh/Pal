@@ -73,19 +73,6 @@ class TestTurnRouting:
     def test_hud_turn_gets_the_note(self):
         assert server._hud_surface_note(_session(client_surface="hud")) == hud_surface_note(FULL_KIT)
 
-    def test_default_desktop_session_with_tool_search_gets_the_note(self):
-        """Real toolset resolution + real defer list: read_window_below is deferred, not dropped."""
-        from tools.registry import discover_builtin_tools
-
-        discover_builtin_tools()
-        enabled = server._load_enabled_toolsets("desktop")
-        agent = types.SimpleNamespace(enabled_toolsets=enabled, disabled_toolsets=None,
-                                      valid_tool_names={"tool_search", "tool_describe", "tool_call"})
-
-        note = server._hud_surface_note(_session(client_surface="hud") | {"agent": agent})
-
-        assert "read_window_below" in note and "through the tool_call bridge" in note
-
     def test_app_window_turn_gets_nothing(self):
         assert server._hud_surface_note(_session(client_surface="")) == ""
 

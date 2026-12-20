@@ -432,13 +432,13 @@ def _not_shown(req):
 
 
 def test_window_owned_request_refuses_at_once_when_no_window_shows_the_session(server):
-    """#119333: every attached window says it does not show the session → preview.read resolves with the
+    """#119333: every attached window says it does not show the session → preview.act resolves with the
     distinct not-shown refusal now, instead of the agent waiting out the 45s bridge deadline."""
     from tui_gateway import server_requests
 
     windows = _two_window_session(server, "s-none")
     box = {}
-    thread = threading.Thread(target=lambda: box.setdefault("r", server._ask("preview.read", "s-none", {}, timeout=30)),
+    thread = threading.Thread(target=lambda: box.setdefault("r", server._ask("preview.act", "s-none", {"action": "elements"}, timeout=30)),
                               daemon=True)
     thread.start()
     req = _wait_open(server_requests, windows=windows)
@@ -461,7 +461,7 @@ def test_window_owned_request_decline_does_not_beat_the_owner_window(server):
 
     bystander, owner = _two_window_session(server, "s-own")
     box = {}
-    thread = threading.Thread(target=lambda: box.setdefault("r", server._ask("preview.read", "s-own", {}, timeout=5)),
+    thread = threading.Thread(target=lambda: box.setdefault("r", server._ask("preview.act", "s-own", {"action": "elements"}, timeout=5)),
                               daemon=True)
     thread.start()
     req = _wait_open(server_requests, windows=(bystander, owner))
@@ -486,7 +486,7 @@ def test_client_capabilities_advertises_counting_not_shown_declines(server):
     assert response["result"]["declines_not_shown"] is True
 
 
-@pytest.mark.parametrize("method", ["secret", "sudo", "terminal.read", "tour"])
+@pytest.mark.parametrize("method", ["secret", "sudo", "clarify", "preview.act"])
 def test_server_request_timeout_emits_one_request_cancel(capture, method):
     from tui_gateway import server_requests
     _server, buf = capture

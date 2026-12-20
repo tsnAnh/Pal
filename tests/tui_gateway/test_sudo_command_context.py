@@ -17,14 +17,13 @@ def test_sudo_request_preserves_command_without_leaking_prompt_context(monkeypat
     from gateway.run import _redact_approval_command
     from agent import redact
     from agent.vault_backends import unlock
-    from tools import project_tools, skills_tool, terminal_tool
+    from tools import skills_tool, terminal_tool
     from terminal_backends import sudo as terminal_tool_sudo
 
     # Restore the real registrations, including unrelated callbacks wired by the gateway.
     monkeypatch.setattr(terminal_tool, "_callback_tls", threading.local())
     monkeypatch.setattr(unlock, "_callback_tls", threading.local())
     monkeypatch.setattr(unlock, "_current_session_tls", threading.local())
-    monkeypatch.setattr(project_tools, "_workspace_callback", None)
     monkeypatch.setattr(skills_tool, "_secret_capture_callback", None)
     monkeypatch.setattr(terminal_tool_sudo, "_sudo_password_cache", {})
     monkeypatch.setattr(redact, "_REDACT_ENABLED", False)

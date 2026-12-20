@@ -57,10 +57,9 @@ def _validate(agent, tool_calls, messages):
     # another medium, a shell) that a 0.7 similarity guess used to run.
     ({"kanban_unblock"}, "kanban_block", "does not exist in this session. Available tools:"),
     ({"video_generate"}, "image_generate", "does not exist in this session. Available tools:"),
-    ({"terminal"}, "read_terminal", "does not exist in this session. Available tools:"),
 ])
 def test_a_near_miss_name_is_never_run_as_another_tool(monkeypatch, offered, emitted, expected):
-    registered = offered | {"read_file", "kanban_block", "image_generate", "read_terminal"}
+    registered = offered | {"read_file", "kanban_block", "image_generate"}
     monkeypatch.setattr(registry, "get_all_tool_names", lambda: sorted(registered))
     agent, messages = _agent(offered | {"read_file"}), []
     good, near = _tool_call("c1", "read_file", '{"path": "a"}'), _tool_call("c2", emitted)

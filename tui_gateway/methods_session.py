@@ -1012,7 +1012,6 @@ def _(rid, params: dict, session: dict) -> dict:
 @method("session.delete")
 def _(rid, params: dict) -> dict:
     """Delete a stored session + transcripts; refused while live here (FK trips on the agent's next flush)."""
-    from agent.onboarding_record import delete_chat
     from gateway.session_ingress_media import native_inputs_root
     from persistence.core.errors import SessionWriteGuarded  # body runs on server.py globals
 
@@ -1029,14 +1028,28 @@ def _(rid, params: dict) -> dict:
             return _db_unavailable_error(rid, code=5036)
         try:
             home = Path(profile_home) if profile_home is not None else get_hermes_home()
-            deleted = delete_chat(db, target, lambda: _delete_unfinished_chat(
-                db, target, sessions_dir=home / "sessions", media_root=str(native_inputs_root()),
-                persistence=persistence), persistence=persistence)
+            deleted = _delete_stored_session(db, target, sessions_dir=home / "sessions",
+                                             media_root=str(native_inputs_root()), persistence=persistence)
         except SessionWriteGuarded:
             return _err(rid, 4023, "cannot delete an active session")
         except Exception as e:
             return _err(rid, 5036, f"delete failed: {e}")
     return _ok(rid, {"deleted": target}) if deleted else _err(rid, 4007, "session not found")
+
+
+def _delete_stored_session(db, session_id: str, *, sessions_dir, media_root: str, persistence=None) -> bool:
+    """Delete *session_id*, refusing a chat under a live turn lease or compression lock; True when it existed.
+    Through the writer handle beside *db*: the delete, then ``after_sessions_removed`` once it committed (the
+    retired media under *media_root*, the transcript files under *sessions_dir*); else on *db*."""
+    from agent.agent_init_session import writer_interface
+    store = writer_interface(persistence, db)
+    if store is None:
+        return db.delete_session(session_id, sessions_dir=sessions_dir, exclude_active_write_guards=True)
+    from session_retention import after_sessions_removed
+    removed = store.sessions.delete(session_id, refuse_guarded=True, media_root=media_root)
+    after_sessions_removed(store, store.scope.profile_dir, removed, reason="delete", primary=session_id,
+                           sessions_dir=sessions_dir)
+    return bool(removed)
 
 
 def _title_read(session: dict, persistence, key: str) -> str:

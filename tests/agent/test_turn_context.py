@@ -238,13 +238,12 @@ def test_cold_restore_rechecks_the_surface_when_compaction_drops_the_notice(monk
     assert "MEDIA:/absolute/path/to/file" in ctx.messages[-1]["api_content"]
 
 
-@pytest.mark.parametrize("surface, expected", [("hud", "HUD mode"), ("voice-live", "spoken aloud")])
+@pytest.mark.parametrize("surface, expected", [("voice-live", "spoken aloud")])
 def test_special_turn_after_handoff_is_not_overridden_by_a_terminal_note(surface, expected):
     from agent.surface_switch import stage_surface_switch_note
     from gateway.session_surface import arm_surface_turn, surface_turn_scope
 
     agent = _FakeAgent()
-    agent.valid_tool_names = {"read_window_below"}
     agent._cached_system_prompt = "SYSTEM\n\nPlatform: cli"
     with surface_turn_scope({"surface": "desktop"}):
         arm_surface_turn(agent)

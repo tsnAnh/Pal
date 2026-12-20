@@ -182,7 +182,7 @@ class TestSurfaceSwitch:
             patch("agent.tool_snapshot.restore_agent_tool_prefix") as pin,
             patch("agent.tool_snapshot.persist_agent_tool_names") as persist,
         ):
-            self._restore(stored="desktop", current="tui", tool_names='["desktop_ui_tool"]')
+            self._restore(stored="desktop", current="tui", tool_names='["react_to_message"]')
         pin.assert_called_once()
         persist.assert_not_called()
 
@@ -195,13 +195,13 @@ class TestSurfaceSwitch:
         from unittest.mock import patch
 
         def _carry_desktop_tool(agent, saved_names):
-            agent.tools = [self._tool("read_file"), self._tool("focus_pane")]
+            agent.tools = [self._tool("read_file"), self._tool("react_to_message")]
             return True
 
         with patch("agent.tool_snapshot.restore_agent_tool_prefix", _carry_desktop_tool):
-            agent = self._restore(stored="desktop", current="tui", tool_names='["focus_pane"]',
+            agent = self._restore(stored="desktop", current="tui", tool_names='["react_to_message"]',
                                   tools=[self._tool("read_file")])
-        assert "focus_pane" in agent._surface_switch_note
+        assert "react_to_message" in agent._surface_switch_note
         assert "were not loaded for this interface" in agent._surface_switch_note
         # Only the carried-over name: a tool this surface built is not inert.
         assert "read_file" not in agent._surface_switch_note.split("were not loaded for this interface")[1]

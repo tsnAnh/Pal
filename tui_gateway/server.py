@@ -181,10 +181,7 @@ _DETAIL_MODES = frozenset({"hidden", "collapsed", "expanded"})
 # Desktop-polled and under GIL pressure block the WS read loop (false "needs setup", stalled
 # interrupts); voice.* = SYNCHRONOUS faster-whisper install (300s); session.workspace.move =
 # git subprocess probes on an arbitrary (maybe slow) mount; session.save = a full stored-session read + JSON
-# render (up to sessions.max_export_messages rows, ~0.8s at the default cap); onboarding.start = session
-# creation + a prompt.submit; onboarding.state = a bounded wait on the boot-time due answer (classic);
-# sessionless onboarding.state/set_run retire legacy setup metadata and read/write the installation's
-# guide progress.
+# render (up to sessions.max_export_messages rows, ~0.8s at the default cap).
 _LONG_HANDLERS = frozenset({
     "approval.pending", "approval.received", "account.subscriptions",
     "session.foreign.list", "session.foreign.preview", "session.foreign.import",
@@ -202,7 +199,7 @@ _LONG_HANDLERS = frozenset({
     "session.active_list", "session.branch", "session.compress", "session.list",
     "session.resume", "session.save", "session.undo", "session.workspace.move", "shell.exec", "skills.manage", "slash.exec",
     "subagent.list", "subagent.tail",
-    "onboarding.start", "onboarding.state", "onboarding.set_run", "library.list", "library.asset", "workspace.file",
+    "library.list", "library.asset", "workspace.file",
     "subagent.roster",
     "command.dispatch",  # /goal draft invokes the auxiliary model; never block the RPC reader
     "shared_metrics.set",  # consent reconcile waits on the metrics store's write lock
@@ -985,49 +982,9 @@ def _clarify_block(sid: str, questions: list[dict]) -> dict:
     return result or {"answers": {}, "outcome": "undelivered"}
 
 
-# A tour action is a DOM op the renderer answers in ms; the generous deadline exists only because a
-# preview tour's first action injects the engine into a live page.
-_TOUR_TIMEOUT_S = 45
-# Until a session's client has proven it answers at all, hold it to a deadline a working renderer cannot miss.
-_TOUR_PROBE_TIMEOUT_S = 10
-
-_TOUR_BRIDGE_UNAVAILABLE = json.dumps({
-    "success": False,
-    "error": ("No Hermes Desktop window answered the tour request. The tour is driven by the desktop app's "
-              "renderer, which updates separately from this backend, so an app build older than the tour tool "
-              "has nothing listening. Update the Hermes Desktop app and start a new session. Do not retry tour "
-              "in this session.")})
-
-
-def _tour_request(sid: str, payload: dict) -> str:
-    """Bridge the tour tool callback onto a ``tour`` server request without paying for a client that cannot answer: against
-    an older app nobody answers ``tour`` and each action would block the full deadline, stacking per
-    turn. First action per session gets the short probe deadline; unanswered → bridge marked unavailable
-    for that session; once answered, the full deadline. Verdict lives on the record, so a new session re-probes.
-
-    The renderer's ``tour`` handler ships in the desktop bundle, but the tool is offered by this
-    backend — and the two update on different clocks. The model then does what the schema tells it to and
-    tries the next action, so a single "give me a tour" turn stacks those waits (the timeouts reported
-    against #89620).
-    """
-    session = _sessions.get(sid)
-    if session is None:  # detached caller: throwaway record, plain bridge, unprobed ({} is falsy but a REAL record)
-        session = {}
-    state = session.get("tour_bridge")
-    if state == "unanswered":
-        return _TOUR_BRIDGE_UNAVAILABLE
-    answer = _ask("tour", sid, dict(payload),
-                  timeout=_TOUR_TIMEOUT_S if state == "answered" else _TOUR_PROBE_TIMEOUT_S)
-    if answer:
-        session["tour_bridge"] = "answered"
-    elif state != "answered":
-        session["tour_bridge"] = "unanswered"
-    return answer or _TOUR_BRIDGE_UNAVAILABLE
-
-
 _PREVIEW_ACTION_TIMEOUT_S = 45
 # Until a session's client has proven it answers preview.act at all, hold it to a
-# deadline a working renderer cannot miss (same ladder as the tour probe).
+# deadline a working renderer cannot miss.
 _PREVIEW_ACTION_PROBE_TIMEOUT_S = 10
 # An unanswered probe condemns the bridge only until the cooldown expires: the
 # renderer may attach late (app launched after the turn started). One caller at
@@ -1036,11 +993,10 @@ _PREVIEW_ACTION_REPROBE_COOLDOWN_S = 30
 
 _PREVIEW_ACTION_BRIDGE_UNAVAILABLE = json.dumps({
     "success": False,
-    "error": ("No Hermes Desktop window answered the preview action request. The drive_preview / "
-              "annotate_preview bridge is served by the desktop app's renderer, which updates "
-              "separately from this backend, so an app build older than the tool has nothing "
-              "listening. Update the Hermes Desktop app, open a page with open_preview, and try "
-              "again in this session after a short cooldown.")})
+    "error": ("No Hermes Desktop window answered the preview action request. The preview bridge is "
+              "served by the desktop app's renderer, which updates separately from this backend, so an "
+              "older app build has nothing listening. Update the Hermes Desktop app, open the page in its "
+              "in-app browser, and try again in this session after a short cooldown.")})
 
 # One in-flight cooldown-expiry reprobe per session: concurrent callers fail fast.
 _preview_action_reprobe: dict[str, object] = {}
@@ -1048,10 +1004,10 @@ _preview_action_reprobe_lock = threading.Lock()
 
 
 def _preview_action_request(sid: str, payload: dict) -> str:
-    """Bridge the drive_preview / annotate_preview callback onto a ``preview.act`` server request
+    """Bridge browser_vault's preview callback onto a ``preview.act`` server request
     without paying for a client that cannot answer: against an older app (or a session no window
     hosts, #94272 / #119333) nobody answers ``preview.act`` and each action would block the full
-    deadline, stacking per turn exactly like the tour timeouts (#89620). First action per session
+    deadline, stacking per turn (#89620). First action per session
     gets the short probe deadline; unanswered → bridge marked unavailable for that session with a
     cooldown-gated reprobe; once answered, the full deadline. The verdict lives on the session
     record, so a new session re-probes. Interrupt ≠ timeout: a cancelled wait (Stop, session close)
@@ -1815,7 +1771,7 @@ from . import (
     methods_mcp_accounts as _methods_mcp_accounts,
     methods_display as _methods_display, methods_display_watch as _methods_display_watch,
     methods_teach as _methods_teach, methods_library as _methods_library,
-    methods_onboarding as _methods_onboarding, methods_i18n as _methods_i18n, methods_machine as _methods_machine,
+    methods_i18n as _methods_i18n, methods_machine as _methods_machine,
     methods_shared_metrics as _methods_shared_metrics, methods_codemode as _methods_codemode, methods_plugin_catalog as _methods_plugin_catalog,
     methods_account as _methods_account, methods_asr as _methods_asr, methods_gateway_service as _methods_gateway_service, methods_github_token as _methods_github_token, methods_google_workspace as _methods_google_workspace, methods_guards as _methods_guards, methods_webhook_routes as _methods_webhook_routes, methods_bot_keys as _methods_bot_keys, methods_claude_login as _methods_claude_login, methods_chat as _methods_chat, methods_chat_audience as _methods_chat_audience, methods_chat_channels as _methods_chat_channels, methods_diag as _methods_diag, methods_public_url as _methods_public_url, methods_host_kit as _methods_host_kit, methods_host as _methods_host, methods_host_update as _methods_host_update,
     methods_model_providers as _methods_model_providers,
@@ -1832,7 +1788,7 @@ for _m in (
     _methods_tools_processes, _methods_profiles, _methods_profile_templates, _methods_profile_admin, _methods_messaging_slack, _methods_messaging_settings, _methods_messaging_telegram, _methods_capabilities, _methods_memory_import, _methods_account_session, _methods_images,
     _methods_bot_relay, _prompt_turn, _billing_view, _methods_projects, _methods_session_foreign,
     _methods_session_control, _methods_subagents, _methods_vault, _methods_free_tier, _methods_connectors,
-    _methods_connectors_account, _methods_connectors_portal, _methods_mcp_accounts, _methods_display, _methods_display_watch, _methods_teach, _methods_library, _methods_onboarding,
+    _methods_connectors_account, _methods_connectors_portal, _methods_mcp_accounts, _methods_display, _methods_display_watch, _methods_teach, _methods_library,
     _methods_i18n, _methods_machine, _methods_shared_metrics, _methods_codemode, _methods_plugin_catalog, _methods_account, _methods_asr, _methods_gateway_service, _methods_github_token, _methods_google_workspace, _methods_guards, _methods_webhook_routes, _methods_bot_keys, _methods_claude_login, _methods_chat, _methods_chat_audience, _methods_chat_channels, _methods_diag, _methods_public_url, _methods_host_kit, _methods_host, _methods_host_update, _methods_model_providers,
     _methods_speech_memory, _methods_decisions):
     _m.register(sys.modules[__name__])
