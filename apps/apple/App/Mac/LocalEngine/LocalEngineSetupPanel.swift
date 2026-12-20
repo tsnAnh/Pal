@@ -24,7 +24,7 @@ struct LocalEngineSetupPanel: View {
                 }
             }
         }
-        .animation(.snappy(duration: 0.2), value: engine.isInstalling)
+        .macPageMotion(value: engine.isInstalling)
     }
 
     private var intro: some View {

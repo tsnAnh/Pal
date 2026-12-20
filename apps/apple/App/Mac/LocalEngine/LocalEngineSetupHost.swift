@@ -28,7 +28,7 @@ struct LocalEngineSetupHost: View {
         .onGeometryChange(for: CGSize.self, of: \.size) { windowSize.update($0) }
         .ignoresSafeArea(.container, edges: .top)
         .environment(\.macWindowSize, windowSize)
-        .animation(.snappy(duration: 0.2), value: engine.isPresentingSetup)
+        .macMotion(.panel, value: engine.isPresentingSetup)
     }
 }
 #endif

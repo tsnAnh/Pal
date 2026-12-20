@@ -53,12 +53,11 @@ struct MacModalHost: View {
                 )
                 .id(prompt.id)
             } else if router.isSearching {
-                MacModalScrim { router.closeSearch() }
+                MacModalScrim(surface: .palette) { router.closeSearch() }
                 MacModalPanel(
-                    size: .palette, identifier: "searchPanel", closeIdentifier: "searchPanelClose", close: { router.closeSearch() },
+                    size: .palette, motion: .palette, identifier: "searchPanel", closeIdentifier: "searchPanelClose", close: { router.closeSearch() },
                     content: { MacPalette(roster: roster, router: router) }
                 )
-                .transition(.scale(scale: 0.98).combined(with: .opacity))
             }
             if shell.showsAccountMenu, router.sheet == nil, !router.isSearching, !shell.showsShortcuts {
                 Color.clear
@@ -82,11 +81,11 @@ struct MacModalHost: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .onGeometryChange(for: CGSize.self, of: \.size) { windowSize?.update($0) }
         .ignoresSafeArea(.container, edges: .top)
-        .animation(.snappy(duration: 0.2), value: shell.showsShortcuts)
-        .animation(.snappy(duration: 0.2), value: router.sheet)
-        .animation(.snappy(duration: 0.2), value: router.isSearching)
-        .animation(.snappy(duration: 0.2), value: router.renamingBot)
-        .animation(.snappy(duration: 0.2), value: roster.groupsModel.prompt)
+        .macMotion(.panel, value: shell.showsShortcuts)
+        .macMotion(.panel, value: router.sheet)
+        .macMotion(.palette, value: router.isSearching)
+        .macMotion(.panel, value: router.renamingBot)
+        .macMotion(.panel, value: roster.groupsModel.prompt)
         .botManagementDialogs(roster: roster, router: router)
         .animation(.snappy(duration: 0.18), value: shell.showsAccountMenu)
         .task { await hub.refresh() }

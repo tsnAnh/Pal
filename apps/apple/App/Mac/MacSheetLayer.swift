@@ -11,7 +11,7 @@ struct MacSheetLayer: View {
                 MacSheetPanel(request: request)
             }
         }
-        .animation(.snappy(duration: 0.2), value: center.stack.map(\.id))
+        .macMotion(.panel, value: center.stack.map(\.id))
     }
 }
 
