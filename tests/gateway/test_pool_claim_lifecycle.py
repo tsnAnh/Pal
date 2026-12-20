@@ -6,7 +6,7 @@ import pytest
 
 from tests.gateway.test_normal_runtime_boot import control
 from tests.gateway.test_pool_claim import AUTH, ROUTE, SECRET
-from tests.hermes_cli import test_cloud_machines as cloud
+from tests.hermes_cli import cloud_portal as cloud
 from tests.hermes_cli.live_gateway import launch_gateway, live_gateway
 from tests.waiting import wait_until
 
@@ -36,7 +36,7 @@ def _assert_owned(gateway, server, peer):
     status = control(home, "webapp-status", {"pool": True})
     assert status["state"] == "serving" and not status.get("pool_claim")
     with httpx.Client(base_url=f"http://127.0.0.1:{gateway.port}", trust_env=False) as http:
-        assert "test webapp" in http.get("/").text
+        assert http.get("/").status_code == 404
         assert http.post(ROUTE, headers=AUTH, json={}).status_code == 404
         assert http.get("/api/config", headers=AUTH).status_code == 401
     assert gateway.process.poll() is None

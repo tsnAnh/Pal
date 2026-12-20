@@ -200,5 +200,4 @@ def forget(connection_id: str) -> None:
     from hermes_cli import gateway_connections_ssh as ssh
 
     ssh.disconnect(connection_id)
-    oauth.cancel_sign_in(connection_id)
     store.drop_tokens([connection_id])

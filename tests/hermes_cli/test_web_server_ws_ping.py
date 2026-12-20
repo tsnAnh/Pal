@@ -82,7 +82,6 @@ def test_start_server_applies_process_local_ssh_bootstrap_state(monkeypatch, tmp
         web_server.start_server(
             host="127.0.0.1",
             port=0,
-            open_browser=False,
             ssh_session_token="s" * 64,
             ssh_owner_nonce="0123456789abcdef",
             **extra,
@@ -115,7 +114,7 @@ def test_start_server_disables_ws_ping_on_loopback(monkeypatch):
     captured = _stub_uvicorn(monkeypatch)
 
     # Loopback bind => no auth gate, so this reaches the Config constructor.
-    web_server.start_server(host="127.0.0.1", port=0, open_browser=False)
+    web_server.start_server(host="127.0.0.1", port=0)
 
     assert captured["ws_ping_interval"] is None
     assert captured["ws_ping_timeout"] is None
@@ -130,7 +129,7 @@ def test_start_server_accepts_base64_desktop_attachments_above_preview_limit(mon
     """
     captured = _stub_uvicorn(monkeypatch)
 
-    web_server.start_server(host="127.0.0.1", port=0, open_browser=False)
+    web_server.start_server(host="127.0.0.1", port=0)
 
     raw_attachment_bytes = 256 * 1024 * 1024
     base64_bytes = ((raw_attachment_bytes + 2) // 3) * 4
@@ -155,7 +154,7 @@ def test_start_server_enables_ws_ping_for_half_open_detection(monkeypatch):
     # without requiring a registered provider (a real public bind would raise
     # SystemExit here). The ping window keys off the host, not the auth flag.
     monkeypatch.setattr(web_server, "should_require_auth", lambda *a, **k: False)
-    web_server.start_server(host="0.0.0.0", port=0, open_browser=False)
+    web_server.start_server(host="0.0.0.0", port=0)
 
     assert captured["ws_ping_interval"] and captured["ws_ping_interval"] > 0
     assert captured["ws_ping_timeout"] and captured["ws_ping_timeout"] > 0
@@ -209,7 +208,7 @@ def test_start_server_runs_on_uvicorns_loop_factory(monkeypatch):
 
     monkeypatch.setattr(asyncio, "run", _guard_asyncio_run)
 
-    web_server.start_server(host="127.0.0.1", port=0, open_browser=False)
+    web_server.start_server(host="127.0.0.1", port=0)
 
     assert seen.get("loop_factory") is sentinel_factory, (
         "start_server must pass uvicorn's get_loop_factory() result to the "
@@ -242,7 +241,7 @@ def test_start_server_treats_posix_keyboardinterrupt_as_clean_shutdown(monkeypat
     # KeyboardInterrupt as a session abort, not a test failure, so a
     # regression here would kill the run instead of reporting red.
     try:
-        web_server.start_server(host="127.0.0.1", port=0, open_browser=False)
+        web_server.start_server(host="127.0.0.1", port=0)
     except KeyboardInterrupt:
         pytest.fail(
             "start_server must treat serve-time KeyboardInterrupt as a clean "
@@ -275,7 +274,7 @@ def test_start_server_treats_windows_keyboardinterrupt_as_clean_shutdown(monkeyp
     )
 
     try:
-        web_server.start_server(host="127.0.0.1", port=0, open_browser=False)
+        web_server.start_server(host="127.0.0.1", port=0)
     except KeyboardInterrupt:
         pytest.fail(
             "start_server must treat serve-time KeyboardInterrupt as a clean "
@@ -309,7 +308,7 @@ def test_start_server_treats_windows_fallback_keyboardinterrupt_as_clean_shutdow
     monkeypatch.setattr(asyncio, "run", _raise_keyboard_interrupt)
 
     try:
-        web_server.start_server(host="127.0.0.1", port=0, open_browser=False)
+        web_server.start_server(host="127.0.0.1", port=0)
     except KeyboardInterrupt:
         pytest.fail(
             "start_server must treat serve-time KeyboardInterrupt as a clean "
@@ -326,7 +325,7 @@ def test_start_server_bounds_graceful_shutdown_within_desktop_kill_budget(monkey
     """
     captured = _stub_uvicorn(monkeypatch)
 
-    web_server.start_server(host="127.0.0.1", port=0, open_browser=False)
+    web_server.start_server(host="127.0.0.1", port=0)
 
     assert 0 < captured["timeout_graceful_shutdown"] < 5
 
@@ -344,7 +343,7 @@ def test_shutdown_returns_when_lingering_task_never_completes(monkeypatch):
     # production kwargs get captured without binding a port).
     real_config, real_server = uvicorn.Config, uvicorn.Server
     captured = _stub_uvicorn(monkeypatch)
-    web_server.start_server(host="127.0.0.1", port=0, open_browser=False)
+    web_server.start_server(host="127.0.0.1", port=0)
     bound = captured.get("timeout_graceful_shutdown")
     assert bound is not None, "graceful shutdown must be bounded (#76244)"
 

@@ -38,35 +38,3 @@ def test_legacy_use_gateway_selection_synthesizes_through_the_managed_route(monk
     assert tts_tool._get_provider(tts_tool._load_tts_config()) == "openai"
     assert _resolve_openai_audio_client_config() == managed_route
     assert tts_tool.check_tts_requirements() is True
-
-
-def test_voice_config_relays_the_managed_gateway_through_the_host(monkeypatch, managed_route):
-    """The managed gateway answers no CORS preflight and its bearer rotates: the renderer must not call it."""
-    from speech.voice.client_config import resolve_client_voice_config
-
-    _write_config("tts:\n  provider: nous\n")
-    tts = resolve_client_voice_config()["tts"]
-    assert (tts["mode"], tts["available"]) == ("relay", True)
-    assert "api_key" not in tts
-
-
-def test_voice_config_reports_whether_the_agent_can_speak(monkeypatch):
-    import importlib
-
-    for key in ("ELEVENLABS_API_KEY", "OPENAI_API_KEY", "VOICE_TOOLS_OPENAI_KEY"):
-        monkeypatch.delenv(key, raising=False)
-    monkeypatch.setattr(importlib.import_module("pm.install"), "lazy_installs_allowed", lambda: False)
-    monkeypatch.setattr(importlib.import_module("pm.extras"), "available", lambda extra: False)
-    from speech.voice.client_config import resolve_client_voice_config
-
-    _write_config("tts:\n  provider: elevenlabs\n")
-    assert resolve_client_voice_config()["tts"]["available"] is False
-
-    monkeypatch.setenv("ELEVENLABS_API_KEY", "renderer-only")
-    assert resolve_client_voice_config(client_direct=False)["tts"]["available"] is False
-    direct = resolve_client_voice_config()["tts"]
-    assert (direct["mode"], direct["available"]) == ("direct", True)
-
-    monkeypatch.setenv("VOICE_TOOLS_OPENAI_KEY", "direct-openai-audio-key")
-    _write_config("tts:\n  provider: openai\n")
-    assert resolve_client_voice_config()["tts"]["available"] is True

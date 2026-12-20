@@ -357,7 +357,9 @@ def test_remote_scan_does_not_overwrite_a_newer_policy(tmp_path, monkeypatch, la
     stamp the old policy key, so the next tree read reconciles them away.
     """
     from hermes_cli import projects_db as pdb
-    from tui_gateway import methods_projects
+
+    def reconcile(conn, policy):
+        server._reconcile_repo_discovery(pdb, conn, policy, server._repo_discovery_policy_key(policy))
 
     old_repo, new_repo = tmp_path / "old" / "old-repo", tmp_path / "new" / "new-repo"
     for repo in (old_repo, new_repo):
@@ -370,7 +372,7 @@ def test_remote_scan_does_not_overwrite_a_newer_policy(tmp_path, monkeypatch, la
     def settings_change():
         monkeypatch.setattr(server.os, "walk", real_walk)
         with pdb.connect_closing() as other:
-            methods_projects.reconcile_repo_discovery_policy(other, new_policy)
+            reconcile(other, new_policy)
             server._scan_discovered_repos_remote(other, new_policy)
 
     def walk_while_settings_change(top, *a, **k):
@@ -378,13 +380,13 @@ def test_remote_scan_does_not_overwrite_a_newer_policy(tmp_path, monkeypatch, la
         yield from real_walk(top, *a, **k)
 
     with pdb.connect_closing() as conn:
-        methods_projects.reconcile_repo_discovery_policy(conn, old_policy)
+        reconcile(conn, old_policy)
         if lands == "before_walk":
             settings_change()
         else:
             monkeypatch.setattr(server.os, "walk", walk_while_settings_change)
         stale = server._scan_discovered_repos_remote(conn, old_policy)
-        methods_projects.reconcile_repo_discovery_policy(conn, new_policy)
+        reconcile(conn, new_policy)
         roots = [r["root"] for r in pdb.list_discovered_repos(conn)]
 
     assert not stale

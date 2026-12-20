@@ -100,7 +100,7 @@ def _spawn_serve(port: int, tmp_path: Path, merge_stderr: bool = True) -> subpro
         env.pop(k, None)
     code = (
         "from hermes_cli.web_server import start_server\n"
-        f"start_server(host='127.0.0.1', port={port}, open_browser=False, "
+        f"start_server(host='127.0.0.1', port={port}, "
         "headless=True)\n"
     )
     return subprocess.Popen(

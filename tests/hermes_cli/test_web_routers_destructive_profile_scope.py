@@ -116,7 +116,6 @@ def seams(monkeypatch):
     from agent import credential_sources
     from hermes_cli import web_server_gateway, web_server_sessions
     from hermes_cli.config import get_hermes_home
-    from hermes_cli.web_routers import sessions as sessions_router
 
     record = {"spawn": [], "db": [], "pool_home": []}
 
@@ -447,16 +446,3 @@ def test_egress_status_reads_the_named_profiles_config(client, homes, monkeypatc
     assert resp.json()["text"] == "worker_beta"
 
 
-def test_memory_provider_setup_runs_in_the_named_profiles_home(client, homes, monkeypatch):
-    from hermes_cli.config import get_hermes_home
-    from hermes_cli.web_routers import memory_providers as mp
-
-    monkeypatch.setattr(mp, "_memory_provider_manifest", lambda _name: {"name": "mem0"})
-    monkeypatch.setattr(mp, "_load_memory_provider", lambda _name: None)
-    monkeypatch.setattr(mp, "_install_memory_provider_setup",
-                        lambda name: {"ok": True, "provider": name, "home": str(get_hermes_home())})
-
-    resp = client.post("/api/memory/providers/mem0/setup?profile=worker_beta", json={})
-
-    assert resp.status_code == 200, resp.text
-    assert resp.json()["home"] == str(homes["worker_beta"])

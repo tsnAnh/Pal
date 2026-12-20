@@ -87,20 +87,6 @@ def test_a_bot_cannot_change_or_delete_skills_it_does_not_own_but_can_edit_its_o
     assert bob_view["patched"].get("success") is False and SHARED_REFUSAL in json.dumps(bob_view["patched"])
 
 
-def test_a_human_editing_through_the_dashboard_can_still_change_a_skill_owned_by_a_bot(shared_world: World) -> None:
-    w = shared_world
-    assert w.probe("bob", CREATE, {"MADE": "bob-made"}).get("success")
-    result = w.probe("alice", """
-import asyncio
-from hermes_cli.web_models import SkillContentUpdate
-from hermes_cli.web_routers.skills import update_skill_content
-content = "---\\nname: bob-made\\ndescription: Use when probing bob-made.\\n---\\n\\nHUMAN_EDIT\\n"
-emit(asyncio.run(update_skill_content(SkillContentUpdate(name="bob-made", content=content), profile=None)))
-""")
-    assert result.get("success"), result
-    assert "HUMAN_EDIT" in skill_text(w, "bob-made")
-
-
 def test_renaming_a_bot_keeps_its_skills_editable_by_it_and_only_it(shared_world: World) -> None:
     w = shared_world
     assert w.probe("alice", CREATE, {"MADE": "alice-made"}).get("success")

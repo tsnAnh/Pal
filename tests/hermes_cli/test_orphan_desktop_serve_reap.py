@@ -406,7 +406,7 @@ def test_reap_spare_lock_owned_backend_even_without_exclude_match(tmp_path):
 
 
 def test_reap_kills_descendants_of_killed_roots_but_spares_a_failed_roots_subtree():
-    """#112631: a SIGKILLed backend never ran PTY_REGISTRY.close_all(), so the reaper sweeps its
+    """#112631: a SIGKILLed backend never ran its PTY teardown, so the reaper sweeps its
     surviving hosted-TUI children — but only for roots it actually killed. A root whose own kill
     raised (EPERM: not ours) keeps its subtree intact instead of being orphaned half-way."""
     scanned = [

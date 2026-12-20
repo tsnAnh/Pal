@@ -31,17 +31,6 @@ def _load_memory_provider(name: str, *, register_skills: Optional[bool] = None):
         return None
 
 
-def _memory_provider_manifest(name: str) -> dict[str, Any]:
-    try:
-        from hermes_cli.memory_setup import memory_provider_dependency_inputs
-
-        manifest, _inputs = memory_provider_dependency_inputs(name)
-        return manifest
-    except Exception:
-        _log.debug("Failed to read memory provider manifest for %s", name, exc_info=True)
-        return {}
-
-
 def _string_list(value: Any) -> list[str]:
     if not isinstance(value, list):
         return []

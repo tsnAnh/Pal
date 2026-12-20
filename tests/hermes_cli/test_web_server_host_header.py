@@ -151,7 +151,7 @@ class TestWebSocketHostOriginGuard:
         monkeypatch.setattr(ws, "_DASHBOARD_EMBEDDED_CHAT_ENABLED", True)
 
         client = TestClient(ws.app)
-        url = f"/api/events?token={ws._SESSION_TOKEN}&channel=security-test"
+        url = f"/api/console?token={ws._SESSION_TOKEN}"
         with pytest.raises(WebSocketDisconnect) as exc:
             with client.websocket_connect(
                 url,
@@ -176,7 +176,7 @@ class TestWebSocketHostOriginGuard:
         monkeypatch.setattr(ws, "_DASHBOARD_EMBEDDED_CHAT_ENABLED", True)
 
         client = TestClient(ws.app)
-        url = f"/api/events?token={ws._SESSION_TOKEN}&channel=security-test"
+        url = f"/api/console?token={ws._SESSION_TOKEN}"
         with client.websocket_connect(
             url,
             headers={
@@ -202,7 +202,7 @@ class TestWebSocketHostOriginGuard:
         monkeypatch.setattr(ws, "_DASHBOARD_EMBEDDED_CHAT_ENABLED", True)
 
         client = TestClient(ws.app)
-        url = f"/api/events?token={ws._SESSION_TOKEN}&channel=security-test"
+        url = f"/api/console?token={ws._SESSION_TOKEN}"
         with client.websocket_connect(
             url,
             headers={
@@ -229,7 +229,7 @@ class TestWebSocketHostOriginGuard:
         monkeypatch.setattr(ws, "_DASHBOARD_EMBEDDED_CHAT_ENABLED", True)
 
         client = TestClient(ws.app)
-        url = f"/api/events?token={ws._SESSION_TOKEN}&channel=security-test"
+        url = f"/api/console?token={ws._SESSION_TOKEN}"
         with pytest.raises(WebSocketDisconnect) as exc:
             with client.websocket_connect(
                 url,
@@ -266,9 +266,8 @@ _DESKTOP_PORT = 52817  # an ephemeral port, as a packaged Desktop backend binds
 ])
 def test_other_local_ports_can_neither_read_nor_open_a_socket(
         monkeypatch, dev_server, bound_port, origin, trusted):
-    """A loopback page on another port is a different origin. It must get no CORS grant (else it
-    reads index.html's session token) and no WebSocket upgrade (else it drives /api/pty with that
-    token). Only the bound port and the desktop renderer this backend was spawned for (Electron
+    """A loopback page on another port is a different origin. It must get no CORS grant and no WebSocket
+    upgrade (else it drives /api/console with a token it learned). Only the bound port and the desktop renderer this backend was spawned for (Electron
     passes HERMES_DESKTOP_DEV_SERVER down; worktree-ui-dev.md runs slot N's Vite on 5174+N) are
     trusted — no fixed dev port, so a Vite app on 5173/5174 cannot reach a packaged backend."""
     from fastapi.testclient import TestClient
@@ -291,7 +290,7 @@ def test_other_local_ports_can_neither_read_nor_open_a_socket(
     grant = client.get("/api/status", headers={"Host": host, "Origin": origin})
     assert (grant.headers.get("access-control-allow-origin") == origin) is trusted
 
-    url = f"/api/events?token={ws._SESSION_TOKEN}&channel=security-test"
+    url = f"/api/console?token={ws._SESSION_TOKEN}"
     headers = {"Host": host, "Origin": origin}
     if trusted:
         with client.websocket_connect(url, headers=headers):
@@ -331,7 +330,7 @@ def test_dashboard_vite_dev_proxy_needs_no_trusted_dev_port(monkeypatch, origin,
     monkeypatch.setattr(ws, "_DASHBOARD_EMBEDDED_CHAT_ENABLED", True)
     client = TestClient(ws.app)
 
-    url = f"/api/events?token={ws._SESSION_TOKEN}&channel=security-test"
+    url = f"/api/console?token={ws._SESSION_TOKEN}"
     headers = {"Host": "localhost:5173", "Origin": origin}
     if trusted:
         with client.websocket_connect(url, headers=headers):
@@ -367,7 +366,7 @@ def test_a_port_forwarded_dashboard_page_opens_its_own_sockets(monkeypatch, host
     monkeypatch.setattr(ws, "_DASHBOARD_EMBEDDED_CHAT_ENABLED", True)
     client = TestClient(ws.app)
 
-    url = f"/api/events?token={ws._SESSION_TOKEN}&channel=security-test"
+    url = f"/api/console?token={ws._SESSION_TOKEN}"
     headers = {"Host": host, "Origin": origin}
     if allowed:
         with client.websocket_connect(url, headers=headers):
@@ -557,7 +556,7 @@ def test_a_loopback_public_url_behind_a_host_rewriting_proxy(
     headers = {"Host": "127.0.0.1:9120", "Origin": origin}
     grant = client.get("/api/status", headers=headers)
     assert (grant.headers.get("access-control-allow-origin") == origin) is trusted
-    url = f"/api/events?token={ws._SESSION_TOKEN}&channel=security-test"
+    url = f"/api/console?token={ws._SESSION_TOKEN}"
     if trusted:
         with client.websocket_connect(url, headers=headers):
             pass

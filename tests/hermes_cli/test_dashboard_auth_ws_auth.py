@@ -1,7 +1,6 @@
 """Tests for the WS-upgrade auth helper (Phase 5 task 5.2).
 
-The dashboard's WS endpoints (``/api/pty``, ``/api/console``, ``/api/ws``,
-``/api/pub``, ``/api/events``) share an auth gate: ``_ws_auth_ok``. In
+The backend's WS endpoints (``/api/console``, ``/api/ws``) share an auth gate: ``_ws_auth_ok``. In
 loopback mode it accepts ``?token=<_SESSION_TOKEN>``; in gated mode it accepts
 a single-use ``?ticket=`` minted by ``POST /api/auth/ws-ticket``.
 
@@ -25,7 +24,6 @@ import hermes_cli.web_server_chat as _web_server_chat
 from hermes_cli.dashboard_auth import clear_providers, register_provider
 from hermes_cli.dashboard_auth.ws_tickets import (
     _reset_for_tests,
-    consume_internal_credential,
     internal_ws_credential,
     mint_ticket,
 )
@@ -123,31 +121,6 @@ class TestWsTicketEndpoint:
         assert len(body["ticket"]) >= 32
         assert body["ttl_seconds"] == 30
 
-    def test_authenticated_spa_bootstrap_uses_cookie_mode_without_injected_token(
-        self, monkeypatch, tmp_path
-    ):
-        from fastapi import FastAPI
-
-        dist = tmp_path / "desktop-webapp"
-        dist.mkdir()
-        (dist / "assets").mkdir()
-        (dist / "index.html").write_text(
-            "<!doctype html><html><head></head><body><div id='root'></div></body></html>",
-            encoding="utf-8",
-        )
-        monkeypatch.setattr(web_server, "WEB_DIST", dist)
-        monkeypatch.delenv("HERMES_SERVE_HEADLESS", raising=False)
-        monkeypatch.setattr(web_server.app.state, "auth_required", True, raising=False)
-        application = FastAPI()
-        application.state.auth_required = True
-        web_server.mount_spa(application)
-
-        response = TestClient(application).get("/")
-
-        assert response.status_code == 200
-        assert "window.__HERMES_AUTH_REQUIRED__=true" in response.text
-        assert "__HERMES_SESSION_TOKEN__" not in response.text
-
     def test_unauthenticated_returns_401_or_redirect(self, gated_app):
         r = gated_app.post("/api/auth/ws-ticket", follow_redirects=False)
         # gated_auth_middleware short-circuits before the route — it
@@ -207,7 +180,7 @@ def _fake_ws(
     *,
     query: dict,
     client_host: str = "127.0.0.1",
-    path: str = "/api/pty",
+    path: str = "/api/console",
     protocols: tuple[str, ...] = (),
 ):
     """Build a stand-in for starlette.WebSocket good enough for _ws_auth_ok."""
@@ -336,15 +309,12 @@ class TestWsAuthOkGated:
         assert _web_server_chat._ws_auth_ok(ws) is False
 
     def test_internal_credential_is_scoped_to_server_child_endpoints(self, gated_app, monkeypatch):
-        """On the gateway's Webapp the server's own credential opens only the sockets its spawned
-        clients dial (``/api/ws``, ``/api/pub``)."""
+        """On the gateway's Webapp the server's own credential opens only ``/api/ws``."""
         monkeypatch.setattr(web_server.app.state, "ui_surface", "webapp", raising=False)
         credential = internal_ws_credential()
 
         for path in (
-            "/api/pty",
             "/api/console",
-            "/api/events",
             "/api/audio/speak-stream",
         ):
             ws = _fake_ws(query={"internal": credential}, path=path)
@@ -354,9 +324,7 @@ class TestWsAuthOkGated:
             )
 
         gateway = _fake_ws(query={"internal": credential}, path="/api/ws")
-        publisher = _fake_ws(query={"internal": credential}, path="/api/pub")
         assert _web_server_chat._ws_auth_ok(gateway, allow_internal=True) is True
-        assert _web_server_chat._ws_auth_ok(publisher, allow_internal=True) is True
 
     @pytest.mark.parametrize("surface", ["dashboard", "serve"])
     def test_off_the_webapp_internal_credential_opens_every_socket_as_on_main(
@@ -365,7 +333,7 @@ class TestWsAuthOkGated:
         socket their gate judges, plugin sockets included, as on main."""
         monkeypatch.setattr(web_server.app.state, "ui_surface", surface, raising=False)
         credential = internal_ws_credential()
-        paths = ("/api/pty", "/api/console", "/api/events", "/api/audio/speak-stream", "/api/plugins/kanban/events")
+        paths = ("/api/console", "/api/audio/speak-stream", "/api/plugins/kanban/events")
         for path in paths:
             assert _web_server_chat._ws_auth_reason(_fake_ws(query={"internal": credential}, path=path)) == (
                 None, "internal"), path
@@ -464,8 +432,8 @@ class TestWsRequestIsAllowedGated:
     (intended only for unauthenticated loopback dev) must not also reject
     those upgrades: the OAuth gate + single-use ticket is the auth.
 
-    Regression coverage: every WS endpoint (``/api/pty``, ``/api/console``,
-    ``/api/ws``, ``/api/pub``, ``/api/events``) calls
+    Regression coverage: every WS endpoint (``/api/console``,
+    ``/api/ws``) calls
     ``_ws_request_is_allowed`` after ``_ws_auth_ok``. If the peer-IP check
     rejects gated mode, the chat
     tab + sidebar tool feed silently fail to connect even after a
@@ -590,54 +558,4 @@ class TestWsHostOriginGuardOrigins:
         assert _web_server_chat._ws_host_origin_is_allowed(ws) is False
 
 
-
-class TestSidecarUrl:
-    def test_loopback_uses_session_token(self, loopback_app):
-        url = _web_server_chat._build_sidecar_url("ch-1")
-        assert url is not None
-        assert f"token={web_server._SESSION_TOKEN}" in url
-        assert "ticket=" not in url
-
-    def test_gated_uses_internal_credential(self, gated_app):
-        url = _web_server_chat._build_sidecar_url("ch-1")
-        assert url is not None
-        assert "token=" not in url
-        assert "ticket=" not in url
-        assert "internal=" in url
-        # The value should be the live process-lifetime internal credential,
-        # multi-use so the child can reconnect /api/pub.
-        cred = url.split("internal=")[1].split("&")[0]
-        info = consume_internal_credential(cred)
-        assert info["user_id"] == "server-internal"
-        assert info["provider"] == "server-internal"
-        # Multi-use: a second consume still succeeds (unlike a ticket).
-        assert consume_internal_credential(cred)["provider"] == "server-internal"
-
-    def test_no_bound_host_returns_none(self, gated_app):
-        web_server.app.state.bound_host = None
-        try:
-            assert _web_server_chat._build_sidecar_url("ch") is None
-        finally:
-            web_server.app.state.bound_host = "fly-app.fly.dev"
-
-
-# ---------------------------------------------------------------------------
-# _build_gateway_ws_url — the TUI child's primary JSON-RPC backend WS.
-# Loopback uses ?token=; gated mode uses the multi-use internal credential
-# (NOT a single-use ticket — the child reuses this URL across reconnects).
-# ---------------------------------------------------------------------------
-
-
-class TestGatewayWsUrl:
-
-
-    def test_gated_credential_matches_sidecar(self, gated_app):
-        """Both server-internal builders share one process credential, so a
-        single value authenticates /api/ws and /api/pub alike."""
-        gw = _web_server_chat._build_gateway_ws_url()
-        sc = _web_server_chat._build_sidecar_url("ch-1")
-        assert gw is not None and sc is not None
-        gw_cred = gw.split("internal=")[1].split("&")[0]
-        sc_cred = sc.split("internal=")[1].split("&")[0]
-        assert gw_cred == sc_cred
 

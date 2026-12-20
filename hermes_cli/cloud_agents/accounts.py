@@ -3,7 +3,7 @@
 The install account is the DEFAULT profile's model-provider sign-in (``resolve_nous_access_token()``
 under :func:`default_scope`): the Nous sign-in is global by design (one shared grant every profile
 mirrors through ``auth_nous``'s shared store), so Cloud machines are read once for the whole Hermes,
-never per request profile; every caller binds :func:`default_scope` (the ``/api/cloud/*`` routes and
+never per request profile; every caller binds :func:`default_scope` (the CLI, sign-in and
 the relay's machine passes). It is never removed here (that is ``hermes auth logout nous``).
 An account is one person in one team: key ``{sub}:{org id}``.
 
@@ -25,7 +25,7 @@ import json
 import threading
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any, Literal, Optional
+from typing import Literal, Optional
 
 from hermes_cli import auth as _auth
 from hermes_cli.auth_nous import _scope_values
@@ -60,11 +60,6 @@ class Account:
     #: login is still this one (:func:`is_held`).
     login: Optional[str] = None
     org_claim: Optional[str] = None
-
-    def public(self) -> dict[str, Any]:
-        return {"id": self.id, "userId": self.user_id, "label": self.label, "org": self.org,
-                "source": self.source}
-
 
 def default_scope():
     """The default profile's home and secret scope, whatever profile the caller is bound to."""
@@ -174,13 +169,6 @@ def _grant(login: str, token: str) -> str:
     return f"{login}|{state.get('grant_obtained_at') or ''}|{' '.join(sorted(scopes))}"
 
 
-def install_signed_out() -> bool:
-    """Whether this profile holds no Nous login at all (not merely one that failed to refresh)."""
-    from hermes_cli.auth import get_provider_auth_state
-
-    return not get_provider_auth_state("nous")
-
-
 def settle_install(install: Optional[Account]) -> Optional[str]:
     """Record *install* (None = signed out) as this profile's install account; the account it
     replaces when no other profile's install login still holds it, which then lets go of its rows.
@@ -210,7 +198,7 @@ def sessions(*, fresh: bool = False) -> list[tuple[Account, Session]]:
 
 
 def session_for(account_id: Optional[str]) -> tuple[Account, Session]:
-    """The install account and its bearer. *account_id* (a row's or the snapshot's id), when
+    """The install account and its bearer. *account_id* (a row's id), when
     given, must name it: any other account is not this gateway's (404 ``unknown_account``)."""
     install = install_session()
     if install is None:

@@ -234,72 +234,6 @@ def test_an_ssh_stream_ticket_plays_ranges_and_only_its_own_profile_and_path(cli
         player.close()
 
 
-def test_a_host_staged_clip_of_an_ssh_profile_streams_from_this_host(client, ssh):
-    _profile, workspace = ssh
-    staged = client.post("/api/chat/file-upload", params={"profile": "remote-dev"},
-                         files={"file": ("clip.mp4", b"host clip", "video/mp4")})
-    assert staged.status_code == 200, staged.text
-    query = {"path": staged.json()["path"], "profile": "remote-dev"}
-
-    direct = client.get("/api/files/stream", params=query, headers={"Range": "bytes=0-3"})
-    minted = client.post("/api/files/ticket", json={"route": "stream", **query})
-    assert minted.status_code == 200, minted.text
-    del client.headers[web_server._SESSION_HEADER_NAME]
-    ticketed = client.get("/api/files/stream", params={**query, "ticket": minted.json()["ticket"]})
-
-    assert (direct.status_code, direct.content) == (206, b"host")
-    assert (ticketed.status_code, ticketed.content) == (200, b"host clip")
-    assert workspace.reads == []
-
-
-@pytest.mark.parametrize("ssh_down", [False, True])
-def test_a_host_staged_clip_spelled_as_a_file_url_streams_from_this_host(client, ssh, monkeypatch, ssh_down):
-    from fastapi import HTTPException
-
-    _profile, workspace = ssh
-    staged = client.post("/api/chat/file-upload", params={"profile": "remote-dev"},
-                         files={"file": ("clip.mp4", b"host clip", "video/mp4")})
-    assert staged.status_code == 200, staged.text
-    if ssh_down:
-        def down(profile=None):
-            raise HTTPException(status_code=503, detail="SSH workspace is unavailable")
-
-        monkeypatch.setattr(file_routes, "_fs_backend", down)
-    query = {"path": Path(staged.json()["path"]).as_uri(), "profile": "remote-dev"}
-
-    direct = client.get("/api/files/stream", params=query, headers={"Range": "bytes=0-3"})
-    data_url = client.get("/api/fs/read-data-url", params=query)
-    download = client.get("/api/fs/download", params=query)
-    minted = client.post("/api/files/ticket", json={"route": "stream", **query})
-    assert minted.status_code == 200, minted.text
-    del client.headers[web_server._SESSION_HEADER_NAME]
-    ticketed = client.get("/api/files/stream", params={**query, "ticket": minted.json()["ticket"]})
-
-    assert (direct.status_code, direct.content) == (206, b"host"), direct.text
-    assert data_url.json() == {"dataUrl": "data:video/mp4;base64,aG9zdCBjbGlw"}
-    assert (download.status_code, download.content) == (200, b"host clip")
-    assert (ticketed.status_code, ticketed.content) == (200, b"host clip")
-    assert workspace.reads == []
-
-
-def test_a_file_url_off_this_hosts_staging_still_goes_to_the_ssh_workspace(client, ssh, monkeypatch):
-    _profile, workspace = ssh
-    asked = []
-    monkeypatch.setattr(workspace, "inspect_file", lambda path: asked.append(path) or (CLIP, len(BYTES)))
-    staged = client.post("/api/chat/file-upload", params={"profile": "remote-dev"},
-                         files={"file": ("clip.mp4", b"host clip", "video/mp4")})
-    staged_path = Path(staged.json()["path"])
-    beside = staged_path.parent.parent / "clip.mp4"  # not directly in the staging folder
-    beside.write_bytes(b"host file")
-    encoded = staged_path.as_uri().replace(f"/{staged_path.name}", f"%2f{staged_path.name}")
-
-    for url in (beside.as_uri(), encoded):
-        response = _stream(client, path=url)
-        assert (response.status_code, response.content) == (200, BYTES), url
-    # Neither is a host-staged file, so the SSH workspace was asked for both.
-    assert len(asked) == 2
-
-
 @pytest.mark.parametrize("profile", ["remote-dev", "default"])
 def test_a_file_url_with_an_encoded_nul_is_an_invalid_path(client, ssh, monkeypatch, profile):
     _profile, workspace = ssh
@@ -422,36 +356,6 @@ def test_an_ssh_stream_ticket_stops_playing_once_its_session_is_gone(client, ssh
         assert workspace.reads == [(CLIP, 0, 4)]
     finally:
         player.close()
-
-
-def test_an_ssh_profile_streams_reads_and_saves_for_its_own_session(client, ssh, sessions):
-    _profile, workspace = ssh
-
-    streamed = _stream(client, session_id="ssh-sess")
-    read = client.get("/api/fs/read-text", params={"path": "/srv/media/notes.txt", "profile": "remote-dev",
-                                                   "session_id": "ssh-sess"})
-    saved = client.post("/api/fs/write-text", params={"profile": "remote-dev"},
-                        json={"path": "/srv/media/notes.txt", "content": "edited", "session_id": "ssh-sess"})
-
-    assert (streamed.status_code, streamed.content) == (200, BYTES)
-    assert (read.status_code, read.json()["text"]) == (200, "notes")
-    assert saved.status_code == 200, saved.text
-    assert workspace.writes == [("/srv/media/notes.txt", "edited")]
-
-
-@pytest.mark.parametrize("session_id", NOT_OWNED)
-def test_ssh_reads_and_saves_refuse_a_session_the_profile_does_not_own(client, ssh, sessions, session_id):
-    _profile, workspace = ssh
-    note = {"path": "/srv/media/notes.txt", "profile": "remote-dev", "session_id": session_id}
-
-    read = client.get("/api/fs/read-text", params=note)
-    data_url = client.get("/api/fs/read-data-url", params=note)
-    download = client.get("/api/fs/download", params=note)
-    saved = client.post("/api/fs/write-text", params={"profile": "remote-dev"},
-                        json={"path": note["path"], "content": "edited", "session_id": session_id})
-
-    assert [r.status_code for r in (read, data_url, download, saved)] == [404] * 4, read.text
-    assert workspace.writes == []
 
 
 def test_the_adapter_reads_one_range_with_the_path_quoted(monkeypatch):

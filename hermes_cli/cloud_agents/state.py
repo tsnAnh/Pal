@@ -8,7 +8,6 @@ those across module globals allowed contradictory states (a cleared ``no_scope``
 
 from __future__ import annotations
 
-import concurrent.futures
 import contextvars
 import logging
 import threading
@@ -208,30 +207,6 @@ class CloudAccountStore:
         acc = self.access(account_id)
         return isinstance(acc, PassScopeRefused) and acc.grant == session.grant
 
-    def capabilities(self, account_id: str, session: Session) -> tuple[bool, bool, bool]:
-        """``(can_create, can_connect, pass_refused)`` for *account_id* under *session*."""
-        acc = self.access(account_id)
-        if isinstance(acc, ListingScopeRefused):
-            return False, False, False
-        if isinstance(acc, PassScopeRefused):
-            refused = acc.grant == session.grant
-            allowed = not refused and not acc.listing_refused
-            return allowed, allowed, refused
-        if isinstance(acc, ExchangeUnsupported):
-            return True, False, False
-        return True, True, False
-
-    def is_stale(self, account_id: str, now: float, stale_after_s: float) -> bool:
-        with self._lock:
-            record = self._accounts.get(account_id)
-            if record is None:
-                return True
-            acc = record.access
-            if isinstance(acc, (ListingScopeRefused, PassScopeRefused)) and now - acc.refused_at <= stale_after_s:
-                return False
-            listed = record.listing.listed_at
-            return listed is None or now - listed > stale_after_s
-
     def mint_lock(self, account_id: str, machine_id: str) -> threading.Lock:
         with self._lock:
             return self._mint_locks.setdefault((account_id, machine_id), threading.Lock())
@@ -296,19 +271,6 @@ class CloudAccountStore:
             future = self._executor.submit(ctx.run, self._run_relist, account_id, fn)
             record.relist_future = future
             return future
-
-    def wait_relists(self, timeout: float = 10.0) -> None:
-        with self._lock:
-            futures = [r.relist_future for r in self._accounts.values() if r.relist_future is not None]
-        if futures:
-            concurrent.futures.wait(futures, timeout=timeout)
-
-    def clear_listings(self) -> None:
-        """Drop cached listings and sequences while keeping account records intact."""
-        with self._lock:
-            for record in self._accounts.values():
-                record.listing = AccountListing()
-                record.landed_seq = 0
 
     def reset(self) -> None:
         """Reset all in-process Cloud account state (for isolated test runs)."""

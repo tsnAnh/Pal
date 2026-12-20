@@ -363,7 +363,7 @@ def disable_unselected_skills(profile_dir: Path, keep: tuple[str, ...]) -> int:
 def write_profile_model(profile_dir: Path, provider: str, model: str, validate_in: Optional[Path] = None,
                          base_url: str = "") -> None:
     """Write a validated main-model assignment into ``profile_dir``'s config.yaml (same shape as
-    ``POST /api/model/set``). ``validate_in`` is the home whose catalog validates the pick (default
+    the model switch writes). ``validate_in`` is the home whose catalog validates the pick (default
     ``profile_dir``); profile create passes the dashboard's home, because the picker offered that catalog
     and a just-created profile has no credentials yet. Both spans bind a secret scope: without one
     ``switch_model``'s key probe fails closed and reports the provider unconnected (#114676).

@@ -83,31 +83,6 @@ def test_profiles_route_survives_default_executor_starvation(monkeypatch):
     assert response.json() == {"profiles": [], "unfinished_deletes": []}
 
 
-def test_toolsets_route_survives_default_executor_starvation(monkeypatch):
-    from hermes_cli import platforms, tools_config
-    from tools import toolsets
-
-    monkeypatch.setattr(
-        tools_config,
-        "_get_effective_configurable_toolsets",
-        lambda: [("test", "Test", "Test toolset")],
-    )
-    monkeypatch.setattr(tools_config, "_toolset_configuration_platform", lambda _name: "cli")
-    monkeypatch.setattr(toolsets, "_get_platform_tools", lambda *_args, **_kwargs: [])
-    monkeypatch.setattr(tools_config, "get_nous_subscription_features", lambda _cfg: {})
-    monkeypatch.setattr(tools_config, "_toolset_has_keys", lambda *_args, **_kwargs: False)
-    monkeypatch.setattr(tools_config, "gui_toolset_label", lambda label: label)
-    monkeypatch.setattr(platforms, "platform_label", lambda _key, fallback: fallback)
-    monkeypatch.setattr(toolsets, "resolve_toolset", lambda _name: [])
-
-    response = asyncio.run(
-        _request_with_wedged_default_executor("/api/tools/toolsets")
-    )
-
-    assert response.status_code == 200
-    assert isinstance(response.json(), list)
-
-
 def test_status_route_survives_default_executor_starvation(monkeypatch):
     from hermes_cli import web_server
 

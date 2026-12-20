@@ -58,10 +58,10 @@ async def test_owner_serves_existing_routes_and_ws_without_signal_ownership(monk
         assert before == {sig: signal.getsignal(sig) for sig in before}
         auth = {"Authorization": f"Bearer {web._SESSION_TOKEN}"}
         async with httpx.AsyncClient(base_url=handle.api_origin) as client:
-            assert (await client.get("/api/config/raw")).status_code == 401
-            assert (await client.get("/api/config/raw", headers=auth)).status_code == 200
+            assert (await client.get("/api/config")).status_code == 401
+            assert (await client.get("/api/config", headers=auth)).status_code == 200
             assert (await client.post("/api/ws-ticket")).status_code in (401, 403)
-            assert (await client.get("/api/config/raw", headers={**auth, "Host": "attacker.invalid"})).status_code == 400
+            assert (await client.get("/api/config", headers={**auth, "Host": "attacker.invalid"})).status_code == 400
         url = handle.api_origin.replace("http:", "ws:") + "/api/ws"
         with pytest.raises(InvalidStatus) as rejected:
             async with connect(url):
@@ -89,4 +89,4 @@ async def test_owner_serves_existing_routes_and_ws_without_signal_ownership(monk
     assert before == {sig: signal.getsignal(sig) for sig in before}
     with pytest.raises(httpx.ConnectError):
         async with httpx.AsyncClient() as client:
-            await client.get(handle.api_origin + "/api/config/raw")
+            await client.get(handle.api_origin + "/api/config")

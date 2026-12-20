@@ -22,7 +22,7 @@ _LOCK_WAIT_SECONDS = 30 * 60
 # replaces the whole folder, and the receipt's output hash covers this file, so a marked bundle is
 # never reused as current.
 STALE_MARKER = ".hermes-stale"
-# A packaged bundle (the Nix package), like HERMES_WEB_DIST for the dashboard: the packager
+# A packaged bundle (the Nix package): the packager
 # builds it, so Hermes serves it as it is and never builds or marks it.
 DIST_ENV = "HERMES_WEBAPP_DIST"
 

@@ -8,7 +8,7 @@ import { isMain } from './frontend-common.mjs'
 const receiptName = 'hermes-build.json'
 // What `hermes update` leaves in a product it could not rebuild (STALE_MARKER in hermes_cli/webapp.py).
 const staleMarker = '.hermes-stale'
-const workspaces = { tui: 'ui-tui', web: 'web', desktop: 'apps/desktop' }
+const workspaces = { tui: 'ui-tui', desktop: 'apps/desktop' }
 // Another product's output under a workspace is never this product's input.
 const generated = new Set(['node_modules', 'dist', 'dist-webapp', 'build', 'release', '.cache', '.git', 'coverage', 'test-results', 'playwright-report'])
 
@@ -192,7 +192,7 @@ function preparedPaths(inputs) {
 // the clock it read at bundleElectronMain: re-reading the stamp here would record
 // a restamp that landed in between as the baked value, and productCurrent would
 // then certify a product whose packaged clock disagrees with electron-main.mjs.
-// Undefined (tui/web, which have no stamp) is dropped from the receipt, which is
+// Undefined (tui, which has no stamp) is dropped from the receipt, which is
 // exactly the "predates this" shape productCurrent already tolerates.
 export function recordProduct({ source, product, out, inputs, stampClock }) {
   if (JSON.stringify(buildInputs(source, product, preparedPaths(inputs))) !== JSON.stringify(inputs)) {

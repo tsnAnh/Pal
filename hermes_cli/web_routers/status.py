@@ -175,16 +175,14 @@ async def get_host_identity(request: Request):
     The host rendezvous record names a (pid, port) owner, but a record cannot say whether that
     owner still holds the port: a graceful-shutdown window or an unrelated listener that
     inherited the port both look identical on disk. The attaching side dials this endpoint with
-    the owner's 0600 token and attaches only when pid+role match. ``servesSpa`` is false for
-    headless ``serve``, so a `hermes dashboard` user is never routed to a backend with no UI.
+    the owner's 0600 token and attaches only when pid+role match.
     """
     _require_token(request)
     # ``role`` is the host ROLE this process published (gateway/host_rendezvous.ROLE_SERVE, or
     # ROLE_DESKTOP_SERVE for a Desktop-owned child), not the launch mode: `hermes serve` and
-    # `hermes dashboard` are one host role that differ in SPA.
+    # `hermes dashboard` are one host role.
     return {"ok": True, "protocolVersion": 1, "pid": os.getpid(),
-            "role": getattr(app.state, "host_role", None) or "serve",
-            "servesSpa": bool(getattr(app.state, "serves_spa", False))}
+            "role": getattr(app.state, "host_role", None) or "serve"}
 
 
 # The idle proof and retirement fence cover a standalone ``hermes serve`` child's ledgers only. On

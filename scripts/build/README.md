@@ -14,7 +14,7 @@ build or a target-native runtime.
 | Layer | Owns | Examples |
 |---|---|---|
 | Dependency provider | Tools, locked dependencies, native libraries and build environments | `node-deps.mjs`, PM Python operations, Nix `fetchPnpmDeps`/uv2nix, Termux wheelhouse |
-| Product builder | Compilation or application assembly from prepared inputs | `tui.mjs`, `web.mjs`, `desktop.mjs`, `agent.py`, `../generate_icons.py` |
+| Product builder | Compilation or application assembly from prepared inputs | `tui.mjs`, `desktop.mjs`, `agent.py`, `../generate_icons.py` |
 | Distribution adapter | Product selection, target preparation, package layout, signing and publication | `../bundles/`, `../../Dockerfile`, `../../nix/`, `../termux/` |
 
 `node-deps.mjs` and `pm.build_environment` prepare dependencies. Unlike the product
@@ -40,7 +40,7 @@ claims it and publishes its job-local path selection only after success.
 
 Preparation covers the exact workspace union, icon Python environment, runtime
 and independent PM dependencies, Electron-native bindings, Electron archive and
-selected packaging utilities. Light omits the runtime and TUI/web union.
+selected packaging utilities. Light omits the runtime and TUI union.
 Compilation and packaging consume those inputs, refusing missing/stale inputs
 rather than acquiring replacements. The result is tied to this source revision,
 target and absolute paths; it must not be restored as an authoritative CI cache.
@@ -61,7 +61,7 @@ build-owned paths.
 
 ```sh
 node scripts/build/node-deps.mjs --source /work/source \
-  --workspace ui-tui --workspace web
+  --workspace ui-tui
 ```
 
 `--source` and at least one `--workspace` are required. A workspace is its
@@ -145,8 +145,6 @@ can mutate it, and before unrelated build/signing failures can discard it.
 
 ```sh
 node scripts/build/tui.mjs --source /work/source --out /work/products/tui
-node scripts/build/web.mjs --source /work/source \
-  --icons /work/products/icons --out /work/products/web
 node scripts/build/webapp.mjs --source /work/source --out /work/products/webapp
 node scripts/build/desktop.mjs --source /work/source \
   --icons /work/products/icons --stamp /work/install-stamp.json \
@@ -156,7 +154,6 @@ node scripts/build/desktop.mjs --source /work/source \
 | Builder | Required CLI arguments | Additional CLI arguments | Product contents |
 |---|---|---|---|
 | `tui.mjs` | `--source`, `--out` | None | `dist/entry.js`, gateway/clipboard Python helpers in `dist/scripts/`, and `package.json` with `type: module` |
-| `web.mjs` | `--source`, `--out`, `--icons` | None | `index.html`, Vite assets, and public assets |
 | `webapp.mjs` | `--source`, `--out` | None | The browser-hosted Desktop renderer: `index.html`, Vite assets and `renderer-manifest.json`. The CLI compiles in the source's own installed `apps/desktop` dependencies; source installs use `apps/desktop/scripts/build-webapp.mjs`, which prepares a private workspace |
 | `desktop.mjs` | `--source`, `--out`, `--icons`, `--stamp`, `--native-deps` | `--typecheck`, `--platform` | Renderer assets, `electron-main.mjs`, `electron-preload.js`, and native `node_modules` |
 
@@ -193,7 +190,6 @@ with the native provider and desktop compiler.
 Source launchers query this owner without provisioning tools:
 
 ```sh
-node scripts/build/freshness.mjs --source /work/source --product web --out /work/products/web
 node scripts/build/freshness.mjs --source /work/source --product tui --out /work/products/tui/dist
 ```
 
@@ -212,7 +208,7 @@ alone does not prove that the latest build succeeded.
 
 Existing arbitrary output directories require the builder's `.hermes-product`
 marker. Files, symlinks, and source directories are rejected. The exact pnpm
-destinations (`ui-tui/dist`, `hermes_cli/web_dist`, `apps/desktop/dist`, and
+destinations (`ui-tui/dist`, `apps/desktop/dist`, and
 `apps/desktop/build/native-deps`) remain rebuildable without a prior marker.
 Other in-tree products live beneath `.build/` or `apps/desktop/build/products/`.
 `frontend-common.mjs` classifies these destinations independently of which source
@@ -223,7 +219,6 @@ even when they live beneath a generated destination.
 ### Icons and native inputs
 
 `--icons` names the generator's output root, not a directory of loose icons.
-The web builder reads `web/public/` beneath it and requires `favicon.ico`.
 The desktop builder reads `apps/desktop/public/` beneath it and requires
 `apple-touch-icon.png`.
 
@@ -259,7 +254,7 @@ missing package fails the build, and a macOS tree must include its `main` helper
 the architecture and Electron ABI match. `--platform` defaults to the running
 Node platform and controls native-file checks. It does not cross-compile a
 binding. `--typecheck` enables the desktop renderer TypeScript check and defaults
-to false. The web builder always runs its TypeScript project check.
+to false.
 
 The supplied install stamp controls the desktop main/preload build identity.
 The compiler does not create an install stamp, build the dashboard, package
@@ -271,14 +266,12 @@ Existing workspace scripts use these recipes:
 
 ```sh
 pnpm --dir ui-tui run build
-pnpm --dir web run build
 pnpm --dir apps/desktop run build
 ```
 
 | Command | Output | Preparation outside the product compiler |
 |---|---|---|
 | TUI build | `ui-tui/dist/entry.js` | Existing installed workspace dependencies |
-| Web build | `hermes_cli/web_dist/` | npm `prebuild` prepares icons |
 | Desktop build | `apps/desktop/dist/` | Icons, root-install assertion, install stamp, and native-dependency staging |
 
 Compositions prepare icons once and pass `pnpm run build --icons /prepared/root`
@@ -287,7 +280,7 @@ and passes the same root to the compiler. A standalone `pnpm run build` still
 prepares its own icons. Source desktop launch runs the already-prepared Electron
 binary directly; `--skip-build` does not provision Node, pnpm, or Electron.
 
-TUI and web scripts support a no-argument development mode. Explicit product
+The TUI script supports a no-argument development mode. Explicit product
 mode requires the arguments in the earlier table. The desktop product script
 has no no-argument mode. The Node product parsers expose no `--help` flag.
 
@@ -392,7 +385,7 @@ All supplied filesystem input paths must be absolute and exist. `repo` and
 | `tools` | No | Prepared runtime tool directory. The manifest defaults to `tools` if omitted |
 | `command_dir` | For `references` | Directory of prepared commands declared by the project |
 | `resources` | No | Resource-name to directory mapping |
-| `frontends` | No | `tui`, `web` and/or `webapp` product paths |
+| `frontends` | No | `tui` and/or `webapp` product paths |
 | `ref` | No | Source identity copied to the completion manifest |
 | `stamp` | No | Prepared install stamp copied to `OUT/repo/install-stamp.json` |
 | `features` | No | Prepared feature inventory copied to `OUT/enabled-features.json` |
@@ -431,9 +424,9 @@ runs the target interpreter and therefore needs a runnable native environment.
 A target label alone does not prove ABI compatibility.
 
 For copied frontends, the assembler places TUI files at
-`OUT/repo/hermes_cli/tui_dist/`, web files at `OUT/repo/hermes_cli/web_dist/`
+`OUT/repo/hermes_cli/tui_dist/`
 and Webapp files at `OUT/repo/apps/desktop/dist-webapp/`. Reference placement
-links TUI at `OUT/ui-tui`, web at `OUT/repo/web_dist` and the Webapp at
+links TUI at `OUT/ui-tui` and the Webapp at
 `OUT/repo/webapp_dist`, and records their environment bindings.
 
 After structural assembly, `manifest.json` records `schema`, `target`, `repo`,
@@ -456,7 +449,6 @@ These locations define the interfaces described here:
 |---|---|
 | Frontend arguments and publication | `frontend-common.mjs:31–79` |
 | TUI product and development output | `tui.mjs:25–103` |
-| Web inputs and TypeScript check | `web.mjs:8–71` |
 | Desktop inputs and native checks | `desktop.mjs:11–69` |
 | Locked workspace union | `node-deps.mjs` (`dependencyInputs`, `prepareNodeDependencies`) |
 | Checkout lock and child supervision | `node-deps-lock.mjs`, `node-deps-heartbeat.mjs`, `node-deps-watcher.mjs`, `node-deps-relay.mjs` |

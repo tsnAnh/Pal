@@ -17,8 +17,6 @@ from starlette import formparsers
 from hermes_cli import web_server
 from hermes_cli.dashboard_auth import clear_providers, register_provider
 from hermes_cli.dashboard_auth.cookies import SESSION_AT_COOKIE
-from hermes_constants import WEBAPP_ATTACHMENT_MAX_BYTES
-from hermes_cli.web_upload_limit import CHAT_FILE_BODY_MAX_BYTES
 from tests.hermes_cli.conftest_dashboard_auth import StubAuthProvider
 
 
@@ -64,79 +62,6 @@ async def _login(client):
             "Origin": "https://dashboard.example.com"}
 
 
-@pytest.mark.parametrize(
-    "declared_length,root_path", [(None, ""), ("1", ""), ("oversize", ""), (None, "/hermes")]
-)
-def test_upload_bound_stops_parser_and_closes_spools(upload_app, monkeypatch, declared_length, root_path):
-    home, spools = upload_app
-    # Include a small complete part before the large unfinished file: both open
-    # handles must be closed when receive refuses a later chunk.
-    boundary = b"upload-security-boundary"
-    prefix = (
-        b"--"
-        + boundary
-        + b'\r\nContent-Disposition: form-data; name="extra"; filename="first.txt"\r\n\r\nfirst\r\n'
-    )
-    prefix += (
-        b"--" + boundary + b'\r\nContent-Disposition: form-data; name="file"; filename="large.bin"\r\n\r\n'
-    )
-    body_cap = CHAT_FILE_BODY_MAX_BYTES
-    received = 0
-
-    async def body():
-        nonlocal received
-        received += len(prefix)
-        yield prefix
-        while received < body_cap:
-            chunk = b"x" * min(64 * 1024, body_cap - received)
-            received += len(chunk)
-            yield chunk
-        received += 1
-        yield b"x"
-        pytest.fail("body was consumed after the first over-limit byte")
-        yield b"\r\n--" + boundary + b"--\r\n"
-
-    from hermes_cli.web_routers import uploads
-
-    def handler_must_not_run(*args, **kwargs):
-        pytest.fail("upload handler ran after oversized multipart parsing")
-
-    monkeypatch.setattr(uploads, "resolve_upload_home", handler_must_not_run)
-
-    async def run():
-        async with httpx.AsyncClient(
-            transport=httpx.ASGITransport(app=web_server.app), base_url="https://dashboard.example.com"
-        ) as client:
-            page = await _login(client)
-            headers = {
-                **page,
-                "Content-Type": "multipart/form-data; boundary=" + boundary.decode(),
-            }
-            if declared_length is not None:
-                headers["Content-Length"] = (
-                    str(body_cap + 1) if declared_length == "oversize" else declared_length
-                )
-            async with httpx.AsyncClient(
-                transport=httpx.ASGITransport(app=web_server.app, root_path=root_path),
-                base_url="https://dashboard.example.com",
-            ) as uploader:
-                response = await uploader.post(
-                    root_path + "/api/chat/file-upload", content=body(), headers=headers
-                )
-            assert response.status_code == 413, response.text
-            assert not (home / "uploads").exists()
-            if declared_length == "oversize":
-                assert received == 0
-                assert not spools
-            else:
-                assert received == body_cap + 1
-                assert len(spools) == 2
-                assert all(s.closed for s in spools)
-                assert any(s._rolled for s in spools)
-
-    asyncio.run(run())
-
-
 @pytest.mark.parametrize("declared_length", [None, "1", "oversize"])
 def test_an_oversized_image_paste_is_refused_before_its_body_is_read(upload_app, monkeypatch, declared_length):
     """``/api/chat/image-upload`` carries the image as a base64 data URL in a JSON body. A body
@@ -180,44 +105,6 @@ def test_an_oversized_image_paste_is_refused_before_its_body_is_read(upload_app,
             assert not (home / "cache").exists()
             if declared_length == "oversize":
                 assert received == 0
-
-    asyncio.run(run())
-
-
-@pytest.mark.parametrize("chunked", [False, True])
-def test_exact_cap_file_survives_multipart_framing(upload_app, chunked):
-    _, spools = upload_app
-
-    async def run():
-        async with httpx.AsyncClient(
-            transport=httpx.ASGITransport(app=web_server.app), base_url="https://dashboard.example.com"
-        ) as client:
-            await _login(client)
-            payload = b"x" * WEBAPP_ATTACHMENT_MAX_BYTES
-            request = client.build_request(
-                "POST",
-                "/api/chat/file-upload",
-                files={"file": ("exact.bin", payload)},
-                headers={"Origin": "https://dashboard.example.com"},
-            )
-            if chunked:
-                encoded = request.read()
-
-                async def chunks():
-                    for start in range(0, len(encoded), 64 * 1024):
-                        yield encoded[start : start + 64 * 1024]
-
-                del request.headers["Content-Length"]
-                response = await client.post(
-                    "/api/chat/file-upload", content=chunks(), headers=request.headers
-                )
-            else:
-                response = await client.send(request)
-            assert response.status_code == 200, response.text
-            assert response.json()["size"] == len(payload)
-            staged = Path(response.json()["path"])
-            assert staged.read_bytes() == payload
-            assert spools and all(s.closed for s in spools)
 
     asyncio.run(run())
 

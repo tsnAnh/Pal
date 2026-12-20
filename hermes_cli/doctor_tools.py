@@ -462,7 +462,7 @@ def _audit_one(tool: str, cwd, label: str, audit_extra: list[str], manual_issues
 
 @doctor_check()
 def _check_npm_audit(should_fix: bool, f: Finding) -> None:
-    """pnpm audit per installed workspace (root, web, ui-tui).
+    """pnpm audit per installed workspace (root, ui-tui).
 
     The workspaces are audited one --filter each, so the desktop app's tree (Electron, node-pty, ...) is
     never part of a routine check (#38772).
@@ -474,7 +474,6 @@ def _check_npm_audit(should_fix: bool, f: Finding) -> None:
         # The root package.json itself (js-yaml, semver, eslint tooling). See #122223.
         (pnpm_bin, PROJECT_ROOT, "Root npm package", ["--filter", "."]),
         # `{./X}...`: the workspace and the sibling workspaces it depends on (apps/shared, hermes-ink).
-        (pnpm_bin, PROJECT_ROOT / "web", "web workspace", ["--filter", "{./web}..."]),
         (pnpm_bin, PROJECT_ROOT / "ui-tui", "ui-tui workspace", ["--filter", "{./ui-tui}..."]),
     ):
         # Only installed trees: pnpm links each installed workspace's own node_modules.

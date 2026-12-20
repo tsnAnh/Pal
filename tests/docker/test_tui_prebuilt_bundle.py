@@ -1,11 +1,11 @@
 """Harness: the image ships a prebuilt TUI bundle, not a runtime pnpm install.
 
-Regression guard for the hosted-chat failure where the embedded dashboard
-Chat tab died with a 502 / "[session ended]". Root cause: the runtime image
+Regression guard for the hosted-chat failure where the embedded TUI chat
+died with a 502 / "[session ended]". Root cause: the runtime image
 carries no workspace node_modules (frontend dependencies stay in the build
 stage), so source dependency preparation can never converge there. Without
 HERMES_TUI_DIR set, ``_make_tui_argv`` falls through to that preparation,
-racing itself across concurrent /api/pty connections → ENOTEMPTY.
+racing itself across concurrent TUI launches → ENOTEMPTY.
 
 The fix is ``ENV HERMES_TUI_DIR=/opt/hermes/ui-tui`` in the Dockerfile, which
 makes the launcher take the prebuilt-bundle fast path (``node --expose-gc

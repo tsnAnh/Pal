@@ -300,20 +300,6 @@ def _action_provider(stt_config: dict) -> str:
     return provider
 
 
-def auto_stt_provider(stt_config: dict) -> Optional[str]:
-    """What an UNSET ``stt.provider`` runs right now, named as the picker's row value: the action
-    resolver's own answer (``"none"`` when nothing can), ``"nous"`` when its ``openai`` answer rides
-    the managed gateway rather than the user's own key, ``"disabled"`` when speech-to-text is off,
-    or None when the user picked a provider. Passive: never installs."""
-    if _explicit_stt_selection(stt_config) is not None:
-        return None
-    if not is_stt_enabled(stt_config):
-        return "disabled"
-    provider = _action_provider(stt_config)
-    # Unset only resolves to openai through the managed gateway, so the picker row is Nous.
-    return "nous" if provider == "openai" else provider
-
-
 # ---- Provider: local (faster-whisper) -----------------------------------
 def _unload_local_model() -> None:
     """Release the cached local whisper model. Thread-safe via the model lock."""

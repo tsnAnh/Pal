@@ -63,10 +63,6 @@ class TestProvenanceTier:
         from tools.skill_usage import is_agent_created
         assert is_agent_created("ext-skill") is False
 
-    def test_external_names_helper_scans_external_dirs(self, external_home):
-        from tools.skill_usage import _external_skill_names
-        assert _external_skill_names() == {"ext-skill"}
-
 
 class TestLearningGraphExcludesExternal:
     def test_used_external_skill_produces_no_learning_node(self, external_home):
@@ -113,34 +109,3 @@ def _patched_usage(data):
     from unittest.mock import patch
     from agent import learning_graph
     return patch.object(learning_graph, "_load_usage", lambda: data)
-
-
-class TestWebRouterProvenanceTwin:
-    """The /api/skills set-based twin must classify external mounts as 'external' while a
-    local hand-made skill stays 'agent' (the regression this guards: hub > bundled > agent
-    with no external tier flattened mounts into 'agent').
-
-    ``get_skills`` resolves its imports inside the function body, so monkeypatching router
-    module attributes cannot intercept them; drive the real app through TestClient instead
-    (same harness as test_web_server_skills_profiles.py)."""
-
-    @pytest.fixture
-    def client(self, external_home, monkeypatch):
-        try:
-            from starlette.testclient import TestClient
-        except ImportError:
-            pytest.skip("fastapi/starlette not installed")
-
-        from hermes_cli.web_server import app, _SESSION_HEADER_NAME, _SESSION_TOKEN
-
-        c = TestClient(app)
-        c.headers[_SESSION_HEADER_NAME] = _SESSION_TOKEN
-        return c
-
-    def test_router_labels_external_vs_agent(self, client, external_home):
-        _write_local_skill(external_home, "my-local")
-        resp = client.get("/api/skills")
-        assert resp.status_code == 200, resp.text
-        by_name = {s["name"]: s["provenance"] for s in resp.json()}
-        assert by_name.get("ext-skill") == "external"
-        assert by_name.get("my-local") == "agent"

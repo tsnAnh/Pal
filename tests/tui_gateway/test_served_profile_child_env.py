@@ -8,7 +8,6 @@ secrets, and none of the launch profile's residue. The same build reaches every 
 """
 
 import json
-import os
 import subprocess
 import sys
 from pathlib import Path
@@ -166,46 +165,6 @@ def test_model_driving_children_carry_the_served_profiles_provider_key(mux_homes
         env = captured[key]
         assert (env.get("FIRECRAWL_API_KEY"), env.get("B_MARKER")) == ("b-fc", "b"), key
         assert env.get("A_MARKER") is None and env.get("TELEGRAM_BOT_TOKEN") is None, key
-
-
-def test_a_dashboard_chat_for_another_profile_starts_with_none_of_the_launch_profiles_residue(mux_homes, monkeypatch):
-    # The chat is Hermes for that profile: it loads the profile's own .env and sources itself. A passthrough
-    # name a skill registered must not make it read a secret while no profile scope is bound.
-    import hermes_cli.main_tui_launch as tui_launch
-    import hermes_cli.web_server_profiles as web_profiles
-    from hermes_cli.web_server_chat import _resolve_chat_argv
-    from hermes_constants import get_scratch_dir
-    from terminal_backends.env_passthrough import clear_env_passthrough, register_env_passthrough
-
-    a, b = mux_homes
-    monkeypatch.setattr(tui_launch, "_make_tui_argv", lambda *_a, **_k: (["node"], str(a)))
-    monkeypatch.setattr(web_profiles, "_resolve_profile_dir", lambda _name: b)
-    with (a / ".env").open("a", encoding="utf-8") as f:
-        f.write("MY_PRIVATE=a-private\nTERMINAL_CUSTOM_SECRET=a-terminal\nTERMINAL_DOCKER_ENV={\"K\": \"a-key\"}\n")
-    monkeypatch.setenv("MY_PRIVATE", "a-private")
-    monkeypatch.setenv("TERMINAL_CUSTOM_SECRET", "a-terminal")
-    monkeypatch.setenv("TERMINAL_DOCKER_ENV", '{"K": "a-key"}')
-    monkeypatch.setenv("TERMINAL_SSH_USER", "operator-user")
-    for home in (a, b):  # profile home mode: HOME is the profile's own home dir
-        (home / "home").mkdir(exist_ok=True)
-        (home / "config.yaml").write_text("terminal:\n  home_mode: profile\n", encoding="utf-8")
-    launch_scratch = str(get_scratch_dir(a))
-    for name in ("TMPDIR", "HERMES_SCRATCH_DIR"):  # what Hermes exports for the launch home
-        monkeypatch.setenv(name, launch_scratch)
-    for name in ("TMP", "TEMP"):
-        monkeypatch.delenv(name, raising=False)
-    register_env_passthrough(["THIRD_PARTY_CUSTOM"])
-    try:
-        _argv, _cwd, env = _resolve_chat_argv(profile="b")
-    finally:
-        clear_env_passthrough()
-
-    assert env["HERMES_HOME"] == str(b) and env.get("TERMINAL_SSH_USER") == "operator-user"
-    assert [env.get(n) for n in ("FIRECRAWL_API_KEY", "MY_PRIVATE", "A_MARKER", "HERMES_MODEL",
-                                 "TERMINAL_CUSTOM_SECRET")] == [None] * 5
-    assert "a-key" not in env.get("TERMINAL_DOCKER_ENV", "")  # B's own bridged value, if any
-    assert env["TMPDIR"] == str(get_scratch_dir(b)) != launch_scratch
-    assert env["HOME"] == str(b / "home")
 
 
 @pytest.mark.parametrize("bound", [False, True])

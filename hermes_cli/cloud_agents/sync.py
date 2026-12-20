@@ -9,8 +9,7 @@ The gateway is the only writer of auto-saved cloud rows (Electron reads the same
   ``autoDiscovered`` unset;
 - a machine whose dashboard URL changed moves its row (same id);
 - an auto row whose machine is absent from the account's whole listing is removed (the machine was
-  deleted or left the team); a hand-saved row that adopted it is kept (the snapshot reports it
-  ``missing``); a failed listing never reaches this module;
+  deleted or left the team); a hand-saved row that adopted it is kept; a failed listing never reaches this module;
 - the machine this gateway IS (``self``) is never saved, and an auto row for it is removed;
 - primary / last-used are never touched, except that they follow a machine whose auto row was
   replaced by the hand-saved row it moved onto (the store resets any other removed row's to local);
@@ -21,7 +20,7 @@ The gateway is the only writer of auto-saved cloud rows (Electron reads the same
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import Callable, Iterable, Optional
+from typing import Callable, Optional
 from urllib.parse import urlsplit
 
 from hermes_cli import gateway_connections as store
@@ -137,41 +136,23 @@ def _with_disconnected(registry: dict, entries: list[dict]) -> dict:
     return out
 
 
-def _without_disconnected(registry: dict, account_ids: Iterable[str], machine_id: str) -> dict:
-    accounts_set = {a for a in account_ids if a}
-    kept = [
-        item
-        for item in (registry.get("disconnectedCloudMachines") or ())
-        if not (item.get("accountId") in accounts_set and item.get("machineId") == machine_id)
-    ]
-    return _with_disconnected(registry, kept)
-
-
 def reconcile(
     listing: Listing,
     is_self: Callable[[dict], bool],
     held: Callable[[], bool],
     *,
-    unblock: Optional[tuple[Iterable[str], str]] = None,
     complete: bool = False,
 ) -> dict:
     """Apply *listing* while its account is still ``held``; returns the registry as written.
 
     *complete* says *listing* is the account's whole answer, so its auto rows for machines the
-    listing no longer names are removed (a one-machine reconnect listing is not).
-
-    When *unblock* is ``(account_ids, machine_id)``, suppression for that machine is cleared inside
-    the same registry lock only if *listing* contains a connectable, non-self entry for it.
+    listing no longer names are removed.
     """
     self_ids = {m["id"] for m in listing.machines if is_self(m)}
 
     def change(registry: dict):
         if not held():
             return registry, None
-        if unblock is not None:
-            unblock_accounts, unblock_mid = unblock
-            if any(m.get("id") == unblock_mid and connectable(m) and m["id"] not in self_ids for m in listing.machines):
-                registry = _without_disconnected(registry, unblock_accounts, unblock_mid)
         # Departed machines go before placement, so a replacement at the same address is saved now. Their
         # ids stay taken in this write: a client or sign-in still naming one must not land on the replacement.
         listed = {m["id"] for m in listing.machines}
@@ -211,11 +192,3 @@ def detach_account(account_id: str) -> dict:
 
     return store.mutate_registry(change)
 
-
-def rows_for(registry: dict, account_id: str) -> list[dict]:
-    return [c for c in registry["connections"] if (machine_link(c) or ("",))[0] == account_id]
-
-
-def missing_rows(registry: dict, account_id: str, listed: Iterable[str]) -> list[dict]:
-    ids = set(listed)
-    return [c for c in rows_for(registry, account_id) if c["cloudMachineId"] not in ids]

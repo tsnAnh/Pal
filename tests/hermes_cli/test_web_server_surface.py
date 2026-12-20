@@ -1,13 +1,13 @@
 """Routes only the Webapp or native Desktop's Web Access pane use exist only on the surfaces that use them.
 
-One dashboard app serves every surface: the standalone ``hermes dashboard``, the headless
-``hermes serve``, the gateway's own listener for native clients, and the gateway's Webapp. The surface
-policy (``hermes_cli.web_server_surface``) says which of them serve:
+One backend app serves every surface: ``hermes dashboard`` and ``hermes serve``, the gateway's own
+listener for native clients, and the gateway's Webapp. The surface policy
+(``hermes_cli.web_server_surface``) says which of them serve:
 
 - ``/api/webapp-access/*``: native Desktop's Web Access pane, which calls the gateway's own listener
   (the private one, or the Webapp's when it is on);
-- the browser's file routes, ``/api/chat/file-upload`` and ``/api/files/ticket``, and the cap on chat
-  upload bodies before they are parsed: the Webapp only.
+- the browser's file ticket route ``/api/files/ticket`` and the cap on chat upload bodies before
+  they are parsed: the Webapp only.
 
 Everywhere else these routes answer 404 before their handlers run, and chat uploads reach their
 handlers as on main.
@@ -47,17 +47,14 @@ def nothing_acts(monkeypatch):
 
 
 def _owner_client() -> TestClient:
-    """The loopback session token's holder: the standalone dashboard's page, ``hermes serve``'s
-    spawner, or a tab of the loopback Webapp."""
+    """The loopback session token's holder: ``hermes serve``'s spawner or a loopback Webapp client."""
     client = TestClient(web_server.app, raise_server_exceptions=False)
     client.headers[web_server._SESSION_HEADER_NAME] = web_server._SESSION_TOKEN
     return client
 
 
-def _browser_file_statuses(client: TestClient) -> tuple[int, int]:
-    upload = client.post("/api/chat/file-upload", files={"file": ("note.txt", b"hello")})
-    ticket = client.post("/api/files/ticket", json={})
-    return upload.status_code, ticket.status_code
+def _browser_file_status(client: TestClient) -> int:
+    return client.post("/api/files/ticket", json={}).status_code
 
 
 def _web_access_statuses(client: TestClient) -> list[int]:
@@ -65,15 +62,12 @@ def _web_access_statuses(client: TestClient) -> list[int]:
             for method, path, body in WEB_ACCESS]
 
 
-@pytest.mark.parametrize("serves_spa", [True, False], ids=["hermes-dashboard", "hermes-serve"])
-def test_the_standalone_dashboard_and_serve_have_neither_web_access_nor_browser_file_routes(
-        monkeypatch, serves_spa):
+def test_serve_has_neither_web_access_nor_browser_file_routes(monkeypatch):
     from hermes_constants import get_hermes_home
 
-    monkeypatch.setattr(web_server.app.state, "serves_spa", serves_spa, raising=False)
     client = _owner_client()
 
-    assert _browser_file_statuses(client) == (404, 404)
+    assert _browser_file_status(client) == 404
     assert _web_access_statuses(client) == [404] * len(WEB_ACCESS)
     assert not (get_hermes_home() / "uploads").exists()
 
@@ -87,7 +81,7 @@ def test_the_gateways_own_listener_serves_web_access_but_not_the_browser_file_ro
 
     assert native.get("/api/webapp-access/status").status_code == 200
     assert native.post("/api/webapp-access/start", json={}).status_code == 422  # reached its handler
-    assert _browser_file_statuses(native) == (404, 404)
+    assert _browser_file_status(native) == 404
     assert not (get_hermes_home() / "uploads").exists()
 
 
@@ -96,8 +90,7 @@ def test_the_webapp_serves_web_access_and_the_browser_file_routes(monkeypatch):
     monkeypatch.setattr(web_server.app.state, "ui_surface", "webapp", raising=False)
 
     assert native.get("/api/webapp-access/status").status_code == 200
-    upload, ticket = _browser_file_statuses(_owner_client())
-    assert (upload, ticket) == (200, 422)
+    assert _browser_file_status(_owner_client()) == 422
 
 
 @pytest.mark.parametrize(("surface", "capped"), [(None, False), ("webapp", True)])

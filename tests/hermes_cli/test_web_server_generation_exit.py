@@ -31,24 +31,14 @@ class Report(logging.Handler):
 log = logging.getLogger("hermes_cli.web_server_generation_exit")
 log.setLevel(logging.INFO)
 log.addHandler(Report())
-import asyncio, threading
-from hermes_cli.pty_bridge import PtyBridge
-from hermes_cli.web_server_chat import PTY_REGISTRY
-
-loop = asyncio.new_event_loop()  # the dashboard's serving loop owns the PTY registry
-threading.Thread(target=loop.run_forever, daemon=True).start()
 if sys.argv[2:] == ["chat-session"]:
     gateway._sessions["browser-chat"] = {}  # an attached in-process chat session (an idle one)
-elif sys.argv[2:] == ["chat-terminal"]:  # a real chat terminal: a child process behind a PTY
-    asyncio.run_coroutine_threadsafe(PTY_REGISTRY.attach_or_spawn(
-        "browser-tab", spawn=lambda: PtyBridge.spawn(["sleep", "600"])), loop).result(30)
 server = types.SimpleNamespace(should_exit=False)  # what uvicorn reads; True ends its main loop
 watchdog = start_generation_watchdog(server, project_root=Path(sys.argv[1]), poll_s=0.05)
 say("ready")
 for command in sys.stdin:  # the user closed the chat
     with gateway._sessions_lock:
         gateway._sessions.clear()
-    asyncio.run_coroutine_threadsafe(PTY_REGISTRY.close_all(), loop).result(30)
     watchdog.join(60)
     say("retired" if server.should_exit else "stayed")
 '''
@@ -61,8 +51,8 @@ def _spawn(repo, home, *args):
 
 
 @pytest.mark.platforms("posix")
-@pytest.mark.parametrize("open_chat", ["chat-session", "chat-terminal"])
-def test_supervised_dashboard_retires_off_a_superseded_generation_once_the_chat_closes(tmp_path, monkeypatch, open_chat):
+def test_supervised_dashboard_retires_off_a_superseded_generation_once_the_chat_closes(tmp_path, monkeypatch):
+    open_chat = "chat-session"
     repo = tmp_path / "repo"
     repo.mkdir()
     monkeypatch.setenv("HERMES_HOME", str(tmp_path / "home"))
@@ -127,26 +117,6 @@ def fence(monkeypatch):
     return fresh
 
 
-@pytest.fixture
-def serving_loop():
-    import asyncio
-    import threading
-
-    from hermes_cli.web_server_chat import PTY_REGISTRY
-
-    # A serving dashboard's registry takes spawns; an earlier app lifespan in this process left it closed.
-    PTY_REGISTRY.reopen()
-    loop = asyncio.new_event_loop()
-    thread = threading.Thread(target=loop.run_forever, daemon=True)
-    thread.start()
-    yield loop
-    asyncio.run_coroutine_threadsafe(PTY_REGISTRY.close_all(), loop).result(30)
-    PTY_REGISTRY.reopen()
-    loop.call_soon_threadsafe(loop.stop)
-    thread.join(10)
-    loop.close()
-
-
 def _retire_once(tmp_path, fence, *, prepare_hook=None):
     from types import SimpleNamespace
 
@@ -167,49 +137,6 @@ def _retire_once(tmp_path, fence, *, prepare_hook=None):
     finally:
         vars(fence).pop("prepare", None)
     return server.should_exit
-
-
-@pytest.mark.platforms("posix")
-def test_a_terminal_opened_just_before_the_exit_cancels_it_or_is_refused(tmp_path, fence, serving_loop):
-    """No terminal starts between the last session check and the exit: one that registers before
-    admission freezes cancels the retirement; one that tries to start while it is frozen is refused."""
-    import asyncio
-
-    from hermes_cli import web_server_idle_proof
-    from hermes_cli.pty_bridge import PtyBridge
-    from hermes_cli.pty_session import RegistryFull
-    from hermes_cli.web_server_chat import PTY_REGISTRY
-
-    def open_terminal(key):
-        return asyncio.run_coroutine_threadsafe(PTY_REGISTRY.attach_or_spawn(
-            key, spawn=lambda: PtyBridge.spawn(["sleep", "600"])), serving_loop).result(30)
-
-    # Registered after the observer's check, before the fence freezes admission: the frozen re-check sees it.
-    assert _retire_once(tmp_path, fence, prepare_hook=lambda: open_terminal("late-tab")) is False
-    assert PTY_REGISTRY.open_count() == 1
-    assert fence.acquire(), "a cancelled retirement reopens admission"
-    fence.release()
-    asyncio.run_coroutine_threadsafe(PTY_REGISTRY.close_all(), serving_loop).result(30)
-    PTY_REGISTRY.reopen()
-
-    # Started while the fence is proving the backend idle: refused, and the retirement kills nothing.
-    refused = []
-    real_proof = web_server_idle_proof.idle_proof
-
-    def proof_racing_a_terminal(*args, **kwargs):
-        try:
-            open_terminal("racing-tab")
-        except RegistryFull as exc:
-            refused.append(str(exc))
-        return real_proof(*args, **kwargs)
-
-    web_server_idle_proof.idle_proof = proof_racing_a_terminal
-    try:
-        assert _retire_once(tmp_path, fence) is True
-    finally:
-        web_server_idle_proof.idle_proof = real_proof
-    assert refused and "restarting" in refused[0]
-    assert PTY_REGISTRY.open_count() == 0
 
 
 def test_a_running_console_command_holds_the_dashboard_and_a_new_one_is_refused(tmp_path, fence, monkeypatch):

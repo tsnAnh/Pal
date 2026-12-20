@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import math
 from typing import Any, Dict, List, Literal, Optional, Union
 
 from pydantic import BaseModel, ConfigDict, Field, SecretStr, StrictBool, StrictInt, field_validator
@@ -50,12 +49,6 @@ class EnvVarDelete(BaseModel):
 class EnvVarReveal(EnvVarDelete):
     pass
 
-class MemoryProviderConfigUpdate(BaseModel):
-    values: dict[str, Any] = {}
-
-class MemoryProviderSetupRequest(BaseModel):
-    values: dict[str, Any] = {}
-
 class CustomEndpointModelDetail(BaseModel):
     """One ``/v1/models`` row with the routing metadata a gateway may advertise on a
     reasoning alias (``gpt-5.6-sol-high`` → ``gpt-5.6-sol`` @ ``high``). See #93622."""
@@ -95,10 +88,6 @@ class TelegramOnboardingApply(BaseModel):
     allowed_user_ids: list[str]
     profile: Optional[str] = None
 
-class AudioTranscriptionRequest(BaseModel):
-    data_url: str
-    mime_type: Optional[str] = None
-
 class ManagedFileUpload(BaseModel):
     path: str
     data_url: str
@@ -122,133 +111,12 @@ class FileTicketRequest(BaseModel):
     profile: Optional[str] = None
     session_id: Optional[str] = None
 
-class ModelAssignment(BaseModel):
-    """POST /api/model/set — assign a provider/model to a slot.
-
-    scope="main" → model.provider + model.default; scope="auxiliary" → auxiliary.<task>.*
-    (task="" = every auxiliary slot, task="__reset__" = reset every slot to provider="auto").
-    """
-    scope: str
-    provider: str
-    model: str
-    task: str = ""
-    # Auxiliary only. Omitted → the task's override is left alone; explicit null → cleared
-    # (inherit the main agent's effort); a level → set. ``model_fields_set`` tells the two apart.
-    reasoning_effort: Optional[str] = None
-    # Custom/local endpoint URL + key, honored on main AND auxiliary slots: the runtime resolvers
-    # read model.base_url / auxiliary.<task>.base_url (+ .api_key) and ignore OPENAI_BASE_URL.
-    base_url: str = ""
-    api_key: str = ""
-    confirm_expensive_model: bool = False
-    profile: Optional[str] = None
-
-class MoaModelSlot(BaseModel):
-    provider: str = ""
-    model: str = ""
-    # Declared so a GET round-trip doesn't strip and wipe it.
-    reasoning_effort: Optional[str] = None
-    enabled: bool = True
-
-class _MoaReferenceControls(BaseModel):
-    # None = no per-preset override; inherits auxiliary.moa_reference.timeout (900s default).
-    reference_timeout: Optional[float] = None
-    degraded_reference_policy: Literal["loud", "silent"] = "loud"
-
-    @field_validator("reference_timeout", mode="before")
-    @classmethod
-    def _validate_reference_timeout(cls, value: Any) -> Optional[float]:
-        """Reject JSON booleans/non-finite values before float coercion."""
-        if value is None or value == "":
-            return None
-        try:
-            timeout = float(value) if not isinstance(value, bool) else math.nan
-        except (TypeError, ValueError) as exc:
-            raise ValueError("reference_timeout must be a finite positive number") from exc
-        if not math.isfinite(timeout) or timeout <= 0:
-            raise ValueError("reference_timeout must be a finite positive number")
-        return timeout
-
-class MoaPresetPayload(_MoaReferenceControls):
-    reference_models: list[MoaModelSlot] = []
-    aggregator: MoaModelSlot = MoaModelSlot()
-    # None = temperature omitted from API calls (provider default), as for single-model agents.
-    reference_temperature: Optional[float] = None
-    aggregator_temperature: Optional[float] = None
-    # Newer per-preset knobs (moa_config._normalize_preset): optional for older clients,
-    # declared so GET round-trips don't erase them.
-    fanout: Optional[str] = None
-    enabled: bool = True
-
-class MoaConfigPayload(_MoaReferenceControls):
-    default_preset: str = "default"
-    active_preset: str = ""
-    presets: dict[str, MoaPresetPayload] = {}
-    # Backward-compatible flat payload fields for older dashboard/desktop clients.
-    reference_models: list[MoaModelSlot] = []
-    aggregator: MoaModelSlot = MoaModelSlot()
-    reference_temperature: Optional[float] = None
-    aggregator_temperature: Optional[float] = None
-
-    fanout: Optional[str] = None
-    enabled: bool = True
-    profile: Optional[str] = None
-
-class FsWriteText(BaseModel):
-    path: str
-    content: str
-    #: The session the file was read for: its /workspace is that session's sandbox.
-    session_id: Optional[str] = None
-
-
-class ReportExportBody(BaseModel):
-    """A previewed Markdown report to export: *content* is the exact text the user approved."""
-    path: str
-    content: str
-    formats: list[str] = ["md", "docx", "pdf"]
-    session_id: Optional[str] = None
-
-
 class FsRename(BaseModel):
     path: str
     name: str
 
-class GitPathBody(BaseModel):
-    path: str
-
-class GitFileBody(BaseModel):
-    path: str
-    file: Optional[str] = None
-
-class GitPrListBody(BaseModel):
-    path: str
-    branches: list[str] = []
-    # PRs a session recovered from its transcript — known by number, not branch.
-    numbers: list[int] = []
-
 class SessionPrScanBody(BaseModel):
     ids: list[str] = []
-
-class GitCommitBody(BaseModel):
-    path: str
-    message: str
-    push: bool = False
-
-class GitWorktreeAddBody(BaseModel):
-    path: str
-    name: Optional[str] = None
-    branch: Optional[str] = None
-    base: Optional[str] = None
-    existingBranch: Optional[str] = None
-    ignoreDiskSpace: bool = False  # create it even when the disk is below worktree_min_free_gb
-
-class GitWorktreeRemoveBody(BaseModel):
-    path: str
-    worktreePath: str
-    force: bool = False
-
-class GitBranchSwitchBody(BaseModel):
-    path: str
-    branch: str
 
 class CuratorPause(BaseModel):
     paused: bool
@@ -269,43 +137,6 @@ class DebugShareRequest(BaseModel):
     # so it is not accepted in its place, and an older backend refuses this body for lacking it.
     nous_consent: bool = False
     lines: int = 200  # log lines per file in the report section of the bundle
-
-class TTSSpeakRequest(BaseModel):
-    text: str
-
-class VoiceLiveSessionRequest(BaseModel):
-    """POST /api/audio/voice-live/session: open a session on one live voice engine.
-
-    ``engine`` names the row in ``speech.voice.live_engines.LIVE_ENGINES`` (``gpt-live`` when
-    absent: the original GPT-Live-only body). GPT-Live needs the renderer's WebRTC ``sdp`` offer;
-    the WebSocket engines mint a token instead. ``history`` seeds the voice model with prior text
-    turns; ``model``/``voice``/``resume_handle``/``no_search`` are Gemini Live's reconnect knobs."""
-    engine: str = "gpt-live"
-    sdp: str = ""
-    history: Optional[list[Any]] = None
-    model: Optional[str] = None
-    voice: Optional[str] = None
-    resume_handle: str = ""
-    no_search: bool = False
-
-class VoiceLiveReleaseRequest(BaseModel):
-    """POST /api/audio/voice-live/release: the call on ``engine`` hung up; end the session the
-    backend opened for it (``release_id`` from the session answer: GPT-Live on Nous credits)."""
-    engine: str = "gpt-live"
-    release_id: str = ""
-
-class TTSLeaseRequest(BaseModel):
-    """POST /api/audio/tts-lease: ``lease`` names the toggle/surface holding the lease
-    (``desktop:read-aloud``, ``desktop:conversation``); ``active`` True acquires + warms, False releases."""
-    lease: str
-    active: bool = True
-
-class STTLeaseRequest(BaseModel):
-    """POST /api/audio/stt-lease: ``lease`` names the voice-input session
-    (``desktop:voice-input:<renderer>``); ``active`` True pre-loads the local STT model,
-    False is a no-op. Unlike TTS, nothing unloads (shared engine)."""
-    lease: str
-    active: bool = True
 
 class OAuthSubmitBody(BaseModel):
     session_id: str
@@ -514,17 +345,6 @@ class HookDelete(BaseModel):
     event: str
     command: str
 
-class SkillInstallRequest(BaseModel):
-    identifier: str
-    profile: Optional[str] = None
-
-class SkillUninstallRequest(BaseModel):
-    name: str
-    profile: Optional[str] = None
-
-class SkillsUpdateRequest(BaseModel):
-    profile: Optional[str] = None
-
 class ProfileCreate(BaseModel):
     name: str
     soul: Optional[str] = None
@@ -575,72 +395,6 @@ class ProfileModelUpdate(BaseModel):
 class ProfileDescribeAuto(BaseModel):
     overwrite: bool = False
 
-class SkillToggle(BaseModel):
-    name: str
-    enabled: bool
-    profile: Optional[str] = None
-
-class SkillLock(BaseModel):
-    name: str
-    locked: bool
-    profile: Optional[str] = None
-
-class SkillCreate(BaseModel):
-    name: str
-    content: str
-    category: Optional[str] = None
-    profile: Optional[str] = None
-
-class SkillContentUpdate(BaseModel):
-    name: str
-    content: str
-    profile: Optional[str] = None
-
-class ToolsetToggle(BaseModel):
-    enabled: bool
-    profile: Optional[str] = None
-
-class ToolsetProviderSelect(BaseModel):
-    provider: str
-    # Web-only scope 'search' | 'extract'; omitted → whole-provider (legacy web.backend path).
-    capability: Optional[str] = None
-    profile: Optional[str] = None
-
-class ToolsetModelSelect(BaseModel):
-    model: str
-    provider: Optional[str] = None
-    profile: Optional[str] = None
-
-class ToolsetEnvUpdate(BaseModel):
-    env: dict[str, str]
-    profile: Optional[str] = None
-
-class ToolsetPostSetup(BaseModel):
-    key: str
-    profile: Optional[str] = None
-
-class TerminalBackendSelect(BaseModel):
-    backend: str
-    profile: Optional[str] = None
-
-class DelegationBackendSelect(BaseModel):
-    backend: str
-    profile: Optional[str] = None
-
-class DelegationModelMapUpdate(BaseModel):
-    options: list[dict[str, Any]]
-    default: Optional[str] = None
-    profile: Optional[str] = None
-
-class DelegationProfileRoutesUpdate(BaseModel):
-    profiles: list[dict[str, Any]]
-    default: Optional[str] = None
-    profile: Optional[str] = None
-
-class RawConfigUpdate(BaseModel):
-    yaml_text: str
-    profile: Optional[str] = None
-
 class ThemeSetBody(BaseModel):
     name: str
 
@@ -675,14 +429,3 @@ class _PluginAutoUpdateBody(BaseModel):
 
 
 
-class CloudMachinesRefresh(BaseModel):
-    """``POST /api/cloud/machines/refresh``: one account, or every account when omitted."""
-    model_config = ConfigDict(extra="forbid", frozen=True)
-    accountId: Optional[str] = Field(None, min_length=1, max_length=512)
-
-
-class CloudAgentTokenRequest(BaseModel):
-    """``POST /api/cloud/agents/{id}/token``: ``rejectedToken`` names the pass the machine just
-    answered 401 to, so the answer is never that pass again."""
-    model_config = ConfigDict(extra="forbid", frozen=True)
-    rejectedToken: Optional[str] = Field(None, max_length=16384)

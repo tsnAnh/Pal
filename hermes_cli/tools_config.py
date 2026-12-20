@@ -14,7 +14,7 @@ from hermes_cli.nous_subscription import (
     NousSubscriptionFeatures, apply_nous_managed_defaults, get_nous_subscription_features)
 from hermes_cli.platforms import PLATFORMS as _PLATFORMS_REGISTRY
 from hermes_cli.toolset_scope import (
-    _TOOLSET_PLATFORM_RESTRICTIONS, toolset_allowed_for_platform as _toolset_allowed_for_platform)
+    toolset_allowed_for_platform as _toolset_allowed_for_platform)
 from hermes_cli.toolset_validation import parse_platform_toolsets_value
 # Re-exports: keep ``hermes_cli.tools_config.X`` callers and test patch targets resolving.
 from hermes_cli.tools_config_cua import (
@@ -67,26 +67,9 @@ from hermes_cli._startup_fast import project_root_str
 PROJECT_ROOT = Path(project_root_str())
 
 
-def gui_toolset_label(label: str) -> str:
-    """Strip the leading ``<emoji>`` from a toolset title for GUI surfaces (plugins prefix ``🔌``).
-    CLI/TUI keeps the raw label — only HTTP APIs call this."""
-    text = (label or "").strip()
-    parts = text.split(None, 1)
-    if len(parts) == 2 and not any(ch.isascii() and ch.isalnum() for ch in parts[0]):
-        return parts[1].strip()
-    return text
-
-
 # Config-only capabilities: provider setup in `hermes tools` (TOOL_CATEGORIES) but not model toolsets — zero
 # schemas, own switch (``stt.enabled``), never in ``platform_toolsets`` or the per-platform checklist.
 _CONFIG_ONLY_TOOLSETS = {"stt"}
-
-
-def _toolset_configuration_platform(ts_key: str, default: str = "cli") -> str:
-    """Platform a platform-less configuration UI should target: a toolset restricted away from ``default``
-    must be configured on a supported platform, else the save helper drops it and the UI reports a no-op."""
-    allowed = _TOOLSET_PLATFORM_RESTRICTIONS.get(ts_key)
-    return default if not allowed or default in allowed else min(allowed)
 
 
 def _get_effective_configurable_toolsets():

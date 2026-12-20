@@ -129,9 +129,8 @@ async def test_resumed_messaging_attachment_is_durable_and_submittable(messaging
     ('api-session', 'permission_denied'),
 ])
 async def test_messaging_attachment_keeps_admission_and_storage_fences(messaging, case, reason):
-    import io
     from gateway.session_identity import RoutingIdentity
-    from hermes_cli.staged_uploads import publish_staged_upload, staged_upload_descriptor
+    from tests.gateway.staged_upload_harness import staged_receipt
 
     env = messaging
     identity = {'user_id': 'viewer', 'capabilities': ['session:read']} if case == 'read-only' else None
@@ -139,8 +138,7 @@ async def test_messaging_attachment_keeps_admission_and_storage_fences(messaging
     if case != 'unsubscribed':
         await env.resume(conn)
     def upload_params():
-        upload = publish_staged_upload(io.BytesIO(_AUDIO), env.home, 'voice.aac')
-        receipt = staged_upload_descriptor(upload, env.home)
+        receipt = staged_receipt(env.home, _AUDIO, 'voice.aac')
         changes = {
             'foreign-upload': {'profile_home': str(env.home.parent / 'foreign')},
             'traversal-upload': {'path': str(env.home / 'uploads' / '..' / 'config.yaml')},
@@ -191,8 +189,7 @@ async def test_messaging_attachment_keeps_admission_and_storage_fences(messaging
 
 @pytest.mark.asyncio
 async def test_messaging_workspace_and_staged_upload_use_the_owner(messaging):
-    import io
-    from hermes_cli.staged_uploads import publish_staged_upload, staged_upload_descriptor
+    from tests.gateway.staged_upload_harness import staged_receipt
     env = messaging
     conn = env.connect()
     await env.resume(conn)
@@ -201,11 +198,11 @@ async def test_messaging_workspace_and_staged_upload_use_the_owner(messaging):
     reply = await env.attach(conn, path=str(workspace_file), data_url='')
     assert reply['result']['path'] == str(workspace_file), reply
     assert reply['result']['ref_path'] == str(workspace_file)
-    upload = publish_staged_upload(io.BytesIO(_AUDIO), env.home, 'voice.aac')
-    reply = await env.attach(conn, staged_upload=staged_upload_descriptor(upload, env.home))
+    receipt = staged_receipt(env.home, _AUDIO, 'voice.aac')
+    reply = await env.attach(conn, staged_upload=receipt)
     assert 'result' in reply, reply
     stored = Path(reply['result']['path'])
-    upload.unlink()
+    Path(receipt['path']).unlink()
     assert stored.parent == env.home / 'attachments'
     assert stored.read_bytes() == _AUDIO
 

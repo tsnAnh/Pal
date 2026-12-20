@@ -118,18 +118,12 @@ WORKSPACES: tuple[WorkspaceSpec, ...] = (
         root="apps/shared",
         lint_roots=("src/",),
         diff_scoped_oxlint=False,
-        dependents=("web", "ui-tui"),
+        dependents=("ui-tui",),
     ),
     WorkspaceSpec(
         name="ui-tui",
         root="ui-tui",
         lint_roots=("src/",),
-        diff_scoped_oxlint=True,
-    ),
-    WorkspaceSpec(
-        name="web",
-        root="web",
-        lint_roots=("",),
         diff_scoped_oxlint=True,
     ),
     WorkspaceSpec(

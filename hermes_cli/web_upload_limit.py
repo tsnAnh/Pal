@@ -8,11 +8,6 @@ from starlette.responses import JSONResponse
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
 from hermes_cli.web_server_surface import policy
-from hermes_constants import WEBAPP_ATTACHMENT_MAX_BYTES
-
-# The file cap remains exact in the handler; allow ordinary multipart headers
-# and boundaries without letting arbitrary extra parts consume unbounded disk.
-CHAT_FILE_BODY_MAX_BYTES = WEBAPP_ATTACHMENT_MAX_BYTES + 64 * 1024
 
 # Largest decoded image /api/chat/image-upload stores. The image arrives base64-encoded in a JSON
 # body, which FastAPI reads whole before the handler checks the image: bound the body to that
@@ -26,7 +21,6 @@ CHAT_MEDIA_MAX_BYTES = 64 * 1024 * 1024
 CHAT_MEDIA_BODY_MAX_BYTES = 4 * -(-CHAT_MEDIA_MAX_BYTES // 3) + 64 * 1024
 
 _BODY_MAX_BYTES = {
-    "/api/chat/file-upload": CHAT_FILE_BODY_MAX_BYTES,
     "/api/chat/image-upload": CHAT_IMAGE_BODY_MAX_BYTES,
     "/api/chat/media-upload": CHAT_MEDIA_BODY_MAX_BYTES,
 }

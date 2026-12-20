@@ -105,25 +105,3 @@ def test_custom_endpoint_upsert_racing_config_autosave_keeps_both_writes(client,
     assert on_disk["display"]["personality"] == "canary"
 
 
-def test_custom_endpoint_activate_racing_moa_save_keeps_both_writes(client, monkeypatch):
-    """Two worker-thread writers (custom-endpoint activate vs MoA save) serialize through the
-    same lock — the ``model`` switch and the ``moa`` section are both on disk afterwards."""
-    from hermes_cli.config import load_config, save_config
-
-    cfg = load_config()
-    cfg["providers"] = {"racebox": {"base_url": "http://racebox:8000/v1", "model": "race-model", "api_key": "k"}}
-    save_config(cfg)
-
-    activate = lambda: client.post("/api/providers/custom-endpoints/racebox/activate")
-    moa = lambda: client.put(
-        "/api/model/moa",
-        json={"reference_models": [{"provider": "openrouter", "model": "openai/gpt-5.5"}],
-              "aggregator": {"provider": "openrouter", "model": "openai/gpt-5.5"}})
-
-    r1, r2 = _race_second_writer_into_first_writers_save(monkeypatch, activate, moa)
-    assert r1.status_code == 200, r1.text
-    assert r2.status_code == 200, r2.text
-
-    on_disk = _on_disk()
-    assert on_disk["model"]["provider"] == "racebox"
-    assert on_disk["moa"]["aggregator"]["model"] == "openai/gpt-5.5"

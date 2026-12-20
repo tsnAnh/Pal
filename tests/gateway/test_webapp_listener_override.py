@@ -130,7 +130,7 @@ def test_loopback_listen_accepts_provisioned_session_token_and_blocks_unauthenti
     tmp_path, monkeypatch, token_form,
 ):
     """Live ungated loopback listener (withhold_session_token=True, auth_required=False):
-    - Unauthenticated /api/status -> 200; /api/config -> 401; /api/ws & /api/pty -> 4401; / -> 404.
+    - Unauthenticated /api/status -> 200; /api/config -> 401; /api/ws & /api/console -> 4401; / -> 404.
     - Provisioned HERMES_DASHBOARD_SESSION_TOKEN (literal or file:) -> 200 on Bearer and
       X-Hermes-Session-Token, accepted on /api/ws?token=, survives browser_session_token rotation.
     """
@@ -186,8 +186,8 @@ def test_loopback_listen_accepts_provisioned_session_token_and_blocks_unauthenti
                 after_rotate = await client.get("/api/config", headers={"Authorization": f"Bearer {provisioned}"})
                 assert after_rotate.status_code == 200, after_rotate.text
 
-            # Unauthenticated /api/ws and /api/pty are rejected pre-accept (HTTP 403).
-            for ws_path in ("/api/ws", "/api/pty"):
+            # Unauthenticated /api/ws and /api/console are rejected pre-accept (HTTP 403).
+            for ws_path in ("/api/ws", "/api/console"):
                 with pytest.raises(InvalidStatus) as rejected:
                     async with connect(f"{ws_origin}{ws_path}"):
                         pass

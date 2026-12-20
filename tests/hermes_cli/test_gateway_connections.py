@@ -170,39 +170,3 @@ def _client(token: bool) -> TestClient:
     return client
 
 
-def test_the_route_speaks_the_ipc_shapes_behind_the_gate_and_never_returns_a_secret(webapp_state):
-    anonymous = _client(token=False)
-    assert anonymous.get("/api/gateway-connections").status_code == 401
-    assert anonymous.post("/api/gateway-connections", json={"kind": "remote"}).status_code == 401
-    assert not store.store_path().exists()
-
-    tab = _client(token=True)
-    listed = tab.get("/api/gateway-connections").json()
-    assert listed["secureTokenStorage"] is True and listed["quarantined"] == []
-
-    saved = tab.post("/api/gateway-connections", json={
-        "kind": "remote", "label": "Homelab", "url": "http://h:1", "token": "secret-token-value",
-        "headers": {"CF-Access-Client-Secret": "header-secret"}})
-    body = saved.json()
-    assert saved.status_code == 200 and body["ok"] is True
-    assert body["connection"]["headerNames"] == ["CF-Access-Client-Secret"]
-    assert "secret-token-value" not in saved.text and "header-secret" not in saved.text
-
-    dup = tab.post("/api/gateway-connections", json={"kind": "remote", "label": "homelab", "url": "http://x:1", "token": "t"})
-    assert dup.status_code == 400 and "Homelab" in dup.json()["detail"]
-    assert tab.post("/api/gateway-connections/homelab/primary").json()["registry"]["primary"] == "homelab"
-    assert tab.post("/api/gateway-connections/launch-mode", json={"mode": "last-used"}).json()["registry"]["launchMode"] == "last-used"
-    assert tab.post("/api/gateway-connections/last-used", json={"id": "homelab"}).json()["registry"]["lastUsed"] == "homelab"
-    assert tab.post("/api/gateway-connections/nope/primary").status_code == 404
-    assert tab.delete("/api/gateway-connections/nope").status_code == 404
-    removed = tab.delete("/api/gateway-connections/homelab").json()
-    assert removed["ok"] and removed["registry"]["primary"] == "local"
-
-
-@pytest.mark.parametrize("surface", [None, "serve", "dashboard", "gateway"])
-def test_the_route_exists_only_on_the_webapp(monkeypatch, webapp_state, surface):
-    if surface is None:
-        monkeypatch.delattr(web_server.app.state, "ui_surface")
-    else:
-        monkeypatch.setattr(web_server.app.state, "ui_surface", surface, raising=False)
-    assert _client(token=True).get("/api/gateway-connections").status_code == 404

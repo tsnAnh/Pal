@@ -45,15 +45,12 @@ def user_session_open() -> Optional[str]:
     try:
         import tui_gateway.server as gateway
         from hermes_cli.web_server import app
-        from hermes_cli.web_server_chat import PTY_REGISTRY
         from hermes_cli.web_server_mcp import pending_oauth_flow_count
         from terminal_backends.process_registry import process_registry
 
         sockets = getattr(app.state, "live_sockets", None)  # counted at the ASGI boundary when supervised
         if sockets is not None and sockets.live_count():
             return "browser connection"
-        if PTY_REGISTRY.open_count():
-            return "chat terminal"
         if any(registry.open_count() for registry in list(getattr(app.state, "_host_terminal_registries", ()))):
             return "host terminal"
         with gateway._sessions_lock:

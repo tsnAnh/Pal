@@ -7,22 +7,8 @@ import os
 import threading
 
 from fastapi import FastAPI
-from hermes_cli.pty_session import run_reaper
 
 logger = logging.getLogger("hermes_cli.web_server")
-
-
-def _unlink_pty_markers(app: FastAPI) -> None:
-    """Second pass after ``PTY_REGISTRY.close_all()``: drop channel markers left in app state,
-    including stale paths from sessions reaped earlier (``PtySession.close()`` only removes
-    markers owned by live registry sessions)."""
-    from hermes_cli.web_server import _get_pty_active_session_files
-
-    for marker in set(_get_pty_active_session_files(app).values()):
-        try:
-            marker.unlink(missing_ok=True)
-        except OSError:
-            pass
 
 
 @asynccontextmanager
@@ -32,15 +18,6 @@ async def standalone_lifespan(app: "FastAPI"):
         _start_desktop_cron_ticker, _dashboard_selftest_loop,
         _auto_archive_ticker_loop, _terminate_desktop_managed_gateway,
     )
-    from hermes_cli.web_server_chat import PTY_REGISTRY
-
-    app.state.event_channels = {}  # dict[str, set]
-    app.state.event_lock = asyncio.Lock()
-    app.state.pty_active_session_files = {}  # dict[str, Path]
-    # Serializes chat-argv resolution so concurrent /api/pty connections don't
-    # overlap ``npm install`` / ``npm run build``. Locks live on app.state (not
-    # module globals) so they bind to the running loop, not the import-time one.
-    app.state.chat_argv_lock = asyncio.Lock()
 
     # Bring state.db schema current BEFORE the first session-list poll
     # (#79531/#80037): a store left behind by `hermes update` otherwise 500s
@@ -135,10 +112,6 @@ async def standalone_lifespan(app: "FastAPI"):
         )
         cron_thread.start()
 
-    # Reap idle/dead keep-alive PTY sessions (30-min TTL). The registry is process-wide and
-    # close_all() refuses new spawns, so a re-entered lifespan reopens it first.
-    PTY_REGISTRY.reopen()
-    pty_reaper_task = asyncio.create_task(run_reaper(PTY_REGISTRY))
     # Periodic authenticated self-test feeding the ``dashboard`` component on /api/status.
     selftest_task = asyncio.create_task(_dashboard_selftest_loop())
     # Live auto-archive timer, independent of list requests.
@@ -186,16 +159,9 @@ async def standalone_lifespan(app: "FastAPI"):
             hosted_room_start_thread.join(timeout=1.0)
         if cron_stop is not None:
             cron_stop.set()
-        pty_reaper_task.cancel()
         selftest_task.cancel()
         auto_archive_task.cancel()
         eager_reconcile_thread.join()
-        await PTY_REGISTRY.close_all()
-
-        # PtySession.close() removes markers owned by live registry sessions.
-        # This second pass cleans any channel markers left in app state,
-        # including stale paths from sessions reaped earlier.
-        _unlink_pty_markers(app)
 
         # Stop the managed llama-server with its parent (an orphan pins VRAM).
         try:
@@ -218,16 +184,9 @@ async def http_lifespan(app: FastAPI):
     from hermes_cli.cloud_agents import machines
     from hermes_cli.pool_claim import is_pool_unclaimed
     from hermes_cli.web_server import _dashboard_selftest_loop
-    from hermes_cli.web_server_chat import PTY_REGISTRY
     from hermes_cli.web_server_surface import policy
 
-    app.state.event_channels = {}
-    app.state.event_lock = asyncio.Lock()
-    app.state.pty_active_session_files = {}
-    app.state.chat_argv_lock = asyncio.Lock()
-    PTY_REGISTRY.reopen()  # a prior lifespan's close_all() refuses spawns until reopened
     tasks = [
-        asyncio.create_task(run_reaper(PTY_REGISTRY), name="gateway-api-pty-reaper"),
         asyncio.create_task(_dashboard_selftest_loop(), name="gateway-api-selftest"),
     ]
     # A warm slot mounts this listener before sign-in. apply_claim must start owner services too.
@@ -248,8 +207,6 @@ async def http_lifespan(app: FastAPI):
         for task in tasks:
             task.cancel()
         await asyncio.gather(*tasks, return_exceptions=True)
-        await PTY_REGISTRY.close_all()
-        _unlink_pty_markers(app)
 
 
 @asynccontextmanager

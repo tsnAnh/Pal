@@ -28,10 +28,6 @@ from typing import Any, Callable, Optional
 from hermes_cli.urllib_security import open_credentialed_url
 
 _HTTP_TIMEOUT_S = 10.0
-# Longer than one connector call so the dashboard sees the connector's answer, not a socket timeout.
-CONTROL_TIMEOUT_S = _HTTP_TIMEOUT_S + 5.0
-
-
 class RelayLinkError(RuntimeError):
     """A link call that cannot be served; ``code`` is a stable slug the surfaces translate."""
 

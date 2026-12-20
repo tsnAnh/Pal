@@ -1,6 +1,5 @@
 """Authenticated WS fixture: a browser pick's ``staged_upload`` receipt attached on the shared owner."""
 import asyncio
-import io
 import json
 import os
 from pathlib import Path
@@ -14,7 +13,7 @@ async def probe():
     from gateway.session_authority import initialize_session_authority
     from hermes_cli import web_server
     from hermes_cli.dashboard_auth.ws_tickets import mint_ticket
-    from hermes_cli.staged_uploads import publish_staged_upload, staged_upload_descriptor
+    from tests.gateway.staged_upload_harness import staged_receipt
     from tests.gateway.fixtures.local_recovery_probe import rpc
     from websockets.asyncio.client import connect
 
@@ -27,9 +26,7 @@ async def probe():
     receipt = {}
 
     def staged(profile_home, payload):
-        # Exactly the Webapp upload route: publish into the profile home, return its receipt.
-        path = publish_staged_upload(io.BytesIO(payload), profile_home, 'notes.txt')
-        return staged_upload_descriptor(path, profile_home)
+        return staged_receipt(profile_home, payload, 'notes.txt')
 
     try:
         ticket = mint_ticket(user_id='owner', provider='fixture')

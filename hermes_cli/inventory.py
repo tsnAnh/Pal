@@ -1,4 +1,4 @@
-"""Provider/model inventory — shared substrate for the dashboard ``/api/model/options``, the TUI
+"""Provider/model inventory — shared substrate for the TUI
 ``model.options``/``model.save_key`` RPC handlers, and the interactive picker."""
 
 from __future__ import annotations

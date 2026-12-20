@@ -46,48 +46,7 @@ def _assert_managed_refusal(response) -> None:
 
 # ── Toolsets ──────────────────────────────────────────────────────────────────
 
-def test_toolset_toggle_refuses_managed_install(managed, _isolate_hermes_home):
-    client = _client()
-    _assert_managed_refusal(client.put("/api/tools/toolsets/web", json={"enabled": True}))
-
-
-def test_toolset_provider_refuses_managed_install(managed, _isolate_hermes_home):
-    client = _client()
-    _assert_managed_refusal(
-        client.put("/api/tools/toolsets/web/provider", json={"provider": "Firecrawl"}))
-
-
-def test_toolset_model_refuses_managed_install(managed, _isolate_hermes_home):
-    client = _client()
-    _assert_managed_refusal(
-        client.put("/api/tools/toolsets/image_gen/model", json={"model": "gpt-image-1"}))
-
-
-def test_toolset_env_refuses_administrator_pinned_key(
-    monkeypatch, tmp_path, _isolate_hermes_home
-):
-    client = _client()
-    cfg = client.get("/api/tools/toolsets/web/config").json()
-    keys = [e["key"] for prov in cfg["providers"] for e in prov.get("env_vars", [])]
-    if not keys:  # pragma: no cover — build without an env-var-bearing web provider
-        pytest.skip("no env-var-bearing web provider in this build")
-    key = keys[0]
-    _pin_managed_env(tmp_path, monkeypatch, key)
-
-    response = client.put("/api/tools/toolsets/web/env", json={"env": {key: "sk-test"}})
-    assert response.status_code == 409, response.text
-    assert key in response.json()["detail"]
-    from hermes_cli.config import get_env_value
-
-    assert not get_env_value(key)
-
-
 # ── Terminal backend ─────────────────────────────────────────────────────────
-
-def test_terminal_backend_refuses_managed_install(managed, _isolate_hermes_home):
-    client = _client()
-    _assert_managed_refusal(client.put("/api/tools/terminal/backend", json={"backend": "local"}))
-
 
 # ── MCP ──────────────────────────────────────────────────────────────────────
 
@@ -171,72 +130,6 @@ def _declared_schema(*, secret_env: str | None = None):
                                 fields=tuple(fields))
 
 
-def test_memory_provider_config_refuses_managed_install(monkeypatch, _isolate_hermes_home):
-    client = _client()
-    monkeypatch.setattr("hermes_cli.config.is_managed", lambda: True)
-    monkeypatch.setattr(
-        "hermes_cli.web_routers.memory_providers.get_provider_config_schema",
-        lambda name: _declared_schema())
-    _assert_managed_refusal(client.put(
-        "/api/memory/providers/fake_mem/config",
-        params={"surface": "declared"}, json={"values": {"endpoint": "http://localhost:8080"}}))
-
-
-def test_memory_provider_setup_refuses_managed_install(monkeypatch, _isolate_hermes_home):
-    client = _client()
-    monkeypatch.setattr("hermes_cli.config.is_managed", lambda: True)
-    _assert_managed_refusal(client.post(
-        "/api/memory/providers/fake_mem/setup", json={"values": {"endpoint": "http://localhost"}}))
-
-
-def test_memory_provider_secret_refuses_administrator_pinned_key(
-    monkeypatch, tmp_path, _isolate_hermes_home
-):
-    client = _client()
-    key = "TEST_MEMORY_PROVIDER_PINNED_KEY"
-    _pin_managed_env(tmp_path, monkeypatch, key)
-    monkeypatch.setattr(
-        "hermes_cli.web_routers.memory_providers.get_provider_config_schema",
-        lambda name: _declared_schema(secret_env=key))
-
-    response = client.put(
-        "/api/memory/providers/fake_mem/config",
-        params={"surface": "declared"}, json={"values": {"api_key": "sk-test"}})
-    assert response.status_code == 409, response.text
-    assert key in response.json()["detail"]
-    from hermes_cli.config import get_env_value
-
-    assert not get_env_value(key)
-
-
-def test_memory_provider_batch_refuses_before_writing_writable_field(
-    monkeypatch, tmp_path, _isolate_hermes_home
-):
-    """A writable native value submitted with a later locked secret must not be saved."""
-    client = _client()
-    key = "TEST_MEMORY_PROVIDER_PINNED_KEY"
-    _pin_managed_env(tmp_path, monkeypatch, key)
-    monkeypatch.setattr(
-        "hermes_cli.web_routers.memory_providers.get_provider_config_schema",
-        lambda name: _declared_schema(secret_env=key))
-
-    response = client.put(
-        "/api/memory/providers/fake_mem/config",
-        params={"surface": "declared"},
-        json={"values": {"endpoint": "http://localhost:8080", "api_key": "sk-test"}})
-
-    assert response.status_code == 409, response.text
-    assert key in response.json()["detail"]
-    from hermes_cli.config import get_env_value
-
-    assert not get_env_value(key)
-    # Whole-batch refusal: the writable field listed before the locked key never landed.
-    payload = client.get(
-        "/api/memory/providers/fake_mem/config", params={"surface": "declared"}).json()
-    endpoint = next(field for field in payload["fields"] if field["key"] == "endpoint")
-    assert endpoint["value"] == ""
-
-
 # ── Reference guards the shared helper now backs ─────────────────────────────
 
 def test_put_config_refuses_managed_install(managed, _isolate_hermes_home):
@@ -244,12 +137,6 @@ def test_put_config_refuses_managed_install(managed, _isolate_hermes_home):
     _assert_managed_refusal(client.put("/api/config", json={"config": {}}))
 
 # ── Config editors and their sibling writers ─────────────────────────────────
-
-
-def test_raw_config_refuses_managed_install(managed, _isolate_hermes_home):
-    client = _client()
-    _assert_managed_refusal(client.put(
-        "/api/config/raw", json={"yaml_text": "agent:\n  max_turns: 10\n"}))
 
 
 def test_memory_provider_select_refuses_managed_install(managed, _isolate_hermes_home):
@@ -297,24 +184,6 @@ def test_local_runtime_stop_refuses_managed_install(managed, _isolate_hermes_hom
     client = _client()
     _assert_managed_refusal(client.post(
         "/api/local-models/server", json={"action": "stop"}))
-
-
-def test_moa_save_refuses_managed_install(managed, _isolate_hermes_home):
-    client = _client()
-    _assert_managed_refusal(client.put("/api/model/moa", json={}))
-
-
-def test_model_assignment_reset_refuses_managed_install(managed, _isolate_hermes_home):
-    """The auxiliary reset path answered ok while save_config() dropped the write."""
-    client = _client()
-    _assert_managed_refusal(client.post("/api/model/set", json={
-        "scope": "auxiliary", "task": "__reset__", "provider": "", "model": ""}))
-
-
-def test_delegation_backends_refuse_managed_install(managed, _isolate_hermes_home):
-    client = _client()
-    _assert_managed_refusal(client.put(
-        "/api/delegation/backends/model_map", json={"options": []}))
 
 
 def test_custom_endpoint_create_refuses_managed_install(managed, _isolate_hermes_home):

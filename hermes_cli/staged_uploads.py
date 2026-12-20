@@ -1,10 +1,10 @@
 """Browser uploads staged in a profile home, and the receipt ``file.attach`` redeems.
 
-``POST /api/chat/file-upload`` publishes a picked file at ``<profile home>/uploads/web-<hex>-<name>``
-and returns a ``staged_upload`` descriptor: that path, the profile home and this installation's id.
-The gateway's ``file.attach`` trusts the descriptor only after resolving it back to exactly that
-layout, so the writer and the reader of the layout live here together. The file routes read a staged
-file back from this host by the same layout when the profile's workspace is an SSH machine.
+A staged file lives at ``<profile home>/uploads/web-<hex>-<name>`` and its ``staged_upload``
+descriptor names that path, the profile home and this installation's id. The gateway's
+``file.attach`` trusts the descriptor only after resolving it back to exactly that layout. The file
+routes read a staged file back from this host by the same layout when the profile's workspace is an
+SSH machine.
 
 A named profile that is missing or deleted is refused on both sides by the rule every named-home
 write follows (``hermes_constants.assert_named_profile_home_live`` / ``mkdir_under_hermes_home``):
@@ -14,12 +14,8 @@ an upload never recreates a deleted home, and a receipt from one is never redeem
 from __future__ import annotations
 
 from contextlib import contextmanager, suppress
-import os
 from pathlib import Path
 import re
-import secrets
-import stat
-import time
 
 from fastapi import HTTPException
 
@@ -33,7 +29,6 @@ _resolve_profile_dir = late("_resolve_profile_dir", "hermes_cli.web_server_profi
 _UPLOADS_DIR = "uploads"
 _STAGED_PREFIX = "web-"
 _CHUNK_BYTES = 1024 * 1024
-_UPLOAD_RETENTION_SECONDS = 7 * 24 * 60 * 60
 _SAFE_FILENAME = re.compile(r"[^A-Za-z0-9._-]+")
 
 
@@ -44,24 +39,6 @@ def _safe_filename(value: str | None) -> str:
     stem = _SAFE_FILENAME.sub("-", name.stem).strip(".-") or "attachment"
     suffix = _SAFE_FILENAME.sub("-", name.suffix).rstrip(".-")[:119]
     return stem[:120 - len(suffix)] + suffix
-
-
-def _prune_stale_uploads(root: Path, *, now: float | None = None) -> None:
-    """Bound abandoned browser-picker staging without following symlinks."""
-    cutoff = (time.time() if now is None else now) - _UPLOAD_RETENTION_SECONDS
-    try:
-        entries = list(root.iterdir())
-    except OSError:
-        return
-    for entry in entries:
-        if not entry.name.startswith(_STAGED_PREFIX):
-            continue
-        try:
-            metadata = entry.stat(follow_symlinks=False)
-            if stat.S_ISREG(metadata.st_mode) and metadata.st_mtime < cutoff:
-                entry.unlink()
-        except OSError:
-            continue
 
 
 @contextmanager
@@ -122,55 +99,6 @@ def ensure_profile_subdir(
     except OSError as exc:
         raise HTTPException(status_code=500, detail=f"{failed}: {exc}") from exc
     return directory
-
-
-def publish_staged_upload(staged, profile_home: Path, filename: str) -> Path:
-    """Publish staged bytes as a new owner-only file under ``<profile_home>/uploads``."""
-    from hermes_constants import assert_named_profile_home_live
-
-    upload_root = ensure_profile_subdir(
-        profile_home,
-        _UPLOADS_DIR,
-        denied="Upload directory is not writable",
-        failed="Could not create upload directory",
-        mode=0o700,
-    )
-    _prune_stale_uploads(upload_root)
-    target = upload_root / f"{_STAGED_PREFIX}{secrets.token_hex(8)}-{_safe_filename(filename)}"
-    try:
-        with removed_on_failure(target):
-            fd = os.open(
-                target,
-                os.O_WRONLY | os.O_CREAT | os.O_EXCL,
-                0o600,
-            )
-            with os.fdopen(fd, "wb") as handle:
-                staged.seek(0)
-                while chunk := staged.read(_CHUNK_BYTES):
-                    handle.write(chunk)
-                handle.flush()
-                os.fsync(handle.fileno())
-            # A deletion recorded while the bytes were written wins: never report a path in it.
-            assert_named_profile_home_live(profile_home)
-        return target
-    except FileNotFoundError as exc:
-        raise HTTPException(status_code=404, detail="Profile was deleted during upload") from exc
-    except OSError as exc:
-        raise HTTPException(status_code=500, detail=f"Could not stage file: {exc}") from exc
-
-
-def staged_upload_descriptor(path: Path, profile_home: Path) -> dict | None:
-    """The ``staged_upload`` receipt for a published file, or None without an install identity."""
-    install_id = get_install_id()
-    if not install_id:
-        # Identity is already persisted by Hermes. If it is unavailable, keep
-        # the legacy path/byte-upload flow rather than invent an ephemeral id.
-        return None
-    return {
-        "install_id": install_id,
-        "path": str(path),
-        "profile_home": str(profile_home),
-    }
 
 
 def parse_staged_upload(descriptor: object) -> tuple[str, str]:

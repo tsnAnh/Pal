@@ -155,10 +155,9 @@ def test_a_terminal_in_the_mounted_dashboard_holds_the_gateway():
         del web_server.app.state._host_terminal_registries
 
 
-@pytest.mark.parametrize("path", ["/api/pty", "/api/host-terminal", "/api/console"])
+@pytest.mark.parametrize("path", ["/api/host-terminal", "/api/console"])
 def test_a_terminal_or_console_request_holds_the_gateway_from_the_moment_it_arrives(path):
-    """A terminal request resolving its command (before any spawn or registry entry), a legacy PTY
-    that never enters a registry, a console: each counts for as long as its socket is in flight."""
+    """A terminal request resolving its command (before any spawn or registry entry), a console: each counts for as long as its socket is in flight."""
     from gateway.run_api import GatewayRuntimeAPI
 
     runner = SimpleNamespace(_draining=False, session_runtime_descriptor={"state": "ready"})

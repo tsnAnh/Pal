@@ -24,7 +24,6 @@ import urllib.parse
 
 from hermes_cli.install_identity import get_install_id as _shared_get_install_id
 from hermes_cli.process_identity import is_desktop_owned_backend
-from hermes_cli.pty_session import run_reaper
 from hermes_cli import web_server_file_tickets as _file_tickets
 from hermes_cli.web_server_session_token import resolve_session_token
 from pathlib import Path
@@ -63,15 +62,12 @@ except ImportError:
             "Run hermes pm repair, then restart Hermes."
         )
 
-WEB_DIST = Path(os.environ["HERMES_WEB_DIST"]) if "HERMES_WEB_DIST" in os.environ else Path(__file__).parent / "web_dist"
 _log = logging.getLogger(__name__)
 
 
 from hermes_cli.web_server_lifecycle import (
     _dashboard_forwarded_allow_ips,
-    _announce_launch_link,
     _eager_reconcile_own_session_db,
-    _maybe_open_browser,
     _port_bind_conflict,
     _read_bound_port,
     _report_port_in_use,
@@ -193,28 +189,6 @@ _DESKTOP_MCP_DISCOVERY_DELAY_S = 1.0
 from hermes_cli.web_server_app import app_lifespan
 
 
-def _app_state_default(app: FastAPI, name: str, factory):
-    """Return ``app.state.<name>``, lazily creating it for non-``with`` TestClient usages.
-
-    The lifespan normally initialises these on the running event loop (an
-    asyncio.Lock created at import time binds to whatever loop was active then).
-    """
-    try:
-        return getattr(app.state, name)
-    except AttributeError:
-        value = factory()
-        setattr(app.state, name, value)
-        return value
-
-
-def _get_chat_argv_lock(app: FastAPI) -> asyncio.Lock:
-    return _app_state_default(app, "chat_argv_lock", asyncio.Lock)
-
-
-def _get_pty_active_session_files(app: FastAPI) -> dict[str, Path]:
-    return _app_state_default(app, "pty_active_session_files", dict)
-
-
 app = FastAPI(title="Hermes Agent", version=get_version_info().base_version, lifespan=app_lifespan)
 
 from hermes_cli.dashboard_auth.body_limit import AuthBodyLimitMiddleware
@@ -287,9 +261,8 @@ def _ssh_runtime_intact() -> bool:
     return (st.st_dev, st.st_ino) == (device, inode)
 
 
-# In-browser Chat tab (/chat, /api/pty, /api/ws): always enabled. A module
-# constant (not an inlined True) so the WS endpoints and SPA token injection
-# share one testable seam.
+# Chat WebSockets (/api/ws, /api/console): always enabled. A module constant
+# (not an inlined True) so the WS endpoints share one testable seam.
 _DASHBOARD_EMBEDDED_CHAT_ENABLED = True
 
 from hermes_cli.web_upload_limit import ChatFileUploadLimitMiddleware
@@ -650,9 +623,8 @@ async def _dashboard_selftest_loop() -> None:
 from hermes_cli import web_server_gateway as _gateway_mod
 from hermes_cli.web_server_gateway import _ACTION_LOG_FILES, _terminate_desktop_managed_gateway
 from hermes_cli.web_server_sessions import _auto_archive_ticker_loop
-from hermes_cli.web_server_chat import PTY_REGISTRY
 from hermes_cli.web_server_dashboard import (
-    _discover_dashboard_plugins, _mount_plugin_api_routes, mount_spa,
+    _discover_dashboard_plugins, _mount_plugin_api_routes,
 )
 
 
@@ -755,24 +727,6 @@ def _spawn_gateway_restart(profile: Optional[str] = None, *, interrupt: bool = F
     return proc, False
 
 
-# Collapses repeated identical ElevenLabs voice-list failures (the desktop
-# re-polls on every settings focus) to one log line; re-arms on success or a
-# changed signature.
-_voice_list_last_error: Optional[str] = None
-
-
-def _voice_list_error_logged_once(signature: Optional[str]) -> bool:
-    """True if ``signature`` is new and should be logged now; ``None`` clears the latch."""
-    global _voice_list_last_error
-    if signature is None:
-        _voice_list_last_error = None
-        return False
-    if signature == _voice_list_last_error:
-        return False
-    _voice_list_last_error = signature
-    return True
-
-
 _ACTION_LOG_FILES.setdefault("computer-use-grant", "action-computer-use-grant.log")
 
 # Cache discovered plugins per-process (refresh on explicit re-scan).
@@ -798,76 +752,46 @@ def _get_dashboard_plugins(force_rescan: bool = False) -> list:
 # templated siblings (e.g. /api/sessions/bulk-delete before /api/sessions/{id}).
 from hermes_cli.web_routers import (
     files as _files_routes,
-    report_export as _report_export_routes,
-    git as _git_routes,
-    linear as _linear_routes,
     local_models as _local_models_routes,
     status as _status_routes,
-    cloud as _cloud_routes,
     actions as _actions_routes,
-    audio as _audio_routes,
     display as _display_routes,
     sessions as _sessions_routes,
     profiles as _profiles_routes,
-    memory_providers as _memory_providers_routes,
     config_env as _config_env_routes,
-    models as _models_routes,
     messaging as _messaging_routes,
-    messaging_relay as _messaging_relay_routes,
     oauth as _oauth_routes,
     cron as _cron_routes,
     mcp as _mcp_routes,
     ops as _ops_routes,
     transfer as _transfer_routes,
-    skills as _skills_routes,
-    tools as _tools_routes,
-    analytics as _analytics_routes,
     chat_ws as _chat_ws_routes,
-    chat_workspaces as _chat_workspaces_routes,
     dashboard_ui as _dashboard_ui_routes,
     webapp as _webapp_routes,
-    shared_metrics as _shared_metrics_routes,
-    delegation as _delegation_routes,
     webapp_access as _webapp_access_routes,
-    ui_preferences as _ui_preferences_routes,
     chat_install as _chat_install_routes,
     mcp_oauth_callback as _mcp_oauth_callback_routes,
     oauth_client_metadata as _oauth_client_metadata_routes,
     google_install as _google_install_routes,
-    gateway_connections as _gateway_connections_routes,
-    gateway_connections_reach as _gateway_connections_reach_routes,
     webapp_relay_proxy as _webapp_relay_proxy_routes,
     peer as _peer_routes,
 )
 
-import hermes_cli.web_routers.desktop_plugins as _desktop_plugin_routes
-import hermes_cli.web_routers.uploads as _upload_routes
 from fastapi import Depends as _Depends
-from hermes_cli.web_server_surface import private_launch, route_on as _route_on
+from hermes_cli.web_server_surface import route_on as _route_on
 
 app.include_router(_files_routes.router)
-app.include_router(_report_export_routes.router)
-# The Webapp's routes exist only on the surfaces whose policy names them (404 elsewhere).
-app.include_router(_upload_routes.router, dependencies=[_Depends(_route_on("browser_files"))])
-app.include_router(_desktop_plugin_routes.router, dependencies=[_Depends(_route_on("desktop_plugins"))])
-app.include_router(_git_routes.router)
-app.include_router(_linear_routes.router)
 app.include_router(_local_models_routes.router)
 app.include_router(_status_routes.router)
-app.include_router(_cloud_routes.router)
 app.include_router(_actions_routes.router)
-app.include_router(_audio_routes.router)
 app.include_router(_display_routes.router)
 app.include_router(_actions_routes.status_router)
 app.include_router(_sessions_routes.list_router)
 app.include_router(_profiles_routes.sessions_router)
 app.include_router(_sessions_routes.search_router)
-app.include_router(_memory_providers_routes.router)
 app.include_router(_config_env_routes.config_router)
-app.include_router(_models_routes.router)
 app.include_router(_config_env_routes.router)
 app.include_router(_messaging_routes.router)
-app.include_router(_messaging_relay_routes.router)
 app.include_router(_oauth_routes.router)
 app.include_router(_sessions_routes.manage_router)
 app.include_router(_status_routes.logs_router)
@@ -875,37 +799,26 @@ app.include_router(_cron_routes.router)
 app.include_router(_mcp_routes.router)
 app.include_router(_ops_routes.router)
 app.include_router(_transfer_routes.router)
-app.include_router(_skills_routes.hub_router)
 app.include_router(_profiles_routes.router)
-app.include_router(_skills_routes.router)
-app.include_router(_tools_routes.router)
-app.include_router(_analytics_routes.router)
 app.include_router(_chat_ws_routes.router)
-app.include_router(_chat_workspaces_routes.router)
 app.include_router(_dashboard_ui_routes.router)
 app.include_router(_webapp_routes.router)
 # The saved-connections proxy checks its surface per request (WebSocket routes take no Request).
 app.include_router(_webapp_relay_proxy_routes.router)
 app.include_router(_peer_routes.router)
-app.include_router(_shared_metrics_routes.router)
-app.include_router(_delegation_routes.router)
 app.include_router(_webapp_access_routes.router, dependencies=[_Depends(_route_on("web_access"))])
-app.include_router(_ui_preferences_routes.router, dependencies=[_Depends(_route_on("ui_preferences"))])
 app.include_router(_chat_install_routes.router)
 app.include_router(_mcp_oauth_callback_routes.router)
 app.include_router(_oauth_client_metadata_routes.router)
 app.include_router(_google_install_routes.router)
-app.include_router(_gateway_connections_routes.router, dependencies=[_Depends(_route_on("gateway_connections"))])
-app.include_router(_gateway_connections_reach_routes.router, dependencies=[_Depends(_route_on("gateway_connections"))])
 
 # Plugin API routes and the dashboard auth routes (/login, /auth/*, /api/auth/*)
-# mount before the SPA catch-all so /{full_path:path} doesn't swallow them. Auth
+# mount at import so every listener serves them. Auth
 # routes are always mounted — the gate middleware decides enforcement.
 _mount_plugin_api_routes()
 from hermes_cli.dashboard_auth.routes import router as _dashboard_auth_router
 
 app.include_router(_dashboard_auth_router)
-mount_spa(app)
 
 
 def _no_auth_provider_message(host: str) -> str:
@@ -1275,7 +1188,6 @@ def _on_server_started(
     port: int,
     headless: bool,
     isolated: bool,
-    open_browser: bool,
     initial_profile: str,
     start_mcp_discovery_after_bind: bool,
     ssh_lock_path: Optional[Path] = None,
@@ -1284,7 +1196,7 @@ def _on_server_started(
     """Post-bind arming on the serving loop right after ``server.startup()``.
 
     Reap prior corpses, parent-death watchdog, process identity, READY
-    announcement, browser open, deferred MCP discovery, loop-noise filter,
+    announcement, deferred MCP discovery, loop-noise filter,
     loop heartbeat.
     """
     # Clear corpses from a previous unclean Desktop exit (crash/SIGKILL/update
@@ -1343,9 +1255,6 @@ def _on_server_started(
 
     actual_port = _read_bound_port(server, fallback=port)
     app.state.bound_port = actual_port
-    # Published by /api/host/identity: an attaching `hermes dashboard` must never be routed to a
-    # headless backend (a URL with no UI behind it).
-    app.state.serves_spa = not headless
 
     # Positive process identity in the machine spawn ledger (+ Windows
     # kill-on-close job). Registered AFTER the bind so the entry carries the
@@ -1381,20 +1290,11 @@ def _on_server_started(
         _write_machine_sentinel_line(f"HERMES_DASHBOARD_READY port={actual_port}")
     else:
         _write_machine_sentinel_line(f"HERMES_DASHBOARD_READY port={actual_port}")
-    if headless:
-        # Auth-gated JSON-RPC/WS only — announce the bind, not a URL. flush:
-        # a piped stdout otherwise surfaces this minutes after the sentinel.
-        print(f"  Hermes backend listening on {host}:{actual_port}", flush=True)
-    else:
-        from hermes_cli.url_utils import format_url_host
-
-        print(f"  Hermes Web UI → http://{format_url_host(host)}:{actual_port}")
+    # Auth-gated JSON-RPC/WS only — announce the bind, not a URL. flush:
+    # a piped stdout otherwise surfaces this minutes after the sentinel.
+    print(f"  Hermes backend listening on {host}:{actual_port}", flush=True)
     from hermes_cli.subcommands.dashboard import print_deprecation_notice  # after the sentinel: it stays line 1
     print_deprecation_notice(headless=headless, isolated=isolated)
-    if not headless and private_launch(app.state):
-        _announce_launch_link(app.state, host, actual_port, open_browser, initial_profile)
-    else:
-        _maybe_open_browser(host, actual_port, open_browser, initial_profile)
 
     if start_mcp_discovery_after_bind:
         # Desktop `serve`: the ~350ms `mcp` SDK import holds the GIL while the
@@ -1506,7 +1406,6 @@ def start_server(*args, **kwargs):
 def _start_server_runtime(
     host: str = "127.0.0.1",
     port: int = 9119,
-    open_browser: bool = True,
     allow_public: bool = False,
     initial_profile: str = "",
     headless: bool = False,
@@ -1517,11 +1416,11 @@ def _start_server_runtime(
     ssh_lock_path: Optional[Path] = None,
     external_supervisor: bool = False,
 ):
-    """Start the web UI server.
+    """Start the backend server.
 
-    ``initial_profile`` is appended to the auto-opened URL as ``?profile=<name>``
-    (profile alias ``<profile> dashboard``). ``headless`` is the ``serve`` path:
-    JSON-RPC/WS backend, no UI build, no SPA mount (``HERMES_SERVE_HEADLESS``).
+    ``initial_profile`` is the launcher-preselected profile (profile alias
+    ``<profile> dashboard``), recorded in the spawn ledger. ``headless`` is the
+    ``serve`` path (``HERMES_SERVE_HEADLESS``).
     ``isolated`` (``--isolated``) is recorded in the spawn ledger so attach-first
     discovery never adopts this process.
     ``ssh_session_token``/``ssh_owner_nonce`` are process-local Desktop SSH
@@ -1561,9 +1460,6 @@ def _start_server_runtime(
     app.state.bound_host = host
     # Only the gateway's Webapp listener binds a loopback socket beside a specific address.
     app.state.loopback_companion = None
-    # The SPA bootstrap reads this so profile-less deep links (/chat?resume=<id>) inherit the
-    # launcher's preselected profile instead of silently running in the launch scope (#73085).
-    app.state.initial_profile = str(initial_profile or "")
     if headless:  # the JSON-RPC/WS backend: none of the browser surface's handoff routes
         app.state.ui_surface = "serve"
     # Before multi-profile activation can mirror a turn's profile into HERMES_HOME.
@@ -1625,7 +1521,6 @@ def _start_server_runtime(
                 port=port,
                 headless=headless,
                 isolated=isolated,
-                open_browser=open_browser,
                 initial_profile=initial_profile,
                 start_mcp_discovery_after_bind=start_mcp_discovery_after_bind,
                 ssh_lock_path=ssh_lock_path,

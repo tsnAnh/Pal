@@ -362,10 +362,8 @@ def ws_client_reason(ws, state) -> Optional[str]:
 # was spawned for, nothing else (web-dashboard.md § CORS). allow_origins=["*"] on 0.0.0.0 would let
 # any website read/modify config and secrets; ANY local port would let a page previewed from another
 # port (an agent-built site, Live Server, a compromised dev app) read index.html's session token and
-# drive /api/pty. No fixed dev port is trusted either: 3000, 5173 and 5174 are where most local dev
-# servers land (Vite takes 5174 when 5173 is busy). The dashboard's Vite dev server proxies with
-# Host and Origin unchanged (web/vite.config.ts), so its page's upgrades name the Host they dial and
-# ws_host_origin_reason admits them; it needs no grant here. The WebSocket Origin gate applies the
+# drive /api/ws. No fixed dev port is trusted either: 3000, 5173 and 5174 are where most local dev
+# servers land (Vite takes 5174 when 5173 is busy). The WebSocket Origin gate applies the
 # same rule (ws_host_origin_reason).
 
 
@@ -441,7 +439,7 @@ def ws_host_origin_reason(ws, state) -> Optional[str]:
                                                                              companion):
         return f"origin_mismatch origin={origin} bound={bound_host}"
     # _is_accepted_host drops the port: a page on ANOTHER loopback port is a different origin, the
-    # same one CORS refuses — without this it opens /api/pty with a token it read off index.html.
+    # same one CORS refuses — without this it opens /api/ws with a token it read off index.html.
     # An Origin naming the very authority the upgrade targets is this server's own page reached
     # through a port forward (``ssh -L 8000:localhost:9119``, ``docker -p 8080:9119``): same-origin
     # by definition, and a page on another port cannot make the two match.

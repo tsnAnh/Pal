@@ -621,81 +621,10 @@ class TestSkillsHubSourcesEndpoint:
     def _setup(self, _isolate_hermes_home):
         self.client, _ = _client()
 
-    def test_sources_lists_configured_hubs(self, monkeypatch):
-        # The endpoint should enumerate the configured hub sources without
-        # requiring any live network — monkeypatch the router.
-        class _Src:
-            is_available = False
-
-            def __init__(self, sid):
-                self._sid = sid
-
-            def source_id(self):
-                return self._sid
-
-            def search(self, q, limit=10):
-                return [_FakeMeta("hermes-index/featured-skill", "trusted")]
-
-        def _fake_router():
-            srcs = [_Src("official"), _Src("github")]
-            # hermes-index source advertises availability + featured search.
-            idx = _Src("hermes-index")
-            idx.is_available = True
-            srcs.insert(1, idx)
-            return srcs
-
-        monkeypatch.setattr(
-            "tools.skills_hub_search.create_source_router", _fake_router
-        )
-        r = self.client.get("/api/skills/hub/sources")
-        assert r.status_code == 200
-        body = r.json()
-        ids = {s["id"] for s in body["sources"]}
-        assert {"official", "github", "hermes-index"} <= ids
-        # Every source carries a human label.
-        assert all(s.get("label") for s in body["sources"])
-        assert body["index_available"] is True
-        # Featured pulled from the index (zero extra API calls).
-        assert len(body["featured"]) == 1
-        assert body["featured"][0]["trust_level"] == "trusted"
-        assert isinstance(body["installed"], dict)
-
-
 class TestOfficialSkillsCatalogEndpoint:
     @pytest.fixture(autouse=True)
     def _setup(self, _isolate_hermes_home):
         self.client, _ = _client()
-
-    def test_lists_full_catalog_with_installed_flags(self, monkeypatch):
-        # Serve the catalog from OptionalSkillSource.list_local() (no network),
-        # with the per-profile installed map marking already-installed rows.
-        metas = [
-            _FakeMeta("official/gifs/gif-search", "builtin", "official"),
-            _FakeMeta("official/creative/ascii-art", "builtin", "official"),
-        ]
-        monkeypatch.setattr(
-            "tools.skills_hub_official.OptionalSkillSource.list_local",
-            lambda self: metas,
-        )
-        monkeypatch.setattr(
-            "hermes_cli.web_routers.skills._installed_hub_identifiers",
-            lambda profile=None: {"official/gifs/gif-search": {"name": "gif-search"}},
-        )
-        r = self.client.get("/api/skills/hub/official")
-        assert r.status_code == 200
-        skills = r.json()["skills"]
-        by_ident = {s["identifier"]: s for s in skills}
-        assert set(by_ident) == {
-            "official/gifs/gif-search",
-            "official/creative/ascii-art",
-        }
-        # Category derived from the identifier's directory segment.
-        assert by_ident["official/gifs/gif-search"]["category"] == "gifs"
-        assert by_ident["official/creative/ascii-art"]["category"] == "creative"
-        # Installed flag comes from the profile's hub lock.
-        assert by_ident["official/gifs/gif-search"]["installed"] is True
-        assert by_ident["official/creative/ascii-art"]["installed"] is False
-
 
 class TestSkillsHubPreviewEndpoint:
     @pytest.fixture(autouse=True)
@@ -703,100 +632,10 @@ class TestSkillsHubPreviewEndpoint:
         self.client, _ = _client()
 
 
-    def test_preview_returns_skill_md_text(self, monkeypatch):
-        monkeypatch.setattr(
-            "tools.skills_hub_search.create_source_router", list
-        )
-        bundle = _FakeBundle("github/owner/repo/x")
-        meta = _FakeMeta("github/owner/repo/x")
-        monkeypatch.setattr(
-            "hermes_cli.skills_hub._resolve_source_meta_and_bundle",
-            lambda ident, sources: (meta, bundle, None),
-        )
-        r = self.client.get(
-            "/api/skills/hub/preview?identifier=github/owner/repo/x"
-        )
-        assert r.status_code == 200
-        body = r.json()
-        # Bytes-stored SKILL.md decodes to text.
-        assert "body text" in body["skill_md"]
-        # Binary file is masked, text files decode.
-        assert "icon.png" in body["files"]
-        assert sorted(body["files"]) == ["SKILL.md", "icon.png", "notes.txt"]
-
-    def test_preview_404_when_unresolved(self, monkeypatch):
-        monkeypatch.setattr(
-            "tools.skills_hub_search.create_source_router", list
-        )
-        monkeypatch.setattr(
-            "hermes_cli.skills_hub._resolve_source_meta_and_bundle",
-            lambda ident, sources: (None, None, None),
-        )
-        r = self.client.get("/api/skills/hub/preview?identifier=nope/x")
-        assert r.status_code == 404
-
-
 class TestSkillsHubScanEndpoint:
     @pytest.fixture(autouse=True)
     def _setup(self, _isolate_hermes_home):
         self.client, _ = _client()
-
-
-    def test_scan_returns_verdict_and_policy(self, monkeypatch):
-        from tools.skills_guard import ScanResult, Finding
-
-        monkeypatch.setattr(
-            "tools.skills_hub_search.create_source_router", list
-        )
-        bundle = _FakeBundle("github/owner/repo/x", trust_level="community")
-        monkeypatch.setattr(
-            "hermes_cli.skills_hub._resolve_source_meta_and_bundle",
-            lambda ident, sources: (None, bundle, None),
-        )
-
-        from pathlib import Path
-
-        monkeypatch.setattr(
-            "tools.skills_hub_install.quarantine_bundle", lambda b: Path("/tmp/_fake_q")
-        )
-
-        fake_result = ScanResult(
-            skill_name="x",
-            source="github/owner/repo/x",
-            trust_level="community",
-            verdict="caution",
-            findings=[
-                Finding(
-                    pattern_id="p",
-                    severity="high",
-                    category="exfiltration",
-                    file="SKILL.md",
-                    line=10,
-                    match="m",
-                    description="leaks data",
-                )
-            ],
-            summary="s",
-        )
-        monkeypatch.setattr(
-            "tools.skills_guard.scan_skill",
-            lambda path, source="community", trust_level=None: fake_result,
-        )
-        # Avoid touching the filesystem during cleanup.
-        monkeypatch.setattr("shutil.rmtree", lambda *a, **k: None)
-
-        r = self.client.get(
-            "/api/skills/hub/scan?identifier=github/owner/repo/x"
-        )
-        assert r.status_code == 200
-        body = r.json()
-        assert body["verdict"] == "caution"
-        assert body["trust_level"] == "community"
-        # community + caution => blocked by install policy.
-        assert body["policy"] == "block"
-        assert body["severity_counts"]["high"] == 1
-        assert body["findings"][0]["category"] == "exfiltration"
-        assert body["findings"][0]["file"] == "SKILL.md"
 
 
 class TestUpdateCheckEndpoint:
@@ -815,7 +654,6 @@ class TestUpdateCheckEndpoint:
 
         monkeypatch.setattr(_cfg_mod, "detect_install_method", lambda *a, **k: "git")
         # Stub the shared checker so the contract is deterministic (no network).
-        from hermes_cli import banner
 
         monkeypatch.setattr("hermes_cli.source_check.check_for_updates", lambda **kw: {"behind": 5, "commits": []})
 
@@ -1032,40 +870,6 @@ class TestToolsConfigEndpoints:
     @pytest.fixture(autouse=True)
     def _setup(self, _isolate_hermes_home):
         self.client, self.header = _client()
-
-
-    def test_save_env_writes_key_and_validates_allowlist(self):
-        from hermes_cli.config import get_env_value
-
-        cfg = self.client.get("/api/tools/toolsets/web/config").json()
-        # Find a real env-var key from the visible provider matrix.
-        key = None
-        for prov in cfg["providers"]:
-            for e in prov.get("env_vars", []):
-                key = e["key"]
-                break
-            if key:
-                break
-        if not key:
-            pytest.skip("no env-var-bearing web provider in this build")
-
-        r = self.client.put(
-            "/api/tools/toolsets/web/env", json={"env": {key: "test-secret-123"}}
-        )
-        assert r.status_code == 200, r.text
-        body = r.json()
-        assert key in body["saved"]
-        assert body["is_set"][key] is True
-        # CLI-config parity: the key landed in the .env store the CLI reads.
-        assert get_env_value(key) == "test-secret-123"
-
-
-    def test_post_setup_unknown_toolset_400(self):
-        r = self.client.post(
-            "/api/tools/toolsets/not_a_toolset/post-setup",
-            json={"key": "agent_browser"},
-        )
-        assert r.status_code == 400
 
 
 # ---------------------------------------------------------------------------
@@ -1370,16 +1174,3 @@ class TestSkillHubUpdatesEndpoint:
     def _setup(self, _isolate_hermes_home):
         self.client, _ = _client()
 
-    def test_lists_only_skills_with_an_upstream_update(self, monkeypatch):
-        rows = [
-            {"name": "gif-search", "identifier": "official/gifs/gif-search", "source": "official",
-             "status": "update_available", "bundle": object()},
-            {"name": "ascii-art", "identifier": "official/creative/ascii-art", "source": "official",
-             "status": "up_to_date"},
-            {"name": "gone", "identifier": "x/gone", "source": "github", "status": "orphaned"},
-        ]
-        monkeypatch.setattr("tools.skills_hub_install.check_for_skill_updates", lambda **_: rows)
-        r = self.client.get("/api/skills/hub/updates")
-        assert r.status_code == 200
-        assert r.json() == {"updates": [
-            {"name": "gif-search", "identifier": "official/gifs/gif-search", "source": "official"}]}

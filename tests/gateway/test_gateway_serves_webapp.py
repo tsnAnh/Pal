@@ -57,9 +57,9 @@ def test_the_listener_binds_the_configured_port_and_native_clients_dial_it(webap
     assert report["api_origin"] == f"http://127.0.0.1:{port}"
 
 
-def test_the_listener_serves_the_webapp_bundle_without_the_credential(webapp_on):
+def test_the_listener_serves_no_page_and_no_credential_at_its_root(webapp_on):
     _, report = webapp_on
-    assert (report["index_status"], report["index_is_webapp"]) == (200, True)
+    assert (report["index_status"], report["index_is_webapp"]) == (404, False)
     assert report["index_carries_token"] is False
     assert report["surface"] == "webapp"
 

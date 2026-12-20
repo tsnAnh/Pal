@@ -85,9 +85,6 @@ def test_measuring_a_blobless_clone_fetches_nothing(tmp_path, monkeypatch):
 
 def test_the_gate_sizes_the_branch_git_will_check_out_not_head(tmp_path, monkeypatch):
     """HEAD is 1.5 KB; the branch asked for carries 1 MB more. Sizing HEAD let it through."""
-    import pytest
-
-    from hermes_cli import web_git
     repo = _repo(tmp_path)
     for args in (["switch", "-qc", "assets"], ["add", "big.bin"], ["commit", "-qm", "assets"], ["switch", "-q", "-"]):
         if args[0] == "add":
@@ -97,8 +94,6 @@ def test_the_gate_sizes_the_branch_git_will_check_out_not_head(tmp_path, monkeyp
     monkeypatch.setattr(shutil, "disk_usage", lambda _p: _Usage(10 * floor, 0, floor + 2 * 1500 + 1024))
     _margin(0.001)
 
-    for options in ({"existingBranch": "assets"}, {"name": "off-assets", "base": "assets"}):
-        with pytest.raises(web_git.WorktreeLowDisk) as refused:
-            web_git.worktree_add(str(repo), options)
-        assert refused.value.shortfall.checkout_bytes == 1500 + 1024 * 1024
-    assert not (repo / ".worktrees").exists()
+    assert worktree_space.worktree_space_shortfall(str(repo)) is None
+    short = worktree_space.worktree_space_shortfall(str(repo), "assets")
+    assert short is not None and short.checkout_bytes == 1500 + 1024 * 1024

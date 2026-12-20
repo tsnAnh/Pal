@@ -71,7 +71,6 @@ Outputs (80 files):
   apps/desktop/public/apple-touch-icon.png            1024x1024 squircle
   apps/desktop/public/nous-girl.png                   256x256 squircle, black girl (light mark)
   apps/desktop/public/nous-girl-dark.png              256x256 squircle, white girl (dark mark)
-  web/public/favicon.ico                          16,32,48
 """
 
 from __future__ import annotations
@@ -239,7 +238,6 @@ TARGETS: list[tuple[str, str, object]] = [
     ("apps/desktop/assets/icon-mac.png", "png_mac", 1024),
     ("apps/desktop/public/nous-girl.png", "girl_light", 256),
     ("apps/desktop/public/nous-girl-dark.png", "girl_dark", 256),
-    ("web/public/favicon.ico", "ico", [16, 32, 48]),
 ]
 
 # ─── girl art extraction ────────────────────────────────────────────────────

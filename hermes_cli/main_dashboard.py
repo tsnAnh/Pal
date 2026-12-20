@@ -20,7 +20,6 @@ from hermes_cli.process_identity import is_desktop_owned_backend as _is_desktop_
 from hermes_cli._startup_fast import project_root_str
 from hermes_cli.web_server_boundary import DashboardAuthRefusal
 
-_PRE_BUILD_HINT = "  Pre-build first:  pnpm install --frozen-lockfile --filter web... && pnpm --dir web run build"
 
 
 def _find_stale_dashboard_pids(*, exclude_pids: set[int] | None = None,
@@ -1079,17 +1078,6 @@ def _read_ssh_session_token_file(path: str) -> str:
             os.close(root_fd)
 
 
-def _is_electron_packaged_web_dist(path: str) -> bool:
-    """True when *path* is an Electron-packaged renderer dist (``app.asar[.unpacked]/dist``).
-
-    A standalone ``hermes dashboard`` inheriting that ``HERMES_WEB_DIST`` would
-    serve the desktop frontend in the browser ("Desktop IPC bridge is unavailable").
-    """
-    if not path:
-        return False
-    return "app.asar" in path.replace("\\", "/")
-
-
 def _host_backend_attachment():
     """Live host serve/dashboard record to attach to, or ``None``.
 
@@ -1163,7 +1151,6 @@ def _attach_to_host_backend(args, headless_backend: bool) -> None:
       owner, never a silent redirect. It exits 78 (EX_CONFIG), the deliberate-refusal code
       ``RestartPreventExitStatus=78`` parks on: exit 1 under ``Restart=always`` was an infinite
       restart loop with nothing listening on the ingress port (#119824);
-    * a `hermes dashboard` user is never handed a headless backend's URL (no SPA behind it).
 
     Returns normally — leaving the caller to BIND — when no owner answers. A profile a plugin runs
     elsewhere (``hermes_cli.profiles_run_elsewhere``) is refused first, with exit 78: this host
@@ -1194,66 +1181,8 @@ def _attach_to_host_backend(args, headless_backend: bool) -> None:
         print("  Stop that backend, or drop the flag to use the running one.")
         sys.exit(GATEWAY_FATAL_CONFIG_EXIT_CODE)
 
-    if not headless_backend and not identity.get("servesSpa"):
-        print(f"Refusing to start: this host is already served by {hr.describe(record)}, "
-              "which is a headless `hermes serve` backend with no dashboard UI.")
-        print("  Stop it and run `hermes dashboard`, or use --isolated for a dedicated server.")
-        sys.exit(GATEWAY_FATAL_CONFIG_EXIT_CODE)
-
-    try:
-        from hermes_cli.profiles import get_active_profile_name
-        profile = get_active_profile_name()
-    except Exception:
-        profile = "default"
-    wanted = getattr(args, "open_profile", "") or profile
-    from hermes_cli.url_utils import format_url_host
-
-    origin = f"http://{format_url_host(hr.dial_host(record))}:{record.port}"
-    url = f"{origin}/?profile={wanted}"
-
-    kind = "backend" if headless_backend else "dashboard"
-    print(f"Hermes {kind} already running on this host: PID {record.pid}, port {record.port}.")
-    print(f"  Managing profile '{wanted}': {url}")
-    if not headless_backend:
-        _open_attached_dashboard(record, origin, url, wanted, no_open=args.no_open)
+    print(f"Hermes backend already running on this host: PID {record.pid}, port {record.port}.")
     sys.exit(0)
-
-
-def _open_attached_dashboard(record, origin: str, url: str, profile: str, *, no_open: bool) -> None:
-    """Open the running dashboard: an unauthenticated one serves no credential in its pages, so this
-    user's process mints a one-use link with the token the owner wrote user-only beside its host
-    record. A dashboard behind sign-in (no link to mint) opens at its address."""
-    from gateway import host_rendezvous as hr
-    from hermes_cli.web_routers.webapp import WINDOW_TICKET_TTL_SECONDS, launch_link
-    from hermes_cli.web_server_lifecycle import _terminal_stdout
-    from hermes_cli.webapp_launcher import _open, _open_privately
-    from hermes_constants import get_hermes_home
-
-    link = None
-    with contextlib.suppress(Exception):
-        import httpx
-        token = hr.read_token(record.role)
-        answer = httpx.post(f"{origin}/api/webapp/window-ticket", headers={"X-Hermes-Session-Token": token},
-                            timeout=5.0, trust_env=False) if token else None
-        if answer is not None and answer.status_code == 200:
-            link = launch_link(origin, answer.json()["ticket"], f"?profile={profile}")
-    if link is None:
-        if not no_open:
-            _open(url)
-        return
-    # Nothing checks who spends this ticket, so it never crosses a browser launcher's argv.
-    if not no_open and _open_privately(get_hermes_home(), link):
-        print("  Opened it in your browser.")
-        print("  If no browser opened, run `hermes dashboard --no-open` for a link.")
-        return
-    out = _terminal_stdout()  # the real stdout when it is an open terminal; logs and pipes never get a link
-    with contextlib.suppress(OSError, ValueError):  # optional output never aborts the reattach
-        if out is None:
-            print("  Run `hermes dashboard` in a terminal on this computer for a one-use link that opens it.")
-            return
-        print(f"  Open it with this one-use link (valid for {WINDOW_TICKET_TTL_SECONDS} seconds; "
-              "run `hermes dashboard` again for a new one):", file=out)
-        print(f"  {link}", file=out)
 
 
 def _route_named_profile_dashboard(
@@ -1288,8 +1217,6 @@ def _route_named_profile_dashboard(
     reexec_argv = [
         sys.executable, "-m", "hermes_cli.main",
         "-p", "default",
-        # Preserve the lean serve path so a named-profile `serve` doesn't
-        # silently rebuild the UI as `dashboard`.
         "serve" if _headless_backend else "dashboard",
         "--port", str(args.port),
         "--host", args.host,
@@ -1297,10 +1224,8 @@ def _route_named_profile_dashboard(
     for enabled, extra in (
         (_ssh_owner_nonce, ["--ssh-owner-nonce", _ssh_owner_nonce]),
         (_token_file, ["--ssh-session-token-file", _token_file]),
-        (args.no_open, ["--no-open"]),
         (getattr(args, "external_supervisor", False), ["--external-supervisor"]),
-        (getattr(args, "insecure", False), ["--insecure"]),
-        (getattr(args, "skip_build", False), ["--skip-build"])):
+        (getattr(args, "insecure", False), ["--insecure"])):
         if enabled:
             reexec_argv.extend(extra)
     from terminal_backends.local import build_subprocess_env
@@ -1327,70 +1252,6 @@ def _route_named_profile_dashboard(
 
         write_cpu_profile()  # exec skips atexit
         os.execvpe(sys.executable, reexec_argv, env)
-
-
-def _resolve_dashboard_web_dist(args, _headless_backend: bool) -> None:
-    """Build or validate the web UI dist before the server imports.
-
-    ``serve`` sets HERMES_SERVE_HEADLESS so mount_spa() stays off. Otherwise build
-    unless HERMES_WEB_DIST / --skip-build promise a dist — then verify index.html
-    (else the server serves 404s). --skip-build on the default location gets ONE
-    recovery build; a caller-managed HERMES_WEB_DIST can't be populated.
-    """
-    from hermes_cli.main import PROJECT_ROOT
-    from hermes_cli.main_web_build import _build_web_ui
-    skip_build = getattr(args, "skip_build", False)
-    if _headless_backend:
-        os.environ["HERMES_SERVE_HEADLESS"] = "1"  # set before web_server import
-    elif "HERMES_WEB_DIST" not in os.environ and not skip_build:
-        if not _build_web_ui(PROJECT_ROOT / "web", fatal=True):
-            sys.exit(1)
-    elif skip_build:
-        _dist_root = (
-            # --build-mode skip trusts the caller to have pre-built the web UI. Verify the dist actually
-            # exists; otherwise the server will start and serve 404s with no obvious cause (issue #23817).
-            Path(os.environ["HERMES_WEB_DIST"])
-            if "HERMES_WEB_DIST" in os.environ
-            else PROJECT_ROOT / "hermes_cli" / "web_dist"
-        )
-        if not (_dist_root / "index.html").exists():
-            # Only the default dist location is recoverable (desktop launches with
-            # --build-mode skip after a wipe of web_dist); a custom HERMES_WEB_DIST
-            # is a caller-managed directory the build cannot populate.
-            # The caller promised a pre-built dist but there isn't one. Instead of hard-failing (issue
-            # #59288 — desktop launches with --build-mode skip after a wipe of web_dist), warn and attempt
-            # ONE recovery build through the normal build path.
-            _recoverable = "HERMES_WEB_DIST" not in os.environ
-            if _recoverable:
-                print(f"⚠ --skip-build was passed but no web dist found at: {_dist_root}")
-                print("  Attempting one recovery build of the web UI...")
-                _build_web_ui(PROJECT_ROOT / "web", fatal=True)
-            if not (_dist_root / "index.html").exists():
-                print(f"✗ --skip-build was passed but no web dist found at: {_dist_root}")
-                if _recoverable:
-                    print("  The recovery build did not produce a usable dist.")
-                print(_PRE_BUILD_HINT)
-                print("  Or drop --skip-build to build automatically.")
-                sys.exit(1)
-            print("  ✓ Recovery build produced a web dist")
-        print(f"→ Skipping web UI build (--skip-build); using dist at {_dist_root}")
-    else:
-        # HERMES_WEB_DIST without --skip-build: the env var points at a
-        # caller-managed dist, so validate it like the --skip-build branch.
-        # HERMES_WEB_DIST is set without --skip-build: the build is skipped (the env var points at a
-        # caller-managed dist), so validate it the same way the --skip-build branch does — otherwise the
-        # server starts and serves 404s with no obvious cause (same failure mode as #23817, via the env-var
-        # path).
-        _dist_root = Path(os.environ["HERMES_WEB_DIST"]).expanduser()
-        if not (_dist_root / "index.html").exists():
-            print(f"✗ HERMES_WEB_DIST is set but no web dist found at: {_dist_root}")
-            print(_PRE_BUILD_HINT)
-            print("  Or unset HERMES_WEB_DIST to build and use the default web UI dist.")
-            sys.exit(1)
-        # web_server reads HERMES_WEB_DIST raw at import (no expanduser), so a
-        # validated "~/dist" would otherwise pass here and still 404 there.
-        os.environ["HERMES_WEB_DIST"] = str(_dist_root)
-        print(f"→ Using web dist from HERMES_WEB_DIST: {_dist_root}")
 
 
 def _dashboard_validate_serve_args(args, headless_backend, token_file):

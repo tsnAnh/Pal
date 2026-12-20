@@ -63,14 +63,11 @@ def test_paid_api_keys_alone_never_select_their_provider(home, monkeypatch):
         monkeypatch.setenv(key, value)
     stt = _stt_config()
     assert tr._action_provider(stt) == "local"
-    assert tr.auto_stt_provider(stt) == "local"
 
 
 def test_nous_sign_in_is_the_default_and_never_bills_a_direct_key(home, monkeypatch):
     _sign_in_to_nous(monkeypatch)
     monkeypatch.setenv("OPENAI_API_KEY", "sk-test")
-    stt = _stt_config()
-    assert tr.auto_stt_provider(stt) == "nous"
     api_key, base_url = tr._resolve_openai_audio_client_config()
     assert api_key == "nous-token"
     assert base_url.startswith("https://openai-audio.gateway.test")
@@ -81,7 +78,6 @@ def test_explicit_pick_wins_over_the_default(home, monkeypatch):
     monkeypatch.setenv("GROQ_API_KEY", "gsk-test")
     (home / "config.yaml").write_text("stt:\n  provider: groq\n")
     stt = _stt_config()
-    assert tr.auto_stt_provider(stt) is None
     assert tr._action_provider(stt) == "groq"
 
 
