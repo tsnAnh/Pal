@@ -1902,8 +1902,6 @@
   "tests/scripts/test_run_tests_shell.py": 7.2,
   "tests/scripts/test_setup_toolchain.py": 5.2,
   "tests/scripts/test_stable_release.py": 15.8,
-  "tests/scripts/test_stage_apt_repo.py": 6.3,
-  "tests/scripts/test_termux_build_wheels.py": 5.6,
   "tests/scripts/test_termux_runtime_libs.py": 5.1,
   "tests/scripts/test_validate_plugin_catalog.py": 7.2,
   "tests/security/test_gitspawn_config_injection.py": 5.4,
