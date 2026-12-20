@@ -90,7 +90,7 @@ def test_process_completion_display_keeps_payload_separate_across_surfaces(monke
     monkeypatch.setattr("agent.subagents.background.claim_event_delivery", lambda *a: "claimed")
     monkeypatch.setattr("agent.subagents.background.complete_event_delivery", lambda *a: None)
     cli._drain_process_notifications("cli-idle")
-    for attr, value in {"_pending_resume_sessions": [], "_typed_voice_stop": lambda t: False,
+    for attr, value in {"_pending_resume_sessions": [],
                         "handle_bang_shell": lambda t: False, "_turn_summary_begin": lambda: None,
                         "_tui_after_turn": lambda: None, "_app": SimpleNamespace(invalidate=lambda: None),
                         "chat": Mock()}.items():

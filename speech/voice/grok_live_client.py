@@ -1,18 +1,16 @@
-"""Grok Voice for the CLI and Discord voice channels: the Python client of the Grok Voice engine.
+"""Grok Voice for Discord voice channels: the Python client of the Grok Voice engine.
 
-The Desktop drives Grok Voice from the renderer (``apps/desktop/src/lib/grok-live.ts``); surfaces
-that own their audio in Python (``/voice on`` in the interactive CLI, a Discord voice channel)
-use this client instead. Both sides speak to the same engine, ``speech.voice.grok_live``: it
-resolves the profile's xAI credential, mints the short-lived client secret and builds the
-``session.update`` (shared persona, the ``ask_hermes`` / ``steer_hermes`` / ``cancel_hermes``
-hand-off tools, VAD, audio formats), so the persona and the delegation contract are the same on
-every surface. This module owns the transport: the WebSocket, 16 kHz PCM16 microphone frames, 24 kHz
-PCM16 playback with barge-in flush, reconnects, the idle pause, and Hermes' replies spoken with
-``force_message`` (exact text, queued so one never cuts off another).
+Surfaces that own their audio in Python (a Discord voice channel) use this client. It speaks to the
+engine in ``speech.voice.grok_live``, which resolves the profile's xAI credential, mints the
+short-lived client secret and builds the ``session.update`` (shared persona, the ``ask_hermes`` /
+``steer_hermes`` / ``cancel_hermes`` hand-off tools, VAD, audio formats), so the persona and the
+delegation contract are the same on every surface. This module owns the transport: the WebSocket,
+16 kHz PCM16 microphone frames, 24 kHz PCM16 playback with barge-in flush, reconnects, the idle
+pause, and Hermes' replies spoken with ``force_message`` (exact text, queued so one never cuts off
+another).
 
 The microphone and the speaker are injected per surface (``mic_factory``,
-``playout_sink_factory``); the defaults are the local sounddevice devices. Heavy dependencies
-(websockets, sounddevice, numpy) import lazily: voice is an optional extra.
+``playout_sink_factory``). The websockets dependency imports lazily: voice is an optional extra.
 
 From Jaaneek's realtime session in #163685.
 """
@@ -35,7 +33,6 @@ from typing import Any, Callable, Literal, Optional
 from agent.memory_provider import spawn_context_thread
 from hermes_cli.version_info import hermes_user_agent
 from speech.voice import grok_live
-from speech.voice.live_engines import normalize_voice_chat_mode
 from speech.voice.live_policy import MissingLiveCredential, greeting_text
 from utils.env import is_truthy_value
 
@@ -122,27 +119,13 @@ def load_surface_config(voice_cfg: Any) -> GrokVoiceSurfaceConfig:
     )
 
 
-def cli_grok_voice_selected(voice_cfg: Any) -> bool:
-    """True when ``/voice on`` should run Grok Voice: ``voice.voice_chat_mode`` names it. ``auto``
-    stays on the chained pipeline in the CLI, so an upgrade never starts a metered live call."""
-    voice = voice_cfg if isinstance(voice_cfg, dict) else {}
-    return normalize_voice_chat_mode(voice.get("voice_chat_mode")) == "grok-live"
-
-
-def check_requirements(voice_cfg: Any, *, require_local_audio: bool = True,
-                       check_credential: bool = True) -> tuple[bool, str]:
+def check_requirements(voice_cfg: Any, *, check_credential: bool = True) -> tuple[bool, str]:
     """``(ok, detail)``: the packages (and, unless ``check_credential`` is off, the xAI credential)
     Grok Voice needs. Never raises."""
     try:
         import websockets.sync.client
-        if require_local_audio:
-            import numpy
-            from tools.tts_tool import _import_sounddevice
-            _import_sounddevice()
     except ImportError:
-        return False, "websockets/sounddevice/numpy not installed (pip install 'hermes-agent[voice]')"
-    except OSError as exc:  # PortAudio missing, or installed with no reachable audio backend
-        return False, f"no local audio: {exc}"
+        return False, "websockets not installed (pip install 'hermes-agent[voice]')"
     if not check_credential:
         return True, ""
     try:
@@ -209,36 +192,6 @@ def _sink_pending(sink: Any) -> bool:
     return pending is not None and _poll(pending, False, "playout sink pending")
 
 
-class _SounddevicePlayoutSink:
-    """Default speaker: local output at 24 kHz mono int16, marked in ``speech.voice.mode``'s
-    audio-output refcount so the CLI's gate, idle and barge logic see it like any playback."""
-
-    def __init__(self):
-        import numpy as np  # lazy: optional voice extra
-        import sounddevice as sd
-
-        from speech.voice.mode import mark_audio_output_active
-
-        self._np = np
-        self._stream_error = sd.PortAudioError
-        self._mark = mark_audio_output_active
-        self._stream = sd.OutputStream(samplerate=OUTPUT_SAMPLE_RATE, channels=1, dtype="int16")
-        self._stream.start()
-
-    def write(self, chunk: bytes) -> None:
-        self._stream.write(self._np.frombuffer(chunk, dtype=self._np.int16))
-
-    def set_active(self, active: bool) -> None:
-        self._mark(active)
-
-    def close(self) -> None:
-        try:
-            self._stream.stop()
-            self._stream.close()
-        except self._stream_error:
-            logger.debug("Grok Voice speaker close failed", exc_info=True)
-
-
 @dataclass
 class _HeardItem:
     """An assistant audio item on its way out: each chunk handed to the speaker (its start on the
@@ -300,28 +253,6 @@ class _HeardLedger:
         with self._lock:
             items, self._items, self._play_head = self._items, [], 0.0
         return [item for item in items if item.unfinished(now)]
-
-
-class _SounddeviceMic:
-    """Default microphone: 16 kHz mono int16 InputStream → frame callback."""
-
-    def __init__(self, on_frame: Callable[[bytes], None]):
-        import sounddevice as sd  # lazy: optional voice extra
-
-        def _callback(indata, frames, _time, status):
-            if status:
-                logger.debug("Grok Voice mic status: %s", status)
-            on_frame(bytes(indata.tobytes()))
-
-        self._stream = sd.InputStream(samplerate=INPUT_SAMPLE_RATE, channels=1, dtype="int16",
-                                      blocksize=FRAME_SAMPLES, callback=_callback)
-        self._stream.start()
-
-    def close(self) -> None:
-        try:
-            self._stream.stop()
-        finally:
-            self._stream.close()
 
 
 class _CompletedToolCalls:
@@ -436,12 +367,10 @@ class GrokVoiceSession:
         history: Optional[Callable[[], Optional[list]]] = None,
         connect_fn: Optional[Callable[[str, str], Any]] = None,
         mint_fn: Optional[Callable[[dict, Optional[list]], dict]] = None,
-        mic_factory: Optional[Callable[[Callable[[bytes], None]], Any]] = None,
-        playout_sink_factory: Optional[Callable[[], Any]] = None,
-        require_local_audio: bool = True,
+        mic_factory: Callable[[Callable[[bytes], None]], Any],
+        playout_sink_factory: Callable[[], Any],
     ):
         self._cfg = cfg
-        self._require_local_audio = require_local_audio
         self._on_transcript = on_transcript
         self._on_reply_text = on_reply_text
         self._on_speech_started = on_speech_started
@@ -454,8 +383,8 @@ class GrokVoiceSession:
         self._history = history
         self._connect_fn = connect_fn or _default_connect
         self._mint_fn = mint_fn or grok_live.create_grok_session
-        self._mic_factory = mic_factory if mic_factory is not None else _SounddeviceMic
-        self._playout_sink_factory = playout_sink_factory or _SounddevicePlayoutSink
+        self._mic_factory = mic_factory
+        self._playout_sink_factory = playout_sink_factory
 
         self._armed = threading.Event()
         self._stop = threading.Event()
@@ -555,8 +484,7 @@ class GrokVoiceSession:
         """Open the mic and start connecting (non-blocking; results via ``on_state``, where a
         missing or refused credential reports ``dead``). Raises ``GrokVoiceError`` only when the
         packages or the mic are missing."""
-        ok, detail = check_requirements(self._cfg.voice, require_local_audio=self._require_local_audio,
-                                        check_credential=False)
+        ok, detail = check_requirements(self._cfg.voice, check_credential=False)
         if not ok:
             raise GrokVoiceError(detail)
         try:
@@ -1172,6 +1100,5 @@ __all__ = [
     "GrokVoiceSession",
     "GrokVoiceSurfaceConfig",
     "check_requirements",
-    "cli_grok_voice_selected",
     "load_surface_config",
 ]

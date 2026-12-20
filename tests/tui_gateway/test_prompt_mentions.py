@@ -164,13 +164,6 @@ def test_a_refused_prompt_submit_delivers_nothing(env, prompt_submit):
     assert env.authority.calls == []
 
 
-def test_a_typed_stop_reply_delivers_nothing(env, prompt_submit):
-    submit, state = prompt_submit
-    state["outcome"] = {"jsonrpc": "2.0", "id": "r", "result": {"voice_stopped": True}}
-    assert submit(mentions=["scribe"])["result"] == {"voice_stopped": True}
-    assert env.authority.calls == []
-
-
 @pytest.mark.parametrize("raw", ["scribe", [3], ["bad id"], [f"bot{i}" for i in range(FAN_OUT_MAX + 1)]])
 def test_malformed_mentions_are_invalid_params_and_the_turn_is_not_submitted(env, prompt_submit, raw):
     submit, state = prompt_submit

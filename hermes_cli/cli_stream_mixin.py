@@ -769,7 +769,6 @@ class CLIStreamMixin:
 
         if event_type == "tool.started":
             self.__dict__.pop("_tool_gen_announced", None)
-            self._voice_realtime_narrate_tool(function_name)  # ty: ignore[missing-attribute]
 
         if event_type == "tool.completed":
             self._tool_start_time = 0.0

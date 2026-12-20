@@ -54,11 +54,7 @@ def _client_config(cfg):
         # /footer saved wins over the global one (T7).
         from gateway.display_config import local_display_config
         result['display'] = local_display_config(result['display'])
-    # Allowlisted after redaction: ``record_key`` is a keybinding, not a credential, but the
-    # structural masker treats every ``*_key`` leaf as one. The voice section's real secrets
-    # (``api_key``) never enter the projection.
-    result['voice'] = {key: cfg.get('voice', {}).get(key) for key in ('record_key', 'submit_mode', 'auto_tts')
-                       if key in cfg.get('voice', {})}
+    result['voice'] = {key: cfg.get('voice', {}).get(key) for key in ('auto_tts',) if key in cfg.get('voice', {})}
     return result
 
 
@@ -123,55 +119,8 @@ def session_voice_mode(connection, ref):
     return modes.get(runner._voice_key_for_source(live.source), 'off')
 
 
-def local_voice_enabled(session_id):
-    """True/False for a local session the running owner holds (its gateway ``/voice`` mode), else
-    None (no owner in this process, or not one of its sessions: the sidecar's env flag applies)."""
-    from gateway.run_api import _ACTIVE_RUNNER
-    from gateway.session_authorities import all_authorities
-    if _ACTIVE_RUNNER is None or not isinstance(session_id, str) or not session_id:
-        return None
-    for authority in all_authorities(_ACTIVE_RUNNER):
-        live = getattr(authority, 'sessions', {}).get(session_id)
-        if live is not None:
-            if live.source is None:  # a history mount: no chat for a voice mode to belong to
-                return False
-            modes = getattr(_ACTIVE_RUNNER, '_voice_mode', None) or {}
-            return modes.get(_ACTIVE_RUNNER._voice_key_for_source(live.source), 'off') != 'off'
-    return None
-
-
-def set_local_voice_mode(session_id, mode):
-    """The one writer for a local session's voice mode outside ``/voice`` (wake, spoken stop): sets
-    and persists the owner's per-session mode. True when the running owner holds the session, else
-    None (the sidecar's env flag applies)."""
-    from gateway.run_api import _ACTIVE_RUNNER
-    from gateway.session_authorities import all_authorities
-    if _ACTIVE_RUNNER is None or not isinstance(session_id, str) or not session_id:
-        return None
-    for authority in all_authorities(_ACTIVE_RUNNER):
-        live = getattr(authority, 'sessions', {}).get(session_id)
-        if live is not None:
-            _ACTIVE_RUNNER._voice_mode[_ACTIVE_RUNNER._voice_key_for_source(live.source)] = mode
-            _ACTIVE_RUNNER._save_voice_modes()
-            local_voice_transition(live.source, mode)
-            return True
-    return None
-
-
-def local_voice_transition(source, mode):
-    """A local session's voice mode went ``off``: end the push-to-talk capture it started in this
-    process (and drop its late callbacks), as the sidecar's ``voice.toggle off`` did. Another
-    session's capture is left alone."""
-    import sys
-    from gateway.config import Platform
-    server = sys.modules.get('tui_gateway.server')
-    if mode == 'off' and server is not None and getattr(source, 'platform', None) == Platform.LOCAL:
-        server._stop_session_voice_capture(source.chat_id)
-
-
 def _voice(connection, ref):
-    """The session's own ``/voice`` mode, so Ink mirrors the gateway's per-session state instead of
-    the sidecar's process-global ``HERMES_VOICE`` (T9)."""
+    """The session's own ``/voice`` mode (``session_voice_mode``)."""
     if not ref.session_id:
         raise AuthorityRefusal('invalid_params')
     return {'value': session_voice_mode(connection, ref)}

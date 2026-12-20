@@ -24,7 +24,7 @@ from dataclasses import dataclass
 from contextlib import contextmanager, suppress
 from pathlib import Path
 from datetime import datetime
-from typing import List, Dict, Any, Optional
+from typing import List, Dict, Optional
 
 logger = logging.getLogger(__name__)
 
@@ -42,8 +42,6 @@ from hermes_cli.cli_modal_mixin import CLIModalMixin
 from hermes_cli.cli_stream_mixin import CLIStreamMixin
 from hermes_cli.cli_session_mixin import CLISessionMixin
 from hermes_cli.cli_model_switch_mixin import CLIModelSwitchMixin
-from hermes_cli.cli_voice_mixin import CLIVoiceMixin
-from hermes_cli.cli_voice_realtime_mixin import CLIVoiceRealtimeMixin
 from hermes_cli.cli_status_bar_mixin import CLIStatusBarMixin
 from hermes_cli.cli_tui_mixin import CLITuiMixin
 from hermes_cli.cli_process_notifications import CLIProcessNotificationsMixin
@@ -237,7 +235,6 @@ try:
 except Exception:
     pass
 import threading
-import queue
 from hermes_cli._startup_fast import project_root_str
 
 
@@ -812,23 +809,6 @@ def _normalize_moa_model(model: Optional[str]) -> tuple[Optional[str], Optional[
 _split_model_config_default = _lazy_shim("hermes_cli.config", "split_model_config_default", "_split_model_config_default")
 
 
-class _VoiceInputMessage:
-    """Sentinel for voice-transcribed input so the concise voice prefix never applies to typed text.
-
-    Distinguishes STT output from manually typed text while voice mode is active, so the
-    concise-voice-response prefix is applied only to messages that actually came from the microphone
-    (#65827).
-    """
-
-    __slots__ = ("text",)
-
-    def __init__(self, text: str):
-        self.text = text
-
-    def __str__(self) -> str:
-        return self.text
-
-
 class _SeededQueryMessage:
     """Sentinel for a ``-q`` prompt seeded into an interactive session; treated LITERALLY (no slash/!/file-drop)."""
 
@@ -867,30 +847,18 @@ def _should_seed_interactive(query, image, quiet: bool, oneshot: bool) -> bool:
 class _ChatTurn:
     """Per-turn state shared by the ``chat()`` phases and the agent worker thread.
 
-    ``result`` is written by the worker and read after the join; ``tts_normal_exit`` is
-    set only when the TTS worker drained on its own so the last sentence is never cut.
+    ``result`` is written by the worker and read after the join.
     """
 
     result: Optional[dict] = None
     mute_notification_reply: bool = False
-    use_streaming_tts: bool = False
-    box_opened: bool = False
-    thinking_started: bool = False
-    text_queue: Optional[queue.Queue] = None
-    tts_thread: Optional[threading.Thread] = None
-    stream_callback: Optional[Any] = None
-    stop_event: Optional[threading.Event] = None
-    tts_normal_exit: bool = False
-    voice_input: bool = False
-    # The submitted user message — a realtime supervisor consult is matched by it.
-    message: Any = None
 from hermes_cli.cli_chat_turn_mixin import CLIChatTurnMixin
 
 
 _PASTE_REF_RE = re.compile(r'\[Pasted text #\d+: \d+ lines \u2192 (.+?)\]')
 
 
-class HermesCLI(CLIBacktrackMixin, CLIInitMixin, CLITuiRuntimeMixin, CLIProcessNotificationsMixin, CLIAgentSetupMixin, CLICommandsMixin, CLIBillingMixin, CLITuiMixin, CLIStatusBarMixin, CLIVoiceMixin, CLIVoiceRealtimeMixin, CLIModelSwitchMixin, CLISessionMixin, CLIStreamMixin, CLIModalMixin, CLITerminalMixin, CLIInfoMixin, CLILoopsMixin, CLIChatTurnMixin):
+class HermesCLI(CLIBacktrackMixin, CLIInitMixin, CLITuiRuntimeMixin, CLIProcessNotificationsMixin, CLIAgentSetupMixin, CLICommandsMixin, CLIBillingMixin, CLITuiMixin, CLIStatusBarMixin, CLIModelSwitchMixin, CLISessionMixin, CLIStreamMixin, CLIModalMixin, CLITerminalMixin, CLIInfoMixin, CLILoopsMixin, CLIChatTurnMixin):
     """Interactive REPL for the Hermes Agent."""
 
     # Seeded -q first message (see _should_seed_interactive); run() re-creates

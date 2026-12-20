@@ -111,7 +111,6 @@ class GrokVoiceCalls:
                     guild_id, name, call_id, args, loop),
                 mic_factory=lambda on_frame: transport.open_mic(guild_id, on_frame),
                 playout_sink_factory=lambda: transport.open_speaker(guild_id),
-                require_local_audio=False,
             )
             self._sessions[guild_id] = session
             session.start()

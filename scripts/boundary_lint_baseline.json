@@ -641,7 +641,6 @@
     "tools/bot_desktop/lease.py Lease": 1,
     "tools/environments/vercel_sandbox.py sandbox.stop": 1,
     "tools/tts_streaming.py cls": 1,
-    "tui_gateway/methods_voice_listener.py speak_text": 1,
     "tui_gateway/render.py fn": 1
   }
 }

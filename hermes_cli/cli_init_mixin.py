@@ -416,7 +416,7 @@ class CLIInitMixin:
         self._fallback_model = get_fallback_chain(CLI_CONFIG)
 
     def _init_runtime_state(self, resume):
-        """Session store + all per-run mutable state (queues, overlays, pet/voice/status-bar fields)."""
+        """Session store + all per-run mutable state (queues, overlays, pet/status-bar fields)."""
         from cli import _hermes_home
         from hermes_cli.left_core_migration import serve_notices_on_stderr
         serve_notices_on_stderr()
@@ -582,19 +582,6 @@ class CLIInitMixin:
         self._preload_skills_requested: list = []
         self._preload_skills_finalized = False
         self._active_session_lease = None
-
-        # Voice mode state (also reinitialized inside run() for interactive TUI).
-        self._voice_lock = threading.Lock()
-        self._voice_mode = self._voice_tts = self._voice_recording = False
-        self._voice_processing = self._voice_continuous = False
-        self._voice_recorder = self._voice_tts_stop = None
-        self._voice_live_text = ""  # live STT partial (stt.streaming) shown in the placeholder
-        self._voice_tts_done = threading.Event()
-        self._voice_tts_done.set()
-        self._voice_barge_capture = threading.Event()  # barge monitor is capturing the interruption
-        self._voice_last_tts_text = ""  # echo guard
-        self._voice_barge_phase = None  # "generation" | "playback"
-        self._init_voice_realtime_state()  # ty: ignore[missing-attribute]
 
         self._status_bar_visible = _status_bar_visible_from_display_config(CLI_CONFIG.get("display"))
         self._battery_visible = bool(CLI_CONFIG["display"].get("battery", False))

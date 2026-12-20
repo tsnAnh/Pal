@@ -93,8 +93,7 @@ def test_interrupted_reply_panel_after_tool_call_boundary(cli_stub, monkeypatch,
     cli._stream_delta("Partial answer.\n")
     cli._stream_delta(None)  # tool-call boundary: flush + per-segment reset
     cli._last_turn_interrupted = True
-    turn = SimpleNamespace(use_streaming_tts=False, box_opened=False,
-                           result={"interrupted": True, "final_response": response})
+    turn = SimpleNamespace(result={"interrupted": True, "final_response": response})
     cli._chat_print_response_panel(turn, response)
     assert bool(printed) is expect_panel, printed
 
@@ -113,7 +112,6 @@ def test_unstreamed_final_reply_after_streamed_segment_still_prints_panel(cli_st
     cli._stream_delta("Looking that up.\n")
     cli._stream_delta(None)  # tool-call boundary
     cli._last_turn_interrupted = False
-    turn = SimpleNamespace(use_streaming_tts=False, box_opened=False,
-                           result={"completed": True, "final_response": "Final B"})
+    turn = SimpleNamespace(result={"completed": True, "final_response": "Final B"})
     cli._chat_print_response_panel(turn, "Final B")
     assert len(printed) == 1

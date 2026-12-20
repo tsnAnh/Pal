@@ -37,7 +37,7 @@ from . import (
     profiles_vault_complete_foreign_subagents,
     projects,
     public_url,
-    prompt_voice,
+    prompt,
     server_requests,
     sessions,
     speech_memory,

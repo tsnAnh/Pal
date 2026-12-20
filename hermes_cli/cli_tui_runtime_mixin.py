@@ -103,7 +103,7 @@ class CLITuiRuntimeMixin:
         from cli import _DIM, _PASTE_REF_RE, _RST, _cprint, _detect_file_drop, _looks_like_slash_command, _strip_leaked_bracketed_paste_wrappers, _strip_leaked_terminal_responses_with_meta
         from agent.completion_notices.rendering import TimelineNotification
         self._tui_dock_drop_dequeued()
-        user_input, is_voice_input, is_seeded_query = self._tui_unwrap_input(user_input)
+        user_input, is_seeded_query = self._tui_unwrap_input(user_input)
         if not user_input:
             return
         notification_preview = user_input if isinstance(user_input, TimelineNotification) else None
@@ -118,12 +118,6 @@ class CLITuiRuntimeMixin:
             user_input, _had_mouse_reports = _strip_leaked_terminal_responses_with_meta(user_input)
             if _had_mouse_reports:
                 self._recover_terminal_input_modes(reason="mouse reports leaked into submitted input")
-
-        # A typed bare stop phrase ends an active voice chat (transcripts are checked earlier); a
-        # seeded or leftover-/steer "stop" is the user's text for the model.
-        # A realtime supervisor consult restated as "stop" is seeded too: a task for the agent.
-        if not is_voice_input and not is_seeded_query and self._typed_voice_stop(user_input):
-            return
 
         # File drops are detected before any dispatch; seeded -q prompts are literal text.
         _file_drop = _detect_file_drop(user_input) if isinstance(user_input, str) and not is_seeded_query else None
@@ -179,7 +173,7 @@ class CLITuiRuntimeMixin:
         self._turn_summary_begin()
         self._app.invalidate()
         try:
-            self.chat(notification_preview or user_input, images=submit_images or None, voice_input=is_voice_input)
+            self.chat(notification_preview or user_input, images=submit_images or None)
         finally:
             self._tui_after_turn()
 
@@ -203,7 +197,6 @@ class CLITuiRuntimeMixin:
 
     def _tui_after_turn(self):
         """Post-turn bookkeeping after chat() returns (normal, error, or interrupt)."""
-        from cli import _DIM, _RST, _cprint
         self._agent_running = False
         self._sync_program_status()  # setup failures and early returns land here too
         self._sync_program_resume()
@@ -235,22 +228,6 @@ class CLITuiRuntimeMixin:
                 hook()
             except Exception as _exc:
                 logging.debug("%s hook failed: %s", what, _exc)
-
-        # Continuous voice: restart recording off-thread (beep + recorder start would block process_loop).
-        if self._voice_mode and self._voice_continuous and not self._voice_recording:
-            def _restart_recording():
-                try:
-                    if self._voice_tts:
-                        self._voice_tts_done.wait(timeout=60)
-                        time.sleep(0.3)
-                    # A barge-in capture already owns the mic and submits the interruption itself.
-                    if self._voice_barge_capture.is_set():
-                        return
-                    self._voice_start_recording()
-                    self._app.invalidate()
-                except Exception as e:
-                    _cprint(f"{_DIM}{t('cli.voice.autorestart_failed', error=e)}{_RST}")
-            threading.Thread(target=_restart_recording, daemon=True).start()
 
         with suppress(Exception):
             self._drain_process_notifications("cli-post-turn")
@@ -549,7 +526,7 @@ class CLITuiRuntimeMixin:
         return self.session_id if getattr(self, "_gateway_session_open", False) else None
 
     def _tui_shutdown(self):
-        """Teardown after the app exits: interrupt agent, stop voice, persist + close session, cleanup, exit summary."""
+        """Teardown after the app exits: interrupt agent, persist + close session, cleanup, exit summary."""
         from cli import _DIM, _RST, _cprint, _invoke_interrupted_session_end, _run_cleanup, set_approval_callback, set_secret_capture_callback, set_sudo_password_callback
         user_exit, self._should_exit = self._should_exit, True
         # First, before anything that can hang or be cut short by the exit watchdog: a pane back at its
@@ -578,21 +555,6 @@ class CLITuiRuntimeMixin:
             # viewer and the owner closes the row once the turn settles (gateway/session_viewer_close).
             with suppress(Exception):
                 request_hard_interrupt(self.agent)
-        if self._voice_recorder:
-            with suppress(Exception):
-                self._voice_recorder.shutdown()
-            self._voice_recorder = None
-        # Realtime voice: close the xAI socket and release the hot mic (otherwise it streams
-        # billable audio until process death). stop() is idempotent; call it inline too so the
-        # release is not left to a daemon thread the interpreter may not wait for.
-        with suppress(Exception):
-            _rt_sess = getattr(self, "_voice_rt_session", None)
-            self._voice_realtime_stop()  # ty: ignore[missing-attribute]
-            if _rt_sess is not None:
-                _rt_sess.stop()
-        with suppress(Exception):
-            from speech.voice.mode import cleanup_temp_recordings
-            cleanup_temp_recordings()
         from agent.vault_backends.unlock import (lock as _vault_lock, set_code_prompt_callback,
                                                  set_save_login_prompt_callback, set_unlock_prompt_callback)
         for _unset in (set_sudo_password_callback, set_approval_callback, set_secret_capture_callback,

@@ -1,5 +1,4 @@
-"""Prompt submission, attachments, side agents, approvals, batch-clarify locks (``methods_prompt.py``)
-and voice control (``methods_voice.py``).
+"""Prompt submission, attachments, side agents, approvals and batch-clarify locks (``methods_prompt.py``).
 
 ``profile`` rides on every method here: the desktop routes session-scoped calls through
 ``requestForOwnedSession`` / ``requestForBot`` / ``requestGatewayForProfile``, which stamp it.
@@ -69,12 +68,10 @@ class PromptSubmitStatus(WireEnum):
 
 
 class PromptSubmitResult(Result):
-    """``status`` is absent only on the typed-stop-phrase reply (``voice_stopped``). After a
-    truncation the survivor row ids let the client rebind its cached ``rowId``s (``None`` map
+    """After a truncation the survivor row ids let the client rebind its cached ``rowId``s (``None`` map
     entries: drop the cached id). ``turn_isolation`` marks a compute-host dispatch."""
 
     status: PromptSubmitStatus | None = None
-    voice_stopped: bool | None = None
     # The row written for THIS accepted input, captured before the worker can consume it.
     # Absent on queued/steered/redirected inputs and whenever persistence is not yet proven.
     user_row_id: int | None = None
@@ -430,76 +427,3 @@ class ApprovalRulesRevokeResult(Result):
 
 method("approval.rules.revoke", params=ApprovalRulesRevokeParams, result=ApprovalRulesRevokeResult,
        doc="Delete one saved send rule, so that send asks again. Rules are only created by answering a card.")
-
-
-# ── voice ─────────────────────────────────────────────────────────────────────────────────────
-
-
-class VoiceToggleAction(WireEnum):
-    status = "status"
-    on = "on"
-    off = "off"
-    tts = "tts"
-
-
-class VoiceToggleParams(Params):
-    action: VoiceToggleAction = VoiceToggleAction.status
-    profile: str | None = None
-
-
-class VoiceToggleResult(Result):
-    """``methods_voice.py::_voice_status_payload`` (+ the requirements probe on ``status``, the spoken
-    stop hint on ``on``)."""
-
-    enabled: bool
-    record_key: str
-    tts: bool
-    stop_hint: str | None = None
-    available: bool | None = None
-    audio_available: bool | None = None
-    stt_available: bool | None = None
-    details: str | None = None
-
-
-method("voice.toggle", params=VoiceToggleParams, result=VoiceToggleResult,
-       doc="/voice parity: report, flip voice mode on/off, or toggle speech output.")
-
-
-class VoiceRecordAction(WireEnum):
-    start = "start"
-    stop = "stop"
-
-
-class VoiceRecordParams(Params):
-    action: VoiceRecordAction = VoiceRecordAction.start
-    session_id: str | None = None  # where voice.transcript / voice.status events are addressed
-    profile: str | None = None
-
-
-class VoiceRecordStatus(WireEnum):
-    recording = "recording"
-    stopped = "stopped"
-    busy = "busy"
-
-
-class VoiceRecordResult(Result):
-    status: VoiceRecordStatus
-
-
-method("voice.record", params=VoiceRecordParams, result=VoiceRecordResult,
-       doc="VAD-bounded push-to-talk; the transcript arrives as a voice.transcript event.")
-
-
-class VoiceTtsParams(Params):
-    """``text`` is spoken; ``stop`` cuts what this host is reading instead (read-aloud turned off)."""
-    text: str = ""
-    stop: bool = False
-    profile: str | None = None
-
-
-class VoiceTtsResult(Result):
-    status: str  # "speaking" | "stopped"
-
-
-method("voice.tts", params=VoiceTtsParams, result=VoiceTtsResult,
-       doc="Speak text through the backend TTS engine (barge-in aware).")

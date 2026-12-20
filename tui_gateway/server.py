@@ -179,9 +179,9 @@ _DETAIL_MODES = frozenset({"hidden", "collapsed", "expanded"})
 # mcp.servers.* = rediscovery, cold npx spawn, ~30s OAuth wait; profiles.* = skill-tree walk + state.db
 # open; bot_relay.* = a FULL one-turn agent conversation (600s); setup.* / session.active_list =
 # Desktop-polled and under GIL pressure block the WS read loop (false "needs setup", stalled
-# interrupts); voice.* = SYNCHRONOUS faster-whisper install (300s); session.workspace.move =
-# git subprocess probes on an arbitrary (maybe slow) mount; session.save = a full stored-session read + JSON
-# render (up to sessions.max_export_messages rows, ~0.8s at the default cap).
+# interrupts); session.workspace.move = git subprocess probes on an arbitrary (maybe slow) mount;
+# session.save = a full stored-session read + JSON render (up to sessions.max_export_messages rows, ~0.8s at
+# the default cap).
 _LONG_HANDLERS = frozenset({
     "approval.pending", "approval.received", "account.subscriptions",
     "session.foreign.list", "session.foreign.preview", "session.foreign.import",
@@ -195,7 +195,7 @@ _LONG_HANDLERS = frozenset({
     "bot_relay.roster.sync", "bot_relay.outbox.drain",
     "bot_relay.deliver", "bot_relay.reply", "image.generate", "projects.discover_repos",
     "projects.record_repos", "projects.for_cwd", "projects.tree", "projects.project_sessions",
-    "setup.runtime_check", "setup.status", "free_tier.provision", "voice.toggle", "voice.record", "voice.tts",
+    "setup.runtime_check", "setup.status", "free_tier.provision",
     "session.active_list", "session.branch", "session.compress", "session.list",
     "session.resume", "session.save", "session.undo", "session.workspace.move", "shell.exec", "skills.manage", "slash.exec",
     "subagent.list", "subagent.tail",
@@ -261,7 +261,7 @@ def _load_interim_assistant_messages() -> bool:
 
 def _shutdown_sessions() -> None:
     # Durable-first: flush transcripts (bounded budget) BEFORE the slow teardown so a supervisor SIGKILL can't lose them.
-    for step in (_release_fd_listener_owner, _flush_sessions_before_exit, _stop_turns_before_exit):  # ty: ignore[unresolved-reference]  # rebound from methods_voice_listener
+    for step in (_flush_sessions_before_exit, _stop_turns_before_exit):
         with contextlib.suppress(Exception):
             step()
     with _sessions_lock:
@@ -1743,7 +1743,7 @@ from persistence.gateway.routing import BARE_BILLING_PROVIDERS as _BARE_BILLING_
 
 from . import (
     session_registry as _session_registry, agent_factory as _agent_factory,
-    slash_worker_client as _slash_worker_client, methods_voice as _methods_voice, methods_voice_listener as _methods_voice_listener, methods_browser as _methods_browser, methods_slash as _methods_slash,
+    slash_worker_client as _slash_worker_client, methods_connection as _methods_connection, methods_browser as _methods_browser, methods_slash as _methods_slash,
     methods_complete_helpers as _methods_complete_helpers, session_auto_continue as _session_auto_continue,
     plugin_inject as _plugin_inject, store_handles as _store_handles,
     rpc_dispatch as _rpc_dispatch,
@@ -1782,7 +1782,7 @@ for _m in (
     _session_transports, _session_reaper, _session_lifecycle, _session_workdir, _compute_host_bridge, _model_switch,
     _session_compression, _change_watcher, _tool_progress, _session_notifications,
     _prompt_attachments, _session_history, _agent_callbacks, _session_auto_continue, _plugin_inject, _rpc_dispatch,
-    _methods_complete_helpers, _methods_slash, _methods_voice, _methods_voice_listener, _methods_browser,
+    _methods_complete_helpers, _methods_slash, _methods_connection, _methods_browser,
     _methods_session, _methods_prompt, _methods_config,
     _methods_config_set, _methods_complete, _methods_tools, _methods_tools_plugin_servers, _methods_tools_plugin_activation,
     _methods_tools_processes, _methods_profiles, _methods_profile_templates, _methods_profile_admin, _methods_messaging_slack, _methods_messaging_settings, _methods_messaging_telegram, _methods_capabilities, _methods_memory_import, _methods_account_session, _methods_images,

@@ -1,8 +1,7 @@
 """Provider-agnostic streaming TTS: sentence text → int16 mono PCM chunk iterator.
 
-``stream_tts_to_speaker`` (``tools.tts_tool``) owns the sentence buffer, sounddevice
-output and stop/queue protocol; this module owns the *provider* half so playback
-starts on sentence one. True streamers (``StreamingTTSProvider.stream``) wrap chunked
+The voice surfaces (``gateway.streaming_tts_consumer``) own the sentence buffer, output
+and stop protocol; this module owns the *provider* half so playback starts on sentence one. True streamers (``StreamingTTSProvider.stream``) wrap chunked
 APIs; providers with no chunked API (edge, the default) get per-sentence playback via
 the sync ``text_to_speech_tool`` path. Adding a streamer is ``@register("name")`` on
 a subclass; the dispatcher, config gate (``tts.<name>.streaming``) and resolver come free.

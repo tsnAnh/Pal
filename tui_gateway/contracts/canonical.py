@@ -20,7 +20,7 @@ from .groups_bot_relay import (
     GroupsListParams, GroupsPeerInviteResult, GroupsPeerRegisterResult, GroupsPeerRevokeResult,
     Room, RoomParams, RoomTaskReceipt,
 )
-from .prompt_voice import ClarifyLockParams, ClarifyLockResult
+from .prompt import ClarifyLockParams, ClarifyLockResult
 from .registry import canonical_method, canonical_namespace, method
 
 # ── admissions ────────────────────────────────────────────────────────────────────────────────

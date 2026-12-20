@@ -23,7 +23,7 @@ def hermes_home(tmp_path, monkeypatch):
 
 
 def test_dock_paints_goal_on_top_and_queue_last_and_follows_their_lifecycle(hermes_home):
-    from cli import _VoiceInputMessage
+    from cli import _SeededQueryMessage
     from hermes_cli.cli_subagent_monitor import SubagentMonitor
     from hermes_cli.goals import GoalManager
     from agent.completion_notices.rendering import TimelineNotification
@@ -32,7 +32,7 @@ def test_dock_paints_goal_on_top_and_queue_last_and_follows_their_lifecycle(herm
     mgr.set("ship the dock feature")
     pending = queue.Queue()
     for item in ("first follow-up\nwith a newline", ("look at this", ["shot.png"]),
-                 _VoiceInputMessage("spoken ask"),
+                 _SeededQueryMessage("seeded ask"),
                  TimelineNotification("raw wall", "Process abc exited 0", "notice")):
         pending.put(item)
     cli = SimpleNamespace(agent=None, session_id="sid-a", _goal_manager=mgr, _pending_input=pending)
@@ -43,7 +43,7 @@ def test_dock_paints_goal_on_top_and_queue_last_and_follows_their_lifecycle(herm
     assert "⊙ Goal (active, 0/20 turns): ship the dock feature" in lines[0]
     queue_at = next(i for i, line in enumerate(lines) if "Queue · 4 queued" in line)
     assert [line.strip() for line in lines[queue_at + 1:]] == [
-        "1. first follow-up with a newline", "2. look at this", "3. spoken ask", "+1 more"]
+        "1. first follow-up with a newline", "2. look at this", "3. seeded ask", "+1 more"]
     assert all(get_cwidth(line) <= 80 for line in lines)
     dock.collapsed = True
     collapsed = dock.dock_text(columns=80, rows=40)
@@ -94,7 +94,7 @@ def test_dock_drops_the_prompt_a_turn_takes_from_the_queue_before_the_turn_runs(
     assert monitor.queued == ["hello"]
 
     seen = []
-    for attr, value in {"_pending_resume_sessions": [], "_typed_voice_stop": lambda t: False,
+    for attr, value in {"_pending_resume_sessions": [],
                         "handle_bang_shell": lambda t: False, "_turn_summary_begin": lambda: None,
                         "_tui_after_turn": lambda: None, "_app": SimpleNamespace(invalidate=lambda: None),
                         "chat": Mock(side_effect=lambda *a, **k: seen.append(list(monitor.queued)))}.items():

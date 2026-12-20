@@ -105,7 +105,6 @@ def test_ctrl_c_stops_the_command_still_running_after_an_earlier_one_finished(mo
     monkeypatch.setattr("hermes_cli.cli_tui_mixin.request_hard_interrupt", interrupts.append)
     cli = HermesCLI.__new__(HermesCLI)
     cli.session_id, cli._agent_running, cli.agent = "s1", True, object()
-    cli._voice_lock, cli._voice_recording, cli._voice_recorder = threading.Lock(), False, None
     cli._slash_confirm_state = cli._model_picker_state = cli._command_palette_state = None
     cli._sudo_state = cli._secret_state = cli._approval_state = cli._clarify_state = cli._connection_state = None
     cli._attached_images, cli._last_ctrl_c_time = [], 0.0

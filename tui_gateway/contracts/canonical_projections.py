@@ -8,7 +8,7 @@ from .config_free_tier_control import ConfigGetParams, ConfigGetResult, ConfigSe
 from .groups_bot_relay import (
     BotRelayDeliverResult, GroupsApproveResult, GroupsCreateResult, GroupsRetryResult, RoomMemberInput, RoomParams,
 )
-from .prompt_voice import AttachedImageResult, ImageAttachBytesParams
+from .prompt import AttachedImageResult, ImageAttachBytesParams
 from .profiles_vault_complete_foreign_subagents import ProfileCanonicalSession, ProfileRow, ProfilesListResult
 from .registry import canonical_method
 

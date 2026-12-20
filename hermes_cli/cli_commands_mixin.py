@@ -33,7 +33,7 @@ from agent.message_metadata import message_identity
 from agent.turn_context import extract_api_content_sidecar
 from hermes_cli.cli_agent_setup_mixin import _gateway_open, _retire_agent
 from hermes_cli.cli_commands_session_tools import (
-    CLICommandsSessionToolsMixin, _TTYBuf, _accent, _accent_line, _command_arg, _cp, _dim,
+    CLICommandsSessionToolsMixin, _TTYBuf, _accent, _accent_line, _command_arg, _cp,
     _dim_line, _gt, _lines, _pr, _probe, _rollback_kept, _save, _say_block, _shlex_args, _t, _tn)
 from hermes_cli.cli_session_switch import (
     _end_current_session, _sync_agent_to_session)
@@ -1758,7 +1758,7 @@ class CLICommandsMixin(CLICommandsSessionToolsMixin, CLIHandoffMixin):
         outcome = _scope_outcome(explicit_global, saved)
         _cp(_accent_line(_t("fast.set_to", feature=feature_name, value=saved_value.upper(), scope=outcome)))
 
-    # ---- /debug, /update, /voice --------------------------------------------------------
+    # ---- /debug, /update ---------------------------------------------------------------
     def _handle_debug_command(self, cmd_original: str = ""):
         """Handle /debug [upload|nous upload|local] (see ``hermes_cli.debug.run_debug_slash``)."""
         from hermes_cli.debug import run_debug_slash
@@ -1785,13 +1785,3 @@ class CLICommandsMixin(CLICommandsSessionToolsMixin, CLIHandoffMixin):
         # relaunching from this daemon thread would skip cleanup (POSIX) / only end the thread (Windows).
         self._pending_relaunch = ["update"]
         return True
-
-    def _handle_voice_command(self, command: str):
-        """Handle /voice [on|off|tts|status] command."""
-        subcommand = _command_arg(command, lower=True) or ("off" if self._voice_mode else "on")
-        actions = {"on": self._enable_voice_mode, "off": self._disable_voice_mode,
-                   "tts": self._toggle_voice_tts, "status": self._show_voice_status}
-        if subcommand in actions:
-            actions[subcommand]()
-        else:
-            _cp(_t("voice.unknown_subcommand", subcommand=subcommand), _t("voice.usage"))

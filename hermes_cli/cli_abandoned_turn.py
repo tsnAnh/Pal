@@ -124,13 +124,7 @@ def take_leftover_steers(cli) -> list:
     return taken
 
 
-def defer_message(cli, message, images, voice_input) -> None:
+def defer_message(cli, message, images) -> None:
     """Put a message that could not start a turn back at the head of the next-turn queue."""
-    from cli import _VoiceInputMessage
-    if images:
-        payload = (message, list(images))
-    elif voice_input and isinstance(message, str):
-        payload = _VoiceInputMessage(message)
-    else:
-        payload = message
+    payload = (message, list(images)) if images else message
     cli._mutate_pending_input(lambda items: [payload, *items])

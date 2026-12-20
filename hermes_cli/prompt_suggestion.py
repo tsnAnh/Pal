@@ -97,8 +97,7 @@ def _blocked(cli) -> bool:
     """A prompt, picker or other mode owns the composer, or its placeholder already says something else."""
     if any(getattr(cli, name, None) for name in (
             "_clarify_state", "_approval_state", "_slash_confirm_state", "_sudo_state", "_secret_state",
-            "_connection_state", "_model_picker_state", "_command_palette_state", "_backtrack_state",
-            "_voice_recording", "_voice_processing", "_voice_mode")):
+            "_connection_state", "_model_picker_state", "_command_palette_state", "_backtrack_state")):
         return True
     if getattr(cli, "_backtrack_edit", None) is not None:
         return True

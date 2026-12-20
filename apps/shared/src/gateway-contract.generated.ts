@@ -4600,10 +4600,9 @@ export interface VoiceAside {
   spoken: boolean
   mode?: 'live' | 'chained' | null
 }
-/** ``status`` is absent only on the typed-stop-phrase reply (``voice_stopped``). After a truncation the survivor row ids let the client rebind its cached ``rowId``s (``None`` map entries: drop the cached id). ``turn_isolation`` marks a compute-host dispatch. */
+/** After a truncation the survivor row ids let the client rebind its cached ``rowId``s (``None`` map entries: drop the cached id). ``turn_isolation`` marks a compute-host dispatch. */
 export interface PromptSubmitResult {
   status?: PromptSubmitStatus | null
-  voice_stopped?: boolean | null
   user_row_id?: number | null
   survivor_user_row_ids?: (number | null)[] | null
   survivor_row_id_map?: Record<string, number | null> | null
@@ -4866,41 +4865,6 @@ export interface ApprovalRulesRevokeParams {
 }
 export interface ApprovalRulesRevokeResult {
   ok: boolean
-}
-export interface VoiceToggleParams {
-  action?: VoiceToggleAction
-  profile?: string | null
-}
-export type VoiceToggleAction = 'status' | 'on' | 'off' | 'tts'
-/** ``methods_voice.py::_voice_status_payload`` (+ the requirements probe on ``status``, the spoken stop hint on ``on``). */
-export interface VoiceToggleResult {
-  enabled: boolean
-  record_key: string
-  tts: boolean
-  stop_hint?: string | null
-  available?: boolean | null
-  audio_available?: boolean | null
-  stt_available?: boolean | null
-  details?: string | null
-}
-export interface VoiceRecordParams {
-  action?: VoiceRecordAction
-  session_id?: string | null
-  profile?: string | null
-}
-export type VoiceRecordAction = 'start' | 'stop'
-export interface VoiceRecordResult {
-  status: VoiceRecordStatus
-}
-export type VoiceRecordStatus = 'recording' | 'stopped' | 'busy'
-/** ``text`` is spoken; ``stop`` cuts what this host is reading instead (read-aloud turned off). */
-export interface VoiceTtsParams {
-  text?: string
-  stop?: boolean
-  profile?: string | null
-}
-export interface VoiceTtsResult {
-  status: string
 }
 export interface SessionCreateParams {
   profile?: string | null
@@ -7498,18 +7462,12 @@ export interface CanonicalCorrectionParams {
   text: string
   voice_aside?: VoiceAside | null
 }
-/** ``session.steer`` / ``session.redirect``: the correction verdict, or ``{voice_stopped: true}`` when the busy-time text was a bare stop phrase that ended the LOCAL voice chat. */
-export type CanonicalCorrectionResult = CanonicalCorrectionAck | CanonicalVoiceStopped
 export interface CanonicalCorrectionAck {
   status: 'queued' | 'redirected' | 'rejected'
   text: string
   execution_generation: number
   authority_epoch: number
   delivered?: false | null
-}
-/** A bare stop phrase typed while the session's voice chat is on: the chat ended, nothing was admitted (TUI-26). */
-export interface CanonicalVoiceStopped {
-  voice_stopped: true
 }
 export interface CanonicalEventsParams {
   profile?: string | null
@@ -7585,8 +7543,6 @@ export interface CanonicalModelOverride {
   provider?: string | null
   reasoning?: string | null
 }
-/** ``prompt.submit``: the admission receipt, or ``{voice_stopped: true}``. */
-export type CanonicalSubmitResult = CanonicalSubmitReceipt | CanonicalVoiceStopped
 export interface CanonicalSubmitReceipt {
   admission_id: string
   ref: CanonicalSessionRef
@@ -8930,21 +8886,6 @@ export interface BrowserProgressPayload {
   message: string
   level: string
 }
-/** ``methods_voice._vr_on_status``; states come from the recorder (idle / listening / transcribing …). */
-export interface VoiceStatusPayload {
-  state: string
-}
-/** ``methods_voice`` voice.record ``on_partial`` — live STT text so far (``stt.streaming``). */
-export interface VoicePartialPayload {
-  text: string
-}
-/** ``methods_voice._vr_transcript`` / ``_deliver_fd_transcript`` / typed stop phrase in methods_prompt. */
-export interface VoiceTranscriptPayload {
-  text?: string | null
-  stop_phrase?: boolean | null
-  typed?: boolean | null
-  no_speech_limit?: boolean | null
-}
 /** ``change_watcher._CHANGE_WATCHES`` payload fn — ``{}`` for every watch except groups/sessions/projects. */
 export type ChangeSignalPayload = Record<string, unknown>
 /** ``change_watcher._sessions_changed_payload``: names affected profile(s), monotonic per-profile ``seq``, and changed/deleted ``session_id``s (or ``full_refresh: true`` when rows cannot be attributed individually). All fields are optional so legacy empty ``{}`` payloads remain valid in both directions. */
@@ -9783,12 +9724,6 @@ export interface RpcMethods {
   'vault.update': { params: VaultUpdateParams; result: VaultUpdateResult }
   /** Best known verification evidence for a cwd/session; read-only, never runs checks. */
   'verification.status': { params: VerificationStatusParams; result: VerificationStatusResult }
-  /** VAD-bounded push-to-talk; the transcript arrives as a voice.transcript event. */
-  'voice.record': { params: VoiceRecordParams; result: VoiceRecordResult }
-  /** /voice parity: report, flip voice mode on/off, or toggle speech output. */
-  'voice.toggle': { params: VoiceToggleParams; result: VoiceToggleResult }
-  /** Speak text through the backend TTS engine (barge-in aware). */
-  'voice.tts': { params: VoiceTtsParams; result: VoiceTtsResult }
   /** Owner only. One request from the gateway to <public_url>/webapp/mcp-oauth/callback with a state nobody issued; Pal's own route answers 400. outcome says reachable, not_reachable, wrong_service or no_address. */
   'webapp.public_url.check': { params: PublicUrlGetParams; result: PublicUrlCheckResult }
   /** Owner only. The gateway's saved public https address (webapp.public_url), whether the Webapp routes that serve the sign-in callbacks are enabled, and a read-only suggestion from the tailnet (null when the Tailscale CLI is absent or fails). */
@@ -10186,9 +10121,6 @@ export const RPC_METHODS = [
   'vault.unlock',
   'vault.update',
   'verification.status',
-  'voice.record',
-  'voice.toggle',
-  'voice.tts',
   'webapp.public_url.check',
   'webapp.public_url.get',
   'webapp.public_url.set',
@@ -10499,7 +10431,7 @@ export interface CanonicalRpcMethods {
   'prompt.resume_queue': { params: CanonicalSessionParams; result: CanonicalSessionHandle }
   /** Hand a still-queued admission's text to the running turn's agent as a steer. The admission reads 'started' with that turn (pending snapshots mark it 'steering') and never runs on its own; it settles terminal 'steered' when the turn completes with its text, else 'interrupted' (its completion frame says 'cancelled', as an interrupted turn's does); a text the turn never consumed goes back to its queue place. Refusals: admission_started, session_idle, steer_unavailable (no agent to take it: the admission stays queued), unsupported_control, not_found. */
   'prompt.steer_queued': { params: CanonicalSteerQueuedParams; result: AdmissionStatus }
-  'prompt.submit': { params: CanonicalSubmitParams; result: CanonicalSubmitResult }
+  'prompt.submit': { params: CanonicalSubmitParams; result: CanonicalSubmitReceipt }
   /** Store this device's APNs token. device_id must be the id declared by client.hello on this connection. push_enabled is false while the install has no push credentials. */
   'push.register': { params: PushRegisterParams; result: PushRegisterResult }
   /** Remove this device's APNs token; removed is false when none was stored. */
@@ -10528,13 +10460,13 @@ export interface CanonicalRpcMethods {
   'session.mutate': { params: SessionMutateParams; result: SessionMutateResult }
   /** Local operator only: the owner deletes the ended sessions `hermes sessions prune` selected, skipping busy sessions and retained reset owners; or the dashboard's bulk delete of named sessions, or its sweep of empty ones. */
   'session.prune': { params: SessionPruneParams; result: SessionPruneResult }
-  'session.redirect': { params: CanonicalCorrectionParams; result: CanonicalCorrectionResult }
+  'session.redirect': { params: CanonicalCorrectionParams; result: CanonicalCorrectionAck }
   'session.resume': { params: CanonicalResumeParams; result: CanonicalSnapshot }
   /** Search a profile's visible conversations by session id, message text and title: id matches first, then message hits, then title matches, one hit per conversation. Internal sessions and hidden sessions other than the canonical Bot Chat never match. */
   'session.search': { params: SessionSearchParams; result: SessionSearchResult }
   /** The session.usage dict on demand: what main's classic CLI read off its agent. */
   'session.stats': { params: SessionStatsParams; result: SessionStats }
-  'session.steer': { params: CanonicalCorrectionParams; result: CanonicalCorrectionResult }
+  'session.steer': { params: CanonicalCorrectionParams; result: CanonicalCorrectionAck }
   'session.timeline': { params: CanonicalTimelineParams; result: CanonicalTimelinePage }
   /** One page of a stored conversation's display rows across its compression lineage (live rows and rows a compaction archived, each logical message once, and each compaction handoff as a `row_kind: 'compaction'` row at its position), from the oldest or the newest. Never attaches the caller. A page holds at most `limit` (1-500) rows, compaction rows included, plus up to 64 tool results of the call at its edge, and at most 2 MiB of JSON, cut between tool groups (a single larger row keeps only its role, kind, time, ids and the head of its text, and carries `truncated`). Oldest order: read on until a page is empty, then poll with the same `next_cursor` for the rows written since; `reset: true` means the rows the cursor covered changed shape, so the reply starts again from the first page. Latest order: read on until `next_cursor` is null; its cursor stays valid across later compactions and turns. A rotated lineage past `sessions.max_resume_messages` pages only its current segment (a cursor from before it crossed, or a latest-order cursor from before a compaction rotated that segment, answers `reset: true`). With `subagent_id`: a delegated child of the session (running: through the parent's roster; finished: through its stored row, when its ancestry reaches this conversation); a foreign or unknown child is `available: false`. Refusals: invalid_params (a cursor issued for another session, child or order, or not by this read), not_found, permission_denied, profile_mismatch. */
   'session.transcript': { params: StoredTranscriptParams; result: StoredTranscriptResult }
@@ -10989,14 +10921,6 @@ export interface BackendGatewayEventMap {
   'tool.progress': ToolProgressPayload
   /** A tool call began (stable id + full args). */
   'tool.start': ToolStartPayload
-  /** Barge-in: the spoken interjection interrupted the turn; no payload. */
-  'voice.interrupted': Record<string, never>
-  /** Live STT text so far while the user is still speaking. */
-  'voice.partial': VoicePartialPayload
-  /** Voice recorder state changed. */
-  'voice.status': VoiceStatusPayload
-  /** A voice capture produced text (or a stop phrase / silence limit). */
-  'voice.transcript': VoiceTranscriptPayload
 }
 export type BackendGatewayEventName = keyof BackendGatewayEventMap
 export const GATEWAY_EVENT_TYPES = [
@@ -11075,9 +10999,5 @@ export const GATEWAY_EVENT_TYPES = [
   'tool.generating',
   'tool.output_risk',
   'tool.progress',
-  'tool.start',
-  'voice.interrupted',
-  'voice.partial',
-  'voice.status',
-  'voice.transcript'
+  'tool.start'
 ] as const satisfies readonly BackendGatewayEventName[]

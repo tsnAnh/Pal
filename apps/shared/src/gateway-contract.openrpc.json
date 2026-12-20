@@ -6811,60 +6811,6 @@
       }
     },
     {
-      "name": "voice.record",
-      "summary": "VAD-bounded push-to-talk; the transcript arrives as a voice.transcript event.",
-      "params": [
-        {
-          "name": "params",
-          "schema": {
-            "$ref": "#/components/schemas/VoiceRecordParams"
-          }
-        }
-      ],
-      "result": {
-        "name": "result",
-        "schema": {
-          "$ref": "#/components/schemas/VoiceRecordResult"
-        }
-      }
-    },
-    {
-      "name": "voice.toggle",
-      "summary": "/voice parity: report, flip voice mode on/off, or toggle speech output.",
-      "params": [
-        {
-          "name": "params",
-          "schema": {
-            "$ref": "#/components/schemas/VoiceToggleParams"
-          }
-        }
-      ],
-      "result": {
-        "name": "result",
-        "schema": {
-          "$ref": "#/components/schemas/VoiceToggleResult"
-        }
-      }
-    },
-    {
-      "name": "voice.tts",
-      "summary": "Speak text through the backend TTS engine (barge-in aware).",
-      "params": [
-        {
-          "name": "params",
-          "schema": {
-            "$ref": "#/components/schemas/VoiceTtsParams"
-          }
-        }
-      ],
-      "result": {
-        "name": "result",
-        "schema": {
-          "$ref": "#/components/schemas/VoiceTtsResult"
-        }
-      }
-    },
-    {
       "name": "webapp.public_url.check",
       "summary": "Owner only. One request from the gateway to <public_url>/webapp/mcp-oauth/callback with a state nobody issued; Pal's own route answers 400. outcome says reachable, not_reachable, wrong_service or no_address.",
       "params": [
@@ -14113,18 +14059,6 @@
         "title": "CanonicalCorrectionParams",
         "type": "object"
       },
-      "CanonicalCorrectionResult": {
-        "anyOf": [
-          {
-            "$ref": "#/components/schemas/CanonicalCorrectionAck"
-          },
-          {
-            "$ref": "#/components/schemas/CanonicalVoiceStopped"
-          }
-        ],
-        "description": "``session.steer`` / ``session.redirect``: the correction verdict, or ``{voice_stopped: true}``\nwhen the busy-time text was a bare stop phrase that ended the LOCAL voice chat.",
-        "title": "CanonicalCorrectionResult"
-      },
       "CanonicalCreateParams": {
         "additionalProperties": false,
         "properties": {
@@ -17770,18 +17704,6 @@
         "title": "CanonicalSubmitReceipt",
         "type": "object"
       },
-      "CanonicalSubmitResult": {
-        "anyOf": [
-          {
-            "$ref": "#/components/schemas/CanonicalSubmitReceipt"
-          },
-          {
-            "$ref": "#/components/schemas/CanonicalVoiceStopped"
-          }
-        ],
-        "description": "``prompt.submit``: the admission receipt, or ``{voice_stopped: true}``.",
-        "title": "CanonicalSubmitResult"
-      },
       "CanonicalTimelineEntry": {
         "additionalProperties": false,
         "properties": {
@@ -18092,22 +18014,6 @@
           }
         },
         "title": "CanonicalTurnAuthor",
-        "type": "object"
-      },
-      "CanonicalVoiceStopped": {
-        "additionalProperties": false,
-        "description": "A bare stop phrase typed while the session's voice chat is on: the chat ended, nothing was\nadmitted (TUI-26).",
-        "properties": {
-          "voice_stopped": {
-            "const": true,
-            "title": "Voice Stopped",
-            "type": "boolean"
-          }
-        },
-        "required": [
-          "voice_stopped"
-        ],
-        "title": "CanonicalVoiceStopped",
         "type": "object"
       },
       "Capabilities": {
@@ -53191,7 +53097,7 @@
       },
       "PromptSubmitResult": {
         "additionalProperties": false,
-        "description": "``status`` is absent only on the typed-stop-phrase reply (``voice_stopped``). After a\ntruncation the survivor row ids let the client rebind its cached ``rowId``s (``None`` map\nentries: drop the cached id). ``turn_isolation`` marks a compute-host dispatch.",
+        "description": "After a truncation the survivor row ids let the client rebind its cached ``rowId``s (``None`` map\nentries: drop the cached id). ``turn_isolation`` marks a compute-host dispatch.",
         "properties": {
           "status": {
             "anyOf": [
@@ -53203,18 +53109,6 @@
               }
             ],
             "default": null
-          },
-          "voice_stopped": {
-            "anyOf": [
-              {
-                "type": "boolean"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "default": null,
-            "title": "Voice Stopped"
           },
           "user_row_id": {
             "anyOf": [
@@ -70326,319 +70220,6 @@
         "title": "VoiceAside",
         "type": "object"
       },
-      "VoicePartialPayload": {
-        "additionalProperties": false,
-        "description": "``methods_voice`` voice.record ``on_partial`` \u2014 live STT text so far (``stt.streaming``).",
-        "properties": {
-          "text": {
-            "title": "Text",
-            "type": "string"
-          }
-        },
-        "required": [
-          "text"
-        ],
-        "title": "VoicePartialPayload",
-        "type": "object"
-      },
-      "VoiceRecordAction": {
-        "enum": [
-          "start",
-          "stop"
-        ],
-        "title": "VoiceRecordAction",
-        "type": "string"
-      },
-      "VoiceRecordParams": {
-        "additionalProperties": false,
-        "properties": {
-          "action": {
-            "$ref": "#/components/schemas/VoiceRecordAction",
-            "default": "start"
-          },
-          "session_id": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "default": null,
-            "title": "Session Id"
-          },
-          "profile": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "default": null,
-            "title": "Profile"
-          }
-        },
-        "title": "VoiceRecordParams",
-        "type": "object"
-      },
-      "VoiceRecordResult": {
-        "additionalProperties": false,
-        "properties": {
-          "status": {
-            "$ref": "#/components/schemas/VoiceRecordStatus"
-          }
-        },
-        "required": [
-          "status"
-        ],
-        "title": "VoiceRecordResult",
-        "type": "object"
-      },
-      "VoiceRecordStatus": {
-        "enum": [
-          "recording",
-          "stopped",
-          "busy"
-        ],
-        "title": "VoiceRecordStatus",
-        "type": "string"
-      },
-      "VoiceStatusPayload": {
-        "additionalProperties": false,
-        "description": "``methods_voice._vr_on_status``; states come from the recorder (idle / listening / transcribing \u2026).",
-        "properties": {
-          "state": {
-            "title": "State",
-            "type": "string"
-          }
-        },
-        "required": [
-          "state"
-        ],
-        "title": "VoiceStatusPayload",
-        "type": "object"
-      },
-      "VoiceToggleAction": {
-        "enum": [
-          "status",
-          "on",
-          "off",
-          "tts"
-        ],
-        "title": "VoiceToggleAction",
-        "type": "string"
-      },
-      "VoiceToggleParams": {
-        "additionalProperties": false,
-        "properties": {
-          "action": {
-            "$ref": "#/components/schemas/VoiceToggleAction",
-            "default": "status"
-          },
-          "profile": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "default": null,
-            "title": "Profile"
-          }
-        },
-        "title": "VoiceToggleParams",
-        "type": "object"
-      },
-      "VoiceToggleResult": {
-        "additionalProperties": false,
-        "description": "``methods_voice.py::_voice_status_payload`` (+ the requirements probe on ``status``, the spoken\nstop hint on ``on``).",
-        "properties": {
-          "enabled": {
-            "title": "Enabled",
-            "type": "boolean"
-          },
-          "record_key": {
-            "title": "Record Key",
-            "type": "string"
-          },
-          "tts": {
-            "title": "Tts",
-            "type": "boolean"
-          },
-          "stop_hint": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "default": null,
-            "title": "Stop Hint"
-          },
-          "available": {
-            "anyOf": [
-              {
-                "type": "boolean"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "default": null,
-            "title": "Available"
-          },
-          "audio_available": {
-            "anyOf": [
-              {
-                "type": "boolean"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "default": null,
-            "title": "Audio Available"
-          },
-          "stt_available": {
-            "anyOf": [
-              {
-                "type": "boolean"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "default": null,
-            "title": "Stt Available"
-          },
-          "details": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "default": null,
-            "title": "Details"
-          }
-        },
-        "required": [
-          "enabled",
-          "record_key",
-          "tts"
-        ],
-        "title": "VoiceToggleResult",
-        "type": "object"
-      },
-      "VoiceTranscriptPayload": {
-        "additionalProperties": false,
-        "description": "``methods_voice._vr_transcript`` / ``_deliver_fd_transcript`` / typed stop phrase in methods_prompt.",
-        "properties": {
-          "text": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "default": null,
-            "title": "Text"
-          },
-          "stop_phrase": {
-            "anyOf": [
-              {
-                "type": "boolean"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "default": null,
-            "title": "Stop Phrase"
-          },
-          "typed": {
-            "anyOf": [
-              {
-                "type": "boolean"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "default": null,
-            "title": "Typed"
-          },
-          "no_speech_limit": {
-            "anyOf": [
-              {
-                "type": "boolean"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "default": null,
-            "title": "No Speech Limit"
-          }
-        },
-        "title": "VoiceTranscriptPayload",
-        "type": "object"
-      },
-      "VoiceTtsParams": {
-        "additionalProperties": false,
-        "description": "``text`` is spoken; ``stop`` cuts what this host is reading instead (read-aloud turned off).",
-        "properties": {
-          "text": {
-            "default": "",
-            "title": "Text",
-            "type": "string"
-          },
-          "stop": {
-            "default": false,
-            "title": "Stop",
-            "type": "boolean"
-          },
-          "profile": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "default": null,
-            "title": "Profile"
-          }
-        },
-        "title": "VoiceTtsParams",
-        "type": "object"
-      },
-      "VoiceTtsResult": {
-        "additionalProperties": false,
-        "properties": {
-          "status": {
-            "title": "Status",
-            "type": "string"
-          }
-        },
-        "required": [
-          "status"
-        ],
-        "title": "VoiceTtsResult",
-        "type": "object"
-      },
       "WaitBarrierTarget": {
         "additionalProperties": false,
         "properties": {
@@ -74224,7 +73805,7 @@
       "result": {
         "name": "result",
         "schema": {
-          "$ref": "#/components/schemas/CanonicalSubmitResult"
+          "$ref": "#/components/schemas/CanonicalSubmitReceipt"
         }
       }
     },
@@ -74530,7 +74111,7 @@
       "result": {
         "name": "result",
         "schema": {
-          "$ref": "#/components/schemas/CanonicalCorrectionResult"
+          "$ref": "#/components/schemas/CanonicalCorrectionAck"
         }
       }
     },
@@ -74602,7 +74183,7 @@
       "result": {
         "name": "result",
         "schema": {
-          "$ref": "#/components/schemas/CanonicalCorrectionResult"
+          "$ref": "#/components/schemas/CanonicalCorrectionAck"
         }
       }
     },
@@ -76169,55 +75750,6 @@
           "name": "payload",
           "schema": {
             "$ref": "#/components/schemas/ToolStartPayload"
-          }
-        }
-      ]
-    },
-    {
-      "name": "voice.interrupted",
-      "summary": "Barge-in: the spoken interjection interrupted the turn; no payload.",
-      "params": [
-        {
-          "name": "payload",
-          "schema": {
-            "type": "object",
-            "additionalProperties": false
-          }
-        }
-      ]
-    },
-    {
-      "name": "voice.partial",
-      "summary": "Live STT text so far while the user is still speaking.",
-      "params": [
-        {
-          "name": "payload",
-          "schema": {
-            "$ref": "#/components/schemas/VoicePartialPayload"
-          }
-        }
-      ]
-    },
-    {
-      "name": "voice.status",
-      "summary": "Voice recorder state changed.",
-      "params": [
-        {
-          "name": "payload",
-          "schema": {
-            "$ref": "#/components/schemas/VoiceStatusPayload"
-          }
-        }
-      ]
-    },
-    {
-      "name": "voice.transcript",
-      "summary": "A voice capture produced text (or a stop phrase / silence limit).",
-      "params": [
-        {
-          "name": "payload",
-          "schema": {
-            "$ref": "#/components/schemas/VoiceTranscriptPayload"
           }
         }
       ]

@@ -352,7 +352,7 @@ def classic(written, monkeypatch):
     cli.program_resume_enabled = cli._program_resume_interactive = True
     cli.session_id, cli._session_db, cli.agent = "s1", _Store(), None
     cli._should_exit = cli._viewer_disconnected = cli._terminal_io_broken = False
-    cli._pending_relaunch, cli._voice_recorder, cli._program_status_closed = None, None, True
+    cli._pending_relaunch, cli._program_status_closed = None, True
     for hook in ("_persist_active_session_before_close", "_print_exit_summary",
                  "_release_active_session"):
         setattr(cli, hook, lambda: None)

@@ -41,7 +41,7 @@ def _session(agent, **extra):
 def turn_env(monkeypatch, tmp_path):
     monkeypatch.setattr(srv.threading, "Thread", _InlineThread)
     for name in ("_emit", "_wire_callbacks", "_sync_agent_model_with_config", "_register_session_cwd",
-                 "_tts_stream_begin", "_sync_session_key_after_compress"):
+                 "_sync_session_key_after_compress"):
         monkeypatch.setattr(srv, name, lambda *a, **k: None)
     monkeypatch.setattr(srv, "_session_cwd", lambda session: str(tmp_path))
     monkeypatch.setattr(srv, "_get_usage", lambda agent: {})
@@ -135,7 +135,7 @@ def test_each_queued_prompt_reaches_the_plugin_with_its_own_raw_text(turn_env):
 def test_the_compute_host_child_derives_the_typed_message_from_the_frame_text(monkeypatch, tmp_path):
     from tests.waiting import wait_until
 
-    for name in ("_wire_callbacks", "_register_session_cwd", "_tts_stream_begin", "_sync_session_key_after_compress"):
+    for name in ("_wire_callbacks", "_register_session_cwd", "_sync_session_key_after_compress"):
         monkeypatch.setattr(srv, name, lambda *a, **k: None)
     monkeypatch.setattr(srv, "_sync_agent_model_with_config", lambda sid, session: None)
     monkeypatch.setattr(srv, "_session_cwd", lambda session: str(tmp_path))

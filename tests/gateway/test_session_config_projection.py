@@ -18,13 +18,13 @@ def test_client_config_projection_keeps_session_policy_and_secrets_private(tmp_p
                                  toolsets=[], reasoning='low'))['result']['session_id']
                 import hermes_yaml as yaml
                 config = yaml.safe_load((home / 'config.yaml').read_text())
-                config.update(voice={'record_key': 'ctrl+r', 'submit_mode': 'draft', 'api_key': 'PRIVATE_VOICE'},
+                config.update(voice={'auto_tts': True, 'api_key': 'PRIVATE_VOICE'},
                               paste_collapse_threshold=12)
                 config['display'].update(tui_theme='light', bell_on_complete=True)
                 (home / 'config.yaml').write_text(yaml.safe_dump(config))
                 before = (home / 'config.yaml').read_bytes()
                 full = await rpc(ws, 'config.get', key='full', session_id=sid)
-                assert full.get('result', {}).get('config', {}).get('voice', {}).get('record_key') == 'ctrl+r', full
+                assert full.get('result', {}).get('config', {}).get('voice') == {'auto_tts': True}, full
                 assert 'PRIVATE_VOICE' not in json.dumps(full)
                 assert full['result']['config']['display']['bell_on_complete'] is True
                 # The user's settings, not DEFAULT_CONFIG: an unset display.streaming stays unset.
@@ -35,7 +35,7 @@ def test_client_config_projection_keeps_session_policy_and_secrets_private(tmp_p
                 (home / 'config.yaml').write_text(yaml.safe_dump(config))
                 before = (home / 'config.yaml').read_bytes()
                 assert (await rpc(ws, 'config.get', key='mtime', session_id=sid))['result']['mcp_rev'] == mtime['mcp_rev']
-                assert (await rpc(ws, 'config.get', key='full'))['result']['config']['voice']['record_key'] == 'ctrl+r'
+                assert (await rpc(ws, 'config.get', key='full'))['result']['config']['voice'] == {'auto_tts': True}
                 assert (await rpc(ws, 'config.get', key='reasoning', session_id=sid))['result']['value'] == 'low'
                 assert (await rpc(ws, 'config.get', key='project', session_id=sid, cwd=str(home)))['result']['cwd'] == str(home)
                 assert (await rpc(ws, 'config.get', key='theme'))['result']['value'] == 'light'

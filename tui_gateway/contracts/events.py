@@ -784,38 +784,6 @@ class BrowserProgressPayload(Payload):
 event("browser.progress", BrowserProgressPayload, doc="Browser (CDP) connect / install progress line.")
 
 
-# ── voice ─────────────────────────────────────────────────────────────────────────────────────
-
-
-event("voice.interrupted", None, doc="Barge-in: the spoken interjection interrupted the turn; no payload.")
-
-
-class VoiceStatusPayload(Payload):
-    """``methods_voice._vr_on_status``; states come from the recorder (idle / listening / transcribing …)."""
-
-    state: str
-
-
-class VoicePartialPayload(Payload):
-    """``methods_voice`` voice.record ``on_partial`` — live STT text so far (``stt.streaming``)."""
-
-    text: str
-
-
-class VoiceTranscriptPayload(Payload):
-    """``methods_voice._vr_transcript`` / ``_deliver_fd_transcript`` / typed stop phrase in methods_prompt."""
-
-    text: str | None = None
-    stop_phrase: bool | None = None
-    typed: bool | None = None
-    no_speech_limit: bool | None = None
-
-
-event("voice.status", VoiceStatusPayload, doc="Voice recorder state changed.")
-event("voice.partial", VoicePartialPayload, doc="Live STT text so far while the user is still speaking.")
-event("voice.transcript", VoiceTranscriptPayload, doc="A voice capture produced text (or a stop phrase / silence limit).")
-
-
 # ── change watcher signals (payload is {} today) ─────────────────────────────────────────────
 
 
@@ -902,6 +870,5 @@ __all__ = [
     "TerminalOutputPayload", "TodoUpdatedPayload", "ToolCompletePayload",
     "ToolGeneratingPayload", "ToolLabel", "ToolLabelKind", "ToolOutputRiskPayload", "ToolProgressPayload",
     "ToolStartPayload",
-    "TurnStatus", "VoicePartialPayload", "VoiceStatusPayload",
-    "VoiceTranscriptPayload",
+    "TurnStatus",
 ]

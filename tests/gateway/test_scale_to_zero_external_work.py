@@ -91,7 +91,6 @@ def _dashboard_backend(home, mode, outcome, channel):
             patch.setattr(server, "_sync_agent_model_with_config", lambda *_a: None)
             patch.setattr(server, "_session_cwd", lambda _session: home)
             patch.setattr(server, "_register_session_cwd", lambda _session: None)
-            patch.setattr(server, "_tts_stream_begin", lambda: None)
             patch.setattr(
                 server, "_sync_session_key_after_compress", lambda *_a, **_k: None
             )

@@ -63,7 +63,6 @@ def _recover_unreachable_compute_host_turn(sid: str, session: dict, inflight_at_
 
 @method("session.interrupt")
 def _(rid, params: dict) -> dict:
-    _tts_stream_stop()  # keypress barge-in also silences streaming TTS (voice is process-global)
     session, err = _sess_nowait(params, rid)
     if err:
         return err
