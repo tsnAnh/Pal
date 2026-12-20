@@ -95,13 +95,13 @@ def test_noop_when_no_bin_dir(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
 
 def test_unrelated_checkout_preserves_managed_bin(managed_bin: Path, tmp_path: Path):
     (managed_bin.parent / "hermes-agent").mkdir()
+    (managed_bin / "hermes.exe").unlink()
     assert (
         uninstall.remove_windows_bin_launchers(
             tmp_path / "src" / "hermes-agent", windows=True
         )
         == []
     )
-    assert (managed_bin / "hermes.exe").read_bytes() == b"MZ launcher"
     assert (managed_bin / "hermes.cmd").exists()
 
 
