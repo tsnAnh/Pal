@@ -613,7 +613,7 @@ def test_oxlint_job_passes_when_every_changed_file_is_ignored_by_the_workspace_c
     if shutil.which("node") is None or not oxlint.is_file():
         pytest.skip("node + root node_modules (just js-install) are needed to run the real oxlint")
     changed = ["apps/shared/src/gateway-contract.generated.ts"]
-    jobs, _notices = pre_push._plan_js_jobs(REPO, changed, set(changed), "HEAD", has_js_tools=True, oxlint_bin=oxlint)
+    jobs, _notices = pre_push._plan_js_jobs(REPO, changed, set(changed), has_js_tools=True, oxlint_bin=oxlint)
     (job,) = [j for j in jobs if j.label.startswith("oxlint (shared")]
     proc = subprocess.run(job.argv, cwd=job.cwd, capture_output=True, text=True, stdin=subprocess.DEVNULL, timeout=120, check=False)
     assert proc.returncode == 0, proc.stdout + proc.stderr
