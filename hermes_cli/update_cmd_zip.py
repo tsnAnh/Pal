@@ -37,7 +37,7 @@ _ZIP_PRESERVED_TOP_LEVEL = {"venv", ".venv", "node_modules", ".git", ".env"}
 
 # Gitignored build outputs the source ZIP never ships, nested under top-level entries the swap replaces
 # (so `_ZIP_PRESERVED_TOP_LEVEL` cannot shield them): the packaged Desktop app, its renderer bundle,
-# and the TUI and dashboard bundles. The dirty-tree guard admits them
+# and the dashboard bundle. The dirty-tree guard admits them
 # and `_stage_entries` grafts the live copies into the staged tree so the swap keeps them (#90495).
 # Workspace node_modules are not carried: they hold only pnpm's links into the root virtual store, and
 # Windows links are junctions, which the copy turns into real directories that no longer resolve their
@@ -45,7 +45,6 @@ _ZIP_PRESERVED_TOP_LEVEL = {"venv", ".venv", "node_modules", ".git", ".env"}
 _ZIP_PRESERVED_NESTED = {
     "apps": ("desktop/release", "desktop/dist", "desktop/dist-webapp", "desktop/build"),
     "hermes_cli": ("web_dist",),
-    "ui-tui": ("dist", "packages/hermes-ink/dist"),
 }
 
 _STASH_HINT = "  Stash or commit your changes, then rerun `hermes update`."
@@ -71,7 +70,7 @@ def _atomic_replace_dir(src: str, dst: str) -> None:
     The naive ``rmtree(dst); copytree(src, dst)`` has a destructive window: if the copy fails partway
     (common on the Windows ZIP-update path, which only runs because file I/O is already flaky on that
     machine), the old directory is already gone and nothing replaced it — the install is left with a deleted
-    tree (issue #49145, where ``ui-tui/`` vanished and broke the TUI).
+    tree (issue #49145).
     Now a thin single-entry alias over the two-phase helpers below, which generalise the same
     stage-then-swap discipline across every entry the ZIP update touches (#76104).
     """

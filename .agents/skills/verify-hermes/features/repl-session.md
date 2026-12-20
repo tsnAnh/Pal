@@ -26,4 +26,4 @@ Preconditions:
 
 ## Gotchas
 
-- `hermes --tui` does not start under this harness. The sandbox disables lazy installs, and the TUI needs the PM-managed `node`. Report the Ink TUI as unverified, do not substitute the REPL.
+- `hermes` with no subcommand always opens this classic REPL; there is no other interactive terminal UI to fall back to.

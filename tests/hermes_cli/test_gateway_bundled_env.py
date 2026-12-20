@@ -33,11 +33,11 @@ class TestBundledResourceEnvPropagation:
         self._clear_bundled_env(monkeypatch)
         monkeypatch.setattr(gateway_cli, "get_systemd_unit_path", lambda system=False: tmp_path / "hermes-gateway.service")
         monkeypatch.setenv("HERMES_BUNDLED_PLUGINS", '/opt/he"rmes/plu%gins')
-        monkeypatch.setenv("HERMES_TUI_DIR", "/opt/tui")
+        monkeypatch.setenv("HERMES_BUNDLED_SKILLS", "/opt/skills")
         unit = gateway_cli.generate_systemd_unit(system=False)
         # systemd quoting: \\ and " escaped, % doubled to defeat specifier expansion.
         assert 'Environment="HERMES_BUNDLED_PLUGINS=/opt/he\\"rmes/plu%%gins"' in unit
-        assert 'Environment="HERMES_TUI_DIR=/opt/tui"' in unit
+        assert 'Environment="HERMES_BUNDLED_SKILLS=/opt/skills"' in unit
         # Injected between HERMES_SUPERVISED_CHILD and Restart=always, not elsewhere.
         body = unit.split('Environment="HERMES_SUPERVISED_CHILD=1"', 1)[1]
         assert body.index("HERMES_BUNDLED_PLUGINS") < body.index("Restart=always")
@@ -121,6 +121,6 @@ class TestBundledResourceEnvPropagation:
         plist_path = tmp_path / "gw.plist"
         monkeypatch.setattr(gateway_cli, "get_launchd_plist_path", lambda: plist_path)
         plist_path.write_text("<plist><dict><key>A</key><string>a & b</string></dict></plist>", encoding="utf-8")
-        monkeypatch.setenv("HERMES_TUI_DIR", "/opt/tui")
+        monkeypatch.setenv("HERMES_BUNDLED_SKILLS", "/opt/skills")
         env = plistlib.loads(generate_launchd_plist().encode("utf-8"))["EnvironmentVariables"]
-        assert env["HERMES_TUI_DIR"] == "/opt/tui"
+        assert env["HERMES_BUNDLED_SKILLS"] == "/opt/skills"

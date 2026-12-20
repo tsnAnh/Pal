@@ -208,7 +208,6 @@ def test_clt_stub_never_spawns_web_boot_and_auxiliary_git_callers(tmp_path, monk
         dump,
         git_credentials,
         main as hermes_main,
-        main_tui_launch,
         source_check,
     )
     from hermes_cli.web_routers import files as web_files
@@ -242,7 +241,6 @@ def test_clt_stub_never_spawns_web_boot_and_auxiliary_git_callers(tmp_path, monk
     assert working_diff._run(["diff"], str(repo)) == (127, "")
     assert dump._git_output(repo, "rev-parse", "HEAD") == ""
     assert git_credentials._credential_fill("https://github.com/NousResearch/hermes-agent") is None
-    assert main_tui_launch._restore_tui_workspace(repo / "ui-tui") is False
     assert boot_bootstrap.read_git_head(repo) is None
 
     assert not spawn_log.exists(), f"git stub was spawned: {spawn_log.read_text()}"

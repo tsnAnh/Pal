@@ -119,12 +119,12 @@ def read_active_work(home: Optional[Path] = None) -> Optional[list]:
         return None
 
 
-def _tui_command(home: Optional[Path]) -> str:
-    """The TUI command that opens *home*'s profile: a bare ``hermes`` opens the default one."""
+def _chat_command(home: Optional[Path]) -> str:
+    """The chat command that opens *home*'s profile: a bare ``hermes`` opens the default one."""
     from hermes_constants import profile_name_for_home
 
     name = profile_name_for_home(home)
-    return f"hermes -p {name} --tui" if name and name != "default" else "hermes --tui"
+    return f"hermes -p {name}" if name and name != "default" else "hermes"
 
 
 def format_drain_report(work: Optional[list], *, remaining_s: float, home: Optional[Path] = None) -> str:
@@ -142,7 +142,7 @@ def format_drain_report(work: Optional[list], *, remaining_s: float, home: Optio
             # The draining gateway stays reachable for this (#139041): a chat turn parked on an
             # approval/clarify is answered from a client, not waited out.
             lines.append("     a chat turn waiting on an approval or clarify question can be answered now: "
-                         f"open it with `{_tui_command(home)}` (resume the session)")
+                         f"open it with `{_chat_command(home)}` (resume the session)")
         lines.append("     finish or kill the work above to restart now, or `hermes update --force` "
                      "to stop it now")
     return "\n".join(lines)

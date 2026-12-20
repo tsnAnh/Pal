@@ -7,11 +7,8 @@
     "preinstall": "node -e \"const ua=(process.env.npm_config_user_agent||'').split(' ')[0];let pin,why;try{pin=require('./pm/lock.json').packages.pnpm.version}catch(e){why=e.code||e.message}if(typeof pin==='string'&&ua==='pnpm/'+pin)process.exit(0);console.error(typeof pin==='string'?'This repository installs with pnpm '+pin+' (pm/lock.json), found '+(ua||'no user agent')+': source ./activate (PowerShell: . ./activate.ps1) provides it, then run pnpm install --frozen-lockfile':'pm/lock.json pins no pnpm'+(why?' ('+why+')':'')+': restore it from git');process.exit(1)\"",
     "postinstall": "echo '✅ Node dependencies installed. Run: python run_agent.py --help'",
     "install:root": "pnpm install --filter .",
-    "install:tui": "pnpm install --filter hermes-tui...",
     "audit:root": "pnpm audit --filter .",
-    "audit:tui": "pnpm audit --filter hermes-tui",
     "audit:fix:root": "pnpm audit --fix --filter .",
-    "audit:fix:tui": "pnpm audit --fix --filter hermes-tui",
     "check": "pnpm -r check",
     "fix": "pnpm -r fix",
     "prepare": "node -e \"const {existsSync}=require('fs');const {spawnSync}=require('child_process');const ci=process.env.CI;if(ci&&ci!=='0'&&ci!=='false')process.exit(0);if(existsSync('.git'))spawnSync('lefthook',['install'],{stdio:'inherit',shell:true})\""

@@ -48,9 +48,7 @@ def verify_products(root: Path, desktop: str, node: Path | None = None) -> None:
             raise RuntimeError("desktop executable is missing or empty")
     if node is None:
         return  # Historical builds have no compiler receipt contract.
-    products = [("tui", root / "ui-tui/dist")]
-    if desktop == "present":
-        products.extend(("desktop", out) for out in outputs)
+    products = [("desktop", out) for out in outputs] if desktop == "present" else []
     for product, out in products:
         result = subprocess.run(
             [str(node), str(root / "scripts/build/freshness.mjs"),

@@ -7,7 +7,7 @@ rebound onto server.py's globals (method_ctx.bind_module) and reference them bar
 from .method_ctx import HandlerRegistry, bind_module
 
 _registry = HandlerRegistry()
-# Mirrors ui-tui/src/config/limits.ts INLINE_IMAGE_MAX_COLS/ROWS: no client gets a bigger preview.
+# No client gets a bigger preview.
 _MAX_PREVIEW_COLS = 64
 _MAX_PREVIEW_ROWS = 16
 method = _registry.method

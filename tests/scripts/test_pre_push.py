@@ -53,14 +53,11 @@ def _init_repo(tmp_path: Path) -> Path:
     return repo
 
 
-def test_plan_checks_handles_dependents_deletions_and_package_owned_typecheck(tmp_path):
+def test_plan_checks_handles_deletions_and_package_owned_typecheck(tmp_path):
     repo = tmp_path / "repo"
     for rel in (
         "pkg/mod.py",
         "apps/shared/src/format.ts",
-        "ui-tui/packages/hermes-ink/src/box.ts",
-        "ui-tui/src/app.tsx",
-        "scripts/ci/oxlint-check.mjs",
         "scripts/check_no_tmp_literals.py",
         "scripts/check",
         "node_modules/oxlint/bin/oxlint",
@@ -69,26 +66,22 @@ def test_plan_checks_handles_dependents_deletions_and_package_owned_typecheck(tm
         p.parent.mkdir(parents=True, exist_ok=True)
         p.write_text("", encoding="utf-8")
 
-    # Editing apps/shared expands typecheck to its dependent workspace (ui-tui)
-    # via package-owned `pnpm --dir <ws> run typecheck`, while oxlint stays scoped to shared.
+    # Editing apps/shared runs its package-owned `pnpm --dir <ws> run typecheck` and oxlint on it.
     shared_jobs, shared_notes = pre_push.plan_checks(
         repo, ["apps/shared/src/format.ts"], "base", "head", ruff_cmd=["ruff"], has_js_tools=True
     )
     shared_labels = [j.label for j in shared_jobs]
     assert not shared_notes
     assert "oxlint (shared, 1 file(s))" in shared_labels
-    assert not any(label.startswith("oxlint (ui-tui") for label in shared_labels)
-    for ws in ("shared", "ui-tui"):
-        assert f"typecheck ({ws})" in shared_labels
-    tc_job = next(j for j in shared_jobs if j.label == "typecheck (ui-tui)")
-    assert tc_job.argv == ("pnpm", "--dir", "ui-tui", "run", "typecheck")
+    tc_job = next(j for j in shared_jobs if j.label == "typecheck (shared)")
+    assert tc_job.argv == ("pnpm", "--dir", "apps/shared", "run", "typecheck")
 
     # Deleting a TS module (path absent on disk) still triggers workspace typecheck, not 0 checks.
     del_jobs, _ = pre_push.plan_checks(
-        repo, ["ui-tui/src/deleted.ts"], "base", "head", ruff_cmd=["ruff"], has_js_tools=True
+        repo, ["apps/shared/src/deleted.ts"], "base", "head", ruff_cmd=["ruff"], has_js_tools=True
     )
     del_labels = [j.label for j in del_jobs]
-    assert "typecheck (ui-tui)" in del_labels
+    assert "typecheck (shared)" in del_labels
     assert not any(label.startswith("oxlint (") for label in del_labels)
 
     # no-tmp delegates to --base (preserving exclusions and _BASELINE) and profile-archives is not disk-walked.
@@ -214,20 +207,20 @@ def test_snapshot_fallback_runs_js_lane_isolated_from_dirty_or_other_checkout(tm
     (repo / "scripts/check").write_text("#!/usr/bin/env python3\nimport sys\nsys.exit(0)\n", encoding="utf-8")
     (repo / "apps/shared/src").mkdir(parents=True)
     (repo / "apps/shared/src/ok.ts").write_text("export const x: number = 1;\n", encoding="utf-8")
-    (repo / "ui-tui/src").mkdir(parents=True)
-    (repo / "ui-tui/src/app.ts").write_text("export const a: number = 1;\n", encoding="utf-8")
+    (repo / "tests-js").mkdir(parents=True)
+    (repo / "tests-js/app.ts").write_text("export const a: number = 1;\n", encoding="utf-8")
     _git(repo, "add", "--all")
     _git(repo, "commit", "-q", "-m", "base with workspaces")
     base_sha = _git(repo, "rev-parse", "HEAD")
     _git(repo, "update-ref", "refs/remotes/origin/main", base_sha)
 
-    # Create mock node_modules with a workspace symlink ui-tui/node_modules/@hermes/shared -> apps/shared.
+    # Create mock node_modules with a workspace symlink tests-js/node_modules/@hermes/shared -> apps/shared.
     (repo / "node_modules/oxlint/bin").mkdir(parents=True)
     (repo / "node_modules/oxlint/bin/oxlint").write_text("", encoding="utf-8")
-    (repo / "ui-tui/node_modules/@hermes").mkdir(parents=True)
+    (repo / "tests-js/node_modules/@hermes").mkdir(parents=True)
     pre_push._symlink_path(
         repo / "apps/shared",
-        repo / "ui-tui/node_modules/@hermes/shared",
+        repo / "tests-js/node_modules/@hermes/shared",
         is_dir=True,
     )
     (repo / ".gitignore").write_text("node_modules/\n", encoding="utf-8")
@@ -236,9 +229,9 @@ def test_snapshot_fallback_runs_js_lane_isolated_from_dirty_or_other_checkout(tm
     base_sha = _git(repo, "rev-parse", "HEAD")
     _git(repo, "update-ref", "refs/remotes/origin/main", base_sha)
 
-    # Commit a TS change in ui-tui on a feature branch.
+    # Commit a TS change in tests-js on a feature branch.
     _git(repo, "checkout", "-q", "-b", "feat-ts")
-    (repo / "ui-tui/src/app.ts").write_text("export const a: number = 'bad';\n", encoding="utf-8")
+    (repo / "tests-js/app.ts").write_text("export const a: number = 'bad';\n", encoding="utf-8")
     _git(repo, "commit", "-q", "-am", "ts change")
     feat_sha = _git(repo, "rev-parse", "HEAD")
 
@@ -253,14 +246,14 @@ def test_snapshot_fallback_runs_js_lane_isolated_from_dirty_or_other_checkout(tm
         for job in jobs:
             snap_root = job.cwd if job.label.startswith("typecheck") else job.cwd.parent
             untracked_visible = (snap_root / "untracked_noise.txt").exists()
-            shared_link = (snap_root / "ui-tui/node_modules/@hermes/shared").resolve()
+            shared_link = (snap_root / "tests-js/node_modules/@hermes/shared").resolve()
             observed.append((job.label, snap_root, untracked_visible, shared_link))
         return 1  # Simulate TS2322 failure
 
     monkeypatch.setattr(pre_push, "_execute_jobs", fake_execute)
     monkeypatch.setattr("sys.stdin", io.StringIO(f"refs/heads/feat-ts {feat_sha} refs/heads/feat-ts {base_sha}\n"))
     assert pre_push.main(["--repo", str(repo), "--from-stdin"]) == 1
-    assert any(label == "typecheck (ui-tui)" for label, _, _, _ in observed)
+    assert any(label == "typecheck (tests-js)" for label, _, _, _ in observed)
     for _label, snap_root, untracked_visible, shared_link in observed:
         assert snap_root != repo.resolve()
         assert not untracked_visible
@@ -272,14 +265,14 @@ def test_snapshot_fallback_runs_js_lane_isolated_from_dirty_or_other_checkout(tm
     observed.clear()
     monkeypatch.setattr("sys.stdin", io.StringIO(f"refs/heads/feat-ts {feat_sha} refs/heads/feat-ts {base_sha}\n"))
     assert pre_push.main(["--repo", str(repo), "--from-stdin"]) == 1
-    assert any(label == "typecheck (ui-tui)" for label, _, _, _ in observed)
+    assert any(label == "typecheck (tests-js)" for label, _, _, _ in observed)
 
     # Windows directory junctions (where is_symlink() is False) must also redirect into the snapshot.
     snap = tmp_path / "junction-snap"
     (snap / "apps/shared").mkdir(parents=True)
-    (snap / "ui-tui/node_modules/@hermes").mkdir(parents=True)
-    dest = snap / "ui-tui/node_modules/@hermes/shared"
-    entry = repo / "ui-tui/node_modules/@hermes/shared"
+    (snap / "tests-js/node_modules/@hermes").mkdir(parents=True)
+    dest = snap / "tests-js/node_modules/@hermes/shared"
+    entry = repo / "tests-js/node_modules/@hermes/shared"
     monkeypatch.setattr(Path, "is_symlink", lambda _self: False)
     monkeypatch.setattr(pre_push, "is_junction", lambda p: p == entry)
     pre_push._mirror_nm_entry(
@@ -503,8 +496,8 @@ def test_untracked_files_keep_python_push_fast_but_snapshot_js_push(tmp_path, mo
     (repo / "scripts/ci").mkdir(parents=True, exist_ok=True)
     shutil.copy2(REPO / "scripts/ci/check_blob_size.py", repo / "scripts/ci/check_blob_size.py")
     (repo / "scripts/check").write_text("#!/usr/bin/env python3\nimport sys\nsys.exit(0)\n", encoding="utf-8")
-    (repo / "ui-tui/src").mkdir(parents=True)
-    (repo / "ui-tui/src/app.ts").write_text("export const v: number = 1;\n", encoding="utf-8")
+    (repo / "apps/shared/src").mkdir(parents=True)
+    (repo / "apps/shared/src/app.ts").write_text("export const v: number = 1;\n", encoding="utf-8")
     _git(repo, "add", "--all")
     _git(repo, "commit", "-q", "-m", "base with check and desktop")
     base_sha = _git(repo, "rev-parse", "HEAD")
@@ -542,10 +535,10 @@ def test_untracked_files_keep_python_push_fast_but_snapshot_js_push(tmp_path, mo
     snapped.clear()
     (repo / "NOTES.txt").unlink()
     (repo / "scratch_dump.bin").unlink()
-    (repo / "ui-tui/src/app.ts").write_text("export const v: number = 2;\n", encoding="utf-8")
+    (repo / "apps/shared/src/app.ts").write_text("export const v: number = 2;\n", encoding="utf-8")
     _git(repo, "commit", "-q", "-am", "ts change")
     js_sha = _git(repo, "rev-parse", "HEAD")
-    (repo / "ui-tui/src/scratch.ts").write_text("export const s = 1;\n", encoding="utf-8")
+    (repo / "apps/shared/src/scratch.ts").write_text("export const s = 1;\n", encoding="utf-8")
     monkeypatch.setattr("sys.stdin", io.StringIO(f"refs/heads/main {js_sha} refs/heads/main {pyproj_sha}\n"))
     assert pre_push.main(["--repo", str(repo), "--from-stdin"]) == 0
     assert snapped == [js_sha]
@@ -620,7 +613,7 @@ def test_oxlint_job_passes_when_every_changed_file_is_ignored_by_the_workspace_c
     if shutil.which("node") is None or not oxlint.is_file():
         pytest.skip("node + root node_modules (just js-install) are needed to run the real oxlint")
     changed = ["apps/shared/src/gateway-contract.generated.ts"]
-    jobs, _notices = pre_push._plan_js_jobs(REPO, changed, set(changed), "HEAD", has_js_tools=True, oxlint_bin=oxlint)
+    jobs, _notices = pre_push._plan_js_jobs(REPO, changed, set(changed), has_js_tools=True, oxlint_bin=oxlint)
     (job,) = [j for j in jobs if j.label.startswith("oxlint (shared")]
     proc = subprocess.run(job.argv, cwd=job.cwd, capture_output=True, text=True, stdin=subprocess.DEVNULL, timeout=120, check=False)
     assert proc.returncode == 0, proc.stdout + proc.stderr

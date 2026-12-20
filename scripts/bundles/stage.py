@@ -2,7 +2,6 @@
 from __future__ import annotations
 
 import argparse
-import os
 import shutil
 import subprocess
 import sys
@@ -20,14 +19,10 @@ def main(argv=None) -> int:
     parser.add_argument("--out", required=True)
     parser.add_argument("--ref", default="HEAD")
     parser.add_argument("--cache", type=Path, help="persistent uv build cache")
-    parser.add_argument("--tui", type=Path)
     args = parser.parse_args(argv)
     out = Path(args.out).resolve()
     out.mkdir(parents=True, exist_ok=True)
     (out / "manifest.json").unlink(missing_ok=True)
-    if args.tui is not None:
-        args.frontends = {"tui": args.tui.resolve()}
-        return stage_native(args)
     node = shutil.which("node")
     if node is None:
         raise FileNotFoundError("Node is required to build frontend products")
@@ -35,21 +30,14 @@ def main(argv=None) -> int:
         products = Path(temp)
         source = products / "source"
         from scripts.bundles.payload import snapshot
-        from scripts.build.icon_environment import prepare_icon_environment
         snapshot(ROOT, args.ref, source)
-        # The staging interpreter need not be a Hermes runtime; render icons on one.
-        icon_python = prepare_icon_environment(source, products / "icon-environment", args.cache)
-        env = {**os.environ, "HERMES_PYTHON": str(icon_python)}
         commands = [
-            ["scripts/build/node-deps.mjs", "--source", str(source), "--workspace", "ui-tui",
-             "--workspace", "apps/desktop"],
-            ["scripts/generate-icons.mjs", "--source", str(source), "--out", str(products / "icons")],
-            ["scripts/build/tui.mjs", "--source", str(source), "--out", str(products / "tui")],
+            ["scripts/build/node-deps.mjs", "--source", str(source), "--workspace", "apps/desktop"],
             ["scripts/build/webapp.mjs", "--source", str(source), "--out", str(products / "webapp")],
         ]
         for command in commands:
-            subprocess.run([node, *command], cwd=ROOT, env=env, check=True)
-        args.frontends = {name: products / name for name in ("tui", "webapp")}
+            subprocess.run([node, *command], cwd=ROOT, check=True, timeout=3600)
+        args.frontends = {"webapp": products / "webapp"}
         return stage_native(args)
 
 

@@ -21,7 +21,7 @@ from pathlib import Path
 from persistence_assembly import open_persistence, profile_scope
 from tests.fixtures.storage_seed import seed_messages, seed_session
 from hermes_cli.main import _resolve_last_session, _resolve_session_by_name_or_id
-from hermes_cli.main_tui_launch import _print_tui_exit_summary
+from hermes_cli.chat_launch import print_exit_summary
 import os
 path = Path(os.environ['HERMES_HOME']) / 'state.db'
 populated = POPULATED
@@ -37,7 +37,7 @@ write_breadcrumb('reader-fixture')
 assert resolve_breadcrumb_session() == ('reader-fixture' if populated else None)
 assert _resolve_last_session(source='tui') == ('reader-fixture' if populated else None)
 assert _resolve_session_by_name_or_id('reader-fixture') == ('reader-fixture' if populated else None)
-_print_tui_exit_summary('reader-fixture')
+print_exit_summary('reader-fixture', command='hermes')
 from hermes_cli.main_agent_cmds import cmd_insights
 from types import SimpleNamespace
 cmd_insights(SimpleNamespace(days=30, source='tui'))

@@ -31,7 +31,7 @@ def test_catalog_slash_exec_is_the_owners_verdict_for_every_registry_name():
 
 
 def test_committed_verdict_dump_matches_the_owner():
-    """The ui-tui and desktop tests check every offered command against this dump; editing the
+    """The desktop tests check every offered command against this dump; editing the
     gateway's verdict tables without re-running scripts/dump_slash_exec_verdicts.py is drift."""
     dump = _dump()
     committed = json.loads(dump.OUT.read_text(encoding="utf-8-sig"))

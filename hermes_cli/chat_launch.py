@@ -1,6 +1,5 @@
 """What a local chat launcher does around its client process: the command that runs this Hermes
-install, and the lines printed after the client exits. Public for plugins (plugin_api.json); the
-Ink launcher (``main_tui_launch.py``) uses the same functions.
+install, and the lines printed after the client exits. Public for plugins (plugin_api.json).
 """
 
 import os
@@ -71,7 +70,7 @@ def _print_resume_commands(command, resume_id, title, profile_flag, unsaved):
 
 def print_exit_summary(session_id: str, *, command: str, unsaved: str | None = None) -> None:
     """Print the lines a chat launcher shows after its client exits: how to resume the session
-    with *command* (for example ``hermes --tui``), its id, title, message count and tokens. Prints
+    with *command* (for example ``hermes``), its id, title, message count and tokens. Prints
     nothing when the profile's store has no such session or the session has no messages. *unsaved*
     (the client's latest reply was not saved; its storage cause) replaces the resume commands."""
     try:

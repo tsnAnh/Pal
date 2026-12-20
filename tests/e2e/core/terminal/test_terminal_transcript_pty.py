@@ -1,8 +1,7 @@
-"""C2 on terminal surfaces: what the classic CLI and the Ink TUI finally show is the transcript,
+"""C2 on terminal surfaces: what the classic CLI finally shows is the transcript,
 exactly once, unmangled, and matches what was persisted.
 
-Real chain: a real ``hermes chat --cli`` / ``hermes --tui`` process (the TUI spawns its real Node
-frontend and real ``tui_gateway`` child) on a real PTY, a real AIAgent + SessionDB on disk, and the
+Real chain: a real ``hermes chat --cli`` process on a real PTY, a real AIAgent + SessionDB on disk, and the
 recording fake OpenAI-compatible provider streaming scripted multi-chunk replies, a tool-call turn
 and a reasoning turn. The byte stream is rendered through a VT emulator so assertions are made on
 the grid a user would see (plus the scrollback they could scroll to), not on repaint history.
@@ -24,15 +23,13 @@ must not print them again (#95375).
 
 from __future__ import annotations
 
-import os
-import shutil
 import sys
 from dataclasses import dataclass, field
 from pathlib import Path
 
 import pytest
 
-from tests.e2e.core.terminal._pty import REPO_ROOT, PtyHermes, canon
+from tests.e2e.core.terminal._pty import PtyHermes, canon
 from tests.fakes.fake_llm_provider import FakeLLMServer, Text, ToolCall
 
 pytestmark = [
@@ -68,18 +65,17 @@ class Turn:
 class Scenario:
     name: str
     turns: list[Turn] = field(default_factory=list)
-    rows: int = 80  # tall enough that the whole conversation stays on screen / in the TUI viewport
+    rows: int = 80  # tall enough that the whole conversation stays on screen
 
 
-def _scenarios(surface: str) -> dict[str, Scenario]:
+def _scenarios() -> dict[str, Scenario]:
     long_a = _long_reply("ALPHA", 140)
     long_r = _long_reply("RESIZE", 120)
     tool_cmd = "echo TOOLMARK-7f3a"
     # Classic CLI resizes are widen-only: a real terminal truncates or reflows narrowed rows
     # (emulator-specific), which is not the invariant under test. Two of them, because the CLI
     # seeds its width baseline on the first SIGWINCH and only repaints on an observed change.
-    # The TUI repaints its own fullscreen viewport, so it gets both directions.
-    widths = [(116,), (132,)] if surface == "cli" else [(128,), (84,)]
+    widths = [(116,), (132,)]
 
     def resize_turns(tag: str, rows: int) -> list[Turn]:
         return [
@@ -113,13 +109,8 @@ def _scenarios(surface: str) -> dict[str, Scenario]:
     }
 
 
-def _tui_available() -> bool:
-    return shutil.which("node") is not None and (REPO_ROOT / "ui-tui" / "dist" / "entry.js").is_file()
-
-
 SURFACES = {
     "cli": ["chat", "--cli", "--yolo"],
-    "tui": ["--tui", "--yolo"],
 }
 
 
@@ -127,19 +118,12 @@ MATRIX = [
     ("cli", "turns"),
     ("cli", "resize"),
     ("cli", "resize_scrollback"),
-    ("tui", "turns"),
-    ("tui", "resize"),
 ]
 
 
 @pytest.mark.parametrize(("surface", "scenario"), MATRIX)
 def test_terminal_transcript_integrity(surface: str, scenario: str, tmp_path: Path) -> None:
-    if surface == "tui" and not _tui_available():
-        if os.environ.get("HERMES_E2E_REQUIRE_TUI") == "1":
-            pytest.fail("ui-tui/dist/entry.js or node missing but HERMES_E2E_REQUIRE_TUI=1")
-        pytest.skip("Ink TUI not built (cd ui-tui && pnpm run build) or node missing")
-
-    spec = _scenarios(surface)[scenario]
+    spec = _scenarios()[scenario]
     script = [r for turn in spec.turns for r in turn.responses]
     rows, cols = spec.rows, 100
     with FakeLLMServer(script, aux=lambda _req: Text(TITLE)) as llm:

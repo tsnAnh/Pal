@@ -32,12 +32,6 @@ node_modules
 .cache/
 .build/
 
-# Built artifacts that are regenerated inside the image.  Excluded so local
-# rebuilds on the developer's machine don't invalidate the dependency-install layer
-# that now depends on the full ui-tui/packages/hermes-ink/ tree being present.
-ui-tui/dist/
-ui-tui/packages/hermes-ink/dist/
-
 # CI/CD
 .github
 # written into the workspace by useblacksmith/setup-docker-builder
@@ -80,7 +74,7 @@ runtime/
 # ---------- Not needed inside the Docker image ----------
 
 # App sources (the Tauri installer, the Swift app); never installed in the container.
-# apps/shared is linked from ui-tui/package.json as a workspace:* dep — keep it in the build context.
+# apps/shared is the workspace the frontend_build stage installs for TypeScript — keep it in the build context.
 apps/
 !apps/shared/
 !apps/shared/**

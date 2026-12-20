@@ -106,28 +106,24 @@ def test_profile_process_writes_receipts_to_the_root_home(tmp_path, monkeypatch)
     assert update_receipt._receipt_dir() == root / "logs/update_receipts"
 
 
-def test_failed_tui_build_does_not_skip_the_desktop_app(tmp_path, monkeypatch, capsys):
+def test_failed_desktop_build_is_raised_and_owed(tmp_path, monkeypatch, capsys):
     from hermes_cli import source_build
 
-    built = []
     monkeypatch.setattr("hermes_cli.main_install_repair._install_configured_features_missing_deps", lambda root: None)
     monkeypatch.setattr("hermes_cli.update_stage.publish_stage", lambda text: None)
     monkeypatch.setattr("hermes_cli.memory_provider_migration.migrate_all_homes", lambda: None)
-    monkeypatch.setattr(source_build, "source_frontends", lambda root: ("ui-tui",))
     monkeypatch.setattr(source_build, "source_build_env", lambda **kw: {"PATH": ""})
     monkeypatch.setattr(source_build, "prepare_source_dependencies", lambda *a, **kw: None)
-    monkeypatch.setattr(source_build, "source_product_current", lambda *a: False)
-    monkeypatch.setattr(source_build, "_build_desktop_product", lambda root, env, stage: built.append("desktop"))
 
-    def broken_tui(root, env):
+    def broken_desktop(root, env, stage):
         raise subprocess.CalledProcessError(1, ["npm", "run", "build"])
 
-    monkeypatch.setattr(source_build, "build_source_tui", broken_tui)
+    monkeypatch.setattr(source_build, "_build_desktop_product", broken_desktop)
     with pytest.raises(source_build.ProductBuildError) as failure:
         source_build.build_update_products(tmp_path, desktop=True)
-    assert built == ["desktop"]
-    assert [name for name, _ in failure.value.failures] == ["TUI build"]
+    assert [name for name, _ in failure.value.failures] == ["desktop app build"]
     assert "npm run build exited 1" in str(failure.value)
+    assert "Desktop app build owed: desktop app build failed" in capsys.readouterr().out
 
 
 def test_failed_config_migration_is_owed_and_later_maintenance_runs(tmp_path, monkeypatch, capsys):

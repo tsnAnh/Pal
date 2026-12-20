@@ -29,8 +29,7 @@ def test_text_mode_audio_is_a_path_note(monkeypatch, tmp_path):
 
 
 def test_transcript_keeps_clip_paths_not_group_labels_or_notes():
-    """The projection keeps one path-bearing hint per clip (Desktop plays it after a reload; the TUI
-    labels it ``[audio: name]`` with ui-tui/src/lib/imageNotes.ts), never the group label or payload."""
+    """The projection keeps one path-bearing hint per clip (Desktop plays it after a reload), never the group label or payload."""
     content = [
         {"type": "text", "text": "what happens?\n\n[Audio attached at: /m/beeps.wav | 1.5s]\n[Video attached at: /m/clip.mp4 | 4.0s]"},
         {"type": "input_audio", "input_audio": {"data": "AAAA", "format": "wav"}},

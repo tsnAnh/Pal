@@ -1,5 +1,4 @@
-"""The ``-w`` worktree of a chat session, for any launcher: the Ink TUI's and a plugin's own chat
-client. ``create`` before the client starts, ``restore`` when a session is resumed, ``finish``
+"""The ``-w`` worktree of a chat session, for a plugin's own chat client. ``create`` before the client starts, ``restore`` when a session is resumed, ``finish``
 after the client exits."""
 
 import logging
@@ -72,7 +71,7 @@ def restore(session_id: str) -> str | None:
 
 
 def _remove_idle_clean_tui_worktree(wt_info: dict) -> bool:
-    """Remove the ``--tui -w`` checkout on quit when nothing still needs it (N8) -> True if gone.
+    """Remove the ``-w`` checkout on quit when nothing still needs it (N8) -> True if gone.
 
     Kept when the gateway has queued or started work for a session inside it (quitting only
     detaches the viewer), still schedules work for one (an active loop, heartbeat or goal

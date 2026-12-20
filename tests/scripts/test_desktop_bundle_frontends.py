@@ -1,5 +1,5 @@
-"""Every desktop bundle that carries an agent payload plants the prebuilt Webapp beside the TUI and
-the dashboard: the payload has no sources to build one from, so `hermes webapp` in the app serves it."""
+"""Every desktop bundle that carries an agent payload plants the prebuilt Webapp beside the
+dashboard: the payload has no sources to build one from, so `hermes webapp` in the app serves it."""
 from __future__ import annotations
 
 import contextlib
@@ -16,16 +16,11 @@ from scripts.bundles import desktop
 def _compile(argv: list[str], **_kwargs) -> None:
     """Stands in for the product compilers: each writes its product, marked with its builder's name."""
     script = Path(argv[1]).name
-    if script not in {"tui.mjs", "webapp.mjs"}:
+    if script != "webapp.mjs":
         return
     out = Path(argv[argv.index("--out") + 1])
-    if script == "tui.mjs":
-        (out / "dist").mkdir(parents=True)
-        (out / "dist/entry.js").write_text(script, encoding="utf-8")
-        (out / "package.json").write_text('{"type": "module"}', encoding="utf-8")
-    else:
-        out.mkdir(parents=True)
-        (out / "index.html").write_text(script, encoding="utf-8")
+    out.mkdir(parents=True)
+    (out / "index.html").write_text(script, encoding="utf-8")
 
 
 @pytest.mark.parametrize("variant", ["bundled", "store"])
@@ -58,7 +53,6 @@ def test_every_payload_bundle_plants_the_prebuilt_webapp(tmp_path, monkeypatch, 
     desktop._build_prepared(prepared, [], variant)
 
     assert (payload / "apps/desktop/dist-webapp/index.html").read_text(encoding="utf-8") == "webapp.mjs"
-    assert (payload / "hermes_cli/tui_dist/entry.js").read_text(encoding="utf-8") == "tui.mjs"
 
 
 def test_source_bundle_staging_plants_the_prebuilt_webapp(tmp_path, monkeypatch):
@@ -81,7 +75,6 @@ def test_source_bundle_staging_plants_the_prebuilt_webapp(tmp_path, monkeypatch)
 
     monkeypatch.setattr(stage.shutil, "which", lambda _name: "/prepared/node")
     monkeypatch.setattr("scripts.bundles.payload.snapshot", lambda _root, _ref, destination: destination.mkdir())
-    monkeypatch.setattr("scripts.build.icon_environment.prepare_icon_environment", lambda *_a: sys.executable)
     monkeypatch.setattr(subprocess, "run", run)
     monkeypatch.setattr(native, "_stage_native", staged)
 
@@ -110,7 +103,7 @@ def test_reuse_built_assets_skips_shared_frontends_for_store_and_fails_closed_on
         if script == "generate_icons.py":
             out = Path(argv[argv.index("--out") + 1])
             out.mkdir(parents=True, exist_ok=True)
-        elif script in {"tui.mjs", "webapp.mjs"}:
+        elif script == "webapp.mjs":
             _compile(argv)
 
     def fake_finish(_prepared_payload, _frontends):
@@ -133,12 +126,12 @@ def test_reuse_built_assets_skips_shared_frontends_for_store_and_fails_closed_on
 
     desktop._build_prepared(prepared, [], "bundled")
     assert finish_calls == 1
-    assert {"node-deps.mjs", "generate_icons.py", "tui.mjs", "webapp.mjs"} <= set(invoked)
+    assert {"node-deps.mjs", "generate_icons.py", "webapp.mjs"} <= set(invoked)
 
     invoked.clear()
     desktop._build_prepared(prepared, [], "store", reuse_built_assets=True)
     assert finish_calls == 1
-    assert not ({"node-deps.mjs", "generate_icons.py", "tui.mjs", "webapp.mjs"} & set(invoked))
+    assert not ({"node-deps.mjs", "generate_icons.py", "webapp.mjs"} & set(invoked))
     assert "write-build-stamp.mjs" in invoked
     assert "desktop.mjs" in invoked
     assert "run-electron-builder.mjs" in invoked

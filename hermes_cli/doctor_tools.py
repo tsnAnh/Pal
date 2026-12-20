@@ -462,23 +462,16 @@ def _audit_one(tool: str, cwd, label: str, audit_extra: list[str], manual_issues
 
 @doctor_check()
 def _check_npm_audit(should_fix: bool, f: Finding) -> None:
-    """pnpm audit per installed workspace (root, ui-tui).
+    """pnpm audit of the root package.json itself (js-yaml, semver, eslint tooling). See #122223.
 
-    The workspaces are audited one --filter each, so the desktop app's tree (Electron, node-pty, ...) is
-    never part of a routine check (#38772).
+    Filtered to the root, so the desktop app's tree (Electron, node-pty, ...) is never part of a
+    routine check (#38772).
     """
     from hermes_cli.doctor import PROJECT_ROOT
     # Termux has no pnpm: nothing installs the JS workspaces on device.
     pnpm_bin = _pm_tool_path("pnpm")
-    for tool, tree, label, audit_extra in (
-        # The root package.json itself (js-yaml, semver, eslint tooling). See #122223.
-        (pnpm_bin, PROJECT_ROOT, "Root npm package", ["--filter", "."]),
-        # `{./X}...`: the workspace and the sibling workspaces it depends on (apps/shared, hermes-ink).
-        (pnpm_bin, PROJECT_ROOT / "ui-tui", "ui-tui workspace", ["--filter", "{./ui-tui}..."]),
-    ):
-        # Only installed trees: pnpm links each installed workspace's own node_modules.
-        if tool and (tree / "node_modules").exists():
-            _audit_one(str(tool), PROJECT_ROOT if audit_extra else tree, label, audit_extra, f.manual_issues)
+    if pnpm_bin and (PROJECT_ROOT / "node_modules").exists():
+        _audit_one(str(pnpm_bin), PROJECT_ROOT, "Root npm package", ["--filter", "."], f.manual_issues)
     if _is_termux():
         check_info("Termux compatibility fallbacks:")
         for note in _TERMUX_INSTALL_ALL_FALLBACK_NOTES:

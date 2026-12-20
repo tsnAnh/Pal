@@ -132,7 +132,7 @@ class TestChatCFailLoudlyOnStderr:
         )()
 
         with pytest.raises(_Exit) as ei:
-            main_mod._resolve_continue_arg(args, use_tui=False)
+            main_mod._resolve_continue_arg(args)
 
         assert ei.value.args[0] == 1
         assert any("No session found matching 'Bot Chat'" in l for l in stderr_lines)
@@ -158,21 +158,8 @@ class TestChatCFailLoudlyOnStderr:
             },
         )()
 
-        main_mod._resolve_continue_arg(args, use_tui=False)
+        main_mod._resolve_continue_arg(args)
 
         assert args.resume == "local-" + "a" * 64, "resume should be set to the new session id"
         assert created == ["Bot Chat"]
         assert not (isolated_home / "state.db").exists(), "the CLI must not write the titled row itself"
-
-    def test_tui_create_if_missing_keeps_the_local_titled_row(self, isolated_home):
-        """The TUI launch is unchanged: main's titled row, then the TUI resumes it."""
-        import hermes_cli.main as main_mod
-
-        args = type("Args", (), {"continue_last": "Bot Chat", "resume": None, "create_if_missing": True})()
-        main_mod._resolve_continue_arg(args, use_tui=True)
-
-        assert args.resume, "resume should be set to the new session id"
-        from persistence_assembly import open_persistence, profile_scope
-
-        with open_persistence(profile_scope()) as store:
-            assert store.sessions.get_title(args.resume) == "Bot Chat"

@@ -99,41 +99,22 @@ class WorkspaceSpec:
     name: str
     root: str
     lint_roots: tuple[str, ...]
-    diff_scoped_oxlint: bool
-    dependents: tuple[str, ...] = ()
 
 
-# Longest root prefix first so ui-tui/packages/hermes-ink matches before ui-tui.
+# Longest root prefix first so a nested workspace matches before its parent.
 # Package typecheck commands stay owned by each workspace's package.json (`pnpm run typecheck`).
 WORKSPACES: tuple[WorkspaceSpec, ...] = (
-    WorkspaceSpec(
-        name="hermes-ink",
-        root="ui-tui/packages/hermes-ink",
-        lint_roots=("src/",),
-        diff_scoped_oxlint=False,
-        dependents=("ui-tui",),
-    ),
     WorkspaceSpec(
         name="shared",
         root="apps/shared",
         lint_roots=("src/",),
-        diff_scoped_oxlint=False,
-        dependents=("ui-tui",),
-    ),
-    WorkspaceSpec(
-        name="ui-tui",
-        root="ui-tui",
-        lint_roots=("src/",),
-        diff_scoped_oxlint=True,
     ),
     WorkspaceSpec(
         name="tests-js",
         root="tests-js",
         lint_roots=("",),
-        diff_scoped_oxlint=False,
     ),
 )
-_WORKSPACE_BY_NAME: dict[str, WorkspaceSpec] = {ws.name: ws for ws in WORKSPACES}
 
 
 @dataclass(frozen=True)
@@ -234,19 +215,6 @@ def _in_lint_roots(ws_rel: str, lint_roots: tuple[str, ...]) -> bool:
 def _find_oxlint_bin(repo: Path) -> Path | None:
     candidate = repo / "node_modules" / "oxlint" / "bin" / "oxlint"
     return candidate if candidate.is_file() else None
-
-
-def _expand_dependents(workspaces: set[WorkspaceSpec]) -> set[WorkspaceSpec]:
-    expanded = set(workspaces)
-    queue = list(workspaces)
-    while queue:
-        ws = queue.pop()
-        for dep_name in ws.dependents:
-            dep = _WORKSPACE_BY_NAME.get(dep_name)
-            if dep is not None and dep not in expanded:
-                expanded.add(dep)
-                queue.append(dep)
-    return expanded
 
 
 def _has_js_workspace_changes(changed: list[str]) -> bool:
@@ -530,7 +498,6 @@ def _plan_js_jobs(
     repo: Path,
     changed: list[str],
     existing: set[str],
-    base: str,
     *,
     has_js_tools: bool | None,
     oxlint_bin: Path | None,
@@ -550,7 +517,7 @@ def _plan_js_jobs(
         elif ws_rel.startswith("tsconfig") or ws_rel == "package.json":
             touched_ts_ws.add(ws)
 
-    typecheck_ws = _expand_dependents(touched_ts_ws)
+    typecheck_ws = touched_ts_ws
     if not typecheck_ws and not touched_js:
         return [], []
 
@@ -564,16 +531,12 @@ def _plan_js_jobs(
         return [], ["JS/TS checks skipped (node, pnpm, or root node_modules not installed; run `just js-install`)"]
 
     jobs: list[CheckJob] = []
-    oxlint_check_script = repo / "scripts/ci/oxlint-check.mjs"
     for ws in WORKSPACES:
         ws_dir = repo / ws.root
         if ws in touched_js:
             ws_files = sorted(touched_js[ws])
-            if ws.diff_scoped_oxlint and oxlint_check_script.is_file():
-                cmd = ("node", str(oxlint_check_script), "--base", base, *ws_files)
-            else:
-                # A push touching only files the workspace config ignores (generated contracts) selects none.
-                cmd = ("node", str(oxlint), "--deny-warnings", "--no-error-on-unmatched-pattern", *ws_files)
+            # A push touching only files the workspace config ignores (generated contracts) selects none.
+            cmd = ("node", str(oxlint), "--deny-warnings", "--no-error-on-unmatched-pattern", *ws_files)
             jobs.append(CheckJob(f"oxlint ({ws.name}, {len(ws_files)} file(s))", cmd, ws_dir))
         if ws in typecheck_ws:
             jobs.append(CheckJob(f"typecheck ({ws.name})", ("pnpm", "--dir", ws.root, "run", "typecheck"), repo))
@@ -618,7 +581,7 @@ def plan_checks(
         jobs.append(CheckJob(f"fast guards ({','.join(guards)})", tuple(guards_argv), repo))
 
     js_jobs, notes = _plan_js_jobs(
-        repo, changed, existing_set, base, has_js_tools=has_js_tools, oxlint_bin=oxlint_bin
+        repo, changed, existing_set, has_js_tools=has_js_tools, oxlint_bin=oxlint_bin
     )
     jobs.extend(js_jobs)
     return jobs, notes
@@ -782,7 +745,7 @@ def _run_snapshot_js_lane(
     _link_node_modules_into_snapshot(repo, tree_dir)
     existing_in_tree = {p for p in changed if (tree_dir / p).is_file()}
     js_jobs, notes = _plan_js_jobs(
-        tree_dir, changed, existing_in_tree, base, has_js_tools=None, oxlint_bin=None
+        tree_dir, changed, existing_in_tree, has_js_tools=None, oxlint_bin=None
     )
     for note in notes:
         print(f"pre-push: {note}", file=sys.stderr)
@@ -915,7 +878,7 @@ def main(argv: list[str] | None = None) -> int:
 
     repo = args.repo.resolve()
     # git exports GIT_DIR without GIT_WORK_TREE to hooks run from a linked worktree, and a check
-    # that runs git from a workspace subdirectory (oxlint-check.mjs) then takes that subdirectory
+    # that runs git from a workspace subdirectory then takes that subdirectory
     # as the top level and diffs the whole repo against it.
     if os.environ.get("GIT_DIR") and not os.environ.get("GIT_WORK_TREE"):
         os.environ["GIT_WORK_TREE"] = str(repo)

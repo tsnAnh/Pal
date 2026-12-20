@@ -1,7 +1,5 @@
 packages:
   - apps/*
-  - ui-tui
-  - ui-tui/packages/*
   - tests-js
 
 engineStrict: true

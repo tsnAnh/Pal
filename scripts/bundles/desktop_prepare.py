@@ -204,7 +204,7 @@ class BuildRequest:
         return hashlib.sha256(json.dumps(self.data(), sort_keys=True, separators=(",", ":")).encode()).hexdigest()
 
     def workspaces(self) -> list[str]:
-        return ["apps/desktop"] + ([] if self.variant == "light" else ["ui-tui"])
+        return ["apps/desktop"]
 
 
 @dataclass(frozen=True)

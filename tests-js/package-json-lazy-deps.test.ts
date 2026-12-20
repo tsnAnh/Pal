@@ -5,9 +5,8 @@
  * including users who never opted into a given browser backend. Anything
  * listed in ``dependencies`` therefore runs its postinstall script for
  * everyone, and — per #43564 — was also part of the npm workspace install
- * graph, where a workspace-scoped ``npm ci`` (``--workspace ui-tui
- * --workspace web``) could silently prune it right back out on the next
- * ``hermes update``.
+ * graph, where a workspace-scoped ``npm ci`` (``--workspace web``) could
+ * silently prune it right back out on the next ``hermes update``.
  *
  * The contract:
  *

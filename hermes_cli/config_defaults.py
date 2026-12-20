@@ -817,19 +817,10 @@ DEFAULT_CONFIG: dict[str, Any] = {
         # continues, Shift+Enter reported distinctly. False restores the c-j submit fallback for
         # POSIX PTYs whose plain Enter arrives as LF.
         "cli_multiline_shortcuts": True,
-        # `hermes`/`hermes chat` launches "cli" (prompt_toolkit REPL) | "tui" (Ink); --cli, --tui, HERMES_TUI=1 win.
         # cli_layout = the REPL's look: "modern" (glyph rows, status under the composer) | "classic" (boxed panels).
-        "interface": "cli", "cli_layout": "modern", "answer_wrap": "word",  # answer_wrap: word | terminal (cli.mdx)
-        # Native TUI uses the terminal's primary buffer and scrollback instead of the custom
-        # alternate-screen viewport. Flags win: `--native` / `--tui-native` and `--cli`.
-        "tui_native": False,
-        # `hermes --tui` auto-resumes the most recent human-facing session (like `hermes -c`).
-        # HERMES_TUI_RESUME=<id> always wins.
-        "tui_auto_resume_recent": False,
+        "cli_layout": "modern", "answer_wrap": "word",  # answer_wrap: word | terminal (cli.mdx)
         # Desktop reopens the last chat/page on cold start (also in Settings → Appearance).
         "resume_last_session": True,
-        # One-time TUI hint ("subagents working · /agents to watch live") on first delegation.
-        "tui_agents_nudge": True,
         "bell_on_complete": False, "prompt_suggestions": True,  # next-prompt ghost text, one cached request
         "bell_on_prompt": False,   # bell when a blocking prompt opens (clarify/approval/sudo)
         "program_status": True, "program_resume": True,  # OSC 7501 status & OSC 7577 resume reports

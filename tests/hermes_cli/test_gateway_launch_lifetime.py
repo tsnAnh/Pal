@@ -31,14 +31,13 @@ def _finish_turns(db_path):
 
 
 @pytest.mark.parametrize('resumable', [True, False])
-def test_retained_tui_worktree_survives_stale_prune_while_its_session_resumes(tmp_path, monkeypatch, resumable):
+def test_retained_launcher_worktree_survives_stale_prune_while_its_session_resumes(tmp_path, monkeypatch, resumable):
     """The launch lock names the exiting launcher's pid; once it is gone a later launch's 24 h
     prune must still keep a clean retained tree whose session can be resumed (and only then)."""
-    import json
     import os
     import time
 
-    from hermes_cli import main_tui_launch, session_worktree
+    from hermes_cli import session_worktree
     from hermes_cli.worktree_ops import _prune_stale_worktrees, _setup_worktree
     from hermes_constants import get_hermes_home
     from persistence_assembly import open_persistence, profile_scope
@@ -53,47 +52,36 @@ def test_retained_tui_worktree_survives_stale_prune_while_its_session_resumes(tm
     monkeypatch.chdir(repo)
     monkeypatch.setenv('HERMES_PYTHON', sys.executable)
     wt_info = _setup_worktree(str(repo), sync_base=False)
-    # The real launcher exits with the TUI, so its `hermes pid=<pid>` launch lock is dead by the next launch.
+    # The real launcher exits with its client, so its `hermes pid=<pid>` launch lock is dead by the next launch.
     subprocess.run(['git', '-C', str(repo), 'worktree', 'unlock', wt_info['path']], check=True)
     subprocess.run(['git', '-C', str(repo), 'worktree', 'lock', '--reason', 'hermes pid=999999999',
                     wt_info['path']], check=True)
-    monkeypatch.setattr(session_worktree, 'create', lambda: wt_info)
-    monkeypatch.setattr(main_tui_launch, '_make_tui_argv', lambda *_: (['node'], Path('.')))
-    monkeypatch.setattr(main_tui_launch, '_print_tui_exit_summary', lambda *_: None)
-
-    def ink(_argv, cwd=None, env=None):
-        with open_persistence(profile_scope()) as store:
-            seed_session(store, 'tui-wt', 'tui', cwd=env['HERMES_TUI_CWD'])
-            if resumable:
-                seed_messages(store, 'tui-wt', {'role': 'user', 'content': 'keep my checkout'})
-        _pending_turn(get_hermes_home() / 'state.db', 'tui-wt')
-        Path(env['HERMES_TUI_ACTIVE_SESSION_FILE']).write_text(json.dumps({'session_id': 'tui-wt'}))
-        ink.checkout = Path(env['HERMES_TUI_CWD'])
-        return 0
-
-    monkeypatch.setattr(main_tui_launch.subprocess, 'call', ink)
-    with pytest.raises(SystemExit):
-        main_tui_launch._launch_tui(worktree=True)
+    checkout = Path(wt_info['path'])
+    with open_persistence(profile_scope()) as store:
+        seed_session(store, 'tui-wt', 'tui', cwd=str(checkout))
+        if resumable:
+            seed_messages(store, 'tui-wt', {'role': 'user', 'content': 'keep my checkout'})
+    _pending_turn(get_hermes_home() / 'state.db', 'tui-wt')
+    session_worktree.finish(wt_info, 'tui-wt', ask=True)
     # The turn finished and the launcher is gone; the next launch runs its prune a day later.
     _finish_turns(get_hermes_home() / 'state.db')
     old = time.time() - 25 * 3600
-    os.utime(ink.checkout, (old, old))
+    os.utime(checkout, (old, old))
     _prune_stale_worktrees(str(repo))
-    assert ink.checkout.is_dir() is resumable
+    assert checkout.is_dir() is resumable
 
 
 @pytest.mark.parametrize('case', ['quoted_home', 'after_new', 'terminal_closed'])
-def test_retained_tui_worktree_kept_while_any_session_in_it_resumes(tmp_path, monkeypatch, case):
+def test_retained_launcher_worktree_kept_while_any_session_in_it_resumes(tmp_path, monkeypatch, case):
     """N5: liveness comes from the store, for every way the lock used to read as dead — a home
     git C-quotes (non-ASCII / quote / backslash, every Windows path), ``/new`` leaving the older
     session's history behind the named empty one, and a launcher killed with its terminal
     (SIGHUP skips the exit re-lock)."""
-    import json
     import os
     import re
     import time
 
-    from hermes_cli import main_tui_launch, worktree_ops
+    from hermes_cli import session_worktree, worktree_ops
     from hermes_constants import get_hermes_home
     from persistence_assembly import open_persistence, profile_scope
     from tests.fixtures.storage_seed import seed_messages, seed_session
@@ -109,35 +97,27 @@ def test_retained_tui_worktree_kept_while_any_session_in_it_resumes(tmp_path, mo
     subprocess.run([*git, '-C', str(repo), 'commit', '-qm', 'fixture'], check=True)
     monkeypatch.chdir(repo)
     monkeypatch.setenv('HERMES_PYTHON', sys.executable)
-    monkeypatch.setattr(main_tui_launch, '_make_tui_argv', lambda *_: (['node'], Path('.')))
-    monkeypatch.setattr(main_tui_launch, '_print_tui_exit_summary', lambda *_: None)
     if case == 'terminal_closed':
         monkeypatch.setattr(worktree_ops, '_retain_worktree_for_session', lambda *_: False)
-
-    def ink(_argv, cwd=None, env=None):
-        with open_persistence(profile_scope()) as store:
-            seed_session(store, 'tui-a', 'tui', cwd=env['HERMES_TUI_CWD'])
-            seed_messages(store, 'tui-a', {'role': 'user', 'content': 'keep my checkout'})
-            attached = 'tui-a'
-            if case == 'after_new':  # /new: the attached session has nothing sent yet
-                seed_session(store, attached := 'tui-b', 'tui', cwd=env['HERMES_TUI_CWD'])
-        _pending_turn(get_hermes_home() / 'state.db', attached)
-        Path(env['HERMES_TUI_ACTIVE_SESSION_FILE']).write_text(json.dumps({'session_id': attached}))
-        ink.checkout = Path(env['HERMES_TUI_CWD'])
-        return 0
-
-    monkeypatch.setattr(main_tui_launch.subprocess, 'call', ink)
-    with pytest.raises(SystemExit):
-        main_tui_launch._launch_tui(worktree=True)
+    wt_info = session_worktree.create()
+    checkout = Path(wt_info['path'])
+    with open_persistence(profile_scope()) as store:
+        seed_session(store, 'tui-a', 'tui', cwd=str(checkout))
+        seed_messages(store, 'tui-a', {'role': 'user', 'content': 'keep my checkout'})
+        attached = 'tui-a'
+        if case == 'after_new':  # /new: the attached session has nothing sent yet
+            seed_session(store, attached := 'tui-b', 'tui', cwd=str(checkout))
+    _pending_turn(get_hermes_home() / 'state.db', attached)
+    session_worktree.finish(wt_info, attached, ask=True)
     listing = subprocess.run(['git', '-C', str(repo), 'worktree', 'list', '--porcelain', '-z'],
                              capture_output=True, text=True, check=True).stdout
     reason = next(f[len('locked '):] for f in listing.split('\0') if f.startswith('locked '))
     # The launcher process is gone by the next launch, whichever lock it left.
-    subprocess.run(['git', '-C', str(repo), 'worktree', 'unlock', str(ink.checkout)], check=True)
+    subprocess.run(['git', '-C', str(repo), 'worktree', 'unlock', str(checkout)], check=True)
     subprocess.run(['git', '-C', str(repo), 'worktree', 'lock', '--reason',
-                    re.sub(r'pid=\d+', 'pid=999999999', reason), str(ink.checkout)], check=True)
+                    re.sub(r'pid=\d+', 'pid=999999999', reason), str(checkout)], check=True)
     _finish_turns(get_hermes_home() / 'state.db')
     old = time.time() - 25 * 3600
-    os.utime(ink.checkout, (old, old))
+    os.utime(checkout, (old, old))
     worktree_ops._prune_stale_worktrees(str(repo))
-    assert ink.checkout.is_dir()
+    assert checkout.is_dir()

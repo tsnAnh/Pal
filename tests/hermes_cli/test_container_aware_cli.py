@@ -364,29 +364,27 @@ def chat_sink(monkeypatch):
 
 
 @pytest.mark.platforms("posix")
-@pytest.mark.parametrize("argv", [("chat",), ("--tui",)], ids=["cli shortcut", "tui shortcut"])
 @pytest.mark.parametrize("module_file", [_MODULE_FILE, "backend=stand-in\n"], ids=["module file", "unusable file"])
 def test_a_termux_marker_in_the_homes_dotenv_does_not_start_chat_on_the_host(
-        entry, chat_sink, tmp_path, capsys, module_file, argv):
-    """The Termux start-up shortcuts run before the parser. A Termux marker that only the home's ``.env`` sets
-    (TERMUX_VERSION) does not send ``hermes chat`` / ``hermes --tui`` down one of them past container routing:
+        entry, chat_sink, tmp_path, capsys, module_file):
+    """The Termux start-up shortcut runs before the parser. A Termux marker that only the home's ``.env`` sets
+    (TERMUX_VERSION) does not send ``hermes chat`` down it past container routing:
     with a routing file the command is handed to the container, or refused when that file is unusable."""
     _program, ran = _stand_in(tmp_path / "bin", "docker")
-    code, handed_over, _err = entry(module_file, capsys, dotenv="TERMUX_VERSION=0.118.0\n", argv=argv)
+    code, handed_over, _err = entry(module_file, capsys, dotenv="TERMUX_VERSION=0.118.0\n", argv=("chat",))
     assert chat_sink == []
     if module_file == _MODULE_FILE:
-        assert ran.exists() and len(handed_over) == 1 and handed_over[0][0][-1] == argv[-1]
+        assert ran.exists() and len(handed_over) == 1 and handed_over[0][0][-1] == "chat"
     else:
         assert code == 1 and not ran.exists() and handed_over == []
 
 
 @pytest.mark.platforms("posix")
-@pytest.mark.parametrize("argv", [("chat",), ("--tui",)], ids=["cli shortcut", "tui shortcut"])
-def test_termux_chat_shortcut_still_runs_without_a_routing_file(entry, chat_sink, monkeypatch, capsys, argv):
-    """On a Termux host (marker set at launch) with no routing file, the Termux shortcuts still start chat."""
+def test_termux_chat_shortcut_still_runs_without_a_routing_file(entry, chat_sink, monkeypatch, capsys):
+    """On a Termux host (marker set at launch) with no routing file, the Termux shortcut still starts chat."""
     monkeypatch.setenv("TERMUX_VERSION", "0.118.0")
-    _code, handed_over, _err = entry(None, capsys, argv=argv)
-    assert chat_sink == (["termux"] if argv == ("chat",) else ["chat"]) and handed_over == []
+    _code, handed_over, _err = entry(None, capsys, argv=("chat",))
+    assert chat_sink == ["termux"] and handed_over == []
 
 
 # =============================================================================

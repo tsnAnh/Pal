@@ -660,10 +660,9 @@ def main() -> int:
     parser.add_argument("--out", required=True)
     parser.add_argument("--ref", default="HEAD")
     parser.add_argument("--source", type=Path, required=True)
-    parser.add_argument("--tui", type=Path)
     parser.add_argument("--webapp", type=Path)
     args = parser.parse_args()
-    args.frontends = {name: path for name in ("tui", "webapp") if (path := getattr(args, name)) is not None}
+    args.frontends = {"webapp": args.webapp} if args.webapp is not None else {}
     return _stage_native(args)
 
 

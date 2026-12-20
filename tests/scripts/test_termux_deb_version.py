@@ -97,8 +97,8 @@ def _build_deb(tmp_path, tag, *, release_commit):
     """Run the real build_deb.sh up to its first post-version gate.
 
     docker, dpkg-deb and jq are stubs (only their presence is checked before the version is
-    derived), and no --tui-product is passed, so the script logs the payload version it will stamp
-    and then stops before touching docker or the payload.
+    derived), and the payload is empty, so the script logs the payload version it will stamp
+    and then stops at the payload check before touching docker.
     """
     bin_dir, repo, payload = tmp_path / "bin", tmp_path / "repo", tmp_path / "payload"
     bin_dir.mkdir()
@@ -131,7 +131,7 @@ def test_build_deb_stamps_the_tags_release_version(tmp_path, tag, version, relea
     character cut off (which turns a canary tag into 'anary.<stamp>-v1.2.3')."""
     result = _build_deb(tmp_path, tag, release_commit=release_commit)
     assert f"==> Payload version: {version}\n" in result.stdout, result.stderr
-    assert result.returncode == 1 and "--tui-product is required" in result.stderr
+    assert result.returncode == 1 and "payload missing python/" in result.stderr
 
 
 def test_build_deb_refuses_a_malformed_tag(tmp_path):

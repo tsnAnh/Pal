@@ -42,7 +42,7 @@ def test_describe_language_precedence():
 
 
 def test_language_surfaces_report_each_layer(monkeypatch, tmp_path):
-    """Bundled Korean has core + TUI strings and no Desktop catalog; a user overlay or a pack adds the
+    """Bundled Korean has core strings and no Desktop catalog; a user overlay or a pack adds the
     surface it ships. ``i18n.languages`` carries this so the Desktop can leave out a language it would
     only show in English."""
     import hermes_yaml as yaml
@@ -56,7 +56,7 @@ def test_language_surfaces_report_each_layer(monkeypatch, tmp_path):
     i18n.reset_language_cache()
     try:
         surfaces = i18n.language_surfaces()
-        assert surfaces["ko"] == ("core", "tui")
+        assert surfaces["ko"] == ("core",)
         assert surfaces["en"] == ("core",)
 
         (home / "locales" / "ko.desktop.yaml").write_text(yaml.safe_dump({"settings": {"title": "설정"}}),
@@ -64,12 +64,12 @@ def test_language_surfaces_report_each_layer(monkeypatch, tmp_path):
         i18n_layers.register_pack("pl", "desktop", {"settings.title": "Ustawienia"}, source="plugin:hermes-lang-pl")
         i18n.reset_language_cache()
         surfaces = i18n.language_surfaces()
-        assert surfaces["ko"] == ("core", "tui", "desktop")
+        assert surfaces["ko"] == ("core", "desktop")
         assert surfaces["pl"] == ("desktop",)
         rows = {row["id"]: row for row in i18n.language_options()}
-        assert rows["ko"]["surfaces"] == ["core", "tui", "desktop"]
+        assert rows["ko"]["surfaces"] == ["core", "desktop"]
         assert rows["pl"]["surfaces"] == ["desktop"]
-        assert rows["ja"]["surfaces"] == ["core", "tui"]
+        assert rows["ja"]["surfaces"] == ["core"]
 
         # A layer that loaded no strings advertises nothing: an empty or unparseable overlay, an empty pack.
         (home / "locales" / "ja.desktop.yaml").write_text("# nothing translated yet\n", encoding="utf-8")
