@@ -35,7 +35,6 @@ Don't use for: one-off status questions (answer directly), price/availability th
 
 - At least one source connector the dashboard will read from: email/calendar via `himalaya` or `google-workspace`, websites via `web_extract` or `browser_exec`, local files via `read_file`. If none is configured, renegotiate the sources in step 1 before writing any artifact.
 - `cronjob` for the recurring tick.
-- Optional: the `desktop_preview` tool (Hermes desktop app sessions). When it is in the toolset, dashboards render in the in-app preview pane; otherwise the user is given the file path.
 
 ## Procedure — Setup (foreground, once)
 
@@ -87,8 +86,7 @@ If the diff contains material changes or new needs-attention items, deliver a sh
 
 ### 8. Render where the user can see it
 
-- Desktop/GUI session (`desktop_preview` is in the toolset): `desktop_preview(action="open", url=<absolute path to index.html>, label=<dashboard purpose>)` so the page renders live in the preview pane beside the chat; re-open after each re-render so the pane shows the new state.
-- Any other session (CLI, messenger, cron tick without a GUI): report the absolute path of `index.html` and offer to open it where the platform allows.
+- Report the absolute path of `index.html` and offer to open it where the platform allows.
 
 Done when the user has either seen the rendered page or been told exactly where it lives.
 
@@ -100,7 +98,6 @@ Done when the user has either seen the rendered page or been told exactly where 
 - Alerting on every refresh instead of on material change.
 - Tracking the wrong grain (per-thread when the user thinks per-application).
 - Hardcoding the Hermes home path — resolve it from the running install (the directory holding `config.yaml`) and write absolute paths into cron prompts.
-- Calling `desktop_preview` outside a desktop session — it is only in the toolset for GUI sessions; fall back to the path.
 
 ## Verification
 
@@ -109,4 +106,4 @@ Done when the user has either seen the rendered page or been told exactly where 
 - [ ] Failed reads marked fields stale without destroying last-known-good state.
 - [ ] Ticks deliver only on material change; no-change runs were `[SILENT]`.
 - [ ] The change log replays the dashboard's history from the state file alone.
-- [ ] The dashboard was shown in the preview pane (desktop) or its path reported (elsewhere).
+- [ ] The dashboard's path was reported.
