@@ -59,6 +59,7 @@ struct RoomsHomeSection: View {
                     .accessibilityLabel(Text("\(room.name), group chat with \(memberLine(room))"))
                 }
                 .buttonStyle(HomeRowButtonStyle())
+                .zoomSource(.room(id: room.roomID))
                 .homeRowDivider(!(leadsList && room.id == rooms.rooms.first?.id))
                 .accessibilityIdentifier("roomRow-\(room.roomID)")
             }

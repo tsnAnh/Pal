@@ -1,16 +1,21 @@
 import Foundation
 import PalChat
 
+struct FilePreviewRequest {
+    let file: FileReference
+    let zoom: ZoomSource?
+}
+
 extension ChatModel {
-    func openFile(_ file: FileReference) {
+    func openFile(_ file: FileReference, zoom: ZoomSource? = nil) {
         let route = FileOpenRoute(fileName: file.name, viewerShowsDocuments: Self.viewerShowsDocuments)
         if route == .html {
-            HTMLViewerCoordinator.shared.open(file, source: mediaResolver.source, owner: ObjectIdentifier(self))
+            HTMLViewerCoordinator.shared.open(file, source: mediaResolver.source, owner: ObjectIdentifier(self), zoom: zoom)
             return
         }
         HTMLViewerCoordinator.shared.close()
         guard case .viewer = route, let state = DocumentViewerState(file: file, chatFiles: rows.flatMap(\.files)) else {
-            filePreview = file
+            filePreview = FilePreviewRequest(file: file, zoom: zoom)
             return
         }
         documentViewer = state

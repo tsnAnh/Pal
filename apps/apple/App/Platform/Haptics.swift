@@ -8,11 +8,6 @@ enum Haptics {
     }
 
     @MainActor
-    static func impact() {
-        UIImpactFeedbackGenerator(style: .medium).impactOccurred()
-    }
-
-    @MainActor
     static func light() {
         UIImpactFeedbackGenerator(style: .light).impactOccurred()
     }

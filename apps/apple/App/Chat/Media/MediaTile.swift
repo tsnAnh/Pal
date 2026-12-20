@@ -85,6 +85,7 @@ struct MediaTile: View {
             .frame(width: width, height: tileHeight)
         }
         .buttonStyle(.plain)
+        .zoomSource(.video(attachmentID: ConversationMediaList.itemID(rowID: rowID, media: media)))
         .onHover { hovering = $0 }
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(Text(MediaAccessibility.video(name: media.name, duration: preview.duration ?? media.duration, position: position)))

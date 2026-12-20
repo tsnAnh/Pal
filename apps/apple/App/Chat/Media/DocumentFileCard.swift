@@ -9,6 +9,8 @@ struct DocumentFileCard: View {
 
     @Environment(\.mediaPreviewResolver) private var mediaResolver
     @Environment(\.chatFileOpener) private var opener
+    @Environment(\.chatDocumentOpener) private var documentOpener
+    @Environment(\.mediaRowID) private var rowID
     @State private var loader = MediaPreviewLoader()
     @State private var thumbnail: CGImage?
     @State private var attempt = 0
@@ -23,6 +25,7 @@ struct DocumentFileCard: View {
         mediaResolver.map { FileCardResolver(media: $0) }
     }
     private var thumbnailKey: String { "document:\(file.id)" }
+    private var zoom: ZoomSource { .document(attachmentID: "\(rowID)/\(file.id)") }
     private var shown: MediaPreviewState { loader.displayed(cached: resolver?.cached(media, kind: kind)) }
 
     private var shownThumbnail: CGImage? {
@@ -53,6 +56,7 @@ struct DocumentFileCard: View {
             transfer: transfer, open: openFile, download: { withFile(limit: nil) { MediaFileActions.deliver($0, name: file.name) } },
             retry: { if loader.retry() { attempt += 1 } }
         )
+        .zoomSource(zoom)
         #if os(macOS)
         view
             .focusable()
@@ -70,7 +74,7 @@ struct DocumentFileCard: View {
     }
 
     private func openFile() {
-        opener?(file)
+        if let documentOpener { documentOpener(file, zoom) } else { opener?(file) }
     }
 
     #if os(macOS)

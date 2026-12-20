@@ -14,6 +14,7 @@ struct ProfileConnectedApps: View {
                 GroupedCard(accessibilityIdentifier: "profileAppsCard") {
                     ForEach(apps) { app in
                         ProfileAppRow(app: app) { open(app) }
+                            .zoomSource(.connectApp(id: app.id))
                     }
                 }
             }

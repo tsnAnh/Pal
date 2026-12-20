@@ -17,7 +17,8 @@ Runs the UI tests against a sandbox gateway (stub LLM, temp HERMES_HOME).
 HERMES_UI_E2E_SEED (parity, perf or media) starts the gateway with that e2e-gateway seed and hands HERMES_UITEST_SEED to the tests.
 HERMES_UI_E2E_BOTS (with the parity seed) grows the roster to that many bots.
 HERMES_UI_E2E_TOUR_PHASES (comma list of surface names) narrows MacPerfTourTests to those phases.
-HERMES_UI_E2E_ONLY narrows the run to one -only-testing selector. The artifact path is printed last.
+HERMES_UI_E2E_ONLY narrows the run to -only-testing selectors (comma list). The artifact path is printed last.
+HERMES_UI_E2E_REDUCE_MOTION=1 turns Reduce Motion on in the simulator for the run (iOS) and off again afterwards.
 USAGE
 }
 
@@ -364,6 +365,13 @@ fi
 xcrun simctl bootstatus "$UDID" >/dev/null
 xcrun simctl uninstall "$UDID" "$BUNDLE_ID" 2>/dev/null || true
 "$IOS_DIR/Scripts/device-tools-fixture" grant "$UDID"
+REDUCE_MOTION="${HERMES_UI_E2E_REDUCE_MOTION:-0}"
+if [ "$REDUCE_MOTION" = 1 ]; then
+  xcrun simctl spawn "$UDID" defaults write com.apple.Accessibility ReduceMotionEnabled -bool true
+fi
+ONLY_ARGS=()
+IFS=',' read -r -a ONLY_SELECTORS <<< "${HERMES_UI_E2E_ONLY:-}"
+for selector in ${ONLY_SELECTORS[@]+"${ONLY_SELECTORS[@]}"}; do ONLY_ARGS+=("-only-testing:$selector"); done
 
 control_loop &
 WATCHER_PID=$!
@@ -384,11 +392,14 @@ set +e
   TEST_RUNNER_HERMES_UITEST_HOME="$HERMES_IOS_E2E_HOME" \
   xcodebuild -project Pal.xcodeproj -scheme Pal \
     -destination "platform=iOS Simulator,id=$UDID" -derivedDataPath "$IOS_DIR/build/DerivedData" \
-    ${HERMES_UI_E2E_ONLY:+-only-testing:"$HERMES_UI_E2E_ONLY"} \
+    ${ONLY_ARGS[@]+"${ONLY_ARGS[@]}"} \
     -resultBundlePath "$ART/ui-e2e.xcresult" -parallel-testing-enabled NO -maximum-parallel-testing-workers 1 \
     test-without-building ) >"$ART/xcodebuild-test.log" 2>&1
 STATUS=$?
 set -e
+if [ "$REDUCE_MOTION" = 1 ]; then
+  xcrun simctl spawn "$UDID" defaults write com.apple.Accessibility ReduceMotionEnabled -bool false || true
+fi
 kill -INT "$RECORD_PID" 2>/dev/null || true
 wait "$RECORD_PID" 2>/dev/null || true
 RECORD_PID=""
