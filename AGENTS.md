@@ -4,7 +4,7 @@
 
 ## What Hermes Is
 
-Hermes is a personal AI agent that runs one agent core across a CLI, a TUI, an Electron desktop
+Hermes is a personal AI agent that runs one agent core across a CLI, an Electron desktop
 app, ACP editors and a messaging gateway (25+ platform plugins). It is extended
 through **plugins and skills**, not by growing the core.
 
@@ -79,7 +79,7 @@ per variant and a name → variant table (`terminal_backends/`, its table still 
 - **Dependencies carry upper bounds** (`>=floor,<next_major`; git URLs and Actions pinned to a SHA);
   after editing `pyproject.toml` run `hermes pm lock` and commit `uv.lock`; never mutate a Hermes
   environment with raw pip/uv.
-- **TypeScript (desktop, TUI):** feature-owned nanostores over threaded state, thin route roots,
+- **TypeScript (desktop):** feature-owned nanostores over threaded state, thin route roots,
   narrow hooks and colocated action modules, `interface` for props and shared shapes, table-driven
   dispatch over condition ladders.
 - **Commits and PRs:** rebase onto `main` before merging (a stale squash silently reverts
