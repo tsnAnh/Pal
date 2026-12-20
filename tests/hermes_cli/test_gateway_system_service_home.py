@@ -1014,7 +1014,7 @@ def test_system_install_publishes_into_a_tree_only_this_process_controls(service
 
     _install(False)
 
-    assert sorted(p.name for p in (repo / ".hermes" / "bin").iterdir()) == ["hermes", "hermes-acp"]
+    assert sorted(p.name for p in (repo / ".hermes" / "bin").iterdir()) == ["hermes"]
     assert chowns == []
 
 
