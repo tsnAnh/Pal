@@ -24,7 +24,7 @@ def build_fixture(tmp_path):
     tools = tmp_path / "tools"
     tools.mkdir()
     payload.mkdir()
-    for name in ("scripts/build/node-deps.mjs", "scripts/build/tui.mjs", "scripts/termux/build_deb.sh"):
+    for name in ("scripts/termux/build_deb.sh",):
         script = repo / name
         script.parent.mkdir(parents=True, exist_ok=True)
         script.touch()
@@ -43,19 +43,12 @@ with Path(os.environ['CALL_LOG']).open('a') as stream:
         'cwd': os.getcwd(), 'image': os.environ.get('TERMUX_BUILDER_IMAGE')}}) + '\\n')
 if stage == os.environ.get('FAIL_STAGE'):
     sys.exit(37)
-if stage == 'tui.mjs':
-    product = Path(args[args.index('--out') + 1])
-    (product / 'dist').mkdir(parents=True, exist_ok=True)
-    (product / 'dist/entry.js').write_text('fixture TUI product')
-    (product / 'package.json').write_text('{{"type":"module"}}')
 if stage == 'build_deb.sh':
-    product = Path(args[args.index('--tui-product') + 1])
-    assert (product / 'dist/entry.js').read_text() == 'fixture TUI product'
     destination = Path(args[args.index('--out') + 1])
     destination.mkdir(parents=True)
-    (destination / 'assembly-received-product').write_text(str(product))
+    (destination / 'assembly-received-payload').write_text(args[args.index('--payload') + 1])
 """
-    for name in ("node", "bash"):
+    for name in ("bash",):
         tool = tools / name
         tool.write_text(recorder, encoding="utf-8")
         tool.chmod(0o755)
@@ -79,24 +72,16 @@ def recorded_calls(log):
 
 
 @pytest.mark.parametrize("identity", [("--tag", "v1.2.3"), ("--commit", "a" * 40)])
-def test_driver_prepares_only_tui_then_passes_product_to_deb(build_fixture, identity):
+def test_driver_hands_the_payload_to_deb_assembly(build_fixture, identity):
     repo, payload, out, log, _ = build_fixture
     result = invoke(build_fixture, *identity)
     assert result.returncode == 0, result.stdout + result.stderr
-    product = repo / ".build/termux/tui"
     assert recorded_calls(log) == [
-        {"tool": "node", "args": [str(repo / "scripts/build/node-deps.mjs"),
-          "--source", str(repo), "--workspace", "ui-tui"],
-         "cwd": str(repo), "image": "fixture-pinned-image"},
-        {"tool": "node", "args": [str(repo / "scripts/build/tui.mjs"),
-          "--source", str(repo), "--out", str(product)],
-         "cwd": str(repo), "image": "fixture-pinned-image"},
         {"tool": "bash", "args": [str(repo / "scripts/termux/build_deb.sh"),
-          "--repo", str(repo), "--payload", str(payload), "--out", str(out),
-          "--tui-product", str(product), *identity],
+          "--repo", str(repo), "--payload", str(payload), "--out", str(out), *identity],
          "cwd": str(repo), "image": "fixture-pinned-image"},
     ]
-    assert (out / "assembly-received-product").read_text() == str(product)
+    assert (out / "assembly-received-payload").read_text() == str(payload)
 
 
 @pytest.mark.parametrize("identity", [
@@ -128,7 +113,7 @@ def test_all_paths_are_explicit(build_fixture, missing):
     assert recorded_calls(log) == []
 
 
-def test_missing_prepared_payload_is_rejected_before_frontend_work(build_fixture):
+def test_missing_prepared_payload_is_rejected_before_any_build(build_fixture):
     _, payload, out, log, _ = build_fixture
     payload.rmdir()
     result = invoke(build_fixture, "--tag", "v1.2.3")
@@ -139,20 +124,12 @@ def test_missing_prepared_payload_is_rejected_before_frontend_work(build_fixture
     assert not out.exists()
 
 
-@pytest.mark.parametrize("stage, reached", [
-    ("node-deps.mjs", ["node-deps.mjs"]),
-    ("tui.mjs", ["node-deps.mjs", "tui.mjs"]),
-    ("build_deb.sh", ["node-deps.mjs", "tui.mjs", "build_deb.sh"]),
-])
-def test_child_failure_stops_sequence_even_with_stale_product(build_fixture, stage, reached):
-    repo, _payload, out, log, env = build_fixture
-    stale = repo / ".build/termux/tui/dist/entry.js"
-    stale.parent.mkdir(parents=True)
-    stale.write_text("stale product")
-    env["FAIL_STAGE"] = stage
+def test_deb_assembly_failure_is_the_driver_exit_code(build_fixture):
+    _repo, _payload, out, log, env = build_fixture
+    env["FAIL_STAGE"] = "build_deb.sh"
     result = invoke(build_fixture, "--tag", "v1.2.3")
     assert result.returncode == 37, result.stdout + result.stderr
-    assert [Path(call["args"][0]).name for call in recorded_calls(log)] == reached
+    assert [Path(call["args"][0]).name for call in recorded_calls(log)] == ["build_deb.sh"]
     assert not out.exists()
 
 

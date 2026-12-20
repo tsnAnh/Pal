@@ -100,31 +100,16 @@ class WorkspaceSpec:
     root: str
     lint_roots: tuple[str, ...]
     diff_scoped_oxlint: bool
-    dependents: tuple[str, ...] = ()
 
 
-# Longest root prefix first so ui-tui/packages/hermes-ink matches before ui-tui.
+# Longest root prefix first so a nested workspace matches before its parent.
 # Package typecheck commands stay owned by each workspace's package.json (`pnpm run typecheck`).
 WORKSPACES: tuple[WorkspaceSpec, ...] = (
-    WorkspaceSpec(
-        name="hermes-ink",
-        root="ui-tui/packages/hermes-ink",
-        lint_roots=("src/",),
-        diff_scoped_oxlint=False,
-        dependents=("ui-tui",),
-    ),
     WorkspaceSpec(
         name="shared",
         root="apps/shared",
         lint_roots=("src/",),
         diff_scoped_oxlint=False,
-        dependents=("ui-tui",),
-    ),
-    WorkspaceSpec(
-        name="ui-tui",
-        root="ui-tui",
-        lint_roots=("src/",),
-        diff_scoped_oxlint=True,
     ),
     WorkspaceSpec(
         name="tests-js",
@@ -133,7 +118,6 @@ WORKSPACES: tuple[WorkspaceSpec, ...] = (
         diff_scoped_oxlint=False,
     ),
 )
-_WORKSPACE_BY_NAME: dict[str, WorkspaceSpec] = {ws.name: ws for ws in WORKSPACES}
 
 
 @dataclass(frozen=True)
@@ -234,19 +218,6 @@ def _in_lint_roots(ws_rel: str, lint_roots: tuple[str, ...]) -> bool:
 def _find_oxlint_bin(repo: Path) -> Path | None:
     candidate = repo / "node_modules" / "oxlint" / "bin" / "oxlint"
     return candidate if candidate.is_file() else None
-
-
-def _expand_dependents(workspaces: set[WorkspaceSpec]) -> set[WorkspaceSpec]:
-    expanded = set(workspaces)
-    queue = list(workspaces)
-    while queue:
-        ws = queue.pop()
-        for dep_name in ws.dependents:
-            dep = _WORKSPACE_BY_NAME.get(dep_name)
-            if dep is not None and dep not in expanded:
-                expanded.add(dep)
-                queue.append(dep)
-    return expanded
 
 
 def _has_js_workspace_changes(changed: list[str]) -> bool:
@@ -550,7 +521,7 @@ def _plan_js_jobs(
         elif ws_rel.startswith("tsconfig") or ws_rel == "package.json":
             touched_ts_ws.add(ws)
 
-    typecheck_ws = _expand_dependents(touched_ts_ws)
+    typecheck_ws = touched_ts_ws
     if not typecheck_ws and not touched_js:
         return [], []
 

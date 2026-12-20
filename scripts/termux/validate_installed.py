@@ -7,10 +7,7 @@ import errno
 import json
 import os
 from pathlib import Path
-import re
-import select
 import shutil
-import struct
 import subprocess
 import tempfile
 import time
@@ -39,33 +36,6 @@ def _process_alive(proc) -> bool:
         return proc.is_running() and proc.status() != psutil.STATUS_ZOMBIE
     except (psutil.NoSuchProcess, psutil.AccessDenied):
         return False
-
-
-def _wait_processes_gone(processes: list, *, label: str, timeout: float = 10.0) -> None:
-    remaining = list(processes)
-    deadline = time.monotonic() + timeout
-    while remaining and time.monotonic() < deadline:
-        remaining = [p for p in remaining if _process_alive(p)]
-        if remaining:
-            time.sleep(min(0.05, max(0.0, deadline - time.monotonic())))
-    remaining = [p for p in remaining if _process_alive(p)]
-    if remaining:
-        raise RuntimeError(f"{label} still alive: {[p.pid for p in remaining]}")
-
-
-def stop_child_tree(child: subprocess.Popen) -> None:
-    import psutil
-    from agent.deadline import kill_process_tree
-
-    if child.poll() is not None:
-        return
-    try:
-        descendants = psutil.Process(child.pid).children(recursive=True)
-    except psutil.NoSuchProcess:
-        descendants = []
-    kill_process_tree(child.pid)
-    child.wait(timeout=10)
-    _wait_processes_gone(descendants, label="TUI children", timeout=10.0)
 
 
 def _normalize_roots(homes: Path | str | Iterable[Path | str]) -> tuple[Path, ...]:
@@ -268,69 +238,6 @@ def proof_home_dir(base_dir: Path, *, cleanup_timeout: float = 10.0):
                 raise
 
 
-def _tui_home_roots(cwd: Path, env: dict[str, str]) -> tuple[Path | str, ...]:
-    homes: list[Path | str] = [cwd]
-    if hermes_home := env.get("HERMES_HOME"):
-        homes.append(hermes_home)
-    return tuple(homes)
-
-
-def _teardown_tui(child: subprocess.Popen, cwd: Path, env: dict[str, str]) -> None:
-    roots = _tui_home_roots(cwd, env)
-    try:
-        stop_child_tree(child)
-    finally:
-        stop_home_processes(roots)
-
-
-def tui_smoke(launcher: Path, env: dict[str, str], cwd: Path) -> None:
-    import fcntl
-    import pty
-    import termios
-
-    master, slave = pty.openpty()
-    fcntl.ioctl(slave, termios.TIOCSWINSZ, struct.pack("HHHH", 40, 120, 0, 0))
-    child = subprocess.Popen(
-        [str(launcher), "--tui"], stdin=slave, stdout=slave, stderr=slave,
-        cwd=cwd, env={**env, "TERM": "xterm-256color"}, start_new_session=True,
-    )
-    os.close(slave)
-    captured = bytearray()
-    ready = False
-    failed = False
-    try:
-        deadline = time.monotonic() + 90
-        while time.monotonic() < deadline:
-            if select.select([master], [], [], 0.5)[0]:
-                try:
-                    chunk = os.read(master, 65536)
-                except OSError:
-                    break
-                if not chunk:
-                    break
-                captured.extend(chunk)
-                plain = re.sub(rb"\x1b\[[0-?]*[ -/]*[@-~]", b"", bytes(captured))
-                if b"Setup Required" in plain and b"/model" in plain:
-                    ready = True
-                    break
-            if child.poll() is not None:
-                break
-        if not ready:
-            raise RuntimeError("TUI never reached its real setup screen:\n" + captured.decode(errors="replace"))
-        print("TUI_SETUP_SCREEN_OK", flush=True)
-    except BaseException:
-        failed = True
-        raise
-    finally:
-        try:
-            _teardown_tui(child, cwd, env)
-        except BaseException:
-            if not failed:
-                raise
-        finally:
-            os.close(master)
-
-
 def validate_update_refusal(project_root: Path, result: subprocess.CompletedProcess) -> None:
     from hermes_cli.update_contract import COMMIT_BUILD_UPDATE_MESSAGE, is_commit_build
 
@@ -403,7 +310,6 @@ def main() -> None:
         ], env, home)
         result = subprocess.run([str(launcher), "update"], env=env, cwd=home, capture_output=True, text=True, encoding="utf-8", timeout=60, check=False)
         validate_update_refusal(root / "app", result)
-        tui_smoke(launcher, env, home)
         print("INSTALLED_BUNDLE_VALIDATION_OK", flush=True)
 
 

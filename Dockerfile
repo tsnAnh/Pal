@@ -291,20 +291,13 @@ FROM runtime_base AS frontend_build
 RUN python3 -c 'from pathlib import Path; from pm import ensure, installed_package; ensure("pnpm", explicit=True); Path("/usr/local/bin/pnpm").symlink_to(installed_package("pnpm").binary)' && \
     pnpm --version
 COPY package.json pnpm-lock.yaml pnpm-workspace.yaml .npmrc ./
-COPY ui-tui/package.json ui-tui/
-COPY ui-tui/packages/hermes-ink/ ui-tui/packages/hermes-ink/
 COPY apps/shared/ apps/shared/
 COPY scripts/build/node-deps*.mjs scripts/build/electron-runtime.mjs scripts/build/pnpm-lock.mjs scripts/build/
 # Root node_modules/typescript is a link into pnpm's virtual store, which never
 # reaches the runtime image: stage a dereferenced copy for it.
-RUN node scripts/build/node-deps.mjs --source /opt/hermes --workspace ui-tui && \
+RUN node scripts/build/node-deps.mjs --source /opt/hermes --workspace apps/shared && \
     mkdir -p /opt/products && \
     cp -RL node_modules/typescript /opt/products/typescript
-
-COPY pyproject.toml uv.lock ./
-COPY ui-tui/ ui-tui/
-COPY scripts/build/*.mjs scripts/build/
-RUN node scripts/build/tui.mjs --source /opt/hermes --out /opt/products/tui
 
 FROM python_deps AS runtime
 # Standalone TypeScript linting is a runtime feature; Vite/esbuild are not.
@@ -312,8 +305,6 @@ COPY --from=frontend_build /opt/products/typescript /opt/hermes/node_modules/typ
 RUN mkdir -p /opt/hermes/node_modules/.bin && \
     ln -s ../typescript/bin/tsc /opt/hermes/node_modules/.bin/tsc
 
-# Shared product outputs are independent of application dependency assembly.
-COPY --from=frontend_build /opt/products/tui /opt/hermes/ui-tui
 # ---------- Bot Screen X socket directory ----------
 # Xvnc would create this itself (/tmp is 1777); pre-creating it keeps ownership
 # deterministic when HERMES_UID is remapped between boots.
@@ -411,22 +402,6 @@ COPY --chmod=0755 docker/cont-init.d/015-supervise-perms /etc/cont-init.d/015-su
 COPY --chmod=0755 docker/cont-init.d/02-reconcile-profiles /etc/cont-init.d/02-reconcile-profiles
 
 # ---------- Runtime ----------
-# Point the TUI launcher at the prebuilt bundle baked at build time (the
-# frontend_build stage's scripts/build/tui.mjs product). This makes
-# _make_tui_argv take the prebuilt-bundle fast path
-# (`node --expose-gc /opt/hermes/ui-tui/dist/entry.js`) and skip source
-# dependency preparation (scripts/build/node-deps.mjs, a pnpm install)
-# entirely — exactly the nix/packaged-release path the launcher was designed for.
-#
-# Why this is required (not just an optimization): the runtime image carries
-# no workspace node_modules (frontend dependencies stay in frontend_build; only
-# a TypeScript copy ships) and no pnpm. So the launcher's install check fails on
-# every launch, and the install it triggers (a) can never converge here and
-# (b) races itself across concurrent TUI launches → ENOTEMPTY → the chat dies
-# with a 502 / "[session ended]". Pointing at the
-# prebuilt bundle sidesteps the whole check. (A separate launcher hardening is
-# tracked independently.)
-ENV HERMES_TUI_DIR=/opt/hermes/ui-tui
 ENV HERMES_HOME=/opt/data
 ENV HERMES_WRITE_SAFE_ROOT=/opt/data
 # Opt-in backend SDKs install on first use into PM dependency generations under
@@ -487,7 +462,7 @@ COPY --chmod=0644 docker/profile-hermes-path.sh /etc/profile.d/hermes.sh
 RUN mkdir -p /opt/data && chmod 0644 /opt/hermes/tools/facts.json && \
     rm -f /opt/hermes/.venv/.lock /opt/hermes/pm-runtime/.lock && \
     find /opt/hermes/uv-cache ! -type l -perm -0002 -exec chmod o-w {} +
-# Build helpers use system Python above; TUI gateway children need the sealed runtime.
+# Build helpers use system Python above; gateway children need the sealed runtime.
 ENV HERMES_PYTHON=/opt/hermes/.venv/bin/python
 VOLUME [ "/opt/data" ]
 
@@ -504,7 +479,7 @@ VOLUME [ "/opt/data" ]
 # /etc/cont-init.d/* (our stage2 hook), starts s6-rc services declared in
 # /etc/s6-overlay/s6-rc.d/, then exec's its remaining argv as the container's
 # "main program" with stdin/stdout/stderr inherited (this is what makes
-# interactive --tui work). When the main program exits, /init begins stage 3
+# the interactive CLI work). When the main program exits, /init begins stage 3
 # shutdown and the container exits with the program's exit code. Replaces
 # tini — see Phase 2 of docs/plans/2026-05-07-s6-overlay-dynamic-subagent-gateways.md.
 #
@@ -514,7 +489,6 @@ VOLUME [ "/opt/data" ]
 #   docker run <image>                  → entrypoint-dispatch.sh   (CMD default)
 #   docker run <image> chat -q "hi"     → entrypoint-dispatch.sh chat -q hi
 #   docker run <image> sleep infinity   → entrypoint-dispatch.sh sleep infinity
-#   docker run <image> --tui            → entrypoint-dispatch.sh --tui
 #
 # main-wrapper.sh handles arg routing (bare-exec vs. hermes
 # subcommand vs. no-args), drops to the hermes user via s6-setuidgid,

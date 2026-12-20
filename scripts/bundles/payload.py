@@ -26,7 +26,7 @@ if str(ROOT) not in sys.path:
 # (scripts/bundles/stage.py) needs its full tree and passes no exclusions.
 INERT_SNAPSHOT_DIRS = (
     "tests", "tests-js", "website", "evals", ".github", "nix", "docker",
-    "apps", "ui-tui", "scripts", "contributors",
+    "apps", "scripts", "contributors",
 )
 def _write_git_archive(repo: Path, ref: str, archive: Path, paths: list[str]) -> None:
     # git archive applies checkout eol conversion. Git for Windows sets

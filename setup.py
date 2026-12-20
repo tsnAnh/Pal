@@ -4,7 +4,7 @@ setup.py — wheel/sdist build guard.
 pip/PyPI and Homebrew are no longer supported distribution methods for
 Hermes Agent. The
 wheel would ship without bundled assets (locales, skills,
-web_dist, tui_dist, plugin manifests) since those are resolved at runtime
+web_dist, plugin manifests) since those are resolved at runtime
 via env-var overrides set by the nix wrapper or the source-checkout layout.
 
 This file overrides the ``bdist_wheel`` and ``sdist`` setuptools commands

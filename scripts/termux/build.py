@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
-"""Build the TUI and package a prepared bionic payload as a Termux .deb.
+"""Package a prepared bionic payload as a Termux .deb.
 
 Tool staging and wheelhouse preparation remain separate prerequisites. This
-sequence owns only the shared frontend build and the native .deb handoff.
+sequence owns only the native .deb handoff.
 """
 from __future__ import annotations
 
@@ -45,18 +45,12 @@ def main(argv: list[str] | None = None) -> int:
     for option, path in (("--repo", repo), ("--payload", payload)):
         if not path.is_dir():
             parser.error(f"{option} must name an existing directory: {path}")
-    product = repo / ".build/termux/tui"
     revision = ["--tag", args.tag] if args.tag is not None else ["--commit", args.commit]
     if args.release_commit is not None:
         revision.extend(["--release-commit", args.release_commit])
     commands = [
-        ["node", str(repo / "scripts/build/node-deps.mjs"),
-         "--source", str(repo), "--workspace", "ui-tui"],
-        ["node", str(repo / "scripts/build/tui.mjs"),
-         "--source", str(repo), "--out", str(product)],
         ["bash", str(repo / "scripts/termux/build_deb.sh"),
-         "--repo", str(repo), "--payload", str(payload), "--out", str(out),
-         "--tui-product", str(product), *revision],
+         "--repo", str(repo), "--payload", str(payload), "--out", str(out), *revision],
     ]
     try:
         for command in commands:

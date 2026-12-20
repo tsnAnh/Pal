@@ -82,21 +82,15 @@ test +args:
 test-all:
     scripts/run_tests.sh
 
-# Run every JS workspace's tests (builds @hermes/ink first, as the TUI's check does)
+# Run every JS workspace's tests
 [group('test')]
 test-js:
-    pnpm --dir ui-tui run build:ink
     pnpm -r test
 
 # Run the plugin-catalog tests, the files scripts/ci/catalog_test_files.py selects
 [group('test')]
 test-catalog:
     scripts/hermes-python scripts/ci/catalog_test_files.py | scripts/run_tests.sh --files-from -
-
-# Start the TUI in watch mode
-[group('dev')]
-tui:
-    pnpm --dir ui-tui run dev
 
 # Run a command against a throwaway HERMES_HOME (scripts/dev-sandbox.sh)
 [group('dev')]
