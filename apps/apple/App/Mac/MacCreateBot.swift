@@ -69,8 +69,6 @@ struct MacCreateBot: View {
             CreateBotSwatchGrid(model: model, metrics: .mac, columns: BotLookCatalog.swatches.count, showsKeyboardFocus: focus == .colors)
                 .frame(width: Self.swatchPitch * CGFloat(BotLookCatalog.swatches.count))
                 .lookKeys(focus: $focus, field: .colors, onMove: moveSwatch, onSubmit: create)
-            CreateBotSourceRow(model: model, roster: roster, style: .panel)
-                .padding(.top, 24)
         }
         .padding(.horizontal, 24)
         .padding(.bottom, 20)

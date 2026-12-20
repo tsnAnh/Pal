@@ -42,7 +42,7 @@ struct CreateBotSheet: View {
                         CreateBotSwatchGrid(model: model, metrics: .phone, columns: 6)
                             .padding(.horizontal, Self.margin)
                             .padding(.top, 8)
-                        CreateBotSourceRow(model: model, roster: roster, style: .sheet)
+                        CreateBotSourceRow(model: model, roster: roster)
                             .padding(.horizontal, Self.margin)
                             .padding(.top, 24)
                         CreateBotImportRow(importer: importer, roster: roster, router: router)

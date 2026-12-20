@@ -4,7 +4,6 @@ import SwiftUI
 struct CreateBotSourceRow: View {
     @Bindable var model: CreateBotModel
     let roster: RosterModel
-    let style: BotFormStyle
 
     @Environment(\.hermesTheme) private var theme
 
@@ -41,12 +40,7 @@ struct CreateBotSourceRow: View {
         }
         .padding(.horizontal, 16)
         .frame(minHeight: PalMetrics.rowMinimumHeight)
-        .background(cardFill, in: shape)
-        .overlay(shape.strokeBorder(style == .panel ? PalTokens.panelBorder : Color.clear, lineWidth: 1))
+        .background(PalTokens.elevated, in: RoundedRectangle(cornerRadius: BotFormStyle.sheet.fieldRadius, style: .continuous))
         .accessibilityElement(children: .contain)
     }
-
-    private var shape: RoundedRectangle { RoundedRectangle(cornerRadius: style.fieldRadius, style: .continuous) }
-
-    private var cardFill: Color { style == .panel ? PalTokens.content : PalTokens.elevated }
 }
