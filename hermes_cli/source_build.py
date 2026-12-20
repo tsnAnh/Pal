@@ -110,17 +110,6 @@ def _install_args(explicit: bool) -> tuple[str, ...]:
     return () if explicit or lazy_installs_allowed() else ("--no-install",)
 
 
-def prepare_source_dependencies(project_root: Path, workspaces: tuple[str, ...], *, env: dict,
-                                explicit: bool = False, reinstall: bool = False) -> None:
-    """``reinstall`` installs even over a matching receipt (``hermes desktop --force-build``)."""
-    run_source_script(
-        project_root, "scripts/build/node-deps.mjs", "--source", str(project_root), "--reuse",
-        *(("--reinstall",) if reinstall else ()), *_install_args(explicit),
-        *(arg for workspace in workspaces for arg in ("--workspace", workspace)), env=env,
-        label="Preparing Node dependencies",
-    )
-
-
 def build_source_webapp(project_root: Path, *, env: dict, explicit: bool = False) -> None:
     """Browser renderer; its dependencies live in a private workspace, never the checkout's."""
     run_source_script(project_root, "apps/desktop/scripts/build-webapp.mjs", *_install_args(explicit),
@@ -141,15 +130,11 @@ def _failure_text(exc: BaseException) -> str:
     return f"{type(exc).__name__}: {exc}" if str(exc) else type(exc).__name__
 
 
-def _headless_linux() -> bool:
-    return sys.platform.startswith("linux") and not (os.environ.get("DISPLAY") or os.environ.get("WAYLAND_DISPLAY"))
-
-
-def build_update_products(project_root: Path, *, desktop: bool, after_dependencies=None) -> None:
+def build_update_products(project_root: Path, *, after_dependencies=None) -> None:
     """Prepare the selected union once, attempting every independent product.
 
-    A failed product never skips the next one (a broken desktop build must not leave the Webapp
-    stale); the failures are raised together at the end as ``ProductBuildError``.
+    A failed product never skips the next one; the failures are raised together at the end as
+    ``ProductBuildError``.
     ``after_dependencies`` (it must not raise) runs once the Python and Node dependencies are
     prepared, whether or not they succeeded, and before the first product build.
     """
@@ -171,37 +156,8 @@ def build_update_products(project_root: Path, *, desktop: bool, after_dependenci
             return False
 
     attempt("feature dependencies", lambda: _install_configured_features_missing_deps(project_root))
-    if not desktop and after_dependencies is not None:
+    if after_dependencies is not None:
         after_dependencies()
-    if desktop:
-        desktop_built = False
-        env: dict = {}
-        publish_stage("Updating Node dependencies")
-
-        def node_dependencies() -> None:
-            # Acquiring pnpm is part of this step: its failure must be reported like the install's.
-            # A recorded install is trusted as at startup (re-hashing the toolchain costs seconds per
-            # tail); a missing one is still installed explicitly.
-            env.update(source_build_env(explicit=True, verify=False))
-            prepare_source_dependencies(project_root, ("apps/desktop",), env=env, explicit=True)
-
-        prepared = attempt("Node dependencies", node_dependencies)
-        if after_dependencies is not None:
-            after_dependencies()
-        desktop_reason = failures[-1][0] if failures else ""
-        if not prepared or _headless_linux():
-            print("  ⓘ If this host never runs the desktop app, `hermes uninstall --gui` removes it "
-                  "and future updates stop building it.")
-        if prepared:
-            # Desktop needs the packaged app to name HEAD (its baked stamp carries the commit), so
-            # it is reused only when HEAD did not move: "Already up to date", a retried tail, a
-            # takeover re-entry.
-            desktop_built = attempt("desktop app build", lambda: _build_desktop_product(project_root, env, publish_stage))
-            desktop_reason = failures[-1][0] if not desktop_built else ""
-        if not desktop_built:
-            # One whole line the Desktop hand-off scripts match: the follow-up text is truncated
-            # and names whichever products failed first, so it cannot say if THIS app was rebuilt.
-            print(f"  Desktop app build owed: {desktop_reason} failed")
     if (project_root / "apps/desktop/scripts/build-webapp.mjs").is_file():
         # Its dependencies live in a private workspace, so it never waits on the union above.
         attempt("Webapp build", lambda: _rebuild_served_webapp(project_root, publish_stage))
@@ -250,41 +206,10 @@ def _rebuild_served_webapp(project_root: Path, publish_stage) -> None:
         raise
 
 
-def _build_desktop_product(project_root: Path, env: dict, publish_stage) -> None:
-    from hermes_cli.main_desktop import (
-        _packaged_desktop_current_for_head, _refresh_installed_desktop_apps, build_prepared_desktop)
-
-    desktop_dir = project_root / "apps/desktop"
-    if _packaged_desktop_current_for_head(desktop_dir, project_root):
-        print("  ✓ Desktop app is up to date")
-    else:
-        publish_stage("Building the desktop app")
-        # The desktop build mutates checkout-scoped node_modules and
-        # apps/desktop/release; serialize it against a concurrent manual
-        # `hermes desktop` (#93940). The update path waits rather than exits:
-        # the in-flight build it queues behind produces the same fresh tree
-        # this update needs.
-        from hermes_cli.desktop_build_lock import DesktopBuildLock
-
-        build_lock = DesktopBuildLock(project_root)
-        build_lock.acquire(wait=True)
-        try:
-            build_prepared_desktop(
-                desktop_dir, source_mode=False,
-                pnpm=shutil.which("pnpm", path=env["PATH"]), env=env, icons=project_root,
-            )
-        finally:
-            build_lock.release()
-    # A current release/ can still sit beside a stale installed copy (an earlier
-    # update rebuilt but never installed); healing must not wait for the next build.
-    _refresh_installed_desktop_apps(desktop_dir)
-
-
 if __name__ == "__main__":
     import argparse
 
     parser = argparse.ArgumentParser(description="Build source-install frontends")
     parser.add_argument("--source", type=Path, required=True)
-    parser.add_argument("--desktop", action="store_true")
     args = parser.parse_args()
-    build_update_products(args.source.resolve(), desktop=args.desktop)
+    build_update_products(args.source.resolve())

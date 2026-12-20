@@ -70,13 +70,11 @@ def zip_update(tmp_path, monkeypatch, isolated_source_completion):
     monkeypatch.setattr("hermes_cli.update_inventory.collect_runtime_inventory", lambda: plan)
     monkeypatch.setattr(main, "_pause_windows_gateways_for_update", lambda: token)
     monkeypatch.setattr("atexit.register", lambda *args: None)
-    monkeypatch.setattr(main, "_desktop_packaged_executable", lambda root: None)
-    monkeypatch.setattr(main, "_desktop_dist_exists", lambda root: False)
     monkeypatch.setattr(update_cmd, "_source_update_channel", lambda args: "main")
     monkeypatch.setattr(update_cmd, "_sweep_bytecode_after_update", lambda branch: None)
 
-    def prepare(selected, *, desktop, after_dependencies=None):
-        assert selected == root and desktop is False
+    def prepare(selected, *, after_dependencies=None):
+        assert selected == root
         assert (root / "payload.txt").read_text() == "new"
         events.append("prepare")
         # The pre-update snapshot must reach the real cron-loss safety net.
@@ -416,31 +414,6 @@ def test_venv_layout_explicit_and_native(tmp_path, windows, folder, executable):
     assert venv_python(str(tmp_path), windows=windows) == tmp_path / folder / executable
     if windows == (os.name == "nt"):
         assert venv_python(tmp_path) == tmp_path / folder / executable
-
-
-@pytest.mark.platforms("macos")
-@pytest.mark.parametrize(("mechanism", "rebuilt"), [("self", True), ("electron-updater", False)])
-def test_installed_app_without_a_checkout_build_is_still_rebuilt(zip_update, monkeypatch, tmp_path, mechanism, rebuilt):
-    """#52339: an installed Hermes.app only ``hermes update`` refreshes needs a Desktop build even
-    when release/ is gone, or it never gets newer. A self-updating release is not ours to rebuild."""
-    installed = tmp_path / "Applications" / "Hermes.app"
-    (installed / "Contents" / "Resources").mkdir(parents=True)
-    (installed / "Contents" / "Resources" / "install-stamp.json").write_text(
-        json.dumps({"updateMechanism": mechanism}), encoding="utf-8")
-    monkeypatch.setattr("hermes_cli.gui_uninstall.packaged_gui_app_paths", lambda: [installed])
-    # The checkout under the default Hermes home is the one an installed app runs.
-    (tmp_path / "default-home").mkdir()
-    (tmp_path / "default-home" / "hermes-agent").symlink_to(zip_update.root)
-    monkeypatch.setattr("hermes_constants.get_default_hermes_root", lambda **kw: tmp_path / "default-home")
-    built = []
-    monkeypatch.setattr("hermes_cli.source_build.build_update_products",
-                        lambda selected, *, desktop, after_dependencies=None: built.append(desktop))
-    monkeypatch.setattr(update_cmd, "_prepare_git_command", lambda **_: (True, ["git"], False))
-    monkeypatch.setattr(main, "_warn_orphaned_update_autostashes", lambda *args: None)
-
-    update_cmd._cmd_update_impl(SimpleNamespace(branch="main", yes=True), False)
-
-    assert built == [rebuilt]
 
 
 def test_unpinned_zip_update_owes_the_restart_for_the_archive_commit(tmp_path, monkeypatch):

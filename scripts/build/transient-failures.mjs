@@ -1,6 +1,5 @@
 // A transient network or service fault: a fresh request usually succeeds where this one failed.
-// The patterns live in transient-failures.json so tests/install/e2e-assets/leg_retry.py judges an
-// install/update E2E leg by the same definition the desktop build uses to retry its downloads.
+// The patterns live in transient-failures.json.
 import fs from 'node:fs'
 
 /** @type {{ patterns: string[] }} */

@@ -238,26 +238,6 @@
     "kind": "bare_which"
   },
   {
-    "path": "hermes_cli/main_desktop.py",
-    "symbol": "_desktop_macos_has_valid_real_signature",
-    "kind": "bare_which"
-  },
-  {
-    "path": "hermes_cli/main_desktop.py",
-    "symbol": "_desktop_macos_local_codesign",
-    "kind": "bare_which"
-  },
-  {
-    "path": "hermes_cli/main_desktop.py",
-    "symbol": "_desktop_macos_relaunchable_fixup",
-    "kind": "bare_which"
-  },
-  {
-    "path": "hermes_cli/main_desktop.py",
-    "symbol": "_install_rebuilt_macos_bundles",
-    "kind": "bare_which"
-  },
-  {
     "path": "hermes_cli/mcp_catalog.py",
     "symbol": "_do_git_install",
     "kind": "bare_which"
@@ -281,11 +261,6 @@
   {
     "path": "hermes_cli/setup_tts.py",
     "symbol": "_install_neutts_deps",
-    "kind": "bare_which"
-  },
-  {
-    "path": "hermes_cli/source_build.py",
-    "symbol": "_build_desktop_product",
     "kind": "bare_which"
   },
   {

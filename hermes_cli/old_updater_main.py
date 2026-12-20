@@ -1,6 +1,6 @@
 """Frozen main.py imports for updater code still running after a checkout swap.
 
-These are not the live helpers in main_desktop, main_install_repair or
+These are not the live helpers in main_install_repair or
 main_web_build. Returning from an old installer can trigger a retry or report
 success, so those call paths stop for relaunch instead.
 """
@@ -22,6 +22,14 @@ class ShimQuarantineError(RuntimeError):
     def __init__(self, failed_shims: list[str]):
         self.failed_shims = list(failed_shims)
         super().__init__("could not quarantine live shim(s): " + ", ".join(self.failed_shims))
+
+
+def _desktop_dist_exists(desktop_dir: Path) -> bool:
+    return False
+
+
+def _desktop_packaged_executable(desktop_dir: Path) -> None:
+    return None
 
 
 def _desktop_stamp_path() -> NoReturn:

@@ -106,26 +106,6 @@ def test_profile_process_writes_receipts_to_the_root_home(tmp_path, monkeypatch)
     assert update_receipt._receipt_dir() == root / "logs/update_receipts"
 
 
-def test_failed_desktop_build_is_raised_and_owed(tmp_path, monkeypatch, capsys):
-    from hermes_cli import source_build
-
-    monkeypatch.setattr("hermes_cli.main_install_repair._install_configured_features_missing_deps", lambda root: None)
-    monkeypatch.setattr("hermes_cli.update_stage.publish_stage", lambda text: None)
-    monkeypatch.setattr("hermes_cli.memory_provider_migration.migrate_all_homes", lambda: None)
-    monkeypatch.setattr(source_build, "source_build_env", lambda **kw: {"PATH": ""})
-    monkeypatch.setattr(source_build, "prepare_source_dependencies", lambda *a, **kw: None)
-
-    def broken_desktop(root, env, stage):
-        raise subprocess.CalledProcessError(1, ["npm", "run", "build"])
-
-    monkeypatch.setattr(source_build, "_build_desktop_product", broken_desktop)
-    with pytest.raises(source_build.ProductBuildError) as failure:
-        source_build.build_update_products(tmp_path, desktop=True)
-    assert [name for name, _ in failure.value.failures] == ["desktop app build"]
-    assert "npm run build exited 1" in str(failure.value)
-    assert "Desktop app build owed: desktop app build failed" in capsys.readouterr().out
-
-
 def test_failed_config_migration_is_owed_and_later_maintenance_runs(tmp_path, monkeypatch, capsys):
     from hermes_cli import update_cmd, update_cmd_maint as maint
 
@@ -205,27 +185,6 @@ def test_owed_restart_rearms_a_settled_obligation_and_a_later_run_keeps_owing_it
     # A later verify with nothing live to restart still owes the named gateway (and keeps it armed).
     assert fleet_verify._named_gateways_still_owed()
     assert fleet._fleet_restart_obligation_armed()
-
-
-def test_followup_line_is_the_one_both_desktop_handoffs_parse(tmp_path, monkeypatch, capsys):
-    """The hand-offs read owed follow-ups from this printed line (review regression 1): pin the
-    producer against the exact parsers in posix.sh (sed) and windows.ps1 (.NET regex)."""
-    import re
-    from pathlib import Path
-
-    monkeypatch.setenv("HERMES_HOME", str(tmp_path))
-    update_receipt.record_followup("gateway_restart", "x" * 900)
-    update_receipt.record_followup("windows_resume", "Windows gateway recovery failed: 'quoted' reason")
-    out = capsys.readouterr().out
-    scripts = Path(__file__).resolve().parents[2] / "scripts/desktop-update"
-    posix = (scripts / "posix.sh").read_text(encoding="utf-8")
-    function = re.search(r"^owed_followup_steps\(\) \{.*?^\}", posix, re.DOTALL | re.MULTILINE).group(0)
-    steps = subprocess.run(["bash", "-c", f"{function}\nowed_followup_steps"], env={**os.environ, "OUT": out},
-                           capture_output=True, text=True, encoding="utf-8", check=True).stdout.strip()
-    assert steps == "gateway_restart windows_resume"
-    pattern = re.search(r"\[regex\]::Matches\(\(\$res\.Output -join \"`n\"\), \"([^\"]+)\"\)",
-                        (scripts / "windows.ps1").read_text(encoding="utf-8")).group(1)
-    assert [m.group(1) for m in re.finditer(pattern, out)] == ["gateway_restart", "windows_resume"]
 
 
 def test_interrupt_after_the_run_closed_as_success_never_tells_the_gateway_1(tmp_path, monkeypatch):
