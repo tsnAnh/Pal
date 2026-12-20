@@ -8,9 +8,11 @@ public struct ProfileRowWire: Codable, Sendable, Hashable {
     public var hasAvatar: Bool?
     public var uiMeta: JSONValue?
     public var uiMetaRevisions: [String: Int]?
+    public var model: String?
 
     enum CodingKeys: String, CodingKey {
         case name
+        case model
         case displayName = "display_name"
         case isPrimary = "is_primary"
         case routinesEnabled = "routines_enabled"

@@ -102,6 +102,19 @@ public extension View {
     }
 
     @ViewBuilder
+    func palHardScrollEdge(for edges: Edge.Set) -> some View {
+        #if os(macOS)
+        if #available(macOS 26, *) {
+            scrollEdgeEffectStyle(.hard, for: edges)
+        } else {
+            self
+        }
+        #else
+        scrollEdgeEffectStyle(.hard, for: edges)
+        #endif
+    }
+
+    @ViewBuilder
     func palSoftScrollEdge(for edges: Edge.Set) -> some View {
         #if os(macOS)
         if #available(macOS 26, *) {

@@ -90,13 +90,14 @@ struct ConnectAppsMacTests {
         #expect(model.sectionBuilds == 4)
     }
 
-    @Test func connectedAppsLiveBehindTheCountAndNeverInTheGrid() throws {
+    @Test func connectedAppsLeadTheGridInTheirOwnSectionAndStayBehindTheCount() throws {
         let model = try makeModel(sample)
         let state = model.macState
-        let gridIDs = Set(state.sections.flatMap { $0.entries.map(\.app.id) })
-        #expect(!gridIDs.contains("slack"))
+        #expect(state.sections.first?.section.kind == .connected)
+        #expect(state.sections.first?.entries.map(\.app.id) == ["slack"])
+        #expect(!state.sections.dropFirst().flatMap { $0.entries.map(\.app.id) }.contains("slack"))
         #expect(state.installed.contains { $0.id == "slack" })
-        #expect(state.sections.first?.section.kind == .needsAttention)
+        #expect(state.sections.dropFirst().first?.section.kind == .needsAttention)
         #expect(!state.sections.map(\.section.title).contains("Recommended for you"))
         #expect(!state.sections.map(\.section.title).contains("Bot templates"))
         #expect(state.installed.allSatisfy { $0.countLine == "1 connector" })

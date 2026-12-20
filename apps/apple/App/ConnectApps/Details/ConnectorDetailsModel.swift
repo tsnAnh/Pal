@@ -28,7 +28,7 @@ final class ConnectorDetailsModel {
     }
 
     let appID: String
-    private let parent: ConnectAppsModel
+    let parent: ConnectAppsModel
     private(set) var snapshot: ConnectApp
     private(set) var load: Load = .loading
     private(set) var policyBusy: Set<ConnectorToolGroup> = []
@@ -81,6 +81,10 @@ final class ConnectorDetailsModel {
             rows.append(ConnectorAccountRow(name: pendingAccount, state: .notConnected, reason: nil, isPending: true, canEdit: false))
         }
         return rows
+    }
+
+    var accountNeedingSignIn: ConnectorAccountRow? {
+        accountRows.first { $0.state == .needsReconnect && !$0.isPending }
     }
 
     var supportsAccounts: Bool { current.supportsAccounts }

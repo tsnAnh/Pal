@@ -27,6 +27,7 @@ struct CreateBotSourceRow: View {
             Text("Start from")
                 .hermesText(.rowTitle)
                 .foregroundStyle(Color(theme.palette.textPrimary))
+                .fixedSize(horizontal: false, vertical: true)
             Spacer(minLength: 12)
             Picker("Start from", selection: $model.cloneFrom) {
                 ForEach(sources) { source in Text(source.title).tag(source.name) }
@@ -37,6 +38,9 @@ struct CreateBotSourceRow: View {
             .accessibilityLabel(Text("Start from"))
             .accessibilityIdentifier("createBotStartFrom")
         }
-        .padding(.horizontal, PalMetrics.nameFieldHorizontalMargin)
+        .padding(.horizontal, 16)
+        .frame(minHeight: PalMetrics.rowMinimumHeight)
+        .background(PalTokens.elevated, in: RoundedRectangle(cornerRadius: BotFormStyle.sheet.fieldRadius, style: .continuous))
+        .accessibilityElement(children: .contain)
     }
 }

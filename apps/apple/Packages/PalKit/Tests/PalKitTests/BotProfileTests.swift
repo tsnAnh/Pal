@@ -31,6 +31,20 @@ struct BotProfileTests {
         #expect(call.params["include_sessions"] == .bool(false))
     }
 
+    @Test("profile row carries the bot's chat model, blank reads as none")
+    func mapsModel() async throws {
+        let bots = ScriptedBots()
+        var withModel = profileRow("designer").objectValue ?? [:]
+        withModel["model"] = .string(" gpt-6.2-sol ")
+        var blank = profileRow("writer").objectValue ?? [:]
+        blank["model"] = .string("  ")
+        bots.script("profiles.list", profilesList(.object(withModel), .object(blank), profileRow("default")))
+        let profiles = service(bots)
+        #expect(try await profiles.profile(named: "designer").model == "gpt-6.2-sol")
+        #expect(try await profiles.profile(named: "writer").model == nil)
+        #expect(try await profiles.profile(named: "default").model == nil)
+    }
+
     @Test("unknown profile name is not found")
     func unknownProfile() async {
         let bots = ScriptedBots()

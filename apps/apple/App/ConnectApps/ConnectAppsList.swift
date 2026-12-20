@@ -42,6 +42,11 @@ struct ConnectAppsList: View {
         }
     }
 
+    var isEmptySearch: Bool {
+        let state = model.macState
+        return !model.trimmedQuery.isEmpty && state.sections.isEmpty && state.skills.isEmpty
+    }
+
     #if os(macOS)
     func card<Content: View>(flat: Bool = false, @ViewBuilder _ content: () -> Content) -> some View {
         VStack(spacing: 0) { content() }
@@ -51,17 +56,12 @@ struct ConnectAppsList: View {
                     RoundedRectangle(cornerRadius: PalMetrics.cardRadius, style: .continuous).strokeBorder(PalTokens.panelBorder, lineWidth: 1)
                 }
             }
-            .padding(.horizontal, PalMetrics.screenMargin)
+            .padding(.horizontal, ConnectMetrics.paneMargin)
     }
     #endif
 
-    @ViewBuilder
     func sectionHeader(_ title: String, identifier: String) -> some View {
-        #if os(macOS)
-        ConnectSectionHeader(title, accessibilityIdentifier: identifier)
-        #else
-        ConnectFlatSectionHeader(title: title, identifier: identifier)
-        #endif
+        ConnectSectionTitle(title: title, identifier: identifier)
     }
 
     @ViewBuilder
@@ -71,7 +71,7 @@ struct ConnectAppsList: View {
         #if os(macOS)
         card(flat: flat) { ForEach(data) { row($0) } }
         #else
-        PalGlassContainer(spacing: 8) { ConnectFlatRows(data, dividers: !flat, row: row) }
+        ConnectGroup { ConnectRows(data, dividers: !flat, row: row) }
         #endif
     }
 
@@ -79,17 +79,10 @@ struct ConnectAppsList: View {
         Group {
             sectionHeader(String(localized: "Skills"), identifier: "connectAppsSection-skills")
             rowBlock(skills) { skill in
-                #if os(macOS)
-                ConnectAppRow(
-                    title: skill.name, summary: skill.category, accessibilityIdentifier: "skill-\(skill.id)",
-                    inset: PalMetrics.screenMargin, trailing: nil
-                ) { PluginGlyphTile() }
-                #else
-                ConnectFlatRow(
-                    title: skill.name, subtitle: skill.category, identifier: "skill-\(skill.id)",
-                    icon: { PluginGlyphTile() }, trailing: { EmptyView() }
+                ConnectRow(
+                    title: skill.name, subtitle: skill.category, identifier: "skill-\(skill.id)", inset: ConnectMetrics.cardRowInset,
+                    icon: { ConnectGlyphTile() }, trailing: { EmptyView() }
                 )
-                #endif
             }
         }
     }

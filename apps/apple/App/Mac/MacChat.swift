@@ -23,7 +23,7 @@ struct MacChatHeader: View {
                             .font(.headline)
                             .foregroundStyle(PalTokens.textPrimary)
                             .lineLimit(1)
-                        MacChatStatus(activity: activity)
+                        BotStatusLine(activity: activity).accessibilityHidden(true)
                     }
                 }
                 .contentShape(Rectangle())
@@ -46,34 +46,6 @@ struct MacChatHeader: View {
         .frame(height: MacMetrics.topBarHeight)
         .background(PalTokens.content)
         .paneOverflowProbe("chat.header")
-    }
-}
-
-private struct MacChatStatus: View {
-    let activity: BotActivity
-
-    @Environment(\.hermesTheme) private var theme
-
-    private var label: LocalizedStringKey {
-        switch activity {
-        case .offline: "Offline"
-        case .idle: "Online"
-        case .working: "Working"
-        case .needsInput: "Waiting for your answer"
-        }
-    }
-
-    var body: some View {
-        HStack(spacing: 4) {
-            Circle()
-                .fill(activity == .offline ? PalTokens.textTertiary : Color(theme.palette.workingDot))
-                .frame(width: 6, height: 6)
-            Text(label)
-                .font(.subheadline)
-                .foregroundStyle(PalTokens.textSecondary)
-                .lineLimit(1)
-        }
-        .accessibilityHidden(true)
     }
 }
 

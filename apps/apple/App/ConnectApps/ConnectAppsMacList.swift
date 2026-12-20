@@ -11,18 +11,15 @@ extension ConnectAppsList {
         let _ = PalPerf.event("connect.body.main") // swiftlint:disable:this redundant_discardable_let
         let state = model.macState
         return VStack(spacing: 0) {
-            ClearGlassSearchField(
-                text: $model.query, prompt: String(localized: "Search across apps and skills"),
-                accessibilityLabel: String(localized: "Search apps and skills"), accessibilityIdentifier: "connectAppsSearch"
-            )
-            .padding(.horizontal, PalMetrics.screenMargin)
-            .padding(.bottom, PalMetrics.captionToCardGap)
+            ConnectQueryField(text: $model.query)
+                .padding(.horizontal, ConnectMetrics.paneMargin)
+                .padding(.bottom, PalMetrics.captionToCardGap)
             ConnectAppsChips(model: model, bar: state.chips)
             ScrollView {
                 LazyVStack(alignment: .leading, spacing: 0) {
                     resumeBanner
                     macContent(state)
-                    AddCustomConnectorButton { model.addCustomConnector() }
+                    if !isEmptySearch { AddCustomConnectorButton { model.addCustomConnector() } }
                 }
                 .padding(.bottom, PalMetrics.cardGap)
             }
@@ -31,10 +28,12 @@ extension ConnectAppsList {
         }
     }
 
+    private var columnCount: Int {
+        MacModalSizing.gridColumns(panelWidth: MacModalSizing.sheetSize(window: windowSize?.size ?? .zero).width)
+    }
+
     private var columns: [GridItem] {
-        let panelWidth = MacModalSizing.sheetSize(window: windowSize?.size ?? .zero).width
-        let count = MacModalSizing.gridColumns(panelWidth: panelWidth)
-        return Array(repeating: GridItem(.flexible(), spacing: 18, alignment: .top), count: count)
+        Array(repeating: GridItem(.flexible(), spacing: 24, alignment: .top), count: columnCount)
     }
 
     private func macContent(_ state: ConnectMacState) -> some View {
@@ -59,27 +58,18 @@ extension ConnectAppsList {
     }
 
     private var macEmpty: some View {
-        VStack(spacing: 4) {
-            Text("No apps match “\(model.trimmedQuery)”.")
-                .font(.body)
-            Text("Try another word, or add a custom connector below.")
-                .font(.body)
-        }
-        .foregroundStyle(PalTokens.textSecondary)
-        .frame(maxWidth: .infinity)
-        .padding(.top, 60)
-        .accessibilityElement(children: .combine)
-        .accessibilityIdentifier("connectAppsNoMatches")
+        ConnectNoResults(query: model.trimmedQuery) { model.addCustomConnector() }
     }
 
     private func macSection(_ group: ConnectMacSectionEntries, deviceRows: [DeviceConnectorRow]) -> some View {
         let section = group.section
         let expanded = model.isExpanded(section)
         let count = section.visibleCount(expanded: expanded)
+        let isDevice = section.kind == .thisDevice
         return VStack(alignment: .leading, spacing: 4) {
             HStack(alignment: .firstTextBaseline) {
                 Text(section.title)
-                    .font(.headline)
+                    .font(ConnectMetrics.sectionTitleFont)
                     .foregroundStyle(PalTokens.textPrimary)
                     .accessibilityAddTraits(.isHeader)
                     .accessibilityIdentifier(section.identifier)
@@ -87,33 +77,40 @@ extension ConnectAppsList {
                 if section.hasViewAll {
                     Button(expanded ? String(localized: "Show fewer") : String(localized: "View all")) { model.toggleExpanded(section) }
                         .buttonStyle(.plain)
-                        .font(.body)
+                        .font(ConnectMetrics.rowSubtitleFont)
                         .foregroundStyle(PalTokens.textSecondary)
                         .accessibilityIdentifier("connectAppsViewAll-\(section.id)")
                 }
             }
-            .padding(.horizontal, 2)
-            PalGlassContainer(spacing: 8) {
-                LazyVGrid(columns: columns, alignment: .leading, spacing: 4) {
-                    if section.kind == .thisDevice {
-                        ForEach(deviceRows.prefix(count)) { macDeviceRow($0) }
-                    } else {
-                        ForEach(group.entries.prefix(count)) { macRow($0) }
+            .padding(.horizontal, ConnectMetrics.sectionTitleInset)
+            LazyVGrid(columns: columns, alignment: .leading, spacing: 0) {
+                if isDevice {
+                    ForEach(Array(deviceRows.prefix(count).enumerated()), id: \.element.id) { index, row in
+                        VStack(spacing: 0) { divider(at: index); macDeviceRow(row) }
+                    }
+                } else {
+                    ForEach(Array(group.entries.prefix(count).enumerated()), id: \.element.id) { index, entry in
+                        VStack(spacing: 0) { divider(at: index); macRow(entry) }
                     }
                 }
             }
         }
-        .padding(.top, 14)
-        .padding(.horizontal, PalMetrics.screenMargin)
+        .padding(.top, ConnectMetrics.sectionTitleTop)
+        .padding(.horizontal, ConnectMetrics.paneMargin)
+    }
+
+    @ViewBuilder
+    private func divider(at index: Int) -> some View {
+        if index >= columnCount { PalHairline() }
     }
 
     private func macRow(_ entry: ConnectListEntry) -> some View {
         let opens = entry.app.opensDetails
         let wholeRow = opens && entry.row.state.showsOpenMark
-        return ConnectMacRow(
+        return ConnectRow(
             title: entry.row.name, subtitle: entry.row.summary, problem: entry.row.hasProblem, identifier: "connectApp-\(entry.app.id)",
             open: opens ? { model.openDetails(entry.app) } : nil, opensWholeRow: wholeRow,
-            icon: { ConnectorLogoTile(app: entry.app) },
+            icon: { ConnectorLogoTile.row(entry.app) },
             trailing: {
                 if wholeRow {
                     ConnectOpenMark(state: entry.row.state)
@@ -129,8 +126,8 @@ extension ConnectAppsList {
     private func macDeviceRow(_ row: DeviceConnectorRow) -> some View {
         let look = DeviceRowPresentation(row: row)
         let identifier = "deviceConnector-\(row.id.rawValue)"
-        return ConnectMacRow(
-            title: row.entry.title, subtitle: look.summary, problem: false, identifier: identifier,
+        return ConnectRow(
+            title: row.entry.title, subtitle: look.summary, identifier: identifier,
             icon: { DeviceTile(connector: row.id) },
             trailing: { macDeviceTrailing(look, id: row.id, identifier: identifier) }
         )
@@ -155,81 +152,6 @@ extension ConnectAppsList {
                 EmptyView()
             }
         }
-    }
-}
-
-struct ConnectMacRow<Icon: View, Trailing: View>: View {
-    let title: String
-    let subtitle: String
-    let problem: Bool
-    let identifier: String
-    var open: (() -> Void)?
-    var opensWholeRow = false
-    private let icon: Icon
-    private let trailing: Trailing
-
-    init(
-        title: String, subtitle: String, problem: Bool, identifier: String, open: (() -> Void)? = nil, opensWholeRow: Bool = false,
-        @ViewBuilder icon: () -> Icon, @ViewBuilder trailing: () -> Trailing
-    ) {
-        self.title = title
-        self.subtitle = subtitle
-        self.problem = problem
-        self.identifier = identifier
-        self.open = open
-        self.opensWholeRow = opensWholeRow
-        self.icon = icon()
-        self.trailing = trailing()
-    }
-
-    private var leading: some View {
-        HStack(spacing: 12) {
-            icon
-            VStack(alignment: .leading, spacing: 1) {
-                Text(title)
-                    .font(.headline)
-                    .foregroundStyle(PalTokens.textPrimary)
-                    .lineLimit(1)
-                if !subtitle.isEmpty {
-                    Text(subtitle)
-                        .font(.subheadline)
-                        .foregroundStyle(problem ? Color.red : PalTokens.textSecondary)
-                        .lineLimit(1)
-                }
-            }
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .accessibilityElement(children: .combine)
-        }
-    }
-
-    var body: some View {
-        HStack(spacing: 12) {
-            if let open {
-                if opensWholeRow {
-                    Button(action: open) {
-                        HStack(spacing: 12) {
-                            leading
-                            trailing
-                        }
-                        .contentShape(Rectangle())
-                    }
-                    .buttonStyle(.plain)
-                    .accessibilityIdentifier("\(identifier)-open")
-                } else {
-                    Button(action: open) { leading.contentShape(Rectangle()) }
-                        .buttonStyle(.plain)
-                        .accessibilityIdentifier("\(identifier)-open")
-                    trailing
-                }
-            } else {
-                leading
-                trailing
-            }
-        }
-        .padding(.horizontal, 6)
-        .padding(.vertical, 8)
-        .accessibilityElement(children: .contain)
-        .accessibilityIdentifier(identifier)
     }
 }
 #endif

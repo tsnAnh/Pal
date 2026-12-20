@@ -6,9 +6,11 @@ struct DeviceTile: View {
     let connector: DeviceConnectorID
 
     var body: some View {
-        AppTile(style: .filled(color)) {
-            PalIcon(symbol, ink: .onFill)
-                .font(.ramp(iOS: .title3, mac: .title2, weight: .semibold))
+        ConnectTile { sourceRadius in
+            AppTile(style: .filled(color), cornerRadius: sourceRadius) {
+                PalIcon(symbol, ink: .onFill)
+                    .font(.ramp(iOS: .title3, mac: .title2, weight: .semibold))
+            }
         }
     }
 

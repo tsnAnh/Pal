@@ -71,7 +71,6 @@ ALLOWLIST: dict[tuple[str, str], str] = {
     ("App/ConnectApps/DeviceTile.swift", "connect-hex"): "brand device tile fill colours",
     ("App/ConnectApps/CustomConnectorForm.swift", "connect-hex"): "teal avatar accent fallback, the catalog's own colour",
     ("App/ConnectApps/McpSignInSheet.swift", "connect-red"): "valid/invalid status mark, green and red state colours",
-    ("App/ConnectApps/ConnectAppsMacList.swift", "connect-red"): "Mac row problem state mark",
     ("App/ConnectApps/SkillsCatalogSheet.swift", "connect-tint"): "DelayedProgressView spinner coloured with a palette colour",
     ("App/ConnectApps/SkillsCatalogDetail.swift", "connect-tint"): "DelayedProgressView spinner coloured with a palette colour",
     ("App/ConnectApps/ConnectAppsPhoneHeader.swift", "connect-tint"): "NavigationStack tint keeps the system back and close controls in ink, not the accent",

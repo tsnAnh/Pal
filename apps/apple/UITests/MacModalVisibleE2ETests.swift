@@ -45,7 +45,7 @@ final class MacModalVisibleE2ETests: BotProfileTestCase {
         let app = signedInApp()
         resizeWindow(app, toWidth: Self.windowWidth)
         app.typeKey("m", modifierFlags: [.command, .shift])
-        assertPanelVisible(app, "connectAppsPanel", size: .full, label: "Connect Apps", inside: "connectAppsSearch")
+        assertPanelVisible(app, "connectAppsPanel", size: .full, label: "Connect apps", inside: "connectAppsSearch")
         let expected = MacModalSizing.frame(window: app.windows.firstMatch.frame.size).width
         XCTAssertGreaterThan(any(app, "connectAppsPanel").frame.width, expected - Self.tolerance - 1, "Connect Apps takes the shared panel width")
         shot(app, "mac-size-full-connect-apps")
