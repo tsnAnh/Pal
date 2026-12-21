@@ -383,10 +383,12 @@
       "iphone": "SearchHost"
     },
     {
+      "mac": "MacScopeChips",
+      "iphone": "FilterChipBar"
+    },
+    {
       "mac": "MacPalette",
-      "iphone": "SearchView",
-      "kind": "gap",
-      "why": "gap 13: search differs (Mac scope chips, iPhone Settings results) and group-chat, file and routine hits are unwired on both"
+      "iphone": "SearchView"
     },
     {
       "mac": "MacBotRow",

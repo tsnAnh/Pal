@@ -4,11 +4,13 @@ import SwiftUI
 
 struct SearchHost: View {
     @LazyState private var model: SearchModel
+    @State private var files: SearchFileOpener
     let roster: RosterModel
     let router: AppRouter
 
-    init(roster: RosterModel, router: AppRouter) {
-        _model = LazyState { SearchModel(roster: roster, supported: router.searchScopes) }
+    init(roster: RosterModel, router: AppRouter, services: BotsServices) {
+        _model = LazyState { SearchModel(roster: roster) }
+        _files = State(initialValue: SearchFileOpener(services: services))
         self.roster = roster
         self.router = router
     }
@@ -19,7 +21,7 @@ struct SearchHost: View {
             accessibilityIdentifier: "searchScreen",
             leadingAccessibilityIdentifier: "searchClose",
             onLeading: { router.closeSearch() },
-            content: { SearchView(model: model, roster: roster, router: router) }
+            content: { SearchView(model: model, roster: roster, router: router, files: files) }
         )
     }
 }
@@ -28,11 +30,14 @@ struct SearchView: View {
     @Bindable var model: SearchModel
     let roster: RosterModel
     let router: AppRouter
+    let files: SearchFileOpener
 
     @Environment(\.hermesTheme) private var theme
+    @Environment(RoomsModel.self) private var rooms
+    @Environment(SettingsHub.self) private var hub
 
     private var chips: [FilterChipItem<SearchScope>] {
-        router.searchScopes.map { FilterChipItem(id: $0, title: Self.title(of: $0)) }
+        SearchScope.allCases.map { FilterChipItem(id: $0, title: $0.title) }
     }
 
     var body: some View {
@@ -54,23 +59,26 @@ struct SearchView: View {
             .palScreenBackground(Color(theme.palette.canvas))
             .task { model.start() }
             .onDisappear { model.stop() }
+            .searchFilePresentation(files)
     }
 
     @ViewBuilder
     private var results: some View {
-        let items = model.items
-        if items.isEmpty, !model.isLoading, !model.isIdleQuery {
+        let settings = SettingsDestination.searchResults(for: model.query, availability: hub.availability)
+        let rows = SearchResults.sections(items: model.items, settings: settings, scope: model.scope, query: model.query).flatMap(\.rows)
+        if rows.isEmpty, !model.isLoading, !model.isIdleQuery {
             ContentUnavailableView.search(text: model.query)
                 .frame(maxHeight: .infinity)
         } else {
             ScrollView {
                 LazyVStack(spacing: 0) {
-                    ForEach(items) { item in
-                        Button { open(item) } label: {
-                            SearchResultRow(item: item, roster: roster)
+                    ForEach(rows) { row in
+                        Button { open(row) } label: {
+                            SearchRowView(row: row, roster: roster, rooms: rooms, isPreparing: isPreparing(row))
                         }
                         .buttonStyle(.plain)
-                        .accessibilityIdentifier("searchResult-\(Self.identifier(of: item))")
+                        .disabled(!row.isOpenable)
+                        .accessibilityIdentifier("searchResult-\(row.accessibilityIdentifier)")
                     }
                     if model.hasFailures {
                         Text("Some results couldn't load.")
@@ -85,21 +93,15 @@ struct SearchView: View {
         }
     }
 
-    private func open(_ item: SearchItem) {
-        switch item.destination {
-        case .chat(let botName): router.openChat(botName: botName)
-        case .groupChat, .file, .routine: break
-        }
+    private func isPreparing(_ row: SearchResultRow) -> Bool {
+        guard case .item(.file(let hit)) = row else { return false }
+        return files.preparingItemID == hit.itemID
     }
 
-    static func title(of scope: SearchScope) -> String {
-        switch scope {
-        case .all: String(localized: "All")
-        case .messages: String(localized: "Messages")
-        case .bots: String(localized: "Bots")
-        case .groupChats: String(localized: "Group Chats")
-        case .files: String(localized: "Files")
-        case .routines: String(localized: "Routines")
+    private func open(_ row: SearchResultRow) {
+        switch row {
+        case .item(let item): router.open(item) { files.open($0) }
+        case .setting(let destination): router.presentSettingsFromSearch(destination)
         }
     }
 
@@ -114,32 +116,23 @@ struct SearchView: View {
     }
 }
 
-private struct SearchResultRow: View {
-    let item: SearchItem
+private struct SearchRowView: View {
+    let row: SearchResultRow
     let roster: RosterModel
+    let rooms: RoomsModel
+    let isPreparing: Bool
 
     @Environment(\.hermesTheme) private var theme
 
-    private var botName: String? {
-        switch item.destination {
-        case .chat(let name): name
-        default: nil
-        }
-    }
-
     var body: some View {
         HStack(spacing: 15) {
-            if let botName, let bot = roster.bot(named: botName) {
-                BotRowAvatar(bot: bot, activity: .idle, mood: .idle, showsPrimaryBadge: false)
-            } else {
-                Color.clear.frame(width: PalMetrics.homeRowAvatarSlot, height: PalMetrics.homeRowAvatarSlot)
-            }
+            leading
             VStack(alignment: .leading, spacing: PalMetrics.homeRowTextGap) {
-                Text(title)
+                Text(row.title)
                     .hermesText(.botName)
                     .foregroundStyle(Color(theme.palette.textPrimary))
                     .lineLimit(1)
-                if let subtitle {
+                if let subtitle = row.subtitle {
                     Text(subtitle)
                         .hermesText(.botPreview)
                         .foregroundStyle(Color(theme.palette.textSecondary))
@@ -147,9 +140,13 @@ private struct SearchResultRow: View {
                 }
             }
             Spacer(minLength: 8)
-            Text(kindLabel)
-                .hermesText(.timestamp)
-                .foregroundStyle(Color(theme.palette.textTertiary))
+            if isPreparing {
+                ProgressView().controlSize(.small)
+            } else {
+                Text(row.kindLabel)
+                    .hermesText(.timestamp)
+                    .foregroundStyle(Color(theme.palette.textTertiary))
+            }
         }
         .padding(.horizontal, PalMetrics.homeRowInset)
         .frame(minHeight: PalMetrics.homeRowPitch)
@@ -157,33 +154,18 @@ private struct SearchResultRow: View {
         .accessibilityElement(children: .combine)
     }
 
-    private var title: String {
-        switch item {
-        case .bot(let hit): hit.displayName
-        case .message(let hit): hit.botDisplayName
-        case .groupChat(let hit): hit.name
-        case .file(let hit): hit.title
-        case .routine(let hit): hit.name
-        }
-    }
-
-    private var subtitle: String? {
-        switch item {
-        case .bot: nil
-        case .message(let hit): hit.snippet
-        case .groupChat(let hit): hit.memberNames.joined(separator: ", ")
-        case .file(let hit): hit.subtitle
-        case .routine(let hit): hit.schedule
-        }
-    }
-
-    private var kindLabel: String {
-        switch item {
-        case .bot: String(localized: "Bot")
-        case .message(let hit): hit.timestamp.map { RosterTimestamp.label(for: $0) } ?? String(localized: "Message")
-        case .groupChat: String(localized: "Group")
-        case .file: String(localized: "File")
-        case .routine: String(localized: "Routine")
+    @ViewBuilder
+    private var leading: some View {
+        if let botName = row.botName, let bot = roster.bot(named: botName) {
+            BotRowAvatar(bot: bot, activity: .idle, mood: .idle, showsPrimaryBadge: false)
+        } else if case .item(.groupChat(let hit)) = row, let room = rooms.room(id: hit.roomID) {
+            RoomFace(room: room, roster: roster, diameter: PalMetrics.homeRowAvatarSlot)
+        } else if let symbol = row.symbol {
+            PalIcon(symbol, ink: .secondary)
+                .font(.system(size: 20, weight: .light))
+                .frame(width: PalMetrics.homeRowAvatarSlot, height: PalMetrics.homeRowAvatarSlot)
+        } else {
+            Color.clear.frame(width: PalMetrics.homeRowAvatarSlot, height: PalMetrics.homeRowAvatarSlot)
         }
     }
 }

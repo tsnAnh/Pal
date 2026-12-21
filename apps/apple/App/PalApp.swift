@@ -289,13 +289,16 @@ struct RootView: View {
             .fullCover(isPresented: $router.isKanbanPresented) {
                 KanbanSurface(connection: model, roster: roster) { router.dismissSheet() }
             }
-            .fullCover(isPresented: $router.isSearching) {
-                SearchHost(roster: roster, router: router)
+            .fullCover(isPresented: $router.isSearching, onDismiss: router.searchDidClose) {
+                SearchHost(roster: roster, router: router, services: bots.services)
             }
             #else
             .overlay(alignment: .top) { ScreenCaptureBadge(indicator: hostPool.screenIndicator) }
             .overlay {
-                MacModalHost(connection: model, roster: roster, router: router, hostPool: hostPool, createBot: createBot, importer: templateImport, hub: hub)
+                MacModalHost(
+                    connection: model, roster: roster, router: router, hostPool: hostPool, createBot: createBot, importer: templateImport,
+                    hub: hub, rooms: rooms, services: bots.services
+                )
             }
             .onChange(of: router.sheet) { _, sheet in
                 if sheet == nil { resetCreateBot() }

@@ -2,7 +2,7 @@ import PalBotProfile
 import PalDesign
 import SwiftUI
 
-private struct RoomFace: View {
+struct RoomFace: View {
     let room: Room
     let roster: RosterModel
     let diameter: CGFloat
