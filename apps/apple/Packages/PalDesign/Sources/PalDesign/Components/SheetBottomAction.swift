@@ -18,14 +18,15 @@ public struct SheetBottomButton: View {
     public var body: some View {
         Button(action: action) {
             HStack(spacing: 6) {
-                if isBusy { ProgressView() }
+                if isBusy { ProgressView().tint(PalTokens.content) }
                 Text(title)
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
         .glassButtonStyle(prominent: true)
         .frame(height: PalMetrics.createButtonHeight)
-        .disabled(!isEnabled)
+        .disabled(!isEnabled && !isBusy)
+        .allowsHitTesting(!isBusy)
         .accessibilityIdentifier(accessibilityIdentifier)
     }
 }
