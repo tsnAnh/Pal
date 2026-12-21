@@ -196,7 +196,9 @@ struct MacPalette: View {
     private func open(_ row: SearchResultRow) {
         switch row {
         case .item(let item): router.open(item) { files.open($0) }
-        case .setting(let destination): router.presentSettingsFromSearch(SettingsDestination.macTarget(page: destination, query: model.query, availability: hub.availability))
+        case .setting(let destination):
+            let target = SettingsDestination.macTarget(page: destination, query: model.query, availability: hub.availability)
+            router.presentSettingsFromSearch(target)
         }
     }
 }
