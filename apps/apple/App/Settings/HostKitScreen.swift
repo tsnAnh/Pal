@@ -26,13 +26,15 @@ struct HostKitScreen: View {
 
     var body: some View {
         SettingsPage(title: HostKitCopy.title, identifier: "hostKitScreen", back: back) {
-            GroupedCard(accessibilityIdentifier: "hostKitStatusCard") {
-                SettingsRow.value("Version", value: versionText, accessibilityIdentifier: "hostKitVersion")
-                if let status = model.report?.status {
-                    SettingsRow.value("Status", value: status, subtitle: model.report?.message, accessibilityIdentifier: "hostKitStatus")
-                }
-                if let credential = model.credentialText {
-                    SettingsRow.value("Key", value: credential, accessibilityIdentifier: "hostKitCredential")
+            hero
+            if model.report?.status != nil || model.credentialText != nil {
+                SettingsCard(identifier: "hostKitStatusCard") {
+                    if let status = model.report?.status {
+                        SettingsValueRow("Status", value: status, subtitle: model.report?.message, identifier: "hostKitStatus")
+                    }
+                    if let credential = model.credentialText {
+                        SettingsValueRow("Key", value: credential, identifier: "hostKitCredential")
+                    }
                 }
             }
             if model.phase != .failed(.gatewayUnsupported) {
@@ -40,7 +42,7 @@ struct HostKitScreen: View {
                 reloadCard
             }
             outcomeNote
-            CardFootnote(footnoteText, accessibilityIdentifier: "hostKitFootnote")
+            SettingsFootnote(footnoteText, identifier: "hostKitFootnote")
         }
         .task { await model.refreshStatus() }
         .refreshable { await model.refreshStatus() }
@@ -66,31 +68,48 @@ struct HostKitScreen: View {
         }
     }
 
+    private static let tileFill = Color(red: 0xA9 / 255, green: 0x82 / 255, blue: 0x5B / 255)
+
+    private var hero: some View {
+        SettingsHeroLayout {
+            SettingsIconTile(symbol: "shippingbox", size: .hero, fill: Self.tileFill, glyph: .white)
+                .padding(.bottom, 10)
+            SettingsHeroLabel(text: String(localized: "Version"))
+            SettingsHeroValue(text: versionText, identifier: "hostKitVersion")
+        }
+    }
+
     private var actionsCard: some View {
-        GroupedCard(accessibilityIdentifier: "hostKitActionsCard") {
-            SettingsRow(
-                title: title(.update, idle: "Update kit", busy: "Updating…"), trailing: .none,
-                accessibilityIdentifier: "hostKitUpdateRow", action: { Task { await model.update() } }
+        SettingsCard(identifier: "hostKitActionsCard") {
+            SettingsTileRow(
+                title: title(.update, idle: String(localized: "Update kit"), busy: String(localized: "Updating…")),
+                symbol: "arrow.down.circle",
+                accessory: model.running == .update ? .spinner : .none,
+                identifier: "hostKitUpdateRow", action: { Task { await model.update() } }
             )
             .disabled(!model.canAct)
-            SettingsRow(
-                title: title(.rotate, idle: "Rotate key", busy: "Rotating…"), trailing: .none,
-                accessibilityIdentifier: "hostKitRotateRow", action: { confirmingRotate = true }
+            SettingsTileRow(
+                title: title(.rotate, idle: String(localized: "Rotate key"), busy: String(localized: "Rotating…")),
+                symbol: "lock",
+                accessory: model.running == .rotate ? .spinner : .none,
+                identifier: "hostKitRotateRow", action: { confirmingRotate = true }
             )
             .disabled(!model.canRotate)
         }
     }
 
     private var reloadCard: some View {
-        GroupedCard(accessibilityIdentifier: "hostKitReloadCard") {
-            SettingsRow(
-                title: title(.reload, idle: "Reload routes", busy: "Reloading…"), trailing: .none,
-                accessibilityIdentifier: "hostKitReloadRoutesRow", action: { Task { await model.reload(.routes) } }
+        SettingsCard(identifier: "hostKitReloadCard") {
+            SettingsTileRow(
+                title: title(.reload, idle: String(localized: "Reload routes"), busy: String(localized: "Reloading…")),
+                symbol: "globe",
+                accessory: model.running == .reload ? .spinner : .none,
+                identifier: "hostKitReloadRoutesRow", action: { Task { await model.reload(.routes) } }
             )
             .disabled(!model.canAct)
-            SettingsRow(
-                title: "Reload gateway", trailing: .none,
-                accessibilityIdentifier: "hostKitReloadGatewayRow", action: { confirmingGatewayReload = true }
+            SettingsTileRow(
+                title: String(localized: "Reload gateway"), symbol: "server.rack",
+                identifier: "hostKitReloadGatewayRow", action: { confirmingGatewayReload = true }
             )
             .disabled(!model.canAct)
         }
@@ -99,7 +118,7 @@ struct HostKitScreen: View {
     @ViewBuilder
     private var outcomeNote: some View {
         if let text = outcomeText {
-            CardFootnote(text, accessibilityIdentifier: "hostKitOutcome")
+            SettingsFootnote(text, identifier: "hostKitOutcome")
         }
     }
 
