@@ -61,6 +61,10 @@ final class ChangePasswordModel {
         self.change = change
     }
 
+    convenience init(connection: ConnectionModel) {
+        self.init { current, new in try await connection.changePassword(current: current, to: new) }
+    }
+
     var canSubmit: Bool { form.isSubmittable && !currentRejected && !isSubmitting }
 
     func submit() async -> Bool {

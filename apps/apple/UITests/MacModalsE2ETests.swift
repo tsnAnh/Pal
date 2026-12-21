@@ -9,6 +9,13 @@ final class MacModalsE2ETests: BotProfileTestCase {
         ("vault", "Vault"), ("modelProviders", "Providers"), ("usage", "Usage"), ("updates", "Updates"),
     ]
 
+    static func pageIdentifier(_ id: String) -> String {
+        [
+            "account": "accountScreen", "usage": "usageScreen", "claudeLogin": "claudeLoginScreen", "vault": "vaultScreen",
+            "modelProviders": "modelProvidersScreen",
+        ][id] ?? id
+    }
+
     private func closeModal(_ app: XCUIApplication, _ identifier: String, gone: String) {
         app.buttons[identifier].hit()
         waitGone(element(app, gone), timeout: 10, "\(gone) closes")
@@ -39,11 +46,11 @@ final class MacModalsE2ETests: BotProfileTestCase {
         select(app, section: Self.section("modelProviders"))
         waitFor(element(app, "modelProviders-connected"), timeout: 30, "Connected caption")
         waitFor(element(app, "modelProviders-available"), timeout: 10, "Add a provider caption")
-        let search = element(app, "providersSearchField")
+        let search = element(app, "modelProvidersSearch")
         waitFor(search, timeout: 10, "search field")
         search.hit()
         search.typeText("zzzz-no-such-provider")
-        waitFor(element(app, "providersNoMatchRow"), timeout: 10, "no match row")
+        waitFor(element(app, "modelProvidersNoMatch"), timeout: 10, "no match row")
         closeSettings(app)
     }
 
@@ -68,9 +75,9 @@ final class MacModalsE2ETests: BotProfileTestCase {
         let item = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@", "vaultRemove-")).firstMatch
         waitFor(item, timeout: 20, "saved login in the list")
 
-        let all = app.buttons["macVaultTab-all"]
-        let logins = app.buttons["macVaultTab-logins"]
-        let payments = app.buttons["macVaultTab-payments"]
+        let all = app.buttons["vaultFilter-all"]
+        let logins = app.buttons["vaultFilter-logins"]
+        let payments = app.buttons["vaultFilter-payments"]
         XCTAssertTrue(all.label.hasPrefix("All "), all.label)
         XCTAssertFalse(logins.label.hasSuffix(" 0"), "the saved login is counted: \(logins.label)")
         XCTAssertTrue(payments.label.hasSuffix(" 0"), payments.label)
@@ -282,7 +289,7 @@ private extension MacModalsE2ETests {
         let title = app.staticTexts["macSettingsTitle"]
         waitFor(title, timeout: 10, "\(section.title) title")
         waitUntil(10, "title reads \(section.title)") { title.exists && title.label == section.title }
-        waitFor(element(app, "macSettingsPage-\(section.id)"), timeout: 10, "\(section.title) page")
+        waitFor(element(app, "macSettingsPage-\(Self.pageIdentifier(section.id))"), timeout: 10, "\(section.title) page")
     }
 
     func settingsWindow(_ app: XCUIApplication) -> XCUIElement {

@@ -39,27 +39,17 @@ struct SettingsDestinationView: View {
             #else
             EmptyView()
             #endif
-        case .account:
+        case .account: AccountScreen(hub: hub, connection: connection, open: context.open, back: back)
+        case .changePassword:
             #if os(macOS)
-            MacAccountSection(hub: hub, connection: connection)
+            EmptyView()
             #else
-            AccountScreen(hub: hub, connection: connection, open: context.open, back: back)
+            ChangePasswordScreen(hub: hub, connection: connection, back: back)
             #endif
-        case .changePassword: ChangePasswordScreen(hub: hub, connection: connection, back: back)
         case .apps: SettingsAppsHost(request: context.apps)
-        case .usage:
-            #if os(macOS)
-            MacUsageSection(hub: hub)
-            #else
-            UsageScreen(hub: hub, back: back)
-            #endif
+        case .usage: UsageScreen(hub: hub, back: back)
         case .botModels: BotModelsScreen(hub: hub, back: back)
-        case .modelProviders:
-            #if os(macOS)
-            MacModelProvidersSection(hub: hub)
-            #else
-            ModelProvidersScreen(hub: hub, back: back)
-            #endif
+        case .modelProviders: ModelProvidersScreen(hub: hub, back: back)
         case .speechMemory: SpeechMemoryScreen(hub: hub, back: back)
         case .importMemory: ImportMemoryScreen(hub: hub, back: back)
         case .timeZone: TimeZoneScreen(hub: hub, back: back)
@@ -70,22 +60,12 @@ struct SettingsDestinationView: View {
             #else
             BotComputerScreen(hub: hub, back: back)
             #endif
-        case .vault:
-            #if os(macOS)
-            MacVaultSection(hub: hub)
-            #else
-            VaultScreen(hub: hub, back: back)
-            #endif
+        case .vault: VaultScreen(hub: hub, back: back)
         case .hostUpdate: HostUpdateScreen(hub: hub, back: back)
         case .hermesService: PalServiceScreen(hub: hub, back: back)
         case .publicAccess: PublicAccessScreen(hub: hub, back: back)
         case .hostKit: HostKitScreen(hub: hub, back: back)
-        case .claudeLogin:
-            #if os(macOS)
-            MacClaudeLoginSection(hub: hub)
-            #else
-            ClaudeLoginScreen(hub: hub, back: back)
-            #endif
+        case .claudeLogin: ClaudeLoginScreen(hub: hub, back: back)
         case .githubToken: GitHubTokenScreen(hub: hub, back: back)
         case .devices: DevicesScreen(hub: hub, connection: connection, back: back)
         case .notifications, .botNotifications: BotNotificationsScreen(hub: hub, back: back)

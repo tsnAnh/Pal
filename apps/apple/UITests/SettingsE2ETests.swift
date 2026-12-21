@@ -169,7 +169,7 @@ final class SettingsE2ETests: SettingsE2ETestCase {
         waitFor(reloaded, timeout: 20, "time zone toggle after relaunch")
         waitValue(reloaded, flipped)
         if flipped == "1" {
-            let zone = element(app, "settingsTimeZoneRow")
+            let zone = element(app, "timeZoneClock")
             XCTAssertFalse(zone.label.isEmpty, "the device zone is shown")
             XCTAssertFalse(zone.label.contains("_"), "underscores read as spaces: \(zone.label)")
         }

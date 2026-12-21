@@ -241,6 +241,7 @@ enum SettingsDestination: String, CaseIterable, Identifiable, Hashable {
     var macPage: SettingsDestination {
         switch self {
         case .changePassword: .account
+        case .importMemory: .speechMemory
         case .timeZone, .appearance, .dataSharing: .general
         case .devices: .botComputer
         case .notifications: .botNotifications
@@ -309,7 +310,7 @@ extension SettingsDestination {
     }
 
     private static let macSidebarOrder: [SettingsDestination] = [
-        .general, .account, .apps, .modelProviders, .claudeLogin, .botModels, .speechMemory, .importMemory, .usage, .botComputer, .vault,
+        .general, .account, .apps, .modelProviders, .claudeLogin, .botModels, .speechMemory, .usage, .botComputer, .vault,
         .hermesService, .hostUpdate, .hostKit, .githubToken, .codemode, .publicAccess, .botNotifications, .updates, .shortcuts,
         .diagnostics, .feedback,
     ]

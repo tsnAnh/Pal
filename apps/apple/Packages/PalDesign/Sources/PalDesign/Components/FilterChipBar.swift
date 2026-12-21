@@ -14,13 +14,15 @@ public struct FilterChipBar<ID: Hashable & Sendable>: View {
     public let items: [FilterChipItem<ID>]
     @Binding public var selection: ID
     public let accessibilityIdentifier: String
+    public let contentMargin: CGFloat
 
     @Environment(\.hermesTheme) private var theme
 
-    public init(items: [FilterChipItem<ID>], selection: Binding<ID>, accessibilityIdentifier: String) {
+    public init(items: [FilterChipItem<ID>], selection: Binding<ID>, accessibilityIdentifier: String, contentMargin: CGFloat = 22) {
         self.items = items
         _selection = selection
         self.accessibilityIdentifier = accessibilityIdentifier
+        self.contentMargin = contentMargin
     }
 
     public var body: some View {
@@ -31,7 +33,7 @@ public struct FilterChipBar<ID: Hashable & Sendable>: View {
                 }
             }
         }
-        .contentMargins(.horizontal, 22, for: .scrollContent)
+        .contentMargins(.horizontal, contentMargin, for: .scrollContent)
         .palHorizontalEdgeFade()
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier(accessibilityIdentifier)

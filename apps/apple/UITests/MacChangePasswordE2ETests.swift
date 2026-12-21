@@ -50,7 +50,7 @@ final class MacChangePasswordE2ETests: BotProfileTestCase {
         let account = app.buttons["macSettingsSection-account"]
         waitFor(account, timeout: 10, "Account in the section list")
         account.hit()
-        waitFor(element(app, "macSettingsPage-account"), timeout: 10, "Account page")
+        waitFor(element(app, "macSettingsPage-accountScreen"), timeout: 10, "Account page")
     }
 
     private func settingsShot(_ app: XCUIApplication, _ name: String) {
@@ -131,11 +131,11 @@ final class MacChangePasswordE2ETests: BotProfileTestCase {
         if let prefix { settingsShot(app, "\(prefix)-06-success-alert") }
         dialog.buttons["OK"].hit()
         waitGone(dialog, timeout: 10, "alert closes")
-        XCTAssertTrue(app.buttons["settingsSignOutRow"].exists, "this device stays signed in")
+        XCTAssertTrue(app.buttons["accountSignOutRow"].exists, "this device stays signed in")
     }
 
     private func checkOnlyNewPasswordSignsIn(_ app: XCUIApplication) {
-        let signOut = app.buttons["settingsSignOutRow"]
+        let signOut = app.buttons["accountSignOutRow"]
         waitFor(signOut, timeout: 10, "sign out button")
         signOut.hit()
         let confirm = app.systemAlert.buttons["Sign Out"]
