@@ -46,18 +46,7 @@ struct RoutinesView: View {
         .macSheet(item: $creation, size: .form) { created in
             NewRoutineSheet(model: created) { creation = nil }
         }
-        .macConfirm(item: $model.pendingRemoval) { routine in
-            MacDialogContent(
-                String(localized: "Delete this routine?"),
-                message: String(localized: "\(routine.title) won't run again."),
-                actions: [
-                    MacDialogAction(String(localized: "Delete"), role: .destructive, identifier: "routineDeleteConfirm") {
-                        Task { await model.remove(routine) }
-                    },
-                    MacDialogAction(String(localized: "Cancel"), role: .cancel),
-                ]
-            )
-        }
+        .routineRemovalConfirm(model)
     }
 
     @ViewBuilder
@@ -103,6 +92,32 @@ struct RoutinesView: View {
 }
 
 extension NewRoutineModel: Identifiable {}
+
+extension View {
+    func routineRemovalConfirm(_ model: RoutinesModel) -> some View {
+        macConfirm(item: Bindable(model).pendingRemoval) { routine in
+            MacDialogContent(
+                String(localized: "Delete this routine?"),
+                message: String(localized: "\(routine.title) won't run again."),
+                actions: [
+                    MacDialogAction(String(localized: "Delete"), role: .destructive, identifier: "routineDeleteConfirm") {
+                        Task { await model.remove(routine) }
+                    },
+                    MacDialogAction(String(localized: "Cancel"), role: .cancel),
+                ]
+            )
+        }
+    }
+
+    func routineDeleteMenu(_ routine: Routine, model: RoutinesModel) -> some View {
+        contextMenu {
+            Button(role: .destructive) { model.pendingRemoval = routine } label: {
+                Label("Delete", palIcon: "trash")
+            }
+            .accessibilityIdentifier("routineDelete-\(routine.id)")
+        }
+    }
+}
 
 private struct RoutineRow: View {
     let routine: Routine

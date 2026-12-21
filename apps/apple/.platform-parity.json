@@ -447,9 +447,7 @@
     },
     {
       "mac": "InspectorRoutineRow",
-      "iphone": "RoutinesView",
-      "kind": "gap",
-      "why": "gap 2: Mac routine rows cannot be deleted with a confirmation"
+      "iphone": "RoutinesView"
     },
     {
       "mac": "InspectorRoutinesSection",

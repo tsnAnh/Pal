@@ -62,6 +62,8 @@ private struct InspectorPresentations: ViewModifier {
             .onReceive(MessagingChange.publisher(for: profile.botName)) { _ in Task { await profile.messagingChanged() } }
             .task(id: profile.row?.conversationID) { await autoApprove.load(sessionID: profile.row?.conversationID) }
             .toast(Bindable(profile).toast)
+            .toast(Bindable(routines).toast)
+            .routineRemovalConfirm(routines)
             .macSheet(item: $creation, size: .form) { created in
                 NewRoutineSheet(model: created) { creation = nil }
             }

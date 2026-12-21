@@ -197,9 +197,11 @@ private struct InspectorRoutinesSection: View {
         case .ready:
             VStack(spacing: 0) {
                 ForEach(routines.routines) { routine in
-                    InspectorRoutineRow(routine: routine) { enabled in
-                        Task { await routines.setEnabled(enabled, for: routine) }
-                    }
+                    InspectorRoutineRow(
+                        routine: routine,
+                        setEnabled: { enabled in Task { await routines.setEnabled(enabled, for: routine) } },
+                        remove: { routines.pendingRemoval = routine }
+                    )
                     .equatable()
                 }
             }
@@ -210,6 +212,7 @@ private struct InspectorRoutinesSection: View {
 private struct InspectorRoutineRow: View, Equatable {
     let routine: Routine
     let setEnabled: (Bool) -> Void
+    let remove: () -> Void
 
     nonisolated static func == (lhs: InspectorRoutineRow, rhs: InspectorRoutineRow) -> Bool {
         lhs.routine == rhs.routine
@@ -229,6 +232,10 @@ private struct InspectorRoutineRow: View, Equatable {
                 .palSwitch()
                 .accessibilityLabel(Text(routine.title))
                 .accessibilityIdentifier("routineToggle-\(routine.id)")
+        }
+        .contextMenu {
+            Button(role: .destructive, action: remove) { Label("Delete", palIcon: "trash") }
+                .accessibilityIdentifier("routineDelete-\(routine.id)")
         }
     }
 }
