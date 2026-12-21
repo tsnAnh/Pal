@@ -74,32 +74,35 @@ public struct PalGlassTextField: View {
     private let isSecure: Bool
     private let identifier: String?
     private let minHeight: CGFloat
+    private let sharedFocus: FocusState<Bool>.Binding?
 
-    @FocusState private var isFocused: Bool
+    @FocusState private var ownFocus: Bool
+
+    private var isFocused: Bool { sharedFocus?.wrappedValue ?? ownFocus }
 
     public init(
         _ label: LocalizedStringKey, text: Binding<String>, prompt: Text? = nil, icon: String? = nil,
-        isSecure: Bool = false, identifier: String? = nil, minHeight: CGFloat = 38
+        isSecure: Bool = false, identifier: String? = nil, minHeight: CGFloat = 38, focus: FocusState<Bool>.Binding? = nil
     ) {
         self.init(
             label: Text(label), text: text, prompt: prompt, icon: icon, isSecure: isSecure,
-            identifier: identifier, minHeight: minHeight
+            identifier: identifier, minHeight: minHeight, focus: focus
         )
     }
 
     public init<S: StringProtocol>(
         _ label: S, text: Binding<String>, prompt: Text? = nil, icon: String? = nil,
-        isSecure: Bool = false, identifier: String? = nil, minHeight: CGFloat = 38
+        isSecure: Bool = false, identifier: String? = nil, minHeight: CGFloat = 38, focus: FocusState<Bool>.Binding? = nil
     ) {
         self.init(
             label: Text(label), text: text, prompt: prompt, icon: icon, isSecure: isSecure,
-            identifier: identifier, minHeight: minHeight
+            identifier: identifier, minHeight: minHeight, focus: focus
         )
     }
 
     private init(
         label: Text, text: Binding<String>, prompt: Text?, icon: String?,
-        isSecure: Bool, identifier: String?, minHeight: CGFloat
+        isSecure: Bool, identifier: String?, minHeight: CGFloat, focus: FocusState<Bool>.Binding?
     ) {
         _text = text
         self.label = label
@@ -108,6 +111,7 @@ public struct PalGlassTextField: View {
         self.isSecure = isSecure
         self.identifier = identifier
         self.minHeight = minHeight
+        sharedFocus = focus
     }
 
     public var body: some View {
@@ -129,7 +133,7 @@ public struct PalGlassTextField: View {
             .font(.body)
             .foregroundStyle(PalTokens.textPrimary)
             .autocorrectionDisabled()
-            .focused($isFocused)
+            .focused(sharedFocus ?? $ownFocus)
             .palIdentified(identifier)
     }
 }
