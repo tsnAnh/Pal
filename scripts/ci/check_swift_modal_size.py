@@ -56,7 +56,6 @@ MODAL_ROOTS = {
 OVERFLOW_SURFACES = {
     "App/Setup/StepFlowProgressViews.swift": ["StepFlowChecklist"],
     "App/Setup/StatusBlock.swift": ["StatusBlock"],
-    "App/Mac/MacVaultSection.swift": ["MacVaultSection"],
 }
 OVERFLOW_CONTAINER = re.compile(r"\bMacOverflowScroll\b")
 SYSTEM_ALERT = re.compile(r"(?<!SharePresenter)\.(alert|confirmationDialog)\(")
