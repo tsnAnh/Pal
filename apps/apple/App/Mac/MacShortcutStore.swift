@@ -85,6 +85,7 @@ extension ShortcutAction {
     var localizedTitle: String.LocalizationValue {
         switch self {
         case .newBot: "New Bot"
+        case .newGroupChat: "New Group Chat"
         case .search: "Search"
         case .searchAlternate: "Search in All Chats"
         case .settings: "Settings…"
@@ -96,6 +97,7 @@ extension ShortcutAction {
         case .toggleSidebar: "Toggle Sidebar"
         case .details: "Bot Details"
         case .connectApps: "Connect Apps"
+        case .kanban: "Pal Kanban"
         }
     }
 }

@@ -190,13 +190,6 @@
       "count": 1
     },
     {
-      "file": "App/Rooms/RoomListRows.swift",
-      "type": "MacRoomsHeader",
-      "kind": "chrome",
-      "why": "Mac sidebar collapsible rooms header; iPhone shows rooms through RoomsHomeSection",
-      "count": 1
-    },
-    {
       "file": "App/Rooms/RoomView.swift",
       "type": "RoomView",
       "kind": "chrome",
@@ -412,12 +405,6 @@
       "iphone": "HomeView"
     },
     {
-      "mac": "MacCommands",
-      "iphone": "HomeView",
-      "kind": "gap",
-      "why": "gap 19: Mac commands lack New Group Chat and Kanban, and the Mac Groups header collapses while the iPhone one does not"
-    },
-    {
       "mac": "MacInspector",
       "iphone": "LibraryView",
       "kind": "gap",
@@ -524,6 +511,11 @@
       "type": "MacUpdatesSection",
       "kind": "os",
       "why": "app updates through Sparkle exist only for the downloaded Mac app"
+    },
+    {
+      "type": "MacCommands",
+      "kind": "os",
+      "why": "the menu bar and its keyboard shortcuts exist only on a Mac; iPhone reaches New Group Chat and Pal Kanban from the Home toolbar and account menu"
     },
     {
       "type": "MacShortcutSettingsSection",

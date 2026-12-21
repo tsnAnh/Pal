@@ -7,6 +7,7 @@ struct MacCommands: Commands {
     let shell: MacShell
     let roster: RosterModel
     let router: AppRouter
+    let rooms: RoomsModel
     let connection: ConnectionModel
     let shortcuts: ShortcutStore
     let updater: AppUpdater?
@@ -22,6 +23,9 @@ struct MacCommands: Commands {
         }
         CommandGroup(replacing: .newItem) {
             item(.newBot) { router.present(.createBot) }
+            if rooms.canCreate {
+                item(.newGroupChat) { rooms.showsCreate = true }
+            }
         }
         CommandGroup(replacing: .appSettings) {
             item(.settings) { router.present(.settings) }
@@ -36,6 +40,9 @@ struct MacCommands: Commands {
             item(.toggleSidebar) { shell.toggleSidebar() }
             item(.details) { shell.toggleDetails() }
             item(.connectApps) { router.openApps() }
+            if router.capabilities.contains(.kanban) {
+                item(.kanban) { router.presentKanban() }
+            }
         }
         CommandMenu("Bots") {
             item(.previousBot) { step(-1) }
@@ -108,6 +115,7 @@ struct MacShortcutsSheet: View {
             MacShortcutSection(title: "Essentials", rows: [
                 MacShortcutRow(id: "search", title: "Search", chords: chords(.search, .searchAlternate)),
                 row(.newBot, "New Bot"),
+                row(.newGroupChat, "New Group Chat"),
                 MacShortcutRow(id: "send", title: "Send", caption: "⇧↩ for new line", chords: [["↩"]]),
                 MacShortcutRow(id: "goToBot", title: "Go to Bot", chords: [["⌘", "1–9"]]),
                 row(.toggleSidebar, "Show or hide sidebar"),
@@ -128,7 +136,8 @@ struct MacShortcutsSheet: View {
             ]),
             MacShortcutSection(title: "Panels", rows: [
                 row(.details, "Details"),
-                row(.connectApps, "Apps")
+                row(.connectApps, "Apps"),
+                row(.kanban, "Pal Kanban")
             ]),
             MacShortcutSection(title: "Window", rows: [
                 MacShortcutRow(id: "fullScreen", title: "Full screen", chords: [["⌃", "⌘", "F"]])

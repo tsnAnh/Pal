@@ -116,7 +116,7 @@ struct HomeView: View {
             HomeBotLink(bot: bot, roster: roster, router: router, dense: dense, showsDivider: !leads.contains(bot.name))
         }
         if !shownRooms.isEmpty {
-            RoomsHomeSection(rooms: rooms, roster: roster, router: router, leadsList: roster.rows.isEmpty)
+            RoomsHomeSection(rooms: rooms, roster: roster, router: router)
         }
         if !roster.hiddenBots.isEmpty {
             HiddenBotsSection(roster: roster, router: router)
