@@ -83,8 +83,11 @@ def repo(tmp_path: Path, binary: Path, monkeypatch: pytest.MonkeyPatch) -> Itera
     _git(root, "init", "-q", "-b", "main")
     _git(root, "config", "user.email", "t@example.invalid")
     _git(root, "config", "user.name", "t")
-    for guard in (*sl.GUARDS, "scripts/ci/swift_files.py", "scripts/ci/swift_fault_details_allowlist.txt"):
+    helpers = ("scripts/ci/swift_files.py", "scripts/ci/swift_source.py", "scripts/ci/check_swift_platform_homes.py",
+               "scripts/ci/swift_fault_details_allowlist.txt")
+    for guard in (*sl.GUARDS, *helpers):
         _write(root, guard, (REPO / guard).read_text(encoding="utf-8"))
+    _write(root, f"{sl.IOS}/.platform-parity.json", "{}\n")
     _write(root, f"{sl.IOS}/{sl.CONFIG}", (REPO / sl.IOS / sl.CONFIG).read_text(encoding="utf-8"))
     metrics = f"{sl.IOS}/Packages/PalDesign/Sources/PalDesign/Theme/MacLayoutMetrics.swift"
     _write(root, metrics, (REPO / metrics).read_text(encoding="utf-8"))
