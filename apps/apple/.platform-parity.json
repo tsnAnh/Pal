@@ -38,8 +38,8 @@
     {
       "file": "App/Chat/Media/DocumentFileCard.swift",
       "type": "DocumentFileCard",
-      "kind": "os",
-      "why": "the right-click Open, Save As and Reveal in Finder menu and Return or Space to open need Finder and a keyboard; the iPhone long-press Save and Share is gap 11, tracked on MediaTileMenu",
+      "kind": "hardware",
+      "why": "Return or Space to open a file card need a hardware keyboard",
       "count": 1
     },
     {
@@ -50,10 +50,10 @@
       "count": 1
     },
     {
-      "file": "App/Chat/Media/MediaTile.swift",
-      "type": "MediaTileMenu",
-      "kind": "gap",
-      "why": "gap 11: Mac media tiles have Open, Save As and Reveal in Finder on right-click; iPhone tiles and file cards have no long-press Save or Share",
+      "file": "App/Chat/Media/MediaFileMenu.swift",
+      "type": "MediaFileMenu",
+      "kind": "os",
+      "why": "Reveal in Finder needs Finder; Open and Save are in the menu on both platforms",
       "count": 1
     },
     {

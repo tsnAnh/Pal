@@ -94,7 +94,7 @@ struct MediaTile: View {
         .accessibilityIdentifier("chatMediaTile")
         .modifier(MediaTileDrag(media: media, staging: staging))
         .modifier(
-            MediaTileMenu(
+            MediaFileMenu(
                 open: { opener?(media, rowID) },
                 save: { withFile { MediaFileActions.deliver($0, name: media.name) } },
                 reveal: { withFile { MediaFileActions.revealing($0) } }
@@ -217,23 +217,5 @@ struct MediaTile: View {
                 transfer = phase
             }
         })
-    }
-}
-
-private struct MediaTileMenu: ViewModifier {
-    let open: () -> Void
-    let save: () -> Void
-    let reveal: () -> Void
-
-    func body(content: Content) -> some View {
-        #if os(macOS)
-        content.contextMenu {
-            Button("Open", action: open)
-            Button("Save As…", action: save)
-            Button("Reveal in Finder", action: reveal)
-        }
-        #else
-        content
-        #endif
     }
 }
