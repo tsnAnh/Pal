@@ -16,6 +16,7 @@ final class MacShell {
     var showsAccountMenu = false
     var messageMenu: MacMessageMenuRequest?
     var attachMenu: MacAttachMenuRequest?
+    var chatMenu: MacChatMenuRequest?
     var settingsPage = SettingsDestination.general
     var appsRequest = AppsRequest()
     private(set) var composerFocusToken = 0

@@ -61,7 +61,7 @@ struct BotProfileView: View {
                 PalIcon("square.and.arrow.up")
             }
             .disabled(model.isSharing)
-            .accessibilityLabel(Text("Share as Template"))
+            .accessibilityLabel(Text(BotProfileWording.shareAsTemplate))
             .accessibilityIdentifier("profileShareButton")
         }
         ToolbarItem(placement: .trailingBar) {
@@ -92,7 +92,7 @@ struct BotProfileView: View {
                 accessibilityIdentifier: "profileLibraryRow"
             ) { router.push(.library(botName: model.botName)) }
             SettingsRow.navigate(
-                String(localized: "Computer"),
+                BotProfileWording.computerRow,
                 value: model.computer?.text ?? "",
                 icon: .symbol("display"),
                 accessibilityIdentifier: "profileComputerRow"
@@ -135,7 +135,7 @@ struct BotProfileView: View {
                 )
             }
             .padding(.top, ProfileMetrics.cardGap)
-            Text("Get notified when this Bot finishes or is waiting for you")
+            Text(BotProfileWording.notificationsCaption)
                 .hermesText(.footnoteCaption)
                 .foregroundStyle(Color(theme.palette.sectionCaption))
                 .frame(maxWidth: .infinity, alignment: .leading)

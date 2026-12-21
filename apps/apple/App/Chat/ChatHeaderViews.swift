@@ -34,6 +34,47 @@ struct ChatTitleButton: View {
     }
 }
 
+enum ChatMenuItem: CaseIterable, Identifiable {
+    case find
+    case shareTemplate
+
+    var id: Self { self }
+
+    var title: String {
+        switch self {
+        case .find: String(localized: "Find in Chat")
+        case .shareTemplate: BotProfileWording.shareAsTemplate
+        }
+    }
+
+    var symbol: String {
+        switch self {
+        case .find: "magnifyingglass"
+        case .shareTemplate: "square.and.arrow.up"
+        }
+    }
+
+    var identifier: String {
+        switch self {
+        case .find: "chatMenuFind"
+        case .shareTemplate: "chatMenuShareTemplate"
+        }
+    }
+
+    @MainActor
+    func isAvailable(in router: AppRouter) -> Bool {
+        switch self {
+        case .find: true
+        case .shareTemplate: router.supports(.shareAsTemplate)
+        }
+    }
+
+    @MainActor
+    static func available(in router: AppRouter) -> [ChatMenuItem] {
+        allCases.filter { $0.isAvailable(in: router) }
+    }
+}
+
 struct ChatOptionsMenu: View {
     let model: ChatModel
     let router: AppRouter
@@ -49,18 +90,11 @@ struct ChatOptionsMenu: View {
                 }
                 .accessibilityIdentifier("chatMenuViewProfile")
             }
-            Button {
-                focused.wrappedValue = false
-                model.beginFinding()
-            } label: {
-                Label("Find in Chat", palIcon: "magnifyingglass")
-            }
-            .accessibilityIdentifier("chatMenuFind")
-            if router.supports(.shareAsTemplate) {
-                Button { router.perform(.shareAsTemplate, botName: model.bot.name) } label: {
-                    Label("Share as Template…", palIcon: "square.and.arrow.up")
+            ForEach(ChatMenuItem.available(in: router)) { item in
+                Button { perform(item) } label: {
+                    Label(item.title, palIcon: item.symbol)
                 }
-                .accessibilityIdentifier("chatMenuShareTemplate")
+                .accessibilityIdentifier(item.identifier)
             }
         } label: {
             PalIcon("ellipsis")
@@ -69,14 +103,25 @@ struct ChatOptionsMenu: View {
         .tint(Color(theme.palette.textPrimary))
         .accessibilityIdentifier("chatMenuButton")
     }
+
+    private func perform(_ item: ChatMenuItem) {
+        switch item {
+        case .find:
+            focused.wrappedValue = false
+            model.beginFinding()
+        case .shareTemplate:
+            router.perform(.shareAsTemplate, botName: model.bot.name)
+        }
+    }
 }
 
 #if os(macOS)
 struct ChatMacHeaderHost: View {
     let model: ChatModel
+    let router: AppRouter
 
     var body: some View {
-        MacChatHeader(bot: model.bot, activity: model.activity, mood: model.avatarMood)
+        MacChatHeader(bot: model.bot, router: router, activity: model.activity, mood: model.avatarMood)
     }
 }
 #endif

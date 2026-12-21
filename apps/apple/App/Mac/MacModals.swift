@@ -142,8 +142,6 @@ struct MacAccountMenu: View {
 
     @Environment(MacShell.self) private var shell
 
-    private var shape: RoundedRectangle { RoundedRectangle(cornerRadius: 12, style: .continuous) }
-
     var body: some View {
         VStack(alignment: .leading, spacing: 1) {
             item("chart.bar", String(localized: "Usage"), value: hub.usageHeadline, showsChevron: true, identifier: "accountMenuUsage") {
@@ -164,12 +162,7 @@ struct MacAccountMenu: View {
                 signOut()
             }
         }
-        .padding(4)
-        .frame(width: 208)
-        .background(PalTokens.elevated.opacity(0.82), in: shape)
-        .palGlass(shape, interactive: false)
-        .overlay(shape.strokeBorder(PalTokens.panelBorder, lineWidth: 1))
-        .shadow(color: .black.opacity(0.3), radius: 23, y: 10)
+        .macMenuSurface()
         .palEscape(.menu) { shell.showsAccountMenu = false }
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("accountMenu")
@@ -185,7 +178,23 @@ struct MacAccountMenu: View {
     }
 }
 
-private struct MacMenuItem: View {
+enum MacMenuMetrics {
+    static let width: CGFloat = 208
+}
+
+extension View {
+    func macMenuSurface() -> some View {
+        let shape = RoundedRectangle(cornerRadius: 12, style: .continuous)
+        return padding(4)
+            .frame(width: MacMenuMetrics.width)
+            .background(PalTokens.elevated.opacity(0.82), in: shape)
+            .palGlass(shape, interactive: false)
+            .overlay(shape.strokeBorder(PalTokens.panelBorder, lineWidth: 1))
+            .shadow(color: .black.opacity(0.3), radius: 23, y: 10)
+    }
+}
+
+struct MacMenuItem: View {
     let symbol: String
     let title: String
     let value: String?

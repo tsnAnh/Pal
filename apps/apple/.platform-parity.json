@@ -169,6 +169,13 @@
       "count": 1
     },
     {
+      "file": "App/Profile/BotSettingsScreen.swift",
+      "type": "BotSettingsScreen",
+      "kind": "chrome",
+      "why": "iPhone puts a page action such as New Routine in the navigation bar; Mac puts it in the glass page header next to Close",
+      "count": 2
+    },
+    {
       "file": "App/Profile/SlackChannelsScreen.swift",
       "type": "SlackChannelsScreen",
       "kind": "chrome",
@@ -377,9 +384,7 @@
     },
     {
       "mac": "MacChatHeader",
-      "iphone": "ChatOptionsMenu",
-      "kind": "gap",
-      "why": "gap 14: the Mac chat header menu has Find and Share template; the iPhone options menu has neither"
+      "iphone": "ChatOptionsMenu"
     },
     {
       "mac": "MacGroupName",
@@ -430,34 +435,12 @@
       "why": "gap 19: Mac commands lack New Group Chat and Kanban, and the Mac Groups header collapses while the iPhone one does not"
     },
     {
-      "mac": "MacInspector",
-      "iphone": "LibraryView",
-      "kind": "gap",
-      "why": "gap 4: the Mac Library filter has All, Media and Files and no Links"
-    },
-    {
-      "mac": "InspectorHero",
-      "iphone": "BotProfileView",
-      "kind": "gap",
-      "why": "gap 5: the Mac profile About text clamps at 4 lines with no More expand"
-    },
-    {
       "mac": "InspectorNotificationsSection",
-      "iphone": "BotProfileView",
-      "kind": "gap",
-      "why": "gap 6: copy drifts between the Mac inspector and the iPhone profile (Model row, Computer, Notifications caption, rename footnote)"
+      "iphone": "BotProfileView"
     },
     {
       "mac": "InspectorRoutineRow",
-      "iphone": "RoutinesView",
-      "kind": "gap",
-      "why": "gap 2: Mac routine rows cannot be deleted with a confirmation"
-    },
-    {
-      "mac": "InspectorRoutinesSection",
-      "iphone": "RoutinesView",
-      "kind": "gap",
-      "why": "gap 3: Mac has no routines page or entry; routines show inline only"
+      "iphone": "RoutinesView"
     },
     {
       "mac": "InspectorPresentations",

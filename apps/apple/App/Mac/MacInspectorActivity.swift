@@ -25,7 +25,7 @@ struct InspectorActivity: View {
             InspectorSection(title: String(localized: "Model"), identifier: "inspectorModel") {
                 InspectorLinkRow(identifier: "profileModelRow", router: router, route: .botModel(botName: botName)) {
                     InspectorRowIcon("cpu")
-                    InspectorRowText(title: String(localized: "Model, effort and backups"), subtitle: profile.profile?.model)
+                    InspectorRowText(title: BotProfileWording.modelRow, subtitle: profile.profile?.model)
                     InspectorChevron()
                 }
             }
@@ -33,7 +33,7 @@ struct InspectorActivity: View {
             InspectorSection(title: String(localized: "Configure bot"), identifier: "inspectorConfigure") {
                 InspectorLinkRow(identifier: "profileComputerRow", router: router, route: .computer(botName: botName)) {
                     InspectorRowIcon("display")
-                    InspectorRowText(title: String(localized: "Bot's computer"), subtitle: profile.computer?.text)
+                    InspectorRowText(title: BotProfileWording.computerRow, subtitle: profile.computer?.text)
                     InspectorChevron()
                 }
                 InspectorLinkRow(identifier: "profileKeysRow", router: router, route: .botKeys(botName: botName)) {
@@ -44,6 +44,11 @@ struct InspectorActivity: View {
                 InspectorLinkRow(identifier: "profileVaultRow", router: router, route: .botVault(botName: botName)) {
                     InspectorRowIcon("lock")
                     InspectorRowText(title: String(localized: "Vault"))
+                    InspectorChevron()
+                }
+                InspectorLinkRow(identifier: "profileRoutinesRow", router: router, route: .routines(botName: botName)) {
+                    InspectorRowIcon("clock")
+                    InspectorRowText(title: String(localized: "Routines"), subtitle: profile.routinesText)
                     InspectorChevron()
                 }
             }
@@ -121,7 +126,7 @@ private struct InspectorNotificationsSection: View {
     var body: some View {
         InspectorSection(title: String(localized: "Notifications"), identifier: "inspectorNotifications") {
             InspectorRow(identifier: "profileNotificationsRow", action: nil) {
-                Text("Notify me when this Bot is done").font(.body).foregroundStyle(PalTokens.textPrimary)
+                Text(BotProfileWording.notificationsCaption).font(.body).foregroundStyle(PalTokens.textPrimary)
                 Spacer(minLength: 8)
                 Toggle("Notifications", isOn: Binding(get: { profile.notificationsOn }, set: { profile.setNotifications($0) }))
                     .labelsHidden()
@@ -197,9 +202,11 @@ private struct InspectorRoutinesSection: View {
         case .ready:
             VStack(spacing: 0) {
                 ForEach(routines.routines) { routine in
-                    InspectorRoutineRow(routine: routine) { enabled in
-                        Task { await routines.setEnabled(enabled, for: routine) }
-                    }
+                    InspectorRoutineRow(
+                        routine: routine,
+                        setEnabled: { enabled in Task { await routines.setEnabled(enabled, for: routine) } },
+                        remove: { routines.pendingRemoval = routine }
+                    )
                     .equatable()
                 }
             }
@@ -210,6 +217,7 @@ private struct InspectorRoutinesSection: View {
 private struct InspectorRoutineRow: View, Equatable {
     let routine: Routine
     let setEnabled: (Bool) -> Void
+    let remove: () -> Void
 
     nonisolated static func == (lhs: InspectorRoutineRow, rhs: InspectorRoutineRow) -> Bool {
         lhs.routine == rhs.routine
@@ -229,6 +237,10 @@ private struct InspectorRoutineRow: View, Equatable {
                 .palSwitch()
                 .accessibilityLabel(Text(routine.title))
                 .accessibilityIdentifier("routineToggle-\(routine.id)")
+        }
+        .contextMenu {
+            Button(role: .destructive, action: remove) { Label("Delete", palIcon: "trash") }
+                .accessibilityIdentifier("routineDelete-\(routine.id)")
         }
     }
 }

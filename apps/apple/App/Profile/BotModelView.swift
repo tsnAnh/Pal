@@ -28,7 +28,7 @@ struct BotModelView: View {
         switch picking {
         case .primary: return String(localized: "Choose a model")
         case .fallback: return String(localized: "Add a backup model")
-        case nil: return String(localized: "Model, effort and backups")
+        case nil: return BotProfileWording.modelRow
         }
     }
 

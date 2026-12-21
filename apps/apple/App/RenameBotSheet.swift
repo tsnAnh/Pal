@@ -44,11 +44,17 @@ struct RenameBotSheet: View {
                         BotAvatarView(spec: model.bot.spec, size: 80, animated: false)
                             .padding(.top, 8)
                             .accessibilityHidden(true)
-                        BotNameField(
-                            text: $model.name, isFocused: $isFocused, state: model.nameState, failure: model.failureMessage,
-                            style: .sheet, alignment: .leading, fieldIdentifier: "renameBotField", errorIdentifier: "renameBotError",
-                            onSubmit: save
-                        )
+                        VStack(alignment: .leading, spacing: 10) {
+                            BotNameField(
+                                text: $model.name, isFocused: $isFocused, state: model.nameState, failure: model.failureMessage,
+                                style: .sheet, alignment: .leading, fieldIdentifier: "renameBotField", errorIdentifier: "renameBotError",
+                                onSubmit: save
+                            )
+                            Text(BotProfileWording.renameFootnote)
+                                .hermesText(.footnoteCaption)
+                                .foregroundStyle(PalTokens.textSecondary)
+                                .padding(.horizontal, 6)
+                        }
                     }
                     .padding(.horizontal, 20)
                     .disabled(model.isSaving)

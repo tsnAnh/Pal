@@ -36,14 +36,7 @@ struct InspectorHero: View {
                 .frame(maxWidth: .infinity, alignment: .leading)
             }
             if let about = profile.about {
-                Text(about)
-                    .font(.body)
-                    .foregroundStyle(PalTokens.textSecondary)
-                    .lineLimit(InspectorHero.aboutLineLimit)
-                    .fixedSize(horizontal: false, vertical: true)
-                    .help(about)
-                    .accessibilityLabel(Text(about))
-                    .accessibilityIdentifier("profileAbout")
+                ProfileAbout(text: about, font: .body, lineLimit: InspectorHero.aboutLineLimit, alignment: .leading)
             }
             InspectorActions(profile: profile, routines: routines, creation: $creation)
         }
@@ -70,7 +63,7 @@ private struct InspectorActions: View {
             Menu {
                 Button { creation = routines.creationModel() } label: { Label("New Routine…", palIcon: "plus") }
                     .accessibilityIdentifier("routinesNewButton")
-                Button { Task { await profile.shareTemplate() } } label: { Label("Share as Template", palIcon: "square.and.arrow.up") }
+                Button { Task { await profile.shareTemplate() } } label: { Label(BotProfileWording.shareAsTemplate, palIcon: "square.and.arrow.up") }
                     .disabled(profile.isSharing)
                     .accessibilityIdentifier("profileShareButton")
                 Divider()
