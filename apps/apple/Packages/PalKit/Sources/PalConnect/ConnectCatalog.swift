@@ -225,10 +225,6 @@ public struct ConnectApp: Identifiable, Sendable, Equatable {
 
     public var isConnected: Bool { state == .connected }
 
-    public var isFeatured: Bool {
-        if case .catalog(let entry) = source { entry.featured } else { false }
-    }
-
     public var setupGuideEntry: PalCatalogEntry? {
         if case .catalog(let entry) = source, entry.setupGuide != nil { entry } else { nil }
     }
@@ -332,6 +328,10 @@ public struct ConnectCatalog: Sendable, Equatable {
 
     public var connectedApps: [ConnectApp] {
         apps.filter { $0.state == .connected || $0.state == .needsAuthorization }
+    }
+
+    public var needsSignInCount: Int {
+        apps.filter { $0.state == .needsAuthorization }.count
     }
 
     public func matching(_ query: String) -> [ConnectApp] {

@@ -57,21 +57,13 @@ extension ConnectAppsModel {
     }
 }
 
-enum ConnectorDetailsOrigin {
-    case root
-    case installed
-}
-
 extension ConnectAppsModel {
-    var openDetailsRoute: ConnectorDetailsRoute? {
-        navigation.screen == .installed ? installedDetails : rootDetails
-    }
+    var openDetailsRoute: ConnectorDetailsRoute? { details }
 
     func openDetails(_ app: ConnectApp) {
         guard app.opensDetails else { return }
         detailsModels[app.id] = nil
-        let route = ConnectorDetailsRoute(appID: app.id)
-        if navigation.screen == .installed { installedDetails = route } else { rootDetails = route }
+        details = ConnectorDetailsRoute(appID: app.id)
     }
 
     func openDetails(appID: String?) {
@@ -80,12 +72,12 @@ extension ConnectAppsModel {
     }
 
     func closeDetails() {
-        if navigation.screen == .installed { installedDetails = nil } else { rootDetails = nil }
+        details = nil
         releaseUnusedDetailsModels()
     }
 
     func releaseUnusedDetailsModels() {
-        let open = Set([rootDetails, installedDetails].compactMap { $0?.appID })
+        let open = Set([details].compactMap { $0?.appID })
         detailsModels = detailsModels.filter { open.contains($0.key) }
     }
 
@@ -95,5 +87,13 @@ extension ConnectAppsModel {
         let created = ConnectorDetailsModel(app: app, parent: self)
         detailsModels[appID] = created
         return created
+    }
+
+    func tapDeskApp(_ entry: ConnectListEntry) {
+        if entry.app.opensDetails {
+            openDetails(entry.app)
+        } else {
+            performRowAction(entry.app, state: entry.row.state)
+        }
     }
 }

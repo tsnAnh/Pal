@@ -143,7 +143,7 @@ final class MacModalsE2ETests: BotProfileTestCase {
         waitFor(app.buttons["connectAppsChip-all"], timeout: 10, "category chips")
         waitFor(app.buttons["connectAppsChip-device"], timeout: 10, "This Mac chip")
         XCTAssertFalse(app.buttons["connectedCountButton"].exists, "the Connected section replaces the count button")
-        waitFor(app.staticTexts["Connect apps"], timeout: 10, "list title")
+        waitFor(app.staticTexts["Apps"], timeout: 10, "list title")
         let buttons = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@ AND identifier ENDSWITH %@", "connectApp-", "-action"))
         let allowed: Set<String> = ["Connect", "Set up", "Connected", "Reconnect"]
         waitFor(buttons.firstMatch, timeout: 20, "a row action")

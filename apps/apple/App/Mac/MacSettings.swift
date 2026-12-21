@@ -93,7 +93,7 @@ struct MacSettingsWindow: View {
     private var page: some View {
         SettingsDestinationView(
             destination: shell.settingsPage,
-            context: SettingsContext(hub: hub, hostPool: hostPool, open: { shell.settingsPage = $0.macPage }, back: {})
+            context: SettingsContext(hub: hub, hostPool: hostPool, apps: shell.appsRequest, open: { shell.settingsPage = $0.macPage }, back: {})
         )
         .environment(\.settingsHostedInWindow, true)
     }
@@ -123,6 +123,7 @@ struct MacSettingsOpener: ViewModifier {
     func body(content: Content) -> some View {
         content.onChange(of: router.settingsWindowRequests) {
             if let destination = router.settingsDestination { shell.settingsPage = destination.macPage }
+            if router.settingsDestination == .apps { shell.appsRequest = router.appsRequest }
             openWindow(id: MacSettingsWindow.sceneID)
         }
     }

@@ -132,20 +132,7 @@ struct MacModalHost: View {
                 close: { router.dismissSheet() },
                 content: { MacCreateBot(model: createBot, importer: importer, roster: roster, router: router).palEscapePolicy(createBotEscape) }
             )
-        case .connectApps:
-            MacModalPanel(
-                size: .full, clearClose: true, identifier: "connectAppsPanel", closeIdentifier: "connectApps-close",
-                close: { router.dismissSheet() },
-                content: {
-                    MacConnectAppsPanel(
-                        connection: connection, hostPool: hostPool, roster: roster, profile: router.connectAppsProfile, focus: router.connectAppsFocus
-                    ) {
-                        router.dismissSheet()
-                    }
-                    .id((router.connectAppsProfile ?? "") + (router.connectAppsFocus ?? ""))
-                }
-            )
-        case .settings, .kanban:
+        case .settings, .kanban, .connectApps:
             EmptyView()
         }
     }

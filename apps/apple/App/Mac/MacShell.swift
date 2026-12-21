@@ -17,6 +17,7 @@ final class MacShell {
     var messageMenu: MacMessageMenuRequest?
     var attachMenu: MacAttachMenuRequest?
     var settingsPage = SettingsDestination.general
+    var appsRequest = AppsRequest()
     private(set) var composerFocusToken = 0
     private(set) var findToken = 0
 

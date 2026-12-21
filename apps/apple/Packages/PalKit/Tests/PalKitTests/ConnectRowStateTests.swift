@@ -62,23 +62,50 @@ struct ConnectRowStateTests {
         #expect(!ConnectListRow(app: risky, state: .connect).hasProblem)
     }
 
-    @Test func theListPinsAttentionThenConnectedThenCategoriesInOrder() {
-        func row(_ id: String, _ category: String, _ state: ConnectRowState) -> ConnectListRow {
-            ConnectListRow(app: app(id, category: category), state: state)
-        }
-        let rows = [
-            row("cloudflare", "Hosting and infrastructure", .connect), row("figma", "Design and web", .setUp),
-            row("linear", "Work management", .needsAttention(reason: "Sign-in expired")), row("vercel", "Hosting and infrastructure", .connected),
-            row("supabase", "Hosting and infrastructure", .waiting(reason: "Working…")), row("odd", "Zebra", .connect),
-        ]
-        let sections = ConnectListLayout.sections(rows: rows, categories: ["Hosting and infrastructure", "Design and web"])
-        #expect(sections.map(\.id) == ["needs-attention", "connected", "category-Hosting and infrastructure", "category-Design and web", "category-Zebra"])
-        #expect(sections.map(\.title) == ["Needs attention", "Connected", "Hosting and infrastructure", "Design and web", "Zebra"])
-        #expect(sections[2].rows.map(\.id) == ["cloudflare", "supabase"])
-        #expect(sections.flatMap(\.rows).count == rows.count)
+    @Test func aCardShowsTheCatalogDescriptionAndOnlyAProblemOrAMissingActionReplacesIt() {
+        let entry = PalCatalogEntry(slug: "linear", name: "Linear", category: "Work management", method: .mcpOAuth, description: "Search and update issues.")
+        let catalogApp = ConnectApp(
+            id: "connector:linear", name: "Linear", summary: "Not verified: may not connect", category: "Work management",
+            source: .catalog(entry), state: .disconnected
+        )
+        #expect(ConnectListRow(app: catalogApp, state: .connect).cardLine == "Search and update issues.")
+        #expect(ConnectListRow(app: catalogApp, state: .connect, problem: "Sign-in was cancelled.").cardLine == "Sign-in was cancelled.")
+        #expect(ConnectListRow(app: catalogApp, state: .unavailable).cardLine == "Not verified: may not connect")
+        #expect(ConnectListRow(app: catalogApp, state: .connected).cardLine == "Search and update issues.")
+        let acme = CustomConnectorInfo(name: "acme", url: "https://acme.example/mcp")
+        let custom = ConnectApp(id: "custom:acme", name: "Acme", summary: "x", category: "Custom", source: .custom(acme), state: .connected)
+        #expect(ConnectListRow(app: custom, state: .connected).cardLine == "Custom connector")
+        let google = ConnectApp(
+            id: GoogleWorkspaceCatalog.appID, name: GoogleWorkspaceCatalog.name, summary: "", category: "Docs and files",
+            source: .googleWorkspace, state: .disconnected
+        )
+        #expect(ConnectListRow(app: google, state: .connect).cardLine == GoogleWorkspaceCatalog.summary)
     }
 
-    @Test func emptyInputGivesNoSections() {
-        #expect(ConnectListLayout.sections(rows: [], categories: ["Developer tools"]).isEmpty)
+    @Test func aCardWithoutACatalogDescriptionFallsBackToTheSummary() {
+        let entry = PalCatalogEntry(slug: "bare", name: "Bare", method: .mcpOAuth)
+        let bare = ConnectApp(id: "connector:bare", name: "Bare", summary: "Needs setup", category: "Other", source: .catalog(entry), state: .disconnected)
+        #expect(ConnectListRow(app: bare, state: .connect).cardLine == "Needs setup")
+    }
+
+    @Test func aReconnectingAppStaysOnTheDeskAndAnUnconnectedOneDoesNot() {
+        func row(_ app: ConnectApp, _ state: ConnectRowState) -> ConnectListRow { ConnectListRow(app: app, state: state) }
+        let expired = app("linear", category: "Work management", state: .needsAuthorization)
+        let fresh = app("figma", category: "Design and web", state: .disconnected)
+        #expect(row(expired, .waiting(reason: "Working…")).isOnDesk)
+        #expect(!row(fresh, .waiting(reason: "Working…")).isOnDesk)
+        #expect(row(expired, .needsAttention(reason: "Sign-in expired")).isOnDesk)
+        #expect(row(expired, .needsAttention(reason: "Sign-in expired")).needsSignIn)
+        #expect(!row(fresh, .connect).isOnDesk)
+        #expect(!row(fresh, .setUp).isOnDesk)
+    }
+
+    @Test func theNeedsSignInCountIsTheAppsWhoseSignInExpired() {
+        let catalog = ConnectCatalog(apps: [
+            app("linear", category: "Work management", state: .needsAuthorization), app("sentry", category: "Developer tools", state: .needsAuthorization),
+            app("github", category: "Developer tools", state: .connected), app("figma", category: "Design and web", state: .disconnected),
+        ])
+        #expect(catalog.needsSignInCount == 2)
+        #expect(ConnectCatalog().needsSignInCount == 0)
     }
 }

@@ -3,6 +3,7 @@ import SwiftUI
 struct SettingsContext {
     let hub: SettingsHub
     let hostPool: DeviceHostPool
+    var apps = AppsRequest()
     let open: (SettingsDestination) -> Void
     let back: () -> Void
 
@@ -45,7 +46,7 @@ struct SettingsDestinationView: View {
             AccountScreen(hub: hub, connection: connection, open: context.open, back: back)
             #endif
         case .changePassword: ChangePasswordScreen(hub: hub, connection: connection, back: back)
-        case .apps: SettingsAppsHost(hub: hub, hostPool: context.hostPool, back: back)
+        case .apps: SettingsAppsHost(request: context.apps)
         case .usage:
             #if os(macOS)
             MacUsageSection(hub: hub)

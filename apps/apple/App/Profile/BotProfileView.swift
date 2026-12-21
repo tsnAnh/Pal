@@ -102,7 +102,7 @@ struct BotProfileView: View {
 
     private var connectedApps: some View {
         ProfileConnectedApps(apps: services.apps) { app in
-            router.presentConnectApps(profile: model.botName, focus: app.id, zoom: .connectApp(id: app.id))
+            router.openApps(profile: model.botName, focus: app.id, zoom: .connectApp(id: app.id))
         }
     }
 

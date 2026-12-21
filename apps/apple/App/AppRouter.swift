@@ -104,11 +104,19 @@ final class AppRouter {
         #endif
     }
 
-    func presentConnectApps(profile: String? = nil, focus appID: String? = nil, zoom: ZoomSource? = nil) {
+    func openApps(profile: String? = nil, focus appID: String? = nil, zoom: ZoomSource? = nil) {
         connectAppsProfile = profile
         connectAppsFocus = appID
         connectAppsZoom = zoom
+        #if os(macOS)
+        presentSettings(destination: .apps)
+        #else
         sheet = .connectApps
+        #endif
+    }
+
+    var appsRequest: AppsRequest {
+        AppsRequest(profile: connectAppsProfile, focus: connectAppsFocus)
     }
 
     func presentKanban() {

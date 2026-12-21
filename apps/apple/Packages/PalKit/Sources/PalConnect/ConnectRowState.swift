@@ -81,79 +81,60 @@ public struct ConnectListRow: Identifiable, Sendable, Equatable {
     public var category: String
     public var state: ConnectRowState
     public var summary: String
+    public var description: String
+    public var note: String?
     public var hasProblem: Bool
-    public var featured: Bool
+    public var isOnDesk: Bool
 
     public init(app: ConnectApp, state: ConnectRowState, problem: String? = nil, botSummary: String? = nil) {
         id = app.id
         name = app.name
         category = app.category
-        featured = app.isFeatured
+        description = app.cardDescription
         self.state = state
-        let note = ConnectorCardState.cleaned(app.summary)
         let issue = ConnectorCardState.cleaned(problem)
+        summary = Self.summary(state, app: app, issue: issue, botSummary: botSummary)
+        hasProblem = Self.hasProblem(state, issue: issue)
+        self.note = Self.note(state, issue: issue, summary: summary)
+        isOnDesk = Self.isOnDesk(state, app: app)
+    }
+
+    private static func summary(_ state: ConnectRowState, app: ConnectApp, issue: String?, botSummary: String?) -> String {
+        let note = ConnectorCardState.cleaned(app.summary)
         switch state {
-        case .connect:
-            summary = issue ?? note ?? String(localized: "Sign in with your account")
-        case .setUp:
-            summary = botSummary ?? String(localized: "One-time setup, about 5 minutes")
-        case .connected:
-            summary = botSummary ?? (app.opensDetails ? app.accountLine ?? "" : String(localized: "Connected"))
-        case .needsAttention(let reason):
-            summary = (app.opensDetails ? app.accountLine : nil) ?? reason
-        case .waiting(let reason):
-            summary = reason
-        case .unavailable:
-            summary = note ?? String(localized: "Not available yet")
-        }
-        if case .needsAttention = state {
-            hasProblem = true
-        } else {
-            hasProblem = issue != nil && state == .connect
-        }
-    }
-}
-
-public struct ConnectListSection: Identifiable, Sendable, Equatable {
-    public enum Kind: Sendable, Equatable {
-        case needsAttention
-        case connected
-        case category(String)
-    }
-
-    public var kind: Kind
-    public var rows: [ConnectListRow]
-
-    public var id: String {
-        switch kind {
-        case .needsAttention: "needs-attention"
-        case .connected: "connected"
-        case .category(let name): "category-\(name)"
+        case .connect: return issue ?? note ?? String(localized: "Sign in with your account")
+        case .setUp: return botSummary ?? String(localized: "One-time setup, about 5 minutes")
+        case .connected: return botSummary ?? (app.opensDetails ? app.accountLine ?? "" : String(localized: "Connected"))
+        case .needsAttention(let reason): return (app.opensDetails ? app.accountLine : nil) ?? reason
+        case .waiting(let reason): return reason
+        case .unavailable: return note ?? String(localized: "Not available yet")
         }
     }
 
-    public var title: String {
-        switch kind {
-        case .needsAttention: String(localized: "Needs attention")
-        case .connected: String(localized: "Connected")
-        case .category(let name): name
-        }
+    private static func hasProblem(_ state: ConnectRowState, issue: String?) -> Bool {
+        if case .needsAttention = state { return true }
+        return issue != nil && state == .connect
     }
-}
 
-public enum ConnectListLayout {
-    public static func sections(rows: [ConnectListRow], categories: [String]) -> [ConnectListSection] {
-        var result: [ConnectListSection] = []
-        let attention = rows.filter { if case .needsAttention = $0.state { true } else { false } }
-        let connected = rows.filter { $0.state == .connected }
-        if !attention.isEmpty { result.append(ConnectListSection(kind: .needsAttention, rows: attention)) }
-        if !connected.isEmpty { result.append(ConnectListSection(kind: .connected, rows: connected)) }
-        let remaining = rows.filter { row in !attention.contains { $0.id == row.id } && !connected.contains { $0.id == row.id } }
-        let extra = Set(remaining.map(\.category)).subtracting(categories).sorted()
-        for category in categories + extra {
-            let inCategory = remaining.filter { $0.category == category }
-            if !inCategory.isEmpty { result.append(ConnectListSection(kind: .category(category), rows: inCategory)) }
+    private static func note(_ state: ConnectRowState, issue: String?, summary: String) -> String? {
+        switch state {
+        case .connect: issue
+        case .unavailable: summary
+        default: nil
         }
-        return result
     }
+
+    private static func isOnDesk(_ state: ConnectRowState, app: ConnectApp) -> Bool {
+        switch state {
+        case .connected, .needsAttention: true
+        case .waiting: app.state == .connected || app.state == .needsAuthorization
+        case .connect, .setUp, .unavailable: false
+        }
+    }
+
+    public var needsSignIn: Bool {
+        if case .needsAttention = state { true } else { false }
+    }
+
+    public var cardLine: String { note ?? description }
 }

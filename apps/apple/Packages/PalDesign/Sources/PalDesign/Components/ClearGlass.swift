@@ -56,22 +56,24 @@ public struct ClearGlassSearchField: View {
     public let accessibilityLabel: String
     public let accessibilityIdentifier: String
     public let height: CGFloat
+    private let focus: FocusState<Bool>.Binding?
 
     public init(
         text: Binding<String>, prompt: String, accessibilityLabel: String, accessibilityIdentifier: String,
-        height: CGFloat = 38
+        height: CGFloat = 38, focus: FocusState<Bool>.Binding? = nil
     ) {
         _text = text
         self.prompt = prompt
         self.accessibilityLabel = accessibilityLabel
         self.accessibilityIdentifier = accessibilityIdentifier
         self.height = height
+        self.focus = focus
     }
 
     public var body: some View {
         PalGlassTextField(
             accessibilityLabel, text: $text, prompt: Text(prompt), icon: "magnifyingglass",
-            identifier: accessibilityIdentifier, minHeight: height
+            identifier: accessibilityIdentifier, minHeight: height, focus: focus
         )
     }
 }

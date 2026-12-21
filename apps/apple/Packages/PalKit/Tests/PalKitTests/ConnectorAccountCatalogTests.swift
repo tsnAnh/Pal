@@ -138,8 +138,7 @@ struct ConnectorAccountStateTests {
         let listRow = ConnectListRow(app: mixed, state: ConnectRowState.resolve(input))
         #expect(!listRow.hasProblem)
         #expect(listRow.summary == "work, default")
-        let sections = ConnectListLayout.sections(rows: [listRow], categories: ["Communication"])
-        #expect(sections.map(\.kind) == [.connected])
+        #expect(listRow.isOnDesk)
     }
 
     @Test func connectedServicesReadsTheAggregateOnly() {

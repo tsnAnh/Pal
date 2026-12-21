@@ -440,8 +440,8 @@ private struct MacSidebarFooter: View {
             .accessibilityLabel(Text("Account and settings"))
             .accessibilityIdentifier("userAvatarButton")
             if router.capabilities.contains(.connectApps) {
-                MacToolbarButton(label: String(localized: "Connect apps"), identifier: "connectAppsButton") {
-                    router.presentSettings(destination: .apps)
+                MacToolbarButton(label: String(localized: "Apps"), identifier: "connectAppsButton") {
+                    router.openApps()
                 } glyph: { ink in
                     MacConnectAppsGlyph(size: 14, ink: ink)
                 }

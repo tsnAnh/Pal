@@ -64,9 +64,9 @@ struct HomeView: View {
                 trailingButton: router.capabilities.contains(.connectApps)
                     ? FloatingSearchBarButton(
                         systemName: "square.grid.2x2",
-                        accessibilityLabel: String(localized: "Connect apps"),
+                        accessibilityLabel: String(localized: "Apps"),
                         accessibilityIdentifier: "connectAppsButton"
-                    ) { router.presentConnectApps() }
+                    ) { router.openApps() }
                     : nil
             ) { router.openSearch() }
         }

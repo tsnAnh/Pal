@@ -22,6 +22,7 @@ struct PalApp: App {
     @State private var appearance: AppearanceStore
     @State private var consent: DevicePermissionPresenter
     @State private var hostPool: DeviceHostPool
+    @State private var apps: AppsDependencies
     @State private var signIn: ServiceSignInCenter
     @State private var autoApprove: ActionAutoApprove
     @State private var links: BotLinks
@@ -49,7 +50,9 @@ struct PalApp: App {
         _appearance = State(initialValue: AppearanceStore())
         let consent = DevicePermissionPresenter { profile in roster.displayName(forProfile: profile) }
         _consent = State(initialValue: consent)
-        _hostPool = State(initialValue: DeviceHostPool(connection: model, consent: consent))
+        let pool = DeviceHostPool(connection: model, consent: consent)
+        _hostPool = State(initialValue: pool)
+        _apps = State(initialValue: AppsDependencies(connection: model, hostPool: pool, roster: roster))
         let signIn = ServiceSignInCenter(
             call: { method, params in try await model.rpc(method, params) },
             openBrowser: { _ = ExternalLink.open($0) },
@@ -94,6 +97,7 @@ struct PalApp: App {
                 .environment(appearance)
                 .environment(signIn)
                 .environment(autoApprove)
+                .environment(apps)
                 #if os(macOS)
                 .environment(shell)
                 .environment(shortcuts)
@@ -133,6 +137,7 @@ struct PalApp: App {
                 .environment(appearance)
                 .environment(signIn)
                 .environment(autoApprove)
+                .environment(apps)
                 .environment(shell)
                 .environment(shortcuts)
         }
@@ -257,7 +262,7 @@ struct RootView: View {
             }
             .task(id: roster.isLoaded) {
                 guard roster.isLoaded, ProcessInfo.processInfo.arguments.contains(ConnectAppsLaunch.argument) else { return }
-                router.presentConnectApps()
+                router.openApps()
             }
             #if os(iOS)
             .onChange(of: roster.bots, initial: true) { _, _ in settleOpenConversation() }
@@ -273,19 +278,7 @@ struct RootView: View {
                     case .createBot:
                         CreateBotSheet(model: createBot, importer: templateImport, roster: roster, router: router)
                     case .connectApps:
-                        ModelHost {
-                            ConnectAppsModel(
-                                connection: model,
-                                pool: hostPool,
-                                profile: router.connectAppsProfile,
-                                botName: roster.displayName(forProfile: router.connectAppsProfile),
-                                browser: WebAuthenticationBrowser(),
-                                bots: roster.customConnectorBots,
-                                currentBot: roster.currentBotName(forProfile: router.connectAppsProfile)
-                            )
-                        } content: {
-                            ConnectAppsScreen(model: $0, focus: router.connectAppsFocus) { router.dismissSheet() }
-                        }
+                        AppsScreen(profile: router.connectAppsProfile, focus: router.connectAppsFocus) { router.dismissSheet() }
                         .zoomDestination(router.connectAppsZoom)
                     case .kanban:
                         EmptyView()

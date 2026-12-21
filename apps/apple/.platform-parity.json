@@ -292,18 +292,6 @@
       "iphone": "ComputerView"
     },
     {
-      "mac": "ConnectAppsMacHeader",
-      "iphone": "ConnectAppsPhoneRoot"
-    },
-    {
-      "mac": "ConnectAppsMacInstalled",
-      "iphone": "ConnectAppsPhoneRoot"
-    },
-    {
-      "mac": "ConnectAppsList",
-      "iphone": "ConnectAppsList"
-    },
-    {
       "mac": "KanbanBoardView",
       "iphone": "KanbanPhonePage"
     },
@@ -684,6 +672,12 @@
             ".kanban"
           ],
           "why": "Kanban is the Mac main column, not a panel"
+        },
+        {
+          "cases": [
+            ".connectApps"
+          ],
+          "why": "Mac opens Apps as the Settings window's Apps page"
         }
       ]
     }
