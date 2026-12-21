@@ -105,14 +105,14 @@ private struct SettingsTile: View {
     private var trailing: some View {
         switch destination {
         case .apps:
-            if case .loaded(let apps) = summaries.apps, apps.attention > 0 {
-                Text("\(apps.attention)")
+            if case .loaded(let apps) = summaries.apps, apps.needsSignIn > 0 {
+                Text("\(apps.needsSignIn)")
                     .font(.caption2.weight(.bold))
                     .foregroundStyle(.white)
                     .padding(.horizontal, 6)
                     .frame(minWidth: 18, minHeight: 18)
                     .background(Color.red, in: Capsule())
-                    .accessibilityLabel(Text("\(apps.attention) need attention"))
+                    .accessibilityLabel(Text("\(apps.needsSignIn) need attention"))
                     .accessibilityIdentifier("settingsTileBadge-apps")
             }
         case .notifications:
@@ -159,14 +159,14 @@ private struct SettingsTile: View {
         case .loading: skeleton
         case .failed: unavailable
         case .loaded(let apps):
-            if apps.connected == 0 {
+            if apps.onDesk == 0 {
                 line(String(localized: "None connected"), muted: true)
             } else {
                 HStack(spacing: 6) {
                     HStack(spacing: -4) {
                         ForEach(apps.logos) { app in ConnectorLogoTile(app: app, size: 18, radius: 5) }
                     }
-                    line(String(localized: "\(apps.connected) connected"))
+                    line(String(localized: "\(apps.onDesk) connected"))
                 }
             }
         }

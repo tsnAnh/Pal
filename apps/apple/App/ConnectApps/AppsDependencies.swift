@@ -14,21 +14,3 @@ final class AppsDependencies {
         self.roster = roster
     }
 }
-
-@MainActor
-@Observable
-final class AppsSignInBadge {
-    private(set) var count: Int?
-
-    private let store: ConnectCatalogStore
-
-    init(connection: ConnectionModel, profile: String? = nil) {
-        store = connection.connectCatalogStore(profile: profile)
-        count = store.held?.needsSignInCount
-    }
-
-    func refresh() async {
-        if count == nil, let restored = await store.restored() { count = restored.needsSignInCount }
-        if let fresh = try? await store.refreshed() { count = fresh.needsSignInCount }
-    }
-}

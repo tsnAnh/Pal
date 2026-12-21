@@ -27,7 +27,7 @@ struct ConnectAppsLayoutTests {
     @Test func theDeskHoldsConnectedAndSignInExpiredAppsAndTheShelvesHoldTheRest() {
         let attention = row("linear", "Work management", .needsAttention(reason: "Sign-in expired"))
         let all = rows("Developer tools", 2) + rows("Finance", 1) + [row("slack", "Communication", .connected), attention]
-        #expect(ConnectAppsLayout.desk(rows: all).map(\.id) == ["slack", "linear"])
+        #expect(all.filter(\.isOnDesk).map(\.id) == ["slack", "linear"])
         let shelves = sections(all)
         #expect(shelves.map(\.title) == ["Developer tools", "Finance"])
         #expect(!shelves.flatMap(\.rows).contains { $0.id == "slack" || $0.id == "linear" })

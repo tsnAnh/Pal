@@ -326,14 +326,6 @@ public struct ConnectCatalog: Sendable, Equatable {
         apps.filter { $0.category == category }
     }
 
-    public var connectedApps: [ConnectApp] {
-        apps.filter { $0.state == .connected || $0.state == .needsAuthorization }
-    }
-
-    public var needsSignInCount: Int {
-        apps.filter { $0.state == .needsAuthorization }.count
-    }
-
     public func matching(_ query: String) -> [ConnectApp] {
         let needle = query.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !needle.isEmpty else { return apps }

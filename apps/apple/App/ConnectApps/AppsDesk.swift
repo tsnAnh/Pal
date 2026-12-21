@@ -91,7 +91,7 @@ struct AppsDeskHeader: View {
 }
 
 struct AppsDeskTile: View {
-    let entry: ConnectListEntry
+    let entry: ConnectDeskEntry
     let open: () -> Void
 
     @Environment(\.hermesTheme) private var theme
@@ -168,9 +168,9 @@ struct AppsAddTile: View {
 struct AppsDesk: View {
     let botName: String
     let spec: BotAvatarSpec?
-    let entries: [ConnectListEntry]
+    let entries: [ConnectDeskEntry]
     let needsSignIn: Int
-    let open: (ConnectListEntry) -> Void
+    let open: (ConnectDeskEntry) -> Void
     let add: () -> Void
     let showAll: () -> Void
 

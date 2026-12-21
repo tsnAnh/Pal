@@ -10,15 +10,19 @@ struct SlackTarget {
     let source: ChatInstallSource
 }
 
-extension ConnectAppsModel {
-    var botInstall: ConnectBotInstall {
-        switch slackStatus {
-        case .needsReinstall: .needsReinstall(summary: String(localized: "Needs reinstall for a new permission"))
+extension ConnectBotInstall {
+    init(slack: MessagingStatus, botName: String) {
+        switch slack {
+        case .needsReinstall: self = .needsReinstall(summary: String(localized: "Needs reinstall for a new permission"))
         case .live(let workspace):
-            .installed(summary: workspace.map { String(localized: "\(botName) is live in \($0)") } ?? String(localized: "\(botName) is live in Slack"))
-        case .loading, .notAdded, .unavailable: .notInstalled
+            self = .installed(summary: workspace.map { String(localized: "\(botName) is live in \($0)") } ?? String(localized: "\(botName) is live in Slack"))
+        case .loading, .notAdded, .unavailable: self = .notInstalled
         }
     }
+}
+
+extension ConnectAppsModel {
+    var botInstall: ConnectBotInstall { ConnectBotInstall(slack: slackStatus, botName: botName) }
 
     func loadSlack() async {
         guard let target = slackTarget else { return }

@@ -62,7 +62,7 @@ struct MacSettingsSidebar: View {
     private func badge(for item: SettingsDestination) -> Int {
         switch item {
         case .apps:
-            if case .loaded(let apps) = hub.summaries.apps { apps.attention } else { 0 }
+            if case .loaded(let apps) = hub.summaries.apps { apps.needsSignIn } else { 0 }
         case .hostUpdate:
             hub.summaries.hostUpdate?.status == .updateAvailable ? 1 : 0
         default:

@@ -99,13 +99,4 @@ struct ConnectRowStateTests {
         #expect(!row(fresh, .connect).isOnDesk)
         #expect(!row(fresh, .setUp).isOnDesk)
     }
-
-    @Test func theNeedsSignInCountIsTheAppsWhoseSignInExpired() {
-        let catalog = ConnectCatalog(apps: [
-            app("linear", category: "Work management", state: .needsAuthorization), app("sentry", category: "Developer tools", state: .needsAuthorization),
-            app("github", category: "Developer tools", state: .connected), app("figma", category: "Design and web", state: .disconnected),
-        ])
-        #expect(catalog.needsSignInCount == 2)
-        #expect(ConnectCatalog().needsSignInCount == 0)
-    }
 }

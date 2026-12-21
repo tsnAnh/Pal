@@ -87,10 +87,6 @@ public enum ConnectAppsLayout {
         expanded ? total : min(total, collapsedRowLimit)
     }
 
-    public static func desk(rows: [ConnectListRow]) -> [ConnectListRow] {
-        rows.filter(\.isOnDesk)
-    }
-
     public static func sections(
         rows: [ConnectListRow], categories: [String], chip: ConnectChip, isSearching: Bool, device: (title: String, count: Int)
     ) -> [ConnectSection] {

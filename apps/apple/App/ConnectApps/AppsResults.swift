@@ -19,7 +19,7 @@ struct AppsListCard<Content: View>: View {
 }
 
 struct AppsAppRows: View {
-    let entries: [ConnectListEntry]
+    let entries: [ConnectDeskEntry]
     @Bindable var model: ConnectAppsModel
 
     private var dividerInset: CGFloat { ConnectMetrics.cardRowInset + ConnectMetrics.tileSize + ConnectMetrics.tileToTextGap }
@@ -28,7 +28,7 @@ struct AppsAppRows: View {
         ConnectRows(entries, dividerInset: dividerInset) { entry in row(entry) }
     }
 
-    private func row(_ entry: ConnectListEntry) -> some View {
+    private func row(_ entry: ConnectDeskEntry) -> some View {
         let opens = entry.app.opensDetails
         let wholeRow = opens && entry.row.state.showsOpenMark
         return ConnectRow(

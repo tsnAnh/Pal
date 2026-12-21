@@ -61,7 +61,6 @@ struct ConnectCatalogTests {
         #expect(state("B") == .needsAuthorization)
         #expect(state("C") == .disconnected)
         #expect(state("D") == .needsSetup)
-        #expect(catalog.connectedApps.map(\.name).sorted() == ["A", "B"])
         #expect(catalog.apps.first { $0.name == "D" }?.summary == "Needs setup on your Pal before it can connect.")
         #expect(ConnectAppStatus(.needsSetup) == .notConnected)
     }
@@ -258,7 +257,6 @@ struct ConnectAppsServiceTests {
         ])
         let catalog = try await service(rpc, profile: "alpha").load()
         #expect(catalog.apps.map(\.name) == ["Slack"])
-        #expect(catalog.connectedApps.map(\.name) == ["Slack"])
         #expect(rpc.params("connectors.catalog").first?["profile"]?.stringValue == "alpha")
         #expect(Set(rpc.methods()).isDisjoint(with: forbidden))
     }

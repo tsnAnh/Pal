@@ -97,6 +97,9 @@ struct ConnectAppsMacTests {
         let shelved = workbench.sections.flatMap { $0.entries.map(\.app.id) }
         #expect(Set(shelved) == ["github", "sentry", "stripe"])
         #expect(workbench.needsSignIn == 1)
+        let tile = ConnectDeskSummary(catalog: model.catalog, context: model.deskContext)
+        #expect(tile.onDesk == workbench.desk.count)
+        #expect(tile.needsSignIn == workbench.needsSignIn)
         #expect(workbench.installed.first { $0.id == "linear" }?.needsSignIn == true)
         #expect(!workbench.sections.map(\.section.title).contains("Featured"))
     }

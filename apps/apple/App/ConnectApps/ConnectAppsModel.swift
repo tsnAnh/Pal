@@ -183,8 +183,6 @@ final class ConnectAppsModel {
 
     var trimmedQuery: String { query.trimmingCharacters(in: .whitespacesAndNewlines) }
 
-    var needsSignInCount: Int? { phase == .ready ? catalog.needsSignInCount : nil }
-
     func start() async {
         openInterval = PalPerf.begin("connect.open")
         rpcTally.withLock { $0 = 0 }

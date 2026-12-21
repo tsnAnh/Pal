@@ -27,6 +27,11 @@ extension ConnectAppsService {
         }
     }
 
+    public func t3Reach(in catalog: ConnectCatalog) async -> T3Reach? {
+        guard catalog.apps.contains(where: { $0.isT3Code && $0.state == .connected }) else { return nil }
+        return await probeT3Code()
+    }
+
     public func probeT3Code() async -> T3Reach {
         guard let result = try? await call("mcp.servers.test", ["name": .string(T3CodeConnector.slug)]) else { return .unreachable }
         return Self.t3Reach(testResult: result)

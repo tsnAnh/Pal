@@ -3,7 +3,7 @@ import PalDesign
 import SwiftUI
 
 struct AppsCard: View {
-    let entry: ConnectListEntry
+    let entry: ConnectDeskEntry
     let perform: () -> Void
 
     @Environment(\.colorScheme) private var scheme
@@ -56,7 +56,7 @@ struct AppsCard: View {
 
 struct AppsShelf: View {
     let group: ConnectSectionEntries
-    let perform: (ConnectListEntry) -> Void
+    let perform: (ConnectDeskEntry) -> Void
     let seeAll: () -> Void
 
     var body: some View {

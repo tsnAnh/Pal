@@ -161,7 +161,7 @@ struct AppsWorkbench<Header: View>: View {
     }
     #endif
 
-    private func performAction(_ entry: ConnectListEntry) {
+    private func performAction(_ entry: ConnectDeskEntry) {
         model.performRowAction(entry.app, state: entry.row.state)
     }
 

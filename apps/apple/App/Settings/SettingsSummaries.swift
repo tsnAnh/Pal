@@ -3,23 +3,10 @@ import PalBotProfile
 import PalConnect
 import PalSettings
 
-struct AppsTileSummary {
-    let connected: Int
-    let attention: Int
-    let logos: [ConnectApp]
-
-    init(_ catalog: ConnectCatalog) {
-        let apps = catalog.connectedApps
-        connected = apps.count
-        attention = apps.filter { $0.state == .needsAuthorization }.count
-        logos = Array(apps.prefix(3))
-    }
-}
-
 @MainActor
 @Observable
 final class SettingsSummaries {
-    private(set) var apps: Loadable<AppsTileSummary> = .loading
+    private(set) var apps: Loadable<ConnectDeskSummary> = .loading
     private(set) var hostUpdate: HostUpdateCheck?
     let models: BotModelsOverviewModel
     let computer: BotComputerSettingsModel
@@ -51,18 +38,33 @@ final class SettingsSummaries {
 
     private func loadApps() async {
         let connection = connection
+        let service = ConnectAppsService(rpc: ConnectionRPC(model: connection), profile: nil)
         let store = ConnectCatalogStore(
-            surfaces: connection.surfaces, service: ConnectAppsService(rpc: ConnectionRPC(model: connection), profile: nil), profile: nil,
-            account: { [connection] in connection.accountKey }
+            surfaces: connection.surfaces, service: service, profile: nil, account: { [connection] in connection.accountKey }
         )
-        if let held = await store.restored() { apps = .loaded(AppsTileSummary(held)) }
+        let botName = roster.displayName(forProfile: nil)
+        var context = ConnectDeskContext(botName: botName)
+        if let held = await store.restored() { apps = .loaded(ConnectDeskSummary(catalog: held, context: context)) }
         do {
-            apps = .loaded(AppsTileSummary(try await store.refreshed()))
+            let fresh = try await store.refreshed()
+            async let reach = service.t3Reach(in: fresh)
+            async let slack = slackStatus(botName: roster.currentBotName(forProfile: nil))
+            context.t3Reach = await reach
+            context.bot = ConnectBotInstall(slack: await slack, botName: botName)
+            apps = .loaded(ConnectDeskSummary(catalog: fresh, context: context))
         } catch is CancellationError {
             return
         } catch {
             if apps.value == nil { apps = .failed(SettingsFailure(error).message) }
         }
+    }
+
+    private func slackStatus(botName: String?) async -> MessagingStatus {
+        guard let botName else { return .loading }
+        let loader = ProfileMessaging.loader(
+            botName: botName, source: ChatInstallSource.make(botName: botName, connection: connection), services: BotsServices(connection: connection)
+        )
+        return await loader.load()?.slack ?? .loading
     }
 
     var primaryModelText: String? {

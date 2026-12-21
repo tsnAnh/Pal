@@ -14,7 +14,7 @@ struct ConnectRowCache {
     }
 
     let key: Key
-    let entries: [ConnectListEntry]
+    let entries: [ConnectDeskEntry]
 }
 
 struct ConnectWorkbenchKey: Equatable {
@@ -26,7 +26,7 @@ struct ConnectWorkbenchKey: Equatable {
 
 struct ConnectSectionEntries: Identifiable {
     let section: ConnectSection
-    let entries: [ConnectListEntry]
+    let entries: [ConnectDeskEntry]
 
     var id: String { section.id }
 }
@@ -34,7 +34,7 @@ struct ConnectSectionEntries: Identifiable {
 struct ConnectInstalledItem: Identifiable {
     let id: String
     let name: String
-    let entry: ConnectListEntry
+    let entry: ConnectDeskEntry
 
     var app: ConnectApp { entry.app }
 
@@ -49,7 +49,7 @@ struct ConnectInstalledItem: Identifiable {
 struct ConnectWorkbench {
     let chips: ConnectChipBar
     let chip: ConnectChip
-    let desk: [ConnectListEntry]
+    let desk: [ConnectDeskEntry]
     let sections: [ConnectSectionEntries]
     let skills: [InstalledSkill]
     let privateSkills: [InstalledSkill]
@@ -58,7 +58,7 @@ struct ConnectWorkbench {
         desk.map { ConnectInstalledItem(id: $0.app.id, name: $0.row.name, entry: $0) }
     }
 
-    var needsSignIn: Int { desk.filter(\.row.needsSignIn).count }
+    var needsSignIn: Int { ConnectDeskSummary(entries: desk).needsSignIn }
 }
 
 struct ConnectWorkbenchCache {
@@ -85,7 +85,7 @@ extension ConnectAppsModel {
         )
         .map { section in ConnectSectionEntries(section: section, entries: section.rows.compactMap { byID[$0.id] }) }
         let workbench = ConnectWorkbench(
-            chips: bar, chip: active, desk: entries.filter(\.row.isOnDesk), sections: sections,
+            chips: bar, chip: active, desk: ConnectDesk.onDesk(entries), sections: sections,
             skills: catalog.matchingSkills(needle), privateSkills: catalog.privateSkills
         )
         workbenchCache = ConnectWorkbenchCache(key: key, workbench: workbench)

@@ -3,36 +3,24 @@ import PalBotProfile
 import PalConnect
 import PalDiagnostics
 
-struct ConnectListEntry: Identifiable {
-    let row: ConnectListRow
-    let app: ConnectApp
-
-    var id: String { row.id }
-}
-
 extension ConnectAppsModel {
+    var deskContext: ConnectDeskContext {
+        ConnectDeskContext(botName: botName, bot: botInstall, t3Reach: t3Reach, busy: busy, failures: failures)
+    }
+
     func listRow(for listed: ConnectApp) -> ConnectListRow {
-        let app = listed.applying(t3Reach: t3Reach)
-        let bot = app.isBotApp ? botInstall : nil
-        let state = ConnectRowState.resolve(ConnectRowInput(app: app, isBusy: busy.contains(app.id), bot: bot))
-        var botSummary: String?
-        switch bot {
-        case .notInstalled: botSummary = String(localized: "Add \(botName) to Slack")
-        case .installed(let summary): botSummary = summary
-        case .needsReinstall, nil: break
-        }
-        return ConnectListRow(app: app, state: state, problem: failures[app.id], botSummary: botSummary)
+        ConnectDesk.row(for: listed, context: deskContext)
     }
 
     var rowCacheKey: ConnectRowCache.Key {
         ConnectRowCache.Key(revision: catalogRevision, busy: busy, failures: failures, t3Reach: t3Reach, bot: botInstall)
     }
 
-    func cachedEntries() -> [ConnectListEntry] {
+    func cachedEntries() -> [ConnectDeskEntry] {
         let key = rowCacheKey
         if let held = rowCache, held.key == key { return held.entries }
         rowBuilds += 1
-        let entries = catalog.apps.map { ConnectListEntry(row: listRow(for: $0), app: $0) }
+        let entries = ConnectDesk.entries(in: catalog, context: deskContext)
         rowCache = ConnectRowCache(key: key, entries: entries)
         return entries
     }
@@ -89,7 +77,7 @@ extension ConnectAppsModel {
         return created
     }
 
-    func tapDeskApp(_ entry: ConnectListEntry) {
+    func tapDeskApp(_ entry: ConnectDeskEntry) {
         if entry.app.opensDetails {
             openDetails(entry.app)
         } else {
