@@ -39,29 +39,9 @@ struct RoomsHomeSection: View {
                     RouteLink(
                         value: AppRoute.room(roomID: room.roomID),
                         isSelected: router.path.first == .room(roomID: room.roomID),
-                        select: { router.openRoom(id: room.roomID) }
-                    ) {
-                        HStack(spacing: PalMetrics.homeRowGap) {
-                            RoomFace(room: room, roster: roster, diameter: PalMetrics.homeRowAvatarSlot)
-                            VStack(alignment: .leading, spacing: PalMetrics.homeRowTextGap) {
-                                Text(room.name)
-                                    .hermesText(.botName)
-                                    .foregroundStyle(PalTokens.textPrimary)
-                                    .lineLimit(1)
-                                Text(memberLine(room))
-                                    .hermesText(.botPreview)
-                                    .foregroundStyle(PalTokens.textSecondary)
-                                    .lineLimit(1)
-                            }
-                            Spacer(minLength: 0)
-                        }
-                        .padding(.horizontal, PalMetrics.homeRowInset)
-                        .padding(.vertical, PalMetrics.homeRowVerticalPadding)
-                        .frame(minHeight: PalMetrics.homeRowPitch)
-                        .contentShape(Rectangle())
-                        .accessibilityElement(children: .ignore)
-                        .accessibilityLabel(Text("\(room.name), group chat with \(memberLine(room))"))
-                    }
+                        select: { router.openRoom(id: room.roomID) },
+                        label: { label(for: room) }
+                    )
                     .buttonStyle(HomeRowButtonStyle())
                     .zoomSource(.room(id: room.roomID))
                     .homeRowDivider(room.id != rooms.rooms.first?.id)
@@ -71,6 +51,29 @@ struct RoomsHomeSection: View {
         }
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("roomsList")
+    }
+
+    private func label(for room: Room) -> some View {
+        HStack(spacing: PalMetrics.homeRowGap) {
+            RoomFace(room: room, roster: roster, diameter: PalMetrics.homeRowAvatarSlot)
+            VStack(alignment: .leading, spacing: PalMetrics.homeRowTextGap) {
+                Text(room.name)
+                    .hermesText(.botName)
+                    .foregroundStyle(PalTokens.textPrimary)
+                    .lineLimit(1)
+                Text(memberLine(room))
+                    .hermesText(.botPreview)
+                    .foregroundStyle(PalTokens.textSecondary)
+                    .lineLimit(1)
+            }
+            Spacer(minLength: 0)
+        }
+        .padding(.horizontal, PalMetrics.homeRowInset)
+        .padding(.vertical, PalMetrics.homeRowVerticalPadding)
+        .frame(minHeight: PalMetrics.homeRowPitch)
+        .contentShape(Rectangle())
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(Text("\(room.name), group chat with \(memberLine(room))"))
     }
 }
 

@@ -6,7 +6,7 @@ App/ConnectApps/McpSignInSheet.swift:SecretField(  control fill is the only surf
 App/ConnectApps/PasteAddressEntry.swift:SecretField(  control fill is the only surface, no glass behind the field
 App/Mac/MacAboutYou.swift:PalTextField("Your name", text: $nameDraft)  control fill inside MacCard is the only surface
 App/Mac/MacModelProviders.swift:PalTextField(  control fill in the popover is the only surface
-App/Mac/MacOwnerIntro.swift:PalTextField("Your name", text: $model.name)  control fill is the only surface
+App/Settings/OwnerIntroSheet.swift:PalTextField("Your name", text: $model.name)  control fill is the only surface
 App/Profile/BotModelView.swift:PalTextField("Search models", text: $query)  groupedCard capsule is the only surface
 App/Profile/EditBotSheet.swift:PalTextField("", text: $model.name, prompt: Text("Name"))  groupedCard fill is the only surface
 App/Profile/NewRoutineSheet.swift:PalTextField("", text: text, prompt: Text(prompt))  groupedCard fill is the only surface

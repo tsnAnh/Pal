@@ -128,7 +128,12 @@ struct PalApp: App {
         .defaultLaunchBehavior(TestHostMode.isActive ? .suppressed : .automatic)
         .windowResizability(.contentMinSize)
         .windowStyle(.hiddenTitleBar)
-        .commands { MacCommands(shell: shell, roster: roster, router: router, rooms: rooms, connection: model, shortcuts: shortcuts, updater: appDelegate.updater) }
+        .commands {
+            MacCommands(
+                shell: shell, roster: roster, router: router, rooms: rooms,
+                connection: model, shortcuts: shortcuts, updater: appDelegate.updater
+            )
+        }
         #endif
         #if os(macOS)
         Window("Settings", id: MacSettingsWindow.sceneID) {

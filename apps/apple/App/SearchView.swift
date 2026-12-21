@@ -162,7 +162,7 @@ private struct SearchRowView: View {
             RoomFace(room: room, roster: roster, diameter: PalMetrics.homeRowAvatarSlot)
         } else if let symbol = row.symbol {
             PalIcon(symbol, ink: .secondary)
-                .font(.system(size: 20, weight: .light))
+                .font(.title3.weight(.light))
                 .frame(width: PalMetrics.homeRowAvatarSlot, height: PalMetrics.homeRowAvatarSlot)
         } else {
             Color.clear.frame(width: PalMetrics.homeRowAvatarSlot, height: PalMetrics.homeRowAvatarSlot)
