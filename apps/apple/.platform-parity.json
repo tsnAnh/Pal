@@ -127,13 +127,6 @@
       "count": 4
     },
     {
-      "file": "App/ConnectApps/AppsDesk.swift",
-      "type": "AppsDeskHeader",
-      "kind": "gap",
-      "why": "gap: the Mac desk header shows an N need sign-in tag; the iPhone header shows only the app count, though each tile carries the Sign in badge on both",
-      "count": 1
-    },
-    {
       "file": "App/ConnectApps/ConnectQueryField.swift",
       "type": "ConnectQueryField",
       "kind": "chrome",

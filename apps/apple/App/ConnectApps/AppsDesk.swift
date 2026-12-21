@@ -48,9 +48,7 @@ struct AppsDeskHeader: View {
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .accessibilityAddTraits(.isHeader)
                 .accessibilityIdentifier("appsDeskTitle")
-            #if os(macOS)
             if needsSignIn > 0 { signInTag }
-            #endif
             if let showAll {
                 Button(action: showAll) { count(chevron: true) }
                     .buttonStyle(.plain)
