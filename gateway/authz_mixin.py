@@ -21,7 +21,9 @@ from gateway.audience.posture import (
     MEMBER_COMMAND_REFUSAL, MEMBER_RATE_NOTICE, audience_of_key,
 )
 from gateway.bot_loop_guard import BotLoopGuard
+from gateway.chat_discord.thread_scope import thread_audience_policy
 from gateway.config import Platform
+from gateway.display_config import chat_display_config
 from gateway.session import SessionSource
 
 _GROUP_CHAT_TYPES = frozenset({"group", "forum", "channel"})
@@ -35,6 +37,7 @@ logger = logging.getLogger(__name__)
 # (``allowed_users_env`` / ``allow_all_env`` / ``group_allowed_chats_env`` /
 # ``allowlist_suppresses_pairing``), so a plugin platform declares them like a bundled one.
 _GROUP_USER_ENV = {Platform.TELEGRAM: "TELEGRAM_GROUP_ALLOWED_USERS"}
+_CHAT_AUDIENCE_POLICIES = {Platform.DISCORD: thread_audience_policy}
 
 
 # Gate reads use the shared per-profile isolated reader (allowlist leak under multiplex, #72348).
@@ -321,6 +324,11 @@ class GatewayAuthorizationMixin:
         stays silent whatever the display config says."""
         from gateway.warning_notifications import is_pal_egress
         return is_pal_egress(self._delivery_adapter_for(source))
+
+    def _chat_display_config(self, source: SessionSource, user_config: Optional[dict] = None) -> dict:
+        from gateway.run import _load_gateway_config
+        config = _load_gateway_config() if user_config is None else user_config
+        return chat_display_config(config, source, self._delivery_adapter_for(source))
 
     def _delivery_adapter_for(self, source: Optional[SessionSource]):
         """The adapter that ANSWERS *source*: sends, edits, typing, progress, pickers, pending slots.
@@ -806,9 +814,12 @@ class GatewayAuthorizationMixin:
 
     def _audience_policy_for(self, source: SessionSource) -> AudiencePolicy:
         from hermes_cli.config import read_raw_config_readonly
-        platforms = read_raw_config_readonly().get("platforms")
+        config = read_raw_config_readonly()
+        platforms = config.get("platforms")
         block = platforms.get(source.platform.value) if isinstance(platforms, dict) else None
-        return AudiencePolicy.from_config(block.get("audience") if isinstance(block, dict) else None)
+        policy = AudiencePolicy.from_config(block.get("audience") if isinstance(block, dict) else None)
+        chat_policy = _CHAT_AUDIENCE_POLICIES.get(source.platform)
+        return policy if chat_policy is None else chat_policy(config, source.chat_id, policy)
 
     def _member_policy_admits(self, source: SessionSource) -> bool:
         def check() -> bool:

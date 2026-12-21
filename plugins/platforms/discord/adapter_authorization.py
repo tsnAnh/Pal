@@ -17,6 +17,15 @@ class DiscordAuthorizationMixin:
     _client: Any
     _guild_member_has_role: Callable[..., bool]
 
+    def _automated_message_admitted(self, message) -> bool:
+        allow_bots = self._get_allow_bots()
+        continuation = self._is_bot_tag_debounce_continuation(message)
+        if allow_bots == "none":
+            return False
+        if allow_bots == "mentions" and not self._self_is_explicitly_mentioned(message) and not continuation:
+            return False
+        return continuation or not self._discord_bots_require_inline_mention() or self._self_is_raw_mentioned(message)
+
     def _role_grants(self, user_id: str, author=None, *, guild=None, is_dm: bool = False) -> bool:
         """True only when a DISCORD_ALLOWED_ROLES role admits this actor; this is what an event's
         ``role_authorized`` means. A user-ID or pairing admit is not a role grant: the gateway

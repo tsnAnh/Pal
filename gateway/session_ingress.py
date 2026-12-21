@@ -282,7 +282,7 @@ def _busy_notice_wanted(authority, live) -> bool:
         return True
     owner = Path(str(getattr(authority, 'profile_id', '')))
     path = owner / 'config.yaml' if owner.is_absolute() and owner.is_dir() else None
-    return busy_ack_enabled(_load_gateway_config(path), platform)
+    return busy_ack_enabled(authority.runner._chat_display_config(live.source, _load_gateway_config(path)), platform)
 
 
 def pause_notice(authority, ref, reason):

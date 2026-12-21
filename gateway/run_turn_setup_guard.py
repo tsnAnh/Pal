@@ -190,9 +190,9 @@ def pending_setup_busy_notice(runner, session_key: str, source) -> Optional[str]
     notice as a stalled running turn, debounced to one per 30 s. Never to a known bot peer."""
     import time
     from gateway.bot_peer_notices import automatic_notices_allowed
-    from gateway.run import _AGENT_PENDING_SENTINEL, _float_env, _load_gateway_config
+    from gateway.run import _AGENT_PENDING_SENTINEL, _float_env
     if (not automatic_notices_allowed(source)
-            or not busy_ack_enabled(_load_gateway_config(), source.platform)):
+            or not busy_ack_enabled(runner._chat_display_config(source), source.platform)):
         return None
     timeout = _float_env("HERMES_SESSION_STALL_TIMEOUT", 300)
     state = runner._peek_session_state(session_key)

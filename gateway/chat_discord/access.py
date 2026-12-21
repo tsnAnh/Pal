@@ -2,7 +2,6 @@ from __future__ import annotations
 
 import logging
 import re
-import threading
 from dataclasses import dataclass
 
 from gateway.channel_settings.resolver import store_for
@@ -15,15 +14,16 @@ from tui_gateway.chat_install import StaleRevision
 from tui_gateway.contracts.chat_provider import AdapterState, AdapterStatus
 
 from .default_profile import ALLOWED_USERS_ENV, GATE_ENV_KEYS, ROLES_ENV, ScopeFactory
+from .listed_threads import APPLY_LOCK, ListedThreads, by_place, with_settings
 from .pending import PendingAccess
 from .shared_adapter import SharedAdapter
+from .thread_scope import ThreadScopes
 
 logger = logging.getLogger(__name__)
 
 PLATFORM = "discord"
 SNOWFLAKE = re.compile(r"\d{1,20}")
 _YAML_KEYS = {ALLOWED_USERS_ENV: "allow_from", ROLES_ENV: "allowed_roles"}
-_APPLY_LOCK = threading.Lock()
 
 
 @dataclass(frozen=True)
@@ -61,7 +61,9 @@ class DiscordAccess:
     revision beside them in its config.yaml. Channels and require-mention are the default profile's channel
     settings: the channels enabled one by one while Discord's default is off, and whether the default mode
     is mention. A change is written, applied by rebuilding the running adapter, and only counted (revision
-    bump) once the adapter is back online; otherwise the previous values are put back.
+    bump) once the adapter is back online; otherwise the previous values are put back. Listed threads live in
+    the default profile's config.yaml under ``discord.threads``; the adapter reads them live, so a threads-only
+    change is written and counted without touching ``.env`` or the running adapter.
     """
 
     def __init__(self, scope: ScopeFactory, pending: PendingAccess, adapter: SharedAdapter):
@@ -84,20 +86,28 @@ class DiscordAccess:
         return Gate(values(ALLOWED_USERS_ENV), values(ROLES_ENV), channels,
                     defaults is None or defaults.mode is not Mode.FREE)
 
+    @property
+    def threads(self) -> ListedThreads:
+        return ListedThreads(self._scope)
+
     def read(self, owner: str | None) -> AudienceSettings:
         with self._scope():
             gate, revision = self._gate(), read_revision(PLATFORM)
+        threads = by_place(self.threads.read())
         others = [user for user in gate.users if user != owner]
         kind = AudiencePolicyKind.LISTED if others or gate.roles or gate.channels else AudiencePolicyKind.OWNER_ONLY
         base = AudiencePolicy.owner_only()
         policy = AudiencePolicy(kind, frozenset(gate.users), base.include_restricted, base.member_turns_per_hour)
         view = AccessView(owner, gate.roles, gate.channels, gate.require_mention, tuple(self.pending.entries()),
-                          self._adapter.status())
+                          self._adapter.status(), threads)
         return AudienceSettings(policy, revision, view)
 
     def _next(self, owner: str, change: AccessChange) -> Gate:
         with self._scope():
             current = self._gate()
+        if not change.reset and (change.user_ids, change.role_ids, change.channel_ids, change.require_mention) == (
+                None, None, None, None):
+            return current
         if change.reset:
             current = Gate((), (), (), current.require_mention)
         users = checked_ids(change.user_ids) if change.user_ids is not None else current.users
@@ -109,23 +119,36 @@ class DiscordAccess:
 
     def write(self, owner: str, change: AccessChange, expected_revision: int) -> AudienceSettings:
         wanted = self._next(owner, change)
-        with _APPLY_LOCK:
+        threads = self.threads
+        with APPLY_LOCK:
             with self._scope():
                 if read_revision(PLATFORM) != expected_revision:
                     raise StaleRevision(PLATFORM)
-                held, previous = self._raw_env(), self._gate()
+                held, previous, held_threads = self._raw_env(), self._gate(), threads.held()
+            stored = ThreadScopes.parse(held_threads)
+            wanted_threads = stored if change.threads is None else with_settings(stored, change.threads)
             if wanted != previous:
                 self._apply(wanted, previous, held)
             try:
                 with self._scope():
+                    if wanted_threads != stored:
+                        threads.save(held_threads, stored, wanted_threads)
                     bump_revision(PLATFORM, expected_revision)
             except Exception as exc:
-                if wanted != previous:
-                    self._put_back(held, previous, reloaded=True)
+                self._undo(threads, held_threads if wanted_threads != stored else None, held, previous,
+                           reloaded=wanted != previous)
                 if isinstance(exc, StaleRevision):
                     raise
                 raise ApplyFailed from None
         return self.read(owner)
+
+    def _undo(self, threads: ListedThreads, held_threads: object, held: dict[str, str | None], previous: Gate,
+              reloaded: bool) -> None:
+        if held_threads is not None:
+            with self._scope():
+                threads.restore(held_threads)
+        if reloaded:
+            self._put_back(held, previous, reloaded=True)
 
     def _apply(self, wanted: Gate, previous: Gate, held: dict[str, str | None]) -> None:
         reloaded = False

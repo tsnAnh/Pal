@@ -20,7 +20,7 @@ from agent.completion_notices.awaiting import release, take_ready
 from agent.i18n import t
 from agent.retry_utils import jittered_backoff
 from gateway.config import Platform, _BUILTIN_PLATFORM_VALUES
-from gateway.display_config import status_notices_enabled
+from gateway.display_config import chat_display_overrides, status_notices_enabled, with_display_overrides
 from gateway.platforms.base import BasePlatformAdapter, _mark_notify_metadata
 from gateway.platforms.event import MessageEvent, MessageType
 from gateway.session import SessionEntry, SessionSource, SessionStore
@@ -33,22 +33,6 @@ from gateway import run_notifications_ledger as _ledger
 
 # Log-record parity with the origin module.
 logger = logging.getLogger("gateway.run")
-
-
-
-
-def _busy_turn_receipt_due(platform_name: str, notify_mode: str, exit_code: Optional[int]) -> bool:
-    from gateway.run import _load_gateway_config
-
-    failed = exit_code not in {0, None}
-    if notify_mode == "concise" and not failed:
-        return status_notices_enabled(_load_gateway_config(), platform_name)
-    return notify_mode in {"concise", "all", "result"} or (notify_mode == "error" and failed)
-
-
-
-
-
 
 _VIDEO_EXTS = {'.mp4', '.mov', '.avi', '.mkv', '.webm', '.3gp'}
 # Routing fields copied verbatim from a process watcher onto its synthetic completion event.
@@ -555,6 +539,17 @@ class GatewayNotificationsMixin(GatewayUpdateNotificationsMixin, GatewayNotifica
                 return
         evt["_watch_next_retry_at"] = _refusal_retry_at(step)
         completion_queue.put(evt)
+
+    async def _busy_turn_receipt_due(self, watcher: dict, notify_mode: str, exit_code: Optional[int]) -> bool:
+        from gateway.run import _load_gateway_config
+        failed = exit_code not in {0, None}
+        if notify_mode != "concise" or failed:
+            return notify_mode in {"concise", "all", "result"} or (notify_mode == "error" and failed)
+        platform_name = watcher.get("platform", "")
+        source = await asyncio.to_thread(self._build_process_event_source, watcher)
+        adapter = self._resolve_injection_adapter(platform_name, source)
+        overrides = chat_display_overrides(adapter, watcher.get("chat_id"), watcher.get("thread_id") or None)
+        return status_notices_enabled(with_display_overrides(_load_gateway_config(), platform_name, overrides), platform_name)
 
     def _adapter_by_platform_value(self, platform_name: str):
         """Literal ``p.value == platform_name`` scan over connected adapters (native adapters only)."""
@@ -1731,7 +1726,7 @@ class GatewayNotificationsMixin(GatewayUpdateNotificationsMixin, GatewayNotifica
                         # receipt. While the launching turn is still running the injection only queues a
                         # follow-up, and the chat would stay mute for as long as that turn lasts
                         # (#112033): send the concise receipt now.
-                        if turn_busy and _busy_turn_receipt_due(platform_name, notify_mode, session.exit_code):
+                        if turn_busy and await self._busy_turn_receipt_due(watcher, notify_mode, session.exit_code):
                             message_text = self._format_process_final_message(session_id, session, "concise")
                             await present_notification(
                                 lambda: self._send_watcher_message(platform_name, chat_id, thread_id, message_text, watcher),

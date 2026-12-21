@@ -2,7 +2,7 @@
 
 from agent.i18n import t
 from gateway.audience.model import Audience
-from gateway.display_config import resolve_display_setting, status_notices_enabled
+from gateway.display_config import resolve_display_setting, status_notices_enabled, with_display_overrides
 
 
 class DiagnosticText(str):
@@ -79,8 +79,9 @@ def effective_user_config() -> dict:
     return config if isinstance(config, dict) else {}
 
 
-def status_notices_visible(platform) -> bool:
-    return status_notices_enabled(effective_user_config(), platform)
+def status_notices_visible(platform, overrides=None) -> bool:
+    user_config = with_display_overrides(effective_user_config(), platform, overrides or {})
+    return status_notices_enabled(user_config, platform)
 
 
 def diagnostic_turn_muted(display_metadata, platform, user_config=None, *, adapter=LOCAL_CONSOLE) -> bool:

@@ -25,6 +25,23 @@ def _parsed(rid, model, params: dict):
         return None, _chat_error(rid, "invalid_input")
 
 
+def _thread_body(scope) -> dict:
+    outputs = scope.outputs
+    return {"thread_id": scope.thread_id, "parent_id": scope.parent_id, "guild_id": scope.guild_id, "name": scope.name,
+            "parent_name": scope.parent_name, "replies": scope.replies, "require_mention": scope.require_mention,
+            "audience": scope.audience.value,
+            "outputs": {"tool_progress": outputs.tool_progress, "interim": outputs.interim, "status": outputs.status,
+                        "warnings": outputs.warnings}}
+
+
+def _thread_change(threads):
+    if threads is None:
+        return None
+    from gateway.chat_discord.thread_scope import ThreadScope
+    return tuple(ThreadScope.from_config(thread.thread_id, thread.model_dump(mode="json", exclude={"thread_id"}))
+                 for thread in threads)
+
+
 def _audience_body(answer) -> dict:
     settings, names = answer
     policy = settings.policy
@@ -39,7 +56,8 @@ def _audience_body(answer) -> dict:
             "role_ids": list(access.role_ids), "channel_ids": list(access.channel_ids),
             "require_mention": access.require_mention, "adapter": access.adapter.model_dump(mode="json"),
             "pending": [{"user_id": p.user_id, "display_name": p.display_name, "first_seen_at": p.first_seen_at,
-                         "channel_id": p.channel_id} for p in access.pending]}
+                         "channel_id": p.channel_id} for p in access.pending],
+            "threads": [_thread_body(scope) for scope in access.threads]}
 
 
 @method("chat.install.set_icon")
@@ -87,7 +105,7 @@ def _(rid, params: dict) -> dict:
     access = AccessChange(
         role_ids=None if parsed.role_ids is None else tuple(parsed.role_ids),
         channel_ids=None if parsed.channel_ids is None else tuple(parsed.channel_ids),
-        require_mention=parsed.require_mention)
+        require_mention=parsed.require_mention, threads=_thread_change(parsed.threads))
     return _chat_run(rid, params, lambda service, bot: _audience_body(service.set_audience(
         bot, parsed.provider_id, parsed.workspace, AudiencePolicyKind(parsed.policy.value), parsed.members,
         parsed.include_restricted, parsed.member_turns_per_hour, parsed.expected_revision, access,

@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import logging
 import os
+from collections.abc import Mapping
 from typing import Any
 
 from gateway.session_context import NON_MESSAGING_SESSION_SURFACES
@@ -123,6 +124,43 @@ def busy_ack_enabled(user_config: dict, platform: Any) -> bool:
     if env is not None:
         return env.lower() == "true"
     return bool(resolve_display_setting(user_config, key, "busy_ack_enabled"))
+
+
+def busy_steer_ack_enabled(user_config: dict, platform: Any) -> bool:
+    key = _config_key(platform)
+    platform_value = _platform_display_value(user_config, key, "busy_steer_ack_enabled")
+    if platform_value is not None:
+        return _norm_bool(platform_value)
+    env = os.environ.get("HERMES_GATEWAY_BUSY_STEER_ACK_ENABLED")
+    if env is not None:
+        return env.strip().lower() in _TRUTHY
+    return bool(resolve_display_setting(user_config, key, "busy_steer_ack_enabled", True))
+
+
+def with_display_overrides(user_config: dict, platform: Any, overrides: Mapping[str, Any]) -> dict:
+    if not overrides:
+        return user_config
+    platform_key = _config_key(platform)
+    display = user_config.get("display")
+    display = dict(display) if isinstance(display, dict) else {}
+    platforms = display.get("platforms")
+    platforms = dict(platforms) if isinstance(platforms, dict) else {}
+    current = platforms.get(platform_key)
+    platforms[platform_key] = {**(current if isinstance(current, dict) else {}), **overrides}
+    return {**user_config, "display": {**display, "platforms": platforms}}
+
+
+def chat_display_overrides(adapter: Any, chat_id: Any, thread_id: Any = None) -> Mapping[str, Any]:
+    seam = getattr(adapter, "chat_display_overrides", None)
+    if not chat_id or not callable(seam):
+        return {}
+    overrides = seam(str(chat_id), None if thread_id is None else str(thread_id))
+    return overrides if isinstance(overrides, Mapping) else {}
+
+
+def chat_display_config(user_config: dict, source: Any, adapter: Any, platform_key: str | None = None) -> dict:
+    overrides = chat_display_overrides(adapter, source.chat_id, getattr(source, "thread_id", None))
+    return with_display_overrides(user_config, platform_key or source.platform, overrides)
 
 
 def _effective_defaults(platform_key: str) -> dict[str, Any]:
