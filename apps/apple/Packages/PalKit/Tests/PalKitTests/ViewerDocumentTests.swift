@@ -15,33 +15,26 @@ struct ViewerDocumentTests {
     @Test("markdown opens the viewer, text and code open it as plain text")
     func routing() {
         for name in ["a.md", "A.MD", "notes.markdown", "path/to/readme.md"] {
-            #expect(FileOpenRoute(fileName: name, viewerShowsDocuments: true) == .viewer(.markdown), "\(name)")
+            #expect(FileOpenRoute(fileName: name) == .viewer(.markdown), "\(name)")
         }
         for name in ["a.txt", "a.json", "main.swift", "tool.py", "app.ts", "view.tsx", "conf.yaml", "conf.yml", "x.toml", "run.sh",
                      "lib.rs", "main.go", "A.java", "a.kt", "a.rb", "a.c", "a.h", "a.cpp", "a.css", "q.sql", "a.xml", "a.js"] {
-            #expect(FileOpenRoute(fileName: name, viewerShowsDocuments: true) == .viewer(.plainText), "\(name)")
+            #expect(FileOpenRoute(fileName: name) == .viewer(.plainText), "\(name)")
         }
     }
 
-    @Test("html opens the live viewer on every platform, even where documents use the sheet")
+    @Test("html opens the live viewer")
     func htmlRoutesToTheLiveViewer() {
         for name in ["a.html", "A.HTM", "path/to/index.html"] {
-            #expect(FileOpenRoute(fileName: name, viewerShowsDocuments: true) == .html, "\(name)")
-            #expect(FileOpenRoute(fileName: name, viewerShowsDocuments: false) == .html, "\(name)")
+            #expect(FileOpenRoute(fileName: name) == .html, "\(name)")
         }
     }
 
     @Test("csv, pdf, office, video, images and unknown types keep the sheet")
     func routingKeepsSheet() {
         for name in ["a.csv", "a.tsv", "a.pdf", "a.docx", "a.xlsx", "a.pptx", "a.mp4", "a.mov", "a.png", "a.zip", "Makefile", "noextension", "a."] {
-            #expect(FileOpenRoute(fileName: name, viewerShowsDocuments: true) == .sheet, "\(name)")
+            #expect(FileOpenRoute(fileName: name) == .sheet, "\(name)")
         }
-    }
-
-    @Test("a viewer that shows no documents sends every file to the sheet")
-    func routingOnPlatformsWithoutTheViewer() {
-        #expect(FileOpenRoute(fileName: "a.md", viewerShowsDocuments: false) == .sheet)
-        #expect(FileOpenRoute(fileName: "a.txt", viewerShowsDocuments: false) == .sheet)
     }
 
     @Test("a file under the cap shows whole, with no note")

@@ -32,7 +32,7 @@
       "file": "App/Chat/ImageViewer/ImageViewerPresenter.swift",
       "type": "ViewerPresentation",
       "kind": "chrome",
-      "why": "iPhone presents the video and HTML viewers as full-screen covers; Mac shows MacMediaViewer and MacHTMLViewer panels",
+      "why": "iPhone presents the video, HTML, document and image viewers as full-screen covers; Mac shows them as panels over the chat",
       "count": 1
     },
     {
@@ -242,13 +242,15 @@
   "pairs": [
     {
       "mac": "MacDocumentViewer",
-      "iphone": "FilePreviewSheet",
-      "kind": "gap",
-      "why": "gap 16: iPhone previews a file in FilePreviewSheet but has no in-app document viewer with a reply composer"
+      "iphone": "PhoneDocumentViewer"
     },
     {
-      "mac": "ViewerDocumentStage",
-      "iphone": "FilePreviewSheet"
+      "mac": "MacDocumentViewer",
+      "iphone": "PhoneLinkedFilePresentations"
+    },
+    {
+      "mac": "MacHTMLViewer",
+      "iphone": "PhoneHTMLCover"
     },
     {
       "mac": "MacImageViewer",

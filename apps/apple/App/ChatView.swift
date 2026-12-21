@@ -87,7 +87,7 @@ struct ChatView: View {
                 VoiceModeView(model: model) { isVoiceModePresented = false }
             }
             .imageViewerPresentation(model: model, attach: model.attachActions) { scroll.jumpToBottom(animated: !reduceMotion) }
-            .macSheet(item: $model.filePreview, size: .full) { request in
+            .macSheet(item: model.filePreview(in: .chat), size: .full) { request in
                 FilePreviewSheet(file: request.file).environment(\.chatFileActions, model.fileActions).zoomDestination(request.zoom)
             }
             .modifier(ChatBotScope(model: model, intake: model.attachIntake))

@@ -29,10 +29,10 @@ public enum FileOpenRoute: Sendable, Equatable {
     case html
     case sheet
 
-    public init(fileName: String, viewerShowsDocuments: Bool) {
+    public init(fileName: String) {
         if ChatDocumentKind(fileName: fileName) == .html {
             self = .html
-        } else if viewerShowsDocuments, let kind = DocumentKind(fileName: fileName) {
+        } else if let kind = DocumentKind(fileName: fileName) {
             self = .viewer(kind)
         } else {
             self = .sheet
@@ -202,12 +202,14 @@ public struct DocumentViewerState: Sendable, Equatable {
     public let file: FileReference
     public let kind: DocumentKind
     public let chatFiles: [FileReference]
+    public let originID: String?
 
-    public init?(file: FileReference, chatFiles: [FileReference]) {
+    public init?(file: FileReference, chatFiles: [FileReference], originID: String? = nil) {
         guard let kind = DocumentKind(fileName: file.name) else { return nil }
         self.file = file
         self.kind = kind
         self.chatFiles = chatFiles
+        self.originID = originID
     }
 
     public var title: String { file.name }
