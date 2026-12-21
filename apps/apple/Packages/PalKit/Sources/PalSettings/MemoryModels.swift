@@ -17,3 +17,9 @@ public struct MemoryImportSummary: Sendable, Equatable {
         text = parts.joined(separator: " ")
     }
 }
+
+public enum MemoryImportFacts {
+    public static func count(in text: String) -> Int {
+        text.split(whereSeparator: \.isNewline).count { !$0.allSatisfy(\.isWhitespace) }
+    }
+}
