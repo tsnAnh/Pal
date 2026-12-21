@@ -53,12 +53,7 @@ struct SettingsDestinationView: View {
             UsageScreen(hub: hub, back: back)
             #endif
         case .botModels: BotModelsScreen(hub: hub, back: back)
-        case .modelProviders:
-            #if os(macOS)
-            MacModelProvidersSection(hub: hub)
-            #else
-            ModelProvidersScreen(hub: hub, back: back)
-            #endif
+        case .modelProviders: ModelProvidersScreen(hub: hub, back: back)
         case .speechMemory: SpeechMemoryScreen(hub: hub, back: back)
         case .importMemory: ImportMemoryScreen(hub: hub, back: back)
         case .timeZone: TimeZoneScreen(hub: hub, back: back)
@@ -69,12 +64,7 @@ struct SettingsDestinationView: View {
             #else
             BotComputerScreen(hub: hub, back: back)
             #endif
-        case .vault:
-            #if os(macOS)
-            MacVaultSection(hub: hub)
-            #else
-            VaultScreen(hub: hub, back: back)
-            #endif
+        case .vault: VaultScreen(hub: hub, back: back)
         case .hostUpdate: HostUpdateScreen(hub: hub, back: back)
         case .hermesService:
             #if os(macOS)

@@ -77,7 +77,8 @@ final class SettingsRedesignShotsE2ETests: E2ETestCase {
         ]
         for section in sections {
             app.buttons["macSettingsSection-\(section)"].hit()
-            waitFor(element(app, "macSettingsPage-\(section)"), timeout: 10, "\(section) page")
+            let page = ["vault", "modelProviders"].contains(section) ? "\(section)Screen" : section
+            waitFor(element(app, "macSettingsPage-\(page)"), timeout: 10, "\(section) page")
             settle()
             shot(window, named: "mac-settings-\(section)-\(mode.rawValue)")
         }

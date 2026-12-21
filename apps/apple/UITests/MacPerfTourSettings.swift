@@ -52,10 +52,10 @@ extension MacPerfTourTests {
         let row = try paneRow("vault")
         try measuring {
             tap(row)
-            _ = try need("macSettingsPage-vault", 10)
+            _ = try need("macSettingsPage-vaultScreen", 10)
             idle(2)
             for tab in ["logins", "payments", "all"] {
-                let button = button("macVaultTab-\(tab)")
+                let button = button("vaultFilter-\(tab)")
                 if button.exists { tap(button); idle(0.8) }
             }
             let add = button("vaultAddButton")
@@ -73,13 +73,13 @@ extension MacPerfTourTests {
         let row = try paneRow("modelProviders")
         try measuring {
             tap(row)
-            _ = try need("macSettingsPage-modelProviders", 10)
+            _ = try need("macSettingsPage-modelProvidersScreen", 10)
             _ = poll(30) { el("modelProviders-connected").exists }
             idle(2)
-            let page = el("macSettingsPage-modelProviders")
+            let page = el("macSettingsPage-modelProvidersScreen")
             scroll(page, by: -500, times: 6)
             scroll(page, by: 500, times: 6)
-            let search = el("providersSearchField")
+            let search = el("modelProvidersSearch")
             if search.exists {
                 tap(search)
                 search.typeText("open")
