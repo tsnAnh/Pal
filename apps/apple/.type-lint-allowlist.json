@@ -15,5 +15,8 @@
   {"file": "Packages/PalDesign/Sources/PalDesign/Components/LeadingSettingsRow.swift", "reason": "initial or person glyph drawn to the size of the account avatar circle", "rule": "type-fixed-size", "text": ".font(.system(size: diameter * 0.42, weight: .medium))"},
   {"file": "Packages/PalDesign/Sources/PalDesign/Components/LeadingSettingsRow.swift", "reason": "initial or person glyph drawn to the size of the account avatar circle", "rule": "type-fixed-size", "text": ".font(.system(size: diameter * 0.46))"},
   {"file": "App/ConnectApps/AppsDesk.swift", "reason": "bang glyph drawn to the size of the fixed sign-in badge circle", "rule": "type-fixed-size", "text": ".font(.system(size: 12, weight: .bold))"},
-  {"file": "App/ConnectApps/AppsDesk.swift", "reason": "plus glyph drawn to the size of the dashed add tile", "rule": "type-fixed-size", "text": ".overlay { PalIcon(\"plus\", ink: .tertiary).font(.system(size: size * 0.36, weight: .regular)) }"}
+  {"file": "App/ConnectApps/AppsDesk.swift", "reason": "plus glyph drawn to the size of the dashed add tile", "rule": "type-fixed-size", "text": ".overlay { PalIcon(\"plus\", ink: .tertiary).font(.system(size: size * 0.36, weight: .regular)) }"},
+  {"file": "App/Settings/BotNotificationsScreen.swift", "reason": "muted bell glyph sized to its fixed 22pt badge circle", "rule": "type-fixed-size", "text": ".font(.system(size: 11, weight: .semibold))"},
+  {"file": "App/Settings/SettingsHero.swift", "reason": "glyph sized to its fixed icon tile", "rule": "type-fixed-size", "text": ".font(.system(size: glyphSize, weight: .regular))"},
+  {"file": "Packages/PalDesign/Sources/PalDesign/Components/AppearanceTile.swift", "reason": "check glyph sized to its fixed 22pt selection circle", "rule": "type-fixed-size", "text": ".font(.system(size: 11, weight: .bold))"}
 ]

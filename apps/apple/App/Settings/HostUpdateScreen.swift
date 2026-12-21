@@ -18,32 +18,23 @@ struct HostUpdateScreen: View {
 
     var body: some View {
         SettingsPage(title: "Update", identifier: "hostUpdateScreen", back: back) {
-            GroupedCard(accessibilityIdentifier: "hostUpdateVersionCard") {
-                SettingsRow.value(
-                    "Version", value: model.check?.version ?? " ", accessibilityIdentifier: "hostUpdateVersion")
-                SettingsRow.value("Status", value: statusText, accessibilityIdentifier: "hostUpdateStatus")
-            }
-            GroupedCard(accessibilityIdentifier: "hostUpdateActionCard") {
-                SettingsRow(
-                    title: model.checking ? "Checking…" : "Check for updates", trailing: .none,
-                    accessibilityIdentifier: "hostUpdateCheckRow",
+            hero
+            SettingsCard(identifier: "hostUpdateActionCard") {
+                SettingsTileRow(
+                    title: model.checking ? String(localized: "Checking…") : String(localized: "Check for updates"),
+                    symbol: "arrow.down.circle",
+                    accessory: model.checking ? .spinner : .none,
+                    identifier: "hostUpdateCheckRow",
                     action: { Task { await model.refreshCheck() } }
                 )
                 .disabled(model.checking || model.isUpdating)
-                if model.check?.canUpdate == true {
-                    SettingsRow(
-                        title: "Update", subtitle: updateSubtitle, trailing: .none,
-                        accessibilityIdentifier: "hostUpdateApplyRow",
-                        action: { Task { await model.requestUpdate() } }
-                    )
-                    .disabled(model.isUpdating)
-                }
                 if let link = model.check?.releaseNotesURL {
                     SettingsRow.external("What's new", accessibilityIdentifier: "hostUpdateNotesRow") { ExternalLink.open(link) }
                 }
             }
-            CardFootnote(footnote, accessibilityIdentifier: "hostUpdateFootnote")
+            SettingsFootnote(footnote, identifier: "hostUpdateFootnote")
         }
+        .iOSOnly { $0.sheetBottomAction(keyboardUp: false) { updateBarButton } }
         .task { await model.load() }
         .refreshable { await model.refreshCheck() }
         .macConfirm(isPresented: $model.confirmingTurns) {
@@ -62,18 +53,55 @@ struct HostUpdateScreen: View {
         })
     }
 
+    private var canUpdate: Bool { model.check?.canUpdate == true }
+
+    private var hero: some View {
+        SettingsHeroLayout {
+            SettingsHeroLabel(text: String(localized: "Version"))
+            if let version = model.check?.version {
+                SettingsHeroValue(text: version, identifier: "hostUpdateVersion")
+                SettingsHeroHeadline(text: statusText, identifier: "hostUpdateStatus")
+                if let detail = updateSubtitle { SettingsHeroDetail(text: detail, identifier: "hostUpdateChanges") }
+            } else if model.checkFailed {
+                SettingsHeroHeadline(text: statusText, identifier: "hostUpdateStatus")
+            } else {
+                SettingsSkeleton(width: 160, height: 46).padding(.vertical, 4)
+                SettingsSkeleton(width: 120, height: 18)
+            }
+            if canUpdate, SettingsHeroMetrics.isMac {
+                SettingsHeroButtons {
+                    Button("Update") { Task { await model.requestUpdate() } }
+                        .glassButtonStyle(prominent: true)
+                        .disabled(model.isUpdating)
+                        .accessibilityIdentifier("hostUpdateApplyRow")
+                }
+            }
+        }
+    }
+
+    @ViewBuilder
+    private var updateBarButton: some View {
+        if canUpdate {
+            SheetBottomButton(
+                String(localized: "Update"), isBusy: model.isUpdating, isEnabled: !model.isUpdating,
+                accessibilityIdentifier: "hostUpdateApplyRow",
+                action: { Task { await model.requestUpdate() } }
+            )
+        }
+    }
+
     private var statusText: String {
-        guard let check = model.check else { return model.checkFailed ? "Unavailable" : " " }
+        guard let check = model.check else { return model.checkFailed ? String(localized: "Unavailable") : " " }
         return switch check.status {
-        case .upToDate: "Up to date"
-        case .updateAvailable: "Update available"
-        case .unknown: check.offline ? "Offline" : "Unknown"
+        case .upToDate: String(localized: "Up to date")
+        case .updateAvailable: String(localized: "Update available")
+        case .unknown: check.offline ? String(localized: "Offline") : String(localized: "Unknown")
         }
     }
 
     private var updateSubtitle: String? {
         guard let behind = model.check?.commitsBehind, behind > 0 else { return nil }
-        return behind == 1 ? "1 change waiting" : "\(behind) changes waiting"
+        return behind == 1 ? String(localized: "1 change waiting") : String(localized: "\(behind) changes waiting")
     }
 
     private var footnote: String {

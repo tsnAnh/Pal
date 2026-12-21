@@ -77,18 +77,8 @@ struct SettingsDestinationView: View {
             VaultScreen(hub: hub, back: back)
             #endif
         case .hostUpdate: HostUpdateScreen(hub: hub, back: back)
-        case .hermesService:
-            #if os(macOS)
-            MacServerSection(hub: hub)
-            #else
-            PalServiceScreen(hub: hub, back: back)
-            #endif
-        case .publicAccess:
-            #if os(macOS)
-            MacPublicAccessSection(hub: hub)
-            #else
-            PublicAccessScreen(hub: hub, back: back)
-            #endif
+        case .hermesService: PalServiceScreen(hub: hub, back: back)
+        case .publicAccess: PublicAccessScreen(hub: hub, back: back)
         case .hostKit: HostKitScreen(hub: hub, back: back)
         case .claudeLogin:
             #if os(macOS)
@@ -113,12 +103,7 @@ struct SettingsDestinationView: View {
             EmptyView()
             #endif
         case .feedback: FeedbackScreen(connection: connection, back: back)
-        case .diagnostics:
-            #if os(macOS)
-            MacDiagnosticsSection()
-            #else
-            DiagnosticsScreen(back: back)
-            #endif
+        case .diagnostics: DiagnosticsScreen(back: back)
         case .dataSharing: DataSharingScreen(hub: hub, back: back)
         }
     }

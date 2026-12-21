@@ -15,7 +15,7 @@ enum TimeZoneNames {
 }
 
 enum LanguageName {
-    static let current = "System"
+    static var current: String { String(localized: "Follow System") }
 }
 
 extension ConnectionModel {

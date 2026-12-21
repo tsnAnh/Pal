@@ -51,7 +51,9 @@ struct ServerHealthSection: View {
             if !health.doctorRan {
                 SettingsValueRow("Checks", value: "Couldn't run", identifier: "serverHealthChecks")
             } else if health.problems.isEmpty {
-                SettingsValueRow("Checks", value: "No problems found", identifier: "serverHealthChecks")
+                SettingsTagRow(
+                    title: String(localized: "Checks"), tag: String(localized: "No problems found"), tone: .good,
+                    identifier: "serverHealthChecks")
             } else {
                 ForEach(Array(health.problems.enumerated()), id: \.offset) { index, problem in
                     SettingsValueRow(

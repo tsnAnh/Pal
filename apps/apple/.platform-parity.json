@@ -218,13 +218,6 @@
       "count": 1
     },
     {
-      "file": "App/Settings/DiagnosticsScreen.swift",
-      "type": "MacDiagnosticsSection",
-      "kind": "chrome",
-      "why": "Mac Diagnostics page with Copy all and Clear; iPhone DiagnosticsScreen has the same actions",
-      "count": 1
-    },
-    {
       "file": "App/Settings/OwnerIntroPresenter.swift",
       "type": "OwnerIntroPresenter",
       "kind": "gap",
@@ -250,6 +243,34 @@
       "type": "SidebarGroupDialogs",
       "kind": "chrome",
       "why": "iPhone new-group and rename alerts; Mac uses MacGroupName",
+      "count": 1
+    },
+    {
+      "file": "App/Settings/PublicAccessScreen.swift",
+      "type": "PublicAccessScreen",
+      "kind": "chrome",
+      "why": "same add action: a labelled button in the Mac page header, a plus icon in the iPhone nav bar",
+      "count": 1
+    },
+    {
+      "file": "App/Settings/SettingsTileRow.swift",
+      "type": "SettingsNavigateRow",
+      "kind": "chrome",
+      "why": "same navigate row drawn as a Mac card row or an iPhone settings row",
+      "count": 1
+    },
+    {
+      "file": "App/Settings/SettingsTileRow.swift",
+      "type": "SettingsToggleRow",
+      "kind": "chrome",
+      "why": "same toggle row drawn as a Mac card row or an iPhone settings row",
+      "count": 1
+    },
+    {
+      "file": "App/Settings/DevicesScreen.swift",
+      "type": "DevicesSection",
+      "kind": "chrome",
+      "why": "device detail opens as a Mac sheet and as a pushed iPhone page; both offer Remove with the same system confirmation",
       "count": 1
     }
   ],
@@ -361,10 +382,6 @@
     {
       "mac": "MacUsageSection",
       "iphone": "UsageScreen"
-    },
-    {
-      "mac": "MacPublicAccessSection",
-      "iphone": "PublicAccessScreen"
     },
     {
       "mac": "MacVaultSection",
@@ -482,11 +499,6 @@
     },
     {
       "type": "LocalEngineTailnetRows",
-      "kind": "os",
-      "why": "part of the local engine setup, which runs Pal's engine on this Mac, which only a Mac can host"
-    },
-    {
-      "type": "MacServerSection",
       "kind": "os",
       "why": "part of the local engine setup, which runs Pal's engine on this Mac, which only a Mac can host"
     },
