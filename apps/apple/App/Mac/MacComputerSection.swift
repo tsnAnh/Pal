@@ -11,7 +11,7 @@ struct MacComputerSection: View {
     @LazyState private var computer: BotComputerSettingsModel
     @LazyState private var devices: DevicesModel
     @State private var confirmingReset = false
-    @State private var removing: DeviceEntry?
+    @State private var selectedDevice: DeviceEntry?
 
     init(hub: SettingsHub, connection: ConnectionModel) {
         self.hub = hub
@@ -34,21 +34,6 @@ struct MacComputerSection: View {
                 actions: [
                     MacDialogAction("Reset Computer", role: .destructive) { Task { await computer.reset(api: hub.api) } },
                     MacDialogAction("Cancel", role: .cancel)
-                ]
-            )
-        }
-        .macConfirm(isPresented: Binding(get: { removing != nil }, set: { if !$0 { removing = nil } })) {
-            MacDialogContent(
-                removing.map { String(localized: "Remove \($0.name)?") } ?? "",
-                message: String(localized: "It will be signed out and will stop receiving notifications."),
-                actions: [
-                    MacDialogAction("Remove", role: .destructive) {
-                        if let device = removing {
-                            Task { _ = await devices.forget(device, api: hub.api, localDeviceID: connection.localDeviceID) }
-                        }
-                        removing = nil
-                    },
-                    MacDialogAction("Cancel", role: .cancel) { removing = nil }
                 ]
             )
         }
@@ -91,45 +76,10 @@ struct MacComputerSection: View {
         }
     }
 
-    @ViewBuilder
     private var devicesCard: some View {
         MacGroup(title: "Manage devices") {
-            switch devices.state {
-            case .loading:
-                MacCard { MacLoading() }
-            case .failed(let message):
-                MacFailure(message: message) { Task { await devices.load(api: hub.api, localDeviceID: connection.localDeviceID) } }
-            case .loaded(let entries):
-                MacCard(identifier: "devicesCard") {
-                    ForEach(entries) { deviceRow($0) }
-                }
-            }
+            DevicesSection(model: devices, hub: hub, connection: connection, selected: $selectedDevice)
         }
-    }
-
-    private func deviceRow(_ device: DeviceEntry) -> some View {
-        HStack(spacing: 10) {
-            PalIcon(device.symbolName, ink: .secondary)
-                .font(.callout.weight(.light))
-                .frame(width: 20)
-            VStack(alignment: .leading, spacing: 2) {
-                Text(device.name).font(.body.weight(.medium)).foregroundStyle(PalTokens.textPrimary)
-                HStack(spacing: 5) {
-                    StatusDot(isOn: device.isOnline)
-                    Text(device.subtitle(now: Date())).font(.subheadline).foregroundStyle(PalTokens.textSecondary)
-                }
-            }
-            Spacer()
-            if !device.isThisDevice {
-                Button("Remove") { removing = device }
-                    .glassButtonStyle()
-                    .accessibilityIdentifier("deviceRemove-\(device.id)")
-            }
-        }
-        .padding(.horizontal, 13)
-        .frame(minHeight: 53)
-        .accessibilityElement(children: .contain)
-        .accessibilityIdentifier("device-\(device.id)")
     }
 }
 
