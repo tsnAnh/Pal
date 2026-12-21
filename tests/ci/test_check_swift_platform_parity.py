@@ -215,3 +215,187 @@ def test_a_missing_or_malformed_config_fails(tmp_path):
     (root / cpp.CONFIG).write_text(json.dumps({"gates": [GATE, GATE]}), encoding="utf-8")
     assert "duplicate" in cpp.scan(root)[0][0]
 
+
+
+FLAG_DEFINITIONS = (
+    "enum Where {\n"
+    "    static var isMac: Bool {\n"
+    "        #if os(macOS)\n"
+    "        true\n"
+    "        #else\n"
+    "        false\n"
+    "        #endif\n"
+    "    }\n"
+    "    static var current: Kind {\n"
+    "        #if os(macOS)\n"
+    "        .mac\n"
+    "        #else\n"
+    "        .phone\n"
+    "        #endif\n"
+    "    }\n"
+    "    static var onMac: Bool { current == .mac }\n"
+    "    static let shows = PlatformVariant.pick(mac: true, iOS: false)\n"
+    "    static var label: String {\n"
+    "        #if os(macOS)\n"
+    "        \"Mac\"\n"
+    "        #else\n"
+    "        \"Phone\"\n"
+    "        #endif\n"
+    "    }\n"
+    "    static var inset: CGFloat { PlatformVariant.pick(mac: 12, iOS: 16) }\n"
+    "    static var ready: Bool { cache.isWarm }\n"
+    "}\n"
+)
+FORKED_CONSTANT = (
+    "#if os(iOS)\n"
+    "enum Buzz {\n"
+    "    static var isSupported: Bool { UIDevice.current.userInterfaceIdiom == .phone }\n"
+    "}\n"
+    "#elseif os(macOS)\n"
+    "enum Buzz {\n"
+    "    static let isSupported = false\n"
+    "}\n"
+    "#endif\n"
+)
+BOTH_FLAG_FORKS = (
+    "enum Mode {\n"
+    "    #if os(macOS)\n"
+    "    static let wide = true\n"
+    "    #else\n"
+    "    static let wide = false\n"
+    "    #endif\n"
+    "}\n"
+)
+
+
+def _flagged(tmp_path: Path, files: dict[str, str]) -> set[tuple[str, str]]:
+    tree = cpp.load_tree(_tree(tmp_path, files))
+    return {(f.owner, f.name) for f in tree.flags}
+
+
+def _view(body: str, head: str = "struct Row: View {\n") -> str:
+    return head + "    var body: some View {\n" + body + "    }\n}\n"
+
+
+GAP_ONE = (
+    "struct SecureFormCard: View {\n"
+    "    let form: Form\n"
+    "    private enum PrimaryAction {\n"
+    "        case submit\n"
+    "        case connect\n"
+    "        case takeOver\n"
+    "    }\n"
+    "    private var primaryAction: PrimaryAction {\n"
+    "        if form.kind == .connector { return .connect }\n"
+    "        #if os(macOS)\n"
+    "        if form.kind == .takeover { return .takeOver }\n"
+    "        #endif\n"
+    "        return .submit\n"
+    "    }\n"
+    "    var body: some View {\n"
+    "        Text(\"x\")\n"
+    "    }\n"
+    "}\n"
+)
+FLAG_GATED = _view("        if Where.isMac, !device.mine {\n            Button(\"Remove\") {}\n        }\n")
+
+
+def test_platform_flags_are_found_without_a_hand_list(tmp_path):
+    flags = _flagged(tmp_path, {"Where.swift": FLAG_DEFINITIONS})
+    assert flags == {("Where", "isMac"), ("Where", "current"), ("Where", "onMac"), ("Where", "shows")}
+
+
+def test_a_string_a_number_or_a_plain_bool_is_not_a_platform_flag(tmp_path):
+    assert ("Where", "label") not in _flagged(tmp_path, {"Where.swift": FLAG_DEFINITIONS})
+    assert ("Where", "inset") not in _flagged(tmp_path, {"Where.swift": FLAG_DEFINITIONS})
+    assert ("Where", "ready") not in _flagged(tmp_path, {"Where.swift": FLAG_DEFINITIONS})
+
+
+def test_a_constant_forked_across_platform_arms_is_a_flag(tmp_path):
+    assert _flagged(tmp_path / "a", {"Buzz.swift": FORKED_CONSTANT}) == {("Buzz", "isSupported")}
+    assert _flagged(tmp_path / "b", {"Mode.swift": BOTH_FLAG_FORKS}) == {("Mode", "wide")}
+    lonely = "enum Mode {\n    static let wide = true\n}\n"
+    assert _flagged(tmp_path / "c", {"Mode.swift": lonely}) == set()
+
+
+def test_a_feature_behind_a_platform_flag_without_an_entry_fails(tmp_path):
+    found, _ = cpp.scan(_tree(tmp_path, {"Where.swift": FLAG_DEFINITIONS, "Row.swift": FLAG_GATED}))
+    assert _rules(found) == ["parity-gate"] and found[0].startswith("App/Row.swift:3:") and "Where.isMac" in found[0]
+
+
+def test_a_flag_gated_feature_with_an_entry_passes(tmp_path):
+    gate = {"file": "App/Row.swift", "type": "Row", "kind": "chrome", "why": "iPhone removes from the detail page", "count": 1}
+    root = _tree(tmp_path, {"Where.swift": FLAG_DEFINITIONS, "Row.swift": FLAG_GATED}, {"gates": [gate]})
+    assert cpp.scan(root) == ([], 0)
+
+
+def test_a_flag_in_a_ternary_or_switch_or_guard_gates_a_feature(tmp_path):
+    ternary = _view("        Where.isMac ? Button(\"Remove\") {} : nil\n")
+    switched = _view("        switch Where.current {\n        case .mac: Button(\"Remove\") {}\n        default: EmptyView()\n        }\n")
+    guarded = _view("        guard Where.isMac else { return }\n        Button(\"Remove\") {}\n", "struct Row: View {\n    func make() {\n")
+    for body in (ternary, switched, guarded):
+        found, _ = cpp.scan(_tree(tmp_path, {"Where.swift": FLAG_DEFINITIONS, "Row.swift": body}))
+        assert _rules(found) == ["parity-gate"], body
+
+
+def test_a_flag_that_only_restyles_is_chrome_and_passes(tmp_path):
+    chrome = _view("        Text(\"x\")\n            .padding(.horizontal, Where.isMac ? 0 : 16)\n")
+    assert cpp.scan(_tree(tmp_path, {"Where.swift": FLAG_DEFINITIONS, "Row.swift": chrome})) == ([], 0)
+    shown = _view("        if Where.isMac {\n            Text(\"x\").padding()\n        }\n")
+    assert cpp.scan(_tree(tmp_path, {"Where.swift": FLAG_DEFINITIONS, "Row.swift": shown})) == ([], 0)
+
+
+def test_a_platform_flag_that_is_not_in_the_tree_is_not_guessed(tmp_path):
+    assert cpp.scan(_tree(tmp_path, {"Row.swift": FLAG_GATED})) == ([], 0)
+
+
+def test_the_flag_definitions_are_not_gated_blocks(tmp_path):
+    assert cpp.scan(_tree(tmp_path, {"Where.swift": FLAG_DEFINITIONS, "Mode.swift": BOTH_FLAG_FORKS})) == ([], 0)
+
+
+def test_a_platform_variant_pick_of_views_gates_a_feature(tmp_path):
+    picked = _view("        PlatformVariant.pick(mac: Button(\"Remove\") {}, iOS: EmptyView())\n")
+    found, _ = cpp.scan(_tree(tmp_path, {"Row.swift": picked}))
+    assert _rules(found) == ["parity-gate"]
+    metric = _view("        Text(\"x\").frame(height: PlatformVariant.pick(mac: 30, iOS: 44))\n")
+    assert cpp.scan(_tree(tmp_path, {"Row.swift": metric})) == ([], 0)
+
+
+def test_the_gap_one_shape_a_platform_only_return_without_a_feature_token_fails(tmp_path):
+    found, _ = cpp.scan(_tree(tmp_path, {"SecureFormCard.swift": GAP_ONE}))
+    assert _rules(found) == ["parity-gate"] and found[0].startswith("App/SecureFormCard.swift:10:")
+    assert "SecureFormCard" in found[0]
+
+
+def test_the_gap_one_shape_with_an_entry_passes_and_without_the_gate_passes(tmp_path):
+    gate = {"file": "App/SecureFormCard.swift", "type": "SecureFormCard", "kind": "gap", "why": "gap 1", "count": 1}
+    assert cpp.scan(_tree(tmp_path, {"SecureFormCard.swift": GAP_ONE}, {"gates": [gate]})) == ([], 1)
+    shared = GAP_ONE.replace("        #if os(macOS)\n", "").replace("        #endif\n", "")
+    assert cpp.scan(_tree(tmp_path, {"SecureFormCard.swift": shared})) == ([], 0)
+
+
+def test_a_platform_assignment_or_event_modifier_or_branch_in_a_view_fails(tmp_path):
+    cases = {
+        "assign": "        #if os(macOS)\n        selection = nil\n        #endif\n",
+        "event": "        Text(\"x\")\n        #if os(macOS)\n        .onSubmit { send() }\n        #endif\n",
+        "branch": "        #if os(macOS)\n        if hasTag { Text(\"tag\") }\n        #endif\n",
+        "value": "        #if os(macOS)\n        true\n        #else\n        false\n        #endif\n",
+    }
+    for name, body in cases.items():
+        found, _ = cpp.scan(_tree(tmp_path, {"Row.swift": _view(body)}))
+        assert _rules(found) == ["parity-gate"], name
+
+
+def test_behaviour_outside_a_view_type_or_in_a_platform_only_member_or_type_passes(tmp_path):
+    model = GAP_ONE.replace("struct SecureFormCard: View", "struct SecureFormModel")
+    assert cpp.scan(_tree(tmp_path, {"Model.swift": model})) == ([], 0)
+    helper = _view("        Text(\"x\")\n", "struct Row: View {\n    #if os(macOS)\n    private func open() -> Int {\n        count = 1\n        return 2\n    }\n    #endif\n")
+    assert cpp.scan(_tree(tmp_path, {"Row.swift": helper})) == ([], 0)
+    whole_type = "#if os(macOS)\nstruct Probe: View {\n    var body: some View {\n        Text(\"x\")\n    }\n    func go() {\n        count = 1\n    }\n}\n#endif\n"
+    outer = "struct Row: View {\n    var body: some View {\n        Text(\"x\")\n    }\n}\n" + whole_type
+    assert cpp.scan(_tree(tmp_path, {"Row.swift": outer})) == ([], 0)
+
+
+def test_pure_modifier_gates_stay_chrome_with_the_behaviour_rule(tmp_path):
+    body = _view("        Text(\"x\")\n        #if os(macOS)\n        .padding(8)\n        .frame(minWidth: 480)\n        #else\n        .navigationBarTitleDisplayMode(.inline)\n        #endif\n")
+    assert cpp.scan(_tree(tmp_path, {"Row.swift": body})) == ([], 0)
