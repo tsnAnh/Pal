@@ -435,12 +435,6 @@
       "why": "gap 19: Mac commands lack New Group Chat and Kanban, and the Mac Groups header collapses while the iPhone one does not"
     },
     {
-      "mac": "MacInspector",
-      "iphone": "LibraryView",
-      "kind": "gap",
-      "why": "gap 4: the Mac Library filter has All, Media and Files and no Links"
-    },
-    {
       "mac": "InspectorHero",
       "iphone": "BotProfileView",
       "kind": "gap",

@@ -125,7 +125,7 @@ private struct InspectorTabs: View {
                 }
                 .scrollIndicators(.never)
             case .library:
-                LibraryView(model: library, showsChrome: false, filters: [.all, .media, .files])
+                LibraryView(model: library, showsChrome: false)
             }
         }
     }
