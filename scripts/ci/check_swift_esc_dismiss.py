@@ -3,7 +3,7 @@
 
 Every Mac popup closes with ESC through one stack (PalDesign ``EscapeStack``): a popup registers with ``.palEscape(``
 (layer, nested, policy, dismiss), sets its policy with ``.palEscapePolicy(``, and an in-content Cancel button takes
-``.palCancelShortcut()``. The presentation layers (``MacModalPanel``, ``MacSheetLayer``, ``MacDialogLayer``,
+``.palCancelShortcut()``. The presentation layers (``MacModalPanel``, ``MacSheetLayer``,
 ``macSheet``, ``macAlert`` / ``macConfirm``) register for their content, so a popup built on them gets ESC for free.
 
 Rules (each finding is ``path:line: rule-id: message``):
@@ -38,7 +38,6 @@ COMPONENTS = "Packages/PalDesign/Sources/PalDesign/Components/"
 SHARED_FILES = {
     "App/Mac/MacModalSupport.swift",
     "App/Mac/MacSheetLayer.swift",
-    "App/Mac/MacDialogLayer.swift",
     "App/Platform/MacSheet.swift",
     "App/Platform/PalAlert.swift",
     COMPONENTS + "MacDialog.swift",
@@ -49,7 +48,6 @@ SHARED_FILES = {
 }
 LAYER_HOOKS = {
     "App/Mac/MacModalSupport.swift": [".palEscape("],
-    "App/Mac/MacDialogLayer.swift": [".palEscape(.dialog"],
     "App/Mac/MacSheetLayer.swift": ["MacModalPanel(", "layer: .sheet"],
     COMPONENTS + "EscapeStack.swift": [".keyboardShortcut(.cancelAction)"],
 }

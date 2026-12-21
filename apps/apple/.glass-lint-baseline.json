@@ -21,7 +21,6 @@
   {"file": "App/Profile/TelegramView.swift", "rule": "glass-sheet-chrome", "text": ".padding(.bottom, 32)"},
   {"file": "App/Rooms/RoomSheets.swift", "rule": "glass-sheet-chrome", "text": ".padding(.bottom, 32)"},
   {"file": "App/ServiceSignIn/ServiceSignInView.swift", "rule": "glass-sheet-chrome", "text": "Button(\"Close\") { Task { await center.notNow() } }"},
-  {"file": "App/Settings/PreferenceScreens.swift", "rule": "glass-search-field", "text": "TextField(\"Search time zones\", text: $query)"},
   {"file": "App/Settings/SettingsScaffold.swift", "rule": "glass-sheet-chrome", "text": ".padding(.bottom, 32)"},
   {"file": "App/Settings/SettingsRootView.swift", "rule": "glass-sheet-chrome", "text": ".padding(.bottom, 24)"},
   {"file": "Packages/PalDesign/Sources/PalDesign/Components/SecretEntry.swift", "rule": "glass-sheet-chrome", "text": "Button(String(localized: \"Close\"), action: cancel)"}
