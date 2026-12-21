@@ -12,8 +12,12 @@ struct SlackGroup<Content: View>: View {
     var body: some View {
         VStack(alignment: .leading, spacing: PalMetrics.captionToCardGap) {
             if let caption {
-                SectionCaption(caption, accessibilityIdentifier: "\(identifier)Caption")
+                Text(caption)
+                    .hermesText(.sectionCaption)
+                    .foregroundStyle(Color(theme.palette.sectionCaption))
+                    .frame(maxWidth: .infinity, alignment: .leading)
                     .padding(.horizontal, PalMetrics.captionInset)
+                    .accessibilityIdentifier("\(identifier)Caption")
             }
             SlackCard { content() }
             if let footer {
