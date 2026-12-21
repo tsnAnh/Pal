@@ -287,7 +287,6 @@ extension StepFlowView {
                 .padding(.horizontal, 4)
             }
             .glassButtonStyle()
-            .buttonBorderShape(.capsule)
             .accessibilityIdentifier("stepFlowPage")
         }
     }

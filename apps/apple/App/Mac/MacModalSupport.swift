@@ -123,7 +123,6 @@ struct MacModalActions: View {
             .disabled(!canConfirm && !isBusy)
             .accessibilityIdentifier(confirmIdentifier)
         }
-        .buttonBorderShape(.capsule)
     }
 }
 

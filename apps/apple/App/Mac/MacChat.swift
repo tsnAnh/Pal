@@ -13,7 +13,7 @@ struct MacChatHeader: View {
 
     var body: some View {
         HStack(spacing: 12) {
-            Button { shell.showProfile() } label: {
+            Button { shell.showDetails() } label: {
                 HStack(spacing: 8) {
                     BotAvatarView(spec: bot.spec, size: 20 * 1.15, mood: mood)
                         .frame(width: 20, height: 20)

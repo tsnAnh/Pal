@@ -19,22 +19,16 @@ public extension View {
     @ViewBuilder
     func glassButtonStyle(prominent: Bool = false, tint: Color = PalTokens.textPrimary) -> some View {
         #if os(macOS)
-        if #available(macOS 26, *) {
-            if prominent {
-                buttonStyle(.glassProminent).tint(tint).foregroundStyle(PalTokens.content)
-            } else {
-                buttonStyle(.glass)
-            }
-        } else if prominent {
-            buttonStyle(.borderedProminent).tint(tint).foregroundStyle(PalTokens.content)
+        if prominent {
+            buttonStyle(.borderedProminent).tint(tint).foregroundStyle(PalTokens.content).buttonBorderShape(.automatic)
         } else {
-            buttonStyle(.bordered)
+            buttonStyle(.bordered).buttonBorderShape(.automatic)
         }
         #else
         if prominent {
-            buttonStyle(.glassProminent).tint(tint).foregroundStyle(PalTokens.content)
+            buttonStyle(.glassProminent).tint(tint).foregroundStyle(PalTokens.content).buttonBorderShape(.capsule)
         } else {
-            buttonStyle(.glass)
+            buttonStyle(.glass).buttonBorderShape(.capsule)
         }
         #endif
     }

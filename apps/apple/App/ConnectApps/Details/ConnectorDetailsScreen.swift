@@ -139,7 +139,6 @@ struct ConnectorDetailsScreen: View {
                 Text("Disconnect").frame(maxWidth: ConnectMetrics.inkButtonWidth, minHeight: ConnectMetrics.inkButtonHeight)
             }
             .glassButtonStyle()
-            .buttonBorderShape(.capsule)
             .disabled(model.isWorking)
             .accessibilityIdentifier("connectorDetailsDisconnect")
         } else if model.signInInProgress, ConnectMetrics.waitsInHeader {

@@ -220,13 +220,15 @@ private struct ViewerDocumentPage: View {
 
     private func markdown(_ items: [MarkdownLayoutItem]) -> some View {
         ScrollView {
-            LazyVStack(alignment: .leading, spacing: 8) {
-                ForEach(items) { item in
+            LazyVStack(alignment: .leading, spacing: 0) {
+                ForEach(Array(items.enumerated()), id: \.element.id) { index, item in
                     MarkdownItemView(item: item)
                         .equatable()
+                        .padding(.top, Self.gap(before: item, after: index > 0 ? items[index - 1] : nil))
                 }
-                if let note = document.note { ViewerDocumentNote(text: note) }
+                if let note = document.note { ViewerDocumentNote(text: note).padding(.top, 12) }
             }
+            .environment(\.markdownTypography, .document)
             .textSelection(.enabled)
             .environment(\.openURL, OpenURLAction(handler: route))
             .frame(maxWidth: Self.columnWidth, alignment: .leading)
@@ -235,6 +237,18 @@ private struct ViewerDocumentPage: View {
             .frame(maxWidth: .infinity)
         }
         .accessibilityIdentifier("documentViewerMarkdown")
+    }
+
+    private static func gap(before item: MarkdownLayoutItem, after previous: MarkdownLayoutItem?) -> CGFloat {
+        guard let previous else { return 0 }
+        if case .block(let block) = item, case .heading = block.kind { return 20 }
+        if isListBlock(previous) && isListBlock(item) { return 4 }
+        return 12
+    }
+
+    private static func isListBlock(_ item: MarkdownLayoutItem) -> Bool {
+        if case .block(let block) = item { return !block.lists.isEmpty }
+        return false
     }
 
     private func plainText(_ chunks: [DocumentTextChunk]) -> some View {

@@ -86,11 +86,8 @@ struct ChatLoadingSkeleton: View {
             .frame(maxWidth: .infinity)
             .padding(.bottom, ChatMetrics.senderSwitchGap)
             reply(Self.firstReply)
-            HStack(spacing: 0) {
-                Spacer(minLength: 0)
-                bar(fraction: 0.46, height: PlatformVariant.pick(mac: 36, iOS: 40), radius: ChatMetrics.bubbleRadius)
-            }
-            .padding(.top, ChatMetrics.senderSwitchGap)
+            bar(fraction: 0.46, height: PlatformVariant.pick(mac: 36, iOS: 40), radius: ChatMetrics.bubbleRadius, edge: .trailing)
+                .padding(.top, ChatMetrics.senderSwitchGap)
             reply(Self.secondReply)
                 .padding(.top, ChatMetrics.senderSwitchGap)
         }
@@ -112,11 +109,31 @@ struct ChatLoadingSkeleton: View {
         }
     }
 
-    private func bar(fraction: CGFloat, height: CGFloat, radius: CGFloat) -> some View {
-        RoundedRectangle(cornerRadius: radius, style: .continuous)
-            .fill(PalTokens.hover)
-            .frame(height: height)
-            .containerRelativeFrame(.horizontal, alignment: .leading) { width, _ in width * fraction }
+    private func bar(fraction: CGFloat, height: CGFloat, radius: CGFloat, edge: HorizontalEdge = .leading) -> some View {
+        FractionOfWidth(fraction: fraction, edge: edge) {
+            RoundedRectangle(cornerRadius: radius, style: .continuous)
+                .fill(PalTokens.hover)
+                .frame(height: height)
+        }
+    }
+}
+
+private struct FractionOfWidth: Layout {
+    let fraction: CGFloat
+    let edge: HorizontalEdge
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        let width = proposal.width ?? 0
+        let child = ProposedViewSize(width: width * fraction, height: proposal.height)
+        return CGSize(width: width, height: subviews.map { $0.sizeThatFits(child).height }.max() ?? 0)
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        let width = bounds.width * fraction
+        let origin = CGPoint(x: edge == .leading ? bounds.minX : bounds.maxX - width, y: bounds.minY)
+        for subview in subviews {
+            subview.place(at: origin, proposal: ProposedViewSize(width: width, height: bounds.height))
+        }
     }
 }
 

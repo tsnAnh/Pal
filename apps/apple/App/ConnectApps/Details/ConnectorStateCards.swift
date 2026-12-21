@@ -104,7 +104,6 @@ struct ConnectorInkButton: View {
             .frame(maxWidth: ConnectMetrics.inkButtonWidth, minHeight: ConnectMetrics.inkButtonHeight)
         }
         .glassButtonStyle(prominent: true)
-        .buttonBorderShape(.capsule)
         .disabled(isBusy)
         .accessibilityIdentifier(identifier)
     }
