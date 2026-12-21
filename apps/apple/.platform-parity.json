@@ -211,10 +211,52 @@
       "count": 2
     },
     {
+      "file": "App/Settings/BotComputerCards.swift",
+      "type": "ComputerResetCard",
+      "kind": "chrome",
+      "why": "Reset Computer is a destructive row on iPhone and a row with a Reset button on Mac; both reset the computer after the same confirmation",
+      "count": 2
+    },
+    {
+      "file": "App/Settings/BotModelsScreen.swift",
+      "type": "BotModelsScreen",
+      "kind": "chrome",
+      "why": "Mac has a Refresh button because it has no pull to refresh; both platforms reload the same list",
+      "count": 1
+    },
+    {
+      "file": "App/Settings/ClaudeLoginContent.swift",
+      "type": "ClaudeLoginHero",
+      "kind": "chrome",
+      "why": "Mac puts the sign-in button in the hero card; iPhone pins the same sign-in action at the bottom of the page",
+      "count": 1
+    },
+    {
+      "file": "App/Settings/DevicesScreen.swift",
+      "type": "DevicesSection",
+      "kind": "chrome",
+      "why": "device detail opens as a Mac sheet and as a pushed iPhone page; both offer Remove with the same system confirmation",
+      "count": 1
+    },
+    {
       "file": "App/Settings/DiagnosticsScreen.swift",
       "type": "FaultDetails",
       "kind": "chrome",
       "why": "iPhone fault details has a Share button; Mac copies from MacDiagnosticsSection",
+      "count": 1
+    },
+    {
+      "file": "App/Settings/ModelProviderRow.swift",
+      "type": "ModelProviderRow",
+      "kind": "chrome",
+      "why": "Mac shows Address and Remove as inline buttons; iPhone shows the same Address and Remove as rows under the provider",
+      "count": 2
+    },
+    {
+      "file": "App/Settings/ModelProvidersScreen.swift",
+      "type": "ModelProvidersScreen",
+      "kind": "chrome",
+      "why": "Mac has a Refresh button because it has no pull to refresh; both platforms reload the same list",
       "count": 1
     },
     {
@@ -225,31 +267,17 @@
       "count": 1
     },
     {
-      "file": "App/Settings/SettingsScaffold.swift",
-      "type": "SettingsActionRow",
-      "kind": "chrome",
-      "why": "Mac row is a plain button around MacRow; iPhone uses SettingsRow",
-      "count": 1
-    },
-    {
-      "file": "App/SidebarGroupDialogs.swift",
-      "type": "MoveToGroupSheet",
-      "kind": "chrome",
-      "why": "iPhone Move to Group sheet; Mac uses MoveToGroupMenu",
-      "count": 1
-    },
-    {
-      "file": "App/SidebarGroupDialogs.swift",
-      "type": "SidebarGroupDialogs",
-      "kind": "chrome",
-      "why": "iPhone new-group and rename alerts; Mac uses MacGroupName",
-      "count": 1
-    },
-    {
       "file": "App/Settings/PublicAccessScreen.swift",
       "type": "PublicAccessScreen",
       "kind": "chrome",
       "why": "same add action: a labelled button in the Mac page header, a plus icon in the iPhone nav bar",
+      "count": 1
+    },
+    {
+      "file": "App/Settings/SettingsScaffold.swift",
+      "type": "SettingsActionRow",
+      "kind": "chrome",
+      "why": "Mac row is a plain button around MacRow; iPhone uses SettingsRow",
       "count": 1
     },
     {
@@ -267,10 +295,38 @@
       "count": 1
     },
     {
-      "file": "App/Settings/DevicesScreen.swift",
-      "type": "DevicesSection",
+      "file": "App/Settings/UsageScreen.swift",
+      "type": "UsageRefreshButton",
       "kind": "chrome",
-      "why": "device detail opens as a Mac sheet and as a pushed iPhone page; both offer Remove with the same system confirmation",
+      "why": "Mac has a Refresh button because it has no pull to refresh; both platforms reload the same usage",
+      "count": 1
+    },
+    {
+      "file": "App/Settings/VaultEntryRow.swift",
+      "type": "VaultEntryRow",
+      "kind": "chrome",
+      "why": "Mac shows Edit and Remove as inline buttons; iPhone opens a system alert with the same Edit and Remove when the row is tapped",
+      "count": 2
+    },
+    {
+      "file": "App/Settings/VaultScreen.swift",
+      "type": "VaultScreen",
+      "kind": "chrome",
+      "why": "Mac adds an item with a labeled New item button; iPhone uses a plus toolbar button for the same sheet",
+      "count": 1
+    },
+    {
+      "file": "App/SidebarGroupDialogs.swift",
+      "type": "MoveToGroupSheet",
+      "kind": "chrome",
+      "why": "iPhone Move to Group sheet; Mac uses MoveToGroupMenu",
+      "count": 1
+    },
+    {
+      "file": "App/SidebarGroupDialogs.swift",
+      "type": "SidebarGroupDialogs",
+      "kind": "chrome",
+      "why": "iPhone new-group and rename alerts; Mac uses MacGroupName",
       "count": 1
     }
   ],
@@ -340,32 +396,12 @@
       "iphone": "AccountScreen"
     },
     {
-      "mac": "MacAccountCard",
-      "iphone": "AccountScreen"
-    },
-    {
       "mac": "OwnerIntroSheet",
       "iphone": "AccountScreen"
     },
     {
-      "mac": "MacChangePassword",
-      "iphone": "ChangePasswordScreen"
-    },
-    {
       "mac": "MacComputerSection",
       "iphone": "BotComputerScreen"
-    },
-    {
-      "mac": "MacGeneralSection",
-      "iphone": "AppearanceScreen"
-    },
-    {
-      "mac": "MacModelProvidersSection",
-      "iphone": "ModelProvidersScreen"
-    },
-    {
-      "mac": "MacProviderGroupCard",
-      "iphone": "ModelProvidersScreen"
     },
     {
       "mac": "MacProviderAddressEditor",
@@ -378,14 +414,6 @@
     {
       "mac": "MacSettingsSidebar",
       "iphone": "SettingsSheet"
-    },
-    {
-      "mac": "MacUsageSection",
-      "iphone": "UsageScreen"
-    },
-    {
-      "mac": "MacVaultSection",
-      "iphone": "VaultScreen"
     },
     {
       "mac": "MacMessageHoverBar",
@@ -484,6 +512,34 @@
       "iphone": "AttachmentIntake",
       "kind": "gap",
       "why": "gap 17: files drop onto the Mac composer; iPad has no file drop"
+    },
+    {
+      "mac": "AccountIdentitySection",
+      "iphone": "AccountIdentitySection"
+    },
+    {
+      "mac": "MacAboutYouCard",
+      "iphone": "AccountPhotoHero"
+    },
+    {
+      "mac": "MacBotKeyList",
+      "iphone": "BotKeysScreen"
+    },
+    {
+      "mac": "MacImportMemorySheet",
+      "iphone": "ImportMemoryScreen"
+    },
+    {
+      "mac": "MacImportMemoryRow",
+      "iphone": "ImportMemoryScreen"
+    },
+    {
+      "mac": "MacImportMemoryPresenter",
+      "iphone": "ImportMemoryScreen"
+    },
+    {
+      "mac": "MacTimeZoneGroup",
+      "iphone": "TimeZoneScreen"
     }
   ],
   "platformOnly": [
