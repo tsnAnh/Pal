@@ -272,9 +272,7 @@
     },
     {
       "mac": "MacMediaViewer",
-      "iphone": "MediaPlayerCover",
-      "kind": "gap",
-      "why": "gap 8: the Mac video viewer has Save as; the iPhone video cover has no Save or Share"
+      "iphone": "MediaPlayerCover"
     },
     {
       "mac": "MacComputerBar",
