@@ -377,9 +377,7 @@
     },
     {
       "mac": "MacChatHeader",
-      "iphone": "ChatOptionsMenu",
-      "kind": "gap",
-      "why": "gap 14: the Mac chat header menu has Find and Share template; the iPhone options menu has neither"
+      "iphone": "ChatOptionsMenu"
     },
     {
       "mac": "MacGroupName",

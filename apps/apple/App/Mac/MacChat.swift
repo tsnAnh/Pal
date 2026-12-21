@@ -1,15 +1,19 @@
 #if os(macOS)
 import PalDesign
 import PalRoster
+import PalSettings
 import SwiftUI
 
 struct MacChatHeader: View {
     let bot: BotRow
+    let router: AppRouter
     let activity: BotActivity
     let mood: AvatarMood
 
     @Environment(MacShell.self) private var shell
+    @Environment(ShortcutStore.self) private var shortcuts
     @Environment(\.macWindowControlsInset) private var leadingInset
+    @State private var optionsFrame = CGRect.zero
 
     var body: some View {
         HStack(spacing: 12) {
@@ -37,6 +41,11 @@ struct MacChatHeader: View {
             .accessibilityIdentifier("chatTitle")
             Spacer(minLength: 0)
             MacToolbarButton(
+                systemName: "ellipsis", label: String(localized: "Chat options"), identifier: "chatMenuButton",
+                isOn: shell.chatMenu != nil
+            ) { toggleOptions() }
+            .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { optionsFrame = $0 }
+            MacToolbarButton(
                 systemName: "sidebar.right", label: String(localized: "Details"), identifier: "detailsToggle",
                 isOn: shell.showsDetails
             ) { shell.toggleDetails() }
@@ -46,6 +55,29 @@ struct MacChatHeader: View {
         .frame(height: MacMetrics.topBarHeight)
         .background(PalTokens.content)
         .paneOverflowProbe("chat.header")
+    }
+
+    private func toggleOptions() {
+        guard shell.chatMenu == nil else {
+            shell.chatMenu = nil
+            return
+        }
+        shell.chatMenu = MacChatMenuRequest(
+            anchor: CGPoint(x: optionsFrame.maxX - MacMenuMetrics.width, y: optionsFrame.maxY + 4),
+            items: ChatMenuItem.available(in: router).map(popupItem)
+        )
+    }
+
+    private func popupItem(_ item: ChatMenuItem) -> MacPopupItem {
+        switch item {
+        case .find:
+            let chord = shortcuts.chord(for: .findInChat)?.glyphs.joined()
+            return MacPopupItem(title: item.title, symbol: item.symbol, identifier: item.identifier, value: chord) { shell.beginFind() }
+        case .shareTemplate:
+            return MacPopupItem(title: item.title, symbol: item.symbol, identifier: item.identifier) {
+                router.perform(.shareAsTemplate, botName: bot.name)
+            }
+        }
     }
 }
 
