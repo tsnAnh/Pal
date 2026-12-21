@@ -43,7 +43,7 @@ private struct ViewerPresentation: ViewModifier {
                 }
             }
             .fullCover(isPresented: Binding(get: { model.imageViewer != nil }, set: { if !$0 { model.closeImageViewer() } })) {
-                ChatImageViewer(model: model).environment(\.chatImageLoader, model.imageLoader)
+                ChatImageViewer(model: model, attach: attach, sent: sent).environment(\.chatImageLoader, model.imageLoader)
                     .zoomDestination((model.imageViewer?.current.id ?? shownImageID).map { .image(attachmentID: $0) })
             }
             .onChange(of: model.imageViewer?.current.id, initial: true) { _, id in

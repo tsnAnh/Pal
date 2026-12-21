@@ -61,31 +61,10 @@ private struct MacImageViewer: View {
     }
 
     private var composerView: some View {
-        ChatComposer(
-            botName: model.bot.displayName,
-            accent: model.chatAccent,
-            answersQuestion: false,
-            attachments: model.attachments,
-            slashItems: model.slashItems,
-            refreshSlashItems: { model.refreshSlashItems() },
-            fileRefResult: model.fileRefResult,
-            loadFileRefs: { model.loadFileRefs(word: $0) },
-            replyTarget: nil,
-            cancelReply: {},
-            canSend: model.canSendAttachments,
-            dictation: dictation,
-            draft: $composer.draft,
-            focused: $composerFocused,
-            send: { _, _ in submit() },
-            openVoiceMode: nil,
-            removeAttachment: { model.removeViewerAttachment($0) },
-            attachPhotos: attach.photos,
-            attachCapture: attach.capture,
-            attach: attach.intake,
-            prompt: composer.placeholder(title: state.title),
-            clearGlass: true
+        ViewerComposerBar(
+            model: model, attach: attach, title: state.title, composer: $composer, dictation: dictation,
+            focused: $composerFocused, removeAttachment: { model.removeViewerAttachment($0) }, submit: submit
         )
-        .frame(maxWidth: 680)
     }
 
     private func perform(_ action: ViewerAction) {

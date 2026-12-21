@@ -5,17 +5,21 @@ import SwiftUI
 
 struct ChatImageViewer: View {
     let model: ChatModel
+    let attach: ComposerAttachActions
+    let sent: () -> Void
 
     @Environment(\.hermesTheme) private var theme
+    @State private var composer = ViewerComposerState()
+    @State private var dictation = DictationController()
     @State private var zoom: CGFloat = 1
     @State private var loaded: ViewerLoadedImage?
     @State private var isSaving = false
     @State private var saveFailed = false
     @GestureState private var pinch: CGFloat = 1
     @FocusState private var focused: Bool
+    @FocusState private var composerFocused: Bool
 
     private static let swipeDistance: CGFloat = 60
-    private static let actions: [ViewerAction] = [.share, .copy, .download, .close]
 
     private var loadedImage: CGImage? {
         guard let loaded, loaded.id == model.imageViewer?.current.id else { return nil }
@@ -29,9 +33,10 @@ struct ChatImageViewer: View {
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity) // chat-row-alignment: ok full-screen viewer, not a chat row
             .background(Color(theme.palette.canvas))
+            .palSafeAreaBar(edge: .bottom) { composerBar }
             .phoneViewerToolbar(
                 title: title,
-                actions: Self.actions,
+                actions: model.imageViewer?.content.actions ?? [.close],
                 disabled: loadedImage == nil ? [.share, .copy, .download] : [],
                 identifierPrefix: "imageViewer",
                 saveSymbol: "arrow.down.to.line",
@@ -42,6 +47,7 @@ struct ChatImageViewer: View {
         .focused($focused)
         .focusEffectDisabled()
         .onAppear { focused = true }
+        .slashMenuOverlay()
         .onKeyPress(.leftArrow) { go(-1) }
         .onKeyPress(.rightArrow) { go(1) }
         .onKeyPress(.escape) {
@@ -59,8 +65,23 @@ struct ChatImageViewer: View {
         return String(localized: "\(state.index + 1) of \(state.images.count)")
     }
 
+    @ViewBuilder
+    private var composerBar: some View {
+        if let state = model.imageViewer {
+            ViewerComposerBar(
+                model: model, attach: attach, title: state.title, composer: $composer, dictation: dictation,
+                focused: $composerFocused, removeAttachment: { model.removeViewerAttachment($0) }, submit: submit
+            )
+        }
+    }
+
     private func perform(_ action: ViewerAction) {
         switch action {
+        case .edit:
+            guard let current = model.imageViewer?.current else { return }
+            composer.edit(current)
+            _ = model.stageViewerImage(current)
+            composerFocused = true
         case .share:
             if let loadedImage { ImageActions.share(loadedImage) }
         case .copy:
@@ -68,10 +89,18 @@ struct ChatImageViewer: View {
         case .download:
             save()
         case .close:
+            dictation.stop()
             model.closeImageViewer()
-        case .edit, .openInBrowser:
+        case .openInBrowser:
             break
         }
+    }
+
+    private func submit() {
+        dictation.stop()
+        model.dismissError()
+        model.sendFromViewer(composer)
+        sent()
     }
 
     private func save() {

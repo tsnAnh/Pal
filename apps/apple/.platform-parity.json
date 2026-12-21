@@ -252,9 +252,7 @@
     },
     {
       "mac": "MacImageViewer",
-      "iphone": "ChatImageViewer",
-      "kind": "gap",
-      "why": "gap 10: Mac edits an image with a prompt composer in the viewer; the iPhone cover has no Edit"
+      "iphone": "ChatImageViewer"
     },
     {
       "mac": "ViewerImagePhase",
