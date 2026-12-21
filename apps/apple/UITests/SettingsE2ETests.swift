@@ -190,11 +190,11 @@ final class SettingsE2ETests: SettingsE2ETestCase {
         openRow(app, "settingsBotNotificationsRow", screen: "botNotificationsScreen")
         let bot = element(app, "botNotifications-cho-ua")
         waitFor(bot, timeout: 30, "per bot toggle")
-        let initial = bot.value as? String ?? "1"
-        let flipped = initial == "1" ? "0" : "1"
+        let initial = bot.value as? String ?? "On"
+        let flipped = initial == "On" ? "Off" : "On"
         let other = element(app, "botNotifications-cho-dinh")
         waitFor(other, timeout: 10, "other bot toggle")
-        let otherInitial = other.value as? String ?? "1"
+        let otherInitial = other.value as? String ?? "On"
         bot.flip()
         waitValue(bot, flipped)
         settle(2)
