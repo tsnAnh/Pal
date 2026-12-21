@@ -4,9 +4,11 @@ import SwiftUI
 
 struct DeviceTile: View {
     let connector: DeviceConnectorID
+    var size = ConnectMetrics.tileSize
+    var radius = ConnectMetrics.tileRadius
 
     var body: some View {
-        ConnectTile { sourceRadius in
+        ConnectTile(size: size, radius: radius) { sourceRadius in
             AppTile(style: .filled(color), cornerRadius: sourceRadius) {
                 PalIcon(symbol, ink: .onFill)
                     .font(.ramp(iOS: .title3, mac: .title2, weight: .semibold))

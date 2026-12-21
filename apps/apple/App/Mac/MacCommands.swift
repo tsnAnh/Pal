@@ -35,7 +35,7 @@ struct MacCommands: Commands {
         CommandGroup(replacing: .sidebar) {
             item(.toggleSidebar) { shell.toggleSidebar() }
             item(.details) { shell.toggleDetails() }
-            item(.connectApps) { router.presentConnectApps() }
+            item(.connectApps) { router.openApps() }
         }
         CommandMenu("Bots") {
             item(.previousBot) { step(-1) }
@@ -128,7 +128,7 @@ struct MacShortcutsSheet: View {
             ]),
             MacShortcutSection(title: "Panels", rows: [
                 row(.details, "Details"),
-                row(.connectApps, "Connect apps")
+                row(.connectApps, "Apps")
             ]),
             MacShortcutSection(title: "Window", rows: [
                 MacShortcutRow(id: "fullScreen", title: "Full screen", chords: [["⌃", "⌘", "F"]])

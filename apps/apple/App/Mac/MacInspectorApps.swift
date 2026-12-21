@@ -14,7 +14,7 @@ struct InspectorAppsSection: View {
             InspectorSection(title: String(localized: "Connected apps"), identifier: "inspectorApps", first: first) {
                 ForEach(suggestions.apps) { app in
                     InspectorAppRow(app: app, botName: profile.displayName) {
-                        router.presentConnectApps(profile: profile.botName, focus: app.id)
+                        router.openApps(profile: profile.botName, focus: app.id)
                     }
                 }
             }

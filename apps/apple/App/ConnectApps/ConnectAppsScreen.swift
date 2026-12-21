@@ -4,17 +4,19 @@ import PalDesign
 import PalProtocol
 import SwiftUI
 
-struct ConnectAppsScreen: View {
+struct ConnectAppsScreen<Header: View>: View {
     @State var model: ConnectAppsModel
     let focus: String?
-    let close: () -> Void
+    let close: (() -> Void)?
+    let header: (CGFloat) -> Header
 
     @Environment(\.scenePhase) private var scenePhase
 
-    init(model: ConnectAppsModel, focus: String? = nil, close: @escaping () -> Void) {
+    init(model: ConnectAppsModel, focus: String? = nil, close: (() -> Void)?, @ViewBuilder header: @escaping (CGFloat) -> Header) {
         _model = State(initialValue: model)
         self.focus = focus
         self.close = close
+        self.header = header
     }
 
     var body: some View {
@@ -38,59 +40,11 @@ struct ConnectAppsScreen: View {
     @ViewBuilder
     private var chrome: some View {
         #if os(macOS)
-        if let connector = model.customConnector {
-            customConnectorChrome(connector)
-        } else {
-            listChrome
-        }
+        AppsMacRoot(model: model, reservesCloseButton: close != nil, header: header)
         #else
-        ConnectAppsPhoneRoot(model: model, close: close)
+        AppsPhoneRoot(model: model, close: close, header: header)
         #endif
     }
-
-    #if os(macOS)
-    @ViewBuilder
-    private var listChrome: some View {
-        if let route = model.openDetailsRoute {
-            detailsScreen(route)
-        } else {
-            VStack(spacing: 0) {
-                switch model.navigation.screen {
-                case .apps:
-                    ConnectAppsMacHeader(model: model)
-                    ConnectAppsList(model: model)
-                case .installed:
-                    ConnectAppsMacInstalled(model: model)
-                }
-            }
-            .preference(key: MacPanelCloseKey.self, value: MacPanelCloseOverride(hidden: !model.navigation.showsPanelClose))
-            .accessibilityElement(children: .contain)
-            .accessibilityIdentifier("connectApps")
-        }
-    }
-
-    @ViewBuilder
-    private func detailsScreen(_ route: ConnectorDetailsRoute) -> some View {
-        if let details = model.detailsModel(appID: route.appID) {
-            ConnectorDetailsScreen(model: details) { model.closeDetails() }
-        }
-    }
-
-    private func customConnectorChrome(_ connector: CustomConnectorModel) -> some View {
-        VStack(spacing: 0) {
-            Color.clear.frame(height: MacMetrics.topBarHeight)
-            CustomConnectorForm(model: connector, style: .mac) { Task { await model.leaveCustomConnector() } }
-        }
-        .overlay(alignment: .topLeading) {
-            SheetGlassButton(leading: .back, clear: true, accessibilityIdentifier: "customConnectorBackButton") {
-                Task { await model.leaveCustomConnector() }
-            }
-            .padding(.top, PalMetrics.macPanelCloseTopInset)
-            .padding(.leading, PalMetrics.macPanelCloseLeadingInset)
-        }
-        .preference(key: MacPanelCloseKey.self, value: MacPanelCloseOverride(hidden: true))
-    }
-    #endif
 }
 
 private struct ConnectAppsPresentations: ViewModifier {

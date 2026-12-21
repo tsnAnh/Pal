@@ -49,7 +49,7 @@ final class ConnectAppsPhoneE2ETests: ConnectAppsTestCase {
         waitFor(element(app, id: "connectAppsChips"), timeout: 20, "chip row")
         waitFor(app.buttons["connectApps-close"], timeout: 10, "close button")
         waitFor(element(app, id: "connectAppsSearch"), timeout: 10, "floating search")
-        XCTAssertTrue(app.staticTexts["Connect apps"].exists, "title")
+        XCTAssertTrue(app.staticTexts["Apps"].exists, "title")
     }
 
     private func selectChips(_ app: XCUIApplication) {

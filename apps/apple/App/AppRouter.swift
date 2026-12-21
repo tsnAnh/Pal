@@ -104,7 +104,7 @@ final class AppRouter {
         #endif
     }
 
-    func presentConnectApps(profile: String? = nil, focus appID: String? = nil, zoom: ZoomSource? = nil) {
+    func openApps(profile: String? = nil, focus appID: String? = nil, zoom: ZoomSource? = nil) {
         connectAppsProfile = profile
         connectAppsFocus = appID
         connectAppsZoom = zoom

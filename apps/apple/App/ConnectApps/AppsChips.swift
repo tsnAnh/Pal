@@ -2,50 +2,47 @@ import PalConnect
 import PalDesign
 import SwiftUI
 
-struct ConnectAppsChips: View {
+struct AppsChips: View {
     @Bindable var model: ConnectAppsModel
     let bar: ConnectChipBar
-
-    private var isSearching: Bool { !model.trimmedQuery.isEmpty }
+    let active: ConnectChip
+    let reduced: Bool
 
     var body: some View {
-        if !isSearching {
-            ScrollView(.horizontal) {
-                HStack(spacing: PalMetrics.chipSpacing) { chips }
-            }
-            .contentMargins(.horizontal, ConnectMetrics.paneMargin, for: .scrollContent)
-            .scrollIndicators(.hidden)
-            .palHorizontalEdgeFade()
-            .padding(.top, ConnectMetrics.chipsTop)
-            .padding(.bottom, 10)
-            .accessibilityElement(children: .contain)
-            .accessibilityIdentifier("connectAppsChips")
+        ScrollView(.horizontal) {
+            HStack(spacing: PalMetrics.chipSpacing) { chips }
         }
+        .contentMargins(.horizontal, AppsMetrics.margin, for: .scrollContent)
+        .scrollIndicators(.hidden)
+        .palHorizontalEdgeFade()
+        .padding(.top, ConnectMetrics.chipsTop)
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier("connectAppsChips")
     }
 
     @ViewBuilder
     private var chips: some View {
         chip(String(localized: "All"), .all, identifier: "all")
         chip(model.devices.thisDevice.title, .thisDevice, identifier: "device")
-        ForEach(bar.leading, id: \.self) { name in chip(name, .category(name), identifier: name) }
-        if !bar.more.isEmpty { moreMenu }
+        if !reduced {
+            ForEach(bar.leading, id: \.self) { name in chip(name, .category(name), identifier: name) }
+            if !bar.more.isEmpty { moreMenu }
+        }
     }
-
-    private func isSelected(_ value: ConnectChip) -> Bool { model.chip == value }
 
     private func chip(_ title: String, _ value: ConnectChip, identifier: String) -> some View {
         FilterChip(
-            title: title, isSelected: isSelected(value), selection: .ringed, isCompact: ConnectMetrics.compactChips,
+            title: title, isSelected: active == value, isCompact: ConnectMetrics.compactChips,
             accessibilityIdentifier: "connectAppsChip-\(identifier)"
         ) {
             model.selectChip(value)
         }
     }
 
-    private var moreSelected: Bool { bar.moreIsSelected(model.chip) }
+    private var moreSelected: Bool { bar.moreIsSelected(active) }
 
     private var moreTitle: String {
-        if moreSelected, case .category(let name) = model.chip { name } else { String(localized: "More") }
+        if moreSelected, case .category(let name) = active { name } else { String(localized: "More") }
     }
 
     private var moreMenu: some View {
@@ -54,14 +51,31 @@ struct ConnectAppsChips: View {
                 Button(name) { model.selectChip(.category(name)) }
             }
         } label: {
-            FilterChipLabel(
-                title: moreTitle, isSelected: moreSelected, trailingSymbol: "chevron.down", selection: .ringed, isCompact: ConnectMetrics.compactChips
-            )
+            FilterChipLabel(title: moreTitle, isSelected: moreSelected, trailingSymbol: "chevron.down", isCompact: ConnectMetrics.compactChips)
         }
         .menuStyle(.button)
         .buttonStyle(.plain)
         .menuIndicator(.hidden)
         .fixedSize()
         .accessibilityIdentifier("connectAppsChip-more")
+    }
+}
+
+struct AppsChipsSkeleton: View {
+    private let widths: [CGFloat] = [24, 60, 84, 90]
+
+    var body: some View {
+        HStack(spacing: PalMetrics.chipSpacing) {
+            ForEach(widths, id: \.self) { width in
+                AppsSkeletonShape(width: width)
+                    .padding(.horizontal, PalMetrics.chipHorizontalPadding)
+                    .frame(minHeight: ConnectMetrics.compactChips ? PalMetrics.chipCompactHeight : PalMetrics.chipHeight)
+                    .background(PalTokens.chipFill, in: Capsule())
+            }
+        }
+        .padding(.horizontal, AppsMetrics.margin)
+        .padding(.top, ConnectMetrics.chipsTop)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .accessibilityHidden(true)
     }
 }

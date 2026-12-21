@@ -3,7 +3,7 @@ import PalDesign
 import SwiftUI
 
 struct ConnectConnectedMark: View {
-    var title = ConnectMetrics.connectedTitle
+    var title = String(localized: "Connected")
 
     var body: some View {
         HStack(spacing: 6) {

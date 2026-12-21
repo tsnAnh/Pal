@@ -17,101 +17,84 @@ struct ConnectRowCache {
     let entries: [ConnectListEntry]
 }
 
-struct ConnectMacKey: Equatable {
+struct ConnectWorkbenchKey: Equatable {
     let rows: ConnectRowCache.Key
     let query: String
     let chip: ConnectChip
-    let device: DeviceSection
-    let keeping: Set<String>
+    let deviceRows: Int
 }
 
-struct ConnectMacSectionEntries: Identifiable {
-    let section: ConnectMacSection
+struct ConnectSectionEntries: Identifiable {
+    let section: ConnectSection
     let entries: [ConnectListEntry]
 
     var id: String { section.id }
 }
 
 struct ConnectInstalledItem: Identifiable {
-    enum Source {
-        case app(ConnectApp)
-        case device(DeviceConnectorID)
-    }
-
     let id: String
     let name: String
-    let source: Source
+    let entry: ConnectListEntry
 
-    var countLine: String { ConnectCountLine.text(connectors: 1) }
+    var app: ConnectApp { entry.app }
+
+    var needsSignIn: Bool { entry.row.needsSignIn }
 
     var subtitle: String {
-        if case .app(let app) = source, app.opensDetails { return app.accountLine ?? "" }
-        return countLine
-    }
-
-    var app: ConnectApp? {
-        if case .app(let app) = source { app } else { nil }
+        if needsSignIn { return entry.row.summary }
+        return app.opensDetails ? app.accountLine ?? "" : ConnectCountLine.text(connectors: 1)
     }
 }
 
-struct ConnectMacState {
+struct ConnectWorkbench {
     let chips: ConnectChipBar
-    let sections: [ConnectMacSectionEntries]
-    let deviceRows: [DeviceConnectorRow]
-    let installed: [ConnectInstalledItem]
+    let chip: ConnectChip
+    let desk: [ConnectListEntry]
+    let sections: [ConnectSectionEntries]
     let skills: [InstalledSkill]
     let privateSkills: [InstalledSkill]
+
+    var installed: [ConnectInstalledItem] {
+        desk.map { ConnectInstalledItem(id: $0.app.id, name: $0.row.name, entry: $0) }
+    }
+
+    var needsSignIn: Int { desk.filter(\.row.needsSignIn).count }
 }
 
-struct ConnectMacCache {
-    let key: ConnectMacKey
-    let state: ConnectMacState
+struct ConnectWorkbenchCache {
+    let key: ConnectWorkbenchKey
+    let workbench: ConnectWorkbench
 }
 
 extension ConnectAppsModel {
-    static let includesFeatured: Bool = {
-        #if os(iOS)
-        true
-        #else
-        false
-        #endif
-    }()
-
-    var macState: ConnectMacState {
+    var workbench: ConnectWorkbench {
         let entries = cachedEntries()
         let device = devices.thisDevice
-        let key = ConnectMacKey(rows: rowCacheKey, query: trimmedQuery, chip: chip, device: device, keeping: justConnected)
-        if let held = macCache, held.key == key { return held.state }
+        let bar = ConnectChipBar(rows: entries.map(\.row), categories: catalog.categories)
+        let active = bar.offers(chip) ? chip : ConnectChip.all
+        let key = ConnectWorkbenchKey(rows: rowCacheKey, query: trimmedQuery, chip: active, deviceRows: device.rows.count)
+        if let held = workbenchCache, held.key == key { return held.workbench }
         let perf = PalPerf.begin("connect.sections.main"); defer { perf.end() }
         sectionBuilds += 1
         let needle = key.query
         let matched = needle.isEmpty ? entries : entries.filter { ConnectCatalog.matches($0.app, needle: needle) }
         let byID = Dictionary(matched.map { ($0.row.id, $0) }, uniquingKeysWith: { first, _ in first })
-        let deviceRows = device.rows.filter { $0.state != .allowed }
-        let sections = ConnectMacLayout.sections(
-            rows: matched.map(\.row), categories: catalog.categories, chip: chip, isSearching: !needle.isEmpty,
-            device: (title: device.title, count: deviceRows.count), keeping: justConnected,
-            includesFeatured: Self.includesFeatured
+        let sections = ConnectAppsLayout.sections(
+            rows: matched.map(\.row), categories: catalog.categories, chip: active, isSearching: !needle.isEmpty,
+            device: (title: device.title, count: device.rows.count)
         )
-        .map { section in ConnectMacSectionEntries(section: section, entries: section.rows.compactMap { byID[$0.id] }) }
-        let installedApps = entries.filter { $0.row.state == .connected }.map {
-            ConnectInstalledItem(id: $0.app.id, name: $0.row.name, source: .app($0.app))
-        }
-        let installedDevices = device.rows.filter { $0.state == .allowed }.map {
-            ConnectInstalledItem(id: "device:\($0.id.rawValue)", name: $0.entry.title, source: .device($0.id))
-        }
-        let state = ConnectMacState(
-            chips: ConnectChipBar(rows: entries.map(\.row), categories: catalog.categories), sections: sections, deviceRows: deviceRows,
-            installed: installedApps + installedDevices, skills: catalog.matchingSkills(needle),
-            privateSkills: catalog.privateSkills
+        .map { section in ConnectSectionEntries(section: section, entries: section.rows.compactMap { byID[$0.id] }) }
+        let workbench = ConnectWorkbench(
+            chips: bar, chip: active, desk: entries.filter(\.row.isOnDesk), sections: sections,
+            skills: catalog.matchingSkills(needle), privateSkills: catalog.privateSkills
         )
-        macCache = ConnectMacCache(key: key, state: state)
-        return state
+        workbenchCache = ConnectWorkbenchCache(key: key, workbench: workbench)
+        return workbench
     }
 
-    func isExpanded(_ section: ConnectMacSection) -> Bool { expandedSections.contains(section.id) }
+    func isExpanded(_ section: ConnectSection) -> Bool { expandedSections.contains(section.id) }
 
-    func toggleExpanded(_ section: ConnectMacSection) {
+    func toggleExpanded(_ section: ConnectSection) {
         if !expandedSections.insert(section.id).inserted { expandedSections.remove(section.id) }
     }
 
@@ -120,7 +103,7 @@ extension ConnectAppsModel {
         chip = next
     }
 
-    func showSection(_ section: ConnectMacSection) {
+    func showSection(_ section: ConnectSection) {
         if let next = section.kind.chip { selectChip(next) }
     }
 

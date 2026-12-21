@@ -105,16 +105,15 @@ final class ConnectAppsModel {
     var setupRecords: [SetupProgressRecord] = []
     private(set) var mode: Mode = .list
     var chip = ConnectChip.all
-    var navigation = ConnectMacNavigation()
+    var navigation = ConnectNavigation()
     var expandedSections: Set<String> = []
     var showsAllInstalled = false
-    var rootDetails: ConnectorDetailsRoute?
-    var installedDetails: ConnectorDetailsRoute?
-    private(set) var justConnected: Set<String> = []
+    var details: ConnectorDetailsRoute?
+    private(set) var refreshFailed = false
     @ObservationIgnored private(set) var catalogRevision = 0
     @ObservationIgnored var detailsModels: [String: ConnectorDetailsModel] = [:]
     @ObservationIgnored var rowCache: ConnectRowCache?
-    @ObservationIgnored var macCache: ConnectMacCache?
+    @ObservationIgnored var workbenchCache: ConnectWorkbenchCache?
     @ObservationIgnored var rowBuilds = 0
     @ObservationIgnored var sectionBuilds = 0
     @ObservationIgnored private var openInterval: PerfInterval?
@@ -184,9 +183,7 @@ final class ConnectAppsModel {
 
     var trimmedQuery: String { query.trimmingCharacters(in: .whitespacesAndNewlines) }
 
-    var searchedApps: [ConnectApp] { catalog.matching(trimmedQuery) }
-
-    var searchedSkills: [InstalledSkill] { catalog.matchingSkills(trimmedQuery) }
+    var needsSignInCount: Int? { phase == .ready ? catalog.needsSignInCount : nil }
 
     func start() async {
         openInterval = PalPerf.begin("connect.open")
@@ -221,9 +218,11 @@ final class ConnectAppsModel {
     func reload() async {
         do {
             adopt(try await store.refreshed())
+            refreshFailed = false
             setupRecords = (try? await service.setupProgress()) ?? []
             Task { await probeT3Code() }
         } catch {
+            refreshFailed = true
             if catalog.apps.isEmpty { phase = .unavailable }
         }
     }
@@ -252,7 +251,6 @@ final class ConnectAppsModel {
             fail(app, "Couldn't connect \(app.name). Try again.")
         }
         await reload()
-        if catalog.apps.contains(where: { $0.id == app.id && $0.state == .connected }) { justConnected.insert(app.id) }
     }
 
     func beginMcpSignIn(_ app: ConnectApp, account: ConnectorAccountTarget? = nil) {
@@ -322,6 +320,6 @@ final class ConnectAppsModel {
     }
 
     func report(_ message: String) {
-        notice = ConnectNotice(title: "Connect apps", message: message)
+        notice = ConnectNotice(title: "Apps", message: message)
     }
 }

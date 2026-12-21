@@ -107,37 +107,26 @@ struct ConnectRowDivider: View {
 struct ConnectRows<Data: RandomAccessCollection, Row: View>: View where Data.Element: Identifiable {
     let data: Data
     let dividers: Bool
+    let dividerInset: CGFloat
     let row: (Data.Element) -> Row
 
-    init(_ data: Data, dividers: Bool = true, @ViewBuilder row: @escaping (Data.Element) -> Row) {
+    init(
+        _ data: Data, dividers: Bool = true, dividerInset: CGFloat = ConnectMetrics.dividerInset,
+        @ViewBuilder row: @escaping (Data.Element) -> Row
+    ) {
         self.data = data
         self.dividers = dividers
+        self.dividerInset = dividerInset
         self.row = row
     }
 
     var body: some View {
         VStack(spacing: 0) {
             ForEach(Array(data.enumerated()), id: \.element.id) { index, element in
-                if dividers, index > 0 { ConnectRowDivider() }
+                if dividers, index > 0 { ConnectRowDivider(inset: dividerInset) }
                 row(element)
             }
         }
-    }
-}
-
-struct ConnectGroup<Content: View>: View {
-    @ViewBuilder let content: Content
-
-    @Environment(\.hermesTheme) private var theme
-
-    var body: some View {
-        let shape = RoundedRectangle(cornerRadius: ConnectMetrics.groupRadius, style: .continuous)
-        VStack(spacing: 0) { content }
-            .frame(maxWidth: .infinity)
-            .background(Color(theme.palette.groupedCard), in: shape)
-            .overlay(shape.strokeBorder(Color(theme.palette.cardStroke), lineWidth: 1))
-            .clipShape(shape)
-            .padding(.horizontal, ConnectMetrics.groupMargin)
     }
 }
 
@@ -169,29 +158,5 @@ struct ConnectSectionTitle: View {
             .padding(.top, ConnectMetrics.sectionTitleTop)
             .padding(.bottom, ConnectMetrics.sectionTitleBottom)
             .contentShape(Rectangle())
-    }
-}
-
-struct ConnectInstalledIcon: View {
-    let item: ConnectInstalledItem
-
-    var body: some View {
-        switch item.source {
-        case .app(let app): ConnectorLogoTile(app: app, size: ConnectMetrics.tileSize, radius: ConnectMetrics.tileRadius)
-        case .device(let id): DeviceTile(connector: id)
-        }
-    }
-}
-
-extension ConnectMacSection {
-    var identifier: String {
-        switch kind {
-        case .connected: "connectAppsSection-connected"
-        case .needsAttention: "connectAppsSection-attention"
-        case .thisDevice: "connectAppsSection-device-this-device"
-        case .featured: "connectAppsSection-featured"
-        case .category(let name): "connectAppsSection-\(name)"
-        case .results: "connectAppsSection-results"
-        }
     }
 }

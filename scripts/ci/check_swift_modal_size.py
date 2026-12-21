@@ -15,7 +15,7 @@ Rules (each finding names the file, line and the fix):
 
 * modal-panel-size: ``MacModalPanel`` declares or is given a ``width:`` or ``height:``.
 * modal-root-frame: the root of a Mac modal view (``MacPalette``, ``MacCreateBot``, ``MacRenameBot``,
-  ``MacShortcutsSheet``, ``MacSettingsModal``, ``MacConnectAppsPanel``) has a literal ``.frame`` size.
+  ``MacShortcutsSheet``, ``MacSettingsModal``) has a literal ``.frame`` size.
 * modal-system-alert: ``.alert(`` or ``.confirmationDialog(`` in code that compiles for Mac.
 * modal-env-scope: an ``.overlay`` or ``.background`` follows ``.macModalEnvironment()`` in the same modifier
   chain. Environment flows only into the view it modifies, so a ``MacModalHost`` attached after it gets no window
@@ -51,7 +51,6 @@ MODAL_ROOTS = {
     "App/Mac/MacRenameBot.swift": "MacRenameBot",
     "App/Mac/MacCommands.swift": "MacShortcutsSheet",
     "App/Mac/MacSettings.swift": "MacSettingsModal",
-    "App/ConnectApps/ConnectAppsMacPanel.swift": "MacConnectAppsPanel",
 }
 OVERFLOW_SURFACES = {
     "App/Setup/StepFlowProgressViews.swift": ["StepFlowChecklist"],

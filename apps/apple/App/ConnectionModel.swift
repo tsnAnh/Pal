@@ -44,12 +44,7 @@ final class ConnectionModel {
     let localDeviceID: String?
     let cache: CacheStore
     @ObservationIgnored private(set) lazy var surfaces = SurfaceCache(store: cache) { [unowned self] in accountKey }
-    @ObservationIgnored private(set) lazy var connectCatalogWarmup = ConnectCatalogWarmup(
-        store: ConnectCatalogStore(
-            surfaces: surfaces, service: ConnectAppsService(rpc: ConnectionRPC(model: self), profile: nil), profile: nil,
-            account: { [unowned self] in accountKey }
-        )
-    )
+    @ObservationIgnored private(set) lazy var connectCatalogWarmup = ConnectCatalogWarmup(store: connectCatalogStore(profile: nil))
     #if os(macOS)
     @ObservationIgnored private(set) lazy var localEngine = LocalEngineModel(connection: self, diagnostics: diagnostics)
     #endif

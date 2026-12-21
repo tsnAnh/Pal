@@ -2,14 +2,6 @@ import PalConnect
 import PalDesign
 import SwiftUI
 
-struct SkillsCatalogEntry: View {
-    let onOpen: () -> Void
-
-    var body: some View {
-        ConnectSectionTitle(title: String(localized: "Skills"), identifier: "connectAppsSection-skillsCatalog", action: onOpen)
-    }
-}
-
 struct SkillsCatalogSheet: View {
     @State var model: SkillsCatalogModel
     let botName: String
