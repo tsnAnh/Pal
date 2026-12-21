@@ -36,6 +36,14 @@ struct AccountIdentitySection: View {
                         .padding(.trailing, PalMetrics.rowInset)
                         .accessibilityHidden(true)
                 }
+                .contextMenu {
+                    if !connection.userName.isEmpty {
+                        Button { Pasteboard.string = connection.userName } label: {
+                            Label("Copy account name", palIcon: "doc.on.doc")
+                        }
+                        .accessibilityIdentifier("settingsAccountCopy")
+                    }
+                }
                 LeadingSettingsRow(
                     title: String(localized: "Add Account"), leadingSpacing: 12, accessibilityIdentifier: "accountAddRow",
                     action: addAccount,
