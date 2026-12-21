@@ -1,141 +1,15 @@
-#if os(macOS)
-import AppKit
-import Foundation
-import Observation
 import PalDesign
 import PalSettings
 import SwiftUI
-
-@MainActor
-@Observable
-final class OwnerIntroModel {
-    enum Step {
-        case form
-        case crop(OwnerPhotoCropModel)
-        case saved
-    }
-
-    static let nameLimit = 80
-    static let savedGreetingDuration = Duration.milliseconds(1200)
-
-    struct Draft {
-        let jpeg: Data
-        let preview: CGImage
-    }
-
-    var name: String {
-        didSet {
-            if name.count > Self.nameLimit { name = String(name.prefix(Self.nameLimit)) }
-        }
-    }
-
-    private(set) var step = Step.form
-    private(set) var draft: Draft?
-    private(set) var isSaving = false
-    private(set) var photoProblem: String?
-    private(set) var saveProblem: String?
-
-    @ObservationIgnored private let owner: OwnerProfile
-    @ObservationIgnored private let finish: (_ saved: Bool) -> Void
-
-    init(owner: OwnerProfile, suggestedName: String, finish: @escaping (_ saved: Bool) -> Void) {
-        self.owner = owner
-        self.finish = finish
-        name = String(suggestedName.prefix(Self.nameLimit))
-    }
-
-    static func suggestedName(fullName: String) -> String {
-        fullName.split(whereSeparator: \.isWhitespace).first.map(String.init) ?? ""
-    }
-
-    var trimmedName: String { name.trimmingCharacters(in: .whitespacesAndNewlines) }
-
-    var canContinue: Bool { !isSaving && !trimmedName.isEmpty }
-
-    var letter: String { trimmedName.first(where: \.isLetter).map { String($0).uppercased() } ?? "" }
-
-    var greeting: String {
-        String(localized: "Nice to meet you, \(trimmedName).")
-    }
-
-    var photo: CGImage? { draft?.preview }
-
-    func choosePhoto() {
-        guard !isSaving, let url = MacOwnerPhotoPicker.chooseImage() else { return }
-        photoProblem = nil
-        Task {
-            guard let image = await MacOwnerPhotoPicker.loadImage(url) else {
-                photoProblem = OwnerPhotoCopy.unusable
-                return
-            }
-            step = .crop(OwnerPhotoCropModel(image: image) { [weak self] jpeg in try await self?.adopt(jpeg: jpeg) })
-        }
-    }
-
-    func removePhoto() {
-        guard !isSaving else { return }
-        draft = nil
-        photoProblem = nil
-    }
-
-    func cancelCrop() {
-        step = .form
-    }
-
-    func notNow() {
-        guard !isSaving else { return }
-        finish(false)
-    }
-
-    func escape() {
-        if case .crop = step { cancelCrop() } else { notNow() }
-    }
-
-    func save() async {
-        guard canContinue else { return }
-        isSaving = true
-        saveProblem = nil
-        photoProblem = nil
-        defer { isSaving = false }
-        do {
-            try await owner.setName(trimmedName)
-            if let draft, !(try await commit(photo: draft)) { return }
-        } catch is CancellationError {
-            return
-        } catch {
-            saveProblem = OwnerPhotoCopy.saveFailed
-            return
-        }
-        step = .saved
-        try? await Task.sleep(for: Self.savedGreetingDuration)
-        finish(true)
-    }
-
-    private func commit(photo draft: Draft) async throws -> Bool {
-        do {
-            try await owner.setPhoto(draft.jpeg)
-            return true
-        } catch let failure as SettingsFailure {
-            guard case .rejected(let code) = failure, code.hasPrefix("photo_") else { throw failure }
-            self.draft = nil
-            photoProblem = OwnerPhotoCopy.unusable
-            return false
-        }
-    }
-
-    private func adopt(jpeg: Data) async throws {
-        let preview = try await Task.detached(priority: .userInitiated) { try OwnerPhotoImage.decode(jpeg) }.value
-        draft = Draft(jpeg: jpeg, preview: preview)
-        photoProblem = nil
-        step = .form
-    }
-}
 
 struct OwnerIntroSheet: View {
     let model: OwnerIntroModel
 
     @Environment(\.hermesTheme) private var theme
     @FocusState private var nameFocused: Bool
+    @State private var choosingPhoto = false
+
+    private static let showsStepBar = PlatformVariant.pick(mac: true, iOS: false)
 
     var body: some View {
         SheetChrome(
@@ -147,32 +21,29 @@ struct OwnerIntroSheet: View {
             switch model.step {
             case .form: form
             case .crop(let crop):
-                MacOverflowScroll {
+                OwnerIntroScroll {
                     OwnerPhotoCropStep(model: crop, cancel: model.cancelCrop)
                         .padding(.top, 8)
+                        .padding(.horizontal, PlatformVariant.pick(mac: 0, iOS: PalMetrics.screenMargin))
                         .frame(maxWidth: .infinity)
                 }
             case .saved: saved
             }
         }
         .palEscapePolicy(EscapePolicy(blocking: .inFlight, when: model.isSaving))
+        .ownerPhotoPicker(isPresented: $choosingPhoto) { model.photoPicked($0) }
     }
 
     private var form: some View {
         VStack(spacing: 0) {
-            MacOverflowScroll {
+            OwnerIntroScroll {
                 VStack(alignment: .leading, spacing: 0) {
-                    SetupStepBar(step: 2, total: 2, identifier: "ownerIntroStep", maxWidth: .infinity)
-                    Text("Step 2 of 2")
-                        .font(.caption)
-                        .foregroundStyle(PalTokens.textSecondary)
-                        .padding(.top, 6)
-                        .accessibilityHidden(true)
+                    stepBar
                     Text("What should your bots call you?")
                         .font(.title.weight(.bold))
                         .foregroundStyle(PalTokens.textPrimary)
                         .fixedSize(horizontal: false, vertical: true)
-                        .padding(.top, 20)
+                        .padding(.top, Self.showsStepBar ? 20 : 6)
                         .accessibilityAddTraits(.isHeader)
                         .accessibilityIdentifier("ownerIntroTitle")
                     Text("They'll use this name when they talk to you. A photo is optional, and you can change both in Settings.")
@@ -208,8 +79,20 @@ struct OwnerIntroSheet: View {
         }
     }
 
+    @ViewBuilder
+    private var stepBar: some View {
+        #if os(macOS)
+        SetupStepBar(step: 2, total: 2, identifier: "ownerIntroStep", maxWidth: .infinity)
+        Text("Step 2 of 2")
+            .font(.caption)
+            .foregroundStyle(PalTokens.textSecondary)
+            .padding(.top, 6)
+            .accessibilityHidden(true)
+        #endif
+    }
+
     private var footer: some View {
-        HStack(spacing: SetupFooterMetrics.mac.buttonSpacing) {
+        HStack(spacing: SetupFooterMetrics.buttons(fillsWidth: false).buttonSpacing) {
             SetupQuietButton(title: String(localized: "Not now"), identifier: "ownerIntroNotNow") { model.notNow() }
                 .disabled(model.isSaving)
             Spacer(minLength: 0)
@@ -249,9 +132,9 @@ struct OwnerIntroSheet: View {
     private var photoPills: some View {
         HStack(spacing: 8) {
             if model.photo == nil {
-                pill("Add photo", icon: "camera", identifier: "ownerIntroAddPhoto", action: model.choosePhoto)
+                pill("Add photo", icon: "camera", identifier: "ownerIntroAddPhoto") { choosingPhoto = true }
             } else {
-                pill("Change photo", icon: "photo", identifier: "ownerIntroChangePhoto", action: model.choosePhoto)
+                pill("Change photo", icon: "photo", identifier: "ownerIntroChangePhoto") { choosingPhoto = true }
                 pill("Remove photo", icon: "trash", identifier: "ownerIntroRemovePhoto", action: model.removePhoto)
             }
         }
@@ -312,6 +195,19 @@ struct OwnerIntroSheet: View {
     }
 }
 
+private struct OwnerIntroScroll<Content: View>: View {
+    @ViewBuilder let content: Content
+
+    var body: some View {
+        #if os(macOS)
+        MacOverflowScroll { content }
+        #else
+        ScrollView { content }
+            .scrollDismissesKeyboard(.interactively)
+        #endif
+    }
+}
+
 private enum OwnerIntroBlob: CaseIterable, Identifiable {
     case pink
     case orange
@@ -336,4 +232,3 @@ private enum OwnerIntroBlob: CaseIterable, Identifiable {
         )
     }
 }
-#endif

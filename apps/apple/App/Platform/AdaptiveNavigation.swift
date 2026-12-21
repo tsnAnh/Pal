@@ -136,11 +136,13 @@ extension View {
 }
 
 extension View {
-    func fullCover<Content: View>(isPresented: Binding<Bool>, @ViewBuilder content: @escaping () -> Content) -> some View {
+    func fullCover<Content: View>(
+        isPresented: Binding<Bool>, onDismiss: (() -> Void)? = nil, @ViewBuilder content: @escaping () -> Content
+    ) -> some View {
         #if os(iOS)
-        fullScreenCover(isPresented: isPresented, content: content)
+        fullScreenCover(isPresented: isPresented, onDismiss: onDismiss, content: content)
         #else
-        sheet(isPresented: isPresented) {
+        sheet(isPresented: isPresented, onDismiss: onDismiss) {
             content().frame(minWidth: 560, idealWidth: 640, minHeight: 520, idealHeight: 680)
         }
         #endif

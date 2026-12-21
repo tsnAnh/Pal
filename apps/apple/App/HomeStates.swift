@@ -45,8 +45,49 @@ struct HomeEmptyBlock: View {
     }
 }
 
+struct HomeStateLayout {
+    let heroDiameter: CGFloat
+    let heroCellWidth: CGFloat
+    let heroSpacing: CGFloat
+    let heroNameGap: CGFloat
+    let heroNameBar: CGSize
+    let heroTopPadding: CGFloat
+    let heroBottomPadding: CGFloat
+    let rowAvatar: CGFloat
+    let rowGap: CGFloat
+    let rowInset: CGFloat
+    let rowVerticalPadding: CGFloat
+    let rowTitleBar: CGSize?
+    let rowLineHeight: CGFloat
+    let rowLineFractions: [CGFloat]
+    let captionTopPadding: CGFloat
+    let cardMargin: CGFloat
+
+    var textLeading: CGFloat { rowInset + rowAvatar + rowGap }
+
+    static let phone = HomeStateLayout(
+        heroDiameter: PalMetrics.heroDiameter,
+        heroCellWidth: PalMetrics.heroCellWidth,
+        heroSpacing: PalMetrics.heroSpacing,
+        heroNameGap: PalMetrics.heroNameGap,
+        heroNameBar: CGSize(width: 56, height: 12),
+        heroTopPadding: PalMetrics.heroTopPadding,
+        heroBottomPadding: PalMetrics.heroRowSpacing,
+        rowAvatar: PalMetrics.homeRowAvatarSlot,
+        rowGap: PalMetrics.homeRowGap,
+        rowInset: PalMetrics.homeRowInset,
+        rowVerticalPadding: PalMetrics.homeRowVerticalPadding,
+        rowTitleBar: CGSize(width: 120, height: 14),
+        rowLineHeight: 12,
+        rowLineFractions: [0.92, 0.78, 0.86, 0.64],
+        captionTopPadding: PalMetrics.screenMargin,
+        cardMargin: PalMetrics.screenMargin
+    )
+}
+
 struct HomeOfflineCard: View {
     let hasContent: Bool
+    var layout = HomeStateLayout.phone
 
     private var shape: RoundedRectangle { RoundedRectangle(cornerRadius: PalMetrics.cardRadius, style: .continuous) }
 
@@ -77,7 +118,7 @@ struct HomeOfflineCard: View {
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(PalTokens.elevated, in: shape)
         .overlay(shape.strokeBorder(PalTokens.borderStrong, lineWidth: 1))
-        .padding(.horizontal, PalMetrics.screenMargin)
+        .padding(.horizontal, layout.cardMargin)
         .padding(.bottom, PalMetrics.homeRowVerticalPadding)
         .accessibilityElement(children: .combine)
         .accessibilityIdentifier("homeOffline")
@@ -85,38 +126,58 @@ struct HomeOfflineCard: View {
 }
 
 struct HomeLoadingSkeleton: View {
-    private static let previewFractions: [CGFloat] = [0.92, 0.78, 0.86, 0.64]
+    var layout = HomeStateLayout.phone
 
     var body: some View {
         VStack(spacing: 0) {
-            HStack(spacing: PalMetrics.heroSpacing) {
-                ForEach(0..<3, id: \.self) { _ in
-                    VStack(spacing: PalMetrics.heroNameGap) {
-                        Circle().fill(PalTokens.hover).frame(width: PalMetrics.heroDiameter, height: PalMetrics.heroDiameter)
-                        bar(width: 56, height: 12)
-                    }
-                    .frame(width: PalMetrics.heroCellWidth)
+            HomeSkeletonHero(layout: layout)
+                .padding(.top, layout.heroTopPadding)
+                .padding(.bottom, layout.heroBottomPadding)
+            HomeSkeletonRows(layout: layout)
+        }
+        .frame(maxWidth: .infinity)
+    }
+}
+
+struct HomeSkeletonHero: View {
+    let layout: HomeStateLayout
+
+    var body: some View {
+        HStack(spacing: layout.heroSpacing) {
+            ForEach(0..<3, id: \.self) { _ in
+                VStack(spacing: layout.heroNameGap) {
+                    Circle().fill(PalTokens.hover).frame(width: layout.heroDiameter, height: layout.heroDiameter)
+                    HomeSkeletonBar(size: layout.heroNameBar)
                 }
+                .frame(width: layout.heroCellWidth)
             }
-            .padding(.top, PalMetrics.heroTopPadding)
-            .padding(.bottom, PalMetrics.heroRowSpacing)
-            ForEach(Self.previewFractions.indices, id: \.self) { index in
-                HStack(alignment: .top, spacing: PalMetrics.homeRowGap) {
-                    Circle().fill(PalTokens.hover).frame(width: PalMetrics.homeRowAvatarSlot, height: PalMetrics.homeRowAvatarSlot)
+        }
+        .accessibilityHidden(true)
+    }
+}
+
+struct HomeSkeletonRows: View {
+    let layout: HomeStateLayout
+
+    var body: some View {
+        VStack(spacing: 0) {
+            ForEach(layout.rowLineFractions.indices, id: \.self) { index in
+                HStack(alignment: layout.rowTitleBar == nil ? .center : .top, spacing: layout.rowGap) {
+                    Circle().fill(PalTokens.hover).frame(width: layout.rowAvatar, height: layout.rowAvatar)
                     VStack(alignment: .leading, spacing: 8) {
-                        bar(width: 120, height: 14)
+                        if let title = layout.rowTitleBar { HomeSkeletonBar(size: title) }
                         RoundedRectangle(cornerRadius: 6, style: .continuous)
                             .fill(PalTokens.hover)
-                            .frame(height: 12)
+                            .frame(height: layout.rowLineHeight)
                             .containerRelativeFrame(.horizontal, alignment: .leading) { width, _ in
-                                (width - PalMetrics.homeRowDividerInset - PalMetrics.homeRowInset) * Self.previewFractions[index]
+                                (width - layout.textLeading - layout.rowInset) * layout.rowLineFractions[index]
                             }
                     }
-                    .padding(.top, 4)
+                    .padding(.top, layout.rowTitleBar == nil ? 0 : 4)
                     Spacer(minLength: 0)
                 }
-                .padding(.horizontal, PalMetrics.homeRowInset)
-                .padding(.vertical, PalMetrics.homeRowVerticalPadding)
+                .padding(.horizontal, layout.rowInset)
+                .padding(.vertical, layout.rowVerticalPadding)
             }
             HStack(spacing: 8) {
                 ProgressView().controlSize(.small)
@@ -124,17 +185,21 @@ struct HomeLoadingSkeleton: View {
                     .font(.ramp(iOS: .footnote, mac: .caption))
                     .foregroundStyle(PalTokens.textTertiary)
             }
-            .padding(.top, PalMetrics.screenMargin)
+            .padding(.top, layout.captionTopPadding)
         }
         .frame(maxWidth: .infinity)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(Text("Loading bots"))
         .accessibilityIdentifier("homeLoading")
     }
+}
 
-    private func bar(width: CGFloat, height: CGFloat) -> some View {
+private struct HomeSkeletonBar: View {
+    let size: CGSize
+
+    var body: some View {
         RoundedRectangle(cornerRadius: 6, style: .continuous)
             .fill(PalTokens.hover)
-            .frame(width: width, height: height)
+            .frame(width: size.width, height: size.height)
     }
 }

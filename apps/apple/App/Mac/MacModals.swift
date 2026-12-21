@@ -11,6 +11,8 @@ struct MacModalHost: View {
     @Bindable var createBot: CreateBotModel
     @Bindable var importer: TemplateImportModel
     let hub: SettingsHub
+    let rooms: RoomsModel
+    let services: BotsServices
 
     @Environment(MacShell.self) private var shell
     @Environment(\.macWindowSize) private var windowSize
@@ -20,7 +22,7 @@ struct MacModalHost: View {
 
     init(
         connection: ConnectionModel, roster: RosterModel, router: AppRouter, hostPool: DeviceHostPool,
-        createBot: CreateBotModel, importer: TemplateImportModel, hub: SettingsHub
+        createBot: CreateBotModel, importer: TemplateImportModel, hub: SettingsHub, rooms: RoomsModel, services: BotsServices
     ) {
         self.connection = connection
         self.roster = roster
@@ -29,6 +31,8 @@ struct MacModalHost: View {
         self.createBot = createBot
         self.importer = importer
         self.hub = hub
+        self.rooms = rooms
+        self.services = services
     }
 
     var body: some View {
@@ -60,7 +64,7 @@ struct MacModalHost: View {
                 MacModalScrim(surface: .palette) { router.closeSearch() }
                 MacModalPanel(
                     size: .palette, motion: .palette, identifier: "searchPanel", closeIdentifier: "searchPanelClose", close: { router.closeSearch() },
-                    content: { MacPalette(roster: roster, router: router, hub: hub) }
+                    content: { MacPalette(roster: roster, router: router, hub: hub, rooms: rooms, services: services) }
                 )
             }
             if shell.showsAccountMenu, router.sheet == nil, !router.isSearching, !shell.showsShortcuts {
@@ -85,6 +89,9 @@ struct MacModalHost: View {
         .macMotion(.panel, value: shell.showsShortcuts)
         .macMotion(.panel, value: router.sheet)
         .macMotion(.palette, value: router.isSearching)
+        .onChange(of: router.isSearching) { _, searching in
+            if !searching { router.searchDidClose() }
+        }
         .macMotion(.panel, value: router.renamingBot)
         .macMotion(.panel, value: roster.groupsModel.prompt)
         .botManagementDialogs(roster: roster, router: router)
@@ -93,24 +100,8 @@ struct MacModalHost: View {
         .onChange(of: shell.showsAccountMenu) { _, shows in
             if shows { Task { await hub.refresh() } }
         }
-        .macConfirm(isPresented: $confirmingSignOut) {
-            MacDialogContent(
-                String(localized: "Sign out of Pal on this device?"),
-                actions: [
-                    MacDialogAction(String(localized: "Sign Out"), role: .destructive) { Task { await connection.signOut() } },
-                    MacDialogAction(String(localized: "Cancel"), role: .cancel)
-                ]
-            )
-        }
-        .macConfirm(isPresented: $confirmingAdd) {
-            MacDialogContent(
-                String(localized: "Signing in with another account replaces this one on this device."),
-                actions: [
-                    MacDialogAction(String(localized: "Continue"), role: .destructive) { Task { await connection.signOut() } },
-                    MacDialogAction(String(localized: "Cancel"), role: .cancel)
-                ]
-            )
-        }
+        .macConfirm(isPresented: $confirmingSignOut) { AccountConfirmation.signOut.dialog(for: connection) }
+        .macConfirm(isPresented: $confirmingAdd) { AccountConfirmation.addAccount.dialog(for: connection) }
     }
 
     private var createBotEscape: EscapePolicy {

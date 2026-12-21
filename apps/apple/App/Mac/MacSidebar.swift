@@ -1,4 +1,5 @@
 #if os(macOS)
+import PalBotProfile
 import PalDesign
 import PalDiagnostics
 import PalRoster
@@ -12,31 +13,31 @@ struct MacSidebar: View {
     @Environment(MacShell.self) private var shell
     @Environment(RoomsModel.self) private var rooms
 
+    private var availableRooms: [Room] { rooms.isAvailable ? rooms.rooms : [] }
+
+    private func content(hero: [BotRow]) -> HomeContent {
+        HomeRosterFacts(
+            pinned: hero,
+            listed: Array(MacShell.ordered(roster).dropFirst(hero.count)),
+            hasHidden: !roster.hiddenBots.isEmpty,
+            hasRooms: !availableRooms.isEmpty,
+            isLoaded: roster.isLoaded,
+            link: roster.link
+        ).content
+    }
+
     var body: some View {
         let hero = MacShell.hero(in: roster)
+        let state = content(hero: hero)
         VStack(spacing: 0) {
             topBar
-            if !hero.isEmpty {
-                MacHeroGrid(bots: hero, roster: roster, router: router)
-                    .padding(.top, 4)
-                    .padding(.horizontal, 12)
-                    .padding(.bottom, 12)
-            }
+            heroSection(hero, state: state)
             MacSidebarSearchButton { router.openSearch() }
                 .padding(.horizontal, 12)
                 .padding(.bottom, 8)
             ScrollView {
                 LazyVStack(spacing: 0) {
-                    SidebarRows(roster: roster, metrics: .mac, rowSpacing: 0, flat: Array(MacShell.ordered(roster).dropFirst(hero.count))) { bot, _ in
-                        MacBotRow(bot: bot, roster: roster, router: router)
-                    }
-                    if rooms.isAvailable, !rooms.rooms.isEmpty {
-                        MacRoomRows(rooms: rooms, roster: roster, router: router)
-                    }
-                    if !roster.hiddenBots.isEmpty {
-                        MacHiddenBots(roster: roster, router: router)
-                            .padding(.top, 6)
-                    }
+                    stateContent(state, hero: hero)
                 }
                 .boundedToColumn()
                 .padding(.horizontal, 8)
@@ -45,21 +46,55 @@ struct MacSidebar: View {
             .scrollIndicators(.never)
             .movesUpdatedBotsToTop(in: roster)
             .accessibilityIdentifier("rosterScreen")
-            .overlay {
-                if roster.isLoaded, roster.bots.isEmpty {
-                    ContentUnavailableView {
-                        Label("No bots yet", palIcon: "face.smiling")
-                    } description: {
-                        Text("Bots you create appear here.")
-                    }
-                }
-            }
             MacSidebarFooter(connection: connection, roster: roster, router: router)
         }
         .background(PalTokens.sidebar)
         .overlay(alignment: .trailing) { PalHairline(axis: .vertical) }
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("sidebarExpanded")
+    }
+
+    @ViewBuilder
+    private func heroSection(_ hero: [BotRow], state: HomeContent) -> some View {
+        if case .loading = state {
+            DelayedReveal(after: ChatLoading.delay) { HomeSkeletonHero(layout: .mac) }
+                .padding(.top, 4)
+                .padding(.bottom, 12)
+        } else if !hero.isEmpty {
+            MacHeroGrid(bots: hero, roster: roster, router: router)
+                .padding(.top, 4)
+                .padding(.horizontal, 12)
+                .padding(.bottom, 12)
+        }
+    }
+
+    @ViewBuilder
+    private func stateContent(_ state: HomeContent, hero: [BotRow]) -> some View {
+        switch state {
+        case .loading:
+            DelayedReveal(after: ChatLoading.delay) { HomeSkeletonRows(layout: .mac) }
+        case .unreachable:
+            HomeOfflineCard(hasContent: false, layout: .mac)
+        case .empty(let heroBots):
+            HomeEmptyBlock(hero: heroBots) { router.present(.createBot) }
+        case .roster(_, let offline):
+            if offline { HomeOfflineCard(hasContent: true, layout: .mac) }
+            list(hero: hero)
+        }
+    }
+
+    @ViewBuilder
+    private func list(hero: [BotRow]) -> some View {
+        SidebarRows(roster: roster, metrics: .mac, rowSpacing: 0, flat: Array(MacShell.ordered(roster).dropFirst(hero.count))) { bot, _ in
+            MacBotRow(bot: bot, roster: roster, router: router)
+        }
+        if !availableRooms.isEmpty {
+            MacRoomRows(rooms: rooms, roster: roster, router: router)
+        }
+        if !roster.hiddenBots.isEmpty {
+            MacHiddenBots(roster: roster, router: router)
+                .padding(.top, 6)
+        }
     }
 
     private var topBar: some View {
@@ -77,6 +112,27 @@ struct MacSidebar: View {
         .padding(.trailing, 12)
         .frame(height: MacMetrics.topBarHeight)
     }
+}
+
+extension HomeStateLayout {
+    static let mac = HomeStateLayout(
+        heroDiameter: MacMetrics.heroAvatar,
+        heroCellWidth: MacMetrics.heroTileWidth,
+        heroSpacing: 12,
+        heroNameGap: 4,
+        heroNameBar: CGSize(width: 36, height: 9),
+        heroTopPadding: 4,
+        heroBottomPadding: 12,
+        rowAvatar: MacMetrics.rowAvatar,
+        rowGap: MacMetrics.rowSpacing,
+        rowInset: MacMetrics.rowInset,
+        rowVerticalPadding: (MacMetrics.rowHeight - MacMetrics.rowAvatar) / 2,
+        rowTitleBar: nil,
+        rowLineHeight: 10,
+        rowLineFractions: [0.70, 0.58, 0.64, 0.46],
+        captionTopPadding: 14,
+        cardMargin: 0
+    )
 }
 
 struct MacToolbarButton<Glyph: View>: View {

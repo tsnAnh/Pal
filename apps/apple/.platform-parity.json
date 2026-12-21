@@ -190,13 +190,6 @@
       "count": 1
     },
     {
-      "file": "App/Rooms/RoomListRows.swift",
-      "type": "MacRoomsHeader",
-      "kind": "chrome",
-      "why": "Mac sidebar collapsible rooms header; iPhone shows rooms through RoomsHomeSection",
-      "count": 1
-    },
-    {
       "file": "App/Rooms/RoomView.swift",
       "type": "RoomView",
       "kind": "chrome",
@@ -250,13 +243,6 @@
       "type": "ModelProvidersScreen",
       "kind": "chrome",
       "why": "Mac has a Refresh button because it has no pull to refresh; both platforms reload the same list",
-      "count": 1
-    },
-    {
-      "file": "App/Settings/OwnerIntroPresenter.swift",
-      "type": "OwnerIntroPresenter",
-      "kind": "gap",
-      "why": "gap 18: the owner name and photo intro runs on Mac only; iPhone has no first-run owner intro",
       "count": 1
     },
     {
@@ -385,10 +371,6 @@
       "iphone": "AccountScreen"
     },
     {
-      "mac": "OwnerIntroSheet",
-      "iphone": "AccountScreen"
-    },
-    {
       "mac": "MacComputerSection",
       "iphone": "BotComputerScreen"
     },
@@ -429,16 +411,12 @@
       "iphone": "SearchHost"
     },
     {
-      "mac": "MacPalette",
-      "iphone": "SearchView",
-      "kind": "gap",
-      "why": "gap 13: search differs (Mac scope chips, iPhone Settings results) and group-chat, file and routine hits are unwired on both"
+      "mac": "MacScopeChips",
+      "iphone": "FilterChipBar"
     },
     {
-      "mac": "MacSidebar",
-      "iphone": "HomeView",
-      "kind": "gap",
-      "why": "gap 12: the Mac sidebar has no loading skeleton, offline card or empty Create a bot block (HomeStates)"
+      "mac": "MacPalette",
+      "iphone": "SearchView"
     },
     {
       "mac": "MacBotRow",
@@ -455,18 +433,6 @@
     {
       "mac": "MacSidebarFooter",
       "iphone": "HomeView"
-    },
-    {
-      "mac": "MacAccountMenu",
-      "iphone": "HomeView",
-      "kind": "gap",
-      "why": "gap 15: the Mac account menu has Usage, Add account and Log out; the iPhone account menu has Settings and Kanban only"
-    },
-    {
-      "mac": "MacCommands",
-      "iphone": "HomeView",
-      "kind": "gap",
-      "why": "gap 19: Mac commands lack New Group Chat and Kanban, and the Mac Groups header collapses while the iPhone one does not"
     },
     {
       "mac": "InspectorNotificationsSection",
@@ -570,6 +536,11 @@
       "type": "MacUpdatesSection",
       "kind": "os",
       "why": "app updates through Sparkle exist only for the downloaded Mac app"
+    },
+    {
+      "type": "MacCommands",
+      "kind": "os",
+      "why": "the menu bar and its keyboard shortcuts exist only on a Mac; iPhone reaches New Group Chat and Pal Kanban from the Home toolbar and account menu"
     },
     {
       "type": "MacShortcutSettingsSection",

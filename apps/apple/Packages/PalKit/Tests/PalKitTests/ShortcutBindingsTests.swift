@@ -12,6 +12,23 @@ struct ShortcutBindingsTests {
         for chord in chords { #expect(ChordPolicy.check(chord) == .ok) }
     }
 
+    @Test func newGroupChatAndKanbanShipWithTheirOwnRebindableChords() {
+        #expect(ShortcutAction.newGroupChat.defaultChord == KeyChord(key: "n", modifiers: [.command, .shift]))
+        #expect(ShortcutAction.kanban.defaultChord == KeyChord(key: "k", modifiers: [.command, .shift]))
+        #expect(ShortcutAction.newGroupChat.group == .general)
+        #expect(ShortcutAction.kanban.group == .view)
+        #expect(ShortcutAction(rawValue: "newGroupChat") == .newGroupChat)
+        #expect(ShortcutAction(rawValue: "kanban") == .kanban)
+
+        var bindings = ShortcutBindings()
+        #expect(bindings.occupant(of: ShortcutAction.newBot.defaultChord, excluding: .newGroupChat) == .action(.newBot))
+        bindings.assign(ShortcutAction.newBot.defaultChord, to: .newGroupChat)
+        #expect(bindings.chord(for: .newGroupChat) == ShortcutAction.newBot.defaultChord)
+        #expect(bindings.chord(for: .newBot) == nil)
+        bindings.reset(.newGroupChat)
+        #expect(bindings.chord(for: .newGroupChat) == ShortcutAction.newGroupChat.defaultChord)
+    }
+
     @Test func encodeDecodeRoundTripKeepsOverridesAndClears() {
         var bindings = ShortcutBindings()
         bindings.assign(cmdJ, to: .newBot)

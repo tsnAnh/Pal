@@ -38,6 +38,11 @@ public enum SearchDestination: Sendable, Hashable {
 public struct BotHit: Sendable, Hashable {
     public var botName: String
     public var displayName: String
+
+    public init(botName: String, displayName: String) {
+        self.botName = botName
+        self.displayName = displayName
+    }
 }
 
 public struct MessageHit: Sendable, Hashable {
@@ -48,6 +53,19 @@ public struct MessageHit: Sendable, Hashable {
     public var snippet: String
     public var role: String?
     public var timestamp: Date?
+
+    public init(
+        botName: String, botDisplayName: String, sessionID: String, title: String? = nil, snippet: String, role: String? = nil,
+        timestamp: Date? = nil
+    ) {
+        self.botName = botName
+        self.botDisplayName = botDisplayName
+        self.sessionID = sessionID
+        self.title = title
+        self.snippet = snippet
+        self.role = role
+        self.timestamp = timestamp
+    }
 }
 
 public struct GroupHit: Sendable, Hashable {
@@ -55,6 +73,13 @@ public struct GroupHit: Sendable, Hashable {
     public var name: String
     public var memberNames: [String]
     public var updatedAt: Date?
+
+    public init(roomID: String, name: String, memberNames: [String], updatedAt: Date? = nil) {
+        self.roomID = roomID
+        self.name = name
+        self.memberNames = memberNames
+        self.updatedAt = updatedAt
+    }
 }
 
 public struct FileHit: Sendable, Hashable {
@@ -77,6 +102,24 @@ public struct FileHit: Sendable, Hashable {
     public var size: Int?
     public var sessionID: String
     public var occurredAt: Date?
+
+    public init(
+        botName: String, botDisplayName: String, itemID: String, kind: Kind, title: String, subtitle: String, url: String? = nil,
+        assetRef: String? = nil, mime: String? = nil, size: Int? = nil, sessionID: String = "", occurredAt: Date? = nil
+    ) {
+        self.botName = botName
+        self.botDisplayName = botDisplayName
+        self.itemID = itemID
+        self.kind = kind
+        self.title = title
+        self.subtitle = subtitle
+        self.url = url
+        self.assetRef = assetRef
+        self.mime = mime
+        self.size = size
+        self.sessionID = sessionID
+        self.occurredAt = occurredAt
+    }
 }
 
 public struct RoutineHit: Sendable, Hashable {
@@ -88,6 +131,20 @@ public struct RoutineHit: Sendable, Hashable {
     public var promptPreview: String
     public var isEnabled: Bool
     public var nextRunAt: Date?
+
+    public init(
+        botName: String, botDisplayName: String, jobID: String, name: String, schedule: String, promptPreview: String = "",
+        isEnabled: Bool = true, nextRunAt: Date? = nil
+    ) {
+        self.botName = botName
+        self.botDisplayName = botDisplayName
+        self.jobID = jobID
+        self.name = name
+        self.schedule = schedule
+        self.promptPreview = promptPreview
+        self.isEnabled = isEnabled
+        self.nextRunAt = nextRunAt
+    }
 }
 
 public enum SearchItem: Sendable, Hashable, Identifiable {
