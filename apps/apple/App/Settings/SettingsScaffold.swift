@@ -35,10 +35,14 @@ struct SettingsPage<Trailing: View, Content: View>: View {
     @Environment(\.settingsHostedInWindow) private var hostedInWindow
     #endif
 
+    private var macPageIdentifier: String {
+        identifier.hasSuffix("Screen") ? String(identifier.dropLast("Screen".count)) : identifier
+    }
+
     var body: some View {
         #if os(macOS)
         if hostedInWindow {
-            MacSectionPage(title: title, identifier: identifier, accessory: { trailing }, content: { content })
+            MacSectionPage(title: title, identifier: macPageIdentifier, accessory: { trailing }, content: { content })
         } else {
             sheetBody
         }
