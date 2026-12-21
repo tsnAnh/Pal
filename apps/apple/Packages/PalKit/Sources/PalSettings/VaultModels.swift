@@ -128,3 +128,35 @@ public struct VaultEntry: Identifiable, Sendable, Equatable {
         return parts.isEmpty ? nil : parts.joined(separator: " · ")
     }
 }
+
+public enum VaultFilter: String, CaseIterable, Identifiable, Sendable {
+    case all
+    case logins
+    case apiKeys
+    case payments
+    case contact
+
+    public var id: Self { self }
+
+    public func includes(_ entry: VaultEntry) -> Bool {
+        switch self {
+        case .all: true
+        case .logins: entry.kind == .login
+        case .apiKeys: entry.kind == .apiKey
+        case .payments: entry.kind == .payment
+        case .contact: entry.kind == .address
+        }
+    }
+
+    public static func counts(in entries: [VaultEntry]) -> [VaultFilter: Int] {
+        Dictionary(uniqueKeysWithValues: allCases.map { filter in (filter, entries.count(where: filter.includes)) })
+    }
+
+    public func visible(in entries: [VaultEntry], matching query: String) -> [VaultEntry] {
+        let needle = query.trimmingCharacters(in: .whitespacesAndNewlines)
+        return entries.filter { entry in
+            includes(entry)
+                && (needle.isEmpty || entry.title.localizedStandardContains(needle) || (entry.subtitle?.localizedStandardContains(needle) ?? false))
+        }
+    }
+}
