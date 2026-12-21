@@ -110,7 +110,7 @@ struct SettingsTag: View {
 
     var body: some View {
         Text(text)
-            .font(.system(size: 12, weight: .medium))
+            .font(.caption.weight(.medium))
             .foregroundStyle(foreground)
             .padding(.horizontal, 9)
             .padding(.vertical, 3)

@@ -160,20 +160,20 @@ struct AppearancePreview: View {
             let size = proxy.size
             ZStack(alignment: .topLeading) {
                 look.background
-                bar(look.bar, x: 0.09, y: 0.12, width: 0.42, height: 0.12, in: size)
-                bar(look.accent, x: 0.44, y: 0.33, width: 0.48, height: 0.16, in: size)
-                bar(look.bar, x: 0.09, y: 0.55, width: 0.30, height: 0.13, in: size)
-                bar(look.bar, x: 0.09, y: 0.77, width: 0.82, height: 0.14, in: size)
+                bar(look.bar, CGRect(x: 0.09, y: 0.12, width: 0.42, height: 0.12), in: size)
+                bar(look.accent, CGRect(x: 0.44, y: 0.33, width: 0.48, height: 0.16), in: size)
+                bar(look.bar, CGRect(x: 0.09, y: 0.55, width: 0.30, height: 0.13), in: size)
+                bar(look.bar, CGRect(x: 0.09, y: 0.77, width: 0.82, height: 0.14), in: size)
             }
         }
         .clipShape(RoundedRectangle(cornerRadius: AppearanceTileMetrics.previewRadius, style: .continuous))
         .accessibilityHidden(true)
     }
 
-    private func bar(_ color: Color, x: CGFloat, y: CGFloat, width: CGFloat, height: CGFloat, in size: CGSize) -> some View {
+    private func bar(_ color: Color, _ unit: CGRect, in size: CGSize) -> some View {
         RoundedRectangle(cornerRadius: 6, style: .continuous)
             .fill(color)
-            .frame(width: size.width * width, height: size.height * height)
-            .offset(x: size.width * x, y: size.height * y)
+            .frame(width: size.width * unit.width, height: size.height * unit.height)
+            .offset(x: size.width * unit.minX, y: size.height * unit.minY)
     }
 }

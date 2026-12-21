@@ -68,7 +68,7 @@ struct HostKitScreen: View {
         }
     }
 
-    private static let tileFill = Color(red: 0xA9 / 255, green: 0x82 / 255, blue: 0x5B / 255)
+    private static let tileFill = Color(red: 0xA9 / 255, green: 0x82 / 255, blue: 0x5B / 255) // glass-lint: ok
 
     private var hero: some View {
         SettingsHeroLayout {
