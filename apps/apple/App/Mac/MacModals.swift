@@ -97,24 +97,8 @@ struct MacModalHost: View {
         .onChange(of: shell.showsAccountMenu) { _, shows in
             if shows { Task { await hub.refresh() } }
         }
-        .macConfirm(isPresented: $confirmingSignOut) {
-            MacDialogContent(
-                String(localized: "Sign out of Pal on this device?"),
-                actions: [
-                    MacDialogAction(String(localized: "Sign Out"), role: .destructive) { Task { await connection.signOut() } },
-                    MacDialogAction(String(localized: "Cancel"), role: .cancel)
-                ]
-            )
-        }
-        .macConfirm(isPresented: $confirmingAdd) {
-            MacDialogContent(
-                String(localized: "Signing in with another account replaces this one on this device."),
-                actions: [
-                    MacDialogAction(String(localized: "Continue"), role: .destructive) { Task { await connection.signOut() } },
-                    MacDialogAction(String(localized: "Cancel"), role: .cancel)
-                ]
-            )
-        }
+        .macConfirm(isPresented: $confirmingSignOut) { AccountConfirmation.signOut.dialog(for: connection) }
+        .macConfirm(isPresented: $confirmingAdd) { AccountConfirmation.addAccount.dialog(for: connection) }
     }
 
     private var createBotEscape: EscapePolicy {

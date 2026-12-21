@@ -12,6 +12,7 @@ struct HomeView: View {
     @Environment(\.hermesTheme) private var theme
     @Environment(RoomsModel.self) private var rooms
     @Environment(SettingsHub.self) private var hub
+    @State private var confirmation: AccountConfirmation?
 
     private var shownRooms: [Room] { rooms.isAvailable ? rooms.rooms : [] }
 
@@ -29,6 +30,7 @@ struct HomeView: View {
             ToolbarItem(placement: .leadingBar) {
                 HomeAccountButton(
                     entries: HomeAccountEntry.entries(for: router.capabilities),
+                    usageValue: hub.usageHeadline,
                     initial: hub.owner.initial(fallback: connection.userInitial),
                     photo: hub.owner.photo,
                     link: roster.link,
@@ -73,6 +75,10 @@ struct HomeView: View {
         .onChange(of: scenePhase) { _, phase in
             if phase == .active { roster.nudge() }
         }
+        .task(id: scenePhase) {
+            if scenePhase == .active { await hub.refreshUsageIfStale() }
+        }
+        .macAlert(item: $confirmation) { $0.dialog(for: connection) }
         .botManagementDialogs(roster: roster, router: router)
     }
 
@@ -119,15 +125,21 @@ struct HomeView: View {
 
     private func open(_ entry: HomeAccountEntry) {
         switch entry {
+        case .usage: router.presentSettings(destination: .usage)
         case .settings: router.present(.settings)
         case .kanban: router.presentKanban()
+        case .addAccount: confirmation = .addAccount
+        case .logOut: confirmation = .signOut
         }
     }
 }
 
 enum HomeAccountEntry: CaseIterable, Identifiable {
+    case usage
     case settings
     case kanban
+    case addAccount
+    case logOut
 
     var id: Self { self }
 
@@ -137,61 +149,67 @@ enum HomeAccountEntry: CaseIterable, Identifiable {
 
     private func isOffered(by capabilities: Set<AppCapability>) -> Bool {
         switch self {
-        case .settings: true
+        case .usage, .settings, .addAccount, .logOut: true
         case .kanban: capabilities.contains(.kanban)
         }
     }
 
+    var startsSessionGroup: Bool { self == .addAccount }
+
     var title: LocalizedStringKey {
         switch self {
+        case .usage: "Usage"
         case .settings: "Settings"
         case .kanban: "Pal Kanban"
+        case .addAccount: "Add account"
+        case .logOut: "Log out"
         }
     }
 
     var symbol: String {
         switch self {
+        case .usage: "chart.bar"
         case .settings: "gearshape"
         case .kanban: "rectangle.split.3x1"
+        case .addAccount: "person.badge.plus"
+        case .logOut: "rectangle.portrait.and.arrow.right"
         }
     }
 
     var accessibilityIdentifier: String {
         switch self {
+        case .usage: "accountMenuUsage"
         case .settings: "accountMenuSettings"
         case .kanban: "kanbanButton"
+        case .addAccount: "accountMenuAdd"
+        case .logOut: "accountMenuLogout"
         }
     }
 }
 
 private struct HomeAccountButton: View {
     let entries: [HomeAccountEntry]
+    let usageValue: String?
     let initial: String
     let photo: CGImage?
     let link: GatewayLink
     let open: (HomeAccountEntry) -> Void
 
     var body: some View {
-        Group {
-            if entries.count > 1 {
-                Menu {
-                    ForEach(entries) { entry in
-                        Button { open(entry) } label: { Label(entry.title, palIcon: entry.symbol) }
-                            .accessibilityIdentifier(entry.accessibilityIdentifier)
-                    }
-                } label: {
-                    face
+        Menu {
+            ForEach(entries) { entry in
+                if entry.startsSessionGroup { Divider() }
+                Button { open(entry) } label: {
+                    Label(entry.title, palIcon: entry.symbol)
+                    if entry == .usage, let usageValue { Text(usageValue) }
                 }
-            } else {
-                Button { open(.settings) } label: { face }
+                .accessibilityIdentifier(entry.accessibilityIdentifier)
             }
+        } label: {
+            UserAvatarView(initial: initial, photo: photo, link: link)
         }
         .accessibilityLabel(Text("Account and settings"))
         .accessibilityIdentifier("userAvatarButton")
-    }
-
-    private var face: some View {
-        UserAvatarView(initial: initial, photo: photo, link: link)
     }
 }
 

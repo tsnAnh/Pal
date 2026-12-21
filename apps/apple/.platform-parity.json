@@ -412,12 +412,6 @@
       "iphone": "HomeView"
     },
     {
-      "mac": "MacAccountMenu",
-      "iphone": "HomeView",
-      "kind": "gap",
-      "why": "gap 15: the Mac account menu has Usage, Add account and Log out; the iPhone account menu has Settings and Kanban only"
-    },
-    {
       "mac": "MacCommands",
       "iphone": "HomeView",
       "kind": "gap",
