@@ -144,14 +144,21 @@ struct SettingsHeroLabel: View {
 struct SettingsHeroValue: View {
     let text: String
     var monospaced = false
+    var compact = false
     var identifier: String?
 
     @ScaledMetric(relativeTo: .largeTitle) private var size = SettingsHeroMetrics.versionSize
 
+    private var font: Font {
+        compact
+            ? .system(.title2, design: monospaced ? .monospaced : .default, weight: .bold)
+            : .system(size: size, weight: .bold, design: monospaced ? .monospaced : .default)
+    }
+
     var body: some View {
         Text(text.isEmpty ? " " : text)
-            .font(.system(size: size, weight: .bold, design: monospaced ? .monospaced : .default))
-            .tracking(-1)
+            .font(font)
+            .tracking(compact ? 0 : -1)
             .foregroundStyle(PalTokens.textPrimary)
             .multilineTextAlignment(.center)
             .minimumScaleFactor(0.5)

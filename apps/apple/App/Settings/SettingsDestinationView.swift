@@ -77,12 +77,7 @@ struct SettingsDestinationView: View {
             #endif
         case .hostUpdate: HostUpdateScreen(hub: hub, back: back)
         case .hermesService: PalServiceScreen(hub: hub, back: back)
-        case .publicAccess:
-            #if os(macOS)
-            MacPublicAccessSection(hub: hub)
-            #else
-            PublicAccessScreen(hub: hub, back: back)
-            #endif
+        case .publicAccess: PublicAccessScreen(hub: hub, back: back)
         case .hostKit: HostKitScreen(hub: hub, back: back)
         case .claudeLogin:
             #if os(macOS)
