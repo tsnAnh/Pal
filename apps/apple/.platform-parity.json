@@ -211,13 +211,6 @@
       "count": 1
     },
     {
-      "file": "App/Settings/OwnerIntroPresenter.swift",
-      "type": "OwnerIntroPresenter",
-      "kind": "gap",
-      "why": "gap 18: the owner name and photo intro runs on Mac only; iPhone has no first-run owner intro",
-      "count": 1
-    },
-    {
       "file": "App/Settings/SettingsScaffold.swift",
       "type": "SettingsActionRow",
       "kind": "chrome",
@@ -306,10 +299,6 @@
     },
     {
       "mac": "MacAccountCard",
-      "iphone": "AccountScreen"
-    },
-    {
-      "mac": "OwnerIntroSheet",
       "iphone": "AccountScreen"
     },
     {

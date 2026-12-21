@@ -85,7 +85,7 @@ class E2ETestCase: XCTestCase {
     private static let macAppBundleID = "dev.tsnanh.pal.development"
     private static let platformLaunchArguments = ["-ApplePersistenceIgnoreState", "YES"]
     #else
-    private static let platformLaunchArguments: [String] = []
+    private static let platformLaunchArguments = ["-hermes-test-skip-owner-intro"]
     #endif
 
     #if os(macOS)

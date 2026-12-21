@@ -19,18 +19,21 @@ private struct OwnerIntroPresenter: ViewModifier {
         let pending: Bool
     }
 
-    #if os(macOS)
-    private static let forcedByLaunch = ProcessInfo.processInfo.arguments.contains("-hermes-test-owner-intro")
-
     private struct GreetingTrigger: Equatable {
         let run: LocalFirstRun
         let introPending: Bool
         let rosterLoaded: Bool
     }
 
+    private static let forcedByLaunch = ProcessInfo.processInfo.arguments.contains("-hermes-test-owner-intro")
+    private static let skippedByLaunch = ProcessInfo.processInfo.arguments.contains("-hermes-test-skip-owner-intro")
+    private static let asksWithoutLocalSetup = PlatformVariant.pick(mac: false, iOS: !skippedByLaunch)
+
     @State private var intro: OwnerIntroModel?
 
-    private var isPending: Bool { connection.ownerIntroPending || Self.forcedByLaunch }
+    private var isPending: Bool {
+        connection.ownerIntroPending || Self.forcedByLaunch || Self.asksWithoutLocalSetup
+    }
 
     private var trigger: Trigger {
         Trigger(account: connection.accountKey, connected: connection.isConnected, pending: isPending)
@@ -43,7 +46,10 @@ private struct OwnerIntroPresenter: ViewModifier {
                 greetIfFirstRunIsDone()
             }
             .macSheet(isPresented: Binding(get: { intro != nil }, set: { if !$0 { intro?.escape() } }), size: .stepper) {
-                if let intro { OwnerIntroSheet(model: intro) }
+                if let intro {
+                    OwnerIntroSheet(model: intro)
+                        .interactiveDismissDisabled(intro.blocksSwipeDismissal)
+                }
             }
     }
 
@@ -60,10 +66,7 @@ private struct OwnerIntroPresenter: ViewModifier {
             connection.ownerIntroHandled()
             return
         }
-        intro = OwnerIntroModel(
-            owner: hub.owner,
-            suggestedName: OwnerIntroModel.suggestedName(fullName: NSFullUserName())
-        ) { _ in
+        intro = OwnerIntroModel(owner: hub.owner, suggestedName: OwnerIntroModel.deviceSuggestedName) { _ in
             store.dismiss()
             intro = nil
             connection.ownerIntroHandled()
@@ -83,16 +86,4 @@ private struct OwnerIntroPresenter: ViewModifier {
         }
         connection.localFirstRunSettled()
     }
-    #else
-    private var trigger: Trigger {
-        Trigger(account: connection.accountKey, connected: connection.isConnected, pending: false)
-    }
-
-    func body(content: Content) -> some View {
-        content.task(id: trigger) {
-            guard connection.isConnected else { return }
-            await hub.owner.load()
-        }
-    }
-    #endif
 }
