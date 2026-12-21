@@ -43,7 +43,7 @@ enum ChatMenuItem: CaseIterable, Identifiable {
     var title: String {
         switch self {
         case .find: String(localized: "Find in Chat")
-        case .shareTemplate: String(localized: "Share as Template…")
+        case .shareTemplate: BotProfileWording.shareAsTemplate
         }
     }
 

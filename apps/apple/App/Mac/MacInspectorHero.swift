@@ -63,7 +63,7 @@ private struct InspectorActions: View {
             Menu {
                 Button { creation = routines.creationModel() } label: { Label("New Routine…", palIcon: "plus") }
                     .accessibilityIdentifier("routinesNewButton")
-                Button { Task { await profile.shareTemplate() } } label: { Label("Share as Template", palIcon: "square.and.arrow.up") }
+                Button { Task { await profile.shareTemplate() } } label: { Label(BotProfileWording.shareAsTemplate, palIcon: "square.and.arrow.up") }
                     .disabled(profile.isSharing)
                     .accessibilityIdentifier("profileShareButton")
                 Divider()

@@ -12,7 +12,7 @@ struct ProfileConfigureCard: View {
     var body: some View {
         GroupedCard(accessibilityIdentifier: "profileConfigureCard") {
             SettingsRow.navigate(
-                String(localized: "Model"),
+                BotProfileWording.modelRow,
                 value: model.profile?.model,
                 icon: .symbol("cpu"),
                 accessibilityIdentifier: "profileModelRow"

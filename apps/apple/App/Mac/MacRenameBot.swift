@@ -30,7 +30,7 @@ struct MacRenameBot: View {
                         onSubmit: save
                     )
                 }
-                Text("Chats, files and routines stay with the bot.")
+                Text(BotProfileWording.renameFootnote)
                     .hermesText(.footnoteCaption)
                     .foregroundStyle(PalTokens.textSecondary)
                     .padding(.leading, Self.avatarSize + 12)

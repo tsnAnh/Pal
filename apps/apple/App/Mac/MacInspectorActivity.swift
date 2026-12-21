@@ -25,7 +25,7 @@ struct InspectorActivity: View {
             InspectorSection(title: String(localized: "Model"), identifier: "inspectorModel") {
                 InspectorLinkRow(identifier: "profileModelRow", router: router, route: .botModel(botName: botName)) {
                     InspectorRowIcon("cpu")
-                    InspectorRowText(title: String(localized: "Model, effort and backups"), subtitle: profile.profile?.model)
+                    InspectorRowText(title: BotProfileWording.modelRow, subtitle: profile.profile?.model)
                     InspectorChevron()
                 }
             }
@@ -33,7 +33,7 @@ struct InspectorActivity: View {
             InspectorSection(title: String(localized: "Configure bot"), identifier: "inspectorConfigure") {
                 InspectorLinkRow(identifier: "profileComputerRow", router: router, route: .computer(botName: botName)) {
                     InspectorRowIcon("display")
-                    InspectorRowText(title: String(localized: "Bot's computer"), subtitle: profile.computer?.text)
+                    InspectorRowText(title: BotProfileWording.computerRow, subtitle: profile.computer?.text)
                     InspectorChevron()
                 }
                 InspectorLinkRow(identifier: "profileKeysRow", router: router, route: .botKeys(botName: botName)) {
@@ -126,7 +126,7 @@ private struct InspectorNotificationsSection: View {
     var body: some View {
         InspectorSection(title: String(localized: "Notifications"), identifier: "inspectorNotifications") {
             InspectorRow(identifier: "profileNotificationsRow", action: nil) {
-                Text("Notify me when this Bot is done").font(.body).foregroundStyle(PalTokens.textPrimary)
+                Text(BotProfileWording.notificationsCaption).font(.body).foregroundStyle(PalTokens.textPrimary)
                 Spacer(minLength: 8)
                 Toggle("Notifications", isOn: Binding(get: { profile.notificationsOn }, set: { profile.setNotifications($0) }))
                     .labelsHidden()

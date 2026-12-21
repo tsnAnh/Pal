@@ -436,9 +436,7 @@
     },
     {
       "mac": "InspectorNotificationsSection",
-      "iphone": "BotProfileView",
-      "kind": "gap",
-      "why": "gap 6: copy drifts between the Mac inspector and the iPhone profile (Model row, Computer, Notifications caption, rename footnote)"
+      "iphone": "BotProfileView"
     },
     {
       "mac": "InspectorRoutineRow",
