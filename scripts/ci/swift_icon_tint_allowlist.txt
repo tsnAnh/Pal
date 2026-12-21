@@ -7,3 +7,5 @@ App/HomeRow.swift:icon-custom-ink: bot activity glyph is secondary or the orange
 App/Kanban/KanbanTileView.swift:icon-custom-ink: chip glyph matches the chip's tone text colour, a status colour the app already uses for state
 App/Platform/DropOverlay.swift:icon-custom-ink: drop glyph takes the bot-accent ink, or secondary for a neutral tint (chatAccent, allowed on small shapes)
 App/Settings/PublicAccessScreen.swift:icon-custom-ink: probe result glyph is green, orange or red by severity, status colours the app already uses for state
+App/Settings/ClaudeLoginContent.swift:icon-custom-ink: sign-in badge glyph on a status-tone disc, a contrast pair with its fill
+Packages/PalDesign/Sources/PalDesign/Components/PalSettingsKit.swift:icon-custom-ink: icon tile glyph takes the tile tone text colour, a contrast pair with its soft fill

@@ -38,20 +38,15 @@ struct SettingsDestinationView: View {
             #else
             EmptyView()
             #endif
-        case .account:
+        case .account: AccountScreen(hub: hub, connection: connection, open: context.open, back: back)
+        case .changePassword:
             #if os(macOS)
-            MacAccountSection(hub: hub, connection: connection)
+            EmptyView()
             #else
-            AccountScreen(hub: hub, connection: connection, open: context.open, back: back)
+            ChangePasswordScreen(hub: hub, connection: connection, back: back)
             #endif
-        case .changePassword: ChangePasswordScreen(hub: hub, connection: connection, back: back)
         case .apps: SettingsAppsHost(hub: hub, hostPool: context.hostPool, back: back)
-        case .usage:
-            #if os(macOS)
-            MacUsageSection(hub: hub)
-            #else
-            UsageScreen(hub: hub, back: back)
-            #endif
+        case .usage: UsageScreen(hub: hub, back: back)
         case .botModels: BotModelsScreen(hub: hub, back: back)
         case .modelProviders:
             #if os(macOS)
@@ -89,12 +84,7 @@ struct SettingsDestinationView: View {
             PublicAccessScreen(hub: hub, back: back)
             #endif
         case .hostKit: HostKitScreen(hub: hub, back: back)
-        case .claudeLogin:
-            #if os(macOS)
-            MacClaudeLoginSection(hub: hub)
-            #else
-            ClaudeLoginScreen(hub: hub, back: back)
-            #endif
+        case .claudeLogin: ClaudeLoginScreen(hub: hub, back: back)
         case .githubToken: GitHubTokenScreen(hub: hub, back: back)
         case .devices: DevicesScreen(hub: hub, connection: connection, back: back)
         case .notifications, .botNotifications: BotNotificationsScreen(hub: hub, back: back)
