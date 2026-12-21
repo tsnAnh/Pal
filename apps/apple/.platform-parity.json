@@ -396,12 +396,6 @@
       "why": "gap 13: search differs (Mac scope chips, iPhone Settings results) and group-chat, file and routine hits are unwired on both"
     },
     {
-      "mac": "MacSidebar",
-      "iphone": "HomeView",
-      "kind": "gap",
-      "why": "gap 12: the Mac sidebar has no loading skeleton, offline card or empty Create a bot block (HomeStates)"
-    },
-    {
       "mac": "MacBotRow",
       "iphone": "HomeRow"
     },
