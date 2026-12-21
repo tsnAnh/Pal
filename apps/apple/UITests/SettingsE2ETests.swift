@@ -102,14 +102,14 @@ final class SettingsE2ETests: SettingsE2ETestCase {
         let app = signedIn(resetCredentials: true)
         openSettings(app)
         let identifiers = [
-            "settingsAccountRow", "settingsUsageRow", "settingsVaultRow", "settingsConnectAppsRow", "settingsTimeZoneAutoToggle", "settingsTimeZoneRow",
+            "settingsAccountRow", "settingsUsageRow", "settingsVaultRow", "settingsAppsRow", "settingsTimeZoneRow",
         ]
         for identifier in identifiers {
             waitFor(element(app, identifier), timeout: 15, identifier)
         }
         let belowTheFold = [
             "settingsImportMemoryRow", "settingsBotComputerRow", "settingsDevicesRow", "settingsNotificationsToggle", "settingsAppearanceRow",
-            "settingsLanguageRow", "settingsHapticsRow", "settingsDataSharingRow", "settingsFeedbackRow", "settingsSignOutRow",
+            "settingsDataSharingRow", "settingsFeedbackRow", "settingsSignOutRow",
         ]
         for identifier in belowTheFold {
             _ = scrollTo(app, identifier)
@@ -125,7 +125,7 @@ final class SettingsE2ETests: SettingsE2ETestCase {
     func test01bConnectAppsRowOpensTheConnectAppsSheet() throws {
         let app = signedIn()
         openSettings(app)
-        scrollTo(app, "settingsConnectAppsRow").tap()
+        scrollTo(app, "settingsAppsRow").tap()
         waitFor(element(app, "connectApps"), timeout: 20, "connect apps sheet")
         shot(app, "settings-connect-apps")
     }
@@ -154,6 +154,7 @@ final class SettingsE2ETests: SettingsE2ETestCase {
     func test03TimeZoneAutomaticTogglePersistsOnTheGateway() throws {
         var app = signedIn()
         openSettings(app)
+        openRow(app, "settingsTimeZoneRow", screen: "timeZoneScreen")
         let toggle = element(app, "settingsTimeZoneAutoToggle")
         waitFor(toggle, timeout: 20, "time zone toggle")
         let initial = toggle.value as? String ?? "0"
@@ -163,12 +164,15 @@ final class SettingsE2ETests: SettingsE2ETestCase {
         settle(2.5)
         app = relaunchSignedIn()
         openSettings(app)
+        openRow(app, "settingsTimeZoneRow", screen: "timeZoneScreen")
         let reloaded = element(app, "settingsTimeZoneAutoToggle")
         waitFor(reloaded, timeout: 20, "time zone toggle after relaunch")
         waitValue(reloaded, flipped)
-        let zone = element(app, "settingsTimeZoneRow")
-        XCTAssertFalse(zone.label.isEmpty, "the device zone is shown")
-        XCTAssertFalse(zone.label.contains("_"), "underscores read as spaces: \(zone.label)")
+        if flipped == "1" {
+            let zone = element(app, "settingsTimeZoneRow")
+            XCTAssertFalse(zone.label.isEmpty, "the device zone is shown")
+            XCTAssertFalse(zone.label.contains("_"), "underscores read as spaces: \(zone.label)")
+        }
         reloaded.flip()
         waitValue(reloaded, initial)
     }
@@ -293,14 +297,12 @@ final class SettingsE2ETests: SettingsE2ETestCase {
     func test11DataSharingAndHapticsPersist() throws {
         var app = signedIn()
         openSettings(app)
-        openRow(app, "settingsHapticsRow", screen: "hapticsScreen")
-        let haptics = element(app, "hapticsToggle")
-        waitFor(haptics, timeout: 10, "haptics toggle")
+        openRow(app, "settingsAppearanceRow", screen: "appearanceScreen")
+        let haptics = scrollTo(app, "hapticsToggle")
         XCTAssertEqual(haptics.value as? String, "1")
         haptics.flip()
         settle()
-        goBack(app, from: "hapticsScreen")
-        XCTAssertTrue(app.buttons["settingsHapticsRow"].label.contains("Off"), app.buttons["settingsHapticsRow"].label)
+        goBack(app, from: "appearanceScreen")
         openRow(app, "settingsDataSharingRow", screen: "dataSharingScreen")
         let enabled = element(app, "dataSharingEnabledToggle")
         waitFor(enabled, timeout: 20, "sharing toggle")
@@ -310,15 +312,17 @@ final class SettingsE2ETests: SettingsE2ETestCase {
         settle(2)
         app = relaunchSignedIn()
         openSettings(app)
-        XCTAssertTrue(app.buttons["settingsHapticsRow"].label.contains("Off"), "haptics preference survived")
+        openRow(app, "settingsAppearanceRow", screen: "appearanceScreen")
+        XCTAssertEqual(scrollTo(app, "hapticsToggle").value as? String, "0", "haptics preference survived")
+        goBack(app, from: "appearanceScreen")
         openRow(app, "settingsDataSharingRow", screen: "dataSharingScreen")
         let reloaded = element(app, "dataSharingEnabledToggle")
         waitFor(reloaded, timeout: 20, "sharing toggle after relaunch")
         wait(for: [XCTNSPredicateExpectation(predicate: NSPredicate(format: "value == %@", initial == "1" ? "0" : "1"), object: reloaded)], timeout: 15)
         reloaded.flip()
         goBack(app, from: "dataSharingScreen")
-        openRow(app, "settingsHapticsRow", screen: "hapticsScreen")
-        element(app, "hapticsToggle").flip()
+        openRow(app, "settingsAppearanceRow", screen: "appearanceScreen")
+        scrollTo(app, "hapticsToggle").flip()
     }
 
     func test12AccountShowsTheSignedInAccountAndGuardsSwitching() throws {

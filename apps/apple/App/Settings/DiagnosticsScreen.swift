@@ -217,7 +217,7 @@ struct MacDiagnosticsSection: View {
     @State private var confirmingClear = false
 
     var body: some View {
-        MacSectionPage(section: .diagnostics) {
+        MacSectionPage(destination: .diagnostics) {
             HStack(spacing: 8) {
                 Button(DiagnosticsCopy.copyAll) { Pasteboard.string = model.allText }
                     .glassButtonStyle()

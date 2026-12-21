@@ -21,7 +21,7 @@ struct MacComputerSection: View {
     }
 
     var body: some View {
-        MacSectionPage(section: .computer) {
+        MacSectionPage(destination: .botComputer) {
             devicesCard
             computerCard
         }

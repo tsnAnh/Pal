@@ -29,6 +29,10 @@ final class HostUpdateModel {
 
     var isUpdating: Bool { following }
 
+    static func cachedCheck(in surfaces: SurfaceCache) -> HostUpdateCheck? {
+        surfaces.remembered(HostUpdateCheck.self, surfaceKey)
+    }
+
     func load() async {
         if let stored = await client.result() {
             switch stored {

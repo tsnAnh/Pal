@@ -12,7 +12,7 @@ struct MacServerSection: View {
     private static let sinceFormat = Date.FormatStyle(date: .abbreviated, time: .shortened)
 
     var body: some View {
-        MacSectionPage(section: .server) {
+        MacSectionPage(destination: .hermesService) {
             if let service, let host {
                 content(service: service, host: host)
             } else {

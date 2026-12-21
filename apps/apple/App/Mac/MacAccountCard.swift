@@ -7,7 +7,7 @@ struct MacAccountSection: View {
     let connection: ConnectionModel
 
     var body: some View {
-        MacSectionPage(section: .account) {
+        MacSectionPage(destination: .account) {
             MacAccountCard(hub: hub, connection: connection)
         }
     }

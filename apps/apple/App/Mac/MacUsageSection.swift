@@ -15,8 +15,7 @@ struct MacUsageSection: View {
     }
 
     var body: some View {
-        MacSectionPage(
-            section: .usage,
+        MacSectionPage(destination: .usage,
             accessory: {
                 Button("Refresh") { Task { await model.refresh(api: hub.api) } }
                     .glassButtonStyle()

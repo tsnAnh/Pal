@@ -43,8 +43,7 @@ struct MacPublicAccessSection: View {
     }
 
     var body: some View {
-        MacSectionPage(
-            section: .publicAccess,
+        MacSectionPage(destination: .publicAccess,
             accessory: {
                 if model.canManage {
                     Button("Add address") { adding = true }
@@ -74,8 +73,7 @@ struct MacVaultSection: View {
     }
 
     var body: some View {
-        MacSectionPage(
-            section: .vault,
+        MacSectionPage(destination: .vault,
             accessory: {
                 Button("New item") { adding = true }
                     .glassButtonStyle(prominent: true)

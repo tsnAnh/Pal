@@ -8,6 +8,8 @@ struct AppearanceScreen: View {
     let back: () -> Void
 
     @Environment(AppearanceStore.self) private var appearance
+    @Environment(\.openURL) private var openURL
+    @AppStorage(SettingsDefaults.hapticsKey) private var hapticsEnabled = true
 
     private static let top: [AppearanceMode] = [.followSystem, .light, .dark]
     private static let bottom: [AppearanceMode] = [.black]
@@ -28,6 +30,28 @@ struct AppearanceScreen: View {
                 row(Self.bottom)
             }
             .padding(.horizontal, PalMetrics.screenMargin)
+            GroupedCard(accessibilityIdentifier: "appearanceLanguageCard") {
+                SettingsRow.navigate(
+                    String(localized: "Language"), value: LanguageName.current, accessibilityIdentifier: "settingsLanguageRow"
+                ) {
+                    if let url = SystemSettings.notificationSettingsURL { openURL(url) }
+                }
+            }
+            if Haptics.isSupported {
+                GroupedCard(accessibilityIdentifier: "hapticsCard") {
+                    SettingsRow.toggle(
+                        String(localized: "Haptics"), subtitle: String(localized: "Feel a tap when you change a setting."),
+                        isOn: Binding(
+                            get: { hapticsEnabled },
+                            set: { value in
+                                hapticsEnabled = value
+                                SettingsHaptics.selection()
+                            }
+                        ),
+                        accessibilityIdentifier: "hapticsToggle"
+                    )
+                }
+            }
         }
     }
 
@@ -41,32 +65,6 @@ struct AppearanceScreen: View {
                     guard appearance.mode != mode else { return }
                     SettingsHaptics.selection()
                     appearance.mode = mode
-                }
-            }
-        }
-    }
-}
-
-struct HapticsScreen: View {
-    let back: () -> Void
-
-    @AppStorage(SettingsDefaults.hapticsKey) private var enabled = true
-
-    var body: some View {
-        SettingsPage(title: "Haptics", identifier: "hapticsScreen", back: back) {
-            VStack(alignment: .leading, spacing: PalMetrics.captionToCardGap) {
-                GroupedCard(accessibilityIdentifier: "hapticsCard") {
-                    SettingsRow.toggle(
-                        "Haptics", subtitle: "Feel a tap when you change a setting.",
-                        isOn: Binding(
-                            get: { enabled },
-                            set: { value in
-                                enabled = value
-                                SettingsHaptics.selection()
-                            }
-                        ),
-                        accessibilityIdentifier: "hapticsToggle"
-                    )
                 }
             }
         }
@@ -188,120 +186,64 @@ struct TimeZoneScreen: View {
             title: "Time Zone", leading: .back, accessibilityIdentifier: "timeZoneScreen", onLeading: back
         ) {
             VStack(spacing: 12) {
-                PalTextField("Search time zones", text: $query)
-                    .neverAutocapitalized()
-                    .autocorrectionDisabled()
-                    .hermesText(.rowTitle)
-                    .padding(.horizontal, PalMetrics.rowInset)
-                    .frame(minHeight: PalMetrics.rowMinimumHeight)
-                    .background(Color(theme.palette.groupedCard), in: RoundedRectangle(cornerRadius: PalMetrics.cardRadius, style: .continuous))
-                    .padding(.horizontal, PalMetrics.screenMargin)
-                    .accessibilityIdentifier("timeZoneSearch")
-                List(matches, id: \.self) { identifier in
-                    Button {
-                        Task {
-                            await hub.setTimeZone(identifier)
-                            back()
-                        }
-                    } label: {
-                        HStack {
-                            Text(TimeZoneNames.display(identifier))
-                                .hermesText(.rowTitle)
-                                .foregroundStyle(Color(theme.palette.textPrimary))
-                            Spacer()
-                            if identifier == hub.aboutYou?.timezone {
-                                PalIcon("checkmark")
-                            }
-                        }
-                    }
-                    .listRowBackground(Color(theme.palette.groupedCard))
-                    .listRowSeparatorTint(Color(theme.palette.separator))
-                    .accessibilityIdentifier("timeZone-\(identifier)")
+                GroupedCard(accessibilityIdentifier: "timeZoneAutoCard") {
+                    SettingsRow.toggle(
+                        SettingsCopy.timeZoneAutoTitle, subtitle: SettingsCopy.timeZoneAutoSubtitle,
+                        isOn: Binding(get: { hub.timeZoneIsAutomatic }, set: { enabled in Task { await hub.setTimeZoneAutomatic(enabled) } }),
+                        accessibilityIdentifier: "settingsTimeZoneAutoToggle"
+                    )
                 }
-                .scrollContentBackground(.hidden)
-                .accessibilityIdentifier("timeZoneList")
+                .padding(.horizontal, PalMetrics.screenMargin)
+                if hub.timeZoneIsAutomatic {
+                    GroupedCard(accessibilityIdentifier: "timeZoneCurrentCard") {
+                        SettingsRow.value(
+                            String(localized: "Time Zone"), value: TimeZoneNames.display(hub.timeZoneDisplay),
+                            accessibilityIdentifier: "settingsTimeZoneRow"
+                        )
+                    }
+                    .padding(.horizontal, PalMetrics.screenMargin)
+                    Spacer(minLength: 0)
+                } else {
+                    zoneList
+                }
             }
         }
     }
-}
 
-@MainActor
-@Observable
-final class MemoryImportModel {
-    var text = ""
-    private(set) var isBusy = false
-    private(set) var result: String?
-    var failure: String?
-
-    var canImport: Bool { !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && !isBusy }
-
-    func run(api: SettingsAPI) async {
-        isBusy = true
-        defer { isBusy = false }
-        do {
-            let summary = MemoryImportSummary(try await api.importMemory(text))
-            result = summary.text
-            if summary.added > 0 { text = "" }
-        } catch {
-            failure = SettingsFailure(error).message
-        }
-    }
-}
-
-struct ImportMemoryScreen: View {
-    let hub: SettingsHub
-    let back: () -> Void
-
-    @State private var model = MemoryImportModel()
-    @FocusState private var focused: Bool
-    @Environment(\.hermesTheme) private var theme
-
-    var body: some View {
-        SettingsPage(title: "Import Memory", identifier: "importMemoryScreen", back: back) {
-            VStack(alignment: .leading, spacing: PalMetrics.captionToCardGap) {
-                GroupedCard(accessibilityIdentifier: "importMemoryCard") {
-                    PalTextEditor(text: $model.text)
-                        .focused($focused)
+    @ViewBuilder
+    private var zoneList: some View {
+        PalTextField("Search time zones", text: $query)
+            .neverAutocapitalized()
+            .autocorrectionDisabled()
+            .hermesText(.rowTitle)
+            .padding(.horizontal, PalMetrics.rowInset)
+            .frame(minHeight: PalMetrics.rowMinimumHeight)
+            .background(Color(theme.palette.groupedCard), in: RoundedRectangle(cornerRadius: PalMetrics.cardRadius, style: .continuous))
+            .padding(.horizontal, PalMetrics.screenMargin)
+            .accessibilityIdentifier("timeZoneSearch")
+        List(matches, id: \.self) { identifier in
+            Button {
+                Task {
+                    await hub.setTimeZone(identifier)
+                    back()
+                }
+            } label: {
+                HStack {
+                    Text(TimeZoneNames.display(identifier))
                         .hermesText(.rowTitle)
                         .foregroundStyle(Color(theme.palette.textPrimary))
-                        .frame(minHeight: 180)
-                        .padding(.horizontal, PalMetrics.rowInset - 5)
-                        .padding(.vertical, 8)
-                        .accessibilityIdentifier("importMemoryText")
-                        .overlay(alignment: .topLeading) {
-                            if model.text.isEmpty {
-                                Text("Paste what another assistant remembers about you")
-                                    .hermesText(.rowTitle)
-                                    .foregroundStyle(Color(theme.palette.sectionCaption))
-                                    .padding(.horizontal, PalMetrics.rowInset)
-                                    .padding(.vertical, 16)
-                                    .allowsHitTesting(false)
-                                    .accessibilityHidden(true)
-                            }
-                        }
-                }
-                CardFootnote(
-                    model.result ?? "One fact per line. Pal removes repeats and skips anything unsafe.",
-                    accessibilityIdentifier: "importMemoryFootnote"
-                )
-            }
-            Button {
-                focused = false
-                Task { await model.run(api: hub.api) }
-            } label: {
-                HStack(spacing: 6) {
-                    if model.isBusy { ProgressView().controlSize(.small) }
-                    Text("Import")
+                    Spacer()
+                    if identifier == hub.aboutYou?.timezone {
+                        PalIcon("checkmark")
+                    }
                 }
             }
-            .glassButtonStyle(prominent: true)
-            .disabled(!model.canImport || model.isBusy)
-            .accessibilityIdentifier("importMemoryButton")
-            .frame(maxWidth: .infinity)
+            .listRowBackground(Color(theme.palette.groupedCard))
+            .listRowSeparatorTint(Color(theme.palette.separator))
+            .accessibilityIdentifier("timeZone-\(identifier)")
         }
-        .macAlert(isPresented: Binding(get: { model.failure != nil }, set: { if !$0 { model.failure = nil } })) {
-            MacDialogContent(String(localized: "Import Memory"), message: model.failure ?? "", actions: [MacDialogAction("OK", role: .cancel)])
-        }
+        .scrollContentBackground(.hidden)
+        .accessibilityIdentifier("timeZoneList")
     }
 }
 

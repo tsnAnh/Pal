@@ -32,8 +32,7 @@ struct MacShortcutSettingsSection: View {
     @State private var confirmingRestore = false
 
     var body: some View {
-        MacSectionPage(
-            section: .shortcuts,
+        MacSectionPage(destination: .shortcuts,
             accessory: {
                 Button("Restore Defaults") { confirmingRestore = true }
                     .glassButtonStyle()

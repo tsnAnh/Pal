@@ -1,7 +1,10 @@
 import Foundation
 
 public struct UsageNotice: Sendable, Equatable {
-    public static let thresholds = [75, 90, 100]
+    public static let warningStep = 75
+    public static let criticalStep = 90
+    public static let limitStep = 100
+    public static let thresholds = [warningStep, criticalStep, limitStep]
 
     public let meterID: String
     public let windowName: String?

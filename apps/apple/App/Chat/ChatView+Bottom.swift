@@ -38,9 +38,6 @@ struct ChatBottomBar: View {
 
     @Environment(SettingsHub.self) private var hub
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    #if os(macOS)
-    @Environment(MacShell.self) private var shell
-    #endif
 
     var body: some View {
         let _ = PalPerf.event("chat.bottom.body") // swiftlint:disable:this redundant_discardable_let
@@ -93,12 +90,7 @@ struct ChatBottomBar: View {
     }
 
     private func reviewUsage() {
-        #if os(macOS)
-        shell.settingsSection = .usage
-        router.present(.settings)
-        #else
-        router.presentSettings(route: .usage)
-        #endif
+        router.presentSettings(destination: .usage)
     }
 
     private var composer: some View {

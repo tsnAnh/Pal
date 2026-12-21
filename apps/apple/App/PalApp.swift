@@ -128,7 +128,7 @@ struct PalApp: App {
         #endif
         #if os(macOS)
         Window("Settings", id: MacSettingsWindow.sceneID) {
-            MacSettingsWindow(hub: hub, connection: model)
+            MacSettingsWindow(hub: hub, connection: model, hostPool: hostPool)
                 .hermesTheme(mode: appearance.mode)
                 .environment(appearance)
                 .environment(signIn)
@@ -269,7 +269,7 @@ struct RootView: View {
                 Group {
                     switch sheet {
                     case .settings:
-                        SettingsSheet(model: model, hub: hub, initialRoute: router.settingsRoute, openConnectApps: { router.presentConnectApps() }) { router.dismissSheet() }
+                        SettingsSheet(model: model, hub: hub, hostPool: hostPool, initialDestination: router.settingsDestination) { router.dismissSheet() }
                     case .createBot:
                         CreateBotSheet(model: createBot, importer: templateImport, roster: roster, router: router)
                     case .connectApps:

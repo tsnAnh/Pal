@@ -64,7 +64,7 @@ final class AppRouter {
     private(set) var capabilities: Set<AppCapability>
     private(set) var connectAppsProfile: String?
     private(set) var connectAppsFocus: String?
-    private(set) var settingsRoute: SettingsRoute?
+    private(set) var settingsDestination: SettingsDestination?
     private(set) var settingsWindowRequests = 0
     private(set) var plainRoutes: Set<AppRoute> = []
     private(set) var connectAppsZoom: ZoomSource?
@@ -89,14 +89,14 @@ final class AppRouter {
 
     func present(_ sheet: AppSheet) {
         if sheet == .settings {
-            presentSettings(route: nil)
+            presentSettings(destination: nil)
         } else {
             self.sheet = sheet
         }
     }
 
-    func presentSettings(route: SettingsRoute?) {
-        settingsRoute = route
+    func presentSettings(destination: SettingsDestination?) {
+        settingsDestination = destination
         #if os(macOS)
         settingsWindowRequests += 1
         #else

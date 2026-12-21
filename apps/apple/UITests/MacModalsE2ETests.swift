@@ -5,8 +5,8 @@ import XCTest
 @MainActor
 final class MacModalsE2ETests: BotProfileTestCase {
     static let sections: [(id: String, title: String)] = [
-        ("general", "General"), ("account", "Account"), ("computer", "Computer"),
-        ("vault", "Vault"), ("providers", "Providers"), ("usage", "Usage"), ("updates", "Updates"),
+        ("general", "General"), ("account", "Account"), ("botComputer", "Computer"),
+        ("vault", "Vault"), ("modelProviders", "Providers"), ("usage", "Usage"), ("updates", "Updates"),
     ]
 
     private func closeModal(_ app: XCUIApplication, _ identifier: String, gone: String) {
@@ -36,7 +36,7 @@ final class MacModalsE2ETests: BotProfileTestCase {
     func test1bModelProvidersPaneListsGroupsAndSearchNarrows() throws {
         let app = signedInApp()
         openSettings(app)
-        select(app, section: Self.section("providers"))
+        select(app, section: Self.section("modelProviders"))
         waitFor(element(app, "modelProviders-connected"), timeout: 30, "Connected caption")
         waitFor(element(app, "modelProviders-available"), timeout: 10, "Add a provider caption")
         let search = element(app, "providersSearchField")
@@ -260,8 +260,8 @@ final class MacModalsE2ETests: BotProfileTestCase {
 
 private extension MacModalsE2ETests {
     static let everySection: [(id: String, title: String)] = [
-        ("general", "General"), ("account", "Account"), ("providers", "Providers"), ("claude", "Claude"), ("usage", "Usage"),
-        ("computer", "Computer"), ("vault", "Vault"), ("server", "Server"), ("publicAccess", "Public access"),
+        ("general", "General"), ("account", "Account"), ("modelProviders", "Providers"), ("claudeLogin", "Claude"), ("usage", "Usage"),
+        ("botComputer", "Computer"), ("vault", "Vault"), ("hermesService", "Server"), ("publicAccess", "Public access"),
         ("shortcuts", "Shortcuts"), ("updates", "Updates"), ("diagnostics", "Diagnostics"),
     ]
 

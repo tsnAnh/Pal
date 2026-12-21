@@ -7,7 +7,7 @@ private struct PaletteRow: Identifiable {
     enum Kind {
         case bot(String)
         case message(String)
-        case setting(MacSettingsSection)
+        case setting(SettingsDestination)
     }
 
     let id: String
@@ -29,9 +29,10 @@ struct MacPalette: View {
 
     let roster: RosterModel
     let router: AppRouter
+    let hub: SettingsHub
 
-    @Environment(MacShell.self) private var shell
-    init(roster: RosterModel, router: AppRouter) {
+    init(roster: RosterModel, router: AppRouter, hub: SettingsHub) {
+        self.hub = hub
         _model = LazyState { SearchModel(roster: roster, supported: router.searchScopes) }
         self.roster = roster
         self.router = router
@@ -61,11 +62,11 @@ struct MacPalette: View {
         if !bots.isEmpty { result.append(PaletteSection(id: "bots", title: "Bots", rows: bots)) }
         if !messages.isEmpty { result.append(PaletteSection(id: "chats", title: "Chats", rows: messages)) }
         let needle = model.query.trimmingCharacters(in: .whitespacesAndNewlines)
-        let settings = MacSettingsSection.allCases.filter { !needle.isEmpty && $0.title.localizedStandardContains(needle) }
+        let settings = needle.isEmpty ? [] : SettingsDestination.macSidebar(query: needle, availability: hub.availability)
         if !settings.isEmpty {
             result.append(PaletteSection(
                 id: "settings", title: "Settings",
-                rows: settings.map { PaletteRow(id: "setting-\($0.rawValue)", kind: .setting($0), title: $0.title, subtitle: nil) }
+                rows: settings.map { PaletteRow(id: "setting-\($0.rawValue)", kind: .setting($0), title: $0.sidebarTitle, subtitle: nil) }
             ))
         }
         return result
@@ -194,8 +195,8 @@ struct MacPalette: View {
             } else {
                 Color.clear.frame(width: 26, height: 26)
             }
-        case .setting(let section):
-            PalIcon(section.symbol, ink: .secondary)
+        case .setting(let destination):
+            PalIcon(destination.symbol, ink: .secondary)
                 .font(.callout)
                 .frame(width: 26, height: 26)
         }
@@ -218,10 +219,9 @@ struct MacPalette: View {
         switch row.kind {
         case .bot(let name), .message(let name):
             router.openChat(botName: name)
-        case .setting(let section):
+        case .setting(let destination):
             router.closeSearch()
-            shell.settingsSection = section
-            router.present(.settings)
+            router.presentSettings(destination: destination)
         }
     }
 }

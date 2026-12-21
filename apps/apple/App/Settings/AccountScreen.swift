@@ -6,7 +6,7 @@ import SwiftUI
 struct AccountScreen: View {
     let hub: SettingsHub
     let connection: ConnectionModel
-    let open: (SettingsRoute) -> Void
+    let open: (SettingsDestination) -> Void
     let back: () -> Void
 
     @Environment(\.hermesTheme) private var theme
