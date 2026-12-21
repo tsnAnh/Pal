@@ -6,12 +6,12 @@ struct BotKeysScreen: View {
     @State private var model: BotKeysModel
     @State private var openKeyName: String?
     let displayName: String
+    let spec: BotAvatarSpec?
 
-    @Environment(\.hermesTheme) private var theme
-
-    init(model: BotKeysModel, displayName: String) {
+    init(model: BotKeysModel, displayName: String, spec: BotAvatarSpec?) {
         _model = State(initialValue: model)
         self.displayName = displayName
+        self.spec = spec
     }
 
     var body: some View {
@@ -51,77 +51,97 @@ struct BotKeysScreen: View {
         case .loading:
             DelayedProgressView().frame(maxWidth: .infinity).padding(.top, 24).accessibilityIdentifier("botKeysLoading")
         case .failed:
-            FailureCard(message: "Couldn't load this bot's keys.", identifier: "botKeysFailure") {
+            FailureCard(message: String(localized: "Couldn't load this bot's keys."), identifier: "botKeysFailure") {
                 Task { await model.load() }
             }
         case .ready:
+            readyContent
+        }
+    }
+
+    private var readyContent: some View {
+        VStack(alignment: .leading, spacing: PalMetrics.cardGap) {
             if let row = openRow {
                 keyCard(row)
             } else {
+                #if os(iOS)
+                if !model.groups.isEmpty { hero }
+                #endif
                 ForEach(model.groups) { group in
                     section(group)
                 }
             }
-            CardFootnote(
-                "Keys are never shown after you save them. A new key applies to new chats.",
-                accessibilityIdentifier: "botKeysFootnote")
+            SettingsFootnote(
+                String(localized: "Keys are never shown after you save them. A new key applies to new chats."),
+                identifier: "botKeysFootnote")
         }
+        #if os(macOS)
+        .padding(.horizontal, PalMetrics.screenMargin)
+        #endif
     }
+
+    #if os(iOS)
+    private var hero: some View {
+        let keys = model.groups.flatMap(\.keys)
+        let setCount = keys.count { $0.isSet }
+        return HStack(spacing: 14) {
+            if let spec { BotAvatarView(spec: spec, size: 48, animated: false) }
+            VStack(alignment: .leading, spacing: 2) {
+                Text(displayName)
+                    .hermesText(.rowTitle)
+                    .fontWeight(.semibold)
+                    .foregroundStyle(PalTokens.textPrimary)
+                    .lineLimit(1)
+                Text(keys.count == 1 ? String(localized: "\(setCount) of 1 key set") : String(localized: "\(setCount) of \(keys.count) keys set"))
+                    .hermesText(.rowSubtitle)
+                    .foregroundStyle(PalTokens.textSecondary)
+                    .accessibilityIdentifier("botKeysSummary")
+            }
+            Spacer(minLength: 0)
+        }
+        .padding(.horizontal, SettingsSurface.noticeInset)
+        .accessibilityElement(children: .combine)
+    }
+    #endif
 
     private func section(_ group: BotKeyGroup) -> some View {
         VStack(alignment: .leading, spacing: PalMetrics.captionToCardGap) {
-            SectionCaption(group.label, accessibilityIdentifier: "botKeysCaption-\(group.id)")
+            SettingsCaption(group.label, identifier: "botKeysCaption-\(group.id)")
             #if os(macOS)
-            GroupedCard(accessibilityIdentifier: "botKeysGroup-\(group.id)") {
-                ForEach(group.keys) { row in
-                    SettingsRow.navigate(
-                        row.label, subtitle: row.name, value: row.state.word,
-                        accessibilityIdentifier: "botKeysRow-\(row.name)"
-                    ) { openKeyName = row.name }
-                }
-            }
+            MacBotKeyList(group: group) { openKeyName = $0.name }
             #else
-            ForEach(group.keys) { row in
-                keyCard(row)
+            VStack(alignment: .leading, spacing: PalMetrics.captionToCardGap + 4) {
+                ForEach(group.keys) { row in
+                    keyCard(row)
+                }
             }
             #endif
         }
     }
 
     private func keyCard(_ row: BotKeyRow) -> some View {
-        let key = "botKeys-\(row.name)"
-        let busy = model.isWorking(row)
-        return VStack(alignment: .leading, spacing: PalMetrics.captionToCardGap) {
-            GroupedCard(accessibilityIdentifier: key) {
-                SettingsRow.value(row.label, value: row.statusWord, subtitle: row.name, accessibilityIdentifier: "\(key)-state")
-                SettingsRow(
-                    title: row.isSet ? "Replace" : "Set key", trailing: .none, accessibilityIdentifier: "\(key)-set",
-                    action: { model.begin(row) }
-                )
-                .disabled(busy)
-                if row.isSet {
-                    SettingsRow.destructive("Remove", accessibilityIdentifier: "\(key)-remove") { model.pendingRemoval = row }
-                        .disabled(busy)
-                }
-            }
-            noticeLine(model.notice(row), identifier: "\(key)-status")
-        }
+        SettingsKeyCard(
+            identifier: "botKeys-\(row.name)",
+            title: row.label,
+            subtitle: row.name,
+            monospacedSubtitle: true,
+            symbol: "key",
+            isSet: row.isSet,
+            canRemove: row.isSet,
+            isBusy: model.isWorking(row),
+            setTitle: String(localized: "Set key"),
+            replaceTitle: String(localized: "Replace"),
+            removeTitle: String(localized: "Remove"),
+            notice: model.notice(row).map(Self.notice),
+            set: { model.begin(row) },
+            remove: { model.pendingRemoval = row }
+        )
     }
 
-    @ViewBuilder
-    private func noticeLine(_ notice: BotKeysModel.Notice?, identifier: String) -> some View {
+    private static func notice(_ notice: BotKeysModel.Notice) -> SettingsNotice {
         switch notice {
-        case nil:
-            EmptyView()
-        case .working(let text), .saved(let text):
-            CardFootnote(text, accessibilityIdentifier: identifier)
-        case .failed(let text):
-            Text(text)
-                .hermesText(.rowSubtitle)
-                .foregroundStyle(Color(theme.palette.destructive))
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .padding(.horizontal, PalMetrics.screenMargin + PalMetrics.rowInset - 3)
-                .accessibilityIdentifier(identifier)
+        case .working(let text), .saved(let text): .info(text)
+        case .failed(let text): .failure(text)
         }
     }
 

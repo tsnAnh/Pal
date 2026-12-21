@@ -126,7 +126,7 @@ extension RootView {
             ModelHost {
                 BotKeysModel(service: bots.services.keys, profile: name, surfaces: bots.services.surfaces)
             } content: {
-                BotKeysScreen(model: $0, displayName: displayName)
+                BotKeysScreen(model: $0, displayName: displayName, spec: roster.bot(named: name)?.spec)
             }
         case .botVault(let name):
             VaultScreen(hub: hub, profile: name, back: router.pop)
