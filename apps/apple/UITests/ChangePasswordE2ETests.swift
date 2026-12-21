@@ -170,14 +170,9 @@ final class ChangePasswordE2ETests: E2ETestCase {
         for _ in 0..<6 where !(row.exists && row.isHittable) { app.swipeUp() }
         waitFor(row, timeout: 10, "sign out row")
         row.tap()
-        let popover = app.popovers.buttons["Sign Out"]
-        let sheet = app.sheets.buttons["Sign Out"]
-        if popover.waitForExistence(timeout: 5) {
-            popover.firstMatch.tap()
-        } else {
-            waitFor(sheet, timeout: 10, "sign out confirmation")
-            sheet.firstMatch.tap()
-        }
+        let confirm = app.systemAlert.buttons["Sign Out"]
+        waitFor(confirm, timeout: 10, "sign out confirmation")
+        confirm.firstMatch.tap()
         waitFor(app.textFields["baseURLField"], timeout: 30, "sign-in screen")
     }
 

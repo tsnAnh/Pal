@@ -35,7 +35,7 @@ final class SettingsVaultE2ETests: SettingsE2ETestCase {
         let remove = app.buttons["vaultRemoveConfirm"].firstMatch
         waitFor(remove, timeout: 10, "remove confirmation")
         XCTAssertTrue(item.exists, "tapping a vault item asks first and removes nothing")
-        app.otherElements["PopoverDismissRegion"].tap()
+        app.systemAlert.buttons["Cancel"].firstMatch.tap()
         waitGone(remove, timeout: 10, "dismissed without removing")
         XCTAssertTrue(item.exists, "dismissing the confirmation keeps the vault item")
         waitHittable(item, "vault item ready to tap again")

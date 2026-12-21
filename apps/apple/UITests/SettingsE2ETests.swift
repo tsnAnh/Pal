@@ -245,9 +245,9 @@ final class SettingsE2ETests: SettingsE2ETestCase {
         while !known.contains(where: { disk.label.contains($0) }), Date() < deadline { settle(0.5) }
         XCTAssertTrue(known.contains(where: { disk.label.contains($0) }), disk.label)
         element(app, "botComputerResetRow").tap()
-        let confirm = app.buttons["Reset Computer"].firstMatch
+        let confirm = app.systemAlert.buttons["Reset Computer"].firstMatch
         waitFor(confirm, timeout: 10, "reset confirmation")
-        app.sheets.buttons["Reset Computer"].firstMatch.tap()
+        confirm.tap()
         let footnote = element(app, "botComputerFootnote")
         let reset = NSPredicate(format: "label CONTAINS %@", "Computer reset")
         wait(for: [XCTNSPredicateExpectation(predicate: reset, object: footnote)], timeout: 30)
@@ -270,7 +270,7 @@ final class SettingsE2ETests: SettingsE2ETestCase {
         target.tap()
         waitFor(element(app, "deviceDetailScreen"), timeout: 10, "device detail")
         element(app, "deviceRemoveRow").tap()
-        let remove = app.popovers.buttons["Remove"].firstMatch
+        let remove = app.systemAlert.buttons["Remove"].firstMatch
         waitFor(remove, timeout: 10, "remove confirmation")
         remove.tap()
         waitFor(element(app, "devicesScreen"), timeout: 20, "back on the list")
@@ -333,8 +333,8 @@ final class SettingsE2ETests: SettingsE2ETestCase {
         waitFor(element(app, "accountSwitchCurrent"), timeout: 10, "switch list")
         XCTAssertFalse(app.staticTexts["Delete Account"].exists, "Delete Account stays hidden")
         element(app, "accountAddRow").tap()
-        waitFor(app.popovers.buttons["Continue"], timeout: 10, "add account confirmation")
-        app.otherElements["PopoverDismissRegion"].tap()
+        waitFor(app.systemAlert.buttons["Continue"], timeout: 10, "add account confirmation")
+        app.systemAlert.buttons["Cancel"].firstMatch.tap()
         waitFor(element(app, "accountScreen"), timeout: 10, "still signed in")
     }
 
@@ -343,11 +343,11 @@ final class SettingsE2ETests: SettingsE2ETestCase {
         openSettings(app)
         let signOut = scrollTo(app, "settingsSignOutRow")
         signOut.tap()
-        waitFor(app.popovers.buttons["Sign Out"], timeout: 10, "sign out confirmation")
-        app.otherElements["PopoverDismissRegion"].tap()
+        waitFor(app.systemAlert.buttons["Sign Out"], timeout: 10, "sign out confirmation")
+        app.systemAlert.buttons["Cancel"].firstMatch.tap()
         waitFor(element(app, "settingsSheet"), timeout: 10, "still in settings")
         signOut.tap()
-        let confirm = app.popovers.buttons["Sign Out"].firstMatch
+        let confirm = app.systemAlert.buttons["Sign Out"].firstMatch
         waitFor(confirm, timeout: 10, "confirm sign out")
         confirm.tap()
         waitFor(app.textFields["baseURLField"], timeout: 30, "sign-in screen")

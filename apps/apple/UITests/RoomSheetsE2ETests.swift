@@ -87,10 +87,8 @@ final class RoomSheetsE2ETests: E2ETestCase {
 
     func test4SystemButtonsTakeInkNotBlue() throws {
         let app = launch(resetCredentials: true)
-        let options = app.buttons["otherOptionsButton"]
-        waitFor(options, timeout: 30, "other options on the landing")
-        options.tap()
-        waitFor(app.buttons["signInButton"], timeout: 15, "sign in button in the options sheet")
+        enterAddress(app)
+        waitFor(app.buttons["signInButton"], timeout: 15, "sign in button on the landing")
         shot(app, "system-buttons-ink")
     }
 }

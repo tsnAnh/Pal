@@ -104,8 +104,8 @@ final class ConnectAppsPhoneE2ETests: ConnectAppsTestCase {
 
     private func openInstalledAndBack(_ app: XCUIApplication) {
         let installed = app.buttons["connectAppsInstalledButton"]
-        waitFor(installed, timeout: 20, "N connected pill")
-        waitLabel(installed, contains: "connected")
+        waitFor(installed, timeout: 20, "N apps pill")
+        waitLabel(installed, contains: "app")
         installed.tap()
         waitFor(element(app, id: "connectAppsInstalled"), timeout: 10, "manage screen")
         waitFor(element(app, id: "connectInstalled-connector:deepwiki"), timeout: 10, "connected Deepwiki row")

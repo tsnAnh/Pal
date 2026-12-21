@@ -37,10 +37,7 @@ final class SettingsRedesignShotsE2ETests: E2ETestCase {
         XCUIApplication().terminate()
         let app = launch(extraArguments: arguments)
         signInIfNeeded(app)
-        let avatar = app.buttons["userAvatarButton"]
-        waitFor(avatar, timeout: 30, "avatar button")
-        avatar.tap()
-        waitFor(element(app, "settingsSheet"), timeout: 15, "settings sheet")
+        openSettingsFromAccount(app)
         settle()
         shot(app, "settings-\(label)-top")
         app.buttons["settingsAccountRow"].tap()

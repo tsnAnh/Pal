@@ -98,7 +98,7 @@ final class BotChatE2ETests: E2ETestCase {
         let card = app.descendants(matching: .any)["clarifyCard"]
         waitFor(card, timeout: 60, "clarify card")
         XCTAssertTrue(app.staticTexts["Which flavor do you want?"].exists)
-        XCTAssertEqual(app.descendants(matching: .any)["composerField"].placeholderValue, "Or type your own answer", "the composer invites a typed answer")
+        XCTAssertEqual(app.descendants(matching: .any)["composerField"].label, "Or type your own answer", "the composer invites a typed answer")
         XCTAssertTrue(app.buttons["clarifyChoice-0"].label.hasPrefix("A, vanilla"), app.buttons["clarifyChoice-0"].label)
         shot(app, "chat-clarify")
         app.buttons["clarifyChoice-0"].hit()

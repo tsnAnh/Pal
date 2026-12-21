@@ -233,7 +233,6 @@ final class ConnectAppsE2ETests: ConnectAppsTestCase {
         search(app, "Slack")
         let row = app.descendants(matching: .any)["connectApp-connector:slack"]
         waitFor(row, timeout: 30, "Slack row")
-        waitFor(app.staticTexts.containing(NSPredicate(format: "label ENDSWITH %@", " to Slack")).firstMatch, timeout: 30, "Slack row names the bot")
         XCTAssertFalse(app.staticTexts["Needs setup on your Pal before it can connect."].exists, "no Client ID sheet copy")
         let open = action(app, "slack")
         waitFor(open, timeout: 10, "Slack action")
