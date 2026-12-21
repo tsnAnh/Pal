@@ -84,6 +84,12 @@ final class ModelProvidersE2ETests: E2ETestCase {
         let submit = element(app, "service-signin-key-save-button")
         waitFor(submit, timeout: 10, "submit button")
         XCTAssertTrue(submit.isEnabled, "submit is enabled once a value is typed")
+        var settled = CGRect.zero
+        waitUntil(10, "the sheet stops moving") {
+            let next = submit.frame
+            defer { settled = next }
+            return next == settled
+        }
         submit.tap()
     }
 
@@ -156,7 +162,7 @@ final class ModelProvidersE2ETests: E2ETestCase {
         waitFor(element(app, "service-signin-setup-token-help"), timeout: 10, "setup token help")
         waitFor(element(app, "service-signin-copy-command-button"), timeout: 10, "Copy Command button")
         XCTAssertTrue(element(app, "service-signin-dialog").staticTexts["API key or setup token"].exists
-            || app.secureTextFields["service-signin-key-field"].label == "API key or setup token",
+            || app.secureTextFields["service-signin-key-field"].placeholderValue == "API key or setup token",
             "the field is labelled for keys and setup tokens")
         shot(app, "providers-3-dialog")
         submitSecret(app, Self.anthropicToken)

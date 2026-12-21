@@ -13,6 +13,7 @@ struct ImportMemoryContent: View {
             ImportMemoryHero(description: model.result ?? String(localized: "One fact per line. Pal removes repeats and skips anything unsafe."))
             SettingsRowGroup(identifier: "importMemoryCard") {
                 PalTextEditor(text: $model.text)
+                    .accessibilityIdentifier("importMemoryText")
                     .focused(focus)
                     .hermesText(.rowTitle)
                     .foregroundStyle(Color(theme.palette.textPrimary))
@@ -32,7 +33,6 @@ struct ImportMemoryContent: View {
                     }
                     .disabled(model.isBusy)
                     .opacity(model.isBusy ? 0.6 : 1)
-                    .accessibilityIdentifier("importMemoryText")
             }
         }
     }

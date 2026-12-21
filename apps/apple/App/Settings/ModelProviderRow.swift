@@ -61,13 +61,13 @@ struct ModelProviderRow: View {
                 }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
+            .accessibilityElement(children: .combine)
+            .accessibilityIdentifier("\(key)-state")
             actions
         }
         .padding(.horizontal, SettingsSurface.rowInset)
         .padding(.vertical, SettingsSurface.rowVerticalPadding)
         .frame(minHeight: PalMetrics.rowMinimumHeight)
-        .accessibilityElement(children: .contain)
-        .accessibilityIdentifier("\(key)-state")
     }
 
     private var nameLines: Int {
