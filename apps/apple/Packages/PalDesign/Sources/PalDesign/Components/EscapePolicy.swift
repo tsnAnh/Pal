@@ -63,7 +63,6 @@ public enum EscapeLayer: Int, Comparable, Sendable, CaseIterable {
     case stepFlow
     case sheet
     case menu
-    case dialog
     case native
 
     public static func < (lhs: EscapeLayer, rhs: EscapeLayer) -> Bool { lhs.rawValue < rhs.rawValue }

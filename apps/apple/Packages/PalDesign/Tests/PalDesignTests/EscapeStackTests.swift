@@ -53,14 +53,14 @@ struct EscapeStackTests {
         #expect(log.closed == ["second", "first"])
     }
 
-    @Test func aSheetOpensAbovePanelsButBelowDialogsWhateverTheOpeningOrder() {
+    @Test func aSheetOpensAbovePanelsButBelowMenusWhateverTheOpeningOrder() {
         let (stack, log) = (MacEscapeStack(), Log())
-        open(stack, "dialog", .dialog, log: log)
+        open(stack, "menu", .menu, log: log)
         open(stack, "sheet", .sheet, log: log)
         open(stack, "panel", .panel, log: log)
         open(stack, "stepFlow", .stepFlow, log: log)
         stack.press()
-        #expect(log.closed == ["dialog"])
+        #expect(log.closed == ["menu"])
     }
 
     @Test func aStepFlowPanelClosesBeforeThePanelUnderneathAndAfterASheetOverIt() {
@@ -99,7 +99,7 @@ struct EscapeStackTests {
         open(stack, "sheet", .sheet, policy: .blocked(reason), log: log)
         #expect(stack.press() == .ignore)
         #expect(log.closed.isEmpty)
-        #expect(stack.dialogs.current == nil)
+        #expect(stack.pendingDiscard == nil)
     }
 
     @Test func aPopupWithUnsavedInputAsksToDiscardInsteadOfClosing() throws {
@@ -107,18 +107,18 @@ struct EscapeStackTests {
         open(stack, "sheet", .sheet, policy: .blocked(.unsavedInput), log: log)
         #expect(stack.press() == .confirmDiscard)
         #expect(log.closed.isEmpty)
-        let dialog = try #require(stack.dialogs.current)
-        #expect(dialog.content.title == "Discard changes?")
-        #expect(dialog.content.actions.map(\.role) == [.cancel, .destructive])
-        #expect(dialog.content.actions.map(\.title) == ["Keep editing", "Discard"])
+        let pending = try #require(stack.pendingDiscard)
+        let content = MacEscapeStack.discardContent(discard: pending.discard)
+        #expect(content.title == "Discard changes?")
+        #expect(content.actions.map(\.role) == [.cancel, .destructive])
+        #expect(content.actions.map(\.title) == ["Keep editing", "Discard"])
     }
 
-    @Test func escapeOnTheDiscardPromptKeepsEditing() throws {
+    @Test func aDiscardPromptSwallowsFurtherEscapes() {
         let (stack, log) = (MacEscapeStack(), Log())
         open(stack, "sheet", .sheet, policy: .blocked(.unsavedInput), log: log)
         stack.press()
-        try #require(stack.dialogs.current).press(.escape)
-        #expect(stack.dialogs.current == nil)
+        #expect(stack.press() == .ignore)
         #expect(log.closed.isEmpty)
     }
 
@@ -126,10 +126,10 @@ struct EscapeStackTests {
         let (stack, log) = (MacEscapeStack(), Log())
         open(stack, "sheet", .sheet, policy: .blocked(.unsavedInput), log: log)
         stack.press()
-        let dialog = try #require(stack.dialogs.current)
-        dialog.activate(try #require(dialog.content.actions.first { $0.role == .destructive }))
+        let pending = try #require(stack.pendingDiscard)
+        let content = MacEscapeStack.discardContent(discard: pending.discard)
+        content.actions.first { $0.role == .destructive }?.perform()
         #expect(log.closed == ["sheet"])
-        #expect(stack.dialogs.current == nil)
     }
 
     @Test func registeringAgainUpdatesThePolicyInPlace() {

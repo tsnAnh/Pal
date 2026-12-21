@@ -49,9 +49,9 @@ final class MacEscapeDismissE2ETests: BotProfileTestCase {
         let signOut = app.buttons["settingsSignOutRow"]
         waitFor(signOut, timeout: 10, "sign out row")
         signOut.hit()
-        waitFor(element(app, "macDialog"), timeout: 10, "sign out confirmation")
+        waitFor(app.systemAlert, timeout: 10, "sign out confirmation")
         escape(app)
-        waitGone(element(app, "macDialog"), timeout: 10, "Escape cancels the confirmation")
+        waitGone(app.systemAlert, timeout: 10, "Escape cancels the confirmation")
         XCTAssertTrue(element(app, "settingsSheet").exists, "the panel under the dialog stays open")
         XCTAssertTrue(app.buttons["settingsSignOutRow"].exists, "Escape was Cancel, the owner is still signed in")
     }
@@ -65,15 +65,15 @@ final class MacEscapeDismissE2ETests: BotProfileTestCase {
         name.typeText("Unsaved Login")
 
         escape(app)
-        waitFor(element(app, "macDialog"), timeout: 10, "discard prompt")
+        waitFor(app.systemAlert, timeout: 10, "discard prompt")
         XCTAssertTrue(element(app, "vaultAddSheet").exists, "the sheet stays while the prompt is open")
 
         escape(app)
-        waitGone(element(app, "macDialog"), timeout: 10, "Escape on the prompt keeps editing")
+        waitGone(app.systemAlert, timeout: 10, "Escape on the prompt keeps editing")
         XCTAssertTrue(element(app, "vaultAddSheet").exists, "Keep editing leaves the sheet open")
 
         escape(app)
-        waitFor(element(app, "macDialog"), timeout: 10, "discard prompt again")
+        waitFor(app.systemAlert, timeout: 10, "discard prompt again")
         element(app, "escapeDiscard").hit()
         waitGone(element(app, "vaultAddSheet"), timeout: 10, "Discard closes the sheet")
         XCTAssertTrue(element(app, "settingsSheet").exists, "the panel underneath stays open")

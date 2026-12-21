@@ -14,7 +14,6 @@ struct MacModalHost: View {
 
     @Environment(MacShell.self) private var shell
     @Environment(\.macWindowSize) private var windowSize
-    @Environment(\.macDialogCenter) private var dialogs
     @Environment(\.macSheetCenter) private var sheets
     @State private var confirmingSignOut = false
     @State private var confirmingAdd = false
@@ -78,9 +77,6 @@ struct MacModalHost: View {
             LocalEngineSetupHost(engine: connection.localEngine)
             if let sheets {
                 MacSheetLayer(center: sheets)
-            }
-            if let dialogs {
-                MacDialogLayer(center: dialogs, window: windowSize?.size ?? .zero)
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)

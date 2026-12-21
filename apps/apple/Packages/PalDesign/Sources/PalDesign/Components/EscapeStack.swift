@@ -13,13 +13,15 @@ public final class MacEscapeStack {
         let serial: Int
     }
 
-    public let dialogs: MacDialogCenter
+    public var pendingDiscard: PendingDiscard?
 
     private var entries: [Entry] = []
     @ObservationIgnored private var serial = 0
 
-    public init(dialogs: MacDialogCenter = MacDialogCenter()) {
-        self.dialogs = dialogs
+    public init() {}
+
+    public struct PendingDiscard {
+        let discard: @MainActor () -> Void
     }
 
     public var hasEntries: Bool { !entries.isEmpty }
@@ -46,7 +48,7 @@ public final class MacEscapeStack {
 
     @discardableResult
     public func press() -> EscapeOutcome {
-        guard let top else { return .ignore }
+        guard pendingDiscard == nil, let top else { return .ignore }
         let outcome = top.policy.outcome
         switch outcome {
         case .dismiss: top.dismiss()
@@ -57,10 +59,7 @@ public final class MacEscapeStack {
     }
 
     private func confirmDiscard(_ entry: Entry) {
-        let id = UUID()
-        dialogs.present(MacDialogRequest(id: id, content: Self.discardContent(discard: entry.dismiss)) { [dialogs] in
-            dialogs.withdraw(id)
-        })
+        pendingDiscard = PendingDiscard(discard: entry.dismiss)
     }
 
     static func discardContent(discard: @escaping @MainActor () -> Void) -> MacDialogContent {
@@ -101,8 +100,10 @@ private struct PalEscapeRoot: ViewModifier {
     let stack: MacEscapeStack
 
     func body(content: Content) -> some View {
+        @Bindable var stack = stack
         content
             .environment(\.macEscapeStack, stack)
+            .macConfirm(item: $stack.pendingDiscard) { MacEscapeStack.discardContent(discard: $0.discard) }
             .background {
                 Button("") { stack.press() }
                     .keyboardShortcut(.cancelAction)

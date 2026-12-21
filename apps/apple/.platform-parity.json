@@ -548,16 +548,6 @@
       "why": "arrow keys move the look picker on a hardware keyboard; iPhone taps"
     },
     {
-      "type": "MacDialogPanel",
-      "kind": "os",
-      "why": "Mac draws alerts and confirmations in its own dialog layer; iPhone uses system alerts"
-    },
-    {
-      "type": "MacDialogCheckboxRow",
-      "kind": "os",
-      "why": "Mac dialog layer checkbox; iPhone uses system alerts"
-    },
-    {
       "type": "MacModalActions",
       "kind": "os",
       "why": "Mac modal footer actions; iPhone sheets use the system toolbar"

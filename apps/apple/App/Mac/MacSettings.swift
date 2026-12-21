@@ -101,13 +101,11 @@ struct MacSettingsWindow: View {
 
 private struct MacSettingsModalLayers: View {
     @Environment(\.macSheetCenter) private var sheets
-    @Environment(\.macDialogCenter) private var dialogs
     @Environment(\.macWindowSize) private var windowSize
 
     var body: some View {
         ZStack {
             if let sheets { MacSheetLayer(center: sheets) }
-            if let dialogs { MacDialogLayer(center: dialogs, window: windowSize?.size ?? .zero) }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .onGeometryChange(for: CGSize.self, of: \.size) { windowSize?.update($0) }

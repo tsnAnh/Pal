@@ -127,7 +127,7 @@ extension MacPerfTourTests {
             _ = try need("macSettingsPage-general", 10)
             let signOut = try needButton("settingsSignOutRow", 10)
             tap(signOut)
-            _ = poll(8) { el("macDialog").exists }
+            _ = poll(8) { app.systemAlert.exists }
             idle(1.5)
             let cancel = button("Cancel")
             if cancel.exists { tap(cancel) } else { escape() }

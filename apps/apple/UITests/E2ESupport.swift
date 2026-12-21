@@ -3,6 +3,13 @@ import XCTest
 import AppKit
 #endif
 
+extension XCUIApplication {
+    var systemAlert: XCUIElement {
+        let types = [XCUIElement.ElementType.alert, .dialog].map(\.rawValue)
+        return descendants(matching: .any).matching(NSPredicate(format: "elementType IN %@", types)).firstMatch
+    }
+}
+
 extension XCUIElement {
     func hit() {
         #if os(macOS)
