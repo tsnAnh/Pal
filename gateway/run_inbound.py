@@ -840,7 +840,7 @@ class GatewayInboundMixin(
     ) -> Optional[str]:
         """Fast-path while this session's agent is running: interrupt by default (minimal latency);
         busy_input_mode queue/steer, subagent and compression protection demote to queue."""
-        from gateway.run import _AGENT_PENDING_SENTINEL, _load_gateway_config
+        from gateway.run import _AGENT_PENDING_SENTINEL
         if getattr(event, "internal", False) and not event.get_command():
             # Main's rule (run_busy's busy handler, which the shared runtime's busy dispatch skips):
             # an internal synthetic event never interrupts or steers the running turn.
@@ -873,7 +873,7 @@ class GatewayInboundMixin(
             if not self._queue_during_drain_enabled(effective_busy_input_mode):
                 return t("gateway.busy.drain_rejected", action=self._status_action_gerund())
             self._queue_or_replace_pending_event(_quick_key, event)
-            if not busy_ack_enabled(_load_gateway_config(), source.platform):
+            if not busy_ack_enabled(self._chat_display_config(source), source.platform):
                 return None
             return t("gateway.busy.drain_queued", action=self._status_action_gerund())
         if effective_busy_input_mode == "queue":

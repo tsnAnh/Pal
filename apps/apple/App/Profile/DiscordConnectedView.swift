@@ -12,6 +12,7 @@ struct DiscordConnectedView: View {
     let close: () -> Void
 
     @State private var confirmsDisconnect = false
+    @State private var openThread: String?
     @Environment(\.hermesTheme) private var theme
 
     private static let refreshInterval = Duration.seconds(5)
@@ -46,6 +47,9 @@ struct DiscordConnectedView: View {
                 try? await Task.sleep(for: Self.refreshInterval)
                 await access.refresh()
             }
+        }
+        .discordThreadPresentation(item: $openThread) { threadID in
+            DiscordThreadDetail(access: access, threadID: threadID, name: name) { openThread = nil }
         }
         .macConfirm(isPresented: $confirmsDisconnect) {
             MacDialogContent(
@@ -103,6 +107,9 @@ struct DiscordConnectedView: View {
             DiscordPendingSection(access: access, name: name)
             ForEach(DiscordAccessKind.allCases, id: \.self) { DiscordIDSection(access: access, kind: $0, name: name) }
             mention
+            if access.listsThreads {
+                DiscordThreadsSection(access: access, name: name) { openThread = $0 }
+            }
         }
     }
 
@@ -133,28 +140,8 @@ struct DiscordConnectedView: View {
         }
     }
 
-    @ViewBuilder
     private var problem: some View {
-        if let problem = access.problem {
-            VStack(alignment: .leading, spacing: 8) {
-                SlackNotice(text: Self.copy(for: problem, name: name), identifier: "discordProblem")
-                if access.failedEdit != nil {
-                    Button { Task { await access.retry() } } label: { Label("Retry", palIcon: "arrow.clockwise") }
-                        .glassButtonStyle()
-                        .disabled(access.isSaving)
-                        .accessibilityIdentifier("discordProblemRetry")
-                }
-            }
-        }
-    }
-
-    private static func copy(for problem: DiscordAccessModel.Problem, name: String) -> String {
-        switch problem {
-        case .offline: String(localized: "Couldn't reach Pal. Check your connection and try again.")
-        case .changedElsewhere: String(localized: "This changed on another device, so Pal reloaded it. Try your change again.")
-        case .notSaved: String(localized: "That didn't go through, so nothing changed. Try again.")
-        case .notDisconnected: String(localized: "Couldn't disconnect \(name) from Discord. Try again.")
-        }
+        DiscordProblemNotice(access: access, name: name, identifier: "discordProblem")
     }
 
     private var disconnect: some View {

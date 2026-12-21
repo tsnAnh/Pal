@@ -12,12 +12,13 @@ from __future__ import annotations
 import functools
 import inspect
 import re
+from collections.abc import Mapping
 from pathlib import Path
 from typing import Any
 
 from agent.i18n import t
 from agent.prompt_builder import CONTROL_FRAME_OPENERS
-from gateway.display_config import is_external_chat, is_slack_chat
+from gateway.display_config import chat_display_overrides, is_external_chat, is_slack_chat, with_display_overrides
 from session_rules.turns import strip_steer_wrappers
 from tools.bot_mode_drafts import profile_is_bot_managed
 
@@ -54,18 +55,18 @@ def _without_tip(text: str) -> str:
     return re.sub(rf"{re.escape(prefix)}.*\Z", "", text, flags=re.DOTALL).rstrip() if prefix.strip() in text else text
 
 
-def _busy_acks_allowed(platform: Any) -> bool:
+def _busy_acks_allowed(platform: Any, display_overrides: Mapping[str, Any]) -> bool:
     from gateway.display_config import busy_ack_enabled
     from gateway.run import _load_gateway_config
-    return busy_ack_enabled(_load_gateway_config(), platform)
+    return busy_ack_enabled(with_display_overrides(_load_gateway_config(), platform, display_overrides), platform)
 
 
-def clean_outbound_text(text: str, platform: Any) -> str | None:
+def clean_outbound_text(text: str, platform: Any, display_overrides: Mapping[str, Any] | None = None) -> str | None:
     """The text to deliver, or ``None`` when it is an internal notice the platform must not see."""
     cleaned = strip_steer_wrappers(text)
     if not is_external_chat(platform):
         return cleaned
-    if _is_busy_ack(cleaned) and not _busy_acks_allowed(platform):
+    if _is_busy_ack(cleaned) and not _busy_acks_allowed(platform, display_overrides or {}):
         return None
     cleaned = _without_tip(cleaned)
     if (match := pal_internal_marker(cleaned, platform=platform)) is not None:
@@ -85,6 +86,12 @@ def _bound_text(signature: inspect.Signature, owner: Any, args: tuple, kwargs: d
     return bound if isinstance(bound.arguments.get(param), str) else None
 
 
+def _chat_overrides(adapter: Any, arguments: Mapping[str, Any]) -> Mapping[str, Any]:
+    metadata = arguments.get("metadata")
+    thread_id = metadata.get("thread_id") if isinstance(metadata, Mapping) else None
+    return chat_display_overrides(adapter, arguments.get("chat_id"), thread_id)
+
+
 def through_outbound_filter(method, param: str = "content"):
     """*method* with its text parameter *param* first run through :func:`clean_outbound_text`.
 
@@ -99,7 +106,7 @@ def through_outbound_filter(method, param: str = "content"):
         if bound is None:
             return await method(self, *args, **kwargs)
         platform = bound.arguments.get("logical_platform") or getattr(self, "platform", None)
-        cleaned = clean_outbound_text(bound.arguments[param], platform)
+        cleaned = clean_outbound_text(bound.arguments[param], platform, _chat_overrides(self, bound.arguments))
         if cleaned is None and param == "content":
             from gateway.platforms.base import SendResult
             return SendResult(success=True)

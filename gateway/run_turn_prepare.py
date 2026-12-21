@@ -681,7 +681,7 @@ class GatewayTurnPrepareMixin:
 
     async def _hmwa_deliver_auto_reset_notice(self, session_entry, source, turn_sidecar_notes):
         """Stage the auto-reset sidecar note for the agent and notify the user (policy-gated)."""
-        from gateway.run import _AUTO_RESET_CONTEXT_NOTES, _load_gateway_config
+        from gateway.run import _AUTO_RESET_CONTEXT_NOTES
         reset_reason = getattr(session_entry, 'auto_reset_reason', None) or 'suspended'
         context_note = _AUTO_RESET_CONTEXT_NOTES.get(reset_reason, _AUTO_RESET_CONTEXT_NOTES["suspended"])
         # Long-lived channels: point the agent at the prior same-channel session for session_search.
@@ -698,7 +698,7 @@ class GatewayTurnPrepareMixin:
         try:
             from gateway.bot_peer_notices import automatic_notices_allowed
             should_notify = (reset_reason == "suspended" and automatic_notices_allowed(source)
-                             and status_notices_enabled(_load_gateway_config(), source.platform))
+                             and status_notices_enabled(self._chat_display_config(source), source.platform))
             adapter = self._delivery_adapter_for(source) if should_notify else None
             if adapter:
                 notice = t("gateway.session.auto_reset_notice")
@@ -797,7 +797,7 @@ class GatewayTurnPrepareMixin:
                 turn_sidecar_notes.append(note)
 
         # One-time prompt if no home channel is set (webhooks deliver to configured targets instead).
-        if not human_platform or not status_notices_enabled(_load_gateway_config(), source.platform):
+        if not human_platform or not status_notices_enabled(self._chat_display_config(source), source.platform):
             return
         # Under allow_admin_from gating a non-admin can't run /sethome; on a customer-facing bot
         # the nudge would only leak operator setup to the customer.

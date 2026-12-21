@@ -10,6 +10,7 @@ from gateway.audience import AudiencePolicy
 from tui_gateway.chat_install import StaleRevision
 
 if TYPE_CHECKING:
+    from gateway.chat_discord.thread_scope import ThreadScope
     from tui_gateway.contracts.chat_provider import AdapterStatus
 
 _LOCK = threading.Lock()
@@ -43,6 +44,7 @@ class AccessView:
     require_mention: bool
     pending: tuple[PendingPerson, ...]
     adapter: AdapterStatus
+    threads: tuple[ThreadScope, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -52,6 +54,7 @@ class AccessChange:
     role_ids: tuple[str, ...] | None = None
     channel_ids: tuple[str, ...] | None = None
     require_mention: bool | None = None
+    threads: tuple[ThreadScope, ...] | None = None
 
 
 @dataclass(frozen=True)

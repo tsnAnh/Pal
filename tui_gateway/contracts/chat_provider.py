@@ -286,6 +286,44 @@ class DeskChoice(WireEnum):
 MAX_AUDIENCE_MEMBERS = 500
 MAX_ACCESS_IDS = 100
 MAX_TURNS_PER_HOUR = 1000
+MAX_SNOWFLAKE_LENGTH = 20
+MAX_DISCORD_NAME_LENGTH = 200
+
+
+def _is_snowflake(value: str) -> bool:
+    return value.isascii() and value.isdigit() and len(value) <= MAX_SNOWFLAKE_LENGTH
+
+
+class DiscordThreadAudience(WireEnum):
+    owner = "owner"
+    allowed = "allowed"
+    everyone = "everyone"
+
+
+class DiscordThreadOutputs(Result):
+    tool_progress: bool
+    interim: bool
+    status: bool
+    warnings: bool
+
+
+class DiscordThreadWire(Result):
+    thread_id: str = Field(min_length=1, max_length=MAX_SNOWFLAKE_LENGTH)
+    parent_id: str = Field(min_length=1, max_length=MAX_SNOWFLAKE_LENGTH)
+    guild_id: str = Field(max_length=MAX_SNOWFLAKE_LENGTH)
+    name: str = Field(max_length=MAX_DISCORD_NAME_LENGTH)
+    parent_name: str = Field(max_length=MAX_DISCORD_NAME_LENGTH)
+    replies: bool
+    require_mention: bool
+    audience: DiscordThreadAudience
+    outputs: DiscordThreadOutputs
+
+    @model_validator(mode="after")
+    def _ids_are_snowflakes(self) -> DiscordThreadWire:
+        if not (_is_snowflake(self.thread_id) and _is_snowflake(self.parent_id)
+                and (self.guild_id == "" or _is_snowflake(self.guild_id))):
+            raise ValueError("thread, channel and server ids are Discord ids")
+        return self
 
 
 class Person(Result):
@@ -356,6 +394,10 @@ class ChatAudienceSetParams(ChatInstallParams):
     """Discord reads ``policy`` as ``owner_only`` (the owner alone: users, roles and channels cleared) or ``listed``
     (``members`` replaces the allowed users, the owner always stays); ``workspace`` is refused. ``role_ids``,
     ``channel_ids`` (numeric ids, replacing the lists) and ``require_mention`` are Discord only; left out they stay.
+    ``threads`` is Discord only and replaces the listed threads: every ``thread_id`` must already be listed (threads are
+    added from Discord with ``/pal-scope add``), an omitted thread is unlisted, and only ``replies``,
+    ``require_mention``, ``audience`` and ``outputs`` are taken; the server keeps its stored ids and names. Left out
+    they stay, and ``owner_only`` keeps them.
     ``include_restricted``, ``member_turns_per_hour`` and ``full_access`` are Slack only. ``full_access`` replaces the ids
     that run with the owner's own authority (shell, gh, merge, memory, Always allow sends); left out it stays, and under
     ``listed`` only ids in ``members`` keep it. A non-empty list for Discord is refused as ``invalid_input``."""
@@ -367,6 +409,7 @@ class ChatAudienceSetParams(ChatInstallParams):
     role_ids: list[str] | None = Field(default=None, max_length=MAX_ACCESS_IDS)
     channel_ids: list[str] | None = Field(default=None, max_length=MAX_ACCESS_IDS)
     require_mention: bool | None = None
+    threads: list[DiscordThreadWire] | None = Field(default=None, max_length=MAX_ACCESS_IDS)
     full_access: list[str] | None = Field(default=None, max_length=MAX_AUDIENCE_MEMBERS)
     expected_revision: int = Field(ge=0)
 
@@ -419,8 +462,8 @@ class PendingAccessEntry(Result):
 
 class ChatAudienceResult(Result):
     """Discord also fills ``owner_id``, ``role_ids``, ``channel_ids``, ``require_mention``, ``pending`` (newest last, at
-    most 20) and ``adapter`` (the live state of the shared connection); ``members`` are the allowed user ids, the owner
-    first. They are ``None`` for Slack. ``full_access`` is Slack only: the member ids that run with the owner's own
+    most 20), ``adapter`` (the live state of the shared connection) and ``threads`` (the listed threads, by server, then
+    channel, then name); ``members`` are the allowed user ids, the owner first. They are ``None`` for Slack. ``full_access`` is Slack only: the member ids that run with the owner's own
     authority, sorted; ``None`` for Discord."""
 
     policy: AudiencePolicyKind
@@ -435,6 +478,7 @@ class ChatAudienceResult(Result):
     require_mention: bool | None = None
     pending: list[PendingAccessEntry] | None = None
     adapter: AdapterStatus | None = None
+    threads: list[DiscordThreadWire] | None = None
 
 
 class ChatPeopleListResult(Result):

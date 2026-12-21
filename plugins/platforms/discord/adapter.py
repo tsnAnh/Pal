@@ -1156,41 +1156,18 @@ class DiscordAdapter(DiscordChannelSettingsMixin, DiscordLiveGatesMixin, Discord
         if message.type not in {discord.MessageType.default, discord.MessageType.reply}:
             return False, False
         self._refresh_live_gates()  # the bot branch never reaches _is_allowed_user's refresh
+        fence = self._thread_fence()
+        place = fence.place_of_message(message)
+        if place.fenced:
+            return False, False
         role_authorized = False
         if is_automated_message(message):
-            allow_bots = self._get_allow_bots()
-            bot_tag_continuation = self._is_bot_tag_debounce_continuation(message)
-            if allow_bots == "none":
-                return False, False
-            if (
-                allow_bots == "mentions"
-                and not self._self_is_explicitly_mentioned(message)
-                and not bot_tag_continuation
-            ):
-                return False, False
-            if (
-                self._discord_bots_require_inline_mention()
-                and not self._self_is_raw_mentioned(message)
-                and not bot_tag_continuation
-            ):
+            if not (fence.admits_automated(place) and self._automated_message_admitted(message)):
                 return False, False
         else:
-            msg_guild = getattr(message, "guild", None)
-            is_dm = isinstance(message.channel, discord.DMChannel) or msg_guild is None
-            msg_channel_ids = None
-            if not is_dm:
-                msg_channel_ids = {str(message.channel.id)}
-                parent_id = self._get_parent_channel_id(message.channel)
-                if parent_id:
-                    msg_channel_ids.add(parent_id)
-            if not self._is_allowed_user(
-                str(message.author.id), message.author, guild=msg_guild, is_dm=is_dm,
-                channel_ids=msg_channel_ids,
-            ):
-                self._warn_if_fail_closed_default()
-                self._note_stranger(message, is_dm=is_dm)
+            admitted, role_authorized = fence.admit_human(message, place)
+            if not admitted:
                 return False, False
-            role_authorized = self._role_grants(str(message.author.id), message.author, guild=msg_guild, is_dm=is_dm)
         raw_self_mention = self._self_is_explicitly_mentioned(message)
         if not isinstance(message.channel, discord.DMChannel) and (
             message.mentions or raw_self_mention
@@ -1203,25 +1180,12 @@ class DiscordAdapter(DiscordChannelSettingsMixin, DiscordLiveGatesMixin, Discord
                 return False, False
             ignore_no_mention = _scoped_gate_env("DISCORD_IGNORE_NO_MENTION", "true").lower() in {"true", "1", "yes"}
             if ignore_no_mention and not raw_self_mention and not other_bots_mentioned:
-                # A thread the bot joined is not someone else's conversation, and the other two
-                # ingress paths already exempt it: _dispatch_recovered_message() and
-                # _handle_message(). Admission runs on both and can veto what they admit, so
-                # without this a third-party mention in a bot thread is dropped here even though
-                # the same message with no mention at all is admitted. ``thread_require_mention``
-                # still gates multi-bot threads, inside _in_bot_thread().
-                if not self._in_bot_thread(message):
-                    parent_id = None
-                    if hasattr(message.channel, "parent_id") and message.channel.parent_id:
-                        parent_id = str(message.channel.parent_id)
-                    if not self._discord_is_free_channel(message, parent_id):
-                        # Every other silent return in this function is at least guessable from
-                        # the outside; this one is not, and an operator seeing no log line cannot
-                        # tell it apart from the gateway never receiving the event.
-                        logger.debug(
-                            "[%s] admission: dropping message %s — mentions others, not self, "
-                            "not a bot thread, channel not free-response",
-                            self.name, getattr(message, "id", "?"))
-                        return False, False
+                if not fence.exempts_unaddressed(message, place):
+                    logger.debug(
+                        "[%s] admission: dropping message %s — mentions others, not self, "
+                        "not a bot thread, channel not free-response",
+                        self.name, getattr(message, "id", "?"))
+                    return False, False
         return True, role_authorized
 
     async def _dispatch_discord_message(self, message: Any) -> bool:
@@ -1922,7 +1886,7 @@ class DiscordAdapter(DiscordChannelSettingsMixin, DiscordLiveGatesMixin, Discord
                 return channels
         raw = self._gate_env("DISCORD_MISSED_MESSAGE_BACKFILL_CHANNELS")
         if not raw.strip():
-            return self._discord_enabled_channel_ids() | self._bot_channel_ids()
+            return self._discord_enabled_channel_ids() | self._bot_channel_ids() | self._thread_fence().active_thread_ids()
         return self._gate_csv_set(raw)
 
     def _missed_message_backfill_number(self, key: str, env_key: str, default, cast, lo, hi=None):
@@ -2048,16 +2012,9 @@ class DiscordAdapter(DiscordChannelSettingsMixin, DiscordLiveGatesMixin, Discord
 
     async def _dispatch_recovered_message(self, message: Any) -> bool:
         """Run one recovered message through the live Discord ingress gates."""
-        if not isinstance(message.channel, discord.DMChannel):
-            parent_id = self._get_parent_channel_id(message.channel)
-            if not self._discord_message_settings(message).values.enabled:
-                return False
-            if (
-                not self._discord_is_free_channel(message, parent_id)
-                and not self._in_bot_thread(message)
-                and not self._self_is_explicitly_mentioned(message)
-            ):
-                return False
+        fence = self._thread_fence()
+        if not isinstance(message.channel, discord.DMChannel) and not fence.recovered_message_addressed(message):
+            return False
         admitted, role_authorized = self._discord_message_admission(message, claim=False)
         if not admitted:
             return False
@@ -2191,6 +2148,8 @@ class DiscordAdapter(DiscordChannelSettingsMixin, DiscordLiveGatesMixin, Discord
         if not self._client or not getattr(self._client, "user", None):
             return False
         if getattr(getattr(message, "author", None), "id", None) == getattr(self._client.user, "id", None):
+            return False
+        if self._thread_fence().place_of_message(message).fenced:
             return False
         if self._discord_message_is_persistently_complete(str(getattr(message, "id", ""))):
             return False
@@ -3296,7 +3255,7 @@ class DiscordAdapter(DiscordChannelSettingsMixin, DiscordLiveGatesMixin, Discord
                 self._on_voice_disconnect(str(text_ch_id))
             except Exception:
                 pass
-        if text_ch_id and self._client and self.status_notices_enabled():
+        if text_ch_id and self._client and self.status_notices_enabled(str(text_ch_id)):
             ch = self._client.get_channel(text_ch_id)
             if ch:
                 try:
@@ -4908,7 +4867,7 @@ class DiscordAdapter(DiscordChannelSettingsMixin, DiscordLiveGatesMixin, Discord
             send_kwargs, view = build(channel)
             if view is not None:
                 view.live_auth, view.answer_extra = self._component_live_auth, getattr(self.config, "extra", None) or {}
-                view.current_gates = self._current_gate_sets
+                view.current_gates, view.place_refuses = self._current_gate_sets, self._thread_fence().refuses_click
             msg = await channel.send(**send_kwargs)
             if view is not None:
                 view._message = msg
@@ -5170,7 +5129,6 @@ class DiscordAdapter(DiscordChannelSettingsMixin, DiscordLiveGatesMixin, Discord
         if is_thread:
             thread_id = str(message.channel.id)
             parent_channel_id = self._get_parent_channel_id(message.channel)
-        is_voice_linked_channel = False
         # Save stripped text now: create_thread() can clobber message.content (breaks /command detection).
         raw_content = message.content.strip()
         normalized_content = raw_content
@@ -5192,46 +5150,20 @@ class DiscordAdapter(DiscordChannelSettingsMixin, DiscordLiveGatesMixin, Discord
                 normalized_content = normalized_content.replace(f"<@!{self._client.user.id}>", "").strip()
             message.content = normalized_content
         channel_settings = self._discord_message_settings(message)
-        if not isinstance(message.channel, discord.DMChannel):
-            channel_ids = {str(message.channel.id)}
-            if parent_channel_id:
-                channel_ids.add(parent_channel_id)
-            channel_keys = self._discord_channel_keys(message, parent_channel_id)
-            if not channel_settings.values.enabled:
-                logger.debug("[%s] Ignoring message in channel not enabled: %s", self.name, channel_keys)
-                return False
-            ignored_channels = self._get_ignored_channels()
-            if "*" in ignored_channels or (channel_keys & ignored_channels):
-                logger.debug("[%s] Ignoring message in ignored channel: %s", self.name, channel_keys)
-                return False
-            # Voice-linked text channel is free-response while voice is active (exact channel only).
-            voice_linked_ids = {str(ch_id) for ch_id in self._voice_text_channels.values()}
-            current_channel_id = str(message.channel.id)
-            is_voice_linked_channel = current_channel_id in voice_linked_ids
-            is_free_channel = (
-                channel_settings.values.mode is Mode.FREE
-                or bool(channel_keys & self._bot_channel_ids())
-                or is_voice_linked_channel
-            )
-            in_bot_thread = self._in_bot_thread(message)
-            if not is_free_channel and not in_bot_thread:
-                if (
-                    not self._self_is_explicitly_mentioned(message)
-                    and not mention_prefix
-                    and not self._is_bot_tag_debounce_continuation(message)
-                ):
-                    return False
+        gate = self._thread_fence().channel_gate(message, parent_channel_id, mention_prefix, channel_settings)
+        if not gate.admitted:
+            return False
         # Auto-thread: isolate each @mention in a text channel into its own thread (Slack-style).
         auto_threaded_channel = None
         if not is_thread and not isinstance(message.channel, discord.DMChannel):
             no_thread_channels = self._get_no_thread_channels()
             # Voice-linked and reply exclusions live in the auto-thread gate below, not in skip_thread.
-            skip_thread = bool(channel_keys & no_thread_channels) or (
-                is_free_channel and not self._discord_free_response_auto_thread()
+            skip_thread = bool(gate.channel_keys & no_thread_channels) or (
+                gate.is_free_channel and not self._discord_free_response_auto_thread()
             )
             auto_thread = self._extra_or_env_flag("auto_thread", "DISCORD_AUTO_THREAD", "true", truthy=True)
             is_reply_message = getattr(message, "type", None) == discord.MessageType.reply
-            if auto_thread and not skip_thread and not is_voice_linked_channel and not is_reply_message:
+            if auto_thread and not skip_thread and not gate.voice_linked and not is_reply_message:
                 thread = await self._auto_create_thread(message)
                 if thread:
                     parent_channel_id = str(message.channel.id)
@@ -5307,6 +5239,7 @@ class DiscordAdapter(DiscordChannelSettingsMixin, DiscordLiveGatesMixin, Discord
                 or self._derive_auto_thread_name(message.content or "")
             ) if auto_threaded_channel is not None else None,
         )
+        self._thread_fence().stamp_member(source, message, gate)
         media = await inbound_files.collect_attachment_media(self, all_attachments, others_files)
         event_text, media_text_inlined = inline_document_text(normalized_content, media.injection, media.inlined)
         # ── History backfill ─────────────────────────────────────────
@@ -5318,7 +5251,7 @@ class DiscordAdapter(DiscordChannelSettingsMixin, DiscordLiveGatesMixin, Discord
         if not _is_dm and self._discord_history_backfill():
             # Backfill on a gap: mention-gated channels, any thread (processing/restart gaps), any
             # reply (hydrate context around the referenced message). DMs/fresh auto-threads: nothing.
-            _has_mention_gap = not is_free_channel and not in_bot_thread
+            _has_mention_gap = not gate.is_free_channel and not gate.in_bot_thread
             _is_reply = message.reference is not None
             if (_has_mention_gap or is_thread or _is_reply) and auto_threaded_channel is None:
                 _backfill_text = await self._fetch_channel_context(
@@ -5401,14 +5334,15 @@ def _define_discord_view_classes() -> None:
             self.allowed_user_ids = allowed_user_ids
             self.allowed_role_ids = allowed_role_ids or set()
             # The adapter's live allowlist check and platform extra, bound in ``_send_prompt``.
-            self.live_auth, self.answer_extra, self.current_gates = None, {}, None
+            self.live_auth, self.answer_extra, self.current_gates, self.place_refuses = None, {}, None, None
             self.resolved = False
             self._message = None
 
         def _check_auth(self, interaction: discord.Interaction) -> bool:
             from plugins.platforms.discord.adapter_component_auth import _component_check_auth
             users, roles = self.current_gates() if self.current_gates else (self.allowed_user_ids, self.allowed_role_ids)
-            return _component_check_auth(interaction, users, roles, live_auth=self.live_auth)
+            refused = self.place_refuses is not None and self.place_refuses(interaction)
+            return not refused and _component_check_auth(interaction, users, roles, live_auth=self.live_auth)
 
         async def _gate(self, interaction: discord.Interaction, *, resolved_msg: Optional[str], unauth_msg: str, refusal=None) -> bool:
             """Reject (ephemerally) an already-resolved or unauthorized click, or one ``refusal(user_id)``

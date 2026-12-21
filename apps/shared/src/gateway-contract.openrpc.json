@@ -18986,7 +18986,7 @@
       },
       "ChatAudienceResult": {
         "additionalProperties": false,
-        "description": "Discord also fills ``owner_id``, ``role_ids``, ``channel_ids``, ``require_mention``, ``pending`` (newest last, at\nmost 20) and ``adapter`` (the live state of the shared connection); ``members`` are the allowed user ids, the owner\nfirst. They are ``None`` for Slack. ``full_access`` is Slack only: the member ids that run with the owner's own\nauthority, sorted; ``None`` for Discord.",
+        "description": "Discord also fills ``owner_id``, ``role_ids``, ``channel_ids``, ``require_mention``, ``pending`` (newest last, at\nmost 20), ``adapter`` (the live state of the shared connection) and ``threads`` (the listed threads, by server, then\nchannel, then name); ``members`` are the allowed user ids, the owner first. They are ``None`` for Slack. ``full_access`` is Slack only: the member ids that run with the owner's own\nauthority, sorted; ``None`` for Discord.",
         "properties": {
           "policy": {
             "$ref": "#/components/schemas/AudiencePolicyKind"
@@ -19105,6 +19105,21 @@
               }
             ],
             "default": null
+          },
+          "threads": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/DiscordThreadWire"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Threads"
           }
         },
         "required": [
@@ -19119,7 +19134,7 @@
       },
       "ChatAudienceSetParams": {
         "additionalProperties": false,
-        "description": "Discord reads ``policy`` as ``owner_only`` (the owner alone: users, roles and channels cleared) or ``listed``\n(``members`` replaces the allowed users, the owner always stays); ``workspace`` is refused. ``role_ids``,\n``channel_ids`` (numeric ids, replacing the lists) and ``require_mention`` are Discord only; left out they stay.\n``include_restricted``, ``member_turns_per_hour`` and ``full_access`` are Slack only. ``full_access`` replaces the ids\nthat run with the owner's own authority (shell, gh, merge, memory, Always allow sends); left out it stays, and under\n``listed`` only ids in ``members`` keep it. A non-empty list for Discord is refused as ``invalid_input``.",
+        "description": "Discord reads ``policy`` as ``owner_only`` (the owner alone: users, roles and channels cleared) or ``listed``\n(``members`` replaces the allowed users, the owner always stays); ``workspace`` is refused. ``role_ids``,\n``channel_ids`` (numeric ids, replacing the lists) and ``require_mention`` are Discord only; left out they stay.\n``threads`` is Discord only and replaces the listed threads: every ``thread_id`` must already be listed (threads are\nadded from Discord with ``/pal-scope add``), an omitted thread is unlisted, and only ``replies``,\n``require_mention``, ``audience`` and ``outputs`` are taken; the server keeps its stored ids and names. Left out\nthey stay, and ``owner_only`` keeps them.\n``include_restricted``, ``member_turns_per_hour`` and ``full_access`` are Slack only. ``full_access`` replaces the ids\nthat run with the owner's own authority (shell, gh, merge, memory, Always allow sends); left out it stays, and under\n``listed`` only ids in ``members`` keep it. A non-empty list for Discord is refused as ``invalid_input``.",
         "properties": {
           "profile": {
             "anyOf": [
@@ -19231,6 +19246,22 @@
             ],
             "default": null,
             "title": "Require Mention"
+          },
+          "threads": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/DiscordThreadWire"
+                },
+                "maxItems": 100,
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Threads"
           },
           "full_access": {
             "anyOf": [
@@ -28286,6 +28317,103 @@
           "guild_ids"
         ],
         "title": "DiscordSaveResult",
+        "type": "object"
+      },
+      "DiscordThreadAudience": {
+        "enum": [
+          "owner",
+          "allowed",
+          "everyone"
+        ],
+        "title": "DiscordThreadAudience",
+        "type": "string"
+      },
+      "DiscordThreadOutputs": {
+        "additionalProperties": false,
+        "properties": {
+          "tool_progress": {
+            "title": "Tool Progress",
+            "type": "boolean"
+          },
+          "interim": {
+            "title": "Interim",
+            "type": "boolean"
+          },
+          "status": {
+            "title": "Status",
+            "type": "boolean"
+          },
+          "warnings": {
+            "title": "Warnings",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "tool_progress",
+          "interim",
+          "status",
+          "warnings"
+        ],
+        "title": "DiscordThreadOutputs",
+        "type": "object"
+      },
+      "DiscordThreadWire": {
+        "additionalProperties": false,
+        "properties": {
+          "thread_id": {
+            "maxLength": 20,
+            "minLength": 1,
+            "title": "Thread Id",
+            "type": "string"
+          },
+          "parent_id": {
+            "maxLength": 20,
+            "minLength": 1,
+            "title": "Parent Id",
+            "type": "string"
+          },
+          "guild_id": {
+            "maxLength": 20,
+            "title": "Guild Id",
+            "type": "string"
+          },
+          "name": {
+            "maxLength": 200,
+            "title": "Name",
+            "type": "string"
+          },
+          "parent_name": {
+            "maxLength": 200,
+            "title": "Parent Name",
+            "type": "string"
+          },
+          "replies": {
+            "title": "Replies",
+            "type": "boolean"
+          },
+          "require_mention": {
+            "title": "Require Mention",
+            "type": "boolean"
+          },
+          "audience": {
+            "$ref": "#/components/schemas/DiscordThreadAudience"
+          },
+          "outputs": {
+            "$ref": "#/components/schemas/DiscordThreadOutputs"
+          }
+        },
+        "required": [
+          "thread_id",
+          "parent_id",
+          "guild_id",
+          "name",
+          "parent_name",
+          "replies",
+          "require_mention",
+          "audience",
+          "outputs"
+        ],
+        "title": "DiscordThreadWire",
         "type": "object"
       },
       "DiscordTokenParams": {

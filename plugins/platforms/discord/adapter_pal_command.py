@@ -9,6 +9,8 @@ try:
 except ImportError:
     discord = None
 
+from plugins.platforms.discord.adapter_scope_command import NAME as SCOPE_COMMAND, PalScopeCommand
+
 logger = logging.getLogger(__name__)
 
 DEFAULT_BOT = "default"
@@ -30,10 +32,18 @@ def _match(raw: str, choices: list[Any]) -> Any | None:
 class DiscordPalCommandMixin:
     def _register_pal_command(self, tree: Any) -> None:
         try:
-            if tree.get_command("pal") is None and self._bots().installed_bots():
-                self._add_pal_command(tree)
+            installed = bool(self._bots().installed_bots())
         except Exception as exc:  # health: allow BLE001 -- /pal is optional; a failure here must not stop the other commands or the connect
             logger.warning("[%s] /pal not registered (%s)", self.name, type(exc).__name__)
+            return
+        if not installed:
+            return
+        for name, add in (("pal", self._add_pal_command), (SCOPE_COMMAND, PalScopeCommand(self).register)):
+            try:
+                if tree.get_command(name) is None:
+                    add(tree)
+            except Exception as exc:  # health: allow BLE001 -- each Pal command is optional; one failing must not stop the others or the connect
+                logger.warning("[%s] /%s not registered (%s)", self.name, name, type(exc).__name__)
 
     def _add_pal_command(self, tree: Any) -> None:
         async def _autocomplete(interaction: discord.Interaction, current: str) -> list:

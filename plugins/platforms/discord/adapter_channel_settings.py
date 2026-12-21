@@ -21,6 +21,10 @@ class DiscordChannelSettingsMixin:
         return self.resolve_channel_settings(
             "discord", str(guild_id) if guild_id else "", str(getattr(channel, "id", "")), aliases)
 
+    @staticmethod
+    def _discord_settings_free(settings: Effective) -> bool:
+        return settings.values.mode is Mode.FREE
+
     def _discord_message_settings(self, message: Any) -> Effective:
         channel = message.channel
         return self._discord_channel_settings(

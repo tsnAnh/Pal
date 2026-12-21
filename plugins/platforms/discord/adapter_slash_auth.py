@@ -19,6 +19,7 @@ class DiscordSlashAuthMixin:
     _is_allowed_user: Callable[..., bool]
     _role_grants: Callable[..., bool]
     _refresh_live_gates: Callable[[], None]
+    _thread_fence: Callable[[], Any]
 
     # ── Slash command authorization ─────────────────────────────────────
     # ``_check_slash_authorization`` mirrors the on_message gates one-for-one. No allowlist =>
@@ -32,6 +33,11 @@ class DiscordSlashAuthMixin:
         Fail closed on malformed payloads: with an allowlist, a missing channel id/user REJECTS.
         """
         self._refresh_live_gates()  # a config.yaml edit applies to the next invocation
+        fence = self._thread_fence()
+        place = fence.place_of_interaction(interaction)
+        if (refusal := fence.slash_refusal(interaction, place)) is not None:
+            return (False, refusal)
+        owner_anywhere = fence.owner_anywhere(interaction)
         chan_obj = getattr(interaction, "channel", None)
         in_dm = isinstance(chan_obj, discord.DMChannel) if chan_obj is not None else False
         channel_ids: set = set()
@@ -56,7 +62,7 @@ class DiscordSlashAuthMixin:
             if not channel_ids:
                 if self._discord_channel_allowlist_active():
                     return (False, "channel id missing with per-channel enablement configured")
-            elif not self._discord_channel_settings(
+            elif not (place.active or owner_anywhere) and not self._discord_channel_settings(
                 chan_obj, self._interaction_guild_id(interaction),
                 self._get_parent_channel_id(chan_obj) if isinstance(chan_obj, discord.Thread) else None,
             ).values.enabled:
@@ -76,6 +82,10 @@ class DiscordSlashAuthMixin:
                 return (False, "missing interaction.user with allowlist configured")
             return (False, "missing interaction.user")
         user_id = str(user.id)
+        if owner_anywhere:
+            return (True, None)
+        if (owner_verdict := fence.slash_owner_verdict(interaction, place)) is not None:
+            return owner_verdict
         # guild + is_dm scope the role check so the cross-guild DM bypass can't land via slash.
         # See #12136.
         interaction_guild = getattr(interaction, "guild", None)

@@ -133,7 +133,7 @@ async def test_input_queued_behind_a_live_worker_is_released_then_runs_when_it_f
     db = storage_handle(tmp_path)
     seed_session(db, 'owned', 'telegram')
     runner = SimpleNamespace(_draining=False, config=SimpleNamespace(multiplex_profiles=False),
-                             _adapter_for_source=lambda source: None)
+                             _adapter_for_source=lambda source: None, _chat_display_config=lambda _source, config: config)
     authority = SessionAuthority(runner, profile_id='p', instance_id='owner',
                                  epoch=db.runtime.begin_epoch(instance_id='owner'), persistence=db)
     authority.sessions['owned'] = LiveSession(SimpleNamespace(platform=Platform.TELEGRAM, user_id='human'), 'route')
