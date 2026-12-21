@@ -3,6 +3,9 @@ import UIKit
 
 enum Haptics {
     @MainActor
+    static var isSupported: Bool { UIDevice.current.userInterfaceIdiom == .phone }
+
+    @MainActor
     static func selection() {
         UISelectionFeedbackGenerator().selectionChanged()
     }
@@ -16,6 +19,8 @@ enum Haptics {
 import AppKit
 
 enum Haptics {
+    static let isSupported = false
+
     @MainActor
     static func selection() {
         NSHapticFeedbackManager.defaultPerformer.perform(.alignment, performanceTime: .default)

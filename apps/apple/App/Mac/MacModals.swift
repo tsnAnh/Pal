@@ -56,7 +56,7 @@ struct MacModalHost: View {
                 MacModalScrim(surface: .palette) { router.closeSearch() }
                 MacModalPanel(
                     size: .palette, motion: .palette, identifier: "searchPanel", closeIdentifier: "searchPanelClose", close: { router.closeSearch() },
-                    content: { MacPalette(roster: roster, router: router) }
+                    content: { MacPalette(roster: roster, router: router, hub: hub) }
                 )
             }
             if shell.showsAccountMenu, router.sheet == nil, !router.isSearching, !shell.showsShortcuts {
@@ -187,10 +187,9 @@ struct MacAccountMenu: View {
         .accessibilityIdentifier("accountMenu")
     }
 
-    private func open(_ section: MacSettingsSection) {
+    private func open(_ destination: SettingsDestination) {
         shell.showsAccountMenu = false
-        shell.settingsSection = section
-        router.present(.settings)
+        router.presentSettings(destination: destination)
     }
 
     private func item(_ symbol: String, _ title: String, value: String? = nil, showsChevron: Bool = false, identifier: String, action: @escaping () -> Void) -> some View {

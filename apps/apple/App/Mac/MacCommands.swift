@@ -35,7 +35,7 @@ struct MacCommands: Commands {
         CommandGroup(replacing: .sidebar) {
             item(.toggleSidebar) { shell.toggleSidebar() }
             item(.details) { shell.toggleDetails() }
-            item(.connectApps) { router.presentConnectApps() }
+            item(.connectApps) { router.presentSettings(destination: .apps) }
         }
         CommandMenu("Bots") {
             item(.previousBot) { step(-1) }

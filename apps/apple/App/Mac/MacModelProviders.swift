@@ -21,8 +21,7 @@ struct MacModelProvidersSection: View {
                 VStack(alignment: .leading, spacing: 26) { content }
                     .padding(.horizontal, PalMetrics.screenMargin)
             } else {
-                MacSectionPage(
-                    section: .providers,
+                MacSectionPage(destination: .modelProviders,
                     accessory: {
                         Button("Refresh") { Task { await model.load() } }
                             .glassButtonStyle()

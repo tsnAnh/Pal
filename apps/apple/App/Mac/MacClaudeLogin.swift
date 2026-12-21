@@ -14,7 +14,7 @@ struct MacClaudeLoginSection: View {
     }
 
     var body: some View {
-        MacSectionPage(section: .claude) {
+        MacSectionPage(destination: .claudeLogin) {
             ClaudeLoginContent(model: model)
         }
     }

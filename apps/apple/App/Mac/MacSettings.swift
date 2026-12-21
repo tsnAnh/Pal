@@ -4,72 +4,6 @@ import PalDesign
 import PalSettings
 import SwiftUI
 
-enum MacSettingsSection: String, CaseIterable, Identifiable {
-    case general, account, providers, claude, usage
-    case computer, vault, server, publicAccess
-    case shortcuts, updates, diagnostics
-
-    var id: Self { self }
-
-    var title: String {
-        switch self {
-        case .general: String(localized: "General")
-        case .account: String(localized: "Account")
-        case .providers: String(localized: "Providers")
-        case .claude: String(localized: "Claude")
-        case .usage: String(localized: "Usage")
-        case .computer: String(localized: "Computer")
-        case .vault: String(localized: "Vault")
-        case .server: String(localized: "Server")
-        case .publicAccess: String(localized: "Public access")
-        case .shortcuts: String(localized: "Shortcuts")
-        case .updates: String(localized: "Updates")
-        case .diagnostics: DiagnosticsCopy.title
-        }
-    }
-
-    var symbol: String {
-        switch self {
-        case .general: "gearshape"
-        case .account: "person"
-        case .providers: "cube"
-        case .claude: "key"
-        case .usage: "chart.bar"
-        case .computer: "desktopcomputer"
-        case .vault: "lock"
-        case .server: "server.rack"
-        case .publicAccess: "globe"
-        case .shortcuts: "keyboard"
-        case .updates: "arrow.down.circle"
-        case .diagnostics: "stethoscope"
-        }
-    }
-
-    private var keywords: [String] {
-        switch self {
-        case .general: [String(localized: "Theme"), String(localized: "Language"), String(localized: "Notifications"), String(localized: "Time Zone")]
-        case .account: [String(localized: "Password"), String(localized: "Sign Out"), String(localized: "Photo")]
-        case .providers: [String(localized: "Model"), String(localized: "API key")]
-        case .usage: [String(localized: "Billing"), String(localized: "Limits")]
-        case .shortcuts: [String(localized: "Keyboard")]
-        default: []
-        }
-    }
-
-    func matches(_ query: String) -> Bool {
-        let needle = query.trimmingCharacters(in: .whitespacesAndNewlines)
-        return needle.isEmpty || ([title] + keywords).contains { $0.localizedStandardContains(needle) }
-    }
-}
-
-extension MacSettingsSection {
-    static let sections: [SettingsRoute: MacSettingsSection] = [
-        .account: .account, .changePassword: .account, .appearance: .general, .modelProviders: .providers, .claudeLogin: .claude,
-        .usage: .usage, .botComputer: .computer, .devices: .computer, .vault: .vault, .hermesService: .server, .hostUpdate: .server,
-        .publicAccess: .publicAccess, .diagnostics: .diagnostics,
-    ]
-}
-
 enum MacSettingsMetrics {
     static let windowWidth: CGFloat = 760
     static let windowHeight: CGFloat = 620
@@ -87,6 +21,7 @@ struct MacSettingsWindow: View {
 
     let hub: SettingsHub
     let connection: ConnectionModel
+    let hostPool: DeviceHostPool
 
     @Environment(MacShell.self) private var shell
     @Environment(\.dismiss) private var dismiss
@@ -131,11 +66,11 @@ struct MacSettingsWindow: View {
 
     private var split: some View {
         HStack(spacing: 0) {
-            MacSettingsSidebar(selection: Bindable(shell).settingsSection, query: $query)
+            MacSettingsSidebar(hub: hub, selection: Bindable(shell).settingsPage, query: $query)
                 .frame(width: MacSettingsMetrics.sidebarWidth)
             Divider()
             page
-                .id(shell.settingsSection)
+                .id(shell.settingsPage)
                 .frame(maxWidth: .infinity)
         }
         .toolbar(removing: .title)
@@ -146,27 +81,21 @@ struct MacSettingsWindow: View {
             ])
         }
         .onChange(of: query) { _, text in
-            guard !shell.settingsSection.matches(text), let first = MacSettingsSection.allCases.first(where: { $0.matches(text) }) else { return }
-            shell.settingsSection = first
+            let pages = SettingsDestination.macSidebar(query: text, availability: hub.availability)
+            guard !pages.contains(shell.settingsPage), let first = pages.first else { return }
+            shell.settingsPage = first
+        }
+        .onChange(of: hub.availability) { _, availability in
+            if !shell.settingsPage.isAvailable(availability) { shell.settingsPage = .general }
         }
     }
 
-    @ViewBuilder
     private var page: some View {
-        switch shell.settingsSection {
-        case .general: MacGeneralSection(hub: hub, connection: connection)
-        case .account: MacAccountSection(hub: hub, connection: connection)
-        case .providers: MacModelProvidersSection(hub: hub)
-        case .claude: MacClaudeLoginSection(hub: hub)
-        case .usage: MacUsageSection(hub: hub)
-        case .computer: MacComputerSection(hub: hub, connection: connection)
-        case .vault: MacVaultSection(hub: hub)
-        case .server: MacServerSection(hub: hub)
-        case .publicAccess: MacPublicAccessSection(hub: hub)
-        case .shortcuts: MacShortcutSettingsSection()
-        case .updates: MacUpdatesSection()
-        case .diagnostics: MacDiagnosticsSection()
-        }
+        SettingsDestinationView(
+            destination: shell.settingsPage,
+            context: SettingsContext(hub: hub, hostPool: hostPool, open: { shell.settingsPage = $0.macPage }, back: {})
+        )
+        .environment(\.settingsHostedInWindow, true)
     }
 }
 
@@ -193,98 +122,33 @@ struct MacSettingsOpener: ViewModifier {
 
     func body(content: Content) -> some View {
         content.onChange(of: router.settingsWindowRequests) {
-            if let route = router.settingsRoute, let section = MacSettingsSection.sections[route] { shell.settingsSection = section }
+            if let destination = router.settingsDestination { shell.settingsPage = destination.macPage }
             openWindow(id: MacSettingsWindow.sceneID)
         }
     }
 }
 
-private struct MacSettingsSidebar: View {
-    @Binding var selection: MacSettingsSection
-    @Binding var query: String
-
-    var body: some View {
-        VStack(spacing: 0) {
-            searchField
-                .padding(.horizontal, 10)
-                .padding(.top, MacMetrics.topBarHeight)
-                .padding(.bottom, 8)
-            list
-        }
-        .frame(maxHeight: .infinity, alignment: .top)
-        .background { PalTokens.sidebar.ignoresSafeArea() }
-        .ignoresSafeArea(.container, edges: .top)
-    }
-
-    private var searchField: some View {
-        HStack(spacing: 6) {
-            PalIcon("magnifyingglass", ink: .secondary).font(.subheadline)
-            PalTextField("Search", text: $query)
-                .font(.body)
-                .foregroundStyle(PalTokens.textPrimary)
-                .accessibilityIdentifier("macSettingsSearchField")
-        }
-        .padding(.horizontal, 8)
-        .frame(minHeight: 28)
-        .background(PalTokens.control, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
-    }
-
-    private var list: some View {
-        ScrollView {
-            LazyVStack(spacing: 0) {
-                ForEach(MacSettingsSection.allCases.filter { $0.matches(query) }) { item in
-                    row(item)
-                }
-                if !MacSettingsSection.allCases.contains(where: { $0.matches(query) }) {
-                    Text("No settings match")
-                        .font(.subheadline)
-                        .foregroundStyle(PalTokens.textSecondary)
-                        .padding(.top, 12)
-                        .accessibilityIdentifier("macSettingsNoMatch")
-                }
-            }
-            .padding(.horizontal, 8)
-            .padding(.bottom, 12)
-        }
-        .scrollIndicators(.never)
-        .accessibilityElement(children: .contain)
-        .accessibilityIdentifier("macSettingsSidebar")
-    }
-
-    private func row(_ item: MacSettingsSection) -> some View {
-        let isSelected = selection == item
-        return Button { selection = item } label: {
-            HStack(spacing: 8) {
-                PalIcon(item.symbol, ink: isSelected ? .primary : .secondary)
-                    .font(.callout)
-                    .frame(width: MacSettingsMetrics.iconTile, height: MacSettingsMetrics.iconTile)
-                    .background(PalTokens.control, in: RoundedRectangle(cornerRadius: 6, style: .continuous))
-                Text(item.title)
-                    .font(.body.weight(isSelected ? .semibold : .regular))
-                    .foregroundStyle(PalTokens.textPrimary)
-                    .lineLimit(1)
-                Spacer(minLength: 0)
-            }
-            .padding(.horizontal, 8)
-            .frame(minHeight: MacSettingsMetrics.rowHeight)
-            .background(isSelected ? PalTokens.selected : .clear, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
-            .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-        .accessibilityAddTraits(isSelected ? .isSelected : [])
-        .accessibilityIdentifier("macSettingsSection-\(item.rawValue)")
-    }
-}
-
 struct MacSectionPage<Accessory: View, Content: View>: View {
-    let section: MacSettingsSection
+    let title: String
+    let identifier: String
     @ViewBuilder let accessory: Accessory
     @ViewBuilder let content: Content
+
+    init(title: String, identifier: String, @ViewBuilder accessory: () -> Accessory, @ViewBuilder content: () -> Content) {
+        self.title = title
+        self.identifier = identifier
+        self.accessory = accessory()
+        self.content = content()
+    }
+
+    init(destination: SettingsDestination, @ViewBuilder accessory: () -> Accessory, @ViewBuilder content: () -> Content) {
+        self.init(title: destination.sidebarTitle, identifier: destination.rawValue, accessory: accessory, content: content)
+    }
 
     var body: some View {
         VStack(spacing: 0) {
             HStack(spacing: 12) {
-                Text(section.title)
+                Text(title)
                     .font(.ramp(iOS: .headline, mac: .title3, weight: .semibold))
                     .foregroundStyle(PalTokens.textPrimary)
                     .lineLimit(1)
@@ -309,13 +173,17 @@ struct MacSectionPage<Accessory: View, Content: View>: View {
         }
         .ignoresSafeArea(.container, edges: .top)
         .accessibilityElement(children: .contain)
-        .accessibilityIdentifier("macSettingsPage-\(section.rawValue)")
+        .accessibilityIdentifier("macSettingsPage-\(identifier)")
     }
 }
 
 extension MacSectionPage where Accessory == EmptyView {
-    init(section: MacSettingsSection, @ViewBuilder content: () -> Content) {
-        self.init(section: section, accessory: { EmptyView() }, content: content)
+    init(destination: SettingsDestination, @ViewBuilder content: () -> Content) {
+        self.init(destination: destination, accessory: { EmptyView() }, content: content)
+    }
+
+    init(title: String, identifier: String, @ViewBuilder content: () -> Content) {
+        self.init(title: title, identifier: identifier, accessory: { EmptyView() }, content: content)
     }
 }
 
@@ -333,7 +201,7 @@ struct MacGroup<Content: View>: View {
 
 struct MacUpdatesSection: View {
     var body: some View {
-        MacSectionPage(section: .updates) {
+        MacSectionPage(destination: .updates) {
             MacGroup(title: "Pal Updates") {
                 MacCard(identifier: "updatesCard") {
                     MacRow(

@@ -70,13 +70,13 @@ extension MacPerfTourTests {
     }
 
     func settingsProviders() throws {
-        let row = try paneRow("providers")
+        let row = try paneRow("modelProviders")
         try measuring {
             tap(row)
-            _ = try need("macSettingsPage-providers", 10)
+            _ = try need("macSettingsPage-modelProviders", 10)
             _ = poll(30) { el("modelProviders-connected").exists }
             idle(2)
-            let page = el("macSettingsPage-providers")
+            let page = el("macSettingsPage-modelProviders")
             scroll(page, by: -500, times: 6)
             scroll(page, by: 500, times: 6)
             let search = el("providersSearchField")

@@ -7,15 +7,16 @@ import SwiftUI
 struct MacGeneralSection: View {
     let hub: SettingsHub
     let connection: ConnectionModel
+    let open: (SettingsDestination) -> Void
 
     @Environment(AppearanceStore.self) private var appearance
     @Environment(\.openURL) private var openURL
-    @State private var notifications = SystemNotifications()
     @LazyState private var sharing: DataSharingModel
 
-    init(hub: SettingsHub, connection: ConnectionModel) {
+    init(hub: SettingsHub, connection: ConnectionModel, open: @escaping (SettingsDestination) -> Void) {
         self.hub = hub
         self.connection = connection
+        self.open = open
         _sharing = LazyState { DataSharingModel(surfaces: connection.surfaces) }
     }
 
@@ -37,15 +38,14 @@ struct MacGeneralSection: View {
     }
 
     var body: some View {
-        MacSectionPage(section: .general) {
+        MacSectionPage(destination: .general) {
             MacAccountSummary(hub: hub, connection: connection)
+            SettingsTilesGrid(hub: hub, open: open)
             MacAboutYouCard(hub: hub)
             appearanceCard
-            systemCard
             botCard
             privacyCard
         }
-        .task { await notifications.refresh() }
         .task { await sharing.load(api: hub.api) }
     }
 
@@ -66,26 +66,6 @@ struct MacGeneralSection: View {
                     .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
-            }
-        }
-    }
-
-    private var systemCard: some View {
-        MacGroup(title: "System") {
-            MacCard(identifier: "settingsPreferencesCard") {
-                MacRow(
-                    title: String(localized: "Notifications"),
-                    subtitle: String(localized: "Get notified when a Bot finishes"),
-                    identifier: "settingsNotificationsRow"
-                ) {
-                    Toggle("Notifications", isOn: Binding(
-                        get: { notifications.isOn },
-                        set: { enabled in Task { await notifications.set(enabled, hub: hub, openSettings: openSystemSettings) } }
-                    ))
-                    .labelsHidden()
-                    .palSwitch()
-                    .accessibilityIdentifier("settingsNotificationsToggle")
-                }
             }
         }
     }
@@ -156,10 +136,6 @@ struct MacGeneralSection: View {
                 MacFootnote(text: String(localized: "Your conversations are never part of this data."))
             }
         }
-    }
-
-    private func openSystemSettings() {
-        if let url = SystemSettings.notificationSettingsURL { openURL(url) }
     }
 }
 

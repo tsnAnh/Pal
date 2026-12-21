@@ -4,31 +4,6 @@ import PalSettings
 import Observation
 import SwiftUI
 
-enum SettingsRoute: Hashable {
-    case account
-    case changePassword
-    case usage
-    case vault
-    case timeZone
-    case botComputer
-    case devices
-    case hermesService
-    case hostUpdate
-    case modelProviders
-    case githubToken
-    case claudeLogin
-    case hostKit
-    case publicAccess
-    case botModels
-    case speechMemory
-    case importMemory
-    case botNotifications
-    case appearance
-    case haptics
-    case dataSharing
-    case diagnostics
-}
-
 enum Loadable<Value> {
     case loading
     case loaded(Value)
@@ -51,8 +26,12 @@ final class SettingsHub {
     let roster: RosterModel
     let owner: OwnerProfile
 
+    let notifications = SystemNotifications()
+    let codemode = CodemodeModel()
+    let summaries: SettingsSummaries
     private(set) var usageHeadline: String?
     private(set) var usageOverview: UsageOverview?
+    private(set) var usageState: Loadable<UsageOverview> = .loading
     private var usageDismissals = 0
     private var lastUsageRefresh: Date?
     private(set) var aboutYou: SettingsWire.AboutYou?
@@ -62,6 +41,7 @@ final class SettingsHub {
     init(connection: ConnectionModel, roster: RosterModel) {
         self.connection = connection
         self.roster = roster
+        summaries = SettingsSummaries(connection: connection, roster: roster)
         owner = OwnerProfile(
             cache: connection.cache,
             account: { [connection] in connection.accountKey },
@@ -107,11 +87,18 @@ final class SettingsHub {
         await refreshUsageHeadline()
     }
 
+    var availability: SettingsAvailability {
+        SettingsAvailability(notificationsOn: notifications.isOn, codemodeSupported: codemode.phase != .hidden)
+    }
+
     func refresh() async {
         async let headline: Void = refreshUsageHeadline()
         async let state: Void = refreshAccountState()
         async let password: Void = refreshPasswordChange()
-        _ = await (headline, state, password)
+        async let system: Void = notifications.refresh()
+        async let codemodeStatus: Void = codemode.load(api: api)
+        async let tiles: Void = summaries.load(api: api)
+        _ = await (headline, state, password, system, codemodeStatus, tiles)
     }
 
     func refreshPasswordChange() async {
@@ -119,11 +106,28 @@ final class SettingsHub {
     }
 
     private func refreshUsageHeadline() async {
-        let subscriptions = try? await api.subscriptions(refresh: true)
-        lastUsageRefresh = Date()
-        usageOverview = subscriptions.map(UsageOverview.init)
-        usageHeadline = usageOverview?.headlineText
-        if let usageOverview { connection.surfaces.persist(usageOverview, UsageModel.surfaceKey) }
+        if usageState.value == nil, let cached = await connection.surfaces.value(UsageOverview.self, UsageModel.surfaceKey), usageState.value == nil {
+            usageOverview = cached
+            usageHeadline = cached.headlineText
+            usageState = .loaded(cached)
+        }
+        do {
+            let overview = UsageOverview(try await api.subscriptions(refresh: true))
+            lastUsageRefresh = Date()
+            usageOverview = overview
+            usageHeadline = overview.headlineText
+            usageState = .loaded(overview)
+            connection.surfaces.persist(overview, UsageModel.surfaceKey)
+        } catch is CancellationError {
+            return
+        } catch {
+            lastUsageRefresh = Date()
+            if usageState.value == nil {
+                usageOverview = nil
+                usageHeadline = nil
+                usageState = .failed(SettingsFailure(error).message)
+            }
+        }
     }
 
     private func refreshAccountState() async {

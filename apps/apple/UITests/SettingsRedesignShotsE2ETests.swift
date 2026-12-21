@@ -72,7 +72,8 @@ final class SettingsRedesignShotsE2ETests: E2ETestCase {
         waitFor(element(app, "settingsSheet"), timeout: 15, "settings window")
         let window = app.windows.containing(.any, identifier: "settingsSheet").firstMatch
         let sections = [
-            "general", "account", "providers", "claude", "usage", "computer", "vault", "server", "publicAccess", "shortcuts", "updates", "diagnostics",
+            "general", "account", "modelProviders", "claudeLogin", "usage", "botComputer", "vault", "hermesService", "publicAccess",
+            "shortcuts", "updates", "diagnostics",
         ]
         for section in sections {
             app.buttons["macSettingsSection-\(section)"].hit()
