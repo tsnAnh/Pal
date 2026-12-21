@@ -66,7 +66,7 @@ struct MacSettingsWindow: View {
 
     private var split: some View {
         HStack(spacing: 0) {
-            MacSettingsSidebar(hub: hub, selection: Bindable(shell).settingsPage, query: $query)
+            MacSettingsSidebar(hub: hub, selection: shell.settingsPage, query: $query)
                 .frame(width: MacSettingsMetrics.sidebarWidth)
             Divider()
             page
@@ -93,7 +93,7 @@ struct MacSettingsWindow: View {
     private var page: some View {
         SettingsDestinationView(
             destination: shell.settingsPage,
-            context: SettingsContext(hub: hub, hostPool: hostPool, apps: shell.appsRequest, open: { shell.settingsPage = $0.macPage }, back: {})
+            context: SettingsContext(hub: hub, hostPool: hostPool, apps: shell.appsRequest, open: { shell.openSettings($0) }, back: {})
         )
         .environment(\.settingsHostedInWindow, true)
     }
@@ -120,7 +120,7 @@ struct MacSettingsOpener: ViewModifier {
 
     func body(content: Content) -> some View {
         content.onChange(of: router.settingsWindowRequests) {
-            if let destination = router.settingsDestination { shell.settingsPage = destination.macPage }
+            if let destination = router.settingsDestination { shell.openSettings(destination) }
             if router.settingsDestination == .apps { shell.appsRequest = router.appsRequest }
             openWindow(id: MacSettingsWindow.sceneID)
         }

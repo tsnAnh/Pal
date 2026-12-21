@@ -221,7 +221,8 @@ struct MacPalette: View {
             router.openChat(botName: name)
         case .setting(let destination):
             router.closeSearch()
-            router.presentSettings(destination: destination)
+            let target = SettingsDestination.macTarget(page: destination, query: model.query, availability: hub.availability)
+            router.presentSettings(destination: target)
         }
     }
 }

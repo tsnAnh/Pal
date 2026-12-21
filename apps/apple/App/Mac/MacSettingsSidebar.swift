@@ -4,8 +4,10 @@ import SwiftUI
 
 struct MacSettingsSidebar: View {
     let hub: SettingsHub
-    @Binding var selection: SettingsDestination
+    let selection: SettingsDestination
     @Binding var query: String
+
+    @Environment(MacShell.self) private var shell
 
     private var pages: [SettingsDestination] { SettingsDestination.macSidebar(query: query, availability: hub.availability) }
 
@@ -71,7 +73,7 @@ struct MacSettingsSidebar: View {
     private func row(_ item: SettingsDestination) -> some View {
         let isSelected = selection == item
         let count = badge(for: item)
-        return Button { selection = item } label: {
+        return Button { shell.openSettings(SettingsDestination.macTarget(page: item, query: query, availability: hub.availability)) } label: {
             HStack(spacing: 8) {
                 PalIcon(item.symbol, ink: isSelected ? .primary : .secondary)
                     .font(.callout)

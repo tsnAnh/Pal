@@ -319,6 +319,11 @@ extension SettingsDestination {
         macSidebarOrder.firstIndex(of: destination) ?? macSidebarOrder.count
     }
 
+    static func macTarget(page: SettingsDestination, query: String, availability: SettingsAvailability) -> SettingsDestination {
+        guard !page.matches(query) else { return page }
+        return allCases.first { $0.macPage == page && $0.isOffered(on: .mac, availability) && $0.matches(query) } ?? page
+    }
+
     static func macSidebar(query: String, availability: SettingsAvailability) -> [SettingsDestination] {
         let pages = allCases
             .filter { $0.macPage == $0 && $0.isOffered(on: .mac, availability) }

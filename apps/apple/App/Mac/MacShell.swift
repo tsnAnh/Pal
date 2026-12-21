@@ -19,6 +19,7 @@ final class MacShell {
     var chatMenu: MacChatMenuRequest?
     var settingsPage = SettingsDestination.general
     var appsRequest = AppsRequest()
+    var pendingImportMemory = false
     private(set) var composerFocusToken = 0
     private(set) var findToken = 0
 
@@ -32,6 +33,11 @@ final class MacShell {
             sidebarShown: !defaults.bool(forKey: Self.sidebarHiddenKey),
             details: defaults.string(forKey: Self.detailsKey).flatMap(MacDetailsPane.init(rawValue:)) ?? .hidden
         )
+    }
+
+    func openSettings(_ destination: SettingsDestination) {
+        settingsPage = destination.macPage
+        if destination == .importMemory { pendingImportMemory = true }
     }
 
     func allocation(fullWindow: Bool, detailsAvailable: Bool) -> MacShellAllocation {

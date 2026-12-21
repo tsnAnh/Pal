@@ -11,6 +11,7 @@ struct SpeechMemoryScreen: View {
     private let botName: String
     #if os(macOS)
     @State private var isImporting = false
+    @Environment(MacShell.self) private var shell
     #endif
 
     init(hub: SettingsHub, back: @escaping () -> Void) {
@@ -48,6 +49,11 @@ struct SpeechMemoryScreen: View {
         }
         #if os(macOS)
         .modifier(MacImportMemoryPresenter(hub: hub, isPresented: $isImporting))
+        .onChange(of: shell.pendingImportMemory, initial: true) { _, pending in
+            guard pending else { return }
+            shell.pendingImportMemory = false
+            isImporting = true
+        }
         #endif
     }
 
