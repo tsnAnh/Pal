@@ -15,6 +15,16 @@ Rules (each finding is ``path:line: rule-id: message``):
   ``.onKeyPress``) and has no ``gates`` entry ``{file, type, kind, why, count}``, or more gated feature blocks exist
   in that file and top-level type than ``count``. Matching ignores line numbers. Whole-file platform files belong to
   parity-whole-file. A gate with no feature token is chrome and passes.
+* parity-gate also covers platform flags found in the tree without a hand list: a property whose body only picks
+  ``true``/``false`` or enum cases (an ``#if os(...)``/``#else``, ``PlatformVariant.pick``, ``userInterfaceIdiom``, a
+  ``switch`` over them, or a comparison of another flag such as ``SettingsPlatform.current == .mac``) is a flag, and
+  so is a ``static let`` constant declared in more than one platform arm (``Haptics.isSupported``). An ``if``,
+  ``guard``, ``switch`` or ternary on a flag, and a ``PlatformVariant.pick(...)`` call, gate exactly like ``#if os``.
+* parity-gate also covers behaviour: a platform gate (any of the above) inside a type that declares or extends a
+  SwiftUI view counts when its block returns a value, assigns, picks a bare ``true``/``false``/``.case`` value, branches
+  (``if``, ``guard``, ``switch``) or installs an event modifier (``.onChange``, ``.onSubmit``, ``.task``, ``.focused``,
+  ...), even with no feature token in the block. A block that only restyles with modifiers stays chrome. Flag
+  definitions themselves are never blocks.
 * parity-whole-file: a whole-file platform file (the detection of ``check_swift_platform_homes``) declares a SwiftUI
   ``View``, ``ViewModifier``, ``Commands`` or ``Scene`` that contains a feature token and is in neither ``pairs``
   (``{mac, iphone}``, both types must exist in the tree) nor ``platformOnly`` (``{type, kind, why}``), or a pair names
@@ -36,7 +46,7 @@ from __future__ import annotations
 import json
 import re
 import sys
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import NamedTuple
 
@@ -58,7 +68,27 @@ DIRECTIVE = re.compile(r"^[ \t]*#(if|elseif|else|endif)\b(.*)$", re.MULTILINE)
 PLATFORM_CONDITION = re.compile(r"\bos\((?:iOS|macOS)\)|\bcanImport\((?:UIKit|AppKit)\)")
 BLOCK_GATE = re.compile(r"\b(?:macOnly|iOSOnly)\s*\{")
 EXPRESSION_GATE = re.compile(r"PlatformCapabilities\.hasTouchScreen|\buserInterfaceIdiom\b")
+PICK_GATE = re.compile(r"\bPlatformVariant\.pick\s*\(")
 ELSE_CHAIN = re.compile(r"\s*else\b")
+CONDITION_KEYWORD = re.compile(r"\b(?:if|while|switch)\b")
+GUARD_KEYWORD = re.compile(r"\bguard\b")
+DIRECTIVE_LINE = re.compile(r"^[ \t]*#(?:if|elseif|else|endif)\b.*$", re.MULTILINE)
+BEHAVIOUR = re.compile(
+    r"\breturn\s+(?:true|false|\.[A-Za-z_])"
+    r"|^[ \t]*[\w$][\w$.?]*(?:\[[^\]\n]*\])?[ \t]*(?:[-+*/%|&^]|<<|>>)?=(?![=>])"
+    r"|^[ \t]*(?:true|false|\.[A-Za-z_]\w*)[ \t]*$"
+    r"|\b(?:if|guard|switch)\b"
+    r"|\.(?:on[A-Z]\w*|task|focused|focusable|refreshable|searchable)\s*[({]",
+    re.MULTILINE,
+)
+PROPERTY = re.compile(
+    r"^[ \t]*(?:(?:@\w+(?:\([^)\n]*\))?|public|private|fileprivate|internal|final|static|class|nonisolated|lazy)\s+)*"
+    r"(?:var|let)\s+(\w+)\s*(?::\s*([^={\n]+?))?\s*([={])",
+    re.MULTILINE,
+)
+IDENT = re.compile(r"(?<![\w$])\$?[A-Za-z_]\w*")
+VALUE_WORDS = frozenset({"true", "false", "return", "switch", "case", "default", "self", "mac", "iOS", "if", "else", "get", "in"})
+BOOL_LITERAL = re.compile(r"\b(?:true|false)\b")
 ARM_EVENT = re.compile(r"[{}]|^[ \t]*(?:@unknown\s+)?(?:case\b|default\s*:)", re.MULTILINE)
 DEFAULT_ARM = re.compile(r"^[ \t]*(?:@unknown\s+)?default\s*:", re.MULTILINE)
 SOURCE_BASES = ("App", "Packages")
@@ -235,6 +265,7 @@ class Region:
     start: int
     end: int
     label: str
+    forked: bool = False
 
 
 @dataclass(frozen=True)
@@ -255,11 +286,21 @@ class Surface:
 
 
 @dataclass(frozen=True)
+class Flag:
+    owner: str
+    name: str
+    rel: str
+    start: int
+    end: int
+
+
+@dataclass(frozen=True)
 class Tree:
     sources: tuple[ss.Source, ...]
     declared: frozenset[str]
     ui_names: frozenset[str]
     decls: dict[str, list[ss.Decl]]
+    flags: tuple[Flag, ...] = ()
 
     def source(self, rel: str) -> ss.Source | None:
         return next((s for s in self.sources if s.rel == rel), None)
@@ -273,27 +314,139 @@ def load_tree(root: Path) -> Tree:
     sources = tuple(ss.load(root, p) for p in swift_files(root, *SOURCE_BASES))
     parsed = {s.rel: ss.decls(s) for s in sources}
     every = [d for found in parsed.values() for d in found]
-    return Tree(
+    tree = Tree(
         sources,
         frozenset(_leaf(d.name) for d in every if d.keyword != "extension"),
         frozenset(_leaf(d.name) for d in every if d.keyword != "extension" and d.conforms_ui),
         parsed,
     )
+    return replace(tree, flags=find_flags(tree))
+
+
+def _clean(src: ss.Source) -> str:
+    return DIRECTIVE_LINE.sub(lambda m: " " * len(m.group(0)), src.text)
+
+
+@dataclass(frozen=True)
+class Candidate:
+    src: ss.Source
+    owner: str
+    name: str
+    start: int
+    lo: int
+    hi: int
+    type: str
+    inside_platform: bool
+
+    @property
+    def stored(self) -> bool:
+        return self.src.text[self.lo - 1] == "="
+
+
+def _property_body(text: str, match: re.Match[str]) -> tuple[int, int]:
+    if match.group(3) == "{":
+        return match.end(), ss.close_brace(text, match.end() - 1)
+    end = match.end()
+    while True:
+        eol = text.find("\n", end)
+        eol = len(text) if eol < 0 else eol
+        following = re.match(r"\s*(?:[?:.]|&&|\|\|)", text[eol:])
+        if not following:
+            return match.end(), eol
+        end = eol + following.end()
+
+
+def _candidates(tree: Tree) -> list[Candidate]:
+    found = []
+    for src in tree.sources:
+        decls = tree.decls[src.rel]
+        platform = [(r.start, r.end) for r in _group_regions(src)]
+        for match in PROPERTY.finditer(src.text):
+            lo, hi = _property_body(src.text, match)
+            declared = (match.group(2) or "").strip()
+            if hi <= lo or declared.startswith("some ") or "->" in declared:
+                continue
+            owner = ss.innermost(decls, match.start())
+            found.append(Candidate(
+                src, _leaf(owner.name) if owner else NO_TYPE, match.group(1), match.start(), lo, hi, declared,
+                any(a <= match.start() and hi <= b for a, b in platform),
+            ))
+    return found
+
+
+def _is_value_only(cand: Candidate, body: str, known: set[tuple[str, str]]) -> bool:
+    if '"' in cand.src.raw[cand.lo:cand.hi] or re.search(r"\d", body) or FEATURE.search(body):
+        return False
+    if PICK_GATE.search(body):
+        return bool(BOOL_LITERAL.search(body))
+    bare = {name for owner, name in known if owner == cand.owner}
+    for word in IDENT.finditer(body):
+        previous = body[word.start() - 1] if word.start() else ""
+        text = word.group(0)
+        if not (previous == "." or text in VALUE_WORDS or text[0].isupper() or text in bare):
+            return False
+    return True
+
+
+def _references(body: str, owner: str, known: set[tuple[str, str]]) -> bool:
+    return any(
+        re.search(rf"\b{re.escape(o)}\.{re.escape(n)}\b", body)
+        or (o == owner and re.search(rf"(?<![\w$.]){re.escape(n)}\b", body))
+        for o, n in known
+    )
+
+
+def _derives_from_platform(cand: Candidate, body: str, regions: list[Region], known: set[tuple[str, str]]) -> bool:
+    return (
+        any(cand.lo <= r.start and r.end <= cand.hi for r in regions)
+        or bool(EXPRESSION_GATE.search(body) or PICK_GATE.search(body))
+        or _references(body, cand.owner, known)
+    )
+
+
+def _forked_literals(cands: list[Candidate]) -> list[Candidate]:
+    groups: dict[tuple[str, str, str], list[Candidate]] = {}
+    for cand in cands:
+        if cand.stored and cand.src.text[cand.lo:cand.hi].strip() in {"true", "false"}:
+            groups.setdefault((cand.src.rel, cand.owner, cand.name), []).append(cand)
+    return [c for group in groups.values() if len(group) > 1 and any(c.inside_platform for c in group) for c in group]
+
+
+def find_flags(tree: Tree) -> tuple[Flag, ...]:
+    cands = _candidates(tree)
+    regions = {src.rel: _group_regions(src) for src in tree.sources}
+    cleaned = {src.rel: _clean(src) for src in tree.sources}
+    flagged = {id(c): c for c in _forked_literals(cands)}
+    known = {(c.owner, c.name) for c in flagged.values()}
+    grew = True
+    while grew:
+        grew = False
+        for cand in cands:
+            if id(cand) in flagged:
+                continue
+            body = cleaned[cand.src.rel][cand.lo:cand.hi]
+            if _is_value_only(cand, body, known) and _derives_from_platform(cand, body, regions[cand.src.rel], known):
+                flagged[id(cand)] = cand
+                known.add((cand.owner, cand.name))
+                grew = True
+    return tuple(Flag(c.owner, c.name, c.src.rel, c.start, c.hi) for c in flagged.values())
 
 
 def _group_regions(src: ss.Source) -> list[Region]:
-    stack: list[tuple[int, list[str]]] = []
+    stack: list[tuple[int, list[str], list[bool]]] = []
     found = []
     for match in DIRECTIVE.finditer(src.text):
         word, condition = match.group(1), match.group(2).strip()
         if word == "if":
-            stack.append((match.start(), [condition]))
-        elif word == "elseif" and stack:
-            stack[-1][1].append(condition)
+            stack.append((match.start(), [condition], [False]))
+        elif word in {"elseif", "else"} and stack:
+            stack[-1][2][0] = True
+            if word == "elseif":
+                stack[-1][1].append(condition)
         elif word == "endif" and stack:
-            start, conditions = stack.pop()
+            start, conditions, forked = stack.pop()
             if any(PLATFORM_CONDITION.search(c) for c in conditions):
-                found.append(Region(start, match.end(), f"#if {conditions[0]}"))
+                found.append(Region(start, match.end(), f"#if {conditions[0]}", forked[0]))
     return found
 
 
@@ -306,26 +459,89 @@ def _after_else(text: str, end: int) -> int:
         end = ss.close_brace(text, brace) + 1
 
 
+def _enclosing_end(text: str, offset: int) -> int:
+    depth = 0
+    for i in range(offset - 1, -1, -1):
+        if text[i] == "}":
+            depth += 1
+        elif text[i] == "{":
+            if depth == 0:
+                return ss.close_brace(text, i) + 1
+            depth -= 1
+    return len(text)
+
+
+def _condition_brace(text: str, start: int) -> int:
+    depth = 0
+    for i in range(start, len(text)):
+        depth += (text[i] in "([") - (text[i] in ")]")
+        if text[i] == "{" and depth <= 0:
+            return i
+        if text[i] in "}" and depth <= 0:
+            break
+    return -1
+
+
+def _open_parens(prefix: str) -> int:
+    return prefix.count("(") - prefix.count(")")
+
+
 def _expression_region(text: str, match: re.Match[str]) -> Region:
     eol = text.find("\n", match.start())
     eol = len(text) if eol < 0 else eol
-    brace = text.find("{", match.start(), eol)
+    prefix = text[text.rfind("\n", 0, match.start()) + 1:match.start()]
+    label = match.group(0)
+    if GUARD_KEYWORD.search(prefix):
+        return Region(match.start(), _enclosing_end(text, match.start()), label)
+    brace = -1
+    if CONDITION_KEYWORD.search(prefix):
+        brace = text.find("{", match.start(), eol)
+        brace = _condition_brace(text, match.end()) if brace < 0 else brace
+    elif _open_parens(prefix) <= 0:
+        brace = text.find("{", match.start(), eol)
     if brace >= 0:
-        return Region(match.start(), _after_else(text, ss.close_brace(text, brace) + 1), match.group(0))
+        return Region(match.start(), _after_else(text, ss.close_brace(text, brace) + 1), label)
     end = eol
     while True:
         following = re.match(r"\s*[?:]", text[end:])
         if not following:
-            return Region(match.start(), end, match.group(0))
+            return Region(match.start(), end, label)
         nxt = text.find("\n", end + following.end())
         end = len(text) if nxt < 0 else nxt
+
+
+def _close_paren(text: str, open_index: int) -> int:
+    depth = 0
+    for i in range(open_index, len(text)):
+        depth += (text[i] == "(") - (text[i] == ")")
+        if depth == 0:
+            return i
+    return len(text) - 1
 
 
 def _expression_regions(src: ss.Source) -> list[Region]:
     found = [Region(m.start(), ss.close_brace(src.text, m.end() - 1) + 1, m.group(0).split()[0].rstrip("{"))
              for m in BLOCK_GATE.finditer(src.text)]
+    found += [Region(m.start(), _close_paren(src.text, m.end() - 1) + 1, "PlatformVariant.pick")
+              for m in PICK_GATE.finditer(src.text)]
     found += [_expression_region(src.text, m) for m in EXPRESSION_GATE.finditer(src.text)]
     return found
+
+
+def _flag_regions(src: ss.Source, found: list[ss.Decl], flags: tuple[Flag, ...]) -> list[Region]:
+    regions = []
+    for owner, name in {(f.owner, f.name) for f in flags}:
+        qualified = re.compile(rf"(?<![\w$])(?:\w+\.)*{re.escape(owner)}\.{re.escape(name)}\b")
+        bare = re.compile(rf"(?<![\w$.])(?<!var )(?<!let ){re.escape(name)}\b(?!:)")
+        regions += [_expression_region(src.text, m) for m in qualified.finditer(src.text)]
+        for match in bare.finditer(src.text):
+            if any(_leaf(d.name) == owner for d in found if d.body < match.start() <= d.end):
+                regions.append(_expression_region(src.text, match))
+    return regions
+
+
+def _distinct(regions: list[Region]) -> list[Region]:
+    return list({(r.start, r.end): r for r in regions}.values())
 
 
 def _innermost_region(regions: list[Region], offset: int) -> Region | None:
@@ -338,14 +554,44 @@ def _owner_name(tops: list[ss.Decl], offset: int) -> str:
     return _leaf(owner.name) if owner else NO_TYPE
 
 
-def feature_blocks(src: ss.Source, found: list[ss.Decl]) -> list[Block]:
-    regions = [*_group_regions(src), *_expression_regions(src)]
+def _enclosing_open(text: str, offset: int) -> int:
+    depth = 0
+    for i in range(offset - 1, -1, -1):
+        if text[i] == "}":
+            depth += 1
+        elif text[i] == "{":
+            if depth == 0:
+                return i
+            depth -= 1
+    return -1
+
+
+def _wraps_members(src: ss.Source, region: Region, view: ss.Decl) -> bool:
+    return not region.forked and region.label.startswith("#if") and _enclosing_open(src.text, region.start) == view.body
+
+
+def _view_type(found: list[ss.Decl], ui_names: frozenset[str], offset: int) -> ss.Decl | None:
+    views = [d for d in found if d.body < offset <= d.end and _is_ui(d, ui_names) and d.name not in ss.UI_PROTOCOLS]
+    return min(views, key=lambda d: d.end - d.body) if views else None
+
+
+def feature_blocks(src: ss.Source, found: list[ss.Decl], flags: tuple[Flag, ...] = (),
+                   ui_names: frozenset[str] = frozenset()) -> list[Block]:
+    regions = _distinct([*_group_regions(src), *_expression_regions(src), *_flag_regions(src, found, flags)])
     tops = ss.top_level(found)
+    definitions = [(f.start, f.end) for f in flags if f.rel == src.rel]
     gated: dict[tuple[Region, str], None] = {}
     for match in FEATURE.finditer(src.text):
         region = _innermost_region(regions, match.start())
         if region is not None:
             gated.setdefault((region, _owner_name(tops, match.start())))
+    for match in BEHAVIOUR.finditer(_clean(src)):
+        offset = match.start()
+        region = _innermost_region(regions, offset)
+        view = _view_type(found, ui_names, offset) if region else None
+        if view is not None and not (region.start <= view.start and view.end <= region.end) \
+                and not _wraps_members(src, region, view) and not any(a <= offset < b for a, b in definitions):
+            gated.setdefault((region, _owner_name(tops, offset)))
     return sorted((Block(src.rel, src.line(r.start), owner, r.label) for r, owner in gated), key=lambda b: b.line)
 
 
@@ -353,7 +599,7 @@ def _gate_findings(tree: Tree, config: Config) -> tuple[list[Finding], int]:
     blocks: dict[tuple[str, str], list[Block]] = {}
     for src in tree.sources:
         if src.rel.startswith("App/") and whole_file_platform(src.raw) is None:
-            for block in feature_blocks(src, tree.decls[src.rel]):
+            for block in feature_blocks(src, tree.decls[src.rel], tree.flags, tree.ui_names):
                 blocks.setdefault((block.rel, block.type), []).append(block)
     allowed = {(g.file, g.type): g for g in config.gates}
     findings = []
@@ -371,7 +617,7 @@ def _gate_findings(tree: Tree, config: Config) -> tuple[list[Finding], int]:
 
 def _ungated(block: Block) -> str:
     return (
-        f"{block.label} hides a feature in {block.type} on one platform with no reason on record; make it shared, "
+        f"{block.label} gates a feature or action in {block.type} on one platform with no reason on record; make it shared, "
         f"or add a gates entry {{file, type, kind, why, count}} to {CONFIG}"
     )
 
