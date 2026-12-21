@@ -28,6 +28,16 @@ extension ChatAudienceWire {
         case .channel: channelIds ?? []
         }
     }
+
+    public func threadsReplacing(_ thread: ChatDiscordThreadWire) -> [ChatDiscordThreadWire]? {
+        guard let threads, threads.contains(where: { $0.threadId == thread.threadId }) else { return nil }
+        return threads.map { $0.threadId == thread.threadId ? thread : $0 }
+    }
+
+    public func threadsRemoving(_ threadID: String) -> [ChatDiscordThreadWire]? {
+        guard let threads, threads.contains(where: { $0.threadId == threadID }) else { return nil }
+        return threads.filter { $0.threadId != threadID }
+    }
 }
 
 @MainActor
@@ -52,6 +62,8 @@ public final class DiscordAccessModel {
         case requireMention(Bool)
         case approve(String)
         case dismiss(String)
+        case thread(ChatDiscordThreadWire)
+        case removeThread(String)
     }
 
     public enum Entry: Equatable, Sendable {
@@ -67,6 +79,8 @@ public final class DiscordAccessModel {
     public private(set) var problem: Problem?
     public private(set) var failedEdit: Edit?
     public private(set) var isSaving = false
+
+    public var listsThreads: Bool { audience?.threads != nil }
 
     private let client: any ChatMemberClient
     private let installs: any ChatInstallClient
@@ -131,6 +145,10 @@ public final class DiscordAccessModel {
 
     public func dismiss(_ userID: String) async { await perform(.dismiss(userID)) }
 
+    public func update(_ thread: ChatDiscordThreadWire) async { await perform(.thread(thread)) }
+
+    public func removeThread(_ threadID: String) async { await perform(.removeThread(threadID)) }
+
     public func retry() async {
         guard let edit = failedEdit else { return }
         await perform(edit)
@@ -191,7 +209,16 @@ public final class DiscordAccessModel {
             return try await client.approve(scope, userId: id, expectedRevision: current.revision)
         case .dismiss(let id):
             return try await client.dismiss(scope, userId: id)
+        case .thread(let thread):
+            return try await sendThreads(current.threadsReplacing(thread), current, scope)
+        case .removeThread(let id):
+            return try await sendThreads(current.threadsRemoving(id), current, scope)
         }
+    }
+
+    private func sendThreads(_ threads: [ChatDiscordThreadWire]?, _ current: ChatAudienceWire, _ scope: ChatInstallScope) async throws -> ChatAudienceWire {
+        guard let threads else { return current }
+        return try await client.setAudience(scope, ChatAudienceChange(policy: .listed, threads: threads, expectedRevision: current.revision))
     }
 
     private static func change(_ kind: DiscordAccessKind, _ ids: [String], _ current: ChatAudienceWire) -> ChatAudienceChange {

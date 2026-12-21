@@ -55,12 +55,13 @@ public struct ChatAudienceWire: Decodable, Sendable, Hashable {
     public var requireMention: Bool?
     public var pending: [ChatPendingAccessWire]?
     public var adapter: ChatAdapterStatusWire?
+    public var threads: [ChatDiscordThreadWire]?
 
     public init(
         policy: ChatAudiencePolicy, members: [ChatAudienceMemberWire], includeRestricted: Bool, memberTurnsPerHour: Int, fullAccess: [String] = [],
         revision: Int,
         ownerId: String? = nil, roleIds: [String]? = nil, channelIds: [String]? = nil, requireMention: Bool? = nil,
-        pending: [ChatPendingAccessWire]? = nil, adapter: ChatAdapterStatusWire? = nil
+        pending: [ChatPendingAccessWire]? = nil, adapter: ChatAdapterStatusWire? = nil, threads: [ChatDiscordThreadWire]? = nil
     ) {
         self.policy = policy
         self.members = members
@@ -74,10 +75,11 @@ public struct ChatAudienceWire: Decodable, Sendable, Hashable {
         self.requireMention = requireMention
         self.pending = pending
         self.adapter = adapter
+        self.threads = threads
     }
 
     enum CodingKeys: String, CodingKey {
-        case policy, members, revision, pending, adapter
+        case policy, members, revision, pending, adapter, threads
         case includeRestricted = "include_restricted", memberTurnsPerHour = "member_turns_per_hour"
         case ownerId = "owner_id", roleIds = "role_ids", channelIds = "channel_ids", requireMention = "require_mention"
         case fullAccess = "full_access"
@@ -97,6 +99,7 @@ public struct ChatAudienceWire: Decodable, Sendable, Hashable {
         requireMention = try container.decodeIfPresent(Bool.self, forKey: .requireMention)
         pending = try container.decodeIfPresent([ChatPendingAccessWire].self, forKey: .pending)
         adapter = try container.decodeIfPresent(ChatAdapterStatusWire.self, forKey: .adapter)
+        threads = try container.decodeIfPresent([ChatDiscordThreadWire].self, forKey: .threads)
     }
 }
 

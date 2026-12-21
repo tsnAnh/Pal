@@ -10,11 +10,13 @@ public struct ChatAudienceChange: Sendable, Hashable {
     public var roleIds: [String]?
     public var channelIds: [String]?
     public var requireMention: Bool?
+    public var threads: [ChatDiscordThreadWire]?
     public var expectedRevision: Int
 
     public init(
         policy: ChatAudiencePolicy, members: [String]? = nil, includeRestricted: Bool? = nil, memberTurnsPerHour: Int? = nil,
-        fullAccess: [String]? = nil, roleIds: [String]? = nil, channelIds: [String]? = nil, requireMention: Bool? = nil, expectedRevision: Int
+        fullAccess: [String]? = nil, roleIds: [String]? = nil, channelIds: [String]? = nil, requireMention: Bool? = nil,
+        threads: [ChatDiscordThreadWire]? = nil, expectedRevision: Int
     ) {
         self.policy = policy
         self.members = members
@@ -24,6 +26,7 @@ public struct ChatAudienceChange: Sendable, Hashable {
         self.roleIds = roleIds
         self.channelIds = channelIds
         self.requireMention = requireMention
+        self.threads = threads
         self.expectedRevision = expectedRevision
     }
 }
