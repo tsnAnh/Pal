@@ -337,13 +337,6 @@
       "count": 2
     },
     {
-      "file": "App/Settings/BotKeysScreen.swift",
-      "type": "BotKeysScreen",
-      "kind": "gap",
-      "why": "gap: the iPhone page opens with a hero showing the bot and how many keys are set; the Mac page has no such summary",
-      "count": 1
-    },
-    {
       "file": "App/Settings/BotModelsScreen.swift",
       "type": "BotModelsScreen",
       "kind": "chrome",

@@ -64,9 +64,7 @@ struct BotKeysScreen: View {
             if let row = openRow {
                 keyCard(row)
             } else {
-                #if os(iOS)
                 if !model.groups.isEmpty { hero }
-                #endif
                 ForEach(model.groups) { group in
                     section(group)
                 }
@@ -80,7 +78,6 @@ struct BotKeysScreen: View {
         #endif
     }
 
-    #if os(iOS)
     private var hero: some View {
         let keys = model.groups.flatMap(\.keys)
         let setCount = keys.count { $0.isSet }
@@ -102,7 +99,6 @@ struct BotKeysScreen: View {
         .padding(.horizontal, SettingsSurface.noticeInset)
         .accessibilityElement(children: .combine)
     }
-    #endif
 
     private func section(_ group: BotKeyGroup) -> some View {
         VStack(alignment: .leading, spacing: PalMetrics.captionToCardGap) {
