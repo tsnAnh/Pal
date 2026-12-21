@@ -241,8 +241,6 @@ struct RootView: View {
     @ViewBuilder
     private var workspace: some View {
         navigation
-            .environment(hub)
-            .environment(rooms)
             .task { await roster.runLive() }
             .task { await rooms.run() }
             .macSheet(isPresented: Binding(get: { rooms.showsCreate }, set: { rooms.showsCreate = $0 }), size: .form) {
@@ -309,6 +307,8 @@ struct RootView: View {
                 if sheet == nil { resetCreateBot() }
             }
             #endif
+            .environment(hub)
+            .environment(rooms)
     }
 }
 
