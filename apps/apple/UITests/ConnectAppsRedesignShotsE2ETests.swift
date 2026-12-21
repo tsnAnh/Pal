@@ -132,7 +132,8 @@ final class ConnectAppsRedesignShotsE2ETests: ConnectAppsTestCase {
         waitForCatalog(app)
         settle()
         shot(app, "connect-phone-catalog-ax5")
-        let rows = app.descendants(matching: .any).matching(NSPredicate(format: "identifier BEGINSWITH %@ AND NOT identifier ENDSWITH %@", "connectApp-", "-action"))
+        let rowPredicate = NSPredicate(format: "identifier BEGINSWITH %@ AND NOT identifier ENDSWITH %@", "connectApp-", "-action")
+        let rows = app.descendants(matching: .any).matching(rowPredicate)
         let first = rows.firstMatch
         for _ in 0..<12 where !first.exists { app.swipeUp() }
         waitFor(first, timeout: 10, "a catalog row")
