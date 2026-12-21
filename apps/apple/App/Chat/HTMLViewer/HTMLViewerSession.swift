@@ -134,11 +134,7 @@ final class HTMLViewerSession {
 
     func save() {
         guard let pageURL else { return }
-        #if os(macOS)
-        MediaFileActions.saveAs(pageURL, suggestedName: file.name)
-        #else
-        SharePresenter.present(items: [pageURL])
-        #endif
+        MediaFileActions.save(pageURL, suggestedName: file.name)
     }
 
     func downloadWhole() {
@@ -211,12 +207,10 @@ final class HTMLViewerSession {
 enum HTMLExternalOpener {
     static func open(_ request: HTMLExternalOpen) {
         let url = request.url
-        #if os(macOS)
         if request.reason == .page {
-            openInBrowser(url)
+            openPage(url)
             return
         }
-        #endif
         if ExternalLink.open(url) { return }
         #if os(iOS)
         UIApplication.shared.open(url)
@@ -225,12 +219,14 @@ enum HTMLExternalOpener {
         #endif
     }
 
-    #if os(macOS)
-    private static func openInBrowser(_ file: URL) {
+    private static func openPage(_ file: URL) {
+        #if os(macOS)
         guard let probe = URL(string: "https://localhost"), let browser = NSWorkspace.shared.urlForApplication(toOpen: probe) else { return }
         NSWorkspace.shared.open([file], withApplicationAt: browser, configuration: NSWorkspace.OpenConfiguration())
+        #else
+        FileOpenInPresenter.present(file)
+        #endif
     }
-    #endif
 }
 
 @MainActor

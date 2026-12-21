@@ -57,17 +57,19 @@ struct DocumentFileCard: View {
             retry: { if loader.retry() { attempt += 1 } }
         )
         .zoomSource(zoom)
+        .modifier(
+            MediaFileMenu(
+                open: openFile,
+                save: { withFile { MediaFileActions.deliver($0, name: file.name) } },
+                reveal: { withFile { MediaFileActions.revealing($0) } }
+            )
+        )
         #if os(macOS)
         view
             .focusable()
             .focused($focused)
             .onKeyPress(.return) { openOnKey() }
             .onKeyPress(.space) { openOnKey() }
-            .contextMenu {
-                Button("Open", action: openFile)
-                Button("Save As…") { withFile { MediaFileActions.deliver($0, name: file.name) } }
-                Button("Reveal in Finder") { withFile { MediaFileActions.revealing($0) } }
-            }
         #else
         view
         #endif

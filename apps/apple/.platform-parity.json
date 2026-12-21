@@ -8,13 +8,6 @@
       "count": 1
     },
     {
-      "file": "App/Chat/ChatImages.swift",
-      "type": "ChatImageViewer",
-      "kind": "gap",
-      "why": "gap 9: Save in the image viewer toolbar is gated to Mac; Share and Copy exist on both",
-      "count": 1
-    },
-    {
       "file": "App/Chat/ChatMessageActions.swift",
       "type": "TouchMessageMenu",
       "kind": "hardware",
@@ -39,14 +32,14 @@
       "file": "App/Chat/ImageViewer/ImageViewerPresenter.swift",
       "type": "ViewerPresentation",
       "kind": "chrome",
-      "why": "iPhone presents the video and HTML viewers as full-screen covers; Mac shows MacMediaViewer and MacHTMLViewer panels",
+      "why": "iPhone presents the video, HTML, document and image viewers as full-screen covers; Mac shows them as panels over the chat",
       "count": 1
     },
     {
       "file": "App/Chat/Media/DocumentFileCard.swift",
       "type": "DocumentFileCard",
-      "kind": "os",
-      "why": "the right-click Open, Save As and Reveal in Finder menu and Return or Space to open need Finder and a keyboard; the iPhone long-press Save and Share is gap 11, tracked on MediaTileMenu",
+      "kind": "hardware",
+      "why": "Return or Space to open a file card need a hardware keyboard",
       "count": 1
     },
     {
@@ -57,10 +50,10 @@
       "count": 1
     },
     {
-      "file": "App/Chat/Media/MediaTile.swift",
-      "type": "MediaTileMenu",
-      "kind": "gap",
-      "why": "gap 11: Mac media tiles have Open, Save As and Reveal in Finder on right-click; iPhone tiles and file cards have no long-press Save or Share",
+      "file": "App/Chat/Media/MediaFileMenu.swift",
+      "type": "MediaFileMenu",
+      "kind": "os",
+      "why": "Reveal in Finder needs Finder; Open and Save are in the menu on both platforms",
       "count": 1
     },
     {
@@ -333,19 +326,19 @@
   "pairs": [
     {
       "mac": "MacDocumentViewer",
-      "iphone": "FilePreviewSheet",
-      "kind": "gap",
-      "why": "gap 16: iPhone previews a file in FilePreviewSheet but has no in-app document viewer with a reply composer"
+      "iphone": "PhoneDocumentViewer"
     },
     {
-      "mac": "ViewerDocumentStage",
-      "iphone": "FilePreviewSheet"
+      "mac": "MacDocumentViewer",
+      "iphone": "PhoneLinkedFilePresentations"
+    },
+    {
+      "mac": "MacHTMLViewer",
+      "iphone": "PhoneHTMLCover"
     },
     {
       "mac": "MacImageViewer",
-      "iphone": "ChatImageViewer",
-      "kind": "gap",
-      "why": "gap 10: Mac edits an image with a prompt composer in the viewer; the iPhone cover has no Edit"
+      "iphone": "ChatImageViewer"
     },
     {
       "mac": "ViewerImagePhase",
@@ -360,16 +353,12 @@
       "iphone": "ChatImageViewer"
     },
     {
-      "mac": "MacMediaViewer",
-      "iphone": "MediaPlayerCover",
-      "kind": "gap",
-      "why": "gap 8: the Mac video viewer has Save as; the iPhone video cover has no Save or Share"
+      "mac": "ViewerShell",
+      "iphone": "PhoneViewerToolbar"
     },
     {
-      "mac": "MacHTMLViewer",
-      "iphone": "HTMLViewerCover",
-      "kind": "gap",
-      "why": "gap 7: Mac HTML viewer has Open in browser; the iPhone cover has none"
+      "mac": "MacMediaViewer",
+      "iphone": "MediaPlayerCover"
     },
     {
       "mac": "MacComputerBar",
@@ -506,12 +495,6 @@
     {
       "mac": "InspectorActions",
       "iphone": "BotProfileView"
-    },
-    {
-      "mac": "AttachmentDropAnchor",
-      "iphone": "AttachmentIntake",
-      "kind": "gap",
-      "why": "gap 17: files drop onto the Mac composer; iPad has no file drop"
     },
     {
       "mac": "AccountIdentitySection",

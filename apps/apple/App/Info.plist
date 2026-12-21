@@ -50,7 +50,7 @@
 	<key>NSMicrophoneUsageDescription</key>
 	<string>Pal listens while you dictate a message or talk to a bot in voice mode.</string>
 	<key>NSPhotoLibraryAddUsageDescription</key>
-	<string>Pal saves your bot's picture to Photos so you can add it in Slack.</string>
+	<string>Pal saves a picture to Photos when you choose Save on an image from a chat or on your bot's picture.</string>
 	<key>NSRemindersFullAccessUsageDescription</key>
 	<string>Pal reads and adds your reminders when you ask your bot to.</string>
 	<key>NSSpeechRecognitionUsageDescription</key>

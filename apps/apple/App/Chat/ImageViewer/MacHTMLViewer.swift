@@ -35,7 +35,7 @@ private struct MacHTMLViewer: View {
         case .openInBrowser: session.askToOpenPageInBrowser()
         case .download: session.save()
         case .close: HTMLViewerCoordinator.shared.close()
-        case .edit: break
+        case .edit, .share, .copy: break
         }
     }
 }
