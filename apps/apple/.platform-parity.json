@@ -467,12 +467,6 @@
     {
       "mac": "InspectorActions",
       "iphone": "BotProfileView"
-    },
-    {
-      "mac": "AttachmentDropAnchor",
-      "iphone": "AttachmentIntake",
-      "kind": "gap",
-      "why": "gap 17: files drop onto the Mac composer; iPad has no file drop"
     }
   ],
   "platformOnly": [
