@@ -9,27 +9,13 @@ struct MacGeneralSection: View {
     let connection: ConnectionModel
     let open: (SettingsDestination) -> Void
 
-    @Environment(AppearanceStore.self) private var appearance
-    @Environment(\.openURL) private var openURL
-    @LazyState private var sharing: DataSharingModel
-
     init(hub: SettingsHub, connection: ConnectionModel, open: @escaping (SettingsDestination) -> Void) {
         self.hub = hub
         self.connection = connection
         self.open = open
-        _sharing = LazyState { DataSharingModel(surfaces: connection.surfaces) }
     }
 
-    private static let themes: [AppearanceMode] = [.followSystem, .light, .dark, .black]
     private static let zones = TimeZone.knownTimeZoneIdentifiers.sorted()
-    private static let languageSettingsURL = URL(string: "x-apple.systempreferences:com.apple.Localization-Settings.extension")
-
-    private var themeSelection: Binding<AppearanceMode> {
-        Binding(
-            get: { appearance.mode },
-            set: { appearance.mode = $0 }
-        )
-    }
 
     private var zoneSelection: Binding<String> {
         Binding(
@@ -42,31 +28,9 @@ struct MacGeneralSection: View {
             MacAccountSummary(hub: hub, connection: connection)
             SettingsTilesGrid(hub: hub, open: open)
             MacAboutYouCard(hub: hub)
-            appearanceCard
+            MacGroup(title: "Appearance") { AppearanceContent() }
             botCard
-            privacyCard
-        }
-        .task { await sharing.load(api: hub.api) }
-    }
-
-    private var appearanceCard: some View {
-        MacGroup(title: "Appearance") {
-            MacCard(identifier: "settingsAppearanceCard") {
-                MacRow(title: String(localized: "Theme"), identifier: "settingsAppearanceRow") {
-                    MacMenuValue(current: themeSelection.wrappedValue.title, selection: themeSelection, identifier: "macThemeMenu") {
-                        ForEach(Self.themes) { mode in Text(mode.title).tag(mode) }
-                    }
-                }
-                Button {
-                    if let url = Self.languageSettingsURL { openURL(url) }
-                } label: {
-                    MacRow(title: String(localized: "Language"), identifier: "settingsLanguageRow") {
-                        MacValueLabel(text: String(localized: "Follow System"))
-                    }
-                    .contentShape(Rectangle())
-                }
-                .buttonStyle(.plain)
-            }
+            MacGroup(title: "Data sharing") { DataSharingSection(hub: hub) }
         }
     }
 
@@ -96,44 +60,6 @@ struct MacGeneralSection: View {
                         }
                     }
                 }
-            }
-        }
-    }
-
-    @ViewBuilder
-    private var privacyCard: some View {
-        if case .loaded(let metrics) = sharing.state {
-            MacGroup(title: "Data sharing") {
-                MacCard(identifier: "dataSharingCard") {
-                    MacRow(
-                        title: String(localized: "Share usage data"),
-                        subtitle: String(localized: "Help improve Pal with anonymous usage information."),
-                        identifier: "dataSharingEnabledRow"
-                    ) {
-                        Toggle("Share usage data", isOn: Binding(
-                            get: { metrics.enabled },
-                            set: { value in Task { await sharing.set(enabled: value, send: metrics.send, api: hub.api) } }
-                        ))
-                        .labelsHidden()
-                        .palSwitch()
-                        .accessibilityIdentifier("dataSharingEnabledToggle")
-                    }
-                    MacRow(
-                        title: String(localized: "Send reports automatically"),
-                        subtitle: String(localized: "Upload the shared usage data to Pal."),
-                        identifier: "dataSharingSendRow"
-                    ) {
-                        Toggle("Send reports automatically", isOn: Binding(
-                            get: { metrics.enabled && metrics.send },
-                            set: { value in Task { await sharing.set(enabled: metrics.enabled, send: value, api: hub.api) } }
-                        ))
-                        .labelsHidden()
-                        .palSwitch()
-                        .disabled(!metrics.enabled)
-                        .accessibilityIdentifier("dataSharingSendToggle")
-                    }
-                }
-                MacFootnote(text: String(localized: "Your conversations are never part of this data."))
             }
         }
     }
