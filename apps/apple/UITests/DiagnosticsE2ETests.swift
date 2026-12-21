@@ -15,7 +15,7 @@ final class DiagnosticsE2ETests: BotProfileTestCase {
         let row = element(app, "diagnosticsRow").firstMatch
         waitFor(row, timeout: 15, "the failed call is listed")
         waitFor(app.staticTexts["Only the owner can do this."].firstMatch, timeout: 5, "the reason in plain words")
-        XCTAssertTrue(element(app, "diagnosticsTrace").firstMatch.label.contains("trace 7f3k2m9a"), "the row names the trace")
+        XCTAssertTrue(element(app, "diagnosticsTrace").firstMatch.label.contains("7f3k2m9a"), "the row names the trace")
         XCTAssertFalse(element(app, "diagnosticsCopy").exists, "details start collapsed")
         element(app, "diagnosticsDetails").firstMatch.hit()
         waitFor(element(app, "diagnosticsCopy").firstMatch, timeout: 10, "details offer Copy")

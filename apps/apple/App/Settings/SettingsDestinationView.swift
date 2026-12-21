@@ -102,12 +102,7 @@ struct SettingsDestinationView: View {
             EmptyView()
             #endif
         case .feedback: FeedbackScreen(connection: connection, back: back)
-        case .diagnostics:
-            #if os(macOS)
-            MacDiagnosticsSection()
-            #else
-            DiagnosticsScreen(back: back)
-            #endif
+        case .diagnostics: DiagnosticsScreen(back: back)
         case .dataSharing: DataSharingScreen(hub: hub, back: back)
         }
     }
