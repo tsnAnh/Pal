@@ -46,6 +46,11 @@ struct InspectorActivity: View {
                     InspectorRowText(title: String(localized: "Vault"))
                     InspectorChevron()
                 }
+                InspectorLinkRow(identifier: "profileRoutinesRow", router: router, route: .routines(botName: botName)) {
+                    InspectorRowIcon("clock")
+                    InspectorRowText(title: String(localized: "Routines"), subtitle: profile.routinesText)
+                    InspectorChevron()
+                }
             }
             InspectorNotificationsSection(profile: profile)
             InspectorUpworkSection(profile: profile, suggestions: suggestions)

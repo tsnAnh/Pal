@@ -5,7 +5,6 @@ import SwiftUI
 struct RoutinesView: View {
     @State private var model: RoutinesModel
 
-    @Environment(\.hermesTheme) private var theme
     @State private var creation: NewRoutineModel?
 
     init(model: RoutinesModel) {
@@ -13,33 +12,15 @@ struct RoutinesView: View {
     }
 
     var body: some View {
-        ScrollView {
-            VStack(spacing: 0) {
-                content
-            }
-            .padding(.top, RoutinesMetrics.topPadding)
-            .padding(.bottom, 32)
-        }
-        .palSoftScrollEdge(for: .top)
-        .background(Color(theme.palette.sheetBackground).ignoresSafeArea())
-        .accessibilityIdentifier("routinesScreen")
-        .palPrincipalToolbarItem {
-            Text("Routines")
-                .hermesText(.sheetTitle)
-                .foregroundStyle(Color(theme.palette.textPrimary))
-                .accessibilityAddTraits(.isHeader)
-                .accessibilityIdentifier("routinesTitle")
-        }
-        .toolbar {
-            ToolbarItem(placement: .trailingBar) {
-                Button { creation = model.creationModel() } label: {
-                    PalIcon("plus")
-                }
-                .accessibilityLabel(Text("New Routine"))
-                .accessibilityIdentifier("routinesNewButton")
-            }
-        }
-        .toolbarTitleDisplayMode(.inline)
+        BotSettingsScreen(
+            title: String(localized: "Routines"),
+            identifier: "routinesScreen",
+            topPadding: RoutinesMetrics.topPadding,
+            action: BotSettingsAction(title: String(localized: "New Routine"), symbol: "plus", identifier: "routinesNewButton") {
+                creation = model.creationModel()
+            },
+            content: { content }
+        )
         .task { await model.load() }
         .refreshable { await model.load() }
         .toast($model.toast)
@@ -85,6 +66,7 @@ struct RoutinesView: View {
                             set: { enabled in Task { await model.setEnabled(enabled, for: routine) } }
                         ))
                     }
+                    .macOnly { $0.routineDeleteMenu(routine, model: model) }
                 }
             }
         }
