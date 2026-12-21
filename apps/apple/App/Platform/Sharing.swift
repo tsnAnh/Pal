@@ -53,7 +53,7 @@ enum SharePresenter {
         top.present(alert, animated: true)
     }
 
-    private static func topViewController() -> UIViewController? {
+    static func topViewController() -> UIViewController? {
         let scenes = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }
         let active = scenes.first { $0.activationState == .foregroundActive } ?? scenes.first
         var top = active?.keyWindow?.rootViewController ?? active?.windows.first?.rootViewController

@@ -36,6 +36,14 @@ enum MediaFileActions {
         #endif
     }
 
+    static func save(_ file: URL, suggestedName: String) {
+        #if os(macOS)
+        saveAs(file, suggestedName: suggestedName)
+        #else
+        SharePresenter.present(items: [file])
+        #endif
+    }
+
     static func deliver(_ file: URL, name: String) {
         #if os(macOS)
         saveAs(file, suggestedName: name)
