@@ -22,26 +22,17 @@ struct PalServiceScreen: View {
 
     var body: some View {
         SettingsPage(title: "Server", identifier: "hermesServiceScreen", back: back) {
-            GroupedCard(accessibilityIdentifier: "hermesServiceStateCard") {
-                SettingsRow.value("Status", value: model.stateText, accessibilityIdentifier: "hermesServiceState")
-                if let since = model.info?.startedAt {
-                    SettingsRow.value(
-                        "Running since", value: Self.sinceStyle.format(since),
-                        accessibilityIdentifier: "hermesServiceSince")
-                }
+            VStack(alignment: .leading, spacing: 12) {
+                hero
+                if let info = model.info { actions(info) }
+                if model.loadFailed || model.isUnreachable { retryCard }
+                notice
             }
-            if let info = model.info {
-                actions(info)
+            #if os(macOS)
+            if hub.connection.isLocalEngine {
+                LocalEngineSettingsSection(engine: hub.connection.localEngine)
             }
-            if model.loadFailed || model.isUnreachable {
-                GroupedCard(accessibilityIdentifier: "hermesServiceRetryCard") {
-                    SettingsRow(
-                        title: "Check again", trailing: .none, accessibilityIdentifier: "hermesServiceRetryRow",
-                        action: { Task { await model.load() } })
-                        .disabled(model.isBusy)
-                }
-            }
-            CardFootnote(model.noticeText ?? model.footnote, accessibilityIdentifier: "hermesServiceFootnote")
+            #endif
             ServerHealthSection(host: host)
             ServerLogSection(host: host)
         }
@@ -55,24 +46,48 @@ struct PalServiceScreen: View {
         }
     }
 
+    private var hero: some View {
+        SettingsStatusHero(
+            tone: model.tone,
+            label: String(localized: "Status"),
+            headline: model.stateText,
+            lines: heroLines,
+            isLoading: model.info == nil && !model.loadFailed && !model.isUnreachable,
+            identifier: "hermesServiceState"
+        )
+    }
+
+    private var heroLines: [String] {
+        var lines: [String] = []
+        if let since = model.info?.startedAt {
+            lines.append(String(localized: "Running since \(Self.sinceStyle.format(since))"))
+        }
+        lines.append(hub.connection.gatewayHost)
+        return lines
+    }
+
     @ViewBuilder
     private func actions(_ info: GatewayServiceInfo) -> some View {
         if info.canRestart || info.canInstall {
-            GroupedCard(accessibilityIdentifier: "hermesServiceActionCard") {
+            SettingsCard(identifier: "hermesServiceActionCard") {
                 if info.canRestart {
-                    SettingsRow(
-                        title: model.activity == .restarting ? model.restartingTitle : "Restart Pal",
-                        subtitle: info.activeRuns > 0 ? "A chat is running. Restart once it finishes." : nil, trailing: .none,
-                        accessibilityIdentifier: "hermesServiceRestartRow",
+                    SettingsTileRow(
+                        title: model.activity == .restarting ? model.restartingTitle : String(localized: "Restart Pal"),
+                        symbol: "arrow.counterclockwise",
+                        subtitle: info.activeRuns > 0 ? String(localized: "A chat is running. Restart once it finishes.") : nil,
+                        accessory: model.activity == .restarting ? .spinner : .none,
+                        identifier: "hermesServiceRestartRow",
                         action: { Task { await model.restart() } }
                     )
                     .disabled(model.isBusy)
                 }
                 if info.canInstall {
-                    SettingsRow(
-                        title: model.activity == .installing ? "Installing…" : "Start Pal automatically",
-                        subtitle: "Keeps Pal and its scheduled jobs running when you sign in.", trailing: .none,
-                        accessibilityIdentifier: "hermesServiceInstallRow",
+                    SettingsTileRow(
+                        title: model.activity == .installing ? String(localized: "Installing…") : String(localized: "Start Pal automatically"),
+                        symbol: "clock",
+                        subtitle: String(localized: "Keeps Pal and its scheduled jobs running when you sign in."),
+                        accessory: model.activity == .installing ? .spinner : .none,
+                        identifier: "hermesServiceInstallRow",
                         action: { Task { await model.install() } }
                     )
                     .disabled(model.isBusy)
@@ -80,29 +95,81 @@ struct PalServiceScreen: View {
             }
         }
     }
+
+    private var retryCard: some View {
+        SettingsCard(identifier: "hermesServiceRetryCard") {
+            SettingsTileRow(
+                title: String(localized: "Check again"), symbol: "arrow.counterclockwise",
+                identifier: "hermesServiceRetryRow", action: { Task { await model.load() } }
+            )
+            .disabled(model.isBusy)
+        }
+    }
+
+    @ViewBuilder
+    private var notice: some View {
+        if let text = model.noticeText, model.noticeIsProblem {
+            Text(text)
+                .hermesText(.rowSubtitle)
+                .foregroundStyle(.red)
+                .fixedSize(horizontal: false, vertical: true)
+                .padding(.horizontal, SettingsSurface.rowInset)
+                .settingsPageMargin()
+                .accessibilityIdentifier("hermesServiceFootnote")
+        } else {
+            SettingsFootnote(model.noticeText ?? footnote, identifier: "hermesServiceFootnote")
+        }
+    }
+
+    private var footnote: String {
+        #if os(macOS)
+        if hub.connection.isLocalEngine && model.info?.reason == nil && !model.loadFailed {
+            return String(localized: "The Pal service on this Mac.")
+        }
+        #endif
+        return model.footnote
+    }
 }
 
 extension GatewayServiceModel {
     var restartingTitle: String {
-        guard let progress else { return "Restarting…" }
-        return "Restarting… waiting for Pal (\(progress.attempt) of \(progress.limit))"
+        guard let progress else { return String(localized: "Restarting…") }
+        return String(localized: "Restarting… waiting for Pal (\(progress.attempt) of \(progress.limit))")
     }
 
     var stateText: String {
-        if isUnreachable { return "Not responding" }
-        guard let info else { return loadFailed ? "Unavailable" : " " }
+        if isUnreachable { return String(localized: "Not responding") }
+        guard let info else { return loadFailed ? String(localized: "Unavailable") : " " }
         return switch info.state {
-        case .running: "Running"
-        case .stopped: "Stopped"
-        case .notInstalled: "Not installed"
-        case .restartNeeded: "Restart needed"
-        case .unsupported: "Not supported here"
-        case .unknown: "Unknown"
+        case .running: String(localized: "Running")
+        case .stopped: String(localized: "Stopped")
+        case .notInstalled: String(localized: "Not installed")
+        case .restartNeeded: String(localized: "Restart needed")
+        case .unsupported: String(localized: "Not supported here")
+        case .unknown: String(localized: "Unknown")
+        }
+    }
+
+    var tone: SettingsTone {
+        if isUnreachable { return .critical }
+        guard let info else { return loadFailed ? .critical : .quiet }
+        return switch info.state {
+        case .running: .good
+        case .restartNeeded: .warning
+        case .stopped: .critical
+        case .notInstalled, .unsupported, .unknown: .quiet
+        }
+    }
+
+    var noticeIsProblem: Bool {
+        switch notice {
+        case .didNotReturn?, .busy?, .unavailable?, .failure?: true
+        default: false
         }
     }
 
     var footnote: String {
-        if loadFailed { return "Couldn't reach Pal. Pull to refresh." }
-        return info?.reason ?? "The Pal service on the computer you're connected to."
+        if loadFailed { return String(localized: "Couldn't reach Pal. Pull to refresh.") }
+        return info?.reason ?? String(localized: "The Pal service on the computer you're connected to.")
     }
 }

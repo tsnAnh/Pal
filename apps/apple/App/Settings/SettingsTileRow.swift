@@ -141,3 +141,18 @@ struct SettingsToggleRow: View {
         #endif
     }
 }
+
+struct SettingsTagRow: View {
+    let title: String
+    let tag: String
+    var tone = SettingsTone.quiet
+    let identifier: String
+
+    var body: some View {
+        #if os(macOS)
+        MacRow(title: title, identifier: identifier) { SettingsTag(text: tag, tone: tone) }
+        #else
+        SettingsRow(title: title, valueView: AnyView(SettingsTag(text: tag, tone: tone)), accessibilityIdentifier: identifier)
+        #endif
+    }
+}
