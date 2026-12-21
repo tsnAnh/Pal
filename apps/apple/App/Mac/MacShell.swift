@@ -78,8 +78,8 @@ final class MacShell {
         if showsDetails { hideDetails() } else { present(.inspector) }
     }
 
-    func showProfile() {
-        present(.profile)
+    func showDetails() {
+        present(.inspector)
     }
 
     func hideDetails() {
@@ -243,7 +243,7 @@ struct MacShellView<Destination: View>: View {
         .onChange(of: router.path, initial: true) { _, path in
             guard case .botProfile(let name)? = path.last else { return }
             router.path = [.chat(botName: name)]
-            shell.showProfile()
+            shell.showDetails()
         }
         .onChange(of: roster.bots, initial: true) { _, _ in openLaunchConversationIfNeeded() }
         .onChange(of: router.path.isEmpty) { _, _ in openLaunchConversationIfNeeded() }

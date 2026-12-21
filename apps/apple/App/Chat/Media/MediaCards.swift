@@ -4,7 +4,7 @@ import SwiftUI
 
 extension View {
     func mediaCardFill() -> some View {
-        palClearGlass(RoundedRectangle(cornerRadius: PalMetrics.cardRadius, style: .continuous), interactive: false)
+        background(PalTokens.agentBubble, in: RoundedRectangle(cornerRadius: PalMetrics.cardRadius, style: .continuous))
     }
 }
 

@@ -173,7 +173,6 @@ struct OwnerPhotoCropStep: View {
                 .frame(maxWidth: .infinity, minHeight: 40)
             }
             .glassButtonStyle(prominent: true, tint: PalTokens.inverseFill)
-            .buttonBorderShape(.capsule)
             .disabled(model.isBusy)
             .accessibilityIdentifier("ownerPhotoUse")
             if showsCancel {

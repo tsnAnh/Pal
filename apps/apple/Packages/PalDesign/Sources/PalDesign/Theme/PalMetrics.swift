@@ -120,6 +120,7 @@ public enum PalTextStyle: CaseIterable, Sendable {
     case unreadLabel
     case composerField
     case chatCode
+    case documentBody
 
     public var textStyle: Font.TextStyle {
         #if os(macOS)
@@ -131,7 +132,7 @@ public enum PalTextStyle: CaseIterable, Sendable {
 
     private var iosTextStyle: Font.TextStyle {
         switch self {
-        case .rowTitle, .rowValue, .searchPrompt, .largePill, .chatBody, .composerField: .body
+        case .rowTitle, .rowValue, .searchPrompt, .largePill, .chatBody, .composerField, .documentBody: .body
         case .sheetTitle, .botName: .headline
         case .rowSubtitle, .sectionCaption, .footnoteCaption, .timestamp, .heroName, .pill, .version, .chatCode: .footnote
         case .botPreview, .chip, .chatStatus: .subheadline
@@ -145,7 +146,7 @@ public enum PalTextStyle: CaseIterable, Sendable {
         case .rowTitle, .rowValue, .searchPrompt, .largePill, .chatBody, .composerField, .botName, .botPreview, .chip,
              .pill, .chatStatus:
             .body
-        case .sheetTitle, .nameField: .title3
+        case .sheetTitle, .nameField, .documentBody: .title3
         case .rowSubtitle, .sectionCaption, .footnoteCaption: .subheadline
         case .timestamp, .heroName, .version, .unreadLabel: .caption
         case .chatCode: .callout
