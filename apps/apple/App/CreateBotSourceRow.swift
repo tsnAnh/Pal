@@ -1,11 +1,41 @@
+import PalBotProfile
 import PalDesign
 import SwiftUI
+
+struct CreateBotSourceCard: View {
+    @Bindable var model: CreateBotModel
+    @Bindable var importer: TemplateImportModel
+    let roster: RosterModel
+    let router: AppRouter
+    let metrics: BotLookMetrics
+
+    @Environment(\.hermesTheme) private var theme
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            VStack(spacing: 0) {
+                CreateBotSourceRow(model: model, roster: roster, metrics: metrics)
+                PalHairline(color: PalTokens.divider)
+                    .padding(.leading, metrics.rowInset)
+                CreateBotImportRow(importer: importer, roster: roster, router: router, metrics: metrics)
+            }
+            .botLookCard(metrics)
+            if importer.phase == .idle, let failure = importer.failure {
+                Text(failure.message)
+                    .font(metrics.style.captionFont)
+                    .foregroundStyle(Color(theme.palette.destructive))
+                    .padding(.top, 8)
+                    .padding(.leading, 6)
+                    .accessibilityIdentifier("createBotImportError")
+            }
+        }
+    }
+}
 
 struct CreateBotSourceRow: View {
     @Bindable var model: CreateBotModel
     let roster: RosterModel
-
-    @Environment(\.hermesTheme) private var theme
+    let metrics: BotLookMetrics
 
     private struct Source: Identifiable {
         let name: String
@@ -22,25 +52,47 @@ struct CreateBotSourceRow: View {
         return options
     }
 
+    private var currentTitle: String {
+        sources.first { $0.name == model.cloneFrom }?.title ?? String(localized: "Main bot")
+    }
+
     var body: some View {
         HStack(spacing: 12) {
             Text("Start from")
                 .hermesText(.rowTitle)
-                .foregroundStyle(Color(theme.palette.textPrimary))
+                .foregroundStyle(PalTokens.textPrimary)
                 .fixedSize(horizontal: false, vertical: true)
             Spacer(minLength: 12)
-            Picker("Start from", selection: $model.cloneFrom) {
-                ForEach(sources) { source in Text(source.title).tag(source.name) }
+            Menu {
+                Picker("Start from", selection: $model.cloneFrom) {
+                    ForEach(sources) { source in Text(source.title).tag(source.name) }
+                }
+                .pickerStyle(.inline)
+                .labelsHidden()
+            } label: {
+                HStack(spacing: 6) {
+                    Text(currentTitle)
+                        .font(.ramp(iOS: .subheadline, mac: .body))
+                        .foregroundStyle(PalTokens.textTertiary)
+                        .lineLimit(1)
+                        .truncationMode(.tail)
+                    PalIcon("chevron.up.chevron.down", ink: .tertiary)
+                        .font(.caption2.weight(.semibold))
+                        .accessibilityHidden(true)
+                }
+                .frame(maxWidth: 220, alignment: .trailing)
+                .contentShape(Rectangle())
             }
-            .labelsHidden()
-            .pickerStyle(.menu)
+            .menuStyle(.button)
+            .buttonStyle(.plain)
+            .menuIndicator(.hidden)
             .disabled(model.isCreating)
             .accessibilityLabel(Text("Start from"))
+            .accessibilityValue(Text(currentTitle))
             .accessibilityIdentifier("createBotStartFrom")
         }
-        .padding(.horizontal, 16)
-        .frame(minHeight: PalMetrics.rowMinimumHeight)
-        .background(PalTokens.elevated, in: RoundedRectangle(cornerRadius: BotFormStyle.sheet.fieldRadius, style: .continuous))
+        .padding(.horizontal, metrics.rowInset)
+        .frame(minHeight: metrics.rowHeight)
         .accessibilityElement(children: .contain)
     }
 }

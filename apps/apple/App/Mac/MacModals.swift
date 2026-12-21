@@ -9,6 +9,7 @@ struct MacModalHost: View {
     @Bindable var router: AppRouter
     let hostPool: DeviceHostPool
     @Bindable var createBot: CreateBotModel
+    @Bindable var importer: TemplateImportModel
     let hub: SettingsHub
 
     @Environment(MacShell.self) private var shell
@@ -18,12 +19,16 @@ struct MacModalHost: View {
     @State private var confirmingSignOut = false
     @State private var confirmingAdd = false
 
-    init(connection: ConnectionModel, roster: RosterModel, router: AppRouter, hostPool: DeviceHostPool, createBot: CreateBotModel, hub: SettingsHub) {
+    init(
+        connection: ConnectionModel, roster: RosterModel, router: AppRouter, hostPool: DeviceHostPool,
+        createBot: CreateBotModel, importer: TemplateImportModel, hub: SettingsHub
+    ) {
         self.connection = connection
         self.roster = roster
         self.router = router
         self.hostPool = hostPool
         self.createBot = createBot
+        self.importer = importer
         self.hub = hub
     }
 
@@ -125,7 +130,7 @@ struct MacModalHost: View {
                 identifier: "createBotSheet",
                 closeIdentifier: "createBotClose",
                 close: { router.dismissSheet() },
-                content: { MacCreateBot(model: createBot, roster: roster, router: router).palEscapePolicy(createBotEscape) }
+                content: { MacCreateBot(model: createBot, importer: importer, roster: roster, router: router).palEscapePolicy(createBotEscape) }
             )
         case .connectApps:
             MacModalPanel(

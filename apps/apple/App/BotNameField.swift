@@ -43,6 +43,8 @@ struct BotNameField: View {
     var prompt: LocalizedStringKey = "Name your bot"
     var fieldIdentifier = "botNameField"
     var errorIdentifier = "createBotError"
+    var handle: LocalizedStringKey?
+    var createLook: BotLookMetrics?
     var onSubmit: () -> Void = {}
 
     @FocusState private var focused: Bool
@@ -50,10 +52,10 @@ struct BotNameField: View {
 
     private var shape: RoundedRectangle { RoundedRectangle(cornerRadius: style.fieldRadius, style: .continuous) }
     private var message: LocalizedStringKey? { state.message ?? failure }
-    private var rings: Bool { style == .panel && focused && !state.isRefusal }
+    private var rings: Bool { (style == .panel || createLook != nil) && focused && !state.isRefusal }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
+        VStack(alignment: .leading, spacing: createLook == nil ? 8 : 7) {
             field
             if let message {
                 HStack(alignment: .firstTextBaseline, spacing: 6) {
@@ -67,6 +69,14 @@ struct BotNameField: View {
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .accessibilityElement(children: .combine)
                 .accessibilityIdentifier(errorIdentifier)
+            } else if let handle {
+                Text(handle)
+                    .font(style.captionFont)
+                    .foregroundStyle(PalTokens.textTertiary)
+                    .lineLimit(1)
+                    .padding(.leading, 3)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .accessibilityIdentifier("createBotHandle")
             }
         }
         .onChange(of: focused) { _, now in if isFocused != now { isFocused = now } }
@@ -75,14 +85,14 @@ struct BotNameField: View {
 
     private var field: some View {
         PalTextField("", text: $text, prompt: Text(prompt))
-            .font(style == .sheet ? PalTextStyle.nameField.font : .body)
+            .font(style == .sheet || createLook != nil ? PalTextStyle.nameField.font : .body)
             .foregroundStyle(PalTokens.textPrimary)
             .multilineTextAlignment(alignment)
             .focused($focused)
             .submitLabel(.done)
             .onSubmit(onSubmit)
             .padding(.horizontal, 14)
-            .frame(minHeight: style.fieldMinHeight)
+            .frame(minHeight: createLook?.fieldHeight ?? style.fieldMinHeight)
             .background(style.fieldFill, in: shape)
             .background {
                 if rings { shape.inset(by: -3).stroke(PalTokens.link.opacity(0.3), lineWidth: 3) }

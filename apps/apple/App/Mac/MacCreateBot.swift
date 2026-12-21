@@ -6,10 +6,13 @@ import SwiftUI
 
 struct MacCreateBot: View {
     @Bindable var model: CreateBotModel
+    @Bindable var importer: TemplateImportModel
     let roster: RosterModel
     let router: AppRouter
 
     @FocusState private var focus: MacCreateBotField?
+
+    private let metrics = BotLookMetrics.mac
 
     var body: some View {
         ViewThatFits(in: .vertical) {
@@ -25,14 +28,11 @@ struct MacCreateBot: View {
         }
     }
 
-    private static let previewSize: CGFloat = 104
-    private static let fieldWidth: CGFloat = 320
-    private static let shapePitch: CGFloat = 52
-    private static let swatchPitch: CGFloat = 36
-
     private func panel(scrolls: Bool) -> some View {
         MacBotFormPanel(title: "Create New Bot", scrolls: scrolls) {
-            form.disabled(model.isCreating)
+            form
+                .disabled(model.isCreating)
+                .opacity(model.isCreating ? 0.55 : 1)
         } footer: {
             MacModalActions(
                 isBusy: model.isCreating,
@@ -48,30 +48,17 @@ struct MacCreateBot: View {
     }
 
     private var form: some View {
-        VStack(spacing: 0) {
-            CreateBotPreview(spec: model.spec, size: Self.previewSize)
-                .padding(.top, 8)
-                .padding(.bottom, 24)
-            BotNameField(
-                text: $model.name, isFocused: nameFocus, state: model.nameState, failure: model.failure?.message,
-                style: .panel, onSubmit: create
-            )
-            .frame(width: Self.fieldWidth)
-            BotLookCaption(title: "Shape", style: .panel, alignment: .center)
-                .padding(.top, 20)
-                .padding(.bottom, 8)
-            CreateBotShapeGrid(model: model, metrics: .mac, showsKeyboardFocus: focus == .shapes)
-                .frame(width: Self.shapePitch * 5)
+        VStack(spacing: 16) {
+            CreateBotHead(model: model, isFocused: nameFocus, metrics: metrics, onSubmit: create)
+            CreateBotShapeCard(model: model, metrics: metrics, showsKeyboardFocus: focus == .shapes)
                 .lookKeys(focus: $focus, field: .shapes, onMove: moveShape, onSubmit: create)
-            BotLookCaption(title: "Colour", style: .panel, alignment: .center)
-                .padding(.top, 16)
-                .padding(.bottom, 8)
-            CreateBotSwatchGrid(model: model, metrics: .mac, columns: BotLookCatalog.swatches.count, showsKeyboardFocus: focus == .colors)
-                .frame(width: Self.swatchPitch * CGFloat(BotLookCatalog.swatches.count))
+            CreateBotColorCard(model: model, metrics: metrics, showsKeyboardFocus: focus == .colors)
                 .lookKeys(focus: $focus, field: .colors, onMove: moveSwatch, onSubmit: create)
+            CreateBotSourceCard(model: model, importer: importer, roster: roster, router: router, metrics: metrics)
         }
-        .padding(.horizontal, 24)
-        .padding(.bottom, 20)
+        .padding(.horizontal, 22)
+        .padding(.top, 4)
+        .padding(.bottom, 18)
     }
 
     private var nameFocus: Binding<Bool> {
@@ -85,12 +72,12 @@ struct MacCreateBot: View {
 
     private func moveShape(_ direction: LookDirection) {
         let current = BotLookCatalog.shapes.firstIndex(of: model.shape) ?? 0
-        model.shape = BotLookCatalog.shapes[BotLookCatalog.move(current, direction, rowLengths: BotLookCatalog.shapeRowLengths)]
+        model.shape = BotLookCatalog.shapes[BotLookCatalog.move(current, direction, rowLengths: metrics.shapeRowLengths)]
     }
 
     private func moveSwatch(_ direction: LookDirection) {
         let current = BotLookCatalog.swatches.firstIndex { $0.hex.caseInsensitiveCompare(model.colorHex) == .orderedSame } ?? 0
-        let next = BotLookCatalog.move(current, direction, rowLengths: [BotLookCatalog.swatches.count])
+        let next = BotLookCatalog.move(current, direction, rowLengths: metrics.swatchRowLengths)
         model.colorHex = BotLookCatalog.swatches[next].hex
     }
 
@@ -98,7 +85,7 @@ struct MacCreateBot: View {
         guard model.gate.canCreate else { return }
         focus = nil
         Task {
-            guard let created = await model.create(in: roster, startsFresh: true) else { return }
+            guard let created = await model.create(in: roster) else { return }
             router.openChat(botName: created.name)
         }
     }
