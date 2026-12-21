@@ -16,9 +16,10 @@ extension MacPerfTourTests {
         let row = try paneRow(pane)
         try measuring {
             tap(row)
-            _ = try need("macSettingsPage-\(pane)", 10)
+            let pageIdentifier = ["account": "accountScreen", "usage": "usageScreen", "claudeLogin": "claudeLoginScreen"][pane] ?? pane
+            _ = try need("macSettingsPage-\(pageIdentifier)", 10)
             idle(2)
-            let page = el("macSettingsPage-\(pane)")
+            let page = el("macSettingsPage-\(pageIdentifier)")
             scroll(page, by: -400, times: 5)
             scroll(page, by: 400, times: 5)
         }

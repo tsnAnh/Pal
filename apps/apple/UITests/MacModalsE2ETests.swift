@@ -9,6 +9,10 @@ final class MacModalsE2ETests: BotProfileTestCase {
         ("vault", "Vault"), ("modelProviders", "Providers"), ("usage", "Usage"), ("updates", "Updates"),
     ]
 
+    static func pageIdentifier(_ id: String) -> String {
+        ["account": "accountScreen", "usage": "usageScreen", "claudeLogin": "claudeLoginScreen"][id] ?? id
+    }
+
     private func closeModal(_ app: XCUIApplication, _ identifier: String, gone: String) {
         app.buttons[identifier].hit()
         waitGone(element(app, gone), timeout: 10, "\(gone) closes")
@@ -282,7 +286,7 @@ private extension MacModalsE2ETests {
         let title = app.staticTexts["macSettingsTitle"]
         waitFor(title, timeout: 10, "\(section.title) title")
         waitUntil(10, "title reads \(section.title)") { title.exists && title.label == section.title }
-        waitFor(element(app, "macSettingsPage-\(section.id)"), timeout: 10, "\(section.title) page")
+        waitFor(element(app, "macSettingsPage-\(Self.pageIdentifier(section.id))"), timeout: 10, "\(section.title) page")
     }
 
     func settingsWindow(_ app: XCUIApplication) -> XCUIElement {
