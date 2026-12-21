@@ -7,7 +7,7 @@ struct CodemodeScreen: View {
     var body: some View {
         SettingsPage(title: CodemodeCopy.title, identifier: "codemodeScreen", back: back) {
             SettingsCard(identifier: "codemodeCard") {
-                CodemodeRow(model: hub.codemode, api: hub.api)
+                CodemodeRow(model: hub.codemode, api: hub.api, symbol: SettingsDestination.codemode.symbol)
             }
             CodemodeFailureFootnote(model: hub.codemode)
         }
