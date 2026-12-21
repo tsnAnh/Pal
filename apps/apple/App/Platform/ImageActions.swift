@@ -2,12 +2,32 @@ import CoreGraphics
 import Foundation
 
 #if os(iOS)
+import Photos
 import UIKit
 
 enum ImageActions {
     @MainActor
     static func copy(_ image: CGImage) {
         UIPasteboard.general.image = UIImage(cgImage: image)
+    }
+
+    @MainActor
+    static func share(_ image: CGImage) {
+        SharePresenter.present(items: [UIImage(cgImage: image)])
+    }
+
+    @MainActor
+    static func saveToPhotos(_ image: CGImage) async -> Bool {
+        guard await PHPhotoLibrary.requestAuthorization(for: .addOnly) == .authorized,
+              let data = UIImage(cgImage: image).pngData() else { return false }
+        do {
+            try await PHPhotoLibrary.shared().performChanges {
+                PHAssetCreationRequest.forAsset().addResource(with: .photo, data: data, options: nil)
+            }
+            return true
+        } catch {
+            return false
+        }
     }
 }
 #elseif os(macOS)
@@ -19,6 +39,11 @@ enum ImageActions {
     static func copy(_ image: CGImage) {
         NSPasteboard.general.clearContents()
         NSPasteboard.general.writeObjects([NSImage(cgImage: image)])
+    }
+
+    @MainActor
+    static func share(_ image: CGImage) {
+        SharePresenter.present(items: [NSImage(cgImage: image)])
     }
 
     @MainActor

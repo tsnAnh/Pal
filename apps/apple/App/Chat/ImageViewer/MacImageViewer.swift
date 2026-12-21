@@ -34,7 +34,7 @@ private struct MacImageViewer: View {
         ViewerShell(
             title: state.title,
             actions: state.content.actions,
-            disabled: loadedImage == nil ? [.download] : [],
+            disabled: loadedImage == nil ? [.share, .copy, .download] : [],
             perform: perform
         ) {
             ViewerContentView(content: state.content, state: state, loaded: $loaded, step: step)
@@ -94,6 +94,10 @@ private struct MacImageViewer: View {
             composer.edit(state.current)
             _ = model.stageViewerImage(state.current)
             composerFocused = true
+        case .share:
+            if let loadedImage { ImageActions.share(loadedImage) }
+        case .copy:
+            if let loadedImage { ImageActions.copy(loadedImage) }
         case .download:
             if let loadedImage { ImageActions.save(loadedImage, suggestedName: state.current.reference.name) }
         case .close:

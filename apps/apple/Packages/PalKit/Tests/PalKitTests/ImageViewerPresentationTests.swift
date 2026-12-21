@@ -69,9 +69,9 @@ struct ImageViewerPresentationTests {
         #expect(try state(count: 2).title == "cover-0.png")
     }
 
-    @Test("an image offers edit, download and close")
+    @Test("an image offers edit, share, copy, download and close")
     func actions() throws {
-        #expect(try state(count: 1).content.actions == [.edit, .download, .close])
+        #expect(try state(count: 1).content.actions == [.edit, .share, .copy, .download, .close])
     }
 
     @Test("zoom clamps to 1x through 6x and drops the pan when back at fit")

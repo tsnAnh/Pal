@@ -88,7 +88,7 @@ private struct MacDocumentViewer: View {
         case .close:
             dictation.stop()
             model.closeDocumentViewer()
-        case .edit, .openInBrowser:
+        case .edit, .share, .copy, .openInBrowser:
             break
         }
     }

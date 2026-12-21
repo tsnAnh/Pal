@@ -3,11 +3,6 @@ import PalChat
 import PalDesign
 import SwiftUI
 
-struct ViewerLoadedImage {
-    let id: String
-    let image: CGImage
-}
-
 struct ViewerContentView: View {
     let content: ViewerContent
     let state: ImageViewerState

@@ -8,13 +8,6 @@
       "count": 1
     },
     {
-      "file": "App/Chat/ChatImages.swift",
-      "type": "ChatImageViewer",
-      "kind": "gap",
-      "why": "gap 9: Save in the image viewer toolbar is gated to Mac; Share and Copy exist on both",
-      "count": 1
-    },
-    {
       "file": "App/Chat/ChatMessageActions.swift",
       "type": "TouchMessageMenu",
       "kind": "hardware",
@@ -274,6 +267,10 @@
     {
       "mac": "ViewerShell",
       "iphone": "ChatImageViewer"
+    },
+    {
+      "mac": "ViewerShell",
+      "iphone": "PhoneViewerToolbar"
     },
     {
       "mac": "MacMediaViewer",
