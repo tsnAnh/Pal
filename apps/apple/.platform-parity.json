@@ -435,12 +435,6 @@
       "why": "gap 19: Mac commands lack New Group Chat and Kanban, and the Mac Groups header collapses while the iPhone one does not"
     },
     {
-      "mac": "InspectorHero",
-      "iphone": "BotProfileView",
-      "kind": "gap",
-      "why": "gap 5: the Mac profile About text clamps at 4 lines with no More expand"
-    },
-    {
       "mac": "InspectorNotificationsSection",
       "iphone": "BotProfileView",
       "kind": "gap",

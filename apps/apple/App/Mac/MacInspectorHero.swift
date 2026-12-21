@@ -36,14 +36,7 @@ struct InspectorHero: View {
                 .frame(maxWidth: .infinity, alignment: .leading)
             }
             if let about = profile.about {
-                Text(about)
-                    .font(.body)
-                    .foregroundStyle(PalTokens.textSecondary)
-                    .lineLimit(InspectorHero.aboutLineLimit)
-                    .fixedSize(horizontal: false, vertical: true)
-                    .help(about)
-                    .accessibilityLabel(Text(about))
-                    .accessibilityIdentifier("profileAbout")
+                ProfileAbout(text: about, font: .body, lineLimit: InspectorHero.aboutLineLimit, alignment: .leading)
             }
             InspectorActions(profile: profile, routines: routines, creation: $creation)
         }
