@@ -2,6 +2,7 @@ import PalDesign
 import SwiftUI
 
 struct SettingsTwoColumns<First: View, Second: View>: View {
+    var phoneSpacing: CGFloat = PalMetrics.cardGap
     @ViewBuilder let first: First
     @ViewBuilder let second: Second
 
@@ -12,7 +13,7 @@ struct SettingsTwoColumns<First: View, Second: View>: View {
             VStack(alignment: .leading, spacing: SettingsColumnMetrics.gap) { second }
         }
         #else
-        VStack(alignment: .leading, spacing: PalMetrics.cardGap) {
+        VStack(alignment: .leading, spacing: phoneSpacing) {
             first
             second
         }
