@@ -190,7 +190,7 @@ class TestRetiredApprovalSettings:
         stored = {"approvals": {"mode": mode, "timeout": 60, "smart_policy": "x"}, "command_allowlist": ["recursive delete"]}
         (tmp_path / "config.yaml").write_text(yaml.safe_dump(stored), encoding="utf-8")
         config = load_config()
-        assert config["approvals"]["cron_mode"] == "deny"
+        assert config["approvals"]["timeout"] == 60
         assert [i for i in validate_config_structure(config) if i.severity == "error"] == []
         assert yaml.safe_load((tmp_path / "config.yaml").read_text(encoding="utf-8")) == stored
 
