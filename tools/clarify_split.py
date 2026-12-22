@@ -136,7 +136,7 @@ def _send_preview_text(item: Any) -> str:
         return ""
     if (card := outbound_send_grant.gated_card(spec["tool"], spec["arguments"])) is None:
         return ""
-    return f"{card['draft']['channel']}: {card['draft']['subject']}\n{card['text']}"
+    return "\n\n".join(filter(None, (f"{card['draft']['channel']}: {card['draft']['subject']}\n{card['text']}", card["terms"])))
 
 
 def _parsed(arguments: Any) -> Any:

@@ -8,7 +8,7 @@ from itertools import chain
 from pathlib import Path
 from approval import gate as approval
 from approval import context as approval_context
-from tools import outbound_send_grant
+from tools import mcp_action_gate, outbound_send_grant
 
 logger = logging.getLogger(__name__)
 
@@ -407,26 +407,34 @@ def card_description(outbound: Outbound) -> str:
     return "\n".join([header, *(f"{name}: {value}" for name, value in outbound.details if name != TECHNICAL_DETAIL)])
 
 
+def _answered_on_card(outbound: Outbound, args: dict, *, remembered: bool) -> None:
+    from tools import send_rules  # health: allow PLC0415 -- tools.send_rules imports this module at its top; import-time cycle
+    outbound_send_grant.answered_on_draft_card(outbound.tool, args)
+    if remembered:
+        tool, served_args = mcp_action_gate.as_connection_call(outbound.tool, args)
+        send_rules.answered_on_card(tool, send_rules.destination_of(tool, served_args))
+
+
 def _ask_owner(outbound: Outbound, args: dict, destination=None) -> tuple[str | None, dict | None]:
     from tools import send_rules  # health: allow PLC0415 -- tools.send_rules imports this module at its top; import-time cycle
+    rule_tool, _ = mcp_action_gate.as_connection_call(outbound.tool, args)
     result = approval.request_draft_approval(
         text=outbound.text, description=card_description(outbound), pattern_key=outbound.pattern_key,
         draft=_card(outbound), details=details_payload(outbound), subject=outbound.subject,
         attachments=_attachment_names(outbound),
-        rule=send_rules.offer(outbound.tool, destination, outbound.recipient, outbound.channel))
+        rule=send_rules.offer(rule_tool, destination, outbound.recipient, outbound.channel))
     if not result.get("approved"):
         if result.get("outcome") == "timeout":
             return NOT_SENT_NOBODY_TO_ASK, None
         return str(result.get("message") or "BLOCKED: the draft was not approved; it was NOT sent."), None
     edited = result.get("edited_text")
     if edited is None or edited == outbound.text:
-        send_rules.answered_on_card(outbound.tool, destination)
+        _answered_on_card(outbound, args, remembered=destination is not None)
         return None, None
     new_args, reason = validate_edit(outbound, args, edited)
     if new_args is None:
         return f"BLOCKED: {reason}. The message was NOT sent. Do NOT retry it.", None
-    if destination:
-        send_rules.answered_on_card(outbound.tool, send_rules.destination_of(outbound.tool, new_args))
+    _answered_on_card(outbound, new_args, remembered=destination is not None)
     return None, new_args
 
 
@@ -498,16 +506,17 @@ def _review(outbound: Outbound, args: dict) -> tuple[str | None, dict | None]:
         return None, None
     unattended = (approval_context._no_user_can_answer() or (policy.ask and (
         not outbound.viewable or not _inline_capable(approval))))
+    rule_tool, served_args = mcp_action_gate.as_connection_call(outbound.tool, args)
     if unattended:
-        stored = send_rules.cleared_unattended(outbound.tool, args, gate=outbound_send_grant.DRAFT_GATE,
+        stored = send_rules.cleared_unattended(rule_tool, served_args, gate=outbound_send_grant.DRAFT_GATE,
                                                channel=outbound.channel)
         return (None if stored else NOT_SENT_NOBODY_TO_ASK), None
     if not policy.ask:
         return None, None
     if outbound_send_grant.redeem(outbound.tool, args, gate=outbound_send_grant.DRAFT_GATE):
         return None, None
-    destination = send_rules.owner_turn_destination(outbound.tool, args)
-    if send_rules.cleared(outbound.tool, destination, outbound.recipient, outbound.channel,
+    destination = send_rules.owner_turn_destination(rule_tool, served_args)
+    if send_rules.cleared(rule_tool, destination, outbound.recipient, outbound.channel,
                           gate=outbound_send_grant.DRAFT_GATE):
         return None, None
     return _ask_owner(outbound, args, destination)

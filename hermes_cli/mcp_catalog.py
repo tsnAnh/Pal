@@ -61,11 +61,13 @@ _SIGNIN_ON_VALUES = frozenset({"owner_app"})
 @dataclass
 class ActionPolicySpec:
     """Per-server default-deny action gate (``tools/mcp_action_gate.py``): only ``read_tools`` run without
-    the owner's approval, ``refused_tools`` never run, every other tool asks first."""
+    the owner's approval, plus the ``preview_actions`` of a tool (they prepare what a later, asking call executes);
+    ``refused_tools`` never run, every other tool asks first."""
 
     read_tools: list[str] = field(default_factory=list)
     refused_tools: list[str] = field(default_factory=list)
     refused_message: str = ""
+    preview_actions: dict[str, list[str]] = field(default_factory=dict)
 
 
 # ``auth.oauth`` keys a manifest may pin; everything else is a user-side tuning knob.
@@ -274,17 +276,20 @@ def _parse_action_policy(path: Path, raw: Any) -> Optional[ActionPolicySpec]:
     if raw is None:
         return None
     policy = _require_mapping(path, "action_policy", raw)
-    unknown = sorted(set(policy) - {"read_tools", "refused_tools", "refused_message"})
+    unknown = sorted(set(policy) - {"read_tools", "refused_tools", "refused_message", "preview_actions"})
     if unknown:
         raise CatalogError(f"{path}: action_policy has unknown keys {unknown}")
     for key in ("read_tools", "refused_tools"):
         _require_str_list(path, f"action_policy.{key}", policy.get(key) or [])
+    previews = _require_mapping(path, "action_policy.preview_actions", policy.get("preview_actions") or {})
+    for tool, actions in previews.items():
+        _require_str_list(path, f"action_policy.preview_actions.{tool}", actions)
     message = policy.get("refused_message") or ""
     if not isinstance(message, str):
         raise CatalogError(f"{path}: action_policy.refused_message must be a string")
     return ActionPolicySpec(
         read_tools=list(policy.get("read_tools") or []), refused_tools=list(policy.get("refused_tools") or []),
-        refused_message=message.strip())
+        refused_message=message.strip(), preview_actions={str(tool): list(names) for tool, names in previews.items()})
 
 
 def _parse_tools(path: Path, raw: Any) -> ToolsSpec:
@@ -623,6 +628,9 @@ def _build_server_config(entry: CatalogEntry, install_dir: Optional[Path]) -> di
             "read_tools": list(entry.action_policy.read_tools),
             "refused_tools": list(entry.action_policy.refused_tools),
             "refused_message": entry.action_policy.refused_message}
+        if entry.action_policy.preview_actions:
+            cfg["action_policy"]["preview_actions"] = {
+                tool: list(actions) for tool, actions in entry.action_policy.preview_actions.items()}
     return cfg
 
 

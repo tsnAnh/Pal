@@ -26,6 +26,7 @@ from types import SimpleNamespace
 from typing import Any, Callable, Dict, List, Optional, Tuple
 
 from hermes_platform import declaration
+from tools import mcp_action_gate
 from tools.registry import invalidate_check_fn_cache, registry, tool_error
 from utils.text import strip_unicode_tags, strip_unicode_tags_deep
 from tools.context import capture_thread_callbacks, current_tool_progress
@@ -855,7 +856,10 @@ def _make_connection_tool_handler(server_name: str, tool_name: str, tool_timeout
             if not reached_server:
                 for charge in booked:
                     charge.refund()
-        return _mcp_result_with_native_images(text, image_paths) if native_images and not _result_is_error(text) else text
+        if _result_is_error(text):
+            return text
+        mcp_action_gate.remember_preview(server_name, tool_name, args, text)
+        return _mcp_result_with_native_images(text, image_paths) if native_images else text
     return _handler
 
 

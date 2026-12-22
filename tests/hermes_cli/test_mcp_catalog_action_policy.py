@@ -46,6 +46,8 @@ def test_a_server_without_a_policy_gets_no_gate_key(tmp_path):
     "action_policy: {read_tools: search}\n",
     "action_policy: {read_tools: [a], bogus: 1}\n",
     "action_policy: {refused_message: 3}\n",
+    "action_policy: {preview_actions: [create]}\n",
+    "action_policy: {preview_actions: {manage: create}}\n",
     "auth: {type: api_key, signin_on: owner_app}\n",
     "auth: {type: oauth, signin_on: elsewhere}\n",
 ])

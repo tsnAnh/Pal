@@ -33,6 +33,9 @@ action_policy:
     - upwork__list_milestones
     - upwork__list_offers
     - upwork__search_help_center
+  preview_actions:
+    upwork__manage_proposals:
+      - create
   refused_tools:
     - fund_escrow
     - fund_milestone
