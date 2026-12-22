@@ -381,3 +381,41 @@ def test_a_page_cursor_walks_a_transcript_of_separate_replies_once(db, tmp_path)
             break
     assert seen == list(built.entries)
     assert _replies(seen) == [text for n in range(4) for text in (f'A{n}', f'B{n}')]
+
+
+_DRAFT = 'Job vẫn mở nhưng đã có 20–50 hồ sơ, vượt bộ lọc. Em khuyên bỏ job này.'
+
+
+def _narrated_call(db, name, call_id='c1'):
+    items = [{'type': 'message', 'role': 'assistant', 'status': 'completed', 'phase': 'commentary',
+              'content': [{'type': 'output_text', 'text': _DRAFT}]}]
+    _say(db, '', reasoning='weighing the filter', codex_message_items=items,
+         tool_calls=[{'id': call_id, 'type': 'function', 'function': {'name': name, 'arguments': '{}'}}])
+
+
+@pytest.mark.parametrize('answered', [False, True])
+def test_a_clarify_call_shows_the_words_the_bot_wrote_with_it(db, tmp_path, answered):
+    _ask(db, 'apply this job')
+    _narrated_call(db, 'clarify')
+    if answered:
+        _append(db, 's1', 'tool', json.dumps({'responses': [{'question': 'Skip?', 'status': 'answered',
+                                                             'user_response': 'Skip'}]}),
+                tool_call_id='c1', tool_name='clarify')
+    asking = [entry for entry in _load(db, tmp_path) if entry['role'] == 'assistant']
+    assert [entry['text'] for entry in asking] == [_DRAFT]
+    assert [tool['name'] for tool in asking[0].get('tools', ())] == (['clarify'] if answered else [])
+
+
+def test_narration_beside_an_ordinary_tool_call_stays_off_the_timeline(db, tmp_path):
+    _ask(db, 'check the build')
+    _narrated_call(db, 'terminal')
+    _append(db, 's1', 'tool', '{"output": "ok"}', tool_call_id='c1', tool_name='terminal')
+    _say(db, 'Build passed.')
+    assert _replies(_load(db, tmp_path)) == ['Build passed.']
+
+
+def test_narration_beside_a_call_that_waited_on_the_owner_stays_on_the_timeline(db, tmp_path):
+    _ask(db, 'send it')
+    _narrated_call(db, 'terminal')
+    _append(db, 's1', 'tool', '{"status": "approval_required"}', tool_call_id='c1', tool_name='terminal')
+    assert _replies(_load(db, tmp_path)) == [_DRAFT]

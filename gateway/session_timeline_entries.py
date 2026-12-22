@@ -43,6 +43,7 @@ class _Units:
         self.turn = None
         self.callers = {}
         self.orphan_sources = {}
+        self.drafts = {}
 
     def source_row_id(self, unit):
         return unit.get('row_id', self.orphan_sources.get(id(unit)))
@@ -74,16 +75,28 @@ class _Units:
         if isinstance(reasoning, str) and reasoning:
             unit['reasoning'] = reasoning
         unit['tools'] = []
-        for call in self.rows.get(message.get('row_id'), {}).get('tool_calls') or ():
-            if isinstance(call, dict) and call.get('id'):
+        calls = [call for call in self.rows.get(message.get('row_id'), {}).get('tool_calls') or ()
+                 if isinstance(call, dict)]
+        for call in calls:
+            if call.get('id'):
                 self.callers[call['id']] = unit
+        if draft := '\n\n'.join(message.get('display_commentary') or ()):
+            self.drafts[id(unit)] = draft
+            if any((call.get('function') or {}).get('name') in _OWNER_TOOLS for call in calls):
+                self._show_draft(unit)
         self.turn = unit
         self.units.append(unit)
+
+    def _show_draft(self, unit):
+        if not unit['text'].strip():
+            unit['text'] = self.drafts.get(id(unit), '')
 
     def tool(self, message):
         call_id = message.get('tool_call_id') or ''
         row = self.tool_rows.get((message.get('tool_call_id'), message.get('timestamp')), {})
         content = row.get('content')
+        if call_id in self.callers and _reports_gate(content):
+            self._show_draft(self.callers[call_id])
         if message.get('name') == 'clarify':
             content = _answered_before_queueing(content)
             if content is None:
