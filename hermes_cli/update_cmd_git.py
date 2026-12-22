@@ -87,7 +87,6 @@ def _prune_orphan_rescue_refs(
     those objects include a full working-tree snapshot (the autostash orphan commit), which can be multi-GB
     when the tree holds large stray files. See #87694.
     """
-    from hermes_cli.update_cmd_git import _git_run
     with suppress(OSError):
         stale: set[str] = set()
         for kind in ("orphan", "diverged", "detached"):
@@ -185,7 +184,6 @@ def _assess_parked_branch_switch(git_cmd: list[str], cwd: Path, current_branch: 
     - (False, "disabled"|"dirty"|"unverifiable") — caller must NOT touch the branch. Dirty is the
       genuinely unsafe case: uncommitted work riding an autostash across branches.
     A config read failure must not disable the safety checks: fall through with the default."""
-    from hermes_cli.update_cmd_git import _git_run
     try:
         from hermes_cli.config import load_config
         _update_cfg = (load_config() or {}).get("updates", {})
@@ -682,7 +680,6 @@ def _discard_lockfile_churn(git_cmd, repo_root, *, checkout_move=None):
     kept when its sibling ``package.json`` is dirty: reverting it alone desyncs spec and lock and every
     later ``npm ci`` fails (#112378). ``pnpm-lock.yaml`` is never touched: pnpm's frozen installs do not
     rewrite it, so a change there is the user's own. Best-effort."""
-    from hermes_cli.update_cmd_git import _git_run
     with suppress(Exception):
         diff = _git_run(git_cmd, ["diff", "--name-only"], repo_root)
         if diff.returncode != 0:
@@ -712,7 +709,6 @@ def _normalize_managed_eol(git_cmd, repo_root, *, checkout_move=None):
     reuses its build-pinned ``install.ps1`` forever — so ``hermes update``, which ships with the checkout
     itself, is the only path left that can fix them. See #67730.
     """
-    from hermes_cli.update_cmd_git import _git_run
     from hermes_cli.update_custody import run_git
     # -c, not config: evaluate the tree as it WOULD look pinned, persisting nothing.
     probe = git_cmd + ["-c", "core.autocrlf=false"]

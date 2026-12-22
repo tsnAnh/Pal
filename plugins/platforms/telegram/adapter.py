@@ -6171,9 +6171,9 @@ class TelegramAdapter(TelegramContactMixin, TelegramHeldInboundMixin, TelegramRe
                 cid = chat_entry.get("chat_id")
                 if not cid:
                     continue
-                for t in chat_entry.get("topics", []):
-                    tid = t.get("thread_id")
-                    name = t.get("name")
+                for topic in chat_entry.get("topics", []):
+                    tid = topic.get("thread_id")
+                    name = topic.get("name")
                     if tid and name and f"{cid}:{name}" not in self._dm_topics:
                         self._dm_topics[f"{cid}:{name}"] = int(tid)
                         logger.info("[%s] Hot-loaded DM topic from config: %s -> thread_id=%s", self.name, f"{cid}:{name}", tid)
@@ -6192,9 +6192,9 @@ class TelegramAdapter(TelegramContactMixin, TelegramHeldInboundMixin, TelegramRe
                     topic_name = key.split(":", 1)[1]
                     for chat_entry in self._dm_topics_config:
                         if str(chat_entry.get("chat_id")) == chat_id:
-                            for t in chat_entry.get("topics", []):
-                                if t.get("name") == topic_name:
-                                    return t
+                            for topic in chat_entry.get("topics", []):
+                                if topic.get("name") == topic_name:
+                                    return topic
                     return {"name": topic_name}
             return None
 

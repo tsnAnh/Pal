@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import os
+from contextlib import asynccontextmanager
 from secrets import token_hex
 
 import anyio
@@ -34,6 +35,10 @@ class OpenedFileResponse(FileResponse):
             with anyio.CancelScope(shield=True):
                 await self._file.aclose()
 
+    @asynccontextmanager
+    async def _open_file(self):
+        yield self._file, self.stat_result
+
     async def _send_range(self, send, start, end):
         await self._file.seek(start)
         while start < end:
@@ -43,30 +48,30 @@ class OpenedFileResponse(FileResponse):
             start += len(chunk)
             await send({"type": "http.response.body", "body": chunk, "more_body": True})
 
-    async def _handle_simple(self, send, send_header_only, send_pathsend):
+    async def _handle_simple(self, send, send_header_only, file):
         # ASGI pathsend would reopen the pathname and lose the pinned identity.
         await send({"type": "http.response.start", "status": self.status_code, "headers": self.raw_headers})
         if not send_header_only:
             await self._send_range(send, 0, self._file_size)
         await send({"type": "http.response.body", "body": b"", "more_body": False})
 
-    async def _handle_single_range(self, send, start, end, file_size, send_header_only):
+    async def _handle_single_range(self, send, start, end, file_size, file):
         headers = MutableHeaders(raw=list(self.raw_headers))
         headers["content-range"] = f"bytes {start}-{end - 1}/{file_size}"
         headers["content-length"] = str(end - start)
         await send({"type": "http.response.start", "status": 206, "headers": headers.raw})
-        if not send_header_only:
+        if file is not None:
             await self._send_range(send, start, end)
         await send({"type": "http.response.body", "body": b"", "more_body": False})
 
-    async def _handle_multiple_ranges(self, send, ranges, file_size, send_header_only):
+    async def _handle_multiple_ranges(self, send, ranges, file_size, file):
         boundary = token_hex(13)
         length, header = self.generate_multipart(ranges, boundary, file_size, self.headers["content-type"])
         headers = MutableHeaders(raw=list(self.raw_headers))
         headers["content-type"] = f"multipart/byteranges; boundary={boundary}"
         headers["content-length"] = str(length)
         await send({"type": "http.response.start", "status": 206, "headers": headers.raw})
-        if not send_header_only:
+        if file is not None:
             for start, end in ranges:
                 await send({"type": "http.response.body", "body": header(start, end), "more_body": True})
                 await self._send_range(send, start, end)

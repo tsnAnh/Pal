@@ -38,7 +38,7 @@ dependencies = [
   # user picks that backend. Smaller `dependencies` = smaller blast
   # radius for the next supply-chain attack.
   "openai==2.54.0; python_version >= '3.14'",
-  "certifi==2026.10.19; python_version >= '3.14'",
+  "certifi==2026.11.20; python_version >= '3.14'",
   # TLS trust comes from the OS certificate store (agent/ssl_verify.py), so
   # a corporate/internal root installed on the machine just works. certifi
   # above stays a direct pin because httpx/requests/openai each depend on
@@ -50,7 +50,7 @@ dependencies = [
   "python-dotenv==1.2.4; python_version >= '3.14'",
   "fire==0.7.1; python_version >= '3.14'",
   "httpx[socks]==0.28.1; python_version >= '3.14'",
-  "rich==14.3.4; python_version >= '3.14'",
+  "rich==15.0.0; python_version >= '3.14'",
   "tomli-w==1.2.0; python_version >= '3.14'",  # Preserve relative dependency paths in staged plugin metadata.
   # 0.18.17 requires ruamel.yaml.clib on 3.14, which has no Windows ARM64 wheel.
   "ruamel.yaml==0.18.16; python_version >= '3.14'",
@@ -67,30 +67,30 @@ dependencies = [
   # arrangement dated to the package's uv exclude-newer quarantine, which
   # has long expired). PM's doc-extract extra repairs lean/broken installs
   # from this same dependency declaration.
-  "firecrawl-anydoc==0.2.4; python_version >= '3.14'",
+  "firecrawl-anydoc==0.2.5; python_version >= '3.14'",
   # Bumped from 2.12.5 to 2.13.4 to pull in pydantic-core 2.46.4.
   # pydantic-core 2.41.5 (pulled by 2.12.5) segfaults when the OpenAI SDK's
   # Responses API resource is exercised from a non-main thread, which is the
   # codex_responses dispatch in agent/chat_completion_helpers.py:_call.
-  "pydantic==2.14.1; python_version >= '3.14'",
+  "pydantic==2.14.4; python_version >= '3.14'",
   # Interactive CLI (prompt_toolkit is used directly by cli.py)
   "prompt_toolkit==3.0.53; python_version >= '3.14'",
   # Cron scheduler (built-in feature — scheduled cron/interval jobs use croniter).
-  "croniter==6.2.4; python_version >= '3.14'",
+  "croniter==8.0.0; python_version >= '3.14'",
   # Snowball stemming for tool_search's BM25 (tools/tool_search.py) —
   # official Snowball project package, pure Python, zero transitive deps.
   # Applied at index AND query time so morphological variants match
   # ("issues" finds create_issue).
-  "snowballstemmer==3.1.1; python_version >= '3.14'",
+  "snowballstemmer==3.2.1; python_version >= '3.14'",
   # Requirement and version checks must work in lean installs without
   # relying on another package to bring packaging in transitively.
-  "packaging==26.3; python_version >= '3.14'",
+  "packaging==26.4; python_version >= '3.14'",
   # Hardened XML parsing for untrusted input (read_file's DOCX/XLSX parts, Task Scheduler
   # XML): blocks entity expansion and external references. Pure Python, zero deps.
   "defusedxml==0.7.1; python_version >= '3.14'",
   # Markdown -> HTML conversion. Pure-Python py3-none-any wheel (~108KB, no
   # compiled extensions, no platform constraints), safe to ship everywhere.
-  "Markdown==3.11.2; python_version >= '3.14'",
+  "Markdown==3.11.4; python_version >= '3.14'",
   # Skills Hub (GitHub App JWT auth — optional, only needed for bot identity)
   "PyJWT[crypto]==2.15.1; python_version >= '3.14'",  # PYSEC-2026-175/177/178/179 + GHSA-ffc3-869f-jxw9, GHSA-42vr-xj54-vc7v (fixed in 2.14.0/2.15.0)
   # urllib3 2.8.0 fixes GHSA-8988-9cw3-xx77 (proxy TLS config ignored),
@@ -122,7 +122,7 @@ dependencies = [
   # out of the box.  ``tzdata`` ships the Olson database as a data package
   # Python resolves automatically.  No-op on Linux/macOS (which have
   # /usr/share/zoneinfo).  Credits: PR #13182 (@sprmn24).
-  "tzdata==2025.3; sys_platform == 'win32' and python_version >= '3.14'",
+  "tzdata==2026.6; sys_platform == 'win32' and python_version >= '3.14'",
   # Cross-platform process / PID management.  `psutil` is the canonical
   # answer for "is this PID alive" and process-tree walking across Linux,
   # macOS and Windows.  It replaces POSIX-only idioms like `os.kill(pid, 0)`
@@ -208,8 +208,8 @@ dependencies = [
   # already works there and managed-mode perms depend on its exact lifecycle.
   # Hence the ``sys_platform == 'win32'`` marker: the dep (and its portalocker
   # / pywin32 tree) ships only where it's actually used.
-  "concurrent-log-handler==0.9.30; sys_platform == 'win32' and python_version >= '3.14'",
-  # First-party lifecycle and shared-metrics runtime. Relay 0.11 is the supported
+  "concurrent-log-handler==0.9.31; sys_platform == 'win32' and python_version >= '3.14'",
+  # First-party lifecycle and shared-metrics runtime. Relay 1.0 is the supported
   # native runtime and provider-codec baseline. Managed calls pass request and
   # response data through this native module in-process; shared metrics installs
   # no network exporter and consumes only its bounded projection. This marker
@@ -223,7 +223,7 @@ dependencies = [
   # 738 CPython reports sys_platform == 'android' and never matched.) Pre-GKI
   # devices can still slip through; they get the same resolution failure as
   # before, worked around by installing with `--no-deps` or an older release.
-  "nemo-relay>=0.11,<0.12; ((sys_platform == 'darwin' and platform_machine == 'arm64') or (sys_platform == 'linux' and platform_machine == 'x86_64' and 'android' not in platform_release) or (sys_platform == 'linux' and platform_machine == 'aarch64' and 'android' not in platform_release) or (sys_platform == 'win32' and platform_machine == 'AMD64') or (sys_platform == 'win32' and platform_machine == 'ARM64')) and python_version >= '3.14'",]
+  "nemo-relay>=1.0,<2; ((sys_platform == 'darwin' and platform_machine == 'arm64') or (sys_platform == 'linux' and platform_machine == 'x86_64' and 'android' not in platform_release) or (sys_platform == 'linux' and platform_machine == 'aarch64' and 'android' not in platform_release) or (sys_platform == 'win32' and platform_machine == 'AMD64') or (sys_platform == 'win32' and platform_machine == 'ARM64')) and python_version >= '3.14'",]
 
 [project.optional-dependencies]
 # High-performance event loop — uvloop replaces the stdlib asyncio loop with
@@ -239,15 +239,15 @@ uvloop = [
 anthropic = ["anthropic==0.125.0"] # CVE-2026-34450, CVE-2026-34452
 # Web search backends — each only loaded when the user picks it as their
 # search provider (configured via `hermes tools` or config.yaml).
-exa = ["exa-py==2.26.0"]
-firecrawl = ["firecrawl-py==4.53.2"]
-parallel-web = ["parallel-web==0.6.0"]
-ddgs = ["ddgs==9.16.0"]
+exa = ["exa-py==2.31.0"]
+firecrawl = ["firecrawl-py==4.63.0"]
+parallel-web = ["parallel-web==1.10.0"]
+ddgs = ["ddgs==9.16.1"]
 # Image generation backends
-fal = ["fal-client==0.14.1"]
+fal = ["fal-client==1.1.1"]
 # Edge TTS — default TTS provider but still optional (users can pick
 # ElevenLabs / OpenAI / MiniMax instead).
-edge-tts = ["edge-tts==7.3.1"]
+edge-tts = ["edge-tts==7.4.2"]
 # NeuTTS's upstream Python ceiling excludes the managed interpreter.
 # Keep dependency markers and PM gates together: bundles omit them, explicit
 # setup requests report unavailable rather than succeeding with an empty set.
@@ -264,28 +264,28 @@ kittentts = [
 ]
 # onnxruntime has no Intel macOS or Android wheel. Piper has no Windows ARM64 wheel.
 piper = [
-  "piper-tts==1.8.0; (platform_machine != 'ARM64' or sys_platform != 'win32') and (platform_machine != 'x86_64' or sys_platform != 'darwin') and sys_platform != 'android'",
+  "piper-tts==1.9.2; (platform_machine != 'ARM64' or sys_platform != 'win32') and (platform_machine != 'x86_64' or sys_platform != 'darwin') and sys_platform != 'android'",
 ]
-modal = ["modal==1.6.2"]
-daytona = ["daytona==0.225.0"]
+modal = ["modal==1.7.1"]
+daytona = ["daytona==0.242.0"]
 vercel = ["vercel==0.7.2"]
 messaging = [
   "python-telegram-bot[webhooks]==22.8",
   "discord.py[voice]==2.7.1",
   "aiohttp==3.14.5",
   "brotlicffi==1.2.1.0",
-  "slack-bolt==1.30.0",
-  "slack-sdk==3.45.0",
+  "slack-bolt==1.31.2",
+  "slack-sdk==3.53.0",
   "qrcode==7.4.2",
 ] # aiohttp 3.14.5: prior CVEs + GHSA-9xw5-w5jj-pvcg/GHSA-2g87-pp6c-29x5/GHSA-5wr8-gcqf-gqf3 family
 cron = [] # croniter is now a core dependency; this extra kept for back-compat
-slack = ["slack-bolt==1.30.0", "slack-sdk==3.45.0", "aiohttp==3.14.5"]
+slack = ["slack-bolt==1.31.2", "slack-sdk==3.53.0", "aiohttp==3.14.5"]
 # SOCKS proxy connector for the aiohttp-based adapters (gateway/platforms/base.py _aiohttp_socks_connector).
 socks = ["aiohttp-socks==0.12.0", "aiohttp==3.14.5"]
 # Opt-in OS-keychain storage for the local credential vault key (vault.key_storage: keychain).
 # Lazy-installed by `hermes vault key migrate --to keychain`, so NOT in [all].
 keychain = ["keyring==25.7.0"]
-tts-premium = ["elevenlabs==1.59.0"]
+tts-premium = ["elevenlabs==2.85.0"]
 voice = [
   # Local STT pulls in wheel-only transitive deps (ctranslate2, onnxruntime).
   # faster-whisper's closure is prebuilt-only and missing pieces on two
@@ -299,7 +299,7 @@ voice = [
   # av>=11, so pin av until a faster-whisper release carries it.
   "av==18.1.1; (platform_machine != 'ARM64' or sys_platform != 'win32') and (platform_machine != 'x86_64' or platform_system != 'Darwin') and sys_platform != 'android'",
   "sounddevice==0.5.6",
-  "numpy==2.5.4",
+  "numpy==2.5.5",
 ]
 # Wake engines are optional. Bundles include the engines supported by their
 # target. PM installs the selected engine on first use for source installs.
@@ -308,18 +308,18 @@ wake = [
   # Its universal2 wheel contains an ARM64-only library, so Intel Macs cannot
   # load it. There is no native Windows ARM64 wheel either.
   "pyopen-wakeword==1.1.0; (platform_machine != 'ARM64' or sys_platform != 'win32') and (platform_machine != 'x86_64' or sys_platform != 'darwin')",
-  "sherpa-onnx==1.13.8",
+  "sherpa-onnx==2.0.4",
   # uv reads sherpa-onnx metadata from its cp311-linux_armv7l wheel, which
   # omits this pin. Every wheel the bundles install requires it. Without the
   # pin a frozen sync installs sherpa-onnx alone, and desktop dependency
   # preparation fails on `uv pip check`.
-  "sherpa-onnx-core==1.13.8",
+  "sherpa-onnx-core==2.0.4",
   # text2token imports both tokenizers even for English phrases.
-  "sentencepiece==0.2.2",
+  "sentencepiece==0.2.3",
   "pypinyin==0.55.0",
   "pvporcupine==4.0.3",
   "sounddevice==0.5.6",
-  "numpy==2.5.4",
+  "numpy==2.5.5",
 ]
 # Platform sub-extras / alias extras — declared so pm.extras.ANCHORS names
 # only real extras (contract: tests/pm/test_extras.py). Each is
@@ -334,7 +334,7 @@ stt-whisper = [
   # Same av pin as [voice]: PyAV 19 breaks faster-whisper 1.2.1 (#135245).
   "av==18.1.1; (platform_machine != 'ARM64' or sys_platform != 'win32') and (platform_machine != 'x86_64' or platform_system != 'Darwin') and sys_platform != 'android'",
 ]
-audio-io = ["sounddevice==0.5.6", "numpy==2.5.4"]
+audio-io = ["sounddevice==0.5.6", "numpy==2.5.5"]
 # WeChat voice decode (speech/transcription/transcriber.py self-heal path).
 silk = ["pilk==0.2.4"]
 # Wake-engine sub-extras — lazy per-engine installs so a user who only wants
@@ -343,17 +343,17 @@ wake-openwakeword = [
   "pyopen-wakeword==1.1.0; (platform_machine != 'ARM64' or sys_platform != 'win32') and (platform_machine != 'x86_64' or sys_platform != 'darwin')",
 ]
 wake-sherpa = [
-  "sherpa-onnx==1.13.8",
+  "sherpa-onnx==2.0.4",
   # Required by the sherpa-onnx wheel. See [wake] for why it is explicit.
-  "sherpa-onnx-core==1.13.8",
-  "sentencepiece==0.2.2",
+  "sherpa-onnx-core==2.0.4",
+  "sentencepiece==0.2.3",
   "pypinyin==0.55.0",
 ]
 wake-porcupine = ["pvporcupine==4.0.3"]
 # Document extraction (read_file anydoc converter self-heal) — core already
-# bundles firecrawl-anydoc==0.2.4; the extra exists so a lean/broken install
+# bundles firecrawl-anydoc==0.2.5; the extra exists so a lean/broken install
 # can re-sync exactly the pin from core.
-doc-extract = ["firecrawl-anydoc==0.2.4"]
+doc-extract = ["firecrawl-anydoc==0.2.5"]
 # Office/PDF authoring libraries for skills/productivity/{docx,xlsx,powerpoint,pdf}.
 # Baked into the Docker image (its Dockerfile builds `--all-extras`), whose sealed
 # venv has no pip and whose root fs resets on restart; ~25 MB there. Not in
@@ -362,17 +362,17 @@ documents = [
   "python-docx==1.2.0",
   "openpyxl==3.1.5",
   "python-pptx==1.0.2",
-  "reportlab==5.1.0",
-  "pypdf==6.21.4",
+  "reportlab==5.1.3",
+  "pypdf==7.4.1",
 ]
 # PDF text extraction and rasterization for skills/productivity/pdf. Only in
 # the skills' side environment (`hermes pm environment documents --extra
 # documents --extra documents-pdf`), never baked: ~17 MB of pdfminer/pdfium.
 documents-pdf = [
-  "pdfplumber==0.11.10",
-  "pypdfium2==5.14.0",
+  "pdfplumber==0.11.11",
+  "pypdfium2==5.15.2",
 ]
-trace-upload = ["huggingface-hub==1.33.0"]
+trace-upload = ["huggingface-hub==2.8.0"]
 # Cloud memory providers are opt-in PM extras. They stay outside [all]
 # so a quarantined release cannot break fresh installs.
 # Image resize recovery for the vision tools. Pillow is now a CORE dependency
@@ -402,9 +402,9 @@ pty = []
 # unaffected — the two distributions install side by side under different
 # module names.
 mcp = [
-  "mcp==2.3.0",
-  "httpx2==2.15.1",
-  "starlette==1.9.0",
+  "mcp==2.4.0",
+  "httpx2==2.18.1",
+  "starlette==1.11.1",
 ] # starlette: CVE-2026-48710
 # Backwards-compatible no-op alias. Relay is a core dependency on supported
 # wheel targets and intentionally unavailable on other platforms.
@@ -413,9 +413,9 @@ apns = ["h2==4.4.1"]
 # Computer use talks to PM's pinned cua-driver over MCP stdio. This extra
 # provides the MCP client, independently of the native driver package.
 computer-use = [
-  "mcp==2.3.0",
-  "httpx2==2.15.1",
-  "starlette==1.9.0",
+  "mcp==2.4.0",
+  "httpx2==2.18.1",
+  "starlette==1.11.1",
 ] # starlette: CVE-2026-48710
 # mistral: Voxtral STT + TTS. Pinned to an exact verified-clean version.
 # The `mistralai` PyPI project was quarantined 2026-05-12 after the malicious
@@ -427,18 +427,18 @@ computer-use = [
 # pm (stt.mistral / tts.mistral) at first use — deliberately
 # NOT re-added to [all] so a future quarantined release can't break fresh
 # installs (see [all] policy comment below).
-mistral = ["mistralai==2.10.1"]
+mistral = ["mistralai==3.12.0"]
 # OTLP gateway monitoring export (optional). Provides the OpenTelemetry SDK +
 # OTLP/HTTP exporter for monitoring.gateway_health_export. Lazy-installed via
 # PM on first use; never a core dependency and deliberately
 # NOT in [all].
 otlp = [
-  "opentelemetry-sdk==1.45.2",
-  "opentelemetry-exporter-otlp-proto-http==1.45.2",
+  "opentelemetry-sdk==1.46.2",
+  "opentelemetry-exporter-otlp-proto-http==1.46.2",
 ]
-bedrock = ["boto3==1.43.115"]
-vertex = ["google-auth==2.62.0"]
-azure-identity = ["azure-identity==1.26.0"]
+bedrock = ["boto3==1.45.5"]
+vertex = ["google-auth==2.63.7"]
+azure-identity = ["azure-identity==1.27.1"]
 termux = [
   # Baseline Android / Termux path for reliable fresh installs.
   "python-telegram-bot[webhooks]==22.8",
@@ -455,20 +455,20 @@ termux-all = [
   "hermes-agent[web]",
   "hermes-agent[pty]",
 ]
-feishu = ["lark-oapi==1.7.5", "qrcode==7.4.2"]
+feishu = ["lark-oapi==1.9.0", "qrcode==7.4.2"]
 google = [
   # Required by the google-workspace skill (Gmail, Calendar, Drive, Contacts,
   # Sheets, Docs). Declared here so PM environments and independent
   # packagers can include them without mutating an application's runtime.
-  "google-api-python-client==2.201.0",
-  "google-auth==2.62.0",
-  "google-auth-oauthlib==1.5.0",
+  "google-api-python-client==2.204.1",
+  "google-auth==2.63.7",
+  "google-auth-oauthlib==1.6.0",
   "google-auth-httplib2==0.4.4",
   # The Google SDKs permit older vulnerable transitives, so unlocked installs
   # must carry the same fixed floors as uv.lock and the runtime installers:
   # httplib2 0.32.0 (GHSA-j5g9-f88f-gfj3 decompression bomb DoS),
   # pyasn1 0.6.5, google-auth 2.55.1.
-  "httplib2==0.32.0",
+  "httplib2==0.32.1",
   "pyasn1==0.6.5",
 ]
 youtube = [
@@ -476,7 +476,7 @@ youtube = [
   # optional-skills/productivity/memento-flashcards (youtube_quiz.py).
   # Without this declaration dependency sync omits the package and both skills fail
   # at first invocation with ModuleNotFoundError (issue #22243).
-  "youtube-transcript-api==1.2.4",
+  "youtube-transcript-api==1.2.6",
 ]
 # `hermes serve` / `hermes dashboard` backend API.  Not in core to keep the default install lean.
 # starlette==1.3.1 pinned for CVE-2026-48710 (BadHost) — fastapi pulls Starlette
@@ -485,10 +485,10 @@ youtube = [
 # and uvloop is gated behind the [uvloop] extra.  This keeps [web] safe for
 # termux-all which includes it.
 web = [
-  "fastapi==0.133.1",
-  "uvicorn==0.54.0",
-  "starlette==1.9.0",
-  "python-multipart==0.0.32",
+  "fastapi==0.136.3",
+  "uvicorn==0.58.0",
+  "starlette==1.11.1",
+  "python-multipart==0.0.37",
 ]
 all = [
   # Policy (2026-05-12): `[all]` includes only extras that genuinely
@@ -524,24 +524,24 @@ all = [
 [dependency-groups]
 # Build and test tooling never ships in runtime payloads.
 dev = [
-  "debugpy==1.8.22",
-  "hypothesis==6.170.29",
+  "debugpy==1.8.23",
+  "hypothesis==6.177.1",
   "pytest==9.1.1",
-  "pytest-asyncio==1.4.0",
-  "mcp==2.3.0",
-  "httpx2==2.15.1",
-  "starlette==1.9.0",
-  "ty==1.1.0",
-  "ruff==0.15.22",
-  "setuptools==84.1.0",
+  "pytest-asyncio==1.5.0",
+  "mcp==2.4.0",
+  "httpx2==2.18.1",
+  "starlette==1.11.1",
+  "ty==1.5.0",
+  "ruff==0.17.8",
+  "setuptools==84.2.1",
 ] # starlette: CVE-2026-48710; setuptools: 84.1.0 (GHSA-xmj3-9gf7-h52w; torch >=2.13 requires setuptools 83+)
 # Native launcher and provider-catalog E2E dependencies belong in the test
 # environment, not the core runtime. Keep the Anthropic SDK at the same
 # reviewed version as the optional runtime extra above.
 test = [
-  "distlib==0.4.4; sys_platform == 'win32'",
+  "distlib==0.4.5; sys_platform == 'win32'",
   "anthropic==0.125.0",
-  "fal-client==0.14.1",
+  "fal-client==1.1.1",
   "keyring==25.7.0",
 ]
 
@@ -550,7 +550,7 @@ test = [
 # PEP 517 isolated builds. Without wheel in
 # requires, the isolation sandbox only gets setuptools and the build
 # fails with ModuleNotFoundError: wheel.cli (#96488).
-requires = ["setuptools==84.1.0", "wheel==0.48.0"]
+requires = ["setuptools==84.2.1", "wheel==0.48.0"]
 build-backend = "setuptools.build_meta"
 
 [project.scripts]
@@ -624,7 +624,7 @@ override-dependencies = [
   # replace that requirement too, not only the vendor's upper bound.
   # Remove this line when alibabacloud-tea-openapi lifts the cap.
   "cryptography==50.0.2",
-  # browser-harness 0.1.13 (core dependency, latest release) pins
+  # browser-harness 0.1.13 (core dependency) pins
   # pillow==12.3.0 exactly, which holds Pillow below 13.0.0, the first
   # release fixing GHSA-8g5g-8vmr-9782, GHSA-w889-685w-c8fh and the rest of
   # the 13.0.0 advisory set. browser-harness only opens, converts, composes
@@ -652,11 +652,8 @@ override-dependencies = [
 # (#135589). Exact pins follow the same 3-day rule. The permanent exemption is CA
 # trust stores: a release that revokes or distrusts a compromised CA must reach
 # the lock the day it ships, because holding it back keeps the bad root trusted.
-# `ty` is temporarily bounded to a fixed UTC cutoff right after Astral's stable
-# 1.1.0 upload (2026-12-03T11:10:26Z), so no newer `ty` release can bypass the
-# 3-day quarantine; remove once 1.1.0 clears the 3-day window (after 2026-12-06).
 exclude-newer = "3 days"
-exclude-newer-package = { certifi = false, ty = "2026-12-03T12:00:00Z" }
+exclude-newer-package = { certifi = false }
 
 [tool.setuptools]
 # Root single-file modules are derived by setup.py at build time from the

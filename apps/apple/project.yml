@@ -27,10 +27,10 @@ packages:
     path: Packages/PalDesign
   SwiftMath:
     url: https://github.com/mgriebling/SwiftMath
-    exactVersion: 1.7.3
+    exactVersion: 1.8.1
   Sparkle:
     url: https://github.com/sparkle-project/Sparkle
-    exactVersion: 2.10.1
+    exactVersion: 2.11.0
 targets:
   Pal:
     type: application

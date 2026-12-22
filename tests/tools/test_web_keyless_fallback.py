@@ -283,7 +283,7 @@ class TestProviderRouting:
         provider = ParallelWebSearchProvider()
         with patch.object(keyless_mcp, "parallel_search_keyless") as keyless, \
                 patch("plugins.web.parallel.provider._get_sync_client") as client:
-            client.return_value.beta.search.return_value.results = []
+            client.return_value.search.return_value.results = []
             out = provider.search("q")
         keyless.assert_not_called()
         assert out["success"] is True

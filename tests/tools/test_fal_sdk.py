@@ -65,7 +65,7 @@ def test_sdk_submit_preserves_wire_contract(transport, path):
     assert json.loads(request.content) == {"prompt": "local fixture"}
     for key, value in {
         "authorization": "Key test-token", "x-custom": "kept", "x-idempotency-key": "one-operation",
-        "x-fal-runner-hint": "runner", "x-fal-queue-priority": "low", "x-fal-request-timeout": "60.0",
+        "x-fal-runner-hint": "runner", "x-fal-queue-priority": "low", "x-fal-request-start-timeout": "60.0",
     }.items():
         assert request.headers[key] == value
     assert request.extensions["timeout"]["read"] == 37
