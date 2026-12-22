@@ -8,7 +8,7 @@ group's first event so a steady stream cannot starve dispatch (one durable run p
 heads superseded). #92066
 
 A ``cron_job`` route uses it for the timing only: a settled group says WHEN its job runs, and the run
-reads every stored event from ``webhook_inbox``.
+reads every stored event from ``webhook_inbox``. A quiet event (``wake``) never gets here.
 """
 
 from __future__ import annotations

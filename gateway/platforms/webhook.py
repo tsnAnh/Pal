@@ -1,9 +1,11 @@
 """Generic webhook platform adapter: aiohttp server that validates HMAC-signed POSTs (GitHub, GitLab,
 Svix, Linear, generic), renders payloads into agent prompts, and routes responses back (github_comment
-or any gateway platform). Routes live under platforms.webhook.extra.routes: events (header filter),
-secret (REQUIRED; "INSECURE_NO_AUTH" skips validation, loopback only), prompt template, skills,
+or any gateway platform). Routes live under platforms.webhook.extra.routes: events (header filter,
+"*" accepts every type), secret (REQUIRED; "INSECURE_NO_AUTH" skips validation, loopback only), prompt template,
+prompts (event type -> its own template), skills,
 deliver/deliver_extra, deliver_only (rendered prompt IS the message), cron_job (fire an existing cron
-job; every accepted event is stored before the 2xx and shown to a run, ``webhook_inbox``; exclusive with deliver_only), mirror_to_session
+job; every accepted event is stored before the 2xx and shown to a run, ``webhook_inbox``; exclusive with deliver_only), wake
+(cron_job only: a filter; an event it does not match is stored but starts no run), mirror_to_session
 (opt-in: a delivered response is also written into the target chat's transcript so follow-ups there have
 context). Per-route rate limiting,
 idempotency cache, body-size caps checked before reading. Generic HMAC V2 binds a timestamp for
@@ -43,7 +45,8 @@ from gateway.platforms.base import BasePlatformAdapter, SendResult
 from gateway.platforms.event import MessageEvent, MessageType
 from gateway.platforms.tcp_site import start_tcp_site
 from gateway.platforms.webhook_coalesce import WebhookCoalescer, validate_coalesce_config
-from gateway.platforms.webhook_filters import DEFAULT_SCRIPT_TIMEOUT_SECONDS, WebhookRouteProcessor
+from gateway.platforms.webhook_filters import (
+    DEFAULT_SCRIPT_TIMEOUT_SECONDS, WebhookRouteProcessor, accepts_event_type, prompt_template, validate_event_rules)
 from gateway.platforms.webhook_inbox import CronEventDispatcher, Gate, commit_event
 from gateway.platforms.webhook_mcp_events import (
     handle_mcp_event_control, mcp_event_delivery_id, render_mcp_event_prompt)
@@ -329,6 +332,7 @@ class WebhookAdapter(BasePlatformAdapter):
                                  f"exclusive: deliver_only pushes the rendered template as a message, cron_job fires "
                                  f"an existing cron job (which handles its own delivery).")
         validate_coalesce_config(name, route)
+        validate_event_rules(name, route)
 
     async def connect(self, *, is_reconnect: bool = False) -> bool:
         self._reload_dynamic_routes()
@@ -499,6 +503,7 @@ class WebhookAdapter(BasePlatformAdapter):
         try:
             # Hot-reloaded from the request handler: a malformed block must skip the route, not 500 the request.
             validate_coalesce_config(name, route)
+            validate_event_rules(name, route)
         except ValueError as e:
             logger.warning("[webhook] Dynamic route '%s' skipped: %s", name, e)
             return False
@@ -673,28 +678,37 @@ class WebhookAdapter(BasePlatformAdapter):
         return web.json_response(failed, status=502)
 
     async def _accept_cron_event(self, prompt: str, payload: Any, route_config: dict, route_name: str, event_type: str,
-                                 delivery_id: str, profile: Optional[str]) -> web.Response:
+                                 delivery_id: str, profile: Optional[str], headers: Any) -> web.Response:
         """cron_job: store the event for an EXISTING cron job instead of starting a webhook agent session, then say
         when the job runs. The job's own prompt, skills, model and delivery apply; the run gets every stored event as
         transient per-run context (``webhook_inbox``). The inbox belongs to the ROUTED profile, like the job store,
-        and its unique (route, delivery id) is the duplicate guard."""
+        and its unique (route, delivery id) is the duplicate guard. An event the route's ``wake`` does not match is
+        quiet: it is stored for the next run and starts none."""
         job_ref = str(route_config["cron_job"])
+
+        def kick() -> None:
+            self._cron_events.kick(profile, job_ref)
+
         with self._profile_scope(profile):
-            stored = await commit_event(on_late_commit=lambda: self._cron_events.kick(profile, job_ref),
+            wakes = self._route_processor.wakes(route_config, payload, event_type, headers)
+            stored = await commit_event(on_late_commit=kick if wakes else None,
                                         route=route_name, delivery_id=delivery_id, job_ref=job_ref,
-                                        event_type=str(event_type), text=prompt)
+                                        event_type=str(event_type), text=prompt, quiet=not wakes)
         if stored is None:
             return _json_error("Event could not be stored; retry this delivery", 503)
         if not stored:
             logger.info("[webhook] Skipping duplicate delivery %s on route %s", delivery_id, route_name)
             return web.json_response({"status": "duplicate", "delivery_id": delivery_id}, status=200)
         accepted = {"route": route_name, "event": event_type, "delivery_id": delivery_id}
+        if not wakes:
+            logger.info("[webhook] recorded event=%s route=%s without a run", event_type, route_name)
+            return web.json_response({"status": "recorded", **accepted}, status=202)
         coalesce = route_config.get("coalesce")
         if isinstance(coalesce, dict) and self._coalescer.enqueue(
                 route_name=route_name, coalesce=coalesce, payload=payload, event_type=event_type, prompt=prompt,
                 delivery_id=delivery_id, now=time.time(), route_config=route_config, profile=profile):
             return web.json_response({"status": "coalesced", **accepted}, status=202)
-        self._cron_events.kick(profile, job_ref)
+        kick()
         return web.json_response({"status": "accepted", "cron_job": job_ref, **accepted}, status=202)
 
     def _cron_gate(self, profile: Optional[str]) -> Gate:
@@ -787,10 +801,9 @@ class WebhookAdapter(BasePlatformAdapter):
         delivery_id = mcp_delivery_id or delivery_id
         event_type = (headers.get("X-GitHub-Event", "") or headers.get("X-GitLab-Event", "")
                       or payload.get("event_type", "") or payload.get("type", "") or "unknown")
-        allowed_events = route_config.get("events", [])
-        if allowed_events and event_type not in allowed_events:
+        if not accepts_event_type(route_config, event_type):
             logger.debug("[webhook] Ignoring event %s for route %s (allowed: %s)", event_type, route_name,
-                         allowed_events)
+                         route_config["events"])
             return web.json_response({"status": "ignored", "event": event_type})
         if not self._route_processor.route_filters_match(route_config, payload, event_type, request.headers):
             logger.info("[webhook] filtered event=%s route=%s", event_type, route_name)
@@ -810,13 +823,13 @@ class WebhookAdapter(BasePlatformAdapter):
                     return web.json_response({"status": "ignored", "reason": "script", "route": route_name})
                 payload = transformed_payload or payload
             prompt = (render_mcp_event_prompt(self, route_config, payload, event_type, route_name)
-                      or self._render_prompt(route_config.get("prompt", ""), payload, event_type, route_name))
+                      or self._render_prompt(prompt_template(route_config, event_type), payload, event_type, route_name))
             # cron_job routes: the job's own skills apply; the rendered prompt is only per-run context.
             if (skills := route_config.get("skills", [])) and not route_config.get("cron_job"):
                 prompt = self._apply_skills(prompt, skills)
         if route_config.get("cron_job") and not route_config.get("deliver_only"):
             return await self._accept_cron_event(prompt, payload, route_config, route_name, event_type, delivery_id,
-                                                 profile)
+                                                 profile, headers)
         now = time.time()  # idempotency: skip duplicate deliveries (webhook retries)
         delivery_identity = _WebhookDeliveryIdentity.from_parts(profile, route_name, delivery_id)
         coalesce = route_config.get("coalesce")

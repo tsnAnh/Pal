@@ -1,4 +1,4 @@
-"""Route-local filters and script transforms for the webhook adapter."""
+"""Route-local event rules for the webhook adapter: accepted types, templates, filters and script transforms."""
 
 from __future__ import annotations
 
@@ -104,6 +104,69 @@ _FIELD_OPERATORS: tuple[tuple[str, Callable[[Any, Any], bool]], ...] = (
 )
 
 
+def accepts_event_type(route_config: dict, event_type: Any) -> bool:
+    allowed = route_config.get("events")
+    return not allowed or "*" in allowed or event_type in allowed
+
+
+def prompt_template(route_config: dict, event_type: Any) -> str:
+    """The event type's own template (``prompts``), else the route's ``prompt``. A type read from the payload can
+    be any JSON value, not only a string."""
+    prompts = route_config.get("prompts") or {}
+    if isinstance(event_type, str) and event_type in prompts:
+        return prompts[event_type]
+    return route_config.get("prompt", "")
+
+
+def _filter_spec_error(spec: Any) -> Optional[str]:
+    """Why ``WebhookRouteProcessor.filter_matches`` could never evaluate *spec* as written, else None."""
+    if not isinstance(spec, dict):
+        return f"{spec!r} is not an object"
+    for key in ("all", "any"):
+        if key in spec:
+            items = spec[key]
+            if not isinstance(items, list):
+                return f"'{key}' must be a list"
+            return next((error for item in items if (error := _filter_spec_error(item))), None)
+    if "not" in spec:
+        return _filter_spec_error(spec["not"])
+    if not isinstance(spec.get("field"), str) or not spec["field"].strip():
+        return f"{spec!r} has no 'field'"
+    if "exists" not in spec and spec.get("missing") is True:
+        return None
+    operator = next((key for key, _ in _FIELD_OPERATORS if key in spec), None)
+    if operator is None:
+        return f"{spec!r} has no supported operator"
+    if operator == "in" and not isinstance(spec["in"], list):
+        return "'in' must be a list"
+    if operator == "regex":
+        try:
+            re.compile(str(spec["regex"]))
+        except re.error as exc:
+            return f"invalid regex {spec['regex']!r}: {exc}"
+    return None
+
+
+def validate_event_rules(route_name: str, route: dict) -> None:
+    """Validation of a route's ``prompts`` and ``wake``; raises ValueError. A filter that cannot be evaluated matches
+    nothing, so a typo in ``wake`` would silently keep the job from ever running."""
+    prompts = route.get("prompts")
+    if prompts is not None and not (isinstance(prompts, dict) and all(
+            isinstance(event_type, str) and isinstance(template, str) for event_type, template in prompts.items())):
+        raise ValueError(f"[webhook] Route '{route_name}' prompts must map event types to template strings.")
+    wake = route.get("wake")
+    if wake is None:
+        return
+    if not route.get("cron_job") or route.get("deliver_only"):
+        raise ValueError(f"[webhook] Route '{route_name}' sets wake without cron_job. wake decides which events start "
+                         f"the job; use filters to drop events on other routes.")
+    if not isinstance(wake, (dict, list)):
+        raise ValueError(f"[webhook] Route '{route_name}' wake must be a filter object or a list of them.")
+    specs = [wake] if isinstance(wake, dict) and wake else wake
+    if error := next((error for spec in specs if (error := _filter_spec_error(spec))), None):
+        raise ValueError(f"[webhook] Route '{route_name}' has an invalid wake filter: {error}.")
+
+
 class WebhookRouteProcessor:
     """Evaluate declarative filters and optional script transforms."""
 
@@ -156,7 +219,17 @@ class WebhookRouteProcessor:
         return False
 
     def route_filters_match(self, route_config: dict, payload: dict, event_type: str, headers: Any) -> bool:
-        filters = route_config.get("filters") or []
+        return self._specs_match(route_config.get("filters"), payload, event_type, headers)
+
+    def wakes(self, route_config: dict, payload: dict, event_type: str, headers: Any) -> bool:
+        """Whether the event starts the route's job (``wake``). A filter that raises must not hide the event."""
+        try:
+            return self._specs_match(route_config.get("wake"), payload, event_type, headers)
+        except Exception:
+            logger.exception("[webhook] wake filter failed on event %s; the event starts the job", event_type)
+            return True
+
+    def _specs_match(self, filters: Any, payload: dict, event_type: str, headers: Any) -> bool:
         if not filters:
             return True
         if isinstance(filters, dict):

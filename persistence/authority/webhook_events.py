@@ -2,6 +2,8 @@
 
 States: ``pending`` (committed, waiting for a run), ``claimed`` (a run has it), ``settled`` (that run ended successfully) and ``abandoned`` (out of attempts, or too long after its first try). ``(route, delivery_id)`` is unique for as long as the row is kept, so a provider retry is recognised across restarts. The row holds the rendered text only, never the payload, a header, a signature or a secret; settling clears the text, because only the delivery id is still needed.
 
+A ``quiet`` row is recorded but is no reason to run its job: it waits for the job's next waking row and shares its claim and outcome. Nothing ever has to pick it up, so a waiting quiet row is pruned like a finished one.
+
 A claim is a batch: one ``claim_id`` stamped on every row a run takes, in one write, so two processes never share a row. An attempt is spent only by a row that was due (its backoff had passed) when it was claimed: during an outage every new event starts a run, and those extra runs must not burn the attempts of the events already waiting.
 """
 
@@ -34,20 +36,21 @@ WEBHOOK_EVENT_RETRY_DELAYS_SECONDS = (60.0, 300.0, 900.0, 3600.0)
 WEBHOOK_EVENT_MAX_ATTEMPTS = 12
 #: An event released this long after its first try is abandoned. Counted from the first try, so an event that waited out a gateway downtime is still shown to a run.
 WEBHOOK_EVENT_MAX_AGE_SECONDS = 24 * 3600.0
-#: Settled and abandoned rows older than this are pruned.
+#: Settled, abandoned and waiting quiet rows older than this are pruned.
 WEBHOOK_EVENT_RETENTION_SECONDS = 14 * 24 * 3600.0
-#: Settled and abandoned rows the prune keeps; waiting rows are never pruned.
+#: Settled, abandoned and waiting quiet rows the prune keeps; waiting waking rows are never pruned.
 WEBHOOK_EVENT_MAX_FINISHED_ROWS = 50_000
 
 
 @dataclass(frozen=True, slots=True)
 class ClaimedWebhookEvent:
-    """One event as the run that claimed it is told about it."""
+    """One event as the run that claimed it is told about it. A quiet one has no text: runs only count them, and a job that rarely wakes can have tens of thousands waiting."""
 
     route: str
     event_type: str
     text: str
     received_at: float
+    quiet: bool = False
 
 
 @dataclass(frozen=True, slots=True)
@@ -62,7 +65,7 @@ class AbandonedWebhookEvents:
 
 @dataclass(frozen=True, slots=True)
 class WebhookEventRelease:
-    """What a release left: ``next_attempt_at`` is when the released events are due again (None when none is waiting)."""
+    """What a release left: ``next_attempt_at`` is when the released waking events are due again (None when none is waiting). ``abandoned`` leaves out quiet events."""
 
     next_attempt_at: Optional[float]
     abandoned: tuple[AbandonedWebhookEvents, ...]
@@ -71,12 +74,13 @@ class WebhookEventRelease:
 class WebhookEventLedger(Protocol):
     """The webhook event verbs (module docstring); each write is one transaction."""
 
-    def record_webhook_event(self, *, route: str, delivery_id: str, job_ref: str, event_type: str, text: str) -> bool:
-        """Insert a ``pending`` row, its text cut to the cap; False when this route already has the delivery id, in any state."""
+    def record_webhook_event(self, *, route: str, delivery_id: str, job_ref: str, event_type: str, text: str,
+                             quiet: bool = False) -> bool:
+        """Insert a ``pending`` row, its text cut to the cap; False when this route already has the delivery id, in any state. A ``quiet`` insert prunes, as its job may never run."""
         ...
 
     def claim_webhook_events(self, *, job_refs: Sequence[str], claim_id: str, owner: OwnerStamp) -> tuple[ClaimedWebhookEvent, ...]:
-        """Claim every ``pending`` row of ``job_refs`` for ``claim_id``, in arrival order (insertion order, so a clock change cannot reorder them)."""
+        """Claim every ``pending`` row of ``job_refs``, unless all of them are quiet, for ``claim_id``, in arrival order (insertion order, so a clock change cannot reorder them)."""
         ...
 
     def settle_webhook_events(self, *, claim_id: str) -> int:
@@ -84,7 +88,7 @@ class WebhookEventLedger(Protocol):
         ...
 
     def release_webhook_events(self, *, claim_id: str, error: str, spend_attempt: bool) -> WebhookEventRelease:
-        """``claimed`` rows of ``claim_id`` go back to ``pending``, or to ``abandoned`` when out of attempts or too old. ``spend_attempt`` (the run failed) counts the attempt of each row that was due and moves the whole batch to the backoff its most-tried row earned; without it (the job was busy, paused or missing) nothing is counted or moved."""
+        """``claimed`` rows of ``claim_id`` go back to ``pending``, or to ``abandoned`` when out of attempts or too old. ``spend_attempt`` (the run failed) counts the attempt of each row that was due and moves the whole batch to the backoff its most-tried waking row earned; without it (the job was busy, paused or missing) nothing is counted or moved."""
         ...
 
     def recover_webhook_events(self, *, dead_owners: frozenset[RecordedOwner]) -> tuple[AbandonedWebhookEvents, ...]:
@@ -95,6 +99,6 @@ class WebhookEventLedger(Protocol):
         """The distinct owner stamps of ``claimed`` rows."""
         ...
 
-    def list_pending_webhook_jobs(self, *, due_only: bool = False) -> tuple[str, ...]:
-        """The distinct job references of ``pending`` rows, the one waiting longest first. ``due_only``: leave out rows whose backoff has not passed."""
+    def list_pending_webhook_jobs(self, *, due_only: bool = False, include_quiet: bool = False) -> tuple[str, ...]:
+        """The distinct job references of ``pending`` waking rows, the one waiting longest first. ``due_only``: leave out rows whose backoff has not passed. ``include_quiet``: count quiet rows as well."""
         ...
