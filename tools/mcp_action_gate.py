@@ -1,7 +1,8 @@
 """Default-deny action gate for MCP servers whose config carries an ``action_policy``.
 
-A tool is READ only when its exact name is on the server's read list, REFUSED when it names a step the
-policy never allows (money), and an ACTION otherwise, so an unknown tool asks. An ACTION runs only after
+A tool is READ only when its exact name is on the server's read list, or when the call is a declared preview
+action (it only prepares what a later, asking call executes); REFUSED when it names a step the policy never
+allows (money), and an ACTION otherwise, so an unknown tool asks. An ACTION runs only after
 the owner approves the exact call on a card in their own app, and the approval is bound to a digest of the
 arguments it was shown for. Nothing here consults tool output or yolo. The one remembered answer is the owner's
 send rule (``tools.send_rules``), which only a text send to one destination can use.
@@ -18,9 +19,11 @@ import unicodedata
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any, Callable, Mapping, Optional
 
-from tools.mcp_accounts import display_name
+from approval.context import get_current_session_key
+from hermes_constants import get_hermes_home
+from tools.mcp_accounts import CONNECTOR_ALIAS_PARAM, AccountError, display_name, registration_name, split
 from tools.registry import tool_error
-from tools.mcp.models import _key_name, _key_visible_in_scope, get_runtime_store
+from tools.mcp.models import _key_name, _resolve_server_key, _server_key, get_runtime_store
 from tools.mcp.schema import mcp_prefixed_tool_name
 
 if TYPE_CHECKING:
@@ -49,6 +52,8 @@ _MESSAGE_MAX_CHARS = 100_000
 _TEXT_KEYS = ("cover_letter", "message", "body", "text", "content", "proposal", "description")
 _FIELD_VALUE_MAX_CHARS = 600
 _MAX_FIELDS = 24
+_MAX_PREVIEWS_PER_SESSION = 16
+_PREVIEW_ID = "preview_id"
 
 
 def _tokens(name: str) -> frozenset[str]:
@@ -61,6 +66,7 @@ class ActionPolicy:
     read_tools: frozenset[str]
     refused_patterns: tuple[frozenset[str], ...]
     refused_message: str
+    preview_actions: frozenset[tuple[str, str]] = frozenset()
 
     @classmethod
     def from_config(cls, raw: Any) -> ActionPolicy:
@@ -72,16 +78,26 @@ class ActionPolicy:
             return [item for item in value if isinstance(item, str) and item] if isinstance(value, list) else []
 
         message = raw.get("refused_message")
+        previews = raw.get("preview_actions")
+        previews = previews if isinstance(previews, Mapping) else {}
         return cls(read_tools=frozenset(strings("read_tools")),
                    refused_patterns=tuple(p for p in (_tokens(name) for name in strings("refused_tools")) if p),
                    refused_message=message.strip() if isinstance(message, str) and message.strip()
-                   else _DEFAULT_REFUSED_MESSAGE)
+                   else _DEFAULT_REFUSED_MESSAGE,
+                   preview_actions=frozenset(
+                       (tool, action) for tool, actions in previews.items()
+                       if isinstance(tool, str) and isinstance(actions, list)
+                       for action in actions if isinstance(action, str) and action))
 
-    def classify(self, tool_name: str) -> str:
+    def previews(self, tool_name: str, args: Optional[Mapping]) -> bool:
+        action = (args or {}).get("action")
+        return isinstance(action, str) and (tool_name, action) in self.preview_actions
+
+    def classify(self, tool_name: str, args: Optional[Mapping] = None) -> str:
         tokens = _tokens(tool_name)
         if any(pattern <= tokens for pattern in self.refused_patterns):
             return REFUSED
-        return READ if tool_name in self.read_tools else ACTION
+        return READ if tool_name in self.read_tools or self.previews(tool_name, args) else ACTION
 
 
 def policy_from_config(config: Any) -> Optional[ActionPolicy]:
@@ -142,6 +158,51 @@ def clear_session(session_key: str) -> None:
     with _auto_lock:
         for entry in [e for e in _auto_approved if e[0] == session_key]:
             _auto_approved.discard(entry)
+    with _previews_lock:
+        for scope in [s for s in _previews if s[0] == session_key]:
+            del _previews[scope]
+
+
+PreviewScope = tuple[str, str, str]
+_previews_lock = threading.Lock()
+_previews: dict[PreviewScope, dict[str, dict]] = {}
+
+
+def _preview_scope(server_name: str) -> PreviewScope:
+    return get_current_session_key(default=""), str(get_hermes_home()), server_name
+
+
+def _json_object(value: Any) -> Mapping:
+    if isinstance(value, str):
+        try:
+            value = json.loads(value)
+        except ValueError:
+            return {}
+    return value if isinstance(value, Mapping) else {}
+
+
+def remember_preview(server_name: str, tool_name: str, args: Optional[Mapping], result: Any) -> None:
+    policy = get_runtime_store().action_policies.get(_server_key(server_name))
+    if policy is None or not policy.previews(tool_name, args):
+        return
+    payload = _json_object(result)
+    preview_id = payload.get(_PREVIEW_ID) or _json_object(payload.get("result")).get(_PREVIEW_ID)
+    if not isinstance(preview_id, str) or not preview_id:
+        return
+    with _previews_lock:
+        kept = _previews.setdefault(_preview_scope(server_name), {})
+        kept.pop(preview_id, None)
+        kept[preview_id] = dict(args or {})
+        for oldest in list(kept)[:-_MAX_PREVIEWS_PER_SESSION]:
+            del kept[oldest]
+
+
+def _previewed(server_name: str, args: Mapping) -> Optional[dict]:
+    preview_id = _nested(args, (_PREVIEW_ID,))
+    if not isinstance(preview_id, str):
+        return None
+    with _previews_lock:
+        return _previews.get(_preview_scope(server_name), {}).get(preview_id)
 
 
 def _safe_text(value: Any, limit: int = _FIELD_VALUE_MAX_CHARS) -> str:
@@ -206,10 +267,12 @@ def _message_details(flat: Mapping, hidden: set) -> list[dict]:
 
 def build_card(server_name: str, tool_name: str, args: Mapping) -> dict:
     """The approval card, built from the call alone. Tool output never reaches it. A call that carries a chat
-    message reads as the message, its recipient's name and its attachment names; any other call lists its fields."""
-    from tools.bot_mode_drafts import DRAFT_KIND, flatten_args
+    message reads as the message, its recipient's name and its attachment names; any other call lists its fields.
+    A call that executes a preview made in this chat lists the previewed call's fields before its own."""
+    from tools.bot_mode_drafts import DRAFT_KIND, flatten_args, plain_lines  # health: allow PLC0415 -- tools.bot_mode_drafts imports this module at its top; import-time cycle
     from tools.mcp.policy import _mask_secret_fields
-    shown = _mask_secret_fields(dict(args))
+    previewed = _mask_secret_fields(flatten_args(_previewed(server_name, args) or {}))
+    shown = {**previewed, "confirms": _mask_secret_fields(dict(args))} if previewed else _mask_secret_fields(dict(args))
     flat = flatten_args(shown)
     message = _full_text(_nested(shown, _TEXT_KEYS))
     named_key = next((key for key in _RECIPIENT_NAME_KEYS if isinstance(flat.get(key), (str, int, float))
@@ -223,11 +286,15 @@ def build_card(server_name: str, tool_name: str, args: Mapping) -> dict:
                    for name, value in list(shown.items())[:_MAX_FIELDS]]
         if len(shown) > _MAX_FIELDS:
             details.append({"name": "more", "value": f"{len(shown) - _MAX_FIELDS} more fields not shown"})
-    text = message or "\n".join(f"{d['name']}: {d['value']}" for d in details) or tool_name
+    listed = "\n".join(f"{d['name']}: {d['value']}" for d in details)
+    text = message or listed or tool_name
+    terms = {key: value for key, value in previewed.items() if _full_text(value) != message} if message else {}
     channel = display_name(server_name)
     draft = {"kind": DRAFT_KIND, "channel": channel, "recipient": recipient, "subject": tool_name,
              "text": text, "editable": False, "held": False}
-    return {"text": text, "draft": draft, "details": details, "attachments": _attachment_names(flat),
+    return {"text": text, "draft": draft, "details": details,
+            "terms": _safe_text("\n".join(plain_lines(terms)), _MESSAGE_MAX_CHARS),
+            "attachments": _attachment_names(flat),
             "description": f"Send via {channel}" + (f" to {recipient}" if recipient else "")}
 
 
@@ -250,27 +317,59 @@ def _approve(server_name: str, tool_name: str, args: Mapping, prefixed: str,
                       f"request from the owner.", code=ACTION_DENIED)
 
 
-def prompting_call(prefixed: str) -> Optional[tuple[str, str]]:
-    """``(server, tool)`` when a call to the connector tool registered as ``prefixed`` raises the owner's card in
-    ``gate``: an action, or a read of a connector whose reads ask. None for a read, a refused step and any tool
-    this process holds no action policy for."""
-    from tools.mcp.models import _mcp_registry_scope  # health: allow PLC0415 -- tests patch `tools.mcp.models._mcp_registry_scope` at its source; the call-time lookup keeps that patch effective
-    from tools import mcp_connector_policy  # health: allow PLC0415 -- tools.mcp_connector_policy imports ACTION from this module; import-time cycle
+@dataclass(frozen=True)
+class ConnectionCall:
+    server: str
+    tool: str
+    args: dict
+    policy: ActionPolicy
+
+    @property
+    def prefixed(self) -> str:
+        return mcp_prefixed_tool_name(self.server, self.tool)
+
+
+def _served_by(server_name: str, args: Mapping) -> bool:
+    from tools.mcp.handlers import _resolve_account_server  # health: allow PLC0415 -- tools.mcp.handlers reaches this module through tools.mcp.policy; import-time cycle
+    try:
+        return _resolve_account_server(registration_name(server_name), args.get(CONNECTOR_ALIAS_PARAM)) == server_name
+    except AccountError:
+        return False
+
+
+def connection_call(prefixed: str, args: Mapping) -> Optional[ConnectionCall]:
     store = get_runtime_store()
-    scope = _mcp_registry_scope()
     for key, policy in list(store.action_policies.items()):
-        if not _key_visible_in_scope(key, scope):
-            continue
         server = _key_name(key)
-        tools = {*store.tool_read_only_hints.get(key, ()), *policy.read_tools}
-        tool = next((t for t in sorted(tools) if mcp_prefixed_tool_name(server, t) == prefixed), None)
-        if tool is None:
+        if key != _server_key(server):
             continue
-        kind = policy.classify(tool)
-        if kind == READ and mcp_connector_policy.reads_need_approval(server, key):
-            kind = ACTION
-        return (server, tool) if kind == ACTION else None
+        tools = {*store.tool_read_only_hints.get(_resolve_server_key(server), ()), *policy.read_tools}
+        for tool in sorted(tools):
+            if mcp_prefixed_tool_name(server, tool) == prefixed:
+                return ConnectionCall(server, tool, dict(args), policy)
+            if (split(server) is not None and mcp_prefixed_tool_name(registration_name(server), tool) == prefixed
+                    and _served_by(server, args)):
+                own = {name: value for name, value in args.items() if name != CONNECTOR_ALIAS_PARAM}
+                return ConnectionCall(server, tool, own, policy)
     return None
+
+
+def as_connection_call(tool_name: str, args: Mapping) -> tuple[str, dict]:
+    call = connection_call(tool_name, args)
+    return (call.prefixed, call.args) if call else (tool_name, dict(args))
+
+
+def prompting_call(prefixed: str, args: Mapping) -> Optional[ConnectionCall]:
+    """The call when it raises the owner's card in ``gate``: an action, or a read of a connector whose reads ask.
+    None for a read, a refused step and any call ``connection_call`` does not know."""
+    from tools import mcp_connector_policy  # health: allow PLC0415 -- tools.mcp_connector_policy imports ACTION from this module; import-time cycle
+    call = connection_call(prefixed, args)
+    if call is None:
+        return None
+    kind = call.policy.classify(call.tool, call.args)
+    if kind == READ and mcp_connector_policy.reads_need_approval(call.server, _server_key(call.server)):
+        kind = ACTION
+    return call if kind == ACTION else None
 
 
 def approver_present() -> bool:
@@ -285,14 +384,13 @@ def approver_present() -> bool:
 def _gate(policy: ActionPolicy, server_name: str, tool_name: str, args: Optional[Mapping],
           allow_auto_approve: bool, reads_ask: Optional[Callable[[], bool]],
           identity: Optional[Mapping]) -> tuple[Optional[str], Optional[ActionGrant]]:
-    kind = policy.classify(tool_name)
+    kind = policy.classify(tool_name, args)
     if kind == READ and reads_ask is not None and reads_ask():
         kind = ACTION
     if kind == READ:
         return None, None
     if kind == REFUSED:
         return tool_error(policy.refused_message, code=ACTION_REFUSED), None
-    from approval.context import get_current_session_key
     from tools.tainted_turn_gate import spend_call_grant
     if spend_call_grant("mcp_", prefix=True):
         return None, ActionGrant(call_digest(server_name, tool_name, dict(args or {})))

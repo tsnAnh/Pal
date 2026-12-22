@@ -11,6 +11,8 @@ recipient, the text, the subject nor an attachment redeems too: that call is the
 A tool whose name carries a send word passes both gates, so the first gate's spend leaves a short-lived pass for
 the other gate of that same call. Any other gated call is an ``exact`` grant: the tool name and the canonical JSON
 of the arguments must match to the byte (key order aside), and only their hash is kept.
+Every call is compared under the connection that serves it (``mcp_action_gate.as_connection_call``): the bot calls
+an app by its own name, the MCP gate runs under one account of it, and a grant never moves to another account.
 The digest and one-shot spend are ``tools.tainted_turn_gate.CallGrant``.
 """
 
@@ -25,6 +27,7 @@ from collections.abc import Mapping
 from dataclasses import dataclass
 from typing import Any, Optional
 
+from tools import mcp_action_gate, tainted_turn_gate
 from tools.tainted_turn_gate import CallGrant
 
 logger = logging.getLogger(__name__)
@@ -154,8 +157,9 @@ def _log(event: str, tool: str, scope: Scope, **fields: str) -> None:
 
 
 def _call_of(tool_name: str, args: Mapping) -> _Call:
-    tool, flat = normalise(tool_name, args)
-    return _Call(tool, flat, _signature(tool, flat), str(tool_name), dict(args or {}))
+    served_tool, served_args = mcp_action_gate.as_connection_call(str(tool_name), args or {})
+    tool, flat = normalise(served_tool, served_args)
+    return _Call(tool, flat, _signature(tool, flat), served_tool, served_args)
 
 
 def _fits(entry: _Entry, call: _Call) -> bool:
@@ -167,16 +171,28 @@ def issue(tool_name: str, args: Mapping, *, exact: bool = False) -> None:
     nothing but the same tool name and the same arguments."""
     scope, call_id = _identity()
     now = time.monotonic()
+    call = _call_of(tool_name, args)
     if exact:
-        entry = _Entry(CallGrant(str(tool_name), dict(args)), str(tool_name), {}, None, call_id,
+        entry = _Entry(CallGrant(call.given_tool, call.given), call.given_tool, {}, None, call_id,
                        now + GRANT_TTL_SECONDS, exact=True)
     else:
-        tool, flat = normalise(tool_name, args)
-        entry = _Entry(CallGrant(tool, flat), tool, flat, _signature(tool, flat), call_id, now + GRANT_TTL_SECONDS)
+        entry = _Entry(CallGrant(call.tool, call.flat), call.tool, call.flat, call.signature, call_id,
+                       now + GRANT_TTL_SECONDS)
     with _lock:
         kept = [e for e in _entries.get(scope, []) if e.expires + GRANT_TTL_SECONDS > now]
         _entries[scope] = [*kept, entry][-MAX_GRANTS_PER_SESSION:]
     _log("issued", entry.tool, scope, call=call_id)
+
+
+def answered_on_draft_card(tool_name: str, args: Mapping) -> None:
+    scope, call_id = _identity()
+    now = time.monotonic()
+    call = _call_of(tool_name, args)
+    entry = _Entry(CallGrant(call.tool, call.flat), call.tool, call.flat, call.signature, call_id,
+                   now + GATE_PASS_TTL_SECONDS)
+    with _lock:
+        live = [e for e in _gate_passes.get(scope, []) if e.expires > now]
+        _gate_passes[scope] = [*live, entry][-MAX_GRANTS_PER_SESSION:]
 
 
 def _spend(candidates: list[_Entry], call: _Call) -> Optional[_Entry]:
@@ -245,9 +261,8 @@ def redeem(tool_name: str, args: Mapping, *, gate: str = DRAFT_GATE) -> bool:
 def gated_card(tool_name: str, args: Mapping) -> Optional[dict]:
     """The card a gate other than the outbound draft gate would put to the owner for this call, or None when none
     would: a call that never asks has nothing to pre-approve."""
-    from tools import mcp_action_gate, tainted_turn_gate
-    if (found := mcp_action_gate.prompting_call(tool_name)) is not None:
-        return mcp_action_gate.build_card(*found, args)
+    if (call := mcp_action_gate.prompting_call(tool_name, args)) is not None:
+        return mcp_action_gate.build_card(call.server, call.tool, call.args)
     if tainted_turn_gate.owner_call_asks(tool_name):
         return mcp_action_gate.build_card(tainted_turn_gate.GATE_SERVER, tool_name, args)
     return None
