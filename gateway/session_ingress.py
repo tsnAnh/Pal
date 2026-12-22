@@ -327,6 +327,26 @@ def row_turn_author(policy, row):
     return forward_author(policy)
 
 
+def awaits_adapter(authority, ref, live):
+    """A restart or reconnect leaves the platform without an adapter for a while. Refusing the head
+    then would pause the FIFO until some later message, so it stays queued and the drain waits."""
+    from gateway.config import Platform
+    from gateway.session_authority import _CLAIM_RETRY_MAX_S, _CLAIM_RETRY_MIN_S
+    down = (live.source.platform not in (Platform.LOCAL, Platform.API_SERVER)
+            and authority.runner._adapter_for_source(live.source) is None)
+    if down and not live.adapter_wait:
+        logger.warning('Session %s waits for its platform adapter; queued input is kept', ref.session_id)
+    live.adapter_wait = min(max(live.adapter_wait * 2, _CLAIM_RETRY_MIN_S), _CLAIM_RETRY_MAX_S) if down else 0.0
+    return down
+
+
+async def _wait_for_adapter(authority, ref, live, row):
+    """A native row claimed as its adapter went down needs the replacement to be restored."""
+    while ('native_text_v1' in row['payload'] and not (authority.runner._draining or authority.retiring)
+           and awaits_adapter(authority, ref, live)):
+        await asyncio.sleep(live.adapter_wait)
+
+
 async def execute_admission(authority, ref, row):
     busy_turn_started(row['admission_id'])
     # The admission's latency trace covers every path below (no-viewer, cron, managed included) and
@@ -358,6 +378,7 @@ async def _execute_claimed(authority, ref, row):
     live = authority.sessions[ref.session_id]
     # The key the turn registers its post-delivery slot under; a rebind mid-turn must not move the take.
     route = live.route
+    await _wait_for_adapter(authority, ref, live, row)
     native = row['admission_id'] in authority.native_waiters
     authority.native_waiters.discard(row['admission_id'])
     if 'native_text_v1' in row['payload']:

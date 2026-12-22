@@ -173,3 +173,26 @@ async def test_replies_owed_while_no_adapter_is_up_reach_the_next_one(monkeypatc
             assert sum(content.endswith(f'reply to {text}') for _, content in gateway.sent) == 1
     finally:
         await gateway.close()
+
+
+@pytest.mark.asyncio
+async def test_a_turn_claimed_as_its_adapter_goes_down_still_runs_and_replies(monkeypatch, caplog):
+    gateway = await _Gateway().start(monkeypatch)
+    try:
+        execute = gateway.authority._execute_claimed
+
+        async def retire_first(ref, live, row):
+            await gateway.retire()
+            return await execute(ref, live, row)
+        monkeypatch.setattr(gateway.authority, '_execute_claimed', retire_first)
+        with caplog.at_level(logging.WARNING):
+            await gateway.say('plain')
+            await async_wait_until(lambda: 'waits for its platform adapter' in caplog.text, timeout=10,
+                                   what='the claimed turn to wait')
+        assert not gateway.executed and not gateway.sent
+        gateway.connect()
+        await gateway.turns_settled(1)
+        await async_wait_until(lambda: [c for _, c in gateway.sent] == ['reply to plain'], timeout=10,
+                               what='the reply to be sent')
+    finally:
+        await gateway.close()

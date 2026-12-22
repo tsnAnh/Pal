@@ -1584,7 +1584,8 @@ class SessionAuthority:
                 if not noted_completion(first) and not refuses_input(self, ref, first):
                     await tracked_write(self, partial(reopen_local_session, self, ref), runner=store.aio.call)
             if first is not None and 'native_text_v1' in first['payload']:
-                if self._awaits_adapter(ref, live):
+                from gateway.session_ingress import awaits_adapter
+                if awaits_adapter(self, ref, live):
                     return 'classic_busy', first  # the drain's wait-in-place
                 from gateway.session_envelope import check_native_route
                 await check_native_route(self.runner, first['payload'], self.physical_target(ref), live.source,
@@ -1705,19 +1706,6 @@ class SessionAuthority:
         from gateway.session_ingress_media import release_admission_media
         await asyncio.to_thread(release_admission_media, store, admission_id)
         return True
-
-    def _awaits_adapter(self, ref, live):
-        """A restart or reconnect leaves the platform without an adapter for a while. Refusing the head
-        then would pause the FIFO until some later message, so it stays queued and the drain waits."""
-        from gateway.config import Platform
-        down = (live.source.platform not in (Platform.LOCAL, Platform.API_SERVER)
-                and self.runner._adapter_for_source(live.source) is None)
-        if down and not live.adapter_wait:
-            import logging
-            logging.getLogger(__name__).warning(
-                'Session %s waits for its platform adapter; queued input is kept', ref.session_id)
-        live.adapter_wait = min(max(live.adapter_wait * 2, _CLAIM_RETRY_MIN_S), _CLAIM_RETRY_MAX_S) if down else 0.0
-        return down
 
     async def _claim_with_retry(self, ref, live):
         """The drain's next ``(row, first)``, waiting out transient storage and a classic turn on the
