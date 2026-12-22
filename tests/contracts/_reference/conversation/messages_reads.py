@@ -575,8 +575,8 @@ def _removed_todo_copies(pairs: Sequence[tuple[str, _StoredRow]]) -> dict[Any, i
     removed: dict[Any, int] = {}
     for _sid, row in pairs:
         if row.visibility is RowVisibility.REWOUND and row.message.role == "tool" and row.message.tool_name in ("todo_list", "todo"):
-            for copy in _todo_copies(row):
-                removed[copy] = max(removed.get(copy, 0), row.id)
+            for identity in _todo_copies(row):
+                removed[identity] = max(removed.get(identity, 0), row.id)
     return removed
 
 

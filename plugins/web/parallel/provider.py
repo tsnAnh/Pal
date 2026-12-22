@@ -39,9 +39,12 @@ def _get_async_client() -> Any:
     return _client("_async_parallel_client", "AsyncParallel")
 
 
+_V1_SEARCH_MODES = {"fast": "fast", "one-shot": "fast", "agentic": "advanced"}
+
+
 def _resolve_search_mode() -> str:
     mode = os.getenv("PARALLEL_SEARCH_MODE", "agentic").lower().strip()
-    return mode if mode in {"fast", "one-shot", "agentic"} else "agentic"
+    return _V1_SEARCH_MODES.get(mode, "advanced")
 
 
 class ParallelWebSearchProvider(BaseWebSearchProvider):
@@ -59,7 +62,9 @@ class ParallelWebSearchProvider(BaseWebSearchProvider):
                 return keyless_search("Parallel", "parallel", query, limit, logger)
             mode = _resolve_search_mode()
             logger.info("Parallel search: '%s' (mode=%s, limit=%d)", query, mode, limit)
-            response = _get_sync_client().beta.search(search_queries=[query], objective=query, mode=mode, max_results=min(limit, SEARCH_LIMIT_CAP))
+            response = _get_sync_client().search(
+                search_queries=[query], objective=query, mode=mode,
+                advanced_settings={"max_results": min(limit, SEARCH_LIMIT_CAP)})
             return search_ok([
                 web_hit(r.url or "", r.title or "", " ".join(r.excerpts or []), i + 1)
                 for i, r in enumerate(response.results or [])
@@ -73,7 +78,7 @@ class ParallelWebSearchProvider(BaseWebSearchProvider):
                 # Keyless ring is blocking HTTP — hop off the event loop.
                 return await asyncio.to_thread(keyless_extract, "Parallel", "parallel", urls, logger)
             logger.info("Parallel extract: %d URL(s)", len(urls))
-            response = await _get_async_client().beta.extract(urls=urls, full_content=True)
+            response = await _get_async_client().extract(urls=urls, advanced_settings={"full_content": True})
             results = [document(r.url or "", r.title or "", r.full_content or "\n\n".join(r.excerpts or [])) for r in response.results or []]
             return results + [
                 vendor_error_entry(e.url or "", status=getattr(e, "http_status_code", None), reason=e.error_type, body=e.content)
