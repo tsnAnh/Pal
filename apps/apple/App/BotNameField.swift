@@ -49,6 +49,7 @@ struct BotNameField: View {
 
     @FocusState private var focused: Bool
     @Environment(\.hermesTheme) private var theme
+    @Environment(\.dynamicTypeSize) private var typeSize
 
     private var shape: RoundedRectangle { RoundedRectangle(cornerRadius: style.fieldRadius, style: .continuous) }
     private var message: LocalizedStringKey? { state.message ?? failure }
@@ -73,7 +74,7 @@ struct BotNameField: View {
                 Text(handle)
                     .font(style.captionFont)
                     .foregroundStyle(PalTokens.textTertiary)
-                    .lineLimit(1)
+                    .fixedSize(horizontal: false, vertical: true)
                     .padding(.leading, 3)
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .accessibilityIdentifier("createBotHandle")
@@ -84,13 +85,20 @@ struct BotNameField: View {
     }
 
     private var field: some View {
-        PalTextField("", text: $text, prompt: Text(prompt))
+        let wraps = typeSize.isAccessibilitySize
+        return PalTextField("", text: $text, prompt: Text(prompt), axis: wraps ? .vertical : nil)
             .font(style == .sheet || createLook != nil ? PalTextStyle.nameField.font : .body)
             .foregroundStyle(PalTokens.textPrimary)
+            .lineLimit(1...(wraps ? 4 : 1))
             .multilineTextAlignment(alignment)
             .focused($focused)
             .submitLabel(.done)
             .onSubmit(onSubmit)
+            .onChange(of: text) { _, now in
+                guard now.contains(where: \.isNewline) else { return }
+                text = String(now.filter { !$0.isNewline })
+                onSubmit()
+            }
             .padding(.horizontal, 14)
             .frame(minHeight: createLook?.fieldHeight ?? style.fieldMinHeight)
             .background(style.fieldFill, in: shape)

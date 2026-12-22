@@ -37,29 +37,54 @@ struct AppsDeskHeader: View {
     let showAll: (() -> Void)?
 
     @Environment(\.hermesTheme) private var theme
+    @Environment(\.dynamicTypeSize) private var typeSize
 
     var body: some View {
+        Group {
+            if typeSize.isAccessibilitySize {
+                VStack(alignment: .leading, spacing: 8) {
+                    titleRow
+                    HStack(spacing: 9) {
+                        if needsSignIn > 0 { signInTag }
+                        Spacer(minLength: 0)
+                        countControl
+                    }
+                }
+            } else {
+                HStack(spacing: 9) {
+                    titleRow
+                    if needsSignIn > 0 { signInTag }
+                    countControl
+                }
+            }
+        }
+        .padding(.horizontal, 6)
+        .padding(.bottom, AppsMetrics.blockGap)
+    }
+
+    private var titleRow: some View {
         HStack(spacing: 9) {
             if let spec { BotAvatarView(spec: spec, size: AppsMetrics.deskAvatar, animated: false) }
             Text("On \(botName)’s desk")
                 .font(AppsMetrics.sectionTitleFont)
                 .foregroundStyle(PalTokens.textPrimary)
-                .lineLimit(1)
+                .fixedSize(horizontal: false, vertical: true)
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .accessibilityAddTraits(.isHeader)
                 .accessibilityIdentifier("appsDeskTitle")
-            if needsSignIn > 0 { signInTag }
-            if let showAll {
-                Button(action: showAll) { count(chevron: true) }
-                    .buttonStyle(.plain)
-                    .accessibilityLabel(Text(countText))
-                    .accessibilityIdentifier("connectAppsInstalledButton")
-            } else {
-                count(chevron: false)
-            }
         }
-        .padding(.horizontal, 6)
-        .padding(.bottom, AppsMetrics.blockGap)
+    }
+
+    @ViewBuilder
+    private var countControl: some View {
+        if let showAll {
+            Button(action: showAll) { count(chevron: true) }
+                .buttonStyle(.plain)
+                .accessibilityLabel(Text(countText))
+                .accessibilityIdentifier("connectAppsInstalledButton")
+        } else {
+            count(chevron: false)
+        }
     }
 
     private func count(chevron: Bool) -> some View {
@@ -104,8 +129,8 @@ struct AppsDeskTile: View {
                 Text(needsSignIn ? String(localized: "Sign in") : entry.row.name)
                     .font(AppsMetrics.tileLabelFont.weight(needsSignIn ? .medium : .regular))
                     .foregroundStyle(needsSignIn ? Color(theme.palette.destructive) : PalTokens.textSecondary)
-                    .lineLimit(2)
                     .multilineTextAlignment(.center)
+                    .fixedSize(horizontal: false, vertical: true)
                     .frame(maxWidth: .infinity)
             }
             .frame(maxWidth: .infinity, alignment: .top)
@@ -172,8 +197,10 @@ struct AppsDesk: View {
     let add: () -> Void
     let showAll: () -> Void
 
+    @ScaledMetric(relativeTo: .caption) private var tileCell = AppsMetrics.tileCell
+
     private var columns: [GridItem] {
-        [GridItem(.adaptive(minimum: AppsMetrics.tileCell), spacing: 2, alignment: .top)]
+        [GridItem(.adaptive(minimum: tileCell), spacing: 2, alignment: .top)]
     }
 
     private var countText: String {

@@ -43,10 +43,14 @@ private struct AppsBotPill: View {
     let isSelected: Bool
     let action: () -> Void
 
+    @ScaledMetric(relativeTo: .subheadline) private var height = AppsMetrics.pillHeight
+    @ScaledMetric(relativeTo: .subheadline) private var avatar = AppsMetrics.pillAvatar
+    @ScaledMetric(relativeTo: .subheadline) private var maxWidth = AppsMetrics.pillMaxWidth
+
     var body: some View {
         Button(action: action) {
             HStack(spacing: 7) {
-                BotAvatarView(spec: bot.spec, size: AppsMetrics.pillAvatar, animated: false)
+                BotAvatarView(spec: bot.spec, size: avatar, animated: false)
                 Text(bot.displayName)
                     .font(AppsMetrics.pillFont.weight(isSelected ? .semibold : .regular))
                     .foregroundStyle(isSelected ? PalTokens.textPrimary : PalTokens.textSecondary)
@@ -55,8 +59,8 @@ private struct AppsBotPill: View {
             }
             .padding(.leading, 5)
             .padding(.trailing, 14)
-            .frame(height: AppsMetrics.pillHeight)
-            .frame(maxWidth: AppsMetrics.pillMaxWidth)
+            .frame(height: height)
+            .frame(maxWidth: maxWidth)
             .background(isSelected ? PalTokens.selected : PalTokens.chipFill, in: Capsule())
             .overlay { if isSelected { Capsule().strokeBorder(PalTokens.borderStrong, lineWidth: 1) } }
             .contentShape(Capsule())

@@ -37,6 +37,8 @@ struct CreateBotSourceRow: View {
     let roster: RosterModel
     let metrics: BotLookMetrics
 
+    @Environment(\.dynamicTypeSize) private var typeSize
+
     private struct Source: Identifiable {
         let name: String
         let title: String
@@ -57,12 +59,14 @@ struct CreateBotSourceRow: View {
     }
 
     var body: some View {
-        HStack(spacing: 12) {
+        let stacked = typeSize.isAccessibilitySize
+        let rowLayout = stacked ? AnyLayout(VStackLayout(alignment: .leading, spacing: 8)) : AnyLayout(HStackLayout(spacing: 12))
+        return rowLayout {
             Text("Start from")
                 .hermesText(.rowTitle)
                 .foregroundStyle(PalTokens.textPrimary)
                 .fixedSize(horizontal: false, vertical: true)
-            Spacer(minLength: 12)
+            if !stacked { Spacer(minLength: 12) }
             Menu {
                 Picker("Start from", selection: $model.cloneFrom) {
                     ForEach(sources) { source in Text(source.title).tag(source.name) }
@@ -74,13 +78,14 @@ struct CreateBotSourceRow: View {
                     Text(currentTitle)
                         .font(.ramp(iOS: .subheadline, mac: .body))
                         .foregroundStyle(PalTokens.textTertiary)
-                        .lineLimit(1)
+                        .lineLimit(stacked ? nil : 1)
                         .truncationMode(.tail)
+                        .multilineTextAlignment(stacked ? .leading : .trailing)
                     PalIcon("chevron.up.chevron.down", ink: .tertiary)
                         .font(.caption2.weight(.semibold))
                         .accessibilityHidden(true)
                 }
-                .frame(maxWidth: 220, alignment: .trailing)
+                .frame(maxWidth: stacked ? .infinity : 220, alignment: stacked ? .leading : .trailing)
                 .contentShape(Rectangle())
             }
             .menuStyle(.button)
@@ -92,6 +97,7 @@ struct CreateBotSourceRow: View {
             .accessibilityIdentifier("createBotStartFrom")
         }
         .padding(.horizontal, metrics.rowInset)
+        .padding(.vertical, stacked ? 10 : 0)
         .frame(minHeight: metrics.rowHeight)
         .accessibilityElement(children: .contain)
     }

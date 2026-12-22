@@ -65,7 +65,7 @@ struct AppsBlockTitle<Trailing: View>: View {
             Text(title)
                 .font(AppsMetrics.sectionTitleFont)
                 .foregroundStyle(PalTokens.textPrimary)
-                .lineLimit(1)
+                .fixedSize(horizontal: false, vertical: true)
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .accessibilityAddTraits(.isHeader)
                 .accessibilityIdentifier(identifier)

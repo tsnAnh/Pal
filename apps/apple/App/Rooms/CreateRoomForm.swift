@@ -28,8 +28,11 @@ struct CreateRoomBody: View {
     let createBot: () -> Void
 
     @Environment(\.hermesTheme) private var theme
+    @Environment(\.dynamicTypeSize) private var typeSize
 
     private static let gap: CGFloat = 10
+
+    private var columns: Int { typeSize.isAccessibilitySize ? 1 : layout.columns }
 
     var body: some View {
         if rooms.seatableBots.count < RoomRoster.sizeRange.lowerBound {
@@ -42,7 +45,7 @@ struct CreateRoomBody: View {
                 captionRow
                     .padding(.horizontal, layout.margin + layout.captionInset)
                     .padding(.bottom, layout == .phone ? 10 : 8)
-                LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: Self.gap), count: layout.columns), spacing: Self.gap) {
+                LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: Self.gap), count: columns), spacing: Self.gap) {
                     ForEach(rooms.seatableBots) { bot in tile(bot) }
                 }
                 .padding(.horizontal, layout.margin)
@@ -55,7 +58,7 @@ struct CreateRoomBody: View {
     private var pickedBots: [BotRow] { model.selected.compactMap { roster.bot(named: $0) } }
 
     private var header: some View {
-        HStack(spacing: 12) {
+        HStack(alignment: typeSize.isAccessibilitySize ? .top : .center, spacing: 12) {
             CreateRoomStack(bots: pickedBots)
             nameField
         }
@@ -64,21 +67,30 @@ struct CreateRoomBody: View {
     private var nameField: some View {
         let shape = RoundedRectangle(cornerRadius: layout.style.fieldRadius, style: .continuous)
         let refused = model.nameTooLong
-        return HStack(spacing: 8) {
-            PalTextField("", text: $model.name, prompt: Text(model.autoName(roster: roster) ?? String(localized: "Group chat name")))
-                .font(layout.fieldFont)
-                .foregroundStyle(PalTokens.textPrimary)
-                .lineLimit(1)
-                .focused(nameFocus)
-                .accessibilityLabel(Text("Group chat name"))
-                .accessibilityIdentifier("roomNameField")
+        let wraps = typeSize.isAccessibilitySize
+        let layoutOfField = wraps ? AnyLayout(VStackLayout(alignment: .leading, spacing: 4)) : AnyLayout(HStackLayout(spacing: 8))
+        return layoutOfField {
+            PalTextField(
+                "", text: $model.name, prompt: Text(model.autoName(roster: roster) ?? String(localized: "Group chat name")),
+                axis: wraps ? .vertical : nil
+            )
+            .font(layout.fieldFont)
+            .foregroundStyle(PalTokens.textPrimary)
+            .lineLimit(1...(wraps ? 4 : 1))
+            .focused(nameFocus)
+            .onChange(of: model.name) { _, now in
+                if now.contains(where: \.isNewline) { model.name = String(now.filter { !$0.isNewline }) }
+            }
+            .accessibilityLabel(Text("Group chat name"))
+            .accessibilityIdentifier("roomNameField")
             Text(layout.optionalLabel)
                 .font(.ramp(iOS: .footnote, mac: .subheadline))
                 .foregroundStyle(PalTokens.textTertiary)
                 .accessibilityHidden(true)
         }
         .padding(.horizontal, 14)
-        .frame(height: layout.fieldHeight)
+        .padding(.vertical, wraps ? 10 : 0)
+        .frame(minHeight: layout.fieldHeight)
         .frame(maxWidth: .infinity)
         .background(layout.style.fieldFill, in: shape)
         .overlay { shape.strokeBorder(refused ? Color(theme.palette.destructive) : PalTokens.fieldBorder, lineWidth: 1) }
@@ -87,12 +99,14 @@ struct CreateRoomBody: View {
     }
 
     private var captionRow: some View {
-        HStack {
+        let stacked = typeSize.isAccessibilitySize
+        let rowLayout = stacked ? AnyLayout(VStackLayout(alignment: .leading, spacing: 6)) : AnyLayout(HStackLayout())
+        return rowLayout {
             Text("Bots")
                 .font(.ramp(iOS: .footnote, mac: .subheadline).weight(.medium))
                 .foregroundStyle(PalTokens.textSecondary)
                 .accessibilityIdentifier("createRoomBotsCaption")
-            Spacer(minLength: 8)
+            if !stacked { Spacer(minLength: 8) }
             CreateRoomCountTag(count: model.selected.count, isFull: model.isFull)
         }
     }
@@ -166,11 +180,13 @@ private struct CreateRoomTile: View {
                 Text(bot.displayName)
                     .font(.ramp(iOS: .footnote, mac: .subheadline))
                     .foregroundStyle(isSelected ? PalTokens.textPrimary : PalTokens.textSecondary)
-                    .lineLimit(1)
+                    .multilineTextAlignment(.center)
+                    .fixedSize(horizontal: false, vertical: true)
             }
             .padding(.horizontal, 8)
+            .padding(.vertical, 8)
             .frame(maxWidth: .infinity)
-            .frame(height: layout.tileHeight)
+            .frame(minHeight: layout.tileHeight)
             .background(isSelected ? PalTokens.selected : PalTokens.chipFill, in: shape)
             .overlay {
                 if isSelected { shape.strokeBorder(PalTokens.textPrimary, lineWidth: 2) }
