@@ -805,7 +805,7 @@ final class ChatModel {
         case .clarifyAnswered(let record):
             return (.clarifyAnswered([record]), [], [])
         case .clarify(let card):
-            return (settledKind(for: card) ?? .clarify(card.prompt), [], [])
+            return (settledKind(for: card) ?? (card.isSettled ? .clarifyAnswered(card.closedRecords) : .clarify(card.prompt)), [], [])
         case .connection, .secureForm:
             return ChatRow.Kind.card(of: item.content).map { ($0, [], []) }
         case .noProvider: return (.noProvider, [], [])

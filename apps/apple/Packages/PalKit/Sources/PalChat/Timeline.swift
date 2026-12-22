@@ -93,13 +93,13 @@ struct Timeline: Sendable {
     private var positions: [String: Int] = [:]
     private var boundaries: [String: String?] = [:]
     private var alias: [TimelineRef: RowKey] = [:]
-    private var liveKeys: [String: RowKey] = [:]
-    private var anchors: [RowKey: RowKey] = [:]
+    var liveKeys: [String: RowKey] = [:]
+    var anchors: [RowKey: RowKey] = [:]
     private(set) var forwarded: [RowKey: RowKey] = [:]
     private var nextKey: UInt64 = 1
     private var failedAttempts = 0
     private var generation = 0
-    private var liveBirth: [String: Int] = [:]
+    var liveBirth: [String: Int] = [:]
     private var unbound: [String: Int] = [:]
 
     var settledIDs: [String] { settled.map(\.wire.id) }
@@ -118,8 +118,10 @@ struct Timeline: Sendable {
     mutating func adoptLive(_ snapshot: SessionSnapshot) {
         var stripped = snapshot
         stripped.messages = []
+        let waiting = live.waitingCardIDs
         _ = live.reconcile(with: stripped)
         settleOverlay()
+        parkSettledCards(waiting)
     }
 
     mutating func forceLive(_ snapshot: SessionSnapshot) {
@@ -136,8 +138,13 @@ struct Timeline: Sendable {
     }
 
     mutating func apply(_ frame: SessionEventFrame) -> ApplyOutcome {
+        let waiting = live.waitingCardIDs
         let outcome = live.apply(frame)
-        if outcome == .applied { settleOverlay() }
+        if outcome == .applied {
+            adoptSupersededCards()
+            settleOverlay()
+            parkSettledCards(waiting)
+        }
         return outcome
     }
 
@@ -219,7 +226,7 @@ struct Timeline: Sendable {
         Self.fold(placed().filter(Self.isShown), links: links)
     }
 
-    private func placed() -> [ChatTimelineRow] {
+    func placed() -> [ChatTimelineRow] {
         let stored = settled.flatMap { entry in
             ChatTimelineRow.rows(of: entry.wire, parts: entry.parts.map { ($0.key, $0.item) })
         }
@@ -342,6 +349,10 @@ struct Timeline: Sendable {
             for (item, refs) in Self.project(wire) {
                 let spoken = item.isAssistant ? receipted[wire.id] ?? [] : []
                 var key = refs.lazy.compactMap { previous[$0] }.first { !used.contains($0) }
+                if textMatch, let card = settledCard(for: item, refs.first.map { previous[$0] == nil }, of: wire, in: wires, excluding: bound) {
+                    (key, matched) = (liveKeys[card], true)
+                    bound.insert(card)
+                }
                 if key == nil, fresh.contains(wire.id),
                    let match = liveMatch(item, refs: refs, rowID: wire.rowID, receipted: spoken, textMatch: textMatch, excluding: bound)
                 {
@@ -540,36 +551,6 @@ struct Timeline: Sendable {
             result: tool.result
         )
         return [(TranscriptItem(id: toolPrefix + tool.callID, content: .tool(call), timestamp: date), [.tool(tool.callID)])]
-    }
-
-    static func legacyEntries(_ messages: [WireMessage]) -> [TimelineEntryWire] {
-        messages.enumerated().compactMap { index, message in
-            let id = message.messageUID ?? message.rowID.map { "r:\($0)" } ?? "l:\(index)"
-            let text = message.plainText
-            switch message.role {
-            case "user":
-                guard message.displayKind != "hidden" else { return nil }
-                return TimelineEntryWire(
-                    id: id, role: .user, text: text, timestamp: message.timestamp,
-                    displayKind: message.displayKind, displayMetadata: message.displayMetadata, rowID: message.rowID
-                )
-            case "assistant":
-                guard !text.isEmpty else { return nil }
-                return TimelineEntryWire(
-                    id: id, role: .assistant, text: text, reasoning: message.reasoning,
-                    timestamp: message.timestamp, displayKind: message.displayKind, displayMetadata: message.displayMetadata, rowID: message.rowID
-                )
-            case "tool":
-                let callID = message.toolCallID ?? id
-                return TimelineEntryWire(
-                    id: message.rowID.map { "r:\($0)" } ?? "t:\(callID)", role: .assistant, text: "",
-                    timestamp: message.timestamp, rowID: message.rowID,
-                    tools: [TimelineToolWire(callID: callID, name: message.name ?? "", result: .string(text))]
-                )
-            default:
-                return nil
-            }
-        }
     }
 
     private static func isShown(_ row: ChatTimelineRow) -> Bool {

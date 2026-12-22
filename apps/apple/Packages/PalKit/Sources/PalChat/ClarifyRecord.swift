@@ -4,6 +4,7 @@ public struct ClarifyRecord: Sendable, Hashable {
     public enum Answer: Sendable, Hashable {
         case answered([String])
         case skipped
+        case closed
     }
 
     public var question: String
@@ -28,6 +29,7 @@ public struct ClarifyRecord: Sendable, Hashable {
         switch answer {
         case .answered(let picks): "\(question) -> \(picks.joined(separator: ", "))"
         case .skipped: "\(question) -> skipped"
+        case .closed: question
         }
     }
 }
@@ -79,7 +81,12 @@ struct ClarifyResult: Decodable {
         }
     }
 
+    enum Outcome: String {
+        case queued
+    }
+
     let responses: [Response]
+    let outcome: String?
 
     init?(json: String?) {
         guard let data = json?.data(using: .utf8),
@@ -89,5 +96,8 @@ struct ClarifyResult: Decodable {
         self = decoded
     }
 
-    var records: [ClarifyRecord] { responses.map(\.record) }
+    var records: [ClarifyRecord] {
+        let waiting = outcome == Outcome.queued.rawValue
+        return responses.filter { !waiting || $0.status != .unanswered }.map(\.record)
+    }
 }
