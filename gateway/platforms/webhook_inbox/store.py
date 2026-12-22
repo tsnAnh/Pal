@@ -38,16 +38,18 @@ def _bounded(text: str) -> str:
     return text[:WEBHOOK_EVENT_TEXT_MAX_CHARS - len(_TRUNCATED)] + _TRUNCATED
 
 
-def record(*, route: str, delivery_id: str, job_ref: str, event_type: str, text: str) -> bool:
+def record(*, route: str, delivery_id: str, job_ref: str, event_type: str, text: str, quiet: bool = False) -> bool:
     with _ledger() as ledger:
         return ledger.record_webhook_event(
-            route=route, delivery_id=delivery_id, job_ref=job_ref, event_type=event_type, text=_bounded(text))
+            route=route, delivery_id=delivery_id, job_ref=job_ref, event_type=event_type, text=_bounded(text),
+            quiet=quiet)
 
 
-async def commit_event(*, on_late_commit: Callable[[], None], **event: str) -> Optional[bool]:
+async def commit_event(*, on_late_commit: Optional[Callable[[], None]], **event: Any) -> Optional[bool]:
     """Commit one event off the loop: True when stored, False for a delivery id the route already has, None when it
     is not known to be stored (the sender must be told to retry). A commit that lands after the wait, or after the
-    request was cancelled, still has to reach a run: ``on_late_commit`` is called on the loop."""
+    request was cancelled, still has to reach a run: ``on_late_commit`` is called on the loop (None: a quiet event, which
+    starts no run)."""
     context = contextvars.copy_context()
     commit = asyncio.get_running_loop().run_in_executor(_commits, lambda: context.run(record, **event))
     try:
@@ -64,10 +66,11 @@ async def commit_event(*, on_late_commit: Callable[[], None], **event: str) -> O
     return commit.result()
 
 
-def _late_commit(commit: "asyncio.Future[bool]", on_late_commit: Callable[[], None], event: dict[str, Any]) -> None:
+def _late_commit(commit: "asyncio.Future[bool]", on_late_commit: Optional[Callable[[], None]],
+                 event: dict[str, Any]) -> None:
     if commit.cancelled() or commit.exception() is not None:
         logger.error("[webhook] late commit of an event of route %s failed; its sender was told to retry", event["route"])
-    elif commit.result():
+    elif commit.result() and on_late_commit is not None:
         on_late_commit()
 
 
@@ -90,13 +93,14 @@ def release(claim_id: str, *, error: str, spend_attempt: bool) -> WebhookEventRe
     return released
 
 
-def pending_jobs() -> tuple[str, ...]:
+def waiting_job_refs() -> tuple[str, ...]:
+    """Every job reference with an event waiting, quiet ones too."""
     with _ledger() as ledger:
-        return ledger.list_pending_webhook_jobs()
+        return ledger.list_pending_webhook_jobs(include_quiet=True)
 
 
 def recover(*, due_only: bool) -> tuple[str, ...]:
-    """Return the claims of dead processes to pending; the jobs that have events waiting (``due_only``: leave
+    """Return the claims of dead processes to pending; the jobs that have waking events waiting (``due_only``: leave
     out those still in their backoff)."""
     with _ledger() as ledger:
         dead = frozenset(owner for owner in ledger.list_webhook_claim_owners()

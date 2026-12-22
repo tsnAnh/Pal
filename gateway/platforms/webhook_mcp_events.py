@@ -9,6 +9,8 @@ import json
 import logging
 from typing import Any, Optional
 
+from gateway.platforms.webhook_filters import prompt_template
+
 logger = logging.getLogger(__name__)
 
 _MAX_CHALLENGE_CHARS = 512
@@ -34,7 +36,7 @@ def render_mcp_event_prompt(adapter, route_config: dict, payload: Any, event_typ
     renders, so text inside the payload is never read as a placeholder."""
     if _mcp_event(route_config) is None or not isinstance(payload, dict):
         return None
-    template = route_config.get("prompt")
+    template = prompt_template(route_config, event_type)
     if not isinstance(template, str) or "{data}" not in template:
         return None
     data = json.dumps(payload.get("data"), indent=2, ensure_ascii=False)
