@@ -434,9 +434,9 @@ from gateway.platforms.helpers import (
     append_text as _append_text, consume_detached_handler_exception as _consume_detached_handler_exception,
     fence_state_after, reply_file_off, try_reply_file, typing_metadata_for_turn, sender_may_see_activity, typing_pause_key,
     typing_refresh_wanted, hash_for_log)
-from gateway.platforms.base_post_delivery import run_post_delivery_callback
+from gateway.platforms.base_post_delivery import run_post_delivery_callback, turn_run_generation
 from gateway.platforms.base_delivery_ledger import (
-    finalize_final_obligation, ledger_attempted, record_final_obligation, send_ledgered_final)
+    attachment_adapter, finalize_final_obligation, ledger_attempted, record_final_obligation, send_ledgered_final)
 from gateway.platforms.base_streaming_tts import (
     AudioFormat, StreamingTTSHandle, streaming_tts_should_skip_whole_file, streaming_tts_turn_key)
 from gateway.platforms.event import MessageEvent, MessageType, ProcessingOutcome, TextBatchKey, shared_sender_suffix, text_batch_slot
@@ -3807,7 +3807,7 @@ class BasePlatformAdapter(_SessionModelSettingsMixin, SenderAdmissionMixin, ABC)
         caption = None
         if first and self.platform == Platform.TELEGRAM and text_content and text_content[:1024] == text_content:
             caption = text_content
-        tts_result = await self.play_tts(
+        tts_result = await self._final_delivery_adapter(event.source).play_tts(
             chat_id=event.source.chat_id, audio_path=tts_path, caption=caption, metadata=metadata)
         record_delivery(tts_result)
         return bool(caption and getattr(tts_result, "success", False))
@@ -3954,7 +3954,7 @@ class BasePlatformAdapter(_SessionModelSettingsMixin, SenderAdmissionMixin, ABC)
                     logical_platform=event.source.platform, chat_id=event.source.chat_id, metadata=_thread_metadata)
             if content is None:
                 return _thread_metadata
-            await self.send(chat_id=event.source.chat_id, content=content, metadata=_thread_metadata)
+            await self._final_delivery_adapter(event.source).send(chat_id=event.source.chat_id, content=content, metadata=_thread_metadata)
         except Exception as notify_err:
             logger.error(
                 "[%s] Failed to send error notification to user: %s", self.name, notify_err, exc_info=True)
@@ -3965,9 +3965,9 @@ class BasePlatformAdapter(_SessionModelSettingsMixin, SenderAdmissionMixin, ABC)
                                    record_delivery: Callable) -> None:
         """Send image URLs, MEDIA files and bare local files (human-paced) on the CURRENT transport,
         like the final text: a reconnect can retire this adapter mid-turn. Results feed ``record_delivery``."""
-        live = self._final_delivery_adapter(event.source)
-        human_delay = live._get_human_delay()
         images, media_files, local_files = extracted.images, extracted.media_files, extracted.local_files
+        live = await attachment_adapter(self, event.source, bool(images or media_files or local_files))
+        human_delay = live._get_human_delay()
         if images:
             logger.info("[%s] Extracted %d image(s) to send as attachments", self.name, len(images))
             await live._send_image_batch(event, images, metadata, human_delay, record_delivery)
@@ -4096,7 +4096,7 @@ class BasePlatformAdapter(_SessionModelSettingsMixin, SenderAdmissionMixin, ABC)
             await self._run_processing_hook("on_processing_start", event)
             event._turn_marker_handoff = self.gateway_runner is not None  # it can release the marker
             response = await handler(event)
-            generation = getattr(interrupt_event, "_hermes_run_generation", None)
+            generation = turn_run_generation(event) or getattr(interrupt_event, "_hermes_run_generation", None)
             # A muted diagnostic wake ran for the session; its reply is not presented. The
             # policy read binds the routed profile; delivery itself stays in the launch scope.
             with self._media_delivery_scope(event.source):

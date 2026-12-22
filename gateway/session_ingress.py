@@ -9,6 +9,7 @@ from pathlib import Path
 from gateway.display_config import busy_ack_enabled
 from gateway.platforms.event import MessageEvent, ProcessingOutcome
 from gateway.session_envelope import restore_native
+from gateway.session_ingress_burst import track_reply_task
 from gateway.session_producer_lifecycle import (
     close_observed_turn, close_producer_turn, close_settled_turn, producer_turn)
 from hermes_cli.observability.shared_metrics_busy import (
@@ -227,14 +228,14 @@ async def deliver_resolved(authority, admission_id, *, owed):
     await deliver_settled(authority, admission_id)
 
 
-def _take_post_delivery(authority, admission_id, event, route):
+def _take_post_delivery(authority, admission_id, event, route, claimed_on):
     """Move the turn's post-delivery slot off its adapter onto this admission, with the turn's event
     for its per-row scope (``_adapter_turn``). A native waiter (the messaging adapter task that sends
     the reply) runs it after its own send instead. A runner or adapter without the seam (a webhook
     sink, a bare test double) holds none."""
     resolve = getattr(authority.runner, '_adapter_for_source', None)
     native = admission_id in authority.native_waiters
-    adapter = resolve(event.source) if resolve and event.source and not native else None
+    adapter = (resolve(event.source) or claimed_on) if resolve and event.source and not native else None
     slots = getattr(adapter, '_post_delivery_callbacks', None)
     entry = slots.pop(route, None) if slots is not None else None
     if entry is not None:
@@ -326,6 +327,31 @@ def row_turn_author(policy, row):
     return forward_author(policy)
 
 
+def awaits_adapter(authority, ref, live):
+    """A restart or reconnect leaves the platform without an adapter for a while. Refusing the head
+    then would pause the FIFO until some later message, so it stays queued and the drain waits."""
+    from gateway.config import Platform
+    from gateway.session_authority import _CLAIM_RETRY_MAX_S, _CLAIM_RETRY_MIN_S
+    down = (live.source.platform not in (Platform.LOCAL, Platform.API_SERVER)
+            and authority.runner._adapter_for_source(live.source) is None)
+    if down and not live.adapter_wait:
+        logger.warning('Session %s waits for its platform adapter; queued input is kept', ref.session_id)
+    live.adapter_wait = min(max(live.adapter_wait * 2, _CLAIM_RETRY_MIN_S), _CLAIM_RETRY_MAX_S) if down else 0.0
+    return down
+
+
+async def _wait_for_adapter(authority, ref, live, row):
+    """A native row claimed as its adapter went down needs the replacement to be restored."""
+    while ('native_text_v1' in row['payload'] and not (authority.runner._draining or authority.retiring)
+           and awaits_adapter(authority, ref, live)):
+        await asyncio.sleep(live.adapter_wait)
+
+
+def _source_adapter(authority, event):
+    resolve = getattr(authority.runner, '_adapter_for_source', None)
+    return resolve(event.source) if resolve and event.source else None
+
+
 async def execute_admission(authority, ref, row):
     busy_turn_started(row['admission_id'])
     # The admission's latency trace covers every path below (no-viewer, cron, managed included) and
@@ -357,6 +383,7 @@ async def _execute_claimed(authority, ref, row):
     live = authority.sessions[ref.session_id]
     # The key the turn registers its post-delivery slot under; a rebind mid-turn must not move the take.
     route = live.route
+    await _wait_for_adapter(authority, ref, live, row)
     native = row['admission_id'] in authority.native_waiters
     authority.native_waiters.discard(row['admission_id'])
     if 'native_text_v1' in row['payload']:
@@ -386,6 +413,8 @@ async def _execute_claimed(authority, ref, row):
     if provenance is not None:
         from gateway.session_ingress_context import restore_provenance
         home = restore_provenance(authority.runner, event.source, provenance)
+    # The bot this turn started on: it still sends (and ledgers) a reply that ends while none is up.
+    claimed_on = _source_adapter(authority, event)
     from gateway.config import Platform
     from gateway.session_api_turn import api_execution, prepare_api_execution
     from gateway.session_results import execution_result
@@ -438,7 +467,7 @@ async def _execute_claimed(authority, ref, row):
                 'result': result, 'usage': captured.get('usage', {}),
                 **({'session_usage': captured['session_usage']} if 'session_usage' in captured else {})}
             if not is_api and response:
-                adapter = authority.runner._adapter_for_source(event.source)
+                adapter = authority.runner._adapter_for_source(event.source) or claimed_on
                 if adapter is not None:
                     # A recovered turn with no live delivery waiter: the drain sends this only after
                     # it commits the terminal outcome (deliver_settled), so a failed settlement never
@@ -456,7 +485,7 @@ async def _execute_claimed(authority, ref, row):
         if not native:
             # No adapter task awaits this turn to run its post-delivery callbacks: the drain runs them
             # once the turn settled and its reply went out (``fire_post_delivery``).
-            _take_post_delivery(authority, row['admission_id'], event, route)
+            _take_post_delivery(authority, row['admission_id'], event, route, claimed_on)
         if not handed:
             await _release_turn_marker(authority, event)
         executing_admission.reset(token)
@@ -679,8 +708,7 @@ async def dispatch_shared_busy(adapter, event, session_key, *, durable=False):
     finally:
         busy_acceptance.reset(token)
         busy_commit.reset(commit_token)
-    adapter._background_tasks.add(task)
-    task.add_done_callback(adapter._background_tasks.discard)
+    track_reply_task(adapter, task)
     try:
         await asyncio.wait({accepted, task}, return_when=asyncio.FIRST_COMPLETED)
         if durable and not task.done():

@@ -68,6 +68,28 @@ async def ledger_attempted(adapter: Any, event: Any, session_key: str, text: str
     return bool(saved)
 
 
+async def attachment_adapter(adapter: Any, source: Any, pending: bool) -> Any:
+    """The adapter to send a reply's files on. Files are not ledgered, so one sent while the platform has
+    no adapter (a restart or reconnect) is lost: hold them until there is one again."""
+    runner = adapter.gateway_runner
+    resolve = getattr(runner, "_delivery_adapter_for", None)
+    delay = 0.0
+    try:
+        while (pending and callable(resolve) and getattr(runner, "_running", False) is True
+               and not runner._draining and resolve(source) is None):
+            if not delay:
+                logger.warning("[%s] Holding a reply's attachments until the platform has an adapter again",
+                               adapter.name)
+            delay = min(max(delay * 2, 0.25), 5.0)
+            await asyncio.sleep(delay)
+    except asyncio.CancelledError:
+        if delay:
+            logger.warning("[%s] A reply's attachments were not sent: stopped while waiting for an adapter",
+                           adapter.name)
+        raise
+    return adapter._final_delivery_adapter(source)
+
+
 def reply_is_private(adapter: Any, event: Any) -> bool:
     """True when *adapter* says *event*'s replies reach only its sender through a lane this process
     holds (Slack's native slash response_url, ``SlackAdapter.reply_is_private``). The delivery ledger

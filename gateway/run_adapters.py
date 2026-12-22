@@ -37,6 +37,7 @@ from gateway.run_adapters_recovery import (
 )
 from gateway.run_shutdown import _log_suppressed
 from gateway.session import SessionSource
+from gateway.session_ingress_burst import hand_off_reply_tasks
 from hermes_cli.env_loader import resolve_home_dotenv
 from hermes_cli.observability.shared_metrics_gateway import record_platform_connect, record_platform_disconnect
 from pathlib import Path
@@ -118,6 +119,14 @@ class GatewayAdapterLifecycleMixin(GatewaySecondaryReconnectMixin):
         timeout = self._adapter_disconnect_timeout_secs()
         suffix = f" (profile: {profile})" if profile else ""
         started_at = time.monotonic()
+        # A running gateway is replacing or retiring this adapter; its turns go on, so their replies must.
+        if getattr(self, "_running", False) and isinstance(adapter, BasePlatformAdapter):
+            owed = hand_off_reply_tasks(adapter)
+            for task in owed:
+                self._retain_background_task(task)
+            if owed:
+                logger.info("%s goes down with %d reply task(s) pending; they keep running%s",
+                            platform.value, len(owed), suffix)
         try:
             if not await self._await_adapter_cleanup_with_timeout(adapter.cancel_background_tasks(), timeout):
                 logger.warning(
@@ -1457,6 +1466,11 @@ class GatewayAdapterLifecycleMixin(GatewaySecondaryReconnectMixin):
     ) -> None:
         """Install the runner callbacks every adapter needs (defaults = primary handlers;
         secondary wiring passes profile-scoped variants). ``set_reaction_handler`` is optional."""
+        if isinstance(adapter, BasePlatformAdapter):
+            # One table per bot: a callback registered on a replacement still runs for the turn that owns it.
+            bot = (getattr(adapter, "_owner_profile", None), adapter.platform)
+            adapter._post_delivery_callbacks = self.__dict__.setdefault("_post_delivery_slots", {}).setdefault(
+                bot, adapter._post_delivery_callbacks)
         adapter.set_message_handler(message_handler or self._primary_message_handler())
         adapter.set_fatal_error_handler(fatal_error_handler or self._handle_adapter_fatal_error)
         adapter.set_session_store(self.session_store)

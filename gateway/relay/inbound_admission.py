@@ -63,7 +63,6 @@ async def _admit(adapter, runner, event):
         # A post_gateway_admission plugin consumed it (never committed); its reply is
         # sent off this reader, like an executed admission's.
         from gateway.session_ingress import deliver_response
-        task = asyncio.create_task(deliver_response(
-            adapter, event, runner._session_key_for_source(event.source), event._consumer_reply))
-        adapter._background_tasks.add(task)
-        task.add_done_callback(adapter._background_tasks.discard)
+        from gateway.session_ingress_burst import track_reply_task
+        track_reply_task(adapter, asyncio.create_task(deliver_response(
+            adapter, event, runner._session_key_for_source(event.source), event._consumer_reply)))
