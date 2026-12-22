@@ -18,6 +18,7 @@ from gateway.reach_presence import AttentionState, slot_of
 from gateway.session_authorities import SessionAuthorities
 from gateway.session_controls import AuthorityConnection
 from persistence.authority.vocabulary import CRON_PRINCIPAL_ID
+from terminal_backends.process_registry import process_registry
 from tests.gateway.devices_harness import (
     APNS_TOKEN, IPHONE, KEY_ID, MAC, MAC_APP, TEAM_ID, TOPIC, call, configure_apns, drain_push, install_apns_stub,
     make_authority, new_apns_stub, transport, write_profile_config,
@@ -354,7 +355,7 @@ async def test_what_a_finished_turn_says(root, stub, row, complete, expected):
 
 
 @pytest.mark.asyncio
-async def test_a_bot_waiting_on_approval_or_a_question_alerts_without_leaking_the_command(root, stub, monkeypatch):
+async def test_a_waiting_bot_alerts_with_what_it_asks(root, stub, monkeypatch):
     write_profile_config(root, ENABLED)
     configure_apns(root, stub)
     authority = await make_authority(root, answer=answer)
@@ -367,9 +368,7 @@ async def test_a_bot_waiting_on_approval_or_a_question_alerts_without_leaking_th
     authority.register_clarify("s", 1, SimpleNamespace(clarify_id="q-1", question="Which branch?", choices=["a", "b"],
                                                        multi_select=False))
     await asyncio.to_thread(drain_push)
-    assert [payload["aps"]["alert"] for payload in stub.payloads()] == [
-        {"title": "Atlas", "body": "is waiting for you"}, {"title": "Atlas", "body": "is waiting for you"}]
-    assert b"secret" not in b"".join(request.content for request in stub.requests)
+    assert sorted(payload["aps"]["alert"]["body"] for payload in stub.payloads()) == ["Which branch?", "rm -rf /secret"]
     assert {payload["session_id"] for payload in stub.payloads()} == {"s"}
     await phone.close()
 
@@ -622,3 +621,109 @@ async def test_looking_away_or_a_desktop_in_the_foreground_leaves_the_badge(root
     assert len(stub.requests) == 1
     await phone.close()
     await desktop.close()
+
+
+def automation_row(admission_id, identity, text="work"):
+    return {"admission_id": admission_id, "principal_id": "automation:s", "request_id": identity,
+            "payload": {"text": text, "local_automation_v1": {"identity": identity}}}
+
+
+def completion_identity(process):
+    return json.dumps(["completion", process.id, process.started_at], separators=(",", ":"))
+
+
+@pytest.fixture
+def background(tmp_path):
+    spawned = []
+
+    def start():
+        flag = tmp_path / f"finish-{len(spawned)}"
+        process = process_registry.spawn_local(
+            f"while [ ! -e '{flag}' ]; do sleep 0.05; done", cwd=str(tmp_path), task_id=f"push-{len(spawned)}",
+            session_key="s")
+        process.notify_on_complete = True
+        spawned.append((process, flag))
+        return process
+
+    def finish(process):
+        next(flag for started, flag in spawned if started is process).touch()
+        assert process._completion_event.wait(10)
+
+    yield SimpleNamespace(start=start, finish=finish)
+    for process, flag in spawned:
+        flag.touch()
+        process._completion_event.wait(10)
+
+
+async def bodies_after(authority, stub, *turns):
+    for row, text in turns:
+        push_notify.turn_finished(authority, "s", row, {"status": "complete", "text": text})
+    await asyncio.to_thread(drain_push)
+    return [payload["aps"]["alert"]["body"] for payload in stub.payloads()]
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("row", [
+    automation_row("a-bot", "bot:delivery-1"),
+    automation_row("a-beat", '["heartbeat","proc_x","e1"]'),
+    {"admission_id": "a-chat", "principal_id": "messaging:[\"default\"]", "payload": {"native_text_v1": {}}},
+    {"admission_id": "a-api", "principal_id": "api", "payload": {"api_turn_v1": {}}},
+    {"admission_id": "a-card", "principal_id": "owner", "payload": {"kanban_card_v1": {}}},
+    {"admission_id": "a-nested", "principal_id": "owner", "payload": {"finite": True, "hermes_launched": True}},
+    {"admission_id": "a-room", "principal_id": "owner", "request_id": "hosted:[]", "payload": {}},
+])
+async def test_a_turn_nobody_but_a_machine_started_stays_quiet(root, stub, row):
+    write_profile_config(root, ENABLED)
+    configure_apns(root, stub)
+    authority = await make_authority(root, answer=answer)
+    phone = await attached_phone(authority)
+    assert await bodies_after(authority, stub, (row, "Done.")) == []
+    await phone.close()
+
+
+@pytest.mark.asyncio
+async def test_an_owner_request_alerts_once_when_its_background_work_reports_back(root, stub, background):
+    write_profile_config(root, ENABLED)
+    configure_apns(root, stub)
+    authority = await make_authority(root, answer=answer)
+    phone = await attached_phone(authority)
+    process = background.start()
+    assert await bodies_after(authority, stub, (row_for("a-ask"), "Started the build.")) == []
+    background.finish(process)
+    continuation = automation_row("a-done", completion_identity(process))
+    assert await bodies_after(authority, stub, (continuation, "Build passed.")) == ["Build passed."]
+    await phone.close()
+
+
+@pytest.mark.asyncio
+async def test_work_another_bot_started_never_alerts_and_never_holds_back_the_owner(root, stub, background):
+    write_profile_config(root, ENABLED)
+    configure_apns(root, stub)
+    authority = await make_authority(root, answer=answer)
+    phone = await attached_phone(authority)
+    process = background.start()
+    assert await bodies_after(authority, stub, (automation_row("a-bot", "bot:delivery-2"), "On it.")) == []
+    assert await bodies_after(authority, stub, (row_for("b-ask"), "Your answer.")) == ["Your answer."]
+    background.finish(process)
+    continuation = automation_row("b-done", completion_identity(process))
+    assert await bodies_after(authority, stub, (continuation, "Bot job done.")) == ["Your answer."]
+    await phone.close()
+
+
+@pytest.mark.asyncio
+async def test_a_question_batch_says_its_first_question_and_how_many_follow(root, stub, monkeypatch):
+    write_profile_config(root, ENABLED)
+    configure_apns(root, stub)
+    authority = await make_authority(root, answer=answer)
+    phone = await attached_phone(authority)
+    monkeypatch.setattr(authority, "check_approval_generation", lambda *args: None)
+    authority.register_clarify("s", 1, SimpleNamespace(
+        clarify_id="q-1", question="w" * 400, choices=[], multi_select=False, followers=2))
+    authority.register_clarify("s", 1, SimpleNamespace(
+        clarify_id="q-2", question="Use token sk-proj-abcdefghijklmnopqrstuvwxyz0123456789?", choices=[],
+        multi_select=False))
+    await asyncio.to_thread(drain_push)
+    bodies = sorted((payload["aps"]["alert"]["body"] for payload in stub.payloads()), key=len)
+    assert "abcdefghijklmnopqrstuvwxyz" not in bodies[0] and bodies[0].startswith("Use token ")
+    assert bodies[1] == "w" * (push_notify.BODY_LIMIT - len(" (+2 more)") - 1) + "… (+2 more)"
+    await phone.close()

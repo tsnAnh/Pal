@@ -11,10 +11,12 @@ from typing import Any
 
 from agent.history_commentary import commentary_items
 from agent.subagents.registry import session_has_background_work
+from gateway.response_filters import is_intentional_silence_response, strip_silence_marker_lines
 from session_rules.turns import flatten_message_text
 
 
 OPENING_METADATA_KEY = "interim_opening"
+OWNER_TOOLS = frozenset({"clarify", "manage_connections"})
 
 
 class InterimPolicy(Enum):
@@ -47,10 +49,17 @@ def narration_withheld(agent: Any) -> bool:
     return isinstance(delivery, InterimDelivery) and delivery.policy is not InterimPolicy.ALL
 
 
-def asks_clarify(assistant_msg: dict[str, Any]) -> bool:
-    return any(
-        isinstance(call, dict) and (call.get("function") or {}).get("name") == "clarify"
-        for call in assistant_msg.get("tool_calls") or ())
+def _carries_silence_marker(text: str) -> bool:
+    return is_intentional_silence_response(text) or strip_silence_marker_lines(text) != text
+
+
+def is_owner_question(assistant_msg: dict[str, Any]) -> bool:
+    """A row whose own text is what the owner is asked to decide on: no presentation hold may type it hidden."""
+    if not any(isinstance(call, dict) and (call.get("function") or {}).get("name") in OWNER_TOOLS
+               for call in assistant_msg.get("tool_calls") or ()):
+        return False
+    texts = [*commentary_items(assistant_msg), flatten_message_text(assistant_msg.get("content"))]
+    return not any(map(_carries_silence_marker, texts))
 
 
 def _has_visible_text(agent: Any, assistant_msg: dict[str, Any]) -> bool:
@@ -59,7 +68,7 @@ def _has_visible_text(agent: Any, assistant_msg: dict[str, Any]) -> bool:
 
 
 def withhold_narration(agent: Any, assistant_msg: dict[str, Any]) -> None:
-    if not narration_withheld(agent) or assistant_msg.get("display_kind") or asks_clarify(assistant_msg):
+    if not narration_withheld(agent) or assistant_msg.get("display_kind") or is_owner_question(assistant_msg):
         return
     if _has_visible_text(agent, assistant_msg):
         assistant_msg["display_kind"] = "hidden"

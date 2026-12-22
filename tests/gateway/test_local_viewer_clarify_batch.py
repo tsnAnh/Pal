@@ -210,12 +210,14 @@ def test_an_asked_batch_pushes_the_owner_that_it_waits(monkeypatch):
     from gateway.session_clarify_batch import ask_clarify_batch
     from gateway.session_server_requests import resolve
     sent = []
-    monkeypatch.setattr(push_notify, 'waiting_on_user', lambda authority, session_id, prompt_id, kind: sent.append((session_id, kind)))
+    monkeypatch.setattr(push_notify, 'waiting_on_user',
+                        lambda authority, session_id, prompt_id, kind, question, more: sent.append(
+                            (session_id, kind, question, more)))
     turn, peer = _turn()
     worker = threading.Thread(target=lambda: ask_clarify_batch(turn, QUESTIONS))
     worker.start()
     _wait_for(lambda: any(f.get('method') == 'clarify' for f in peer.frames))
-    assert sent == [('s1', push_notify.Kind.CLARIFY)]
+    assert sent == [('s1', push_notify.Kind.CLARIFY, QUESTIONS[0]['question'], len(QUESTIONS) - 1)]
     request = next(f for f in peer.frames if f.get('method') == 'clarify')
     resolve({'jsonrpc': '2.0', 'id': request['id'], 'result': {'answers': {}, 'outcome': 'cancelled'}})
     worker.join(5)

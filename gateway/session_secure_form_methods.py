@@ -38,7 +38,7 @@ def ask(authority, session_id, generation, spec) -> dict:
     def register():
         entry = live.controls.forms.register(session_id, generation, spec)
         from gateway.push_notify import Kind, waiting_on_user
-        waiting_on_user(authority, session_id, entry.form_id, Kind.CLARIFY)
+        waiting_on_user(authority, session_id, entry.form_id, Kind.CLARIFY, spec.title)
         return entry
 
     entry = authority.with_running_generation(session_id, generation, register)

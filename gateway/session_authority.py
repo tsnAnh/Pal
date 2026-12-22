@@ -1475,7 +1475,8 @@ class SessionAuthority:
         def register():
             live.controls.register(session_id, route, generation, data, timeout_s=timeout_s)
             from gateway.push_notify import Kind, waiting_on_user
-            waiting_on_user(self, session_id, data['request_id'], Kind.APPROVAL)
+            waiting_on_user(self, session_id, data['request_id'], Kind.APPROVAL,
+                            data.get('command') or data.get('description') or '')
             from gateway.session_prompt_hooks import control_opened
             control_opened(self, session_id, live.controls, data['request_id'])
 
@@ -1487,7 +1488,8 @@ class SessionAuthority:
         def register():
             live.controls.register_clarify(session_id, generation, entry, timeout_s=timeout_s)
             from gateway.push_notify import Kind, waiting_on_user
-            waiting_on_user(self, session_id, entry.clarify_id, Kind.CLARIFY)
+            waiting_on_user(self, session_id, entry.clarify_id, Kind.CLARIFY, entry.question,
+                            getattr(entry, 'followers', 0))
             from gateway.session_prompt_hooks import control_opened
             control_opened(self, session_id, live.controls, entry.clarify_id)
 

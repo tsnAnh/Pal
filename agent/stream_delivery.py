@@ -14,7 +14,7 @@ from session_rules.turns import (
 )
 from agent.history_commentary import COMMENTARY_WITHHELD, commentary_items, visible_commentary
 from agent.interim_delivery import (
-    InterimDelivery, asks_clarify, narration_withheld,
+    InterimDelivery, is_owner_question, narration_withheld,
 )
 from agent.stream_diag import note_first_output
 from agent.subagents.registry import session_has_background_work
@@ -301,18 +301,18 @@ class StreamDeliveryMixin:
             self._delivered_interim_texts.add(normalized)
 
     def _deliver_interim(self, visible: str, *, already_streamed: bool, record: list[str],
-                         asks_clarify: bool = False) -> None:
+                         owner_question: bool = False) -> None:
         """Hand ``visible`` to ``interim_assistant_callback`` and mark ``record`` delivered; swallows callback errors.
         Commentary is model text ``transform_llm_output`` never sees, so a held turn drops it. With interim
-        messages off, prose in the same message as a ``clarify`` call still goes to
+        messages off, the text of an owner question still goes to
         ``clarify_context_callback``: it is what the user is asked to decide on. While background children run,
         commentary is dropped before the callback and the delivered record: the turn's final reply is the one message."""
         if getattr(self, "_hold_stream", False):
             return
-        if not asks_clarify and (getattr(self, "_hold_silence_reply", False) is True or session_has_background_work(self)):
+        if not owner_question and (getattr(self, "_hold_silence_reply", False) is True or session_has_background_work(self)):
             return
         cb = getattr(self, "interim_assistant_callback", None)
-        if cb is None and asks_clarify:
+        if cb is None and owner_question:
             cb = getattr(self, "clarify_context_callback", None)
         if cb is None:
             return
@@ -355,7 +355,7 @@ class StreamDeliveryMixin:
         if not isinstance(assistant_msg, dict):
             return
         if (narration_withheld(self)
-                and assistant_msg.get("display_kind") == "hidden" and not asks_clarify(assistant_msg)):
+                and assistant_msg.get("display_kind") == "hidden" and not is_owner_question(assistant_msg)):
             return
         commentary_parts = self._extract_codex_interim_visible_parts(assistant_msg)
         # Dedup within this message and against earlier deliveries, first occurrence wins.
@@ -369,14 +369,14 @@ class StreamDeliveryMixin:
             tc["function"] for tc in assistant_msg.get("tool_calls") or ()
             if isinstance(tc, dict) and (tc.get("function") or {}).get("name") == "clarify"
         ]
-        clarifying = bool(clarifies)
-        if clarifying and getattr(self, "_compact_slack_clarify", False):
+        owner_question = is_owner_question(assistant_msg)
+        if clarifies and getattr(self, "_compact_slack_clarify", False):
             from tools.clarify_split import clarify_has_decision_context
             if not any(clarify_has_decision_context(call.get("arguments")) for call in clarifies):
                 return
-        # With interim off, the text beside a clarify call is decision context, not Codex progress.
+        # With interim off, the text beside an owner question is decision context, not Codex progress.
         # Prefer the draft in content over an unrelated phase=commentary item.
-        clarify_fallback = (clarifying and getattr(self, "interim_assistant_callback", None) is None
+        clarify_fallback = (owner_question and getattr(self, "interim_assistant_callback", None) is None
                             and getattr(self, "clarify_context_callback", None) is not None)
         clarify_content = (fence_recalled_context(self._strip_think_blocks(
             flatten_message_text(assistant_msg.get("content"))).strip()) if clarify_fallback else "")
@@ -389,7 +389,7 @@ class StreamDeliveryMixin:
         self._enqueue_stream_hook("on_interim_message", text=visible, already_streamed=already_streamed)
         self._deliver_interim(visible, already_streamed=already_streamed,
                               record=[visible] if clarify_content else undelivered_parts or [visible],
-                              asks_clarify=clarifying)
+                              owner_question=owner_question)
 
     def _ensure_stream_writer_state(self) -> None:
         """Lazily create the single-writer guard fields (#65991).

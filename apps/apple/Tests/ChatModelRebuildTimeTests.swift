@@ -45,6 +45,25 @@ struct ChatModelRebuildTimeTests {
         #expect(harness.model.rows.last?.separator != nil)
     }
 
+    @Test("a new row reusing a departed row's item id arrives now, not when the departed row arrived")
+    func reusedItemIDArrivesNow() throws {
+        var world = RebuildWorld()
+        world.append(rebuildUser("u1", "ask", at: Date()))
+        let harness = try RebuildHarness(world: world)
+        harness.push("baseline")
+        harness.world.append(rebuildAssistant("stream:reasoning:3", "earlier turn"))
+        harness.push("earlier turn")
+        let earlier = try #require(harness.model.rows.last?.sentAt)
+        harness.world.rows.removeLast()
+        harness.push("earlier turn settled away")
+        let before = Date()
+        #expect(before > earlier)
+        harness.world.append(rebuildAssistant("stream:reasoning:3", "this turn"))
+        harness.push("this turn")
+        let arrived = try #require(harness.model.rows.last?.sentAt)
+        #expect(arrived >= before)
+    }
+
     @Test("rows without a timestamp keep the arrival time they were first seen with")
     func rowsWithoutTimestamps() throws {
         var world = RebuildWorld()

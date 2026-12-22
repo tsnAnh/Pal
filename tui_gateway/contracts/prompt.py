@@ -11,7 +11,7 @@ from typing import Literal
 from pydantic import Field
 
 from .base import JsonValue, Params, Result, WireEnum
-from .common import MentionDelivery, PendingApproval, ProfileParams, SessionParams, VoiceAside
+from .common import PendingApproval, ProfileParams, SessionParams, VoiceAside
 from .registry import method
 
 # ── prompt.submit ─────────────────────────────────────────────────────────────────────────────
@@ -48,9 +48,8 @@ class PromptSubmitParams(SessionParams):
     confirm_empty_truncate: bool | None = None
     confirm_deep_truncate: bool | None = None  # send when the cut archives >1 user turn (enforced next release)
     rebind_survivor_row_ids: list[int] | None = None
-    # Bot ids (profile names as the roster lists them) the message also goes to, through the bot-to-bot path.
-    mentions: list[str] | None = None
-    submission_id: str | None = None  # a retry under this id never delivers to a mentioned bot twice
+    mentions: JsonValue | None = None
+    submission_id: str | None = None
     # In-process only: injected by the hosted-room / bot-relay handlers, never accepted from a
     # client (a client dict for ``_turn_author`` answers 4124). Excluded from the rendered wire.
     hosted_task: JsonValue | None = Field(default=None, exclude=True, alias="_hosted_task")
@@ -82,7 +81,6 @@ class PromptSubmitResult(Result):
     # the OWNER's FIFO (``status: queued``) and runs there after the current turn; nothing runs here.
     admission_id: str | None = None
     forwarded: bool | None = None
-    mentions: list[MentionDelivery] | None = None  # one entry per distinct accepted id, in input order
 
 
 method("prompt.submit", params=PromptSubmitParams, result=PromptSubmitResult,

@@ -17,13 +17,17 @@ public struct TimelineToolWire: Codable, Sendable, Hashable {
     public var args: JSONValue?
     public var result: JSONValue?
     public var summary: String?
+    public var uid: String?
 
-    public init(callID: String, name: String, args: JSONValue? = nil, result: JSONValue? = nil, summary: String? = nil) {
+    public init(
+        callID: String, name: String, args: JSONValue? = nil, result: JSONValue? = nil, summary: String? = nil, uid: String? = nil
+    ) {
         self.callID = callID
         self.name = name
         self.args = args
         self.result = result
         self.summary = summary
+        self.uid = uid
     }
 
     enum CodingKeys: String, CodingKey {
@@ -32,6 +36,7 @@ public struct TimelineToolWire: Codable, Sendable, Hashable {
         case args
         case result
         case summary
+        case uid
     }
 
     public var resultText: String? {

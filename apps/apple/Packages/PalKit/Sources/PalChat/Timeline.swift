@@ -223,7 +223,7 @@ struct Timeline: Sendable {
     }
 
     func rows(links: [BotThreadLink]) -> [ChatTimelineRow] {
-        Self.fold(placed().filter(Self.isShown), links: links)
+        Self.fold(placed(), links: links).filter(Self.isShown)
     }
 
     func placed() -> [ChatTimelineRow] {
@@ -550,7 +550,7 @@ struct Timeline: Sendable {
             aspectRatio: tool.args?["aspect_ratio"]?.stringValue,
             result: tool.result
         )
-        return [(TranscriptItem(id: toolPrefix + tool.callID, content: .tool(call), timestamp: date), [.tool(tool.callID)])]
+        return [(TranscriptItem(id: toolPrefix + tool.callID, content: .tool(call), timestamp: date, uid: tool.uid), [.tool(tool.callID)])]
     }
 
     private static func isShown(_ row: ChatTimelineRow) -> Bool {

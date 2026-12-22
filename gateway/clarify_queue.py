@@ -260,7 +260,8 @@ def _announce(authority, records: list[Question]) -> None:
             _publish(authority, "clarify.request", partial(_card, record, name, now=now))
         chat = _bot_chat(authority)
         if chat is not None:
-            waiting_on_user(authority, chat.session_id, records[0].batch_id, Kind.CLARIFY)
+            waiting_on_user(authority, chat.session_id, records[0].batch_id, Kind.CLARIFY, records[0].question,
+                            len(records) - 1)
 
 
 async def _release_logged(authority) -> None:

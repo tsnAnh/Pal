@@ -30,6 +30,7 @@ class _ClarifyEntry:
     # Who may answer it from a chat (``gateway.approval_actor.clarify_refusal``).
     authority: Optional[dict] = None
     quiet_receipt: bool = False
+    followers: int = 0
     # Everyone a surface let answer it: an owner decision is saved only when all of them are the owner.
     responders: set[str] = field(default_factory=set)
 
@@ -51,7 +52,7 @@ CANCELLED = "\x00cancelled"
 
 def register(clarify_id: str, session_key: str, question: str, choices: Optional[list[str]],
              multi_select: bool = False, authority: Optional[dict] = None, *,
-             quiet_receipt: bool = False) -> _ClarifyEntry:
+             quiet_receipt: bool = False, followers: int = 0) -> _ClarifyEntry:
     """Register a pending clarify request; caller then blocks on ``wait_for_response``.
     Open-ended (no choices) entries start in text mode: the next message IS the response.
     *authority* says who may answer it; default: the current turn's actor, approvers and admins."""
@@ -60,7 +61,7 @@ def register(clarify_id: str, session_key: str, question: str, choices: Optional
         authority = prompt_authority()
     entry = _ClarifyEntry(clarify_id, session_key, question, list(choices) if choices else None,
                           bool(multi_select) and bool(choices), awaiting_text=not bool(choices),
-                          authority=authority, quiet_receipt=quiet_receipt)
+                          authority=authority, quiet_receipt=quiet_receipt, followers=followers)
     with _lock:
         _entries[clarify_id] = entry
         _session_index.setdefault(session_key, []).append(clarify_id)

@@ -776,6 +776,14 @@ def has_live_for_session(session_key: str = "", origin_ui_session_id: str = "", 
     return bool(_session_records(_LIVE_STATES, session_key, origin_ui_session_id, parent_session_id))
 
 
+def units_for_session(session_key: str, parent_session_id: str) -> list[tuple[str, bool, float]]:
+    with _records_lock:
+        return [(r["delegation_id"], r.get("status") in _LIVE_STATES, r.get("completed_at") or 0.0)
+                for r in _records.values()
+                if (session_key and r.get("session_key") == session_key)
+                or (parent_session_id and r.get("parent_session_id") == parent_session_id)]
+
+
 def _new_delegation_id() -> str:
     return f"deleg_{uuid.uuid4().hex[:8]}"
 

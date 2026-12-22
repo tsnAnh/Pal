@@ -48,7 +48,8 @@ def ask_clarify_batch(turn, questions) -> dict:
     if live is None:
         return {"answers": {}, "outcome": "cancelled"}
     from gateway.push_notify import Kind, waiting_on_user
-    waiting_on_user(authority, session_id, uuid.uuid4().hex[:10], Kind.CLARIFY)
+    waiting_on_user(authority, session_id, uuid.uuid4().hex[:10], Kind.CLARIFY, questions[0]["question"],
+                    len(questions) - 1)
     wire = [{key: entry.get(key) for key in _QUESTION_KEYS if entry.get(key) is not None} for entry in questions]
     timeout = get_clarify_timeout()
     # ``qids``: the viewer's batch panel locks each answer with ``clarify.lock`` (#140400).

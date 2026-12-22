@@ -15,6 +15,7 @@ from agent.context_compressor import (
 )
 from session_rules.turns import user_originated_turn_view, sanitize_context
 from agent.lazy_forward import forward as _forward, forward_static as _forward_static
+from agent.interim_delivery import is_owner_question
 
 from agent.trajectory import save_trajectory as _save_trajectory_to_file
 from agent.message_metadata import (
@@ -314,8 +315,9 @@ def _db_flush_collect(agent, messages: list[dict], conversation_history: Optiona
             if uid is not None:
                 store_uids.add(uid)
             continue
+        owner_question = msg.get("role") == "assistant" and is_owner_question(msg)
         if (getattr(agent, "_hold_silence_reply", False) is True and not is_history
-                and msg.get("role") == "assistant" and msg.get("display_kind") is None):
+                and not owner_question and msg.get("role") == "assistant" and msg.get("display_kind") is None):
             # Own blank tool tails too: their later content-only CAS repair cannot
             # change presentation metadata. Never claim a redactor's hidden row.
             from agent.reply_delivery import reply_admission
@@ -323,7 +325,7 @@ def _db_flush_collect(agent, messages: list[dict], conversation_history: Optiona
             msg["display_metadata"] = {**(msg.get("display_metadata") or {}),
                                        "pending_silence_turn": agent._current_turn_id,
                                        "silence_admission_id": reply_admission.get()}
-        if getattr(agent, "_mute_notification_reply", False) and not is_history:
+        if getattr(agent, "_mute_notification_reply", False) and not is_history and not owner_question:
             # Only new rows, never the cached history prefix. Keep evidence/model
             # context intact while transcript pollers omit unsolicited presentation.
             msg["display_kind"] = "hidden"

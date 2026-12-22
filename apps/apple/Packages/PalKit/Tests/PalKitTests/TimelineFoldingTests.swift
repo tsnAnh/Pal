@@ -45,4 +45,34 @@ struct TimelineFoldingTests {
         #expect(before.map(\.id) == after.map(\.id))
         #expect(after.map(\.item.id) == ["a", "bot-thread:ack", "b"])
     }
+
+    private func sendTurn() throws -> Timeline {
+        let page = """
+        {"entries": [
+          {"id": "u1", "role": "user", "text": "tell beta"},
+          {"id": "done", "role": "assistant", "text": "Asked beta.",
+           "tools": [{"call_id": "c1", "name": "message_agent", "uid": "ack"}]},
+          {"id": "wake", "role": "user", "text": "beta replied", "display_kind": "process_complete"}
+        ], "older": null, "revision": "r"}
+        """
+        var timeline = Timeline()
+        timeline.mergeNewest(try JSONDecoder().decode(TimelinePageWire.self, from: Data(page.utf8)))
+        return timeline
+    }
+
+    @Test func aSendLinkShowsAtItsHiddenToolRowAndKeepsTheReply() throws {
+        let timeline = try sendTurn()
+        let rows = timeline.rows(links: [link(anchor: "ack", covered: ["call", "ack", "wake"])])
+        #expect(rows.map(\.item.id) == ["u1", "bot-thread:ack", "done"])
+        guard case .botThread = rows.dropFirst().first?.item.content else {
+            Issue.record("the send must paint as a bot thread link")
+            return
+        }
+    }
+
+    @Test func aToolRowNoLinkClaimsStaysHidden() throws {
+        let timeline = try sendTurn()
+        #expect(timeline.rows(links: []).map(\.item.id) == ["u1", "done"])
+        #expect(timeline.rows(links: [link(anchor: "other", covered: ["other"])]).map(\.item.id) == ["u1", "done"])
+    }
 }

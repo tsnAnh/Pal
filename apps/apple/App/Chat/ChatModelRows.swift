@@ -5,7 +5,7 @@ import PalDiagnostics
 import PalProtocol
 
 enum ChatNotice: Equatable {
-    case botMessage(senderName: String, body: String)
+    case botMessage(BotSender, body: String)
 }
 
 enum ChatRowGap: Equatable {
@@ -45,6 +45,19 @@ extension ChatModel {
         guard previous != nil, row.separator == nil, !row.showsUnreadDivider else { return .none }
         guard let sender = row.sender, sender == previous?.sender else { return .senderSwitch }
         return .sameSender
+    }
+
+    func noteArrivals(of sources: [ChatRowSource]) -> [String: Date] {
+        let now = Date()
+        var next: [String: Date] = [:]
+        for source in sources where source.item.timestamp == nil {
+            next[source.id] = arrivals[source.id] ?? (hasBaseline ? now : nil)
+        }
+        arrivals = next
+        return Dictionary(
+            sources.compactMap { source in next[source.id].map { (source.item.id, $0) } },
+            uniquingKeysWith: { first, _ in first }
+        )
     }
 
     static func dependsOnOutbox(_ item: TranscriptItem) -> Bool {

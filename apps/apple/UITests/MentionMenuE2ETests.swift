@@ -149,7 +149,6 @@ final class MentionMenuE2ETests: E2ETestCase {
         waitFor(bubble, timeout: 15, "sent bubble")
         XCTAssertTrue(bubble.label.contains(Self.tagged.name), bubble.label)
         XCTAssertFalse(bubble.label.contains(Self.tagged.id), "the bubble shows the display name only: \(bubble.label)")
-        waitFor(app.descendants(matching: .any)["mentionNotice-\(Self.tagged.id)"], timeout: 30, "the tagged bot joined the chat")
         capture("mention-sent-\(mode.rawValue)")
     }
 

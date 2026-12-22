@@ -118,6 +118,36 @@ def test_backfill_never_overwrites_what_the_live_ledger_recorded(alpha):
     assert _thread(alpha)[0][:4] == ("out", "message", "live text", "answered")
 
 
+def test_backfill_adds_fan_out_sends_to_a_ledger_an_earlier_import_already_completed(alpha):
+    from gateway.session_bot_threads_backfill import DONE_KEY, backfill
+    fan_out = ("e" * 64, "f" * 64)
+    beta = identity.outbound_local("beta", "beta", "Beta")
+    ledger.record_message(alpha, ledger.ExchangeKey.of(ledger.Direction.outbound, fan_out[0]), beta, "live text",
+                          status=ledger.Status.delivered, occurred_at=300.0)
+    _profile(alpha.parents[1], "gamma")
+    bot_mode_probe._reset_cache_for_tests()
+    store = open_persistence(profile_scope(home=alpha))
+    db = authority_session_db(SimpleNamespace(persistence=store))
+    try:
+        seed_messages(store, "chat", {"role": "assistant", "content": "", "timestamp": 300.0, "tool_calls": [{
+            "id": "call_fan", "type": "function", "function": {
+                "name": "message_agent", "arguments": json.dumps({"target": "beta,gamma", "message": "hi all"})}}]},
+            {"role": "tool", "tool_call_id": "call_fan", "timestamp": 300.0, "content": json.dumps({
+                "status": "queued", "process_id": "proc_fan", "fan_out": [
+                    {"to": "@beta", "status": "queued", "delivery_id": fan_out[0]},
+                    {"to": "@gamma", "status": "queued", "delivery_id": fan_out[1]}]})})
+        db._execute_write(lambda conn: conn.execute(
+            "INSERT INTO state_meta (key, value) VALUES (?, 'done')", (DONE_KEY,)))
+        assert asyncio.run(backfill(alpha, db)) is True
+        assert asyncio.run(backfill(alpha, db)) is False
+    finally:
+        store.close()
+    gamma = identity.outbound_local("gamma", "gamma", "Gamma")
+    sent = {thread.thread_id: [(m.body, m.status.value) for m in ledger.read_page(
+        alpha, thread.thread_id, PageRequest(limit=5)).messages] for thread in ledger.thread_summaries(alpha)}
+    assert sent == {beta.thread_id: [("live text", "delivered")], gamma.thread_id: [("hi all", "unknown")]}
+
+
 def test_a_ledger_write_from_another_process_moves_the_change_signal(tmp_path):
     from tui_gateway.change_watcher import _bot_thread_revision
     open_persistence(profile_scope(home=tmp_path)).close()
