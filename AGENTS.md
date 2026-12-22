@@ -104,4 +104,5 @@ per variant and a name → variant table (`terminal_backends/`, its table still 
 - faker-kit ~/AIProjects/faker-kit: Pi ~/.hermes/faker-kit/kit/hermes/install.sh --ref <sha> --no-gateway (resets kit edits); routines: event babysit only
 - Bot chats: reply to owner now, never queue; long work async
 - Claude-config tests: unset CLAUDE_CONFIG_DIR
+- Commits/pushes (lefthook): bash -c 'export HERMES_HOME=$(mktemp -d) HERMES_RUNTIME_DIR=$(mktemp -d); source ./activate; git commit …'
 - No E2E suites; prove changes with one real run
