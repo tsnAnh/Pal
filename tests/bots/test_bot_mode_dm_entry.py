@@ -11,11 +11,13 @@ Each test launches the real script under ``-I -S`` (no site-packages, no ``PYTHO
 PM-committed dependency record in a temp ``HERMES_HOME`` as the only way to reach the packages.
 """
 
+import contextlib
 import json
 import os
 import shlex
 import subprocess
 import sys
+import time
 from pathlib import Path
 
 import pytest
@@ -158,3 +160,28 @@ def test_reply_waiter_prints_the_reply_whatever_the_dependency_state(tmp_path, r
 
     assert result.returncode == 0, result
     assert result.stdout.splitlines() == ["Reply from @researcher on ssh-vps:", "pong"]
+
+
+def test_reply_wake_of_a_scheduled_run_starts_its_runner_and_waits_for_the_sender(tmp_path, committed_home):
+    home, env = committed_home
+    spec = tmp_path / "wake.json"
+    spec.write_text(json.dumps({"home": str(home), "job_id": "9526dbf9cf7c", "title": "Friction sweep",
+                                "label": "@researcher", "delivery_id": "a" * 32, "limit": 4000}), encoding="utf-8")
+    ran = tmp_path / "inner-runner-ran"
+    inner = [*BARE, "-c", "import pathlib, sys; pathlib.Path(sys.argv[1]).touch(); print('Build is green.')", str(ran)]
+
+    with subprocess.Popen([*BARE, str(RUNNER), "--reply-wake", str(spec), *inner], env=env, cwd=str(REPO.parent),
+                          stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True,
+                          encoding="utf-8", errors="replace") as waker:
+        try:
+            deadline = time.monotonic() + 60
+            while not ran.exists() and waker.poll() is None and time.monotonic() < deadline:
+                time.sleep(0.05)
+            with contextlib.suppress(subprocess.TimeoutExpired):
+                waker.wait(timeout=5)
+            still_waiting = waker.poll() is None
+        finally:
+            waker.kill()
+            output = waker.communicate()[0]
+
+    assert ran.exists() and still_waiting, output
