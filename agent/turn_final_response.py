@@ -12,6 +12,7 @@ import logging
 from typing import Any, Callable, Dict, Literal, Optional
 
 from agent.message_metadata import append_message
+from agent.interim_delivery import withhold_narration
 from agent.reasoning_promotion import answer_in_reasoning_capability
 from agent.repetition_guard import STOP_PATH_MIN_CHARS, is_runaway_repetition
 from agent.stream_delivery import publish_held_final_row, settle_handoff_hold
@@ -321,6 +322,7 @@ def finish_text_response(
             # Same sidecar as the final row: the wire copy must carry the promoted text, not only
             # ``reasoning_content``, or the continuation replays an empty assistant turn.
             interim_msg["api_content"] = final_response
+        withhold_narration(agent, interim_msg)
         append_message(messages, interim_msg)
         agent._emit_interim_assistant_message(interim_msg)
         append_message(messages, {

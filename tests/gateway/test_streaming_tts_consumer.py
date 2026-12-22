@@ -8,6 +8,7 @@ suppression, cancellation idempotency, and concurrent-turn isolation.
 
 from __future__ import annotations
 
+from agent.interim_delivery import InterimPolicy
 import asyncio
 import queue
 import threading
@@ -188,7 +189,7 @@ def gateway_tts_turn(monkeypatch, tmp_path):
         tts = StreamingTTSConsumer(adapter, "voice", {}, loop)
         ctx = TurnContext(
             streaming_tts_consumer_holder=[tts], user_config={},
-            resolve_display_setting=lambda *args: True, interim_assistant_messages_enabled=True,
+            resolve_display_setting=lambda *args: True, interim_policy=InterimPolicy.ALL,
             source=SimpleNamespace(platform=SimpleNamespace(value="realtime"), chat_id="voice"),
             _run_still_current=lambda: True,
         )

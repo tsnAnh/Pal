@@ -103,6 +103,7 @@ from gateway.platforms.base import (
 from gateway.platforms.api_server_run_idempotency import RunIdempotencyStore
 from gateway.platforms.api_server_response_store import ResponseStore
 from agent.i18n import t
+from agent.interim_delivery import InterimDelivery, InterimPolicy
 from agent.redact import redact_sensitive_text
 from agent.interrupt_compat import request_hard_interrupt
 from gateway.readiness import collect_runtime_readiness
@@ -2054,10 +2055,9 @@ class APIServerAdapter(OpenAICompatRoutesMixin, BasePlatformAdapter):
         session_model: Optional[str] = None, confirmed_runtime_lock: bool = False,
         room_dispatch: Optional[dict[str, Any]] = None,
         room_execution_policy: Optional[dict[str, Any]] = None) -> Any:
-        """Create an AIAgent from the gateway runtime config + platform toolsets.
-        ``gateway_session_key`` persists across transcripts (memory scope), unlike ``session_id``;
-        ``route`` / ``session_model`` are mutually exclusive; ``confirmed_runtime_lock`` beats the
-        session ``/model`` override, disables the fallback chain and fails closed."""
+        """Create an AIAgent from the gateway runtime config + platform toolsets. ``gateway_session_key``
+        persists across transcripts (memory scope), unlike ``session_id``; ``route`` / ``session_model`` are
+        mutually exclusive; ``confirmed_runtime_lock`` beats ``/model``, disables fallbacks and fails closed."""
         from run_agent import AIAgent
         from gateway.run import _checkpoint_agent_kwargs, _current_max_iterations, _load_gateway_config, GatewayRunner
         from tools.toolsets import _get_platform_tools
@@ -2071,10 +2071,9 @@ class APIServerAdapter(OpenAICompatRoutesMixin, BasePlatformAdapter):
         request_reasoning_config, request_service_tier = _request_reasoning_config(model_options), _request_service_tier(model_options)
         user_config = _load_gateway_config()
         enabled_toolsets = sorted(_get_platform_tools(user_config, "api_server"))
-        # Same gate the messaging gateway and TUI apply: ``display.interim_assistant_messages``
-        # off means no callback is installed, so mid-turn commentary never leaves the agent.
-        if not resolve_display_setting(user_config, "api_server", "interim_assistant_messages", True):
-            interim_assistant_callback = None
+        # As on the gateway and TUI: interim off installs no callback, so commentary never leaves the agent.
+        interim_policy = resolve_display_setting(user_config, "api_server", "interim_assistant_messages")
+        interim_assistant_callback = None if interim_policy is InterimPolicy.NONE else interim_assistant_callback
         max_iterations = _current_max_iterations()
         if room_dispatch is not None:
             from gateway.hosted_room_execution_policy import RoomExecutionPolicy
@@ -2110,6 +2109,7 @@ class APIServerAdapter(OpenAICompatRoutesMixin, BasePlatformAdapter):
         if request_service_tier is not _REQUEST_OPTION_MISSING:
             agent_kwargs["service_tier"] = request_service_tier
         agent = AIAgent(**agent_kwargs)
+        agent.interim_delivery = InterimDelivery(interim_policy)
         attach_primary_auth_failure(agent, failure_for_route(_primary_auth_failure, resolved_route, runtime_kwargs))
         route_source = (
             "session_model_lock" if confirmed_runtime_lock

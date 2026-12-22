@@ -16,6 +16,7 @@ import os
 from collections.abc import Mapping
 from typing import Any
 
+from agent.interim_delivery import InterimPolicy, parse_interim_policy
 from gateway.session_context import NON_MESSAGING_SESSION_SURFACES
 
 logger = logging.getLogger(__name__)
@@ -29,7 +30,7 @@ _GLOBAL_DEFAULTS: dict[str, Any] = {
     "tool_preview_length": 0,
     "streaming": None,  # None = follow top-level streaming config
     # Gateway-only assistant/status chatter; mobile platforms opt down to final-answer-first.
-    "interim_assistant_messages": True,
+    "interim_assistant_messages": InterimPolicy.ALL,
     "clarify_guard": True,
     "compact_replies": True,  # Slack-only. False explicitly restores live drafts and tool progress.
     "suppress_warning_notifications": False,
@@ -50,12 +51,12 @@ _GLOBAL_DEFAULTS: dict[str, Any] = {
 _TIER_HIGH = {
     "tool_progress": "all", "show_reasoning": False, "tool_preview_length": 40,
     "streaming": None,  # follow global
-    "interim_assistant_messages": True, "long_running_notifications": True, "busy_ack_detail": True,
+    "interim_assistant_messages": InterimPolicy.ALL, "long_running_notifications": True, "busy_ack_detail": True,
 }
 _TIER_MEDIUM = {**_TIER_HIGH, "tool_progress": "new"}
 _TIER_LOW = {
     **_TIER_HIGH, "tool_progress": "off", "streaming": False,
-    "interim_assistant_messages": False, "long_running_notifications": False, "busy_ack_detail": False,
+    "interim_assistant_messages": InterimPolicy.NONE, "long_running_notifications": False, "busy_ack_detail": False,
 }
 _TIER_MINIMAL = {**_TIER_LOW, "tool_preview_length": 0}
 
@@ -64,13 +65,15 @@ _TIER_MINIMAL = {**_TIER_LOW, "tool_preview_length": 0}
 _PLATFORM_DEFAULTS: dict[str, dict[str, Any]] = {
     "webhook": _TIER_MINIMAL,
     "api_server": {**_TIER_HIGH, "tool_preview_length": 0},
+    "desktop": {"interim_assistant_messages": InterimPolicy.FIRST},
+    "ios": {"interim_assistant_messages": InterimPolicy.FIRST},
 }
 
 _TIERS = {"high": _TIER_HIGH, "medium": _TIER_MEDIUM, "low": _TIER_LOW, "minimal": _TIER_MINIMAL}
 
 _EXTERNAL_CHAT_DEFAULTS: dict[str, Any] = {
     "tool_progress": "off", "long_running_notifications": False, "busy_ack_detail": False,
-    "busy_ack_enabled": False, "busy_steer_ack_enabled": False, "interim_assistant_messages": False,
+    "busy_ack_enabled": False, "busy_steer_ack_enabled": False, "interim_assistant_messages": InterimPolicy.NONE,
 }
 _NON_CHAT_SURFACES = NON_MESSAGING_SESSION_SURFACES | {"cron"}
 
@@ -314,7 +317,7 @@ _NORMALISERS: dict[str, Any] = {
     "tool_progress": _norm_tristate("all", "off", {"off", "new", "all", "verbose", "log"}),
     "show_reasoning": _norm_bool,
     "streaming": _norm_bool,
-    "interim_assistant_messages": _norm_bool,
+    "interim_assistant_messages": lambda value: parse_interim_policy(value) or InterimPolicy.NONE,
     "clarify_guard": _norm_bool,
     "suppress_warning_notifications": _norm_suppress_warning_notifications,
     "long_running_notifications": _norm_long_running,

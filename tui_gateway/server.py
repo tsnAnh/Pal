@@ -37,6 +37,7 @@ from utils import is_truthy_value
 from session_rules.session_ids import new_session_id
 from terminal_backends.local import hermes_subprocess_env
 from agent.fast_mode import STATIC_TIERS
+from agent.interim_delivery import InterimDelivery, InterimPolicy, parse_interim_policy
 from agent.replay_cleanup import canonicalize_replay_history
 from agent.reasoning_effort import session_effort_wire
 from agent.voice_turn_route import session_runtime_view
@@ -253,10 +254,15 @@ def _load_busy_input_mode() -> str:
     return raw if raw in {"queue", "steer", "interrupt"} else "interrupt"
 
 
+def _load_interim_policy() -> InterimPolicy:
+    """``display.interim_assistant_messages`` (default true; gateway parity)."""
+    return parse_interim_policy(_display_cfg().get("interim_assistant_messages", True)) or InterimPolicy.NONE
+
+
 def _load_interim_assistant_messages() -> bool:
-    """``display.interim_assistant_messages`` (default true); when false no ``interim_assistant_callback``
-    is installed, so tool-call/verify-on-stop interim text never becomes ``message.interim`` (gateway parity)."""
-    return is_truthy_value(_display_cfg().get("interim_assistant_messages", True))
+    """When false no ``interim_assistant_callback`` is installed, so tool-call/verify-on-stop interim text
+    never becomes ``message.interim``."""
+    return _load_interim_policy() is not InterimPolicy.NONE
 
 
 def _shutdown_sessions() -> None:

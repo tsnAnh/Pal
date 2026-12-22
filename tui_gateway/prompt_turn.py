@@ -814,7 +814,7 @@ def _invoke_agent(
     # ("Paris.\n\nNO"), so a marker is never shown or spoken (the client keeps streamed text
     # when message.complete is "").
     from gateway.display_markers import display_text
-    from gateway.response_filters import SilenceMarkerStreamHold
+    from gateway.response_filters import SilenceMarkerStreamHold, is_machinery_display_kind
     hold = SilenceMarkerStreamHold() if _is_bot_mode_session(session) else None
 
     def _stream(delta):
@@ -844,6 +844,8 @@ def _invoke_agent(
         _emit("message.interim", sid, {"text": text, "already_streamed": already_streamed})
     agent.interim_assistant_callback = (
         _interim_assistant_cb if _load_interim_assistant_messages() else None)
+    agent.interim_delivery = InterimDelivery(_load_interim_policy(), owner_turn=not (
+        is_machinery_display_kind(display_kind) or (turn_author or {}).get("is_bot")))
     # A synthesized turn is typed at turn START so a crash persist writes a timeline event,
     # not a raw user bubble; the post-turn stamp is the fallback for an older agent.
     from tui_gateway.session_history import _persist_turn_message

@@ -12,6 +12,7 @@ import hermes_yaml as yaml
 from agent.conversation_compression import COMPACTION_STATUS
 from agent.credits_tracker import AgentNotice
 from agent.i18n import t
+from agent.interim_delivery import InterimPolicy
 from gateway.config import GatewayConfig, HomeChannel, Platform, PlatformConfig
 from gateway.display_config import resolve_display_setting
 from gateway.platforms.base import SendResult
@@ -326,18 +327,19 @@ def test_api_server_display_defaults_are_unchanged():
     defaults = {key: resolve_display_setting({}, "api_server", key) for key in (
         "tool_progress", "long_running_notifications", "busy_ack_detail", "interim_assistant_messages")}
     assert defaults == {"tool_progress": "all", "long_running_notifications": True, "busy_ack_detail": True,
-                        "interim_assistant_messages": True}
+                        "interim_assistant_messages": InterimPolicy.ALL}
 
 
 @pytest.mark.parametrize("platform", [*(p.value for p in EXTERNAL), "relay", "a2a"])
 def test_external_chat_defaults_are_quiet_and_operator_values_still_win(platform):
     quiet = {"tool_progress": "off", "long_running_notifications": False, "busy_ack_detail": False,
-             "busy_ack_enabled": False, "busy_steer_ack_enabled": False, "interim_assistant_messages": False}
+             "busy_ack_enabled": False, "busy_steer_ack_enabled": False, "interim_assistant_messages": InterimPolicy.NONE}
     assert {key: resolve_display_setting({}, platform, key) for key in quiet} == quiet
     loud = {"tool_progress": "all", "long_running_notifications": True, "busy_ack_detail": True,
             "busy_ack_enabled": True, "busy_steer_ack_enabled": True, "interim_assistant_messages": True}
     for config in ({"display": loud}, {"display": {"platforms": {platform: loud}}}):
-        assert {key: resolve_display_setting(config, platform, key) for key in loud} == loud
+        assert ({key: resolve_display_setting(config, platform, key) for key in loud}
+                == {**loud, "interim_assistant_messages": InterimPolicy.ALL})
 
 
 @pytest.mark.asyncio

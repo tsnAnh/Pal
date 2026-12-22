@@ -22,6 +22,7 @@ from typing import TYPE_CHECKING, Any, Dict, List, Optional
 
 from agent.error_surface import NO_PROVIDER_CONFIGURED, no_provider_configured_surface
 from agent.i18n import t
+from agent.interim_delivery import InterimDelivery, InterimPolicy
 from agent.interrupt_compat import _accepts_keyword
 from agent.replay_cleanup import canonicalize_replay_history
 from agent.stream_diag import turn_trace_begin, turn_trace_mark, turn_trace_span
@@ -30,6 +31,7 @@ from gateway.config import Platform
 from gateway.display_config import is_external_chat, status_notices_enabled, uses_compact_slack_replies
 from gateway.display_markers import display_text
 from gateway.media_repair import repair_explicit_computer_use_media_paths
+from gateway.response_filters import is_machinery_display_kind
 from gateway.silent_reaction import take_accepted_reaction
 from gateway.platforms.base import _AUDIO_EXTS, BasePlatformAdapter
 from gateway.turn_context import TurnContext
@@ -88,6 +90,12 @@ _LEDGER_PASSTHROUGH_KEYS = (
 _FAILURE_DESCRIPTOR_KEYS = (
     "auth_kind", "free_tier", "free_plan_limit", "failure_retryable", "failure_resets_at",
     "usage_window_message", "primary_auth_failure")
+
+
+def _owner_turn(ctx: TurnContext, author: dict | None) -> bool:
+    """Whether a person started this turn: not a wake, a completion notice, or another bot."""
+    return not (ctx.scheduled_heartbeat or is_machinery_display_kind(ctx.persist_user_display_kind)
+                or getattr(ctx.source, "is_bot", False) is True or (author or {}).get("is_bot"))
 
 
 def _finite_viewer_turn() -> bool:
@@ -387,7 +395,7 @@ class TurnRunner(GatewayTurnProgressMixin, GatewaySessionAgentMixin):
         # A finite (`-z`, `chat -q`) viewer prints only the terminal reply, like the classic quiet
         # CLI that never wired commentary. Commentary it cannot see must not be recorded as a
         # delivery, or a final that arrives as commentary (codex app-server) suppresses the reply.
-        want_interim_messages = (bool(ctx.interim_assistant_messages_enabled) and not ctx.scheduled_heartbeat
+        want_interim_messages = (ctx.interim_policy is not InterimPolicy.NONE and not ctx.scheduled_heartbeat
                                  and not held and not _finite_viewer_turn())
         if want_stream_deltas or want_interim_messages:
             try:
@@ -1136,6 +1144,7 @@ class TurnRunner(GatewayTurnProgressMixin, GatewaySessionAgentMixin):
                 kwargs["turn_author"] = (api.get('turn_author') if api is not None else
                     admission_author.get() or {"id": ctx.source.user_id or None, "name": ctx.source.user_name or None,
                                                "is_bot": bool(getattr(ctx.source, "is_bot", False))})
+            agent.interim_delivery = InterimDelivery(ctx.interim_policy, _owner_turn(ctx, kwargs.get("turn_author")))
             if ctx.title_user_message is not None:
                 kwargs["title_user_message"] = ctx.title_user_message
             if observed_group_context:

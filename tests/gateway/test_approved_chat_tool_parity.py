@@ -1,3 +1,4 @@
+from agent.interim_delivery import InterimPolicy
 import os
 from pathlib import Path
 from types import SimpleNamespace
@@ -77,7 +78,7 @@ def _turn_agent(runner, source, *, session_key="k", posture=None):
     turn._runner = runner
     turn._ctx = SimpleNamespace(
         posture=posture, source=source, session_key=session_key, session_id=session_key, user_config={},
-        enabled_toolsets=["terminal"], disabled_toolsets=None, interim_assistant_messages_enabled=False,
+        enabled_toolsets=["terminal"], disabled_toolsets=None, interim_policy=InterimPolicy.NONE,
         _interrupt_depth=0, AIAgent=None)
     turn._skip_context_files = lambda platform_key: False
     turn._cached_sid_is_dead = lambda lock, cache: (None, False)

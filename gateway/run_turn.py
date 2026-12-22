@@ -16,6 +16,7 @@ import os
 import queue
 import threading
 import time
+from agent.interim_delivery import InterimPolicy
 from agent.i18n import t
 from agent.session_activity import format_iteration_progress
 from agent.turn_failure_copy import FAILED_TURN_DISPLAY_KIND, FAILED_TURN_NOTICE, PARTIAL_FAILED_TURN_NOTICE
@@ -841,10 +842,9 @@ class GatewayTurnMixin(GatewayBackgroundMixin, GatewayTurnPrepareMixin, GatewayT
         )
         # "log" mode: tool calls go to ~/.hermes/logs/tool_calls.log instead of the chat. Gateway-only.
         log_mode_enabled = progress_mode == "log" and not is_webhook
-        # Interim assistant messages and thinking_progress are independent of tool progress (same
-        # queue).
-        interim_assistant_messages_mode = _display_surface_mode("interim_assistant_messages", default=True)
-        interim_assistant_messages_enabled = not is_webhook and not quiet and interim_assistant_messages_mode != "off"
+        # Interim messages and thinking_progress are independent of tool progress (same queue).
+        interim_policy = (InterimPolicy.NONE if is_webhook or quiet else
+                          resolve_display_setting(user_config, platform_key, "interim_assistant_messages"))
         _thinking_enabled = _display_surface_mode("thinking_progress", default=False) != "off" and not quiet
         # Native task cards need a queue even when Slack's default quiets text progress.
         # Compact Slack replies and bot-peer turns suppress cards along with other progress.
@@ -866,7 +866,7 @@ class GatewayTurnMixin(GatewayBackgroundMixin, GatewayTurnPrepareMixin, GatewayT
             tool_progress_enabled=tool_progress_enabled, _live_status_mode=_live_status_mode,
             _live_status_adapter=_live_status_adapter, log_mode_enabled=log_mode_enabled,
             log_queue=queue.Queue() if log_mode_enabled else None,
-            interim_assistant_messages_enabled=interim_assistant_messages_enabled,
+            interim_policy=interim_policy,
             _thinking_enabled=_thinking_enabled, _native_slack_task_cards=_native_slack_task_cards,
             needs_progress_queue=tool_progress_enabled or _thinking_enabled or _native_slack_task_cards,
             _generic_status_phrase=_generic_status_phrase,
@@ -877,7 +877,7 @@ class GatewayTurnMixin(GatewayBackgroundMixin, GatewayTurnPrepareMixin, GatewayT
         "_live_status_adapter", "_live_status_mode", "_thinking_enabled", "progress_mode",
         "progress_grouping", "tool_progress_enabled", "log_queue", "resolve_display_setting",
         "user_config", "enabled_toolsets", "disabled_toolsets", "log_mode_enabled",
-        "interim_assistant_messages_enabled", "needs_progress_queue", "_native_slack_task_cards",
+        "interim_policy", "needs_progress_queue", "_native_slack_task_cards",
     )
 
     def _run_agent_build_turn_context(

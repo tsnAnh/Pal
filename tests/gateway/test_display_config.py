@@ -1,4 +1,7 @@
 """Tests for gateway.display_config — per-platform display/verbosity resolver."""
+import pytest
+
+from agent.interim_delivery import InterimPolicy
 
 # ---------------------------------------------------------------------------
 # Resolver: resolution order
@@ -120,7 +123,7 @@ class TestYAMLNormalisation:
             }
         }
         assert resolve_display_setting(config, "whatsapp", "thinking_progress") is False
-        assert resolve_display_setting(config, "whatsapp", "interim_assistant_messages") is False
+        assert resolve_display_setting(config, "whatsapp", "interim_assistant_messages") is InterimPolicy.NONE
         assert resolve_display_setting(config, "whatsapp", "long_running_notifications") == "generic"
 
     def test_thinking_progress_string_false_normalised_to_false(self):
@@ -269,3 +272,16 @@ class TestCleanupProgress:
                 }
             }
             assert resolve_display_setting(config, "telegram", "cleanup_progress") is True, val
+
+
+@pytest.mark.parametrize(("platform", "policy"), [
+    ("desktop", InterimPolicy.FIRST), ("ios", InterimPolicy.FIRST), ("api_server", InterimPolicy.ALL),
+    ("cli", InterimPolicy.ALL), ("tui", InterimPolicy.ALL), ("telegram", InterimPolicy.NONE),
+])
+def test_app_surfaces_show_one_opening_unless_configured_otherwise(platform, policy):
+    from gateway.display_config import resolve_display_setting
+
+    assert resolve_display_setting({}, platform, "interim_assistant_messages") is policy
+    for value, chosen in ((True, InterimPolicy.ALL), (False, InterimPolicy.NONE), ("first", InterimPolicy.FIRST)):
+        config = {"display": {"interim_assistant_messages": value}}
+        assert resolve_display_setting(config, platform, "interim_assistant_messages") is chosen

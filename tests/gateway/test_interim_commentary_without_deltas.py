@@ -14,6 +14,7 @@ nothing but the final reply. Commentary must go to ``on_commentary()`` unless
 this consumer really did accept the deltas.
 """
 
+from agent.interim_delivery import InterimPolicy
 import asyncio
 from types import SimpleNamespace
 
@@ -61,7 +62,7 @@ def _turn_runner(
         streaming_tts_consumer_holder=[None],
         stream_consumer_holder=[None],
         user_config={},
-        interim_assistant_messages_enabled=True,
+        interim_policy=InterimPolicy.ALL,
         scheduled_heartbeat=False,
         resolve_display_setting=lambda *_a, **_kw: None,
         source=SimpleNamespace(platform=platform, chat_id="42"),
