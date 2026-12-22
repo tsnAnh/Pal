@@ -3,6 +3,8 @@ import Foundation
 
 public enum ViewerAction: Sendable, Equatable, CaseIterable {
     case edit
+    case share
+    case copy
     case download
     case openInBrowser
     case close
@@ -13,7 +15,7 @@ public enum ViewerContent: Sendable, Equatable {
 
     public var actions: [ViewerAction] {
         switch self {
-        case .image: [.edit, .download, .close]
+        case .image: [.edit, .share, .copy, .download, .close]
         }
     }
 }

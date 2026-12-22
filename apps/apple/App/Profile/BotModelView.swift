@@ -28,7 +28,7 @@ struct BotModelView: View {
         switch picking {
         case .primary: return String(localized: "Choose a model")
         case .fallback: return String(localized: "Add a backup model")
-        case nil: return String(localized: "Model, effort and backups")
+        case nil: return BotProfileWording.modelRow
         }
     }
 
@@ -68,7 +68,7 @@ struct BotModelView: View {
     private var stepContent: some View {
         #if os(macOS)
         if addingKey {
-            MacModelProvidersSection(hub: hub, embedded: true)
+            ModelProvidersScreen(hub: hub, embedded: true)
         } else if let mode = picking {
             BotModelPicker(model: model, mode: mode == .primary ? .primary : .fallback, addKey: { addingKey = true }, finish: { picking = nil })
         } else {

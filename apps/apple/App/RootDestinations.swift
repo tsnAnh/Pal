@@ -39,7 +39,8 @@ extension RootView {
             } content: {
                 BotThreadView(model: $0)
             }
-        default:
+        case .library, .routines, .computer,
+             .slack, .discord, .telegram, .botModel, .botKeys, .botVault, .messagingSettings, .channels, .kanban:
             toolDestination(route)
         }
     }
@@ -71,8 +72,10 @@ extension RootView {
                     spec: bot?.spec
                 )
             }
-        default:
+        case .slack, .discord, .telegram, .botModel, .botKeys, .botVault, .messagingSettings, .channels, .kanban:
             channelDestination(route)
+        case .chat, .room, .botProfile, .botThread:
+            EmptyView()
         }
     }
 
@@ -126,7 +129,7 @@ extension RootView {
             ModelHost {
                 BotKeysModel(service: bots.services.keys, profile: name, surfaces: bots.services.surfaces)
             } content: {
-                BotKeysScreen(model: $0, displayName: displayName)
+                BotKeysScreen(model: $0, displayName: displayName, spec: roster.bot(named: name)?.spec)
             }
         case .botVault(let name):
             VaultScreen(hub: hub, profile: name, back: router.pop)
@@ -142,7 +145,7 @@ extension RootView {
             channelsDestination(name)
         case .kanban:
             KanbanPushedSurface(connection: model, roster: roster, back: router.pop)
-        default:
+        case .chat, .room, .botProfile, .botThread, .library, .routines, .computer:
             EmptyView()
         }
     }

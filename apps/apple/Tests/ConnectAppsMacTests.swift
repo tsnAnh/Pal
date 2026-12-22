@@ -69,38 +69,54 @@ struct ConnectAppsMacTests {
 
     @Test func sectionsAreBuiltOncePerDataChangeAndRowsAreFilteredFromTheCache() throws {
         let model = try makeModel(sample)
-        for _ in 0..<6 { _ = model.macState }
+        for _ in 0..<6 { _ = model.workbench }
         #expect(model.sectionBuilds == 1)
         #expect(model.rowBuilds == 1)
 
         model.query = "git"
-        for _ in 0..<3 { _ = model.macState }
+        for _ in 0..<3 { _ = model.workbench }
         #expect(model.sectionBuilds == 2)
         #expect(model.rowBuilds == 1)
 
         model.selectChip(.category("Finance"))
-        for _ in 0..<3 { _ = model.macState }
+        for _ in 0..<3 { _ = model.workbench }
         #expect(model.sectionBuilds == 3)
         #expect(model.rowBuilds == 1)
 
         model.busy.insert("github")
-        _ = model.macState
-        _ = model.macState
+        _ = model.workbench
+        _ = model.workbench
         #expect(model.rowBuilds == 2)
         #expect(model.sectionBuilds == 4)
     }
 
-    @Test func connectedAppsLeadTheGridInTheirOwnSectionAndStayBehindTheCount() throws {
+    @Test func connectedAppsSitOnTheDeskAndLeaveTheShelves() throws {
         let model = try makeModel(sample)
-        let state = model.macState
-        #expect(state.sections.first?.section.kind == .connected)
-        #expect(state.sections.first?.entries.map(\.app.id) == ["slack"])
-        #expect(!state.sections.dropFirst().flatMap { $0.entries.map(\.app.id) }.contains("slack"))
-        #expect(state.installed.contains { $0.id == "slack" })
-        #expect(state.sections.dropFirst().first?.section.kind == .needsAttention)
-        #expect(!state.sections.map(\.section.title).contains("Recommended for you"))
-        #expect(!state.sections.map(\.section.title).contains("Bot templates"))
-        #expect(state.installed.allSatisfy { $0.countLine == "1 connector" })
+        let workbench = model.workbench
+        #expect(Set(workbench.desk.map(\.app.id)) == ["slack", "linear"])
+        let shelved = workbench.sections.flatMap { $0.entries.map(\.app.id) }
+        #expect(Set(shelved) == ["github", "sentry", "stripe"])
+        #expect(workbench.needsSignIn == 1)
+        let tile = ConnectDeskSummary(catalog: model.catalog, context: model.deskContext)
+        #expect(tile.onDesk == workbench.desk.count)
+        #expect(tile.needsSignIn == workbench.needsSignIn)
+        #expect(workbench.installed.first { $0.id == "linear" }?.needsSignIn == true)
+        #expect(!workbench.sections.map(\.section.title).contains("Featured"))
+    }
+
+    @Test func searchKeepsConnectedAppsInTheResults() throws {
+        let model = try makeModel(sample)
+        model.query = "slack"
+        let results = model.workbench.sections.flatMap { $0.entries.map(\.app.id) }
+        #expect(results == ["slack"])
+    }
+
+    @Test func aFailedRefreshKeepsTheCachedCatalogAndFlagsTheFailure() async throws {
+        let model = try makeModel(sample)
+        #expect(!model.refreshFailed)
+        await model.reload()
+        #expect(model.refreshFailed)
+        #expect(model.catalog.apps.count == sample.count)
     }
 
     @Test func escapeIsBackOnTheConnectedScreenAndClosesTheDialogOnTheMainScreen() throws {

@@ -34,7 +34,7 @@ private struct MacImageViewer: View {
         ViewerShell(
             title: state.title,
             actions: state.content.actions,
-            disabled: loadedImage == nil ? [.download] : [],
+            disabled: loadedImage == nil ? [.share, .copy, .download] : [],
             perform: perform
         ) {
             ViewerContentView(content: state.content, state: state, loaded: $loaded, step: step)
@@ -61,31 +61,10 @@ private struct MacImageViewer: View {
     }
 
     private var composerView: some View {
-        ChatComposer(
-            botName: model.bot.displayName,
-            accent: model.chatAccent,
-            answersQuestion: false,
-            attachments: model.attachments,
-            slashItems: model.slashItems,
-            refreshSlashItems: { model.refreshSlashItems() },
-            fileRefResult: model.fileRefResult,
-            loadFileRefs: { model.loadFileRefs(word: $0) },
-            replyTarget: nil,
-            cancelReply: {},
-            canSend: model.canSendAttachments,
-            dictation: dictation,
-            draft: $composer.draft,
-            focused: $composerFocused,
-            send: { _, _ in submit() },
-            openVoiceMode: nil,
-            removeAttachment: { model.removeViewerAttachment($0) },
-            attachPhotos: attach.photos,
-            attachCapture: attach.capture,
-            attach: attach.intake,
-            prompt: composer.placeholder(title: state.title),
-            clearGlass: true
+        ViewerComposerBar(
+            model: model, attach: attach, title: state.title, composer: $composer, dictation: dictation,
+            focused: $composerFocused, removeAttachment: { model.removeViewerAttachment($0) }, submit: submit
         )
-        .frame(maxWidth: 680)
     }
 
     private func perform(_ action: ViewerAction) {
@@ -94,6 +73,10 @@ private struct MacImageViewer: View {
             composer.edit(state.current)
             _ = model.stageViewerImage(state.current)
             composerFocused = true
+        case .share:
+            if let loadedImage { ImageActions.share(loadedImage) }
+        case .copy:
+            if let loadedImage { ImageActions.copy(loadedImage) }
         case .download:
             if let loadedImage { ImageActions.save(loadedImage, suggestedName: state.current.reference.name) }
         case .close:

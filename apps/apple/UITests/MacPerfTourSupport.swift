@@ -148,7 +148,6 @@ class MacPerfTourCase: BotProfileTestCase {
             ("roomDetailsSheet", { self.tap(self.button("roomDetailsSheet-close")) }),
             ("newRoutineSheet", { self.tap(self.button("newRoutineSheet-close")) }),
             ("searchScreen", escape),
-            ("macDialog", escape),
             ("accountMenu", escape),
             ("messageContextMenu", escape),
             ("kanbanBody", escape),

@@ -49,7 +49,7 @@ final class ConnectAppsPhoneE2ETests: ConnectAppsTestCase {
         waitFor(element(app, id: "connectAppsChips"), timeout: 20, "chip row")
         waitFor(app.buttons["connectApps-close"], timeout: 10, "close button")
         waitFor(element(app, id: "connectAppsSearch"), timeout: 10, "floating search")
-        XCTAssertTrue(app.staticTexts["Connect apps"].exists, "title")
+        XCTAssertTrue(app.staticTexts["Apps"].exists, "title")
     }
 
     private func selectChips(_ app: XCUIApplication) {
@@ -104,8 +104,8 @@ final class ConnectAppsPhoneE2ETests: ConnectAppsTestCase {
 
     private func openInstalledAndBack(_ app: XCUIApplication) {
         let installed = app.buttons["connectAppsInstalledButton"]
-        waitFor(installed, timeout: 20, "N connected pill")
-        waitLabel(installed, contains: "connected")
+        waitFor(installed, timeout: 20, "N apps pill")
+        waitLabel(installed, contains: "app")
         installed.tap()
         waitFor(element(app, id: "connectAppsInstalled"), timeout: 10, "manage screen")
         waitFor(element(app, id: "connectInstalled-connector:deepwiki"), timeout: 10, "connected Deepwiki row")

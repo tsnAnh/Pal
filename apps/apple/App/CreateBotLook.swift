@@ -4,44 +4,107 @@ import SwiftUI
 struct BotLookMetrics {
     let shapeCell: CGFloat
     let shapeAvatar: CGFloat
+    let shapeColumns: Int
     let swatch: CGFloat
-    let swatchCell: CGFloat
+    let swatchColumns: Int
+    let swatchPitch: CGFloat
+    let previewTile: CGFloat
+    let previewAvatar: CGFloat
+    let previewRadius: CGFloat
+    let fieldHeight: CGFloat
+    let cardRadius: CGFloat
+    let rowHeight: CGFloat
+    let rowInset: CGFloat
+    let style: BotFormStyle
+    let usesControlCardInLight: Bool
 
-    static let phone = BotLookMetrics(shapeCell: 56, shapeAvatar: 40, swatch: 32, swatchCell: 48)
-    static let mac = BotLookMetrics(shapeCell: 44, shapeAvatar: 32, swatch: 24, swatchCell: 32)
+    static let phone = BotLookMetrics(
+        shapeCell: 40, shapeAvatar: 32, shapeColumns: 7, swatch: 30, swatchColumns: 6, swatchPitch: 44,
+        previewTile: 78, previewAvatar: 62, previewRadius: 22, fieldHeight: 50, cardRadius: 16, rowHeight: 48, rowInset: 14,
+        style: .sheet, usesControlCardInLight: false
+    )
+    static let mac = BotLookMetrics(
+        shapeCell: 46, shapeAvatar: 34, shapeColumns: 9, swatch: 28, swatchColumns: BotLookCatalog.swatches.count, swatchPitch: 28,
+        previewTile: 72, previewAvatar: 58, previewRadius: 20, fieldHeight: 44, cardRadius: 12, rowHeight: 40, rowInset: 12,
+        style: .panel, usesControlCardInLight: true
+    )
 
-    var swatchRing: CGFloat { swatch + 8 }
+    static let shapePitchGap: CGFloat = 6
+    var shapePitch: CGFloat { shapeCell + Self.shapePitchGap }
+
+    var shapeRowLengths: [Int] { Self.rowLengths(count: BotLookCatalog.shapes.count, columns: shapeColumns) }
+    var swatchRowLengths: [Int] { Self.rowLengths(count: BotLookCatalog.swatches.count, columns: swatchColumns) }
+
+    private static func rowLengths(count: Int, columns: Int) -> [Int] {
+        stride(from: 0, to: count, by: columns).map { min(columns, count - $0) }
+    }
 }
 
 struct BotLookGridLayout: Layout {
     let columns: Int
-    var centersLastRow = false
+    let cell: CGSize
+    let pitch: CGFloat
 
     func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
-        let cell = cellSize(proposal: proposal, subviews: subviews)
         let rows = (subviews.count + columns - 1) / columns
-        return CGSize(width: cell.width * CGFloat(columns), height: cell.height * CGFloat(rows))
+        let height = CGFloat(max(rows, 1) - 1) * pitch + cell.height
+        return CGSize(width: proposal.width ?? cell.width * CGFloat(columns), height: height)
     }
 
     func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
-        let cell = CGSize(width: bounds.width / CGFloat(columns), height: cellSize(proposal: proposal, subviews: subviews).height)
+        let span = columns > 1 ? (bounds.width - cell.width) / CGFloat(columns - 1) : 0
         for (index, subview) in subviews.enumerated() {
-            let row = index / columns
-            let rowCount = min(columns, subviews.count - row * columns)
-            let inset = centersLastRow ? CGFloat(columns - rowCount) * cell.width / 2 : 0
-            let origin = CGPoint(
-                x: bounds.minX + inset + CGFloat(index % columns) * cell.width,
-                y: bounds.minY + CGFloat(row) * cell.height
+            let center = CGPoint(
+                x: bounds.minX + cell.width / 2 + CGFloat(index % columns) * span,
+                y: bounds.minY + cell.height / 2 + CGFloat(index / columns) * pitch
             )
-            subview.place(at: CGPoint(x: origin.x + cell.width / 2, y: origin.y + cell.height / 2), anchor: .center, proposal: ProposedViewSize(cell))
+            subview.place(at: center, anchor: .center, proposal: ProposedViewSize(cell))
         }
     }
+}
 
-    private func cellSize(proposal: ProposedViewSize, subviews: Subviews) -> CGSize {
-        let ideal = subviews.map { $0.sizeThatFits(.unspecified) }
-        let height = ideal.map(\.height).max() ?? 0
-        let natural = ideal.map(\.width).max() ?? 0
-        return CGSize(width: proposal.width.map { $0 / CGFloat(columns) } ?? natural, height: height)
+extension BotLookMetrics {
+    func ring(for hex: String) -> Color {
+        guard let color = AvatarColor(css: hex), !color.isWhite else { return PalTokens.textPrimary }
+        return color.swiftUIColor
+    }
+}
+
+private struct BotLookCardBackground: ViewModifier {
+    let metrics: BotLookMetrics
+
+    @Environment(\.colorScheme) private var colorScheme
+
+    func body(content: Content) -> some View {
+        let fill = metrics.usesControlCardInLight && colorScheme == .light ? PalTokens.control : PalTokens.elevated
+        content.background(fill, in: RoundedRectangle(cornerRadius: metrics.cardRadius, style: .continuous))
+    }
+}
+
+extension View {
+    func botLookCard(_ metrics: BotLookMetrics) -> some View { modifier(BotLookCardBackground(metrics: metrics)) }
+}
+
+struct BotLookCard<Content: View>: View {
+    let title: LocalizedStringKey
+    let metrics: BotLookMetrics
+    var bottomPadding: CGFloat = 10
+    @ViewBuilder let content: Content
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text(title)
+                .font(metrics.style.captionFont.weight(.medium))
+                .foregroundStyle(PalTokens.textTertiary)
+                .padding(.leading, 2)
+                .accessibilityHidden(true)
+            content
+        }
+        .padding(.horizontal, 12)
+        .padding(.top, 12)
+        .padding(.bottom, bottomPadding)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .botLookCard(metrics)
     }
 }
 
@@ -51,7 +114,9 @@ struct CreateBotShapeGrid: View {
     var showsKeyboardFocus = false
 
     var body: some View {
-        BotLookGridLayout(columns: 5, centersLastRow: true) {
+        BotLookGridLayout(
+            columns: metrics.shapeColumns, cell: CGSize(width: metrics.shapeCell, height: metrics.shapeCell), pitch: metrics.shapePitch
+        ) {
             ForEach(BotLookCatalog.shapes, id: \.self) { kind in cell(kind) }
         }
         .accessibilityElement(children: .contain)
@@ -61,7 +126,8 @@ struct CreateBotShapeGrid: View {
 
     private func cell(_ kind: BlobKind) -> some View {
         let selected = kind == model.shape
-        let frame = RoundedRectangle(cornerRadius: 12, style: .continuous)
+        let frame = RoundedRectangle(cornerRadius: 13, style: .continuous)
+        let ring = metrics.ring(for: model.colorHex)
         let spec = BotAvatarSpec(
             name: model.seed,
             meta: BotAvatarMeta(shape: BotLookCatalog.shapeString(seed: model.seed, kind: kind), color: model.colorHex, custom: true)
@@ -69,8 +135,11 @@ struct CreateBotShapeGrid: View {
         return Button { model.shape = kind } label: {
             BotAvatarView(spec: spec, size: metrics.shapeAvatar, animated: false)
                 .frame(width: metrics.shapeCell, height: metrics.shapeCell)
+                .background {
+                    if selected { frame.fill(ring.opacity(0.12)) }
+                }
                 .overlay {
-                    if selected { frame.strokeBorder(PalTokens.textPrimary, lineWidth: 2) }
+                    if selected { frame.strokeBorder(ring, lineWidth: 2) }
                 }
                 .overlay {
                     if selected, showsKeyboardFocus { frame.inset(by: -3).strokeBorder(PalTokens.link, lineWidth: 2) }
@@ -87,15 +156,17 @@ struct CreateBotShapeGrid: View {
 struct CreateBotSwatchGrid: View {
     @Bindable var model: CreateBotModel
     let metrics: BotLookMetrics
-    let columns: Int
     var showsKeyboardFocus = false
 
     @Environment(\.hermesTheme) private var theme
 
     var body: some View {
-        BotLookGridLayout(columns: columns) {
+        BotLookGridLayout(
+            columns: metrics.swatchColumns, cell: CGSize(width: metrics.swatch, height: metrics.swatch), pitch: metrics.swatchPitch
+        ) {
             ForEach(BotLookCatalog.swatches) { option in cell(option) }
         }
+        .padding(.horizontal, 4)
         .accessibilityElement(children: .contain)
         .accessibilityLabel(Text("Colour"))
         .accessibilityIdentifier("botColourPicker")
@@ -104,41 +175,28 @@ struct CreateBotSwatchGrid: View {
     private func cell(_ option: BotLookCatalog.Swatch) -> some View {
         let selected = option.hex.caseInsensitiveCompare(model.colorHex) == .orderedSame
         let color = AvatarColor(css: option.hex)
+        let ring = metrics.ring(for: option.hex)
         return Button { model.colorHex = option.hex } label: {
             ZStack {
-                Circle().fill(color?.swiftUIColor ?? .gray).frame(width: metrics.swatch, height: metrics.swatch)
+                Circle().fill(color?.swiftUIColor ?? .gray)
                     .overlay {
                         if color?.isWhite == true {
                             Circle().strokeBorder(Color(theme.palette.separator), lineWidth: PalMetrics.separatorThickness)
                         }
                     }
                 if selected {
-                    Circle().strokeBorder(PalTokens.textPrimary, lineWidth: 2).frame(width: metrics.swatchRing, height: metrics.swatchRing)
+                    Circle().strokeBorder(ring, lineWidth: 2).frame(width: metrics.swatch + 10, height: metrics.swatch + 10)
                 }
                 if selected, showsKeyboardFocus {
-                    Circle().strokeBorder(PalTokens.link, lineWidth: 2).frame(width: metrics.swatchRing + 6, height: metrics.swatchRing + 6)
+                    Circle().strokeBorder(PalTokens.link, lineWidth: 2).frame(width: metrics.swatch + 16, height: metrics.swatch + 16)
                 }
             }
-            .frame(width: metrics.swatchCell, height: metrics.swatchCell)
-            .contentShape(Circle())
+            .frame(width: metrics.swatch, height: metrics.swatch)
+            .contentShape(Circle().inset(by: -6))
         }
         .buttonStyle(.plain)
         .accessibilityLabel(Text(BotLookCatalog.swatchAccessibilityLabel(option, isSelected: false)))
         .accessibilityAddTraits(selected ? .isSelected : [])
         .accessibilityIdentifier("botSwatch-\(option.hex.dropFirst())")
-    }
-}
-
-struct BotLookCaption: View {
-    let title: LocalizedStringKey
-    let style: BotFormStyle
-    var alignment: Alignment = .leading
-
-    var body: some View {
-        Text(title)
-            .font(style.captionFont.weight(.medium))
-            .foregroundStyle(PalTokens.textSecondary)
-            .frame(maxWidth: .infinity, alignment: alignment)
-            .accessibilityHidden(true)
     }
 }

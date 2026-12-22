@@ -1,0 +1,90 @@
+import SwiftUI
+
+struct SettingsContext {
+    let hub: SettingsHub
+    let hostPool: DeviceHostPool
+    var apps = AppsRequest()
+    let open: (SettingsDestination) -> Void
+    let back: () -> Void
+
+    var connection: ConnectionModel { hub.connection }
+}
+
+struct SettingsDestinationView: View {
+    let destination: SettingsDestination
+    let context: SettingsContext
+
+    private var hub: SettingsHub { context.hub }
+    private var connection: ConnectionModel { context.connection }
+    private var back: () -> Void { context.back }
+
+    var body: some View {
+        #if os(macOS)
+        if destination.macPage != destination {
+            SettingsDestinationView(destination: destination.macPage, context: context)
+        } else {
+            content
+        }
+        #else
+        content
+        #endif
+    }
+
+    @ViewBuilder
+    private var content: some View {
+        switch destination {
+        case .general:
+            #if os(macOS)
+            MacGeneralSection(hub: hub, connection: connection, open: context.open)
+            #else
+            EmptyView()
+            #endif
+        case .account: AccountScreen(hub: hub, connection: connection, open: context.open, back: back)
+        case .changePassword:
+            #if os(macOS)
+            EmptyView()
+            #else
+            ChangePasswordScreen(hub: hub, connection: connection, back: back)
+            #endif
+        case .apps: SettingsAppsHost(request: context.apps)
+        case .usage: UsageScreen(hub: hub, back: back)
+        case .botModels: BotModelsScreen(hub: hub, back: back)
+        case .modelProviders: ModelProvidersScreen(hub: hub, back: back)
+        case .speechMemory: SpeechMemoryScreen(hub: hub, back: back)
+        case .importMemory: ImportMemoryScreen(hub: hub, back: back)
+        case .timeZone: TimeZoneScreen(hub: hub, back: back)
+        case .codemode: CodemodeScreen(hub: hub, back: back)
+        case .botComputer:
+            #if os(macOS)
+            MacComputerSection(hub: hub, connection: connection)
+            #else
+            BotComputerScreen(hub: hub, back: back)
+            #endif
+        case .vault: VaultScreen(hub: hub, back: back)
+        case .hostUpdate: HostUpdateScreen(hub: hub, back: back)
+        case .hermesService: PalServiceScreen(hub: hub, back: back)
+        case .publicAccess: PublicAccessScreen(hub: hub, back: back)
+        case .hostKit: HostKitScreen(hub: hub, back: back)
+        case .claudeLogin: ClaudeLoginScreen(hub: hub, back: back)
+        case .githubToken: GitHubTokenScreen(hub: hub, back: back)
+        case .devices: DevicesScreen(hub: hub, connection: connection, back: back)
+        case .notifications, .botNotifications: BotNotificationsScreen(hub: hub, back: back)
+        case .appearance: AppearanceScreen(back: back)
+        case .shortcuts:
+            #if os(macOS)
+            MacShortcutSettingsSection()
+            #else
+            EmptyView()
+            #endif
+        case .updates:
+            #if os(macOS)
+            MacUpdatesSection()
+            #else
+            EmptyView()
+            #endif
+        case .feedback: FeedbackScreen(connection: connection, back: back)
+        case .diagnostics: DiagnosticsScreen(back: back)
+        case .dataSharing: DataSharingScreen(hub: hub, back: back)
+        }
+    }
+}

@@ -196,7 +196,7 @@ private struct ConnectorDetailsChrome: ViewModifier {
             .accessibilityIdentifier("connectorDetails")
             .padding(.top, MacMetrics.topBarHeight)
             .overlay(alignment: .top) {
-                ConnectMacTitleBar(title: String(localized: "Connect apps"), trailing: { EmptyView() })
+                ConnectMacTitleBar(title: String(localized: "Apps"), trailing: { EmptyView() })
             }
             .overlay(alignment: .topLeading) {
                 SheetGlassButton(leading: .back, clear: true, accessibilityIdentifier: "connectorDetailsBack", action: back)

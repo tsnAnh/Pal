@@ -78,22 +78,39 @@ struct FaultSummary: View {
                 .foregroundStyle(Color(theme.palette.textSecondary))
                 .fixedSize(horizontal: false, vertical: true)
                 .accessibilityIdentifier("diagnosticsReason")
-            Text(summaryLine)
-                .hermesText(.rowSubtitle)
-                .foregroundStyle(Color(theme.palette.textSecondary))
-                .accessibilityIdentifier("diagnosticsTrace")
+            facts
             if record.reported {
                 Label(DiagnosticsCopy.reported, palIcon: "checkmark.circle", ink: .secondary)
                     .hermesText(.rowSubtitle)
                     .foregroundStyle(Color(theme.palette.textSecondary))
+                    .padding(.top, 2)
                     .accessibilityIdentifier("diagnosticsReported")
             }
         }
     }
 
-    private var summaryLine: String {
-        [record.reason, record.code.map { "\($0)" }, "trace \(record.trace)", record.gatewayVersion.map { "gateway \($0)" }]
-            .compactMap { $0 }.joined(separator: " · ")
+    private var facts: some View {
+        Grid(alignment: .leading, horizontalSpacing: 16, verticalSpacing: 4) {
+            fact(String(localized: "Reason"), record.reason)
+            if let code = record.code { fact(String(localized: "Code"), "\(code)") }
+            fact(String(localized: "Trace"), record.trace, identifier: "diagnosticsTrace")
+            if let version = record.gatewayVersion { fact(String(localized: "Gateway"), version) }
+        }
+        .padding(.top, 4)
+    }
+
+    private func fact(_ label: String, _ value: String, identifier: String? = nil) -> some View {
+        GridRow {
+            Text(label)
+                .hermesText(.rowSubtitle)
+                .foregroundStyle(Color(theme.palette.textSecondary))
+            Text(value)
+                .font(.system(.footnote, design: .monospaced))
+                .foregroundStyle(Color(theme.palette.textPrimary))
+                .textSelection(.enabled)
+        }
+        .accessibilityElement(children: .combine)
+        .accessibilityIdentifier(identifier ?? "diagnosticsFact-\(label)")
     }
 }
 
@@ -162,38 +179,19 @@ struct DiagnosticsScreen: View {
     @State private var model = DiagnosticsModel()
     @State private var confirmingClear = false
 
+    private var isEmpty: Bool { model.records?.isEmpty ?? true }
+
     var body: some View {
         SettingsPage(
             title: DiagnosticsCopy.title, identifier: "diagnosticsScreen", back: back,
-            trailing: {
-                Menu {
-                    Button { Pasteboard.string = model.allText } label: { Label(DiagnosticsCopy.copyAll, palIcon: "doc.on.doc") }
-                        .accessibilityIdentifier("diagnosticsCopyAll")
-                    Button(role: .destructive) { confirmingClear = true } label: { Label(DiagnosticsCopy.clear, palIcon: "trash", ink: .destructive) }
-                        .accessibilityIdentifier("diagnosticsClear")
-                } label: {
-                    PalIcon("ellipsis")
-                }
-                .disabled(model.records?.isEmpty ?? true)
-                .accessibilityLabel(Text(String(localized: "Diagnostics actions")))
-                .accessibilityIdentifier("diagnosticsActions")
-            },
+            trailing: { actions },
             content: {
+                hero
                 if let records = model.records {
                     if records.isEmpty {
-                        DiagnosticsEmpty().padding(.top, 40)
+                        DiagnosticsEmpty().padding(.top, 24)
                     } else {
-                        ForEach(records) { record in
-                            GroupedCard(accessibilityIdentifier: "diagnosticsRow") {
-                                VStack(alignment: .leading, spacing: 8) {
-                                    FaultSummary(record: record)
-                                    FaultDetails(record: record)
-                                }
-                                .padding(.horizontal, PalMetrics.rowInset)
-                                .padding(.vertical, PalMetrics.rowVerticalPadding)
-                                .frame(maxWidth: .infinity, alignment: .leading)
-                            }
-                        }
+                        recordCards(records)
                     }
                 }
             }
@@ -209,15 +207,18 @@ struct DiagnosticsScreen: View {
             )
         }
     }
-}
 
-#if os(macOS)
-struct MacDiagnosticsSection: View {
-    @State private var model = DiagnosticsModel()
-    @State private var confirmingClear = false
+    private var hero: some View {
+        SettingsHeroLayout {
+            SettingsIconTile(symbol: "stethoscope", size: .hero, fill: Color.green.opacity(0.18), glyph: .green)
+                .padding(.bottom, 10)
+            SettingsHeroHeadline(text: DiagnosticsCopy.rowSubtitle, identifier: "diagnosticsHeadline")
+        }
+    }
 
-    var body: some View {
-        MacSectionPage(section: .diagnostics) {
+    @ViewBuilder
+    private var actions: some View {
+        if SettingsHeroMetrics.isMac {
             HStack(spacing: 8) {
                 Button(DiagnosticsCopy.copyAll) { Pasteboard.string = model.allText }
                     .glassButtonStyle()
@@ -226,38 +227,44 @@ struct MacDiagnosticsSection: View {
                     .glassButtonStyle()
                     .accessibilityIdentifier("diagnosticsClear")
             }
-            .disabled(model.records?.isEmpty ?? true)
-        } content: {
-            if let records = model.records {
-                if records.isEmpty {
-                    DiagnosticsEmpty().padding(.top, 40)
-                } else {
-                    MacCard(identifier: "diagnosticsCard") {
-                        ForEach(records) { record in
-                            VStack(alignment: .leading, spacing: 8) {
-                                FaultSummary(record: record)
-                                FaultDetails(record: record)
-                            }
-                            .padding(.horizontal, 13)
-                            .padding(.vertical, 12)
-                            .frame(maxWidth: .infinity, alignment: .leading)
-                            .accessibilityElement(children: .contain)
-                            .accessibilityIdentifier("diagnosticsRow")
-                        }
-                    }
-                }
+            .disabled(isEmpty)
+        } else {
+            Menu {
+                Button { Pasteboard.string = model.allText } label: { Label(DiagnosticsCopy.copyAll, palIcon: "doc.on.doc") }
+                    .accessibilityIdentifier("diagnosticsCopyAll")
+                Button(role: .destructive) { confirmingClear = true } label: { Label(DiagnosticsCopy.clear, palIcon: "trash", ink: .destructive) }
+                    .accessibilityIdentifier("diagnosticsClear")
+            } label: {
+                PalIcon("ellipsis")
             }
-        }
-        .task { await model.watch() }
-        .macConfirm(isPresented: $confirmingClear) {
-            MacDialogContent(
-                DiagnosticsCopy.clearConfirm,
-                actions: [
-                    MacDialogAction(DiagnosticsCopy.clear, role: .destructive, identifier: "diagnosticsClearConfirm") { Task { await model.clear() } },
-                    MacDialogAction(String(localized: "Cancel"), role: .cancel),
-                ]
-            )
+            .disabled(isEmpty)
+            .accessibilityLabel(Text(String(localized: "Diagnostics actions")))
+            .accessibilityIdentifier("diagnosticsActions")
         }
     }
+
+    @ViewBuilder
+    private func recordCards(_ records: [FaultRecord]) -> some View {
+        if SettingsHeroMetrics.isMac {
+            SettingsCard(identifier: "diagnosticsCard") {
+                ForEach(records) { recordRow($0) }
+            }
+        } else {
+            ForEach(records) { record in
+                SettingsCard(identifier: "diagnosticsCard-\(record.id)") { recordRow(record) }
+            }
+        }
+    }
+
+    private func recordRow(_ record: FaultRecord) -> some View {
+        VStack(alignment: .leading, spacing: 8) {
+            FaultSummary(record: record)
+            FaultDetails(record: record)
+        }
+        .padding(.horizontal, SettingsSurface.rowInset)
+        .padding(.vertical, SettingsSurface.rowVerticalPadding)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier("diagnosticsRow")
+    }
 }
-#endif

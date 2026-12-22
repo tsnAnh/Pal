@@ -13,7 +13,6 @@ struct MacModalEnvironment: ViewModifier {
         content
             .serviceSignInDialogHost()
             .environment(\.macWindowSize, windowSize)
-            .environment(\.macDialogCenter, escape.dialogs)
             .environment(\.macSheetCenter, sheets)
             .palEscapeRoot(escape)
         #else

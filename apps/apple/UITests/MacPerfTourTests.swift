@@ -43,7 +43,7 @@ final class MacPerfTourTests: MacPerfTourCase {
             ("settings-open", settingsOpen),
             ("settings-general", { try self.settingsPane("general") }),
             ("appearance-switch", appearanceSwitch),
-            ("settings-computer", { try self.settingsPane("computer") }),
+            ("settings-computer", { try self.settingsPane("botComputer") }),
             ("settings-vault", settingsVault),
             ("settings-model-providers", settingsProviders),
             ("settings-usage", { try self.settingsPane("usage") }),

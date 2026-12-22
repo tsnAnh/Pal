@@ -104,6 +104,7 @@ public struct UsageAccount: Identifiable, Sendable, Equatable, Codable {
     }
 
     public let id: String
+    public let provider: String
     public let providerTitle: String
     public let accountLabel: String?
     public let plan: String?
@@ -116,6 +117,7 @@ public struct UsageAccount: Identifiable, Sendable, Equatable, Codable {
 
     public init(_ subscription: SettingsWire.Subscription) {
         id = subscription.id
+        provider = subscription.provider
         providerTitle = subscription.providerLabel
         accountLabel = subscription.accountLabel
         plan = subscription.plan
@@ -139,8 +141,24 @@ public struct UsageAccount: Identifiable, Sendable, Equatable, Codable {
 
     public var hasNoLimits: Bool { meters.isEmpty && kind == .apiKey && standing != .unavailable }
 
-    public var headline: Double? {
-        meters.filter { !$0.isModelScoped }.map(\.usedPercent).max()
+    public var headlineMeter: UsageMeter? {
+        meters.filter { !$0.isModelScoped }.max { $0.usedPercent < $1.usedPercent }
+    }
+
+    public var headline: Double? { headlineMeter?.usedPercent }
+
+    public enum Badge: Sendable, Equatable {
+        case subscription
+        case limitReached
+        case billedByUsage
+    }
+
+    public var badge: Badge? {
+        if standing == .limited { return .limitReached }
+        switch kind {
+        case .subscription: return .subscription
+        case .apiKey: return standing == .unavailable ? nil : .billedByUsage
+        }
     }
 
     private static func note(for subscription: SettingsWire.Subscription, kind: Kind) -> String? {
@@ -150,6 +168,11 @@ public struct UsageAccount: Identifiable, Sendable, Equatable, Codable {
     }
 }
 
+public struct UsageHeadline: Sendable, Equatable {
+    public let account: UsageAccount
+    public let meter: UsageMeter
+}
+
 public struct UsageOverview: Sendable, Equatable, Codable {
     public let accounts: [UsageAccount]
 
@@ -157,9 +180,14 @@ public struct UsageOverview: Sendable, Equatable, Codable {
         accounts = subscriptions.map(UsageAccount.init)
     }
 
-    public var headlinePercent: Double? {
-        accounts.filter { $0.kind == .subscription }.compactMap(\.headline).max()
+    public var headlineSource: UsageHeadline? {
+        accounts
+            .filter { $0.kind == .subscription }
+            .compactMap { account in account.headlineMeter.map { UsageHeadline(account: account, meter: $0) } }
+            .max { $0.meter.usedPercent < $1.meter.usedPercent }
     }
+
+    public var headlinePercent: Double? { headlineSource?.meter.usedPercent }
 
     public var headlineText: String? {
         headlinePercent.map { UsageMeter.percentText(for: $0) }

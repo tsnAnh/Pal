@@ -49,7 +49,7 @@ _SUPPORT = ("scripts/ci/profile_scope_patterns.json", "scripts/ci/chat_scroll_si
             "scripts/ci/connector_names_allowlist.txt", "hermes_cli/data/pal_connectors.yaml",
             "scripts/install_root_lint_baseline.json", "scripts/lint_diff.py", "scripts/ci/lint_diff_context.py",
             "agent/subdirectory_hints.py", "tools/__init__.py", "tools/registry.py", "hermes_constants.py",
-            "scripts/ci/swift_files.py", *_GUARD_SCRIPTS)
+            "scripts/ci/swift_files.py", "scripts/ci/swift_source.py", *_GUARD_SCRIPTS)
 # The config guards fail when a tree they scan is missing, so the fixture carries an empty stand-in.
 # The fixture's MOVES is empty, so its stand-ins and support files sit at their old paths.
 _SCANNED_TREES = sorted({*check_config_yaml_readers.DEFAULT_TREES, *check_config_yaml_writers.DEFAULT_TREES})

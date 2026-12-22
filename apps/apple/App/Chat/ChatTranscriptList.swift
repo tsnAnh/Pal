@@ -74,17 +74,9 @@ private struct ChatTranscriptEntries: View {
     let router: AppRouter
     let desk: ChatDeskModel
     let connectionIsSlow: Bool
-    #if os(macOS)
-    @Environment(MacShell.self) private var shell
-    #endif
 
     private func openModelProviders() {
-        #if os(macOS)
-        shell.settingsSection = .providers
-        router.present(.settings)
-        #else
-        router.presentSettings(route: .modelProviders)
-        #endif
+        router.presentSettings(destination: .modelProviders)
     }
 
     var body: some View {

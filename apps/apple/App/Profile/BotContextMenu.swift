@@ -2,10 +2,10 @@ import PalDesign
 import SwiftUI
 
 extension BotMenuAction {
-    var contextMenuTitle: LocalizedStringKey {
+    var contextMenuTitle: String {
         switch self {
-        case .viewProfile: "View Profile"
-        case .shareAsTemplate: "Share as Template…"
+        case .viewProfile: String(localized: "View Profile")
+        case .shareAsTemplate: BotProfileWording.shareAsTemplate
         }
     }
 

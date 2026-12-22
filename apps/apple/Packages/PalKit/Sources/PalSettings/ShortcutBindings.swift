@@ -89,6 +89,7 @@ public enum ShortcutGroup: String, CaseIterable, Sendable, Identifiable {
 
 public enum ShortcutAction: String, CaseIterable, Sendable, Identifiable, Codable {
     case newBot
+    case newGroupChat
     case search
     case searchAlternate
     case settings
@@ -100,21 +101,23 @@ public enum ShortcutAction: String, CaseIterable, Sendable, Identifiable, Codabl
     case toggleSidebar = "compactSidebar"
     case details
     case connectApps
+    case kanban
 
     public var id: Self { self }
 
     public var group: ShortcutGroup {
         switch self {
-        case .newBot, .search, .searchAlternate, .settings, .shortcuts: .general
+        case .newBot, .newGroupChat, .search, .searchAlternate, .settings, .shortcuts: .general
         case .focusComposer, .findInChat: .chat
         case .previousBot, .nextBot: .bots
-        case .toggleSidebar, .details, .connectApps: .view
+        case .toggleSidebar, .details, .connectApps, .kanban: .view
         }
     }
 
     public var title: String {
         switch self {
         case .newBot: "New Bot"
+        case .newGroupChat: "New Group Chat"
         case .search: "Search"
         case .searchAlternate: "Search in All Chats"
         case .settings: "Settings"
@@ -126,12 +129,14 @@ public enum ShortcutAction: String, CaseIterable, Sendable, Identifiable, Codabl
         case .toggleSidebar: "Toggle Sidebar"
         case .details: "Bot Details"
         case .connectApps: "Connect Apps"
+        case .kanban: "Pal Kanban"
         }
     }
 
     public var defaultChord: KeyChord {
         switch self {
         case .newBot: KeyChord(key: "n", modifiers: .command)
+        case .newGroupChat: KeyChord(key: "n", modifiers: [.command, .shift])
         case .search: KeyChord(key: "k", modifiers: .command)
         case .searchAlternate: KeyChord(key: "f", modifiers: [.command, .shift])
         case .settings: KeyChord(key: ",", modifiers: .command)
@@ -143,6 +148,7 @@ public enum ShortcutAction: String, CaseIterable, Sendable, Identifiable, Codabl
         case .toggleSidebar: KeyChord(key: "b", modifiers: .command)
         case .details: KeyChord(key: "i", modifiers: [.command, .shift])
         case .connectApps: KeyChord(key: "m", modifiers: [.command, .shift])
+        case .kanban: KeyChord(key: "k", modifiers: [.command, .shift])
         }
     }
 }

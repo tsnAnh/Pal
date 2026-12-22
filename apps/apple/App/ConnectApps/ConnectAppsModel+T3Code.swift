@@ -22,10 +22,6 @@ extension ConnectAppsModel {
     }
 
     func probeT3Code() async {
-        guard catalog.apps.contains(where: { $0.isT3Code && $0.state == .connected }) else {
-            t3Reach = nil
-            return
-        }
-        t3Reach = await service.probeT3Code()
+        t3Reach = await service.t3Reach(in: catalog)
     }
 }

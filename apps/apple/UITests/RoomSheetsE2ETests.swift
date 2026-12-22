@@ -27,13 +27,12 @@ final class RoomSheetsE2ETests: E2ETestCase {
         field.typeText(name + "\n")
     }
 
-    func test1CreateSheetIsAListAndCreateNeedsAnameAndTwoBots() throws {
+    func test1CreateNeedsTwoBotsAndTheNameIsOptional() throws {
         let app = openCreateSheet()
         let create = app.buttons["roomCreateButton"]
         waitFor(create, timeout: 10, "Create")
-        XCTAssertFalse(create.isEnabled, "Create stays disabled until the group is named and has two bots")
+        XCTAssertFalse(create.isEnabled, "Create stays disabled until two bots are picked")
         waitFor(element(app, "createRoomBotsCaption"), timeout: 10, "Bots caption")
-        XCTAssertTrue(app.collectionViews.firstMatch.exists || app.tables.firstMatch.exists, "the sheet body is a native list")
         shot(app, "room-create-empty")
 
         nameTheRoom(app, "Planning Crew")
@@ -47,7 +46,7 @@ final class RoomSheetsE2ETests: E2ETestCase {
         XCTAssertFalse(create.isEnabled, "one bot is not enough")
         second.tap()
         XCTAssertTrue(second.isSelected)
-        XCTAssertTrue(create.isEnabled, "a name and two bots enable Create")
+        XCTAssertTrue(create.isEnabled, "two bots enable Create")
         shot(app, "room-create-selected")
 
         first.tap()
@@ -55,15 +54,14 @@ final class RoomSheetsE2ETests: E2ETestCase {
         XCTAssertFalse(create.isEnabled)
     }
 
-    func test2CreateFailureShowsAsTheListFooter() throws {
+    func test2AnOverlongNameShowsItsMessageAndDisablesCreate() throws {
         let app = openCreateSheet()
         nameTheRoom(app, String(repeating: "x", count: 121))
         app.buttons[firstBot].tap()
         app.buttons[secondBot].tap()
         let create = app.buttons["roomCreateButton"]
-        XCTAssertTrue(create.isEnabled)
-        create.tap()
-        waitFor(element(app, "createRoomFailure"), timeout: 15, "failure footer")
+        waitFor(element(app, "createRoomFailure"), timeout: 15, "name message")
+        XCTAssertFalse(create.isEnabled, "a name over 120 characters disables Create")
         shot(app, "room-create-failure")
     }
 
@@ -89,10 +87,8 @@ final class RoomSheetsE2ETests: E2ETestCase {
 
     func test4SystemButtonsTakeInkNotBlue() throws {
         let app = launch(resetCredentials: true)
-        let options = app.buttons["otherOptionsButton"]
-        waitFor(options, timeout: 30, "other options on the landing")
-        options.tap()
-        waitFor(app.buttons["signInButton"], timeout: 15, "sign in button in the options sheet")
+        enterAddress(app)
+        waitFor(app.buttons["signInButton"], timeout: 15, "sign in button on the landing")
         shot(app, "system-buttons-ink")
     }
 }

@@ -28,34 +28,26 @@ struct GitHubTokenScreen: View {
 
     var body: some View {
         SettingsPage(title: GitHubTokenCopy.title, identifier: "githubTokenScreen", back: back) {
-            VStack(alignment: .leading, spacing: PalMetrics.captionToCardGap) {
-                GroupedCard(accessibilityIdentifier: "githubTokenCard") {
-                    SettingsRow.value(
-                        GitHubTokenCopy.title, value: model.headline, subtitle: model.status?.detail,
-                        accessibilityIdentifier: "githubTokenState")
-                    if model.needsClientID {
-                        clientIDRows
-                    } else if model.canSignIn {
-                        SettingsRow(
-                            title: model.status?.isSignedIn == true ? "Sign in again" : "Sign in", trailing: .none,
-                            accessibilityIdentifier: "githubTokenSignIn", action: signIn)
-                    }
-                    SettingsRow(
-                        title: "Refresh", trailing: .none, accessibilityIdentifier: "githubTokenRefresh",
-                        action: { Task { await model.refresh() } })
-                    if model.needsClientID {
-                        SettingsRow.external("Open GitHub developer settings", accessibilityIdentifier: "githubTokenRegister") {
-                            ExternalLink.open(GitHubTokenCopy.developersURL)
-                        }
-                    }
-                }
-                if let footnote = model.footnote {
-                    CardFootnote(footnote, accessibilityIdentifier: "githubTokenFootnote")
+            hero
+            if model.needsClientID {
+                SettingsCard(identifier: "githubTokenCard") {
+                    clientIDRows
+                    SettingsTileRow(
+                        title: String(localized: "Open GitHub developer settings"), symbol: "arrow.up.right.square",
+                        accessory: .external, identifier: "githubTokenRegister",
+                        action: { ExternalLink.open(GitHubTokenCopy.developersURL) }
+                    )
                 }
             }
-            CardFootnote(
-                model.needsClientID ? GitHubTokenCopy.registration : GitHubTokenCopy.setup,
-                accessibilityIdentifier: "githubTokenSetup")
+            VStack(alignment: .leading, spacing: PalMetrics.captionToCardGap) {
+                if let footnote = model.footnote {
+                    SettingsFootnote(footnote, identifier: "githubTokenFootnote")
+                }
+                SettingsFootnote(
+                    model.needsClientID ? GitHubTokenCopy.registration : GitHubTokenCopy.setup,
+                    identifier: "githubTokenSetup")
+                SettingsFootnote(GitHubTokenCopy.rowSubtitle, identifier: "githubTokenUsedBy")
+            }
         }
         .task { await model.refresh() }
         .refreshable { await model.refresh() }
@@ -64,29 +56,49 @@ struct GitHubTokenScreen: View {
         })
     }
 
+    private var hero: some View {
+        SettingsHeroLayout {
+            BrandLogoTile(asset: ConnectorLogo.assetName("github"), monogram: "GH", size: .hero)
+                .padding(.bottom, 10)
+            SettingsHeroHeadline(text: model.headline, identifier: "githubTokenState")
+            if let detail = model.status?.detail { SettingsHeroDetail(text: detail, identifier: "githubTokenScopes") }
+            SettingsHeroButtons {
+                if model.canSignIn, !model.needsClientID {
+                    Button(model.status?.isSignedIn == true ? "Sign in again" : "Sign in", action: signIn)
+                        .glassButtonStyle(prominent: model.status?.isSignedIn != true)
+                        .accessibilityIdentifier("githubTokenSignIn")
+                }
+                Button("Refresh") { Task { await model.refresh() } }
+                    .glassButtonStyle()
+                    .accessibilityIdentifier("githubTokenRefresh")
+            }
+        }
+    }
+
     @ViewBuilder
     private var clientIDRows: some View {
         PalTextField("Client ID", text: $clientID, prompt: Text("OAuth app client ID"))
             .autocorrectionDisabled()
             .submitLabel(.done)
             .onSubmit { Task { await model.saveClientID(clientID) } }
-            .padding(.horizontal, PalMetrics.rowInset)
+            .padding(.horizontal, SettingsSurface.rowInset)
             .frame(minHeight: PalMetrics.rowMinimumHeight)
             .accessibilityLabel(Text("Client ID"))
             .accessibilityIdentifier("githubTokenClientID")
-        SettingsRow(
-            title: clientIDTitle, value: clientIDValue, trailing: .none,
-            accessibilityIdentifier: "githubTokenClientIDSave", action: { Task { await model.saveClientID(clientID) } })
+        SettingsTileRow(
+            title: clientIDTitle, symbol: "key", value: clientIDValue,
+            identifier: "githubTokenClientIDSave", action: { Task { await model.saveClientID(clientID) } }
+        )
     }
 
     private var clientIDTitle: String {
-        model.clientIDState == .saving ? "Saving…" : "Save client ID"
+        model.clientIDState == .saving ? String(localized: "Saving…") : String(localized: "Save client ID")
     }
 
     private var clientIDValue: String? {
         switch model.clientIDState {
-        case .saved: "Saved"
-        case .failed: "Couldn't save"
+        case .saved: String(localized: "Saved")
+        case .failed: String(localized: "Couldn't save")
         case .idle, .saving: nil
         }
     }

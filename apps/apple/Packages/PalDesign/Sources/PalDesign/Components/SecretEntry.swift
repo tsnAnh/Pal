@@ -161,6 +161,10 @@ public struct SecretEntryView: View {
     }
 
     private var showsField: Bool { state.acceptsInput || state == .submitting }
+
+    private var statusInk: Color {
+        if case .failure = state { PalTone.bad.softText } else { PalTokens.textSecondary }
+    }
     private var canSubmit: Bool { state.acceptsInput && SecretEntryInput.trimmed(text) != nil }
 
     public var body: some View {
@@ -190,7 +194,7 @@ public struct SecretEntryView: View {
             if let status = state.statusText {
                 Text(status)
                     .hermesText(.rowSubtitle)
-                    .foregroundStyle(PalTokens.textSecondary)
+                    .foregroundStyle(statusInk)
                     .multilineTextAlignment(.center)
                     .accessibilityIdentifier(identifiers.status)
             }

@@ -102,14 +102,14 @@ final class SettingsE2ETests: SettingsE2ETestCase {
         let app = signedIn(resetCredentials: true)
         openSettings(app)
         let identifiers = [
-            "settingsAccountRow", "settingsUsageRow", "settingsVaultRow", "settingsConnectAppsRow", "settingsTimeZoneAutoToggle", "settingsTimeZoneRow",
+            "settingsAccountRow", "settingsUsageRow", "settingsVaultRow", "settingsAppsRow", "settingsTimeZoneRow",
         ]
         for identifier in identifiers {
             waitFor(element(app, identifier), timeout: 15, identifier)
         }
         let belowTheFold = [
             "settingsImportMemoryRow", "settingsBotComputerRow", "settingsDevicesRow", "settingsNotificationsToggle", "settingsAppearanceRow",
-            "settingsLanguageRow", "settingsHapticsRow", "settingsDataSharingRow", "settingsFeedbackRow", "settingsSignOutRow",
+            "settingsDataSharingRow", "settingsFeedbackRow", "settingsSignOutRow",
         ]
         for identifier in belowTheFold {
             _ = scrollTo(app, identifier)
@@ -125,7 +125,7 @@ final class SettingsE2ETests: SettingsE2ETestCase {
     func test01bConnectAppsRowOpensTheConnectAppsSheet() throws {
         let app = signedIn()
         openSettings(app)
-        scrollTo(app, "settingsConnectAppsRow").tap()
+        scrollTo(app, "settingsAppsRow").tap()
         waitFor(element(app, "connectApps"), timeout: 20, "connect apps sheet")
         shot(app, "settings-connect-apps")
     }
@@ -154,6 +154,7 @@ final class SettingsE2ETests: SettingsE2ETestCase {
     func test03TimeZoneAutomaticTogglePersistsOnTheGateway() throws {
         var app = signedIn()
         openSettings(app)
+        openRow(app, "settingsTimeZoneRow", screen: "timeZoneScreen")
         let toggle = element(app, "settingsTimeZoneAutoToggle")
         waitFor(toggle, timeout: 20, "time zone toggle")
         let initial = toggle.value as? String ?? "0"
@@ -163,12 +164,15 @@ final class SettingsE2ETests: SettingsE2ETestCase {
         settle(2.5)
         app = relaunchSignedIn()
         openSettings(app)
+        openRow(app, "settingsTimeZoneRow", screen: "timeZoneScreen")
         let reloaded = element(app, "settingsTimeZoneAutoToggle")
         waitFor(reloaded, timeout: 20, "time zone toggle after relaunch")
         waitValue(reloaded, flipped)
-        let zone = element(app, "settingsTimeZoneRow")
-        XCTAssertFalse(zone.label.isEmpty, "the device zone is shown")
-        XCTAssertFalse(zone.label.contains("_"), "underscores read as spaces: \(zone.label)")
+        if flipped == "1" {
+            let zone = element(app, "timeZoneClock")
+            XCTAssertFalse(zone.label.isEmpty, "the device zone is shown")
+            XCTAssertFalse(zone.label.contains("_"), "underscores read as spaces: \(zone.label)")
+        }
         reloaded.flip()
         waitValue(reloaded, initial)
     }
@@ -186,11 +190,11 @@ final class SettingsE2ETests: SettingsE2ETestCase {
         openRow(app, "settingsBotNotificationsRow", screen: "botNotificationsScreen")
         let bot = element(app, "botNotifications-cho-ua")
         waitFor(bot, timeout: 30, "per bot toggle")
-        let initial = bot.value as? String ?? "1"
-        let flipped = initial == "1" ? "0" : "1"
+        let initial = bot.value as? String ?? "On"
+        let flipped = initial == "On" ? "Off" : "On"
         let other = element(app, "botNotifications-cho-dinh")
         waitFor(other, timeout: 10, "other bot toggle")
-        let otherInitial = other.value as? String ?? "1"
+        let otherInitial = other.value as? String ?? "On"
         bot.flip()
         waitValue(bot, flipped)
         settle(2)
@@ -209,14 +213,13 @@ final class SettingsE2ETests: SettingsE2ETestCase {
         let app = signedIn()
         openSettings(app)
         openRow(app, "settingsUsageRow", screen: "usageScreen")
-        waitFor(element(app, "usageMeter-e2e-openai-codex/Weekly"), timeout: 45, "codex weekly meter")
-        let weekly = element(app, "usageMeter-e2e-openai-codex/Weekly")
+        waitFor(element(app, "usageHero"), timeout: 45, "usage loaded")
+        let weekly = scrollTo(app, "usageMeter-e2e-openai-codex/Weekly")
         XCTAssertEqual(weekly.label, "Weekly usage limit")
         XCTAssertTrue((weekly.value as? String ?? "").hasPrefix("42%"), "\(weekly.value ?? "nil")")
         XCTAssertTrue((weekly.value as? String ?? "").contains("Resets in 6 days"), "\(weekly.value ?? "nil")")
         XCTAssertTrue((element(app, "usageMeter-e2e-openai-codex/Session").value as? String ?? "").hasPrefix("18%"))
-        waitFor(element(app, "usageMeter-e2e-copilot/Chat"), timeout: 10, "copilot chat meter")
-        XCTAssertTrue((element(app, "usageMeter-e2e-copilot/Chat").value as? String ?? "").hasPrefix("60%"))
+        XCTAssertTrue((scrollTo(app, "usageMeter-e2e-copilot/Chat").value as? String ?? "").hasPrefix("60%"))
         XCTAssertTrue((element(app, "usageMeter-e2e-copilot/Completions").value as? String ?? "").hasPrefix("25%"))
         let spend = scrollTo(app, "usageSpend-e2e-openai-api")
         XCTAssertTrue(spend.label.contains("4.27") || spend.label.contains("4,27"), spend.label)
@@ -241,9 +244,9 @@ final class SettingsE2ETests: SettingsE2ETestCase {
         while !known.contains(where: { disk.label.contains($0) }), Date() < deadline { settle(0.5) }
         XCTAssertTrue(known.contains(where: { disk.label.contains($0) }), disk.label)
         element(app, "botComputerResetRow").tap()
-        let confirm = app.buttons["Reset Computer"].firstMatch
+        let confirm = app.systemAlert.buttons["Reset Computer"].firstMatch
         waitFor(confirm, timeout: 10, "reset confirmation")
-        app.sheets.buttons["Reset Computer"].firstMatch.tap()
+        confirm.tap()
         let footnote = element(app, "botComputerFootnote")
         let reset = NSPredicate(format: "label CONTAINS %@", "Computer reset")
         wait(for: [XCTNSPredicateExpectation(predicate: reset, object: footnote)], timeout: 30)
@@ -266,7 +269,7 @@ final class SettingsE2ETests: SettingsE2ETestCase {
         target.tap()
         waitFor(element(app, "deviceDetailScreen"), timeout: 10, "device detail")
         element(app, "deviceRemoveRow").tap()
-        let remove = app.popovers.buttons["Remove"].firstMatch
+        let remove = app.systemAlert.buttons["Remove"].firstMatch
         waitFor(remove, timeout: 10, "remove confirmation")
         remove.tap()
         waitFor(element(app, "devicesScreen"), timeout: 20, "back on the list")
@@ -293,14 +296,12 @@ final class SettingsE2ETests: SettingsE2ETestCase {
     func test11DataSharingAndHapticsPersist() throws {
         var app = signedIn()
         openSettings(app)
-        openRow(app, "settingsHapticsRow", screen: "hapticsScreen")
-        let haptics = element(app, "hapticsToggle")
-        waitFor(haptics, timeout: 10, "haptics toggle")
+        openRow(app, "settingsAppearanceRow", screen: "appearanceScreen")
+        let haptics = scrollTo(app, "hapticsToggle")
         XCTAssertEqual(haptics.value as? String, "1")
         haptics.flip()
         settle()
-        goBack(app, from: "hapticsScreen")
-        XCTAssertTrue(app.buttons["settingsHapticsRow"].label.contains("Off"), app.buttons["settingsHapticsRow"].label)
+        goBack(app, from: "appearanceScreen")
         openRow(app, "settingsDataSharingRow", screen: "dataSharingScreen")
         let enabled = element(app, "dataSharingEnabledToggle")
         waitFor(enabled, timeout: 20, "sharing toggle")
@@ -310,15 +311,17 @@ final class SettingsE2ETests: SettingsE2ETestCase {
         settle(2)
         app = relaunchSignedIn()
         openSettings(app)
-        XCTAssertTrue(app.buttons["settingsHapticsRow"].label.contains("Off"), "haptics preference survived")
+        openRow(app, "settingsAppearanceRow", screen: "appearanceScreen")
+        XCTAssertEqual(scrollTo(app, "hapticsToggle").value as? String, "0", "haptics preference survived")
+        goBack(app, from: "appearanceScreen")
         openRow(app, "settingsDataSharingRow", screen: "dataSharingScreen")
         let reloaded = element(app, "dataSharingEnabledToggle")
         waitFor(reloaded, timeout: 20, "sharing toggle after relaunch")
         wait(for: [XCTNSPredicateExpectation(predicate: NSPredicate(format: "value == %@", initial == "1" ? "0" : "1"), object: reloaded)], timeout: 15)
         reloaded.flip()
         goBack(app, from: "dataSharingScreen")
-        openRow(app, "settingsHapticsRow", screen: "hapticsScreen")
-        element(app, "hapticsToggle").flip()
+        openRow(app, "settingsAppearanceRow", screen: "appearanceScreen")
+        scrollTo(app, "hapticsToggle").flip()
     }
 
     func test12AccountShowsTheSignedInAccountAndGuardsSwitching() throws {
@@ -329,8 +332,8 @@ final class SettingsE2ETests: SettingsE2ETestCase {
         waitFor(element(app, "accountSwitchCurrent"), timeout: 10, "switch list")
         XCTAssertFalse(app.staticTexts["Delete Account"].exists, "Delete Account stays hidden")
         element(app, "accountAddRow").tap()
-        waitFor(app.popovers.buttons["Continue"], timeout: 10, "add account confirmation")
-        app.otherElements["PopoverDismissRegion"].tap()
+        waitFor(app.systemAlert.buttons["Continue"], timeout: 10, "add account confirmation")
+        app.systemAlert.buttons["Cancel"].firstMatch.tap()
         waitFor(element(app, "accountScreen"), timeout: 10, "still signed in")
     }
 
@@ -339,11 +342,11 @@ final class SettingsE2ETests: SettingsE2ETestCase {
         openSettings(app)
         let signOut = scrollTo(app, "settingsSignOutRow")
         signOut.tap()
-        waitFor(app.popovers.buttons["Sign Out"], timeout: 10, "sign out confirmation")
-        app.otherElements["PopoverDismissRegion"].tap()
+        waitFor(app.systemAlert.buttons["Sign Out"], timeout: 10, "sign out confirmation")
+        app.systemAlert.buttons["Cancel"].firstMatch.tap()
         waitFor(element(app, "settingsSheet"), timeout: 10, "still in settings")
         signOut.tap()
-        let confirm = app.popovers.buttons["Sign Out"].firstMatch
+        let confirm = app.systemAlert.buttons["Sign Out"].firstMatch
         waitFor(confirm, timeout: 10, "confirm sign out")
         confirm.tap()
         waitFor(app.textFields["baseURLField"], timeout: 30, "sign-in screen")

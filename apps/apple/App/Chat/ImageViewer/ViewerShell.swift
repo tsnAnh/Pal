@@ -30,7 +30,7 @@ struct ViewerShell<Content: View, Composer: View>: View {
         self.composer = composer()
     }
 
-    private static var titleClearance: CGFloat { 148 }
+    private var titleClearance: CGFloat { ViewerBarMetrics.titleClearance(actionCount: actions.count) }
 
     var body: some View {
         VStack(spacing: 0) {
@@ -56,7 +56,7 @@ struct ViewerShell<Content: View, Composer: View>: View {
                 .padding(.vertical, 6)
                 .palClearGlass(Capsule(), interactive: false)
                 .modifier(OptionalDrag(provider: drag))
-                .padding(.horizontal, Self.titleClearance)
+                .padding(.horizontal, titleClearance)
                 .accessibilityIdentifier("imageViewerTitle")
             HStack {
                 Spacer(minLength: 0)
@@ -70,7 +70,7 @@ struct ViewerShell<Content: View, Composer: View>: View {
                     }
                 }
             }
-            .padding(.trailing, 14)
+            .padding(.trailing, ViewerBarMetrics.margin)
         }
         .frame(height: 56)
     }
@@ -80,6 +80,10 @@ struct ViewerShell<Content: View, Composer: View>: View {
         switch action {
         case .edit:
             PalClearGlassIconButton(systemName: "pencil", label: action.label, identifier: action.identifier) { perform(action) }
+        case .share:
+            PalClearGlassIconButton(systemName: "square.and.arrow.up", label: action.label, identifier: action.identifier) { perform(action) }
+        case .copy:
+            PalClearGlassIconButton(systemName: "doc.on.doc", label: action.label, identifier: action.identifier) { perform(action) }
         case .download:
             PalClearGlassIconButton(systemName: "arrow.down.to.line", label: action.label, identifier: action.identifier) { perform(action) }
                 .keyboardShortcut("s", modifiers: .command)
@@ -88,6 +92,18 @@ struct ViewerShell<Content: View, Composer: View>: View {
         case .close:
             SheetGlassButton(clear: true, escapes: false, accessibilityIdentifier: action.identifier) { perform(action) }
         }
+    }
+}
+
+private enum ViewerBarMetrics {
+    static let margin: CGFloat = 14
+    private static let minimumTitleClearance: CGFloat = 148
+    private static let buttonSize: CGFloat = 32
+    private static let buttonGap: CGFloat = 8
+    private static let air: CGFloat = 12
+
+    static func titleClearance(actionCount: Int) -> CGFloat {
+        max(minimumTitleClearance, margin + CGFloat(actionCount) * (buttonSize + buttonGap) + air)
     }
 }
 
@@ -104,18 +120,11 @@ private struct OptionalDrag: ViewModifier {
 }
 
 extension ViewerAction {
-    var label: LocalizedStringKey {
-        switch self {
-        case .edit: "Edit"
-        case .download: "Download"
-        case .openInBrowser: "Open in browser"
-        case .close: "Close"
-        }
-    }
-
     var identifier: String {
         switch self {
         case .edit: "imageViewerEdit"
+        case .share: "imageViewerShare"
+        case .copy: "imageViewerCopy"
         case .download: "imageViewerDownload"
         case .openInBrowser: "imageViewerOpenInBrowser"
         case .close: "imageViewerClose"

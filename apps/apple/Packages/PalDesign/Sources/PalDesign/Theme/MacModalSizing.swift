@@ -6,8 +6,6 @@ public enum MacModalSizing {
     public static let heightCeilingFraction = 0.85
     public static let floorSize = CGSize(width: 640, height: 440)
     public static let readableColumn: CGFloat = 680
-    public static let alertTextWidth: CGFloat = 460
-    public static let alertMinWidth: CGFloat = 320
     public static let wideGridPanelWidth: CGFloat = 1_000
     public static let sheetFallback = CGSize(width: 560, height: 680)
     public static let anchoredBottomMargin: CGFloat = 24

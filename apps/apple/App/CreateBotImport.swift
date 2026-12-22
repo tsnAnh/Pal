@@ -24,30 +24,32 @@ struct CreateBotImportRow: View {
     @Bindable var importer: TemplateImportModel
     let roster: RosterModel
     let router: AppRouter
+    let metrics: BotLookMetrics
 
     @State private var choosing = false
-    @Environment(\.hermesTheme) private var theme
 
     var body: some View {
-        VStack(spacing: 6) {
-            Button { choosing = true } label: {
-                HStack(spacing: 6) {
-                    if importer.phase == .reading { ProgressView().controlSize(.small) }
-                    Text("Import a template")
+        Button { choosing = true } label: {
+            HStack(spacing: 12) {
+                Text("Import a template")
+                    .hermesText(.rowTitle)
+                    .foregroundStyle(PalTokens.textPrimary)
+                Spacer(minLength: 12)
+                if importer.phase == .reading {
+                    ProgressView().controlSize(.small)
+                } else {
+                    PalIcon("chevron.right", ink: .tertiary)
+                        .font(.footnote.weight(.semibold))
+                        .accessibilityHidden(true)
                 }
             }
-            .glassButtonStyle()
-            .disabled(importer.isBusy)
-            .accessibilityIdentifier("createBotImport")
-            if importer.phase == .idle, let failure = importer.failure {
-                Text(failure.message)
-                    .hermesText(.footnoteCaption)
-                    .foregroundStyle(Color(theme.palette.destructive))
-                    .multilineTextAlignment(.center)
-                    .accessibilityIdentifier("createBotImportError")
-            }
+            .padding(.horizontal, metrics.rowInset)
+            .frame(minHeight: metrics.rowHeight)
+            .contentShape(Rectangle())
         }
-        .padding(.horizontal, PalMetrics.nameFieldHorizontalMargin)
+        .buttonStyle(.plain)
+        .disabled(importer.isBusy)
+        .accessibilityIdentifier("createBotImport")
         .fileImporter(isPresented: $choosing, allowedContentTypes: [.data]) { result in
             switch result {
             case .success(let url):

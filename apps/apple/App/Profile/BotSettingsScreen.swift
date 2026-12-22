@@ -21,11 +21,20 @@ extension EnvironmentValues {
     }
 }
 
+struct BotSettingsAction {
+    let title: String
+    let symbol: String
+    let identifier: String
+    let perform: () -> Void
+}
+
 struct BotSettingsScreen<Content: View>: View {
     let title: String
     let identifier: String
     var depth = 0
     var spacing: CGFloat = 0
+    var topPadding: CGFloat = 16
+    var action: BotSettingsAction?
     var back: () -> Void = {}
     var columnWidth: CGFloat = MacLayoutMetrics.settingsColumnWidth
     @ViewBuilder let content: Content
@@ -53,7 +62,7 @@ struct BotSettingsScreen<Content: View>: View {
         #else
         ScrollView {
             VStack(spacing: spacing) { content }
-                .padding(.top, 16)
+                .padding(.top, topPadding)
                 .padding(.bottom, 32)
         }
         .palSoftScrollEdge(for: .top)
@@ -64,6 +73,15 @@ struct BotSettingsScreen<Content: View>: View {
                 .hermesText(.sheetTitle)
                 .foregroundStyle(Color(theme.palette.textPrimary))
                 .accessibilityAddTraits(.isHeader)
+        }
+        .toolbar {
+            if let action {
+                ToolbarItem(placement: .trailingBar) {
+                    Button(action: action.perform) { PalIcon(action.symbol) }
+                        .accessibilityLabel(Text(action.title))
+                        .accessibilityIdentifier(action.identifier)
+                }
+            }
         }
         .toolbarTitleDisplayMode(.inline)
         #endif
@@ -91,6 +109,7 @@ struct BotSettingsScreen<Content: View>: View {
                         ) { perform(.backButton) }
                     }
                     Spacer(minLength: 0)
+                    if let action { actionButton(action) }
                     SheetGlassButton(
                         leading: .close, clear: true, escapes: navigation.escapeExit == .close,
                         accessibilityIdentifier: "botSettingsClose"
@@ -100,6 +119,19 @@ struct BotSettingsScreen<Content: View>: View {
         }
         .padding(.horizontal, 14)
         .padding(.vertical, 8)
+    }
+
+    private func actionButton(_ action: BotSettingsAction) -> some View {
+        Button(action: action.perform) {
+            PalIcon(action.symbol, ink: .secondary)
+                .font(.title3)
+                .frame(width: PalMetrics.sheetGlassButtonSize, height: PalMetrics.sheetGlassButtonSize)
+                .palClearGlass(Circle())
+                .contentShape(Circle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(Text(action.title))
+        .accessibilityIdentifier(action.identifier)
     }
 
     private var titlePill: some View {

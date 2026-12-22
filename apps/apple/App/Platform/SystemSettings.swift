@@ -44,6 +44,15 @@ enum SystemSettings {
     }
 
     @MainActor
+    static var languageSettingsURL: URL? {
+        #if os(iOS)
+        URL(string: UIApplication.openSettingsURLString)
+        #elseif os(macOS)
+        URL(string: "x-apple.systempreferences:com.apple.Localization-Settings.extension")
+        #endif
+    }
+
+    @MainActor
     static var notificationSettingsURL: URL? {
         #if os(iOS)
         URL(string: UIApplication.openSettingsURLString)

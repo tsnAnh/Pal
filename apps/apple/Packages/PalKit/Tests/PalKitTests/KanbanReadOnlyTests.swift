@@ -71,7 +71,7 @@ struct KanbanReadOnlyTests {
         }
     }
 
-    @Test("the entry points are gated by the kanban capability and add no other shortcut")
+    @Test("the entry points and the menu command are gated by the kanban capability")
     func entryPointsAreGated() throws {
         let app = Self.iosRoot.appendingPathComponent("App")
         for file in ["HomeView.swift", "Mac/MacSidebar.swift"] {
@@ -79,7 +79,11 @@ struct KanbanReadOnlyTests {
             #expect(text.contains("capabilities.contains(.kanban)"), "\(file)")
             #expect(text.contains("kanbanButton"), "\(file)")
         }
-        let store = try String(contentsOf: app.appendingPathComponent("Mac/MacShortcutStore.swift"), encoding: .utf8)
-        #expect(!store.localizedCaseInsensitiveContains("kanban"))
+        let commands = try String(contentsOf: app.appendingPathComponent("Mac/MacCommands.swift"), encoding: .utf8)
+        let gate = try #require(commands.range(of: "if router.capabilities.contains(.kanban) {"))
+        let item = try #require(commands.range(of: "item(.kanban)"))
+        #expect(gate.upperBound <= item.lowerBound)
+        let between = String(commands[gate.upperBound..<item.lowerBound])
+        #expect(between.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
     }
 }

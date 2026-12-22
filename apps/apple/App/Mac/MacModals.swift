@@ -9,22 +9,30 @@ struct MacModalHost: View {
     @Bindable var router: AppRouter
     let hostPool: DeviceHostPool
     @Bindable var createBot: CreateBotModel
+    @Bindable var importer: TemplateImportModel
     let hub: SettingsHub
+    let rooms: RoomsModel
+    let services: BotsServices
 
     @Environment(MacShell.self) private var shell
     @Environment(\.macWindowSize) private var windowSize
-    @Environment(\.macDialogCenter) private var dialogs
     @Environment(\.macSheetCenter) private var sheets
     @State private var confirmingSignOut = false
     @State private var confirmingAdd = false
 
-    init(connection: ConnectionModel, roster: RosterModel, router: AppRouter, hostPool: DeviceHostPool, createBot: CreateBotModel, hub: SettingsHub) {
+    init(
+        connection: ConnectionModel, roster: RosterModel, router: AppRouter, hostPool: DeviceHostPool,
+        createBot: CreateBotModel, importer: TemplateImportModel, hub: SettingsHub, rooms: RoomsModel, services: BotsServices
+    ) {
         self.connection = connection
         self.roster = roster
         self.router = router
         self.hostPool = hostPool
         self.createBot = createBot
+        self.importer = importer
         self.hub = hub
+        self.rooms = rooms
+        self.services = services
     }
 
     var body: some View {
@@ -56,7 +64,7 @@ struct MacModalHost: View {
                 MacModalScrim(surface: .palette) { router.closeSearch() }
                 MacModalPanel(
                     size: .palette, motion: .palette, identifier: "searchPanel", closeIdentifier: "searchPanelClose", close: { router.closeSearch() },
-                    content: { MacPalette(roster: roster, router: router) }
+                    content: { MacPalette(roster: roster, router: router, hub: hub, rooms: rooms, services: services) }
                 )
             }
             if shell.showsAccountMenu, router.sheet == nil, !router.isSearching, !shell.showsShortcuts {
@@ -74,9 +82,6 @@ struct MacModalHost: View {
             if let sheets {
                 MacSheetLayer(center: sheets)
             }
-            if let dialogs {
-                MacDialogLayer(center: dialogs, window: windowSize?.size ?? .zero)
-            }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .onGeometryChange(for: CGSize.self, of: \.size) { windowSize?.update($0) }
@@ -84,6 +89,9 @@ struct MacModalHost: View {
         .macMotion(.panel, value: shell.showsShortcuts)
         .macMotion(.panel, value: router.sheet)
         .macMotion(.palette, value: router.isSearching)
+        .onChange(of: router.isSearching) { _, searching in
+            if !searching { router.searchDidClose() }
+        }
         .macMotion(.panel, value: router.renamingBot)
         .macMotion(.panel, value: roster.groupsModel.prompt)
         .botManagementDialogs(roster: roster, router: router)
@@ -92,24 +100,8 @@ struct MacModalHost: View {
         .onChange(of: shell.showsAccountMenu) { _, shows in
             if shows { Task { await hub.refresh() } }
         }
-        .macConfirm(isPresented: $confirmingSignOut) {
-            MacDialogContent(
-                String(localized: "Sign out of Pal on this device?"),
-                actions: [
-                    MacDialogAction(String(localized: "Sign Out"), role: .destructive) { Task { await connection.signOut() } },
-                    MacDialogAction(String(localized: "Cancel"), role: .cancel)
-                ]
-            )
-        }
-        .macConfirm(isPresented: $confirmingAdd) {
-            MacDialogContent(
-                String(localized: "Signing in with another account replaces this one on this device."),
-                actions: [
-                    MacDialogAction(String(localized: "Continue"), role: .destructive) { Task { await connection.signOut() } },
-                    MacDialogAction(String(localized: "Cancel"), role: .cancel)
-                ]
-            )
-        }
+        .macConfirm(isPresented: $confirmingSignOut) { AccountConfirmation.signOut.dialog(for: connection) }
+        .macConfirm(isPresented: $confirmingAdd) { AccountConfirmation.addAccount.dialog(for: connection) }
     }
 
     private var createBotEscape: EscapePolicy {
@@ -125,22 +117,9 @@ struct MacModalHost: View {
                 identifier: "createBotSheet",
                 closeIdentifier: "createBotClose",
                 close: { router.dismissSheet() },
-                content: { MacCreateBot(model: createBot, roster: roster, router: router).palEscapePolicy(createBotEscape) }
+                content: { MacCreateBot(model: createBot, importer: importer, roster: roster, router: router).palEscapePolicy(createBotEscape) }
             )
-        case .connectApps:
-            MacModalPanel(
-                size: .full, clearClose: true, identifier: "connectAppsPanel", closeIdentifier: "connectApps-close",
-                close: { router.dismissSheet() },
-                content: {
-                    MacConnectAppsPanel(
-                        connection: connection, hostPool: hostPool, roster: roster, profile: router.connectAppsProfile, focus: router.connectAppsFocus
-                    ) {
-                        router.dismissSheet()
-                    }
-                    .id((router.connectAppsProfile ?? "") + (router.connectAppsFocus ?? ""))
-                }
-            )
-        case .settings, .kanban:
+        case .settings, .kanban, .connectApps:
             EmptyView()
         }
     }
@@ -153,8 +132,6 @@ struct MacAccountMenu: View {
     let signOut: () -> Void
 
     @Environment(MacShell.self) private var shell
-
-    private var shape: RoundedRectangle { RoundedRectangle(cornerRadius: 12, style: .continuous) }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 1) {
@@ -176,21 +153,15 @@ struct MacAccountMenu: View {
                 signOut()
             }
         }
-        .padding(4)
-        .frame(width: 208)
-        .background(PalTokens.elevated.opacity(0.82), in: shape)
-        .palGlass(shape, interactive: false)
-        .overlay(shape.strokeBorder(PalTokens.panelBorder, lineWidth: 1))
-        .shadow(color: .black.opacity(0.3), radius: 23, y: 10)
+        .macMenuSurface()
         .palEscape(.menu) { shell.showsAccountMenu = false }
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("accountMenu")
     }
 
-    private func open(_ section: MacSettingsSection) {
+    private func open(_ destination: SettingsDestination) {
         shell.showsAccountMenu = false
-        shell.settingsSection = section
-        router.present(.settings)
+        router.presentSettings(destination: destination)
     }
 
     private func item(_ symbol: String, _ title: String, value: String? = nil, showsChevron: Bool = false, identifier: String, action: @escaping () -> Void) -> some View {
@@ -198,7 +169,23 @@ struct MacAccountMenu: View {
     }
 }
 
-private struct MacMenuItem: View {
+enum MacMenuMetrics {
+    static let width: CGFloat = 208
+}
+
+extension View {
+    func macMenuSurface() -> some View {
+        let shape = RoundedRectangle(cornerRadius: 12, style: .continuous)
+        return padding(4)
+            .frame(width: MacMenuMetrics.width)
+            .background(PalTokens.elevated.opacity(0.82), in: shape)
+            .palGlass(shape, interactive: false)
+            .overlay(shape.strokeBorder(PalTokens.panelBorder, lineWidth: 1))
+            .shadow(color: .black.opacity(0.3), radius: 23, y: 10)
+    }
+}
+
+struct MacMenuItem: View {
     let symbol: String
     let title: String
     let value: String?

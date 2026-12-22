@@ -1,6 +1,12 @@
 import PalDesign
 import SwiftUI
 
+#if os(macOS)
+extension EnvironmentValues {
+    @Entry var settingsHostedInWindow = false
+}
+#endif
+
 struct SettingsPage<Trailing: View, Content: View>: View {
     let title: String
     let identifier: String
@@ -25,7 +31,27 @@ struct SettingsPage<Trailing: View, Content: View>: View {
         self.content = content()
     }
 
+    #if os(macOS)
+    @Environment(\.settingsHostedInWindow) private var hostedInWindow
+    #endif
+
+    private var macPageIdentifier: String {
+        identifier.hasSuffix("Screen") ? String(identifier.dropLast("Screen".count)) : identifier
+    }
+
     var body: some View {
+        #if os(macOS)
+        if hostedInWindow {
+            MacSectionPage(title: title, identifier: macPageIdentifier, accessory: { trailing }, content: { content })
+        } else {
+            sheetBody
+        }
+        #else
+        sheetBody
+        #endif
+    }
+
+    private var sheetBody: some View {
         SheetChrome(
             title: title, leading: .back, surface: surface, accessibilityIdentifier: identifier, onLeading: back,
             trailing: { trailing },

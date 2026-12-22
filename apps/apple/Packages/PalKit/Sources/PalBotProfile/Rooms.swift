@@ -250,6 +250,17 @@ public enum RoomRoster {
         }
     }
 
+    public static func effectiveName(typed: String, seats: [Seat]) -> String {
+        let trimmed = typed.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard trimmed.isEmpty else { return trimmed }
+        let names = seats.map { seat in
+            let shown = seat.displayName?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+            return shown.isEmpty ? seat.profile : shown
+        }
+        let cut = String(names.joined(separator: ", ").prefix(RoomsService.maxNameLength))
+        return cut.trimmingCharacters(in: CharacterSet.whitespacesAndNewlines.union(CharacterSet(charactersIn: ",")))
+    }
+
     public static func members(for seats: [Seat], seatable: Set<String>?) throws -> [JSONValue] {
         guard sizeRange.contains(seats.count) else { throw RoomError.invalidRoster(.groupSize) }
         var seen = reserved

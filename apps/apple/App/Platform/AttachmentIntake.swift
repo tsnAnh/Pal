@@ -49,6 +49,9 @@ private struct AttachmentIntakeModifier: ViewModifier {
             .onDisappear { targeting.isTargeted = false }
         #else
         content
+            .attachmentDropTarget(targeting: targeting, intake: intake)
+            .overlay { DropOverlay(targeting: targeting, botName: botName, accent: accent) }
+            .onDisappear { targeting.isTargeted = false }
         #endif
     }
 }
@@ -84,7 +87,6 @@ enum AttachmentIntake {
         return true
     }
 
-    #if os(macOS)
     @MainActor static func receive(_ providers: [NSItemProvider], intake: @escaping IntakeHandler) -> Bool {
         receive(payloads: providers.map { ProviderPayload(provider: $0) as any DropPayload }, intake: intake)
     }
@@ -140,5 +142,4 @@ enum AttachmentIntake {
         batch.files.append(copy.file)
         batch.temporaryDirectories.append(copy.directory)
     }
-    #endif
 }

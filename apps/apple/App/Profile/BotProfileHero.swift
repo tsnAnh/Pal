@@ -33,7 +33,7 @@ struct BotProfileHero: View {
                 .accessibilityElement(children: .combine)
                 .accessibilityIdentifier("profileStatus")
             if let about = model.about {
-                ProfileAbout(text: about)
+                ProfileAbout(text: about, font: .subheadline, lineLimit: ProfileMetrics.aboutLineLimit, alignment: .center)
                     .padding(.top, ProfileMetrics.statusToAbout)
             }
             Button("Edit") { model.beginEditing() }
@@ -44,42 +44,5 @@ struct BotProfileHero: View {
         }
         .padding(.horizontal, ProfileMetrics.heroMargin)
         .frame(maxWidth: .infinity)
-    }
-}
-
-private struct ProfileAbout: View {
-    let text: String
-
-    @State private var expanded = false
-    @State private var clampedHeight: CGFloat = 0
-    @State private var fullHeight: CGFloat = 0
-
-    private var truncates: Bool { fullHeight > clampedHeight + 1 }
-
-    var body: some View {
-        VStack(spacing: 2) {
-            Text(text)
-                .font(.subheadline)
-                .foregroundStyle(PalTokens.textSecondary)
-                .multilineTextAlignment(.center)
-                .lineLimit(expanded ? nil : ProfileMetrics.aboutLineLimit)
-                .onGeometryChange(for: CGFloat.self, of: \.size.height) { if !expanded { clampedHeight = $0 } }
-                .background(alignment: .top) {
-                    Text(text)
-                        .font(.subheadline)
-                        .multilineTextAlignment(.center)
-                        .fixedSize(horizontal: false, vertical: true)
-                        .hidden()
-                        .onGeometryChange(for: CGFloat.self, of: \.size.height) { fullHeight = $0 }
-                }
-                .accessibilityIdentifier("profileAbout")
-            if truncates, !expanded {
-                Button("More") { withAnimation(.snappy(duration: 0.2)) { expanded = true } }
-                    .font(.subheadline)
-                    .foregroundStyle(PalTokens.link)
-                    .buttonStyle(.plain)
-                    .accessibilityIdentifier("profileAboutMore")
-            }
-        }
     }
 }

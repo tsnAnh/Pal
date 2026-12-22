@@ -16,9 +16,10 @@ extension MacPerfTourTests {
         let row = try paneRow(pane)
         try measuring {
             tap(row)
-            _ = try need("macSettingsPage-\(pane)", 10)
+            let pageIdentifier = ["account": "accountScreen", "usage": "usageScreen", "claudeLogin": "claudeLoginScreen"][pane] ?? pane
+            _ = try need("macSettingsPage-\(pageIdentifier)", 10)
             idle(2)
-            let page = el("macSettingsPage-\(pane)")
+            let page = el("macSettingsPage-\(pageIdentifier)")
             scroll(page, by: -400, times: 5)
             scroll(page, by: 400, times: 5)
         }
@@ -52,10 +53,10 @@ extension MacPerfTourTests {
         let row = try paneRow("vault")
         try measuring {
             tap(row)
-            _ = try need("macSettingsPage-vault", 10)
+            _ = try need("macSettingsPage-vaultScreen", 10)
             idle(2)
             for tab in ["logins", "payments", "all"] {
-                let button = button("macVaultTab-\(tab)")
+                let button = button("vaultFilter-\(tab)")
                 if button.exists { tap(button); idle(0.8) }
             }
             let add = button("vaultAddButton")
@@ -70,16 +71,16 @@ extension MacPerfTourTests {
     }
 
     func settingsProviders() throws {
-        let row = try paneRow("providers")
+        let row = try paneRow("modelProviders")
         try measuring {
             tap(row)
-            _ = try need("macSettingsPage-providers", 10)
+            _ = try need("macSettingsPage-modelProvidersScreen", 10)
             _ = poll(30) { el("modelProviders-connected").exists }
             idle(2)
-            let page = el("macSettingsPage-providers")
+            let page = el("macSettingsPage-modelProvidersScreen")
             scroll(page, by: -500, times: 6)
             scroll(page, by: 500, times: 6)
-            let search = el("providersSearchField")
+            let search = el("modelProvidersSearch")
             if search.exists {
                 tap(search)
                 search.typeText("open")
@@ -127,7 +128,7 @@ extension MacPerfTourTests {
             _ = try need("macSettingsPage-general", 10)
             let signOut = try needButton("settingsSignOutRow", 10)
             tap(signOut)
-            _ = poll(8) { el("macDialog").exists }
+            _ = poll(8) { app.systemAlert.exists }
             idle(1.5)
             let cancel = button("Cancel")
             if cancel.exists { tap(cancel) } else { escape() }

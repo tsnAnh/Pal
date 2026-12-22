@@ -31,6 +31,7 @@ struct HarnessEnvironment {
     let model: ChatModel
     #if os(macOS)
     let shell: MacShell
+    let shortcuts: ShortcutStore
     #endif
 
     init(model: ChatModel) {
@@ -43,14 +44,16 @@ struct HarnessEnvironment {
         teach = BotsKit(connection: connection).teach(for: model.bot.name, displayName: model.bot.displayName)
         self.model = model
         #if os(macOS)
-        shell = MacShell(defaults: UserDefaults(suiteName: "chat-list-harness-\(UUID().uuidString)") ?? .standard)
+        let defaults = UserDefaults(suiteName: "chat-list-harness-\(UUID().uuidString)") ?? .standard
+        shell = MacShell(defaults: defaults)
+        shortcuts = ShortcutStore(defaults: defaults)
         #endif
     }
 
     func root() -> AnyView {
         let chat = ChatView(model: model, teach: teach, router: router)
         #if os(macOS)
-        let content = AnyView(chat.environment(shell))
+        let content = AnyView(chat.environment(shell).environment(shortcuts))
         #else
         let content = AnyView(NavigationStack { chat })
         #endif

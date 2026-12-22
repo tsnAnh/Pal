@@ -4,6 +4,7 @@ import SwiftUI
 #if os(macOS)
 struct ConnectQueryField: View {
     @Binding var text: String
+    var focus: FocusState<Bool>.Binding
 
     var body: some View {
         HStack(spacing: 8) {
@@ -16,6 +17,7 @@ struct ConnectQueryField: View {
             .font(.body)
             .foregroundStyle(PalTokens.textPrimary)
             .autocorrectionDisabled()
+            .focused(focus)
             .accessibilityIdentifier("connectAppsSearch")
             if !text.isEmpty {
                 Button { text = "" } label: {
@@ -27,9 +29,12 @@ struct ConnectQueryField: View {
                 .accessibilityIdentifier("connectAppsSearchClear")
             }
         }
-        .padding(.horizontal, 8)
-        .frame(maxWidth: .infinity, minHeight: 28)
-        .background(PalTokens.control, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+        .padding(.horizontal, 9)
+        .frame(maxWidth: .infinity, minHeight: 30)
+        .background(PalTokens.control, in: RoundedRectangle(cornerRadius: 9, style: .continuous))
+        .overlay {
+            if focus.wrappedValue { RoundedRectangle(cornerRadius: 9, style: .continuous).strokeBorder(PalTokens.link.opacity(0.55), lineWidth: 2) }
+        }
     }
 }
 #endif

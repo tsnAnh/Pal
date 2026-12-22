@@ -22,6 +22,7 @@ struct PalApp: App {
     @State private var appearance: AppearanceStore
     @State private var consent: DevicePermissionPresenter
     @State private var hostPool: DeviceHostPool
+    @State private var apps: AppsDependencies
     @State private var signIn: ServiceSignInCenter
     @State private var autoApprove: ActionAutoApprove
     @State private var links: BotLinks
@@ -49,7 +50,9 @@ struct PalApp: App {
         _appearance = State(initialValue: AppearanceStore())
         let consent = DevicePermissionPresenter { profile in roster.displayName(forProfile: profile) }
         _consent = State(initialValue: consent)
-        _hostPool = State(initialValue: DeviceHostPool(connection: model, consent: consent))
+        let pool = DeviceHostPool(connection: model, consent: consent)
+        _hostPool = State(initialValue: pool)
+        _apps = State(initialValue: AppsDependencies(connection: model, hostPool: pool, roster: roster))
         let signIn = ServiceSignInCenter(
             call: { method, params in try await model.rpc(method, params) },
             openBrowser: { _ = ExternalLink.open($0) },
@@ -94,6 +97,7 @@ struct PalApp: App {
                 .environment(appearance)
                 .environment(signIn)
                 .environment(autoApprove)
+                .environment(apps)
                 #if os(macOS)
                 .environment(shell)
                 .environment(shortcuts)
@@ -124,15 +128,21 @@ struct PalApp: App {
         .defaultLaunchBehavior(TestHostMode.isActive ? .suppressed : .automatic)
         .windowResizability(.contentMinSize)
         .windowStyle(.hiddenTitleBar)
-        .commands { MacCommands(shell: shell, roster: roster, router: router, connection: model, shortcuts: shortcuts, updater: appDelegate.updater) }
+        .commands {
+            MacCommands(
+                shell: shell, roster: roster, router: router, rooms: rooms,
+                connection: model, shortcuts: shortcuts, updater: appDelegate.updater
+            )
+        }
         #endif
         #if os(macOS)
         Window("Settings", id: MacSettingsWindow.sceneID) {
-            MacSettingsWindow(hub: hub, connection: model)
+            MacSettingsWindow(hub: hub, connection: model, hostPool: hostPool)
                 .hermesTheme(mode: appearance.mode)
                 .environment(appearance)
                 .environment(signIn)
                 .environment(autoApprove)
+                .environment(apps)
                 .environment(shell)
                 .environment(shortcuts)
         }
@@ -231,8 +241,6 @@ struct RootView: View {
     @ViewBuilder
     private var workspace: some View {
         navigation
-            .environment(hub)
-            .environment(rooms)
             .task { await roster.runLive() }
             .task { await rooms.run() }
             .macSheet(isPresented: Binding(get: { rooms.showsCreate }, set: { rooms.showsCreate = $0 }), size: .form) {
@@ -257,7 +265,7 @@ struct RootView: View {
             }
             .task(id: roster.isLoaded) {
                 guard roster.isLoaded, ProcessInfo.processInfo.arguments.contains(ConnectAppsLaunch.argument) else { return }
-                router.presentConnectApps()
+                router.openApps()
             }
             #if os(iOS)
             .onChange(of: roster.bots, initial: true) { _, _ in settleOpenConversation() }
@@ -269,23 +277,11 @@ struct RootView: View {
                 Group {
                     switch sheet {
                     case .settings:
-                        SettingsSheet(model: model, hub: hub, initialRoute: router.settingsRoute, openConnectApps: { router.presentConnectApps() }) { router.dismissSheet() }
+                        SettingsSheet(model: model, hub: hub, hostPool: hostPool, initialDestination: router.settingsDestination) { router.dismissSheet() }
                     case .createBot:
                         CreateBotSheet(model: createBot, importer: templateImport, roster: roster, router: router)
                     case .connectApps:
-                        ModelHost {
-                            ConnectAppsModel(
-                                connection: model,
-                                pool: hostPool,
-                                profile: router.connectAppsProfile,
-                                botName: roster.displayName(forProfile: router.connectAppsProfile),
-                                browser: WebAuthenticationBrowser(),
-                                bots: roster.customConnectorBots,
-                                currentBot: roster.currentBotName(forProfile: router.connectAppsProfile)
-                            )
-                        } content: {
-                            ConnectAppsScreen(model: $0, focus: router.connectAppsFocus) { router.dismissSheet() }
-                        }
+                        AppsScreen(profile: router.connectAppsProfile, focus: router.connectAppsFocus) { router.dismissSheet() }
                         .zoomDestination(router.connectAppsZoom)
                     case .kanban:
                         EmptyView()
@@ -296,18 +292,23 @@ struct RootView: View {
             .fullCover(isPresented: $router.isKanbanPresented) {
                 KanbanSurface(connection: model, roster: roster) { router.dismissSheet() }
             }
-            .fullCover(isPresented: $router.isSearching) {
-                SearchHost(roster: roster, router: router)
+            .fullCover(isPresented: $router.isSearching, onDismiss: router.searchDidClose) {
+                SearchHost(roster: roster, router: router, services: bots.services)
             }
             #else
             .overlay(alignment: .top) { ScreenCaptureBadge(indicator: hostPool.screenIndicator) }
             .overlay {
-                MacModalHost(connection: model, roster: roster, router: router, hostPool: hostPool, createBot: createBot, hub: hub)
+                MacModalHost(
+                    connection: model, roster: roster, router: router, hostPool: hostPool, createBot: createBot, importer: templateImport,
+                    hub: hub, rooms: rooms, services: bots.services
+                )
             }
             .onChange(of: router.sheet) { _, sheet in
                 if sheet == nil { resetCreateBot() }
             }
             #endif
+            .environment(hub)
+            .environment(rooms)
     }
 }
 

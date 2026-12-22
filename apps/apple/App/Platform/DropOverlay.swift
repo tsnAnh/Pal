@@ -1,4 +1,3 @@
-#if os(macOS)
 import PalChat
 import PalDesign
 import SwiftUI
@@ -91,4 +90,3 @@ struct DropOverlay: View {
         }
     }
 }
-#endif

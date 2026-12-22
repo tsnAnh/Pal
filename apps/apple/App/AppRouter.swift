@@ -60,11 +60,11 @@ final class AppRouter {
     var isSearching = false
     var renamingBot: String?
     var deletingBot: String?
-    let searchScopes: [SearchScope] = [.all, .messages, .bots]
     private(set) var capabilities: Set<AppCapability>
     private(set) var connectAppsProfile: String?
     private(set) var connectAppsFocus: String?
-    private(set) var settingsRoute: SettingsRoute?
+    private(set) var settingsDestination: SettingsDestination?
+    private(set) var settingsAfterSearch: SettingsDestination?
     private(set) var settingsWindowRequests = 0
     private(set) var plainRoutes: Set<AppRoute> = []
     private(set) var connectAppsZoom: ZoomSource?
@@ -89,14 +89,14 @@ final class AppRouter {
 
     func present(_ sheet: AppSheet) {
         if sheet == .settings {
-            presentSettings(route: nil)
+            presentSettings(destination: nil)
         } else {
             self.sheet = sheet
         }
     }
 
-    func presentSettings(route: SettingsRoute?) {
-        settingsRoute = route
+    func presentSettings(destination: SettingsDestination?) {
+        settingsDestination = destination
         #if os(macOS)
         settingsWindowRequests += 1
         #else
@@ -104,11 +104,19 @@ final class AppRouter {
         #endif
     }
 
-    func presentConnectApps(profile: String? = nil, focus appID: String? = nil, zoom: ZoomSource? = nil) {
+    func openApps(profile: String? = nil, focus appID: String? = nil, zoom: ZoomSource? = nil) {
         connectAppsProfile = profile
         connectAppsFocus = appID
         connectAppsZoom = zoom
+        #if os(macOS)
+        presentSettings(destination: .apps)
+        #else
         sheet = .connectApps
+        #endif
+    }
+
+    var appsRequest: AppsRequest {
+        AppsRequest(profile: connectAppsProfile, focus: connectAppsFocus)
     }
 
     func presentKanban() {
@@ -146,6 +154,27 @@ final class AppRouter {
         isSearching = false
     }
 
+    func presentSettingsFromSearch(_ destination: SettingsDestination) {
+        settingsAfterSearch = destination
+        closeSearch()
+    }
+
+    func searchDidClose() {
+        guard let destination = settingsAfterSearch else { return }
+        settingsAfterSearch = nil
+        presentSettings(destination: destination)
+    }
+
+    func open(_ item: SearchItem, openFile: (FileHit) -> Void) {
+        switch item {
+        case .bot(let hit): openChat(botName: hit.botName)
+        case .message(let hit): openChat(botName: hit.botName)
+        case .groupChat(let hit): openRoom(id: hit.roomID)
+        case .routine(let hit): openRoutines(botName: hit.botName)
+        case .file(let hit): openFile(hit)
+        }
+    }
+
     func pop() {
         if !path.isEmpty { path.removeLast() }
     }
@@ -158,6 +187,11 @@ final class AppRouter {
         isSearching = false
         sheet = nil
         if path.last != .chat(botName: botName) { openPlain(.chat(botName: botName), replacing: true) }
+    }
+
+    func openRoutines(botName: String) {
+        openChat(botName: botName)
+        push(.routines(botName: botName))
     }
 
     func openSlack(botName: String) {

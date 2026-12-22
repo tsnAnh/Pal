@@ -18,7 +18,6 @@ final class SearchModel {
     private(set) var state = SearchState()
 
     private let roster: RosterModel
-    private let supported: Set<SearchScope>
     private let coordinator: SearchCoordinator
     private let requests: AsyncStream<Request>
     private let requestSink: AsyncStream<Request>.Continuation
@@ -30,9 +29,8 @@ final class SearchModel {
         var bots: [SearchBot]
     }
 
-    init(roster: RosterModel, supported: [SearchScope]) {
+    init(roster: RosterModel) {
         self.roster = roster
-        self.supported = Set(supported)
         coordinator = SearchCoordinator(engine: SearchEngine(gateway: roster.gateway), diagnostics: .osLog())
         (requests, requestSink) = AsyncStream.makeStream(bufferingPolicy: .unbounded)
     }
@@ -104,6 +102,6 @@ final class SearchModel {
     }
 
     private func refresh() {
-        requestSink.yield(Request(query: query, sources: Set(scope.sources).intersection(supported), bots: roster.searchBots))
+        requestSink.yield(Request(query: query, sources: Set(scope.sources), bots: roster.searchBots))
     }
 }

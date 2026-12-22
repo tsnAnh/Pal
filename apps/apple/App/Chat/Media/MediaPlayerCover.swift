@@ -12,6 +12,10 @@ struct MediaPlayerCover: View {
 
     @Environment(\.hermesTheme) private var theme
 
+    private static let actions: [ViewerAction] = [.download, .close]
+
+    private var file: URL? { state.file(for: state.current.id) }
+
     var body: some View {
         NavigationStack {
             MediaPlaybackStage(state: $state, source: source) { url in
@@ -19,16 +23,26 @@ struct MediaPlayerCover: View {
                     .ignoresSafeArea(edges: .bottom)
             }
             .background(Color(theme.palette.canvas))
-            .navigationTitle(state.title)
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
-                    PalCloseButton(action: close)
-                        .accessibilityIdentifier("mediaViewerClose")
-                }
-            }
-            .toolbarTitleDisplayMode(.inline)
+            .phoneViewerToolbar(
+                title: state.title,
+                actions: Self.actions,
+                disabled: file == nil ? [.download] : [],
+                identifierPrefix: "mediaViewer",
+                perform: perform
+            )
         }
         .accessibilityIdentifier("mediaViewer")
+    }
+
+    private func perform(_ action: ViewerAction) {
+        switch action {
+        case .download:
+            if let file { MediaFileActions.save(file, suggestedName: state.current.reference.name) }
+        case .close:
+            close()
+        case .edit, .share, .copy, .openInBrowser:
+            break
+        }
     }
 }
 

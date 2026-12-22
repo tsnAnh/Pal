@@ -161,7 +161,20 @@ struct MacCard<Content: View>: View {
     @ViewBuilder let content: Content
 
     var body: some View {
-        VStack(spacing: 0) { content }
+        VStack(spacing: 0) {
+            Group(subviews: content) { rows in
+                ForEach(rows) { row in
+                    if row.id != rows.first?.id {
+                        Rectangle()
+                            .fill(PalTokens.divider)
+                            .frame(height: 1)
+                            .padding(.horizontal, 13)
+                            .accessibilityHidden(true)
+                    }
+                    row
+                }
+            }
+        }
             .padding(.vertical, 6)
             .frame(maxWidth: .infinity, alignment: .leading)
             .background(PalTokens.elevated, in: RoundedRectangle(cornerRadius: 12, style: .continuous))

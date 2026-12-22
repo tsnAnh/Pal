@@ -56,74 +56,6 @@ public struct MacDialogContent {
         self.checkbox = checkbox
         self.actions = actions
     }
-
-    public var cancelAction: MacDialogAction? { actions.first { $0.role == .cancel } }
-
-    public var displayOrder: [MacDialogAction] {
-        actions.filter { $0.role == .cancel } + actions.filter { $0.role != .cancel }
-    }
-
-    public var defaultAction: MacDialogAction? {
-        actions.first { $0.role == .plain } ?? cancelAction
-    }
-}
-
-public enum MacDialogKey: Equatable, Sendable {
-    case returnKey
-    case escape
-}
-
-public struct MacDialogRequest: Identifiable {
-    public let id: UUID
-    public let content: MacDialogContent
-    let dismiss: @MainActor () -> Void
-
-    public init(id: UUID, content: MacDialogContent, dismiss: @escaping @MainActor () -> Void) {
-        self.id = id
-        self.content = content
-        self.dismiss = dismiss
-    }
-
-    @MainActor
-    public func activate(_ action: MacDialogAction) {
-        action.perform()
-        dismiss()
-    }
-
-    @MainActor
-    public func press(_ key: MacDialogKey) {
-        switch key {
-        case .returnKey: content.defaultAction.map(activate) ?? dismiss()
-        case .escape: content.cancelAction.map(activate) ?? dismiss()
-        }
-    }
-}
-
-@MainActor
-@Observable
-public final class MacDialogCenter {
-    public private(set) var queue: [MacDialogRequest] = []
-
-    public init() {}
-
-    public var current: MacDialogRequest? { queue.first }
-
-    public func present(_ request: MacDialogRequest) {
-        if let index = queue.firstIndex(where: { $0.id == request.id }) {
-            queue[index] = request
-        } else {
-            queue.append(request)
-        }
-    }
-
-    public func withdraw(_ id: UUID) {
-        guard queue.contains(where: { $0.id == id }) else { return }
-        queue.removeAll { $0.id == id }
-    }
-}
-
-private struct MacDialogCenterKey: EnvironmentKey {
-    static let defaultValue: MacDialogCenter? = nil
 }
 
 private struct MacWindowSizeKey: EnvironmentKey {
@@ -143,11 +75,6 @@ public final class MacWindowSize {
 }
 
 public extension EnvironmentValues {
-    var macDialogCenter: MacDialogCenter? {
-        get { self[MacDialogCenterKey.self] }
-        set { self[MacDialogCenterKey.self] = newValue }
-    }
-
     var macWindowSize: MacWindowSize? {
         get { self[MacWindowSizeKey.self] }
         set { self[MacWindowSizeKey.self] = newValue }
@@ -156,19 +83,19 @@ public extension EnvironmentValues {
 
 public extension View {
     func macAlert(isPresented: Binding<Bool>, _ content: @escaping () -> MacDialogContent) -> some View {
-        modifier(MacDialogPresentation(kind: .alert, isPresented: isPresented, content: { isPresented.wrappedValue ? content() : nil }))
+        modifier(MacDialogPresentation(isPresented: isPresented, content: { isPresented.wrappedValue ? content() : nil }))
     }
 
     func macAlert<Item>(item: Binding<Item?>, _ content: @escaping (Item) -> MacDialogContent) -> some View {
-        modifier(MacDialogPresentation(kind: .alert, isPresented: macPresence(of: item), content: { item.wrappedValue.map(content) }))
+        modifier(MacDialogPresentation(isPresented: macPresence(of: item), content: { item.wrappedValue.map(content) }))
     }
 
     func macConfirm(isPresented: Binding<Bool>, _ content: @escaping () -> MacDialogContent) -> some View {
-        modifier(MacDialogPresentation(kind: .confirm, isPresented: isPresented, content: { isPresented.wrappedValue ? content() : nil }))
+        modifier(MacDialogPresentation(isPresented: isPresented, content: { isPresented.wrappedValue ? content() : nil }))
     }
 
     func macConfirm<Item>(item: Binding<Item?>, _ content: @escaping (Item) -> MacDialogContent) -> some View {
-        modifier(MacDialogPresentation(kind: .confirm, isPresented: macPresence(of: item), content: { item.wrappedValue.map(content) }))
+        modifier(MacDialogPresentation(isPresented: macPresence(of: item), content: { item.wrappedValue.map(content) }))
     }
 }
 
@@ -176,63 +103,40 @@ private func macPresence<Item>(of item: Binding<Item?>) -> Binding<Bool> {
     Binding(get: { item.wrappedValue != nil }, set: { if !$0 { item.wrappedValue = nil } })
 }
 
-enum MacDialogKind { case alert, confirm }
-
 private struct MacDialogPresentation: ViewModifier {
-    let kind: MacDialogKind
     let isPresented: Binding<Bool>
     let content: () -> MacDialogContent?
 
-    #if os(macOS)
-    @Environment(\.macDialogCenter) private var center
-    @State private var token = UUID()
-    #endif
-
     func body(content view: Content) -> some View {
+        let dialog = content()
+        view.alert(dialog?.title ?? "", isPresented: isPresented) {
+            ForEach(dialog?.actions ?? []) { action in
+                Button(action.title, role: action.role.buttonRole) { action.perform() }
+                    .accessibilityIdentifier(action.identifier ?? action.title)
+            }
+        } message: {
+            if let message = dialog?.message { Text(message) }
+        }
+        .modifier(MacDialogSuppression(checkbox: dialog?.checkbox))
+    }
+}
+
+private struct MacDialogSuppression: ViewModifier {
+    let checkbox: MacDialogCheckbox?
+
+    @ViewBuilder
+    func body(content: Content) -> some View {
         #if os(macOS)
-        if let center {
-            view
-                .onChange(of: isPresented.wrappedValue, initial: true) { _, shows in
-                    if shows, let dialog = content() {
-                        let flag = isPresented
-                        center.present(MacDialogRequest(id: token, content: dialog, dismiss: { flag.wrappedValue = false }))
-                    } else {
-                        center.withdraw(token)
-                    }
-                }
-                .onDisappear { center.withdraw(token) }
+        if let checkbox {
+            content.dialogSuppressionToggle(
+                checkbox.title,
+                isSuppressed: Binding(get: { checkbox.isOn }, set: { checkbox.isOn = $0 })
+            )
         } else {
-            system(view)
+            content
         }
         #else
-        system(view)
+        content
         #endif
-    }
-
-    @ViewBuilder
-    private func system(_ view: Content) -> some View {
-        let dialog = content()
-        switch kind {
-        case .alert:
-            view.alert(dialog?.title ?? "", isPresented: isPresented) {
-                systemButtons(dialog)
-            } message: {
-                if let message = dialog?.message { Text(message) }
-            }
-        case .confirm:
-            view.confirmationDialog(dialog?.title ?? "", isPresented: isPresented, titleVisibility: .visible) {
-                systemButtons(dialog)
-            } message: {
-                if let message = dialog?.message { Text(message) }
-            }
-        }
-    }
-
-    @ViewBuilder
-    private func systemButtons(_ dialog: MacDialogContent?) -> some View {
-        ForEach(dialog?.actions ?? []) { action in
-            Button(action.title, role: action.role.buttonRole) { action.perform() }
-                .accessibilityIdentifier(action.identifier ?? action.title)
-        }
     }
 }

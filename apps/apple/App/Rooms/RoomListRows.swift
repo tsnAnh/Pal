@@ -2,7 +2,7 @@ import PalBotProfile
 import PalDesign
 import SwiftUI
 
-private struct RoomFace: View {
+struct RoomFace: View {
     let room: Room
     let roster: RosterModel
     let diameter: CGFloat
@@ -27,74 +27,62 @@ struct RoomsHomeSection: View {
     let rooms: RoomsModel
     let roster: RosterModel
     let router: AppRouter
-    let leadsList: Bool
+
+    @AppStorage("home.roomsCollapsed") private var collapsed = false
 
     var body: some View {
         VStack(spacing: 0) {
-            ForEach(rooms.rooms) { room in
-                RouteLink(
-                    value: AppRoute.room(roomID: room.roomID),
-                    isSelected: router.path.first == .room(roomID: room.roomID),
-                    select: { router.openRoom(id: room.roomID) }
-                ) {
-                    HStack(spacing: PalMetrics.homeRowGap) {
-                        RoomFace(room: room, roster: roster, diameter: PalMetrics.homeRowAvatarSlot)
-                        VStack(alignment: .leading, spacing: PalMetrics.homeRowTextGap) {
-                            Text(room.name)
-                                .hermesText(.botName)
-                                .foregroundStyle(PalTokens.textPrimary)
-                                .lineLimit(1)
-                            Text(memberLine(room))
-                                .hermesText(.botPreview)
-                                .foregroundStyle(PalTokens.textSecondary)
-                                .lineLimit(1)
-                        }
-                        Spacer(minLength: 0)
-                    }
-                    .padding(.horizontal, PalMetrics.homeRowInset)
-                    .padding(.vertical, PalMetrics.homeRowVerticalPadding)
-                    .frame(minHeight: PalMetrics.homeRowPitch)
-                    .contentShape(Rectangle())
-                    .accessibilityElement(children: .ignore)
-                    .accessibilityLabel(Text("\(room.name), group chat with \(memberLine(room))"))
+            RoomsSectionHeader(count: rooms.rooms.count, collapsed: $collapsed, metrics: .phone)
+                .padding(.top, 8)
+            if !collapsed {
+                ForEach(rooms.rooms) { room in
+                    RouteLink(
+                        value: AppRoute.room(roomID: room.roomID),
+                        isSelected: router.path.first == .room(roomID: room.roomID),
+                        select: { router.openRoom(id: room.roomID) },
+                        label: { label(for: room) }
+                    )
+                    .buttonStyle(HomeRowButtonStyle())
+                    .zoomSource(.room(id: room.roomID))
+                    .homeRowDivider(room.id != rooms.rooms.first?.id)
+                    .accessibilityIdentifier("roomRow-\(room.roomID)")
                 }
-                .buttonStyle(HomeRowButtonStyle())
-                .zoomSource(.room(id: room.roomID))
-                .homeRowDivider(!(leadsList && room.id == rooms.rooms.first?.id))
-                .accessibilityIdentifier("roomRow-\(room.roomID)")
             }
         }
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("roomsList")
     }
-}
 
-#if os(macOS)
-struct MacRoomRows: View {
-    let rooms: RoomsModel
-    let roster: RosterModel
-    let router: AppRouter
-
-    @State private var collapsed = false
-
-    var body: some View {
-        MacRoomsHeader(count: rooms.rooms.count, collapsed: $collapsed)
-            .padding(.top, 8)
-        if !collapsed {
-            ForEach(rooms.rooms) { room in
-                MacRoomRow(room: room, roster: roster, router: router)
+    private func label(for room: Room) -> some View {
+        HStack(spacing: PalMetrics.homeRowGap) {
+            RoomFace(room: room, roster: roster, diameter: PalMetrics.homeRowAvatarSlot)
+            VStack(alignment: .leading, spacing: PalMetrics.homeRowTextGap) {
+                Text(room.name)
+                    .hermesText(.botName)
+                    .foregroundStyle(PalTokens.textPrimary)
+                    .lineLimit(1)
+                Text(memberLine(room))
+                    .hermesText(.botPreview)
+                    .foregroundStyle(PalTokens.textSecondary)
+                    .lineLimit(1)
             }
+            Spacer(minLength: 0)
         }
+        .padding(.horizontal, PalMetrics.homeRowInset)
+        .padding(.vertical, PalMetrics.homeRowVerticalPadding)
+        .frame(minHeight: PalMetrics.homeRowPitch)
+        .contentShape(Rectangle())
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(Text("\(room.name), group chat with \(memberLine(room))"))
     }
 }
 
-private struct MacRoomsHeader: View {
+struct RoomsSectionHeader: View {
     let count: Int
     @Binding var collapsed: Bool
+    let metrics: SidebarGroupMetrics
 
     @State private var hovering = false
-
-    private let metrics = SidebarGroupMetrics.mac
 
     var body: some View {
         Button {
@@ -126,6 +114,25 @@ private struct MacRoomsHeader: View {
         .accessibilityValue(Text(collapsed ? "Collapsed" : "Expanded"))
         .accessibilityAddTraits(.isHeader)
         .accessibilityIdentifier("roomsHeader")
+    }
+}
+
+#if os(macOS)
+struct MacRoomRows: View {
+    let rooms: RoomsModel
+    let roster: RosterModel
+    let router: AppRouter
+
+    @State private var collapsed = false
+
+    var body: some View {
+        RoomsSectionHeader(count: rooms.rooms.count, collapsed: $collapsed, metrics: .mac)
+            .padding(.top, 8)
+        if !collapsed {
+            ForEach(rooms.rooms) { room in
+                MacRoomRow(room: room, roster: roster, router: router)
+            }
+        }
     }
 }
 

@@ -37,10 +37,7 @@ final class SettingsRedesignShotsE2ETests: E2ETestCase {
         XCUIApplication().terminate()
         let app = launch(extraArguments: arguments)
         signInIfNeeded(app)
-        let avatar = app.buttons["userAvatarButton"]
-        waitFor(avatar, timeout: 30, "avatar button")
-        avatar.tap()
-        waitFor(element(app, "settingsSheet"), timeout: 15, "settings sheet")
+        openSettingsFromAccount(app)
         settle()
         shot(app, "settings-\(label)-top")
         app.buttons["settingsAccountRow"].tap()
@@ -72,11 +69,16 @@ final class SettingsRedesignShotsE2ETests: E2ETestCase {
         waitFor(element(app, "settingsSheet"), timeout: 15, "settings window")
         let window = app.windows.containing(.any, identifier: "settingsSheet").firstMatch
         let sections = [
-            "general", "account", "providers", "claude", "usage", "computer", "vault", "server", "publicAccess", "shortcuts", "updates", "diagnostics",
+            "general", "account", "modelProviders", "claudeLogin", "usage", "botComputer", "vault", "hermesService", "publicAccess",
+            "shortcuts", "updates", "diagnostics",
+        ]
+        let pageIdentifiers = [
+            "account": "accountScreen", "usage": "usageScreen", "claudeLogin": "claudeLoginScreen", "vault": "vaultScreen",
+            "modelProviders": "modelProvidersScreen",
         ]
         for section in sections {
             app.buttons["macSettingsSection-\(section)"].hit()
-            waitFor(element(app, "macSettingsPage-\(section)"), timeout: 10, "\(section) page")
+            waitFor(element(app, "macSettingsPage-\(pageIdentifiers[section] ?? section)"), timeout: 10, "\(section) page")
             settle()
             shot(window, named: "mac-settings-\(section)-\(mode.rawValue)")
         }

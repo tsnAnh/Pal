@@ -27,7 +27,7 @@ extension View {
     ) -> some View {
         #if os(macOS)
         VStack(spacing: 0) {
-            ChatMacHeaderHost(model: model)
+            ChatMacHeaderHost(model: model, router: router)
             self
         }
         .modifier(MacChatActions(find: find, focusComposer: focusComposer))

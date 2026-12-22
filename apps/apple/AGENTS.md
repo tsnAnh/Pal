@@ -27,7 +27,7 @@ Any unit that adds or changes what a person sees in the Pal app (macOS, iPhone, 
 ## Learned
 
 - Pal builds: pull main first; Mac UI tests: real Keychain, serial, fake creds; update: xcodegen, Release→/Applications, devicectl, Scripts/testflight; Mac release: tag mac-v*
-- Mac/iOS parity+shared code; no streamed text (avatar+step+dots); Liquid Glass ToolbarItems; pinned bots top; no other brands; bot Qs never expire; NO_REPLY-type markers never shown/flashed anywhere; motion: iPhone=.zoom from source (never into multi-detent sheet), no bounce, Settings plain sheet, message long-press=system contextMenu lift; Mac no zoom/hero, timings in MacMotion
+- Mac/iOS parity+shared code (`check --only swift-platform-parity`, gaps in `.platform-parity.json`); confirms/alerts = system `.alert` on both, never custom in-window dialogs; Mac small buttons = native push, not glass; no streamed text (avatar+step+dots); Liquid Glass ToolbarItems; pinned bots top; no other brands; bot Qs never expire; NO_REPLY-type markers never shown/flashed anywhere; motion: iPhone=.zoom from source (never into multi-detent sheet), no bounce, Settings plain sheet, message long-press=system contextMenu lift; Mac no zoom/hero, timings in MacMotion
 - Avatars: 15 blobs (heart = primary bot, 🩷 #E05CAC), 1:1:1 3D, unlit; black eyes (white→gray in light); body turns to pointer with eyes (no eyes-only/1-eye anims), upright on hover; rest eyes up-right, slanted; review render pre-build
 - iPhone screenshot (device): `pymobiledevice3 developer dvt screenshot <out.png>`
 - Push: Pi APNs key DDRHGPZC24 sandbox-only, topic dev.tsnanh.pal (key limit hit); TF/App Store need a prod key; env from signature (`SignedPushEnvironment`); gateway: `hermes pm install --extra apns`

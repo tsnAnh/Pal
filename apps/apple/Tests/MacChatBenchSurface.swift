@@ -51,6 +51,7 @@ struct MacChatBenchSurface: View {
 struct MacChatBenchEnvironment {
     let hub: SettingsHub
     let shell: MacShell
+    let shortcuts: ShortcutStore
     let autoApprove: ActionAutoApprove
     let appearance: AppearanceStore
     let router: AppRouter
@@ -61,7 +62,9 @@ struct MacChatBenchEnvironment {
         let roster = model.roster
         let connection = roster.connection
         hub = SettingsHub(connection: connection, roster: roster)
-        shell = MacShell(defaults: UserDefaults(suiteName: "mac-chat-bench-\(UUID().uuidString)") ?? .standard)
+        let defaults = UserDefaults(suiteName: "mac-chat-bench-\(UUID().uuidString)") ?? .standard
+        shell = MacShell(defaults: defaults)
+        shortcuts = ShortcutStore(defaults: defaults)
         autoApprove = ActionAutoApprove { method, params in try await connection.rpc(method, params) }
         appearance = AppearanceStore()
         router = AppRouter(capabilities: [.botProfile, .connectApps, .kanban])
@@ -73,6 +76,7 @@ struct MacChatBenchEnvironment {
         MacChatBenchSurface(model: model, draft: draft, teach: teach, router: router, scroll: scroll)
             .environment(hub)
             .environment(shell)
+            .environment(shortcuts)
             .environment(autoApprove)
             .environment(appearance)
             .hermesTheme(mode: appearance.mode)

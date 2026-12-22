@@ -21,6 +21,7 @@ private struct ViewerPresentation: ViewModifier {
 
     @State private var media: MediaViewerState?
     @State private var shownImageID: String?
+    @State private var shownDocument: DocumentViewerState?
 
     func body(content: Content) -> some View {
         let resolver = model.mediaResolver
@@ -36,18 +37,22 @@ private struct ViewerPresentation: ViewModifier {
                         .zoomDestination(.video(attachmentID: current.current.id))
                 }
             }
-            .fullCover(isPresented: Binding(get: { htmlSession != nil }, set: { if !$0 { HTMLViewerCoordinator.shared.close() } })) {
-                if let htmlSession {
-                    HTMLViewerCover(session: htmlSession) { HTMLViewerCoordinator.shared.close() }
-                        .zoomDestination(htmlSession.zoom)
+            .modifier(PhoneHTMLCover(model: model, scope: .chat))
+            .fullCover(isPresented: Binding(get: { model.documentViewer != nil }, set: { if !$0 { model.closeDocumentViewer() } })) {
+                if let document = model.documentViewer ?? shownDocument {
+                    PhoneDocumentViewer(model: model, state: document, attach: attach, sent: sent)
+                        .zoomDestination(document.originID.map { ZoomSource.document(attachmentID: $0) })
                 }
             }
-            .fullCover(isPresented: Binding(get: { model.imageViewer != nil }, set: { if !$0 { model.imageViewer = nil } })) {
-                ChatImageViewer(model: model).environment(\.chatImageLoader, model.imageLoader)
+            .fullCover(isPresented: Binding(get: { model.imageViewer != nil }, set: { if !$0 { model.closeImageViewer() } })) {
+                ChatImageViewer(model: model, attach: attach, sent: sent).environment(\.chatImageLoader, model.imageLoader)
                     .zoomDestination((model.imageViewer?.current.id ?? shownImageID).map { .image(attachmentID: $0) })
             }
             .onChange(of: model.imageViewer?.current.id, initial: true) { _, id in
                 if let id { shownImageID = id }
+            }
+            .onChange(of: model.documentViewer, initial: true) { _, state in
+                if let state { shownDocument = state }
             }
         #else
         wired.overlay {
@@ -57,10 +62,6 @@ private struct ViewerPresentation: ViewModifier {
             MacHTMLViewerHost(model: model)
         }
         #endif
-    }
-
-    private var htmlSession: HTMLViewerSession? {
-        HTMLViewerCoordinator.shared.session.flatMap { $0.owner == ObjectIdentifier(model) ? $0 : nil }
     }
 
     private func open(_ reference: MediaReference, inRow rowID: String) {

@@ -1,0 +1,897 @@
+{
+  "gates": [
+    {
+      "file": "App/Chat/ChatComposer.swift",
+      "type": "ChatComposer",
+      "kind": "hardware",
+      "why": "Mac attach popup is anchored to the composer frame and has no Camera item while the iPhone attach menu adds Camera on a device that has one; file mention completion moves and completes with arrow keys and Tab on a hardware keyboard and with taps on iPhone",
+      "count": 4
+    },
+    {
+      "file": "App/Chat/ChatMessageActions.swift",
+      "type": "TouchMessageMenu",
+      "kind": "hardware",
+      "why": "swipe to reply is a touch gesture; Mac replies from the hover bar and the message menu",
+      "count": 1
+    },
+    {
+      "file": "App/Chat/ChatMessageActions.swift",
+      "type": "MessageActionsModifier",
+      "kind": "hardware",
+      "why": "Mac message actions come from the hover bar and the message menu; iPhone from long press, swipe to reply and a reaction badge",
+      "count": 1
+    },
+    {
+      "file": "App/Chat/FilePreviewSheet.swift",
+      "type": "FilePreviewSheet",
+      "kind": "chrome",
+      "why": "Mac shows SheetChrome with Save as, iPhone a navigation stack with Share",
+      "count": 2
+    },
+    {
+      "file": "App/Chat/HTMLViewer/HTMLViewerBody.swift",
+      "type": "HTMLViewerBar",
+      "kind": "hardware",
+      "why": "Return toggles online mode while the viewer bar has Mac keyboard focus",
+      "count": 1
+    },
+    {
+      "file": "App/Chat/ImageViewer/ImageViewerPresenter.swift",
+      "type": "ViewerPresentation",
+      "kind": "chrome",
+      "why": "iPhone presents the video, HTML, document and image viewers as full-screen covers; Mac shows them as panels over the chat",
+      "count": 1
+    },
+    {
+      "file": "App/Chat/MarkdownView.swift",
+      "type": "MarkdownView",
+      "kind": "hardware",
+      "why": "Mac selects across a whole assistant bubble with the pointer; iPhone selects text from the message menu sheet",
+      "count": 1
+    },
+    {
+      "file": "App/Chat/MarkdownView.swift",
+      "type": "PerBlockSelection",
+      "kind": "hardware",
+      "why": "Mac selects text inside a block with the pointer; iPhone selects text from the message menu sheet",
+      "count": 1
+    },
+    {
+      "file": "App/Chat/Media/DocumentFileCard.swift",
+      "type": "DocumentFileCard",
+      "kind": "hardware",
+      "why": "Return or Space to open a file card need a hardware keyboard",
+      "count": 1
+    },
+    {
+      "file": "App/Chat/Media/MediaDrag.swift",
+      "type": "MediaTileDrag",
+      "kind": "os",
+      "why": "Dragging a video out of the chat into Finder needs Finder; iPhone saves and opens it from the file menu",
+      "count": 1
+    },
+    {
+      "file": "App/Chat/Media/MediaGrid.swift",
+      "type": "MediaGrid",
+      "kind": "hardware",
+      "why": "arrow-key moves between videos, focus, and Return or Space to open a video need a hardware keyboard",
+      "count": 2
+    },
+    {
+      "file": "App/Chat/Media/MediaFileMenu.swift",
+      "type": "MediaFileMenu",
+      "kind": "os",
+      "why": "Reveal in Finder needs Finder; Open and Save are in the menu on both platforms",
+      "count": 1
+    },
+    {
+      "file": "App/Chat/MessageMenu.swift",
+      "type": "MessageMenuPresenter",
+      "kind": "os",
+      "why": "iPhone long-press opens the reactions and select-text sheet; Mac uses MacMessageMenuView and the hover bar",
+      "count": 1
+    },
+    {
+      "file": "App/Chat/MessageMenu.swift",
+      "type": "MessageMenuRow",
+      "kind": "hardware",
+      "why": "Mac menu rows highlight under the pointer",
+      "count": 1
+    },
+    {
+      "file": "App/Chat/Rich/CodeCardView.swift",
+      "type": "CodeCardView",
+      "kind": "chrome",
+      "why": "Mac renders a growing code block incrementally while it streams; iPhone renders the whole text each time; the code and its copy action are the same",
+      "count": 1
+    },
+    {
+      "file": "App/Chat/SlashMenu.swift",
+      "type": "SlashMenu",
+      "kind": "hardware",
+      "why": "Mac shows a command's detail on hover after a short delay; iPhone shows it on long press",
+      "count": 2
+    },
+    {
+      "file": "App/ChatView.swift",
+      "type": "ChatView",
+      "kind": "chrome",
+      "why": "iPhone puts the title button and options menu in the navigation bar; Mac uses MacChatHeader",
+      "count": 1
+    },
+    {
+      "file": "App/Computer/ComputerView.swift",
+      "type": "ComputerView",
+      "kind": "hardware",
+      "why": "iPhone toolbar Help button and bottom bar, plus touch-only keyboard and trackpad controls; Mac has MacComputerBar and a corner help button",
+      "count": 4
+    },
+    {
+      "file": "App/ConnectApps/ConnectQueryField.swift",
+      "type": "ConnectQueryField",
+      "kind": "chrome",
+      "why": "Mac search field in the apps panel; iPhone uses the system search field",
+      "count": 1
+    },
+    {
+      "file": "App/ConnectApps/Details/ConnectorDetailsScreen.swift",
+      "type": "ConnectorDetailsScreen",
+      "kind": "chrome",
+      "why": "Mac lays the header out as a row with the connect action inline; iPhone centers it and shows the waiting capsule in the header while Mac waits in the sign-in card",
+      "count": 2
+    },
+    {
+      "file": "App/ConnectApps/McpSignInSheet.swift",
+      "type": "McpSignInSheet",
+      "kind": "chrome",
+      "why": "Mac always lays the sign-in steps out as the stepper; iPhone picks the layout by size class",
+      "count": 1
+    },
+    {
+      "file": "App/ConnectApps/SkillsCatalogSheet.swift",
+      "type": "SkillsCatalogSheet",
+      "kind": "chrome",
+      "why": "iPhone pushes a skill's detail inside a navigation stack; Mac swaps the list for the detail in place",
+      "count": 1
+    },
+    {
+      "file": "App/ConnectionView+Form.swift",
+      "type": "ConnectionView",
+      "kind": "chrome",
+      "why": "Mac shows labeled fields that take focus when tapped; iPhone shows the same address, username and password as grouped rows",
+      "count": 1
+    },
+    {
+      "file": "App/ConnectionView+LocalEngine.swift",
+      "type": "ConnectionView",
+      "kind": "os",
+      "why": "Run Pal on this Mac needs a local engine that only a Mac can host; the setup link, its visibility and the engine detection task exist only there",
+      "count": 3
+    },
+    {
+      "file": "App/Kanban/KanbanBoardView.swift",
+      "type": "KanbanBoardView",
+      "kind": "chrome",
+      "why": "Mac always shows the columns and opens a card in a wide sheet panel; iPhone shows the single-column page by size class and opens KanbanCardSheet in a system sheet, and a wide iOS layout shows the card in a side pane",
+      "count": 4
+    },
+    {
+      "file": "App/Kanban/KanbanCardView+Layout.swift",
+      "type": "KanbanCardSheetChrome",
+      "kind": "chrome",
+      "why": "iPhone card sheet toolbar close button; the Mac card panel has its own back button",
+      "count": 1
+    },
+    {
+      "file": "App/Kanban/KanbanFilterBar.swift",
+      "type": "KanbanFilterBar",
+      "kind": "hardware",
+      "why": "Escape clears the filter on a hardware keyboard",
+      "count": 1
+    },
+    {
+      "file": "App/PalApp.swift",
+      "type": "RootView",
+      "kind": "chrome",
+      "why": "iPhone shows Settings, Create bot and Connect apps as sheets and Kanban and Search as covers; Mac shows the same panels through MacModalHost, Settings in its own window and Kanban in the main column",
+      "count": 1
+    },
+    {
+      "file": "App/Platform/AdaptiveNavigation.swift",
+      "type": "RouteLink",
+      "kind": "chrome",
+      "why": "iPad split selects a row with a button and the phone pushes a NavigationLink; Mac selects with a button",
+      "count": 1
+    },
+    {
+      "file": "App/Platform/AttachmentIntake.swift",
+      "type": "AttachmentIntakeModifier",
+      "kind": "chrome",
+      "why": "Mac accepts drops on an AppKit anchor and clears the highlight when the window loses key; iPhone uses the system drop target; the drop overlay is the same",
+      "count": 1
+    },
+    {
+      "file": "App/Platform/AttachmentIntake.swift",
+      "type": "AttachmentPasteModifier",
+      "kind": "chrome",
+      "why": "Mac pastes files and images through the paste command and shortcut; iPhone through the system paste destination",
+      "count": 1
+    },
+    {
+      "file": "App/Platform/InAppBrowser.swift",
+      "type": "BrowserFrame",
+      "kind": "os",
+      "why": "the Mac in-app browser wraps WebKit in a Done toolbar; the iPhone one is SFSafariViewController with its own chrome",
+      "count": 1
+    },
+    {
+      "file": "App/Platform/InAppBrowser.swift",
+      "type": "InAppBrowserModifier",
+      "kind": "os",
+      "why": "iPhone presents SFSafariViewController as a full-screen cover; Mac presents a BrowserSheet over WebKit",
+      "count": 1
+    },
+    {
+      "file": "App/Platform/MacSheet.swift",
+      "type": "MacSheetPresentation",
+      "kind": "chrome",
+      "why": "Mac presents sheets through its own sheet host; iPhone uses the system sheet",
+      "count": 1
+    },
+    {
+      "file": "App/Profile/BotContextMenu.swift",
+      "type": "View",
+      "kind": "chrome",
+      "why": "Mac Move to Group is a submenu (MoveToGroupMenu); iPhone opens the Move to Group sheet",
+      "count": 1
+    },
+    {
+      "file": "App/Profile/BotModelView.swift",
+      "type": "BotModelPicker",
+      "kind": "chrome",
+      "why": "iPhone wraps the picker list in SheetChrome and adds a key from a sheet; Mac shows the bare list and adds a key in the pane",
+      "count": 2
+    },
+    {
+      "file": "App/Profile/BotModelView.swift",
+      "type": "BotModelView",
+      "kind": "chrome",
+      "why": "iPhone presents the model picker as a system sheet; Mac swaps the pane in place to the picker or the key screen",
+      "count": 2
+    },
+    {
+      "file": "App/Profile/BotSettingsScreen.swift",
+      "type": "BotSettingsScreen",
+      "kind": "chrome",
+      "why": "iPhone puts a page action such as New Routine in the navigation bar; Mac puts it in the glass page header next to Close",
+      "count": 2
+    },
+    {
+      "file": "App/Profile/ChannelListContent.swift",
+      "type": "ChannelListRow",
+      "kind": "chrome",
+      "why": "Mac highlights the selected channel beside its editor; iPhone pushes the editor so no row stays selected",
+      "count": 1
+    },
+    {
+      "file": "App/Profile/ChannelSettingsView.swift",
+      "type": "ChannelSettingsView",
+      "kind": "chrome",
+      "why": "Mac shows the channel list and its editor side by side; iPhone pushes the editor from the list",
+      "count": 1
+    },
+    {
+      "file": "App/Profile/SlackChannelsScreen.swift",
+      "type": "SlackChannelsScreen",
+      "kind": "chrome",
+      "why": "iPhone swipes a live channel row to Leave; Mac shows a row menu with Leave",
+      "count": 1
+    },
+    {
+      "file": "App/Profile/SlackSettingsView.swift",
+      "type": "SlackSettingsView",
+      "kind": "chrome",
+      "why": "iPhone swaps the page for the channel list in place; Mac opens the same list as a full sheet",
+      "count": 1
+    },
+    {
+      "file": "App/RenameBotSheet.swift",
+      "type": "RenameBotSheet",
+      "kind": "chrome",
+      "why": "iPhone renames in a sheet; Mac renames in MacRenameBot",
+      "count": 1
+    },
+    {
+      "file": "App/Rooms/RoomListRows.swift",
+      "type": "MacRoomRow",
+      "kind": "chrome",
+      "why": "Mac sidebar room row; iPhone shows rooms through RoomsHomeSection",
+      "count": 1
+    },
+    {
+      "file": "App/Rooms/RoomSheets.swift",
+      "type": "RoomActionButton",
+      "kind": "chrome",
+      "why": "Mac labels the action with its title and a spinner; iPhone shows a checkmark or spinner and keeps the title as the accessibility label",
+      "count": 1
+    },
+    {
+      "file": "App/Rooms/RoomView.swift",
+      "type": "RoomView",
+      "kind": "chrome",
+      "why": "Mac room header is a safe-area bar; iPhone uses a title capsule and a toolbar button",
+      "count": 2
+    },
+    {
+      "file": "App/Settings/AppearanceScreen.swift",
+      "type": "AppearanceContent",
+      "kind": "hardware",
+      "why": "the Haptics setting needs a haptic engine, which a Mac does not have",
+      "count": 1
+    },
+    {
+      "file": "App/Settings/BotComputerCards.swift",
+      "type": "ComputerResetCard",
+      "kind": "chrome",
+      "why": "Reset Computer is a destructive row on iPhone and a row with a Reset button on Mac; both reset the computer after the same confirmation",
+      "count": 2
+    },
+    {
+      "file": "App/Settings/BotModelsScreen.swift",
+      "type": "BotModelsScreen",
+      "kind": "chrome",
+      "why": "Mac has a Refresh button because it has no pull to refresh; both platforms reload the same list",
+      "count": 1
+    },
+    {
+      "file": "App/Settings/ChangePasswordForm.swift",
+      "type": "ChangePasswordForm",
+      "kind": "chrome",
+      "why": "Mac shows glass fields that submit with Return; iPhone shows grouped rows whose Next and Done keys move focus and submit",
+      "count": 2
+    },
+    {
+      "file": "App/Settings/ClaudeLoginContent.swift",
+      "type": "ClaudeLoginHero",
+      "kind": "chrome",
+      "why": "Mac puts the sign-in button in the hero card; iPhone pins the same sign-in action at the bottom of the page",
+      "count": 1
+    },
+    {
+      "file": "App/Settings/DevicesScreen.swift",
+      "type": "DevicesSection",
+      "kind": "chrome",
+      "why": "device detail opens as a Mac sheet and as a pushed iPhone page; both offer Remove with the same system confirmation",
+      "count": 1
+    },
+    {
+      "file": "App/Settings/DevicesScreen.swift",
+      "type": "DeviceRow",
+      "kind": "chrome",
+      "why": "iPhone removes a device from the pushed detail page; Mac also has Remove inline on the row, and its detail sheet has it too",
+      "count": 1
+    },
+    {
+      "file": "App/Settings/DevicesScreen.swift",
+      "type": "DevicesScreen",
+      "kind": "chrome",
+      "why": "iPhone pushes the device detail page; Mac opens the detail in a sheet over the list",
+      "count": 1
+    },
+    {
+      "file": "App/Settings/DiagnosticsScreen.swift",
+      "type": "FaultDetails",
+      "kind": "chrome",
+      "why": "iPhone fault details has a Share button; Mac copies from MacDiagnosticsSection",
+      "count": 1
+    },
+    {
+      "file": "App/Settings/DiagnosticsScreen.swift",
+      "type": "DiagnosticsScreen",
+      "kind": "chrome",
+      "why": "Mac shows Copy all and Clear as inline buttons; iPhone folds the same two actions into an ellipsis menu",
+      "count": 1
+    },
+    {
+      "file": "App/Settings/HostUpdateScreen.swift",
+      "type": "HostUpdateScreen",
+      "kind": "chrome",
+      "why": "Mac shows Update in the page hero; iPhone shows the same Update action in a bottom bar",
+      "count": 1
+    },
+    {
+      "file": "App/Settings/ModelProviderRow.swift",
+      "type": "ModelProviderRow",
+      "kind": "chrome",
+      "why": "Mac shows Address and Remove as inline buttons and a prominent primary action for available providers; iPhone shows the same Address and Remove as rows under the provider",
+      "count": 5
+    },
+    {
+      "file": "App/Settings/ModelProvidersScreen.swift",
+      "type": "ModelProvidersScreen",
+      "kind": "chrome",
+      "why": "Mac has a Refresh button because it has no pull to refresh; both platforms reload the same list",
+      "count": 1
+    },
+    {
+      "file": "App/Settings/PalServiceScreen.swift",
+      "type": "PalServiceScreen",
+      "kind": "os",
+      "why": "the local engine section and its wording exist only where a Mac hosts the engine",
+      "count": 2
+    },
+    {
+      "file": "App/Settings/PublicAccessScreen.swift",
+      "type": "PublicAccessScreen",
+      "kind": "chrome",
+      "why": "same add action: a labelled button in the Mac page header, a plus icon in the iPhone nav bar",
+      "count": 1
+    },
+    {
+      "file": "App/Settings/SettingsDestinationView.swift",
+      "type": "SettingsDestinationView",
+      "kind": "chrome",
+      "why": "Mac folds a sub-page into its parent page; iPhone opens each destination as its own page",
+      "count": 1
+    },
+    {
+      "file": "App/Settings/SettingsRowGroup.swift",
+      "type": "SettingsRowGroup",
+      "kind": "chrome",
+      "why": "Mac draws rows in a Mac card with hairlines; iPhone in a grouped card",
+      "count": 1
+    },
+    {
+      "file": "App/Settings/SettingsScaffold.swift",
+      "type": "SettingsActionRow",
+      "kind": "chrome",
+      "why": "Mac row is a plain button around MacRow; iPhone uses SettingsRow",
+      "count": 1
+    },
+    {
+      "file": "App/Settings/SettingsScaffold.swift",
+      "type": "SettingsPage",
+      "kind": "chrome",
+      "why": "Mac hosts a page in the settings window; iPhone in SheetChrome",
+      "count": 1
+    },
+    {
+      "file": "App/Settings/SettingsSurface+Lists.swift",
+      "type": "SettingsRows",
+      "kind": "chrome",
+      "why": "Mac inserts hairlines between rows; iPhone grouped cards draw their own dividers",
+      "count": 1
+    },
+    {
+      "file": "App/Settings/SettingsTileRow.swift",
+      "type": "SettingsNavigateRow",
+      "kind": "chrome",
+      "why": "same navigate row drawn as a Mac card row or an iPhone settings row",
+      "count": 1
+    },
+    {
+      "file": "App/Settings/SettingsTileRow.swift",
+      "type": "SettingsToggleRow",
+      "kind": "chrome",
+      "why": "same toggle row drawn as a Mac card row or an iPhone settings row",
+      "count": 1
+    },
+    {
+      "file": "App/Settings/SpeechMemoryScreen.swift",
+      "type": "SpeechMemoryScreen",
+      "kind": "chrome",
+      "why": "Mac opens Import Memory as a sheet from a row on this page; iPhone opens Import Memory as its own settings page",
+      "count": 1
+    },
+    {
+      "file": "App/Settings/UsageScreen.swift",
+      "type": "UsageRefreshButton",
+      "kind": "chrome",
+      "why": "Mac has a Refresh button because it has no pull to refresh; both platforms reload the same usage",
+      "count": 1
+    },
+    {
+      "file": "App/Settings/VaultEntryRow.swift",
+      "type": "VaultEntryRow",
+      "kind": "chrome",
+      "why": "Mac shows Edit and Remove as inline buttons; iPhone opens a system alert with the same Edit and Remove when the row is tapped",
+      "count": 2
+    },
+    {
+      "file": "App/Settings/VaultScreen.swift",
+      "type": "VaultScreen",
+      "kind": "chrome",
+      "why": "Mac adds an item with a labeled New item button; iPhone uses a plus toolbar button for the same sheet",
+      "count": 1
+    },
+    {
+      "file": "App/Setup/StepFlowView.swift",
+      "type": "StepFlowView",
+      "kind": "chrome",
+      "why": "Mac always lays the steps out as the stepper; iPhone picks the layout by size class",
+      "count": 1
+    },
+    {
+      "file": "App/SidebarGroupDialogs.swift",
+      "type": "MoveToGroupSheet",
+      "kind": "chrome",
+      "why": "iPhone Move to Group sheet; Mac uses MoveToGroupMenu",
+      "count": 1
+    },
+    {
+      "file": "App/SidebarGroupDialogs.swift",
+      "type": "SidebarGroupDialogs",
+      "kind": "chrome",
+      "why": "iPhone new-group and rename alerts; Mac uses MacGroupName",
+      "count": 1
+    }
+  ],
+  "pairs": [
+    {
+      "mac": "MacDocumentViewer",
+      "iphone": "PhoneDocumentViewer"
+    },
+    {
+      "mac": "MacDocumentViewer",
+      "iphone": "PhoneLinkedFilePresentations"
+    },
+    {
+      "mac": "MacHTMLViewer",
+      "iphone": "PhoneHTMLCover"
+    },
+    {
+      "mac": "MacImageViewer",
+      "iphone": "ChatImageViewer"
+    },
+    {
+      "mac": "ViewerImagePhase",
+      "iphone": "ChatImageViewer"
+    },
+    {
+      "mac": "ViewerZoomableImage",
+      "iphone": "ChatImageViewer"
+    },
+    {
+      "mac": "ViewerShell",
+      "iphone": "ChatImageViewer"
+    },
+    {
+      "mac": "ViewerShell",
+      "iphone": "PhoneViewerToolbar"
+    },
+    {
+      "mac": "MacMediaViewer",
+      "iphone": "MediaPlayerCover"
+    },
+    {
+      "mac": "MacComputerBar",
+      "iphone": "ComputerView"
+    },
+    {
+      "mac": "KanbanBoardView",
+      "iphone": "KanbanPhonePage"
+    },
+    {
+      "mac": "KanbanFilterBar",
+      "iphone": "KanbanFilterMenu"
+    },
+    {
+      "mac": "KanbanCardView",
+      "iphone": "KanbanListRow"
+    },
+    {
+      "mac": "MacAboutYouCard",
+      "iphone": "AccountScreen"
+    },
+    {
+      "mac": "MacAccountSummary",
+      "iphone": "AccountScreen"
+    },
+    {
+      "mac": "MacComputerSection",
+      "iphone": "BotComputerScreen"
+    },
+    {
+      "mac": "MacProviderAddressEditor",
+      "iphone": "ModelProvidersScreen"
+    },
+    {
+      "mac": "MacSettingsWindow",
+      "iphone": "SettingsSheet"
+    },
+    {
+      "mac": "MacSettingsSidebar",
+      "iphone": "SettingsSheet"
+    },
+    {
+      "mac": "MacMessageHoverBar",
+      "iphone": "TouchMessageMenu"
+    },
+    {
+      "mac": "MacMessageMenuView",
+      "iphone": "MessageContextMenu"
+    },
+    {
+      "mac": "MacMenuRow",
+      "iphone": "MessageContextMenu"
+    },
+    {
+      "mac": "MacChatHeader",
+      "iphone": "ChatOptionsMenu"
+    },
+    {
+      "mac": "MacGroupName",
+      "iphone": "SidebarGroupDialogs"
+    },
+    {
+      "mac": "MacSidebarSearchButton",
+      "iphone": "SearchHost"
+    },
+    {
+      "mac": "MacScopeChips",
+      "iphone": "FilterChipBar"
+    },
+    {
+      "mac": "MacPalette",
+      "iphone": "SearchView"
+    },
+    {
+      "mac": "MacBotRow",
+      "iphone": "HomeRow"
+    },
+    {
+      "mac": "MacHiddenBots",
+      "iphone": "HiddenBotsSection"
+    },
+    {
+      "mac": "MacPrimaryTile",
+      "iphone": "PinnedHero"
+    },
+    {
+      "mac": "MacSidebarFooter",
+      "iphone": "HomeView"
+    },
+    {
+      "mac": "InspectorNotificationsSection",
+      "iphone": "BotProfileView"
+    },
+    {
+      "mac": "InspectorRoutineRow",
+      "iphone": "RoutinesView"
+    },
+    {
+      "mac": "InspectorPresentations",
+      "iphone": "BotProfileView"
+    },
+    {
+      "mac": "InspectorUpworkSection",
+      "iphone": "BotProfileView"
+    },
+    {
+      "mac": "InspectorRow",
+      "iphone": "BotProfileView"
+    },
+    {
+      "mac": "InspectorAppRow",
+      "iphone": "BotProfileView"
+    },
+    {
+      "mac": "InspectorActions",
+      "iphone": "BotProfileView"
+    },
+    {
+      "mac": "AccountIdentitySection",
+      "iphone": "AccountIdentitySection"
+    },
+    {
+      "mac": "MacAboutYouCard",
+      "iphone": "AccountPhotoHero"
+    },
+    {
+      "mac": "MacBotKeyList",
+      "iphone": "BotKeysScreen"
+    },
+    {
+      "mac": "MacImportMemorySheet",
+      "iphone": "ImportMemoryScreen"
+    },
+    {
+      "mac": "MacImportMemoryRow",
+      "iphone": "ImportMemoryScreen"
+    },
+    {
+      "mac": "MacImportMemoryPresenter",
+      "iphone": "ImportMemoryScreen"
+    },
+    {
+      "mac": "MacTimeZoneGroup",
+      "iphone": "TimeZoneScreen"
+    }
+  ],
+  "platformOnly": [
+    {
+      "type": "LocalEngineSettingsSection",
+      "kind": "os",
+      "why": "part of the local engine setup, which runs Pal's engine on this Mac, which only a Mac can host"
+    },
+    {
+      "type": "PanelButton",
+      "kind": "os",
+      "why": "part of the local engine setup, which runs Pal's engine on this Mac, which only a Mac can host"
+    },
+    {
+      "type": "LocalEngineTailnetRows",
+      "kind": "os",
+      "why": "part of the local engine setup, which runs Pal's engine on this Mac, which only a Mac can host"
+    },
+    {
+      "type": "ProviderRow",
+      "kind": "os",
+      "why": "part of the local engine setup, which runs Pal's engine on this Mac, which only a Mac can host"
+    },
+    {
+      "type": "ProviderMoreRow",
+      "kind": "os",
+      "why": "part of the local engine setup, which runs Pal's engine on this Mac, which only a Mac can host"
+    },
+    {
+      "type": "ProviderSignInScreen",
+      "kind": "os",
+      "why": "part of the local engine setup, which runs Pal's engine on this Mac, which only a Mac can host"
+    },
+    {
+      "type": "ProviderModelList",
+      "kind": "os",
+      "why": "part of the local engine setup, which runs Pal's engine on this Mac, which only a Mac can host"
+    },
+    {
+      "type": "ProviderModelRow",
+      "kind": "os",
+      "why": "part of the local engine setup, which runs Pal's engine on this Mac, which only a Mac can host"
+    },
+    {
+      "type": "MacUpdatesSection",
+      "kind": "os",
+      "why": "app updates through Sparkle exist only for the downloaded Mac app"
+    },
+    {
+      "type": "MacCommands",
+      "kind": "os",
+      "why": "the menu bar and its keyboard shortcuts exist only on a Mac; iPhone reaches New Group Chat and Pal Kanban from the Home toolbar and account menu"
+    },
+    {
+      "type": "MacShortcutSettingsSection",
+      "kind": "hardware",
+      "why": "keyboard shortcut bindings need a hardware keyboard"
+    },
+    {
+      "type": "View in MacCreateBot.swift",
+      "kind": "hardware",
+      "why": "arrow keys move the look picker on a hardware keyboard; iPhone taps"
+    },
+    {
+      "type": "MacModalActions",
+      "kind": "os",
+      "why": "Mac modal footer actions; iPhone sheets use the system toolbar"
+    },
+    {
+      "type": "MacMenuValue",
+      "kind": "os",
+      "why": "Mac popup menu value row; iPhone uses the system Menu"
+    },
+    {
+      "type": "MacFailure",
+      "kind": "os",
+      "why": "Mac modal failure row; iPhone sheets show errors in the system alert"
+    },
+    {
+      "type": "MacModalHost",
+      "kind": "os",
+      "why": "Mac hosts its panels in the window; iPhone presents system sheets"
+    },
+    {
+      "type": "MacMenuItem",
+      "kind": "os",
+      "why": "Mac popup menu row; iPhone uses the system Menu"
+    },
+    {
+      "type": "MacNoChatOpen",
+      "kind": "os",
+      "why": "Mac main column shows an empty state when no chat is open; iPhone pushes a chat on a stack"
+    },
+    {
+      "type": "MacToolbarButton",
+      "kind": "os",
+      "why": "Mac sidebar toolbar glyph button; iPhone uses system toolbar items"
+    },
+    {
+      "type": "MacIconButton",
+      "kind": "os",
+      "why": "Mac sidebar glyph button; iPhone uses system toolbar items"
+    }
+  ],
+  "exhaustive": [
+    {
+      "file": "App/RootDestinations.swift",
+      "function": "destination"
+    },
+    {
+      "file": "App/RootDestinations.swift",
+      "function": "toolDestination",
+      "emptyArms": [
+        {
+          "cases": [
+            ".chat",
+            ".room",
+            ".botProfile",
+            ".botThread"
+          ],
+          "why": "rendered by destination before it delegates here"
+        }
+      ]
+    },
+    {
+      "file": "App/RootDestinations.swift",
+      "function": "channelDestination",
+      "emptyArms": [
+        {
+          "cases": [
+            ".chat",
+            ".room",
+            ".botProfile",
+            ".botThread"
+          ],
+          "why": "rendered by destination before it delegates here"
+        },
+        {
+          "cases": [
+            ".library",
+            ".routines",
+            ".computer"
+          ],
+          "why": "rendered by toolDestination before it delegates here"
+        }
+      ]
+    },
+    {
+      "file": "App/Platform/ZoomTransition.swift",
+      "function": "init"
+    },
+    {
+      "file": "App/PalApp.swift",
+      "function": "workspace",
+      "emptyArms": [
+        {
+          "cases": [
+            ".kanban"
+          ],
+          "why": "Kanban is pushed on the iPhone navigation stack, not presented as a sheet"
+        }
+      ]
+    },
+    {
+      "file": "App/Mac/MacModals.swift",
+      "function": "panel",
+      "emptyArms": [
+        {
+          "cases": [
+            ".settings"
+          ],
+          "why": "Settings is its own Mac window"
+        },
+        {
+          "cases": [
+            ".kanban"
+          ],
+          "why": "Kanban is the Mac main column, not a panel"
+        },
+        {
+          "cases": [
+            ".connectApps"
+          ],
+          "why": "Mac opens Apps as the Settings window's Apps page"
+        }
+      ]
+    }
+  ]
+}

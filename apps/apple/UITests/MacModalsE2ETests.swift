@@ -5,9 +5,16 @@ import XCTest
 @MainActor
 final class MacModalsE2ETests: BotProfileTestCase {
     static let sections: [(id: String, title: String)] = [
-        ("general", "General"), ("account", "Account"), ("computer", "Computer"),
-        ("vault", "Vault"), ("providers", "Providers"), ("usage", "Usage"), ("updates", "Updates"),
+        ("general", "General"), ("account", "Account"), ("botComputer", "Computer"),
+        ("vault", "Vault"), ("modelProviders", "Providers"), ("usage", "Usage"), ("updates", "Updates"),
     ]
+
+    static func pageIdentifier(_ id: String) -> String {
+        [
+            "account": "accountScreen", "usage": "usageScreen", "claudeLogin": "claudeLoginScreen", "vault": "vaultScreen",
+            "modelProviders": "modelProvidersScreen",
+        ][id] ?? id
+    }
 
     private func closeModal(_ app: XCUIApplication, _ identifier: String, gone: String) {
         app.buttons[identifier].hit()
@@ -36,14 +43,14 @@ final class MacModalsE2ETests: BotProfileTestCase {
     func test1bModelProvidersPaneListsGroupsAndSearchNarrows() throws {
         let app = signedInApp()
         openSettings(app)
-        select(app, section: Self.section("providers"))
+        select(app, section: Self.section("modelProviders"))
         waitFor(element(app, "modelProviders-connected"), timeout: 30, "Connected caption")
         waitFor(element(app, "modelProviders-available"), timeout: 10, "Add a provider caption")
-        let search = element(app, "providersSearchField")
+        let search = element(app, "modelProvidersSearch")
         waitFor(search, timeout: 10, "search field")
         search.hit()
         search.typeText("zzzz-no-such-provider")
-        waitFor(element(app, "providersNoMatchRow"), timeout: 10, "no match row")
+        waitFor(element(app, "modelProvidersNoMatch"), timeout: 10, "no match row")
         closeSettings(app)
     }
 
@@ -68,9 +75,9 @@ final class MacModalsE2ETests: BotProfileTestCase {
         let item = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@", "vaultRemove-")).firstMatch
         waitFor(item, timeout: 20, "saved login in the list")
 
-        let all = app.buttons["macVaultTab-all"]
-        let logins = app.buttons["macVaultTab-logins"]
-        let payments = app.buttons["macVaultTab-payments"]
+        let all = app.buttons["vaultFilter-all"]
+        let logins = app.buttons["vaultFilter-logins"]
+        let payments = app.buttons["vaultFilter-payments"]
         XCTAssertTrue(all.label.hasPrefix("All "), all.label)
         XCTAssertFalse(logins.label.hasSuffix(" 0"), "the saved login is counted: \(logins.label)")
         XCTAssertTrue(payments.label.hasSuffix(" 0"), payments.label)
@@ -143,7 +150,7 @@ final class MacModalsE2ETests: BotProfileTestCase {
         waitFor(app.buttons["connectAppsChip-all"], timeout: 10, "category chips")
         waitFor(app.buttons["connectAppsChip-device"], timeout: 10, "This Mac chip")
         XCTAssertFalse(app.buttons["connectedCountButton"].exists, "the Connected section replaces the count button")
-        waitFor(app.staticTexts["Connect apps"], timeout: 10, "list title")
+        waitFor(app.staticTexts["Apps"], timeout: 10, "list title")
         let buttons = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@ AND identifier ENDSWITH %@", "connectApp-", "-action"))
         let allowed: Set<String> = ["Connect", "Set up", "Connected", "Reconnect"]
         waitFor(buttons.firstMatch, timeout: 20, "a row action")
@@ -260,8 +267,8 @@ final class MacModalsE2ETests: BotProfileTestCase {
 
 private extension MacModalsE2ETests {
     static let everySection: [(id: String, title: String)] = [
-        ("general", "General"), ("account", "Account"), ("providers", "Providers"), ("claude", "Claude"), ("usage", "Usage"),
-        ("computer", "Computer"), ("vault", "Vault"), ("server", "Server"), ("publicAccess", "Public access"),
+        ("general", "General"), ("account", "Account"), ("modelProviders", "Providers"), ("claudeLogin", "Claude"), ("usage", "Usage"),
+        ("botComputer", "Computer"), ("vault", "Vault"), ("hermesService", "Server"), ("publicAccess", "Public access"),
         ("shortcuts", "Shortcuts"), ("updates", "Updates"), ("diagnostics", "Diagnostics"),
     ]
 
@@ -282,7 +289,7 @@ private extension MacModalsE2ETests {
         let title = app.staticTexts["macSettingsTitle"]
         waitFor(title, timeout: 10, "\(section.title) title")
         waitUntil(10, "title reads \(section.title)") { title.exists && title.label == section.title }
-        waitFor(element(app, "macSettingsPage-\(section.id)"), timeout: 10, "\(section.title) page")
+        waitFor(element(app, "macSettingsPage-\(Self.pageIdentifier(section.id))"), timeout: 10, "\(section.title) page")
     }
 
     func settingsWindow(_ app: XCUIApplication) -> XCUIElement {

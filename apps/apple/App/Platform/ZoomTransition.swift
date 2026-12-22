@@ -17,7 +17,9 @@ enum ZoomSource: Hashable {
         case .room(let id): self = .room(id: id)
         case .botProfile(let name): self = .botProfile(botName: name)
         case .botThread(let thread): self = .thread(id: thread.threadID, exchangeID: thread.focusExchangeID)
-        default: return nil
+        case .library, .routines, .computer, .slack, .discord, .telegram, .messagingSettings, .channels,
+             .botModel, .botKeys, .botVault, .kanban:
+            return nil
         }
     }
 }

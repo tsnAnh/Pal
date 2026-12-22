@@ -199,9 +199,7 @@ private struct SecureFormBody: View {
 
     private var primaryAction: PrimaryAction {
         if form.kind == .connector { return .connect }
-        #if os(macOS)
         if form.kind == .takeover { return .takeOver }
-        #endif
         return .submit
     }
 

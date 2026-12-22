@@ -6,14 +6,12 @@ import SwiftUI
 struct LibraryView: View {
     @State private var model: LibraryModel
     private let showsChrome: Bool
-    private let filters: [LibraryFilter]
 
     @Environment(\.hermesTheme) private var theme
 
-    init(model: LibraryModel, showsChrome: Bool = true, filters: [LibraryFilter] = LibraryFilter.allCases) {
+    init(model: LibraryModel, showsChrome: Bool = true) {
         _model = State(initialValue: model)
         self.showsChrome = showsChrome
-        self.filters = filters
     }
 
     var body: some View {
@@ -55,12 +53,12 @@ struct LibraryView: View {
 
     @ViewBuilder
     private var chips: some View {
-        if showsChrome { standardChips } else { MacLibraryChips(filters: filters, selection: $model.filter) }
+        if showsChrome { standardChips } else { MacLibraryChips(selection: $model.filter) }
     }
 
     private var standardChips: some View {
         FilterChipBar(
-            items: filters.map { FilterChipItem(id: $0, title: $0.title) },
+            items: LibraryFilter.allCases.map { FilterChipItem(id: $0, title: $0.title) },
             selection: $model.filter,
             accessibilityIdentifier: "libraryFilter"
         )
@@ -162,12 +160,11 @@ extension LibraryView {
 }
 
 private struct MacLibraryChips: View {
-    let filters: [LibraryFilter]
     @Binding var selection: LibraryFilter
 
     var body: some View {
         HStack(spacing: 4) {
-            ForEach(filters, id: \.self) { filter in
+            ForEach(LibraryFilter.allCases, id: \.self) { filter in
                 let isSelected = selection == filter
                 Button { selection = filter } label: {
                     Text(filter.title)

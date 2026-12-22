@@ -186,7 +186,7 @@ final class MacShellE2ETests: BotProfileTestCase {
             waitFor(element(app, "libraryFilter-all"), timeout: 15, "All chip")
             waitFor(element(app, "libraryFilter-media"), timeout: 5, "Media chip")
             waitFor(element(app, "libraryFilter-files"), timeout: 5, "Files chip")
-            XCTAssertFalse(element(app, "libraryFilter-links").exists, "the Mac inspector offers All, Media and Files")
+            waitFor(element(app, "libraryFilter-links"), timeout: 5, "Links chip")
             let today = element(app, "libraryCard-today")
             let older = element(app, "libraryCard-older")
             let empty = element(app, "libraryEmpty")

@@ -53,7 +53,7 @@ targets:
             CFBundleURLSchemes:
               - $(PAL_URL_SCHEME)
         PalURLScheme: $(PAL_URL_SCHEME)
-        NSPhotoLibraryAddUsageDescription: Pal saves your bot's picture to Photos so you can add it in Slack.
+        NSPhotoLibraryAddUsageDescription: Pal saves a picture to Photos when you choose Save on an image from a chat or on your bot's picture.
         NSMicrophoneUsageDescription: Pal listens while you dictate a message or talk to a bot in voice mode.
         NSSpeechRecognitionUsageDescription: Pal turns your speech into text on this device for dictation and voice mode.
         NSCameraUsageDescription: Pal can take a photo to send to a bot.

@@ -50,7 +50,7 @@ final class MacChangePasswordE2ETests: BotProfileTestCase {
         let account = app.buttons["macSettingsSection-account"]
         waitFor(account, timeout: 10, "Account in the section list")
         account.hit()
-        waitFor(element(app, "macSettingsPage-account"), timeout: 10, "Account page")
+        waitFor(element(app, "macSettingsPage-accountScreen"), timeout: 10, "Account page")
     }
 
     private func settingsShot(_ app: XCUIApplication, _ name: String) {
@@ -81,7 +81,7 @@ final class MacChangePasswordE2ETests: BotProfileTestCase {
         app.typeKey(.escape, modifierFlags: [])
         waitGone(sheet, timeout: 10, "Escape closes the change password sheet")
         XCTAssertTrue(element(app, "settingsSheet").exists, "settings stays open under the sheet")
-        XCTAssertFalse(element(app, "macDialog").exists, "Escape cancels without a discard prompt")
+        XCTAssertFalse(app.systemAlert.exists, "Escape cancels without a discard prompt")
     }
 
     private func checkValidation(_ app: XCUIApplication, _ submit: XCUIElement, shots prefix: String) {
@@ -123,23 +123,22 @@ final class MacChangePasswordE2ETests: BotProfileTestCase {
     private func change(_ app: XCUIApplication, _ submit: XCUIElement, shots prefix: String?) {
         waitEnabled(submit)
         submit.hit()
-        let dialog = element(app, "macDialog")
+        let dialog = app.systemAlert
         waitFor(dialog, timeout: 30, "success alert")
-        let message = element(app, "macDialogMessage")
+        let message = dialog.staticTexts.matching(NSPredicate(format: "label BEGINSWITH %@", "Your password was changed")).firstMatch
         waitFor(message, timeout: 5, "success message")
-        XCTAssertTrue(shownText(message).hasPrefix("Your password was changed"), shownText(message))
         XCTAssertFalse(element(app, "macSheet").exists, "the sheet closes on success")
         if let prefix { settingsShot(app, "\(prefix)-06-success-alert") }
-        app.buttons["macDialogAction-OK"].hit()
+        dialog.buttons["OK"].hit()
         waitGone(dialog, timeout: 10, "alert closes")
-        XCTAssertTrue(app.buttons["settingsSignOutRow"].exists, "this device stays signed in")
+        XCTAssertTrue(app.buttons["accountSignOutRow"].exists, "this device stays signed in")
     }
 
     private func checkOnlyNewPasswordSignsIn(_ app: XCUIApplication) {
-        let signOut = app.buttons["settingsSignOutRow"]
+        let signOut = app.buttons["accountSignOutRow"]
         waitFor(signOut, timeout: 10, "sign out button")
         signOut.hit()
-        let confirm = app.buttons["macDialogAction-Sign Out"]
+        let confirm = app.systemAlert.buttons["Sign Out"]
         waitFor(confirm, timeout: 10, "sign out confirmation")
         confirm.hit()
         waitFor(app.textFields["baseURLField"], timeout: 30, "sign-in screen")

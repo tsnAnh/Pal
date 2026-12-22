@@ -17,12 +17,11 @@ enum ConnectMetrics {
     static let chipsTop: CGFloat = 0
     static let rowVerticalPadding: CGFloat = 8
     static let tileToTextGap: CGFloat = 12
-    static let subtitleLineLimit = 1
+    static let subtitleLineLimit = 2
     static let sectionTitleInset: CGFloat = 2
     static let sectionTitleTop: CGFloat = 16
     static let sectionTitleBottom: CGFloat = 4
     static let sectionTitleInk = PalTokens.textPrimary
-    static let connectedTitle = String(localized: "Connected")
     static let rowTitleFont: Font = .body.weight(.semibold)
     static let sectionTitleFont: Font = .body.weight(.semibold)
     static let statusInset: CGFloat = 14
@@ -56,7 +55,6 @@ enum ConnectMetrics {
     static let sectionTitleTop: CGFloat = 16
     static let sectionTitleBottom: CGFloat = 8
     static let sectionTitleInk = PalTokens.textSecondary
-    static let connectedTitle = String(localized: "On")
     static let rowTitleFont: Font = .body
     static let sectionTitleFont: Font = .footnote
     static let statusInset: CGFloat = 16
