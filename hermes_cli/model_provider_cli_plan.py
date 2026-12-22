@@ -27,15 +27,31 @@ class CliPlanProvider:
     name: str
     catalog_plugin: str
     command: str
+    takes_login_from: str
 
 
 CLI_PLAN_PROVIDERS: dict[str, CliPlanProvider] = {
     "claude-subscription-directsdk-experimental": CliPlanProvider(
         id="claude-subscription-directsdk-experimental", name="Claude Direct SDK",
-        catalog_plugin="claude-subscription-directsdk", command="claude"),
+        catalog_plugin="claude-subscription-directsdk", command="claude",
+        takes_login_from="anthropic"),
 }
 
 _install_lock = threading.Lock()
+
+
+def _names_provider(node: Any, provider: str) -> bool:
+    from hermes_cli.models import normalize_provider
+    if isinstance(node, dict):
+        named = node.get("provider")
+        return (isinstance(named, str) and normalize_provider(named) == provider) or any(
+            _names_provider(value, provider) for value in node.values())
+    return isinstance(node, list) and any(_names_provider(value, provider) for value in node)
+
+
+def would_take_login_in_use(catalog_plugin: str, config: dict[str, Any]) -> bool:
+    return any(_names_provider(config, provider.takes_login_from)
+               for provider in CLI_PLAN_PROVIDERS.values() if provider.catalog_plugin == catalog_plugin)
 
 
 @dataclass(frozen=True, slots=True)

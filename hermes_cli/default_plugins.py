@@ -198,12 +198,14 @@ def _settled(home: Path, entry) -> bool:
     """*home* already has *entry*: a plugin the user explicitly disabled, a tree the user put there
     (enabled or not, it is theirs), or one an earlier automatic attempt left (this installer's failed
     attempt, or the left-core migrator's refused enable) that someone has since enabled or disabled.
+    A home whose bots sign in through the login *entry* would take over counts too: the user adds it there.
     Explicit ``plugins.disabled`` is checked before any stale ``installing`` marker so a crashed
     automatic attempt never deletes or re-enables a plugin the user disabled."""
     from hermes_cli.left_core_migration.homes import _placed as _left_core_placed
     from hermes_cli.left_core_migration import left_core_unfinished
-    from hermes_cli.left_core_migration.homes import _plugins_listed
+    from hermes_cli.left_core_migration.homes import _layered_config, _plugins_listed
     from hermes_cli.memory_provider_migration import _failure_stamp
+    from hermes_cli.model_provider_cli_plan import would_take_login_in_use
     from hermes_cli.plugin_identity import plugin_identity, tree_identity
     target = _installed_dir(home, entry)
     # Judged by the names the loader gives the tree (its core-era keys too), else the catalog name's.
@@ -216,7 +218,8 @@ def _settled(home: Path, entry) -> bool:
         return False
     if target is None:
         # The tree an automatic attempt left (either installer's refused enable) is gone: the user removed it.
-        return _placed(home, entry).exists() or _left_core_placed(home, entry.name).exists()
+        return (_placed(home, entry).exists() or _left_core_placed(home, entry.name).exists()
+                or would_take_login_in_use(entry.name, _layered_config(home)))
     if not _failure_stamp(home, _attempt(entry.name)).exists() and not left_core_unfinished(home, entry.name):
         return True  # neither installer left it unfinished: the user's tree
     return enabled

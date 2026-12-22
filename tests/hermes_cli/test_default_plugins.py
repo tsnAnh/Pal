@@ -193,6 +193,22 @@ def test_default_is_installed_once_and_a_removal_sticks(tmp_path, installs):
     assert default_plugins.install_defaults(home, entries=entries)["installed"] == ["second"]
 
 
+@pytest.mark.parametrize(("config", "expected"), [
+    ("model:\n  provider: anthropic\n", []),
+    ("model:\n  provider: nous\nfallback_providers:\n  - {provider: claude, model: claude-opus-5-6}\n", []),
+    ("model:\n  provider: nous\nauxiliary:\n  compression:\n    provider: anthropic\n", []),
+    ("model:\n  provider: nous\n", ["claude-subscription-directsdk"]),
+    ("", ["claude-subscription-directsdk"]),
+], ids=["main", "fallback-alias", "auxiliary", "other-provider", "fresh"])
+def test_a_home_signed_in_through_the_claude_login_keeps_it(tmp_path, installs, config, expected):
+    (tmp_path / "config.yaml").write_text(config, encoding="utf-8")
+    entries = [_entry("claude-subscription-directsdk")]
+
+    assert default_plugins.install_defaults(tmp_path, entries=entries) == {"installed": expected, "owed": []}
+    assert default_plugins.install_defaults(tmp_path, entries=entries) == {"installed": [], "owed": []}
+    assert [name for _, name in installs] == expected
+
+
 def test_a_refused_enable_is_retried_until_the_user_decides(tmp_path, monkeypatch):
     """Co-authored with @BearHuddleston's review patch on #154858."""
     import json
