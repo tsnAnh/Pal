@@ -89,6 +89,8 @@ class LiveSession:
     # Set by ``_schedule`` while a drain is alive. The claim commits off-loop, so input admitted
     # after its transaction read the FIFO would otherwise be stranded by a drain that exits idle.
     rescan: bool = False
+    # The drain's current back-off while the chat's platform has no adapter (0: it has one).
+    adapter_wait: float = 0.0
     # admission id -> its started claim, from the moment the settlement worker starts the terminal
     # write until the completion frame is published. The write runs outside ``event_stream.lock``
     # (a contended SQLite writer must not stall loop-side lock takers); readers holding that lock
@@ -1582,6 +1584,8 @@ class SessionAuthority:
                 if not noted_completion(first) and not refuses_input(self, ref, first):
                     await tracked_write(self, partial(reopen_local_session, self, ref), runner=store.aio.call)
             if first is not None and 'native_text_v1' in first['payload']:
+                if self._awaits_adapter(ref, live):
+                    return 'classic_busy', first  # the drain's wait-in-place
                 from gateway.session_envelope import check_native_route
                 await check_native_route(self.runner, first['payload'], self.physical_target(ref), live.source,
                                    self.runner._adapter_for_source(live.source))
@@ -1702,6 +1706,19 @@ class SessionAuthority:
         await asyncio.to_thread(release_admission_media, store, admission_id)
         return True
 
+    def _awaits_adapter(self, ref, live):
+        """A restart or reconnect leaves the platform without an adapter for a while. Refusing the head
+        then would pause the FIFO until some later message, so it stays queued and the drain waits."""
+        from gateway.config import Platform
+        down = (live.source.platform not in (Platform.LOCAL, Platform.API_SERVER)
+                and self.runner._adapter_for_source(live.source) is None)
+        if down and not live.adapter_wait:
+            import logging
+            logging.getLogger(__name__).warning(
+                'Session %s waits for its platform adapter; queued input is kept', ref.session_id)
+        live.adapter_wait = min(max(live.adapter_wait * 2, _CLAIM_RETRY_MIN_S), _CLAIM_RETRY_MAX_S) if down else 0.0
+        return down
+
     async def _claim_with_retry(self, ref, live):
         """The drain's next ``(row, first)``, waiting out transient storage and a classic turn on the
         route; None when the drain must exit (paused, held by a Stop, or stopping with committed rows
@@ -1788,7 +1805,7 @@ class SessionAuthority:
                 return row, first
             if self._drain_stopping(ref, live):
                 return None
-            await asyncio.sleep(_CLAIM_RETRY_MIN_S)
+            await asyncio.sleep(live.adapter_wait or _CLAIM_RETRY_MIN_S)
 
     async def _execute_claimed(self, ref, live, row):
         """Run the claimed admission: ``(response, outcome)``. The executing stamp clears the moment

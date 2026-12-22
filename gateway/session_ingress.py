@@ -9,6 +9,7 @@ from pathlib import Path
 from gateway.display_config import busy_ack_enabled
 from gateway.platforms.event import MessageEvent, ProcessingOutcome
 from gateway.session_envelope import restore_native
+from gateway.session_ingress_burst import track_reply_task
 from gateway.session_producer_lifecycle import (
     close_observed_turn, close_producer_turn, close_settled_turn, producer_turn)
 from hermes_cli.observability.shared_metrics_busy import (
@@ -679,8 +680,7 @@ async def dispatch_shared_busy(adapter, event, session_key, *, durable=False):
     finally:
         busy_acceptance.reset(token)
         busy_commit.reset(commit_token)
-    adapter._background_tasks.add(task)
-    task.add_done_callback(adapter._background_tasks.discard)
+    track_reply_task(adapter, task)
     try:
         await asyncio.wait({accepted, task}, return_when=asyncio.FIRST_COMPLETED)
         if durable and not task.done():

@@ -114,10 +114,22 @@ async def _accepted(adapter, burst, event):
     event._gateway_accepted = burst.head._gateway_accepted
 
 
-def _track(adapter, task):
-    adapter._background_tasks.add(task)
-    task.add_done_callback(adapter._background_tasks.discard)
+def track_reply_task(adapter, task):
+    """Track a task a chat's reply depends on: replacing *adapter* leaves it running
+    (``hand_off_reply_tasks``)."""
+    for bucket in (adapter._background_tasks, adapter.__dict__.setdefault('_reply_tasks', set())):
+        bucket.add(task)
+        task.add_done_callback(bucket.discard)
     return task
+
+
+def hand_off_reply_tasks(adapter):
+    """Stop tracking *adapter*'s unfinished reply and session tasks and return them, so its teardown
+    does not cancel them: their turns go on, and they send through the runner's current adapter."""
+    owed = [task for task in {*adapter.__dict__.get('_reply_tasks', ()), *adapter._session_tasks.values()}
+            if not task.done()]
+    adapter._background_tasks.difference_update(owed)
+    return owed
 
 
 def _arm(adapter, session_key, burst):
@@ -129,7 +141,7 @@ def _arm(adapter, session_key, burst):
     async def fire():
         await asyncio.sleep(delay)
         await asyncio.shield(_flush(adapter, session_key, burst))
-    burst.timer = _track(adapter, asyncio.create_task(fire()))
+    burst.timer = track_reply_task(adapter, asyncio.create_task(fire()))
 
 
 def _flush(adapter, session_key, burst):
@@ -140,7 +152,7 @@ def _flush(adapter, session_key, burst):
             del bursts[session_key]
         if burst.timer is not asyncio.current_task():
             burst.timer.cancel()
-        burst.commit = tails[session_key] = _track(adapter, asyncio.create_task(
+        burst.commit = tails[session_key] = track_reply_task(adapter, asyncio.create_task(
             _commit(adapter, session_key, burst, tails.get(session_key))))
         burst.commit.add_done_callback(lambda task: tails.get(session_key) is task and tails.pop(session_key))
         burst.commit.add_done_callback(partial(_settle, burst))
@@ -206,7 +218,7 @@ async def when_returned_inputs_durable(adapter, persist):
         finally:
             latest = adapter.__dict__.pop('_durable_persist', None)
         await latest()
-    _track(adapter, asyncio.create_task(later()))
+    track_reply_task(adapter, asyncio.create_task(later()))
 
 
 def fence_held_burst(adapter, session_key, epoch):
