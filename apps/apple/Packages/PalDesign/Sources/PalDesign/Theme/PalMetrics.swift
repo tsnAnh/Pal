@@ -48,7 +48,9 @@ public enum PalMetrics {
     public static let largePillHeight: CGFloat = 48
     public static let largePillHorizontalPadding: CGFloat = 40
 
-    public static let searchBarHeight: CGFloat = 48
+    public static let floatingBarHeight: CGFloat = ChatMetrics.composerButtonDiameter + ChatMetrics.composerInset * 2
+    public static let floatingBarMinimumMargin: CGFloat = ChatMetrics.edgeMargin
+    public static let searchBarHeight: CGFloat = floatingBarHeight
     public static let searchBarHorizontalMargin: CGFloat = screenMargin
     public static let searchBarBottomPadding: CGFloat = -4
     public static let searchBarButtonGap: CGFloat = 8

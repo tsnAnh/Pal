@@ -32,7 +32,7 @@ struct ChatView: View {
                 router.push(.computer(botName: name))
                 return true
             })
-            .palSafeAreaBar(edge: .bottom) {
+            .palFloatingBottomBar {
                 ChatBottomBar(
                     model: model,
                     router: router,
@@ -44,7 +44,6 @@ struct ChatView: View {
                 )
                 .chatColumn()
                 .paneOverflowProbe("chat.composer")
-                .iOSOnly { $0.ignoresSafeArea(.container, edges: .bottom) }
             }
             .slashMenuOverlay()
             .iOSOnly { chat in

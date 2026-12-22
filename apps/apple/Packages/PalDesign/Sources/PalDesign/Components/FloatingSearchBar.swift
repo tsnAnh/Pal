@@ -22,6 +22,7 @@ public struct FloatingSearchBar: View {
     public let autoFocus: Bool
 
     @Environment(\.hermesTheme) private var theme
+    @Environment(\.floatingBarMargins) private var barMargins
     @FocusState private var isFocused: Bool
 
     public init(
@@ -56,9 +57,9 @@ public struct FloatingSearchBar: View {
                 }
             }
         }
-        .padding(.horizontal, PalMetrics.searchBarHorizontalMargin)
+        .padding(.horizontal, barMargins?.edge ?? PalMetrics.searchBarHorizontalMargin)
         .padding(.top, 8)
-        .padding(.bottom, PalMetrics.searchBarBottomPadding)
+        .padding(.bottom, barMargins?.bottom ?? PalMetrics.searchBarBottomPadding)
         .animation(.snappy(duration: 0.2), value: hasText)
         .task {
             guard autoFocus else { return }
@@ -119,6 +120,7 @@ public struct FloatingSearchLauncher: View {
 
     @Environment(\.hermesTheme) private var theme
     @ScaledMetric(relativeTo: .body) private var promptLine = PalMetrics.searchBarPromptLine
+    @Environment(\.floatingBarMargins) private var barMargins
 
     private var height: CGFloat { max(PalMetrics.searchBarHeight, promptLine + PalMetrics.searchBarPromptPadding) }
 
@@ -174,8 +176,8 @@ public struct FloatingSearchLauncher: View {
                 }
             }
         }
-        .padding(.horizontal, PalMetrics.searchBarHorizontalMargin)
+        .padding(.horizontal, barMargins?.edge ?? PalMetrics.searchBarHorizontalMargin)
         .padding(.top, 8)
-        .padding(.bottom, PalMetrics.searchBarBottomPadding)
+        .padding(.bottom, barMargins?.bottom ?? PalMetrics.searchBarBottomPadding)
     }
 }

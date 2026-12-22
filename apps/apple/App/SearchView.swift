@@ -48,7 +48,7 @@ struct SearchView: View {
                     .padding(.top, 4)
                     .padding(.bottom, 6)
             }
-            .palSafeAreaBar(edge: .bottom) {
+            .palFloatingBottomBar {
                 FloatingSearchBar(
                     text: $model.query,
                     accessibilityLabel: String(localized: "Search"),

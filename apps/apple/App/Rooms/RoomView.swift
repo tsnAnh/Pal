@@ -57,7 +57,7 @@ struct RoomView: View {
         .defaultScrollAnchor(.bottom)
         .defaultScrollAnchor(.bottom, for: .sizeChanges)
         .scrollDismissesKeyboard(.interactively)
-        .palSafeAreaBar(edge: .bottom) { bottomBar.chatColumn() }
+        .palFloatingBottomBar { bottomBar.chatColumn() }
         #if os(macOS)
         .palSafeAreaBar(edge: .top) { header }
         .background(PalTokens.content)
