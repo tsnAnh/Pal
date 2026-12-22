@@ -3,15 +3,25 @@ import Foundation
 import PalProtocol
 import Testing
 
-private struct Painted: Equatable {
+struct Painted: Equatable {
     let key: RowKey
     let label: String
 }
 
-private struct Chat {
+struct SegmentChat {
     var timeline = Timeline()
     private var sequence = 0
     private(set) var frames: [[Painted]] = []
+
+    mutating func resync(page entries: [TimelineEntryWire]) throws {
+        sequence += 100
+        let snapshot: JSONValue = [
+            "session_id": "s1", "replay_epoch": "e1", "last_sequence": .int(sequence), "execution_generation": 1, "running": true,
+        ]
+        timeline.forceLive(try snapshot.decoded(as: SessionSnapshot.self))
+        timeline.mergeNewest(TimelinePageWire(entries: entries, older: nil, revision: "r\(sequence)"))
+        record()
+    }
 
     mutating func send(_ type: String, _ payload: JSONValue) {
         sequence += 1
@@ -66,7 +76,7 @@ private struct Chat {
         switch item.content {
         case .user(let text, _): "U:" + text
         case .assistant(let text, _, _): "A:" + text.trimmingCharacters(in: .whitespacesAndNewlines)
-        case .clarify: "clarify-card"
+        case .clarify(let card): card.isSettled ? "answered:" + (card.prompt.question ?? "") : "clarify-card"
         case .secureForm: "secure-form"
         case .clarifyAnswered(let record): "answered:" + record.question
         case .tool(let call): "tool:" + call.toolID
@@ -77,15 +87,15 @@ private struct Chat {
     }
 }
 
-private func user(_ uid: String, _ text: String, row: Int) -> TimelineEntryWire {
+func user(_ uid: String, _ text: String, row: Int) -> TimelineEntryWire {
     TimelineEntryWire(id: uid, role: .user, text: text, rowID: row)
 }
 
-private func assistant(_ uid: String, _ text: String, row: Int, tools: [TimelineToolWire] = [], rows: [Int] = []) -> TimelineEntryWire {
+func assistant(_ uid: String, _ text: String, row: Int, tools: [TimelineToolWire] = [], rows: [Int] = []) -> TimelineEntryWire {
     TimelineEntryWire(id: uid, role: .assistant, text: text, rowID: row, tools: tools, joinedRowIDs: rows)
 }
 
-private func expectSteady(_ chat: Chat, removable: Set<String> = ["clarify-card"], sourceLocation: SourceLocation = #_sourceLocation) {
+func expectSteady(_ chat: SegmentChat, removable: Set<String> = ["clarify-card"], sourceLocation: SourceLocation = #_sourceLocation) {
     for (index, frame) in chat.frames.enumerated() {
         let labels = frame.map(\.label)
         let repeated = Set(labels.filter { label in labels.count { $0 == label } > 1 })
@@ -113,7 +123,7 @@ struct TimelineSegmentIdentityTests {
     static let final = "Em đã gửi PixelPop cho anh."
 
     @Test func streamedCommentarySealedByAnInterimIsNeverPainted() {
-        var chat = Chat()
+        var chat = SegmentChat()
         chat.echo("ship it", submission: "s-1")
         chat.start("t1")
         chat.tool("call-a")
@@ -134,7 +144,7 @@ struct TimelineSegmentIdentityTests {
     }
 
     @Test func commentaryDeliveredOnlyAsAnInterimNeverPaints() {
-        var chat = Chat()
+        var chat = SegmentChat()
         chat.echo("rotate the key", submission: "s-1")
         chat.start("t1")
         chat.interim("Rotating key sk-***.", turn: "t1", segment: 0, streamed: false)
@@ -147,7 +157,7 @@ struct TimelineSegmentIdentityTests {
     }
 
     @Test func commentaryStreamedWithoutAnInterimIsDroppedWhenTheToolStarts() {
-        var chat = Chat()
+        var chat = SegmentChat()
         chat.echo("go", submission: "s-1")
         chat.start("t1")
         chat.delta(Self.commentary + "\n", turn: "t1", segment: 0, offset: 0)
@@ -164,7 +174,7 @@ struct TimelineSegmentIdentityTests {
     }
 
     @Test func aPageLandingMidTurnNeverLeavesALiveCopyBelowTheReply() {
-        var chat = Chat()
+        var chat = SegmentChat()
         chat.echo("go", submission: "s-1")
         chat.start("t1")
         chat.delta(Self.commentary + " ", turn: "t1", segment: 0, offset: 0)
@@ -180,7 +190,7 @@ struct TimelineSegmentIdentityTests {
     }
 
     @Test func theFinalReplyKeepsItsKeyWhenItsStoredEntryLands() {
-        var chat = Chat()
+        var chat = SegmentChat()
         chat.echo("go", submission: "s-1")
         chat.start("t1")
         chat.interim("Checking sk-***.", turn: "t1", segment: 0, streamed: false)
@@ -196,7 +206,7 @@ struct TimelineSegmentIdentityTests {
     }
 
     @Test func aClarifyTurnShowsItsDraftAboveTheCardThenTheAnswerAndTheReplyInPlace() {
-        var chat = Chat()
+        var chat = SegmentChat()
         chat.echo("pick one", submission: "s-1")
         chat.start("t1")
         chat.delta(Self.commentary + "\n", turn: "t1", segment: 0, offset: 0)
@@ -215,11 +225,11 @@ struct TimelineSegmentIdentityTests {
             assistant("u4", "Got it, b.", row: 4),
         ])
         #expect(chat.labels == ["U:pick one", "A:" + Self.commentary, "answered:Which?", "A:Got it, b."])
-        expectSteady(chat)
+        expectSteady(chat, removable: [])
     }
 
     @Test func aDraftBeforeAnApprovalCardStaysAboveIt() {
-        var chat = Chat()
+        var chat = SegmentChat()
         chat.echo("send it", submission: "s-1")
         chat.start("t1")
         chat.delta(Self.commentary + "\n", turn: "t1", segment: 0, offset: 0)
@@ -238,7 +248,7 @@ struct TimelineSegmentIdentityTests {
     }
 
     @Test func aDraftDeliveredOnlyAsAnInterimStaysAboveTheClarifyCardThatFollows() {
-        var chat = Chat()
+        var chat = SegmentChat()
         chat.echo("pick one", submission: "s-1")
         chat.start("t1")
         chat.interim(Self.commentary, turn: "t1", segment: 0, streamed: false)
@@ -250,7 +260,7 @@ struct TimelineSegmentIdentityTests {
 
     @Test func aStoredEntryPaintsItsDraftAboveTheClarifyCardItAsked() {
         let answer = "{\"responses\": [{\"question\": \"Which?\", \"status\": \"answered\", \"user_response\": [\"b\"]}]}"
-        var chat = Chat()
+        var chat = SegmentChat()
         chat.page([
             user("u1", "pick one", row: 1),
             assistant("u2", Self.commentary, row: 2, tools: [TimelineToolWire(callID: "call-q", name: "clarify", result: .string(answer))]),
@@ -259,7 +269,7 @@ struct TimelineSegmentIdentityTests {
     }
 
     @Test func aSettledApprovalFormLeavesNoCardBehindOnceTheTurnSettles() {
-        var chat = Chat()
+        var chat = SegmentChat()
         chat.echo("clean up", submission: "s-1")
         chat.start("t1")
         chat.send("tool.start", ["tool_id": "call-x", "name": "terminal"])
@@ -281,7 +291,7 @@ struct TimelineSegmentIdentityTests {
 
     @Test func aHiddenMachineNoticeArrivingMidTurnLeavesOneReplyInPlace() {
         let notice = "[IMPORTANT: Background process proc_1 exited with code 0]"
-        var chat = Chat()
+        var chat = SegmentChat()
         chat.echo("build it", submission: "s-1")
         chat.start("t1")
         chat.delta(Self.commentary, turn: "t1", segment: 0, offset: 0)
@@ -300,7 +310,7 @@ struct TimelineSegmentIdentityTests {
     }
 
     @Test func twoIdenticalRepliesFromSeparateTurnsBothStay() {
-        var chat = Chat()
+        var chat = SegmentChat()
         chat.echo("ping", submission: "s-1")
         chat.start("t1")
         chat.delta("On it.", turn: "t1", segment: 0, offset: 0)
@@ -320,7 +330,7 @@ struct TimelineSegmentIdentityTests {
     }
 
     @Test func oneTurnWithInterimToolAndFinalPaintsOneAssistantBubbleLiveAndStored() {
-        var chat = Chat()
+        var chat = SegmentChat()
         chat.echo("look it up", submission: "s-1")
         chat.start("t1")
         chat.delta("Let me check.", turn: "t1", segment: 0, offset: 0)
@@ -330,7 +340,7 @@ struct TimelineSegmentIdentityTests {
         chat.delta("It is sunny.", turn: "t1", segment: 1, offset: 0)
         #expect(chat.timeline.live.streamingText == "It is sunny.")
         chat.complete("It is sunny.", rows: [1, 2, 3, 4], user: "u1", final: "u4")
-        let assistants = { (chat: Chat) in chat.frames.map { $0.filter { $0.label.hasPrefix("A:") }.count } }
+        let assistants = { (chat: SegmentChat) in chat.frames.map { $0.filter { $0.label.hasPrefix("A:") }.count } }
         #expect(assistants(chat).allSatisfy { $0 <= 1 })
         chat.page([user("u1", "look it up", row: 1), assistant("u4", "It is sunny.", row: 4, rows: [2, 4])])
         #expect(chat.labels.filter { $0.hasPrefix("A:") } == ["A:It is sunny."])
@@ -338,7 +348,7 @@ struct TimelineSegmentIdentityTests {
     }
 
     @Test func streamedDeltasOfOneMessageGrowOneBubbleThatCompleteSeals() {
-        var chat = Chat()
+        var chat = SegmentChat()
         chat.echo("hi", submission: "s-1")
         chat.start("t1")
         chat.delta("Hel", turn: "t1", segment: 0, offset: 0)
@@ -357,7 +367,7 @@ struct TimelineSegmentIdentityTests {
     }
 
     @Test func threeRepliesFromSeparateTurnsStayThreeBubblesLiveAndStored() {
-        var chat = Chat()
+        var chat = SegmentChat()
         let stored = [
             user("u1", "first", row: 1), assistant("u2", "One.", row: 2),
             user("u3", "second", row: 3), assistant("u4", "Two.", row: 4),

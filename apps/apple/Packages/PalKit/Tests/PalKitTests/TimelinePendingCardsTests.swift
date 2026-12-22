@@ -130,11 +130,13 @@ struct TimelinePendingCardsTests {
     @Test func answeringOneQuestionLeavesTheOthersInPlace() throws {
         var rig = try queuedDay()
         rig.answered("B0")
-        #expect(rig.labels == messages + ["card:Q A0?", "card:Q B1?", "card:Q C0?"])
+        let waiting = ["card:Q A0?", "card:Q B1?", "card:Q C0?"]
+        #expect(rig.labels == messages + ["card:Q B0?"] + waiting)
+        #expect(rig.timeline.live.pendingPrompts.map(\.question) == ["Q A0?", "Q B1?", "Q C0?"])
         rig.store(.user, "[Answer from the owner]")
         rig.store(.assistant, "Thanks")
         rig.refresh()
-        #expect(rig.labels == messages + ["user:[Answer from the owner]", "assistant:Thanks", "card:Q A0?", "card:Q B1?", "card:Q C0?"])
+        #expect(rig.labels == messages + ["card:Q B0?", "user:[Answer from the owner]", "assistant:Thanks"] + waiting)
     }
 
     @Test func aResyncKeepsTheQuestionsAfterTheMessages() throws {

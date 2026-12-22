@@ -7,15 +7,17 @@ public struct ClarifySettled: Sendable, Hashable {
         public var chosen: [String]
         public var choices: [String]
         public var multiSelect: Bool
+        public var isClosed: Bool
 
-        public init(question: String, chosen: [String], choices: [String] = [], multiSelect: Bool = false) {
+        public init(question: String, chosen: [String], choices: [String] = [], multiSelect: Bool = false, isClosed: Bool = false) {
             self.question = question
             self.chosen = chosen
             self.choices = choices
             self.multiSelect = multiSelect
+            self.isClosed = isClosed
         }
 
-        public var isSkipped: Bool { chosen.isEmpty }
+        public var isSkipped: Bool { chosen.isEmpty && !isClosed }
 
         public var selectedIndices: Set<Int> {
             Set(choices.indices.filter { chosen.contains(choices[$0]) })
@@ -36,7 +38,10 @@ public struct ClarifySettled: Sendable, Hashable {
         entries = records.map { record in
             let picks: [String]
             if case .answered(let answered) = record.answer { picks = answered.filter { !$0.isEmpty } } else { picks = [] }
-            return Entry(question: record.question, chosen: picks, choices: record.choices, multiSelect: record.multiSelect)
+            return Entry(
+                question: record.question, chosen: picks, choices: record.choices, multiSelect: record.multiSelect,
+                isClosed: record.answer == .closed
+            )
         }
     }
 

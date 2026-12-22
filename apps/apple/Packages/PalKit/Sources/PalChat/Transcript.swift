@@ -33,6 +33,7 @@ public struct ToolCall: Sendable, Hashable {
 
 public struct PromptCard: Sendable, Hashable {
     public var prompt: PendingPrompt
+    public var isSettled = false
 }
 
 public struct TranscriptItem: Sendable, Hashable, Identifiable {
@@ -120,6 +121,7 @@ public struct Transcript: Sendable, Equatable {
     public private(set) var resyncRequested = false
     public private(set) var lastError: String?
     public internal(set) var ignoredPromptIDs: Set<String> = []
+    var supersededCards: [String: String] = [:]
 
     private var segmentLengths: [Int: Int] = [:]
     private var currentSegment: Int?
@@ -199,7 +201,7 @@ public struct Transcript: Sendable, Equatable {
 
     public mutating func load(_ snapshot: SessionSnapshot) {
         sessionID = snapshot.sessionID
-        let settledForms = items.filter { $0.secureFormCard?.outcome != nil }
+        let held = items.filter { $0.secureFormCard?.outcome != nil || $0.holdsClarify }
         items = snapshot.messages.flatMap(Self.items(from:))
         admissionInputs = [:]
         absorbedAdmissions = []
@@ -214,7 +216,7 @@ public struct Transcript: Sendable, Equatable {
             ))
         }
         for prompt in snapshot.prompts { addCard(prompt) }
-        for form in settledForms where !items.contains(where: { $0.id == form.id }) { items.append(form) }
+        for item in held where !items.contains(where: { $0.id == item.id }) { items.append(item.settlingClarify()) }
         if let pending = snapshot.pendingConnection { upsertConnection(pending) }
         cursor = StreamCursor(replayEpoch: snapshot.replayEpoch, lastSequence: snapshot.lastSequence)
         isRunning = snapshot.running
@@ -234,7 +236,7 @@ public struct Transcript: Sendable, Equatable {
             case .assistant(let text, _, _): Summary.Entry(kind: "assistant", text: text)
             case .tool(let call): Summary.Entry(kind: "tool", text: call.name)
             case .clarifyAnswered(let record): Summary.Entry(kind: "clarify-answered", text: record.summaryText)
-            case .clarify(let card): Summary.Entry(kind: "clarify", text: card.prompt.question ?? "")
+            case .clarify(let card): card.isSettled ? nil : Summary.Entry(kind: "clarify", text: card.prompt.question ?? "")
             case .botThread, .noProvider, .secureForm: nil
             case .connection(let card): Summary.Entry(kind: "connection", text: card.operation.targets.map(\.name).joined(separator: ", "))
             }
@@ -256,7 +258,7 @@ public struct Transcript: Sendable, Equatable {
 
     public var pendingPrompts: [PendingPrompt] {
         items.compactMap { item in
-            if case .clarify(let card) = item.content { card.prompt } else { nil }
+            if case .clarify(let card) = item.content, !card.isSettled { card.prompt } else { nil }
         }
     }
 
@@ -406,12 +408,6 @@ public struct Transcript: Sendable, Equatable {
         }
     }
 
-    private static func answeredItems(toolID: String, records: [ClarifyRecord], timestamp: Date? = nil) -> [TranscriptItem] {
-        records.enumerated().map { index, record in
-            TranscriptItem(id: "tool:\(toolID)#\(index)", content: .clarifyAnswered(record), timestamp: timestamp)
-        }
-    }
-
     private mutating func reduce(_ event: SessionEvent) {
         switch event {
         case .messageStart(let start):
@@ -467,10 +463,10 @@ public struct Transcript: Sendable, Equatable {
             addCard(prompt)
         case .formSettled(let settled):
             settleForm(promptID: settled.promptID, status: settled.status)
-        case .clarifySettled(let settled), .approvalSettled(let settled):
-            items.removeAll { item in
-                if case .clarify(let card) = item.content { card.prompt.promptID == settled.promptID } else { false }
-            }
+        case .clarifySettled(let settled):
+            settleCard(promptID: settled.promptID)
+        case .approvalSettled(let settled):
+            settleCard(promptID: settled.promptID)
         case .sessionInfo(let info):
             if let running = info.running { isRunning = running }
             for admission in info.pending ?? [] { materialize(admission) }
@@ -753,16 +749,6 @@ public struct Transcript: Sendable, Equatable {
             items[index].content = .tool(merged)
         } else {
             items.append(TranscriptItem(id: id, content: .tool(call)))
-        }
-    }
-
-    private mutating func recordAnswers(toolID: String, records: [ClarifyRecord]) {
-        let answered = Self.answeredItems(toolID: toolID, records: records)
-        guard !items.contains(where: { $0.id == answered.first?.id }) else { return }
-        if let index = items.firstIndex(where: { $0.id == "tool:\(toolID)" }) {
-            items.replaceSubrange(index...index, with: answered)
-        } else {
-            items.append(contentsOf: answered)
         }
     }
 

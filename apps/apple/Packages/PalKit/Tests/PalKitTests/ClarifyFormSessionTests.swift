@@ -89,13 +89,13 @@ struct ClarifyFormSessionTests {
         await rig.finish()
     }
 
-    @Test func theGatewaySettlingTheRequestRemovesTheForm() async throws {
+    @Test func theGatewaySettlingTheRequestKeepsTheFormAsAClosedCard() async throws {
         let rig = try await rig()
         rig.gateway.pushRequest(id: "srq-1", method: "clarify", params: requestParams)
         try await waitUntil("the form", timeout: .seconds(10)) { await rig.pendingPrompts().count == 1 }
         rig.gateway.push(rig.script.event("request.cancel", seq: 2, payload: ["id": "srq-1", "method": "clarify", "reason": "resolved"]))
-        try await waitUntil("the form gone", timeout: .seconds(10)) { await rig.pendingPrompts().isEmpty }
-        #expect(await rig.formRows().isEmpty)
+        try await waitUntil("the form closed", timeout: .seconds(10)) { await rig.pendingPrompts().isEmpty }
+        #expect(await rig.formRows().map(\.promptID) == ["srq-1"])
         await rig.finish()
     }
 
