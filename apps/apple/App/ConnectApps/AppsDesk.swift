@@ -244,7 +244,6 @@ struct AppsEmptyDesk: View {
                             .fixedSize(horizontal: false, vertical: true)
                         Button(action: add) { Text("Add an app") }
                             .glassButtonStyle(prominent: true, tint: PalTokens.inverseFill)
-                            .buttonBorderShape(.capsule)
                             .padding(.top, 7)
                             .accessibilityIdentifier("appsAddFirst")
                     }

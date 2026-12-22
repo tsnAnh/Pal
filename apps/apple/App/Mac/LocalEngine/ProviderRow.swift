@@ -81,7 +81,6 @@ struct ProviderRow: View {
                     .foregroundStyle(PalTokens.textPrimary)
             }
             .glassButtonStyle()
-            .buttonBorderShape(.capsule)
             .accessibilityIdentifier("\(key)-action")
         }
     }

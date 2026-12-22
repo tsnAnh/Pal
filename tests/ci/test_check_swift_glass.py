@@ -57,6 +57,8 @@ CASES = [
      "Button(\"Go\") { go() }\n    .glassButtonStyle(prominent: true)\n"),
     ("glass-button-size", SCREEN, "Button(\"Back\") { goBack() }\n    .buttonStyle(.glass)\n    .controlSize(.large)\n",
      "Button(\"Back\") { goBack() }\n    .glassButtonStyle()\n"),
+    ("glass-button-shape", SCREEN, "Button(\"Change\") { choose() }\n    .glassButtonStyle()\n    .buttonBorderShape(.capsule)\n",
+     "Button(\"Change\") { choose() }\n    .glassButtonStyle()\n"),
     ("glass-button-tint", SCREEN, "Button(\"Create\", action: create)\n    .buttonStyle(.glassProminent)\n    .tint(PalTokens.textPrimary)\n",
      "Button(\"Create\", action: create)\n    .glassButtonStyle(prominent: true)\n"),
     ("glass-prominent-direct", SCREEN, "Button(\"Take control\") { take() }\n    .buttonStyle(.glassProminent)\n",

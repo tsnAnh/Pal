@@ -50,10 +50,7 @@ struct ChatImageViewer: View {
         .slashMenuOverlay()
         .onKeyPress(.leftArrow) { go(-1) }
         .onKeyPress(.rightArrow) { go(1) }
-        .onKeyPress(.escape) {
-            perform(.close)
-            return .handled
-        }
+        .palEscape(.native) { perform(.close) }
         .macAlert(isPresented: $saveFailed) {
             MacDialogContent(String(localized: "The image couldn't be saved."), actions: [MacDialogAction("OK", role: .cancel)])
         }

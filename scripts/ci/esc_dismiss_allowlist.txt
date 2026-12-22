@@ -1,5 +1,4 @@
 # <path relative to apps/apple>:<pattern>  <reason>. Covers every occurrence of the literal pattern in that file; a stale entry fails the check.
-App/Chat/ChatImages.swift:onKeyPress(.escape  owned by the media preview units, migrate after they merge
 App/Chat/ImageViewer/MacDocumentViewer.swift:onKeyPress(.escape  owned by the media preview units, migrate after they merge
 App/Chat/ImageViewer/MacImageViewer.swift:onKeyPress(.escape  owned by the media preview units, migrate after they merge
 App/Chat/ImageViewer/MacMediaViewer.swift:onKeyPress(.escape  owned by the media preview units, migrate after they merge

@@ -11,6 +11,7 @@ struct ExternalLinkPolicyTests {
     private static let allowed: [String: Set<String>] = [
         "Platform/InAppBrowser.swift": ["SFSafariViewController", "WKWebView", "WebPage(", "inAppBrowser("],
         "Profile/LibraryView.swift": ["inAppBrowser("],
+        "SearchFileOpener.swift": ["inAppBrowser("],
         "WebAuthenticationBrowser.swift": ["ASWebAuthenticationSession("],
         "Chat/Rich/MermaidRenderer.swift": ["WKWebView"],
         "Chat/Rich/EmbedWebView.swift": ["WKWebView"],

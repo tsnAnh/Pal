@@ -1015,7 +1015,7 @@ export interface ChatSpaceLeaveResult {
   outcome: SpaceLeaveOutcome
 }
 export type SpaceLeaveOutcome = 'left' | 'not_member'
-/** Discord also fills ``owner_id``, ``role_ids``, ``channel_ids``, ``require_mention``, ``pending`` (newest last, at most 20) and ``adapter`` (the live state of the shared connection); ``members`` are the allowed user ids, the owner first. They are ``None`` for Slack. ``full_access`` is Slack only: the member ids that run with the owner's own authority, sorted; ``None`` for Discord. */
+/** Discord also fills ``owner_id``, ``role_ids``, ``channel_ids``, ``require_mention``, ``pending`` (newest last, at most 20), ``adapter`` (the live state of the shared connection) and ``threads`` (the listed threads, by server, then channel, then name); ``members`` are the allowed user ids, the owner first. They are ``None`` for Slack. ``full_access`` is Slack only: the member ids that run with the owner's own authority, sorted; ``None`` for Discord. */
 export interface ChatAudienceResult {
   policy: AudiencePolicyKind
   members: AudienceMember[]
@@ -1029,6 +1029,7 @@ export interface ChatAudienceResult {
   require_mention?: boolean | null
   pending?: PendingAccessEntry[] | null
   adapter?: AdapterStatus | null
+  threads?: DiscordThreadWire[] | null
 }
 export type AudiencePolicyKind = 'owner_only' | 'workspace' | 'listed'
 export interface AudienceMember {
@@ -1042,12 +1043,30 @@ export interface PendingAccessEntry {
   first_seen_at: number
   channel_id: string
 }
+export interface DiscordThreadWire {
+  thread_id: string
+  parent_id: string
+  guild_id: string
+  name: string
+  parent_name: string
+  replies: boolean
+  require_mention: boolean
+  audience: DiscordThreadAudience
+  outputs: DiscordThreadOutputs
+}
+export type DiscordThreadAudience = 'owner' | 'allowed' | 'everyone'
+export interface DiscordThreadOutputs {
+  tool_progress: boolean
+  interim: boolean
+  status: boolean
+  warnings: boolean
+}
 /** Display names for the ids on Discord's allowed roles and channels, across every server the bot is in. An id Discord does not answer for (the bot cannot see it, or it was deleted) is left out; callers show the id instead. */
 export interface ChatAudienceNamesResult {
   roles: Record<string, string>
   channels: Record<string, string>
 }
-/** Discord reads ``policy`` as ``owner_only`` (the owner alone: users, roles and channels cleared) or ``listed`` (``members`` replaces the allowed users, the owner always stays); ``workspace`` is refused. ``role_ids``, ``channel_ids`` (numeric ids, replacing the lists) and ``require_mention`` are Discord only; left out they stay. ``include_restricted``, ``member_turns_per_hour`` and ``full_access`` are Slack only. ``full_access`` replaces the ids that run with the owner's own authority (shell, gh, merge, memory, Always allow sends); left out it stays, and under ``listed`` only ids in ``members`` keep it. A non-empty list for Discord is refused as ``invalid_input``. */
+/** Discord reads ``policy`` as ``owner_only`` (the owner alone: users, roles and channels cleared) or ``listed`` (``members`` replaces the allowed users, the owner always stays); ``workspace`` is refused. ``role_ids``, ``channel_ids`` (numeric ids, replacing the lists) and ``require_mention`` are Discord only; left out they stay. ``threads`` is Discord only and replaces the listed threads: every ``thread_id`` must already be listed (threads are added from Discord with ``/pal-scope add``), an omitted thread is unlisted, and only ``replies``, ``require_mention``, ``audience`` and ``outputs`` are taken; the server keeps its stored ids and names. Left out they stay, and ``owner_only`` keeps them. ``include_restricted``, ``member_turns_per_hour`` and ``full_access`` are Slack only. ``full_access`` replaces the ids that run with the owner's own authority (shell, gh, merge, memory, Always allow sends); left out it stays, and under ``listed`` only ids in ``members`` keep it. A non-empty list for Discord is refused as ``invalid_input``. */
 export interface ChatAudienceSetParams {
   profile?: string | null
   provider_id: string
@@ -1059,6 +1078,7 @@ export interface ChatAudienceSetParams {
   role_ids?: string[] | null
   channel_ids?: string[] | null
   require_mention?: boolean | null
+  threads?: DiscordThreadWire[] | null
   full_access?: string[] | null
   expected_revision: number
 }

@@ -13,9 +13,11 @@ from hermes_constants import get_default_hermes_root
 
 from .api import DiscordGone, DiscordSetupError
 from .default_profile import ProfileRoutes
+from .listed_threads import ListedThreads
 from .naming import DEFAULT_AVATAR_URL, webhook_name
 from .pending import PendingAccess
 from .records import DiscordRecords
+from .thread_scope import ThreadScopes
 
 logger = logging.getLogger(__name__)
 
@@ -66,6 +68,7 @@ class DiscordBots:
         self._provision_lock = threading.Lock()
         self._provision_at: dict[tuple[str, str], float] = {}
         self._pending_access: PendingAccess | None = None
+        self._listed_threads: ListedThreads | None = None
         self._lock = threading.Lock()
         self._repair_at: dict[str, float] = {}
 
@@ -80,6 +83,16 @@ class DiscordBots:
         if self._pending_access is None:
             self._pending_access = PendingAccess()
         return self._pending_access
+
+    @property
+    def listed_threads(self) -> ListedThreads:
+        if self._listed_threads is None:
+            self._listed_threads = ListedThreads()
+        return self._listed_threads
+
+    @staticmethod
+    def thread_scopes(raw: object) -> ThreadScopes:
+        return ThreadScopes.parse(raw)
 
     @property
     def routes(self) -> ProfileRoutes:

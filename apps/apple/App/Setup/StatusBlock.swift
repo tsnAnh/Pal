@@ -42,7 +42,6 @@ struct StatusBlock: View {
             .frame(maxWidth: .infinity, minHeight: 40)
         }
         .glassButtonStyle(prominent: true, tint: PalTokens.inverseFill)
-        .buttonBorderShape(.capsule)
         .disabled(isBusy)
         .keyboardShortcut(.defaultAction)
         .accessibilityIdentifier("\(identifierPrefix)Action")

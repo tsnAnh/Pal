@@ -240,7 +240,7 @@ def load_config(root: Path) -> Config:
     path = root / CONFIG
     if not path.is_file():
         raise ConfigError(f"{CONFIG} is missing; it records why a feature may exist on one platform only")
-    text = path.read_text(encoding="utf-8")
+    text = path.read_text(encoding="utf-8-sig")
     try:
         raw = json.loads(text)
     except json.JSONDecodeError as exc:

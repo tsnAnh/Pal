@@ -78,7 +78,6 @@ struct MacAboutYouCard: View {
             }
         }
         .glassButtonStyle()
-        .buttonBorderShape(.capsule)
         .disabled(isWorking)
         .accessibilityIdentifier(identifier)
     }

@@ -145,7 +145,6 @@ struct OwnerIntroSheet: View {
             Label(title, palIcon: icon)
         }
         .glassButtonStyle()
-        .buttonBorderShape(.capsule)
         .disabled(model.isSaving)
         .accessibilityIdentifier(identifier)
     }

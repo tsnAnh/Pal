@@ -18,6 +18,7 @@ extension GatewayChatInstallClient: ChatMemberClient {
         if let roles = change.roleIds { extra["role_ids"] = .array(roles.map(JSONValue.string)) }
         if let channels = change.channelIds { extra["channel_ids"] = .array(channels.map(JSONValue.string)) }
         if let mention = change.requireMention { extra["require_mention"] = .bool(mention) }
+        if let threads = change.threads { extra["threads"] = .array(threads.map(\.jsonValue)) }
         return try decode(ChatAudienceWire.self, await perform("chat.audience.set", scope, extra), "chat.audience.set")
     }
 

@@ -84,7 +84,6 @@ struct PublicRouteCard: View {
                 .glassButtonStyle()
                 .accessibilityIdentifier("publicRouteRemove-\(route.name)")
         }
-        .buttonBorderShape(.capsule)
     }
 
     @ViewBuilder

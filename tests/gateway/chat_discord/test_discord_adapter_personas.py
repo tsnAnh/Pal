@@ -350,6 +350,18 @@ class FakeCommand:
         return {"name": self.name, "description": self.description, "type": 1}
 
 
+class FakeGroup(FakeCommand):
+    def __init__(self, *, name, description):
+        super().__init__(name=name, description=description, callback=None)
+        self.children: list[FakeCommand] = []
+
+    def add_command(self, command):
+        self.children.append(command)
+
+    def to_dict(self, tree):
+        return {**super().to_dict(tree), "options": [child.to_dict(tree) for child in self.children]}
+
+
 class FakeTree:
     def __init__(self):
         self.commands: dict[str, FakeCommand] = {}
@@ -374,6 +386,7 @@ def tree(world):
 
     world.monkeypatch.setattr(discord.app_commands, "autocomplete", autocomplete, raising=False)
     world.monkeypatch.setattr(discord.app_commands, "Command", FakeCommand, raising=False)
+    world.monkeypatch.setattr(discord.app_commands, "Group", FakeGroup, raising=False)
     tree = FakeTree()
     world.adapter._client.tree = tree
     return tree

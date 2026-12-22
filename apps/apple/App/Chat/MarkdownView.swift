@@ -77,6 +77,36 @@ private struct SpacedMarkdownItem: Identifiable {
     }
 }
 
+enum MarkdownTypography {
+    case chat
+    case document
+
+    var body: PalTextStyle {
+        switch self {
+        case .chat: .chatBody
+        case .document: .documentBody
+        }
+    }
+
+    func heading(level: Int) -> PalTextStyle {
+        switch self {
+        case .chat: level <= 2 ? .chatStatus : .chatBody
+        case .document: .documentBody
+        }
+    }
+
+    func markerInk(chat: Color) -> Color {
+        switch self {
+        case .chat: chat
+        case .document: PalTokens.textPrimary
+        }
+    }
+}
+
+extension EnvironmentValues {
+    @Entry var markdownTypography: MarkdownTypography = .chat
+}
+
 struct MarkdownItemView: View, Equatable {
     let item: MarkdownLayoutItem
     var highlight = ""
@@ -160,6 +190,7 @@ struct MarkdownBlockView: View, Equatable {
     let isStreaming: Bool
 
     @Environment(\.hermesTheme) private var theme
+    @Environment(\.markdownTypography) private var typography
     @ScaledMetric(relativeTo: .body) private var indentStep: CGFloat = 25.7
 
     nonisolated static func == (lhs: Self, rhs: Self) -> Bool {
@@ -174,10 +205,10 @@ struct MarkdownBlockView: View, Equatable {
             } else if block.isComplete, let link = block.standaloneLink, let descriptor = EmbedDetector.detect(link) {
                 EmbedCardView(descriptor: descriptor)
             } else {
-                listRow { InlineText(text: block.text, highlight: highlight, isCurrentMatch: isCurrentMatch) }
+                listRow { InlineText(text: block.text, highlight: highlight, isCurrentMatch: isCurrentMatch, style: typography.body) }
             }
         case .heading(let level):
-            InlineText(text: block.text, highlight: highlight, isCurrentMatch: isCurrentMatch, style: level <= 2 ? .chatStatus : .chatBody, weight: .bold)
+            InlineText(text: block.text, highlight: highlight, isCurrentMatch: isCurrentMatch, style: typography.heading(level: level), weight: .bold)
         case .code, .math:
             RichBlockView(block: block, isStreaming: isStreaming)
         case .table(let table):
@@ -204,8 +235,8 @@ struct MarkdownBlockView: View, Equatable {
     private var marker: some View {
         if block.startsListItem, let list = block.lists.last {
             Text(list.style == .ordered ? "\(list.ordinal)." : "•")
-                .chatText(.chatBody)
-                .foregroundStyle(Color(theme.palette.textSecondary))
+                .chatText(typography.body)
+                .foregroundStyle(typography.markerInk(chat: Color(theme.palette.textSecondary)))
         } else {
             Color.clear.frame(width: 1, height: 1)
         }

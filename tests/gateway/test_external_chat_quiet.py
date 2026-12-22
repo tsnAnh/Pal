@@ -395,7 +395,7 @@ async def test_local_chat_keeps_the_stalled_setup_notice(home):
 
 def _paused_authority(platform):
     live = SimpleNamespace(source=_source(platform), pause_notified=False)
-    return SimpleNamespace(sessions={"s": live}, profile_id="profile"), live
+    return SimpleNamespace(sessions={"s": live}, profile_id="profile", runner=_runner_for(platform)[0]), live
 
 
 @pytest.mark.parametrize("platform", EXTERNAL)

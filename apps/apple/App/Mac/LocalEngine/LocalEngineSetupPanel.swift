@@ -266,13 +266,11 @@ struct PanelButton: View {
         case .primary:
             Button(action: action) { label }
                 .glassButtonStyle(prominent: true, tint: PalTokens.inverseFill)
-                .buttonBorderShape(.capsule)
                 .keyboardShortcut(.defaultAction)
                 .accessibilityIdentifier(identifier)
         case .secondary:
             Button(action: action) { label }
                 .glassButtonStyle()
-                .buttonBorderShape(.capsule)
                 .palCancelShortcut()
                 .accessibilityIdentifier(identifier)
         }

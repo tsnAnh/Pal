@@ -19,17 +19,16 @@ struct MacLayoutMetricsTests {
         #expect(MacLayoutMetrics.windowMin >= MacLayoutMetrics.chatColumnMin)
     }
 
-    @Test func theDefaultWindowDocksTheSidebarBesideTheProfilePane() {
-        let allocation = MacShellLayoutState(details: .profile).allocate(window: Self.defaultWindow, sidebarWidth: MacLayoutMetrics.sidebarWidth)
+    @Test func theDefaultWindowDocksTheSidebarBesideTheDetailsPane() {
+        let allocation = MacShellLayoutState(details: .inspector).allocate(window: Self.defaultWindow, sidebarWidth: MacLayoutMetrics.sidebarWidth)
         #expect(allocation.sidebar == .docked)
-        #expect(allocation.details == .profile)
+        #expect(allocation.details == .inspector)
         #expect(allocation.chat == CGFloat(520))
         #expect(allocation.detailsOriginX == CGFloat(780))
     }
 
-    @Test func theInspectorIsNarrowerThanTheProfile() {
-        #expect(MacDetailsPane.inspector.width == 280)
-        #expect(MacDetailsPane.profile.width == 320)
+    @Test func theDetailsPaneIsThreeTwentyWide() {
+        #expect(MacDetailsPane.inspector.width == 320)
         #expect(MacDetailsPane.hidden.width == 0)
     }
 
@@ -78,11 +77,11 @@ struct MacLayoutMetricsTests {
 
     @Test func aDetailsPaneThatCannotDockFloatsOnlyWhenAskedAndTakesNoWidth() {
         let window = MacLayoutMetrics.windowMin
-        let asked = MacShellLayoutState(details: .profile, floating: .details).allocate(window: window, sidebarWidth: MacLayoutMetrics.sidebarWidth)
+        let asked = MacShellLayoutState(details: .inspector, floating: .details).allocate(window: window, sidebarWidth: MacLayoutMetrics.sidebarWidth)
         #expect(asked.detailsPlacement == .overlay)
-        #expect(asked.details == .profile)
+        #expect(asked.details == .inspector)
         #expect(asked.chat == window)
-        let resized = MacShellLayoutState(details: .profile).allocate(window: window, sidebarWidth: MacLayoutMetrics.sidebarWidth)
+        let resized = MacShellLayoutState(details: .inspector).allocate(window: window, sidebarWidth: MacLayoutMetrics.sidebarWidth)
         #expect(resized.detailsPlacement == .hidden)
         #expect(resized.details == .hidden)
     }
@@ -101,7 +100,7 @@ struct MacLayoutMetricsTests {
     }
 
     @Test func aFullWindowRouteHidesTheSidebarAndTheDetailsPane() {
-        let allocation = MacShellLayoutState(details: .profile, floating: .details)
+        let allocation = MacShellLayoutState(details: .inspector, floating: .details)
             .allocate(window: 1_280, sidebarWidth: MacLayoutMetrics.sidebarWidth, fullWindow: true)
         #expect(allocation.sidebar == .hidden)
         #expect(allocation.details == .hidden)

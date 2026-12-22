@@ -3,13 +3,11 @@ import CoreGraphics
 public enum MacDetailsPane: String, CaseIterable, Sendable {
     case hidden
     case inspector
-    case profile
 
     public var width: CGFloat {
         switch self {
         case .hidden: 0
         case .inspector: MacLayoutMetrics.inspectorWidth
-        case .profile: MacLayoutMetrics.profileWidth
         }
     }
 }
@@ -72,8 +70,7 @@ public enum MacLayoutMetrics {
     public static let sidebarWidth: CGFloat = 260
     public static let sidebarWidthRange: ClosedRange<CGFloat> = 240...360
     public static let overlayInset: CGFloat = 8
-    public static let inspectorWidth: CGFloat = 280
-    public static let profileWidth: CGFloat = 320
+    public static let inspectorWidth: CGFloat = 320
     public static let toolbarHeight: CGFloat = 52
     public static let chatColumnMin: CGFloat = 520
     public static let settingsColumnWidth: CGFloat = 560

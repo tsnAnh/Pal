@@ -362,7 +362,7 @@ class GatewayTurnHygieneMixin:
         every attempt for thinking summary models. Without the fence a late commit could clobber
         newer turns, so cancel."""
         from gateway.run import (
-            _HYGIENE_TURNHOLD_RETRY_SECONDS, _load_gateway_config, _record_hygiene_cooldown,
+            _HYGIENE_TURNHOLD_RETRY_SECONDS, _record_hygiene_cooldown,
             _reset_hygiene_failure_streak
         )
         fence = attempt.commit_fence
@@ -428,7 +428,7 @@ class GatewayTurnHygieneMixin:
             "proceeding without compression this turn%s",
             session_entry.session_id, time.monotonic() - attempt.wait_started, _log_suffix,
         )
-        if status_notices_enabled(_load_gateway_config(), source.platform):
+        if status_notices_enabled(self._chat_display_config(source), source.platform):
             await self._hmwa_hygiene_notify(
                 source, attempt.meta, t("gateway.compress.turnhold_deferred"), "compression-turnhold notice",
             )

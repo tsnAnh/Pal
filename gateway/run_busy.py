@@ -14,13 +14,12 @@ import contextlib
 import contextvars
 import functools
 import json
-import os
 import time
 from agent.i18n import t
 from agent.session_activity import format_iteration_progress
 from approval.slash_confirm import approval_input_words  # catalog plugins import it from here (scripts/ci/catalog_core_imports)
 from gateway.config import Platform
-from gateway.display_config import busy_ack_enabled, is_external_chat
+from gateway.display_config import busy_ack_enabled, busy_steer_ack_enabled, is_external_chat
 from gateway.platforms.base import EphemeralReply
 from gateway.platforms.event import MessageEvent, MessageType
 from gateway.session import SessionSource
@@ -849,13 +848,12 @@ class GatewayBusySessionMixin:
 
     async def _send_busy_drain_notice(self, event: MessageEvent, session_key: str, effective_mode: str) -> None:
         """Busy path while the gateway is restarting/stopping: queue (if allowed) and tell the user."""
-        from gateway.run import _load_gateway_config
         adapter = self._delivery_adapter_for(event.source)
         if not adapter:
             return
         if self._queue_during_drain_enabled(effective_mode):
             self._queue_or_replace_pending_event(session_key, event)
-            if not busy_ack_enabled(_load_gateway_config(), event.source.platform):
+            if not busy_ack_enabled(self._chat_display_config(event.source), event.source.platform):
                 return
             message = t("gateway.busy.drain_queued", action=self._status_action_gerund())
         else:
@@ -992,18 +990,7 @@ class GatewayBusySessionMixin:
 
     def _busy_steer_ack_enabled(self, event: MessageEvent, session_key: str) -> bool:
         # Some mobile chat setups want silent steering — keep the behavior, drop the bubble.
-        from gateway.run import _load_gateway_config, _platform_config_key
-        from gateway.display_config import resolve_display_setting
-        steer_ack_env = os.environ.get("HERMES_GATEWAY_BUSY_STEER_ACK_ENABLED")
-        if steer_ack_env is not None:
-            steer_ack_enabled = steer_ack_env.strip().lower() in {"1", "true", "yes", "on"}
-        else:
-            steer_ack_enabled = bool(
-                resolve_display_setting(
-                    _load_gateway_config(), _platform_config_key(event.source.platform),
-                    "busy_steer_ack_enabled", True,
-                )
-            )
+        steer_ack_enabled = busy_steer_ack_enabled(self._chat_display_config(event.source), event.source.platform)
         if not steer_ack_enabled:
             logger.debug("Busy steer ack suppressed for session %s", session_key)
         return steer_ack_enabled
@@ -1026,7 +1013,7 @@ class GatewayBusySessionMixin:
         status_parts = []
         busy_ack_detail_enabled = bool(
             resolve_display_setting(
-                _load_gateway_config(), _platform_config_key(event.source.platform),
+                self._chat_display_config(event.source), _platform_config_key(event.source.platform),
                 "busy_ack_detail", True,
             )
         )
@@ -1173,7 +1160,7 @@ class GatewayBusySessionMixin:
     async def _busy_interrupt_and_ack(self, event, session_key, adapter, _busy_state, running_agent, _steer) -> None:
         """Interrupt-mode abort (voice transcribed) and the busy ack, after the steer/redirect resolution.
         Shared by the in-process busy handler and the session authority's busy preempt."""
-        from gateway.run import _AGENT_PENDING_SENTINEL, _load_gateway_config
+        from gateway.run import _AGENT_PENDING_SENTINEL
         effective_mode, redirected = _steer.effective_mode, _steer.redirected
         is_queue_mode = effective_mode == "queue"
         is_steer_mode = effective_mode == "steer"
@@ -1186,7 +1173,7 @@ class GatewayBusySessionMixin:
 
         # Disabled ack: still process input. Checked before debounce so an undelivered ack never
         # stamps the "last ack" timestamp.
-        if not busy_ack_enabled(_load_gateway_config(), event.source.platform):
+        if not busy_ack_enabled(self._chat_display_config(event.source), event.source.platform):
             logger.debug("Busy ack suppressed for session %s", session_key)
             return  # input still processed, just no ack sent
 

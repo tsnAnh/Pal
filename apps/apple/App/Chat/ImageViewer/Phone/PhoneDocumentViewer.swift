@@ -39,10 +39,7 @@ struct PhoneDocumentViewer: View {
         .slashMenuOverlay()
         .environment(\.chatFileActions, model.fileActions)
         .modifier(PhoneLinkedFilePresentations(model: model))
-        .onKeyPress(.escape) {
-            perform(.close)
-            return .handled
-        }
+        .palEscape(.native) { perform(.close) }
         .accessibilityIdentifier("documentViewer")
     }
 

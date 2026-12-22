@@ -83,6 +83,10 @@ public enum ChatAudiencePolicy: String, ChatWireEnum {
     case ownerOnly = "owner_only", workspace = "workspace", listed = "listed", unknown
 }
 
+public enum ChatDiscordThreadAudience: String, ChatWireEnum, CaseIterable {
+    case owner = "owner", allowed = "allowed", everyone = "everyone", unknown
+}
+
 public enum ChatReportDestinationKind: String, ChatWireEnum {
     case ownerDirectMessages = "owner_dm", space = "space", unknown
 }

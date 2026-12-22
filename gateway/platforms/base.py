@@ -2703,9 +2703,8 @@ class BasePlatformAdapter(_SessionModelSettingsMixin, SenderAdmissionMixin, ABC)
         return await self.emit_media_warning(chat_id, text, caption=caption, reply_to=reply_to, metadata=metadata,
                                              shown_metadata=metadata)
 
-    async def emit_warning(
-        self, chat_id: str, content: str, *, reply_to=None, metadata=None, logical_platform=None,
-    ) -> Optional[SendResult]:
+    async def emit_warning(self, chat_id: str, content: str, *, reply_to=None, metadata=None,
+                           logical_platform=None) -> Optional[SendResult]:
         """Present a classified channel diagnostic in the caller's owning scope.
 
         None means suppressed, NOT successfully sent. Transport receipts/exceptions
@@ -2716,10 +2715,8 @@ class BasePlatformAdapter(_SessionModelSettingsMixin, SenderAdmissionMixin, ABC)
             return None
         return await self.send(chat_id, content, reply_to=reply_to, metadata=metadata)
 
-    async def emit_media_warning(
-        self, chat_id: str, notice: str, *, caption=None, reply_to=None, metadata=None,
-        shown_metadata=None,
-    ) -> SendResult:
+    async def emit_media_warning(self, chat_id: str, notice: str, *, caption=None, reply_to=None, metadata=None,
+                                 shown_metadata=None) -> SendResult:
         """Present an optional media diagnostic without losing the requested caption.
 
         Preserve the legacy fallback-text receipt when shown (``shown_metadata`` is the exact
@@ -2750,9 +2747,12 @@ class BasePlatformAdapter(_SessionModelSettingsMixin, SenderAdmissionMixin, ABC)
         from gateway.warning_notifications import warning_notifications_enabled
         return is_pal_egress(self) and warning_notifications_enabled(logical_platform or self.platform)
 
-    def status_notices_enabled(self) -> bool:
+    def chat_display_overrides(self, chat_id: str, thread_id: Optional[str] = None) -> dict[str, Any]:
+        return {}
+
+    def status_notices_enabled(self, chat_id: Optional[str] = None) -> bool:
         from gateway.warning_notifications import status_notices_visible
-        return status_notices_visible(self.platform)
+        return status_notices_visible(self.platform, self.chat_display_overrides(chat_id) if chat_id else {})
 
     def prepare_tts_text(self, text: str) -> str:
         """Chat Markdown -> transcript-like spoken script (reasoning blocks removed,

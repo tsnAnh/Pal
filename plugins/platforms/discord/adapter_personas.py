@@ -9,6 +9,7 @@ try:
 except ImportError:
     discord = None
 
+from plugins.platforms.discord.adapter_thread_scope import DiscordThreadFence
 from plugins.platforms.discord.webhook_send import PersonaChannel, WebhookClient
 
 logger = logging.getLogger(__name__)
@@ -27,6 +28,15 @@ class DiscordPersonaMixin:
         if client is None:
             client = self._discord_webhook_client = WebhookClient()
         return client
+
+    def _thread_fence(self) -> DiscordThreadFence:
+        fence = getattr(self, "_discord_thread_fence", None)
+        if fence is None:
+            fence = self._discord_thread_fence = DiscordThreadFence(self)
+        return fence
+
+    def chat_display_overrides(self, chat_id: str, thread_id: str | None = None) -> dict[str, Any]:
+        return self._thread_fence().display_overrides(chat_id, thread_id)
 
     def _persona_gone(self, persona: Any) -> None:
         self._bots().flag_repair(persona.bot)

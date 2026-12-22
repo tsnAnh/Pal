@@ -9,7 +9,7 @@ reported and harmless; ``--write-baseline`` rewrites the file. A justified excep
 ``glass-lint: ok`` on the flagged line. A ``type-fixed-size`` exception is listed with its reason in
 ``apps/apple/.type-lint-allowlist.json`` (rule, file, line text, reason).
 
-Rules: glass-dark-tint, glass-hand-rolled, glass-raw-glass-api, glass-pill-button, glass-button-size, glass-button-tint, glass-prominent-direct,
+Rules: glass-dark-tint, glass-hand-rolled, glass-raw-glass-api, glass-pill-button, glass-button-size, glass-button-shape, glass-button-tint, glass-prominent-direct,
 glass-custom-button-style, glass-container, glass-toolbar-availability, glass-sheet-chrome, glass-close-chrome,
 glass-search-field, glass-floating-bar, glass-raw-color, glass-system-tint, type-fixed-size.
 
@@ -262,6 +262,14 @@ LINE_RULES = (
         "drop .controlSize(...)",
         window_must_match=re.compile(GLASS_BUTTON),
         skip=re.compile(r"ProgressView"),
+    ),
+    LineRule(
+        "glass-button-shape",
+        re.compile(r"\.buttonBorderShape\("),
+        OUTSIDE_DESIGN,
+        "border shape on a glass button. .glassButtonStyle owns the shape (a native rounded push button on Mac); "
+        "drop .buttonBorderShape(...)",
+        window_must_match=re.compile(r"\.glassButtonStyle\("),
     ),
     LineRule(
         "glass-button-tint",

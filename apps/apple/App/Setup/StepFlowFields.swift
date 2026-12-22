@@ -49,7 +49,6 @@ struct StepCopyCard: View {
             #endif
         }
         .glassButtonStyle()
-        .buttonBorderShape(.capsule)
         .accessibilityLabel(Text(copied ? String(localized: "Copied") : String(localized: "Copy")))
         .accessibilityIdentifier("\(identifier)Button")
     }
