@@ -40,7 +40,7 @@ class JobEvents:
         if not events:
             return None
         result = self._fire(events)
-        return self._finish(lambda: self._record(claim_id, len(events), result))
+        return self._finish(lambda: self._record(claim_id, sum(not event.quiet for event in events), result))
 
     def _fire(self, events: Sequence[ClaimedWebhookEvent]) -> dict[str, Any]:
         try:
@@ -59,7 +59,7 @@ class JobEvents:
     def _same_job_refs(self) -> list[str]:
         """Every waiting reference to this job: one route may name it by id, another by name."""
         job_id = _job_id(self.job_ref)
-        others = {ref for ref in store.pending_jobs() if job_id is not None and _job_id(ref) == job_id}
+        others = {ref for ref in store.waiting_job_refs() if job_id is not None and _job_id(ref) == job_id}
         return sorted(others | {self.job_ref})
 
     def _record(self, claim_id: str, count: int, result: dict[str, Any]) -> Optional[float]:

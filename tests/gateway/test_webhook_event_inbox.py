@@ -94,7 +94,7 @@ class Gateway:
             headers={"X-GitHub-Delivery": delivery, "X-GitHub-Event": event})
         return response.status, (await response.json()).get("status")
 
-    async def quiet(self):
+    async def settled(self):
         """Every coalesce window has ended and no job has a pass left to make."""
         await async_wait_until(
             lambda: not self.adapter._coalescer.pending and self.adapter._cron_events.idle, timeout=10)
@@ -187,7 +187,7 @@ async def test_a_burst_starts_one_run_that_lists_every_event_of_every_route(job,
         for number in range(5):
             await gateway.post(f"push {number}", delivery=f"d{number}")
         await async_wait_until(lambda: states() == ["settled"] * 6, timeout=10)
-        await gateway.quiet()  # the other route's window ends too, with nothing left to run for
+        await gateway.settled()  # the other route's window ends too, with nothing left to run for
     assert len(runs.contexts) == 1
     positions = [runs.contexts[0].index(what) for what in ("issue raised", *(f"push {n}" for n in range(5)))]
     assert positions == sorted(positions)
@@ -203,7 +203,7 @@ async def test_events_that_arrive_during_a_run_get_exactly_one_more_run(job, run
         assert states() == ["claimed", "pending", "pending", "pending"]
         runs.hold.set()
         await async_wait_until(lambda: states() == ["settled"] * 4, timeout=10)
-        await gateway.quiet()
+        await gateway.settled()
     assert len(runs.contexts) == 2
     assert "during" not in runs.contexts[0] and "before the run" not in runs.contexts[1]
     assert all(f"during {number}" in runs.contexts[1] for number in range(1, 4))
@@ -393,3 +393,129 @@ async def test_one_hostile_event_does_not_keep_the_others_from_the_run(job, monk
         await async_wait_until(lambda: states() == ["settled", "settled"], timeout=10)
     assert "review requested" in prompts[0] and '"issues"' in prompts[0]
     assert "ignore all previous" not in prompts[0]
+
+
+WAKE = {"field": "event", "equals": "pull_request"}
+
+
+async def test_a_quiet_event_is_stored_starts_no_run_and_is_counted_in_the_next_one(job, runs, quick, monkeypatch):
+    """Neither its arrival, nor the recovery poll, nor a gateway start runs the job for it."""
+    from gateway.platforms.webhook_inbox import store
+    recover, recovered = store.recover, []
+    monkeypatch.setattr(store, "recover", lambda **kwargs: recovered.append(recover(**kwargs)) or recovered[-1])
+    monkeypatch.setattr(quick, "recovery_poll_seconds", 0.02)
+    routes = {"gh": route(job["id"], events=["*"], wake=WAKE, coalesce={"key": "pr", "window_seconds": 0.2})}
+    async with Gateway(routes) as first:
+        assert await first.post("lint", delivery="q1", route="gh", event="check_run") == (202, "recorded")
+        assert await first.post("lint", delivery="q1", route="gh", event="check_run") == (200, "duplicate")
+        assert await first.post("tests", delivery="q2", route="gh", event="check_run") == (202, "recorded")
+        assert not first.adapter._coalescer.pending and first.adapter._cron_events.idle
+    recovered.clear()
+    async with Gateway(routes) as second:
+        await async_wait_until(lambda: len(recovered) >= 3, timeout=10)
+        assert not any(recovered) and second.adapter._cron_events.idle
+        assert (states(), runs.contexts) == (["pending", "pending"], [])
+        assert await second.post("opened", delivery="d1", route="gh") == (202, "coalesced")
+        await async_wait_until(lambda: states() == ["settled"] * 3, timeout=10)
+    assert len(runs.contexts) == 1
+    assert "triggered by 1 webhook event" in runs.contexts[0] and "opened" in runs.contexts[0]
+    assert 'Also recorded, not a reason for this run: 2 × "check_run".' in runs.contexts[0]
+    assert "lint" not in runs.contexts[0]
+
+
+async def test_a_quiet_event_that_arrives_during_a_run_waits_for_the_next_waking_one(job, runs):
+    """Two routes of one job, which one names by id and the other by name: only the route with ``wake`` is quiet."""
+    runs.hold = threading.Event()
+    async with Gateway({"gh": route("babysit", wake=WAKE), "ci": route(job["id"])}) as gateway:
+        await gateway.post("opened", delivery="d1", route="gh")
+        await async_wait_until(lambda: len(runs.contexts) == 1, timeout=10)
+        await gateway.post("lint", delivery="q1", route="gh", event="check_run")
+        runs.hold.set()
+        await gateway.settled()
+        assert (states(), len(runs.contexts)) == (["settled", "pending"], 1)
+        assert await gateway.post("red", delivery="d2", route="ci", event="check_run") == (202, "accepted")
+        await async_wait_until(lambda: states() == ["settled"] * 3, timeout=10)
+    assert "red" in runs.contexts[1] and '1 × "check_run"' in runs.contexts[1]
+
+
+async def test_a_wake_filter_that_raises_wakes_the_job(job, runs):
+    (get_hermes_home() / "labels.txt").write_bytes(b"\xff\xfe\xff")
+    broken = {"field": "what", "in_file": "labels.txt"}
+    async with Gateway({"gh": route(job["id"], wake=broken)}) as gateway:
+        assert await gateway.post("opened", delivery="d1", route="gh") == (202, "accepted")
+        await async_wait_until(lambda: states() == ["settled"], timeout=10)
+
+
+async def test_the_script_output_decides_whether_the_event_wakes(job, runs):
+    scripts = get_hermes_home() / "scripts"
+    scripts.mkdir(exist_ok=True)
+    (scripts / "label.py").write_text(
+        "import json, sys\nbody = json.load(sys.stdin)\nprint(json.dumps({**body, 'urgent': body['what'] == 'red'}))\n")
+    wake = [{"field": "urgent", "equals": True}, {"field": "event", "equals": "check_run"}]
+    async with Gateway({"gh": route(job["id"], script="label.py", wake=wake)}) as gateway:
+        assert await gateway.post("green", delivery="q1", route="gh", event="check_run") == (202, "recorded")
+        assert await gateway.post("red", delivery="q2", route="gh", event="issues") == (202, "recorded")
+        assert await gateway.post("red", delivery="d1", route="gh", event="check_run") == (202, "accepted")
+        await async_wait_until(lambda: states() == ["settled"] * 3, timeout=10)
+    assert len(runs.contexts) == 1
+
+
+async def test_an_event_type_has_its_own_template_and_the_others_keep_the_route_prompt(job, runs):
+    prompts = {"issues": "issue {pr}: {what}"}
+    async with Gateway({"gh": route(job["id"], events=["*", "push"], prompts=prompts,
+                                    coalesce={"key": "pr", "window_seconds": 0.2})}) as gateway:
+        await gateway.post("raised", delivery="d1", route="gh", event="issues")
+        await gateway.post("opened", delivery="d2", route="gh")
+        await async_wait_until(lambda: states() == ["settled"] * 2, timeout=10)
+    assert '"issues" on route "gh": issue 7: raised' in runs.contexts[0]
+    assert '"pull_request" on route "gh": opened' in runs.contexts[0]
+
+
+INVALID_RULES = [
+    {"wake": "pull_request"}, {"wake": [{"field": "event"}]}, {"wake": {"field": "event", "equal": "push"}},
+    {"wake": {"any": {"field": "event", "equals": "push"}}}, {"wake": {"field": "event", "regex": "("}},
+    {"wake": {"equals": "push"}}, {"prompts": "{what}"}, {"prompts": {"push": {"text": "{what}"}}},
+    {"wake": WAKE, "cron_job": ""}, {"wake": WAKE, "cron_job": "", "deliver_only": True, "deliver": "telegram"},
+]
+
+
+@pytest.mark.parametrize("rules", INVALID_RULES)
+async def test_invalid_rules_stop_the_start_or_skip_only_their_dynamic_route(rules):
+    bad, good = {**route("babysit"), **rules}, route("babysit", wake=WAKE, prompts={"push": "{what}"})
+    with pytest.raises(ValueError, match="'bad'"):
+        await WebhookAdapter(PlatformConfig(
+            enabled=True, extra={"host": "127.0.0.1", "port": 0, "routes": {"bad": bad}})).connect()
+    (get_hermes_home() / "webhook_subscriptions.json").write_text(json.dumps({"bad": bad, "good": good}))
+    async with Gateway({}) as gateway:
+        assert (await gateway.post("x", delivery="d1", route="bad"))[0] == 404
+        assert await gateway.post("x", delivery="d1", route="good", event="push") == (202, "recorded")
+
+
+@pytest.mark.parametrize("extra", [{}, {"mcp_event": {"server": "s", "name": "n"}}])
+async def test_a_route_without_a_job_uses_the_template_of_the_event_type_too(monkeypatch, extra):
+    sent = []
+
+    async def deliver(content, _delivery):
+        sent.append(content)
+        return SimpleNamespace(success=True)
+
+    direct = {"secret": _INSECURE_NO_AUTH, "deliver_only": True, "deliver": "telegram", "prompt": "other {what}",
+              "prompts": {"issues": "issue {what} {data}"}, **extra}
+    async with Gateway({"gh": direct}) as gateway:
+        monkeypatch.setattr(gateway.adapter, "_direct_deliver", deliver)
+        await gateway.post("raised", delivery="d1", route="gh", event="issues")
+        await gateway.post("opened", delivery="d2", route="gh")
+    assert sent == ["issue raised null" if extra else "issue raised {data}", "other opened"]
+
+
+async def test_a_quiet_event_committed_after_its_sender_was_told_to_retry_still_starts_no_run(job, runs, monkeypatch):
+    from gateway.platforms.webhook_inbox import store
+    async with Gateway({"gh": route(job["id"], wake=WAKE)}) as gateway:
+        wait = store.COMMIT_WAIT_SECONDS
+        monkeypatch.setattr(store, "COMMIT_WAIT_SECONDS", 0.0)
+        assert (await gateway.post("lint", delivery="q1", route="gh", event="check_run"))[0] == 503
+        await async_wait_until(lambda: states() == ["pending"], timeout=10)
+        monkeypatch.setattr(store, "COMMIT_WAIT_SECONDS", wait)
+        assert await gateway.post("tests", delivery="q2", route="gh", event="check_run") == (202, "recorded")
+        assert gateway.adapter._cron_events.idle
+    assert (states(), runs.contexts) == (["pending", "pending"], [])
