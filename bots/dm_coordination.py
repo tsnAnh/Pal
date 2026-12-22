@@ -2,7 +2,7 @@
 the way a reply reaches a scheduled job's sender.
 
 Fan-out: each target is resolved and admitted exactly like a single ``message_agent`` call, but its
-reply runner is not started on its own. One combined runner (``bot_mode_dm.py --fan-out <spec>``)
+reply runner is not started on its own. One combined runner (``dm_delivery.py --fan-out <spec>``)
 runs those per-target runners side by side and prints ONE result once every one has settled or hit
 its bound, so the sender wakes once with a typed outcome per teammate instead of N separate turns.
 
@@ -11,12 +11,12 @@ teammate's owner through the same ``prompt.cancel`` a viewer's Stop uses. Only t
 may: the receipt records who sent it.
 
 Scheduled run: the scheduler marks the agent it builds for a job (``mark_scheduled_run``). Its
-reply runner is wrapped (``bot_mode_dm.py --reply-wake <spec> <runner argv…>``): the run has ended by
+reply runner is wrapped (``dm_delivery.py --reply-wake <spec> <runner argv…>``): the run has ended by
 then, so the wrapper delivers the outcome into the sender's own Bot Chat, which runs it as a later turn.
 
 The runner half (``run_fan_out``) is stdlib only: it runs as a background process whose stdout is
 the sender's completion notification, and each sub-runner boots Hermes itself. ``run_reply_wake``
-runs after ``bot_mode_dm.py`` has booted Hermes.
+runs after ``dm_delivery.py`` has booted Hermes.
 """
 
 from __future__ import annotations
@@ -85,13 +85,14 @@ def owner_surface(agent: Any) -> bool:
 
 def reply_wake_command(command: str, run: ScheduledRun, *, home: str, label: str, delivery_id: str,
                        limit: int) -> str:
-    from bots.dm_delivery import _dm_dir
+    # health: allow PLC0415 -- the delivery lane loads with the first scheduled send, never with this module
+    from bots.dm_delivery import _dm_dir, runner_script
 
     fd, spec = tempfile.mkstemp(prefix="wake-", suffix=".json", dir=_dm_dir(), text=True)
     with os.fdopen(fd, "w", encoding="utf-8") as stream:
         json.dump({"home": home, "job_id": run.job_id, "title": run.title, "label": label,
                    "delivery_id": delivery_id, "limit": limit}, stream)
-    argv = [sys.executable, str(Path(__file__).resolve().parent / "bot_mode_dm.py"), "--reply-wake", spec]
+    argv = [sys.executable, runner_script(), "--reply-wake", spec]
     if sys.platform == "win32":
         argv = [part.replace("\\", "/") for part in argv]  # Git Bash runs the tracked command (see _delivery_command)
     # The wrapped argv stays on the command line, where the command guard reads it; the spec is data only.
