@@ -20,6 +20,7 @@ from gateway.platforms.webhook import WebhookAdapter
 from hermes_cli import webhook as webhook_store
 from hermes_cli import webhook_routine_trigger as trigger
 from hermes_constants import get_hermes_home
+from tests.waiting import async_wait_until
 
 JOB_ID = "ab12cd34ef56"
 ROUTE = f"routine-{JOB_ID}"
@@ -156,8 +157,7 @@ async def post(adapter, route_name, body: bytes, headers: dict):
     async with TestClient(TestServer(app)) as client:
         response = await client.post(f"/webhooks/{route_name}", data=body, headers=headers)
         status = response.status
-        for task in list(adapter._background_tasks):
-            await task
+        await async_wait_until(lambda: adapter._cron_events.idle, timeout=10)
         return status
 
 

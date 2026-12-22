@@ -6,6 +6,9 @@ run. Coalescing groups events by a payload-derived key and debounces them: only 
 of a group is dispatched once the quiet window passes, bounded by ``max_wait_seconds`` past the
 group's first event so a steady stream cannot starve dispatch (one durable run per entity, stale
 heads superseded). #92066
+
+A ``cron_job`` route uses it for the timing only: a settled group says WHEN its job runs, and the run
+reads every stored event from ``webhook_inbox``.
 """
 
 from __future__ import annotations
@@ -135,7 +138,8 @@ class WebhookCoalescer:
 
     async def flush(self) -> None:
         """Dispatch every pending group now and wait until each run is handed to the runner, so an adapter
-        disconnect/reconnect drops nothing. A hard process kill still loses the current window's buffer."""
+        disconnect/reconnect drops nothing. A hard process kill still loses the current window's buffer of
+        an agent route; a ``cron_job`` route's events are stored."""
         for task in self._timers.values():
             if not task.done():
                 task.cancel()
