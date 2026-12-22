@@ -33,7 +33,6 @@ final class ChatModel {
     @ObservationIgnored var draftWork: Task<Void, Never>?
     var attachments: [PendingAttachment] { pending.items }
     var localImages: [String: Data] = [:]
-    let mentionTracker = MentionTracker()
     private(set) var fileRefResult: FileRefResult?
     private var fileRefTask: Task<Void, Never>?
     private(set) var reactions: [String: String] = [:]
@@ -175,7 +174,7 @@ final class ChatModel {
         lastSeenStore.record(Date(), for: bot.name)
     }
 
-    func send(_ text: String, mentions: [String] = []) {
+    func send(_ text: String) {
         let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
         let staged = pending.readyToSend
         guard !trimmed.isEmpty || !staged.isEmpty, canSendAttachments else { return }
@@ -198,7 +197,7 @@ final class ChatModel {
         }
         let sentAttachments = pending.removeAll()
         let provisional = OutboxEntry(
-            submissionID: UUID().uuidString, botID: bot.name, text: body, attachments: images, mentions: mentions,
+            submissionID: UUID().uuidString, botID: bot.name, text: body, attachments: images,
             createdAt: Date(), state: .pending, attempts: 0
         )
         unsaved.append(provisional)
@@ -207,12 +206,12 @@ final class ChatModel {
         Task {
             do {
                 let entry = try await outbox.enqueue(
-                    botID: bot.name, text: body, attachments: images, submissionID: provisional.submissionID, mentions: mentions
+                    botID: bot.name, text: body, attachments: images, submissionID: provisional.submissionID
                 )
                 unsaved.removeAll { $0.submissionID == entry.submissionID }
                 forgetInDraft(sentAttachments.map(\.id))
                 await refreshOutbox()
-                reportMentions(await outbox.deliver(entry.submissionID))
+                _ = await outbox.deliver(entry.submissionID)
                 await refreshOutbox()
             } catch {
                 unsaved.removeAll { $0.submissionID == provisional.submissionID }
@@ -258,7 +257,7 @@ final class ChatModel {
         Task {
             guard let entry = try? await outbox.requeue(failed) else { return }
             await refreshOutbox()
-            reportMentions(await outbox.deliver(entry.submissionID))
+            _ = await outbox.deliver(entry.submissionID)
             await refreshOutbox()
         }
     }
@@ -686,12 +685,9 @@ final class ChatModel {
     }
 
     private func builtRows() -> [ChatRow] {
-        let now = Date()
         builtWithBaseline = hasBaseline
         let sources = sourceItems()
-        for source in sources where hasBaseline && source.item.timestamp == nil && arrivals[source.item.id] == nil {
-            arrivals[source.item.id] = now
-        }
+        let arrivalByItem = noteArrivals(of: sources)
         let generated = Set(sources.compactMap { source -> String? in
             guard case .tool(let call) = source.item.content, case .ready(let image)? = call.imageGeneration else { return nil }
             return image.id
@@ -699,7 +695,7 @@ final class ChatModel {
         generatedImageIDs = generated
         let entries = ChatTimeline.entries(
             items: sources.map(\.item),
-            date: { [arrivals] item in item.timestamp ?? arrivals[item.id] },
+            date: { item in item.timestamp ?? arrivalByItem[item.id] },
             lastSeen: lastSeenAtOpen
         )
         let entryByItem = Dictionary(entries.map { ($0.item.id, $0) }, uniquingKeysWith: { first, _ in first })
@@ -717,7 +713,7 @@ final class ChatModel {
             nextBuilt[source.id] = made
             guard let kind = made.kind, !Self.isEmpty(kind, images: made.images, files: made.files) else { continue }
             var row = ChatRow(id: source.id, kind: kind, separator: entry.separator, showsUnreadDivider: entry.showsNewDivider)
-            row.sentAt = source.item.timestamp ?? arrivals[source.item.id]
+            row.sentAt = source.item.timestamp ?? arrivals[source.id]
             (row.images, row.files) = (made.images, made.files)
             if case .assistant(_, _, let streaming) = made.item.content { row.isStreaming = streaming }
             row.storedRowID = source.stored; row.agentReaction = source.agentReaction
@@ -789,7 +785,7 @@ final class ChatModel {
                 }
                 return (.user(text: content.text, delivery: state), content.images, [])
             case .botMessage(let sender, let body):
-                return (.notice(.botMessage(senderName: sender.name, body: body)), [], [])
+                return (.notice(.botMessage(sender, body: body)), [], [])
             case .internalNotice, .routineOutput: return nil
             }
         case .assistant(let text, _, let streaming):

@@ -2,11 +2,12 @@ from __future__ import annotations
 
 import json
 from dataclasses import dataclass, field
+from pathlib import Path
 from typing import Optional, Sequence
 
-from tools.bot_dm_wire import DeliveryKey
+from tools.bot_dm_wire import DeliveryKey, ack_deliveries
 from tools.bot_thread_identity import CounterpartRef
-from tools.bot_thread_ledger import AnchoredExchange, Direction
+from tools.bot_thread_ledger import Direction, ExchangeKey, LedgerExchange, exchanges_by_id
 
 _ROWS_SQL = (
     "SELECT session_id, role, platform_message_id, display_kind, message_uid,"
@@ -62,20 +63,6 @@ def lineage_rows(db, lineage: Sequence[str]) -> list[ChatRow]:
     return rows
 
 
-def _ack(row: ChatRow) -> Optional[tuple[str, Optional[str]]]:
-    try:
-        ack = json.loads(row.probe or "")
-    except ValueError:
-        return None
-    if not isinstance(ack, dict):
-        return None
-    key = DeliveryKey.parse(ack.get("delivery_id"))
-    if key is None:
-        return None
-    process_id = ack.get("process_id")
-    return key.delivery_id, process_id if isinstance(process_id, str) and process_id else None
-
-
 @dataclass(slots=True)
 class _RowIndex:
     acks: dict[str, tuple[ChatRow, Optional[str], Optional[ChatRow]]] = field(default_factory=dict)
@@ -100,10 +87,10 @@ def _index(rows: Sequence[ChatRow]) -> _RowIndex:
     index = _RowIndex()
     for row in rows:
         if row.role == "tool" and row.probe:
-            ack = _ack(row)
-            if ack is not None:
+            if acks := ack_deliveries(row.probe):
                 call = index.lone_calls.pop(row.tool_call_id, None) if row.tool_call_id else None
-                index.acks.setdefault(ack[0], (row, ack[1], call))
+                for delivery_id, process_id in acks:
+                    index.acks.setdefault(delivery_id, (row, process_id, call))
         elif row.role == "user":
             key = DeliveryKey.from_request_id(row.platform_message_id)
             if key is not None:
@@ -125,7 +112,7 @@ def _turn_rows(rows: Sequence[ChatRow], start: ChatRow, anchors: set[int]) -> li
     return covered
 
 
-def _link_for(exchange: AnchoredExchange, rows: Sequence[ChatRow], index: _RowIndex,
+def _link_for(exchange: LedgerExchange, rows: Sequence[ChatRow], index: _RowIndex,
               anchors: set[int]) -> Optional[ExchangeLink]:
     count = 2 if exchange.has_reply else 1
     if exchange.direction is Direction.outbound:
@@ -148,7 +135,7 @@ def _link_for(exchange: AnchoredExchange, rows: Sequence[ChatRow], index: _RowIn
                         exchange.direction, exchange.counterpart, covered, count)
 
 
-def _anchor_positions(exchanges: Sequence[AnchoredExchange], index: _RowIndex) -> set[int]:
+def _anchor_positions(exchanges: Sequence[LedgerExchange], index: _RowIndex) -> set[int]:
     positions = set()
     for exchange in exchanges:
         if exchange.direction is Direction.outbound and exchange.delivery_id in index.acks:
@@ -176,9 +163,16 @@ def _fold(links: list[ExchangeLink], rows: Sequence[ChatRow]) -> list[ExchangeLi
     return folded
 
 
-def project_links(db, lineage: Sequence[str], exchanges: Sequence[AnchoredExchange]) -> list[ExchangeLink]:
+def _exchange_ids(index: _RowIndex) -> list[str]:
+    referenced = ((Direction.outbound, index.acks), (Direction.inbound, index.dm_turns))
+    return [ExchangeKey(direction, DeliveryKey(delivery_id)).exchange_id
+            for direction, delivery_ids in referenced for delivery_id in delivery_ids]
+
+
+def project_links(db, home: Path, lineage: Sequence[str]) -> list[ExchangeLink]:
     rows = lineage_rows(db, lineage)
     index = _index(rows)
+    exchanges = exchanges_by_id(home, _exchange_ids(index))
     anchors = _anchor_positions(exchanges, index)
     links = [link for exchange in exchanges if (link := _link_for(exchange, rows, index, anchors)) is not None]
     links.sort(key=lambda link: link.position)

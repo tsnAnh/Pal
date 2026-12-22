@@ -488,7 +488,9 @@ def _build_section(home: Path) -> str:
         "with message_agent, and report back naming which agent replied. Message "
         "ONE clearly relevant teammate; don't fan out to several unless the user "
         "explicitly asked (then comma-separate the targets in one call: one combined "
-        "reply wakes you). expects_reply=false sends an FYI that nothing answers. "
+        "reply wakes you). An @name in the owner's message only refers to that bot: "
+        "never forward or quote the owner's message to it; contact another bot only "
+        "when the owner asks, in your own words. expects_reply=false sends an FYI that nothing answers. "
         "Put limits in constraints and what you need back in expecting.\n"
         f'When YOU receive a "Message from 🤖 <name> (@<handle>):" message, a '
         "teammate agent is talking to you (not the user): "

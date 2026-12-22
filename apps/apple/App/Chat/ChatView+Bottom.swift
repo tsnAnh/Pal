@@ -81,7 +81,6 @@ struct ChatBottomBar: View {
                     .padding(.horizontal, barMargins?.edge ?? ChatMetrics.edgeMargin)
                     .transition(.move(edge: .bottom).combined(with: .opacity))
                 }
-                MentionNoticeLines(tracker: model.mentionTracker)
                 composer
             }
             .animation(.snappy(duration: 0.2), value: hub.usageNotice)
@@ -110,13 +109,13 @@ struct ChatBottomBar: View {
             dictation: dictation,
             draft: $draft,
             focused: focused,
-            send: { text, mentions in
+            send: { text in
                 dictation.stop()
                 var settled = Transaction()
                 settled.disablesAnimations = true
                 withTransaction(settled) {
                     model.dismissError()
-                    model.send(text, mentions: mentions)
+                    model.send(text)
                     draft = ""
                 }
                 scroll.sent(animated: !reduceMotion)

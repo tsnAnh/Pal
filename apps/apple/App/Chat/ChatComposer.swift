@@ -19,7 +19,7 @@ struct ChatComposer: View {
     let dictation: DictationController
     @Binding var draft: String
     var focused: FocusState<Bool>.Binding
-    let send: (String, [String]) -> Void
+    let send: (String) -> Void
     let openVoiceMode: (() -> Void)?
     let removeAttachment: (UUID) -> Void
     let attachPhotos: ([PhotosPickerItem]) -> Void
@@ -195,7 +195,7 @@ struct ChatComposer: View {
         )
         switch action {
         case .send:
-            if hasContent, canSend { send(draft, mentionIDs) }
+            if hasContent, canSend { send(draft) }
             return .handled
         case .acceptCompletion:
             if let item = selectedSlash {
@@ -255,7 +255,7 @@ struct ChatComposer: View {
         } else if let item = selectedMention {
             pickMention(item)
         } else if hasContent, canSend {
-            send(draft, mentionIDs)
+            send(draft)
         }
     }
 }
@@ -363,7 +363,7 @@ extension ChatComposer {
     @ViewBuilder
     private var trailingButton: some View {
         if hasContent {
-            Button { send(draft, mentionIDs) } label: {
+            Button { send(draft) } label: {
                 actionCircle(systemName: "arrow.up", weight: .bold)
             }
             .buttonStyle(.plain)

@@ -27,7 +27,7 @@ struct ViewerComposerBar: View {
             dictation: dictation,
             draft: $composer.draft,
             focused: focused,
-            send: { _, _ in submit() },
+            send: { _ in submit() },
             openVoiceMode: nil,
             removeAttachment: removeAttachment,
             attachPhotos: attach.photos,

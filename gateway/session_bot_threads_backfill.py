@@ -7,13 +7,15 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Iterator, Optional
 
-from tools.bot_dm_wire import DeliveryKey, parse_live_output, parse_target_label, split_sender_stamp
+from tools.bot_dm_wire import DeliveryKey, ack_entries, parse_live_output, parse_target_label, split_sender_stamp
 from tools.bot_thread_identity import CounterpartRef, inbound, outbound_local, outbound_peer, outbound_relay
-from tools.bot_thread_ledger import Direction, ExchangeKey, Source, Status, record_message, record_outcome
+from tools.bot_thread_ledger import (Direction, ExchangeKey, Source, Status, exchanges_by_id, record_message,
+                                     record_outcome)
 
 logger = logging.getLogger(__name__)
 
 DONE_KEY = "bot_threads_backfill_v1"
+FAN_OUT_DONE_KEY = "bot_threads_backfill_fan_out_v1"
 SLICE_SIZE = 200
 BOT_CHAT_TITLE = "Bot Chat"
 
@@ -26,16 +28,17 @@ class _Send:
     occurred_at: float
     session_id: str
     output: Optional[str]
+    fan_out: bool
 
 
-def _done(db) -> bool:
+def _done(db, key: str) -> bool:
     with db._read_ctx() as conn:
-        return conn.execute("SELECT 1 FROM state_meta WHERE key = ?", (DONE_KEY,)).fetchone() is not None
+        return conn.execute("SELECT 1 FROM state_meta WHERE key = ?", (key,)).fetchone() is not None
 
 
 def _mark_done(db) -> None:
-    db._execute_write(lambda conn: conn.execute("INSERT OR REPLACE INTO state_meta (key, value) VALUES (?, 'done')",
-                                                (DONE_KEY,)))
+    db._execute_write(lambda conn: conn.executemany("INSERT OR REPLACE INTO state_meta (key, value) VALUES (?, 'done')",
+                                                    [(DONE_KEY,), (FAN_OUT_DONE_KEY,)]))
 
 
 def _dm_turn(db, key: DeliveryKey) -> Optional[tuple[float, str]]:
@@ -94,8 +97,9 @@ def counterpart_for(home: Path, label: object, target: object, remote: list) -> 
     if parsed is None:
         return None
     if parsed.kind == "peer":
-        _peer, _, profile = str(target or "").strip().lstrip("@").partition("/")
-        return outbound_peer(parsed.peer, profile or None, peer_origin(home, parsed.peer))
+        named = {name.strip().lstrip("@") for name in str(target or "").split(",")}
+        profile = parsed.handle if f"{parsed.peer}/{parsed.handle}" in named else None
+        return outbound_peer(parsed.peer, profile, peer_origin(home, parsed.peer))
     if parsed.kind == "relay":
         rows = [row for row in remote if row["handle"].lower() == parsed.handle.lower()
                 and parsed.connection in (row["connection_label"], row["connection_id"])]
@@ -150,6 +154,14 @@ def _lineage_rows(db) -> list:
             tuple(lineage)).fetchall()
 
 
+def _acked_entries(content: str) -> tuple[list[dict], bool]:
+    try:
+        ack = json.loads(content)
+    except ValueError:
+        return [], False
+    return ack_entries(ack), isinstance(ack, dict) and "fan_out" in ack
+
+
 def sends(home: Path, db, remote: list) -> list[_Send]:
     rows = _lineage_rows(db)
     calls, completions = _calls(rows), _completions(rows)
@@ -158,20 +170,24 @@ def sends(home: Path, db, remote: list) -> list[_Send]:
         args = calls.get(str(row["tool_call_id"])) if row["role"] == "tool" else None
         if args is None:
             continue
-        try:
-            ack = json.loads(row["content"])
-        except ValueError:
-            continue
-        key = DeliveryKey.parse(ack.get("delivery_id")) if isinstance(ack, dict) else None
-        if key is None or key.delivery_id in found or ack.get("status") != "queued":
-            continue
-        counterpart = counterpart_for(home, ack.get("to"), args.get("target"), remote)
         body = str(args.get("message") or "").strip()
-        if counterpart is None or not body:
-            continue
-        found[key.delivery_id] = _Send(key.delivery_id, counterpart, body, row["timestamp"], row["session_id"],
-                                       completions.get(str(ack.get("process_id") or "")))
+        entries, fan_out = _acked_entries(row["content"])
+        for entry in entries:
+            key = DeliveryKey.parse(entry.get("delivery_id"))
+            if key is None or key.delivery_id in found or entry.get("status") != "queued":
+                continue
+            counterpart = counterpart_for(home, entry.get("to"), args.get("target"), remote)
+            if counterpart is None or not body:
+                continue
+            found[key.delivery_id] = _Send(key.delivery_id, counterpart, body, row["timestamp"], row["session_id"],
+                                           completions.get(str(entry.get("process_id") or "")), fan_out)
     return list(found.values())
+
+
+def _missing_sends(home: Path, found: list[_Send], *, full: bool) -> list[_Send]:
+    ids = [ExchangeKey.of(Direction.outbound, send.delivery_id).exchange_id for send in found if send.fan_out]
+    recorded = {exchange.delivery_id for exchange in exchanges_by_id(home, ids)}
+    return [send for send in found if (full or send.fan_out) and send.delivery_id not in recorded]
 
 
 def import_send(home: Path, send: _Send) -> None:
@@ -192,13 +208,15 @@ def _slices(items: list) -> Iterator[list]:
 
 async def backfill(home: Path, db) -> bool:
     from bots.relay import read_remote_roster
-    if await asyncio.to_thread(_done, db):
+    full = not await asyncio.to_thread(_done, db, DONE_KEY)
+    if not full and await asyncio.to_thread(_done, db, FAN_OUT_DONE_KEY):
         return False
     roster = await asyncio.to_thread(read_remote_roster, home)
-    receipts = await asyncio.to_thread(lambda: list(_receipts(home)))
+    receipts = await asyncio.to_thread(lambda: list(_receipts(home)) if full else [])
     for chunk in _slices(receipts):
         await asyncio.to_thread(lambda c=chunk: [import_receipt(home, db, receipt, roster) for receipt in c])
-    for chunk in _slices(await asyncio.to_thread(sends, home, db, roster)):
+    found = await asyncio.to_thread(sends, home, db, roster)
+    for chunk in _slices(await asyncio.to_thread(lambda: _missing_sends(home, found, full=full))):
         await asyncio.to_thread(lambda c=chunk: [import_send(home, send) for send in c])
     await asyncio.to_thread(_mark_done, db)
     return True

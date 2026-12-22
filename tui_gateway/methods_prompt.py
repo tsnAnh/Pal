@@ -850,32 +850,6 @@ def _submitted_turn_context(params: dict) -> str:
     return clean_turn_context(value) if isinstance(value, str) else ""
 
 
-_MENTION_ADMITTED = frozenset({"streaming", "queued", "steered", "redirected"})
-
-
-@method("prompt.submit")
-def _(rid, params: dict) -> dict:
-    session = _sessions.get(params.get("session_id", ""))
-    if params.get("mentions") is None or not isinstance(session, dict):
-        return _submit_prompt(rid, params)
-    from tui_gateway.prompt_mentions import InvalidMentions, Mentions, deliver_all, self_bot_id, wire
-    home = Path(session.get("profile_home") or _hermes_home)
-    try:
-        mentions = Mentions.parse(params["mentions"], self_id=self_bot_id(home))
-    except InvalidMentions as exc:
-        return _err(rid, 4000, f"invalid params for prompt.submit: {exc}")
-    response = _submit_prompt(rid, params)
-    result = response.get("result")
-    if isinstance(result, dict) and result.get("status") in _MENTION_ADMITTED:
-        from hermes_cli.input_sanitize import sanitize_user_prompt_text
-        text = params.get("text")
-        results = deliver_all(
-            home, mentions, sanitize_user_prompt_text(text) if isinstance(text, str) else text,
-            session_id=params.get("session_id"), submission_id=params.get("submission_id"))
-        result["mentions"] = wire(results)
-    return response
-
-
 def _isolated_submit_response(rid, sid, session, text, display_kind, display_metadata, turn_author,
                               turn_context, survivor_fields):
     # The isolated dispatch returns BELOW before the inline persist, so the reopen
@@ -929,7 +903,8 @@ def _requested_rebind_ids(params: dict):
     return {r for r in raw if isinstance(r, int) and not isinstance(r, bool)}
 
 
-def _submit_prompt(rid, params: dict) -> dict:
+@method("prompt.submit")
+def _(rid, params: dict) -> dict:
     from hermes_cli.input_sanitize import sanitize_user_prompt_text
     sid = params.get("session_id", "")
     raw_text = params.get("text", "")

@@ -116,7 +116,7 @@ def test_peer_dm_unreachable_writes_a_failed_result(tmp_path, monkeypatch):
 
 
 @pytest.mark.asyncio
-async def test_api_server_direct_peer_turn_records_the_inbound_exchange_without_a_chat_link(tmp_path):
+async def test_api_server_direct_peer_turn_records_the_inbound_exchange(tmp_path):
     from gateway.platforms.api_server_peer_threads import open_direct_peer_exchange
     from persistence_assembly import open_persistence, profile_scope
     from tests.fixtures.storage_seed import seed_session
@@ -131,6 +131,5 @@ async def test_api_server_direct_peer_turn_records_the_inbound_exchange_without_
         counterpart = identity.inbound(author, None, [])
         assert _messages(tmp_path, counterpart.thread_id) == [("message", "status?", "answered"),
                                                               ("reply", "green", "answered")]
-        assert ledger.anchored_exchanges(tmp_path, ["chat-1"]) == []
     finally:
         store.close()

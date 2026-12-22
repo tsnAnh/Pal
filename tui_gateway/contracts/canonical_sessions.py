@@ -8,7 +8,7 @@ from pydantic import Field
 
 from .base import JsonValue, Params, Result
 from .common import (
-    CanonicalClientIdentity, MentionDelivery, ProfileParams, TranscriptMessage, VoiceAside, WorkspaceFileRef,
+    CanonicalClientIdentity, ProfileParams, TranscriptMessage, VoiceAside, WorkspaceFileRef,
 )
 from .connectors_operation import ConnectionRequestPayload
 from .sessions import OpenRequestEntry, TodoState
@@ -94,6 +94,7 @@ class CanonicalTimelineTool(Result):
     context: str | None = None
     args: dict[str, JsonValue] | None = None
     result: JsonValue = None
+    uid: str | None = None
 
 
 class CanonicalTimelineEntry(Result):
@@ -321,14 +322,11 @@ class CanonicalSubmitParams(CanonicalSessionParams):
     # The submitter answers the clarify tool's whole batch in one ``clarify`` server request (main's
     # batch panel); without it the turn's viewers get one ``clarify.request`` card per question.
     clarify_batch: bool = False
-    # Bot ids (profile names as the roster lists them) the message also goes to, through the bot-to-bot
-    # path; a retry under the same ``submission_id`` never delivers to one twice.
-    mentions: list[str] | None = None
+    mentions: JsonValue | None = None
 
 
 class CanonicalSubmitReceipt(AdmissionStatus):
     status: Literal['queued', 'started', 'unknown', 'terminal', 'turn', 'steered']
-    mentions: list[MentionDelivery] | None = None  # one entry per distinct accepted id, in input order
 
 
 class CanonicalSteerQueuedParams(CanonicalSessionParams):

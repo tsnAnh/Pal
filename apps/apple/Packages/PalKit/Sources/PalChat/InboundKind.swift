@@ -50,6 +50,7 @@ extension InboundKind {
         if displayKind.map(internalKinds.contains) == true || isInternalNotice(trimmed) { return .internalNotice }
         if let body = routineBody(trimmed, displayKind: displayKind) { return .routineOutput(body: body) }
         let range = NSRange(trimmed.startIndex..., in: trimmed)
+        guard let displayKind, !personKinds.contains(displayKind) else { return .person }
         if let match = botStamp.firstMatch(in: trimmed, range: range),
            let name = Range(match.range(at: 1), in: trimmed),
            let handle = Range(match.range(at: 2), in: trimmed),
@@ -57,8 +58,7 @@ extension InboundKind {
         {
             return .botMessage(BotSender(name: String(trimmed[name]), handle: String(trimmed[handle])), body: String(trimmed[body]))
         }
-        if let displayKind, !personKinds.contains(displayKind) { return .internalNotice }
-        return .person
+        return .internalNotice
     }
 
     private static func unwrappedRoutineBody(_ trimmed: String) -> String? {

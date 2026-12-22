@@ -4612,7 +4612,7 @@ export interface PromptSubmitParams {
   confirm_empty_truncate?: boolean | null
   confirm_deep_truncate?: boolean | null
   rebind_survivor_row_ids?: number[] | null
-  mentions?: string[] | null
+  mentions?: unknown | null
   submission_id?: string | null
 }
 /** Words the client heard said aloud to a voice chat (``session.steer`` / ``session.redirect`` / ``prompt.submit``; agent/voice_turn_route.py ``VOICE_ASIDE_MODES``). ``mode``: ``live`` when a live voice (GPT-Live, Grok, Gemini Live) already answered the user aloud, ``chained`` for standard Voice Chat, where Hermes still owes the spoken answer. */
@@ -4629,15 +4629,8 @@ export interface PromptSubmitResult {
   turn_isolation?: boolean | null
   admission_id?: string | null
   forwarded?: boolean | null
-  mentions?: MentionDelivery[] | null
 }
 export type PromptSubmitStatus = 'streaming' | 'queued' | 'steered' | 'redirected'
-/** ``tui_gateway/prompt_mentions.py``: what handing a submitted message to one tagged bot came to. ``bot`` is the id the client sent (a profile name as the roster lists it). */
-export interface MentionDelivery {
-  bot: string
-  status: MentionStatus
-}
-export type MentionStatus = 'delivered' | 'offline' | 'failed'
 export interface ClipboardPasteParams {
   session_id: string
   profile?: string | null
@@ -7315,6 +7308,7 @@ export interface CanonicalTimelineTool {
   context?: string | null
   args?: Record<string, unknown> | null
   result?: unknown
+  uid?: string | null
 }
 export interface CanonicalPendingAdmission {
   admission_id: string
@@ -7546,7 +7540,7 @@ export interface CanonicalSubmitParams {
   turn_context?: string | null
   model_override?: CanonicalModelOverride | null
   clarify_batch?: boolean
-  mentions?: string[] | null
+  mentions?: unknown | null
 }
 export interface CanonicalAttachment {
   path: string
@@ -7571,7 +7565,6 @@ export interface CanonicalSubmitReceipt {
   outcome: string | null
   authority_epoch: number
   execution_generation: number | null
-  mentions?: MentionDelivery[] | null
 }
 export interface CanonicalApprovalParams {
   profile?: string | null

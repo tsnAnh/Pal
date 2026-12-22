@@ -172,9 +172,8 @@ async def thread_list(connection, ref, params):
 
 def _links_result(db, home: Path, session_id: str, limit: int) -> dict:
     from gateway.session_bot_thread_links import project_links
-    from tools.bot_thread_ledger import anchored_exchanges
     lineage = db.get_compression_lineage(session_id) or [session_id]
-    links = project_links(db, lineage, anchored_exchanges(home, lineage))
+    links = project_links(db, home, lineage)
     kept = links[-limit:]
     roster = _Roster(home)
     return {"links": [{"anchor_uid": link.anchor_uid, "thread_id": link.thread_id, "exchange_id": link.exchange_id,

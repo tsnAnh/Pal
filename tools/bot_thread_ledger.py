@@ -19,6 +19,7 @@ MAX_EVENTS = 20_000
 PRUNE_EVERY_SEQ = 500
 BODY_MAX_CHARS = 64_000
 SINCE_REV_MAX_ROWS = 500
+EXCHANGE_QUERY_CHUNK = 500
 
 
 class Direction(StrEnum):
@@ -125,7 +126,7 @@ class ThreadSummary:
 
 
 @dataclass(frozen=True, slots=True)
-class AnchoredExchange:
+class LedgerExchange:
     exchange_id: str
     delivery_id: str
     direction: Direction
@@ -389,20 +390,23 @@ def thread_summaries(home: Path | str) -> list[ThreadSummary]:
                           int(row["count"])) for row in rows]
 
 
-def anchored_exchanges(home: Path | str, session_ids: Sequence[str]) -> list[AnchoredExchange]:
-    if not session_ids:
+def exchanges_by_id(home: Path | str, exchange_ids: Sequence[str]) -> list[LedgerExchange]:
+    if not exchange_ids:
         return []
-    marks = ",".join("?" * len(session_ids))
+    rows: list[sqlite3.Row] = []
     with _reading(home) as conn:
-        rows = conn.execute(
-            "SELECT m.exchange_id, m.delivery_id, m.direction, m.thread_id, m.counterpart_json, m.status,"
-            " m.occurred_at, EXISTS (SELECT 1 FROM bot_thread_events r WHERE r.exchange_id = m.exchange_id"
-            " AND r.part = 'reply') AS has_reply FROM bot_thread_events m"
-            f" WHERE m.part = 'message' AND m.anchor_session_id IN ({marks}) ORDER BY m.occurred_at, m.seq",
-            tuple(session_ids)).fetchall()
-    return [AnchoredExchange(row["exchange_id"], row["delivery_id"], Direction(row["direction"]), row["thread_id"],
-                             CounterpartRef.from_json(row["counterpart_json"]), Status(row["status"]),
-                             bool(row["has_reply"]), row["occurred_at"]) for row in rows]
+        for start in range(0, len(exchange_ids), EXCHANGE_QUERY_CHUNK):
+            chunk = exchange_ids[start:start + EXCHANGE_QUERY_CHUNK]
+            rows.extend(conn.execute(
+                "SELECT m.exchange_id, m.delivery_id, m.direction, m.thread_id, m.counterpart_json, m.status,"
+                " m.occurred_at, m.seq, EXISTS (SELECT 1 FROM bot_thread_events r WHERE r.exchange_id = m.exchange_id"
+                " AND r.part = 'reply') AS has_reply FROM bot_thread_events m"
+                f" WHERE m.part = 'message' AND m.exchange_id IN ({','.join('?' * len(chunk))})",
+                tuple(chunk)).fetchall())
+    rows.sort(key=lambda row: (row["occurred_at"], row["seq"]))
+    return [LedgerExchange(row["exchange_id"], row["delivery_id"], Direction(row["direction"]), row["thread_id"],
+                           CounterpartRef.from_json(row["counterpart_json"]), Status(row["status"]),
+                           bool(row["has_reply"]), row["occurred_at"]) for row in rows]
 
 
 def _revision(conn: sqlite3.Connection) -> int:

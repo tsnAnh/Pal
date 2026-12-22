@@ -43,7 +43,6 @@ public struct AdmissionStatus: Codable, Sendable, Hashable {
     public var outcome: String?
     public var authorityEpoch: Int?
     public var executionGeneration: Int?
-    public var mentions: [MentionOutcome]?
 
     enum CodingKeys: String, CodingKey {
         case admissionID = "admission_id"
@@ -53,7 +52,6 @@ public struct AdmissionStatus: Codable, Sendable, Hashable {
         case outcome
         case authorityEpoch = "authority_epoch"
         case executionGeneration = "execution_generation"
-        case mentions
     }
 }
 

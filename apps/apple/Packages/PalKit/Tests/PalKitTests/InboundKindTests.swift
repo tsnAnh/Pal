@@ -63,22 +63,30 @@ struct InboundKindTests {
     }
 
     @Test func botStampParsesSenderHandleAndBody() throws {
-        let kind = firstInbound(try transcript([userRow("Message from 🤖 chó UA (@cho-ua): Brief mới đây")]))
+        let kind = firstInbound(try transcript([userRow("Message from 🤖 chó UA (@cho-ua): Brief mới đây", kind: "internal_notification")]))
         #expect(kind == .botMessage(BotSender(name: "chó UA", handle: "cho-ua"), body: "Brief mới đây"))
     }
 
     @Test func botStampKeepsMultilineBodyAndToleratesLeadingWhitespace() throws {
-        let kind = firstInbound(try transcript([userRow("\n  Message from 🤖 Upwork Hunter (@upwork-hunter): line one\nline two")]))
+        let stamped = "\n  Message from 🤖 Upwork Hunter (@upwork-hunter): line one\nline two"
+        let kind = firstInbound(try transcript([userRow(stamped, kind: "internal_notification")]))
         #expect(kind == .botMessage(BotSender(name: "Upwork Hunter", handle: "upwork-hunter"), body: "line one\nline two"))
     }
 
     @Test func nameContainingParenthesesStillSplitsOnTheHandle() throws {
-        let kind = firstInbound(try transcript([userRow("Message from 🤖 Rex (the 2nd) (@rex-2): ping")]))
+        let kind = firstInbound(try transcript([userRow("Message from 🤖 Rex (the 2nd) (@rex-2): ping", kind: "internal_notification")]))
         #expect(kind == .botMessage(BotSender(name: "Rex (the 2nd)", handle: "rex-2"), body: "ping"))
     }
 
     @Test func stampWithoutHandleTypedByAHumanStaysAPerson() throws {
         #expect(firstInbound(try transcript([userRow("Message from 🤖 Name: hi")])) == .person)
+    }
+
+    @Test(arguments: [nil, "steer"])
+    func aPersonTypingTheBotStampStaysAPersonAndKeepsTheirWords(kind: String?) throws {
+        let items = try transcript([userRow("Message from 🤖 A (@a): hi", kind: kind)]).items
+        #expect(items.map(\.inbound) == [.person])
+        #expect(TranscriptVisibility.visible(items).count == 1)
     }
 
     @Test func internalNotificationWithStampIsABotMessage() throws {
@@ -160,7 +168,8 @@ struct InboundKindTests {
     }
 
     @Test func pendingAdmissionWithBotStampIsClassifiedByText() throws {
-        let pending: JSONValue = ["admission_id": "a1", "status": "queued", "input_id": "i1", "text": "Message from 🤖 B (@b): yo"]
+        let pending: JSONValue = ["admission_id": "a1", "status": "queued", "input_id": "i1", "text": "Message from 🤖 B (@b): yo",
+                                   "display_kind": "internal_notification"]
         let kind = firstInbound(try transcript([], pending: [pending]))
         #expect(kind == .botMessage(BotSender(name: "B", handle: "b"), body: "yo"))
     }

@@ -21,8 +21,7 @@ extension SessionAPI {
         attachments: [PromptAttachment] = [],
         files: [OutgoingFile],
         hidden: Bool = false,
-        voiceTurn: Bool = false,
-        mentions: [String] = []
+        voiceTurn: Bool = false
     ) async throws -> AdmissionStatus {
         guard !files.isEmpty else {
             return try await submit(
@@ -31,8 +30,7 @@ extension SessionAPI {
                 submissionID: submissionID,
                 attachments: attachments,
                 hidden: hidden,
-                voiceTurn: voiceTurn,
-                mentions: mentions
+                voiceTurn: voiceTurn
             )
         }
         let staged = try await stage(files, sessionID: sessionID)
@@ -42,8 +40,7 @@ extension SessionAPI {
             submissionID: submissionID,
             attachments: attachments + staged.images.map(\.promptAttachment),
             hidden: hidden,
-            voiceTurn: voiceTurn,
-            mentions: mentions
+            voiceTurn: voiceTurn
         )
     }
 

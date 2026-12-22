@@ -20,7 +20,6 @@ public struct OutboxEntry: Codable, Sendable, Hashable, Identifiable {
     public var text: String
     public var attachments: [PromptAttachment]
     public var files: [StoredAttachment]
-    public var mentions: [String]
     public var createdAt: Date
     public var state: State
     public var attempts: Int
@@ -34,7 +33,6 @@ public struct OutboxEntry: Codable, Sendable, Hashable, Identifiable {
         text: String,
         attachments: [PromptAttachment],
         files: [StoredAttachment] = [],
-        mentions: [String] = [],
         createdAt: Date,
         state: State,
         attempts: Int,
@@ -45,7 +43,6 @@ public struct OutboxEntry: Codable, Sendable, Hashable, Identifiable {
         self.text = text
         self.attachments = attachments
         self.files = files
-        self.mentions = mentions
         self.createdAt = createdAt
         self.state = state
         self.attempts = attempts
@@ -59,7 +56,6 @@ public struct OutboxEntry: Codable, Sendable, Hashable, Identifiable {
         text = try container.decode(String.self, forKey: .text)
         attachments = try container.decode([PromptAttachment].self, forKey: .attachments)
         files = try container.decodeIfPresent([StoredAttachment].self, forKey: .files) ?? []
-        mentions = try container.decodeIfPresent([String].self, forKey: .mentions) ?? []
         createdAt = try container.decode(Date.self, forKey: .createdAt)
         state = try container.decode(State.self, forKey: .state)
         attempts = try container.decode(Int.self, forKey: .attempts)
@@ -198,8 +194,7 @@ public actor Outbox {
         text: String,
         attachments: [PromptAttachment] = [],
         files: [OutgoingFile] = [],
-        submissionID: String = UUID().uuidString,
-        mentions: [String] = []
+        submissionID: String = UUID().uuidString
     ) throws -> OutboxEntry {
         let saved = try fileStore.save(files, submissionID: submissionID)
         let entry = OutboxEntry(
@@ -208,7 +203,6 @@ public actor Outbox {
             text: text,
             attachments: attachments,
             files: saved,
-            mentions: mentions,
             createdAt: Date(),
             state: .pending,
             attempts: 0
@@ -372,8 +366,7 @@ public struct BotChatSubmitter: OutboxSubmitter {
                 text: entry.text,
                 submissionID: entry.submissionID,
                 attachments: entry.attachments,
-                files: files,
-                mentions: entry.mentions
+                files: files
             )
             await connection.close()
             return status

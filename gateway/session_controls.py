@@ -1023,21 +1023,6 @@ class AuthorityConnection:
         return {**replay, 'open_requests': open_requests(stream, ref.session_id)}
 
     async def submit(self, ref, params):
-        from tui_gateway.prompt_mentions import InvalidMentions, Mentions, deliver_all, self_bot_id, wire
-        home = Path(self.authority.db.db_path).parent
-        try:
-            mentions = Mentions.parse(params.get('mentions'), self_id=self_bot_id(home))
-        except InvalidMentions as exc:
-            raise AuthorityRefusal('invalid_params') from exc
-        answer = await self._submit_prompt(ref, {key: value for key, value in params.items() if key != 'mentions'})
-        if mentions.bots:
-            results = await asyncio.to_thread(
-                deliver_all, home, mentions, params.get('text'), session_id=ref.session_id,
-                submission_id=params.get('submission_id') or params.get('input_id'))
-            answer['mentions'] = wire(results)
-        return answer
-
-    async def _submit_prompt(self, ref, params):
         submission = self.submission(ref, params)  # an attached viewer's well-formed input only
         explicit_attachments = 'attachments' in params
         staged_key = (ref.session_id, submission.request_id)
@@ -1074,7 +1059,7 @@ class AuthorityConnection:
         forbidden = set(params) - {'session_id', 'text', 'submission_id', 'input_id', 'queued', 'attachments', 'finite', 'unattended',
                                    'hermes_launched', 'surface', 'voice_context', 'interrupted', 'voice_turn', 'voice_aside',
                                    'display_kind', 'title_preview',
-                                   'turn_author', 'api_text', 'turn_context', 'model_override', 'clarify_batch'}
+                                   'turn_author', 'api_text', 'turn_context', 'model_override', 'clarify_batch', 'mentions'}
         if forbidden:
             raise AuthorityRefusal('invalid_params')
         request_id = params.get('submission_id') or params.get('input_id')

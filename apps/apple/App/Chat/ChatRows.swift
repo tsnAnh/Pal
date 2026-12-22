@@ -87,7 +87,7 @@ struct ChatRowView: View {
         case .noProvider:
             NoProviderCard(connect: openModelProviders)
         case .notice(let notice):
-            NoticeRow(notice: notice, highlight: findQuery, isCurrentMatch: isCurrentMatch)
+            NoticeRow(notice: notice, avatars: model.avatars, highlight: findQuery, isCurrentMatch: isCurrentMatch)
         case .botThread(let link):
             BotThreadLinkRow(link: link, avatars: model.avatars) { openThread(link) }
                 .zoomSource(.thread(id: link.threadID, exchangeID: link.exchangeID))
@@ -187,38 +187,52 @@ struct UserBubble: View {
 
 struct NoticeRow: View {
     let notice: ChatNotice
+    let avatars: ParticipantAvatars
     let highlight: String
     let isCurrentMatch: Bool
 
     @Environment(\.hermesTheme) private var theme
     @Environment(\.chatAccent) private var chatAccent
 
-    private var title: String {
+    private var sender: BotThreadParticipant {
         switch notice {
-        case .botMessage(let name, _): String(localized: "Message from \(name)")
+        case .botMessage(let sender, _):
+            BotThreadParticipant(key: sender.handle, isSelf: false, localProfile: sender.handle, displayName: sender.name, handle: sender.handle)
         }
     }
 
     var body: some View {
-        HStack(spacing: 6) {
-            PalIcon("arrow.down.left.circle", ink: .secondary).font(.ramp(iOS: .caption, mac: .callout))
-            Text(title).hermesText(.chip)
-        }
-        .foregroundStyle(highlightMark?.ink ?? Color(theme.palette.textSecondary))
-        .padding(.vertical, 2)
-        .padding(.horizontal, 10)
-        .background(highlightMark?.fill ?? .clear, in: Capsule())
-        .chatRowFrame(for: .system)
-        .accessibilityElement(children: .combine)
-        .accessibilityLabel(Text(title))
-        .accessibilityIdentifier("inboundNotice")
+        BotThreadChip(prefix: String(localized: "Message from"), participant: sender, avatars: avatars)
+            .foregroundStyle(highlightMark?.ink ?? Color(theme.palette.textSecondary))
+            .padding(.vertical, 4)
+            .padding(.horizontal, 10)
+            .background(highlightMark?.fill ?? .clear, in: Capsule())
+            .chatRowFrame(for: .system)
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel(Text("\(String(localized: "Message from")) \(sender.displayName)"))
+            .accessibilityIdentifier("inboundNotice")
     }
 
     private var highlightMark: FindMark? {
-        guard !highlight.isEmpty, case .botMessage(let name, let body) = notice,
-              (name + " " + body).range(of: highlight, options: [.caseInsensitive, .diacriticInsensitive]) != nil
+        guard !highlight.isEmpty, case .botMessage(let sender, let body) = notice,
+              (sender.name + " " + body).range(of: highlight, options: [.caseInsensitive, .diacriticInsensitive]) != nil
         else { return nil }
         return FindMark(accent: chatAccent, isCurrent: isCurrentMatch)
+    }
+}
+
+struct BotThreadChip: View {
+    let prefix: String
+    let participant: BotThreadParticipant
+    let avatars: ParticipantAvatars
+
+    var body: some View {
+        HStack(spacing: 7) {
+            Text(prefix)
+            BotAvatarView(spec: avatars.spec(for: participant), size: ChatMetrics.linkAvatarSize, animated: false)
+            Text(participant.displayName).lineLimit(1)
+        }
+        .hermesText(.chip)
     }
 }
 
@@ -236,16 +250,11 @@ struct BotThreadLinkRow: View {
 
     var body: some View {
         Button(action: open) {
-            HStack(spacing: 7) {
-                Text(prefix)
-                BotAvatarView(spec: avatars.spec(for: link.counterpart), size: ChatMetrics.linkAvatarSize, animated: false)
-                Text(link.counterpart.displayName).lineLimit(1)
-            }
-            .hermesText(.chip)
-            .foregroundStyle(Color(theme.palette.textSecondary))
-            .padding(.vertical, 4)
-            .chatRowFrame(for: .system)
-            .contentShape(Rectangle())
+            BotThreadChip(prefix: prefix, participant: link.counterpart, avatars: avatars)
+                .foregroundStyle(Color(theme.palette.textSecondary))
+                .padding(.vertical, 4)
+                .chatRowFrame(for: .system)
+                .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
         .accessibilityElement(children: .ignore)

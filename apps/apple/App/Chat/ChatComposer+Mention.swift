@@ -20,7 +20,7 @@ extension TextSelection {
 }
 
 extension ChatComposer {
-    var mentionIDs: [String] { MentionCatalog.ids(in: draft, mentions: mention.records) }
+    private var taggedBotIDs: Set<String> { Set(MentionCatalog.ids(in: draft, mentions: mention.records)) }
 
     var composerBots: ComposerBots {
         guard !mention.records.isEmpty, let bots = mentionBots?() else { return ComposerBots(mentions: mention.records) }
@@ -43,7 +43,7 @@ extension ChatComposer {
 
     var mentionState: MentionMenuContent? {
         guard let trigger = mentionTrigger, let bots = mentionBots?() else { return nil }
-        let tagged = Set(mentionIDs)
+        let tagged = taggedBotIDs
         let byID = Dictionary(bots.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
         let rows = MentionCatalog.candidates(bots.map(\.candidate), excluding: tagged, query: trigger.query).compactMap { byID[$0.id] }
         let empty: MentionEmptyState? = if !rows.isEmpty {

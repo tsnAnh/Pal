@@ -3,7 +3,7 @@ from collections import Counter
 from dataclasses import dataclass, replace
 from enum import Enum
 
-from agent.interim_delivery import OPENING_METADATA_KEY
+from agent.interim_delivery import OPENING_METADATA_KEY, OWNER_TOOLS
 from gateway import clarify_answer_message
 from gateway.device_messages import APPROVAL_DENIED
 from gateway.display_markers import owner_display_text
@@ -11,11 +11,10 @@ from gateway.proactive_scorecard.patterns import asks_owner
 from gateway.response_filters import INTERNAL_NOTIFICATION_DISPLAY_KIND, PRODUCER_NOTICE_DISPLAY_KINDS
 from session_rules.turns import flatten_message_text, user_originated_turn_view
 from tools import mcp_action_gate, tainted_turn_gate
-from tools.bot_dm_wire import split_sender_stamp
+from tools.bot_dm_wire import ack_deliveries, split_sender_stamp
 
-RENDERED_TOOLS = frozenset({'image_generate', 'clarify', 'manage_connections'})
+RENDERED_TOOLS = frozenset({'image_generate', *OWNER_TOOLS})
 _COPIED_KEYS = ('timestamp', 'row_id', 'display_kind', 'display_metadata', 'file_refs')
-_OWNER_TOOLS = frozenset({'clarify', 'manage_connections'})
 _NOTICE_PREFIXES = ('[IMPORTANT: Background process ', '[Background process ', '[ASYNC DELEGATION ')
 _GATE_STATUSES = frozenset({'approval_required', 'blocked'})
 _GATE_CODES = frozenset({
@@ -83,7 +82,7 @@ class _Units:
                 self.callers[call['id']] = unit
         if draft := '\n\n'.join(message.get('display_commentary') or ()):
             self.drafts[id(unit)] = draft
-            if any((call.get('function') or {}).get('name') in _OWNER_TOOLS for call in calls):
+            if any((call.get('function') or {}).get('name') in OWNER_TOOLS for call in calls):
                 self._show_draft(unit)
         self.turn = unit
         self.units.append(unit)
@@ -118,6 +117,8 @@ class _Units:
             if message.get('args'):
                 tool['args'] = message['args']
             tool['result'] = content
+        if ack_deliveries(row.get('content')) and row.get('message_uid'):
+            tool['uid'] = row['message_uid']
         unit['tools'].append(tool)
 
     def system(self, message):
@@ -142,9 +143,32 @@ def _is_internal(message):
     return message.get('display_kind') == INTERNAL_NOTIFICATION_DISPLAY_KIND
 
 
-def _paints(entry):
+def _shows(entry):
     tools = entry.get('tools') or ()
     return entry['role'] == 'user' or bool(entry['text'].strip()) or any(t['name'] in RENDERED_TOOLS for t in tools)
+
+
+def _sends(entry):
+    return any('uid' in tool for tool in entry.get('tools') or ())
+
+
+def _paints(entry):
+    return _shows(entry) or _sends(entry)
+
+
+def _carry_sends(units):
+    carried, held = [], []
+    for unit in units:
+        if not _shows(unit):
+            (held if _sends(unit) else carried).append(unit)
+            continue
+        if unit['role'] == 'assistant' and held:
+            unit['tools'] = [*(tool for sent in held for tool in sent['tools']), *unit.get('tools', ())]
+        else:
+            carried += held
+        held = []
+        carried.append(unit)
+    return carried + held
 
 
 def _finished(entry):
@@ -225,8 +249,8 @@ def _reports_gate(content):
 
 def _row_needs_owner(row):
     if row.get('role') == 'tool':
-        return row.get('tool_name') in _OWNER_TOOLS or _reports_gate(row.get('content'))
-    return any((call.get('function') or {}).get('name') in _OWNER_TOOLS
+        return row.get('tool_name') in OWNER_TOOLS or _reports_gate(row.get('content'))
+    return any((call.get('function') or {}).get('name') in OWNER_TOOLS
                for call in row.get('tool_calls') or () if isinstance(call, dict))
 
 
@@ -313,7 +337,7 @@ def _projected(rows, live_ids, profile_home):
     messages = visible_projection(rows, profile_home)
     for message in messages:
         getattr(units, message['role'])(message)
-    painted = [(units.source_row_id(unit), _finished(unit)) for unit in units.units if _paints(unit)]
+    painted = [(units.source_row_id(unit), _finished(unit)) for unit in _carry_sends(units.units) if _paints(unit)]
     raw_ids = tuple(entry['id'] for _, entry in painted)
     _unique([entry for _, entry in painted])
     return _Projection(painted, raw_ids, messages)

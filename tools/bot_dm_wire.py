@@ -138,6 +138,32 @@ def parse_target_label(label: object) -> Optional[TargetLabel]:
     return TargetLabel("local", match["handle"])
 
 
+def ack_entries(ack: object) -> list[dict]:
+    if not isinstance(ack, dict):
+        return []
+    fan_out = ack.get("fan_out")
+    if not isinstance(fan_out, list):
+        return [ack]
+    return [{"process_id": ack.get("process_id"), **entry} for entry in fan_out if isinstance(entry, dict)]
+
+
+def ack_deliveries(content: object) -> list[tuple[str, Optional[str]]]:
+    if not isinstance(content, str) or '"delivery_id"' not in content or len(content) >= 16384:
+        return []
+    try:
+        ack = json.loads(content)
+    except ValueError:
+        return []
+    found = []
+    for entry in ack_entries(ack):
+        key = DeliveryKey.parse(entry.get("delivery_id"))
+        if key is None:
+            continue
+        process_id = entry.get("process_id")
+        found.append((key.delivery_id, process_id if isinstance(process_id, str) and process_id else None))
+    return found
+
+
 def format_relay_reply(label: str, reply: Optional[str]) -> str:
     return f"Reply from {label}:\n{reply or EMPTY_RELAY_REPLY}"
 

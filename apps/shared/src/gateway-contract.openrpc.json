@@ -17603,12 +17603,7 @@
           },
           "mentions": {
             "anyOf": [
-              {
-                "items": {
-                  "type": "string"
-                },
-                "type": "array"
-              },
+              {},
               {
                 "type": "null"
               }
@@ -17675,21 +17670,6 @@
               }
             ],
             "title": "Execution Generation"
-          },
-          "mentions": {
-            "anyOf": [
-              {
-                "items": {
-                  "$ref": "#/components/schemas/MentionDelivery"
-                },
-                "type": "array"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "default": null,
-            "title": "Mentions"
           }
         },
         "required": [
@@ -17959,6 +17939,18 @@
           "result": {
             "default": null,
             "title": "Result"
+          },
+          "uid": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Uid"
           }
         },
         "required": [
@@ -41808,34 +41800,6 @@
         "title": "MemoryImportTarget",
         "type": "string"
       },
-      "MentionDelivery": {
-        "additionalProperties": false,
-        "description": "``tui_gateway/prompt_mentions.py``: what handing a submitted message to one tagged bot came to.\n``bot`` is the id the client sent (a profile name as the roster lists it).",
-        "properties": {
-          "bot": {
-            "title": "Bot",
-            "type": "string"
-          },
-          "status": {
-            "$ref": "#/components/schemas/MentionStatus"
-          }
-        },
-        "required": [
-          "bot",
-          "status"
-        ],
-        "title": "MentionDelivery",
-        "type": "object"
-      },
-      "MentionStatus": {
-        "enum": [
-          "delivered",
-          "offline",
-          "failed"
-        ],
-        "title": "MentionStatus",
-        "type": "string"
-      },
       "MessageCompletePayload": {
         "additionalProperties": false,
         "description": "``prompt_turn._complete_turn_payload`` / ``session_auto_continue._emit_terminal_turn_error`` /\n``agent_callbacks._mirror_subagent_to_child`` (child watch mirror: ``text``, plus ``status`` for a completed child) /\n``compute_host_bridge`` (``text`` + ``status``).",
@@ -53191,12 +53155,7 @@
           },
           "mentions": {
             "anyOf": [
-              {
-                "items": {
-                  "type": "string"
-                },
-                "type": "array"
-              },
+              {},
               {
                 "type": "null"
               }
@@ -53329,21 +53288,6 @@
             ],
             "default": null,
             "title": "Forwarded"
-          },
-          "mentions": {
-            "anyOf": [
-              {
-                "items": {
-                  "$ref": "#/components/schemas/MentionDelivery"
-                },
-                "type": "array"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "default": null,
-            "title": "Mentions"
           }
         },
         "title": "PromptSubmitResult",
