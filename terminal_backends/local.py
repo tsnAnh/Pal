@@ -25,6 +25,7 @@ from agent.secret_scope import current_secret_scope, current_secret_scope_home
 from agent.turn_lineage import mark_turn_child_env
 from hermes_constants import get_hermes_home_override, get_process_hermes_home
 from hermes_constants_scratch import subtree_touched_since, written_since
+from terminal_backends.command_priority import give_way_to_gateway
 from terminal_backends.environment import BaseEnvironment, _SHELL_ENV_NAME_RE
 from terminal_backends.environment_output import _pipe_stdin
 from hermes_cli._subprocess_compat import windows_hide_flags
@@ -1637,7 +1638,7 @@ class LocalEnvironment(BaseEnvironment):
             # Leave some headroom and count the complete script, including login init.
             if _IS_WINDOWS and len(cmd_string) > 8_000:
                 command_file, cmd_string = _stage_bash_command(cmd_string, self.get_temp_dir())
-            args = [bash, *(["-l"] if login else []), "-c", cmd_string]
+            args = give_way_to_gateway([bash, *(["-l"] if login else []), "-c", cmd_string])
             # Not spawn_owned: an awaited command needs no spawn-ledger entry; own_process_groups below hands
             # its group to the owner-death supervisor and _wait_for_process releases it.
             # Foreground parity with the background scope: an OOM/limit breach inside the
