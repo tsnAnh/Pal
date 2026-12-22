@@ -3,7 +3,7 @@ Svix, Linear, generic), renders payloads into agent prompts, and routes response
 or any gateway platform). Routes live under platforms.webhook.extra.routes: events (header filter),
 secret (REQUIRED; "INSECURE_NO_AUTH" skips validation, loopback only), prompt template, skills,
 deliver/deliver_extra, deliver_only (rendered prompt IS the message), cron_job (fire an existing cron
-job per event; the rendered prompt is transient per-run context; exclusive with deliver_only), mirror_to_session
+job; every accepted event is stored before the 2xx and shown to a run, ``webhook_inbox``; exclusive with deliver_only), mirror_to_session
 (opt-in: a delivered response is also written into the target chat's transcript so follow-ups there have
 context). Per-route rate limiting,
 idempotency cache, body-size caps checked before reading. Generic HMAC V2 binds a timestamp for
@@ -43,8 +43,8 @@ from gateway.platforms.base import BasePlatformAdapter, SendResult
 from gateway.platforms.event import MessageEvent, MessageType
 from gateway.platforms.tcp_site import start_tcp_site
 from gateway.platforms.webhook_coalesce import WebhookCoalescer, validate_coalesce_config
-from gateway.platforms.webhook_cron_context import cron_event_context
 from gateway.platforms.webhook_filters import DEFAULT_SCRIPT_TIMEOUT_SECONDS, WebhookRouteProcessor
+from gateway.platforms.webhook_inbox import CronEventDispatcher, Gate, commit_event
 from gateway.platforms.webhook_mcp_events import (
     handle_mcp_event_control, mcp_event_delivery_id, render_mcp_event_prompt)
 from gateway.response_filters import is_autonomous_silence_response
@@ -255,8 +255,6 @@ class WebhookAdapter(BasePlatformAdapter):
     interactive_resume: bool = False
     # ``/p/<profile>/webhooks/<route>`` on the shared listener (``_resolve_request_profile``).
     serves_profile_prefix: bool = True
-    cron_follow_up_retry_seconds: float = 20.0
-    cron_follow_up_max_seconds: float = 3 * 3600.0
 
     def __init__(self, config: PlatformConfig):
         from hermes_constants import get_routing_process_hermes_home
@@ -294,7 +292,9 @@ class WebhookAdapter(BasePlatformAdapter):
         self._route_processor = WebhookRouteProcessor(script_timeout_seconds=self._script_timeout_seconds)
         # Opt-in per-route debounce of rapid same-entity events (route ``coalesce`` block). #92066
         self._coalescer = WebhookCoalescer(dispatch=self._dispatch_coalesced, render=self._render_prompt)
-        self._cron_followups: dict[tuple[Optional[str], str], str] = {}
+        self._cron_events = CronEventDispatcher(
+            scope=self._profile_scope, gate=self._cron_gate, served=self._served_profiles,
+            awaited=self._cron_window_open)
 
     @property
     def token(self):
@@ -359,9 +359,11 @@ class WebhookAdapter(BasePlatformAdapter):
         logger.info("[webhook] Listening on %s:%d — routes: %s", self._host or "* (all interfaces, IPv4+IPv6)",
                     self._port, ", ".join(self._routes.keys()) or "(none configured)")
         self._wire_plugin_handlers(None)
+        self._cron_events.start()
         return True
 
     async def disconnect(self) -> None:
+        self._cron_events.stop()  # before the flush: stored events run after the next start
         await self._coalescer.flush()  # buffered events are dispatched, not dropped, on shutdown/reconnect
         if self._runner:
             await self._runner.cleanup()
@@ -670,83 +672,49 @@ class WebhookAdapter(BasePlatformAdapter):
                        delivery["deliver"], result.error)
         return web.json_response(failed, status=502)
 
-    def _handle_cron_trigger(self, prompt: str, route_config: dict, route_name: str, event_type: str,
-                             delivery_id: str, profile: Optional[str] = None) -> web.Response:
-        """cron_job: fire an EXISTING cron job on this event instead of starting a webhook agent session.
-        The rendered prompt is transient per-run context (same rail as ``cronjob(action='run', prompt=...)``);
-        the job's own prompt, skills, model and delivery apply. Same auth/rate-limit/filter/script/idempotency
-        pipeline as agent routes; 202 immediately, the run happens on a worker thread."""
+    async def _accept_cron_event(self, prompt: str, payload: Any, route_config: dict, route_name: str, event_type: str,
+                                 delivery_id: str, profile: Optional[str]) -> web.Response:
+        """cron_job: store the event for an EXISTING cron job instead of starting a webhook agent session, then say
+        when the job runs. The job's own prompt, skills, model and delivery apply; the run gets every stored event as
+        transient per-run context (``webhook_inbox``). The inbox belongs to the ROUTED profile, like the job store,
+        and its unique (route, delivery id) is the duplicate guard."""
         job_ref = str(route_config["cron_job"])
-        self._spawn_cron_fire(prompt, route_name=route_name, event_type=event_type, delivery_id=delivery_id,
-                              job_ref=job_ref, profile=profile)
-        return web.json_response({"status": "accepted", "route": route_name, "cron_job": job_ref, "event": event_type,
-                                  "delivery_id": delivery_id}, status=202)
+        with self._profile_scope(profile):
+            stored = await commit_event(on_late_commit=lambda: self._cron_events.kick(profile, job_ref),
+                                        route=route_name, delivery_id=delivery_id, job_ref=job_ref,
+                                        event_type=str(event_type), text=prompt)
+        if stored is None:
+            return _json_error("Event could not be stored; retry this delivery", 503)
+        if not stored:
+            logger.info("[webhook] Skipping duplicate delivery %s on route %s", delivery_id, route_name)
+            return web.json_response({"status": "duplicate", "delivery_id": delivery_id}, status=200)
+        accepted = {"route": route_name, "event": event_type, "delivery_id": delivery_id}
+        coalesce = route_config.get("coalesce")
+        if isinstance(coalesce, dict) and self._coalescer.enqueue(
+                route_name=route_name, coalesce=coalesce, payload=payload, event_type=event_type, prompt=prompt,
+                delivery_id=delivery_id, now=time.time(), route_config=route_config, profile=profile):
+            return web.json_response({"status": "coalesced", **accepted}, status=202)
+        self._cron_events.kick(profile, job_ref)
+        return web.json_response({"status": "accepted", "cron_job": job_ref, **accepted}, status=202)
 
-    def _spawn_cron_fire(self, prompt: str, *, route_name: str, event_type: str, delivery_id: str, job_ref: str,
-                         profile: Optional[str]) -> asyncio.Task:
-        event_context = cron_event_context(event_type, route_name, prompt)
-        logger.info("[webhook] cron-trigger event=%s route=%s job=%s delivery=%s", event_type, route_name, job_ref,
-                    delivery_id)
+    def _cron_gate(self, profile: Optional[str]) -> Gate:
+        from gateway.platforms.webhook_ingress import profile_not_served
+        runner = self.gateway_runner
+        if profile_not_served(runner, profile):
+            return Gate.UNSERVED
+        booting = getattr(runner, "_running", True) is False  # adapters still connect: output would have no way out
+        draining = any(getattr(runner, name, False) is True for name in ("_draining", "_external_drain_active"))
+        return Gate.HOLD if booting or draining else Gate.OPEN
 
-        async def _fire_cron_job() -> None:
-            try:
-                from tools.cronjob_tools import ALREADY_FIRING_ERROR, EVENT_ALREADY_COVERED, execute_job_for_event
-                # The job store (cron/jobs.json) and the run belong to the ROUTED profile, not the gateway's
-                # default home; to_thread copies contextvars so the scope follows. A cron job is a full agent
-                # run (minutes) — keep it off the gateway event loop.
-                with self._profile_scope(profile):
-                    result = await asyncio.to_thread(execute_job_for_event, job_ref, event_context)
-                if result.get("error") == ALREADY_FIRING_ERROR:
-                    self._follow_up_cron_fire(job_ref, event_context, route_name=route_name, profile=profile)
-                elif not result.get("success"):
-                    level = logging.INFO if result.get("error") in EVENT_ALREADY_COVERED else logging.WARNING
-                    logger.log(level, "[webhook] cron-trigger job=%s route=%s did not complete cleanly: %s", job_ref,
-                               route_name, result.get("error"))
-            except Exception:
-                logger.exception("[webhook] cron-trigger failed job=%s route=%s", job_ref, route_name)
+    def _cron_window_open(self, profile: Optional[str], job_ref: str) -> bool:
+        return any(entry.dispatch_kwargs["profile"] == profile
+                   and str(entry.dispatch_kwargs["route_config"].get("cron_job")) == job_ref
+                   for entry in self._coalescer.pending.values())
 
-        task = asyncio.create_task(_fire_cron_job())
-        self._background_tasks.add(task)
-        task.add_done_callback(self._background_tasks.discard)
-        return task
-
-    def _follow_up_cron_fire(self, job_ref: str, event_context: str, *, route_name: str, profile: Optional[str]) -> None:
-        key = (profile, job_ref)
-        first = key not in self._cron_followups
-        self._cron_followups[key] = event_context
-        logger.info("[webhook] cron-trigger job=%s route=%s is running; it runs once more after this run", job_ref, route_name)
-        if not first:
-            return
-        task = asyncio.create_task(self._run_cron_follow_up(key, route_name))
-        self._background_tasks.add(task)
-        task.add_done_callback(self._background_tasks.discard)
-
-    async def _run_cron_follow_up(self, key: tuple[Optional[str], str], route_name: str) -> None:
-        from tools.cronjob_tools import ALREADY_FIRING_ERROR, execute_job_for_event
-        profile, job_ref = key
-        deadline = time.monotonic() + self.cron_follow_up_max_seconds
-        while time.monotonic() < deadline:
-            await asyncio.sleep(self.cron_follow_up_retry_seconds)
-            event_context = self._cron_followups.pop(key, None)
-            if event_context is None:
-                return
-            try:
-                with self._profile_scope(profile):
-                    result = await asyncio.to_thread(execute_job_for_event, job_ref, event_context)
-            except Exception:
-                logger.exception("[webhook] cron-trigger follow-up failed job=%s route=%s", job_ref, route_name)
-                return
-            if result.get("error") != ALREADY_FIRING_ERROR:
-                if not result.get("success"):
-                    logger.info("[webhook] cron-trigger follow-up job=%s route=%s did not complete cleanly: %s", job_ref,
-                                route_name, result.get("error"))
-                return
-            if key in self._cron_followups:
-                return
-            self._cron_followups[key] = event_context
-        self._cron_followups.pop(key, None)
-        logger.warning("[webhook] cron-trigger follow-up job=%s route=%s gave up: the job was still running after %.0f s",
-                       job_ref, route_name, self.cron_follow_up_max_seconds)
+    def _served_profiles(self) -> list[Optional[str]]:
+        """None is the launch profile, as for a bare route."""
+        registry = getattr(self.gateway_runner, "session_authorities", None)
+        return [None] if registry is None else [registry.profile_name(authority) for authority in registry.serving()]
 
     def _resolve_route(self, request: web.Request) -> tuple[str, Optional[dict], Any, Optional[web.Response]]:
         """Route + profile lookup for a POST; ``(route_name, route_config, profile, error_response)``."""
@@ -846,14 +814,16 @@ class WebhookAdapter(BasePlatformAdapter):
             # cron_job routes: the job's own skills apply; the rendered prompt is only per-run context.
             if (skills := route_config.get("skills", [])) and not route_config.get("cron_job"):
                 prompt = self._apply_skills(prompt, skills)
+        if route_config.get("cron_job") and not route_config.get("deliver_only"):
+            return await self._accept_cron_event(prompt, payload, route_config, route_name, event_type, delivery_id,
+                                                 profile)
         now = time.time()  # idempotency: skip duplicate deliveries (webhook retries)
         delivery_identity = _WebhookDeliveryIdentity.from_parts(profile, route_name, delivery_id)
         coalesce = route_config.get("coalesce")
-        # deliver_only, cron_job and coalesced events act before (or without) a durable admission, so
+        # deliver_only and coalesced events act before (or without) a durable admission, so
         # the ledger cannot dedupe a provider retry or a replayed signed delivery; the route-scoped
         # in-memory guard is their only replay defence (main dedupes every route here).
-        non_durable = bool(route_config.get("deliver_only") or route_config.get("cron_job")
-                           or isinstance(coalesce, dict))
+        non_durable = bool(route_config.get("deliver_only") or isinstance(coalesce, dict))
         if non_durable and not self._record_delivery_id(delivery_identity, now):
             logger.info("[webhook] Skipping duplicate delivery %s on route %s", delivery_id, route_name)
             return web.json_response({"status": "duplicate", "delivery_id": delivery_id}, status=200)
@@ -865,8 +835,6 @@ class WebhookAdapter(BasePlatformAdapter):
                 delivery_id=delivery_id, now=now, route_config=route_config, profile=profile):
             return web.json_response({"status": "coalesced", "route": route_name, "event": event_type,
                                       "delivery_id": delivery_id}, status=202)
-        if route_config.get("cron_job"):
-            return self._handle_cron_trigger(prompt, route_config, route_name, event_type, delivery_id, profile)
         return await self._dispatch_agent_run(request, route_config, route_name, profile, payload, prompt, event_type,
                                         delivery_id, now, pre_upgrade_id=pre_upgrade_id)
 
@@ -892,9 +860,7 @@ class WebhookAdapter(BasePlatformAdapter):
             return self._spawn_agent_run(payload, prompt, delivery_id, now, route_config=route_config,
                                          route_name=route_name, profile=profile, event_type=event_type,
                                          superseded=superseded)
-        # None: ``flush`` awaits what it gets back, and a whole cron run must not hold a disconnect.
-        self._spawn_cron_fire(prompt, route_name=route_name, event_type=event_type, delivery_id=delivery_id,
-                              job_ref=str(route_config["cron_job"]), profile=profile)
+        self._cron_events.kick(profile, str(route_config["cron_job"]))
         return None
 
     def _spawn_agent_run(self, payload: Any, prompt: str, delivery_id: str, now: float, *, route_config: dict,

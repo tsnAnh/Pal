@@ -2,6 +2,7 @@
 import base64
 import hashlib
 import hmac
+import sqlite3
 import time
 
 import pytest
@@ -10,10 +11,16 @@ from aiohttp.test_utils import TestClient, TestServer
 
 from gateway.config import PlatformConfig
 from gateway.platforms.webhook import WebhookAdapter
+from hermes_constants import get_hermes_home
 
 
 def _adapter(routes):
     return WebhookAdapter(PlatformConfig(enabled=True, extra={"host": "127.0.0.1", "port": 0, "routes": routes}))
+
+
+def _stored_deliveries():
+    with sqlite3.connect(get_hermes_home() / "state.db") as conn:
+        return [row[0] for row in conn.execute("SELECT delivery_id FROM webhook_events ORDER BY id")]
 
 
 def _signed(secret, body, delivery):
@@ -23,18 +30,16 @@ def _signed(secret, body, delivery):
 
 @pytest.mark.asyncio
 async def test_cron_route_replay_fires_the_job_once():
-    """cron_job routes never reach the durable ledger, so a replayed signed delivery must not re-fire."""
+    """A replayed signed delivery of a cron_job route is one stored event, so the job is not fired for it again."""
     a = _adapter({"nightly": {"secret": "s", "prompt": "x", "cron_job": "job1"}})
-    fired = []
-    a._handle_cron_trigger = lambda *args, **kw: (fired.append(args[4]),
-                                                 web.json_response({"status": "accepted"}, status=202))[1]
+    a._cron_events.stop()  # only what was accepted matters here
     app = web.Application()
     app.router.add_post("/webhooks/{route_name}", a._handle_webhook)
     body = b'{"k":1}'
     async with TestClient(TestServer(app)) as c:
         statuses = [(await c.post("/webhooks/nightly", data=body, headers=_signed("s", body, "CAP"))).status
                     for _ in range(3)]
-    assert len(fired) == 1, (statuses, fired)
+    assert len(_stored_deliveries()) == 1 and statuses == [202, 200, 200]
 
 
 def test_adding_a_dynamic_route_keeps_the_adapter_credential():
@@ -73,18 +78,16 @@ def _secret(family):
 
 
 async def _cron_runs(family, requests):
-    """POST each ``(body, headers)`` to a signed cron_job route through the real handler; the runs fired."""
+    """POST each ``(body, headers)`` to a signed cron_job route through the real handler; the deliveries accepted for a run."""
     a = _adapter({"r": {"secret": _secret(family), "prompt": "x", "cron_job": "job1"}})
-    fired = []
-    a._handle_cron_trigger = lambda *args, **kw: (fired.append(args[4]),
-                                                 web.json_response({"status": "accepted"}, status=202))[1]
+    a._cron_events.stop()
     app = web.Application()
     app.router.add_post("/webhooks/{route_name}", a._handle_webhook)
     async with TestClient(TestServer(app)) as c:
         for body, headers in requests:
             response = await c.post("/webhooks/r", data=body, headers={**headers, "Content-Type": "application/json"})
             assert response.status in (200, 202), await response.text()
-    return fired
+    return _stored_deliveries()
 
 
 @pytest.mark.asyncio

@@ -1,4 +1,4 @@
-"""Cross-process coordination contract: the compression lock, the turn lease, the hygiene streak, session handoffs, the delegation ledger and the delivery-obligation ledger.
+"""Cross-process coordination contract: the compression lock, the turn lease, the hygiene streak, session handoffs, the delegation ledger, the delivery-obligation ledger and the webhook event ledger.
 
 What each group of verbs does:
 
@@ -8,6 +8,7 @@ What each group of verbs does:
 4. Handoffs (the ``handoff_*`` columns of the session row): request arms from no state, ``completed`` or ``failed``, and with ``require_settled`` refuses first, in the same write, while durable work owns the session (:class:`persistence.core.errors.HandoffUnsettled`); the watcher re-checks that condition before it repoints; claim moves ``pending`` to ``running`` once; fail stores the error cut to 500 characters, optionally only from ``only_states``; the stale-running reclaim fails every ``running`` row in one write and never raises.
 5. Delegation ledger (``async_delegations``): dispatch is an insert-or-replace of a ``running`` row with a ``pending`` delivery; the delivery claim admits one consumer, spends one attempt, and is settled by complete, release (dropped once the budget is spent), defer (refunds the attempt) or drop; a claim on an id with no row is True with no write. The sweeps take the caller's owner probe and the copies it lost as data (``dead_owners``, ``lost_ids``) and offer nothing themselves: the helpers in agent/subagents/background.py offer the returned rows after the commit. The ledger also keeps the durable subagent records (``resumable_subagents``, :mod:`persistence.authority.subagents`); the boot recovery writes both in one transaction.
 6. Delivery obligations (``delivery_obligations``): record is an insert-or-replace of a ``pending`` row followed by the retention prune in the same write; the sweeps take the owner probe as data and claim each row guarded on its previous owner stamp.
+7. Webhook events (``webhook_events``): :mod:`persistence.authority.webhook_events`.
 """
 
 from __future__ import annotations
@@ -23,7 +24,9 @@ from typing import Any, Callable, Literal, Optional, Protocol, runtime_checkable
 
 from ..core.errors import StoreContention
 from ..core.identity import DelegationId, JsonValue, SessionId
+from .owner_stamp import OwnerStamp, RecordedOwner
 from .subagents import SubagentLedger, SubagentLimits, SubagentRecovery
+from .webhook_events import WebhookEventLedger
 
 logger = logging.getLogger(__name__)
 
@@ -276,22 +279,6 @@ class PendingHandoff:
 
 
 @dataclass(frozen=True, slots=True)
-class OwnerStamp:
-    """The calling process as a ledger owner: its pid and its process start time (``None`` when unreadable), minted by the caller."""
-
-    pid: int
-    started_at: Optional[int]
-
-
-@dataclass(frozen=True, slots=True)
-class RecordedOwner:
-    """An owner stamp as stored on a ledger row, NULLs kept; the verbs match it with ``IS``."""
-
-    pid: Optional[int]
-    started_at: Optional[int]
-
-
-@dataclass(frozen=True, slots=True)
 class OrphanCompletion:
     """One orphan-sweep candidate as the caller judges it: the row's id, its stored owner stamp and ``updated_at``."""
 
@@ -483,8 +470,8 @@ class RetryDue:
 
 
 @runtime_checkable
-class CoordinationRepository(SubagentLedger, Protocol):
-    """The coordination verbs (module docstring) and the delegation ledger's subagent records (:class:`persistence.authority.subagents.SubagentLedger`); the runtime check is an assembly diagnostic only, never contract coverage."""
+class CoordinationRepository(SubagentLedger, WebhookEventLedger, Protocol):
+    """The coordination verbs (module docstring), the delegation ledger's subagent records (:class:`persistence.authority.subagents.SubagentLedger`) and the webhook event ledger (:class:`persistence.authority.webhook_events.WebhookEventLedger`); the runtime check is an assembly diagnostic only, never contract coverage."""
 
     # ── compression lock ──
 

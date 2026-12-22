@@ -28,7 +28,7 @@ _CRON_RUN_HEARTBEAT_INTERVAL = 10.0
 _CRON_RUN_HEARTBEAT_CEILING = 6 * 3600.0
 
 from cron.job_provenance import AGENT_EDITED_FIELDS, OWNER_TEXT_FIELDS, TARGET_FIELDS, with_agent_edits
-from cron.executions import latest_execution
+from cron.executions import get_execution, latest_execution
 from cron.jobs import (
     AmbiguousJobReference,
     claim_job_for_fire,
@@ -248,7 +248,8 @@ _ALREADY_RUNNING_ERROR = (
     "manual run is executing it); not started again.")
 ALREADY_FIRING_ERROR = "Job is already being fired by the scheduler; not run again."
 ALREADY_WAITING_ERROR = "A run of this job is already waiting for the gateway; this event joins it."
-EVENT_ALREADY_COVERED = frozenset({ALREADY_FIRING_ERROR, ALREADY_WAITING_ERROR})
+# The job runs, or is about to, without this fire: the event waits for the next one.
+EVENT_JOB_BUSY = frozenset({_ALREADY_RUNNING_ERROR, ALREADY_FIRING_ERROR, ALREADY_WAITING_ERROR})
 
 
 def _claim_for_manual_run(job_id: str, log_label: str, *, event: bool = False):
@@ -464,7 +465,8 @@ def execute_job_for_event(
     ``prompt`` argument.
 
     Returns the ``_execute_job_now`` result shape:
-    ``{"claimed": bool, "success": bool, "error": str|None}``.
+    ``{"claimed": bool, "success": bool, "error": str|None}``, plus ``"completed"`` once
+    claimed: the run itself ended successfully, whether or not its output could be delivered.
     """
     try:
         job = resolve_job_ref(job_ref)
@@ -479,7 +481,12 @@ def execute_job_for_event(
     from cron.scheduler_authority import has_waiting_fire
     if has_waiting_fire(job["id"]):
         return {"claimed": False, "success": False, "error": ALREADY_WAITING_ERROR}
-    return _execute_job_now(job, extra_prompt=extra_prompt, event=True)
+    claimed_job, refusal = _claim_for_manual_run(job["id"], "event run", event=True)
+    if refusal is not None:
+        return refusal
+    result = _run_claimed_job(claimed_job, extra_prompt=extra_prompt)
+    execution = get_execution(str(claimed_job.get("execution_id") or ""))
+    return {**result, "completed": execution is not None and execution["status"] == "completed"}
 
 
 RUN_REFUSED_NOT_FOUND = "not_found"

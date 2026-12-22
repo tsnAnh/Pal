@@ -16,7 +16,6 @@ Covers:
 - ``execute_job_for_event`` resolves refs and fails cleanly on unknowns
 """
 
-import asyncio
 import json
 from unittest.mock import patch
 
@@ -26,6 +25,7 @@ from aiohttp.test_utils import TestClient, TestServer
 
 from gateway.config import PlatformConfig
 from gateway.platforms.webhook import WebhookAdapter, _INSECURE_NO_AUTH
+from tests.waiting import async_wait_until
 
 # ---------------------------------------------------------------------------
 # Helpers
@@ -42,10 +42,8 @@ def _create_app(adapter: WebhookAdapter) -> web.Application:
     app.router.add_post("/webhooks/{route_name}", adapter._handle_webhook)
     return app
 
-async def _drain_background_tasks(adapter: WebhookAdapter) -> None:
-    tasks = list(adapter._background_tasks)
-    if tasks:
-        await asyncio.gather(*tasks, return_exceptions=True)
+async def _until_idle(adapter: WebhookAdapter) -> None:
+    await async_wait_until(lambda: adapter._cron_events.idle, timeout=10)
 
 # ===================================================================
 # Core behaviour: event fires the cron job, not a webhook session
@@ -99,7 +97,7 @@ class TestCronJobTrigger:
                 data = await resp.json()
                 assert data["status"] == "accepted"
                 assert data["cron_job"] == "review-sweeper"
-                await _drain_background_tasks(adapter)
+                await _until_idle(adapter)
 
         # Job fired exactly once with the rendered prompt as run context
         assert len(fired) == 1
@@ -119,7 +117,10 @@ class TestCronJobTrigger:
         adapter = _make_adapter(routes)
         app = _create_app(adapter)
 
+        fired = []
+
         def _fail(job_ref, extra_prompt=None):
+            fired.append(job_ref)
             return {
                 "claimed": False,
                 "success": False,
@@ -141,7 +142,8 @@ class TestCronJobTrigger:
                 # Fire-and-forget: the POST is accepted even when the job
                 # later fails; the failure is logged, not surfaced.
                 assert resp.status == 202
-                await _drain_background_tasks(adapter)
+                await async_wait_until(lambda: fired, timeout=10)
+        adapter._cron_events.stop()  # the refused fire stays scheduled for another try
 
     @pytest.mark.asyncio
     async def test_routed_profile_scope_reaches_the_job_run(self, tmp_path, monkeypatch):
@@ -168,7 +170,7 @@ class TestCronJobTrigger:
                 resp = await cli.post("/webhooks/ev", data=b'{"n": 1}',
                                       headers={"Content-Type": "application/json", "X-GitHub-Delivery": "d-3"})
                 assert resp.status == 202
-                await _drain_background_tasks(adapter)
+                await _until_idle(adapter)
         assert seen and seen[0][0] == (home / "profiles" / "sec").resolve()
         assert "hello 1" in seen[0][1]
 

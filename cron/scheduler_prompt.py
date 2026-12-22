@@ -483,6 +483,16 @@ def _scan_assembled_cron_prompt(
     return assembled
 
 
+def run_context_is_blocked(job: dict, text: str) -> bool:
+    """Whether *text*, as part of *job*'s per-run context, would make ``_scan_assembled_cron_prompt`` refuse the
+    run. A caller that merges text from several senders asks this per piece: one hostile piece must not stop
+    the run for the others."""
+    from cron.prompt_scan import _scan_cron_prompt, _scan_cron_skill_assembled
+    if _scan_cron_skill_assembled(text)[1]:
+        return True
+    return not _job_skill_names(job) and bool(_scan_cron_prompt(text))
+
+
 def _guard_job_credential_exfil(job: dict) -> None:
     """Fail closed (RuntimeError) if the stored provider/base_url pair could exfiltrate a key.
     Runtime backstop: jobs persisted before the create/update guard, or written directly to the

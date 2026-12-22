@@ -36,6 +36,7 @@ from .._backend import SQLiteStore, register_repository, translated
 from ..conversation._store.compression import _session_turn_lease_key_on_conn
 from ..conversation._store.write_guards import _guarded_ids, _write_guards_reject
 from ..gateway._delivery_ledger import LEDGER_PATIENCE_S, DeliveryObligationVerbs
+from ..gateway._webhook_events import WebhookEventVerbs
 from .subagents import KEEP_WAITING_UNITS_SQL, SubagentLedgerVerbs, recover_subagents
 
 __all__ = ["SQLiteCoordinationRepository"]
@@ -140,8 +141,8 @@ def _exhausted_warning(delegation_id: str) -> None:
                                delegation_id, DELEGATION_MAX_DELIVERY_ATTEMPTS)
 
 
-class SQLiteCoordinationRepository(DeliveryObligationVerbs, SubagentLedgerVerbs):
-    """Compression lock, turn lease, hygiene streak, handoffs and the two ledgers of the bound profile's
+class SQLiteCoordinationRepository(DeliveryObligationVerbs, WebhookEventVerbs, SubagentLedgerVerbs):
+    """Compression lock, turn lease, hygiene streak, handoffs and the three ledgers of the bound profile's
     ``state.db``, the delegation ledger with its subagent records. The ledger verbs run through the registered writer
     with the ledgers' 10 s lock wait."""
 
