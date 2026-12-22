@@ -110,13 +110,13 @@ dependencies = [
   # A pin here is not sufficient on its own. alibabacloud-tea-openapi caps
   # cryptography<49, so [tool.uv] also holds an override. Read that comment
   # before you move this version.
-  "cryptography==51.0.1; python_version >= '3.14'",  # CVE-2026-69247, GHSA-m2h6-j472-rp4c, GHSA-jwv3-5hgf-82ww, CVE-2026-39892, CVE-2026-34073, GHSA-537c-gmf6-5ccf
+  "cryptography==50.0.2; python_version >= '3.14'",  # CVE-2026-69247, GHSA-m2h6-j472-rp4c, GHSA-jwv3-5hgf-82ww, CVE-2026-39892, CVE-2026-34073, GHSA-537c-gmf6-5ccf
   # The weixin and qqbot catalog plugins are `default: true` and need these.
   # Core's base environment provides them, so enabling either plugin joins no
   # uv workspace and rebuilds no venv. The extras below still list them for
   # installs older than 3.14.
   "aiohttp==3.14.5; python_version >= '3.14'",  # prior CVEs + GHSA-9xw5-w5jj-pvcg/GHSA-2g87-pp6c-29x5/GHSA-5wr8-gcqf-gqf3 family
-  "qrcode==8.3.1; python_version >= '3.14'",
+  "qrcode==7.4.2; python_version >= '3.14'",
   # Windows has no IANA tzdata shipped with the OS, so Python's ``zoneinfo``
   # (PEP 615) raises ``ZoneInfoNotFoundError`` for every non-UTC timezone
   # out of the box.  ``tzdata`` ships the Olson database as a data package
@@ -276,7 +276,7 @@ messaging = [
   "brotlicffi==1.2.1.0",
   "slack-bolt==1.31.2",
   "slack-sdk==3.53.0",
-  "qrcode==8.3.1",
+  "qrcode==7.4.2",
 ] # aiohttp 3.14.5: prior CVEs + GHSA-9xw5-w5jj-pvcg/GHSA-2g87-pp6c-29x5/GHSA-5wr8-gcqf-gqf3 family
 cron = [] # croniter is now a core dependency; this extra kept for back-compat
 slack = ["slack-bolt==1.31.2", "slack-sdk==3.53.0", "aiohttp==3.14.5"]
@@ -455,7 +455,7 @@ termux-all = [
   "hermes-agent[web]",
   "hermes-agent[pty]",
 ]
-feishu = ["lark-oapi==1.9.0", "qrcode==8.3.1"]
+feishu = ["lark-oapi==1.9.0", "qrcode==7.4.2"]
 google = [
   # Required by the google-workspace skill (Gmail, Calendar, Drive, Contacts,
   # Sheets, Docs). Declared here so PM environments and independent
@@ -623,7 +623,7 @@ override-dependencies = [
   # Keep this exact version equal to the direct dependency. uv overrides
   # replace that requirement too, not only the vendor's upper bound.
   # Remove this line when alibabacloud-tea-openapi lifts the cap.
-  "cryptography==51.0.1",
+  "cryptography==50.0.2",
   # browser-harness 0.1.13 (core dependency) pins
   # pillow==12.3.0 exactly, which holds Pillow below 13.0.0, the first
   # release fixing GHSA-8g5g-8vmr-9782, GHSA-w889-685w-c8fh and the rest of
