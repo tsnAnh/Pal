@@ -1466,6 +1466,11 @@ class GatewayAdapterLifecycleMixin(GatewaySecondaryReconnectMixin):
     ) -> None:
         """Install the runner callbacks every adapter needs (defaults = primary handlers;
         secondary wiring passes profile-scoped variants). ``set_reaction_handler`` is optional."""
+        if isinstance(adapter, BasePlatformAdapter):
+            # One table per bot: a callback registered on a replacement still runs for the turn that owns it.
+            bot = (getattr(adapter, "_owner_profile", None), adapter.platform)
+            adapter._post_delivery_callbacks = self.__dict__.setdefault("_post_delivery_slots", {}).setdefault(
+                bot, adapter._post_delivery_callbacks)
         adapter.set_message_handler(message_handler or self._primary_message_handler())
         adapter.set_fatal_error_handler(fatal_error_handler or self._handle_adapter_fatal_error)
         adapter.set_session_store(self.session_store)

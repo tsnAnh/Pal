@@ -228,14 +228,14 @@ async def deliver_resolved(authority, admission_id, *, owed):
     await deliver_settled(authority, admission_id)
 
 
-def _take_post_delivery(authority, admission_id, event, route):
+def _take_post_delivery(authority, admission_id, event, route, claimed_on):
     """Move the turn's post-delivery slot off its adapter onto this admission, with the turn's event
     for its per-row scope (``_adapter_turn``). A native waiter (the messaging adapter task that sends
     the reply) runs it after its own send instead. A runner or adapter without the seam (a webhook
     sink, a bare test double) holds none."""
     resolve = getattr(authority.runner, '_adapter_for_source', None)
     native = admission_id in authority.native_waiters
-    adapter = resolve(event.source) if resolve and event.source and not native else None
+    adapter = (resolve(event.source) or claimed_on) if resolve and event.source and not native else None
     slots = getattr(adapter, '_post_delivery_callbacks', None)
     entry = slots.pop(route, None) if slots is not None else None
     if entry is not None:
@@ -347,6 +347,11 @@ async def _wait_for_adapter(authority, ref, live, row):
         await asyncio.sleep(live.adapter_wait)
 
 
+def _source_adapter(authority, event):
+    resolve = getattr(authority.runner, '_adapter_for_source', None)
+    return resolve(event.source) if resolve and event.source else None
+
+
 async def execute_admission(authority, ref, row):
     busy_turn_started(row['admission_id'])
     # The admission's latency trace covers every path below (no-viewer, cron, managed included) and
@@ -408,6 +413,8 @@ async def _execute_claimed(authority, ref, row):
     if provenance is not None:
         from gateway.session_ingress_context import restore_provenance
         home = restore_provenance(authority.runner, event.source, provenance)
+    # The bot this turn started on: it still sends (and ledgers) a reply that ends while none is up.
+    claimed_on = _source_adapter(authority, event)
     from gateway.config import Platform
     from gateway.session_api_turn import api_execution, prepare_api_execution
     from gateway.session_results import execution_result
@@ -460,7 +467,7 @@ async def _execute_claimed(authority, ref, row):
                 'result': result, 'usage': captured.get('usage', {}),
                 **({'session_usage': captured['session_usage']} if 'session_usage' in captured else {})}
             if not is_api and response:
-                adapter = authority.runner._adapter_for_source(event.source)
+                adapter = authority.runner._adapter_for_source(event.source) or claimed_on
                 if adapter is not None:
                     # A recovered turn with no live delivery waiter: the drain sends this only after
                     # it commits the terminal outcome (deliver_settled), so a failed settlement never
@@ -478,7 +485,7 @@ async def _execute_claimed(authority, ref, row):
         if not native:
             # No adapter task awaits this turn to run its post-delivery callbacks: the drain runs them
             # once the turn settled and its reply went out (``fire_post_delivery``).
-            _take_post_delivery(authority, row['admission_id'], event, route)
+            _take_post_delivery(authority, row['admission_id'], event, route, claimed_on)
         if not handed:
             await _release_turn_marker(authority, event)
         executing_admission.reset(token)

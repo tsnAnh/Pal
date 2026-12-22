@@ -50,6 +50,15 @@ class _SlackStandIn(BasePlatformAdapter):
         self.sent.append((self, content))
         return SendResult(success=True, message_id=str(len(self.sent)))
 
+    async def send_document(self, chat_id, file_path, metadata=None, **kwargs):
+        return await self.send(chat_id, f'file {Path(file_path).name}', metadata=metadata)
+
+    async def send_multiple_images(self, chat_id, images, metadata=None, **kwargs):
+        result = SendResult(success=True)
+        for url, _caption in images:
+            result = await self.send(chat_id, f'file {Path(url).name}', metadata=metadata)
+        return result
+
 
 def _ledger():
     with raw_holder(storage_handle(dl._scope().profile_dir))._read_ctx() as conn:
@@ -72,6 +81,7 @@ class _Gateway:
         return self
 
     def stand_in_turns(self, monkeypatch):
+        self.replies, self.released, self.without_callback = {}, [], set()
         monkeypatch.setattr(self.runner, '_snapshot_running_agents', lambda: dict.fromkeys(self.busy, object()))
 
         async def turn(event, source, quick_key, run_generation):
@@ -80,7 +90,12 @@ class _Gateway:
                 self.busy.add(quick_key)
                 await self.finish.wait()
                 self.busy.discard(quick_key)
-            reply = f'reply to {event.text}'
+            reply = self.replies.get(event.text, f'reply to {event.text}')
+            event._hermes_run_generation = run_generation
+            answering = self.runner._delivery_adapter_for(source)
+            if answering is not None and event.text not in self.without_callback:
+                answering.register_post_delivery_callback(
+                    quick_key, lambda: self.released.append(event.text), generation=run_generation)
             execution_result.get()['result'] = {'final_response': reply, 'messages': []}
             return reply
         monkeypatch.setattr(self.runner, '_handle_message_with_agent', turn)
@@ -126,6 +141,86 @@ class _Gateway:
         for task in list(getattr(self.runner, '_background_tasks', ())):
             task.cancel()
         await asyncio.to_thread(self.runner.session_store.close_all_db_handles)
+
+
+async def _hold_one_turn(gateway):
+    await gateway.say('running')
+    await async_wait_until(lambda: gateway.busy, timeout=10, what='the turn to start')
+
+
+@pytest.mark.parametrize('name', ['report.pdf', 'chart.png'])
+@pytest.mark.parametrize('text', ['here is the report', ''])
+@pytest.mark.asyncio
+async def test_files_of_a_reply_finished_while_no_adapter_is_up_reach_the_next_one(
+        monkeypatch, tmp_path, caplog, name, text):
+    monkeypatch.setattr(dl, '_RETRY_BACKOFF_SECONDS', (0.0, 0.0))
+    (tmp_path / name).write_bytes(b'stand-in')
+    gateway = await _Gateway().start(monkeypatch)
+    try:
+        gateway.replies['running'] = f'{text}\nMEDIA:{tmp_path / name}'.strip()
+        await _hold_one_turn(gateway)
+        await gateway.retire()
+        with caplog.at_level(logging.WARNING):
+            gateway.finish.set()
+            await async_wait_until(lambda: 'until the platform has an adapter' in caplog.text, timeout=20,
+                                   what='the files to be held')
+        assert not gateway.sent
+        live = gateway.connect()
+        expected = 2 if text else 1
+        if text:
+            await gateway.runner._redeliver_failed_obligations_for_platform(Platform.SLACK)
+        await async_wait_until(lambda: len(gateway.sent) == expected, timeout=30, what='the whole reply')
+        assert {adapter for adapter, _ in gateway.sent} == {live}
+        assert sum(content == f'file {name}' for _, content in gateway.sent) == 1
+        assert sum(content.endswith(text) for _, content in gateway.sent if text and 'file ' not in content) == bool(text)
+    finally:
+        await gateway.close()
+
+
+@pytest.mark.asyncio
+async def test_a_reply_nobody_waits_for_is_ledgered_when_its_adapter_is_gone(monkeypatch):
+    """A row recovered after a gateway restart has no waiting task: the drain itself sends its reply."""
+    gateway = await _Gateway().start(monkeypatch)
+    try:
+        execute = gateway.authority._execute_claimed
+
+        async def recovered(ref, live, row):
+            gateway.authority.native_waiters.discard(row['admission_id'])
+            for task in list(gateway.adapter._session_tasks.values()):
+                task.cancel()
+            return await execute(ref, live, row)
+        monkeypatch.setattr(gateway.authority, '_execute_claimed', recovered)
+        await _hold_one_turn(gateway)
+        await gateway.retire()
+        gateway.finish.set()
+        await async_wait_until(lambda: [(r['content'], r['state']) for r in _ledger()]
+                               == [('reply to running', 'failed')], timeout=20, what='the reply to be ledgered')
+    finally:
+        await gateway.close()
+
+
+@pytest.mark.parametrize('queued', [{}, {'queued-a': 'user-a', 'queued-b': 'user-b'}], ids=['running', 'queued'])
+@pytest.mark.parametrize('restarts', [1, 2])
+@pytest.mark.asyncio
+async def test_post_delivery_callbacks_run_once_across_restarts(monkeypatch, restarts, queued):
+    """One callback per conversation: a newer turn's replaces an unrun older one, restart or not."""
+    gateway = await _Gateway().start(monkeypatch)
+    try:
+        owed = list(queued) or list(HELD)
+        gateway.without_callback = set(HELD) - set(owed)
+        await gateway.hold_two_turns()
+        for text, who in queued.items():
+            await gateway.say(text, who)
+        await gateway.queued(2 + len(queued))
+        for _ in range(restarts):
+            await gateway.retire()
+            gateway.connect()
+        gateway.finish.set()
+        await gateway.turns_settled(2 + len(queued))
+        await async_wait_until(lambda: sorted(gateway.released) == sorted(owed), timeout=20,
+                               what='every post-delivery callback to run once')
+    finally:
+        await gateway.close()
 
 
 @pytest.mark.parametrize('restarts', [1, 2])
