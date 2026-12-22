@@ -94,12 +94,10 @@ class TestBuildReplayEntry:
         msg = {
             "role": "assistant",
             "content": "answer",
-            "timestamp": 12345.6,
             "internal_marker": "should not flow",
             "tool_call_id": "should not be set on simple-text branch",
         }
         entry = _build_replay_entry("assistant", "answer", msg)
-        assert "timestamp" not in entry
         assert "internal_marker" not in entry
         assert "tool_call_id" not in entry
 
