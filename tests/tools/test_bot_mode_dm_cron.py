@@ -1,5 +1,6 @@
 import json
 import shlex
+import subprocess
 from types import SimpleNamespace
 
 import pytest
@@ -120,6 +121,23 @@ def test_the_reply_runner_outlives_the_run_and_never_notifies_it(tmp_path, monke
     assert "--reply-wake" in shlex.split(call["command"])
     monkeypatch.setenv("HERMES_CRON_SESSION", "1")
     assert check_all_command_guards(call["command"], "local")["approved"] is True
+
+
+def test_the_reply_runner_of_a_scheduled_send_is_a_script_that_starts(tmp_path, monkeypatch):
+    home = _managed_home(tmp_path)
+    _canonical_target(monkeypatch, home / "profiles" / "researcher")
+    monkeypatch.setattr(bot_mode_dm, "_dm_dir", lambda: tmp_path)
+    calls = _capture_spawn(monkeypatch)
+    _send(_cron_agent(home, monkeypatch))
+    interpreter, script = shlex.split(calls[0]["command"])[:2]
+    reply = tmp_path / "reply.json"
+    reply.write_text(json.dumps({"reply": "Build is green."}), encoding="utf-8")
+
+    started = subprocess.run([interpreter, script, "--wait-reply", str(reply), "@researcher", "5"],
+                             capture_output=True, text=True, timeout=60, check=False)
+
+    assert started.returncode == 0, started.stderr
+    assert "Build is green." in started.stdout
 
 
 def test_a_notify_only_scheduled_send_starts_no_runner(tmp_path, monkeypatch):
