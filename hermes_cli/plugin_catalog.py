@@ -776,13 +776,15 @@ def load_catalog_live() -> list[PluginCatalogEntry]:
 # docs build time, not the content time, so a rebuild of an older catalog outranks a checkout that added
 # the field; a doc that has the key (even ``false``) decides.
 _CURATED_FIELDS = ("onboarding", "title", "default")
+_CURATED_ACROSS_PINS = ("default",)
 
 
 def _with_curated_fields(live: PluginCatalogEntry, tree: Optional[PluginCatalogEntry], raw: dict[str, Any]
                          ) -> PluginCatalogEntry:
-    if tree is None or tree.sha != live.sha:
+    if tree is None:
         return live
-    missing = {key: getattr(tree, key) for key in _CURATED_FIELDS if key not in raw}
+    fields = _CURATED_FIELDS if tree.sha == live.sha else _CURATED_ACROSS_PINS
+    missing = {key: getattr(tree, key) for key in fields if key not in raw}
     return dataclasses.replace(live, **missing) if missing else live
 
 
