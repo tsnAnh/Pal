@@ -38,6 +38,7 @@ struct ChatBottomBar: View {
 
     @Environment(SettingsHub.self) private var hub
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.floatingBarMargins) private var barMargins
 
     var body: some View {
         let _ = PalPerf.event("chat.bottom.body") // swiftlint:disable:this redundant_discardable_let
@@ -68,7 +69,7 @@ struct ChatBottomBar: View {
                         dictation.dismissFailure()
                         model.dismissError()
                     }
-                    .padding(.horizontal, ChatMetrics.edgeMargin)
+                    .padding(.horizontal, barMargins?.edge ?? ChatMetrics.edgeMargin)
                     .transition(.opacity)
                 }
                 if let notice = hub.usageNotice {
@@ -77,7 +78,7 @@ struct ChatBottomBar: View {
                     } dismiss: {
                         hub.dismissUsageNotice()
                     }
-                    .padding(.horizontal, ChatMetrics.edgeMargin)
+                    .padding(.horizontal, barMargins?.edge ?? ChatMetrics.edgeMargin)
                     .transition(.move(edge: .bottom).combined(with: .opacity))
                 }
                 MentionNoticeLines(tracker: model.mentionTracker)

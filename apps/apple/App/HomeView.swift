@@ -59,7 +59,7 @@ struct HomeView: View {
         }
         .toolbarTitleDisplayMode(.inline)
         .palScreenBackground(Color(theme.palette.canvas))
-        .palSafeAreaBar(edge: .bottom) {
+        .palFloatingBottomBar {
             FloatingSearchLauncher(
                 accessibilityLabel: String(localized: "Search"),
                 accessibilityIdentifier: "rosterSearchField",

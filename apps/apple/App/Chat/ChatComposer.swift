@@ -33,6 +33,7 @@ struct ChatComposer: View {
     @Environment(MacShell.self) private var shell
     #endif
     @State private var nativeFocus = false
+    @Environment(\.floatingBarMargins) private var barMargins
     @State private var surfaceFrame = CGRect.zero
     @State private var isPhotoPickerPresented = false
     @State private var isCameraPresented = false
@@ -116,9 +117,9 @@ struct ChatComposer: View {
                 .anchorPreference(key: SlashMenuKey.self, value: .bounds) { slashPresentation(over: $0) }
                 .anchorPreference(key: MentionMenuKey.self, value: .bounds) { mentionPresentation(over: $0) }
         }
-        .padding(.horizontal, ChatMetrics.edgeMargin)
+        .padding(.horizontal, barMargins?.edge ?? ChatMetrics.edgeMargin)
         .padding(.top, 8)
-        .padding(.bottom, ChatMetrics.edgeMargin)
+        .padding(.bottom, barMargins?.bottom ?? ChatMetrics.edgeMargin)
         .reportsComposerDraft(draft)
         .onChange(of: draft) { old, text in
             if fileRefIndex != 0 { fileRefIndex = 0 }
