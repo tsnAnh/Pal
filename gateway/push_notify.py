@@ -10,10 +10,10 @@ from dataclasses import dataclass
 from enum import StrEnum
 from pathlib import Path
 
-from gateway import device_registry, push_apns, push_health
+from agent.redact import redact_approval_display
+from gateway import device_registry, push_apns, push_health, turn_provenance
 from gateway.device_presence import anyone_attentive, served_authorities
 from gateway.response_filters import is_intentional_silence_response
-from persistence.authority.vocabulary import CRON_PRINCIPAL_ID
 
 logger = logging.getLogger(__name__)
 
@@ -30,8 +30,8 @@ class Kind(StrEnum):
     CLARIFY = "clarify"
 
 
-BODIES = {Kind.FAILED: "Stopped with a problem", Kind.APPROVAL: "is waiting for you",
-          Kind.CLARIFY: "is waiting for you"}
+FAILED_BODY = "Stopped with a problem"
+EMPTY_QUESTION_BODY = "is waiting for you"
 COMPLETION_KINDS = {"complete": Kind.FINISHED, "error": Kind.FAILED}
 
 
@@ -40,7 +40,8 @@ class Notice:
     kind: Kind
     session_id: str
     claim_key: str
-    reply: str = ""
+    text: str = ""
+    more: int = 0
 
 
 _executor_lock = threading.Lock()
@@ -81,19 +82,35 @@ def _field(row, name: str):
 
 
 def turn_finished(authority, session_id: str, row, complete: dict) -> None:
-    kind = COMPLETION_KINDS.get(complete.get("status"))
+    _run(lambda: _settle_turn(authority, session_id, row, complete), "turn")
+
+
+def _settle_turn(authority, session_id: str, row, complete: dict) -> None:
     admission_id = _field(row, "admission_id")
-    if kind is None or not admission_id or _field(row, "principal_id") == CRON_PRINCIPAL_ID:
+    if not admission_id:
+        return
+    answer = turn_provenance.settle(authority, session_id, row)
+    kind = COMPLETION_KINDS.get(complete.get("status"))
+    if kind is None or not answer.for_owner:
         return
     text = complete.get("text")
     reply = text if isinstance(text, str) else ""
     if kind is Kind.FINISHED and (is_intentional_silence_response(reply) or not _first_line(reply)):
         return
-    _enqueue(authority, Notice(kind, session_id, f"{session_id}:turn:{admission_id}", reply))
+    notice = Notice(kind, session_id, f"{session_id}:turn:{admission_id}", reply)
+    _submit(lambda: _announce_turn(authority, notice, answer), kind.value)
 
 
-def waiting_on_user(authority, session_id: str, prompt_id: str, kind: Kind) -> None:
-    _enqueue(authority, Notice(kind, session_id, f"{session_id}:{kind.value}:{prompt_id}"))
+def _announce_turn(authority, notice: Notice, answer: turn_provenance.Answer) -> None:
+    if turn_provenance.peer_session(authority, notice.session_id):
+        return
+    if notice.kind is Kind.FINISHED and turn_provenance.still_working(authority, notice.session_id, answer):
+        return
+    deliver(authority, notice, time.time())
+
+
+def waiting_on_user(authority, session_id: str, prompt_id: str, kind: Kind, question: str = "", more: int = 0) -> None:
+    _enqueue(authority, Notice(kind, session_id, f"{session_id}:{kind.value}:{prompt_id}", question, more))
 
 
 def _enqueue(authority, notice: Notice) -> None:
@@ -137,17 +154,25 @@ def _readable(profile: str) -> str:
     return " ".join(word[:1].upper() + word[1:] for word in words.split()) or profile
 
 
-def _first_line(text: str) -> str:
+def _first_line(text: str, limit: int = BODY_LIMIT) -> str:
     for line in text.splitlines():
         collapsed = " ".join(line.split())
         if collapsed:
-            return collapsed if len(collapsed) <= BODY_LIMIT else collapsed[:BODY_LIMIT - 1].rstrip() + "…"
+            return collapsed if len(collapsed) <= limit else collapsed[:limit - 1].rstrip() + "…"
     return ""
 
 
+def _body(notice: Notice) -> str:
+    if notice.kind is Kind.FAILED:
+        return FAILED_BODY
+    suffix = f" (+{notice.more} more)" if notice.more else ""
+    safe = redact_approval_display(notice.text, force=True, prose=notice.kind is not Kind.APPROVAL)
+    line = _first_line(safe, BODY_LIMIT - len(suffix))
+    return line + suffix if line else EMPTY_QUESTION_BODY
+
+
 def _payload(notice: Notice, profile: str, name: str) -> dict:
-    body = BODIES.get(notice.kind) or _first_line(notice.reply)
-    alert = {"title": name[:TITLE_LIMIT], "body": body}
+    alert = {"title": name[:TITLE_LIMIT], "body": _body(notice)}
     return {"aps": {"alert": alert, "sound": "default", "thread-id": profile, "mutable-content": 1},
             "profile": profile, "session_id": notice.session_id}
 

@@ -1,7 +1,11 @@
 import Foundation
 
 public struct PushAvatarCache: Sendable {
+    #if os(macOS)
+    public static let groupIdentifier = "G94PJ7VQBJ.dev.tsnanh.pal"
+    #else
     public static let groupIdentifier = "group.dev.tsnanh.pal"
+    #endif
     private static let directoryName = "PushAvatars"
     public static let maximumFileBytes = 512 * 1024
 

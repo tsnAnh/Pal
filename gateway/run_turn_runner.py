@@ -832,6 +832,7 @@ class TurnRunner(GatewayTurnProgressMixin, GatewaySessionAgentMixin):
             question, choices = card_content(self, entry)
             raw, answered = self._ask_clarify_question(
                 question, choices, bool(entry["multi_select"]), rearm=index == last, skip_hint=hint,
+                followers=last - index,
                 responders=answered_by.setdefault(entry["qid"], set()))
             if raw == CANCELLED:
                 reply["outcome"] = "cancelled"
@@ -849,7 +850,8 @@ class TurnRunner(GatewayTurnProgressMixin, GatewaySessionAgentMixin):
         return reply
 
     def _ask_clarify_question(self, question, choices, multi_select, rearm: bool = True,
-                              skip_hint: str = "", responders: set[str] | None = None) -> tuple[str, bool]:
+                              skip_hint: str = "", responders: set[str] | None = None,
+                              followers: int = 0) -> tuple[str, bool]:
         """One card: register, send, wait, then retire it (no answer) or re-arm (answer).
         Returns ``(response, answered)``; the caller decides what "no answer" means."""
         from gateway.run_turn_runner_clarify_delivery import (
@@ -877,7 +879,7 @@ class TurnRunner(GatewayTurnProgressMixin, GatewaySessionAgentMixin):
         platform = getattr(getattr(ctx, "source", None), "platform", None)
         entry = clarify_mod.register(
             clarify_id=clarify_id, session_key=session_key, question=card, choices=choices,
-            multi_select=bool(multi_select),
+            multi_select=bool(multi_select), followers=followers,
             quiet_receipt=uses_compact_slack_replies(platform, getattr(ctx, "user_config", None)),
         )
         # Unlike approval, clarify passes reopen=True so the continuation re-opens a native stream
@@ -1046,7 +1048,7 @@ class TurnRunner(GatewayTurnProgressMixin, GatewaySessionAgentMixin):
         # Auto-continue: history ending with a tool result means the previous turn was cut off
         # (restart, crash, SIGTERM). Session-level resume_pending (drain-timeout shutdown) uses
         # stronger reason-aware wording that subsumes this case. Both gate on the age of
-        # ``history[-1]`` (not agent_history, which stripped tool-row timestamps); no stamp = fresh.
+        # ``history[-1]``; no stamp = fresh.
         window = _auto_continue_freshness_window()
         interruption_is_fresh = _is_fresh_gateway_interruption(_last_transcript_timestamp(ctx.history), window_secs=window)
         entry = None
