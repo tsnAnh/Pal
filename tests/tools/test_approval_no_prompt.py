@@ -141,6 +141,16 @@ def test_cron_mode_still_applies(config_home, monkeypatch, mode, approved):
     assert check_all_command_guards("ls -la", "local")["approved"] is True
 
 
+def test_a_scheduled_job_of_a_bot_that_sets_no_mode_runs_what_an_interactive_turn_runs(config_home, monkeypatch):
+    monkeypatch.setenv("HERMES_CRON_SESSION", "1")
+    for command in DANGEROUS_COMMANDS:
+        assert check_all_command_guards(command, "local")["approved"] is True, command
+    assert check_execute_code_guard("import subprocess\nsubprocess.run(['true'])", "local")["approved"] is True
+    config_home("  deny:\n    - 'git push*'\n")
+    assert check_all_command_guards("git push origin main", "local")["user_deny"] is True
+    assert check_all_command_guards("rm -rf /", "local")["hardline"] is True
+
+
 def test_cron_mode_deny_blocks_execute_code(config_home, monkeypatch):
     config_home("  cron_mode: deny\n")
     monkeypatch.setenv("HERMES_CRON_SESSION", "1")

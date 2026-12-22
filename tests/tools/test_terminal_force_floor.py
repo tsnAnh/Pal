@@ -61,8 +61,9 @@ def test_force_runs_a_confirmed_command_the_floor_allows(command, config):
 
 
 def test_force_skips_the_approval_layers(monkeypatch):
-    """Only the floor binds a forced command, not an approval layer that refuses it unforced (cron's default deny)."""
+    """Only the floor binds a forced command, not an approval layer that refuses it unforced (cron's deny mode)."""
     monkeypatch.setenv("HERMES_CRON_SESSION", "1")
+    monkeypatch.setattr("approval.context._get_cron_approval_mode", lambda: "deny")
     with pytest.raises(terminal_tool._Rejected):
         terminal_tool._run_approval_guards("rm -rf build/", "local", LOCAL, force=False)
     assert terminal_tool._run_approval_guards("rm -rf build/", "local", LOCAL, force=True) is None
