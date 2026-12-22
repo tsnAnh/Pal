@@ -1052,9 +1052,9 @@ if __name__ == "__main__":  # pragma: no cover - exercised as a background proce
     if Path(sys.path[0]).resolve() == _script_dir:
         del sys.path[0]
     sys.path.insert(0, str(_script_dir.parent))
-    # Only the delivery lane boots: the reply waiter is stdlib only and its stdout is the
-    # sender's wake-up, and any other argv exits 2 before a Hermes import.
-    if sys.argv[1:2] == ["--run-delivery"]:
+    # Only the delivery lane and a scheduled run's reply wake boot: the reply waiter is stdlib only and
+    # its stdout is the sender's wake-up, and any other argv exits 2 before a Hermes import.
+    if sys.argv[1:2] in (["--run-delivery"], ["--reply-wake"]):
         try:
             import hermes_bootstrap
         except (Exception, SystemExit) as exc:
