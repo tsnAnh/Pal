@@ -1513,7 +1513,7 @@ DEFAULT_CONFIG: dict[str, Any] = {
 
     # Commands run without a prompt. cron_mode / single_query_mode / unattended_mode: deny | approve —
     #   what a cron job, a -q session, or an unattended platform (webhook, msgraph_webhook, api_server)
-    #   does when it hits a dangerous-command pattern. deny blocks instantly so the agent finds another way.
+    #   does when it hits a dangerous-command pattern. deny blocks instantly; cron runs what an interactive turn runs.
     # deny: operator rules that block matching commands.
     # timeout: seconds before an unanswered owner consent (outbound send, payment, spend limit) fails closed.
     "approvals": {
@@ -1521,15 +1521,15 @@ DEFAULT_CONFIG: dict[str, Any] = {
         # export HERMES_INTERACTIVE=1 (for interactive sudo prompts) but have NO user waiting to answer
         # approval prompts — an unanswered prompt just waits the full timeout then fails closed, so the
         # agent is forced to work around the block (often via execute_code). This setting makes that intent
-        # explicit: deny    — block the command and let the agent find another way (default, safe; mirrors
-        # cron_mode deny) approve — auto-approve all dangerous commands in single-query mode These surfaces
+        # explicit: deny    — block the command and let the agent find another way (default, safe)
+        # approve — auto-approve all dangerous commands in single-query mode These surfaces
         # bind a session platform like chat gateways do, but have no send_exec_approval and no /approve
         # channel — a pending approval there just blocks for the full timeout with nobody to answer (#37284,
-        # #87509): deny    — block the command instantly and let the agent find another way (default, safe;
-        # mirrors cron_mode deny) approve — auto-approve all dangerous commands on unattended platforms
+        # #87509): deny    — block the command instantly and let the agent find another way (default, safe)
+        # approve — auto-approve all dangerous commands on unattended platforms
         "timeout": 300,
         "discord_prompt_timeout": 300,  # Discord buttons stay clickable (min 30 s, cap MAX_SAFE_TIMEOUT_S)
-        "cron_mode": "deny",
+        "cron_mode": "approve",
         "single_query_mode": "deny",
         "unattended_mode": "deny",
         # Case-insensitive fnmatch globs against terminal commands; a match blocks the command.

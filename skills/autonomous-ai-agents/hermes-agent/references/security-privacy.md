@@ -28,7 +28,7 @@ hermes config set privacy.redact_pii false   # disable (default)
 
 ### Commands run without a prompt
 
-Hermes does not ask before running a command. What still blocks: the hardline list of catastrophic commands, operator `approvals.deny` rules, and credential-file protection. Cron jobs, `-q` runs and unattended platforms follow `approvals.cron_mode`, `approvals.single_query_mode` and `approvals.unattended_mode` (`deny` or `approve`) for dangerous-command patterns. An old `approvals.mode` value in config.yaml is ignored.
+Hermes does not ask before running a command. What still blocks: the hardline list of catastrophic commands, operator `approvals.deny` rules, and credential-file protection. Cron jobs, `-q` runs and unattended platforms follow `approvals.cron_mode`, `approvals.single_query_mode` and `approvals.unattended_mode` (`deny` or `approve`) for dangerous-command patterns and for writes to files that steer agent behavior. Cron jobs default to `approve`, the other two to `deny`; `hermes config set approvals.cron_mode deny` stops one bot's scheduled jobs from running them. An old `approvals.mode` value in config.yaml is ignored.
 
 ### Shell hooks allowlist
 
