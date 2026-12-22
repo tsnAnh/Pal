@@ -108,12 +108,11 @@ async def _deliver(chat, *, hold, monkeypatch):
     session_key = f"agent:main:{platform.value}:dm:c1"
     with FakeLLMServer(redactor_turn(delay_per_chunk=0.03)) as srv:
         redactor_home(home, srv.base_url, hold=hold)
-        if platform == Platform.SLACK:
-            # Let the plugin, not Slack's compact default, determine whether the reply streams.
-            path = home / "config.yaml"
-            config = yaml.safe_load(path.read_text(encoding="utf-8"))
-            config["display"] = {"platforms": {"slack": {"compact_replies": False}}}
-            path.write_text(yaml.safe_dump(config), encoding="utf-8")
+        # Let the plugin, not the quiet-chat or Slack compact defaults, determine whether the reply streams.
+        path = home / "config.yaml"
+        config = yaml.safe_load(path.read_text(encoding="utf-8"))
+        config["display"] = {"interim_assistant_messages": True, "platforms": {"slack": {"compact_replies": False}}}
+        path.write_text(yaml.safe_dump(config), encoding="utf-8")
         plugins._reset_plugin_managers_for_tests()
         monkeypatch.setattr(gateway_run, "_hermes_home", home)
         monkeypatch.setattr(gateway_run, "_resolve_runtime_agent_kwargs", lambda: {

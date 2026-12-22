@@ -1,5 +1,6 @@
 """A turn's device="user" calls reach only the computer its agent was built for (#165743 review)."""
 
+from agent.interim_delivery import InterimPolicy
 from types import SimpleNamespace
 
 import pytest
@@ -25,7 +26,7 @@ def _turn(owner):
         _interrupt_depth=0,
         user_config={},
         enabled_toolsets=[],
-        interim_assistant_messages_enabled=False,
+        interim_policy=InterimPolicy.NONE,
     )
     turn = TurnRunner(runner, ctx)
     turn._approval_owner = (owner, ctx.session_id, 1)

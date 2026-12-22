@@ -10,6 +10,7 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from typing import Any, Callable, List, Optional
 
+from agent.interim_delivery import InterimPolicy
 from agent.session_activity import AwakeIdleMeter
 
 
@@ -80,8 +81,8 @@ class TurnContext:
     posture: Any = None
     log_mode_enabled: bool = False
     # The chat's resolved display.interim_assistant_messages. Turn-shaped gates (scheduled heartbeat, hold_stream,
-    # finite viewer) apply in TurnRunner; a fresh agent's delegation.gateway_mode reads this session-shaped value.
-    interim_assistant_messages_enabled: bool = False
+    # finite viewer) apply in TurnRunner.
+    interim_policy: InterimPolicy = InterimPolicy.NONE
     needs_progress_queue: bool = False
     AIAgent: Any = None
     resolve_display_setting: Any = None

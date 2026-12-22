@@ -3,6 +3,7 @@ from collections import Counter
 from dataclasses import dataclass, replace
 from enum import Enum
 
+from agent.interim_delivery import OPENING_METADATA_KEY
 from gateway import clarify_answer_message
 from gateway.device_messages import APPROVAL_DENIED
 from gateway.display_markers import owner_display_text
@@ -249,8 +250,10 @@ def _turn_marks(rows):
 
 def _reply(entry, source_row, rows_by_id, turns, turn_of):
     turn = turn_of.get(source_row)
+    row = rows_by_id.get(source_row, {})
     joinable = (turn is not None and not turns[turn].needs_owner and not entry.get('display_kind')
-                and not rows_by_id.get(source_row, {}).get('display_kind') and not asks_owner(entry['text']))
+                and not row.get('display_kind') and not (row.get('display_metadata') or {}).get(OPENING_METADATA_KEY)
+                and not asks_owner(entry['text']))
     return _Reply(entry, source_row, turn, joinable)
 
 

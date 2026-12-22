@@ -9,6 +9,7 @@ even when streaming suppressed the messaging-adapter final send.
 """
 from __future__ import annotations
 
+from agent.interim_delivery import InterimPolicy
 from types import SimpleNamespace
 
 from gateway.config import Platform, StreamingConfig
@@ -113,7 +114,7 @@ def _run_local_tool_turn(
         resolve_display_setting=lambda *_a, **_k: streamed,
         _run_still_current=lambda: True,
         _hooks_ref=SimpleNamespace(loaded_hooks=False),
-        interim_assistant_messages_enabled=True,
+        interim_policy=InterimPolicy.ALL,
         mute_notification_reply=mute_notification_reply,
     )
     captured: dict = {}

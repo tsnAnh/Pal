@@ -7,6 +7,7 @@ duration. A messaging route must not see any of it.
 """
 from __future__ import annotations
 
+from agent.interim_delivery import InterimPolicy
 from types import SimpleNamespace
 
 import pytest
@@ -21,7 +22,7 @@ def _turn(platform, published, *, live=None):
         source=SimpleNamespace(platform=platform, chat_id='chat'),
         mute_notification_reply=False, scheduled_heartbeat=False,
         streaming_tts_consumer_holder=[None], stream_consumer_holder=[None],
-        interim_assistant_messages_enabled=False, user_config={},
+        interim_policy=InterimPolicy.NONE, user_config={},
         resolve_display_setting=lambda *a: None, _run_still_current=lambda: True,
         _voice_ack_guild=[None], _native_slack_task_cards=False, progress_mode='all',
         session_id='s', progress_queue=None, _live_status_adapter=None, _live_status_mode='off',

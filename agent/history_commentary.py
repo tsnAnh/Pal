@@ -168,11 +168,13 @@ def project_history_commentary(messages: list[dict], *, home: Any = None) -> lis
 
         try:
             display = load_config().get("display") or {}
+            from agent.interim_delivery import InterimPolicy, parse_interim_policy
+
             enabled = is_truthy_value(
                 display.get("show_commentary"), default=True
-            ) and is_truthy_value(
-                display.get("interim_assistant_messages"), default=True
-            )
+            ) and (parse_interim_policy(
+                display.get("interim_assistant_messages", True)
+            ) or InterimPolicy.NONE) is not InterimPolicy.NONE
         except Exception:
             enabled = False  # unreadable policy must not publish raw provider items
         return [

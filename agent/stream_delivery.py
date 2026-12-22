@@ -13,6 +13,9 @@ from session_rules.turns import (
     _HANDOFF_MARKER_PREFIX, _MERGED_PRIOR_CONTEXT_HEADER, flatten_message_text, sanitize_context,
 )
 from agent.history_commentary import COMMENTARY_WITHHELD, commentary_items, visible_commentary
+from agent.interim_delivery import (
+    InterimDelivery, asks_clarify, narration_withheld,
+)
 from agent.stream_diag import note_first_output
 from agent.subagents.registry import session_has_background_work
 
@@ -52,13 +55,15 @@ def withhold_held_row(agent: Any, assistant_msg: dict[str, Any]) -> dict[str, An
 def publish_held_final_row(agent: Any, final_msg: dict[str, Any], final_response: Any, joined: bool) -> None:
     """The held turn's final row shows what the user got: visible again, without the Codex
     commentary the transform never saw, and carrying the whole stitched reply when
-    length-continuation fragments (hidden above) were joined into it."""
-    if getattr(agent, "_hold_stream", False) is not True:
+    length-continuation fragments (hidden above) were joined into it. A final whose commentary
+    the interim policy withheld keeps it out of history the same way."""
+    held = getattr(agent, "_hold_stream", False) is True
+    if (held or narration_withheld(agent)) and commentary_items(final_msg):  # items stay, for replay only
+        final_msg["display_metadata"] = {**(final_msg.get("display_metadata") or {}), COMMENTARY_WITHHELD: True}
+    if not held:
         return
     if final_msg.get("display_kind") == "hidden":
         del final_msg["display_kind"]
-    if commentary_items(final_msg):  # Codex commentary rides the row's items, for replay only
-        final_msg["display_metadata"] = {**(final_msg.get("display_metadata") or {}), COMMENTARY_WITHHELD: True}
     if joined and final_msg.get("content") and final_msg["content"] != final_response:
         final_msg.setdefault("api_content", final_msg["content"])  # the model keeps the piece it wrote
         final_msg["content"] = final_response
@@ -144,6 +149,8 @@ def _codex_commentary_texts(agent, assistant_msg: dict[str, Any]) -> list[str]:
 class StreamDeliveryMixin:
     """Stream ownership, delta/reasoning hook fan-out and interim-text dedup (see module docstring)."""
 
+    interim_delivery = InterimDelivery()
+
     @staticmethod
     def _call_quietly(cb, *args) -> bool:
         """Call ``cb(*args)`` if set, swallowing errors; True when it ran without raising."""
@@ -157,8 +164,10 @@ class StreamDeliveryMixin:
 
     def _deliver_to_stream_callbacks(self, text: str) -> bool:
         """Send ``text`` to the display + TTS delta callbacks; True if at least one accepted it.
-        Nothing leaves while a ``hold_stream`` plugin holds this turn's reply (``_hold_stream``)."""
-        if getattr(self, "_hold_stream", False) or getattr(self, "_hold_silence_reply", False) is True:
+        Nothing leaves while a ``hold_stream`` plugin holds this turn's reply (``_hold_stream``), or
+        while the interim policy withholds narration: a response is only known to be the final once it ends."""
+        if (getattr(self, "_hold_stream", False) or getattr(self, "_hold_silence_reply", False) is True
+                or narration_withheld(self)):
             return False
         results = [self._call_quietly(cb, text) for cb in (self.stream_delta_callback, self._stream_callback)]
         return any(results)
@@ -330,7 +339,8 @@ class StreamDeliveryMixin:
 
     def _fire_streamed_codex_commentary(self, text: str) -> None:
         """Deliver a completed live Codex commentary message immediately."""
-        if getattr(self, "interim_assistant_callback", None) is None or not isinstance(text, str):
+        if (getattr(self, "interim_assistant_callback", None) is None or not isinstance(text, str)
+                or narration_withheld(self)):
             return
         visible = self._visible_commentary(text)
         if not visible or visible == "(empty)" or self._interim_text_was_delivered(visible):
@@ -344,6 +354,9 @@ class StreamDeliveryMixin:
         different final summary."""
         if not isinstance(assistant_msg, dict):
             return
+        if (narration_withheld(self)
+                and assistant_msg.get("display_kind") == "hidden" and not asks_clarify(assistant_msg)):
+            return
         commentary_parts = self._extract_codex_interim_visible_parts(assistant_msg)
         # Dedup within this message and against earlier deliveries, first occurrence wins.
         pending: dict[str, str] = {}
@@ -356,14 +369,14 @@ class StreamDeliveryMixin:
             tc["function"] for tc in assistant_msg.get("tool_calls") or ()
             if isinstance(tc, dict) and (tc.get("function") or {}).get("name") == "clarify"
         ]
-        asks_clarify = bool(clarifies)
-        if asks_clarify and getattr(self, "_compact_slack_clarify", False):
+        clarifying = bool(clarifies)
+        if clarifying and getattr(self, "_compact_slack_clarify", False):
             from tools.clarify_split import clarify_has_decision_context
             if not any(clarify_has_decision_context(call.get("arguments")) for call in clarifies):
                 return
         # With interim off, the text beside a clarify call is decision context, not Codex progress.
         # Prefer the draft in content over an unrelated phase=commentary item.
-        clarify_fallback = (asks_clarify and getattr(self, "interim_assistant_callback", None) is None
+        clarify_fallback = (clarifying and getattr(self, "interim_assistant_callback", None) is None
                             and getattr(self, "clarify_context_callback", None) is not None)
         clarify_content = (fence_recalled_context(self._strip_think_blocks(
             flatten_message_text(assistant_msg.get("content"))).strip()) if clarify_fallback else "")
@@ -376,7 +389,7 @@ class StreamDeliveryMixin:
         self._enqueue_stream_hook("on_interim_message", text=visible, already_streamed=already_streamed)
         self._deliver_interim(visible, already_streamed=already_streamed,
                               record=[visible] if clarify_content else undelivered_parts or [visible],
-                              asks_clarify=asks_clarify)
+                              asks_clarify=clarifying)
 
     def _ensure_stream_writer_state(self) -> None:
         """Lazily create the single-writer guard fields (#65991).
