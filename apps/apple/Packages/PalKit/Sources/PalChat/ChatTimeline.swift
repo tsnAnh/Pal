@@ -49,6 +49,7 @@ public enum ChatTimeline {
         case .user: !item.inbound.isPerson
         case .assistant: true
         case .botThread(let link): link.kind == .messageFrom
+        case .botExchange(let exchange): exchange.kind == .messageFrom
         case .tool, .clarifyAnswered, .clarify, .secureForm, .connection, .noProvider: false
         }
     }

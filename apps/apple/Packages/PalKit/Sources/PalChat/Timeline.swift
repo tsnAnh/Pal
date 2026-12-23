@@ -223,7 +223,7 @@ struct Timeline: Sendable {
     }
 
     func rows(links: [BotThreadLink]) -> [ChatTimelineRow] {
-        Self.fold(placed(), links: links).filter(Self.isShown)
+        BotExchangeFold.fold(placed(), links: links, isShown: Self.isShown).filter(Self.isShown)
     }
 
     func placed() -> [ChatTimelineRow] {
@@ -553,30 +553,14 @@ struct Timeline: Sendable {
         return [(TranscriptItem(id: toolPrefix + tool.callID, content: .tool(call), timestamp: date, uid: tool.uid), [.tool(tool.callID)])]
     }
 
+    static let queuedAnswerPrefix = toolPrefix + "cq-"
+
     private static func isShown(_ row: ChatTimelineRow) -> Bool {
         if TranscriptVisibility.isHidden(row.item) { return false }
         switch row.item.content {
         case .tool(let call): return call.imageGeneration != nil
         case .assistant(_, _, let streaming): return !streaming
         default: return true
-        }
-    }
-
-    private static func fold(_ rows: [ChatTimelineRow], links: [BotThreadLink]) -> [ChatTimelineRow] {
-        guard !links.isEmpty else { return rows }
-        var owner: [String: BotThreadLink] = [:]
-        for link in links {
-            for uid in [link.anchorUID] + link.coveredUIDs where owner[uid] == nil { owner[uid] = link }
-        }
-        var placed: Set<String> = []
-        return rows.compactMap { row in
-            guard let uid = row.item.uid, let link = owner[uid] else { return row }
-            guard placed.insert(link.anchorUID).inserted else { return nil }
-            var folded = row
-            folded.item = TranscriptItem(
-                id: "bot-thread:\(link.anchorUID)", content: .botThread(link), timestamp: row.item.timestamp, uid: link.anchorUID
-            )
-            return folded
         }
     }
 }

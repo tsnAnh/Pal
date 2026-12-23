@@ -112,7 +112,8 @@ private struct ChatTranscriptEntries: View {
             router.push(.botThread(BotThreadRoute(
                 botName: model.bot.name,
                 threadID: link.threadID,
-                focusExchangeID: link.exchangeID
+                focusExchangeID: link.exchangeID,
+                sourceRowID: row.id
             )))
         }
     }

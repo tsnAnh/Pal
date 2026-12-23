@@ -81,7 +81,7 @@ struct SegmentChat {
         case .clarifyAnswered(let record): "answered:" + record.question
         case .tool(let call): "tool:" + call.toolID
         case .connection: "connection"
-        case .botThread: "thread"
+        case .botThread, .botExchange: "thread"
         case .noProvider: "no-provider"
         }
     }

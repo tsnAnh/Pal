@@ -3,6 +3,7 @@ from types import SimpleNamespace
 
 import pytest
 
+from gateway import clarify_answer_message
 from gateway.session_bot_thread_controls import _links_result
 from gateway.session_bot_thread_links import project_links
 from gateway.session_legacy_db import authority_session_db
@@ -132,5 +133,27 @@ def test_a_send_shows_on_the_timeline_tool_row_its_link_anchors_on(home, closing
         [link] = _links(db, home, "chat")
         entries = load_timeline(str(home), store.messages, "chat", str(home)).entries
         assert [tool.get("uid") for entry in entries for tool in entry.get("tools", ())] == [link.anchor_uid]
+    finally:
+        store.close()
+
+
+@pytest.mark.parametrize("opener", [
+    clarify_answer_message.compose("cq-0123456789abcdef", "a scheduled job", "Ship it?", "Yes", 0, False),
+    "[message_agent outcome from the scheduled job \"digest\", not your user.]\n\nOutcome: @beta answered."])
+def test_a_bot_message_link_leaves_the_reply_to_the_owner_visible(home, opener):
+    store = open_persistence(profile_scope(home=home))
+    db = _view(store)
+    try:
+        seed_session(store, "chat", "cli")
+        seed_messages(store, "chat",
+                      {"role": "user", "content": "Message from 🤖 Beta (@beta): ping",
+                       "platform_message_id": f"bot:{DELIVERY}", "display_kind": "internal_notification"},
+                      {"role": "assistant", "content": "pong"},
+                      {"role": "user", "content": opener,
+                       "platform_message_id": f"bot:{SECOND}", "display_kind": "internal_notification"},
+                      {"role": "assistant", "content": "Done, as you chose."})
+        _inbound(home, DELIVERY, anchor="chat")
+        [link] = _links(db, home, "chat")
+        assert [row.role for row in link.covered] == ["user", "assistant"]
     finally:
         store.close()
