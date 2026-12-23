@@ -191,6 +191,13 @@ async def test_age_count_and_total_size_limits_prune_the_oldest(bots, monkeypatc
     assert [r['number'] for r in rows(bots)] == [big]
 
 
-def test_a_malformed_problem_report_frame_is_never_previewed():
-    line = '{"method": "diag.problem.send", "params": {"sentence": "' + CHAT_LINE
-    assert CHAT_LINE not in _parse_error_preview(line)
+@pytest.mark.parametrize('head', [
+    '{"method": "diag.problem.send", "params": {"sentence": "',
+    r'{"method": "diag\u002eproblem.send", "params": {"sentence": "',
+    '{"params": {"sentence": "',
+    r'{"params": {"sent\u0065nce": "',
+    '{"params": {"black_box": {"version": 1, "body": "',
+    '{"params": {"screenshot": "',
+])
+def test_a_malformed_problem_report_frame_is_never_previewed(head):
+    assert CHAT_LINE not in _parse_error_preview(head + CHAT_LINE)

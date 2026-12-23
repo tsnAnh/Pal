@@ -11,6 +11,7 @@ import contextlib
 import concurrent.futures
 import json
 import logging
+import re
 import socket
 import threading
 import time
@@ -93,12 +94,14 @@ _WS_WRITE_TIMEOUT_S = 10.0
 # later frame and RPC reply parked behind the writer lock (#106369).
 _WS_SEND_DEADLINE_S = 30.0
 _WS_LOG_PAYLOAD_PREVIEW = 240
-_WS_PRIVATE_FRAME_MARKERS = ("form.submit", '"values"', "diag.problem.send")
+_WS_PRIVATE_FRAME_MARKERS = ("form.submit", '"values"', "diag.problem.send", '"sentence"', '"black_box"', '"screenshot"')
+_WS_UNICODE_ESCAPE = re.compile(r"\\u([0-9a-fA-F]{4})")
 
 
 def _parse_error_preview(line: str) -> str:
     """A frame that may carry submitted form values or a problem report is never previewed in a log line."""
-    if any(marker in line for marker in _WS_PRIVATE_FRAME_MARKERS):
+    decoded = _WS_UNICODE_ESCAPE.sub(lambda m: chr(int(m[1], 16)), line)
+    if any(marker in decoded for marker in _WS_PRIVATE_FRAME_MARKERS):
         return "<withheld: may carry private input>"
     return line[:_WS_LOG_PAYLOAD_PREVIEW]
 # Frames read ahead of a busy dispatcher. RPCs still dispatch one at a time in arrival order, but on a
