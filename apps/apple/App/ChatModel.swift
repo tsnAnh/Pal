@@ -1,4 +1,5 @@
 import Foundation
+import PalBlackBox
 import PalChat
 import PalDesign
 import PalDiagnostics
@@ -17,6 +18,7 @@ final class ChatModel {
     var timelineItems: [TranscriptItem] { snapshot?.rows.map(\.item) ?? [] }
     var hasSession: Bool { snapshot?.sessionID != nil }
     @ObservationIgnored let diagnostics = Diagnostics.osLog()
+    @ObservationIgnored var blackBox: BlackBox? = .shared
     var connection: ChatConnectionState = .connecting
     private(set) var isRunning = false
     private(set) var workingStatus: String?
@@ -729,7 +731,9 @@ final class ChatModel {
 
     private func publish(_ next: [ChatRow]) {
         noteRows(next.count)
+        let previous = rows
         if assignIfChanged(\.rows, next) {
+            blackBox?.rows(from: previous, to: next)
             assignIfChanged(\.rowsNewestFirst, Array(next.reversed()))
             assignIfChanged(\.rowIDs, next.map(\.id))
             assignIfChanged(\.newestRowIsQuestion, next.last?.kind.isQuestionCard ?? false)

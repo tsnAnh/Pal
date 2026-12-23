@@ -1,3 +1,4 @@
+import PalBlackBox
 import PalClient
 import PalConnect
 import PalDevice
@@ -23,7 +24,7 @@ struct AppObservers: ViewModifier {
                 Task { await directory.publish(bots) }
             }
             .onChange(of: scenePhase) { _, phase in
-                if phase == .active { Task { await model.restore() } }
+                if phase == .active { Task { await model.restore() } } else { BlackBox.shared.flushInBackground() }
             }
             .onChange(of: model.phase) { _, phase in
                 guard phase == .signedOut else { return }

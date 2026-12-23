@@ -1,4 +1,5 @@
 import Foundation
+import PalBlackBox
 
 public struct FaultRecord: Sendable, Hashable, Codable, Identifiable {
     public var code: Int?
@@ -52,20 +53,24 @@ public actor FaultStore {
 
     public static let shared = FaultStore(
         fileURL: (FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask).first ?? FileManager.default.temporaryDirectory)
-            .appendingPathComponent("pal-faults.json")
+            .appendingPathComponent("pal-faults.json"),
+        blackBox: .shared
     )
 
     private let fileURL: URL
     private let now: @Sendable () -> Date
+    private let blackBox: BlackBox?
     private var loaded: [FaultRecord]?
     private var changeContinuations: [UUID: AsyncStream<Void>.Continuation] = [:]
 
-    public init(fileURL: URL, now: @escaping @Sendable () -> Date = Date.init) {
+    public init(fileURL: URL, now: @escaping @Sendable () -> Date = Date.init, blackBox: BlackBox? = nil) {
         self.fileURL = fileURL
         self.now = now
+        self.blackBox = blackBox
     }
 
     public func record(_ fault: GatewayFault) {
+        blackBox?.fault(trace: fault.trace.rawValue, reason: fault.reason)
         var current = pruned(entries())
         current.append(FaultRecord(fault, at: now()))
         save(Array(current.suffix(Self.capacity)))

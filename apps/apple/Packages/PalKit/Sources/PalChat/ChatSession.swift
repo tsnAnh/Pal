@@ -1,5 +1,6 @@
 import Foundation
 import PalAuth
+import PalBlackBox
 import PalClient
 import PalDiagnostics
 import PalProtocol
@@ -97,6 +98,8 @@ public actor ChatSession: OutboxSubmitter {
     private let connector: any ChatConnector
     private let resolver: BotChatResolver
     let diagnostics: Diagnostics
+    let blackBox: BlackBox?
+    var recordedConnection: BlackBoxConnectionState?
     private let reconnectPolicy: ReconnectPolicy
     private(set) var connection: GatewayConnection?
     private var attaching: GatewayConnection?
@@ -150,7 +153,8 @@ public actor ChatSession: OutboxSubmitter {
         paging: PagingPolicy = PagingPolicy(),
         store: (any TimelineStore)? = nil,
         diagnostics: Diagnostics = .silent,
-        watchdog: WatchdogPolicy = WatchdogPolicy()
+        watchdog: WatchdogPolicy = WatchdogPolicy(),
+        blackBox: BlackBox? = nil
     ) {
         self.profile = profile
         self.paging = paging
@@ -159,6 +163,7 @@ public actor ChatSession: OutboxSubmitter {
         self.connector = connector
         self.reconnectPolicy = reconnectPolicy
         self.diagnostics = diagnostics
+        self.blackBox = blackBox
         resolver = BotChatResolver(diagnostics: diagnostics)
     }
 
@@ -191,7 +196,9 @@ public actor ChatSession: OutboxSubmitter {
             resolution = try await timed("chat.open.resolve") { try await resolver.open(api, timelineLimit: capable ? paging.firstPage : nil) }
             timelineCapable = capable
             noteGatewayCursor(resolution.snapshot)
-            try await timed("chat.open.adopt") { try await adoptTimeline(resolution.snapshot, page: resolution.timeline, api: api, forced: false) }
+            try await timed("chat.open.adopt") {
+                try await adoptTimeline(resolution.snapshot, page: resolution.timeline, api: api, forced: false, cause: .open)
+            }
             ChatOpenTrace.mark(profile, "page.adopted")
         } catch {
             attaching = nil
@@ -326,6 +333,7 @@ public actor ChatSession: OutboxSubmitter {
         if echo {
             let echoed = text.isEmpty ? files.map(\.name).joined(separator: ", ") : text
             let carriesImage = !attachments.isEmpty || files.contains { $0.kind == .image }
+            blackBox?.send(key: submissionID, text: echoed)
             transcript.echoUser(submissionID: submissionID, text: echoed, carriesImage: carriesImage)
             timeline.echoUser(submissionID: submissionID, text: echoed, carriesImage: carriesImage)
             publishTimeline()
@@ -419,6 +427,7 @@ public actor ChatSession: OutboxSubmitter {
             return true
         }
         let frame = SessionEventFrame(event)
+        noteServer(event, frame.event)
         _ = PalPerf.interval("chat.timeline.apply") { timeline.apply(frame) }
         let outcome = transcript.apply(frame)
         noteFrame(outcome, frame)
@@ -443,7 +452,7 @@ public actor ChatSession: OutboxSubmitter {
             let resumed = try await resumeForTimeline(api, sessionID)
             transcript.requestResync()
             _ = transcript.reconcile(with: resumed.snapshot)
-            try await adoptTimeline(resumed.snapshot, page: resumed.timeline, api: api, forced: true)
+            try await adoptTimeline(resumed.snapshot, page: resumed.timeline, api: api, forced: true, cause: .resync)
             publishLive()
             counters.resyncDone += 1
             noteStream("resync.done")
@@ -518,7 +527,7 @@ public actor ChatSession: OutboxSubmitter {
             let resolution = try await resolver.open(api, timelineLimit: timelineCapable ? paging.firstPage : nil)
             transcript.requestResync()
             _ = transcript.reconcile(with: resolution.snapshot)
-            try await adoptTimeline(resolution.snapshot, page: resolution.timeline, api: api, forced: true)
+            try await adoptTimeline(resolution.snapshot, page: resolution.timeline, api: api, forced: true, cause: .reconnect)
             return
         }
         let target = BotChatResolver.target(of: row)
@@ -526,7 +535,7 @@ public actor ChatSession: OutboxSubmitter {
             let resumed = try await resumeForTimeline(api, target)
             transcript.requestResync()
             _ = transcript.reconcile(with: resumed.snapshot)
-            try await adoptTimeline(resumed.snapshot, page: resumed.timeline, api: api, forced: true)
+            try await adoptTimeline(resumed.snapshot, page: resumed.timeline, api: api, forced: true, cause: .reconnect)
             return
         }
         let since = try await api.eventsSince(sessionID: target, lastSequence: cursor.lastSequence, replayEpoch: cursor.replayEpoch)
@@ -535,7 +544,7 @@ public actor ChatSession: OutboxSubmitter {
             let resumed = try await resumeForTimeline(api, target)
             transcript.requestResync()
             _ = transcript.reconcile(with: resumed.snapshot)
-            try await adoptTimeline(resumed.snapshot, page: resumed.timeline, api: api, forced: true)
+            try await adoptTimeline(resumed.snapshot, page: resumed.timeline, api: api, forced: true, cause: .reconnect)
             return
         }
         for raw in since.events {
@@ -546,20 +555,22 @@ public actor ChatSession: OutboxSubmitter {
         }
         let resumed = try await resumeForTimeline(api, target)
         _ = transcript.reconcile(with: resumed.snapshot)
-        try await adoptTimeline(resumed.snapshot, page: resumed.timeline, api: api, forced: false)
+        try await adoptTimeline(resumed.snapshot, page: resumed.timeline, api: api, forced: false, cause: .reconnect)
     }
 
     private func resumeForTimeline(_ api: SessionAPI, _ sessionID: String) async throws -> TimelineResume {
         try await api.resumeTimeline(sessionID: sessionID, timelineLimit: paging.firstPage)
     }
 
-    private func adoptTimeline(_ snapshot: SessionSnapshot, page: TimelinePageWire?, api: SessionAPI, forced: Bool) async throws {
+    private func adoptTimeline(_ snapshot: SessionSnapshot, page: TimelinePageWire?, api: SessionAPI, forced: Bool, cause: BlackBoxPageCause) async throws {
         if forced { timeline.forceLive(snapshot) } else { timeline.adoptLive(snapshot) }
         guard timelineCapable else {
             timeline.mergeNewest(TimelinePageWire(entries: Timeline.legacyEntries(snapshot.messages), older: nil, revision: ""))
+            blackBox?.page(cause, rows: snapshot.messages.count)
             return
         }
         try await mergeNewest(page ?? TimelinePageWire(entries: [], older: nil, revision: ""), api: api, sessionID: snapshot.sessionID)
+        blackBox?.page(cause, rows: page?.entries.count ?? 0)
     }
 
     private func mergeNewest(_ page: TimelinePageWire, api: SessionAPI, sessionID: String) async throws {
@@ -596,6 +607,7 @@ public actor ChatSession: OutboxSubmitter {
                 let page = try await api.timelinePage(sessionID: sessionID, before: nil, limit: paging.firstPage)
                 guard !closing else { break }
                 try await mergeNewest(page, api: api, sessionID: sessionID)
+                blackBox?.page(.refresh, rows: page.entries.count)
                 publishTimeline()
             } catch {
                 diagnostics.debug("chat", "newest timeline page unavailable: \(Diagnostics.describe(error))")
@@ -724,7 +736,10 @@ public actor ChatSession: OutboxSubmitter {
     private func performOlderFetch(api: SessionAPI, sessionID: String, cursor: String) async -> OlderFetch {
         do {
             let page = try await api.timelinePage(sessionID: sessionID, before: cursor, limit: paging.olderPage)
-            if timeline.prepend(page, requested: cursor) { publishTimeline() }
+            if timeline.prepend(page, requested: cursor) {
+                blackBox?.page(.older, rows: page.entries.count)
+                publishTimeline()
+            }
             return .loaded
         } catch let error as GatewayTransportError where error.isCursorStale {
             diagnostics.info("chat", "older cursor went stale; reloading the newest page")
@@ -772,6 +787,7 @@ public actor ChatSession: OutboxSubmitter {
     }
 
     private func setPhase(_ next: ChatPhase) {
+        noteConnection(next)
         phase = next
         updateHub.yield(.phase(next))
         notifyWaiters()
@@ -788,6 +804,7 @@ public actor ChatSession: OutboxSubmitter {
         reportIgnoredPrompts()
         if let cursor = transcript.cursor {
             phase = .live(lastSequence: cursor.lastSequence, replayEpoch: cursor.replayEpoch)
+            noteConnection(phase)
             updateHub.yield(.phase(phase))
         }
         publishTimeline()

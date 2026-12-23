@@ -1,5 +1,6 @@
 #if os(macOS)
 import AppKit
+import PalBlackBox
 import PalChat
 import PalDesign
 import SwiftUI
@@ -66,13 +67,19 @@ final class ComposerNSTextView: NSTextView, ComposerNativeText {
 
     override func becomeFirstResponder() -> Bool {
         let accepted = super.becomeFirstResponder()
-        if accepted { focusChanged(true) }
+        if accepted {
+            BlackBox.shared.focus(input: BlackBoxInput.composer)
+            focusChanged(true)
+        }
         return accepted
     }
 
     override func resignFirstResponder() -> Bool {
         let resigned = super.resignFirstResponder()
-        if resigned { focusChanged(false) }
+        if resigned {
+            BlackBox.shared.focus(input: nil)
+            focusChanged(false)
+        }
         return resigned
     }
 
@@ -99,6 +106,7 @@ final class ComposerNSTextView: NSTextView, ComposerNativeText {
     }
 
     override func mouseDown(with event: NSEvent) {
+        BlackBox.shared.tap(input: BlackBoxInput.composer)
         if let path = openablePath(at: convert(event.locationInWindow, from: nil)) {
             openReference(path)
             return

@@ -1,4 +1,5 @@
 import Foundation
+import PalBlackBox
 import PalDiagnostics
 import PalProtocol
 
@@ -35,6 +36,7 @@ public actor SessionHub: OutboxSubmitter {
     private let pool: WarmSessionPool?
     private let warmWindow: Duration
     private let diagnostics: Diagnostics
+    private let blackBox: BlackBox?
     private var current: ChatSession?
     private var holders = 0
     private var coolDownTask: Task<Void, Never>?
@@ -45,7 +47,8 @@ public actor SessionHub: OutboxSubmitter {
         store: (any TimelineStore)? = nil,
         pool: WarmSessionPool? = nil,
         warmWindow: Duration = SessionHub.warmWindow,
-        diagnostics: Diagnostics = .silent
+        diagnostics: Diagnostics = .silent,
+        blackBox: BlackBox? = nil
     ) {
         self.profile = profile
         self.connector = connector
@@ -53,13 +56,14 @@ public actor SessionHub: OutboxSubmitter {
         self.pool = pool
         self.warmWindow = warmWindow
         self.diagnostics = diagnostics
+        self.blackBox = blackBox
     }
 
     public func acquire() async -> ChatSession {
         holders += 1
         coolDownTask?.cancel()
         coolDownTask = nil
-        let session = current ?? ChatSession(profile: profile, connector: connector, store: store, diagnostics: diagnostics)
+        let session = current ?? ChatSession(profile: profile, connector: connector, store: store, diagnostics: diagnostics, blackBox: blackBox)
         current = session
         await session.setWatching(true)
         await pool?.unpark(self)
