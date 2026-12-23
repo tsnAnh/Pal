@@ -5,7 +5,7 @@ enum ZoomSource: Hashable {
     case room(id: String)
     case botProfile(botName: String)
     case roomDetails(id: String)
-    case thread(id: String, exchangeID: String?)
+    case thread(id: String, rowID: String)
     case image(attachmentID: String)
     case video(attachmentID: String)
     case document(attachmentID: String)
@@ -16,7 +16,7 @@ enum ZoomSource: Hashable {
         case .chat(let name): self = .chat(botName: name)
         case .room(let id): self = .room(id: id)
         case .botProfile(let name): self = .botProfile(botName: name)
-        case .botThread(let thread): self = .thread(id: thread.threadID, exchangeID: thread.focusExchangeID)
+        case .botThread(let thread): self = .thread(id: thread.threadID, rowID: thread.sourceRowID)
         case .library, .routines, .computer, .slack, .discord, .telegram, .messagingSettings, .channels,
              .botModel, .botKeys, .botVault, .kanban:
             return nil

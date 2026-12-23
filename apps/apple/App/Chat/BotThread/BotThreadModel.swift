@@ -8,6 +8,7 @@ struct BotThreadRoute: Hashable {
     let botName: String
     let threadID: String
     let focusExchangeID: String?
+    let sourceRowID: String
 }
 
 enum BotThreadLoadState: Equatable {

@@ -6,6 +6,7 @@ import PalProtocol
 
 enum ChatNotice: Equatable {
     case botMessage(BotSender, body: String)
+    case botExchange(BotExchange)
 }
 
 enum ChatRowGap: Equatable {

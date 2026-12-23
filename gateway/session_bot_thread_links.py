@@ -5,7 +5,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Optional, Sequence
 
-from tools.bot_dm_wire import DeliveryKey, ack_deliveries
+from tools.bot_dm_wire import DeliveryKey, ack_deliveries, split_sender_stamp
 from tools.bot_thread_identity import CounterpartRef
 from tools.bot_thread_ledger import Direction, ExchangeKey, LedgerExchange, exchanges_by_id
 
@@ -31,6 +31,11 @@ class ChatRow:
     @property
     def is_human(self) -> bool:
         return self.role == "user" and not self.display_kind
+
+    @property
+    def is_bot_message(self) -> bool:
+        return (self.role == "user" and DeliveryKey.from_request_id(self.platform_message_id) is not None
+                and split_sender_stamp(self.probe) is not None)
 
 
 @dataclass(slots=True)
@@ -105,7 +110,7 @@ def _index(rows: Sequence[ChatRow]) -> _RowIndex:
 def _turn_rows(rows: Sequence[ChatRow], start: ChatRow, anchors: set[int]) -> list[ChatRow]:
     covered = []
     for row in rows[start.position + 1:]:
-        if row.role == "user" and DeliveryKey.from_request_id(row.platform_message_id) is None:
+        if row.role == "user" and not row.is_bot_message:
             break
         if row.position not in anchors:
             covered.append(row)

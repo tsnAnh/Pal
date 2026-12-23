@@ -90,7 +90,7 @@ struct ChatRowView: View {
             NoticeRow(notice: notice, avatars: model.avatars, highlight: findQuery, isCurrentMatch: isCurrentMatch)
         case .botThread(let link):
             BotThreadLinkRow(link: link, avatars: model.avatars) { openThread(link) }
-                .zoomSource(.thread(id: link.threadID, exchangeID: link.exchangeID))
+                .zoomSource(.thread(id: link.threadID, rowID: row.id))
         case .imageGeneration(let generation):
             GeneratedImageRow(generation: generation)
                 .environment(\.chatImageLoader, model.imageLoader)
@@ -196,20 +196,31 @@ struct NoticeRow: View {
 
     private var sender: BotThreadParticipant {
         switch notice {
-        case .botMessage(let sender, _):
-            BotThreadParticipant(key: sender.handle, isSelf: false, localProfile: sender.handle, displayName: sender.name, handle: sender.handle)
+        case .botMessage(let sender, _): Self.participant(sender)
+        case .botExchange(let exchange): Self.participant(exchange.sender)
         }
     }
 
+    private var prefix: String {
+        switch notice {
+        case .botMessage: BotThreadChip.prefix(kind: .messageFrom, count: 1)
+        case .botExchange(let exchange): BotThreadChip.prefix(kind: exchange.kind, count: exchange.count)
+        }
+    }
+
+    private static func participant(_ sender: BotSender) -> BotThreadParticipant {
+        BotThreadParticipant(key: sender.handle, isSelf: false, localProfile: sender.handle, displayName: sender.name, handle: sender.handle)
+    }
+
     var body: some View {
-        BotThreadChip(prefix: String(localized: "Message from"), participant: sender, avatars: avatars)
+        BotThreadChip(prefix: prefix, participant: sender, avatars: avatars)
             .foregroundStyle(highlightMark?.ink ?? Color(theme.palette.textSecondary))
             .padding(.vertical, 4)
             .padding(.horizontal, 10)
             .background(highlightMark?.fill ?? .clear, in: Capsule())
             .chatRowFrame(for: .system)
             .accessibilityElement(children: .ignore)
-            .accessibilityLabel(Text("\(String(localized: "Message from")) \(sender.displayName)"))
+            .accessibilityLabel(Text("\(prefix) \(sender.displayName)"))
             .accessibilityIdentifier("inboundNotice")
     }
 
@@ -225,6 +236,11 @@ struct BotThreadChip: View {
     let prefix: String
     let participant: BotThreadParticipant
     let avatars: ParticipantAvatars
+
+    static func prefix(kind: BotThreadLink.Kind, count: Int) -> String {
+        if count > 1 { return String(localized: "\(count) messages with") }
+        return kind == .messaged ? String(localized: "Message to") : String(localized: "Message from")
+    }
 
     var body: some View {
         HStack(spacing: 7) {
@@ -243,10 +259,7 @@ struct BotThreadLinkRow: View {
 
     @Environment(\.hermesTheme) private var theme
 
-    private var prefix: String {
-        if link.count > 1 { return String(localized: "\(link.count) messages with") }
-        return link.kind == .messaged ? String(localized: "Messaged") : String(localized: "Message from")
-    }
+    private var prefix: String { BotThreadChip.prefix(kind: link.kind, count: link.count) }
 
     var body: some View {
         Button(action: open) {

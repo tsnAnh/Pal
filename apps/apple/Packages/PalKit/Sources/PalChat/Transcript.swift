@@ -50,7 +50,7 @@ public struct TranscriptItem: Sendable, Hashable, Identifiable {
         case clarifyAnswered(ClarifyRecord)
         case clarify(PromptCard)
         case secureForm(SecureFormCard)
-        case botThread(BotThreadLink)
+        case botThread(BotThreadLink), botExchange(BotExchange)
         case connection(ConnectionCard), noProvider
     }
 
@@ -237,7 +237,7 @@ public struct Transcript: Sendable, Equatable {
             case .tool(let call): Summary.Entry(kind: "tool", text: call.name)
             case .clarifyAnswered(let record): Summary.Entry(kind: "clarify-answered", text: record.summaryText)
             case .clarify(let card): card.isSettled ? nil : Summary.Entry(kind: "clarify", text: card.prompt.question ?? "")
-            case .botThread, .noProvider, .secureForm: nil
+            case .botThread, .botExchange, .noProvider, .secureForm: nil
             case .connection(let card): Summary.Entry(kind: "connection", text: card.operation.targets.map(\.name).joined(separator: ", "))
             }
         })

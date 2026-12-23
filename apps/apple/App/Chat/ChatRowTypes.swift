@@ -108,6 +108,7 @@ extension ChatRow.Kind {
         switch content {
         case .connection(let card): .connection(card)
         case .secureForm(let card): .secureForm(card)
+        case .botExchange(let exchange): .notice(.botExchange(exchange))
         default: nil
         }
     }
