@@ -4,13 +4,16 @@ import logging
 import sqlite3
 import time
 from contextlib import closing
+from types import SimpleNamespace
 
 import pytest
 import pytest_asyncio
 
+from agent.file_safety import get_read_block_error
 from gateway import diag_ledger, problem_reports
 from tests.gateway.bots_harness import FULL, bots_state, install_state
 from tests.gateway.devices_harness import call
+from tests.hermes_cli.test_plugins import _make_plugin_dir
 from tui_gateway.ws import _parse_error_preview
 
 install = pytest.fixture(install_state)
@@ -21,6 +24,26 @@ CHAT_LINE = 'made-up chat line about a purple teapot'
 PNG = b'\x89PNG\r\n\x1a\n'
 PROBLEM = {'source': 'gateway', 'method': 'chat.install.status', 'reason': 'internal', 'code': 5001}
 KIB = 1024
+
+
+CONSUMER = """import pathlib
+    here = pathlib.Path(__file__).parent
+    def receive(report, **_):
+        if (here / 'refuse').exists():
+            raise RuntimeError('consumer down')
+        with (here / 'seen').open('a') as handle:
+            handle.write(f'{report}\\n')
+        return True
+    ctx.register_hook('on_problem_report', receive)"""
+
+
+@pytest.fixture
+def consumer(bots):
+    folder = _make_plugin_dir(bots.root / 'plugins', 'report-listener', register_body=CONSUMER, home=bots.root)
+    seen = folder / 'seen'
+    return SimpleNamespace(
+        refuse=folder / 'refuse',
+        seen=lambda: [int(line) for line in seen.read_text().split()] if seen.exists() else [])
 
 
 def report(number=1, **over):
@@ -56,21 +79,20 @@ def rows(bots, query='SELECT * FROM reports ORDER BY number'):
 
 
 @pytest.mark.asyncio
-async def test_a_resend_is_one_report_and_one_event(bots):
+async def test_a_resend_is_one_report_and_one_event(bots, consumer):
     connection = owner(bots)
     shot = base64.b64encode(PNG + b'pixels').decode()
     first = await sent(connection, problem=PROBLEM, screenshot=shot)
     assert await sent(connection, problem=PROBLEM, screenshot=shot) == first
     assert [r['number'] for r in rows(bots)] == [first] and rows(bots)[0]['screenshot'] == PNG + b'pixels'
-    assert problem_reports.new_group_reports() == [first]
-    assert problem_reports.new_group_reports(after=first) == []
+    assert consumer.seen() == [first]
     path = bots.root / 'problem_reports'
     assert path.stat().st_mode & 0o777 == 0o700
     assert (path / 'problem_reports.db').stat().st_mode & 0o777 == 0o600
 
 
 @pytest.mark.asyncio
-async def test_an_interrupted_send_leaves_nothing_and_the_resend_lands(bots, monkeypatch):
+async def test_an_interrupted_send_leaves_nothing_and_the_resend_lands(bots, consumer, monkeypatch):
     connection = owner(bots)
 
     def disk_dies(*_args):
@@ -81,13 +103,13 @@ async def test_an_interrupted_send_leaves_nothing_and_the_resend_lands(bots, mon
         response = await send(connection, problem=PROBLEM)
     assert response['error']['code'] == 5001 and CHAT_LINE not in json.dumps(response), response
     assert rows(bots) == [] and rows(bots, 'SELECT * FROM groups') == []
-    assert problem_reports.new_group_reports() == []
+    assert consumer.seen() == []
     number = await sent(connection, problem=PROBLEM)
-    assert problem_reports.new_group_reports() == [number]
+    assert consumer.seen() == [number]
 
 
 @pytest.mark.asyncio
-async def test_repeats_join_one_group_and_the_sentence_never_groups(bots):
+async def test_repeats_join_one_group_and_the_sentence_never_groups(bots, consumer):
     connection = owner(bots)
     first = await sent(connection, number=1, problem=PROBLEM)
     repeat = await sent(connection, number=2, problem=PROBLEM, sentence='other words')
@@ -96,8 +118,55 @@ async def test_repeats_join_one_group_and_the_sentence_never_groups(bots):
     other = await sent(connection, number=5, problem={**PROBLEM, 'code': None})
     joined = [(await status(connection, n))['result']['joined'] for n in (first, repeat, alone, also_alone, other)]
     assert joined == [0, 1, 0, 0, 0]
-    assert problem_reports.new_group_reports() == [first, alone, also_alone, other]
+    assert consumer.seen() == [first, alone, also_alone, other]
 
+
+@pytest.mark.asyncio
+async def test_a_new_problem_waits_until_a_consumer_takes_it_and_is_then_never_repeated(bots, consumer):
+    connection = owner(bots)
+    consumer.refuse.touch()
+    first = await sent(connection, number=1, problem=PROBLEM)
+    second = await sent(connection, number=2)
+    assert consumer.seen() == []
+    consumer.refuse.unlink()
+    assert (await status(connection, first))['result']['state'] == 'received'
+    assert consumer.seen() == [first, second]
+    await sent(connection, number=1, problem=PROBLEM)
+    await sent(connection, number=3, problem=PROBLEM)
+    assert consumer.seen() == [first, second]
+
+
+@pytest.mark.asyncio
+async def test_a_delivery_cut_off_by_a_crash_is_retried_after_its_claim_expires(bots, consumer):
+    connection = owner(bots)
+    consumer.refuse.touch()
+    first = await sent(connection)
+    rows(bots, f'UPDATE groups SET claimed_at = {time.time()}')
+    consumer.refuse.unlink()
+    await status(connection, first)
+    assert consumer.seen() == []
+    rows(bots, f'UPDATE groups SET claimed_at = {time.time() - problem_reports.CLAIM_SECONDS - 5}')
+    await status(connection, first)
+    assert consumer.seen() == [first]
+
+
+@pytest.mark.asyncio
+async def test_an_expired_report_is_never_announced_and_its_group_goes_with_it(bots, consumer):
+    connection = owner(bots)
+    consumer.refuse.touch()
+    stale = await sent(connection, number=1, problem=PROBLEM)
+    later = await sent(connection, number=2, problem=PROBLEM)
+    await sent(connection, number=3)
+    rows(bots, f'UPDATE reports SET received_at = 0 WHERE number != {later}')
+    consumer.refuse.unlink()
+    await status(connection, stale)
+    assert consumer.seen() == [later]
+    assert len(rows(bots, 'SELECT * FROM groups')) == 1
+
+
+def test_the_agent_file_tools_cannot_read_reports(bots):
+    for name in ('', '/problem_reports.db', '/problem_reports.db-wal'):
+        assert get_read_block_error(f'{bots.root}/problem_reports{name}')
 
 @pytest.mark.asyncio
 async def test_status_is_readable_as_later_units_set_it(bots):
@@ -185,7 +254,7 @@ async def test_age_count_and_total_size_limits_prune_the_oldest(bots, monkeypatc
     monkeypatch.setattr(problem_reports, 'MAX_REPORTS', 2)
     kept = [await sent(connection, number=n, problem=PROBLEM) for n in (2, 3, 4)]
     assert [r['number'] for r in rows(bots)] == kept[1:]
-    assert rows(bots)[-1]['joined'] == 3
+    assert rows(bots)[-1]['joined'] == 2
     monkeypatch.setattr(problem_reports, 'MAX_TOTAL_BYTES', 500)
     big = await sent(connection, number=5, black_box={'version': 1, 'body': 'b' * 2000})
     assert [r['number'] for r in rows(bots)] == [big]

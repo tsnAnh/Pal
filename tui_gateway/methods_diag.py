@@ -65,6 +65,17 @@ def _problem_storage_failure(rid, exc: Exception):
     return _err(rid, 5001, "storage_unavailable", data={"reason": "internal"})
 
 
+def _announce_problem_reports() -> None:
+    import sqlite3
+    from gateway import problem_reports
+    from hermes_cli.plugins import invoke_hook
+    try:
+        with _session_profile_runtime_scope({"profile_home": None}):
+            problem_reports.announce(lambda number: bool(invoke_hook("on_problem_report", report=number)))
+    except (sqlite3.Error, OSError) as exc:
+        logger.warning("could not announce problem reports (%s)", type(exc).__name__)
+
+
 @method("diag.recent")
 def _(rid, params: dict) -> dict:
     if refusal := _diag_refusal(rid):
@@ -112,6 +123,7 @@ def _(rid, params: dict) -> dict:
         number = problem_reports.submit(report)
     except (sqlite3.Error, OSError, problem_reports.RedactionUnavailable) as exc:
         return _problem_storage_failure(rid, exc)
+    _announce_problem_reports()
     return _ok(rid, {"report": number})
 
 
@@ -130,6 +142,7 @@ def _(rid, params: dict) -> dict:
         found = problem_reports.status(parsed.report)
     except (sqlite3.Error, OSError) as exc:
         return _problem_storage_failure(rid, exc)
+    _announce_problem_reports()
     if found is None:
         return _err(rid, 4404, "No such report", data={"reason": "not_found"})
     return _ok(rid, asdict(found))

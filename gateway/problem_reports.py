@@ -4,6 +4,7 @@ import json
 import os
 import sqlite3
 import time
+from collections.abc import Callable
 from contextlib import AbstractContextManager
 from dataclasses import dataclass
 from enum import StrEnum
@@ -18,6 +19,7 @@ MAX_BLACK_BOX_BYTES = 1024 * 1024
 MAX_CHAT_BYTES = 256 * 1024
 MAX_SCREENSHOT_BYTES = 4 * 1024 * 1024
 MAX_WORKAROUND_CHARS = 500
+CLAIM_SECONDS = 10 * 60
 
 _SCHEMA = """
 PRAGMA secure_delete=ON;
@@ -41,8 +43,9 @@ CREATE TABLE IF NOT EXISTS reports (
 CREATE TABLE IF NOT EXISTS groups (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     problem TEXT UNIQUE,
-    first_report INTEGER,
-    total INTEGER NOT NULL DEFAULT 0
+    total INTEGER NOT NULL DEFAULT 0,
+    announced INTEGER NOT NULL DEFAULT 0,
+    claimed_at REAL
 );
 """
 
@@ -88,7 +91,7 @@ class Status:
     received_at: float
 
 
-def _open(root: Path | None, *, immediate: bool = True) -> AbstractContextManager[sqlite3.Connection]:
+def _open(root: Path | None) -> AbstractContextManager[sqlite3.Connection]:
     from hermes_cli.sqlite_util import open_db, transaction
     from hermes_constants import ensure_private_store, get_default_hermes_root
 
@@ -100,7 +103,7 @@ def _open(root: Path | None, *, immediate: bool = True) -> AbstractContextManage
     os.chmod(path, 0o600)
     conn = open_db(path, db_label=DB_NAME, busy_timeout_ms=5_000,
                    initialize=lambda c: c.executescript(_SCHEMA))
-    return transaction(conn, immediate=immediate)
+    return transaction(conn, immediate=True)
 
 
 def _mask(text: str) -> str:
@@ -119,6 +122,7 @@ def _prune(conn: sqlite3.Connection, keep: int) -> None:
     conn.execute("DELETE FROM reports WHERE number != ? AND number IN (SELECT number FROM "
                  "(SELECT number, SUM(bytes) OVER (ORDER BY number DESC) AS held FROM reports) WHERE held > ?)",
                  (keep, MAX_TOTAL_BYTES))
+    conn.execute("DELETE FROM groups WHERE id NOT IN (SELECT group_id FROM reports)")
 
 
 def submit(report: Report, *, root: Path | None = None) -> int:
@@ -141,8 +145,7 @@ def submit(report: Report, *, root: Path | None = None) -> int:
             "black_box_version, black_box, chat, screenshot) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
             (report.key, time.time(), group_id, joined, State.RECEIVED, size, sentence, device, app_version,
              report.black_box_version, black_box, chat, report.screenshot)).lastrowid
-        conn.execute("UPDATE groups SET total = total + 1, first_report = COALESCE(first_report, ?) WHERE id = ?",
-                     (number, group_id))
+        conn.execute("UPDATE groups SET total = total + 1 WHERE id = ?", (group_id,))
         _prune(conn, number)
         return number
 
@@ -164,8 +167,25 @@ def set_status(number: int, state: State, workaround: str | None = None, *, root
                             (State(state), masked, number)).rowcount == 1
 
 
-def new_group_reports(after: int = 0, *, root: Path | None = None) -> list[int]:
-    with _open(root, immediate=False) as conn:
-        rows = conn.execute("SELECT first_report FROM groups WHERE first_report > ? ORDER BY first_report",
-                            (after,)).fetchall()
-    return [row["first_report"] for row in rows]
+def _claim_next(root: Path | None) -> tuple[int, int] | None:
+    with _open(root) as conn:
+        group = conn.execute("SELECT id, claimed_at FROM groups WHERE announced = 0 ORDER BY id LIMIT 1").fetchone()
+        now = time.time()
+        if group is None or (group["claimed_at"] is not None and group["claimed_at"] > now - CLAIM_SECONDS):
+            return None
+        conn.execute("UPDATE groups SET claimed_at = ? WHERE id = ?", (now, group["id"]))
+        number = conn.execute("SELECT MIN(number) FROM reports WHERE group_id = ?", (group["id"],)).fetchone()[0]
+    return group["id"], number
+
+
+def announce(deliver: Callable[[int], bool], *, root: Path | None = None) -> None:
+    while claimed := _claim_next(root):
+        group_id, number = claimed
+        accepted = False
+        try:
+            accepted = deliver(number)
+        finally:
+            with _open(root) as conn:
+                conn.execute("UPDATE groups SET announced = ?, claimed_at = NULL WHERE id = ?", (accepted, group_id))
+        if not accepted:
+            return
