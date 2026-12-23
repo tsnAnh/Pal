@@ -2149,6 +2149,42 @@
       }
     },
     {
+      "name": "diag.problem.send",
+      "summary": "Store a problem report privately and answer its number. The same key sends one report. black_box.chat is kept only with include_chat; secrets are masked; screenshot is base64 PNG or JPEG. Owner only.",
+      "params": [
+        {
+          "name": "params",
+          "schema": {
+            "$ref": "#/components/schemas/DiagProblemSendParams"
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "$ref": "#/components/schemas/DiagProblemSendResult"
+        }
+      }
+    },
+    {
+      "name": "diag.problem.status",
+      "summary": "Where a problem report stands: state, how many earlier reports of the same problem it joined, and an optional workaround. An unknown or expired number answers not_found. Owner only.",
+      "params": [
+        {
+          "name": "params",
+          "schema": {
+            "$ref": "#/components/schemas/DiagProblemStatusParams"
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "$ref": "#/components/schemas/DiagProblemStatusResult"
+        }
+      }
+    },
+    {
       "name": "diag.recent",
       "summary": "Recent failed RPCs from the gateway's failure ledger, newest first: method, code, reason, device, app build, gateway version, trace and time. minutes is clamped to 1..10080 and limit to 1..200. Owner only.",
       "params": [
@@ -27951,6 +27987,216 @@
           "source"
         ],
         "title": "DiagFault",
+        "type": "object"
+      },
+      "DiagProblemBlackBox": {
+        "additionalProperties": false,
+        "properties": {
+          "version": {
+            "const": 1,
+            "title": "Version",
+            "type": "integer"
+          },
+          "body": {
+            "maxLength": 1048576,
+            "title": "Body",
+            "type": "string"
+          },
+          "chat": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Chat"
+          }
+        },
+        "required": [
+          "version",
+          "body"
+        ],
+        "title": "DiagProblemBlackBox",
+        "type": "object"
+      },
+      "DiagProblemKey": {
+        "additionalProperties": false,
+        "properties": {
+          "source": {
+            "pattern": "^[A-Za-z0-9._:/-]{1,128}$",
+            "title": "Source",
+            "type": "string"
+          },
+          "method": {
+            "pattern": "^[A-Za-z0-9._:/-]{1,128}$",
+            "title": "Method",
+            "type": "string"
+          },
+          "reason": {
+            "pattern": "^[A-Za-z0-9._:/-]{1,128}$",
+            "title": "Reason",
+            "type": "string"
+          },
+          "code": {
+            "anyOf": [
+              {
+                "exclusiveMaximum": 9223372036854775808,
+                "minimum": -9223372036854775808,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Code"
+          }
+        },
+        "required": [
+          "source",
+          "method",
+          "reason"
+        ],
+        "title": "DiagProblemKey",
+        "type": "object"
+      },
+      "DiagProblemSendParams": {
+        "additionalProperties": false,
+        "properties": {
+          "key": {
+            "pattern": "^[A-Za-z0-9-]{16,64}$",
+            "title": "Key",
+            "type": "string"
+          },
+          "sentence": {
+            "default": "",
+            "maxLength": 2000,
+            "title": "Sentence",
+            "type": "string"
+          },
+          "device": {
+            "maxLength": 128,
+            "title": "Device",
+            "type": "string"
+          },
+          "app_version": {
+            "maxLength": 64,
+            "title": "App Version",
+            "type": "string"
+          },
+          "black_box": {
+            "$ref": "#/components/schemas/DiagProblemBlackBox"
+          },
+          "include_chat": {
+            "default": false,
+            "title": "Include Chat",
+            "type": "boolean"
+          },
+          "screenshot": {
+            "anyOf": [
+              {
+                "maxLength": 5592408,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Screenshot"
+          },
+          "problem": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/DiagProblemKey"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null
+          }
+        },
+        "required": [
+          "key",
+          "device",
+          "app_version",
+          "black_box"
+        ],
+        "title": "DiagProblemSendParams",
+        "type": "object"
+      },
+      "DiagProblemSendResult": {
+        "additionalProperties": false,
+        "properties": {
+          "report": {
+            "title": "Report",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "report"
+        ],
+        "title": "DiagProblemSendResult",
+        "type": "object"
+      },
+      "DiagProblemStatusParams": {
+        "additionalProperties": false,
+        "properties": {
+          "report": {
+            "exclusiveMaximum": 9223372036854775808,
+            "minimum": 1,
+            "title": "Report",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "report"
+        ],
+        "title": "DiagProblemStatusParams",
+        "type": "object"
+      },
+      "DiagProblemStatusResult": {
+        "additionalProperties": false,
+        "properties": {
+          "report": {
+            "title": "Report",
+            "type": "integer"
+          },
+          "state": {
+            "$ref": "#/components/schemas/State"
+          },
+          "joined": {
+            "title": "Joined",
+            "type": "integer"
+          },
+          "workaround": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Workaround"
+          },
+          "received_at": {
+            "title": "Received At",
+            "type": "number"
+          }
+        },
+        "required": [
+          "report",
+          "state",
+          "joined",
+          "received_at"
+        ],
+        "title": "DiagProblemStatusResult",
         "type": "object"
       },
       "DiagRecentParams": {
@@ -65278,6 +65524,16 @@
         "title": "StagedFileUpload",
         "type": "object"
       },
+      "State": {
+        "enum": [
+          "received",
+          "reproduced",
+          "fixing",
+          "new_build"
+        ],
+        "title": "State",
+        "type": "string"
+      },
       "StatusUpdatePayload": {
         "additionalProperties": false,
         "description": "``server._status_update`` and the direct emitters (goal / loop / heartbeat / process).",
@@ -72546,6 +72802,42 @@
         "name": "result",
         "schema": {
           "$ref": "#/components/schemas/DevicesListResult"
+        }
+      }
+    },
+    {
+      "name": "diag.problem.send",
+      "summary": "Store a problem report privately and answer its number. The same key sends one report. black_box.chat is kept only with include_chat; secrets are masked; screenshot is base64 PNG or JPEG. Owner only.",
+      "params": [
+        {
+          "name": "params",
+          "schema": {
+            "$ref": "#/components/schemas/DiagProblemSendParams"
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "$ref": "#/components/schemas/DiagProblemSendResult"
+        }
+      }
+    },
+    {
+      "name": "diag.problem.status",
+      "summary": "Where a problem report stands: state, how many earlier reports of the same problem it joined, and an optional workaround. An unknown or expired number answers not_found. Owner only.",
+      "params": [
+        {
+          "name": "params",
+          "schema": {
+            "$ref": "#/components/schemas/DiagProblemStatusParams"
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "$ref": "#/components/schemas/DiagProblemStatusResult"
         }
       }
     },

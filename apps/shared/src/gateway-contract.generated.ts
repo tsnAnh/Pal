@@ -2491,6 +2491,41 @@ export interface DiagReportParams {
 export interface DiagReportResult {
   recorded: boolean
 }
+export interface DiagProblemSendParams {
+  key: string
+  sentence?: string
+  device: string
+  app_version: string
+  black_box: DiagProblemBlackBox
+  include_chat?: boolean
+  screenshot?: string | null
+  problem?: DiagProblemKey | null
+}
+export interface DiagProblemBlackBox {
+  version: 1
+  body: string
+  chat?: string | null
+}
+export interface DiagProblemKey {
+  source: string
+  method: string
+  reason: string
+  code?: number | null
+}
+export interface DiagProblemSendResult {
+  report: number
+}
+export interface DiagProblemStatusParams {
+  report: number
+}
+export interface DiagProblemStatusResult {
+  report: number
+  state: State
+  joined: number
+  workaround?: string | null
+  received_at: number
+}
+export type State = 'received' | 'reproduced' | 'fixing' | 'new_build'
 /** ``bots/desktop/runtime.py::DesktopStatus`` plus the lease and the profile it speaks for. Each bot has its own screen and its own Chrome, which runs on a copy of the machine's one master Chrome profile: refreshed from master when that Chrome starts, written back when it exits. ``profile_copy_synced_at`` is the last refresh or write-back (epoch seconds, null before the first). A screen in the bot's own Docker sandbox reports the same: its Chrome runs on the copy, mounted in. ``chrome`` is null when the screen runs in a sandbox that holds no copy (ssh, or a container several profiles share). ``shared_files_path`` is the one files folder every bot on this machine shares (``~``-relative; mounted at ``/bot-computer/files`` in a bot's Docker sandbox), null then too. */
 export interface DisplayStatus {
   profile: string
@@ -9219,6 +9254,10 @@ export interface RpcMethods {
   'delegation.pause': { params: DelegationPauseParams; result: DelegationPauseResult }
   /** Running subagent tree plus the spawn pause flag and limits. */
   'delegation.status': { params: ProfileParams; result: DelegationStatusResult }
+  /** Store a problem report privately and answer its number. The same key sends one report. black_box.chat is kept only with include_chat; secrets are masked; screenshot is base64 PNG or JPEG. Owner only. */
+  'diag.problem.send': { params: DiagProblemSendParams; result: DiagProblemSendResult }
+  /** Where a problem report stands: state, how many earlier reports of the same problem it joined, and an optional workaround. An unknown or expired number answers not_found. Owner only. */
+  'diag.problem.status': { params: DiagProblemStatusParams; result: DiagProblemStatusResult }
   /** Recent failed RPCs from the gateway's failure ledger, newest first: method, code, reason, device, app build, gateway version, trace and time. minutes is clamped to 1..10080 and limit to 1..200. Owner only. */
   'diag.recent': { params: DiagRecentParams; result: DiagRecentResult }
   /** Record a failure the gateway could not see (transport: offline or timed out; decode: an unreadable response) under the app's trace id, with the calling device. method must be a registered method. Owner only. */
@@ -9875,6 +9914,8 @@ export const RPC_METHODS = [
   'decisions.revoke',
   'delegation.pause',
   'delegation.status',
+  'diag.problem.send',
+  'diag.problem.status',
   'diag.recent',
   'diag.report',
   'diagnostics.share_nous',
@@ -10303,6 +10344,10 @@ export interface CanonicalRpcMethods {
   'devices.forget': { params: DevicesForgetParams; result: DevicesForgetResult }
   /** Every device the user has connected on this install, newest first. online is live presence; last_seen_at survives restarts; push_enabled needs a registered token and a configured push provider. */
   'devices.list': { params: DevicesListParams; result: DevicesListResult }
+  /** Store a problem report privately and answer its number. The same key sends one report. black_box.chat is kept only with include_chat; secrets are masked; screenshot is base64 PNG or JPEG. Owner only. */
+  'diag.problem.send': { params: DiagProblemSendParams; result: DiagProblemSendResult }
+  /** Where a problem report stands: state, how many earlier reports of the same problem it joined, and an optional workaround. An unknown or expired number answers not_found. Owner only. */
+  'diag.problem.status': { params: DiagProblemStatusParams; result: DiagProblemStatusResult }
   /** Recent failed RPCs from the gateway's failure ledger, newest first: method, code, reason, device, app build, gateway version, trace and time. minutes is clamped to 1..10080 and limit to 1..200. Owner only. */
   'diag.recent': { params: DiagRecentParams; result: DiagRecentResult }
   /** Record a failure the gateway could not see (transport: offline or timed out; decode: an unreadable response) under the app's trace id, with the calling device. method must be a registered method. Owner only. */
@@ -10606,6 +10651,8 @@ export const CANONICAL_RPC_METHODS = [
   'device_connectors.set',
   'devices.forget',
   'devices.list',
+  'diag.problem.send',
+  'diag.problem.status',
   'diag.recent',
   'diag.report',
   'display.lease.acquire',

@@ -1,0 +1,196 @@
+import base64
+import json
+import logging
+import sqlite3
+import time
+from contextlib import closing
+
+import pytest
+import pytest_asyncio
+
+from gateway import diag_ledger, problem_reports
+from tests.gateway.bots_harness import FULL, bots_state, install_state
+from tests.gateway.devices_harness import call
+from tui_gateway.ws import _parse_error_preview
+
+install = pytest.fixture(install_state)
+bots = pytest_asyncio.fixture(bots_state)
+
+TOKEN = 'ghp_' + 'Zz9fake0' * 5
+CHAT_LINE = 'made-up chat line about a purple teapot'
+PNG = b'\x89PNG\r\n\x1a\n'
+PROBLEM = {'source': 'gateway', 'method': 'chat.install.status', 'reason': 'internal', 'code': 5001}
+KIB = 1024
+
+
+def report(number=1, **over):
+    return {'key': f'report-key-{number:08d}', 'sentence': 'it stopped', 'device': 'Test Phone',
+            'app_version': '1.0 (7)', 'black_box': {'version': 1, 'body': 'made-up box'}, **over}
+
+
+def owner(bots):
+    return bots.connect('default', host=True, capabilities=FULL)
+
+
+async def send(connection, **params):
+    return await call(connection, 'diag.problem.send', report(**params))
+
+
+async def sent(connection, **params):
+    response = await send(connection, **params)
+    assert 'result' in response, response
+    return response['result']['report']
+
+
+async def status(connection, number):
+    return await call(connection, 'diag.problem.status', {'report': number})
+
+
+def rows(bots, query='SELECT * FROM reports ORDER BY number'):
+    path = bots.root / 'problem_reports' / 'problem_reports.db'
+    if not path.exists():
+        return []
+    with closing(sqlite3.connect(path)) as conn, conn:
+        conn.row_factory = sqlite3.Row
+        return [dict(row) for row in conn.execute(query)]
+
+
+@pytest.mark.asyncio
+async def test_a_resend_is_one_report_and_one_event(bots):
+    connection = owner(bots)
+    shot = base64.b64encode(PNG + b'pixels').decode()
+    first = await sent(connection, problem=PROBLEM, screenshot=shot)
+    assert await sent(connection, problem=PROBLEM, screenshot=shot) == first
+    assert [r['number'] for r in rows(bots)] == [first] and rows(bots)[0]['screenshot'] == PNG + b'pixels'
+    assert problem_reports.new_group_reports() == [first]
+    assert problem_reports.new_group_reports(after=first) == []
+    path = bots.root / 'problem_reports'
+    assert path.stat().st_mode & 0o777 == 0o700
+    assert (path / 'problem_reports.db').stat().st_mode & 0o777 == 0o600
+
+
+@pytest.mark.asyncio
+async def test_an_interrupted_send_leaves_nothing_and_the_resend_lands(bots, monkeypatch):
+    connection = owner(bots)
+
+    def disk_dies(*_args):
+        raise sqlite3.OperationalError(CHAT_LINE)
+
+    with monkeypatch.context() as patch:
+        patch.setattr(problem_reports, '_prune', disk_dies)
+        response = await send(connection, problem=PROBLEM)
+    assert response['error']['code'] == 5001 and CHAT_LINE not in json.dumps(response), response
+    assert rows(bots) == [] and rows(bots, 'SELECT * FROM groups') == []
+    assert problem_reports.new_group_reports() == []
+    number = await sent(connection, problem=PROBLEM)
+    assert problem_reports.new_group_reports() == [number]
+
+
+@pytest.mark.asyncio
+async def test_repeats_join_one_group_and_the_sentence_never_groups(bots):
+    connection = owner(bots)
+    first = await sent(connection, number=1, problem=PROBLEM)
+    repeat = await sent(connection, number=2, problem=PROBLEM, sentence='other words')
+    alone = await sent(connection, number=3)
+    also_alone = await sent(connection, number=4)
+    other = await sent(connection, number=5, problem={**PROBLEM, 'code': None})
+    joined = [(await status(connection, n))['result']['joined'] for n in (first, repeat, alone, also_alone, other)]
+    assert joined == [0, 1, 0, 0, 0]
+    assert problem_reports.new_group_reports() == [first, alone, also_alone, other]
+
+
+@pytest.mark.asyncio
+async def test_status_is_readable_as_later_units_set_it(bots):
+    connection = owner(bots)
+    number = await sent(connection)
+    before = (await status(connection, number))['result']
+    assert before == {'report': number, 'state': 'received', 'joined': 0, 'workaround': None,
+                      'received_at': before['received_at']}
+    assert problem_reports.set_status(number, problem_reports.State.FIXING, f'restart, then use {TOKEN}')
+    after = (await status(connection, number))['result']
+    assert after['state'] == 'fixing' and after['workaround'].startswith('restart') and TOKEN not in after['workaround']
+    assert problem_reports.set_status(number, problem_reports.State.NEW_BUILD)
+    assert (await status(connection, number))['result']['workaround'] == after['workaround']
+    missing = await status(connection, number + 1)
+    assert missing['error']['code'] == 4404 and missing['error']['data']['reason'] == 'not_found'
+
+
+@pytest.mark.asyncio
+async def test_only_the_owner_sends_or_reads(bots):
+    for method, params in (('diag.problem.send', report()), ('diag.problem.status', {'report': 1})):
+        refused = await call(bots.connect('alpha'), method, params)
+        assert refused['error']['data']['reason'] == 'owner_only', refused
+    assert rows(bots) == []
+
+
+@pytest.mark.asyncio
+async def test_over_size_and_unknown_shapes_are_refused_and_nothing_is_stored(bots, caplog):
+    caplog.set_level(logging.DEBUG)
+    connection = owner(bots)
+    box = {'version': 1, 'body': 'b'}
+    refused = [
+        {'black_box': {**box, 'body': 'a' * (KIB * KIB + 1)}},
+        {'black_box': {**box, 'body': '\u00e9' * (KIB * KIB // 2 + 1)}},
+        {'black_box': {**box, 'chat': 'c' * (256 * KIB + 1)}, 'include_chat': True},
+        {'black_box': {**box, 'version': 2}},
+        {'sentence': 's' * 2001},
+        {'sentence': '\ud800'},
+        {'screenshot': base64.b64encode(PNG.ljust(4 * KIB * KIB + 1, b'x')).decode()},
+        {'screenshot': base64.b64encode(b'GIF89a').decode()},
+        {'screenshot': 'not base64 ' + CHAT_LINE},
+        {'key': 'short'},
+        {'problem': {**PROBLEM, 'method': CHAT_LINE}},
+        {'unexpected': CHAT_LINE},
+    ]
+    for over in refused:
+        response = await call(connection, 'diag.problem.send', {**report(), **over})
+        assert response['error']['data']['reason'] == 'invalid_params', (list(over), response['error'])
+        assert CHAT_LINE not in json.dumps(response)
+    assert rows(bots) == [] and CHAT_LINE not in caplog.text
+
+
+@pytest.mark.asyncio
+async def test_secrets_and_unsent_chat_reach_neither_the_store_nor_logs(bots, caplog):
+    caplog.set_level(logging.DEBUG)
+    connection = owner(bots)
+    box = {'version': 1, 'body': f'event token={TOKEN} done', 'chat': f'{CHAT_LINE} {TOKEN}'}
+    first = await send(connection, sentence=f'broke with {TOKEN}', device=f'phone {TOKEN}', black_box=box)
+    replies = [first, await status(connection, first['result']['report'])]
+    stored = b''.join(p.read_bytes() for p in (bots.root / 'problem_reports').rglob('*') if p.is_file())
+    assert b'broke with' in stored and b'event token=' in stored
+    for secret in (TOKEN, CHAT_LINE):
+        assert secret.encode() not in stored
+        assert secret not in json.dumps(replies) and secret not in caplog.text
+        assert secret not in json.dumps(diag_ledger.recent(minutes=10, limit=200))
+    assert rows(bots)[0]['chat'] is None
+    await sent(connection, number=2, black_box=box, include_chat=True)
+    kept = rows(bots)[1]['chat']
+    assert CHAT_LINE in kept and TOKEN not in kept
+
+
+@pytest.mark.asyncio
+async def test_a_redactor_failure_stores_nothing(bots, monkeypatch):
+    monkeypatch.setattr('agent.redact.redact_sensitive_text', lambda *a, **k: 1 / 0)
+    response = await send(owner(bots))
+    assert response['error']['code'] == 5001, response
+    assert rows(bots) == []
+
+
+@pytest.mark.asyncio
+async def test_age_count_and_total_size_limits_prune_the_oldest(bots, monkeypatch):
+    connection = owner(bots)
+    stale = await sent(connection, number=1, problem=PROBLEM)
+    rows(bots, f'UPDATE reports SET received_at = {time.time() - problem_reports.RETENTION_SECONDS - 5}')
+    assert (await status(connection, stale))['error']['data']['reason'] == 'not_found'
+    monkeypatch.setattr(problem_reports, 'MAX_REPORTS', 2)
+    kept = [await sent(connection, number=n, problem=PROBLEM) for n in (2, 3, 4)]
+    assert [r['number'] for r in rows(bots)] == kept[1:]
+    assert rows(bots)[-1]['joined'] == 3
+    monkeypatch.setattr(problem_reports, 'MAX_TOTAL_BYTES', 500)
+    big = await sent(connection, number=5, black_box={'version': 1, 'body': 'b' * 2000})
+    assert [r['number'] for r in rows(bots)] == [big]
+
+
+def test_a_malformed_problem_report_frame_is_never_previewed():
+    line = '{"method": "diag.problem.send", "params": {"sentence": "' + CHAT_LINE
+    assert CHAT_LINE not in _parse_error_preview(line)

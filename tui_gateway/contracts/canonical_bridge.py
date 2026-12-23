@@ -37,7 +37,7 @@ BRIDGED = (
     "chat.install.set_icon", "chat.space.leave", "chat.audience.get", "chat.audience.names", "chat.audience.set", "chat.audience.approve", "chat.audience.dismiss", "chat.people.list",
     "chat.channels.spaces", "chat.channels.get", "chat.channels.set", "chat.channels.delete",
     "chat.connection.status", "chat.send_grant.set", "chat.report.get", "chat.report.set", "chat.desk.list", "chat.desk.decide",
-    "diag.recent", "diag.report", "approval.rules.list", "approval.rules.revoke", "decisions.list", "decisions.revoke",
+    "diag.recent", "diag.report", "diag.problem.send", "diag.problem.status", "approval.rules.list", "approval.rules.revoke", "decisions.list", "decisions.revoke",
     "webapp.public_url.get", "webapp.public_url.set", "webapp.public_url.check",
 )
 
