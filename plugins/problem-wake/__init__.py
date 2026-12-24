@@ -10,6 +10,10 @@ import logging
 import time
 import urllib.request
 
+from hermes_cli.config import cfg_get, load_config_readonly
+from hermes_constants import get_hermes_home
+from utils import read_json_or_empty
+
 logger = logging.getLogger(__name__)
 
 ROUTE = "problem-report"
@@ -17,24 +21,31 @@ TAKEN = frozenset({"accepted", "coalesced", "duplicate"})
 TIMEOUT_SECONDS = 10
 
 
-def _request(route: dict, report: int) -> urllib.request.Request:
-    from hermes_cli.webhook import _route_url
+def _route_url(route: dict) -> str:
+    extra = cfg_get(load_config_readonly(), "platforms", "webhook", "extra", default={})
+    host = extra.get("host")
+    host = "localhost" if not host or host in {"0.0.0.0", "::"} else host
+    if ":" in host and not host.startswith("["):
+        host = f"[{host}]"
+    profile = route.get("profile", "default")
+    prefix = "" if profile == "default" else f"/p/{profile}"
+    return f"http://{host}:{extra.get('port', 8644)}{prefix}/webhooks/{ROUTE}"
 
+
+def _request(route: dict, report: int) -> urllib.request.Request:
     body = json.dumps({"report": report}).encode()
     secret = str(route["secret"])
     key = base64.b64decode(secret.removeprefix("whsec_")) if secret.startswith("whsec_") else secret.encode()
     # Stable per report: the listener drops a repeat, so a lost reply cannot wake the bot twice.
     delivery, sent_at = f"problem-report-{report}", str(int(time.time()))
     signature = hmac.new(key, f"{delivery}.{sent_at}.".encode() + body, hashlib.sha256).digest()
-    return urllib.request.Request(_route_url(ROUTE, route), data=body, method="POST", headers={
+    return urllib.request.Request(_route_url(route), data=body, method="POST", headers={
         "Content-Type": "application/json", "webhook-id": delivery, "webhook-timestamp": sent_at,
         "webhook-signature": "v1," + base64.b64encode(signature).decode()})
 
 
 def wake(report: int, **_) -> bool:
-    from hermes_cli.webhook import _load_subscriptions
-
-    route = _load_subscriptions().get(ROUTE)
+    route = read_json_or_empty(get_hermes_home() / "webhook_subscriptions.json").get(ROUTE)
     if not route or not route.get("secret"):
         logger.warning("problem report %d not delivered: no webhook route named %s", report, ROUTE)
         return False

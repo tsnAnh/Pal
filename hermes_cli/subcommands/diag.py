@@ -171,7 +171,8 @@ def _reproduce_problem(args: argparse.Namespace) -> int:
     from hermes_cli._startup_fast import project_root_str
     done = subprocess.run([sys.executable, "-m", "scripts.problem_replay", "--report", str(args.report),
                            "--tree", str(args.tree.resolve()), "--json"],
-                          cwd=project_root_str(), capture_output=True, text=True, check=False,
+                          cwd=project_root_str(), capture_output=True, text=True, encoding="utf-8",
+                          errors="replace", check=False,
                           timeout=REPLAY_TIMEOUT_SECONDS)
     try:
         replay = json.loads(done.stdout)[0]
