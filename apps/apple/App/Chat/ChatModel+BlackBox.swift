@@ -1,4 +1,5 @@
 import PalBlackBox
+import PalChat
 import PalProtocol
 
 enum BlackBoxInput {
@@ -24,7 +25,7 @@ enum ChatRowRecording {
     static func text(of row: ChatRow) -> String? {
         guard !row.isStreaming else { return nil }
         switch row.kind {
-        case .user(let text, _): return row.images.isEmpty && row.files.isEmpty ? text : nil
+        case .user(let text, _): return row.images.isEmpty ? BlackBoxText.owner(text) : nil
         case .assistant(let parsed): return parsed.source
         default: return nil
         }

@@ -87,7 +87,29 @@ final class ComposerTapFocusE2ETests: E2ETestCase {
         XCTAssertEqual(draft(app), "", "the tag can be removed")
     }
 
-    func test5TheTapAndTheKeyboardFocusAreLeftInTheBlackBoxWhenTheAppLeavesTheForeground() throws {
+    private func recordedBlackBox(after start: Date) throws -> [String: Any] {
+        let containers = URL(fileURLWithPath: NSHomeDirectory()).deletingLastPathComponent()
+        let appContainer = try FileManager.default.contentsOfDirectory(at: containers, includingPropertiesForKeys: nil).first { directory in
+            let metadata = directory.appendingPathComponent(".com.apple.mobile_container_manager.metadata.plist")
+            let identifier = (NSDictionary(contentsOf: metadata)?["MCMMetadataIdentifier"] as? String)
+            return identifier == "dev.tsnanh.pal"
+        }
+        let file = try XCTUnwrap(appContainer, "the app's data folder is found").appendingPathComponent("Library/Caches/pal-blackbox.json")
+        let data = try Data(contentsOf: file)
+        XCTAssertFalse(String(bytes: data, encoding: .utf8)?.contains("4417") ?? true, "the typed text is not in the recording")
+        let recording = try XCTUnwrap(JSONSerialization.jsonObject(with: data) as? [String: Any], "the recording is JSON")
+        let capturedAt = try XCTUnwrap(recording["capturedAt"] as? Double, "the recording says when it was written")
+        XCTAssertGreaterThanOrEqual(capturedAt, start.timeIntervalSince1970 - 1, "the recording was written by this run")
+        return recording
+    }
+
+    private func recorded(_ recording: [String: Any], _ kind: String) -> [[String: Any]] {
+        let entries = recording["entries"] as? [[String: Any]] ?? []
+        return entries.compactMap { ($0["event"] as? [String: Any])?[kind] as? [String: Any] }
+    }
+
+    func test5TheTapAndTheKeyboardFocusAreInTheBlackBoxWhenTheAppLeavesTheForeground() throws {
+        let start = Date()
         let app = openChat()
         tapComposer(app)
         app.typeText("made-up probe 4417")
@@ -95,6 +117,11 @@ final class ComposerTapFocusE2ETests: E2ETestCase {
         Thread.sleep(forTimeInterval: 3)
         app.activate()
         waitFor(field(app), timeout: 10, "the chat is back after the app returns")
+        let recording = try recordedBlackBox(after: start)
+        XCTAssertTrue(recorded(recording, "tap").contains { $0["input"] as? String == "composer" }, "the tap on the composer is recorded")
+        XCTAssertTrue(recorded(recording, "focus").contains { $0["input"] as? String == "composer" }, "the composer gaining keyboard focus is recorded")
+        let marks = (recording["marks"] as? [[String: Any]] ?? []).compactMap { $0["kind"] as? String }
+        XCTAssertFalse(marks.contains("inputTapNoFocus"), "a tap that opened the keyboard is not marked: \(marks)")
     }
 }
 #endif

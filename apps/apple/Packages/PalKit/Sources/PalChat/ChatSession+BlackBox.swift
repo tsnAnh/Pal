@@ -20,8 +20,8 @@ extension ChatSession {
 
     static func arrivedText(_ event: SessionEvent) -> String? {
         switch event {
-        case .messageInterim(let message): message.text
-        case .messageComplete(let message): message.text
+        case .messageInterim(let message): BlackBoxText.assistant(message.text)
+        case .messageComplete(let message): BlackBoxText.assistant(message.text)
         case .inputAbsorbed(let message): ownerText(of: message)
         default: nil
         }
@@ -30,7 +30,7 @@ extension ChatSession {
     private static func ownerText(of message: InputAbsorbed) -> String? {
         guard message.displayKind != "hidden", InboundKind.classify(text: message.text, of: message).isPerson else { return nil }
         if case .botMessage = InboundKind.classify(text: message.text, of: BotStampProbe()) { return nil }
-        return message.text
+        return BlackBoxText.owner(message.text)
     }
 }
 

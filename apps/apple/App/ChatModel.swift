@@ -63,7 +63,7 @@ final class ChatModel {
     var session: ChatSession?
     private var outbox: Outbox?
     var snapshot: TimelineSnapshot?
-    private var outboxEntries: [OutboxEntry] = []
+    var outboxEntries: [OutboxEntry] = []
     var arrivals: [String: Date] = [:]
     @ObservationIgnored private var identity = ChatRowIdentity()
     private var outboxRowIDs: Set<String> = []

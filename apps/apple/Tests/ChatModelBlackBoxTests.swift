@@ -1,6 +1,7 @@
 import Foundation
 import PalBlackBox
 import PalProtocol
+import Synchronization
 import Testing
 
 @testable import Pal
@@ -124,12 +125,122 @@ struct ChatModelBlackBoxTests {
         for secret in ["9917", "Other Bot", "other-bot", line] { #expect(!onDisk.contains(secret)) }
     }
 
+    @Test("a reply carrying media is judged on the same text the row draws")
+    func mediaReplyIsNotMarked() throws {
+        let run = try timedModel()
+        let raw = "the made-up chart\nMEDIA:/made-up/chart.png"
+        run.arrive(try event(MessageComplete.self, ["text": .string(raw)]), as: SessionEvent.messageComplete)
+        var world = RebuildWorld()
+        world.append(rebuildAssistant("a1", raw, at: rebuildAt(0)))
+        run.model.apply(world.snapshot(version: 1))
+        #expect(run.marksAfter(seconds: 6) == [])
+    }
+
+    @Test("a reply that is only media and a reply with a file line are not marked")
+    func mediaOnlyAndFileReplyAreNotMarked() throws {
+        let run = try timedModel()
+        let only = "MEDIA:/made-up/only.png"
+        let withFile = "see the made-up file\nMEDIA:/made-up/report.pdf"
+        run.arrive(try event(MessageComplete.self, ["text": .string(only)]), as: SessionEvent.messageComplete)
+        run.arrive(try event(MessageComplete.self, ["text": .string(withFile)]), as: SessionEvent.messageComplete)
+        var world = RebuildWorld()
+        world.append(rebuildAssistant("a1", only, at: rebuildAt(0)))
+        world.append(rebuildAssistant("a2", withFile, at: rebuildAt(1)))
+        run.model.apply(world.snapshot(version: 1))
+        #expect(run.marksAfter(seconds: 6) == [])
+    }
+
+    @Test("an owner line with an image is never recorded and never marked")
+    func imageInputIsNotMarked() throws {
+        let run = try timedModel()
+        let raw = "look at this made-up photo\n@image:/made-up/photo.png"
+        run.arrive(try event(InputAbsorbed.self, ["text": .string(raw), "message_uid": "u1"]), as: SessionEvent.inputAbsorbed)
+        var world = RebuildWorld()
+        world.append(rebuildUser("u1", raw, at: rebuildAt(0)))
+        run.model.apply(world.snapshot(version: 1))
+        #expect(run.box.snapshot().entries.map(\.event).allSatisfy { event in
+            if case .server(_, _, .some) = event { false } else { true }
+        })
+        #expect(run.marksAfter(seconds: 6) == [])
+    }
+
+    @Test("a message with a note and a document keeps its submission link and is not marked as changed")
+    func noteWithDocumentIsNotMarked() throws {
+        let run = try timedModel()
+        run.box.send(key: "sub-1", text: "made-up note")
+        run.model.outboxEntries = [
+            OutboxEntry(
+                submissionID: "sub-1", botID: rebuildBotName, text: "made-up note", attachments: [],
+                createdAt: rebuildAt(0), state: .admitted(admissionID: "adm-1"), attempts: 1
+            ),
+        ]
+        var stored = rebuildUser("u1", "made-up note\n@file:`/made-up/FAKE-statement-3310.pdf`", at: rebuildAt(0))
+        stored.submissionID = "sub-1"
+        var world = RebuildWorld()
+        world.append(stored)
+        run.model.apply(world.snapshot(version: 1))
+        let rows = run.box.snapshot().entries.map(\.event).compactMap { event -> RecordedUserRow? in
+            if case .row(_, _, .user, let submission, let text) = event { RecordedUserRow(submission: submission, length: text?.length) } else { nil }
+        }
+        #expect(rows == [RecordedUserRow(submission: "sub-1", length: nil)])
+        #expect(run.marksAfter(seconds: 6) == [])
+    }
+
     @Test("a user row that carries an attachment is recorded without text")
     func attachmentRowCarriesNoText() {
-        var row = ChatRow(id: "submission:a1", kind: .user(text: "FAKE-statement-3310.pdf", delivery: .sent))
-        row.files = [FileReference(path: "/made-up/FAKE-statement-3310.pdf", directive: "FILE")]
-        #expect(ChatRowRecording.text(of: row) == nil)
+        let document = ChatRow(id: "submission:a1", kind: .user(text: "note\n@file:`/made-up/FAKE-statement-3310.pdf`", delivery: .sent))
         let typed = ChatRow(id: "submission:a2", kind: .user(text: "made-up note", delivery: .sent))
+        #expect(ChatRowRecording.text(of: document) == nil)
         #expect(ChatRowRecording.text(of: typed) == "made-up note")
+    }
+
+    private func timedModel() throws -> TimedRun {
+        let clock = TestClock()
+        let box = BlackBox(clock: clock.reading)
+        let model = try rebuildChatModel()
+        model.blackBox = box
+        return TimedRun(model: model, box: box, clock: clock)
+    }
+
+    private func event<Wire: Decodable>(_ type: Wire.Type, _ fields: [String: JSONValue]) throws -> Wire {
+        try JSONDecoder().decode(type, from: JSONEncoder().encode(JSONValue.object(fields)))
+    }
+}
+
+private struct RecordedUserRow: Equatable {
+    let submission: String?
+    let length: Int?
+}
+
+private final class TestClock: Sendable {
+    private let nanos = Mutex<UInt64>(1_000_000_000)
+
+    var reading: BlackBox.Clock { { self.nanos.withLock { $0 } } }
+
+    func advance(seconds: Int) { nanos.withLock { $0 += UInt64(seconds) * 1_000_000_000 } }
+}
+
+@MainActor
+private struct TimedRun {
+    let model: ChatModel
+    let box: BlackBox
+    let clock: TestClock
+
+    func arrive<Wire>(_ wire: Wire, as make: (Wire) -> SessionEvent) {
+        let event = make(wire)
+        box.server(name: name(of: event), key: nil, text: ChatSession.arrivedText(event))
+    }
+
+    func marksAfter(seconds: Int) -> [BlackBoxMark.Kind] {
+        clock.advance(seconds: seconds)
+        return box.snapshot().marks.map(\.kind)
+    }
+
+    private func name(of event: SessionEvent) -> String {
+        switch event {
+        case .messageComplete: "message.complete"
+        case .inputAbsorbed: "input.absorbed"
+        default: "message.interim"
+        }
     }
 }
