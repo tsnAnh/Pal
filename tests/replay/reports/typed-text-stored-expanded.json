@@ -1,0 +1,79 @@
+{
+  "black_box_version": 1,
+  "black_box": {
+    "version": 1,
+    "platform": "iOS",
+    "capturedAt": 1800000000,
+    "durationMs": 6000,
+    "limits": {
+      "windowMs": 120000,
+      "maxEvents": 1500,
+      "maxEncodedBytes": 262144,
+      "maxMemoryBytes": 1048576,
+      "maxPlainCharacters": 4000,
+      "eventBudgetMicros": 2000,
+      "strikesToPause": 3,
+      "pauseMs": 10000
+    },
+    "stats": {
+      "evicted": 0,
+      "overruns": 0,
+      "pauses": 0,
+      "skipped": 0
+    },
+    "baseline": {
+      "connection": "live",
+      "rows": [],
+      "sends": []
+    },
+    "entries": [
+      {
+        "t": 0,
+        "event": {
+          "send": {
+            "key": "sub-1",
+            "text": {
+              "length": 25
+            }
+          }
+        }
+      },
+      {
+        "t": 100,
+        "event": {
+          "row": {
+            "change": "drawn",
+            "key": "submission:sub-1",
+            "kind": "user",
+            "submission": "sub-1",
+            "text": {
+              "length": 25
+            }
+          }
+        }
+      },
+      {
+        "t": 3000,
+        "event": {
+          "row": {
+            "change": "changed",
+            "key": "submission:sub-1",
+            "kind": "user",
+            "submission": "sub-1",
+            "text": {
+              "length": 140
+            }
+          }
+        }
+      }
+    ],
+    "marks": [
+      {
+        "kind": "sentTextChanged",
+        "at": 3000,
+        "key": "submission:sub-1"
+      }
+    ]
+  },
+  "problem": null
+}

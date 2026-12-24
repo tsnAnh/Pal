@@ -14,6 +14,7 @@ ROLES_ENV = "DISCORD_ALLOWED_ROLES"
 GATE_ENV_KEYS = (ALLOWED_USERS_ENV, ROLES_ENV)
 PROFILE_ROUTES_KEY = "profile_routes"
 PLATFORM = "discord"
+DEFAULT_BOT = "default"
 ScopeFactory = Callable[[], AbstractContextManager[object]]
 
 
@@ -39,6 +40,12 @@ class RouteConflict(Exception):
     pass
 
 
+def _is_binding(entry: dict[str, Any], bot: str) -> bool:
+    return (entry.get("platform") == PLATFORM and entry.get("profile") == bot and entry.get("enabled", True)
+            and not any(entry.get(key) for key in ("bot_profile", "user_id", "thread_id"))
+            and not str(entry.get("name", "")).startswith(DIRECT_PREFIX))
+
+
 class ProfileRoutes:
     def __init__(self, scope: ScopeFactory = default_profile_scope):
         self._scope = scope
@@ -56,8 +63,13 @@ class ProfileRoutes:
         return self._put({"name": route_name(bot, channel_id), "platform": PLATFORM, "chat_id": channel_id,
                           "profile": bot})
 
+    def channels_of(self, bot: str) -> frozenset[str]:
+        return frozenset(str(e["chat_id"]) for e in self.entries() if e.get("chat_id") and _is_binding(e, bot))
+
     def remove(self, bot: str, channel_id: str) -> bool:
-        return self._drop(route_name(bot, channel_id))
+        name = route_name(bot, channel_id)
+        return self._drop(lambda e: e.get("name") == name or (
+            str(e.get("chat_id")) == channel_id and _is_binding(e, bot)))
 
     def direct_bot(self, channel_id: str) -> str | None:
         name = direct_route_name(channel_id)
@@ -68,7 +80,8 @@ class ProfileRoutes:
                           "profile": bot})
 
     def clear_direct(self, channel_id: str) -> bool:
-        return self._drop(direct_route_name(channel_id))
+        name = direct_route_name(channel_id)
+        return self._drop(lambda e: e.get("name") == name)
 
     def clear_direct_for(self, bot: str) -> bool:
         from hermes_cli.config import load_config, save_config
@@ -88,7 +101,8 @@ class ProfileRoutes:
             config = load_config()
             current = self._read(config)
             clash = next((e for e in current if e.get("platform") == PLATFORM and str(e.get("chat_id")) == wanted["chat_id"]
-                          and not e.get("bot_profile") and e.get("name") != wanted["name"]), None)
+                          and not e.get("bot_profile") and e.get("name") != wanted["name"]
+                          and e.get("profile") != wanted["profile"]), None)
             if clash is not None:
                 raise RouteConflict(wanted["chat_id"])
             if wanted in current:
@@ -97,12 +111,12 @@ class ProfileRoutes:
             save_config(config)
         return True
 
-    def _drop(self, name: str) -> bool:
+    def _drop(self, dropped: Callable[[dict[str, Any]], bool]) -> bool:
         from hermes_cli.config import load_config, save_config
         with self._scope():
             config = load_config()
             current = self._read(config)
-            kept = [e for e in current if e.get("name") != name]
+            kept = [e for e in current if not dropped(e)]
             if len(kept) == len(current):
                 return False
             config[PROFILE_ROUTES_KEY] = kept

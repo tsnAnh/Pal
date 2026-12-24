@@ -9,6 +9,7 @@ let package = Package(
         .library(name: "PalDiagnostics", targets: ["PalDiagnostics"]),
         .library(name: "PalBlackBox", targets: ["PalBlackBox"]),
         .library(name: "PalReport", targets: ["PalReport"]),
+        .library(name: "PalCrash", targets: ["PalCrash"]),
         .library(name: "PalREST", targets: ["PalREST"]),
         .library(name: "PalAuth", targets: ["PalAuth"]),
         .library(name: "PalTransport", targets: ["PalTransport"]),
@@ -24,11 +25,18 @@ let package = Package(
         .library(name: "PalKanban", targets: ["PalKanban"]),
         .library(name: "PalLocalEngine", targets: ["PalLocalEngine"]),
     ],
+    dependencies: [
+        .package(url: "https://github.com/kstenerud/KSCrash", exact: "2.6.1"),
+    ],
     targets: [
         .target(name: "PalProtocol", dependencies: ["PalDiagnostics", "PalBlackBox"]),
         .target(name: "PalDiagnostics"),
         .target(name: "PalBlackBox", dependencies: ["PalDiagnostics"]),
         .target(name: "PalReport", dependencies: ["PalProtocol", "PalBlackBox", "PalTransport"]),
+        .target(
+            name: "PalCrash",
+            dependencies: ["PalBlackBox", "PalDiagnostics", .product(name: "Recording", package: "KSCrash")]
+        ),
         .target(name: "PalREST", dependencies: ["PalProtocol", "PalDiagnostics"]),
         .target(name: "PalAuth", dependencies: ["PalREST", "PalDiagnostics"]),
         .target(name: "PalTransport", dependencies: ["PalProtocol", "PalDiagnostics"]),

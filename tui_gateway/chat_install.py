@@ -39,6 +39,10 @@ class ChatProviderError(Exception):
 class ProviderNotImplemented(ChatProviderError):
     pass
 
+
+class SpaceTaken(Exception):
+    pass
+
 if TYPE_CHECKING:
     from gateway.chat_audience import AccessChange, AudienceSettings
 

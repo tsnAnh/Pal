@@ -3,22 +3,25 @@ set -euo pipefail
 
 usage() {
   cat <<'USAGE'
-Usage: Scripts/testflight [--export-only] [--build-number N]
+Usage: Scripts/testflight [--export-only] [--build-number N] [--crash-trial]
 
 Archives Pal for App Store distribution and uploads it to App Store Connect
 for TestFlight, signing with the Xcode account for team G94PJ7VQBJ.
 
   --export-only      write the signed .ipa to build/testflight/export instead of uploading
   --build-number N   CFBundleVersion to stamp (default: UTC yymmdd.HHMM)
+  --crash-trial      compile in the crash and freeze triggers (<url scheme>://crash-trial/<kind>) for the owner's test build; never for a build that ships
 USAGE
 }
 
 destination=upload
+crash_trial=""
 build_number="$(date -u +%y%m%d.%H%M)"
 while [[ $# -gt 0 ]]; do
   case "$1" in
     --export-only) destination=export; shift ;;
     --build-number) build_number="${2:?--build-number needs a value}"; shift 2 ;;
+    --crash-trial) crash_trial=PAL_CRASH_TRIAL; shift ;;
     -h|--help) usage; exit 0 ;;
     *) echo "unknown argument: $1" >&2; usage >&2; exit 2 ;;
   esac
@@ -41,6 +44,7 @@ xcodebuild archive \
   -archivePath "$archive" \
   -allowProvisioningUpdates \
   CURRENT_PROJECT_VERSION="$build_number" \
+  PAL_CRASH_TRIAL="$crash_trial" \
   | tee "$out/archive.log" | grep -E "error:|warning: .*signing|ARCHIVE (SUCCEEDED|FAILED)" || true
 [[ -d "$archive" ]] || { echo "archive failed; see $out/archive.log" >&2; exit 1; }
 

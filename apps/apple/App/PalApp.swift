@@ -1,8 +1,10 @@
 import AppIntents
+import PalBlackBox
 import PalBotProfile
 import PalChat
 import PalClient
 import PalConnect
+import PalCrash
 import PalDesign
 import PalDevice
 import PalDiagnostics
@@ -41,6 +43,12 @@ struct PalApp: App {
 
     init() {
         LaunchClock.begin()
+        #if PAL_CRASH_TRIAL
+        CrashTrial.begin(ingested: CrashCapture.start())
+        #else
+        CrashCapture.start()
+        #endif
+        BlackBox.shared.startCheckpointing()
         LaunchPreferences.applyReset()
         let model = ConnectionModel.live()
         _model = State(initialValue: model)
@@ -108,6 +116,9 @@ struct PalApp: App {
                 #endif
                 .macWindowSizing()
                 .onOpenURL { url in
+                    #if PAL_CRASH_TRIAL
+                    if CrashTrial.handle(url) { return }
+                    #endif
                     guard ChatInstallLink(url: url) != nil, let bot = ChatInstallReturn.take(), roster.bot(named: bot) != nil else { return }
                     router.openSlack(botName: bot)
                 }

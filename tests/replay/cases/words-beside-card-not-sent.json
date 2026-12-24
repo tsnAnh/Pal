@@ -1,0 +1,27 @@
+{
+  "id": "words-beside-card-not-sent",
+  "kind": "stored-vs-sent",
+  "layer": "server",
+  "replay": 1,
+  "rows": [
+    {
+      "role": "user",
+      "text": "fjord grove harbor iris."
+    },
+    {
+      "calls": [
+        {
+          "id": "c1",
+          "name": "clarify"
+        }
+      ],
+      "commentary": "cedar delta ember fjord grove harbor iris junipe",
+      "role": "assistant",
+      "text": ""
+    }
+  ],
+  "signature": {
+    "beside": "clarify",
+    "empty": "assistant"
+  }
+}

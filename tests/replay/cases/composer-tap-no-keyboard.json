@@ -1,0 +1,11 @@
+{
+  "id": "composer-tap-no-keyboard",
+  "input": "composer",
+  "kind": "tap-focus",
+  "layer": "tap",
+  "replay": 1,
+  "signature": {
+    "input": "composer",
+    "mark": "inputTapNoFocus"
+  }
+}

@@ -1,0 +1,175 @@
+#!/usr/bin/env bash
+set -uo pipefail
+
+usage() {
+  cat <<'USAGE'
+usage: tap-replay --tree <checkout root> [--input composer] [--evidence-dir <dir>]
+Copies the composer tap probe into the checkout's UITests, runs it with that checkout's own
+verify-ios tools on a simulator, puts UITests back as it was and prints one final line:
+  RED <why> (exit 1)   the probe's assertion failed
+  GREEN     (exit 0)   the probe passed
+  ERROR <why> (exit 2) build, launch, sign-in or harness failure
+Env: TAP_REPLAY_OWNER (device ledger owner, default replay-tap-<input>), TAP_REPLAY_EVIDENCE (evidence dir when
+--evidence-dir is not given, so replay-report can keep it), TAP_REPLAY_KEEP_BUILD=1 keeps
+the checkout's build/DerivedData, VERIFY_IOS_* knobs pass through to verify-ios.
+USAGE
+}
+
+HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+PROBE_SRC="$HERE/../../apps/apple/UITests/ReplayComposerTapE2ETests.swift"
+PROBE_CLASS="ReplayComposerTapE2ETests"
+FAIL_MARKER="REPLAY-RED"
+
+TREE=""
+INPUT="composer"
+EVIDENCE_OUT=""
+while [ "$#" -gt 0 ]; do
+  case "$1" in
+    -h|--help) usage; exit 0 ;;
+    --tree) TREE="${2:-}"; shift 2 ;;
+    --input) INPUT="${2:-}"; shift 2 ;;
+    --evidence-dir) EVIDENCE_OUT="${2:-}"; shift 2 ;;
+    *) usage >&2; printf 'ERROR unknown argument %s\n' "$1"; exit 2 ;;
+  esac
+done
+
+RESULT="ERROR harness did not finish"
+CODE=2
+PROBE_DEST=""
+PROBE_BACKUP=""
+SHIM_DIR=""
+S=""
+OWNER_SLUG="${TAP_REPLAY_OWNER:-replay-tap-$INPUT}"
+BEFORE_RUNS=""
+EVIDENCE_ROOT=""
+STATE_ROOT=""
+IOS_DIR=""
+STARTED=0
+LOG=/dev/null
+
+progress() { printf 'tap-replay: %s\n' "$*" >&2; }
+
+fail() { RESULT="ERROR $*"; CODE=2; exit 2; }
+
+teardown() {
+  trap - EXIT INT TERM
+  if [ "$STARTED" = 1 ] && [ -n "$S" ]; then
+    VERIFY_IOS_OWNER="$OWNER_SLUG" "$S/cleanup" >"$EVIDENCE_OUT/cleanup.log" 2>&1 \
+      || { progress "cleanup reported problems, see $EVIDENCE_OUT/cleanup.log"; [ "$CODE" = 0 ] && { RESULT="ERROR cleanup failed after a green run"; CODE=2; }; }
+  fi
+  if [ -n "$PROBE_BACKUP" ]; then
+    if cp "$PROBE_BACKUP" "$PROBE_DEST"; then rm -f "$PROBE_BACKUP"
+    else RESULT="ERROR cannot restore $PROBE_DEST, its original is at $PROBE_BACKUP"; CODE=2; fi
+  elif [ -n "$PROBE_DEST" ]; then
+    rm -f "$PROBE_DEST"
+  fi
+  [ -n "$SHIM_DIR" ] && rm -rf "$SHIM_DIR"
+  if [ -n "$EVIDENCE_ROOT" ] && [ -d "$EVIDENCE_ROOT" ]; then
+    local run
+    for run in "$EVIDENCE_ROOT"/*/; do
+      [ -d "$run" ] || continue
+      case "$BEFORE_RUNS" in *"|$(basename "$run")|"*) continue ;; esac
+      mv "$run" "$EVIDENCE_OUT/run-$(basename "$run")" 2>/dev/null
+    done
+  fi
+  [ -n "$IOS_DIR" ] && [ "${TAP_REPLAY_KEEP_BUILD:-0}" != 1 ] && rm -rf "$IOS_DIR/build/DerivedData"
+  printf '%s\n' "$RESULT"
+  exit "$CODE"
+}
+trap teardown EXIT
+trap 'RESULT="ERROR interrupted"; CODE=2; exit 2' INT TERM
+
+[ -n "$TREE" ] || { usage >&2; fail "missing --tree"; }
+[ "$INPUT" = composer ] || fail "unsupported input $INPUT"
+[ -d "$TREE" ] || fail "tree not found: $TREE"
+TREE="$(cd "$TREE" && pwd)"
+[ -f "$PROBE_SRC" ] || fail "probe source missing: $PROBE_SRC"
+if [ -d "$TREE/apps/apple/UITests" ]; then APP_DIR="$TREE/apps/apple"
+elif [ -d "$TREE/apps/ios/UITests" ]; then APP_DIR="$TREE/apps/ios"
+else fail "no apps/apple or apps/ios UITests in $TREE"; fi
+S="$TREE/.agents/skills/verify-ios/scripts"
+[ -x "$S/launch" ] && [ -x "$S/drive" ] && [ -x "$S/cleanup" ] || fail "verify-ios scripts missing in $TREE"
+
+EVIDENCE_OUT="${EVIDENCE_OUT:-${TAP_REPLAY_EVIDENCE:-}}"
+if [ -z "$EVIDENCE_OUT" ]; then EVIDENCE_OUT="$(mktemp -d "${TMPDIR:-/tmp}/tap-replay-evidence.XXXXXX")"; fi
+mkdir -p "$EVIDENCE_OUT" || fail "cannot create evidence dir"
+EVIDENCE_OUT="$(cd "$EVIDENCE_OUT" && pwd)"
+LOG="$EVIDENCE_OUT/tap-replay.log"
+: >"$LOG"
+
+eval "$(cd "$TREE" && bash -c ". '$S/common.sh'; printf 'EVIDENCE_ROOT=%q STATE_ROOT=%q IOS_DIR=%q\n' \"\$EVIDENCE_ROOT\" \"\$STATE_ROOT\" \"\$IOS_DIR\"")" \
+  || fail "cannot read verify-ios settings"
+[ "$IOS_DIR" = "$APP_DIR" ] || fail "verify-ios points at $IOS_DIR, expected $APP_DIR"
+
+BEFORE_RUNS="|"
+for run in "$EVIDENCE_ROOT"/*/; do [ -d "$run" ] && BEFORE_RUNS="$BEFORE_RUNS$(basename "$run")|"; done
+
+PROBE_DEST="$APP_DIR/UITests/$PROBE_CLASS.swift"
+if cmp -s "$PROBE_SRC" "$PROBE_DEST"; then
+  PROBE_DEST=""
+else
+  if [ -e "$PROBE_DEST" ]; then
+    backup="$(mktemp "${TMPDIR:-/tmp}/tap-replay-probe.XXXXXX")" && cp "$PROBE_DEST" "$backup" \
+      || { PROBE_DEST=""; fail "cannot save the tree's $PROBE_CLASS.swift"; }
+    PROBE_BACKUP="$backup"
+  fi
+  cp "$PROBE_SRC" "$PROBE_DEST" || fail "cannot copy the probe"
+fi
+
+SHIM_DIR="$(mktemp -d "${TMPDIR:-/tmp}/tap-replay-shim.XXXXXX")"
+cat >"$SHIM_DIR/xcodebuild" <<'SHIM'
+#!/usr/bin/env bash
+for arg in "$@"; do
+  if [ "$arg" = build-for-testing ]; then
+    python3 -I - Pal.xcodeproj/xcshareddata/xcschemes/Pal.xcscheme <<'PY' || exit 1
+import re, sys
+path = sys.argv[1]
+text = open(path).read()
+text = re.sub(r'\s*<TestableReference[^>]*>(?:(?!</TestableReference>).)*?BlueprintName = "PalTests".*?</TestableReference>', '', text, flags=re.S)
+open(path, 'w').write(text)
+PY
+    break
+  fi
+done
+exec /usr/bin/xcodebuild "$@"
+SHIM
+chmod +x "$SHIM_DIR/xcodebuild"
+export PATH="$SHIM_DIR:$PATH"
+
+export VERIFY_IOS_OWNER="$OWNER_SLUG"
+STARTED=1
+progress "launch (backend, build, simulator) in $TREE"
+if ! "$S/launch" >"$EVIDENCE_OUT/launch.log" 2>&1; then
+  tail -5 "$EVIDENCE_OUT/launch.log" >>"$LOG"
+  fail "launch failed, see launch.log"
+fi
+
+progress "drive $PROBE_CLASS"
+"$S/drive" --label replay-tap "$PROBE_CLASS" >"$EVIDENCE_OUT/drive.log" 2>&1
+DRIVE_STATUS=$?
+DRIVE_DIR="$(sed -n 's/^evidence: //p' "$EVIDENCE_OUT/drive.log" | tail -1)"
+[ -n "$DRIVE_DIR" ] && [ -d "$DRIVE_DIR" ] || fail "drive produced no evidence, see drive.log"
+
+XCRESULT="$DRIVE_DIR/result.xcresult"
+SUMMARY="$DRIVE_DIR/result-summary.json"
+[ -f "$SUMMARY" ] || fail "no result summary, see drive.log"
+PASSED="$(jq -r '.passedTests // 0' "$SUMMARY" 2>/dev/null || echo 0)"
+FAILED="$(jq -r '.failedTests // 0' "$SUMMARY" 2>/dev/null || echo 0)"
+SKIPPED="$(jq -r '.skippedTests // 0' "$SUMMARY" 2>/dev/null || echo 0)"
+
+MESSAGES="$(xcrun xcresulttool get test-results tests --path "$XCRESULT" 2>/dev/null \
+  | jq -r '.. | objects | select(.nodeType? == "Failure Message") | .name' 2>/dev/null)"
+printf '%s\n' "$MESSAGES" >"$EVIDENCE_OUT/failure-messages.txt"
+RED_MESSAGES="$(printf '%s\n' "$MESSAGES" | grep -F "$FAIL_MARKER" | head -1)"
+
+if [ "$DRIVE_STATUS" = 0 ] && [ "$PASSED" -ge 1 ] && [ "$FAILED" = 0 ] && [ "$SKIPPED" = 0 ]; then
+  RESULT="GREEN"; CODE=0
+elif [ -n "$RED_MESSAGES" ]; then
+  WHY="$(printf '%s' "$RED_MESSAGES" | sed -e "s/^.*$FAIL_MARKER //" | cut -c1-200)"
+  RESULT="RED $WHY"; CODE=1
+else
+  OTHER="$(printf '%s\n' "$MESSAGES" | grep -v '^$' | head -1 | cut -c1-160)"
+  RESULT="ERROR probe did not reach its assertion (passed=$PASSED failed=$FAILED skipped=$SKIPPED${OTHER:+: $OTHER})"; CODE=2
+fi
+printf '%s\n' "$RESULT" >"$EVIDENCE_OUT/verdict.txt"
+exit "$CODE"

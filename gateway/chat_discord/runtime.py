@@ -9,19 +9,20 @@ from pathlib import Path
 from typing import Any
 
 from agent.vault_store import VaultError, VaultStore
+from gateway.profile_routing import match_profile_route, parse_profile_routes
 from hermes_constants import get_default_hermes_root
 
 from .api import DiscordGone, DiscordSetupError
-from .default_profile import ProfileRoutes
+from .default_profile import DEFAULT_BOT, PLATFORM, ProfileRoutes
 from .listed_threads import ListedThreads
 from .naming import DEFAULT_AVATAR_URL, webhook_name
 from .pending import PendingAccess
 from .records import DiscordRecords
+from .refused import RefusalLog
 from .thread_scope import ThreadScopes
 
 logger = logging.getLogger(__name__)
 
-DEFAULT_BOT = "default"
 REPAIR_COOLDOWN_S = 60.0
 ProvisionWebhook = Callable[[str, str, str], None]
 
@@ -69,6 +70,7 @@ class DiscordBots:
         self._provision_at: dict[tuple[str, str], float] = {}
         self._pending_access: PendingAccess | None = None
         self._listed_threads: ListedThreads | None = None
+        self.refusals = RefusalLog()
         self._lock = threading.Lock()
         self._repair_at: dict[str, float] = {}
 
@@ -112,6 +114,22 @@ class DiscordBots:
         return frozenset(
             str(channel) for record in self._installed()
             for channel in (record["channel_id"], *record.get("extra_channel_ids", [])))
+
+    def home_channel_ids(self) -> frozenset[str]:
+        return frozenset(str(record["channel_id"]) for record in self._installed())
+
+    def has_webhook(self, channel_id: str) -> bool:
+        return any(self._webhook_in(record, channel_id) for record in self._installed())
+
+    def answering_bot(self, channel_id: str, parent_id: str | None = None, guild_id: str | None = None) -> str:
+        matched = match_profile_route(
+            parse_profile_routes(self.routes.entries()), PLATFORM, guild_id=guild_id, chat_id=channel_id,
+            thread_id=channel_id if parent_id else None, parent_chat_id=parent_id)
+        return matched.profile if matched else DEFAULT_BOT
+
+    def bot_display_name(self, bot: str) -> str:
+        name = self._display_name(bot)
+        return "Pal" if name == DEFAULT_BOT else name
 
     def owner_ids(self) -> frozenset[str]:
         return frozenset(str(record["owner_id"]) for record in self._installed() if record.get("owner_id"))

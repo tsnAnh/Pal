@@ -88,6 +88,14 @@ class Report:
 
 
 @dataclass(frozen=True, slots=True)
+class Stored:
+    number: int
+    black_box_version: int
+    black_box: str
+    problem: Problem | None
+
+
+@dataclass(frozen=True, slots=True)
 class Status:
     report: int
     state: State
@@ -163,6 +171,16 @@ def status(number: int, *, root: Path | None = None) -> Status | None:
     if row is None:
         return None
     return Status(number, State(row["state"]), row["joined"], row["workaround"], row["received_at"])
+
+
+def fetch(number: int, *, root: Path | None = None) -> Stored | None:
+    with _open(root) as conn:
+        row = conn.execute("SELECT r.black_box_version, r.black_box, g.problem FROM reports r "
+                           "JOIN groups g ON g.id = r.group_id WHERE r.number = ?", (number,)).fetchone()
+    if row is None:
+        return None
+    problem = None if row["problem"] is None else Problem(*json.loads(row["problem"]))
+    return Stored(number, row["black_box_version"], row["black_box"], problem)
 
 
 def set_status(number: int, state: State, workaround: str | None = None, *, root: Path | None = None) -> bool:
