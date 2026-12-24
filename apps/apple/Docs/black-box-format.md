@@ -6,7 +6,7 @@ The native Pal app (iPhone, iPad, Mac) keeps the last two minutes of what it rec
 
 - Chat text is a length only (`{"length": 42}`). The text itself lives in memory for the mark rules and is never encoded, printed or logged (`MaskedText`).
 - Never recorded: tokens, passwords, secure-form and connection-card content, attachments, tool arguments and results, and any chat with another bot (bot messages and bot threads).
-- A message sent with only a file records no `send` event and no file name; a user row that carries an attachment records no text; text from another bot (a bot stamp, with or without a display kind) records no text.
+- A message sent with only a file, or whose text carries an `@file:` or `@image:` line, records no `send` event and no file name or path; a user row that carries an attachment records no text; text from another bot (a bot stamp, with or without a display kind) records no text.
 - A text arrival and the row that draws it are compared in one form (`BlackBoxText`): media and file lines are taken out of a reply first, as the row does; an owner line or row that carries an image or an `@file:` line records no text on either side.
 - Server event names are an allow-list (`BlackBox.serverEvents`); anything else is dropped. Ids are cut to 64 characters of `A-Za-z0-9:_.-`.
 - The file is `pal-blackbox.json` in the app's caches directory. It is written when the app leaves the foreground, never sent anywhere in this version.
@@ -52,7 +52,7 @@ Recording never throws, never blocks (a busy buffer skips the event) and never w
 | `server` | `name`, `key?` (`seq:<n>`), `text?` | a gateway event for the open chat arrives. `text` only for `message.interim`, `message.complete` and `input.absorbed` from the owner, and only while a screen is watching that chat; a warm chat nobody watches records the event name alone |
 | `send` | `key` (submission id), `text` | the owner sends a message |
 | `connection` | `state`: `live`, `attaching`, `resyncing`, `detached` | the chat connection changes |
-| `page` | `cause`: `open`, `reconnect`, `resync`, `refresh`, `older`; `rows`; `trace?` | a chat page is loaded into the timeline, including after a reconnect |
+| `page` | `cause`: `open`, `reconnect`, `resync`, `refresh`, `older`; `rows`; `trace?` | a chat page is loaded into the timeline, including after a reconnect and when an expired older-page cursor resets the list to the newest page (`resync`) |
 | `row` | `change`: `drawn`, `changed`, `removed`; `key`; `kind`: `user`, `assistant`, `clarify`, `clarifyAnswered`, `approval`; `submission?`; `text?` | the list handed to the screen gains, changes or loses a row. Streaming rows carry no text until they finish |
 | `tap` | `input?` (`composer`) | a tap lands on a text input |
 | `focus` | `input?`; absent means no input has the keyboard | an input gains or loses keyboard focus |

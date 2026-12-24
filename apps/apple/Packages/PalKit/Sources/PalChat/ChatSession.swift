@@ -333,7 +333,7 @@ public actor ChatSession: OutboxSubmitter {
         if echo {
             let echoed = text.isEmpty ? files.map(\.name).joined(separator: ", ") : text
             let carriesImage = !attachments.isEmpty || files.contains { $0.kind == .image }
-            if !text.isEmpty { blackBox?.send(key: submissionID, text: text) }
+            if let recorded = BlackBoxText.owner(text), !recorded.isEmpty { blackBox?.send(key: submissionID, text: recorded) }
             transcript.echoUser(submissionID: submissionID, text: echoed, carriesImage: carriesImage)
             timeline.echoUser(submissionID: submissionID, text: echoed, carriesImage: carriesImage)
             publishTimeline()
@@ -746,6 +746,7 @@ public actor ChatSession: OutboxSubmitter {
             do {
                 let page = try await api.timelinePage(sessionID: sessionID, before: nil, limit: paging.firstPage)
                 timeline.reset(page)
+                blackBox?.page(.resync, rows: page.entries.count)
                 publishTimeline()
                 return .loaded
             } catch {

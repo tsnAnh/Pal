@@ -30,8 +30,8 @@ private func scratchRecorder() -> ScratchRecorder {
     return ScratchRecorder(box: BlackBox(store: store), store: store, url: url)
 }
 
-private func openChat(box: BlackBox, watched: Bool = true) async throws -> OpenChat {
-    let script = TimelineScript(entries: entries(1...3))
+private func openChat(box: BlackBox, watched: Bool = true, history: ClosedRange<Int> = 1...3) async throws -> OpenChat {
+    let script = TimelineScript(entries: entries(history))
     let gateway = try await FakeGateway.start(script.handle)
     let session = ChatSession(
         profile: "bot",
@@ -195,6 +195,34 @@ struct ChatSessionBlackBoxTests {
         #expect(events.contains { if case .server("message.complete", _, nil) = $0 { true } else { false } })
         #expect(!events.contains { if case .server(_, _, .some) = $0 { true } else { false } })
         #expect(box.snapshot().marks.isEmpty)
+        await chat.session.close()
+        chat.gateway.stop()
+    }
+
+    @Test func aSendThatCarriesAFileReferenceKeepsNoPathInTheRecorder() async throws {
+        let box = BlackBox()
+        let chat = try await openChat(box: box)
+        let entry = OutboxEntry(
+            submissionID: "sub-9", botID: "bot", text: "made-up note\n@file:`/made-up/FAKE-statement-3310.pdf`",
+            attachments: [], createdAt: Date(), state: .pending, attempts: 0
+        )
+        _ = try? await chat.session.submit(entry, files: [])
+        let events = box.snapshot().entries.map(\.event)
+        #expect(!events.contains { if case .send = $0 { true } else { false } })
+        await chat.session.close()
+        chat.gateway.stop()
+    }
+
+    @Test func anExpiredOlderCursorRecordsTheResetToTheNewestPageAsAResync() async throws {
+        let box = BlackBox()
+        let chat = try await openChat(box: box, history: 1...100)
+        chat.script.entries.withLock { $0 = entries(201...260) }
+        await chat.session.wantOlder()
+        _ = try #require(await waitForTimeline(chat.session, timeout: deadline) { rowTexts($0).last == "m260" })
+        let pages = box.snapshot().entries.compactMap { entry -> BlackBoxPageCause? in
+            if case .page(let cause, _, _) = entry.event { cause } else { nil }
+        }
+        #expect(pages.last == .resync)
         await chat.session.close()
         chat.gateway.stop()
     }
