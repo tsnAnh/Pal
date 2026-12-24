@@ -32,12 +32,14 @@ TESTS_ROOT = REPO_ROOT / "tests"
 # "neutral": the backend-neutral helper modules (session_rules and the modules
 # beside it that import no application package).
 # "persistence_sqlite": the SQLite backend, persistence/sqlite/.
+# "replay": made-up problem reports, the cases built from them and the server
+# drivers scripts/problem_replay overlays into older checkouts at this fixed path.
 _NON_MIRROR_DIRS = {
     "compat", "_fixtures", "contracts", "neutral", "persistence_sqlite",
     "ci", "conformance", "dashboard", "desktop", "docker",
     "fakes", "fixtures", "integration", "manual",
     "monitoring", "perf_guards", "scripts", "secret_sources",
-    "security", "skills", "verify", "computer_use", "hermes_state",
+    "security", "skills", "verify", "computer_use", "hermes_state", "replay",
 }
 
 # Root-level modules whose tests sit directly in tests/ (no package to mirror).
