@@ -118,6 +118,8 @@ targets:
       - package: PalKit
         product: PalBlackBox
       - package: PalKit
+        product: PalReport
+      - package: PalKit
         product: PalREST
       - package: PalKit
         product: PalAuth
@@ -227,6 +229,7 @@ targets:
           - MacPerfTourTests.swift
           - MacPerfTourSurfaces.swift
           - MacPerfTourSettings.swift
+          - ReportProblemE2ETests.swift
       - path: UITests
         excludes:
           - E2ESupport.swift
@@ -263,6 +266,7 @@ targets:
           - MacPerfTourTests.swift
           - MacPerfTourSurfaces.swift
           - MacPerfTourSettings.swift
+          - ReportProblemE2ETests.swift
         destinationFilters: [iOS]
     settings:
       base:
@@ -300,6 +304,8 @@ targets:
         product: PalDiagnostics
       - package: PalKit
         product: PalBlackBox
+      - package: PalKit
+        product: PalReport
       - package: PalKit
         product: PalREST
       - package: PalKit

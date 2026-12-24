@@ -15,6 +15,7 @@ struct SettingsSheet: View {
     let hostPool: DeviceHostPool
     let onClose: () -> Void
 
+    @Environment(ReportCenter.self) private var reports: ReportCenter?
     @State private var path: [SettingsDestination]
 
     init(
@@ -43,6 +44,7 @@ struct SettingsSheet: View {
         }
         .environment(\.groupedCardDividers, true)
         .environment(\.groupedCardStyle, .insetGrouped)
+        .reportSheetHost(reports)
         .macAlert(isPresented: Binding(get: { hub.message != nil }, set: { if !$0 { hub.message = nil } })) {
             MacDialogContent(
                 String(localized: "Settings"),

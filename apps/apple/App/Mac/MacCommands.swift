@@ -10,6 +10,7 @@ struct MacCommands: Commands {
     let rooms: RoomsModel
     let connection: ConnectionModel
     let shortcuts: ShortcutStore
+    let reports: ReportCenter
     let updater: AppUpdater?
 
     var body: some Commands {
@@ -57,6 +58,10 @@ struct MacCommands: Commands {
         }
         CommandGroup(replacing: .help) {
             item(.shortcuts) { shell.showsShortcuts = true }
+            if reports.isAvailable {
+                Button(String(localized: ShortcutAction.reportProblem.localizedTitle)) { reports.beginReport() }
+                    .keyboardShortcut(shortcuts.keyboardShortcut(for: .reportProblem))
+            }
         }
     }
 

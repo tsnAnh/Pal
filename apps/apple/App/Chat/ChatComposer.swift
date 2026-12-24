@@ -120,7 +120,7 @@ struct ChatComposer: View {
         .padding(.horizontal, barMargins?.edge ?? ChatMetrics.edgeMargin)
         .padding(.top, 8)
         .padding(.bottom, barMargins?.bottom ?? ChatMetrics.edgeMargin)
-        .reportsComposerDraft(draft)
+        .reportsComposerDraft(draft).reportMasked()
         .onChange(of: draft) { old, text in
             if fileRefIndex != 0 { fileRefIndex = 0 }
             if dismissedDraft != text { dismissedDraft = nil }

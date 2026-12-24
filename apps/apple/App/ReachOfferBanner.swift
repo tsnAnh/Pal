@@ -44,6 +44,7 @@ private struct ReachOfferBanner: View {
                             .multilineTextAlignment(.leading)
                     }
                 }
+                .reportMasked()
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .contentShape(Rectangle())
             }

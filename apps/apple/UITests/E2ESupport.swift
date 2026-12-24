@@ -291,6 +291,11 @@ class E2ETestCase: XCTestCase {
     }
 
     func control(_ command: String, timeout: TimeInterval = 120) throws {
+        let result = try controlStatus(command, timeout: timeout)
+        XCTAssertEqual(result, "ok", "control command \(command) failed")
+    }
+
+    func controlStatus(_ command: String, timeout: TimeInterval = 120) throws -> String? {
         let directory = try XCTUnwrap(env.controlDirectory, "HERMES_UITEST_CTL not set")
         let request = URL(fileURLWithPath: directory).appendingPathComponent("request")
         let ack = URL(fileURLWithPath: directory).appendingPathComponent("ack")
@@ -301,7 +306,6 @@ class E2ETestCase: XCTestCase {
             XCTAssertLessThan(Date(), deadline, "control command \(command) was not acknowledged")
             Thread.sleep(forTimeInterval: 0.25)
         }
-        let result = (try? String(contentsOf: ack, encoding: .utf8))?.trimmingCharacters(in: .whitespacesAndNewlines)
-        XCTAssertEqual(result, "ok", "control command \(command) failed")
+        return (try? String(contentsOf: ack, encoding: .utf8))?.trimmingCharacters(in: .whitespacesAndNewlines)
     }
 }

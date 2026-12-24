@@ -61,7 +61,7 @@ struct ChatBottomBar: View {
     @ViewBuilder
     private var content: some View {
         if model.isFinding {
-            FindBar(model: model)
+            FindBar(model: model).reportMasked()
         } else {
             VStack(spacing: 0) {
                 if let notice = dictation.failure ?? model.sendError {
@@ -81,6 +81,7 @@ struct ChatBottomBar: View {
                     .padding(.horizontal, barMargins?.edge ?? ChatMetrics.edgeMargin)
                     .transition(.move(edge: .bottom).combined(with: .opacity))
                 }
+                ReportBottomBanner()
                 composer
             }
             .animation(.snappy(duration: 0.2), value: hub.usageNotice)

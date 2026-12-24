@@ -38,6 +38,7 @@ struct ViewerShell<Content: View, Composer: View>: View {
             content.frame(maxWidth: .infinity, maxHeight: .infinity)
             composer.padding(.bottom, 4)
         }
+        .reportMasked()
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background(PalTokens.content.ignoresSafeArea())
         .contentShape(Rectangle())

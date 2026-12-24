@@ -152,9 +152,9 @@ final class ConnectionModel {
         client.map(SharedClientConnector.init(client:))
     }
 
-    func rpc(_ method: String, _ params: JSONValue? = nil, timeout: Duration? = nil) async throws -> JSONValue {
+    func rpc(_ method: String, _ params: JSONValue? = nil, timeout: Duration? = nil, recordingFaults: Bool = true) async throws -> JSONValue {
         guard let client else { throw PalClientError.notSignedIn }
-        return try await client.call(method, params: params, timeout: timeout)
+        return try await client.call(method, params: params, timeout: timeout, recordingFaults: recordingFaults)
     }
 
     static let displayStreamPath = "/api/display/ws"

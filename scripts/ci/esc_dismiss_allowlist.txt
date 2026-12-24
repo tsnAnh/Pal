@@ -15,3 +15,4 @@ App/SidebarGroupDialogs.swift:.alert(  iOS-only system alert inside .iOSOnly; Ma
 App/SidebarGroupDialogs.swift:.sheet(  iOS-only Move to Group sheet inside .iOSOnly; Mac uses the Move to Group menu, and the sheet closes by drag or by choosing an option
 App/Kanban/KanbanBoardView.swift:.sheet(  iOS-only card sheet (#if os(iOS)); it closes by drag or its role-close button, and Mac opens the card through .macSheet
 App/Phone/AccountPhotoHero.swift:.sheet(  iOS photo crop sheet; its SheetChrome Close carries the shared cancel shortcut (iPad hardware keyboard)
+App/Report/ReportSheetHost.swift:.sheet(  iOS branch of the report host (Mac goes through .macSheet); its ReportSheetRoot screens carry SheetChrome Close and Back

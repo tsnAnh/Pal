@@ -302,6 +302,41 @@
       "count": 1
     },
     {
+      "file": "App/Report/ReportFormView.swift",
+      "type": "ReportFormView",
+      "kind": "chrome",
+      "why": "iPhone pushes the preview inside the sheet's navigation stack; the Mac panel swaps the preview in place with its own back button",
+      "count": 1
+    },
+    {
+      "file": "App/Report/ReportParts.swift",
+      "type": "ReportActionBar",
+      "kind": "chrome",
+      "why": "iPhone shows one full-width bottom button; the Mac panel shows Cancel and the main action at the bottom right",
+      "count": 1
+    },
+    {
+      "file": "App/Report/ReportParts.swift",
+      "type": "ReportBottomBar",
+      "kind": "chrome",
+      "why": "iPhone pins the action in the sheet's bottom safe-area bar; the Mac panel stacks it under the content",
+      "count": 1
+    },
+    {
+      "file": "App/Report/ReportScreenshotTrigger.swift",
+      "type": "ReportScreenshotTrigger",
+      "kind": "hardware",
+      "why": "iPhone and iPad learn of a system screenshot from a notification; macOS has no such signal and starts a report from the Help menu item Report a Problem",
+      "count": 1
+    },
+    {
+      "file": "App/Report/ReportSheetHost.swift",
+      "type": "ReportSheetHost",
+      "kind": "chrome",
+      "why": "iPhone presents a system sheet with detents; Mac presents the in-window panel in the window the person is looking at",
+      "count": 2
+    },
+    {
       "file": "App/Rooms/RoomListRows.swift",
       "type": "MacRoomRow",
       "kind": "chrome",
@@ -390,6 +425,13 @@
       "type": "DiagnosticsScreen",
       "kind": "chrome",
       "why": "Mac shows Copy all and Clear as inline buttons; iPhone folds the same two actions into an ellipsis menu",
+      "count": 1
+    },
+    {
+      "file": "App/Settings/FeedbackScreen.swift",
+      "type": "FeedbackScreen",
+      "kind": "chrome",
+      "why": "iPhone pins Report a problem in the bottom bar of the page; the Mac settings window puts it in the page header",
       "count": 1
     },
     {

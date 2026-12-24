@@ -142,6 +142,13 @@ probe_count() {
   [ "$total" = 1 ]
 }
 
+count_reports() {
+  local db="$HERMES_IOS_E2E_HOME/problem_reports/problem_reports.db" count=0
+  [ -f "$db" ] && count="$(sqlite3 "$db" "SELECT COUNT(*) FROM reports;" 2>>"$ART/db-count.err")"
+  echo "reports=$count" >>"$ART/db-count.txt"
+  [ "$count" = 1 ]
+}
+
 drop_staged_images() {
   local staged
   staged="$(find "$HERMES_IOS_E2E_HOME" -path '*/cache/images/upload_*' -type f 2>/dev/null)"
@@ -190,6 +197,7 @@ control_loop() {
         lost-turn-resolved) lost_turn_resolved || status=fail ;;
         start-gateway) start_gateway || status=fail ;;
         count-offline-ping) probe_count || status=fail ;;
+        count-reports) count_reports || status=fail ;;
         external-slow-alpha) external_turn bot-alpha "SLOW external turn" || status=fail ;;
         external-clarify-alpha) external_turn bot-alpha "CLARIFY external question" || status=fail ;;
         external-delegate-alpha) external_turn bot-alpha 'CALL-TOOL delegate_task {"tasks": [{"goal": "count the apples"}, {"goal": "count the pears"}]}' || status=fail ;;

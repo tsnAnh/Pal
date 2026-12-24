@@ -32,6 +32,7 @@ struct PalApp: App {
     @State private var rooms: RoomsModel
     @State private var hub: SettingsHub
     @State private var directory = BotDirectory()
+    @State private var reports: ReportCenter
     #if os(macOS)
     @State private var shell = MacShell()
     @State private var shortcuts = ShortcutStore()
@@ -78,6 +79,7 @@ struct PalApp: App {
         _templateImport = State(initialValue: TemplateImportModel(client: kit.services.templateImport))
         _rooms = State(initialValue: RoomsModel(services: kit.services, roster: roster))
         _hub = State(initialValue: SettingsHub(connection: model, roster: roster))
+        _reports = State(initialValue: ReportCenter(environment: .live(connection: model, router: router)))
         let environment = IntentEnvironment(connection: model, roster: roster, router: router, links: links)
         AppDependencyManager.shared.add(dependency: environment)
         LaunchClock.mark("app initialised", on: .osLog())
@@ -98,6 +100,7 @@ struct PalApp: App {
                 .environment(signIn)
                 .environment(autoApprove)
                 .environment(apps)
+                .environment(reports)
                 #if os(macOS)
                 .environment(shell)
                 .environment(shortcuts)
@@ -119,9 +122,15 @@ struct PalApp: App {
                 .modifier(
                     AppObservers(
                         model: model, roster: roster, router: router, hostPool: hostPool, autoApprove: autoApprove,
-                        directory: directory, push: appDelegate.push, scenePhase: scenePhase
+                        directory: directory, push: appDelegate.push, reports: reports, scenePhase: scenePhase
                     )
                 )
+                #if os(macOS)
+                .task {
+                    reports.updateStaged = { [updater = appDelegate.updater] in updater?.staged != nil }
+                    reports.restartToUpdate = { [updater = appDelegate.updater] in updater?.restartToUpdate() }
+                }
+                #endif
         }
         #if os(macOS)
         .defaultSize(width: MacLayoutMetrics.defaultWindowWidth, height: MacLayoutMetrics.defaultWindowHeight)
@@ -131,7 +140,7 @@ struct PalApp: App {
         .commands {
             MacCommands(
                 shell: shell, roster: roster, router: router, rooms: rooms,
-                connection: model, shortcuts: shortcuts, updater: appDelegate.updater
+                connection: model, shortcuts: shortcuts, reports: reports, updater: appDelegate.updater
             )
         }
         #endif
@@ -143,6 +152,7 @@ struct PalApp: App {
                 .environment(signIn)
                 .environment(autoApprove)
                 .environment(apps)
+                .environment(reports)
                 .environment(shell)
                 .environment(shortcuts)
         }
@@ -165,6 +175,7 @@ struct RootView: View {
     let bots: BotsKit
     let rooms: RoomsModel
     let hub: SettingsHub
+    @Environment(ReportCenter.self) private var reports: ReportCenter?
     @State private var createBot = CreateBotModel()
     @State private var templateImport: TemplateImportModel
     #if os(iOS)
@@ -246,6 +257,7 @@ struct RootView: View {
             .macSheet(isPresented: Binding(get: { rooms.showsCreate }, set: { rooms.showsCreate = $0 }), size: .form) {
                 CreateRoomSheet(rooms: rooms, roster: roster, router: router)
             }
+            .reportSheetHost(reports, eligible: router.sheet == nil)
             .ownerIntro(hub: hub, connection: model, router: router)
             .onChange(of: roster.bots, initial: true) { _, _ in router.dropUnresolvedChat(in: roster) }
             .onChange(of: roster.bots.map(\.name)) { _, names in

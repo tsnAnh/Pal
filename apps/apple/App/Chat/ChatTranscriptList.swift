@@ -27,6 +27,7 @@ struct ChatTranscriptList: View {
         let _ = PalPerf.event("chat.scroll.body") // swiftlint:disable:this redundant_discardable_let
         let _ = ChatOpenMetrics.listBody() // swiftlint:disable:this redundant_discardable_let
         ChatTranscriptEntries(model: model, scroll: scroll, router: router, desk: desk.desk, connectionIsSlow: connectionIsSlow)
+            .reportMasked(.transcript)
             .task(id: model.bot.name) { await desk.run() }
             .overlay { ChatOpeningOverlay(model: model, hidesIntro: !desk.desk.cards.isEmpty) }
             .safeAreaInset(edge: .top, spacing: 0) { TeachBanner(model: teach, surface: .chat) }
