@@ -24,7 +24,7 @@ public enum ReportBuilder {
             appVersion: context.appVersion,
             build: context.build,
             blackBoxBody: fitted,
-            chat: draft.includeChat ? ChatTranscript.text(from: snapshot) : nil,
+            chat: draft.includeChat ? ChatTranscript.text(from: snapshot, scope: draft.chatScope) : nil,
             screenshot: draft.includeScreenshot ? screenshot.flatMap { $0.count <= ReportLimits.screenshotBytes ? $0 : nil } : nil,
             problem: draft.problem
         )
@@ -47,9 +47,10 @@ enum BlackBoxFit {
 }
 
 enum ChatTranscript {
-    static func text(from snapshot: BlackBoxSnapshot) -> String {
+    static func text(from snapshot: BlackBoxSnapshot, scope: String?) -> String {
+        guard let scope else { return "" }
         var lines: [String] = []
-        for entry in snapshot.entries {
+        for entry in snapshot.entries where entry.scope == scope {
             guard let (speaker, plain) = spoken(entry.event), !plain.isEmpty else { continue }
             lines.append("\(ReportTime.label(milliseconds: entry.t, endMs: snapshot.durationMs))  \(speaker): \(plain)")
         }

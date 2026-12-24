@@ -733,7 +733,7 @@ final class ChatModel {
         noteRows(next.count)
         let previous = rows
         if assignIfChanged(\.rows, next) {
-            blackBox?.rows(from: previous, to: next)
+            blackBox?.scoped(to: bot.name).rows(from: previous, to: next)
             assignIfChanged(\.rowsNewestFirst, Array(next.reversed()))
             assignIfChanged(\.rowIDs, next.map(\.id))
             assignIfChanged(\.newestRowIsQuestion, next.last?.kind.isQuestionCard ?? false)

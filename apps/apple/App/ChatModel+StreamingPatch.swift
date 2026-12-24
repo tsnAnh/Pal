@@ -22,7 +22,7 @@ extension ChatModel {
         let before = rows.last
         show(patch)
         guard let before, let after = rows.last, before != after else { return }
-        blackBox?.rows(from: [before], to: [after])
+        blackBox?.scoped(to: bot.name).rows(from: [before], to: [after])
     }
 
     func streamingPatch(from previous: TimelineSnapshot, to next: TimelineSnapshot) -> StreamingRowPatch? {

@@ -15,6 +15,7 @@ final class ReportFormModel: Identifiable, Equatable {
 
     let id = UUID()
     let problem: ReportProblemKey?
+    let chatScope: String?
     var includeScreenshot = true
     var includeChat = false {
         didSet { if includeChat != oldValue { refreshScreenshot() } }
@@ -32,9 +33,10 @@ final class ReportFormModel: Identifiable, Equatable {
     @ObservationIgnored private let center: ReportCenter
     @ObservationIgnored private var maskTask: Task<Void, Never>?
 
-    init(center: ReportCenter, capture: ReportScreenCapture?, problem: ReportProblemKey?) {
+    init(center: ReportCenter, capture: ReportScreenCapture?, chatScope: String?, problem: ReportProblemKey?) {
         self.center = center
         self.capture = capture
+        self.chatScope = chatScope
         self.problem = problem
         refreshScreenshot()
         Task { await loadPreview() }
@@ -59,7 +61,7 @@ final class ReportFormModel: Identifiable, Equatable {
     func send() async {
         guard phase == .editing, let context = center.makeContext() else { return }
         phase = .sending
-        let draft = ReportDraft(sentence: sentence, includeScreenshot: includeScreenshot, includeChat: includeChat, problem: problem)
+        let draft = ReportDraft(sentence: sentence, includeScreenshot: includeScreenshot, includeChat: includeChat, problem: problem, chatScope: chatScope)
         let capture = capture
         let snapshot = center.environment.snapshot
         let report = await Task.detached {

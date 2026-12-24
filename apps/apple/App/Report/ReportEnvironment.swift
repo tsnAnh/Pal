@@ -9,6 +9,7 @@ struct ReportEnvironment {
     var isLive: @MainActor () -> Bool
     var call: ReportOutbox.Call
     var capture: @MainActor () -> ReportScreenCapture?
+    var chatScope: @MainActor () -> String?
     var snapshot: @Sendable () -> BlackBoxSnapshot
     var savedSnapshot: @Sendable () async -> BlackBoxSnapshot?
     var device: @MainActor () -> String
@@ -38,6 +39,7 @@ extension ReportEnvironment {
             isLive: { connection.isConnected },
             call: { method, params in try await connection.rpc(method, params, timeout: callTimeout, recordingFaults: false) },
             capture: { ReportWindowCapture.take(onChatRoute: router.path.last?.drawsChatText == true) },
+            chatScope: { router.path.last?.chatScope },
             snapshot: { BlackBox.shared.snapshot() },
             savedSnapshot: { await store.load() },
             device: { "\(DeviceInfo.hardwareIdentifier), \(DeviceInfo.osDescription)" },
@@ -61,6 +63,14 @@ enum ReportAccountHash {
 }
 
 extension AppRoute {
+    var chatScope: String? {
+        switch self {
+        case .chat(let botName): botName
+        case .room(let roomID): "room:\(roomID)"
+        default: nil
+        }
+    }
+
     var drawsChatText: Bool {
         switch self {
         case .chat, .room, .botThread: true

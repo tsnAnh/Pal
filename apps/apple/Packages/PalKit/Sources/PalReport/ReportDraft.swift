@@ -5,8 +5,13 @@ public struct ReportDraft: Sendable, Equatable {
     public var includeScreenshot: Bool
     public var includeChat: Bool
     public var problem: ReportProblemKey?
+    public var chatScope: String?
 
-    public init(sentence: String = "", includeScreenshot: Bool = true, includeChat: Bool = false, problem: ReportProblemKey? = nil) {
+    public init(
+        sentence: String = "", includeScreenshot: Bool = true, includeChat: Bool = false, problem: ReportProblemKey? = nil,
+        chatScope: String? = nil
+    ) {
+        self.chatScope = chatScope
         self.sentence = sentence
         self.includeScreenshot = includeScreenshot
         self.includeChat = includeChat

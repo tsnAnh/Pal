@@ -49,7 +49,7 @@ final class ReportCenter {
 
     @ObservationIgnored let environment: ReportEnvironment
     @ObservationIgnored private var account: Account?
-    @ObservationIgnored private var pillCapture: ReportScreenCapture?
+    @ObservationIgnored private var pillOrigin: (capture: ReportScreenCapture, chatScope: String?)?
     @ObservationIgnored private var bannerExpiry: Task<Void, Never>?
     @ObservationIgnored private var statusPoll: Task<Void, Never>?
     @ObservationIgnored let redelivery = ReportRedelivery()
@@ -92,28 +92,28 @@ final class ReportCenter {
         guard isAvailable, account != nil, activeForm == nil else { return }
         let capture = environment.capture()
         dismissBanner()
-        sheet = .form(ReportFormModel(center: self, capture: capture, problem: problem))
+        sheet = .form(ReportFormModel(center: self, capture: capture, chatScope: environment.chatScope(), problem: problem))
     }
 
     func screenshotTaken() async {
         guard isAvailable, account != nil, let capture = environment.capture() else { return }
         let thumbnail = await Task.detached { capture.maskedPNG(includeChat: false) }.value
         guard isAvailable else { return }
-        pillCapture = capture
+        pillOrigin = (capture, environment.chatScope())
         show(.screenshot(Pill(thumbnail: thumbnail)))
     }
 
     func openPillReport() {
         guard isAvailable, case .screenshot? = banner, activeForm == nil else { return }
-        let capture = pillCapture
+        let origin = pillOrigin
         dismissBanner()
-        sheet = .form(ReportFormModel(center: self, capture: capture, problem: nil))
+        sheet = .form(ReportFormModel(center: self, capture: origin?.capture, chatScope: origin?.chatScope, problem: nil))
     }
 
     func dismissBanner() {
         bannerExpiry?.cancel()
         bannerExpiry = nil
-        pillCapture = nil
+        pillOrigin = nil
         banner = nil
     }
 

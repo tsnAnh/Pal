@@ -20,6 +20,7 @@ struct ReportContentTests {
     @Test func withChatOnThePlainTextIsOnlyInsideBlackBoxChat() throws {
         var draft = ReportDraft()
         draft.includeChat = true
+        draft.chatScope = ReportFixtures.scope
         let report = try ReportFixtures.make(draft)
         let params = report.params()
         let chat = try #require(params["black_box"]?["chat"]?.stringValue)
@@ -37,6 +38,7 @@ struct ReportContentTests {
     @Test func chatLinesCarryARelativeTimePrefixAndComeOldestFirst() throws {
         var draft = ReportDraft()
         draft.includeChat = true
+        draft.chatScope = ReportFixtures.scope
         let chat = try #require(ReportFixtures.make(draft).chat)
         let lines = chat.split(separator: "\n").map(String.init)
         #expect(lines.count >= 3)
@@ -50,11 +52,12 @@ struct ReportContentTests {
         let run = BlackBoxScenario()
         let family = String(repeating: "\u{1F468}\u{200D}\u{1F469}\u{200D}\u{1F467}", count: 400)
         for index in 0..<90 {
-            run.box.row(.drawn, key: "row-\(index)", kind: .assistant, text: "N\(index)-\(family)-END")
+            run.box.scoped(to: ReportFixtures.scope).row(.drawn, key: "row-\(index)", kind: .assistant, text: "N\(index)-\(family)-END")
             run.at(500)
         }
         var draft = ReportDraft()
         draft.includeChat = true
+        draft.chatScope = ReportFixtures.scope
         let report = try ReportFixtures.make(draft, snapshot: run.box.snapshot())
         let chat = try #require(report.chat)
         #expect(chat.utf8.count <= ReportLimits.chatBytes)
@@ -155,6 +158,7 @@ struct ReportContentTests {
     @Test func anOutgoingReportSurvivesACodableRoundTrip() throws {
         var draft = ReportDraft()
         draft.includeChat = true
+        draft.chatScope = ReportFixtures.scope
         let report = try ReportFixtures.make(draft, screenshot: Data([0xFF, 0xD8, 0xFF, 0x00]))
         let again = try JSONDecoder().decode(OutgoingReport.self, from: JSONEncoder().encode(report))
         #expect(again == report)

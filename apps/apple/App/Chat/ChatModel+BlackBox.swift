@@ -53,7 +53,7 @@ enum ChatRowRecording {
     private static let submissionPrefix = "submission:"
 }
 
-extension BlackBox {
+extension BlackBoxRecording {
     func rows(from old: [ChatRow], to new: [ChatRow]) {
         for entry in ChatRowRecording.changes(from: old, to: new) {
             guard let kind = ChatRowRecording.kind(of: entry.row) else { continue }

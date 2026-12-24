@@ -16,6 +16,7 @@ enum ReportPlant {
     static let token = "sk-test-0000000000000000FAKE"
     static let chatLine = "FAKE-CHAT-LINE-ALPHA"
     static let marker = "VISIBLE-MARKER"
+    static let scope = "bot-a"
 }
 
 final class ReportTestClock: Sendable {
@@ -29,7 +30,8 @@ final class ReportTestClock: Sendable {
 enum ReportPlantedBox {
     static func snapshot(extraConnections: Int = 0) -> BlackBoxSnapshot {
         let time = ReportTestClock()
-        let box = BlackBox(clock: time.clock)
+        let recorder = BlackBox(clock: time.clock)
+        let box = recorder.scoped(to: ReportPlant.scope)
         box.connection(.live)
         time.advance(1_000)
         box.send(key: "submit-1", text: "please store \(ReportPlant.token) somewhere")
@@ -42,7 +44,7 @@ enum ReportPlantedBox {
             box.connection(.detached)
         }
         time.advance(2_000)
-        return box.snapshot()
+        return recorder.snapshot()
     }
 }
 
@@ -158,6 +160,7 @@ final class ReportHarness {
     var build = "100.1"
     var staged = false
     var capture: ReportScreenCapture?
+    var chatScope: String? = ReportPlant.scope
     var snapshot = ReportPlantedBox.snapshot()
     var saved: BlackBoxSnapshot?
     var bannerLifetime = Duration.seconds(30)
@@ -178,6 +181,7 @@ final class ReportHarness {
             isLive: { [unowned self] in live },
             call: gateway.call,
             capture: { [unowned self] in capture },
+            chatScope: { [unowned self] in chatScope },
             snapshot: { snapshot },
             savedSnapshot: { saved },
             device: { "Test Phone 99, TestOS 1" },

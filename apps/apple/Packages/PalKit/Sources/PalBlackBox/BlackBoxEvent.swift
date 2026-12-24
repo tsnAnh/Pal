@@ -30,11 +30,17 @@ public enum BlackBoxEvent: Sendable, Equatable, Codable {
 public struct BlackBoxEntry: Sendable, Equatable, Codable {
     public var t: Int
     public var event: BlackBoxEvent
+    public var scope: String?
 
-    public init(t: Int, event: BlackBoxEvent) {
+    public init(t: Int, event: BlackBoxEvent, scope: String? = nil) {
         self.t = t
         self.event = event
+        self.scope = scope
     }
+
+    public static func == (lhs: BlackBoxEntry, rhs: BlackBoxEntry) -> Bool { lhs.t == rhs.t && lhs.event == rhs.event }
+
+    private enum CodingKeys: String, CodingKey { case t, event }
 
     var encodedBytes: Int {
         let base = 48

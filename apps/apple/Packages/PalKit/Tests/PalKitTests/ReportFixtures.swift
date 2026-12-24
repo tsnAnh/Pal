@@ -9,19 +9,21 @@ import Synchronization
 enum ReportFixtures {
     static let token = "sk-test-0000000000000000FAKE"
     static let chatLine = "FAKE-CHAT-LINE-ALPHA"
+    static let scope = "bot-a"
     static let context = ReportContext(device: "Test Phone 99", appVersion: "1.4", build: "261222.0833", accountID: "account-one")
 
     static func chatSnapshot() -> BlackBoxSnapshot {
         let run = BlackBoxScenario()
+        let box = run.box.scoped(to: scope)
         run.box.connection(.live)
         run.at(1_000)
-        run.box.send(key: "submit-1", text: "please store \(token) somewhere")
+        box.send(key: "submit-1", text: "please store \(token) somewhere")
         run.at(500)
-        run.box.row(.drawn, key: "row-1", kind: .user, submission: "submit-1", text: chatLine)
+        box.row(.drawn, key: "row-1", kind: .user, submission: "submit-1", text: chatLine)
         run.at(700)
-        run.box.server(name: "message.complete", key: "seq:4", text: "reply with FAKE-CHAT-LINE-BETA")
+        box.server(name: "message.complete", key: "seq:4", text: "reply with FAKE-CHAT-LINE-BETA")
         run.at(300)
-        run.box.row(.drawn, key: "row-2", kind: .assistant, text: "reply with FAKE-CHAT-LINE-BETA")
+        box.row(.drawn, key: "row-2", kind: .assistant, text: "reply with FAKE-CHAT-LINE-BETA")
         run.at(2_000)
         return run.box.snapshot()
     }
