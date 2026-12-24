@@ -3,6 +3,7 @@ from __future__ import annotations
 import json
 import os
 import sqlite3
+import threading
 import time
 from collections.abc import Callable
 from contextlib import AbstractContextManager
@@ -20,6 +21,10 @@ MAX_CHAT_BYTES = 256 * 1024
 MAX_SCREENSHOT_BYTES = 4 * 1024 * 1024
 MAX_WORKAROUND_CHARS = 500
 CLAIM_SECONDS = 10 * 60
+
+_announcer_lock = threading.Lock()
+_announcer: threading.Thread | None = None
+_announce_again = False
 
 _SCHEMA = """
 PRAGMA secure_delete=ON;
@@ -167,11 +172,13 @@ def set_status(number: int, state: State, workaround: str | None = None, *, root
                             (State(state), masked, number)).rowcount == 1
 
 
-def _claim_next(root: Path | None) -> tuple[int, int] | None:
+def _claim_next(after: int, root: Path | None) -> tuple[int, int] | None:
     with _open(root) as conn:
-        group = conn.execute("SELECT id, claimed_at FROM groups WHERE announced = 0 ORDER BY id LIMIT 1").fetchone()
         now = time.time()
-        if group is None or (group["claimed_at"] is not None and group["claimed_at"] > now - CLAIM_SECONDS):
+        group = conn.execute("SELECT id FROM groups WHERE announced = 0 AND id > ? "
+                             "AND (claimed_at IS NULL OR claimed_at <= ?) ORDER BY id LIMIT 1",
+                             (after, now - CLAIM_SECONDS)).fetchone()
+        if group is None:
             return None
         conn.execute("UPDATE groups SET claimed_at = ? WHERE id = ?", (now, group["id"]))
         number = conn.execute("SELECT MIN(number) FROM reports WHERE group_id = ?", (group["id"],)).fetchone()[0]
@@ -179,7 +186,8 @@ def _claim_next(root: Path | None) -> tuple[int, int] | None:
 
 
 def announce(deliver: Callable[[int], bool], *, root: Path | None = None) -> None:
-    while claimed := _claim_next(root):
+    group_id = 0
+    while claimed := _claim_next(group_id, root):
         group_id, number = claimed
         accepted = False
         try:
@@ -187,5 +195,23 @@ def announce(deliver: Callable[[int], bool], *, root: Path | None = None) -> Non
         finally:
             with _open(root) as conn:
                 conn.execute("UPDATE groups SET announced = ?, claimed_at = NULL WHERE id = ?", (accepted, group_id))
-        if not accepted:
-            return
+
+
+def announce_soon(run: Callable[[], None]) -> None:
+    global _announcer, _announce_again
+    with _announcer_lock:
+        _announce_again = True
+        if _announcer is None or not _announcer.is_alive():
+            _announcer = threading.Thread(target=_drain, args=(run,), name="problem-announce", daemon=True)
+            _announcer.start()
+
+
+def _drain(run: Callable[[], None]) -> None:
+    global _announcer, _announce_again
+    while True:
+        with _announcer_lock:
+            if not _announce_again:
+                _announcer = None
+                return
+            _announce_again = False
+        run()

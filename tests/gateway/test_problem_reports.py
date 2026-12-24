@@ -1,7 +1,9 @@
+import asyncio
 import base64
 import json
 import logging
 import sqlite3
+import threading
 import time
 from contextlib import closing
 from types import SimpleNamespace
@@ -26,9 +28,15 @@ PROBLEM = {'source': 'gateway', 'method': 'chat.install.status', 'reason': 'inte
 KIB = 1024
 
 
-CONSUMER = """import pathlib
+CONSUMER = """import pathlib, time
     here = pathlib.Path(__file__).parent
     def receive(report, **_):
+        deadline = time.monotonic() + 5
+        while (here / 'hold').exists() and time.monotonic() < deadline:
+            time.sleep(0.01)
+        reject = here / 'reject'
+        if reject.exists() and int(reject.read_text()) == report:
+            return False
         refuse = here / 'refuse'
         if refuse.exists():
             if answer := refuse.read_text():
@@ -45,7 +53,7 @@ def consumer(bots):
     folder = _make_plugin_dir(bots.root / 'plugins', 'report-listener', register_body=CONSUMER, home=bots.root)
     seen = folder / 'seen'
     return SimpleNamespace(
-        refuse=folder / 'refuse',
+        refuse=folder / 'refuse', reject=folder / 'reject', hold=folder / 'hold',
         seen=lambda: [int(line) for line in seen.read_text().split()] if seen.exists() else [])
 
 
@@ -58,8 +66,20 @@ def owner(bots):
     return bots.connect('default', host=True, capabilities=FULL)
 
 
+def join_announcer():
+    for thread in threading.enumerate():
+        if thread.name == 'problem-announce':
+            thread.join(10)
+
+
+async def settled(connection, method, params):
+    response = await call(connection, method, params)
+    await asyncio.to_thread(join_announcer)
+    return response
+
+
 async def send(connection, **params):
-    return await call(connection, 'diag.problem.send', report(**params))
+    return await settled(connection, 'diag.problem.send', report(**params))
 
 
 async def sent(connection, **params):
@@ -69,7 +89,7 @@ async def sent(connection, **params):
 
 
 async def status(connection, number):
-    return await call(connection, 'diag.problem.status', {'report': number})
+    return await settled(connection, 'diag.problem.status', {'report': number})
 
 
 def rows(bots, query='SELECT * FROM reports ORDER BY number'):
@@ -149,6 +169,31 @@ async def test_a_falsy_return_does_not_take_a_problem(bots, consumer, answer):
     await status(connection, first)
     await status(connection, first)
     assert consumer.seen() == [first]
+
+
+@pytest.mark.asyncio
+async def test_a_problem_that_is_always_refused_does_not_hold_back_newer_ones(bots, consumer):
+    connection = owner(bots)
+    consumer.reject.write_text('1')
+    first = await sent(connection, number=1, problem=PROBLEM)
+    second = await sent(connection, number=2)
+    assert first == 1 and consumer.seen() == [second]
+    consumer.reject.unlink()
+    await status(connection, first)
+    assert consumer.seen() == [second, first]
+
+
+@pytest.mark.asyncio
+async def test_send_and_status_reply_while_the_consumer_is_still_busy(bots, consumer):
+    connection = owner(bots)
+    consumer.hold.touch()
+    first = (await call(connection, 'diag.problem.send', report(1, problem=PROBLEM)))['result']['report']
+    second = (await call(connection, 'diag.problem.send', report(2)))['result']['report']
+    assert (await call(connection, 'diag.problem.status', {'report': first}))['result']['state'] == 'received'
+    assert consumer.seen() == []
+    consumer.hold.unlink()
+    await asyncio.to_thread(join_announcer)
+    assert consumer.seen() == [first, second]
 
 
 @pytest.mark.asyncio
