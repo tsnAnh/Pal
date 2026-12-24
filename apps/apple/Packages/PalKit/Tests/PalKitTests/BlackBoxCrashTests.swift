@@ -144,6 +144,20 @@ struct BlackBoxCrashReportTests {
         #expect(crash.occurredAt == Date(timeIntervalSince1970: 1_767_323_045.25))
     }
 
+    @Test func everyFrameInAnImageKeepsTheImageUUIDAndItsOffsetSoADebugSymbolFileCanNameIt() throws {
+        let crash = try #require(BlackBoxCrash(report: Fixture.report(error: Fixture.nsException)))
+        let frames = try #require(crash.threads.first?.frames)
+        for (index, frame) in frames.enumerated() {
+            let image = try #require(frame.image.map { crash.images[$0] })
+            #expect(image.uuid == "AAAAAAAA-0000-0000-0000-000000000001")
+            #expect(frame.offset == "0x" + String(index, radix: 16))
+            #expect(frame.symbol?.hasPrefix("$s3Pal4MainV") == true)
+        }
+        let unnamed = try #require(crash.threads.last?.frames.first)
+        #expect(unnamed.symbol == nil)
+        #expect(unnamed.offset == "0x0")
+    }
+
     @Test func noTokenChatTextPathOrDeviceHashReachesTheEncodedCrash() throws {
         let crash = try #require(BlackBoxCrash(report: Fixture.report(error: Fixture.nsException)))
         let json = try #require(String(data: JSONEncoder().encode(crash), encoding: .utf8))

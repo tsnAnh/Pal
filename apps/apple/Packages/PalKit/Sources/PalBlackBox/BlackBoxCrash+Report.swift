@@ -145,6 +145,7 @@ extension BlackBoxCrash {
             let frames = contents.prefix(limit).map { frame -> Frame in
                 let address = (frame["instruction_addr"] as? NSNumber)?.uint64Value ?? 0
                 var imageIndex: Int?
+                var offset: String?
                 if let base = (frame["object_addr"] as? NSNumber)?.uint64Value, let image = byBase[base] {
                     imageIndex = indexes[base] ?? {
                         images.append(Image(
@@ -155,8 +156,9 @@ extension BlackBoxCrash {
                         indexes[base] = images.count - 1
                         return images.count - 1
                     }()
+                    offset = address >= base ? hex(address - base) : nil
                 }
-                return Frame(address: hex(address), image: imageIndex, symbol: (frame["symbol_name"] as? String).map { sanitizedSymbol($0) })
+                return Frame(address: hex(address), image: imageIndex, offset: offset, symbol: (frame["symbol_name"] as? String).map { sanitizedSymbol($0) })
             }
             return Thread(
                 index: (thread["index"] as? NSNumber)?.intValue ?? 0, crashed: crashed,

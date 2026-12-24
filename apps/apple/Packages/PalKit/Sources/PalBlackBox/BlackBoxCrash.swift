@@ -34,11 +34,13 @@ public struct BlackBoxCrash: Sendable, Equatable, Codable {
     public struct Frame: Sendable, Equatable, Codable {
         public var address: String
         public var image: Int?
+        public var offset: String?
         public var symbol: String?
 
-        public init(address: String, image: Int? = nil, symbol: String? = nil) {
+        public init(address: String, image: Int? = nil, offset: String? = nil, symbol: String? = nil) {
             self.address = address
             self.image = image
+            self.offset = offset
             self.symbol = symbol
         }
     }
