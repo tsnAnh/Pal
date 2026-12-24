@@ -9,7 +9,8 @@ verify-ios tools on a simulator, removes the probe again and prints one final li
   RED <why> (exit 1)   the probe's assertion failed
   GREEN     (exit 0)   the probe passed
   ERROR <why> (exit 2) build, launch, sign-in or harness failure
-Env: TAP_REPLAY_OWNER (device ledger owner, default replay-tap-<input>), TAP_REPLAY_KEEP_BUILD=1 keeps
+Env: TAP_REPLAY_OWNER (device ledger owner, default replay-tap-<input>), TAP_REPLAY_EVIDENCE (evidence dir when
+--evidence-dir is not given, so replay-report can keep it), TAP_REPLAY_KEEP_BUILD=1 keeps
 the checkout's build/DerivedData, VERIFY_IOS_* knobs pass through to verify-ios.
 USAGE
 }
@@ -83,6 +84,7 @@ else fail "no apps/apple or apps/ios UITests in $TREE"; fi
 S="$TREE/.agents/skills/verify-ios/scripts"
 [ -x "$S/launch" ] && [ -x "$S/drive" ] && [ -x "$S/cleanup" ] || fail "verify-ios scripts missing in $TREE"
 
+EVIDENCE_OUT="${EVIDENCE_OUT:-${TAP_REPLAY_EVIDENCE:-}}"
 if [ -z "$EVIDENCE_OUT" ]; then EVIDENCE_OUT="$(mktemp -d "${TMPDIR:-/tmp}/tap-replay-evidence.XXXXXX")"; fi
 mkdir -p "$EVIDENCE_OUT" || fail "cannot create evidence dir"
 EVIDENCE_OUT="$(cd "$EVIDENCE_OUT" && pwd)"
