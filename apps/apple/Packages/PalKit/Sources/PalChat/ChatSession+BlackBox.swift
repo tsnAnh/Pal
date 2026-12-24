@@ -15,15 +15,26 @@ extension ChatSession {
     }
 
     func noteServer(_ event: GatewayEvent, _ decoded: SessionEvent) {
-        blackBox?.server(name: event.type, key: event.seq.map { "seq:\($0)" }, text: Self.arrivedText(decoded))
+        blackBox?.server(name: event.type, key: event.seq.map { "seq:\($0)" }, text: timelineHub.hasSubscribers ? Self.arrivedText(decoded) : nil)
     }
 
     static func arrivedText(_ event: SessionEvent) -> String? {
         switch event {
         case .messageInterim(let message): message.text
         case .messageComplete(let message): message.text
-        case .inputAbsorbed(let message): message.displayKind != "hidden" && InboundKind.classify(text: message.text, of: message).isPerson ? message.text : nil
+        case .inputAbsorbed(let message): ownerText(of: message)
         default: nil
         }
     }
+
+    private static func ownerText(of message: InputAbsorbed) -> String? {
+        guard message.displayKind != "hidden", InboundKind.classify(text: message.text, of: message).isPerson else { return nil }
+        if case .botMessage = InboundKind.classify(text: message.text, of: BotStampProbe()) { return nil }
+        return message.text
+    }
+}
+
+private struct BotStampProbe: InboundRowWire {
+    var displayKind: String? = "internal_notification"
+    var displayMetadata: JSONValue?
 }

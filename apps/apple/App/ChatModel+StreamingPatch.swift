@@ -15,7 +15,14 @@ struct StreamingRowPatch {
 extension ChatModel {
     func commit(_ patch: StreamingRowPatch) {
         built[patch.sourceID] = patch.built
-        streamPacer.submit(patch) { [weak self] in self?.show($0) }
+        streamPacer.submit(patch) { [weak self] in self?.showRecording($0) }
+    }
+
+    func showRecording(_ patch: StreamingRowPatch) {
+        let before = rows.last
+        show(patch)
+        guard let before, let after = rows.last, before != after else { return }
+        blackBox?.rows(from: [before], to: [after])
     }
 
     func streamingPatch(from previous: TimelineSnapshot, to next: TimelineSnapshot) -> StreamingRowPatch? {

@@ -80,4 +80,56 @@ struct ChatModelBlackBoxTests {
         #expect(ChatRowRecording.submission(of: sent) == "abc")
         #expect(ChatRowRecording.submission(of: stored) == nil)
     }
+
+    @Test("a streamed reply that finishes through the streaming patch is recorded with its text")
+    func streamingPatchCommitIsRecorded() throws {
+        let (model, box) = try recordedModel()
+        var world = RebuildWorld()
+        world.append(rebuildUser("u1", "hello", at: rebuildAt(0)))
+        world.append(rebuildAssistant("a1", "partial words", streaming: true, at: rebuildAt(1)))
+        model.apply(world.snapshot(version: 1))
+        world.editLast { $0 = rebuildAssistant("a1", "partial words and the rest", at: rebuildAt(1)) }
+        let finished = try rebuildChatModel()
+        finished.apply(world.snapshot(version: 2))
+        let row = try #require(finished.rows.last)
+        let made = try #require(finished.built[row.id])
+        model.showRecording(StreamingRowPatch(sourceID: row.id, row: row, built: made))
+        let texts = rowEvents(box).compactMap { event -> Int? in
+            if case .row(.changed, _, .assistant, _, let text?) = event { text.length } else { nil }
+        }
+        #expect(texts == ["partial words and the rest".count])
+    }
+
+    @Test("a bot-to-bot message in the chat is never recorded, not even a row, and its text is on no disk")
+    func botMessageRowLeavesNoTrace() async throws {
+        let (model, _) = try recordedModel()
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent("blackbox-\(UUID().uuidString).json")
+        defer { try? FileManager.default.removeItem(at: url) }
+        let stored = BlackBox(store: BlackBoxStore(fileURL: url))
+        model.blackBox = stored
+        let line = "made-up private line 9917"
+        var world = RebuildWorld()
+        world.append(rebuildUser("u1", "owner says hello", at: rebuildAt(0)))
+        var botItem = rebuildUser("u2", "Message from \u{1F916} Other Bot (@other-bot): \(line)", at: rebuildAt(1))
+        botItem.inbound = .botMessage(BotSender(name: "Other Bot", handle: "other-bot"), body: line)
+        world.append(botItem)
+        model.apply(world.snapshot(version: 1))
+        let keys = stored.snapshot().entries.compactMap { entry -> String? in
+            if case .row(_, let key, _, _, _) = entry.event { key } else { nil }
+        }
+        #expect(keys.count == 1)
+        #expect(!model.rows.isEmpty)
+        await stored.flush()
+        let onDisk = try String(contentsOf: url, encoding: .utf8)
+        for secret in ["9917", "Other Bot", "other-bot", line] { #expect(!onDisk.contains(secret)) }
+    }
+
+    @Test("a user row that carries an attachment is recorded without text")
+    func attachmentRowCarriesNoText() {
+        var row = ChatRow(id: "submission:a1", kind: .user(text: "FAKE-statement-3310.pdf", delivery: .sent))
+        row.files = [FileReference(path: "/made-up/FAKE-statement-3310.pdf", directive: "FILE")]
+        #expect(ChatRowRecording.text(of: row) == nil)
+        let typed = ChatRow(id: "submission:a2", kind: .user(text: "made-up note", delivery: .sent))
+        #expect(ChatRowRecording.text(of: typed) == "made-up note")
+    }
 }

@@ -86,5 +86,15 @@ final class ComposerTapFocusE2ETests: E2ETestCase {
         app.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: tagged.count + 2))
         XCTAssertEqual(draft(app), "", "the tag can be removed")
     }
+
+    func test5TheTapAndTheKeyboardFocusAreLeftInTheBlackBoxWhenTheAppLeavesTheForeground() throws {
+        let app = openChat()
+        tapComposer(app)
+        app.typeText("made-up probe 4417")
+        XCUIDevice.shared.press(.home)
+        Thread.sleep(forTimeInterval: 3)
+        app.activate()
+        waitFor(field(app), timeout: 10, "the chat is back after the app returns")
+    }
 }
 #endif

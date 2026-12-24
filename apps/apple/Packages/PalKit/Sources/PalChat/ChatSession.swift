@@ -118,7 +118,7 @@ public actor ChatSession: OutboxSubmitter {
     private var linksStale = false
     private var waiters: [UUID: StateWaiter] = [:]
     private let paging: PagingPolicy
-    private nonisolated let timelineHub = StreamHub<TimelineSnapshot>(capacity: 1)
+    nonisolated let timelineHub = StreamHub<TimelineSnapshot>(capacity: 1)
     var timeline = Timeline()
     private var timelineVersion: UInt64 = 0
     private var timelineCapable = false
@@ -333,7 +333,7 @@ public actor ChatSession: OutboxSubmitter {
         if echo {
             let echoed = text.isEmpty ? files.map(\.name).joined(separator: ", ") : text
             let carriesImage = !attachments.isEmpty || files.contains { $0.kind == .image }
-            blackBox?.send(key: submissionID, text: echoed)
+            if !text.isEmpty { blackBox?.send(key: submissionID, text: text) }
             transcript.echoUser(submissionID: submissionID, text: echoed, carriesImage: carriesImage)
             timeline.echoUser(submissionID: submissionID, text: echoed, carriesImage: carriesImage)
             publishTimeline()
