@@ -2631,6 +2631,8 @@ class DiscordAdapter(DiscordChannelSettingsMixin, DiscordLiveGatesMixin, Discord
         try:
             thread = await forum_channel.create_thread(**kwargs)
         except Exception as e:
+            if self._is_access_refusal(e):
+                raise
             logger.error(
                 "[%s] Failed to create forum thread with file in %s: %s", self.name,
                 getattr(forum_channel, "id", "?"), e,

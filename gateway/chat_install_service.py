@@ -613,8 +613,14 @@ class ChatInstallService:
             return save()
         provider = self._provider(provider_id)
         if not enabled:
-            saved = save()
-            self._leave(provider, None, installation, bot, channel_id)
+            left = self._call(None, lambda: provider.leave_space(installation, channel_id))
+            try:
+                saved = save()
+            except Exception:
+                if left is SpaceLeaveOutcome.left:
+                    self._join(provider, None, installation, bot, channel_id, False)
+                raise
+            self._forget_channel(bot, installation, channel_id)
             return saved
         from tui_gateway.contracts.chat_provider import SpaceJoinOutcome
         outcome = self._join(provider, None, installation, bot, channel_id, False).outcome
@@ -795,9 +801,12 @@ class ChatInstallService:
     def _leave(self, provider: ChatProvider, state: SetupState | None, installation: Installation, bot: str,
                space_id: str) -> SpaceLeaveOutcome:
         outcome = self._call(state, lambda: provider.leave_space(installation, space_id))
+        self._forget_channel(bot, installation, space_id)
+        return outcome
+
+    def _forget_channel(self, bot: str, installation: Installation, space_id: str) -> None:
         self.store.delete_binding(installation.id, space_id)
         self.retire_asks(bot, installation.provider_id, installation.workspace_id, space_id)
-        return outcome
 
     @staticmethod
     def retire_asks(bot: str, provider_id: str, scope_id: str, space_id: str) -> None:

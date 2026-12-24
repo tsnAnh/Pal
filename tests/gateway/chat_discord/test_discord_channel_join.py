@@ -6,11 +6,13 @@ from types import SimpleNamespace
 import pytest
 
 from gateway.channel_settings.types import Channel
+from gateway.chat_discord.api import DiscordSetupError
 from gateway.chat_discord.default_profile import ProfileRoutes
 from gateway.profile_routing import parse_profile_routes
 from plugins.platforms.discord.adapter_scope_command import PalScopeCommand
 from tests.gateway.chat_discord.discord_kit import BOT, route_for
 from tests.gateway.chat_discord.fake_discord import GUILD_ID, OWNER_ID
+from tui_gateway.contracts.chat_provider import SetupErrorCode
 from tests.gateway.chat_discord import test_discord_adapter_personas as personas
 from tests.gateway.chat_discord import test_discord_channels_rpc as channels_rpc
 
@@ -318,3 +320,102 @@ async def test_pal_scope_names_the_bot_that_joined_the_channel(world):
 
 async def _allow(*_args, **_kwargs):
     return True
+
+
+def unreachable(*_args):
+    raise DiscordSetupError(SetupErrorCode.provider_unreachable, "unreachable")
+
+
+def test_a_failed_switch_off_changes_nothing_and_can_be_tried_again(rpc, monkeypatch):
+    general = rpc.kit.fake.add_channel("general")
+    switch(rpc, general, True)
+    routes, revision = rpc.kit.routes(), rpc.store.revision
+    monkeypatch.setattr(rpc.kit.provider, "_delete_remote_webhook", unreachable)
+
+    assert switch(rpc, general, False)["error"]["data"]["reason"] == "provider_failed"
+
+    assert rpc.kit.routes() == routes and rpc.store.revision == revision
+    assert shown_on(rpc, general) == (True, True)
+    monkeypatch.undo()
+    assert rpc.kit.record()["extra_channel_ids"] == [general]
+
+
+def test_switching_on_restores_a_missing_route(rpc):
+    general = rpc.kit.fake.add_channel("general")
+    switch(rpc, general, True)
+    rpc.kit.set_routes([route for route in rpc.kit.routes() if route["chat_id"] != general])
+
+    assert "error" not in switch(rpc, general, True)
+
+    assert route_for(BOT, general) in rpc.kit.routes()
+
+
+def test_a_stale_switch_off_leaves_the_channel_joined(rpc):
+    general = rpc.kit.fake.add_channel("general")
+    switch(rpc, general, True)
+
+    assert switch(rpc, general, False, expected_revision=41)["error"]["data"]["reason"] == "stale_revision"
+
+    assert route_for(BOT, general) in rpc.kit.routes()
+    assert rpc.kit.record()["extra_channel_ids"] == [general]
+
+
+def test_a_route_written_by_hand_for_this_bot_counts_as_joined(rpc):
+    general = rpc.kit.fake.add_channel("general")
+    by_hand = {"name": "my-general", "platform": "discord", "chat_id": general, "profile": BOT}
+    rpc.kit.set_routes([*rpc.kit.routes(), by_hand])
+    assert shown_on(rpc, general) == (True, True)
+
+    assert "error" not in switch(rpc, general, True)
+    assert rpc.kit.record()["extra_channel_ids"] == [general]
+
+    assert "error" not in switch(rpc, general, False)
+    assert [route for route in rpc.kit.routes() if route["chat_id"] == general] == []
+    assert shown_on(rpc, general) == (False, False)
+
+
+def test_a_route_written_by_hand_can_be_switched_off_without_being_switched_on(rpc):
+    general = rpc.kit.fake.add_channel("general")
+    rpc.kit.set_routes([*rpc.kit.routes(), {"name": "my-general", "platform": "discord", "chat_id": general,
+                                            "profile": BOT}])
+
+    assert "error" not in switch(rpc, general, False)
+
+    assert [route for route in rpc.kit.routes() if route["chat_id"] == general] == []
+
+
+@pytest.mark.asyncio
+async def test_a_refused_voice_reply_reaches_the_owner(world, pal_chat, monkeypatch, tmp_path):
+    audio = tmp_path / "reply.ogg"
+    audio.write_bytes(b"not really audio")
+
+    async def no_voice_message(_path):
+        return None
+
+    monkeypatch.setattr(world.adapter, "_ogg_opus_voice_payload", no_voice_message)
+    world.channels[OTHER_CHANNEL] = RefusingChannel(OTHER_CHANNEL)
+
+    result = await world.adapter.send_voice(OTHER_CHANNEL, str(audio), metadata={"notify": True})
+
+    assert result.error_kind == "forbidden"
+    [notice] = pal_chat
+    assert "reply.ogg" in notice
+
+
+@pytest.mark.asyncio
+async def test_a_refused_forum_file_reaches_the_owner(world, pal_chat, monkeypatch, tmp_path):
+    document = tmp_path / "report.txt"
+    document.write_text("result")
+
+    async def create_thread(**_kwargs):
+        raise Refused()
+
+    channel = world.channels[OTHER_CHANNEL] = RealChannel(OTHER_CHANNEL)
+    channel.create_thread = create_thread
+    monkeypatch.setattr(world.adapter, "_is_forum_parent", lambda _channel: True)
+
+    result = await world.adapter.send_image_file(OTHER_CHANNEL, str(document), metadata={"notify": True})
+
+    assert result.error_kind == "forbidden"
+    [notice] = pal_chat
+    assert "report.txt" in notice

@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import asyncio
 import logging
+import os
 from typing import Any
 
 from gateway.platforms.base import SendResult
@@ -54,6 +55,13 @@ class DiscordRefusalMixin:
         if (metadata or {}).get("notify"):
             await self._report_refusal(str(chat_id), channel, content)
         return SendResult(success=False, error=str(exc), error_kind="forbidden")
+
+    async def _refused_file(
+        self, exc: BaseException, chat_id: str, path: str, caption: str | None, file_name: str | None,
+        metadata: dict[str, Any] | None,
+    ) -> SendResult:
+        content = "\n".join(part for part in (caption, f"File: {file_name or os.path.basename(path)}") if part)
+        return await self._refused_reply(exc, chat_id, None, content, metadata)
 
     async def _refused_typing(self, exc: BaseException, chat_id: str) -> None:
         self._typing_refused.add(chat_id)

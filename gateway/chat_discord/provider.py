@@ -364,7 +364,7 @@ class DiscordProvider(ChatProvider):
 
     def list_spaces(self, installation: Installation) -> list[SpaceRef]:
         _, record = self._record_for(installation)
-        mine = {record["channel_id"], *record.get("extra_channel_ids", [])}
+        mine = self._joined(installation.bot, record)
         channels = DiscordRest(self.api, self._token()).channels(installation.workspace_id)
         return [SpaceRef(id=str(c["id"]), name=str(c.get("name", "")), kind=SpaceKind.public, joined=str(c["id"]) in mine)
                 for c in channels if c.get("type") == GUILD_TEXT]
@@ -388,7 +388,11 @@ class DiscordProvider(ChatProvider):
 
     def joined_space_ids(self, installation: Installation) -> frozenset[str]:
         _, record = self._record_for(installation)
-        return frozenset((str(record["channel_id"]), *map(str, record.get("extra_channel_ids", []))))
+        return self._joined(installation.bot, record)
+
+    def _joined(self, bot: str, record: dict[str, Any]) -> frozenset[str]:
+        recorded = (str(record["channel_id"]), *map(str, record.get("extra_channel_ids", [])))
+        return frozenset(recorded) | self.routes.channels_of(bot)
 
     def join_space(self, installation: Installation, space_id: str) -> SpaceJoin:
         with _SPACES_LOCK:
@@ -398,6 +402,7 @@ class DiscordProvider(ChatProvider):
         guild_id, record = self._record_for(installation)
         mine = [record["channel_id"], *record.get("extra_channel_ids", [])]
         if space_id in mine:
+            self._route(installation.bot, [space_id], None)
             return SpaceJoin(SpaceJoinOutcome.already_joined, _NO_ACTION)
         visible = {str(c["id"]) for c in DiscordRest(self.api, self._token()).channels(guild_id) if c.get("type") == GUILD_TEXT}
         if space_id not in visible:
@@ -416,11 +421,11 @@ class DiscordProvider(ChatProvider):
     def _leave_space(self, installation: Installation, space_id: str) -> SpaceLeaveOutcome:
         guild_id, record = self._record_for(installation)
         extras = list(record.get("extra_channel_ids", []))
-        if space_id not in extras:
+        if space_id == record["channel_id"] or space_id not in self._joined(installation.bot, record):
             return SpaceLeaveOutcome.not_member
+        self._drop_space_webhook(installation.bot, guild_id, record, space_id)
         if self.routes.remove(installation.bot, space_id):
             self.routes.apply_live()
-        self._drop_space_webhook(installation.bot, guild_id, record, space_id)
         self.records.update_app(installation.bot, guild_id, extra_channel_ids=[c for c in extras if c != space_id])
         return SpaceLeaveOutcome.left
 
