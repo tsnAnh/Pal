@@ -29,7 +29,10 @@ KIB = 1024
 CONSUMER = """import pathlib
     here = pathlib.Path(__file__).parent
     def receive(report, **_):
-        if (here / 'refuse').exists():
+        refuse = here / 'refuse'
+        if refuse.exists():
+            if answer := refuse.read_text():
+                return {'false': False, 'zero': 0, 'empty': ''}[answer]
             raise RuntimeError('consumer down')
         with (here / 'seen').open('a') as handle:
             handle.write(f'{report}\\n')
@@ -134,6 +137,18 @@ async def test_a_new_problem_waits_until_a_consumer_takes_it_and_is_then_never_r
     await sent(connection, number=1, problem=PROBLEM)
     await sent(connection, number=3, problem=PROBLEM)
     assert consumer.seen() == [first, second]
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize('answer', ['false', 'zero', 'empty'])
+async def test_a_falsy_return_does_not_take_a_problem(bots, consumer, answer):
+    connection = owner(bots)
+    consumer.refuse.write_text(answer)
+    first = await sent(connection, problem=PROBLEM)
+    consumer.refuse.unlink()
+    await status(connection, first)
+    await status(connection, first)
+    assert consumer.seen() == [first]
 
 
 @pytest.mark.asyncio

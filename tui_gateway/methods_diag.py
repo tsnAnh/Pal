@@ -71,7 +71,7 @@ def _announce_problem_reports() -> None:
     from hermes_cli.plugins import invoke_hook
     try:
         with _session_profile_runtime_scope({"profile_home": None}):
-            problem_reports.announce(lambda number: bool(invoke_hook("on_problem_report", report=number)))
+            problem_reports.announce(lambda number: any(invoke_hook("on_problem_report", report=number)))
     except (sqlite3.Error, OSError) as exc:
         logger.warning("could not announce problem reports (%s)", type(exc).__name__)
 
