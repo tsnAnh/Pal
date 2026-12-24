@@ -536,6 +536,9 @@ _READ_DENIED_DIRS = (
     ("webapp",
      "is the Hermes Webapp sign-in directory and cannot be read directly.",
      "is a Hermes Webapp sign-in file (the browser credential or its sign-in records) and cannot be read directly."),
+    ("problem_reports",
+     "is the Hermes problem report directory and cannot be read directly.",
+     "is inside the Hermes problem report store (screenshots and chat text) and cannot be read directly."),
 )
 # The other credential trees (pairing, messaging-platform sessions) get a generic message.
 _READ_DENIED_DIRS += tuple(
@@ -589,7 +592,7 @@ def get_read_block_error(path: str) -> Optional[str]:
     ``/proc/<pid>/environ``; the literal path and the one it resolves to), internal skill-hub
     caches (prompt-injection carriers), credential stores under HERMES_HOME, every profile home and
     the global root (exact files, plus anything under ``mcp-tokens/``, ``browser-profile/``,
-    ``vault/`` and ``webapp/``), and project-local ``.env`` files anywhere on disk (``.env.example`` is the documented-shape substitute).
+    ``vault/``, ``webapp/`` and ``problem_reports/``), and project-local ``.env`` files anywhere on disk (``.env.example`` is the documented-shape substitute).
 
     Callers that resolve relative paths against a non-process cwd (e.g.
     ``TERMINAL_CWD``) MUST pass an absolute path: ``resolve()`` here anchors at

@@ -111,6 +111,7 @@ _install_plugin_debug_handler()
 
 VALID_HOOKS: set[str] = {
     # on_tool_start: non-blocking fail-open observer right after pre_tool_call/guardrails approve execution.
+    "on_problem_report",  # report=<number>; a truthy return takes it, else it is offered again
     "pre_tool_call", "on_tool_start", "post_tool_call", "transform_terminal_output", "transform_tool_result",
     # transform_llm_output: return a replacement string (first non-None wins) or None.
     "transform_llm_output", "pre_llm_call", "post_llm_call",
