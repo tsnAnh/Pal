@@ -29,6 +29,14 @@ struct ShortcutBindingsTests {
         #expect(bindings.chord(for: .newGroupChat) == ShortcutAction.newGroupChat.defaultChord)
     }
 
+    @Test func reportProblemShipsWithOptionCommandBInTheGeneralGroup() {
+        #expect(ShortcutAction.reportProblem.defaultChord == KeyChord(key: "b", modifiers: [.option, .command]))
+        #expect(ShortcutAction.reportProblem.group == .general)
+        #expect(ShortcutAction.reportProblem.title == "Report a Problem")
+        #expect(ShortcutAction(rawValue: "reportProblem") == .reportProblem)
+        #expect(ShortcutBindings().occupant(of: ShortcutAction.reportProblem.defaultChord, excluding: .newBot) == .action(.reportProblem))
+    }
+
     @Test func encodeDecodeRoundTripKeepsOverridesAndClears() {
         var bindings = ShortcutBindings()
         bindings.assign(cmdJ, to: .newBot)

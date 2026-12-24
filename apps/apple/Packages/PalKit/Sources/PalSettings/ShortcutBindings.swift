@@ -102,12 +102,13 @@ public enum ShortcutAction: String, CaseIterable, Sendable, Identifiable, Codabl
     case details
     case connectApps
     case kanban
+    case reportProblem
 
     public var id: Self { self }
 
     public var group: ShortcutGroup {
         switch self {
-        case .newBot, .newGroupChat, .search, .searchAlternate, .settings, .shortcuts: .general
+        case .newBot, .newGroupChat, .search, .searchAlternate, .settings, .shortcuts, .reportProblem: .general
         case .focusComposer, .findInChat: .chat
         case .previousBot, .nextBot: .bots
         case .toggleSidebar, .details, .connectApps, .kanban: .view
@@ -130,6 +131,7 @@ public enum ShortcutAction: String, CaseIterable, Sendable, Identifiable, Codabl
         case .details: "Bot Details"
         case .connectApps: "Connect Apps"
         case .kanban: "Pal Kanban"
+        case .reportProblem: "Report a Problem"
         }
     }
 
@@ -149,6 +151,7 @@ public enum ShortcutAction: String, CaseIterable, Sendable, Identifiable, Codabl
         case .details: KeyChord(key: "i", modifiers: [.command, .shift])
         case .connectApps: KeyChord(key: "m", modifiers: [.command, .shift])
         case .kanban: KeyChord(key: "k", modifiers: [.command, .shift])
+        case .reportProblem: KeyChord(key: "b", modifiers: [.option, .command])
         }
     }
 }
