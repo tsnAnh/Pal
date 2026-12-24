@@ -1,0 +1,14 @@
+{
+  "files": {
+    "notes.txt": "grove harbor iris ju"
+  },
+  "id": "typed-text-stored-expanded",
+  "kind": "typed-vs-stored",
+  "layer": "server",
+  "replay": 1,
+  "signature": {
+    "grew": true,
+    "mark": "sentTextChanged"
+  },
+  "typed": "summarize @file:notes.txt"
+}

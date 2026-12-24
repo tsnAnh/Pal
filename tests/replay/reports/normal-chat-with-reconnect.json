@@ -1,0 +1,153 @@
+{
+  "black_box_version": 1,
+  "black_box": {
+    "version": 1,
+    "platform": "iOS",
+    "capturedAt": 1800000000,
+    "durationMs": 22000,
+    "limits": {
+      "windowMs": 120000,
+      "maxEvents": 1500,
+      "maxEncodedBytes": 262144,
+      "maxMemoryBytes": 1048576,
+      "maxPlainCharacters": 4000,
+      "eventBudgetMicros": 2000,
+      "strikesToPause": 3,
+      "pauseMs": 10000
+    },
+    "stats": {
+      "evicted": 0,
+      "overruns": 0,
+      "pauses": 0,
+      "skipped": 0
+    },
+    "baseline": {
+      "connection": "live",
+      "rows": [],
+      "sends": []
+    },
+    "entries": [
+      {
+        "t": 0,
+        "event": {
+          "page": {
+            "cause": "open",
+            "rows": 0
+          }
+        }
+      },
+      {
+        "t": 10,
+        "event": {
+          "send": {
+            "key": "sub-1",
+            "text": {
+              "length": 34
+            }
+          }
+        }
+      },
+      {
+        "t": 20,
+        "event": {
+          "row": {
+            "change": "drawn",
+            "key": "submission:sub-1",
+            "kind": "user",
+            "submission": "sub-1",
+            "text": {
+              "length": 34
+            }
+          }
+        }
+      },
+      {
+        "t": 300,
+        "event": {
+          "server": {
+            "name": "input.absorbed",
+            "key": "seq:1",
+            "text": {
+              "length": 34
+            }
+          }
+        }
+      },
+      {
+        "t": 600,
+        "event": {
+          "server": {
+            "name": "message.complete",
+            "key": "seq:2",
+            "text": {
+              "length": 66
+            }
+          }
+        }
+      },
+      {
+        "t": 660,
+        "event": {
+          "row": {
+            "change": "drawn",
+            "key": "live:a1",
+            "kind": "assistant",
+            "text": {
+              "length": 66
+            }
+          }
+        }
+      },
+      {
+        "t": 10660,
+        "event": {
+          "connection": {
+            "state": "attaching"
+          }
+        }
+      },
+      {
+        "t": 11860,
+        "event": {
+          "page": {
+            "cause": "reconnect",
+            "rows": 2
+          }
+        }
+      },
+      {
+        "t": 11860,
+        "event": {
+          "connection": {
+            "state": "live"
+          }
+        }
+      },
+      {
+        "t": 13560,
+        "event": {
+          "row": {
+            "change": "removed",
+            "key": "live:a1",
+            "kind": "assistant"
+          }
+        }
+      },
+      {
+        "t": 13560,
+        "event": {
+          "row": {
+            "change": "drawn",
+            "key": "row:a1",
+            "kind": "assistant",
+            "text": {
+              "length": 66
+            }
+          }
+        }
+      }
+    ],
+    "marks": []
+  },
+  "problem": null
+}

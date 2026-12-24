@@ -1,0 +1,57 @@
+{
+  "black_box_version": 1,
+  "black_box": {
+    "version": 1,
+    "platform": "iOS",
+    "capturedAt": 1800000000,
+    "durationMs": 3000,
+    "limits": {
+      "windowMs": 120000,
+      "maxEvents": 1500,
+      "maxEncodedBytes": 262144,
+      "maxMemoryBytes": 1048576,
+      "maxPlainCharacters": 4000,
+      "eventBudgetMicros": 2000,
+      "strikesToPause": 3,
+      "pauseMs": 10000
+    },
+    "stats": {
+      "evicted": 0,
+      "overruns": 0,
+      "pauses": 0,
+      "skipped": 0
+    },
+    "baseline": {
+      "connection": "live",
+      "rows": [],
+      "sends": []
+    },
+    "entries": [
+      {
+        "t": 100,
+        "event": {
+          "tap": {
+            "input": "composer"
+          }
+        }
+      },
+      {
+        "t": 1500,
+        "event": {
+          "server": {
+            "name": "session.info",
+            "key": "seq:1"
+          }
+        }
+      }
+    ],
+    "marks": [
+      {
+        "kind": "inputTapNoFocus",
+        "at": 100,
+        "key": "composer"
+      }
+    ]
+  },
+  "problem": null
+}
