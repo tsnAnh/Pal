@@ -71,9 +71,10 @@ struct ReportFixedCardView: View {
     var body: some View {
         layout {
             VStack(alignment: .leading, spacing: 2) {
-                Text("Fixed the problem you reported")
+                Text("Your problem is fixed")
                     .hermesText(.rowTitle)
                     .fontWeight(.semibold)
+                    .lineLimit(1)
                     .foregroundStyle(Color(theme.palette.textPrimary))
                 Text(sentence)
                     .hermesText(.rowSubtitle)

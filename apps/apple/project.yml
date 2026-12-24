@@ -31,6 +31,9 @@ packages:
   Sparkle:
     url: https://github.com/sparkle-project/Sparkle
     exactVersion: 2.11.0
+  DeviceKit:
+    url: https://github.com/devicekit/DeviceKit
+    exactVersion: 5.10.0
 targets:
   Pal:
     type: application
@@ -113,6 +116,9 @@ targets:
       - package: Sparkle
         product: Sparkle
         destinationFilters: [macOS]
+      - package: DeviceKit
+        product: DeviceKit
+        destinationFilters: [iOS]
       - package: PalKit
         product: PalProtocol
       - package: PalKit

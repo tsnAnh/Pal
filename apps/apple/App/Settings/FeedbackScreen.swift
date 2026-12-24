@@ -17,11 +17,11 @@ struct FeedbackScreen: View {
     }
 
     private var shareFeedbackPage: some View {
-        SettingsPage(title: String(localized: "Send Feedback"), identifier: "feedbackScreen", back: back) {
+        SettingsPage(title: String(localized: "Send Feedback"), identifier: "feedbackScreen", backText: String(localized: "Settings"), back: back) {
             SettingsCard(identifier: "feedbackDetailsCard") {
                 SettingsValueRow(String(localized: "App"), value: AppVersion.display, identifier: "feedbackApp")
                 SettingsValueRow(String(localized: "System"), value: "\(DeviceInfo.systemName) \(DeviceInfo.systemVersion)", identifier: "feedbackSystem")
-                SettingsValueRow(String(localized: "Device"), value: DeviceInfo.model, identifier: "feedbackDevice")
+                SettingsValueRow(String(localized: "Device"), value: DeviceInfo.marketingName, identifier: "feedbackDevice")
             }
             SettingsFootnote(
                 String(localized: "These details go into your message so the problem is easier to find. Nothing else is shared."),
@@ -39,7 +39,7 @@ struct FeedbackScreen: View {
     private func reportsPage(_ reports: ReportCenter) -> some View {
         #if os(macOS)
         SettingsPage(
-            title: String(localized: "Send Feedback"), identifier: "feedbackScreen", back: back,
+            title: String(localized: "Send Feedback"), identifier: "feedbackScreen", backText: String(localized: "Settings"), back: back,
             trailing: {
                 Button(ReportCopy.formTitle) { reports.beginReport() }
                     .glassButtonStyle(prominent: true)
@@ -48,7 +48,7 @@ struct FeedbackScreen: View {
             content: { ReportListView(center: reports) }
         )
         #else
-        SettingsPage(title: String(localized: "Send Feedback"), identifier: "feedbackScreen", back: back) {
+        SettingsPage(title: String(localized: "Send Feedback"), identifier: "feedbackScreen", backText: String(localized: "Settings"), back: back) {
             ReportListView(center: reports)
         }
         .sheetBottomAction(keyboardUp: false) {

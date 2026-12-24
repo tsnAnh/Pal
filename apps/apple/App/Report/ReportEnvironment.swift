@@ -42,7 +42,7 @@ extension ReportEnvironment {
             chatScope: { router.path.last?.chatScope },
             snapshot: { BlackBox.shared.snapshot() },
             savedSnapshot: { await store.load() },
-            device: { "\(DeviceInfo.hardwareIdentifier), \(DeviceInfo.osDescription)" },
+            device: { "\(DeviceInfo.marketingName), \(DeviceInfo.osDescription)" },
             appVersion: info?["CFBundleShortVersionString"] as? String ?? "",
             runningBuild: { info?["CFBundleVersion"] as? String ?? "" },
             directory: URL.applicationSupportDirectory.appending(path: "Pal/Reports", directoryHint: .isDirectory),

@@ -23,6 +23,9 @@ final class ReportProblemE2ETests: E2ETestCase {
         sentence.typeText(Self.sentence)
         XCTAssertEqual(String(describing: element(app, "reportChatToggle").value ?? ""), "0", "chat content starts off")
         let previewLink = element(app, "reportPreviewLink")
+        #if !os(macOS)
+        _ = app.keyboards.firstMatch.waitForExistence(timeout: 4)
+        #endif
         previewLink.waitUntilStill()
         previewLink.hit()
         waitFor(element(app, "reportPreview"), timeout: 10, "the preview")

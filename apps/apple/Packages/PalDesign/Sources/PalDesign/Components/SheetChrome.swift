@@ -277,6 +277,7 @@ public struct SheetChrome<Trailing: View, Content: View>: View {
             .navigationTitle(title ?? "")
             .navigationBarTitleDisplayMode(.inline)
             .navigationBarBackButtonHidden(leading != .back || leadingText != nil)
+            .background { if leading == .back, leadingText != nil { SwipeBackEnabler() } }
             .toolbar {
                 if let leadingText {
                     ToolbarItem(placement: .topBarLeading) {
