@@ -59,6 +59,32 @@ def test_each_old_bug_report_builds_its_committed_case(bug):
     assert finding.scenario == bug
 
 
+def empty_beside_card() -> list:
+    return [row(1240, "drawn", "row:u2", "assistant", 0), row(1250, "drawn", "prompt:p1", "clarify")]
+
+
+def marked_beside_an_empty_row(bug: str) -> dict:
+    wire = [server(500, "message.start"), server(900, "tool.start"), server(1200, "clarify.request")]
+    if bug == "composer-tap-no-keyboard":
+        return black_box([*wire, *empty_beside_card(), {"t": 2000, "event": {"tap": {"input": "composer"}}}],
+                         [{"kind": "inputTapNoFocus", "at": 2000, "key": "composer"}])
+    if bug == "typed-text-stored-expanded":
+        sent = {"t": 0, "event": {"send": {"key": "sub-1", "text": {"length": 18}}}}
+        shown = {"t": 100, "event": {"row": {"change": "drawn", "key": "submission:sub-1", "kind": "user",
+                                             "submission": "sub-1", "text": {"length": 40}}}}
+        return black_box([sent, shown, *wire, *empty_beside_card()], [{"kind": "sentTextChanged", "at": 100, "key": "sub-1"}])
+    if bug == "draft-beside-card-vanishes":
+        return black_box([server(500, "message.start"), server(800, "message.interim", 20), *wire[1:], *empty_beside_card()],
+                         [{"kind": "textNeverDrawn", "at": 800, "key": "seq:2"}])
+    return card_vanishes([empty_beside_card()[0]])
+
+
+@pytest.mark.parametrize("bug", [b for b in BUGS if b != "words-beside-card-not-sent"])
+def test_a_marked_bug_beside_an_empty_row_is_replayed_as_what_the_app_marked(bug):
+    finding, case = replay(parse_black_box(json.dumps(marked_beside_an_empty_row(bug))))
+    assert (finding.scenario, case.layer) == (bug, BUGS[bug])
+
+
 def test_a_case_holds_made_up_text_and_nothing_from_the_report(tmp_path):
     box = card_vanishes()
     path = tmp_path / "private.json"

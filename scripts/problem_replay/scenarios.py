@@ -188,12 +188,13 @@ def _tap_case(box: BlackBox, finding: Finding) -> Case:
     return Case(finding.scenario, Layer.TAP, finding.signature, {"kind": "tap-focus", "input": "composer"})
 
 
+# The server bug leaves no mark, so it is tried last: a recording the app marked is replayed as what it marked.
 SCENARIOS = (
     Scenario("clarify-card-vanishes", _removed_card, _card_case),
     Scenario("draft-beside-card-vanishes", _lost_draft, _draft_case),
-    Scenario("words-beside-card-not-sent", _empty_beside_card, _words_case),
     Scenario("typed-text-stored-expanded", _expanded_text, _typed_case),
     Scenario("composer-tap-no-keyboard", _tap_without_keyboard, _tap_case),
+    Scenario("words-beside-card-not-sent", _empty_beside_card, _words_case),
 )
 
 
