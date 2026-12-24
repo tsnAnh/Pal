@@ -9,7 +9,7 @@ import AppKit
 
 enum CrashTrial {
     enum Kind: String {
-        case trap, fault, exception, freeze, hang
+        case trap, fault, exception, freeze, hang, memory
     }
 
     static func handle(_ url: URL) -> Bool {
@@ -43,6 +43,19 @@ enum CrashTrial {
             Thread.sleep(forTimeInterval: 8)
         case .hang:
             Thread.sleep(forTimeInterval: 3600)
+        case .memory:
+            DispatchQueue.global(qos: .userInitiated).async { exhaustMemory() }
+        }
+    }
+
+    private static func exhaustMemory() {
+        let chunk = 16 << 20
+        var held: [UnsafeMutableRawPointer] = []
+        while true {
+            let block = UnsafeMutableRawPointer.allocate(byteCount: chunk, alignment: 16)
+            arc4random_buf(block, chunk)
+            held.append(block)
+            Thread.sleep(forTimeInterval: 0.02)
         }
     }
 
