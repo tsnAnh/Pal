@@ -82,7 +82,7 @@ struct ReportFormBody: View {
         sentence
         notice
         ReportRows(identifier: "reportOptionsCard") {
-            if model.hasCapture {
+            if model.startedWithCapture {
                 ReportToggleRow(
                     title: ReportCopy.screenshotTitle, caption: ReportCopy.screenshotCaption(chatShown: model.includeChat),
                     isOn: $model.includeScreenshot, identifier: "reportScreenshotToggle",
@@ -97,7 +97,7 @@ struct ReportFormBody: View {
             .disabled(locked)
             ReportLinkRow(
                 title: ReportCopy.previewLink, caption: model.preview?.summary.label ?? String(localized: "Preparing"),
-                identifier: "reportPreviewLink", action: showPreview
+                identifier: "reportPreviewLink", action: { focused = false; showPreview() }
             )
         }
     }

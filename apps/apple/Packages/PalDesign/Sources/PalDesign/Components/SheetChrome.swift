@@ -87,8 +87,9 @@ public struct SheetTextButton: View {
                 if leading == .back {
                     PalIcon("chevron.left", ink: .secondary).font(.footnote.weight(.semibold)).accessibilityHidden(true)
                 }
-                Text(title)
+                Text(title).lineLimit(1)
             }
+            .fixedSize(horizontal: true, vertical: false)
             .font(.ramp(iOS: .body, mac: .callout))
             .foregroundStyle(Color(theme.palette.textSecondary))
             .contentShape(Rectangle())

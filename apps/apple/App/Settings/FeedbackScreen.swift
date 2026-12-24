@@ -52,9 +52,9 @@ struct FeedbackScreen: View {
             ReportListView(center: reports)
         }
         .sheetBottomAction(keyboardUp: false) {
-            SheetBottomButton(ReportCopy.formTitle, isBusy: false, isEnabled: true, accessibilityIdentifier: "reportBegin") {
-                reports.beginReport()
-            }
+            ReportActionBar(actions: [
+                ReportAction(title: ReportCopy.formTitle, identifier: "reportBegin", prominent: true) { reports.beginReport() }
+            ])
         }
         #endif
     }

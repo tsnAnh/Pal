@@ -227,12 +227,16 @@ struct ReportFormTests {
         }
     }
 
-    @Test func sendingDropsTheCapturedScreenshotFromMemory() async throws {
+    @Test func sendingDropsTheRawCaptureAndClosingDropsTheMaskedThumbnail() async throws {
         try await ReportHarness.run { harness in
             let (_, form) = try await opened(harness)
-            #expect(form.hasCapture)
+            await form.settleScreenshot()
+            harness.live = false
             await form.send()
             #expect(!form.hasCapture)
+            #expect(form.startedWithCapture)
+            #expect(form.screenshot != nil)
+            form.cancel()
             #expect(form.screenshot == nil)
         }
     }

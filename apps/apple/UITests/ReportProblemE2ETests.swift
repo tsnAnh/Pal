@@ -100,7 +100,7 @@ final class ReportProblemE2ETests: E2ETestCase {
         app.buttons["macSettingsSection-feedback"].hit()
         waitFor(element(app, "macSettingsPage-feedback"), timeout: 10, "feedback page")
         #else
-        app.navigationBars.buttons.element(boundBy: 0).tap()
+        if !app.buttons["userAvatarButton"].exists { app.navigationBars.buttons.element(boundBy: 0).tap() }
         openSettingsFromAccount(app)
         let entry = element(app, "settingsFeedbackRow")
         for _ in 0..<8 where !(entry.exists && entry.isHittable) { app.swipeUp() }

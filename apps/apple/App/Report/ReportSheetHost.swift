@@ -78,7 +78,7 @@ struct ReportSheetHost: ViewModifier {
         content.sheet(isPresented: isPresented) {
             if let sheet = center.sheet ?? shown {
                 ReportSheetRoot(center: center, sheet: sheet)
-                    .presentationDetents(detents(for: sheet))
+                    .presentationDetents(detents)
                     .presentationDragIndicator(.visible)
             }
         }
@@ -86,10 +86,7 @@ struct ReportSheetHost: ViewModifier {
     }
 
     #if os(iOS)
-    private func detents(for sheet: ReportCenter.Sheet) -> Set<PresentationDetent> {
-        if case .track = sheet { return [.medium, .large] }
-        return [.large]
-    }
+    private var detents: Set<PresentationDetent> { [.large] }
     #endif
 }
 

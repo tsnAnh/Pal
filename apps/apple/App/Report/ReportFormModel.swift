@@ -28,6 +28,7 @@ final class ReportFormModel: Identifiable, Equatable {
     private(set) var preview: ReportPreview?
     private(set) var screenshot: Data?
     private(set) var reportKey: String?
+    let startedWithCapture: Bool
     private var capture: ReportScreenCapture?
 
     @ObservationIgnored private let center: ReportCenter
@@ -36,6 +37,7 @@ final class ReportFormModel: Identifiable, Equatable {
     init(center: ReportCenter, capture: ReportScreenCapture?, chatScope: String?, problem: ReportProblemKey?) {
         self.center = center
         self.capture = capture
+        self.startedWithCapture = capture != nil
         self.chatScope = chatScope
         self.problem = problem
         refreshScreenshot()
@@ -72,7 +74,7 @@ final class ReportFormModel: Identifiable, Equatable {
             phase = .failed("build")
             return
         }
-        dropCapture()
+        self.capture = nil
         reportKey = report.key
         phase = await center.submit(report)
         showTrackIfSent()
