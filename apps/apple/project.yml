@@ -88,6 +88,8 @@ targets:
         PRODUCT_BUNDLE_IDENTIFIER: dev.tsnanh.pal
         PAL_DISPLAY_NAME: Pal
         PAL_URL_SCHEME: dev.tsnanh.hermes.bot
+        PAL_CRASH_TRIAL: ""
+        SWIFT_ACTIVE_COMPILATION_CONDITIONS: "$(inherited) $(PAL_CRASH_TRIAL)"
         PRODUCT_NAME: Pal
         PRODUCT_MODULE_NAME: Pal
         TARGETED_DEVICE_FAMILY: "1,2"
@@ -117,6 +119,8 @@ targets:
         product: PalDiagnostics
       - package: PalKit
         product: PalBlackBox
+      - package: PalKit
+        product: PalCrash
       - package: PalKit
         product: PalREST
       - package: PalKit

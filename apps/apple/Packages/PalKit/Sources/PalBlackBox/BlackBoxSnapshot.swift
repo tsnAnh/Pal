@@ -12,6 +12,7 @@ public struct BlackBoxSnapshot: Sendable, Equatable, Codable {
     public var entries: [BlackBoxEntry]
     public var baseline: BlackBoxBaseline
     public var marks: [BlackBoxMark]
+    public var crash: BlackBoxCrash?
 
     public init(
         platform: String,
@@ -21,7 +22,8 @@ public struct BlackBoxSnapshot: Sendable, Equatable, Codable {
         stats: BlackBoxStats,
         entries: [BlackBoxEntry],
         baseline: BlackBoxBaseline = BlackBoxBaseline(),
-        thresholds: BlackBoxThresholds = .standard
+        thresholds: BlackBoxThresholds = .standard,
+        crash: BlackBoxCrash? = nil
     ) {
         version = Self.currentVersion
         self.platform = platform
@@ -31,6 +33,7 @@ public struct BlackBoxSnapshot: Sendable, Equatable, Codable {
         self.stats = stats
         self.entries = entries
         self.baseline = baseline
+        self.crash = crash
         marks = BlackBoxMarks.analyze(entries, endMs: durationMs, baseline: baseline, thresholds: thresholds)
     }
 
@@ -45,6 +48,7 @@ public struct BlackBoxSnapshot: Sendable, Equatable, Codable {
         entries = try container.decode([BlackBoxEntry].self, forKey: .entries)
         baseline = try container.decodeIfPresent(BlackBoxBaseline.self, forKey: .baseline) ?? BlackBoxBaseline()
         marks = try container.decode([BlackBoxMark].self, forKey: .marks)
+        crash = try? container.decodeIfPresent(BlackBoxCrash.self, forKey: .crash)
     }
 
     public enum DecodeError: Error, Equatable {
