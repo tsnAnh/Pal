@@ -10,6 +10,7 @@ final class ReportStatesE2ETests: E2ETestCase {
 
     func test1ReportLifecycleStates() throws {
         var app = launch()
+        try control("mark-reports")
         signInIfNeeded(app)
         openBot(app, "bot-beta")
         openFeedback(app)
@@ -35,13 +36,10 @@ final class ReportStatesE2ETests: E2ETestCase {
         field.hit()
         field.typeText(Self.sentence)
         screenShot("state-form")
-        var taps = 0
-        while taps < 3, !element(app, "reportPreview").exists {
-            element(app, "reportPreviewLink").hit()
-            taps += 1
-            _ = element(app, "reportPreview").waitForExistence(timeout: 4)
-        }
-        waitFor(element(app, "reportPreview"), timeout: 5, "the preview")
+        let previewLink = element(app, "reportPreviewLink")
+        previewLink.waitUntilStill()
+        previewLink.hit()
+        waitFor(element(app, "reportPreview"), timeout: 5, "one tap on the preview row opens the preview")
         shot(app, "state-preview")
         leavePreview(app)
         waitFor(element(app, "reportForm"), timeout: 10, "back on the form")
@@ -84,6 +82,7 @@ final class ReportStatesE2ETests: E2ETestCase {
 
     func test2ServerRefusalShowsSendAgainAndRecovers() throws {
         let app = launch()
+        try control("mark-reports")
         signInIfNeeded(app)
         openBot(app, "bot-beta")
         openFeedback(app)
@@ -109,6 +108,7 @@ final class ReportStatesE2ETests: E2ETestCase {
 
     func test3OfflineNoteThenDeliveryWithoutATap() throws {
         let app = launch()
+        try control("mark-reports")
         signInIfNeeded(app)
         openBot(app, "bot-beta")
         openFeedback(app)

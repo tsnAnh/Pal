@@ -7,6 +7,7 @@ final class ReportProblemE2ETests: E2ETestCase {
 
     func testSendingAReportShowsItsTrackScreenWithoutTheChatText() throws {
         let app = launch()
+        try control("mark-reports")
         signInIfNeeded(app)
         openBot(app, "bot-beta")
         send(app, "please keep \(Self.plantedToken) safe")
@@ -21,7 +22,9 @@ final class ReportProblemE2ETests: E2ETestCase {
         sentence.hit()
         sentence.typeText(Self.sentence)
         XCTAssertEqual(String(describing: element(app, "reportChatToggle").value ?? ""), "0", "chat content starts off")
-        element(app, "reportPreviewLink").hit()
+        let previewLink = element(app, "reportPreviewLink")
+        previewLink.waitUntilStill()
+        previewLink.hit()
         waitFor(element(app, "reportPreview"), timeout: 10, "the preview")
         leavePreview(app)
         waitFor(element(app, "reportForm"), timeout: 10, "back on the form")
@@ -47,6 +50,7 @@ final class ReportProblemE2ETests: E2ETestCase {
 
     func testAReportWrittenOfflineIsSentByItselfWhenTheGatewayReturns() throws {
         let app = launch()
+        try control("mark-reports")
         signInIfNeeded(app)
         openBot(app, "bot-beta")
         openFeedback(app)

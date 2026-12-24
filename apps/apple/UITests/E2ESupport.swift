@@ -21,6 +21,22 @@ extension XCUIElement {
 }
 
 extension XCUIElement {
+    func waitUntilStill(for quiet: TimeInterval = 0.6, timeout: TimeInterval = 8) {
+        let deadline = Date().addingTimeInterval(timeout)
+        var last = frame
+        var stableSince = Date()
+        while Date() < deadline {
+            Thread.sleep(forTimeInterval: 0.1)
+            let now = frame
+            if now != last {
+                last = now
+                stableSince = Date()
+            } else if Date().timeIntervalSince(stableSince) >= quiet {
+                return
+            }
+        }
+    }
+
     func flip() {
         #if os(macOS)
         click()

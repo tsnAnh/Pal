@@ -142,11 +142,21 @@ probe_count() {
   [ "$total" = 1 ]
 }
 
-count_reports() {
+reports_in_db() {
   local db="$HERMES_IOS_E2E_HOME/problem_reports/problem_reports.db" count=0
   [ -f "$db" ] && count="$(sqlite3 "$db" "SELECT COUNT(*) FROM reports;" 2>>"$ART/db-count.err")"
-  echo "reports=$count" >>"$ART/db-count.txt"
-  [ "$count" = 1 ]
+  printf '%s\n' "$count"
+}
+
+REPORTS_BASELINE=0
+
+mark_reports() { REPORTS_BASELINE="$(reports_in_db)"; }
+
+count_reports() {
+  local count
+  count="$(reports_in_db)"
+  echo "reports=$count since-mark=$((count - REPORTS_BASELINE))" >>"$ART/db-count.txt"
+  [ "$((count - REPORTS_BASELINE))" = 1 ]
 }
 
 report_db() { printf '%s\n' "$HERMES_IOS_E2E_HOME/problem_reports/problem_reports.db"; }
@@ -246,6 +256,7 @@ control_loop() {
         lost-turn-resolved) lost_turn_resolved || status=fail ;;
         start-gateway) start_gateway || status=fail ;;
         count-offline-ping) probe_count || status=fail ;;
+        mark-reports) mark_reports || status=fail ;;
         count-reports) count_reports || status=fail ;;
         set-report-state) set_report_state "${argument%% *}" "$([ "$argument" = "${argument%% *}" ] || printf %s "${argument#* }")" || status=fail ;;
         rewind-report-build) rewind_report_build || status=fail ;;
