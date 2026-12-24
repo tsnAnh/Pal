@@ -231,18 +231,68 @@ def test_pytest_output_is_red_only_when_the_replay_itself_failed(output, outcome
     assert classify_pytest(output).outcome is outcome
 
 
-def test_the_overlay_never_overwrites_and_leaves_the_tree_as_it_was(tmp_path):
+SERVER_FILES = ("tests/replay/server_cases.py", "tests/replay/test_server_cases.py",
+                "tests/tui_gateway/test_replay_typed_cases.py")
+SWIFT_FILES = ("apps/apple/Packages/PalKit/Tests/PalKitTests/ReplayCaseTests.swift",)
+TAP_FILES = ("apps/apple/UITests/ReplayComposerTapE2ETests.swift",)
+VERIFY_IOS = ".agents/skills/verify-ios/scripts"
+LAYERS = [("words-beside-card-not-sent", SERVER_FILES), ("clarify-card-vanishes", SWIFT_FILES),
+          ("composer-tap-no-keyboard", TAP_FILES)]
+
+
+def stub(path: Path, body: str) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(f"#!/usr/bin/env bash\n{body}\n", encoding="utf-8")
+    path.chmod(0o755)
+
+
+def held_tree(tmp_path: Path, monkeypatch, drivers: tuple, suffix: str) -> tuple[Path, Path]:
+    tree, seen = tmp_path / "tree", tmp_path / "seen"
+    seen.mkdir()
+    for name in drivers:
+        (tree / name).parent.mkdir(parents=True, exist_ok=True)
+        (tree / name).write_text((REPO / name).read_text(encoding="utf-8") + suffix, encoding="utf-8")
+    copies = " && ".join(f"cp '{tree / name}' '{seen / Path(name).name}'" for name in drivers)
+    stub(tree / "scripts/run_tests.sh", f"{copies} && echo '=== Summary: 2 files, 1 tests passed, 0 failed'")
+    stub(tmp_path / "bin" / "swift", f"{copies} && echo 'Test run with 1 test passed'")
+    stub(tree / VERIFY_IOS / "launch", f"{copies}; exit 1")
+    stub(tree / VERIFY_IOS / "drive", "exit 1")
+    stub(tree / VERIFY_IOS / "cleanup", "exit 0")
+    stub(tree / VERIFY_IOS / "common.sh",
+         f"EVIDENCE_ROOT='{tmp_path / 'runs'}' STATE_ROOT='{tmp_path}' IOS_DIR='{tree / 'apps/apple'}'")
+    monkeypatch.setenv("PATH", str(tmp_path / "bin"), prepend=":")
+    monkeypatch.setenv("TAP_REPLAY_EVIDENCE", str(tmp_path / "evidence"))
+    return tree, seen
+
+
+@pytest.mark.platforms("linux", "macos")
+@pytest.mark.parametrize("suffix", ["", "\n// another version\n"], ids=["identical", "differing"])
+@pytest.mark.parametrize(("bug", "drivers"), LAYERS, ids=["server", "swift", "tap"])
+def test_a_tree_that_holds_the_drivers_is_replayed_and_left_as_it_was(tmp_path, monkeypatch, bug, drivers, suffix):
+    tree, seen = held_tree(tmp_path, monkeypatch, drivers, suffix)
+    before = {name: (tree / name).read_bytes() for name in drivers}
+    written = {name: (tree / name).stat().st_mtime_ns for name in drivers}
+
+    main(["--file", str(REPORTS / f"{bug}.json"), "--tree", str(tree)])
+
+    for name in drivers:
+        assert (seen / Path(name).name).read_bytes() == (REPO / name).read_bytes()
+        assert (tree / name).read_bytes() == before[name]
+        if not suffix:
+            assert (tree / name).stat().st_mtime_ns == written[name]
+
+
+def test_the_overlay_leaves_the_tree_as_it_was_when_the_run_fails(tmp_path):
     source = tmp_path / "driver.py"
-    source.write_text("x", encoding="utf-8")
-    target = tmp_path / "tree" / "tests" / "replay" / "driver.py"
-    with _overlay(source, target):
-        assert target.read_text(encoding="utf-8") == "x"
-    assert not (tmp_path / "tree" / "tests").exists() or not any((tmp_path / "tree" / "tests").rglob("*.py"))
-    target.parent.mkdir(parents=True)
-    target.write_text("old", encoding="utf-8")
-    with pytest.raises(RuntimeError), _overlay(source, target):
-        pass
-    assert target.read_text(encoding="utf-8") == "old"
+    source.write_text("tool", encoding="utf-8")
+    added = tmp_path / "tree" / "tests" / "replay" / "driver.py"
+    held = tmp_path / "held.py"
+    held.write_text("tree", encoding="utf-8")
+    with pytest.raises(TimeoutError), _overlay(source, added), _overlay(source, held):
+        assert added.read_text(encoding="utf-8") == held.read_text(encoding="utf-8") == "tool"
+        raise TimeoutError
+    assert held.read_text(encoding="utf-8") == "tree"
+    assert not (tmp_path / "tree").exists()
 
 
 def test_the_normal_chat_with_a_reconnect_fixture_is_never_counted_as_reproduced(capsys):
