@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import logging
 import re
+import threading
 import time
 from collections.abc import Callable
 from pathlib import Path
@@ -18,6 +19,7 @@ from tui_gateway.chat_install import (
     ChatProvider,
     IdentityUpdate,
     SpaceJoin,
+    SpaceTaken,
 )
 from tui_gateway.contracts.chat_provider import (
     AdapterFailure,
@@ -53,6 +55,7 @@ from .shared_adapter import SharedAdapter, failed
 logger = logging.getLogger(__name__)
 
 PLATFORM_KEY = "discord"
+_SPACES_LOCK = threading.Lock()
 MENTION = re.compile(r"<@!?(\d{1,20})>")
 _NO_ACTION = NextAction(kind=NextActionKind.none, action_id="none")
 _NEEDS_ACCESS = NextAction(kind=NextActionKind.button, action_id="grant_channel_access")
@@ -68,6 +71,10 @@ _ADAPTER_ERRORS = {
     AdapterFailure.restart_needed: SetupErrorCode.install_failed,
     AdapterFailure.adapter_offline: SetupErrorCode.provider_unreachable,
 }
+
+
+class DiscordSpaceTaken(DiscordSetupError, SpaceTaken):
+    pass
 
 
 def adapter_error(failure: AdapterFailure) -> DiscordSetupError:
@@ -331,7 +338,7 @@ class DiscordProvider(ChatProvider):
             for channel_id in channels:
                 changed = self.routes.set(bot, channel_id) or changed
         except RouteConflict:
-            raise DiscordSetupError(SetupErrorCode.install_failed, "route_conflict") from None
+            raise DiscordSpaceTaken(SetupErrorCode.install_failed, "route_conflict") from None
         if previous_home and previous_home != channels[0]:
             changed = self.routes.remove(bot, previous_home) or changed
         if changed:
@@ -379,7 +386,15 @@ class DiscordProvider(ChatProvider):
                 logger.info("discord names unavailable for one server")
         return roles, channels
 
+    def joined_space_ids(self, installation: Installation) -> frozenset[str]:
+        _, record = self._record_for(installation)
+        return frozenset((str(record["channel_id"]), *map(str, record.get("extra_channel_ids", []))))
+
     def join_space(self, installation: Installation, space_id: str) -> SpaceJoin:
+        with _SPACES_LOCK:
+            return self._join_space(installation, space_id)
+
+    def _join_space(self, installation: Installation, space_id: str) -> SpaceJoin:
         guild_id, record = self._record_for(installation)
         mine = [record["channel_id"], *record.get("extra_channel_ids", [])]
         if space_id in mine:
@@ -395,6 +410,10 @@ class DiscordProvider(ChatProvider):
         return SpaceJoin(SpaceJoinOutcome.joined, _NO_ACTION)
 
     def leave_space(self, installation: Installation, space_id: str) -> SpaceLeaveOutcome:
+        with _SPACES_LOCK:
+            return self._leave_space(installation, space_id)
+
+    def _leave_space(self, installation: Installation, space_id: str) -> SpaceLeaveOutcome:
         guild_id, record = self._record_for(installation)
         extras = list(record.get("extra_channel_ids", []))
         if space_id not in extras:

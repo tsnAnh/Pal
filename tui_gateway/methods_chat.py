@@ -18,7 +18,7 @@ _CHAT_CODES = {
     "owner_only": 4403, "provider_unknown": 4404, "no_installation": 4404, "invalid_event": 4101,
     "stale_revision": 4409, "needs_public_url": 4412, "not_implemented": 4501, "provider_failed": 5104,
     "invalid_input": 4102, "invalid_image": 4413, "not_joined": 4405, "not_found": 4406, "apply_failed": 5105,
-    "unavailable": 5106,
+    "unavailable": 5106, "channel_taken": 4414, "channel_hidden": 4415,
 }
 _CHAT_MESSAGES = {
     "owner_only": "Only the owner can set up chat apps",
@@ -32,6 +32,8 @@ _CHAT_MESSAGES = {
     "invalid_input": "Check what you entered and try again",
     "invalid_image": "That picture can't be used. Try a different one",
     "not_joined": "The bot is not in that channel yet",
+    "channel_taken": "Another bot already answers in this channel. Turn it off there first",
+    "channel_hidden": "The bot can't see this channel. Give it View Channel in Discord, then try again",
     "not_found": "That item is no longer there",
     "apply_failed": "The change could not be applied, so the previous settings are kept. Try again",
     "unavailable": "Channels could not be loaded right now. Try again",

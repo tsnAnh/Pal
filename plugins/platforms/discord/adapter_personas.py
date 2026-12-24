@@ -62,6 +62,13 @@ class DiscordPersonaMixin:
             logger.warning("discord bot channels unreadable (%s)", type(exc).__name__)
             return frozenset()
 
+    def _home_channel_ids(self) -> frozenset[str]:
+        try:
+            return self._bots().home_channel_ids()
+        except Exception as exc:  # health: allow BLE001 -- unreadable records leave every channel mention-gated, as before
+            logger.warning("discord bot channels unreadable (%s)", type(exc).__name__)
+            return frozenset()
+
     def _is_own_webhook_message(self, message: Any) -> bool:
         webhook_id = getattr(message, "webhook_id", None)
         if not isinstance(webhook_id, int):

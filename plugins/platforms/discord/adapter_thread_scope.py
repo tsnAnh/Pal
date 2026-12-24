@@ -137,7 +137,7 @@ class DiscordThreadFence:
         if place.active:
             free, in_bot_thread = not place.scope.require_mention, False
         else:
-            free = adapter._discord_settings_free(settings) or bool(keys & adapter._bot_channel_ids()) or voice_linked
+            free = adapter._discord_settings_free(settings) or bool(keys & adapter._home_channel_ids()) or voice_linked
             in_bot_thread = adapter._in_bot_thread(message)
         addressed = free or in_bot_thread or mention_prefix or adapter._self_is_explicitly_mentioned(message) or (
             adapter._is_bot_tag_debounce_continuation(message))

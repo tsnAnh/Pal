@@ -6,7 +6,7 @@ from collections.abc import Callable
 from contextlib import AbstractContextManager
 from dataclasses import dataclass, replace
 from enum import Enum
-from typing import Any, Protocol
+from typing import Any, Protocol, TypeVar
 from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
 
 from gateway.audience import AudiencePolicy, AudiencePolicyKind
@@ -17,6 +17,7 @@ from gateway.chat_audience import (
     write_home,
 )
 from gateway.chat_connection import token_linked
+from gateway.chat_discord.runtime import DEFAULT_BOT
 from gateway.chat_install_store import ChatInstallStore
 from tools.connectors.app_scheme import AppScheme
 from tools.image_asset import ImageAssetError, decode_image
@@ -28,6 +29,7 @@ from tui_gateway.chat_install import (
     IdentityUpdate,
     PeoplePage,
     ProviderNotImplemented,
+    SpaceTaken,
     SetupEvent,
     SetupKey,
     SpaceJoin,
@@ -74,6 +76,9 @@ SETTLE_ATTEMPTS = 3
 SET_PUBLIC_URL_ACTION = NextAction(kind=NextActionKind.button, action_id="set_public_url")
 
 
+T = TypeVar("T")
+
+
 class ReloadOutcome(Enum):
     live = "live"
     restarting = "restarting"
@@ -100,6 +105,8 @@ class GatewayReason(Enum):
     not_found = "not_found"
     apply_failed = "apply_failed"
     provider_failed = "provider_failed"
+    channel_taken = "channel_taken"
+    channel_hidden = "channel_hidden"
 
 
 class ChatServiceError(Exception):
@@ -561,8 +568,10 @@ class ChatInstallService:
             return call()
         except ProviderNotImplemented:
             raise ChatServiceError(ChatRpcErrorReason.not_implemented, state) from None
+        except SpaceTaken:
+            raise ChatServiceError(GatewayReason.channel_taken, state) from None
         except Exception as exc:  # health: allow BLE001 -- provider and adapter errors carry provider text, so only the exception type is logged
-            logger.warning("chat provider call failed provider=%s error=%s", state.provider_id, type(exc).__name__)
+            logger.warning("chat provider call failed provider=%s error=%s", getattr(state, "provider_id", "discord"), type(exc).__name__)
             raise ChatServiceError(GatewayReason.provider_failed, state) from None
 
     def spaces(self, bot: str, provider_id: str, workspace: str) -> list[SpaceRef]:
@@ -581,16 +590,54 @@ class ChatInstallService:
             except Exception as exc:  # health: allow BLE001 -- provider and adapter errors carry provider text, so only the exception type is logged
                 logger.warning("chat channel list failed provider=%s error=%s", installation.provider_id, type(exc).__name__)
                 raise ChatServiceError(GatewayReason.provider_failed) from None
-            channels = [LiveChannel(ref.id, ref.name, _LIVE_KINDS[ref.kind]) for ref in refs]
+            needs_join = installation.provider_id == "discord" and bot != DEFAULT_BOT
+            channels = [LiveChannel(ref.id, ref.name, _LIVE_KINDS[ref.kind], not needs_join or ref.joined) for ref in refs]
             found.append(LiveSpace(installation.provider_id, installation.workspace_id, installation.workspace_name, channels))
         return found
 
     def join(self, bot: str, provider_id: str, workspace: str, space_id: str, hello: bool) -> SpaceJoin:
         provider, state, installation = self._installed(bot, provider_id, workspace)
+        return self._join(provider, state, installation, bot, space_id, hello)
+
+    def _join(self, provider: ChatProvider, state: SetupState | None, installation: Installation, bot: str,
+              space_id: str, hello: bool) -> SpaceJoin:
         result = self._call(state, lambda: provider.join_space(installation, space_id))
         from tui_gateway.contracts.chat_provider import SpaceJoinOutcome
         self.store.set_binding(installation.id, space_id, bot, result.outcome is not SpaceJoinOutcome.needs_invite, hello)
         return result
+
+    def switch_channel(self, bot: str, provider_id: str, workspace: str, channel_id: str, enabled: bool,
+                       save: Callable[[], T]) -> T:
+        installation = self.store.installation_for_workspace(provider_id, workspace, bot)
+        if installation is None:
+            return save()
+        provider = self._provider(provider_id)
+        if not enabled:
+            saved = save()
+            self._leave(provider, None, installation, bot, channel_id)
+            return saved
+        from tui_gateway.contracts.chat_provider import SpaceJoinOutcome
+        outcome = self._join(provider, None, installation, bot, channel_id, False).outcome
+        if outcome is SpaceJoinOutcome.needs_invite:
+            self.store.delete_binding(installation.id, channel_id)
+            raise ChatServiceError(GatewayReason.channel_hidden)
+        try:
+            return save()
+        except Exception:
+            if outcome is SpaceJoinOutcome.joined:
+                self._leave(provider, None, installation, bot, channel_id)
+            raise
+
+    def is_outside_channel(self, bot: str, workspace: str, channel_id: str) -> bool:
+        installation = self.store.installation_for_workspace("discord", workspace, bot)
+        if installation is None:
+            return False
+        provider = self._provider("discord")
+        try:
+            return channel_id not in provider.joined_space_ids(installation)
+        except Exception as exc:  # health: allow BLE001 -- provider errors carry provider text, so only the exception type is logged
+            logger.warning("chat channel membership unreadable (%s)", type(exc).__name__)
+            return False
 
     def update_identity(self, bot: str, provider_id: str, workspace: str) -> IdentityUpdate:
         provider, state, installation = self._installed(bot, provider_id, workspace)
@@ -743,9 +790,13 @@ class ChatInstallService:
 
     def leave(self, bot: str, provider_id: str, workspace: str, space_id: str) -> SpaceLeaveOutcome:
         provider, state, installation = self._installed(bot, provider_id, workspace)
+        return self._leave(provider, state, installation, bot, space_id)
+
+    def _leave(self, provider: ChatProvider, state: SetupState | None, installation: Installation, bot: str,
+               space_id: str) -> SpaceLeaveOutcome:
         outcome = self._call(state, lambda: provider.leave_space(installation, space_id))
         self.store.delete_binding(installation.id, space_id)
-        self.retire_asks(bot, provider_id, installation.workspace_id, space_id)
+        self.retire_asks(bot, installation.provider_id, installation.workspace_id, space_id)
         return outcome
 
     @staticmethod

@@ -672,6 +672,8 @@ from plugins.platforms.discord.adapter_authorization import DiscordAuthorization
 from plugins.platforms.discord.adapter_slash_auth import DiscordSlashAuthMixin
 from plugins.platforms.discord.adapter_pal_command import DiscordPalCommandMixin
 from plugins.platforms.discord.adapter_personas import DiscordPersonaMixin
+from gateway.chat_discord.refused import RefusalLog
+from plugins.platforms.discord.adapter_refused import DiscordRefusalMixin, is_access_refusal
 from plugins.platforms.discord.adapter_channel_settings import DiscordChannelSettingsMixin
 from plugins.platforms.discord.adapter_live_gates import DiscordLiveGatesMixin
 from plugins.platforms.discord.adapter_pending_access import DiscordPendingAccessMixin
@@ -686,6 +688,7 @@ from plugins.platforms.discord.adapter_clarify import DiscordClarifyMixin, build
 
 class DiscordAdapter(DiscordChannelSettingsMixin, DiscordLiveGatesMixin, DiscordCommandSyncMixin, DiscordPendingAccessMixin, DiscordAuthorizationMixin, DiscordMediaMixin, DiscordThreadTitlesMixin, DiscordVoiceInfoMixin,
                      DiscordSlashAuthMixin, DiscordReactionsMixin, DiscordVaultCodeMixin, DiscordPersonaMixin,
+                     DiscordRefusalMixin,
                      DiscordClarifyMixin, DiscordPalCommandMixin, BasePlatformAdapter):
     """Discord bot adapter: guild/DM messages, threads, slash commands, button approvals, reactions."""
 
@@ -761,6 +764,8 @@ class DiscordAdapter(DiscordChannelSettingsMixin, DiscordLiveGatesMixin, Discord
         self._semantic_thread_renames = SemanticThreadRenames()
         # Persistent typing loops per channel (DMs don't reliably show bot typing events).
         self._typing_tasks: dict[str, asyncio.Task] = {}
+        self._typing_refused: set[str] = set()
+        self._refusal_log = RefusalLog()
         self._bot_task: Optional[asyncio.Task] = None
         # Background task that runs post-connect housekeeping (command-menu registration + DM-topic setup)
         # off the connect path so a slow Bot API call (e.g. a set_my_commands stall for certain tokens)
@@ -2470,6 +2475,9 @@ class DiscordAdapter(DiscordChannelSettingsMixin, DiscordLiveGatesMixin, Discord
             logger.debug("Could not build reply-to reference: %s", e)
             return None
 
+    def _send_retry_is_final(self, result: SendResult) -> bool:
+        return result.error_kind == "forbidden"
+
     async def send(
         self,
         chat_id: str,
@@ -2491,8 +2499,8 @@ class DiscordAdapter(DiscordChannelSettingsMixin, DiscordLiveGatesMixin, Discord
             result = SendResult(success=False, error="Refusing to send empty message")
             # Backfill replays from this table: record the dropped final reply as failed or it is lost.
             return await self._record_response_async(reply_to, result, content, bool(metadata and metadata.get("notify")), metadata)
+        channel = thread_id = None
         try:
-            thread_id = None
             if metadata and metadata.get("thread_id"):
                 thread_id = metadata["thread_id"]
             nonconversational = _metadata_marks_nonconversational(metadata)
@@ -2508,6 +2516,8 @@ class DiscordAdapter(DiscordChannelSettingsMixin, DiscordLiveGatesMixin, Discord
             # Forum channels reject channel.send() — create a thread post instead.
             if self._is_forum_parent(channel):
                 result = await self._send_to_forum(channel, content)
+                if result.success:
+                    self._reply_accepted(channel)
                 return await self._record_response_async(reply_to, result, content, final_delivery, metadata)
             channel = await self._persona_channel(channel)
             formatted = self.format_message(content)
@@ -2532,6 +2542,7 @@ class DiscordAdapter(DiscordChannelSettingsMixin, DiscordLiveGatesMixin, Discord
                     else:
                         raise
                 message_ids.append(str(msg.id))
+            self._reply_accepted(channel)
             # Track the last sent message for history backfill (skips the full history scan).
             if message_ids:
                 _target_id = thread_id or chat_id
@@ -2550,7 +2561,9 @@ class DiscordAdapter(DiscordChannelSettingsMixin, DiscordLiveGatesMixin, Discord
             return await self._record_response_async(reply_to, result, content, final_delivery, metadata)
         except Exception as e:  # pragma: no cover - defensive logging
             logger.error("[%s] Failed to send Discord message: %s", self.name, e, exc_info=True)
-            if _is_discord_transport_error(e):
+            if is_access_refusal(e):
+                result = await self._refused_reply(e, thread_id or chat_id, channel, content, metadata)
+            elif _is_discord_transport_error(e):
                 # Connection-shaped failure: runtime-retryable marker so the reconnect sweep can replay it.
                 result = SendResult(success=False, error="send_path_degraded", retryable=True)
             else:
@@ -2577,6 +2590,8 @@ class DiscordAdapter(DiscordChannelSettingsMixin, DiscordLiveGatesMixin, Discord
         try:
             thread = await forum_channel.create_thread(name=thread_name, content=starter_content)
         except Exception as e:
+            if is_access_refusal(e):
+                raise
             logger.error("[%s] Failed to create forum thread in %s: %s", self.name, forum_channel.id, e)
             return SendResult(success=False, error=f"Forum thread creation failed: {e}")
         thread_channel, thread_id, _starter_msg, message_id = self._forum_thread_parts(thread)
@@ -3590,7 +3605,7 @@ class DiscordAdapter(DiscordChannelSettingsMixin, DiscordLiveGatesMixin, Discord
         TYPING_START is unreliable for bots in DMs; 429 sleeps ``retry_after``; CancelledError ends it."""
         if not self._client:
             return
-        if chat_id in self._typing_tasks:
+        if chat_id in self._typing_tasks or chat_id in self._typing_refused:
             return
 
         async def _typing_loop() -> None:
@@ -3601,10 +3616,15 @@ class DiscordAdapter(DiscordChannelSettingsMixin, DiscordLiveGatesMixin, Discord
                             "POST", "/channels/{channel_id}/typing", channel_id=chat_id,
                         )
                         await self._client.http.request(route)
+                        self._typing_accepted(chat_id)
                     except asyncio.CancelledError:
                         return
                     except Exception as e:
-                        retry_after = self._extract_discord_retry_after(e)
+                        if getattr(e, "status", None) == 403:
+                            await self._refused_typing(e, chat_id)
+                            return
+                        # Discord sends X-RateLimit-Reset-After on every response, so it only means "retry" on a 429.
+                        retry_after = self._extract_discord_retry_after(e) if self._is_discord_rate_limit(e) else None
                         if retry_after is not None:
                             logger.warning(
                                 "Typing indicator rate-limited for %s; retrying in %.1fs",
@@ -3624,6 +3644,7 @@ class DiscordAdapter(DiscordChannelSettingsMixin, DiscordLiveGatesMixin, Discord
 
     async def stop_typing(self, chat_id: str) -> None:
         """Stop the persistent typing indicator for a channel."""
+        self._typing_refused.discard(chat_id)
         task = self._typing_tasks.pop(chat_id, None)
         if task:
             task.cancel()
@@ -4335,10 +4356,10 @@ class DiscordAdapter(DiscordChannelSettingsMixin, DiscordLiveGatesMixin, Discord
         return True
 
     def _discord_is_free_channel(self, message: Any, parent_id: Optional[str] = None) -> bool:
-        """Answers without an @mention: the channel's mode is free, or it is a Pal bot channel."""
+        """Answers without an @mention: the channel's mode is free, or it is a Pal bot's own channel."""
         return (
             self._discord_message_settings(message).values.mode is Mode.FREE
-            or bool(self._discord_channel_keys(message, parent_id) & self._bot_channel_ids())
+            or bool(self._discord_channel_keys(message, parent_id) & self._home_channel_ids())
         )
 
     def _raw_mentioned_user_ids(self, message: Any) -> set:

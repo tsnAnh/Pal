@@ -3,7 +3,7 @@ from __future__ import annotations
 import asyncio
 import logging
 from collections.abc import Awaitable, Callable
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import Any
 
 try:
@@ -33,6 +33,7 @@ class Here:
     guild_id: str
     name: str
     parent_name: str
+    channel: Any = field(default=None, compare=False)
 
     @property
     def where(self) -> str:
@@ -98,13 +99,13 @@ class PalScopeCommand:
         tree.add_command(group)
 
     async def add(self, interaction: Any) -> None:
-        await self._run(interaction, self._add)
+        await self._run(interaction, self._add_and_say_who)
 
     async def remove(self, interaction: Any) -> None:
         await self._run(interaction, self._remove)
 
     async def show(self, interaction: Any) -> None:
-        await self._run(interaction, self._show)
+        await self._run(interaction, self._show_and_say_who)
 
     async def update(self, interaction: Any, **options: Any) -> None:
         changes = {OPTION_KEYS[key]: value for key, value in options.items() if value is not None}
@@ -141,7 +142,32 @@ class PalScopeCommand:
         if not parent_id:
             return None
         return Here(str(channel.id), parent_id, str(guild_id), str(getattr(channel, "name", "") or ""),
-                    str(getattr(getattr(channel, "parent", None), "name", "") or ""))
+                    str(getattr(getattr(channel, "parent", None), "name", "") or ""), channel)
+
+    def _answering(self, here: Here) -> str:
+        bots = self._adapter._bots()
+        bot = bots.answering_bot(here.thread_id, here.parent_id, here.guild_id)
+        line = f"{bots.bot_display_name(bot)} answers here."
+        missing = self._adapter._missing_post_permissions(here.channel)
+        if not missing:
+            return line
+        fix = f"give the Discord bot {' and '.join(missing)} in {here.where}."
+        if bots.has_webhook(here.parent_id):
+            return f"{line} Replies post, but the typing indicator won't show: {fix}"
+        return f"{line} It can't post in this thread: {fix}"
+
+    async def _with_answering(self, here: Here, text: str) -> str:
+        try:
+            return f"{text}\n{await asyncio.to_thread(self._answering, here)}"
+        except Exception as exc:  # health: allow BLE001 -- the command already ran; only the extra line is lost
+            logger.warning("[%s] /%s could not name the answering bot (%s)", self._adapter.name, NAME, type(exc).__name__)
+            return text
+
+    async def _add_and_say_who(self, here: Here) -> str:
+        return await self._with_answering(here, await self._add(here))
+
+    async def _show_and_say_who(self, here: Here) -> str:
+        return await self._with_answering(here, await self._show(here))
 
     async def _add(self, here: Here) -> str:
         store = self._store()
