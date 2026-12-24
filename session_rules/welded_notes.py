@@ -11,9 +11,9 @@ from session_rules.turns import (
 )
 
 
-def _welded_words(content: str, parts: list[Optional[tuple[bool, str]]], *, gone_is_typed: bool) -> Optional[str]:
+def _welded_words(content: str, parts: list[Optional[tuple[bool, str]]]) -> Optional[str]:
     """What a person typed in *content*, a row welded from *parts* in text order: ``(typed, text)`` for a
-    constituent whose original is stored, None for one that is gone (*gone_is_typed*: its words, else a note).
+    constituent whose original is stored, None for the one that is gone (typed, see ``_provably_typed``).
     None when *content* is not those constituents joined, so the words cannot be told from the note."""
     rest, typed = content, []
     for position, part in enumerate(parts):
@@ -28,10 +28,17 @@ def _welded_words(content: str, parts: list[Optional[tuple[bool, str]]], *, gone
         end = len(rest) if following is None else rest.find(following[1])
         if end < 0:
             return None
-        if gone_is_typed:
-            typed.append(rest[:end].removesuffix("\n\n"))
+        typed.append(rest[:end].removesuffix("\n\n"))
         rest = rest[end:]
     return None if rest else "\n\n".join(words for words in typed if words)
+
+
+def _provably_typed(parts: list[Optional[tuple[bool, str]]]) -> bool:
+    """May a constituent whose original is gone be read as the person's words? Only in the one shape the merge
+    proves: the row's own uid is a stored hidden note and a single row was absorbed. The display kind is dropped
+    only when a plain row joins a hidden one, so that one absorbed row is the person's; with more rows, or an
+    unknown first one, the gone row could as well be a second note or the person's own earlier message."""
+    return len(parts) == 2 and parts[0] is not None and not parts[0][0] and parts[1] is None
 
 
 def _absorbed_uids_of(row: Mapping[str, Any]) -> list[str]:
@@ -61,10 +68,11 @@ def with_welded_notes_resolved(rows: list[Any]) -> list[Any]:
         parts = [None if original is None else (
             not original.get("display_kind") or original.get("display_kind") == STEER_DISPLAY_KIND,
             flatten_message_text(original.get("content"))) for original in originals]
-        known_note = any(part is not None and not part[0] for part in parts)
-        known_typed = any(part is not None and part[0] for part in parts)
-        if not (known_note or (known_typed and None in parts)) or (
-                words := _welded_words(row["content"], parts, gone_is_typed=known_note)) is None:
+        gone = None in parts
+        noted = any(part is not None and not part[0] for part in parts)
+        spoken = gone or any(part is not None and part[0] for part in parts)
+        if (gone and not _provably_typed(parts)) or not (noted and spoken) or (
+                words := _welded_words(row["content"], parts)) is None:
             continue
         typed_originals = [o for o, part in zip(originals, parts) if part is not None and part[0]]
         note = next((o for o, part in zip(originals, parts) if part is not None and not part[0]), None)

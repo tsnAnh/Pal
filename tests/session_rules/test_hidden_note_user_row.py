@@ -131,10 +131,40 @@ def test_a_welded_row_whose_ask_original_is_gone_drops_the_note_text_it_can_name
     assert healed[0] is note
 
 
-def test_a_welded_row_whose_note_original_is_gone_shows_the_ask_original_words():
+def test_a_welded_row_whose_note_original_is_gone_is_left_as_stored_because_its_first_row_may_be_typed():
     _, ask = _originals()
-    healed = with_welded_notes_resolved([ask, _stored_welded()])
-    assert [_shown(row) for row in healed] == [ASK]
+    welded = _stored_welded()
+    assert with_welded_notes_resolved([ask, welded]) == [ask, welded]
+
+
+def _two_notes_welded():
+    second = {**_note(uid="uid-note-2", row_id=2, timestamp=150.0), "content": "Second note: slot 5 is free."}
+    ask = _plain(row_id=3, timestamp=200.0)
+    content = f"{NOTE}\n\n{second['content']}\n\n{ASK}"
+    welded = {"role": "user", "content": content, "message_uid": "uid-note", "timestamp": 100.0, "_row_id": 9,
+              "_absorbed_message_uids": ["uid-note-2", "uid-ask"]}
+    return {**_note(), "_row_id": 1}, second, ask, welded
+
+
+def test_a_welded_row_of_two_notes_shows_only_the_ask_when_every_original_is_stored():
+    note, second, ask, welded = _two_notes_welded()
+    healed = with_welded_notes_resolved([note, second, ask, welded])
+    assert [_shown(row) for row in healed if not row.get("display_kind")] == [ASK]
+
+
+def test_a_welded_row_with_one_of_two_notes_gone_is_never_read_with_the_missing_note_as_typed():
+    note, _second, ask, welded = _two_notes_welded()
+    rows = [note, ask, welded]
+    assert with_welded_notes_resolved(rows) == rows
+
+
+def test_a_row_merged_from_plain_messages_whose_first_original_is_gone_keeps_every_word():
+    more = _plain(MORE, uid="uid-more", row_id=3, timestamp=300.0)
+    merged = {"role": "user", "content": f"{ASK}\n\n{MORE}", "message_uid": "uid-ask", "timestamp": 200.0,
+              "_absorbed_message_uids": ["uid-more"]}
+    note = _note(uid="uid-other")
+    rows = [note, more, merged]
+    assert with_welded_notes_resolved(rows) == rows
 
 
 def test_a_welded_row_with_no_originals_or_texts_that_do_not_add_up_is_left_as_stored():

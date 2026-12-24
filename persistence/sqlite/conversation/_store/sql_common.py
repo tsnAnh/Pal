@@ -99,7 +99,11 @@ _PREVIEW_FORCE_USER_REMAINDER_SQL = _sql_after_marker(_SUMMARY_END_MARKER)
 
 # Pure compaction rows are ineligible; force-user-leading and merged carriers only when authentic content survives.
 # A display_kind="hidden" row is model-facing scaffolding the gateway never paints; the preview must not paint it either.
-_PREVIEW_ELIGIBLE_SQL = (f"(COALESCE(m.display_kind, '') <> 'hidden'"
+# A hidden note stands in for the first message only when nobody typed one: a person's row of the session leads.
+_PREVIEW_NOTE_YIELDS_SQL = ("NOT (COALESCE(m.display_kind, '') = 'internal_notification' AND EXISTS (SELECT 1 FROM messages typed"
+    " WHERE typed.session_id = m.session_id AND typed.role = 'user' AND typed.content IS NOT NULL"
+    " AND COALESCE(typed.display_kind, '') = ''))")
+_PREVIEW_ELIGIBLE_SQL = (f"(COALESCE(m.display_kind, '') <> 'hidden' AND {_PREVIEW_NOTE_YIELDS_SQL}"
     f" AND ((NOT {_PREVIEW_STANDALONE_SUMMARY_SQL} AND NOT {_PREVIEW_MERGED_SUMMARY_SQL})"
     f" OR ({_PREVIEW_STANDALONE_SUMMARY_SQL} AND INSTR(m.content, {_sql_literal(_SUMMARY_END_MARKER)}) > 0"
     f" AND LENGTH({_sql_trim_whitespace(_PREVIEW_FORCE_USER_REMAINDER_SQL)}) > 0)"
@@ -120,8 +124,36 @@ _PREVIEW_STEER_RAW_SQL = (f"SUBSTR({_sql_ltrim_whitespace(f'REPLACE(REPLACE({_PR
 
 # ``_preview_raw`` SELECT for every listing query (scaffolded rows: head + tail around SKILL_EXCERPT_JOINT).
 _PREVIEW_PERSON_WORDS_SQL = _sql_json_extract("m.display_metadata", "$.person_words")
+# A row welded before ``person_words`` existed: no display_kind of its own, and an original with the same uid that
+# is a note (or one named in ``absorbed_message_uids``). Its words come from those originals, never its own text.
+_PREVIEW_CONSTITUENT_SQL = ("o.session_id = m.session_id AND o.id <> m.id AND (o.message_uid = m.message_uid"
+    " OR o.message_uid IN (SELECT value FROM json_each(CASE WHEN json_valid(m.absorbed_message_uids)"
+    " THEN m.absorbed_message_uids ELSE '[]' END)))")
+_PREVIEW_WELDED_NOTE_SQL = (f"(COALESCE(m.display_kind, '') = '' AND m.absorbed_message_uids IS NOT NULL"
+    f" AND {_PREVIEW_PERSON_WORDS_SQL} IS NULL AND EXISTS (SELECT 1 FROM messages o"
+    f" WHERE {_PREVIEW_CONSTITUENT_SQL} AND o.display_kind = 'internal_notification'))")
+_PREVIEW_WELDED_ABSORBED_SQL = "CASE WHEN json_valid(m.absorbed_message_uids) THEN m.absorbed_message_uids ELSE '[]' END"
+_PREVIEW_WELDED_KNOWN_SQL = f"(SELECT COUNT(DISTINCT o.message_uid) FROM messages o WHERE {_PREVIEW_CONSTITUENT_SQL})"
+_PREVIEW_WELDED_COUNT_SQL = f"(1 + json_array_length({_PREVIEW_WELDED_ABSORBED_SQL}))"
+# Every constituent original is stored: the first typed one is the person's first words.
+_PREVIEW_WELDED_TYPED_SQL = (f"(SELECT o.content FROM messages o WHERE {_PREVIEW_CONSTITUENT_SQL}"
+    f" AND COALESCE(o.display_kind, '') = '' AND o.content IS NOT NULL AND {_PREVIEW_WELDED_KNOWN_SQL} = {_PREVIEW_WELDED_COUNT_SQL}"
+    f" ORDER BY o.id LIMIT 1)")
+# Only the row's own note is stored and one row was absorbed: that row is the person's (the display kind is dropped
+# only when a plain row joins a hidden one), so what follows the note is their words.
+_PREVIEW_WELDED_REST_SQL = (f"(SELECT SUBSTR(m.content, LENGTH(o.content) + 3) FROM messages o WHERE {_PREVIEW_CONSTITUENT_SQL}"
+    f" AND o.message_uid = m.message_uid AND o.display_kind = 'internal_notification' AND o.content IS NOT NULL"
+    f" AND {_PREVIEW_WELDED_COUNT_SQL} = 2 AND {_PREVIEW_WELDED_KNOWN_SQL} = 1"
+    f" AND SUBSTR(m.content, 1, LENGTH(o.content) + 2) = o.content || CHAR(10) || CHAR(10) ORDER BY o.id LIMIT 1)")
+
+
+def _preview_head(expression: str) -> str:
+    flat = f"REPLACE(REPLACE({expression}, CHAR(10), CHAR(32)), CHAR(13), CHAR(32))"
+    return f"SUBSTR({_sql_ltrim_whitespace(flat)}, 1, {_PREVIEW_HEAD_CHARS})"
 _PREVIEW_RAW_SELECT = (
-    f"CASE WHEN {_PREVIEW_PERSON_WORDS_SQL} IS NOT NULL THEN SUBSTR({_sql_ltrim_whitespace(f'REPLACE(REPLACE({_PREVIEW_PERSON_WORDS_SQL}, CHAR(10), CHAR(32)), CHAR(13), CHAR(32))')}, 1, {_PREVIEW_HEAD_CHARS})"
+    f"CASE WHEN {_PREVIEW_PERSON_WORDS_SQL} IS NOT NULL THEN {_preview_head(_PREVIEW_PERSON_WORDS_SQL)}"
+    f" WHEN {_PREVIEW_WELDED_NOTE_SQL} AND {_PREVIEW_WELDED_TYPED_SQL} IS NOT NULL THEN {_preview_head(_PREVIEW_WELDED_TYPED_SQL)}"
+    f" WHEN {_PREVIEW_WELDED_NOTE_SQL} AND {_PREVIEW_WELDED_REST_SQL} IS NOT NULL THEN {_preview_head(_PREVIEW_WELDED_REST_SQL)}"
     f" WHEN {_PREVIEW_STEER_SQL} THEN {_PREVIEW_STEER_RAW_SQL}"
     f" WHEN {_PREVIEW_STANDALONE_SUMMARY_SQL} THEN {_PREVIEW_FORCE_USER_REMAINDER_SQL}"
     f" WHEN {_PREVIEW_MERGED_SUMMARY_SQL} THEN {_PREVIEW_MERGED_PRIOR_UNWRAPPED_SQL}"

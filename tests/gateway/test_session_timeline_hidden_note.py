@@ -5,6 +5,9 @@ Failure cases this file pins:
 - a chat stored before the fix shows the same note;
 - the person's own row is unreadable once its original is gone.
 """
+import sqlite3
+from contextlib import closing
+
 import pytest
 
 from gateway.session_timeline import load_timeline
@@ -111,3 +114,29 @@ def test_search_never_takes_the_note_for_the_asks_words(db):
     assert not [hit for hit in db.search.search_messages('free', role_filter=['user']) if 'please book' in hit.snippet]
     hits = db.search.search_messages('book', role_filter=['user'])
     assert hits and all('planner' not in hit.snippet for hit in hits)
+
+
+def _stored_welded(db, tmp_path, *, gone=()):
+    _seed(db, {'role': 'user', 'content': NOTE, 'display_kind': 'internal_notification', 'timestamp': 100.0,
+               'message_uid': 'uid-note'},
+          {'role': 'user', 'content': ASK, 'timestamp': 200.0, 'message_uid': 'uid-ask'})
+    welded = {'role': 'user', 'content': f'{NOTE}\n\n{ASK}', 'timestamp': 100.0, 'message_uid': 'uid-note',
+              '_absorbed_message_uids': ['uid-ask']}
+    db.messages.compact('s1', [NewMessage.from_live(welded)], watermark=db.messages.active_watermark('s1'))
+    [path] = [found for found in tmp_path.rglob('*.db')]
+    with closing(sqlite3.connect(path)) as raw:
+        for uid in gone:
+            raw.execute('DELETE FROM messages WHERE message_uid = ? AND (active = 0 OR display_kind IS NOT NULL OR role = ?)',
+                        (uid, 'user'))
+        raw.commit()
+
+
+@pytest.mark.parametrize('gone', [(), ('uid-ask',)], ids=['both-originals', 'ask-original-gone'])
+def test_the_session_preview_of_a_legacy_welded_row_is_the_ask(db, tmp_path, gone):
+    _stored_welded(db, tmp_path, gone=gone)
+    assert db.sessions.previews_for(['s1'])['s1'] == ASK
+
+
+def test_a_session_of_notes_alone_still_previews_the_note(db):
+    _seed(db, {'role': 'user', 'content': NOTE, 'display_kind': 'internal_notification', 'timestamp': 100.0})
+    assert db.sessions.previews_for(['s1'])['s1'] == NOTE
