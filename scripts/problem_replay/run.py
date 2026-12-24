@@ -63,21 +63,23 @@ def _tail(output: str, lines: int = 12) -> str:
 
 @contextmanager
 def _overlay(source: Path, target: Path) -> Iterator[None]:
-    if target.exists() and target.samefile(source):
+    original = target.read_bytes() if target.exists() else None
+    if original == source.read_bytes():
         yield
         return
-    if target.exists():
-        raise RuntimeError(f"{target} already exists in the tree; refusing to overwrite it")
     made = [p for p in (target.parent, *target.parent.parents) if not p.exists()]
     target.parent.mkdir(parents=True, exist_ok=True)
-    shutil.copyfile(source, target)
     try:
+        shutil.copyfile(source, target)
         yield
     finally:
-        target.unlink(missing_ok=True)
-        for directory in made:
-            if directory.is_dir() and not any(directory.iterdir()):
-                directory.rmdir()
+        if original is not None:
+            target.write_bytes(original)
+        else:
+            target.unlink(missing_ok=True)
+            for directory in made:
+                if directory.is_dir() and not any(directory.iterdir()):
+                    directory.rmdir()
 
 
 def _command(args: list[str], cwd: Path, env: dict[str, str]) -> subprocess.CompletedProcess[str]:

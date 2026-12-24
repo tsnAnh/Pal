@@ -5,7 +5,7 @@ usage() {
   cat <<'USAGE'
 usage: tap-replay --tree <checkout root> [--input composer] [--evidence-dir <dir>]
 Copies the composer tap probe into the checkout's UITests, runs it with that checkout's own
-verify-ios tools on a simulator, removes the probe again and prints one final line:
+verify-ios tools on a simulator, puts UITests back as it was and prints one final line:
   RED <why> (exit 1)   the probe's assertion failed
   GREEN     (exit 0)   the probe passed
   ERROR <why> (exit 2) build, launch, sign-in or harness failure
@@ -36,6 +36,7 @@ done
 RESULT="ERROR harness did not finish"
 CODE=2
 PROBE_DEST=""
+PROBE_BACKUP=""
 SHIM_DIR=""
 S=""
 OWNER_SLUG="${TAP_REPLAY_OWNER:-replay-tap-$INPUT}"
@@ -56,7 +57,12 @@ teardown() {
     VERIFY_IOS_OWNER="$OWNER_SLUG" "$S/cleanup" >"$EVIDENCE_OUT/cleanup.log" 2>&1 \
       || { progress "cleanup reported problems, see $EVIDENCE_OUT/cleanup.log"; [ "$CODE" = 0 ] && { RESULT="ERROR cleanup failed after a green run"; CODE=2; }; }
   fi
-  [ -n "$PROBE_DEST" ] && rm -f "$PROBE_DEST"
+  if [ -n "$PROBE_BACKUP" ]; then
+    if cp "$PROBE_BACKUP" "$PROBE_DEST"; then rm -f "$PROBE_BACKUP"
+    else RESULT="ERROR cannot restore $PROBE_DEST, its original is at $PROBE_BACKUP"; CODE=2; fi
+  elif [ -n "$PROBE_DEST" ]; then
+    rm -f "$PROBE_DEST"
+  fi
   [ -n "$SHIM_DIR" ] && rm -rf "$SHIM_DIR"
   if [ -n "$EVIDENCE_ROOT" ] && [ -d "$EVIDENCE_ROOT" ]; then
     local run
@@ -99,10 +105,14 @@ BEFORE_RUNS="|"
 for run in "$EVIDENCE_ROOT"/*/; do [ -d "$run" ] && BEFORE_RUNS="$BEFORE_RUNS$(basename "$run")|"; done
 
 PROBE_DEST="$APP_DIR/UITests/$PROBE_CLASS.swift"
-if [ -e "$PROBE_DEST" ]; then
-  cmp -s "$PROBE_SRC" "$PROBE_DEST" || { PROBE_DEST=""; fail "a different $PROBE_CLASS.swift already exists in the tree"; }
+if cmp -s "$PROBE_SRC" "$PROBE_DEST"; then
   PROBE_DEST=""
 else
+  if [ -e "$PROBE_DEST" ]; then
+    backup="$(mktemp "${TMPDIR:-/tmp}/tap-replay-probe.XXXXXX")" && cp "$PROBE_DEST" "$backup" \
+      || { PROBE_DEST=""; fail "cannot save the tree's $PROBE_CLASS.swift"; }
+    PROBE_BACKUP="$backup"
+  fi
   cp "$PROBE_SRC" "$PROBE_DEST" || fail "cannot copy the probe"
 fi
 
