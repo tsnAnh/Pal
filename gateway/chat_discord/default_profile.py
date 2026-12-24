@@ -14,6 +14,7 @@ ROLES_ENV = "DISCORD_ALLOWED_ROLES"
 GATE_ENV_KEYS = (ALLOWED_USERS_ENV, ROLES_ENV)
 PROFILE_ROUTES_KEY = "profile_routes"
 PLATFORM = "discord"
+DEFAULT_BOT = "default"
 ScopeFactory = Callable[[], AbstractContextManager[object]]
 
 

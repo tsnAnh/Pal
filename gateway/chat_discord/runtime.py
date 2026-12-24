@@ -13,16 +13,16 @@ from gateway.profile_routing import match_profile_route, parse_profile_routes
 from hermes_constants import get_default_hermes_root
 
 from .api import DiscordGone, DiscordSetupError
-from .default_profile import PLATFORM, ProfileRoutes
+from .default_profile import DEFAULT_BOT, PLATFORM, ProfileRoutes
 from .listed_threads import ListedThreads
 from .naming import DEFAULT_AVATAR_URL, webhook_name
 from .pending import PendingAccess
 from .records import DiscordRecords
+from .refused import RefusalLog
 from .thread_scope import ThreadScopes
 
 logger = logging.getLogger(__name__)
 
-DEFAULT_BOT = "default"
 REPAIR_COOLDOWN_S = 60.0
 ProvisionWebhook = Callable[[str, str, str], None]
 
@@ -70,6 +70,7 @@ class DiscordBots:
         self._provision_at: dict[tuple[str, str], float] = {}
         self._pending_access: PendingAccess | None = None
         self._listed_threads: ListedThreads | None = None
+        self.refusals = RefusalLog()
         self._lock = threading.Lock()
         self._repair_at: dict[str, float] = {}
 

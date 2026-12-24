@@ -12,7 +12,6 @@ from typing import Any, Dict, List, Optional, Tuple
 
 from agent.i18n import t
 from gateway.platforms.base import SendResult
-from plugins.platforms.discord.adapter_refused import is_access_refusal
 
 logger = logging.getLogger("plugins.platforms.discord.adapter")
 
@@ -484,7 +483,7 @@ class DiscordMediaMixin:
         except FileNotFoundError:
             return SendResult(success=False, error=f"{not_found}: {path}")
         except Exception as e:  # pragma: no cover - defensive logging
-            if is_access_refusal(e):
+            if self._is_access_refusal(e):
                 content = "\n".join(part for part in (caption, f"File: {file_name or os.path.basename(path)}") if part)
                 return await self._refused_reply(e, chat_id, None, content, metadata)
             logger.error("[%s] Failed to send %s: %s", self.name, kind, e, exc_info=True)

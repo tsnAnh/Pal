@@ -672,8 +672,7 @@ from plugins.platforms.discord.adapter_authorization import DiscordAuthorization
 from plugins.platforms.discord.adapter_slash_auth import DiscordSlashAuthMixin
 from plugins.platforms.discord.adapter_pal_command import DiscordPalCommandMixin
 from plugins.platforms.discord.adapter_personas import DiscordPersonaMixin
-from gateway.chat_discord.refused import RefusalLog
-from plugins.platforms.discord.adapter_refused import DiscordRefusalMixin, is_access_refusal
+from plugins.platforms.discord.adapter_refused import DiscordRefusalMixin
 from plugins.platforms.discord.adapter_channel_settings import DiscordChannelSettingsMixin
 from plugins.platforms.discord.adapter_live_gates import DiscordLiveGatesMixin
 from plugins.platforms.discord.adapter_pending_access import DiscordPendingAccessMixin
@@ -765,7 +764,6 @@ class DiscordAdapter(DiscordChannelSettingsMixin, DiscordLiveGatesMixin, Discord
         # Persistent typing loops per channel (DMs don't reliably show bot typing events).
         self._typing_tasks: dict[str, asyncio.Task] = {}
         self._typing_refused: set[str] = set()
-        self._refusal_log = RefusalLog()
         self._bot_task: Optional[asyncio.Task] = None
         # Background task that runs post-connect housekeeping (command-menu registration + DM-topic setup)
         # off the connect path so a slow Bot API call (e.g. a set_my_commands stall for certain tokens)
@@ -2561,7 +2559,7 @@ class DiscordAdapter(DiscordChannelSettingsMixin, DiscordLiveGatesMixin, Discord
             return await self._record_response_async(reply_to, result, content, final_delivery, metadata)
         except Exception as e:  # pragma: no cover - defensive logging
             logger.error("[%s] Failed to send Discord message: %s", self.name, e, exc_info=True)
-            if is_access_refusal(e):
+            if self._is_access_refusal(e):
                 result = await self._refused_reply(e, thread_id or chat_id, channel, content, metadata)
             elif _is_discord_transport_error(e):
                 # Connection-shaped failure: runtime-retryable marker so the reconnect sweep can replay it.
@@ -2590,7 +2588,7 @@ class DiscordAdapter(DiscordChannelSettingsMixin, DiscordLiveGatesMixin, Discord
         try:
             thread = await forum_channel.create_thread(name=thread_name, content=starter_content)
         except Exception as e:
-            if is_access_refusal(e):
+            if self._is_access_refusal(e):
                 raise
             logger.error("[%s] Failed to create forum thread in %s: %s", self.name, forum_channel.id, e)
             return SendResult(success=False, error=f"Forum thread creation failed: {e}")

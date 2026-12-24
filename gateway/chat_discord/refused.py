@@ -9,7 +9,8 @@ from gateway.dead_targets import DeadTargetRegistry
 from hermes_cli.profiles import get_profile_dir
 from hermes_constants import get_default_hermes_root
 
-from .runtime import DEFAULT_BOT
+from .api import MISSING_ACCESS, MISSING_PERMISSIONS
+from .default_profile import DEFAULT_BOT
 
 logger = logging.getLogger(__name__)
 
@@ -38,10 +39,23 @@ class RefusalLog:
             self._told = DeadTargetRegistry(get_default_hermes_root() / "gateway" / "discord_refused.json")
         return self._told
 
-    def accepted(self, kind: RefusalKind, channel_id: str) -> None:
-        self.told.clear(kind, channel_id)
+    @staticmethod
+    def covers(exc: BaseException) -> bool:
+        return getattr(exc, "status", None) == 403 and getattr(exc, "code", None) in (MISSING_ACCESS, MISSING_PERMISSIONS)
 
-    def report(self, kind: RefusalKind, bot: str, channel_id: str, text: str) -> None:
+    def reply_accepted(self, channel_id: str) -> None:
+        self.told.clear(RefusalKind.REPLY, channel_id)
+
+    def typing_accepted(self, channel_id: str) -> None:
+        self.told.clear(RefusalKind.TYPING, channel_id)
+
+    def report_reply(self, bot: str, channel_id: str, where: str, missing: tuple[str, ...], reply: str) -> None:
+        self._report(RefusalKind.REPLY, bot, channel_id, notice_text(RefusalKind.REPLY, where, missing, reply))
+
+    def report_typing(self, bot: str, channel_id: str, where: str, missing: tuple[str, ...]) -> None:
+        self._report(RefusalKind.TYPING, bot, channel_id, notice_text(RefusalKind.TYPING, where, missing, ""))
+
+    def _report(self, kind: RefusalKind, bot: str, channel_id: str, text: str) -> None:
         from gateway.initiative.chat import bot_chat_id
         from gateway.session_cron import deliver_to_local_chat
         with self._lock:
