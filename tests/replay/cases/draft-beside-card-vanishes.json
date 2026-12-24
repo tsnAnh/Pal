@@ -1,0 +1,67 @@
+{
+  "expect": {
+    "cardStays": true,
+    "finalContains": [
+      "A:harbor iris juniper amber birch cedar delta ember fjord grov"
+    ]
+  },
+  "id": "draft-beside-card-vanishes",
+  "layer": "timeline",
+  "replay": 1,
+  "signature": {
+    "after": "message.interim",
+    "mark": "textNeverDrawn",
+    "then": "clarify.request"
+  },
+  "steps": [
+    {
+      "echo": {
+        "submission": "sub-1",
+        "text": "amber birch cedar."
+      }
+    },
+    {
+      "event": {
+        "payload": {
+          "turn_id": "t1"
+        },
+        "type": "message.start"
+      }
+    },
+    {
+      "event": {
+        "payload": {
+          "already_streamed": false,
+          "segment": 0,
+          "text": "harbor iris juniper amber birch cedar delta ember fjord grov",
+          "turn_id": "t1"
+        },
+        "type": "message.interim"
+      }
+    },
+    {
+      "event": {
+        "payload": {
+          "name": "clarify",
+          "tool_id": "call-1"
+        },
+        "type": "tool.start"
+      }
+    },
+    {
+      "event": {
+        "payload": {
+          "choices": [
+            "a",
+            "b"
+          ],
+          "execution_generation": 1,
+          "kind": "clarify",
+          "prompt_id": "p1",
+          "question": "Which?"
+        },
+        "type": "clarify.request"
+      }
+    }
+  ]
+}
