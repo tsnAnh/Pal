@@ -9,7 +9,7 @@ The native Pal app (iPhone, iPad, Mac) keeps the last two minutes of what it rec
 - A message sent with only a file, or whose text carries an `@file:` or `@image:` line, records no `send` event and no file name or path; a user row that carries an attachment records no text; text from another bot (a bot stamp, with or without a display kind) records no text.
 - A text arrival and the row that draws it are compared in one form (`BlackBoxText`): media and file lines are taken out of a reply first, as the row does; an owner line or row that carries an image or an `@file:` line records no text on either side.
 - Server event names are an allow-list (`BlackBox.serverEvents`); anything else is dropped. Ids are cut to 64 characters of `A-Za-z0-9:_.-`.
-- The file is `pal-blackbox.json` in the app's caches directory. It is written when the app leaves the foreground, never sent anywhere in this version.
+- The file is `pal-blackbox.json` in the app's caches directory. It is written when the app leaves the foreground and every 5 s while events are arriving (so a crash loses at most the last 5 s), never sent anywhere in this version.
 
 ## Limits
 
@@ -73,3 +73,27 @@ Recording never throws, never blocks (a busy buffer skips the event) and never w
 | `inputTapNoFocus` | a tap on an input that did not take focus | `tap` on an input that was not focused, with no `focus` for it within 1 000 ms, and the recording continued that long |
 
 An event too close to the end of the recording to be judged gets no mark. A removal within 1 500 ms after `baseline.coveredFromMs` gets none either, because its replacement may have been dropped; state the rules read from earlier events (connection, focus, rows on screen, sent texts) comes from `baseline`. A text arrival or send whose draw or row was dropped is simply not compared; that can miss a mark, never add one.
+
+## Crashes and freezes (`crash`)
+
+An optional top-level `crash` object records how the previous run ended. Added within version 1, so a reader that ignores unknown fields still reads the file, and a file without it is read as before. Code: `BlackBoxCrash`, `BlackBoxCrashIngest`, `Packages/PalKit/Sources/PalCrash`.
+
+Capture is KSCrash (MIT), installed at launch, writing only to the app's own caches directory; nothing is sent anywhere. When the next launch finds a pending report, `BlackBoxCrashIngest` copies the previous run's `pal-blackbox.json` and the crash into `pal-blackbox-crash.json` (same directory, same form, `crash` set), then discards the report. The live file is never changed by this, so a failed capture leaves it readable. If the save fails the report stays and the next launch tries again. The recording is attached only when it was written during the crashed run (`capturedAt` is not before `crash.processStartedAt`); otherwise `entries` is empty. Only the newest pending report is kept. `BlackBoxStore.loadCrashed()` reads the file and `clearCrashed()` removes it.
+
+```json
+"crash": {
+  "kind": "crash",
+  "occurredAt": 1800000100,
+  "processStartedAt": 1800000000,
+  "cause": {"signal": "SIGTRAP", "machException": "EXC_BREAKPOINT", "reason": "Swift/ContiguousArrayBuffer.swift:695: Fatal error: Index out of range", "reasonLength": 71},
+  "environment": {"appVersion": "1.0", "appBuild": "260101.1200", "os": "iOS", "osVersion": "26.1", "machine": "iPhone17,1", "foreground": true, "secondsSinceLaunch": 14.0, "memoryFootprintBytes": 123456789},
+  "threadCount": 18,
+  "threads": [{"index": 0, "crashed": true, "frames": [{"address": "0x1a0005d78", "image": 0, "symbol": "$ss17_assertionFailure..."}]}],
+  "images": [{"name": "libswiftCore.dylib", "uuid": "00000000-0000-0000-0000-000000000000", "base": "0x19fea4000"}]
+}
+```
+
+- `kind`: `crash`, `freeze` or `termination`; a reader treats an unknown value as `unknown`. A `freeze` has `freezeMs` and `recovered` (the main thread answered again; false means the app was still blocked when it was last seen, usually force-quit). Freezes under 2 000 ms are not recorded. A `termination` is only a system kill for `memory_limit`, `memory_pressure`, `thermal` or `cpu` (`cause.termination`); an unexplained kill, an upgrade or a reboot is not a crash.
+- `cause.reason` is kept only for a Swift runtime message or an exception named `NSRangeException`, `NSInvalidArgumentException`, `NSInternalInconsistencyException` or `NSGenericException`, after quoted text, secret-looking words and runs of 24 or more token characters are replaced and the text is cut to 200 characters. Otherwise only `reasonLength` is kept.
+- `threads`: the crashed (or blocked) thread first with up to 128 frames, others up to 24 frames, at most 40 threads (`threadCount` is the real count, `framesOmitted` the frames cut). `frames[].image` indexes `images`, which lists only images a kept frame falls in, by file name without its path. `symbol` is the name when the binary has one.
+- Not kept from the report: memory contents, registers, the `user` section, the device hash, install and executable paths, dispatch queue names. Chat text is never in the crash object.

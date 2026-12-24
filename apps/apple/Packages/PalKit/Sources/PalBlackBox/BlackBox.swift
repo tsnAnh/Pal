@@ -64,6 +64,8 @@ public final class BlackBox: Sendable {
     private let pausedUntilMs = Atomic<Int>(-1)
     private let skipped = Atomic<Int>(0)
     private let enabled = Atomic<Bool>(true)
+    private let revision = Atomic<Int>(0)
+    private let checkpointer = Mutex<Task<Void, Never>?>(nil)
 
     public init(
         limits: BlackBoxLimits = .standard,
@@ -76,10 +78,14 @@ public final class BlackBox: Sendable {
         self.store = store
         self.diagnostics = diagnostics
         startNanos = clock()
+        platform = Self.currentPlatform
+    }
+
+    static var currentPlatform: String {
         #if os(macOS)
-        platform = "macOS"
+        "macOS"
         #else
-        platform = "iOS"
+        "iOS"
         #endif
     }
 
@@ -118,7 +124,7 @@ public final class BlackBox: Sendable {
                 pausedUntilMs.store(nowMs + limits.pauseMs, ordering: .relaxed)
             }
         }
-        if applied == nil { skipped.add(1, ordering: .relaxed) }
+        if applied == nil { skipped.add(1, ordering: .relaxed) } else { revision.add(1, ordering: .relaxed) }
     }
 
     public func snapshot(now: Date = Date()) -> BlackBoxSnapshot {
@@ -144,6 +150,30 @@ public final class BlackBox: Sendable {
     public func flush() async {
         guard let store else { return }
         await store.write(snapshot())
+    }
+
+    public func startCheckpointing(every interval: Duration = .seconds(5)) {
+        guard store != nil else { return }
+        checkpointer.withLock { task in
+            guard task == nil else { return }
+            task = Task.detached(priority: .utility) { [self] in
+                var saved = 0
+                while !Task.isCancelled {
+                    try? await Task.sleep(for: interval)
+                    let current = revision.load(ordering: .relaxed)
+                    guard current != saved else { continue }
+                    saved = current
+                    await flush()
+                }
+            }
+        }
+    }
+
+    public func stopCheckpointing() {
+        checkpointer.withLock { task in
+            task?.cancel()
+            task = nil
+        }
     }
 
     public func flushInBackground() {
