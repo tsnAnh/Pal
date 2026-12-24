@@ -263,7 +263,7 @@ def _maybe_title_session_at_turn_start(
         return
     try:
         from agent.agent_init_session import agent_interface
-        from session_rules.turns import flatten_message_text
+        from session_rules.turns import flatten_message_text, person_words
         from agent.title_generator import apply_subagent_title, maybe_auto_title
 
         # Turn's user message as text; image-only turns yield "" and are skipped.
@@ -272,6 +272,8 @@ def _maybe_title_session_at_turn_start(
         for msg in reversed(messages or []):
             if isinstance(msg, dict) and msg.get("role") == "user":
                 user_text = flatten_message_text(msg.get("content")).strip()
+                if (typed := person_words(msg)) is not None:
+                    user_text = typed.strip()
                 metadata = msg.get("display_metadata")
                 if isinstance(metadata, dict) and isinstance(metadata.get("title_preview"), str):
                     title_preview = metadata["title_preview"]

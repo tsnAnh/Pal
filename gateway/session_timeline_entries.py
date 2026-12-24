@@ -10,6 +10,7 @@ from gateway.display_markers import owner_display_text
 from gateway.proactive_scorecard.patterns import asks_owner
 from gateway.response_filters import INTERNAL_NOTIFICATION_DISPLAY_KIND, PRODUCER_NOTICE_DISPLAY_KINDS
 from session_rules.turns import flatten_message_text, user_originated_turn_view
+from session_rules.welded_notes import with_welded_notes_resolved
 from tools import mcp_action_gate, tainted_turn_gate
 from tools.bot_dm_wire import ack_deliveries, split_sender_stamp
 
@@ -333,6 +334,7 @@ class _Projection:
 
 def _projected(rows, live_ids, profile_home):
     from gateway.session_controls import visible_projection
+    rows = with_welded_notes_resolved(rows)
     units = _Units(rows, live_ids)
     messages = visible_projection(rows, profile_home)
     for message in messages:

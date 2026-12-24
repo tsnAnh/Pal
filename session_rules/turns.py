@@ -1,3 +1,4 @@
+# health: allow FILE_LINES -- the person-words stamp belongs to the turn merge this module owns; the display resolver is split out to welded_notes.py
 """The pure turn policy the store applies inside its transactions, shared by the application and every backend.
 
 Which user rows are human turns (compaction carriers split into their handoff scaffold and live ask, synthetic nudges and display-only rows excluded), how a carrier projects for display, what /retry may resend, how content is sanitized and projected for the durable row, the alternation repair of a replayed transcript, tool-call identity across rows, and the skill-scaffold describer previews use. Standard library and the persistence contracts only.
@@ -445,6 +446,10 @@ PRE_LLM_BLOCK_WITHHELD_PROMPT = "[Message withheld: a pre_llm_call policy hook b
 # to ``content`` as a text part: the stored content is one flattened string, so nothing else can tell the ask
 # from the injection.
 TYPED_ASK = "typed_ask"
+# The words a person typed on a user row that also holds a bot's hidden note (an alternation repair welded the
+# two into one row). ``content`` keeps both for the model; every transcript view, edit and owner-words read
+# takes this instead, so the note is never shown or counted as theirs.
+PERSON_WORDS = "person_words"
 
 
 def _display_metadata_str(message: Any, key: str) -> Optional[str]:
@@ -459,6 +464,20 @@ def drop_typed_ask(message: MutableMapping[str, Any]) -> None:
     metadata = message.get("display_metadata")
     if isinstance(metadata, dict) and TYPED_ASK in metadata:
         message["display_metadata"] = {k: v for k, v in metadata.items() if k != TYPED_ASK}
+
+
+def person_words(message: Any) -> Optional[str]:
+    """What the person typed on a user row merged with a hidden note, else None (the whole row is theirs)."""
+    return _display_metadata_str(message, PERSON_WORDS)
+
+
+def _typed_in(message: Mapping[str, Any], content: str) -> str:
+    """The part of one merge constituent a person typed: all of a plain row, none of a hidden or notice row."""
+    stamped = person_words(message)
+    if stamped is not None:
+        return stamped
+    kind = message.get("display_kind")
+    return "" if kind and kind != STEER_DISPLAY_KIND else content
 
 
 def withheld_prompt_text(message: Any) -> Optional[str]:
@@ -924,6 +943,8 @@ def split_user_originated_turn(message: Any) -> tuple[Optional[dict[str, Any]], 
         if durable_metadata:
             candidate["display_metadata"] = durable_metadata
     drop_stale_api_content(candidate)
+    if (typed := person_words(message)) is not None and isinstance(candidate.get("content"), str):
+        candidate["content"] = typed
     if not _is_real_user_turn(candidate):
         return handoff, None
     return handoff, candidate
@@ -1087,6 +1108,8 @@ def shown_without_replay_frame(message: Any, shown: dict[str, Any]) -> dict[str,
         shown["content"] = unwrap_steer_text(content) if isinstance(content, str) and not keeps_steer_kind else content
     if message.get("role") == "user":
         shown["content"] = _without_merged_continuation_marker(shown.get("content"))
+        if (typed := person_words(message)) is not None and isinstance(shown.get("content"), str):
+            shown["content"] = typed
     return shown
 
 
@@ -1550,7 +1573,9 @@ def _merge_assistant_into(prev: dict, msg: dict) -> bool:
     return text_kept
 
 
-def _remember_absorbed_row(survivor: dict[str, Any], dropped: dict[str, Any], *, folded: bool) -> None:
+def _remember_absorbed_row(
+    survivor: dict[str, Any], dropped: dict[str, Any], *, folded: bool, dropped_leads: bool = False,
+) -> None:
     """Retire *dropped*'s row ids onto *survivor*; record its uid as a merge witness only when *folded* (its
     text survives). An empty incoming turn still merges; stamping an empty list would change a message that
     absorbed nothing. A dropped id that equals the survivor's own live id (the display-marker merge adopts
@@ -1578,7 +1603,7 @@ def _remember_absorbed_row(survivor: dict[str, Any], dropped: dict[str, Any], *,
     # The uid witness claims the dropped dict's TEXT lives on in the survivor: only a fold earns it. A
     # superseded row (``folded=False``) is retired like any absorbed row but its content is discarded.
     if folded:
-        record_absorbed_message(survivor, dropped)
+        record_absorbed_message(survivor, dropped, dropped_leads=dropped_leads)
 
 
 def _count_unnamed_row(survivor: dict[str, Any], retired: dict[str, Any]) -> None:
@@ -1760,6 +1785,8 @@ def _merge_consecutive_users(messages: list[dict]) -> tuple[list[dict], int]:
             and bool(prev.get("observed")) == bool(msg.get("observed"))
         ):
             prev_content, new_content = prev.get("content", ""), msg.get("content", "")
+            prev_typed, new_typed = _typed_in(prev, prev_content), _typed_in(msg, new_content)
+            holds_note = (prev_typed, new_typed) != (prev_content, new_content)
             merged_content = (
                 (prev_content + "\n\n" + new_content) if prev_content and new_content else (prev_content or new_content)
             )
@@ -1790,9 +1817,13 @@ def _merge_consecutive_users(messages: list[dict]) -> tuple[list[dict], int]:
             # display_kind (two consecutive model-switch markers) the pair keeps the first
             # marker's classification and id — no plain row is swallowed there, so no
             # addressable turn is lost.
-            if prev.get("display_kind") and not msg.get("display_kind"):
+            person_leads = bool(prev.get("display_kind") and not msg.get("display_kind"))
+            if person_leads:
                 marker_row_id = prev.get("_row_id")
                 prev.pop("display_kind", None)
+                # The row now stands for the person's message: their time, and their uid once it has one.
+                if msg.get("timestamp") is not None:
+                    prev["timestamp"] = msg["timestamp"]
                 if msg.get("_row_id") is not None:
                     if isinstance(marker_row_id, int) and not isinstance(marker_row_id, bool):
                         absorbed_ids = prev.setdefault("_absorbed_row_ids", [])
@@ -1806,7 +1837,10 @@ def _merge_consecutive_users(messages: list[dict]) -> tuple[list[dict], int]:
             # reproduces the persisted bytes (e.g. an empty incoming turn) keeps its stamp.
             if merged_content != prev_content or had_api_sidecar:
                 prev.pop(_DB_PERSISTED_MARKER, None)
-            _remember_absorbed_row(prev, msg, folded=True)
+            _remember_absorbed_row(prev, msg, folded=True, dropped_leads=person_leads)
+            if holds_note and not prev.get("display_kind"):
+                joined = "\n\n".join(part for part in (prev_typed, new_typed) if part)
+                prev["display_metadata"] = {**(prev.get("display_metadata") or {}), PERSON_WORDS: joined}
             repairs += 1
             continue
         merged.append(msg)

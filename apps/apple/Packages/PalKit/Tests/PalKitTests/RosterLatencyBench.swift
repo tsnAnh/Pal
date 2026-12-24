@@ -1,3 +1,4 @@
+#if os(macOS)
 import Foundation
 import PalAuth
 import PalClient
@@ -126,9 +127,7 @@ private final class ClientOutput: Sendable {
         var sessionID: String?
         var status: String?
     }
-
     let state = Mutex(State())
-
     func feed(_ data: Data) {
         guard !data.isEmpty else { return }
         state.withLock { state in
@@ -458,3 +457,4 @@ struct RosterLatencyBench {
         #expect(!runs.isEmpty, "the plan produced no runs")
     }
 }
+#endif
