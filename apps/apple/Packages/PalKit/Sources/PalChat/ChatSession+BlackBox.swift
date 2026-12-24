@@ -2,6 +2,8 @@ import PalBlackBox
 import PalProtocol
 
 extension ChatSession {
+    var recorder: BlackBox? { watching ? blackBox : nil }
+
     func noteConnection(_ phase: ChatPhase) {
         let state: BlackBoxConnectionState = switch phase {
         case .detached: .detached
@@ -9,13 +11,13 @@ extension ChatSession {
         case .live: .live
         case .resyncing: .resyncing
         }
-        guard state != recordedConnection else { return }
+        guard watching, state != recordedConnection else { return }
         recordedConnection = state
-        blackBox?.connection(state)
+        recorder?.connection(state)
     }
 
     func noteServer(_ event: GatewayEvent, _ decoded: SessionEvent) {
-        blackBox?.server(name: event.type, key: event.seq.map { "seq:\($0)" }, text: timelineHub.hasSubscribers ? Self.arrivedText(decoded) : nil)
+        recorder?.server(name: event.type, key: event.seq.map { "seq:\($0)" }, text: Self.arrivedText(decoded))
     }
 
     static func arrivedText(_ event: SessionEvent) -> String? {

@@ -22,13 +22,22 @@ public final class BlackBox: Sendable {
         var stats = BlackBoxStats()
         var strikes = 0
 
+        var baseline = BlackBoxBaseline()
+
         mutating func evict(_ count: Int) {
             guard count > 0 else { return }
             for entry in entries.prefix(count) {
                 encodedBytes -= entry.encodedBytes
                 plainBytes -= entry.plainBytes
+                baseline.fold(entry)
             }
             entries.removeFirst(min(count, entries.count))
+        }
+
+        func exceeds(_ limits: BlackBoxLimits) -> Bool {
+            let encoded = encodedBytes + baseline.encodedBytes
+            return entries.count > limits.maxEvents || encoded > limits.maxEncodedBytes
+                || encoded + plainBytes + baseline.plainBytes > limits.maxMemoryBytes
         }
 
         mutating func trim(nowMs: Int, _ limits: BlackBoxLimits) {
@@ -37,19 +46,11 @@ public final class BlackBox: Sendable {
             while expired < entries.count, entries[expired].t < cutoff { expired += 1 }
             evict(expired)
             var overflow = 0
-            var count = entries.count
-            var encoded = encodedBytes
-            var memory = encodedBytes + plainBytes
-            while overflow < entries.count,
-                  count > limits.maxEvents || encoded > limits.maxEncodedBytes || memory > limits.maxMemoryBytes {
-                let head = entries[overflow]
-                count -= 1
-                encoded -= head.encodedBytes
-                memory -= head.encodedBytes + head.plainBytes
+            while !entries.isEmpty, exceeds(limits) {
+                evict(1)
                 overflow += 1
             }
             stats.evicted += overflow
-            evict(overflow)
         }
     }
 
@@ -122,13 +123,14 @@ public final class BlackBox: Sendable {
 
     public func snapshot(now: Date = Date()) -> BlackBoxSnapshot {
         let nowMs = Self.milliseconds(from: startNanos, to: clock())
-        let (entries, stats) = state.withLock { state -> ([BlackBoxEntry], BlackBoxStats) in
+        let kept = state.withLock { state -> State in
             state.trim(nowMs: nowMs, limits)
-            return (state.entries, state.stats)
+            return state
         }
+        let (entries, stats, baseline) = (kept.entries, kept.stats, kept.baseline)
         var reported = stats
         reported.skipped = skipped.load(ordering: .relaxed)
-        return BlackBoxSnapshot(platform: platform, capturedAt: now, durationMs: nowMs, limits: limits, stats: reported, entries: entries)
+        return BlackBoxSnapshot(platform: platform, capturedAt: now, durationMs: nowMs, limits: limits, stats: reported, entries: entries, baseline: baseline)
     }
 
     public var footprint: BlackBoxFootprint {

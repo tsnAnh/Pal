@@ -127,7 +127,7 @@ struct BlackBoxDocumentedShapeTests {
         )
         let json = try #require(String(data: snapshot.encoded(), encoding: .utf8))
         let expected = [
-            #"{"capturedAt":1800000000,"durationMs":5000"#,
+            #"{"baseline":{"connection":"live","rows":[],"sends":[]},"capturedAt":1800000000,"durationMs":5000"#,
             #","entries":[{"event":{"tap":{"input":"composer"}},"t":100"#,
             #"},{"event":{"connection":{"state":"live"}},"t":4200"#,
             #"},{"event":{"server":{"key":"seq:7","name":"message.complete","text":{"length":42}}},"t":4300}]"#,

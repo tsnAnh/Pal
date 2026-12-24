@@ -34,21 +34,27 @@ public enum BlackBoxMarks {
         "message.interim": .assistant, "message.complete": .assistant, "input.absorbed": .user,
     ]
 
-    public static func analyze(_ entries: [BlackBoxEntry], endMs: Int, thresholds: BlackBoxThresholds = .standard) -> [BlackBoxMark] {
-        var marks = vanished(entries, endMs, thresholds)
-        marks += textTiming(entries, endMs, thresholds)
-        marks += sentTextChanges(entries)
-        marks += tapsWithoutFocus(entries, endMs, thresholds)
+    public static func analyze(
+        _ entries: [BlackBoxEntry],
+        endMs: Int,
+        baseline: BlackBoxBaseline = BlackBoxBaseline(),
+        thresholds: BlackBoxThresholds = .standard
+    ) -> [BlackBoxMark] {
+        var marks = vanished(entries, endMs, baseline, thresholds)
+        marks += textTiming(entries, endMs, baseline, thresholds)
+        marks += sentTextChanges(entries, baseline)
+        marks += tapsWithoutFocus(entries, endMs, baseline, thresholds)
         return marks.sorted { ($0.at, $0.kind.rawValue) < ($1.at, $1.kind.rawValue) }
     }
 
-    private static func vanished(_ entries: [BlackBoxEntry], _ endMs: Int, _ limit: BlackBoxThresholds) -> [BlackBoxMark] {
+    private static func vanished(_ entries: [BlackBoxEntry], _ endMs: Int, _ baseline: BlackBoxBaseline, _ limit: BlackBoxThresholds) -> [BlackBoxMark] {
         var marks: [BlackBoxMark] = []
-        var state = BlackBoxConnectionState.live
+        var state = baseline.connection
         for entry in entries {
             if case .connection(let next) = entry.event { state = next }
             guard case .row(.removed, let key, let kind, let submission, _) = entry.event, kind != .approval else { continue }
-            guard entry.t + limit.replaceMs <= endMs, state == .live else { continue }
+            guard entry.t + limit.replaceMs <= endMs, baseline.coveredFromMs.map({ entry.t - limit.replaceMs >= $0 }) ?? true,
+                  state == .live else { continue }
             let near = entries.filter { abs($0.t - entry.t) <= limit.replaceMs }
             if !near.contains(where: { isRedraw($0, key: key, submission: submission) || isReload($0) }) {
                 marks.append(BlackBoxMark(kind: .rowVanished, at: entry.t, key: key))
@@ -74,10 +80,10 @@ public enum BlackBoxMarks {
         let text: MaskedText
     }
 
-    private static func textTiming(_ entries: [BlackBoxEntry], _ endMs: Int, _ limit: BlackBoxThresholds) -> [BlackBoxMark] {
+    private static func textTiming(_ entries: [BlackBoxEntry], _ endMs: Int, _ baseline: BlackBoxBaseline, _ limit: BlackBoxThresholds) -> [BlackBoxMark] {
         var marks: [BlackBoxMark] = []
-        var visible: [String: MaskedText] = [:]
-        var visibleKinds: [String: BlackBoxRowKind] = [:]
+        var visible = Dictionary(baseline.rows.map { ($0.key, $0.text) }, uniquingKeysWith: { _, last in last })
+        var visibleKinds = Dictionary(baseline.rows.map { ($0.key, $0.kind) }, uniquingKeysWith: { _, last in last })
         var pending: [Arrival] = []
         for entry in entries {
             switch entry.event {
@@ -106,8 +112,8 @@ public enum BlackBoxMarks {
         return marks
     }
 
-    private static func sentTextChanges(_ entries: [BlackBoxEntry]) -> [BlackBoxMark] {
-        var sent: [String: MaskedText] = [:]
+    private static func sentTextChanges(_ entries: [BlackBoxEntry], _ baseline: BlackBoxBaseline) -> [BlackBoxMark] {
+        var sent = Dictionary(baseline.sends.map { ($0.key, $0.text) }, uniquingKeysWith: { _, last in last })
         var marks: [BlackBoxMark] = []
         var reported: Set<String> = []
         for entry in entries {
@@ -124,9 +130,14 @@ public enum BlackBoxMarks {
         return marks
     }
 
-    private static func tapsWithoutFocus(_ entries: [BlackBoxEntry], _ endMs: Int, _ limit: BlackBoxThresholds) -> [BlackBoxMark] {
+    private static func tapsWithoutFocus(
+        _ entries: [BlackBoxEntry],
+        _ endMs: Int,
+        _ baseline: BlackBoxBaseline,
+        _ limit: BlackBoxThresholds
+    ) -> [BlackBoxMark] {
         var marks: [BlackBoxMark] = []
-        var focused: String?
+        var focused = baseline.focus
         for (index, entry) in entries.enumerated() {
             switch entry.event {
             case .focus(let input):

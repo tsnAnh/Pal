@@ -15,8 +15,6 @@ final class StreamHub<Element: Sendable>: Sendable {
         self.capacity = capacity
     }
 
-    var hasSubscribers: Bool { state.withLock { !$0.subscribers.isEmpty } }
-
     func stream() -> AsyncStream<Element> {
         let (stream, continuation) = AsyncStream.makeStream(of: Element.self, bufferingPolicy: .bufferingNewest(capacity))
         let id = UUID()

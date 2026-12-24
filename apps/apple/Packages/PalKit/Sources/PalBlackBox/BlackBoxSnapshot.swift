@@ -10,6 +10,7 @@ public struct BlackBoxSnapshot: Sendable, Equatable, Codable {
     public var limits: BlackBoxLimits
     public var stats: BlackBoxStats
     public var entries: [BlackBoxEntry]
+    public var baseline: BlackBoxBaseline
     public var marks: [BlackBoxMark]
 
     public init(
@@ -19,6 +20,7 @@ public struct BlackBoxSnapshot: Sendable, Equatable, Codable {
         limits: BlackBoxLimits,
         stats: BlackBoxStats,
         entries: [BlackBoxEntry],
+        baseline: BlackBoxBaseline = BlackBoxBaseline(),
         thresholds: BlackBoxThresholds = .standard
     ) {
         version = Self.currentVersion
@@ -28,7 +30,21 @@ public struct BlackBoxSnapshot: Sendable, Equatable, Codable {
         self.limits = limits
         self.stats = stats
         self.entries = entries
-        marks = BlackBoxMarks.analyze(entries, endMs: durationMs, thresholds: thresholds)
+        self.baseline = baseline
+        marks = BlackBoxMarks.analyze(entries, endMs: durationMs, baseline: baseline, thresholds: thresholds)
+    }
+
+    public init(from decoder: any Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        version = try container.decode(Int.self, forKey: .version)
+        platform = try container.decode(String.self, forKey: .platform)
+        capturedAt = try container.decode(Date.self, forKey: .capturedAt)
+        durationMs = try container.decode(Int.self, forKey: .durationMs)
+        limits = try container.decode(BlackBoxLimits.self, forKey: .limits)
+        stats = try container.decode(BlackBoxStats.self, forKey: .stats)
+        entries = try container.decode([BlackBoxEntry].self, forKey: .entries)
+        baseline = try container.decodeIfPresent(BlackBoxBaseline.self, forKey: .baseline) ?? BlackBoxBaseline()
+        marks = try container.decode([BlackBoxMark].self, forKey: .marks)
     }
 
     public enum DecodeError: Error, Equatable {
@@ -47,7 +63,7 @@ public struct BlackBoxSnapshot: Sendable, Equatable, Codable {
     }
 
     public func replayedMarks(thresholds: BlackBoxThresholds = .standard) -> [BlackBoxMark] {
-        BlackBoxMarks.analyze(entries, endMs: durationMs, thresholds: thresholds)
+        BlackBoxMarks.analyze(entries, endMs: durationMs, baseline: baseline, thresholds: thresholds)
     }
 
     private static var encoder: JSONEncoder {

@@ -34,6 +34,7 @@ Recording never throws, never blocks (a busy buffer skips the event) and never w
   "durationMs": 5000,
   "limits": {"windowMs": 120000, "maxEvents": 1500, "maxEncodedBytes": 262144, "maxMemoryBytes": 1048576, "maxPlainCharacters": 4000, "eventBudgetMicros": 2000, "strikesToPause": 3, "pauseMs": 10000},
   "stats": {"evicted": 0, "overruns": 0, "pauses": 0, "skipped": 0},
+  "baseline": {"connection": "live", "rows": [], "sends": []},
   "entries": [
     {"t": 100, "event": {"tap": {"input": "composer"}}},
     {"t": 4200, "event": {"connection": {"state": "live"}}},
@@ -44,12 +45,13 @@ Recording never throws, never blocks (a busy buffer skips the event) and never w
 ```
 
 - `version`: integer. A reader refuses a version above the one it knows (`BlackBoxSnapshot.DecodeError.unsupportedVersion`). Fields are only added within a version; removing or renaming one bumps it.
+- `baseline`: the state in force just before the oldest kept entry, so a rule that depends on earlier events gives the same answer after those events are dropped (by age, the event or byte cap, or an overrun). `connection` is the last connection state, `focus` the input that had the keyboard (absent: none), `rows` the last 64 rows on screen that had text (`key`, `kind`, text length) and `sends` the last 32 sent texts (`key`, text length). `coveredFromMs` is present once anything was dropped: the time of the last dropped entry. A file without `baseline` is read as an empty one.
 - `capturedAt`: seconds since 1970. `t` and `durationMs`: milliseconds since the app process started recording; `durationMs` is the time of the last moment seen, which bounds what the marks can judge.
 - `entries`: oldest first, each `{t, event}`. `event` is an object with one key naming the kind.
 
 | Event key | Fields | Recorded when |
 |---|---|---|
-| `server` | `name`, `key?` (`seq:<n>`), `text?` | a gateway event for the open chat arrives. `text` only for `message.interim`, `message.complete` and `input.absorbed` from the owner, and only while a screen is watching that chat; a warm chat nobody watches records the event name alone |
+| `server` | `name`, `key?` (`seq:<n>`), `text?` | a gateway event for the open chat arrives (a chat no screen is watching records no server, connection or page events). `text` only for `message.interim`, `message.complete` and `input.absorbed` from the owner |
 | `send` | `key` (submission id), `text` | the owner sends a message |
 | `connection` | `state`: `live`, `attaching`, `resyncing`, `detached` | the chat connection changes |
 | `page` | `cause`: `open`, `reconnect`, `resync`, `refresh`, `older`; `rows`; `trace?` | a chat page is loaded into the timeline, including after a reconnect and when an expired older-page cursor resets the list to the newest page (`resync`) |
@@ -70,4 +72,4 @@ Recording never throws, never blocks (a busy buffer skips the event) and never w
 | `sentTextChanged` | a sent message came back with other text | a `user` row with the submission id of a `send` and different text |
 | `inputTapNoFocus` | a tap on an input that did not take focus | `tap` on an input that was not focused, with no `focus` for it within 1 000 ms, and the recording continued that long |
 
-An event too close to the end of the recording to be judged gets no mark.
+An event too close to the end of the recording to be judged gets no mark. A removal within 1 500 ms after `baseline.coveredFromMs` gets none either, because its replacement may have been dropped; state the rules read from earlier events (connection, focus, rows on screen, sent texts) comes from `baseline`. A text arrival or send whose draw or row was dropped is simply not compared; that can miss a mark, never add one.

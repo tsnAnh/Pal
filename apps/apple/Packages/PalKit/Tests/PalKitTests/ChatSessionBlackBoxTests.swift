@@ -30,7 +30,7 @@ private func scratchRecorder() -> ScratchRecorder {
     return ScratchRecorder(box: BlackBox(store: store), store: store, url: url)
 }
 
-private func openChat(box: BlackBox, watched: Bool = true, history: ClosedRange<Int> = 1...3) async throws -> OpenChat {
+private func openChat(box: BlackBox, history: ClosedRange<Int> = 1...3) async throws -> OpenChat {
     let script = TimelineScript(entries: entries(history))
     let gateway = try await FakeGateway.start(script.handle)
     let session = ChatSession(
@@ -41,10 +41,6 @@ private func openChat(box: BlackBox, watched: Bool = true, history: ClosedRange<
         watchdog: WatchdogPolicy(interval: .seconds(60), maximumInterval: .seconds(60), grace: .seconds(60)),
         blackBox: box
     )
-    if watched {
-        let snapshots = session.timelineSnapshots
-        Task { for await _ in snapshots {} }
-    }
     try await session.start()
     return OpenChat(gateway: gateway, script: script, session: session)
 }
@@ -186,14 +182,14 @@ struct ChatSessionBlackBoxTests {
         chat.gateway.stop()
     }
 
-    @Test func aReplyInAChatNobodyIsWatchingRecordsNoTextAndNoMark() async throws {
+    @Test func aReplyInAChatNobodyIsWatchingRecordsNothingAndNoMark() async throws {
         let box = BlackBox()
-        let chat = try await openChat(box: box, watched: false)
+        let chat = try await openChat(box: box)
+        await chat.session.setWatching(false)
         chat.gateway.push(replyFrame(seq: 3, text: "made-up unwatched reply"))
         try await Task.sleep(for: .milliseconds(300))
         let events = box.snapshot().entries.map(\.event)
-        #expect(events.contains { if case .server("message.complete", _, nil) = $0 { true } else { false } })
-        #expect(!events.contains { if case .server(_, _, .some) = $0 { true } else { false } })
+        #expect(!events.contains { if case .server = $0 { true } else { false } })
         #expect(box.snapshot().marks.isEmpty)
         await chat.session.close()
         chat.gateway.stop()
@@ -222,7 +218,31 @@ struct ChatSessionBlackBoxTests {
         let pages = box.snapshot().entries.compactMap { entry -> BlackBoxPageCause? in
             if case .page(let cause, _, _) = entry.event { cause } else { nil }
         }
-        #expect(pages.last == .resync)
+        #expect(pages.contains(.resync))
+        await chat.session.close()
+        chat.gateway.stop()
+    }
+
+    @Test func aChatNobodyIsWatchingRecordsNoConnectionOrPageEventsAndReportsItsStateWhenWatchedAgain() async throws {
+        let box = BlackBox()
+        let chat = try await openChat(box: box)
+        await chat.session.setWatching(false)
+        let before = box.snapshot().entries.count
+        chat.gateway.dropAll()
+        _ = try #require(await waitForTimeline(chat.session, timeout: deadline) { !rowTexts($0).isEmpty })
+        try await Task.sleep(for: .milliseconds(400))
+        let quiet = box.snapshot().entries.dropFirst(before).map(\.event)
+        #expect(!quiet.contains { event in
+            switch event {
+            case .connection, .page: true
+            default: false
+            }
+        })
+        await chat.session.setWatching(true)
+        let states = box.snapshot().entries.map(\.event).compactMap { event -> BlackBoxConnectionState? in
+            if case .connection(let state) = event { state } else { nil }
+        }
+        #expect(states.last == .live)
         await chat.session.close()
         chat.gateway.stop()
     }

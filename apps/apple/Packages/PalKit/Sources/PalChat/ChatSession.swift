@@ -118,7 +118,7 @@ public actor ChatSession: OutboxSubmitter {
     private var linksStale = false
     private var waiters: [UUID: StateWaiter] = [:]
     private let paging: PagingPolicy
-    nonisolated let timelineHub = StreamHub<TimelineSnapshot>(capacity: 1)
+    private nonisolated let timelineHub = StreamHub<TimelineSnapshot>(capacity: 1)
     var timeline = Timeline()
     private var timelineVersion: UInt64 = 0
     private var timelineCapable = false
@@ -333,7 +333,7 @@ public actor ChatSession: OutboxSubmitter {
         if echo {
             let echoed = text.isEmpty ? files.map(\.name).joined(separator: ", ") : text
             let carriesImage = !attachments.isEmpty || files.contains { $0.kind == .image }
-            if let recorded = BlackBoxText.owner(text), !recorded.isEmpty { blackBox?.send(key: submissionID, text: recorded) }
+            if let recorded = BlackBoxText.owner(text), !recorded.isEmpty { recorder?.send(key: submissionID, text: recorded) }
             transcript.echoUser(submissionID: submissionID, text: echoed, carriesImage: carriesImage)
             timeline.echoUser(submissionID: submissionID, text: echoed, carriesImage: carriesImage)
             publishTimeline()
@@ -566,11 +566,11 @@ public actor ChatSession: OutboxSubmitter {
         if forced { timeline.forceLive(snapshot) } else { timeline.adoptLive(snapshot) }
         guard timelineCapable else {
             timeline.mergeNewest(TimelinePageWire(entries: Timeline.legacyEntries(snapshot.messages), older: nil, revision: ""))
-            blackBox?.page(cause, rows: snapshot.messages.count)
+            recorder?.page(cause, rows: snapshot.messages.count)
             return
         }
         try await mergeNewest(page ?? TimelinePageWire(entries: [], older: nil, revision: ""), api: api, sessionID: snapshot.sessionID)
-        blackBox?.page(cause, rows: page?.entries.count ?? 0)
+        recorder?.page(cause, rows: page?.entries.count ?? 0)
     }
 
     private func mergeNewest(_ page: TimelinePageWire, api: SessionAPI, sessionID: String) async throws {
@@ -607,7 +607,7 @@ public actor ChatSession: OutboxSubmitter {
                 let page = try await api.timelinePage(sessionID: sessionID, before: nil, limit: paging.firstPage)
                 guard !closing else { break }
                 try await mergeNewest(page, api: api, sessionID: sessionID)
-                blackBox?.page(.refresh, rows: page.entries.count)
+                recorder?.page(.refresh, rows: page.entries.count)
                 publishTimeline()
             } catch {
                 diagnostics.debug("chat", "newest timeline page unavailable: \(Diagnostics.describe(error))")
@@ -737,7 +737,7 @@ public actor ChatSession: OutboxSubmitter {
         do {
             let page = try await api.timelinePage(sessionID: sessionID, before: cursor, limit: paging.olderPage)
             if timeline.prepend(page, requested: cursor) {
-                blackBox?.page(.older, rows: page.entries.count)
+                recorder?.page(.older, rows: page.entries.count)
                 publishTimeline()
             }
             return .loaded
@@ -746,7 +746,7 @@ public actor ChatSession: OutboxSubmitter {
             do {
                 let page = try await api.timelinePage(sessionID: sessionID, before: nil, limit: paging.firstPage)
                 timeline.reset(page)
-                blackBox?.page(.resync, rows: page.entries.count)
+                recorder?.page(.resync, rows: page.entries.count)
                 publishTimeline()
                 return .loaded
             } catch {
