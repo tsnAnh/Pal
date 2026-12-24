@@ -28,6 +28,7 @@ class LiveChannel:
     id: str
     name: str
     kind: str
+    answers: bool = True
 
 
 @dataclass(frozen=True)
@@ -75,7 +76,7 @@ def spaces_body(home: str | Path | None, live: Sequence[LiveSpace]) -> dict[str,
                 snapshot.records, channel_chain(space.platform, space.space_id, channel.id, (channel.name,)))
             channels.append({
                 "id": channel.id, "name": channel.name, "kind": channel.kind,
-                "enabled": effective.values.enabled, "mode": effective.values.mode.value})
+                "enabled": effective.values.enabled and channel.answers, "mode": effective.values.mode.value})
         spaces.append({"platform": space.platform, "space_id": space.space_id, "name": space.name,
                        "channels": channels})
     return {"spaces": spaces, "revision": snapshot.revision}

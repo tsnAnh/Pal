@@ -426,6 +426,8 @@ class DiscordMediaMixin:
                     raise
             return SendResult(success=True, message_id=str(msg.id))
         except Exception as e:  # pragma: no cover - defensive logging
+            if self._is_access_refusal(e):
+                return await self._refused_file(e, chat_id, audio_path, caption, None, metadata)
             logger.error("[%s] Failed to send audio: %s", self.name, e, exc_info=True)
             return SendResult(success=False, error=str(e))
 
@@ -483,6 +485,8 @@ class DiscordMediaMixin:
         except FileNotFoundError:
             return SendResult(success=False, error=f"{not_found}: {path}")
         except Exception as e:  # pragma: no cover - defensive logging
+            if self._is_access_refusal(e):
+                return await self._refused_file(e, chat_id, path, caption, file_name, metadata)
             logger.error("[%s] Failed to send %s: %s", self.name, kind, e, exc_info=True)
             return SendResult(success=False, error=str(e))
 

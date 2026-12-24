@@ -115,7 +115,7 @@ async def test_add_fences_the_parent_so_the_next_sibling_message_is_dropped(home
     call = interaction(FakeThread(LISTED, parent))
     await command.add(call)
     assert reply(call) == ("Pal now only talks in this thread inside #releases. "
-                           "Other threads there and the channel itself are ignored.")
+                           "Other threads there and the channel itself are ignored.\nPal answers here.")
     stored = threads()[str(LISTED)]
     assert (stored["parent_id"], stored["guild_id"], stored["name"], stored["parent_name"]) == (
         str(PARENT), str(GUILD), f"thread-{LISTED}", "releases")
@@ -143,7 +143,7 @@ async def test_add_works_from_an_unlisted_thread_under_a_fenced_parent_even_when
     call.command.qualified_name = "pal-scope add"
     assert adapter._evaluate_slash_authorization(call) == (True, None)
     await command.add(call)
-    assert reply(call) == "Pal now talks in this thread too. In #releases it only talks in the 3 listed threads."
+    assert reply(call) == "Pal now talks in this thread too. In #releases it only talks in the 3 listed threads.\nPal answers here."
     assert str(LATE) in threads()
     stranger = interaction(FakeThread(SIBLING, parent), user=ALLOWED)
     assert adapter._evaluate_slash_authorization(stranger)[0] is False

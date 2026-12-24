@@ -49,7 +49,7 @@ def test_get_shows_the_effective_view_and_where_each_value_comes_from(rpc):
     body = rpc.ok("chat.channels.get", **CHANNEL)
 
     assert body["scope"] == CHANNEL and body["revision"] == 0
-    assert body["effective"]["values"]["mode"] == "mention" and body["effective"]["values"]["enabled"] is True
+    assert body["effective"]["values"]["mode"] == "mention" and body["effective"]["values"]["enabled"] is False
     assert body["effective"]["sources"]["mode"] == {"level": "builtin"}
     assert body["settings"]["mode"] is None
 

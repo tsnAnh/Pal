@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import logging
 import re
+import threading
 import time
 from collections.abc import Callable
 from pathlib import Path
@@ -18,6 +19,7 @@ from tui_gateway.chat_install import (
     ChatProvider,
     IdentityUpdate,
     SpaceJoin,
+    SpaceTaken,
 )
 from tui_gateway.contracts.chat_provider import (
     AdapterFailure,
@@ -53,6 +55,7 @@ from .shared_adapter import SharedAdapter, failed
 logger = logging.getLogger(__name__)
 
 PLATFORM_KEY = "discord"
+_SPACES_LOCK = threading.Lock()
 MENTION = re.compile(r"<@!?(\d{1,20})>")
 _NO_ACTION = NextAction(kind=NextActionKind.none, action_id="none")
 _NEEDS_ACCESS = NextAction(kind=NextActionKind.button, action_id="grant_channel_access")
@@ -68,6 +71,10 @@ _ADAPTER_ERRORS = {
     AdapterFailure.restart_needed: SetupErrorCode.install_failed,
     AdapterFailure.adapter_offline: SetupErrorCode.provider_unreachable,
 }
+
+
+class DiscordSpaceTaken(DiscordSetupError, SpaceTaken):
+    pass
 
 
 def adapter_error(failure: AdapterFailure) -> DiscordSetupError:
@@ -331,7 +338,7 @@ class DiscordProvider(ChatProvider):
             for channel_id in channels:
                 changed = self.routes.set(bot, channel_id) or changed
         except RouteConflict:
-            raise DiscordSetupError(SetupErrorCode.install_failed, "route_conflict") from None
+            raise DiscordSpaceTaken(SetupErrorCode.install_failed, "route_conflict") from None
         if previous_home and previous_home != channels[0]:
             changed = self.routes.remove(bot, previous_home) or changed
         if changed:
@@ -357,7 +364,7 @@ class DiscordProvider(ChatProvider):
 
     def list_spaces(self, installation: Installation) -> list[SpaceRef]:
         _, record = self._record_for(installation)
-        mine = {record["channel_id"], *record.get("extra_channel_ids", [])}
+        mine = self._joined(installation.bot, record)
         channels = DiscordRest(self.api, self._token()).channels(installation.workspace_id)
         return [SpaceRef(id=str(c["id"]), name=str(c.get("name", "")), kind=SpaceKind.public, joined=str(c["id"]) in mine)
                 for c in channels if c.get("type") == GUILD_TEXT]
@@ -379,10 +386,23 @@ class DiscordProvider(ChatProvider):
                 logger.info("discord names unavailable for one server")
         return roles, channels
 
+    def joined_space_ids(self, installation: Installation) -> frozenset[str]:
+        _, record = self._record_for(installation)
+        return self._joined(installation.bot, record)
+
+    def _joined(self, bot: str, record: dict[str, Any]) -> frozenset[str]:
+        recorded = (str(record["channel_id"]), *map(str, record.get("extra_channel_ids", [])))
+        return frozenset(recorded) | self.routes.channels_of(bot)
+
     def join_space(self, installation: Installation, space_id: str) -> SpaceJoin:
+        with _SPACES_LOCK:
+            return self._join_space(installation, space_id)
+
+    def _join_space(self, installation: Installation, space_id: str) -> SpaceJoin:
         guild_id, record = self._record_for(installation)
         mine = [record["channel_id"], *record.get("extra_channel_ids", [])]
         if space_id in mine:
+            self._route(installation.bot, [space_id], None)
             return SpaceJoin(SpaceJoinOutcome.already_joined, _NO_ACTION)
         visible = {str(c["id"]) for c in DiscordRest(self.api, self._token()).channels(guild_id) if c.get("type") == GUILD_TEXT}
         if space_id not in visible:
@@ -395,13 +415,17 @@ class DiscordProvider(ChatProvider):
         return SpaceJoin(SpaceJoinOutcome.joined, _NO_ACTION)
 
     def leave_space(self, installation: Installation, space_id: str) -> SpaceLeaveOutcome:
+        with _SPACES_LOCK:
+            return self._leave_space(installation, space_id)
+
+    def _leave_space(self, installation: Installation, space_id: str) -> SpaceLeaveOutcome:
         guild_id, record = self._record_for(installation)
         extras = list(record.get("extra_channel_ids", []))
-        if space_id not in extras:
+        if space_id == record["channel_id"] or space_id not in self._joined(installation.bot, record):
             return SpaceLeaveOutcome.not_member
+        self._drop_space_webhook(installation.bot, guild_id, record, space_id)
         if self.routes.remove(installation.bot, space_id):
             self.routes.apply_live()
-        self._drop_space_webhook(installation.bot, guild_id, record, space_id)
         self.records.update_app(installation.bot, guild_id, extra_channel_ids=[c for c in extras if c != space_id])
         return SpaceLeaveOutcome.left
 
