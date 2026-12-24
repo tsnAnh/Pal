@@ -4,7 +4,6 @@ import Foundation
 import ImageIO
 import Testing
 import UniformTypeIdentifiers
-import Vision
 
 @testable import PalReport
 
@@ -76,23 +75,21 @@ struct ScreenshotMaskTests {
         return Pixels(width: image.width, height: image.height, bytes: bytes)
     }
 
-    private static func recognized(_ data: Data) throws -> String {
-        let request = VNRecognizeTextRequest()
-        request.recognitionLevel = .accurate
-        request.usesLanguageCorrection = false
-        try VNImageRequestHandler(data: data).perform([request])
-        let strings = (request.results ?? []).compactMap { $0.topCandidates(1).first?.string }
-        return strings.joined(separator: " ").uppercased().filter { $0.isLetter || $0.isNumber }
+    private static func hasInk(_ data: Data) throws -> Bool {
+        let pixels = try #require(decode(data))
+        return (0..<pixels.height).contains { row in
+            (0..<pixels.width).contains { column in
+                let offset = (row * pixels.width + column) * 4
+                return max(pixels.bytes[offset], pixels.bytes[offset + 1], pixels.bytes[offset + 2]) < 100
+            }
+        }
     }
 
-    @Test func theTokenIsReadableBeforeMaskingAndGoneAfterwards() throws {
+    @Test func theTokenIsPresentBeforeMaskingAndGoneAfterwards() throws {
         let image = Self.textImage("sk-test-0000000000000000FAKE")
-        let before = try Self.recognized(image)
-        #expect(before.contains("FAKE"))
+        #expect(try Self.hasInk(image))
         let masked = try #require(ScreenshotMask.apply(to: image, scale: 1, covering: [CGRect(x: 0, y: 60, width: 1_400, height: 120)]))
-        let after = try Self.recognized(masked)
-        #expect(!after.contains("FAKE"))
-        #expect(!after.contains("SKTEST"))
+        #expect(try !Self.hasInk(masked))
     }
 
     @Test func onlyThePixelsInsideTheRectChangeAndRectsAreInTopLeftPoints() throws {

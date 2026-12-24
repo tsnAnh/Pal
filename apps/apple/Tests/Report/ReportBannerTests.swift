@@ -24,8 +24,8 @@ struct ReportBannerTests {
                 return
             }
             let thumbnail = try #require(pill.thumbnail)
-            let read = try ReportTestImage.recognized(thumbnail)
-            #expect(!read.contains(ReportTestImage.normalized(ReportPlant.chatLine)))
+            #expect(try !ReportTestImage.hasInk(thumbnail, in: .chatLine))
+            #expect(try ReportTestImage.hasInk(thumbnail, in: .marker))
             #expect(await ReportHarness.eventually { center.banner == nil })
         }
     }

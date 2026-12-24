@@ -68,10 +68,9 @@ struct ReportFormTests {
 
             let encoded = try #require(params["screenshot"]?.stringValue)
             let picture = try #require(Data(base64Encoded: encoded))
-            let read = try ReportTestImage.recognized(picture)
-            #expect(!read.contains(ReportTestImage.normalized(ReportPlant.chatLine)))
-            #expect(!read.contains(ReportTestImage.normalized(ReportPlant.token)))
-            #expect(read.contains(ReportTestImage.normalized(ReportPlant.marker)))
+            #expect(try !ReportTestImage.hasInk(picture, in: .chatLine))
+            #expect(try !ReportTestImage.hasInk(picture, in: .token))
+            #expect(try ReportTestImage.hasInk(picture, in: .marker))
         }
     }
 
@@ -102,8 +101,7 @@ struct ReportFormTests {
             form.includeChat = true
             await form.settleScreenshot()
             let picture = try #require(form.screenshot)
-            let read = try ReportTestImage.recognized(picture)
-            #expect(read.contains(ReportTestImage.normalized(ReportPlant.chatLine)))
+            #expect(try ReportTestImage.hasInk(picture, in: .chatLine))
         }
     }
 
@@ -114,8 +112,8 @@ struct ReportFormTests {
             await form.settleScreenshot()
             form.includeChat = false
             await form.settleScreenshot()
-            let read = try ReportTestImage.recognized(try #require(form.screenshot))
-            #expect(!read.contains(ReportTestImage.normalized(ReportPlant.chatLine)))
+            let picture = try #require(form.screenshot)
+            #expect(try !ReportTestImage.hasInk(picture, in: .chatLine))
         }
     }
 
@@ -124,10 +122,10 @@ struct ReportFormTests {
             let capture = ReportTestImage.capture(maskRects: [], hasTranscript: false, onChatRoute: true)
             let (_, form) = try await opened(harness, capture: capture)
             await form.settleScreenshot()
-            let read = try ReportTestImage.recognized(try #require(form.screenshot))
-            #expect(!read.contains(ReportTestImage.normalized(ReportPlant.chatLine)))
-            #expect(!read.contains(ReportTestImage.normalized(ReportPlant.token)))
-            #expect(!read.contains(ReportTestImage.normalized(ReportPlant.marker)))
+            let picture = try #require(form.screenshot)
+            #expect(try !ReportTestImage.hasInk(picture, in: .chatLine))
+            #expect(try !ReportTestImage.hasInk(picture, in: .token))
+            #expect(try !ReportTestImage.hasInk(picture, in: .marker))
         }
     }
 
@@ -136,8 +134,10 @@ struct ReportFormTests {
             let capture = ReportTestImage.capture(maskRects: [], hasTranscript: false, onChatRoute: false)
             let (_, form) = try await opened(harness, capture: capture)
             await form.settleScreenshot()
-            let read = try ReportTestImage.recognized(try #require(form.screenshot))
-            #expect(read.contains(ReportTestImage.normalized(ReportPlant.marker)))
+            let picture = try #require(form.screenshot)
+            #expect(try ReportTestImage.hasInk(picture, in: .chatLine))
+            #expect(try ReportTestImage.hasInk(picture, in: .token))
+            #expect(try ReportTestImage.hasInk(picture, in: .marker))
         }
     }
 

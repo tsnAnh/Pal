@@ -8,7 +8,6 @@ import PalReport
 import PalTransport
 import Synchronization
 import UniformTypeIdentifiers
-import Vision
 
 @testable import Pal
 
@@ -135,17 +134,38 @@ enum ReportTestImage {
         return context.makeImage()!
     }
 
-    static func recognized(_ data: Data) throws -> String {
-        let request = VNRecognizeTextRequest()
-        request.recognitionLevel = .accurate
-        request.usesLanguageCorrection = false
-        try VNImageRequestHandler(data: data).perform([request])
-        let strings = (request.results ?? []).compactMap { $0.topCandidates(1).first?.string }
-        return strings.joined(separator: " ").uppercased().filter { $0.isLetter || $0.isNumber }
+    enum Band {
+        case chatLine
+        case token
+        case marker
+
+        var fractions: ClosedRange<Double> {
+            switch self {
+            case .chatLine: 30.0 / 480...130.0 / 480
+            case .token: 150.0 / 480...260.0 / 480
+            case .marker: 350.0 / 480...470.0 / 480
+            }
+        }
     }
 
-    static func normalized(_ text: String) -> String {
-        text.uppercased().filter { $0.isLetter || $0.isNumber }
+    struct Unreadable: Error {}
+
+    static func hasInk(_ data: Data, in band: Band) throws -> Bool {
+        guard let source = CGImageSourceCreateWithData(data as CFData, nil), let image = CGImageSourceCreateImageAtIndex(source, 0, nil),
+            let context = CGContext(
+                data: nil, width: image.width, height: image.height, bitsPerComponent: 8, bytesPerRow: image.width * 4,
+                space: CGColorSpace(name: CGColorSpace.sRGB)!, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
+            ), let base = context.data
+        else { throw Unreadable() }
+        context.draw(image, in: CGRect(x: 0, y: 0, width: image.width, height: image.height))
+        let pixels = base.assumingMemoryBound(to: UInt8.self)
+        let rows = Int(band.fractions.lowerBound * Double(image.height))..<Int(band.fractions.upperBound * Double(image.height))
+        return rows.contains { row in
+            (0..<image.width).contains { column in
+                let offset = (row * image.width + column) * 4
+                return max(pixels[offset], pixels[offset + 1], pixels[offset + 2]) < 100
+            }
+        }
     }
 }
 
