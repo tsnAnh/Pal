@@ -59,7 +59,7 @@ final class BotLinks {
     func link(for bot: String) throws -> BotLink {
         if let existing = links[bot] { return existing }
         let store = timelineStore(bot)
-        let hub = SessionHub(profile: bot, connector: connector, store: store, pool: warm, diagnostics: .osLog())
+        let hub = SessionHub(profile: bot, connector: connector, store: store, pool: warm, diagnostics: .osLog(), blackBox: .shared)
         let link = BotLink(outbox: try Outbox(directory: outboxDirectory(for: bot), submitter: hub), sessions: hub)
         links[bot] = link
         return link

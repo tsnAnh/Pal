@@ -7,6 +7,7 @@ let package = Package(
     products: [
         .library(name: "PalProtocol", targets: ["PalProtocol"]),
         .library(name: "PalDiagnostics", targets: ["PalDiagnostics"]),
+        .library(name: "PalBlackBox", targets: ["PalBlackBox"]),
         .library(name: "PalREST", targets: ["PalREST"]),
         .library(name: "PalAuth", targets: ["PalAuth"]),
         .library(name: "PalTransport", targets: ["PalTransport"]),
@@ -23,8 +24,9 @@ let package = Package(
         .library(name: "PalLocalEngine", targets: ["PalLocalEngine"]),
     ],
     targets: [
-        .target(name: "PalProtocol", dependencies: ["PalDiagnostics"]),
+        .target(name: "PalProtocol", dependencies: ["PalDiagnostics", "PalBlackBox"]),
         .target(name: "PalDiagnostics"),
+        .target(name: "PalBlackBox", dependencies: ["PalDiagnostics"]),
         .target(name: "PalREST", dependencies: ["PalProtocol", "PalDiagnostics"]),
         .target(name: "PalAuth", dependencies: ["PalREST", "PalDiagnostics"]),
         .target(name: "PalTransport", dependencies: ["PalProtocol", "PalDiagnostics"]),
@@ -36,7 +38,7 @@ let package = Package(
         .target(
             name: "PalChat",
             dependencies: [
-                "PalProtocol", "PalDiagnostics", "PalTransport", "PalClient", "PalREST", "PalAuth",
+                "PalProtocol", "PalDiagnostics", "PalBlackBox", "PalTransport", "PalClient", "PalREST", "PalAuth",
             ]
         ),
         .target(name: "PalRoster", dependencies: ["PalProtocol", "PalDiagnostics", "PalTransport"]),
@@ -54,7 +56,7 @@ let package = Package(
         .testTarget(
             name: "PalKitTests",
             dependencies: [
-                "PalProtocol", "PalDiagnostics", "PalREST", "PalAuth", "PalTransport", "PalPush", "PalClient",
+                "PalProtocol", "PalDiagnostics", "PalBlackBox", "PalREST", "PalAuth", "PalTransport", "PalPush", "PalClient",
                 "PalChat", "PalRoster", "PalBotProfile", "PalRFB", "PalDevice", "PalConnect", "PalSettings", "PalKanban",
                 "PalProcess", "PalLocalEngine",
             ]

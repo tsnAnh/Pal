@@ -116,6 +116,8 @@ targets:
       - package: PalKit
         product: PalDiagnostics
       - package: PalKit
+        product: PalBlackBox
+      - package: PalKit
         product: PalREST
       - package: PalKit
         product: PalAuth
@@ -296,6 +298,8 @@ targets:
         product: PalProtocol
       - package: PalKit
         product: PalDiagnostics
+      - package: PalKit
+        product: PalBlackBox
       - package: PalKit
         product: PalREST
       - package: PalKit

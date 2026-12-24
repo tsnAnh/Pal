@@ -1,5 +1,6 @@
 #if os(macOS)
 import AppKit
+import PalBlackBox
 import PalChat
 import SwiftUI
 import Testing
@@ -186,6 +187,26 @@ struct ComposerFieldTests {
         harness.view.insertText("so ", replacementRange: NSRange(location: 0, length: 0))
         #expect(harness.botMentions.count == 1)
         #expect(harness.box.text == "so Atlas hi")
+    }
+
+    @Test func aClickAndTheKeyboardFocusReachTheBlackBox() throws {
+        let harness = try Harness(draft: "")
+        harness.window.makeFirstResponder(nil)
+        let click = try #require(NSEvent.mouseEvent(
+            with: .leftMouseDown, location: NSPoint(x: 10, y: 10), modifierFlags: [], timestamp: 0,
+            windowNumber: harness.window.windowNumber, context: nil, eventNumber: 0, clickCount: 1, pressure: 1
+        ))
+        let release = try #require(NSEvent.mouseEvent(
+            with: .leftMouseUp, location: NSPoint(x: 10, y: 10), modifierFlags: [], timestamp: 0,
+            windowNumber: harness.window.windowNumber, context: nil, eventNumber: 0, clickCount: 1, pressure: 0
+        ))
+        harness.window.postEvent(release, atStart: false)
+        harness.view.mouseDown(with: click)
+        harness.window.makeFirstResponder(harness.view)
+        let events = BlackBox.shared.snapshot().entries.map(\.event)
+        #expect(events.contains(.tap(input: BlackBoxInput.composer)))
+        #expect(events.contains(.focus(input: BlackBoxInput.composer)))
+        #expect(events.contains(.focus(input: nil)))
     }
 }
 #endif

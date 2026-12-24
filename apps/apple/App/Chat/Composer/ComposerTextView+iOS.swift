@@ -1,4 +1,5 @@
 #if !os(macOS)
+import PalBlackBox
 import PalChat
 import PalDesign
 import SwiftUI
@@ -77,13 +78,19 @@ final class ComposerUITextView: UITextView, ComposerNativeText, UIContextMenuInt
 
     override func becomeFirstResponder() -> Bool {
         let accepted = super.becomeFirstResponder()
-        if accepted { focusChanged(true) }
+        if accepted {
+            BlackBox.shared.focus(input: BlackBoxInput.composer)
+            focusChanged(true)
+        }
         return accepted
     }
 
     override func resignFirstResponder() -> Bool {
         let resigned = super.resignFirstResponder()
-        if resigned { focusChanged(false) }
+        if resigned {
+            BlackBox.shared.focus(input: nil)
+            focusChanged(false)
+        }
         return resigned
     }
 
@@ -106,6 +113,7 @@ final class ComposerUITextView: UITextView, ComposerNativeText, UIContextMenuInt
     }
 
     @objc func handleTap(_ recognizer: UITapGestureRecognizer) {
+        BlackBox.shared.tap(input: BlackBoxInput.composer)
         guard let reference = reference(at: recognizer.location(in: self)), !missingPaths.contains(reference.path) else { return }
         openReference(reference.path)
     }

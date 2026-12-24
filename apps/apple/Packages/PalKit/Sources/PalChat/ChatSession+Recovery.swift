@@ -48,7 +48,11 @@ extension ChatSession {
     public func setWatching(_ on: Bool) {
         guard watching != on else { return }
         watching = on
-        if on { restartWatchdogNow() }
+        if on {
+            recordedConnection = nil
+            noteConnection(phase)
+            restartWatchdogNow()
+        }
     }
 
     public func setForeground(_ active: Bool) {
