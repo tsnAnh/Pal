@@ -8,7 +8,7 @@ from typing import overload, Any, List, Mapping, MutableMapping, Optional, TypeV
 from agent.conversation_compression_archive import MERGED_DURABLE_ROWS, RETIRED_DURABLE_ROWS, UNNAMED_DURABLE_ROWS
 from session_rules.turns import (
     INFLIGHT_TASK_RESTATEMENT, _display_metadata_str, index_tool_call_uids, message_uid_or_none, mint_uid,
-    resolve_tool_call_uid, withheld_prompt_text,
+    person_words, resolve_tool_call_uid, withheld_prompt_text,
 )
 
 
@@ -109,8 +109,9 @@ def stamp_typed_ask(message: MutableMapping[str, Any], text: str) -> None:
 
 
 def typed_ask_text(message: Any) -> Optional[str]:
-    """The typed ask stamped on *message*, else None."""
-    return _display_metadata_str(message, TYPED_ASK)
+    """The typed ask stamped on *message* (or the person's words on a row a hidden note was welded into), else None."""
+    typed = _display_metadata_str(message, TYPED_ASK)
+    return person_words(message) if typed is None else typed
 
 
 _SCREENSHOT_PLACEHOLDER_LINE = "[screenshot]"
@@ -130,10 +131,13 @@ def authored_user_text(message: Any, text: str) -> Optional[str]:
 
     Only producer-stamped provenance decides: a mid-turn steer row (``display_kind``) unwraps to the steered
     words, and a multimodal turn's ``typed_ask`` stamp names the ask its injected notes were appended to (the
-    store flattens the parts, so nothing else can tell them apart). A row without either keeps *text*, so a
+    store flattens the parts, so nothing else can tell them apart), and a ``person_words`` stamp names what a
+    person typed on a row a hidden note was welded into. A row without either keeps *text*, so a
     user quoting a marker verbatim is never rewritten."""
     if not isinstance(message, dict) or not isinstance(text, str):
         return None
+    if (typed := person_words(message)) is not None:
+        return typed
     from agent.prompt_builder import STEER_DISPLAY_KIND
     if message.get("display_kind") == STEER_DISPLAY_KIND:
         from agent.conversation_compression import _extract_steer_text_from_message

@@ -11,7 +11,7 @@ from session_rules.turns import (
     _DB_PERSISTED_MARKER as _DB_PERSISTED_MARKER_KEY, MODEL_ONLY_DISPLAY_METADATA_KEY, split_user_originated_turn,
     sanitize_context, MESSAGE_UID, TOOL_CALL_UIDS, index_tool_call_uids, message_uid_or_none, resolve_tool_call_uid,
     mint_uid, coalesce_tool_call_id, COMPRESSED_SUMMARY_METADATA_KEY, INFLIGHT_TASK_RESTATEMENT, _INFLIGHT_TASK_REPLAY_HEADER,
-    restates_inflight_request, sidecar_steer_text, STEER_DISPLAY_KIND,
+    person_words, restates_inflight_request, sidecar_steer_text, STEER_DISPLAY_KIND,
 )
 from persistence.sqlite._state.common import _ended_by_compression, _json_or
 from persistence.sqlite._holder import ReadHolder, StoreHolder
@@ -1040,12 +1040,12 @@ def _display_dedupe_key(holder: StoreHolder, row) -> tuple[Any, ...]:
             "api_content": row["api_content"]})):
         dedupe_content = _encode_content(steer)
     elif row["role"] == "user":
-        handoff, live_view = split_user_originated_turn({
-            "role": "user", "content": _decode_content(row["content"]),
-            "display_kind": row["display_kind"],
-            "display_metadata": _decode_display_metadata(row["display_metadata"])})
-        if handoff is not None and live_view is not None:
-            dedupe_content = _encode_content(live_view.get("content"))
+        message = {
+            "role": "user", "content": _decode_content(row["content"]), "display_kind": row["display_kind"],
+            "display_metadata": _decode_display_metadata(row["display_metadata"])}
+        handoff, live_view = split_user_originated_turn(message)
+        if (typed := person_words(message)) is not None or (handoff is not None and live_view is not None):
+            dedupe_content = _encode_content(typed if typed is not None else live_view.get("content"))
     return _stable_tool_key(row) or (
         row["role"], dedupe_content, row["timestamp"], row["tool_call_id"], row["tool_calls"], row["tool_name"])
 
