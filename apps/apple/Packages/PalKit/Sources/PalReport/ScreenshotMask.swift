@@ -4,7 +4,8 @@ import ImageIO
 import UniformTypeIdentifiers
 
 public enum ScreenshotMask {
-    private static let maskGray = CGColor(red: 0.62, green: 0.63, blue: 0.65, alpha: 1)
+    private static let maskFill = CGColor(red: 0.93, green: 0.93, blue: 0.94, alpha: 1)
+    private static let outlineRed = CGColor(red: 0.86, green: 0.16, blue: 0.16, alpha: 1)
     private static let maxPixels = 80_000_000
     private static let jpegQualities: [Double] = [0.8, 0.6, 0.4]
     private static let smallestEdge = 240.0
@@ -35,10 +36,22 @@ public enum ScreenshotMask {
         else { return nil }
         let size = CGSize(width: image.width, height: image.height)
         canvas.draw(image, in: CGRect(origin: .zero, size: size))
-        canvas.setFillColor(maskGray)
-        canvas.fill(rects(size))
+        for rect in rects(size) { paintCover(rect, in: canvas, imageSize: size) }
         guard let masked = canvas.makeImage() else { return nil }
         return encodeWithinCap(masked)
+    }
+
+    private static func paintCover(_ rect: CGRect, in canvas: CGContext, imageSize: CGSize) {
+        canvas.setFillColor(maskFill)
+        canvas.fill(rect)
+        let width = max(2, (min(imageSize.width, imageSize.height) / 160).rounded())
+        let outline = rect.insetBy(dx: width * 1.5, dy: width * 1.5)
+        guard outline.width > width * 4, outline.height > width * 4 else { return }
+        canvas.setStrokeColor(outlineRed)
+        canvas.setLineWidth(width)
+        canvas.setLineDash(phase: 0, lengths: [width * 3, width * 2])
+        canvas.stroke(outline)
+        canvas.setLineDash(phase: 0, lengths: [])
     }
 
     private static func encodeWithinCap(_ image: CGImage) -> Data? {

@@ -25,6 +25,7 @@ struct ReportFormView: View {
     private var screen: some View {
         SheetChrome(
             title: ReportCopy.formTitle, accessibilityIdentifier: "reportForm", leadingAccessibilityIdentifier: leadingIdentifier,
+            leadingText: String(localized: "Cancel"),
             onLeading: { model.cancel() },
             content: {
                 ReportScroll { ReportFormBody(model: model, showPreview: { previewing = true }) }

@@ -29,7 +29,7 @@ struct ReportTrackContent: View {
     var body: some View {
         SheetChrome(
             title: ReportCopy.trackTitle(number: report.delivery.number), accessibilityIdentifier: "reportTrack",
-            leadingAccessibilityIdentifier: "reportTrackClose", onLeading: close,
+            leadingAccessibilityIdentifier: "reportTrackClose", leadingText: String(localized: "Close"), onLeading: close,
             content: {
                 ReportScroll {
                     undelivered

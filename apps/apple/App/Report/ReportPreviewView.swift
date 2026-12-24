@@ -19,7 +19,7 @@ struct ReportPreviewContent: View {
 
     var body: some View {
         SheetChrome(
-            title: ReportCopy.previewTitle, leading: .back, accessibilityIdentifier: "reportPreview", onLeading: back,
+            title: ReportCopy.previewTitle, leading: .back, accessibilityIdentifier: "reportPreview", leadingText: String(localized: "Back"), onLeading: back,
             content: {
                 ReportScroll {
                     timeline

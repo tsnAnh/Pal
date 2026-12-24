@@ -112,6 +112,36 @@ struct ScreenshotMaskTests {
         #expect(pixels.rgb(799, 399) == [255, 255, 255])
     }
 
+    @Test func aCoveredRegionIsAUniformOpaqueFillWithADashedRedOutline() throws {
+        let image = Self.whiteImage(width: 800, height: 600)
+        let masked = try #require(ScreenshotMask.apply(to: image, scale: 1, covering: [CGRect(x: 100, y: 100, width: 400, height: 300)]))
+        let pixels = try #require(Self.decode(masked))
+        let fill = pixels.rgb(300, 250)
+        #expect(fill != [255, 255, 255])
+        for (x, y) in [(200, 200), (400, 300), (250, 350), (450, 150), (300, 200)] {
+            #expect(pixels.rgb(x, y) == fill)
+        }
+        func isRed(_ rgb: [UInt8]) -> Bool { rgb[0] > 180 && rgb[1] < 90 && rgb[2] < 90 }
+        let topEdgeRows = (100..<130).map { y in (100..<500).filter { isRed(pixels.rgb($0, y)) }.count }
+        let redOnTop = topEdgeRows.max() ?? 0
+        #expect(redOnTop > 40)
+        #expect(redOnTop < 300)
+        #expect(!isRed(pixels.rgb(90, 100)))
+        #expect(pixels.rgb(90, 250) == [255, 255, 255])
+    }
+
+    @Test func coveringTheWholeImageKeepsTheSameFillAndOutline() throws {
+        let image = Self.whiteImage(width: 400, height: 300)
+        let masked = try #require(ScreenshotMask.cover(entireImage: image))
+        let pixels = try #require(Self.decode(masked))
+        let fill = pixels.rgb(200, 150)
+        #expect(fill != [255, 255, 255])
+        #expect(pixels.rgb(0, 0) == fill)
+        #expect(pixels.rgb(399, 299) == fill)
+        let redRows = (0..<30).filter { y in (0..<400).contains { x in let p = pixels.rgb(x, y); return p[0] > 180 && p[1] < 90 && p[2] < 90 } }
+        #expect(!redRows.isEmpty)
+    }
+
     @Test func aRectHangingOffTheImageIsClippedWithoutFailing() throws {
         let image = Self.whiteImage(width: 200, height: 100)
         let masked = try #require(ScreenshotMask.apply(to: image, scale: 1, covering: [CGRect(x: -50, y: -50, width: 120, height: 120)]))

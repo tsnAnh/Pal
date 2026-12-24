@@ -115,7 +115,8 @@ struct ReportToggleRow: View {
             .frame(maxWidth: .infinity, alignment: .leading)
             Toggle(title, isOn: $isOn)
                 .labelsHidden()
-                .palSwitch()
+                .toggleStyle(.switch)
+                .tint(.green)
                 .accessibilityIdentifier(identifier)
         }
         .padding(.horizontal, SettingsSurface.rowInset)
@@ -194,6 +195,38 @@ struct ReportAction: Identifiable {
     var id: String { identifier }
 }
 
+struct ReportButtonStyle: ButtonStyle { // glass-lint: ok
+    enum Size { case banner, bar }
+
+    let prominent: Bool
+    var size = Size.banner
+
+    @Environment(\.hermesTheme) private var theme
+    @Environment(\.isEnabled) private var isEnabled
+
+    func makeBody(configuration: Configuration) -> some View {
+        let fill = prominent ? PalTokens.textPrimary : Color(theme.palette.chipFill)
+        let ink = prominent ? PalTokens.content : PalTokens.textPrimary
+        configuration.label
+            .font(font)
+            .foregroundStyle(ink)
+            .padding(.horizontal, size == .bar ? 0 : PlatformVariant.pick(mac: 12, iOS: 16))
+            .padding(.vertical, size == .bar ? 0 : PlatformVariant.pick(mac: 5, iOS: 9))
+            .frame(maxWidth: size == .bar ? .infinity : nil, minHeight: size == .bar ? PalMetrics.createButtonHeight : nil)
+            .background(fill, in: shape)
+            .contentShape(shape)
+            .opacity(isEnabled ? (configuration.isPressed ? 0.8 : 1) : 0.4)
+    }
+
+    private var font: Font {
+        size == .bar ? .ramp(iOS: .body, mac: .callout, weight: .semibold) : .ramp(iOS: .subheadline, mac: .callout, weight: .semibold)
+    }
+
+    private var shape: AnyShape {
+        PlatformVariant.pick(mac: AnyShape(RoundedRectangle(cornerRadius: 7, style: .continuous)), iOS: AnyShape(Capsule()))
+    }
+}
+
 struct ReportActionBar: View {
     let actions: [ReportAction]
 
@@ -201,34 +234,29 @@ struct ReportActionBar: View {
         #if os(macOS)
         HStack(spacing: 10) {
             Spacer(minLength: 0)
-            ForEach(actions) { action in
-                Button(action: action.run) {
-                    HStack(spacing: 6) {
-                        if action.busy { ProgressView().controlSize(.small) }
-                        Text(action.title)
-                    }
-                }
-                .glassButtonStyle(prominent: action.prominent)
-                .disabled(!action.enabled && !action.busy)
-                .allowsHitTesting(!action.busy)
-                .accessibilityIdentifier(action.identifier)
-            }
+            ForEach(actions) { action in button(action, size: .banner) }
         }
         .padding(.horizontal, ReportMetrics.panelInset)
         .padding(.bottom, ReportMetrics.panelInset - 4)
         .padding(.top, 8)
         #else
         if let action = actions.last(where: { !$0.isCancel }) ?? actions.last {
-            if action.prominent || action.busy {
-                SheetBottomButton(action.title, isBusy: action.busy, isEnabled: action.enabled, accessibilityIdentifier: action.identifier, action: action.run)
-            } else {
-                Button(action: action.run) { Text(action.title).frame(maxWidth: .infinity, maxHeight: .infinity) }
-                    .glassButtonStyle()
-                    .frame(height: PalMetrics.createButtonHeight)
-                    .accessibilityIdentifier(action.identifier)
-            }
+            button(action, size: .bar)
         }
         #endif
+    }
+
+    private func button(_ action: ReportAction, size: ReportButtonStyle.Size) -> some View {
+        Button(action: action.run) {
+            HStack(spacing: 6) {
+                if action.busy { ProgressView().controlSize(.small) }
+                Text(action.title)
+            }
+        }
+        .buttonStyle(ReportButtonStyle(prominent: action.prominent, size: size))
+        .disabled(!action.enabled && !action.busy)
+        .allowsHitTesting(!action.busy)
+        .accessibilityIdentifier(action.identifier)
     }
 }
 

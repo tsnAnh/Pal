@@ -15,7 +15,7 @@ struct ReportPillView: View {
                 .foregroundStyle(Color(theme.palette.textPrimary))
                 .lineLimit(1)
             Button("Report", action: report)
-                .glassButtonStyle(prominent: true)
+                .buttonStyle(ReportButtonStyle(prominent: true))
                 .accessibilityIdentifier("reportPillAction")
         }
         .padding(.vertical, 6)
@@ -46,16 +46,16 @@ struct ReportCrashPillView: View {
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             Button("Skip", action: skip)
-                .glassButtonStyle()
+                .buttonStyle(ReportButtonStyle(prominent: false))
                 .accessibilityIdentifier("reportCrashSkip")
             Button("Send", action: send)
-                .glassButtonStyle(prominent: true)
+                .buttonStyle(ReportButtonStyle(prominent: true))
                 .accessibilityIdentifier("reportCrashSend")
         }
         .padding(.vertical, 12)
         .padding(.horizontal, 16)
         .frame(maxWidth: 520)
-        .reportSurface(RoundedRectangle(cornerRadius: 24, style: .continuous))
+        .reportSurface(RoundedRectangle(cornerRadius: 20, style: .continuous))
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("reportCrashPill")
     }
@@ -69,7 +69,7 @@ struct ReportFixedCardView: View {
     @Environment(\.hermesTheme) private var theme
 
     var body: some View {
-        HStack(spacing: 12) {
+        layout {
             VStack(alignment: .leading, spacing: 2) {
                 Text("Fixed the problem you reported")
                     .hermesText(.rowTitle)
@@ -82,7 +82,7 @@ struct ReportFixedCardView: View {
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             Button(actionTitle, action: act)
-                .glassButtonStyle(prominent: true)
+                .buttonStyle(ReportButtonStyle(prominent: true))
                 .accessibilityIdentifier("reportFixedAction")
         }
         .padding(.vertical, 12)
@@ -91,6 +91,10 @@ struct ReportFixedCardView: View {
         .reportSurface(RoundedRectangle(cornerRadius: 20, style: .continuous))
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("reportFixedBanner")
+    }
+
+    private var layout: AnyLayout {
+        PlatformVariant.pick(mac: AnyLayout(VStackLayout(alignment: .leading, spacing: 10)), iOS: AnyLayout(HStackLayout(spacing: 12)))
     }
 }
 
@@ -157,8 +161,7 @@ private struct ReportSurface<S: InsettableShape>: ViewModifier {
     func body(content: Content) -> some View {
         content
             .background(Color(theme.palette.groupedCard), in: shape)
-            .overlay(shape.strokeBorder(Color(theme.palette.cardStroke), lineWidth: 1))
-            .shadow(color: .black.opacity(0.14), radius: 14, y: 4)
+            .shadow(color: .black.opacity(0.12), radius: 12, y: 3)
     }
 }
 
