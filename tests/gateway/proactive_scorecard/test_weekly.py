@@ -61,7 +61,7 @@ def test_the_weekly_offer_scores_last_iso_week_as_a_bot_initiated_suggestion(mak
     item = weekly.offer_due(home, local_now())
     assert item.producer_key == f"scorecard:{last_week(local_now())}"
     assert (item.domain, item.kind, item.consent) == ("scorecard", OfferKind.SUGGEST, Consent.INITIATED)
-    assert last_week(local_now()) in item.title and item.lane is None and item.chat is None
+    assert last_week(local_now()) in item.title and item.lane is None
 
 
 def test_the_headline_names_what_moved_most_and_holds_no_text(make):

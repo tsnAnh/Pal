@@ -3,9 +3,9 @@ written through its coordination repository; owner pid + process-start liveness,
 so a crash between finalize and platform ACK cannot lose a response silently. Checkpoints: record_obligation() 'pending' before
 any send | mark_attempting() 'attempting' right before the await | mark_delivered() 'delivered'
 only on SendResult.success | mark_failed() 'failed' on a definitive rejection. Crash semantics
-(never silently resend an ambiguous send): pending = never started, redeliver plainly; attempting
-= crashed mid-await, platform MAY have it, redeliver WITH a visible recovered marker; failed =
-rejected once, restart is a retry boundary, also marked; delivered = prune. Attempts are capped
+(at-least-once): pending = never started; attempting = crashed mid-await, platform MAY have it;
+failed = rejected once, restart is a retry boundary. All three redeliver the stored text unchanged;
+delivered = prune. Attempts are capped
 and stale rows expire, both -> 'abandoned' (kept briefly, then pruned). Everything is
 best-effort: ledger failures must never block a send; callers wrap every call in try/except.
 """
@@ -33,20 +33,6 @@ _DB_LOCK = threading.Lock()
 MAX_ATTEMPTS = 3
 STALE_AFTER_SECONDS = 24 * 60 * 60
 
-# Visible prefixes for redeliveries that might duplicate an already-received message (crash mid-send /
-# post-rejection retry) — honest at-least-once. Runtime recovery uses a distinct marker: no restart
-# occurred, but a network rejection's acknowledgement can still have been lost independently.
-RECOVERED_MARKER = "♻️ Recovered reply — the gateway restarted during delivery, so this may be a duplicate:\n\n"
-RECONNECTED_MARKER = ("♻️ Recovered reply — the messaging platform reconnected after the original "
-                      "delivery failed, so this may be a duplicate:\n\n")
-# A reply refused by flood control may have gone out as several requests (the adapter chunks long replies,
-# and MarkdownV2 escaping alone can push a reply that fits one message into two), and the platform may have
-# accepted the first chunk(s) before refusing the rest; the send result does not say which landed. The raw
-# length of the stored text says nothing about that, so every flood redelivery carries a marker, and neither
-# of the markers above tells the truth here (no restart, no reconnect): the rate limit gets its own.
-FLOOD_MARKER = ("♻️ Recovered reply — the messaging platform's rate limit refused the original, so part of "
-                "it may already have arrived above:\n\n")
-
 # Errors whose send contract proves the platform never saw the request: retried as soon as the adapter
 # is back, no backoff. Every other rejection is retried too (#91653: a 5xx or a transient parse error
 # used to strand the reply in ``failed`` until the next restart), but only after a backoff that grows
@@ -61,8 +47,7 @@ assert len(_RETRY_BACKOFF_SECONDS) == MAX_ATTEMPTS - 1
 # refused request was never accepted, and the platform said how long to wait. Adapters fail such sends
 # closed as ``flood_control:<seconds>`` on purpose (#91969) so that this ledger owns the wait instead of
 # the send coroutine sleeping through it. Before this the row simply sat in ``failed`` until the next
-# restart's sweep, which then redelivered it hours late under the "gateway restarted during delivery"
-# marker.
+# restart's sweep, which then redelivered it hours late.
 FLOOD_ERROR_PREFIX = "flood_control:"
 FLOOD_RETRY_DEFAULT_SECONDS = 60.0
 FLOOD_RETRY_CAP_SECONDS = 15 * 60.0
@@ -247,7 +232,7 @@ def record_crash_left_reply(*, obligation_id: str, session_key: str, platform: s
                             adapter_profile: Optional[str] = None) -> None:
     """Adopt a reply a killed process persisted but never ledgered. Unowned, so this boot's sweep
     claims it, and 'attempting', because a streamed reply may already be on screen: it is
-    redelivered once, with the recovered marker. A no-op when the same reply was already ledgered
+    redelivered once. A no-op when the same reply was already ledgered
     since *since* (the turn start), and idempotent across boots that die before their sweep."""
     with _DB_LOCK, _store() as store:
         store.coordination.record_crash_left_reply(
@@ -299,9 +284,7 @@ def _decode_routing_snapshot(raw: Optional[str]) -> dict[str, str]:
 
 
 def _claimed_dict(row: ClaimedObligation) -> dict[str, Any]:
-    """Claimed-row dict handed back for redelivery. A marked row names its own cause: a flood row gets
-    FLOOD_MARKER, a runtime reconnect replay RECONNECTED_MARKER, and a boot-recovered crash keeps the
-    runner's restart marker default (no ``marker`` key). ``last_error`` is the row's pre-claim error,
+    """Claimed-row dict handed back for redelivery. ``last_error`` is the row's pre-claim error,
     carried so a runtime claim that is released unsent goes back to ``failed`` with the same error and
     keeps its retry eligibility. An adopted flood row carries ``adopted`` and its ``not_before``."""
     head = {"obligation_id": row.obligation_id, "session_key": row.session_key, "platform": row.platform,
@@ -309,8 +292,7 @@ def _claimed_dict(row: ClaimedObligation) -> dict[str, Any]:
     if row.adopted:
         return {**head, "profile": row.profile, "attempts": row.attempts, "adopted": True,
                 "not_before": row.not_before}
-    return {**head, "needs_marker": row.needs_marker, **({"marker": row.marker} if row.marker else {}),
-            "profile": row.profile, **({"runtime_recovery": True} if row.runtime_recovery else {}),
+    return {**head, "profile": row.profile,
             **({"last_error": row.last_error} if row.last_error else {}), "attempts": row.attempts,
             "routing_metadata": _decode_routing_snapshot(row.routing_metadata)}
 
@@ -359,8 +341,7 @@ def sweep_failed_for_runtime(platform: str, now: Optional[float] = None, *,
     rejected with ``send_path_degraded`` would stay stranded when only the adapter reconnects; this closes
     that gap without weakening ownership: only rows stamped to this exact process instance, only rows
     past their ``retry_not_before`` deadline, same attempts/staleness bounds, every update guarded by the
-    prior owner stamp and ``failed`` state. Claimed rows always carry a marker (the failed send's ack is not safe to
-    infer): the reconnect one, or the rate-limit one for a flood-refused row."""
+    prior owner stamp and ``failed`` state."""
     now, (pid, started) = now if now is not None else time.time(), _owner_stamp()
     if started is None:  # PID alone cannot distinguish this process from a stale row left after PID
         return []        # reuse; runtime replay is optional, so fail closed (startup recovery remains).

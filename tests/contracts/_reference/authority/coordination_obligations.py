@@ -10,10 +10,8 @@ from collections.abc import Sequence
 from typing import Any, Optional
 
 from persistence.authority.coordination import (
-    OBLIGATION_FLOOD_MARKER,
     OBLIGATION_MAX_ATTEMPTS,
     OBLIGATION_MAX_ROWS,
-    OBLIGATION_RECONNECTED_MARKER,
     OBLIGATION_RETENTION_SECONDS,
     OBLIGATION_STALE_AFTER_SECONDS,
     ClaimedObligation,
@@ -43,14 +41,13 @@ def _stamped(row: dict[str, Any], owner: OwnerStamp) -> bool:
     return bool(row["owner_pid"] == owner.pid and row["owner_started_at"] == owner.started_at)
 
 
-def _claimed_row(row: dict[str, Any], profile: str, *, needs_marker: bool, runtime: bool = False, flood: bool = False,
+def _claimed_row(row: dict[str, Any], profile: str, *,
                  last_error: Optional[str] = None) -> ClaimedObligation:
-    """The claimed obligation built from the row as it stood before the claim, its attempt counted and its marker chosen."""
-    marker = OBLIGATION_FLOOD_MARKER if flood else (OBLIGATION_RECONNECTED_MARKER if runtime else None)
+    """The claimed obligation built from the row as it stood before the claim, its attempt counted."""
     return ClaimedObligation(
         obligation_id=row["obligation_id"], session_key=row["session_key"], platform=row["platform"], chat_id=row["chat_id"],
         thread_id=row["thread_id"], content=row["content"], profile=profile, attempts=row["attempts"] + 1,
-        needs_marker=needs_marker, marker=marker if needs_marker and marker else None, runtime_recovery=runtime,
+        
         last_error=last_error or None)
 
 
@@ -138,7 +135,7 @@ class ObligationLedger:
                 obligation_id=row["obligation_id"], session_key=row["session_key"], platform=row["platform"], chat_id=row["chat_id"],
                 thread_id=row["thread_id"], content=row["content"], profile=profile, attempts=row["attempts"], adopted=True,
                 not_before=flood_not_before(row["updated_at"], row["last_error"]))
-        claimed = _claimed_row(row, profile, needs_marker=row["state"] != "pending" or row["attempts"] > 0, flood=flood_row,
+        claimed = _claimed_row(row, profile, 
                                last_error=row["last_error"])
         row.update(owner_pid=owner.pid, owner_started_at=owner.started_at, attempts=row["attempts"] + 1, updated_at=now,
                    adapter_profile=profile, state="attempting", last_error=None if flood_row else row["last_error"])
@@ -163,7 +160,7 @@ class ObligationLedger:
             if now < item.not_before:
                 continue
             last_error = row["last_error"]
-            claimed.append(_claimed_row(row, row["adapter_profile"], needs_marker=True, runtime=True, flood=is_flood_error(last_error), last_error=last_error))
+            claimed.append(_claimed_row(row, row["adapter_profile"], last_error=last_error))
             row.update(state="attempting", attempts=row["attempts"] + 1, updated_at=now, last_error=None)
         return tuple(claimed)
 

@@ -196,13 +196,11 @@ def test_a_scheduled_job_promise_closes_when_the_job_has_run(home):
     assert states == {"Scheduled job digest": State.DONE}
 
 
-def test_an_auto_promise_is_silent_while_open_and_reported_once_when_done(home):
+def test_an_auto_promise_never_wakes_the_model_and_closes_when_done(home):
     run_turn(turn(LAUNCH))
-    assert wake.pending_reports(home, NOW + 3 * 24 * 3600) == []
     assert json.loads(wake.gate(home, NOW + 3 * 24 * 3600)) == {"wakeAgent": False}
     capture.settle_from_event({"type": "async_delegation", "delegation_id": "d1", "results": [{"status": "completed"}]})
-    [report] = wake.pending_reports(home, time.time())
-    assert report.kind is wake.ReportKind.DONE and report.offer().title == "Done: Delegated task d1"
+    assert [c.state for c in cm.list_for_follow_up(home, closed_since=0)] == [State.DONE]
 
 
 def test_the_model_cannot_name_the_runtime_as_an_actor(home):

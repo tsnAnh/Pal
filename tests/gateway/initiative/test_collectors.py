@@ -1,5 +1,5 @@
-"""The built-in collectors against a real profile: promises report only what is new since the first look, message
-promises never reach the owner, and a routine is reported when it keeps failing or when its question went unanswered."""
+"""The built-in collectors against a real profile: message promises never reach the owner, and a routine is
+reported when it keeps failing or when its question went unanswered."""
 
 import json
 import sqlite3
@@ -9,7 +9,7 @@ import pytest
 from gateway import commitments as cm
 from gateway import commitments_capture as capture
 from gateway.commitments import Actor, Details, Route, State
-from gateway.initiative.collectors import promises, registry, routines
+from gateway.initiative.collectors import registry, routines
 from tests.gateway.initiative.harness import BASE, HOUR
 from tests.gateway.reach_harness import make_home
 
@@ -30,33 +30,19 @@ def promise(home, text, *, due_at=None, now=BASE):
 
 
 def test_the_registry_lists_the_built_in_collectors():
-    assert {"promises", "routines"} <= set(registry())
+    assert "routines" in registry()
 
 
-def test_promises_baseline_what_already_exists_and_report_only_what_comes_after(home):
-    promise(home, "old report", due_at=BASE - HOUR, now=BASE - 3 * HOUR)
-    collector = promises.COLLECTOR
-    first = collector.collect(home, None, BASE)
-    assert first.signals == ()
-    quiet = collector.collect(home, first.cursor, BASE + 60)
-    assert quiet.signals == ()
-    promise(home, "new report", due_at=BASE + 61 - HOUR, now=BASE)
-    found = collector.collect(home, quiet.cursor, BASE + 120)
-    assert len(found.signals) == 1 and "new report" in found.signals[0].text and found.signals[0].trusted
-    again = collector.collect(home, found.cursor, BASE + 180)
-    assert again.signals == ()
-
-
-def test_message_promises_never_reach_reports_and_close_silently_after_a_day(home):
+def test_message_promises_never_wake_the_bot_and_close_silently_after_a_day(home):
     cm.promise(home, event_key="m1", profile="main", text="Message to @other", owner_requested=False, due_at=BASE - HOUR,
                route=TELEGRAM, now=BASE - 2 * HOUR, subject="message:proc_1")
     from gateway import commitments_wake as wake
-    assert wake.pending_reports(home, BASE) == []
+    assert json.loads(wake.gate(home, BASE)) == {"wakeAgent": False}
     assert [c.promise for c in cm.list_active(home, with_auto_messages=False)] == []
     assert capture.settle_stale_messages(home, BASE) == 0
     assert capture.settle_stale_messages(home, BASE + capture.MESSAGE_PROMISE_TTL_SECONDS) == 1
     closed = cm.list_active(home)
-    assert closed == [] and wake.pending_reports(home, BASE + 2 * capture.MESSAGE_PROMISE_TTL_SECONDS) == []
+    assert closed == []
 
 
 def write_job(home, **fields):

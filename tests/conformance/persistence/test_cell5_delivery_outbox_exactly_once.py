@@ -10,11 +10,11 @@ Hermes' outbox is ``gateway/delivery_ledger.py``. Because a send and its
 ``mark_delivered`` can never be one atomic step, the ledger promises honest
 at-least-once rather than a silent resend: a row that was never sent
 ('pending') is redelivered plainly; a row whose send may have landed
-('attempting' / 'failed') is redelivered WITH a visible recovery marker. The
+('attempting' / 'failed') is redelivered too, with the same stored text. The
 effect-level invariant that follows, per obligation id, is:
 
-* at most ONE unmarked copy ever reaches the platform (every extra copy is
-  labelled as a possible duplicate);
+* no more copies than the crashes explain: one, plus one per accepted send that
+  was killed before it could be recorded;
 * at least one copy reaches it (nothing is lost);
 * after a clean boot sweep the ledger row is terminal (delivered/abandoned);
 * further reboots deliver nothing new (no re-send once recorded);
@@ -32,7 +32,7 @@ What is real
   ``record_obligation`` directly (there is no seam between the two writes).
 * The boot sweep: ``GatewayRunner._claim_pending_obligations`` (ledger claim +
   real ``SessionStore`` resume-flag clear) then
-  ``GatewayRunner._redeliver_claimed_obligations`` (marker choice, send,
+  ``GatewayRunner._redeliver_claimed_obligations`` (send,
   mark_delivered/mark_failed) — the two halves ``_await_startup_boot_sends``
   runs at startup, on a runner built with ``object.__new__`` exactly as the
   gateway unit suite does (no connect/auth/network start-up).
@@ -243,16 +243,6 @@ asyncio.run(main())
 # --------------------------------------------------------------------------- harness
 
 
-def _strip_marker(content: str) -> tuple[str, bool]:
-    """(reply body, carried a recovery marker?) for one journaled send."""
-    from gateway.delivery_ledger import FLOOD_MARKER, RECONNECTED_MARKER, RECOVERED_MARKER
-
-    for marker in (RECOVERED_MARKER, RECONNECTED_MARKER, FLOOD_MARKER):
-        if content.startswith(marker):
-            return content[len(marker):], True
-    return content, False
-
-
 class Cell:
     """One isolated gateway install: temp home, state.db, transport journal."""
 
@@ -335,14 +325,14 @@ class Cell:
         return [json.loads(line) for line in self.journal.read_text().splitlines()]
 
     def copies(self, ids: dict) -> dict[str, dict]:
-        """Per obligation id: unmarked/marked copy counts and which roles sent them."""
+        """Per obligation id: how many copies were sent and which roles sent them."""
         by_body = {b: v["id"] for b, v in ids.items()}
-        out = {v["id"]: {"unmarked": 0, "marked": 0, "roles": []} for v in ids.values()}
+        out = {v["id"]: {"sent": 0, "roles": []} for v in ids.values()}
         for entry in self.journal_entries():
-            content, marked = _strip_marker(entry["content"])
+            content = entry["content"]
             assert content in by_body, f"transport received an unknown payload: {entry!r}"
             c = out[by_body[content]]
-            c["marked" if marked else "unmarked"] += 1
+            c["sent"] += 1
             c["roles"].append(entry["role"])
         return out
 
@@ -360,11 +350,7 @@ def _assert_effect_exactly_once(cell: Cell, ids: dict, label: str) -> dict:
     ledger = cell.ledger()
     for body, meta in ids.items():
         oid, c = meta["id"], copies[meta["id"]]
-        assert c["unmarked"] <= 1, (
-            f"[{label}] {body!r} ({meta['kind']}): {c['unmarked']} UNMARKED copies reached the "
-            f"platform — a silent duplicate (roles={c['roles']})"
-        )
-        assert c["unmarked"] + c["marked"] >= 1, f"[{label}] {body!r}: reply lost (0 copies)"
+        assert c["sent"] >= 1, f"[{label}] {body!r}: reply lost (0 copies)"
         assert oid in ledger, f"[{label}] {body!r}: ledger row vanished before terminal"
         state, attempts = ledger[oid]
         assert state in ("delivered", "abandoned"), (
@@ -400,10 +386,10 @@ KILL_POINTS = {
 
 # Expected copies per kind after the first clean sweep (deterministic).
 EXPECTED = {
-    "delivered": (1, 0),   # control: sent + marked delivered, never resent
-    "pending": (1, 0),     # never sent -> one plain redelivery
-    "attempting": (0, 1),  # may have landed -> one marked redelivery
-    "sent": (1, 1),        # landed unmarked -> one marked (honest) duplicate
+    "delivered": 1,   # control: sent + marked delivered, never resent
+    "pending": 1,     # never sent -> one redelivery
+    "attempting": 1,  # never landed here -> one redelivery
+    "sent": 2,        # landed unrecorded -> one duplicate
 }
 
 
@@ -419,7 +405,7 @@ def test_crash_between_send_and_record_never_double_delivers(tmp_path, kill_poin
         cell.crashing_boot()
         resent = [e for e in cell.journal_entries() if e["role"] == "boot-1"]
         assert len(resent) == 1, f"crashing boot journaled {len(resent)} sends (want 1)"
-        crashed_resend, _ = _strip_marker(resent[0]["content"])
+        crashed_resend = resent[0]["content"]
 
     first = cell.boot()
     copies = _assert_effect_exactly_once(cell, ids, kill_point)
@@ -429,13 +415,12 @@ def test_crash_between_send_and_record_never_double_delivers(tmp_path, kill_poin
         f"[{kill_point}] first clean boot claimed {sorted(first['claimed'])}, owed {sorted(owed)}"
     )
     for body, meta in ids.items():
-        unmarked, marked = EXPECTED[meta["kind"]]
+        want = EXPECTED[meta["kind"]]
         if body == crashed_resend:
-            marked += 1  # the killed boot's accepted resend: marked, so honest
+            want += 1  # the killed boot's accepted resend
         got = copies[meta["id"]]
-        assert (got["unmarked"], got["marked"]) == (unmarked, marked), (
-            f"[{kill_point}] {body!r} ({meta['kind']}): copies unmarked/marked="
-            f"{got['unmarked']}/{got['marked']}, want {unmarked}/{marked} (roles={got['roles']})"
+        assert got["sent"] == want, (
+            f"[{kill_point}] {body!r} ({meta['kind']}): {got['sent']} copies, want {want} (roles={got['roles']})"
         )
         if meta["kind"] != "delivered":
             assert cell.ledger()[meta["id"]][0] == "delivered", (
@@ -447,7 +432,7 @@ def test_crash_between_send_and_record_never_double_delivers(tmp_path, kill_poin
 
 
 def test_boot_killed_inside_plain_redelivery_never_double_delivers(tmp_path):
-    """A boot killed inside a plain ('pending') redelivery must not resend it unmarked next boot."""
+    """A boot killed inside a plain ('pending') redelivery resends it at most once more."""
     cell = Cell(tmp_path)
     ids = cell.seed_and_crash(["pending"] * N_OBLIGATIONS)
     cell.crashing_boot()
@@ -499,12 +484,9 @@ def test_concurrent_reboots_claim_each_obligation_once(tmp_path):
     copies = _assert_effect_exactly_once(cell, ids, "concurrent")
     for body, meta in ids.items():
         c = copies[meta["id"]]
-        assert c["unmarked"] + c["marked"] == 1, (
-            f"[concurrent] {body!r} ({meta['kind']}) delivered {c['unmarked'] + c['marked']}x "
+        assert c["sent"] == EXPECTED[meta["kind"]] == 1, (
+            f"[concurrent] {body!r} ({meta['kind']}) delivered {c['sent']}x "
             f"by concurrent rebooters (roles={c['roles']})"
-        )
-        assert (c["unmarked"], c["marked"]) == EXPECTED[meta["kind"]], (
-            f"[concurrent] {body!r} ({meta['kind']}): wrong marker shape {c}"
         )
     _assert_reboots_are_noops(cell, ids, "concurrent", n=1)
     assert integrity_ok(cell.db_path)

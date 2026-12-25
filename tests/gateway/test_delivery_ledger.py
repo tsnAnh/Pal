@@ -2,9 +2,7 @@
 
 State machine, dead-owner claiming, attempts cap, stale cutoff, retention,
 id stability, and the startup redelivery sweep's contract:
-- pending rows redeliver plainly (send never started, no dup risk)
-- attempting/failed rows carry the recovered-reply marker (honest
-  at-least-once; ambiguity is labeled, never silently resent)
+- every redelivery carries exactly the stored reply text (at-least-once)
 - rows owned by a LIVE process are never claimed
 - poison rows abandon at the attempts cap / stale cutoff
 """
@@ -17,6 +15,8 @@ from unittest.mock import AsyncMock, MagicMock, patch
 import pytest
 
 from gateway import delivery_ledger as dl
+from gateway.config import Platform, PlatformConfig
+from gateway.platforms.base import BasePlatformAdapter, SendResult
 from gateway.run import GatewayRunner
 from persistence.authority.coordination import OBLIGATION_RETENTION_SECONDS
 from persistence_assembly import profile_scope
@@ -108,6 +108,50 @@ def _orphan(oid):
     )
 
 
+class _FakeAdapter(BasePlatformAdapter):
+    def __init__(self, platform):
+        super().__init__(PlatformConfig(enabled=True), platform)
+        self.sent = []
+
+    async def connect(self, *, is_reconnect: bool = False) -> bool:
+        return True
+
+    async def disconnect(self) -> None:
+        return None
+
+    async def get_chat_info(self, chat_id):
+        return {}
+
+    async def send(self, chat_id, content, reply_to=None, metadata=None):
+        self.sent.append((chat_id, content, reply_to, metadata))
+        return SendResult(success=True, message_id="m-2")
+
+
+@pytest.mark.parametrize("platform", [Platform.DISCORD, Platform.TELEGRAM, Platform.LOCAL])
+@pytest.mark.parametrize("cause", ["restart", "reconnect", "rate_limit"])
+@pytest.mark.asyncio
+async def test_a_reply_sent_again_is_exactly_the_stored_reply(cause, platform, caplog):
+    reply = "First line of the answer.\n\nSecond line."
+    _record(platform=platform.value, content=reply)
+    adapter = _FakeAdapter(platform)
+    runner = TestGatewayRedeliverySweep._runner()
+    runner.adapters = {platform: adapter}
+    caplog.set_level("INFO", logger="gateway.run")
+
+    if cause == "restart":
+        dl.mark_attempting("ob-1")
+        _orphan("ob-1")
+        sent_again = await runner._redeliver_pending_obligations()
+    else:
+        dl.mark_failed("ob-1", "send_path_degraded" if cause == "reconnect" else "flood_control:5")
+        _execute("UPDATE delivery_obligations SET updated_at = updated_at - 60")
+        sent_again = await runner._redeliver_failed_obligations_for_platform(platform)
+
+    assert sent_again == 1
+    assert adapter.sent == [("C1", reply, None, {"thread_id": "171.001"})]
+    assert "Redelivered recovered final response" in caplog.text
+
+
 class TestSchemaMigration:
     def test_adds_adapter_profile_to_existing_ledger(self):
         _execute(
@@ -159,12 +203,11 @@ class TestSweep:
         _record()  # owner = this (live) process
         assert dl.sweep_recoverable() == []
 
-    def test_dead_owner_pending_claimed_without_marker(self):
+    def test_dead_owner_pending_claimed_once(self):
         _record()
         _orphan("ob-1")
         claimed = dl.sweep_recoverable()
         assert len(claimed) == 1
-        assert claimed[0]["needs_marker"] is False
         assert claimed[0]["attempts"] == 1
         # Claim re-stamps ownership: a second sweep in the same (live)
         # process must not double-claim.
@@ -181,7 +224,6 @@ class TestRuntimeFailedSweep:
         claimed = dl.sweep_failed_for_runtime("telegram")
 
         assert len(claimed) == 1
-        assert claimed[0]["needs_marker"] is True
         assert claimed[0]["attempts"] == 1
         assert _row("ob-1")["state"] == "attempting"
 
@@ -203,7 +245,6 @@ class TestRuntimeFailedSweep:
             {"platform": "telegram", "profile": "default", "not_before": 1000.0 + 120}]
         claimed = dl.sweep_failed_for_runtime("telegram", now=1000.0 + 121)
         assert [row["obligation_id"] for row in claimed] == ["ob-1"]
-        assert claimed[0]["needs_marker"] is True
         assert _row("ob-1")["state"] == "attempting"
 
     def test_other_rejection_keeps_the_last_attempt_for_a_restart(self):
@@ -426,14 +467,14 @@ class TestGatewayRedeliverySweep:
         claimed = dl.sweep_failed_for_runtime("slack")
         assert await self._runner(adapter)._redeliver_claimed_obligations(claimed) == 1
         sent = adapter.send.call_args.kwargs["content"]
-        assert sent == dl.RECONNECTED_MARKER + report
-        for mid, text in [("first", sent), ("second", "Report text")]:
-            pointer = reply_pointer(text, replied_to=("slack", "C1", mid))
+        assert sent == report
+        for mid in ("first", "second"):
+            pointer = reply_pointer("Report text", replied_to=("slack", "C1", mid))
             if routed:
                 assert "a past report" not in pointer
                 from gateway.run import _profile_runtime_scope
                 with _profile_runtime_scope(tmp_path / "other", hydrate_secrets=False):
-                    pointer = reply_pointer(text, replied_to=("slack", "C1", mid))
+                    pointer = reply_pointer("Report text", replied_to=("slack", "C1", mid))
             assert "a past report" in pointer
 
     @pytest.mark.asyncio
@@ -447,7 +488,7 @@ class TestGatewayRedeliverySweep:
 
         assert n == 1
         sent = adapter.send.call_args.kwargs
-        assert sent["content"] == "the final answer"  # no marker
+        assert sent["content"] == "the final answer"
         assert sent["metadata"] == {"thread_id": "171.001"}
         assert _row("ob-1")["state"] == "delivered"
         runner._async_session_store.clear_resume_pending.assert_awaited_once_with(
@@ -494,7 +535,7 @@ class TestGatewayRedeliverySweep:
         assert _row("ob-1")["attempts"] == 0
 
     @pytest.mark.asyncio
-    async def test_attempting_redelivers_with_marker(self):
+    async def test_attempting_redelivers_the_stored_text(self):
         _record()
         dl.mark_attempting("ob-1")
         _orphan("ob-1")
@@ -504,19 +545,18 @@ class TestGatewayRedeliverySweep:
         await runner._redeliver_pending_obligations()
 
         sent = adapter.send.call_args.kwargs
-        assert sent["content"].startswith(dl.RECOVERED_MARKER)
-        assert sent["content"].endswith("the final answer")
+        assert sent["content"] == "the final answer"
 
     @pytest.mark.parametrize("earlier_boot", ["killed_inside_send", "older_build_left_pending"])
     @pytest.mark.asyncio
-    async def test_redelivery_after_an_earlier_boot_claim_is_marked(self, earlier_boot):
-        """Once a boot has claimed a row it may have sent it: every later copy carries the marker."""
+    async def test_redelivery_after_an_earlier_boot_claim_repeats_the_stored_text(self, earlier_boot):
+        """Once a boot has claimed a row it may have sent it: every later copy is the same text."""
         import asyncio
 
         _record()
         _orphan("ob-1")
         if earlier_boot == "killed_inside_send":
-            # The platform accepts the plain resend, then the boot dies before mark_delivered.
+            # The platform accepts the resend, then the boot dies before mark_delivered.
             first = MagicMock()
             first.send = AsyncMock(side_effect=asyncio.CancelledError)
             with pytest.raises(asyncio.CancelledError):
@@ -530,7 +570,7 @@ class TestGatewayRedeliverySweep:
         await self._runner(second)._redeliver_pending_obligations()
 
         sent = second.send.call_args.kwargs["content"]
-        assert sent == dl.RECOVERED_MARKER + "the final answer"
+        assert sent == "the final answer"
         assert _row("ob-1")["state"] == "delivered"
 
     def test_boot_claimed_row_is_not_reclaimed_by_runtime_sweep_mid_send(self):
@@ -672,7 +712,7 @@ class TestGatewayRedeliverySweep:
             assert _row("ob-1")["attempts"] == 1
             assert len(outbound) == 1
             assert outbound[0]["platform"] == "slack"
-            assert outbound[0]["action"]["content"] == dl.RECONNECTED_MARKER + "the final answer"
+            assert outbound[0]["action"]["content"] == "the final answer"
         finally:
             runner._running = False
             await transport.disconnect()
@@ -698,9 +738,7 @@ class TestGatewayRedeliverySweep:
             "agent:main:slack:channel:C1"
         )
         assert adapter.send.await_count == 1
-        assert adapter.send.call_args.kwargs["content"].startswith(
-            dl.RECONNECTED_MARKER
-        )
+        assert adapter.send.call_args.kwargs["content"] == "the final answer"
         assert _row("ob-1")["state"] == "delivered"
 
     @pytest.mark.asyncio

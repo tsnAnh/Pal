@@ -52,7 +52,7 @@ async def send_ledgered_final(adapter: Any, event: Any, session_key: str, text_c
 
 async def ledger_attempted(adapter: Any, event: Any, session_key: str, text: str, error: str) -> bool:
     """``BasePlatformAdapter.ledger_attempted_final``: ledger ``text`` on the CURRENT transport as a failed
-    row instead of sending it again, so the timed redelivery sends it once more with the duplicate marker
+    row instead of sending it again, so the timed redelivery sends it once more
     and a lost send is not silence. False when nothing was saved (ledger off, a refused reply)."""
     saved: list[str] = []
 
@@ -62,7 +62,7 @@ async def ledger_attempted(adapter: Any, event: Any, session_key: str, text: str
         if obligation_id:
             saved.append(obligation_id)
             logger.warning("Final for session %s may not have landed; the delivery ledger "
-                           "redelivers it with the duplicate marker", session_key)
+                           "redelivers it", session_key)
         return SendResult(success=False, error=error)
     await ledger_bracket(adapter, event, session_key, text, _attempted)
     return bool(saved)

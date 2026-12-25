@@ -13,7 +13,7 @@ from collections.abc import Sequence
 from typing import Any, Callable, Optional, TypeVar
 
 from persistence.authority.coordination import (
-    OBLIGATION_FLOOD_MARKER, OBLIGATION_MAX_ATTEMPTS, OBLIGATION_MAX_ROWS, OBLIGATION_RECONNECTED_MARKER,
+    OBLIGATION_MAX_ATTEMPTS, OBLIGATION_MAX_ROWS,
     OBLIGATION_RETENTION_SECONDS, OBLIGATION_STALE_AFTER_SECONDS, ClaimedObligation, FailedObligationRow, OwnerStamp,
     RecordedOwner, RetryCandidate, RetryDue, flood_not_before, is_flood_error,
 )
@@ -77,16 +77,11 @@ def _prune_unlocked(conn, now: float) -> None:
 
 
 def _claimed_row(oid, session_key, platform, chat_id, thread_id, content, attempts, profile, *,
-                 needs_marker: bool, runtime: bool = False, flood: bool = False,
                  last_error: Optional[str] = None, routing_metadata: Optional[str] = None) -> ClaimedObligation:
-    """A claimed row for redelivery. A marked row names its own cause: ``flood`` gets the flood marker at boot or at
-    runtime, a ``runtime`` reconnect replay the reconnect marker, and a boot-recovered crash the caller's restart
-    marker default (``marker`` None). ``last_error`` is the row's pre-claim error."""
-    marker = OBLIGATION_FLOOD_MARKER if flood else (OBLIGATION_RECONNECTED_MARKER if runtime else None)
+    """A claimed row for redelivery. ``last_error`` is the row's pre-claim error."""
     return ClaimedObligation(
         obligation_id=oid, session_key=session_key, platform=platform, chat_id=chat_id, thread_id=thread_id,
-        content=content, needs_marker=needs_marker, marker=marker if needs_marker and marker else None,
-        profile=profile, runtime_recovery=runtime, last_error=last_error or None, attempts=attempts + 1,
+        content=content, profile=profile, last_error=last_error or None, attempts=attempts + 1,
         routing_metadata=routing_metadata)
 
 
@@ -249,10 +244,8 @@ class DeliveryObligationVerbs:
                        WHERE obligation_id=? AND (owner_pid IS ? OR owner_pid=?)""",
                     (pid, started, now, 1 if flood_row else 0, oid, owner_pid, owner_pid))
                 if cursor.rowcount:
-                    # A never-claimed pending row was never sent: redeliver plainly; anything else carries a marker.
                     claimed.append(_claimed_row(oid, session_key, platform, chat_id, thread_id, content, attempts,
                                                 adapter_profile or "default",
-                                                needs_marker=state != "pending" or attempts > 0, flood=flood_row,
                                                 last_error=last_error,
                                                 routing_metadata=routing_metadata))
             return tuple(claimed)
@@ -266,7 +259,7 @@ class DeliveryObligationVerbs:
                                              due: Sequence[RetryDue]) -> tuple[ClaimedObligation, ...]:
         """Claim this process's failed rows that are due for another send, for one adapter: only rows stamped to
         this exact process instance and profile, every update guarded by the prior owner stamp and ``failed``
-        state. Claimed rows always carry a marker: the reconnect one, or the flood one."""
+        state."""
         now, (pid, started) = now if now is not None else time.time(), (owner.pid, owner.started_at)
         if started is None:  # PID alone cannot tell this process from a stale row left after PID reuse
             return ()
@@ -309,8 +302,7 @@ class DeliveryObligationVerbs:
                          AND owner_pid IS ? AND owner_started_at IS ?""", owner_guard)
                 if cursor.rowcount:
                     claimed.append(_claimed_row(oid, session_key, row_platform, chat_id, thread_id, content,
-                                                attempts, adapter_profile, needs_marker=True, runtime=True,
-                                                flood=is_flood_error(last_error), last_error=last_error,
+                                                attempts, adapter_profile, last_error=last_error,
                                                 routing_metadata=routing_metadata))
             return tuple(claimed)
         with translated():
