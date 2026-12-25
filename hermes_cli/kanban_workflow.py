@@ -6,8 +6,7 @@ model: ``tasks.status`` holds a board-defined column key.
 Phase 0 (this module) holds only what is consumed or checked today: the column list
 (order, label, CLI icon, drag target) and the manual move matrix. The scattered status
 copies (``VALID_STATUSES``, ``BOARD_COLUMNS``, the agent-tool enum, CLI icons) derive
-from it, and ``tests/plugins/test_kanban_workflow_matrix.py`` pins ``manual`` to the live
-dashboard API in both directions.
+from it.
 
 Kernel semantics are deliberately NOT modelled here — neither what a column means to
 the dispatcher (claimable, terminal, parent gate) nor kernel-driven transitions (~20
@@ -78,18 +77,6 @@ class Workflow:
         self._require(dst)
         return dst in self.manual.get(src, frozenset())
 
-    def to_dict(self) -> dict:
-        """JSON shape served by the dashboard's ``GET /workflow``. ``manual`` keys are the
-        column keys plus ``archived`` (restore source), which is never a column."""
-        return {
-            "columns": [
-                {"key": c.key, "label": c.label, "icon": c.icon, "drag_target": c.drag_target}
-                for c in self.columns
-            ],
-            "manual": {src: sorted(dsts) for src, dsts in self.manual.items()},
-            "archived": ARCHIVED,
-        }
-
     def validate(self) -> None:
         """Raise ``ValueError`` on an inconsistent workflow (duplicate or unknown keys)."""
         keys = self.keys()
@@ -107,10 +94,9 @@ def _frozen_manual(table: Mapping[str, tuple[str, ...]]) -> Mapping[str, frozens
     return MappingProxyType({src: frozenset(dsts) for src, dsts in table.items()})
 
 
-# Today's board, written down. Column order = dashboard order. ``drag_target=False``
+# Today's board, written down. Column order = board order. ``drag_target=False``
 # mirrors the desktop's LOCKED_COLUMNS (review needs a reviewer, scheduled a wake time,
-# running is kernel-only). The manual table is the measured PATCH /tasks/{id} matrix on
-# a parentless task; ``test_kanban_workflow_matrix.py`` re-measures it against the live API.
+# running is kernel-only).
 DEFAULT_WORKFLOW = Workflow(
     columns=(
         Column("triage", "Triage", "◇"),

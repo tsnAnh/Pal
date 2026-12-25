@@ -502,12 +502,12 @@ def board_exists(board: Optional[str] = None) -> bool:
 
 def _explicit_board_slug(board: Optional[str]) -> Optional[str]:
     """Explicit caller intent: a direct ``board=`` argument, else the scoped
-    ``--board`` context (CLI ``hermes kanban --board``, dashboard plugin_api);
+    ``--board`` context (CLI ``hermes kanban --board``);
     ``None`` when the caller expressed neither."""
     if board is not None:
         return _normalize_board_slug(board)
-    # A caller-scoped board (CLI `hermes kanban --board B ...`, dashboard
-    # plugin_api) is explicit intent just like a direct board= argument —
+    # A caller-scoped board (CLI `hermes kanban --board B ...`)
+    # is explicit intent just like a direct board= argument —
     # without this a worker-pinned HERMES_KANBAN_DB silently outranks --board
     # (os-reviewer P1 on PR#107195 / t_11c4afd8).
     ctx = (_CURRENT_BOARD_OVERRIDE.get() or "").strip()
@@ -3873,17 +3873,6 @@ def _to_epoch(val) -> Optional[int]:
         return None
 
 
-def task_age(task: Task) -> dict:
-    """Return age metrics for a single task. All values are seconds or None."""
-    now = int(time.time())
-    _c, _s, _co = task.created_at, task.started_at, task.completed_at  # from_row coerced
-    return {
-        "created_age_seconds": now - _c if _c is not None else None,
-        "started_age_seconds": now - _s if _s is not None else None,
-        "time_to_complete_seconds": (_co - _base) if (_co is not None and (_base := _s if _s is not None else _c) is not None) else None,
-    }
-
-
 # --- Retention + garbage collection ---
 
 def _retention_seconds(older_than_seconds: int) -> int:
@@ -4043,47 +4032,6 @@ def latest_summary(conn: sqlite3.Connection, task_id: str) -> Optional[str]:
         "ORDER BY COALESCE(ended_at, started_at) DESC, id DESC LIMIT 1", (task_id,),
     ).fetchone()
     return row["summary"] if row else None
-
-
-def latest_summaries(conn: sqlite3.Connection, task_ids: Iterable[str]) -> dict[str, str]:
-    """``{task_id: newest non-empty run summary}`` in one query (window function,
-    SQLite >= 3.25); tasks without a summary are omitted."""
-    ids = list(task_ids)
-    if not ids:
-        return {}
-    placeholders = ",".join("?" for _ in ids)
-    rows = conn.execute(
-        f"""
-        SELECT task_id, summary FROM (
-            SELECT task_id, summary,
-                   ROW_NUMBER() OVER (
-                       PARTITION BY task_id
-                       ORDER BY COALESCE(ended_at, started_at) DESC, id DESC
-                   ) AS rn
-              FROM task_runs
-             WHERE task_id IN ({placeholders})
-               AND summary IS NOT NULL AND summary != ''
-        ) WHERE rn = 1
-        """,
-        ids,
-    ).fetchall()
-    return {r["task_id"]: r["summary"] for r in rows}
-
-
-def current_run_started_ats(conn: sqlite3.Connection, task_ids: Iterable[str]) -> dict[str, int]:
-    """``{task_id: started_at of the run ``tasks.current_run_id`` points at}``
-    in one query; tasks with no active run (NULL or dangling pointer) are omitted."""
-    ids = list(task_ids)
-    if not ids:
-        return {}
-    placeholders = ",".join("?" for _ in ids)
-    rows = conn.execute(
-        "SELECT t.id AS task_id, r.started_at AS started_at FROM tasks t "
-        "JOIN task_runs r ON r.id = t.current_run_id "
-        f"WHERE t.id IN ({placeholders})",
-        ids,
-    ).fetchall()
-    return {r["task_id"]: r["started_at"] for r in rows}
 
 
 # --- Split modules (imported at the tail: they import this module as ``_kb``) ---

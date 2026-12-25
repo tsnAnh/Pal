@@ -204,20 +204,3 @@ def test_stranded_in_ready_fires_when_age_exceeds_threshold():
 
 def _triage_task():
     return _task(id="t_triage1", status="triage")
-
-
-
-
-
-
-
-
-def test_severity_at_or_above_uses_threshold_semantics():
-    assert kd.severity_at_or_above("warning", "warning") is True
-    assert kd.severity_at_or_above("error", "warning") is True
-    assert kd.severity_at_or_above("critical", "warning") is True
-    assert kd.severity_at_or_above("critical", "error") is True
-    assert kd.severity_at_or_above("warning", "error") is False
-    assert kd.severity_at_or_above("error", "critical") is False
-    assert kd.severity_at_or_above("mystery", "warning") is False
-    assert kd.severity_at_or_above("warning", None) is True

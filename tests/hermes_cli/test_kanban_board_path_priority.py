@@ -113,8 +113,7 @@ def test_workspaces_root_also_honors_explicit_board_over_env(monkeypatch, tmp_pa
 # ---------------------------------------------------------------------------
 
 def test_scoped_current_board_context_trumps_kanban_db_env(monkeypatch, tmp_path):
-    """kb.scoped_current_board() (what CLI --board and the dashboard
-    plugin_api use) must resolve like an explicit board= call even while
+    """kb.scoped_current_board() (what CLI --board uses) must resolve like an explicit board= call even while
     HERMES_KANBAN_DB pins a different, worker-injected path."""
     monkeypatch.setenv("HERMES_KANBAN_DB", str(tmp_path / "worker-pinned.db"))
     with kb.scoped_current_board("sycode-trading"):

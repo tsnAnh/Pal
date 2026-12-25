@@ -27,7 +27,7 @@ from tests.hermes_cli.conftest_plugin_ws_tickets import (
     _plugin_protocols,
     plugin_webapp_context,
 )
-from tests.hermes_cli.test_webapp_socket_tickets import _SESSION, _TOKEN, serve_webapp
+from tests.hermes_cli.test_webapp_socket_tickets import _SESSION, _TOKEN
 
 
 @pytest.fixture
@@ -490,40 +490,6 @@ def test_sign_out_closes_live_plugin_ws_and_invalidates_unused_tickets(plugin_we
         headers=_origin(),
         subprotocols=_plugin_protocols(unused_ticket),
     )
-
-
-def test_real_kanban_plugin_events_ws_opens_with_plugin_ticket_on_webapp(tmp_path, monkeypatch):
-    """End-to-end check against the real bundled Kanban plugin router (unmodified): its
-    ``/api/plugins/kanban/events`` socket opens with a browser plugin ticket and rejects ``?token=``
-    on the Webapp surface."""
-    from hermes_cli.dashboard_auth.ws_tickets import _reset_for_tests
-
-    _reset_for_tests()
-    served = serve_webapp(tmp_path, monkeypatch)
-    client = served.client
-    try:
-        assert client.get("/api/plugins/kanban/boards", headers=_SESSION).status_code == 200
-        # URL token is rejected on the Webapp surface.
-        _expect_refused(client, f"ws://localhost/api/plugins/kanban/events?token={_TOKEN}", headers=_origin())
-
-        ticket = _mint_plugin(client, "kanban")
-        with client.websocket_connect(
-            "ws://localhost/api/plugins/kanban/events?since=0",
-            headers=_origin(),
-            subprotocols=_plugin_protocols(ticket),
-        ) as ws:
-            assert ws.accepted_subprotocol == _PLUGIN_PROTO
-            created = client.post(
-                "/api/plugins/kanban/tasks",
-                headers=_SESSION,
-                json={"title": "Ticketed WS live event"},
-            )
-            assert created.status_code in (200, 201), created.text
-            frame = ws.receive_json()
-            assert frame["cursor"] >= 1
-            assert any(e.get("task_id") == created.json()["task"]["id"] for e in frame["events"])
-    finally:
-        _reset_for_tests()
 
 
 def test_prefixed_root_path_plugin_ws_ticket_opens(plugin_webapp):

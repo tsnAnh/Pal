@@ -64,8 +64,8 @@ accept the display name; get the slug from `hermes project list`.
   sidebar also shows automatic groups for repos and folders that are not projects (absent
   from `hermes project list`); setting a color or icon on one turns it into a real project.
 - **Kanban.** A task is linked to a project when it is created with
-  `hermes kanban create … --project <id-or-slug>`, or when its board is bound to the project
-  in the kanban dashboard (the board's Project selector); tasks on such a board inherit the
+  `hermes kanban create … --project <id-or-slug>`, or when its board's metadata already
+  names a project; tasks on such a board inherit the
   project unless created with `--workspace scratch`. A linked task whose project has a
   primary folder defaults to a worktree at `<primary>/.worktrees/<task-id>` on branch
   `<project-slug>/<task-id>[-<title-slug>]` instead of the generic `wt/<task-id>`; the
@@ -73,11 +73,10 @@ accept the display name; get the slug from `hermes project list`.
   fail: the task is created unlinked.
   `hermes project bind-board` does not set that board binding. It records the board on the
   project and, when the board exists and the project has a primary folder, sets the board's
-  default workdir to it (from the CLI only a bare `--workspace worktree` task uses it; the
-  dashboard's new-task form pre-selects a worktree or dir task there);
-  a binding made in the dashboard is left as it was. Unbinding (`bind-board <project>` with
+  default workdir to it (only a bare `--workspace worktree` task uses it);
+  an existing project binding on the board is left as it was. Unbinding (`bind-board <project>` with
   no board) clears only the project's record; the board keeps its default workdir and any
-  dashboard binding.
+  project binding.
 
 ## Common tasks
 
@@ -109,8 +108,7 @@ hermes kanban create "Wire the webhook" --project payments
 - **`no such project: <Name>`** — the CLI takes an id or slug, not the display name.
 - **Kanban task has no `project_id` / branch** — `--project` did not match an id or slug in
   this profile (no error is raised), or the board was only bound with
-  `hermes project bind-board`. Pass a valid `--project <slug>`, or bind the board to the
-  project in the kanban dashboard. A `project_id` with no branch on a non-`dir` task means the
+  `hermes project bind-board`. Pass a valid `--project <slug>`. A `project_id` with no branch on a non-`dir` task means the
   project has no primary folder
   (`hermes project add-folder <project> <path> --primary`).
 - **"switched project but this chat didn't move"** — `hermes project use` only moves the
