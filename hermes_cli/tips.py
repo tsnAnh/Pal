@@ -2,8 +2,7 @@
 
 The tip text lives in the i18n catalog (``locales/<lang>.yaml`` under ``tips.tNNN`` and
 ``tips.placeholder.pNN``), so language packs translate it like every other user-facing string.
-The English catalog is the source of truth for HOW MANY tips exist (key parity is enforced by
-tests/agent/test_i18n.py); the pickers resolve each key through ``t()`` for the active language.
+The English catalog is the source of truth for HOW MANY tips exist; the pickers resolve each key through ``t()`` for the active language.
 """
 
 from __future__ import annotations

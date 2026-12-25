@@ -10,7 +10,7 @@ import pytest
 from agent import i18n, i18n_layers
 from hermes_cli.plugins import PluginManager
 
-# A bundled key every test can lean on (approval prompts ship in every locale).
+# A bundled key every test can lean on.
 _KEY = "approval.denied"
 
 
@@ -71,14 +71,13 @@ def _load(home) -> PluginManager:
 
 
 def test_user_overlay_overrides_bundled_and_is_partial(home):
-    (home / "locales" / "de.yaml").write_text(yaml.safe_dump({"approval": {"denied": "Überschrieben"}}),
+    bundled_en = i18n_layers.parse_locale_file(i18n._locales_dir() / "en.yaml")
+    (home / "locales" / "en.yaml").write_text(yaml.safe_dump({"approval": {"denied": "Overridden"}}),
                                               encoding="utf-8")
     i18n.reset_language_cache()
-    assert i18n.t(_KEY, lang="de") == "Überschrieben"
-    # A key the overlay does not carry still comes from the bundled German catalog, not English.
-    bundled_de = i18n_layers.parse_locale_file(i18n._locales_dir() / "de.yaml")
-    other = next(k for k in bundled_de if k != _KEY and bundled_de[k] != _en(k))
-    assert i18n.t(other, lang="de") == bundled_de[other]
+    assert i18n.t(_KEY, lang="en") == "Overridden"
+    other = next(k for k in bundled_en if k != _KEY)
+    assert i18n.t(other, lang="en") == bundled_en[other]
 
 
 def test_overlay_only_language_is_supported_and_falls_back_to_english(home):
@@ -102,13 +101,13 @@ def test_overlay_is_profile_scoped_across_two_homes(tmp_path, monkeypatch, clean
     (home_a / "locales" / "de.yaml").write_text(yaml.safe_dump({"approval": {"denied": "Nur A"}}), encoding="utf-8")
     monkeypatch.setenv("HERMES_HOME", str(home_a))
     i18n.reset_language_cache()
-    bundled_de = i18n_layers.parse_locale_file(i18n._locales_dir() / "de.yaml")[_KEY]
+    english = i18n_layers.parse_locale_file(i18n._locales_dir() / "en.yaml")[_KEY]
 
     assert i18n.t(_KEY, lang="de") == "Nur A"
     token = set_hermes_home_override(home_b)
     try:
-        assert i18n.t(_KEY, lang="de") == bundled_de
-        assert "eo" not in i18n.supported_languages()
+        assert i18n.t(_KEY, lang="de") == english
+        assert "de" not in i18n.supported_languages()
     finally:
         reset_hermes_home_override(token)
     assert i18n.t(_KEY, lang="de") == "Nur A"

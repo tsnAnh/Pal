@@ -171,6 +171,8 @@ TASK_FAILURE_CLASSES = MODEL_ERROR_CLASSES | frozenset({
 _CORE_GATEWAY_PLATFORMS = (frozenset(PLATFORMS) - {"api_server", "cli", "cron"}) | {"none", "plugin", "relay"}
 # The Tool Search bridge tools are not in a toolset; every hosted connector tool reads ``connector``.
 BRIDGE_TOOL_NAMES = frozenset({"tool_call", "tool_describe", "tool_search"})
+RETIRED_DISPLAY_LANGUAGES = frozenset({
+    "af", "ar", "de", "es", "fr", "ga", "hu", "it", "ja", "ko", "pt", "ru", "tr", "uk", "zh", "zh-hant"})
 # Core tools a stable release shipped that core no longer has: setup_choose/start_chat with the old setup flow;
 # the built-in browser_* tools with agent-browser (the camofox plugin's same-named tools record as ``plugin``);
 # the five browser_vault_* tools folded into one browser_vault; spotify_* / yb_* / feishu_* when Spotify, Yuanbao
@@ -284,7 +286,7 @@ SKILL_NAMES = _CatalogValues("bundled_skill_names", extra=frozenset({"custom"}))
 EXTENSION_NAMES = _CatalogValues(
     "bundled_skill_names", "plugin_catalog_names", extra=frozenset({"custom"})
 )
-DISPLAY_LANGUAGES = _CatalogValues("display_languages", extra=frozenset({"other"}))
+DISPLAY_LANGUAGES = _CatalogValues("display_languages", extra=RETIRED_DISPLAY_LANGUAGES | {"other"})
 # ---- v4 model ----
 TOOL_CALL_ISSUES = frozenset({
     "empty_arguments", "invalid_json", "none", "repaired", "schema_mismatch", "unknown_tool",

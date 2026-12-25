@@ -44,7 +44,7 @@ def test_languages_and_catalog_serve_pack_layers_per_surface(tmp_path, monkeypat
     assert ids == ["en", *sorted(ids[1:])]
     assert {"id": "pl", "endonym": "Polski", "rtl": False, "source": "plugin:hermes-lang-pl",
             "surfaces": ["core", "tui", "desktop"]} in languages
-    assert {"id": "ar", "endonym": "العربية", "rtl": True, "source": "bundled", "surfaces": ["core"]} in languages
+    assert {"id": "en", "endonym": "English", "rtl": False, "source": "bundled", "surfaces": ["core"]} in languages
 
     core = _call(server, "i18n.catalog", {"lang": "pl"})["result"]
     assert core == {"lang": "pl", "surface": "core", "messages": {"approval.denied": "Odrzucono"}}
@@ -52,7 +52,7 @@ def test_languages_and_catalog_serve_pack_layers_per_surface(tmp_path, monkeypat
     assert tui == {"lang": "pl", "surface": "tui", "messages": {"status.ready": "Gotowy"}}
     desktop = _call(server, "i18n.catalog", {"lang": "pl", "surface": "desktop"})["result"]
     assert desktop["messages"] == {"settings.title": "Ustawienia"}
-    # The overlay layer is served too; bundled German stays out of the wire payload.
+    # The overlay layer is served too.
     de = _call(server, "i18n.catalog", {"lang": "de"})["result"]
     assert de["messages"] == {"approval.denied": "Overlay-DE"}
     # Unknown ids resolve to en with an empty layer; a bad surface is a client error.
@@ -126,7 +126,7 @@ def test_failed_plugin_discovery_still_answers_with_bundled_languages(tmp_path, 
     i18n.reset_language_cache()
 
     languages = _call(server, "i18n.languages", {})["result"]["languages"]
-    assert {"id": "ko", "endonym": "한국어", "rtl": False, "source": "bundled", "surfaces": ["core"]} in languages
+    assert {"id": "en", "endonym": "English", "rtl": False, "source": "bundled", "surfaces": ["core"]} in languages
     assert _call(server, "i18n.catalog", {"lang": "ko", "surface": "desktop"})["result"]["messages"] == {}
 
 

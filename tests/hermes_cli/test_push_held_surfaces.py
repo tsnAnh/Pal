@@ -14,6 +14,7 @@ from agent.i18n import t
 from gateway import device_registry, push_apns, push_health
 from hermes_cli.status import show_status
 from tests.gateway.devices_harness import TOPIC, configure_apns, new_apns_stub, write_profile_config
+from tests._fixtures.locale_overlay import write_overlay
 
 REPO = Path(__file__).resolve().parents[2]
 
@@ -85,6 +86,8 @@ def test_the_explanation_follows_the_configured_language(monkeypatch):
     error = device_registry.PushConfigError("production", TOPIC, "BadEnvironmentKeyInToken", "f", 1.0, 1.0, 1)
     english = push_health.explain(error)
 
+    write_overlay("de", {"gateway.push_health.problem_environment_key": "Nur {other}, nicht {environment}",
+                         "gateway.push_health.fix_topic": "Thema"})
     monkeypatch.setenv("HERMES_LANGUAGE", "de")
     german = push_health.explain(error)
 

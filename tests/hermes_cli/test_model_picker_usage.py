@@ -19,6 +19,7 @@ from hermes_cli.model_picker_usage import (
     usage_free_models,
     usage_multiplier,
 )
+from tests._fixtures.locale_overlay import write_overlay
 
 
 def test_render_bar_fills_with_the_fraction_given():
@@ -577,6 +578,9 @@ def test_picker_words_follow_the_display_language(monkeypatch):
     assert basis_line(list(_MULTIPLIERS), _MULTIPLIERS, basis=_MULTIPLIER_BASIS) == "1× = example/model-a price"
     spent = _replace_credits(_window_usage(day_used_bp=10_000), True)
     assert spent.limit_line().startswith("Daily limit reached · resets ")
+    write_overlay("de", {"plan_usage.level_free": "Kostenlos", "plan_usage.basis_line": "1× = Preis von {model}",
+                         "plan_usage.limit_reached": "{name} erreicht · {resets}", "plan_usage.limit_day": "Tageslimit",
+                         "plan_usage.resets_in": "Zurücksetzung in {duration}"})
     monkeypatch.setenv("HERMES_LANGUAGE", "de")
     assert mpu.free_label() == "Kostenlos"
     assert basis_line(list(_MULTIPLIERS), _MULTIPLIERS, basis=_MULTIPLIER_BASIS) == "1× = Preis von example/model-a"

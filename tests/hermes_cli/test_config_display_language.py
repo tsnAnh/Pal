@@ -1,4 +1,4 @@
-"""``hermes config set display.language`` accepts every ``supported_languages()`` id — bundled, alias,
+"""``hermes config set display.language`` accepts every ``supported_languages()`` id — overlay, alias,
 and a plugin language pack found through real discovery — and refuses unknown ids naming the options."""
 
 from __future__ import annotations
@@ -8,6 +8,7 @@ import hermes_yaml as yaml
 
 from agent import i18n, i18n_layers
 from hermes_cli.config import set_config_value
+from tests._fixtures.locale_overlay import write_overlay
 
 
 @pytest.fixture
@@ -34,15 +35,18 @@ def _saved_language(home) -> str:
     return yaml.safe_load((home / "config.yaml").read_text(encoding="utf-8"))["display"]["language"]
 
 
-def test_bundled_language_and_alias_are_accepted(home, capsys):
+def test_overlay_language_and_alias_are_accepted(home, capsys):
+    write_overlay("de", {"approval.denied": "Abgelehnt"})
+    write_overlay("zh-hant", {"approval.denied": "已拒絕"})
     set_config_value("display.language", "de")
     assert _saved_language(home) == "de"
-    set_config_value("display.language", "zh-TW")  # alias of a bundled catalog; stored as typed
+    set_config_value("display.language", "zh-TW")  # alias of an overlay catalog; stored as typed
     assert _saved_language(home) == "zh-TW"
     assert i18n.get_language() == "zh-hant"
 
 
 def test_unknown_language_is_refused_with_the_available_list(home, capsys):
+    write_overlay("af", {"approval.denied": "Geweier"})
     with pytest.raises(SystemExit):
         set_config_value("display.language", "klingon")
     err = capsys.readouterr().err

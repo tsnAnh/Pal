@@ -16,6 +16,7 @@ from gateway.session import SessionSource, build_session_key
 from tests.fixtures.storage_holder import raw_holder
 from tests.fixtures.storage_read import session_row
 from tests.fixtures.storage_seed import seed_messages, seed_session
+from tests._fixtures.locale_overlay import write_overlay
 
 
 def _make_event(text="/resume", platform=Platform.TELEGRAM,
@@ -450,7 +451,9 @@ class TestResumeListingNumbers:
             seed_messages(db, sid, {"role": "user", "content": f"hello from {sid}"})
         db.sessions.set_title("named_older", "Named Older")
         monkeypatch.setenv("HERMES_LANGUAGE", "de")
-        i18n.reset_language_cache()
+        write_overlay("de", {"gateway.sessions.listing_current": "(aktuell)",
+                             "gateway.sessions.listing_footer_pick": "Fortsetzen: `{command} 1`",
+                             "gateway.sessions.listing_footer_more": "Mehr: `/resume all`"})
         try:
             event = _make_event(text="/resume full")
             listing = await _make_runner(session_db=db, event=event)._handle_resume_command(event)

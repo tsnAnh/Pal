@@ -11,6 +11,7 @@ from tests.tui_gateway.reload_mcp_fixtures import has_tool as _has_tool
 from tests.tui_gateway.reload_mcp_fixtures import read_config as _config
 from tests.tui_gateway.reload_mcp_fixtures import write_config as _write_config
 from tui_gateway import server
+from tests._fixtures.locale_overlay import write_overlay
 
 
 def _slash(sid, command):
@@ -126,6 +127,7 @@ def test_reload_mcp_reads_a_several_word_answer_whole(reload_session):
     """A locale's confirm word may be several words: Afrikaans "laat maar" is a cancel, "laat" alone is nothing."""
     from agent.i18n import t
 
+    write_overlay("af", {"approval.inputs.confirm_cancel": "cancel,laat maar"})
     _write_config(servers=reload_session.servers, confirm=False, language="af")
 
     output = _slash(reload_session.sid, "/reload mcp laat maar")["result"]["output"]
