@@ -31,8 +31,6 @@ def _assert_owned(gateway, server, peer):
     assert len(cloud._listings(server)) == 1
     wait_until(lambda: any(r["path"] == "/relay/provision" and r["auth"] == f"Bearer {cloud.INSTALL}"
                            for r in server.seen), what="relay provisioning with the owner's login")
-    # Chronos, unlike the built-in ticker, requires a signed fire.
-    assert control(home, "cron-fire", {"job_id": "probe"})["status"] == 401
     status = control(home, "webapp-status", {"pool": True})
     assert status["state"] == "serving" and not status.get("pool_claim")
     with httpx.Client(base_url=f"http://127.0.0.1:{gateway.port}", trust_env=False) as http:
@@ -47,8 +45,7 @@ def _assert_owned(gateway, server, peer):
 def test_owner_services_without_opening_machines(tmp_path, portal, warm):
     server, url = portal
     auth = cloud.install_auth(url)
-    config = {"cron": {"provider": "chronos", "chronos": {
-        "portal_url": url, "callback_url": "https://self.example.test/api/cron/fire"}}}
+    config = {"cron": {"wrap_response": False}}
     dist = tmp_path / "webapp"
     dist.mkdir()
     (dist / "index.html").write_text("test webapp")
@@ -65,7 +62,6 @@ def test_owner_services_without_opening_machines(tmp_path, portal, warm):
     with live_gateway(tmp_path, prepare=prepare, config={} if warm else config) as gateway:
         if warm:
             assert control(gateway.home, "webapp-status", {"pool": True})["pool_claim"]
-            assert control(gateway.home, "cron-fire", {"job_id": "probe"})["body"]["status"] == "gone"
             assert not cloud._listings(server)
             assert not any(r["path"] == "/relay/provision" for r in server.seen)
             response = httpx.post(f"http://127.0.0.1:{gateway.port}{ROUTE}", headers=AUTH,

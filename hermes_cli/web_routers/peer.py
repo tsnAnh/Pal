@@ -3,7 +3,7 @@ gateway api_server on loopback, so ``hermes peer`` can reach a hosted agent with
 
 The bearer is a short-lived pass minted for this one agent, verified before this route runs
 (``hermes_cli.dashboard_auth.peer_pass``). Each path in :data:`_ROUTES` needs one permission; a path
-not listed is never forwarded, which keeps machine plumbing (``/api/cron/fire``, platform event
+not listed is never forwarded, which keeps machine plumbing (platform event
 intake, RoomLink grants, ``/health/detailed``) off this route. The request goes on with the
 API_SERVER_KEY the listener checks, which never leaves the machine, and with the pass holder's id
 in ``X-Hermes-Peer-Principal`` so jobs they create stay attributable. Every turn is credited to the

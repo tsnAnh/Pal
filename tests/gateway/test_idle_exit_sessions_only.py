@@ -573,17 +573,14 @@ def test_start_all_starts_the_host_once_the_sessions_only_gateway_is_gone(monkey
     assert (started == ["start"]) is started_host
 
 
-# ── scheduled fires refused, manual Run now kept ─────────────────────────────────────────────
+# ── manual Run now kept ─────────────────────────────────────────────
 
 
 class _Provider:
-    name = "chronos"
+    name = "external"
 
     def __init__(self):
         self.claims = []
-
-    def verify_fire(self, token):
-        return {"ok": True}
 
     def claim_fire(self, job_id, **kw):
         self.claims.append((job_id, kw))  # claimed by another scheduler: nothing to fire
@@ -595,7 +592,7 @@ class _Provider:
         raise AssertionError("split-fire provider")
 
 
-def test_sessions_only_refuses_a_scheduled_cron_fire_but_admits_run_now(monkeypatch):
+def test_sessions_only_admits_run_now(monkeypatch):
     import time
     from cron import scheduler_provider
     from gateway import cron_fire
@@ -605,10 +602,6 @@ def test_sessions_only_refuses_a_scheduled_cron_fire_but_admits_run_now(monkeypa
     monkeypatch.setattr(cron_fire, "_wait_for_scheduler", lambda r, at: provider)
     monkeypatch.setattr(scheduler_provider, "provider_supports_split_fire", lambda p: True)
     monkeypatch.setattr(cron_fire, "_delivery_adapters", lambda r, profile: None)
-
-    fire = cron_fire._admit(runner, None, {"job_id": "j", "token": "t"}, None, time.monotonic())
-    assert fire["status"] == 409 and fire["body"]["error"] == run_sessions_only.SESSIONS_ONLY_FIRE_ERROR
-    assert provider.claims == []  # never claimed, never fired
 
     run_now = cron_fire._run_now(runner, None, {"job_id": "j"}, None, time.monotonic())
     assert run_now["status"] == 200 and provider.claims and provider.claims[0][0] == "j"

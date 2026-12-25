@@ -20,16 +20,20 @@ from cron.scheduler_provider import (CronScheduler, InProcessCronScheduler, _pro
 from cron.plugin_api import ensure_named_job
 
 
-class _FakeNas:
+class _ArmingExternal(CronScheduler):
+    name = "external"
+
     def __init__(self):
         self.provisions: list[str] = []
 
-    def provision(self, *, job_id, fire_at, agent_callback_url, dedup_key):
-        self.provisions.append(job_id)
-        return {}
+    def start(self, stop_event, **kw):
+        pass
 
-    def list_armed(self):
-        return []
+    def register_job(self, job):
+        self.provisions.append(job["id"])
+
+    def on_jobs_changed(self):
+        self.provisions.extend(job["id"] for job in jobs.load_jobs())
 
 
 @pytest.fixture
@@ -38,15 +42,10 @@ def root():
 
 
 @pytest.fixture
-def chronos(monkeypatch):
-    """The real Chronos provider as ``cron.provider``, its NAS client faked."""
-    from plugins.cron_providers.chronos import ChronosCronScheduler
-
-    provider = ChronosCronScheduler()
-    provider._client = nas = _FakeNas()
-    monkeypatch.setattr("plugins.cron_providers.chronos._cfg", lambda key: f"https://{key}.test")
+def external(monkeypatch):
+    provider = _ArmingExternal()
     monkeypatch.setattr("cron.scheduler_provider.resolve_cron_scheduler", lambda: provider)
-    return provider, nas
+    return provider
 
 
 def _add_profile(root: Path, name: str) -> Path:
@@ -64,10 +63,9 @@ def _arm_every_way() -> None:
 
 
 @pytest.mark.parametrize("launch", ["default", "worker"])
-def test_multi_profile_host_arms_nothing_in_the_external_registry(root, chronos, monkeypatch, launch):
+def test_multi_profile_host_arms_nothing_in_the_external_registry(root, external, monkeypatch, launch):
     """Also from a named profile's own process (a tool call in that profile's worker), which never
     sees the gateway's state."""
-    _provider, nas = chronos
     worker = _add_profile(root, "worker")
     if launch == "worker":
         monkeypatch.setenv("HERMES_HOME", str(worker))
@@ -75,21 +73,20 @@ def test_multi_profile_host_arms_nothing_in_the_external_registry(root, chronos,
     _arm_every_way()
 
     assert isinstance(effective_cron_scheduler(), InProcessCronScheduler)
-    assert nas.provisions == []
+    assert external.provisions == []
     assert jobs.list_jobs(include_disabled=True)  # the jobs are saved; the built-in ticker runs them
 
 
-def test_single_profile_host_keeps_arming_the_external_provider(chronos):
-    provider, nas = chronos
+def test_single_profile_host_keeps_arming_the_external_provider(external):
 
     _arm_every_way()
 
-    assert effective_cron_scheduler() is provider
-    assert nas.provisions and set(nas.provisions) == {j["id"] for j in jobs.list_jobs(include_disabled=True)}
+    assert effective_cron_scheduler() is external
+    assert external.provisions and set(external.provisions) == {j["id"] for j in jobs.list_jobs(include_disabled=True)}
 
 
 class _RecordingExternal(CronScheduler):
-    name = "chronos"
+    name = "external"
 
     def __init__(self, fail_first=False):
         self.unregistered: list[str] = []
@@ -160,11 +157,10 @@ def test_gateway_fallback_disarms_each_stored_job_once(root, monkeypatch, caplog
 
 @pytest.mark.parametrize("mode", ["standalone", "parked"])
 @pytest.mark.parametrize("launch", ["default", "worker"])
-def test_standalone_and_parked_siblings_count_in_every_process(root, chronos, monkeypatch, mode, launch):
+def test_standalone_and_parked_siblings_count_in_every_process(root, external, monkeypatch, mode, launch):
     """Every process on the host reaches one answer. A standalone sibling's own gateway counted two
     profiles and disarmed every trigger in default's store while default's gateway, counting one,
-    still ran Chronos with no ticker: default's jobs stopped firing."""
-    _provider, nas = chronos
+    still ran the external provider with no ticker: default's jobs stopped firing."""
     worker = _add_profile(root, "worker")
     if mode == "standalone":
         (worker / "config.yaml").write_text("gateway:\n  standalone: true\n", encoding="utf-8")
@@ -176,7 +172,7 @@ def test_standalone_and_parked_siblings_count_in_every_process(root, chronos, mo
     _arm_every_way()
 
     assert isinstance(effective_cron_scheduler(), InProcessCronScheduler)
-    assert nas.provisions == []
+    assert external.provisions == []
 
 
 def test_disarm_reads_the_launch_profiles_secrets_under_multiplex(root, monkeypatch):

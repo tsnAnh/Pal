@@ -40,8 +40,6 @@ router = APIRouter()
 _find_cron_job_profile = late("_find_cron_job_profile", "hermes_cli.web_server_cron")
 _fire_cron_job_for_profile = late("_fire_cron_job_for_profile", "hermes_cli.web_server_cron")
 _run_cron_job_on_gateway = late("_run_cron_job_on_gateway", "hermes_cli.web_server_cron")
-_forward_cron_fire_to_gateway = late("_forward_cron_fire_to_gateway", "hermes_cli.web_server_cron")
-_gateway_intentionally_stopped = late("_gateway_intentionally_stopped", "hermes_cli.web_server_cron")
 _notify_cron_provider_for_profile = late("_notify_cron_provider_for_profile", "hermes_cli.web_server_cron")
 _call_cron_for_profile = late("_call_cron_for_profile", "hermes_cli.web_server_cron")
 _cron_profile_dicts = late("_cron_profile_dicts", "hermes_cli.web_server_cron")
@@ -790,12 +788,6 @@ def _delete_cron_job_sync(job_id: str, profile: Optional[str] = None):
     return {"ok": True}
 
 
-# Retry-After (seconds) on retryable cron-fire 503s: sized to clear a
-# scale-to-zero wake or gateway restart so a scheduler that honors it spaces its
-# next attempt past the outage instead of burning its retry budget in it.
-_CRON_FIRE_RETRY_AFTER_SECONDS = 60
-
-
 @router.get("/api/cron/jobs")
 async def list_cron_jobs(profile: str = "all"):
     return await _run_cron_dashboard_io(_list_cron_jobs_sync, profile)
@@ -905,95 +897,6 @@ async def cancel_cron_job(job_id: str, profile: Optional[str] = None):
 @router.delete("/api/cron/jobs/{job_id}")
 async def delete_cron_job(job_id: str, profile: Optional[str] = None):
     return await _run_cron_dashboard_io(_delete_cron_job_sync, job_id, profile)
-
-
-@router.post("/api/cron/fire")
-async def cron_fire_webhook(request: Request):
-    """Chronos managed-cron fire webhook (NAS -> agent) — gateway forwarder.
-
-    Gated by the NAS-minted JWT (path is in ``PUBLIC_API_PATHS``), not the
-    dashboard cookie. Execution belongs to the GATEWAY process (it owns the live
-    platform adapters relay-fronted and E2EE targets need), so the fire is
-    handed to the gateway's ``cron-fire`` control-socket verb (never the API
-    server channel) and its answer passed through (the gateway re-verifies the
-    JWT). Gateway unreachable -> 503 so NAS retries; deliberately NO
-    local-execution fallback.
-    """
-    from plugins.cron_providers.chronos.verify import fire_verification_settings, get_fire_verifier
-
-    auth = request.headers.get("Authorization", "")
-    token = auth[7:].strip() if auth.startswith("Bearer ") else ""
-
-    # Same root-config settings the gateway re-verifies with; never a profile's config.
-    settings = await asyncio.to_thread(fire_verification_settings)
-    claims = get_fire_verifier()(token=token, **settings)
-    if claims is None:
-        return JSONResponse({"error": "invalid fire token"}, status_code=401)
-
-    try:
-        body = await request.json()
-    except Exception:
-        body = {}
-    job_id = (body or {}).get("job_id") if isinstance(body, dict) else None
-    if not job_id:
-        return JSONResponse({"error": "missing job_id"}, status_code=400)
-
-    # Walks every profile's job list (file I/O) — off the event loop.
-    profile = await _run_cron_dashboard_io(_find_cron_job_profile, job_id)
-    if not profile:  # job is gone (cancelled / completed): 200 so NAS does not retry
-        return JSONResponse({"status": "gone", "job_id": job_id}, status_code=200)
-
-    # The slot NAS armed this fire for: the gateway refuses a redelivery of a slot a run already took.
-    fire_at = body.get("fire_at") if isinstance(body.get("fire_at"), str) else None
-    forwarded = await _forward_cron_fire_to_gateway(profile, job_id, auth, **({"fire_at": fire_at} if fire_at else {}))
-    if forwarded is None:
-        # Stamp the miss on the job record (last_fire_error) so the dead hop is
-        # visible in `cronjob list` / the dashboard. Best-effort: visibility
-        # must never break the retry contract below.
-        try:
-            await _run_cron_dashboard_io(
-                _call_cron_for_profile,
-                profile,
-                "note_fire_forward_failure",
-                job_id,
-                "scheduled fire could not be handed to the gateway (its "
-                "control socket did not answer); the gateway process may be "
-                "down, restarting or still starting",
-            )
-        except Exception:
-            _log.debug("could not stamp last_fire_error for %s", job_id, exc_info=True)
-        # Split by operator intent: a deliberately stopped gateway (durable
-        # desired_state == "stopped") can never be reached by retrying, so drop
-        # with 200 + a structured log line — the Chronos provider re-arms every
-        # job on the next gateway start. A transient window (wake, restart,
-        # crash loop) keeps the retryable 503 with a Retry-After hint.
-        if await _run_cron_dashboard_io(_gateway_intentionally_stopped, profile):
-            _log.info(
-                "cron fire dropped: gateway for profile %r is deliberately "
-                "stopped (desired_state=stopped); job %s will resume via "
-                "Chronos reconcile on next gateway start",
-                profile, job_id,
-            )
-            return JSONResponse(
-                {
-                    "status": "gateway_stopped",
-                    "detail": "gateway deliberately stopped; fire dropped, jobs re-arm on next gateway start",
-                    "job_id": job_id,
-                    "profile": profile,
-                },
-                status_code=200,
-            )
-        return JSONResponse(
-            {"error": "gateway unreachable; retry", "job_id": job_id, "profile": profile},
-            status_code=503,
-            headers={"Retry-After": str(_CRON_FIRE_RETRY_AFTER_SECONDS)},
-        )
-    status_code, gateway_body = forwarded
-    if isinstance(gateway_body, dict):
-        gateway_body.setdefault("job_id", job_id)
-    # The gateway's own 503s (draining, admission failure) are equally transient.
-    headers = {"Retry-After": str(_CRON_FIRE_RETRY_AFTER_SECONDS)} if status_code == 503 else None
-    return JSONResponse(gateway_body, status_code=status_code, headers=headers)
 
 
 def _blueprint_catalog_sync(profile: Optional[str]) -> list:

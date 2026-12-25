@@ -1,4 +1,4 @@
-"""POSIX control workers, separated along the hosted producer's callback dependency, with cron fires
+"""POSIX control workers, separated along the hosted producer's callback dependency, with cron runs
 on their own pool."""
 from __future__ import annotations
 
@@ -15,9 +15,8 @@ class ControlRequestDispatcher:
             # Producers synchronously call back into hosted-attest/identify on this listener,
             # then await session work which can itself need the loop's default executor.
             'hosted-producer': ThreadPoolExecutor(thread_name_prefix='gateway-hosted-producer'),
-            # A cron fire can wait out a cold boot (gateway/cron_fire.py); a burst of them must
+            # A cron run can wait out a cold boot (gateway/cron_fire.py); a burst of them must
             # never hold the workers identify/session-ticket answer on.
-            'cron-fire': ThreadPoolExecutor(thread_name_prefix='gateway-cron-fire'),
             'cron-run-now': ThreadPoolExecutor(thread_name_prefix='gateway-cron-run-now'),
         }
 
