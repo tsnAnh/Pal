@@ -106,3 +106,22 @@ def test_an_opt_out_purges_receipts_kept_for_a_later_start(tmp_path, monkeypatch
     _call("shared_metrics.set", {"profile": "code", "enabled": False, "send": False})
     assert not any(d.exists() for d in kept)
     assert (launch / "telemetry" / "shared_metrics" / "pending_installs").exists()
+
+
+def test_an_opt_out_drops_an_older_installs_onboarding_latches(tmp_path, monkeypatch):
+    launch, worker = _bind_homes(monkeypatch, tmp_path)
+    latches = [home / "telemetry" / "shared_metrics" / "desktop_onboarding" for home in (launch, worker)]
+    for directory in latches:
+        directory.mkdir(parents=True)
+        (directory / "guide.reached").touch()
+    database = worker / "telemetry" / "shared_metrics" / "metrics.sqlite3"
+    _call("shared_metrics.set", {"profile": "code", "enabled": True, "send": True})
+    with sqlite3.connect(database) as conn:
+        conn.execute("INSERT INTO telemetry_state(key, value) VALUES ('desktop_onboarding:guide.reached', 'x')")
+
+    _call("shared_metrics.set", {"profile": "code", "enabled": False, "send": False})
+
+    assert [directory.exists() for directory in latches] == [True, False]
+    with sqlite3.connect(database) as conn:
+        assert conn.execute(
+            "SELECT COUNT(*) FROM telemetry_state WHERE key LIKE 'desktop_onboarding:%'").fetchone() == (0,)

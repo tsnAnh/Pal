@@ -25,6 +25,8 @@ logger = logging.getLogger(__name__)
 
 MARKER_DIRNAME = "process_markers"
 _REPORTING = ".reporting"
+ONBOARDING_LATCH_DIRNAME = "desktop_onboarding"
+ONBOARDING_STATE_PREFIX = "desktop_onboarding:"
 # Most specific first: ModuleNotFoundError is an ImportError, RecursionError a RuntimeError.
 _CRASH_CLASSES = (
     (MemoryError, "memory_error"), (ImportError, "import_error"), (OSError, "os_error"),
@@ -135,12 +137,24 @@ def purge_pending_receipts(home: Path) -> None:
         logger.debug("Pending shared-metrics receipts not purged", exc_info=True)
 
 
+def purge_onboarding_latches() -> None:
+    """Collection turned off: drop the per-profile onboarding latches (the store's claims and an older
+    build's latch files). Never creates a store that is not there."""
+    from hermes_constants import get_hermes_home
+
+    root = get_hermes_home() / "telemetry" / "shared_metrics"
+    shutil.rmtree(root / ONBOARDING_LATCH_DIRNAME, ignore_errors=True)
+    if (root / "metrics.sqlite3").exists():
+        from .shared_metrics import SharedMetricsStore
+
+        SharedMetricsStore().forget_latches(ONBOARDING_STATE_PREFIX)
+
+
 def begin_process(kind: str) -> None:
     """Mark this process as a running ``kind`` and report dead predecessors. Once per process."""
     try:
         from hermes_constants import get_hermes_home
 
-        from .shared_metrics_desktop import ONBOARDING_LATCH_DIRNAME
         from .shared_metrics_setup import markers_dir as setup_markers_dir
         from .shared_metrics_update import _collection_on
 

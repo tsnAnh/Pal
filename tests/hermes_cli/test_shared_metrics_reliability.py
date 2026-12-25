@@ -197,6 +197,24 @@ def test_v3_schema_accepts_exactly_the_contract_values():
             field: set(values) for field, values in contract._COUNTER_DIMENSION_VALUES[metric].items()}
 
 
+def test_stored_desktop_rows_still_match_the_schema_and_the_contract():
+    from pathlib import Path
+
+    from hermes_cli import observability
+    from hermes_cli.observability import shared_metrics_desktop_contract as desktop_contract
+
+    schema = json.loads((Path(observability.__file__).parent / "schemas/hermes.shared_metrics.v4.schema.json").read_text())
+    by_name = {d["properties"]["name"]["const"]: d for d in schema["$defs"].values() if "properties" in d}
+    for metric in (contract.DESKTOP_FEATURE_USE_METRIC, contract.DESKTOP_FRICTION_METRIC,
+                   contract.DESKTOP_ONBOARDING_METRIC, contract.DESKTOP_MODE_USE_METRIC,
+                   contract.DESKTOP_ACTION_USE_METRIC, contract.DESKTOP_DISLIKE_METRIC,
+                   contract.DESKTOP_LONG_FRAMES_METRIC, desktop_contract.DESKTOP_CONNECTIONS_METRIC,
+                   desktop_contract.DESKTOP_CONNECTION_SWITCH_METRIC):
+        dims = by_name[metric]["properties"]["dimensions"]["properties"]
+        assert {f: set(spec["enum"]) for f, spec in dims.items() if "enum" in spec} == {
+            f: set(values) for f, values in contract._COUNTER_DIMENSION_VALUES[metric].items()}
+
+
 def _pre_pull_finalize(monkeypatch) -> None:
     _identity(monkeypatch, "a" * 40, "b" * 40)  # the checkout moved under this interpreter
     update_receipt.begin_update_receipt()

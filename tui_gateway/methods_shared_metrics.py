@@ -83,8 +83,7 @@ def _(rid, params: dict) -> dict:
     # Unconditional, like the wizard: a send key already false may still have an open window.
     _record_send_consent_change(enabled=send)
     if not enabled:
-        from hermes_cli.observability.shared_metrics_desktop import purge_onboarding_latches
-        from hermes_cli.observability.shared_metrics_process import purge_pending_receipts
+        from hermes_cli.observability.shared_metrics_process import purge_onboarding_latches, purge_pending_receipts
         from hermes_constants import get_hermes_home
 
         purge_onboarding_latches()
@@ -137,94 +136,6 @@ def _(rid, params: dict) -> dict:
     )
     return _ok(rid, {"ok": True})
 # ---- end v4 reliability ----
-
-
-# ---- v5 desktop ----
-@method("shared_metrics.desktop_feature_use")
-@_profile_scoped
-def _(rid, params: dict) -> dict:
-    """Desktop reports each area the user opened, at most once per UTC day (latched on both sides).
-    Always ``{ok: true}``; a no-op unless shared metrics are on."""
-    from hermes_cli.observability.shared_metrics_desktop import record_desktop_feature_use
-
-    record_desktop_feature_use(area=params.get("area"))
-    return _ok(rid, {"ok": True})
-
-
-@method("shared_metrics.desktop_friction")
-@_profile_scoped
-def _(rid, params: dict) -> dict:
-    """One Desktop friction event (dismissed notice, error toast by category, renderer crash, backend
-    disconnect, slow frame), capped per day. Always ``{ok: true}``."""
-    from hermes_cli.observability.shared_metrics_desktop import record_desktop_friction
-
-    record_desktop_friction(kind=params.get("kind"), detail=params.get("detail"))
-    return _ok(rid, {"ok": True})
-
-
-@method("shared_metrics.desktop_onboarding")
-@_profile_scoped
-def _(rid, params: dict) -> dict:
-    """One Desktop first-run step transition, once per (step, event) per profile. ``recorded: true``
-    once settled (row and claim committed together, or already claimed) so the client stops resending;
-    false keeps it pending. ``ok`` stays for older clients, which ack on any reply."""
-    from hermes_cli.observability.shared_metrics_desktop import record_desktop_onboarding
-
-    recorded = record_desktop_onboarding(step=params.get("step"), event=params.get("event"))
-    return _ok(rid, {"ok": True, "recorded": recorded})
-
-
-@method("shared_metrics.desktop_dislike")
-@_profile_scoped
-def _(rid, params: dict) -> dict:
-    """One Desktop dislike signal (quick close, cancelled flow, setting changed vs default, rage click,
-    undo, feature disabled), capped per signal per day. For a setting the backend reads the saved value
-    and compares it to the default itself; only the key and the direction are recorded."""
-    from hermes_cli.observability.shared_metrics_desktop import record_desktop_dislike
-
-    record_desktop_dislike(signal=params.get("signal"), target=params.get("target"), setting=params.get("setting"))
-    return _ok(rid, {"ok": True})
-
-
-@method("shared_metrics.desktop_daily")
-@_profile_scoped
-def _(rid, params: dict) -> dict:
-    """One finished Desktop day: mode use (Bot Mode vs Sessions, with the bot count) and button presses
-    per action. ``{recorded: true}`` once settled, so the client drops the day; false keeps it."""
-    from hermes_cli.observability.shared_metrics_desktop import record_desktop_daily
-
-    recorded = record_desktop_daily(
-        day=params.get("day"), modes=params.get("modes"), actions=params.get("actions"),
-        bot_count=params.get("bot_count"),
-    )
-    return _ok(rid, {"recorded": recorded})
-
-
-@method("shared_metrics.desktop_long_frames")
-@_profile_scoped
-def _(rid, params: dict) -> dict:
-    """One finished Desktop day's long-frame histogram with its visible time; ``{recorded}`` as for
-    ``desktop_daily``."""
-    from hermes_cli.observability.shared_metrics_desktop import record_desktop_long_frames
-
-    recorded = record_desktop_long_frames(
-        day=params.get("day"), frames=params.get("frames"), visible_ms=params.get("visible_ms"),
-        desktop_os=params.get("desktop_os"))
-    return _ok(rid, {"recorded": recorded})
-
-
-@method("shared_metrics.desktop_connections")
-@_profile_scoped
-def _(rid, params: dict) -> dict:
-    """One finished Desktop day of saved machine connections (counts by type) and connect outcomes;
-    ``{recorded}`` as for ``desktop_daily``."""
-    from hermes_cli.observability.shared_metrics_desktop import record_desktop_connections
-
-    recorded = record_desktop_connections(
-        day=params.get("day"), inventory=params.get("inventory"), used_kinds=params.get("used_kinds"),
-        used_count=params.get("used_count"), switches=params.get("switches"))
-    return _ok(rid, {"recorded": recorded})  # ty: ignore[unresolved-reference]
-# ---- end v5 desktop ----
 
 
 def register(server) -> None:
