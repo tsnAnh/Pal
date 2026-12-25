@@ -72,7 +72,7 @@ async def record_delivered(obligation_id) -> bool:
             logger.debug("delivery ledger update failed", exc_info=True)
     logger.warning(
         "obligation %s was redelivered but could not be recorded; the next boot may send it "
-        "again with a recovery marker", obligation_id)
+        "again", obligation_id)
     return False
 
 

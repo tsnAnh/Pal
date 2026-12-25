@@ -199,7 +199,7 @@ class TestProducerHook:
     @pytest.mark.asyncio
     async def test_crash_between_attempting_and_ack_is_recoverable(self):
         """The core scenario (#58818): process dies mid-send. The row must
-        be claimable by a later process and carry the ambiguity marker."""
+        be claimable by a later process with its stored text."""
         adapter = _Adapter()
 
         async def _dies_mid_send(chat_id, content, reply_to=None, metadata=None):
@@ -223,4 +223,4 @@ class TestProducerHook:
         )
         claimed = dl.sweep_recoverable()
         assert len(claimed) == 1
-        assert claimed[0]["needs_marker"] is True
+        assert claimed[0]["content"] == "final answer"

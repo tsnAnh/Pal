@@ -468,7 +468,7 @@ async def test_unclean_restart_resumes_only_the_turn_left_in_flight(tmp_path):
 @pytest.mark.asyncio
 async def test_unclean_restart_delivers_a_persisted_unledgered_reply_instead_of_regenerating(tmp_path):
     """Killed after the reply was persisted but before it reached the delivery ledger: the stored
-    reply is ledgered for this boot's sweep (marked, it may already be on screen), not resumed."""
+    reply is ledgered for this boot's sweep (it may already be on screen), not resumed."""
     from gateway.delivery_ledger import sweep_recoverable
 
     runner, store = _db_runner(tmp_path)
@@ -479,8 +479,8 @@ async def test_unclean_restart_delivers_a_persisted_unledgered_reply_instead_of_
     entry = _entry_for(store, source)
     assert (entry.resume_pending, entry.active_turn_token) == (False, None)
     rows = sweep_recoverable(deliverable_platforms={"discord"})
-    assert [(r["content"], r["needs_marker"], r["chat_id"], r["thread_id"]) for r in rows] == [
-        ("the stored answer", True, "replied", "thread-1")]
+    assert [(r["content"], r["chat_id"], r["thread_id"]) for r in rows] == [
+        ("the stored answer", "replied", "thread-1")]
     _close_store_handles(store)
 
 

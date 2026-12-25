@@ -37,7 +37,6 @@ def test_runtime_deadline_preserves_scope_and_retry_budget():
     assert read('due')['attempts'] == 0
     claimed = dl.sweep_failed_for_runtime('telegram', now=stamp + 186)
     assert [r['obligation_id'] for r in claimed] == ['due']
-    assert claimed[0]['needs_marker'] and 'rate limit' in claimed[0]['marker']
     assert read('due')['last_error'] is None
     assert dl.sweep_failed_for_runtime('telegram', now=stamp + 187) == []
     assert dl.release_runtime_claim('due', claimed[0]['last_error'])
@@ -65,5 +64,5 @@ def test_boot_adopts_waiting_rows_without_spending_or_losing_deadline():
     assert dl.sweep_recoverable(now=original['updated_at'] + 30) == []
     assert dl.sweep_failed_for_runtime('telegram', now=original['updated_at'] + 184) == []
     claimed = dl.sweep_failed_for_runtime('telegram', now=original['updated_at'] + 186)
-    assert len(claimed) == 1 and claimed[0]['needs_marker']
+    assert len(claimed) == 1
     assert read('boot')['state'] == 'attempting' and read('boot')['last_error'] is None

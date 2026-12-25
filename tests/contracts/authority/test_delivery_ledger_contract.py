@@ -8,8 +8,6 @@ from __future__ import annotations
 import pytest
 
 from persistence.authority.coordination import (
-    OBLIGATION_FLOOD_MARKER,
-    OBLIGATION_RECONNECTED_MARKER,
     ClaimedObligation,
     FailedObligationRow,
     OwnerStamp,
@@ -73,7 +71,7 @@ def test_crash_left_reply_is_unowned_attempting_and_idempotent(backend, scope_a,
     coord.record_crash_left_reply(obligation_id="o-crash-2", session_key="sk-new", platform="telegram", chat_id="42", thread_id="7", content="other", since=NOW + 1)
     assert coord.list_obligation_owners() == frozenset({RecordedOwner(11, 111), RecordedOwner(None, None)})
     claimed = coord.sweep_recoverable_obligations(owner=ME, dead_owners=frozenset({RecordedOwner(None, None)}))
-    assert [(c.obligation_id, c.thread_id, c.content, c.needs_marker) for c in claimed] == [("o-crash-2", "7", "hello", True)]
+    assert [(c.obligation_id, c.thread_id, c.content) for c in claimed] == [("o-crash-2", "7", "hello")]
 
 
 def test_release_runtime_claim_refunds_only_this_owners_attempting_row(backend, scope_a, clock):
@@ -97,8 +95,8 @@ def test_recoverable_sweep_claims_dead_owners_rows(backend, scope_a, clock):
     claimed = {c.obligation_id: c for c in coord.sweep_recoverable_obligations(owner=ME, dead_owners=DEAD)}
     assert set(claimed) == {"o-plain", "o-failed"}
     assert claimed["o-plain"] == ClaimedObligation(obligation_id="o-plain", session_key="sk-o-plain", platform="telegram", chat_id="42", thread_id=None,
-                                                   content="reply", profile="default", attempts=1, needs_marker=False)
-    assert (claimed["o-failed"].needs_marker, claimed["o-failed"].marker, claimed["o-failed"].attempts, claimed["o-failed"].last_error) == (True, None, 1, "boom")
+                                                   content="reply", profile="default", attempts=1)
+    assert (claimed["o-failed"].content, claimed["o-failed"].attempts, claimed["o-failed"].last_error) == ("reply", 1, "boom")
     assert coord.list_obligation_owners() == frozenset({RecordedOwner(22, 222)})
     # The claimed rows are attempting under the sweeper now: a second sweep by another process sees a live owner.
     assert coord.sweep_recoverable_obligations(owner=OLD, dead_owners=frozenset({RecordedOwner(11, 111)})) == ()
@@ -132,20 +130,20 @@ def test_recoverable_sweep_abandons_spent_budgets(backend, scope_a, clock):
 
 
 def test_recoverable_sweep_adopts_a_flood_row_inside_its_wait(backend, scope_a, clock):
-    # CONTRACT: a flood-refused row inside its wait is adopted (owner re-stamped, no attempt spent) and returned with its deadline; past the wait it is claimed with the flood marker and its error cleared.
+    # CONTRACT: a flood-refused row inside its wait is adopted (owner re-stamped, no attempt spent) and returned with its deadline; past the wait it is claimed and its error cleared.
     coord = backend.open(scope_a).coordination
     record(coord, "o-flood")
     coord.mark_obligation_failed(obligation_id="o-flood", error="flood_control:30")
     (adopted,) = coord.sweep_recoverable_obligations(owner=ME, dead_owners=DEAD)
-    assert (adopted.adopted, adopted.not_before, adopted.attempts, adopted.needs_marker) == (True, NOW + 30, 0, False)
+    assert (adopted.adopted, adopted.not_before, adopted.attempts) == (True, NOW + 30, 0)
     assert coord.list_owned_failed_obligations(owner=ME)[0].last_error == "flood_control:30"
     clock[0] += 31
     (claimed,) = coord.sweep_recoverable_obligations(owner=OLD, dead_owners=frozenset({RecordedOwner(22, 222)}))
-    assert (claimed.adopted, claimed.marker, claimed.attempts, claimed.last_error) == (False, OBLIGATION_FLOOD_MARKER, 1, "flood_control:30")
+    assert (claimed.adopted, claimed.attempts, claimed.last_error) == (False, 1, "flood_control:30")
 
 
 def test_runtime_sweep_claims_due_unchanged_rows_of_this_owner(backend, scope_a, clock):
-    # CONTRACT: ``sweep_failed_obligations_for_runtime`` over caller-computed deadlines: an unknown start time returns (); each row must still match its candidate; not yet due is skipped; claims carry the reconnect (or flood) marker and the pre-claim error.
+    # CONTRACT: ``sweep_failed_obligations_for_runtime`` over caller-computed deadlines: an unknown start time returns (); each row must still match its candidate; not yet due is skipped; claims carry the pre-claim error.
     coord = backend.open(scope_a).coordination
     for oid, error in (("o-due", "send_path_degraded"), ("o-later", "boom"), ("o-flood", "flood_control:5"), ("o-moved", "boom")):
         record(coord, oid, owner=ME)
@@ -158,7 +156,5 @@ def test_runtime_sweep_claims_due_unchanged_rows_of_this_owner(backend, scope_a,
     assert coord.sweep_failed_obligations_for_runtime("telegram", owner=OwnerStamp(pid=22, started_at=None), due=due) == ()
     claimed = {c.obligation_id: c for c in coord.sweep_failed_obligations_for_runtime("telegram", owner=ME, due=due)}
     assert set(claimed) == {"o-due", "o-flood"}
-    assert (claimed["o-due"].marker, claimed["o-due"].runtime_recovery, claimed["o-due"].last_error, claimed["o-due"].attempts) == (
-        OBLIGATION_RECONNECTED_MARKER, True, "send_path_degraded", 1)
-    assert claimed["o-flood"].marker == OBLIGATION_FLOOD_MARKER
+    assert (claimed["o-due"].last_error, claimed["o-due"].attempts) == ("send_path_degraded", 1)
     assert {row.last_error for row in coord.list_owned_failed_obligations(owner=ME)} == {"boom"}
