@@ -20,6 +20,7 @@ from typing import Optional
 from cron import inbox as _inbox
 from cron.env_settings import cron_env_setting
 from cron.job_args import cron_send_base_url
+from gateway.chat_discord.thread_parent import recorded_thread_parent
 from hermes_cli.profile_env import is_process_home
 
 # Log-record parity with the origin module.
@@ -418,8 +419,17 @@ class SharedRouteAdapters:
         # ``user_id`` routes stay a miss — fail closed.
         # A thread the route does not pin is target-exact only where thread ids live inside the
         # chat; elsewhere (Discord, Feishu) the adapter sends to the thread id alone, so a routed
-        # chat_id plus a foreign thread_id would reach any thread the bot sees (#147602).
-        thread_escapes = bool(thread_id) and platform_key not in _CHAT_SCOPED_THREAD_PLATFORMS
+        # chat_id plus a foreign thread_id would reach any thread the bot sees (#147602). A Discord
+        # thread whose parent the gateway recorded is matched as inbound dispatch matches it.
+        parent_id = None
+        destination = thread_id or chat_id
+        if platform_key == "discord" and destination and self._routes:
+            parent_id = recorded_thread_parent(self._routes[0].profile, destination)
+            if parent_id and chat_id in (None, destination, parent_id):
+                chat_id = thread_id = destination
+            else:
+                parent_id = None
+        thread_escapes = bool(thread_id) and not parent_id and platform_key not in _CHAT_SCOPED_THREAD_PLATFORMS
         for route in self._routes:
             if str(route.platform).lower() != platform_key:
                 continue
@@ -430,7 +440,8 @@ class SharedRouteAdapters:
             route_user_id = (
                 str(chat_id) if route.user_id and platform_key == "telegram" else None
             )
-            matched = dict(guild_id=route.guild_id, chat_id=chat_id, thread_id=thread_id, user_id=route_user_id)
+            matched = dict(guild_id=route.guild_id, chat_id=chat_id, thread_id=thread_id,
+                           parent_chat_id=parent_id, user_id=route_user_id)
             if not route.matches(str(route.platform), **matched):
                 continue
             if self._dispatch_winner(route, matched, platform_key).profile == route.profile:
@@ -504,13 +515,36 @@ def shared_route_serves(target: dict) -> bool:
     }
 
 
+def _shared_discord_refusal(target: Optional[dict]) -> Optional[str]:
+    """Why delivery would refuse a Discord target of a profile riding the primary's bot, else None."""
+    if not target or _platform_key(target["platform"]) != "discord":
+        return None
+    if not _delivery_platform_routed_from_primary_gateway("discord") or shared_route_serves(target):
+        return None
+    try:
+        from gateway.config import load_gateway_config
+        connected = {_platform_key(p) for p in load_gateway_config().get_connected_platforms()}
+        connected |= _delivery._relay_fronted_delivery_platforms(connected)
+    except Exception:
+        logger.debug("preflight: gateway config unavailable — skipping the shared Discord check", exc_info=True)
+        return None
+    if "discord" in connected:
+        return None
+    return "no gateway.profile_routes entry routes this Discord chat or thread to this profile"
+
+
+def _dry_run_destination(job: dict, token: str, *, from_broadcast: bool) -> tuple[Optional[dict], Optional[str]]:
+    target, error = _delivery.resolve_cron_destination(job, token, from_broadcast=from_broadcast)
+    return target, error if error else _shared_discord_refusal(target)
+
+
 def _preflight_check_delivery(job: dict) -> Optional[str]:
     """Check delivery targets resolve to configured platforms. Every destination (``origin`` and
     ``all`` expanded) first goes through delivery's own ``resolve_cron_destination``, so a platform
     that left core is blocked with the install exactly when delivery would name it, and passed when
-    a primary route serves the parsed chat. ``origin``/``all`` get no other check (no gateway-config
-    load). Unknown platform always blocks; known platform blocks
-    only if the gateway config loads AND reports it unconnected; config load failures fail OPEN.
+    a primary route serves the parsed chat. A Discord chat or thread a shared-bot profile cannot be
+    served is blocked as delivery would refuse it. ``origin``/``all`` get no other check.
+    Unknown platform always blocks; known platform blocks only if the gateway config loads AND reports it unconnected; config load failures fail OPEN.
     ``failure_deliver`` gets the same platform rules — a typo'd failure platform would otherwise only
     surface when a failure occurs (NS-788) — but a failure-only destination the resolver cannot reach
     (its ``origin`` or a moved platform without the plugin) never blocks the run: the failure delivery
@@ -538,7 +572,7 @@ def _preflight_check_delivery(job: dict) -> Optional[str]:
                 continue  # Filing marks the run's own session row; no adapter needed.
             for token in _delivery._expand_routing_tokens(part):
                 # A dry run of delivery: the same resolver names the install exactly when delivery would.
-                target, error = _delivery.resolve_cron_destination(job, token, from_broadcast=part.lower() in _delivery._ROUTING_TOKENS)
+                target, error = _dry_run_destination(job, token, from_broadcast=part.lower() in _delivery._ROUTING_TOKENS)
                 if error and failure_only:
                     # Needed only if the run fails: the failed delivery attempt reports it, the run goes ahead.
                     logger.info("preflight: failure destination '%s' unresolved: %s", token, error)
