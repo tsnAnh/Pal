@@ -7,6 +7,7 @@ import logging
 import threading
 import time
 
+from agent.completion_notices.rendering import MachineInput
 from agent.i18n import t
 from hermes_cli.gateway_client import GatewayClientError
 from rich.markup import escape as _escape
@@ -689,7 +690,7 @@ class CLILoopsMixin:
                             continue
                         prompt = mgr.due_prompt()
                         if prompt:
-                            self._pending_input.put(prompt)
+                            self._pending_input.put(MachineInput(prompt))
                     except Exception as exc:
                         logging.debug("heartbeat watchdog tick failed: %s", exc)
             finally:
@@ -728,7 +729,7 @@ class CLILoopsMixin:
             if prompt:
                 from cli import _DIM, _RST, _cprint
                 _cprint(f"  {_DIM}{t('cli.goal.barrier_lifted')}{_RST}")
-                self._pending_input.put(prompt)
+                self._pending_input.put(MachineInput(prompt))
         except Exception as exc:
             logging.debug("parked-goal resume check failed: %s", exc)
 
@@ -766,7 +767,7 @@ class CLILoopsMixin:
             state = mgr.state
             tick_no = state.ticks_fired if state else "?"
             _cprint(f"  {_DIM}{t('cli.loop.wakeup_firing', tick=tick_no)}{_RST}")
-            self._pending_input.put(wakeup)
+            self._pending_input.put(MachineInput(wakeup))
         except Exception as exc:
             logging.debug("loop tick injection failed: %s", exc)
             try:
@@ -901,6 +902,6 @@ class CLILoopsMixin:
             prompt = decision.get("continuation_prompt")
             if prompt:
                 try:
-                    self._pending_input.put(prompt)
+                    self._pending_input.put(MachineInput(prompt))
                 except Exception as exc:
                     logging.debug("goal continuation enqueue failed: %s", exc)

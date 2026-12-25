@@ -3750,17 +3750,17 @@ class BasePlatformAdapter(_SessionModelSettingsMixin, SenderAdmissionMixin, ABC)
                     return
             if handled:
                 return
-        # Without a runner FIFO, do not merge a wake into an occupied human slot
-        # (or collapse distinct wakes into one turn). Its caller can retry admission.
+        # Without a runner FIFO a wake never joins an occupied slot; its caller can retry admission.
         if event.internal and session_key in self._pending_messages:
             return
         # Photo bursts/albums: queue without interrupting; they run after the current task.
-        if event.message_type == MessageType.PHOTO:
+        behind_wake = getattr(self._pending_messages.get(session_key), "internal", False)  # its own turn
+        if event.message_type == MessageType.PHOTO and not behind_wake:
             logger.debug("[%s] Queuing photo follow-up for session %s without interrupt", self.name, session_key)
             merge_pending_message_event(self._pending_messages, session_key, event)
             event._gateway_accepted = True
             return
-        if self._is_queue_text_debounce_candidate(event):
+        if behind_wake or self._is_queue_text_debounce_candidate(event):
             logger.debug("[%s] New text message while session %s is active — "
                          "debouncing follow-up (busy_text_mode=queue, window=%.2fs)", self.name,
                          session_key, self._busy_text_debounce_seconds)

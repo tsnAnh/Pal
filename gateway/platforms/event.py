@@ -300,7 +300,7 @@ class MessageEvent:
     def same_burst_sender(self, other: "MessageEvent") -> bool:
         """True when both events came from one known sender, so a busy burst may join them."""
         mine = self._burst_sender()
-        return mine is not None and mine == other._burst_sender()
+        return self.internal == other.internal and mine is not None and mine == other._burst_sender()
 
     def _replies_to_message(self) -> bool:
         # The quote is what reaches the model; an id alone (a Matrix thread's falling-back

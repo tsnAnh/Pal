@@ -22,7 +22,7 @@ from agent.iteration_budget import IterationBudget
 from agent.memory_context import build_memory_context_block
 from agent.memory_provider import is_trivial_prompt
 from session_rules.turns import (
-    VOICE_ASIDE_DISPLAY_METADATA_KEY, flatten_message_text, with_notice_closers,
+    MACHINE_TURN, VOICE_ASIDE_DISPLAY_METADATA_KEY, flatten_message_text, with_notice_closers,
 )
 from agent.lsp.deferred import forward_to_agent as forward_lsp_verdicts
 from agent.plugin_live_notes import pop_plugin_notices
@@ -1404,6 +1404,8 @@ def build_turn_context(
         agent, user_message, persist_user_message, persist_user_timestamp,
         persist_user_platform_id, persist_user_display_kind, persist_user_display_metadata,
     )
+    if synthetic_turn and (turn_author is None or turn_author.get("is_bot")):  # a room's person is synthetic too
+        user_msg["display_metadata"] = {**(user_msg.get("display_metadata") or {}), MACHINE_TURN: True}
     _hydrate_from_history(agent, conversation_history)
     # Every estimator this turn prices images at the cost learned from this model's real usage.
     bind_image_token_cost(agent)

@@ -148,3 +148,36 @@ def test_micro_compaction_keeps_a_notice_apart(notice_first):
     expected = [row['content'] for row in rows]
     merged = MicroCompactionMixin._merge_adjacent_user_turns(SimpleNamespace(), rows)
     assert [m['content'] for m in merged] == expected
+
+
+@pytest.mark.parametrize('held', ['internal', 'typed'])
+def test_a_pending_slot_never_joins_a_notice_and_typed_words(held):
+    from gateway.platforms.base import BasePlatformAdapter
+    from gateway.platforms.event import MessageEvent
+    from gateway.run_inbound import GatewayInboundMixin
+    notice, typed = MessageEvent(text='RESULT', internal=True), MessageEvent(text=TYPED)
+    first, second = (notice, typed) if held == 'internal' else (typed, notice)
+    adapter, queued = SimpleNamespace(_pending_messages={'key': first}), []
+    runner = SimpleNamespace(_delivery_adapter_for=lambda _source: adapter,
+                             _enqueue_fifo=lambda _key, event, _adapter: queued.append(event))
+    GatewayInboundMixin._hm_merge_pending_for_source(runner, None, 'key', second, merge_text=True)
+    assert (adapter._pending_messages['key'].text, [event.text for event in queued]) == (first.text, [second.text])
+    assert not BasePlatformAdapter._can_merge_text_debounce_events(adapter, first, second)
+
+
+@pytest.mark.asyncio
+async def test_typed_words_arriving_behind_a_pending_notice_wait_their_own_turn():
+    from gateway.platforms.event import MessageEvent
+    from gateway.session import build_session_key
+    from tests.gateway.test_queue_consumption import _StubAdapter
+    adapter = _StubAdapter()
+    source = adapter.build_source(chat_id='123', chat_type='dm', user_id='u1')
+    notice, typed = MessageEvent(text='RESULT', internal=True, source=source), MessageEvent(text=TYPED, source=source)
+    key = build_session_key(source)
+    adapter._active_sessions[key], adapter._pending_messages[key] = asyncio.Event(), notice
+    adapter._message_handler = MagicMock()
+    await adapter.handle_message(typed)
+    assert adapter._pending_messages[key].text == 'RESULT'
+    assert adapter.get_pending_message(key).text == 'RESULT'
+    await adapter._flush_text_debounce_now(key)
+    assert adapter.get_pending_message(key).text == TYPED

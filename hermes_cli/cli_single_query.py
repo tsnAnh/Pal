@@ -238,6 +238,7 @@ def _run_quiet_single_query(cli, effective_query, emitter=None):
             result = cli.agent.run_conversation(
                 user_message=nudge,
                 conversation_history=_history or cli.conversation_history,
+                persist_user_display_metadata={"machine_turn": True},
                 **author_kwargs,
             )
             _steer.pop_pending_steer(result, steers)
@@ -266,7 +267,8 @@ def _run_quiet_single_query(cli, effective_query, emitter=None):
             def _follow_up(text):
                 nonlocal history
                 follow = cli.agent.run_conversation(
-                    user_message=text, conversation_history=history, **author_kwargs,
+                    user_message=text, conversation_history=history,
+                    persist_user_display_metadata={"machine_turn": True}, **author_kwargs,
                 )
                 _steer.pop_pending_steer(follow, steers)
                 if isinstance(follow, dict) and follow.get("messages"):

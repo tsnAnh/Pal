@@ -13,7 +13,7 @@ from persistence.core.errors import AuthorityRefusal
 
 HIDDEN = 'hidden'
 _TITLE_PREVIEW_LIMIT = 1000
-_SUBMIT_FIELDS = ('display_kind', 'title_preview')
+_SUBMIT_FIELDS = ('display_kind', 'title_preview', 'machine_turn')
 _display_turn: ContextVar[tuple | None] = ContextVar('display_turn', default=None)
 _submission_turn: ContextVar[tuple | None] = ContextVar('submission_turn', default=None)
 
@@ -38,15 +38,20 @@ def admit_display(params):
         committed['kind'] = HIDDEN
     if preview and preview.strip():
         committed['title_preview'] = preview[:_TITLE_PREVIEW_LIMIT]
+    if params.get('machine_turn') not in (None, False, True):
+        raise AuthorityRefusal('invalid_params')
+    if params.get('machine_turn'):
+        committed['machine_turn'] = True
     return {'display_v1': committed} if committed else {}
 
 
 def restore_display(committed):
     """A committed ``display_v1`` arriving across a process boundary (managed worker), re-checked by the
     admission validator: only an object admission itself could have committed is accepted."""
-    if not isinstance(committed, dict) or not committed or set(committed) - {'kind', 'title_preview'}:
+    if not isinstance(committed, dict) or not committed or set(committed) - {'kind', 'title_preview', 'machine_turn'}:
         raise AuthorityRefusal('invalid_params')
-    wire = {'display_kind': committed.get('kind'), 'title_preview': committed.get('title_preview')}
+    wire = {'display_kind': committed.get('kind'), 'title_preview': committed.get('title_preview'),
+            'machine_turn': committed.get('machine_turn')}
     if admit_display(wire).get('display_v1') != committed:
         raise AuthorityRefusal('invalid_params')
     return committed
@@ -96,6 +101,6 @@ def worker_display_kwargs():
     """``run_conversation`` persistence kwargs of the managed child's single admitted turn."""
     bound = _display_turn.get()
     committed = bound[1] if bound is not None else {}
+    metadata = {key: committed[key] for key in ('title_preview', 'machine_turn') if committed.get(key)}
     return {**({'persist_user_display_kind': HIDDEN} if committed.get('kind') == HIDDEN else {}),
-            **({'persist_user_display_metadata': {'title_preview': committed['title_preview']}}
-               if committed.get('title_preview') else {})}
+            **({'persist_user_display_metadata': metadata} if metadata else {})}

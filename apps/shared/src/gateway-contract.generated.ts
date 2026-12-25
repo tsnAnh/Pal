@@ -7570,6 +7570,7 @@ export interface CanonicalSubmitParams {
   voice_aside?: VoiceAside | null
   display_kind?: 'hidden' | null
   title_preview?: string | null
+  machine_turn?: boolean | null
   turn_author?: CanonicalTurnAuthor | null
   api_text?: string | null
   turn_context?: string | null

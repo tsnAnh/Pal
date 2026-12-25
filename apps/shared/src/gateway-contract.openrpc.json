@@ -17586,6 +17586,18 @@
             "default": null,
             "title": "Title Preview"
           },
+          "machine_turn": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Machine Turn"
+          },
           "turn_author": {
             "anyOf": [
               {

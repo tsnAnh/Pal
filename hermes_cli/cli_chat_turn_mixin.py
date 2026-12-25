@@ -20,6 +20,7 @@ from rich import box as rich_box
 from rich.panel import Panel
 from typing import Optional
 
+from agent.completion_notices.rendering import MachineInput
 from agent.i18n import t
 
 from hermes_cli.cli_abandoned_turn import (
@@ -275,10 +276,10 @@ class CLIChatTurnMixin:
             # ``@`` references are expanded once, by the gateway, against this session's cwd.
             # Lone surrogates (rich-text clipboard paste) crash the OpenAI SDK's JSON serialization.
             from agent.message_sanitization import _sanitize_surrogates
-            message = _sanitize_surrogates(message)
+            message = type(message)(_sanitize_surrogates(message))  # keeps ``MachineInput``
 
         self._chat_stage_user_message(agent, message)
-        if isinstance(message, TimelineNotification):
+        if isinstance(message, (MachineInput, TimelineNotification)):
             message = str(message)  # UI metadata is on the staged row, never in model content.
 
         if not getattr(self, "_modern_layout", False):
@@ -404,7 +405,9 @@ class CLIChatTurnMixin:
             agent._persist_user_message_timestamp = None
             staged_user_message = stamp_message_timestamp({"role": "user", "content": message})
             from agent.completion_notices.rendering import TimelineNotification
-            if isinstance(message, TimelineNotification):
+            if isinstance(message, MachineInput):
+                staged_user_message.update(content=str(message), display_metadata={"machine_turn": True})
+            elif isinstance(message, TimelineNotification):
                 staged_user_message.update(content=str(message), display_kind=message.display_kind,
                                            display_metadata={"display_text": message.display_text,
                                                              "notification_category": message.notification_category})
@@ -716,14 +719,19 @@ class CLIChatTurnMixin:
                     image_parts.extend(part_images or [])
                 else:
                     text_parts.append(part)
-            combined = "\n".join(text_parts)
-            payload = (combined, image_parts) if image_parts else combined
-            preview = combined[:50] + ("..." if len(combined) > 50 else "")
-            if len(all_parts) > 1:
-                _cprint(f"\n{t('cli.chat.sending_after_interrupt_multi', count=len(all_parts), preview=preview)}")
-            else:
-                _cprint(f"\n{t('cli.chat.sending_after_interrupt', preview=preview)}")
-            self._pending_input.put(payload)
+            machine = [part for part in text_parts if isinstance(part, MachineInput)]
+            text_parts = [part for part in text_parts if not isinstance(part, MachineInput)]
+            for part in machine:  # its own turn: never joined to what the person typed
+                self._pending_input.put(part)
+            if text_parts or image_parts:
+                combined = "\n".join(text_parts)
+                payload = (combined, image_parts) if image_parts else combined
+                preview = combined[:50] + ("..." if len(combined) > 50 else "")
+                if (count := len(all_parts) - len(machine)) > 1:
+                    _cprint(f"\n{t('cli.chat.sending_after_interrupt_multi', count=count, preview=preview)}")
+                else:
+                    _cprint(f"\n{t('cli.chat.sending_after_interrupt', preview=preview)}")
+                self._pending_input.put(payload)
 
         deliver_leftover_steer(self, turn)  # a /steer the agent finished before absorbing
 

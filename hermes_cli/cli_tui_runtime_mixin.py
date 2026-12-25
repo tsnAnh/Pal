@@ -101,8 +101,9 @@ class CLITuiRuntimeMixin:
     def _tui_process_one_input(self, user_input):
         """Route one submitted input: file drop, /resume pick, ! shell, slash command, or a chat turn."""
         from cli import _DIM, _PASTE_REF_RE, _RST, _cprint, _detect_file_drop, _looks_like_slash_command, _strip_leaked_bracketed_paste_wrappers, _strip_leaked_terminal_responses_with_meta
-        from agent.completion_notices.rendering import TimelineNotification
+        from agent.completion_notices.rendering import MachineInput, TimelineNotification
         self._tui_dock_drop_dequeued()
+        machine = isinstance(user_input, MachineInput)  # the cleanups below return plain ``str``
         user_input, is_seeded_query = self._tui_unwrap_input(user_input)
         if not user_input:
             return
@@ -173,6 +174,8 @@ class CLITuiRuntimeMixin:
         self._turn_summary_begin()
         self._app.invalidate()
         try:
+            if machine and isinstance(user_input, str):
+                user_input = MachineInput(user_input)
             self.chat(notification_preview or user_input, images=submit_images or None)
         finally:
             self._tui_after_turn()
