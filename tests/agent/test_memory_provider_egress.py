@@ -1,10 +1,8 @@
 """Display-only plugin-card text never leaves the host through memory-provider hooks."""
 
-from types import SimpleNamespace
 
 import pytest
 
-from session_rules.turns import repair_message_sequence
 from agent.memory_manager import MemoryManager
 from agent.memory_provider import PRE_COMPRESS_CHECKPOINT_API_VERSION, MemoryProvider
 
@@ -66,15 +64,13 @@ def _provider_sees_card_text(messages):
     return _CARD_TEXT in wire or _CARD_ATTR in wire or "wisdom-share" in wire
 
 
-@pytest.mark.parametrize("repaired", [False, True], ids=["original", "repaired-history"])
-def test_plugin_card_display_data_is_stripped_from_all_memory_provider_egress(repaired):
+@pytest.mark.parametrize("welded", [False, True], ids=["original", "welded-history"])
+def test_plugin_card_display_data_is_stripped_from_all_memory_provider_egress(welded):
     row = _card_row()
     messages = [row]
-    if repaired:
-        messages.append({"role": "user", "content": "hello"})
-        assert repair_message_sequence(SimpleNamespace(), messages) == 1
-        assert "display_kind" not in messages[0]
-        assert messages[0]["display_metadata"]["display_text"] == _CARD_TEXT
+    if welded:  # a row an earlier build stored with the card joined to typed words
+        row["content"] += "\n\nhello"
+        del row["display_kind"]
     model_content = messages[0]["content"]
 
     session_manager = MemoryManager()

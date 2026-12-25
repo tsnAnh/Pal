@@ -21,7 +21,9 @@ from agent.conversation_compression import recover_rotated_compression_session
 from agent.iteration_budget import IterationBudget
 from agent.memory_context import build_memory_context_block
 from agent.memory_provider import is_trivial_prompt
-from session_rules.turns import VOICE_ASIDE_DISPLAY_METADATA_KEY, flatten_message_text
+from session_rules.turns import (
+    VOICE_ASIDE_DISPLAY_METADATA_KEY, flatten_message_text, with_notice_closers,
+)
 from agent.lsp.deferred import forward_to_agent as forward_lsp_verdicts
 from agent.plugin_live_notes import pop_plugin_notices
 from agent.prompt_builder import EXTERNAL_CHAT_GUIDANCE, OWNER_FOLLOW_THROUGH_GUIDANCE
@@ -1609,7 +1611,7 @@ def build_api_messages(
     ``ephemeral_system_prompt``) is added at API time only — ``messages`` stays untouched
     beyond the sidecar stamp, and the system prompt is built ONCE per session and
     replayed verbatim."""
-    from agent.agent_runtime_helpers import fill_empty_non_final_wire_payload
+    from agent.agent_runtime_helpers import _ra, fill_empty_non_final_wire_payload
     from agent.conversation_loop import _clone_message_for_send
     from agent.replay_cleanup import canonicalize_replay_history
 
@@ -1628,11 +1630,12 @@ def build_api_messages(
     turn_now = agent._current_turn_timestamp
     split = current_turn_user_idx if has_current else 0
     canonical_messages = canonicalize_replay_history(messages[:split], now=turn_now) + messages[split:]
+    canonical_messages = with_notice_closers(canonical_messages, _ra().AIAgent._is_thinking_only_assistant)
 
     api_messages = []
     # Only the Responses converter needs the root boundary. Mark its wire copy, not durable
     # history or unrelated transports: later user-role nudges must not renew a task deadline.
-    root = len(canonical_messages) - (len(messages) - split) if has_current else len(canonical_messages)
+    root = next((i for i, m in enumerate(canonical_messages) if m is current_turn_message), len(canonical_messages))
     for idx, msg in enumerate(canonical_messages):
         # Structural clone, NOT msg.copy(): in-place transforms below must not reach
         # persisted history via nested containers; see _clone_message_for_send.

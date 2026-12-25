@@ -3,6 +3,7 @@ import pytest
 from agent.message_metadata import authored_user_text
 from agent.user_turn_text import typed_user_texts
 from session_rules.turns import (
+    TODO_INJECTION_HEADER,
     _merge_consecutive_users,
     history_before_user_originated_turn,
     project_compaction_message_for_display,
@@ -33,71 +34,38 @@ def _shown(row):
     return project_compaction_message_for_display(row)["content"]
 
 
-def test_hidden_note_then_plain_shows_only_the_ask_at_the_ask_time():
-    row = _merge(_note(), _plain())
-    assert row["content"] == f"{NOTE}\n\n{ASK}"
+@pytest.mark.parametrize("kind", ["internal_notification", "hidden", "model_switch"])
+@pytest.mark.parametrize("note_first", [True, False], ids=["note-then-ask", "ask-then-note"])
+def test_a_note_and_an_ask_stay_two_rows(kind, note_first):
+    rows = [_note(kind=kind), _plain()]
+    rows = rows if note_first else rows[::-1]
+    merged, repairs = _merge_consecutive_users([dict(row) for row in rows])
+    assert merged == rows and repairs == 0
+    assert list(typed_user_texts(merged)) == [ASK]
+
+
+def test_two_notes_merge_stay_hidden_and_a_later_ask_stays_its_own_row():
+    merged, repairs = _merge_consecutive_users(
+        [_note(), _note(uid="uid-note-2", row_id=2, timestamp=150.0), _plain(row_id=3, timestamp=250.0)])
+    assert repairs == 1
+    assert [row.get("display_kind") for row in merged] == ["internal_notification", None]
+    assert merged[1]["content"] == ASK
+
+
+def test_compactions_own_row_still_merges_and_only_the_ask_shows():
+    snapshot = {**_note(kind="hidden"), "content": f"{TODO_INJECTION_HEADER}\n- [ ] book slot 4"}
+    row = _merge(snapshot, _plain())
     assert _shown(row) == ASK
     assert authored_user_text(row, row["content"]) == ASK
     assert row["message_uid"] == "uid-ask"
     assert row["timestamp"] == 200.0
-    assert row["_row_id"] == 2
-    assert "display_kind" not in row
-    assert row["_absorbed_message_uids"] == ["uid-note"]
-
-
-def test_the_ask_alone_is_what_rewind_and_edit_offer():
-    row = _merge(_note(), _plain())
-    prefix, view = history_before_user_originated_turn([row], 0)
-    assert view["content"] == ASK
-    assert prefix == []
-
-
-def test_the_note_is_not_the_owner_words_after_compaction():
-    row = _merge(_note(), _plain())
-    assert list(typed_user_texts([row])) == [ASK]
-
-
-def test_plain_then_hidden_note_shows_only_the_ask_and_keeps_its_identity():
-    row = _merge(_plain(), _note(uid="uid-note", row_id=3, timestamp=300.0))
-    assert row["content"] == f"{ASK}\n\n{NOTE}"
-    assert _shown(row) == ASK
-    assert row["message_uid"] == "uid-ask"
-    assert row["timestamp"] == 200.0
-
-
-def test_two_hidden_notes_stay_hidden_and_a_later_ask_shows_alone():
-    two = _merge(_note(), _note(uid="uid-note-2", row_id=2, timestamp=150.0))
-    assert two["display_kind"] == "internal_notification"
-    row = _merge(two, _plain(row_id=3, uid="uid-ask", timestamp=250.0))
-    assert _shown(row) == ASK
-    assert row["content"].startswith(NOTE) and row["content"].endswith(ASK)
-
-
-def test_several_plain_messages_after_a_note_show_all_of_them_and_never_the_note():
-    row = _merge(_note(), _plain(), _plain(MORE, uid="uid-more", row_id=3, timestamp=300.0))
-    assert _shown(row) == f"{ASK}\n\n{MORE}"
-    assert row["content"] == f"{NOTE}\n\n{ASK}\n\n{MORE}"
-
-
-def test_a_note_between_two_asks_is_left_out_of_the_display():
-    row = _merge(_plain(), _note(row_id=3, uid="uid-note", timestamp=250.0),
-                 _plain(MORE, uid="uid-more", row_id=4, timestamp=300.0))
-    assert _shown(row) == f"{ASK}\n\n{MORE}"
+    assert history_before_user_originated_turn([row], 0)[1]["content"] == ASK
 
 
 def test_plain_messages_alone_merge_as_before():
     row = _merge(_plain(), _plain(MORE, uid="uid-more", row_id=3, timestamp=300.0))
     assert _shown(row) == f"{ASK}\n\n{MORE}"
     assert "display_metadata" not in row
-
-
-@pytest.mark.parametrize("kind", ["internal_notification", "hidden"])
-def test_the_display_text_survives_a_stored_round_trip_of_the_row(kind):
-    row = _merge(_note(kind=kind), _plain())
-    stored = {key: row[key] for key in ("role", "content", "message_uid", "timestamp", "display_metadata")
-              if key in row}
-    assert _shown(stored) == ASK
-    assert authored_user_text(stored, stored["content"]) == ASK
 
 
 def _stored_welded(content=f"{NOTE}\n\n{ASK}"):
