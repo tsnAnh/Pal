@@ -62,6 +62,45 @@ public struct SheetGlassButton: View {
     }
 }
 
+public struct SheetTextButton: View {
+    public let title: String
+    public let leading: SheetLeadingButton
+    public let escapes: Bool
+    public let accessibilityIdentifier: String
+    public let action: () -> Void
+
+    @Environment(\.hermesTheme) private var theme
+
+    public init(
+        _ title: String, leading: SheetLeadingButton, escapes: Bool = true, accessibilityIdentifier: String, action: @escaping () -> Void
+    ) {
+        self.title = title
+        self.leading = leading
+        self.escapes = escapes
+        self.accessibilityIdentifier = accessibilityIdentifier
+        self.action = action
+    }
+
+    public var body: some View {
+        Button(action: action) {
+            HStack(spacing: 4) {
+                if leading == .back {
+                    PalIcon("chevron.left", ink: .secondary).font(.footnote.weight(.semibold)).accessibilityHidden(true)
+                }
+                Text(title).lineLimit(1)
+            }
+            .fixedSize(horizontal: true, vertical: false)
+            .font(.ramp(iOS: .body, mac: .callout))
+            .foregroundStyle(Color(theme.palette.textSecondary))
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .modifier(EscapeShortcut(enabled: escapes, leading: leading, action: action))
+        .accessibilityLabel(Text(title))
+        .accessibilityIdentifier(accessibilityIdentifier)
+    }
+}
+
 private struct EscapeShortcut: ViewModifier {
     let enabled: Bool
     let leading: SheetLeadingButton
@@ -153,11 +192,6 @@ public enum SheetHeaderStyle: Sendable {
     public var trailingFollowsTitle: Bool { self != .standard }
 }
 
-public enum SheetSurface: Sendable {
-    case grouped
-    case canvas
-}
-
 public struct SheetChrome<Trailing: View, Content: View>: View {
     public let title: String?
     public let leading: SheetLeadingButton
@@ -167,6 +201,7 @@ public struct SheetChrome<Trailing: View, Content: View>: View {
     public let escapes: Bool
     public let accessibilityIdentifier: String
     public let leadingAccessibilityIdentifier: String?
+    public let leadingText: String?
     public let onLeading: () -> Void
     private let trailing: Trailing
     private let content: Content
@@ -182,6 +217,7 @@ public struct SheetChrome<Trailing: View, Content: View>: View {
         escapes: Bool = true,
         accessibilityIdentifier: String,
         leadingAccessibilityIdentifier: String? = nil,
+        leadingText: String? = nil,
         onLeading: @escaping () -> Void,
         @ViewBuilder trailing: () -> Trailing,
         @ViewBuilder content: () -> Content
@@ -194,14 +230,13 @@ public struct SheetChrome<Trailing: View, Content: View>: View {
         self.escapes = escapes
         self.accessibilityIdentifier = accessibilityIdentifier
         self.leadingAccessibilityIdentifier = leadingAccessibilityIdentifier
+        self.leadingText = leadingText
         self.onLeading = onLeading
         self.trailing = trailing()
         self.content = content()
     }
 
-    private var background: Color {
-        Color(surface == .grouped ? theme.palette.sheetBackground : theme.palette.canvas)
-    }
+    private var background: Color { surface.color(in: theme.palette) }
 
     @Environment(\.sheetChromeHostedInNavigation) private var hostedInNavigation
 
@@ -234,16 +269,26 @@ public struct SheetChrome<Trailing: View, Content: View>: View {
             .palScreenBackground(background)
             .navigationTitle(title ?? "")
             .navigationBarTitleDisplayMode(.inline)
-            .navigationBarBackButtonHidden(leading != .back)
+            .navigationBarBackButtonHidden(leading != .back || leadingText != nil)
+            .background { if leading == .back, leadingText != nil { SwipeBackEnabler() } }
             .toolbar {
-                if leading == .close {
+                if let leadingText {
+                    ToolbarItem(placement: .topBarLeading) {
+                        SheetTextButton(
+                            leadingText, leading: leading, escapes: false,
+                            accessibilityIdentifier: leadingAccessibilityIdentifier ?? "\(accessibilityIdentifier)-\(leading.identifierSuffix)",
+                            action: onLeading
+                        )
+                    }
+                    .sharedBackgroundVisibility(.hidden)
+                } else if leading == .close {
                     ToolbarItem(placement: .topBarLeading) {
                         SheetCloseButton(
                             accessibilityIdentifier: leadingAccessibilityIdentifier ?? "\(accessibilityIdentifier)-close", action: onLeading
                         )
                     }
                 }
-                if leading == .done {
+                if leadingText == nil, leading == .done {
                     ToolbarItem(placement: .topBarTrailing) {
                         SheetCloseButton(
                             accessibilityIdentifier: leadingAccessibilityIdentifier ?? "\(accessibilityIdentifier)-close", role: .confirm,
@@ -269,12 +314,7 @@ public struct SheetChrome<Trailing: View, Content: View>: View {
                 titleText(title)
             }
             HStack(spacing: 0) {
-                SheetGlassButton(
-                    leading: leading,
-                    escapes: escapes,
-                    accessibilityIdentifier: leadingAccessibilityIdentifier ?? "\(accessibilityIdentifier)-\(leading.identifierSuffix)",
-                    action: onLeading
-                )
+                leadingButton
                 if let title, inlineTitle {
                     titleText(title).padding(.leading, 16)
                 }
@@ -291,6 +331,16 @@ public struct SheetChrome<Trailing: View, Content: View>: View {
         .padding(.horizontal, PalMetrics.sheetHeaderHorizontalPadding)
         .padding(.top, headerStyle.topPadding)
         .padding(.bottom, headerStyle.bottomGap)
+    }
+
+    @ViewBuilder
+    private var leadingButton: some View {
+        let identifier = leadingAccessibilityIdentifier ?? "\(accessibilityIdentifier)-\(leading.identifierSuffix)"
+        if let leadingText {
+            SheetTextButton(leadingText, leading: leading, escapes: escapes, accessibilityIdentifier: identifier, action: onLeading)
+        } else {
+            SheetGlassButton(leading: leading, escapes: escapes, accessibilityIdentifier: identifier, action: onLeading)
+        }
     }
 
     private func titleText(_ title: String) -> some View {
@@ -313,6 +363,7 @@ extension SheetChrome where Trailing == EmptyView {
         escapes: Bool = true,
         accessibilityIdentifier: String,
         leadingAccessibilityIdentifier: String? = nil,
+        leadingText: String? = nil,
         onLeading: @escaping () -> Void,
         @ViewBuilder content: () -> Content
     ) {
@@ -325,6 +376,7 @@ extension SheetChrome where Trailing == EmptyView {
             escapes: escapes,
             accessibilityIdentifier: accessibilityIdentifier,
             leadingAccessibilityIdentifier: leadingAccessibilityIdentifier,
+            leadingText: leadingText,
             onLeading: onLeading,
             trailing: { EmptyView() },
             content: content

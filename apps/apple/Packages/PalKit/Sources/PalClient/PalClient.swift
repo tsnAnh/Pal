@@ -117,14 +117,17 @@ public struct PalClient: Sendable {
         try await hub.lease(GatewayLinkKey(profile: profile, role: role)) { try await self.connect(profile: profile, reach: role) }
     }
 
-    public func call(_ method: String, params: JSONValue? = nil, timeout: Duration? = nil) async throws -> JSONValue {
+    public func call(
+        _ method: String, params: JSONValue? = nil, timeout: Duration? = nil, recordingFaults: Bool = true
+    ) async throws -> JSONValue {
         let key = GatewayLinkKey(profile: nil, role: .offerTarget)
         return try await hub.call(
             key,
             dial: { try await self.connect(reach: .offerTarget) },
             method: method,
             params: params,
-            timeout: timeout ?? dialOptions.requestTimeout
+            timeout: timeout ?? dialOptions.requestTimeout,
+            recordingFaults: recordingFaults
         )
     }
 

@@ -143,6 +143,7 @@ struct MacPalette: View {
                             .lineLimit(1)
                     }
                 }
+                .reportMasked()
                 Spacer(minLength: 0)
                 if isPreparing(row) { ProgressView().controlSize(.small) }
             }

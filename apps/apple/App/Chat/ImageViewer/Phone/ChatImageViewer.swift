@@ -31,6 +31,7 @@ struct ChatImageViewer: View {
             Group {
                 if let state = model.imageViewer { stage(state) }
             }
+            .reportMasked()
             .frame(maxWidth: .infinity, maxHeight: .infinity) // chat-row-alignment: ok full-screen viewer, not a chat row
             .background(Color(theme.palette.canvas))
             .palSafeAreaBar(edge: .bottom) { composerBar }

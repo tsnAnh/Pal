@@ -21,6 +21,7 @@ struct PhoneDocumentViewer: View {
         NavigationStack {
             ViewerDocumentStage(state: state, saved: $saved) { model.openFile($0) }
                 .id(state.file.id)
+                .reportMasked()
                 .background(Color(theme.palette.canvas))
                 .palSafeAreaBar(edge: .bottom) {
                     ViewerComposerBar(

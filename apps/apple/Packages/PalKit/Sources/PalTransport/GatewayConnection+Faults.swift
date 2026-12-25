@@ -5,7 +5,8 @@ extension GatewayConnection {
         _ method: String,
         params: JSONValue? = nil,
         timeout: Duration? = nil,
-        retryingOnLoss: Bool = false
+        retryingOnLoss: Bool = false,
+        recordingFaults: Bool = true
     ) async throws -> JSONValue {
         let trace = TraceID.random()
         let wasClosed = isClosed
@@ -13,7 +14,7 @@ extension GatewayConnection {
             return try await send(method, params: params, timeout: timeout, trace: trace)
         } catch let error as GatewayTransportError {
             if case .closed = error, retryingOnLoss { throw error }
-            if let faults, !wasClosed, method != Self.reportMethod, let fault = Self.fault(error, method: method, trace: trace) {
+            if recordingFaults, let faults, !wasClosed, method != Self.reportMethod, let fault = Self.fault(error, method: method, trace: trace) {
                 await faults.record(fault)
             }
             throw error

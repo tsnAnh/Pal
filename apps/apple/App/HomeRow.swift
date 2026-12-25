@@ -205,5 +205,6 @@ struct PreviewLine: View {
                 .foregroundStyle(PalTokens.textSecondary)
                 .lineLimit(lineLimit)
         }
+        .reportMasked()
     }
 }

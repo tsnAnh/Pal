@@ -98,6 +98,7 @@ extension ShortcutAction {
         case .details: "Bot Details"
         case .connectApps: "Connect Apps"
         case .kanban: "Pal Kanban"
+        case .reportProblem: "Report a Problem…"
         }
     }
 }

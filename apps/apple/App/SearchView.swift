@@ -139,6 +139,7 @@ private struct SearchRowView: View {
                         .lineLimit(2)
                 }
             }
+            .reportMasked()
             Spacer(minLength: 8)
             if isPreparing {
                 ProgressView().controlSize(.small)

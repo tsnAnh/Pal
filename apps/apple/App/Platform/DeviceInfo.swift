@@ -2,7 +2,10 @@ import PalAuth
 import Foundation
 
 #if os(iOS)
+import DeviceKit
 import UIKit
+#elseif os(macOS)
+import IOKit
 #endif
 
 enum DeviceInfo {
@@ -55,6 +58,25 @@ enum DeviceInfo {
         "macOS \(systemVersion)"
         #endif
     }
+
+    static var marketingName: String {
+        #if os(iOS)
+        DeviceKit.Device.current.realDevice.description
+        #elseif os(macOS)
+        macProductName ?? hardwareIdentifier
+        #endif
+    }
+
+    #if os(macOS)
+    private static var macProductName: String? {
+        let product = IORegistryEntryFromPath(kIOMainPortDefault, "IODeviceTree:/product")
+        guard product != IO_OBJECT_NULL else { return nil }
+        defer { IOObjectRelease(product) }
+        let value = IORegistryEntryCreateCFProperty(product, "product-name" as CFString, kCFAllocatorDefault, 0)?.takeRetainedValue()
+        guard let data = value as? Data, let name = String(bytes: data.prefix { $0 != 0 }, encoding: .utf8), !name.isEmpty else { return nil }
+        return name
+    }
+    #endif
 
     static var hardwareIdentifier: String {
         if let simulated = ProcessInfo.processInfo.environment["SIMULATOR_MODEL_IDENTIFIER"] { return simulated }

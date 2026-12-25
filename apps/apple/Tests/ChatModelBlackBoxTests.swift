@@ -26,6 +26,17 @@ struct ChatModelBlackBoxTests {
         box.snapshot().entries.map(\.event).filter { if case .row = $0 { true } else { false } }
     }
 
+    @Test("every recorded row carries the opened bot as its chat scope")
+    func rowsAreRecordedUnderTheOpenedBot() throws {
+        let (model, box) = try recordedModel()
+        var world = RebuildWorld()
+        world.append(rebuildUser("u1", "ask me", at: rebuildAt(0)))
+        model.apply(world.snapshot(version: 1))
+        let scopes = box.snapshot().entries.filter { if case .row = $0.event { true } else { false } }.map(\.scope)
+        #expect(!scopes.isEmpty)
+        #expect(scopes.allSatisfy { $0 == model.bot.name })
+    }
+
     @Test("a card that settles into its answer in the same row is a change, never a removal")
     func settledCardChangesInPlace() throws {
         let (model, box) = try recordedModel()

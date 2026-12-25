@@ -54,6 +54,7 @@ struct RoomView: View {
             .chatColumn()
         }
         .scrollPosition($scrollPosition)
+        .reportMasked(.transcript)
         .defaultScrollAnchor(.bottom)
         .defaultScrollAnchor(.bottom, for: .sizeChanges)
         .scrollDismissesKeyboard(.interactively)

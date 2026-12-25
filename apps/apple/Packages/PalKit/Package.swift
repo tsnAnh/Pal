@@ -8,6 +8,7 @@ let package = Package(
         .library(name: "PalProtocol", targets: ["PalProtocol"]),
         .library(name: "PalDiagnostics", targets: ["PalDiagnostics"]),
         .library(name: "PalBlackBox", targets: ["PalBlackBox"]),
+        .library(name: "PalReport", targets: ["PalReport"]),
         .library(name: "PalCrash", targets: ["PalCrash"]),
         .library(name: "PalREST", targets: ["PalREST"]),
         .library(name: "PalAuth", targets: ["PalAuth"]),
@@ -31,6 +32,7 @@ let package = Package(
         .target(name: "PalProtocol", dependencies: ["PalDiagnostics", "PalBlackBox"]),
         .target(name: "PalDiagnostics"),
         .target(name: "PalBlackBox", dependencies: ["PalDiagnostics"]),
+        .target(name: "PalReport", dependencies: ["PalProtocol", "PalBlackBox", "PalTransport"]),
         .target(
             name: "PalCrash",
             dependencies: ["PalBlackBox", "PalDiagnostics", .product(name: "Recording", package: "KSCrash")]
@@ -66,7 +68,7 @@ let package = Package(
             dependencies: [
                 "PalProtocol", "PalDiagnostics", "PalBlackBox", "PalREST", "PalAuth", "PalTransport", "PalPush", "PalClient",
                 "PalChat", "PalRoster", "PalBotProfile", "PalRFB", "PalDevice", "PalConnect", "PalSettings", "PalKanban",
-                "PalProcess", "PalLocalEngine",
+                "PalProcess", "PalLocalEngine", "PalReport",
             ]
         ),
     ],

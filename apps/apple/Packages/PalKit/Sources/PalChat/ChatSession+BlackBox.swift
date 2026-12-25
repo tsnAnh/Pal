@@ -2,7 +2,7 @@ import PalBlackBox
 import PalProtocol
 
 extension ChatSession {
-    var recorder: BlackBox? { watching ? blackBox : nil }
+    var recorder: BlackBoxChannel? { watching ? blackBox?.scoped(to: profile) : nil }
 
     func noteConnection(_ phase: ChatPhase) {
         let state: BlackBoxConnectionState = switch phase {

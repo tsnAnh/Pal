@@ -142,6 +142,71 @@ probe_count() {
   [ "$total" = 1 ]
 }
 
+reports_in_db() {
+  local db="$HERMES_IOS_E2E_HOME/problem_reports/problem_reports.db" count=0
+  [ -f "$db" ] && count="$(sqlite3 "$db" "SELECT COUNT(*) FROM reports;" 2>>"$ART/db-count.err")"
+  printf '%s\n' "$count"
+}
+
+REPORTS_BASELINE=0
+
+mark_reports() { REPORTS_BASELINE="$(reports_in_db)"; }
+
+count_reports() {
+  local count
+  count="$(reports_in_db)"
+  echo "reports=$count since-mark=$((count - REPORTS_BASELINE))" >>"$ART/db-count.txt"
+  [ "$((count - REPORTS_BASELINE))" = 1 ]
+}
+
+report_db() { printf '%s\n' "$HERMES_IOS_E2E_HOME/problem_reports/problem_reports.db"; }
+
+set_report_state() {
+  local state="$1" workaround="${2:-}" db
+  db="$(report_db)"
+  case "$state" in received|reproduced|fixing|new_build) ;; *) return 1 ;; esac
+  [ -f "$db" ] || return 1
+  sqlite3 "$db" "UPDATE reports SET state='$state', workaround=$([ -n "$workaround" ] && printf "'%s'" "${workaround//\'/\'\'}" || printf NULL) WHERE number=(SELECT MAX(number) FROM reports);" 2>>"$ART/db-count.err"
+  [ "$(sqlite3 "$db" "SELECT state FROM reports WHERE number=(SELECT MAX(number) FROM reports);")" = "$state" ]
+}
+
+rewind_report_build() {
+  local data
+  data="$(xcrun simctl get_app_container "$UDID" "$BUNDLE_ID" data 2>>"$ART/control.err")" || return 1
+  "$PYTHON" -I - "$data/Library/Application Support/Pal/Reports" <<'PY'
+import json, sys
+from pathlib import Path
+changed = 0
+for meta in Path(sys.argv[1]).glob("*/*/report.json"):
+    data = json.loads(meta.read_text())
+    report = data.get("report", data)
+    report["build"] = "0"
+    meta.write_text(json.dumps(data))
+    changed += 1
+sys.exit(0 if changed else 1)
+PY
+}
+
+block_report_store() {
+  local db backup
+  db="$(report_db)"
+  backup="$db.held"
+  [ -f "$db" ] && [ ! -e "$backup" ] || return 1
+  mv "$db" "$backup" && mkdir "$db"
+  for suffix in -wal -shm; do [ -f "$db$suffix" ] && mv "$db$suffix" "$backup$suffix"; done
+  return 0
+}
+
+restore_report_store() {
+  local db backup
+  db="$(report_db)"
+  backup="$db.held"
+  [ -f "$backup" ] || return 1
+  rmdir "$db" && mv "$backup" "$db"
+  for suffix in -wal -shm; do [ -f "$backup$suffix" ] && mv "$backup$suffix" "$db$suffix"; done
+  return 0
+}
+
 drop_staged_images() {
   local staged
   staged="$(find "$HERMES_IOS_E2E_HOME" -path '*/cache/images/upload_*' -type f 2>/dev/null)"
@@ -183,13 +248,20 @@ control_loop() {
       local command
       command="$(cat "$CTL_DIR/request")"
       rm -f "$CTL_DIR/request"
-      local status=ok
-      case "$command" in
+      local status=ok verb="${command%% *}" argument=""
+      [ "$verb" = "$command" ] || argument="${command#* }"
+      case "$verb" in
         kill-gateway) kill_gateway || status=fail ;;
         hard-kill-gateway) hard_kill_gateway || status=fail ;;
         lost-turn-resolved) lost_turn_resolved || status=fail ;;
         start-gateway) start_gateway || status=fail ;;
         count-offline-ping) probe_count || status=fail ;;
+        mark-reports) mark_reports || status=fail ;;
+        count-reports) count_reports || status=fail ;;
+        set-report-state) set_report_state "${argument%% *}" "$([ "$argument" = "${argument%% *}" ] || printf %s "${argument#* }")" || status=fail ;;
+        rewind-report-build) rewind_report_build || status=fail ;;
+        block-report-store) block_report_store || status=fail ;;
+        restore-report-store) restore_report_store || status=fail ;;
         external-slow-alpha) external_turn bot-alpha "SLOW external turn" || status=fail ;;
         external-clarify-alpha) external_turn bot-alpha "CLARIFY external question" || status=fail ;;
         external-delegate-alpha) external_turn bot-alpha 'CALL-TOOL delegate_task {"tasks": [{"goal": "count the apples"}, {"goal": "count the pears"}]}' || status=fail ;;

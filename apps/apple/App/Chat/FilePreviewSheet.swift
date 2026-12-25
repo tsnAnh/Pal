@@ -25,6 +25,7 @@ struct FilePreviewSheet: View {
 
     var body: some View {
         chrome
+            .reportMasked()
             .task(id: attempt) { await load() }
             .onDisappear(perform: removeTemporaryCopy)
             .accessibilityIdentifier("filePreview")

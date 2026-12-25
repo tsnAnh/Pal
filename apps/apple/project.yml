@@ -31,6 +31,9 @@ packages:
   Sparkle:
     url: https://github.com/sparkle-project/Sparkle
     exactVersion: 2.11.0
+  DeviceKit:
+    url: https://github.com/devicekit/DeviceKit
+    exactVersion: 5.10.0
 targets:
   Pal:
     type: application
@@ -113,12 +116,17 @@ targets:
       - package: Sparkle
         product: Sparkle
         destinationFilters: [macOS]
+      - package: DeviceKit
+        product: DeviceKit
+        destinationFilters: [iOS]
       - package: PalKit
         product: PalProtocol
       - package: PalKit
         product: PalDiagnostics
       - package: PalKit
         product: PalBlackBox
+      - package: PalKit
+        product: PalReport
       - package: PalKit
         product: PalCrash
       - package: PalKit
@@ -231,6 +239,7 @@ targets:
           - MacPerfTourTests.swift
           - MacPerfTourSurfaces.swift
           - MacPerfTourSettings.swift
+          - ReportProblemE2ETests.swift
       - path: UITests
         excludes:
           - E2ESupport.swift
@@ -267,6 +276,7 @@ targets:
           - MacPerfTourTests.swift
           - MacPerfTourSurfaces.swift
           - MacPerfTourSettings.swift
+          - ReportProblemE2ETests.swift
         destinationFilters: [iOS]
     settings:
       base:
@@ -304,6 +314,8 @@ targets:
         product: PalDiagnostics
       - package: PalKit
         product: PalBlackBox
+      - package: PalKit
+        product: PalReport
       - package: PalKit
         product: PalREST
       - package: PalKit

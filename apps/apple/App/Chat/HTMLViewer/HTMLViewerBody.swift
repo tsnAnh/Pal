@@ -13,6 +13,7 @@ struct HTMLViewerBody: View {
                 HTMLViewerBar(session: session)
             }
         }
+        .reportMasked()
         .background(PalTokens.content)
         .accessibilityIdentifier("htmlViewer")
     }

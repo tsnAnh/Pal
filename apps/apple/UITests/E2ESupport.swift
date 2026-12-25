@@ -21,6 +21,22 @@ extension XCUIElement {
 }
 
 extension XCUIElement {
+    func waitUntilStill(for quiet: TimeInterval = 0.6, timeout: TimeInterval = 8) {
+        let deadline = Date().addingTimeInterval(timeout)
+        var last = frame
+        var stableSince = Date()
+        while Date() < deadline {
+            Thread.sleep(forTimeInterval: 0.1)
+            let now = frame
+            if now != last {
+                last = now
+                stableSince = Date()
+            } else if Date().timeIntervalSince(stableSince) >= quiet {
+                return
+            }
+        }
+    }
+
     func flip() {
         #if os(macOS)
         click()
@@ -291,6 +307,11 @@ class E2ETestCase: XCTestCase {
     }
 
     func control(_ command: String, timeout: TimeInterval = 120) throws {
+        let result = try controlStatus(command, timeout: timeout)
+        XCTAssertEqual(result, "ok", "control command \(command) failed")
+    }
+
+    func controlStatus(_ command: String, timeout: TimeInterval = 120) throws -> String? {
         let directory = try XCTUnwrap(env.controlDirectory, "HERMES_UITEST_CTL not set")
         let request = URL(fileURLWithPath: directory).appendingPathComponent("request")
         let ack = URL(fileURLWithPath: directory).appendingPathComponent("ack")
@@ -301,7 +322,6 @@ class E2ETestCase: XCTestCase {
             XCTAssertLessThan(Date(), deadline, "control command \(command) was not acknowledged")
             Thread.sleep(forTimeInterval: 0.25)
         }
-        let result = (try? String(contentsOf: ack, encoding: .utf8))?.trimmingCharacters(in: .whitespacesAndNewlines)
-        XCTAssertEqual(result, "ok", "control command \(command) failed")
+        return (try? String(contentsOf: ack, encoding: .utf8))?.trimmingCharacters(in: .whitespacesAndNewlines)
     }
 }

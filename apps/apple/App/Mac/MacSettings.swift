@@ -24,6 +24,7 @@ struct MacSettingsWindow: View {
     let hostPool: DeviceHostPool
 
     @Environment(MacShell.self) private var shell
+    @Environment(ReportCenter.self) private var reports: ReportCenter?
     @Environment(\.dismiss) private var dismiss
     @State private var query = ""
 
@@ -37,7 +38,7 @@ struct MacSettingsWindow: View {
     var body: some View {
         Group {
             if hasAccount {
-                split
+                split.reportSheetHost(reports)
             } else {
                 ContentUnavailableView {
                     Label("Sign in to Pal", palIcon: "person.crop.circle")

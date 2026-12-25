@@ -11,6 +11,7 @@ struct SettingsPage<Trailing: View, Content: View>: View {
     let title: String
     let identifier: String
     let surface: SheetSurface
+    let backText: String?
     let back: () -> Void
     private let trailing: Trailing
     private let content: Content
@@ -19,6 +20,7 @@ struct SettingsPage<Trailing: View, Content: View>: View {
         title: String,
         identifier: String,
         surface: SheetSurface = .grouped,
+        backText: String? = nil,
         back: @escaping () -> Void,
         @ViewBuilder trailing: () -> Trailing,
         @ViewBuilder content: () -> Content
@@ -26,6 +28,7 @@ struct SettingsPage<Trailing: View, Content: View>: View {
         self.title = title
         self.identifier = identifier
         self.surface = surface
+        self.backText = backText
         self.back = back
         self.trailing = trailing()
         self.content = content()
@@ -53,7 +56,7 @@ struct SettingsPage<Trailing: View, Content: View>: View {
 
     private var sheetBody: some View {
         SheetChrome(
-            title: title, leading: .back, surface: surface, accessibilityIdentifier: identifier, onLeading: back,
+            title: title, leading: .back, surface: surface, accessibilityIdentifier: identifier, leadingText: backText, onLeading: back,
             trailing: { trailing },
             content: {
                 ScrollView {
@@ -72,10 +75,11 @@ extension SettingsPage where Trailing == EmptyView {
         title: String,
         identifier: String,
         surface: SheetSurface = .grouped,
+        backText: String? = nil,
         back: @escaping () -> Void,
         @ViewBuilder content: () -> Content
     ) {
-        self.init(title: title, identifier: identifier, surface: surface, back: back, trailing: { EmptyView() }, content: content)
+        self.init(title: title, identifier: identifier, surface: surface, backText: backText, back: back, trailing: { EmptyView() }, content: content)
     }
 }
 

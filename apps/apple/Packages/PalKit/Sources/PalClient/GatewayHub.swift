@@ -41,14 +41,17 @@ actor GatewayHub {
         dial: @escaping Dial,
         method: String,
         params: JSONValue?,
-        timeout: Duration
+        timeout: Duration,
+        recordingFaults: Bool = true
     ) async throws -> JSONValue {
         let deadline = clock.now + timeout
         var reconnected = false
         while true {
             let connection = try await waitForConnection(key, dial: dial, within: deadline - clock.now)
             do {
-                let result = try await connection.call(method, params: params, timeout: deadline - clock.now, retryingOnLoss: !reconnected)
+                let result = try await connection.call(
+                    method, params: params, timeout: deadline - clock.now, retryingOnLoss: !reconnected, recordingFaults: recordingFaults
+                )
                 await connection.close()
                 return result
             } catch GatewayTransportError.closed(let reason) where !reconnected && reason != .normal {

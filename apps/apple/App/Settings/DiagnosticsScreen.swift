@@ -1,6 +1,7 @@
 import Observation
 import PalDesign
 import PalProtocol
+import PalReport
 import SwiftUI
 
 enum DiagnosticsCopy {
@@ -120,6 +121,7 @@ struct FaultDetails: View {
     @State private var expanded = false
     @State private var sharing = false
     @Environment(\.hermesTheme) private var theme
+    @Environment(ReportCenter.self) private var reports: ReportCenter?
 
     private static let atStyle = Date.FormatStyle(date: .abbreviated, time: .standard)
 
@@ -145,6 +147,11 @@ struct FaultDetails: View {
                         .glassButtonStyle()
                         .accessibilityIdentifier("diagnosticsShare")
                     #endif
+                    if let reports, reports.isAvailable {
+                        Button(String(localized: "Report")) { reports.beginReport(problem: problemKey) }
+                            .glassButtonStyle()
+                            .accessibilityIdentifier("diagnosticsReport")
+                    }
                 }
             }
             .padding(.top, 8)
@@ -153,6 +160,10 @@ struct FaultDetails: View {
         .foregroundStyle(Color(theme.palette.textSecondary))
         .accessibilityIdentifier("diagnosticsDetails")
         .shareSheet(isPresented: $sharing) { [copyText] }
+    }
+
+    private var problemKey: ReportProblemKey? {
+        ReportProblemKey(source: record.source, method: record.method, reason: record.reason, code: record.code)
     }
 
     private var copyText: String { record.copyText(appVersion: DiagnosticsCopy.appBuild) }

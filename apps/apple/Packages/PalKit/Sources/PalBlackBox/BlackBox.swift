@@ -95,6 +95,14 @@ public final class BlackBox: Sendable {
     }
 
     public func record(_ make: @autoclosure () -> BlackBoxEvent) {
+        record(make(), scope: nil)
+    }
+
+    public func scoped(to scope: String) -> BlackBoxChannel {
+        BlackBoxChannel(box: self, scope: scope)
+    }
+
+    func record(_ make: @autoclosure () -> BlackBoxEvent, scope: String?) {
         guard enabled.load(ordering: .relaxed) else { return }
         let began = clock()
         let nowMs = Self.milliseconds(from: startNanos, to: began)
@@ -102,7 +110,7 @@ public final class BlackBox: Sendable {
             skipped.add(1, ordering: .relaxed)
             return
         }
-        let entry = BlackBoxEntry(t: nowMs, event: make())
+        let entry = BlackBoxEntry(t: nowMs, event: make(), scope: scope)
         let applied: Void? = state.withLockIfAvailable { state in
             state.entries.append(entry)
             state.encodedBytes += entry.encodedBytes

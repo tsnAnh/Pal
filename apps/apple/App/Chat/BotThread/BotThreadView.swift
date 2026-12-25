@@ -48,6 +48,7 @@ struct BotThreadView: View {
                 .padding(.top, 8)
             }
             .scrollPosition($scrollPosition)
+            .reportMasked(.transcript)
             .scrollDismissesKeyboard(.interactively)
             .palSoftScrollEdge(for: .top)
             .accessibilityIdentifier("threadScreen")

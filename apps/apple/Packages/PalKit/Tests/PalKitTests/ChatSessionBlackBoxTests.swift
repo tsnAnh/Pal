@@ -99,6 +99,19 @@ struct ChatSessionBlackBoxTests {
         chat.gateway.stop()
     }
 
+    @Test func everyEntryASessionRecordsCarriesItsOwnProfileAsScope() async throws {
+        let box = BlackBox()
+        let chat = try await openChat(box: box)
+        let entry = OutboxEntry(
+            submissionID: "sub-78", botID: "bot", text: "made-up question", attachments: [], createdAt: Date(), state: .pending, attempts: 0
+        )
+        _ = try await chat.session.submit(entry, files: [])
+        let scopes = Set(box.snapshot().entries.map(\.scope))
+        #expect(scopes == ["bot"])
+        await chat.session.close()
+        chat.gateway.stop()
+    }
+
     @Test func aSessionWithoutARecorderBehavesTheSame() async throws {
         let script = TimelineScript(entries: entries(1...3))
         let gateway = try await FakeGateway.start(script.handle)
