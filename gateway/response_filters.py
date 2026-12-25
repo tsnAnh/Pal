@@ -358,21 +358,24 @@ def _producer_card(event: Any) -> dict:
 
 def display_metadata_for_event(event: Any) -> dict:
     """``{"display_text": ...}`` for an internal event whose producer named an async-result card, the
-    ``title_preview`` (titler-only) a canonical admission committed for this exact event, and the
-    ``vision_notes`` stamp when inbound preparation prefixed image analysis to the typed text."""
+    ``title_preview`` (titler-only) a canonical admission committed for this exact event, the
+    ``vision_notes`` stamp when inbound preparation prefixed image analysis to the typed text, and the
+    ``machine_turn`` stamp of a turn Hermes wrote itself (its event's, or one a client admitted)."""
     from gateway.session_display import admission_display
     from agent.message_metadata import VISION_NOTES
-    preview = admission_display(event).get("title_preview")
+    admitted = admission_display(event)
+    preview = admitted.get("title_preview")
+    machine = getattr(event, "machine_turn", False) is True or admitted.get("machine_turn")
     return {**_producer_card(event), **({"title_preview": preview} if preview else {}),
-            **({VISION_NOTES: True} if getattr(event, "_gateway_vision_notes", False) is True else {})}
+            **({VISION_NOTES: True} if getattr(event, "_gateway_vision_notes", False) is True else {}),
+            **({"machine_turn": True} if machine else {})}
 
 
 def persisted_user_metadata_for_event(event: Any) -> dict:
     """The user row's display metadata: ``display_metadata_for_event`` plus the canonical admission's
     ``submission_id``, which lets a client match a send whose ack it never received to its stored row."""
-    from gateway.session_display import admission_display, admission_submission
-    machine = {"machine_turn": True} if admission_display(event).get("machine_turn") else {}
-    return {**display_metadata_for_event(event), **admission_submission(event), **machine}
+    from gateway.session_display import admission_submission
+    return {**display_metadata_for_event(event), **admission_submission(event)}
 
 
 def is_machinery_display_kind(display_kind: Any) -> bool:

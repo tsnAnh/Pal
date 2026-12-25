@@ -3412,7 +3412,7 @@ class BasePlatformAdapter(_SessionModelSettingsMixin, SenderAdmissionMixin, ABC)
         """Return True for normal text eligible for queue-mode debounce."""
         result = (
             getattr(self, "_busy_text_mode", "interrupt") == "queue"
-            and event.message_type == MessageType.TEXT and not getattr(event, "internal", False)
+            and event.message_type == MessageType.TEXT and not event.machine_authored
             and not event.is_command() and bool((event.text or "").strip()))
         if result:
             logger.debug("[%s] Queue-text debounce candidate accepted: session=%s text_len=%d",
@@ -3751,10 +3751,10 @@ class BasePlatformAdapter(_SessionModelSettingsMixin, SenderAdmissionMixin, ABC)
             if handled:
                 return
         # Without a runner FIFO a wake never joins an occupied slot; its caller can retry admission.
-        if event.internal and session_key in self._pending_messages:
+        if event.machine_authored and session_key in self._pending_messages:
             return
         # Photo bursts/albums: queue without interrupting; they run after the current task.
-        behind_wake = getattr(self._pending_messages.get(session_key), "internal", False)  # its own turn
+        behind_wake = getattr(self._pending_messages.get(session_key), "machine_authored", False)  # its own turn
         if event.message_type == MessageType.PHOTO and not behind_wake:
             logger.debug("[%s] Queuing photo follow-up for session %s without interrupt", self.name, session_key)
             merge_pending_message_event(self._pending_messages, session_key, event)
