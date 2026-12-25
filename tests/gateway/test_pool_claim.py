@@ -224,19 +224,24 @@ def test_an_unclaimed_slot_waits_to_connect_sleep_and_report(slot, monkeypatch):
 
 @pytest.mark.asyncio
 async def test_apply_claim_brings_the_running_gateway_in_line(slot, monkeypatch, unavailable_worker):
-    from plugins.cron_providers.chronos import ChronosCronScheduler
+    from cron.scheduler_provider import CronScheduler
+
+    class _External(CronScheduler):
+        name = "external"
+
+        def start(self, stop_event, **kw):
+            stop_event.wait()
 
     (slot / "auth.json").write_text(json.dumps({"version": 1, "active_provider": "nous", "providers": {
         "nous": {"access_token": "access", "refresh_token": "refresh"}}}), encoding="utf-8")
     (slot / "config.yaml").write_text(
-        "cron:\n  provider: chronos\n  chronos:\n    portal_url: https://portal.example.com\n"
-        f"    callback_url: https://alice.agents.example.com/api/cron/fire\nwebapp:\n  public_url: {APP_URL}\n",
+        f"webapp:\n  public_url: {APP_URL}\n",
         encoding="utf-8")
     # A setting the claim just persisted.
     (slot / ".env").write_text("GATEWAY_RELAY_WAKE_URL=https://alice.agents.example.com\n", encoding="utf-8")
     monkeypatch.setenv("GATEWAY_RELAY_WAKE_URL", "")
     steps, tasks = [], []
-    monkeypatch.setattr(ChronosCronScheduler, "reconcile", lambda self: None)
+    monkeypatch.setattr("cron.scheduler_provider.resolve_cron_scheduler", _External)
     monkeypatch.setattr(relay, "self_provision_relay", lambda: steps.append("provision"))
     monkeypatch.setattr(relay, "register_relay_adapter", lambda: steps.append("register"))
 
@@ -258,7 +263,7 @@ async def test_apply_claim_brings_the_running_gateway_in_line(slot, monkeypatch,
 
     assert relay.relay_wake_url() == "https://alice.agents.example.com"
     assert ticker_stop.is_set() and not ticker.is_alive()  # the built-in ticker is gone before the next starts
-    assert runner._cron_provider.name == "chronos" and not runner._cron_ticker_stop.is_set()
+    assert runner._cron_provider.name == "external" and not runner._cron_ticker_stop.is_set()
     assert isinstance(runner._cron_thread, SupervisedTickerThread)  # the one housekeeping watches from now on
     assert steps == ["watchers", "provision", "register", "pool-claim", "retry"]
 

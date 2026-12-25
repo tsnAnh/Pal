@@ -19,10 +19,7 @@ PUBLIC_API_PATHS: frozenset[str] = frozenset({
     # Read-only theme + plugin manifests for the dashboard skin engine.
     "/api/dashboard/themes",
     "/api/dashboard/plugins",
-    # Chronos managed-cron fire webhook (NAS -> agent). NOT cookie-gated: it
-    # carries its own short-lived NAS-minted JWT (purpose=cron_fire), which the
-    # handler verifies — the JWT, not this allowlist, is the security boundary.
-    "/api/cron/fire"})
+})
 
 # The gateway's OAuth return routes, matched exactly. Public at the sign-in gate, and the only paths
 # answered on ``webapp.public_url`` while the Webapp is off (``web_server_boundary.is_callback_only_request``).

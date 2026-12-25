@@ -2,7 +2,7 @@
 
 With the relay on, a standalone ``hermes serve`` / ``hermes dashboard`` hands its chats to the gateway, the
 home's one session owner. Run now must then be executed by that gateway too (its ``cron-run-now``
-control-socket verb, beside the hosted ``cron-fire`` hand-off), never in the serve process; with no gateway
+control-socket verb), never in the serve process; with no gateway
 answering, the route says so with the relay's own reason instead of running the job here. Where the relay
 is off, on an attach-only host, for a Desktop pool backend and for the app the gateway serves itself, the
 in-process path is unchanged. Stop writes the per-execution cancel marker in the job's home, which the run

@@ -168,17 +168,6 @@ def test_user_namespace_is_keyed_by_canonical_dir(tmp_path):
     assert user_namespace("_hermes_user_cron", one / ".." / "dup") == a
 
 
-def test_bundled_cron_provider_keeps_its_module_name():
-    from plugins.cron_providers import _load_provider_from_dir, find_provider_dir
-    provider_dir = find_provider_dir("chronos")
-    assert provider_dir is not None and provider_dir.parent.name == "cron_providers"
-    from plugins.cron_providers import chronos
-    instance = _load_provider_from_dir(provider_dir)
-    assert instance is not None
-    assert sys.modules["plugins.cron_providers.chronos"] is chronos  # same module, not reloaded
-    assert type(instance).__module__ == "plugins.cron_providers.chronos"
-
-
 def test_bundled_computer_use_provider_keeps_its_module_name():
     from plugins.computer_use import load_computer_use_provider
     instance = load_computer_use_provider("cua")

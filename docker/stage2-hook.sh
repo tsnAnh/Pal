@@ -522,22 +522,16 @@ seed_one "SOUL.md" "docker/SOUL.md"
 # --- Ensure a gateway api_server key exists (loopback control plane) ---
 # The gateway's aiohttp api_server refuses to start without a strong
 # API_SERVER_KEY (>=16 chars; startup guard in gateway/platforms/api_server.py).
-# Hosted deployments need that listener on loopback so the dashboard — the
-# container's only public HTTP door — can forward Chronos cron fires into the
-# GATEWAY process, where the live platform adapters (relay, E2EE) live. The
-# cron-fire route itself is NAS-JWT-authed, not key-authed; the key gates the
-# rest of the api_server surface. Generate once, persist in .env (mounted
-# volume), never overwrite an operator-provided value. Loopback-only: the
-# default bind host is 127.0.0.1 and the Fly service only exposes the
-# dashboard's port, so this listener is never publicly reachable.
+# The dashboard reaches that listener on loopback. Generate once, persist in
+# .env (mounted volume), never overwrite an operator-provided value.
+# Loopback-only: the default bind host is 127.0.0.1.
 #
 # CREATE .env when it is missing rather than requiring it to exist (OOF-285):
 # the first-boot seed above depends on /opt/hermes/.env.example being present
 # in the image, and when it isn't (the .dockerignore excluded it for a long
 # stretch of releases) seed_one is a silent no-op, no .env ever exists, this
-# keygen never ran, the api_server never started, and every scheduled cron
-# fire on the instance was silently lost. The key must not depend on the
-# example-file seed having worked.
+# keygen never ran and the api_server never started. The key must not depend
+# on the example-file seed having worked.
 #
 # OPERATOR-PROVIDED KEYS WIN: if the container environment already carries
 # API_SERVER_KEY (documented `docker run -e API_SERVER_KEY=...` flow), do
@@ -551,18 +545,17 @@ if [ -n "${API_SERVER_KEY:-}" ]; then
         # The env key is the effective key on this boot (no .env key wins
         # over it). The api_server startup guard refuses keys shorter than
         # 16 chars; since this branch skips generation, a weak operator key
-        # means the server stays DOWN (cron fires lost), not just 401s.
+        # means the server stays DOWN, not just 401s.
         # Warn where the operator will look — the boot log. Checked only in
         # this branch: when a strong .env key wins at runtime, the warning
         # would be false (the server does start).
         if [ "${#API_SERVER_KEY}" -lt 16 ]; then
-            echo "[stage2] Warning: container-provided API_SERVER_KEY is shorter than 16 characters — the gateway api_server will refuse to start (cron fires unavailable). Generate a strong secret, e.g. \`openssl rand -hex 32\`."
+            echo "[stage2] Warning: container-provided API_SERVER_KEY is shorter than 16 characters — the gateway api_server will refuse to start. Generate a strong secret, e.g. \`openssl rand -hex 32\`."
         fi
         # A stale empty `API_SERVER_KEY=` line (left by an old seed) would
         # clobber the container-provided key at runtime: .env is loaded with
         # override=True and python-dotenv sets the empty string, which fails
-        # the api_server's startup guard — the exact silent-cron-loss symptom
-        # this hook exists to prevent. Drop it so the operator key wins.
+        # the api_server's startup guard. Drop it so the operator key wins.
         if [ -f "$HERMES_HOME/.env" ] && ! refuse_symlinked_path "clean" "$HERMES_HOME/.env"; then
             sed -i '/^API_SERVER_KEY=$/d' "$HERMES_HOME/.env" 2>/dev/null || true
         fi
@@ -592,12 +585,12 @@ elif ! grep -q '^API_SERVER_KEY=..*' "$HERMES_HOME/.env" 2>/dev/null; then
                 if printf 'API_SERVER_KEY=%s\n' "$_gen_key" >> "$HERMES_HOME/.env" 2>/dev/null; then
                     echo "[stage2] Generated API_SERVER_KEY for the loopback gateway api_server"
                 else
-                    echo "[stage2] Warning: could not write API_SERVER_KEY to $HERMES_HOME/.env (read-only volume?) — gateway api_server (cron fires) will be unavailable"
+                    echo "[stage2] Warning: could not write API_SERVER_KEY to $HERMES_HOME/.env (read-only volume?) — gateway api_server will be unavailable"
                 fi
             fi
             unset _gen_key
         else
-            echo "[stage2] Warning: could not create $HERMES_HOME/.env — gateway api_server (cron fires) will be unavailable"
+            echo "[stage2] Warning: could not create $HERMES_HOME/.env — gateway api_server will be unavailable"
         fi
     fi
 fi

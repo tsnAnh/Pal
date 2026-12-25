@@ -12,10 +12,6 @@
     "plugins/computer_use/cua/__init__.py tools.bot_desktop.placement": 1,
     "plugins/computer_use/cua/__init__.py tools.computer_use.cua_backend.CuaDriverBackend": 1,
     "plugins/computer_use/cua/__init__.py tools.computer_use.cua_backend_driver.cua_driver_binary_available": 1,
-    "plugins/cron_providers/chronos/__init__.py cron.jobs.get_job": 2,
-    "plugins/cron_providers/chronos/__init__.py cron.jobs.load_jobs": 1,
-    "plugins/cron_providers/chronos/__init__.py cron.scheduler_provider.CronScheduler": 1,
-    "plugins/cron_providers/chronos/__init__.py cron.scheduler_provider.InProcessCronScheduler": 1,
     "plugins/dashboard_auth/basic/__init__.py plugins.dashboard_auth._shared.NonInteractiveMixin": 1,
     "plugins/dashboard_auth/basic/__init__.py plugins.dashboard_auth._shared.SkipRegistration": 1,
     "plugins/dashboard_auth/basic/__init__.py plugins.dashboard_auth._shared.load_config_section": 1,
@@ -469,11 +465,9 @@
     "plugins/web/xai/provider.py tools.interrupt.is_interrupted": 1
   },
   "core_to_module": {
-    "gateway/platforms/api_server.py plugins.cron_providers.chronos.verify": 1,
     "gateway/session_a2a.py plugins.platforms.a2a.adapter": 1,
     "hermes_cli/dashboard_password.py plugins.dashboard_auth.basic": 1,
     "hermes_cli/tailnet_access.py plugins.dashboard_auth.basic": 1,
-    "hermes_cli/web_routers/cron.py plugins.cron_providers.chronos.verify": 1,
     "hermes_cli/web_routers/tools.py plugins.web.firecrawl.provider": 1,
     "hermes_cli/web_server.py plugins.dashboard_auth.nous": 1,
     "plugins/web/keyless_mcp.py plugins.web.firecrawl.provider": 2,

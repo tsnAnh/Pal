@@ -338,7 +338,7 @@ async def _start_gateway_start_control_socket(runner):
         from gateway.run_platform_reconcile import reconcile_platforms_verb
         from gateway.run_active_work_verb import active_work_verb
         from gateway.relay.link import relay_link_verb
-        from gateway.cron_fire import FIRE_VERB, RUN_NOW_VERB, cron_fire_verb, cron_run_now_verb
+        from gateway.cron_fire import RUN_NOW_VERB, cron_run_now_verb
         from gateway.drain_control import RESTART_WAIT_REASON
         descriptor = runner.session_runtime_descriptor
 
@@ -466,10 +466,7 @@ async def _start_gateway_start_control_socket(runner):
                            # The per-gateway relay secret exists only in this process: the dashboard
                            # mints Team Gateway link codes through it.
                            "relay-link": relay_link_verb,
-                           # The hosted dashboard hands each external-provider (Chronos) fire here, so
-                           # scheduled jobs never depend on the API server channel.
-                           FIRE_VERB: cron_fire_verb(runner, _main_loop),
-                           # Its Run now, while serve relays its chats here (dashboard.sessions: gateway).
+                           # The dashboard's Run now, while serve relays its chats here (dashboard.sessions: gateway).
                            RUN_NOW_VERB: cron_run_now_verb(runner, _main_loop)})
         _control_server.ticket_store = runner.session_ticket_store
         _control_server.private_handlers[shared_discord.VERB] = shared_discord.send_verb(runner, _main_loop)
@@ -517,7 +514,7 @@ def _start_gateway_start_cron_and_housekeeping(runner):
     # External providers own one unscoped remote registry, so they can only serve a single home.
     configured = resolve_cron_scheduler()
     cron_provider = effective_cron_scheduler(configured, ticked=cron_profile_homes)
-    # The control socket's ``cron-fire`` verb admits fires for THIS scheduler, never a re-resolved one.
+    # The control socket's ``cron-run-now`` verb admits runs for THIS scheduler, never a re-resolved one.
     runner._cron_provider = cron_provider
     from gateway.run_sessions_only import runner_sessions_only
     # Sessions only: manual Run now (``cron-run-now``) admits through the provider above; nothing ticks,
@@ -605,7 +602,7 @@ async def fall_back_to_builtin_cron(runner) -> None:
         return  # never start a ticker under shutdown
     ticker_stop = threading.Event()
     ticker = _start_cron_ticker(runner, provider, ticker_stop, homes)
-    # Chronos may already be polling locally after an identity rejection.
+    # The external provider may already be polling locally.
     runner._cron_ticker_stop.set()
     runner._cron_ticker_stop = ticker_stop
     # Published together once the ticker runs: a failed start keeps the external provider, so the

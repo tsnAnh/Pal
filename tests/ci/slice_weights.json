@@ -655,7 +655,6 @@
   "tests/gateway/test_config_secret_scope.py": 17.7,
   "tests/gateway/test_cron_canonical_receipt_regression.py": 16.6,
   "tests/gateway/test_cron_delivery_housekeeping.py": 9.6,
-  "tests/gateway/test_cron_fire_startup_gate.py": 4.8,
   "tests/gateway/test_cron_reply_wake.py": 5.0,
   "tests/gateway/test_custom_provider_request_overrides.py": 4.0,
   "tests/gateway/test_delete_secondary_profile_multiplex.py": 4.2,

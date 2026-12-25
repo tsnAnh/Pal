@@ -6,7 +6,6 @@ docs of config.yaml.
 
 from typing import Any
 from hermes_cli.config_defaults_auxiliary import _aux, _chat_aux
-from hermes_cli.config_defaults_cron import CHRONOS_DEFAULTS
 from hermes_cli.config_defaults_bot_mode import BOT_MODE_DEFAULTS
 from hermes_cli.config_defaults_push import PUSH_DEFAULTS, PUSH_ENV_VARS
 from hermes_cli.config_defaults_voice import VOICE_DEFAULTS
@@ -1665,13 +1664,9 @@ DEFAULT_CONFIG: dict[str, Any] = {
         # from global config.
         "model_provider": "",
         # Cron SCHEDULER provider (WHEN a due job fires). "" = built-in in-process 60s ticker. Name
-        # an installed provider (plugins/cron_providers/<name>/ or $HERMES_HOME/plugins/ <name>/),
-        # e.g. "chronos" (NAS-mediated managed cron for scale-to-zero). An unknown or unavailable
-        # provider falls back to the built-in so cron never loses its trigger.
+        # an installed provider (plugins/cron_providers/<name>/ or $HERMES_HOME/plugins/ <name>/).
+        # An unknown or unavailable provider falls back to the built-in so cron never loses its trigger.
         "provider": "",
-        # Chronos settings; consulted only when provider == "chronos". All non-secret — the agent
-        # holds NO scheduler credentials (provision reuses the Nous Portal token).
-        "chronos": CHRONOS_DEFAULTS,
         # Wrap delivered cron responses with a task-name header and "To stop or manage this job"
         # footer. False = clean output; a per-job wrap_response overrides it.
         "wrap_response": False,

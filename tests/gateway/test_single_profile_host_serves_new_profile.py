@@ -94,36 +94,6 @@ def _mkprofile(home, name):
 
 
 @pytest.mark.asyncio
-async def test_rescan_retires_chronos_identity_fallback(standalone_host, monkeypatch):
-    from cron.scheduler_provider import InProcessCronScheduler
-    from plugins.cron_providers.chronos import ChronosCronScheduler
-
-    runner, home, _ = standalone_host
-    provider = ChronosCronScheduler()
-    monkeypatch.setattr("cron.scheduler_provider.resolve_cron_scheduler", lambda: provider)
-    monkeypatch.setattr("gateway.run._start_gateway_housekeeping", lambda *a, **kw: None)
-    monkeypatch.setattr(provider, "reconcile", provider._note_identity_rejected)
-    starts = []
-    ready = threading.Event()
-
-    def record(self, stop_event, **kw):
-        starts.append(stop_event)
-        ready.set()
-
-    monkeypatch.setattr(InProcessCronScheduler, "start", record)
-    housekeeping_stop, _, thread, _ = _start_gateway_start_cron_and_housekeeping(runner)
-    thread.join(5)
-    assert ready.wait(5)
-    ready.clear()
-    _mkprofile(home, "worker")
-    await runner._reconcile_cron_scheduler()
-    assert ready.wait(5)
-    old, new = starts
-    assert old.is_set(), "Chronos fallback still polling the launch profile"
-    assert not new.is_set() and not housekeeping_stop.is_set()
-
-
-@pytest.mark.asyncio
 @pytest.mark.parametrize("sibling", ["served", "standalone", "first-start-fails"])
 async def test_external_cron_gateway_starts_the_builtin_ticker_once_a_second_profile_exists(
         standalone_host, monkeypatch, sibling):
@@ -141,7 +111,7 @@ async def test_external_cron_gateway_starts_the_builtin_ticker_once_a_second_pro
     class _External(CronScheduler):
         @property
         def name(self):
-            return "chronos"
+            return "external"
 
         def __init__(self):
             self.unregistered = []
@@ -157,7 +127,8 @@ async def test_external_cron_gateway_starts_the_builtin_ticker_once_a_second_pro
     returned = threading.Thread(target=lambda: None)
     returned.start()
     returned.join()
-    runner._cron_provider, runner._cron_thread, runner._cron_ticker_stop = external, returned, threading.Event()
+    boot_stop = threading.Event()
+    runner._cron_provider, runner._cron_thread, runner._cron_ticker_stop = external, returned, boot_stop
     started = []
 
     def _start(_runner, provider, stop, homes):
@@ -170,7 +141,7 @@ async def test_external_cron_gateway_starts_the_builtin_ticker_once_a_second_pro
     monkeypatch.setattr(bootstrap, "_start_cron_ticker", _start)
 
     await runner.reconcile_served_profiles(reason="control-socket")
-    assert runner._cron_provider is external and started == []  # one profile: Chronos stays
+    assert runner._cron_provider is external and started == []  # one profile: the external provider stays
 
     worker = _mkprofile(home, "worker")
     if sibling == "standalone":
@@ -201,7 +172,7 @@ async def test_external_cron_gateway_starts_the_builtin_ticker_once_a_second_pro
     assert runner._cron_thread == "ticker"
     [(provider, stop, _homes)] = started
     assert provider is runner._cron_provider and stop is runner._cron_ticker_stop
-    assert external.unregistered == [job_id]
+    assert external.unregistered == [job_id] and boot_stop.is_set()
     assert restarts == []
 
 

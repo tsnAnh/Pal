@@ -1,22 +1,10 @@
-"""``cron-fire``: an external cron provider's scheduled fire, taken on the gateway control socket.
+"""``cron-run-now``: the dashboard's manual Run now, taken on the gateway control socket.
 
-On hosted instances the scheduler service (Chronos/NAS) calls the dashboard, the instance's only
-public door, and the dashboard hands the fire to THIS process, which owns the live platform adapters
-delivery needs. The hand-off rides the control socket every running gateway binds (startup aborts
-without it), so the user-facing API server channel is not on the path: switching it off, or leaving
-it without a key, no longer stops scheduled jobs. The socket is owner-only (filesystem/pipe ACL) and
-the fire token is still verified here by the active provider before anything is claimed.
-
-Admission mirrors the api_server ``POST /api/cron/fire`` route (kept for self-hosted callers that
-reach it directly): reserve drain-visible work, startup gate, verify, ESTOP, durable claim, then run
-detached. The provider is the scheduler bootstrap actually started (``runner._cron_provider``): on a
-multi-profile host that is the built-in ticker, which already runs the job, so the fire is answered
-``gone`` (200: final for the caller, which redelivers anything else). Delivery uses the
-target profile's own adapters, as the built-in ticker's does.
-Answer: ``{"status": <http status>, "body": {...}}``, which the dashboard passes through to the caller.
-
-``cron-run-now`` (``cron_run_now_verb``) takes the dashboard's manual Run now the same way, from a serve
-that relays its chats here (``dashboard.sessions: gateway``).
+A serve that relays its chats here (``dashboard.sessions: gateway``) hands the run to THIS process,
+which owns the live platform adapters delivery needs. Admission: reserve drain-visible work, startup
+gate, durable claim, then run detached. The provider is the scheduler bootstrap actually started
+(``runner._cron_provider``). Delivery uses the target profile's own adapters, as the built-in ticker's
+does. Answer: ``{"status": <http status>, "body": {...}}``.
 """
 
 from __future__ import annotations
@@ -33,7 +21,6 @@ from gateway.platforms.api_server_fire_startup import FIRE_STARTUP_WAIT_SECONDS,
 
 logger = logging.getLogger(__name__)
 
-FIRE_VERB = "cron-fire"
 RUN_NOW_VERB = "cron-run-now"
 _POLL_SECONDS = 0.1
 
@@ -106,8 +93,8 @@ def _wait_for_scheduler(runner: Any, received_at: float) -> Any:
 
 
 def _run_detached(job_id: str, release: Callable[[], None], fire_fn: Callable[..., Any], *args: Any, **kwargs: Any) -> None:
-    """Run the claimed fire on its own thread under the current (profile) context, as the api_server
-    route runs it on its turn executor; *release* ends the fire's admission once the run returns."""
+    """Run the claimed fire on its own thread under the current (profile) context; *release* ends the
+    fire's admission once the run returns."""
     def _fire() -> None:
         try:
             fire_fn(*args, **kwargs)
@@ -129,54 +116,6 @@ def _delivery_adapters(runner: Any, profile: Optional[str]) -> Any:
         profile_bot_platforms=getattr(runner, "_profile_bot_platforms", None))
 
 
-def _admit(runner: Any, loop: Any, params: dict, profile: Optional[str], received_at: float) -> dict:
-    from cron.scheduler_provider import InProcessCronScheduler, provider_claim_fire_kwargs, provider_supports_split_fire
-    job_id, token = params.get("job_id"), params.get("token")
-    from gateway.run_sessions_only import SESSIONS_ONLY_FIRE_ERROR, runner_sessions_only
-    if runner_sessions_only(runner):  # scheduled fires belong to the full gateway; manual Run now stays
-        logger.info("cron fire for %s refused: this gateway serves sessions only", job_id)
-        return _answer(409, error=SESSIONS_ONLY_FIRE_ERROR, job_id=job_id)
-    with _ADMISSIONS.reserve() as handoff:
-        provider = _wait_for_scheduler(runner, received_at)
-        if provider is None:
-            return _answer(503, error="gateway unreachable; retry", job_id=job_id)
-        if isinstance(provider, InProcessCronScheduler):
-            logger.info("cron fire for %s answered gone: scheduler %s takes no external fires", job_id, provider.name)
-            return _answer(200, status="gone", job_id=job_id)
-        try:
-            claims = provider.verify_fire(token) if isinstance(token, str) and token else None
-        except Exception:
-            # Fail closed: a crashing verifier must never admit a fire.
-            logger.exception("cron fire: verifier crashed; rejecting token")
-            claims = None
-        if claims is None:
-            logger.warning("cron fire: rejected invalid token (control socket, scheduler %s)", provider.name)
-            return _answer(401, error="invalid fire token")
-        if not job_id or not isinstance(job_id, str):
-            return _answer(400, error="missing job_id")
-        from agent.estop import check_paused
-        if check_paused("cron-webhook", logger):
-            return _answer(503, error="hermes is paused (ESTOP)", job_id=job_id)
-        # Parity with the built-in ticker: E2EE / relay-fronted platforms need the LIVE adapters.
-        run_kwargs = {"adapters": _delivery_adapters(runner, profile), "loop": loop}
-        if not provider_supports_split_fire(provider):
-            # A legacy single-phase provider overrides ``fire_due``; the split path would bypass it.
-            _run_detached(job_id, _ADMISSIONS.release, provider.fire_due, job_id, **run_kwargs)
-            handoff["detached"] = True
-            return _answer(202, status="accepted", job_id=job_id)
-        try:
-            claimed_job = provider.claim_fire(
-                job_id, **provider_claim_fire_kwargs(provider, occurrence=params.get("fire_at")))
-        except Exception:
-            logger.exception("cron fire admission failed for %s", job_id)
-            return _answer(503, error="cron fire admission failed", job_id=job_id)
-        if claimed_job is None:
-            return _answer(200, status="duplicate", job_id=job_id)
-        _run_detached(job_id, _ADMISSIONS.release, provider.fire_claimed, claimed_job, **run_kwargs)
-        handoff["detached"] = True
-        return _answer(202, status="accepted", job_id=job_id)
-
-
 def _profile_verb(runner: Any, loop: Any, admit: Callable[..., dict]) -> Callable[[dict], dict]:
     """A control-socket handler running *admit* in the scope of the job's profile ``home`` param."""
 
@@ -192,14 +131,6 @@ def _profile_verb(runner: Any, loop: Any, admit: Callable[..., dict]) -> Callabl
             return admit(runner, loop, params, profile, received_at)
 
     return _handler
-
-
-def cron_fire_verb(runner: Any, loop: Any) -> Callable[[dict], dict]:
-    """Control-socket ``cron-fire`` handler. Params: ``token`` (the caller's bearer token), ``job_id``,
-    ``fire_at`` (the slot the caller armed, so a redelivery of a slot already run loses) and ``home``
-    (the job's profile home; a multiplexer serves several). Runs on the socket executor thread, so
-    verifying, waiting and claiming never block the gateway loop."""
-    return _profile_verb(runner, loop, _admit)
 
 
 def _run_now(runner: Any, loop: Any, params: dict, profile: Optional[str], received_at: float) -> dict:
@@ -240,7 +171,6 @@ def cron_run_now_verb(runner: Any, loop: Any) -> Callable[[dict], dict]:
     """Control-socket ``cron-run-now`` handler: the dashboard's manual Run now from a standalone serve
     whose chats the session relay hands to this gateway (``dashboard.sessions: gateway``), so the run
     and its delivery live here, with the live adapters. Owner-only like the socket's other private
-    verbs; no fire token, since no external scheduler is calling. Params: ``job_id``, ``home`` (the
-    job's profile home) and ``force`` (a paused job: resume and claim atomically). Answers once the
+    verbs. Params: ``job_id``, ``home`` (the job's profile home) and ``force`` (a paused job: resume and claim atomically). Answers once the
     claim is decided: ``claimed`` true (202) or false (200, another scheduler holds it)."""
     return _profile_verb(runner, loop, _run_now)
