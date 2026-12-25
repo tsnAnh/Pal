@@ -48,19 +48,21 @@ def parse(text: str) -> Result:
 
 
 def read_run(run_id: int, gh: Gh = _gh) -> Result:
-    """The result of a release-fix run, only for a fix that merged into main and that this workflow built.
+    """The result of a release-fix run, only when it ran for the merge into main of the pull request it names.
 
-    The route that wakes this carries an HMAC only the repository's own workflow holds, so a pull request from a
-    fork cannot send it; this still refuses a run of another workflow and a result whose fix is no merge into main.
+    A pull_request run carries the pull request's head commit, and none of its ``pull_requests`` once it is
+    closed, so the pull request is found from that commit and must have merged into main before the run began.
+    The route that calls this also needs an HMAC only the repository's own workflow holds.
     """
     run = json.loads(gh("api", f"repos/{REPO}/actions/runs/{run_id}"))
     if str(run.get("path", "")).split("@")[0] != WORKFLOW or run.get("event") != "pull_request":
         raise ReleaseUnreadable(f"run {run_id} is not a {WORKFLOW} run")
+    head = run["head_sha"]
     with tempfile.TemporaryDirectory(prefix="problem-release-") as scratch:
         gh("run", "download", str(run_id), "--repo", REPO, "--name", ARTIFACT, "--dir", scratch)
         result = parse((Path(scratch) / f"{ARTIFACT}.json").read_text(encoding="utf-8-sig"))
-    pulls = json.loads(gh("api", f"repos/{REPO}/commits/{result.fix}/pulls"))
-    if not any(p.get("merged_at") and p["base"]["ref"] == "main" and p.get("merge_commit_sha") == result.fix
-               for p in pulls):
-        raise ReleaseUnreadable(f"run {run_id} names a fix that is no merge into main")
+    pulls = json.loads(gh("api", f"repos/{REPO}/commits/{head}/pulls"))
+    if not any(p.get("merged_at") and p["base"]["ref"] == "main" and p["head"]["sha"] == head
+               and p.get("merge_commit_sha") == result.fix and run["created_at"] >= p["merged_at"] for p in pulls):
+        raise ReleaseUnreadable(f"run {run_id} did not run for the merge of a pull request into main that made {result.fix[:12]}")
     return result

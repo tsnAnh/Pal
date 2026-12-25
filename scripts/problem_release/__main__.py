@@ -14,7 +14,7 @@ from . import mac, notify, testflight
 from .fix import fix_of
 from .proof import prove
 from .result import NAME, Result
-from .retry import StepFailed, twice
+from .retry import StepFailed
 
 REPO = Path(__file__).resolve().parents[2]
 GIT_TIMEOUT_SECONDS = 600
@@ -71,14 +71,8 @@ def run_testflight(args: argparse.Namespace) -> int:
               "--asc-issuer-id)", file=sys.stderr)
         return 2
 
-    def attempt() -> str:
-        number = time.strftime("%y%m%d.%H%M", time.gmtime())
-        testflight.upload(number, credentials)
-        testflight.wait_installable(testflight.check_build(credentials, number))
-        return number
-
     try:
-        build = twice(attempt, lambda: time.sleep(61))
+        build = testflight.release(credentials, stamp=lambda: time.strftime("%y%m%d.%H%M", time.gmtime()))
     except StepFailed as failure:
         _part(args.out, "ios", None, failure.step)
         return 1

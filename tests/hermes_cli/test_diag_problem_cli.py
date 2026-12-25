@@ -188,13 +188,20 @@ def test_a_malformed_result_is_refused(cli, tmp_path):
     assert code == 3 and 'cannot read the release' in out
 
 
+HEAD = 'e5' * 20
+MERGED_AT = '2026-12-25T02:28:34Z'
+
+
 def make_gh(run=None, pull=None, result=None):
+    """Field values as GitHub returns them for the pull_request run of a merged pull request."""
     def gh(*args):
         if args[:2] == ('api', 'repos/tsnAnh/Pal/actions/runs/9'):
-            return json.dumps({'path': '.github/workflows/release-fix.yml', 'event': 'pull_request', **(run or {})})
-        if args[:2] == ('api', f'repos/tsnAnh/Pal/commits/{FIX}/pulls'):
-            return json.dumps([{'merged_at': '2026-12-25T01:00:00Z', 'base': {'ref': 'main'}, 'merge_commit_sha': FIX,
-                                **(pull or {})}])
+            return json.dumps({'path': '.github/workflows/release-fix.yml', 'event': 'pull_request',
+                               'head_sha': HEAD, 'pull_requests': [], 'created_at': '2026-12-25T02:28:36Z',
+                               **(run or {})})
+        if args[:2] == ('api', f'repos/tsnAnh/Pal/commits/{HEAD}/pulls'):
+            return json.dumps([{'number': 5, 'merged_at': MERGED_AT, 'base': {'ref': 'main'}, 'head': {'sha': HEAD},
+                                'merge_commit_sha': FIX, **(pull or {})}])
         if args[0] == 'run':
             Path(args[args.index('--dir') + 1], 'release-result.json').write_text(json.dumps(
                 result or {'fix': FIX, 'reports': [1], 'builds': {'mac': '1.2'}, 'failed': None}))
@@ -216,7 +223,11 @@ def test_a_run_of_a_merged_fix_is_read_even_while_its_last_job_still_runs():
     make_gh(pull={'merge_commit_sha': 'c3' * 20}),
     make_gh(run={'path': '.github/workflows/other.yml'}),
     make_gh(run={'event': 'push'}),
-], ids=['unmerged', 'other-base', 'other-merge', 'other-workflow', 'push'])
+    make_gh(run={'created_at': '2026-12-25T02:00:00Z'}),
+    make_gh(pull={'head': {'sha': 'f6' * 20}}),
+    make_gh(result={'fix': 'd4' * 20, 'reports': [1], 'builds': {}, 'failed': None}),
+], ids=['unmerged', 'other-base', 'other-merge', 'other-workflow', 'push', 'run-before-merge', 'other-head',
+        'foreign-fix'])
 def test_a_run_that_is_not_a_merged_fix_release_is_not_trusted(gh):
     from gateway import problem_release
     with pytest.raises(problem_release.ReleaseUnreadable):

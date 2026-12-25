@@ -19,10 +19,11 @@ install, bots, port, listener = wake.install, wake.bots, wake.port, wake.listene
 REPO = Path(__file__).resolve().parents[2]
 FIX = 'a1' * 20
 RUN = 4242
+HEAD = 'e5' * 20
 FAKE_GH = f"""#!/bin/sh
 case "$1 $2" in
-  "api repos/tsnAnh/Pal/actions/runs/{RUN}") echo '{{"path": ".github/workflows/release-fix.yml", "event": "pull_request"}}' ;;
-  "api repos/tsnAnh/Pal/commits/{FIX}/pulls") echo '[{{"merged_at": "2026-12-25T01:00:00Z", "base": {{"ref": "main"}}, "merge_commit_sha": "{FIX}"}}]' ;;
+  "api repos/tsnAnh/Pal/actions/runs/{RUN}") echo '{{"path": ".github/workflows/release-fix.yml", "event": "pull_request", "head_sha": "{HEAD}", "pull_requests": [], "created_at": "2026-12-25T02:28:36Z"}}' ;;
+  "api repos/tsnAnh/Pal/commits/{HEAD}/pulls") echo '[{{"merged_at": "2026-12-25T02:28:34Z", "base": {{"ref": "main"}}, "head": {{"sha": "{HEAD}"}}, "merge_commit_sha": "{FIX}"}}]' ;;
   "run download") while [ "$1" != "--dir" ]; do shift; done; cp "$(dirname "$0")/release-result.json" "$2/" ;;
   *) echo "unexpected: $*" >&2; exit 9 ;;
 esac
