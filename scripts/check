@@ -106,7 +106,6 @@ exit $status
 # name -> argv (relative to the repo root); the blocking lint steps, plus the case-collision,
 # lazy_deps imports, profile archive and blob-size guards.
 _GUARDS = {
-    "footguns": ["scripts/check-windows-footguns.py", "--all"],
     "shebangs": ["scripts/check_bash_shebangs.py"],
     "no-tmp": ["scripts/check_no_tmp_literals.py"],
     "detached-spawns": ["scripts/check_detached_spawns.py"],

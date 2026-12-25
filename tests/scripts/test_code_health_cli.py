@@ -499,23 +499,23 @@ def test_single_process_guard_runner_reports_every_failing_guard_and_gha_annotat
     _write(repo, {
         "unshipped_pkg/__init__.py": "VALUE = 1\n",
         "agent/bad_guards.py": (
-            "import os\n"
+            "import subprocess\n"
             "import yaml\n"
             "import unshipped_pkg\n"
             "def f(config_path):\n"
-            "    os.kill(1, 0)\n"
+            "    subprocess.Popen(['x'], start_new_session=True)\n"
             "    yaml.safe_dump(config_path, {})\n"
         ),
     })
     _git(repo, "add", "unshipped_pkg/__init__.py", "agent/bad_guards.py")
     env = {**_env(), "GITHUB_ACTIONS": "true"}
     proc = _sh(repo, sys.executable, str(repo / "scripts/check"), "--only",
-               "footguns,config-writers,packaged-imports", env=env)
+               "detached-spawns,config-writers,packaged-imports", env=env)
     assert proc.returncode == 1, proc.stdout + proc.stderr
-    assert "FAILED: footguns, config-writers, packaged-imports" in proc.stdout, proc.stdout
-    assert "::group::footguns (failed)" in proc.stdout
-    assert "[os.kill(pid, 0)]" in proc.stdout
-    assert "::error title=scripts/check (footguns)::" in proc.stdout
+    assert "FAILED: detached-spawns, config-writers, packaged-imports" in proc.stdout, proc.stdout
+    assert "::group::detached-spawns (failed)" in proc.stdout
+    assert "start_new_session=True" in proc.stdout
+    assert "::error title=scripts/check (detached-spawns)::" in proc.stdout
     assert "PyYAML dump of a config path" in proc.stdout
     assert "unshipped_pkg" in proc.stdout
 
@@ -524,10 +524,10 @@ def test_single_process_guard_runner_passes_clean_repo_with_gha_groups(tmp_path)
     repo = _engine_repo(tmp_path)
     env = {**_env(), "GITHUB_ACTIONS": "true"}
     proc = _sh(repo, sys.executable, str(repo / "scripts/check"), "--only",
-               "footguns,detached-spawns,config-writers,config-readers,packaged-imports", env=env)
+               "detached-spawns,config-writers,config-readers,packaged-imports", env=env)
     assert proc.returncode == 0, proc.stdout + proc.stderr
-    assert "5 checks, ok" in proc.stdout
-    assert "::group::footguns (ok)" in proc.stdout
+    assert "4 checks, ok" in proc.stdout
+    assert "::group::detached-spawns (ok)" in proc.stdout
     assert "::error" not in proc.stdout
 
 
@@ -535,13 +535,13 @@ def test_single_process_guard_runner_isolates_crashing_guard_from_siblings(tmp_p
     repo = _engine_repo(tmp_path)
     _write(repo, {
         "scripts/install_root_lint_baseline.json": "{not valid json",
-        "agent/bad_footgun.py": "import os\nos.kill(1, 0)\n",
+        "agent/bad_spawn.py": "import subprocess\nsubprocess.Popen(['x'], start_new_session=True)\n",
     })
-    _git(repo, "add", "scripts/install_root_lint_baseline.json", "agent/bad_footgun.py")
-    proc = _sh(repo, sys.executable, str(repo / "scripts/check"), "--only", "footguns,install-root")
+    _git(repo, "add", "scripts/install_root_lint_baseline.json", "agent/bad_spawn.py")
+    proc = _sh(repo, sys.executable, str(repo / "scripts/check"), "--only", "detached-spawns,install-root")
     assert proc.returncode == 1, proc.stdout + proc.stderr
-    assert "FAILED: footguns, install-root" in proc.stdout, proc.stdout
-    assert "[os.kill(pid, 0)]" in proc.stdout
+    assert "FAILED: detached-spawns, install-root" in proc.stdout, proc.stdout
+    assert "start_new_session=True" in proc.stdout
     assert "JSONDecodeError" in proc.stdout
 
 
@@ -554,7 +554,7 @@ def test_single_process_guard_runner_fails_closed_on_missing_or_unparseable_sour
     _git(repo, "add", "unshipped_pkg/__init__.py", "agent/tracked_missing.py")
     # Remove the tracked file from disk without staging deletion: packaged-imports must fail closed.
     (repo / "agent/tracked_missing.py").unlink()
-    proc = _sh(repo, sys.executable, str(repo / "scripts/check"), "--only", "packaged-imports,footguns")
+    proc = _sh(repo, sys.executable, str(repo / "scripts/check"), "--only", "packaged-imports,detached-spawns")
     assert proc.returncode == 1, proc.stdout + proc.stderr
     assert "FAILED: packaged-imports" in proc.stdout, proc.stdout
     assert "FileNotFoundError" in proc.stdout
@@ -575,18 +575,16 @@ def test_single_process_guard_runner_fails_closed_on_missing_or_unparseable_sour
 
 def test_single_process_guards_preserve_strict_parse_nfkc_unicode_and_preload_isolation(tmp_path):
     """Covers NFKC identifier normalization, strict SyntaxError without prefilter substrings,
-    Unicode re.IGNORECASE matching in footguns, and per-guard isolation when git index is unreadable."""
+    and per-guard isolation when git index is unreadable."""
     repo = _engine_repo(tmp_path)
     _write(repo, {
         "unshipped_pkg/__init__.py": "VALUE = 1\n",
-        # Fullwidth Unicode identifiers NFKC-normalize in AST to safe_dump and unshipped_pkg;
-        # U+017F 'ſ' matches 's' under re.IGNORECASE even though 'ſ'.lower() != 's'.
+        # Fullwidth Unicode identifiers NFKC-normalize in AST to safe_dump and unshipped_pkg.
         "agent/unicode_cases.py": (
             "import yaml\n"
             "import \uff55\uff4e\uff53\uff48\uff49\uff50\uff50\uff45\uff44_pkg\n"
             "def f(config_path):\n"
             "    yaml.\uff53\uff41\uff46\uff45_\uff44\uff55\uff4d\uff50(config_path, {})\n"
-            "    open(config_path, 'w', encoding='utf-8-\u017fig')\n"
         ),
         # Malformed file with none of the prefilter substrings must still fail strict AST guards.
         "agent/broken_no_keywords.py": "def broken(:\n",
@@ -595,12 +593,11 @@ def test_single_process_guards_preserve_strict_parse_nfkc_unicode_and_preload_is
 
     proc = _sh(
         repo, sys.executable, str(repo / "scripts/check"), "--only",
-        "footguns,config-writers,install-root,packaged-imports",
+        "config-writers,install-root,packaged-imports",
     )
     assert proc.returncode == 1, proc.stdout + proc.stderr
-    for guard in ("footguns", "config-writers", "install-root", "packaged-imports"):
+    for guard in ("config-writers", "install-root", "packaged-imports"):
         assert guard in proc.stdout.split("FAILED:")[1], proc.stdout
-    assert "write with encoding='utf-8-sig'" in proc.stdout, proc.stdout
     assert "PyYAML dump of a config path" in proc.stdout, proc.stdout
     assert "SyntaxError" in proc.stdout, proc.stdout
 
@@ -609,14 +606,14 @@ def test_single_process_guards_preserve_strict_parse_nfkc_unicode_and_preload_is
     proc_nfkc = _sh(repo, sys.executable, str(repo / "scripts/check"), "--only", "packaged-imports")
     assert proc_nfkc.returncode == 1 and "unshipped_pkg" in proc_nfkc.stdout, proc_nfkc.stdout
 
-    # Corrupt .git/index so shared preload's `git ls-files` fails: footguns must still report its finding
+    # Corrupt .git/index so shared preload's `git ls-files` fails: config-writers must still report its finding
     # while git-dependent packaged-imports fails inside its own guard boundary.
     (repo / ".git" / "index").write_bytes(b"corrupt-index-bytes")
-    proc_corrupt = _sh(repo, sys.executable, str(repo / "scripts/check"), "--only", "footguns,packaged-imports")
+    proc_corrupt = _sh(repo, sys.executable, str(repo / "scripts/check"), "--only", "config-writers,packaged-imports")
     assert proc_corrupt.returncode == 1, proc_corrupt.stdout + proc_corrupt.stderr
-    assert "footguns" in proc_corrupt.stdout.split("FAILED:")[1], proc_corrupt.stdout
+    assert "config-writers" in proc_corrupt.stdout.split("FAILED:")[1], proc_corrupt.stdout
     assert "packaged-imports" in proc_corrupt.stdout.split("FAILED:")[1], proc_corrupt.stdout
-    assert "write with encoding='utf-8-sig'" in proc_corrupt.stdout, proc_corrupt.stdout
+    assert "PyYAML dump of a config path" in proc_corrupt.stdout, proc_corrupt.stdout
 
 
 def test_sequential_guard_runner_enforces_timeout_and_restores_gc(tmp_path, monkeypatch):

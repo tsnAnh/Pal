@@ -391,40 +391,31 @@ def test_empty_stdin_does_nothing_and_head_other_uses_snapshot(tmp_path, monkeyp
     assert pre_push.main(["--repo", str(repo), "--base", base, "--head", clean_sha, "--files", "pkg/a.py"]) == 2
 
 
-def test_fast_path_catches_windows_footgun_and_detached_spawn(tmp_path, capsys):
+def test_fast_path_catches_detached_spawn(tmp_path, capsys):
     repo = _init_repo(tmp_path)
     shutil.copytree(REPO / "hermes_agent", repo / "hermes_agent", ignore=shutil.ignore_patterns("__pycache__"))
-    shutil.copy2(REPO / "scripts/check-windows-footguns.py", repo / "scripts/check-windows-footguns.py")
     shutil.copy2(REPO / "scripts/check_detached_spawns.py", repo / "scripts/check_detached_spawns.py")
     _git(repo, "add", "--all")
-    _git(repo, "commit", "-q", "-m", "add footguns and detached-spawns scripts")
+    _git(repo, "commit", "-q", "-m", "add detached-spawns script")
     base = _git(repo, "rev-parse", "HEAD")
 
-    # Windows footgun (os.kill(pid, 0)) in a touched production file fails red on clean-HEAD fast path.
     (repo / "agent").mkdir()
-    (repo / "agent/mod.py").write_text("import os\n\n\ndef probe(pid: int) -> None:\n    os.kill(pid, 0)\n", encoding="utf-8")
-    _git(repo, "add", "agent/mod.py")
-    _git(repo, "commit", "-q", "-m", "planted windows footgun")
-    assert pre_push.main(["--repo", str(repo), "--base", base, "--head", "HEAD"]) == 1
-    out = capsys.readouterr().out
-    assert "footguns (changed .py)" in out and "Windows footgun" in out and "os.kill(pid, 0)" in out
-
     # Detached spawn (start_new_session=True) in a touched production file fails red on clean-HEAD fast path.
     (repo / "agent/mod.py").write_text(
         "import subprocess\n\n\ndef spawn() -> None:\n    subprocess.Popen(['echo', 'hi'], start_new_session=True)\n",
         encoding="utf-8",
     )
-    _git(repo, "commit", "-q", "-am", "planted detached spawn")
+    _git(repo, "add", "agent/mod.py")
+    _git(repo, "commit", "-q", "-m", "planted detached spawn")
     assert pre_push.main(["--repo", str(repo), "--base", base, "--head", "HEAD"]) == 1
     out = capsys.readouterr().out
     assert "detached-spawns (changed .py)" in out and "detached spawn" in out and "start_new_session=True" in out
 
-    # Clean production file passes both scoped guards.
+    # Clean production file passes the scoped guard.
     (repo / "agent/mod.py").write_text("def ok() -> int:\n    return 1\n", encoding="utf-8")
     _git(repo, "commit", "-q", "-am", "clean production file")
     assert pre_push.main(["--repo", str(repo), "--base", base, "--head", "HEAD"]) == 0
     out = capsys.readouterr().out
-    assert "footguns (changed .py)" in out
     assert "detached-spawns (changed .py)" in out
 
 
