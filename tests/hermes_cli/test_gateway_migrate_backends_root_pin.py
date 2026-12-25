@@ -19,7 +19,6 @@ from types import SimpleNamespace
 import pytest
 
 from hermes_cli import gateway_migrate_backends_plan as plan
-from hermes_cli import gateway_migrate_backends_windows as win
 
 _POSIX = pytest.mark.platforms("linux", "macos")  # runs the printed line through /bin/sh
 
@@ -118,32 +117,6 @@ def test_the_windows_pin_is_one_powershell_single_quoted_string(root):
 
     assert line.startswith("$env:HERMES_HOME=") and line.endswith("'; hermes -p work")
     assert _ps_unquote(line[len("$env:HERMES_HOME="):-len("; hermes -p work")]) == root
-
-
-@_POSIX  # the team root is a POSIX path here; the pin's quoting is tested above on any host
-def test_the_windows_recipe_pins_the_root_on_every_hermes_line(team_root):
-    home = str(team_root.root / "profiles" / "work")
-    item = SimpleNamespace(supervisor="scheduled-task", unit="Hermes Dashboard", unit_path=None, pid=11)
-
-    steps = win.manual_steps("127.0.0.1", 9119, item, home=home)
-
-    pin = plan.pin_hermes_home(team_root.root, "hermes -p work", powershell=True)
-    commands = [s for s in steps if not s.startswith("#") and "hermes" in s]
-    assert commands and all(s.startswith(pin + " ") for s in commands), steps
-    assert steps[0].startswith("# ") and "PowerShell" in steps[0]
-
-
-@_POSIX
-def test_the_windows_status_branch_still_reads_as_three_pinned_commands(team_root):
-    from tests.hermes_cli.test_gateway_migrate_backends_steps_wording import _groups
-    home = str(team_root.root / "profiles" / "work")
-    item = SimpleNamespace(supervisor="scheduled-task", unit="Hermes Dashboard", unit_path=None, pid=11)
-
-    groups = _groups(win.manual_steps("127.0.0.1", 9119, item, home=home))
-
-    pin = plan.pin_hermes_home(team_root.root, "hermes -p work", powershell=True)
-    assert [command for _quoted, command in groups] == [f"{pin} gateway {verb}"
-                                                        for verb in ("install", "start", "restart")]
 
 
 def _make_homes(root: Path) -> Path:

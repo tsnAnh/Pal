@@ -5,10 +5,8 @@ unmanaged processes. Client startup must not call those helpers.
 """
 from __future__ import annotations
 
-import csv
 from dataclasses import dataclass
 import hashlib
-import io
 import os
 from pathlib import Path
 import plistlib
@@ -19,7 +17,6 @@ from xml.parsers.expat import ExpatError
 
 from gateway.runtime_contract import RuntimeState
 from hermes_cli._subprocess_compat import windows_hide_flags
-from hermes_platform.resolver import system_tool
 
 
 class RuntimeStartError(RuntimeError):
@@ -73,10 +70,8 @@ class ExistingService:
     running: bool = False
 
 
-def _run(argv: list[str] | tuple[str, ...], deadline: float, *, encoding: str | None = "utf-8",
-         executable: str | None = None):
-    # *executable*: the program to start, so argv[0] (and the failure detail) keeps the name users know.
-    return subprocess.run(argv, executable=executable, stdin=subprocess.DEVNULL, capture_output=True,
+def _run(argv: list[str] | tuple[str, ...], deadline: float, *, encoding: str | None = "utf-8"):
+    return subprocess.run(argv, stdin=subprocess.DEVNULL, capture_output=True,
                           text=encoding is not None, encoding=encoding, errors="strict" if encoding else None,
                           creationflags=windows_hide_flags(), timeout=remaining(deadline), check=False)
 
@@ -239,71 +234,7 @@ def _launchd(home: Path, deadline: float) -> ExistingService | None:
     return None
 
 
-def _windows_task_name(home: Path) -> str:
-    suffix = service_suffix(home)
-    return f"Hermes_Gateway{'_' + suffix if suffix else ''}"
-
-
 def refresh_ready_owner_launcher(home: Path, observed) -> None:
-    """Repair a ready owner's logon launcher (``refresh_dead_launcher``). Ensure returns a ready owner
-    before discovery, yet one can run on the new payload while its launcher still names the deleted
-    interpreter: started by ``hermes gateway start``, or the old payload removed once it outlived it."""
-    if observed.state != "ready" or sys.platform != "win32":
-        return
-    from hermes_cli.gateway_runtime import control_home_for
-    from hermes_cli.gateway_windows_store import refresh_dead_launcher
-    owner = control_home_for(home, observed.endpoint)
-    refresh_dead_launcher(owner, _windows_task_name(owner))
-
-
-def _windows(home: Path, deadline: float) -> ExistingService | None:
-    from hermes_cli.gateway_windows import _decode_schtasks_output
-    from hermes_cli.gateway_windows_store import launcher_blocked, refresh_dead_launcher
-    name = _windows_task_name(home)
-    # Before the task runs it, and for the next logon: a Store update deletes the launcher's interpreter.
-    refresh_dead_launcher(home, name)
-
-    def query(refusal: str, *argv: str, executable: str | None = None) -> str:
-        # schtasks/whoami write the console code page, and /XML declares UTF-16 over those bytes:
-        # decode like the drift check does (#116193) instead of the locale codec or raw bytes (#139083).
-        result = _run(list(argv), deadline, encoding=None, executable=executable)
-        if result.returncode:
-            output = _decode_schtasks_output(result.stderr or result.stdout or b"")
-            raise RuntimeStartError(refusal, detail=_child_failure(argv, result.returncode, output))
-        return _decode_schtasks_output(result.stdout or b"")
-
-    rows = csv.reader(io.StringIO(query("service_manager_unavailable", "schtasks.exe", "/Query", "/FO", "CSV", "/NH")))
-    # Orphaned TaskCache entries print localized one-field diagnostics among the rows (#142140). Only a
-    # well-formed row can name our task, so skipping the rest can only fall through to the unmanaged path.
-    if any(len(row) == 3 and row[0].lstrip("\\") == name for row in rows):
-        from hermes_cli.gateway_runtime_service_identity import LogonOnlyTask, verify_windows_task
-        unverified = "service_identity_unverified"
-        definition = query(unverified, "schtasks.exe", "/Query", "/TN", name, "/XML")
-        # By path: Git for Windows' GNU whoami (rejects /USER) can come first by bare name (#157356).
-        accounts = list(csv.reader(io.StringIO(query(unverified, "whoami.exe", "/USER", "/FO", "CSV", "/NH",
-                                                     executable=system_tool("whoami.exe")))))
-        if len(accounts) != 1 or len(accounts[0]) != 2:
-            raise RuntimeStartError("service_identity_unverified", detail=(
-                f"whoami.exe /USER printed {len(accounts)} row(s) of {[len(row) for row in accounts]} field(s), "
-                "expected one account and SID"))
-        try:
-            _verify_binding(verify_windows_task, definition, home, *accounts[0], task_name=name)
-        except LogonOnlyTask:
-            # The registration installers made before the wscript launcher still runs this home's .cmd
-            # wrapper, with a logon trigger and no restart policy. Running it would open a console
-            # window, so it is left for the next logon like a Startup-folder entry (below). Re-registering
-            # it is `hermes gateway start` / `install`, never client startup.
-            return None
-        if launcher_blocked(home, name):
-            # A Store install with its app execution alias off (else the repair above replaced this
-            # launcher): the task cannot start Python inside the package, the unmanaged start can.
-            return None
-        return ExistingService("windows", ("schtasks.exe", "/Run", "/TN", name))
-    # A Startup-folder entry (the fallback when Scheduled Task install was declined/blocked) is login
-    # persistence only, with no start verb or identity to verify. Starting a stopped owner is the
-    # same detached direct spawn manual `hermes gateway start` uses beside it; the unmanaged path
-    # pins the explicit home and refuses a job-bound (no-breakaway) child, and the runtime lock
-    # plus host attach arbitrate against the entry firing again at the next login.
     return None
 
 
@@ -317,7 +248,7 @@ def _no_supervisor(home: Path, deadline: float) -> None:
 def discover_existing_gateway_service(home: Path, *, deadline: float) -> ExistingService | None:
     from hermes_cli.service_manager import _s6_running
 
-    backend = _s6 if _s6_running() else {"linux": _systemd, "darwin": _launchd, "win32": _windows,
+    backend = _s6 if _s6_running() else {"linux": _systemd, "darwin": _launchd,
                                          "android": _no_supervisor}.get(sys.platform)
     if backend is None:
         raise RuntimeStartError("unsupported_supervisor_platform")

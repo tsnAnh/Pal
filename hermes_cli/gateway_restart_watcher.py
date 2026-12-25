@@ -91,7 +91,7 @@ _SOURCE = textwrap.dedent(
             if sys.platform == "win32":
                 try:
                     _popen_kwargs["creationflags"] = {detach_flags}
-                    # Stamp the breakaway state exactly like gateway_windows._spawn_detached so the
+                    # Stamp the breakaway state so the
                     # respawned gateway's exit-diag / lifecycle records show whether it escaped the
                     # parent Job Object (a job-teardown kill is otherwise indistinguishable).
                     _popen_kwargs["env"] = {{**_base_env, _WINDOWS_GATEWAY_BREAKAWAY_ENV: "1"}}

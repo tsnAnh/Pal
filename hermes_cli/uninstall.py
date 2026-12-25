@@ -235,13 +235,12 @@ def remove_node_symlinks(hermes_home: Path) -> list:
 
 
 def uninstall_gateway_service():
-    """Stop and uninstall the gateway service (systemd, launchd, Windows
-    Scheduled Task / Startup folder) and kill any standalone gateway processes.
+    """Stop and uninstall the gateway service (systemd, launchd) and kill any standalone gateway
+    processes.
 
     Delegates to the gateway module which handles:
     - Linux: user + system systemd services (with proper DBUS env setup)
     - macOS: launchd plists
-    - Windows: Scheduled Task + Startup-folder fallback, via ``gateway_windows``
     - All platforms: standalone ``hermes gateway run`` processes
     """
     import platform
@@ -261,7 +260,7 @@ def uninstall_gateway_service():
     if os.getenv("TERMUX_VERSION") or "com.termux/files/usr" in os.getenv("PREFIX", ""):
         return stopped_something
 
-    # 2. Per-platform service removal (systemd / launchd / Scheduled Task).
+    # 2. Per-platform service removal (systemd / launchd).
     remover, warn_label = _GATEWAY_SERVICE_REMOVERS.get(platform.system(), (None, ""))
     if remover is not None:
         try:
@@ -338,33 +337,10 @@ def _remove_launchd_gateway() -> bool:
     return bool(plists)
 
 
-def _remove_windows_gateway() -> bool:
-    """Windows: uninstall Scheduled Task + Startup-folder entry via ``gateway_windows`` (it owns
-    schtasks /Delete, the .cmd unlink and stopping the detached pythonw gateway)."""
-    from hermes_cli import gateway_windows as gw
-    if not any(probe() for probe in (gw.is_installed, gw.is_task_registered, gw.is_startup_entry_installed)):
-        return False
-    try:
-        gw.stop()
-    except Exception as e:
-        log_warn(f"Could not stop Windows gateway cleanly: {e}")
-    try:
-        removed = gw.uninstall()
-        if removed is False:
-            log_warn("Windows gateway Scheduled Task is still registered; remove it manually in Task Scheduler")
-            return False
-        log_success("Removed Windows gateway (Scheduled Task + Startup entry)")
-        return True
-    except Exception as e:
-        log_warn(f"Could not fully uninstall Windows gateway: {e}")
-        return False
-
-
 # platform.system() -> (remover, warning label when the remover itself blows up)
 _GATEWAY_SERVICE_REMOVERS = {
     "Linux": (_remove_systemd_gateway, "Could not check systemd gateway services"),
-    "Darwin": (_remove_launchd_gateway, "Could not remove launchd gateway service"),
-    "Windows": (_remove_windows_gateway, "Could not check Windows gateway service")}
+    "Darwin": (_remove_launchd_gateway, "Could not remove launchd gateway service")}
 
 # Windows helpers. install.ps1 leaves four things no rc file covers: User-scope env vars
 # HERMES_HOME / HERMES_GIT_BASH_PATH (HKCU\Environment), User-scope PATH entries

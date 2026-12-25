@@ -430,39 +430,6 @@ def test_gateway_run_takes_over_only_an_idle_sessions_only_gateway(monkeypatch, 
     assert seen["replace"] is takeover
 
 
-@pytest.fixture
-def windows_start(monkeypatch):
-    from hermes_cli import gateway_windows as win
-    spawned = []
-    monkeypatch.setattr(win, "_assert_windows", lambda: None)
-    monkeypatch.setattr(win, "_print_start_attestation_warning", lambda: None)
-    monkeypatch.setattr(win, "_gateway_pids", lambda: [4242])
-    monkeypatch.setattr(win, "is_task_registered", lambda: False)
-    monkeypatch.setattr(win, "is_startup_entry_installed", lambda: False)
-    monkeypatch.setenv("HERMES_GATEWAY_INSTALL_START_ON_LOGIN", "0")
-    monkeypatch.setattr(win, "_spawn_detached", lambda *a, **k: spawned.append(a) or 9999)
-    monkeypatch.setattr(win, "_report_gateway_start", lambda via: None)
-    return win, spawned
-
-
-@pytest.mark.parametrize("entry", ["start", "_start_or_report_running"])
-def test_windows_start_replaces_a_sessions_only_gateway(windows_start, monkeypatch, capsys, entry):
-    win, spawned = windows_start
-    retired = []
-    monkeypatch.setattr(replace, "retire_sessions_only_owner", lambda *a, **k: retired.append(a) or True)
-    getattr(win, entry)()
-    assert retired and len(spawned) == 1
-    assert "already running" not in capsys.readouterr().out
-
-
-@pytest.mark.parametrize("entry", ["start", "_start_or_report_running"])
-def test_windows_start_still_reports_a_running_full_gateway(windows_start, monkeypatch, capsys, entry):
-    win, spawned = windows_start
-    monkeypatch.setattr(replace, "retire_sessions_only_owner", lambda *a, **k: False)
-    getattr(win, entry)()
-    assert spawned == [] and "Gateway already running (PID: 4242)" in capsys.readouterr().out
-
-
 def test_a_full_gateway_caller_never_stops_a_sessions_only_gateway_with_live_work(home, monkeypatch):
     _script(monkeypatch, [_ready(home, sessions_only=True)])
     spawned = _spawns(monkeypatch)
@@ -484,15 +451,6 @@ def test_live_work_reads_the_active_work_answer(monkeypatch, tmp_path, answer, b
     from hermes_cli import gateway_lifecycle_guards as guards
     monkeypatch.setattr(guards, "live_work", lambda h, profile=None: answer)
     assert runtime._owner_has_live_work(tmp_path) is busy
-
-
-def test_windows_install_without_start_now_only_reports(windows_start, monkeypatch, capsys):
-    win, spawned = windows_start
-    retired = []
-    monkeypatch.setattr(replace, "retire_sessions_only_owner", lambda *a, **k: retired.append(a) or True)
-    win._start_or_report_running([4242], start_now=False)
-    assert retired == [] and spawned == []
-    assert "Gateway already running (PID: 4242)" in capsys.readouterr().out
 
 
 def _start_all(monkeypatch, *, sessions_only: bool, service):

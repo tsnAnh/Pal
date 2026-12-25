@@ -819,118 +819,10 @@ def find_profile_gateway_processes(exclude_pids: set | None = None, *, strict: b
     return processes
 
 
-def _scm_service_field(service, field: str):
-    """psutil ``WindowsService`` exposes getters as methods; ``as_dict()`` covers objects without them."""
-    getter = getattr(service, field, None)
-    return getter() if callable(getter) else service.as_dict().get(field)
-
-
 def find_windows_gateway_services(
     *, psutil_module=None, profile_processes: list[ProfileGatewayProcess] | None = None
 ) -> list[WindowsGatewayService]:
-    """Profile gateways supervised by real, Hermes-owned Windows services. Service-logon processes may
-    hide their command lines, so identity = Hermes's own PID file + a parent chain ending at a running
-    SCM service PID whose name or binary path is Hermes's (``gateway_windows.hermes_owns_windows_service``).
-    The whole service subtree is returned so the Desktop preflight exempts exactly what the updater stops
-    through the SCM; a gateway under any other service (a Scheduled Task's svchost) is a plain process."""
-    if sys.platform != "win32":
-        return []
-    try:
-        if psutil_module is None:
-            import psutil as psutil_module  # type: ignore[no-redef]
-        if profile_processes is None:
-            profile_processes = find_profile_gateway_processes(strict=True)
-        from hermes_cli.gateway_windows import hermes_owns_windows_service, hermes_service_roots
-
-        hermes_roots = hermes_service_roots()
-        service_names_by_pid: dict[int, set[str]] = {}
-        indeterminate_services_by_pid: dict[int, list[tuple[str, object]]] = {}
-        for service in psutil_module.win_service_iter():
-            try:
-                service_name = str(_scm_service_field(service, "name") or "")
-                if not service_name:
-                    raise RuntimeError("SCM service has an empty name")
-                # Ownership before state: an OS service above the gateway (Task Scheduler's svchost for a
-                # task-launched gateway, BITS mid-transition) is never its supervisor, so neither its
-                # PID nor its status may steer the pause. Only Hermes-owned services reach the guards below.
-                # The name alone settles Hermes-named services; binpath (QueryServiceConfig) is asked only
-                # for the rest, and a service that refuses even that to this user is one this user could
-                # not `sc stop` either — never Hermes's, never a reason to abort the enumeration.
-                owned = hermes_owns_windows_service(service_name, "", hermes_roots)
-                if not owned:
-                    try:
-                        service_binpath = str(_scm_service_field(service, "binpath") or "")
-                    except (psutil_module.AccessDenied, OSError):
-                        continue
-                    owned = hermes_owns_windows_service(service_name, service_binpath, hermes_roots)
-                if not owned:
-                    continue
-                service_status = _scm_service_field(service, "status")
-                service_pid = int(_scm_service_field(service, "pid") or 0)
-            except FileNotFoundError:
-                # Deleted between enumeration and inspection.
-                continue
-            except Exception as exc:
-                raise RuntimeError("SCM service inspection failed") from exc
-            if service_status == "stopped":
-                continue
-            if service_status != "running":
-                if service_pid > 0:
-                    indeterminate_services_by_pid.setdefault(service_pid, []).append((service_name, service_status))
-                continue
-            if service_pid <= 0:
-                raise RuntimeError(f"Running SCM service {service_name} has no valid process ID")
-            service_names_by_pid.setdefault(service_pid, set()).add(service_name)
-    except Exception as exc:
-        raise RuntimeError("SCM service enumeration failed") from exc
-
-    found: dict[str, WindowsGatewayService] = {}
-    for profile_process in profile_processes:
-        try:
-            gateway_process = psutil_module.Process(int(profile_process.pid))
-            gateway_create_time = float(gateway_process.create_time())
-            if profile_process.create_time <= 0 or abs(gateway_create_time - profile_process.create_time) > 0.001:
-                raise RuntimeError("Gateway process identity changed during SCM discovery")
-            ancestor_pids = [int(parent.pid) for parent in gateway_process.parents()]
-            for pid in ancestor_pids:
-                indeterminate_services = indeterminate_services_by_pid.get(pid, [])
-                if indeterminate_services:
-                    service_name, service_status = indeterminate_services[0]
-                    raise RuntimeError(f"SCM service {service_name} has indeterminate status: {service_status}")
-            shared_service_pids = [pid for pid in ancestor_pids if len(service_names_by_pid.get(pid, set())) > 1]
-            if shared_service_pids:
-                raise RuntimeError(
-                    "Gateway ownership is ambiguous under shared SCM host PID(s): "
-                    + ", ".join(str(pid) for pid in shared_service_pids)
-                )
-            service_pid = next((pid for pid in ancestor_pids if len(service_names_by_pid.get(pid, set())) == 1), None)
-            if service_pid is None:
-                continue
-            service_name = next(iter(service_names_by_pid[service_pid]))
-            service_process = psutil_module.Process(service_pid)
-            service_create_time = float(service_process.create_time())
-            descendant_processes = service_process.children(recursive=True)
-            descendants = frozenset(int(child.pid) for child in descendant_processes)
-            if int(profile_process.pid) not in descendants:
-                continue
-            descendant_identities = tuple(
-                sorted((int(child.pid), float(child.create_time())) for child in descendant_processes)
-            )
-            found[service_name] = WindowsGatewayService(
-                name=service_name,
-                profile=str(profile_process.profile),
-                service_pid=service_pid,
-                gateway_pid=int(profile_process.pid),
-                descendant_pids=descendants,
-                descendant_identities=descendant_identities,
-                service_create_time=service_create_time,
-                gateway_create_time=gateway_create_time,
-            )
-        except RuntimeError:
-            raise
-        except Exception as exc:
-            raise RuntimeError(f"Could not determine SCM ownership for gateway profile {profile_process.profile}") from exc
-    return [found[name] for name in sorted(found)]
+    return []
 
 
 def _gateway_run_args_for_profile(profile: str, *, idle_exit: bool = False, sessions_only: bool = False,
@@ -1027,24 +919,7 @@ def _spawn_gateway_restart_watcher(old_pid: int, run_argv: list[str], *, host: b
     run_argv, host = settle_host_respawn(run_argv, host, pid=old_pid, home=home)
     from hermes_cli._subprocess_compat import windows_detach_flags_without_breakaway, windows_detach_popen_kwargs
 
-    # Windows: ``run_argv`` leads with the venv's console ``python.exe`` — the interpreter we want:
-    # the watcher respawns it under CREATE_NO_WINDOW detach flags so the gateway owns one hidden
-    # console all descendants inherit and nothing flashes (#54220/#56747). The spec helper
-    # normalizes the interpreter and captures a stable cwd + env overlay (HERMES_HOME,
-    # VIRTUAL_ENV, PYTHONPATH) so the respawn doesn't depend on the watcher's cwd. No-op on POSIX.
-    respawn_cwd = ""
-    # See gateway_windows.windowless_gateway_restart_spec. See #54220, #56747.
-    respawn_env_overlay: dict[str, str] = {}
-    if sys.platform == "win32":
-        try:
-            from hermes_cli.gateway_windows import windowless_gateway_restart_spec
-            run_argv, respawn_cwd, respawn_env_overlay = windowless_gateway_restart_spec(list(run_argv), home=home)
-        except Exception:
-            # Fall back to the original argv: a visible window beats a failed respawn.
-            respawn_cwd = ""
-            respawn_env_overlay = {}
-
-    watcher = watcher_source(old_pid, respawn_cwd=respawn_cwd, respawn_env_overlay=respawn_env_overlay,
+    watcher = watcher_source(old_pid, respawn_cwd="", respawn_env_overlay={},
                              timeout_s=GATEWAY_RESTART_WATCHER_TIMEOUT_S, project_root=str(PROJECT_ROOT))
 
     watcher_argv = [sys.executable, "-c", watcher, str(old_pid), *run_argv]
@@ -1691,21 +1566,6 @@ def _reap_unsupervised_gateway_orphans(
     if supervised_host:
         return False
 
-    # Task Scheduler is a supervisor too; its state beats a parent-chain walk (broken once the bootstrap exits).
-    # A Scheduled Task gateway whose conhost/VBS bootstrap has already exited is invisible to
-    # `_reaper_candidate_is_supervisor_owned` (the parent chain breaks before services.exe, fail-open), yet
-    # it is alive and supervised. After that launcher exits the task is typically Ready, not Running —
-    # treating only Running as supervised still kills the detached gateway on every desktop serve start
-    # (#86098, #87001).
-    if is_windows():
-        try:
-            from hermes_cli.gateway_windows import get_task_name  # profile-aware task name
-            _task_name = get_task_name()
-        except Exception:
-            _task_name = "Hermes_Gateway"
-        if _windows_scheduled_task_supervises(_task_name):
-            return False
-
     from gateway.status import _pid_exists, get_process_start_time, write_planned_stop_marker
     own = _reaper_exclusion_pids(extra_exclude)
     try:
@@ -1871,31 +1731,14 @@ def stop_profile_gateway(expected_pid: int | None = None) -> bool:
     if pid is None:
         return False if get_running_pid() is not None else _reap_unsupervised_gateway_orphans()
 
-    if is_windows():
-        # Windows maps SIGTERM to TerminateProcess. The marker watcher is the
-        # gateway's graceful-stop IPC, so wait for it before force-killing a
-        # wedged process.
-        from gateway.status import get_process_start_time
-        from hermes_cli.gateway_windows import (
-            _drain_gateway_pid,
-            _force_terminate_known_gateway_pids,
-            _windows_stop_drain_timeout,
-        )
-
-        # Capture identity BEFORE the drain (as _escalate_wedged_gateway does): if the PID is
-        # recycled during the wait, terminate_pid's start-time mismatch refuses the taskkill.
-        expected_start_time = get_process_start_time(pid)
-        if not _drain_gateway_pid(pid, _windows_stop_drain_timeout()):
-            _force_terminate_known_gateway_pids({pid: expected_start_time})
-    else:
-        _mark_planned_stop(pid)
-        try:
-            os.kill(pid, signal.SIGTERM)
-        except ProcessLookupError:
-            pass  # Already gone
-        except PermissionError:
-            print(f"⚠ Permission denied to kill PID {pid}")
-            return False
+    _mark_planned_stop(pid)
+    try:
+        os.kill(pid, signal.SIGTERM)
+    except ProcessLookupError:
+        pass  # Already gone
+    except PermissionError:
+        print(f"⚠ Permission denied to kill PID {pid}")
+        return False
 
     # ``_pid_exists``, NOT ``os.kill(pid, 0)`` (TerminateProcess on Windows).
     from gateway.status import _pid_exists
@@ -1957,74 +1800,6 @@ def is_macos() -> bool:
 
 def is_windows() -> bool:
     return sys.platform == "win32"
-
-
-def _gw_windows():
-    """Lazily import :mod:`hermes_cli.gateway_windows` (Windows-only service backend)."""
-    from hermes_cli import gateway_windows
-    return gateway_windows
-
-
-# Task Scheduler states meaning "still supervised" (Ready = steady state after the launcher exits).
-# Task Scheduler states that mean "this profile still has an official supervisor". Queued is a rare
-# in-between. Disabled / MISSING are not supervisors. See #87001.
-_WINDOWS_TASK_SUPERVISOR_STATES = frozenset({"Running", "Ready", "Queued"})
-
-
-def _windows_scheduled_task_state(task_name: str) -> str | None:
-    """Locale-independent Task Scheduler state, or None on failure.
-
-    Query the COM API directly: Get-ScheduledTask auto-loads the CIM module,
-    which can stall desktop backend startup for the entire ten-second timeout.
-    Keep the existing supervisor semantics (Ready and Queued count as owned).
-    """
-    if not is_windows():
-        return None
-    quoted_name = task_name.replace("'", "''")
-    ps_cmd = (
-        "$ErrorActionPreference = 'Stop'; "
-        "$s = [Activator]::CreateInstance([type]::GetTypeFromProgID('Schedule.Service')); "
-        "$s.Connect(); "
-        "try { "
-        f"$t = $s.GetFolder('\\').GetTask('{quoted_name}'); "
-        # TASK_STATE values are stable, unlike localized schtasks.exe output.
-        "@('Unknown', 'Disabled', 'Queued', 'Ready', 'Running')[[int]$t.State] "
-        "} catch { "
-        "$e = $_.Exception; while ($e.InnerException) { $e = $e.InnerException }; "
-        "if ($e.HResult -in @(-2147024894, -2147024893)) { 'MISSING' } else { throw } "
-        "}"
-    )
-    try:
-        powershell = shutil.which("powershell") or shutil.which("pwsh")
-        if powershell is None:
-            return None
-        # pythonw/console-less backend startup reaches this probe; powershell.exe is a
-        # console-subsystem binary and would flash a window per spawn (#117781).
-        from hermes_cli._subprocess_compat import windows_hide_flags
-        result = subprocess.run(
-            [powershell, "-NoProfile", "-NonInteractive", "-Command", ps_cmd],
-            capture_output=True, text=True, encoding="utf-8", errors="ignore", timeout=10,
-            creationflags=windows_hide_flags(),
-            check=False,
-        )
-        if result.returncode != 0:
-            return None
-        return (result.stdout or "").strip() or None
-    except (OSError, subprocess.TimeoutExpired):
-        return None
-
-
-def _windows_scheduled_task_supervises(task_name: str) -> bool:
-    """True when Task Scheduler still owns this profile's gateway (Ready counts: the task is Ready, not
-    Running, after bootstrap exits). Any failure returns False so callers fall back to pidfile / parent-chain.
-
-    Used to treat Task Scheduler as a gateway supervisor on Windows: the orphan-reap sweep must not kill a
-    gateway that a scheduled task launched and left detached. After the bootstrap exits the task is Ready,
-    not Running; a Running-only check still writes the planned-stop marker, the gateway exits cleanly with
-    code 0, and the scheduler never restarts it — silently killing A2A/messaging on every desktop-app launch
-    (#86098, #87001).
-    """
-    return _windows_scheduled_task_state(task_name) in _WINDOWS_TASK_SUPERVISOR_STATES
 
 
 def _gateway_detached_env() -> bool:
@@ -4368,8 +4143,6 @@ def run_gateway(verbose: int = 0, quiet: bool = False, replace: bool = False, fo
         print(f"Error: {exc}", file=sys.stderr, flush=True)
         sys.exit(2)
     version_info.prefetch_version_info()  # the runtime-status write needs it: its git calls overlap the boot
-    from hermes_cli.gateway_windows_unelevated import exit_if_handed_to_shell  # elevated logon task/UAC start
-    exit_if_handed_to_shell(_make_exit_diag())
     from hermes_cli.gateway_runtime_replace import sessions_only_owner_replaceable  # a full run replaces an idle one
     replace = replace or (not sessions_only and sessions_only_owner_replaceable())
     _guard_official_docker_root_gateway()
@@ -4605,15 +4378,13 @@ def _print_indented(text: str, emit=print) -> None:
         emit(f"  {line}")
 
 
-def _service_backend(*, windows: bool = True) -> str | None:
-    """Host service manager: ``"systemd"`` / ``"launchd"`` / ``"windows"`` / None, in the canonical
-    predicate order every subcommand routes on. ``windows=False`` never probes ``is_windows()``."""
+def _service_backend() -> str | None:
+    """Host service manager: ``"systemd"`` / ``"launchd"`` / None, in the canonical
+    predicate order every subcommand routes on."""
     if supports_systemd_services():
         return "systemd"
     if is_macos():
         return "launchd"
-    if windows and is_windows():
-        return "windows"
     return None
 
 
@@ -4621,8 +4392,6 @@ def _service_call(backend: str, verb: str, system: bool | None = False) -> None:
     """Run ``verb`` (start/stop/restart/uninstall) on ``backend``. Names resolve at call time so tests
     can monkeypatch them; only systemd takes a scope, and ``system=None`` omits it (wizard restart).
     Each systemd/launchd verb refuses a definition pinning another HERMES_HOME itself."""
-    if backend == "windows":
-        return getattr(_gw_windows(), verb)()
     if backend == "launchd":
         return globals()[f"launchd_{verb}"]()
     fn = globals()[f"systemd_{verb}"]
@@ -4774,31 +4543,24 @@ def _block_until_terminated() -> None:
         threading.Event().wait()
 
 
-def _installed_service_kind_for(windows) -> str | None:
-    """``"systemd"`` / ``"launchd"`` when the unit/plist exists, else ``"windows"`` iff ``windows()``
-    (a thunk so it runs last, like every caller's original ladder), else None."""
+def _installed_service_kind() -> str | None:
+    """Installed service kind; stricter than ``_service_backend`` (unit/plist must exist)."""
     if _systemd_unit_installed():
         return "systemd"
     if is_macos() and get_launchd_plist_path().exists():
         return "launchd"
-    return "windows" if windows() else None
-
-
-def _installed_service_kind() -> str | None:
-    """Installed service kind; stricter than ``_service_backend`` (unit/plist/task must exist)."""
-    return _installed_service_kind_for(lambda: is_windows() and _gw_windows().is_installed())
+    return None
 
 
 def _stop_installed_service(system: bool) -> bool:
-    """Stop the installed systemd/launchd/Windows service. Returns True if one was stopped."""
+    """Stop the installed systemd/launchd service. Returns True if one was stopped."""
     if (kind := _installed_service_kind()) is None:
         return False
     # SystemScopeRequiresRootError is a RuntimeError and must propagate from systemd_stop.
-    stop_errors = (subprocess.CalledProcessError, RuntimeError) if kind == "windows" else (subprocess.CalledProcessError,)
     try:
         _service_call(kind, "stop", system)
         return True
-    except stop_errors:
+    except subprocess.CalledProcessError:
         return gateway_service_writes.refuse_unconfirmed_stop(get_service_name()) or False  # before any manual stop
 
 
@@ -5008,10 +4770,6 @@ def _cmd_install(args):
         launchd_install(force, start_now=getattr(args, "start_now", None) is not False,
                         force_unit_path=getattr(args, "force_unit_path", False), start_on_login=getattr(args, "start_on_login", None),
                         enable_on_startup=getattr(args, "start_on_login", None) is True)
-    elif backend == "windows":
-        _gw_windows().install(force=force, start_now=getattr(args, 'start_now', None),
-                              start_on_login=getattr(args, 'start_on_login', None),
-                              elevated_handoff=getattr(args, 'elevated_handoff', False))
     else:
         _handle_no_backend("install", wsl=True, s6=True)
     from hermes_cli.gateway_setup_service import record_installed_choice
@@ -5028,8 +4786,7 @@ def _cmd_uninstall(args):
         _no_backend_exit("uninstall", "termux")
     backend = _service_backend()
     if backend is not None:
-        if _service_call(backend, "uninstall", system) is False:
-            sys.exit(1)  # Windows kept its Scheduled Task: login start is still on
+        _service_call(backend, "uninstall", system)
     else:
         _handle_no_backend("uninstall", wsl=False, s6=True)
 
@@ -5214,8 +4971,7 @@ def _restart_all_as_host(owner, system: bool, detach: bool = False, owe_online_n
     owe_online_notice()  # old host gone, new one not started: only the new boot can see it
 
     print("Starting gateway...")
-    # Even without a registered task, gateway_windows.start() uses the detached launcher.
-    kind = _installed_service_kind_for(is_windows)
+    kind = _installed_service_kind()
     if kind is not None:
         _service_call(kind, "start", system)
         return
@@ -5267,15 +5023,13 @@ def _cmd_restart(args):
     except Exception as exc:
         logger.debug("orphan reap before gateway restart failed: %s", exc)
 
-    # The Windows restart path handles both registered installs and detached restarts.
-    kind = _installed_service_kind_for(is_windows)
-    service_configured = kind is not None and (kind != "windows" or _gw_windows().is_installed())
+    kind = _installed_service_kind()
+    service_configured = kind is not None
     if kind is not None:
-        swallow = (RuntimeError, OSError) if kind == "windows" else ()
         try:
             _service_call(kind, "restart", system)
             return
-        except (subprocess.CalledProcessError, *swallow):
+        except subprocess.CalledProcessError:
             pass
 
     # Linger only explains a FAILED systemd unit restart. Without an installed unit the
@@ -5331,7 +5085,6 @@ _STATUS_RUNNING_HINTS = {
         "WSL note:", "  The gateway is running in foreground/manual mode (recommended for WSL).",
         "  Use tmux or screen for persistence across terminal closes.",
     ),
-    "windows": ("To install as a Windows Scheduled Task (auto-start on login):", "  hermes gateway install"),
     "other": (
         "To install as a service:", "  hermes gateway install", "  sudo hermes gateway install --system",
     ),
@@ -5344,7 +5097,6 @@ _STATUS_STOPPED_HINTS = {
         "  tmux new -s hermes 'hermes gateway run'         # persistent via tmux",
         "  nohup hermes gateway run > ~/.hermes/logs/gateway.log 2>&1 &  # background",
     ),
-    "windows": ("  hermes gateway install  # Install as Windows Scheduled Task (auto-start on login)",),
     "other": (
         "  hermes gateway install  # Install as user service",
         "  sudo hermes gateway install --system  # Install as boot-time system service",
@@ -5357,7 +5109,7 @@ def _status_host_kind() -> str:
         return "termux"
     if is_wsl():
         return "wsl"
-    return "windows" if is_windows() else "other"
+    return "other"
 
 
 def _cmd_status(args):
@@ -5381,20 +5133,17 @@ def _cmd_status(args):
         from hermes_cli.gateway_multiplex_mode import STANDALONE_DEPRECATION_NOTICE
         print("standalone by config (gateway.standalone: true) — temporary compatibility shim")
         print(f"  {STANDALONE_DEPRECATION_NOTICE}")
-    _windows_service_installed = is_windows() and _gw_windows().is_installed()
     if not active_standalone and not snapshot.running and named_profile_served_by_running_multiplexer():
         # Satellite profile: the default multiplexer is the live inbound process for it.
         print("✓ Gateway is running via the default-profile multiplexer")
         print("  Manage it from the default profile: hermes gateway status")
         _print_served_ingress_urls(get_active_profile_name())
         _print_unserved_shared_ingress(get_active_profile_name())
-    elif (kind := _installed_service_kind_for(lambda: _windows_service_installed)) is not None:
+    elif (kind := _installed_service_kind()) is not None:
         if kind == "systemd":
             systemd_status(deep, system=system, full=full)
-        elif kind == "launchd":
-            launchd_status(deep)
         else:
-            _gw_windows().status(deep=deep)
+            launchd_status(deep)
         _print_gateway_process_mismatch(snapshot)
         report_incompatible_owner(())
         _print_multiplex_standalone_reason()

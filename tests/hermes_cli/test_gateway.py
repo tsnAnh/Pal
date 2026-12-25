@@ -12,19 +12,6 @@ import pytest
 from hermes_cli import gateway
 
 
-@pytest.fixture(autouse=True)
-def inert_task_scheduler_probe():
-    """Tests that fake ``is_windows()`` send the reaper through ``_windows_scheduled_task_state``,
-    which spawns ``pwsh`` whenever one is on PATH (GitHub's ubuntu runners ship it). On a loaded
-    runner that spawn outlives its 10 s timeout and ``subprocess.run`` kills it through the test's
-    globally patched ``os.kill`` — a foreign PID lands in ``killed_pids``. Tests of the probe itself
-    call ``.undo()`` on this fixture to reach the real function."""
-    mp = pytest.MonkeyPatch()
-    mp.setattr(gateway, "_windows_scheduled_task_state", lambda name: None)
-    yield mp
-    mp.undo()
-
-
 @pytest.mark.platforms("posix")  # POSIX PTY coverage
 @pytest.mark.parametrize(
     ("stdin_is_tty", "outcome", "expected_exit"),
@@ -148,7 +135,7 @@ def _run_status_with_snapshot(monkeypatch, snapshot) -> str:
 
     monkeypatch.setattr("hermes_cli.gateway_profile_lifecycle.print_parked_status", lambda: False)
     monkeypatch.setattr(gateway, "get_gateway_runtime_snapshot", lambda system=False: snapshot)
-    monkeypatch.setattr(gateway, "_installed_service_kind_for", lambda probe: None)
+    monkeypatch.setattr(gateway, "_installed_service_kind", lambda: None)
     monkeypatch.setattr(gateway, "named_profile_served_by_running_multiplexer", lambda: False)
     for name in ("_print_runtime_health", "_print_multiplex_standalone_reason", "_print_served_ingress_urls",
                  "_print_duplicate_credential_warnings", "_print_other_profiles_gateway_status"):
@@ -614,42 +601,6 @@ class TestReaperCandidateIsSupervisorOwned:
 
         monkeypatch.setitem(sys.modules, "psutil", SimpleNamespace(Process=_boom))
         assert gateway._reaper_candidate_is_supervisor_owned(12345) is False
-
-
-class TestWindowsScheduledTaskSupervisorGuard:
-    """The reaper must skip when the profile's scheduled task is still a
-    supervisor — Running *or* Ready.
-
-    Regression guard: ``_reaper_candidate_is_supervisor_owned`` walks the
-    parent chain up to ``services.exe`` and fails open when the Task-launched
-    bootstrap has already exited (Windows does not reparent, so the chain
-    breaks). After that exit the task is typically Ready, not Running. A
-    Running-only check then treats the detached gateway as an orphan: the
-    reaper writes the planned-stop marker, the gateway exits cleanly with
-    code 0, and the scheduler never restarts it — silently killing
-    A2A/messaging on every desktop-app launch (#86098, #87001).
-    """
-
-    def test_windows_scheduled_task_running_returns_false_off_windows(
-        self, monkeypatch, inert_task_scheduler_probe
-    ):
-        """The state helper is inert on POSIX (no subprocess spawned)."""
-        inert_task_scheduler_probe.undo()  # exercise the real probe, not the module-wide stand-in
-        monkeypatch.setattr(gateway, "is_windows", lambda: False)
-
-        def _boom_run(*_a, **_k):
-            raise AssertionError("subprocess must not run off Windows")
-
-        monkeypatch.setattr(gateway.subprocess, "run", _boom_run)
-        assert gateway._windows_scheduled_task_supervises("HermesGateway") is False
-        assert gateway._windows_scheduled_task_state("HermesGateway") is None
-
-    def test_supervises_ready_and_queued_but_not_disabled(self, monkeypatch):
-        states = {"Running": True, "Ready": True, "Queued": True, "Disabled": False, "MISSING": False}
-
-        for state, expected in states.items():
-            monkeypatch.setattr(gateway, "_windows_scheduled_task_state", lambda name, s=state: s)
-            assert gateway._windows_scheduled_task_supervises("Hermes_Gateway") is expected, state
 
 
 def test_find_profile_gateway_processes_strict_propagates_profile_listing_failure(

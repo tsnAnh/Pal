@@ -1,14 +1,13 @@
 """Pre-swap gateway pause for ``hermes update`` on Linux and macOS.
 
-Windows pauses its gateways before the fetch (``update_cmd_windows``) because they lock venv
-files. On POSIX nothing is locked, but a gateway that keeps running while git rewrites the tree
+Nothing is locked on POSIX, but a gateway that keeps running while git rewrites the tree
 loads new-tree modules into an old process on its next lazy import. So every gateway running
 from this install is stopped at the commit point, immediately before the first checkout move
 (``update_cmd_commit.arm_commit_point``), and the same set is restarted once the dependencies
 are prepared and the launch files rewritten, before the product builds
 (``source_build.build_update_products``'s ``after_dependencies``).
 
-The set rides the Windows pause contract: one token in ``update_pause_record`` (identity = pid
+The set rides the cross-version pause contract: one token in ``update_pause_record`` (identity = pid
 + start time; supervisor unit, or argv + home for bare processes), written before the first stop,
 resumed by ``_resume_windows_gateways_after_update`` (which dispatches here on
 ``platform == "posix"``), adopted by the next ``hermes update`` and resumed by the next launch
@@ -84,7 +83,7 @@ def _empty_token() -> dict:
 def arm_pause(*, no_gateway_restart: bool, force: bool = False) -> dict | None:
     """Arm this run's pause (no stop yet) and adopt any set a killed update left paused.
 
-    ``None`` on Windows (its own pause) and with ``--no-gateway-restart`` (the user manages
+    ``None`` on Windows and with ``--no-gateway-restart`` (the user manages
     gateways, nothing is stopped). An adopted orphan set is recorded under this process now, so
     even an update that never moves the checkout restarts it at exit."""
     global _RUN

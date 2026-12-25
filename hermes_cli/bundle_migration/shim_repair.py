@@ -16,7 +16,6 @@ When that cannot be proven, the repair fails closed and says why.
 
 from __future__ import annotations
 
-from functools import partial
 import os
 from pathlib import Path
 import secrets
@@ -42,41 +41,10 @@ def _stale_source_shims(home: Path, platform: str) -> list[Path]:
     return [shim for shim in _candidate_shim_paths(home, platform) if is_repairable_managed_shim(shim, home, platform)]
 
 
-def bundled_cli_unavailable_reason(platform: str, shim: Path, also_removing: tuple[str, ...] = ()) -> str | None:
+def bundled_cli_unavailable_reason(platform: str, shim: Path) -> str | None:
     """``None`` when the bundled CLI replacing ``shim`` is available; otherwise why it is not."""
     name = shim.name
     stem = name[: -len(shim.suffix)] if platform == "win32" and shim.suffix else name
-    if platform == "win32":
-        from hermes_cli._launchers import _new_console_environment
-        from hermes_cli.gateway_windows_store import _alias_name
-        from hermes_platform.resolver.windows_package import (
-            alias_present,
-            alias_replaces_command,
-            app_execution_alias,
-            package_full_name,
-        )
-
-        full_name = package_full_name(sys.executable, os.environ)
-        if not full_name:
-            return "this Python does not run from an installed Hermes package, so no bundled CLI alias can be proven"
-        try:
-            # Desktop may have inherited a different PATH than a newly opened terminal.
-            console = _new_console_environment()
-            alias_name = _alias_name()
-        except (ImportError, AttributeError, RuntimeError, ValueError, OSError) as exc:
-            return f"could not resolve this package's CLI alias for a new console: {exc}"
-        if not console:
-            return "could not determine the environment of a new Windows console"
-        # The package declares one alias per payload launcher; the main CLI may carry a channel name.
-        alias = app_execution_alias(alias_name if stem.lower() == "hermes" else stem, full_name, console)
-        if not alias:
-            return "LOCALAPPDATA is not set, so this package's CLI alias cannot be located"
-        if not alias_present(alias):
-            return f"this package's CLI alias {alias} is off or missing, so nothing would replace {name}"
-        if not alias_replaces_command(str(shim), alias, console, also_removing=also_removing):
-            return f"cannot verify that {stem} on PATH would start this package after removing {name}"
-        return None
-
     from hermes_cli._startup_fast import project_root_str
     from pm.environments import payload_command_dir
 
@@ -183,7 +151,7 @@ def desktop_launcher_blocker(shim: Path, home: Path, platform: str, pending: tup
     for raw in siblings:
         if not is_managed_source_shim(Path(raw), home, platform):
             return f"Cannot verify ownership of {raw}"
-    return bundled_cli_unavailable_reason(platform, shim, siblings)
+    return bundled_cli_unavailable_reason(platform, shim)
 
 
 def switch_desktop_launcher(shim: Path, home: Path, platform: str, pending: tuple[str, ...]) -> str | None:
@@ -222,7 +190,7 @@ def repair_dangling_source_shims(
             if not stale:
                 return MigrationResult(ok=True, status="nothing_to_migrate", source_root=None, deleted_checkout=False)
             # These paths already passed the stricter dangling-shim ownership check under the lock.
-            check = cli_available_fn or partial(bundled_cli_unavailable_reason, also_removing=tuple(map(str, stale)))
+            check = cli_available_fn or bundled_cli_unavailable_reason
             unproven = {shim: reason for shim in stale if (reason := check(plat, shim)) is not None}
             commands: dict[Path, Path] = {}
             if plat != "win32":

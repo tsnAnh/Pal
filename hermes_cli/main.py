@@ -1605,7 +1605,6 @@ def select_provider_and_model(args=None):
 
 def _detect_venv_python_processes(*, exclude_pids: set[int] | None = None) -> list[tuple[int, str, str]]:
     # Shim to stop the old updater doing work until relaunch. Do not scan or kill.
-    # Current Windows checks use the real detector in update_cmd_windows instead.
     return []
 
 
@@ -1762,7 +1761,7 @@ def _update_preflight_handled(args) -> bool:
         sys.exit(0)
     if is_managed():
         managed_error("update Hermes Agent")
-        if not any(getattr(args, flag, False) for flag in ("plan", "check", "list_venv_holders")):
+        if not any(getattr(args, flag, False) for flag in ("plan", "check")):
             _record_stop("managed_install", without_receipt="refused")  # an update attempt: a metrics row only
         return True
 
@@ -1778,19 +1777,6 @@ def _update_preflight_handled(args) -> bool:
         )
 
         print_update_plan(collect_runtime_inventory())
-        return True
-
-    if getattr(args, "list_venv_holders", False):
-        # Read-only twin of the Windows venv-holder refusal (#117246): same scan and classifiers,
-        # machine-readable, exit 3 when holders remain so automation can stop those PIDs and retry.
-        import json
-
-        from hermes_cli.update_cmd_windows import VENV_HOLDERS_EXIT, list_venv_holders
-
-        holders = list_venv_holders()
-        print(json.dumps(holders, indent=2))
-        if holders:
-            sys.exit(VENV_HOLDERS_EXIT)
         return True
 
     # Image/package-managed admission gate (#91277 Phase 3): baked provenance marker first (fail-closed

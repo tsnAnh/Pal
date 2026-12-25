@@ -216,35 +216,6 @@ class TestGitBashPathNormalization:
 
 
 # ---------------------------------------------------------------------------
-# Gateway detached watcher — Windows creationflags
-# ---------------------------------------------------------------------------
-
-
-class TestWindowlessGatewayRestartSpec:
-    """gateway_windows.windowless_gateway_restart_spec — supplies the
-    hidden-console respawn spec (normalized interpreter + stable cwd + env
-    overlay)."""
-
-    @pytest.mark.platforms("linux")
-    def test_noop_on_non_windows(self):
-        import hermes_cli.gateway_windows as gw
-
-        argv = ["/path/venv/bin/python", "-m", "hermes_cli.main", "gateway", "run"]
-        new_argv, cwd, env = gw.windowless_gateway_restart_spec(list(argv))
-        assert new_argv == argv
-        assert cwd == ""
-        assert env == {}
-
-    def test_empty_argv_is_safe(self):
-        import hermes_cli.gateway_windows as gw
-
-        new_argv, cwd, env = gw.windowless_gateway_restart_spec([])
-        assert new_argv == []
-        assert cwd == ""
-        assert env == {}
-
-
-# ---------------------------------------------------------------------------
 # gateway/run.py :: GatewayRunner._launch_detached_restart_command
 # outer watcher Popen breakaway-denied fallback (PR #42993)
 # ---------------------------------------------------------------------------

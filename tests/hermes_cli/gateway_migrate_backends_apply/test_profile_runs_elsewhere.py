@@ -7,9 +7,9 @@ gateway service and stops the old backend. For a profile a plugin runs elsewhere
 written by the backend the plugin runs. So the move is blocked before anything changes, and the plan a
 person reads first says why.
 
-On Windows the backend the plugin runs is a process of this host (``hermes serve --isolated`` under the
+The backend the plugin runs can be a process of this host (``hermes serve --isolated`` under the
 profile's home), so the plan finds it as an old backend of that home, and the steps of a move by hand
-end it. For a marked home the plan prints no step.
+would end it. For a marked home the plan prints no step.
 
 The command itself refuses before the plan: every form of ``--apply`` and ``--restore`` ends at the
 entry they all pass through, before the home's record is read or its run lock is made. A home can
@@ -65,29 +65,13 @@ def test_the_dry_run_plan_says_a_plugin_runs_the_profile_elsewhere(home, capsys)
 
 
 class ByHandHost(FakeHost):
-    """A Windows host whose one backend of this home is a hand-started ``serve`` running as administrator:
-    this unelevated run cannot stop it or start it again, so the plan prints the steps of a move by hand and
-    exits 6. A sandbox's backend looks the same from here."""
-
-    def os_family(self):
-        return "win32"
-
-    def windows_caller(self):
-        return {"elevated": False, "session": 1}
-
-    def windows_process(self, pid):
-        return {"elevated": True, "session": 1}
-
-    def windows_store_autostart(self):
-        return None
-
-    def windows_hidden_backend(self):
-        return None
+    """A host whose one backend of this home has a supervisor that cannot be identified, so this command does
+    not drive it: the plan prints the steps of a move by hand and exits 6. A sandbox's backend looks the same from here."""
 
     def backends(self):
-        return [BackendItem(supervisor="manual", running=True, pid=4747, hermes_home=str(self.home), this_home=True,
-                            argv=[r"C:\hermes\python.exe", "-m", "hermes_cli.main", "serve", "--isolated", "--host",
-                                  "127.0.0.1", "--port", "47999"])]
+        return [BackendItem(supervisor="unknown", running=True, pid=4747, hermes_home=str(self.home),
+                            this_home=True, argv=["/usr/bin/python3", "-m", "hermes_cli.main", "serve", "--isolated",
+                                                  "--host", "127.0.0.1", "--port", "47999"])]
 
 
 def test_a_move_by_hand_lists_its_steps_while_no_plugin_runs_the_home(home, capsys):
@@ -95,7 +79,7 @@ def test_a_move_by_hand_lists_its_steps_while_no_plugin_runs_the_home(home, caps
 
     assert code == engine.EXIT_UNSUPPORTED
     out = capsys.readouterr().out
-    assert "taskkill /PID 4747 /T /F" in out and "config set webapp.enabled true" in out
+    assert "config set webapp.enabled true" in out
 
 
 def test_no_step_of_a_move_by_hand_is_printed_for_a_home_a_plugin_runs_elsewhere(home, capsys):
@@ -107,7 +91,7 @@ def test_no_step_of_a_move_by_hand_is_printed_for_a_home_a_plugin_runs_elsewhere
 
     out = capsys.readouterr().out
     assert code == engine.EXIT_BLOCKED and host.calls == [] and _files(home) == before
-    assert "taskkill" not in out and "gateway install" not in out, out  # no step, and no word of one
+    assert "gateway install" not in out, out  # no step, and no word of one
     assert "Steps" not in out and "cannot be migrated automatically" not in out, out
     assert pre.run_elsewhere_refusal(home) in " ".join(out.split())
 

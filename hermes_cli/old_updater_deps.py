@@ -73,3 +73,18 @@ def _handoff_reapable_backend_pids(matches: list[tuple[int, str, str]]) -> NoRet
 
 def _stop_process_trees(pids: list[int] | list[tuple[int, int]]) -> NoReturn:
     stop_historical_updater("hermes_cli.old_updater_deps._stop_process_trees")
+
+
+def _stop_windows_gateway_service(
+    name: str, *, expected_processes: tuple[tuple[int, float], ...] = (), expected_service_identity: tuple[int, float] | None = None,
+    expected_gateway_identity: tuple[int, float] | None = None, timeout: float = 30.0,
+) -> NoReturn:
+    stop_historical_updater("hermes_cli.old_updater_deps._stop_windows_gateway_service")
+
+
+def _start_windows_gateway_service(name: str, *, timeout: float = 30.0) -> NoReturn:
+    stop_historical_updater("hermes_cli.old_updater_deps._start_windows_gateway_service")
+
+
+def _restore_windows_gateway_service(name: str, *, timeout: float = 60.0) -> NoReturn:
+    stop_historical_updater("hermes_cli.old_updater_deps._restore_windows_gateway_service")

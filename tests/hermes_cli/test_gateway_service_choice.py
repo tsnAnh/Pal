@@ -292,21 +292,6 @@ def test_service_status_json_is_one_read_only_line(supervisor, capsys):
     assert not gateway.get_systemd_unit_path().exists()
 
 
-@pytest.mark.platforms("linux")
-def test_service_status_reports_store_alias_unavailable_on_windows(supervisor, monkeypatch):
-    from hermes_cli import gateway_windows_store
-
-    monkeypatch.setattr(gateway, "_service_backend", lambda **kw: "windows")
-    monkeypatch.setattr(gateway, "_is_service_installed", lambda: False)
-    monkeypatch.setattr(gateway_windows_store, "_python", lambda: r"C:\Program Files\WindowsApps\Nous.Hermes\python.exe")
-    monkeypatch.setattr(gateway_windows_store, "is_packaged_program", lambda _p: True)
-    def _alias_off(_p):
-        raise gateway_windows_store.AliasUnavailable("alias is turned off")
-    monkeypatch.setattr(gateway_windows_store, "logon_program", _alias_off)
-    status = setup_service.service_status()
-    assert (status["available"], status["backend"], status["reason"]) == (False, "windows", "alias_unavailable")
-
-
 def _parse(argv, cmd_gateway):
     import argparse
     from hermes_cli.subcommands.gateway import build_gateway_parser
@@ -567,37 +552,6 @@ def test_uninstall_decline_is_not_saved_when_login_start_stays_on(supervisor, mo
     assert config_api.load_config()["gateway"]["service_install_choice"] == "install"
 
 
-@pytest.mark.parametrize("removed", [True, False])
-def test_windows_keep_running_removes_launchers_and_saves_decline_only_on_success(monkeypatch, removed):
-    events = []
-
-    class _Win:
-        def uninstall(self):
-            events.append("uninstall")
-
-        def is_installed(self):
-            return not removed
-
-        def stop(self):
-            pytest.fail("--keep-running never stops the gateway")
-
-    monkeypatch.setattr(gateway, "_service_mgmt_blocked", lambda: False)
-    monkeypatch.setattr(gateway, "_service_backend", lambda **kw: "windows")
-    monkeypatch.setattr(gateway, "_gw_windows", lambda: _Win())
-    monkeypatch.setattr(config_api, "is_managed", lambda: False)
-    monkeypatch.setattr(setup_service, "record_service_choice", events.append)
-    args = _parse(["gateway", "uninstall", "--decline", "--keep-running"],
-                  lambda a: pytest.fail("--keep-running never runs the full uninstall"))
-    if removed:
-        args.func(args)
-        assert events == ["uninstall", "decline"]
-        return
-    with pytest.raises(SystemExit) as exc:
-        args.func(args)
-    assert exc.value.code == 1
-    assert events == ["uninstall"]
-
-
 @pytest.mark.platforms("linux")
 def test_recorded_choice_honours_env_refs_and_the_managed_overlay(supervisor, monkeypatch, tmp_path):
     from hermes_cli import managed_scope
@@ -643,54 +597,6 @@ def test_service_status_cli_writes_nothing_under_hermes_home(tmp_path, marker):
     status = json.loads(result.stdout)
     assert (status["managed"], status["installed"], status["enabled"]) == (bool(marker), False, False)
     assert sorted(home.rglob("*")) == before
-
-
-def _windows_install_stubs(monkeypatch, *, interactive: bool):
-    from hermes_cli import gateway_windows as gw_win
-
-    events = []
-    monkeypatch.setattr(gw_win, "_assert_windows", lambda: None)
-    monkeypatch.setattr(gw_win, "get_task_name", lambda: "Hermes_Gateway_test")
-    monkeypatch.setattr(gw_win, "_write_task_script", lambda: Path("gateway.cmd"))
-    monkeypatch.setattr(gw_win, "_startup_staging_path", lambda: Path(os.devnull + ".missing"))
-    monkeypatch.setattr(gw_win, "_is_running_as_admin", lambda: False)
-    monkeypatch.setattr(gw_win, "_console_can_answer", lambda: interactive)
-    monkeypatch.setattr(gw_win, "_offer_elevated_install", lambda *a: events.append("uac") or False)
-    monkeypatch.setattr(gw_win, "_install_startup_fallback", lambda *a: events.append("startup"))
-    return gw_win, events
-
-
-@pytest.mark.parametrize("interactive, offer, expected", [
-    (False, True, ["startup"]), (True, False, ["startup"]), (True, True, ["uac", "startup"])])
-def test_windows_install_asks_for_uac_only_when_offered_at_a_console(monkeypatch, interactive, offer, expected):
-    gw_win, events = _windows_install_stubs(monkeypatch, interactive=interactive)
-    gw_win.install(start_now=False, start_on_login=True, offer_elevation=offer)
-    assert events == expected
-
-
-def test_setup_default_on_never_offers_uac_on_windows(monkeypatch):
-    calls = []
-    monkeypatch.setattr("hermes_constants.is_container", lambda: False)
-    monkeypatch.setattr(gateway, "supports_systemd_services", lambda: False)
-    monkeypatch.setattr(gateway, "is_macos", lambda: False)
-    monkeypatch.setattr(gateway, "is_windows", lambda: True)
-    monkeypatch.setattr(gateway, "_is_service_running", lambda: False)
-    monkeypatch.setattr(gateway, "_served_profile_needs_no_service", lambda: False)
-    installed = iter([False, True])
-    monkeypatch.setattr(gateway, "_is_service_installed", lambda: next(installed))
-    monkeypatch.setattr(setup_service, "record_service_choice", lambda *a: calls.append(("record",) + a))
-
-    class _Win:
-        def install(self, **kw):
-            calls.append(("install", kw))
-
-        def start(self):
-            calls.append(("start",))
-
-    monkeypatch.setattr(gateway, "_gw_windows", lambda: _Win())
-    assert setup_service.ensure_gateway_service(install=True)
-    assert calls[0] == ("install", {"force": False, "start_now": True, "start_on_login": True,
-                                    "offer_elevation": False})
 
 
 @pytest.mark.platforms("linux")
@@ -761,26 +667,6 @@ def test_decline_flags_on_managed_host_report_managed_once(tmp_path, monkeypatch
     out, err = capsys.readouterr()
     assert out == ""
     assert err.count("managed by nix") == 1
-
-
-def test_windows_store_alias_enabled_with_stale_launcher_stays_available(monkeypatch):
-    from hermes_cli import gateway_windows_store as store
-
-    monkeypatch.setattr("hermes_constants.is_container", lambda: False)
-    monkeypatch.setattr("hermes_cli.config.is_managed", lambda: False)
-    monkeypatch.setattr(gateway, "_service_mgmt_blocked", lambda: False)
-    monkeypatch.setattr(gateway, "_service_backend", lambda: "windows")
-    monkeypatch.setattr(store, "_python", lambda: r"C:\Program Files\WindowsApps\Nous.Hermes\python.exe")
-    monkeypatch.setattr(store, "is_packaged_program", lambda _p: True)
-
-    monkeypatch.setattr(store, "logon_program", lambda _p: r"C:\Users\u\AppData\Local\Microsoft\WindowsApps\hermes.exe")
-    assert setup_service.service_unavailable_reason() is None
-
-    def _raise_unavailable(_p):
-        raise store.AliasUnavailable("alias off")
-
-    monkeypatch.setattr(store, "logon_program", _raise_unavailable)
-    assert setup_service.service_unavailable_reason() == "alias_unavailable"
 
 
 @pytest.mark.platforms("linux")
