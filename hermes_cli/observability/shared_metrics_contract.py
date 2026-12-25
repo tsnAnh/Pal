@@ -763,18 +763,11 @@ DESKTOP_ONBOARDING_EVENTS = frozenset({"abandoned", "completed", "reached"})
 DESKTOP_MODE_USE_MARK = DESKTOP_MODE_USE_METRIC = "hermes.desktop.mode_use"
 DESKTOP_MODES = frozenset({"bots", "sessions"})
 DESKTOP_ACTIVE_MINUTES_BUCKETS = frozenset({"0", "lt_5m", "5m_to_30m", "30m_to_2h", "2h_to_6h", "gte_6h"})
-_DESKTOP_ACTIVE_THRESHOLDS = ((300_000, "lt_5m"), (1_800_000, "5m_to_30m"), (7_200_000, "30m_to_2h"), (21_600_000, "2h_to_6h"))
-
-
-def desktop_active_minutes_bucket(active_ms: Any) -> str:
-    """Bucket a day's active time in one Desktop mode; nothing measurable reads 0."""
-    value = _non_negative_number(active_ms) or 0
-    return "0" if value <= 0 else _bucket(value, _DESKTOP_ACTIVE_THRESHOLDS, "gte_6h")
 # ---- end v5 desktop ----
 
 # ---- v5 desktop actions ----
 # Dislike signals, each naming its target from a closed set (setting keys are DEFAULT_CONFIG leaf
-# paths, checked against the live schema by shared_metrics_desktop and shape-checked here).
+# paths, shape-checked here).
 DESKTOP_DISLIKE_MARK = DESKTOP_DISLIKE_METRIC = "hermes.desktop.dislike"
 DESKTOP_FLOW_IDS = frozenset({
     "command_palette", "free_tier_sign_in", "keybind_capture", "model_picker", "project_create", "provider_oauth",

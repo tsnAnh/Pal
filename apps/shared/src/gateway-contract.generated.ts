@@ -1495,100 +1495,6 @@ export interface SharedMetricsUpdateRunParams {
 export interface SharedMetricsUpdateRunResult {
   ok: boolean
 }
-/** ``area`` is a Desktop surface id (``command_palette``, ``terminal_pane``, ``settings_<view>`` …); the backend collapses anything outside its closed set to ``other``. */
-export interface SharedMetricsDesktopFeatureUseParams {
-  profile?: string | null
-  area: string
-}
-export interface OkResult {
-  ok?: boolean
-}
-/** A Desktop friction kind and its code-defined detail (e.g. limit_card_shown / free_plan_limit). Both are checked against the shared metrics vocabulary; never send message text. */
-export interface SharedMetricsDesktopFrictionParams {
-  profile?: string | null
-  kind: string
-  detail: string
-}
-/** ``step`` a Desktop first-run step id; ``event`` reached|completed|abandoned. */
-export interface SharedMetricsDesktopOnboardingParams {
-  profile?: string | null
-  step: string
-  event: string
-}
-export interface SharedMetricsDesktopOnboardingResult {
-  ok?: boolean
-  recorded: boolean
-}
-/** ``signal`` quick_close|cancelled|setting_off_default|rage_click|undo|feature_disabled; ``target`` a closed code-defined id for that signal (area, flow, action, undo path, feature toggle); ``setting`` a config key for setting_off_default only (the value is never sent — the backend compares it to the default). */
-export interface SharedMetricsDesktopDislikeParams {
-  profile?: string | null
-  signal: string
-  target?: string
-  setting?: string | null
-}
-/** One finished UTC day of Desktop use, aggregated on the client. ``day`` (YYYY-MM-DD) only latches a resend and is never recorded; the raw counts are bucketed by the backend. */
-export interface SharedMetricsDesktopDailyParams {
-  profile?: string | null
-  day: string
-  bot_count?: number
-  modes?: SharedMetricsDesktopModeDay[]
-  actions?: SharedMetricsDesktopActionDay[]
-}
-export interface SharedMetricsDesktopModeDay {
-  mode: 'bots' | 'sessions'
-  active_ms?: number
-  messages_sent?: number
-}
-export interface SharedMetricsDesktopActionDay {
-  action: string
-  via: 'click' | 'menu' | 'palette' | 'shortcut' | 'state'
-  count: number
-}
-export interface SharedMetricsDesktopDailyResult {
-  recorded: boolean
-}
-/** One finished UTC day's long-frame histogram and visible window time, aggregated on the client. ``day`` (YYYY-MM-DD) only latches a resend and is never recorded. */
-export interface SharedMetricsDesktopLongFramesParams {
-  profile?: string | null
-  day: string
-  frames?: SharedMetricsDesktopLongFrameCount[]
-  visible_ms?: number
-  desktop_os?: 'linux' | 'macos' | 'windows' | null
-}
-/** Long animation frames counted in one duration bucket while the window was visible. */
-export interface SharedMetricsDesktopLongFrameCount {
-  bucket: '50ms_to_100ms' | '100ms_to_250ms' | '250ms_to_1s' | '1s_to_5s' | 'gte_5s'
-  count: number
-}
-/** One finished UTC day of machine connections, aggregated on the client. ``day`` (YYYY-MM-DD) only latches a resend and is never recorded; the backend buckets every count. */
-export interface SharedMetricsDesktopConnectionsParams {
-  profile?: string | null
-  day: string
-  inventory?: SharedMetricsDesktopConnectionInventory
-  used_kinds?: ('cloud' | 'local' | 'remote' | 'ssh')[]
-  used_count?: number
-  switches?: SharedMetricsDesktopConnectionSwitch[]
-}
-/** Counts read from the saved-connection registry when the day is reported; no label, host, URL or id. */
-export interface SharedMetricsDesktopConnectionInventory {
-  saved_ssh?: number
-  saved_remote?: number
-  saved_cloud?: number
-  distinct_backends?: number
-  primary_kind?: 'cloud' | 'local' | 'remote' | 'ssh' | 'unknown'
-  launch_mode?: 'last_used' | 'primary' | 'unknown'
-  token_auth?: number
-  oauth_auth?: number
-  cloud_synced?: number
-  cloud_manual?: number
-  access_headers?: number
-}
-export interface SharedMetricsDesktopConnectionSwitch {
-  kind: 'cloud' | 'local' | 'remote' | 'ssh'
-  trigger: 'launch' | 'switch'
-  outcome: 'failed_activate' | 'failed_dial' | 'failed_sign_in' | 'ok' | 'timed_out'
-  count: number
-}
 export interface ModelOptionsParams {
   profile?: string | null
   picker_usage?: boolean
@@ -3404,6 +3310,9 @@ export interface BotRelayReplyParams {
   reply?: string | null
   error?: string | null
   reason?: string | null
+}
+export interface OkResult {
+  ok?: boolean
 }
 /** ``profile`` is the SENDER bot; it routes the call to that profile's connection. */
 export interface BotDeliveryListParams {
@@ -9681,20 +9590,6 @@ export interface RpcMethods {
   'setup.runtime_check': { params: SetupRuntimeCheckParams; result: SetupRuntimeCheckResult }
   /** Loose provider check: is ANY provider auth state discoverable for the (launch or named) profile. */
   'setup.status': { params: ProfileParams; result: SetupStatusResult }
-  /** Record one finished Desktop day of saved connections and connect outcomes; recorded=false keeps it. */
-  'shared_metrics.desktop_connections': { params: SharedMetricsDesktopConnectionsParams; result: SharedMetricsDesktopDailyResult }
-  /** Record one finished Desktop day (mode use + button presses); recorded=false keeps it for a retry. */
-  'shared_metrics.desktop_daily': { params: SharedMetricsDesktopDailyParams; result: SharedMetricsDesktopDailyResult }
-  /** Count one Desktop dislike signal (fire-and-forget; capped per signal per day; a no-op unless on). */
-  'shared_metrics.desktop_dislike': { params: SharedMetricsDesktopDislikeParams; result: OkResult }
-  /** Count one Desktop area used today (fire-and-forget; once per area per UTC day; a no-op unless on). */
-  'shared_metrics.desktop_feature_use': { params: SharedMetricsDesktopFeatureUseParams; result: OkResult }
-  /** Count one Desktop friction event (fire-and-forget; capped per day; a no-op unless on). */
-  'shared_metrics.desktop_friction': { params: SharedMetricsDesktopFrictionParams; result: OkResult }
-  /** Record one finished Desktop day's long-frame histogram (uncapped); recorded=false keeps it for a retry. */
-  'shared_metrics.desktop_long_frames': { params: SharedMetricsDesktopLongFramesParams; result: SharedMetricsDesktopDailyResult }
-  /** Count one Desktop first-run step transition, once per step+event; recorded=false keeps it for a retry. */
-  'shared_metrics.desktop_onboarding': { params: SharedMetricsDesktopOnboardingParams; result: SharedMetricsDesktopOnboardingResult }
   /** Write both shared-metrics opt-ins at once (send requires collection) and reconcile consent windows. */
   'shared_metrics.set': { params: SharedMetricsSetParams; result: SharedMetricsConsentResult }
   /** Count one user-typed slash command (fire-and-forget; a no-op unless shared metrics are on). */
@@ -10128,13 +10023,6 @@ export const RPC_METHODS = [
   'session.workspace.move',
   'setup.runtime_check',
   'setup.status',
-  'shared_metrics.desktop_connections',
-  'shared_metrics.desktop_daily',
-  'shared_metrics.desktop_dislike',
-  'shared_metrics.desktop_feature_use',
-  'shared_metrics.desktop_friction',
-  'shared_metrics.desktop_long_frames',
-  'shared_metrics.desktop_onboarding',
   'shared_metrics.set',
   'shared_metrics.slash_command',
   'shared_metrics.startup_latency',
