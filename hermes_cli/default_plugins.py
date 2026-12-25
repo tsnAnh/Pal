@@ -53,12 +53,6 @@ _INSTALLED_KEY = "_default_plugins_installed"
 _BACKOFF = "default-plugins"  # memory_provider_migration failure-stamp name, in the default home
 
 
-def _is_remote_config_backend(home: Optional[Path] = None) -> bool:
-    """Whether the configured config backend is remote, checked without network I/O."""
-    from hermes_cli.env_loader import selected_config_backend_name
-    return selected_config_backend_name(home) == "remote"
-
-
 def _live_catalog_unreachable() -> bool:
     """True when the live catalog fetch failed (empty/None OR fell back to an expired stale cache)."""
     from hermes_cli.plugin_catalog import fetch_live_catalog, live_fetch_recently_failed
@@ -824,11 +818,7 @@ def step_install_default_plugins() -> dict:
     from pm.environments import dependency_home_root
     from pm.plugins_state import dependency_homes
     try:
-        if _is_remote_config_backend():
-            return {"ok": True, "skipped": "remote-config-backend"}
         homes = list(dependency_homes())
-        if any(_is_remote_config_backend(home) for home in homes):
-            return {"ok": True, "skipped": "remote-config-backend"}
         policies = {home: fetch_policy(home) for home in homes}
         if homes and all(policy == "denied" for policy in policies.values()):
             return {"ok": True, "skipped": "lazy-installs-disabled"}
