@@ -93,3 +93,23 @@ async def test_a_wake_that_fails_is_offered_again_and_lands_once(bots, listener,
     await status(connection, first)
     assert len(listener.woken) == 1
     assert SECRET not in caplog.text
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize('where', ['environment', 'dotenv'])
+async def test_the_wake_reaches_a_listener_whose_port_is_set_only_by_webhook_port(bots, listener, port, monkeypatch, where):
+    write_profile_config(bots.root, 'model:\n  default: launch-model\nplugins:\n  enabled: [problem-wake]\n'
+                         'platforms:\n  webhook:\n    enabled: true\n    extra: {host: 127.0.0.1}\n')
+    if where == 'environment':
+        monkeypatch.setenv('WEBHOOK_PORT', str(port))
+    else:
+        monkeypatch.delenv('WEBHOOK_PORT', raising=False)
+        (bots.root / '.env').write_text(f'WEBHOOK_PORT={port}\n')
+    connection = owner(bots)
+    first = await sent(connection, problem=PROBLEM)
+    subscribe(bots)
+    await listener.start()
+    await status(connection, first)
+    assert listener.woken == [PROMPT.replace('{report}', str(first))]
+    await status(connection, first)
+    assert len(listener.woken) == 1
