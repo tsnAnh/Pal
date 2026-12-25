@@ -192,11 +192,6 @@ public enum SheetHeaderStyle: Sendable {
     public var trailingFollowsTitle: Bool { self != .standard }
 }
 
-public enum SheetSurface: Sendable {
-    case grouped
-    case canvas
-}
-
 public struct SheetChrome<Trailing: View, Content: View>: View {
     public let title: String?
     public let leading: SheetLeadingButton
@@ -241,9 +236,7 @@ public struct SheetChrome<Trailing: View, Content: View>: View {
         self.content = content()
     }
 
-    private var background: Color {
-        Color(surface == .grouped ? theme.palette.sheetBackground : theme.palette.canvas)
-    }
+    private var background: Color { surface.color(in: theme.palette) }
 
     @Environment(\.sheetChromeHostedInNavigation) private var hostedInNavigation
 

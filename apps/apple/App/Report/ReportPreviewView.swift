@@ -19,7 +19,8 @@ struct ReportPreviewContent: View {
 
     var body: some View {
         SheetChrome(
-            title: ReportCopy.previewTitle, leading: .back, accessibilityIdentifier: "reportPreview", leadingText: String(localized: "Back"), onLeading: back,
+            title: ReportCopy.previewTitle, leading: .back, surface: .soft, accessibilityIdentifier: "reportPreview",
+            leadingText: String(localized: "Back"), onLeading: back,
             content: {
                 ReportScroll {
                     timeline
@@ -38,7 +39,7 @@ struct ReportPreviewContent: View {
 
     @ViewBuilder
     private var timeline: some View {
-        SettingsCard(identifier: "reportPreviewRows") {
+        ReportCard(identifier: "reportPreviewRows") {
             if let preview {
                 if preview.rows.isEmpty {
                     ReportFactRow(title: String(localized: "Nothing recorded yet"), text: String(localized: "Pal keeps the last two minutes of what happened."))

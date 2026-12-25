@@ -43,12 +43,28 @@ struct ReportThumbnail: View {
     }
 }
 
-struct ReportRows<Content: View>: View {
+struct ReportCard<Content: View>: View {
     let identifier: String
     @ViewBuilder let content: Content
 
     var body: some View {
         SettingsCard(identifier: identifier) { content }
+        #if os(macOS)
+            .overlay {
+                RoundedRectangle(cornerRadius: 12, style: .continuous)
+                    .strokeBorder(PalTokens.cardHairline, lineWidth: 1)
+                    .allowsHitTesting(false)
+            }
+        #endif
+    }
+}
+
+struct ReportRows<Content: View>: View {
+    let identifier: String
+    @ViewBuilder let content: Content
+
+    var body: some View {
+        ReportCard(identifier: identifier) { content }
             .environment(\.groupedCardDividers, true)
     }
 }

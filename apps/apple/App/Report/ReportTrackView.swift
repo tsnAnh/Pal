@@ -28,7 +28,7 @@ struct ReportTrackContent: View {
 
     var body: some View {
         SheetChrome(
-            title: ReportCopy.trackTitle(number: report.delivery.number), accessibilityIdentifier: "reportTrack",
+            title: ReportCopy.trackTitle(number: report.delivery.number), surface: .soft, accessibilityIdentifier: "reportTrack",
             leadingAccessibilityIdentifier: "reportTrackClose", leadingText: String(localized: "Close"), onLeading: close,
             content: {
                 ReportScroll {
@@ -36,7 +36,7 @@ struct ReportTrackContent: View {
                     if let workaround = progress.workaround, !workaround.isEmpty {
                         ReportNote(identifier: "reportWorkaround", lead: String(localized: "Workaround:") + " ", text: workaround)
                     }
-                    SettingsCard(identifier: "reportSteps") {
+                    ReportCard(identifier: "reportSteps") {
                         VStack(alignment: .leading, spacing: 14) {
                             ForEach(progress.steps, id: \.step) { line in ReportStepRow(line: line) }
                         }
@@ -44,7 +44,7 @@ struct ReportTrackContent: View {
                         .padding(.vertical, 12)
                         .frame(maxWidth: .infinity, alignment: .leading)
                     }
-                    SettingsCard(identifier: "reportSummary") {
+                    ReportCard(identifier: "reportSummary") {
                         VStack(alignment: .leading, spacing: PalMetrics.rowTextSpacing) {
                             Text(report.sentence)
                                 .hermesText(.rowTitle)

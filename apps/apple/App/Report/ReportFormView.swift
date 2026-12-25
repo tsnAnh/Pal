@@ -24,7 +24,7 @@ struct ReportFormView: View {
 
     private var screen: some View {
         SheetChrome(
-            title: ReportCopy.formTitle, accessibilityIdentifier: "reportForm", leadingAccessibilityIdentifier: leadingIdentifier,
+            title: ReportCopy.formTitle, surface: .soft, accessibilityIdentifier: "reportForm", leadingAccessibilityIdentifier: leadingIdentifier,
             leadingText: String(localized: "Cancel"),
             onLeading: { model.cancel() },
             content: {
@@ -103,7 +103,7 @@ struct ReportFormBody: View {
     }
 
     private var sentence: some View {
-        SettingsCard(identifier: "reportSentenceCard") {
+        ReportCard(identifier: "reportSentenceCard") {
             ZStack(alignment: .topLeading) {
                 Text(model.sentence.isEmpty ? " " : model.sentence + " ")
                     .hermesText(.rowTitle)

@@ -58,6 +58,8 @@ enum PalSwatches {
     static let content = PalSwatch(dark: (0x121212, 1), light: (0xFCFCFC, 1))
     static let elevated = PalSwatch(dark: (0x1F1F1F, 1), light: (0xFFFFFF, 1))
     static let control = PalSwatch(dark: (0x272727, 1), light: (0xF0F0F0, 1))
+    static let sheetSoft = PalSwatch(dark: (0x121212, 1), light: (0xF5F5F5, 1))
+    static let cardHairline = PalSwatch(dark: (0x2D2D2D, 1), light: (0xECECEC, 1))
 
     static let textPrimary = PalSwatch(dark: (0xEDEDED, 1), light: (0x1C1C1C, 1))
     static let textSecondary = PalSwatch(dark: (0xA8A8A8, 1), light: (0x646464, 1))
@@ -92,6 +94,8 @@ public enum PalTokens {
     public static let content = PalSwatches.content.color
     public static let elevated = PalSwatches.elevated.color
     public static let control = PalSwatches.control.color
+    public static let sheetSoft = PalSwatches.sheetSoft.color
+    public static let cardHairline = PalSwatches.cardHairline.color
 
     public static let textPrimary = PalSwatches.textPrimary.color
     public static let textSecondary = PalSwatches.textSecondary.color
