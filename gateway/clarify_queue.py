@@ -59,7 +59,7 @@ _ORIGIN_LABELS = {
     Origin.BOT: "a turn another bot started", Origin.CRON: "a scheduled job", Origin.WEBHOOK: "a webhook",
     Origin.CHILD: "a delegated task", Origin.OTHER: "a turn with no chat the owner could answer in",
 }
-_WEBHOOK_ORIGINS = frozenset({"webhook", "msgraph_webhook"})
+_WEBHOOK_ORIGINS = frozenset({"webhook"})
 _POST_PENDING = frozenset({"queued", "claimed"})
 _NAME_LIMIT = 200
 

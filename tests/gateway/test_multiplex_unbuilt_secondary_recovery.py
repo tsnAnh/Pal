@@ -14,6 +14,7 @@ import gateway.run as gateway_run
 from gateway.run_adapters_recovery import _adapter_unavailable_message
 from tests.waiting import async_wait_until
 from gateway.config import GatewayConfig, Platform, PlatformConfig
+from tests.gateway import port_binder_plugin
 from tests.gateway.test_multiplex_adapter_registry import (
     _install_secondary_reconnect_context,
     _SecondaryRecoveryAdapter,
@@ -59,9 +60,8 @@ def _install_none_buildable_context(monkeypatch, runner, platform):
     """Secondary restart for a platform whose creation returns None and cannot heal without a
     config change (a builtin whose probe fails).
 
-    The platform must be a real builtin (``_BUILTIN_ADAPTERS``: API_SERVER, WEBHOOK,
-    MSGRAPH_WEBHOOK): a bundled plugin platform such as SIGNAL is exactly the case that now
-    classifies as healable once its registration is gone.
+    The platform is a real builtin (``_BUILTIN_ADAPTERS``) or a registered plugin: a plugin platform
+    whose registration is gone is exactly the case that classifies as healable.
     """
     _install_secondary_reconnect_context(monkeypatch, runner, _SecondaryRecoveryAdapter())
     monkeypatch.setattr(
@@ -130,20 +130,21 @@ class TestSecondaryAdapterUnavailableRecovery:
 
     @pytest.mark.asyncio
     async def test_unhealable_none_is_not_queued(self, monkeypatch):
-        """A builtin whose probe fails needs a config change: no slot, no retry storm."""
+        """A registered platform that builds no adapter needs a config change: no slot, no retry storm."""
         runner = _secondary_recovery_runner()
         built = []
-        _install_none_buildable_context(monkeypatch, runner, Platform.MSGRAPH_WEBHOOK)
-        monkeypatch.setattr(
-            runner, "_create_adapter", lambda platform, config: built.append(platform) or None
-        )
+        with port_binder_plugin.registered() as binder:
+            _install_none_buildable_context(monkeypatch, runner, binder)
+            monkeypatch.setattr(
+                runner, "_create_adapter", lambda platform, config: built.append(platform) or None
+            )
 
-        connected = await runner._start_one_profile_adapters(
-            "reviewer", "/tmp/reviewer", {}
-        )
+            connected = await runner._start_one_profile_adapters(
+                "reviewer", "/tmp/reviewer", {}
+            )
 
         assert connected == 0
-        assert built == [Platform.MSGRAPH_WEBHOOK]
+        assert built == [binder]
         assert list(runner._background_tasks) == []
         assert runner._profile_failed_platforms == {}
 
@@ -151,11 +152,11 @@ class TestSecondaryAdapterUnavailableRecovery:
     async def test_attempt_classifies_healable_none_as_retryable(self, monkeypatch):
         """``(None, False)`` keeps the slot; ``(None, None)`` still gives up."""
         runner = _secondary_recovery_runner()
-        _install_none_buildable_context(monkeypatch, runner, Platform.MSGRAPH_WEBHOOK)
+        _install_none_buildable_context(monkeypatch, runner, Platform.WEBHOOK)
         monkeypatch.setattr(runner, "_create_adapter", lambda platform, config: None)
 
         assert await runner._secondary_reconnect_attempt(
-            "reviewer", Platform.MSGRAPH_WEBHOOK
+            "reviewer", Platform.WEBHOOK
         ) == (None, None)
 
         _install_plugin_platform_context(

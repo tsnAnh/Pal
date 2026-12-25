@@ -67,7 +67,7 @@ _SKILL_MULTI_HYPHEN = re.compile(r"-{2,}")
 SKILL_COMMAND_DENY: frozenset[str] = frozenset({
     "actual-setup", "antigravity-cli", "claude-code", "godmode", "hermes-agent", "hermes-agent-skill-authoring",
     "hermes-s6-container-supervision", "mcp-oauth-remote-gateway", "mcporter", "stripe-link-cli",
-    "teams-meeting-pipeline", "telephony", "web-pentest", "apple-notes", "apple-reminders", "box",
+    "telephony", "web-pentest", "apple-notes", "apple-reminders", "box",
     "docker-management", "email-inbox-triage", "github", "google-workspace", "here-now", "himalaya",
     "memento-flashcards", "siyuan", "stripe-projects", "unbroker", "xurl",
 })

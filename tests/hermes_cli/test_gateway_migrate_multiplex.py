@@ -18,6 +18,7 @@ import pytest
 import hermes_constants
 from gateway.status import get_process_start_time
 from hermes_cli import gateway_migrate as gm
+from tests.gateway import port_binder_plugin
 from hermes_cli import update_cmd_fleet, update_cmd_fleet_verify as fleet_verify, update_cmd_posix_pause, update_receipt
 
 # Captured before any fixture fakes the seam: the one test that drives the real service leg.
@@ -427,6 +428,15 @@ def test_a_plugin_only_the_secondary_installed_moves_onto_the_listener(fleet):
     assert any("seamcb" in n and "/p/ops/" in n for n in plan.notices), plan.notices
 
 
+def _fresh_plugin_plan():
+    from hermes_cli.plugins import _reset_plugin_managers_for_tests
+    _reset_plugin_managers_for_tests()
+    try:
+        return gm.build_migration_plan()
+    finally:
+        _reset_plugin_managers_for_tests()
+
+
 def test_a_secondary_port_binder_needs_a_default_listener(fleet):
     """Its /p/<profile>/ app hangs off the default's api_server/webhook: with neither enabled on the
     default, folding a secondary whose own gateway serves it today is refused (it would be served
@@ -435,17 +445,18 @@ def test_a_secondary_port_binder_needs_a_default_listener(fleet):
         "DISCORD_BOT_TOKEN=ops-discord-333333\n",
         encoding="utf-8")
     (fleet.root / "profiles/ops/config.yaml").write_text(
-        "platforms:\n  msgraph_webhook:\n    enabled: true\n    extra:\n      client_state: ops-client-state\n", encoding="utf-8")
-    plan = gm.build_migration_plan()
-    assert any("msgraph_webhook" in b and "api_server" in b for b in plan.blockers), plan.blockers
+        "plugins:\n  enabled: [porthook]\nplatforms:\n  porthook:\n    enabled: true\n", encoding="utf-8")
+    port_binder_plugin.install(fleet.root / "profiles/ops")
+    plan = _fresh_plugin_plan()
+    assert any("porthook" in b and "api_server" in b for b in plan.blockers), plan.blockers
 
     (fleet.root / ".env").write_text(
         "TELEGRAM_BOT_TOKEN=111111:default-token\nAPI_SERVER_KEY=default-api-key-abcdef\n", encoding="utf-8")
     (fleet.root / "config.yaml").write_text(
         "model:\n  default: x\nplatforms:\n  api_server:\n    enabled: true\n", encoding="utf-8")
-    plan = gm.build_migration_plan()
-    assert not any("msgraph_webhook" in b for b in plan.blockers), plan.blockers
-    assert any("msgraph_webhook" in n and "/p/ops/" in n for n in plan.notices), plan.notices
+    plan = _fresh_plugin_plan()
+    assert not any("porthook" in b for b in plan.blockers), plan.blockers
+    assert any("porthook" in n and "/p/ops/" in n for n in plan.notices), plan.notices
 
 
 def test_serves_profile_prefix_is_read_from_adapter_classes():
@@ -454,10 +465,6 @@ def test_serves_profile_prefix_is_read_from_adapter_classes():
     assert APIServerAdapter.serves_profile_prefix and WebhookAdapter.serves_profile_prefix
     assert gm.platform_serves_profile_prefix("api_server") is True
     assert gm.platform_serves_profile_prefix("webhook") is True
-    # Every adapter that binds through shared_ingress.bind_listener is served at /p/<profile>/
-    # for a secondary, so migrate must report it as a notice, never a blocker.
-    for platform in ("msgraph_webhook",):
-        assert gm.platform_serves_profile_prefix(platform) is True, platform
     # An outbound-only adapter never declares it (and never needs to).
     assert gm.platform_serves_profile_prefix("telegram") is False
 

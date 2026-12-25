@@ -31,7 +31,7 @@ _HOST_ENV_PREFIXES = ("NOUS_", "HERMES_", "TOOL_GATEWAY_")
 _HOST_ENV_NAMES = frozenset({"API_SERVER_KEY"})
 
 # Inbound HTTP endpoints, not bots: two agents can serve them at once, and the API server is the host's.
-_NOT_BOTS = frozenset({"api_server", "webhook", "msgraph_webhook", "local"})
+_NOT_BOTS = frozenset({"api_server", "webhook", "local"})
 
 
 def host_env_key(name: str) -> bool:

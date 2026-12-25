@@ -160,7 +160,7 @@ def is_qwen_model(model: str) -> bool:
 AUTO_CACHE_TTL = "auto"
 MACHINE_PACED_SOURCES = frozenset({
     "subagent", "cron", "oneshot", "webhook", "kanban", "api", "api_server", "tool", "batch", "curator",
-    "a2a", "msgraph_webhook", "gateway_hygiene"})
+    "a2a", "gateway_hygiene"})
 
 
 def auto_cache_ttl_for_source(source: str | None) -> str:
