@@ -4,28 +4,46 @@ set -euo pipefail
 usage() {
   cat <<'USAGE'
 Usage: Scripts/testflight [--export-only] [--build-number N] [--crash-trial]
+                          [--asc-key-file P8 --asc-key-id ID --asc-issuer-id ID]
 
 Archives Pal for App Store distribution and uploads it to App Store Connect
 for TestFlight, signing with the Xcode account for team G94PJ7VQBJ.
 
   --export-only      write the signed .ipa to build/testflight/export instead of uploading
   --build-number N   CFBundleVersion to stamp (default: UTC yymmdd.HHMM)
+  --asc-key-file P8  sign and upload with an App Store Connect API key instead of the Xcode account;
+  --asc-key-id ID    all three --asc-* flags go together
+  --asc-issuer-id ID
   --crash-trial      compile in the crash and freeze triggers (<url scheme>://crash-trial/<kind>) for the owner's test build; never for a build that ships
+
+Exit status: 3 when the archive failed, 4 when the export or upload failed.
 USAGE
 }
 
 destination=upload
 crash_trial=""
 build_number="$(date -u +%y%m%d.%H%M)"
+auth=()
+asc_key_file=""
+asc_key_id=""
+asc_issuer_id=""
 while [[ $# -gt 0 ]]; do
   case "$1" in
     --export-only) destination=export; shift ;;
     --build-number) build_number="${2:?--build-number needs a value}"; shift 2 ;;
+    --asc-key-file) asc_key_file="${2:?--asc-key-file needs a file}"; shift 2 ;;
+    --asc-key-id) asc_key_id="${2:?--asc-key-id needs a value}"; shift 2 ;;
+    --asc-issuer-id) asc_issuer_id="${2:?--asc-issuer-id needs a value}"; shift 2 ;;
     --crash-trial) crash_trial=PAL_CRASH_TRIAL; shift ;;
     -h|--help) usage; exit 0 ;;
     *) echo "unknown argument: $1" >&2; usage >&2; exit 2 ;;
   esac
 done
+
+if [[ -n "$asc_key_file$asc_key_id$asc_issuer_id" ]]; then
+  [[ -n "$asc_key_file" && -n "$asc_key_id" && -n "$asc_issuer_id" ]] || { echo "--asc-key-file, --asc-key-id and --asc-issuer-id go together" >&2; exit 2; }
+  auth=(-authenticationKeyPath "$asc_key_file" -authenticationKeyID "$asc_key_id" -authenticationKeyIssuerID "$asc_issuer_id")
+fi
 
 ios_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 out="$ios_dir/build/testflight"
@@ -43,10 +61,11 @@ xcodebuild archive \
   -destination generic/platform=iOS \
   -archivePath "$archive" \
   -allowProvisioningUpdates \
+  ${auth[@]+"${auth[@]}"} \
   CURRENT_PROJECT_VERSION="$build_number" \
   PAL_CRASH_TRIAL="$crash_trial" \
   | tee "$out/archive.log" | grep -E "error:|warning: .*signing|ARCHIVE (SUCCEEDED|FAILED)" || true
-[[ -d "$archive" ]] || { echo "archive failed; see $out/archive.log" >&2; exit 1; }
+[[ -d "$archive" ]] || { echo "archive failed; see $out/archive.log" >&2; exit 3; }
 
 cat > "$options" <<PLIST
 <?xml version="1.0" encoding="UTF-8"?>
@@ -69,7 +88,8 @@ env PATH=/usr/bin:/bin:/usr/sbin:/sbin xcodebuild -exportArchive \
   -exportOptionsPlist "$options" \
   -exportPath "$out/export" \
   -allowProvisioningUpdates \
-  > "$out/export.log" 2>&1 || { tail -40 "$out/export.log" >&2; exit 1; }
+  ${auth[@]+"${auth[@]}"} \
+  > "$out/export.log" 2>&1 || { tail -40 "$out/export.log" >&2; exit 4; }
 
 tail -5 "$out/export.log"
 echo "build $build_number: $([[ $destination == upload ]] && echo "uploaded to App Store Connect" || echo "exported to $out/export")"

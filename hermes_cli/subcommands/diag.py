@@ -191,6 +191,32 @@ def _reproduce_problem(args: argparse.Namespace) -> int:
     return _problem_error(f"the replay failed: {replay.get('detail', '')}", 3)
 
 
+def _released_problem(args: argparse.Namespace) -> int:
+    from gateway import problem_release, problem_reports
+    try:
+        result = (problem_release.read_run(args.run) if args.run is not None
+                  else problem_release.parse(args.result.read_text(encoding="utf-8-sig")))
+    except (problem_release.ReleaseUnreadable, ValueError, subprocess.TimeoutExpired) as exc:
+        return _problem_error(f"cannot read the release: {exc}", 3)
+    code = 0
+    for number in result.reports:
+        if result.failed:
+            print(f"report {number}: {result.failed} failed after one retry, still fixing")
+            code = 4
+        elif (released := problem_reports.release(number, result.fix, result.builds)) is None:
+            print(f"report {number}: unknown or expired")
+            code = max(code, 1)
+        elif released.waiting:
+            print(f"report {number}: waiting for {', '.join(sorted(released.waiting))}")
+            code = max(code, 5)
+        elif released.state is problem_reports.State.NEW_BUILD:
+            print(f"report {number}: new build")
+        else:
+            print(f"report {number}: {released.state.value}, not fixing: no new build set")
+            code = max(code, 1)
+    return code
+
+
 def _problem_command(handler):
     def run(args: argparse.Namespace) -> int:
         from gateway.problem_reports import RedactionUnavailable
@@ -211,12 +237,20 @@ def _build_problem_parser(sub) -> None:
             ("show", _show_problem, "Print the masked report as JSON."),
             ("reproduce", _reproduce_problem, "Replay the report; only a red replay marks it reproduced. Exit 0 "
              "reproduced, 1 green, 2 cannot replay, 3 the replay failed."),
-            ("set", _set_problem, "Set the workaround, or the step after reproduced.")):
+            ("set", _set_problem, "Set the workaround, or the step after reproduced."),
+            ("released", _released_problem, "Set new build for every report a finished release run fixed, once "
+             "its builds cover every platform the report came from. Exit 4 when the release failed (reports stay "
+             "fixing), 5 when a platform is still missing.")):
         action = actions.add_parser(name, help=text, description=text)
-        action.add_argument("report", type=int)
+        if name != "released":
+            action.add_argument("report", type=int)
         action.set_defaults(func=_problem_command(handler))
         if name == "reproduce":
             action.add_argument("--tree", type=Path, required=True, help="Checkout of the reported app build.")
+        if name == "released":
+            source = action.add_mutually_exclusive_group(required=True)
+            source.add_argument("--run", type=int, help="Id of the finished release-fix run on GitHub.")
+            source.add_argument("--result", type=Path, help="A release result file (release-result.json).")
         if name == "set":
             action.add_argument("--state", choices=("fixing", "new-build"))
             action.add_argument("--workaround", help="What the sender can do now (secrets are masked).")
