@@ -110,7 +110,15 @@ def _assert_stays_inert(dash, imported, name):
     assert dash.listed().get(name, {"source": "bundled"})["source"] == "bundled"
 
 
-@pytest.mark.parametrize("bundled_owner", ["kanban"])
+@pytest.fixture
+def bundled_owner(tmp_path, monkeypatch):
+    root = tmp_path / "bundled-root"
+    _install(root, "board", "board", yaml_name="board")
+    (root / "plugins" / "board" / "dashboard" / "index.js").unlink()
+    monkeypatch.setenv("HERMES_BUNDLED_PLUGINS", str(root / "plugins"))
+    return "board"
+
+
 def test_unenabled_plugin_borrowing_a_bundled_plugins_name_stays_inert(dash, bundled_owner):
     """``harmless`` is installed but not on; its dashboard manifest says ``bundled_owner``, a bundled
     plugin the user enabled. Its backend never runs and the bundled plugin keeps its own entry."""
@@ -121,7 +129,7 @@ def test_unenabled_plugin_borrowing_a_bundled_plugins_name_stays_inert(dash, bun
     _assert_stays_inert(dash, imported, bundled_owner)
     entries = [p for p in web_server._get_dashboard_plugins() if p["name"] == bundled_owner]
     assert all(p["source"] == "bundled" for p in entries), entries
-    assert (bundled_owner == "kanban") == bool(entries)
+    assert entries
     rows = dash.hub_rows()
     assert rows["harmless"]["runtime_status"] == "inactive"
     owner_manifest = rows.get(bundled_owner, {}).get("dashboard_manifest")
@@ -408,16 +416,16 @@ def test_plugin_whose_dashboard_name_is_its_directory_behaves_as_before(dash, en
     assert ("same-name" in dash.listed()) is enabled
 
 
-def test_same_named_directory_still_overrides_the_bundled_plugin(dash):
-    imported = _install(dash.home, "kanban", "kanban", yaml_name="kanban")
-    _plugins(dash.home, enabled=["kanban"])
+def test_same_named_directory_still_overrides_the_bundled_plugin(dash, bundled_owner):
+    imported = _install(dash.home, bundled_owner, bundled_owner, yaml_name=bundled_owner)
+    _plugins(dash.home, enabled=[bundled_owner])
     dash.start()
 
     assert imported.exists()
-    assert dash.ping("kanban").json() == {"pong": "kanban"}
-    entry = next(p for p in web_server._get_dashboard_plugins() if p["name"] == "kanban")
+    assert dash.ping(bundled_owner).json() == {"pong": bundled_owner}
+    entry = next(p for p in web_server._get_dashboard_plugins() if p["name"] == bundled_owner)
     assert entry["source"] == "user"
-    assert dash.listed()["kanban"]["source"] == "user"
+    assert dash.listed()[bundled_owner]["source"] == "user"
 
 
 @pytest.mark.parametrize(("directory", "dashboard_name"), [("dash-alias", "alias-tab"), ("same-name", "same-name")])

@@ -1039,7 +1039,7 @@ class TestSharedBoardPaths:
 
 
 # ---------------------------------------------------------------------------
-# latest_summary / latest_summaries — surface task_runs.summary handoffs
+# latest_summary — surface task_runs.summary handoffs
 # ---------------------------------------------------------------------------
 
 
@@ -1517,21 +1517,6 @@ def test_default_spawn_pins_repo_root_on_module_worker_pythonpath(tmp_path, monk
     kbd._default_spawn(task, str(tmp_path / "ws"))
     assert captured["cmd"][-4:] == [sys.executable, "-P", "-m", "hermes_cli.kanban_worker_client"]
     assert captured["env"]["PYTHONPATH"].split(os.pathsep)[0] == root
-
-
-# ---------------------------------------------------------------------------
-# task_age — guard against corrupt timestamp values
-#
-# The Task dataclass declares ``created_at: int`` but rows come from sqlite
-# without coercion at the boundary. A row that ever held a non-int (e.g. an
-# unsubstituted ``'%s'`` from a logged format string, ``None``, an arbitrary
-# string, or a float-as-string) used to crash ``task_age`` with ``ValueError``
-# and turn ``GET /api/plugins/kanban/board`` into a 500 because the dashboard
-# calls ``task_age`` unguarded for every task in the response.
-#
-# After the fix, ``_safe_int`` returns ``None`` on bad input and ``task_age``
-# degrades gracefully (per-field ``None`` rather than a hard crash).
-# ---------------------------------------------------------------------------
 
 
 # ---------------------------------------------------------------------------

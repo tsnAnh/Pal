@@ -107,3 +107,20 @@ def test_create_task_explicit_scratch_beats_board(fresh_home, tmp_path):
         assert (default.workspace_kind, default.project_id) == ("worktree", proj_id)
     finally:
         conn.close()
+
+
+def test_board_scoped_to_another_agents_project_keeps_it_for_tasks(fresh_home, tmp_path):
+    agent_home = fresh_home / "profiles" / "research"
+    agent_home.mkdir(parents=True)
+    (agent_home / "config.yaml").write_text("{}\n")
+    repo = tmp_path / "grant-repo"
+    repo.mkdir()
+    with pdb.connect_closing(db_path=agent_home / "projects.db") as pconn:
+        proj_id = pdb.create_project(pconn, name="Grant proposal", primary_path=str(repo))
+
+    kb.create_board("grant", project_id=proj_id, project_profile="research", default_workdir=str(repo))
+    with kbc.connect_closing(board="grant") as conn:
+        task = kb.get_task(conn, kb.create_task(conn, title="draft budget", board="grant"))
+
+    assert (task.project_id, task.workspace_kind) == (proj_id, "worktree")
+    assert task.workspace_path.startswith(str(repo))

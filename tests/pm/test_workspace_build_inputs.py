@@ -264,9 +264,9 @@ def test_member_uv_lock_travels_with_its_member(tmp_path):
 
 
 def test_nested_dist_travels_but_root_dist_stays_out(tmp_path):
-    """Bundled dashboard plugins ship a tracked dashboard/dist/ the snapshot's code serves."""
+    """A bundled plugin's tracked dashboard/dist/ travels with the snapshot."""
     core = tmp_path / "core"
-    bundle = core / "plugins" / "kanban" / "dashboard" / "dist"
+    bundle = core / "plugins" / "sample" / "dashboard" / "dist"
     bundle.mkdir(parents=True)
     (core / "dist").mkdir()
     (core / "pyproject.toml").write_text(
@@ -280,7 +280,7 @@ def test_nested_dist_travels_but_root_dist_stays_out(tmp_path):
     destination = tmp_path / "stage"
     workspace._copy_core_inputs(core, destination)
 
-    assert (destination / "plugins/kanban/dashboard/dist/index.js").read_text(encoding="utf-8") == "ENTRY\n"
+    assert (destination / "plugins/sample/dashboard/dist/index.js").read_text(encoding="utf-8") == "ENTRY\n"
     assert not (destination / "dist").exists(), "root build output never enters the snapshot"
 
 

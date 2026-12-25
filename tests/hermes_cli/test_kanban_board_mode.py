@@ -1,6 +1,5 @@
 from __future__ import annotations
 
-import importlib.util
 import json
 import subprocess
 import threading
@@ -133,18 +132,6 @@ def test_run_daemon_tick_spawns_nothing_on_external_board(home, spawns):
     ticks: list = []
     kbd.run_daemon(interval=0.01, stop_event=stop, on_tick=lambda res: (ticks.append(res), stop.set()))
     assert len(ticks) == 1 and ticks[0].spawned == []
-    assert spawns == []
-
-
-def test_dashboard_dispatch_endpoint_spawns_nothing_on_external_board(home, spawns):
-    plugin_file = Path(__file__).resolve().parents[2] / "plugins" / "kanban" / "dashboard" / "plugin_api.py"
-    spec = importlib.util.spec_from_file_location("kanban_dashboard_board_mode_test", plugin_file)
-    module = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(module)
-    _seed("coord")
-    _external("coord")
-    payload = module.dispatch(dry_run=False, max_n=8, board="coord")
-    assert payload["spawned"] == []
     assert spawns == []
 
 

@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import contextlib
+import os
 import sqlite3
 from pathlib import Path
 
@@ -223,3 +224,42 @@ def test_healthy_fast_path_stays_lock_free(tmp_path, monkeypatch):
     with kbc.connect_closing(db_path):
         pass
     assert len(locks) == 1
+
+
+def test_warmed_path_is_not_reprobed(tmp_path, monkeypatch):
+    db_path = _default_board_db(tmp_path, monkeypatch)
+    with kbc.connect_closing(db_path):
+        pass
+
+    probes: list[Path] = []
+    real_probe = kbc._probe_for_corruption
+
+    def counting(path):
+        probes.append(path)
+        return real_probe(path)
+
+    monkeypatch.setattr(kbc, "_probe_for_corruption", counting)
+    for _ in range(3):
+        with kbc.connect_closing(db_path):
+            pass
+    assert probes == []
+
+
+def test_restoring_an_older_db_at_the_same_path_is_migrated(tmp_path, monkeypatch):
+    db_path = _default_board_db(tmp_path, monkeypatch)
+    with kbc.connect_closing(db_path) as conn:
+        kb.create_task(conn, title="kept")
+
+    snapshot = tmp_path / "older.db"
+    with contextlib.closing(sqlite3.connect(db_path)) as live:
+        live.execute(f"VACUUM INTO '{snapshot}'")
+    with contextlib.closing(sqlite3.connect(snapshot)) as old:
+        old.execute("DROP TABLE task_runs")
+        old.commit()
+    for suffix in ("-wal", "-shm"):
+        db_path.with_name(db_path.name + suffix).unlink(missing_ok=True)
+    os.replace(snapshot, db_path)
+
+    with kbc.connect_closing(db_path) as conn:
+        assert [task.title for task in kb.list_tasks(conn)] == ["kept"]
+    assert "task_runs" in _tables(db_path)

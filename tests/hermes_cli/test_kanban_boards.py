@@ -430,3 +430,8 @@ class TestBoardResurrection:
         assert meta["name"] == "My Board"
         assert "keepname" in [b["slug"] for b in kb.list_boards(include_archived=True)]
         assert "keepname" not in [b["slug"] for b in kb.list_boards(include_archived=False)]
+
+
+def test_default_board_cannot_be_removed():
+    with pytest.raises(ValueError, match="default"):
+        kb.remove_board("default")
