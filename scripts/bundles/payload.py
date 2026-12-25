@@ -16,9 +16,8 @@ if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
 
-# Snapshot dirs the sealed agent payload never reads. Tests, docs, CI definitions and contributor
-# attribution metadata never ship; the frontend/desktop sources and build
-# scripts are prebuilt by CI into staged products (AgentInputs.frontends) — a
+# Snapshot dirs the sealed agent payload never reads. Tests, docs and CI definitions never ship;
+# the frontend/desktop sources and build scripts are prebuilt by CI into staged products (AgentInputs.frontends) — a
 # sealed payload never re-enters the source-build graph (is_bundled_payload
 # routes updates to the channel updater), and linux_desktop_entry degrades to
 # the themed icon when apps/desktop/assets is absent. Excluded here means: not
@@ -26,7 +25,7 @@ if str(ROOT) not in sys.path:
 # (scripts/bundles/stage.py) needs its full tree and passes no exclusions.
 INERT_SNAPSHOT_DIRS = (
     "tests", "tests-js", "website", "evals", ".github", "nix", "docker",
-    "apps", "scripts", "contributors",
+    "apps", "scripts",
 )
 def _write_git_archive(repo: Path, ref: str, archive: Path, paths: list[str]) -> None:
     # git archive applies checkout eol conversion. Git for Windows sets
