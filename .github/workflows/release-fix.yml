@@ -147,3 +147,20 @@ jobs:
         with:
           name: release-result
           path: out/release-result.json
+
+  notify:
+    name: notify
+    needs: [gate, result]
+    if: always() && needs.gate.outputs.qualified == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@f548e57e544e1ff5a4c46bf1e1b8685f8e4a348a # v7.0.1
+        with:
+          ref: ${{ needs.gate.outputs.fix }}
+
+      - name: Tell the bot the release finished
+        env:
+          PROBLEM_RELEASE_URL: ${{ secrets.PROBLEM_RELEASE_URL }}
+          PROBLEM_RELEASE_SECRET: ${{ secrets.PROBLEM_RELEASE_SECRET }}
+        run: python3 -m scripts.problem_release notify --run "$GITHUB_RUN_ID"

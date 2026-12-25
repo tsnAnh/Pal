@@ -189,15 +189,12 @@ def test_a_malformed_result_is_refused(cli, tmp_path):
 
 
 def make_gh(run=None, pull=None, result=None):
-    calls = []
-
     def gh(*args):
-        calls.append(args)
         if args[:2] == ('api', 'repos/tsnAnh/Pal/actions/runs/9'):
-            return json.dumps({'path': '.github/workflows/release-fix.yml', 'event': 'pull_request',
-                               'status': 'completed', 'head_sha': FIX, 'pull_requests': [{'number': 5}], **(run or {})})
-        if args[:2] == ('api', 'repos/tsnAnh/Pal/pulls/5'):
-            return json.dumps({'merged': True, 'base': {'ref': 'main'}, 'merge_commit_sha': FIX, **(pull or {})})
+            return json.dumps({'path': '.github/workflows/release-fix.yml', 'event': 'pull_request', **(run or {})})
+        if args[:2] == ('api', f'repos/tsnAnh/Pal/commits/{FIX}/pulls'):
+            return json.dumps([{'merged_at': '2026-12-25T01:00:00Z', 'base': {'ref': 'main'}, 'merge_commit_sha': FIX,
+                                **(pull or {})}])
         if args[0] == 'run':
             Path(args[args.index('--dir') + 1], 'release-result.json').write_text(json.dumps(
                 result or {'fix': FIX, 'reports': [1], 'builds': {'mac': '1.2'}, 'failed': None}))
@@ -207,23 +204,32 @@ def make_gh(run=None, pull=None, result=None):
     return gh
 
 
-def test_a_finished_run_of_a_merged_fix_is_read():
+def test_a_run_of_a_merged_fix_is_read_even_while_its_last_job_still_runs():
     from gateway import problem_release
-    got = problem_release.read_run(9, make_gh())
+    got = problem_release.read_run(9, make_gh(run={'status': 'in_progress'}))
     assert (got.fix, got.reports, got.builds, got.failed) == (FIX, (1,), {'mac': '1.2'}, None)
 
 
 @pytest.mark.parametrize('gh', [
-    make_gh(pull={'merged': False}),
+    make_gh(pull={'merged_at': None}),
     make_gh(pull={'base': {'ref': 'dev'}}),
     make_gh(pull={'merge_commit_sha': 'c3' * 20}),
     make_gh(run={'path': '.github/workflows/other.yml'}),
     make_gh(run={'event': 'push'}),
-    make_gh(run={'status': 'in_progress'}),
-    make_gh(run={'pull_requests': []}),
-    make_gh(result={'fix': 'd4' * 20, 'reports': [1], 'builds': {}, 'failed': None}),
-], ids=['unmerged', 'other-base', 'other-merge', 'other-workflow', 'push', 'running', 'no-pull', 'foreign-fix'])
+], ids=['unmerged', 'other-base', 'other-merge', 'other-workflow', 'push'])
 def test_a_run_that_is_not_a_merged_fix_release_is_not_trusted(gh):
     from gateway import problem_release
     with pytest.raises(problem_release.ReleaseUnreadable):
         problem_release.read_run(9, gh)
+
+
+def test_the_note_a_bot_reads_with_a_report_gives_the_line_that_releases_its_fix(cli):
+    import re
+
+    from scripts.problem_release import fix_of
+    number = file_report(1)
+    note = json.loads(cli('show', str(number))[1])['note']
+    line = re.search(r'`(Problem-report: \d+)`', note)[1]
+    pull = {'merged': True, 'base': {'ref': 'main'}, 'body': f'Fixes it.\n\n{line}\n'}
+    assert fix_of(pull, ['apps/apple/App/A.swift', 'tests/replay/cases/x.json']).reports == (number,)
+    assert 'tests/replay/cases/' in note

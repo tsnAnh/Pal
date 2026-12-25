@@ -48,23 +48,19 @@ def parse(text: str) -> Result:
 
 
 def read_run(run_id: int, gh: Gh = _gh) -> Result:
-    """The result of a finished release-fix run, only when that run belongs to a merged pull request.
+    """The result of a release-fix run, only for a fix that merged into main and that this workflow built.
 
-    A run on an unmerged (or forked) pull request can upload an artifact of the same name; the merged pull request
-    whose merge commit the run built is what makes the artifact the project's own.
+    The route that wakes this carries an HMAC only the repository's own workflow holds, so a pull request from a
+    fork cannot send it; this still refuses a run of another workflow and a result whose fix is no merge into main.
     """
     run = json.loads(gh("api", f"repos/{REPO}/actions/runs/{run_id}"))
-    if run.get("path") != WORKFLOW or run.get("event") != "pull_request" or run.get("status") != "completed":
-        raise ReleaseUnreadable(f"run {run_id} is not a finished {WORKFLOW} run")
-    pulls = run.get("pull_requests") or []
-    if not pulls:
-        raise ReleaseUnreadable(f"run {run_id} belongs to no pull request of {REPO}")
-    pull = json.loads(gh("api", f"repos/{REPO}/pulls/{pulls[0]['number']}"))
-    if not pull.get("merged") or pull["base"]["ref"] != "main" or pull.get("merge_commit_sha") != run.get("head_sha"):
-        raise ReleaseUnreadable(f"run {run_id} did not build a merge into main")
+    if str(run.get("path", "")).split("@")[0] != WORKFLOW or run.get("event") != "pull_request":
+        raise ReleaseUnreadable(f"run {run_id} is not a {WORKFLOW} run")
     with tempfile.TemporaryDirectory(prefix="problem-release-") as scratch:
         gh("run", "download", str(run_id), "--repo", REPO, "--name", ARTIFACT, "--dir", scratch)
         result = parse((Path(scratch) / f"{ARTIFACT}.json").read_text(encoding="utf-8-sig"))
-    if result.fix != pull["merge_commit_sha"]:
-        raise ReleaseUnreadable(f"run {run_id} names a fix other than the one it merged")
+    pulls = json.loads(gh("api", f"repos/{REPO}/commits/{result.fix}/pulls"))
+    if not any(p.get("merged_at") and p["base"]["ref"] == "main" and p.get("merge_commit_sha") == result.fix
+               for p in pulls):
+        raise ReleaseUnreadable(f"run {run_id} names a fix that is no merge into main")
     return result

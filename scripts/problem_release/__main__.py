@@ -10,7 +10,7 @@ import time
 from collections.abc import Sequence
 from pathlib import Path
 
-from . import mac, testflight
+from . import mac, notify, testflight
 from .fix import fix_of
 from .proof import prove
 from .result import NAME, Result
@@ -110,35 +110,50 @@ def combine(args: argparse.Namespace) -> int:
     return 1 if failed else 0
 
 
+def run_notify(args: argparse.Namespace) -> int:
+    url, secret = os.environ.get("PROBLEM_RELEASE_URL", ""), os.environ.get("PROBLEM_RELEASE_SECRET", "")
+    if not url or not secret:
+        print("::error::the bot cannot be told: PROBLEM_RELEASE_URL and PROBLEM_RELEASE_SECRET are not set",
+              file=sys.stderr)
+        return 2
+    if not notify.post(url, secret, args.run):
+        print(f"::error::the bot did not take the news of run {args.run}", file=sys.stderr)
+        return 1
+    return 0
+
+
 def _parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(prog="python -m scripts.problem_release")
     sub = parser.add_subparsers(dest="command", required=True)
     one = sub.add_parser("gate", help="Decide from the merged pull request whether a report fix is released.")
     one.add_argument("--event", type=Path, required=True)
-    one.set_defaults(run=gate)
+    one.set_defaults(handler=gate)
     two = sub.add_parser("testflight", help="Build, upload and wait until the build can be installed.")
     two.add_argument("--asc-key-file", type=Path)
     two.add_argument("--asc-key-id")
     two.add_argument("--asc-issuer-id")
     two.add_argument("--out", type=Path, required=True)
-    two.set_defaults(run=run_testflight)
+    two.set_defaults(handler=run_testflight)
     three = sub.add_parser("mac", help="Wait for the Mac release that holds the fix.")
     three.add_argument("--fix", required=True)
     three.add_argument("--out", type=Path, required=True)
-    three.set_defaults(run=run_mac)
+    three.set_defaults(handler=run_mac)
     four = sub.add_parser("result", help="Join both platforms into the result the bot reads.")
     four.add_argument("--fix", required=True)
     four.add_argument("--reports", required=True)
     four.add_argument("--mac", type=Path, required=True)
     four.add_argument("--ios", type=Path, required=True)
     four.add_argument("--out", type=Path, required=True, help="Directory that receives release-result.json.")
-    four.set_defaults(run=combine)
+    four.set_defaults(handler=combine)
+    five = sub.add_parser("notify", help="Tell the bot's problem-release route that this run finished.")
+    five.add_argument("--run", type=int, required=True)
+    five.set_defaults(handler=run_notify)
     return parser
 
 
 def main(argv: Sequence[str] | None = None) -> int:
     args = _parser().parse_args(argv)
-    return args.run(args)
+    return args.handler(args)
 
 
 if __name__ == "__main__":
