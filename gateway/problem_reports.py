@@ -168,10 +168,13 @@ def submit(report: Report, *, root: Path | None = None) -> int:
             conn.execute("INSERT INTO groups (problem) VALUES (?)", (problem,)).lastrowid, 0)
         previous = conn.execute("SELECT state, workaround FROM reports WHERE group_id = ? ORDER BY number DESC LIMIT 1",
                                 (group_id,)).fetchone()
+        same_build = conn.execute("SELECT state FROM reports WHERE group_id = ? AND app_version = ? "
+                                  "ORDER BY number DESC LIMIT 1", (group_id, app_version)).fetchone()
         state, workaround = (previous["state"], previous["workaround"]) if previous else (State.RECEIVED, None)
         # "new build" is the fix only for a build already reported broken; an unseen one may be the fixed build.
-        if state == State.NEW_BUILD and not conn.execute(
-                "SELECT 1 FROM reports WHERE group_id = ? AND app_version = ?", (group_id, app_version)).fetchone():
+        if same_build:
+            state = same_build["state"]
+        elif state == State.NEW_BUILD:
             state = State.RECEIVED
         number = conn.execute(
             "INSERT INTO reports (key, received_at, group_id, joined, state, workaround, bytes, sentence, device, "

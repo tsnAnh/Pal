@@ -93,7 +93,10 @@ def test_the_workaround_and_each_step_reach_every_report_of_the_problem(cli, tmp
     assert (late.state, late.workaround) == ('new_build', seen.workaround)
     newer = problem_reports.status(file_report(4, app_version='1.0 (8)'))
     assert (newer.state, newer.workaround) == ('received', seen.workaround)
-    assert problem_reports.status(file_report(5, problem=None)).workaround is None
+    again = problem_reports.status(file_report(5))
+    assert (again.state, again.workaround) == ('new_build', seen.workaround)
+    assert problem_reports.status(file_report(6, app_version='1.0 (8)')).state == 'received'
+    assert problem_reports.status(file_report(7, problem=None)).workaround is None
 
 
 def test_a_green_replay_leaves_the_report_received(cli, tmp_path):
