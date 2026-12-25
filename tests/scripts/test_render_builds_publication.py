@@ -284,9 +284,7 @@ def test_channel_pages_emit_appinstaller_row_first_under_desktop_and_match_acros
         'files': [{'path': name, 'sha256': 'a' * 64} for name in file_names],
         'smoke_results': {'smoke-win32-x64': {'result': 'success'}},
     }
-    from_manifest = downloads_page.render_channel_page_from_manifest(
-        manifest, base, vm_proofs={'schema': 1, 'proofs': []},
-    )
+    from_manifest = downloads_page.render_channel_page_from_manifest(manifest, base)
     assets = downloads_page.parse_assets([rbt.r2.staging_key_for(archive, name) for name in file_names])
     rbt.write_channel_page(tag, assets, base, smoke_results=manifest['smoke_results'])
     from_writer = server.store[f'releases/{channel}/index.html'][0].decode()
@@ -364,9 +362,7 @@ def test_channel_pages_without_bundled_windows_assets_omit_appinstaller_even_wit
         'archive': archive,
         'files': [{'path': name, 'sha256': 'a' * 64} for name in file_names],
     }
-    from_manifest = downloads_page.render_channel_page_from_manifest(
-        manifest, base, vm_proofs={'schema': 1, 'proofs': []},
-    )
+    from_manifest = downloads_page.render_channel_page_from_manifest(manifest, base)
     assets = downloads_page.parse_assets([rbt.r2.staging_key_for(archive, name) for name in file_names])
     rbt.write_channel_page(tag, assets, base)
     from_writer = server.store[f'releases/{channel}/index.html'][0].decode()
@@ -465,61 +461,4 @@ def test_per_tag_attempt_and_commit_pages_omit_appinstaller_and_canary_intro():
     assert all(
         row[2] != 'App Installer (automatic updates)'
         for row in light_sections['Hermes Light (remote-only client)']
-    )
-
-
-@pytest.mark.parametrize('channel,tag,archive,file_version,win_ver', [
-    ('canary', 'canary.20261208T064730Z-v1.0.0', 'canary.20261208T064730Z-v1.0.0', '1.0.0_canary.20261208T064730Z', '26.1208.6.4730'),
-    ('stable', 'v1.0.0', 'rc.1-v1.0.0', '1.0.0', '2026.7988.2224.0'),
-])
-def test_channel_appinstaller_row_preserves_exact_vm_proof_gate_on_msixbundle_rows(
-    channel,
-    tag,
-    archive,
-    file_version,
-    win_ver,
-):
-    from scripts.releases import downloads_page
-
-    base = 'https://cdn.example'
-    x64_sha, arm64_sha = 'a' * 64, 'b' * 64
-    manifest = {
-        'tag': tag,
-        'archive': archive,
-        'packages': [
-            {'platform': 'windows', 'arch': 'x64', 'version': win_ver},
-            {'platform': 'windows', 'arch': 'arm64', 'version': win_ver},
-        ],
-        'files': [
-            {'path': f'HermesBundled-{file_version}-win-x64.msixbundle', 'sha256': x64_sha},
-            {'path': f'HermesBundled-{file_version}-win-arm64.msixbundle', 'sha256': arm64_sha},
-            {'path': f'HermesLight-{file_version}-win-x64.msixbundle', 'sha256': 'c' * 64},
-        ],
-        'windowsAutoUpdate': {
-            'channel': channel,
-            'version': win_ver,
-            'digests': {'x64': x64_sha, 'arm64': arm64_sha},
-        },
-    }
-    proofs = {
-        'schema': 1,
-        'proofs': [{
-            'channel': channel,
-            'version': win_ver,
-            'digests': {'x64': x64_sha, 'arm64': arm64_sha},
-            'verifiedOn': ['win11-26300-x64', 'win11-26300-arm64'],
-        }],
-    }
-    unverified = downloads_page.render_channel_page_from_manifest(manifest, base, vm_proofs={'schema': 1, 'proofs': []})
-    assert unverified.count('App Installer (automatic updates)') == 1
-    assert unverified.count('MSIXBUNDLE (manual install and updates)') == 3
-    assert downloads_page.VERIFIED_MSIXBUNDLE_LABEL not in unverified
-
-    verified = downloads_page.render_channel_page_from_manifest(manifest, base, vm_proofs=proofs)
-    assert verified.count('App Installer (automatic updates)') == 1
-    assert verified.count(downloads_page.VERIFIED_MSIXBUNDLE_LABEL) == 2
-    assert verified.count('MSIXBUNDLE (manual install and updates)') == 1
-    desktop_verified = _section_html(verified, 'Hermes Desktop')
-    assert desktop_verified.index('App Installer (automatic updates)') < desktop_verified.index(
-        downloads_page.VERIFIED_MSIXBUNDLE_LABEL
     )

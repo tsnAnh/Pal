@@ -55,10 +55,8 @@ uv.lock                         @NousResearch/hermes-agent-core
 # Where PM fetches artifacts from.
 /pm/artifact-mirror.json        @NousResearch/hermes-agent-core
 
-# The installers users pipe into a shell, and the generator for the pins they carry.
+# The installer users pipe into a shell, and the generator for the pins it carries.
 /scripts/install.sh             @NousResearch/hermes-agent-core
-/scripts/install.ps1            @NousResearch/hermes-agent-core
-/scripts/install.cmd            @NousResearch/hermes-agent-core
 /scripts/gen-bootstrap-pins.py  @NousResearch/hermes-agent-core
 
 # The trust model and the scope authority for security reports.

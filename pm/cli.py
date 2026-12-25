@@ -57,16 +57,13 @@ def _relock_project(root: Path) -> int:
         print(f"✗ uv.lock refresh failed: {exc}")
         return 1
     print("✓ uv.lock updated from pyproject.toml")
-    windows = sys.platform == "win32"
-    activate = r". .\activate.ps1" if windows else "source ./activate"
-    print(f"Next: re-source activation to sync the environments: {activate}")
+    print("Next: re-source activation to sync the environments: source ./activate")
     opt_in = _new_opt_in_extras(root, before)
     if opt_in:
         # Activation syncs [all] plus extras already recorded, and --test-extras
         # REPLACES the default rather than adding to it, so [all] stays listed.
         names = ",".join(["all", *opt_in])
-        flag = f"-TestExtras '{names}'" if windows else f"--test-extras {names}"
-        print(f"New extras outside [all] ({', '.join(opt_in)}) need: {activate} {flag}")
+        print(f"New extras outside [all] ({', '.join(opt_in)}) need: source ./activate --test-extras {names}")
     print("Then commit pyproject.toml and uv.lock together.")
     return 0
 
@@ -159,8 +156,7 @@ def _enable_vt(stream) -> bool:
 
 def _progress_stream():
     """Stream for in-place progress, or None off a terminal. Prefer stdout;
-    fall back to stderr because activate.ps1 pipes stdout through Out-Host
-    while stderr stays on the console."""
+    fall back to stderr."""
     for stream in (sys.stdout, sys.stderr):
         try:
             if stream.isatty() and _enable_vt(stream):
@@ -715,10 +711,10 @@ def _sync_venv_step() -> bool:
 
 
 def _regenerate_bootstrap_pins(lockfile) -> int:
-    """Splice the new uv and Windows git pins into this checkout's installers.
+    """Splice the new uv pin into this checkout's installer.
 
-    curl|sh and irm|iex bootstrap those tools before any checkout exists to read
-    the lock, so they carry the pins as generated fragments. A lock outside a
+    curl|sh bootstraps uv before any checkout exists to read the lock, so the
+    installer carries the pin as a generated fragment. A lock outside a
     checkout (a test fixture) feeds no installer.
     """
     script = lockfile.path.parent.parent / "scripts" / "gen-bootstrap-pins.py"

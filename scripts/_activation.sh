@@ -88,7 +88,6 @@ hermes_apply_env() {
 hermes_activation_current() {
     local repo="$1" sentinel stamps stamp input stamped=0
     [ -n "${__HERMES_ACTIVATED:-}" ] && [ -e "${__HERMES_ACTIVATED}" ] || return 1
-    # activate.ps1 records a Windows path; Git Bash accepts it with slashes.
     sentinel="${__HERMES_ACTIVATED//\\//}"
     stamps="${sentinel%/*}/inputs"
     [ -f "$stamps/.project-root" ] && [ -f "$stamps/.test-environment" ] || return 1

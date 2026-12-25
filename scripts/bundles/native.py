@@ -390,10 +390,6 @@ def stage_native(args) -> int:
     # Resolve before HOME isolation so the build warms the cache CI saves.
     cache = Path(getattr(args, "cache", None) or os.environ.get("UV_CACHE_DIR") or uv_cache_dir()).resolve()
     base_env = dict(os.environ)
-    if current_target() == "win32-arm64":
-        from pm.native_build import prepare_windows_environment
-
-        base_env = prepare_windows_environment(source=root, state=out.parent / ".build-deps", env=base_env)
     # Rustup resolves its installed toolchain under HOME unless these are explicit.
     # Preserve the build host's compiler and Cargo cache before isolating app state.
     for key, directory in (("CARGO_HOME", ".cargo"), ("RUSTUP_HOME", ".rustup")):
@@ -559,9 +555,6 @@ def _prepare_native(*, out: Path, ref: str, source: Path, cache: Path,
     else:
         raise InstallError("uv-cache", "runtime dependency cache is missing")
     if current_target().startswith("win32-"):
-        from scripts.bundles.msix_names import drop_msix_reserved_names
-        for tree in drop_msix_reserved_names(out):
-            print(f"✓ msix: dropped {tree.as_posix()} (holds a package-reserved name, never read at runtime)")
         archive_path = out / UV_CACHE_ARCHIVE_NAME
         packed = pack_uv_cache_archive(payload_cache, archive_path)
         shutil.rmtree(long_root(payload_cache))

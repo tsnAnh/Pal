@@ -125,7 +125,7 @@ The agent engine, gateway and CLI are Python and live at the repository root. Se
 
 **Where is my data stored?** On the gateway you run. Pal has no hosted backend.
 
-**Does Pal run on Android or Windows?** Pal is Apple-only. The Hermes engine underneath runs on Linux, macOS, Windows and Android (Termux).
+**Does Pal run on Android or Windows?** Pal is Apple-only. The Hermes engine underneath runs on Linux, macOS and Android (Termux).
 
 ## Credits
 

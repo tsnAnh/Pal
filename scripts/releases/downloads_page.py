@@ -40,7 +40,6 @@ _KIND_LABEL = {
 }
 _BUNDLED_SECTION_TITLE = "Hermes Desktop"
 _LIGHT_SECTION_TITLE = "Hermes Light (remote-only client)"
-VERIFIED_MSIXBUNDLE_LABEL = "MSIXBUNDLE (automatic updates)"
 WINDOWS_APPINSTALLER_ARCH_LABEL = "Universal (x64 + ARM64)"
 WINDOWS_APPINSTALLER_LABEL = "App Installer (automatic updates)"
 LINUX_ROWS_MARKER = "<!-- hermes-linux-rows -->"
@@ -114,7 +113,6 @@ def channel_windows_appinstaller_key(channel: str, assets_by_app: dict) -> str |
 def table_rows(
     assets_by_app: dict,
     *,
-    windows_autoupdate_verified: bool = False,
     windows_appinstaller_key: str | None = None,
 ) -> list[tuple[str, list[tuple[str, str, str, str]]]]:
     """[(section title, [(os label, arch label, kind label, object key), ...]), ...]."""
@@ -140,12 +138,7 @@ def table_rows(
                 ))
                 appinstaller_added = True
             name, ext = entry
-            kind = (
-                VERIFIED_MSIXBUNDLE_LABEL
-                if windows_autoupdate_verified and app == "HermesBundled" and ext == "msixbundle"
-                else _KIND_LABEL[ext]
-            )
-            rows.append((_OS_LABEL[key[0]], _ARCH_LABEL[key], kind, name))
+            rows.append((_OS_LABEL[key[0]], _ARCH_LABEL[key], _KIND_LABEL[ext], name))
         if rows:
             sections.append((title, rows))
     return sections
@@ -329,7 +322,6 @@ def render_page(tag: str, assets_by_app: dict, base_url: str,
                 smoke_results: dict | None = None, commit: str | None = None,
                 bundle_env: dict[str, str | None] | None = None,
                 commit_files: list[str] | None = None,
-                windows_autoupdate_verified: bool = False,
                 windows_appinstaller_key: str | None = None,
                 channel_page: bool = False) -> str:
     """The tag/channel page: the release-body download table as HTML."""
@@ -379,7 +371,6 @@ def render_page(tag: str, assets_by_app: dict, base_url: str,
     else:
         sections = table_rows(
             assets_by_app,
-            windows_autoupdate_verified=windows_autoupdate_verified,
             windows_appinstaller_key=effective_appinstaller_key,
         )
         if not sections:
@@ -402,11 +393,9 @@ def render_channel_page_from_manifest(
     base_url: str,
     *,
     repo: str = DEFAULT_REPO,
-    vm_proofs: object = None,
 ) -> str:
     """Render a channel downloads page purely from receipt-backed candidate manifest files."""
     from hermes_cli.update_channel import release_version
-    from scripts.bundles.msix_autoupdate import has_verified_windows_autoupdate
 
     tag = manifest["tag"]
     archive = manifest["archive"]
@@ -420,11 +409,6 @@ def render_channel_page_from_manifest(
     assets = parse_assets(names)
     if not table_rows(assets):
         raise ValueError(f"No downloadable desktop artifacts in candidate manifest for {tag}")
-    verified = (
-        has_verified_windows_autoupdate(manifest)
-        if vm_proofs is None
-        else has_verified_windows_autoupdate(manifest, proofs=vm_proofs)
-    )
     channel = r2.channel_for_tag(tag)
     return render_page(
         tag,
@@ -432,7 +416,6 @@ def render_channel_page_from_manifest(
         base_url,
         repo=repo,
         smoke_results=manifest.get("smoke_results"),
-        windows_autoupdate_verified=verified,
         windows_appinstaller_key=channel_windows_appinstaller_key(channel, assets),
         channel_page=True,
     )

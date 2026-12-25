@@ -79,11 +79,10 @@ END_MARKER = "<!-- /HERMES_BUILDS_TABLE -->"
 
 def render_tables(assets_by_app: dict, base_url: str,
                   incomplete_jobs: list[str] | None = None,
-                  run_url: str | None = None, *, smoke_results: dict | None = None,
-                  windows_autoupdate_verified: bool = False) -> str:
+                  run_url: str | None = None, *, smoke_results: dict | None = None) -> str:
     """The replacement block: marker + tables + end marker."""
     sections = []
-    for title, rows in table_rows(assets_by_app, windows_autoupdate_verified=windows_autoupdate_verified):
+    for title, rows in table_rows(assets_by_app):
         lines = [
             f"| {os_name} | {arch} | [{kind}]({r2.public_url_for(base_url, name)}) |"
             for os_name, arch, kind, name in rows
@@ -343,8 +342,7 @@ def existing_page(key: str) -> str | None:
 
 
 def write_channel_page(tag: str, assets_by_app: dict, base_url: str,
-                       *, repo: str = DEFAULT_REPO, smoke_results: dict | None = None,
-                       windows_autoupdate_verified: bool = False) -> str | None:
+                       *, repo: str = DEFAULT_REPO, smoke_results: dict | None = None) -> str | None:
     """Publish releases/<channel>/index.html for the tag's own channel."""
     channel = r2.channel_for_tag(tag)
     key = r2.channel_page_key_for(channel)
@@ -359,7 +357,6 @@ def write_channel_page(tag: str, assets_by_app: dict, base_url: str,
             base_url,
             repo=repo,
             smoke_results=smoke_results,
-            windows_autoupdate_verified=windows_autoupdate_verified,
             windows_appinstaller_key=channel_windows_appinstaller_key(channel, assets_by_app),
             channel_page=True,
         ),
@@ -447,8 +444,7 @@ def _render_commit_summary(args, smoke_results: dict) -> int:
 
 
 def _write_tag_page(args, archive: str, assets: dict, incomplete: list[str],
-                    smoke_results: dict, *, commit_files: list[str] | None = None,
-                    windows_autoupdate_verified: bool = False) -> None:
+                    smoke_results: dict, *, commit_files: list[str] | None = None) -> None:
     """The archive's own page. A commit build's page links its commit, lists every staged
     downloadable artifact and lists its bundle defaults."""
     from hermes_cli.update_channel import is_commit_tag
@@ -460,17 +456,8 @@ def _write_tag_page(args, archive: str, assets: dict, incomplete: list[str],
                            repo=args.repo, smoke_results=smoke_results,
                            commit=args.candidate_commit if commit_page else None,
                            bundle_env=decode(args.bundle_env_json) if commit_page else None,
-                           commit_files=commit_files if commit_page else None,
-                           windows_autoupdate_verified=windows_autoupdate_verified),
+                           commit_files=commit_files if commit_page else None),
                args.r2_base_url)
-
-
-def _windows_autoupdate_verified(candidate: dict | None, *, commit_claim: bool) -> bool:
-    if candidate is None or commit_claim:
-        return False
-    from scripts.bundles.msix_autoupdate import has_verified_windows_autoupdate
-
-    return has_verified_windows_autoupdate(candidate)
 
 
 def _finish_commit_build(args, parser, archive: str, block: str, names: list[str]) -> int:
@@ -573,7 +560,6 @@ def main() -> int:
     incomplete: list[str] = []
     assets: dict = {}
     commit_files: list[str] | None = None
-    windows_autoupdate_verified = _windows_autoupdate_verified(candidate, commit_claim=commit_claim)
     if args.pending_run_url:
         block = render_pending(args.pending_run_url)
         names: list[str] = []
@@ -600,7 +586,6 @@ def main() -> int:
                 incomplete,
                 args.run_url,
                 smoke_results=smoke_results,
-                windows_autoupdate_verified=windows_autoupdate_verified,
             )
         # A failed run still owns its tag page, never the channel pointer
         # consumed by source updates. Missing artifacts never become downloads.
@@ -612,7 +597,6 @@ def main() -> int:
                 incomplete,
                 smoke_results,
                 commit_files=commit_files,
-                windows_autoupdate_verified=windows_autoupdate_verified,
             )
 
     if commit_claim:
@@ -639,7 +623,6 @@ def main() -> int:
             args.r2_base_url,
             repo=args.repo,
             smoke_results=smoke_results,
-            windows_autoupdate_verified=windows_autoupdate_verified,
         )
     if MARKER not in body:
         print("::warning::release body has no HERMES_BUILDS_TABLE marker; leaving it unchanged")
