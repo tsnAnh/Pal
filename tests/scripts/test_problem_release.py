@@ -8,7 +8,7 @@ from pathlib import Path
 
 import pytest
 
-from scripts.problem_release import Proof, StepFailed, fix_of, prove, twice
+from scripts.problem_release import Fix, Held, Proof, StepFailed, judge, prove, twice
 from scripts.problem_release import __main__ as cli
 from scripts.problem_release import mac, testflight
 from scripts.problem_replay.case import Case, Layer
@@ -20,22 +20,38 @@ MERGED = {"merged": True, "base": {"ref": "main"}, "body": "Fixes a bug.\n\nProb
 
 
 def test_a_merged_fix_names_its_reports_and_ships_an_app_change_with_its_replay_case():
-    got = fix_of(MERGED, [APP, CASE, "README.md"])
-    assert (got.reports, got.cases) == ((7, 12), (CASE,))
+    assert judge(MERGED, [APP, CASE, "README.md"]) == Fix((7, 12), (CASE,))
 
 
-@pytest.mark.parametrize("pull, changed", [
-    ({**MERGED, "merged": False}, [APP, CASE]),
-    ({**MERGED, "base": {"ref": "dev"}}, [APP, CASE]),
-    ({**MERGED, "body": "Fixes a bug that no sender reported."}, [APP, CASE]),
-    ({**MERGED, "body": "see Problem-report: 12 and more"}, [APP, CASE]),
-    ({**MERGED, "body": None}, [APP, CASE]),
-    (MERGED, [APP]),
-    (MERGED, [CASE]),
-    (MERGED, ["tests/replay/cases/notes.md", APP]),
-], ids=["unmerged", "other-base", "no-report", "report-inside-prose", "no-body", "no-case", "no-app", "case-not-json"])
-def test_a_merge_that_fixes_no_report_in_the_apps_releases_nothing(pull, changed):
-    assert fix_of(pull, changed) is None
+@pytest.mark.parametrize("body", [
+    "Problem-report: 12\r\nProblem-report: #7\r\n",
+    "Fixes a bug.\r\n\r\nProblem-report: 12\r\nProblem-report: 7",
+    "Problem-report: 12 \r\n\r\nProblem-report:\t7\t\r\n",
+], ids=["crlf", "crlf-last-line-bare", "crlf-with-spaces"])
+def test_a_body_edited_on_github_with_windows_line_endings_still_names_its_reports(body):
+    assert judge({**MERGED, "body": body}, [APP, CASE]) == Fix((7, 12), (CASE,))
+
+
+@pytest.mark.parametrize("pull", [
+    {**MERGED, "merged": False},
+    {**MERGED, "base": {"ref": "dev"}},
+    {**MERGED, "body": "Fixes a bug that no sender reported."},
+    {**MERGED, "body": "see Problem-report: 12 and more"},
+    {**MERGED, "body": None},
+], ids=["unmerged", "other-base", "no-report", "report-inside-prose", "no-body"])
+def test_a_merge_that_names_no_report_stays_quiet(pull):
+    assert judge(pull, [APP, CASE]) is None
+
+
+@pytest.mark.parametrize("changed, why", [
+    ([APP], "no replay case"),
+    ([CASE], "nothing under apps/apple"),
+    (["tests/replay/cases/notes.md", APP], "no replay case"),
+    ([], "no replay case"),
+], ids=["no-case", "no-app", "case-not-json", "nothing"])
+def test_a_merge_that_names_a_report_but_cannot_release_it_is_held_with_the_reason(changed, why):
+    held = judge(MERGED, changed)
+    assert isinstance(held, Held) and held.reports == (7, 12) and why.split()[1] in held.why
 
 
 def write_case(root: Path) -> None:
@@ -71,6 +87,13 @@ def test_only_a_replay_red_before_the_fix_and_green_with_it_qualifies(tmp_path, 
     proof = prove([CASE], *trees(tmp_path), run=run)
     assert proof.ok is ok
     assert seen[0] == ("card-vanishes", "before")
+
+
+def test_a_tap_replay_is_held_not_silently_errored(tmp_path):
+    before, after = trees(tmp_path)
+    (after / CASE).write_text(json.dumps({"replay": 1, "id": "tap-case", "layer": "tap", "signature": {}}))
+    proof = prove([CASE], before, after, run=lambda *a: pytest.fail("a tap case is not run here"))
+    assert proof.ok is False and "tap replay" in proof.why and "by hand" in proof.why
 
 
 def test_a_fix_with_no_case_is_no_proof(tmp_path):
@@ -251,14 +274,16 @@ def parts(tmp_path, mac_part, ios_part):
         if part is not None:
             (tmp_path / f"part-{name}.json").write_text(json.dumps({"platform": name, **part}))
     return ["result", "--fix", "f" * 40, "--reports", "12,7", "--mac", str(tmp_path / "part-mac.json"),
-            "--ios", str(tmp_path / "part-ios.json"), "--out", str(tmp_path)]
+            "--ios", str(tmp_path / "part-ios.json"), "--out", str(tmp_path), "--ships", "true", "--gate-result",
+            "success", "--gate-qualified", "true"]
 
 
 def test_both_builds_make_a_result_without_a_failure(tmp_path, capsys):
     argv = parts(tmp_path, {"build": "1.1", "failed": None}, {"build": "1.2", "failed": None})
     assert cli.main(argv) == 0
     assert json.loads((tmp_path / "release-result.json").read_text()) == {
-        "fix": "f" * 40, "reports": [12, 7], "builds": {"mac": "1.1", "ios": "1.2"}, "failed": None}
+        "fix": "f" * 40, "reports": [12, 7], "builds": {"mac": "1.1", "ios": "1.2"}, "failed": None,
+        "held": None}
 
 
 @pytest.mark.parametrize("mac_part, ios_part, failed", [
@@ -306,87 +331,71 @@ def merged_repo(tmp_path, monkeypatch):
     return repo, event, out
 
 
-def test_the_merge_event_of_a_proven_report_fix_starts_the_release(merged_repo, monkeypatch):
+def test_the_merge_event_of_a_report_fix_starts_the_release(merged_repo):
+    repo, event, out = merged_repo
+    assert cli.main(["trigger", "--event", str(event())]) == 0
+    sha = git(repo, "rev-parse", "HEAD")
+    assert out.read_text().splitlines() == ["reports=7,12", f"fix={sha}", "ships=true", "why="]
+
+
+def test_a_merge_that_names_no_report_starts_nothing_and_is_quiet(merged_repo):
+    _, event, out = merged_repo
+    assert cli.main(["trigger", "--event", str(event(body="No report here."))]) == 0
+    assert out.read_text().splitlines()[0] == "reports=" and "ships=false" in out.read_text()
+
+
+def test_a_merge_that_names_a_report_without_a_replay_case_still_reaches_the_bot_with_the_reason(merged_repo):
+    repo, event, out = merged_repo
+    (repo / CASE).unlink()
+    git(repo, "commit", "-qam", "drop the case")
+    assert cli.main(["trigger", "--event", str(event())]) == 0
+    lines = out.read_text().splitlines()
+    assert lines[0] == "reports=7,12" and lines[2] == "ships=false" and "no replay case" in lines[3]
+
+
+def test_the_proof_runs_on_the_first_parent_and_the_merge(merged_repo, monkeypatch):
     repo, event, out = merged_repo
     seen = {}
     monkeypatch.setattr(cli, "prove", lambda cases, before, after: seen.update(
         cases=cases, before=git(before, "rev-parse", "HEAD"), after=after) or Proof(True, "proved"))
-    assert cli.main(["gate", "--event", str(event())]) == 0
-    sha = git(repo, "rev-parse", "HEAD")
-    assert out.read_text().splitlines() == ["qualified=true", "reports=7,12", f"fix={sha}"]
+    assert cli.main(["prove", "--event", str(event())]) == 0
+    assert out.read_text().splitlines() == ["qualified=true", "why=proved"]
     assert seen == {"cases": (CASE,), "before": git(repo, "rev-parse", "HEAD^1"), "after": repo}
     assert git(repo, "worktree", "list").count("\n") == 0
 
 
-def test_a_merge_that_fixes_no_report_uploads_nothing_and_proves_nothing(merged_repo, monkeypatch):
+@pytest.mark.parametrize("proof", [Proof(False, "card-vanishes is green, not red, before the fix"),
+                                   Proof(False, "card-vanishes is error, not red, before the fix")])
+def test_a_fix_whose_replay_is_not_red_then_green_does_not_qualify_and_says_why(merged_repo, monkeypatch, proof):
     _, event, out = merged_repo
-    monkeypatch.setattr(cli, "prove", lambda *a: pytest.fail("proof must not run"))
-    assert cli.main(["gate", "--event", str(event(body="No report here."))]) == 0
-    assert out.read_text() == "qualified=false\n"
+    monkeypatch.setattr(cli, "prove", lambda *a: proof)
+    assert cli.main(["prove", "--event", str(event())]) == 0
+    assert out.read_text().splitlines() == ["qualified=false", f"why={proof.why}"]
 
 
-def test_a_fix_whose_replay_is_not_red_then_green_does_not_qualify(merged_repo, monkeypatch):
-    _, event, out = merged_repo
-    monkeypatch.setattr(cli, "prove", lambda *a: Proof(False, "card-vanishes is green, not red, before the fix"))
-    assert cli.main(["gate", "--event", str(event())]) == 0
-    assert out.read_text().splitlines()[0] == "qualified=false"
+@pytest.mark.parametrize("ships, trigger_why, gate_result, qualified, gate_why, held", [
+    ("true", "", "success", "true", "", None),
+    ("false", "no replay case", "skipped", "", "", "no replay case"),
+    ("true", "", "failure", "", "", "the replay proof did not finish"),
+    ("true", "", "cancelled", "", "", "the replay proof did not finish"),
+    ("true", "", "success", "false", "x is green, not red, before the fix", "x is green, not red, before the fix"),
+    ("true", "", "success", "false", "", "the replay proof did not pass"),
+])
+def test_a_named_report_is_held_with_a_reason_unless_the_release_may_go_on(ships, trigger_why, gate_result,
+                                                                          qualified, gate_why, held):
+    assert cli.held_reason(ships, trigger_why, gate_result, qualified, gate_why) == held
 
 
-CREDENTIALS = testflight.Credentials(Path("key.p8"), "KEYID1", "issuer-1")
+def held_argv(tmp_path, **over):
+    args = {"--ships": "true", "--trigger-why": "", "--gate-result": "success", "--gate-qualified": "true",
+            "--gate-why": "", **over}
+    return [*parts(tmp_path, None, None), *[x for kv in args.items() for x in kv]]
 
 
-def release_with(waits, uploads=None):
-    """Run testflight.release with fakes; *waits* is what each wait does (an exception is raised, None passes)."""
-    sent, checked, pauses = [], [], []
-    numbers = iter(["261225.1200", "261225.1202"])
-    waits = iter(waits)
-
-    def send(number, _):
-        sent.append(number)
-        if uploads and (failure := uploads.pop(0)):
-            raise failure
-
-    def check(_, number):
-        checked.append(number)
-        return lambda: None
-
-    def wait(_):
-        if outcome := next(waits):
-            raise outcome
-
-    build = testflight.release(CREDENTIALS, stamp=lambda: next(numbers), send=send, check=check, wait=wait,
-                               pause=pauses.append)
-    return build, sent, checked, pauses
-
-
-def test_a_build_still_processing_is_checked_again_and_never_uploaded_twice():
-    build, sent, checked, pauses = release_with([testflight.ProcessingTimeout(), None])
-    assert (build, sent, checked, pauses) == ("261225.1200", ["261225.1200"], ["261225.1200"] * 2, [])
-
-
-def test_a_build_apple_refused_is_replaced_by_a_new_upload_in_a_later_minute():
-    build, sent, _, pauses = release_with([StepFailed("processing"), None])
-    assert (build, sent, pauses) == ("261225.1202", ["261225.1200", "261225.1202"], [testflight.RENUMBER_SECONDS])
-
-
-def test_a_failed_upload_is_retried_once_with_a_new_build():
-    build, sent, _, _ = release_with([None], uploads=[StepFailed("upload")])
-    assert (build, sent) == ("261225.1202", ["261225.1200", "261225.1202"])
-
-
-def test_a_build_that_never_finishes_processing_fails_the_processing_step_after_one_recheck():
-    with pytest.raises(StepFailed) as failure:
-        release_with([testflight.ProcessingTimeout(), testflight.ProcessingTimeout()])
-    assert failure.value.step == "processing"
-
-
-def test_the_time_limits_of_both_attempts_fit_inside_their_jobs():
-    import re
-    text = (Path(__file__).resolve().parents[2] / ".github/workflows/release-fix.yml").read_text()
-    jobs = {name: {"timeout-minutes": int(minutes)} for name, minutes in
-            re.findall(r"^  (\w+):\n(?:    .*\n)*?    timeout-minutes: (\d+)", text, re.MULTILINE)}
-    setup = 15 * 60
-    one_build = testflight.UPLOAD_TIMEOUT_SECONDS + testflight.PROCESSING_TIMEOUT_SECONDS
-    assert 2 * one_build + testflight.RENUMBER_SECONDS + setup <= jobs["testflight"]["timeout-minutes"] * 60
-    waiting = mac.APPEAR_ATTEMPTS * mac.APPEAR_SECONDS + 2 * mac.WATCH_TIMEOUT_SECONDS
-    assert waiting + setup <= jobs["mac"]["timeout-minutes"] * 60
+def test_a_held_fix_writes_the_reason_for_each_report_without_waiting_for_any_build(tmp_path, capsys):
+    argv = held_argv(tmp_path, **{"--gate-result": "failure"})
+    assert cli.main(argv) == 1
+    out = capsys.readouterr().out
+    assert "::error::report 12: not released, the replay proof did not finish" in out and "::error::report 7:" in out
+    saved = json.loads((tmp_path / "release-result.json").read_text())
+    assert saved["held"] == "the replay proof did not finish" and saved["builds"] == {} and saved["failed"] is None

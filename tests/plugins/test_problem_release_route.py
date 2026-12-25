@@ -51,9 +51,9 @@ def route(bots, monkeypatch, tmp_path):
     (tmp_path / 'installed').symlink_to(REPO)
     monkeypatch.setenv('PYTHONPATH', str(tmp_path / 'installed'))
 
-    def finished(builds, failed=None):
+    def finished(builds, failed=None, held=None):
         (gh.parent / 'release-result.json').write_text(json.dumps(
-            {'fix': FIX, 'reports': [1], 'builds': builds, 'failed': failed}))
+            {'fix': FIX, 'reports': [1], 'builds': builds, 'failed': failed, 'held': held}))
 
     return finished
 
@@ -90,6 +90,16 @@ async def test_a_failed_run_tells_the_owner_the_step_and_keeps_the_report_fixing
     await listener.start()
     assert await tell(port)
     assert listener.woken == ['report 1: processing failed after one retry, still fixing']
+    assert problem_reports.status(1).state == 'fixing'
+
+
+@pytest.mark.asyncio
+async def test_a_fix_that_was_held_back_tells_the_owner_why_and_keeps_the_report_fixing(bots, listener, port, route):
+    fixing_problem()
+    route({}, held='card-vanishes is error, not red, before the fix')
+    await listener.start()
+    assert await tell(port)
+    assert listener.woken == ['report 1: not released, card-vanishes is error, not red, before the fix; still fixing']
     assert problem_reports.status(1).state == 'fixing'
 
 

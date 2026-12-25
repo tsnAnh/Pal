@@ -27,6 +27,7 @@ class Result:
     reports: tuple[int, ...]
     builds: dict[Platform, str]
     failed: str | None
+    held: str | None = None
 
 
 def _gh(*args: str) -> str:
@@ -42,7 +43,8 @@ def parse(text: str) -> Result:
         raw = json.loads(text)
         return Result(str(raw["fix"]), tuple(int(n) for n in raw["reports"]),
                       {Platform(p): str(build) for p, build in raw["builds"].items()},
-                      None if raw["failed"] is None else str(raw["failed"]))
+                      None if raw["failed"] is None else str(raw["failed"]),
+                      None if raw.get("held") is None else str(raw["held"]))
     except (ValueError, KeyError, TypeError, AttributeError) as exc:
         raise ReleaseUnreadable(f"the release result is malformed ({type(exc).__name__})") from exc
 

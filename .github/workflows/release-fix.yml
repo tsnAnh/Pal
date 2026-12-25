@@ -17,32 +17,60 @@ defaults:
     shell: bash
 
 jobs:
-  gate:
-    name: gate
+  trigger:
+    name: trigger
     if: github.event.pull_request.merged == true
-    runs-on: xcode-27
-    timeout-minutes: 90
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
     outputs:
-      qualified: ${{ steps.gate.outputs.qualified }}
-      reports: ${{ steps.gate.outputs.reports }}
-      fix: ${{ steps.gate.outputs.fix }}
+      reports: ${{ steps.trigger.outputs.reports }}
+      fix: ${{ steps.trigger.outputs.fix }}
+      ships: ${{ steps.trigger.outputs.ships }}
+      why: ${{ steps.trigger.outputs.why }}
     steps:
       - uses: actions/checkout@f548e57e544e1ff5a4c46bf1e1b8685f8e4a348a # v7.0.1
         with:
           ref: ${{ github.event.pull_request.merge_commit_sha }}
           fetch-depth: 0
 
-      - name: Install Python 3.12
-        run: brew install python@3.12
+      - name: Read the reports the merge names
+        id: trigger
+        run: python3 -m scripts.problem_release trigger --event "$GITHUB_EVENT_PATH"
+
+  gate:
+    name: gate
+    needs: trigger
+    if: needs.trigger.outputs.ships == 'true'
+    runs-on: xcode-27
+    timeout-minutes: 90
+    outputs:
+      qualified: ${{ steps.prove.outputs.qualified }}
+      why: ${{ steps.prove.outputs.why }}
+    steps:
+      - uses: actions/checkout@f548e57e544e1ff5a4c46bf1e1b8685f8e4a348a # v7.0.1
+        with:
+          ref: ${{ github.event.pull_request.merge_commit_sha }}
+          fetch-depth: 0
+
+      - name: Select the newest Xcode
+        run: |
+          shopt -s nullglob
+          installed=(/Applications/Xcode_*.app)
+          [[ ${#installed[@]} -gt 0 ]] || { echo "no /Applications/Xcode_*.app installed" >&2; exit 1; }
+          sudo xcode-select -s "$(printf '%s\n' "${installed[@]}" | sort -V | tail -1)"
+
+      - name: Set up the locked Python test environment (server replay cases)
+        uses: ./.github/actions/setup-pm
+        with:
+          test-environment: 'true'
 
       - name: Prove the fix (replay red before it, green with it)
-        id: gate
-        run: |
-          "$(brew --prefix python@3.12)/bin/python3.12" -m scripts.problem_release gate --event "$GITHUB_EVENT_PATH"
+        id: prove
+        run: scripts/hermes-python -m scripts.problem_release prove --event "$GITHUB_EVENT_PATH"
 
   testflight:
     name: testflight
-    needs: gate
+    needs: [trigger, gate]
     if: needs.gate.outputs.qualified == 'true'
     runs-on: xcode-27
     environment: mac-release
@@ -50,7 +78,7 @@ jobs:
     steps:
       - uses: actions/checkout@f548e57e544e1ff5a4c46bf1e1b8685f8e4a348a # v7.0.1
         with:
-          ref: ${{ needs.gate.outputs.fix }}
+          ref: ${{ needs.trigger.outputs.fix }}
 
       - name: Select the newest Xcode
         run: |
@@ -91,7 +119,7 @@ jobs:
 
   mac:
     name: mac
-    needs: gate
+    needs: [trigger, gate]
     if: needs.gate.outputs.qualified == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 230
@@ -101,7 +129,7 @@ jobs:
     steps:
       - uses: actions/checkout@f548e57e544e1ff5a4c46bf1e1b8685f8e4a348a # v7.0.1
         with:
-          ref: ${{ needs.gate.outputs.fix }}
+          ref: ${{ needs.trigger.outputs.fix }}
           fetch-depth: 0
 
       - name: Wait for the Mac release that holds the fix
@@ -110,7 +138,7 @@ jobs:
         run: |
           mkdir -p part
           git fetch --no-tags origin main
-          python3 -m scripts.problem_release mac --fix "${{ needs.gate.outputs.fix }}" --out part/part-mac.json
+          python3 -m scripts.problem_release mac --fix "${{ needs.trigger.outputs.fix }}" --out part/part-mac.json
 
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
@@ -121,26 +149,37 @@ jobs:
 
   result:
     name: result
-    needs: [gate, testflight, mac]
-    if: always() && needs.gate.outputs.qualified == 'true'
+    needs: [trigger, gate, testflight, mac]
+    if: always() && needs.trigger.outputs.reports != ''
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@f548e57e544e1ff5a4c46bf1e1b8685f8e4a348a # v7.0.1
         with:
-          ref: ${{ needs.gate.outputs.fix }}
+          ref: ${{ needs.trigger.outputs.fix }}
 
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        continue-on-error: true
         with:
           pattern: part-*
           path: parts
           merge-multiple: true
 
-      - name: Join both platforms
+      - name: Join both platforms, or say why the fix is held back
+        env:
+          FIX: ${{ needs.trigger.outputs.fix }}
+          REPORTS: ${{ needs.trigger.outputs.reports }}
+          SHIPS: ${{ needs.trigger.outputs.ships }}
+          TRIGGER_WHY: ${{ needs.trigger.outputs.why }}
+          GATE_RESULT: ${{ needs.gate.result }}
+          GATE_QUALIFIED: ${{ needs.gate.outputs.qualified }}
+          GATE_WHY: ${{ needs.gate.outputs.why }}
         run: |
           mkdir -p out
-          python3 -m scripts.problem_release result --fix "${{ needs.gate.outputs.fix }}" \
-            --reports "${{ needs.gate.outputs.reports }}" --mac parts/part-mac.json --ios parts/part-ios.json --out out
+          python3 -m scripts.problem_release result --fix "$FIX" --reports "$REPORTS" \
+            --ships "$SHIPS" --trigger-why "$TRIGGER_WHY" --gate-result "$GATE_RESULT" \
+            --gate-qualified "$GATE_QUALIFIED" --gate-why "$GATE_WHY" \
+            --mac parts/part-mac.json --ios parts/part-ios.json --out out
 
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
@@ -150,14 +189,14 @@ jobs:
 
   notify:
     name: notify
-    needs: [gate, result]
-    if: always() && needs.gate.outputs.qualified == 'true'
+    needs: [trigger, result]
+    if: always() && needs.trigger.outputs.reports != ''
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@f548e57e544e1ff5a4c46bf1e1b8685f8e4a348a # v7.0.1
         with:
-          ref: ${{ needs.gate.outputs.fix }}
+          ref: ${{ needs.trigger.outputs.fix }}
 
       - name: Tell the bot the release finished
         env:
