@@ -383,7 +383,7 @@ async def rpc_session(state: dict, calls: list[tuple[str, dict]], until: str | N
                     else:
                         results.append(frame.get("result"))
                     break
-        if until:
+        if until and not any(isinstance(r, dict) and "error" in r for r in results):
             deadline = time.time() + timeout
             while time.time() < deadline:
                 frame = await recv(max(0.1, deadline - time.time()))
@@ -419,23 +419,26 @@ def cmd_rpc(args) -> None:
 
 def cmd_chat(args) -> None:
     state = load_run(args.run)
-    calls = []
     if args.session:
         session_id = args.session
     else:
-        created, _, _ = run_rpc(state, [("session.create", {"cols": 120, "cwd": state["work"], "source": "hv"})], None, args.timeout, "session-create")
+        created, _, _ = run_rpc(state, [("session.create", {"cols": 120, "cwd": state["work"], "source": "cli"})], None, args.timeout, "session-create")
         if "error" in created[0]:
             die(f"session.create failed: {created[0]}", 5)
         session_id = created[0]["session_id"]
         print(f"session_id={session_id} stored_session_id={created[0]['stored_session_id']}")
-    calls.append(("prompt.submit", {"session_id": session_id, "text": args.text}))
+    calls = [
+        ("session.resume", {"session_id": session_id, "cols": 120}),
+        ("prompt.submit", {"session_id": session_id, "text": args.text}),
+    ]
     results, frames, path = run_rpc(state, calls, "message.complete", args.timeout, "chat")
     events = [f["params"] for f in frames if f.get("method") == "event" and f["params"].get("session_id") == session_id]
     complete = next((e for e in events if e["type"] == "message.complete"), None)
     log_step(state, f"chat session={session_id} text={args.text!r} frames={path.name}")
-    if isinstance(results[0], dict) and "error" in results[0]:
-        die(f"prompt.submit failed: {results[0]}", 5)
-    print(f"submit={json.dumps(results[0])}")
+    for (method, _), result in zip(calls, results):
+        if isinstance(result, dict) and "error" in result:
+            die(f"{method} failed: {result}", 5)
+    print(f"submit={json.dumps(results[-1])}")
     print(f"event_types={sorted({e['type'] for e in events})}")
     print(f"complete={json.dumps(complete['payload'] if complete else None)}")
     if not complete or complete["payload"].get("status") != "complete":
@@ -602,7 +605,7 @@ def main() -> None:
     p.add_argument("--timeout", type=float, default=60.0)
     p.set_defaults(fn=cmd_rpc)
 
-    p = sub.add_parser("chat", help="session.create + prompt.submit + wait for message.complete over JSON-RPC")
+    p = sub.add_parser("chat", help="session.create + session.resume + prompt.submit + wait for message.complete over JSON-RPC")
     p.add_argument("run")
     p.add_argument("text")
     p.add_argument("--session")
