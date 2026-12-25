@@ -1,9 +1,7 @@
 """The commitment wake job against a real per-profile state.db, cron store and reach log: the script gate that
-keeps an idle tick free of a model turn, the per-commitment escalation to stuck, one reach offer per owner-facing
-event in the chat the promise was made in, the reach policy for requested versus initiated promises, the wake job
-created once on the first promise, and the read-only `/reach ledger` view."""
+keeps an idle tick free of a model turn, the per-commitment escalation to stuck, the wake job created once on the
+first promise, and the read-only `/reach ledger` view."""
 
-import asyncio
 import json
 import time
 
@@ -11,14 +9,11 @@ import pytest
 
 from gateway import commitments as cm
 from gateway import commitments_wake as wake
-from gateway import reach, reach_log
+from gateway import reach_log
 from gateway.commitments import Actor, Details, Route, State
 from gateway.session_context import clear_session_vars, set_session_vars
 from hermes_cli import proactive_cmd
-from tests.gateway.reach_harness import (
-    PROACTIVE_ON, FakeAppTransport, attach, make_authority, make_home, rows, run_with_owner, telegram_runner,
-)
-from tests.waiting import async_wait_until
+from tests.gateway.reach_harness import PROACTIVE_ON, make_home
 from tools import commitment_tool
 
 NOW = time.time()
@@ -59,16 +54,6 @@ def wakes(home, now=NOW) -> bool:
     return json.loads(gate_lines(home, now)[-1])["wakeAgent"] is not False
 
 
-def deliver_all(home, authority, now=NOW):
-    async def scenario():
-        return [await reach.offer(home, item, ack_timeout=0.3) for item in wake.offers_due(home, now)]
-    return run_with_owner(authority, scenario)
-
-
-def by_kind(home) -> dict[str, dict]:
-    return {row["producer_key"].split(":")[2]: row for row in rows(home)}
-
-
 def test_an_empty_ledger_never_wakes_the_model(home):
     assert gate_lines(home) == ['{"wakeAgent": false}']
 
@@ -97,7 +82,6 @@ def test_wakes_without_progress_turn_the_promise_stuck_and_stop_waking_it(home):
         assert wakes(home)
     assert cm.get(home, late).stuck(NOW)
     assert not wakes(home)
-    assert "stuck" in {item.producer_key.split(":")[2] for item in wake.offers_due(home, NOW)}
 
 
 def test_progress_resets_the_escalation(home):
@@ -109,93 +93,10 @@ def test_progress_resets_the_escalation(home):
     assert wakes(home)
 
 
-def test_each_owner_facing_event_is_one_offer_and_a_repeat_offers_nothing(home):
-    authority = make_authority(home, telegram_runner())
-    move(home, promise(home, text="done one"), State.DONE)
-    move(home, promise(home, text="blocked one"), State.BLOCKED)
-    promise(home, text="late one", due_at=NOW - HOUR)
-    move(home, promise(home, text="stale one"), State.IN_PROGRESS, now=NOW - cm.STUCK_AFTER_SECONDS - 1)
-    move(home, promise(home, text="dropped one"), State.ABANDONED)
-    first = deliver_all(home, authority)
-    second = deliver_all(home, authority)
-    kinds = sorted(row["producer_key"].split(":")[2] for row in rows(home))
-    assert kinds == ["abandoned", "blocked", "done", "overdue", "stuck"]
-    assert len(first) == 5 and second == []
-    assert all(row["domain"] == "commitments" and row["kind"] == "notify" for row in rows(home))
-    assert by_kind(home)["blocked"]["title"] == "Blocked: blocked one"
-
-
-def test_the_producer_key_names_the_commitment_the_event_and_the_revision(home):
-    blocked = promise(home)
-    rev = move(home, blocked, State.BLOCKED).rev
-    assert [item.producer_key for item in wake.offers_due(home, NOW)] == [f"commit:{blocked}:blocked:{rev}"]
-
-
-def test_a_new_block_is_a_new_event_but_the_same_block_is_not(home):
-    authority = make_authority(home, telegram_runner())
-    blocked = promise(home)
-    move(home, blocked, State.BLOCKED)
-    deliver_all(home, authority)
-    deliver_all(home, authority)
-    move(home, blocked, State.BLOCKED)
-    deliver_all(home, authority)
-    assert len(rows(home)) == 2
-
-
-def test_healthy_progress_and_an_owner_drop_are_silent(home):
-    move(home, promise(home, due_at=NOW + HOUR), State.IN_PROGRESS)
-    promise(home)
-    move(home, promise(home), State.ABANDONED, actor=Actor.OWNER)
-    assert wake.offers_due(home, NOW) == []
-
-
-def test_the_blocked_alert_carries_the_blocker_and_the_prepared_next_step_to_the_promise_chat(home):
-    runner = telegram_runner(chat_id="555")
-    authority = make_authority(home, runner)
-    move(home, promise(home), State.BLOCKED)
-    deliver_all(home, authority)
-    assert len(runner.sent) == 1
-    platform, chat_id, text = runner.sent[0]
-    assert (platform, chat_id) == ("telegram", "42")
-    assert "the API key" in text and "owner" in text and "send the draft" in text
-
-
-def test_owner_requested_and_bot_initiated_promises_both_defer_through_quiet_hours(home):
-    (home / "config.yaml").write_text(ALL_DAY_QUIET, encoding="utf-8")
-    authority = make_authority(home, telegram_runner())
-    move(home, promise(home, text="asked", owner_requested=True), State.DONE)
-    move(home, promise(home, text="offered", owner_requested=False), State.DONE)
-    deliveries = deliver_all(home, authority)
-    assert [d.disposition for d in deliveries] == [reach.Disposition.DEFERRED, reach.Disposition.DEFERRED]
-    assert {row["consent"]: row["reason"] for row in rows(home)} == {"requested": "quiet_hours",
-                                                                       "initiated": "quiet_hours"}
-    assert authority.runner.sent == []
-
-
 def test_the_quiet_hours_do_not_stop_a_wake(home):
     (home / "config.yaml").write_text(ALL_DAY_QUIET, encoding="utf-8")
     promise(home, due_at=NOW - HOUR)
     assert wakes(home)
-
-
-def test_the_daily_alert_budget_holds_back_bot_initiated_promises_only(home):
-    (home / "config.yaml").write_text("proactive:\n  enabled: true\n  quiet_hours: null\n  min_gap_minutes: 0\n"
-                                      "  daily_budget: 0\n", encoding="utf-8")
-    authority = make_authority(home, telegram_runner())
-    move(home, promise(home, text="asked", owner_requested=True), State.DONE)
-    move(home, promise(home, text="offered", owner_requested=False), State.DONE)
-    deliver_all(home, authority)
-    found = {row["consent"]: (row["status"], row["reason"]) for row in rows(home)}
-    assert found == {"requested": ("alerted", ""), "initiated": ("landed_silent", "budget")}
-
-
-def test_bot_initiated_promises_stay_silent_while_proactive_alerts_are_off(home):
-    (home / "config.yaml").write_text("proactive:\n  enabled: false\n  quiet_hours: null\n", encoding="utf-8")
-    authority = make_authority(home, telegram_runner())
-    move(home, promise(home, owner_requested=False), State.DONE)
-    deliver_all(home, authority)
-    assert [(row["status"], row["reason"]) for row in rows(home)] == [("suppressed", "disabled")]
-    assert authority.runner.sent == []
 
 
 def test_the_commitments_domain_is_a_notify_tier_by_default():
@@ -206,24 +107,10 @@ def test_the_commitments_domain_is_a_notify_tier_by_default():
 SCORECARD_OFF = PROACTIVE_ON + "  domain_tiers: {scorecard: 'off'}\n"
 
 
-def test_the_tick_reporter_offers_through_the_owning_gateway(home):
-    (home / "config.yaml").write_text(SCORECARD_OFF, encoding="utf-8")
-    wake.write_gate_script(home)
-    authority = make_authority(home, telegram_runner())
-    move(home, promise(home), State.DONE)
-
-    async def scenario():
-        await asyncio.to_thread(wake.report_due, home)
-        await async_wait_until(lambda: authority.runner.sent, what="done alert sent")
-        return authority.runner.sent
-
-    assert len(run_with_owner(authority, scenario)) == 1
-
-
 def test_the_tick_reporter_does_nothing_for_a_bot_that_never_promised_without_a_scorecard(home):
     (home / "config.yaml").write_text(SCORECARD_OFF, encoding="utf-8")
     assert wake.report_due(home) == 0
-    assert rows(home) == []
+    assert not (home / "scripts" / wake.SCRIPT_NAME).exists()
 
 
 @pytest.fixture

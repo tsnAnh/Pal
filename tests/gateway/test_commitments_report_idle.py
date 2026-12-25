@@ -2,8 +2,8 @@ import pytest
 
 from gateway import commitments as cm
 from gateway import commitments_wake as wake
-from gateway.commitments import State
-from tests.gateway.test_commitments_wake import SCORECARD_OFF, move, promise
+from gateway.commitments_capture import MESSAGE_PROMISE_TTL_SECONDS
+from tests.gateway.test_commitments_wake import NOW, SCORECARD_OFF, TELEGRAM
 from tests.gateway.test_commitments_wake import home as home_fixture
 
 home = home_fixture
@@ -35,10 +35,12 @@ def test_ticks_without_a_promise_do_not_reopen_the_ledger(idle_home, ledger_open
     assert len(ledger_opens) == settled
 
 
-def test_a_promise_kept_after_idle_ticks_is_reported_on_the_next_tick(idle_home):
+def test_a_promise_made_after_idle_ticks_is_settled_on_the_next_tick(idle_home):
     assert wake.report_due(idle_home) == 0
     assert wake.report_due(idle_home) == 0
 
-    move(idle_home, promise(idle_home), State.DONE)
+    cm.promise(idle_home, event_key="m1", profile="main", text="Message to @other", owner_requested=False,
+               due_at=None, route=TELEGRAM, now=NOW - MESSAGE_PROMISE_TTL_SECONDS - 1, subject="message:proc_1")
 
-    assert wake.report_due(idle_home) == 1
+    assert wake.report_due(idle_home) == 0
+    assert cm.list_active(idle_home) == []
