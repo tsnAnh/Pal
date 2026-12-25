@@ -6272,11 +6272,9 @@ def test_prompt_submit_row_id_not_found(monkeypatch):
 
 def test_prompt_submit_resolves_row_id_absorbed_into_marker_merge(monkeypatch):
     """#94486: after a mid-session model switch, the marker is persisted as
-    role=user (#48338) and the next real user row merges into it under
-    repair. The merged row must stay addressable (plain row's _row_id kept,
-    display classification dropped) so prompt.submit with
-    truncate_before_row_id resolves instead of failing closed with the
-    user's input silently dropped.
+    role=user (#48338) before the next real user row. prompt.submit with
+    truncate_before_row_id on that row must resolve instead of failing closed
+    with the user's input silently dropped.
     """
     import copy
 
@@ -6294,12 +6292,7 @@ def test_prompt_submit_resolves_row_id_absorbed_into_marker_merge(monkeypatch):
         {"_row_id": 12135, "role": "user", "content": "the dropped prompt"},
     ]
     repaired = copy.deepcopy(verbatim)
-    assert repair_message_sequence(None, repaired) == 1
-    # The merged pair survives as ONE addressable user row carrying the
-    # plain row's durable id — this is the property the gateway relies on.
-    assert len(repaired) == 3
-    assert repaired[2]["_row_id"] == 12135
-    assert not repaired[2].get("display_kind")
+    assert repair_message_sequence(None, repaired) == 0
 
     replaced = []
 
@@ -6320,11 +6313,7 @@ def test_prompt_submit_resolves_row_id_absorbed_into_marker_merge(monkeypatch):
     def _fake_session_db(_session):
         yield _FakeDB()
 
-    # Live history as a RUNNING session holds it after a turn rewrite: the
-    # repaired, merged shape with row-id stamps still attached (the live
-    # dicts carry them), so the in-memory lookup resolves directly.
     live = copy.deepcopy(repaired)
-    assert live[2]["_row_id"] == 12135
     server._sessions["merged-marker-sid"] = _session(history=list(live))
     monkeypatch.setattr(server, "_session_db", _fake_session_db)
     monkeypatch.setattr(server, "_get_db", lambda: _FakeDB())
@@ -6346,17 +6335,14 @@ def test_prompt_submit_resolves_row_id_absorbed_into_marker_merge(monkeypatch):
             }
         )
         assert resp.get("error") is None, resp.get("error")
-        # The cut lands before the merged marker+prompt pair: everything the
-        # pair would have buried is kept, the pair itself is replaced by the
-        # freshly submitted turn. (Rows carry _row_id stamps because the
-        # durable fallback healed the live list's missing stamps first.)
         assert len(replaced) == 1
         assert replaced[0][0] == "session-key"
         assert replaced[0][1] == _written([
             {"role": "user", "content": "first"},
             {"role": "assistant", "content": "reply 1"},
+            verbatim[2],
         ])
-        assert [m.get("_row_id") for m in server._sessions["merged-marker-sid"]["history"]] == [12131, 12133]
+        assert [m.get("_row_id") for m in server._sessions["merged-marker-sid"]["history"]] == [12131, 12133, 12134]
     finally:
         server._sessions.pop("merged-marker-sid", None)
 
@@ -6415,9 +6401,8 @@ def test_prompt_submit_resolves_row_id_swallowed_by_marker_merge(monkeypatch):
         {"_row_id": 205, "role": "user", "content": "the interrupted prompt"},
     ]
     repaired = copy.deepcopy(verbatim)
-    assert repair_message_sequence(None, repaired) == 2  # 3-row run, two merges
-    # On main the merge buries the plain row's id inside the marker.
-    assert len(repaired) == 3
+    assert repair_message_sequence(None, repaired) == 1  # the two markers; the prompt stays its own row
+    assert len(repaired) == 4
 
     replaced = []
     fake_db = _mk_merge_fake_db(verbatim, repaired, replaced)

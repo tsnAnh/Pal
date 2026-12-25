@@ -1760,6 +1760,42 @@ def _prune_unanswered_tool_calls(messages: list[dict]) -> tuple[list[dict], int]
     return pruned, repairs
 
 
+# The assistant row of a turn nothing was said in; also what closes a notice off from typed words.
+SILENT_REPLY_ROW = "[SILENT]"
+
+
+def _user_row_author(message: Mapping[str, Any]) -> Optional[str]:
+    kind = message.get("display_kind")
+    if not kind or kind in (STEER_DISPLAY_KIND, CONTENT_REFUSED_DISPLAY_KIND):
+        return "person"
+    content = message.get("content")
+    if (_is_context_summary_message(message) or restates_inflight_request(message)
+            or (isinstance(content, str) and content.startswith(TODO_INJECTION_HEADER))):
+        return None
+    return "notice"
+
+
+def joins_notice_to_typed(prev: Any, message: Any) -> bool:
+    return (
+        isinstance(prev, Mapping) and isinstance(message, Mapping)
+        and prev.get("role") == "user" and message.get("role") == "user"
+        and {_user_row_author(prev), _user_row_author(message)} == {"notice", "person"}
+    )
+
+
+def with_notice_closers(messages: list[dict], skipped: Callable[[dict], bool]) -> list[dict]:
+    """Strict role alternation on an outgoing copy without folding a notice into typed words; ``skipped``
+    names the rows the send path drops, which separate nothing."""
+    out, prev = [], None
+    for message in messages:
+        if not skipped(message):
+            if joins_notice_to_typed(prev, message):
+                out.append({"role": "assistant", "content": SILENT_REPLY_ROW})
+            prev = message
+        out.append(message)
+    return out
+
+
 def _merge_consecutive_users(messages: list[dict]) -> tuple[list[dict], int]:
     """Pass 3: merge consecutive plain-text user messages (no user input lost)."""
     def _plain_text(content: Any) -> bool:
@@ -1776,6 +1812,7 @@ def _merge_consecutive_users(messages: list[dict]) -> tuple[list[dict], int]:
             # A summary carrier followed by a new user row is a deliberate durable shape after
             # retry/rewind; never mutate the persisted carrier (sanitizers merge copies later).
             and split_user_originated_turn(prev)[0] is None
+            and not joins_notice_to_typed(prev, msg)
             # A /steer row that ended the previous run is already persisted; merging the next
             # prompt into it would rewrite it in place and re-break replay parity.
             and prev.get("display_kind") != STEER_DISPLAY_KIND

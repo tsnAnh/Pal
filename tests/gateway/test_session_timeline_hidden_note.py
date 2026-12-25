@@ -40,8 +40,7 @@ def _entries(db):
 
 def _compact_in_place(db):
     live = conversation(db, 's1', ConversationRequest(include_row_ids=True))
-    repaired, repairs = _merge_consecutive_users(live)
-    assert repairs
+    repaired, _ = _merge_consecutive_users(live)
     db.messages.compact('s1', [NewMessage.from_live(message) for message in repaired],
                         watermark=db.messages.active_watermark('s1'))
 

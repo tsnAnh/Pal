@@ -44,7 +44,7 @@ from agent.request_compat import apply_stream_policy, request_compat_inputs, res
 from agent.model_metadata import is_local_endpoint
 from agent.audio_eviction_policy import prepare_audio_for_route
 from agent.process_transport import waits_like_local
-from session_rules.turns import flatten_message_text
+from session_rules.turns import flatten_message_text, with_notice_closers
 from agent.message_metadata import PERSISTENCE_ONLY_MESSAGE_FIELDS, append_message, data_use_requirement, stamp_message_timestamp
 from agent.message_sanitization import (
     _sanitize_messages_surrogates, _sanitize_surrogates, _repair_tool_call_arguments,
@@ -2047,7 +2047,7 @@ def _iteration_summary_api_messages(agent, messages: list) -> list:
         agg_slot = getattr(getattr(agent, "client", None), "last_aggregator_slot", None)
         sanitize_model = (agg_slot or {}).get("model") or sanitize_model
     api_messages = []
-    for msg in messages:
+    for msg in with_notice_closers(messages, _ra().AIAgent._is_thinking_only_assistant):
         api_msg = msg.copy()
         agent._copy_reasoning_content_for_api(msg, api_msg)
         for key in _SUMMARY_FOREIGN_MESSAGE_KEYS:

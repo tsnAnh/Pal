@@ -21,6 +21,7 @@ from agent.message_metadata import append_message
 from agent.message_sanitization import _sanitize_surrogates
 from agent.turn_context_compaction import _refund_api_call
 from agent.turn_recovery import interruptible_backoff_sleep
+from session_rules.turns import SILENT_REPLY_ROW
 
 logger = logging.getLogger("agent.conversation_loop")
 
@@ -37,7 +38,7 @@ NOTIFICATION_NO_REPLY_EXIT = "notification_no_reply"
 
 # Assistant row persisted for that exit: the same marker a deliberate no-reply on a human
 # turn already leaves in the transcript (gateway.response_filters.LIVE_GATEWAY_SILENT_MARKERS).
-MACHINERY_NO_REPLY_ROW = "[SILENT]"
+MACHINERY_NO_REPLY_ROW = SILENT_REPLY_ROW
 
 
 def _latest_user_display_kind(messages: list[dict[str, Any]]) -> str | None:

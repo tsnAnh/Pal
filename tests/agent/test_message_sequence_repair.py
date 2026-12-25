@@ -74,67 +74,20 @@ def test_repair_preserves_user_content_when_one_side_empty():
     assert messages == [{"role": "user", "content": "real message"}]
 
 
-def test_repair_marker_user_merge_keeps_plain_row_addressable():
-    """#94486: a display-marker user row (model-switch marker, persisted as
-    role=user on purpose per #48338) merging with the plain user row after it
-    must keep the pair addressable — the merged row drops the display
-    classification and carries the plain row's durable id, so rewind/submit
-    addressing (which indexes non-display user turns) can still resolve it.
-    """
+@pytest.mark.parametrize("marker_first", [True, False], ids=["marker-then-plain", "plain-then-marker"])
+def test_repair_keeps_a_marker_and_a_plain_row_apart_and_addressable(marker_first):
+    """#94486: rewind/submit addressing must resolve the plain row's durable id beside a model-switch marker."""
     agent = _bare_agent()
-    messages = [
-        {"role": "assistant", "content": "reply"},
-        {
-            "role": "user",
-            "display_kind": "model_switch",
-            "_row_id": 12134,
-            "content": "[System: The active model for this chat has changed to ds4.]",
-        },
+    pair = [
+        {"role": "user", "display_kind": "model_switch", "_row_id": 12134,
+         "content": "[System: The active model for this chat has changed to ds4.]"},
         {"role": "user", "_row_id": 12135, "content": "the user's real prompt"},
     ]
+    messages = [{"role": "assistant", "content": "reply"}, *(pair if marker_first else pair[::-1])]
+    original = [dict(m) for m in messages]
 
-    repairs = AIAgent._repair_message_sequence(agent, messages)
-
-    assert repairs == 1
-    assert len(messages) == 2
-    merged = messages[1]
-    assert merged["role"] == "user"
-    assert not merged.get("display_kind")
-    assert merged["_row_id"] == 12135
-    assert "the user's real prompt" in merged["content"]
-    assert "[System:" in merged["content"]
-
-
-def test_repair_plain_user_then_marker_stays_addressable():
-    """The mirror shape (plain user, then a display marker) already keeps the
-    plain row's identity; pin that the merge does not resurrect a display
-    classification or swap in the marker's id.
-    """
-    agent = _bare_agent()
-    messages = [
-        {"role": "user", "_row_id": 12134, "content": "the user's real prompt"},
-        {
-            "role": "user",
-            "display_kind": "model_switch",
-            "_row_id": 12135,
-            "content": "[System: The active model for this chat has changed to ds4.]",
-        },
-    ]
-
-    repairs = AIAgent._repair_message_sequence(agent, messages)
-
-    assert repairs == 1
-    assert len(messages) == 1
-    survivor = messages[0]
-    # The plain row keeps its own identity; the marker's id is retired onto
-    # the absorbed list and no display classification is resurrected.
-    assert survivor["role"] == "user"
-    assert survivor["_row_id"] == 12134
-    assert not survivor.get("display_kind")
-    assert survivor["content"] == (
-        "the user's real prompt\n\n[System: The active model for this chat has changed to ds4.]"
-    )
-    assert 12135 in (survivor.get("_absorbed_row_ids") or [])
+    assert AIAgent._repair_message_sequence(agent, messages) == 0
+    assert messages == original
 
 
 def test_repair_does_not_rewind_ongoing_dialog_tool_pair():
