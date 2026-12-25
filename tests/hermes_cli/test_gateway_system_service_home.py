@@ -303,30 +303,33 @@ def test_live_restart_waits_with_the_service_homes_drain_timeout(service_account
     assert len(budgets) == 1 and budgets[0] >= 5000
 
 
-def _select_remote_config_backend(monkeypatch) -> dict[str, str]:
-    """The bundled remote config backend with its default credentials and no network; returns the env
-    that selects it."""
-    from plugins.config_backends.remote import client
+def _select_non_file_config_backend(monkeypatch) -> dict[str, str]:
+    """A selected backend with no local file whose every document read fails; returns the env that
+    selects it."""
+    from hermes_cli import config_backend as cb
 
-    for name in [n for n in os.environ if "TOKEN_URL" in n]:
-        monkeypatch.delenv(name)
-    monkeypatch.setattr(client, "request", lambda *a, **k: pytest.fail("unexpected network request"))
-    return {"HERMES_CONFIG_BACKEND": "remote", "HERMES_CONFIG_INSTANCE_ID": "test-instance"}
+    class NonFileBackend(cb.FileBackend):
+        name = "elsewhere"
+
+        def read_user_doc(self, home):
+            raise cb.ConfigBackendUnavailable(f"{home}: the selected backend cannot be reached")
+
+        read_user_doc_readonly = read_user_doc
+
+        def supports_file_tooling(self):
+            return False
+
+        def honors_managed_config(self):
+            return False
+
+    backend = NonFileBackend()
+    monkeypatch.setattr(cb, "_backend_for", lambda kind: backend)
+    return {"HERMES_CONFIG_BACKEND": "elsewhere"}
 
 
-def test_live_restart_reads_the_service_homes_local_config_under_a_remote_backend(service_account, monkeypatch):
-    env = _select_remote_config_backend(monkeypatch)
-    before = service_account.snapshot()[:2]
-
-    budgets = _restart_live_service(service_account, monkeypatch, "agent:\n  restart_drain_timeout: 5000\n", **env)
-
-    assert service_account.snapshot()[:2] == before  # no auth.lock or other file in the service home
-    assert len(budgets) == 1 and budgets[0] >= 5000
-
-
-def test_system_unit_for_another_uid_reads_its_watchdog_from_the_local_file_under_a_remote_backend(
+def test_system_unit_for_another_uid_reads_its_watchdog_from_the_local_file_under_a_non_file_backend(
         service_account, monkeypatch):
-    caller_profile = service_account.caller_home / "profiles" / "named"  # a profile the remote backend serves
+    caller_profile = service_account.caller_home / "profiles" / "named"  # a profile of the selected backend
     caller_profile.mkdir(parents=True)
     monkeypatch.setenv("HERMES_HOME", str(caller_profile))
     target = service_account.target_home / "profiles" / "named"
@@ -337,7 +340,7 @@ def test_system_unit_for_another_uid_reads_its_watchdog_from_the_local_file_unde
                         lambda run_as_user=None: (SERVICE_USER, SERVICE_USER, account_dir, os.geteuid() + 1))
     monkeypatch.setenv("HERMES_RESTART_DRAIN_TIMEOUT", "60")  # this account's timeouts come from env, not config
     monkeypatch.setenv("HERMES_CRON_DRAIN_TIMEOUT", "60")
-    for name, value in _select_remote_config_backend(monkeypatch).items():
+    for name, value in _select_non_file_config_backend(monkeypatch).items():
         monkeypatch.setenv(name, value)
     before = service_account.snapshot()
 
@@ -347,14 +350,14 @@ def test_system_unit_for_another_uid_reads_its_watchdog_from_the_local_file_unde
     assert "WatchdogSec=90s" in unit
 
 
-def test_system_status_for_another_account_reads_no_profile_config_under_a_remote_backend(service_account,
+def test_system_status_for_another_account_reads_no_profile_config_under_a_non_file_backend(service_account,
                                                                                          monkeypatch, capsys):
     _install(False)
     named = service_account.target_home / "profiles" / "other"
     named.mkdir(parents=True)
     (named / "config.yaml").write_text("gateway:\n  standalone: true\n", encoding="utf-8")
     monkeypatch.setenv("HERMES_HOME", str(service_account.caller_home))
-    for name, value in _select_remote_config_backend(monkeypatch).items():
+    for name, value in _select_non_file_config_backend(monkeypatch).items():
         monkeypatch.setenv(name, value)
     before = service_account.snapshot()
 
@@ -382,7 +385,7 @@ def test_system_status_for_another_account_skips_standalone_reason_profile_scan(
         encoding="utf-8",
     )
     monkeypatch.setenv("HERMES_HOME", str(service_account.caller_home))
-    for name, value in _select_remote_config_backend(monkeypatch).items():
+    for name, value in _select_non_file_config_backend(monkeypatch).items():
         monkeypatch.setenv(name, value)
     before = service_account.snapshot()
 
@@ -482,7 +485,7 @@ def test_setup_gateway_saves_the_callers_config_in_the_callers_home(service_acco
 def test_gateway_setup_wizard_runs_for_the_callers_home_after_a_named_profiles_service_call(
         service_account, monkeypatch, running):
     """``hermes gateway setup`` under sudo where the system unit runs another account's named profile,
-    with the remote config backend: the platform loop and post-setup checks after the wizard's
+    with a non-file config backend: the platform loop and post-setup checks after the wizard's
     start/restart run for the caller's home, and nothing is created in the service account's tree."""
     _install(False)
     unit = gw.get_systemd_unit_path(system=True)
@@ -491,7 +494,7 @@ def test_gateway_setup_wizard_runs_for_the_callers_home_after_a_named_profiles_s
     (named / "config.yaml").write_text("model: {default: x}\n", encoding="utf-8")
     unit.write_text(unit.read_text().replace(f"HERMES_HOME={service_account.target_home}",
                                              f"HERMES_HOME={named}"))
-    for name, value in _select_remote_config_backend(monkeypatch).items():
+    for name, value in _select_non_file_config_backend(monkeypatch).items():
         monkeypatch.setenv(name, value)
     monkeypatch.delenv("HERMES_HOME")  # sudo strips it
     systemctl, active, homes = gw._run_systemctl, [running], []

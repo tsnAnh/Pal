@@ -59,8 +59,6 @@ _MODEL_METADATA_VERDICT_CACHES = (
 
 _LEAKED_ENV_VARS_TO_CLEAR = (
     "HERMES_CONFIG_BACKEND",
-    "HERMES_CONFIG_REMOTE_URL",
-    "HERMES_CONFIG_INSTANCE_ID",
     "HERMES_SINGLE_QUERY_SESSION",
     "HERMES_SERVE_HEADLESS",
     "HERMES_LANGUAGE",
@@ -189,9 +187,6 @@ def _reset_config_backend() -> None:
             var = getattr(cb, var_name, None)
             if var is not None and hasattr(var, "set"):
                 var.set(())
-    remote = sys.modules.get("plugins.config_backends.remote")
-    if remote is not None and callable(getattr(remote, "_reset_for_tests", None)):
-        remote._reset_for_tests()
 
 
 def _reset_env_loader() -> None:

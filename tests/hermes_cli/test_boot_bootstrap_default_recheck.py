@@ -102,33 +102,6 @@ def test_cli_recheck_never_fetches_network_when_cache_missing_or_expired(install
     assert len(spawned) == 2
 
 
-def test_cli_recheck_skips_remote_config_backend_without_network_or_exit(install, tmp_path, monkeypatch):
-    """With HERMES_CONFIG_BACKEND=remote, step_install_default_plugins skips before fetch_policy
-    and _recheck_default_plugins neither touches the network nor exits on ConfigBackendUnavailable."""
-    from hermes_cli.config_backend import ConfigBackendUnavailable
-
-    home = tmp_path / ".hermes"
-    monkeypatch.setenv("HERMES_CONFIG_BACKEND", "remote")
-    monkeypatch.setattr(pm.plugins_state, "dependency_homes", lambda: [home])
-    monkeypatch.setattr(
-        default_plugins,
-        "fetch_policy",
-        lambda _h: (_ for _ in ()).throw(ConfigBackendUnavailable("remote config plane unreachable")),
-    )
-    monkeypatch.setattr(default_plugins, "spawn_install", lambda h=None: pytest.fail("must not spawn for remote backend"))
-
-    assert default_plugins.step_install_default_plugins() == {"ok": True, "skipped": "remote-config-backend"}
-
-    # Boot bootstrap recheck on an already-maintained revision also succeeds without exiting.
-    monkeypatch.setattr(
-        post_update,
-        "BOOT_HOME_STEPS",
-        (("install_default_plugins", default_plugins.step_install_default_plugins),),
-    )
-    boot_bootstrap.run_boot_bootstrap(install)
-    assert boot_bootstrap.run_boot_bootstrap(install) == {"home": "skipped"}
-
-
 def test_recheck_catches_config_backend_unavailable_system_exit(install, monkeypatch):
     """ConfigBackendUnavailable inherits SystemExit; _recheck_default_plugins must never abort CLI startup."""
     from hermes_cli.config_backend import ConfigBackendUnavailable

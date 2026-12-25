@@ -714,21 +714,17 @@ fi
 # config-schema migrations that `hermes update` runs for non-Docker installs,
 # after first-boot seeding and before supervised gateway services start.
 # Set HERMES_SKIP_CONFIG_MIGRATION=1 for controlled/manual migrations.
-# Remote config mode (HERMES_CONFIG_BACKEND=remote) has no local config to migrate: the agent
-# migrates the fetched document in memory and never writes it back, so a leftover config.yaml must
-# not be migrated or treated as live. The backend is decided by the agent's own selection (same
-# dotenv parser and precedence as at boot: container env, $HERMES_HOME/.env, managed .env), never
-# by a second grammar here. If it cannot be decided, nothing is migrated: the agent still decides
-# at boot, and a file-mode migration simply waits for the next boot.
+# The backend is decided by the agent's own selection (same dotenv parser and precedence as at
+# boot: container env, $HERMES_HOME/.env, managed .env), never by a second grammar here. If it
+# cannot be decided, nothing is migrated: the agent still decides at boot, and a file-mode
+# migration simply waits for the next boot.
 _config_backend=$(drop_to_hermes "$INSTALL_DIR/.venv/bin/python" -c '
 import sys
 from pathlib import Path
 from hermes_cli.env_loader import selected_config_backend_name
 print(selected_config_backend_name(Path(sys.argv[1])))
 ' "$HERMES_HOME" 2>/dev/null) || _config_backend=""
-if [ "$_config_backend" = "remote" ]; then
-    echo "[stage2] HERMES_CONFIG_BACKEND=remote: skipping docker_config_migrate.py"
-elif [ -z "$_config_backend" ]; then
+if [ -z "$_config_backend" ]; then
     echo "[stage2] Warning: could not determine the config backend; skipping docker_config_migrate.py"
 elif [ -f "$HERMES_HOME/config.yaml" ]; then
     drop_to_hermes "$INSTALL_DIR/.venv/bin/python" "$INSTALL_DIR/scripts/docker_config_migrate.py" \
@@ -767,15 +763,10 @@ print("[stage2] collected", len(removed), "unused dependency generations")
 # their Python dependency generations) are live for the very first session.
 # It holds only for kinds read once at start; platform defaults go on
 # installing in the background and the running gateway serves them as they land.
-# Skipped when HERMES_CONFIG_BACKEND=remote (same gate as config migration
-# above); any non-zero exit logs a warning and continues so boot never stalls.
-if [ "$_config_backend" = "remote" ]; then
-    echo "[stage2] HERMES_CONFIG_BACKEND=remote: skipping default plugins preflight"
-else
-    drop_to_hermes "$INSTALL_DIR/.venv/bin/python" -m hermes_cli.default_plugins ensure \
-        --json --timeout 300 \
-        || echo "[stage2] Warning: default plugins not settled; continuing"
-fi
+# Any non-zero exit logs a warning and continues so boot never stalls.
+drop_to_hermes "$INSTALL_DIR/.venv/bin/python" -m hermes_cli.default_plugins ensure \
+    --json --timeout 300 \
+    || echo "[stage2] Warning: default plugins not settled; continuing"
 
 # auth.json: bootstrap from env on first boot only. Same semantics as the
 # pre-s6 entrypoint — the [ ! -f ] guard is critical to avoid clobbering

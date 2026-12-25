@@ -166,8 +166,7 @@ def _walk(path: Path, prefix: str = "", depth: int = 0, *, skip_names: frozenset
 # Bundled top-level dirs with their own discovery (memory providers, context engines, ...): never plugins of the
 # general sweep (``plugins_discovery.collect_directory_manifests``).
 BUNDLED_OWN_DISCOVERY = frozenset({
-    "memory", "context_engine", "model-providers", "cron_providers", "computer_use", "config_backends",
-    "secret_store",
+    "memory", "context_engine", "model-providers", "cron_providers", "computer_use", "secret_store",
 })
 
 
