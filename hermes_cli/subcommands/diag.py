@@ -204,7 +204,10 @@ def _released_problem(args: argparse.Namespace) -> int:
         return _problem_error(f"cannot read the release: {exc}", 3)
     code = 0
     for number in result.reports:
-        if result.failed:
+        if result.held:
+            print(f"report {number}: not released, {result.held}; still fixing")
+            code = 4
+        elif result.failed:
             print(f"report {number}: {result.failed} failed after one retry, still fixing")
             code = 4
         elif (released := problem_reports.release(number, result.fix, result.builds)) is None:

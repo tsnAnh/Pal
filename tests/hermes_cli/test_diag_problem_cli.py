@@ -181,6 +181,16 @@ def test_a_report_that_is_not_fixing_is_never_marked(cli, tmp_path):
     assert state_of(number) == 'reproduced'
 
 
+def test_a_held_fix_tells_the_reason_and_keeps_the_report_fixing(cli, tmp_path):
+    number = fixing(file_report(1, black_box=box('macOS')))
+    result = tmp_path / 'release-result.json'
+    result.write_text(json.dumps({'fix': FIX, 'reports': [number], 'builds': {}, 'failed': None,
+                                  'held': 'the fix carries no replay case under tests/replay/cases/'}))
+    code, out = cli('released', '--result', str(result))
+    assert code == 4 and state_of(number) == 'fixing'
+    assert out.strip() == f'report {number}: not released, the fix carries no replay case under tests/replay/cases/; still fixing'
+
+
 def test_a_malformed_result_is_refused(cli, tmp_path):
     result = tmp_path / 'release-result.json'
     result.write_text('{"fix": 1}')
@@ -237,10 +247,10 @@ def test_a_run_that_is_not_a_merged_fix_release_is_not_trusted(gh):
 def test_the_note_a_bot_reads_with_a_report_gives_the_line_that_releases_its_fix(cli):
     import re
 
-    from scripts.problem_release import fix_of
+    from scripts.problem_release import Fix, judge
     number = file_report(1)
     note = json.loads(cli('show', str(number))[1])['note']
     line = re.search(r'`(Problem-report: \d+)`', note)[1]
     pull = {'merged': True, 'base': {'ref': 'main'}, 'body': f'Fixes it.\n\n{line}\n'}
-    assert fix_of(pull, ['apps/apple/App/A.swift', 'tests/replay/cases/x.json']).reports == (number,)
+    assert judge(pull, ['apps/apple/App/A.swift', 'tests/replay/cases/x.json']) == Fix((number,), ('tests/replay/cases/x.json',))
     assert 'tests/replay/cases/' in note
