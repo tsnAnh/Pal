@@ -17,14 +17,14 @@ from scripts.build.launchers import posix_launcher
 from scripts.bundles.desktop import release_version
 
 
-def test_sealed_snapshot_excludes_contributors_tree(tmp_path):
-    """CI-only repository-root contributors/ and scripts/ stay out of sealed payloads."""
+def test_sealed_snapshot_excludes_inert_trees(tmp_path):
+    """CI-only repository-root tests/ and scripts/ stay out of sealed payloads."""
     repo = tmp_path / "repo"
     repo.mkdir()
     git = ["git", "-c", "user.name=Fixture", "-c", "user.email=fixture@example.test"]
     subprocess.run(["git", "init", "-q", str(repo)], check=True)
-    (repo / "contributors/emails").mkdir(parents=True)
-    (repo / "contributors/emails/someone@example.test").write_text("someone\n", encoding="utf-8")
+    (repo / "tests").mkdir()
+    (repo / "tests/test_main.py").write_text("VALUE = 3\n", encoding="utf-8")
     (repo / "hermes_cli").mkdir()
     (repo / "hermes_cli/main.py").write_text("VALUE = 1\n", encoding="utf-8")
     (repo / "scripts/bundles").mkdir(parents=True)
@@ -35,11 +35,11 @@ def test_sealed_snapshot_excludes_contributors_tree(tmp_path):
     destination = tmp_path / "agent"
     snapshot(repo, "HEAD", destination, exclude=INERT_SNAPSHOT_DIRS)
 
-    assert not (destination / "contributors").exists()
+    assert not (destination / "tests").exists()
     assert (destination / "hermes_cli/main.py").is_file()
     assert not (destination / "scripts").exists()
     # Source checkout is never mutated by snapshotting.
-    assert (repo / "contributors/emails/someone@example.test").is_file()
+    assert (repo / "tests/test_main.py").is_file()
 
 
 def test_release_version_comes_from_the_release_identity_not_the_checkout(tmp_path):
